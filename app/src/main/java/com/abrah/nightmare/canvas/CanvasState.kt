@@ -847,7 +847,7 @@ data class CanvasState(
                         // still ran after its node was reset (the user's call, 2026-10-15). A sweep
                         // is a knob setting, and Reset is "put the knobs back".
                         if (it.id == nodeId) it.copy(
-                            params = (it.params + defaults - com.abrah.nightmare.AddObjects.PARAM - com.abrah.nightmare.AddObjects.ORIGINAL - com.abrah.nightmare.AddObjects.LAYER - com.abrah.nightmare.AddObjects.RING)
+                            params = (it.params + defaults - com.abrah.nightmare.AddObjects.PARAM - com.abrah.nightmare.AddObjects.ORIGINAL)
                                 .filterKeys { k -> !k.startsWith(com.abrah.nightmare.BatchParams.PREFIX) },
                         ) else it
                     },

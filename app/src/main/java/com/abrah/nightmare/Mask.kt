@@ -348,7 +348,7 @@ data class MaskState(
  * one change, not two.
  *
  * [x], [y], [w], [h] are the crop's own params: the frame in fractions of the
- * source, read exactly as [CropGeometry.frameOf] reads them. The whole picture
+ * source (x and y scale by its width and height). The whole picture
  * is `0, 0, 1, 1`, and every function here is then the identity.
  *
  * ⚠ A frame may hang OUTSIDE the photo (the padded case), so a converted point

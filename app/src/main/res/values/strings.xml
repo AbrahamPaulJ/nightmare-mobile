@@ -987,7 +987,6 @@
     <string name="inspector_drop_original_title">Drop the original?</string>
     <string name="inspector_drop_original_body">The upscaled picture below stays and becomes the only one on this node. The original is not saved anywhere unless you kept it. Run brings it back.</string>
     <string name="inspector_batching_values">Batching %1$d values: %2$s</string>
-    <string name="inspector_consumers_disagree">two consumers disagree: %1$s</string>
     <string name="cd_picture_being_masked">the picture being masked</string>
     <string name="cd_choose_mask_slider">choose what the slider sets</string>
     <string name="mask_pixels">%1$d px</string>
@@ -1014,7 +1013,6 @@
     <string name="palette_node_segment_model">Segment model</string>
     <string name="palette_node_prompt">Prompt</string>
     <string name="palette_node_output">Output</string>
-    <string name="palette_node_sample_legacy">Sample_legacy</string>
     <string name="palette_node_vae_decode">Vae_decode</string>
     <string name="palette_node_clip_encode">Clip_encode</string>
     <string name="palette_node_vae_encode">Vae_encode</string>

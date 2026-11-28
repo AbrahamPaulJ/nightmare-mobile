@@ -406,12 +406,6 @@ class ResolutionTest {
         assertTrue(contextKeyResolutions(g, NODE_TYPES).isEmpty())
     }
 
-    /**
-     * ⚠⚠ `image.crop` and `image.mask` stay `sizedByConsumer` — the cropper
-     * FOLLOWS the render size, it does not drive it. `Framing.kt` resolves
-     * demand backwards to a fixed point, and inverting that direction is what
-     * the "cropper drives" option would have cost.
-     */
     // ---- retargeting -----------------------------------------------------
 
     private fun graph() = Graph(

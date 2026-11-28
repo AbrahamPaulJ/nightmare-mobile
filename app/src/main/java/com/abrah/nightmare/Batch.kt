@@ -209,7 +209,7 @@ object BatchValues {
  * ⚠⚠ Returns a LIST, and the caller must refuse rather than pick when there is
  * more than one. A graph with two unconsumed image nodes has no single answer,
  * and choosing silently is how a sweep collects the wrong picture for twenty
- * minutes — the exact failure shape `Framing.SizeDemand.Conflict` exists for.
+ * minutes.
  *
  * ⚠⚠⚠ **A SINK counts, and forgetting that broke every recipe at once.** When
  * `core.output` came back on 2026-09-15 (docs/ARCHITECTURE.md §5.7) every

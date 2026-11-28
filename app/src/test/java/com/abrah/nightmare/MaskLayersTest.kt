@@ -84,14 +84,6 @@ class MaskLayersTest {
         assertEquals(listOf(o), AddObjects.decode(AddObjects.encode(listOf(o))))
     }
 
-    /** ⚠ A record from before object layers: Layer 2, unturned, the old shared ring. */
-    @Test
-    fun aNineFieldRecordLandsOnLayerTwo() {
-        val old = listOf("u", "s0.1:0.5,0.5", 0, 0, 1, 1, 0.25, 0.25, 0.5).joinToString("")
-        val p = mapOf(AddObjects.ENABLE to "true", AddObjects.PARAM to old, AddObjects.RING to "0.04")
-        assertEquals(listOf(obj.copy(ring = 0.04f, id = 1)), AddObjects.of(p))
-    }
-
     /** ⭐⭐ Two object layers, then no more — the Add button's toast. */
     @Test
     fun threeLayersAndNoMore() {

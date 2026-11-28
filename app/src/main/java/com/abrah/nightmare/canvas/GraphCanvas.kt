@@ -129,8 +129,7 @@ object CanvasColors {
         "inpaint" -> pick(0xFFFF9B7B, 0xFFEE6A3E)
         "edit" -> pick(0xFFFFD37B, 0xFFD99A12)
         "output" -> pick(0xFF7BC7FF, 0xFF2893E0)
-        // ⚠ The old categories, still worn by the hidden legacy types and by
-        // the video nodes until they are reworked too.
+        // ⚠ The old categories, still worn by the video nodes and by plugin types.
         "sampling" -> pick(0xFFB07BFF, 0xFF8A4DFF)
         "latent" -> pick(0xFF7BC7FF, 0xFF2893E0)
         "image" -> pick(0xFF7BFFB0, 0xFF1FAF66)

@@ -629,15 +629,6 @@ interface NodeType {
     fun outputSize(node: Node): Pair<Int, Int>? = null
 
     /**
-     * True when this node's output size is DERIVED from whoever consumes it.
-     *
-     * ⚠ `crop` alone today. The canvas writes the demand into its params and
-     * locks them, so the node stays a pure function of what it holds and a
-     * headless run produces exactly what the editor showed.
-     */
-    val sizedByConsumer: Boolean get() = false
-
-    /**
      * ⭐⭐ Param names whose VALUES this node shows in its body on the canvas.
      *
      * ⚠ For a node whose whole content is text. A prompt node's ports carry a

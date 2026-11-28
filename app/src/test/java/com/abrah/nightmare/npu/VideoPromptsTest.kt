@@ -26,8 +26,6 @@ class VideoPromptsTest {
         assertTrue(VideoPrompts.isDefault(""))
         assertTrue(VideoPrompts.isDefault(VideoPrompts.WAN_T2V))
         assertTrue(VideoPrompts.isDefault("  " + VideoPrompts.H3 + "\n"))
-        // A flow saved with 1.6.260's fox still swaps.
-        assertTrue(VideoPrompts.isDefault("a red fox trotting through a snowy pine forest, soft morning light, cinematic"))
         assertFalse(VideoPrompts.isDefault("my own cat on the sofa"))
         assertFalse(VideoPrompts.isDefault(VideoPrompts.WAN_T2V + " at night"))
     }

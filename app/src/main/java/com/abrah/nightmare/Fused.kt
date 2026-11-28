@@ -147,15 +147,12 @@ class SdSampler(
         // ⚠⚠ **No `mask` port** — removed 2026-09-17 at the user's call. The
         // mask is painted or tapped in the node's own editor; a wired mask was a
         // second way to supply it that nobody used and every inpaint node paid
-        // a port row for. `WorkflowIo.migrateType` drops an old saved wire.
+        // a port row for.
         // ⚠⚠⚠ **No `segmenter` port since 2026-09-22.** Tap to select is a
         // CHECKBOX on this node ([TAP_SELECT]) and `mask.segment_model` is
         // deleted, so a port for wiring one in is a socket for a plug that no
         // longer exists. Reported the same day: *"the inpaint node still shows
         // the wiring point for segmenter, remove it"*.
-        // ⚠ A saved flow's wire into it is dropped by `WorkflowIo`, which
-        // already drops wires to ports a node no longer has — the same thing
-        // that happened when `mask` was removed on 2026-09-17.
         // ⭐⭐ FLUX.2 Klein's edit REFERENCE — a second picture the model reads
         // but does not redraw. Unlike `image` it is never cropped to the
         // canvas: the engine VAE-encodes each reference at its OWN aspect

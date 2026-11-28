@@ -202,7 +202,6 @@ private fun paletteName(type: NodeType): String {
         "prompt" -> R.string.palette_node_prompt
         "output" -> R.string.palette_node_output
         "image" -> R.string.palette_node_image
-        "sample_legacy" -> R.string.palette_node_sample_legacy
         "vae_decode" -> R.string.palette_node_vae_decode
         "clip_encode" -> R.string.palette_node_clip_encode
         "vae_encode" -> R.string.palette_node_vae_encode

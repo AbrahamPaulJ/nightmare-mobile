@@ -1128,7 +1128,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // user happened to be at. A recipe's nodes are laid out near the origin,
         // so the default viewport frames them; carrying the old offset over is
         // what opened a graph onto blank space.
-        canvas = deriveSizes(CanvasState(w).withView(view))
+        canvas = CanvasState(w).withView(view)
         // ⚠ With the previews. A signature remembered against the OLD graph's
         // node of the same id would make [refreshPreviews] decide the new one is
         // already up to date.
@@ -5483,7 +5483,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * exact opposite of what this is for.
      */
     private fun adoptGraphModel(w: Workflow) {
-        // ⚠ Guarded for the same reason [deriveSizes] is: a graph naming a pack
+        // ⚠ Guarded: a graph naming a pack
         // resolves `nodeTypes`, which builds the QuickJS runtime and can throw
         // for reasons that have nothing to do with the model. Losing the user's
         // restored graph to a question about which checkpoint it wants would be
@@ -5614,31 +5614,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     (if (prompts.size == 1) "" else "s") +
                     ". Anything you typed is left alone"
             )
-        }
-        // ⚠⚠ Report the DERIVED sizes, because this is where they go wrong and
-        // the failure is otherwise silent until a render comes out smeared.
-        //
-        // A model switch changes `width`/`height` on the backend nodes, and the
-        // consumer-derived ones (`crop`, `mask`) must follow. When they do not,
-        // the crop emits at its source's own size and everything downstream is
-        // the wrong shape — reported from the phone as "the frame is not
-        // adjusting for the new model; I pan it a little and it is fixed",
-        // panning being an edit that forces the derivation this line watches.
-        val derived = canvas.workflow.graph.nodes.filter {
-            typesFor(canvas.workflow.graph)[it.type]?.sizedByConsumer == true
-        }
-        if (derived.isNotEmpty()) {
-            say(
-                "  sizes: " + derived.joinToString("  ") {
-                    "${it.id}=${it.params["out_w"] ?: "?"}x${it.params["out_h"] ?: "?"}"
-                }
-            )
-        }
-        // ⚠ And whatever is still inconsistent, by name. [sizeMismatches] is the
-        // same check Run makes; saying it HERE puts it next to the action that
-        // caused it rather than one render later.
-        for (why in sizeMismatches(canvas.workflow.graph, typesFor(canvas.workflow.graph))) {
-            say("  ⚠ size: $why", bad = true)
         }
     }
 
@@ -6317,14 +6292,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * ⭐⭐ The chip set, saved on the NODE — so it is remembered for that flow
      * and re-applied to the next photo ([com.abrah.nightmare.MaskNode.opsOf]).
-     * ⚠ A legacy `head` is saved as `face`, the chip that replaced it.
      */
     private fun rememberPicks(nodeId: String, ids: List<String>) {
         editCanvas { s ->
             s.setParam(
                 nodeId,
                 com.abrah.nightmare.SdSampler.PICK_TARGETS,
-                ids.map { if (it == "head") "face" else it }.distinct().joinToString(","),
+                ids.distinct().joinToString(","),
             )
         }
     }
@@ -6626,32 +6600,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun typesFor(graph: Graph): Map<String, NodeType> =
         if (graph.nodes.any { ':' in it.type }) nodeTypes else NODE_TYPES
 
-    private fun deriveSizes(state: CanvasState): CanvasState = try {
-        derivedSizes(state)
-    } catch (e: Throwable) {
-        // ⚠ A canvas must still open. `nodeTypes` can throw for reasons that
-        // have nothing to do with sizes -- a missing native library, a plugin
-        // whose manifest will not parse -- and losing the user's graph to that
-        // would be far worse than a `crop` whose numbers are a moment stale.
-        say("could not work out the crop sizes. ${e.javaClass.simpleName}: ${e.message}", bad = true)
-        state
-    }
-
-    private fun derivedSizes(state: CanvasState): CanvasState {
-        val graph = state.workflow.graph
-        // ⚠ The loop lives in [deriveSizes] so a test can reach it. A single
-        // pass cannot settle a chain of consumer-derived nodes, which the
-        // inpaint recipe has (`crop -> mask -> latent_blend`).
-        val next = deriveSizes(graph, typesFor(graph))
-        return if (next === graph) state
-        else state.copy(workflow = state.workflow.copy(graph = next))
-    }
-
     fun updateCanvas(incoming: CanvasState) {
-        // ⚠ Only when the graph actually moved: `updateCanvas` fires on every
-        // pointer event of a pan, and re-deriving there is work for nothing.
-        val next =
-            if (incoming.workflow !== canvas.workflow) deriveSizes(incoming) else incoming
+        val next = incoming
         val changed = next.workflow !== canvas.workflow
         val opened = next.editing != canvas.editing
         if (changed) offerSwitchedOn(canvas.workflow.graph, next.workflow.graph)
@@ -9359,10 +9309,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // anything thrown while working out which packs are MISSING took the
             // user's whole graph with it, on the one path that restores it. A
             // warning must not be able to eat the thing it is warning about.
-            canvas = deriveSizes(
-                canvas.copy(workflow = loaded.workflow, selection = emptySet(), editing = null)
-                    .withView(loaded.view)
-            )
+            canvas = canvas.copy(workflow = loaded.workflow, selection = emptySet(), editing = null)
+                .withView(loaded.view)
             sayNotes(loaded)
             // ⭐⭐ GitHub #114: the sidebar read "unsaved flow / Unsaved" for a flow the user HAD saved, after the app
             // came back from being killed in the background: the name and the baseline lived only in memory. The

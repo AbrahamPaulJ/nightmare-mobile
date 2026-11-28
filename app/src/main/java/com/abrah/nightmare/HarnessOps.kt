@@ -482,8 +482,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         )
         val w0 = com.abrah.nightmare.canvas.inpaintWorkflow()
         val types = nodeTypes()
-        val g = deriveSizes(
-            w0.graph.copy(
+        val g = w0.graph.copy(
                 nodes = w0.graph.nodes.map {
                     when (it.type) {
                         "core.image" -> it.copy(params = it.params + ("uri" to uri))
@@ -512,9 +511,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                         else -> it
                     }
                 }
-            ),
-            types,
-        )
+            )
         val key = contextKeyModels(g, types).singleOrNull()?.let { m ->
             contextKeyResolutions(g, types).singleOrNull()?.let { res ->
                 ContextKey(ModelCatalog.backendTypeOf(m), m, res.width, res.height)
@@ -1401,8 +1398,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             } else {
                 val types = nodeTypes()
                 val basePath = java.io.File(dir, "0_base.png").absolutePath
-                val g = deriveSizes(
-                    com.abrah.nightmare.Graph(
+                val g = com.abrah.nightmare.Graph(
                         listOf(
                             Node("prompt", "core.prompt", params = mapOf(
                                 "prompt" to "make it winter, snow on the roof and ground",
@@ -1424,9 +1420,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                             ),
                             Node("out", "core.output", inputs = sources("media" to "gen")),
                         )
-                    ),
-                    types,
-                )
+                    )
                 val t0 = System.currentTimeMillis()
                 val r = runWorkflow(com.abrah.nightmare.canvas.Workflow(g, emptyMap()))
                 if (r.error != null) {
@@ -1501,8 +1495,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val dir = java.io.File(ctx.getExternalFilesDir(null), "hires").apply { mkdirs() }
         val types = nodeTypes()
         val w0 = com.abrah.nightmare.canvas.defaultWorkflow()
-        val g = deriveSizes(
-            w0.graph.copy(
+        val g = w0.graph.copy(
                 nodes = w0.graph.nodes.map {
                     when {
                         it.type == "core.prompt" -> it.copy(params = it.params + ("prompt" to "masterpiece, best quality, a cat on grass"))
@@ -1511,9 +1504,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                         else -> it
                     }
                 }
-            ),
-            types,
-        )
+            )
         val key = contextKeyModels(g, types).singleOrNull()?.let { m ->
             contextKeyResolutions(g, types).singleOrNull()?.let { res ->
                 ContextKey(ModelCatalog.backendTypeOf(m), m, res.width, res.height)
@@ -1543,8 +1534,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val types = nodeTypes()
         for ((i, prompt) in prompts.withIndex()) {
             val w0 = com.abrah.nightmare.canvas.defaultWorkflow()
-            val g = deriveSizes(
-                w0.graph.copy(
+            val g = w0.graph.copy(
                     nodes = w0.graph.nodes.map {
                         when {
                             it.type == "core.prompt" ->
@@ -1554,9 +1544,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                             else -> it
                         }
                     }
-                ),
-                types,
-            )
+                )
             val key = contextKeyModels(g, types).singleOrNull()?.let { m ->
                 contextKeyResolutions(g, types).singleOrNull()?.let { res ->
                     ContextKey(ModelCatalog.backendTypeOf(m), m, res.width, res.height)
@@ -1633,8 +1621,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             say("bench $tag: " + (error ?: "${json.optLong("render_ms")} ms render, ${json.optLong("backend_ms")} ms backend"), bad = error != null)
         }
         val w0 = com.abrah.nightmare.canvas.defaultWorkflow()
-        val g = deriveSizes(
-            w0.graph.copy(
+        val g = w0.graph.copy(
                 nodes = w0.graph.nodes.map {
                     when {
                         it.type == "core.prompt" -> it.copy(params = it.params + ("prompt" to prompt))
@@ -1653,9 +1640,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                         else -> it
                     }
                 }
-            ),
-            types,
-        )
+            )
         val sampler = g.nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }
         val live = runCatching { applyDefaults(types[sampler.type]?.widgets.orEmpty(), sampler) }.getOrDefault(sampler.params)
         val promptNode = g.nodes.firstOrNull { it.type == "core.prompt" }
@@ -2244,8 +2229,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             val missing = spec.missing(ctx)
             val state = when {
                 missing.isEmpty() -> "installed  ${spec.bytesOnDisk(ctx) shr 20} MB"
-                // ⚠ The SPEC's list: SD 1.5 wants 7 files, SDXL 11.
-                missing.size == spec.requiredFiles.size -> "absent"
+                // ⚠ The app's own rule ([ModelSpec.partial]): nothing in its folder. Counting missing files
+                // called a model PARTIAL when its only files were lent by another (1.6.348, `docs/ALPHA.md` §2).
+                !spec.partial(ctx) -> "absent"
                 // ⚠ A DISTINCT state, and the one worth naming: a directory
                 // holding some of the files reads as "installed" to anything
                 // that only checks the directory exists, and then fails at
@@ -2718,30 +2704,6 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         pinned: Map<String, Map<String, String>> = emptyMap(),
         onValue: (String, Value) -> Unit = { _, _ -> },
     ): GraphRun {
-        // ⚠⚠⚠ **Consumer-derived sizes are settled HERE, before anything
-        // runs.** A consumer-sized node (`image.crop` until its deletion on 2026-09-17; the legacy mask nodes) carries no `out_w`/`out_h` of its own — they are
-        // derived from whatever consumes it — and until 2026-09-13 that
-        // derivation happened ONLY on a canvas edit. A recipe opened and Run
-        // without touching anything, or any graph built by a harness op, reached
-        // the executor with an underived crop and the node passed its input
-        // through unchanged. Measured on the image-to-video recipe: the crop ran
-        // in 4 ms and emitted the photo at 1024x640 where the encoder wanted
-        // 512x320.
-        //
-        // ⚠ It did not FAIL, which is why it needed measuring rather than
-        // reasoning about: `Video.bitmapToChw` centre-crops as a backstop, so the
-        // render succeeded and simply ignored the user's framing.
-        //
-        // ⇒ One place, on the path every Run takes.
-        val settled = runCatching {
-            workflow.copy(graph = com.abrah.nightmare.deriveSizes(workflow.graph, nodeTypes()))
-        }.getOrDefault(workflow)
-        @Suppress("NAME_SHADOWING") val workflow = settled
-        // ⚠⚠ Checked BEFORE the sampling, because a size mismatch renders
-        // successfully and looks like a quality problem — see [sizeMismatches].
-        for (why in sizeMismatches(workflow.graph, nodeTypes())) {
-            say("⚠ size: $why", bad = true)
-        }
         // ⭐⭐ An empty ControlNet / IP-Adapter / image-to-image picture is a
         // warning, not a failed run ([skipEmptyPictures], the user's call, 2026-10-08).
         val (runnable, skipped) = skipEmptyPictures(workflow.graph)

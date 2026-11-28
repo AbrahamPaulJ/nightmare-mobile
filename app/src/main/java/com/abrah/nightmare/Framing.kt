@@ -212,62 +212,6 @@ fun padRuleFor(type: String): PadRule = when (type) {
     else -> PadRule.WHEN_TOO_SMALL
 }
 
-// ---------------------------------------------------------------------------
-// What a consumer demands of the node feeding it
-// ---------------------------------------------------------------------------
-
-/** What the graph says [requiredOutputSize] must produce. */
-sealed interface SizeDemand {
-
-    /** Nothing downstream cares. */
-    data object None : SizeDemand
-
-    /** @param by the node ids demanding it, for the message that explains the lock. */
-    data class Exactly(val width: Int, val height: Int, val by: List<String>) : SizeDemand {
-        /** ⚠ Named, because a locked widget with no reason is worse than no widget. */
-        fun reason() = "${by.joinToString(" and ")} needs ${width}x$height"
-    }
-
-    /**
-     * Two consumers want different sizes and one node cannot satisfy both.
-     *
-     * ⚠⚠ Its own case rather than "pick the first". Picking would render a
-     * plausible picture for one branch and a wrong one for the other, with
-     * nothing on screen admitting a choice had been made.
-     */
-    data class Conflict(val demands: List<Pair<String, Pair<Int, Int>>>) : SizeDemand {
-        fun reason() = "wanted at " + demands.joinToString(" and ") { (who, wh) ->
-            "${wh.first}x${wh.second} by $who"
-        }
-    }
-}
-
-/**
- * ⭐⭐ What [nodeId]'s output must be, according to everything that consumes it.
- *
- * This is the "smart" half of the cropper: the node does not look downstream —
- * nodes cannot — the CANVAS does, and writes the answer into the node's params.
- */
-fun requiredOutputSize(
-    graph: Graph,
-    types: Map<String, NodeType>,
-    nodeId: String,
-): SizeDemand {
-    val demands = mutableListOf<Pair<String, Pair<Int, Int>>>()
-    for (n in graph.nodes) {
-        val t = types[n.type] ?: continue
-        for ((port, src) in n.inputs) {
-            if (src.node != nodeId) continue
-            val want = runCatching { t.requiredInputSize(n, port) }.getOrNull() ?: continue
-            demands += n.id to want
-        }
-    }
-    if (demands.isEmpty()) return SizeDemand.None
-    val distinct = demands.map { it.second }.distinct()
-    if (distinct.size > 1) return SizeDemand.Conflict(demands)
-    return SizeDemand.Exactly(distinct[0].first, distinct[0].second, demands.map { it.first })
-}
-
 /**
  * ⭐⭐ Why this wire may not land, on size grounds — or null.
  *
@@ -293,31 +237,6 @@ fun sizeRefusal(
     val producer = graph.byId[fromNode] ?: return null
     val producerType = types[producer.type] ?: return null
 
-    // ⚠ A node whose own size is derived from its consumers is normally
-    // allowed: wiring it here is precisely what tells it what to make.
-    // ⚠⚠ …unless something else already told it something different. One
-    // node cannot make two sizes, and refusing the wire that would create the
-    // contradiction is far kinder than letting the graph hold one and finding
-    // out at Run which branch lost.
-    if (producerType.sizedByConsumer) {
-        val already = requiredOutputSize(graph, types, fromNode)
-        // ⚠ A graph that is ALREADY contradictory -- reached by hand-editing a
-        // file, since the canvas refuses to build one -- must not quietly accept
-        // a third wire on top of it.
-        if (already is SizeDemand.Conflict) {
-            return "$fromNode is already ${already.reason()}"
-        }
-        if (already is SizeDemand.Exactly &&
-            (already.width to already.height) != want &&
-            toNode !in already.by
-        ) {
-            return "$fromNode already makes ${already.width}x${already.height} " +
-                "for ${already.by.joinToString(" and ")}; " +
-                "$toNode needs ${want.first}x${want.second}"
-        }
-        return null
-    }
-
     val promise = runCatching { producerType.outputSize(producer) }.getOrNull()
         ?: return "$toNode needs ${want.first}x${want.second} and $fromNode " +
             "cannot promise a size. Put a Crop between them"
@@ -328,90 +247,6 @@ fun sizeRefusal(
     return null
 }
 
-/**
- * ⭐⭐ Every consumer-derived size, settled to a FIXED POINT.
- *
- * ⚠⚠ **Iterated, and that is the whole point of this function.** A demand is
- * computed from the graph as it stands, so one pass can only settle a chain one
- * link deep. `crop -> vae_encode` is one link and worked; the inpaint recipe
- * added `crop -> mask -> latent_blend`, where `mask` is itself
- * [NodeType.sizedByConsumer] — and in a single pass the crop reads the mask's
- * STALE size, disagrees with `vae_encode`'s fresh one, and resolves to a
- * [SizeDemand.Conflict].
- *
- * A conflict promises nothing (0), which makes the crop emit at its own size,
- * which makes everything downstream the wrong size. Measured 2026-09-10 as
- * "switching to SDXL always degrades the output": the sizes never reached 1024,
- * and no amount of adjusting sampler knobs could have helped because the knobs
- * were never the problem.
- *
- * ⚠ Bounded rather than `while (true)`. A genuinely contradictory graph — two
- * consumers of one node wanting different sizes — never settles, and it must
- * come out as a conflict the user is told about rather than as a hang. The
- * bound is generous: it is the length of the longest possible chain.
- */
-fun deriveSizes(graph: Graph, types: Map<String, NodeType>): Graph {
-    var current = graph
-    // ⚠ Each round can settle one more link, so the node count is a hard
-    // ceiling on how many are ever needed.
-    repeat(graph.nodes.size.coerceAtLeast(1)) {
-        var next = current
-        for (n in current.nodes) {
-            if (types[n.type]?.sizedByConsumer != true) continue
-            // ⚠⚠ Against `next`, NOT against the original: reading a stale
-            // sibling is the bug this function exists to fix.
-            val demand = requiredOutputSize(next, types, n.id)
-            // ⚠ A conflict resolves to 0 -- "promise nothing" -- rather than to
-            // one of the two answers. Picking would render a plausible picture
-            // for one branch and a wrong one for the other, silently.
-            //
-            // ⚠⚠⚠ **[SizeDemand.None] is NOT a conflict, and must not zero a
-            // size the user set.** Nothing downstream ASKING for a size is the
-            // ordinary state of a crop in front of `image.upscale`, which takes
-            // whatever it is given -- and this used to overwrite an explicit
-            // `out_w`/`out_h` with 0 on every canvas edit, so such a crop could
-            // not hold a size at all. Measured 2026-09-13: a crop set to
-            // 1024x1024 emitted its 4096² input unchanged.
-            //
-            // ⇒ No demand means leave it alone. A stale size after the consumer
-            // is deleted is visible and editable; a silently discarded one is
-            // neither.
-            val (w, h) = when (demand) {
-                is SizeDemand.Exactly -> demand.width to demand.height
-                is SizeDemand.Conflict -> 0 to 0
-                else -> continue
-            }
-            val node = next.byId[n.id] ?: continue
-            if (node.params["out_w"] == w.toString() && node.params["out_h"] == h.toString()) {
-                continue
-            }
-            next = next.withParams(n.id, mapOf("out_w" to w.toString(), "out_h" to h.toString()))
-        }
-        // Settled: another round would change nothing.
-        if (next === current) return current
-        current = next
-    }
-    return current
-}
-
-/**
- * ⭐⭐ Nodes whose promised size does not match what something demands of them,
- * named in a sentence — or an empty list when the graph is coherent.
- *
- * ⚠⚠ **This exists because a size mismatch is SILENT and looks like a quality
- * problem.** A `crop` that promises nothing emits at its source's own size; the
- * sampler still runs, the decoder still returns a picture, and what the user
- * sees is a smeared render they reasonably blame on the model, the step count
- * or the checkpoint. Three separate wrong diagnoses came out of that on
- * 2026-09-10 — steps, feather, and the blend — before the sizes were checked.
- *
- * ⇒ Run says which node is wrong, in the units the user can act on, BEFORE the
- * 26 seconds of sampling that would otherwise produce the mystery.
- *
- * ⚠ A warning rather than a refusal: a graph can be mid-edit, and a user who
- * wants to render something odd should be allowed to. What must not happen is
- * rendering it and saying nothing.
- */
 /**
  * ⭐⭐⭐ Nodes that made a picture with nowhere to send it.
  *
@@ -440,27 +275,4 @@ fun rendersNowhere(graph: Graph, types: Map<String, NodeType>): List<String> {
         .filter { types[it.type]?.showsResult == false }
         .filterNot { reachesAnOutput(it.id, mutableSetOf()) }
         .map { it.id }
-}
-
-fun sizeMismatches(graph: Graph, types: Map<String, NodeType>): List<String> {
-    val out = mutableListOf<String>()
-    for (n in graph.nodes) {
-        val t = types[n.type] ?: continue
-        if (t.sizedByConsumer != true) continue
-        val demand = requiredOutputSize(graph, types, n.id)
-        val w = n.params["out_w"]?.toIntOrNull() ?: 0
-        val h = n.params["out_h"]?.toIntOrNull() ?: 0
-        when (demand) {
-            is SizeDemand.Conflict ->
-                out += "\"${n.id}\" is ${demand.reason()}, so it promises nothing " +
-                    "and will emit at its source's own size"
-            is SizeDemand.Exactly ->
-                if (w != demand.width || h != demand.height) {
-                    out += "\"${n.id}\" is set to ${w}x$h but ${demand.by.joinToString(" and ")} " +
-                        "needs ${demand.width}x${demand.height}"
-                }
-            else -> Unit
-        }
-    }
-    return out
 }

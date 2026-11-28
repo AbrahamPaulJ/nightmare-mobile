@@ -57,7 +57,7 @@ fun BatchSheet(
     onRun: (BatchSpec) -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    // ⚠⚠⚠ **NUMERIC widgets only, and DERIVED ones excluded.** The first
+    // ⚠⚠⚠ **NUMERIC widgets only.** The first
     // version filtered on "not a context key and not a dropdown", which let
     // through `uri`, `prompt`, `negative`, the mask's `ops` blob and the crop's
     // four rect numbers — and then `take(12)` truncated the list before it ever
@@ -65,9 +65,6 @@ fun BatchSheet(
     // usefully vary and none of `seed`, `steps`, `cfg`, `denoise`. Reported
     // from the phone, 2026-09-10.
     //
-    // ⚠ `out_w`/`out_h` are excluded too: they are written by the canvas from
-    // whatever consumes the node (`Framing.deriveSizes`), so sweeping one is
-    // overwritten before it runs.
     // ⚠ `locked` widgets likewise — a knob the inspector refuses to edit is not
     // one a sweep may edit behind its back.
     val choices = remember(graph, types) {
@@ -77,7 +74,6 @@ fun BatchSheet(
                     w.numeric &&
                         w.options == null &&
                         w.locked == null &&
-                        w.name !in DERIVED &&
                         BatchSpec.refusalFor(w.name) == null
                 }
                 .map { w -> n.id to w.name }
@@ -193,12 +189,6 @@ fun BatchSheet(
         dismissButton = { StudioOutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
-
-/**
- * ⚠ Written by the canvas from whatever consumes the node, so a sweep over one
- * is overwritten before it runs. `Framing.deriveSizes` owns them.
- */
-private val DERIVED = setOf("out_w", "out_h")
 
 /**
  * ⭐ The knobs anyone actually means by "batch", in the order they are wanted.

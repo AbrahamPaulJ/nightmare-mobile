@@ -978,7 +978,6 @@
     <string name="inspector_drop_original_title">Убрать оригинал?</string>
     <string name="inspector_drop_original_body">Увеличенное изображение ниже останется и станет единственным на этом узле. Оригинал нигде не сохраняется, если вы его не оставили; запуск вернёт его.</string>
     <string name="inspector_batching_values">Пакетная обработка %1$d значений: %2$s</string>
-    <string name="inspector_consumers_disagree">два потребителя требуют разное: %1$s</string>
     <string name="cd_picture_being_masked">изображение, для которого создаётся маска</string>
     <string name="cd_choose_mask_slider">выбрать параметр для ползунка</string>
     <string name="mask_pixels">%1$d пикс.</string>
@@ -1005,7 +1004,6 @@
     <string name="palette_node_segment_model">Модель сегментации</string>
     <string name="palette_node_prompt">Промпт</string>
     <string name="palette_node_output">Результат</string>
-    <string name="palette_node_sample_legacy">Старый сэмплер</string>
     <string name="palette_node_vae_decode">Декодирование VAE</string>
     <string name="palette_node_clip_encode">Кодирование CLIP</string>
     <string name="palette_node_vae_encode">Кодирование VAE</string>

@@ -273,15 +273,6 @@ class VideoGraphTest {
         assertTrue(w.posterIdFor(a).startsWith("img_"))
     }
 
-    /** ⚠⚠ The old `shape`/`size` choosers' sizes (the file migration: `WorkflowIoTest`). */
-    @Test
-    fun wanReadsTheOldShapeAndSize() {
-        val wan = com.abrah.nightmare.npu.WanVideoNode
-        assertEquals(704 to 1280, wan.fromLegacy(mapOf("size" to "704p", "shape" to "portrait")))
-        assertEquals(832 to 480, wan.fromLegacy(mapOf("shape" to "landscape")))
-        assertNull(wan.fromLegacy(mapOf("width" to "640")))
-    }
-
     /**
      * ⭐ GitHub #23's chaining: `last_frame` is a picture, so it wires into another Wan node's
      * `image` like a photo does, and that node continues the clip with its own prompt.

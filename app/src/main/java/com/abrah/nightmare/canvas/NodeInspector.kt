@@ -124,8 +124,6 @@ import com.abrah.nightmare.CropNode
 import com.abrah.nightmare.NodeType
 import com.abrah.nightmare.MaskRaster
 import com.abrah.nightmare.Widget
-import com.abrah.nightmare.SizeDemand
-import com.abrah.nightmare.requiredOutputSize
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.rememberCoroutineScope
@@ -482,15 +480,6 @@ fun NodeInspector(
         // ⚠⚠ [CanvasState.pictureInto] — a sampler upstream is read by what it
         // RENDERED, not by its preview (its framed input).
         val sourceId = state.pictureInto(nodeId, types)
-        // ⭐⭐ What the graph demands of this node, read HERE rather than
-        // computed in the body: the body is what the goldens render, and it must
-        // stay a function of its arguments.
-        val demand =
-            if (type?.sizedByConsumer == true) {
-                requiredOutputSize(state.workflow.graph, types, nodeId)
-            } else {
-                SizeDemand.None
-            }
         // ⭐ An output wired a clip: no auto upscale, and Upscale dimmed with the same words.
         val clipNoUpscale = if (node.type == com.abrah.nightmare.MediaOutputNode.name &&
             com.abrah.nightmare.MediaOutputNode.takesVideo(state.workflow.graph, node, types)
@@ -506,7 +495,7 @@ fun NodeInspector(
             // (the user, 2026-10-09).
             nodeActions = inline == null,
             gutter = gutter,
-            // ⚠ Read HERE, like `demand` above and for the same reason: the body
+            // ⚠ Read HERE, not in the body: the body
             // must stay a function of its arguments so the goldens can render
             // it, and this list is a cached disk scan.
             focusField = state.focusField,
@@ -706,7 +695,6 @@ fun NodeInspector(
             onDisabledAction = onDisabledAction,
             onClearOutput = previewId?.takeIf { node.type !in com.abrah.nightmare.PICKED_TYPES }
                 ?.let { { onClearOutput(nodeId) } },
-            demand = demand,
             autoUpscaleLocked = clipNoUpscale,
             seed = seedFor(state.workflow.graph, nodeId) { status[it]?.detail },
             // ⭐⭐ The lock beside it — the SAME toggle the fullscreen viewer
@@ -1461,17 +1449,6 @@ internal fun NodeInspectorBody(
     /** ⚠ Filled star when true. The action toggles, so the icon must say which way. */
     kept: Boolean = false,
     onClearOutput: (() -> Unit)? = null,
-    /**
-     * What the graph demands of this node's output, for a node whose size is
-     * derived (`crop`).
-     *
-     * ⚠⚠ It decides three things at once, and they have to agree: the shape
-     * of the framing view, whether `out_w`/`out_h` are shown LOCKED with a
-     * reason, and whether the free `aspect` chips are offered at all. Offering a
-     * shape the output cannot have is the bug the whole derivation exists to
-     * remove.
-     */
-    demand: SizeDemand = SizeDemand.None,
     /** ⭐ Why `auto_upscale` is locked here, or null: an output wired a clip. */
     autoUpscaleLocked: String? = null,
     /**
@@ -1866,12 +1843,6 @@ internal fun NodeInspectorBody(
         // one popup ([InpaintEditors]). The user's call, 2026-09-17: two
         // picture-sized editors stacked in a scrolling sheet fought the sheet
         // for every drag, and a Dialog is its own window with no sheet under it.
-        // ⚠ A size the graph fixed is not a knob. It is still SHOWN -- a
-        // locked field with a reason is how this app already explains the
-        // context-key params -- but the shape chooser beside it is hidden
-        // outright, because there is nothing left to choose.
-        val sized = demand as? SizeDemand.Exactly
-        val conflict = demand as? SizeDemand.Conflict
 
         // ⭐⭐ **The render size, as ONE control where the node carries two
         // params.** `width` and `height` stay separate params -- that is what a
@@ -2079,7 +2050,7 @@ internal fun NodeInspectorBody(
             }
             // ⭐ The ASPECT, in the same place — it is the size control of a
             // fixed-canvas family, which has one resolution and so draws none.
-            type?.widgets.orEmpty().firstOrNull { it.name == "aspect" }?.takeIf { sized == null }?.let { w ->
+            type?.widgets.orEmpty().firstOrNull { it.name == "aspect" }?.let { w ->
                 Chooser(
                     label = w.name.localizedKnobLabel(),
                     hint = w.localizedHint(),
@@ -2962,8 +2933,7 @@ internal fun NodeInspectorBody(
             // TYPE with it, which is safe because the four types declare the
             // same ports (docs/ARCHITECTURE.md §5.7).
             //
-            // ⚠ Only on a sampler. `model` is a param on the legacy nodes too,
-            // where it stays locked — they are deleted, not re-plumbed.
+            // ⚠ Only on a sampler; on any other node `model` stays a locked string.
             // ⚠ Drawn at the TOP of the sheet, not here — see below.
             if (w.name == "model" && node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES) continue
             // ⚠⚠ The mask's ops string is never worth typing. `crop` keeps its
@@ -3120,13 +3090,7 @@ internal fun NodeInspectorBody(
             // apologise for itself in its own supporting text. It no longer has
             // one (docs/ARCHITECTURE.md §3) — the fix for a knob that does nothing
             // was to delete the knob, not to label it.
-            // ⚠ The graph's reason beats the type's: "vae_encode needs 512x512"
-            // says WHICH node did this, which is the thing a user needs in order
-            // to change it.
             val why = when {
-                (w.name == "out_w" || w.name == "out_h") && sized != null -> sized.reason()
-                (w.name == "out_w" || w.name == "out_h") && conflict != null ->
-                    stringResource(R.string.inspector_consumers_disagree, conflict.reason())
                 w.name == com.abrah.nightmare.MediaOutputNode.UPSCALE && autoUpscaleLocked != null -> autoUpscaleLocked
                 else -> w.locked
             }

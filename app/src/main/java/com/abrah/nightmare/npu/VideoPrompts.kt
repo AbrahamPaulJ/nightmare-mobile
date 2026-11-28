@@ -164,19 +164,10 @@ N/A - no score, no soundtrack, no musical arrangement at any point."""
     private val ALL = listOf(WAN_T2V, WAN_I2V, WAN14_I2V, WAN14_T2V, NSFW13, NEODRAGON, MOTION, H3, H3_I2V, H3_REF)
 
     /**
-     * ⚠ Pure: whether [prompt] is still an opening prompt (or empty), so a model switch may replace it. The fox prompts
-     * of 1.6.260 and before count too: a flow saved with one gets the new model's prompt on its next switch.
+     * ⚠ Pure: whether [prompt] is still an opening prompt (or empty), so a model switch may replace it.
      */
     fun isDefault(prompt: String): Boolean {
         val t = prompt.trim()
-        return t.isEmpty() || ALL.any { it.trim() == t } || t in LEGACY
+        return t.isEmpty() || ALL.any { it.trim() == t }
     }
-
-    private val LEGACY = setOf(
-        "a red fox trotting through a snowy pine forest, soft morning light, cinematic",
-        "the camera slowly pushes in, gentle natural motion",
-        "a person dancing, natural light, detailed face",
-        "gentle camera push in, subtle motion",
-        "a cat walking through tall grass, cinematic",
-    )
 }

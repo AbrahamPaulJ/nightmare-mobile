@@ -971,7 +971,6 @@
 <string name="inspector_drop_original_title">元画像を破棄しますか？</string>
 <string name="inspector_drop_original_body">下のアップスケール済み画像が残り、このノードで唯一の画像になります。元画像は、保持していない限りどこにも保存されません。実行すると戻ります。</string>
 <string name="inspector_batching_values">%1$d 件の値をバッチ処理中: %2$s</string>
-<string name="inspector_consumers_disagree">2つのコンシューマーが一致しません: %1$s</string>
 <string name="cd_picture_being_masked">マスク中の画像</string>
 <string name="cd_choose_mask_slider">スライダーで設定する項目を選択</string>
 <string name="mask_pixels">%1$d px</string>
@@ -998,7 +997,6 @@
 <string name="palette_node_segment_model">セグメントモデル</string>
 <string name="palette_node_prompt">プロンプト</string>
 <string name="palette_node_output">出力</string>
-<string name="palette_node_sample_legacy">Sample_legacy</string>
 <string name="palette_node_vae_decode">Vae_decode</string>
 <string name="palette_node_clip_encode">Clip_encode</string>
 <string name="palette_node_vae_encode">Vae_encode</string>

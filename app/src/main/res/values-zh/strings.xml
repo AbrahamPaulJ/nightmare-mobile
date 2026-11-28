@@ -957,7 +957,6 @@
     <string name="inspector_drop_original_title">移除原图？</string>
     <string name="inspector_drop_original_body">下方放大后的图片会保留，并成为此节点上唯一的图片。除非你已保留原图，否则它不会存储在任何位置；再次运行可恢复。</string>
     <string name="inspector_batching_values">正在批量处理 %1$d 个值：%2$s</string>
-    <string name="inspector_consumers_disagree">两个使用方的要求不一致：%1$s</string>
     <string name="cd_picture_being_masked">正在编辑蒙版的图片</string>
     <string name="cd_choose_mask_slider">选择滑块要调整的参数</string>
     <string name="mask_pixels">%1$d 像素</string>
@@ -984,7 +983,6 @@
     <string name="palette_node_segment_model">分割模型</string>
     <string name="palette_node_prompt">提示词</string>
     <string name="palette_node_output">输出</string>
-    <string name="palette_node_sample_legacy">旧版采样</string>
     <string name="palette_node_vae_decode">VAE 解码</string>
     <string name="palette_node_clip_encode">CLIP 编码</string>
     <string name="palette_node_vae_encode">VAE 编码</string>

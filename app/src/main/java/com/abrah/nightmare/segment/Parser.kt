@@ -82,13 +82,7 @@ object Parser {
         Target("bag", "Bag", intArrayOf(16), R.string.mask_target_bag),
     )
 
-    /**
-     * ⚠ `head` is read as `face`: a flow saved while the chip was Head still
-     * carries `phead`, and it should pick the chip that replaced it rather
-     * than silently nothing.
-     */
-    fun target(id: String): Target? =
-        (if (id == "head") "face" else id).let { i -> TARGETS.firstOrNull { it.id == i } }
+    fun target(id: String): Target? = TARGETS.firstOrNull { it.id == id }
 
     private val GROUPS = TARGETS.map { it.labels }
 

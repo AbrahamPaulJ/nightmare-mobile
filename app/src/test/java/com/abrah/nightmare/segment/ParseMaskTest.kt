@@ -94,12 +94,6 @@ class ParseMaskTest {
         assertEquals(0.toByte(), mask[24 * n + 15])
     }
 
-    @Test
-    fun headStillOpensAsFace() {
-        // A flow saved while the chip was Head carries `phead`.
-        assertEquals("face", Parser.target("head")?.id)
-    }
-
     /**
      * ⚠ The real thing: the int8 parser's output on the photo the user
      * reported, against the Python measurement of the same rules. Not

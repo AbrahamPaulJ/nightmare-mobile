@@ -70,7 +70,7 @@ object WanVideoNode : NodeType {
      * 1280x704, the largest size run here (and Wan 2.2 TI2V's native one): [fitArea] keeps a pair
      * under it, so any shape costs at most what 704p costs, and [pinnedBytes] / [fitsNpuMap] still
      * gate it by its real token count. They replaced a `shape` (landscape/portrait) and a `size`
-     * (480p/704p) chooser; [fromLegacy] reads a flow saved with those.
+     * (480p/704p) chooser.
      */
     const val MIN_SIDE = 320
     const val MAX_SIDE = 1280
@@ -385,13 +385,6 @@ object WanVideoNode : NodeType {
     /** The largest grid side that keeps `other x it` within [prof]'s area. */
     private fun fitSide(other: Int, prof: WanProfile): Int =
         (prof.maxArea / other / prof.grid * prof.grid).coerceIn(prof.minSide, prof.maxSide)
-
-    /** ⚠ Pure: the `width`/`height` a flow saved with the old `size`/`shape` choosers meant, or null. */
-    fun fromLegacy(p: Map<String, String>): Pair<Int, Int>? {
-        if ("size" !in p && "shape" !in p) return null
-        val (w, h) = if (p["size"] == "704p") 1280 to 704 else 832 to 480
-        return if (p["shape"] == "portrait") h to w else w to h
-    }
 
     /** ⚠ Pure: `24·s + 1` frames for [seconds], clamped to 0..[MAX_SECONDS]: 0 is one frame, a still. */
     fun framesFor(seconds: Int, fps: Int = FPS): Int = seconds.coerceIn(0, MAX_SECONDS) * fps + 1

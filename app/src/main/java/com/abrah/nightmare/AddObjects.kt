@@ -40,21 +40,6 @@ object AddObjects {
      */
     const val ORIGINAL = "objects_placed"
 
-    /**
-     * ⚠ LEGACY — the 2026-09-24 Layer 2 mask (its rings, and strokes painted
-     * there). Object layers take no brush since 2026-09-26: a ring is drawn
-     * round every object, always. [migrated] folds what was painted here into
-     * the image layer; nothing reads it after that.
-     */
-    const val LAYER = "objects_mask"
-
-    /**
-     * ⚠ LEGACY — the one ring width every object shared (2026-09-24). Each
-     * object carries its own now ([Placed.ring]), which is what lets a layer
-     * be deleted and the next renumbered without a width changing hands.
-     */
-    const val RING = "object_ring"
-
     /** 24 px across at 512 — Size reads `radius * 2 * 512`. */
     const val RING_DEFAULT = 12f / 512f
 
@@ -122,45 +107,34 @@ object AddObjects {
     }
 
     /**
-     * ⚠ Older records, read as they were meant: 9 fields (before layers held
-     * objects, 2026-09-24) land on Layer 2, unturned, with [legacyRing] — the
-     * width every object shared then ([RING]); 13 fields (1.6.034) have no
-     * [Placed.id]. Both get their position + 1 as an id until [migrated]
-     * writes real ones.
+     * ⚠ [encode]'s 14 fields only: the 9- and 13-field records of 2026-09 went with the flow
+     * format older flows are refused by (`docs/ALPHA.md` §1).
      */
-    fun decode(s: String?, legacyRing: Float = RING_DEFAULT): List<Placed> {
+    fun decode(s: String?): List<Placed> {
         if (s.isNullOrBlank()) return emptyList()
-        return s.split(RECORD).mapIndexedNotNull { i, r ->
+        return s.split(RECORD).mapNotNull { r ->
             val f = r.split(FIELD)
-            if (f.size != 9 && f.size != 13 && f.size != 14) return@mapIndexedNotNull null
-            val n = f.drop(2).map { it.toFloatOrNull() ?: return@mapIndexedNotNull null }
-            val base = Placed(f[0], f[1], n[0], n[1], n[2], n[3], n[4], n[5], n[6], ring = legacyRing, id = i + 1)
-            if (f.size == 9) base
-            else base.copy(
+            if (f.size != 14) return@mapNotNull null
+            val n = f.drop(2).map { it.toFloatOrNull() ?: return@mapNotNull null }
+            Placed(
+                f[0], f[1], n[0], n[1], n[2], n[3], n[4], n[5], n[6],
                 layer = n[7].toInt().coerceIn(FIRST_LAYER, MAX_LAYERS),
                 rot = n[8],
                 flip = n[9] != 0f,
                 ring = n[10].takeIf { it > 0f } ?: RING_DEFAULT,
-                id = if (f.size == 14) n[11].toInt() else i + 1,
+                id = n[11].toInt(),
             )
         }
     }
 
-    /** ⚠ Whether every record carries its own id — false for anything before 1.6.035. */
-    private fun hasIds(s: String?): Boolean =
-        s.isNullOrBlank() || s.split(RECORD).all { it.split(FIELD).size == 14 }
-
-    private fun legacyRing(params: Map<String, String>): Float =
-        params[RING]?.toFloatOrNull()?.takeIf { it > 0f } ?: RING_DEFAULT
-
-    private fun stored(params: Map<String, String>): List<Placed> = decode(params[PARAM], legacyRing(params))
+    private fun stored(params: Map<String, String>): List<Placed> = decode(params[PARAM])
 
     /** The node's objects — only while Enable Add Objects is ticked. */
     fun of(params: Map<String, String>): List<Placed> =
         if (params[ENABLE].equals("true", ignoreCase = true)) stored(params) else emptyList()
 
     /** The objects as they were first placed ([ORIGINAL]). */
-    fun originalsOf(params: Map<String, String>): List<Placed> = decode(params[ORIGINAL], legacyRing(params))
+    fun originalsOf(params: Map<String, String>): List<Placed> = decode(params[ORIGINAL])
 
     /** ⭐ The object layers in use, in order — contiguous from [FIRST_LAYER]. */
     fun layers(objects: List<Placed>): List<Int> = objects.map { it.layer }.distinct().sorted()
