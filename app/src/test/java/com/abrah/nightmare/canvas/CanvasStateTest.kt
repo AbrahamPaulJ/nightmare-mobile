@@ -21,7 +21,7 @@ import org.junit.Test
  */
 class CanvasStateTest {
 
-    private val types = NODE_TYPES
+    private val types = com.abrah.nightmare.EXECUTOR_TEST_TYPES
 
     private val graph = Graph(
         listOf(
@@ -668,19 +668,24 @@ class CanvasStateTest {
      */
     @Test
     fun tappingAnInteractiveNodesPictureOpensItsEditor() {
+        val interactiveType = object : com.abrah.nightmare.NodeType by NODE_TYPES.getValue("sd15.inpaint") {
+            override val name = "test.interactive_inpaint"
+            override val interactive = true
+        }
+        val interactiveTypes = types + (interactiveType.name to interactiveType)
         val cropGraph = Graph(
             listOf(
                 Node("photo", "core.image", mapOf("uri" to "/x.png")),
-                Node("frame", "image.mask", inputs = sources("image" to "photo")),
+                Node("frame", interactiveType.name, inputs = sources("image" to "photo")),
             )
         )
         val st = CanvasState(
             Workflow(cropGraph, mapOf("photo" to Pt(0f, 0f), "frame" to Pt(400f, 0f))),
             previews = mapOf("frame" to ("img_c" to 1f)),
         )
-        val box = layout(st.workflow, types, st.previews).first { it.id == "frame" }
+        val box = layout(st.workflow, interactiveTypes, st.previews).first { it.id == "frame" }
         val onPicture = Pt(box.topLeft.x + 20f, box.previewTop + 10f)
-        val after = st.press(onPicture, types).release(onPicture, types)
+        val after = st.press(onPicture, interactiveTypes).release(onPicture, interactiveTypes)
         assertEquals("frame", after.editing)
         assertNull("the viewer must not have opened over the editor", after.viewing)
     }
@@ -757,43 +762,6 @@ class CanvasStateTest {
         assertTrue(both.zoomLocked && both.panLocked)
         // ⚠ A pan-locked canvas still zooms, unless the zoom lock is on too.
         assertTrue(state.togglePanLock().zoom(Pt(200f, 200f), 1.6f).viewport.scale > 1f)
-    }
-
-    // --- a wire that could only ever fail -----------------------------------
-
-    /**
-     * ⭐⭐ `load_image` hands the photo on whole now, so it cannot promise the
-     * exact 512² a `vae_encode` demands — and that wire is refused **at the
-     * drop**, with the fix in the message.
-     *
-     * ⚠⚠ This is the gesture half of `FramingTest`: the rule is pure, but a rule
-     * the finger never meets is a rule that only fires at Run, after the wait.
-     */
-    @Test
-    fun aPhotoWiredStraightIntoAnEncoderIsRefusedAtTheDrop() {
-        val g = Graph(
-            listOf(
-                Node("photo", "core.image", mapOf("uri" to "/a.png")),
-                Node(
-                    "enc", "sd.vae_encode",
-                    mapOf("model" to "m", "width" to "512", "height" to "512", "seed" to "1"),
-                ),
-            )
-        )
-        val st = CanvasState(Workflow(g, mapOf("photo" to Pt(0f, 0f), "enc" to Pt(500f, 0f))))
-        val boxes = layout(st.workflow, types)
-        val from = boxes.first { it.id == "photo" }.outputPort(0)
-        val to = boxes.first { it.id == "enc" }.inputPort(0)
-
-        // ⚠ The refusal is visible WHILE the finger is down, not only on release.
-        val dragging = st.press(from, types).drag(to, Pt(1f, 0f), types)
-        val pending = dragging.pending
-        assertNotNull("no wire in flight", pending)
-        assertNotNull("the drop should be refused", pending!!.error)
-
-        val after = dragging.release(to, types)
-        assertTrue("the wire must not have landed", after.workflow.graph.byId["enc"]!!.inputs.isEmpty())
-        assertTrue("should name the fix: ${after.message}", after.message!!.contains("Crop"))
     }
 
     // --- the view a workflow reopens at --------------------------------------

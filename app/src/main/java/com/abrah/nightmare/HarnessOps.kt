@@ -2761,9 +2761,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 rolledFix[n.id] = s
                 n.copy(params = n.params + (com.abrah.nightmare.detail.Detailer.FIX_SEED to s.toString()))
             } else n
-            // ⚠ The DEFAULT comes from the node's own type, not from
-            // `SampleNode`: two samplers declare a `seed` widget and hardcoding
-            // one of them would read the wrong default for the other.
+            // ⚠ The default comes from the node's own type: two samplers declare
+            // a `seed` widget and hardcoding one would read the wrong default.
             val seedDefault = nodeTypes()[n.type]?.widgets
                 ?.firstOrNull { it.name == "seed" }?.default
             val wantsRoll = isSampler(n.type) &&
@@ -2808,9 +2807,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             onNode = { n ->
                 val recipe = if (n.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES) {
                     workflow.graph.byId[n.id]
-                        // ⚠ THIS node's type: the legacy SampleNode's defaults (its model, denoise
-                        // 0.65) are not what a fused or DiT sampler ran with absent params.
-                        ?.let { node -> runCatching { (nodeTypes()[node.type] ?: SampleNode).effectiveParams(node) }.getOrNull() }
+                        // ⚠ This node's type supplies the defaults that actually ran.
+                        ?.let { node -> nodeTypes()[node.type]?.let { type -> runCatching { type.effectiveParams(node) }.getOrNull() } }
                         ?.let { p ->
                             // ⚠⚠ The EFFECTIVE step count when a latent is
                             // wired, because `denoise` eats steps

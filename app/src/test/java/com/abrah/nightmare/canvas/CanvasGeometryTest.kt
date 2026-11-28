@@ -26,7 +26,7 @@ class CanvasGeometryTest {
         Graph(
             listOf(
                 Node("s", "sd15.sample", mapOf("model" to "m", "width" to "512", "height" to "512")),
-                Node("d", "sd.vae_decode", mapOf("model" to "m"), sources("latent" to "s")),
+                Node("d", "core.output", inputs = sources("media" to "s")),
             )
         ),
         mapOf("s" to Pt(0f, 0f), "d" to Pt(400f, 0f)),
@@ -102,7 +102,7 @@ class CanvasGeometryTest {
         assertNotNull(hit)
         assertEquals("d", hit!!.nodeId)
         assertTrue(hit.isInput)
-        assertEquals("latent", hit.port.name)
+        assertEquals("media", hit.port.name)
     }
 
     @Test
@@ -121,8 +121,8 @@ class CanvasGeometryTest {
         val near = Workflow(
             Graph(
                 listOf(
-                    Node("a", "sd.vae_decode", mapOf("model" to "m")),
-                    Node("b", "sd.vae_decode", mapOf("model" to "m")),
+                    Node("a", "core.output"),
+                    Node("b", "core.output"),
                 )
             ),
             mapOf("a" to Pt(0f, 0f), "b" to Pt(0f, 30f)),

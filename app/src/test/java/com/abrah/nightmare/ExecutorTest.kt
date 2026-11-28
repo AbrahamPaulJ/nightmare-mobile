@@ -228,7 +228,7 @@ class ExecutorTest {
     @Test
     fun coldRunRunsEveryNode() = runBlocking {
         val host = FakeHost()
-        val r = Executor(host).run(twoBranches(42, 7))
+        val r = Executor(host, types = EXECUTOR_TEST_TYPES).run(twoBranches(42, 7))
         assertNull(r.error)
         assertEquals(5, r.ran)
         assertEquals(0, r.cached)
@@ -242,7 +242,7 @@ class ExecutorTest {
     @Test
     fun identicalSecondRunTouchesTheBackendForNothing() = runBlocking {
         val host = FakeHost()
-        val ex = Executor(host)
+        val ex = Executor(host, types = EXECUTOR_TEST_TYPES)
         ex.run(twoBranches(42, 7))
         val r = ex.run(twoBranches(42, 7))
         assertEquals(0, r.ran)
@@ -258,7 +258,7 @@ class ExecutorTest {
     @Test
     fun reseedingOneBranchRerunsOnlyThatBranch() = runBlocking {
         val host = FakeHost()
-        val ex = Executor(host)
+        val ex = Executor(host, types = EXECUTOR_TEST_TYPES)
         ex.run(twoBranches(42, 7))
         val r = ex.run(twoBranches(42, 8))
         assertEquals(2, r.ran)
@@ -288,7 +288,7 @@ class ExecutorTest {
     @Test
     fun afterARestartTheSamplersRerunAndTheDecodersDoNot() = runBlocking {
         val host = FakeHost()
-        val ex = Executor(host)
+        val ex = Executor(host, types = EXECUTOR_TEST_TYPES)
         ex.run(twoBranches(42, 7))
         host.restart()
         val r = ex.run(twoBranches(42, 7))
@@ -304,7 +304,7 @@ class ExecutorTest {
     @Test
     fun anUnreachableBackendIsReportedOnce() = runBlocking {
         val host = FakeHost().apply { reachable = false }
-        val r = Executor(host).run(twoBranches(42, 7))
+        val r = Executor(host, types = EXECUTOR_TEST_TYPES).run(twoBranches(42, 7))
         assertNotNull(r.error)
         assertTrue(r.error!!, r.error!!.contains("/handles"))
         assertTrue(r.runs.isEmpty())
@@ -333,7 +333,7 @@ class ExecutorTest {
         )
         val loads = mutableListOf<ContextKey>()
         val host = FakeHost()
-        val r = Executor(host, switchKey = { k -> loads += k; true }).run(g)
+        val r = Executor(host, types = EXECUTOR_TEST_TYPES, switchKey = { k -> loads += k; true }).run(g)
         assertNull(r.error)
         // ⭐ ONE switch, not three: both samplers on a checkpoint run together.
         assertEquals(2, loads.size)
@@ -353,7 +353,7 @@ class ExecutorTest {
             )
         )
         val host = FakeHost()
-        val r = Executor(host).run(g)
+        val r = Executor(host, types = EXECUTOR_TEST_TYPES).run(g)
         assertNotNull(r.error)
         assertTrue(r.error!!, r.error!!.contains("2 checkpoints"))
         assertTrue(r.runs.isEmpty())
@@ -374,7 +374,7 @@ class ExecutorTest {
         // way since 2026-09-15. Chaining 512 into 768 is the commoner case of
         // the two (`docs/ARCHITECTURE.md` §4).
         val loads = mutableListOf<ContextKey>()
-        val r = Executor(FakeHost(), switchKey = { k -> loads += k; true }).run(g)
+        val r = Executor(FakeHost(), types = EXECUTOR_TEST_TYPES, switchKey = { k -> loads += k; true }).run(g)
         assertNull(r.error)
         assertEquals(2, loads.size)
         assertEquals(listOf(512, 768), loads.map { it.width })
@@ -390,7 +390,7 @@ class ExecutorTest {
                     sources("latent" to "a")),
             )
         )
-        val r = Executor(FakeHost()).run(g)
+        val r = Executor(FakeHost(), types = EXECUTOR_TEST_TYPES).run(g)
         assertNotNull(r.error)
         assertTrue(r.error!!, r.error!!.startsWith("cycle among"))
     }
@@ -398,7 +398,7 @@ class ExecutorTest {
     @Test
     fun anUnknownNodeTypeIsRefusedBeforeAnythingRuns() = runBlocking {
         val host = FakeHost()
-        val r = Executor(host).run(Graph(listOf(Node("x", "upscale"))))
+        val r = Executor(host, types = EXECUTOR_TEST_TYPES).run(Graph(listOf(Node("x", "upscale"))))
         assertNotNull(r.error)
         assertTrue(r.error!!, r.error!!.contains("unknown type"))
         assertEquals(0, host.samples)
@@ -406,7 +406,7 @@ class ExecutorTest {
 
     @Test
     fun anEdgeToAMissingNodeIsRefused() = runBlocking {
-        val r = Executor(FakeHost()).run(Graph(listOf(decoder("d", "nowhere"))))
+        val r = Executor(FakeHost(), types = EXECUTOR_TEST_TYPES).run(Graph(listOf(decoder("d", "nowhere"))))
         assertNotNull(r.error)
         assertTrue(r.error!!, r.error!!.contains("unknown node"))
     }
@@ -426,7 +426,7 @@ class ExecutorTest {
             ): Ops.Result<Ops.Sampled> = Ops.Result.Err(500, "QNN execute failed: 1002")
         }
         val g = Graph(listOf(text(), sampler("s", 42), decoder("d", "s")))
-        val r = Executor(host).run(g)
+        val r = Executor(host, types = EXECUTOR_TEST_TYPES).run(g)
         assertEquals(
             listOf(Outcome.RAN, Outcome.FAILED, Outcome.BLOCKED),
             r.runs.map { it.outcome },
@@ -448,7 +448,7 @@ class ExecutorTest {
     @Test
     fun aMissingWidgetTakesItsDeclaredDefault() = runBlocking {
         val bare = sampler("s", 42).let { it.copy(params = it.params - "seed" - "denoise") }
-        val r = Executor(FakeHost()).run(Graph(listOf(text(), bare)))
+        val r = Executor(FakeHost(), types = EXECUTOR_TEST_TYPES).run(Graph(listOf(text(), bare)))
         assertNull(r.error)
         assertEquals(2, r.ran)
     }
@@ -457,7 +457,7 @@ class ExecutorTest {
     @Test
     fun anUnparseableParamFailsTheGraphByName() = runBlocking {
         val bad = sampler("s", 42).let { it.copy(params = it.params + ("seed" to "not-a-number")) }
-        val r = Executor(FakeHost()).run(Graph(listOf(text(), bad)))
+        val r = Executor(FakeHost(), types = EXECUTOR_TEST_TYPES).run(Graph(listOf(text(), bad)))
         assertNotNull(r.error)
         assertTrue(r.error!!, r.error!!.contains("seed"))
     }
@@ -512,8 +512,8 @@ class ExecutorTest {
     @Test
     fun decodingTheSameLatentTwiceYieldsTheSameImageId() = runBlocking {
         val host = FakeHost()
-        val a = Executor(host).run(twoBranches(42, 7))
-        val b = Executor(host).run(twoBranches(42, 7))   // fresh cache, same backend
+        val a = Executor(host, types = EXECUTOR_TEST_TYPES).run(twoBranches(42, 7))
+        val b = Executor(host, types = EXECUTOR_TEST_TYPES).run(twoBranches(42, 7))   // fresh cache, same backend
         assertEquals(
             (a.outputs["decode_a"] as Value.Image).id,
             (b.outputs["decode_a"] as Value.Image).id,
@@ -523,7 +523,7 @@ class ExecutorTest {
     /** …and two different renders must NOT collide. */
     @Test
     fun differentSeedsYieldDifferentImageIds() = runBlocking {
-        val r = Executor(FakeHost()).run(twoBranches(42, 7))
+        val r = Executor(FakeHost(), types = EXECUTOR_TEST_TYPES).run(twoBranches(42, 7))
         assertNotEquals(
             (r.outputs["decode_a"] as Value.Image).id,
             (r.outputs["decode_b"] as Value.Image).id,
@@ -540,7 +540,7 @@ class ExecutorTest {
     fun anEvictedImageIsNotServedFromTheCache() = runBlocking {
         val host = FakeHost()
         val images = ImageStore()
-        val ex = Executor(host, images = images)
+        val ex = Executor(host, types = EXECUTOR_TEST_TYPES, images = images)
         ex.run(twoBranches(42, 7))
         images.clear()
         val r = ex.run(twoBranches(42, 7))
@@ -578,7 +578,7 @@ class ExecutorTest {
                 Node("sink", "sink", inputs = sources("image" to "d")),
             )
         )
-        val ex = Executor(FakeHost(), types = NODE_TYPES + ("sink" to sideEffect))
+        val ex = Executor(FakeHost(), types = EXECUTOR_TEST_TYPES + ("sink" to sideEffect))
         ex.run(g)
         val second = ex.run(g)
         assertEquals("the side-effect node was cached", 2, runs)
@@ -619,7 +619,7 @@ class ExecutorTest {
                 Node("hires", "hires", inputs = sources("image" to "d")),
             )
         )
-        val ex = Executor(FakeHost(), types = NODE_TYPES + ("hires" to hires))
+        val ex = Executor(FakeHost(), types = EXECUTOR_TEST_TYPES + ("hires" to hires))
         ex.run(g)
         installed = true
         val second = ex.run(g)
@@ -649,7 +649,7 @@ class ExecutorTest {
             inputs.getValue("latent")
     }
 
-    private fun withSplit() = Executor(FakeHost(), types = NODE_TYPES + ("split" to twoOut))
+    private fun withSplit() = Executor(FakeHost(), types = EXECUTOR_TEST_TYPES + ("split" to twoOut))
 
     /**
      * ⚠⚠ The case the old model could not express. A bare source means "the sole
@@ -731,7 +731,7 @@ class ExecutorTest {
     @Test
     fun anUnknownOutputPortIsRefusedByName() = runBlocking {
         val g = Graph(listOf(text(), sampler("s", 1), decoder("d", "s:nope")))
-        val r = Executor(FakeHost()).run(g)
+        val r = Executor(FakeHost(), types = EXECUTOR_TEST_TYPES).run(g)
         val why = r.error ?: ""
         assertTrue(why, "nope" in why)
         assertTrue(why, "latent" in why)
@@ -753,7 +753,7 @@ class ExecutorTest {
     fun aSamplerWithNoConditioningRefusesByName() = runBlocking {
         val host = FakeHost()
         val g = Graph(listOf(sampler("s", 42).copy(inputs = emptyMap()), decoder("d", "s")))
-        val r = Executor(host).run(g)
+        val r = Executor(host, types = EXECUTOR_TEST_TYPES).run(g)
         val why = r.error ?: ""
         assertTrue(why, "\"s\"" in why)
         assertTrue(why, "cond" in why)
@@ -772,7 +772,7 @@ class ExecutorTest {
     @Test
     fun changingOnlyThePromptChangesTheLatent() = runBlocking {
         val host = FakeHost()
-        val ex = Executor(host)
+        val ex = Executor(host, types = EXECUTOR_TEST_TYPES)
         val cat = ex.run(Graph(listOf(text(prompt = "a cat"), sampler("s", 42))))
         val dog = ex.run(Graph(listOf(text(prompt = "a dog"), sampler("s", 42))))
         assertNull(cat.error, cat.error)
@@ -784,7 +784,7 @@ class ExecutorTest {
     /** ⚠ A `:` in an id would be read back as a port. Refused, not truncated. */
     @Test
     fun aColonInANodeIdIsRefused() = runBlocking {
-        val r = Executor(FakeHost()).run(Graph(listOf(text(), sampler("a:b", 1))))
+        val r = Executor(FakeHost(), types = EXECUTOR_TEST_TYPES).run(Graph(listOf(text(), sampler("a:b", 1))))
         assertTrue(r.error ?: "", "a:b" in (r.error ?: ""))
     }
 
@@ -805,7 +805,7 @@ class ExecutorTest {
                   "s" to com.abrah.nightmare.canvas.Pt(0f, 200f),
                   "d" to com.abrah.nightmare.canvas.Pt(0f, 400f)),
         )
-        val ex = Executor(FakeHost())
+        val ex = Executor(FakeHost(), types = EXECUTOR_TEST_TYPES)
         val first = ex.run(wf.graph)
         assertEquals(3, first.ran)
 
@@ -825,7 +825,7 @@ class ExecutorTest {
     @Test
     fun runningTheSameGraphTwiceStillCaches() = runBlocking {
         val g = Graph(listOf(text(), sampler("s", 42), decoder("d", "s")))
-        val ex = Executor(FakeHost())
+        val ex = Executor(FakeHost(), types = EXECUTOR_TEST_TYPES)
         ex.run(g)
         val again = ex.run(g)
         assertEquals(3, again.cached)
@@ -836,7 +836,7 @@ class ExecutorTest {
     @Test
     fun aCacheableNodeIsStillSkipped() = runBlocking {
         val host = FakeHost()
-        val ex = Executor(host)
+        val ex = Executor(host, types = EXECUTOR_TEST_TYPES)
         ex.run(twoBranches(42, 7))
         assertEquals(5, ex.run(twoBranches(42, 7)).cached)
     }
@@ -866,7 +866,6 @@ class ExecutorTest {
                 // store still holds it. Not a backend question: these never
                 // leave this process ([Value.Tensors]).
                 is Value.Tensors -> v.id in com.abrah.nightmare.npu.TensorStore
-                is Value.Capability -> true
                 // ⚠ The text itself, so there is nothing for it to go stale
                 // against -- no store, no server.
                 is Value.Prompt -> true
@@ -893,7 +892,7 @@ class ExecutorTest {
     @Test
     fun aGraphWithNoSchedulerParamStillSendsTheModelDefault() = runBlocking {
         val host = FakeHost()
-        Executor(host).run(Graph(listOf(text(), sampler("s", 42), decoder("d", "s"))))
+        Executor(host, types = EXECUTOR_TEST_TYPES).run(Graph(listOf(text(), sampler("s", 42), decoder("d", "s"))))
         assertEquals(SelectedModel.spec.scheduler, host.lastScheduler)
         assertNotNull(host.lastScheduler)
     }
@@ -903,7 +902,7 @@ class ExecutorTest {
     fun anExplicitSchedulerParamIsSent() = runBlocking {
         val host = FakeHost()
         val s = sampler("s", 42).let { it.copy(params = it.params + ("scheduler" to "euler_a")) }
-        Executor(host).run(Graph(listOf(text(), s, decoder("d", "s"))))
+        Executor(host, types = EXECUTOR_TEST_TYPES).run(Graph(listOf(text(), s, decoder("d", "s"))))
         assertEquals("euler_a", host.lastScheduler)
     }
 
@@ -917,7 +916,7 @@ class ExecutorTest {
     @Test
     fun changingOnlyTheSchedulerInvalidatesTheSampler() = runBlocking {
         val host = FakeHost()
-        val ex = Executor(host)
+        val ex = Executor(host, types = EXECUTOR_TEST_TYPES)
         fun g(sched: String) = Graph(
             listOf(
                 text(),

@@ -29,8 +29,8 @@ class BatchParamsTest {
         val withBatch = armed("cfg" to "1..9 by 2").byId.getValue("inpaint")
         val inputs = emptyMap<String, Value>()
         assertEquals(
-            cacheKey("sd15.sample", "1", SampleNode.effectiveParams(plain), inputs),
-            cacheKey("sd15.sample", "1", SampleNode.effectiveParams(withBatch), inputs),
+            cacheKey("sd15.sample", "1", NODE_TYPES.getValue(plain.type).effectiveParams(plain), inputs),
+            cacheKey("sd15.sample", "1", NODE_TYPES.getValue(withBatch.type).effectiveParams(withBatch), inputs),
         )
     }
 
@@ -41,8 +41,8 @@ class BatchParamsTest {
         val b = inpaintWorkflow().graph.withParam("inpaint", "steps", "31").byId.getValue("inpaint")
         val inputs = emptyMap<String, Value>()
         assertTrue(
-            cacheKey("sd15.sample", "1", SampleNode.effectiveParams(a), inputs) !=
-                cacheKey("sd15.sample", "1", SampleNode.effectiveParams(b), inputs)
+            cacheKey("sd15.sample", "1", NODE_TYPES.getValue(a.type).effectiveParams(a), inputs) !=
+                cacheKey("sd15.sample", "1", NODE_TYPES.getValue(b.type).effectiveParams(b), inputs)
         )
     }
 

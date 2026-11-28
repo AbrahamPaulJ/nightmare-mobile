@@ -225,45 +225,6 @@ object AddObjects {
     }
 
     /**
-     * ⚠⚠ A node saved by an older build, brought to today's shape:
-     *  - 2026-09-24's Layer 2 (`objects_mask`, `object_ring`): every object
-     *    gets the one ring width it was drawn with, and the strokes PAINTED on
-     *    that layer move onto the image layer. Its rings, erases and inverts
-     *    are dropped — they only ever acted on that layer.
-     *  - 1.6.034 (and older): objects get real ids, a Reset point if they had
-     *    none, and their RINGS go onto the image layer as [MaskOp.ObjectRing]s
-     *    (2026-09-26 — the rings used to be drawn beside the mask, untouchable).
-     * Null when there is nothing to do.
-     */
-    fun migrated(params: Map<String, String>, opsKey: String): Map<String, String>? {
-        val legacyLayer = LAYER in params || RING in params
-        if (!legacyLayer && hasIds(params[PARAM]) && hasIds(params[ORIGINAL])) return null
-        val out = params.toMutableMap()
-        out.remove(LAYER)
-        out.remove(RING)
-        val list = stored(params)
-        var image = MaskState.decode(params[opsKey])
-        if (params[PARAM] != null) {
-            out[PARAM] = encode(list)
-            // ⚠ The reset point keeps the ids of the objects it matches, by
-            // the source region they were cut from.
-            var next = (list.maxOfOrNull { it.id } ?: 0) + 1
-            val originals = if (ORIGINAL in params) originalsOf(params) else list
-            out[ORIGINAL] = encode(
-                originals.map { o ->
-                    list.firstOrNull { it.uri == o.uri && it.ops == o.ops && it.bx == o.bx && it.by == o.by && it.bw == o.bw && it.bh == o.bh }
-                        ?.let { o.copy(id = it.id) } ?: o.copy(id = next++)
-                },
-            )
-        }
-        val painted = MaskState.decode(params[LAYER]).ops.filterIsInstance<MaskOp.Stroke>()
-        image = image.copy(ops = image.ops + painted)
-        if (!hasIds(params[PARAM])) image = freshRings(image, list.map { it.id })
-        if (painted.isNotEmpty() || !hasIds(params[PARAM])) out[opsKey] = image.encode()
-        return out
-    }
-
-    /**
      * ⭐⭐ The rings of [ids] at the END of the image layer — clean rings over
      * everything painted so far. Called whenever an object is kept, moved,
      * turned, flipped, resized, re-ringed or Reset: the user's call

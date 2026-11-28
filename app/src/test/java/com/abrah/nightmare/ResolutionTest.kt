@@ -396,11 +396,9 @@ class ResolutionTest {
     fun aPlainParamCalledWidthIsNotRetargeted() {
         val g = Graph(
             listOf(
-                Node("text", "sd.clip_encode", mapOf("prompt" to "x", "negative" to "")),
-                // ⚠ `image.crop` really does carry sizes — `out_w`/`out_h` — and
-                // they are consumer-derived, never context-key. It is the exact
-                // node a name-matching retarget would corrupt.
-                Node("frame", "image.crop", mapOf("out_w" to "512", "out_h" to "512")),
+                Node("text", "core.prompt", mapOf("prompt" to "x", "negative" to "")),
+                // An unrelated width param on a live type must not be mistaken for a key.
+                Node("frame", "core.output", mapOf("width" to "512")),
             )
         )
         val spec = ModelCatalog.byId(V1_MODEL)!!
@@ -414,29 +412,20 @@ class ResolutionTest {
      * demand backwards to a fixed point, and inverting that direction is what
      * the "cropper drives" option would have cost.
      */
-    @Test
-    fun theCropperFollowsRatherThanDrives() {
-        assertTrue(NODE_TYPES.getValue("image.mask").sizedByConsumer)
-        // ⚠ …and it carries no context key, so it never forces a launch.
-        assertNull(NODE_TYPES.getValue("image.mask").contextKey(Node("c", "image.mask")))
-        // ⚠ `image.crop` is gone (2026-09-17) — the samplers frame their own input.
-        assertNull(NODE_TYPES["image.crop"])
-    }
-
     // ---- retargeting -----------------------------------------------------
 
     private fun graph() = Graph(
         listOf(
-            Node("text", "sd.clip_encode", mapOf("prompt" to "a cat", "negative" to "")),
+            Node("text", "core.prompt", mapOf("prompt" to "a cat", "negative" to "")),
             Node(
                 "sample", "sd15.sample",
                 mapOf("model" to V1_MODEL, "width" to "512", "height" to "512"),
                 sources("cond" to "text"),
             ),
             Node(
-                "decode", "sd.vae_decode",
+                "decode", "sd15.sample",
                 mapOf("model" to V1_MODEL, "width" to "512", "height" to "512"),
-                sources("latent" to "sample"),
+                sources("prompt" to "text"),
             ),
         )
     )
@@ -511,12 +500,12 @@ class ResolutionTest {
     }
 
     /**
-     * ⚠ A node with no context-key knobs contributes nothing. `sd.clip_encode`
+     * ⚠ A node with no context-key knobs contributes nothing. `core.prompt`
      * carries no size, and a graph of only those needs no backend at all.
      */
     @Test
     fun nodesWithoutAContextKeyContributeNoResolution() {
-        val g = Graph(listOf(Node("text", "sd.clip_encode", mapOf("prompt" to "x", "negative" to ""))))
+        val g = Graph(listOf(Node("text", "core.prompt", mapOf("prompt" to "x", "negative" to ""))))
         assertTrue(contextKeyResolutions(g, NODE_TYPES).isEmpty())
     }
 
@@ -527,7 +516,7 @@ class ResolutionTest {
      */
     @Test
     fun anAspectIsWrittenToEveryNodeThatDeclaresIt() {
-        // ⚠ The FIXED-CANVAS aspect only: `image.crop` has an `aspect` of its own.
+        // ⚠ The FIXED-CANVAS aspect only, selected by the widget vocabulary.
         val declaring = NODE_TYPES.filterValues { t ->
             t.widgets.any { it.name == "aspect" && it.options == ModelCatalog.ASPECTS }
         }.keys

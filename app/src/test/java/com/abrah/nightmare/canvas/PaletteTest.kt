@@ -45,12 +45,6 @@ class PaletteTest {
         assertTrue(sections.values.flatten().flatten().none { it.name == "image.upscale" })
     }
 
-    /** ⚠ Same for the segmenter — a saved flow with one must keep working. */
-    @Test fun theSegmentNodeIsRetiredButStillRegistered() {
-        assertTrue(com.abrah.nightmare.NODE_TYPES.containsKey("mask.segment_model"))
-        assertTrue(sections.values.flatten().flatten().none { it.name == "mask.segment_model" })
-    }
-
     /** ⚠ It was registered all along, but its card read like the SD one. */
     @Test fun videoIsInGenerate() {
         val generate = sections.getValue("generate")
@@ -68,12 +62,7 @@ class PaletteTest {
 
     @Test fun inpaintIsItsOwnTab() {
         val inpaint = sections.getValue("inpaint")
-        // ⭐ The samplers. ⚠⚠ **"Segment model" is gone since 2026-09-22** —
-        // tap-to-select is a checkbox on the inpaint node now
-        // (`SdSampler.TAP_SELECT`) and the node is retired
-        // (`SelectObjectNode.hidden`). Hidden, not deleted: a flow saved with
-        // one still loads, still wires into `segmenter` and still gets its Tap
-        // tool, which `theSegmentNodeIsRetiredButStillRegistered` pins.
+        // Tap-to-select is a checkbox on each inpaint sampler.
         assertEquals(listOf("Inpaint"), inpaint.map { it.first().paletteName })
         // ⭐ FLUX.2 since 2026-10-23: `flux2.inpaint` crops, edits and pastes back (`SdSampler.FLUX2_INPAINT`).
         assertEquals(listOf("SD 1.5", "SD 1.5 Swap", "SDXL", "SDXL Swap", "Anima", "FLUX.2", "Z-Image", "Qwen Image", "Krea 2", "Anima DiT", "MOSS-Image"), inpaint.first().map { it.paletteVariant })
@@ -89,20 +78,9 @@ class PaletteTest {
         )
     }
 
-    /** ⚠ The port that makes the Tap tool appear exists only on the inpaint types. */
-    /**
-     * ⚠⚠ **No sampler takes a segmenter PORT any more** (2026-09-22). Tap to
-     * select is a checkbox on the inpaint node (`SdSampler.TAP_SELECT`) and
-     * `mask.segment_model` is gone, so a socket for wiring one in is a socket
-     * for a plug that no longer exists. ⚠ Only the inpaint samplers carry the
-     * checkbox, which is what this now asserts.
-     */
+    /** ⚠ Only inpaint samplers offer the Tap-to-select checkbox. */
     @Test fun onlyInpaintTakesTapToSelect() {
         for (t in com.abrah.nightmare.SdSampler.ALL) {
-            assertFalse(
-                t.name,
-                t.inputs.any { it.type == com.abrah.nightmare.SelectObjectNode.PORT_TYPE },
-            )
             assertEquals(
                 t.name,
                 t.inpaint,

@@ -170,18 +170,6 @@ sealed interface Value {
     }
 
     /**
-     * ⭐ A CAPABILITY, not data — what `mask.segment_model` puts on its wire.
-     *
-     * ⚠ Wiring it is the whole point (`docs/SEGMENTER.md` §1): it makes the Tap
-     * tool appear in the inpaint editor. The regions themselves travel as taps
-     * in the mask param, so the value carries nothing and addresses by [kind].
-     */
-    data class Capability(val kind: String) : Value {
-        override fun address() = kind
-        override fun describe() = kind
-    }
-
-    /**
      * The content address this value contributes to a DOWNSTREAM node's key.
      *
      * ⚠ Never the producing node's id: two nodes that computed the same thing

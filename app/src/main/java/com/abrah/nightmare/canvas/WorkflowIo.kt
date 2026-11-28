@@ -166,8 +166,8 @@ private fun parseWorkflow(json: String): LoadedWorkflow {
     // ⚠ Refused by number rather than adapted to. A file from a newer app may
     // mean something different by the same field names, and guessing produces a
     // graph that looks right and runs wrong.
-    // ⭐⭐ The alpha opens no flow from before it (`docs/ALPHA.md` §1): format 1 was migrated on every load through ten
-    // deleted node types; that code is gone, so such a file is refused in one sentence, never half-loaded.
+    // ⭐⭐ The alpha opens no flow from before it (`docs/ALPHA.md` §1), so format 1 is refused
+    // in one sentence instead of being partially loaded.
     if (format in 1 until WORKFLOW_FORMAT) {
         throw WorkflowFormatError("this flow was made by an older version of Nightmare, which this one no longer opens: build it again")
     }

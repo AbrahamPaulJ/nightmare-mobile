@@ -1166,11 +1166,6 @@ class SdSampler(
         // 2026-09-22: *"i want to remove the segmenter node, it should go as
         // 'enable tap to select' checkbox"*.
         //
-        // ⚠⚠ The `segmenter` PORT stays and a wire into it still works: flows
-        // saved with a `mask.segment_model` node keep opening and keep their Tap
-        // tool. The node is retired from the palette, not deleted
-        // ([SelectObjectNode.hidden]) — a graph that stops loading because a
-        // type went away is the one failure a retirement must not cause.
         lorasWidget(),
     )
 

@@ -29,16 +29,16 @@ class ContextKeyRetargetTest {
 
     private fun graph(model: String) = Graph(
         listOf(
-            Node("text", "sd.clip_encode", mapOf("prompt" to "a cat", "negative" to "")),
+            Node("text", "core.prompt", mapOf("prompt" to "a cat", "negative" to "")),
             Node(
                 "sample", "sd15.sample",
                 mapOf("model" to model, "width" to "512", "height" to "512"),
                 sources("cond" to "text"),
             ),
             Node(
-                "decode", "sd.vae_decode",
+                "decode", "sd15.sample",
                 mapOf("model" to model, "width" to "512", "height" to "512"),
-                sources("latent" to "sample"),
+                sources("prompt" to "text"),
             ),
         )
     )
@@ -56,7 +56,7 @@ class ContextKeyRetargetTest {
     }
 
     /**
-     * ⚠ `sd.clip_encode` carries no context-key knob, so it is not touched --
+     * ⚠ `core.prompt` carries no context-key knob, so it is not touched --
      * and neither is a node that merely happens to have a param of the same
      * name. Driven by the WIDGET declaration, not by a list of param names.
      */
@@ -150,7 +150,7 @@ class ContextKeyRetargetTest {
     fun switchingModelsWritesTheRecipeOntoSamplers() {
         val g = Graph(
             listOf(
-                Node("text", "sd.clip_encode", mapOf("prompt" to "x", "negative" to "")),
+                Node("text", "core.prompt", mapOf("prompt" to "x", "negative" to "")),
                 Node("s", "sd15.sample", mapOf("model" to "absolutereality"),
                     inputs = sources("cond" to "text")),
             )
@@ -170,7 +170,7 @@ class ContextKeyRetargetTest {
     fun theRecipeNeverTouchesTheSeed() {
         val g = Graph(
             listOf(
-                Node("text", "sd.clip_encode", mapOf("prompt" to "x", "negative" to "")),
+                Node("text", "core.prompt", mapOf("prompt" to "x", "negative" to "")),
                 Node("s", "sd15.sample", mapOf("seed" to "12345"),
                     inputs = sources("cond" to "text")),
             )
@@ -182,7 +182,7 @@ class ContextKeyRetargetTest {
     /** ⚠ A node with no such knobs is left alone — this goes by WIDGET. */
     @Test
     fun nodesWithoutTheseKnobsAreUntouched() {
-        val g = Graph(listOf(Node("d", "sd.vae_decode", mapOf("model" to "x"))))
+        val g = Graph(listOf(Node("d", "core.output", mapOf("save" to "false"))))
         assertTrue(modelRecipeRetarget(g, NODE_TYPES, ModelCatalog.byId(V1_MODEL)!!).isEmpty())
     }
 
@@ -192,7 +192,7 @@ class ContextKeyRetargetTest {
         val spec = ModelCatalog.byId(V1_MODEL)!!
         val g = Graph(
             listOf(
-                Node("text", "sd.clip_encode", mapOf("prompt" to "x", "negative" to "")),
+                Node("text", "core.prompt", mapOf("prompt" to "x", "negative" to "")),
                 Node(
                     "s", "sd15.sample",
                     mapOf(
@@ -210,7 +210,7 @@ class ContextKeyRetargetTest {
     // ---- the starter prompt ------------------------------------------------
 
     private fun textGraph(prompt: String, negative: String) = Graph(
-        listOf(Node("text", "sd.clip_encode", mapOf("prompt" to prompt, "negative" to negative)))
+        listOf(Node("text", "core.prompt", mapOf("prompt" to prompt, "negative" to negative)))
     )
 
     /** ⭐ A blank box is ours to fill — with the checkpoint's own text. */
@@ -276,19 +276,6 @@ class ContextKeyRetargetTest {
         assertTrue(
             modelPromptRetarget(textGraph(spec.prompt, spec.negative), NODE_TYPES, spec).isEmpty()
         )
-    }
-
-    /**
-     * ⭐⭐ The canvas everybody already has: built from a recipe that hardcoded
-     * its text before any of this existed. That text is the app's, not theirs.
-     */
-    @Test
-    fun theOldRecipeLiteralsCountAsOurs() {
-        val spec = ModelCatalog.byId(V1_MODEL)!!
-        val g = textGraph("a cat on grass", "blurry, lowres")
-        val changes = modelPromptRetarget(g, NODE_TYPES, spec)
-        assertEquals(spec.prompt, changes["text"]!!["prompt"])
-        assertEquals(spec.negative, changes["text"]!!["negative"])
     }
 
     /**

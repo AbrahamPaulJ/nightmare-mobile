@@ -269,17 +269,7 @@ class MaskTest {
         assertTrue("but not everything, got $some", some < 0.6f)
     }
 
-    // ---- the node --------------------------------------------------------
-
-    /** ⚠ The demand passes through, which is what sizes an upstream `crop`. */
-    @Test
-    fun theNodePassesItsSizeDemandUpstream() {
-        val n = Node("m", "image.mask", params = mapOf("out_w" to "512", "out_h" to "512"))
-        assertEquals(512 to 512, MaskNode.requiredInputSize(n, "image"))
-        // ⚠ Nothing downstream yet: demand nothing rather than guessing.
-        val bare = Node("m", "image.mask")
-        assertEquals(null, MaskNode.requiredInputSize(bare, "image"))
-    }
+    // ---- shared mask params and state -----------------------------------
 
     @Test
     fun theNodeReadsGrowAndFeatherFromItsParams() {

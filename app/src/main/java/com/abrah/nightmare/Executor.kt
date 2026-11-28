@@ -129,7 +129,7 @@ interface OpHost {
          * not care cannot accidentally change anyone's output.
          */
         scheduler: String = ModelCatalog.DEFAULT_SCHEDULER,
-        /** The conditioning the graph encoded. Required -- see [SampleNode]. */
+        /** The conditioning the graph encoded. Required by the sampler. */
         condHandle: String,
         /**
          * ⭐ `w:h` for a fixed-canvas family, or null for the plain square.
@@ -692,7 +692,7 @@ internal fun Node.int(name: String): Int =
     str(name).toIntOrNull()
         ?: throw IllegalArgumentException("node \"$id\": param \"$name\" is not an int: ${params[name]}")
 
-private fun Node.dbl(name: String): Double =
+internal fun Node.dbl(name: String): Double =
     str(name).toDoubleOrNull()
         ?: throw IllegalArgumentException("node \"$id\": param \"$name\" is not a number: ${params[name]}")
 
@@ -1151,228 +1151,8 @@ fun keyTransitions(order: List<Node>, keyOf: (Node) -> ContextKey?): Int {
     return n
 }
 
-/**
- * conditioning + seed -> latent handle. The fused sampler of ARCHITECTURE §3.
- *
- * ⭐⭐ **It has no prompt.** The text lives in exactly one place --
- * `encode_text` -- and arrives here as a wire, which is ComfyUI's shape: a
- * KSampler takes CONDITIONING and carries no text field at all.
- *
- * ⚠ It carried both for a while, because `/sample` is the FUSED op and takes
- * prompt strings; the cond wire came later. That left two sources of truth for
- * one thing, and the inspector had to explain in words that the box the user
- * could type in was ignored. A knob that must apologise for itself is the wrong
- * knob (docs/ARCHITECTURE.md §3).
- *
- * ⚠ ONE cond port, where ComfyUI has two (positive and negative). Not a
- * simplification: `/encode_text` encodes prompt AND negative into a single
- * tensor whose halves the UNet reads as the CFG batch, so a graph that wired
- * them separately would be lying about what the backend can do.
- */
-object SampleNode : NodeType {
-    /** ⚠ Reaches the backend, so never run for a preview. [NodeType.appSide]. */
-    override val appSide = false
-    override val name = "sd.sample_legacy"
-    /** ⚠ Replaced by the fused sampler — docs/ARCHITECTURE.md §5.7. Registered
-     * for one build so the old graph and the new one can be rendered side by
-     * side at the same seed, then deleted. [NodeType.hidden]. */
-    override val hidden = true
-    /**
-     * ⚠ 2: the prompt left the node, so nothing it cached under 1 is comparable.
-     * ⚠ 3: `scheduler` is sent. Everything cached under 2 was rendered with the
-     * backend's `dpm` default, and a cached latent from then is not what this
-     * node would produce now -- on a model whose default is not `dpm` it is a
-     * visibly different picture.
-     */
-    override val version = "3"
-    /**
-     * ⚠ `latent` is OPTIONAL: connected it means img2img, unconnected it means
-     * start from noise. The executor only requires the inputs a graph actually
-     * wires, so one node type covers both — and a separate "img2img sampler"
-     * node would be the same op with a different name and a second cache key.
-     *
-     * ⚠⚠ `cond` is NOT optional, and it is the only input that is not. An
-     * unwired sampler cannot render anything at all now, so it refuses by name
-     * in [run] rather than sending an empty prompt to CLIP and returning the
-     * soup that a null conditioning produces.
-     */
-    override val inputs = listOf(Port("cond", "COND"), Port("latent", "LATENT"))
-    override val outputs = listOf(Port("latent", "LATENT"))
-    override val category = "sampling"
-    override val widgets get() = listOf(
-        // ⚠⚠ Defaults from the MODEL, not from a literal. A distilled
-        // checkpoint publishes something like 10 steps at cfg 1.5, and this
-        // app's 20/7.5 renders it burnt and oversaturated rather than failing
-        // -- measured on device 2026-09-10. A checkpoint that says nothing gets
-        // ModelCatalog.DEFAULT_STEPS/DEFAULT_CFG, which are these same numbers.
-        Widget("steps", "int", SelectedModel.spec.steps.toString(), 1.0, STEPS_MAX.toDouble()),
-        // ⚠ `fine`: the slider weights its travel toward 1.0 and keeps two
-        // decimals there, because a distilled checkpoint lives between 1.0 and
-        // 2.0 and a linear 1..20 track gives that band 5% of its length.
-        Widget("cfg", "float", SelectedModel.spec.cfg.toString(), 1.0, 20.0, fine = true),
-        // ⭐ 0 rolls a new seed on every Run. A fixed seed is what makes a
-        // render reproducible; 0 is what makes Run mean "give me another one"
-        // instead of returning the cached picture unchanged.
-        Widget(
-            "seed", "int", "0",
-            hintRes = R.string.hint_seed_picture,
-        ),
-        // ⚠ Only read when `latent` is connected. 1.0 renoises completely,
-        // which is txt2img with extra steps -- the backend defaults to 0.6 for
-        // the same reason.
-        Widget("denoise", "float", "0.65", 0.0, 1.0),
-        // ⭐⭐ The sampler. ⚠⚠ This node did not send one until 2026-09-10, so
-        // every render this app ever made used the backend's `dpm` default --
-        // including checkpoints whose author published a different one. On a
-        // distilled model at its own settings (10 steps, cfg 1.5) that is the
-        // difference between a crunchy over-sharpened picture and a clean one.
-        //
-        // ⚠ Defaults from the MODEL, like `model`/`width`/`height` above: the
-        // checkpoint knows which sampler it was tuned for and the user should
-        // not have to. ⚠ Chips, not text -- an unknown value falls through to
-        // `dpm` inside the backend in silence (`ModelCatalog.SCHEDULERS`).
-        Widget(
-            "scheduler", "string", SelectedModel.spec.scheduler,
-            options = ModelCatalog.SCHEDULERS,
-            hintRes = R.string.hint_sampler,
-        ),
-        // ⚠ model / width / height are the CONTEXT KEY (§4), not ordinary
-        // knobs: changing either costs a backend relaunch, and v1 pins one key
-        // for the whole graph. They are listed so the inspector can show them,
-        // and the executor still refuses a graph that needs two.
-        Widget("model", "string", SelectedModel.id, locked = CONTEXT_KEY_LOCK, contextKey = true),
-        *aspectWidget(),
-        // ⚠⚠ contextKey but NOT locked: a size is chosen ON a node now, and
-        // choosing it rewrites every other backend node in the graph
-        // ([contextKeyRetarget]) rather than leaving two keys behind. The
-        // inspector replaces this pair with ONE chip row of the sizes the
-        // model's patches actually make reachable -- a free number field would
-        // let a user type 640, which has no patch and fails at launch.
-        Widget("width", "int", SelectedModel.res.width.toString(), contextKey = true),
-        Widget("height", "int", SelectedModel.res.height.toString(), contextKey = true),
-    )
-
-    override fun contextKey(node: Node) = backendContextKey(node)
-
-    override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value {
-        // ⚠⚠ Required, and refused HERE with the fix in the sentence. A user who
-        // drags a Sampler out of the palette has a node that cannot run until
-        // they wire text into it, and "missing param prompt" would have pointed
-        // at a knob that no longer exists.
-        val cond = inputs["cond"]
-            ?: throw IllegalArgumentException(
-                "node \"${node.id}\": nothing is wired into \"cond\". " +
-                    "the prompt lives in a Text Encode node now; connect one"
-            )
-        if (!(cond is Value.Handle && cond.kind == "cond")) {
-            throw IllegalArgumentException(
-                "node \"${node.id}\": input \"cond\" carries ${cond.describe()}, " +
-                    "not a conditioning"
-            )
-        }
-        // ⚠ Absent is normal, not an error: an unconnected `latent` is txt2img.
-        val from = inputs["latent"]
-        if (from != null && !(from is Value.Handle && from.kind == "latent")) {
-            throw IllegalArgumentException(
-                "node \"${node.id}\": input \"latent\" carries ${from.describe()}, not a latent"
-            )
-        }
-        val r = ctx.host.sample(
-            steps = node.int("steps"),
-            cfg = node.dbl("cfg"),
-            seed = node.int("seed"),
-            width = node.int("width"),
-            height = node.int("height"),
-            latentHandle = (from as? Value.Handle)?.id,
-            denoise = node.dbl("denoise"),
-            scheduler = node.str("scheduler"),
-            condHandle = cond.id,
-            // ⚠ Only a ratio that actually crops is sent. `1:1` (and anything
-            // malformed) resolves to null, which is exactly what the backend
-            // does with equal terms -- so the two agree on "no aspect" without
-            // the app having to know that.
-            aspect = nodeAspect(node)
-                ?.takeIf { ModelCatalog.aspectTarget(it, Res(node.int("width"), node.int("height"))) != null },
-            // ⚠ No previews from the executor yet. They cost a VAE decode per
-            // stride (measured by the `preview` op), so turning them on is a
-            // per-node choice the canvas makes, not a default.
-            onProgress = ctx.onProgress,
-        )
-        return when (r) {
-            is Ops.Result.Ok -> Value.Handle(r.value.handle, "latent")
-            is Ops.Result.Err -> throw OpFailure("sample", r.code, r.body)
-        }
-    }
-}
-
 /** latent handle -> pixels. */
-object VaeDecodeNode : NodeType {
-    /** ⚠ Reaches the backend, so never run for a preview. [NodeType.appSide]. */
-    override val appSide = false
-    override val name = "sd.vae_decode"
-    /** ⚠ Replaced by the fused sampler — docs/ARCHITECTURE.md §5.7. Registered
-     * for one build so the old graph and the new one can be rendered side by
-     * side at the same seed, then deleted. [NodeType.hidden]. */
-    override val hidden = true
-    override val version = "1"
-    override val inputs = listOf(Port("latent", "LATENT"))
-    override val outputs = listOf(Port("image", "IMAGE"))
-    override val category = "latent"
-    override val widgets get() = listOf(
-        Widget("model", "string", SelectedModel.id, locked = CONTEXT_KEY_LOCK, contextKey = true),
-        // ⚠⚠ contextKey but NOT locked: a size is chosen ON a node now, and
-        // choosing it rewrites every other backend node in the graph
-        // ([contextKeyRetarget]) rather than leaving two keys behind. The
-        // inspector replaces this pair with ONE chip row of the sizes the
-        // model's patches actually make reachable -- a free number field would
-        // let a user type 640, which has no patch and fails at launch.
-        Widget("width", "int", SelectedModel.res.width.toString(), contextKey = true),
-        Widget("height", "int", SelectedModel.res.height.toString(), contextKey = true),
-        // ⚠ Declared here as well as on the sampler because THIS node is where
-        // the crop happens -- see [run]. [aspectRetarget] keeps the two equal.
-        *aspectWidget(),
-    )
-
-    override fun contextKey(node: Node) = backendContextKey(node)
-
-    /**
-     * ⚠⚠ **The aspect crop that `/generate` does and the op path does not.**
-     *
-     * `opSample` sets `return_latent = true`, and `generate()` returns on that
-     * flag (`Pipeline.hpp`) **before** `decodeToPixels` and therefore before its
-     * own `needsAspectCrop` / `cropCenter` at the tail. So on the monolithic
-     * path a 16:9 request yields a 1024x576 picture, and on the decomposed node
-     * path the identical request yields the target rectangle **letterboxed
-     * inside a full 1024² frame** — sampled correctly, never cut out.
-     *
-     * ⇒ Reattached here, in Kotlin, on the decoded bitmap. App-side by choice:
-     * no rebuild, no patch to regenerate, and it cannot break the shared C++
-     * that `/generate` still depends on.
-     *
-     * ⚠ Centred, because the backend centres the rectangle it paints
-     * (`req.width - paint_w) / 2`). Off-by-one here is an off-centre picture
-     * with nothing to report it, which is why [ModelCatalog.aspectTarget]
-     * mirrors the C++ sum exactly rather than approximating the ratio.
-     */
-    override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value {
-        val latent = inputs["latent"]
-            ?: throw IllegalArgumentException("node \"${node.id}\": input \"latent\" is not connected")
-        if (latent !is Value.Handle || latent.kind != "latent") {
-            throw IllegalArgumentException(
-                "node \"${node.id}\": input \"latent\" carries ${latent.describe()}, not a latent"
-            )
-        }
-        return decode(ctx, latent.id, node.int("width"), node.int("height"), nodeAspect(node))
-    }
-
-    /**
-     * ⭐⭐ latent -> pixels, aspect crop included — and the ONLY implementation.
-     *
-     * ⚠⚠ The fused sampler ends with this call (docs/ARCHITECTURE.md §5.7). The
-     * aspect crop below is the half that must not be re-typed anywhere: it
-     * exists because `/sample` returns before the C++ does its own crop, so a
-     * second copy that forgot it would letterbox every non-square picture.
-     */
+object VaeDecodeNode {
     suspend fun decode(
         ctx: NodeCtx,
         latentId: String,
@@ -1661,144 +1441,6 @@ object LoadImageNode : NodeType {
 }
 
 /**
- * ⭐ prompt -> conditioning. CLIP as a node.
- *
- * ⚠ It imposes **no context key**. Text encoding runs on the same backend as
- * everything else, but it does not care about the resolution — and claiming a
- * key it does not need would make a graph refuse to mix a text encode with a
- * sampler at another size for no reason.
- *
- * ⚠ Cheap and heavily cached: 129 ms cold, **0-1 ms** once the backend has seen
- * the prompt (docs/ARCHITECTURE.md §3). The value of this node is that the
- * canvas can SHOW conditioning as a wire, not that it saves time.
- */
-object TextEncodeNode : NodeType {
-    // ⚠ Both prompts, in the order they are read. The negative is second
-    // because it is the one people check rather than compose.
-    override val prose = listOf("prompt", "negative")
-
-    /** ⚠ Reaches the backend, so never run for a preview. [NodeType.appSide]. */
-    override val appSide = false
-    override val name = "sd.clip_encode"
-    /** ⚠ Replaced by the fused sampler — docs/ARCHITECTURE.md §5.7. Registered
-     * for one build so the old graph and the new one can be rendered side by
-     * side at the same seed, then deleted. [NodeType.hidden]. */
-    override val hidden = true
-    override val version = "1"
-    override val inputs = emptyList<Port>()
-    override val outputs = listOf(Port("cond", "COND"))
-    override val category = "conditioning"
-    /**
-     * ⭐ The ONLY place a prompt is written. [SampleNode] used to carry a copy
-     * and ignore it whenever this node was wired; it no longer has one.
-     *
-     * ⚠ A default rather than none. A node added from the palette must arrive
-     * with every param present, or it fails with "missing param" -- an error
-     * about the app rather than about the empty prompt the user can plainly
-     * see.
-     *
-     * ⭐⭐ **And the default is the CHECKPOINT's, not a literal** -- the same
-     * rule [SampleNode] applies to `steps`/`cfg`/`scheduler`, extended to the
-     * two fields upstream carries beside them ([ModelSpec.prompt]). A prompt
-     * style is the thing a checkpoint's author knows and we cannot guess: an
-     * anime model and a photographic one want opposite negatives, and the app
-     * shipped the catalogue's per-model text while showing every new node an
-     * empty box. ⭐ `local-dream`'s `Model.codeDefaults` + `config.json`, which
-     * DreamUI dropped for one hardcoded prompt. The user's ask, 2026-09-12.
-     *
-     * ⚠ An IMPORTED model's is empty unless its own `config.json` says
-     * otherwise ([CustomModels.Config]) -- deliberately. We know nothing about
-     * a checkpoint someone brought, and handing it a built-in's prompt would
-     * bias it toward a model it is not.
-     */
-    override val widgets get() = listOf(
-        Widget(
-            "prompt", "string", SelectedModel.spec.starterPrompt,
-            hintRes = R.string.hint_prompt_cond,
-        ),
-        Widget(
-            "negative", "string", SelectedModel.spec.starterNegative,
-            hintRes = R.string.hint_negative,
-        ),
-    )
-
-    override fun contextKey(node: Node): ContextKey? = null
-
-    override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value =
-        when (val r = ctx.host.encodeText(node.str("prompt"), node.str("negative"))) {
-            is Ops.Result.Ok -> Value.Handle(r.value.handle, "cond")
-            is Ops.Result.Err -> throw OpFailure("encode_text", r.code, r.body)
-        }
-}
-
-/**
- * pixels -> latent. The way a picture gets back INTO a graph.
- *
- * ⚠ It imposes the SAME context key as the sampler and the decoder: the VAE
- * encoder graph is sized by the backend's launch-time dimensions like
- * everything else, so an encode at a resolution the backend was not launched
- * with cannot work.
- */
-object VaeEncodeNode : NodeType {
-    /** ⚠ Reaches the backend, so never run for a preview. [NodeType.appSide]. */
-    override val appSide = false
-    override val name = "sd.vae_encode"
-    /** ⚠ Replaced by the fused sampler — docs/ARCHITECTURE.md §5.7. Registered
-     * for one build so the old graph and the new one can be rendered side by
-     * side at the same seed, then deleted. [NodeType.hidden]. */
-    override val hidden = true
-    override val version = "1"
-    override val inputs = listOf(Port("image", "IMAGE"))
-    override val outputs = listOf(Port("latent", "LATENT"))
-    override val category = "latent"
-    override val widgets get() = listOf(
-        Widget("model", "string", SelectedModel.id, locked = CONTEXT_KEY_LOCK, contextKey = true),
-        // ⚠⚠ contextKey but NOT locked: a size is chosen ON a node now, and
-        // choosing it rewrites every other backend node in the graph
-        // ([contextKeyRetarget]) rather than leaving two keys behind. The
-        // inspector replaces this pair with ONE chip row of the sizes the
-        // model's patches actually make reachable -- a free number field would
-        // let a user type 640, which has no patch and fails at launch.
-        Widget("width", "int", SelectedModel.res.width.toString(), contextKey = true),
-        Widget("height", "int", SelectedModel.res.height.toString(), contextKey = true),
-        // ⚠ A VAE latent is mean + std * noise, so the seed is what makes the
-        // same image encode to the same latent -- and therefore what lets the
-        // executor cache anything downstream of it.
-        // ⚠⚠ NOT the generation seed, and it deliberately does NOT roll. If both
-        // seeds were random the picture could never be reproduced, and rolling
-        // this one would re-encode the source image every Run for no benefit.
-        Widget(
-            "seed", "int", "42",
-            hintRes = R.string.hint_encoding_noise_picture,
-        ),
-    )
-
-    override fun contextKey(node: Node) = backendContextKey(node)
-
-    // ⭐ The demand the canvas reads: it is what sizes a `crop` upstream and
-    // what refuses a `load_image` wired straight in. ⚠ From the node's own
-    // params, which the context key has already pinned.
-    override fun requiredInputSize(node: Node, port: String) =
-        if (port == "image") node.int("width") to node.int("height") else null
-
-    override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value {
-        val image = inputs["image"] as? Value.Image
-            ?: throw IllegalArgumentException(
-                "node \"${node.id}\": input \"image\" is not connected"
-            )
-        val png = ctx.images.png(image.id)
-            ?: throw IllegalStateException(
-                "node \"${node.id}\": image ${image.id} is no longer in the store"
-            )
-        val r = ctx.host.vaeEncode(png, node.int("seed"), node.int("width"), node.int("height"))
-        return when (r) {
-            is Ops.Result.Ok -> Value.Handle(r.value.handle, "latent")
-            is Ops.Result.Err -> throw OpFailure("vae_encode", r.code, r.body)
-        }
-    }
-}
-
-/**
  * ⭐ The end of a graph: show the picture, and optionally keep it.
  *
  * ARCHITECTURE §5.3 node 8 merges Comfy's `PreviewImage` and `SaveImage` — on a
@@ -2041,36 +1683,8 @@ fun blurSource(src: android.graphics.Bitmap): android.graphics.Bitmap {
     return android.graphics.Bitmap.createScaledBitmap(src, w, h, true)
 }
 
-/**
- * ⭐⭐ Paint a mask over a picture. The other half of inpainting.
- *
- * ⚠⚠ **Interactive, like `crop`** — the node's picture is not something to look
- * at, it is the surface you paint on, so a tap on it opens the editor rather
- * than the fullscreen viewer.
- *
- * ⚠ **`sizedByConsumer`**, so the render size flows backwards: the demand from
- * `sd.latent_blend`'s `mask` port reaches here, and this node passes the same
- * demand to its own input — which is what makes a `crop` upstream frame itself
- * to the right size with nothing to configure.
- *
- * ⚠ The output is a black/white PNG at `out_w` x `out_h`, NOT the photo with
- * paint on it: the red overlay is a display convention so the picture stays
- * readable while you work (`MaskEditor`). White is where `repaint` shows
- * through.
- */
-object MaskNode : NodeType {
-    override val name = "image.mask"
-    /** ⚠ Replaced by the fused sampler — docs/ARCHITECTURE.md §5.7. Registered
-     * for one build so the old graph and the new one can be rendered side by
-     * side at the same seed, then deleted. [NodeType.hidden]. */
-    override val hidden = true
-    override val version = "1"
-    override val inputs = listOf(Port("image", "IMAGE"))
-    override val outputs = listOf(Port("image", "IMAGE"))
-    override val category = "image"
-    override val interactive = true
-    override val sizedByConsumer = true
-
+/** Shared mask parameter names and readers used by inpaint editing and rendering. */
+object MaskNode {
     /** The whole mask, as one string. ⚠ See [MaskState.encode]. */
     const val OPS = "ops"
 
@@ -2095,53 +1709,6 @@ object MaskNode : NodeType {
     /** ⚠ The longest edge rasterised when nothing downstream demands a size. */
     const val NO_DEMAND_MAX_EDGE = 2048
 
-    override val widgets = listOf(
-        // ⚠ Hidden from typing in practice but still a real param, because it is
-        // what a saved workflow stores -- the same reason `crop` keeps its four
-        // number fields beside the framing view.
-        Widget(OPS, "string", "", hintRes = R.string.hint_paint_picture_above),
-        // ⚠ Grow defaults to ZERO here where DreamUI defaults to 10/512: its
-        // default exists for segmenter regions that trace an object's true edge
-        // and need slack. Every op here is a brush stroke that is already the
-        // size the finger asked for, so growing it is a second invisible
-        // brush-size control fighting the real one.
-        Widget("grow", "float", GROW_DEFAULT.toString(), GROW_MIN.toDouble(), GROW_MAX.toDouble(), hintRes = R.string.hint_mask_grow),
-        Widget("feather", "float", "0.0", 0.0, 0.2, hintRes = R.string.hint_mask_feather),
-        // ⚠ Not locked HERE: the inspector locks `out_w`/`out_h` with the
-        // consumer'''s own reason the moment this node feeds something that
-        // demands a size, exactly as it does for `crop`.
-        Widget("out_w", "int", "0", 0.0, 8192.0),
-        Widget("out_h", "int", "0", 0.0, 8192.0),
-    )
-
-    /** ⚠ App-side: rasterising strokes needs no backend, so no context key. */
-    override fun contextKey(node: Node): ContextKey? = null
-
-    /** ⚠ The demand passes straight through: a mask is the size of its picture. */
-    override fun requiredInputSize(node: Node, port: String): Pair<Int, Int>? {
-        // ⚠ Read directly rather than through `node.int`, which THROWS on a
-        // missing param. A node with nothing downstream yet has no `out_w` at
-        // all, and "no demand" is a normal answer here -- not an error for the
-        // caller's runCatching to swallow.
-        val w = node.params["out_w"]?.toIntOrNull() ?: 0
-        val h = node.params["out_h"]?.toIntOrNull() ?: 0
-        return if (port == "image" && w > 0 && h > 0) w to h else null
-    }
-
-    /**
-     * ⭐⭐⭐ **The ONE reader of a node's mask string.** On an inpaint node with
-     * Enable auto mask ticked, the node's chips ([SdSampler.PICK_TARGETS]) are
-     * ALWAYS part of the mask, followed by whatever was painted on top.
-     *
-     * ⚠⚠⚠ **The chips live in `pick_targets` and nowhere else.** Reported
-     * 2026-09-23, 1.6.019: *"im getting nothing masked when i run"*. The rule
-     * then was "picks apply only when there is no [OPS] key at all", so ANY
-     * empty mask string — a Clear, an Undo, the last chip toggled off —
-     * silently switched the auto mask off while its box stayed ticked. The
-     * tick is the authority now: unticking it, or deselecting every chip, is
-     * the only way the chips leave the mask. Pick ops stored in [OPS] by
-     * earlier builds are ignored for the same reason.
-     */
     fun opsOf(type: String, params: Map<String, String>): String? {
         val raw = params[OPS]
         if (type !in INPAINT_TYPES) return raw
@@ -2172,125 +1739,13 @@ object MaskNode : NodeType {
         featherFrac = node.params["feather"]?.toFloatOrNull() ?: 0f,
     )
 
-    override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value {
-        val src = inputs["image"] as? Value.Image
-            ?: throw IllegalArgumentException(
-                "node \"${node.id}\": \"image\" is not connected. Wire the picture " +
-                    "you want to paint on"
-            )
-        // ⚠ The size comes from the demand when there is one and from the
-        // picture otherwise, so a mask node with nothing downstream still
-        // renders something rather than refusing.
-        // ⚠ With no demand the picture's own size — capped, because an
-        // `image.mask_crop` consumer demands nothing and the frame upstream may
-        // be a 4096 px photo. A mask is read in NORMALISED terms downstream, so
-        // a smaller raster of it loses nothing but memory (DreamUI caps its
-        // source at 2048 for the same reason).
-        val cap = (NO_DEMAND_MAX_EDGE.toFloat() / maxOf(src.w, src.h)).coerceAtMost(1f)
-        val w = node.params["out_w"]?.toIntOrNull()?.takeIf { it > 0 }
-            ?: (src.w * cap).toInt().coerceAtLeast(1)
-        val h = node.params["out_h"]?.toIntOrNull()?.takeIf { it > 0 }
-            ?: (src.h * cap).toInt().coerceAtLeast(1)
-        val state = stateOf(node)
-        if (state.isEmpty) {
-            throw IllegalArgumentException(
-                "node \"${node.id}\": nothing is painted. Tap the node and paint the " +
-                    "area to repaint"
-            )
-        }
-        val bmp = MaskRaster.rasterise(state, w, h)
-        return Value.Image(ctx.images.put(bmp), w, h)
-    }
+
 }
 
-/**
- * ⭐⭐⭐ **"Only masked"** — cut the part of the picture around the mask, at the
- * render size, and the same part of the mask with it.
- *
- * ⚠⚠ DreamUI's toggle of the same name, with its logic ([InpaintCrop]); ON by
- * default there and here (the user's call, 2026-09-15). Off, or when the mask
- * is already most of the frame, it hands on the whole frame at the render size
- * — which is what the inpaint flow did before this node existed.
- *
- * ⚠ TWO outputs because they must be cut by the SAME rect: an image cropped one
- * way and a mask cropped another is a repaint in the wrong place, and it still
- * renders. Both carry [Value.Image.region] so `image.paste` can put the result
- * back.
- *
- * ⚠ `sizedByConsumer` on its OUTPUTS only: it demands nothing of its inputs —
- * the whole point is that the frame upstream keeps its own pixels.
- */
-object MaskCropNode : NodeType {
-    override val name = "image.mask_crop"
-    /** ⚠ Replaced by the fused sampler — docs/ARCHITECTURE.md §5.7. Registered
-     * for one build so the old graph and the new one can be rendered side by
-     * side at the same seed, then deleted. [NodeType.hidden]. */
-    override val hidden = true
-    override val version = "1"
-    override val inputs = listOf(Port("image", "IMAGE"), Port("mask", "IMAGE"))
-    override val outputs = listOf(Port("image", "IMAGE"), Port("mask", "IMAGE"))
-    override val category = "mask"
-    override val sizedByConsumer = true
-
+/** Shared pixel crop operation used by fused inpaint and detailer paths. */
+object MaskCropNode {
     const val ONLY_MASKED = "only_masked"
 
-    override val widgets = listOf(
-        Widget(
-            ONLY_MASKED, "bool", "true",
-            hintRes = R.string.hint_only_masked_full,
-        ),
-        Widget("out_w", "int", "0", 0.0, 8192.0),
-        Widget("out_h", "int", "0", 0.0, 8192.0),
-    )
-
-    override fun contextKey(node: Node): ContextKey? = null
-
-    override fun outputSize(node: Node): Pair<Int, Int>? {
-        val w = node.params["out_w"]?.toIntOrNull() ?: 0
-        val h = node.params["out_h"]?.toIntOrNull() ?: 0
-        return if (w > 0 && h > 0) w to h else null
-    }
-
-    override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value =
-        runPorts(ctx, node, inputs).getValue("image")
-
-    override suspend fun runPorts(
-        ctx: NodeCtx,
-        node: Node,
-        inputs: Map<String, Value>,
-    ): Map<String, Value> {
-        val image = inputs["image"] as? Value.Image
-            ?: throw IllegalArgumentException(
-                "node \"${node.id}\": \"image\" is not connected. Wire the picture to repaint"
-            )
-        val mask = inputs["mask"] as? Value.Image
-            ?: throw IllegalArgumentException(
-                "node \"${node.id}\": \"mask\" is not connected. Wire the Mask node"
-            )
-        val src = ctx.images.get(image.id)
-            ?: throw IllegalStateException("node \"${node.id}\": image ${image.id} is no longer in the store")
-        val maskBmp = ctx.images.get(mask.id)
-            ?: throw IllegalStateException("node \"${node.id}\": mask ${mask.id} is no longer in the store")
-
-        // ⚠ Unwired, the render size is unknown; a square the size of the model's
-        // is the least surprising stand-in.
-        val outW = node.params["out_w"]?.toIntOrNull()?.takeIf { it > 0 } ?: SelectedModel.res.width
-        val outH = node.params["out_h"]?.toIntOrNull()?.takeIf { it > 0 } ?: SelectedModel.res.height
-
-        val only = effectiveParams(node)[ONLY_MASKED].equals("true", ignoreCase = true)
-        val c = cut(src, maskBmp, outW, outH, only)
-        val region = Region(
-            c.rect[0].toFloat(), c.rect[1].toFloat(),
-            (c.rect[0] + c.rect[2]).toFloat(), (c.rect[1] + c.rect[3]).toFloat(),
-            src.width, src.height, image.region,
-        )
-        return linkedMapOf(
-            "image" to Value.Image(ctx.images.put(c.image), outW, outH, region),
-            "mask" to Value.Image(ctx.images.put(c.mask), outW, outH, region),
-        )
-    }
-
-    /** The picture and its mask, cut by the SAME rect, plus that rect. */
     class Cut(
         val image: android.graphics.Bitmap,
         val mask: android.graphics.Bitmap,
@@ -2339,185 +1794,10 @@ object MaskCropNode : NodeType {
     }
 }
 
-/**
- * ⭐⭐⭐ Put a repainted patch back where it was cut from — and, with **"Stitch to
- * original"**, all the way back into the photo the frame came from.
- *
- * ⚠⚠ DreamUI's `composite` and its "Stitch to original image" toggle
- * ([InpaintPixels.composite]); OFF by default, as there. Blended along the mask,
- * never pasted as a rectangle — the seam is the whole reason the inpaint output
- * "did not join up with the original", reported 2026-09-15.
- *
- * ⚠ The pixels it composites INTO come from wires (`frame`, `original`), and only
- * the rects come from [Value.Image.region] — see [Region].
- */
-object PasteNode : NodeType {
-    override val name = "image.paste"
-    /** ⚠ Replaced by the fused sampler — docs/ARCHITECTURE.md §5.7. Registered
-     * for one build so the old graph and the new one can be rendered side by
-     * side at the same seed, then deleted. [NodeType.hidden]. */
-    override val hidden = true
-    override val version = "1"
-    override val inputs = listOf(
-        Port("patch", "IMAGE"),
-        Port("cut", "IMAGE"),
-        Port("mask", "IMAGE"),
-        Port("frame", "IMAGE"),
-        Port("original", "IMAGE"),
-    )
-    override val outputs = listOf(Port("image", "IMAGE"))
-    override val category = "image"
-
+/** Shared parameter name for stitching a fused inpaint result to its source photo. */
+object PasteNode {
     const val STITCH = "stitch"
-
-    override val widgets = listOf(
-        Widget(
-            STITCH, "bool", "false",
-            hintRes = R.string.hint_stitch_full,
-        ),
-    )
-
-    override fun contextKey(node: Node): ContextKey? = null
-
-    override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value {
-        fun need(port: String, why: String): Value.Image =
-            inputs[port] as? Value.Image
-                ?: throw IllegalArgumentException("node \"${node.id}\": \"$port\" is not connected. $why")
-        val patch = need("patch", "wire the decoded picture")
-        val cut = need("cut", "wire the Mask Crop's image")
-        val mask = need("mask", "wire the Mask Crop's mask")
-        val frame = need("frame", "wire the picture the crop was cut from")
-        val inner = cut.region
-            ?: throw IllegalArgumentException(
-                "node \"${node.id}\": \"cut\" does not say where it was cut from. Wire a Mask Crop into it"
-            )
-        fun bmp(v: Value.Image) = ctx.images.get(v.id)
-            ?: throw IllegalStateException("node \"${node.id}\": image ${v.id} is no longer in the store. Run again")
-
-        val stitch = effectiveParams(node)[STITCH].equals("true", ignoreCase = true)
-        val original = inputs["original"] as? Value.Image
-        val outer = frame.region
-        val out = if (stitch && original != null && outer != null) {
-            // ⭐ Into the photo: the patch's rect in the frame, carried through the
-            // frame's own rect in the photo.
-            val r = InpaintCrop.toParent(inner, outer)
-            InpaintPixels.composite(bmp(original), bmp(patch), android.graphics.RectF(r[0], r[1], r[2], r[3]), bmp(mask))
-        } else {
-            InpaintPixels.composite(
-                bmp(frame), bmp(patch),
-                android.graphics.RectF(inner.left, inner.top, inner.right, inner.bottom),
-                bmp(mask),
-            )
-        }
-        return Value.Image(ctx.images.put(out), out.width, out.height)
-    }
 }
-
-/**
- * ⭐⭐ Two latents and a mask -> one latent. **Inpainting, without a 9-channel
- * UNet.**
- *
- * This is the tier ladder's own argument as a built-in: compositing two renders
- * in latent space needs no new NPU weights and no conversion pipeline
- * (`../LocalDream/docs/INPAINT.md` §1). It shipped first as the Tier 0 plugin
- * `examples/latent-mix`, which stays as the worked example of doing it from a
- * manifest and some JS; this is the same op with no pack to install.
- *
- * ⚠⚠ **`mask` is an IMAGE, not a new port type.** The backend takes a whole
- * PNG and downsamples it to latent resolution itself, so a mask IS a picture
- * here — which means `image.load` already produces one and nothing new had to
- * be invented. ⚠ A dedicated MASK type would buy validation and cost every
- * existing image node the ability to feed this one.
- *
- * ⚠⚠ **White takes B.** `mask = 1` means "repaint", matching `/generate`'s own
- * per-step blend. Getting it backwards does not fail — it replaces the region
- * you meant to keep.
- *
- * ⚠ The mask is NOT resized to the latent by us: doing it here would be a
- * second copy of a rule that already lives in `RequestParser`, and the two
- * disagreeing would make a mask drawn for `/generate` mean something else in a
- * graph.
- */
-object LatentBlendNode : NodeType {
-    /** ⚠ Reaches the backend, so never run for a preview. [NodeType.appSide]. */
-    override val appSide = false
-    override val name = "sd.latent_blend"
-    /** ⚠ Replaced by the fused sampler — docs/ARCHITECTURE.md §5.7. Registered
-     * for one build so the old graph and the new one can be rendered side by
-     * side at the same seed, then deleted. [NodeType.hidden]. */
-    override val hidden = true
-    override val version = "1"
-    /**
-     * ⚠⚠ **`base` and `repaint`, not `a` and `b`.** The backend's field names
-     * are a/b and so is the `latent.blend` host op, but on a canvas those are
-     * two identical-looking sockets and the convention that separates them —
-     * white takes B — is written down nowhere the user can see. Naming the
-     * ports for what they DO puts the rule in the picture: the mask's white
-     * area is where `repaint` shows through.
-     *
-     * ⚠ Getting them the wrong way round does not fail. It replaces the region
-     * you meant to keep, which is a plausible image and a silent mistake.
-     */
-    override val inputs = listOf(
-        Port("base", "LATENT"), Port("repaint", "LATENT"), Port("mask", "IMAGE"),
-    )
-    override val outputs = listOf(Port("latent", "LATENT"))
-    override val category = "latent"
-    override val widgets get() = listOf(
-        // ⚠ The context key, exactly as on the sampler: a blend is done by the
-        // backend against the model it was launched with, so it cannot be the
-        // one node in a graph that names a different one.
-        Widget("model", "string", SelectedModel.id, locked = CONTEXT_KEY_LOCK, contextKey = true),
-        // ⚠⚠ contextKey but NOT locked: a size is chosen ON a node now, and
-        // choosing it rewrites every other backend node in the graph
-        // ([contextKeyRetarget]) rather than leaving two keys behind. The
-        // inspector replaces this pair with ONE chip row of the sizes the
-        // model's patches actually make reachable -- a free number field would
-        // let a user type 640, which has no patch and fails at launch.
-        Widget("width", "int", SelectedModel.res.width.toString(), contextKey = true),
-        Widget("height", "int", SelectedModel.res.height.toString(), contextKey = true),
-    )
-
-    override fun contextKey(node: Node) = backendContextKey(node)
-
-    /**
-     * ⚠ The mask must arrive at the render size. `vae_encode` already imposes
-     * this on its own input and `crop` reads it, so a photo wired through a
-     * cropper into here is framed automatically rather than refused.
-     */
-    override fun requiredInputSize(node: Node, port: String) =
-        if (port == "mask") node.int("width") to node.int("height") else null
-
-    override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value {
-        // ⚠ Named individually rather than in a loop: "which latent" is the
-        // thing a user gets wrong here, and "input a is not connected" is a
-        // better sentence than "an input is missing".
-        val a = inputs["base"] as? Value.Handle
-            ?: throw IllegalArgumentException(
-                "node \"${node.id}\": \"base\" is not connected. It takes the latent " +
-                    "to keep, from a Sampler or a VAE Encode"
-            )
-        val b = inputs["repaint"] as? Value.Handle
-            ?: throw IllegalArgumentException(
-                "node \"${node.id}\": \"repaint\" is not connected. It takes the latent " +
-                    "that shows through the mask's white area"
-            )
-        val mask = inputs["mask"] as? Value.Image
-            ?: throw IllegalArgumentException(
-                "node \"${node.id}\": \"mask\" is not connected. It takes an " +
-                    "IMAGE, and its WHITE area is where \"repaint\" shows through"
-            )
-        val png = ctx.images.png(mask.id)
-            ?: throw IllegalStateException(
-                "node \"${node.id}\": mask ${mask.id} is no longer in the store"
-            )
-        return when (val r = ctx.host.latentBlend(a.id, b.id, png)) {
-            is Ops.Result.Ok -> Value.Handle(r.value.handle, "latent")
-            is Ops.Result.Err -> throw OpFailure("latent_blend", r.code, r.body)
-        }
-    }
-}
-
 
 /**
  * ⭐⭐ **4x on the NPU — and the first node whose model is not the graph's.**
@@ -2728,23 +2008,13 @@ object UpscaleNode : NodeType {
 val NODE_TYPES: Map<String, NodeType> = (
     listOf(
         // ⭐⭐⭐ The set of docs/ARCHITECTURE.md §5.7 — what a person wires.
-        // ⚠⚠⚠ **`UpscaleNode` is NOT here since 2026-09-22** — the type is
-        // DELETED, not hidden. `core.output` carries the checkbox and
-        // `WorkflowIo.migrateUpscaleNodes` rewrites a saved flow that names one,
-        // turning the enlargement on at the output it fed. ⚠ The object itself
-        // survives for `UpscaleNode.upscaleTo`, which is still the one
-        // implementation of the call, and for the migration to read its param
-        // names off.
+        // ⚠⚠⚠ `image.upscale` is absent because `core.output` owns that action.
+        // The helper object remains the shared implementation of `upscaleTo`.
         PromptNode, LoadImageNode, MediaOutputNode,
         // ⭐ Six SD samplers (three families × sample/inpaint): one class, two
         // arguments of difference.
         // docs/ARCHITECTURE.md §5.7 has why the fork is capability AND family.
     ) + SdSampler.ALL + listOf(
-        // ⚠⚠ The ten it replaces, `hidden` and running, for ONE build: long
-        // enough to render the old inpaint graph and the new one at the same
-        // seed and compare them. Deleted in the next push.
-        MaskNode, MaskCropNode, PasteNode, TextEncodeNode, SampleNode,
-        VaeDecodeNode, VaeEncodeNode, LatentBlendNode,
         // ⭐ The video path (docs/NEODRAGON.md). ⚠ Listed here like any other
         // built-in ON PURPOSE: it reaches the NPU in-process rather than
         // through the backend server, and a registry that made that visible
@@ -2774,8 +2044,6 @@ val NODE_TYPES: Map<String, NodeType> = (
         // ⭐ MiniMax H3 (`npu.H3Node`), text to video with sound.
         com.abrah.nightmare.npu.H3Node,
         com.abrah.nightmare.npu.LoadVideoNode,
-        // ⭐ Tap to select — wired into an inpaint node (docs/SEGMENTER.md).
-        SelectObjectNode,
         // ⭐ LivePortrait's face editor (docs/LIVEPORTRAIT.md), in-process on the NPU like the video nodes.
         com.abrah.nightmare.portrait.FaceEditNode,
         com.abrah.nightmare.portrait.AnimatePortraitNode,
@@ -3033,7 +2301,6 @@ class Executor(
                 // ⚠ Never stale: it is the text itself, not a handle to
                 // something a store or a server might have dropped.
                 is Value.Prompt -> true
-                is Value.Capability -> true
             }
         }
 

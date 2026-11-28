@@ -19,24 +19,23 @@ class PreviewSigTest {
 
     private val types = NODE_TYPES
 
-    /** photo -> frame -> encode: two free nodes and one that needs the backend. */
+    /** A live image source and a sampler that reaches the backend. */
     private val graph = Graph(
         listOf(
             Node("photo", "core.image", mapOf("uri" to "/a.png")),
-            Node("frame", "image.mask", mapOf("w" to "0.5"), sources("image" to "photo")),
             Node(
-                "encode", "sd.vae_encode",
+                "encode", "sd15.sample",
                 mapOf("model" to V1_MODEL, "width" to "512", "height" to "512", "seed" to "1"),
-                sources("image" to "frame"),
+                sources("image" to "photo"),
             ),
         )
     )
 
-    /** ⭐ The whole point: a Tier 0 chain costs no backend, so it can be shown now. */
+    /** ⭐ An app-side image source costs no backend, so it can be shown now. */
     @Test
     fun anAppSideChainIsFree() {
-        val need = freeAncestry(graph, "frame", types)
-        assertEquals(listOf("photo", "frame"), need?.map { it.id })
+        val need = freeAncestry(graph, "photo", types)
+        assertEquals(listOf("photo"), need?.map { it.id })
     }
 
     /**
@@ -67,22 +66,18 @@ class PreviewSigTest {
     /** ⭐ A new photo on the SOURCE invalidates the crop node below it. */
     @Test
     fun changingAnUpstreamParamMovesTheSignature() {
-        val before = previewSig(freeAncestry(graph, "frame", types)!!)
+        val before = previewSig(freeAncestry(graph, "photo", types)!!)
         val after = previewSig(
-            freeAncestry(graph.withParam("photo", "uri", "/b.png"), "frame", types)!!
+            freeAncestry(graph.withParam("photo", "uri", "/b.png"), "photo", types)!!
         )
         assertNotEquals(before, after)
     }
 
     /** ⭐⭐ …and so does dragging the frame, which is what the cropper writes. */
     @Test
-    fun changingTheCropMovesTheSignature() {
-        val before = previewSig(freeAncestry(graph, "frame", types)!!)
-        val after = previewSig(
-            freeAncestry(
-                graph.withParams("frame", mapOf("x" to "0.1", "w" to "0.4")), "frame", types
-            )!!
-        )
+    fun changingTheDrawingMovesTheSignature() {
+        val before = previewSig(freeAncestry(graph, "photo", types)!!)
+        val after = previewSig(freeAncestry(graph.withParam("photo", "drawing", "/draw.png"), "photo", types)!!)
         assertNotEquals(before, after)
     }
 
@@ -92,15 +87,10 @@ class PreviewSigTest {
      * old photo on the node forever.
      */
     @Test
-    fun rewiringMovesTheSignature() {
-        val other = graph.copy(
-            nodes = graph.nodes + Node("photo2", "core.image", mapOf("uri" to "/c.png"))
-        )
-        val before = previewSig(freeAncestry(other, "frame", types)!!)
-        val after = previewSig(
-            freeAncestry(other.connected("frame", "image", Source("photo2")), "frame", types)!!
-        )
-        assertNotEquals(before, after)
+    fun changingTheImageSourceMovesTheSignature() {
+        val before = previewSig(freeAncestry(graph, "photo", types)!!)
+        val other = graph.withParam("photo", "uri", "/c.png")
+        assertNotEquals(before, previewSig(freeAncestry(other, "photo", types)!!))
     }
 
     // --- which nodes get one at all ----------------------------------------
@@ -113,7 +103,7 @@ class PreviewSigTest {
      */
     @Test
     fun everyNodeThatMakesAPictureIsATarget() {
-        assertEquals(listOf("photo", "frame"), previewTargets(graph, types))
+        assertEquals(listOf("photo", "encode"), previewTargets(graph, types))
     }
 
     /** ⭐ A Video node previews its poster without a Run; the Wan node it drives reaches the NPU, so never. */
@@ -136,20 +126,9 @@ class PreviewSigTest {
      * IMAGE-output filter, opening a canvas would start a server.
      */
     @Test
-    fun aTextEncoderIsNotAPreviewTarget() {
-        val g = Graph(listOf(Node("t", "sd.clip_encode", mapOf("prompt" to "a cat"))))
-        assertEquals(emptyList<String>(), previewTargets(g, types))
-        // ⚠⚠ **This assertion FLIPPED, and the flip is the fix.** It used to be
-        // `assertNotNull`, recording the trap that `encode_text` was excluded
-        // only by the IMAGE filter above and NOT by the free test — it has no
-        // context key and calls the backend anyway. Its own comment said "if
-        // this ever returns null, say so here".
-        //
-        // It returns null now: [freeAncestry] tests [NodeType.appSide], which
-        // `sd.clip_encode` declares false. The change was forced by
-        // `image.upscale`, which has no context key, emits an IMAGE, and calls
-        // /upscale — so the IMAGE filter would no longer have caught it and
-        // opening a canvas would have started the backend.
+    fun aBackendSamplerIsNotFreeForPreview() {
+        val g = Graph(listOf(Node("t", "sd15.sample")))
+        assertEquals(listOf("t"), previewTargets(g, types))
         assertNull("a node that reaches the backend is never free", freeAncestry(g, "t", types))
     }
 
@@ -206,8 +185,8 @@ class PreviewSigTest {
      */
     @Test
     fun paramOrderIsNotPartOfTheSignature() {
-        val a = Node("n", "image.mask", linkedMapOf("x" to "0.1", "w" to "0.4"))
-        val b = Node("n", "image.mask", linkedMapOf("w" to "0.4", "x" to "0.1"))
+        val a = Node("n", "core.image", linkedMapOf("uri" to "a", "drawing" to "b"))
+        val b = Node("n", "core.image", linkedMapOf("drawing" to "b", "uri" to "a"))
         assertEquals(previewSig(listOf(a)), previewSig(listOf(b)))
     }
 }

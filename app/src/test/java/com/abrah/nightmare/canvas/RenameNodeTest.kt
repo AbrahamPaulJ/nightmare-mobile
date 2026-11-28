@@ -24,15 +24,15 @@ class RenameNodeTest {
     private fun state(): CanvasState {
         val g = Graph(
             listOf(
-                Node("text", "sd.clip_encode", mapOf("prompt" to "a cat", "negative" to "")),
-                Node("sample", "sd15.sample", mapOf("model" to "m"), sources("cond" to "text")),
-                Node("decode", "sd.vae_decode", mapOf("model" to "m"), sources("latent" to "sample")),
+                Node("text", "core.prompt", mapOf("prompt" to "a cat", "negative" to "")),
+                Node("sample", "sd15.sample", mapOf("model" to "m"), sources("prompt" to "text")),
+                Node("output", "core.output", inputs = sources("media" to "sample")),
             )
         )
         return CanvasState(
             workflow = Workflow(
                 g,
-                positions = mapOf("text" to Pt(0f, 0f), "sample" to Pt(0f, 100f), "decode" to Pt(0f, 200f)),
+                positions = mapOf("text" to Pt(0f, 0f), "sample" to Pt(0f, 100f), "output" to Pt(0f, 200f)),
                 sizes = mapOf("text" to 250f),
             ),
             previews = mapOf("text" to ("img_1" to 1f)),
@@ -50,10 +50,10 @@ class RenameNodeTest {
         assertEquals(
             "sample's cond wire did not follow the rename",
             "prompt",
-            s.workflow.graph.byId["sample"]!!.inputs["cond"]!!.node,
+            s.workflow.graph.byId["sample"]!!.inputs["prompt"]!!.node,
         )
         // ⚠ …and an unrelated wire is untouched.
-        assertEquals("sample", s.workflow.graph.byId["decode"]!!.inputs["latent"]!!.node)
+        assertEquals("sample", s.workflow.graph.byId["output"]!!.inputs["media"]!!.node)
     }
 
     /** ⚠ Every map keyed by id moves too, or the node jumps to 0,0 and loses its size. */
@@ -121,7 +121,7 @@ class RenameNodeTest {
         val order = com.abrah.nightmare.topoSort(s.workflow.graph)
         assertTrue("renamed graph no longer sorts: $order", order is com.abrah.nightmare.Order.Ok)
         assertEquals(
-            listOf("prompt", "sample", "decode"),
+            listOf("prompt", "sample", "output"),
             (order as com.abrah.nightmare.Order.Ok).nodes.map { it.id },
         )
     }
@@ -160,7 +160,7 @@ class RenameNodeTest {
      */
     @Test
     fun anEmptyPromptStillShowsBothBoxes() {
-        val g = Graph(listOf(Node("text", "sd.clip_encode", mapOf("prompt" to "", "negative" to ""))))
+        val g = Graph(listOf(Node("text", "core.prompt", mapOf("prompt" to "", "negative" to ""))))
         val boxes = layout(Workflow(g, mapOf("text" to Pt(0f, 0f))), NODE_TYPES)
         val prose = boxes.first().prose
         assertNotNull(prose)
@@ -262,7 +262,7 @@ class RenameNodeTest {
     /** ⚠ The rects do not overlap, or a tap would open the wrong field. */
     @Test
     fun theBoxesDoNotOverlap() {
-        val g = Graph(listOf(Node("t", "sd.clip_encode", mapOf("prompt" to "x", "negative" to "y"))))
+        val g = Graph(listOf(Node("t", "core.prompt", mapOf("prompt" to "x", "negative" to "y"))))
         val rects = layout(Workflow(g, mapOf("t" to Pt(0f, 0f))), NODE_TYPES).first().proseRects()
         assertTrue("prose boxes overlap: $rects", rects[0].third <= rects[1].second)
     }
