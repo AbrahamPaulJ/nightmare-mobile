@@ -1,0 +1,134 @@
+package com.abrah.nightmare
+
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
+
+// A host op's failure, explained in words a person can act on (NPU space, over budget). Split out of
+// Executor.kt along top-level declarations (1.6.352).
+
+/**
+ * ⭐ A second NPU context that found no room — said in words, with the way round it.
+ *
+ * ⚠⚠ One HTP process holds just under 4 GB of contexts (a 4.02 GB one failed on the S25,
+ * npuforge `SDXL-SWAP-TEMPLATE.md`), so SDXL Swap's 2.7 GB UNet plus a ControlNet (QNN's
+ * estimate 1.57 GB) always needs a SECOND DSP session. The S25 opens one; an HONOR SM8650 (8 Gen 3)
+ * refused all three (`openSessionForPriority failed … rpc status 0x3ff`, then *"Failed to find
+ * available PD for contextId 2 … context size estimate 1568580864"*), 2026-10-10. Whether every
+ * 8 Gen 3 refuses is not known. IP-Adapter's head runs on the CPU and LoRA rides in the UNet, so
+ * neither needs that space.
+ */
+internal fun npuSpaceRefused(
+    body: String,
+    log: Iterable<String>,
+    died: Boolean = false,
+    lift: (shortMb: Double) -> String? = { null },
+    strike: () -> Int = { 1 },
+    learn: () -> String? = { null },
+): String? {
+    // ⚠⚠ Only THIS render's lines (after its `Req Rcvd`, like [LoraPartial]): a map failure earlier in the same launch
+    // lowered the budget again on a later death (GitHub #125, a SIGSEGV told "could not map").
+    val lines = log.toList()
+    val mine = lines.subList(lines.indexOfLast { it.contains("Req Rcvd") }.coerceAtLeast(0), lines.size)
+    // ⭐ The learned cap was too small for one block (Saved #8083, GitHub #123: 1.25 GiB against Z-Image's 1.52 GB
+    // prelude), so the run failed before mapping anything: lift it, and say so.
+    if ("DiT generation failed" in body) {
+        mine.firstNotNullOfOrNull { NEED_OVER_BUDGET.find(it) }?.let { m ->
+            val need = m.groupValues[1].toDouble()
+            val short = need - m.groupValues[2].toDouble()
+            if (short > 0) lift(short)?.let { cap ->
+                val now = if (cap.isEmpty()) "its full budget" else "$cap GiB"
+                return "the NPU budget this phone had learned was smaller than one block of this model " +
+                    "(${"%.2f".format(java.util.Locale.ROOT, need / 1024)} GB). It now runs with $now: press Run again [${body.take(80)}]"
+            }
+        }
+    }
+    // ⭐ The DiT engine's form of the same wall: the DSP would not map more weights (the first 8 Gen 3
+    // report, OnePlus SM8650, 2026-10-10 — `ggml-hex: HTP0 buffer mapping failed`).
+    // ⚠⚠ GitHub #115: or the engine DIED of it (http -1, EOFException): a Fibo edit on an 8 Gen 3 failed twice at ~1 GB
+    // and the budget was never lowered, because only the "DiT generation failed" body was matched.
+    if (("DiT generation failed" in body || died) && mine.any { "buffer mapping failed" in it || "fastrpc_mmap failed" in it }) {
+        // ⚠⚠ GitHub #125 (S24 Ultra, NitroFusion 2, once in 15+): every block's WEIGHTS mapped; what failed was the last
+        // step's WORKING buffer (`ggml_gallocr_reserve_n_impl: failed to allocate HTP0 buffer of size 768937984`), and the
+        // engine then died (SIGSEGV). A smaller weights budget does not shrink that buffer: say what it was, learn nothing.
+        mine.firstNotNullOfOrNull { GALLOC_FAILED.find(it) }?.let { g ->
+            val mb = g.groupValues[1].toLong() / (1 shl 20)
+            // ⚠⚠ GitHub #148 (Zenfone 10, SM8550, an imported Anima): but the SAME failure every run is the phone's map
+            // ceiling, not chance: five decodes at 512x512 failed at 1.75 GiB and passed at 1.25, and nothing here taught
+            // it. Fewer mapped weights leave the DSP room for the buffer, so a second strike lowers the budget.
+            if (strike() >= 2) learn()?.let {
+                return "this phone's NPU could not find $mb MB of working memory for this step again. It now runs with a " +
+                    "smaller budget ($it GiB), a little slower: press Run again [${body.take(80)}]"
+            }
+            return "this phone's NPU could not find $mb MB of working memory for this step, this time (the weights had " +
+                "loaded). Press Run again; if it keeps happening at this size, use a smaller canvas [${body.take(80)}]"
+        }
+        // ⭐ Below v79 the phone learns its own ceiling (GitHub #97), so the next Run relaunches under it.
+        learn()?.let { return "this phone's NPU could not map the model's weights. It now runs with a smaller budget ($it GiB), a little slower: press Run again [${body.take(80)}]" }
+        return "this phone's NPU could not map the model's weights. Try a smaller canvas, and please " +
+            "share this report (support below the 8 Elite is new) [${body.take(80)}]"
+    }
+    val m = Regex("""Failed init QNN model: (\w+)""").find(body) ?: return null
+    if (lines.none { "Failed to find available PD" in it }) return null
+    val what = if (m.groupValues[1] == "controlnet") "the ControlNet" else m.groupValues[1]
+    return "this phone's NPU had no room for $what beside the model, and would not open a second " +
+        "space for it. Run without it (LoRA and IP-Adapter still work) [${body.take(80)}]"
+}
+
+/** ggml's graph allocator could not get the step's working (compute) buffer on the NPU. */
+private val GALLOC_FAILED = Regex("""ggml_gallocr_reserve_n_impl: failed to allocate HTP0 buffer of size (\d+)""")
+
+/**
+ * The engine's `model manager cannot make enough memory available on HTP0: need X MB device / B MB budget, available … / A MB
+ * budget`. ⚠⚠ Budget against BUDGET (GitHub #154): A is the cap less what is already resident, so a Klein 9B block on an
+ * 8 Gen 3 that had learned 1.75 GiB asked 1,242.58 of 1,174 (618 MB held) while its DEVICE need, 1,150, looked like it fit,
+ * and nothing was lifted. ⚠ "available 17592186044416.00 MB device" is SIZE_MAX, the engine's "unknown", not a wrap.
+ */
+private val NEED_OVER_BUDGET =
+    Regex("""cannot make enough memory available on HTP0: need [\d.]+ MB device / ([\d.]+) MB budget, available [\d.]+ MB device / ([\d.]+) MB budget""")
+
+/** ⚠ Carries the backend's own words. Its error bodies name the real problem. */
+class OpFailure(op: String, val code: Int, val body: String) :
+    RuntimeException("$op failed http $code. ${explainOpFailure(code, body).take(200)}")
+
+/**
+ * ⭐⭐⭐ **A backend that DIED, said as such** — rather than the exception the
+ * socket happened to throw on the way down.
+ *
+ * ⚠⚠⚠ Reported 2026-09-22: a FLUX.2 Klein render with one LoRA failed as
+ * `generate failed http -1 — EOFException: no message`, which is the truth and
+ * tells a person nothing. `-1` is [Backend]'s code for "the call threw", and
+ * when the process is also gone the call did not fail — **the backend did**,
+ * and its own last `[ ERROR ]` line is very often precise
+ * ([BackendProcess.failureReason], whose whole reason for existing was the same
+ * kind of answer being invisible).
+ *
+ * ⚠⚠ **The socket's words are KEPT, not replaced.** `EOFException` (the
+ * process vanished mid-response) and `SocketTimeoutException` (it is alive and
+ * slow — `Backend.STAGE_TIMEOUT_MS`) are different failures, and a message that
+ * threw the distinction away would cost the next diagnosis what this one cost.
+ *
+ * ⚠ Memory is *a* likely cause on a phone, never a certain one, so it is
+ * offered as the first thing to try and not stated as the reason. When the
+ * engine left a real error, that error leads.
+ */
+internal fun explainOpFailure(code: Int, body: String): String {
+    npuSpaceRefused(
+        body, BackendProcess.newestLaunch(), died = code == -1, lift = BackendProcess::liftDitMapCap,
+        learn = BackendProcess::learnDitMapLimit, strike = BackendProcess::workingBufferStrike,
+    )?.let { return it }
+    if (code != -1) return body
+    // ⚠⚠ A backend that just died is still "running" for a few ms after its
+    // socket closed ([BackendProcess.awaitExit]); deciding at that instant is
+    // what showed users the bare EOFException. A live, slow one costs 1.5 s.
+    if (BackendProcess.isRunning && !BackendProcess.awaitExit(1_500)) return body
+    // ⭐ An assert is not memory: no "close other apps" after it.
+    BackendProcess.assertReason()?.let { return "the backend stopped: $it [$body]" }
+    // ⭐ Nor is SIGILL, and it leads over the log's last `[ ERROR ]` line: on an S21 FE that was a harmless
+    // "Hexagon arch v68 is under supported range" warning, and the report blamed it (Saved #8372, 2026-11-22).
+    BackendProcess.lastExit?.takeIf { it.code == 132 && !it.byApp }?.let { return "the backend stopped: ${BackendProcess.describeExit(it.code)} [$body]" }
+    // ⚠ No `[ ERROR ]` line is the lmkd signature — then the exit signal is the
+    // only evidence there is, and it is named rather than dropped.
+    val why = BackendProcess.failureReason() ?: BackendProcess.exitMeaning()
+    return "the backend stopped" + (why?.let { ": $it" } ?: "") +
+        ". If it keeps happening, close other apps or try a smaller canvas [$body]"
+}
