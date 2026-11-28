@@ -43,7 +43,10 @@ object Backend {
      * have hit the same thing. The backend is on this phone; no proxy can reach it.
      */
     private fun open(path: String): HttpURLConnection =
-        (URL("$BASE$path").openConnection(java.net.Proxy.NO_PROXY) as HttpURLConnection).apply {
+        // ⭐ The app's own launch listens on a Unix socket (backend-patches 059, [UnixHttpConnection]); TCP is left
+        // for a hand-run backend, which the app did not launch.
+        (BackendProcess.socketName?.let { UnixHttpConnection(URL("$BASE$path"), it) }
+            ?: URL("$BASE$path").openConnection(java.net.Proxy.NO_PROXY) as HttpURLConnection).apply {
             // ⚠⚠ The launch's token (backend-patches 042) on EVERY request: the socket is loopback,
             // but loopback is every app on the phone, and the body names files the backend writes
             // and deletes. A backend this app did not launch (a hand-run one) checks nothing.

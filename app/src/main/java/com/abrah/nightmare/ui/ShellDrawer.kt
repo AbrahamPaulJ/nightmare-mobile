@@ -240,6 +240,8 @@ fun ShellDrawer(
 
 /** The links the Support popup opens. ⚠ The same Buy Me a Coffee page as README and `.github/FUNDING.yml`. */
 internal const val COFFEE_URL = "https://buymeacoffee.com/abrahampaulj"
+/** ⭐ The second way, for supporters in China (README, the user 2026-11-29). */
+internal const val AFDIAN_URL = "https://afdian.com/a/abrahampj"
 internal const val NPUFORGE_URL = "https://github.com/AbrahamPaulJ/npuforge"
 internal const val FACEFUSION_URL = "https://github.com/AbrahamPaulJ/facefusion-mobile"
 
@@ -261,6 +263,9 @@ internal fun SupportDialog(onDismiss: () -> Unit) {
                     Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.support_coffee))
+                }
+                com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { open(AFDIAN_URL) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.support_afdian))
                 }
                 DrawerLabel(stringResource(R.string.support_more))
                 for ((name, body, url) in listOf(

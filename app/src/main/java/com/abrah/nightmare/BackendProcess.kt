@@ -328,6 +328,17 @@ object BackendProcess {
 
     private const val TOKEN_ENV = "NM_BACKEND_TOKEN"
 
+    /**
+     * ⭐ The abstract Unix socket the app's launches listen on (backend-patches 059), per uid so a second profile's
+     * Nightmare does not collide with this one. From the PC: `adb forward tcp:18189 localabstract:<it>`.
+     */
+    val SOCKET_NAME: String by lazy { "nightmare_backend_" + android.os.Process.myUid() }
+
+    /** ⭐ Set by the first launch: from then on [Backend] talks to [SOCKET_NAME], never to TCP. Null: a hand-run backend. */
+    @Volatile
+    var socketName: String? = null
+        private set
+
     /** 192 random bits, hex. */
     private fun newToken(): String {
         val b = ByteArray(24)
@@ -1064,6 +1075,9 @@ object BackendProcess {
                     // backstop, but nothing routine depends on it any more.
                     add("--lib_dir"); add(runtime.absolutePath)
                     add("--port"); add(port.toString())
+                    // ⭐ backend-patches 059: the app reaches its backend over a Unix socket, which a per-app
+                    // network block cannot drop as it drops loopback TCP ([UnixHttpConnection]).
+                    add("--unix_socket"); add(SOCKET_NAME)
                     // ⚠⚠ Not a tuning knob. `--lowram` loads and releases each
                     // stage instead of holding the pipeline resident, and every
                     // SDXL checkpoint needs it: a ~3× UNet at 1024² does not fit
@@ -1302,6 +1316,7 @@ object BackendProcess {
                 // another app's /proc, and a command line would be printed in every report.
                 val launchToken = newToken()
                 token = launchToken
+                socketName = SOCKET_NAME
                 val p = ProcessBuilder(cmd).apply {
                     directory(File(nativeDir))
                     redirectErrorStream(true)
@@ -1489,9 +1504,9 @@ object BackendProcess {
     private val workingBufferFails = HashMap<String, ArrayDeque<Long>>()
 
     /** ⭐ A block needed more than the learned cap ([DeviceProbe.liftDitMapCap]); the changed budget relaunches. */
-    fun liftDitMapCap(needMb: Double): String? {
+    fun liftDitMapCap(shortMb: Double): String? {
         val ctx = appContext ?: return null
-        return DeviceProbe.liftDitMapCap(ctx, launchedDitModel, needMb)
+        return DeviceProbe.liftDitMapCap(ctx, launchedDitModel, shortMb)
     }
 
     /** ⚠ Pure: the smaller of a launch's own budget and what this phone taught us; [cap] alone stands in for no budget. */

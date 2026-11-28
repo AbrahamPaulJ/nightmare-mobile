@@ -9811,7 +9811,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         runCanvas()
     }
 
-    fun runCanvas() = run("canvas", ::canvasModels) {
+    /**
+     * ⭐ GitHub #154, the user's call (2026-11-29): a Run that failed only because the app just LEARNED something
+     * (a budget lifted or lowered, a spill-fill size, op fusions off) runs once more by itself instead of asking for
+     * "press Run again". Once: the retry's own failure is shown as it is.
+     */
+    private var retryAfterLearning = false
+    private var autoRetry = false
+
+    fun runCanvas() = runCanvas(auto = false)
+
+    private fun runCanvas(auto: Boolean) = run("canvas", ::canvasModels) {
+        autoRetry = auto
         // ⭐⭐ **Run shows the CANVAS** — the user's call, 2026-09-23: the node
         // sheet closes so the run is watched where it happens, and its errors
         // land where they are already shown. ⚠ `editing` is then the signal
@@ -10016,6 +10027,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         r.error?.let {
             runError = learnFromFailure(it)
             say("canvas: $it", bad = true)
+            if (!autoRetry && runError.orEmpty().contains("Run again", ignoreCase = true)) retryAfterLearning = true
         }
         // ⭐⭐ A node WAITING on a person ([NeedsInput]): say why, FIT it to the
         // picture that was just made, and open its CROP tab on that picture
@@ -10477,8 +10489,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 busy = false
                 runJob = null
                 refreshLoad()
+                val retry = label == "canvas" && retryAfterLearning && !cancelled
+                retryAfterLearning = false
+                if (retry) {
+                    say(text(R.string.run_auto_retry))
+                    viewModelScope.launch { runCanvas(auto = true) }
+                }
                 // ⭐ GitHub #79: a sound (and a notification out of sight) when a Run or a sweep ends.
-                if (label == "canvas" || label == "batch") RunAlert.ended(
+                else if (label == "canvas" || label == "batch") RunAlert.ended(
                     getApplication(), android.os.SystemClock.elapsedRealtime() - startedAt,
                     failure = runError, cancelled = cancelled || (label == "batch" && cancelBatch),
                 )

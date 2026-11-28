@@ -214,6 +214,46 @@ class SafetensorsGgufTest {
     }
 
     /**
+     * ⭐ What testers' 16-bit imports carried that the writer refused (1.6.343): ComfyUI's `comfy_attention.config` U8
+     * settings in a MOSS SFT (Saved #8524, "unsupported dtype U8"), a 0-dim tensor ("Array is empty", Saved #8520), and a
+     * bundled VAE beside the DiT. The settings and the VAE are dropped, the scalar becomes a 1-element F32.
+     */
+    @Test
+    fun comfySettingsScalarsAndABundledVaeConvert() {
+        class E(val key: String, val dtype: String, val shape: List<Long>, val bytes: ByteArray)
+        fun bf16(key: String, vararg shape: Long) = E(key, "BF16", shape.toList(), ByteArray(shape.fold(1L) { a, b -> a * b }.toInt() * 2))
+        val entries = listOf(
+            bf16("model.diffusion_model.llm_adapter.out_proj.weight", 64, 64),
+            bf16("model.diffusion_model.blocks.0.mlp.layer1.weight", 64, 64),
+            bf16("model.diffusion_model.blocks.0.logit_scale"),
+            E("model.diffusion_model.blocks.0.comfy_attention.config", "U8", listOf(5L), "{\"a\"}".toByteArray()),
+            bf16("first_stage_model.decoder.conv_in.weight", 32, 16, 3, 3),
+        )
+        val header = JSONObject()
+        var off = 0L
+        for (e in entries) {
+            header.put(e.key, JSONObject().put("dtype", e.dtype).put("shape", JSONArray(e.shape)).put("data_offsets", JSONArray(listOf(off, off + e.bytes.size))))
+            off += e.bytes.size
+        }
+        val h = header.toString().toByteArray()
+        val src = tmp.newFile("bundled.safetensors")
+        src.outputStream().use { out ->
+            out.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(h.size.toLong()).array())
+            out.write(h)
+            for (e in entries) out.write(e.bytes)
+        }
+        val (plan, _) = SafetensorsGguf.plan(src, AnimaGguf.rule)
+        assertEquals(listOf("blocks.0.logit_scale", "blocks.0.mlp.layer1.weight", "llm_adapter.out_proj.weight"), plan.map { it.name })
+        assertEquals(SafetensorsGguf.F32, plan.first().type)
+        val dst = tmp.newFile("bundled.gguf")
+        SafetensorsGguf.convertStream({ src.inputStream() }, dst, AnimaGguf.rule, { _, _ -> }, { false })
+        assertTrue(GgufHeader.isComplete(dst))
+        // ⚠ The MOSS rule too: its own `comfy_quant` skip is a name test; the U8 test covers what it missed.
+        assertTrue(SafetensorsGguf.comfySettings("model.diffusion_model.layers.3.comfy_attention.config", JSONObject().put("dtype", "U8")))
+        assertTrue(!SafetensorsGguf.comfySettings("model.diffusion_model.layers.3.attn.weight", JSONObject().put("dtype", "U8")))
+    }
+
+    /**
      * ⚠ A stream that ends before its header's data says how far it got, not "import failed: null" (a tester's
      * 10.16 GB fp16 MOSS import, 2026-10-24: a bare EOFException, most likely a copy still downloading).
      */

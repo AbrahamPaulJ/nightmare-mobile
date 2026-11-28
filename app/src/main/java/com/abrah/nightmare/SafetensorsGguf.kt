@@ -91,16 +91,29 @@ object SafetensorsGguf {
     }
 
     private fun tensorsOf(header: JSONObject, rule: Rule): List<Tensor> {
-        val tensors = header.keys().asSequence().filter { it != "__metadata__" }.sorted().filter { key ->
-            rule.keep(rule.prefixes.firstOrNull { key.startsWith(it) }?.let { key.removePrefix(it) } ?: key)
+        val keys = header.keys().asSequence().filter { it != "__metadata__" }.sorted().toList()
+        // ⚠ A bundled checkpoint (a tester's Anima "beret mix", 2026-11-29: 194 `first_stage_model.*` VAE tensors beside
+        // the DiT) carries parts the GGUF is not: when the file names its DiT by a prefix, only that is written.
+        val prefixed = keys.any { k -> rule.prefixes.any { k.startsWith(it) } }
+        val tensors = keys.asSequence().filter { key ->
+            (!prefixed || rule.prefixes.any { key.startsWith(it) }) &&
+                rule.keep(rule.prefixes.firstOrNull { key.startsWith(it) }?.let { key.removePrefix(it) } ?: key) &&
+                !comfySettings(key, header.getJSONObject(key))
         }.map { key ->
             val t = header.getJSONObject(key)
             val off = t.getJSONArray("data_offsets")
             val name = rule.prefixes.firstOrNull { key.startsWith(it) }?.let { key.removePrefix(it) } ?: key
-            val shape = rule.sourceShape(name, t.getJSONArray("shape").let { a -> LongArray(a.length()) { a.getLong(it) } })
+            // ⚠⚠ A 0-dim (scalar) tensor is one element: a rule's `outShape.last()` threw "Array is empty" on one and the
+            // import failed with nothing naming it (Saved #8520, an Anima 3D import, 1.6.343). GGUF has no 0-dim tensor.
+            val raw = t.getJSONArray("shape").let { a -> LongArray(a.length()) { a.getLong(it) } }
+            val shape = rule.sourceShape(name, if (raw.isEmpty()) longArrayOf(1) else raw)
             val out = rule.outShape(name, shape)
             val dtype = t.getString("dtype")
-            val type = rule.type(name, out, dtype)
+            val type = try {
+                rule.type(name, out, dtype)
+            } catch (e: RuntimeException) {
+                throw IOException("$name (${dtype}, ${shape.joinToString("x")}): ${e.message ?: e.javaClass.simpleName}", e)
+            }
             if (type == Q8_0 && (out.size < 2 || out.last() % 32 != 0L)) throw IOException("$name: Q8_0 needs rows of 32")
             if (type == BF16 && dtype != "BF16") throw IOException("$name: BF16 out needs a BF16 source")
             if (type == F16 && dtype != "F16") throw IOException("$name: F16 out needs an F16 source")
@@ -109,6 +122,14 @@ object SafetensorsGguf {
         rule.check(tensors.map { it.name })
         return tensors
     }
+
+    /**
+     * ⭐ ComfyUI's per-layer JSON settings stored as `U8` tensors (`comfy_quant`, `comfy_attention.config`): not weights,
+     * and the writer has no type for them. A tester's OneObsession MOSS SFT BF16 has 42 `comfy_attention.config`, and its
+     * import failed at `unsupported dtype U8` (Saved #8524, 1.6.343).
+     */
+    internal fun comfySettings(key: String, t: JSONObject): Boolean =
+        t.optString("dtype") == "U8" && key.split('.').any { it.startsWith("comfy_") }
 
     /** ⭐ Where [write] reads a tensor's bytes from: a seekable file, or a stream read once from front to back. */
     private interface Src {
@@ -200,7 +221,7 @@ object SafetensorsGguf {
 
             var done = 0L
             for (t in tensors) {
-                val width = when (t.dtype) { "F32" -> 4; "BF16", "F16" -> 2; "I8", "F8_E4M3" -> 1; else -> throw IOException("unsupported dtype ${t.dtype}") }
+                val width = when (t.dtype) { "F32" -> 4; "BF16", "F16" -> 2; "I8", "F8_E4M3" -> 1; else -> throw IOException("unsupported dtype ${t.dtype} (tensor ${t.name})") }
                 if (t.end - t.begin != t.elements * width) throw IOException("${t.name}: size does not match its shape")
                 src.seek(t.begin)
                 // ⚠ Row by row, in groups of whole rows: a row is where padding goes and where a Q8_0

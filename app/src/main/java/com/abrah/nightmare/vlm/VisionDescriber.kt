@@ -73,6 +73,28 @@ object VisionDescriber : DescribeModel {
     }
 
     /**
+     * ⭐ GitHub #151 (a HONOR Magic6 Pro and another 8 Gen 3): "could not load the model" on every use, where the S25 loads
+     * it. HONOR's SM8650 already refused the backend extra NPU sessions (GitHub #61, #62, #142), and this model opens two.
+     * ⇒ A load that fails is tried again with one session, then on the CPU, and the phone keeps what loaded.
+     */
+    internal fun fallbackDevices(devices: String): String? = when (devices) {
+        "HTP0:0,HTP0:1" -> "HTP0"
+        "HTP0" -> "none"
+        else -> null
+    }
+
+    private const val PREFS = "vlm"
+    private const val KEY_DEVICES = "devices"
+
+    private fun learnedDevices(ctx: Context): String? =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_DEVICES, null)
+
+    /** ⭐ Back to the chip's own choice: at [delete] (a reinstall starts fresh) and from the `describe` probe's "reset". */
+    fun forgetDevices(ctx: Context) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_DEVICES).apply()
+    }
+
+    /**
      * ⚠ Harness only (`describe_probe`'s A/B): the vision encoder on the CPU. On the NPU it reads a picture in 1.4 s;
      * on the CPU (S25, 6 threads) it took over a minute and pushed the phone into the low-memory killer.
      */
@@ -111,6 +133,7 @@ object VisionDescriber : DescribeModel {
 
     override fun delete(context: Context) {
         trim()
+        forgetDevices(context)
         FILES.dir(context).deleteRecursively()
         VlmEngine.delete(context)
         refresh(context)
@@ -172,7 +195,51 @@ object VisionDescriber : DescribeModel {
         appContext = ctx
         freeMemoryFor(ctx)
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
-        val devices = devicesOverride ?: caps?.let { devicesFor(it) } ?: "none"
+        val first = devicesOverride ?: learnedDevices(ctx) ?: caps?.let { devicesFor(it) } ?: "none"
+        var devices = first
+        // ⚠ Only a model that IS there: a missing or cut-short file fails on every route, and the phone would then
+        // remember the CPU for a fault of the file.
+        val fileOk = modelOverride?.let { File(it).isFile } ?: FILES.isInstalled(ctx)
+        while (true) {
+            try {
+                val answer = runOn(ctx, devices, ask, rgbFile, w, h, onPart)
+                // ⭐ Remembered only once it has LOADED there.
+                if (devices != first) ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_DEVICES, devices).apply()
+                return answer
+            } catch (e: IOException) {
+                val next = if (devicesOverride == null && fileOk && e.message?.startsWith(LOAD_FAILED) == true) fallbackDevices(devices) else null
+                next ?: throw e
+                // ⚠ The sessions are read once per process ([VlmService]): a new choice needs a new `:vlm` process.
+                Log.w(TAG, "the model did not load with NPU sessions \"$devices\": ending the process, then \"$next\"")
+                endProcess(ctx)
+                devices = next
+            }
+        }
+    }
+
+    /** The engine's words for a model it could not open (`engines/vlm/nmvlm.cpp`). */
+    private const val LOAD_FAILED = "could not load the model"
+
+    /** ⭐ Ends the `:vlm` process and waits (up to 5 s) until it is gone, so the next bind starts a fresh one. */
+    private fun endProcess(ctx: Context) {
+        val gone = CountDownLatch(1)
+        val conn = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                runCatching { Messenger(service).send(Message.obtain(null, VlmService.MSG_EXIT)) }
+            }
+            override fun onServiceDisconnected(name: ComponentName?) { gone.countDown() }
+        }
+        // ⚠ AUTO_CREATE: after a failed load the service instance is gone (each call unbinds) but the PROCESS is not.
+        if (runCatching { ctx.bindService(Intent(ctx, VlmService::class.java), conn, Context.BIND_AUTO_CREATE) }.getOrDefault(false)) {
+            gone.await(5, TimeUnit.SECONDS)
+            runCatching { ctx.unbindService(conn) }
+        }
+        lastUse = 0L
+    }
+
+    private fun runOn(
+        ctx: Context, devices: String, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit,
+    ): String {
         val req = Bundle().apply {
             putString(VlmService.K_ENGINE_DIR, VlmEngine.dir(ctx).path)
             putString(VlmService.K_DEVICES, devices)

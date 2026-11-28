@@ -3867,7 +3867,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val parts = arg.orEmpty().split("|")
         val mode = DescribeMode.entries.firstOrNull { it.name.equals(parts[0].trim(), ignoreCase = true) } ?: DescribeMode.SHORT
         val path = parts.getOrNull(1)?.takeIf { it.isNotBlank() }
-        com.abrah.nightmare.vlm.VisionDescriber.devicesOverride = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
+        // ⭐ "reset": forget the NPU sessions this phone learned (GitHub #151's ladder), then choose as a fresh install does.
+        val devicesArg = parts.getOrNull(2)?.trim()
+        if (devicesArg == "reset") com.abrah.nightmare.vlm.VisionDescriber.forgetDevices(ctx)
+        com.abrah.nightmare.vlm.VisionDescriber.devicesOverride = devicesArg?.takeIf { it.isNotEmpty() && it != "reset" }
         com.abrah.nightmare.vlm.VisionDescriber.visionOnCpu = parts.getOrNull(3)?.trim() == "cpu"
         com.abrah.nightmare.vlm.VisionDescriber.modelOverride = parts.getOrNull(4)?.trim()?.takeIf { it.isNotEmpty() }
         val photo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {

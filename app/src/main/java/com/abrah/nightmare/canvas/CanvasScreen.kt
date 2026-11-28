@@ -2187,7 +2187,7 @@ private fun FullscreenImage(
         // ⭐⭐ CENTRED, and the seed BELOW the picture (the user's call,
         // 2026-09-17): the row leaned right, and the seed sat in the action
         // band where it read as one more button.
-        if (!chromeless) Row(
+        if (!chromeless && !bands.hidden) Row(
             Modifier
                 .align(Alignment.TopCenter)
                 .viewerBand(bands, top = true)
@@ -2239,7 +2239,8 @@ private fun FullscreenImage(
                 onInfo = onInfo,
             )
         }
-        if (!chromeless) Column(
+        if (!chromeless) ViewerChromeToggle(bands)
+        if (!chromeless && !bands.hidden) Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .viewerBand(bands, top = false)
@@ -2304,6 +2305,27 @@ internal val VIEWER_CHROME = 96.dp
 internal class ViewerBands {
     var top by androidx.compose.runtime.mutableIntStateOf(0)
     var bottom by androidx.compose.runtime.mutableIntStateOf(0)
+
+    /** ⭐ GitHub #157: every button and pill hidden, the picture alone ([ViewerChromeToggle]). */
+    var hidden by mutableStateOf(false)
+}
+
+/**
+ * ⭐ The one control left when the chrome is hidden: a bottom corner, where a person finds it again (GitHub #157:
+ * "a button that hides all buttons ... in the bottom corner so it's easy to find when invisible"). Both viewers.
+ */
+@Composable
+internal fun androidx.compose.foundation.layout.BoxScope.ViewerChromeToggle(bands: ViewerBands) {
+    IconButton(
+        onClick = { bands.hidden = !bands.hidden },
+        modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(8.dp),
+    ) {
+        Icon(
+            if (bands.hidden) com.abrah.nightmare.ui.VisibilityIcon else com.abrah.nightmare.ui.VisibilityOffIcon,
+            contentDescription = stringResource(if (bands.hidden) R.string.viewer_show_buttons else R.string.viewer_hide_buttons),
+            tint = Color.White.copy(alpha = if (bands.hidden) 0.5f else 0.85f),
+        )
+    }
 }
 
 @Composable
@@ -2313,12 +2335,20 @@ internal fun rememberViewerBands(): ViewerBands = remember { ViewerBands() }
 internal fun Modifier.viewerBand(bands: ViewerBands, top: Boolean): Modifier =
     onSizeChanged { if (top) bands.top = it.height else bands.bottom = it.height }
 
-/** ⭐ The room the picture keeps above and below: the band plus a gap, never less than [VIEWER_CHROME]. */
+/**
+ * ⭐ The room the picture keeps above and below: the band plus a gap, never less than [VIEWER_CHROME].
+ * ⚠⚠ None in LANDSCAPE or with the chrome hidden (GitHub #157): the two bands took most of a landscape screen's height and
+ * left a stamp-sized picture between them. There the picture fills the screen and the chrome draws over it.
+ */
 @Composable
-internal fun ViewerBands.room(): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp> =
-    with(androidx.compose.ui.platform.LocalDensity.current) {
+internal fun ViewerBands.room(): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp> {
+    val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    if (hidden || landscape) return 12.dp to 12.dp
+    return with(androidx.compose.ui.platform.LocalDensity.current) {
         maxOf(VIEWER_CHROME, top.toDp() + 8.dp) to maxOf(VIEWER_CHROME, bottom.toDp() + 8.dp)
     }
+}
 
 /**
  * ⭐⭐⭐ **The picture inside a fullscreen viewer** — the chrome band, the

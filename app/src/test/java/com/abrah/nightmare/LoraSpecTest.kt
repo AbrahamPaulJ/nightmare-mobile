@@ -93,7 +93,10 @@ class LoraSpecTest {
         assertEquals(0.35, LoraSpec.typed("0,35", true)!!, 1e-9)
         assertEquals(-0.5, LoraSpec.typed(" -0.5 ", true)!!, 1e-9)
         assertEquals(0.0, LoraSpec.typed("-0.5", false)!!, 0.0)
-        assertEquals(2.0, LoraSpec.typed("9", true)!!, 0.0)
+        assertEquals("a DiT takes a typed 9", 9.0, LoraSpec.typed("9", true)!!, 0.0)
+        assertEquals(10.0, LoraSpec.typed("12", true)!!, 0.0)
+        assertEquals(-10.0, LoraSpec.typed("-12", true)!!, 0.0)
+        assertEquals("SD keeps the slider's 2", 2.0, LoraSpec.typed("9", false)!!, 0.0)
         assertEquals(1.23, LoraSpec.typed("1.234", true)!!, 1e-9)
         assertEquals(null, LoraSpec.typed("abc", true))
         // ⚠ A negative weight survives the param string both ways.

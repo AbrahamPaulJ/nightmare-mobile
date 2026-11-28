@@ -101,7 +101,7 @@ Image to image still run there with an imported SDXL MNN or SD 1.5 CPU model, on
 - **Motion transfer** (Wan 2.2 Fun Control): your picture moving like a video you choose, by its whole-body pose (body, hands and face, DWPose) or a control video you already have. Up to 30 s, made in overlapping parts; the crop follows the person, your picture is lined up with where they start and opens the clip, and the video's sound can come along. Frame rate 24, 12 or 8 (with Smooth motion to fill in). 480×832 for 10 s on an 8 Elite: about 10 minutes at 24 fps, 5 at 12 fps with Smooth motion; a long run that is closed mid-way carries on from its last finished part.
 
 ## LoRA, ControlNet and IP-Adapter
-- **LoRAs per render**: on Anima and the Swap models, and on FLUX.2, Z-Image, Qwen Image and Krea 2 (where a LoRA can make a render noticeably slower): tick, set strength (typed or slid; -2 to 2 on the DiT models), no reload. A note per LoRA keeps its trigger words.
+- **LoRAs per render**: on Anima and the Swap models, and on FLUX.2, Z-Image, Qwen Image and Krea 2 (where a LoRA can make a render noticeably slower): tick, set strength (slid from -2 to 2 on the DiT models, or typed from -10 to 10 there), no reload. A note per LoRA keeps its trigger words.
 - **Get LoRAs in the app**: search CivitAI and Hugging Face filtered to the model's family (SD 1.5, SDXL, Anima, FLUX.2 Klein, Z-Image, Qwen 2.1, Krea 2), or paste a link; hash-checked downloads.
 - **SD 1.5 Swap and SDXL Swap**: npuforge conversions whose LoRA, **ControlNet** (canny, depth, openpose) and **IP-Adapter** (Plus, Face) are chosen per render; pose and depth are found from a photo on the phone.
 - **Embeddings**: import a textual inversion and name it in a prompt.

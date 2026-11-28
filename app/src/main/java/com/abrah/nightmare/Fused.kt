@@ -2240,7 +2240,7 @@ class SdSampler(
             .filter { it.endsWith(".safetensors", ignoreCase = true) }
         // ⚠ Clamped to the slider's range: `<lora:x:5>` sent 5.0 past the 2.0 the picker allows,
         // and a negative weight where the template quantizes it to 0 ([LoraSpec.MIN_NEGATIVE]).
-        val range = LoraSpec.range(negative = family.dit)
+        val range = LoraSpec.typedRange(negative = family.dit)
         val add = tags.mapNotNull { t ->
             PromptLoras.resolve(t.name, installed)?.let { LoraSpec.Entry(it, t.strength.coerceIn(range)) }
                 ?: run {

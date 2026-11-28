@@ -1433,7 +1433,7 @@ internal fun npuSpaceRefused(
     body: String,
     log: Iterable<String>,
     died: Boolean = false,
-    lift: (needMb: Double) -> String? = { null },
+    lift: (shortMb: Double) -> String? = { null },
     strike: () -> Int = { 1 },
     learn: () -> String? = { null },
 ): String? {
@@ -1446,7 +1446,8 @@ internal fun npuSpaceRefused(
     if ("DiT generation failed" in body) {
         mine.firstNotNullOfOrNull { NEED_OVER_BUDGET.find(it) }?.let { m ->
             val need = m.groupValues[1].toDouble()
-            if (need > m.groupValues[2].toDouble()) lift(need)?.let { cap ->
+            val short = need - m.groupValues[2].toDouble()
+            if (short > 0) lift(short)?.let { cap ->
                 val now = if (cap.isEmpty()) "its full budget" else "$cap GiB"
                 return "the NPU budget this phone had learned was smaller than one block of this model " +
                     "(${"%.2f".format(java.util.Locale.ROOT, need / 1024)} GB). It now runs with $now: press Run again [${body.take(80)}]"
@@ -1488,9 +1489,14 @@ internal fun npuSpaceRefused(
 /** ggml's graph allocator could not get the step's working (compute) buffer on the NPU. */
 private val GALLOC_FAILED = Regex("""ggml_gallocr_reserve_n_impl: failed to allocate HTP0 buffer of size (\d+)""")
 
-/** The engine's `model manager cannot make enough memory available on HTP0: need X MB device / X MB budget, available … / Y MB budget`. */
+/**
+ * The engine's `model manager cannot make enough memory available on HTP0: need X MB device / B MB budget, available … / A MB
+ * budget`. ⚠⚠ Budget against BUDGET (GitHub #154): A is the cap less what is already resident, so a Klein 9B block on an
+ * 8 Gen 3 that had learned 1.75 GiB asked 1,242.58 of 1,174 (618 MB held) while its DEVICE need, 1,150, looked like it fit,
+ * and nothing was lifted. ⚠ "available 17592186044416.00 MB device" is SIZE_MAX, the engine's "unknown", not a wrap.
+ */
 private val NEED_OVER_BUDGET =
-    Regex("""cannot make enough memory available on HTP0: need ([\d.]+) MB device / [\d.]+ MB budget, available [\d.]+ MB device / ([\d.]+) MB budget""")
+    Regex("""cannot make enough memory available on HTP0: need [\d.]+ MB device / ([\d.]+) MB budget, available [\d.]+ MB device / ([\d.]+) MB budget""")
 
 /** ⚠ Carries the backend's own words. Its error bodies name the real problem. */
 class OpFailure(op: String, val code: Int, val body: String) :

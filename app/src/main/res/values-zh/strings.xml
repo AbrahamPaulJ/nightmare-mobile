@@ -443,6 +443,7 @@
     <string name="objects_reading_photo">正在读取照片…</string>
     <string name="lora_none_add">此手机上还没有 LoRA。添加后会显示在这里。</string>
     <string name="lora_none_settings">此手机上还没有 LoRA。</string>
+    <string name="lora_no_match">没有匹配的 LoRA。</string>
     <string name="lora_missing">此手机上没有，请导入或取消勾选</string>
     <string name="lora_cd_note">%1$s 的备注</string>
     <string name="lora_note_hint">第一行填写触发词，然后填写强度、设置和用法…</string>
@@ -1327,8 +1328,11 @@
     <string name="schedule_unavailable_spectral">Euler Spectral 使用模型自己的调度</string>
     <string name="drawer_support">支持</string>
     <string name="support_coffee">请我喝杯咖啡</string>
+    <string name="viewer_hide_buttons">隐藏按钮</string>
+    <string name="viewer_show_buttons">显示按钮</string>
+    <string name="support_afdian">爱发电</string>
     <string name="support_title">支持 Nightmare</string>
-    <string name="support_body">Nightmare 是免费的，由我一个人开发。开发费用由我自己承担：Claude Code 和用于转换、测试模型的云服务器都很昂贵。您的捐助能帮助我保持快速开发。谢谢！</string>
+    <string name="support_body">Nightmare 是免费的，由我一个人开发。您的捐助能帮助我保持快速开发。谢谢！</string>
     <string name="support_more">我的其他项目</string>
     <string name="support_npuforge">在手机上直接把 SD 1.5 或 SDXL 检查点转换为 NPU 模型，无需电脑。</string>
     <string name="support_facefusion">在手机的 NPU、GPU 或 CPU 上离线换脸。</string>
@@ -1514,6 +1518,7 @@
     <string name="run_end_done">运行完成，用时 %1$s</string>
     <string name="run_end_failed">运行失败，用时 %1$s</string>
     <string name="run_moss_layout">按布局生成</string>
+    <string name="run_auto_retry">应用已根据这部手机调整设置，正在再运行一次</string>
     <string name="run_layout_outside">布局框在画面之外。请把它们移到画面上</string>
     <string name="layout_tab">布局</string>
     <string name="layout_note">为画面中的每个元素画一个框并说明它是什么。提示词描述整张图。在空白处拖动画框，拖动框可移动，拖动角上的圆点可调整大小。边缘会吸附到画面中线和其他框。</string>

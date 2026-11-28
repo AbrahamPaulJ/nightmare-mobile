@@ -91,6 +91,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.abrah.nightmare.canvas.rememberViewerBands
+import com.abrah.nightmare.canvas.ViewerChromeToggle
 import com.abrah.nightmare.canvas.room
 import com.abrah.nightmare.canvas.viewerBand
 import com.abrah.nightmare.canvas.viewerPicture
@@ -958,10 +959,6 @@ fun ResultViewer(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
-                        // ⚠⚠ Clear of the actions above and the seed below,
-                        // and CLIPPED to that band so a zoom cannot draw over
-                        // either — the same function the canvas viewer calls.
-                        .viewerPicture(scale, offset, top = roomTop, bottom = roomBottom)
                         // ⚠⚠⚠ **[viewerZoom], the same gesture the canvas
                         // viewer answers to.** It consumes ONLY when the
                         // gesture is really ours — two fingers down, or already
@@ -982,7 +979,14 @@ fun ResultViewer(
                             bounds = { box },
                             onDismiss = onDismiss,
                             onEdgeTap = edgeTap,
-                        ),
+                        )
+                        // ⚠⚠ Clear of the actions above and the seed below,
+                        // and CLIPPED to that band so a zoom cannot draw over
+                        // either — the same function the canvas viewer calls.
+                        // ⚠⚠⚠ AFTER [viewerZoom], never before (GitHub #157): a gesture inside the scaled layer
+                        // reads its pointer in the layer's coordinates, so a finger moving d px panned d / zoom,
+                        // eight times too slow at 8x. The canvas viewer has its gesture on the outer box.
+                        .viewerPicture(scale, offset, top = roomTop, bottom = roomBottom),
                 )
             } ?: run {
                 if (unreadable(item.id)) UnreadablePicture(
@@ -1000,7 +1004,8 @@ fun ResultViewer(
         // ⭐⭐ The seed WITH its copy button, BELOW the picture and centred —
         // the canvas viewer's layout (the user's call, 2026-09-17). It sat in
         // the action row, where it read as one more button.
-        androidx.compose.foundation.layout.Column(
+        ViewerChromeToggle(bands)
+        if (!bands.hidden) androidx.compose.foundation.layout.Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .viewerBand(bands, top = false)
@@ -1050,7 +1055,7 @@ fun ResultViewer(
         // the primary action last. `docs/UI.md` requires the same SET on every
         // surface showing one picture; the same arrangement is what makes
         // muscle memory safe between them.
-        Row(
+        if (!bands.hidden) Row(
             Modifier
                 .align(Alignment.TopCenter)
                 .viewerBand(bands, top = true)

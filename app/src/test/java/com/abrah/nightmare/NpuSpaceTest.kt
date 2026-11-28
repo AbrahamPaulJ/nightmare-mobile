@@ -75,16 +75,34 @@ class NpuSpaceTest {
         )
         var asked = 0.0
         val s = npuSpaceRefused("DiT generation failed: generate_image failed", zit, lift = { asked = it; "1.75" })!!
-        assertEquals(1324.99, asked, 0.001)
+        assertEquals(44.99, asked, 0.001)
         assertTrue(s, s.contains("1.75 GiB") && s.contains("Run again") && s.contains("1.29 GB"))
         // No learned cap to lift (a model simply too big at the default budget): not this message.
         assertNull(npuSpaceRefused("DiT generation failed: generate_image failed", zit))
 
-        assertEquals("1.75", DeviceProbe.liftedDitMapCap("1.25", 1324.99))
-        assertEquals("2.25", DeviceProbe.liftedDitMapCap("1.75", 1800.0))
-        assertEquals("past the top: no cap", "", DeviceProbe.liftedDitMapCap("2.25", 3047.72))
-        assertNull("already fits", DeviceProbe.liftedDitMapCap("1.75", 1522.79))
-        assertNull("nothing learned", DeviceProbe.liftedDitMapCap(null, 1522.79))
+        assertEquals("1.75", DeviceProbe.liftedDitMapCap("1.25", 44.99))
+        assertEquals("2.25", DeviceProbe.liftedDitMapCap("1.75", 68.58))
+        assertEquals("past the top: no cap", "", DeviceProbe.liftedDitMapCap("2.25", 600.0))
+        assertNull("nothing short", DeviceProbe.liftedDitMapCap("1.75", 0.0))
+        assertNull("nothing learned", DeviceProbe.liftedDitMapCap(null, 68.58))
+    }
+
+    /**
+     * ⭐ GitHub #154 (Saved #8438, S24 Ultra SM8650, learned 1.75 GiB): a Klein 9B block's DEVICE need (1,150) was under
+     * the budget left (1,174) while its BUDGET need (1,242.58) was over it, because 618 MB was already resident. The old
+     * check compared the first pair and lifted nothing, so every Run failed the same way.
+     */
+    @Test
+    fun theShortfallIsBudgetAgainstBudget() {
+        val klein = listOf(
+            "Req Rcvd: P:[prompt removed] NP:[prompt removed] S:8 CFG:1",
+            "14520.9ms [ ERROR ] [dit] model_manager.cpp:1748 - model manager cannot make enough memory available on HTP0: " +
+                "need 1150.24 MB device / 1242.58 MB budget, available 17592186044416.00 MB device / 1174.00 MB budget",
+        )
+        var asked = 0.0
+        val s = npuSpaceRefused("DiT generation failed: generate_image failed", klein, lift = { asked = it; "2.25" })!!
+        assertEquals(68.58, asked, 0.001)
+        assertTrue(s, s.contains("2.25 GiB") && s.contains("Run again"))
     }
 
     /** ⭐ GitHub #144: budgets are kept per model, so Anima learning 1.25 never strands Krea 2's 1.41 GB blocks. */

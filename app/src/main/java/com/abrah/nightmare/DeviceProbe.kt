@@ -299,13 +299,14 @@ object DeviceProbe {
     }
 
     /**
-     * ⚠ Pure: the cap that fits a block needing [needMb] MB, or null when [cap] already holds it or there is no cap.
-     * The next step up from the floor that leaves 0.25 GiB over the block; past the top step the cap is dropped ("").
+     * ⚠ Pure: the cap that fits a block the engine was [shortMb] MB short for, or null when nothing was short or there is no
+     * cap. ⚠ The SHORTFALL, not the block: the engine's budget is the cap less what is already resident (GitHub #154).
+     * The next step up from the floor that leaves 0.25 GiB over it; past the top step the cap is dropped ("").
      */
-    internal fun liftedDitMapCap(cap: String?, needMb: Double): String? {
+    internal fun liftedDitMapCap(cap: String?, shortMb: Double): String? {
         val c = cap?.toDoubleOrNull() ?: return null
-        val need = needMb / 1024.0
-        if (need <= c) return null
+        if (shortMb <= 0) return null
+        val need = c + shortMb / 1024.0
         var v = DIT_MAP_FLOOR_GIB
         while (v < need + 0.25) v += DIT_MAP_STEP_GIB
         return if (v > DIT_MAP_TOP_GIB) "" else v.toString()
@@ -349,12 +350,13 @@ object DeviceProbe {
      * ⭐ The learned cap was smaller than one block of [model] (the engine's "cannot make enough memory available …
      * need X MB … budget"): raise it so that block fits ([liftedDitMapCap]). Returns the new budget ("" = no cap), or null.
      */
-    fun liftDitMapCap(context: Context, model: String?, needMb: Double): String? {
-        val next = liftedDitMapCap(ditMapCapFor(model), needMb) ?: return null
+    fun liftDitMapCap(context: Context, model: String?, shortMb: Double): String? {
+        val cap = ditMapCapFor(model)
+        val next = liftedDitMapCap(cap, shortMb) ?: return null
         val key = model ?: "?"
-        ditNeedFloors.merge(key, needMb / 1024.0, ::maxOf)
+        cap?.toDoubleOrNull()?.let { ditNeedFloors.merge(key, it + shortMb / 1024.0, ::maxOf) }
         saveDitMapCap(context, key, next)
-        Log.w(TAG, "a $key block needs ${needMb.toInt()} MB, over the learned cap: its DiT budget ${next.ifEmpty { "uncapped" }} from now on")
+        Log.w(TAG, "a $key block was ${shortMb.toInt()} MB over the learned cap: its DiT budget ${next.ifEmpty { "uncapped" }} from now on")
         return next
     }
 

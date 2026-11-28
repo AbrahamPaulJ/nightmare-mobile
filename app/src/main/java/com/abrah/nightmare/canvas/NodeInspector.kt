@@ -4557,6 +4557,11 @@ private fun DescribeToggle(
     var open by remember { mutableStateOf(false) }
     // ⭐ Opens on the checkpoint's kind (tags for an anime model) — the user's call, 2026-10-08.
     var mode by androidx.compose.runtime.saveable.rememberSaveable(defaultMode) { mutableStateOf(defaultMode) }
+    // ⚠ A layout is a MOSS-Image prompt only (GitHub #158: an Anima prompt got the layout's JSON, "label" and "bbox"
+    // and all). Kept from an earlier MOSS prompt, it falls back to the style this checkpoint reads.
+    if (mode == com.abrah.nightmare.DescribeMode.VLM_LAYOUT && visionMode != com.abrah.nightmare.DescribeMode.VLM_LAYOUT) {
+        mode = visionMode ?: defaultMode
+    }
     var working by remember { mutableStateOf(false) }
     var offer by remember { mutableStateOf<String?>(null) }
     // ⚠ The text as it is when the caption LANDS, not when the tap happened.
@@ -4610,7 +4615,12 @@ private fun DescribeToggle(
             title = { Text(stringResource(R.string.describe_offer_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(caption, style = MaterialTheme.typography.bodyMedium)
+                    // ⚠ Bounded and scrolled, as the enhancer's answer is: a long description pushed Add and Replace
+                    // below the dialog, leaving only Cancel (GitHub #158).
+                    Text(
+                        caption, style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    )
                     Spacer(Modifier.height(8.dp))
                     StudioTextButton(onClick = {
                         onWrite(com.abrah.nightmare.ImageCaption.appended(latest.value, caption)); close()
@@ -4681,11 +4691,12 @@ private fun DescribeToggle(
                         },
                     )
                     if (vision) {
-                        val forms = mapOf(
+                        val forms = listOfNotNull(
                             com.abrah.nightmare.DescribeMode.VLM_PROSE to stringResource(R.string.describe_vlm_prose),
                             com.abrah.nightmare.DescribeMode.VLM_TAGS to stringResource(R.string.describe_tags),
-                            com.abrah.nightmare.DescribeMode.VLM_LAYOUT to stringResource(R.string.layout_tab),
-                        )
+                            (com.abrah.nightmare.DescribeMode.VLM_LAYOUT to stringResource(R.string.layout_tab))
+                                .takeIf { visionMode == com.abrah.nightmare.DescribeMode.VLM_LAYOUT },
+                        ).toMap()
                         Chooser(
                             label = stringResource(R.string.describe_vlm_form),
                             hint = null,
@@ -4777,13 +4788,17 @@ private fun EnhanceToggle(prompt: String, onEnhance: (seed: Int, done: (String?)
     var undo by remember { mutableStateOf<Pair<String, String>?>(null) }
     var ticket by remember { mutableStateOf(0) }
     val latest = androidx.compose.runtime.rememberUpdatedState(prompt)
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val start: () -> Unit = {
         offer = null
-        open = true
+        // ⚠⚠ GitHub #151: with the model missing, the download popup opened UNDER this dialog's spinner and showed only
+        // after Cancel ("waits for several minutes"). [DescribeToggle]'s rule: step aside for the popup; the answer,
+        // when the download lands, opens the dialog again.
+        open = com.abrah.nightmare.vlm.VisionDescriber.isInstalled(appCtx)
         val mine = ++ticket
         onEnhance(kotlin.random.Random.nextInt(1, Int.MAX_VALUE)) { text ->
             if (mine != ticket) return@onEnhance
-            if (text.isNullOrBlank()) open = false else offer = text
+            if (text.isNullOrBlank()) open = false else { offer = text; open = true }
         }
     }
     val close: () -> Unit = { open = false; offer = null; ticket += 1 }

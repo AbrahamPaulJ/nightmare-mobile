@@ -446,6 +446,7 @@
     <string name="objects_reading_photo">читаю фото…</string>
     <string name="lora_none_add">На этом телефоне пока нет LoRA. Добавьте LoRA, и она появится здесь.</string>
     <string name="lora_none_settings">На этом телефоне пока нет LoRA.</string>
+    <string name="lora_no_match">Подходящих LoRA нет.</string>
     <string name="lora_missing">нет на этом телефоне: импортируйте или снимите флажок</string>
     <string name="lora_cd_note">заметка для %1$s</string>
     <string name="lora_note_hint">В первой строке укажите слова-триггеры, затем силу, настройки и способ использования…</string>
@@ -1354,8 +1355,11 @@
     <string name="schedule_unavailable_spectral">Euler Spectral идёт по расписанию модели</string>
     <string name="drawer_support">Поддержка</string>
     <string name="support_coffee">Угостить кофе</string>
+    <string name="viewer_hide_buttons">скрыть кнопки</string>
+    <string name="viewer_show_buttons">показать кнопки</string>
+    <string name="support_afdian">Afdian (爱发电), для поддержки из Китая</string>
     <string name="support_title">Поддержать Nightmare</string>
-    <string name="support_body">Nightmare бесплатен, и я делаю его один. Разработку я оплачиваю из своего кармана: Claude Code и облачные VM для конвертации и тестов моделей стоят дорого. Пожертвование очень помогает мне развивать приложение быстро. Спасибо!</string>
+    <string name="support_body">Nightmare бесплатен, и я делаю его один. Пожертвование очень помогает мне развивать приложение быстро. Спасибо!</string>
     <string name="support_more">Другие мои проекты</string>
     <string name="support_npuforge">Конвертирует чекпоинт SD 1.5 или SDXL для NPU прямо на телефоне, без ПК.</string>
     <string name="support_facefusion">Офлайн-замена лиц на NPU, GPU или CPU телефона.</string>
@@ -1541,6 +1545,7 @@
     <string name="run_end_done">Запуск закончен за %1$s</string>
     <string name="run_end_failed">Запуск не удался через %1$s</string>
     <string name="run_moss_layout">рендер по разметке</string>
+    <string name="run_auto_retry">приложение подстроилось под этот телефон. Запускаю ещё раз</string>
     <string name="run_layout_outside">рамки разметки за пределами картинки. Перенесите их на картинку</string>
     <string name="layout_tab">Разметка</string>
     <string name="layout_note">Нарисуйте рамку для каждого предмета на картинке и опишите его. Промпт описывает всю картинку. Проведите по пустому месту, чтобы нарисовать рамку, перетащите рамку, чтобы сдвинуть, потяните точку в углу, чтобы изменить размер. Края прилипают к середине картинки и к другим рамкам.</string>

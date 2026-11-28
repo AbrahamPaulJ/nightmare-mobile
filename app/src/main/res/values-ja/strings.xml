@@ -457,6 +457,7 @@
 <string name="objects_reading_photo">写真を読み取っています…</string>
 <string name="lora_none_add">このスマートフォンにはまだ LoRA がありません。追加するとここに表示されます。</string>
 <string name="lora_none_settings">このスマートフォンにはまだ LoRA がありません。</string>
+<string name="lora_no_match">一致する LoRA はありません。</string>
 <string name="lora_missing">このスマートフォンにありません。インポートするか、チェックを外してください</string>
 <string name="lora_cd_note">%1$s のメモ</string>
 <string name="lora_note_hint">1 行目にトリガーワード、その後に強さ、設定、使い方…</string>
@@ -1341,8 +1342,11 @@
 <string name="schedule_unavailable_spectral">Euler Spectral はモデル独自のスケジュールを使用します</string>
 <string name="drawer_support">サポート</string>
 <string name="support_coffee">コーヒーをおごる</string>
+<string name="viewer_hide_buttons">ボタンを隠す</string>
+<string name="viewer_show_buttons">ボタンを表示</string>
+<string name="support_afdian">Afdian（爱发电）、中国からの支援に</string>
 <string name="support_title">Nightmare を支援</string>
-<string name="support_body">Nightmare は無料で、私が一人で開発しています。開発費はすべて自腹です：モデルの変換やテストに使う Claude Code やクラウド VM は高額です。寄付は、開発を速いペースで続ける大きな助けになります。ありがとうございます！</string>
+<string name="support_body">Nightmare は無料で、私が一人で開発しています。寄付は、開発を速いペースで続ける大きな助けになります。ありがとうございます！</string>
 <string name="support_more">その他のプロジェクト</string>
 <string name="support_npuforge">SD 1.5 または SDXL のチェックポイントを、PC 不要でスマホ自体で NPU 用に変換します。</string>
 <string name="support_facefusion">スマホの NPU、GPU、CPU でオフラインの顔交換を行います。</string>
@@ -1535,6 +1539,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
 <string name="run_end_done">%1$s で実行が完了しました</string>
 <string name="run_end_failed">%1$s の後に実行が失敗しました</string>
 <string name="run_moss_layout">そのレイアウトで生成中</string>
+<string name="run_auto_retry">このスマホに合わせて設定を調整しました。もう一度実行します</string>
 <string name="run_layout_outside">レイアウトのボックスが画像の外にあります。画像の上に移動してください</string>
 <string name="layout_tab">レイアウト</string>
 <string name="layout_note">画像の中のもの一つひとつにボックスを描き、それが何かを指定します。プロンプトは画像全体を記述します。空白部分をドラッグするとボックスを描け、ボックスをドラッグすると移動でき、その点をドラッグするとサイズを変更できます。</string>

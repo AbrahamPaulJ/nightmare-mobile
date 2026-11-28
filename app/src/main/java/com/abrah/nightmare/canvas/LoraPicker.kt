@@ -272,7 +272,10 @@ fun LoraPickerContent(
     val sizes = items.associate { it.name to it.bytes }
     val baseOf = items.associate { it.name to it.base }
 
-    if (rows.isEmpty()) {
+    // ⚠⚠ Only when the PHONE has none (Saved #8445, a screen video): it tested the FILTERED rows, so a search with no match
+    // (one pinyin letter was enough) swapped the whole sheet, search box and all, for "no LoRAs on this phone yet", and
+    // the only way back was to close it. A filter with no match now says so under the box.
+    if (items.isEmpty() && chosen.isEmpty()) {
         Text(
             // ⚠ It names the button below it rather than another screen. The
             // Settings tab still imports; it is no longer the only way.
@@ -314,6 +317,11 @@ fun LoraPickerContent(
                 )
             }
         }
+        if (rows.isEmpty()) Text(
+            stringResource(R.string.lora_no_match),
+            style = NoteTextStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         // ⭐⭐ GitHub #36: the chosen LoRAs first (their order is the engine's), then the folders,
         // then the LoRAs in no folder. ⚠ Flat while searching: a match inside a closed folder must show.
         val chosenRows = rows.filter { name -> chosen.any { it.name == name } }
@@ -659,7 +667,7 @@ internal fun LoraWeightDialog(
 ) {
     var text by remember { mutableStateOf(LoraSpec.number(current)) }
     val parsed = LoraSpec.typed(text, allowNegative)
-    val range = LoraSpec.range(allowNegative)
+    val range = LoraSpec.typedRange(allowNegative)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.lora_weight_title)) },

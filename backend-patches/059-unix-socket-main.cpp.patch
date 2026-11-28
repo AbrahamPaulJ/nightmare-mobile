@@ -1,0 +1,76 @@
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -113,6 +113,8 @@
+   bool device_info_mode = false;
+   // Non-empty selects the fp16 canary mode; holds the dir with the pair.
+   std::string fp16_probe_dir;
++  // nightmare (059): an abstract-namespace Unix socket instead of TCP; empty = TCP.
++  std::string unix_socket;
+   // Z-Image / FLUX.2 Klein (upstream local-dream 7bbdfb0): all three DiT
+   // modules on the Hexagon NPU, through libdit_engine.so.
+   std::string dit_backend = "diffusion=HTP0,te=HTP0,vae=HTP0";
+@@ -180,6 +182,8 @@
+          "Options:\n"
+          "  --port <n>             HTTP port (default 8081)\n"
+          "  --listen_all           Listen on 0.0.0.0 instead of 127.0.0.1\n"
++         "  --unix_socket <name>   Listen on the abstract Unix socket @<name> "
++         "instead of TCP\n"
+          "  --no_img2img           Do not load the VAE encoder\n"
+          "  --use_v_pred           v-prediction model\n"
+          "  --lowram               (sdxl/anima) load/release models per stage;\n"
+@@ -226,7 +230,8 @@
+     OPT_WAN_PARTS,
+     OPT_LOG_LEVEL,
+     OPT_DEVICE_INFO,
+-    OPT_FP16_PROBE
++    OPT_FP16_PROBE,
++    OPT_UNIX_SOCKET
+   };
+   static struct pal::Option s_longOptions[] = {
+       {"help", pal::no_argument, NULL, OPT_HELP},
+@@ -251,6 +256,7 @@
+       {"log_level", pal::required_argument, NULL, OPT_LOG_LEVEL},
+       {"device_info", pal::no_argument, NULL, OPT_DEVICE_INFO},
+       {"fp16_probe", pal::required_argument, NULL, OPT_FP16_PROBE},
++      {"unix_socket", pal::required_argument, NULL, OPT_UNIX_SOCKET},
+       {NULL, 0, NULL, 0}};
+ 
+   ServerOptions opts;
+@@ -320,6 +326,9 @@
+       case OPT_DEVICE_INFO:
+         opts.device_info_mode = true;
+         break;
++      case OPT_UNIX_SOCKET:
++        opts.unix_socket = pal::g_optArg;
++        break;
+       case OPT_FP16_PROBE:
+         opts.fp16_probe_dir = pal::g_optArg;
+         break;
+@@ -2231,9 +2240,24 @@
+   if (text_encoder && !opts.isVideo())
+     registerTokenizeEndpoint(svr, text_encoder.get());
+ 
+-  std::cout << "Server listening on " << opts.listen_address << ":" << opts.port
+-            << std::endl;
+-  svr.listen(opts.listen_address.c_str(), opts.port);
++  // nightmare (059): the app's launches listen on an abstract Unix socket. A phone-side
++  // firewall that denies the app network access (a per-app data block, mobile data off
++  // on some phones) drops LOOPBACK TCP too, and the app then never reached its own
++  // backend. AF_UNIX is not IP and no such rule applies to it.
++  bool listened;
++  if (!opts.unix_socket.empty()) {
++    std::cout << "Server listening on unix:@" << opts.unix_socket << std::endl;
++    svr.set_address_family(AF_UNIX);
++    // httplib ignores the port for AF_UNIX, but to it port 0 means "pick one".
++    listened = svr.listen("@" + opts.unix_socket, 1);
++  } else {
++    std::cout << "Server listening on " << opts.listen_address << ":" << opts.port
++              << std::endl;
++    listened = svr.listen(opts.listen_address.c_str(), opts.port);
++  }
++  if (!listened)
++    std::cerr << "ERROR: could not listen (the address is taken, or the socket was refused)"
++              << std::endl;
+ 
+   // --- Cleanup ---
+   pipeline.reset();

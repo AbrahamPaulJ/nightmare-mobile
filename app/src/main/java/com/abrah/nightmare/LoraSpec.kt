@@ -48,6 +48,14 @@ object LoraSpec {
     fun range(negative: Boolean): ClosedFloatingPointRange<Double> = (if (negative) MIN_NEGATIVE else MIN)..MAX
 
     /**
+     * ⭐ A TYPED weight's range (and a prompt tag's): -[TYPED_DIT]..[TYPED_DIT] on the DiT families, whose engine takes any
+     * multiplier (the user, 2026-11-29: the slider stays ±2, a typed value goes to ±10). ⚠ SD 1.5 / SDXL keep the slider's
+     * 0..2: their NPU template quantizes the LoRA scale into a fixed band, so a bigger number would be clipped unseen.
+     */
+    fun typedRange(negative: Boolean): ClosedFloatingPointRange<Double> = if (negative) -TYPED_DIT..TYPED_DIT else MIN..MAX
+    const val TYPED_DIT = 10.0
+
+    /**
      * ⚠ Pure: a dragged value on the [STEP] grid, kept in [range]. ⭐ Within one step of 0 it IS 0 on a
      * range that crosses it (#51: "snap to 0 near the middle"), so a drag cannot leave 0.05 behind by accident.
      */
@@ -64,7 +72,7 @@ object LoraSpec {
     fun typed(text: String, negative: Boolean): Double? {
         val v = text.trim().replace(',', '.').toDoubleOrNull() ?: return null
         if (v.isNaN() || v.isInfinite()) return null
-        val r = range(negative)
+        val r = typedRange(negative)
         return (Math.round(v * 100) / 100.0).coerceIn(r.start, r.endInclusive)
     }
 
