@@ -426,6 +426,14 @@ SegFormer-B2 clothes (ATR human parser)
     huggingface.co/AbrahamPJ/segformer-b2-clothes-onnx; downloaded by the app at
     the user's request; not included here.
 
+OpenNSFW2 (the content filter)
+    Bosco Yung (bhky), after Yahoo's open_nsfw
+    https://github.com/bhky/opennsfw2
+    https://github.com/yahoo/open_nsfw
+    MIT licensed (open_nsfw: BSD 2-Clause). Rebuilt from its Keras weights as ONNX and
+    hosted at huggingface.co/AbrahamPJ/nightmare-nsfw-filter; downloaded by the app when
+    the user turns the content filter on; not included here.
+
 Florence-2 PromptGen v2.0 (base)
     MiaoshouAI, fine-tuned from Microsoft's Florence-2-base-ft; ONNX graphs by
     onnx-community
