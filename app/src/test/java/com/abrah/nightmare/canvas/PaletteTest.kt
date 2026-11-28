@@ -37,9 +37,8 @@ class PaletteTest {
 
     /**
      * ⚠⚠ **`image.upscale` is DELETED, not hidden** — it is out of
-     * `NODE_TYPES` entirely (2026-09-22). A saved flow naming one is rewritten
-     * on load by `WorkflowIo.migrateUpscaleNodes`, which turns the enlargement
-     * on at the output it fed, so nothing breaks and nothing is left behind.
+     * `NODE_TYPES` entirely (2026-09-22). Only a format-1 flow could name one, and the
+     * alpha refuses those (`docs/ALPHA.md` §1).
      */
     @Test fun theUpscaleNodeIsGone() {
         assertFalse(com.abrah.nightmare.NODE_TYPES.containsKey("image.upscale"))
