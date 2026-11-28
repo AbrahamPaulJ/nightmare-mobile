@@ -823,7 +823,7 @@ class SdSampler(
          *
          * ⚠⚠ THE one answer, because there are now two surfaces asking and
          * they must never disagree: the checkpoint picker on an inpaint node
-         * (`canvas/NodeInspector.kt`) and the Use dialog on the Models screen
+         * (`CheckpointPicker`, `canvas/InspectorControls.kt`) and the Use dialog on the Models screen
          * (`ui/ModelsScreen.kt`). The picker had it inline and the dialog did
          * not ask at all, so pressing Use on Z-Image offered "Inpaint" and
          * built a flow that cannot run — reported 2026-09-20.
