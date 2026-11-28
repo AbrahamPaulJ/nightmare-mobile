@@ -10158,6 +10158,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun learnFromFailure(raw: String): String {
         val error = humanized(raw)
+        // ⭐ GitHub #104: the 8 Gen 1 trial's NPU process died or refused a batch, said by engine `dit/105` at once (it
+        // used to wait for ever until Cancel, which ended the trial). It ends here the same way, and "Run again"
+        // starts the Run once more on the GPU or CPU by itself.
+        if (Prefs.v69Npu && BackendProcess.belowDitNpu(DeviceProbe.caps()) &&
+            BackendProcess.npuProcessFailed(BackendProcess.newestLaunch())
+        ) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
+            backend = BackendState.DOWN
+            Prefs.setLowRam(getApplication(), Prefs.KEY_V69_NPU, false)
+            lowRam = Prefs.lowRam(getApplication())
+            say(text(R.string.run_v69_npu_off), bad = true)
+            return "$error. The NPU stopped on this chip, so the app now uses the GPU or CPU: press Run again"
+        }
         // ⭐ A DiT kernel short of VTCM: this phone runs unfused from now on ([HexFallback]).
         if (HexFallback.learn(getApplication(), BackendProcess.newestLaunch())) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
