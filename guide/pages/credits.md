@@ -72,6 +72,7 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 | [SAM 2.1](https://github.com/facebookresearch/sam2) hiera-tiny | Meta | Apache 2.0 | tap to select |
 | [SegFormer-B2 on ATR](https://huggingface.co/mattmdjaga/segformer_b2_clothes) | mattmdjaga | MIT | auto mask by name |
 | [Florence-2 PromptGen v2.0](https://huggingface.co/MiaoshouAI/Florence-2-base-PromptGen-v2.0) | MiaoshouAI, on Microsoft's [Florence-2](https://huggingface.co/microsoft/Florence-2-base-ft) | MIT | describe: sentences, [as ONNX](https://huggingface.co/AbrahamPJ/florence2-promptgen-onnx) on onnx-community's graphs |
+| [OpenNSFW2](https://github.com/bhky/opennsfw2) | Bosco Yung, after Yahoo's [open_nsfw](https://github.com/yahoo/open_nsfw) | MIT; BSD 2-Clause | the content filter, [as ONNX](https://huggingface.co/AbrahamPJ/nightmare-nsfw-filter) |
 | [WD ViT tagger v3](https://huggingface.co/SmilingWolf/wd-vit-tagger-v3) | SmilingWolf | Apache 2.0 | describe: tags |
 | [Qwen3-VL 4B Instruct Unredacted MAX](https://huggingface.co/prithivMLmods/Qwen3-VL-4B-Instruct-Unredacted-MAX-GGUF) | Qwen team; abliterated by prithivMLmods | Apache 2.0 | smart describe (Qwen3-VL): [our Q4_0 GGUF](https://huggingface.co/AbrahamPJ/qwen3-vl-4b-unredacted-max-q4_0-gguf) of their F16, their q8_0 vision projector |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | ggml authors | MIT | runs smart describe, on the NPU |

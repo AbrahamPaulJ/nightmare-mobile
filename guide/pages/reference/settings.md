@@ -115,7 +115,13 @@ Import `.safetensors` adapters; the list shows each one's size, and Delete remov
 
 ## Results
 
-What a saved or shared picture carries.
+What a saved or shared picture carries, and what is shown at all.
+
+### Content filter
+
+| switch | default | what it does |
+|---|---|---|
+| **Filter nudity** | off | Every picture and video a flow makes is checked on the phone before it is shown or saved (OpenNSFW2, a 12 MB download offered when you switch it on). One it flags is not shown, cached or saved: its node stops the Run with a note. A video is checked on its cover picture and eight frames across its length. A long video's parts are checked as they land; pictures still forming during a render (the live preview) are not checked |
 
 ### Saved pictures
 
@@ -219,3 +225,10 @@ default) lets a web page in a browser call it too; every call still needs the to
 Finds part-finished downloads, scratch files and the outputs of the app's test tools, and deletes them after asking. Your models,
 pictures, saved flows and embeddings are never touched. (An unfinished download then starts
 again from the beginning.)
+
+### Duplicate model files
+
+Some models use the very same file: Fibo 2.0 Edit's text encoder is MiniMax H3's, for example. A model downloaded now
+reads such a file from the model that already has it instead of fetching it again. **Look for duplicates** finds the
+second copies downloaded before that, shows how much they take, and deletes them after asking; every model keeps
+working. Deleting a model that holds a file others read hands that file to one of them instead of deleting it.

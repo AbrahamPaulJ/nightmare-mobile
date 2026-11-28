@@ -1121,7 +1121,8 @@ object BackendProcess {
                     if (!upscalerOnly && patch != null) { add("--patch"); add(patch.absolutePath) }
                     // ⭐ A Wan model that borrows another's umT5 and TAEHV ([ModelSpec.partsFrom]): the
                     // donor's folder, beside this one (backend 033 reads its own copy first).
-                    if (!upscalerOnly) spec?.donorDirs(model)?.takeIf { it.isNotEmpty() }?.let { d -> add("--wan_parts"); add(d.joinToString(":") { it.absolutePath }) }
+                    // ⭐ …or any catalogue model holding the same file, through a folder of links ([ModelSpec.partsDirs]).
+                    if (!upscalerOnly) spec?.partsDirs(context, model)?.takeIf { it.isNotEmpty() }?.let { d -> add("--wan_parts"); add(d.joinToString(":") { it.absolutePath }) }
                 }
                 val env = buildMap {
                     put(

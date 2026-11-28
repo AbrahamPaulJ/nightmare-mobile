@@ -54,7 +54,7 @@ open class CanvasScreenshotTest {
     }
 
     /** The plugin nodes, as the canvas sees them once a pack is loaded. */
-    private val pluginTypes = NODE_TYPES + mapOf(
+    private val pluginTypes = com.abrah.nightmare.EXECUTOR_TEST_TYPES + mapOf(
         "com.example.latent-mix:HalfMask" to FakeType(
             "com.example.latent-mix:HalfMask", "mask",
             emptyList(), listOf(Port("image", "IMAGE")),
@@ -71,9 +71,9 @@ open class CanvasScreenshotTest {
      * plugin-LATENT story (`LatentMix` takes two latents), and the fused sampler
      * emits an IMAGE. Pointed at the new type the wires below would be drawn
      * between ports that cannot connect — a golden of a graph nobody can build.
-     * ⇒ It goes when the legacy types do, and this fixture becomes an
-     * IMAGE-level plugin, which is where every real Tier 0 pack lives anyway
-     * (docs/ARCHITECTURE.md §5.7).
+     * ⇒ The legacy types left the app in 1.6.347; their shapes live on as test fixtures
+     * (`OldSdNodes.kt`, [com.abrah.nightmare.EXECUTOR_TEST_TYPES]), so this golden still pins the
+     * canvas's drawing (wires, selection, zoom), not a node the app offers.
      */
     private fun sampler(id: String, seed: Int) = Node(
         id, "sd.sample_legacy",
@@ -694,22 +694,6 @@ open class CanvasScreenshotTest {
         }
     }
 
-    @Test
-    fun theDecoderShowsTheSeedThatMadeIt() = shoot("inspector-seed") {
-        Surface(Modifier.fillMaxSize()) {
-            NodeInspectorBody(
-                nodeId = "decode",
-                node = Node("decode", "sd.vae_decode"),
-                type = NODE_TYPES["sd.vae_decode"],
-                onSetParam = { _, _, _ -> },
-                onDelete = {},
-                onReset = {},
-                preview = stripes(96, 96),
-                seed = "1284471903",
-            )
-        }
-    }
-
     /**
      * ⭐⭐ The sampler's own knobs: sliders for the bounded numbers, a dropdown
      * for the nine schedulers, a text field only for the seed.
@@ -993,66 +977,6 @@ open class CanvasScreenshotTest {
                 type = NODE_TYPES["sd15.sample"],
                 onSetParam = { _, _, _ -> },
                 resolutions = listOf(Res(512, 512)),
-                onDelete = {},
-                onReset = {},
-            )
-        }
-    }
-
-    /**
-     * ⭐⭐ The mask editor, with paint on it.
-     *
-     * ⚠ The photo shows through a translucent RED overlay rather than white:
-     * the mask is judged against what is under it, and an opaque overlay hides
-     * exactly the thing you are aiming at. ⚠⚠ What leaves the node is
-     * black/white — this colour is a display convention only.
-     */
-    @Test
-    fun theMaskEditorShowsPaintOverThePhoto() = shoot("inspector-mask") {
-        Surface(Modifier.fillMaxSize()) {
-            NodeInspectorBody(
-                nodeId = "mask",
-                node = Node(
-                    "mask", "image.mask",
-                    params = mapOf(
-                        "out_w" to "512", "out_h" to "512",
-                        "grow" to "0.0", "feather" to "0.02",
-                        MaskNode.OPS to MaskState(
-                            listOf(
-                                MaskOp.Stroke(
-                                    MaskStrokeData(
-                                        listOf(0.3f to 0.35f, 0.5f to 0.4f, 0.65f to 0.6f),
-                                        0.09f,
-                                    )
-                                ),
-                            )
-                        ).encode(),
-                    ),
-                ),
-                type = NODE_TYPES["image.mask"],
-                onSetParam = { _, _, _ -> },
-                onDelete = {},
-                onReset = {},
-                maskSource = stripes(256, 256),
-            )
-        }
-    }
-
-    /**
-     * ⭐ The blend node, which is inpainting without a 9-channel UNet.
-     *
-     * ⚠ Three inputs and the mask is an IMAGE — the shot is here to show that
-     * the port list reads clearly, because "which latent is which" is the thing
-     * a user gets wrong and white-takes-B is not guessable from the node.
-     */
-    @Test
-    fun theBlendNodeShowsItsThreePorts() = shoot("inspector-latent-blend") {
-        Surface(Modifier.fillMaxSize()) {
-            NodeInspectorBody(
-                nodeId = "blend",
-                node = Node("blend", "sd.latent_blend"),
-                type = NODE_TYPES["sd.latent_blend"],
-                onSetParam = { _, _, _ -> },
                 onDelete = {},
                 onReset = {},
             )
@@ -1585,15 +1509,15 @@ open class TranslateScreenshotTest {
             NightmareTheme(darkTheme = true) {
                 Surface(Modifier.fillMaxSize()) {
                     NodeInspectorBody(
-                        nodeId = "text",
+                        nodeId = "prompt",
                         node = Node(
-                            "text", "sd.clip_encode",
+                            "prompt", "core.prompt",
                             params = mapOf(
                                 "prompt" to "красивая девушка в красном платье, (длинные волосы:1.2), 8k",
                                 "negative" to "blurry, lowres",
                             ),
                         ),
-                        type = NODE_TYPES["sd.clip_encode"],
+                        type = NODE_TYPES["core.prompt"],
                         onSetParam = { _, _, _ -> },
                         onDelete = {},
                         onReset = {},

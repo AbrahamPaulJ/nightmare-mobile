@@ -259,6 +259,8 @@ object ModelInstaller {
         if (spec.fromLocalDream(context)) {
             throw IllegalStateException(context.getString(R.string.ld_delete_refused, spec.label))
         }
+        // ⭐ A file another installed model borrows goes to that model, not the bin (`docs/ALPHA.md` §2).
+        spec.handOverLentFiles(spec.dir(context)).forEach { android.util.Log.i("ModelInstaller", "kept $it (deleting ${spec.id})") }
         spec.dir(context).deleteRecursively()
         // ⚠ EVERY tier's archive, not just the one we would pick today: a
         // half-finished download of a different tier is still gigabytes, and it

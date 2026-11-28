@@ -794,10 +794,98 @@ data class ModelSpec(
      */
     fun borrows(modelDir: File, f: RemoteFile): Boolean {
         if (File(modelDir, f.name).length() == f.bytes) return false
-        val donor = partsFrom?.let { ModelCatalog.byId(it) } ?: return false
+        return lenderOf(modelDir, f) != null
+    }
+
+    /**
+     * ⭐ The copy of [f] this model reads instead of its own: the declared donor's ([partsFrom], nearest first), else
+     * ANY other catalogue model's that lists the same file ([lentBy], `docs/ALPHA.md` §2). Null when none holds it.
+     */
+    fun lenderOf(modelDir: File, f: RemoteFile): File? {
+        val donor = partsFrom?.let { ModelCatalog.byId(it) }
         // ⚠ The same URL either way: a chained part is what the near donor would have borrowed itself.
-        if (donor.active.none { it.name == f.name && it.url == f.url }) return false
-        return donorDirs(modelDir).any { File(it, f.name).length() == f.bytes }
+        if (donor != null && donor.active.any { it.name == f.name && it.url == f.url }) {
+            donorDirs(modelDir).map { File(it, f.name) }.firstOrNull { it.length() == f.bytes }?.let { return it }
+        }
+        return lentBy(modelDir, f)
+    }
+
+    /**
+     * ⭐⭐ Dedup (`docs/ALPHA.md` §2, measured 2026-11-29: 5.8 GB of the S25's 71 GB were second copies): a catalogue
+     * file is ONE file wherever it is listed, by url, name and size (Fibo 2.0 Edit's encoder is MiniMax H3's, its
+     * vision tower H3 Reference's, its VAE Klein 4B's). The first other model folder holding it whole lends it.
+     * ⚠ url, not name and size alone: MOSS Base's DiT matches SFT's on both and is another file ([borrows]' note).
+     * ⚠ Catalogue models only, in their sibling folders: an import or a Local Dream model lends nothing.
+     */
+    fun lentBy(modelDir: File, f: RemoteFile): File? {
+        if (isCustom || f.name !in readsFromParts) return null
+        // ⚠ Through [ModelCatalog.listers]: a scan of every entry's [active] per missing file made the model list
+        // miss its 10 s start budget (WorkflowRestoreTest, 2026-11-29).
+        for (other in ModelCatalog.listers(f)) {
+            if (other.id == id || other.isCustom) continue
+            if (other.active.none { it.name == f.name && it.url == f.url && it.bytes == f.bytes }) continue
+            val copy = File(File(modelDir.parentFile, other.id), f.name)
+            if (copy.length() == f.bytes) return copy
+        }
+        return null
+    }
+
+    /**
+     * ⭐ The files this model's backend type reads from `--wan_parts` when its own folder lacks them (`main.cpp`:
+     * 040 for krea2 / Qwen / Iris and their tokenizer, 055 for H3, 033 for Wan). ⚠⚠ Only these may be lent by a
+     * model that is not a declared donor: FLUX.2 Klein and Z-Image read their own folder or `_dit_shared` and
+     * never the parts folder, so Klein borrowing Fibo's identical VAE would install fine and fail to launch.
+     */
+    internal val readsFromParts: Set<String>
+        get() = when (backendType) {
+            ModelCatalog.KREA2, ModelCatalog.QWEN21, ModelCatalog.IRIS ->
+                setOf("llm.gguf", "llm_vision.gguf", "vae.safetensors", "tokenizer.json")
+            ModelCatalog.H3 -> setOf("llm.gguf", "llm_vision.gguf", "vae.gguf", "audio_vae.safetensors", "clipproj.safetensors")
+            ModelCatalog.WAN -> setOf("umt5.gguf", "tae.safetensors")
+            else -> emptySet()
+        }
+
+    /**
+     * ⭐ The `--wan_parts` folders a launch passes: [donorDirs] as before, unless a part is lent by a model that is
+     * not a declared donor ([lentBy]); then FIRST a folder of symbolic links to every borrowed part, app-private
+     * (`/sdcard`'s FUSE makes no links), which backend 040 / 055 read like any donor folder. ⚠ Single-folder
+     * families (krea2, Qwen, Iris, Wan) read only the first, so the link folder holds every borrowed part.
+     */
+    fun partsDirs(context: Context, modelDir: File): List<File> {
+        val declared = donorDirs(modelDir)
+        val lent = active.filter { borrows(modelDir, it) }.mapNotNull { f -> lenderOf(modelDir, f)?.let { f.name to it } }
+        if (lent.all { (_, src) -> src.parentFile in declared }) return declared
+        val links = File(context.filesDir, "parts/$id").apply { deleteRecursively(); mkdirs() }
+        for ((name, src) in lent) android.system.Os.symlink(src.absolutePath, File(links, name).absolutePath)
+        return listOf(links) + if (partsChain) declared else emptyList()
+    }
+
+    /**
+     * ⭐ Before this model's folder is deleted: each file of it another catalogue model would borrow ([lenderOf]) and
+     * has no other lender for is MOVED into that model's folder (a rename on the same storage, free), so deleting
+     * Fibo 2.0 Edit does not break MiniMax H3's encoder. Returns what moved, as "file to model".
+     */
+    fun handOverLentFiles(modelDir: File): List<String> {
+        if (isCustom) return emptyList()
+        val moved = ArrayList<String>()
+        val mine = (builds.flatMap { it.files } + files).distinctBy { it.name to it.url }
+        for (f in mine) {
+            val src = File(modelDir, f.name)
+            if (src.length() != f.bytes) continue
+            for (other in ModelCatalog.all + ModelCatalog.video) {
+                if (other.id == id || other.isCustom) continue
+                val theirs = File(modelDir.parentFile, other.id)
+                if (!theirs.isDirectory) continue
+                val want = other.active.firstOrNull { it.name == f.name && it.url == f.url && it.bytes == f.bytes } ?: continue
+                if (File(theirs, want.name).length() == want.bytes) continue
+                // ⚠ Still lent by someone else once this folder goes: nothing to do.
+                val elsewhere = other.lenderOf(theirs, want)
+                if (elsewhere != null && elsewhere.parentFile != modelDir) continue
+                if (src.renameTo(File(theirs, want.name))) moved += "${f.name} to ${other.id}"
+                break
+            }
+        }
+        return moved
     }
 
     /**
@@ -806,7 +894,7 @@ data class ModelSpec(
      * launch exited with its usage text (S25, 2026-11-09). [ownLoraFile] still finds this model's own LoRA first.
      */
     fun launchDir(modelDir: File): File =
-        active.firstOrNull { it.name == "dit.gguf" }?.takeIf { borrows(modelDir, it) }?.let { donorDir(modelDir) } ?: modelDir
+        active.firstOrNull { it.name == "dit.gguf" }?.takeIf { borrows(modelDir, it) }?.let { lenderOf(modelDir, it)?.parentFile } ?: modelDir
 
     /** ⭐ What an install must fetch: [active] less what the donor holds whole. */
     fun toFetch(context: Context): List<RemoteFile> = ownDir(context).let { d -> active.filterNot { borrows(d, it) } }
@@ -1156,7 +1244,7 @@ data class ModelSpec(
         // its own folder told the residency gate ~4.4 GB for a ~10 GB load (Wan Fun's umT5 alike).
         // ⚠ A custom spec has no [active] files to match by url: a MOSS import counts what its folder lacks and the donor holds.
         val lent = if (isCustom) requiredFiles.filter { !File(d, it).exists() }.sumOf { n -> donorDir(d)?.let { File(it, n).length() } ?: 0L }
-            else active.filter { borrows(d, it) }.sumOf { f -> donorDirs(d).maxOfOrNull { File(it, f.name).length() } ?: 0L }
+            else active.filter { borrows(d, it) }.sumOf { f -> lenderOf(d, f)?.length() ?: 0L }
         if (!usesDitShared) return own + lent
         val shared = File(d.parentFile, CustomModels.DIT_SHARED)
         return own + lent + requiredFiles
@@ -3156,6 +3244,20 @@ object ModelCatalog {
      * the video row need [video]; a checkpoint list must keep reading [all].
      */
     fun byId(id: String): ModelSpec? = all.firstOrNull { it.id == id } ?: video.firstOrNull { it.id == id }
+
+    /** ⭐ The catalogue models listing [f] (same url, name, size) in any build: [ModelSpec.lentBy]'s candidates. */
+    fun listers(f: RemoteFile): List<ModelSpec> = byFile[Triple(f.url, f.name, f.bytes)].orEmpty()
+
+    private val byFile: Map<Triple<String, String, Long>, List<ModelSpec>> by lazy {
+        val m = HashMap<Triple<String, String, Long>, MutableList<ModelSpec>>()
+        for (spec in all + video) {
+            for (f in (spec.builds.flatMap { it.files } + spec.files).distinct()) {
+                val list = m.getOrPut(Triple(f.url, f.name, f.bytes)) { ArrayList() }
+                if (spec !in list) list += spec
+            }
+        }
+        m
+    }
 
     /** ⭐ The backend `--type` of [WAN22] (backend 028). */
     const val WAN = "wan"

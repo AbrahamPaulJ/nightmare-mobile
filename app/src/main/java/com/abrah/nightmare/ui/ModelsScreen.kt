@@ -278,6 +278,10 @@ fun ModelsScreen(
     detailer: ToolRow? = null,
     onInstallDetailer: () -> Unit = {},
     onDeleteDetailer: () -> Unit = {},
+    /** ⭐ The content filter's model ([com.abrah.nightmare.ContentFilter]); its switch is in Settings, Results. */
+    filter: ToolRow? = null,
+    onInstallFilter: () -> Unit = {},
+    onDeleteFilter: () -> Unit = {},
     /** ⭐ Face edit's LivePortrait set ([com.abrah.nightmare.portrait.LivePortrait]). */
     livePortrait: ToolRow? = null,
     onInstallLivePortrait: () -> Unit = {},
@@ -380,6 +384,7 @@ fun ModelsScreen(
     var deletingInterp by remember { mutableStateOf(false) }
     var deletingWholeBody by remember { mutableStateOf(false) }
     var deletingDetailer by remember { mutableStateOf(false) }
+    var deletingFilter by remember { mutableStateOf(false) }
     var deletingLivePortrait by remember { mutableStateOf(false) }
     val livePortraitWords = livePortrait?.let { it.label + " liveportrait face edit smile expression head portrait animate" }
     // ⚠ What a search finds the detector by, here AND in the tools-matched test below: one list of words.
@@ -527,6 +532,14 @@ fun ModelsScreen(
                                 detailer, busy, onInstallDetailer, onCancel,
                                 detail = stringResource(R.string.detailer_about),
                             ) { deletingDetailer = true }
+                        }
+                    }
+                    if (filter != null && match(filter.label + " nsfw content filter safety opennsfw")) {
+                        item {
+                            ToolCard(
+                                filter, busy, onInstallFilter, onCancel,
+                                detail = stringResource(R.string.filter_about),
+                            ) { deletingFilter = true }
                         }
                     }
                     for ((type, row) in controlnets) {
@@ -874,6 +887,15 @@ fun ModelsScreen(
             body = stringResource(R.string.models_delete_liveportrait_body, mb(livePortrait.onDisk), mb(livePortrait.bytes)),
             onConfirm = onDeleteLivePortrait,
             onDismiss = { deletingLivePortrait = false },
+        )
+    }
+
+    if (deletingFilter && filter != null) {
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, filter.label),
+            body = stringResource(R.string.models_delete_filter_body, mb(filter.onDisk), mb(filter.bytes)),
+            onConfirm = onDeleteFilter,
+            onDismiss = { deletingFilter = false },
         )
     }
 

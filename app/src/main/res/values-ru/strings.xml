@@ -1569,4 +1569,16 @@
     <string name="chip_temps_hint">В строке ОЗУ показываются CPU, GPU и NPU (самый горячий датчик каждого) вместо батареи. Предупреждения о нагреве по-прежнему следят за батареей.</string>
     <string name="dit_area_too_big">%1$dx%2$d больше, чем эта модель может отрисовать на телефоне. Не больше %3$dx%4$d пикселей, в любой пропорции: 3840x2160 (4K) подходит.</string>
     <string name="results_run_log">Журнал запуска</string>
+    <string name="filter_title">Фильтр контента</string>
+    <string name="filter_note">Скрывает откровенные результаты до того, как они будут показаны или сохранены.</string>
+    <string name="filter_switch">Фильтровать наготу</string>
+    <string name="filter_switch_hint">Каждое изображение и видео проверяется на телефоне. Если фильтр срабатывает, запуск останавливается с пояснением.</string>
+    <string name="filter_about">Оценивает каждый результат на наготу прямо на телефоне, для фильтра контента (OpenNSFW2, MIT, на основе open_nsfw от Yahoo).</string>
+    <string name="models_delete_filter_body">Освободит %1$d МБ. Чтобы вернуть, нужно скачать %2$d МБ. Пока фильтр контента включён, следующий запуск снова попросит его.</string>
+    <string name="dup_title">Дубликаты файлов моделей</string>
+    <string name="dup_body">Модели с общим файлом (текстовый энкодер, VAE) могут хранить по копии. Остаётся одна копия, остальные модели читают её.</string>
+    <string name="dup_action">Найти дубликаты</string>
+    <string name="dup_none">Дубликатов нет.</string>
+    <string name="dup_confirm">Удалить %1$d МБ лишних копий?</string>
+    <string name="dup_confirm_body">Все модели продолжат работать: они читают оставшуюся копию. Если позже удалить модель, у которой она лежит, файл перейдёт к остальным.</string>
 </resources>

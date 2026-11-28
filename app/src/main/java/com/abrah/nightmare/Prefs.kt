@@ -61,6 +61,8 @@ object Prefs {
         civitaiKey = loadCivitaiKey(context)
         matureContent = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .getBoolean(KEY_MATURE, false)
+        contentFilter = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getBoolean(KEY_CONTENT_FILTER, false)
         val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         defaultView = MainView.entries.firstOrNull { it.name == p.getString(KEY_VIEW, null) }
         // ⭐ Top to bottom for NEW users (the user, 2026-10-13); someone who has already been asked
@@ -174,6 +176,7 @@ object Prefs {
     private const val KEY_CIVITAI_KEY = "civitai_api_key"
     private const val KEY_CIVITAI_SEALED = "civitai_api_key_sealed"
     private const val KEY_MATURE = "civitai_mature"
+    private const val KEY_CONTENT_FILTER = "content_filter"
 
     /**
      * ⭐ The person's own CivitAI API key — 32 of the 40 most-downloaded LoRAs
@@ -225,6 +228,19 @@ object Prefs {
         matureContent = value
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_MATURE, value).apply()
+    }
+
+    /**
+     * ⭐ The NSFW output filter ([ContentFilter], `docs/ALPHA.md` §3): every picture and clip is scored and one
+     * over the line is hidden. OFF by default in this build, an opt-in (the user's call, 2026-11-29).
+     */
+    @Volatile var contentFilter: Boolean = false
+        private set
+
+    fun setContentFilter(context: Context, value: Boolean) {
+        contentFilter = value
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_CONTENT_FILTER, value).apply()
     }
 
     fun setAccent(context: Context, value: Accent) {

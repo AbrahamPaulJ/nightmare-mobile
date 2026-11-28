@@ -163,11 +163,22 @@ fun SettingsScreen(
     matureContent: Boolean = false,
     onMatureContent: (Boolean) -> Unit = {},
     /**
+     * ⭐ The NSFW output filter ([com.abrah.nightmare.ContentFilter], `docs/ALPHA.md` §3): the switch and, while it
+     * is on, its model's [ToolCard]. Null [contentFilterRow] hides the card.
+     */
+    contentFilter: Boolean = false,
+    onContentFilter: (Boolean) -> Unit = {},
+    contentFilterRow: ToolRow? = null,
+    onInstallContentFilter: () -> Unit = {},
+    onDeleteContentFilter: () -> Unit = {},
+    /**
      * ⭐ Deletes what [TempCleaner] listed. ⚠ The SCAN happens here (it
      * needs no state), the delete goes to the caller so one owner reports
      * what was freed.
      */
     onCleanTemp: () -> Unit = {},
+    /** ⭐ Deletes [com.abrah.nightmare.SharedParts.duplicates] (`docs/ALPHA.md` §2); the scan happens here, as [onCleanTemp]'s. */
+    onCleanDuplicates: () -> Unit = {},
     /** ⚠⚠ True while a model install is running — [TempCleaner] then
      * leaves the download scratch alone rather than pulling a live transfer
      * out from under itself. */
@@ -209,6 +220,7 @@ fun SettingsScreen(
     var deletingEmbedding by remember { mutableStateOf<String?>(null) }
     var deletingLora by remember { mutableStateOf<String?>(null) }
     var deletingTranslation by remember { mutableStateOf<com.abrah.nightmare.PromptTranslate.Source?>(null) }
+    var deletingFilter by remember { mutableStateOf(false) }
     /** Which dictionary is being deleted: false the tags, true the translations. */
     var deletingTags by remember { mutableStateOf<Boolean?>(null) }
     // ⚠⚠ Hoisted to the function, not the Column that draws the button:
@@ -218,6 +230,8 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var scanned by remember { mutableStateOf<Long?>(null) }
     var scanning by remember { mutableStateOf(false) }
+    var dupScanned by remember { mutableStateOf<Long?>(null) }
+    var dupScanning by remember { mutableStateOf(false) }
     // ⚠⚠⚠ Laid out like [LibraryScreen] minus its `TabRow` — see the class
     // note. `statusBarsPadding().padding(16.dp)`, then `ScreenHeader`; if
     // Library's own inset changes, this must change with it.
@@ -605,6 +619,22 @@ fun SettingsScreen(
             }
         }
         Page.RESULTS -> Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // ⭐ The content filter (the user's call, 2026-11-29: opt-in here, always on in the Play build).
+            if (contentFilterRow != null) {
+                StudioCard {
+                    SectionHeading(stringResource(R.string.filter_title), stringResource(R.string.filter_note))
+                    com.abrah.nightmare.canvas.BoolKnobRow(
+                        stringResource(R.string.filter_switch), stringResource(R.string.filter_switch_hint),
+                        contentFilter, onContentFilter,
+                    )
+                    if (contentFilter || contentFilterRow.installed) {
+                        ToolCard(
+                            contentFilterRow, installing, onInstallContentFilter, onCancelInstall,
+                            detail = stringResource(R.string.filter_about),
+                        ) { deletingFilter = true }
+                    }
+                }
+            }
             if (lowRam != null) {
                 // ⭐ GitHub #106: what made a picture, written into it when it is saved or shared ([Prefs.pngInfo]).
                 StudioCard {
@@ -781,6 +811,43 @@ fun SettingsScreen(
                     )
                 }
             }
+            // ⭐⭐ **Duplicate model files** (`docs/ALPHA.md` §2): Clean temp files' shape exactly. Models that list one
+            // file (an encoder, a VAE) each fetched their own copy before 1.6.348; one stays and the others read it.
+            Column(
+                Modifier.fillMaxWidth().padding(top = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    stringResource(R.string.dup_title),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Text(
+                    stringResource(R.string.dup_body),
+                    style = NoteTextStyle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                StudioOutlinedButton(
+                    enabled = !dupScanning,
+                    onClick = {
+                        dupScanning = true
+                        scope.launch {
+                            // ⚠ Off the main thread: it stats every model file and reads two MiB of each pair.
+                            val bytes = withContext(Dispatchers.IO) {
+                                com.abrah.nightmare.SharedParts.duplicates(ctx).sumOf { it.first.length() }
+                            }
+                            dupScanning = false
+                            dupScanned = bytes
+                        }
+                    },
+                ) { Text(stringResource(R.string.dup_action)) }
+                if (dupScanned == 0L) {
+                    Text(
+                        stringResource(R.string.dup_none),
+                        style = NoteTextStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
         }
         }
@@ -791,6 +858,17 @@ fun SettingsScreen(
     // a Delete button on a dialog that deletes nothing — the dialog's own
     // contract says its verb is always Delete (`docs/UI.md` §8.2). It is
     // reported inline under the button instead.
+    dupScanned?.takeIf { it > 0L }?.let { bytes ->
+        ConfirmDelete(
+            title = stringResource(R.string.dup_confirm, bytes shr 20),
+            body = stringResource(R.string.dup_confirm_body),
+            onConfirm = {
+                dupScanned = null
+                onCleanDuplicates()
+            },
+            onDismiss = { dupScanned = null },
+        )
+    }
     scanned?.takeIf { it > 0L }?.let { bytes ->
         ConfirmDelete(
             title = stringResource(R.string.clean_temp_confirm, bytes shr 20),
@@ -834,6 +912,15 @@ fun SettingsScreen(
             dismissButton = {
                 com.abrah.nightmare.ui.StudioOutlinedButton(onClick = onDismissMove) { Text(stringResource(R.string.cancel)) }
             },
+        )
+    }
+
+    if (deletingFilter && contentFilterRow != null) {
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, contentFilterRow.label),
+            body = stringResource(R.string.models_delete_filter_body, contentFilterRow.onDisk shr 20, contentFilterRow.bytes shr 20),
+            onConfirm = onDeleteContentFilter,
+            onDismiss = { deletingFilter = false },
         )
     }
 

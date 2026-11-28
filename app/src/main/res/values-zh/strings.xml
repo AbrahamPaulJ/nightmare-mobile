@@ -1542,4 +1542,16 @@
     <string name="chip_temps_hint">内存一行显示 CPU、GPU 和 NPU 的温度（各取最热的传感器），而不是电池温度。过热提醒仍按电池温度。</string>
     <string name="dit_area_too_big">%1$dx%2$d 超出了此模型在手机上能生成的大小。总像素请不超过 %3$dx%4$d，任意比例均可：3840x2160（4K）可以。</string>
     <string name="results_run_log">运行日志</string>
+    <string name="filter_title">内容过滤</string>
+    <string name="filter_note">在显示或保存之前隐藏裸露的结果。</string>
+    <string name="filter_switch">过滤裸露内容</string>
+    <string name="filter_switch_hint">每张图片和每段视频都在手机上检查。被过滤器标记的结果会停止本次运行并给出说明。</string>
+    <string name="filter_about">在手机上为每个结果评估裸露程度，供内容过滤使用（OpenNSFW2，MIT，基于 Yahoo 的 open_nsfw）。</string>
+    <string name="models_delete_filter_body">释放 %1$d MB。重新获取需要下载 %2$d MB。内容过滤开启时，下次运行会再次请求它。</string>
+    <string name="dup_title">重复的模型文件</string>
+    <string name="dup_body">使用同一文件（文本编码器、VAE）的模型可能各自保存一份。只保留一份，其他模型读取它。</string>
+    <string name="dup_action">查找重复文件</string>
+    <string name="dup_none">没有重复文件。</string>
+    <string name="dup_confirm">删除 %1$d MB 的多余副本？</string>
+    <string name="dup_confirm_body">所有模型都能继续使用：它们读取保留的那一份。之后删除保存它的模型时，文件会交给其他模型。</string>
 </resources>

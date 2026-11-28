@@ -114,6 +114,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // start one and wait for /health.
             switchKey = { key -> ensureBackend(key) },
             loadedKey = { BackendProcess.launchedKey },
+            // ⭐ The NSFW output filter: a no-op while it is off ([ContentFilter.screen]).
+            screen = { v -> ContentFilter.screen(ctx, images, v) },
         )
     }
 
@@ -320,6 +322,22 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "interp_install" -> interpInstall()
             "wholebody_install" -> wholeBodyInstall()
             "detailer_install" -> detailerInstall()
+            // ⭐ The content filter, headless (`docs/ALPHA.md` §3): `filter on|off`, `filter_install`, and
+            // `filter_score <file>[,<file>...]` (scores and ms per picture, the cost ALPHA asks to measure).
+            "filter" -> {
+                if (arg == "on" || arg == "off") Prefs.setContentFilter(ctx, arg == "on")
+                say("filter: ${if (Prefs.contentFilter) "on" else "off"}, model ${if (ContentFilter.isInstalled(ctx)) "installed" else "missing"}")
+            }
+            "filter_install" -> filterInstall()
+            "filter_score" -> filterScore(arg)
+            // ⭐ Settings, Advanced, Duplicate model files, headless: `dup_clean` lists, `dup_clean go` deletes ([SharedParts]).
+            "dup_clean" -> {
+                val dups = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SharedParts.duplicates(ctx) }
+                dups.forEach { (copy, kept) -> say("  ${copy.absolutePath} (${copy.length() shr 20} MB) = ${kept.absolutePath}") }
+                if (arg == "go" && RunLock.heldBy == null) {
+                    say("dup_clean: freed ${kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SharedParts.clean(ctx) } shr 20} MB")
+                } else say("dup_clean: ${dups.size} copies, ${dups.sumOf { it.first.length() } shr 20} MB. `--es arg go` deletes them")
+            }
             "detail_run" -> detailRun(arg)
             "depth_install" -> depthInstall()
             "ip_install" -> ipInstall(arg)
@@ -3921,6 +3939,37 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             say("  ok   ${IpAdapter.bytesOnDisk(ctx)} B at ${IpAdapter.dir(ctx).absolutePath}")
         } catch (e: Throwable) {
             say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
+        }
+    }
+
+    private suspend fun filterInstall() {
+        val f = ContentFilter
+        say("filter_install: ${f.LABEL}, ${f.BYTES} B")
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                f.install(ctx, onProgress = { p -> if (p.total <= 0) say("  ${p.phase}") })
+            }
+            say("  ok   ${f.bytesOnDisk(ctx)} B at ${f.dir(ctx).absolutePath}")
+        } catch (e: Throwable) {
+            say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
+        }
+    }
+
+    /** ⭐ `filter_score <file>[,<file>...]`: each picture's NSFW score and the ms it took (the first pays the session). */
+    private suspend fun filterScore(arg: String?) {
+        val paths = arg?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        if (paths.isEmpty()) return say("filter_score: give --es arg <file>[,<file>...]", bad = true)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            for (path in paths) {
+                val bmp = android.graphics.BitmapFactory.decodeFile(path)
+                if (bmp == null) { say("  $path: not a picture", bad = true); continue }
+                val t0 = System.nanoTime()
+                val score = ContentFilter.score(ctx, bmp)
+                val ms = (System.nanoTime() - t0) / 1_000_000
+                say("  ${java.io.File(path).name} ${bmp.width}x${bmp.height}: " +
+                    (score?.let { "%.4f %s".format(it, if (it > ContentFilter.THRESHOLD) "HIDDEN" else "shown") } ?: "model missing") + " in $ms ms")
+                bmp.recycle()
+            }
         }
     }
 

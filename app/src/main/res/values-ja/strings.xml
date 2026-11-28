@@ -1563,4 +1563,16 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
 <string name="chip_temps_hint">RAM の行には、バッテリーの代わりに CPU、GPU、NPU（それぞれ最も熱いセンサー）が表示されます。発熱の警告は引き続きバッテリーに従います。</string>
 <string name="dit_area_too_big">%1$dx%2$d は、このモデルが端末でレンダリングできる大きさを超えています。形は自由ですが、合計 %3$dx%4$d ピクセル以内にしてください：3840x2160（4K）なら収まります。</string>
     <string name="results_run_log">実行ログ</string>
+    <string name="filter_title">コンテンツフィルター</string>
+    <string name="filter_note">表示や保存の前に、裸の結果を隠します。</string>
+    <string name="filter_switch">ヌードをフィルター</string>
+    <string name="filter_switch_hint">すべての画像と動画をスマホ上で確認します。フィルターに引っかかった結果は、説明付きで実行を止めます。</string>
+    <string name="filter_about">コンテンツフィルター用に、各結果のヌード度をスマホ上で判定します（OpenNSFW2、MIT、Yahoo の open_nsfw に基づく）。</string>
+    <string name="models_delete_filter_body">%1$d MB を解放します。戻すには %2$d MB のダウンロードが必要です。コンテンツフィルターがオンの間は、次の実行で再び求められます。</string>
+    <string name="dup_title">重複したモデルファイル</string>
+    <string name="dup_body">同じファイル（テキストエンコーダー、VAE）を使うモデルは、それぞれコピーを持っていることがあります。1 つを残し、ほかのモデルはそれを読みます。</string>
+    <string name="dup_action">重複を探す</string>
+    <string name="dup_none">重複はありません。</string>
+    <string name="dup_confirm">%1$d MB の余分なコピーを削除しますか？</string>
+    <string name="dup_confirm_body">すべてのモデルはそのまま動きます。残したコピーを読むためです。あとでそれを持つモデルを削除すると、ファイルはほかのモデルに引き継がれます。</string>
 </resources>

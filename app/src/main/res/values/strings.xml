@@ -1574,4 +1574,16 @@
     <string name="chip_temps_hint">The RAM line shows the CPU, GPU and NPU (the hottest sensor of each) instead of the battery. The heat warnings still follow the battery.</string>
     <string name="dit_area_too_big">%1$dx%2$d is more than this model can render on a phone. Keep it to %3$dx%4$d pixels or fewer, in any shape: 3840x2160 (4K) fits.</string>
     <string name="results_run_log">Run log</string>
+    <string name="filter_title">Content filter</string>
+    <string name="filter_note">Hides nude results before they are shown or saved.</string>
+    <string name="filter_switch">Filter nudity</string>
+    <string name="filter_switch_hint">Every picture and video is checked on the phone. One the filter flags stops the Run with a note instead.</string>
+    <string name="filter_about">Scores each result for nudity on the phone, for the content filter (OpenNSFW2, MIT, after open_nsfw by Yahoo).</string>
+    <string name="models_delete_filter_body">Frees %1$d MB. Getting it back is a %2$d MB download. While the content filter is on, the next Run asks for it again.</string>
+    <string name="dup_title">Duplicate model files</string>
+    <string name="dup_body">Models that use the same file (a text encoder, a VAE) may each hold a copy. One copy is kept and the others read it.</string>
+    <string name="dup_action">Look for duplicates</string>
+    <string name="dup_none">No duplicates.</string>
+    <string name="dup_confirm">Delete %1$d MB of second copies?</string>
+    <string name="dup_confirm_body">Every model keeps working: it reads the copy that stays. Deleting the model that holds it later hands the file to the others.</string>
 </resources>

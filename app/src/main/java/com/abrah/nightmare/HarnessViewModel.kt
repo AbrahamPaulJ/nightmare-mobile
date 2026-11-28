@@ -394,6 +394,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * clearing its own cache), and reporting the scan would claim bytes that
      * were never freed here.
      */
+    /** ⭐ Settings, Advanced, Duplicate model files ([SharedParts]). ⚠ Refused mid-render: a launch may be reading one. */
+    fun cleanDuplicates() {
+        if (working || RunLock.heldBy != null) {
+            say("not while a render runs", bad = true)
+            return
+        }
+        viewModelScope.launch {
+            val freed = withContext(Dispatchers.IO) { SharedParts.clean(getApplication()) }
+            say("deleted ${freed shr 20} MB of duplicate model files")
+            refreshModels()
+        }
+    }
+
     fun cleanTempFiles() {
         viewModelScope.launch {
             val freed = withContext(Dispatchers.IO) {
@@ -1572,6 +1585,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             id == INTERP_INSTALL_ID -> interpRow = interpRow?.copy(progress = p)
             id == WHOLE_BODY_INSTALL_ID -> wholeBodyRow = wholeBodyRow?.copy(progress = p)
             id == DEPTH_INSTALL_ID -> depthRow = depthRow?.copy(progress = p)
+            id == DETAILER_INSTALL_ID -> detailerRow = detailerRow?.copy(progress = p)
+            id == LIVEPORTRAIT_INSTALL_ID -> livePortraitRow = livePortraitRow?.copy(progress = p)
+            id == FILTER_INSTALL_ID -> filterRow = filterRow?.copy(progress = p)
             describeRows.keys.any { it.installId == id } ->
                 describeRows = describeRows.mapValues { (m, row) -> if (m.installId == id) row.copy(progress = p) else row }
             id.startsWith(LORA_INSTALL_PREFIX) -> loraFetch = id.removePrefix(LORA_INSTALL_PREFIX) to p
@@ -1745,6 +1761,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         lap("whole body")
         refreshDetailer()
         lap("detailer")
+        refreshFilter()
+        lap("filter")
         refreshLivePortrait()
         lap("liveportrait")
         refreshDepth()
@@ -2798,6 +2816,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> "liveportrait-tool"
                 com.abrah.nightmare.NeedsDownload.INTERP -> "interp-tool"
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> "wholebody-tool"
+                com.abrah.nightmare.NeedsDownload.FILTER -> "filter-tool"
                 else -> "cn-tool-$key"
             }
         }
@@ -2813,6 +2832,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> com.abrah.nightmare.portrait.LivePortrait.LABEL
             com.abrah.nightmare.NeedsDownload.INTERP -> com.abrah.nightmare.npu.FrameInterp.LABEL
             com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> com.abrah.nightmare.pose.WholeBodyPose.LABEL
+            com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.LABEL
             else -> cnRows[key]?.label ?: key
         },
     )
@@ -2919,6 +2939,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> com.abrah.nightmare.portrait.LivePortrait.BYTES
             com.abrah.nightmare.NeedsDownload.INTERP -> com.abrah.nightmare.npu.FrameInterp.BYTES
             com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> com.abrah.nightmare.pose.WholeBodyPose.BYTES
+            com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.BYTES
             else -> cnRows[m.key]?.bytes ?: 0L
         }
     }
@@ -2956,6 +2977,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> livePortraitRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.INTERP -> interpRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> wholeBodyRow?.installed == true
+                com.abrah.nightmare.NeedsDownload.FILTER -> filterRow?.installed == true
                 else -> cnRows[m.key]?.installed == true
             }
         }
@@ -3154,6 +3176,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> installLivePortrait()
                 com.abrah.nightmare.NeedsDownload.INTERP -> installInterp()
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> installWholeBody()
+                com.abrah.nightmare.NeedsDownload.FILTER -> installFilter()
                 else -> installControlNet(m.key)
             }
         }
@@ -3666,6 +3689,91 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         com.abrah.nightmare.detail.PartDetector.delete(getApplication())
         say("deleted ${com.abrah.nightmare.detail.PartDetector.LABEL}")
         refreshDetailer()
+    }
+
+    // ---- the content filter (docs/ALPHA.md §3) ---------------------------------
+
+    /** ⭐ The Tools row for [com.abrah.nightmare.ContentFilter]: the detailer row's shape exactly. */
+    var filterRow by mutableStateOf<com.abrah.nightmare.ui.ToolRow?>(null)
+        private set
+
+    private val FILTER_INSTALL_ID = "filter-tool"
+
+    /** ⭐ STATE copy of [Prefs.contentFilter] ([matureContent]'s reason). */
+    var contentFilter by mutableStateOf(Prefs.contentFilter)
+        private set
+
+    /**
+     * ⭐ The Settings switch. Switching it ON with the model missing offers the download at once (the
+     * 2026-10-17 rule, [offerSwitchedOn]); a Run is still refused until it lands ([ContentFilter.screen]).
+     */
+    fun chooseContentFilter(value: Boolean) {
+        Prefs.setContentFilter(getApplication(), value)
+        contentFilter = value
+        if (value && !com.abrah.nightmare.ContentFilter.isInstalled(getApplication())) {
+            missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.FILTER)
+        }
+    }
+
+    fun refreshFilter() {
+        val ctx = getApplication<Application>()
+        val f = com.abrah.nightmare.ContentFilter
+        f.refresh(ctx)
+        filterRow = com.abrah.nightmare.ui.ToolRow(
+            label = f.LABEL,
+            bytes = f.BYTES,
+            installed = f.installed,
+            onDisk = if (f.installed) f.bytesOnDisk(ctx) else 0L,
+            progress = if (installing == FILTER_INSTALL_ID) installProgress else null,
+        )
+    }
+
+    fun installFilter() {
+        if (installing != null) return
+        val ctx = getApplication<Application>()
+        val f = com.abrah.nightmare.ContentFilter
+        installing = FILTER_INSTALL_ID
+        cancelInstall = false
+        modelError = null
+        installProgress = ModelInstaller.Progress("starting", 0, f.BYTES)
+        refreshFilter()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                f.install(
+                    ctx,
+                    onProgress = { p -> viewModelScope.launch { tickProgress(p) } },
+                    isCancelled = { cancelInstall },
+                )
+                viewModelScope.launch {
+                    say("installed ${f.LABEL}")
+                    downloadSucceeded(f.LABEL)
+                }
+            } catch (e: ModelInstaller.Cancelled) {
+                viewModelScope.launch {
+                    downloadCancelled()
+                    say("download cancelled", bad = true)
+                }
+            } catch (e: Exception) {
+                viewModelScope.launch {
+                    ErrorReport.record(e)
+                    modelError = e.message ?: e.javaClass.simpleName
+                    downloadFailed(f.LABEL, modelError!!)
+                    say("install failed. $modelError", bad = true)
+                }
+            } finally {
+                viewModelScope.launch {
+                    installing = null
+                    installProgress = null
+                    refreshFilter()
+                }
+            }
+        }
+    }
+
+    fun deleteFilter() {
+        com.abrah.nightmare.ContentFilter.delete(getApplication())
+        say("deleted ${com.abrah.nightmare.ContentFilter.LABEL}")
+        refreshFilter()
     }
 
     // ---- the depth estimator (SD 1.5 Swap's depth) -------------------------

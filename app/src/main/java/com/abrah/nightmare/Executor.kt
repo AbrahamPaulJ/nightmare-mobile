@@ -60,8 +60,13 @@ class NeedsDownload(val tool: String, message: String) : Exception(message) {
         const val INTERP = "ifrnet"
         /** ⭐ Motion transfer's whole-body pose, DWPose ([com.abrah.nightmare.pose.WholeBodyPose]). */
         const val WHOLE_BODY = "dwpose"
+        /** ⭐ The content filter's OpenNSFW2 ([com.abrah.nightmare.ContentFilter]), when the filter is on. */
+        const val FILTER = "nsfwfilter"
     }
 }
+
+/** ⭐ A result the content filter hid ([ContentFilter]): its node FAILS with [message], and nothing is cached or shown. */
+class ContentBlocked(message: String) : Exception(message)
 
 data class NodeRun(
     val id: String,
@@ -2145,6 +2150,12 @@ class Executor(
      * launch and the schedule disagree and pay a relaunch between them.
      */
     private val loadedKey: () -> ContextKey? = { null },
+    /**
+     * ⭐ Why a value a node made may not be shown, or null ([ContentFilter.screen], `docs/ALPHA.md` §3). Called on
+     * every port of every node that RAN and of every cache hit, before the value is cached or reaches [onValue].
+     * Null (the default, and every JVM test) screens nothing.
+     */
+    private val screen: ((Value) -> String?)? = null,
 ) {
 
     suspend fun run(
@@ -2403,6 +2414,21 @@ class Executor(
                 // lacked it would leave the node blank.
                 val need = (wanted + ports.take(1)).filter { it in ports }
                 if (hits.isNotEmpty() && need.isNotEmpty() && need.all { it in hits }) {
+                    // ⚠ A hit is screened too: it may have been cached while the filter was off.
+                    val hidden = try {
+                        screen?.let { sc ->
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { hits.values.firstNotNullOfOrNull { sc(it) } }
+                        }
+                    } catch (e: NeedsDownload) {
+                        if (stopped == null) missingTool = e.tool
+                        e.message ?: "needs a download"
+                    }
+                    if (hidden != null) {
+                        stopped = stopped ?: "${node.id}: $hidden"
+                        val r = NodeRun(node.id, node.type, Outcome.FAILED, 0, hidden)
+                        runs += r; onNode(r)
+                        continue
+                    }
                     values[node.id] = hits.toMutableMap()
                     val shown = hits[outName(node.id)] ?: hits.values.first()
                     val r = NodeRun(node.id, node.type, Outcome.CACHED, 0, shown.describe())
@@ -2437,7 +2463,9 @@ class Executor(
                             tracked
                         },
                         // ⭐ The clip so far goes the way a finished value does ([onValue]); the result replaces it.
-                        onClipSoFar = { v -> back { onValue(node.id, v) } },
+                        // ⚠ Screened like the result ([screen]): a part the filter hides is not shown (a failed
+                        // look hides it too). The result's own screen still fails the node.
+                        onClipSoFar = { v -> val sc = screen; if (sc == null || runCatching { sc(v) }.getOrElse { "unchecked" } == null) back { onValue(node.id, v) } },
                     )
                     // ⚠⚠ The node is run with the SAME params the key was computed
                     // from. Keying on the effective values but running on the
@@ -2445,11 +2473,14 @@ class Executor(
                     // result the node never produced -- and it would only show up
                     // once a widget had a default, which is to say once plugins
                     // existed.
+                    // ⭐ Screened before the cache or the canvas sees it ([screen]), on the node's thread: the
+                    // filter is a ~100 ms CPU model, never for the main thread.
+                    suspend fun runAndScreen(): Map<String, Value> = type.runPorts(ctx, node.copy(params = params), inputs).also { out ->
+                        screen?.let { sc -> out.values.firstNotNullOfOrNull { sc(it) }?.let { throw ContentBlocked(it) } }
+                    }
                     val produced = if (fromMain) {
-                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                            type.runPorts(ctx, node.copy(params = params), inputs)
-                        }
-                    } else type.runPorts(ctx, node.copy(params = params), inputs)
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { runAndScreen() }
+                    } else runAndScreen()
                     if (type.cacheable && !ctx.uncacheable) {
                         produced.forEach { (portName, pv) -> cache.put(portKey(key, portName), pv) }
                     }
@@ -2474,6 +2505,10 @@ class Executor(
                     // ⭐ Waiting on a person — BLOCKED, and no graph error.
                     waiting = waiting ?: (node.id to (e.message ?: "needs you"))
                     NodeRun(node.id, node.type, Outcome.BLOCKED, 0, e.message ?: "needs you")
+                } catch (e: ContentBlocked) {
+                    // ⭐ Not a bug: no error report, only the reason.
+                    stopped = stopped ?: "${node.id}: ${e.message}"
+                    NodeRun(node.id, node.type, Outcome.FAILED, (wallNanos() - n0) / 1_000_000, e.message ?: "hidden")
                 } catch (e: NeedsDownload) {
                     // ⭐ A failure like any other, plus what to offer ([GraphRun.missing]).
                     if (stopped == null) missingTool = e.tool
