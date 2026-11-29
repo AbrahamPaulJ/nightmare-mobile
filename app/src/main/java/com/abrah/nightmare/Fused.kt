@@ -269,6 +269,14 @@ class SdSampler(
         internal fun remember(key: String, img: Value.Image) = synchronized(bases) { bases[key] = img }
 
         /**
+         * ⭐ GitHub #123: Diagnose drops the node cache so each leg renders on the NPU again, and this memo answered
+         * instead: on any sampler that offers Fix faces, all 17 legs were the first picture, 1 s each ("only the fix
+         * runs"), so a picture banded once looked banded on every op group. Forgotten with the node cache
+         * ([HarnessOps.dropNodeCache]).
+         */
+        internal fun forgetBases() = synchronized(bases) { bases.clear() }
+
+        /**
          * ⭐ ONE answer for what a fix pass renders with: [p0] at [part]'s strength (the node's Fix strength for null)
          * and the fix's own seed ([com.abrah.nightmare.detail.Detailer.seedOf]). ⚠⚠ The per-part loop rebuilt it
          * without the seed, so a random Fix seed redrew the same face every Run, and Results, which files a picture

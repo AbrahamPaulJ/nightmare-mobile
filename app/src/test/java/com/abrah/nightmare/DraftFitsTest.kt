@@ -43,6 +43,16 @@ class DraftFitsTest {
         assertTrue("its own model, edited", draftFits(flux3, withMain("flux3.sample", "flux3_klein")))
     }
 
+    /** ⭐ GitHub #162: Image to image opened as Text to image, the same node ids with the picture input gone. */
+    @Test
+    fun aTextToImageCanvasIsNoImageToImageDraft() {
+        val i2i = build("img2img")
+        val t2i = build("txt2img")
+        assertFalse("the bug: Text to image kept as Image to image's draft", draftFits(i2i, t2i))
+        assertTrue("Image to image's own canvas", draftFits(i2i, i2i))
+        assertTrue("an edit may wire more than the recipe did", draftFits(t2i, i2i))
+    }
+
     @Test
     fun theRecipeIdComesOutOfItsKey() {
         assertEquals("t2v", draftRecipeId("recipe:t2v"))

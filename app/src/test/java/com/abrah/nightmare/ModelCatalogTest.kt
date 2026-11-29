@@ -364,9 +364,11 @@ class ModelCatalogTest {
         // ⭐ Fibo keeps 2.75 (at 2.25 its 960x1280 edit failed at DiT segment 3); its VAE goes in 512 px tiles instead,
         // the untiled 1.8 GB encode being what a real 8 Gen 3 could not map (Saved #7722).
         assertEquals("2.75", BackendProcess.lowArchDitBudget(fibo, 75))
-        assertEquals(16, BackendProcess.lowArchVaeTile(fibo))
-        assertEquals(null, BackendProcess.lowArchVaeTile(krea))
-        assertEquals(16, BackendProcess.lowArchVaeTile(ModelCatalog.byId("flux3_klein")))
+        assertEquals(16, BackendProcess.vaeTile(fibo))
+        assertEquals(null, BackendProcess.vaeTile(krea))
+        assertEquals(16, BackendProcess.vaeTile(ModelCatalog.byId("flux3_klein")))
+        // ⭐ GitHub #161: Klein's reference encode in one tile aborted the NPU on a v79 S25 Ultra.
+        assertEquals(16, BackendProcess.vaeTile(klein9))
         // ⭐ GitHub #143: Qwen decodes on the CPU on a known v73 chip only.
         val qwen = ModelCatalog.byId("qwen_image_2_1_turbo")
         assertEquals(true, BackendProcess.v73CpuVae(qwen, DeviceProbe.Caps(73, 8, measured = true, soc = "SM8550")))

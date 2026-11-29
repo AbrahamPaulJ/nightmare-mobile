@@ -137,6 +137,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      */
     fun dropNodeCache() {
         executor.cache.clear()
+        SdSampler.forgetBases()
     }
 
     /**

@@ -88,6 +88,11 @@ internal fun draftFits(fresh: Graph, draft: Graph): Boolean {
     val got = draft.byId[main] ?: return false
     val want = fresh.byId[main] ?: return true
     if ((got.type in VIDEO_MODEL_TYPES) != (want.type in VIDEO_MODEL_TYPES)) return false
+    // ⭐ GitHub #162 (1.6.353, "Image to image ... just loads the standard text 2 image"): Text to image and Image to
+    // image share every node id and the sampler, so a Text to image canvas filed under Image to image by an older
+    // version passed every check here and came back as that flow's draft. Each port the fresh flow wires into its
+    // main node must still be wired: a flow with its picture input gone is another flow.
+    if (want.inputs.keys.any { it !in got.inputs }) return false
     if (want.type in VIDEO_MODEL_TYPES) return true
     // ⭐ A picture flow's draft renders the model it is filed under: the same generator type and the same model.
     // ⚠ Saved #8080 (1.6.293, a screen recording): Use on FLUX.3, Text to image, and the canvas stayed on Fibo 2.0 Edit's

@@ -534,19 +534,23 @@ object BackendProcess {
     }
 
     /**
-     * ⭐ The VAE tile below v79 (`NM_VAE_TILE_LATENT`, backend 053), in latent px, or null for the backend's own.
+     * ⭐ The VAE tile (`NM_VAE_TILE_LATENT`, backend 053), in latent px, or null for the backend's own.
      * ⚠⚠ Fibo 2.0 Edit's FLUX.2 VAE is 16x, and the backend's 64 covered a 960x1280 reference as ONE tile: an
      * 1,800 MB encode on the NPU, the 1.78 GB a real 8 Gen 3 failed to map (Saved #7722). The engine encodes at twice
      * the decode tile, so 16 = a 512 px encode: 384 MB, and a 160 MB decode (S25 forced to v75, 2026-11-04, 960x1280
      * edit at 2.75 GiB: renders, no seams; 32 left a 1,440 MB encode).
      */
-    internal fun lowArchVaeTile(spec: ModelSpec?): Int? = if (spec?.family in VAE16_TILED) 16 else null
+    internal fun vaeTile(spec: ModelSpec?): Int? = if (spec?.family in VAE16_TILED) 16 else null
 
     /**
-     * ⭐ The families decoded by the FLUX.2 VAE in 512 px pieces below v79. ⚠ GitHub #141 (Z Fold6, 8 Gen 3): FLUX.3 at
+     * ⭐ The families whose FLUX.2 VAE goes in 512 px pieces, on EVERY chip. ⚠ GitHub #141 (Z Fold6, 8 Gen 3): FLUX.3 at
      * 1088x1088 sampled, then its VAE asked 2,657 MB of a 2,304 MB budget, and on 1.6.312 "1284 MB of working memory".
+     * ⚠⚠ GitHub #161 (an S25 Ultra, v79, 1.6.353): a Klein 4B edit at 960x1344 encoded its 1216x864 reference as ONE
+     * tile and the NPU aborted (`dspqueue_read failed 0x2e`). The same on our S25 with the app's edit budget (4 GiB,
+     * `all=disk`); with 16 the edit renders in 109 s, no seams, the decode in 35 pieces 5.6 s against 3.7 whole. The
+     * tile applies only when the engine tiles at all (a picture input above 640x640), so text to image is unchanged.
      */
-    private val VAE16_TILED = setOf(Family.FIBO2, Family.FLUX3)
+    private val VAE16_TILED = setOf(Family.FLUX2, Family.FIBO2, Family.FLUX3)
 
     /**
      * ⭐ A real 8 Gen 2 maps only ~2.5 GB per FastRPC session (v75: ~3.1). A Xiaomi SM8550 on 1.6.173
@@ -1228,8 +1232,8 @@ object BackendProcess {
                         // at 1 MP (GitHub #35). Backend 034 applies it only to requests with a
                         // reference; engine `dit/021` does the encode. An older engine ignores it.
                         if (belowV79) put("NM_REF_CAP_PIXELS", REF_CAP_PIXELS.toString())
-                        // ⭐ And the VAE in 512 px pieces where one tile would hold the whole picture ([lowArchVaeTile]).
-                        lowArchVaeTile(spec)?.takeIf { belowV79 }?.let { put("NM_VAE_TILE_LATENT", it.toString()) }
+                        // ⭐ And the VAE in 512 px pieces where one tile would hold the whole picture ([vaeTile]), any chip.
+                        vaeTile(spec)?.let { put("NM_VAE_TILE_LATENT", it.toString()) }
                         // ⭐ FLUX.3 Klein edits (GitHub #72): a `krea2` launch is an editor to the backend only with a
                         // vision tower (Fibo) or this, so without it the Image edit flow's picture went in as img2img at
                         // 1.0 and came back a new picture. With it the engine takes sd.cpp's own reference preset for
