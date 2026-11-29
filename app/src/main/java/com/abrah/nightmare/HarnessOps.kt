@@ -245,7 +245,13 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 store.all().take(arg?.toIntOrNull() ?: 12).forEach { r ->
                     val types = store.flow(r.id)?.workflow?.graph?.nodes.orEmpty().joinToString(",") { it.type }
                     val clip = r.videoPath?.let { java.io.File(it) }
-                    say("result ${r.id} clip=${clip?.let { if (it.isFile) "${it.length()}B" else "missing" } ?: "none"} types=$types")
+                    // ⚠ Why a flow would not read (an old shape refused, a missing field), not just an empty list.
+                    val why = if (types.isNotEmpty()) "" else runCatching {
+                        val meta = java.io.File(ctx.filesDir, "results/${r.id}.json")
+                        com.abrah.nightmare.canvas.workflowFromJson(org.json.JSONObject(meta.readText()).getString("flow"))
+                        " (empty graph)"
+                    }.getOrElse { " (" + it.message + ")" }
+                    say("result ${r.id} clip=${clip?.let { if (it.isFile) "${it.length()}B" else "missing" } ?: "none"} types=$types$why")
                 }
             }
             "lora_node" -> loraNode(arg)

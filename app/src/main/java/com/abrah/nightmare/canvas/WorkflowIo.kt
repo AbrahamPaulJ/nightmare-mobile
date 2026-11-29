@@ -166,12 +166,8 @@ private fun parseWorkflow(json: String): LoadedWorkflow {
     // ⚠ Refused by number rather than adapted to. A file from a newer app may
     // mean something different by the same field names, and guessing produces a
     // graph that looks right and runs wrong.
-    // ⭐⭐ The alpha opens no flow from before it (`docs/ALPHA.md` §1), so format 1 is refused
-    // in one sentence instead of being partially loaded.
-    if (format in 1 until WORKFLOW_FORMAT) {
-        throw WorkflowFormatError("this flow was made by an older version of Nightmare, which this one no longer opens: build it again")
-    }
-    if (format != WORKFLOW_FORMAT) {
+    // ⭐⭐ Format 1 is checked node by node below ([formatOneNeedsMigration]), never migrated.
+    if (format != WORKFLOW_FORMAT && format != 1) {
         throw WorkflowFormatError(
             "workflow format $format; this app reads $WORKFLOW_FORMAT"
         )
@@ -218,6 +214,12 @@ private fun parseWorkflow(json: String): LoadedWorkflow {
     }
 
     // ⭐ No migrations (`docs/ALPHA.md` §1, the user 2026-11-29): a format-2 file names only today's node types.
+    // ⚠⚠ A format-1 file opens when it is already in today's shape, as every flow and result saved by a recent
+    // version is (the format number was all that differed). 1.6.346-352 refused them all, and a tester's 998
+    // results lost Reopen, Info, Use and Regenerate (2026-11-29). Only one that needed a deleted migration is refused.
+    if (format == 1) formatOneNeedsMigration(nodes)?.let { why ->
+        throw WorkflowFormatError("this flow was made by an older version of Nightmare, which this one no longer opens ($why): build it again")
+    }
     val notes = mutableListOf<String>()
     if (duplicates > 0) notes += "removed " + (if (duplicates == 1) "a node" else "$duplicates nodes") +
         " that repeated another node's name"
@@ -243,6 +245,28 @@ private fun parseWorkflow(json: String): LoadedWorkflow {
     return LoadedWorkflow(
         Workflow(Graph(migrated.first), migrated.second, sizes, proseLines), requires, view, notes,
     )
+}
+
+/**
+ * ⚠ Pure: a format-1 graph that the deleted migrations (1.6.346, `docs/ALPHA.md` §1) would have changed: a built-in
+ * type that is gone (a plugin's `pack:Type` is always kept), or one of the shapes they rewrote on a type that stays:
+ * the output node's `image`/`video` port (now `media`), an inpaint sampler's `mask` wire, the Wan node's `shape`/`size`
+ * (now `width`/`height`) or a bare wire from it, and the video sampler's prompt as a param.
+ */
+internal fun formatOneNeedsMigration(nodes: List<Node>): String? {
+    val wan = com.abrah.nightmare.npu.WanVideoNode.name
+    val wanIds = nodes.filter { it.type == wan }.map { it.id }.toSet()
+    return nodes.firstNotNullOfOrNull { n ->
+        when {
+            ':' !in n.type && n.type !in com.abrah.nightmare.NODE_TYPES -> "a removed node, ${n.type}"
+            n.type == com.abrah.nightmare.MediaOutputNode.name && ("image" in n.inputs || "video" in n.inputs) -> "an old output node"
+            n.type in com.abrah.nightmare.INPAINT_TYPES && "mask" in n.inputs -> "an old inpaint mask wire"
+            n.type == wan && "width" !in n.params && ("size" in n.params || "shape" in n.params) -> "an old video size"
+            n.type == "nd.sample" && "prompt" in n.params && "prompt" !in n.inputs -> "an old video prompt"
+            n.inputs.values.any { it.node in wanIds && it.port == null } -> "an old video wire"
+            else -> null
+        }
+    }
 }
 
 /**

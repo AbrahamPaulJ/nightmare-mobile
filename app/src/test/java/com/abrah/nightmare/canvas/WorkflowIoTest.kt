@@ -219,6 +219,29 @@ class WorkflowIoTest {
         assertTrue(e.message!!, e.message!!.contains("older version"))
     }
 
+    /**
+     * ⭐ A format-1 file already in today's shape opens: every result and flow a recent version saved is one, and
+     * 1.6.346-352 refused them all (a tester's 998 results lost Reopen and Info, 2026-11-29).
+     */
+    @Test
+    fun aFormatOneFileInTodaysShapeOpens() {
+        val loaded = workflowFromJson(
+            """{"format": 1, "nodes": [{"id": "p", "type": "core.prompt", "params": {"prompt": "a cat"}},""" +
+                """{"id": "o", "type": "core.output", "inputs": {"media": "p"}}]}""",
+        )
+        assertEquals(listOf("core.prompt", "core.output"), loaded.workflow.graph.nodes.map { it.type })
+        assertEquals("a cat", loaded.workflow.graph.nodes[0].params["prompt"])
+    }
+
+    /** ⚠ …but one that needed a deleted migration is still refused, even on a type that stays. */
+    @Test
+    fun aFormatOneFileInAnOldShapeIsRefused() {
+        val e = assertThrows(WorkflowFormatError::class.java) {
+            workflowFromJson("""{"format": 1, "nodes": [{"id": "o", "type": "core.output", "inputs": {"image": "o"}}]}""")
+        }
+        assertTrue(e.message!!, e.message!!.contains("older version"))
+    }
+
     @Test
     fun aFileWithNoNodesArrayIsRefused() {
         assertThrows(WorkflowFormatError::class.java) {
