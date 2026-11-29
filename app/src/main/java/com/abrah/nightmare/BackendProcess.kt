@@ -837,6 +837,10 @@ object BackendProcess {
     }.getOrDefault(0L)
 
     /** ⚠ Diagnostic: the engine's VRAM budget (`DIT_MAX_VRAM`, GiB) on any chip. */
+    /** ⚠ Diagnostic: `nightmare-dit-sigmas.txt`, a video's schedule (comma-separated, ending 0) in place of its profile's. */
+    internal fun readDitSigmasOverride(context: Context): List<Double>? =
+        readDiagnosticFile(context, "nightmare-dit-sigmas.txt")?.split(',')?.mapNotNull { it.trim().toDoubleOrNull() }?.takeIf { it.size > 1 }
+
     private fun readDitMaxVramOverride(context: Context): String? =
         readDiagnosticFile(context, "nightmare-dit-max-vram.txt")?.takeIf { it.isNotEmpty() }
 

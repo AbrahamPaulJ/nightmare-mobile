@@ -713,7 +713,10 @@ object WanVideoNode : NodeType {
         val caps = com.abrah.nightmare.DeviceProbe.caps()
         val ram = caps.ramBytes
         val arch = if (caps.known) caps.arch else 0
-        val prof = profileOf(node.type, arch)
+        // ⚠ Diagnostic: `nightmare-dit-sigmas.txt` replaces the schedule (the pi-H3 A/B, `docs/MINIMAX-H3.md` §5k).
+        val prof = profileOf(node.type, arch).let { p ->
+            com.abrah.nightmare.BackendProcess.readDitSigmasOverride(ctx.android)?.let { p.copy(sigmas = it, steps = it.size - 1) } ?: p
+        }
         // ⭐ Motion transfer samples its driving video at the rate it asks for ([WanFun.MOTION_FPS]); the model has none.
         val fps = driving?.fps ?: prof.fps
         // ⚠ One PASS is what the NPU holds at once: Motion transfer runs a long clip as parts ([passFrames]).
