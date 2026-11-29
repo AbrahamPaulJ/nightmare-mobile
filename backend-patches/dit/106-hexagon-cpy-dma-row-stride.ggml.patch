@@ -1,0 +1,29 @@
+diff --git a/src/ggml-hexagon/htp/cpy-ops.c b/src/ggml-hexagon/htp/cpy-ops.c
+index 5743187..038ed71 100644
+--- a/src/ggml-hexagon/htp/cpy-ops.c
++++ b/src/ggml-hexagon/htp/cpy-ops.c
+@@ -394,6 +394,15 @@ static void cpy_thread_f32_f16_sameshape(unsigned int nth, unsigned int ith, voi
+     }
+ }
+ 
++// nightmare (dit/106, GitHub #150): the DMA below walks all ne01*ne02*ne03 rows at ONE stride, nb01, but its own check
++// tests dim 3 against nb02, which nothing checks when ne02 == 1: a 1-row H slice of [W,H,1,C] (the H3 VAE's reflect pad,
++// packed rows, so it takes the DMA) read channel c's row from row c of channel 0. Kept apart from that check, whose lines
++// local-dream's dit/ggml.patch needs as its context.
++static inline bool cpy_dma_dim3_one_stride(uint32_t ne01, uint32_t ne02, uint32_t ne03,
++                                           uint32_t nb01, uint32_t nb03, uint32_t nb1, uint32_t nb3) {
++    return ne03 == 1 || (nb03 == ne02 * ne01 * nb01 && nb3 == ne02 * ne01 * nb1);
++}
++
+ static inline void cpy_dma_sametype_sameshape(
+     struct htp_ops_context * octx,
+     const struct htp_tensor * dst,
+@@ -403,7 +412,7 @@ static inline void cpy_dma_sametype_sameshape(
+     uint32_t nb01, uint32_t nb02, uint32_t nb03,
+     uint32_t  nb1, uint32_t  nb2, uint32_t nb3
+ ) {
+-    const bool contiguous_outer =
++    const bool contiguous_outer = cpy_dma_dim3_one_stride(ne01, ne02, ne03, nb01, nb03, nb1, nb3) &&
+         (ne02 == 1 || (nb02 == ne01 * nb01 && nb2 == ne01 * nb1)) &&
+         (ne03 == 1 || (nb03 == ne02 * nb02 && nb3 == ne02 * nb2));
+ 

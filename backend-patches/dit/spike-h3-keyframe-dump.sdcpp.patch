@@ -1,0 +1,30 @@
+diff --git a/src/pipeline/video.cpp b/src/pipeline/video.cpp
+index b7fe9db..32c43e8 100644
+--- a/src/pipeline/video.cpp
++++ b/src/pipeline/video.cpp
+@@ -488,6 +488,25 @@ namespace sd::pipeline {
+                     LOG_ERROR("failed to encode MiniMax-H3 %s keyframe", name);
+                     return false;
+                 }
++                // nightmare (spike, GitHub #150): NM_DUMP_KEYFRAME=<path> writes the keyframe's latent before the visual
++                // noise, and <path>.img the picture the encoder got, in SD_DUMP_LATENT's format (int64 rank, dims, f32).
++                if (const char* kf_path = std::getenv("NM_DUMP_KEYFRAME")) {
++                    auto dump = [](const sd::Tensor<float>& t, const std::string& path) {
++                        if (FILE* f = std::fopen(path.c_str(), "wb")) {
++                            const int64_t rank = static_cast<int64_t>(t.dim());
++                            std::fwrite(&rank, sizeof(rank), 1, f);
++                            for (int64_t i = 0; i < rank; i++) {
++                                const int64_t d = t.shape()[i];
++                                std::fwrite(&d, sizeof(d), 1, f);
++                            }
++                            std::fwrite(t.data(), sizeof(float), static_cast<size_t>(t.numel()), f);
++                            std::fclose(f);
++                            LOG_INFO("keyframe dumped to %s", path.c_str());
++                        }
++                    };
++                    dump(latent, std::string(kf_path) + "." + name);
++                    dump(video_image, std::string(kf_path) + "." + name + ".img");
++                }
+                 latents.ref_images.push_back(image);
+                 latents.ref_latents.push_back(add_visual_noise(std::move(latent)));
+                 latents.keyframe_indices.push_back(frame_index);
