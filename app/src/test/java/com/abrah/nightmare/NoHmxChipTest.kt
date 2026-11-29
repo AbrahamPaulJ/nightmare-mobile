@@ -115,6 +115,33 @@ class NoHmxChipTest {
     }
 
     /**
+     * ⭐ Engine `dit/105` (GitHub #105): a failed HMX lock ends the launch before the self-test's own line, so its line
+     * stands in for it, as a FAILED self-test (HMX off from now on), with the lock's and the power-up's codes kept.
+     */
+    @Test
+    fun aFailedHmxLockIsAFailedSelfTest() {
+        val kv = BackendProcess.engineNpuLine("   901.2ms [ ERROR ] [dit] util.cpp:631  - ggml-hex: HTP0 HMX lock failed: 0x0000000e (HMX power rc 0xfffffffd)")!!
+        assertEquals("hmx", kv.first)
+        assertEquals("HMX self-test FAILED (HMX lock failed: 0x0000000e (HMX power rc 0xfffffffd))", kv.second)
+        assertTrue(DeviceProbe.hmxSelfTestFailed(kv.second))
+    }
+
+    /**
+     * ⭐ GitHub #104: a dead NPU process or a refused batch, in dit/105's words, is the trial's end; the 1.6.307 log's own
+     * lines (the engine waiting) are not, nor is a healthy launch.
+     */
+    @Test
+    fun aDeadNpuProcessIsSeenInTheLaunchLog() {
+        assertTrue(BackendProcess.npuProcessFailed(listOf("[ ERROR ] [dit] util.cpp:631  - ggml-hex: HTP0 the NPU process stopped (dspqueue error 0x00000068): no reply will come")))
+        assertTrue(BackendProcess.npuProcessFailed(listOf("[ ERROR ] [dit] util.cpp:631  - ggml-hex: HTP0 dspcall : dsp-rsp MMAP-FAILED")))
+        assertTrue(BackendProcess.npuProcessFailed(listOf("[ ERROR ] [dit] util.cpp:631  - ggml-hex: HTP0 dspcall : dsp-rsp VTCM-ACQUIRE-FAILED")))
+        assertFalse(BackendProcess.npuProcessFailed(listOf(
+            "  2785.9ms [  INFO ] [dit] ggml_runner.cpp:946  - qwen3 executing segment 1/1: graph",
+            "  2784.5ms [  INFO ] [dit] util.cpp:628  - ggml-hex: rpcmem_alloc2 not found, falling back to rpcmem_alloc",
+        )))
+    }
+
+    /**
      * ⭐ The user's call (2026-10-19): a WRONG or FAILED self-test turns HMX off on this phone; ok and "skipped"
      * (a launch with HMX already off) do not. The two SM8735 reports' line is the first case.
      */

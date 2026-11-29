@@ -44,6 +44,10 @@ class NpuSpaceTest {
         val floor = npuSpaceRefused("DiT generation failed: generate_image failed", dit) { null }!!
         assertTrue(floor, floor.contains("smaller canvas"))
 
+        // ⭐ Engine `dit/105`: the DSP's own map refusing the batch is the same wall, learned the same way.
+        val dsp = listOf("[ ERROR ] [dit] util.cpp:631  - ggml-hex: HTP0 dspcall : dsp-rsp MMAP-FAILED")
+        assertTrue(npuSpaceRefused("EOFException: no message", dsp, died = true) { "1.25" }!!.contains("1.25 GiB"))
+
         // ⭐ GitHub #115: the engine died of it (the socket's EOF, http -1): still learned.
         val died = npuSpaceRefused("EOFException: no message", dit, died = true) { "2.25" }!!
         assertTrue(died, died.contains("2.25 GiB"))

@@ -69,7 +69,7 @@ Write-Output ("exe    {0,10:N0} bytes" -f (Get-Item $exe).Length)
 # engine, its release zip and the v73-v81 skels built with it. ⚠ Until 1.6.202 this was dit-engine-abi105-a4, whose
 # skels were patched by hand as engines moved; dit/031 changes the skel side, so the folder moves with each engine now.
 $dit = if ($env:NM_DIT_ENGINE) { $env:NM_DIT_ENGINE } else {
-    Join-Path (Split-Path -Parent $root) "LocalDream\dit-engine-skel098"
+    Join-Path (Split-Path -Parent $root) "LocalDream\dit-engine-skel105"
 }
 $ditAssets = Join-Path $root "app\src\main\assets\ditlibs"
 $ditSo = Join-Path $dit "lib\arm64-v8a\libdit_engine.so"

@@ -1,0 +1,377 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 5f90cf4..c2b525e 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -109,6 +109,9 @@ static int opt_opbatch  = 1280; // max number of ops in a batch
+ static int opt_opqueue  = 32;   // max number of pending batches
+ static int opt_optrace  = 0;    // trace buffer size per thread (0 means default)
+ static int opt_oppoll   = 0;    // polling for batch completions
++// nightmare dit/105: GGML_HEXAGON_MAX_BUFS, the buffers one batch may map (at most HTP_OP_MAX_BUFS). A real v69 process
++// maps far fewer buffers than v73+ (HexAnima's PITFALLS: ~13 in all), and a batch past that killed it (GitHub #104).
++static size_t opt_max_bufs = HTP_OP_MAX_BUFS;
+ static int opt_opfusion = 1;    // enable/disable op fusion
+ 
+ enum ggml_hexagon_fusion_flags {
+@@ -144,6 +147,12 @@ static const char * status_to_str(uint32_t status) {
+             return "VTCM-TOO-SMALL";
+         case HTP_STATUS_INTERNAL_ERR:
+             return "INTERNAL-ERROR";
++        case HTP_STATUS_MMAP_FAILED:
++            return "MMAP-FAILED";
++        case HTP_STATUS_VTCM_ACQUIRE:
++            return "VTCM-ACQUIRE-FAILED";
++        case HTP_STATUS_HMX_LOCK:
++            return "HMX-LOCK-FAILED";
+         default:
+             return "UNKNOWN";
+     }
+@@ -450,6 +459,7 @@ struct ggml_hexagon_session {
+     std::atomic<uint64_t> batch_req_seq{0};
+     std::atomic<uint64_t> batch_rsp_seq{0};
+     std::atomic<uint32_t> last_error{HTP_STATUS_OK};
++    std::atomic<int>      queue_error{0}; // nightmare dit/105: dspqueue's error callback (the DSP process died)
+ 
+     uint64_t                cached_uid = 0;
+     std::vector<htp_opnode> cached_nodes;
+@@ -2119,7 +2129,7 @@ struct ggml_hexagon_opbatch {
+     ggml_hexagon_opbatch(ggml_hexagon_session *sess, size_t batch_size, size_t max_vmem) {
+         this->sess = sess;
+ 
+-        n_bufs_max = HTP_OP_MAX_BUFS;
++        n_bufs_max = opt_max_bufs;
+         n_ops_max  = batch_size;
+         n_tens_max = std::min<size_t>(n_ops_max + n_ops_max * HTP_OP_MAX_INPUTS, HTP_OP_MAX_TENSORS);
+ 
+@@ -3366,6 +3376,11 @@ void ggml_hexagon_session::flush_pending(bool all) {
+ 
+         int err = dspqueue_read(this->queue, &flags, 1, &n_dbufs, &dbuf, sizeof(rsp), &rsp_size, (uint8_t *) &rsp, timeo);
+         if (err == AEE_EEXPIRED || err == AEE_EWOULDBLOCK) {
++            // nightmare dit/105: after the DSP process dies every wait just times out, and this loop waited
++            // forever (GitHub #104: five minutes until Cancel). dspqueue's error callback says it is gone.
++            if (const int qe = this->queue_error.load()) {
++                GGML_ABORT("ggml-hex: %s the NPU process stopped (dspqueue error 0x%08x): no reply will come\n", this->c_name(), (unsigned) qe);
++            }
+             continue;
+         }
+ 
+@@ -3380,6 +3395,16 @@ void ggml_hexagon_session::flush_pending(bool all) {
+ 
+         if (rsp.status > HTP_STATUS_OK) {
+             GGML_LOG_ERROR("ggml-hex: %s dspcall : dsp-rsp %s\n", this->c_name(), status_to_str(rsp.status));
++            // nightmare dit/105: what the DSP used to abort() on, with its numbers
++            const uint32_t hi = (uint32_t) (rsp.cycles_start >> 32), lo = (uint32_t) rsp.cycles_start;
++            if (rsp.status == HTP_STATUS_MMAP_FAILED) {
++                GGML_LOG_ERROR("ggml-hex: %s a %u MB buffer would not map on the DSP (batch of %u buffers, max-bufs %zu, max-vmem %zu MB)\n",
++                               this->c_name(), hi, lo, opt_max_bufs, this->max_vmem >> 20);
++            } else if (rsp.status == HTP_STATUS_VTCM_ACQUIRE) {
++                GGML_LOG_ERROR("ggml-hex: %s VTCM acquire failed: 0x%08x (vtcm %u KB)\n", this->c_name(), hi, lo);
++            } else if (rsp.status == HTP_STATUS_HMX_LOCK) {
++                GGML_LOG_ERROR("ggml-hex: %s HMX lock failed: 0x%08x (HMX power rc 0x%08x)\n", this->c_name(), hi, lo);
++            }
+             this->last_error = rsp.status;
+             for (auto & sub : this->mdev.sessions) {
+                 sub->last_error = rsp.status;
+@@ -3803,6 +3828,19 @@ static size_t ggml_hexagon_measure_max_vmem(ggml_hexagon_session *sess) {
+     return vmem - step; // backoff to account for overhead from internal mappings
+ }
+ 
++// nightmare dit/105: dspqueue calls this when the DSP process dies (qualcomm/fastrpc dspqueue_cpu.c: the receive
++// thread's failure, 0x8000040d read as AEE_ECONNRESET). The read loop sees it and stops waiting.
++static void ggml_hexagon_queue_error(dspqueue_t queue, AEEResult error, void * context) {
++    (void) queue;
++    auto * sess = static_cast<ggml_hexagon_session *>(context);
++    if (sess) {
++        int expected = 0;
++        if (sess->queue_error.compare_exchange_strong(expected, error ? (int) error : -1)) {
++            GGML_LOG_ERROR("ggml-hex: %s dspqueue error 0x%08x: the NPU process stopped\n", sess->c_name(), (unsigned) error);
++        }
++    }
++}
++
+ void ggml_hexagon_session::allocate(const ggml_hexagon_device_config & config) noexcept(false) {
+     int phys_idx = config.physical_idx;
+     int virt_idx = config.virtual_idx;
+@@ -3960,7 +3998,7 @@ void ggml_hexagon_session::allocate(const ggml_hexagon_device_config & config) n
+                           req_q_size,     // Request  queue size (in bytes)
+                           rsp_q_size,     // Response queue size (in bytes)
+                           nullptr,        // Read packet callback (we handle reads explicitly)
+-                          nullptr,        // Error callback (we handle errors during reads)
++                          ggml_hexagon_queue_error, // nightmare dit/105: a dead DSP process ends the wait (GitHub #104)
+                           (void *) this,  // Callback context
+                           &queue);
+     if (err != 0) {
+@@ -3970,6 +4008,24 @@ void ggml_hexagon_session::allocate(const ggml_hexagon_device_config & config) n
+ 
+     this->valid_queue = true;
+ 
++    // nightmare dit/105, a TEST hook: NM_TEST_DSP_KILL=<ms> kills this session's DSP process that long after it
++    // opens (FastRPC's own remote-process kill, then its injected exception), the death a real 8 Gen 1 met on its
++    // first graph (GitHub #104). How the fail-fast above is proven on a phone whose DSP never dies by itself.
++    if (const char * kill_ms = getenv("NM_TEST_DSP_KILL")) {
++        const int dom = (int) this->domain_id;
++        const long ms = strtol(kill_ms, NULL, 0);
++        std::thread([dom, ms]() {
++            std::this_thread::sleep_for(std::chrono::milliseconds(ms));
++            struct { int domain; } p = { dom };
++            int rc = remote_session_control(6 /* FASTRPC_REMOTE_PROCESS_KILL */, (void *) &p, sizeof(p));
++            GGML_LOG_ERROR("ggml-hex: NM_TEST_DSP_KILL: remote process kill on domain %d after %ld ms: 0x%08x\n", dom, ms, (unsigned) rc);
++            if (rc != 0) {
++                rc = remote_session_control(9 /* FASTRPC_REMOTE_PROCESS_EXCEPTION */, (void *) &p, sizeof(p));
++                GGML_LOG_ERROR("ggml-hex: NM_TEST_DSP_KILL: remote process exception: 0x%08x\n", (unsigned) rc);
++            }
++        }).detach();
++    }
++
+     // Export queue for use on the DSP
+     err = dspqueue_export(queue, &this->queue_id);
+     if (err != 0) {
+@@ -7985,6 +8041,7 @@ static void ggml_hexagon_init(ggml_backend_reg * reg) {
+     const char * str_ndev     = getenv("GGML_HEXAGON_NDEV");
+     const char * str_arch     = getenv("GGML_HEXAGON_ARCH");
+     const char * str_vmem     = getenv("GGML_HEXAGON_VMEM");
++    const char * str_max_bufs = getenv("GGML_HEXAGON_MAX_BUFS"); // nightmare dit/105
+     const char * str_mbuf     = getenv("GGML_HEXAGON_MBUF");
+     const char * str_optrace  = getenv("GGML_HEXAGON_OPTRACE");
+     const char * str_hostbuf  = getenv("GGML_HEXAGON_HOSTBUF");
+@@ -8037,6 +8094,10 @@ static void ggml_hexagon_init(ggml_backend_reg * reg) {
+     opt_ar_select = str_ar_select ? atoi(str_ar_select)                   : opt_ar_select;
+     opt_mbuf      = str_mbuf     ? strtoul(str_mbuf, NULL, 0) * MiB       : opt_mbuf;
+     opt_vmem      = str_vmem     ? strtoul(str_vmem, NULL, 0) * MiB       : opt_vmem;
++    if (str_max_bufs) {
++        const size_t n = strtoul(str_max_bufs, NULL, 0);
++        opt_max_bufs   = n < 2 ? 2 : (n > HTP_OP_MAX_BUFS ? HTP_OP_MAX_BUFS : n);
++    }
+     opt_hostbuf   = str_hostbuf  ? atoi(str_hostbuf) != 0                 : opt_hostbuf;
+ 
+     // Parse device configuration
+diff --git a/src/ggml-hexagon/htp/hmx-queue.c b/src/ggml-hexagon/htp/hmx-queue.c
+index c369d3d..9f4fdea 100644
+--- a/src/ggml-hexagon/htp/hmx-queue.c
++++ b/src/ggml-hexagon/htp/hmx-queue.c
+@@ -17,7 +17,8 @@
+ static inline void hmx_lock(hmx_queue_t q)
+ {
+     if (!q->hmx_locked) {
+-        HAP_compute_res_hmx_lock(q->hap_rctx);
++        int err = HAP_compute_res_hmx_lock(q->hap_rctx); // nightmare dit/105: checked (GitHub #105)
++        if (err != 0) { q->lock_err = err; FARF(ERROR, "ggml-hex: HMX lock failed: 0x%08x", (unsigned) err); }
+         q->hmx_locked = true;
+     }
+ }
+diff --git a/src/ggml-hexagon/htp/hmx-queue.h b/src/ggml-hexagon/htp/hmx-queue.h
+index c2b1859..600e9c4 100644
+--- a/src/ggml-hexagon/htp/hmx-queue.h
++++ b/src/ggml-hexagon/htp/hmx-queue.h
+@@ -52,6 +52,7 @@ struct hmx_queue_s {
+     void *           stack;
+     uint32_t         hap_rctx;
+     bool             hmx_locked;
++    int              lock_err;   // nightmare dit/105: HAP_compute_res_hmx_lock's last failure, 0 = none
+     struct htp_thread_trace * trace;
+     bool             external_mem; // memory owned externally
+ };
+diff --git a/src/ggml-hexagon/htp/htp-ctx.h b/src/ggml-hexagon/htp/htp-ctx.h
+index c39ddfb..e557382 100644
+--- a/src/ggml-hexagon/htp/htp-ctx.h
++++ b/src/ggml-hexagon/htp/htp-ctx.h
+@@ -87,6 +87,8 @@ struct htp_ops_context {
+ // Main context for htp DSP backend
+ struct htp_context {
+     dspqueue_t             dsp_queue;
++    int                    vtcm_err;     // nightmare dit/105: the failed VTCM acquire, replied to every batch
++    int                    hmx_power_rc; // nightmare dit/105: HMX power-up result (v2 clock vote, else v1)
+ 
+     struct htp_mmap        mmap[HTP_MAX_MMAPS];
+     dma_queue_t            dma[HTP_MAX_NTHREADS];
+diff --git a/src/ggml-hexagon/htp/htp-ops.h b/src/ggml-hexagon/htp/htp-ops.h
+index 54c4a6d..0f297e1 100644
+--- a/src/ggml-hexagon/htp/htp-ops.h
++++ b/src/ggml-hexagon/htp/htp-ops.h
+@@ -11,6 +11,11 @@ enum htp_status {
+     HTP_STATUS_NO_SUPPORT     = 3,
+     HTP_STATUS_INVAL_PARAMS   = 4,
+     HTP_STATUS_VTCM_TOO_SMALL = 5,
++    // nightmare dit/105: failures the DSP used to abort() on, reported instead (GitHub #104, #105).
++    // The reply's cycles_start carries the detail: (a << 32) | b.
++    HTP_STATUS_MMAP_FAILED    = 6,  // a buffer would not map even after dropping every mapping: (size MB << 32) | n_bufs
++    HTP_STATUS_VTCM_ACQUIRE   = 7,  // HAP_compute_res_acquire_cached failed: (err << 32) | vtcm KB
++    HTP_STATUS_HMX_LOCK       = 8,  // HAP_compute_res_hmx_lock failed: (lock err << 32) | HMX power rc
+ };
+ 
+ // First set of values must match the ggml_type.
+diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
+index 1459745..2865d1f 100644
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -242,12 +242,12 @@ AEEResult htp_iface_munmap(remote_handle64 handle, uint32 fd) {
+     return AEE_SUCCESS;
+ }
+ 
+-static void vtcm_acquire(struct htp_context * ctx) {
++static int vtcm_acquire(struct htp_context * ctx) {
+     if (!ctx->vtcm_valid) {
+         int err = HAP_compute_res_acquire_cached(ctx->vtcm_rctx, 10000000u);
+         if (err != 0) {
+             FARF(ERROR, "ggml-hex: failed to acquire VTCM: 0x%08x", (unsigned)err);
+-            abort();
++            return err; // nightmare dit/105: replied as HTP_STATUS_VTCM_ACQUIRE, no abort() (GitHub #104)
+         }
+ 
+         ctx->vtcm_needs_release = false;
+@@ -256,6 +256,7 @@ static void vtcm_acquire(struct htp_context * ctx) {
+         // Drop the priority to make sure we get the release callback from other GGML-HTP and QNN-HTP sessions
+         HAP_compute_res_update_priority(ctx->vtcm_rctx, ctx->thread_prio + 10);
+     }
++    return 0;
+ }
+ 
+ static void vtcm_release(struct htp_context * ctx) {
+@@ -509,6 +510,21 @@ AEEResult htp_iface_start(remote_handle64 handle, uint32_t sess_id, uint64_t dsp
+     }
+ #else
+     {
++        // nightmare dit/105 (GitHub #105, v73 chips whose HMX answers zeros): ask for the HMX clock too, as v75+ does;
++        // a firmware that refuses the v2 request gets the plain power-up below, as before. The result rides on HMX_LOCK.
++        HAP_power_request_t v2;
++        memset(&v2, 0, sizeof(HAP_power_request_t));
++        v2.type = HAP_power_set_HMX_v2;
++        v2.hmx_v2.set_power     = TRUE;
++        v2.hmx_v2.power_up      = TRUE;
++        v2.hmx_v2.set_clock     = TRUE;
++        v2.hmx_v2.target_corner = HAP_DCVS_EXP_VCORNER_MAX;
++        v2.hmx_v2.min_corner    = HAP_DCVS_EXP_VCORNER_MAX;
++        v2.hmx_v2.max_corner    = HAP_DCVS_EXP_VCORNER_MAX;
++        v2.hmx_v2.perf_mode     = HAP_CLK_PERF_HIGH;
++        ctx->hmx_power_rc = HAP_power_set((void *) ctx, &v2);
++    }
++    if (ctx->hmx_power_rc != AEE_SUCCESS) {
+         // Power on HMX
+         HAP_power_request_t request;
+         memset(&request, 0, sizeof(HAP_power_request_t));
+@@ -966,7 +982,9 @@ static inline bool mmap_buf(struct htp_context *ctx, struct htp_buf_desc *b) {
+     return false;
+ }
+ 
+-static void prep_op_bufs(struct htp_context *ctx, struct htp_buf_desc *bufs, uint32_t n_bufs) {
++// nightmare dit/105: 0, or the size of the buffer that would not map even after dropping every mapping (GitHub #104:
++// a real v69 maps far fewer buffers than v73+; the abort() here killed the process and the host waited forever).
++static uint32_t prep_op_bufs(struct htp_context *ctx, struct htp_buf_desc *bufs, uint32_t n_bufs) {
+     uint32_t m_reuse = 0; // mmap reuse mask (index from ctx->mmap array)
+     uint32_t b_reuse = 0; // buf reuse count
+ 
+@@ -980,7 +998,7 @@ static void prep_op_bufs(struct htp_context *ctx, struct htp_buf_desc *bufs, uin
+         FARF(HIGH, "prep-buf #%u : pass0 fd %u base %p size %u flags 0x%x", i, b->fd, (void*) b->base, (uint32_t) b->size, b->flags);
+     }
+ 
+-    if (b_reuse == n_bufs) return; // all bufs reuse existing mappings
++    if (b_reuse == n_bufs) return 0; // all bufs reuse existing mappings
+ 
+     // See how much vmem we have mmaped right now
+     for (uint32_t i=0; i<HTP_MAX_MMAPS; i++) { m_vmem += ctx->mmap[i].size; }
+@@ -1017,11 +1035,12 @@ static void prep_op_bufs(struct htp_context *ctx, struct htp_buf_desc *bufs, uin
+             b->base = 0;
+             if (!mmap_buf(ctx, b)) {
+                 FARF(ERROR, "prep-bufs : mmap failed after defragmentation (fd %u size %u)", b->fd, (uint32_t) b->size);
+-                abort();
++                return (uint32_t) b->size ? (uint32_t) b->size : 1;
+             }
+             FARF(HIGH, "prep-buf #%u : pass2 fd %u base %p size %u flags 0x%x", i, b->fd, (void*) b->base, (uint32_t) b->size, b->flags);
+         }
+     }
++    return 0;
+ }
+ 
+ static void prep_tensor(struct htp_context *ctx, struct htp_buf_desc *bufs, struct htp_tensor *tens, uint32_t idx, struct htp_tensor *t) {
+@@ -1158,10 +1177,11 @@ static void process_opbatch(struct htp_context * ctx, const struct htp_opbatch_r
+     htp_trace_event_stop(&ctx->trace[0], HTP_TRACE_EVT_L2FLUSH, 0);
+ 
+     htp_trace_event_start(&ctx->trace[0], HTP_TRACE_EVT_BUFF, 0);
+-    prep_op_bufs(ctx, bufs, n_bufs);
++    const uint32_t unmapped = prep_op_bufs(ctx, bufs, n_bufs);
+     htp_trace_event_stop(&ctx->trace[0], HTP_TRACE_EVT_BUFF, 0);
+ 
+-    prep_tensors(ctx, bufs, tens, n_tens);
++    uint64_t fail_detail = 0; // nightmare dit/105: the reply's cycles_start on a failure status
++    if (!unmapped) { prep_tensors(ctx, bufs, tens, n_tens); }
+ 
+     struct htp_ops_context *octx = &ctx->octx;
+     memset(octx, 0, sizeof(*octx));
+@@ -1178,7 +1198,7 @@ static void process_opbatch(struct htp_context * ctx, const struct htp_opbatch_r
+ 
+     int op_status = HTP_STATUS_OK;
+     octx->status  = HTP_STATUS_OK;
+-    for (uint32_t i = 0; i < n_ops; i++) {
++    for (uint32_t i = 0; i < n_ops && !unmapped; i++) {
+         struct profile_data prof;
+ 
+         profile_start(ctx->profiler, &prof);
+@@ -1206,6 +1226,15 @@ static void process_opbatch(struct htp_context * ctx, const struct htp_opbatch_r
+     }
+     work_queue_suspend(ctx->work_queue);
+ 
++    if (unmapped) {
++        octx->status = HTP_STATUS_MMAP_FAILED;
++        fail_detail  = ((uint64_t) (unmapped >> 20) << 32) | n_bufs;
++    } else if (ctx->hmx_queue && ctx->hmx_queue->lock_err && octx->status == HTP_STATUS_OK) {
++        octx->status = HTP_STATUS_HMX_LOCK; // GitHub #105: HMX answering zeros on some v73 chips
++        fail_detail  = ((uint64_t) (uint32_t) ctx->hmx_queue->lock_err << 32) | (uint32_t) ctx->hmx_power_rc;
++        ctx->hmx_queue->lock_err = 0;
++    }
++
+     // Flush remaining dirty tensors at the end of the batch
+     htp_trace_event_start(&ctx->trace[0], HTP_TRACE_EVT_L2FLUSH, 0);
+     qurt_mem_cache_clean((qurt_addr_t) 0, 0, QURT_MEM_CACHE_FLUSH_INVALIDATE_ALL, QURT_MEM_DCACHE);
+@@ -1223,7 +1252,7 @@ static void process_opbatch(struct htp_context * ctx, const struct htp_opbatch_r
+     rsp.n_tensors    = n_tens;
+     rsp.n_ops        = n_ops;
+     rsp.usecs        = batch_prof.usecs;
+-    rsp.cycles_start = batch_prof.cycles_start;
++    rsp.cycles_start = fail_detail ? fail_detail : batch_prof.cycles_start;
+     rsp.cycles_stop  = batch_prof.cycles_stop;
+ 
+     if (ctx->profiler == HTP_PROF_TRACE) {
+@@ -1245,13 +1274,32 @@ static void process_opbatch(struct htp_context * ctx, const struct htp_opbatch_r
+ #define DSPQUEUE_POLL_TIMEOUT_USEC 100
+ #define DSPQUEUE_POLL_COUNT        100
+ 
++// nightmare dit/105: a batch answered without running, so the host fails at once instead of waiting forever.
++static void reply_failed(struct htp_context * ctx, const struct htp_opbatch_req * req, const struct dspqueue_buffer * dbuf,
++                         uint32_t status, uint64_t detail) {
++    struct htp_opbatch_rsp rsp;
++    memset(&rsp, 0, sizeof(rsp));
++    rsp.seq          = req->seq;
++    rsp.status       = status;
++    rsp.n_bufs       = req->n_bufs;
++    rsp.n_tensors    = req->n_tensors;
++    rsp.n_ops        = req->n_ops;
++    rsp.cycles_start = detail;
++    struct dspqueue_buffer write_dbuf = *dbuf;
++    write_dbuf.flags = DSPQUEUE_BUFFER_FLAG_FLUSH_SENDER | DSPQUEUE_BUFFER_FLAG_INVALIDATE_RECIPIENT;
++    int err = dspqueue_write(ctx->dsp_queue, 0, 1, &write_dbuf, sizeof(rsp), (const uint8_t *) &rsp, DSPQUEUE_TIMEOUT_NONE);
++    if (err != 0) {
++        FARF(ERROR, "dspqueue_write failed: 0x%08x", (unsigned) err);
++    }
++}
++
+ static void process_ops(struct htp_context * ctx) {
+     dspqueue_t queue = ctx->dsp_queue;
+     int err;
+ 
+     uint32_t poll_count = DSPQUEUE_POLL_COUNT;
+ 
+-    vtcm_acquire(ctx);
++    ctx->vtcm_err = vtcm_acquire(ctx);
+ 
+     while (!ctx->vtcm_needs_release && !atomic_load(&ctx->killed)) {
+         struct htp_opbatch_req req;
+@@ -1283,6 +1331,10 @@ static void process_ops(struct htp_context * ctx) {
+         // Reset poll count for valid requests
+         poll_count = DSPQUEUE_POLL_COUNT;
+ 
++        if (ctx->vtcm_err) {
++            reply_failed(ctx, &req, &dbuf, HTP_STATUS_VTCM_ACQUIRE, ((uint64_t) (uint32_t) ctx->vtcm_err << 32) | (uint32_t) (ctx->vtcm_size >> 10));
++            continue;
++        }
+         process_opbatch(ctx, &req, &dbuf);
+     }
+ 

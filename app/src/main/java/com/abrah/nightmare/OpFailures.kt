@@ -46,7 +46,9 @@ internal fun npuSpaceRefused(
     // report, OnePlus SM8650, 2026-10-10 — `ggml-hex: HTP0 buffer mapping failed`).
     // ⚠⚠ GitHub #115: or the engine DIED of it (http -1, EOFException): a Fibo edit on an 8 Gen 3 failed twice at ~1 GB
     // and the budget was never lowered, because only the "DiT generation failed" body was matched.
-    if (("DiT generation failed" in body || died) && mine.any { "buffer mapping failed" in it || "fastrpc_mmap failed" in it }) {
+    // ⭐ Engine `dit/105`: or the DSP's own map refused the batch (`dsp-rsp MMAP-FAILED`), which before it was an abort
+    // the host never heard of: an 8 Gen 1 waited five minutes for a dead process (GitHub #104).
+    if (("DiT generation failed" in body || died) && mine.any { "buffer mapping failed" in it || "fastrpc_mmap failed" in it || "dsp-rsp MMAP-FAILED" in it }) {
         // ⚠⚠ GitHub #125 (S24 Ultra, NitroFusion 2, once in 15+): every block's WEIGHTS mapped; what failed was the last
         // step's WORKING buffer (`ggml_gallocr_reserve_n_impl: failed to allocate HTP0 buffer of size 768937984`), and the
         // engine then died (SIGSEGV). A smaller weights budget does not shrink that buffer: say what it was, learn nothing.

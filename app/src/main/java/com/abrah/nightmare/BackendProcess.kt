@@ -595,6 +595,23 @@ object BackendProcess {
      */
     internal fun ditOnCpu(caps: DeviceProbe.Caps): Boolean = belowDitNpu(caps) && !Prefs.v69Npu
 
+    /**
+     * ⭐ GitHub #104: the 8 Gen 1 trial's map limits (engine `dit/105`). A real v69 process maps far fewer buffers than
+     * v73+ (HexAnima's PITFALLS: ~13 in all, 1.5-1.8 GB), and a batch of the text encoder's 64 MB weight blocks past
+     * that killed it 300 ms into its first graph, on 1.6.293 and 1.6.307 alike. At most 6 buffers a batch and 640 MB
+     * mapped make the DSP drop idle mappings before it holds ten blocks. Empty off the trial; an older engine ignores it.
+     */
+    internal fun v69MapEnv(caps: DeviceProbe.Caps): Map<String, String> =
+        if (belowDitNpu(caps) && Prefs.v69Npu) mapOf("GGML_HEXAGON_MAX_BUFS" to "6", "GGML_HEXAGON_VMEM" to "640") else emptyMap()
+
+    /**
+     * ⚠ Pure: the launch log says the NPU process died or refused a batch (engine `dit/105`), the failures a real
+     * 8 Gen 1 met where the engine used to wait for ever (GitHub #104).
+     */
+    internal fun npuProcessFailed(lines: Iterable<String>): Boolean = lines.any {
+        "the NPU process stopped" in it || "dsp-rsp MMAP-FAILED" in it || "dsp-rsp VTCM-ACQUIRE-FAILED" in it
+    }
+
     /** ⭐ A chip whose NPU has only ever hung on a DiT; [Prefs.v69Npu] is the trial that asks again. */
     internal fun belowDitNpu(caps: DeviceProbe.Caps): Boolean = caps.known && caps.arch < ModelCatalog.DIT_V73_MIN_ARCH
 
@@ -1271,6 +1288,7 @@ object BackendProcess {
                         putAll(wanA14Env(model, DeviceProbe.caps().let { if (it.known) it.arch else 0 }))
                         // ⭐ The arch from the chip table, so a failed DSP query cannot fall back to v73 ([ditArchEnv]).
                         ditArchEnv(DeviceProbe.caps())?.let { put("GGML_HEXAGON_ARCH", it) }
+                        putAll(v69MapEnv(DeviceProbe.caps()))
                         putAll(readDitEnvOverride(context))
                         // ⭐ Last, so a Diagnose leg wins over everything above ([BlankDiagnosis]).
                         putAll(diagnosticEnv - BlankDiagnosis.OPFILTER_ADD)
@@ -1461,6 +1479,9 @@ object BackendProcess {
             // ⭐ Engine `dit/030`: one Q4_0 matmul on HMX against the CPU at session start ("ok", "WRONG", "WRONG
             // (zeros)", "FAILED", "skipped (HMX off)"), the check the 8s Gen 3/4 HMX question was missing.
             " HMX self-test: " in t -> "hmx" to "HMX self-test " + t.substringAfter(" HMX self-test: ")
+            // ⭐ Engine `dit/105` (GitHub #105): the DSP could not lock HMX, the first thing the self-test runs into; it
+            // ends the launch before the self-test's own line, so it IS that line: FAILED, HMX off from now on.
+            " HMX lock failed: " in t -> "hmx" to "HMX self-test FAILED (HMX lock failed: " + t.substringAfter(" HMX lock failed: ") + ")"
             else -> null
         }
     }

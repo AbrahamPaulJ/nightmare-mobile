@@ -5597,7 +5597,15 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         want: ContextKey? = null,
         upscalerOnly: Boolean = false,
     ): Boolean {
-        if (launchOnce(want, upscalerOnly)) {
+        val launched = launchOnce(want, upscalerOnly)
+        // ⭐ Engine `dit/105` (GitHub #105): a failed HMX lock ends the launch inside the self-test, so the launch
+        // itself failed; it is the self-test's failure all the same, and the relaunch below runs HMX off.
+        if (!launched && BackendProcess.takeHmxFailure()) {
+            say("this phone's NPU matrix unit (HMX) failed its self-test. Starting again without it: slower, but right")
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
+            return launchOnce(want, upscalerOnly)
+        }
+        if (launched) {
             // ⭐⭐ The engine's HMX self-test failed, the first time on this phone ([DeviceProbe.hmxBad], the user's
             // call 2026-10-19): every picture with HMX would be grey or noise, so start again with it off. ⚠ Once:
             // the relaunch runs HMX off, its self-test says "skipped", and nothing sets the flag again.
