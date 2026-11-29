@@ -1,0 +1,17 @@
+diff --git a/src/ggml-hexagon/htp/cpy-ops.c b/src/ggml-hexagon/htp/cpy-ops.c
+index 5743187..136dffd 100644
+--- a/src/ggml-hexagon/htp/cpy-ops.c
++++ b/src/ggml-hexagon/htp/cpy-ops.c
+@@ -403,9 +403,9 @@ static inline void cpy_dma_sametype_sameshape(
+     uint32_t nb01, uint32_t nb02, uint32_t nb03,
+     uint32_t  nb1, uint32_t  nb2, uint32_t nb3
+ ) {
+-    const bool contiguous_outer =
+-        (ne02 == 1 || (nb02 == ne01 * nb01 && nb2 == ne01 * nb1)) &&
+-        (ne03 == 1 || (nb03 == ne02 * nb02 && nb3 == ne02 * nb2));
++    const bool contiguous_outer = // nightmare (dit/106, GitHub #150): ONE row stride over all ne01*ne02*ne03 rows,
++        (ne02 == 1 || (nb02 == ne01 * nb01 && nb2 == ne01 * nb1)) && // so dim 3 is checked against nb01, not nb02 (a 1-row
++        (ne03 == 1 || (nb03 == ne02 * ne01 * nb01 && nb3 == ne02 * ne01 * nb1)); // H slice of [W,H,1,C] read channel 0's rows)
+ 
+     dma_queue * q = octx->ctx->dma[0];
+ 
