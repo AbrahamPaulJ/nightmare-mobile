@@ -206,6 +206,24 @@ object DeviceProbe {
         DitGpu.load(context)
         packFallback = prefs.getInt(PACK_FALLBACK_KEY, 0).takeIf { it > 0 }
         packConfirmed = prefs.getInt(PACK_CONFIRMED_KEY, 0).takeIf { it > 0 }
+        if (measured == null) measured = decodeMeasured(prefs.getString(MEASURED_KEY, null), soc(), totalRamBytes())
+    }
+
+    /**
+     * ⭐ GitHub #156: the last [measure] of this phone, kept across restarts like [hmxBad]. Unkept, a chip no table names
+     * (an SM7750, v73 measured) read as the v68 floor after every reboot, so [runtimeLibs] wanted EVERY arch's runtime
+     * (168 MB) again: the measured layout had deleted the other arches. Offline, the backend never started. `SOC|arch|vtcm`.
+     */
+    private const val MEASURED_KEY = "measured_caps"
+
+    internal fun encodeMeasured(c: Caps): String = "${c.soc}|${c.arch}|${c.vtcmMb}"
+
+    /** ⚠ Pure: null unless [stored] was measured on THIS [soc] (a restored backup from another phone is ignored). */
+    internal fun decodeMeasured(stored: String?, soc: String, ramBytes: Long): Caps? {
+        val f = stored?.split('|')?.takeIf { it.size == 3 && it[0] == soc } ?: return null
+        val arch = f[1].toIntOrNull() ?: return null
+        val vtcm = f[2].toIntOrNull() ?: return null
+        return Caps(arch = arch, vtcmMb = vtcm, measured = true, soc = soc, ramBytes = ramBytes)
     }
 
     /**
@@ -611,6 +629,7 @@ object DeviceProbe {
             )
             Log.i(TAG, "probed $caps")
             measured = caps
+            context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE).edit().putString(MEASURED_KEY, encodeMeasured(caps)).apply()
             // ⚠ A MEASURED pack arch outranks a learned fallback: 2.50 cannot drive a v85 DSP at all, so the v81
             // fallback (a guess about a part number) only ever made things worse once the chip had answered.
             if (caps.arch in PACK_ARCHES && packFallback != null) {
