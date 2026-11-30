@@ -1,0 +1,31 @@
+name: Report a generated result
+description: Tell us about a picture or video the app made that is offensive or should not have been made.
+title: "Report: "
+labels: ["content report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting. Every report is read. Do not attach the picture if it is explicit: the details below are enough for us to reproduce it.
+  - type: input
+    id: reason
+    attributes:
+      label: Reason
+      description: What is wrong with the result
+    validations:
+      required: true
+  - type: textarea
+    id: note
+    attributes:
+      label: What happened
+      description: Anything that helps us understand the problem (optional)
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Filled in by the app. Model, settings and filter result. The prompt is included only if you chose to.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: App version
