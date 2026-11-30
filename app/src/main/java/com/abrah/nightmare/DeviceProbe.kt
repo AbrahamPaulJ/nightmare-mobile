@@ -348,6 +348,13 @@ object DeviceProbe {
         return own.ifEmpty { null }
     }
 
+    /**
+     * ⭐ [model]'s OWN learned budget ("" = lifted past the top: none), never the phone-wide [ditMapCap]: what a video clip
+     * reads ([com.abrah.nightmare.npu.WanVideoNode.keyFor]). The phone-wide figure was learned from pictures, and a clip
+     * never ran under it.
+     */
+    fun ownDitMapCap(model: String?): String? = model?.let { ditMapCaps[it] }?.ifEmpty { null }
+
     private fun saveDitMapCap(context: Context, model: String, cap: String) {
         ditMapCaps = ditMapCaps + (model to cap)
         context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE).edit()
@@ -390,7 +397,7 @@ object DeviceProbe {
     /**
      * ⚠ A PHONE-wide cap stored under this is lifted to it at start: three 8 Gen 3 phones had learned 1.25 GiB from one
      * model and every other model then failed (Z-Image's prelude needs 1.52 GB at 1024², a Krea 2 block 1.41 GB; Saved
-     * #8083 / GitHub #123). A model's own smaller budget still wins ([BackendProcess.cappedDitBudget]: Klein 9B's v73 1.5).
+     * #8083 / GitHub #123). A model's own smaller budget still wins ([DitMemoryPlan.keyBudget]: Klein 9B's v73 1.5).
      */
     internal const val DIT_MAP_FLOOR_GIB = 1.75
 

@@ -664,23 +664,9 @@ class SdSampler(
          */
         const val REF_MAX = "ref_max"
 
-        /**
-         * ⭐⭐ A FLUX.2 Klein run that READS a picture (edit, image to image, inpaint, a reference) above 512x512
-         * streams its DiT under a 4 GiB budget (`DIT_MAX_VRAM` with `all=disk`, [ContextKey.memoryBudget]) below
-         * the 16 GB class. Every picture adds a full canvas of tokens AND a VAE encode, so the 3.9 GB DiT plus
-         * ~1.5 GB of compute is more than a 12 GB phone keeps free. Measured on the S25 2026-10-23, 576x1024 with
-         * a reference: unbudgeted, reaped by lmkd 7 s into the edit with 6.3 GB free (the user's crash at 5.3 GB
-         * free, the same); 2.75 GiB, 138 s; 4 GiB, 127 s, and it completed from 2.1 GB free. 512x512 with a
-         * reference renders unbudgeted in 20 s, so it keeps full speed, as does text to image.
-         * ⚠ Not an engine regression: the DiT (3,882 MB) and the compute (1,460 MB) match `docs/DIT.md` §9.
-         */
-        // ⚠ Not below v79: a chip there already runs EVERY DiT at its own 2.75 (`BackendProcess.lowArchDitBudget`, the
-        // ~3.1 GB map), and a key budget would override it with this larger one.
+        /** ⚠ Moved to [DitMemoryPlan.kleinEditBudget] (the measurements live there); kept for its callers. */
         internal fun kleinEditBudget(family: Family, pictures: Int, w: Int, h: Int, ramBytes: Long, arch: Int): String? =
-            "4".takeIf {
-                family == Family.FLUX2 && pictures > 0 && w.toLong() * h > KLEIN_RESIDENT_EDIT_PX &&
-                    ramBytes in 1 until Prefs.LOWRAM_BELOW_BYTES && arch !in 1..78
-            }
+            DitMemoryPlan.kleinEditBudget(family, pictures, w, h, ramBytes, arch)
 
         /**
          * ⭐⭐ A Klein edit with reference pictures leaves the GPU route for the NPU, where this phone's NPU runs the model
@@ -693,8 +679,8 @@ class SdSampler(
                 !BackendProcess.ditOnCpu(caps) && !spec.chipBlocked(caps) &&
                 spec.builds.any { it.files.isNotEmpty() && it.runsOn(caps) }
 
-        /** ⚠ The largest Klein edit measured to fit resident on a 12 GB phone ([kleinEditBudget]). */
-        const val KLEIN_RESIDENT_EDIT_PX = 512L * 512L
+        /** ⚠ Moved to [DitMemoryPlan.KLEIN_RESIDENT_EDIT_PX]. */
+        const val KLEIN_RESIDENT_EDIT_PX = DitMemoryPlan.KLEIN_RESIDENT_EDIT_PX
 
         /** ⭐ A DiT edit's references after `reference` (image 2): images 3 and 4 ([MAX_REFERENCES] in all). */
         val EXTRA_REFS = listOf("reference_3", "reference_4")
@@ -1235,14 +1221,15 @@ class SdSampler(
         val key = backendContextKey(node)
         val p = effectiveParams(node)
         val pictures = (listOf("image", "reference") + EXTRA_REFS).count { node.inputs[it] != null }
-        val budget = kleinEditBudget(
-            family, pictures,
-            p["width"]?.toIntOrNull() ?: 0, p["height"]?.toIntOrNull() ?: 0,
-            DeviceProbe.caps().ramBytes,
-            DeviceProbe.caps().let { if (it.known) it.arch else 0 },
+        // ⭐ The edit's own budget and what this phone's NPU taught us (GitHub #97), in ONE place ([DitMemoryPlan.keyBudget]):
+        // a changed budget in the key is what relaunches the backend.
+        val capped = DitMemoryPlan.keyBudget(
+            DitMemoryPlan.Request(
+                ModelCatalog.byId(key.model), family, p["width"]?.toIntOrNull() ?: 0, p["height"]?.toIntOrNull() ?: 0, pictures,
+            ),
+            DitMemoryPlan.Device.of(DeviceProbe.caps()),
+            learnedCap = if (family.dit) DeviceProbe.ditMapCapFor(key.model) else null,
         )
-        // ⭐ What this phone's NPU taught us (GitHub #97): a changed budget in the key is what relaunches the backend.
-        val capped = if (family.dit) BackendProcess.cappedDitBudget(budget, DeviceProbe.ditMapCapFor(key.model)) else budget
         val withBudget = (if (capped == null) key else key.copy(memoryBudget = capped))
             .let { k -> if (takesShift(family)) k.copy(flowShift = shiftOf(p)) else k }
         return if (editOnNpu(family, pictures, ModelCatalog.byId(key.model), DeviceProbe.caps())) withBudget.copy(npu = true) else withBudget

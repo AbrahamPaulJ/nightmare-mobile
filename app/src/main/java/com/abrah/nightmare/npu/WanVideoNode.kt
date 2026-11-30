@@ -143,84 +143,43 @@ object WanVideoNode : NodeType {
         val p = effectiveParams(node)
         val prof = profileOf(node.type, deviceArch())
         val (w, h) = sizeOf(p, prof)
-        val caps = com.abrah.nightmare.DeviceProbe.caps()
-        val budget = memoryBudget(
-            pinnedBytes(w, h, passFrames(node, p), prof),
-            caps.ramBytes, if (caps.known) caps.arch else 0, prof = prof,
+        // ⭐⭐ The clip's budget ([memoryBudget]) and the budget this phone's NPU taught us for this model, in ONE place
+        // ([com.abrah.nightmare.DitMemoryPlan.keyBudget]). ⚠ The learned cap was never read here before (the 2026-11-30
+        // budget audit, §4 item 1): a clip that failed to map below v79 learned a smaller budget, the person was told to
+        // press Run again, and the same 2.75 launched. ⚠ This model's OWN cap only, not the phone-wide one 1.6.285-1.6.313
+        // learned from pictures ([com.abrah.nightmare.DeviceProbe.ownDitMapCap]): a clip never read that before either.
+        val budget = com.abrah.nightmare.DitMemoryPlan.keyBudget(
+            com.abrah.nightmare.DitMemoryPlan.Request(
+                spec,
+                clip = com.abrah.nightmare.DitMemoryPlan.Clip(pinnedBytes(w, h, passFrames(node, p), prof), prof, com.abrah.nightmare.Prefs.wanStream),
+            ),
+            com.abrah.nightmare.DitMemoryPlan.Device.of(com.abrah.nightmare.DeviceProbe.caps()),
+            learnedCap = com.abrah.nightmare.DeviceProbe.ownDitMapCap(spec.id),
         )
         return ContextKey(spec.backendType, spec.id, spec.native.width, spec.native.height, budget)
     }
 
     /**
-     * ⭐⭐ Pure: the engine's memory budget (GiB) for a clip that [pinned] too much to hold resident, or null.
-     * With it (and `all=disk`) the DiT streams one block at a time instead of holding its 2.9 GB of weights
-     * plus the whole compute: 704x1280 for 5 s rendered on the 12 GB S25 with apps open in 750 s, min 2.2 GB
-     * free, where unbudgeted it was killed ~15 s in (2026-10-15). It costs ~30% (480p 5 s: DiT 196 s vs
-     * 152 s), so only clips over [BUDGET_FROM] get it, below the 16 GB class. ⚠ One block at 704p 5 s needs
-     * 3.7 GB by itself (attention), so 4 GiB is the floor there.
-     * ⚠⚠ v75: 2.75 GiB (under the ~3.1 GB map) for EVERY clip. A real 8 Gen 3 (a tester, 1.6.166, 2026-10-16)
-     * rendered NOISE at 832x480 2 s, which fit [V75_NPU_BYTES] and so ran resident, and a clean clip at 1280x704,
-     * which ran budgeted; a fresh backend per clip did not help. The same tester's LoRA put the resident DiT at
-     * 3.0 GB and fastrpc refused the compute. Budgeted, the weights stream and a LoRA's add little.
-     * ⚠⚠ [stream] (Settings → Memory → Video: stream the model, GitHub #48/#59) budgets EVERY clip, and the budget
-     * must sit BELOW the weights: the engine keeps the whole graph resident whenever weights plus compute fit, so
-     * the switch's first fixed 4 GiB still ran a 2 s 480p clip resident (2,892 + 528 MB) and a 16 GB 8 Elite drew
-     * its colour grid there, while 5 s (compute 1.46 GB) streamed and came out clean. 2.75 when one block fits it,
-     * else 4: such a clip is over 4 GiB whole, so it streams there too.
+     * ⭐⭐ Pure: the engine's memory budget (GiB) for a clip that [pinned] too much to hold resident, or null. ⚠ Moved to
+     * [com.abrah.nightmare.DitMemoryPlan.videoBudget] (the measurements live there); this binds Settings' stream switch.
      */
     fun memoryBudget(
         pinned: Long, ramBytes: Long, arch: Int, stream: Boolean = com.abrah.nightmare.Prefs.wanStream,
         prof: WanProfile = TURBO,
-    ): String? = when {
-        // ⭐ MiniMax H3 ([H3]): 11.6 GB of DiT, so every clip streams; 4.5 GiB holds one block of every size it offers on
-        // v79 (832x480 3 s: block 0 needs 4,416 MB with a structured prompt), 2.75 below (`docs/MINIMAX-H3.md` §5d).
-        // ⭐ The 10.1 s clip (10,368 tokens at 384², past [WanProfile.maxTokens]) needs more: block 0 asked 5,024 MB at
-        // 4.5 and refused; at [H3_LONG_BUDGET] it rendered in 1,212 s, 2.0 GB free at the lowest (S25, 2026-11-19).
-        prof.sound -> when {
-            arch in 1..78 -> "2.75"
-            prof.maxTokens > 0 && (pinned - prof.ditBytes) / prof.bytesPerToken > prof.maxTokens -> H3_LONG_BUDGET
-            else -> H3_BUDGET
-        }
-        // ⭐ Wan 2.2 A14B: 8.6 GB an expert, held by no phone, so every clip streams ([WanProfile.alwaysStream]).
-        // ⭐ Below v79 one FastRPC session maps ~3.1 GB, so the 14B streams there at 2.75 like everything else (the S25
-        // forced to v75, 480x832 1 s, `docs/DEVICES.md` §3e).
-        prof.alwaysStream -> if (arch in 1..78) "2.75" else if (pinned - prof.ditBytes > A14B_SMALL_COMPUTE) A14B_BIG_BUDGET else A14B_BUDGET
-        arch in 1..78 -> "2.75"
-        stream -> if (pinned - prof.ditBytes + BLOCK_BYTES <= STREAM_FLOOR) "2.75" else "4"
-        // ⭐ Compute that one NPU session cannot map streams on EVERY phone (Saved #7101, a 16 GB 8 Elite, 1.6.216):
-        // 704x1280 5 s holds 3.4 GB of compute, over the ~3.1 GB a batch maps (`vmem 3311845376`), and resident it
-        // aborted at the first DiT graph (`dspqueue_read failed`) where its 2 s clips rendered.
-        pinned - prof.ditBytes > RESIDENT_COMPUTE_MAX -> "4"
-        ramBytes in 1 until com.abrah.nightmare.Prefs.LOWRAM_BELOW_BYTES -> "4".takeIf { pinned > BUDGET_FROM }
-        else -> null
-    }
+    ): String? = com.abrah.nightmare.DitMemoryPlan.videoBudget(pinned, ramBytes, arch, stream, prof)
 
     /** ⭐ Settings' Video: stream the model cannot change this clip: it has a budget with the switch off too. */
     fun streamsAnyway(pinned: Long, ramBytes: Long, arch: Int, prof: WanProfile = TURBO): Boolean =
         memoryBudget(pinned, ramBytes, arch, stream = false, prof = prof) != null
 
-    private const val H3_BUDGET = "4.5"
-
-    /** ⚠ H3's budget past [WanProfile.maxTokens]: only the 10.1 s clip at 384² or smaller (v79+) gets there. */
-    internal const val H3_LONG_BUDGET = "5.25"
-
-    private const val STREAM_FLOOR = 2_816L shl 20
-
-    /** ⚠ The most compute a clip may hold resident: under the ~3.1 GB one NPU batch maps, with room for the rest. */
-    private const val RESIDENT_COMPUTE_MAX = 2_816L shl 20
-
-    private const val BUDGET_FROM = 4_608L shl 20
-
     /**
      * ⚠ Pure: what a clip holds on the NPU at its worst: [pinnedBytes] resident, or under a [memoryBudget]
-     * one block at a time, its compute plus [BLOCK_BYTES] (704x1280 5 s: 3,410 MB of compute, and the engine
+     * one block at a time, its compute plus [WanProfile.blockBytes] (704x1280 5 s: 3,410 MB of compute, and the engine
      * asked for 3,705 MB). What the run-log warnings judge, so a budgeted clip is not warned about as if whole.
      */
     fun peakBytes(w: Int, h: Int, frames: Int, budget: String?, loras: Int = 0, prof: WanProfile = TURBO): Long =
         if (budget == null) pinnedBytes(w, h, frames, prof)
         else tokens(w, h, frames, prof) * (prof.bytesPerToken + loras * LORA_BYTES_PER_TOKEN) + prof.blockBytes
-
-    private const val BLOCK_BYTES = 300L shl 20
 
     /**
      * ⚠ A runtime LoRA's share of a budgeted block, per token: a tester's 8 Gen 3 with two LoRAs
@@ -513,15 +472,6 @@ object WanVideoNode : NodeType {
         // with the square of the length, so ~30 min for 2 s, ~1 h for 3 s and ~2 h for 5 s (estimates from the profile).
         maxSeconds = 3,
     )
-
-    /**
-     * ⚠ The 14B's budget (GiB): one block's chunked compute plus its weights must fit, the weights stream. 832x480 5 s
-     * needs 4.19 GB with the engine's own reserve (S25, `dit/046`), over 4 GiB, so long clips get 4.5 ([A14B_BIG_BUDGET])
-     * from [A14B_SMALL_COMPUTE] of compute (~20k tokens; 832x480 2 s is 14k and ran at 4).
-     */
-    private const val A14B_BUDGET = "4"
-    private const val A14B_BIG_BUDGET = "4.5"
-    private const val A14B_SMALL_COMPUTE = 1_400L shl 20
 
     /**
      * ⭐ The 14B below v79 (an 8 Gen 3, v75): the S25 forced to the v75 skel rendered 480x832 1 s at 2.75 GiB in 282 s,
