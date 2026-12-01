@@ -140,6 +140,13 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) BackendIdle.hidden()
+        // ⭐ The autosave, flushed here: the view model outlives the activity ([AppViewModels]), so its onCleared no
+        // longer runs when the app is closed.
+        if (!isChangingConfigurations) runCatching {
+            androidx.lifecycle.ViewModelProvider(
+                AppViewModels, androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(application),
+            )[HarnessViewModel::class.java].flushAutosave()
+        }
     }
 
     /**
@@ -204,7 +211,11 @@ class MainActivity : ComponentActivity() {
             // ⚠⚠ Read from the view model, not from `Prefs` directly: the object
             // is a plain singleton with no Compose state, so a write to it would
             // change the value and recompose nothing.
-            val vm: HarnessViewModel = viewModel()
+            // ⭐ Process-scoped ([AppViewModels]): a finished activity no longer cancels a download or a render.
+            val vm: HarnessViewModel = viewModel(
+                viewModelStoreOwner = AppViewModels,
+                factory = androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(application),
+            )
             // ⭐ Ask the chip once, at first launch (the user's call, 2026-09-17).
             androidx.compose.runtime.LaunchedEffect(Unit) { vm.probeVideoSupport() }
             // ⭐ GitHub #107: pictures shared in from another app go to the Send to dialog.
