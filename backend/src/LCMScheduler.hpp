@@ -76,6 +76,19 @@ class LCMScheduler : public Scheduler {
       throw std::runtime_error(
           "num_inference_steps cannot be larger than num_train_timesteps");
     }
+    // nightmare (060): "lcm_trailing", the DMD2 schedule. DMD2's model card
+    // runs diffusers' LCMScheduler with timesteps=[999, 749, 499, 249]; that is
+    // the trailing spacing at 4 steps (plain LCM gives 999, 759, 499, 259),
+    // and the same spacing at other step counts. The step itself is LCM's.
+    if (trailing_) {
+      num_inference_steps_ = num_inference_steps;
+      timesteps_ = xt::adapt(
+          trailing_timesteps(num_train_timesteps_, num_inference_steps));
+      step_index_ = std::nullopt;
+      begin_index_ = std::nullopt;
+      return;
+    }
+
     if (num_inference_steps > original_inference_steps_) {
       throw std::runtime_error(
           "num_inference_steps cannot be larger than original_inference_steps");
@@ -228,7 +241,11 @@ class LCMScheduler : public Scheduler {
 
   float get_init_noise_sigma() const override { return init_noise_sigma_; }
 
+  // nightmare (060): trailing timesteps instead of LCM's own (see set_timesteps).
+  void set_trailing(bool on) { trailing_ = on; }
+
  private:
+  bool trailing_ = false;
   int num_train_timesteps_;
   float beta_start_;
   float beta_end_;

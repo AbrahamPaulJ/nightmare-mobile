@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Build and run the backend's host tests (no NDK, no device): a host C++17 compiler and the
+# header-only xtensor/xtl from backend/3rdparty (bash backend/fetch_deps.sh, or a backend build).
+#
+#   bash backend/tests/run.sh        # CXX picks the compiler, default c++
+#
+# On Windows run it in WSL or any shell with g++ or clang++; CI runs it after the backend build.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+TP="${NM_3RDPARTY_DIR:-$HERE/../3rdparty}"
+[ -d "$TP/xtensor/include" ] && [ -d "$TP/xtl/include" ] \
+    || { echo "!! $TP has no xtensor/xtl: run bash backend/fetch_deps.sh first" >&2; exit 1; }
+OUT="${NM_TEST_DIR:-$HERE/../build/host-tests}"
+mkdir -p "$OUT"
+
+"${CXX:-c++}" -std=c++17 -O2 -Wall -Wno-unused-variable -Wno-sign-compare \
+    -I"$TP/xtensor/include" -I"$TP/xtl/include" \
+    "$HERE/scheduler_timesteps_test.cpp" -o "$OUT/scheduler_timesteps_test"
+"$OUT/scheduler_timesteps_test"

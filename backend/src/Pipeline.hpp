@@ -226,10 +226,13 @@ inline std::unique_ptr<Scheduler> createSchedulerBase(
   if (base == "dpmpp_sde") {
     return std::make_unique<DPMSolverSDEScheduler>(timestep_spacing, use_karras);
   }
-  if (base == "lcm") {
-    return std::make_unique<LCMScheduler>(1000, 0.00085f, 0.012f,
-                                          "scaled_linear", "epsilon", 50, 10.0f,
-                                          true, false);
+  // nightmare (060): lcm_trailing, LCM on 999/749/499/249 at 4 steps (DMD2).
+  if (base == "lcm" || base == "lcm_trailing") {
+    auto lcm = std::make_unique<LCMScheduler>(1000, 0.00085f, 0.012f,
+                                              "scaled_linear", "epsilon", 50,
+                                              10.0f, true, false);
+    lcm->set_trailing(base == "lcm_trailing");
+    return lcm;
   }
   const int order = (base == "dpm3" || base == "dpm3_sde") ? 3 : 2;
   const bool sde = (base == "dpm_sde" || base == "dpm3_sde");
@@ -1625,7 +1628,12 @@ inline GenerationResult Pipeline::generate(
       xt::xarray<float> latents_scaled =
           scheduler->scale_model_input(latents, current_ts);
 
-      const bool skip_uncond = canSkipUncond() && (req.cfg == 1.0f);
+      // nightmare (060): CFG within 1e-3 of 1 counts as 1. The skipped
+      // pass would add (cfg - 1) * (cond - uncond), under 0.1 % of the
+      // guidance difference, and a slider or a typed 1.0005 no longer
+      // costs a second UNet call a step.
+      const bool skip_uncond =
+          canSkipUncond() && std::fabs(req.cfg - 1.0f) < 1e-3f;
 
       xt::xarray<float> noise_pred;
       if (unet_tiled) {

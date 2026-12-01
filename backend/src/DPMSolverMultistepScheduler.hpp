@@ -120,15 +120,11 @@ class DPMSolverMultistepScheduler : public Scheduler {
         }
         timesteps_ = xt::adapt(timesteps_vec);
       } else if (timestep_spacing_ == "trailing") {
-        float step_ratio =
-            float(num_train_timesteps_) / float(num_inference_steps);
-        auto timesteps_vec = std::vector<float>(num_inference_steps);
-        for (int i = 0; i < num_inference_steps; ++i) {
-          timesteps_vec[i] =
-              std::round(float(num_train_timesteps_) - float(i) * step_ratio) -
-              1.0f;
-        }
-        timesteps_ = xt::adapt(timesteps_vec);
+        // nightmare (060): the shared helper. This list was already right but
+        // for numpy's rounding: at 16, 32 and 48 steps 4 to 8 entries were 1
+        // higher than diffusers' (812 for 811 at 16 steps).
+        timesteps_ = xt::adapt(
+            trailing_timesteps(num_train_timesteps_, num_inference_steps));
       } else {
         throw std::runtime_error(timestep_spacing_ + " is not supported");
       }

@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Seven sampler names and three schedules over the wire values `<sampler>[_karras|_exponential]`
+ * Eight sampler names and three schedules over the wire values `<sampler>[_karras|_exponential]`
  * (backend 029, GitHub #19), and the DiT engine's samplers by their own names.
  *
  * ⚠⚠ The thing these tests actually guard is that the PRESENTATION never
@@ -46,10 +46,21 @@ class SamplerNamingTest {
         assertEquals("lcm", ModelCatalog.joinScheduler("lcm", true))
     }
 
+    /** ⭐ Backend 060's DMD2 schedule: LCM on trailing timesteps, a sampler of its own, and no schedule either. */
+    @Test
+    fun lcmTrailingIsASamplerWithoutASchedule() {
+        assertFalse(ModelCatalog.schedulesSupported(ModelCatalog.LCM_TRAILING))
+        assertEquals("lcm_trailing", ModelCatalog.joinScheduler(ModelCatalog.LCM_TRAILING, "_karras"))
+        assertEquals("lcm_trailing" to "", ModelCatalog.splitScheduler("lcm_trailing"))
+        assertEquals("LCM Trailing (DMD2)", ModelCatalog.schedulerLabel("lcm_trailing"))
+        assertTrue("lcm_trailing" in ModelCatalog.SCHEDULERS)
+        assertTrue(ModelCatalog.SCHEDULERS.none { it.startsWith("lcm_trailing_") })
+    }
+
     /** ⚠ …and every other SD sampler has all three, or the dropdown is a lie. */
     @Test
     fun everyOtherSamplerHasEverySchedule() {
-        for ((id, _) in ModelCatalog.SAMPLERS.filter { it.first != "lcm" }) {
+        for ((id, _) in ModelCatalog.SAMPLERS.filter { it.first != "lcm" && it.first != ModelCatalog.LCM_TRAILING }) {
             assertTrue(ModelCatalog.schedulesSupported(id))
             assertTrue(ModelCatalog.joinScheduler(id, "_karras") in ModelCatalog.SCHEDULERS)
             assertTrue(ModelCatalog.joinScheduler(id, "_exponential") in ModelCatalog.SCHEDULERS)

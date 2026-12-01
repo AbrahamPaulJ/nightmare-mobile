@@ -59,6 +59,10 @@ jobs:
       - name: Build
         run: bash backend/build.sh --no-stage
 
+      # Host C++ tests (no NDK): the schedulers' timesteps against diffusers' lists.
+      - name: Host tests
+        run: bash backend/tests/run.sh
+
       - name: Summary
         run: |
           SO=backend/build/android/bin/arm64-v8a/libstable_diffusion_core.so
