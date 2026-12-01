@@ -56,8 +56,10 @@ different and live: the DiT engine's patches against public upstream sources, ap
 | Python | 3.8 or newer | `fetch_qairt.py`, Foxlet's build |
 | git, curl, unzip, patch, sha256sum | any recent | fetch scripts, the SampleApp patch |
 
-Disk: about 2 GB for the backend (330 MB of vendor sources, 1.5 GB of build output, the Rust target
-dir), plus the Android SDK and Gradle caches.
+Disk: about 1.7 GB for the backend (480 MB of vendor sources, 1.2 GB of build output including the
+Rust target dir), plus the Android SDK and Gradle caches. Time: a clean `backend/build.sh` took
+13 minutes on 8 cores under WSL (12 of them compiling) and 16 on Windows; a rebuild after editing
+`backend/src/` recompiles one file.
 
 ## 3. Linux or WSL, step by step
 

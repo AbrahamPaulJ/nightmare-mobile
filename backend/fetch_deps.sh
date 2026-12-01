@@ -5,7 +5,7 @@
 #   bash backend/fetch_deps.sh
 #
 # Linux, WSL, macOS, or Git Bash on Windows. Needs git (2.25 or newer) and network access to GitHub.
-# About 330 MB on disk once fetched (MNN is most of it).
+# About 480 MB on disk once fetched (MNN is most of it).
 #
 # Nothing fetched here is committed: backend/3rdparty/ is gitignored. The QAIRT SDK parts the build
 # needs (QNN headers, SampleApp) come from backend/fetch_qairt.py, not from here.
