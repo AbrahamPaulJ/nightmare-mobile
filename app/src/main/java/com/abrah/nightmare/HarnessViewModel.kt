@@ -2188,6 +2188,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelModelInstall() { cancelInstall = true }
 
+    /**
+     * ⭐ "Stop and exit" (Back while busy, or the notification's Exit): the run, the queued downloads and the one in
+     * flight all end, so nothing starts again while the activity finishes. ⚠ The queue first: a cancelled install
+     * starts the next queued one ([installing]'s setter).
+     */
+    fun stopAll() {
+        downloadQueue = emptyList()
+        if (installing != null) cancelModelInstall()
+        cancelRun()
+    }
+
     // ---- upscalers -------------------------------------------------------
 
     /**

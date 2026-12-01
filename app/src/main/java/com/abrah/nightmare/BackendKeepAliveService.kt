@@ -45,6 +45,12 @@ class BackendKeepAliveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // ⭐ The notification's Free memory: the service is already in the foreground (its notification is what was
+        // tapped), so no new startForeground; the model goes unless a run is using it ([BackendIdle.freeNow]).
+        if (intent?.action == ACTION_FREE) {
+            BackendIdle.freeNow("Free memory in the notification")
+            return START_NOT_STICKY
+        }
         // ⚠ FIRST, before anything else can throw — same trap OpService's own
         // comment names: a service started with startForegroundService() that
         // does not call startForeground() within ~5 s is killed outright.
@@ -80,6 +86,7 @@ class BackendKeepAliveService : Service() {
         private const val NOTIFICATION_ID = 2
 
         private const val EXTRA_TEXT = "text"
+        private const val ACTION_FREE = "com.abrah.nightmare.FREE_MEMORY"
 
         /** ⭐ The reasons the process is held up — see [hold]. */
         const val BACKEND = "backend"
@@ -138,11 +145,29 @@ class BackendKeepAliveService : Service() {
                     NotificationChannel(CHANNEL, context.getString(R.string.notification_model_loaded_channel), NotificationManager.IMPORTANCE_LOW)
                 )
             }
+            // ⭐ A tester, 2026-12-01: "pressing on your app notification does nothing, it should take you back to the
+            // app. Add exit button from the notification." The tap reopens the task as it was; Exit goes through the
+            // activity so a running download or render is asked about first ([MainActivity.EXTRA_EXIT]).
+            val flags = android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+            val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                ?: Intent(context, MainActivity::class.java)
+            val open = android.app.PendingIntent.getActivity(context, 0, Intent(launch), flags)
+            val exit = android.app.PendingIntent.getActivity(
+                context, 1,
+                Intent(launch).putExtra(MainActivity.EXTRA_EXIT, true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                flags,
+            )
+            val free = android.app.PendingIntent.getService(
+                context, 2, Intent(context, BackendKeepAliveService::class.java).setAction(ACTION_FREE), flags,
+            )
             return Notification.Builder(context, CHANNEL)
                 .setContentTitle("Nightmare")
                 .setContentText(text)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setOngoing(true)
+                .setContentIntent(open)
+                .addAction(Notification.Action.Builder(null, context.getString(R.string.notification_free_memory), free).build())
+                .addAction(Notification.Action.Builder(null, context.getString(R.string.notification_exit), exit).build())
                 .build()
         }
     }

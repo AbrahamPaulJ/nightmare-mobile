@@ -63,6 +63,25 @@ object BackendIdle {
     @Volatile private var exiting = false
     private val task = Runnable { releaseIfIdle("out of sight for ${GRACE_MS / 1000} s") }
 
+    /**
+     * ⭐ A VIDEO model is let go [VIDEO_IDLE_MS] after its last clip, even with the app in front (a tester,
+     * 2026-12-01: "after a video the model doesn't offload, the RAM stays high at idle"). A Wan backend holds
+     * several GB, and a clip is minutes long, so a reload is small beside it; a quick re-run inside the window
+     * still finds it resident. Pictures keep [Residency]'s rule: resident while the app is open.
+     */
+    const val VIDEO_IDLE_MS = 120_000L
+    private val videoTask = Runnable { releaseVideoIfIdle() }
+
+    private fun releaseVideoIfIdle() = synchronized(this) {
+        val key = BackendProcess.launchedKey
+        if (users > 0 || key == null || ModelCatalog.video.none { it.id == key.model }) {
+            Log.i(TAG, "not releasing the video model: users=$users key=${key?.model}")
+            return@synchronized
+        }
+        Log.i(TAG, "releasing ${key.model} backend: no clip for ${VIDEO_IDLE_MS / 1000} s")
+        BackendProcess.stop()
+    }
+
     /** The app's UI left the screen. */
     fun hidden() {
         hidden = true
@@ -125,6 +144,30 @@ object BackendIdle {
         BackendProcess.stop()
     }
 
+    /**
+     * ⭐ The notification's Free memory: the resident model goes now, app in front or not. ⚠ Never under a run (the
+     * lock and [users], as the grace path); a download is not a backend user and carries on.
+     */
+    fun freeNow(why: String) {
+        handler.removeCallbacks(task)
+        handler.removeCallbacks(videoTask)
+        handler.post {
+            synchronized(this) {
+                if (users > 0) {
+                    Log.i(TAG, "not releasing ($why): a run is using it")
+                    return@synchronized
+                }
+                val key = BackendProcess.launchedKey
+                if (key == null && !BackendProcess.upscalerServer) {
+                    Log.i(TAG, "not releasing ($why): nothing resident")
+                    return@synchronized
+                }
+                Log.i(TAG, "releasing ${key?.model ?: "upscaler"} backend: $why")
+                BackendProcess.stop()
+            }
+        }
+    }
+
     /** ⭐ Memory pressure while hidden: no grace period. */
     fun pressure() {
         handler.removeCallbacks(task)
@@ -134,12 +177,18 @@ object BackendIdle {
     fun begin() {
         synchronized(this) { users++ }
         handler.removeCallbacks(task)
+        handler.removeCallbacks(videoTask)
     }
 
     fun end() {
         val (rearm, now) = synchronized(this) {
             users = maxOf(0, users - 1)
             (hidden && users == 0) to exiting
+        }
+        val key = BackendProcess.launchedKey
+        if (key != null && ModelCatalog.video.any { it.id == key.model }) {
+            handler.removeCallbacks(videoTask)
+            handler.postDelayed(videoTask, VIDEO_IDLE_MS)
         }
         if (rearm) {
             handler.removeCallbacks(task)

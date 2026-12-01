@@ -1552,4 +1552,10 @@
     <string name="dup_none">没有重复文件。</string>
     <string name="dup_confirm">删除 %1$d MB 的多余副本？</string>
     <string name="dup_confirm_body">所有模型都能继续使用：它们读取保留的那一份。之后删除保存它的模型时，文件会交给其他模型。</string>
+    <string name="exit_busy_title">退出 Nightmare？</string>
+    <string name="exit_busy_body">下载或生成仍在进行。可以在后台继续，或停止并退出。</string>
+    <string name="exit_keep_running">继续运行</string>
+    <string name="exit_stop_and_exit">停止并退出</string>
+    <string name="notification_free_memory">释放内存</string>
+    <string name="notification_exit">退出</string>
 </resources>

@@ -21,3 +21,21 @@ fun rememberNotifyAsk(): () -> Unit {
         ) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
 }
+
+/**
+ * ⭐ The ask once at launch, when [ready] (a tester, 2026-12-01: the permission came only after he pressed Repair, so a
+ * download started before it ran with no notification and was cut when the app closed). Every later action still calls
+ * [rememberNotifyAsk], which does nothing once granted. ⚠ Once per install: a "No" is the person's answer.
+ */
+@Composable
+fun AskNotifyOnceAtLaunch(ready: Boolean = true) {
+    val ask = rememberNotifyAsk()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(ready) {
+        if (!ready) return@LaunchedEffect
+        val prefs = ctx.getSharedPreferences("nightmare", android.content.Context.MODE_PRIVATE)
+        if (prefs.getBoolean("notify_asked_at_launch", false)) return@LaunchedEffect
+        prefs.edit().putBoolean("notify_asked_at_launch", true).apply()
+        ask()
+    }
+}

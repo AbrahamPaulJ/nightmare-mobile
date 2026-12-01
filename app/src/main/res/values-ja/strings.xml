@@ -1573,4 +1573,10 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="dup_none">重複はありません。</string>
     <string name="dup_confirm">%1$d MB の余分なコピーを削除しますか？</string>
     <string name="dup_confirm_body">すべてのモデルはそのまま動きます。残したコピーを読むためです。あとでそれを持つモデルを削除すると、ファイルはほかのモデルに引き継がれます。</string>
+    <string name="exit_busy_title">Nightmare を終了しますか？</string>
+    <string name="exit_busy_body">ダウンロードまたは生成がまだ実行中です。バックグラウンドで続けるか、停止して終了します。</string>
+    <string name="exit_keep_running">実行を続ける</string>
+    <string name="exit_stop_and_exit">停止して終了</string>
+    <string name="notification_free_memory">メモリを解放</string>
+    <string name="notification_exit">終了</string>
 </resources>

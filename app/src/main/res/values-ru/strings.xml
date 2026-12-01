@@ -1579,4 +1579,10 @@
     <string name="dup_none">Дубликатов нет.</string>
     <string name="dup_confirm">Удалить %1$d МБ лишних копий?</string>
     <string name="dup_confirm_body">Все модели продолжат работать: они читают оставшуюся копию. Если позже удалить модель, у которой она лежит, файл перейдёт к остальным.</string>
+    <string name="exit_busy_title">Выйти из Nightmare?</string>
+    <string name="exit_busy_body">Загрузка или генерация ещё идёт. Продолжить в фоне или остановить и выйти.</string>
+    <string name="exit_keep_running">Продолжить в фоне</string>
+    <string name="exit_stop_and_exit">Остановить и выйти</string>
+    <string name="notification_free_memory">Освободить память</string>
+    <string name="notification_exit">Выйти</string>
 </resources>

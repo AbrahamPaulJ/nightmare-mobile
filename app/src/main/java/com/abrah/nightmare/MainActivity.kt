@@ -199,7 +199,7 @@ class MainActivity : ComponentActivity() {
         Thread { PromptTokens.ensureLoaded(appCtx) }.start()
         // ⚠ Only a fresh launch: a rotation or a relaunch from recents hands back the
         // SAME intent, which replayed the last adb op (`model_delete X`) every time.
-        if (savedInstanceState == null) { takeOp(intent); takeShare(intent) }
+        if (savedInstanceState == null) { takeOp(intent); takeShare(intent); takeExit(intent) }
         setContent {
             // ⚠⚠ Read from the view model, not from `Prefs` directly: the object
             // is a plain singleton with no Compose state, so a write to it would
@@ -244,6 +244,7 @@ class MainActivity : ComponentActivity() {
                         androidx.compose.foundation.layout.Box(
                             Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                         ) {
+                            ExitGuard(vm)
                             HarnessScreen(op = pending, nonce = pendingNonce, vm = vm)
                         }
                     }
@@ -263,6 +264,60 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         takeOp(intent)
         takeShare(intent)
+        takeExit(intent)
+    }
+
+    /** ⭐ The notification's Exit ([BackendKeepAliveService]): handed to the composition, which asks if busy. */
+    private val exitRequest = androidx.compose.runtime.mutableIntStateOf(0)
+
+    private fun takeExit(intent: Intent?) {
+        intent ?: return
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (!intent.getBooleanExtra(EXTRA_EXIT, false)) return
+        intent.removeExtra(EXTRA_EXIT)
+        exitRequest.intValue++
+    }
+
+    /** ⭐ Closed for real: the task leaves recents and [onDestroy] lets the model go ([BackendIdle.exited]). */
+    private fun closeApp() = finishAndRemoveTask()
+
+    /**
+     * ⭐ Back on the home screen while a download or render runs, and the notification's Exit (a tester, 2026-12-01:
+     * "pressing back just exits the app … I was downloading WAN and it got nuked"). Back used to finish the activity,
+     * which cleared the view model and cancelled its download. Now, busy, it asks: Keep running sends the task to the
+     * background (the activity and its jobs live on under the keep-alive), Stop and exit ends everything. Idle, Back
+     * leaves as before.
+     *
+     * ⚠ Composed BEFORE the screen, so its Back callback is registered first and every sheet, dialog and drawer
+     * handler composed after it wins over it.
+     */
+    @Composable
+    private fun ExitGuard(vm: HarnessViewModel) {
+        var asking by remember { mutableStateOf(false) }
+        BackHandler(enabled = vm.working) { asking = true }
+        val request = exitRequest.intValue
+        androidx.compose.runtime.LaunchedEffect(request) {
+            if (request == 0) return@LaunchedEffect
+            if (vm.working) asking = true else closeApp()
+        }
+        if (asking) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(stringResource(R.string.exit_busy_title)) },
+            text = { Text(stringResource(R.string.exit_busy_body)) },
+            confirmButton = {
+                com.abrah.nightmare.ui.StudioButton(onClick = { asking = false; moveTaskToBack(true) }) {
+                    Text(stringResource(R.string.exit_keep_running))
+                }
+            },
+            dismissButton = {
+                androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { asking = false }) { Text(stringResource(R.string.cancel)) }
+                    com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { asking = false; vm.stopAll(); closeApp() }) {
+                        Text(stringResource(R.string.exit_stop_and_exit))
+                    }
+                }
+            },
+        )
     }
 
     /**
@@ -309,6 +364,9 @@ class MainActivity : ComponentActivity() {
          * Ops: start, stop, health, encode_text, vae_decode, sample, graph.
          */
         const val EXTRA_OP = "op"
+
+        /** The notification's Exit ([BackendKeepAliveService]). */
+        const val EXTRA_EXIT = "exit"
     }
 }
 
@@ -395,6 +453,9 @@ fun HarnessScreen(
             },
         )
     }
+
+    // ⭐ Notifications asked once, after the view choice: a download's progress and its keep-alive live there.
+    com.abrah.nightmare.ui.AskNotifyOnceAtLaunch(ready = !vm.askView)
 
     // ⭐ GitHub #101: a finished sweep offers to go through its pictures, keep or delete each; Results' Review does
     // the same for a selection. Over every screen, as a sweep ends wherever the person is.

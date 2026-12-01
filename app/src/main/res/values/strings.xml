@@ -1584,4 +1584,10 @@
     <string name="dup_none">No duplicates.</string>
     <string name="dup_confirm">Delete %1$d MB of second copies?</string>
     <string name="dup_confirm_body">Every model keeps working: it reads the copy that stays. Deleting the model that holds it later hands the file to the others.</string>
+    <string name="exit_busy_title">Exit Nightmare?</string>
+    <string name="exit_busy_body">A download or render is still running. Keep it going in the background, or stop it and exit.</string>
+    <string name="exit_keep_running">Keep running</string>
+    <string name="exit_stop_and_exit">Stop and exit</string>
+    <string name="notification_free_memory">Free memory</string>
+    <string name="notification_exit">Exit</string>
 </resources>
