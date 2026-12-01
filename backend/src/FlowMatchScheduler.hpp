@@ -1,4 +1,4 @@
-// FlowMatchScheduler — rectified-flow euler-ancestral sampler for Anima.
+// FlowMatchScheduler: rectified-flow euler-ancestral sampler for Anima.
 //
 // Port of ComfyUI's `ModelSamplingDiscreteFlow(shift=3.0, multiplier=1.0)` +
 // `sample_euler_ancestral_RF`, both wired through the CONST (rectified-flow)

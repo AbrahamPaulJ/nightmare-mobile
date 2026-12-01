@@ -59,7 +59,7 @@ class Scheduler {
   // Get initial noise sigma (for scaling initial latents)
   virtual float get_init_noise_sigma() const = 0;
 };
-// nightmare (029): diffusers' _convert_to_exponential — exp(linspace(log
+// nightmare (029): diffusers' _convert_to_exponential: exp(linspace(log
 // sigma_max, log sigma_min, n)) over a DESCENDING sigma list, the same input
 // the Karras converters take. 'Exponential' is what turbo / hyper SDXL
 // checkpoints recommend.

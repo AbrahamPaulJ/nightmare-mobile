@@ -84,7 +84,7 @@ class PipelineAnima : public PipelineQnn {
 
     // Probe mode: pre-2.35 binaries carry no spill-fill metadata and the HTP
     // getProperty returns 0, so to learn each context's real requirement, force
-    // each as its own 1-byte group head — creation fails and the backend logs
+    // each as its own 1-byte group head: creation fails and the backend logs
     // "...smaller than required spill-fill size N". Read N from logcat, take
     // the max, set LOCALDREAM_ANIMA_SPILL_FILL_BYTES to it.
     if (getenv("LOCALDREAM_ANIMA_SPILL_FILL_PROBE")) {
@@ -115,7 +115,7 @@ class PipelineAnima : public PipelineQnn {
     // must be destroyed LAST. vae_decoder_ is a base-class (PipelineQnn)
     // member, which destructs AFTER this class's derived members (clip_,
     // unet_part1_, unet_part2_) and after the other base member vae_encoder_
-    // (declared later, so destroyed first), making it the safe head — every
+    // (declared later, so destroyed first), making it the safe head: every
     // group reference dies before the buffer. Size comes from the env (pre-2.35
     // binaries don't carry it); 0 disables sharing.
     const uint64_t sf_bytes = spillFillGroupBytes();

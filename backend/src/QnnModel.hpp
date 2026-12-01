@@ -53,7 +53,7 @@ class QnnModel : public QnnSampleApp {
   // honored by the backend. Must be called BEFORE initialize()/createFromBinary
   // so the config is in place when the context is created.
   // NOTE: old (pre-2.35) context binaries report spillFillBufferSize == 0 in
-  // their metadata, so the size cannot be read back from them — it must be
+  // their metadata, so the size cannot be read back from them: it must be
   // supplied here explicitly.
   void setSpillFillGroup(uint64_t maxBytes, Qnn_ContextHandle_t firstHandle) {
     if (maxBytes == 0) return;  // disabled: leave m_contextConfig untouched
@@ -76,7 +76,7 @@ class QnnModel : public QnnSampleApp {
   // Queries the HTP backend for this context's real spill-fill scratch
   // requirement (bytes). Valid only after the context is created. Returns 0 if
   // the query is unavailable/fails. Use this to discover the right value for
-  // setSpillFillGroup() instead of guessing — note the spillFillBufferSize in
+  // setSpillFillGroup() instead of guessing: note the spillFillBufferSize in
   // the binary metadata is 0 for pre-2.35 binaries, but this runtime query
   // returns the true requirement.
   uint64_t querySpillFillSize() const {
@@ -108,7 +108,7 @@ class QnnModel : public QnnSampleApp {
     inputs = nullptr;
     outputs = nullptr;
 
-    // freeContext() is not idempotent — only call when graphs are still alive.
+    // freeContext() is not idempotent: only call when graphs are still alive.
     if (m_graphsInfo != nullptr) {
       freeContext();
     }
@@ -1106,7 +1106,7 @@ class QnnModel : public QnnSampleApp {
   // [1,QWEN_SEQ,1024] fp32, t5_ids [1,T5_SEQ] int32, t5_mask [1,T5_SEQ] fp32,
   // qwen_mask [1,QWEN_SEQ] fp32. Output: context [1,T5_SEQ,1024] fp32. (t5_ids
   // is declared int32 in the graph thanks to --preserve_io_datatype, and the
-  // C++ QNN API takes a real int32 buffer — unlike qnn-net-run which wants
+  // C++ QNN API takes a real int32 buffer: unlike qnn-net-run which wants
   // float32 raw.)
   StatusCode executeAnimaClip(const float *input_embedding,
                               const int32_t *t5_ids, const float *t5_mask,
@@ -1123,7 +1123,7 @@ class QnnModel : public QnnSampleApp {
         !writeNamedFloat(graphInfo, "t5_mask", t5_mask, TS) ||
         !writeNamedFloat(graphInfo, "qwen_mask", qwen_mask, QS))
       return StatusCode::FAILURE;
-    // t5_ids is int32 (not float) — bind it directly.
+    // t5_ids is int32 (not float): bind it directly.
     Qnn_Tensor_t *ti = findTensor(inputs, graphInfo.numInputTensors, "t5_ids");
     if (!ti) {
       QNN_ERROR("anima clip: missing input 't5_ids'");

@@ -16,9 +16,9 @@ inline int output_height = 512;
 // Anima latents are 16-channel (Wan 2.1 / Qwen-Image VAE) instead of SD's 4.
 inline constexpr int anima_latent_channels = 16;
 // Qwen3-0.6B text encoder: 512-token input, 1024-dim hidden states (no pooled
-// output, no learned positional table — RoPE is internal to the model). The
+// output, no learned positional table: RoPE is internal to the model). The
 // merged text encoder (Qwen + LLM adapter) re-grids onto the T5 token sequence,
-// so its OUTPUT context — what the UNet's encoder_hidden_states consumes — is
+// so its OUTPUT context: what the UNet's encoder_hidden_states consumes: is
 // also 512 long. Two distinct lengths (both 512, kept separate so the Qwen and
 // T5 sides can diverge if a future export changes one):
 //   anima_qwen_seq_len : qwen input_embedding + qwen_mask

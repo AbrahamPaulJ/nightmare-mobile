@@ -527,7 +527,7 @@ class PipelineDit : public Pipeline {
     }
     // ⚠⚠ Says the decision out loud. The buffer sizes in the log are the
     // only other evidence of it, and reading "1536 MB" tells you nothing about
-    // WHY — whether the test was not met, the knob was zero, or the engine
+    // WHY: whether the test was not met, the knob was zero, or the engine
     // ignored it. One line here settles which, and this file has already cost
     // a day to theories that a log line would have ended.
     QNN_INFO("[dit] vae: passes=%zu widest=%ldpx budget=%ldpx side=%d tile_size=%d -> %s",
@@ -635,7 +635,7 @@ class PipelineDit : public Pipeline {
   static constexpr float kDistilledGuidance = 3.5f;
   // 1536x1536 still decodes whole on the devices this runs on; 2048 does not.
   static constexpr long kTileAbovePixels = 1536L * 1536L;
-  // ⚠ The multi-pass budget, just above 512x512 — that size was reliable all
+  // ⚠ The multi-pass budget, just above 512x512: that size was reliable all
   // day at 288 MB a pass, and 1024x1024 at 1536 MB a pass was not. A request
   // that runs the VAE more than once uses this instead.
   static constexpr long kTileAbovePixelsMultiPass = 640L * 640L;

@@ -505,7 +505,7 @@ class TextEncoder {
     // adapter's query grid), NOT the Qwen embedding side, so the prompt budget
     // is measured with the T5 tokenizer. processAnimaPrompt parses the same
     // weighting syntax (so the count reflects the weight-stripped text, not the
-    // literal "(...)" markers), then appends a trailing EOS — one slot is
+    // literal "(...)" markers), then appends a trailing EOS: one slot is
     // reserved for it (count = T5 tokens + 1, budget = max_len - 1). No BOS, no
     // TI embeddings. Falls back to the Qwen tokenizer only if T5 is missing.
     if (anima_) {

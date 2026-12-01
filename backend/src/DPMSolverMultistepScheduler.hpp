@@ -341,7 +341,7 @@ class DPMSolverMultistepScheduler : public Scheduler {
     xt::xarray<float> D1 = D1_0 + (r0 / (r0 + r1)) * (D1_0 - D1_1);
     xt::xarray<float> D2 = (1.0f / (r0 + r1)) * (D1_0 - D1_1);
 
-    // nightmare (029): DPM++ 3M SDE — diffusers' third-order sde-dpmsolver++
+    // nightmare (029): DPM++ 3M SDE: diffusers' third-order sde-dpmsolver++
     // branch. Without it a third-order SDE run silently took the ODE update.
     if (algorithm_type_ == "sde-dpmsolver++") {
       float e2h = std::exp(-2.0f * h);
@@ -398,7 +398,7 @@ class DPMSolverMultistepScheduler : public Scheduler {
 
     // Match diffusers: at the last step always fall back to first-order,
     // because our sigmas array ends in 0 (equivalent to
-    // final_sigmas_type="zero"). The previous `||` form was a bug — when
+    // final_sigmas_type="zero"). The previous `||` form was a bug: when
     // timesteps.size() < 15 it silently degraded *every* step to first-order.
     bool is_last_step = (step_index_.value() == int(timesteps_.size()) - 1);
     bool lower_order_final = is_last_step;

@@ -244,7 +244,7 @@ class PipelineSdxl : public PipelineQnn {
       releaseVaeEncoder();
       // ⚠⚠ Nor the DECODER (027). releaseTransientModels() frees it only when
       // generate() exits, and the app's op surface decodes through /vae_decode,
-      // which never does — so the previous render's decoder was still mapped when
+      // which never does: so the previous render's decoder was still mapped when
       // the next /sample loaded the UNet. On a v75 phone (S24 Ultra, GitHub #11)
       // the UNet's 2.9 GB estimate no longer fit the first session and QNN could
       // not open a second one (unsigned PD unsupported): every SECOND SDXL render
