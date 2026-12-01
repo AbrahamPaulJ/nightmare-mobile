@@ -284,9 +284,10 @@ class MainActivity : ComponentActivity() {
     /**
      * ⭐ Back on the home screen while a download or render runs, and the notification's Exit (a tester, 2026-12-01:
      * "pressing back just exits the app … I was downloading WAN and it got nuked"). Back used to finish the activity,
-     * which cleared the view model and cancelled its download. Now, busy, it asks: Keep running sends the task to the
-     * background (the activity and its jobs live on under the keep-alive), Stop and exit ends everything. Idle, Back
-     * leaves as before.
+     * which cleared the view model and cancelled its download. Now, busy, Back goes to the background like Home, with
+     * no question (the user, 2026-12-02: "it will run in background with notif anyway"): the activity and its jobs
+     * live on under the keep-alive. Idle, Back leaves as before. Only the notification's Exit asks, when busy:
+     * Keep running, or Stop and exit.
      *
      * ⚠ Composed BEFORE the screen, so its Back callback is registered first and every sheet, dialog and drawer
      * handler composed after it wins over it.
@@ -294,7 +295,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun ExitGuard(vm: HarnessViewModel) {
         var asking by remember { mutableStateOf(false) }
-        BackHandler(enabled = vm.working) { asking = true }
+        BackHandler(enabled = vm.working) { moveTaskToBack(true) }
         val request = exitRequest.intValue
         androidx.compose.runtime.LaunchedEffect(request) {
             if (request == 0) return@LaunchedEffect
