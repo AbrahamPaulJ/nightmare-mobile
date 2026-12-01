@@ -29,6 +29,20 @@ Stable Diffusion on the Qualcomm Hexagon NPU
     latent_blend) exposed over HTTP, with conditionings and latents held
     server side behind handles.
 
+    The adapted source is published in backend/ under the same licence
+    (CC BY-NC 4.0). It was forked on 2026-09-07 from local-dream's
+    app/src/main/cpp at v2.8.1 plus uncommitted local work; src/DitEngine.h
+    and src/PipelineDit.hpp were later taken from v3.0.0-alpha.2 to alpha.4,
+    and src/PipelineSdxlMnn.hpp from alpha.2. backend-patches/ records most
+    of the changes as individual patches. Further modifications include
+    npuforge's SDXL and SD 1.5 template contracts (LoRA, ControlNet,
+    IP-Adapter and inpaint as graph inputs), video and audio endpoints for
+    the DiT engine, extra samplers and schedules, request validation and a
+    per-launch token, and a Unix socket listener. backend/SampleApp.patch
+    is local-dream's patch to Qualcomm's QNN SampleApp sources, adapted to
+    QAIRT 2.49; it is applied at build time to sources fetched from the
+    QAIRT SDK, which are not included here.
+
 LocalDream
     https://github.com/AbrahamPaulJ/dreamui
     A consumer application built on the same backend.
@@ -48,6 +62,31 @@ Qualcomm AI Runtime (QAIRT / QNN)
     Not in the APK either: the app downloads QAIRT 2.51's runtime libraries for
     the phone's own NPU, unchanged, from
     https://huggingface.co/AbrahamPJ/nightmare-qnn-251.
+    The backend and libnmqnn.so are compiled against QAIRT 2.49.0.260730's
+    QNN headers and QNN SampleApp sources (Qualcomm, "Confidential and
+    Proprietary" in their headers, under the SDK's licence). Those files
+    are fetched from Qualcomm's download server at build time
+    (backend/fetch_qairt.py) and never committed; the compiled SampleApp
+    code is linked into libstable_diffusion_core.so.
+
+C++ backend dependencies (linked into libstable_diffusion_core.so)
+    Fetched at build time at the commits pinned in backend/deps.lock; not
+    included in this repository.
+    cpp-httplib, yhirose, https://github.com/yhirose/cpp-httplib, MIT.
+    JSON for Modern C++, Niels Lohmann, https://github.com/nlohmann/json, MIT.
+    stb, Sean Barrett, https://github.com/nothings/stb, MIT or public domain.
+    xtensor, xtl, xsimd, xtensor-blas, Johan Mabille, Sylvain Corlay,
+        Wolf Vollprecht and QuantStack, https://github.com/xtensor-stack,
+        BSD-3-Clause.
+    Zstandard, Meta Platforms, https://github.com/facebook/zstd,
+        BSD-3-Clause (dual licensed with GPL-2.0; used under BSD).
+    tokenizers-cpp, MLC AI, xororz's fork,
+        https://github.com/xororz/tokenizers-cpp, Apache 2.0, with a two
+        line patch for newer Rust compilers (backend/patches/). It builds
+        Hugging Face tokenizers 0.21.1 (Apache 2.0) and the crates in its
+        Cargo.lock (MIT or Apache 2.0), msgpack-c (Boost Software License
+        1.0) and sentencepiece (Google, Apache 2.0).
+    MNN, below.
 
 QuickJS
     Fabrice Bellard and Charlie Gordon
@@ -58,7 +97,8 @@ QuickJS
 MNN
     Alibaba
     https://github.com/alibaba/MNN
-    Apache 2.0. Used for CPU and GPU model execution paths.
+    Apache 2.0. Used for CPU and GPU model execution paths. Built from
+    source (3.2.1, commit 3db3cc9) into the backend; fetched at build time.
 
 ONNX Runtime
     Microsoft

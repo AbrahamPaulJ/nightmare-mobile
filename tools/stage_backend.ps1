@@ -1,7 +1,7 @@
 # Stage the built backend (and the DiT skels) into the app. The QNN runtime is NOT staged any more.
 #
 # Both destinations are GITIGNORED and must stay that way: the executable is
-# built from backend-src/ (CC BY-NC lineage) and the QNN libs come from the
+# build output of backend/ (its source is committed) and the QNN libs come from the
 # QAIRT SDK (its own redistribution restrictions). This script is how they get
 # into a build; nothing else should copy them.
 #
@@ -13,7 +13,12 @@
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$built = Join-Path $root "backend-src\build\android"
+# The published source is backend/ (built by backend/build.sh, which also stages the executable);
+# a local backend-src/ build is used only when backend/ has not been built.
+$built = Join-Path $root "backend\build\android"
+if (-not (Test-Path (Join-Path $built "bin\arm64-v8a\libstable_diffusion_core.so"))) {
+    $built = Join-Path $root "backend-src\build\android"
+}
 $jni = Join-Path $root "app\src\main\jniLibs\arm64-v8a"
 $assets = Join-Path $root "app\src\main\assets\qnnlibs"
 

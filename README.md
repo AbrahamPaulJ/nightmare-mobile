@@ -44,8 +44,8 @@ touch. No server, no account, no cloud.
 ## What we built
 
 The app started from Local Dream's NPU server (SD 1.5 and SDXL) and its early DiT engine (FLUX.2 Klein and
-Z-Image). The rest is Nightmare's own work, and every engine change is public in
-[`backend-patches/`](backend-patches/):
+Z-Image). The rest is Nightmare's own work: the server's source is in [`backend/`](backend/), and every engine change
+is public in [`backend-patches/`](backend-patches/):
 
 - **Most of the models, brought to the phone here**: Qwen Image 2.1, Krea 2, Anima, MOSS-Image, Iris, Ideogram 4,
   FLUX.3 Klein, Fibo 2.0 Edit and Dev, FLUX.1 dev and MiniMax H3 Image, and all of the video: Wan 2.2 5B and 14B, motion transfer (Wan 2.2
@@ -96,11 +96,11 @@ and helper, with its authors and licence: **[credits](https://abrahampaulj.githu
 
 ## Building it
 
-JDK 17 and Android SDK 35: `gradlew assembleDebug`. The NPU backend is a native binary that is not in
-this repository; without it the app builds and the canvas works, but nothing renders. The QNN runtime
-is not in the APK: the app downloads the one for the phone's NPU (QAIRT 2.51, about 28 MB) once, with
-the first model, and keeps it through updates. Prompt translation needs Foxlet built once: `tools/build_foxlet.sh` (Git Bash)
-clones and builds it and copies the AAR into `app/libs/`.
+Everything needed for an APK that renders is here or fetched at a pinned version: the C++ inference server is in
+[`backend/`](backend/) and `bash backend/build.sh` builds it (Android NDK 27.2, Rust, CMake; it fetches its vendor
+sources and about 3 MB of Qualcomm's QAIRT 2.49 headers). The QNN runtime and the DiT engine are not in the APK:
+the app downloads them for the phone's NPU at first use. Step by step for Linux, WSL and Windows:
+**[docs/BUILDING.md](docs/BUILDING.md)**.
 
 ## Licence
 

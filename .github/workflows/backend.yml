@@ -1,0 +1,80 @@
+# Builds the C++ backend (libstable_diffusion_core.so) from backend/ on a clean Linux runner, the way
+# docs/BUILDING.md describes it: vendor sources at their pinned commits (backend/deps.lock), the QAIRT
+# 2.49 headers and SampleApp fetched from Qualcomm and checked against backend/qairt-*.sha256, NDK
+# 27.2.12479018. The executable is uploaded as an artifact; it is not published anywhere else.
+name: backend
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NDK_VERSION: "27.2.12479018"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build patch
+          rustup target add aarch64-linux-android
+          cmake --version | head -1; ninja --version; cargo --version; python3 --version
+
+      - name: Install NDK ${{ env.NDK_VERSION }}
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      # The fetched sources only change when deps.lock or the QAIRT list does.
+      - name: Cache vendor sources
+        uses: actions/cache@v4
+        with:
+          path: backend/3rdparty
+          key: backend-3rdparty-${{ hashFiles('backend/deps.lock', 'backend/qairt-*.sha256', 'backend/patches/**') }}
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ hashFiles('backend/deps.lock') }}
+
+      - name: Build
+        run: bash backend/build.sh --no-stage
+
+      - name: Summary
+        run: |
+          SO=backend/build/android/bin/arm64-v8a/libstable_diffusion_core.so
+          {
+            echo "## libstable_diffusion_core.so"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| bytes | $(stat -c%s "$SO") |"
+            echo "| sha256 | \`$(sha256sum "$SO" | cut -d' ' -f1)\` |"
+            echo "| NDK | $NDK_VERSION |"
+            echo "| commit | \`$GITHUB_SHA\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libstable_diffusion_core
+          path: backend/build/android/bin/arm64-v8a/libstable_diffusion_core.so
+          if-no-files-found: error

@@ -29,9 +29,14 @@ models/
 # it would leave a green suite on a clean clone with the regression unguarded.
 !app/src/test/resources/*.zip
 
-# ⚠ The forked C++ backend is NC-licensed and must never be published.
-# Mirror edits into backend-patches/ instead -- that patch is the only record.
+# The forked C++ backend is published under backend/ (the user's decision, 2026-12-01:
+# CC BY-NC 4.0 permits non-commercial adapted source with attribution, see NOTICE).
+# backend-src/ is the older LOCAL working copy that backend/ was cut from; it stays out.
 backend-src/
+# backend/'s vendor sources and QAIRT parts are FETCHED at pinned versions
+# (backend/fetch_deps.sh, backend/fetch_qairt.py), never committed. backend/build/ is
+# covered by `build/` above.
+backend/3rdparty/
 
 # Personal Claude Code config -- references the private ../LocalDream tree
 .claude/settings.local.json
@@ -49,8 +54,8 @@ claude-yolo.bat
 .kotlin/
 
 # ⚠⚠ NEVER COMMIT THESE. Both are redistribution hazards, not just big files:
-#   - libstable_diffusion_core.so is built from backend-src/, which descends
-#     from CC BY-NC `local-dream`.
+#   - libstable_diffusion_core.so is BUILD OUTPUT of backend/ (backend/build.sh
+#     stages it); the source is committed, the binary is not.
 #   - the QNN runtime libs come from the QAIRT SDK, which has its own
 #     redistribution restrictions.
 # They are BUILD OUTPUT staged into the app by tools/stage_backend.ps1, and the
@@ -104,6 +109,8 @@ docs/DEVICES.md
 # ⚠ `models/` (line ~23, for model binaries) also matches the guide's models/ PAGES,
 # and git cannot re-include a file whose parent directory is excluded.
 !/guide/pages/models/
+# ⭐ The build guide is public too: how to get a working APK from a clean clone.
+!/docs/BUILDING.md
 # MkDocs build output, from `mkdocs build -f guide/mkdocs.yml` (site_dir: ../site).
 /site/
 

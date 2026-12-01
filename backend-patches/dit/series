@@ -1,0 +1,91 @@
+# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-npufail105, ABI 111)
+# is xororz/local-dream v3.0.0-alpha.4 with these patches applied in this order by
+# .github/workflows/dit-engine.yml (CI run 46192423995, hexagon_tag v0.7, NDK 29.0.14206865,
+# skels "v69 v73 v75"). Pass them as the workflow's `patch` input:
+#
+#   gh workflow run dit-engine.yml -f local_dream_ref=v3.0.0-alpha.4 -f skels="v69 v73 v75" \
+#     -f patch="$(grep -v '^#' backend-patches/dit/series | tr '\n' ' ')"
+#
+# The skels in the APK (assets/ditlibs, tools/fetch_prebuilt_assets.sh) are that build plus
+# 106-hexagon-cpy-dma-row-stride.ggml.patch, which changes only the DSP side; the v85 skel is built
+# with hexagon_tag v0.8 (Hexagon SDK 6.7). Patches named spike-* are diagnostics and never shipped.
+backend-patches/dit/003-lora-on-alpha3-abi105.patch
+backend-patches/dit/006-max-vram-env.patch
+backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
+backend-patches/dit/008-anima-fused-ops.sdcpp.patch
+backend-patches/dit/009-wan-fused-ops.sdcpp.patch
+backend-patches/dit/010-wan-te-unpadded.sdcpp.patch
+backend-patches/dit/012-hexagon-conv2d-batch.ggml.patch
+backend-patches/dit/013-wan22-t2v-one-timestep.sdcpp.patch
+backend-patches/dit/016-wan22-i2v-split-modulation.sdcpp.patch
+backend-patches/dit/017-video-abi106.patch
+backend-patches/dit/018-vae-temporal-tile-cut.sdcpp.patch
+backend-patches/dit/019-wan22-fun-control.sdcpp.patch
+backend-patches/dit/020-video-abi107-fun-control.patch
+backend-patches/dit/021-ref-max-pixels-env.patch
+backend-patches/dit/022-iris-3b.sdcpp.patch
+backend-patches/dit/024-taehv-chunked-encode.sdcpp.patch
+backend-patches/dit/025-zimage-htp-out-scale.sdcpp.patch
+backend-patches/dit/027-lokr-factored-forward.sdcpp.patch
+backend-patches/dit/028-moss-image.sdcpp.patch
+backend-patches/dit/029-ideogram4-fused-rope.sdcpp.patch
+backend-patches/dit/030-hexagon-hmx-selftest.ggml.patch
+backend-patches/dit/031-hexagon-concat-contig.ggml.patch
+backend-patches/dit/032-dit-scheduler-abi108.patch
+backend-patches/dit/034-hexagon-v69-skel.ggml.patch
+backend-patches/dit/035-moss-fused-rope.sdcpp.patch
+backend-patches/dit/036-hexagon-cpy-strided-hvx.ggml.patch
+backend-patches/dit/037-iris-fused-rope.sdcpp.patch
+backend-patches/dit/038-wan-patch-embed-matmul.sdcpp.patch
+backend-patches/dit/039-hexagon-fa-prefetch-early.ggml.patch
+backend-patches/dit/040-hexagon-fa-softmax-cubic-exp.ggml.patch
+backend-patches/dit/042-flux3-klein.sdcpp.patch
+backend-patches/dit/043-flux3-fused-rope.sdcpp.patch
+backend-patches/dit/044-wan-a14b-moe-env.patch
+backend-patches/dit/045-flux3-htp-matmul-scale.sdcpp.patch
+backend-patches/dit/046-wan-token-chunked-activations.sdcpp.patch
+backend-patches/dit/047-moss-image-edit-refs.sdcpp.patch
+backend-patches/dit/048-dit-ref-preset-per-model.patch
+backend-patches/dit/049-wan-high-noise-lora-prefix.sdcpp.patch
+backend-patches/dit/050-segment-weight-preload.sdcpp.patch
+backend-patches/dit/052-taehv-encode-small-chunks.sdcpp.patch
+backend-patches/dit/053-vae-tiles-never-seam.sdcpp.patch
+backend-patches/dit/055-flux3-graph-cut.sdcpp.patch
+backend-patches/dit/056-fibo2-edit.sdcpp.patch
+backend-patches/dit/057-fibo2-htp.sdcpp.patch
+backend-patches/dit/060-graph-cut-use-counts.sdcpp.patch
+backend-patches/dit/061-hexagon-repack-threaded.ggml.patch
+backend-patches/dit/062-loader-pread-chunks.sdcpp.patch
+backend-patches/dit/063-hexagon-qknorm-rope-blocks.ggml.patch
+backend-patches/dit/065-hexagon-qknorm-rope-l2fetch.ggml.patch
+backend-patches/dit/051-hexagon-buffer-cpy-tensor.ggml.patch
+backend-patches/dit/064-cache-buffer-reuse.sdcpp.patch
+backend-patches/dit/068-wan-lora-expert-prefix.patch
+backend-patches/dit/069-hexagon-binary-wide-rows.ggml.patch
+backend-patches/dit/070-minimax-h3-audio-vae-on-te-backend.sdcpp.patch
+backend-patches/dit/071-minimax-h3-fused-partial-rope.sdcpp.patch
+backend-patches/dit/072-minimax-h3-curve-knots.sdcpp.patch
+backend-patches/dit/073-minimax-h3-htp-matmul-scale.sdcpp.patch
+backend-patches/dit/074-minimax-h3-vae-fused-rope.sdcpp.patch
+backend-patches/dit/075-minimax-h3-vae-flash-attn.sdcpp.patch
+backend-patches/dit/076-minimax-h3-clipproj.sdcpp.patch
+backend-patches/dit/078-h3-audio-abi110.patch
+backend-patches/dit/079-minimax-h3-vae-encode-one-frame.sdcpp.patch
+backend-patches/dit/086-esrgan-upscale-abi111.patch
+backend-patches/dit/087-esrgan-pixel-unshuffle.sdcpp.patch
+backend-patches/dit/088-hexagon-cpy-interleave2.ggml.patch
+backend-patches/dit/089-loader-poll-1ms.sdcpp.patch
+backend-patches/dit/091-hexagon-cpy-interleave2-4d.ggml.patch
+backend-patches/dit/098-hexagon-v69-stacks.ggml.patch
+backend-patches/dit/092-flux1-env.patch
+backend-patches/dit/093-moss-lora-fused-qkv.sdcpp.patch
+backend-patches/dit/094-lowres-spectrum-spike.sdcpp.patch
+backend-patches/dit/095-keep-runners-spike.sdcpp.patch
+backend-patches/dit/097-schedules-lq-beta57-radiance.sdcpp.patch
+backend-patches/dit/099-zimage-opencl-out-scale.sdcpp.patch
+backend-patches/dit/100-minimax-h3-image.sdcpp.patch
+backend-patches/dit/101-attn-v-cast-strided.sdcpp.patch
+backend-patches/dit/103-flux1-schedule-seq-len.sdcpp.patch
+backend-patches/dit/102-h3-image-spectral-sampler.sdcpp.patch
+backend-patches/dit/104-h3-spectral-request.patch
+backend-patches/dit/105-hexagon-npu-failures.ggml.patch

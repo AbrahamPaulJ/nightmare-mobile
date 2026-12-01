@@ -1,0 +1,19 @@
+# Vendor sources the backend is built from, fetched by backend/fetch_deps.sh into backend/3rdparty/.
+# Nothing here is committed to this repository: each is cloned from its own public repository at the
+# exact commit below. These are the commits local-dream v2.8.1 to v3.0.0-alpha.2 pin as git
+# submodules of app/src/main/cpp/3rdparty (the tree this backend was forked from).
+#
+# name           commit                                    licence                     url
+MNN              3db3cc904dfea55286972b472b040ad5525aa083  Apache-2.0                  https://github.com/alibaba/MNN.git
+cpp-httplib      787a34ad7f01f20922a237d5142aae469828be72  MIT                         https://github.com/yhirose/cpp-httplib.git
+json             34665ae6485651766f1bdca23787dc6b3c9bdb84  MIT                         https://github.com/nlohmann/json.git
+stb              f0569113c93ad095470c54bf34a17b36646bbbb5  MIT-or-public-domain        https://github.com/nothings/stb.git
+xtensor          47886141576e34f0354a8481151b9f359f4b8c80  BSD-3-Clause                https://github.com/xtensor-stack/xtensor.git
+xtl              d11fb6b5f4c417025124ed2c62175284846a1914  BSD-3-Clause                https://github.com/xtensor-stack/xtl.git
+xsimd            fb250213fd8c2db857fa0db05eea9b09fb1fe764  BSD-3-Clause                https://github.com/xtensor-stack/xsimd.git
+xtensor-blas     5dcbab5f41636a678a9ec715a058fbe6501aba77  BSD-3-Clause                https://github.com/xtensor-stack/xtensor-blas.git
+zstd             f9938c217da17ec3e9dcd2a2d99c5cf39536aeb9  BSD-3-Clause-or-GPL-2.0     https://github.com/facebook/zstd.git
+# tokenizers-cpp brings its own submodules (msgpack-c cpp-6.1.0, BSL-1.0; sentencepiece, Apache-2.0) at the
+# commits it pins, and patches/tokenizers-cpp-rustc.patch is applied on top (two lines, for rustc 1.8x).
+# Its Rust half pulls HF tokenizers 0.21.1 (Apache-2.0) and the rest of rust/Cargo.lock from crates.io.
+tokenizers-cpp   1dbea2476a5bd36a1c4bd53485cca7d05668ff06  Apache-2.0                  https://github.com/xororz/tokenizers-cpp.git
