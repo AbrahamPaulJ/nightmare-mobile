@@ -120,6 +120,9 @@ class DitMemoryPlanCasesTest {
         Case("audit 2026-11-30 step 2, fp16 MOSS import 16 GB", 79, gb16, 9 * gb, "moss_image", 1024, 1024,
             importBytes = 10_200_000_000L, expect = "budget=4 disk", why = "a 10.2 GB DiT whole on 9 GB free"),
         Case("audit 2026-11-30 step 2, Krea 16 GB unchanged", 79, gb16, 9_500_000_000L, "krea2_turbo", 1024, 1024, expect = "whole"),
+        Case("audit 2026-11-30 §4.2, S25 1.6.359", 79, gb12, 6_700_000_000L, "flux2_klein_9b", 768, 1024, pictures = 2,
+            expect = "budget=4 disk", why = "the 9B edit with a reference at 4 GiB rendered in 167 s, 2.56 GB free at the " +
+                "lowest; whole, its img2img was killed by lmkd 18 s in (6.0 GB free at launch)"),
     )
 
     private fun planOf(c: Case): DitMemoryPlan.Plan {

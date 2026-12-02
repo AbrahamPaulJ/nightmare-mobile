@@ -207,6 +207,9 @@ object DitMemoryPlan {
      * free, the same); 2.75 GiB, 138 s; 4 GiB, 127 s, and it completed from 2.1 GB free. 512x512 with a
      * reference renders unbudgeted in 20 s, so it keeps full speed, as does text to image.
      * ⚠ Not an engine regression: the DiT (3,882 MB) and the compute (1,460 MB) match `docs/DIT.md` §9.
+     * ⭐ Klein 9B too (the budget audit's §4 item 2 guessed its edits fail at 4 GiB, as a 9B import's text to image had):
+     * on the S25, 768x1024 with a reference at 4 GiB `all=disk` rendered clean in 167 s, 2.56 GB free at the lowest; whole,
+     * its image to image was killed by lmkd 18 s in from 6.0 GB free (2026-12-02).
      */
     // ⚠ Not below v79: a chip there already runs every DiT at its own smaller budget ([lowArchDitBudget]: 2.75, Klein 9B
     // 2.25, v73 0.75 less, under the ~3.1 GB map), and a key budget would override it with this larger one.
