@@ -281,7 +281,10 @@ class TextEncoder {
 
   ProcessedPrompt processWeightedPrompt(const std::string &prompt_text,
                                         int max_len = 77) {
-    if (sdxl_ && max_len > 77 && max_len % 77 == 0)
+    // nightmare (062): SD 1.5 too -- npuforge's `231_masked.patch` UNet reads
+    // the same three 77-token chunks as its SDXL `231_masked_v1` (the second
+    // encoder's half stays empty: token_emb_2_ is not loaded for SD 1.5).
+    if (max_len > 77 && max_len % 77 == 0)
       return processChunkedPrompt(prompt_text, max_len);
     ProcessedPrompt result;
 

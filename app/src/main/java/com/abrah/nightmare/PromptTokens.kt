@@ -202,7 +202,7 @@ object PromptTokens {
     private fun budgetOf(consumer: Node): Budget? = when {
         consumer.type == "nd.sample" -> Budget.CLIP_RAW
         consumer.type in IMAGE_SAMPLER_TYPES ->
-            ModelCatalog.byId(consumer.params["model"].orEmpty())?.let(::specBudget)
+            ModelCatalog.byId(consumer.params["model"].orEmpty())?.let { specBudget(it, consumer) }
                 ?: when {
                     consumer.type.startsWith("anima.") || consumer.type.startsWith("animadit.") -> Budget.ANIMA
                     consumer.type.startsWith("sdxl.") || consumer.type.startsWith("sd15.") -> Budget.CLIP
@@ -211,12 +211,20 @@ object PromptTokens {
         else -> null
     }
 
-    private fun specBudget(spec: ModelSpec): Budget? =
+    private fun specBudget(spec: ModelSpec, sampler: Node? = null): Budget? =
         when {
+            // ⭐ The 231-token SD 1.5 graph is the 512² one only ([ModelSpec.longPromptPatch]).
+            spec.longPromptPatch != null && sampler != null && !atBase(sampler) -> familyBudget(spec.family)
             spec.promptTokens >= Budget.CLIP_LONG_6.max -> Budget.CLIP_LONG_6
             spec.promptTokens > 77 -> Budget.CLIP_LONG
             else -> familyBudget(spec.family)
         }
+
+    private fun atBase(n: Node): Boolean {
+        val w = n.params["width"]?.toIntOrNull() ?: return true
+        val h = n.params["height"]?.toIntOrNull() ?: return true
+        return Res(w, h) == ModelCatalog.SD15_NPU_RES
+    }
 
     /**
      * ⚠ Null for the DiT families: they read the prompt WHOLE through a Qwen3

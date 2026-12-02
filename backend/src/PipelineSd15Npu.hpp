@@ -2,6 +2,7 @@
 #define PIPELINESD15NPU_HPP
 
 #include <MNN/Interpreter.hpp>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -28,7 +29,18 @@ class PipelineSd15Npu : public PipelineQnn {
         unet_path_(std::move(unet_path)),
         vae_decoder_path_(std::move(vae_decoder_path)),
         vae_encoder_path_(std::move(vae_encoder_path)),
-        patch_path_(std::move(patch_path)) {}
+        patch_path_(std::move(patch_path)),
+        long_seq_(readLongSeq(model_dir, patch_path_)) {
+    if (long_seq_)
+      QNN_INFO("SD 1.5 masked long-prompt UNet: %d tokens (%d chunks)",
+               long_seq_, long_seq_ / 77);
+  }
+
+  // nightmare (062): N for npuforge's masked N-token SD 1.5 UNet, else 77.
+  // Launched with `--patch <N>_masked.patch` (a plain export's 77-token unet.bin
+  // plus that patch), or a unet.bin that is itself the graph: `qnn_context.txt`
+  // = `<N>_masked_v1`, as SDXL marks it. Every buffer is sized from this.
+  int textSeqLen() const override { return long_seq_ ? long_seq_ : 77; }
 
   ~PipelineSd15Npu() override {
     if (clip_session_) clip_interpreter_->releaseSession(clip_session_);
@@ -169,6 +181,33 @@ class PipelineSd15Npu : public PipelineQnn {
                   bool need_positive, Conditioning &cond) override {
     if (!clip_interpreter_ || !clip_session_)
       throw std::runtime_error("MNN CLIP missing");
+    if (long_seq_) {
+      // One CLIP run per chunk the prompt reaches (ids[77c] is BOS); the
+      // others stay zero, which is what chunkMask reads.
+      auto input =
+          clip_interpreter_->getSessionInput(clip_session_, "input_embedding");
+      auto run_chunked = [&](const std::vector<float> &emb, const int *ids,
+                             float *dst) {
+        const size_t chunk = 77 * (size_t)text_embedding_size;
+        std::fill(dst, dst + (size_t)long_seq_ * text_embedding_size, 0.0f);
+        for (int c = 0; c < long_seq_ / 77; c++) {
+          if (ids[77 * c] != 49406) continue;
+          memcpy(input->host<float>(), emb.data() + c * chunk,
+                 chunk * sizeof(float));
+          clip_interpreter_->runSession(clip_session_);
+          auto out = clip_interpreter_->getSessionOutput(clip_session_,
+                                                         "last_hidden_state");
+          memcpy(dst + c * chunk, out->host<float>(), chunk * sizeof(float));
+        }
+      };
+      if (need_negative)
+        run_chunked(prompts.negative_embeddings, prompts.ids.data(),
+                    cond.negHidden());
+      if (need_positive)
+        run_chunked(prompts.positive_embeddings,
+                    prompts.ids.data() + long_seq_, cond.posHidden());
+      return;
+    }
 
     auto input =
         clip_interpreter_->getSessionInput(clip_session_, "input_embedding");
@@ -252,6 +291,26 @@ class PipelineSd15Npu : public PipelineQnn {
       throw std::invalid_argument(
           "'ip_dir': this model has no IP-Adapter inputs");
 
+    if (long_seq_) {
+      // The uncond side is the negative prompt's chunks alone: an empty one
+      // is mask [1,0,0], as npuforge measured it.
+      if (!skip_uncond) {
+        std::vector<float> neg_mask = chunkMask(cond.negHidden());
+        if (StatusCode::SUCCESS != unet_->executeUnetGraphsMasked(
+                                       latents_in, ts, cond.negHidden(),
+                                       long_seq_, neg_mask.data(), out_batch2))
+          throw std::runtime_error("QNN UNET (masked) exec failed (uncond)");
+      }
+      std::vector<float> pos_mask = chunkMask(cond.posHidden());
+      if (StatusCode::SUCCESS !=
+          unet_->executeUnetGraphsMasked(latents_in + single_latent_size, ts,
+                                         cond.posHidden(), long_seq_,
+                                         pos_mask.data(),
+                                         out_batch2 + single_latent_size))
+        throw std::runtime_error("QNN UNET (masked) exec failed (cond)");
+      return;
+    }
+
     if (!skip_uncond) {
       bindIp(ip_neg_, 0);
       if (StatusCode::SUCCESS !=
@@ -283,6 +342,42 @@ class PipelineSd15Npu : public PipelineQnn {
   const std::string vae_decoder_path_;
   const std::string vae_encoder_path_;
   const std::string patch_path_;
+  const int long_seq_;
+
+  // 1 over every row of a chunk the prompt used, 0 over an unused (all-zero)
+  // one. From the hidden state, so a conditioning restored from the prompt
+  // cache or an /encode_text handle gets the right mask (SDXL's rule).
+  std::vector<float> chunkMask(const float *hidden) const {
+    const size_t chunk = 77 * (size_t)text_embedding_size;
+    std::vector<float> mask(long_seq_, 0.0f);
+    for (int c = 0; c < long_seq_ / 77; c++) {
+      bool any = false;
+      for (size_t i = 0; i < chunk && !any; i++)
+        any = hidden[c * chunk + i] != 0.0f;
+      if (any) std::fill(mask.begin() + 77 * c, mask.begin() + 77 * (c + 1), 1.0f);
+    }
+    return mask;
+  }
+
+  // `<N>_masked*.patch` by its file name, else a `<N>_masked_v1` first line in
+  // qnn_context.txt; N a multiple of 77 above 77. 0 = the 77-token graph.
+  static int readLongSeq(const std::string &model_dir,
+                         const std::string &patch_path) {
+    auto parse = [](const std::string &s) {
+      const size_t at = s.find("_masked");
+      if (at == std::string::npos) return 0;
+      size_t b = at;
+      while (b > 0 && s[b - 1] >= '0' && s[b - 1] <= '9') b--;
+      const int n = b < at ? std::atoi(s.substr(b, at - b).c_str()) : 0;
+      return n > 77 && n % 77 == 0 ? n : 0;
+    };
+    if (!patch_path.empty())
+      return parse(std::filesystem::path(patch_path).filename().string());
+    std::ifstream f(std::filesystem::path(model_dir) / "qnn_context.txt");
+    std::string line;
+    if (!f || !std::getline(f, line)) return 0;
+    return line.find("_masked_v1") == std::string::npos ? 0 : parse(line);
+  }
 
   MNN::Interpreter *clip_interpreter_ = nullptr;
   MNN::Session *clip_session_ = nullptr;

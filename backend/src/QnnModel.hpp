@@ -546,6 +546,45 @@ class QnnModel : public QnnSampleApp {
     return StatusCode::SUCCESS;
   }
 
+  // nightmare (062): npuforge's masked SD 1.5 UNet (`231_masked.patch` applied
+  // to a plain export's unet.bin): sample [1,4,H,W], timestamp, text_embedding
+  // [1,seq,768] (77-token CLIP chunks, unused ones zero), encoder_attention_mask
+  // [1,seq] (1 over a used chunk) -> output. Bound BY NAME like the SDXL one:
+  // a mask left at zero masks every chunk and the picture ignores the prompt
+  // with no error at all.
+  StatusCode executeUnetGraphsMasked(float *sample, int timestep,
+                                     float *text_embedding, int seq_len,
+                                     float *mask, float *out_sample) {
+    if (!ensureIoTensors()) return StatusCode::FAILURE;
+    auto graphInfo = (*m_graphsInfo)[0];
+    const size_t latent_elems = 4 * (size_t)sample_width * sample_height;
+    const float ts_f = static_cast<float>(timestep);
+    if (!writeNamedInput(graphInfo, "timestamp", &ts_f, 1) ||
+        !writeNamedInput(graphInfo, "sample", sample, latent_elems) ||
+        !writeNamedInput(graphInfo, "text_embedding", text_embedding,
+                         (size_t)seq_len * text_embedding_size) ||
+        !writeNamedInput(graphInfo, "encoder_attention_mask", mask, seq_len))
+      return StatusCode::FAILURE;
+    if (graphInfo.numInputTensors > 4 && !writeExtraInputs(graphInfo, 0, true))
+      return StatusCode::FAILURE;
+    if (!runGraph(graphInfo, "sd15 masked unet")) return StatusCode::FAILURE;
+    Qnn_Tensor_t *o =
+        findTensor(outputs, graphInfo.numOutputTensors, "output");
+    if (!o) o = &outputs[0];
+    if (QNN_TENSOR_GET_DATA_TYPE(*o) == QNN_DATATYPE_FLOAT_32 &&
+        tensorElems(*o) == latent_elems) {
+      memcpy(out_sample, QNN_TENSOR_GET_CLIENT_BUF(*o).data,
+             latent_elems * sizeof(float));
+    } else if (tensorElems(*o) != latent_elems ||
+               qnn::tools::iotensor::StatusCode::SUCCESS !=
+                   m_ioTensor.convertToFloatInto(out_sample, o)) {
+      QNN_ERROR("sd15 masked unet: cannot read output (type 0x%x)",
+                (unsigned)QNN_TENSOR_GET_DATA_TYPE(*o));
+      return StatusCode::FAILURE;
+    }
+    return StatusCode::SUCCESS;
+  }
+
   StatusCode executeUnetGraphsSDXL(float *sample, int timestep,
                                    float *encoder_hidden_states,
                                    float *text_embeds, float *time_ids,
@@ -843,7 +882,7 @@ class QnnModel : public QnnSampleApp {
   static bool isSdxlStandardInput(const char *nm) {
     static const char *kStd[] = {"sample", "timestamp", "encoder_hidden_states",
                                  "encoder_attention_mask", "text_embeds",
-                                 "time_ids"};
+                                 "time_ids", "text_embedding"};
     for (const char *s : kStd)
       if (std::strcmp(nm, s) == 0) return true;
     return false;

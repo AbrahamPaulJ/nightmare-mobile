@@ -654,4 +654,56 @@ class CustomModelsTest {
         onDisk("pc", ModelCatalog.SDXL_REQUIRED)
         assertEquals(77, CustomModels.scan(ctx).single().promptTokens)
     }
+
+    /** ⭐ npuforge 1.0.13: a plain SD 1.5 export carrying the masked 231-token UNet as a patch (backend 062). */
+    private fun sd15WithLongPatch(patch: Boolean = true) {
+        onDisk("forge", ModelCatalog.SD15_REQUIRED)
+        File(root(), "forge/swap_features.json").writeText(
+            """{"schema":2,"kind":"plain","text_tokens":77,"size":512,""" +
+                """"long_prompt":{"text_tokens":231,"chunk":77,"patch":"231_masked.patch","mask":"encoder_attention_mask"}}""",
+        )
+        if (patch) File(root(), "forge/231_masked.patch").writeText("x")
+    }
+
+    @Test fun anSd15ExportWithTheLongPatchReads231AndLaunchesIt() {
+        sd15WithLongPatch()
+        val spec = CustomModels.scan(ctx).single()
+        assertEquals(231, spec.promptTokens)
+        assertEquals("231_masked.patch", spec.longPromptPatch)
+        // The base 512² takes the patch; it is never a size of its own.
+        assertEquals("231_masked.patch", spec.patchFor(ctx, ModelCatalog.SD15_NPU_RES)?.name)
+        assertEquals(null, spec.missingPatch(ctx, ModelCatalog.SD15_NPU_RES))
+        assertEquals(listOf(ModelCatalog.SD15_NPU_RES), spec.availableResolutions(ctx))
+    }
+
+    @Test fun anSd15ExportWhoseLongPatchIsGoneStaysAt77() {
+        sd15WithLongPatch(patch = false)
+        val spec = CustomModels.scan(ctx).single()
+        assertEquals(77, spec.promptTokens)
+        assertEquals(null, spec.longPromptPatch)
+        assertEquals(null, spec.patchFor(ctx, ModelCatalog.SD15_NPU_RES))
+    }
+
+    /** The counter follows the graph the size launches: 231 at 512², 77 at a size patch. */
+    @Test fun theCounterSays231OnlyAtTheBaseSize() {
+        sd15WithLongPatch()
+        CustomModels.scan(ctx)
+        fun budget(w: Int, h: Int) = PromptTokens.budgetFor(
+            Graph(listOf(
+                Node("p", "core.prompt"),
+                Node("s", "sd15.sample", params = mapOf("model" to "forge", "width" to "$w", "height" to "$h"),
+                    inputs = sources("prompt" to "p")),
+            )),
+            "p",
+        )
+        assertEquals(PromptTokens.Budget.CLIP_LONG, budget(512, 512))
+        assertEquals(PromptTokens.Budget.CLIP, budget(512, 768))
+    }
+
+    @Test fun anSd15ExportsOtherSizeKeepsItsOwnPatch() {
+        sd15WithLongPatch()
+        File(root(), "forge/512x768.patch").writeText("y")
+        val spec = CustomModels.scan(ctx).single()
+        assertEquals("512x768.patch", spec.patchFor(ctx, Res(512, 768))?.name)
+    }
 }

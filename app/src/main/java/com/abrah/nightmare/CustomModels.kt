@@ -418,6 +418,7 @@ object CustomModels {
      * imports take — the counter read 77 on every one until 1.6.077.
      */
     private fun longIf(dir: File, spec: ModelSpec): ModelSpec {
+        if (spec.family == Family.SD15) return longPatchIf(dir, spec)
         if (spec.family != Family.SDXL && spec.family != Family.SDXL_SWAP) return spec
         // ⭐ SDXL MNN: up to three chunks of 77, the context following the prompt (`backend-patches/048`, TG #7227).
         if (isSdxlMnn(dir)) return spec.copy(promptTokens = SDXL_MNN_TOKENS)
@@ -426,6 +427,23 @@ object CustomModels {
         }.getOrNull() ?: return spec
         return if (n > 77 && n % 77 == 0) spec.copy(promptTokens = n) else spec
     }
+
+    /**
+     * ⭐ npuforge 1.0.13's plain SD 1.5 export with the masked 231-token UNet as a patch:
+     * `swap_features.json` `"long_prompt":{"text_tokens":231,"chunk":77,"patch":"231_masked.patch",...}`.
+     * Only when the patch file is there, so a folder that lost it renders at 77 as before.
+     */
+    private fun longPatchIf(dir: File, spec: ModelSpec): ModelSpec {
+        val json = runCatching { File(dir, LONG_PROMPT_FILE).readText() }.getOrNull() ?: return spec
+        val block = Regex(""""long_prompt"\s*:\s*\{([^}]*)\}""").find(json)?.groupValues?.get(1) ?: return spec
+        val patch = Regex(""""patch"\s*:\s*"([^"/\\]+)""").find(block)?.groupValues?.get(1) ?: return spec
+        val n = Regex(""""text_tokens"\s*:\s*(\d+)""").find(block)?.groupValues?.get(1)?.toIntOrNull() ?: return spec
+        if (n <= 77 || n % 77 != 0 || !File(dir, patch).isFile) return spec
+        return spec.copy(promptTokens = n, longPromptPatch = patch)
+    }
+
+    /** npuforge's feature list beside an export, `long_prompt` included. */
+    const val LONG_PROMPT_FILE = "swap_features.json"
 
     /** ⚠ The backend's `kMaxChunks` x 77 (`backend-patches/048`): change both together. */
     internal const val SDXL_MNN_TOKENS = 231

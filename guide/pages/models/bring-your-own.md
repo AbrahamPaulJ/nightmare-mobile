@@ -22,7 +22,10 @@ cannot be used directly. It has to be converted first. Two ways:
   **SDXL Swap** family and take SDXL LoRAs per render ([LoRAs](loras.md#on-sdxl-swap)); from npuforge
   1.0.12 they can also keep **ControlNet** and **IP-Adapter**. A conversion has only the features
   ticked when it was made: the others are dimmed on its node, and tapping one says so. NPuForge 1.0.8 and later also marks
-  v-prediction packages, which Nightmare enables automatically.
+  v-prediction packages, which Nightmare enables automatically. An SD 1.5 export with
+  **512 x 768** or **768 x 512** ticked offers those sizes; one with **231-token prompts** ticked
+  (npuforge 1.0.13) reads prompts up to 231 tokens at 512 x 512, where the counter beside the prompt
+  shows `/231`. That longer graph is about 0.7 s slower per picture; the other sizes read 77 tokens.
 - **A zip made for LocalDream**: converted models shared for LocalDream import unchanged.
 
 Import the `.zip` with **+** (above). The app reads which family it is from the files inside.

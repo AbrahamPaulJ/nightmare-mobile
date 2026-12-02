@@ -587,6 +587,13 @@ data class ModelSpec(
      */
     val promptTokens: Int = 77,
     /**
+     * ⭐ npuforge's masked 231-token SD 1.5 UNet, shipped as a patch of the 77-token `unet.bin`
+     * (`swap_features.json` `long_prompt`, npuforge 1.0.13; backend 062). Set only when the file is
+     * there. The 512² launch applies it ([patchFor]); the other sizes are 77-token graphs (npuforge
+     * builds the two apart), so the counter says 77 there ([PromptTokens]).
+     */
+    val longPromptPatch: String? = null,
+    /**
      * ⭐⭐ A package of PLAIN FILES rather than a zip — the DiT families, whose
      * weights are fetched from the repositories that publish them (upstream's
      * `packageFiles`). Empty for everything else. When non-empty, the installer
@@ -1139,7 +1146,9 @@ data class ModelSpec(
      */
     fun patchFor(context: Context, res: Res): File? {
         if (!servesPatches) return null
-        val name = res.patchName ?: return null
+        // ⭐ The base 512² takes the 231-token graph when the export carries it (backend 062 reads its
+        // contract from the patch's name). ⚠ Not [missingPatch]: it is optional, never a refusal.
+        val name = res.patchName ?: longPromptPatch ?: return null
         return File(dir(context), name).takeIf { it.exists() }
     }
 
