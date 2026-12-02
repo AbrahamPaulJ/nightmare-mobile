@@ -27,6 +27,17 @@ stay loaded like the others.
 model, then the decoder, giving each back before the next. That is why it fits on a 12 GB
 phone at all, and part of why it is slower.
 
+## Big models when memory is short
+
+The largest image models (Krea 2, Z-Image, NitroFusion, Ideogram 4, Fibo 2.0, FLUX.1, MiniMax H3 Image, and big
+checkpoints you import) are measured against the memory **free when you press Run**. With room to spare, the model
+runs whole. When the phone is short, it runs **in pieces**, a few blocks at a time, so it fits and leaves the phone
+about 2 GB to keep your other apps alive. In pieces is slower, so closing other apps before a big render can make it
+faster. This works the same on 12 GB and 16 GB phones.
+
+MiniMax H3 Image's largest size depends on the chip: up to 3072x3072 (about 9.4 megapixels) on an 8 Elite, smaller on
+an 8 Gen 3. A size that does not fit is refused before the render starts, with the largest that does.
+
 ## When you leave the app
 
 **Close the app**: swipe it away from recent apps, or back out of it, and the model is let go

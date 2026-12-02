@@ -1396,7 +1396,7 @@ object BackendProcess {
     /** ⭐ A block needed more than the learned cap ([DeviceProbe.liftDitMapCap]); the changed budget relaunches. */
     fun liftDitMapCap(shortMb: Double): String? {
         val ctx = appContext ?: return null
-        return DeviceProbe.liftDitMapCap(ctx, launchedDitModel, shortMb)
+        return DeviceProbe.liftDitMapCap(ctx, launchedDitModel, shortMb, launchedDitBudget)
     }
 
     /** ⚠ Moved to [DitMemoryPlan.cappedDitBudget]; a launch key applies it through [DitMemoryPlan.keyBudget]. */

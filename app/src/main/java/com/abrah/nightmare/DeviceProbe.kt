@@ -331,6 +331,21 @@ object DeviceProbe {
     }
 
     /**
+     * ⚠ Pure: [liftedDitMapCap] from what the run LAUNCHED at, or null when lifting [cap] cannot change the next launch.
+     * Two open items of the 2026-11-30 budget audit:
+     * - The shortfall is against the launched budget, which is the smaller of the cap and the model's own chip budget
+     *   ([DitMemoryPlan.keyBudget]); measured from the cap instead, a lift overshot whenever the chip budget was smaller.
+     * - A launch under its chip budget, not the cap ([launched] below [cap]), is not helped by a bigger cap: the next
+     *   launch is the same, so the person must not be told "press Run again" (nor the run repeated by itself).
+     */
+    internal fun liftFrom(cap: String?, launched: String?, shortMb: Double): String? {
+        val c = cap?.toDoubleOrNull() ?: return null
+        val l = launched?.toDoubleOrNull() ?: return liftedDitMapCap(cap, shortMb)
+        if (l < c - 1e-6) return null
+        return liftedDitMapCap(launched, shortMb)
+    }
+
+    /**
      * ⭐⭐ The budget each MODEL taught us, over the phone's [ditMapCap] (GitHub #144). One phone-wide figure ping-ponged:
      * Anima 2.9B maps 36 MB blocks and needed 1.25 GiB on an HONOR SM8650 (1.6.307 worked there), while a Krea 2 block
      * needs 1.41 GB, so 1.6.308's fixed 1.75 floor for Krea 2 broke Anima ("fastrpc_mmap 0x1a" at block 4 of 42).
@@ -375,11 +390,11 @@ object DeviceProbe {
      * ⭐ The learned cap was smaller than one block of [model] (the engine's "cannot make enough memory available …
      * need X MB … budget"): raise it so that block fits ([liftedDitMapCap]). Returns the new budget ("" = no cap), or null.
      */
-    fun liftDitMapCap(context: Context, model: String?, shortMb: Double): String? {
+    fun liftDitMapCap(context: Context, model: String?, shortMb: Double, launched: String? = null): String? {
         val cap = ditMapCapFor(model)
-        val next = liftedDitMapCap(cap, shortMb) ?: return null
+        val next = liftFrom(cap, launched, shortMb) ?: return null
         val key = model ?: "?"
-        cap?.toDoubleOrNull()?.let { ditNeedFloors.merge(key, it + shortMb / 1024.0, ::maxOf) }
+        (launched ?: cap)?.toDoubleOrNull()?.let { ditNeedFloors.merge(key, it + shortMb / 1024.0, ::maxOf) }
         saveDitMapCap(context, key, next)
         Log.w(TAG, "a $key block was ${shortMb.toInt()} MB over the learned cap: its DiT budget ${next.ifEmpty { "uncapped" }} from now on")
         return next

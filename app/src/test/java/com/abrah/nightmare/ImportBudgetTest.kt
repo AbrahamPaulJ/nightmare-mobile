@@ -16,9 +16,11 @@ class ImportBudgetTest {
         assertEquals("4", BackendProcess.importBudget(import, 5 * gb, 11L shl 30, 4_569L shl 20))
         // With room for it and the headroom, whole.
         assertNull(BackendProcess.importBudget(import, 5 * gb, 11L shl 30, 8 * gb))
-        // A small import, and a 16 GB phone, stay as they were.
+        // A small import stays as it was.
         assertNull(BackendProcess.importBudget(import, 3 * gb, 11L shl 30, 2 * gb))
-        assertNull(BackendProcess.importBudget(import, 5 * gb, 15L shl 30, 2 * gb))
+        // ⚠ Budget step 2: a 16 GB phone with 2 GB free streams it too (was: null, whole whatever was free); with room, whole.
+        assertEquals("4", BackendProcess.importBudget(import, 5 * gb, 15L shl 30, 2 * gb))
+        assertNull(BackendProcess.importBudget(import, 5 * gb, 15L shl 30, 8 * gb))
         // Built-ins are measured per family, never through this.
         assertNull(BackendProcess.importBudget(ModelCatalog.byId("moss_image"), 5 * gb, 11L shl 30, 2 * gb))
     }

@@ -339,17 +339,19 @@ class ModelCatalogTest {
         assertEquals(null, BackendProcess.kreaBudget(krea, 0L, 0L))
         assertEquals(null, BackendProcess.kreaBudget(klein9, twelve, 0L))
         // ⭐ Z-Image Turbo too (a 12 GB realme reaped at 1024², Saved #7193), on `all=disk` so the budget evicts;
-        // never on a 16 GB phone, and never another family.
+        // ⚠ Budget step 2 (audit §4 item 6): a 16 GB phone too when short, Krea's 16 GB footprint (was: never on 16 GB).
         val zimage = ModelCatalog.byId("z_image_turbo")!!
         assertEquals("4", BackendProcess.kreaBudget(zimage, twelve, 4_627_000_000L))
-        assertEquals(null, BackendProcess.kreaBudget(zimage, sixteen, 1_000_000_000L))
+        assertEquals("4", BackendProcess.kreaBudget(zimage, sixteen, 1_000_000_000L))
+        assertEquals(null, BackendProcess.kreaBudget(zimage, sixteen, 10_000_000_000L))
         assertTrue(BackendProcess.streamsLikeKrea(zimage, twelve))
         assertEquals(false, BackendProcess.streamsLikeKrea(zimage, sixteen))
         assertEquals(false, BackendProcess.streamsLikeKrea(klein9, twelve))
         // ⭐ Ideogram 4 streams the same way (the app was reaped loading it whole on the S25, 2026-10-18).
         val ideo = ModelCatalog.byId("ideogram_4_turbo")!!
         assertEquals("4", BackendProcess.kreaBudget(ideo, twelve, 6_000_000_000L))
-        assertEquals(null, BackendProcess.kreaBudget(ideo, sixteen, 6_000_000_000L))
+        // ⚠ Budget step 2 (audit §4 item 6): 4 on a 16 GB phone with 6 GB free too (was: null, whole and unbudgeted).
+        assertEquals("4", BackendProcess.kreaBudget(ideo, sixteen, 6_000_000_000L))
         // ⭐ Fibo 2.0 Edit (reaped loading its 6.3 GB whole on the S25, 2026-10-27), on EVERY RAM class since 1.6.258:
         // 4 GiB unless 8.1 GB is free (Saved #7440: whole on a 16 GB phone left 0.9 GB).
         val fibo = ModelCatalog.byId("fibo2_edit_turbo")!!

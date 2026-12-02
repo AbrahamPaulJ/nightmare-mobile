@@ -148,16 +148,23 @@ object WanVideoNode : NodeType {
         // budget audit, §4 item 1): a clip that failed to map below v79 learned a smaller budget, the person was told to
         // press Run again, and the same 2.75 launched. ⚠ This model's OWN cap only, not the phone-wide one 1.6.285-1.6.313
         // learned from pictures ([com.abrah.nightmare.DeviceProbe.ownDitMapCap]): a clip never read that before either.
-        val budget = com.abrah.nightmare.DitMemoryPlan.keyBudget(
+        val budget = clipBudget(spec, pinnedBytes(w, h, passFrames(node, p), prof), prof)
+        return ContextKey(spec.backendType, spec.id, spec.native.width, spec.native.height, budget)
+    }
+
+    /**
+     * ⭐ The budget a clip of [spec] launches at on this phone, learned cap included: what the launch key carries AND what
+     * the run-log warnings judge. ⚠ The warnings read [memoryBudget] alone (the 2026-11-30 audit's open item), so a clip
+     * that had learned a smaller budget was warned about as if at the bigger one.
+     */
+    internal fun clipBudget(spec: com.abrah.nightmare.ModelSpec, pinned: Long, prof: WanProfile): String? =
+        com.abrah.nightmare.DitMemoryPlan.keyBudget(
             com.abrah.nightmare.DitMemoryPlan.Request(
-                spec,
-                clip = com.abrah.nightmare.DitMemoryPlan.Clip(pinnedBytes(w, h, passFrames(node, p), prof), prof, com.abrah.nightmare.Prefs.wanStream),
+                spec, clip = com.abrah.nightmare.DitMemoryPlan.Clip(pinned, prof, com.abrah.nightmare.Prefs.wanStream),
             ),
             com.abrah.nightmare.DitMemoryPlan.Device.of(com.abrah.nightmare.DeviceProbe.caps()),
             learnedCap = com.abrah.nightmare.DeviceProbe.ownDitMapCap(spec.id),
         )
-        return ContextKey(spec.backendType, spec.id, spec.native.width, spec.native.height, budget)
-    }
 
     /**
      * ⭐⭐ Pure: the engine's memory budget (GiB) for a clip that [pinned] too much to hold resident, or null. ⚠ Moved to
@@ -671,7 +678,7 @@ object WanVideoNode : NodeType {
         val fps = driving?.fps ?: prof.fps
         // ⚠ One PASS is what the NPU holds at once: Motion transfer runs a long clip as parts ([passFrames]).
         val pass = if (driving != null) minOf(frames, WanFun.partFramesFor(w, h)) else frames
-        val budget = memoryBudget(pinnedBytes(w, h, pass, prof), ram, arch, prof = prof)
+        val budget = clipBudget(spec, pinnedBytes(w, h, pass, prof), prof)
         val need = peakBytes(w, h, pass, budget, clipLoras.size, prof)
         if (ram > 0 && !fits(need, ram)) {
             ctx.warn(ctx.text(R.string.run_wan_ram_warning,

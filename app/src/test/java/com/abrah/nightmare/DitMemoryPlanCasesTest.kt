@@ -1,6 +1,7 @@
 package com.abrah.nightmare
 
 import com.abrah.nightmare.npu.WanVideoNode
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -108,6 +109,17 @@ class DitMemoryPlanCasesTest {
             why = "a clip that learned a smaller budget must launch with it"),
         Case("MINIMAX-H3 §5d H3 video", 79, gb12, 6 * gb, "minimax_h3_fast", 832, 480, frames = 73,
             profile = WanVideoNode.H3, expect = "budget=4.5 disk"),
+        // ── budget step 2: one free-RAM rule on every RAM class (audit §6) ──
+        Case("audit 2026-11-30 §4.6 Ideogram 16 GB", 79, gb16, 6 * gb, "ideogram_4_turbo", 1024, 1024, expect = "budget=4",
+            why = "Krea-sized and unbudgeted on 16 GB; 16 GB phones reported 0.5-0.9 GB left with Krea and Fibo whole"),
+        Case("audit 2026-11-30 §4.6 Z-Image 16 GB", 79, gb16, 7 * gb, "z_image_turbo", 1024, 1024, expect = "budget=5 disk",
+            why = "a budget only evicts with all=disk, which the backend does not give Z-Image"),
+        Case("audit 2026-11-30 §4.6 Z-Image 16 GB with room", 79, gb16, 10 * gb, "z_image_turbo", 1024, 1024, expect = "whole nodisk"),
+        Case("audit 2026-11-30 §4.6 NitroFusion 12 GB", 79, gb12, 7_500_000_000L, "nitrofusion2", 1024, 1024, expect = "budget=5",
+            why = "its 7.2 GB Q8 DiT is bigger than Krea's, so its whole cost is scaled up from Krea's"),
+        Case("audit 2026-11-30 step 2, fp16 MOSS import 16 GB", 79, gb16, 9 * gb, "moss_image", 1024, 1024,
+            importBytes = 10_200_000_000L, expect = "budget=4 disk", why = "a 10.2 GB DiT whole on 9 GB free"),
+        Case("audit 2026-11-30 step 2, Krea 16 GB unchanged", 79, gb16, 9_500_000_000L, "krea2_turbo", 1024, 1024, expect = "whole"),
     )
 
     private fun planOf(c: Case): DitMemoryPlan.Plan {
@@ -145,6 +157,19 @@ class DitMemoryPlanCasesTest {
         assertTrue("the table seeds about 25 reports", cases.size >= 25)
         val failures = cases.mapNotNull { failure(it, planOf(it)) }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
+    }
+
+    /** ⭐ Audit §4 item 4: H3 Image's area follows the budget it launches at, so an 8 Gen 3 is not offered 4K. */
+    @Test
+    fun h3ImageAreaFollowsItsBudget() {
+        assertEquals("v79's 4 GiB keeps 3072²", ModelCatalog.H3_IMAGE_MAX_PIXELS, DitMemoryPlan.h3ImageMaxPixels("4"))
+        assertEquals("whole: the cap", ModelCatalog.H3_IMAGE_MAX_PIXELS, DitMemoryPlan.h3ImageMaxPixels(null))
+        val v75 = DitMemoryPlan.h3ImageMaxPixels("2.75")
+        assertTrue("v75 2.75: not 4K 16:9 ($v75)", v75 < 3840 * 2160)
+        assertTrue("v75 2.75: 2432² still ($v75)", v75 >= 2432 * 2432)
+        // One block at the offered area fits the budget with room: 363 MB a megapixel + 361 MB.
+        assertTrue(363.0 * v75 / 1e6 + 361 <= 2.75 * 1024)
+        assertTrue("a learned 1.75 shrinks it again", DitMemoryPlan.h3ImageMaxPixels("1.75") < v75)
     }
 
     @Test

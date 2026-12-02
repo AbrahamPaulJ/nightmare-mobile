@@ -35,6 +35,8 @@ internal fun npuSpaceRefused(
         mine.firstNotNullOfOrNull { NEED_OVER_BUDGET.find(it) }?.let { m ->
             val need = m.groupValues[1].toDouble()
             val short = need - m.groupValues[2].toDouble()
+            // ⚠ [lift] is null when the launch ran at its chip's own budget, not the learned cap (`DeviceProbe.liftFrom`,
+            // the 2026-11-30 budget audit): a second Run would fail the same way, so nothing here says "Run again".
             if (short > 0) lift(short)?.let { cap ->
                 val now = if (cap.isEmpty()) "its full budget" else "$cap GiB"
                 return "the NPU budget this phone had learned was smaller than one block of this model " +

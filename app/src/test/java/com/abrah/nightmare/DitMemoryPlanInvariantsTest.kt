@@ -20,8 +20,9 @@ class DitMemoryPlanInvariantsTest {
 
     private val archs = listOf(69 to true, 73 to true, 75 to true, 79 to true, 81 to true, 68 to false)
     private val rams = listOf(7L shl 30, 11L shl 30, 15L shl 30, 22L shl 30)
-    private val avails = listOf(1, 2, 3, 4, 5, 5.5, 6, 6.3, 7, 7.5, 8, 8.5, 9, 10, 11, 12, 13, 14, 18).map { (it.toDouble() * 1e9).toLong() }
-    private val caps = listOf(null, "1.25", "1.5", "1.75", "2.0", "2.25", "2.75")
+    // ⚠ Trimmed (budget step 2: the grid cost 12 s of the 3-minute suite): a point either side of every free-RAM threshold.
+    private val avails = listOf(1, 3, 4.5, 6, 6.3, 7, 7.5, 8, 9, 10, 13, 18).map { (it.toDouble() * 1e9).toLong() }
+    private val caps = listOf(null, "1.25", "1.75", "2.25", "2.75")
 
     /** ⭐ One request shape: a model at a size, and how to build its request on a chip of a given arch. */
     private data class Shape(val label: String, val family: Family?, val build: (arch: Int) -> DitMemoryPlan.Request)
@@ -151,6 +152,25 @@ class DitMemoryPlanInvariantsTest {
         assertTrue(bad.take(20).joinToString("\n"), bad.isEmpty())
     }
 
+    /**
+     * ⭐ Budget step 2: siblings get the same answer. Krea 2, Ideogram 4 and Z-Image (fp8) are Krea-sized DiTs on one
+     * footprint, so on the same phone with the same free RAM they run whole, or stream, together (audit §4 item 6: the
+     * last two ran unbudgeted on 16 GB where Krea streamed).
+     */
+    @Test
+    fun krealikeSiblingsRunWholeOrStreamTogether() {
+        val ids = listOf("krea2_turbo", "ideogram_4_turbo", "z_image_turbo")
+        val bad = mutableListOf<String>()
+        for (ram in rams) for (avail in avails.filter { it < ram }) {
+            val whole = ids.associateWith { id ->
+                val spec = ModelCatalog.byId(id)!!
+                DitMemoryPlan.plan(DitMemoryPlan.Request(spec, width = 1024, height = 1024), DitMemoryPlan.Device(79, true, ram, avail)).budget == null
+            }
+            if (whole.values.toSet().size > 1) bad += "ram=${ram shr 30} GiB avail=$avail: $whole"
+        }
+        assertTrue(bad.joinToString("; "), bad.isEmpty())
+    }
+
     private companion object {
         /**
          * ⚠ Known exceptions, kept as today's logic has them (the audit's §4 item 5): Krea 2's whole cost was measured
@@ -158,6 +178,7 @@ class DitMemoryPlanInvariantsTest {
          * #7754), so a 12 GB phone with 7.3-9.4 GB free runs whole where a 16 GB one streams at 5, and 6.1-6.6 GB free
          * gets 5 on 12 GB and 4 on 16 GB. Which figure is right is not measured; until it is, both stand.
          */
-        val KNOWN_EXCEPTIONS = setOf(Family.KREA2)
+        // ⭐ Ideogram 4 and Z-Image take Krea's footprint since budget step 2 (`DitMemoryPlan.footprint`), both costs with it.
+        val KNOWN_EXCEPTIONS = setOf(Family.KREA2, Family.IDEOGRAM, Family.ZIMAGE)
     }
 }

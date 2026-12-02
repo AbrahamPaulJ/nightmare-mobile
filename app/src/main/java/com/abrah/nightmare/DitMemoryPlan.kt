@@ -112,10 +112,10 @@ object DitMemoryPlan {
         // ⚠⚠ Not by chip for Wan: a budget WITHOUT `all=disk` keeps the 5B's segments
         // resident and fails at block 25 of 30 (the S25 forced to v75 at 2.75). Wan gets
         // one per clip instead, with `all=disk`: [videoBudget] (`docs/VIDEO-GGML.md` §4).
-        val budget = maxVramOverride ?: keyBudget
-            ?: lowArchDitBudget(spec, device.arch).takeIf { device.belowV79 && spec?.family != Family.WAN }
-            ?: kreaBudget(spec, device.ramBytes, device.availBytes, req.gpuWhole)
-            ?: importBudget(spec, req.ditBytes, device.ramBytes, device.availBytes)
+        val chip = lowArchDitBudget(spec, device.arch).takeIf { device.belowV79 && spec?.family != Family.WAN }
+        // ⭐ Step 2 of the budget audit: ONE free-RAM rule ([footprint], [freeRamBudget]) on every RAM class.
+        val freeRam = footprint(req, device)?.let { freeRamBudget(it, device.availBytes) }
+        val budget = maxVramOverride ?: keyBudget ?: chip ?: freeRam
         return Plan(
             keyBudget = keyBudget,
             budget = budget,
@@ -127,7 +127,10 @@ object DitMemoryPlan {
             // ⭐ A memory budget only evicts with `all=disk`: without it the segments stay resident.
             // ⭐ Z-Image below the 16 GB class runs like Krea 2 ([streamsLikeKrea]): its free-RAM budget
             // ([kreaBudget]) needs this, and the backend gives Z-Image only `te=disk` of its own.
-            allDisk = device.belowV79 || keyBudget != null || streamsLikeKrea(spec, device.ramBytes, req.gpuWhole),
+            // ⭐ And whenever the free-RAM rule streams: an imported FLUX.2 or Z-Image too big to hold got a budget
+            // without it before step 2, which kept its segments resident (Krea-launched families get it from the backend).
+            allDisk = device.belowV79 || keyBudget != null || streamsLikeKrea(spec, device.ramBytes, req.gpuWhole) ||
+                (freeRam != null && maxVramOverride == null && chip == null),
             // ⭐ The VAE in 512 px pieces where one tile would hold the whole picture ([vaeTile]), any chip.
             vaeTile = vaeTile(spec),
             // ⭐ Below v79 a wired REFERENCE is encoded at ~0.5 MP, not the canvas
@@ -284,6 +287,79 @@ object DitMemoryPlan {
     // ───────────────────────────── free RAM ─────────────────────────────
 
     /**
+     * ⭐⭐ Step 2 of the 2026-11-30 budget audit (`docs/DIT-BUDGET-AUDIT.md` §6): ONE free-RAM rule on every RAM class. A
+     * model's MEASURED RAM costs ([Footprint]: whole, and at each budget it may stream under) against what is free at launch,
+     * less one [FLOOR] kept free. Before it, each family had its own `if` with its own floor (1.5, 2.0, 2.2 GB) and a RAM
+     * class gate, so Ideogram 4, Z-Image and NitroFusion ran whole and unbudgeted on 16 GB phones whatever was free (audit
+     * §4 item 6), and an import too big to hold ran whole there too.
+     * ⚠ A new family adds a [footprint] branch from a MEASUREMENT (whole cost, a budget's cost), never a threshold.
+     */
+    data class Footprint(
+        /** RAM a whole run takes, bytes; null = never whole (no phone holds it). */
+        val whole: Long?,
+        /** Budgets it may stream under, largest first, each with the RAM it costs there (the last one is the fallback). */
+        val rungs: List<Pair<String, Long>>,
+        /** What must stay free after it: [FLOOR], or a measured exception. */
+        val floor: Long = FLOOR,
+    )
+
+    /** ⭐ Whole when [Footprint.whole] plus the floor is free; else the largest rung that fits; else the last rung. */
+    fun freeRamBudget(fp: Footprint, availBytes: Long): String? {
+        if (fp.whole != null && availBytes >= fp.whole + fp.floor) return null
+        return fp.rungs.firstOrNull { (_, cost) -> availBytes >= cost + fp.floor }?.first ?: fp.rungs.last().first
+    }
+
+    /**
+     * ⭐ What [req] costs in RAM, or null when no rule applies (the model runs whole, as every family without a measurement
+     * always has). Families first (an import of a measured family is that family), then imports by their size.
+     */
+    fun footprint(req: Request, device: Device): Footprint? {
+        val spec = req.spec ?: return null
+        if (device.ramBytes <= 0) return null
+        val big = device.ramBytes >= Prefs.LOWRAM_BELOW_BYTES
+        return when (spec.family) {
+            // ⭐ MiniMax H3 Image: an 11.6 GB DiT, held by no phone, streams on every one ([H3_IMAGE_BUDGET]).
+            Family.H3IMAGE -> Footprint(null, listOf(H3_IMAGE_BUDGET to 0L))
+            Family.FIBO2 -> Footprint(FIBO_WHOLE, listOf("4" to 0L))
+            Family.FLUX1 -> Footprint(FLUX1_WHOLE, listOf("4" to 0L))
+            // ⚠ Krea 2 keeps its two measured whole costs and the 12 GB tester's 1.5 GB floor ([KREA_WHOLE]).
+            Family.KREA2 -> kreaFootprint(big, 0L)
+            // ⭐ Krea-sized: Krea's footprint, scaled up by the DiT's size, never down (NitroFusion's Q8 is 7.2 GB).
+            Family.IDEOGRAM, Family.ZIMAGE ->
+                if (req.gpuWhole) null else kreaFootprint(big, req.ditBytes.takeIf { it > 0 } ?: catalogueDitBytes(spec))
+            else -> importFootprint(spec, req.ditBytes)
+        }
+    }
+
+    /**
+     * ⚠ Krea 2's footprint: whole costs [KREA_WHOLE] on a 12 GB phone and [KREA16_WHOLE] on a 16 GB one, measured on two
+     * phones and not reconciled (audit §4 item 5: a bigger phone keeps more page cache, so "used" is not cost). [ditBytes]
+     * over Krea's own scales the whole cost up. The 5 GiB rung costs [KREA_5_COST] on both.
+     */
+    private fun kreaFootprint(big: Boolean, ditBytes: Long): Footprint {
+        val base = if (big) KREA16_WHOLE else KREA_WHOLE
+        val kreaDit = KREA_DIT_BYTES
+        val whole = if (kreaDit > 0 && ditBytes > kreaDit) (base.toDouble() * ditBytes / kreaDit).toLong() else base
+        return Footprint(whole, listOf("5" to KREA_5_COST, "4" to 0L), if (big) FLOOR else KREA12_FLOOR)
+    }
+
+    private val KREA_DIT_BYTES: Long by lazy { builtInDitBytes(Family.KREA2) }
+
+    /** ⚠ The largest DiT file [spec] downloads in any build, or 0. */
+    fun catalogueDitBytes(spec: ModelSpec): Long =
+        (spec.files + spec.builds.flatMap { it.files }).filter { it.name.startsWith("dit.") }.maxOfOrNull { it.bytes } ?: 0L
+
+    /**
+     * ⭐ What stays free after a DiT launch: 2 GB, the floor the user set for Fibo and Krea on 16 GB phones (2026-11-04),
+     * which FLUX.1 and the import rule also kept (its 2.2 GB headroom was this plus [IMPORT_OVERHEAD]).
+     */
+    const val FLOOR = 2_000_000_000L
+
+    /** ⚠ Krea 2 below the 16 GB class only: a 12 GB tester ran it whole from 7.5 GB free (1.6.177), at 1.5 GB left. */
+    private const val KREA12_FLOOR = 1_500_000_000L
+
+
+    /**
      * ⭐⭐ Krea 2 below the 16 GB class: its budget from what is FREE at launch ([availBytes]), not from
      * the phone's size. Whole when it fits; else 5 or 4 GiB, so its 6.5 GB DiT streams in segments.
      * ⚠⚠ 1.6.160 gave every phone under 16 GB 4 GiB, fitted to the 12 GB S25 (reaped loading it whole),
@@ -291,7 +367,7 @@ object DitMemoryPlan {
      * want that slow down on phones it already worked").
      * Measured on the S25 2026-10-17: at 4 GiB, 5.36 GB free at launch fell to 1.82 at the worst (3.54
      * used), each GiB more costs ~1.07 GB; whole needs ~2.2 GB more than 4. With a 1.5 GB floor: whole
-     * from [KREA_WHOLE_FREE], 5 from [KREA_5_FREE]. Null on unknown RAM; a 16 GB phone has its own floor ([KREA16_WHOLE_FREE]).
+     * whole from 7.3 GB free, 5 from 6.1 ([KREA_WHOLE], [KREA_5_COST]). Null on unknown RAM; a 16 GB phone has its own cost ([KREA16_WHOLE]).
      * ⭐ Ideogram 4 too: its DiT and TurboTime LoRA are 6.2 GB on the NPU, Krea's size. ⚠ Unbudgeted on the S25
      * (2026-10-18, 6.0 GB free) the engine mapped all 6,192 MB as one segment and lmkd reclaimed the APP mid-step
      * ("min watermark is breached and swap is low"); sd-cli at 2.5 GiB rendered. Krea's thresholds, unmeasured whole.
@@ -301,35 +377,21 @@ object DitMemoryPlan {
      * ⭐ Fibo 2.0 Edit too: its DiT is 6.59 GB (2.6 of it BF16), launched as `krea2`. Unbudgeted on the S25 (2026-10-27,
      * 1.6.249 dev) the engine mapped all 6,290 MB as one segment and lmkd reclaimed the app before the first step; sd-cli
      * at 2.5 GiB `all=disk` edits in 72 s at 512². Krea's thresholds, unmeasured whole.
-     * ⭐⭐ Fibo on EVERY RAM class since 1.6.258 ([FIBO_WHOLE_FREE]): a 16 GB phone ran it whole and went from 7.0 GB free
+     * ⭐⭐ Fibo on EVERY RAM class since 1.6.258 ([FIBO_WHOLE]): a 16 GB phone ran it whole and went from 7.0 GB free
      * to 0.9 (0.5 on text to image), lagging (a tester, Saved #7440/#7445). Measured on the S25 2026-10-29, the edit at
      * 896x1600, 4 steps: 5 GiB 251 s, 7.07 GB free falling to 1.6-2.0 (low 1.35); 4 GiB 251 s, 6.84 to 2.1-2.4 (low
      * 1.99): the same time, so 4. Whole costs ~6.1 GB (the tester's), so it runs whole only with 2 GB left after.
      * ⚠ [gpuWhole]: Z-Image on the GPU route never streams ([BackendProcess.gpuWhole]).
      */
+    // ⚠ Since step 2 the free-RAM rule ([footprint]) for the built-in families, on every RAM class; kept for its tests.
     fun kreaBudget(spec: ModelSpec?, ramBytes: Long, availBytes: Long, gpuWhole: Boolean): String? {
-        if (spec?.family == Family.FIBO2 && ramBytes > 0) return if (availBytes >= FIBO_WHOLE_FREE) null else "4"
-        // ⚠⚠ Not Krea's thresholds: FLUX.1 holds its 3.4 GB T5 on the CPU beside the DiT. With 7.3 GB free it went whole, as
-        // `segment 1/1`, and lmkd took the app 2 minutes in with no error (S25, 12 GB, 2026-11-09).
-        if (spec?.family == Family.FLUX1 && ramBytes > 0) return if (availBytes >= FLUX1_WHOLE_FREE) null else "4"
-        // ⭐ MiniMax H3 Image: an 11.6 GB DiT, held by no phone, streams on every one ([H3_IMAGE_BUDGET]).
-        if (spec?.family == Family.H3IMAGE && ramBytes > 0) return H3_IMAGE_BUDGET
-        // ⭐ Krea 2 on the 16 GB class too (Saved #7754, a 16 GB phone: whole took 7.9 GB free to 0.5, so ~7.4 GB):
-        // whole only with 2 GB left after, the floor Fibo keeps (the user, 2026-11-04); else 5 or 4 GiB as below 16.
-        if (spec?.family == Family.KREA2 && ramBytes >= Prefs.LOWRAM_BELOW_BYTES) return when {
-            availBytes >= KREA16_WHOLE_FREE -> null
-            availBytes >= KREA16_5_FREE -> "5"
-            else -> "4"
-        }
-        // ⚠ Not Z-Image on the GPU ([gpuWhole]): there it runs whole.
-        if (gpuWhole) return null
-        if (spec?.family !in setOf(Family.KREA2, Family.IDEOGRAM, Family.ZIMAGE, Family.FIBO2, Family.FLUX1) || ramBytes !in 1 until Prefs.LOWRAM_BELOW_BYTES) return null
-        return when {
-            availBytes >= KREA_WHOLE_FREE -> null
-            availBytes >= KREA_5_FREE -> "5"
-            else -> "4"
-        }
+        if (spec == null || spec.family !in KREA_RULE_FAMILIES) return null
+        val req = Request(spec, gpuWhole = gpuWhole)
+        val dev = Device(ModelCatalog.DIT_MIN_ARCH, true, ramBytes, availBytes)
+        return footprint(req, dev)?.let { freeRamBudget(it, availBytes) }
     }
+
+    private val KREA_RULE_FAMILIES = setOf(Family.KREA2, Family.IDEOGRAM, Family.ZIMAGE, Family.FIBO2, Family.FLUX1, Family.H3IMAGE)
 
     /**
      * ⚠ Pure: a family the BACKEND does not put on `all=disk` itself (Krea 2 and Qwen are its `own_only`) but whose
@@ -339,20 +401,45 @@ object DitMemoryPlan {
     fun streamsLikeKrea(spec: ModelSpec?, ramBytes: Long, gpuWhole: Boolean): Boolean =
         spec?.family == Family.ZIMAGE && ramBytes in 1 until Prefs.LOWRAM_BELOW_BYTES && !gpuWhole
 
-    /** ⭐ FLUX.1 whole: its 6.8 GB DiT, 3.4 GB T5 and 0.25 GB CLIP-L plus a 2 GB floor ([kreaBudget]). Reasoned, not measured. */
-    private const val FLUX1_WHOLE_FREE = 12_500_000_000L
+    /** ⭐ FLUX.1 whole: its 6.8 GB DiT, 3.4 GB T5 and 0.25 GB CLIP-L, ~10.5 GB ([FLOOR] on top). Reasoned, not measured. */
+    private const val FLUX1_WHOLE = 10_500_000_000L
 
     /** ⚠ MiniMax H3 Image's NPU budget, GiB: under its 11.6 GB DiT so it streams; one 217 MB block and a picture's compute. */
     const val H3_IMAGE_BUDGET = "4"
 
-    /** ⭐ Krea 2 whole on a 16 GB phone: the tester's ~7.4 GB (Saved #7754) + a 2 GB floor; 5 GiB costs ~4.6 GB (S25). */
-    private const val KREA16_WHOLE_FREE = 9_400_000_000L
-    private const val KREA16_5_FREE = 6_600_000_000L
-    private const val KREA_WHOLE_FREE = 7_300_000_000L
-    private const val KREA_5_FREE = 6_100_000_000L
+    /**
+     * ⭐⭐ The most pixels MiniMax H3 Image renders under [budgetGib]: one block needs ~363 MB a megapixel + 361 MB (S25,
+     * 2026-11-21, `docs/MINIMAX-H3.md` §7a), and [H3_AREA_MARGIN_MB] is left over, capped at [ModelCatalog.H3_IMAGE_MAX_PIXELS]
+     * (3072², which v79's 4 GiB holds). ⚠ Audit §4 item 4: the 9.4 MP cap was fitted to v79's 4 GiB, so an 8 Gen 3 (2.75)
+     * was offered 4K 16:9 and failed at block 1; now it is offered ~5.9 MP (a phone that learned 1.75: ~3.1), refused at the
+     * size picker. Null budget (whole) = the cap.
+     */
+    fun h3ImageMaxPixels(budgetGib: String?): Int {
+        val mb = budgetGib?.toDoubleOrNull()?.times(1024) ?: return ModelCatalog.H3_IMAGE_MAX_PIXELS
+        val mp = (mb - H3_AREA_MARGIN_MB - H3_BLOCK_BASE_MB) / H3_BLOCK_MB_PER_MP
+        return minOf(ModelCatalog.H3_IMAGE_MAX_PIXELS.toDouble(), maxOf(mp, 0.0) * 1e6).toInt()
+    }
 
-    /** ⭐ Fibo whole: its ~6.1 GB (the tester's 16 GB phone, Saved #7440) plus a 2 GB floor ([kreaBudget]). */
-    private const val FIBO_WHOLE_FREE = 8_100_000_000L
+    /** ⭐ [h3ImageMaxPixels] for the budget THIS phone would launch H3 Image at (its chip, its learned cap); the cap off a phone. */
+    fun h3ImageMaxPixelsHere(): Int = runCatching {
+        val spec = ModelCatalog.byId(H3_IMAGE_ID)!!
+        h3ImageMaxPixels(plan(Request(spec), Device.of(DeviceProbe.caps()), DeviceProbe.ditMapCapFor(spec.id)).budget)
+    }.getOrDefault(ModelCatalog.H3_IMAGE_MAX_PIXELS)
+
+    private const val H3_IMAGE_ID = "minimax_h3_image"
+    private const val H3_BLOCK_MB_PER_MP = 363.0
+    private const val H3_BLOCK_BASE_MB = 361.0
+    private const val H3_AREA_MARGIN_MB = 300.0
+
+    /** ⭐ Krea 2 whole: ~5.8 GB on the 12 GB S25 (4 GiB's 3.54 + ~2.2, 2026-10-17), ~7.4 GB on a 16 GB phone (Saved #7754). */
+    private const val KREA_WHOLE = 5_800_000_000L
+    private const val KREA16_WHOLE = 7_400_000_000L
+
+    /** ⭐ Krea 2 at 5 GiB: 4 GiB's 3.54 GB used plus ~1.07 GB per GiB (S25, 2026-10-17). */
+    private const val KREA_5_COST = 4_600_000_000L
+
+    /** ⭐ Fibo whole: ~6.1 GB (the tester's 16 GB phone, Saved #7440), [FLOOR] on top. */
+    private const val FIBO_WHOLE = 6_100_000_000L
 
     // ───────────────────────────── imports ─────────────────────────────
 
@@ -366,14 +453,22 @@ object DitMemoryPlan {
      * [Int8Gguf]) plus the 1.19 GB 8-step LoRA was reaped by lmkd as its DiT loaded on the S25 (2026-10-27, 1.6.252 dev).
      */
     fun importBudget(spec: ModelSpec?, ditBytes: Long, ramBytes: Long, availBytes: Long): String? {
-        if (spec?.isCustom != true || !spec.isDit || ditBytes <= IMPORT_STREAM_FROM) return null
-        if (ramBytes !in 1 until Prefs.LOWRAM_BELOW_BYTES) return null
+        if (spec == null || ramBytes <= 0) return null
+        return importFootprint(spec, ditBytes)?.let { freeRamBudget(it, availBytes) }
+    }
+
+    /**
+     * ⭐ An import's footprint: its DiT (and own LoRA) plus [IMPORT_OVERHEAD] whole, else 4 GiB. ⚠ Since step 2 on every
+     * RAM class: a 10 GB fp16 import on a 16 GB phone with 9 GB free ran whole before it.
+     */
+    private fun importFootprint(spec: ModelSpec, ditBytes: Long): Footprint? {
+        if (!spec.isCustom || !spec.isDit || ditBytes <= IMPORT_STREAM_FROM) return null
         // ⚠⚠ An import no bigger than its family's largest built-in runs as that built-in does (S#7755, 2026-11-04): a
         // tester's Klein 9B Q4_0 import (5,616 MB, leejet's own file) failed at 4 GiB on a 12 GB S25, segment 16/34 short
         // by 0.9 MB (the graph-cut cache keeps 44 MB a segment; 5 GiB failed at 25/34). The built-in 9B renders whole
         // there: S25, 768², 45 s, 857 MB free at the worst. This rule is for the fp16 MOSS kind, not a file we ship.
         if (ditBytes <= builtInDitBytes(spec.family)) return null
-        return "4".takeIf { availBytes < ditBytes + IMPORT_HEADROOM }
+        return Footprint(ditBytes + IMPORT_OVERHEAD, listOf("4" to 0L))
     }
 
     /** ⚠ The largest DiT file a built-in of [family] ships, in any build; 0 for a family with none. */
@@ -387,8 +482,9 @@ object DitMemoryPlan {
      * ⚠ 4 GB, not 6 (1.6.261): the tester's fp16 MOSS, converted to a ~5 GB Q8_0 on import ([MossGguf]), fell under 6 GB and
      * ran whole on a 12 GB S25 Ultra with 4.5 GB free at 768x1280; the phone went to 471 MB free and restarted, twice
      * (Saved #7338-7339, 1.6.251). Reasoned from that log, not re-measured: streaming only happens when what is free
-     * cannot hold the DiT plus [IMPORT_HEADROOM], so a phone with room still renders whole.
+     * cannot hold the DiT plus [IMPORT_OVERHEAD] and [FLOOR], so a phone with room still renders whole.
      */
     private const val IMPORT_STREAM_FROM = 4_000_000_000L
-    private const val IMPORT_HEADROOM = 2_200_000_000L
+    /** ⚠ An import's whole cost over its DiT: the old 2.2 GB headroom less [FLOOR]. */
+    private const val IMPORT_OVERHEAD = 200_000_000L
 }

@@ -88,6 +88,12 @@ class NpuSpaceTest {
         assertEquals("2.25", DeviceProbe.liftedDitMapCap("1.75", 68.58))
         assertEquals("past the top: no cap", "", DeviceProbe.liftedDitMapCap("2.25", 600.0))
         assertNull("nothing short", DeviceProbe.liftedDitMapCap("1.75", 0.0))
+        // ⭐ Audit open items: lifted from what LAUNCHED (the smaller of the cap and the chip budget), and never when the
+        // chip budget, not the cap, held the launch (Klein 9B at its v75 2.25 under a 2.75 cap): a Run again would repeat it.
+        assertEquals("2.25", DeviceProbe.liftFrom("1.75", "1.75", 68.58))
+        assertNull(DeviceProbe.liftFrom("2.75", "2.25", 300.0))
+        assertNull("no cap, nothing learned to lift", DeviceProbe.liftFrom(null, "4", 300.0))
+        assertEquals("no launch figure: the cap", "2.25", DeviceProbe.liftFrom("1.75", null, 68.58))
         assertNull("nothing learned", DeviceProbe.liftedDitMapCap(null, 68.58))
     }
 

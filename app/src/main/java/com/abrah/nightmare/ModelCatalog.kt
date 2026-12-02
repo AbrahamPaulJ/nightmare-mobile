@@ -147,7 +147,8 @@ object ModelCatalog {
     const val H3_IMAGE_MAX_PIXELS = 3072 * 3072
 
     /** ⭐ The most pixels [family] renders, or null where the sides alone decide. */
-    fun ditMaxPixels(family: Family?): Int? = if (family == Family.H3IMAGE) H3_IMAGE_MAX_PIXELS else null
+    // ⭐ H3 Image's by THIS phone's budget ([DitMemoryPlan.h3ImageMaxPixels]): 9.4 MP at v79's 4 GiB, ~5.9 MP at v75's 2.75.
+    fun ditMaxPixels(family: Family?): Int? = if (family == Family.H3IMAGE) DitMemoryPlan.h3ImageMaxPixelsHere() else null
 
     /** ⭐ Does [w]x[h] fit [family]'s area ([ditMaxPixels])? */
     fun ditAreaFits(family: Family?, w: Int, h: Int): Boolean = ditMaxPixels(family)?.let { w.toLong() * h <= it } ?: true
