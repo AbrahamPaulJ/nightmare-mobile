@@ -1,13 +1,13 @@
 # Privacy policy
 
 Nightmare Mobile is made by AbrahamPaulJ. This page says what the app
-collects and where your data goes. Last updated 30 November 2026.
+collects and where your data goes. Last updated 2 December 2026.
 
 ## The short version
 
 Everything happens on your phone. The app has no account, no analytics, no advertising and no
-tracking, and the developer receives none of your data: not your prompts, not your pictures or
-videos, not your usage.
+tracking, and the developer receives none of your data unless you send a report: not your
+prompts, not your pictures or videos, not your usage.
 
 ## What stays on the phone
 
@@ -32,6 +32,14 @@ The app connects to the internet only for things you ask for:
   policy. A picture is sent only when the assistant asks to look at one. Without a key nothing is
   sent.
 
+## Reports
+
+If you report a result or a Chat reply from inside the app, the report is sent to the developer:
+the reason you pick, your note, the app version, and the result's model and settings. Your prompt
+goes only if you switch that on, and the picture never does. Reports are kept in the developer's
+Google Forms account and used only to review what was reported. No account, email or device ID is
+sent with them.
+
 ## The local API
 
 The Local API is off by default. If you turn it on (Settings, Advanced, API), the app answers
@@ -43,7 +51,7 @@ answers them directly.
 
 - **Storage and photos**: to read the pictures you pick and to keep models and results.
 - **Notifications and a foreground service**: to show progress while a render runs.
-- **Internet**: for the downloads and Chat above.
+- **Internet**: for the downloads, Chat and reports above.
 
 ## Children
 
@@ -53,7 +61,8 @@ The app is not directed at children under 13 and does not knowingly collect data
 
 Uninstalling the app deletes everything it stored in its private storage. Models and results
 saved to shared folders can be deleted from the app's Models and Results screens or with a file
-manager. The developer holds no copy of your data, so there is nothing to request from us.
+manager. The developer holds no copy of your data apart from reports you chose to send. To have
+one deleted, open an issue with the report's date.
 
 ## Changes and contact
 
