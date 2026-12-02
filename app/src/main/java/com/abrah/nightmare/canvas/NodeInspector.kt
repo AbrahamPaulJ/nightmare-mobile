@@ -1205,14 +1205,10 @@ internal fun NodeInspectorBody(
     // a run ends here — opening the page later keeps its top. ⚠ Keyed on the pair too: the
     // Original can land a frame after the run frame goes.
     val upscaledFocus = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-    var ranHere by remember(nodeId) { mutableStateOf(false) }
-    LaunchedEffect(runFrame != null, beforeImage != null) {
-        if (runFrame != null) ranHere = true
-        else if (ranHere && beforeImage != null) {
-            ranHere = false
-            upscaledFocus.bringIntoView()
-        }
-    }
+    // ⚠⚠ A function of its own, never inline here: inline, R8 parked this effect's Boolean key in a register the
+    // body later boxes as an int, and ART's verifier rejected the class (`tools/verify_dex.sh` on the 1.6.363
+    // candidate, `[0x121C] register v270 has type Precise Reference: java.lang.Boolean but expected Integer`).
+    FocusUpscaledAfterRun(nodeId, runFrame != null, beforeImage != null, upscaledFocus)
 
     Column(
         Modifier
@@ -3114,5 +3110,24 @@ internal fun NodeInspectorBody(
             isSampler = type is com.abrah.nightmare.SdSampler,
             onReset = onReset, onResetDefaults = onResetDefaults, onDelete = onDelete,
         )
+    }
+}
+
+/** A run that ends on this output with an Upscaled picture scrolls to it ([NodeInspectorBody]'s `upscaledFocus`). */
+@Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun FocusUpscaledAfterRun(
+    nodeId: String,
+    running: Boolean,
+    hasBefore: Boolean,
+    focus: androidx.compose.foundation.relocation.BringIntoViewRequester,
+) {
+    var ranHere by remember(nodeId) { mutableStateOf(false) }
+    LaunchedEffect(running, hasBefore) {
+        if (running) ranHere = true
+        else if (ranHere && hasBefore) {
+            ranHere = false
+            focus.bringIntoView()
+        }
     }
 }
