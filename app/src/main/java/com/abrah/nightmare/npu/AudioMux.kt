@@ -134,7 +134,8 @@ object AudioMux {
             val fmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sound.rate, sound.channels).apply {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
                 setInteger(MediaFormat.KEY_BIT_RATE, AAC_BITRATE)
-                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16 shl 10)
+                // ⚠ 256 KB, not 16: each input buffer is a round trip to the codec service (S25, 2026-12-02).
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 256 shl 10)
             }
             val c = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).also { codec = it }
             c.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -163,9 +164,15 @@ object AudioMux {
                         }
                     }
                 }
-                val oi = c.dequeueOutputBuffer(info, 10_000)
-                if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) outFormat = c.outputFormat
-                else if (oi >= 0) {
+                // ⚠⚠ Drain EVERY ready output on each pass, not one: an input buffer frees only once its AAC frames (1,024
+                // samples each) are taken, so one frame per pass, then a 10 ms wait for an input buffer, encoded at
+                // ~10 ms a frame: 13.6 s for 30 s of 48 kHz stereo, 29.9 s for 60 s; drained, 3.4 s for 3 min (S25,
+                // 2026-12-02). Only the drain after end of stream waits.
+                var eos = false
+                while (true) {
+                    val oi = c.dequeueOutputBuffer(info, if (inputDone) 10_000 else 0)
+                    if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { outFormat = c.outputFormat; continue }
+                    if (oi < 0) break
                     if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && info.size > 0) {
                         val ob = c.getOutputBuffer(oi)!!
                         ob.position(info.offset)
@@ -173,8 +180,9 @@ object AudioMux {
                         packets += ByteArray(info.size).also { ob.get(it) } to info.presentationTimeUs
                     }
                     c.releaseOutputBuffer(oi, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) { eos = true; break }
                 }
+                if (eos) break
             }
             val af = checkNotNull(outFormat) { "the AAC encoder gave no format" }
             val muxer = MediaMuxer(tmp.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
