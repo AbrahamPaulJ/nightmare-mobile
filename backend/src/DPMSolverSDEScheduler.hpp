@@ -240,9 +240,8 @@ class DPMSolverSDEScheduler : public Scheduler {
       int ratio = num_train_ / n;
       for (int i = 0; i < n; ++i) ts[i] = float((n - 1 - i) * ratio);
     } else if (timestep_spacing_ == "trailing") {
-      float ratio = float(num_train_) / float(n);
-      for (int i = 0; i < n; ++i)
-        ts[i] = std::round(float(num_train_) - float(i + 1) * ratio - 1.0f);
+      // nightmare (060): was off by one place (749, 499, 249, -1 at 4 steps).
+      ts = trailing_timesteps(num_train_, n);
     } else {
       throw std::runtime_error(timestep_spacing_ + " is not supported");
     }

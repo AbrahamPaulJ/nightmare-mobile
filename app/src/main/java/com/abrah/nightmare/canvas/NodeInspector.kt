@@ -1433,11 +1433,16 @@ internal fun NodeInspectorBody(
             )
         }
         H3ReferenceNote(node)
-        if (node.type in com.abrah.nightmare.WAN_TYPES) {
+        // ⚠⚠ Called from a composable LAMBDA, as [NodeLoraPicker] and the knob list are: inline, R8 gave this lookup's
+        // iterator a register the body later reads as an int, and ART's verifier rejected the whole class
+        // (`tools/verify_dex.sh` on the 1.6.360 candidate, `[0x1250] ... Iterator but expected Integer`). The lambda
+        // compiles as its own class. Blocks move out of this body, never in.
+        val wanLoraRow: @Composable () -> Unit = {
             type?.widgets?.firstOrNull { it.name == com.abrah.nightmare.SdSampler.LORAS }?.let { w ->
                 LoraRow(widget = w, value = node.params[w.name].orEmpty(), why = w.locked, onOpen = { pickingLoras = true })
             }
         }
+        if (node.type in com.abrah.nightmare.WAN_TYPES) wanLoraRow()
 
         val canSweepHere = canSweep
         // ⭐ An SD sampler edits its crop (and, on inpaint, its mask) in a popup,

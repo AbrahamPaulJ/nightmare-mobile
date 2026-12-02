@@ -465,7 +465,13 @@ object ModelCatalog {
         "euler_a" to "Euler A",
         "euler" to "Euler",
         "lcm" to "LCM",
+        // ⭐ Backend 060: LCM's step on the trailing timesteps, 999/749/499/249 at 4 steps, the list DMD2 was trained on
+        // and its model card runs (plain LCM gives 999/759/499/259). Like LCM, no schedule of its own.
+        LCM_TRAILING to "LCM Trailing (DMD2)",
     )
+
+    /** ⭐ Backend 060's LCM on trailing timesteps ([SAMPLERS]). */
+    const val LCM_TRAILING = "lcm_trailing"
 
     /**
      * ⭐⭐ The sigma SCHEDULES, as a suffix on the wire (`dpm3_sde_exponential`). "Exponential"
@@ -533,7 +539,7 @@ object ModelCatalog {
      * ⚠ LCM has no schedule of its own to change — the backend's LCM scheduler ignores both
      * (upstream guards the same: `karrasSupported = baseId != "lcm"`), and DiT samplers take none.
      */
-    fun schedulesSupported(base: String) = base != "lcm" && base != H3_SPECTRAL && (SAMPLERS.any { it.first == base } || base in DIT_SAMPLER_IDS)
+    fun schedulesSupported(base: String) = base != "lcm" && base != LCM_TRAILING && base != H3_SPECTRAL && (SAMPLERS.any { it.first == base } || base in DIT_SAMPLER_IDS)
 
     /** ⚠ Kept for its callers: Karras is one of the schedules. */
     fun karrasSupported(base: String) = schedulesSupported(base)

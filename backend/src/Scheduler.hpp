@@ -77,4 +77,35 @@ inline std::vector<float> exponential_sigmas_vec(const std::vector<float> &in_de
   return out;
 }
 
+// nightmare (060): diffusers' "trailing" timestep spacing, exactly:
+//   np.arange(N, 0, -N / n).round() - 1
+// e.g. 999, 749, 499, 249 at 4 steps (SDXL-Lightning, DMD2, Turbo). Before
+// 060 Euler, Euler A and DPM++ SDE computed round(N - (i + 1) * N / n - 1),
+// which is the same list shifted one place: 749, 499, 249, -1. That dropped
+// the t = 999 step (initial sigma 4.08 instead of 14.61 at 4 steps) and sent
+// timestep -1 to the UNet. Two numpy details are reproduced, because each
+// moves one timestep by 1 at some step counts (16, 32, 48 in 1 to 50):
+// np.arange fills start + i * delta with delta = (start + step) - start, and
+// np.round rounds half to even. The product is kept in a volatile so the
+// compiler cannot fuse the multiply-add into an FMA (clang's default
+// -ffp-contract=on does that on arm64, and the rounding then differs).
+inline double round_half_even(double v) {
+  const double f = std::floor(v);
+  const double d = v - f;
+  if (d > 0.5) return f + 1.0;
+  if (d < 0.5) return f;
+  return std::fmod(f, 2.0) == 0.0 ? f : f + 1.0;
+}
+
+inline std::vector<float> trailing_timesteps(int num_train_timesteps, int n) {
+  std::vector<float> out(n > 0 ? n : 0);
+  const double start = double(num_train_timesteps);
+  const double delta = (start - start / double(n)) - start;
+  for (int i = 0; i < n; ++i) {
+    volatile double step = double(i) * delta;
+    out[i] = float(round_half_even(start + step) - 1.0);
+  }
+  return out;
+}
+
 #endif  // SCHEDULER_HPP

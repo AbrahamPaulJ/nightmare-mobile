@@ -139,14 +139,9 @@ class EulerDiscreteScheduler : public Scheduler {
       }
       timesteps_ = xt::adapt(timesteps_vec);
     } else if (timestep_spacing_ == "trailing") {
-      float step_ratio =
-          float(num_train_timesteps_) / float(num_inference_steps);
-      auto timesteps_vec = std::vector<float>(num_inference_steps);
-      for (int i = 0; i < num_inference_steps; ++i) {
-        timesteps_vec[i] = std::round(float(num_train_timesteps_) -
-                                      float(i + 1) * step_ratio - 1.0f);
-      }
-      timesteps_ = xt::adapt(timesteps_vec);
+      // nightmare (060): was off by one place (749, 499, 249, -1 at 4 steps).
+      timesteps_ = xt::adapt(
+          trailing_timesteps(num_train_timesteps_, num_inference_steps));
     } else {
       throw std::runtime_error(timestep_spacing_ + " is not supported");
     }
