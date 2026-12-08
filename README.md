@@ -11,6 +11,11 @@ touch. No server, no account, no cloud.
 **[User guide](https://abrahampaulj.github.io/nightmare-mobile/)** ·
 **[Report a problem](https://github.com/AbrahamPaulJ/nightmare-mobile/issues)**
 
+> **Testers wanted on Google Play.** Nightmare Mobile is in a closed test on Google Play. To join:
+> 1. Join the Google Group [nightmare-testers](https://groups.google.com/g/nightmare-testers) (only its members can join the test).
+> 2. Open the [opt-in page](https://play.google.com/apps/testing/com.abrah.nightmare.play) and press **Become a tester**.
+> 3. [Install it from Google Play](https://play.google.com/store/apps/details?id=com.abrah.nightmare.play).
+
 <p align="center">
   <a href="https://abrahampaulj.github.io/nightmare-mobile/demo/"><img src="media/demo-race.jpg" alt="21 text to image models racing on one Galaxy S25 Ultra, from Anything V5 in 3 seconds to Qwen Image 2.1 in 4 minutes 48; links to the 65 second demo video"></a>
 </p>
