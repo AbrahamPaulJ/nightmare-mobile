@@ -1,0 +1,20 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index c2b525e..5573e36 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -4457,6 +4457,15 @@ static bool ggml_hexagon_matmul_is_hmx_eligible(
+         return false;
+     }
+ 
++    // nightmare dit/107 (GitHub #176): below v75, a float matmul with a side under 64 (a LoRA's down or up, rank 16)
++    // on HMX stopped the NPU process in FLUX.2 Klein 9B's single blocks (S23 Ultra, SM8550; the S25 forced to v73
++    // reproduces it; v79 renders the same LoRA). On HVX the same render is right, so only these rank-sized
++    // matmuls leave HMX there.
++    if (opt_arch > 0 && opt_arch < 75 && !ggml_hexagon_is_repack_type((ggml_type) wtype) &&
++        (src0->ne[0] < 64 || src0->ne[1] < 64)) {
++        return false;
++    }
++
+     // Flat F16 matmul pads K in VTCM; other paths still require aligned storage.
+     const bool pad_f16_2d = wtype == GGML_TYPE_F16 && !is_matmul_id && !is_batched;
+     if ((pad_f16_2d ? hex_round_up(ne00, 32) : ne00) % 32 != 0) {
