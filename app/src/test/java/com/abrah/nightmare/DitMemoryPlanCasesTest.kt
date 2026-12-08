@@ -123,6 +123,10 @@ class DitMemoryPlanCasesTest {
         Case("audit 2026-11-30 §4.2, S25 1.6.359", 79, gb12, 6_700_000_000L, "flux2_klein_9b", 768, 1024, pictures = 2,
             expect = "budget=4 disk", why = "the 9B edit with a reference at 4 GiB rendered in 167 s, 2.56 GB free at the " +
                 "lowest; whole, its img2img was killed by lmkd 18 s in (6.0 GB free at launch)"),
+        // ── Klein 4B text to image, GitHub #170 (measured on the S25 2026-12-09: ~4.58 GB + ~0.66 GB a megapixel) ──
+        Case("GitHub #170 Z Fold7 SM8850", 81, gb12, 5_692L shl 20, "flux2_klein_4b", 1024, 1024, expect = "budget=2.75 disk",
+            why = "whole, 1024² took it from 5.4 GB free to 534 MB and lmkd closed the app"),
+        Case("GitHub #170, room for it whole", 81, gb16, 9 * gb, "flux2_klein_4b", 1024, 1024, expect = "whole nodisk"),
     )
 
     private fun planOf(c: Case): DitMemoryPlan.Plan {

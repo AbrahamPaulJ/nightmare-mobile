@@ -151,6 +151,10 @@ object PromptTokens {
         return null
     }
 
+    /** ⚠ Diagnostic (the `prompt_tokens` harness op): which vocabularies are loaded, and the budget a model's sampler gets. */
+    internal fun loadedVocabularies(): String = "clip=${clip != null} t5=${t5 != null}"
+    internal fun budgetForModel(spec: ModelSpec): Budget? = specBudget(spec)
+
     /** Null when the text is blank, there is no budget, or that budget's vocabulary is not loaded. */
     fun count(raw: String, budget: Budget?): Count? {
         // ⭐ `<lora:…>` tags never reach the encoder ([PromptLoras]), so they cost no tokens.

@@ -908,6 +908,14 @@ object Ops {
                     put("tile_size", tileSize)
                 }
                 scheduler?.let { put("scheduler", it) }
+                // ⭐ kohya-named LoRAs renamed for the RUNNING model, whoever sends them: the node, `dit_lora`, the API
+                // ([LoraKohya], Saved #8838). A file already renamed costs one header read.
+                if (loras.isNotEmpty()) BackendProcess.launchedDitFile()?.let { dit ->
+                    for ((path, _) in loras) {
+                        val n = runCatching { LoraKohya.ensure(java.io.File(path), dit) }.getOrDefault(0)
+                        if (n > 0) android.util.Log.i("Backend", "${java.io.File(path).name}: $n kohya names renamed for ${dit.parentFile?.name}")
+                    }
+                }
                 // ⭐ The running model's own LoRA first, on every render ([BackendProcess.launchedOwnLora]).
                 val sent = listOfNotNull(BackendProcess.launchedOwnLora()?.let { it to BackendProcess.ownLoraWeight() }) + loras
                 if (sent.isNotEmpty()) {

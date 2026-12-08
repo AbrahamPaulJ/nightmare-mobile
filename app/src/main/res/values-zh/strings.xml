@@ -363,6 +363,7 @@
     <string name="describe_words_hint">句子，适用于写实模型、SDXL 和 FLUX.2。</string>
     <string name="describe_vlm_form">写成</string>
     <string name="describe_vlm_prose">句子</string>
+    <string name="describe_flaws_hint">Qwen3-VL 会查看你选的图片，把其中看起来不对的地方（模糊、多余的手指、水印等）列成负面提示词。</string>
     <string name="describe_vlm_hint">用手机上的视觉模型读图，并按所连模型的读法来写：动漫模型写标签，MOSS-Image 写布局，其余写句子。比其他方式慢：句子或标签约 15 秒，布局约一分钟。</string>
     <string name="tagger_about">根据图片写 Danbooru 标签，适用于动漫模型：提示词上的图片按钮，选“标签”。SmilingWolf 的 WD tagger，在 CPU 上离线运行。</string>
     <string name="tag_heavier">加重：权重 +0.1</string>
@@ -757,6 +758,8 @@
     <string name="hint_sampler">采样器；蒸馏模型通常需要作者发布时指定的采样器</string>
     <string name="hint_prompt_cond">要绘制的内容，采样器通过 cond 连线读取</string>
     <string name="hint_what_draw">要绘制的内容</string>
+    <string name="prompt_prefix_label">%1$s 的固定提示词</string>
+    <string name="prompt_prefix_hint">这个模型每次生成时都会加在你的提示词前面。保存在这台手机上，每个模型各自一份。</string>
     <string name="hint_negative">图片中要排除的内容</string>
     <string name="hint_encoding_noise_picture">编码噪声，不是图片种子，它只会轻微改变结果，建议保持固定。真正重要的是 sample 节点的种子。</string>
     <string name="hint_paint_picture_above">在上方图片上绘制</string>

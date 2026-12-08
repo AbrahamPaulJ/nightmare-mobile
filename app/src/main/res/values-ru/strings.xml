@@ -366,6 +366,7 @@
     <string name="describe_words_hint">Предложения, для фото-моделей, SDXL и FLUX.2.</string>
     <string name="describe_vlm_form">Как писать</string>
     <string name="describe_vlm_prose">Предложения</string>
+    <string name="describe_flaws_hint">Qwen3-VL смотрит на выбранную картинку и перечисляет, что в ней выглядит неправильно (размытие, лишние пальцы, водяной знак и т. п.), как негативный промпт.</string>
     <string name="describe_vlm_hint">Читает картинку моделью зрения прямо на телефоне и пишет так, как читает подключённая модель: теги для аниме-моделей, разметку для MOSS-Image, предложения для остальных. Медленнее остальных: около 15 секунд на предложения или теги, минута на разметку.</string>
     <string name="tagger_about">Пишет теги Danbooru по картинке, для аниме-моделей: кнопка с картинкой у промпта, «Теги». WD tagger от SmilingWolf, без интернета, на процессоре.</string>
     <string name="tag_heavier">Сильнее: вес +0,1</string>
@@ -772,6 +773,8 @@
     <string name="hint_sampler">сэмплер; дистиллированной модели обычно нужен опубликованный её автором</string>
     <string name="hint_prompt_cond">что рисовать: сэмплер читает это через провод cond</string>
     <string name="hint_what_draw">что рисовать</string>
+    <string name="prompt_prefix_label">Постоянный промпт для %1$s</string>
+    <string name="prompt_prefix_hint">Добавляется перед вашим промптом каждый раз, когда рисует эта модель. Хранится на этом телефоне, для каждой модели свой.</string>
     <string name="hint_negative">чего не должно быть на изображении</string>
     <string name="hint_encoding_noise_picture">шум кодирования, а не зерно изображения: он меняет результат лишь немного, поэтому оставьте его фиксированным. Важно зерно узла sample.</string>
     <string name="hint_paint_picture_above">рисуйте на изображении выше</string>

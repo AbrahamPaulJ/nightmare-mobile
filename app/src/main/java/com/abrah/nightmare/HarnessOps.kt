@@ -212,6 +212,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             }
             // ⭐ GitHub #78 (CPU and GPU temperatures, not the battery's): which thermal sensors THIS app may read.
             "thermal" -> thermalProbe()
+            // ⭐ Saved #8770: the prompt counter vanished on 1.6.364. The vocabularies, then each installed model's budget
+            // and the count of [arg] (or a fixed sentence) against it.
+            "prompt_tokens" -> promptTokensProbe(arg)
             "model_install" -> installModel(arg)
             "model_delete" -> deleteModel(arg)
             "model_use" -> useModel(arg)
@@ -309,7 +312,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // path as the driving clip. `--es arg "video path|pose|depth|as_is|WxH|seconds|seed"`.
             "wan_motion" -> wanMotion(arg)
             "inpaint" -> inpaint(arg)
-            "t2i" -> t2i()
+            "t2i" -> t2i(arg)
             "bench" -> bench()
             "engine_sideload" -> engineSideload(arg)
             // ⭐ The GPU route ([DitGpu]) on or off as Settings does it: `--es arg on|off`, then `--es arg taesd_off|taesd_on`.
@@ -1527,7 +1530,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         say("hires ok ${img.w}x${img.h} in ${System.currentTimeMillis() - t0} ms -> ${dir.absolutePath}/out.png")
     }
 
-    private suspend fun t2i() {
+    private suspend fun t2i(arg: String? = null) {
+        // ⭐ `--es arg 512x768`: the sampler's size (the recipe's own otherwise); Saved #8795's dots were at 512x768.
+        val size = arg?.split('x')?.mapNotNull { it.trim().toIntOrNull() }?.takeIf { it.size == 2 }
         val prompts = listOf(
             "masterpiece, best quality, ultra-detailed, realistic, 8k, a cat on grass",
             "portrait photo of an old sailor, wrinkled face, grey beard, dramatic light",
@@ -1547,7 +1552,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                             it.type == "core.prompt" ->
                                 it.copy(params = it.params + mapOf("prompt" to prompt, "negative" to negative))
                             it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES ->
-                                it.copy(params = it.params + ("seed" to "12345"))
+                                it.copy(params = it.params + ("seed" to "12345") +
+                                    (size?.let { (w, h) -> mapOf("width" to "$w", "height" to "$h") } ?: emptyMap()))
                             else -> it
                         }
                     }
@@ -5544,6 +5550,17 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * `/sys/class/thermal` zone this process can read, with its type and °C, then Android's own thermal status and
      * headroom (API 29 / 30), which every app may read.
      */
+    private fun promptTokensProbe(arg: String?) {
+        PromptTokens.ensureLoaded(ctx)
+        say("prompt_tokens: ${PromptTokens.loadedVocabularies()}")
+        val text = arg?.takeIf { it.isNotBlank() } ?: "a red fox in the snow, morning light, detailed fur, 35mm photo"
+        for (spec in ModelCatalog.all.filter { it.installed(ctx) }) {
+            val budget = PromptTokens.budgetForModel(spec)
+            val count = PromptTokens.count(text, budget)
+            say("  ${spec.id} [${spec.family}] budget=${budget?.name ?: "none"} count=${count?.label ?: "null"}")
+        }
+    }
+
     private fun thermalProbe() {
         val zones = java.io.File("/sys/class/thermal").listFiles { f -> f.name.startsWith("thermal_zone") }.orEmpty()
             .sortedBy { it.name.removePrefix("thermal_zone").toIntOrNull() ?: 0 }

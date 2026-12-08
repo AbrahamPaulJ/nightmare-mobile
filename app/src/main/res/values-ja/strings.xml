@@ -378,6 +378,7 @@
 <string name="describe_words_hint">写真モデル、SDXL、FLUX.2 向けの文章形式です。</string>
 <string name="describe_vlm_form">書き方</string>
 <string name="describe_vlm_prose">文章</string>
+<string name="describe_flaws_hint">Qwen3-VL が選んだ画像を見て、おかしく見える点（ぼやけ、余分な指、透かしなど）をネガティブプロンプトとして書き出します。</string>
 <string name="describe_vlm_hint">スマホ上のビジョンモデルで画像を読み、つないだモデルが読む形で書きます。アニメモデルにはタグ、MOSS-Image にはレイアウト、それ以外には文章。ほかより遅く、文章やタグは約15秒、レイアウトは約1分かかります。</string>
 <string name="tagger_about">アニメモデル向けに画像から Danbooru タグを生成します：プロンプトの画像ボタンから「タグ」を使います。SmilingWolf の WD tagger を CPU でオフライン実行します。</string>
 <string name="tag_heavier">強く：重み +0.1</string>
@@ -771,6 +772,8 @@
 <string name="hint_sampler">サンプラーです。蒸留モデルでは通常、作者が公開したものが必要です</string>
 <string name="hint_prompt_cond">描く内容です：サンプラーは cond 配線を通じてこれを読みます</string>
 <string name="hint_what_draw">描く内容</string>
+<string name="prompt_prefix_label">%1$s の固定プロンプト</string>
+<string name="prompt_prefix_hint">このモデルで生成するたびにプロンプトの前に付きます。この端末にモデルごとに保存されます。</string>
 <string name="hint_negative">画像に入れたくないもの</string>
 <string name="hint_encoding_noise_picture">画像のシードではなく、エンコーディングノイズです。結果はわずかしか変わらないので、固定したままにしてください。重要なのはサンプルノードのシードです。</string>
 <string name="hint_paint_picture_above">上の画像に描いてください</string>

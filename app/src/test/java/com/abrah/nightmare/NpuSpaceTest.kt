@@ -23,6 +23,21 @@ class NpuSpaceTest {
         assertTrue(s.contains("Failed init QNN model: controlnet"))
     }
 
+    /** ⭐ GitHub #168 (an 8s Gen 4): a ControlNet refused for fp16 is not told it "could not map beside the UNet". */
+    @Test
+    fun aControlNetRefusedForFp16IsToldSo() {
+        val fp16 = listOf(
+            "Req Rcvd: /generate",
+            "QnnDsp <E> Request feature fp16 enable with value 1 unsupported",
+            "QnnDsp <E> Failed to create context from binary with err 0x138d",
+            "ControlNet Create From Binary failure",
+        )
+        val s = fp16Refused("Failed to load ControlNet /x/_controlnet/canny.bin: the NPU could not map it beside the UNet", fp16)!!
+        assertTrue(s.contains("no fp16 operations"))
+        assertTrue(s.contains("the ControlNet"))
+        assertNull(fp16Refused("Failed init QNN model: controlnet", log))
+    }
+
     /** ⭐ The DiT engine's form: the first 8 Gen 3 report (OnePlus SM8650, 2026-10-10). */
     @Test
     fun aDitWhoseWeightsWouldNotMapIsSaidInWords() {

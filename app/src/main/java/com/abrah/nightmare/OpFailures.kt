@@ -78,6 +78,24 @@ internal fun npuSpaceRefused(
         "space for it. Run without it (LoRA and IP-Adapter still work) [${body.take(80)}]"
 }
 
+/**
+ * ⭐ A context whose graphs need fp16 on an NPU that has none, said as such. ⚠ GitHub #168 (an 8s Gen 4, SM8735, SD 1.5
+ * Swap Inpaint + canny): `Request feature fp16 enable with value 1 unsupported`, then `ControlNet Create From Binary
+ * failure` in 1 ms, and the app said "could not map it beside the UNet", so the person evicted things that were never the
+ * cause. The ControlNet contexts are QAIRT 2.49 fp16 builds; the SM8735 and SM8635 have no fp16 (npuforge `OldChip`).
+ */
+internal fun fp16Refused(body: String, log: Iterable<String>): String? {
+    val lines = log.toList()
+    val mine = lines.subList(lines.indexOfLast { it.contains("Req Rcvd") }.coerceAtLeast(0), lines.size)
+    if (mine.none { "fp16 enable with value 1 unsupported" in it }) return null
+    val what = when {
+        "ControlNet" in body || "controlnet" in body -> "the ControlNet"
+        else -> "this part of the model"
+    }
+    return "this phone's NPU has no fp16 operations, and $what was built to need them, so it cannot load on this chip. " +
+        "Run without it [${body.take(80)}]"
+}
+
 /** ggml's graph allocator could not get the step's working (compute) buffer on the NPU. */
 private val GALLOC_FAILED = Regex("""ggml_gallocr_reserve_n_impl: failed to allocate HTP0 buffer of size (\d+)""")
 
@@ -116,6 +134,7 @@ class OpFailure(op: String, val code: Int, val body: String) :
  * engine left a real error, that error leads.
  */
 internal fun explainOpFailure(code: Int, body: String): String {
+    fp16Refused(body, BackendProcess.newestLaunch())?.let { return it }
     npuSpaceRefused(
         body, BackendProcess.newestLaunch(), died = code == -1, lift = BackendProcess::liftDitMapCap,
         learn = BackendProcess::learnDitMapLimit, strike = BackendProcess::workingBufferStrike,

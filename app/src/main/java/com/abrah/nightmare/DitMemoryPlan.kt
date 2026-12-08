@@ -193,8 +193,10 @@ object DitMemoryPlan {
      * tile and the NPU aborted (`dspqueue_read failed 0x2e`). The same on our S25 with the app's edit budget (4 GiB,
      * `all=disk`); with 16 the edit renders in 109 s, no seams, the decode in 35 pieces 5.6 s against 3.7 whole. The
      * tile applies only when the engine tiles at all (a picture input above 640x640), so text to image is unchanged.
+     * ⚠ GitHub #167 (an S25 Ultra, 1.6.364): MOSS-Image, the FLUX.2 VAE too, image to image at 640x832 encoded the
+     * input as ONE 40x52 tile and died the same way (`dspqueue_read failed 0x2e`, SIGABRT), twice.
      */
-    private val VAE16_TILED = setOf(Family.FLUX2, Family.FIBO2, Family.FLUX3)
+    private val VAE16_TILED = setOf(Family.FLUX2, Family.FIBO2, Family.FLUX3, Family.MOSS)
 
     // ───────────────────────────── the request ─────────────────────────────
 
@@ -330,6 +332,9 @@ object DitMemoryPlan {
             // ⭐ Krea-sized: Krea's footprint, scaled up by the DiT's size, never down (NitroFusion's Q8 is 7.2 GB).
             Family.IDEOGRAM, Family.ZIMAGE ->
                 if (req.gpuWhole) null else kreaFootprint(big, req.ditBytes.takeIf { it > 0 } ?: catalogueDitBytes(spec))
+            // ⭐ Klein 4B (GitHub #170): measured whole, it took a 12 GB Fold from 5.4 GB free to 534 MB at 1024² and lmkd
+            // closed the app; text to image only here (an edit's budget comes first, [kleinEditBudget]).
+            Family.FLUX2 -> if (req.gpuWhole || req.pictures > 0) null else kleinFootprint(req, spec)
             else -> importFootprint(spec, req.ditBytes)
         }
     }
@@ -347,6 +352,23 @@ object DitMemoryPlan {
     }
 
     private val KREA_DIT_BYTES: Long by lazy { builtInDitBytes(Family.KREA2) }
+
+    /**
+     * ⭐ Klein 4B's text to image, whole: ~4.58 GB plus ~0.66 GB a megapixel, measured on the S25 (12 GB, 2026-12-09, 4 steps:
+     * 7.10 GB free to 2.35 at 512², 7.04 to 1.78 at 1024²). Below that plus [FLOOR] it streams at 2.75 GiB with `all=disk`.
+     * Null for Klein 9B (its DiT alone is 5.6 GB; its edits have their own budget) and for an unknown size.
+     */
+    private fun kleinFootprint(req: Request, spec: ModelSpec): Footprint? {
+        val dit = req.ditBytes.takeIf { it > 0 } ?: catalogueDitBytes(spec)
+        if (dit !in 1 until KLEIN4_DIT_MAX || req.width <= 0 || req.height <= 0) return null
+        val mp = req.width.toLong() * req.height / 1_000_000.0
+        return Footprint((KLEIN4_BASE + KLEIN4_PER_MP * mp).toLong(), listOf("2.75" to 0L))
+    }
+
+    private const val KLEIN4_BASE = 4_580_000_000.0
+    private const val KLEIN4_PER_MP = 660_000_000.0
+    /** ⚠ Klein 4B's DiT is ~4.1 GB in every build; Klein 9B's 5.6. */
+    private const val KLEIN4_DIT_MAX = 5_000_000_000L
 
     /** ⚠ The largest DiT file [spec] downloads in any build, or 0. */
     fun catalogueDitBytes(spec: ModelSpec): Long =

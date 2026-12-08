@@ -359,6 +359,14 @@ object BackendProcess {
         return spec.ownLoraFile(spec.dir(ctx))?.absolutePath
     }
 
+    /** ⭐ The running DiT model's weights file ([LoraKohya.ditFileOf]), or null when none is up. */
+    fun launchedDitFile(): java.io.File? {
+        val key = launchedKey ?: return null
+        val ctx = appContext ?: return null
+        val spec = ModelCatalog.byId(key.model)?.takeIf { it.family.dit } ?: return null
+        return LoraKohya.ditFileOf(ctx, spec)
+    }
+
     /** ⚠ Diagnostic: `nightmare-own-lora-weight.txt`, the strength [launchedOwnLora] is sent at, for an A/B of a LoRA's card. */
     fun ownLoraWeight(): Double =
         appContext?.let { readDiagnosticFile(it, "nightmare-own-lora-weight.txt")?.toDoubleOrNull() } ?: 1.0
@@ -901,6 +909,8 @@ object BackendProcess {
                     keyBudget = budget,
                     req = DitMemoryPlan.Request(
                         spec,
+                        // ⭐ The launch's size: Klein 4B's whole cost grows with it ([DitMemoryPlan.footprint], GitHub #170).
+                        width = res.width, height = res.height,
                         ditBytes = ditBytesOf(context, spec) + ownLoraBytesOf(context, spec),
                         gpuWhole = gpuWhole(spec),
                     ),

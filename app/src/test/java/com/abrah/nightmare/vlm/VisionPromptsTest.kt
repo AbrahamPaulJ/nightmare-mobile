@@ -99,5 +99,15 @@ class VisionPromptsTest {
     fun everyStyleAsksForItsShape() {
         assertTrue(VisionPrompts.ask(VisionPrompts.Style.LAYOUT).user.contains("bbox"))
         assertTrue(VisionPrompts.ask(VisionPrompts.Style.TAGS).user.contains("Danbooru"))
+        assertTrue(VisionPrompts.ask(VisionPrompts.Style.FLAWS).user.contains("negative prompt"))
+    }
+
+    /** ⭐ A negative prompt from a picture (a Reddit user, 2026-12-08): cleaned like tags. */
+    @Test
+    fun flawsAreCleanedLikeTags() {
+        assertEquals(
+            "blurry, extra fingers, watermark, worst quality",
+            VisionPrompts.finish(VisionPrompts.Style.FLAWS, "Blurry, extra_fingers,\n- watermark, blurry, worst quality."),
+        )
     }
 }

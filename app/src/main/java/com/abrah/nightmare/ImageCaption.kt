@@ -552,14 +552,17 @@ enum class DescribeMode(val model: DescribeModel, val vision: com.abrah.nightmar
      */
     VLM_PROSE(com.abrah.nightmare.vlm.VisionDescriber, com.abrah.nightmare.vlm.VisionPrompts.Style.PROSE),
     VLM_TAGS(com.abrah.nightmare.vlm.VisionDescriber, com.abrah.nightmare.vlm.VisionPrompts.Style.TAGS),
-    VLM_LAYOUT(com.abrah.nightmare.vlm.VisionDescriber, com.abrah.nightmare.vlm.VisionPrompts.Style.LAYOUT);
+    VLM_LAYOUT(com.abrah.nightmare.vlm.VisionDescriber, com.abrah.nightmare.vlm.VisionPrompts.Style.LAYOUT),
+
+    /** ⭐ The negative box's describe: what looks wrong in a picture, as negative tags ([VisionPrompts.Style.FLAWS]). */
+    VLM_FLAWS(com.abrah.nightmare.vlm.VisionDescriber, com.abrah.nightmare.vlm.VisionPrompts.Style.FLAWS);
 
     /** ⭐ The text for [photo], or null. Blocking: the describe button and the harness both call it off the main thread. */
     fun describe(context: Context, photo: Bitmap): String? = when (this) {
         TAGS -> ImageTagger.tags(context, photo)
         SHORT -> ImageCaption.caption(context, photo, ImageCaption.Length.SHORT)
         DETAILED -> ImageCaption.caption(context, photo, ImageCaption.Length.DETAILED)
-        VLM_PROSE, VLM_TAGS, VLM_LAYOUT -> com.abrah.nightmare.vlm.VisionDescriber.describe(context, photo, vision!!)
+        VLM_PROSE, VLM_TAGS, VLM_LAYOUT, VLM_FLAWS -> com.abrah.nightmare.vlm.VisionDescriber.describe(context, photo, vision!!)
     }
 
     companion object {

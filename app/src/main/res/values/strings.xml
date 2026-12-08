@@ -387,6 +387,7 @@
     <string name="describe_vlm" translatable="false">Qwen3-VL</string>
     <string name="describe_vlm_form">Write as</string>
     <string name="describe_vlm_prose">Sentences</string>
+    <string name="describe_flaws_hint">Qwen3-VL looks at the picture you pick and lists what looks wrong in it (blur, extra fingers, a watermark and the like) as a negative prompt.</string>
     <string name="describe_vlm_hint">Reads the picture with a vision model on your phone and writes it the way the wired model reads: tags for anime models, a layout for MOSS-Image, sentences for the rest. Slower than the others: about 15 seconds for sentences or tags, a minute for a layout.</string>
     <string name="tagger_about">Writes Danbooru tags from a picture, for anime models: the picture button on a prompt, Tags. SmilingWolf\'s WD tagger, run offline on the CPU.</string>
     <string name="tag_heavier">Heavier: weight +0.1</string>
@@ -785,6 +786,8 @@
     <string name="hint_sampler">the sampler; a distilled model usually needs the one its author published</string>
     <string name="hint_prompt_cond">what to draw: the sampler reads it through the cond wire</string>
     <string name="hint_what_draw">what to draw</string>
+    <string name="prompt_prefix_label">Fixed prompt for %1$s</string>
+    <string name="prompt_prefix_hint">Goes before your prompt every time this model renders. Kept on this phone, per model.</string>
     <string name="hint_negative">what to keep out of the picture</string>
     <string name="hint_encoding_noise_picture">encoding noise, not the picture seed. It changes the result only slightly, so leave it fixed. The sample node\'s seed is the one that matters.</string>
     <string name="hint_paint_picture_above">paint on the picture above</string>

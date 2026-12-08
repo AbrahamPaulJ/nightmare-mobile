@@ -120,7 +120,7 @@ object LoraClean {
         return true
     }
 
-    private fun readHeader(file: File): Pair<Long, JSONObject>? = runCatching {
+    internal fun readHeader(file: File): Pair<Long, JSONObject>? = runCatching {
         RandomAccessFile(file, "r").use { r ->
             val lenBytes = ByteArray(8).also { r.readFully(it) }
             val len = ByteBuffer.wrap(lenBytes).order(ByteOrder.LITTLE_ENDIAN).long

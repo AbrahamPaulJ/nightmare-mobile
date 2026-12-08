@@ -371,6 +371,8 @@ class ModelCatalogTest {
         assertEquals(16, BackendProcess.vaeTile(ModelCatalog.byId("flux3_klein")))
         // ⭐ GitHub #161: Klein's reference encode in one tile aborted the NPU on a v79 S25 Ultra.
         assertEquals(16, BackendProcess.vaeTile(klein9))
+        // ⭐ GitHub #167: MOSS (the FLUX.2 VAE) died the same way, image to image at 640x832 on an S25 Ultra.
+        assertEquals(16, BackendProcess.vaeTile(ModelCatalog.byId("moss_image")))
         // ⭐ GitHub #143: Qwen decodes on the CPU on a known v73 chip only.
         val qwen = ModelCatalog.byId("qwen_image_2_1_turbo")
         assertEquals(true, BackendProcess.v73CpuVae(qwen, DeviceProbe.Caps(73, 8, measured = true, soc = "SM8550")))

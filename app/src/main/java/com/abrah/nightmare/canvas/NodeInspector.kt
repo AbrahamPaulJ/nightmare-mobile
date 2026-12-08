@@ -541,6 +541,8 @@ fun NodeInspector(
             promptHint = R.string.hint_prompt_h3.takeIf {
                 state.workflow.graph.nodes.any { n -> n.type == com.abrah.nightmare.npu.H3Node.name && n.inputs.values.any { it.node == nodeId } }
             },
+            // ⭐ The one picture model this prompt feeds: its fixed prompt is edited above the prompt ([PromptPrefixRow]).
+            prefixModel = prefixModelFor(state.workflow.graph, nodeId),
             // ⭐ …and so are the LoRAs its chips offer first ([com.abrah.nightmare.PromptLoras.hintFor]).
             loraHint = com.abrah.nightmare.PromptLoras.hintFor(state.workflow.graph, nodeId),
             describePictures = if (onDescribe != null && node.type == com.abrah.nightmare.PromptNode.name) {
@@ -970,6 +972,8 @@ internal fun NodeInspectorBody(
     promptBudget: com.abrah.nightmare.PromptTokens.Budget? = null,
     /** ⭐ The prompt box's hint when what it feeds reads prompts its own way (MiniMax H3's sections), else the widget's. */
     promptHint: Int? = null,
+    /** ⭐ The picture model whose fixed prompt ([com.abrah.nightmare.PromptPrefix]) a Prompt node shows above its prompt. */
+    prefixModel: com.abrah.nightmare.ModelSpec? = null,
     /** ⭐ The wired Prompt node's text, part 1 in [PartPromptsNote]. */
     partMainPrompt: String = "",
     /** ⭐ What `<lora:` autocomplete offers first ([LoraSuggestions]). */
@@ -2528,6 +2532,9 @@ internal fun NodeInspectorBody(
                     onSetParams = { onSetParams(nodeId, it) },
                 )
             }
+            if (w.name == "prompt" && prefixModel != null && node.type == com.abrah.nightmare.PromptNode.name) {
+                PromptPrefixRow(prefixModel)
+            }
             // ⚠ The doodle layer is drawn, never typed (`DrawWindow.kt`).
             if (node.type == "core.image" && w.name == com.abrah.nightmare.LoadImageNode.DRAWING) continue
             // ⭐⭐⭐ **A knob that cannot matter is not drawn** — §5.7, and the
@@ -3054,6 +3061,23 @@ internal fun NodeInspectorBody(
                         },
                     )
                 }
+                // ⭐ The negative box: the vision model lists what looks wrong in a picture (a Reddit user, 2026-12-08). Only
+                // where Qwen3-VL is offered ([describeVision] is null elsewhere): the caption models write no faults.
+                if (name == "negative" && onDescribe != null && describeVision != null) {
+                    DescribeToggle(
+                        prompt = current,
+                        pictures = describePictures,
+                        defaultMode = com.abrah.nightmare.DescribeMode.VLM_FLAWS,
+                        visionMode = com.abrah.nightmare.DescribeMode.VLM_FLAWS,
+                        isReady = describeReady,
+                        onDescribe = onDescribe,
+                        onWrite = { text ->
+                            onSetParam(nodeId, name, text)
+                            show(text)
+                        },
+                        negative = true,
+                    )
+                }
                 // ⭐ Enhance (`docs/FLORENCE.md` §7), then Undo in the same slot, Translate's shape; the positive prompt only.
                 if (name == "prompt" && onEnhance != null && current.isNotBlank()) {
                     EnhanceToggle(
@@ -3130,4 +3154,35 @@ private fun FocusUpscaledAfterRun(
             focus.bringIntoView()
         }
     }
+}
+
+/** ⭐ Pure: the single picture model prompt node [nodeId] feeds ([com.abrah.nightmare.PromptPrefix] is applied there), or null. */
+internal fun prefixModelFor(graph: com.abrah.nightmare.Graph, nodeId: String): com.abrah.nightmare.ModelSpec? =
+    graph.nodes.filter { n ->
+        com.abrah.nightmare.isSampler(n.type) && n.type !in com.abrah.nightmare.WAN_TYPES && n.inputs.values.any { it.node == nodeId }
+    }.mapNotNull { com.abrah.nightmare.ModelCatalog.byId(it.params["model"].orEmpty()) }.distinct().singleOrNull()
+
+/**
+ * ⭐ A model's fixed prompt (Saved #8843), above the prompt it goes before: one field, saved per model as it is typed.
+ * ⚠ Kept on the phone, not in the flow ([com.abrah.nightmare.PromptPrefix]).
+ */
+@Composable
+private fun PromptPrefixRow(spec: com.abrah.nightmare.ModelSpec) {
+    val context = LocalContext.current.applicationContext
+    var text by remember(spec.id) { mutableStateOf(com.abrah.nightmare.PromptPrefix.get(context, spec.id)) }
+    // ⚠ One line, its explanation only while it is being typed in: most people never use it, and a full box with two
+    // lines of hint above every prompt pushed the prompt itself down the page.
+    var focused by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = {
+            text = it
+            com.abrah.nightmare.PromptPrefix.set(context, spec.id, it)
+        },
+        label = { Text(stringResource(R.string.prompt_prefix_label, spec.label)) },
+        supportingText = if (focused) ({ Text(stringResource(R.string.prompt_prefix_hint), style = NoteTextStyle) }) else null,
+        singleLine = !focused,
+        maxLines = if (focused) 3 else 1,
+        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
+    )
 }

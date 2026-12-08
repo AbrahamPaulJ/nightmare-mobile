@@ -24,6 +24,9 @@ The model families read prompts differently:
 
 - For SD 1.5 and SDXL you can weight a phrase: `(red scarf:1.3)` for more, `(hat:0.7)` for
   less.
+- Words you want on every picture from one model (its quality tags, a style you like) go in
+  **Fixed prompt for ...** above the prompt box. They are added before your prompt every time
+  that model renders, in any flow, and are kept on the phone for that model only.
 - FLUX.2, Z-Image, Qwen Image, Krea 2, Iris and Anima DiT are run at **CFG 1**, where the **negative prompt is not read
   at all**. Put what you want in the prompt instead.
 - A prompt in **Russian or Chinese** can be translated to English on the phone with the

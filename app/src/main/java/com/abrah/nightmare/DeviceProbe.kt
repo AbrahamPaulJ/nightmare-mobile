@@ -47,6 +47,10 @@ object DeviceProbe {
         "SM8650" to 75, "SM8650P" to 75,    // 8 Gen 3
         "SM8750" to 79, "SM8750P" to 79,    // 8 Elite
         "SM8850" to 81, "SM8850P" to 81,    // 8 Elite Gen 5
+        // ⭐ MEASURED v81 three times (a vivo, 2026-10-13: 6 HVX threads, 8 MB, [HexFallback]; LivePortrait's soc 97; a
+        // music run's `--device_info`, 2026-12-02). Untabled, its part number sits BELOW SM8850, so [archFromPartNumber]
+        // gave the v68 / 2 MB floor and every SDXL row read "cannot run on this device" (GitHub #171, 1.6.364).
+        "SM8845" to 81,                     // 8 Gen 5
         // ⭐ MEASURED v85 on a OnePlus PYB110 (`--device_info`, 1.6.213, `docs/DEVICES.md` §4). Tabled so the v81 fallback is
         // never learned on it: GitHub #142 (HONOR, 1.6.312) learned it from a QNN TRANSPORT refusal that no arch fixes, and
         // the DiT engine, which ran on that phone (#62), was then handed v81's skel for a v85 DSP.

@@ -658,6 +658,8 @@ internal fun DescribeToggle(
     onWrite: (String) -> Unit,
     /** ⚠ Read at the TAP — whether "Describing…" is true, or a download popup is coming. */
     isReady: (com.abrah.nightmare.DescribeMode) -> Boolean,
+    /** ⭐ The negative box's button: one mode ([com.abrah.nightmare.DescribeMode.VLM_FLAWS]), no choosers. */
+    negative: Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
     // ⭐ Opens on the checkpoint's kind (tags for an anime model) — the user's call, 2026-10-08.
@@ -770,6 +772,10 @@ internal fun DescribeToggle(
             title = { Text(stringResource(R.string.describe_action)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (negative) Text(
+                        stringResource(R.string.describe_flaws_hint), style = NoteTextStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ) else {
                     val words = mapOf(
                         com.abrah.nightmare.DescribeMode.SHORT to stringResource(R.string.describe_short),
                         com.abrah.nightmare.DescribeMode.DETAILED to stringResource(R.string.describe_detailed),
@@ -809,6 +815,7 @@ internal fun DescribeToggle(
                             current = forms.getValue(mode),
                             onPick = { w -> mode = forms.entries.first { it.value == w }.key },
                         )
+                    }
                     }
                     Text(stringResource(R.string.describe_on_canvas), style = MaterialTheme.typography.labelLarge)
                     if (pictures.isEmpty()) {
