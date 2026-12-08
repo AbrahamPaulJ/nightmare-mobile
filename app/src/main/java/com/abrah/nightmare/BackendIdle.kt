@@ -174,6 +174,9 @@ object BackendIdle {
         handler.post { releaseIfIdle("memory pressure while out of sight") }
     }
 
+    /** ⭐ A render (canvas, headless op or API) is using the backend now: between its [begin] and [end]. */
+    fun inUse(): Boolean = synchronized(this) { users > 0 }
+
     fun begin() {
         synchronized(this) { users++ }
         handler.removeCallbacks(task)

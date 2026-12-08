@@ -5542,8 +5542,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Derived pictures are the previous size, exactly as in [selectModel].
         previewSigs.clear()
         if (backend == BackendState.UP) {
-            say("  stopping the backend. It was launched for the previous context")
-            stopBackend()
+            // ⚠⚠ Never under a render in flight (PROGRESS ②: resuming the app 10 s into a headless Klein render stopped
+            // its backend, "stream ended with no complete event", S25 2026-12-09). After it ends, and only if what runs
+            // is still not the selection; the settings path ([chooseLowRam]) waits the same way.
+            if (busy || RunLock.heldBy != null || BackendIdle.inUse()) {
+                say("  the backend is rendering. It relaunches for this workflow after that render")
+                viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    while (busy || RunLock.heldBy != null || BackendIdle.inUse()) kotlinx.coroutines.delay(500)
+                    if (BackendProcess.launchedKey?.model != SelectedModel.id) BackendProcess.stop()
+                }
+            } else {
+                say("  stopping the backend. It was launched for the previous context")
+                stopBackend()
+            }
         }
         refreshModels()
     }
