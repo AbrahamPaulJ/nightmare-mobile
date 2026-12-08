@@ -1,0 +1,133 @@
+# Builds yue2.cpp (YuE2 3B songs, ggml) for arm64 Android WITH ggml's Hexagon backend, plus the
+# HTP skels: the same route as ace-ci (ACE-Step 1.5). Orphan branch `yue-ci`; runs on every push
+# to yue-ci and on dispatch.
+#
+# The Hexagon SDK comes out of the public toolchain image llama.cpp uses (same route as
+# nightmare-mobile's dit-engine.yml), by file copy, never by running the container.
+name: yue-engine
+
+on:
+  push:
+    branches: [yue-ci]
+  workflow_dispatch:
+    inputs:
+      yue_ref:
+        description: "ServeurpersoCom/yue2.cpp commit"
+        default: "e646d52"
+      skels:
+        description: "HTP skels to build (S25 = v79, 8 Gen 3 = v75, 8s Gen 3/4 = v73)"
+        default: "v73 v75 v79 v81"
+      hexagon_tag:
+        description: "ghcr.io/snapdragon-toolchain/arm64-android tag holding the Hexagon SDK"
+        default: "v0.7"
+
+permissions:
+  contents: read
+
+env:
+  YUE_REF: ${{ inputs.yue_ref || 'e646d52' }}
+  SKELS: ${{ inputs.skels || 'v73 v75 v79 v81' }}
+  HEX_TAG: ${{ inputs.hexagon_tag || 'v0.7' }}
+  NDK_VERSION: "29.0.14206865"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Reclaim disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
+                      /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL \
+                      /usr/local/share/powershell /usr/share/swift || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Checkout this branch (patches)
+        uses: actions/checkout@v4
+        with:
+          path: ci
+
+      - name: Clone yue2.cpp at the pinned commit
+        run: |
+          set -euo pipefail
+          git clone https://github.com/ServeurpersoCom/yue2.cpp.git yue2.cpp
+          cd yue2.cpp
+          git checkout "$YUE_REF"
+          git submodule update --init --recursive --depth 1
+          echo "yue2.cpp $(git rev-parse HEAD), ggml $(git -C ggml rev-parse HEAD)"
+
+      # Each patch must change the tree: a silently skipped patch builds a binary that looks right and is not.
+      - name: Apply patches
+        run: |
+          set -euo pipefail
+          for p in ci/patches/*.patch; do
+            [ -e "$p" ] || continue
+            echo "--- $p"
+            before=$(git -C yue2.cpp diff | sha256sum)
+            git -C yue2.cpp apply -v "$GITHUB_WORKSPACE/$p"
+            after=$(git -C yue2.cpp diff | sha256sum)
+            if [ "$before" = "$after" ]; then echo "::error::$p applied nothing"; exit 1; fi
+          done
+          git -C yue2.cpp diff --stat
+
+      - name: Install NDK
+        run: |
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDK" --licenses >/dev/null 2>&1 || true
+          "$SDK" "ndk;$NDK_VERSION" || "$SDK" --channel=3 "ndk;$NDK_VERSION"
+          NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
+          [ -d "$NDK" ] || { echo "::error::NDK $NDK_VERSION did not install"; exit 1; }
+          echo "ANDROID_NDK_ROOT=$NDK" >> "$GITHUB_ENV"
+
+      - name: Extract the Hexagon SDK
+        run: |
+          set -euo pipefail
+          docker create --name hexsdk ghcr.io/snapdragon-toolchain/arm64-android:$HEX_TAG
+          DEST="$RUNNER_TEMP/hexsdk"
+          mkdir -p "$DEST"
+          # Stream the tar and unpack with our umask: plain `docker cp DIR` replays read-only modes and fails.
+          docker cp hexsdk:/opt/hexagon - | tar -x -C "$DEST" --no-same-permissions --no-same-owner
+          docker rm hexsdk
+          chmod -R u+rwX "$DEST"
+          MARK=$(find "$DEST" -maxdepth 3 -name setup_sdk_env.source | sort -V | tail -1)
+          if [ -n "$MARK" ]; then ROOT=$(dirname "$MARK"); else ROOT=$(find "$DEST" -mindepth 2 -maxdepth 2 -type d -name '[0-9]*' | sort -V | tail -1); fi
+          [ -n "$ROOT" ] || { echo "::error::no Hexagon SDK root under $DEST"; find "$DEST" -maxdepth 3 | head -40; exit 1; }
+          echo "HEXAGON_SDK_ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "SDK at $ROOT"
+
+      - name: Configure
+        run: |
+          set -euo pipefail
+          cmake -S yue2.cpp -B build \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DGGML_BLAS=OFF \
+            -DGGML_CPU_ARM_ARCH=armv8.6-a+dotprod+i8mm+fp16 \
+            -DGGML_HEXAGON=ON -DHEXAGON_SDK_ROOT="$HEXAGON_SDK_ROOT" -DPREBUILT_LIB_DIR=android_aarch64
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          cmake --build build --target yue-synth yue-plan -j "$(nproc)"
+          for V in $SKELS; do cmake --build build --target "htp-$V" -j "$(nproc)"; done
+          df -h /
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp build/yue-synth build/yue-plan out/
+          for V in $SKELS; do
+            S=$(find build -name "libggml-htp-$V.so" | head -1)
+            if [ -n "$S" ]; then cp "$S" out/; else echo "::warning::no $V skel"; fi
+          done
+          ( cd yue2.cpp && echo "yue2.cpp $(git rev-parse HEAD) ggml $(git -C ggml rev-parse HEAD) patches: $(ls ../ci/patches)" ) > out/BUILD.txt
+          ls -la out
+          sha256sum out/* | tee out/SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yue-engine-hexagon
+          path: out/
+          retention-days: 14
