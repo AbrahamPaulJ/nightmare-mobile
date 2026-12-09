@@ -61,8 +61,48 @@ class MrjCatalogTest {
     fun sdxlNeedsAnEightGenThreeAndUpscalersAreKnown() {
         val sdxl = """[{"type":"file","path":"IntoRealism_Ultra_V11_qnn2.28_8gen3.zip","size":3789403504}]"""
         assertEquals(MrjCatalog.Kind.SDXL, MrjCatalog.qnnEntry("Mr-J-369/intorealismUltra_v11-SDXL-qnn2.28", sdxl, 79)!!.kind)
-        assertNull(MrjCatalog.qnnEntry("Mr-J-369/intorealismUltra_v11-SDXL-qnn2.28", sdxl, 73))
+        // ⭐ No zip for a v73 chip: still listed, marked as not for this phone, so "Fits this phone" can hide it.
+        val v73 = MrjCatalog.qnnEntry("Mr-J-369/intorealismUltra_v11-SDXL-qnn2.28", sdxl, 73)!!
+        assertEquals(MrjCatalog.Fit.NO, v73.fit)
+        assertEquals(MrjCatalog.Fit.OK, MrjCatalog.qnnEntry("Mr-J-369/intorealismUltra_v11-SDXL-qnn2.28", sdxl, 79)!!.fit)
+        assertNull(MrjCatalog.qnnEntry("Mr-J-369/empty", "[]", 79))
         val up = """[{"type":"file","path":"upscaler_realistic_qnn2.28_8gen2.zip","size":19144622}]"""
         assertEquals(MrjCatalog.Kind.UPSCALER, MrjCatalog.qnnEntry("Mr-J-369/4x-UltraSharp", up, 79)!!.kind)
+    }
+
+    @Test
+    fun newestFirstUsesTheUploadOrWhenARefreshFirstSawIt() {
+        val tree = """[{"type":"file","path":"moss-a-Q4_0.gguf","size":1,"lastCommit":{"date":"2026-12-07T20:38:46.000Z"}}]"""
+        val e = MrjCatalog.ditEntries(tree).single()
+        assertEquals(java.time.Instant.parse("2026-12-07T20:38:46Z").toEpochMilli(), e.date)
+        assertEquals(0L, MrjCatalog.epochOf("not a date"))
+        // ⭐ The first fetch marks nothing new; a later Refresh dates only what it had not seen.
+        assertEquals(mapOf("a" to 0L, "b" to 0L), MrjCatalog.seenAfter(null, listOf("a", "b"), 99L))
+        assertEquals(mapOf("a" to 5L, "b" to 99L), MrjCatalog.seenAfter(mapOf("a" to 5L), listOf("a", "b"), 99L))
+        assertEquals(e.date, MrjCatalog.dated(e, mapOf(e.key to 1L)).date)
+        val later = e.date + 1000
+        assertEquals(later, MrjCatalog.dated(e, mapOf(e.key to later)).date)
+    }
+
+    @Test
+    fun theTabFiltersAndSorts() {
+        fun e(file: String, kind: MrjCatalog.Kind, bytes: Long, date: Long, fit: MrjCatalog.Fit = MrjCatalog.Fit.OK) =
+            MrjCatalog.Entry("r/$file", file, bytes, kind, MrjCatalog.familyOfName(file), MrjCatalog.idOf(file),
+                MrjCatalog.labelOf(file), false, date, fit)
+        val rows = listOf(
+            HarnessViewModel.MrjRow(e("moss-b-Q4_0.gguf", MrjCatalog.Kind.DIT, 3, 10), installed = false, progress = null),
+            HarnessViewModel.MrjRow(e("krea2-a-Q4_0.gguf", MrjCatalog.Kind.DIT, 7, 30), installed = true, progress = null),
+            HarnessViewModel.MrjRow(e("big_sdxl.zip", MrjCatalog.Kind.SDXL, 4, 20, MrjCatalog.Fit.NO), installed = false, progress = null),
+        )
+        fun names(r: List<HarnessViewModel.MrjRow>) = r.map { it.entry.file }
+        val all = com.abrah.nightmare.ui.MrjSort.NEWEST
+        // ⭐ Fits this phone hides only what is sure not to run.
+        assertEquals(listOf("krea2-a-Q4_0.gguf", "moss-b-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(rows, "", null, null, true, all)))
+        assertEquals(listOf("krea2-a-Q4_0.gguf", "big_sdxl.zip", "moss-b-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(rows, "", null, null, false, all)))
+        assertEquals(listOf("moss-b-Q4_0.gguf", "big_sdxl.zip", "krea2-a-Q4_0.gguf"),
+            names(com.abrah.nightmare.ui.mrjFilter(rows, "", null, null, false, com.abrah.nightmare.ui.MrjSort.SIZE)))
+        assertEquals(listOf("moss-b-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(rows, "MOSS", null, null, true, all)))
+        assertEquals(listOf("moss-b-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(rows, "", null, false, true, all)))
+        assertEquals(listOf("krea2-a-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(rows, "", "Krea 2", null, true, all)))
     }
 }

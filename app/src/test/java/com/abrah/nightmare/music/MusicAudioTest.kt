@@ -177,4 +177,18 @@ class MusicAudioTest {
         assertTrue(plain.contains("\"inference_steps\": 8") && plain.contains("\"wav16\""))
         assertEquals(MusicAudio.STEPS_MAX, MusicNode.requestOf(mapOf("steps" to "999"), "pop").steps)
     }
+
+    /** ⭐ The knobs follow the exact model (the user, 2026-12-09). */
+    @Test
+    fun eachModelGetsItsOwnStepsAndKnobs() {
+        assertEquals(MusicAudio.STEPS, MusicNode.requestOf(mapOf("model" to "xl"), "pop").steps)
+        assertEquals(MusicAudio.YUE_STEPS, MusicNode.requestOf(mapOf("model" to "yue2"), "pop").steps)
+        assertEquals(MusicAudio.YUE_STEPS, MusicNode.requestOf(mapOf("model" to "yue2", "steps" to "0"), "pop").steps)
+        assertEquals(12, MusicNode.requestOf(mapOf("model" to "yue2", "steps" to "12"), "pop").steps)
+        assertTrue(MusicAudio.yueRequestJson(MusicNode.requestOf(mapOf("model" to "yue2"), "pop")).contains("\"steps\": 32"))
+        assertEquals(setOf(MusicNode.BPM, MusicNode.KEY), MusicNode.unusedKnobs("yue2"))
+        assertTrue(MusicNode.unusedKnobs("turbo").isEmpty() && MusicNode.unusedKnobs("xl").isEmpty())
+        assertEquals("YuE2 3B", MusicNode.modelLabel("yue2"))
+        assertEquals("ACE-Step 1.5 XL", MusicNode.modelLabel("xl"))
+    }
 }

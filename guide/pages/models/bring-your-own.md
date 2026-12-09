@@ -4,9 +4,12 @@ Beyond the catalogue, you can use models you converted or downloaded yourself.
 
 **Mr.J's models:** the **Mr.J** tab in Models lists the checkpoints Mr.J (the author of Fancy AI) publishes for phone
 NPUs on [his Hugging Face](https://huggingface.co/Mr-J-369): DiT models as Q4_0 GGUF (FLUX.2 Klein, Krea 2, Z-Image,
-MOSS-Image, Anima, FLUX.1), SD 1.5 and SDXL builds and upscalers. The list is read from his account, so new uploads
-appear by themselves; **Download** installs one as an import, and it then shows in its family. Models with adult
-names are listed only with **Show mature content** on.
+MOSS-Image, Anima, FLUX.1), SD 1.5 and SDXL builds and upscalers. The list is read from his account once and kept;
+**Refresh** fetches it again, and his new uploads then sort to the top of **Newest**. Search by name, pick a kind
+(a DiT family, SD 1.5, SDXL, Upscalers), show only installed or not installed ones, and sort by newest, name, kind or
+size. **Fits this phone** (on by default) hides only builds sure not to run on your chip; a model that may not run on
+your phone says so, and you can still install it. **Download** installs one as an import, and it then shows in its
+family. Models with adult names are listed only with **Show mature content** on.
 
 **To import anything:** tap **+** next to the **Models** title, optionally type a name, tap
 **Choose a file** and pick it. The app reads the file and works out what it is: a converted

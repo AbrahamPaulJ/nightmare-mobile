@@ -395,6 +395,12 @@ internal fun MoreOptionsHeader(
 }
 
 internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
+    // ⭐ Music: only what the chosen model reads (the user, 2026-12-09). YuE2 has no tempo or key.
+    if (node.type == com.abrah.nightmare.music.MusicNode.name &&
+        name in com.abrah.nightmare.music.MusicNode.unusedKnobs(
+            node.params[com.abrah.nightmare.music.MusicNode.MODEL] ?: com.abrah.nightmare.music.MusicNode.TURBO,
+        )
+    ) return true
     // ⚠ The framing rectangle and the mask ops belong to their EDITOR, on every
     // node that draws one — asked first, because the checks below are about the
     // sampler's own conditional knobs.

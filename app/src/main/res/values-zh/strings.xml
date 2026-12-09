@@ -293,6 +293,7 @@
     <string name="mb_search_hint">搜索模型，例如 \"anime\"、\"inpaint\"、\"flux\"</string>
     <string name="mb_family">系列：%1$s</string>
     <string name="mb_all_families">全部系列</string>
+    <string name="mb_section_downloading">正在下载</string>
     <string name="mb_section_installed">已安装 (%1$d)</string>
     <string name="mb_section_available">可下载 (%1$d)</string>
     <string name="mb_section_unsupported">本机不支持 (%1$d)</string>
@@ -1581,8 +1582,8 @@
     <string name="models_delete_music_body">释放 %1$d MB。重新获取需要下载 %2$d MB。音乐流程会再次请求它。</string>
     <string name="knob_planner">规划器</string>
     <string name="knob_mp3">另存为 MP3</string>
-    <string name="hint_music_planner">规划器先为歌词写出旋律（8 Elite 上 30 秒约需 17 秒）。关闭会更快，但演唱可能不太贴合歌词。纯音乐不使用它。</string>
-    <string name="hint_music_steps">细化的次数。模型按 8 步训练；更多会更慢，变化不大。</string>
+    <string name="hint_music_planner">开启规划：ACE-Step 先为歌词写旋律（在 8 Elite 上 30 秒歌曲约 17 秒），YuE2 先写整首歌的乐谱（和弦与旋律）。关闭更快，但演唱可能没那么贴合歌词。纯音乐从不使用它。</string>
+    <string name="hint_music_steps">细化的次数。0 使用模型自己的设置：ACE-Step 为 8，YuE2 为 32。更多会更慢，变化也不大。</string>
     <string name="hint_music_mp3">同时将歌曲保存为 MP3 文件，位于手机的 Music/Nightmare。</string>
     <string name="material3_label">Material 3 风格</string>
     <string name="material3_hint">Google Material Design 3 外观：更圆的按钮、手机自带字体，以及在 Android 12 及以上使用壁纸颜色。它会替代上方的强调色。</string>
@@ -1596,5 +1597,13 @@
     <string name="mrj_refresh">刷新</string>
     <string name="mrj_detail">%1$s · 来自 Mr.J</string>
     <string name="mrj_kind_upscaler">放大模型</string>
+    <string name="mrj_search_hint">搜索 Mr.J 的模型</string>
+    <string name="mrj_sort_kind">类型</string>
+    <string name="mrj_sort_smallest">最小优先</string>
+    <string name="mrj_installed">已安装</string>
+    <string name="mrj_not_installed">未安装</string>
+    <string name="mrj_fits">适合本机</string>
+    <string name="mrj_unsure">可能无法在本机运行：是否支持取决于设备。安装风险自负。</string>
+    <string name="mrj_no_fit">没有为本机芯片构建。</string>
     <string name="music_yue_about">YuE2 3B（M-A-P，权重 CC BY-NC 4.0）用于音乐：拥有自己嗓音和风格的另一个模型，通过 yue2.cpp 运行。先写乐谱（“规划器”开关），再生成声音。在“音乐”节点的“模型”中选择。</string>
 </resources>

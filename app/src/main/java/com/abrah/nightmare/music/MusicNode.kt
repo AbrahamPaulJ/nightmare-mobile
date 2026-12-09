@@ -66,6 +66,17 @@ object MusicNode : NodeType {
     const val XL = "xl"
     const val YUE = "yue2"
 
+    /** ⭐ The knobs a model does not read, hidden on the page (`hiddenKnob`): YuE2 has no tempo or key in its request. */
+    fun unusedKnobs(model: String?): Set<String> = if (model == YUE) setOf(BPM, KEY) else emptySet()
+
+    /** ⭐ The Model choice in words ("ACE-Step 1.5 XL"), never the stored id ("xl"). */
+    fun modelLabel(id: String): String = when (id) {
+        XL -> MusicModel.XL_LABEL
+        YUE -> MusicModel.YUE_LABEL
+        TURBO -> MusicModel.LABEL
+        else -> id
+    }
+
     /** ⭐ The lengths offered, in seconds: 3 min is the longest measured on the S25 (2 min 26 s, `docs/MUSIC.md` §0b). */
     val LENGTHS = listOf("10", "30", "60", "120", "180")
     const val DEFAULT_SECONDS = "30"
@@ -91,7 +102,9 @@ object MusicNode : NodeType {
         Widget("seed", "int", "0", hintRes = R.string.hint_music_seed),
         // ⭐ Testers' asks (Saved #8752-8754): skip the planner, the steps, and the song as an MP3 file.
         Widget(PLANNER, "bool", "true", hintRes = R.string.hint_music_planner),
-        Widget(STEPS, "int", MusicAudio.STEPS.toString(), 1.0, MusicAudio.STEPS_MAX.toDouble(), hintRes = R.string.hint_music_steps),
+        // ⭐ 0 = the model's own: 8 for ACE-Step, 32 for YuE2 (the user, 2026-12-09: params by the exact model). It was 8 for
+        // every model, so YuE2 ran a quarter of its steps.
+        Widget(STEPS, "int", "0", 0.0, MusicAudio.STEPS_MAX.toDouble(), hintRes = R.string.hint_music_steps),
         Widget(MP3, "bool", "false", hintRes = R.string.hint_music_mp3),
     )
 
@@ -106,7 +119,7 @@ object MusicNode : NodeType {
         bpm = p[BPM]?.toIntOrNull()?.takeIf { it in 30..300 } ?: 0,
         key = MusicAudio.keyOf(p[KEY]),
         planner = p[PLANNER] != "false",
-        steps = p[STEPS]?.toDoubleOrNull()?.toInt()?.coerceIn(1, MusicAudio.STEPS_MAX) ?: MusicAudio.STEPS,
+        steps = MusicAudio.stepsFor(p[STEPS]?.toDoubleOrNull()?.toInt(), p[MODEL] == YUE),
         mp3 = p[MP3] == "true",
         xl = p[MODEL] == XL,
         yue = p[MODEL] == YUE,

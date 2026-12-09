@@ -56,17 +56,15 @@ internal class ModelFiles(val dirName: String, val base: String, val files: List
         for ((path, size) in files) {
             val target = file(context, path)
             if (target.length() != size) {
-                val part = File(target.parentFile, "${target.name}.part")
                 val base0 = before
-                UpscalerCatalog.download(if (path.startsWith("https://")) path else base + path, part, size, { p ->
+                // ⭐ The checkpoints' downloader (the user, 2026-12-09: "the download seems kind of slow"): a file over
+                // 64 MB comes over several ranged connections, a stalled one reconnects, and `<name>.part` becomes the
+                // file only at its exact size. This used the upscalers' single stream: Music's 4-5 GB at ~4.5 MB/s.
+                // ⚠ A single-stream `.part` from before keeps resuming single-stream, as [ModelInstaller.fetch] says.
+                ModelInstaller.fetch(if (path.startsWith("https://")) path else base + path, target, size, label, { p ->
                     onProgress(ModelInstaller.Progress(p.phase, base0 + p.done, bytes))
                 }, isCancelled)
-                if (part.length() != size) {
-                    val got = part.length()
-                    part.delete()
-                    throw IOException("$label: ${target.name} downloaded $got bytes, expected $size")
-                }
-                if (!part.renameTo(target)) { part.copyTo(target, overwrite = true); part.delete() }
+                if (target.length() != size) throw IOException("$label: ${target.name} is ${target.length()} bytes, expected $size")
             }
             before += size
         }

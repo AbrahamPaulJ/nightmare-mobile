@@ -296,6 +296,7 @@
     <string name="mb_search_hint">Поиск моделей, напр. \"anime\", \"inpaint\", \"flux\"</string>
     <string name="mb_family">Семейство: %1$s</string>
     <string name="mb_all_families">Все семейства</string>
+    <string name="mb_section_downloading">Загружается</string>
     <string name="mb_section_installed">Установлены (%1$d)</string>
     <string name="mb_section_available">Доступны (%1$d)</string>
     <string name="mb_section_unsupported">Не для этого телефона (%1$d)</string>
@@ -1608,8 +1609,8 @@
     <string name="models_delete_music_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Поток Музыка снова попросит её.</string>
     <string name="knob_planner">Планировщик</string>
     <string name="knob_mp3">Сохранить MP3</string>
-    <string name="hint_music_planner">Планировщик сначала пишет мелодию под слова (около 17 с на 30 с на 8 Elite). Без него быстрее, но пение может хуже следовать словам. Для инструментала не используется.</string>
-    <string name="hint_music_steps">Сколько проходов уточнения. Модель обучена на 8; больше медленнее и почти ничего не меняет.</string>
+    <string name="hint_music_planner">С планировщиком ACE-Step сначала пишет мелодию к словам (около 17 с на 30 с песни на 8 Elite), а YuE2 сначала пишет партитуру песни (аккорды и мелодию). Без него быстрее, но пение может хуже следовать словам. Инструментал его никогда не использует.</string>
+    <string name="hint_music_steps">Сколько проходов уточнения. 0: собственное значение модели (8 для ACE-Step, 32 для YuE2). Больше: медленнее, а меняется мало.</string>
     <string name="hint_music_mp3">Также сохранить песню как файл MP3 в Music/Nightmare на телефоне.</string>
     <string name="material3_label">Стиль Material 3</string>
     <string name="material3_hint">Вид Google Material Design 3: более круглые кнопки, шрифт телефона и, на Android 12 и новее, цвета из обоев. Заменяет цвет акцента выше.</string>
@@ -1623,5 +1624,13 @@
     <string name="mrj_refresh">Обновить</string>
     <string name="mrj_detail">%1$s · от Mr.J</string>
     <string name="mrj_kind_upscaler">Апскейлер</string>
+    <string name="mrj_search_hint">Поиск по моделям Mr.J</string>
+    <string name="mrj_sort_kind">Тип</string>
+    <string name="mrj_sort_smallest">Сначала маленькие</string>
+    <string name="mrj_installed">Установлены</string>
+    <string name="mrj_not_installed">Не установлены</string>
+    <string name="mrj_fits">Подходят телефону</string>
+    <string name="mrj_unsure">Может не работать на этом телефоне: поддержка зависит от устройства. Устанавливайте на свой риск.</string>
+    <string name="mrj_no_fit">Не собрана для чипа этого телефона.</string>
     <string name="music_yue_about">YuE2 3B (M-A-P, веса CC BY-NC 4.0) для музыки: другая модель со своим голосом и стилем, через yue2.cpp. Сначала пишет партитуру (переключатель «Планировщик»), затем звук. Выбирается в поле «Модель» узла «Музыка».</string>
 </resources>

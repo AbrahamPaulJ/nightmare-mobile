@@ -308,6 +308,7 @@
 <string name="mb_search_hint">モデルを検索、例：\"anime\"、\"inpaint\"、\"flux\"</string>
 <string name="mb_family">ファミリー：%1$s</string>
 <string name="mb_all_families">すべてのファミリー</string>
+<string name="mb_section_downloading">ダウンロード中</string>
 <string name="mb_section_installed">インストール済み（%1$d）</string>
 <string name="mb_section_available">利用可能（%1$d）</string>
 <string name="mb_section_unsupported">このスマートフォンでは使用不可（%1$d）</string>
@@ -1602,8 +1603,8 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="models_delete_music_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。音楽フローは再度要求します。</string>
     <string name="knob_planner">プランナー</string>
     <string name="knob_mp3">MP3 でも保存</string>
-    <string name="hint_music_planner">プランナーが先に歌詞のメロディを書きます（8 Elite で 30 秒に約 17 秒）。オフにすると速くなりますが、歌が歌詞に沿いにくくなることがあります。インストゥルメンタルでは使いません。</string>
-    <string name="hint_music_steps">仕上げの回数。モデルは 8 で学習されています。増やすと遅くなり、変化はわずかです。</string>
+    <string name="hint_music_planner">プランナーをオンにすると、ACE-Step はまず歌詞のメロディを書き（8 Elite で 30 秒の曲に約 17 秒）、YuE2 はまず曲の譜面（コードとメロディ）を書きます。オフは速いですが、歌が歌詞に沿いにくくなることがあります。インストゥルメンタルでは使いません。</string>
+    <string name="hint_music_steps">仕上げの回数。0 はモデル自身の値（ACE-Step は 8、YuE2 は 32）。増やすと遅くなり、変化は小さいです。</string>
     <string name="hint_music_mp3">曲を MP3 ファイルとしてスマホの Music/Nightmare にも保存します。</string>
     <string name="material3_label">Material 3 スタイル</string>
     <string name="material3_hint">Google の Material Design 3 の見た目：丸いボタン、スマホのフォント、Android 12 以降では壁紙の色。上のアクセントカラーの代わりになります。</string>
@@ -1617,5 +1618,13 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="mrj_refresh">更新</string>
     <string name="mrj_detail">%1$s · Mr.J 作</string>
     <string name="mrj_kind_upscaler">アップスケーラー</string>
+    <string name="mrj_search_hint">Mr.J のモデルを検索</string>
+    <string name="mrj_sort_kind">種類</string>
+    <string name="mrj_sort_smallest">小さい順</string>
+    <string name="mrj_installed">インストール済み</string>
+    <string name="mrj_not_installed">未インストール</string>
+    <string name="mrj_fits">この端末に合う</string>
+    <string name="mrj_unsure">この端末では動かない可能性があります。対応は端末によります。自己責任でインストールしてください。</string>
+    <string name="mrj_no_fit">この端末のチップ向けではありません。</string>
     <string name="music_yue_about">音楽用の YuE2 3B（M-A-P、重みは CC BY-NC 4.0）：独自の声とスタイルを持つ別モデル。yue2.cpp で動きます。まず楽譜を書き（プランナー）、次に音を作ります。「音楽」ノードのモデルで選びます。</string>
 </resources>

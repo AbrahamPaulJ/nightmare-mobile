@@ -1686,7 +1686,29 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         VIDEO_INSTALL_ID -> "Video models"
         MOVE_ID -> "Moving models"
         SEGMENTER_INSTALL_ID -> com.abrah.nightmare.segment.Segmenter.LABEL
-        else -> loraLabels[id] ?: ModelCatalog.byId(id)?.label ?: UpscalerCatalog.byId(id)?.label ?: id
+        else -> loraLabels[id] ?: ModelCatalog.byId(id)?.label ?: UpscalerCatalog.byId(id)?.label ?: toolLabel(id) ?: id
+    }
+
+    /**
+     * ⭐ The card's own name for a tool download, from the same rows [tickProgress] moves. ⚠ Without it the shade said
+     * the install id: "music-xl-tool downloading" (the user, 2026-12-09), and so did pose, depth, ControlNet and the rest.
+     */
+    private fun toolLabel(id: String): String? = when {
+        id == PARSER_INSTALL_ID -> parserRow?.label
+        id == POSE_INSTALL_ID -> poseRow?.label
+        id == INTERP_INSTALL_ID -> interpRow?.label
+        id == WHOLE_BODY_INSTALL_ID -> wholeBodyRow?.label
+        id == MUSIC_INSTALL_ID -> musicRow?.label
+        id == MUSIC_XL_INSTALL_ID -> musicXlRow?.label
+        id == MUSIC_YUE_INSTALL_ID -> musicYueRow?.label
+        id.startsWith("mrj_") -> mrjRows.firstOrNull { it.entry.id == id }?.entry?.label
+        id == DEPTH_INSTALL_ID -> depthRow?.label
+        id == DETAILER_INSTALL_ID -> detailerRow?.label
+        id == LIVEPORTRAIT_INSTALL_ID -> livePortraitRow?.label
+        id == FILTER_INSTALL_ID -> filterRow?.label
+        id.startsWith(CN_INSTALL_PREFIX) -> cnRows[id.removePrefix(CN_INSTALL_PREFIX)]?.label
+        else -> describeRows.entries.firstOrNull { it.key.installId == id }?.value?.label
+            ?: translateRows.entries.firstOrNull { it.key.installId == id }?.value?.label
     }
 
     /**
@@ -8837,6 +8859,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ The model a sampler runs: its `model` knob, or for a video node the node type itself (Saved #7288). */
     private fun modelOf(n: Node, types: Map<String, NodeType>): String? {
         val type = types[n.type]
+        // ⚠ Music's `model` knob is turbo / xl / yue2, not a catalogue id: name the model, not the knob value.
+        if (n.type == com.abrah.nightmare.music.MusicNode.name) {
+            val m = com.abrah.nightmare.music.MusicModel
+            return when (applyDefaults(type?.widgets.orEmpty(), n)[com.abrah.nightmare.music.MusicNode.MODEL]) {
+                com.abrah.nightmare.music.MusicNode.XL -> m.XL_LABEL
+                com.abrah.nightmare.music.MusicNode.YUE -> m.YUE_LABEL
+                else -> m.LABEL
+            }
+        }
         applyDefaults(type?.widgets.orEmpty(), n)["model"]?.takeIf { it.isNotBlank() }?.let { return ModelCatalog.byId(it)?.label ?: it }
         val app = getApplication<Application>()
         return when (n.type) {

@@ -20,11 +20,11 @@
 |---|---|
 | **Model** | `turbo` is ACE-Step 1.5 (the default). `xl` is ACE-Step 1.5 XL: fuller songs, slower, a separate 5.3 GB download. `yue2` is YuE2 3B: another voice and style, slower still, a separate 4.3 GB download |
 | **Lyrics** | The words to sing. Empty makes an instrumental |
-| **Length** | 10 s to 3 min |
-| **Tempo**, **Key** | Optional; 0 and auto let the model choose |
+| **Length** | 10 s to 3 min. YuE2 may end a song a little early on its own |
+| **Tempo**, **Key** | ACE-Step only (YuE2 does not take them, so they hide when it is picked); 0 and auto let the model choose |
 | **Seed** | 0 makes a new song each run; keep a number to make the same one again |
 | **Planner** | On: a planner writes the melody for the words first (ACE-Step), or the score (YuE2). Off is faster, but the singing may follow the words less closely |
-| **Steps** | Refining passes. The turbo models are trained for 8; more is slower and changes little |
+| **Steps** | Refining passes. 0 (the default) uses the model's own: 8 for ACE-Step, 32 for YuE2. More is slower and changes little |
 | **Also save as MP3** | Also writes the song as an MP3 file to `Music/Nightmare` on the phone |
 
 ## How long it takes

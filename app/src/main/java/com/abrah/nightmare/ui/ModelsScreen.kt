@@ -5,6 +5,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -489,7 +491,13 @@ fun ModelsScreen(
         var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
         var familyPage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Family?>(null) }
         var sub by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SubKind.ALL) }
-        var showUnsupported by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        // ⭐ The Mr.J tab's search, chips and sort ([mrjFilter]).
+    var mrjQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var mrjKind by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var mrjInstalled by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var mrjFits by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
+    var mrjSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(MrjSort.NEWEST) }
+    var showUnsupported by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         val kinds = buildList {
             add(ModelKind.ALL)
             add(ModelKind.GENERATE)
@@ -748,26 +756,73 @@ fun ModelsScreen(
                             StudioTextButton(onClick = { onLoadMrj(true) }) { Text(stringResource(R.string.mrj_refresh)) }
                         }
                     }
-                    items(mrjRows, key = { "mrj_" + it.entry.repo + "/" + it.entry.file }) { row ->
-                        val e = row.entry
-                        val what = when (e.kind) {
-                            com.abrah.nightmare.MrjCatalog.Kind.DIT -> e.family?.label ?: "DiT"
-                            com.abrah.nightmare.MrjCatalog.Kind.SD15 -> "SD 1.5"
-                            com.abrah.nightmare.MrjCatalog.Kind.SDXL -> "SDXL"
-                            com.abrah.nightmare.MrjCatalog.Kind.UPSCALER -> stringResource(R.string.mrj_kind_upscaler)
+                    // ⭐ Finding a model in his list (the user, 2026-12-09): search, kind chips, installed / not, fits this
+                    // phone, and four sorts (Newest first by default). The LoRA library's controls: SearchBox, PillMenu, Pill.
+                    val kinds = mrjRows.map { mrjKindKey(it.entry) }.distinct().sortedBy { mrjKindOrder(it) }
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SearchBox(mrjQuery, { mrjQuery = it }, hint = stringResource(R.string.mrj_search_hint))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                PillMenu(MrjSort.entries, mrjSort, { stringResource(it.label) }) { mrjSort = it }
+                                Row(
+                                    Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Pill(stringResource(R.string.lora_base_all), mrjKind == null) { mrjKind = null }
+                                    for (k in kinds) Pill(mrjKindLabel(k), mrjKind == k) { mrjKind = if (mrjKind == k) null else k }
+                                }
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Pill(stringResource(R.string.mrj_installed), mrjInstalled == true) {
+                                    mrjInstalled = if (mrjInstalled == true) null else true
+                                }
+                                Pill(stringResource(R.string.mrj_not_installed), mrjInstalled == false) {
+                                    mrjInstalled = if (mrjInstalled == false) null else false
+                                }
+                                Pill(stringResource(R.string.mrj_fits), mrjFits) { mrjFits = !mrjFits }
+                            }
                         }
-                        AddonCard(
-                            title = e.label,
-                            detail = stringResource(R.string.mrj_detail, what),
-                            installed = row.installed,
-                            sizeBytes = e.bytes,
-                            busy = busy,
-                            progress = row.progress,
-                            onCancel = onCancel,
-                            onInstall = { onInstallMrj(e) },
-                            onDelete = { onDeleteMrj(e) },
-                            onUse = if (e.kind == com.abrah.nightmare.MrjCatalog.Kind.UPSCALER) null else ({ onUseMrj(e) }),
+                    }
+                    val shown = mrjFilter(mrjRows, mrjQuery, mrjKind, mrjInstalled, mrjFits, mrjSort)
+                    if (shown.isEmpty()) item {
+                        Text(
+                            stringResource(R.string.mb_no_match),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 16.dp),
                         )
+                    }
+                    var lastKind: String? = null
+                    for (row in shown) {
+                        val k = mrjKindKey(row.entry)
+                        if (mrjSort == MrjSort.KIND && k != lastKind) {
+                            lastKind = k
+                            item(key = "mrjh_$k") { SectionHeader(mrjKindLabel(k)) }
+                        }
+                        item(key = "mrj_" + row.entry.repo + "/" + row.entry.file) {
+                            val e = row.entry
+                            AddonCard(
+                                title = e.label,
+                                detail = stringResource(R.string.mrj_detail, mrjKindLabel(k)),
+                                installed = row.installed,
+                                sizeBytes = e.bytes,
+                                busy = busy,
+                                progress = row.progress,
+                                onCancel = onCancel,
+                                onInstall = { onInstallMrj(e) },
+                                onDelete = { onDeleteMrj(e) },
+                                onUse = if (e.kind == com.abrah.nightmare.MrjCatalog.Kind.UPSCALER) null else ({ onUseMrj(e) }),
+                                // ⭐ Gated only when sure; otherwise a warning and the user's call (the user, 2026-12-09).
+                                unsupportedNote = when (e.fit) {
+                                    com.abrah.nightmare.MrjCatalog.Fit.OK -> null
+                                    com.abrah.nightmare.MrjCatalog.Fit.UNSURE -> stringResource(R.string.mrj_unsure)
+                                    com.abrah.nightmare.MrjCatalog.Fit.NO -> stringResource(R.string.mrj_no_fit)
+                                }.takeUnless { row.installed },
+                            )
+                        }
                     }
                 }
                 fp == null && kind == ModelKind.MUSIC -> {
@@ -879,9 +934,20 @@ fun ModelsScreen(
                             showNote = false,
                         )
                     }
+                    // ⭐ A model being downloaded sits in its own section above Installed (the user, 2026-12-09), out of
+                    // Available, so the bar is the first thing on the list; it moves to Installed when it lands.
+                    val dlRows = sec.available.filter { it.progress != null }
+                    val dlWans = wansOut.filter { it.progress != null }
+                    val availRows = sec.available - dlRows.toSet()
+                    val availWans = wansOut - dlWans.toSet()
                     val nIn = sec.installed.size + wansIn.size + (if (neoIn != null) 1 else 0)
-                    val nOut = sec.available.size + wansOut.size + (if (neoOut != null) 1 else 0)
+                    val nOut = availRows.size + availWans.size + (if (neoOut != null) 1 else 0)
                     val nNo = sec.unsupported.size + wansNo.size
+                    if (dlRows.isNotEmpty() || dlWans.isNotEmpty()) {
+                        item { SectionHeader(stringResource(R.string.mb_section_downloading)) }
+                        items(dlRows, key = { "d_" + it.spec.id }) { card(it) }
+                        videoPart(null, dlWans)
+                    }
                     if (nIn > 0) {
                         item { SectionHeader(stringResource(R.string.mb_section_installed, nIn)) }
                         items(sec.installed, key = { "i_" + it.spec.id }) { card(it) }
@@ -889,8 +955,8 @@ fun ModelsScreen(
                     }
                     if (nOut > 0) {
                         item { SectionHeader(stringResource(R.string.mb_section_available, nOut)) }
-                        items(sec.available, key = { "a_" + it.spec.id }) { card(it) }
-                        videoPart(neoOut, wansOut)
+                        items(availRows, key = { "a_" + it.spec.id }) { card(it) }
+                        videoPart(neoOut, availWans)
                     }
                     if (nNo > 0) {
                         item {
@@ -1499,3 +1565,57 @@ private fun mb(bytes: Long): Long = bytes shr 20
 
 /** ⚠ The SAME unit as [mb], one step up: `8198 MB` is `8.0 GB`, never `8.6`. */
 private fun gb(bytes: Long): String = String.format(java.util.Locale.ROOT, "%.1f", bytes / (1024.0 * 1024 * 1024))
+
+
+/** ⭐ The Mr.J tab's sorts; [NEWEST] is the default (the user's first pick, 2026-12-09). */
+internal enum class MrjSort(val label: Int) {
+    NEWEST(R.string.lora_sort_newest), NAME(R.string.lora_sort_name), KIND(R.string.mrj_sort_kind), SIZE(R.string.mrj_sort_smallest)
+}
+
+/** ⚠ Pure: an entry's kind chip, a DiT family's label or the QNN kind. */
+internal fun mrjKindKey(e: com.abrah.nightmare.MrjCatalog.Entry): String = when (e.kind) {
+    com.abrah.nightmare.MrjCatalog.Kind.DIT -> e.family?.label ?: "DiT"
+    com.abrah.nightmare.MrjCatalog.Kind.SD15 -> "SD 1.5"
+    com.abrah.nightmare.MrjCatalog.Kind.SDXL -> "SDXL"
+    com.abrah.nightmare.MrjCatalog.Kind.UPSCALER -> MRJ_UPSCALER
+}
+
+private const val MRJ_UPSCALER = "\u0000upscaler"
+
+/** DiT families first (as the Models families run), then SD 1.5, SDXL, upscalers. */
+internal fun mrjKindOrder(k: String): Int = when (k) {
+    "SD 1.5" -> 1000
+    "SDXL" -> 1001
+    MRJ_UPSCALER -> 1002
+    else -> com.abrah.nightmare.Family.entries.firstOrNull { it.label == k }?.ordinal ?: 999
+}
+
+@Composable
+internal fun mrjKindLabel(k: String): String = if (k == MRJ_UPSCALER) stringResource(R.string.mrj_kind_upscaler) else k
+
+/** ⚠ Pure: the rows the Mr.J tab shows, filtered and sorted. */
+internal fun mrjFilter(
+    rows: List<com.abrah.nightmare.HarnessViewModel.MrjRow>,
+    query: String,
+    kind: String?,
+    installed: Boolean?,
+    fits: Boolean,
+    sort: MrjSort,
+): List<com.abrah.nightmare.HarnessViewModel.MrjRow> {
+    val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val kept = rows.filter { r ->
+        val e = r.entry
+        val hay = (e.label + " " + e.file + " " + e.repo).lowercase()
+        words.all { it in hay } &&
+            (kind == null || mrjKindKey(e) == kind) &&
+            (installed == null || r.installed == installed) &&
+            (!fits || r.installed || e.fit != com.abrah.nightmare.MrjCatalog.Fit.NO)
+    }
+    val byName = compareBy<com.abrah.nightmare.HarnessViewModel.MrjRow> { it.entry.label.lowercase() }
+    return when (sort) {
+        MrjSort.NEWEST -> kept.sortedWith(compareByDescending<com.abrah.nightmare.HarnessViewModel.MrjRow> { it.entry.date }.then(byName))
+        MrjSort.NAME -> kept.sortedWith(byName)
+        MrjSort.KIND -> kept.sortedWith(compareBy<com.abrah.nightmare.HarnessViewModel.MrjRow> { mrjKindOrder(mrjKindKey(it.entry)) }.then(byName))
+        MrjSort.SIZE -> kept.sortedWith(compareBy<com.abrah.nightmare.HarnessViewModel.MrjRow> { it.entry.bytes }.then(byName))
+    }
+}

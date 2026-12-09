@@ -316,6 +316,7 @@
     <string name="mb_search_hint">Search models, e.g. \"anime\", \"inpaint\", \"flux\"</string>
     <string name="mb_family">Family: %1$s</string>
     <string name="mb_all_families">All families</string>
+    <string name="mb_section_downloading">Downloading</string>
     <string name="mb_section_installed">Installed (%1$d)</string>
     <string name="mb_section_available">Available (%1$d)</string>
     <string name="mb_section_unsupported">Not for this phone (%1$d)</string>
@@ -1613,8 +1614,8 @@
     <string name="models_delete_music_body">Frees %1$d MB. Getting it back is a %2$d MB download. The Music flow will ask for it again.</string>
     <string name="knob_planner">Planner</string>
     <string name="knob_mp3">Also save as MP3</string>
-    <string name="hint_music_planner">The planner writes the melody for the words first (about 17 s for 30 s on an 8 Elite). Off is faster, but the singing may follow the words less closely. Instrumentals never use it.</string>
-    <string name="hint_music_steps">How many refining passes. The model is trained for 8; more is slower and changes little.</string>
+    <string name="hint_music_planner">Planner on: ACE-Step writes the melody for the words first (about 17 s for 30 s on an 8 Elite); YuE2 writes the song\'s score (chords and melody) first. Off is faster, but the singing may follow the words less closely. Instrumentals never use it.</string>
+    <string name="hint_music_steps">How many refining passes. 0 uses the model\'s own: 8 for ACE-Step, 32 for YuE2. More is slower and changes little.</string>
     <string name="hint_music_mp3">Also save the song as an MP3 file in Music/Nightmare on the phone.</string>
     <string name="material3_label">Material 3 style</string>
     <string name="material3_hint">Google\'s Material Design 3 look: rounder buttons, the phone\'s own typeface and, on Android 12 and newer, colours from your wallpaper. It replaces the accent colour above.</string>
@@ -1628,5 +1629,13 @@
     <string name="mrj_refresh">Refresh</string>
     <string name="mrj_detail">%1$s · by Mr.J</string>
     <string name="mrj_kind_upscaler">Upscaler</string>
+    <string name="mrj_search_hint">Search Mr.J\'s models</string>
+    <string name="mrj_sort_kind">Kind</string>
+    <string name="mrj_sort_smallest">Smallest</string>
+    <string name="mrj_installed">Installed</string>
+    <string name="mrj_not_installed">Not installed</string>
+    <string name="mrj_fits">Fits this phone</string>
+    <string name="mrj_unsure">May not run on this phone: support depends on the device. Install at your own risk.</string>
+    <string name="mrj_no_fit">Not built for this phone\'s chip.</string>
     <string name="music_yue_about">YuE2 3B (M-A-P, weights CC BY-NC 4.0) for Music: a different model with its own voice and style, from yue2.cpp. It writes a score first (the Planner switch), then the sound. Choose it with the Music node\'s Model.</string>
 </resources>

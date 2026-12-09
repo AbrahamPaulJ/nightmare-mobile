@@ -2706,6 +2706,9 @@ internal fun NodeInspectorBody(
                             com.abrah.nightmare.npu.WanFun.Mode.AS_IS -> ctxRes.getString(R.string.wan_motion_as_is)
                         }
                     }
+                } else if (node.type == com.abrah.nightmare.music.MusicNode.name && w.name == com.abrah.nightmare.music.MusicNode.MODEL) {
+                    // ⭐ Music's model by name, as the Models tab calls it.
+                    { id -> com.abrah.nightmare.music.MusicNode.modelLabel(id) }
                 } else { id -> id }
                 Chooser(
                     label = w.name.localizedKnobLabel(),

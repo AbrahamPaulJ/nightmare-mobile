@@ -22,6 +22,13 @@ object MusicAudio {
     /** ⭐ ACE-Step turbo's own settings (the upstream examples and every phone run in `docs/MUSIC.md`). */
     const val STEPS = 8
 
+    /** ⭐ YuE2's own: 32 midpoint steps of its flow-matching NAR half (yue2.cpp `docs/ARCHITECTURE.md`, the request reference). */
+    const val YUE_STEPS = 32
+
+    /** ⚠ Pure: the node's steps, where 0 (the knob's default) means the model's own. */
+    fun stepsFor(knob: Int?, yue: Boolean): Int =
+        knob?.takeIf { it > 0 }?.coerceAtMost(STEPS_MAX) ?: if (yue) YUE_STEPS else STEPS
+
     /** The steps knob's top: the turbo model is trained for 8; more refines a little and costs DiT time in proportion. */
     const val STEPS_MAX = 50
 
