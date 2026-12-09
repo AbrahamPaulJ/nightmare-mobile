@@ -135,7 +135,7 @@ import com.abrah.nightmare.ui.MeasureTextStyle
 import com.abrah.nightmare.ui.fadingEdges
 import com.abrah.nightmare.ui.NoteTextStyle
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -838,7 +838,7 @@ fun NodeInspector(
                     index = ordered.indexOfLast { com.abrah.nightmare.isLastOutput(state.workflow.graph, it.id) }
                         .takeIf { it >= 0 } ?: ordered.lastIndex,
                     running = runFrame != null,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp),
                 )
             }
         } else {
@@ -3234,16 +3234,39 @@ private fun JumpToResult(
     }
     LaunchedEffect(inView) { if (inView) offered = false }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // ⭐ The user, 2026-12-09: an arrow pointing at the result (not a reload icon), centred, blinking, see-through.
+    // Down when the result is below what is on screen, up when above.
+    val below by remember(index) {
+        androidx.compose.runtime.derivedStateOf { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) < index }
+    }
     androidx.compose.animation.AnimatedVisibility(offered, modifier) {
+        // ⚠ The blink lives INSIDE the visible arrow: an endless animation composed while hidden kept every Default-view
+        // frame busy, and the screenshot suite waited on it for ever (27 min, 2026-12-09).
+        val blink by androidx.compose.animation.core.rememberInfiniteTransition(label = "jump").animateFloat(
+            initialValue = 0.85f,
+            targetValue = 0.3f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween(700),
+                androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "jumpAlpha",
+        )
         androidx.compose.material3.FilledIconButton(
             onClick = {
                 offered = false
                 scope.launch { list.animateScrollToItem(index) }
             },
             shape = androidx.compose.foundation.shape.CircleShape,
-            modifier = Modifier.size(48.dp),
+            colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+            ),
+            modifier = Modifier.size(48.dp).graphicsLayer { alpha = blink },
         ) {
-            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.jump_to_result))
+            Icon(
+                if (below) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                contentDescription = stringResource(R.string.jump_to_result),
+                modifier = Modifier.size(32.dp),
+            )
         }
     }
 }

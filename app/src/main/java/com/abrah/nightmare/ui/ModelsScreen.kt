@@ -500,6 +500,8 @@ fun ModelsScreen(
     var showUnsupported by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         val kinds = buildList {
             add(ModelKind.ALL)
+            // ⭐ Mr.J right after All (the user, 2026-12-09).
+            if (mrjRows != null) add(ModelKind.MRJ)
             add(ModelKind.GENERATE)
             if (rows.any { it.spec.family.edit }) add(ModelKind.EDIT)
             if (rows.any { it.spec.isInpaintModel() }) add(ModelKind.INPAINT)
@@ -507,7 +509,6 @@ fun ModelsScreen(
             if (upscalers.isNotEmpty()) add(ModelKind.UPSCALE)
             if (livePortrait != null) add(ModelKind.FACES)
             if (music != null) add(ModelKind.MUSIC)
-            if (mrjRows != null) add(ModelKind.MRJ)
             if (segmenter != null || parser != null || describe.isNotEmpty()) add(ModelKind.TOOLS)
         }
         // ⚠ Back leaves the family page before it leaves the screen.
