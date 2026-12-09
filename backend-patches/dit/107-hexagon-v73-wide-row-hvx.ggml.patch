@@ -1,0 +1,19 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index c2b525e..5bfe197 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -4457,6 +4457,14 @@ static bool ggml_hexagon_matmul_is_hmx_eligible(
+         return false;
+     }
+ 
++    // nightmare dit/107 (GitHub #176): below v75, an input whose rows are over 65,535 bytes stopped the NPU process on
++    // HMX: a DMA descriptor's row field is 16 bits. FLUX.2 Klein 9B's single blocks with a LoRA feed linear2 one whole
++    // 16,384-float row (65,536 bytes; without a LoRA it arrives in two segments, and Klein 4B's is 49,152 bytes). The
++    // S25 forced to v73 reproduces it at that op (GGML_HEXAGON_VERBOSE), v79 renders it, and on HVX it renders right.
++    if (opt_arch > 0 && opt_arch < 75 && src1->nb[1] > 65535) {
++        return false;
++    }
++
+     // Flat F16 matmul pads K in VTCM; other paths still require aligned storage.
+     const bool pad_f16_2d = wtype == GGML_TYPE_F16 && !is_matmul_id && !is_batched;
+     if ((pad_f16_2d ? hex_round_up(ne00, 32) : ne00) % 32 != 0) {
