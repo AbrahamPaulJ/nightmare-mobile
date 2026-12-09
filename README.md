@@ -33,7 +33,7 @@ touch. No server, no account, no cloud.
   want a picture. Every result reopens as the flow that made it.
 - **Your own models**: a CivitAI FLUX.2, Z-Image, Qwen Image, Krea 2, Anima or MOSS-Image fine-tune
   (`.safetensors` or GGUF) runs as it is, with no conversion. Search and download LoRAs from CivitAI and
-  Hugging Face inside the app, or install Mr.J's (Fancy AI) phone builds from their own tab.
+  Hugging Face inside the app, or install [Mr.J's](https://huggingface.co/Mr-J-369) ([Fancy AI](https://github.com/Mr-J-369/Fancy-Ai)) phone builds from their own tab.
 - **The desktop toolbox**: inpaint and outpaint, tap to select (Segment Anything), ControlNet, IP-Adapter,
   LoRAs, hires fix, Fix faces and hands (ADetailer), editing by instruction (FLUX.2 Klein, Qwen Image,
   Fibo 2.0), background removal (RMBG 3.0), upscalers, seed, setting and prompt sweeps as grids, and A1111 `parameters` in every saved PNG.
@@ -99,7 +99,9 @@ per-chip build tiers and device gating, and the SD 1.5, SDXL and upscaler archiv
 downloads. Anyone interested in how Stable Diffusion runs on a Hexagon NPU should start
 there. The DiT and video models run on [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (leejet)
 with [happyyzy's Hexagon work](https://github.com/happyyzy/stable-diffusion.cpp), on ggml; Music on
-[acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp) and [yue2.cpp](https://github.com/ServeurpersoCom/yue2.cpp). Every engine, model
+[acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp) and [yue2.cpp](https://github.com/ServeurpersoCom/yue2.cpp). The Mr.J tab offers
+phone builds by [Mr.J](https://huggingface.co/Mr-J-369), the author of [Fancy AI](https://github.com/Mr-J-369/Fancy-Ai), whose GPU and upscaler patches
+the DiT engine carries too. Every engine, model
 and helper, with its authors and licence: **[credits](https://abrahampaulj.github.io/nightmare-mobile/credits/)** and [NOTICE](NOTICE).
 
 ## Building it

@@ -22,6 +22,7 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 | [QuickJS](https://bellard.org/quickjs/) | Fabrice Bellard, Charlie Gordon | MIT | plugin nodes |
 | [Foxlet](https://github.com/yinvoke/foxlet-translate) (Bergamot, Marian) | yinvoke; Mozilla; Marian authors | MIT; MPL-2.0; MIT | prompt translation |
 | [Inter](https://github.com/rsms/inter) | Rasmus Andersson | SIL OFL 1.1 | the typeface |
+| [Fancy AI](https://github.com/Mr-J-369/Fancy-Ai) | Mr.J | Apache 2.0 | its OpenCL patches for older drivers and Mali GPUs (the DiT engine's GPU route, `backend-patches/dit/067`) and its Real-ESRGAN x2 / x1 support for imported upscalers (`dit/087`) |
 
 ## Image and video models
 
@@ -54,6 +55,7 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 | [Anima 2.9B (preview)](https://huggingface.co/Gazingstars123/Anima-2.9B) | Gazingstars123, a depth expansion of CircleStone Labs' Anima | [CircleStone Labs Non-Commercial License](https://huggingface.co/circlestone-labs/Anima/blob/main/LICENSE.md) (derivative model) | downloaded as published and converted to Q8_0 on the phone; Anima Turbo's encoder and VAE |
 | [Anima 2.9B Turbo LoRA](https://civitai.com/models/2857451/anima-29b-turbo-lora-remapped) | Karely_ai | CivitAI permissions: re-hosting, derivatives and commercial use allowed, no credit required | re-hosted unchanged at [AbrahamPJ/nightmare-anima-turbo-lora](https://huggingface.co/AbrahamPJ/nightmare-anima-turbo-lora); on every Anima 2.9B render |
 | SD 1.5, SDXL, Anima catalogue and upscalers | their authors, converted by xororz | each model's licence | via local-dream |
+| [Mr.J's phone builds](https://huggingface.co/Mr-J-369) | each base model's authors; converted for phone NPUs by Mr.J, the author of [Fancy AI](https://github.com/Mr-J-369/Fancy-Ai) | each model's licence (on its page) | the **Mr.J** tab in Models: DiT checkpoints as Q4_0 GGUF, SD 1.5 and SDXL QNN builds per chip, upscalers; downloaded from his Hugging Face at the user's request |
 | AbsoluteReality v1.8.1 / Inpaint, CuteYukiMix, Anything V5 | Lykon, kemiaomiao, Yuno779 | CreativeML OpenRAIL-M | SD 1.5 Swap defaults, [our conversions](https://huggingface.co/AbrahamPJ/nightmare-sd15-swap-models) |
 | Illustrious XL v1.0, Juggernaut XL Ragnarok | OnomaAI Research, RunDiffusion | OpenRAIL++-M; OpenRAIL-M + RunDiffusion's terms | SDXL Swap defaults, [our conversions](https://huggingface.co/AbrahamPJ/nightmare-sdxl-swap-models) |
 | Community SDXL and SDXL Swap conversions | their authors, converted with npuforge by community members | each model's licence | the Community tab, downloaded from their converters' pages |

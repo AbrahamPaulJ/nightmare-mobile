@@ -195,6 +195,13 @@ YuE2 3B
     https://huggingface.co/m-a-p/YuE2-3B
     Weights CC BY-NC 4.0; GGUFs by Serveurperso. Downloaded at the user's request; not included here.
 
+Mr.J's phone builds (the Mr.J tab)
+    Mr.J, the author of Fancy AI (github.com/Mr-J-369/Fancy-Ai, Apache 2.0)
+    https://huggingface.co/Mr-J-369
+    Checkpoints converted for phone NPUs (DiT Q4_0 GGUF, SD 1.5 and SDXL QNN, upscalers),
+    each under its base model's licence. Downloaded from his Hugging Face at the user's
+    request; not included here.
+
 FLUX.2 [klein] 4B
     Black Forest Labs; GGUF by leejet (Snapdragon 8 Gen 3)
     https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8
