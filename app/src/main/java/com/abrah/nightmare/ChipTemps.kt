@@ -18,6 +18,9 @@ object ChipTemps {
     /** ⚠ Pure: which group a zone's `type` belongs to, or null. */
     internal fun groupOf(type: String): String? {
         val t = type.lowercase()
+        // ⚠ Some zones are thresholds, not readings: the S25's `cpu-hw-trip-0/1` sit at a constant 105 °C, so they win
+        // the group's max whatever the chip does (Pixel-style `cpu-limit`, `*-cool`, `virt` zones read as constants too).
+        if ("trip" in t || "limit" in t || "cool" in t || "virt" in t) return null
         return when {
             t.startsWith("cpu") -> "cpu"
             t.startsWith("gpu") -> "gpu"

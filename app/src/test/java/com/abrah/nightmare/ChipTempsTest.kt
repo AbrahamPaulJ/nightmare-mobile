@@ -19,6 +19,18 @@ class ChipTempsTest {
     }
 
     @Test
+    fun aThresholdZoneIsNotAReading() {
+        // ⚠ `cpu-hw-trip-0/1` sit at a constant 105 °C on the S25: as a group member they win every max and the readout
+        // shows 105 °C whatever the chip does (2026-12-09). Pixel-style `cpu-limit`, `*-cool` and `virt` zones too.
+        assertNull(ChipTemps.groupOf("cpu-hw-trip-0"))
+        assertNull(ChipTemps.groupOf("cpu-hw-trip-1"))
+        assertNull(ChipTemps.groupOf("cpu-limit"))
+        assertNull(ChipTemps.groupOf("cpu-cool"))
+        assertNull(ChipTemps.groupOf("virt-thermal"))
+        assertEquals("cpu", ChipTemps.groupOf("cpu-1-0-1"))
+    }
+
+    @Test
     fun aSwitchedOffSensorIsNotAReading() {
         assertEquals(52.9f, ChipTemps.celsius("52900\n")!!, 0.01f)
         assertNull("mmw0 reads -273 when the modem is off", ChipTemps.celsius("-273000"))
