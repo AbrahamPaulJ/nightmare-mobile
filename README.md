@@ -27,11 +27,13 @@ touch. No server, no account, no cloud.
   Ideogram 4 (readable text in pictures) in under 5.
 - **Video too**: Wan 2.2 makes a 5 s clip at 832x480 in under 3 minutes, MiniMax H3 makes clips with speech,
   sound and music, and Motion transfer moves your picture the way a video you pick moves.
+- **Music**: a sung song from a description and your lyrics with ACE-Step 1.5 (or its XL, or YuE2), up to 3 minutes,
+  on the NPU: about a minute for 30 s on an 8 Elite.
 - **A real node graph, made for fingers**: ComfyUI's nodes and wires, with a one-step Default view when you just
   want a picture. Every result reopens as the flow that made it.
 - **Your own models**: a CivitAI FLUX.2, Z-Image, Qwen Image, Krea 2, Anima or MOSS-Image fine-tune
   (`.safetensors` or GGUF) runs as it is, with no conversion. Search and download LoRAs from CivitAI and
-  Hugging Face inside the app.
+  Hugging Face inside the app, or install Mr.J's (Fancy AI) phone builds from their own tab.
 - **The desktop toolbox**: inpaint and outpaint, tap to select (Segment Anything), ControlNet, IP-Adapter,
   LoRAs, hires fix, Fix faces and hands (ADetailer), editing by instruction (FLUX.2 Klein, Qwen Image,
   Fibo 2.0), background removal (RMBG 3.0), upscalers, seed, setting and prompt sweeps as grids, and A1111 `parameters` in every saved PNG.
@@ -96,7 +98,8 @@ has every model and caveat.
 per-chip build tiers and device gating, and the SD 1.5, SDXL and upscaler archives the app
 downloads. Anyone interested in how Stable Diffusion runs on a Hexagon NPU should start
 there. The DiT and video models run on [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (leejet)
-with [happyyzy's Hexagon work](https://github.com/happyyzy/stable-diffusion.cpp), on ggml. Every engine, model
+with [happyyzy's Hexagon work](https://github.com/happyyzy/stable-diffusion.cpp), on ggml; Music on
+[acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp) and [yue2.cpp](https://github.com/ServeurpersoCom/yue2.cpp). Every engine, model
 and helper, with its authors and licence: **[credits](https://abrahampaulj.github.io/nightmare-mobile/credits/)** and [NOTICE](NOTICE).
 
 ## Building it

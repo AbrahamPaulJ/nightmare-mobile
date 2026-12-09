@@ -1,0 +1,21 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index c2b525e..6dbb076 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -4457,6 +4457,16 @@ static bool ggml_hexagon_matmul_is_hmx_eligible(
+         return false;
+     }
+ 
++    // nightmare dit/107 (GitHub #176): FLUX.2 Klein 9B with a LoRA stopped the NPU process below v75 at single_blocks'
++    // linear2 on HMX (input 16,384 f32 a row, uploaded after the LoRA split the graph; the S25 forced to v73 reproduces
++    // it, v79 does not). On HVX it renders right. ⚠ Not for every wide row: without a LoRA the same op runs fine on
++    // HMX, and HVX there made v73's Klein 9B 4x slower. So only while the engine has a runtime LoRA live: dit/108 sets
++    // GGML_HEXAGON_LORA_ACTIVE per render, read on every call since it changes between renders of one launch.
++    const char * lora_active = (opt_arch > 0 && opt_arch < 75) ? getenv("GGML_HEXAGON_LORA_ACTIVE") : nullptr;
++    if (lora_active && lora_active[0] == '1' && src1->nb[1] > 65535) {
++        return false;
++    }
++
+     // Flat F16 matmul pads K in VTCM; other paths still require aligned storage.
+     const bool pad_f16_2d = wtype == GGML_TYPE_F16 && !is_matmul_id && !is_batched;
+     if ((pad_f16_2d ? hex_round_up(ne00, 32) : ne00) % 32 != 0) {

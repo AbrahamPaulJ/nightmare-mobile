@@ -120,11 +120,17 @@ object AudioMux {
      * untouched) when anything fails: a clip without sound beats no clip, and the log says so.
      */
     fun muxPcm(clip: File, pcm: File, log: (String) -> Unit): Boolean {
+        val sound = runCatching { readNma1(pcm.readBytes()) }.getOrNull()
+            ?: run { log("  sound: the soundtrack file is not one"); return false }
+        return muxPcm(clip, sound, log)
+    }
+
+    /** ⭐ The same with the soundtrack already in hand: a Music render's song ([com.abrah.nightmare.music.MusicNode]). */
+    fun muxPcm(clip: File, sound: Pcm, log: (String) -> Unit): Boolean {
         val tmp = File(clip.parentFile, clip.name + ".audio")
         val video = MediaExtractor()
         var codec: MediaCodec? = null
         return try {
-            val sound = readNma1(pcm.readBytes()) ?: run { log("  sound: the soundtrack file is not one"); return false }
             video.setDataSource(clip.absolutePath)
             val vt = (0 until video.trackCount).first {
                 video.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
@@ -134,7 +140,8 @@ object AudioMux {
             val fmt = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sound.rate, sound.channels).apply {
                 setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
                 setInteger(MediaFormat.KEY_BIT_RATE, AAC_BITRATE)
-                // ⚠ 256 KB, not 16: each input buffer is a round trip to the codec service (S25, 2026-12-02).
+                // ⚠ 256 KB, not 16: each input buffer is a round trip to the codec service, and 30 s of 48 kHz stereo in
+                // 16 KB buffers (~700) took 12 s whatever the wait (Music, S25, 2026-12-02).
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 256 shl 10)
             }
             val c = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).also { codec = it }
@@ -166,8 +173,8 @@ object AudioMux {
                 }
                 // ⚠⚠ Drain EVERY ready output on each pass, not one: an input buffer frees only once its AAC frames (1,024
                 // samples each) are taken, so one frame per pass, then a 10 ms wait for an input buffer, encoded at
-                // ~10 ms a frame: 13.6 s for 30 s of 48 kHz stereo, 29.9 s for 60 s; drained, 3.4 s for 3 min (S25,
-                // 2026-12-02). Only the drain after end of stream waits.
+                // ~10 ms a frame: 13.6 s for a 30 s song, 29.9 s for 60 s (Music, S25, 2026-12-02). Only the drain after
+                // end of stream waits.
                 var eos = false
                 while (true) {
                     val oi = c.dequeueOutputBuffer(info, if (inputDone) 10_000 else 0)

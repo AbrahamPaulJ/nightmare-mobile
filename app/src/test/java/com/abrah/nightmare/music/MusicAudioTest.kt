@@ -1,0 +1,180 @@
+package com.abrah.nightmare.music
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+class MusicAudioTest {
+
+    private fun wav(rate: Int, channels: Int, samples: ShortArray, extraChunk: Boolean = false): ByteArray {
+        val extra = if (extraChunk) 8 + 5 + 1 else 0
+        val b = ByteBuffer.allocate(44 + extra + samples.size * 2).order(ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray()).putInt(36 + extra + samples.size * 2).put("WAVE".toByteArray())
+        b.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(channels.toShort()).putInt(rate)
+            .putInt(rate * channels * 2).putShort((channels * 2).toShort()).putShort(16)
+        if (extraChunk) b.put("LIST".toByteArray()).putInt(5).put(byteArrayOf(1, 2, 3, 4, 5, 0))
+        b.put("data".toByteArray()).putInt(samples.size * 2)
+        samples.forEach { b.putShort(it) }
+        return b.array()
+    }
+
+    @Test
+    fun `a 16-bit wav reads back as its samples, past an odd-sized chunk`() {
+        val s = shortArrayOf(1, -2, 300, -400, 32767, -32768)
+        for (extra in listOf(false, true)) {
+            val pcm = MusicAudio.readWav(wav(48_000, 2, s, extra))!!
+            assertEquals(48_000, pcm.rate)
+            assertEquals(2, pcm.channels)
+            assertEquals(s.toList(), pcm.samples.toList())
+            assertEquals(3.0 / 48_000, pcm.seconds, 1e-9)
+        }
+    }
+
+    @Test
+    fun `not a wav, or not 16-bit pcm, is null`() {
+        assertNull(MusicAudio.readWav("ID3 not a wav file".toByteArray()))
+        val w = wav(48_000, 2, shortArrayOf(1, 2))
+        w[34] = 24 // bits per sample
+        assertNull(MusicAudio.readWav(w))
+    }
+
+    @Test
+    fun `the request carries the song and escapes what a user types`() {
+        val j = MusicAudio.requestJson(
+            MusicAudio.Request("lofi \"chill\" beat", "[Verse]\nline one\\two", 30, 42L, bpm = 90, key = "A minor"), "dit.gguf",
+        )
+        assertTrue(j, "\"caption\": \"lofi \\\"chill\\\" beat\"" in j)
+        assertTrue(j, "\"lyrics\": \"[Verse]\\nline one\\\\two\"" in j)
+        assertTrue(j, "\"duration\": 30" in j)
+        assertTrue(j, "\"bpm\": 90" in j)
+        assertTrue(j, "\"keyscale\": \"A minor\"" in j)
+        assertTrue(j, "\"seed\": 42" in j)
+        assertTrue(j, "\"output_format\": \"wav16\"" in j)
+        assertTrue(j, "\"synth_model\": \"dit.gguf\"" in j)
+    }
+
+    @Test
+    fun `empty lyrics are an instrumental, and auto tempo and key are left out`() {
+        val j = MusicAudio.requestJson(MusicAudio.Request("ambient pads", "  ", 10, 1L), "d.gguf")
+        assertTrue(j, "\"lyrics\": \"[Instrumental]\"" in j)
+        assertFalse(j, "bpm" in j)
+        assertFalse(j, "keyscale" in j)
+    }
+
+    @Test
+    fun `control characters in a caption are escaped`() {
+        assertEquals("\"a\\u0001b\\tc\"", MusicAudio.str("a\u0001b\tc"))
+    }
+
+    @Test
+    fun `levels are each slice's loudness against the loudest`() {
+        val pcm = com.abrah.nightmare.npu.AudioMux.Pcm(4, 1, shortArrayOf(0, 16384, 0, 0, -32767, 0, 0, 0))
+        val p = MusicAudio.peaks(pcm, 4)
+        assertEquals(0.5f, p[0], 0.001f)
+        assertEquals(0f, p[1], 0.001f)
+        assertEquals(1f, p[2], 0.001f)
+        assertEquals(0f, p[3], 0.001f)
+    }
+
+    @Test
+    fun `the cover lasts as long as the song`() {
+        assertEquals(120, MusicAudio.frames(30.0, 4))
+        assertEquals(121, MusicAudio.frames(30.1, 4))
+        assertEquals("3:00", MusicAudio.clock(180))
+        assertEquals("0:07", MusicAudio.clock(7))
+    }
+
+    @Test
+    fun `the engine's log lines name its stages`() {
+        assertEquals(MusicAudio.Stage.Encoding, MusicAudio.stageOf("[Load] TextEncoder backend: HTP0 (CPU threads: 8)"))
+        assertEquals(MusicAudio.Stage.Composing(3, 8), MusicAudio.stageOf("[DiT] Step 3/8 t=0.900"))
+        assertEquals(MusicAudio.Stage.Decoding(12), MusicAudio.stageOf("[VAE] Tiled decode: 12 tiles (chunk=512, overlap=64, stride=384)"))
+        assertNull(MusicAudio.stageOf("[DiT] Graph: 1937 nodes"))
+        assertEquals(MusicAudio.Stage.Planning(1), MusicAudio.stageOf("[LM-Phase1] Prefill 766ms, 100 tokens, N=1, CFG=1.00"))
+        assertEquals(MusicAudio.Stage.Planning(2), MusicAudio.stageOf("[LM-Phase2] Decode 18348ms"))
+    }
+
+    @Test
+    fun `a cpu list counts its cores`() {
+        assertEquals(4, MusicAudio.cpuCount("0-1,4-5"))
+        assertEquals(8, MusicAudio.cpuCount("\t0-7\n"))
+        assertEquals(3, MusicAudio.cpuCount("0,2,5"))
+        assertEquals(0, MusicAudio.cpuCount("garbage"))
+    }
+
+    @Test
+    fun `a key is spelled the model's way or left to it`() {
+        assertEquals("C major", MusicAudio.keyOf("C major"))
+        assertEquals("A minor", MusicAudio.keyOf("am"))
+        assertEquals("Eb minor", MusicAudio.keyOf("Ebm"))
+        assertEquals("F# minor", MusicAudio.keyOf("f♯ min"))
+        assertEquals("Bb major", MusicAudio.keyOf("Bb"))
+        assertEquals("", MusicAudio.keyOf(MusicAudio.AUTO_KEY))
+        assertEquals("", MusicAudio.keyOf("sad"))
+        assertEquals("", MusicAudio.keyOf("Cmaj7"))
+        assertEquals("", MusicAudio.keyOf(null))
+        // Every key offered is one the model knows, as offered.
+        for (k in MusicAudio.KEYS.drop(1)) assertEquals(k, MusicAudio.keyOf(k))
+        assertEquals(25, MusicAudio.KEYS.size)
+    }
+
+    @Test
+    fun `words to sing go through the planner, an instrumental does not`() {
+        val sung = MusicAudio.Request("pop", "[Verse]\nla la", 30, 1L)
+        assertTrue(MusicAudio.needsPlanner(sung))
+        assertTrue("\"lm_model\": \"lm.gguf\"" in MusicAudio.requestJson(sung, "d.gguf", "lm.gguf"))
+        assertFalse(MusicAudio.needsPlanner(sung.copy(lyrics = "  ")))
+        assertFalse(MusicAudio.needsPlanner(sung.copy(lyrics = MusicAudio.INSTRUMENTAL)))
+        assertFalse("lm_model" in MusicAudio.requestJson(sung, "d.gguf"))
+    }
+
+    @Test
+    fun `a node's request takes its knobs and keeps them in range`() {
+        val r = MusicNode.requestOf(mapOf("lyrics" to "la", "seconds" to "60", "seed" to "7", "bpm" to "12", "key" to "C major"), "pop")
+        assertEquals(60, r.seconds)
+        assertEquals(7L, r.seed)
+        assertEquals(0, r.bpm) // 12 is no tempo: the model chooses
+        assertEquals("C major", r.key)
+        assertEquals(30, MusicNode.requestOf(emptyMap(), "pop").seconds)
+    }
+
+    @Test
+    fun `jni names are unique lib so names`() {
+        assertEquals("libace_synth.so", MusicEngine.jniName("ace-synth"))
+        assertEquals("libace_lm.so", MusicEngine.jniName("ace-lm"))
+        assertEquals("libace_ggml-htp-v79.so", MusicEngine.jniName("libggml-htp-v79.so"))
+        assertEquals(MusicEngine.FILES.size, MusicEngine.FILES.map { MusicEngine.jniName(it.first) }.toSet().size)
+    }
+
+    @Test
+    fun `HTP0 only where the engine carries the chip's skel`() {
+        assertEquals("HTP0", MusicNode.deviceFor(79))
+        assertEquals("HTP0", MusicNode.deviceFor(73))
+        assertEquals("CPU", MusicNode.deviceFor(69))
+        assertEquals("CPU", MusicNode.deviceFor(85))
+        assertEquals("CPU", MusicNode.deviceFor(0))
+    }
+
+    /** ⭐ Testers' controls (Saved #8752-8754): no planner, the steps, MP3 out. */
+    @Test
+    fun plannerStepsAndMp3ReachTheRequest() {
+        val sung = MusicAudio.Request("pop", "[Verse]\nhello", 30, 1)
+        assertTrue(MusicAudio.needsPlanner(sung))
+        assertFalse(MusicAudio.needsPlanner(sung.copy(planner = false)))
+        val node = MusicNode.requestOf(mapOf("lyrics" to "la", "planner" to "false", "steps" to "12", "mp3" to "true"), "pop")
+        assertFalse(node.planner)
+        assertEquals(12, node.steps)
+        assertTrue(node.mp3)
+        val json = MusicAudio.requestJson(node, "dit.gguf")
+        assertTrue(json.contains("\"inference_steps\": 12"))
+        assertTrue(json.contains("\"output_format\": \"mp3\""))
+        assertTrue(json.contains("\"mp3_bitrate\": 192"))
+        val plain = MusicAudio.requestJson(MusicNode.requestOf(emptyMap(), "pop"), "dit.gguf")
+        assertTrue(plain.contains("\"inference_steps\": 8") && plain.contains("\"wav16\""))
+        assertEquals(MusicAudio.STEPS_MAX, MusicNode.requestOf(mapOf("steps" to "999"), "pop").steps)
+    }
+}

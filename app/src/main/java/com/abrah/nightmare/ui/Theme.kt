@@ -234,10 +234,12 @@ fun NightmareTheme(
     black: Boolean = false,
     /** ⭐ The accent colour (`Accents.kt`); [Prefs.Accent.WALLPAPER] is Android 12+'s, violet before it. */
     accent: Prefs.Accent = Prefs.Accent.VIOLET,
+    /** ⭐ Material 3 style ([Prefs.material3]): Material's own shapes and type, and the wallpaper's colours on 12+. */
+    material3: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val wallpaper = accent == Prefs.Accent.WALLPAPER && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val wallpaper = (accent == Prefs.Accent.WALLPAPER || material3) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val p = paletteOf(accent)
     val scheme = when {
         wallpaper && !darkTheme -> dynamicLightColorScheme(context)
@@ -264,11 +266,13 @@ fun NightmareTheme(
     }
     MaterialTheme(
         colorScheme = scheme,
-        typography = InterTypography,
-        shapes = StudioShapes,
+        // ⭐ Material 3 style: Material's defaults, the system typeface (Roboto, or the phone maker's) and its shapes.
+        typography = if (material3) Typography() else InterTypography,
+        shapes = if (material3) androidx.compose.material3.Shapes() else StudioShapes,
     ) {
         androidx.compose.runtime.CompositionLocalProvider(
             LocalStudioColors provides studio,
+            LocalMaterial3 provides material3,
             content = content,
         )
     }
@@ -281,6 +285,9 @@ internal fun paletteOf(a: Prefs.Accent): AccentPalette = when (a) {
     Prefs.Accent.PINK -> PinkPalette
     Prefs.Accent.VIOLET, Prefs.Accent.WALLPAPER -> VioletPalette
 }
+
+/** ⭐ Whether the Material 3 style is on: [StudioControls]' buttons take Material's pill shape then. */
+val LocalMaterial3 = androidx.compose.runtime.staticCompositionLocalOf { false }
 
 /** ⚠ The wallpaper's Black layers: plain near-black greys, since its hue is not known here. */
 private val NeutralBlack = VioletPalette.let {

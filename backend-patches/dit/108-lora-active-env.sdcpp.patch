@@ -1,0 +1,22 @@
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -1526,6 +1526,8 @@
+ }
+ 
+ void StableDiffusionGGML::clear_lora_adapters() {
++    // nightmare dit/108: no runtime LoRA from here until apply_loras_at_runtime sets one (dit/107 reads this).
++    setenv("GGML_HEXAGON_LORA_ACTIVE", "0", 1);
+     if (cond_stage_model) {
+         cond_stage_model->set_weight_adapter(nullptr);
+     }
+@@ -1667,6 +1669,9 @@
+         }
+     }
+     runtime_lora_models = std::move(next_models);
++    // nightmare dit/108 (GitHub #176): a live runtime LoRA splits the graph around the adapted matmuls; below v75 such a
++    // render stopped the NPU on HMX (dit/107), so ggml-hexagon sends those wide-row matmuls to HVX while this is "1".
++    setenv("GGML_HEXAGON_LORA_ACTIVE", runtime_lora_models.empty() ? "0" : "1", 1);
+     return success;
+ }
+ 

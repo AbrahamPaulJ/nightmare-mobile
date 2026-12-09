@@ -274,6 +274,27 @@ fun ModelsScreen(
     wholeBody: ToolRow? = null,
     onInstallWholeBody: () -> Unit = {},
     onDeleteWholeBody: () -> Unit = {},
+    /** ⭐ Music's ACE-Step 1.5 ([com.abrah.nightmare.music.MusicModel]); null where the build has no music engine. */
+    music: ToolRow? = null,
+    onInstallMusic: () -> Unit = {},
+    onDeleteMusic: () -> Unit = {},
+    /** ⭐ ACE-Step 1.5 XL, an add-on DiT for Music ([com.abrah.nightmare.music.MusicModel.XL_DIT]). */
+    musicXl: ToolRow? = null,
+    onInstallMusicXl: () -> Unit = {},
+    onDeleteMusicXl: () -> Unit = {},
+    /** ⭐ YuE2 3B for Music ([com.abrah.nightmare.music.MusicModel.YUE_FILES]). */
+    musicYue: ToolRow? = null,
+    onInstallMusicYue: () -> Unit = {},
+    onDeleteMusicYue: () -> Unit = {},
+    /** ⭐ Use on ACE-Step: opens the Music flow ([com.abrah.nightmare.HarnessViewModel.askUseMusic]). */
+    onUseMusic: () -> Unit = {},
+    /** ⭐ Mr.J's models ([com.abrah.nightmare.MrjCatalog]): their own tab, read live from his Hugging Face. */
+    mrjRows: List<com.abrah.nightmare.HarnessViewModel.MrjRow>? = null,
+    mrjStatus: String? = null,
+    onLoadMrj: (Boolean) -> Unit = {},
+    onInstallMrj: (com.abrah.nightmare.MrjCatalog.Entry) -> Unit = {},
+    onDeleteMrj: (com.abrah.nightmare.MrjCatalog.Entry) -> Unit = {},
+    onUseMrj: (com.abrah.nightmare.MrjCatalog.Entry) -> Unit = {},
     /** ⭐ Fix faces / Fix hands' detector ([com.abrah.nightmare.detail.PartDetector]). */
     detailer: ToolRow? = null,
     onInstallDetailer: () -> Unit = {},
@@ -383,6 +404,10 @@ fun ModelsScreen(
     var deletingPose by remember { mutableStateOf(false) }
     var deletingInterp by remember { mutableStateOf(false) }
     var deletingWholeBody by remember { mutableStateOf(false) }
+    var deletingMusic by remember { mutableStateOf(false) }
+    var deletingMusicXl by remember { mutableStateOf(false) }
+    var deletingMusicYue by remember { mutableStateOf(false) }
+    val musicWords = "music song audio ace step lyrics sing"
     var deletingDetailer by remember { mutableStateOf(false) }
     var deletingFilter by remember { mutableStateOf(false) }
     var deletingLivePortrait by remember { mutableStateOf(false) }
@@ -473,6 +498,8 @@ fun ModelsScreen(
             if (video != null || wans.isNotEmpty()) add(ModelKind.VIDEO)
             if (upscalers.isNotEmpty()) add(ModelKind.UPSCALE)
             if (livePortrait != null) add(ModelKind.FACES)
+            if (music != null) add(ModelKind.MUSIC)
+            if (mrjRows != null) add(ModelKind.MRJ)
             if (segmenter != null || parser != null || describe.isNotEmpty()) add(ModelKind.TOOLS)
         }
         // ⚠ Back leaves the family page before it leaves the screen.
@@ -602,6 +629,58 @@ fun ModelsScreen(
                         }
                     }
         }
+        // ⭐ Music is a MODEL with its own tab and a Use, as LivePortrait is (the user, 2026-12-02: "a Music tab for
+        // models with the standard card with Use btn, not in tools").
+        val musicItems: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
+                    if (music != null) {
+                        item {
+                            AddonCard(
+                                title = music.label,
+                                detail = stringResource(R.string.music_about),
+                                installed = music.installed,
+                                sizeBytes = if (music.installed) music.onDisk else music.bytes,
+                                busy = busy,
+                                progress = music.progress,
+                                onCancel = onCancel,
+                                onInstall = onInstallMusic,
+                                onDelete = { deletingMusic = true },
+                                onUse = onUseMusic,
+                            )
+                        }
+                    }
+                    if (musicXl != null) {
+                        item {
+                            AddonCard(
+                                title = musicXl.label,
+                                detail = stringResource(R.string.music_xl_about),
+                                installed = musicXl.installed,
+                                sizeBytes = if (musicXl.installed) musicXl.onDisk else musicXl.bytes,
+                                busy = busy,
+                                progress = musicXl.progress,
+                                onCancel = onCancel,
+                                onInstall = onInstallMusicXl,
+                                onDelete = { deletingMusicXl = true },
+                                onUse = onUseMusic,
+                            )
+                        }
+                    }
+                    if (musicYue != null) {
+                        item {
+                            AddonCard(
+                                title = musicYue.label,
+                                detail = stringResource(R.string.music_yue_about),
+                                installed = musicYue.installed,
+                                sizeBytes = if (musicYue.installed) musicYue.onDisk else musicYue.bytes,
+                                busy = busy,
+                                progress = musicYue.progress,
+                                onCancel = onCancel,
+                                onInstall = onInstallMusicYue,
+                                onDelete = { deletingMusicYue = true },
+                                onUse = onUseMusic,
+                            )
+                        }
+                    }
+        }
         val upscalerItems: androidx.compose.foundation.lazy.LazyListScope.(List<UpscalerRow>) -> Unit = { shown ->
                     items(shown, key = { "up_" + it.spec.id }) { row ->
                         UpscalerCard(
@@ -649,6 +728,57 @@ fun ModelsScreen(
                         )
                     }
                     faceItems()
+                }
+                fp == null && kind == ModelKind.MRJ && mrjRows != null -> {
+                    item {
+                        androidx.compose.runtime.LaunchedEffect(Unit) { onLoadMrj(false) }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                stringResource(R.string.mrj_note),
+                                style = NoteTextStyle,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (mrjStatus != null) {
+                                Text(
+                                    if (mrjStatus == "loading") stringResource(R.string.mrj_loading)
+                                    else stringResource(R.string.mrj_failed, mrjStatus),
+                                    style = NoteTextStyle,
+                                )
+                            }
+                            StudioTextButton(onClick = { onLoadMrj(true) }) { Text(stringResource(R.string.mrj_refresh)) }
+                        }
+                    }
+                    items(mrjRows, key = { "mrj_" + it.entry.repo + "/" + it.entry.file }) { row ->
+                        val e = row.entry
+                        val what = when (e.kind) {
+                            com.abrah.nightmare.MrjCatalog.Kind.DIT -> e.family?.label ?: "DiT"
+                            com.abrah.nightmare.MrjCatalog.Kind.SD15 -> "SD 1.5"
+                            com.abrah.nightmare.MrjCatalog.Kind.SDXL -> "SDXL"
+                            com.abrah.nightmare.MrjCatalog.Kind.UPSCALER -> stringResource(R.string.mrj_kind_upscaler)
+                        }
+                        AddonCard(
+                            title = e.label,
+                            detail = stringResource(R.string.mrj_detail, what),
+                            installed = row.installed,
+                            sizeBytes = e.bytes,
+                            busy = busy,
+                            progress = row.progress,
+                            onCancel = onCancel,
+                            onInstall = { onInstallMrj(e) },
+                            onDelete = { onDeleteMrj(e) },
+                            onUse = if (e.kind == com.abrah.nightmare.MrjCatalog.Kind.UPSCALER) null else ({ onUseMrj(e) }),
+                        )
+                    }
+                }
+                fp == null && kind == ModelKind.MUSIC -> {
+                    item {
+                        Text(
+                            stringResource(R.string.music_note),
+                            style = NoteTextStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    musicItems()
                 }
                 else -> {
                     if (fp == null) {
@@ -704,8 +834,9 @@ fun ModelsScreen(
                         .any { matchesWords(it.label, query) } || (searchAll && detailerWords != null && matchesWords(detailerWords, query)) ||
                         (searchAll && interp != null && matchesWords(interp.label + " " + interpWords, query)) ||
                         (searchAll && wholeBody != null && matchesWords(wholeBody.label + " " + wholeBodyWords, query))
+                    val musicHit = searchAll && music != null && matchesWords(music.label + " " + musicWords, query)
                     val faces = searchAll && livePortraitWords != null && matchesWords(livePortraitWords, query)
-                    val otherHits = neoHit || wanHits.isNotEmpty() || ups.isNotEmpty() || faces || tools
+                    val otherHits = neoHit || wanHits.isNotEmpty() || ups.isNotEmpty() || faces || musicHit || tools
                     for ((gi, group) in groups.withIndex()) {
                     val (heading, groupRows) = group
                     val sec = sectionsOf(
@@ -804,6 +935,10 @@ fun ModelsScreen(
                         if (faces) {
                             item { SectionHeader(kindLabel(ModelKind.FACES)) }
                             faceItems()
+                        }
+                        if (musicHit) {
+                            item { SectionHeader(kindLabel(ModelKind.MUSIC)) }
+                            musicItems()
                         }
                         if (tools) {
                             item { SectionHeader(kindLabel(ModelKind.TOOLS)) }
@@ -923,6 +1058,33 @@ fun ModelsScreen(
             body = stringResource(R.string.models_delete_interp_body, mb(interp.onDisk), mb(interp.bytes)),
             onConfirm = onDeleteInterp,
             onDismiss = { deletingInterp = false },
+        )
+    }
+
+    if (deletingMusic && music != null) {
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, music.label),
+            body = stringResource(R.string.models_delete_music_body, mb(music.onDisk), mb(music.bytes)),
+            onConfirm = onDeleteMusic,
+            onDismiss = { deletingMusic = false },
+        )
+    }
+
+    if (deletingMusicYue && musicYue != null) {
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, musicYue.label),
+            body = stringResource(R.string.models_delete_music_body, mb(musicYue.onDisk), mb(musicYue.bytes)),
+            onConfirm = onDeleteMusicYue,
+            onDismiss = { deletingMusicYue = false },
+        )
+    }
+
+    if (deletingMusicXl && musicXl != null) {
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, musicXl.label),
+            body = stringResource(R.string.models_delete_music_body, mb(musicXl.onDisk), mb(musicXl.bytes)),
+            onConfirm = onDeleteMusicXl,
+            onDismiss = { deletingMusicXl = false },
         )
     }
 

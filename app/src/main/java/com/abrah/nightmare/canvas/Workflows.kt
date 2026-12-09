@@ -650,6 +650,19 @@ val RECIPES: List<Recipe> = listOf(
         labelRes = R.string.flow_motion_name,
         aboutRes = R.string.flow_motion_about,
     ),
+    // ⭐⭐ Music (ACE-Step 1.5 on the NPU, `music.MusicNode`), in both builds since 2026-12-09
+    // (the owner). Its own section, after the video flows. No checkpoint: its weights are a tool's.
+    Recipe(
+        MUSIC, "Music",
+        "A song from a description of its style and your lyrics, made on the phone by ACE-Step 1.5. About 40 s for " +
+            "30 s of music on an 8 Elite.",
+        ::musicWorkflow,
+        usesCheckpoint = false,
+        section = MUSIC_SECTION,
+        labelRes = R.string.flow_music_name,
+        aboutRes = R.string.flow_music_about,
+        offeredPerModel = false,
+    ),
 )
 
 /** ⭐ The video recipes' ids ([com.abrah.nightmare.HarnessViewModel.askUseWan]). ⚠ `t2v`/`i2v` are the
@@ -726,6 +739,38 @@ const val PICTURES = "Pictures"
 const val FACES = "Faces"
 const val EDIT = "Edit"
 const val VIDEO = "Video"
+
+/** ⭐ The Music flow's id and its section (an id, not a label: [com.abrah.nightmare.ui] translates it). */
+const val MUSIC = "music"
+const val MUSIC_SECTION = "Music"
+
+/** ⭐ The Music flow's starter: a style the model knows well, and two short sections of original lyrics. */
+const val MUSIC_PROMPT = "upbeat synth pop, bright analog synths, punchy drums, warm bass, catchy female vocals, summer night mood"
+const val MUSIC_LYRICS = "[Verse]\nCity lights are calling out my name\nRunning through the night, it is all a game\n\n" +
+    "[Chorus]\nWe are the neon, we are the sound\nDancing till the morning comes around"
+
+/**
+ * ⭐⭐ **Music** ([MUSIC]): the Prompt describes the style, the Music node holds the lyrics and the length, and the
+ * Output keeps the song as a clip with a waveform cover ([com.abrah.nightmare.music.MusicNode]).
+ */
+fun musicWorkflow(): Workflow = Workflow(
+    Graph(
+        listOf(
+            Node("prompt", "core.prompt", params = mapOf("prompt" to MUSIC_PROMPT, "negative" to "")),
+            Node(
+                "music", com.abrah.nightmare.music.MusicNode.name,
+                params = mapOf(
+                    "seed" to "0",
+                    com.abrah.nightmare.music.MusicNode.LYRICS to MUSIC_LYRICS,
+                    com.abrah.nightmare.music.MusicNode.SECONDS to com.abrah.nightmare.music.MusicNode.DEFAULT_SECONDS,
+                ),
+                inputs = sources("prompt" to "prompt"),
+            ),
+            Node("output", "core.output", inputs = sources("media" to "music:video")),
+        )
+    ),
+    flowLayout("prompt", "music", "output"),
+)
 
 /**
  * ⭐⭐ The Advanced flows: an SD 1.5 Swap sampler built whatever is selected

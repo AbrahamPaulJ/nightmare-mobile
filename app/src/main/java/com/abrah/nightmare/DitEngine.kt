@@ -193,8 +193,12 @@ object DitEngine {
     // [BackendProcess.ditSpeedEnv] sets them) + `dit/097`, the schedules `linear_quadratic`, `beta57` and `radiance_shift`
     // (GitHub #111). CI 43537069630 (NPU), 43537079267 (GPU), branch `dit-088-engine`. Still ABI 111; the wrapper only,
     // skels are `dit/091`'s. ⚠ An older engine reads an unknown schedule as the model's own, so old and new mix safely.
+    // ⭐ Current since 1.6.367: npufail105 + `dit/106` (skel only) + `dit/107` + `dit/108`: below v75, while a runtime
+    // LoRA is live (108 sets `GGML_HEXAGON_LORA_ACTIVE`), a matmul with input rows over 65,535 bytes takes HVX. Klein 9B
+    // with any LoRA stopped the NPU on an 8 Gen 2 at single_blocks' linear2 (GitHub #176); without a LoRA the same op is
+    // fine on HMX, and HVX there was 4x slower. CI 48198651471, branch `dit-107-engine`. ABI 111; skels = 106's.
     private const val NPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-npufail105/dit-engine-abi111-npufail105.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-lora108/dit-engine-abi111-lora108.zip"
 
     /**
      * ⭐⭐ The GPU variant ([DitGpu]): the same patch line + ggml's OpenCL backend with the Adreno kernels and `dit/067`
@@ -244,12 +248,12 @@ object DitEngine {
         if (downloadBase != Prefs.HF_ORIGIN) listOf(HF_URL, URL) else listOf(URL, HF_URL)
 
     /** ⚠ The ARCHIVE's size, measured off the file that was uploaded. */
-    val BYTES: Long get() = if (v82) GPU_V82_BYTES else if (gpu) GPU_BYTES else 23_341_563L
+    val BYTES: Long get() = if (v82) GPU_V82_BYTES else if (gpu) GPU_BYTES else 23_338_972L
 
     /** The unpacked `.so`, checked after extraction. */
     /** ⚠ Public so a test can build an engine fixture without the network. */
     val FILE_BYTES: Long get() = if (v82) GPU_V82_FILE_BYTES else if (gpu) GPU_FILE_BYTES else NPU_FILE_BYTES
-    private const val NPU_FILE_BYTES = 56_273_488L
+    private const val NPU_FILE_BYTES = 56_274_360L
 
     /**
      * ⭐ The GPU variant: CI 41781422175 (branch `gpu-110`), the NPU list + 067 + 080 + 081 + `085`, `opencl=true`.
@@ -274,7 +278,7 @@ object DitEngine {
      * ⭐ It is the digest GitHub publishes for the release asset, so there is
      * no second place to keep it in step.
      */
-    private val SHA256: String get() = if (v82) GPU_V82_SHA256 else if (gpu) GPU_SHA256 else "5dc7794c7c5f68b7fd7f04a5f632ed353091c8f6fbcb76bc5f222357c87c94cd"
+    private val SHA256: String get() = if (v82) GPU_V82_SHA256 else if (gpu) GPU_SHA256 else "04bee7ae1188ed42c81846720b4df17aca91aea06efbe442141cb30cb2f69b26"
 
     fun dir(context: Context): File = BackendProcess.runtimeDir(context)
 

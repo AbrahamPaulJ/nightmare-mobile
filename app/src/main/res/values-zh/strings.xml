@@ -1494,7 +1494,7 @@
     <string name="speed_title">速度</string>
     <string name="speed_note">用少许细节换取更短的生成时间。</string>
     <string name="dit_spectrum">预测部分步骤（Anima、MOSS-Image，8 步及以上）</string>
-    <string name="dit_spectrum_hint">前 4 步之后，部分步骤根据之前的步骤预测，而不是实际计算。约快 15% 到 30%，画面相同，略微柔和。少于 8 步的生成不受影响。</string>
+    <string name="dit_spectrum_hint" formatted="false">前 4 步之后，部分步骤根据之前的步骤预测，而不是实际计算。约快 15% 到 30%，画面相同，略微柔和。少于 8 步的生成不受影响。</string>
     <string name="run_heat_start">开始这段视频前电池已达 %1$s °C。长时间生成视频会让手机发热，而发热会损耗电池：不要边充电边生成，避免阳光直射，烫手时请停止。设置，性能中可以在电池过热时暂停生成</string>
     <string name="run_heat_paused">已暂停：电池温度 %1$s °C。降到 %2$s °C 后继续生成</string>
     <string name="run_heat_end">这段视频让电池达到了 %1$s °C。请让手机冷却后再生成下一段</string>
@@ -1561,4 +1561,40 @@
     <string name="exit_stop_and_exit">停止并退出</string>
     <string name="notification_free_memory">释放内存</string>
     <string name="notification_exit">退出</string>
+    <!-- Music (ACE-Step 1.5) -->
+    <string name="hint_prompt_music">歌曲的风格：曲风、乐器、人声、情绪和节奏。歌词写在“音乐”节点里</string>
+    <string name="hint_negative_music">“音乐”不使用此项</string>
+    <string name="knob_lyrics">歌词</string>
+    <string name="knob_bpm">速度 (BPM)</string>
+    <string name="knob_key">调式</string>
+    <string name="hint_music_lyrics">要唱的歌词，每行一句。[Verse]、[Chorus] 等段落标记会有帮助。留空则生成纯音乐。</string>
+    <string name="hint_music_seconds">歌曲时长。在 8 Elite 上，30 秒的歌约需 1 分钟。</string>
+    <string name="hint_music_bpm">速度（每分钟节拍数，30 到 300）。0 表示由模型决定。</string>
+    <string name="hint_music_key">歌曲的调式。auto 由模型根据描述决定。</string>
+    <string name="hint_music_seed">0 每次生成新歌；固定一个数字可再次生成同一首。</string>
+    <string name="flow_music_name">音乐</string>
+    <string name="flow_music_about">根据风格描述和你的歌词，由 ACE-Step 1.5 在手机上生成歌曲。在 8 Elite 上 30 秒音乐约需 1 分钟。</string>
+    <string name="music_tool_label">音乐（ACE-Step 1.5）</string>
+    <string name="music_about">根据描述和歌词在 NPU 上生成歌曲：ACE-Step 1.5 turbo（MIT）及其文本编码器、VAE，以及为歌词谱写旋律的规划器。“使用”会打开音乐流程。</string>
+    <string name="mb_kind_music">音乐</string>
+    <string name="music_note">根据描述和歌词生成歌曲的模型，在 NPU 上运行。“使用”会打开音乐流程。</string>
+    <string name="models_delete_music_body">释放 %1$d MB。重新获取需要下载 %2$d MB。音乐流程会再次请求它。</string>
+    <string name="knob_planner">规划器</string>
+    <string name="knob_mp3">另存为 MP3</string>
+    <string name="hint_music_planner">规划器先为歌词写出旋律（8 Elite 上 30 秒约需 17 秒）。关闭会更快，但演唱可能不太贴合歌词。纯音乐不使用它。</string>
+    <string name="hint_music_steps">细化的次数。模型按 8 步训练；更多会更慢，变化不大。</string>
+    <string name="hint_music_mp3">同时将歌曲保存为 MP3 文件，位于手机的 Music/Nightmare。</string>
+    <string name="material3_label">Material 3 风格</string>
+    <string name="material3_hint">Google Material Design 3 外观：更圆的按钮、手机自带字体，以及在 Android 12 及以上使用壁纸颜色。它会替代上方的强调色。</string>
+    <string name="hint_music_model">音乐模型。xl 是 ACE-Step 1.5 XL：歌曲更丰富，需另外下载 5.3 GB，速度更慢。yue2 是 YuE2 3B：不同的嗓音和风格，需另外下载 4.3 GB，更慢。关闭规划器会跳过乐谱。</string>
+    <string name="music_xl_about">更大的 ACE-Step 1.5（XL turbo，MIT）用于音乐：歌曲更饱满、细节更多，生成更慢。这是附加组件：使用上方 ACE-Step 1.5 的文本编码器、声音解码器和规划器。在“音乐”节点的“模型”中选择。</string>
+    <string name="jump_to_result">回到结果</string>
+    <string name="mb_kind_mrj">Mr.J</string>
+    <string name="mrj_note">Mr.J（Fancy AI）为手机 NPU 制作的模型：Q4_0 GGUF 的 DiT 模型、SD 1.5 和 SDXL 版本以及放大模型，列表直接读取自他的 Hugging Face。每个都作为导入安装，并出现在所属系列中。</string>
+    <string name="mrj_loading">正在加载 Mr.J 的列表…</string>
+    <string name="mrj_failed">无法加载列表：%1$s</string>
+    <string name="mrj_refresh">刷新</string>
+    <string name="mrj_detail">%1$s · 来自 Mr.J</string>
+    <string name="mrj_kind_upscaler">放大模型</string>
+    <string name="music_yue_about">YuE2 3B（M-A-P，权重 CC BY-NC 4.0）用于音乐：拥有自己嗓音和风格的另一个模型，通过 yue2.cpp 运行。先写乐谱（“规划器”开关），再生成声音。在“音乐”节点的“模型”中选择。</string>
 </resources>

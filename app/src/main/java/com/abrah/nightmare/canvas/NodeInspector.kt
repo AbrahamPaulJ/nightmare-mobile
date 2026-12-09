@@ -135,6 +135,7 @@ import com.abrah.nightmare.ui.MeasureTextStyle
 import com.abrah.nightmare.ui.fadingEdges
 import com.abrah.nightmare.ui.NoteTextStyle
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -540,7 +541,9 @@ fun NodeInspector(
             // ⭐ …and so is a prompt's hint: a prompt into MiniMax H3 is read in sections ([com.abrah.nightmare.npu.H3Prompt]).
             promptHint = R.string.hint_prompt_h3.takeIf {
                 state.workflow.graph.nodes.any { n -> n.type == com.abrah.nightmare.npu.H3Node.name && n.inputs.values.any { it.node == nodeId } }
-            },
+            } ?: R.string.hint_prompt_music.takeIf { feedsMusic(state.workflow.graph, nodeId) },
+            // ⭐ …and a prompt into Music says what it is for: it showed the picture hints (Saved #8751).
+            negativeHint = R.string.hint_negative_music.takeIf { feedsMusic(state.workflow.graph, nodeId) },
             // ⭐ The one picture model this prompt feeds: its fixed prompt is edited above the prompt ([PromptPrefixRow]).
             prefixModel = prefixModelFor(state.workflow.graph, nodeId),
             // ⭐ …and so are the LoRAs its chips offer first ([com.abrah.nightmare.PromptLoras.hintFor]).
@@ -820,13 +823,23 @@ fun NodeInspector(
                 val i = ordered.indexOfFirst { it.id == nodeId }
                 if (i > 0) list.animateScrollToItem(i)
             }
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f).fadingEdges(list), state = list) {
-                ordered.forEachIndexed { i, n ->
-                    item(key = n.id) {
-                        if (i > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = gutter, vertical = 4.dp))
-                        pageOf(n, false)
+            Box(Modifier.weight(1f)) {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().fadingEdges(list), state = list) {
+                    ordered.forEachIndexed { i, n ->
+                        item(key = n.id) {
+                            if (i > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = gutter, vertical = 4.dp))
+                            pageOf(n, false)
+                        }
                     }
                 }
+                // ⭐ Back to the result after a run, when the list was scrolled away from it (the user, 2026-12-09).
+                JumpToResult(
+                    list = list,
+                    index = ordered.indexOfLast { com.abrah.nightmare.isLastOutput(state.workflow.graph, it.id) }
+                        .takeIf { it >= 0 } ?: ordered.lastIndex,
+                    running = runFrame != null,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+                )
             }
         } else {
         com.abrah.nightmare.ui.SwipeTabs(
@@ -974,6 +987,8 @@ internal fun NodeInspectorBody(
     promptHint: Int? = null,
     /** ⭐ The picture model whose fixed prompt ([com.abrah.nightmare.PromptPrefix]) a Prompt node shows above its prompt. */
     prefixModel: com.abrah.nightmare.ModelSpec? = null,
+    /** ⭐ The negative box's hint when what it feeds reads none (Music), else the widget's. */
+    negativeHint: Int? = null,
     /** ⭐ The wired Prompt node's text, part 1 in [PartPromptsNote]. */
     partMainPrompt: String = "",
     /** ⭐ What `<lora:` autocomplete offers first ([LoraSuggestions]). */
@@ -2834,7 +2849,7 @@ internal fun NodeInspectorBody(
             Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
             // ⚠ The two fields that hold sentences rather than a value.
-            val isProse = w.name == "prompt" || w.name == "negative" || w.name == com.abrah.nightmare.npu.WanParts.PART_PROMPTS
+            val isProse = w.name == "prompt" || w.name == "negative" || w.name == com.abrah.nightmare.npu.WanParts.PART_PROMPTS || w.name == com.abrah.nightmare.music.MusicNode.LYRICS
             // ⭐⭐ The field a canvas tap asked for. Focus is requested ONCE per
             // open (keyed on the node and name), so scrolling the sheet or
             // editing another knob does not drag the keyboard back up.
@@ -2947,7 +2962,8 @@ internal fun NodeInspectorBody(
                             }
                         } else {
                             Text(
-                                why ?: promptHint?.takeIf { w.name == "prompt" }?.let { stringResource(it) } ?: w.localizedHint().orEmpty(),
+                                why ?: promptHint?.takeIf { w.name == "prompt" }?.let { stringResource(it) }
+                                    ?: negativeHint?.takeIf { w.name == "negative" }?.let { stringResource(it) } ?: w.localizedHint().orEmpty(),
                                 style = NoteTextStyle,
                                 // ⚠ Not error red: a LOCKED knob is information, not a failure (`docs/UI.md` §8.5).
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3185,4 +3201,46 @@ private fun PromptPrefixRow(spec: com.abrah.nightmare.ModelSpec) {
         maxLines = if (focused) 3 else 1,
         modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
     )
+}
+
+/** ⭐ Whether prompt node [nodeId] feeds a Music node ([com.abrah.nightmare.music.MusicNode]). */
+private fun feedsMusic(graph: com.abrah.nightmare.Graph, nodeId: String): Boolean =
+    graph.nodes.any { n -> n.type == com.abrah.nightmare.music.MusicNode.name && n.inputs.values.any { it.node == nodeId } }
+
+/**
+ * ⭐ The Default view, top to bottom: when a run ends while the list is scrolled away from its result (the prompt in
+ * view, say), a round button offers the way back. One tap scrolls to the result and the button goes; scrolling there
+ * by hand hides it too (the user, 2026-12-09).
+ */
+@Composable
+private fun JumpToResult(
+    list: androidx.compose.foundation.lazy.LazyListState,
+    index: Int,
+    running: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var offered by remember { mutableStateOf(false) }
+    var wasRunning by remember { mutableStateOf(false) }
+    val inView by remember(index) {
+        androidx.compose.runtime.derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.index == index } }
+    }
+    LaunchedEffect(running) {
+        if (wasRunning && !running && !inView) offered = true
+        if (running) offered = false
+        wasRunning = running
+    }
+    LaunchedEffect(inView) { if (inView) offered = false }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.animation.AnimatedVisibility(offered, modifier) {
+        androidx.compose.material3.FilledIconButton(
+            onClick = {
+                offered = false
+                scope.launch { list.animateScrollToItem(index) }
+            },
+            shape = androidx.compose.foundation.shape.CircleShape,
+            modifier = Modifier.size(48.dp),
+        ) {
+            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.jump_to_result))
+        }
+    }
 }

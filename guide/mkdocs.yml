@@ -77,6 +77,7 @@ nav:
       - Image edit: flows/image-edit.md
       - Remove background: flows/remove-background.md
       - Video: flows/video.md
+      - Music: flows/music.md
       - Batching: flows/batch.md
   - Models:
       - models/index.md

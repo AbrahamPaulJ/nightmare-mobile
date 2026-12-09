@@ -200,6 +200,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ The accent colour, mirrored like [theme]. */
     var accent by mutableStateOf(Prefs.accent)
 
+    /** ⭐ The Material 3 style ([Prefs.material3]), mirrored like [theme]. */
+    var material3 by mutableStateOf(Prefs.material3)
+
+    fun chooseMaterial3(value: Boolean) {
+        Prefs.setMaterial3(getApplication(), value)
+        material3 = value
+    }
+
     /**
      * ⭐⭐ Where model files are fetched from — **an observable copy of
      * [Prefs.downloadBase]**, for the same reason [theme] is one.
@@ -1333,6 +1341,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (graph.nodes.any { it.type == com.abrah.nightmare.portrait.FaceEditNode.name || it.type == com.abrah.nightmare.portrait.AnimatePortraitNode.name }) {
                 labels += com.abrah.nightmare.portrait.LivePortrait.LABEL
             }
+            // ⭐ A Music flow names ACE-Step: it showed the last picture model, "AbsoluteReality (not installed)" (Saved #8751).
+            if (graph.nodes.any { it.type == com.abrah.nightmare.music.MusicNode.name }) labels += com.abrah.nightmare.music.MusicModel.LABEL
             return labels.distinct().joinToString(" + ").ifEmpty {
                 ModelCatalog.byId(SelectedModel.id)?.let(::labelOf) ?: SelectedModel.id
             }
@@ -1589,6 +1599,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             id == POSE_INSTALL_ID -> poseRow = poseRow?.copy(progress = p)
             id == INTERP_INSTALL_ID -> interpRow = interpRow?.copy(progress = p)
             id == WHOLE_BODY_INSTALL_ID -> wholeBodyRow = wholeBodyRow?.copy(progress = p)
+            id == MUSIC_INSTALL_ID -> musicRow = musicRow?.copy(progress = p)
+            id == MUSIC_XL_INSTALL_ID -> musicXlRow = musicXlRow?.copy(progress = p)
+            id == MUSIC_YUE_INSTALL_ID -> musicYueRow = musicYueRow?.copy(progress = p)
+            id.startsWith("mrj_") -> refreshMrj()
             id == DEPTH_INSTALL_ID -> depthRow = depthRow?.copy(progress = p)
             id == DETAILER_INSTALL_ID -> detailerRow = detailerRow?.copy(progress = p)
             id == LIVEPORTRAIT_INSTALL_ID -> livePortraitRow = livePortraitRow?.copy(progress = p)
@@ -1764,6 +1778,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         lap("interp")
         refreshWholeBody()
         lap("whole body")
+        refreshMusic()
+        refreshMusicXl()
+        refreshMusicYue()
+        lap("music")
         refreshDetailer()
         lap("detailer")
         refreshFilter()
@@ -2832,6 +2850,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> "liveportrait-tool"
                 com.abrah.nightmare.NeedsDownload.INTERP -> "interp-tool"
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> "wholebody-tool"
+                com.abrah.nightmare.NeedsDownload.MUSIC -> "music-tool"
+                com.abrah.nightmare.NeedsDownload.MUSIC_XL -> "music-xl-tool"
+                com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> "music-yue-tool"
                 com.abrah.nightmare.NeedsDownload.FILTER -> "filter-tool"
                 else -> "cn-tool-$key"
             }
@@ -2848,6 +2869,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> com.abrah.nightmare.portrait.LivePortrait.LABEL
             com.abrah.nightmare.NeedsDownload.INTERP -> com.abrah.nightmare.npu.FrameInterp.LABEL
             com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> com.abrah.nightmare.pose.WholeBodyPose.LABEL
+            com.abrah.nightmare.NeedsDownload.MUSIC -> text(R.string.music_tool_label)
+            com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.XL_LABEL
+            com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_LABEL
             com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.LABEL
             else -> cnRows[key]?.label ?: key
         },
@@ -2955,6 +2979,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> com.abrah.nightmare.portrait.LivePortrait.BYTES
             com.abrah.nightmare.NeedsDownload.INTERP -> com.abrah.nightmare.npu.FrameInterp.BYTES
             com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> com.abrah.nightmare.pose.WholeBodyPose.BYTES
+            com.abrah.nightmare.NeedsDownload.MUSIC -> com.abrah.nightmare.music.MusicModel.bytes
+            com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.xlBytesNeeded(getApplication())
+            com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_FILES.bytes
             com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.BYTES
             else -> cnRows[m.key]?.bytes ?: 0L
         }
@@ -2993,6 +3020,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> livePortraitRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.INTERP -> interpRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> wholeBodyRow?.installed == true
+                com.abrah.nightmare.NeedsDownload.MUSIC -> musicRow?.installed == true
+                com.abrah.nightmare.NeedsDownload.MUSIC_XL -> musicXlRow?.installed == true
+                com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> musicYueRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.FILTER -> filterRow?.installed == true
                 else -> cnRows[m.key]?.installed == true
             }
@@ -3086,6 +3116,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ Pose draws the whole body (DWPose, the user's "B", 2026-10-27).
         if (posing && !com.abrah.nightmare.pose.WholeBodyPose.isInstalled(ctx)) {
             missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.WHOLE_BODY)
+            return false
+        }
+        // ⭐ Music's weights, asked for before the run as every tool is.
+        if (graph.nodes.any { it.type == com.abrah.nightmare.music.MusicNode.name } &&
+            !com.abrah.nightmare.music.MusicModel.isInstalled(ctx)
+        ) {
+            missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.MUSIC)
             return false
         }
         // ⭐ Smooth motion's IFRNet: asked here, as Pose is, so a clip is never rendered and then left unsmoothed.
@@ -3192,6 +3229,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> installLivePortrait()
                 com.abrah.nightmare.NeedsDownload.INTERP -> installInterp()
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> installWholeBody()
+                com.abrah.nightmare.NeedsDownload.MUSIC -> installMusic()
+                com.abrah.nightmare.NeedsDownload.MUSIC_XL -> installMusicXl()
+                com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> installMusicYue()
                 com.abrah.nightmare.NeedsDownload.FILTER -> installFilter()
                 else -> installControlNet(m.key)
             }
@@ -3571,6 +3611,325 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         com.abrah.nightmare.pose.WholeBodyPose.delete(getApplication())
         say("deleted ${com.abrah.nightmare.pose.WholeBodyPose.LABEL}")
         refreshWholeBody()
+    }
+
+    // ---- Music's ACE-Step 1.5 ([com.abrah.nightmare.music.MusicModel]) ----------------
+
+    /** ⭐ The Tools row for Music: DWPose's shape exactly. Null where the build has no music engine. */
+    var musicRow by mutableStateOf<com.abrah.nightmare.ui.ToolRow?>(null)
+        private set
+
+    private val MUSIC_INSTALL_ID = "music-tool"
+
+    fun refreshMusic() {
+        if (!com.abrah.nightmare.music.MusicEngine.inThisBuild) { musicRow = null; return }
+        val ctx = getApplication<Application>()
+        val m = com.abrah.nightmare.music.MusicModel
+        val ok = m.isInstalled(ctx)
+        musicRow = com.abrah.nightmare.ui.ToolRow(
+            label = text(R.string.music_tool_label),
+            bytes = m.bytes,
+            installed = ok,
+            onDisk = if (ok) m.bytesOnDisk(ctx) else 0L,
+            progress = if (installing == MUSIC_INSTALL_ID) installProgress else null,
+        )
+    }
+
+    fun installMusic() {
+        if (installing != null) return
+        val ctx = getApplication<Application>()
+        val m = com.abrah.nightmare.music.MusicModel
+        val label = text(R.string.music_tool_label)
+        installing = MUSIC_INSTALL_ID
+        cancelInstall = false
+        modelError = null
+        installProgress = ModelInstaller.Progress("starting", 0, m.bytes)
+        refreshMusic()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                m.install(ctx, onProgress = { p -> viewModelScope.launch { tickProgress(p) } }, isCancelled = { cancelInstall })
+                viewModelScope.launch {
+                    say("installed $label")
+                    downloadSucceeded(label)
+                }
+            } catch (e: ModelInstaller.Cancelled) {
+                viewModelScope.launch {
+                    downloadCancelled()
+                    say("download cancelled", bad = true)
+                }
+            } catch (e: Exception) {
+                viewModelScope.launch {
+                    ErrorReport.record(e)
+                    modelError = e.message ?: e.javaClass.simpleName
+                    downloadFailed(label, modelError!!)
+                    say("install failed. $modelError", bad = true)
+                }
+            } finally {
+                viewModelScope.launch {
+                    installing = null
+                    installProgress = null
+                    refreshMusic()
+                }
+            }
+        }
+    }
+
+    fun deleteMusic() {
+        com.abrah.nightmare.music.MusicModel.delete(getApplication())
+        say("deleted ${com.abrah.nightmare.music.MusicModel.LABEL}")
+        refreshMusic()
+        refreshMusicXl()
+    }
+
+    // ---- Music XL ([com.abrah.nightmare.music.MusicModel.XL_DIT]), an add-on with its own card ----------------
+
+    /** ⭐ The Music tab's XL card. Null where the build has no music engine. */
+    var musicXlRow by mutableStateOf<com.abrah.nightmare.ui.ToolRow?>(null)
+        private set
+
+    private val MUSIC_XL_INSTALL_ID = "music-xl-tool"
+
+    fun refreshMusicXl() {
+        if (!com.abrah.nightmare.music.MusicEngine.inThisBuild) { musicXlRow = null; return }
+        val ctx = getApplication<Application>()
+        val m = com.abrah.nightmare.music.MusicModel
+        val ok = m.isXlInstalled(ctx)
+        musicXlRow = com.abrah.nightmare.ui.ToolRow(
+            label = m.XL_LABEL,
+            bytes = m.XL_FILES.bytes,
+            installed = ok,
+            onDisk = if (ok) m.xlOnDisk(ctx) else 0L,
+            progress = if (installing == MUSIC_XL_INSTALL_ID) installProgress else null,
+        )
+    }
+
+    fun installMusicXl() {
+        if (installing != null) return
+        val ctx = getApplication<Application>()
+        val m = com.abrah.nightmare.music.MusicModel
+        installing = MUSIC_XL_INSTALL_ID
+        cancelInstall = false
+        modelError = null
+        installProgress = ModelInstaller.Progress("starting", 0, m.xlBytesNeeded(ctx))
+        refreshMusicXl()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                m.installXl(ctx, onProgress = { p -> viewModelScope.launch { tickProgress(p) } }, isCancelled = { cancelInstall })
+                viewModelScope.launch {
+                    say("installed ${m.XL_LABEL}")
+                    downloadSucceeded(m.XL_LABEL)
+                }
+            } catch (e: ModelInstaller.Cancelled) {
+                viewModelScope.launch {
+                    downloadCancelled()
+                    say("download cancelled", bad = true)
+                }
+            } catch (e: Exception) {
+                viewModelScope.launch {
+                    ErrorReport.record(e)
+                    modelError = e.message ?: e.javaClass.simpleName
+                    downloadFailed(m.XL_LABEL, modelError!!)
+                    say("install failed. $modelError", bad = true)
+                }
+            } finally {
+                viewModelScope.launch {
+                    installing = null
+                    installProgress = null
+                    refreshMusic()
+                    refreshMusicXl()
+                }
+            }
+        }
+    }
+
+    // ---- Mr.J's models ([MrjCatalog]), their own Models tab (the user, 2026-12-09) ----------------------------
+
+    /** ⭐ One row of the Mr.J tab. */
+    data class MrjRow(val entry: MrjCatalog.Entry, val installed: Boolean, val progress: ModelInstaller.Progress?)
+
+    var mrjRows by mutableStateOf<List<MrjRow>>(emptyList())
+        private set
+
+    /** Null when the list is shown; "loading" or the error otherwise. */
+    var mrjStatus by mutableStateOf<String?>(null)
+        private set
+
+    private var mrjEntries: List<MrjCatalog.Entry> = emptyList()
+
+    private fun mrjRowsOf(entries: List<MrjCatalog.Entry>): List<MrjRow> {
+        val ctx = getApplication<Application>()
+        return entries.filter { Prefs.matureContent || !it.mature }.map { e ->
+            MrjRow(e, MrjCatalog.isInstalled(ctx, e), installProgress.takeIf { installing == e.id })
+        }
+    }
+
+    /** ⭐ The tab opened (or Refresh): the cached list at once, then the live one. */
+    fun loadMrj(force: Boolean = false) {
+        val ctx = getApplication<Application>()
+        if (mrjEntries.isEmpty()) mrjStatus = "loading"
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val got = runCatching { MrjCatalog.load(ctx, force) }
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                got.onSuccess { mrjEntries = it; mrjStatus = null; mrjRows = mrjRowsOf(it) }
+                    .onFailure { mrjStatus = it.message ?: it.javaClass.simpleName }
+            }
+        }
+    }
+
+    private fun refreshMrj() { mrjRows = mrjRowsOf(mrjEntries) }
+
+    fun installMrj(e: MrjCatalog.Entry) {
+        if (installing != null) return
+        val ctx = getApplication<Application>()
+        installing = e.id
+        cancelInstall = false
+        modelError = null
+        installProgress = ModelInstaller.Progress("downloading", 0, e.bytes)
+        refreshMrj()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                // ⭐ The bar counts the bytes read from the network, for every kind.
+                var read = 0L
+                var shown = 0L
+                fun counted(): java.io.InputStream = object : java.io.FilterInputStream(MrjCatalog.open(e)) {
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        if (cancelInstall) throw ModelInstaller.Cancelled()
+                        val n = super.read(b, off, len)
+                        if (n > 0) {
+                            read += n
+                            // ⚠ A tick per 4 MB, not per read: a 7 GB file in 64 KB reads is 100,000 recompositions.
+                            if (read - shown >= (4L shl 20) || read == e.bytes) {
+                                shown = read
+                                val r = read
+                                viewModelScope.launch { tickProgress(ModelInstaller.Progress("downloading", r, e.bytes)) }
+                            }
+                        }
+                        return n
+                    }
+                }
+                val label = when (e.kind) {
+                    MrjCatalog.Kind.DIT -> CustomModels.importDit(ctx, e.id, null, open = { read = 0L; counted() }, isCancelled = { cancelInstall }).label
+                    MrjCatalog.Kind.SD15, MrjCatalog.Kind.SDXL ->
+                        CustomModels.import(ctx, e.id, open = { read = 0L; counted() }, isCancelled = { cancelInstall }).label
+                    MrjCatalog.Kind.UPSCALER -> UpscalerCatalog.importCustom(ctx, e.id, "bin") {
+                        // ⭐ His upscaler zips hold one `upscaler.bin`.
+                        val z = java.util.zip.ZipInputStream(counted())
+                        while (true) {
+                            val entry = z.nextEntry ?: throw java.io.IOException("${e.file} has no .bin inside")
+                            if (entry.name.endsWith(".bin", ignoreCase = true)) break
+                        }
+                        z
+                    }.label
+                }
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    downloadSucceeded(label)
+                    say("installed $label from Mr.J")
+                }
+            } catch (x: ModelInstaller.Cancelled) {
+                withContext(kotlinx.coroutines.Dispatchers.Main) { downloadCancelled() }
+            } catch (x: Throwable) {
+                if (x is kotlinx.coroutines.CancellationException) throw x
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    ErrorReport.record(x)
+                    modelError = text(R.string.models_import_failed, x.message.toString())
+                    downloadFailed(e.label, modelError!!)
+                }
+            } finally {
+                withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.Main) {
+                    installing = null
+                    installProgress = null
+                    refreshModels()
+                    refreshUpscalers()
+                    refreshMrj()
+                }
+            }
+        }
+    }
+
+    fun deleteMrj(e: MrjCatalog.Entry) {
+        val ctx = getApplication<Application>()
+        if (e.kind == MrjCatalog.Kind.UPSCALER) {
+            UpscalerCatalog.deleteCustom(ctx, e.id)
+            refreshUpscalers()
+        } else {
+            ModelCatalog.byId(e.id)?.let(::deleteModel)
+        }
+        refreshMrj()
+    }
+
+    fun useMrj(e: MrjCatalog.Entry) {
+        ModelCatalog.byId(e.id)?.let(::selectModel)
+    }
+
+    // ---- Music's YuE2 3B ([com.abrah.nightmare.music.MusicModel.YUE_FILES]), its own card ----------------------
+
+    var musicYueRow by mutableStateOf<com.abrah.nightmare.ui.ToolRow?>(null)
+        private set
+
+    private val MUSIC_YUE_INSTALL_ID = "music-yue-tool"
+
+    fun refreshMusicYue() {
+        if (!com.abrah.nightmare.music.MusicEngine.inThisBuild) { musicYueRow = null; return }
+        val ctx = getApplication<Application>()
+        val m = com.abrah.nightmare.music.MusicModel
+        val ok = m.isYueInstalled(ctx)
+        musicYueRow = com.abrah.nightmare.ui.ToolRow(
+            label = m.YUE_LABEL,
+            bytes = m.YUE_FILES.bytes,
+            installed = ok,
+            onDisk = if (ok) m.yueOnDisk(ctx) else 0L,
+            progress = if (installing == MUSIC_YUE_INSTALL_ID) installProgress else null,
+        )
+    }
+
+    fun installMusicYue() {
+        if (installing != null) return
+        val ctx = getApplication<Application>()
+        val m = com.abrah.nightmare.music.MusicModel
+        installing = MUSIC_YUE_INSTALL_ID
+        cancelInstall = false
+        modelError = null
+        installProgress = ModelInstaller.Progress("starting", 0, m.YUE_FILES.bytes)
+        refreshMusicYue()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                m.installYue(ctx, onProgress = { p -> viewModelScope.launch { tickProgress(p) } }, isCancelled = { cancelInstall })
+                viewModelScope.launch {
+                    say("installed ${m.YUE_LABEL}")
+                    downloadSucceeded(m.YUE_LABEL)
+                }
+            } catch (e: ModelInstaller.Cancelled) {
+                viewModelScope.launch {
+                    downloadCancelled()
+                    say("download cancelled", bad = true)
+                }
+            } catch (e: Exception) {
+                viewModelScope.launch {
+                    ErrorReport.record(e)
+                    modelError = e.message ?: e.javaClass.simpleName
+                    downloadFailed(m.YUE_LABEL, modelError!!)
+                    say("install failed. $modelError", bad = true)
+                }
+            } finally {
+                viewModelScope.launch {
+                    installing = null
+                    installProgress = null
+                    refreshMusicYue()
+                }
+            }
+        }
+    }
+
+    fun deleteMusicYue() {
+        com.abrah.nightmare.music.MusicModel.deleteYue(getApplication())
+        say("deleted ${com.abrah.nightmare.music.MusicModel.YUE_LABEL}")
+        refreshMusicYue()
+    }
+
+    fun deleteMusicXl() {
+        com.abrah.nightmare.music.MusicModel.deleteXl(getApplication())
+        say("deleted ${com.abrah.nightmare.music.MusicModel.XL_LABEL}")
+        refreshMusicXl()
     }
 
     // ---- LivePortrait, Face edit's models ([com.abrah.nightmare.portrait.LivePortrait]) ----------------
@@ -5268,6 +5627,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             spec = null,
             title = text(R.string.models_use_named, com.abrah.nightmare.portrait.LivePortrait.LABEL),
             offer = com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.FACE_EDIT, com.abrah.nightmare.canvas.ANIMATE),
+            unsavedFlow = unsavedFlow(),
+        )
+    }
+
+    /** ⭐ Use on ACE-Step 1.5: the Music flow, the one flow that makes songs. */
+    fun askUseMusic() {
+        pendingUse = PendingUse(
+            spec = null,
+            title = text(R.string.models_use_named, text(R.string.music_tool_label)),
+            offer = com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.MUSIC),
             unsavedFlow = unsavedFlow(),
         )
     }

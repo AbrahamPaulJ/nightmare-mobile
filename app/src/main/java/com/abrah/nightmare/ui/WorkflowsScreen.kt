@@ -382,7 +382,22 @@ private fun recipeIcon(id: String): androidx.compose.ui.graphics.vector.ImageVec
     "flux_edit" -> Icons.Filled.Edit
     "remove_bg" -> TapObjectIcon
     "t2v", "i2v", "h3_ref", "t2v14", "motion" -> Icons.Filled.PlayArrow
+    com.abrah.nightmare.canvas.MUSIC -> MusicIcon
     else -> FlowsIcon
+}
+
+/** ⭐ A music note, drawn here (`material-icons-core` has none; [FlagIcon]'s rule). Material's `music_note` path. */
+val MusicIcon: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    androidx.compose.ui.graphics.vector.ImageVector.Builder(
+        name = "MusicNote", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f,
+    ).run {
+        addPath(
+            pathData = androidx.compose.ui.graphics.vector.PathParser()
+                .parsePathString("M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z").toNodes(),
+            fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.White),
+        )
+        build()
+    }
 }
 
 /**
@@ -396,5 +411,6 @@ private fun sectionLabel(section: String): String = when (section) {
     com.abrah.nightmare.canvas.ADVANCED -> stringResource(R.string.flows_section_advanced)
     com.abrah.nightmare.canvas.EDIT -> stringResource(R.string.flows_section_edit)
     com.abrah.nightmare.canvas.VIDEO -> stringResource(R.string.flows_section_video)
+    com.abrah.nightmare.canvas.MUSIC_SECTION -> stringResource(R.string.flow_music_name)
     else -> section
 }

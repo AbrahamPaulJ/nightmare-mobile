@@ -1,0 +1,104 @@
+package com.abrah.nightmare.music
+
+import android.content.Context
+import com.abrah.nightmare.ModelFiles
+import com.abrah.nightmare.ModelInstaller
+import java.io.File
+
+/**
+ * ⭐⭐ ACE-Step 1.5 turbo's weights (ACE Studio and StepFun, MIT), as Serveurperso's GGUFs at a pinned commit: the 2B DiT
+ * at Q8_0 (K-quants would run on the CPU here, `docs/MUSIC.md` §3), Qwen3-Embedding-0.6B Q8_0 as the text encoder and
+ * the BF16 VAE, and the 0.6B planner LM at Q8_0 ([PLANNER]), which a song with words needs
+ * ([MusicAudio.needsPlanner]). 4.38 GB. The engines tell them apart by their GGUF metadata, so the names are only
+ * what they are told to load.
+ */
+object MusicModel {
+
+    const val ID = "acestep15_turbo"
+    const val LABEL = "ACE-Step 1.5"
+
+    private const val BASE =
+        "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/"
+
+    /** The DiT the request names (`synth_model`). */
+    const val DIT = "acestep-v15-turbo-Q8_0.gguf"
+
+    /** The planner LM the request names (`lm_model`): sha256 bdaf9e29..., as Hugging Face lists it at the pin. */
+    const val PLANNER = "acestep-5Hz-lm-0.6B-Q8_0.gguf"
+
+    internal val FILES = ModelFiles(
+        ID, BASE,
+        listOf(
+            DIT to 2_549_528_000L,
+            "Qwen3-Embedding-0.6B-Q8_0.gguf" to 784_144_960L,
+            "vae-BF16.gguf" to 337_420_928L,
+            PLANNER to 709_846_656L,
+        ),
+    )
+
+    val bytes: Long get() = FILES.bytes
+
+    /**
+     * ⭐ ACE-Step 1.5 XL turbo (testers, Saved #8745): the larger DiT, an ADD-ON beside [FILES] in the same folder (the
+     * text encoder, VAE and planner are shared). Q8_0, since K-quants run on the CPU here; 5.3 GB.
+     */
+    const val XL_DIT = "acestep-v15-xl-turbo-Q8_0.gguf"
+    const val XL_LABEL = "ACE-Step 1.5 XL"
+    internal val XL_FILES = ModelFiles(ID, BASE, listOf(XL_DIT to 5_305_828_736L))
+
+    /** What XL still needs: the shared files too when the base set is missing. */
+    fun xlBytesNeeded(context: Context): Long = XL_FILES.bytes + if (isInstalled(context)) 0L else bytes
+
+    fun isXlInstalled(context: Context): Boolean = isInstalled(context) && XL_FILES.isInstalled(context)
+
+    fun xlOnDisk(context: Context): Long = XL_FILES.file(context, XL_DIT).length()
+
+    fun installXl(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) {
+        FILES.install(context, LABEL, onProgress, isCancelled)
+        XL_FILES.install(context, XL_LABEL, onProgress, isCancelled)
+    }
+
+    /**
+     * ⭐ YuE2 3B (M-A-P, weights CC BY-NC 4.0, the GitHub build only), as Serveurperso's GGUFs at a pinned commit: the
+     * 3.6B AR+NAR backbone at Q8_0 and the VAE (F32 only, its weights are the audio). Its own folder; run by
+     * yue2.cpp's `yue-synth` ([MusicEngine.YUE]). 4.3 GB.
+     */
+    const val YUE_LABEL = "YuE2 3B"
+    const val YUE_LM = "YuE2-3B-Q8_0.gguf"
+    const val YUE_VAE = "YuE2-Vae-F32.gguf"
+    internal val YUE_FILES = ModelFiles(
+        "yue2",
+        "https://huggingface.co/Serveurperso/YuE2-GGUF/resolve/e630f2b8f6aedf8254c3186438633c1b5eeaf80a/",
+        listOf(YUE_LM to 3_810_232_064L, YUE_VAE to 530_497_344L),
+    )
+
+    fun isYueInstalled(context: Context): Boolean = YUE_FILES.isInstalled(context)
+
+    fun yueOnDisk(context: Context): Long = YUE_FILES.bytesOnDisk(context)
+
+    fun yueFile(context: Context, name: String): File = YUE_FILES.file(context, name)
+
+    fun installYue(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
+        YUE_FILES.install(context, YUE_LABEL, onProgress, isCancelled)
+
+    fun deleteYue(context: Context) {
+        YUE_FILES.dir(context).deleteRecursively()
+    }
+
+    fun deleteXl(context: Context) {
+        XL_FILES.file(context, XL_DIT).delete()
+    }
+
+    fun dir(context: Context): File = FILES.dir(context)
+
+    fun isInstalled(context: Context): Boolean = FILES.isInstalled(context)
+
+    fun bytesOnDisk(context: Context): Long = FILES.files.sumOf { (p, _) -> FILES.file(context, p).length() }
+
+    fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
+        FILES.install(context, LABEL, onProgress, isCancelled)
+
+    fun delete(context: Context) {
+        dir(context).deleteRecursively()
+    }
+}

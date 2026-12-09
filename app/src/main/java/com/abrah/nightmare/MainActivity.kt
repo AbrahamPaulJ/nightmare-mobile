@@ -243,7 +243,7 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(sideways) {
                 com.abrah.nightmare.ui.applySidewaysBars(window, view, sideways)
             }
-            NightmareTheme(darkTheme = dark, black = vm.theme == Prefs.Theme.BLACK, accent = vm.accent) {
+            NightmareTheme(darkTheme = dark, black = vm.theme == Prefs.Theme.BLACK, accent = vm.accent, material3 = vm.material3) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     // ⭐ What a reportable ErrorNotice's share icon opens.
                     androidx.compose.runtime.CompositionLocalProvider(
@@ -961,6 +961,22 @@ fun HarnessScreen(
                         wholeBody = vm.wholeBodyRow,
                         onInstallWholeBody = { askToNotify(); vm.installWholeBody() },
                         onDeleteWholeBody = vm::deleteWholeBody,
+                        music = vm.musicRow,
+                        onInstallMusic = { askToNotify(); vm.installMusic() },
+                        onDeleteMusic = vm::deleteMusic,
+                        musicXl = vm.musicXlRow,
+                        onInstallMusicXl = { askToNotify(); vm.installMusicXl() },
+                        onDeleteMusicXl = vm::deleteMusicXl,
+                        musicYue = vm.musicYueRow,
+                        onInstallMusicYue = { askToNotify(); vm.installMusicYue() },
+                        onDeleteMusicYue = vm::deleteMusicYue,
+                        onUseMusic = vm::askUseMusic,
+                        mrjRows = vm.mrjRows,
+                        mrjStatus = vm.mrjStatus,
+                        onLoadMrj = vm::loadMrj,
+                        onInstallMrj = { askToNotify(); vm.installMrj(it) },
+                        onDeleteMrj = vm::deleteMrj,
+                        onUseMrj = vm::useMrj,
                         detailer = vm.detailerRow,
                         onInstallDetailer = { askToNotify(); vm.installDetailer() },
                         onDeleteDetailer = vm::deleteDetailer,
@@ -1180,6 +1196,8 @@ fun HarnessScreen(
             onTheme = vm::chooseTheme,
             accent = vm.accent,
             onAccent = vm::chooseAccent,
+            material3 = vm.material3,
+            onMaterial3 = vm::chooseMaterial3,
             batteryUnrestricted = batteryUnrestricted,
             onRequestBatteryUnrestricted = {
                 // ⚠⚠ The DIRECT request, not just a link to the settings list —

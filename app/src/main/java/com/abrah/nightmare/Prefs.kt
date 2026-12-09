@@ -19,6 +19,7 @@ object Prefs {
     private const val FILE = "nightmare.prefs"
     private const val KEY_THEME = "theme"
     private const val KEY_ACCENT = "accent"
+    private const val KEY_MATERIAL3 = "material3"
     private const val KEY_MIRROR = "download_base"
 
     /**
@@ -40,6 +41,13 @@ object Prefs {
         private set
 
     /**
+     * ⭐ Google's Material 3 look as an option (a tester's wish, Saved #8774): Android's own shapes, pill buttons, the
+     * system typeface and, on Android 12+, the wallpaper's (Monet) colours. Off is Violet Studio.
+     */
+    @Volatile var material3: Boolean = false
+        private set
+
+    /**
      * ⚠ Backing state so Compose recomposes; loaded by [load] before first draw.
      * ⚠ Every in-memory value is @Volatile: the API's, the agent's and OpService's threads read them too.
      */
@@ -56,6 +64,7 @@ object Prefs {
         accent = Accent.entries.firstOrNull {
             it.name == context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY_ACCENT, null)
         } ?: Accent.VIOLET
+        material3 = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_MATERIAL3, false)
         downloadBase = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .getString(KEY_MIRROR, null)?.takeIf { it.isNotBlank() } ?: HF_ORIGIN
         civitaiKey = loadCivitaiKey(context)
@@ -247,6 +256,11 @@ object Prefs {
         accent = value
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putString(KEY_ACCENT, value.name).apply()
+    }
+
+    fun setMaterial3(context: Context, value: Boolean) {
+        material3 = value
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_MATERIAL3, value).apply()
     }
 
     fun setTheme(context: Context, value: Theme) {

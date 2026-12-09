@@ -22,6 +22,9 @@ The colour of buttons, highlights and the selected node: **Violet** (the default
 theme. The colours of node types and model families stay the same whatever you pick, so a screenshot
 reads the same on every phone.
 
+**Material 3 style**, under the colours, switches the whole app to Google's Material Design 3 look: rounder
+buttons, the phone's own typeface and, on Android 12 and up, the colours of your wallpaper.
+
 ### Views
 
 **Open on Default** or **Open on Advanced**: the view the app starts on (asked the first time).

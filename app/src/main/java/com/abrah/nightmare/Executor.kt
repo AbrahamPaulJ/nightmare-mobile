@@ -62,6 +62,12 @@ class NeedsDownload(val tool: String, message: String) : Exception(message) {
         const val WHOLE_BODY = "dwpose"
         /** ⭐ The content filter's OpenNSFW2 ([com.abrah.nightmare.ContentFilter]), when the filter is on. */
         const val FILTER = "nsfwfilter"
+        /** ⭐ Music's ACE-Step 1.5 weights ([com.abrah.nightmare.music.MusicModel]). */
+        const val MUSIC = "acestep"
+        /** ⭐ Music's XL DiT ([com.abrah.nightmare.music.MusicModel.XL_DIT]), an add-on beside [MUSIC]. */
+        const val MUSIC_XL = "acestep_xl"
+        /** ⭐ Music's YuE2 3B ([com.abrah.nightmare.music.MusicModel.YUE_FILES]). */
+        const val MUSIC_YUE = "yue2"
     }
 }
 
@@ -734,6 +740,8 @@ val NODE_TYPES: Map<String, NodeType> = (
         // ⭐ LivePortrait's face editor (docs/LIVEPORTRAIT.md), in-process on the NPU like the video nodes.
         com.abrah.nightmare.portrait.FaceEditNode,
         com.abrah.nightmare.portrait.AnimatePortraitNode,
+        // ⭐ Music (`music.MusicNode`, ACE-Step 1.5; the engine is bundled, [com.abrah.nightmare.music.MusicEngine]).
+        com.abrah.nightmare.music.MusicNode,
     )).associateBy { it.name }
 
 /**

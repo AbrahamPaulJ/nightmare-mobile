@@ -1,0 +1,330 @@
+package com.abrah.nightmare.music
+
+import android.content.ContentValues
+import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.os.Build
+import android.provider.MediaStore
+import com.abrah.nightmare.npu.AudioMux
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Locale
+
+/**
+ * ⭐ The pure halves of a Music render ([MusicNode]): the request `ace-synth` reads, its WAV back as PCM, the waveform
+ * the cover draws, and what its log lines mean. No Android in here, so the JVM tests cover all of it.
+ */
+object MusicAudio {
+
+    /** ⭐ ACE-Step turbo's own settings (the upstream examples and every phone run in `docs/MUSIC.md`). */
+    const val STEPS = 8
+
+    /** The steps knob's top: the turbo model is trained for 8; more refines a little and costs DiT time in proportion. */
+    const val STEPS_MAX = 50
+
+    /** ⭐ The saved MP3's bit rate: near transparent for most listeners, a seventh of the WAV's size. */
+    const val MP3_KBPS = 192
+    const val SHIFT = 3.0
+    const val SAMPLE_RATE = 48_000
+
+    /** What one render is asked for. ⚠ 0 bpm and an empty key leave them to the model. */
+    data class Request(
+        val caption: String,
+        val lyrics: String,
+        val seconds: Int,
+        val seed: Long,
+        val bpm: Int = 0,
+        val key: String = "",
+        val language: String = "",
+        /** ⭐ Off: the lyrics go straight to the renderer, no planner (testers, Saved #8752: faster, less faithful). */
+        val planner: Boolean = true,
+        val steps: Int = STEPS,
+        /** ⭐ The engine writes MP3 (its own encoder; Android has none), which is decoded for the clip and also saved. */
+        val mp3: Boolean = false,
+        /** ⭐ ACE-Step 1.5 XL turbo's DiT instead of the 2B ([MusicModel.XL_DIT]). */
+        val xl: Boolean = false,
+        /** ⭐ YuE2 3B instead of ACE-Step ([MusicModel.YUE_LM]): [planner] off skips its score ("cot": "off"). */
+        val yue: Boolean = false,
+    )
+
+    /**
+     * ⭐⭐ Words to sing need the planner LM's audio codes first: without them the DiT turns lyrics into noise, on the
+     * HTP and the CPU alike (2026-12-02, S25: the Music flow's lyrics, seeds 42 to 46, every 0.3 s slice at -10 dB,
+     * entropy 0.89 against 0.4 to 0.8 for music; with bpm, key, language or none). An instrumental renders from the
+     * DiT alone (entropy 0.40, 50 dB of dynamics).
+     */
+    fun needsPlanner(r: Request): Boolean = r.planner && r.lyrics.trim().let { it.isNotEmpty() && it != INSTRUMENTAL }
+
+    /** ⭐ What an empty lyrics box means: an instrumental, the tag ACE-Step is trained on. */
+    const val INSTRUMENTAL = "[Instrumental]"
+
+    /**
+     * ⚠ Pure: the request file for [r], WAV out (16-bit) so the app can mux it without an MP3 decoder. [lmFile] names the
+     * planner LM, which `ace-lm` reads ([needsPlanner]); `ace-synth` ignores it.
+     */
+    fun requestJson(r: Request, ditFile: String, lmFile: String? = null): String {
+        val fields = buildList {
+            if (lmFile != null) add("lm_model" to str(lmFile))
+            add("synth_model" to str(ditFile))
+            add("caption" to str(r.caption.trim()))
+            add("lyrics" to str(r.lyrics.trim().ifEmpty { INSTRUMENTAL }))
+            add("duration" to r.seconds.toString())
+            if (r.bpm > 0) add("bpm" to r.bpm.toString())
+            if (r.key.isNotBlank()) add("keyscale" to str(r.key.trim()))
+            if (r.language.isNotBlank()) add("vocal_language" to str(r.language.trim()))
+            add("seed" to r.seed.toString())
+            add("inference_steps" to r.steps.coerceIn(1, STEPS_MAX).toString())
+            add("guidance_scale" to "1.0")
+            add("shift" to String.format(Locale.ROOT, "%.1f", SHIFT))
+            add("output_format" to str(if (r.mp3) "mp3" else "wav16"))
+            if (r.mp3) add("mp3_bitrate" to MP3_KBPS.toString())
+        }
+        return fields.joinToString(",\n", "{\n", "\n}\n") { (k, v) -> "  \"$k\": $v" }
+    }
+
+    /**
+     * ⚠ Pure: yue2.cpp's request (`docs/ARCHITECTURE.md` of yue2.cpp): the description as its style tags, the lyrics,
+     * the length, one seed for the tokens and the noise, the flow-matching steps, and the score on or off.
+     */
+    fun yueRequestJson(r: Request): String {
+        val fields = buildList {
+            add("style" to str(r.caption.trim()))
+            add("lyrics" to str(r.lyrics.trim()))
+            add("cot" to str(if (r.planner) "full" else "off"))
+            add("duration" to r.seconds.toString())
+            add("lm_seed" to r.seed.toString())
+            add("seed" to r.seed.toString())
+            add("steps" to r.steps.coerceIn(1, STEPS_MAX).toString())
+            add("output_format" to str(if (r.mp3) "mp3" else "wav16"))
+            if (r.mp3) add("mp3_bitrate" to MP3_KBPS.toString())
+        }
+        return fields.joinToString(",\n", "{\n", "\n}\n") { (k, v) -> "  \"$k\": $v" }
+    }
+
+    /** ⭐ The key picker's "let the model choose". */
+    const val AUTO_KEY = "auto"
+
+    /** ⭐ The keys offered: the 12 usual spellings, major and minor, all inside the 70 the model was trained on. */
+    val KEYS: List<String> = listOf(AUTO_KEY) +
+        listOf("C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B").flatMap { listOf("$it major", "$it minor") }
+
+    private val KEY_RE = Regex("""^\s*([A-Ga-g])\s*([#b♯♭]?)\s*(maj|major|min|minor|m)?\s*$""")
+
+    /**
+     * ⚠ Pure: [s] as a key the model was trained on (`metadata-fsm.h`: A to G, natural, sharp or flat, major or minor), or
+     * "" for the model to choose. The engine forces whatever it is given into the plan unchecked, so text from an older
+     * flow's free box ("c minor", "Am", "sad") is spelled the model's way or dropped. A bare note is major.
+     */
+    fun keyOf(s: String?): String {
+        val m = KEY_RE.matchEntire(s.orEmpty()) ?: return ""
+        val note = m.groupValues[1].uppercase()
+        val acc = when (m.groupValues[2]) { "♯" -> "#"; "♭" -> "b"; else -> m.groupValues[2] }
+        val mode = when (m.groupValues[3]) { "min", "minor", "m" -> "minor"; else -> "major" }
+        return "$note$acc $mode"
+    }
+
+    /** ⚠ Pure: [s] as a JSON string, every control character escaped. */
+    fun str(s: String): String = buildString {
+        append('"')
+        for (c in s) when {
+            c == '"' -> append("\\\"")
+            c == '\\' -> append("\\\\")
+            c == '\n' -> append("\\n")
+            c == '\r' -> append("\\r")
+            c == '\t' -> append("\\t")
+            c < ' ' -> append(String.format(Locale.ROOT, "\\u%04x", c.code))
+            else -> append(c)
+        }
+        append('"')
+    }
+
+    /**
+     * ⚠ Pure: a 16-bit PCM WAV as [AudioMux.Pcm], or null when it is not one. Walks the chunks, so a `LIST` or `fact`
+     * chunk before `data` is skipped rather than read as sound.
+     */
+    fun readWav(bytes: ByteArray): AudioMux.Pcm? {
+        if (bytes.size < 12 || String(bytes, 0, 4, Charsets.US_ASCII) != "RIFF" || String(bytes, 8, 4, Charsets.US_ASCII) != "WAVE") return null
+        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        var pos = 12
+        var rate = 0
+        var channels = 0
+        var bits = 0
+        var format = 0
+        while (pos + 8 <= bytes.size) {
+            val id = String(bytes, pos, 4, Charsets.US_ASCII)
+            val len = b.getInt(pos + 4).toLong() and 0xffffffffL
+            val body = pos + 8
+            if (id == "fmt " && len >= 16 && body + 16 <= bytes.size) {
+                format = b.getShort(body).toInt() and 0xffff
+                channels = b.getShort(body + 2).toInt()
+                rate = b.getInt(body + 4)
+                bits = b.getShort(body + 14).toInt()
+            } else if (id == "data") {
+                if (format != 1 || bits != 16 || channels !in 1..8 || rate <= 0) return null
+                val avail = (minOf(len, (bytes.size - body).toLong()) / 2).toInt()
+                val n = avail - avail % channels
+                val out = ShortArray(n)
+                b.position(body)
+                b.asShortBuffer().get(out, 0, n)
+                return AudioMux.Pcm(rate, channels, out)
+            }
+            // ⚠ A chunk is padded to an even length.
+            val next = body.toLong() + len + (len and 1L)
+            if (next > bytes.size) return null
+            pos = next.toInt()
+        }
+        return null
+    }
+
+    /**
+     * ⚠ Pure: [columns] levels (0..1) across [pcm], each its slice's RMS over every channel, the quietest slice 0 and
+     * the loudest 1: the cover's waveform. ⚠ RMS, not peaks: a mastered song peaks at full scale in nearly every slice (the
+     * first in-app song: max -0.0 dB, mean -10.1 dB), and peak bars were one flat block. Silence gives zeros.
+     */
+    fun peaks(pcm: AudioMux.Pcm, columns: Int): FloatArray {
+        val out = FloatArray(columns)
+        val frames = pcm.samples.size / pcm.channels.coerceAtLeast(1)
+        if (frames == 0 || columns <= 0) return out
+        for (c in 0 until columns) {
+            val from = (c.toLong() * frames / columns).toInt() * pcm.channels
+            val to = (((c + 1).toLong() * frames / columns).toInt() * pcm.channels).coerceAtMost(pcm.samples.size)
+            var sum = 0.0
+            for (i in from until to) {
+                val v = pcm.samples[i].toDouble()
+                sum += v * v
+            }
+            out[c] = if (to > from) kotlin.math.sqrt(sum / (to - from)).toFloat() else 0f
+        }
+        // ⚠ Stretched between the quietest and loudest slice: compressed music keeps its RMS within a few dB, and
+        // RMS scaled to the loudest alone was still a near-flat block (seed 43, 2026-12-02).
+        val top = out.maxOrNull() ?: 0f
+        val low = out.minOrNull() ?: 0f
+        if (top > low) for (c in out.indices) out[c] = ((out[c] - low) / (top - low)).coerceIn(0f, 1f)
+        else if (top > 0f) out.fill(1f)
+        return out
+    }
+
+    /** ⚠ Pure: the cover clip's frames for [seconds] of sound at [fps], so the picture lasts as long as the song. */
+    fun frames(seconds: Double, fps: Int): Int = kotlin.math.ceil(seconds * fps).toInt().coerceAtLeast(1)
+
+    /** ⚠ Pure: how many cores a Linux cpu list names ("0-1,4-5" is 4); 0 when it cannot be read. */
+    fun cpuCount(list: String): Int = runCatching {
+        list.trim().split(',').filter { it.isNotBlank() }.sumOf { part ->
+            val ends = part.trim().split('-').map { it.trim().toInt() }
+            if (ends.size == 1) 1 else ends[1] - ends[0] + 1
+        }
+    }.getOrDefault(0)
+
+    /** ⚠ Pure: `m:ss`. */
+    fun clock(seconds: Int): String = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+
+    /** Where a render is, read off one line of `ace-synth`'s log. */
+    sealed interface Stage {
+        /** The planner LM: 1 writes the song's plan (tempo, key, a fuller caption), 2 its audio codes. */
+        data class Planning(val phase: Int) : Stage
+        data object Encoding : Stage
+        data class Composing(val step: Int, val total: Int) : Stage
+        data class Decoding(val tiles: Int) : Stage
+        data object Writing : Stage
+    }
+
+    private val STEP = Regex("""^\[DiT] Step (\d+)/(\d+)""")
+    private val TILES = Regex("""^\[VAE] Tiled decode: (\d+) tiles""")
+
+    /** ⚠ Pure: the [Stage] a log line starts, or null for every other line. */
+    fun stageOf(line: String): Stage? {
+        val t = line.trim()
+        STEP.find(t)?.let { return Stage.Composing(it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
+        TILES.find(t)?.let { return Stage.Decoding(it.groupValues[1].toInt()) }
+        return when {
+            t.startsWith("[LM-Phase1]") -> Stage.Planning(1)
+            t.startsWith("[LM-Phase2]") -> Stage.Planning(2)
+            t.startsWith("[Load] TextEncoder") -> Stage.Encoding
+            t.startsWith("[WAV]") || t.startsWith("[MP3]") -> Stage.Writing
+            else -> null
+        }
+    }
+
+    /** ⭐ An audio file (the engine's MP3) decoded to 16-bit PCM for the clip, with Android's own decoder. Null on failure. */
+    fun decode(file: File): AudioMux.Pcm? = runCatching {
+        val ex = MediaExtractor()
+        try {
+            ex.setDataSource(file.absolutePath)
+            val track = (0 until ex.trackCount).first { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+            ex.selectTrack(track)
+            val fmt = ex.getTrackFormat(track)
+            var rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+            var channels = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            val codec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!)
+            val out = java.io.ByteArrayOutputStream()
+            try {
+                codec.configure(fmt, null, null, 0)
+                codec.start()
+                val info = MediaCodec.BufferInfo()
+                var inDone = false
+                while (true) {
+                    if (!inDone) {
+                        val ii = codec.dequeueInputBuffer(10_000)
+                        if (ii >= 0) {
+                            val buf = codec.getInputBuffer(ii)!!
+                            val n = ex.readSampleData(buf, 0)
+                            if (n < 0) {
+                                codec.queueInputBuffer(ii, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                inDone = true
+                            } else {
+                                codec.queueInputBuffer(ii, 0, n, ex.sampleTime, 0)
+                                ex.advance()
+                            }
+                        }
+                    }
+                    val oi = codec.dequeueOutputBuffer(info, 10_000)
+                    if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                        codec.outputFormat.let { rate = it.getInteger(MediaFormat.KEY_SAMPLE_RATE); channels = it.getInteger(MediaFormat.KEY_CHANNEL_COUNT) }
+                    } else if (oi >= 0) {
+                        val buf = codec.getOutputBuffer(oi)!!
+                        val bytes = ByteArray(info.size)
+                        buf.position(info.offset); buf.get(bytes)
+                        out.write(bytes)
+                        codec.releaseOutputBuffer(oi, false)
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                    }
+                }
+            } finally {
+                runCatching { codec.stop() }
+                codec.release()
+            }
+            val b = ByteBuffer.wrap(out.toByteArray()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            val samples = ShortArray(b.remaining()).also { b.get(it) }
+            AudioMux.Pcm(rate, channels, samples).takeIf { samples.isNotEmpty() }
+        } finally {
+            ex.release()
+        }
+    }.getOrNull()
+
+    /** ⭐ The MP3 into the phone's Music/Nightmare folder (MediaStore: an app cannot write there by path since Android 10). */
+    fun publishMp3(context: Context, mp3: File, displayName: String, log: (String) -> Unit) {
+        val values = ContentValues().apply {
+            put(MediaStore.Audio.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Nightmare")
+                put(MediaStore.Audio.Media.IS_PENDING, 1)
+            }
+        }
+        val resolver = context.contentResolver
+        val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: error("MediaStore refused the MP3")
+        resolver.openOutputStream(uri).use { os ->
+            checkNotNull(os) { "could not open $uri" }
+            mp3.inputStream().use { it.copyTo(os) }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            values.clear()
+            values.put(MediaStore.Audio.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        }
+        log("music: MP3 saved, ${mp3.length() / 1024} KB -> Music/Nightmare/$displayName")
+    }
+}

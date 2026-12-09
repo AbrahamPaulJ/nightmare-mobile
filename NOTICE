@@ -173,6 +173,28 @@ ggml
     https://github.com/ggml-org/ggml
     MIT licensed. Inside the DiT engine.
 
+acestep.cpp
+    Copyright (c) 2023-2026 The acestep.cpp authors
+    https://github.com/ServeurpersoCom/acestep.cpp
+    MIT licensed. The Music engine (ace-synth, ace-lm), built with ggml's Hexagon
+    backend and this project's patches (thread count, per-part device, NPU sine,
+    MLP scale), bundled in the APK.
+
+yue2.cpp
+    Copyright (c) 2023-2026 The yue2.cpp authors
+    https://github.com/ServeurpersoCom/yue2.cpp
+    MIT licensed. YuE2's engine (yue-synth), built the same way, bundled in the APK.
+
+ACE-Step 1.5
+    Copyright (c) 2026 ACEStep (ACE Studio, StepFun)
+    https://github.com/ace-step/ACE-Step-1.5
+    MIT licensed; GGUFs by Serveurperso. Downloaded at the user's request; not included here.
+
+YuE2 3B
+    M-A-P
+    https://huggingface.co/m-a-p/YuE2-3B
+    Weights CC BY-NC 4.0; GGUFs by Serveurperso. Downloaded at the user's request; not included here.
+
 FLUX.2 [klein] 4B
     Black Forest Labs; GGUF by leejet (Snapdragon 8 Gen 3)
     https://huggingface.co/black-forest-labs/FLUX.2-klein-4b-fp8

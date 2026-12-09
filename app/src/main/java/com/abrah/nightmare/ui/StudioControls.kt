@@ -38,6 +38,10 @@ import androidx.compose.ui.unit.dp
  * [StudioDangerButton], or an outlined one with `colors = dangerOutlinedColors()`.
  */
 private val ControlShape = RoundedCornerShape(Radius.control)
+
+/** ⭐ Material 3 style ([LocalMaterial3]): Material's own pill; Violet Studio's 12dp corners otherwise. */
+@Composable
+private fun controlShape(): Shape = if (LocalMaterial3.current) androidx.compose.foundation.shape.CircleShape else ControlShape
 private val MainControlHeight = 48.dp
 
 /** ⭐ The primary action: a violet fill, white label. One per surface. */
@@ -46,7 +50,7 @@ fun StudioButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = ControlShape,
+    shape: Shape = controlShape(),
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     elevation: ButtonElevation? = ButtonDefaults.buttonElevation(),
     border: BorderStroke? = null,
@@ -64,7 +68,7 @@ fun StudioOutlinedButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = ControlShape,
+    shape: Shape = controlShape(),
     colors: ButtonColors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.studio.accentText),
     elevation: ButtonElevation? = null,
     border: BorderStroke? = BorderStroke(
@@ -93,7 +97,7 @@ fun StudioTextButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = ControlShape,
+    shape: Shape = controlShape(),
     colors: ButtonColors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.studio.accentText),
     elevation: ButtonElevation? = null,
     border: BorderStroke? = BorderStroke(
@@ -114,7 +118,7 @@ fun StudioTonalButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = ControlShape,
+    shape: Shape = controlShape(),
     colors: ButtonColors = ButtonDefaults.filledTonalButtonColors(),
     elevation: ButtonElevation? = ButtonDefaults.filledTonalButtonElevation(),
     border: BorderStroke? = null,

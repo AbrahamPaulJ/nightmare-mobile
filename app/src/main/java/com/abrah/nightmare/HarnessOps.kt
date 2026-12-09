@@ -365,6 +365,14 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // ⭐ The prompt enhancer, headless and timed (docs/FLORENCE.md §7): `--es arg "h3_text|a cat says hello"`;
             // the idea may be a file path (`@/data/local/tmp/idea.txt`) for text the shell would mangle.
             "enhance" -> enhanceProbe(arg)
+            // ⭐ Music (ACE-Step 1.5): where its files go, the 3.7 GB download, and one song through the Music
+            // flow, timed. `music` takes `--es arg "caption|seconds|seed|lyrics|device"`, every part optional; lyrics
+            // may be `@name`, a file in the app's external files (text the shell would mangle); device `CPU` for the A/B.
+            "music_where" -> musicWhere()
+            "music_install" -> musicInstall()
+            "music_install_xl" -> musicInstallXl()
+            "music_install_yue" -> musicInstallYue()
+            "music" -> musicSong(arg)
             else -> say("unknown intent op \"$op\"", bad = true)
         }
     }
@@ -3823,6 +3831,127 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         } catch (e: Throwable) {
             say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
         }
+    }
+
+    /** `music_where`: the engine and the model folder, and what is in place (for an adb copy of the weights). */
+    private fun musicWhere() {
+        val m = com.abrah.nightmare.music.MusicModel
+        val e = com.abrah.nightmare.music.MusicEngine
+        say("music_where: build ${e.BUILD}, in this build ${e.inThisBuild}")
+        say("  engine ${e.exe(ctx).absolutePath} (${e.exe(ctx).length()} B), installed ${e.isInstalled(ctx)}")
+        say("  skels  ${e.dir(ctx).absolutePath}")
+        say("  model  ${m.dir(ctx).absolutePath}, installed ${m.isInstalled(ctx)} (${m.bytesOnDisk(ctx)} of ${m.bytes} B)")
+    }
+
+    /** `music_install`: ACE-Step 1.5's three GGUFs (3.7 GB), each to its exact size. */
+    private suspend fun musicInstall() {
+        val m = com.abrah.nightmare.music.MusicModel
+        say("music_install: ${m.LABEL}, ${m.bytes} B")
+        try {
+            var last = -1
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                m.install(ctx, onProgress = { p ->
+                    val pc = (p.fraction * 100).toInt()
+                    if (pc / 10 != last / 10) { last = pc; say("  $pc%") }
+                })
+            }
+            say("  ok   ${m.bytesOnDisk(ctx)} B")
+        } catch (e: Throwable) {
+            say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
+        }
+    }
+
+    /** `music_install_yue`: YuE2 3B Q8_0 and its VAE (4.3 GB). */
+    private suspend fun musicInstallYue() {
+        val m = com.abrah.nightmare.music.MusicModel
+        say("music_install_yue: ${m.YUE_LABEL}, ${m.YUE_FILES.bytes} B")
+        try {
+            var last = -1
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                m.installYue(ctx, onProgress = { p ->
+                    val pc = (p.fraction * 100).toInt()
+                    if (pc / 10 != last / 10) { last = pc; say("  $pc%") }
+                })
+            }
+            say("  ok   ${m.yueOnDisk(ctx)} B")
+        } catch (e: Throwable) {
+            say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
+        }
+    }
+
+    /** `music_install_xl`: ACE-Step 1.5 XL turbo's DiT (5.3 GB), with the shared files when missing. */
+    private suspend fun musicInstallXl() {
+        val m = com.abrah.nightmare.music.MusicModel
+        say("music_install_xl: ${m.XL_LABEL}, ${m.xlBytesNeeded(ctx)} B")
+        try {
+            var last = -1
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                m.installXl(ctx, onProgress = { p ->
+                    val pc = (p.fraction * 100).toInt()
+                    if (pc / 10 != last / 10) { last = pc; say("  $pc%") }
+                })
+            }
+            say("  ok   ${m.xlOnDisk(ctx)} B")
+        } catch (e: Throwable) {
+            say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
+        }
+    }
+
+    /**
+     * `music caption|seconds|seed|lyrics|device|lmDevice|model|planner|steps|mp3`: one song through the Music flow ([com.abrah.nightmare.canvas.musicWorkflow]),
+     * so it passes the executor, the content filter and the Output node as a tap on Run does, then into Movies/Nightmare.
+     */
+    private suspend fun musicSong(arg: String?) {
+        val f = arg.orEmpty().split('|')
+        fun at(i: Int) = f.getOrNull(i)?.trim().orEmpty()
+        val node = com.abrah.nightmare.music.MusicNode
+        if (com.abrah.nightmare.NODE_TYPES[node.name] == null) return say("music: not in this build", bad = true)
+        val lyrics = at(3).let { l ->
+            if (l.startsWith("@")) java.io.File(ctx.getExternalFilesDir(null), l.drop(1)).takeIf { it.isFile }?.readText()
+                ?: return say("music: no ${l.drop(1)} in ${ctx.getExternalFilesDir(null)}", bad = true)
+            else l.replace("\\n", "\n")
+        }
+        node.deviceOverride = at(4).takeIf { it.isNotEmpty() }
+        node.lmDeviceOverride = at(5).takeIf { it.isNotEmpty() }
+        node.keepWavTo = java.io.File(ctx.getExternalFilesDir(null), "music_last.wav")
+        val w0 = com.abrah.nightmare.canvas.musicWorkflow()
+        val wf = com.abrah.nightmare.canvas.Workflow(
+            w0.graph.copy(
+                nodes = w0.graph.nodes.map { n ->
+                    when {
+                        n.type == "core.prompt" && at(0).isNotEmpty() -> n.copy(params = n.params + ("prompt" to at(0)))
+                        n.type == node.name -> n.copy(params = n.params + listOfNotNull(
+                            at(1).takeIf { it.isNotEmpty() }?.let { node.SECONDS to it },
+                            at(2).takeIf { it.isNotEmpty() }?.let { "seed" to it },
+                            lyrics.takeIf { at(3).isNotEmpty() }?.let { node.LYRICS to it },
+                            at(6).takeIf { it.isNotEmpty() }?.let { node.MODEL to it },
+                            at(7).takeIf { it.isNotEmpty() }?.let { node.PLANNER to it },
+                            at(8).takeIf { it.isNotEmpty() }?.let { node.STEPS to it },
+                            at(9).takeIf { it.isNotEmpty() }?.let { node.MP3 to it },
+                        ))
+                        else -> n
+                    }
+                }
+            ),
+            w0.positions,
+        )
+        val p = wf.graph.nodes.first { it.type == node.name }.params
+        say("music: ${p[node.SECONDS]} s, seed ${p["seed"]}, device ${node.deviceOverride ?: "auto"}")
+        val t0 = System.currentTimeMillis()
+        val r = try {
+            runWorkflow(wf, onNode = { n ->
+                say("  ${n.id.padEnd(8)} ${n.outcome.name.lowercase().padEnd(7)} ${n.ms} ms  ${n.detail}", bad = n.outcome == Outcome.FAILED)
+            })
+        } finally {
+            node.deviceOverride = null
+            node.keepWavTo = null
+            node.lmDeviceOverride = null
+        }
+        if (r.error != null) return say("music: refused. ${r.error}", bad = true)
+        val clip = r.outputs["music"] as? Value.Video ?: return say("music: the flow produced no song", bad = true)
+        say("music: done in ${(System.currentTimeMillis() - t0) / 1000.0} s, ${clip.path} (${java.io.File(clip.path).length() / 1024} KB)")
+        com.abrah.nightmare.npu.VideoWriter.publish(ctx, java.io.File(clip.path), "music_${System.currentTimeMillis()}.mp4") { say("  $it") }
+        images.get(clip.posterId)?.let { sink.image(it) }
     }
 
     /** `describe_install [sentences|tags]` — one of the prompt's describe models, both when blank. */

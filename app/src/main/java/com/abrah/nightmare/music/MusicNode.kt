@@ -1,0 +1,497 @@
+package com.abrah.nightmare.music
+
+import android.app.ActivityManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.util.Log
+import com.abrah.nightmare.BackendProcess
+import com.abrah.nightmare.ContextKey
+import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.ImageStore
+import com.abrah.nightmare.Node
+import com.abrah.nightmare.NodeCtx
+import com.abrah.nightmare.NodeType
+import com.abrah.nightmare.Ops
+import com.abrah.nightmare.Port
+import com.abrah.nightmare.Prefs
+import com.abrah.nightmare.R
+import com.abrah.nightmare.Value
+import com.abrah.nightmare.Widget
+import com.abrah.nightmare.npu.AudioMux
+import com.abrah.nightmare.npu.VideoWriter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+/**
+ * ⭐⭐ **Music** ([MusicEngine]): the wired Prompt describes the music
+ * (style, instruments, mood, voice), the node holds the lyrics, the length and the optional tempo and key, and
+ * ACE-Step 1.5 turbo makes the song on the NPU ([MusicEngine], [MusicModel]).
+ *
+ * ⭐ Its result is a CLIP, not a new kind of value: a waveform cover whose playhead moves with the song, the song as its
+ * soundtrack (AAC). So Results keeps, plays, shares and saves it as it does every clip, with no new player, and the
+ * Output node takes it as it is.
+ *
+ * ⚠ `appSide = false`: a render is 30 s to 2.5 min of NPU, so it must never run for a preview ([NodeType.appSide]).
+ * ⚠ No context key: the engine is its own process per render, not the backend; the backend is unloaded first only
+ * when memory is short ([freeMemoryFor]), as picture to prompt does.
+ */
+object MusicNode : NodeType {
+
+    private const val TAG = "MusicNode"
+
+    override val name = "music.sample"
+    override val version = "1"
+    const val LYRICS = "lyrics"
+    const val SECONDS = "seconds"
+    const val BPM = "bpm"
+    const val KEY = "key"
+    const val PLANNER = "planner"
+    const val STEPS = "steps"
+    const val MP3 = "mp3"
+    const val MODEL = "model"
+    const val TURBO = "turbo"
+    const val XL = "xl"
+    const val YUE = "yue2"
+
+    /** ⭐ The lengths offered, in seconds: 3 min is the longest measured on the S25 (2 min 26 s, `docs/MUSIC.md` §0b). */
+    val LENGTHS = listOf("10", "30", "60", "120", "180")
+    const val DEFAULT_SECONDS = "30"
+
+    override val inputs = listOf(Port("prompt", "PROMPT"))
+    override val outputs = listOf(Port("video", "VIDEO"))
+    override val category = "generate"
+    override val paletteName = "Music"
+    override val defaultId = "music"
+    override val about = "a song from a description and lyrics, with ACE-Step 1.5 on the NPU"
+    override val showsResult = false
+    override val appSide = false
+    override val prose = listOf(LYRICS)
+    override fun titleFor(node: Node): String = "Music"
+
+    override val widgets = listOf(
+        // ⭐ The DiT: the 2B turbo, or XL turbo, a separate 5.3 GB download (Saved #8745).
+        Widget(MODEL, "string", TURBO, options = listOf(TURBO, XL, YUE), hintRes = R.string.hint_music_model),
+        Widget(LYRICS, "string", "", hintRes = R.string.hint_music_lyrics),
+        Widget(SECONDS, "string", DEFAULT_SECONDS, options = LENGTHS, hintRes = R.string.hint_music_seconds),
+        Widget(BPM, "int", "0", 0.0, 300.0, hintRes = R.string.hint_music_bpm),
+        Widget(KEY, "string", MusicAudio.AUTO_KEY, options = MusicAudio.KEYS, hintRes = R.string.hint_music_key),
+        Widget("seed", "int", "0", hintRes = R.string.hint_music_seed),
+        // ⭐ Testers' asks (Saved #8752-8754): skip the planner, the steps, and the song as an MP3 file.
+        Widget(PLANNER, "bool", "true", hintRes = R.string.hint_music_planner),
+        Widget(STEPS, "int", MusicAudio.STEPS.toString(), 1.0, MusicAudio.STEPS_MAX.toDouble(), hintRes = R.string.hint_music_steps),
+        Widget(MP3, "bool", "false", hintRes = R.string.hint_music_mp3),
+    )
+
+    override fun contextKey(node: Node): ContextKey? = null
+
+    /** ⚠ Pure: a node's request, from its params and the wired prompt. */
+    fun requestOf(p: Map<String, String>, caption: String): MusicAudio.Request = MusicAudio.Request(
+        caption = caption,
+        lyrics = p[LYRICS].orEmpty(),
+        seconds = (p[SECONDS]?.toDoubleOrNull()?.toInt() ?: DEFAULT_SECONDS.toInt()).coerceIn(5, 240),
+        seed = p["seed"]?.toLongOrNull() ?: 0L,
+        bpm = p[BPM]?.toIntOrNull()?.takeIf { it in 30..300 } ?: 0,
+        key = MusicAudio.keyOf(p[KEY]),
+        planner = p[PLANNER] != "false",
+        steps = p[STEPS]?.toDoubleOrNull()?.toInt()?.coerceIn(1, MusicAudio.STEPS_MAX) ?: MusicAudio.STEPS,
+        mp3 = p[MP3] == "true",
+        xl = p[MODEL] == XL,
+        yue = p[MODEL] == YUE,
+    )
+
+    override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value {
+        val android = ctx.android ?: throw IllegalStateException("node \"${node.id}\": Music needs the phone")
+        val prompt = inputs["prompt"] as? Value.Prompt
+            ?: throw IllegalArgumentException("node \"${node.id}\": wire a Prompt into it: the prompt describes the music")
+        val caption = prompt.positive.trim()
+        require(caption.isNotEmpty()) { "node \"${node.id}\": the prompt is empty. Describe the music: style, instruments, mood, voice" }
+        val req = requestOf(effectiveParams(node), caption)
+        return render(android, req, ctx.images, ctx.say) { ctx.onProgress(it) }
+    }
+
+    /** ⭐ The cover: square, small (a picture to look at while the song plays), 4 frames a second for the playhead. */
+    const val SIDE = 512
+    const val FPS = 4
+
+    /** ⚠ Harness only: ace-synth's device, overriding [deviceFor] ("CPU" for the CPU A/B). */
+    @Volatile internal var deviceOverride: String? = null
+
+    /** ⚠ Harness only: where the engine's raw WAV is copied before it is read, for checking the sound outside the app. */
+    @Volatile internal var keepWavTo: File? = null
+
+    /** ⭐ HTP0 where the engine carries the chip's skel (v73 to v81); the CPU everywhere else (30 s in 102 s on the S25). */
+    internal fun deviceFor(arch: Int): String = if (arch in 73..81) "HTP0" else "CPU"
+
+    /** The cores this process may run on now (its cpuset, `Cpus_allowed_list`), which a child inherits; 4 when unreadable. */
+    private fun allowedCpus(): Int = runCatching {
+        File("/proc/self/status").readLines().first { it.startsWith("Cpus_allowed_list:") }
+            .substringAfter(':').let { MusicAudio.cpuCount(it) }
+    }.getOrNull()?.takeIf { it > 0 } ?: 4
+
+    /** ⚠ Harness only: the planner LM's device, "CPU" unless set (the HTP A/B). */
+    @Volatile internal var lmDeviceOverride: String? = null
+
+    /**
+     * ⭐ One engine run: [exeName] ([MusicEngine.LM] or [MusicEngine.MAIN]) on [request], until [expect] is written.
+     * Its log goes to logcat and the progress; cancelling the coroutine kills it.
+     */
+    private suspend fun runEngine(
+        context: Context,
+        exeName: String,
+        request: File,
+        device: String,
+        dir: File,
+        expect: File,
+        say: (String) -> Unit,
+        onProgress: (Ops.Progress) -> Unit,
+    ) = coroutineScope {
+        val cmd = if (exeName == MusicEngine.YUE) listOf(
+            MusicEngine.exe(context, exeName).absolutePath,
+            "--model", MusicModel.yueFile(context, MusicModel.YUE_LM).absolutePath,
+            "--vae", MusicModel.yueFile(context, MusicModel.YUE_VAE).absolutePath,
+            "--request", request.absolutePath,
+            "--device", device,
+            "--out", expect.absolutePath,
+        ) else buildList {
+            add(MusicEngine.exe(context, exeName).absolutePath)
+            add("--models"); add(MusicModel.dir(context).absolutePath)
+            add("--request"); add(request.absolutePath)
+            // ⚠⚠ Always named, "CPU" too: without `--device` the engine takes the best device it finds, and in the app it
+            // finds HTP0. The planner LM ran there, never closed its plan (2,000+ tokens in 70 s against 153 in 10 s on the
+            // CPU) and wrote no codes, so the song was noise (2026-12-02, S25).
+            add("--device"); add(device)
+            // ⚠ 512-frame VAE tiles: the default 1024 crashed the HTP past ~750 frames (`docs/MUSIC.md` §0b).
+            if (exeName == MusicEngine.MAIN) { add("--vae-chunk"); add("512") }
+        }
+        val engineDir = MusicEngine.dir(context).absolutePath
+        val dsp = listOf(engineDir, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/system/lib/rfsa/adsp", "/dsp").joinToString(";")
+        val p = ProcessBuilder(cmd).apply {
+            directory(dir)
+            redirectErrorStream(true)
+            environment()["ADSP_LIBRARY_PATH"] = dsp
+            environment()["DSP_LIBRARY_PATH"] = dsp
+            // ⚠⚠ The vendor folders too, as the backend's launch has them: ggml-hexagon dlopens `libcdsprpc.so` by bare
+            // name, which an app-launched binary resolves only through this path. With the skel folder alone, HTP0 never
+            // registered and `--device HTP0` was refused (exit 1 with the usage: the first in-app run, 2026-12-02; the
+            // same binary ran from the shell, whose linker config already allows /vendor).
+            environment()["LD_LIBRARY_PATH"] = listOf(engineDir, "/system/lib64", "/vendor/lib64").joinToString(":")
+            // ⭐ Where ggml-hexagon looks for its skel first (`htp_lib_dir`): ours, real names; next to the executable sit
+            // only the `libace_*` copies.
+            environment()["GGML_HEXAGON_LIBHTP_DIR"] = engineDir
+            // ⚠ Every core: its default is half (`hardware_concurrency / 2`), and the VAE's CPU share ran 2x slower in the
+            // app than the CLI's runs with `ACE_THREADS=8` (30 s song: VAE 37.8 s against 19.2 s, S25, 2026-12-02).
+            // ⚠⚠ But never more threads than the cores the app may use, and the planner at 4 always: ggml's threads
+            // spin-wait on each other, and in the background cpuset (4 cores) the planner at 8 threads ran 14+ min for a 3 min
+            // song (94 s from the shell); from the shell, 30 s planned on cores 0-1,4-5 at 8 threads was still going at
+            // 240 s, at 4 threads 23.5 s, as fast as 8 on every core (S25, 2026-12-02). The renderer gains from 8 (33 s
+            // against 41 s) and is mostly on HTP0, so it takes what it is given at launch.
+            environment()["ACE_THREADS"] =
+                (if (exeName == MusicEngine.LM) 4 else allowedCpus()).coerceIn(1, 8).toString()
+            environment()["YUE_THREADS"] = allowedCpus().coerceIn(1, 8).toString()
+            // ⚠⚠ The CondEncoder (lyric and timbre encoder) on the CPU, the rest on HTP0 (patch 003): on HTP0 its output
+            // broke every song with words into noise, with or without the planner's codes, while instrumentals were fine.
+            // Bisected 2026-12-02 on the S25, one part on the CPU at a time: CondEncoder music (31 s for 30 s, -59.5 to
+            // -9.0 dB, as the all-CPU render), TextEncoder and Detokenizer still noise, the whole DiT music but 42 s for it alone.
+            // ⭐⭐ 005 (2026-12-09): the Qwen3 MLP's down projection on 1/256 of its input keeps the NPU's half-precision
+            // accumulator from overflowing; with it the CondEncoder on HTP0 makes the same song as on the CPU (33 dB apart,
+            // 30 s), so it stays on the NPU. ⚠ The planner stays on the CPU: on HTP0 with 005 it closes, 2.3x faster, but
+            // a 3 min plan ended at 355 and 417 codes (about 80 s) where the CPU writes ~900.
+            environment()["ACE_MLP_SCALE"] = "1"
+        }.start()
+        val tail = ArrayDeque<String>()
+        // ⭐ The engine said it finished: `[Ace-Synth] All done` after the WAV, `[Ace-LM] Total` after the plan.
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+        val reader = Thread {
+            try {
+                p.inputStream.bufferedReader().forEachLine { line ->
+                    synchronized(tail) { tail.addLast(line); while (tail.size > 40) tail.removeFirst() }
+                    Log.i(TAG, line)
+                    if (line.startsWith("[Ace-Synth] All done") || line.startsWith("[Ace-LM] Total") ||
+                        line.startsWith("[Synth] Done")
+                    ) finished.set(true)
+                    when (val s = MusicAudio.stageOf(line)) {
+                        is MusicAudio.Stage.Planning -> onProgress(
+                            Ops.Progress(0, 0, 0L, phase = if (s.phase == 1) "planning the song" else "writing the melody"),
+                        )
+                        MusicAudio.Stage.Encoding -> onProgress(Ops.Progress(0, 0, 0L, phase = "reading the description"))
+                        is MusicAudio.Stage.Composing -> onProgress(Ops.Progress(s.step, s.total, 0L, phase = "composing"))
+                        is MusicAudio.Stage.Decoding -> onProgress(Ops.Progress(0, 0, 0L, phase = "rendering the sound"))
+                        MusicAudio.Stage.Writing -> onProgress(Ops.Progress(0, 0, 0L, phase = "writing the song"))
+                        null -> Unit
+                    }
+                    if (line.startsWith("[DiT-Generate] Total") || line.startsWith("[VAE-Decode") || line.startsWith("[Ace-Synth]") ||
+                        line.startsWith("[Ace-LM] Total") || line.startsWith("[LM-Phase1] Decode") || line.startsWith("[LM-Phase2] Decode") ||
+                        line.startsWith("bpm:") || line.startsWith("keyscale:") || line.startsWith("[Synth]")
+                    ) say("  $line")
+                }
+            } catch (_: Exception) {
+                // The stream closes when the engine exits or is killed.
+            }
+        }.apply { isDaemon = true; name = "$exeName-log"; start() }
+        try {
+            while (!p.waitFor(250, TimeUnit.MILLISECONDS)) ensureActive()
+        } catch (e: CancellationException) {
+            p.destroy()
+            if (!p.waitFor(2, TimeUnit.SECONDS)) p.destroyForcibly()
+            expect.delete()
+            throw e
+        }
+        reader.join(2_000)
+        val exit = p.exitValue()
+        // ⚠⚠ A crash AFTER the work (Saved #8746-8751, an 8 Elite Gen 5, SM8845, 1.6.359.p3): `ace-synth` wrote the
+        // WAV, logged "All done", then exited 139 while closing, every time, at 30 s and 3 min alike, and the app threw
+        // the finished song away. Its output is whole once that line is out, so it is kept; the exit is logged.
+        if (exit != 0 && finished.get() && expect.isFile && expect.length() > 0) {
+            Log.w(TAG, "$exeName exit $exit after it finished; its output is kept")
+            say("  the engine exited $exit while closing, after it had finished; the result is kept")
+            return@coroutineScope
+        }
+        if (exit != 0 || !expect.isFile) {
+            val last = synchronized(tail) { tail.takeLast(6).joinToString(" | ") }
+            Log.e(TAG, "$exeName exit $exit: $last")
+            throw IllegalStateException("the music engine stopped ($exeName, exit $exit): $last")
+        }
+    }
+
+    /**
+     * ⭐⭐ One song: the request into `ace-synth`, its WAV into a clip. Shared by the node and the `music` harness op.
+     * Cancelling the coroutine kills the engine.
+     */
+    suspend fun render(
+        context: Context,
+        r: MusicAudio.Request,
+        images: ImageStore,
+        say: (String) -> Unit,
+        onProgress: (Ops.Progress) -> Unit,
+    ): Value.Video = withContext(Dispatchers.IO) {
+        if (!MusicEngine.inThisBuild) throw IllegalStateException("Music is not in this build")
+        if (!MusicEngine.isInstalled(context)) throw IllegalStateException("the music engine is missing from this build")
+        if (!MusicModel.isInstalled(context)) {
+            throw com.abrah.nightmare.NeedsDownload(
+                com.abrah.nightmare.NeedsDownload.MUSIC,
+                "Music needs ${MusicModel.LABEL} (${MusicModel.bytes / 1_000_000} MB): download it in Models, Music",
+            )
+        }
+        if (r.yue) return@withContext renderYue(context, r, images, say, onProgress)
+        val planned = MusicAudio.needsPlanner(r)
+        if (r.xl && !MusicModel.isXlInstalled(context)) {
+            throw com.abrah.nightmare.NeedsDownload(
+                com.abrah.nightmare.NeedsDownload.MUSIC_XL,
+                "Music XL needs ${MusicModel.XL_LABEL} (${MusicModel.xlBytesNeeded(context) / 1_000_000} MB): download it in Models, Music",
+            )
+        }
+        val json = MusicAudio.requestJson(r, if (r.xl) MusicModel.XL_DIT else MusicModel.DIT, MusicModel.PLANNER.takeIf { planned })
+        val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000" + version)
+        val dir = File(context.cacheDir, "music").apply { mkdirs() }
+        val out = File(dir, "music_$key.mp4")
+        val frames = MusicAudio.frames(r.seconds.toDouble(), FPS)
+        // ⭐ The same request made before: its clip is still here (a content address), only the poster is redrawn.
+        if (out.length() > 0) {
+            posterFrom(out)?.let { return@withContext Value.Video(out.absolutePath, frames, SIDE, SIDE, images.put(it)) }
+        }
+        freeMemoryFor(context, say)
+        val reqFile = File(dir, "req_$key.json").apply { writeText(json) }
+        // ⭐ `ace-lm` writes the request with its codes beside the one it read, `<name>0.json`; `ace-synth` writes `<name>0.wav`.
+        val synthReq = if (planned) File(dir, "req_${key}0.json").apply { delete() } else reqFile
+        val wav = File(dir, synthReq.nameWithoutExtension + if (r.mp3) "0.mp3" else "0.wav").apply { delete() }
+        val arch = runCatching { DeviceProbe.caps().let { if (it.known) it.arch else 0 } }.getOrDefault(0)
+        val device = deviceOverride ?: deviceFor(arch)
+        // ⚠⚠ The LM on the CPU (`v30`: 32 s for 30 s of music, S25). On HTP0 it never closed its plan and wrote no codes
+        // (2026-12-02): see [runEngine].
+        val lmDevice = lmDeviceOverride ?: "CPU"
+        say(
+            "music: ${if (r.xl) "XL, " else ""}${r.seconds} s on $device, seed ${r.seed}, ${r.steps} steps" +
+                if (planned) ", planner on $lmDevice" else if (MusicAudio.needsPlanner(r.copy(planner = true))) ", no planner" else ", instrumental",
+        )
+        val t0 = System.currentTimeMillis()
+        try {
+            if (planned) {
+                runEngine(context, MusicEngine.LM, reqFile, lmDevice, dir, synthReq, say, onProgress)
+                say("music: planned in ${(System.currentTimeMillis() - t0) / 1000.0} s")
+            }
+            runEngine(context, MusicEngine.MAIN, synthReq, device, dir, wav, say, onProgress)
+        } catch (e: CancellationException) {
+            wav.delete()
+            throw e
+        }
+        reqFile.delete()
+        synthReq.delete()
+        clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress)
+    }
+
+    /** ⭐ YuE2 3B ([MusicModel.YUE_FILES]): one `yue-synth` run, then the same clip as ACE-Step's. */
+    private suspend fun renderYue(
+        context: Context,
+        r: MusicAudio.Request,
+        images: ImageStore,
+        say: (String) -> Unit,
+        onProgress: (Ops.Progress) -> Unit,
+    ): Value.Video = withContext(Dispatchers.IO) {
+        if (!MusicModel.isYueInstalled(context)) {
+            throw com.abrah.nightmare.NeedsDownload(
+                com.abrah.nightmare.NeedsDownload.MUSIC_YUE,
+                "Music with YuE2 needs ${MusicModel.YUE_LABEL} (${MusicModel.YUE_FILES.bytes / 1_000_000} MB): download it in Models, Music",
+            )
+        }
+        val json = MusicAudio.yueRequestJson(r)
+        val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000yue\u0000" + version)
+        val dir = File(context.cacheDir, "music").apply { mkdirs() }
+        val out = File(dir, "music_$key.mp4")
+        if (out.length() > 0) {
+            posterFrom(out)?.let { return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
+        }
+        freeMemoryFor(context, say)
+        val reqFile = File(dir, "yue_$key.json").apply { writeText(json) }
+        val wav = File(dir, "yue_$key" + if (r.mp3) ".mp3" else ".wav").apply { delete() }
+        val arch = runCatching { DeviceProbe.caps().let { if (it.known) it.arch else 0 } }.getOrDefault(0)
+        val device = deviceOverride ?: deviceFor(arch)
+        say("music: YuE2, ${r.seconds} s on $device, seed ${r.seed}, ${r.steps} steps, score ${if (r.planner) "on" else "off"}")
+        onProgress(Ops.Progress(0, 0, 0L, phase = if (r.planner) "writing the score" else "composing"))
+        val t0 = System.currentTimeMillis()
+        try {
+            runEngine(context, MusicEngine.YUE, reqFile, device, dir, wav, say, onProgress)
+        } catch (e: CancellationException) {
+            wav.delete()
+            throw e
+        }
+        reqFile.delete()
+        clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress)
+    }
+
+    /** ⭐ The engine's song into a clip: the waveform cover, the sound as AAC, and the MP3 kept when asked. */
+    private suspend fun clipOf(
+        context: Context,
+        r: MusicAudio.Request,
+        key: String,
+        dir: File,
+        out: File,
+        wav: File,
+        t0: Long,
+        images: ImageStore,
+        say: (String) -> Unit,
+        onProgress: (Ops.Progress) -> Unit,
+    ): Value.Video = withContext(Dispatchers.IO) {
+        val engineMs = System.currentTimeMillis() - t0
+        say("music: the song in ${engineMs / 1000.0} s")
+        keepWavTo?.let { runCatching { wav.copyTo(it, overwrite = true); say("music: engine WAV kept at ${it.absolutePath}") } }
+        val pcm = (if (r.mp3) MusicAudio.decode(wav) else MusicAudio.readWav(wav.readBytes()))
+            ?: throw IllegalStateException("the music engine wrote no readable sound")
+        // ⭐ The MP3 goes to the phone's Music folder as it is, beside the clip in Results (Saved #8754).
+        if (r.mp3) {
+            runCatching { MusicAudio.publishMp3(context, wav, "song_${key.take(12)}.mp3", say) }
+                .onFailure { say("  the MP3 could not be saved: ${it.message}") }
+        }
+        wav.delete()
+        ensureActive()
+        onProgress(Ops.Progress(0, 0, 0L, phase = "making the clip"))
+        val peaks = MusicAudio.peaks(pcm, BARS)
+        val title = r.caption
+        val total = pcm.seconds
+        val n = MusicAudio.frames(total, FPS)
+        val bmp = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
+        val poster = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888).also { drawCover(it, peaks, 0f, title, 0, total.toInt()) }
+        val tmp = File(dir, "music_$key.part.mp4")
+        val tc = System.currentTimeMillis()
+        VideoWriter.encode(n, SIDE, SIDE, FPS, tmp, {}, { !isActive }) { i ->
+            val at = i.toDouble() / FPS
+            drawCover(bmp, peaks, (at / total).toFloat(), title, at.toInt(), total.toInt())
+            bmp
+        }
+        val ta = System.currentTimeMillis()
+        if (!AudioMux.muxPcm(tmp, pcm, say)) {
+            tmp.delete()
+            throw IllegalStateException("the song could not be put into the clip")
+        }
+        say("music: cover $n frames in ${(ta - tc) / 1000.0} s, sound in ${(System.currentTimeMillis() - ta) / 1000.0} s")
+        if (!tmp.renameTo(out)) { tmp.copyTo(out, overwrite = true); tmp.delete() }
+        say("music: ${"%.1f".format(total)} s, clip ${out.length() / 1024} KB in ${(System.currentTimeMillis() - t0) / 1000.0} s")
+        Value.Video(out.absolutePath, n, SIDE, SIDE, images.put(poster))
+    }
+
+    private const val BARS = 96
+
+    /**
+     * ⭐ One frame of the cover: the caption at the top, the song's waveform across the middle with what has played
+     * lit, and the time under it. Violet Studio's dark ground and accent.
+     */
+    internal fun drawCover(bmp: Bitmap, peaks: FloatArray, played: Float, title: String, atS: Int, totalS: Int) {
+        val c = Canvas(bmp)
+        val w = bmp.width.toFloat()
+        val h = bmp.height.toFloat()
+        val bg = Paint().apply { shader = LinearGradient(0f, 0f, w, h, 0xFF1A1230.toInt(), 0xFF0E0B16.toInt(), Shader.TileMode.CLAMP) }
+        c.drawRect(0f, 0f, w, h, bg)
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xE6FFFFFF.toInt(); textSize = w * 0.05f; typeface = Typeface.DEFAULT_BOLD }
+        var y = h * 0.16f
+        for (line in wrap(title, text, w * 0.84f).take(3)) {
+            c.drawText(line, w * 0.08f, y, text)
+            y += text.textSize * 1.3f
+        }
+        val lit = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFB69CFF.toInt() }
+        val dim = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF3B2E57.toInt() }
+        val left = w * 0.08f
+        val span = w * 0.84f
+        val mid = h * 0.58f
+        val bar = span / peaks.size
+        val r = RectF()
+        for (i in peaks.indices) {
+            val half = (0.03f + 0.97f * peaks[i]) * h * 0.16f
+            r.set(left + i * bar + bar * 0.18f, mid - half, left + (i + 1) * bar - bar * 0.18f, mid + half)
+            c.drawRoundRect(r, bar * 0.3f, bar * 0.3f, if ((i + 0.5f) / peaks.size <= played) lit else dim)
+        }
+        val small = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99FFFFFF.toInt(); textSize = w * 0.04f }
+        c.drawText(MusicAudio.clock(atS) + " / " + MusicAudio.clock(totalS), left, h * 0.86f, small)
+    }
+
+    private fun wrap(s: String, p: Paint, width: Float): List<String> {
+        val lines = mutableListOf<String>()
+        var cur = ""
+        for (word in s.replace(Regex("\\s+"), " ").trim().split(' ')) {
+            val next = if (cur.isEmpty()) word else "$cur $word"
+            if (p.measureText(next) <= width || cur.isEmpty()) cur = next else { lines += cur; cur = word }
+        }
+        if (cur.isNotEmpty()) lines += cur
+        if (lines.size > 3) lines[2] = lines[2].trimEnd() + "..."
+        return lines
+    }
+
+    private fun posterFrom(clip: File): Bitmap? {
+        val m = android.media.MediaMetadataRetriever()
+        return try {
+            m.setDataSource(clip.absolutePath)
+            m.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { m.release() }
+        }
+    }
+
+    /**
+     * ⚠ The checkpoint out when memory is short: a loaded DiT (6 to 10 GB) and this ~2 GB engine (1.7 GB peak measured
+     * at 3 min) do not fit together on a 12 GB phone. The next picture relaunches it.
+     */
+    private fun freeMemoryFor(context: Context, say: (String) -> Unit) {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
+        val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        if (mi.availMem < 4L shl 30 && BackendProcess.launchedKey != null) {
+            say("music: ${mi.availMem shr 20} MB free, unloading the picture model first")
+            BackendProcess.stop()
+        }
+    }
+
+    private fun sha(s: String): String =
+        MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(20)
+}

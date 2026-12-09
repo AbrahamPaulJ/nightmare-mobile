@@ -1242,6 +1242,11 @@ internal val KNOB_RESOURCES = mapOf(
     // ⭐ #7225: these fell back to English on every locale; [KnobLabelTest] keeps the list whole.
     "aspect" to com.abrah.nightmare.R.string.knob_aspect,
     "seconds" to com.abrah.nightmare.R.string.knob_seconds,
+    "lyrics" to com.abrah.nightmare.R.string.knob_lyrics,
+    "bpm" to com.abrah.nightmare.R.string.knob_bpm,
+    "key" to com.abrah.nightmare.R.string.knob_key,
+    "planner" to com.abrah.nightmare.R.string.knob_planner,
+    "mp3" to com.abrah.nightmare.R.string.knob_mp3,
     "motion_mode" to com.abrah.nightmare.R.string.knob_motion_mode,
     "hires_fix" to com.abrah.nightmare.R.string.knob_hires_fix,
     "upscale" to com.abrah.nightmare.R.string.knob_upscale,

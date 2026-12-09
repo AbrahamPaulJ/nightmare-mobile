@@ -90,6 +90,9 @@ fun SettingsScreen(
     /** ⭐ The accent colour, apart from the theme (`ui/Accents.kt`). */
     accent: Prefs.Accent = Prefs.Accent.VIOLET,
     onAccent: (Prefs.Accent) -> Unit = {},
+    /** ⭐ Material 3 style ([Prefs.material3]). */
+    material3: Boolean = false,
+    onMaterial3: (Boolean) -> Unit = {},
     /**
      * ⭐ Whether this app is currently exempt from Doze/App Standby battery
      * optimisation. Read fresh from `PowerManager` by the caller — this
@@ -306,6 +309,12 @@ fun SettingsScreen(
                 StudioCard {
                     SectionHeading(stringResource(R.string.accent_title), stringResource(R.string.accent_note))
                     AccentSwatches(accent, onAccent)
+                    SwitchRow(
+                        label = stringResource(R.string.material3_label),
+                        hint = stringResource(R.string.material3_hint),
+                        checked = material3,
+                        onChange = onMaterial3,
+                    )
                 }
                 // ⭐ The views (2026-10-08): which one opens, and Nodes side to side or top to bottom.
                 // ⚠ Agent is not offered as the default — it needs a key first.
