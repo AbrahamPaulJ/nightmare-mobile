@@ -11,7 +11,7 @@ Q=$1; V=$2; W=$3; T=${4:-64}
 HERE=$(cd "$(dirname "$0")" && pwd)
 PX=$((T * 8)); N=vae_${PX}x${PX}
 mkdir -p "$W"; cd "$W"
-source "$Q/bin/envsetup.sh" >/dev/null
+set +u; source "$Q/bin/envsetup.sh" >/dev/null; set -u
 export QNN_SDK_ROOT=$Q
 LIB=$Q/lib/x86_64-linux-clang
 

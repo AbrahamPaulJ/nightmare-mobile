@@ -124,7 +124,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q libc++1 libc++abi1 libtinfo5 2>&1 | tail -3 || true
           . ~/venv/bin/activate
-          source "$QAIRT_ROOT/bin/envsetup.sh" >/dev/null
+          set +u; source "$QAIRT_ROOT/bin/envsetup.sh" >/dev/null; set -u
           for f in "$QAIRT_ROOT/bin/x86_64-linux-clang/qnn-context-binary-generator" "$QAIRT_ROOT/lib/x86_64-linux-clang/libQnnHtp.so" \
                    "$QAIRT_ROOT/lib/x86_64-linux-clang/libQnnModelDlc.so" "$QAIRT_ROOT/bin/x86_64-linux-clang/qnn-context-binary-utility"; do
             echo "$(basename "$f"): missing: $(ldd "$f" | grep 'not found' | tr '\n' ' ')"
@@ -154,7 +154,7 @@ jobs:
         run: |
           set -euo pipefail
           . ~/venv/bin/activate
-          source "$QAIRT_ROOT/bin/envsetup.sh" >/dev/null
+          set +u; source "$QAIRT_ROOT/bin/envsetup.sh" >/dev/null; set -u
           cd "$RUNNER_TEMP/ctx"
           N=$(ls vae_*.dlc | head -1 | sed 's/\.dlc$//')
           echo "$PWD/$N.onnx.z.bin" > inputs.txt
