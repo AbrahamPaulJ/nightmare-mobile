@@ -57,46 +57,57 @@ internal fun RunOnDialog(
     onPick: (RunOn) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val caps = DeviceProbe.caps()
-    val current = DitRoute.choice(spec.id)
-    // ⚠ What Auto picks is what Auto WOULD pick, not the current pick's route.
-    val autoRoute = autoRouteOf(spec, caps)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.run_on_title, spec.label)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (on in RunOn.entries) {
-                    val no = DitRoute.whyNot(spec, on, caps)
-                    val detail = no?.let { runOnWhyNot(it) } ?: when (on) {
-                        RunOn.AUTO -> stringResource(R.string.run_on_auto_detail, autoRoute)
-                        RunOn.NPU -> stringResource(R.string.run_on_npu_detail)
-                        RunOn.GPU -> stringResource(R.string.run_on_gpu_detail)
-                        RunOn.CPU -> stringResource(R.string.run_on_cpu_detail)
-                    }
-                    val enabled = no == null
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.RadioButton) { onDismiss(); onPick(on) }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = on == current, onClick = null, enabled = enabled)
-                        Column(Modifier.padding(start = 8.dp)) {
-                            Text(
-                                runOnLabel(on) + if (on == RunOn.AUTO) " " + stringResource(R.string.run_on_recommended) else "",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(detail, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        },
+        text = { RunOnContent(spec, DeviceProbe.caps(), DitRoute.choice(spec.id)) { onDismiss(); onPick(it) } },
         confirmButton = {},
         dismissButton = { StudioOutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/**
+ * ⭐ The dialog's rows, apart from the [AlertDialog] window so a screenshot test can draw them (Roborazzi cannot reach
+ * inside a dialog window; same split as `LoraPickerContent`).
+ */
+@Composable
+internal fun RunOnContent(
+    spec: ModelSpec,
+    caps: DeviceProbe.Caps,
+    current: RunOn,
+    modifier: Modifier = Modifier,
+    onPick: (RunOn) -> Unit,
+) {
+    // ⚠ What Auto picks is what Auto WOULD pick, not the current pick's route.
+    val autoRoute = autoRouteOf(spec, caps)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (on in RunOn.entries) {
+            val no = DitRoute.whyNot(spec, on, caps)
+            val detail = no?.let { runOnWhyNot(it) } ?: when (on) {
+                RunOn.AUTO -> stringResource(R.string.run_on_auto_detail, autoRoute)
+                RunOn.NPU -> stringResource(R.string.run_on_npu_detail)
+                RunOn.GPU -> stringResource(R.string.run_on_gpu_detail)
+                RunOn.CPU -> stringResource(R.string.run_on_cpu_detail)
+            }
+            val enabled = no == null
+            Row(
+                Modifier.fillMaxWidth()
+                    .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.RadioButton) { onPick(on) }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = on == current, onClick = null, enabled = enabled)
+                Column(Modifier.padding(start = 8.dp)) {
+                    Text(
+                        runOnLabel(on) + if (on == RunOn.AUTO) " " + stringResource(R.string.run_on_recommended) else "",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(detail, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
 }
 
 /** ⭐ Where Auto renders [spec] on this phone: [routeOf] with the person's pick set aside. */

@@ -1610,16 +1610,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     }
 
     /**
-     * ⭐ One timed Text to image render as a person gets it (the demo video's speed table, 2026-10-24): the selected
-     * model's own flow, steps, cfg, scheduler, size and negative, with the prompt and seed from `bench/job.txt`
-     * (line 1 the tag, line 2 the seed, the rest the prompt; a file, so no shell quoting). Writes `<tag>.png` at full
-     * size and `<tag>.json` (the params as rendered, the backend start and the render timed apart), then `<tag>.done`
-     * last, which is what a PC script waits on: logcat drops lines.
-     */
-    /**
-     * ⭐ Install a DiT engine archive pushed to the app's external files (`--es arg <name>`, default
-     * `dit-engine-test.zip`), checked against this build's size and SHA-256 ([DitEngine.installFrom]): a new engine is
-     * A/B'd on the phone before its release exists.
+     * ⭐ `--es arg <id>[:auto|npu|gpu|cpu]`: a model's Run on pick ([DitRoute]), set if given, then what this phone
+     * makes of it: the pick, the route it takes, and per route the reason it cannot (or ok).
      */
     private fun runOn(arg: String?) {
         val (id, what) = (arg ?: "").split(':', limit = 2).let { it[0].trim() to it.getOrNull(1)?.trim() }
@@ -1638,6 +1630,18 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         )
     }
 
+    /**
+     * ⭐ One timed Text to image render as a person gets it (the demo video's speed table, 2026-10-24): the selected
+     * model's own flow, steps, cfg, scheduler, size and negative, with the prompt and seed from `bench/job.txt`
+     * (line 1 the tag, line 2 the seed, the rest the prompt; a file, so no shell quoting). Writes `<tag>.png` at full
+     * size and `<tag>.json` (the params as rendered, the backend start and the render timed apart), then `<tag>.done`
+     * last, which is what a PC script waits on: logcat drops lines.
+     */
+    /**
+     * ⭐ Install a DiT engine archive pushed to the app's external files (`--es arg <name>`, default
+     * `dit-engine-test.zip`), checked against this build's size and SHA-256 ([DitEngine.installFrom]): a new engine is
+     * A/B'd on the phone before its release exists.
+     */
     private fun ditGpu(arg: String?) {
         when (arg?.trim()) {
             "on", "off" -> Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, arg.trim() == "on")

@@ -125,4 +125,16 @@ class DitRouteTest {
         assertNull(DitMemoryPlan.gpuNeed(DitMemoryPlan.Request(klein4, gpu = true)))
         assertNull("not on the GPU, no gate", DitMemoryPlan.gpuNeed(DitMemoryPlan.Request(k9, gpu = false)))
     }
+
+    /** ⭐ GitHub #104: HexAnima's 8 Gen 1 NPU route runs under Auto or an NPU pick (never refused as hanging); CPU skips it. */
+    @Test
+    fun hexAnimaFollowsThePick() {
+        DitGpu.openClForTest = true
+        val anima = import(CustomModels.DIT_GGUF, Family.ANIMA_DIT)
+        assertTrue(DitRoute.hexAnima(anima, v69, RunOn.AUTO))
+        assertNull("the NPU is offered where HexAnima runs", DitRoute.whyNot(anima, RunOn.NPU, v69))
+        assertTrue(DitRoute.hexAnima(anima, v69, RunOn.NPU))
+        assertFalse(DitRoute.hexAnima(anima, v69, RunOn.CPU))
+        assertFalse("a Klein is not on the route", DitRoute.hexAnima(klein4, v69, RunOn.AUTO))
+    }
 }

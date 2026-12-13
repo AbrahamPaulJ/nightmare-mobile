@@ -1,0 +1,60 @@
+package com.abrah.nightmare.ui
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.abrah.nightmare.CustomModels
+import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.DitGpu
+import com.abrah.nightmare.Family
+import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.ModelSpec
+import com.abrah.nightmare.RunOn
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.After
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * ⭐ The Run on dialog's rows ([RunOnContent]): Auto says what it picks here, a pick this phone cannot do is dimmed
+ * with the reason. ⚠ The rows, not [RunOnDialog]: an AlertDialog is a window Roborazzi cannot reach.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class RunOnScreenshotTest {
+
+    private val s8g4 = DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = true, soc = "SM8735", ramBytes = 11L shl 30)
+
+    @After
+    fun reset() { DitGpu.openClForTest = null }
+
+    private fun shoot(name: String, spec: ModelSpec, pick: RunOn) {
+        DitGpu.openClForTest = true
+        captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
+            NightmareTheme(darkTheme = true) {
+                Surface { RunOnContent(spec, s8g4, pick, Modifier.padding(16.dp)) {} }
+            }
+        }
+    }
+
+    /** A catalogue Klein 4B on an 8s Gen 4: every route offered. */
+    @Test
+    fun everyRouteOffered() = shoot("run-on-klein", ModelCatalog.byId("flux2_klein_4b")!!, RunOn.AUTO)
+
+    /** An fp8 MOSS import: no GGUF, so the GPU row is dimmed and says why. */
+    @Test
+    fun aGpuPickItCannotDoIsDimmed() = shoot(
+        "run-on-dimmed",
+        ModelSpec(
+            id = "my_moss", label = "My MOSS", family = Family.MOSS, backendType = ModelCatalog.KLEIN,
+            builds = emptyList(), prompt = "", negative = "", isCustom = true,
+            requiredFiles = listOf(ModelSpec.DIT_WEIGHTS, "llm.gguf", "vae.safetensors", "tokenizer.json"),
+        ),
+        RunOn.CPU,
+    )
+}
