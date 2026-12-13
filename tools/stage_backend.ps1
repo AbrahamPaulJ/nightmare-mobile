@@ -5,11 +5,22 @@
 # QAIRT SDK (its own redistribution restrictions). This script is how they get
 # into a build; nothing else should copy them.
 #
-#   pwsh tools/stage_backend.ps1
+#   pwsh tools/stage_backend.ps1                 # the local build (backend\build\android), for testing
+#   pwsh tools/stage_backend.ps1 -FromCI         # FOR A RELEASE: the backend.yml artifact built from
+#                                                # this checkout's backend/ tree (GitHub #166)
+#   pwsh tools/stage_backend.ps1 -FromCI -RunId 123456789
 #
 # Run it after every backend rebuild. The app silently keeps running an OLD
 # backend otherwise, and an old backend that answers /health looks exactly like
 # a working one.
+#
+# A release ships the CI build, so the SHA-256 in the backend.yml run's summary is the one in the APK and
+# anyone can check it (docs/BUILDING.md, "Which build is in the APK"). -FromCI picks the newest green
+# run whose commit has the SAME backend/ tree as HEAD and refuses if there is none (push first).
+param(
+    [switch]$FromCI,
+    [string]$RunId = ''
+)
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -32,9 +43,36 @@ if (Test-Path $assets) { Remove-Item -Recurse -Force $assets; Write-Output "remo
 New-Item -ItemType Directory -Force -Path $jni | Out-Null
 
 $exe = Join-Path $built "bin\arm64-v8a\libstable_diffusion_core.so"
+$origin = "LOCAL build $built (not for a release: use -FromCI)"
+if ($FromCI) {
+    $tree = (git -C $root rev-parse HEAD:backend).Trim()
+    if (-not $RunId) {
+        $runs = gh run list --workflow backend.yml --status success -L 40 --json databaseId,headSha | ConvertFrom-Json
+        # A run's commit may not be fetched here: git then fails, which must not stop the search
+        # (PowerShell 5.1 turns a redirected native stderr into a terminating error under "Stop").
+        $ErrorActionPreference = "Continue"
+        foreach ($r in $runs) {
+            $t = (git -C $root rev-parse "$($r.headSha):backend" 2>$null)
+            if ($LASTEXITCODE -eq 0 -and $t -and $t.Trim() -eq $tree) { $RunId = "$($r.databaseId)"; break }
+        }
+        $ErrorActionPreference = "Stop"
+        if (-not $RunId) { throw "no green backend.yml run built backend/ tree $tree (HEAD): push it and let CI finish" }
+    } else {
+        $sha = (gh run view $RunId --json headSha -q .headSha).Trim()
+        $t = (git -C $root rev-parse "${sha}:backend").Trim()
+        if ($t -ne $tree) { throw "run $RunId built backend/ tree $t, HEAD has $tree" }
+    }
+    $dl = Join-Path ([System.IO.Path]::GetTempPath()) "nm-backend-ci-$RunId"
+    if (Test-Path $dl) { Remove-Item -Recurse -Force $dl }
+    gh run download $RunId -n libstable_diffusion_core -D $dl
+    if ($LASTEXITCODE -ne 0) { throw "gh run download $RunId failed" }
+    $exe = Join-Path $dl "libstable_diffusion_core.so"
+    $origin = "CI run $RunId (backend/ tree $tree)"
+}
 if (-not (Test-Path $exe)) { throw "backend not built: $exe" }
 Copy-Item $exe (Join-Path $jni "libstable_diffusion_core.so") -Force
-Write-Output ("exe    {0,10:N0} bytes" -f (Get-Item $exe).Length)
+Write-Output ("exe    {0,10:N0} bytes  sha256 {1}" -f (Get-Item $exe).Length, (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())
+Write-Output "       from $origin"
 
 # ⭐⭐ The DiT engine (FLUX.2 Klein / Z-Image). Taken from local-dream
 # v3.0.0-alpha.2's APK, where upstream builds it from stable-diffusion.cpp with

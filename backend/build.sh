@@ -40,10 +40,24 @@ for p in python3 python; do
     fi
 done
 [ -n "$PY" ] || die "Python 3.8 or newer is not on PATH"
+# --- Rust: the release toolchain, and no build paths in the binary ----------------------------
+# Reproducible builds (GitHub #166): CI and a local Linux build give the same bytes only with the same
+# rustc (other versions compile the tokenizer differently) and with the folders this was cloned and
+# cargo downloaded into remapped to fixed names. CMakeLists.txt does the same for the C++ half.
+RUST_VERSION=1.91.0
+if command -v rustup >/dev/null && rustup toolchain list | grep -q "^$RUST_VERSION-"; then
+    export RUSTUP_TOOLCHAIN=$RUST_VERSION
+fi
+have_rust="$(rustc --version | cut -d' ' -f2)"
+[ "$have_rust" = "$RUST_VERSION" ] \
+    || echo "note: rustc $have_rust; release builds use $RUST_VERSION (rustup toolchain install $RUST_VERSION) and others build different bytes"
 if command -v rustup >/dev/null; then
     rustup target list --installed | grep -qx aarch64-linux-android \
         || die "Rust target missing: rustup target add aarch64-linux-android"
 fi
+# CARGO_ENCODED_RUSTFLAGS (0x1f between flags) so a path with a space survives; it overrides RUSTFLAGS.
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$(native "${CARGO_HOME:-$HOME/.cargo}")=/cargo"$'\x1f'"--remap-path-prefix=$(native "$HERE")=backend"
+unset RUSTFLAGS
 
 # --- NDK --------------------------------------------------------------------------------------
 if [ -n "${ANDROID_NDK_ROOT:-}" ] && [ ! -f "$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" ]; then

@@ -1,7 +1,11 @@
 # Builds the C++ backend (libstable_diffusion_core.so) from backend/ on a clean Linux runner, the way
 # docs/BUILDING.md describes it: vendor sources at their pinned commits (backend/deps.lock), the QAIRT
 # 2.49 headers and SampleApp fetched from Qualcomm and checked against backend/qairt-*.sha256, NDK
-# 27.2.12479018. The executable is uploaded as an artifact; it is not published anywhere else.
+# 27.2.12479018, rustc 1.91.0.
+#
+# Reproducible (GitHub #166): the build runs twice, from two different folders with two different cargo
+# homes, and the two files must be byte-identical. The first one's artifact is what a release stages
+# (tools/stage_backend.ps1 -FromCI), so the SHA-256 in this run's summary is the one inside the APK.
 name: backend
 
 on:
@@ -18,22 +22,47 @@ on:
 permissions:
   contents: read
 
+env:
+  NDK_VERSION: "27.2.12479018"
+  RUST_VERSION: "1.91.0"
+
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The artifact a release ships.
+          - leg: main
+            dir: nightmare-mobile
+            cargo_home: /home/runner/.cargo
+            artifact: libstable_diffusion_core
+          # The same source from another folder and cargo home: must give the same bytes.
+          - leg: elsewhere
+            dir: some/other/place
+            cargo_home: /home/runner/cargo-elsewhere
+            artifact: libstable_diffusion_core-elsewhere
     env:
-      NDK_VERSION: "27.2.12479018"
+      CARGO_HOME: ${{ matrix.cargo_home }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: ${{ matrix.dir }}
 
       - name: Tools
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ninja-build patch
-          rustup target add aarch64-linux-android
-          cmake --version | head -1; ninja --version; cargo --version; python3 --version
+          mkdir -p "$CARGO_HOME/bin"
+          echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
+          rustup toolchain install "$RUST_VERSION" --profile minimal --target aarch64-linux-android
+          cmake --version | head -1; ninja --version; rustup run "$RUST_VERSION" rustc --version; python3 --version
 
       - name: Install NDK ${{ env.NDK_VERSION }}
         run: |
@@ -45,25 +74,19 @@ jobs:
       - name: Cache vendor sources
         uses: actions/cache@v4
         with:
-          path: backend/3rdparty
-          key: backend-3rdparty-${{ hashFiles('backend/deps.lock', 'backend/qairt-*.sha256', 'backend/patches/**') }}
-
-      - name: Cache cargo registry
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: cargo-${{ hashFiles('backend/deps.lock') }}
+          path: ${{ matrix.dir }}/backend/3rdparty
+          key: backend-3rdparty-${{ hashFiles(format('{0}/backend/deps.lock', matrix.dir), format('{0}/backend/qairt-*.sha256', matrix.dir), format('{0}/backend/patches/**', matrix.dir)) }}
 
       - name: Build
         run: bash backend/build.sh --no-stage
 
       # Host C++ tests (no NDK): the schedulers' timesteps against diffusers' lists.
       - name: Host tests
+        if: matrix.leg == 'main'
         run: bash backend/tests/run.sh
 
       - name: Summary
+        if: matrix.leg == 'main'
         run: |
           SO=backend/build/android/bin/arm64-v8a/libstable_diffusion_core.so
           {
@@ -74,11 +97,35 @@ jobs:
             echo "| bytes | $(stat -c%s "$SO") |"
             echo "| sha256 | \`$(sha256sum "$SO" | cut -d' ' -f1)\` |"
             echo "| NDK | $NDK_VERSION |"
+            echo "| rustc | $(rustup run "$RUST_VERSION" rustc --version | cut -d' ' -f2) |"
             echo "| commit | \`$GITHUB_SHA\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: libstable_diffusion_core
-          path: backend/build/android/bin/arm64-v8a/libstable_diffusion_core.so
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.dir }}/backend/build/android/bin/arm64-v8a/libstable_diffusion_core.so
           if-no-files-found: error
+
+  # Fails the run if the two builds differ: a build path or a toolchain leaked into the binary.
+  reproducible:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: libstable_diffusion_core
+          path: a
+      - uses: actions/download-artifact@v4
+        with:
+          name: libstable_diffusion_core-elsewhere
+          path: b
+      - name: Compare
+        run: |
+          sha256sum a/libstable_diffusion_core.so b/libstable_diffusion_core.so
+          if cmp a/libstable_diffusion_core.so b/libstable_diffusion_core.so; then
+            echo "Reproducible: both builds are byte-identical." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "NOT reproducible: the two builds differ (see the log)." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
