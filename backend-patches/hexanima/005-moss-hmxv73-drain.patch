@@ -1,0 +1,210 @@
+diff --git a/moss/hexagon/mega/blk.c b/moss/hexagon/mega/blk.c
+index 286d453..a730b02 100644
+--- a/moss/hexagon/mega/blk.c
++++ b/moss/hexagon/mega/blk.c
+@@ -19,6 +19,9 @@ void hmx_clr(void);
+ typedef uint16_t u16;
+ #define T16 1024          /* halfwords per h16 tile */
+ #define VT_TAB (7u << 20) /* tables at the top 1 MB of VTCM */
++#define VT_BIAS ((8u << 20) - 4096)   /* v73+ HMX drain bias/scale block (hmxv73.c): the last 4 KB. Above the tables + scratch (7 MB .. 7 MB + 392 KB) and the self-test
++                                         tiles (8 MB - 16 KB .. 8 MB - 10 KB); gemm2 stays below 7 MB - 64 KB; attn_run takes 2 KB x (17 nkb + 5) from 0, which reaches
++                                         8 MB - 4 KB only at nkb >= 241, where it overflows the 8 MB anyway (it must stay below VT_TAB: nkb <= 210, 6720 tokens) */
+ 
+ static u16 *g_et, *g_tabs, *g_tabs2; static HVX_Vector *g_scr;   /* tables (exp, 3 SiTU) + per-worker gather scratch */
+ 
+@@ -144,6 +147,7 @@ static int mega_block_impl(remote_handle64 hd, const int *meta, int nmeta, int w
+   if (!pool_n()) pool_init(meta[M_NW] ? meta[M_NW] : 3);
+   if (!g_vt && vtcm_get()) { *rc = -1; return 0; }
+   uint32_t ctx = g_ctx; uint8_t *vt = g_vt;
++  hmx_bias_setup(vt + VT_BIAS);   /* every call (M_REL may re-acquire the VTCM), before hmx_selftest: on v73+ every hmx_store reads it; a no-op on v69 */
+   if (meta[M_FIRST]) { HAP_power_request_t rq; memset(&rq, 0, sizeof rq); rq.type = HAP_power_set_HMX; rq.hmx.power_up = TRUE; HAP_power_set((void *)hd, &rq); power_max((void *)hd); }
+   if (HAP_compute_res_hmx_lock(ctx)) { *rc = -2; return 0; }
+   { int tries = 0, tr;
+diff --git a/moss/hexagon/mega/build.sh b/moss/hexagon/mega/build.sh
+index 3316c54..4199991 100644
+--- a/moss/hexagon/mega/build.sh
++++ b/moss/hexagon/mega/build.sh
+@@ -5,7 +5,7 @@ S=/opt/hexagon/6.7.0.0; T=$S/tools/HEXAGON_Tools/21.0.04/Tools; cd /work; mkdir
+ $S/ipc/fastrpc/qaic/bin/qaic -mdll -I$S/incs/stddef -I$S/incs -I$S/ipc/fastrpc/incs mega.idl -o out
+ INC="-I$S/incs -I$S/incs/stddef -I$S/ipc/fastrpc/incs -I$S/rtos/qurt/computev69/include/qurt -I$S/rtos/qurt/computev69/include/posix -Iout -Iqhl_hmx/inc/qhblas_hmx -I$S/libs/qhl_hvx/inc/internal -I$S/utils/examples"
+ HF="-G0 -mv69 -mhvx -mhvx-length=128B -mhmx -O2 -fPIC -DUSE_OS_QURT -D_HAS_EXCEPTIONS=0 -w $INC"
+-for f in mega_imp.c gemm.c stream.c copybw.c powermax.c kern.c ktest.c pool.c gemm2.c gtest.c blk.c out/mega_skel.c qhl_hmx/src/qhblas_hmx/*.c qhl_hmx/src/qhblas_hmx/*.S hmx8.S hmxacc.S; do $T/bin/hexagon-clang $HF -c $f -o out/$(basename $f).o; done
++for f in mega_imp.c gemm.c stream.c copybw.c powermax.c kern.c ktest.c pool.c gemm2.c gtest.c blk.c out/mega_skel.c qhl_hmx/src/qhblas_hmx/*.c qhl_hmx/src/qhblas_hmx/*.S hmx8.S hmxacc.S hmxv73.c; do $T/bin/hexagon-clang $HF -c $f -o out/$(basename $f).o; done
+ L69=$T/target/hexagon/lib/v69/G0/pic; $T/bin/hexagon-clang -G0 -mv69 -shared -fPIC -Wl,-Bsymbolic -nodefaultlibs -o out/libmega_skel.so out/*.o -Wl,--start-group $L69/libgcc.a -Wl,--end-group
+ A=/opt/android-ndk-r29/toolchains/llvm/prebuilt/linux-x86_64/bin; L=/work/syslib
+ $A/aarch64-linux-android31-clang -O2 -w -I$S/incs -I$S/incs/stddef -I$S/ipc/fastrpc/incs -I$S/ipc/fastrpc/rpcmem/inc -Iout mega_test.c out/mega_stub.c -L$L -lcdsprpc -o out/mega_test; $A/aarch64-linux-android31-clang -O2 -w -I$S/incs -I$S/incs/stddef -I$S/ipc/fastrpc/incs -Iout bench_main.c out/mega_stub.c -L$L -lcdsprpc -o out/bench; $A/aarch64-linux-android31-clang -O2 -w -I$S/incs -I$S/incs/stddef -I$S/ipc/fastrpc/incs -Iout stream_main.c out/mega_stub.c -L$L -lcdsprpc -o out/stream; $A/aarch64-linux-android31-clang -O2 -w -I$S/incs -I$S/incs/stddef -I$S/ipc/fastrpc/incs -Iout copy_main.c out/mega_stub.c -L$L -lcdsprpc -o out/copybw; $A/aarch64-linux-android31-clang -O2 -w -I$S/incs -I$S/incs/stddef -I$S/ipc/fastrpc/incs -Iout ktest_main.c out/mega_stub.c -L$L -lcdsprpc -o out/ktest; $A/aarch64-linux-android31-clang -O2 -w -I$S/incs -I$S/incs/stddef -I$S/ipc/fastrpc/incs -Iout gtest_main.c out/mega_stub.c -L$L -lcdsprpc -o out/gtest; $A/aarch64-linux-android31-clang -O2 -w -I$S/incs -I$S/incs/stddef -I$S/ipc/fastrpc/incs -I$S/ipc/fastrpc/rpcmem/inc -Iout blk_main.c out/mega_stub.c -L$L -lcdsprpc -o out/blk
+diff --git a/moss/hexagon/mega/build_hyb.sh b/moss/hexagon/mega/build_hyb.sh
+new file mode 100644
+index 0000000..1161fc8
+--- /dev/null
++++ b/moss/hexagon/mega/build_hyb.sh
+@@ -0,0 +1,12 @@
++#!/bin/bash
++# MOSS libmega_skel.so for Hexagon v73+ chips (Snapdragon 8 Gen 2 / 3 / Elite: V73, V75, V79): all kernel code is compiled for v69 exactly like the v69 skel (the v79 compiler changes the qfloat code and breaks softmax, the v69 code runs unchanged on these DSPs),
++# only the HMX drain (hmxacc.S, hmxv73.c: bias/scale block, instructions of v73) is assembled for v73. Needs the full Hexagon SDK (~/hexsdk) and out/ from build.sh (mega_skel.c, mega.h). Output: out_hyb/libmega_skel.so
++set -e
++S=~/hexsdk/Hexagon_SDK/6.7.0.0; T=$S/tools/HEXAGON_Tools/21.0.04/Tools; cd "$(dirname "$0")"; mkdir -p out_hyb
++INC="-I$S/incs -I$S/incs/stddef -I$S/ipc/fastrpc/incs -I$S/rtos/qurt/computev69/include/qurt -I$S/rtos/qurt/computev69/include/posix -Iout -Iqhl_hmx/inc/qhblas_hmx -I$S/libs/qhl_hvx/inc/internal -I$S/utils/examples"
++for f in mega_imp.c gemm.c stream.c copybw.c powermax.c kern.c ktest.c pool.c gemm2.c gtest.c blk.c out/mega_skel.c qhl_hmx/src/qhblas_hmx/*.c qhl_hmx/src/qhblas_hmx/*.S hmx8.S hmxacc.S hmxv73.c; do
++  A=69; case $f in hmxacc.S|hmxv73.c) A=73;; esac
++  $T/bin/hexagon-clang -G0 -mv$A -mhvx -mhvx-length=128B -mhmx -O2 -fPIC -DUSE_OS_QURT -D_HAS_EXCEPTIONS=0 -w $INC -c $f -o out_hyb/$(basename $f).o
++done
++$T/bin/hexagon-clang -G0 -mv69 -shared -fPIC -Wl,-Bsymbolic -nodefaultlibs -o out_hyb/libmega_skel.so out_hyb/*.o -Wl,--start-group $T/target/hexagon/lib/v69/G0/pic/libgcc.a -Wl,--end-group
++ls -la out_hyb/libmega_skel.so
+diff --git a/moss/hexagon/mega/gemm.c b/moss/hexagon/mega/gemm.c
+index 2c8c60e..6699ad7 100644
+--- a/moss/hexagon/mega/gemm.c
++++ b/moss/hexagon/mega/gemm.c
+@@ -14,6 +14,7 @@
+ typedef uint16_t u16;
+ void hmx_acc(uint8_t*,uint32_t,uint8_t*,uint32_t);
+ void hmx_store(uint8_t*,uint32_t);
++void hmx_bias_setup(uint8_t *);
+ #define KCH 32  /* k blocks per HMX call: ctrl length field caps at 64KB */
+ static inline size_t tin(int r, int c) { return ((r & 31) >> 1) * 64 + (c & 31) * 2 + (r & 1); }
+ static float gen(unsigned a, unsigned b, unsigned s) { unsigned h = a * 2654435761u + b * 40503u + s; h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15; return ((int)(h & 255) - 128) / 256.f; }
+@@ -28,7 +29,7 @@ int mega_bench(remote_handle64 h, int M, int K, int N, int64_t *us, float *err,
+   HAP_compute_res_attr_set_hmx_param(&attr, 1);
+   uint32_t ctx = HAP_compute_res_acquire(&attr, 100000);
+   if (!ctx) { *rcout = -1; return 0; }
+-  uint8_t *vt = (uint8_t *)HAP_compute_res_attr_get_vtcm_ptr(&attr);
++  uint8_t *vt = (uint8_t *)HAP_compute_res_attr_get_vtcm_ptr(&attr); hmx_bias_setup(vt + (8u << 20) - 4096);   /* the size check above keeps the top 8 KB free */
+   __fp16 *A = (__fp16 *)vt, *W = (__fp16 *)(vt + actB), *O = (__fp16 *)(vt + actB + wB);
+   for (int m = 0; m < M; m++) for (int k = 0; k < K; k++) A[((size_t)(m >> 5) * kb + (k >> 5)) * 1024 + tin(m, k)] = (__fp16)gen(m, k, 7);
+   for (int k = 0; k < K; k++) for (int n = 0; n < N; n++) W[((size_t)(n >> 5) * kb + (k >> 5)) * 1024 + tin(k, n)] = (__fp16)gen(k, n, 11);
+diff --git a/moss/hexagon/mega/gemm2.h b/moss/hexagon/mega/gemm2.h
+index 5b39c00..1346e74 100644
+--- a/moss/hexagon/mega/gemm2.h
++++ b/moss/hexagon/mega/gemm2.h
+@@ -5,6 +5,7 @@
+ /* O[M x N] = A[M x K] * W[K x N]; all fp16 crouton. A,O: [row slab][col block]; W: [n block][k block]. A, W, O in DDR. vtcm: >= 6 MB scratch. */
+ void hmx_acc(uint8_t *, uint32_t, uint8_t *, uint32_t);
+ void hmx_store(uint8_t *, uint32_t);
++void hmx_bias_setup(uint8_t *b);   /* hmxv73.c. v73+: the drain reads a bias/scale block in VTCM; call after acquiring the VTCM, before the first hmx_store (4 KB); a no-op on v69 */
+ typedef struct {   /* optional epilogue run by the pool workers on the finished output tiles (VTCM) */
+   int mode;                      /* 0 none (copy to O), 1 residual: x32 += gate*tile (O unused), 2 GELU in place then copy, 3 copy + rope */
+   float *x32; const float *gate; /* mode 1: x32 tiles [slab][64], gate[2048] */
+diff --git a/moss/hexagon/mega/gtest.c b/moss/hexagon/mega/gtest.c
+index 792124c..c101f61 100644
+--- a/moss/hexagon/mega/gtest.c
++++ b/moss/hexagon/mega/gtest.c
+@@ -20,7 +20,7 @@ int mega_gtest(remote_handle64 h, int M, int K, int N, int nw, int64_t *us, floa
+   compute_res_attr_t attr; HAP_compute_res_attr_init(&attr);
+   HAP_compute_res_attr_set_vtcm_param(&attr, 8u << 20, 1); HAP_compute_res_attr_set_hmx_param(&attr, 1);
+   uint32_t ctx = HAP_compute_res_acquire(&attr, 100000); if (!ctx) { *rcout = -1; return 0; }
+-  uint8_t *vt = (uint8_t *)HAP_compute_res_attr_get_vtcm_ptr(&attr);
++  uint8_t *vt = (uint8_t *)HAP_compute_res_attr_get_vtcm_ptr(&attr); hmx_bias_setup(vt + (8u << 20) - 4096);   /* gemm_run stays below 7 MB */
+   __fp16 *A = (__fp16 *)memalign(128, (size_t)M * K * 2), *W = (__fp16 *)memalign(128, (size_t)K * N * 2), *O = (__fp16 *)memalign(128, (size_t)M * N * 2);
+   if (!A || !W || !O) { *rcout = -4; HAP_compute_res_release(ctx); return 0; }
+   for (int m = 0; m < M; m++) for (int k = 0; k < K; k++) A[((size_t)(m >> 5) * kb + (k >> 5)) * 1024 + tin(m, k)] = (__fp16)gen(m, k, 7);
+diff --git a/moss/hexagon/mega/hmxacc.S b/moss/hexagon/mega/hmxacc.S
+index d157812..322a6ad 100644
+--- a/moss/hexagon/mega/hmxacc.S
++++ b/moss/hexagon/mega/hmxacc.S
+@@ -10,6 +10,7 @@ hmx_acc:
+     jumpr R31;
+ }
+ .size hmx_acc, .-hmx_acc
++#if __HEXAGON_ARCH__ < 73
+ .p2align 4,,15
+ .global hmx_store
+ .type hmx_store, @function
+@@ -21,3 +22,26 @@ hmx_store:
+     jumpr R31;
+ }
+ .size hmx_store, .-hmx_store
++#else
++/* v73+: the accumulator is drained through a bias/scale block in VTCM (R2 = its address): bias = mxmem2, cvt.hf = acc(#2), mxmem = cvt (see Hexagon SDK libs/qhl_hmx) */
++.p2align 4,,15
++.global hmx_store_cvt
++.type hmx_store_cvt, @function
++hmx_store_cvt:
++{
++    R6 = #2
++}
++{
++    bias = mxmem2(R2)
++}
++{
++    cvt.hf = acc(R6)
++}
++{
++    mxmem(R0, R1) = cvt;
++}
++{
++    jumpr R31;
++}
++.size hmx_store_cvt, .-hmx_store_cvt
++#endif
+diff --git a/moss/hexagon/mega/hmxv73.c b/moss/hexagon/mega/hmxv73.c
+new file mode 100644
+index 0000000..a889fc5
+--- /dev/null
++++ b/moss/hexagon/mega/hmxv73.c
+@@ -0,0 +1,16 @@
++/* HMX drain compatibility: on v73+ hmx_store goes through a bias/scale block in VTCM; hmx_bias_setup(vt) must run once after the VTCM is acquired (4 KB at vt) */
++#include <stdint.h>
++#include <string.h>
++#include "pool.h"
++#if __HEXAGON_ARCH__ >= 73
++void hmx_store_cvt(uint8_t *o, uint32_t c, uint8_t *bias);
++static uint8_t *g_hmx_bias;
++void hmx_bias_setup(uint8_t *b) {
++  memset(b, 0, 4096);
++  for (int ch = 0; ch < 32; ch++) ((uint32_t *)b)[ch] = 0x00003C00u;   /* output bias 0, scale 1.0 (fp16); the input-bias half stays 0 */
++  g_hmx_bias = b;
++}
++void hmx_store(uint8_t *o, uint32_t c) { hmx_store_cvt(o, c, g_hmx_bias); }
++#else
++void hmx_bias_setup(uint8_t *b) { (void)b; }
++#endif
+diff --git a/moss/hexagon/mega/mega_imp.c b/moss/hexagon/mega/mega_imp.c
+index 07d7118..40813d7 100644
+--- a/moss/hexagon/mega/mega_imp.c
++++ b/moss/hexagon/mega/mega_imp.c
+@@ -20,6 +20,7 @@ void hmx8_acc(uint8_t*,uint32_t,uint8_t*,uint32_t);
+ void hmx8_store(uint8_t*,uint32_t);
+ void hmx_acc(uint8_t*,uint32_t,uint8_t*,uint32_t);
+ void hmx_store(uint8_t*,uint32_t);
++void hmx_bias_setup(uint8_t *);
+ void hmx8_store_before(uint8_t*,uint32_t);
+ void power_max(void *);
+ void hmx8_bias(uint8_t*);
+@@ -94,6 +95,7 @@ int mega_probe(remote_handle64 h, int K, int reps, int stage, int64_t *cyc, floa
+   if (!ctx) return 0;
+   uint8_t *vt = (uint8_t *)HAP_compute_res_attr_get_vtcm_ptr(&attr);
+   if (!vt) { HAP_compute_res_release(ctx); *vtcmrc = -2; return 0; }
++  hmx_bias_setup(vt + (1u << 20) - 4096);   /* top 4 KB of this 1 MB grant: the probe uses well under 1 MB */
+   __fp16 *A = (__fp16 *)memalign(128, M * K * 2), *B = (__fp16 *)memalign(128, K * N * 2), *C = (__fp16 *)memalign(128, M * N * 2);
+   float *R = (float *)malloc(M * N * 4);
+   unsigned s = 1;
+@@ -182,7 +184,7 @@ int mega_dump(remote_handle64 h, int mode, const uint8_t *act, int actLen, const
+   compute_res_attr_t attr; HAP_compute_res_attr_init(&attr);
+   HAP_compute_res_attr_set_vtcm_param(&attr, 1 << 20, 1); HAP_compute_res_attr_set_hmx_param(&attr, 1);
+   uint32_t ctx = HAP_compute_res_acquire(&attr, 100000); if (!ctx) { *rcout = -1; return 0; }
+-  uint8_t *vt = (uint8_t *)HAP_compute_res_attr_get_vtcm_ptr(&attr);
++  uint8_t *vt = (uint8_t *)HAP_compute_res_attr_get_vtcm_ptr(&attr); hmx_bias_setup(vt + (1u << 20) - 4096);   /* dump uses the first 512 KB */
+   HAP_power_request_t rq; memset(&rq, 0, sizeof rq); rq.type = HAP_power_set_HMX; rq.hmx.power_up = TRUE; int pr1 = HAP_power_set((void *)h, &rq); power_max((void *)h);
+   int pr2 = 99;
+   if (mode & 0x40000000) { memset(&rq, 0, sizeof rq); rq.type = HAP_power_set_HMX_v2; rq.hmx_v2.set_power = TRUE; rq.hmx_v2.power_up = TRUE; rq.hmx_v2.set_clock = TRUE; rq.hmx_v2.pick_default = TRUE; pr2 = HAP_power_set((void *)h, &rq); }
+diff --git a/moss/hexagon/mega/stream.c b/moss/hexagon/mega/stream.c
+index ec1b5cf..826c664 100644
+--- a/moss/hexagon/mega/stream.c
++++ b/moss/hexagon/mega/stream.c
+@@ -12,6 +12,7 @@
+ 
+ void hmx_acc(uint8_t *, uint32_t, uint8_t *, uint32_t);
+ void hmx_store(uint8_t *, uint32_t);
++void hmx_bias_setup(uint8_t *);
+ #define KCH 32
+ 
+ static void vcopy(void *dst, const void *src, size_t bytes) {
+@@ -37,7 +38,7 @@ int mega_stream(remote_handle64 h, int M, int K, int N, int mode, int64_t *us, i
+   compute_res_attr_t attr; HAP_compute_res_attr_init(&attr);
+   HAP_compute_res_attr_set_vtcm_param(&attr, 8u << 20, 1); HAP_compute_res_attr_set_hmx_param(&attr, 1);
+   uint32_t ctx = HAP_compute_res_acquire(&attr, 100000); if (!ctx) { *rcout = -1; return 0; }
+-  uint8_t *vt = (uint8_t *)HAP_compute_res_attr_get_vtcm_ptr(&attr);
++  uint8_t *vt = (uint8_t *)HAP_compute_res_attr_get_vtcm_ptr(&attr); hmx_bias_setup(vt + (8u << 20) - 4096);
+   uint8_t *A = vt, *W0 = vt + (size_t)M * K * 2, *W1 = W0 + panel, *O = W1 + panel;
+   size_t total = panel * (nb / 2);
+   uint8_t *ddr = (uint8_t *)memalign(128, total); if (!ddr) { *rcout = -4; HAP_compute_res_release(ctx); return 0; }

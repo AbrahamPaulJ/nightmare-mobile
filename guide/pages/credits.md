@@ -22,6 +22,7 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 | [QuickJS](https://bellard.org/quickjs/) | Fabrice Bellard, Charlie Gordon | MIT | plugin nodes |
 | [Foxlet](https://github.com/yinvoke/foxlet-translate) (Bergamot, Marian) | yinvoke; Mozilla; Marian authors | MIT; MPL-2.0; MIT | prompt translation |
 | [Inter](https://github.com/rsms/inter) | Rasmus Andersson | SIL OFL 1.1 | the typeface |
+| [HexAnima](https://github.com/ayanoby/hexanima) | ayanoby; Anima LoRA folding by GrimmDev-Glitch | MIT | on a Snapdragon 8 Gen 1 / 8+ Gen 1 only: its v69 Hexagon kernels and runners for Anima and MOSS-Image, Anima's NPU decoder (its static TAEHV graph, built as a QNN context), the on-phone Anima converter and MOSS LoRA folding, built from source at commit 12b51a7 (`backend-patches/hexanima/`) and downloaded by those phones |
 | [Fancy AI](https://github.com/Mr-J-369/Fancy-Ai) | Mr.J | Apache 2.0 | its OpenCL patches for older drivers and Mali GPUs (the DiT engine's GPU route, `backend-patches/dit/067`) and its Real-ESRGAN x2 / x1 support for imported upscalers (`dit/087`) |
 
 ## Image and video models

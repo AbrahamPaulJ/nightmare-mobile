@@ -1,0 +1,362 @@
+# MOSS-Image's decoder for the 8 Gen 1 NPU (Hexagon v69): the QNN context binary vae_512x512.bin, and HexAnima's QNN
+# decoder runners vaetile / vaerun for arm64. Design: docs/HEXANIMA-V69.md §1b, §1c, §2c (MOSS decoder row), §3.
+#
+# The decoder is BFL's FLUX.2 small decoder (Apache-2.0), the same weights our MOSS install downloads as
+# MOSS-VAE.safetensors. It is exported to ONNX as ONE 512x512 tile (latent z [1,32,64,64] -> image [1,3,512,512]) and
+# built into an fp16 HTP context for dsp_arch v69 / soc_model 36 with HexAnima's settings (github.com/ayanoby/hexanima,
+# MIT, export/build_vae.sh), with QAIRT's own tools. vaetile decodes any size from tiles of that one context (overlap 16
+# latents, linear blend, 30.8 dB against a full frame at 576x832, measured by HexAnima).
+#
+# The context is built by QAIRT 2.50 and runs on the 2.51 runtime the app downloads ("a context runs forward only",
+# app QnnPack.kt; 2.50-built contexts ran bit-identically on 2.51 on the S25).
+name: hexanima-vae
+
+on:
+  workflow_dispatch:
+    inputs:
+      qairt_version:
+        description: "QAIRT SDK version, full (<= the 2.51.0.260929 runtime the app downloads)"
+        default: "2.50.0.260828"
+      tile_latents:
+        description: "Latent tile height T (64 = a 512x512 px tile, what vaetile expects)"
+        default: "64"
+      hexanima_ref:
+        description: "ayanoby/hexanima commit (FULL sha; the runners are built from it)"
+        default: "12b51a784b78b97aae9239828a496ba5b4a2e1fa"
+      hexagon_tag:
+        description: "Tag of ghcr.io/snapdragon-toolchain/arm64-android (the NDK for the runners)"
+        default: "v0.8"
+      release_tag:
+        description: "Existing GitHub release to upload the contexts to (blank = artifact only)"
+        default: ""
+      build:
+        description: "What to build: all, moss (vae_512x512.bin + runners), anima (anima_vae_<arch>.bin)"
+        default: "all"
+      anima_arches:
+        description: "Anima decoder contexts, dsp_arch:soc_model pairs (v69:36 = SM8450 for the route; v79:69 = SM8750, S25 tests)"
+        default: "v69:36 v79:69"
+  push:
+    branches: [hexanima-v69]
+    paths:
+      - ".github/workflows/hexanima-vae.yml"
+      - "engines/hexanima/export_vae_moss.py"
+      - "engines/hexanima/build_vae_context.sh"
+      - "engines/hexanima/build_vae_runners.sh"
+      - "engines/hexanima/qairt_extract.py"
+      - "engines/hexanima/compare_raw.py"
+      - "engines/hexanima/export_vae_anima.py"
+      - "engines/hexanima/build_anima_vae.sh"
+
+permissions:
+  contents: write
+
+env:
+  QV: ${{ inputs.qairt_version || '2.50.0.260828' }}
+  TILE: ${{ inputs.tile_latents || '64' }}
+  HX_REF: ${{ inputs.hexanima_ref || '12b51a784b78b97aae9239828a496ba5b4a2e1fa' }}
+  HX_TAG: ${{ inputs.hexagon_tag || 'v0.8' }}
+  REL_TAG: ${{ inputs.release_tag || '' }}
+  ANIMA_ARCHES: ${{ inputs.anima_arches || 'v69:36 v79:69' }}
+  # Anima's decoder weights: TAEHV taew2_1 (madebyollin/taehv, MIT) at the commit the app downloads (HexAnima.TAEW21).
+  TAEW_URL: https://raw.githubusercontent.com/madebyollin/taehv/fa579a9a726b0a55951998d73e309bfdf0abd342/safetensors/taew2_1.safetensors
+  TAEW_BYTES: "22642902"
+  # The weights: MOSS-VAE.safetensors at a pinned commit of realrebelai/MOSS-Image_GGUFs (what our MOSS install downloads),
+  # and the decoder's diffusers config from BFL's FLUX.2-small-decoder repo (Apache-2.0), also pinned.
+  VAE_URL: https://huggingface.co/realrebelai/MOSS-Image_GGUFs/resolve/4f21f583c9213eb2230a09e9b33bfa86605aecf2/MOSS-VAE.safetensors
+  VAE_SHA256: c3bdf94dc67ec69b30ea9fe1fa8340085679cae64d019f7c7e4a9921f1a7f17a
+  VAE_BYTES: "249521372"
+  CFG_URL: https://huggingface.co/black-forest-labs/FLUX.2-small-decoder/resolve/a3efc24f613ef42d9428af62fdbd6f5fd8856c4a/config.json
+  CFG_SHA256: 88641eb0ebe46877b32822fb91aff828574765ef6b2b4bbc73d379051d006267
+
+jobs:
+  context:
+    if: ${{ !inputs.build || inputs.build == 'all' || inputs.build == 'moss' }}
+    runs-on: ubuntu-22.04     # QAIRT 2.50 supports Ubuntu 22.04 with Python 3.10 (bin/check-python-dependency)
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore the QAIRT zip
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/qairt-zip
+          key: qairt-zip-${{ env.QV }}
+
+      # Qualcomm's public download server, no login (the same URL pattern as backend/fetch_qairt.py).
+      - name: Download the QAIRT SDK
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/qairt-zip
+          URL="https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/$QV/v$QV.zip"
+          want=$(curl -s -o /dev/null -D - -L -r 0-0 "$URL" | grep -i '^content-range' | tail -1 | tr -d '\r' | sed 's|.*/||')
+          echo "expected $want bytes"
+          curl -sS -L --fail --retry 5 --retry-delay 10 -o ~/qairt-zip/qairt.zip "$URL"
+          got=$(stat -c %s ~/qairt-zip/qairt.zip)
+          if [ "$got" != "$want" ]; then echo "::error::downloaded $got bytes, expected $want"; exit 1; fi
+          ls -l ~/qairt-zip
+
+      - name: Save the QAIRT zip
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/qairt-zip
+          key: qairt-zip-${{ env.QV }}
+
+      - name: Unpack the parts the converter and the generator need
+        run: |
+          set -euo pipefail
+          mkdir -p ~/sdk
+          unzip -q ~/qairt-zip/qairt.zip "qairt/$QV/bin/*" "qairt/$QV/lib/python/*" "qairt/$QV/lib/x86_64-linux-clang/*" \
+            "qairt/$QV/include/QNN/*" "qairt/$QV/sdk.yaml" -d ~/sdk
+          echo "QAIRT_ROOT=$HOME/sdk/qairt/$QV" >> "$GITHUB_ENV"
+          grep -E "^(version|build_id)" ~/sdk/qairt/$QV/sdk.yaml
+          du -sh ~/sdk
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Python environment (QAIRT's pinned packages, torch CPU, diffusers, onnx)
+        run: |
+          set -euo pipefail
+          python -m venv ~/venv
+          . ~/venv/bin/activate
+          python -m pip install -q --upgrade pip
+          # QAIRT's own list (bin/check-python-dependency), installed first so its pins win.
+          python "$QAIRT_ROOT/bin/check-python-dependency" | tail -45
+          pip install -q torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q diffusers==0.40.0 onnx==1.16.1 onnxruntime==1.17.1 "numpy==1.26.4"
+          pip list 2>/dev/null | grep -iE "^(torch|diffusers|onnx|onnxruntime|numpy|safetensors|protobuf|huggingface-hub) "
+          echo "$HOME/venv/bin" > "$RUNNER_TEMP/venvbin"
+
+      - name: System libraries the SDK tools link
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q libc++1 libc++abi1 libtinfo5 2>&1 | tail -3 || true
+          . ~/venv/bin/activate
+          set +u; source "$QAIRT_ROOT/bin/envsetup.sh" >/dev/null; set -u
+          for f in "$QAIRT_ROOT/bin/x86_64-linux-clang/qnn-context-binary-generator" "$QAIRT_ROOT/lib/x86_64-linux-clang/libQnnHtp.so" \
+                   "$QAIRT_ROOT/lib/x86_64-linux-clang/libQnnModelDlc.so" "$QAIRT_ROOT/bin/x86_64-linux-clang/qnn-context-binary-utility"; do
+            echo "$(basename "$f"): missing: $(ldd "$f" | grep 'not found' | tr '\n' ' ')"
+          done
+
+      - name: Fetch and check the weights
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/vae"
+          curl -sS -L --fail --retry 5 -o "$RUNNER_TEMP/vae/diffusion_pytorch_model.safetensors" "$VAE_URL"
+          curl -sS -L --fail --retry 5 -o "$RUNNER_TEMP/vae/config.json" "$CFG_URL"
+          [ "$(stat -c %s "$RUNNER_TEMP/vae/diffusion_pytorch_model.safetensors")" = "$VAE_BYTES" ] || { echo "::error::weights size"; exit 1; }
+          echo "$VAE_SHA256  $RUNNER_TEMP/vae/diffusion_pytorch_model.safetensors" | sha256sum -c -
+          echo "$CFG_SHA256  $RUNNER_TEMP/vae/config.json" | sha256sum -c -
+
+      - name: Export, convert, build the v69 context
+        run: |
+          set -euo pipefail
+          . ~/venv/bin/activate
+          bash engines/hexanima/build_vae_context.sh "$QAIRT_ROOT" "$RUNNER_TEMP/vae" "$RUNNER_TEMP/ctx" "$TILE"
+
+      # An fp32 DLC of the same ONNX on the SDK's x86 CPU backend against the fp32 torch output of the same z: proves the
+      # converted graph (layout, GroupNorm, attention) before any phone. (The fp16 DLC is rejected by the CPU backend, run
+      # 49069602825: "OpConfig validation failed for Transpose".) The HTP context itself cannot run on an x86 runner.
+      - name: Check the converted graph against torch on the CPU backend
+        continue-on-error: true
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          . ~/venv/bin/activate
+          set +u; source "$QAIRT_ROOT/bin/envsetup.sh" >/dev/null; set -u
+          cd "$RUNNER_TEMP/ctx"
+          N=$(ls vae_*.dlc | head -1 | sed 's/\.dlc$//')
+          qairt-converter --onnx_no_simplification --input_network "$N.onnx" --output_path "${N}_fp32.dlc"
+          echo "$PWD/$N.onnx.z.bin" > inputs.txt
+          LIB=$QAIRT_ROOT/lib/x86_64-linux-clang
+          qnn-net-run --backend "$LIB/libQnnCpu.so" --model "$LIB/libQnnModelDlc.so" --dlc_path "${N}_fp32.dlc" \
+            --input_list inputs.txt --output_dir cpu_out --log_level warn
+          find cpu_out -type f | head
+          python -I "$GITHUB_WORKSPACE/engines/hexanima/compare_raw.py" "$(find cpu_out -name '*.raw' | head -1)" "$N.onnx.ref.bin"
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pkg"
+          cp "$RUNNER_TEMP"/ctx/vae_*.bin "$RUNNER_TEMP/pkg/"
+          cp "$RUNNER_TEMP"/ctx/vae_*.info.json "$RUNNER_TEMP/pkg/" || true
+          cd "$RUNNER_TEMP/pkg"
+          B=$(ls vae_*.bin | head -1)
+          sha256sum "$B" | tee SHA256SUMS
+          { echo "qairt $QV"; grep -E '^(version|build_id)' "$QAIRT_ROOT/sdk.yaml"; echo "bytes $(stat -c %s "$B")";
+            echo "weights $VAE_URL"; echo "weights_sha256 $VAE_SHA256"; echo "config $CFG_URL"; echo "hexanima $HX_REF"; } > BUILD_INFO.txt
+          cat BUILD_INFO.txt
+          echo "CTX_BIN=$RUNNER_TEMP/pkg/$B" >> "$GITHUB_ENV"
+          {
+            echo "### MOSS decoder context (v69)"
+            echo "- file: \`$B\`, $(stat -c %s "$B") bytes"
+            echo "- sha256: \`$(sha256sum "$B" | cut -d' ' -f1)\`"
+            echo "- QAIRT $QV"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hexanima-vae-context
+          path: ${{ runner.temp }}/pkg/*
+
+      - name: Upload to the release
+        if: env.REL_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload "$REL_TAG" "$CTX_BIN" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release view "$REL_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name|test("^vae_")) | "\(.name) \(.size)"'
+
+  runners:
+    if: ${{ !inputs.build || inputs.build == 'all' || inputs.build == 'moss' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone HexAnima at the pinned commit
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/ayanoby/hexanima "$RUNNER_TEMP/hx"
+          cd "$RUNNER_TEMP/hx"
+          git checkout -q "$HX_REF"
+          HEAD=$(git rev-parse HEAD)
+          if [ "$HEAD" != "$HX_REF" ]; then echo "::error::HEAD $HEAD is not $HX_REF"; exit 1; fi
+          echo "HexAnima at $HEAD"
+
+      # Only include/QNN (2.4 MB) of the SDK: range requests against the public download server, no 2.6 GB zip.
+      - name: QNN headers of the same QAIRT
+        run: |
+          set -euo pipefail
+          python3 -I engines/hexanima/qairt_extract.py "$QV" "$RUNNER_TEMP/qnn" include/QNN/ sdk.yaml
+          grep -E "^(version|build_id)" "$RUNNER_TEMP/qnn/sdk.yaml"
+
+      - name: Build vaetile and vaerun in the toolchain image
+        run: |
+          set -euo pipefail
+          IMG=ghcr.io/snapdragon-toolchain/arm64-android:$HX_TAG
+          docker pull -q "$IMG"
+          mkdir -p "$RUNNER_TEMP/out"
+          docker run --rm --platform linux/amd64 -v "$RUNNER_TEMP/hx:/hx:ro" -v "$RUNNER_TEMP/qnn:/qnn:ro" \
+            -v "$GITHUB_WORKSPACE:/work:ro" -v "$RUNNER_TEMP/out:/out" "$IMG" bash /work/engines/hexanima/build_vae_runners.sh
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/out"
+          ls -l "$RUNNER_TEMP/out/bin"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hexanima-vae-runners
+          path: ${{ runner.temp }}/out/bin/*
+
+  # Anima's NPU decoder, HexAnima's own (export/export_vae.py: TAEHV taew2_1 as a static one-frame graph, 64x96 latent =
+  # 512x768 px; other sizes are tiled by the engine, backend-patches/dit/112). docs/HEXANIMA-V69.md §11.
+  anima:
+    if: ${{ !inputs.build || inputs.build == 'all' || inputs.build == 'anima' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore the QAIRT zip
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/qairt-zip
+          key: qairt-zip-${{ env.QV }}
+
+      - name: Download the QAIRT SDK
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/qairt-zip
+          URL="https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/$QV/v$QV.zip"
+          want=$(curl -s -o /dev/null -D - -L -r 0-0 "$URL" | grep -i '^content-range' | tail -1 | tr -d '\r' | sed 's|.*/||')
+          curl -sS -L --fail --retry 5 --retry-delay 10 -o ~/qairt-zip/qairt.zip "$URL"
+          got=$(stat -c %s ~/qairt-zip/qairt.zip)
+          if [ "$got" != "$want" ]; then echo "::error::downloaded $got bytes, expected $want"; exit 1; fi
+
+      - name: Unpack the parts the converter and the generator need
+        run: |
+          set -euo pipefail
+          mkdir -p ~/sdk
+          unzip -q ~/qairt-zip/qairt.zip "qairt/$QV/bin/*" "qairt/$QV/lib/python/*" "qairt/$QV/lib/x86_64-linux-clang/*" \
+            "qairt/$QV/include/QNN/*" "qairt/$QV/sdk.yaml" -d ~/sdk
+          echo "QAIRT_ROOT=$HOME/sdk/qairt/$QV" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Python environment (QAIRT's pinned packages, torch CPU, onnx)
+        run: |
+          set -euo pipefail
+          python -m venv ~/venv
+          . ~/venv/bin/activate
+          python -m pip install -q --upgrade pip
+          python "$QAIRT_ROOT/bin/check-python-dependency" | tail -5
+          pip install -q torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q onnx==1.16.1 onnxruntime==1.17.1 "numpy==1.26.4" safetensors
+          sudo apt-get update -q
+          sudo apt-get install -y -q libc++1 libc++abi1 libtinfo5 2>&1 | tail -1 || true
+
+      - name: HexAnima at the pinned commit, and the weights
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/ayanoby/hexanima "$RUNNER_TEMP/hx"
+          git -C "$RUNNER_TEMP/hx" checkout -q "$HX_REF"
+          [ "$(git -C "$RUNNER_TEMP/hx" rev-parse HEAD)" = "$HX_REF" ] || { echo "::error::HexAnima HEAD is not $HX_REF"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/taew"
+          curl -sS -L --fail --retry 5 -o "$RUNNER_TEMP/taew/taew2_1.safetensors" "$TAEW_URL"
+          [ "$(stat -c %s "$RUNNER_TEMP/taew/taew2_1.safetensors")" = "$TAEW_BYTES" ] || { echo "::error::taew2_1 size"; exit 1; }
+          sha256sum "$RUNNER_TEMP/taew/taew2_1.safetensors"
+
+      - name: Export, convert, build the contexts
+        run: |
+          set -euo pipefail
+          . ~/venv/bin/activate
+          bash engines/hexanima/build_anima_vae.sh "$QAIRT_ROOT" "$RUNNER_TEMP/hx" "$RUNNER_TEMP/taew" "$RUNNER_TEMP/actx" "$ANIMA_ARCHES"
+
+      # The same graph as an fp32 DLC on the SDK's x86 CPU backend against the torch output of the same z.
+      - name: Check the converted graph against torch on the CPU backend
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          . ~/venv/bin/activate
+          set +u; source "$QAIRT_ROOT/bin/envsetup.sh" >/dev/null; set -u
+          cd "$RUNNER_TEMP/actx"
+          qairt-converter --onnx_no_simplification --input_network anima_vae.onnx --output_path anima_vae_fp32.dlc
+          echo "$PWD/anima_vae.onnx.z.bin" > inputs.txt
+          LIB=$QAIRT_ROOT/lib/x86_64-linux-clang
+          qnn-net-run --backend "$LIB/libQnnCpu.so" --model "$LIB/libQnnModelDlc.so" --dlc_path anima_vae_fp32.dlc \
+            --input_list inputs.txt --output_dir cpu_out --log_level warn
+          python -I "$GITHUB_WORKSPACE/engines/hexanima/compare_raw.py" "$(find cpu_out -name '*.raw' | head -1)" anima_vae.onnx.ref.bin
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/apkg"
+          cp "$RUNNER_TEMP"/actx/anima_vae_v*.bin "$RUNNER_TEMP"/actx/anima_vae_v*.info.json "$RUNNER_TEMP/apkg/"
+          cd "$RUNNER_TEMP/apkg"
+          sha256sum anima_vae_v*.bin | tee SHA256SUMS
+          { echo "qairt $QV"; echo "arches $ANIMA_ARCHES"; echo "weights $TAEW_URL"; echo "hexanima $HX_REF"; } > BUILD_INFO.txt
+          for b in anima_vae_v*.bin; do echo "- \`$b\` $(stat -c %s "$b") B, sha256 \`$(sha256sum "$b" | cut -d' ' -f1)\`" >> "$GITHUB_STEP_SUMMARY"; done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hexanima-anima-vae
+          path: ${{ runner.temp }}/apkg/*
+
+      - name: Upload to the release
+        if: env.REL_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload "$REL_TAG" "$RUNNER_TEMP"/apkg/anima_vae_v*.bin --clobber --repo "$GITHUB_REPOSITORY"
+          gh release view "$REL_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name|test("^anima_vae_")) | "\(.name) \(.size)"'

@@ -35,7 +35,8 @@ class DitGpuTest {
     /** ⭐ LIST item 33: the run log warns before a DiT that runs wholly on the CPU, and only then. */
     @Test
     fun aWholeCpuRenderIsKnownBeforeItStarts() {
-        val cpuOnly = ModelCatalog.all.first { it.isDit && !it.gpu }
+        // ⚠ Not Anima or MOSS SFT: on an SM8450 those take the HexAnima route (NPU), [HexAnima.wants].
+        val cpuOnly = ModelCatalog.all.first { it.isDit && !it.gpu && !HexAnima.wants(it, caps(69)) }
         val s25 = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750")
         DitGpu.openClForTest = true
         assertFalse("the GPU takes Klein on a v69", SdSampler.FLUX2.ditAllOnCpu(klein, caps(69)))

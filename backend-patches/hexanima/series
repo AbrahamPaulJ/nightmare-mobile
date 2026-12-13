@@ -1,0 +1,7 @@
+# Patches against github.com/ayanoby/hexanima at the pinned commit, applied IN ORDER by
+# .github/workflows/hexanima-v69.yml from the HexAnima repo root (paths relative to it). MIT like upstream.
+# One name per line; blank lines and # comments are skipped. docs/HEXANIMA-V69.md §3 lists what each is for.
+002-animad-pipe-mode.patch
+003-mossrun-q4_0-embd-and-steps.patch
+004-animaconv-gguf.patch
+005-moss-hmxv73-drain.patch

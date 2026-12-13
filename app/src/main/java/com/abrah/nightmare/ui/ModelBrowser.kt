@@ -212,6 +212,8 @@ internal fun routeOf(spec: com.abrah.nightmare.ModelSpec, caps: com.abrah.nightm
     spec.backendType == com.abrah.nightmare.ModelCatalog.SDXL_MNN -> if (com.abrah.nightmare.DitGpu.hasOpenCl) "GPU" else "CPU"
     spec.runtime == com.abrah.nightmare.Runtime.CPU -> "CPU"
     !spec.isDit -> if (caps.qualcomm) "NPU" else "CPU"
+    // ⭐ GitHub #104: Anima and MOSS-Image SFT on an 8 Gen 1 through HexAnima's kernels, while the switch is on.
+    com.abrah.nightmare.HexAnima.wants(spec, caps) -> "NPU"
     com.abrah.nightmare.DitGpu.runs(spec, caps) -> if (com.abrah.nightmare.DitGpu.failed) "CPU" else "GPU"
     !caps.qualcomm || com.abrah.nightmare.BackendProcess.ditOnCpu(caps) -> "CPU"
     else -> "NPU"

@@ -1,0 +1,52 @@
+diff --git a/src/model/vae/anima_npu_vae.hpp b/src/model/vae/anima_npu_vae.hpp
+index e9bcbe6..6b3b7f8 100644
+--- a/src/model/vae/anima_npu_vae.hpp
++++ b/src/model/vae/anima_npu_vae.hpp
+@@ -192,6 +192,14 @@ namespace AnimaNpuVae {
+         return ok;
+     }
+ 
++    // nightmare 113: a decoder context that runs but returns one value everywhere (an arch it was not built for ran it
++    // silently: MOSS's v69 context on the S25 gave all zeros, 2026-12-14) is a failure, not a grey picture.
++    inline bool flat(const std::vector<float>& v) {
++        if (v.empty()) return true;
++        auto mm = std::minmax_element(v.begin(), v.end());
++        return !(*mm.second - *mm.first > 1e-3f);
++    }
++
+     // One 64x96 tile: tz [16][96][64] -> out [3][768][512].
+     inline bool run_tile(const std::vector<float>& tz, std::vector<float>& out, std::string& why) {
+         Child& c              = child();
+@@ -209,6 +217,7 @@ namespace AnimaNpuVae {
+             return false;
+         }
+         if (!read_file(fo, out, (size_t)3 * TH * 8 * TW * 8)) { why = "its output " + fo + " is short"; return false; }
++        if (flat(out)) { why = "the context returned a flat tile (" + r + ")"; return false; }
+         return true;
+     }
+ 
+diff --git a/src/pipeline/moss_extern.hpp b/src/pipeline/moss_extern.hpp
+index feb4e0d..ee768ef 100644
+--- a/src/pipeline/moss_extern.hpp
++++ b/src/pipeline/moss_extern.hpp
+@@ -636,7 +636,19 @@ namespace MossExtern {
+         if (env("NM_MOSS_VAE_EXCLUSIVE")) stop(S.moss);
+         std::vector<float> rgb;
+         s = vae_decode(zf, W, H, rgb, h);
+-        if (s != OK) return s;
++        if (s == CANCELLED) return s;
++        // nightmare 113: a failed or flat QNN decode (the v69 context ran on a v79 S25 and returned zeros, 2026-12-14)
++        // falls back to this engine's own decoder with the latent mossrun made, instead of a grey picture or an error.
++        bool flat_rgb = true;
++        if (s == OK && !rgb.empty()) {
++            auto mm  = std::minmax_element(rgb.begin(), rgb.end());
++            flat_rgb = !(*mm.second - *mm.first > 1e-3f);
++        }
++        if (s != OK || flat_rgb) {
++            LOG_WARN("moss extern: the QNN decoder %s; this engine decodes the latent instead", s != OK ? "failed" : "returned a flat picture");
++            out.latent = to_diffusion_latent(z, W, H, S.glue);
++            return OK;
++        }
+         out.image = rgb_to_image(rgb, W, H);
+         return OK;
+     }

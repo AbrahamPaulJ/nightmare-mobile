@@ -203,7 +203,11 @@ internal fun ControlNetPanel(
         val cnId = com.abrah.nightmare.ControlNetCatalog.idFor((type as? SdSampler)?.family, cn)
         val cnRow = cnRows[cnId]
         if (cnRow == null) {
-            if (!SwapInputs.controlnetFile(ctx, cnId).isFile) {
+            // ⚠ A file already on disk (a 370 MB canny fetched before GitHub #168's gate) is no reason to stay silent:
+            // when the catalogue has no build for this chip the run refuses it, so say so here too.
+            if (!SwapInputs.controlnetFile(ctx, cnId).isFile ||
+                com.abrah.nightmare.ControlNetCatalog.buildFor(cnId) == null
+            ) {
                 ErrorNotice(stringResource(R.string.cn_not_for_chip, cn))
             }
         } else if (!cnRow.installed || cnRow.progress != null) {

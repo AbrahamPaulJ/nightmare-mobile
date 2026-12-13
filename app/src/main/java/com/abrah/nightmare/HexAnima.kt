@@ -1,0 +1,427 @@
+package com.abrah.nightmare
+
+import android.content.Context
+import android.util.Log
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
+
+/**
+ * ⭐⭐ GitHub #104: Anima (and MOSS-Image) on a Snapdragon 8 Gen 1 / 8+ Gen 1's NPU through HexAnima's own Hexagon
+ * kernels (github.com/ayanoby/hexanima, MIT, by ayanoby; Anima LoRA folding by GrimmDev-Glitch). Our ggml engine hangs
+ * on that chip's NPU in the first step (`docs/DEVICES.md` §3c); HexAnima's v69 kernels run there. Design and decisions:
+ * `docs/HEXANIMA-V69.md`.
+ *
+ * ⚠⚠ Nothing of it is in the APK (the user's main concern, 2026-12-13): the kernels, runners and converters are one
+ * 1.76 MB release asset ([URL]) that only an SM8450 / SM8475 downloads, unpacked into [dir] in internal storage.
+ * ⚠ Android forbids exec() from app data, so every executable runs through the system linker ([LINKER]); the skels are
+ * FastRPC payloads found by name through `ADSP_LIBRARY_PATH`, and HexAnima's Anima and MOSS skels share one file name,
+ * so each lives in its own folder ([skelDir]).
+ *
+ * Anima: our engine keeps the pipeline (sampler, CFG, text encoder, decoder); each DiT call goes to `animad` + `megarun`
+ * (engine `dit/109`, `backend-patches/hexanima/002`). The DiT's tiles are made once on the phone from the model's own
+ * `dit.gguf` (Q8_0, repacked exactly by `animaconv`, `backend-patches/hexanima/004`) or an import's `dit.safetensors`.
+ */
+object HexAnima {
+
+    private const val TAG = "HexAnima"
+
+    const val LABEL = "8 Gen 1 NPU kernels (HexAnima)"
+
+    /**
+     * ⚠⚠ TAG-PINNED, as [DitEngine.URL]: the runners speak `backend-patches/hexanima/002`'s protocol with engine
+     * `dit/109`, so a moving pointer could hand an old app a runner it cannot talk to. Built by `hexanima-v69.yml`.
+     */
+    const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/hexanima-v69-1.zip"
+    const val BYTES = 1_763_760L
+    const val SHA256 = "77cf948d8b3552eb64348ad923238338aa2080504356df1c27d10a450417fd18"
+
+    /** ⭐ HexAnima's chips (their `Compat.java`), the only ones offered the route (design §8 Q9). */
+    val SOCS = setOf("SM8450", "SM8475")
+
+    const val LINKER = "/system/bin/linker64"
+
+    /** The model's own subfolder for the converted tiles: `blkNN.bin` + `small.bin`. */
+    const val ANIMA_TILES = "v69"
+
+    /** TAEHV for the Wan 2.1 / Qwen-Image latent Anima decodes from (madebyollin, MIT): HexAnima's own decoder too. */
+    val TAEW21 = DitGpu.Tae(
+        "taew2_1.safetensors",
+        "https://raw.githubusercontent.com/madebyollin/taehv/fa579a9a726b0a55951998d73e309bfdf0abd342/safetensors/taew2_1.safetensors",
+        22_642_902L,
+    )
+
+    fun dir(context: Context): File = File(BackendProcess.runtimeDir(context), "hexanima")
+    fun bin(context: Context, name: String): File = File(dir(context), "bin/lib$name.so")
+    private fun stamp(context: Context) = File(dir(context), ".hexanima")
+
+    /** ⭐ The v69 skel, or on a v73+ chip (the S25's plumbing tests) the same kernels with the v73 HMX drain. */
+    fun skelDir(context: Context, family: String, caps: DeviceProbe.Caps): File =
+        File(dir(context), "dsp/" + family + if (caps.known && caps.arch >= 73) "73" else "")
+
+    fun chip(caps: DeviceProbe.Caps): Boolean = caps.soc.uppercase() in SOCS
+
+    /**
+     * ⭐ Whether a render of [spec] takes the route: an Anima DiT, a chip HexAnima supports (or the harness's
+     * `hexanima_force` on the S25), and the switch on ([Prefs.v69Npu], on by default, turned off by a failure).
+     */
+    fun wants(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
+        (spec?.family == Family.ANIMA_DIT || wantsMossSpec(spec)) && (chip(caps) || Prefs.hexAnimaForce) && Prefs.v69Npu
+
+    /**
+     * ⭐ MOSS-Image SFT (8 steps) only: its pack is made from exactly these downloads with lodestones' DMD in the base slot
+     * (`docs/HEXANIMA-V69.md` §9). The 4-step and Base entries and MOSS imports stay on the GPU or CPU.
+     */
+    fun wantsMossSpec(spec: ModelSpec?): Boolean =
+        spec?.family == Family.MOSS && (spec.id == MOSS_ID || (Prefs.hexAnimaForce && spec.id == "moss_image_4step"))
+    // ⚠ The 4-step entry only under the harness's force_on: it holds the same SFT files, so the S25 can test MOSS on the
+    // route without a second 10 GB install; its own LoRA (akhaliq's) is skipped like lodestones' ([mossEnv]).
+
+    const val MOSS_ID = "moss_image"
+
+    /** The converted MOSS pack, beside the model's own files. */
+    const val MOSS_PACK = "v69moss"
+
+    /**
+     * lodestones' time path and data-space tables at the same pinned commit as `lora_latest` (Apache 2.0), which the
+     * pack's `glue.bin` needs; ~41 MB, fetched with the pack, never by phones off the route.
+     */
+    val MOSS_EXTRA = listOf(
+        DitGpu.Tae("time_embedding.safetensors", LODESTONES + "time_embedding.safetensors", 41_017_896L),
+        DitGpu.Tae("dataspace.safetensors", LODESTONES + "dataspace.safetensors", 65_728L),
+    )
+    private const val LODESTONES =
+        "https://huggingface.co/lodestones/MOSS-Image-SFT-8-steps-dmd/resolve/f95df83b5e90ae91ea412434b3f9b7f1c8c6314f/"
+
+    /** ⭐ The MOSS decoder as a v69 QNN context (FLUX.2 small decoder, 512 px tiles), from `hexanima-vae.yml`. */
+    val MOSS_VAE = DitGpu.Tae(
+        "vae_512x512.bin",
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/vae_512x512.bin",
+        88_870_560L,
+    )
+
+    fun mossVae(context: Context): File = File(dir(context), MOSS_VAE.file)
+
+    /**
+     * ⭐ Round 2 (the user, 2026-12-13): Anima's decoder on the NPU like HexAnima's own, their static TAEHV (`taew2_1`, one
+     * 64x96 latent = 512x768 px) as an fp16 QNN context from `hexanima-vae.yml` (job anima), run by `vaerun` through engine
+     * `dit/112`, other sizes in blended tiles. On the tester's 8 Gen 1 the CPU decode was 32 s of a 60 s picture. Any
+     * failure and the engine decodes on the CPU as before. v69 for the route; v79 only for the S25's tests (`force_on`).
+     */
+    val ANIMA_VAE = DitGpu.Tae(
+        "anima_vae_v69.bin",
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/anima_vae_v69.bin",
+        16_432_720L,
+    )
+    val ANIMA_VAE_V79 = DitGpu.Tae(
+        "anima_vae_v79.bin",
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/anima_vae_v79.bin",
+        16_862_800L,
+    )
+
+    /** ⚠ Test only (the harness's `hexanima vae_cpu`): Anima decodes on the CPU on the route, for an A/B. */
+    @Volatile var animaVaeOff: Boolean = false
+
+    /** The decoder context this chip runs, or null (no context for its arch: the CPU decodes). */
+    fun animaVaeFor(caps: DeviceProbe.Caps): DitGpu.Tae? = when {
+        chip(caps) -> ANIMA_VAE
+        caps.known && caps.arch == 79 -> ANIMA_VAE_V79
+        else -> null
+    }
+
+    fun animaVae(context: Context, caps: DeviceProbe.Caps = DeviceProbe.caps()): File? =
+        animaVaeFor(caps)?.let { t -> File(dir(context), t.file).takeIf { it.length() == t.bytes } }
+
+    /**
+     * ⭐ Fetches this chip's Anima decoder context (16 MB) once, best effort: a failure is logged and the CPU decodes, the
+     * route stays on. Apart from [install] so a phone that installed the route before Round 2 gets it too. ⚠ Blocking.
+     */
+    fun ensureAnimaVae(context: Context, caps: DeviceProbe.Caps = DeviceProbe.caps()) {
+        val t = animaVaeFor(caps) ?: return
+        val dest = File(dir(context), t.file)
+        if (dest.length() == t.bytes) return
+        runCatching {
+            val part = File(dest.path + ".part")
+            UpscalerCatalog.download(Prefs.apply(t.url), part, t.bytes, {}, { false })
+            if (part.length() != t.bytes || !part.renameTo(dest)) {
+                part.delete()
+                throw IOException("${t.file}: download incomplete")
+            }
+        }.onFailure { Log.w(TAG, "anima decoder context: ${it.message}; the CPU decodes") }
+    }
+
+    /**
+     * ⚠ OFF (the user, 2026-12-13, Round 2): MOSS's originals are NOT replaced after the first render on the route; both
+     * copies stay until a tester confirms a clean MOSS picture on a real 8 Gen 1. Turn on then, and [slimMoss] runs.
+     */
+    const val SLIM_MOSS = false
+
+    /** ⭐ Set once the MOSS originals were replaced by header stubs ([slimMoss]): the model runs on the route only. */
+    fun mossSlimmed(model: File): Boolean = File(model, "$MOSS_PACK/.originals-removed").isFile
+
+    /**
+     * ⭐ The user's decision (2026-12-13, design §8 Q4): after the first good render on the route, MOSS's two big originals
+     * (`dit.gguf` 3.2 GB, `llm.gguf` 5.4 GB) give way to the pack. Each becomes its GGUF header followed by a sparse hole
+     * to the same length (HexAnima's own stub idea): the engine still reads the headers it starts from, the catalogue's
+     * size and completeness checks still pass, and 8.6 GB are freed. ⚠ Only MOSS-Image SFT, never the test-only 4-step
+     * entry. A slimmed model refuses to launch off the route ([BackendProcess]); a fresh download restores it.
+     */
+    fun slimMoss(model: File) {
+        if (model.name != MOSS_ID || mossPack(model) == null || mossSlimmed(model)) return
+        for (name in listOf("dit.gguf", "llm.gguf")) {
+            val f = File(model, name)
+            val len = f.length()
+            val head = f.inputStream().use { s -> val b = ByteArray(minOf(len, 64L shl 20).toInt()); var n = 0; while (n < b.size) { val r = s.read(b, n, b.size - n); if (r < 0) break; n += r }; b.copyOf(n) }
+            val start = GgufHeader.dataStart(head) ?: throw IOException("$name: no GGUF header")
+            val tmp = File(model, "$name.stub")
+            java.io.RandomAccessFile(tmp, "rw").use { r -> r.setLength(0); r.write(head, 0, start.toInt()); r.setLength(len) }
+            if (!tmp.renameTo(f)) { tmp.delete(); throw IOException("$name: cannot replace") }
+        }
+        File(model, "$MOSS_PACK/.originals-removed").writeText("dit.gguf llm.gguf\n")
+        Log.i(TAG, "${model.name}: originals replaced by header stubs, the pack is the model now")
+    }
+
+    /** `mossconv`'s output, 12.2 GB (measured on the S25), the decoder context, and 0.5 GB to spare. */
+    const val MOSS_PACK_ROOM = 12_800_000_000L
+
+    /** ⭐ Not enough storage for the route's own files: said, and the switch stays on ([BackendProcess]). */
+    class NoRoom(message: String) : IOException(message)
+
+    fun mossPack(model: File): File? = File(model, MOSS_PACK).takeIf { File(it, "mossconv.ok").isFile }
+
+    /**
+     * ⭐ Makes the MOSS pack once (`mossconv`, 2-6 min, ~12.2 GB written, measured 7.6 min on the PC through WSL): the two
+     * lodestones files and the decoder context first. ⚠ Blocking.
+     */
+    /**
+     * ⭐ MOSS's QNN decoder context is a v69 build: only an SM8450 / SM8475 fetches and runs it. ⚠ Round 2 (the S25,
+     * 2026-12-14): the v69 context ran on a v79 HTP without an error and returned zeros, a flat grey picture; elsewhere
+     * the engine decodes the latent itself (as [animaVaeFor] does for Anima's).
+     */
+    fun mossVaeOn(caps: DeviceProbe.Caps): Boolean = chip(caps)
+
+    fun prepareMoss(context: Context, model: File, caps: DeviceProbe.Caps = DeviceProbe.caps(), onLine: (String) -> Unit = {}): File {
+        mossPack(model)?.let { return it }
+        // ⚠ Round 2: the originals stay (the user's rule), so the pack needs its own room: said before minutes of work.
+        val free = runCatching { android.os.StatFs(model.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
+        if (free < MOSS_PACK_ROOM) throw NoRoom(
+            "MOSS on the 8 Gen 1 NPU first makes a 12.2 GB copy of the model: free %.1f GB more and press Run again"
+                .format(java.util.Locale.ROOT, (MOSS_PACK_ROOM - free) / 1e9),
+        )
+        for (f in MOSS_EXTRA + listOfNotNull(MOSS_VAE.takeIf { mossVaeOn(caps) })) {
+            val dest = if (f === MOSS_VAE) mossVae(context) else File(model, f.file)
+            if (dest.length() == f.bytes) continue
+            val part = File(dest.path + ".part")
+            UpscalerCatalog.download(Prefs.apply(f.url), part, f.bytes, {}, { false })
+            if (part.length() != f.bytes || !part.renameTo(dest)) {
+                part.delete()
+                throw IOException("${f.file}: download incomplete")
+            }
+        }
+        val out = File(model, MOSS_PACK).apply { deleteRecursively(); mkdirs() }
+        val lines = mutableListOf<String>()
+        val p = ProcessBuilder(LINKER, bin(context, "mossconv").absolutePath, "convert", model.absolutePath, out.absolutePath)
+            .redirectErrorStream(true).start()
+        p.inputStream.bufferedReader().forEachLine { l -> lines += l; if (lines.size > 40) lines.removeAt(0); onLine(l) }
+        val rc = p.waitFor()
+        if (rc != 0 || mossPack(model) == null) {
+            out.deleteRecursively()
+            throw IOException("mossconv failed (exit $rc): ${lines.takeLast(3).joinToString(" / ")}")
+        }
+        Log.i(TAG, "converted ${model.name} into ${out.name}")
+        return out
+    }
+
+    /** ⭐ Every runner the asset holds: an unpack missing one (an older sideloaded build) is fetched again. */
+    val RUNNERS = listOf("animad", "megarun", "animaconv", "mossrun", "lorafold", "mossconv", "vaerun", "vaetile")
+
+    // ⚠ Round 2 (the S25, 2026-12-14): a Round 1 sideload stamped with [URL] had no `vaerun`, so the NPU decoder was never
+    // offered and the CPU decoded with no word why. Every runner is checked, not just `animad`.
+    fun isInstalled(context: Context): Boolean =
+        runCatching { stamp(context).readText().trim() }.getOrNull() == URL &&
+            RUNNERS.all { bin(context, it).isFile } && taeFile(context).length() == TAEW21.bytes
+
+    fun taeFile(context: Context): File = File(dir(context), TAEW21.file)
+
+    private val installLock = Any()
+
+    /** ⚠ Blocking. The asset (~1 MB) and TAEHV (22.6 MB), each through a `.part`, length- and hash-checked. */
+    fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit = {}, isCancelled: () -> Boolean = { false }) =
+        synchronized(installLock) {
+            if (isInstalled(context)) return@synchronized
+            if (BYTES <= 0) throw IOException("$LABEL: this build names no release asset")
+            val d = dir(context).apply { mkdirs() }
+            val zip = File(d, "hexanima.zip.part")
+            UpscalerCatalog.download(Prefs.apply(URL), zip, BYTES, onProgress, isCancelled)
+            if (zip.length() != BYTES || sha256(zip) != SHA256) {
+                val got = zip.length()
+                zip.delete()
+                throw IOException("$LABEL: downloaded $got bytes that are not the release's ($BYTES)")
+            }
+            installFrom(context, zip)
+            val tae = taeFile(context)
+            if (tae.length() != TAEW21.bytes) {
+                val part = File(tae.path + ".part")
+                UpscalerCatalog.download(Prefs.apply(TAEW21.url), part, TAEW21.bytes, onProgress, isCancelled)
+                if (part.length() != TAEW21.bytes || !part.renameTo(tae)) {
+                    part.delete()
+                    throw IOException("${TAEW21.file}: download incomplete")
+                }
+            }
+        }
+
+    /**
+     * ⭐ Unpacks an asset (downloaded, or pushed by the harness's `hexanima_sideload` before the release exists) into
+     * [dir], replacing the old one only once the new one is whole.
+     */
+    fun installFrom(context: Context, zip: File) = synchronized(installLock) {
+        val d = dir(context)
+        val tmp = File(d, "unpack.tmp").apply { deleteRecursively(); mkdirs() }
+        ZipInputStream(zip.inputStream().buffered()).use { zin ->
+            while (true) {
+                val e = zin.nextEntry ?: break
+                val name = e.name.removePrefix("./")
+                if (e.isDirectory || name.contains("..")) continue
+                val out = File(tmp, name).apply { parentFile?.mkdirs() }
+                out.outputStream().use { zin.copyTo(it) }
+            }
+        }
+        if (!File(tmp, "bin/libanimad.so").isFile) throw IOException("$LABEL: ${zip.name} holds no runners")
+        for (sub in listOf("bin", "dsp")) File(d, sub).deleteRecursively()
+        for (sub in listOf("bin", "dsp")) File(tmp, sub).takeIf { it.exists() }?.renameTo(File(d, sub))
+        tmp.deleteRecursively()
+        zip.delete()
+        stamp(context).writeText(URL)
+        Log.i(TAG, "installed $LABEL into $d")
+    }
+
+    /**
+     * ⭐ The engine's environment for MOSS on the route (engine `dit/110`): `mossrun` on the pack, `lorafold` for a
+     * person's LoRA, and the decoder context through `vaetile` on the QNN runtime this phone already has.
+     */
+    fun mossEnv(context: Context, model: File, pack: File, caps: DeviceProbe.Caps = DeviceProbe.caps()): Map<String, String> {
+        val work = File(context.cacheDir, "hexanima-moss").apply { mkdirs() }
+        val runtime = BackendProcess.runtimeDir(context)
+        return buildMap {
+            put("NM_MOSS_EXTERN", bin(context, "mossrun").absolutePath)
+            put("NM_MOSS_LINKER", LINKER)
+            put("NM_MOSS_PACK", pack.absolutePath)
+            put("NM_MOSS_WORK", work.absolutePath)
+            put("NM_MOSS_LD", listOf(runtime.absolutePath, "/system/lib64", "/vendor/lib64").joinToString(":"))
+            put(
+                "NM_MOSS_ADSP",
+                listOf(skelDir(context, "moss", caps).absolutePath, runtime.absolutePath, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/dsp")
+                    .joinToString(";"),
+            )
+            put("NM_MOSS_LORAFOLD", bin(context, "lorafold").absolutePath)
+            put("NM_MOSS_OWN_LORA", ModelCatalog.byId(model.name)?.ownLora ?: ModelCatalog.MOSS_SFT_LORA)
+            // ⚠ One runner on the DSP at a time (design §4f): mossrun stops before vaetile decodes; it reloads next render.
+            put("NM_MOSS_VAE_EXCLUSIVE", "1")
+            mossVae(context).takeIf { mossVaeOn(caps) && it.length() == MOSS_VAE.bytes && bin(context, "vaetile").isFile }?.let {
+                put("NM_MOSS_VAETILE", bin(context, "vaetile").absolutePath)
+                put("NM_MOSS_VAE_CTX", it.absolutePath)
+                put("NM_MOSS_QNN_DIR", runtime.absolutePath)
+            }
+            put("NM_DIT_BACKEND", BlankDiagnosis.CPU_ALL)
+        }
+    }
+
+    /** The model folder's converted tiles, or null when they are not all there. */
+    fun animaTiles(model: File): File? {
+        val t = File(model, ANIMA_TILES)
+        val n = (0 until 40).count { File(t, "blk%02d.bin".format(it)).isFile }
+        return t.takeIf { File(it, "small.bin").isFile && (n == 28 || n == 40) && File(it, ".done").isFile }
+    }
+
+    /**
+     * ⭐ Makes the tiles once (`animaconv`, ~20 s for 28 blocks on their 12T Pro): from the import's `dit.safetensors`
+     * when it has one (BF16/F16/F32), else the model's `dit.gguf` (Q8_0 maps onto the tiles exactly). ⚠ Blocking.
+     * Needs 2.6 GB (2B) or 3.6 GB (2.9B) free.
+     */
+    fun prepareAnima(context: Context, model: File, onLine: (String) -> Unit = {}): File {
+        animaTiles(model)?.let { return it }
+        val src = listOf("dit.safetensors", "dit.gguf").map { File(model, it) }.firstOrNull { it.isFile }
+            ?: throw IOException("no dit.gguf or dit.safetensors in ${model.name}")
+        val out = File(model, ANIMA_TILES).apply { deleteRecursively(); mkdirs() }
+        val stub = File(out, "stub.part")
+        val lines = mutableListOf<String>()
+        val p = ProcessBuilder(LINKER, bin(context, "animaconv").absolutePath, "convert", src.absolutePath, out.absolutePath, stub.absolutePath)
+            .redirectErrorStream(true).start()
+        p.inputStream.bufferedReader().forEachLine { l -> lines += l; if (lines.size > 40) lines.removeAt(0); onLine(l) }
+        val rc = p.waitFor()
+        stub.delete()
+        if (rc != 0 || lines.lastOrNull()?.trim() != "done") {
+            out.deleteRecursively()
+            throw IOException("animaconv failed (exit $rc): ${lines.takeLast(3).joinToString(" / ")}")
+        }
+        File(out, ".done").writeText(src.name)
+        Log.i(TAG, "converted ${model.name}/${src.name} into ${out.name}")
+        return out
+    }
+
+    /**
+     * ⭐ The engine's environment for the route (`dit/109`): `animad` through the linker, its tiles, the DSP search path
+     * with the Anima skel first, the low-memory streaming mode HexAnima 1.8.3 always sets, and the text encoder and the
+     * tiny decoder on the CPU, so no HTP session of ours opens beside `megarun`'s.
+     */
+    fun animaEnv(context: Context, model: File, tiles: File, caps: DeviceProbe.Caps = DeviceProbe.caps()): Map<String, String> {
+        val work = File(context.cacheDir, "hexanima").apply { mkdirs() }
+        val skel = skelDir(context, "anima", caps)
+        return buildMap {
+            put("NM_ANIMA_EXTERN", bin(context, "animad").absolutePath)
+            put("NM_ANIMA_LINKER", LINKER)
+            put("NM_ANIMA_SMALL", File(tiles, "small.bin").absolutePath)
+            put("NM_ANIMA_WORK", work.absolutePath)
+            put("NM_ANIMA_LD", "/system/lib64:/vendor/lib64")
+            put("NM_ANIMA_ADSP", listOf(skel.absolutePath, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/dsp").joinToString(";"))
+            put("NM_ANIMA_LORA", File(work, "lora.txt").also { loraFile = it; if (!it.isFile) it.writeText("") }.absolutePath)
+            put("ANIMAD_HOME", work.absolutePath)
+            put("ANIMAD_HMXDIR", tiles.absolutePath)
+            put("ANIMAD_BIN", File(dir(context), "bin").absolutePath)
+            put("ANIMAD_LINKER", LINKER)
+            put("ANIMAD_NOMLOCK", "1")
+            put("ANIMAD_ECHO", "1")
+            put("ANIMA_NOPREVIEW", "1")
+            put("MEGA_STREAM", "1")
+            put("MEGA_LORA_CACHE", File(work, "lcache").absolutePath)
+            put("NM_DIT_BACKEND", BlankDiagnosis.CPU_ALL)
+            taeFile(context).takeIf { it.length() == TAEW21.bytes }?.let { put("NM_DIT_TAESD", it.absolutePath) }
+            // ⭐ The decoder on the NPU (`dit/112`): the context, `vaerun`, and the QNN runtime this phone already has.
+            // An engine without 112 ignores these and decodes on the CPU.
+            animaVae(context, caps)?.takeIf { !animaVaeOff && bin(context, "vaerun").isFile }?.let {
+                put("NM_ANIMA_VAERUN", bin(context, "vaerun").absolutePath)
+                put("NM_ANIMA_VAE_CTX", it.absolutePath)
+                put("NM_ANIMA_QNN_DIR", BackendProcess.runtimeDir(context).absolutePath)
+            }
+        }
+    }
+
+    /**
+     * ⭐ The render's DiT LoRAs for `megarun`'s fold (`MEGA_LORA`, "file*strength|..."), written where `dit/109` reads
+     * it before each call: a changed list restarts `animad`, which folds the new set once and caches it.
+     */
+    fun writeLoras(loras: List<Pair<File, Float>>) {
+        val f = loraFile ?: return
+        f.parentFile?.mkdirs()
+        f.writeText(loras.joinToString("|") { (lf, s) -> "${lf.absolutePath}*$s" })
+    }
+
+    /** Where [animaEnv] told the engine to read the LoRA list; set at launch. */
+    @Volatile
+    private var loraFile: File? = null
+
+    /** The runners' logs (`animad.log`, `mossrun`'s), last lines of each, for the error report and the harness. */
+    fun runnerLogs(context: Context, lines: Int = 40): List<String> =
+        listOf("hexanima", "hexanima-moss").flatMap { d ->
+            File(context.cacheDir, d).listFiles().orEmpty().filter { it.name.endsWith(".log") }.sortedBy { it.name }.flatMap { f ->
+                runCatching { f.readLines().takeLast(lines).map { "[${f.name}] $it" } }.getOrDefault(emptyList())
+            }
+        }
+
+    private fun sha256(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+}

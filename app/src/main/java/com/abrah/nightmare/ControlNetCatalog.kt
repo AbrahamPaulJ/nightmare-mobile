@@ -15,8 +15,9 @@ import java.io.IOException
  * VTCM (8 Gen 1 / 8+ Gen 1 — built 2026-10-09 after an 8 Gen 1 user's `_min` canny failed
  * to load), `min` a v68 one with 2 MB VTCM for the rest below v73 (888). A type with no build for
  * this phone's tier is offered as "not available for this chip" — never a
- * download that fails at load. ⚠⚠ Both are QAIRT 2.49 contexts: they need fp16
- * on the NPU, which 8s Gen 4 (SM8735) lacks.
+ * download that fails at load. ⚠⚠ All are QAIRT 2.49 contexts: they need fp16
+ * on the NPU, which the 8s Gen 4 (SM8735) and 8s Gen 3 (SM8635) lack, so those two get
+ * no ControlNet at all ([DeviceProbe.NO_FP16_SOCS], GitHub #168).
  *
  * Installed = the file is there AND its size is the size of THIS tier's build,
  * so a file from another source (AI Hub's v79-only canny, found on the dev phone)
@@ -122,6 +123,11 @@ object ControlNetCatalog {
         val e = entry(id) ?: return null
         // ⚠ A known chip with no Skel here (an 8 Elite Gen 6) runs no context at all.
         if (caps.known && !caps.staged) return null
+        // ⚠⚠ GitHub #168: every build below is a QAIRT 2.49+ context, stamped as needing fp16, which an 8s Gen 4 / 8s Gen 3
+        // ([DeviceProbe.NO_FP16_SOCS], v73 by arch) refuses at load AFTER a 370 MB download. Offer none: every row, picker and
+        // install derives from this function, so the phone says "not built for this chip" instead. The 2.28 builds that would
+        // load there are not made yet (`docs/DEVICES.md` §5); when they are, return THEM here rather than dropping the gate.
+        if (caps.noNpuFp16) return null
         if (e.byArch.isNotEmpty()) {
             // ⚠ An UNKNOWN chip is offered the v79 build — the arch most SDXL Swap phones have.
             val arch = if (caps.known) caps.arch else 79

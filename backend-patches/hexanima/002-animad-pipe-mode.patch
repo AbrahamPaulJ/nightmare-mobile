@@ -1,0 +1,84 @@
+diff --git a/phone/animad.cpp b/phone/animad.cpp
+index e258252..83b6d88 100644
+--- a/phone/animad.cpp
++++ b/phone/animad.cpp
+@@ -265,6 +265,11 @@ static Chain spawn(const std::string& ph, int first, int count, const std::strin
+ }
+ // helper executables: ./name in the work dir (root setup) or $ANIMAD_BIN/libname.so (the app ships them as native libs, the only place an app may exec from)
+ static std::string binpath(const char* n) { const char* d = getenv("ANIMAD_BIN"); return d ? std::string(d) + "/lib" + n + ".so" : std::string("./") + n; }
++// ANIMAD_LINKER=/system/bin/linker64 (Nightmare): the helpers live in app data, where Android forbids exec(); the system linker runs them
++static void exec_helper(const std::string& path, const char* a0, const char* a1, const char* a2, const char* a3) {
++    if (const char* lk = getenv("ANIMAD_LINKER")) execl(lk, lk, path.c_str(), a1, a2, a3, (char*)nullptr);
++    else execl(path.c_str(), a0, a1, a2, a3, (char*)nullptr);
++}
+ static Chain spawn_mega(const std::string& ph, int first, int count, const std::string& hd = "hmx") {   // HMX block runner (hexagon/mega): all 28 blocks in one process, fp16 weights from ph/hmx
+     int pin[2], pout[2];
+     if (pipe(pin) || pipe(pout)) die("pipe");
+@@ -275,7 +280,7 @@ static Chain spawn_mega(const std::string& ph, int first, int count, const std::
+         if (chdir(ph.c_str())) _exit(127);
+         if (!getenv("ANIMAD_BIN")) { setenv("LD_LIBRARY_PATH", ".", 1); setenv("ADSP_LIBRARY_PATH", ".", 1); }   /* app: inherited, they point at the native lib dir */
+         std::string a = std::to_string(first), b = std::to_string(count);
+-        execl(binpath("megarun").c_str(), "megarun", hd.c_str(), a.c_str(), b.c_str(), (char*)nullptr);
++        exec_helper(binpath("megarun"), "megarun", hd.c_str(), a.c_str(), b.c_str());
+         _exit(127);
+     }
+     close(pin[0]); close(pout[1]);
+@@ -318,7 +323,7 @@ static std::string waitline(Chain& c, const char* a, const char* b) {
+     char line[4096];
+     while (fgets(line, sizeof line, c.out)) {
+         if (!strncmp(line, a, strlen(a)) || (b && !strncmp(line, b, strlen(b)))) return line;
+-        if (strstr(line, "ERROR") || strstr(line, "failed")) fprintf(stderr, "chainrun: %s", line);
++        if (strstr(line, "ERROR") || strstr(line, "failed") || getenv("ANIMAD_ECHO")) fprintf(stderr, "chainrun: %s", line);   // Nightmare: ANIMAD_ECHO = every worker line (a linker error says neither)
+     }
+     die("chainrun exited");
+     return "";
+@@ -326,6 +331,7 @@ static std::string waitline(Chain& c, const char* a, const char* b) {
+ 
+ int main(int argc, char** argv) {
+     if (argc < 3) die("usage: animad SMALL.bin DIR [STEPS|--adapter N] [PH]");
++    const bool pipe_mode = !strcmp(argv[2], "--pipe");   // Nightmare: animad SMALL.bin --pipe: one DiT call per stdin line (see the loop at the end)
+     bool serve = !strcmp(argv[2], "--serve");  // animad SMALL.bin --serve ROOT: keeps everything loaded, handles ROOT/r*/ request dirs (file "start" holds the step count)
+     std::string dir = argv[2];
+     double t0 = now();
+@@ -340,6 +346,7 @@ int main(int argc, char** argv) {
+     int steps = (argc > 3 && !test) ? atoi(argv[3]) : 4;
+     std::string ph = (argc > 4 && !test && !serve) ? argv[4] : getenv("ANIMAD_HOME") ? getenv("ANIMAD_HOME") : "/data/local/tmp/anima";   // ANIMAD_HOME: the app keeps its files elsewhere
+     if (serve) { dir = argc > 3 ? argv[3] : "/data/local/tmp/anima/req"; steps = 4; }
++    if (pipe_mode) steps = 1;
+     if (test && argc > 4) steps = atoi(argv[4]);
+     std::vector<Chain> ch, vae, te;
+     bool hmx = false;
+@@ -347,7 +354,8 @@ int main(int argc, char** argv) {
+     if (!test) {
+         // q4/blk0..6.bin = the 28 blocks as 7 merged groups of 4 (12% faster than 28 single-block contexts); fall back to blk0..27.bin
+         const char* he = getenv("ANIMAD_HMXDIR"); std::string hd = he ? he : "hmx";   // 2.9B: hmx29 (40 blocks)
+-        int nblk = 0; while (!access((ph + "/" + hd + (nblk < 10 ? "/blk0" : "/blk") + std::to_string(nblk) + ".bin").c_str(), F_OK)) nblk++;
++        const std::string hdp = hd[0] == '/' ? hd : ph + "/" + hd;   // Nightmare: an absolute ANIMAD_HMXDIR (the model's own folder)
++        int nblk = 0; while (!access((hdp + (nblk < 10 ? "/blk0" : "/blk") + std::to_string(nblk) + ".bin").c_str(), F_OK)) nblk++;
+         hmx = nblk >= 28 && !access(binpath("megarun").c_str(), F_OK) && !getenv("ANIMAD_NOHMX");
+         bool grp = !access((ph + "/q4/blk6.bin").c_str(), F_OK) && !getenv("ANIMAD_NOGROUPS");
+         if (hmx) {   // ANIMAD_HMXG="9,9,10" = blocks per megarun process (big token counts need a bigger activation buffer per process, so fewer weight buffers fit)
+@@ -598,7 +606,22 @@ int main(int argc, char** argv) {
+         writefile(vd + "/vae_out.bin.done", "", 0);
+     }
+     };
+-    if (serve) {
++    if (pipe_mode) {
++        // Nightmare's engine hook (backend-patches/dit/109): stdin "dit DIR" with DIR/{x_0.bin,x_0.shape,t_0.bin,ctx_0.bin,ids_0.bin,w_0.bin,ready_0}
++        // (the files of the sd.cpp hook, one call each), stdout "done <ms>" once DIR/out_0.bin is written. Positive and negative CFG calls are
++        // independent: the LLM adapter is cached by a hash of its inputs. A failure exits (die), which the hook reads as end of file.
++        printf("ready\n"); fflush(stdout);
++        char line[8192];
++        while (fgets(line, sizeof line, stdin)) {
++            if (!strncmp(line, "quit", 4)) break;
++            char rd[4096];
++            if (sscanf(line, "dit %4095s", rd) != 1) { printf("error bad request\n"); fflush(stdout); continue; }
++            unlink((std::string(rd) + "/out_0.bin").c_str()); unlink((std::string(rd) + "/out_0.bin.done").c_str());
++            double tc = now();
++            handle(rd, 1, "", 1, "");
++            printf("done %.1f\n", (now() - tc) * 1e3); fflush(stdout);
++        }
++    } else if (serve) {
+         mkdir(dir.c_str(), 0777);
+         fprintf(stderr, "animad: serving %s\n", dir.c_str());
+         for (;;) {
