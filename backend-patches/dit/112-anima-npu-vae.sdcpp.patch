@@ -1,0 +1,350 @@
+diff --git a/src/model/vae/anima_npu_vae.hpp b/src/model/vae/anima_npu_vae.hpp
+new file mode 100644
+index 0000000..e9bcbe6
+--- /dev/null
++++ b/src/model/vae/anima_npu_vae.hpp
+@@ -0,0 +1,309 @@
++#ifndef __SD_MODEL_VAE_ANIMA_NPU_VAE_HPP__
++#define __SD_MODEL_VAE_ANIMA_NPU_VAE_HPP__
++
++// Nightmare (backend-patches/dit/112): Anima's tiny decoder (TAEHV taew2_1) on the NPU through a QNN context, HexAnima's
++// own decoder path (github.com/ayanoby/hexanima, MIT: export/export_vae.py, chainrun/vaerun.cpp, and the tiling of
++// phone/animad.cpp:546-599, ported here). Inert unless NM_ANIMA_VAERUN, NM_ANIMA_VAE_CTX and NM_ANIMA_QNN_DIR are all set.
++// Then a still-image TAEHV decode of a 16-channel latent skips the ggml graph (and this engine's own VAE tiling): a
++// resident child `vaerun` runs the context, which decodes ONE 64x96 latent (512x768 px); other sizes go through
++// overlapping 64x96 tiles (a latent smaller than a tile is mirror-padded and the result cropped), blended with linear
++// ramps, as animad does. Any failure logs why and returns false, and the caller decodes on the CPU as before; after a
++// failure the NPU decoder stays off for this process.
++// Environment (set by the app, nightmare-mobile docs/HEXANIMA-V69.md §11):
++//   NM_ANIMA_VAERUN    vaerun (an executable in app data, run through NM_ANIMA_LINKER, as Android forbids exec there)
++//   NM_ANIMA_VAE_CTX   the context binary (anima_vae_v69.bin; a v79 build for tests on an S25)
++//   NM_ANIMA_QNN_DIR   the QNN runtime dir: libQnnHtp.so, libQnnSystem.so and this chip's stub and skel
++//   NM_ANIMA_WORK      scratch dir (tile files, vaerun.log)         NM_ANIMA_LINKER  /system/bin/linker64 (unset on a PC)
++//   NM_ANIMA_LD / NM_ANIMA_ADSP   appended after the QNN dir to the child's LD_LIBRARY_PATH / ADSP_LIBRARY_PATH
++//   NM_ANIMA_VAE_TIMEOUT   seconds one tile may take (default 60; a DSP restart hangs calls, so the watchdog kills)
++
++#include <fcntl.h>
++#include <poll.h>
++#include <signal.h>
++#include <sys/stat.h>
++#include <sys/types.h>
++#include <sys/wait.h>
++#include <unistd.h>
++
++#include <algorithm>
++#include <cerrno>
++#include <chrono>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <mutex>
++#include <string>
++#include <vector>
++
++extern char** environ;
++
++namespace AnimaNpuVae {
++
++    constexpr int TW = 64, TH = 96, CH = 16, OV = 16;  // the context's latent tile (W x H), channels, tile overlap
++
++    inline const char* env(const char* k) {
++        const char* v = getenv(k);
++        return v && *v ? v : nullptr;
++    }
++
++    inline bool configured() { return env("NM_ANIMA_VAERUN") && env("NM_ANIMA_VAE_CTX") && env("NM_ANIMA_QNN_DIR"); }
++
++    struct Child {
++        pid_t pid = -1;
++        int to = -1, from = -1;
++        std::string pending, log;
++        bool failed = false;  // once true, the CPU decodes for the rest of this process
++    };
++    inline Child& child() {
++        static Child c;
++        return c;
++    }
++    inline std::mutex& lock() {
++        static std::mutex m;
++        return m;
++    }
++
++    inline void kill_child() {
++        Child& c = child();
++        if (c.pid > 0) {
++            if (c.to >= 0) {
++                const char q[] = "quit\n";
++                (void)!write(c.to, q, sizeof q - 1);
++            }
++            for (int i = 0; i < 20 && c.pid > 0; i++) {
++                if (waitpid(c.pid, nullptr, WNOHANG) == c.pid) c.pid = -1;
++                else usleep(50000);
++            }
++            if (c.pid > 0) {
++                kill(c.pid, SIGKILL);
++                waitpid(c.pid, nullptr, 0);
++            }
++        }
++        if (c.to >= 0) close(c.to);
++        if (c.from >= 0) close(c.from);
++        c.pid = -1;
++        c.to = c.from = -1;
++        c.pending.clear();
++    }
++
++    // One line from vaerun's stdout, or "" on end of file / timeout.
++    inline std::string read_line(int timeout_ms) {
++        Child& c = child();
++        auto t0  = std::chrono::steady_clock::now();
++        for (;;) {
++            size_t nl = c.pending.find('\n');
++            if (nl != std::string::npos) {
++                std::string line = c.pending.substr(0, nl);
++                c.pending.erase(0, nl + 1);
++                return line;
++            }
++            auto el = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
++            if (el >= timeout_ms) return "";
++            pollfd p = {c.from, POLLIN, 0};
++            int r    = poll(&p, 1, (int)std::min<int64_t>(1000, timeout_ms - el));
++            if (r < 0 && errno == EINTR) continue;
++            if (r == 0) continue;
++            char buf[256];
++            ssize_t n = read(c.from, buf, sizeof buf);
++            if (n <= 0) return "";
++            c.pending.append(buf, (size_t)n);
++        }
++    }
++
++    inline bool start(std::string& why) {
++        Child& c = child();
++        if (c.pid > 0 && waitpid(c.pid, nullptr, WNOHANG) == 0) return true;
++        kill_child();
++        const std::string qnn = env("NM_ANIMA_QNN_DIR");
++        const char* work      = env("NM_ANIMA_WORK");
++        const std::string wd  = work ? work : "/data/local/tmp";
++        mkdir(wd.c_str(), 0700);
++        c.log = wd + "/vaerun.log";
++        // everything the child needs is built BEFORE fork (this process has threads)
++        std::vector<std::string> envs;
++        for (char** e = environ; e && *e; e++) {
++            if (!strncmp(*e, "LD_LIBRARY_PATH=", 16) || !strncmp(*e, "ADSP_LIBRARY_PATH=", 18)) continue;
++            envs.push_back(*e);
++        }
++        const char* ld   = env("NM_ANIMA_LD");
++        const char* adsp = env("NM_ANIMA_ADSP");
++        envs.push_back("LD_LIBRARY_PATH=" + qnn + (ld ? std::string(":") + ld : ""));
++        envs.push_back("ADSP_LIBRARY_PATH=" + qnn + (adsp ? std::string(";") + adsp : ""));
++        std::vector<char*> envp;
++        for (auto& e : envs) envp.push_back(const_cast<char*>(e.c_str()));
++        envp.push_back(nullptr);
++        const std::string htp = qnn + "/libQnnHtp.so", sys = qnn + "/libQnnSystem.so";
++        const char* lk  = env("NM_ANIMA_LINKER");
++        const char* exe = env("NM_ANIMA_VAERUN");
++        const char* ctx = env("NM_ANIMA_VAE_CTX");
++        std::vector<const char*> argv;
++        if (lk) argv = {lk, exe, htp.c_str(), sys.c_str(), ctx, nullptr};
++        else argv = {exe, htp.c_str(), sys.c_str(), ctx, nullptr};
++        int pin[2], pout[2];
++        if (pipe(pin)) { why = "pipe"; return false; }
++        if (pipe(pout)) { close(pin[0]); close(pin[1]); why = "pipe"; return false; }
++        pid_t pid = fork();
++        if (pid == 0) {
++            dup2(pin[0], 0);
++            dup2(pout[1], 1);
++            int lf = open(c.log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
++            if (lf >= 0) dup2(lf, 2);
++            for (int fd = 3; fd < 1024; fd++) close(fd);
++            if (chdir(wd.c_str()) != 0) _exit(126);
++            execve(argv[0], const_cast<char* const*>(argv.data()), envp.data());
++            _exit(127);
++        }
++        close(pin[0]);
++        close(pout[1]);
++        if (pid < 0) {
++            close(pin[1]);
++            close(pout[0]);
++            why = "fork";
++            return false;
++        }
++        c.pid  = pid;
++        c.to   = pin[1];
++        c.from = pout[0];
++        signal(SIGPIPE, SIG_IGN);
++        int64_t t0       = ggml_time_ms();
++        std::string line = read_line(120000);
++        if (line.rfind("ready", 0) != 0) {
++            why = "vaerun did not start (" + line + "); its log: " + c.log;
++            kill_child();
++            return false;
++        }
++        LOG_INFO("anima npu vae: vaerun ready in %.1fs (%s)", (ggml_time_ms() - t0) / 1000.0, ctx);
++        return true;
++    }
++
++    inline bool write_file(const std::string& p, const float* d, size_t n) {
++        FILE* f = fopen(p.c_str(), "wb");
++        if (!f) return false;
++        bool ok = fwrite(d, 4, n, f) == n;
++        return fclose(f) == 0 && ok;
++    }
++    inline bool read_file(const std::string& p, std::vector<float>& v, size_t n) {
++        v.assign(n, 0.f);
++        FILE* f = fopen(p.c_str(), "rb");
++        if (!f) return false;
++        bool ok = fread(v.data(), 4, n, f) == n;
++        fclose(f);
++        return ok;
++    }
++
++    // One 64x96 tile: tz [16][96][64] -> out [3][768][512].
++    inline bool run_tile(const std::vector<float>& tz, std::vector<float>& out, std::string& why) {
++        Child& c              = child();
++        const char* work      = env("NM_ANIMA_WORK");
++        const std::string wd  = work ? work : "/data/local/tmp";
++        const std::string fi  = wd + "/vae_tz.bin", fo = wd + "/vae_tout.bin";
++        unlink(fo.c_str());
++        if (!write_file(fi, tz.data(), tz.size())) { why = "cannot write " + fi; return false; }
++        std::string cmd = "run " + fi + " " + fo + "\n";
++        if (write(c.to, cmd.c_str(), cmd.size()) != (ssize_t)cmd.size()) { why = "vaerun is gone"; return false; }
++        const char* t = env("NM_ANIMA_VAE_TIMEOUT");
++        std::string r = read_line((t ? std::max(5, atoi(t)) : 60) * 1000);
++        if (r.rfind("done", 0) != 0) {
++            why = r.empty() ? "vaerun went silent or died" : "vaerun: " + r;
++            return false;
++        }
++        if (!read_file(fo, out, (size_t)3 * TH * 8 * TW * 8)) { why = "its output " + fo + " is short"; return false; }
++        return true;
++    }
++
++    // z = [16][Hl][Wl] (W fastest), as the ggml graph takes it -> rgb [3][8Hl][8Wl], what the graph returns.
++    inline bool decode(const float* z0, int Wl, int Hl, std::vector<float>& rgb, std::string& why) {
++        const int Wq = std::max(Wl, TW), Hq = std::max(Hl, TH);
++        std::vector<float> zpad;
++        const float* z = z0;
++        if (Wq != Wl || Hq != Hl) {
++            zpad.assign((size_t)CH * Hq * Wq, 0.f);
++            auto mir = [](int i, int L) { if (i >= L) i = 2 * L - 2 - i; return std::min(std::max(i, 0), L - 1); };
++            for (int c = 0; c < CH; c++)
++                for (int y = 0; y < Hq; y++)
++                    for (int x = 0; x < Wq; x++) zpad[((size_t)c * Hq + y) * Wq + x] = z0[((size_t)c * Hl + mir(y, Hl)) * Wl + mir(x, Wl)];
++            z = zpad.data();
++        }
++        auto starts = [](int L, int T) {
++            if (L == T) return std::vector<int>{0};
++            int n = std::max(2, (L - OV + (T - OV) - 1) / (T - OV));
++            std::vector<int> s;
++            for (int i = 0; i < n; i++) s.push_back((int)lround((double)i * (L - T) / (n - 1)));
++            return s;
++        };
++        std::vector<int> xs = starts(Wq, TW), ys = starts(Hq, TH);
++        const int Wp = Wq * 8, Hp = Hq * 8, PW = TW * 8, PH = TH * 8;
++        std::vector<float> acc((size_t)3 * Hp * Wp, 0.f), wsum((size_t)Hp * Wp, 0.f), tz((size_t)CH * TH * TW), o;
++        auto ramp = [](int p, int len, int lo, int hi) {
++            float w = 1.f;
++            if (lo > 0 && p < lo) w = std::min(w, (p + 1.f) / (lo + 1.f));
++            if (hi > 0 && p >= len - hi) w = std::min(w, (len - p) / (hi + 1.f));
++            return w;
++        };
++        for (size_t iy = 0; iy < ys.size(); iy++)
++            for (size_t ix = 0; ix < xs.size(); ix++) {
++                const int y0 = ys[iy], x0 = xs[ix];
++                for (int c = 0; c < CH; c++)
++                    for (int y = 0; y < TH; y++) memcpy(&tz[((size_t)c * TH + y) * TW], &z[((size_t)c * Hq + y0 + y) * Wq + x0], TW * 4);
++                if (!run_tile(tz, o, why)) return false;
++                const int ol = ix > 0 ? (xs[ix - 1] + TW - x0) * 8 : 0, orr = ix + 1 < xs.size() ? (x0 + TW - xs[ix + 1]) * 8 : 0;
++                const int ot = iy > 0 ? (ys[iy - 1] + TH - y0) * 8 : 0, ob = iy + 1 < ys.size() ? (y0 + TH - ys[iy + 1]) * 8 : 0;
++                for (int y = 0; y < PH; y++) {
++                    const float wy = ramp(y, PH, ot, ob);
++                    for (int x = 0; x < PW; x++) {
++                        const float w   = wy * ramp(x, PW, ol, orr);
++                        const size_t pi = (size_t)(y0 * 8 + y) * Wp + x0 * 8 + x;
++                        wsum[pi] += w;
++                        for (int c = 0; c < 3; c++) acc[(size_t)c * Hp * Wp + pi] += w * o[((size_t)c * PH + y) * PW + x];
++                    }
++                }
++            }
++        const int Wo = Wl * 8, Ho = Hl * 8;
++        rgb.assign((size_t)3 * Ho * Wo, 0.f);
++        for (int c = 0; c < 3; c++)
++            for (int y = 0; y < Ho; y++)
++                for (int x = 0; x < Wo; x++) rgb[((size_t)c * Ho + y) * Wo + x] = acc[(size_t)c * Hp * Wp + (size_t)y * Wp + x] / wsum[(size_t)y * Wp + x];
++        LOG_INFO("anima npu vae: %dx%d px in %zux%zu tiles", Wo, Ho, xs.size(), ys.size());
++        return true;
++    }
++
++    // The TAEHV runner's entry: true and [out] filled when the NPU decoded [z]; false = decode on the CPU.
++    inline bool try_decode(const sd::Tensor<float>& z, sd::Tensor<float>& out) {
++        if (!configured()) return false;
++        std::lock_guard<std::mutex> g(lock());
++        Child& c = child();
++        if (c.failed) return false;
++        const auto& s = z.shape();
++        // a still image's latent {W, H, 16[, 1...]} (channels third, every later dim 1); anything else stays on the CPU
++        bool still = s.size() >= 3 && s[2] == CH;
++        for (size_t i = 3; i < s.size(); i++) still = still && s[i] == 1;
++        if (!still) {
++            std::string d;
++            for (auto v : s) d += std::to_string((long long)v) + " ";
++            LOG_INFO("anima npu vae: latent shape [ %s] is not a still 16-channel latent, the CPU decodes", d.c_str());
++            return false;
++        }
++        const int Wl = (int)s[0], Hl = (int)s[1];
++        int64_t t0 = ggml_time_ms();
++        std::string why;
++        std::vector<float> rgb;
++        if (!start(why) || !decode(z.data(), Wl, Hl, rgb, why)) {
++            LOG_WARN("anima npu vae: failed (%s); the CPU decodes, and keeps decoding for this session", why.c_str());
++            c.failed = true;
++            kill_child();
++            return false;
++        }
++        auto shp = s;
++        shp[0] *= 8;
++        shp[1] *= 8;
++        shp[2] = 3;
++        out = sd::Tensor<float>(shp);
++        memcpy(out.data(), rgb.data(), rgb.size() * 4);
++        LOG_INFO("anima npu vae: decoded %dx%d on the NPU in %.2fs", Wl * 8, Hl * 8, (ggml_time_ms() - t0) / 1000.0);
++        return true;
++    }
++
++}  // namespace AnimaNpuVae
++
++#endif  // __SD_MODEL_VAE_ANIMA_NPU_VAE_HPP__
+diff --git a/src/model/vae/tae.hpp b/src/model/vae/tae.hpp
+index eeb51c5..7af17e3 100644
+--- a/src/model/vae/tae.hpp
++++ b/src/model/vae/tae.hpp
+@@ -7,6 +7,7 @@
+ #include "core/util.h"
+ #include "model.h"
+ #include "model/common/ggml_block.hpp"
++#include "model/vae/anima_npu_vae.hpp"
+ 
+ /*
+     ===================================    TinyAutoEncoder  ===================================
+@@ -848,6 +849,22 @@ struct TinyVideoAutoEncoder : public VAE {
+         return "taehv";
+     }
+ 
++    // nightmare 112: a still picture's decode on the NPU when the app set up Anima's QNN decoder (anima_npu_vae.hpp);
++    // previews (silent) and video stay on this runner, and any failure falls back to it.
++    sd::Tensor<float> decode(int n_threads,
++                             const sd::Tensor<float>& x,
++                             sd_tiling_params_t tiling_params,
++                             bool decode_video = false,
++                             bool circular_x   = false,
++                             bool circular_y   = false,
++                             bool silent       = false) override {
++        sd::Tensor<float> npu;
++        if (!decode_video && !silent && taehv.z_channels == AnimaNpuVae::CH && AnimaNpuVae::try_decode(x, npu)) {
++            return npu;
++        }
++        return VAE::decode(n_threads, x, tiling_params, decode_video, circular_x, circular_y, silent);
++    }
++
+     bool supports_temporal_tiling(VAETemporalDirection direction) const override {
+         return direction == VAETemporalDirection::DECODE && !sd_version_is_minimax_h3(version);
+     }
