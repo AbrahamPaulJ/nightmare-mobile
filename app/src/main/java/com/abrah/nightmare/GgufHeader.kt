@@ -206,6 +206,31 @@ object GgufHeader {
         (start + end) to alignment
     }.getOrNull()
 
+    /** ⭐ Where this GGUF's data section STARTS (the header's end, aligned), or null: the bytes a header-only stub keeps. */
+    fun dataStart(bytes: ByteArray): Long? = runCatching {
+        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until 4) if (b.get() != MAGIC[i]) return null
+        if (b.int < 2) return null
+        val tensors = b.long
+        val kvs = b.long
+        if (tensors !in 1..100_000 || kvs !in 0..100_000) return null
+        var alignment = 32
+        repeat(kvs.toInt()) {
+            val key = readString(b)
+            val type = b.int
+            if (key == "general.alignment" && type == 4) alignment = b.int else skipValue(b, type)
+        }
+        repeat(tensors.toInt()) {
+            readString(b)
+            val nDims = b.int
+            if (nDims !in 0..8) return null
+            repeat(nDims) { b.long }
+            b.int
+            b.long
+        }
+        (b.position().toLong() + alignment - 1) / alignment * alignment
+    }.getOrNull()
+
     private val completeCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Boolean>>()
 
     /**

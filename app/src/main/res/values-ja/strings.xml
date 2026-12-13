@@ -278,7 +278,7 @@
 <string name="run_flux1_few_steps">FLUX.1 dev は 20 ステップ以上用に作られています。それより少ないと、毛並みや肌、細部の仕上がりが不十分になります。</string>
 <string name="run_dit_all_cpu">この端末では %1$s を CPU で実行します。NPU ではこのモデルを実行できず、GPU ルートも対応していません。1 ステップに数分、大きな画像では 1 時間以上かかることがあります（テスターの 1024x1024・18 ステップで 96 分）。キャンバスを小さくするかステップを減らすと早く終わります。</string>
 <string name="run_dit_cpu_quant">このモデルの重みは %1$s で、NPU では実行できません。CPU で実行されるため、10 倍以上遅くなります。同じモデルの Q4_0 または Q8_0 版は NPU で実行できます。</string>
-<string name="run_v69_npu_off">このチップで NPU ルートが停止したため、設定の「Anima を NPU で実行 (HexAnima カーネル)」をオフにしました。次回の実行では GPU または CPU を使用します。</string>
+<string name="run_v69_npu_off">このチップで NPU ルートが停止したため、設定の「Anima と MOSS を NPU で実行 (HexAnima カーネル)」をオフにしました。次回の実行では GPU または CPU を使用します。</string>
 <string name="run_ref_fit_warning">参照ありの %1$s：%2$s はこのスマートフォンには大きすぎる可能性があり、失敗するかもしれません。%3$s なら収まります。それでも実行します</string>
 <string name="feature_missing_convert">この変換には %1$s が含まれていません。npuforge で %1$s にチェックを入れて再変換してください。</string>
 <string name="feature_missing_builtin">ダウンロードしたこのモデルには %1$s が含まれていません。削除して再ダウンロードすると、それを含む版が取得できます。</string>
@@ -1507,8 +1507,8 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
 <string name="heat_pause_at_hint">40 °C はバッテリーに最も優しく、停止は最も多くなります。50 °C は停止が最も少なく、45 °C を超えるとバッテリーの劣化が早まります。</string>
 <string name="gpu_title">GPU</string>
 <string name="gpu_note">NPU で DiT モデルを実行できない端末向け、およびグラフィックスチップを試したい方向けです。</string>
-<string name="dit_v69_npu">Anima を NPU で実行 (HexAnima カーネル)</string>
-<string name="dit_v69_npu_hint">このチップでは Anima を HexAnima のカーネルで NPU 実行します。初回に 24 MB をダウンロードし、モデルごとに一度だけ約 2.5 GB の変換済み重みを作成します。生成に失敗した場合、アプリはこの設定をオフにし、次回の実行では GPU または CPU を使います。他の DiT モデルは GPU または CPU で実行されます。</string>
+<string name="dit_v69_npu">Anima と MOSS を NPU で実行 (HexAnima カーネル)</string>
+<string name="dit_v69_npu_hint">このチップでは Anima と MOSS-Image を HexAnima のカーネルで NPU 実行します。初回に 24 MB をダウンロードし、モデルごとに一度だけ約 2.5 GB の変換済み重みを作成します。生成に失敗した場合、アプリはこの設定をオフにし、次回の実行では GPU または CPU を使います。他の DiT モデルは GPU または CPU で実行されます。</string>
 <string name="dit_gpu">DiT モデルで GPU を使用</string>
 <string name="dit_gpu_hint">FLUX.2 Klein 4B を、NPU の代わりにグラフィックスチップ (Adreno) で生成します。8 Gen 2 より古い端末では、この設定にかかわらず Klein 4B に GPU を使います：そこでは CPU の代わりとなり、CPU では1枚に最大20分かかりました。2つ目のエンジン (23 MB) と Q4_0 モデルのダウンロードが必要です。動作する NPU よりは遅いですが、生成中も画面は応答し続けます。</string>
 <string name="dit_taesd">GPU 上の高速デコーダ</string>

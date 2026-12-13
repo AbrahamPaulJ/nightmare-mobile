@@ -974,6 +974,11 @@ object BackendProcess {
                     }
                 } else null
                 launchedHexAnima = hexTiles != null
+                // ⚠ MOSS whose originals gave way to the pack ([HexAnima.slimMoss]) has nothing else to run on.
+                if (dit && hexTiles == null && spec?.family == Family.MOSS && HexAnima.mossSlimmed(model)) return@withContext Start.Failed(
+                    "${spec.label} on this phone was converted for the NPU and its original files were removed to save space. " +
+                        "Turn on NPU for Anima and MOSS in Settings, or download the model again"
+                )
 
                 // ⚠⚠ **A missing patch is FATAL here, and that is a deliberate
                 // departure from both upstreams.** `local-dream`'s
@@ -1493,6 +1498,11 @@ object BackendProcess {
         launchAfterAbnormalEnd = false
         abnormalEndPending = false
         val ctx = appContext ?: return
+        // ⭐ GitHub #104: MOSS's first good render on the HexAnima route frees its originals ([HexAnima.slimMoss]).
+        if (launchedHexAnima && launchedDitModel == HexAnima.MOSS_ID) {
+            val dir = ModelCatalog.byId(HexAnima.MOSS_ID)?.dir(ctx)
+            if (dir != null) Thread { runCatching { HexAnima.slimMoss(dir) }.onFailure { Log.w(TAG, "slimMoss: ${it.message}") } }.start()
+        }
         val caps = DeviceProbe.caps()
         if (caps.known && caps.arch < ModelCatalog.DIT_MIN_ARCH) DeviceProbe.recordDitRendered(ctx, launchedDitModel, launchedDitBudget)
     }

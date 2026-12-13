@@ -103,6 +103,31 @@ object HexAnima {
 
     fun mossVae(context: Context): File = File(dir(context), MOSS_VAE.file)
 
+    /** ⭐ Set once the MOSS originals were replaced by header stubs ([slimMoss]): the model runs on the route only. */
+    fun mossSlimmed(model: File): Boolean = File(model, "$MOSS_PACK/.originals-removed").isFile
+
+    /**
+     * ⭐ The user's decision (2026-12-13, design §8 Q4): after the first good render on the route, MOSS's two big originals
+     * (`dit.gguf` 3.2 GB, `llm.gguf` 5.4 GB) give way to the pack. Each becomes its GGUF header followed by a sparse hole
+     * to the same length (HexAnima's own stub idea): the engine still reads the headers it starts from, the catalogue's
+     * size and completeness checks still pass, and 8.6 GB are freed. ⚠ Only MOSS-Image SFT, never the test-only 4-step
+     * entry. A slimmed model refuses to launch off the route ([BackendProcess]); a fresh download restores it.
+     */
+    fun slimMoss(model: File) {
+        if (model.name != MOSS_ID || mossPack(model) == null || mossSlimmed(model)) return
+        for (name in listOf("dit.gguf", "llm.gguf")) {
+            val f = File(model, name)
+            val len = f.length()
+            val head = f.inputStream().use { s -> val b = ByteArray(minOf(len, 64L shl 20).toInt()); var n = 0; while (n < b.size) { val r = s.read(b, n, b.size - n); if (r < 0) break; n += r }; b.copyOf(n) }
+            val start = GgufHeader.dataStart(head) ?: throw IOException("$name: no GGUF header")
+            val tmp = File(model, "$name.stub")
+            java.io.RandomAccessFile(tmp, "rw").use { r -> r.setLength(0); r.write(head, 0, start.toInt()); r.setLength(len) }
+            if (!tmp.renameTo(f)) { tmp.delete(); throw IOException("$name: cannot replace") }
+        }
+        File(model, "$MOSS_PACK/.originals-removed").writeText("dit.gguf llm.gguf\n")
+        Log.i(TAG, "${model.name}: originals replaced by header stubs, the pack is the model now")
+    }
+
     fun mossPack(model: File): File? = File(model, MOSS_PACK).takeIf { File(it, "mossconv.ok").isFile }
 
     /**

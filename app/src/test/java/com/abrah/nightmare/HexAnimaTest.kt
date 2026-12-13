@@ -1,0 +1,65 @@
+package com.abrah.nightmare
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/**
+ * ⭐ GitHub #104: which renders take HexAnima's v69 route ([HexAnima.wants]) and when a model's converted tiles count as
+ * there ([HexAnima.animaTiles]). The route is the 8 Gen 1's only (HexAnima's chips), Anima and MOSS-Image SFT only.
+ */
+class HexAnimaTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private fun caps(soc: String, arch: Int) = DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = false, soc = soc)
+
+    @After
+    fun reset() {
+        Prefs.hexAnimaForce = false
+    }
+
+    @Test
+    fun onlyAnEightGenOneTakesTheRouteForAnimaAndMossSft() {
+        val anima = ModelCatalog.byId("anima_turbo_1_1")
+        val moss = ModelCatalog.byId(HexAnima.MOSS_ID)
+        val moss4 = ModelCatalog.byId("moss_image_4step")
+        val klein = ModelCatalog.all.first { it.family == Family.FLUX2 }
+        for (soc in listOf("SM8450", "SM8475")) {
+            assertTrue(soc, HexAnima.wants(anima, caps(soc, 69)))
+            assertTrue(soc, HexAnima.wants(moss, caps(soc, 69)))
+            assertFalse("the 4-step pack is not made: $soc", HexAnima.wants(moss4, caps(soc, 69)))
+            assertFalse("other DiT families stay on the GPU or CPU: $soc", HexAnima.wants(klein, caps(soc, 69)))
+        }
+        // ⚠ The 7+ Gen 2 measures v69 too, but HexAnima lists only the two (design §8 Q9).
+        assertFalse(HexAnima.wants(anima, caps("SM7475", 69)))
+        assertFalse(HexAnima.wants(anima, caps("SM8750", 79)))
+    }
+
+    @Test
+    fun theHarnessForceIsHowTheS25TestsIt() {
+        Prefs.hexAnimaForce = true
+        assertTrue(HexAnima.wants(ModelCatalog.byId("anima_turbo_1_1"), caps("SM8750", 79)))
+        assertTrue(HexAnima.wants(ModelCatalog.byId("moss_image_4step"), caps("SM8750", 79)))
+    }
+
+    @Test
+    fun tilesCountOnlyWhenWholeAndFinished() {
+        val model = tmp.newFolder("anima_turbo_1_1")
+        val t = File(model, HexAnima.ANIMA_TILES).apply { mkdirs() }
+        File(t, "small.bin").writeText("x")
+        for (i in 0 until 28) File(t, "blk%02d.bin".format(i)).writeText("x")
+        assertNull("no .done: a conversion that died half way", HexAnima.animaTiles(model))
+        File(t, ".done").writeText("dit.gguf")
+        assertEquals(t, HexAnima.animaTiles(model))
+        File(t, "blk27.bin").delete()
+        assertNull("27 blocks is neither 2B nor 2.9B", HexAnima.animaTiles(model))
+    }
+}
