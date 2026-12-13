@@ -1,9 +1,3 @@
-diff --git a/ggml b/ggml
---- a/ggml
-+++ b/ggml
-@@ -1 +1 @@
--Subproject commit f8758628270072da26ad44baf5e189d4695d9800
-+Subproject commit f8758628270072da26ad44baf5e189d4695d9800-dirty
 diff --git a/src/model/vae/anima_npu_vae.hpp b/src/model/vae/anima_npu_vae.hpp
 index e9bcbe6..6b3b7f8 100644
 --- a/src/model/vae/anima_npu_vae.hpp
