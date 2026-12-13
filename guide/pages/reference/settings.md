@@ -186,11 +186,15 @@ to the pause temperature (45 °C unless you move it). Keep the phone off the cha
 
 Any run that takes longer than 10 seconds also shows a progress bar in the notification shade, like a download: what is running, its step and the time so far. It goes when the run ends. The phone's notification settings for Nightmare (Generation progress) can hide it.
 
-### Try the NPU for DiT models (test)
+### NPU for Anima and MOSS (HexAnima kernels)
 
-Only on the 8 Gen 1 and 8+ Gen 1, whose NPU has so far hung on the DiT models (they run on the GPU or CPU there).
-This tries the NPU again. If a render stops moving, press **Cancel**: the app turns the switch off and says so,
-and the next Run uses the GPU or CPU.
+Only on the 8 Gen 1 and 8+ Gen 1, and on by default. Our own NPU engine hangs there, so Anima (Turbo 1.1, 2.9B,
+imports, with LoRAs) and MOSS-Image SFT run on the NPU through [HexAnima](https://github.com/ayanoby/hexanima)'s
+own kernels instead, a 24 MB download the first time (MOSS adds its 89 MB decoder). Each model is converted once on the
+phone: Anima in about 20 seconds; MOSS in a few minutes, after which its original files are removed to save 8.6 GB
+(MOSS then runs only with this switch on; downloading it again brings the originals back). MOSS on this route has no
+negative prompt or CFG and takes one LoRA. If a render fails, the app turns the switch off, says so, and the next Run
+uses the GPU or CPU. Being tested on these phones.
 
 ### GPU
 

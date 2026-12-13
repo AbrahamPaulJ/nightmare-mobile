@@ -326,6 +326,14 @@ object HexAnima {
     @Volatile
     private var loraFile: File? = null
 
+    /** The runners' logs (`animad.log`, `mossrun`'s), last lines of each, for the error report and the harness. */
+    fun runnerLogs(context: Context, lines: Int = 40): List<String> =
+        listOf("hexanima", "hexanima-moss").flatMap { d ->
+            File(context.cacheDir, d).listFiles().orEmpty().filter { it.name.endsWith(".log") }.sortedBy { it.name }.flatMap { f ->
+                runCatching { f.readLines().takeLast(lines).map { "[${f.name}] $it" } }.getOrDefault(emptyList())
+            }
+        }
+
     private fun sha256(f: File): String {
         val md = MessageDigest.getInstance("SHA-256")
         f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }

@@ -280,7 +280,8 @@ object ErrorReport {
             modelFiles = files,
             backendRunning = BackendProcess.isRunning,
             backendExit = BackendProcess.lastExit,
-            backendTail = BackendProcess.tail(),
+            // ⭐ GitHub #104: on the HexAnima route the runners' own logs (private cache) come with it, for the testers.
+            backendTail = BackendProcess.tail() + (if (BackendProcess.launchedHexAnima) HexAnima.runnerLogs(context) else emptyList()),
             appLog = appLog,
             failure = last,
             qnnRuntime = if (BackendProcess.tail().none { "QnnDsp <E>" in it }) emptyList() else runCatching {
