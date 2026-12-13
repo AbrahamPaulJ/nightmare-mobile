@@ -207,12 +207,19 @@ fun pageLabel(f: Family): String = when (f) {
  * [com.abrah.nightmare.DitGpu.failed], which keeps the route on the CPU), [com.abrah.nightmare.BackendProcess.ditOnCpu],
  * a chip with no Snapdragon NPU, the CPU runtimes. Pure on [caps], so a test can ask for any phone.
  */
-internal fun routeOf(spec: com.abrah.nightmare.ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps): String = when {
+internal fun routeOf(
+    spec: com.abrah.nightmare.ModelSpec,
+    caps: com.abrah.nightmare.DeviceProbe.Caps,
+    /** ⭐ The Run on pick to judge by ([com.abrah.nightmare.DitRoute]); the stored one unless asked what Auto would do. */
+    pick: com.abrah.nightmare.RunOn = com.abrah.nightmare.DitRoute.choice(spec.id),
+): String = when {
     // ⭐ An imported SDXL MNN renders on the GPU where there is OpenCL (`guide/pages/features.md`), else the CPU.
     spec.backendType == com.abrah.nightmare.ModelCatalog.SDXL_MNN -> if (com.abrah.nightmare.DitGpu.hasOpenCl) "GPU" else "CPU"
     spec.runtime == com.abrah.nightmare.Runtime.CPU -> "CPU"
     !spec.isDit -> if (caps.qualcomm) "NPU" else "CPU"
-    com.abrah.nightmare.DitGpu.runs(spec, caps) -> if (com.abrah.nightmare.DitGpu.failed) "CPU" else "GPU"
+    // ⭐ A CPU pick ([com.abrah.nightmare.DitRoute.cpu]), then the GPU (Auto's rule or a GPU pick).
+    com.abrah.nightmare.DitRoute.cpu(spec, caps, pick) -> "CPU"
+    com.abrah.nightmare.DitRoute.gpu(spec, caps, pick) -> if (com.abrah.nightmare.DitGpu.failed) "CPU" else "GPU"
     !caps.qualcomm || com.abrah.nightmare.BackendProcess.ditOnCpu(caps) -> "CPU"
     else -> "NPU"
 }
@@ -444,6 +451,8 @@ internal fun ModelCardV2(
     onTestNpu: (ModelSpec) -> Unit = {},
     /** ⭐ A MOSS import's 8-step speed-up on or off, from ⋮ ([com.abrah.nightmare.CustomModels.MOSS_NO_SPEED_MARK]). */
     onToggleSpeed: (ModelSpec) -> Unit = {},
+    /** ⭐ Run on (Auto / NPU / GPU / CPU), from ⋮ ([RunOnDialog]). */
+    onRunOn: (ModelSpec) -> Unit = {},
 ) {
     val spec = row.spec
     val dim = row.unsupported()
@@ -490,7 +499,7 @@ internal fun ModelCardV2(
                         if (row.fromLocalDream) Badge(stringResource(R.string.mb_local_dream), MaterialTheme.colorScheme.tertiary)
                     }
                 }
-                ModelMenu(row, busy, onInstall, onDelete, onRename, onTestNpu, onToggleSpeed)
+                ModelMenu(row, busy, onInstall, onDelete, onRename, onTestNpu, onToggleSpeed, onRunOn)
             }
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -625,6 +634,7 @@ private fun ModelMenu(
     onRename: (ModelSpec) -> Unit,
     onTestNpu: (ModelSpec) -> Unit,
     onToggleSpeed: (ModelSpec) -> Unit,
+    onRunOn: (ModelSpec) -> Unit,
 ) {
     // ⚠ Never Local Dream's files — it keeps them, and deletes them itself. Shown greyed with why, as on the model
     // in use: with no ⋮ at all, one of them read as an import that cannot be deleted (GitHub #56).
@@ -640,7 +650,10 @@ private fun ModelMenu(
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val speedHome = row.spec.takeIf { it.isCustom && it.family == Family.MOSS && row.installed }?.dir(ctx)
     val canSpeed = remember(speedHome) { speedHome != null && com.abrah.nightmare.CustomModels.mossSpeedAvailable(speedHome) }
-    if (!canDelete && !canRepair && !canRename && !canTestNpu && !canSpeed) {
+    // ⭐ Run on: every DiT picture model this phone has or could download ([com.abrah.nightmare.DitRoute.offered]).
+    val canRunOn = com.abrah.nightmare.DitRoute.offered(row.spec) && (row.installed || row.build != null || row.spec.isCustom) &&
+        row.progress == null
+    if (!canDelete && !canRepair && !canRename && !canTestNpu && !canSpeed && !canRunOn) {
         Spacer(Modifier.size(40.dp))
         return
     }
@@ -663,6 +676,18 @@ private fun ModelMenu(
                     trailingIcon = { androidx.compose.material3.Switch(checked = row.spec.ownLora != null, onCheckedChange = null) },
                     enabled = !busy,
                     onClick = { open = false; onToggleSpeed(row.spec) },
+                )
+            }
+            if (canRunOn) {
+                val pick = com.abrah.nightmare.DitRoute.choice(row.spec.id)
+                DropdownMenuItem(
+                    text = {
+                        Text(stringResource(R.string.run_on_menu, if (pick == com.abrah.nightmare.RunOn.AUTO) {
+                            runOnLabel(pick) + " (" + routeOf(row.spec, com.abrah.nightmare.DeviceProbe.caps()) + ")"
+                        } else runOnLabel(pick)))
+                    },
+                    enabled = !busy,
+                    onClick = { open = false; onRunOn(row.spec) },
                 )
             }
             if (canTestNpu) {

@@ -75,14 +75,14 @@ class SharedPartsTest {
         assertFalse(klein.borrows(mine, vae))
     }
 
-    /** ⚠ The guard on top of url and size: two files whose ends differ are never taken for copies. */
+    /** ⚠ Content, not name: two files whose last byte differs are never taken for copies ([SharedFiles.identical]). */
     @Test
     fun differentEndsAreNotCopies() {
         val a = File(tmp.root, "a").apply { writeBytes(ByteArray(3_000_000) { 1 }) }
         val b = File(tmp.root, "b").apply { writeBytes(ByteArray(3_000_000) { 1 }) }
-        assertTrue(SharedParts.sameEnds(a, b))
+        assertTrue(SharedFiles.identical(a, b))
         b.writeBytes(ByteArray(3_000_000) { if (it == 2_999_999) 2 else 1 })
-        assertFalse(SharedParts.sameEnds(a, b))
+        assertFalse(SharedFiles.identical(a, b))
     }
 
     /** ⭐ Deleting the holder moves the file to the model that borrowed it, which then holds it itself. */

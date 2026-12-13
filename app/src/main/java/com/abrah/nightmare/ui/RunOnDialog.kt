@@ -1,0 +1,103 @@
+package com.abrah.nightmare.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.DitRoute
+import com.abrah.nightmare.ModelSpec
+import com.abrah.nightmare.R
+import com.abrah.nightmare.RunOn
+
+/** ⭐ A route's word: NPU, GPU, CPU, or Auto. */
+@Composable
+internal fun runOnLabel(on: RunOn): String = stringResource(
+    when (on) {
+        RunOn.AUTO -> R.string.run_on_auto
+        RunOn.NPU -> R.string.run_on_npu
+        RunOn.GPU -> R.string.run_on_gpu
+        RunOn.CPU -> R.string.run_on_cpu
+    },
+)
+
+/** ⭐ Why this phone cannot do a pick ([DitRoute.whyNot]), in words. */
+@Composable
+internal fun runOnWhyNot(no: DitRoute.No): String = stringResource(
+    when (no) {
+        DitRoute.No.NO_OPENCL -> R.string.run_on_no_opencl
+        DitRoute.No.GPU_FAILED -> R.string.run_on_gpu_failed
+        DitRoute.No.UNTESTED -> R.string.run_on_untested
+        DitRoute.No.NOT_GGUF -> R.string.run_on_not_gguf
+        DitRoute.No.NO_NPU -> R.string.run_on_no_npu
+        DitRoute.No.NPU_HANGS -> R.string.run_on_npu_hangs
+        DitRoute.No.CHIP_BLOCKED -> R.string.run_on_chip_blocked
+    },
+)
+
+/**
+ * ⭐⭐ **Run on** for one DiT model (the user, 2026-12-13; TG-028, TG-037): Auto, NPU, GPU or CPU, from the model's ⋮.
+ * `docs/UI.md` §8.10's *alternatives* shape: tapping a row IS the choice, one Cancel. Auto says what it picks on this
+ * phone ([routeOf]); a pick this phone cannot do is dimmed with the reason ([DitRoute.whyNot]) and cannot be tapped.
+ */
+@Composable
+internal fun RunOnDialog(
+    spec: ModelSpec,
+    onPick: (RunOn) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val caps = DeviceProbe.caps()
+    val current = DitRoute.choice(spec.id)
+    // ⚠ What Auto picks is what Auto WOULD pick, not the current pick's route.
+    val autoRoute = autoRouteOf(spec, caps)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.run_on_title, spec.label)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (on in RunOn.entries) {
+                    val no = DitRoute.whyNot(spec, on, caps)
+                    val detail = no?.let { runOnWhyNot(it) } ?: when (on) {
+                        RunOn.AUTO -> stringResource(R.string.run_on_auto_detail, autoRoute)
+                        RunOn.NPU -> stringResource(R.string.run_on_npu_detail)
+                        RunOn.GPU -> stringResource(R.string.run_on_gpu_detail)
+                        RunOn.CPU -> stringResource(R.string.run_on_cpu_detail)
+                    }
+                    val enabled = no == null
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.RadioButton) { onDismiss(); onPick(on) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = on == current, onClick = null, enabled = enabled)
+                        Column(Modifier.padding(start = 8.dp)) {
+                            Text(
+                                runOnLabel(on) + if (on == RunOn.AUTO) " " + stringResource(R.string.run_on_recommended) else "",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(detail, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { StudioOutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** ⭐ Where Auto renders [spec] on this phone: [routeOf] with the person's pick set aside. */
+internal fun autoRouteOf(spec: ModelSpec, caps: DeviceProbe.Caps): String = routeOf(spec, caps, RunOn.AUTO)

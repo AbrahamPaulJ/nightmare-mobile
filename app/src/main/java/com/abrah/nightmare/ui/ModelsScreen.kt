@@ -194,6 +194,10 @@ fun ModelsScreen(
     onSelect: (ModelSpec) -> Unit,
     /** ⭐ An imported model's new shown name ([com.abrah.nightmare.HarnessViewModel.renameModel]). */
     onRename: (ModelSpec, String) -> Unit = { _, _ -> },
+    /** ⭐ Run on for one DiT model ([RunOnDialog], [com.abrah.nightmare.DitRoute]). */
+    onRunOn: (ModelSpec, com.abrah.nightmare.RunOn) -> Unit = { _, _ -> },
+    /** ⭐ Free space ([FreeSpaceSection], TG-023): replaces second copies with references. Null hides the section. */
+    onFreeSpace: ((List<com.abrah.nightmare.SharedFiles.Dup>) -> Unit)? = null,
     /** ⭐ ⋮ "Test the NPU" ([com.abrah.nightmare.HarnessViewModel.diagnoseBlank]), on a [ModelRow.noHmx] row. */
     onTestNpu: (ModelSpec) -> Unit = {},
     /** ⭐ ⋮ "8-step speed-up" on a MOSS import ([com.abrah.nightmare.HarnessViewModel.toggleMossSpeed]). */
@@ -392,6 +396,8 @@ fun ModelsScreen(
 
 
     var deleting by remember { mutableStateOf<ModelSpec?>(null) }
+    // ⭐ The model whose Run on dialog is open ([RunOnDialog]).
+    var runOnFor by remember { mutableStateOf<ModelSpec?>(null) }
     var renaming by remember { mutableStateOf<ModelSpec?>(null) }
     // ⚠ The same pattern for the other catalogue: ONE owner of the confirm, so
     // there is exactly one place that can delete an upscaler. It shipped
@@ -916,7 +922,7 @@ fun ModelsScreen(
                         }
                     }
                     val card: @Composable (ModelRow) -> Unit = { row ->
-                        ModelCardV2(row, busy, onInstall, onCancel, { deleting = it }, onSelect, onRename = { renaming = it }, onTestNpu = onTestNpu, onToggleSpeed = onToggleSpeed)
+                        ModelCardV2(row, busy, onInstall, onCancel, { deleting = it }, onSelect, onRename = { renaming = it }, onTestNpu = onTestNpu, onToggleSpeed = onToggleSpeed, onRunOn = { runOnFor = it })
                     }
                     // ⭐ All lists the video models too, inside the same three sections as the checkpoints (the user,
                     // 2026-10-24: "video models should show in All"): an installed Wan sits with the installed models,
@@ -956,6 +962,10 @@ fun ModelsScreen(
                         item { SectionHeader(stringResource(R.string.mb_section_installed, nIn)) }
                         items(sec.installed, key = { "i_" + it.spec.id }) { card(it) }
                         videoPart(neoIn, wansIn)
+                        // ⭐ Models, Free space (TG-023): under what is installed, on the All list only.
+                        if (allVideo && onFreeSpace != null) item(key = "free_space") {
+                            FreeSpaceSection(busy = busy, onFree = onFreeSpace, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                        }
                     }
                     if (nOut > 0) {
                         item { SectionHeader(stringResource(R.string.mb_section_available, nOut)) }
@@ -1205,8 +1215,21 @@ fun ModelsScreen(
             onConfirm = { name -> onRename(spec, name); renaming = null },
         )
     }
+    runOnFor?.let { spec -> RunOnDialog(spec, onPick = { onRunOn(spec, it) }, onDismiss = { runOnFor = null }) }
     deleting?.let { spec ->
         val row = rows.firstOrNull { it.spec.id == spec.id } ?: wans.firstOrNull { it.spec.id == spec.id }
+        // ⭐ TG-023: files another model reads by reference stay (they move to it); said before the Delete.
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val kept by androidx.compose.runtime.produceState(emptyList<com.abrah.nightmare.SharedFiles.Kept>(), spec.id) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.abrah.nightmare.SharedFiles.wouldKeep(com.abrah.nightmare.ModelCatalog.root(ctx), spec.dir(ctx)) }.getOrDefault(emptyList())
+            }
+        }
+        val keptLine = if (kept.isEmpty()) "" else "\n\n" + stringResource(
+            R.string.models_delete_kept,
+            String.format(java.util.Locale.ROOT, "%.1f GB", kept.sumOf { it.bytes } / 1e9),
+            kept.flatMap { it.by }.distinct().joinToString { id -> com.abrah.nightmare.ModelCatalog.byId(id)?.label ?: id },
+        )
         ConfirmDelete(
             title = stringResource(R.string.models_delete_title, spec.label),
             body = run {
@@ -1220,7 +1243,7 @@ fun ModelsScreen(
                         else -> R.string.models_delete_downloaded_body
                     },
                     mb(row?.onDisk ?: 0L), mb(bytes ?: 0L),
-                )
+                ) + keptLine
             },
             onConfirm = { onDelete(spec) },
             onDismiss = { deleting = null },

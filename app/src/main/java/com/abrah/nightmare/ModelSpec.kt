@@ -708,7 +708,9 @@ data class ModelSpec(
      * and Klein 9B's minimum is v73. Whether a launch takes it is [DitGpu.runs] (the switch) and free RAM.
      */
     fun gpuOn(caps: DeviceProbe.Caps): Boolean =
-        gpu || (gpuNoHmx && caps.ditNoHmx && caps.arch >= ModelCatalog.DIT_V73_MIN_ARCH)
+        gpu || (caps.ditNoHmx && caps.arch >= ModelCatalog.DIT_V73_MIN_ARCH &&
+            // ⭐ TG-028 / TG-037: every model of a family measured on the GPU, imports and Mr.J's too ([DitRoute.GPU_FAMILIES]).
+            (gpuNoHmx || (DitRoute.gpuFamily(family) && DitRoute.gpuFile(this))))
 
     /**
      * ⭐ A TRUE inpainting checkpoint — a 9-channel UNet whose `conv_in`
@@ -755,7 +757,8 @@ data class ModelSpec(
     fun buildFor(caps: DeviceProbe.Caps): Build? {
         // ⭐ The GPU route ([DitGpu]): the GGUF Q4_0 build whatever the NPU's arch, the format the Adreno kernels run
         // (no FP8 there), and the one a v69 phone, which no DiT build here targets, can render at all.
-        if (gpuOn(caps) && DitGpu.wanted(caps)) gpuBuild()?.takeIf { it.ramOk(caps) }?.let { return it }
+        // ⭐ [DitRoute.gpu]: Auto's rule or the person's Run on pick.
+        if (DitRoute.gpu(this, caps)) gpuBuild()?.takeIf { it.ramOk(caps) }?.let { return it }
         // ⭐⭐ The CPU route ([BackendProcess.ditOnCpu]): a Snapdragon below v73 renders a DiT on the CPU, so the NPU's
         // arch says nothing about it. The 888 (v68) was refused Anima Turbo and 2.9B as "needs v69" while the 8 Gen 1
         // ran them on the same CPU route (the user's S21 FE, 2026-11-21). The v69-tier builds, on RAM alone.
@@ -819,6 +822,8 @@ data class ModelSpec(
      */
     fun borrows(modelDir: File, f: RemoteFile): Boolean {
         if (File(modelDir, f.name).length() == f.bytes) return false
+        // ⭐ Or a reference to one identical copy anywhere ([SharedFiles], `docs/ALPHA.md` §2).
+        if (SharedFiles.target(modelDir, f.name)?.length() == f.bytes) return true
         return lenderOf(modelDir, f) != null
     }
 
@@ -1046,7 +1051,9 @@ data class ModelSpec(
         val donor = donorDir(d)
         return requiredFiles.filter {
             !File(d, it).exists() && !(usesDitShared && File(shared, it).exists()) &&
-                !(donor != null && File(donor, it).isFile)
+                !(donor != null && File(donor, it).isFile) &&
+                // ⭐ …or a reference to an identical copy ([SharedFiles]).
+                SharedFiles.target(d, it) == null
         }
     }
 
@@ -1270,12 +1277,14 @@ data class ModelSpec(
         // [toFetch] use): MOSS Base beside SFT reads SFT's 5.38 GB `llm.gguf`, and counting only
         // its own folder told the residency gate ~4.4 GB for a ~10 GB load (Wan Fun's umT5 alike).
         // ⚠ A custom spec has no [active] files to match by url: a MOSS import counts what its folder lacks and the donor holds.
-        val lent = if (isCustom) requiredFiles.filter { !File(d, it).exists() }.sumOf { n -> donorDir(d)?.let { File(it, n).length() } ?: 0L }
-            else active.filter { borrows(d, it) }.sumOf { f -> lenderOf(d, f)?.length() ?: 0L }
+        // ⭐ A referenced part ([SharedFiles]) loads like an own one: one copy on disk, one per model in RAM (§2).
+        val lent = if (isCustom) requiredFiles.filter { !File(d, it).exists() }
+            .sumOf { n -> (SharedFiles.target(d, n) ?: donorDir(d)?.let { File(it, n) })?.length() ?: 0L }
+            else active.filter { borrows(d, it) }.sumOf { f -> (SharedFiles.target(d, f.name) ?: lenderOf(d, f))?.length() ?: 0L }
         if (!usesDitShared) return own + lent
         val shared = File(d.parentFile, CustomModels.DIT_SHARED)
         return own + lent + requiredFiles
-            .filter { !File(d, it).exists() }
+            .filter { !File(d, it).exists() && SharedFiles.target(d, it) == null }
             .sumOf { File(shared, it).length() }
     }
 }

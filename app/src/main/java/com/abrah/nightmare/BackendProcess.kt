@@ -771,6 +771,26 @@ object BackendProcess {
      * when adb writes the file as the app's own uid, and costs nothing when it
      * does not.
      */
+    /** ⚠ Diagnostic: `nightmare-gpu-families.txt`, family names ([Family.name]) tried on the GPU ([DitRoute.trialFamilies]). */
+    internal fun readGpuFamilies(context: Context): Set<Family> =
+        readDiagnosticFile(context, "nightmare-gpu-families.txt")?.split(',', ' ', '\n')
+            ?.mapNotNull { n -> Family.entries.firstOrNull { it.name.equals(n.trim(), ignoreCase = true) } }?.toSet().orEmpty()
+
+    /**
+     * ⭐ Pure: the run log's route line, "route: GPU (Auto)", "route: NPU without HMX (Run on: NPU)". The same decisions the
+     * launch makes: [gpuRoute] (the GPU and the free RAM), a CPU pick or a chip whose DiTs run on the CPU, else the NPU.
+     */
+    internal fun routeLine(spec: ModelSpec, gpuRoute: Boolean, caps: DeviceProbe.Caps): String {
+        val where = when {
+            gpuRoute -> if (DitGpu.failed) "CPU (this GPU would not start)" else "GPU"
+            DitRoute.cpu(spec, caps) || ditOnCpu(caps) || !caps.qualcomm -> "CPU"
+            spec.noHmxOn(caps) -> "NPU without HMX"
+            else -> "NPU"
+        }
+        val pick = DitRoute.effective(spec, caps)
+        return "route: $where (" + (if (pick == RunOn.AUTO) "Auto" else "Run on: ${pick.name}") + ")"
+    }
+
     private fun readDiagnosticFile(context: Context, name: String): String? {
         val places = listOf(
             File(context.getExternalFilesDir(null), name),
@@ -929,6 +949,8 @@ object BackendProcess {
                 val budget = memoryBudget
                 // ⭐⭐ The launch's memory, decided in ONE place ([DitMemoryPlan]): `all=disk`, `DIT_MAX_VRAM`, the VAE tile and
                 // the reference cap below all read this plan. Free RAM is read now, at launch, as it always was.
+                // ⚠ Diagnostic: families tried on the GPU before they are measured ([DitRoute.trialFamilies]).
+                DitRoute.trialFamilies = readGpuFamilies(context)
                 val ditDevice = DitMemoryPlan.Device.of(DeviceProbe.caps(), ErrorReport.availableRamBytes())
                 val ditReq = DitMemoryPlan.Request(
                     spec,
@@ -943,8 +965,10 @@ object BackendProcess {
                 val gpuRoute = ditReq.gpu && DitMemoryPlan.gpuRouteFits(ditReq, ditDevice)
                 if (ditReq.gpu && !gpuRoute) say(
                     "GPU route skipped: ${"%.1f".format(ditDevice.availBytes / 1e9)} GB free, ${spec?.label} needs " +
-                        "~6.5 GB on the GPU; the NPU renders it this time (GitHub #105)",
+                        "~${"%.1f".format((DitMemoryPlan.gpuNeed(ditReq) ?: 0L) / 1e9)} GB on the GPU; the NPU renders it this time (GitHub #105)",
                 )
+                // ⭐ The run log says which route ran and why (the user, 2026-12-13).
+                if (dit && spec != null) say(routeLine(spec, gpuRoute, DeviceProbe.caps()))
                 val memPlan = if (dit) DitMemoryPlan.launch(
                     keyBudget = budget,
                     req = ditReq.copy(gpu = gpuRoute),
@@ -1002,8 +1026,12 @@ object BackendProcess {
                         "${spec.label} is missing $name. Download it again in Models"
                     )
                 }
+                // ⭐⭐ A model reading shared parts ([SharedFiles], TG-023) launches from an app-private folder of links (the
+                // models folder is FUSE: no links there); every part path below reads through it. Without a `.ref`, [model].
+                val look = if (!upscalerOnly && spec?.isDit == true) runCatching { SharedFiles.launchDir(context, model) }
+                    .onFailure { android.util.Log.w(TAG, "shared parts: no link folder for ${model.name}", it) }.getOrDefault(model) else model
                 if (!upscalerOnly && spec?.family?.dit == true && spec.family != Family.WAN) {
-                    val te = File(model, "llm.gguf")
+                    val te = File(look, "llm.gguf")
                     val bad = if (te.isFile && !shipsThisEncoder(spec, te.length())) GgufHeader.unrunnableBlockTypes(te) else emptySet()
                     if (bad.isNotEmpty()) return@withContext Start.Failed(
                         "${te.name} in ${spec.label} uses ${bad.sorted().joinToString()}, which the NPU cannot run. " +
@@ -1019,7 +1047,9 @@ object BackendProcess {
                         // else about a diffusion launch is skipped.
                         add("--upscaler_mode")
                     } else {
-                        addAll(modelLaunchArgs(ModelCatalog.backendTypeOf(modelId), ModelCatalog.byId(modelId)?.launchDir(model) ?: model))
+                        // ⭐ The donor's folder when the DiT is the donor's file ([ModelSpec.launchDir]); either through its links.
+                        val dir = ModelCatalog.byId(modelId)?.launchDir(model) ?: model
+                        addAll(modelLaunchArgs(ModelCatalog.backendTypeOf(modelId), if (dir == model) look else runCatching { SharedFiles.launchDir(context, dir) }.getOrDefault(dir)))
                     }
                     // ⭐ Always the runtime dir. ⚠ It used to be the NATIVE
                     // dir for DiT types (upstream BackendService's shape),
@@ -1123,16 +1153,19 @@ object BackendProcess {
                         // ⭐ FLUX.1 ([Family.FLUX1], `dit/092`): CLIP-L's path, this model's or its donor's, and both its text
                         // encoders on the CPU, which is how it was measured. ⚠ Before the diagnostic override, which beats it.
                         if (spec?.family == Family.FLUX1) {
-                            (listOf(model) + spec.donorDirs(model)).map { File(it, ModelCatalog.FLUX1_CLIP_L) }.firstOrNull { it.isFile }
+                            (listOf(look) + spec.donorDirs(model)).map { File(it, ModelCatalog.FLUX1_CLIP_L) }.firstOrNull { it.isFile }
                                 ?.let { put("NM_DIT_CLIP_L", it.absolutePath) }
                             put("NM_DIT_BACKEND", FLUX1_BACKEND)
                         }
                         // ⭐ MiniMax H3 Image ([Family.H3IMAGE]): FastH3's text route, Qwen3-VL-4B through ClipProj (`dit/076`).
                         // The `krea2` launch has no ClipProj argument; the engine reads its path here.
                         if (spec?.family == Family.H3IMAGE) {
-                            (listOf(model) + spec.donorDirs(model)).map { File(it, ModelCatalog.H3_CLIPPROJ) }.firstOrNull { it.isFile }
+                            (listOf(look) + spec.donorDirs(model)).map { File(it, ModelCatalog.H3_CLIPPROJ) }.firstOrNull { it.isFile }
                                 ?.let { put("NM_H3_CLIPPROJ", it.absolutePath) }
                         }
+                        // ⭐ Run on: CPU ([DitRoute], the person's pick): the whole DiT on the CPU, whatever the chip.
+                        // ⚠ After FLUX.1's backend line, before the diagnostic override (which still beats it).
+                        if (!diagnosing && DitRoute.cpu(spec)) put("NM_DIT_BACKEND", BlankDiagnosis.CPU_ALL)
                         // ⭐ A model's own flow shift ([ModelSpec.flowShift]), or the node's (GitHub #129).
                         (flowShift ?: spec?.flowShift)?.let { put("NM_DIT_FLOW_SHIFT", it) }
                         // ⭐ Weights kept between renders, and Spectrum where it is turned on ([ditSpeedEnv]).
@@ -1193,7 +1226,7 @@ object BackendProcess {
                         // ⭐ Its own tokenizer, else its donor's ([ModelSpec.partsFrom]: MOSS Base borrows SFT's, backend 040).
                         if (spec?.family == Family.MOSS) put(
                             "SD_QWEN35_TOKENIZER",
-                            (File(model, "tokenizer.json").takeIf { it.isFile } ?: spec.donorDir(model)?.let { File(it, "tokenizer.json") }
+                            (File(look, "tokenizer.json").takeIf { it.isFile } ?: spec.donorDir(model)?.let { File(it, "tokenizer.json") }
                                 ?: File(model, "tokenizer.json")).absolutePath,
                         )
                         // ⭐ Wan 2.2 A14B (engine `dit/044`): its high-noise expert and Lightning's two halves, one per

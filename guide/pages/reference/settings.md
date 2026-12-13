@@ -229,9 +229,12 @@ Finds part-finished downloads, scratch files and the outputs of the app's test t
 pictures, saved flows and embeddings are never touched. (An unfinished download then starts
 again from the beginning.)
 
-### Duplicate model files
+### Free space
 
-Some models use the very same file: Fibo 2.0 Edit's text encoder is MiniMax H3's, for example. A model downloaded now
-reads such a file from the model that already has it instead of fetching it again. **Look for duplicates** finds the
-second copies downloaded before that, shows how much they take, and deletes them after asking; every model keeps
-working. Deleting a model that holds a file others read hands that file to one of them instead of deleting it.
+Some models use the very same file: Fibo 2.0 Edit's text encoder is MiniMax H3's, two MOSS imports share their
+encoder, tokenizer and VAE, an imported Klein 9B the built-in's encoder. Downloads and imports now read such a file
+from the model that already has it instead of fetching or copying it again. **Look for duplicates** finds the second
+copies already on the phone by their content (size, then the start and end of the file, then the whole file), lists
+each file and how much it frees, and replaces them after asking; every model keeps working. Deleting a model that
+holds a file others read hands that file to one of them instead of deleting it. The same section is under
+Installed on the Models **All** list.

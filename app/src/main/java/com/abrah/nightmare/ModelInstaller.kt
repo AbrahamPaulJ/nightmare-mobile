@@ -249,7 +249,7 @@ object ModelInstaller {
      * longer there, and the failure surfaces as a launch error naming a path
      * rather than as "you deleted the model you were using".
      */
-    fun delete(context: Context, spec: ModelSpec) {
+    fun delete(context: Context, spec: ModelSpec): List<SharedFiles.Kept> {
         // ⭐⭐ The model the BACKEND holds is let go first, and that is the only "in use" there is (GitHub #56: an SDXL
         // model stayed undeletable after Wan runs, because it was still the selected one; the reporter asked for a
         // "release models" button). Selected-but-not-loaded was refused for nothing: the callers move the selection.
@@ -261,6 +261,10 @@ object ModelInstaller {
         }
         // ⭐ A file another installed model borrows goes to that model, not the bin (`docs/ALPHA.md` §2).
         spec.handOverLentFiles(spec.dir(context)).forEach { android.util.Log.i("ModelInstaller", "kept $it (deleting ${spec.id})") }
+        // ⭐⭐ …and a file another model reads by reference ([SharedFiles], TG-023) moves to that model: Delete removes
+        // only what no other model uses (the user, 2026-12-13).
+        val kept = SharedFiles.handOver(ModelCatalog.root(context), spec.dir(context))
+        kept.forEach { android.util.Log.i("ModelInstaller", "kept ${it.name} for ${it.by.joinToString()} (deleting ${spec.id})") }
         spec.dir(context).deleteRecursively()
         // ⚠ EVERY tier's archive, not just the one we would pick today: a
         // half-finished download of a different tier is still gigabytes, and it
@@ -269,6 +273,7 @@ object ModelInstaller {
             discard(File(ModelCatalog.downloads(context), b.archive))
             for ((name, _) in b.extras) discard(File(ModelCatalog.downloads(context), name))
         }
+        return kept
     }
 
     /** ⚠ A download, its single-stream partial (`.part`) and its parallel one ([fetchParallel]'s `.mt` + `.mt.ranges`). */

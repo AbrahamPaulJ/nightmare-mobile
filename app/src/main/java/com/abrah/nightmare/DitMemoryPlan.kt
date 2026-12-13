@@ -323,8 +323,8 @@ object DitMemoryPlan {
      */
     fun footprint(req: Request, device: Device): Footprint? {
         val spec = req.spec ?: return null
-        // ⭐ First, whatever the RAM reading: streamed on the GPU always ([gpuStreams]).
-        if (gpuStreams(req)) return KLEIN9_GPU
+        // ⭐ First, whatever the RAM reading: a GPU route with a measured footprint ([gpuFootprint]; Klein 9B streams always).
+        if (req.gpu) gpuFootprint(req)?.let { return it }
         if (device.ramBytes <= 0) return null
         val big = device.ramBytes >= Prefs.LOWRAM_BELOW_BYTES
         return when (spec.family) {
@@ -393,10 +393,30 @@ object DitMemoryPlan {
      * when nothing fits, and the GPU's memory is charged to the app, so short of room it would be killed (run 1 above).
      */
     fun gpuRouteFits(req: Request, device: Device): Boolean {
-        if (!gpuStreams(req)) return true
-        val fp = footprint(req, device) ?: return true
-        return fp.rungs.any { (_, cost) -> device.availBytes >= cost + fp.floor }
+        if (!req.gpu) return true
+        val need = gpuNeed(req) ?: return true
+        return device.availBytes >= need
     }
+
+    /**
+     * ⭐ The GPU route's footprint for [req], or null when none is measured (the route is then not gated, as Klein 4B and
+     * Z-Image always were). Klein 9B's ([gpuStreams]), else [GPU_FOOTPRINTS] by family: a family joins
+     * [DitRoute.GPU_FAMILIES] with its measurement here (time, lowest free RAM, kgsl peak on the S25, `docs/GPU-ROUTES.md` §8).
+     */
+    fun gpuFootprint(req: Request): Footprint? {
+        val spec = req.spec ?: return null
+        if (gpuStreams(req)) return KLEIN9_GPU
+        return GPU_FOOTPRINTS[spec.family]
+    }
+
+    /** ⭐ The free RAM a GPU launch needs now: the cheapest way it runs (whole or a rung) plus its floor; null = no gate. */
+    fun gpuNeed(req: Request): Long? {
+        val fp = gpuFootprint(req) ?: return null
+        return (listOfNotNull(fp.whole) + fp.rungs.map { it.second }).minOrNull()?.let { it + fp.floor }
+    }
+
+    /** ⚠ Measured GPU-route footprints by family (none yet beyond Klein 9B's [KLEIN9_GPU]). */
+    private val GPU_FOOTPRINTS: Map<Family, Footprint> = emptyMap()
 
     private const val KLEIN4_BASE = 4_580_000_000.0
     private const val KLEIN4_PER_MP = 660_000_000.0

@@ -1,0 +1,118 @@
+package com.abrah.nightmare
+
+import android.content.Context
+
+/** ⭐ A DiT model's **Run on** choice ([DitRoute]): Auto is the app's own decision. */
+enum class RunOn { AUTO, NPU, GPU, CPU }
+
+/**
+ * ⭐⭐ Where a DiT model renders, decided in ONE place: the launch ([BackendProcess]), the build it installs
+ * ([ModelSpec.buildFor]), the card's NPU / GPU / CPU pill ([com.abrah.nightmare.ui.routeOf]) and the model's Run on menu.
+ *
+ * - **Auto**: the app's rule. Since 2026-12-13 (TG-028, TG-037, GitHub #105) a phone whose NPU runs DiTs without its
+ *   matrix unit ([DeviceProbe.Caps.ditNoHmx], v73+: the 8s Gen 4, the 8s Gen 3, a failed HMX self-test) renders every
+ *   model of a family measured on the GPU ([GPU_FAMILIES]) there, imports and Mr.J's included, gated by free RAM at
+ *   launch ([DitMemoryPlan.gpuRouteFits]). MOSS 8 steps took 44 min on such a phone's NPU (TG-037).
+ * - **NPU / GPU / CPU**: the person's pick per model (the user, 2026-12-13), kept in its own preferences so it survives
+ *   app updates. A pick this phone cannot do ([whyNot]) is shown dimmed with the reason, and is never applied.
+ */
+object DitRoute {
+
+    private const val PREFS = "run_on"
+
+    @Volatile
+    private var choices: Map<String, RunOn> = emptyMap()
+
+    fun load(context: Context) {
+        choices = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).all.mapNotNull { (id, v) ->
+            runCatching { RunOn.valueOf(v as String) }.getOrNull()?.let { id to it }
+        }.toMap()
+    }
+
+    fun choice(id: String): RunOn = choices[id] ?: RunOn.AUTO
+
+    fun set(context: Context, id: String, on: RunOn) {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (on == RunOn.AUTO) p.remove(id) else p.putString(id, on.name)
+        p.apply()
+        choices = if (on == RunOn.AUTO) choices - id else choices + (id to on)
+    }
+
+    /** ⚠ A test's choices in place of the stored ones. */
+    @androidx.annotation.VisibleForTesting
+    internal fun setForTest(map: Map<String, RunOn>) { choices = map }
+
+    /** ⭐ Some model is set to the GPU: this phone needs the GPU engine ([DitGpu.wanted], [DitEngine]). */
+    fun anyGpu(): Boolean = choices.values.any { it == RunOn.GPU }
+
+    /**
+     * ⭐⭐ The families measured on the GPU route (`docs/GPU-ROUTES.md` §8): Auto's default where HMX is off.
+     * FLUX.2 (Klein 4B 188 s at 1024², Klein 9B 299 s at 512x768 streamed, the S25's Adreno 830). ⚠ A family joins only
+     * with a measured picture, time and footprint ([DitMemoryPlan.gpuFootprint]); the rest stay as before.
+     */
+    val GPU_FAMILIES: Set<Family> = setOf(Family.FLUX2)
+
+    /**
+     * ⚠ Diagnostic only (`nightmare-gpu-families.txt`, family names): more families treated as measured, so one can be
+     * measured on the phone before it joins [GPU_FAMILIES]. Read at launch by [BackendProcess.readGpuFamilies].
+     */
+    @Volatile
+    internal var trialFamilies: Set<Family> = emptySet()
+
+    fun gpuFamily(f: Family): Boolean = f in GPU_FAMILIES || f in trialFamilies
+
+    /**
+     * ⭐ The model's DiT is one the Adreno kernels run: a GGUF (no FP8 on OpenCL). A catalogue model with a GGUF build
+     * ([ModelSpec.buildFor] then installs it), an import whose weights are `dit.gguf` (every Mr.J model is Q4_0).
+     */
+    fun gpuFile(spec: ModelSpec): Boolean =
+        if (spec.isCustom) spec.requiredFiles.firstOrNull() == CustomModels.DIT_GGUF
+        else (spec.files + spec.builds.flatMap { it.files }).any { it.name == CustomModels.DIT_GGUF }
+
+    /** ⭐ Why this phone cannot do [on] for [spec], or null when it can. */
+    enum class No { NO_OPENCL, GPU_FAILED, UNTESTED, NOT_GGUF, NO_NPU, NPU_HANGS, CHIP_BLOCKED }
+
+    fun whyNot(spec: ModelSpec, on: RunOn, caps: DeviceProbe.Caps = DeviceProbe.caps()): No? = when (on) {
+        RunOn.AUTO, RunOn.CPU -> null
+        RunOn.GPU -> when {
+            !DitGpu.hasOpenCl -> No.NO_OPENCL
+            DitGpu.failed -> No.GPU_FAILED
+            !spec.gpu && !spec.gpuNoHmx && !gpuFamily(spec.family) -> No.UNTESTED
+            !gpuFile(spec) -> No.NOT_GGUF
+            else -> null
+        }
+        RunOn.NPU -> when {
+            !caps.qualcomm -> No.NO_NPU
+            BackendProcess.ditOnCpu(caps) -> No.NPU_HANGS
+            spec.chipBlocked(caps) -> No.CHIP_BLOCKED
+            else -> null
+        }
+    }
+
+    /** ⭐ The Run on menu offers it: DiT picture models, not video (Wan and H3 video run their own routes). */
+    fun offered(spec: ModelSpec): Boolean = spec.isDit && spec.family != Family.WAN && !spec.matte
+
+    /** ⭐ The pick in force: the person's when this phone can do it, else Auto. */
+    fun effective(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn = choice(spec.id)): RunOn {
+        if (!offered(spec)) return RunOn.AUTO
+        return if (whyNot(spec, pick, caps) == null) pick else RunOn.AUTO
+    }
+
+    /**
+     * ⭐⭐ Whether [spec] renders on the GPU ([DitGpu.runs] reads this): a GPU pick, or Auto's rule ([ModelSpec.gpuOn]
+     * where [DitGpu.autoWanted]). ⚠ An NPU or CPU pick is never the GPU.
+     */
+    fun gpu(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn = choice(spec.id)): Boolean = when (effective(spec, caps, pick)) {
+        RunOn.GPU -> true
+        RunOn.NPU, RunOn.CPU -> false
+        RunOn.AUTO -> spec.gpuOn(caps) && DitGpu.autoWanted(caps)
+    }
+
+    /** ⭐ A CPU pick: the whole DiT on the CPU (`NM_DIT_BACKEND`, [BlankDiagnosis.CPU_ALL]). */
+    fun cpu(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn? = null): Boolean =
+        spec != null && effective(spec, caps, pick ?: choice(spec.id)) == RunOn.CPU
+
+    /** ⭐ An NPU pick: the NPU even where Auto would take the GPU. */
+    fun npu(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
+        spec != null && effective(spec, caps) == RunOn.NPU
+}

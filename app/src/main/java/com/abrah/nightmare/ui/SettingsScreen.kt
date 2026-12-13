@@ -180,8 +180,8 @@ fun SettingsScreen(
      * what was freed.
      */
     onCleanTemp: () -> Unit = {},
-    /** ⭐ Deletes [com.abrah.nightmare.SharedParts.duplicates] (`docs/ALPHA.md` §2); the scan happens here, as [onCleanTemp]'s. */
-    onCleanDuplicates: () -> Unit = {},
+    /** ⭐ Replaces the second copies [FreeSpaceSection] found with references (`docs/ALPHA.md` §2). */
+    onCleanDuplicates: (List<com.abrah.nightmare.SharedFiles.Dup>) -> Unit = {},
     /** ⚠⚠ True while a model install is running — [TempCleaner] then
      * leaves the download scratch alone rather than pulling a live transfer
      * out from under itself. */
@@ -233,8 +233,6 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var scanned by remember { mutableStateOf<Long?>(null) }
     var scanning by remember { mutableStateOf(false) }
-    var dupScanned by remember { mutableStateOf<Long?>(null) }
-    var dupScanning by remember { mutableStateOf(false) }
     // ⚠⚠⚠ Laid out like [LibraryScreen] minus its `TabRow` — see the class
     // note. `statusBarsPadding().padding(16.dp)`, then `ScreenHeader`; if
     // Library's own inset changes, this must change with it.
@@ -820,43 +818,8 @@ fun SettingsScreen(
                     )
                 }
             }
-            // ⭐⭐ **Duplicate model files** (`docs/ALPHA.md` §2): Clean temp files' shape exactly. Models that list one
-            // file (an encoder, a VAE) each fetched their own copy before 1.6.348; one stays and the others read it.
-            Column(
-                Modifier.fillMaxWidth().padding(top = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    stringResource(R.string.dup_title),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                Text(
-                    stringResource(R.string.dup_body),
-                    style = NoteTextStyle,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                StudioOutlinedButton(
-                    enabled = !dupScanning,
-                    onClick = {
-                        dupScanning = true
-                        scope.launch {
-                            // ⚠ Off the main thread: it stats every model file and reads two MiB of each pair.
-                            val bytes = withContext(Dispatchers.IO) {
-                                com.abrah.nightmare.SharedParts.duplicates(ctx).sumOf { it.first.length() }
-                            }
-                            dupScanning = false
-                            dupScanned = bytes
-                        }
-                    },
-                ) { Text(stringResource(R.string.dup_action)) }
-                if (dupScanned == 0L) {
-                    Text(
-                        stringResource(R.string.dup_none),
-                        style = NoteTextStyle,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            // ⭐⭐ **Free space** (`docs/ALPHA.md` §2, TG-023): the Models list's section, the one place ([FreeSpaceSection]).
+            FreeSpaceSection(busy = installing, onFree = onCleanDuplicates, modifier = Modifier.padding(top = 16.dp))
         }
         }
         }
@@ -867,17 +830,6 @@ fun SettingsScreen(
     // a Delete button on a dialog that deletes nothing — the dialog's own
     // contract says its verb is always Delete (`docs/UI.md` §8.2). It is
     // reported inline under the button instead.
-    dupScanned?.takeIf { it > 0L }?.let { bytes ->
-        ConfirmDelete(
-            title = stringResource(R.string.dup_confirm, bytes shr 20),
-            body = stringResource(R.string.dup_confirm_body),
-            onConfirm = {
-                dupScanned = null
-                onCleanDuplicates()
-            },
-            onDismiss = { dupScanned = null },
-        )
-    }
     scanned?.takeIf { it > 0L }?.let { bytes ->
         ConfirmDelete(
             title = stringResource(R.string.clean_temp_confirm, bytes shr 20),

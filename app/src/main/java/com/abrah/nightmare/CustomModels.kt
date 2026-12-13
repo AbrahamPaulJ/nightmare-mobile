@@ -1141,14 +1141,6 @@ object CustomModels {
     }
 
     /**
-     * ⚠ How [ensureDitParts] copies a shared part. A test swaps in a sparse copy: the real one
-     * writes a fixture's gigabytes of zeros out in full, ~15 GB per suite run, and cost 18-21 s
-     * a test on a nearly full disk (2026-10-18).
-     */
-    @androidx.annotation.VisibleForTesting
-    internal var copyPart: (File, File) -> Unit = { from, to -> from.copyTo(to, overwrite = true) }
-
-    /**
      * ⭐⭐⭐ **Puts the text encoder, VAE and tokenizer where an imported
      * checkpoint's backend will find them — copying them from any model on the
      * device that has them, and DOWNLOADING them if none does.**
@@ -1189,16 +1181,14 @@ object CustomModels {
             val f = step.file
             step.dest.parentFile?.mkdirs()
             if (step.from != null) {
+                // ⭐⭐ NOT copied (TG-023, `docs/ALPHA.md` §2): the import points at the identical installed copy
+                // ([SharedFiles]); its launch reads it through a folder of links. Two MOSS imports held 5.6 GB each of
+                // the same encoder, tokenizer and VAE; an imported Klein 9B the built-in's 4.5 GB encoder. ⚠ The proof is
+                // the one the copy trusted: the part's name and its exact published size.
                 onProgress(ModelInstaller.Progress("preparing the shared parts", before, total))
-                // ⚠⚠ Via `.part`: `_dit_shared/llm.gguf` killed half-copied was a short file every other import's
-                // [ModelSpec.missing] accepts on existence alone (custom specs carry no sizes), so each one
-                // launched on a truncated encoder. [ModelInstaller.fetch] below does the same since 1.6.212.
-                val tmp = File(step.dest.path + ".part")
-                copyPart(step.from, tmp)
-                if (tmp.length() != f.bytes || !tmp.renameTo(step.dest)) {
-                    tmp.delete()
-                    throw IOException("${f.name}: could not copy it into place")
-                }
+                SharedFiles.writeRef(modelDir, f.name, step.from)
+                before += f.bytes
+                continue
             } else {
                 ModelInstaller.fetch(f.url, step.dest, f.bytes, "downloading the shared parts", { p ->
                     onProgress(ModelInstaller.Progress(p.phase, before + p.done, total))
@@ -1210,7 +1200,7 @@ object CustomModels {
             before += f.bytes
         }
         Log.i(TAG, "dit parts ready for ${family.label}: " +
-            "${plan.count { it.from != null }} copied, ${plan.count { it.from == null }} downloaded")
+            "${plan.count { it.from != null }} shared, ${plan.count { it.from == null }} downloaded")
     }
 
     /** ⚠ The marker an import of [family] writes — see [importDit]. */

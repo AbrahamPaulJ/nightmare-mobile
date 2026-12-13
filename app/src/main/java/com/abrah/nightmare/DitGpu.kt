@@ -26,15 +26,28 @@ object DitGpu {
     val hasOpenCl: Boolean get() = openClForTest ?: detected
 
     /** ⭐ Whether this phone's DiT renders may use the GPU at all; the engine variant follows it ([DitEngine]). */
-    fun wanted(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        hasOpenCl && (Prefs.ditGpu || BackendProcess.ditOnCpu(caps))
+    fun wanted(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean = autoWanted(caps) || (hasOpenCl && DitRoute.anyGpu())
+
+    /**
+     * ⭐ Auto's half of [wanted]: the switch, the CPU-route chips, the HMX default. ⚠ Not a Run on pick: one model set
+     * to the GPU fetches the GPU engine ([wanted]) but must not move every other model's Auto there ([DitRoute.gpu]).
+     */
+    fun autoWanted(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
+        hasOpenCl && (Prefs.ditGpu || BackendProcess.ditOnCpu(caps) || noHmxDefault(caps))
+
+    /**
+     * ⭐ TG-028: on by default where the HMX self-test failed (v73+) too, not only on the two chips [Prefs.ditGpuDefault]
+     * names; turned off by hand in Settings, it stays off ([Prefs.ditGpuSetByHand]).
+     */
+    internal fun noHmxDefault(caps: DeviceProbe.Caps): Boolean =
+        !Prefs.ditGpuSetByHand && DeviceProbe.hmxBad && caps.arch >= ModelCatalog.DIT_V73_MIN_ARCH
 
     /**
      * ⭐ Whether [spec] renders on the GPU: [wanted] and a model measured there on this chip ([ModelSpec.gpuOn]).
      * ⚠ Klein 9B ([ModelSpec.gpuNoHmx]) also needs free RAM at launch ([DitMemoryPlan.gpuRouteFits], BackendProcess).
      */
     fun runs(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        spec != null && spec.gpuOn(caps) && wanted(caps)
+        spec != null && DitRoute.gpu(spec, caps)
 
     /**
      * ⭐⭐ This phone's GPU would not start ggml's OpenCL backend ([openClFailed]), so the route runs on the CPU: the same
@@ -50,6 +63,7 @@ object DitGpu {
 
     fun load(context: Context) {
         failed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(FAILED_KEY, false)
+        DitRoute.load(context)
     }
 
     /** ⚠ Pure: a launch log whose GPU backend never came up. */

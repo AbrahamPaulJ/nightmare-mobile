@@ -912,6 +912,8 @@ fun HarnessScreen(
                     // ⚠ Same reasoning: `.bin` has no registered MIME type either.
                     ModelsScreen(
                         onRename = vm::renameModel,
+                        onFreeSpace = vm::cleanDuplicates,
+                        onRunOn = vm::setRunOn,
                         onTestNpu = { vm.diagnoseBlank(it.id) },
                         onToggleSpeed = vm::toggleMossSpeed,
                         rows = vm.modelRows,

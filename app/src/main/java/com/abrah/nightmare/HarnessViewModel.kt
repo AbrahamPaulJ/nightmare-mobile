@@ -407,15 +407,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * clearing its own cache), and reporting the scan would claim bytes that
      * were never freed here.
      */
-    /** ⭐ Settings, Advanced, Duplicate model files ([SharedParts]). ⚠ Refused mid-render: a launch may be reading one. */
-    fun cleanDuplicates() {
+    /** ⭐ Models / Settings, Free space ([SharedFiles], TG-023). ⚠ Refused mid-render: a launch may be reading one. */
+    fun cleanDuplicates(dups: List<SharedFiles.Dup>) {
         if (working || RunLock.heldBy != null) {
             say("not while a render runs", bad = true)
             return
         }
         viewModelScope.launch {
-            val freed = withContext(Dispatchers.IO) { SharedParts.clean(getApplication()) }
-            say("deleted ${freed shr 20} MB of duplicate model files")
+            val freed = withContext(Dispatchers.IO) {
+                runCatching { SharedFiles.apply(ModelCatalog.root(getApplication()), dups) }.getOrElse { e -> say("free space: ${e.message}", bad = true); 0L }
+            }
+            say("freed ${freed shr 20} MB: ${dups.size} second copies now read the copy that stays")
             refreshModels()
         }
     }
@@ -5471,6 +5473,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * ⭐ Run on for one DiT model ([DitRoute], the user 2026-12-13). ⚠ A backend up for it was launched on the old route:
+     * let go (not mid-render), so the next Run launches on the new one. The engine follows ([DitEngine.refresh]): one
+     * model on the GPU fetches the GPU engine, which still runs the NPU.
+     */
+    fun setRunOn(spec: ModelSpec, on: RunOn) {
+        val ctx = getApplication<Application>()
+        DitRoute.set(ctx, spec.id, on)
+        DitEngine.refresh(ctx)
+        if (BackendProcess.launchedKey?.model == spec.id && !working && RunLock.heldBy == null) stopBackend()
+        say("${spec.label}: run on ${on.name.lowercase()}")
+        refreshModels()
+    }
+
     /** ⭐ An imported model's shown name ([CustomModels.Config.writeLabel]), in its own folder ([toggleMossSpeed]'s ⚠). */
     fun renameModel(spec: ModelSpec, name: String) {
         val dir = spec.dir(getApplication())
@@ -5505,7 +5521,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { ModelInstaller.delete(ctx, spec) }
             }
             gone.fold(
-                onSuccess = { afterDelete(ctx, spec) },
+                onSuccess = { kept -> afterDelete(ctx, spec, kept) },
                 onFailure = { e ->
                     modelError = e.message
                     say("could not delete. ${e.message}", bad = true)
@@ -5515,9 +5531,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun afterDelete(ctx: Application, spec: ModelSpec) {
+    private fun afterDelete(ctx: Application, spec: ModelSpec, kept: List<SharedFiles.Kept> = emptyList()) {
         try {
-            say("deleted ${spec.label}")
+            say("deleted ${spec.label}" + SharedFiles.keptNote(kept))
             // ⚠⚠ The SELECTION has to move with it. `SelectedModel` names a
             // catalogue entry, which still resolves after the files are gone --
             // so deleting the selected model left it selected, every new node

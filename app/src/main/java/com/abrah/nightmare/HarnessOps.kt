@@ -317,6 +317,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "engine_sideload" -> engineSideload(arg)
             // ⭐ The GPU route ([DitGpu]) on or off as Settings does it: `--es arg on|off`, then `--es arg taesd_off|taesd_on`.
             "dit_gpu" -> ditGpu(arg)
+            // ⭐ Run on, headless: `run_on <id>:<auto|npu|gpu|cpu>` sets it, `run_on <id>` reads it ([DitRoute]).
+            "run_on" -> runOn(arg)
             // ⭐ Prompt translation, timed (`docs/TRANSLATE.md`). `--es arg "ru|красная шляпа, 8k"`;
             // no arg runs a fixed Russian and Chinese set.
             "translate" -> translateProbe(arg)
@@ -340,13 +342,16 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             }
             "filter_install" -> filterInstall()
             "filter_score" -> filterScore(arg)
-            // ⭐ Settings, Advanced, Duplicate model files, headless: `dup_clean` lists, `dup_clean go` deletes ([SharedParts]).
+            // ⭐ Models / Settings, Free space, headless: `dup_clean` lists, `dup_clean go` replaces the copies with
+            // references ([SharedFiles], by content: size, ends, SHA-256).
             "dup_clean" -> {
-                val dups = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SharedParts.duplicates(ctx) }
-                dups.forEach { (copy, kept) -> say("  ${copy.absolutePath} (${copy.length() shr 20} MB) = ${kept.absolutePath}") }
+                val t0 = System.currentTimeMillis()
+                val dups = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SharedFiles.scanInstalled(ctx) }
+                dups.forEach { d -> say("  ${d.copy.absolutePath} (${d.bytes shr 20} MB) = ${d.keep.absolutePath}") }
+                say("dup_clean: scan ${(System.currentTimeMillis() - t0) / 1000} s")
                 if (arg == "go" && RunLock.heldBy == null) {
-                    say("dup_clean: freed ${kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SharedParts.clean(ctx) } shr 20} MB")
-                } else say("dup_clean: ${dups.size} copies, ${dups.sumOf { it.first.length() } shr 20} MB. `--es arg go` deletes them")
+                    say("dup_clean: freed ${kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SharedFiles.apply(ModelCatalog.root(ctx), dups) } shr 20} MB")
+                } else say("dup_clean: ${dups.size} copies, ${dups.sumOf { it.bytes } shr 20} MB. `--es arg go` replaces them with references")
             }
             "detail_run" -> detailRun(arg)
             "depth_install" -> depthInstall()
@@ -1596,6 +1601,23 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * `dit-engine-test.zip`), checked against this build's size and SHA-256 ([DitEngine.installFrom]): a new engine is
      * A/B'd on the phone before its release exists.
      */
+    private fun runOn(arg: String?) {
+        val (id, what) = (arg ?: "").split(':', limit = 2).let { it[0].trim() to it.getOrNull(1)?.trim() }
+        val spec = ModelCatalog.byId(id) ?: return say("run_on: --es arg <id>[:auto|npu|gpu|cpu]", bad = true)
+        if (what != null) {
+            val on = RunOn.entries.firstOrNull { it.name.equals(what, ignoreCase = true) } ?: return say("run_on: auto|npu|gpu|cpu", bad = true)
+            DitRoute.set(ctx, spec.id, on)
+            DitEngine.refresh(ctx)
+            BackendProcess.stop()
+        }
+        val caps = DeviceProbe.caps()
+        say(
+            "run_on: ${spec.id} pick=${DitRoute.choice(spec.id)} effective=${DitRoute.effective(spec, caps)} " +
+                "gpu=${DitGpu.runs(spec, caps)} " + RunOn.entries.joinToString(" ") { "${it.name.lowercase()}=${DitRoute.whyNot(spec, it, caps) ?: "ok"}" } +
+                " engine=${DitEngine.URL.substringAfterLast('/')} installed=${DitEngine.isInstalled(ctx)}",
+        )
+    }
+
     private fun ditGpu(arg: String?) {
         when (arg?.trim()) {
             "on", "off" -> Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, arg.trim() == "on")
@@ -2343,8 +2365,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val spec = ModelCatalog.byId(id ?: "")
         if (spec == null) { say("model_delete needs --es arg <id>", bad = true); return }
         try {
-            ModelInstaller.delete(ctx, spec)
-            say("deleted ${spec.id}")
+            val kept = ModelInstaller.delete(ctx, spec)
+            say("deleted ${spec.id}" + SharedFiles.keptNote(kept))
             // ⚠ The selection moves with it, as the Models screen's delete does ([HarnessViewModel.deleteModel]).
             if (SelectedModel.id == spec.id) {
                 (ModelCatalog.installed(ctx).firstOrNull { it.id != spec.id } ?: ModelCatalog.byId(V1_MODEL))

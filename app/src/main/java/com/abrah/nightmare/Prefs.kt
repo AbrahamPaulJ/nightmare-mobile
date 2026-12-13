@@ -91,6 +91,7 @@ object Prefs {
         runSound = p.getBoolean(KEY_RUN_SOUND, false)
         chipTemps = p.getBoolean(KEY_CHIP_TEMPS, false)
         ditGpu = p.getBoolean(KEY_DIT_GPU, ditGpuDefault())
+        ditGpuSetByHand = p.contains(KEY_DIT_GPU)
         v69Npu = p.getBoolean(KEY_V69_NPU, false)
         ditTaesd = p.getBoolean(KEY_DIT_TAESD, true)
         ditSpectrum = p.getBoolean(KEY_DIT_SPECTRUM, false)
@@ -441,6 +442,10 @@ object Prefs {
     @Volatile var ditGpu: Boolean = false
         private set
 
+    /** ⚠ [KEY_DIT_GPU] was set (Settings, the API, a backup): the HMX self-test's default no longer applies ([DitGpu.noHmxDefault]). */
+    @Volatile var ditGpuSetByHand: Boolean = false
+        private set
+
     /**
      * ⭐ An 8 Gen 1's DiT on its NPU, a trial and off by default: every one so far hung there ([BackendProcess.ditOnCpu]),
      * and HexAnima's notes blame more than 3 HVX workers + main on v69. Shown only on such a chip.
@@ -593,7 +598,7 @@ object Prefs {
         if (key == KEY_HEAT_PAUSE) heatPause = on
         if (key == KEY_RUN_SOUND) runSound = on
         if (key == KEY_CHIP_TEMPS) chipTemps = on
-        if (key == KEY_DIT_GPU) ditGpu = on
+        if (key == KEY_DIT_GPU) { ditGpu = on; ditGpuSetByHand = true }
         if (key == KEY_V69_NPU) v69Npu = on
         if (key == KEY_DIT_TAESD) ditTaesd = on
         if (key == KEY_DIT_SPECTRUM) ditSpectrum = on

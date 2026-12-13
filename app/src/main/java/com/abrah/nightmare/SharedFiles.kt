@@ -1,0 +1,304 @@
+package com.abrah.nightmare
+
+import android.content.Context
+import java.io.File
+import java.io.RandomAccessFile
+import java.security.MessageDigest
+
+/**
+ * ⭐⭐ One copy of a model part on the phone, however many models read it (`docs/ALPHA.md` §2, TG-023: two MOSS imports
+ * each held the same 5 GB `llm.gguf`, tokenizer and VAE; an imported Klein 9B a second 4.5 GB `llm.gguf`).
+ *
+ * A model folder that reads another folder's copy holds `<part>.ref`, one line: the kept copy's absolute path. ⚠ No
+ * hardlinks or symlinks there: the models folder is on `/sdcard`, FUSE, which refuses both. So a launch whose folder
+ * holds a `.ref` passes the backend an app-private folder of symbolic links instead ([launchDir]): every real file of
+ * the model and every referenced part, plus `_dit_shared` beside it, so `ditFile()`'s own-then-shared lookup in
+ * `main.cpp`, backend 040's `--wan_parts` and every path the app sends all resolve the same. No backend change.
+ *
+ * ⭐ Identity is by content, never by name: size first, then the first and last 4 MiB, then a full SHA-256 only
+ * when both match ([identical]). The catalogue's url rule ([ModelSpec.lentBy]) still serves catalogue models.
+ * ⚠ A shared part still LOADS per model: [ModelSpec.loadedBytes] counts a referenced part like an own one.
+ */
+object SharedFiles {
+
+    const val REF = ".ref"
+
+    /** ⭐ Not worth a reference below this (markers, configs, small JSON). */
+    const val MIN_BYTES = 1L shl 20
+
+    // ---- references -------------------------------------------------------------------------------------------
+
+    fun refFile(dir: File, name: String): File = File(dir, name + REF)
+
+    /** ⭐ The kept copy [dir] reads [name] from, or null (no `.ref`, or its target is gone). */
+    fun target(dir: File, name: String): File? {
+        val ref = refFile(dir, name)
+        if (!ref.isFile) return null
+        val path = runCatching { ref.readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
+        return File(path).takeIf { it.isFile }
+    }
+
+    /** ⭐ [name] as [dir]'s model reads it: its own file, else the referenced copy, else null. */
+    fun resolve(dir: File, name: String): File? = File(dir, name).takeIf { it.isFile } ?: target(dir, name)
+
+    /** ⭐ Every part [dir] references, by name (target may be missing: a broken reference). */
+    fun refs(dir: File): Map<String, File> =
+        dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(REF) }.mapNotNull { f ->
+            val path = runCatching { f.readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            f.name.removeSuffix(REF) to File(path)
+        }.toMap()
+
+    /** ⭐ Writes [dir]/[name].ref → [kept], through a temp file so a killed write leaves no half reference. */
+    fun writeRef(dir: File, name: String, kept: File) {
+        val tmp = File(dir, "$name$REF.tmp")
+        tmp.writeText(kept.absolutePath)
+        val ref = refFile(dir, name)
+        if (!tmp.renameTo(ref)) {
+            ref.delete()
+            if (!tmp.renameTo(ref)) { tmp.delete(); throw java.io.IOException("$name: could not write its reference") }
+        }
+    }
+
+    // ---- identity ---------------------------------------------------------------------------------------------
+
+    private const val ENDS = 4L shl 20
+
+    /** ⭐ The first and last 4 MiB (the whole file when smaller): the cheap guard before a full hash. */
+    fun endsDigest(f: File): String {
+        val md = MessageDigest.getInstance("MD5")
+        RandomAccessFile(f, "r").use { r ->
+            val len = r.length()
+            val buf = ByteArray(1 shl 20)
+            fun read(from: Long, count: Long) {
+                r.seek(from)
+                var left = count
+                while (left > 0) {
+                    val n = r.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                    if (n <= 0) break
+                    md.update(buf, 0, n)
+                    left -= n
+                }
+            }
+            if (len <= 2 * ENDS) read(0, len) else { read(0, ENDS); read(len - ENDS, ENDS) }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** ⚠ Blocking, reads the whole file. */
+    fun sha256(f: File, isCancelled: () -> Boolean = { false }): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { input ->
+            val buf = ByteArray(1 shl 20)
+            while (true) {
+                if (isCancelled()) throw ModelInstaller.Cancelled()
+                val n = input.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** ⭐ The same bytes: size, then the ends, then SHA-256 of both. ⚠ Blocking. */
+    fun identical(a: File, b: File, isCancelled: () -> Boolean = { false }): Boolean {
+        if (a.canonicalPath == b.canonicalPath) return true
+        if (!a.isFile || !b.isFile || a.length() != b.length()) return false
+        if (runCatching { endsDigest(a) != endsDigest(b) }.getOrDefault(true)) return false
+        return runCatching { sha256(a, isCancelled) == sha256(b, isCancelled) }.getOrElse {
+            if (it is ModelInstaller.Cancelled) throw it
+            false
+        }
+    }
+
+    // ---- which files may be shared ----------------------------------------------------------------------------
+
+    /**
+     * ⭐ A model's PARTS, the files that may be one copy for many: text encoders, VAEs, tokenizers, vision towers,
+     * projections. ⚠ Never the DiT weights (`dit.*`, the one file that makes a model itself), a model's own LoRA
+     * (MOSS's 8-step one, read by its own path), markers, or anything small.
+     */
+    internal fun sharable(f: File): Boolean {
+        val n = f.name
+        if (!f.isFile || f.length() < MIN_BYTES) return false
+        if (n.startsWith("dit.") || n.endsWith(".part") || n.endsWith(REF) || n.endsWith(".tmp")) return false
+        return n in partNames
+    }
+
+    /** ⚠ Every part name the catalogue's DiT models list, less the weights and their own LoRAs. */
+    private val partNames: Set<String> by lazy {
+        val dits = (ModelCatalog.builtIn + ModelCatalog.video).filter { it.isDit }
+        val loras = dits.mapNotNull { it.ownLora }.toSet() +
+            setOf(ModelCatalog.WAN_HIGH_DIT, ModelCatalog.WAN_HIGH_LORA, ModelCatalog.WAN_LOW_LORA)
+        dits.flatMap { s -> s.files + s.builds.flatMap { it.files } }.map { it.name }
+            .filter { !it.startsWith("dit.") && it !in loras }.toSet()
+    }
+
+    /** ⭐ The DiT model folders under [root] (catalogue or import, both read through [launchDir]), and `_dit_shared`. */
+    internal fun modelDirs(root: File, isDit: (String) -> Boolean = { id -> ModelCatalog.byId(id)?.isDit == true }): List<File> =
+        root.listFiles().orEmpty().filter { it.isDirectory && (it.name == CustomModels.DIT_SHARED || isDit(it.name)) }
+            .sortedBy { it.name }
+
+    // ---- the Free space scan ----------------------------------------------------------------------------------
+
+    /** ⭐ [copy] is the same bytes as [keep]; replacing it with a reference frees its size. */
+    data class Dup(val copy: File, val keep: File) {
+        val bytes: Long get() = copy.length()
+    }
+
+    /**
+     * ⭐ The order a kept copy is chosen in: a catalogue model's own folder first (its own logic never sees the
+     * reference), then `_dit_shared`, then the import by name. ⚠ A folder that holds `.ref`s is never a keep target for
+     * that name: it does not hold the file.
+     */
+    private fun keepRank(dir: File, isCatalogue: (String) -> Boolean): Int = when {
+        isCatalogue(dir.name) -> 0
+        dir.name == CustomModels.DIT_SHARED -> 1
+        else -> 2
+    }
+
+    /**
+     * ⭐⭐ Second copies of one part among [dirs]: grouped by size, then by their ends, then by SHA-256 (only where the
+     * ends match, so a phone with no copies hashes nothing). One stays per group ([keepRank]); the rest are [Dup]s.
+     * ⚠ `_dit_shared` is never a [Dup.copy]: the backend reads it directly, not through a model's references.
+     * ⚠ Blocking.
+     */
+    fun scan(
+        dirs: List<File>,
+        isCatalogue: (String) -> Boolean = { id -> ModelCatalog.byId(id)?.isCustom == false },
+        isCancelled: () -> Boolean = { false },
+        onHash: (File) -> Unit = {},
+    ): List<Dup> {
+        val files = dirs.flatMap { d -> d.listFiles().orEmpty().filter(::sharable) }
+        val out = ArrayList<Dup>()
+        for ((_, sameSize) in files.groupBy { it.length() }) {
+            if (sameSize.size < 2) continue
+            for ((_, sameEnds) in sameSize.groupBy { runCatching { endsDigest(it) }.getOrNull() }) {
+                if (sameEnds.size < 2) continue
+                val byHash = sameEnds.groupBy { onHash(it); runCatching { sha256(it, isCancelled) }.getOrElse { e -> if (e is ModelInstaller.Cancelled) throw e; null } }
+                for ((hash, same) in byHash) {
+                    if (hash == null || same.size < 2) continue
+                    val ordered = same.sortedWith(compareBy({ keepRank(it.parentFile!!, isCatalogue) }, { it.parentFile!!.name }))
+                    val keep = ordered.first()
+                    ordered.drop(1).filter { it.parentFile?.name != CustomModels.DIT_SHARED }.forEach { out += Dup(it, keep) }
+                }
+            }
+        }
+        return out
+    }
+
+    /** ⭐ [scan] over every DiT model folder installed here ([modelDirs]). ⚠ Blocking. */
+    fun scanInstalled(context: Context, onHash: (File) -> Unit = {}): List<Dup> =
+        scan(modelDirs(ModelCatalog.root(context)), onHash = onHash)
+
+    /**
+     * ⭐ Replaces each [Dup.copy] with a reference to its [Dup.keep]: every reference that pointed at the copy is moved
+     * to the kept one first, then the reference is written, THEN the copy is deleted (a crash in between leaves a
+     * second copy, never a model without its part). Returns the bytes freed.
+     */
+    fun apply(root: File, dups: List<Dup>): Long {
+        var freed = 0L
+        for (d in dups) {
+            if (!d.copy.isFile || !d.keep.isFile) continue
+            val n = d.copy.length()
+            retarget(root, d.copy, d.keep)
+            writeRef(d.copy.parentFile!!, d.copy.name, d.keep)
+            if (d.copy.delete()) freed += n
+        }
+        return freed
+    }
+
+    // ---- references between folders --------------------------------------------------------------------------
+
+    /** ⭐ Every (folder, part name) under [root] whose reference points at [file]. */
+    fun referrers(root: File, file: File): List<Pair<File, String>> {
+        val path = file.absolutePath
+        return root.listFiles().orEmpty().filter { it.isDirectory }.sortedBy { it.name }.flatMap { d ->
+            refs(d).filter { (_, t) -> t.absolutePath == path }.map { (name, _) -> d to name }
+        }
+    }
+
+    /** ⚠ Every reference to [from] now points at [to]. */
+    private fun retarget(root: File, from: File, to: File) {
+        for ((dir, name) in referrers(root, from)) {
+            if (dir == to.parentFile && name == to.name) refFile(dir, name).delete() else writeRef(dir, name, to)
+        }
+    }
+
+    /** ⭐ A part [dir] held that another model still reads: kept, and where it went. */
+    data class Kept(val name: String, val bytes: Long, val by: List<String>)
+
+    /**
+     * ⭐⭐ Before [dir] is deleted: each of its files that another folder's reference points at is MOVED into the first
+     * such folder (a rename on the same storage, free; that folder's reference is dropped, it holds the file now) and
+     * every other reference to it is moved along. The model's Delete then removes only what nobody else reads.
+     * Returns what was kept and for whom (folder names).
+     */
+    fun handOver(root: File, dir: File): List<Kept> {
+        val kept = ArrayList<Kept>()
+        for (f in dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(REF) }) {
+            val readers = referrers(root, f).filter { (d, _) -> d != dir }
+            if (readers.isEmpty()) continue
+            val (heir, heirName) = readers.first()
+            val dest = File(heir, heirName)
+            if (dest.exists()) continue
+            val bytes = f.length()
+            refFile(heir, heirName).delete()
+            if (!f.renameTo(dest)) {
+                // ⚠ Restore the reference: the file stays where it was, and so the Delete must not remove it.
+                writeRef(heir, heirName, f)
+                kept += Kept(f.name, bytes, readers.map { it.first.name })
+                continue
+            }
+            for ((d, n) in readers.drop(1)) writeRef(d, n, dest)
+            kept += Kept(f.name, bytes, readers.map { it.first.name })
+        }
+        return kept
+    }
+
+    /** ⭐ The run log's tail for a Delete that kept files: ", 2.3 GB kept, used by Klein X". Empty when none. */
+    fun keptNote(kept: List<Kept>): String {
+        if (kept.isEmpty()) return ""
+        val by = kept.flatMap { it.by }.distinct().joinToString { id -> ModelCatalog.byId(id)?.label ?: id }
+        return ", %.1f GB kept, used by %s".format(java.util.Locale.ROOT, kept.sumOf { it.bytes } / 1e9, by)
+    }
+
+    /** ⭐ What [handOver] would keep, without moving anything: for the Delete confirmation. */
+    fun wouldKeep(root: File, dir: File): List<Kept> =
+        dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(REF) }.mapNotNull { f ->
+            val readers = referrers(root, f).filter { (d, _) -> d != dir }
+            if (readers.isEmpty()) null else Kept(f.name, f.length(), readers.map { it.first.name })
+        }
+
+    // ---- the launch -------------------------------------------------------------------------------------------
+
+    /**
+     * ⭐⭐ The folder a launch passes as `--model_dir` for [dir]: [dir] itself when it references nothing; else
+     * `filesDir/views/<name>/`, symbolic links to each of [dir]'s own files and each referenced part, with
+     * `views/_dit_shared` linking the real shared folder (`ditFile()` reads `<model_dir>/../_dit_shared`).
+     * ⚠ Real subfolders the backend made there (its prompt cache) are kept between launches; only links are redone.
+     */
+    fun launchDir(context: Context, dir: File): File = launchDir(File(context.filesDir, "views"), dir)
+
+    internal fun launchDir(viewsRoot: File, dir: File): File {
+        val refs = refs(dir).filterValues { it.isFile }
+        if (refs.isEmpty()) return dir
+        val view = File(viewsRoot, dir.name).apply { mkdirs() }
+        view.listFiles().orEmpty().filter { java.nio.file.Files.isSymbolicLink(it.toPath()) || it.isFile }.forEach { it.delete() }
+        for (f in dir.listFiles().orEmpty()) {
+            if (f.name.endsWith(REF) || f.name.endsWith(".tmp") || f.name.endsWith(".part")) continue
+            link(f, File(view, f.name))
+        }
+        for ((name, target) in refs) if (!File(dir, name).exists()) link(target, File(view, name))
+        val shared = File(dir.parentFile, CustomModels.DIT_SHARED)
+        val sharedLink = File(viewsRoot, CustomModels.DIT_SHARED)
+        if (shared.isDirectory && !java.nio.file.Files.isSymbolicLink(sharedLink.toPath())) {
+            sharedLink.deleteRecursively()
+            link(shared, sharedLink)
+        }
+        return view
+    }
+
+    private fun link(target: File, at: File) {
+        java.nio.file.Files.createSymbolicLink(at.toPath(), target.toPath().toAbsolutePath())
+    }
+}
