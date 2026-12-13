@@ -128,7 +128,8 @@ struct JP {
     else { o += (char)(0xf0 | (c >> 18)); o += (char)(0x80 | ((c >> 12) & 63)); o += (char)(0x80 | ((c >> 6) & 63)); o += (char)(0x80 | (c & 63)); }
   }
   uint32_t hex4() {
-    if (e - p < 4) fail("bad JSON escape"); uint32_t v = 0;
+    if (e - p < 4) fail("bad JSON escape");
+    uint32_t v = 0;
     for (int i = 0; i < 4; i++) { char c = *p++; v <<= 4; if (c >= '0' && c <= '9') v |= c - '0'; else if (c >= 'a' && c <= 'f') v |= c - 'a' + 10; else if (c >= 'A' && c <= 'F') v |= c - 'A' + 10; else fail("bad JSON escape"); }
     return v;
   }
@@ -268,7 +269,8 @@ struct GG {
   const GTensor& get(const std::string& k) const { auto i = t.find(k); if (i == t.end()) fail(path.substr(path.rfind('/') + 1) + " has no " + k); return i->second; }
   uint64_t nbytes(const GTensor& g) const {
     int blk, by; if (!type_info(g.type, blk, by)) fail(g.name + fmt(": GGUF type %d is not supported", g.type));
-    if (g.K() % blk) fail(g.name + ": row not a whole number of blocks"); return (uint64_t)(g.K() / blk) * by * g.N();
+    if (g.K() % blk) fail(g.name + ": row not a whole number of blocks");
+    return (uint64_t)(g.K() / blk) * by * g.N();
   }
   std::shared_ptr<Bytes> raw(const GTensor& g) const { auto b = std::make_shared<Bytes>(nbytes(g)); pread_all(fd, b->data(), b->size(), data + g.off, g.name); return b; }
 };
@@ -690,10 +692,12 @@ static void write_tok(const std::string& json, const std::string& out) {
   j.object([&](const std::string& k) {
     if (k == "added_tokens") j.array([&] { int64_t id = -1; std::string c; bool hc = false;
         j.object([&](const std::string& f) { if (f == "id") id = j.integer(); else if (f == "content") { c = j.str(); hc = true; } else j.skip(); });
-        if (id < 0 || !hc) fail("tokenizer.json: an added token without id or content"); special.push_back({id, c}); });
+        if (id < 0 || !hc) fail("tokenizer.json: an added token without id or content");
+        special.push_back({id, c}); });
     else if (k == "model") j.object([&](const std::string& f) {
         if (f == "vocab") { hasv = true; j.object([&](const std::string& tok) { int64_t id = j.integer(); if (id < 0 || id > 10000000) fail("tokenizer.json: bad vocab id");
-            if ((int64_t)vocab.size() <= id) vocab.resize(id + 1); vocab[id] = tok; }); }
+            if ((int64_t)vocab.size() <= id) vocab.resize(id + 1);
+            vocab[id] = tok; }); }
         else if (f == "merges") { hasm = true; j.array([&] { j.ws(); if (j.p < j.e && *j.p == '[') { std::string m; int n = 0; j.array([&] { m += (n++ ? " " : "") + j.str(); }); if (n != 2) fail("tokenizer.json: a merge is not a pair"); merges.push_back(m); } else merges.push_back(j.str()); }); }
         else j.skip(); });
     else j.skip();
