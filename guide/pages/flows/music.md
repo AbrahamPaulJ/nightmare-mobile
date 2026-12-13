@@ -18,7 +18,7 @@
 
 | setting | what it does |
 |---|---|
-| **Model** | `turbo` is ACE-Step 1.5 (the default). `xl` is ACE-Step 1.5 XL: fuller songs, slower, a separate 5.3 GB download. `yue2` is YuE2 3B: another voice and style, slower still, a separate 4.3 GB download |
+| **Model** | `turbo` is ACE-Step 1.5 (the default). `xl` is ACE-Step 1.5 XL: fuller songs, slower, a separate 5.3 GB download; it needs an 8 Elite or newer (an 8 Gen 3 cannot hold it). `yue2` is YuE2 3B: another voice and style, slower still, a separate 4.3 GB download |
 | **Lyrics** | The words to sing. Empty makes an instrumental |
 | **Length** | 10 s to 3 min. YuE2 may end a song a little early on its own |
 | **Tempo**, **Key** | ACE-Step only (YuE2 does not take them, so they hide when it is picked); 0 and auto let the model choose |

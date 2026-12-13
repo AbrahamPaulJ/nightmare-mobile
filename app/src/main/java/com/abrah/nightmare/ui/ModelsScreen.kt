@@ -72,6 +72,8 @@ data class ToolRow(
     val installed: Boolean,
     val onDisk: Long = 0,
     val progress: ModelInstaller.Progress? = null,
+    /** ⭐ False on a chip it cannot run on (Music XL below v79, GitHub #185): the card says so and offers no download. */
+    val supported: Boolean = true,
 )
 
 /**
@@ -667,9 +669,10 @@ fun ModelsScreen(
                                 busy = busy,
                                 progress = musicXl.progress,
                                 onCancel = onCancel,
-                                onInstall = onInstallMusicXl,
+                                onInstall = onInstallMusicXl.takeIf { musicXl.supported || musicXl.installed },
                                 onDelete = { deletingMusicXl = true },
                                 onUse = onUseMusic,
+                                unsupportedNote = if (!musicXl.installed && !musicXl.supported) stringResource(R.string.cannot_run_it) else null,
                             )
                         }
                     }

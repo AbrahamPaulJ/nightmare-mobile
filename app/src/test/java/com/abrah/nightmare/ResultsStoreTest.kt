@@ -55,6 +55,22 @@ class ResultsStoreTest {
         )
     }
 
+    /** ⭐ GitHub #180: a result remembers the version that MADE it; an older record reads back null (the PNG falls back). */
+    @Test
+    fun aResultKeepsTheVersionThatMadeIt() {
+        val dir = tmp.newFolder()
+        val s = ResultsStore(dir)
+        val now = s.keep(bitmap(), "img_v1", defaultWorkflow(), NODE_TYPES, "1", "MOSS", "a cat")
+        assertEquals(BuildConfig.VERSION_NAME, now.version)
+        val old = s.keep(bitmap(), "img_v2", defaultWorkflow(), NODE_TYPES, "2", "MOSS", "a dog", version = "1.6.272")
+        assertEquals("1.6.272", s.all().first { it.id == old.id }.version)
+        assertEquals(BuildConfig.VERSION_NAME, s.all().first { it.id == now.id }.version)
+        // A record written before the field existed.
+        val f = java.io.File(dir, "${old.id}.json")
+        f.writeText(org.json.JSONObject(f.readText()).apply { remove("version") }.toString())
+        assertNull(s.all().first { it.id == old.id }.version)
+    }
+
     /** ⭐ A run's log is kept beside its result, goes with it on delete, and forgets itself when old (the user, 2026-11-22). */
     @Test
     fun aRunLogIsKeptWithItsResultAndForgottenWhenOld() {

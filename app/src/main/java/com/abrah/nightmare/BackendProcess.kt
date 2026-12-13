@@ -634,6 +634,23 @@ object BackendProcess {
         if (spectrum && spec?.family in SPECTRUM_FAMILIES) put("NM_SPECTRUM", "4")
     }
 
+    /**
+     * ⭐ Pure: the engine's HVX thread count, when the app sets one.
+     * - The v69 trial ([Prefs.v69Npu]): at most 3 workers + main, or main's HVX deadlocks (HexAnima's `docs/PITFALLS.md`).
+     * - ⭐ Video ([Family.WAN]: Wan 2.2 and MiniMax H3 video), 4, the S25's own count: RedMagic 8 Elite phones report
+     *   `hwinfo: threads 6, hvx 6` and render every clip as a flashing colour grid; `GGML_HEXAGON_NHVX=4` in the
+     *   diagnostic env file gave a clean H3 video on a RedMagic 10 Pro (GitHub #169, #186), and its hwinfo line then read
+     *   `threads 4, hvx 4`. Stills are clean at 6, so only video is capped. A no-op where the chip has 4 already.
+     */
+    internal fun hvxEnv(family: Family?, v69Trial: Boolean): Map<String, String> = when {
+        v69Trial -> mapOf(NHVX_KEY to "3")
+        family == Family.WAN -> mapOf(NHVX_KEY to VIDEO_NHVX)
+        else -> emptyMap()
+    }
+
+    internal const val NHVX_KEY = "GGML_HEXAGON_NHVX"
+    internal const val VIDEO_NHVX = "4"
+
     /** ⭐ The families [Prefs.ditSpectrum] reaches: the ones measured with it. */
     internal val SPECTRUM_FAMILIES = setOf(Family.ANIMA_DIT, Family.MOSS)
 
@@ -1124,6 +1141,9 @@ object BackendProcess {
                         // ⭐ GitHub #143: Qwen 2.1's decode on a v73 NPU (8 Gen 2, 8s Gen 3, 8s Gen 4) stacks the picture
                         // into copies, full-frame or tiled. On the CPU it is the v79 picture ([v73CpuVae], `docs/DEVICES.md` §3b).
                         if (v73CpuVae(spec, DeviceProbe.caps()) && !diagnosing) put("NM_DIT_BACKEND", BlankDiagnosis.CPU_VAE)
+                        // ⭐ The NPU's HVX thread count: video's 4 ([hvxEnv]). The v69 trial's 3 is Diagnose-only since the
+                        // HexAnima route took [Prefs.v69Npu] (GitHub #104). ⚠ Before the diagnostic file, which still beats it.
+                        putAll(hvxEnv(spec?.family, false))
                         // ⭐⭐ …unless the GPU takes it ([DitGpu]): there, and wherever the person turned it on, a
                         // measured model renders on the Adreno with `dit/080`'s cuts and the tiny decoder (backend 052).
                         // ⚠ Not for a render that asked for the NPU ([ContextKey.npu]): the GPU route's tiny decoder

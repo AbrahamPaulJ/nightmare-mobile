@@ -23,6 +23,23 @@ class NpuSpaceTest {
         assertTrue(s.contains("Failed init QNN model: controlnet"))
     }
 
+    /** ⭐ GitHub #184 (Galaxy S24, 7.46 GB): the QNN Anima's second half found no PD; said in words, with the DiT route. */
+    @Test
+    fun aQnnAnimaWhoseSecondHalfFoundNoRoomPointsToTheDitRoute() {
+        val anima = listOf(
+            "QnnDsp <E> DspTransport.getHandle failed, error 0x00000003",
+            "QnnDsp <E> Failed to find available PD for contextId 2 on deviceId 0 coreId 0with context size estimate 2948582656",
+            "UNET_PART2 Create From Binary failure",
+        )
+        val s = npuSpaceRefused("[lowram] Failed init Anima unet_part2", anima)!!
+        assertTrue(s, s.contains("both halves") && s.contains("2.9 GB") && s.contains("Anima DiT"))
+        assertTrue(s.contains("[lowram] Failed init Anima unet_part2"))
+        assertNull("no PD line, no claim", npuSpaceRefused("[lowram] Failed init Anima unet_part2", listOf("something else")))
+        // The catalogue's QNN Anima builds now ask for the 12 GB class.
+        val qnn = ModelCatalog.all.filter { it.family == Family.ANIMA }
+        assertTrue(qnn.isNotEmpty() && qnn.all { s2 -> s2.builds.all { it.minRamBytes == Prefs.RAM_12GB_CLASS_BYTES } })
+    }
+
     /** ⭐ GitHub #168 (an 8s Gen 4): a ControlNet refused for fp16 is not told it "could not map beside the UNet". */
     @Test
     fun aControlNetRefusedForFp16IsToldSo() {

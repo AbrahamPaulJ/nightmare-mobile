@@ -15,9 +15,14 @@ object ChipTemps {
         val any: Boolean get() = cpu != null || gpu != null || npu != null
     }
 
-    /** ⚠ Pure: which group a zone's `type` belongs to, or null. */
+    /**
+     * ⚠ Pure: which group a zone's `type` belongs to, or null. ⚠ A zone named `trip`, `limit`, `cool` or `virt` is a
+     * threshold, a cooling device or a sum, not a sensor: the Lenovo TB323FU's `cpu-hw-trip-0` holds the 105 °C trip
+     * point and showed as the CPU's temperature (GitHub #177, ShiroEirin's fix).
+     */
     internal fun groupOf(type: String): String? {
-        val t = type.lowercase()
+        val t = type.trim().lowercase()
+        if (NOT_SENSORS.any { it in t }) return null
         return when {
             t.startsWith("cpu") -> "cpu"
             t.startsWith("gpu") -> "gpu"
@@ -25,6 +30,8 @@ object ChipTemps {
             else -> null
         }
     }
+
+    private val NOT_SENSORS = listOf("trip", "limit", "cool", "virt")
 
     /** ⚠ Pure: a zone's `temp` in m°C to °C; null for a sensor that is off (-273) or absurd. */
     internal fun celsius(raw: String): Float? =

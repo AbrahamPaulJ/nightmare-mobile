@@ -2794,12 +2794,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // a `seed` widget and hardcoding one would read the wrong default.
             val seedDefault = nodeTypes()[n.type]?.widgets
                 ?.firstOrNull { it.name == "seed" }?.default
-            val wantsRoll = isSampler(n.type) &&
-                (n.params["seed"] ?: seedDefault).orEmpty().trim().toIntOrNull() == 0
-            if (!wantsRoll) return@map n
-            // ⚠ Never 0, or the next run would read it back as "roll again" if
-            // this value were ever written into a workflow.
-            val seed = pin["seed"]?.toIntOrNull()?.takeIf { it > 0 } ?: (java.util.Random().nextInt(Int.MAX_VALUE - 1) + 1)
+            // ⭐ Samplers and Music ([seedRoll], [ROLLED_SEED_TYPES]).
+            val seed = seedRoll(n.type, n.params["seed"], seedDefault, pin["seed"], java.util.Random()) ?: return@map n
             rolled[n.id] = seed
             n.copy(params = n.params + ("seed" to seed.toString()))
         }

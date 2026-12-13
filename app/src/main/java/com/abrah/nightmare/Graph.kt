@@ -712,6 +712,24 @@ val PAINTS_PICTURE_TYPES = setOf("image.mask") + INPAINT_TYPES
 fun isSampler(type: String): Boolean = type in SAMPLER_TYPES
 
 /**
+ * ⭐ The nodes whose seed 0 means "a new one each Run": every sampler, and Music. ⚠ Music is not a sampler
+ * ([isSampler] also picks the picture a run describes, the inpaint ancestor, the last sampler), so it joins here only:
+ * its 0 stayed 0 and the executor's cache handed back the last song at once, "repeats like a locked seed" (Telegram
+ * Saved #8970, #9035).
+ */
+val ROLLED_SEED_TYPES: Set<String> = SAMPLER_TYPES + "music.sample"
+
+/**
+ * ⚠ Pure: the seed a Run gives a node of [type] whose seed is [written] (null: its widget's [default]), or null when it
+ * keeps its own. [pinned] (a resumed run's) wins; never 0, or the next run would read it back as "roll again".
+ */
+fun seedRoll(type: String, written: String?, default: String?, pinned: String?, rng: java.util.Random): Int? {
+    if (type !in ROLLED_SEED_TYPES) return null
+    if ((written ?: default).orEmpty().trim().toIntOrNull() != 0) return null
+    return pinned?.toIntOrNull()?.takeIf { it > 0 } ?: (rng.nextInt(Int.MAX_VALUE - 1) + 1)
+}
+
+/**
  * Builds a [Node.inputs] map from the compact wire spelling.
  *
  * ⚠ Each value goes through [Source.parse], so `"sample"` is the sole output and

@@ -1608,7 +1608,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="hint_music_mp3">曲を MP3 ファイルとしてスマホの Music/Nightmare にも保存します。</string>
     <string name="material3_label">Material 3 スタイル</string>
     <string name="material3_hint">Google の Material Design 3 の見た目：丸いボタン、スマホのフォント、Android 12 以降では壁紙の色。上のアクセントカラーの代わりになります。</string>
-    <string name="hint_music_model">音楽モデル。xl は ACE-Step 1.5 XL：より豊かな曲、別途 5.3 GB、遅め。yue2 は YuE2 3B：別の声とスタイル、別途 4.3 GB、さらに遅め。プランナーをオフにすると楽譜を省きます。</string>
+    <string name="hint_music_model">音楽モデル。xl は ACE-Step 1.5 XL：より豊かな曲、別途 5.3 GB、遅め、8 Elite 以降が必要。yue2 は YuE2 3B：別の声とスタイル、別途 4.3 GB、さらに遅め。プランナーをオフにすると楽譜を省きます。</string>
     <string name="music_xl_about">音楽用の大きな ACE-Step 1.5（XL turbo、MIT）：より厚みと細部のある曲。生成は遅めです。追加モデルで、上の ACE-Step 1.5 のテキストエンコーダー、音声デコーダー、プランナーを使います。「音楽」ノードのモデルで選びます。</string>
     <string name="jump_to_result">結果に戻る</string>
     <string name="mb_kind_mrj">Mr.J</string>

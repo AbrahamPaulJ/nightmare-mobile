@@ -3140,12 +3140,24 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.WHOLE_BODY)
             return false
         }
-        // ⭐ Music's weights, asked for before the run as every tool is.
-        if (graph.nodes.any { it.type == com.abrah.nightmare.music.MusicNode.name } &&
-            !com.abrah.nightmare.music.MusicModel.isInstalled(ctx)
-        ) {
-            missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.MUSIC)
-            return false
+        // ⭐ Music's weights, asked for before the run as every tool is: the chosen model's own ([MusicNode.downloadFor]).
+        val musicNodes = graph.nodes.filter { it.type == com.abrah.nightmare.music.MusicNode.name }
+        if (musicNodes.isNotEmpty()) {
+            val m = com.abrah.nightmare.music.MusicModel
+            val caps = DeviceProbe.caps()
+            val ace = m.isInstalled(ctx)
+            val xl = m.isXlInstalled(ctx)
+            val yue = m.isYueInstalled(ctx)
+            val need = musicNodes.firstNotNullOfOrNull { n ->
+                com.abrah.nightmare.music.MusicNode.downloadFor(
+                    com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL],
+                    ace, xl, yue, m.xlRuns(caps.arch, caps.known),
+                )
+            }
+            if (need != null) {
+                missingModel = toolMissing(need)
+                return false
+            }
         }
         // ⭐ Smooth motion's IFRNet: asked here, as Pose is, so a clip is never rendered and then left unsmoothed.
         // ⚠ Not on a chip with no build: the run says so and keeps the clip's own rate.
@@ -3722,6 +3734,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             installed = ok,
             onDisk = if (ok) m.xlOnDisk(ctx) else 0L,
             progress = if (installing == MUSIC_XL_INSTALL_ID) installProgress else null,
+            supported = DeviceProbe.caps().let { m.xlRuns(it.arch, it.known) },
         )
     }
 
@@ -8740,6 +8753,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     seed = str("seed"), model = str("model"), prompt = str("prompt"),
                     batchLabel = j.optString("batchLabel"), times = times,
                     savedAt = j.optLong("savedAt").takeIf { it > 0 },
+                    version = str("version"),
                 )
                 bmp.recycle()
                 ok++
@@ -8766,6 +8780,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         times: Map<String, Long>,
         savedAt: Long,
         batchLabel: String,
+        /** ⭐ The version that MADE the picture (GitHub #180), not the one saving it. */
+        version: String,
         rolled: (String) -> String?,
     ): PngInfo.Info? {
         if (!Prefs.pngInfo) return null
@@ -8818,11 +8834,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             fields += "Chip" to "${caps.soc} HTP v${caps.arch}"
             fields += "Date" to java.time.Instant.ofEpochMilli(savedAt).atZone(java.time.ZoneId.systemDefault())
                 .toLocalDateTime().withNano(0).toString()
-            fields += "Version" to "Nightmare ${BuildConfig.VERSION_NAME}"
+            fields += "Version" to "Nightmare $version"
             val json = org.json.JSONObject()
                 .put("app", "Nightmare")
                 .put("format", 1)
-                .put("version", BuildConfig.VERSION_NAME)
+                .put("version", version)
                 .put("savedAt", savedAt)
                 .put("seed", seed ?: org.json.JSONObject.NULL)
                 .put("model", model ?: org.json.JSONObject.NULL)
@@ -8841,7 +8857,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (!Prefs.pngInfo && !always) return null
         val r = kept.firstOrNull { it.id == id } ?: return null
         val loaded = results.flow(id) ?: return null
-        return pngInfoOf(loaded.workflow, loaded.view, null, r.width, r.height, r.times, r.savedAt, r.batchLabel) { r.seed }
+        return pngInfoOf(loaded.workflow, loaded.view, null, r.width, r.height, r.times, r.savedAt, r.batchLabel,
+            r.version ?: BuildConfig.VERSION_NAME) { r.seed }
     }
 
     /** ⭐ [pngInfoOf] for a picture on the canvas, described from the node that shows it. Main thread. */
@@ -8853,7 +8870,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val bmp = ops.images.get(imageId)
         val times = buildMap { nodeMs.forEach { (k, v) -> put(k, v) }; lastRunMs?.let { put(TOTAL_MS_KEY, it) } }
         return pngInfoOf(canvas.workflow, canvas.savedView, nodeId, bmp?.width ?: 0, bmp?.height ?: 0, times,
-            System.currentTimeMillis(), "") { id -> com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail } }
+            System.currentTimeMillis(), "", BuildConfig.VERSION_NAME) { id -> com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail } }
     }
 
     /** ⭐ The model a sampler runs: its `model` knob, or for a video node the node type itself (Saved #7288). */

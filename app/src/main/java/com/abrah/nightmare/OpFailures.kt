@@ -78,6 +78,16 @@ internal fun npuSpaceRefused(
         return "this phone's NPU could not map the model's weights. Try a smaller canvas, and please " +
             "share this report (support below the 8 Elite is new) [${body.take(80)}]"
     }
+    // ⭐ GitHub #184 (Galaxy S24, SM8650, 7.46 GB): the QNN Anima's second UNet half asked QNN for a ~2.95 GB context
+    // beside the first, found no PD for it, and the run said only "[lowram] Failed init Anima unet_part2". The DiT
+    // engine's Anima streams its weights, so it is the way round.
+    if (Regex("""Failed init Anima (unet_part\d|\w+)""").containsMatchIn(body) && lines.any { "Failed to find available PD" in it }) {
+        val gb = lines.firstNotNullOfOrNull { PD_ESTIMATE.find(it) }?.groupValues?.get(1)?.toLongOrNull()
+            ?.let { " (it asked for %.1f GB)".format(java.util.Locale.ROOT, it / 1e9) }.orEmpty()
+        return "this phone's NPU could not hold both halves of this Anima model at once$gb. Use an Anima DiT model " +
+            "instead (Anima Turbo, or this checkpoint's .safetensors imported as an Anima DiT): it loads its weights a " +
+            "part at a time [${body.take(80)}]"
+    }
     val m = Regex("""Failed init QNN model: (\w+)""").find(body) ?: return null
     if (lines.none { "Failed to find available PD" in it }) return null
     val what = if (m.groupValues[1] == "controlnet") "the ControlNet" else m.groupValues[1]
@@ -102,6 +112,9 @@ internal fun fp16Refused(body: String, log: Iterable<String>): String? {
     return "this phone's NPU has no fp16 operations, and $what was built to need them, so it cannot load on this chip. " +
         "Run without it [${body.take(80)}]"
 }
+
+/** QNN's size for a context it found no PD for (GitHub #184: 2948582656). */
+private val PD_ESTIMATE = Regex("""Failed to find available PD for contextId \d+ .*context size estimate (\d+)""")
 
 /** ggml's graph allocator could not get the step's working (compute) buffer on the NPU. */
 private val GALLOC_FAILED = Regex("""ggml_gallocr_reserve_n_impl: failed to allocate HTP0 buffer of size (\d+)""")

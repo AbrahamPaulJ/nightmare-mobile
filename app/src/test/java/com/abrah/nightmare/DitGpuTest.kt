@@ -216,6 +216,24 @@ class DitGpuTest {
         assertEquals("one archive, two hosts", DitEngine.URL.substringAfterLast('/'), DitEngine.HF_URL.substringAfterLast('/'))
     }
 
+    /**
+     * ⭐ Telegram Saved #8955: the switch flipped during the engine download, and the NPU archive was checked against
+     * the GPU's size on both hosts. An install reads its variant once: sources, sizes and hash stay one archive's.
+     */
+    @Test
+    fun anInstallKeepsTheVariantItStartedWith() {
+        DitGpu.openClForTest = true
+        Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, false)
+        val started = DitEngine.current()
+        Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, true)
+        assertNotEquals("the switch did move the wanted variant", started.url, DitEngine.URL)
+        val hosts = DitEngine.sources(Prefs.HF_ORIGIN, started)
+        assertEquals(listOf(started.url, started.hfUrl), hosts)
+        assertTrue("both hosts serve the archive the install started with", hosts.all { it.endsWith(started.url.substringAfterLast('/')) })
+        assertFalse(hosts.any { "-gpu" in it })
+        assertNotEquals("its size is the NPU archive's, not the GPU's", DitEngine.BYTES, started.bytes)
+    }
+
     @Test
     fun theLaunchEnvironmentCarriesTheDeviceTheCutsAndTheDecoder() {
         DitGpu.openClForTest = true
