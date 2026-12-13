@@ -1,0 +1,977 @@
+diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
+index c702469..3a1fd2a 100644
+--- a/src/pipeline/image.cpp
++++ b/src/pipeline/image.cpp
+@@ -8,6 +8,7 @@
+ #include "core/rng.hpp"
+ #include "core/rng_mt19937.hpp"
+ #include "diffusion_engine.h"
++#include "moss_extern.hpp"
+ #include "model/vae/vae.hpp"
+ #include "request.h"
+ #include "runtime/denoiser.hpp"
+@@ -812,6 +813,110 @@ namespace sd::pipeline {
+         return {};
+     }
+ 
++    // nightmare (dit/110): MOSS-Image text to image on HexAnima's v69 runners (moss_extern.hpp). The engine's text
++    // encoder, sampler and LoRA loading are skipped, so their weights are never staged; only the decoder may run here.
++    static bool generate_image_moss_extern(StableDiffusionGGML* sd,
++                                           const sd_img_gen_params_t* sd_img_gen_params,
++                                           const GenerationRequest& request,
++                                           int64_t t0,
++                                           sd_image_t** images_out,
++                                           int* num_images_out) {
++        if (sd_img_gen_params->init_image.data != nullptr || sd_img_gen_params->ref_images_count > 0 ||
++            sd_img_gen_params->control_image.data != nullptr) {
++            LOG_ERROR("MOSS-Image on the NPU route (NM_MOSS_EXTERN) is text to image only: img2img, inpaint, edit "
++                      "references and control images need the GPU or CPU route");
++            return false;
++        }
++        static bool told = false;
++        if (!told && (!request.negative_prompt.empty() || request.guidance.txt_cfg != 1.f)) {
++            LOG_INFO("moss extern: the NPU route has no CFG: the negative prompt and the CFG scale are ignored");
++            told = true;
++        }
++        if (request.hires.enabled) {
++            LOG_WARN("moss extern: hires fix needs the engine's sampler; the NPU route renders at %dx%d only", request.width, request.height);
++        }
++        auto llm = std::dynamic_pointer_cast<LLMEmbedder>(sd->cond_stage_model);
++        if (!llm || !llm->tokenizer) {
++            LOG_ERROR("moss extern: no Qwen3.5 tokenizer (SD_QWEN35_TOKENIZER)");
++            return false;
++        }
++        const std::vector<int> ids = llm->tokenizer->encode(MossExtern::chat_template(request.prompt), nullptr);
++        std::vector<std::pair<std::string, float>> loras;
++        for (uint32_t i = 0; i < sd_img_gen_params->lora_count; i++) {
++            const sd_lora_t& l = sd_img_gen_params->loras[i];
++            if (l.path != nullptr && *l.path) loras.push_back({l.path, l.multiplier});
++        }
++        MossExtern::Hooks hooks;
++        hooks.cancelled = [sd] { return sd->get_cancel_flag() == SD_CANCEL_ALL; };
++        hooks.progress  = [](int step, int steps, float seconds) { pretty_progress(step, steps, seconds); };
++
++        std::vector<sd::Tensor<float>> images, latents;
++        for (int b = 0; b < request.batch_count; b++) {
++            sd_cancel_mode_t cancel = sd->get_cancel_flag();
++            if (cancel == SD_CANCEL_ALL) {
++                LOG_ERROR("cancelling generation");
++                return false;
++            }
++            if (cancel == SD_CANCEL_NEW_LATENTS) {
++                LOG_INFO("cancelling new latent generation, returning %zu/%d completed images",
++                         images.size() + latents.size(),
++                         request.batch_count);
++                break;
++            }
++            const int64_t seed = request.seed + b;
++            LOG_INFO("generating image on the NPU route: %i/%i - seed %" PRId64, b + 1, request.batch_count, seed);
++            MossExtern::Picture pic;
++            MossExtern::Status st = MossExtern::render(ids,
++                                                       request.width,
++                                                       request.height,
++                                                       static_cast<uint32_t>(seed),
++                                                       sd_img_gen_params->sample_params.sample_steps,
++                                                       loras,
++                                                       hooks,
++                                                       pic);
++            if (st == MossExtern::CANCELLED) {
++                LOG_ERROR("cancelling generation");
++                return false;
++            }
++            if (st != MossExtern::OK) {
++                return false;
++            }
++            if (!pic.image.empty()) {
++                images.push_back(std::move(pic.image));
++            } else {
++                latents.push_back(std::move(pic.latent));
++            }
++        }
++        sd_image_t* result = nullptr;
++        int num_images     = 0;
++        if (!latents.empty()) {  // this engine's decoder: taef2 (NM_DIT_TAESD) or the full VAE
++            result = decode_image_outputs(sd, request, latents, &num_images);
++        } else if (!images.empty()) {
++            result = (sd_image_t*)calloc(images.size(), sizeof(sd_image_t));
++            if (result != nullptr) {
++                num_images = static_cast<int>(images.size());
++                for (size_t i = 0; i < images.size(); i++) {
++                    result[i] = tensor_to_sd_image(images[i]);
++                }
++            }
++        } else {
++            LOG_ERROR("no images generated");
++        }
++        if (result == nullptr) {
++            return false;
++        }
++        LOG_INFO("generate_image completed in %.2fs", (ggml_time_ms() - t0) * 1.0f / 1000);
++        if (num_images_out != nullptr) {
++            *num_images_out = num_images;
++        }
++        if (images_out != nullptr) {
++            *images_out = result;
++        } else {
++            free_sd_images(result, num_images);
++        }
++        return true;
++    }
++
+     bool generate_image(StableDiffusionGGML* sd,
+                         const sd_img_gen_params_t* sd_img_gen_params,
+                         sd_image_t** images_out,
+@@ -844,6 +949,9 @@ namespace sd::pipeline {
+         sd->vae_tiling_params = sd_img_gen_params->vae_tiling_params;
+         GenerationRequest request(sd, sd_img_gen_params);
+         LOG_INFO("generate_image %dx%d", request.width, request.height);
++        if (sd->version == VERSION_MOSS_IMAGE && MossExtern::enabled()) {
++            return generate_image_moss_extern(sd, sd_img_gen_params, request, t0, images_out, num_images_out);
++        }
+ 
+         sd->rng->manual_seed(request.seed);
+         sd->sampler_rng->manual_seed(request.seed);
+diff --git a/src/pipeline/moss_extern.hpp b/src/pipeline/moss_extern.hpp
+new file mode 100644
+index 0000000..feb4e0d
+--- /dev/null
++++ b/src/pipeline/moss_extern.hpp
+@@ -0,0 +1,652 @@
++#ifndef __SD_PIPELINE_MOSS_EXTERN_HPP__
++#define __SD_PIPELINE_MOSS_EXTERN_HPP__
++
++// Nightmare (backend-patches/dit/110): MOSS-Image text to image on HexAnima's v69 runners (github.com/ayanoby/hexanima,
++// MIT). Inert unless NM_MOSS_EXTERN names the mossrun executable. Then a MOSS-Image request skips this engine's text
++// encoder, sampler and LoRA loading (their weights are never staged): the prompt is tokenised here (the engine's
++// Qwen3.5 tokenizer, HexAnima's chat template), a persistent child `mossrun` encodes, samples and writes the latent z,
++// and z is decoded by `vaetile` (a QNN context) or by this engine's own decoder (taef2 via NM_DIT_TAESD, or the VAE).
++// Protocol (moss/mossrun/mossrun.cpp + backend-patches/hexanima/003): stdin "load PACK", "gen IDS.i32 H W SEED STEPS
++// OUT.z", "quit"; stdout "ready", "loaded <s>", "step i <ms>", "done <ms>", "error <what>". z = fp32 [32][H/8][W/8],
++// BN-denormalised and unpatchified. The pack's own step count comes from glue.bin; "mode 8" is never sent.
++// Environment (set by the app, nightmare-mobile docs/HEXANIMA-V69.md §4c):
++//   NM_MOSS_EXTERN     mossrun (an executable in app data, run through NM_MOSS_LINKER, as Android forbids exec there)
++//   NM_MOSS_LINKER     /system/bin/linker64 (unset: the executables are run directly, as on a PC)
++//   NM_MOSS_PACK       the converted pack dir (mossconv's OUTDIR: glue.bin, embd.q40, te/, ref/, dit/)
++//   NM_MOSS_WORK       scratch dir: ids.i32, z.raw, rgb.raw, the children's logs, lora/<hash>/ (the last fold, kept)
++//   NM_MOSS_LD / NM_MOSS_ADSP   the children's LD_LIBRARY_PATH / ADSP_LIBRARY_PATH (the MOSS skel dir first)
++//   NM_MOSS_TIMEOUT    seconds a child may stay silent (default 300; a DSP restart hangs FastRPC calls, so the watchdog kills)
++//   NM_MOSS_LORAFOLD   liblorafold.so: a user LoRA is folded with the pack's turbo slot ("fold PACK FILE STRENGTH DIR")
++//   NM_MOSS_OWN_LORA   the model's own DMD LoRA (already in the pack's base slot, skipped); lora_latest.safetensors always is
++//   NM_MOSS_VAETILE, NM_MOSS_VAE_CTX, NM_MOSS_QNN_DIR   all three set: vaetile decodes with vae_512x512.bin, the QNN
++//                      libs (libQnnHtp.so, libQnnSystem.so, the v69 skel) from NM_MOSS_QNN_DIR; else this engine decodes
++//   NM_MOSS_VAE_EXCLUSIVE=1   stop mossrun before vaetile runs (one DSP client at a time; the next picture reloads)
++// mossrun's own variables (MOSS_KEEP, MOSS_LOWRES, ...) are inherited; MOSS_LORA is set by this hook, MOSS_PREVIEW cleared.
++
++#include <dirent.h>
++#include <fcntl.h>
++#include <poll.h>
++#include <signal.h>
++#include <sys/stat.h>
++#include <sys/types.h>
++#include <sys/wait.h>
++#include <unistd.h>
++
++#include <algorithm>
++#include <cerrno>
++#include <chrono>
++#include <cmath>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <functional>
++#include <mutex>
++#include <string>
++#include <utility>
++#include <vector>
++
++extern char** environ;
++
++namespace MossExtern {
++
++    inline const char* env(const char* k) {
++        const char* v = getenv(k);
++        return v && *v ? v : nullptr;
++    }
++
++    inline bool enabled() { return env("NM_MOSS_EXTERN") != nullptr; }
++
++    constexpr size_t MAX_TOKENS = 480;  // HexAnima's Moss.writeIds: mossrun takes at most 512
++
++    // HexAnima's QwenTok.encodePrompt: the Qwen3.5 chat template with the thinking generation prompt (as the engine's own
++    // MOSS conditioner builds it, conditioner.hpp).
++    inline std::string chat_template(const std::string& prompt) {
++        return "<|im_start|>user\n" + prompt + "<|im_end|>\n<|im_start|>assistant\n<think>\n";
++    }
++
++    inline int silence_ms() {
++        const char* t = env("NM_MOSS_TIMEOUT");
++        int s         = t ? atoi(t) : 300;
++        return (s > 0 ? s : 300) * 1000;
++    }
++
++    enum Status { OK,
++                  FAILED,
++                  CANCELLED };
++
++    struct Hooks {
++        std::function<bool()> cancelled;                  // the engine's cancel flag (SD_CANCEL_ALL)
++        std::function<void(int, int, float)> progress;    // the engine's progress callback (step, steps, seconds)
++    };
++
++    // ---------------------------------------------------------------- a child process on two pipes
++    struct Proc {
++        std::string name;
++        pid_t pid = -1;
++        int to    = -1;  // its stdin
++        int from  = -1;  // its stdout
++        std::string pending;
++        std::string key;  // mossrun: the LoRA overlay dir it was started with ("" = none)
++        std::string log;
++    };
++
++    inline void close_fds(Proc& p) {
++        if (p.to >= 0) close(p.to);
++        if (p.from >= 0) close(p.from);
++        p.to = p.from = -1;
++        p.pending.clear();
++    }
++
++    inline bool alive(Proc& p) {
++        if (p.pid <= 0) return false;
++        if (waitpid(p.pid, nullptr, WNOHANG) == p.pid) {
++            p.pid = -1;
++            close_fds(p);
++            return false;
++        }
++        return true;
++    }
++
++    // Kill now: its process group (the child and anything it started), as moss.sh's stop does with kill -9.
++    inline void kill_now(Proc& p) {
++        if (p.pid > 0) {
++            kill(-p.pid, SIGKILL);
++            kill(p.pid, SIGKILL);
++            waitpid(p.pid, nullptr, 0);
++        }
++        p.pid = -1;
++        close_fds(p);
++    }
++
++    inline bool write_all(int fd, const std::string& s) {
++        size_t off = 0;
++        while (off < s.size()) {
++            ssize_t n = write(fd, s.data() + off, s.size() - off);
++            if (n < 0 && errno == EINTR) continue;
++            if (n <= 0) return false;
++            off += (size_t)n;
++        }
++        return true;
++    }
++
++    // "quit" between commands, a short wait, then the kill (a hung FastRPC call never returns).
++    inline void stop(Proc& p) {
++        if (p.pid > 0) {
++            if (p.to >= 0) (void)write_all(p.to, "quit\n");
++            for (int i = 0; i < 40 && p.pid > 0; i++) {
++                if (waitpid(p.pid, nullptr, WNOHANG) == p.pid) p.pid = -1;
++                else usleep(50000);
++            }
++        }
++        kill_now(p);
++    }
++
++    using EnvOverrides = std::vector<std::pair<std::string, std::string>>;  // name, value ("" removes an inherited one)
++
++    inline bool spawn(Proc& p, const std::string& name, const std::vector<std::string>& args, const EnvOverrides& over) {
++        const char* work = env("NM_MOSS_WORK");
++        if (!work) return false;
++        p.name = name;
++        p.log  = std::string(work) + "/" + name + ".log";
++        // Everything the child needs is built BEFORE fork: this process has threads, and after fork only
++        // async-signal-safe calls (setpgid, dup2, open, close, chdir, execve) are allowed.
++        std::vector<std::string> envs;
++        for (char** e = environ; e && *e; e++) {
++            bool skip = false;
++            for (const auto& kv : over) {
++                if (!strncmp(*e, kv.first.c_str(), kv.first.size()) && (*e)[kv.first.size()] == '=') skip = true;
++            }
++            if (!skip) envs.push_back(*e);
++        }
++        for (const auto& kv : over) {
++            if (!kv.second.empty()) envs.push_back(kv.first + "=" + kv.second);
++        }
++        std::vector<char*> envp;
++        for (auto& e : envs) envp.push_back(const_cast<char*>(e.c_str()));
++        envp.push_back(nullptr);
++        std::vector<std::string> full;
++        if (const char* lk = env("NM_MOSS_LINKER")) full.push_back(lk);
++        full.insert(full.end(), args.begin(), args.end());
++        std::vector<char*> argv;
++        for (auto& a : full) argv.push_back(const_cast<char*>(a.c_str()));
++        argv.push_back(nullptr);
++        const std::string log = p.log;
++        int pin[2], pout[2];
++        if (pipe(pin)) return false;
++        if (pipe(pout)) {
++            close(pin[0]);
++            close(pin[1]);
++            return false;
++        }
++        signal(SIGPIPE, SIG_IGN);
++        pid_t pid = fork();
++        if (pid == 0) {
++            setpgid(0, 0);
++            dup2(pin[0], 0);
++            dup2(pout[1], 1);
++            int lf = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
++            if (lf >= 0) dup2(lf, 2);
++            for (int fd = 3; fd < 1024; fd++) close(fd);
++            if (chdir(work) != 0) _exit(126);
++            execve(argv[0], argv.data(), envp.data());
++            _exit(127);
++        }
++        close(pin[0]);
++        close(pout[1]);
++        if (pid < 0) {
++            close(pin[1]);
++            close(pout[0]);
++            return false;
++        }
++        setpgid(pid, pid);  // also from this side, so a kill right after fork reaches the group
++        p.pid  = pid;
++        p.to   = pin[1];
++        p.from = pout[0];
++        p.pending.clear();
++        return true;
++    }
++
++    enum Got { LINE,
++               ENDED,
++               SILENT,
++               STOPPED };
++
++    // One line from the child. SILENT after silence_ms with no line, STOPPED as soon as the cancel flag is seen.
++    inline Got read_line(Proc& p, std::string& line, int silence, const Hooks& h) {
++        auto t0 = std::chrono::steady_clock::now();
++        for (;;) {
++            size_t nl = p.pending.find('\n');
++            if (nl != std::string::npos) {
++                line = p.pending.substr(0, nl);
++                p.pending.erase(0, nl + 1);
++                if (!line.empty() && line.back() == '\r') line.pop_back();
++                return LINE;
++            }
++            if (h.cancelled && h.cancelled()) return STOPPED;
++            auto el = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
++            if (el >= silence) return SILENT;
++            if (p.from < 0) return ENDED;
++            pollfd pf = {p.from, POLLIN, 0};
++            int r     = poll(&pf, 1, 100);
++            if (r < 0 && errno == EINTR) continue;
++            if (r <= 0) continue;
++            char buf[512];
++            ssize_t n = read(p.from, buf, sizeof buf);
++            if (n < 0 && errno == EINTR) continue;
++            if (n <= 0) return ENDED;
++            p.pending.append(buf, (size_t)n);
++        }
++    }
++
++    inline bool starts(const std::string& s, const char* pre) { return s.rfind(pre, 0) == 0; }
++
++    // Reads lines until one starts with `want`; "error ..." / "ERR..." and anything in between are handed to on_line
++    // (return false there to stop with FAILED). On FAILED, why says what happened.
++    inline Status expect(Proc& p, const char* want, std::string& got, std::string& why, const Hooks& h,
++                         const std::function<bool(const std::string&)>& on_line = nullptr) {
++        const int silence = silence_ms();
++        for (;;) {
++            std::string line;
++            Got g = read_line(p, line, silence, h);
++            if (g == STOPPED) return CANCELLED;
++            if (g == ENDED) {
++                why = p.name + " exited";
++                return FAILED;
++            }
++            if (g == SILENT) {
++                why = p.name + " was silent for " + std::to_string(silence / 1000) + " s (NM_MOSS_TIMEOUT)";
++                return FAILED;
++            }
++            if (starts(line, want)) {
++                got = line;
++                return OK;
++            }
++            if (starts(line, "error") || starts(line, "ERR")) {
++                why = p.name + ": " + line;
++                return FAILED;
++            }
++            if (on_line && !on_line(line)) {
++                why = p.name + ": " + line;
++                return FAILED;
++            }
++        }
++    }
++
++    // ---------------------------------------------------------------- the pack's glue.bin (mossconv / export_glue.py)
++    // "MGL1", int32 n, n x {char name[40]; int32 dtype (0 f32, 1 f16); int32 nd; int32 dims[3]; int64 off; int64 bytes}
++    struct Glue {
++        std::string path;
++        int steps = 0;  // the sampler's step codes
++        std::vector<float> mean, var;  // the VAE's bn.running_mean / running_var, what mossrun denormalises z with
++    };
++
++    inline bool read_glue(const std::string& path, Glue& g, std::string& why) {
++        g = Glue();
++        FILE* f = fopen(path.c_str(), "rb");
++        if (!f) {
++            why = "cannot open " + path;
++            return false;
++        }
++        char magic[4];
++        int32_t n = 0;
++        bool ok   = fread(magic, 1, 4, f) == 4 && !memcmp(magic, "MGL1", 4) && fread(&n, 4, 1, f) == 1 && n > 0 && n < 4096;
++        struct E {
++            std::string name;
++            int32_t dt;
++            int64_t off, bytes;
++        };
++        std::vector<E> es;
++        for (int i = 0; ok && i < n; i++) {
++            uint8_t e[76];
++            if (fread(e, 1, 76, f) != 76) {
++                ok = false;
++                break;
++            }
++            E x;
++            x.name = std::string((const char*)e, strnlen((const char*)e, 40));
++            memcpy(&x.dt, e + 40, 4);
++            memcpy(&x.off, e + 60, 8);
++            memcpy(&x.bytes, e + 68, 8);
++            es.push_back(x);
++        }
++        for (const auto& x : es) {
++            if (!ok) break;
++            if (x.name == "step_codes" && x.dt == 0) g.steps = (int)(x.bytes / 4);
++            if ((x.name == "bn.mean" || x.name == "bn.var") && x.dt == 0 && x.bytes == 128 * 4) {
++                std::vector<float>& v = x.name == "bn.mean" ? g.mean : g.var;
++                v.resize(128);
++                ok = fseek(f, (long)x.off, SEEK_SET) == 0 && fread(v.data(), 4, 128, f) == 128;
++            }
++        }
++        fclose(f);
++        if (!ok || g.steps <= 0 || g.mean.size() != 128 || g.var.size() != 128) {
++            why = path + " is not a MOSS glue.bin with step_codes and bn statistics";
++            return false;
++        }
++        g.path = path;
++        return true;
++    }
++
++    // mossrun's z [32][H/8][W/8] -> the engine's MOSS diffusion latent {W/16, H/16, 128, 1}: the exact inverse of
++    // mossrun's last step (channel c = 4*cc + 2*pi + pj, x0 = (z - mean) / sqrt(var + 1e-4)), the same layout the
++    // engine's flux2 VAE patchifies to and decode_first_stage takes.
++    inline sd::Tensor<float> to_diffusion_latent(const std::vector<float>& z, int W, int H, const Glue& g) {
++        const int64_t w = W / 16, h = H / 16, W8 = W / 8, H8 = H / 8;
++        sd::Tensor<float> x({w, h, 128, 1});
++        for (int c = 0; c < 128; c++) {
++            const float sc = sqrtf(g.var[c] + 1e-4f), mu = g.mean[c];
++            const int cc = c / 4, pi = (c / 2) % 2, pj = c % 2;
++            for (int64_t yy = 0; yy < h; yy++)
++                for (int64_t xx = 0; xx < w; xx++)
++                    x.data()[((int64_t)c * h + yy) * w + xx] = (z[((size_t)cc * H8 + 2 * yy + pi) * W8 + 2 * xx + pj] - mu) / sc;
++        }
++        return x;
++    }
++
++    // vaetile's [3][H][W] in [-1, 1] -> {W, H, 3, 1} in [0, 1], what decode_first_stage returns (rows top first).
++    inline sd::Tensor<float> rgb_to_image(const std::vector<float>& rgb, int W, int H) {
++        sd::Tensor<float> im({(int64_t)W, (int64_t)H, 3, 1});
++        for (size_t i = 0; i < (size_t)3 * W * H; i++) im.data()[i] = std::min(1.f, std::max(0.f, (rgb[i] + 1.f) * 0.5f));
++        return im;
++    }
++
++    // ---------------------------------------------------------------- state
++    struct State {
++        Proc moss;
++        Glue glue;
++    };
++    inline State& state() {
++        static State s;
++        return s;
++    }
++    inline std::mutex& lock() {
++        static std::mutex m;
++        return m;
++    }
++
++    inline std::string base_name(const std::string& p) {
++        size_t s = p.find_last_of('/');
++        return s == std::string::npos ? p : p.substr(s + 1);
++    }
++
++    inline bool is_own_lora(const std::string& path) {
++        if (base_name(path) == "lora_latest.safetensors") return true;
++        const char* own = env("NM_MOSS_OWN_LORA");
++        return own && (path == own || base_name(path) == base_name(own));
++    }
++
++    inline bool read_file(const std::string& path, std::vector<float>& v, size_t n) {
++        v.assign(n, 0.f);
++        FILE* f = fopen(path.c_str(), "rb");
++        if (!f) return false;
++        size_t got = fread(v.data(), sizeof(float), n, f);
++        bool more  = fgetc(f) != EOF;
++        fclose(f);
++        return got == n && !more;
++    }
++
++    inline void remove_dir(const std::string& dir) {  // the fold dirs are flat: blkNN.ovl + fold.ok
++        if (DIR* d = opendir(dir.c_str())) {
++            while (dirent* e = readdir(d)) {
++                if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
++                unlink((dir + "/" + e->d_name).c_str());
++            }
++            closedir(d);
++        }
++        rmdir(dir.c_str());
++    }
++
++    inline std::string fold_key(const std::string& file, float strength, const std::string& pack) {
++        struct stat st = {};
++        stat(file.c_str(), &st);
++        char s[64];
++        snprintf(s, sizeof s, "|%.4f|%lld|%lld|", strength, (long long)st.st_size, (long long)st.st_mtime);
++        const std::string k = file + s + pack;
++        uint64_t hsh        = 1469598103934665603ull;  // FNV-1a
++        for (unsigned char c : k) hsh = (hsh ^ c) * 1099511628211ull;
++        char out[17];
++        snprintf(out, sizeof out, "%016llx", (unsigned long long)hsh);
++        return out;
++    }
++
++    // The request's LoRAs minus the model's own -> the overlay dir mossrun gets as MOSS_LORA ("" = the pack as is).
++    // HexAnima folds ONE user LoRA with the turbo slot; the last fold is kept on disk and reused.
++    inline Status pick_lora(const std::vector<std::pair<std::string, float>>& loras, std::string& dir, const Hooks& h) {
++        dir.clear();
++        std::vector<std::pair<std::string, float>> user;
++        for (const auto& l : loras) {
++            if (is_own_lora(l.first)) LOG_INFO("moss extern: %s is already in the pack's turbo slot", base_name(l.first).c_str());
++            else user.push_back(l);
++        }
++        if (user.empty()) return OK;
++        for (size_t i = 1; i < user.size(); i++) {
++            LOG_WARN("moss extern: the NPU route folds one LoRA; %s is left out", base_name(user[i].first).c_str());
++        }
++        const char* fold = env("NM_MOSS_LORAFOLD");
++        if (!fold) {
++            LOG_ERROR("moss extern: a LoRA was asked for but NM_MOSS_LORAFOLD is not set");
++            return FAILED;
++        }
++        const std::string pack = env("NM_MOSS_PACK"), root = std::string(env("NM_MOSS_WORK")) + "/lora";
++        const std::string key  = fold_key(user[0].first, user[0].second, pack);
++        dir                    = root + "/" + key;
++        struct stat st;
++        if (stat((dir + "/fold.ok").c_str(), &st) == 0) {
++            LOG_INFO("moss extern: LoRA %s x%.2f, fold %s reused", base_name(user[0].first).c_str(), user[0].second, key.c_str());
++            return OK;
++        }
++        mkdir(root.c_str(), 0700);
++        if (DIR* d = opendir(root.c_str())) {  // keep the last fold only
++            std::vector<std::string> old;
++            while (dirent* e = readdir(d)) {
++                if (e->d_name[0] != '.') old.push_back(root + "/" + e->d_name);
++            }
++            closedir(d);
++            for (const auto& o : old) remove_dir(o);
++        }
++        mkdir(dir.c_str(), 0700);
++        stop(state().moss);  // it restarts with the new overlay anyway, and the fold needs the memory
++        char sv[32];
++        snprintf(sv, sizeof sv, "%g", user[0].second);
++        Proc p;
++        const int64_t t0 = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
++        EnvOverrides over;
++        if (const char* ld = env("NM_MOSS_LD")) over.push_back({"LD_LIBRARY_PATH", ld});
++        if (!spawn(p, "lorafold", {fold, "fold", pack, user[0].first, sv, dir}, over)) {
++            LOG_ERROR("moss extern: cannot start lorafold");
++            return FAILED;
++        }
++        std::string got, why;
++        Status s = expect(p, "OK", got, why, h, [](const std::string& l) { return starts(l, "progress"); });
++        if (s == OK) {
++            for (int i = 0; i < 100 && alive(p); i++) usleep(20000);
++            FILE* f = fopen((dir + "/fold.ok").c_str(), "wb");
++            if (f) fclose(f);
++            const int64_t t1 = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
++            LOG_INFO("moss extern: LoRA %s x%.2f folded in %.1fs", base_name(user[0].first).c_str(), user[0].second, (t1 - t0) / 1000.0);
++        } else {
++            if (s == FAILED) LOG_ERROR("moss extern: the LoRA fold failed (%s); its log: %s", why.c_str(), p.log.c_str());
++            remove_dir(dir);
++            dir.clear();
++        }
++        kill_now(p);
++        return s;
++    }
++
++    // mossrun running with this overlay dir and the pack loaded.
++    inline Status ensure_mossrun(const std::string& lora_dir, const Hooks& h) {
++        State& S = state();
++        if (alive(S.moss) && S.moss.key == lora_dir) return OK;
++        stop(S.moss);
++        const int64_t t0 = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
++        EnvOverrides over = {{"MOSS_LORA", lora_dir}, {"MOSS_PREVIEW", ""}};  // "" clears an inherited value
++        if (const char* ld = env("NM_MOSS_LD")) over.push_back({"LD_LIBRARY_PATH", ld});
++        if (const char* adsp = env("NM_MOSS_ADSP")) over.push_back({"ADSP_LIBRARY_PATH", adsp});
++        if (!spawn(S.moss, "mossrun", {env("NM_MOSS_EXTERN")}, over)) {
++            LOG_ERROR("moss extern: cannot start mossrun");
++            return FAILED;
++        }
++        S.moss.key = lora_dir;
++        std::string got, why;
++        Status s = expect(S.moss, "ready", got, why, h);
++        if (s == OK) {
++            if (!write_all(S.moss.to, "load " + std::string(env("NM_MOSS_PACK")) + "\n")) {
++                why = "mossrun is gone";
++                s   = FAILED;
++            } else {
++                s = expect(S.moss, "loaded", got, why, h);
++            }
++        }
++        if (s != OK) {
++            if (s == FAILED) LOG_ERROR("moss extern: mossrun did not load the pack (%s); its log: %s", why.c_str(), S.moss.log.c_str());
++            kill_now(S.moss);
++            return s;
++        }
++        const int64_t t1 = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
++        LOG_INFO("moss extern: mossrun %s in %.1fs%s", got.c_str(), (t1 - t0) / 1000.0, lora_dir.empty() ? "" : " (with the LoRA fold)");
++        return OK;
++    }
++
++    inline Status vae_decode(const std::string& zpath, int W, int H, std::vector<float>& rgb, const Hooks& h) {
++        const std::string qnn = env("NM_MOSS_QNN_DIR"), out = std::string(env("NM_MOSS_WORK")) + "/rgb.raw";
++        unlink(out.c_str());
++        const char* ld   = env("NM_MOSS_LD");
++        const char* adsp = env("NM_MOSS_ADSP");
++        EnvOverrides over = {{"LD_LIBRARY_PATH", qnn + (ld ? std::string(":") + ld : "")},
++                             {"ADSP_LIBRARY_PATH", qnn + (adsp ? std::string(";") + adsp : "")}};
++        Proc p;
++        if (!spawn(p, "vaetile", {env("NM_MOSS_VAETILE"), qnn + "/libQnnHtp.so", qnn + "/libQnnSystem.so", env("NM_MOSS_VAE_CTX")}, over)) {
++            LOG_ERROR("moss extern: cannot start vaetile");
++            return FAILED;
++        }
++        std::string got, why;
++        Status s = expect(p, "ready", got, why, h);
++        if (s == OK) {
++            if (!write_all(p.to, "run " + zpath + " " + std::to_string(W) + " " + std::to_string(H) + " " + out + "\n")) {
++                why = "vaetile is gone";
++                s   = FAILED;
++            } else {
++                s = expect(p, "done", got, why, h);
++            }
++        }
++        if (s == OK && !read_file(out, rgb, (size_t)3 * W * H)) {
++            why = "its output " + out + " is not " + std::to_string(W) + "x" + std::to_string(H) + " RGB";
++            s   = FAILED;
++        }
++        if (s == FAILED) LOG_ERROR("moss extern: the decode failed (%s); vaetile's log: %s", why.c_str(), p.log.c_str());
++        if (s == OK) LOG_INFO("moss extern: vaetile %s", got.c_str());
++        if (s == CANCELLED) kill_now(p);
++        else stop(p);
++        return s;
++    }
++
++    inline bool vaetile_route() { return env("NM_MOSS_VAETILE") && env("NM_MOSS_VAE_CTX") && env("NM_MOSS_QNN_DIR"); }
++
++    // One picture. On OK, exactly one of image ({W, H, 3, 1} in [0, 1], vaetile) and latent (the engine's diffusion
++    // latent, for decode_first_stage) is filled.
++    struct Picture {
++        sd::Tensor<float> image;
++        sd::Tensor<float> latent;
++    };
++
++    inline Status render(std::vector<int> ids, int W, int H, uint32_t seed, int steps_asked,
++                         const std::vector<std::pair<std::string, float>>& loras, const Hooks& h, Picture& out) {
++        std::lock_guard<std::mutex> g(lock());
++        out = Picture();
++        const char* pack = env("NM_MOSS_PACK");
++        const char* work = env("NM_MOSS_WORK");
++        if (!pack || !work) {
++            LOG_ERROR("moss extern: NM_MOSS_PACK and NM_MOSS_WORK must be set");
++            return FAILED;
++        }
++        if (W <= 0 || H <= 0 || W % 16 || H % 16 || (W / 16) * (H / 16) > 6144) {
++            LOG_ERROR("moss extern: %dx%d does not fit the NPU route (sides multiples of 16, at most 6,144 patches of 16x16)", W, H);
++            return FAILED;
++        }
++        if (ids.empty()) {
++            LOG_ERROR("moss extern: no prompt tokens");
++            return FAILED;
++        }
++        if (ids.size() > MAX_TOKENS) {
++            LOG_WARN("moss extern: the prompt is %zu tokens, cut to %zu", ids.size(), MAX_TOKENS);
++            ids.resize(MAX_TOKENS);
++        }
++        mkdir(work, 0700);
++        State& S = state();
++        const std::string gpath = std::string(pack) + "/glue.bin";
++        if (S.glue.path != gpath) {
++            std::string why;
++            if (!read_glue(gpath, S.glue, why)) {
++                LOG_ERROR("moss extern: %s", why.c_str());
++                return FAILED;
++            }
++        }
++        const int steps = std::min(std::max(steps_asked, 1), S.glue.steps);
++        if (steps != steps_asked) LOG_INFO("moss extern: %d steps asked, the pack's sampler runs %d", steps_asked, steps);
++
++        std::string lora_dir;
++        Status s = pick_lora(loras, lora_dir, h);
++        if (s != OK) return s;
++        s = ensure_mossrun(lora_dir, h);
++        if (s != OK) return s;
++
++        const std::string idsf = std::string(work) + "/ids.i32", zf = std::string(work) + "/z.raw";
++        unlink(zf.c_str());
++        {
++            FILE* f = fopen(idsf.c_str(), "wb");
++            bool ok = f && fwrite(ids.data(), 4, ids.size(), f) == ids.size();
++            if (f) ok = fclose(f) == 0 && ok;
++            if (!ok) {
++                LOG_ERROR("moss extern: cannot write %s (storage full?)", idsf.c_str());
++                return FAILED;
++            }
++        }
++        char cmd[1024];
++        snprintf(cmd, sizeof cmd, "gen %s %d %d %u %d %s\n", idsf.c_str(), H, W, seed, steps, zf.c_str());  // H before W
++        if (h.progress) h.progress(0, steps, 0.f);
++        std::string got, why;
++        if (!write_all(S.moss.to, cmd)) {
++            why = "mossrun is gone";
++            s   = FAILED;
++        } else {
++            s = expect(S.moss, "done", got, why, h, [&](const std::string& l) {
++                int i = -1;
++                double ms = 0;
++                if (sscanf(l.c_str(), "step %d %lf", &i, &ms) == 2 && h.progress) h.progress(i + 1, steps, (float)(ms / 1000.0));
++                return true;
++            });
++        }
++        if (s != OK) {
++            if (s == FAILED) LOG_ERROR("moss extern: the render failed (%s); mossrun's log: %s", why.c_str(), S.moss.log.c_str());
++            if (s == CANCELLED) LOG_INFO("moss extern: cancelled, mossrun killed (the next render reloads)");
++            kill_now(S.moss);
++            return s;
++        }
++        LOG_INFO("moss extern: mossrun %s (%dx%d, %d steps, seed %u, %zu tokens)", got.c_str(), W, H, steps, seed, ids.size());
++        std::vector<float> z;
++        if (!read_file(zf, z, (size_t)32 * (H / 8) * (W / 8))) {
++            LOG_ERROR("moss extern: %s is not a %dx%d latent", zf.c_str(), W, H);
++            return FAILED;
++        }
++        if (!vaetile_route()) {
++            out.latent = to_diffusion_latent(z, W, H, S.glue);
++            return OK;
++        }
++        if (env("NM_MOSS_VAE_EXCLUSIVE")) stop(S.moss);
++        std::vector<float> rgb;
++        s = vae_decode(zf, W, H, rgb, h);
++        if (s != OK) return s;
++        out.image = rgb_to_image(rgb, W, H);
++        return OK;
++    }
++
++    // The runner stops with the engine (its stdin closes); this is for tests and an explicit unload.
++    inline void shutdown() {
++        std::lock_guard<std::mutex> g(lock());
++        stop(state().moss);
++    }
++
++}  // namespace MossExtern
++
++#endif  // __SD_PIPELINE_MOSS_EXTERN_HPP__
+diff --git a/src/tokenizers/qwen35_tokenizer.cpp b/src/tokenizers/qwen35_tokenizer.cpp
+index bb98d96..e60be9a 100644
+--- a/src/tokenizers/qwen35_tokenizer.cpp
++++ b/src/tokenizers/qwen35_tokenizer.cpp
+@@ -1,6 +1,7 @@
+ #include "qwen35_tokenizer.h"
+ 
+ #include <algorithm>
++#include <cstdlib>
+ #include <fstream>
+ #include <sstream>
+ #include <stdexcept>
+@@ -8,10 +9,156 @@
+ #include "core/util.h"
+ #include "json.hpp"
+ 
++// tokenize_util.cpp's helpers (defined there, not in its header)
++bool is_letter(char32_t ch);
++std::vector<char32_t> utf8_to_codepoints(const std::string& str);
++std::string codepoint_to_utf8(char32_t cp);
++
++// nightmare (dit/110): the Qwen2 / Qwen3.5 split regex (quoted in tokenize_util.cpp) with a regex engine's semantics:
++// the first alternative that matches at a position wins, greedy, with backtracking for `\s*[\r\n]+` and `\s+(?!\S)`.
++// tokenize_util.cpp's token_split differs from HF tokenizers on contractions (it lowercases them), whitespace runs (a
++// newline run followed by spaces repeats a character), non-ASCII digits (\p{N} is not only 0-9) and code points past 255
++// (isspace on them is undefined): 9 of 19 test prompts. This one is token for token equal to HF tokenizers and
++// HexAnima's QwenTok on all 19 (NFC text; neither tokenizer here normalises), and is used only where the ids must be the
++// trained ones: MOSS-Image on the NPU route (NM_MOSS_EXTERN). Here, not in tokenize_util.cpp: that file is CRLF upstream.
++static bool qwen_is_number(char32_t c) {  // \p{N} (Nd, Nl, No), Unicode 14
++    static const struct {
++        char32_t start, end;
++    } ranges[] = {
++        {0x30, 0x39}, {0xB2, 0xB3}, {0xB9, 0xB9}, {0xBC, 0xBE}, {0x660, 0x669}, {0x6F0, 0x6F9}, {0x7C0, 0x7C9},
++        {0x966, 0x96F}, {0x9E6, 0x9EF}, {0x9F4, 0x9F9}, {0xA66, 0xA6F}, {0xAE6, 0xAEF}, {0xB66, 0xB6F}, {0xB72, 0xB77},
++        {0xBE6, 0xBF2}, {0xC66, 0xC6F}, {0xC78, 0xC7E}, {0xCE6, 0xCEF}, {0xD58, 0xD5E}, {0xD66, 0xD78}, {0xDE6, 0xDEF},
++        {0xE50, 0xE59}, {0xED0, 0xED9}, {0xF20, 0xF33}, {0x1040, 0x1049}, {0x1090, 0x1099}, {0x1369, 0x137C},
++        {0x16EE, 0x16F0}, {0x17E0, 0x17E9}, {0x17F0, 0x17F9}, {0x1810, 0x1819}, {0x1946, 0x194F}, {0x19D0, 0x19DA},
++        {0x1A80, 0x1A89}, {0x1A90, 0x1A99}, {0x1B50, 0x1B59}, {0x1BB0, 0x1BB9}, {0x1C40, 0x1C49}, {0x1C50, 0x1C59},
++        {0x2070, 0x2070}, {0x2074, 0x2079}, {0x2080, 0x2089}, {0x2150, 0x2182}, {0x2185, 0x2189}, {0x2460, 0x249B},
++        {0x24EA, 0x24FF}, {0x2776, 0x2793}, {0x2CFD, 0x2CFD}, {0x3007, 0x3007}, {0x3021, 0x3029}, {0x3038, 0x303A},
++        {0x3192, 0x3195}, {0x3220, 0x3229}, {0x3248, 0x324F}, {0x3251, 0x325F}, {0x3280, 0x3289}, {0x32B1, 0x32BF},
++        {0xA620, 0xA629}, {0xA6E6, 0xA6EF}, {0xA830, 0xA835}, {0xA8D0, 0xA8D9}, {0xA900, 0xA909}, {0xA9D0, 0xA9D9},
++        {0xA9F0, 0xA9F9}, {0xAA50, 0xAA59}, {0xABF0, 0xABF9}, {0xFF10, 0xFF19}, {0x10107, 0x10133}, {0x10140, 0x10178},
++        {0x1018A, 0x1018B}, {0x102E1, 0x102FB}, {0x10320, 0x10323}, {0x10341, 0x10341}, {0x1034A, 0x1034A},
++        {0x103D1, 0x103D5}, {0x104A0, 0x104A9}, {0x10858, 0x1085F}, {0x10879, 0x1087F}, {0x108A7, 0x108AF},
++        {0x108FB, 0x108FF}, {0x10916, 0x1091B}, {0x109BC, 0x109BD}, {0x109C0, 0x109CF}, {0x109D2, 0x109FF},
++        {0x10A40, 0x10A48}, {0x10A7D, 0x10A7E}, {0x10A9D, 0x10A9F}, {0x10AEB, 0x10AEF}, {0x10B58, 0x10B5F},
++        {0x10B78, 0x10B7F}, {0x10BA9, 0x10BAF}, {0x10CFA, 0x10CFF}, {0x10D30, 0x10D39}, {0x10E60, 0x10E7E},
++        {0x10F1D, 0x10F26}, {0x10F51, 0x10F54}, {0x10FC5, 0x10FCB}, {0x11052, 0x1106F}, {0x110F0, 0x110F9},
++        {0x11136, 0x1113F}, {0x111D0, 0x111D9}, {0x111E1, 0x111F4}, {0x112F0, 0x112F9}, {0x11450, 0x11459},
++        {0x114D0, 0x114D9}, {0x11650, 0x11659}, {0x116C0, 0x116C9}, {0x11730, 0x1173B}, {0x118E0, 0x118F2},
++        {0x11950, 0x11959}, {0x11C50, 0x11C6C}, {0x11D50, 0x11D59}, {0x11DA0, 0x11DA9}, {0x11FC0, 0x11FD4},
++        {0x12400, 0x1246E}, {0x16A60, 0x16A69}, {0x16AC0, 0x16AC9}, {0x16B50, 0x16B59}, {0x16B5B, 0x16B61},
++        {0x16E80, 0x16E96}, {0x1D2E0, 0x1D2F3}, {0x1D360, 0x1D378}, {0x1D7CE, 0x1D7FF}, {0x1E140, 0x1E149},
++        {0x1E2F0, 0x1E2F9}, {0x1E8C7, 0x1E8CF}, {0x1E950, 0x1E959}, {0x1EC71, 0x1ECAB}, {0x1ECAD, 0x1ECAF},
++        {0x1ECB1, 0x1ECB4}, {0x1ED01, 0x1ED2D}, {0x1ED2F, 0x1ED3D}, {0x1F100, 0x1F10C}, {0x1FBF0, 0x1FBF9},
++    };
++    size_t lo = 0, hi = sizeof(ranges) / sizeof(ranges[0]);
++    while (lo < hi) {
++        size_t mid = (lo + hi) / 2;
++        if (c < ranges[mid].start) {
++            hi = mid;
++        } else if (c > ranges[mid].end) {
++            lo = mid + 1;
++        } else {
++            return true;
++        }
++    }
++    return false;
++}
++
++static bool qwen_is_space(char32_t c) {  // \s: Unicode White_Space
++    return (c >= 0x09 && c <= 0x0D) || c == 0x20 || c == 0x85 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) ||
++           c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000;
++}
++
++static std::vector<std::string> token_split_qwen2_exact(const std::string& text) {
++    const std::vector<char32_t> c = utf8_to_codepoints(text);
++    const size_t n                = c.size();
++    auto L                        = [&](size_t k) { return k < n && is_letter(c[k]); };
++    auto N                        = [&](size_t k) { return k < n && qwen_is_number(c[k]); };
++    auto S                        = [&](size_t k) { return k < n && qwen_is_space(c[k]); };
++    auto NL                       = [&](size_t k) { return k < n && (c[k] == U'\r' || c[k] == U'\n'); };
++    auto O                        = [&](size_t k) { return k < n && !S(k) && !L(k) && !N(k); };  // [^\s\p{L}\p{N}]
++    auto lower                    = [](char32_t x) { return x >= U'A' && x <= U'Z' ? x + 32 : x; };
++    std::vector<std::string> out;
++    size_t i = 0;
++    while (i < n) {
++        size_t j = i;
++        // (?i:'s|'t|'re|'ve|'m|'ll|'d)
++        if (c[i] == U'\'') {
++            const char32_t a = i + 1 < n ? lower(c[i + 1]) : 0, b = i + 2 < n ? lower(c[i + 2]) : 0;
++            if (a == U's' || a == U't' || a == U'm' || a == U'd') {
++                j = i + 2;
++            } else if ((a == U'r' && b == U'e') || (a == U'v' && b == U'e') || (a == U'l' && b == U'l')) {
++                j = i + 3;
++            }
++        }
++        // [^\r\n\p{L}\p{N}]?\p{L}+
++        if (j == i) {
++            if (L(i)) {
++                j = i + 1;
++            } else if (!NL(i) && !N(i) && L(i + 1)) {
++                j = i + 2;
++            }
++            while (j > i && L(j)) {
++                j++;
++            }
++        }
++        // \p{N}
++        if (j == i && N(i)) {
++            j = i + 1;
++        }
++        // ` ?[^\s\p{L}\p{N}]+[\r\n]*`
++        if (j == i) {
++            size_t k = c[i] == U' ' && O(i + 1) ? i + 1 : i;
++            if (O(k)) {
++                j = k;
++                while (O(j)) {
++                    j++;
++                }
++                while (NL(j)) {
++                    j++;
++                }
++            }
++        }
++        // \s*[\r\n]+ | \s+(?!\S) | \s+
++        if (j == i && S(i)) {
++            size_t e = i, last_nl = n;
++            while (S(e)) {
++                if (NL(e)) {
++                    last_nl = e;
++                }
++                e++;
++            }
++            if (last_nl < n) {
++                j = last_nl + 1;
++            } else if (e == n || e - i == 1) {
++                j = e;
++            } else {
++                j = e - 1;
++            }
++        }
++        if (j == i) {
++            j = i + 1;
++        }
++        std::string piece;
++        for (size_t k = i; k < j; k++) {
++            piece += codepoint_to_utf8(c[k]);
++        }
++        out.push_back(piece);
++        i = j;
++    }
++    return out;
++}
++
++std::vector<std::string> Qwen35Tokenizer::token_split(const std::string& text) const {
++    return exact_split ? token_split_qwen2_exact(text) : BPETokenizer::token_split(text);
++}
++
+ Qwen35Tokenizer::Qwen35Tokenizer(const std::string& tokenizer_json_path) {
+     UNK_TOKEN = "<|endoftext|>";
+     EOS_TOKEN = "<|endoftext|>";
+     PAD_TOKEN = "<|endoftext|>";
++    const char* moss_extern = getenv("NM_MOSS_EXTERN");
++    exact_split             = moss_extern != nullptr && *moss_extern != '\0';
+ 
+     std::ifstream file(tokenizer_json_path, std::ios::binary);
+     if (!file) {
+diff --git a/src/tokenizers/qwen35_tokenizer.h b/src/tokenizers/qwen35_tokenizer.h
+index 9c1c82b..be136ac 100644
+--- a/src/tokenizers/qwen35_tokenizer.h
++++ b/src/tokenizers/qwen35_tokenizer.h
+@@ -10,6 +10,12 @@
+ class Qwen35Tokenizer : public BPETokenizer {
+ public:
+     explicit Qwen35Tokenizer(const std::string& tokenizer_json_path);
++
++protected:
++    // nightmare (dit/110): HF's exact pre-tokenizer split on the NPU route (NM_MOSS_EXTERN), whose runner must get the
++    // trained token ids; the ggml route keeps token_split as it was.
++    bool exact_split = false;
++    std::vector<std::string> token_split(const std::string& text) const override;
+ };
+ 
+ #endif  // __SD_TOKENIZERS_QWEN35_TOKENIZER_H__
