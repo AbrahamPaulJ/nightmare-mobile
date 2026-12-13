@@ -96,3 +96,4 @@ backend-patches/dit/108-lora-active-env.sdcpp.patch
 backend-patches/dit/109-anima-extern-dit.sdcpp.patch
 backend-patches/dit/110-moss-extern.sdcpp.patch
 backend-patches/dit/111-qwen-pretokenize-hf.sdcpp.patch
+backend-patches/dit/112-anima-npu-vae.sdcpp.patch
