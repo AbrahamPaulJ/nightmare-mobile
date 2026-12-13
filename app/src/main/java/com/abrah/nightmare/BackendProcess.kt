@@ -865,7 +865,14 @@ object BackendProcess {
             // ⚠ A self-test line from a previous launch must not relaunch this one.
             hmxFailedThisLaunch = false
             launchedDitBudget = null
+            launchedDitCeiling = null
             launchedDitModel = modelId.takeUnless { upscalerOnly }
+            // ⭐ GitHub #154 on 1.6.369: the launch after a Cancel or a crash carries the doubt ([restartCleanInstead]).
+            // ⚠ Kept pending until a render finishes or a clean restart spends it: on the S25 (1.6.370) a launch after a
+            // Cancel served a cached picture and was released without rendering, and cleared here it took the doubt along.
+            launchAfterAbnormalEnd = abnormalEndPending
+            cleanRestartWanted = false
+            if (launchAfterAbnormalEnd) Log.i(TAG, "launch after an abnormal end: a map failure before the first render restarts the engine")
             // ⚠ Nor its arch / hwinfo / HMX lines reach this launch's error report.
             engineNpu = emptyMap()
             try {
@@ -917,6 +924,9 @@ object BackendProcess {
                     device = DitMemoryPlan.Device.of(DeviceProbe.caps(), ErrorReport.availableRamBytes()),
                     maxVramOverride = readDitMaxVramOverride(context),
                 ) else null
+                launchedDitCeiling = if (dit) DeviceProbe.caps().let { c ->
+                    DitMemoryPlan.lowArchDitBudget(spec, c.arch).takeIf { c.known && c.arch < ModelCatalog.DIT_MIN_ARCH && spec?.family != Family.WAN }
+                } else null
                 // ⚠⚠ The engine is DOWNLOADED, not shipped (`DitEngine`), so
                 // "missing" is an ordinary state and not a broken build: an
                 // app update replaces the native dir, and before 1.5.502 this
@@ -1304,6 +1314,8 @@ object BackendProcess {
                 }
             }
             val byApp = stopping === p
+            // ⭐ A crash leaves the next launch in doubt ([endWasAbnormal]); [stop] marks a stop mid-render itself.
+            if (!byApp && endWasAbnormal(byApp = false, streaming = false, lines = newestLaunch())) abnormalEndPending = true
             say("[exited $code]" + if (byApp) " (stopped by the app)" else "")
             lastExit = Exit(code, System.currentTimeMillis(), byApp, System.identityHashCode(p))
         }.apply { isDaemon = true; name = "backend-monitor" }.start()
@@ -1320,6 +1332,8 @@ object BackendProcess {
         appContext?.let { BackendKeepAliveService.release(it, BackendKeepAliveService.BACKEND) }
         p?.let {
             say("[stopping]")
+            // ⭐ Stopped with a render still streaming (the stuck-engine stop): the next launch is in doubt ([endWasAbnormal]).
+            if (Backend.streaming()) abnormalEndPending = true
             stopping = it
             it.destroy()
             // ⚠ Wait for it to be GONE before anyone relaunches: until then it
@@ -1403,10 +1417,68 @@ object BackendProcess {
     }
     private val workingBufferFails = HashMap<String, ArrayDeque<Long>>()
 
+    /**
+     * ⚠ Pure: whether a backend's end leaves the NPU in doubt for the launch after it (GitHub #154 on 1.6.369): stopped
+     * while a render was [streaming] (Cancel, the stuck-engine stop), or a crash. ⚠ Not a death FROM a map failure
+     * (GitHub #115): that is the phone's ceiling and must keep teaching, or a phone whose engine dies of it would be told
+     * "Run again" for ever.
+     */
+    internal fun endWasAbnormal(byApp: Boolean, streaming: Boolean, lines: List<String>): Boolean {
+        if (byApp && !streaming) return false
+        val mine = lines.subList(lines.indexOfLast { "Req Rcvd" in it }.coerceAtLeast(0), lines.size)
+        return mine.none { "buffer mapping failed" in it || "fastrpc_mmap failed" in it || "dsp-rsp MMAP-FAILED" in it }
+    }
+
+    /** ⭐ The last backend ended abnormally ([endWasAbnormal]) and no launch has taken that over yet. */
+    @Volatile
+    private var abnormalEndPending = false
+
+    /** ⭐ This launch followed an abnormal end, and has not rendered since: its first map failure teaches nothing. */
+    @Volatile
+    private var launchAfterAbnormalEnd = false
+
+    /** ⭐ A map failure asked for a clean restart instead of a smaller budget ([takeCleanRestart]). */
+    @Volatile
+    private var cleanRestartWanted = false
+
+    /** ⭐ Cancel cut a render ([Backend.abortInFlight]): the engine goes on in doubt, and so does the next launch. */
+    fun renderInterrupted() {
+        abnormalEndPending = true
+        launchAfterAbnormalEnd = true
+    }
+
+    /** ⭐ A render finished: the doubt is over, and the budget it ran at is one that renders ([DeviceProbe.recordDitRendered]). */
+    fun renderSucceeded() {
+        launchAfterAbnormalEnd = false
+        abnormalEndPending = false
+        val ctx = appContext ?: return
+        val caps = DeviceProbe.caps()
+        if (caps.known && caps.arch < ModelCatalog.DIT_MIN_ARCH) DeviceProbe.recordDitRendered(ctx, launchedDitModel, launchedDitBudget)
+    }
+
+    /**
+     * ⭐ [npuSpaceRefused]'s question: is this map failure the first after an abnormal end? Then the engine restarts clean
+     * ([takeCleanRestart]) and nothing is learned. Idempotent: an error explained twice gets the same answer.
+     */
+    fun restartCleanInstead(): Boolean {
+        if (!launchAfterAbnormalEnd) return false
+        // ⚠ Spent: the restart's own launch is clean, so a second map failure there teaches (a ceiling, not a Cancel).
+        abnormalEndPending = false
+        cleanRestartWanted = true
+        return true
+    }
+
+    /** ⭐ True once after [restartCleanInstead] said yes: the caller stops the backend so the next Run launches fresh. */
+    fun takeCleanRestart(): Boolean = cleanRestartWanted.also { cleanRestartWanted = false }
+
+    /** ⭐ This launch's chip budget for its model, without the learned cap: no lift goes over it ([DeviceProbe.liftFrom]). */
+    @Volatile
+    private var launchedDitCeiling: String? = null
+
     /** ⭐ A block needed more than the learned cap ([DeviceProbe.liftDitMapCap]); the changed budget relaunches. */
     fun liftDitMapCap(shortMb: Double): String? {
         val ctx = appContext ?: return null
-        return DeviceProbe.liftDitMapCap(ctx, launchedDitModel, shortMb, launchedDitBudget)
+        return DeviceProbe.liftDitMapCap(ctx, launchedDitModel, shortMb, launchedDitBudget, launchedDitCeiling)
     }
 
     /** ⚠ Moved to [DitMemoryPlan.cappedDitBudget]; a launch key applies it through [DitMemoryPlan.keyBudget]. */

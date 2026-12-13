@@ -23,6 +23,7 @@ internal fun npuSpaceRefused(
     died: Boolean = false,
     lift: (shortMb: Double) -> String? = { null },
     strike: () -> Int = { 1 },
+    afterAbnormalEnd: () -> Boolean = { false },
     learn: () -> String? = { null },
 ): String? {
     // ⚠⚠ Only THIS render's lines (after its `Req Rcvd`, like [LoraPartial]): a map failure earlier in the same launch
@@ -32,7 +33,7 @@ internal fun npuSpaceRefused(
     // ⭐ The learned cap was too small for one block (Saved #8083, GitHub #123: 1.25 GiB against Z-Image's 1.52 GB
     // prelude), so the run failed before mapping anything: lift it, and say so.
     if ("DiT generation failed" in body) {
-        mine.firstNotNullOfOrNull { NEED_OVER_BUDGET.find(it) }?.let { m ->
+        fatalShortfall(mine)?.let { m ->
             val need = m.groupValues[1].toDouble()
             val short = need - m.groupValues[2].toDouble()
             // ⚠ [lift] is null when the launch ran at its chip's own budget, not the learned cap (`DeviceProbe.liftFrom`,
@@ -59,13 +60,19 @@ internal fun npuSpaceRefused(
             // ⚠⚠ GitHub #148 (Zenfone 10, SM8550, an imported Anima): but the SAME failure every run is the phone's map
             // ceiling, not chance: five decodes at 512x512 failed at 1.75 GiB and passed at 1.25, and nothing here taught
             // it. Fewer mapped weights leave the DSP room for the buffer, so a second strike lowers the budget.
-            if (strike() >= 2) learn()?.let {
+            if (strike() >= 2 && !afterAbnormalEnd()) learn()?.let {
                 return "this phone's NPU could not find $mb MB of working memory for this step again. It now runs with a " +
                     "smaller budget ($it GiB), a little slower: press Run again [${body.take(80)}]"
             }
             return "this phone's NPU could not find $mb MB of working memory for this step, this time (the weights had " +
                 "loaded). Press Run again; if it keeps happening at this size, use a smaller canvas [${body.take(80)}]"
         }
+        // ⭐⭐ GitHub #154 on 1.6.369: four clean Klein 9B runs, a Cancel mid-run, and the NEXT run failed to map and
+        // taught 2.11 GiB, which then failed a 43 MB map one run later. An engine killed mid-render (or crashed) leaves the
+        // NPU in doubt for the launch after it, so its first map failure is not this phone's ceiling: the engine is
+        // restarted ([BackendProcess.takeCleanRestart]) and the Run repeats once by itself, and nothing is learned.
+        if (afterAbnormalEnd()) return "this phone's NPU could not map the model's weights right after the last run was " +
+            "stopped, which can leave the NPU busy for a moment. The engine was restarted: press Run again [${body.take(80)}]"
         // ⭐ Below v79 the phone learns its own ceiling (GitHub #97), so the next Run relaunches under it.
         learn()?.let { return "this phone's NPU could not map the model's weights. It now runs with a smaller budget ($it GiB), a little slower: press Run again [${body.take(80)}]" }
         return "this phone's NPU could not map the model's weights. Try a smaller canvas, and please " +
@@ -108,6 +115,20 @@ private val GALLOC_FAILED = Regex("""ggml_gallocr_reserve_n_impl: failed to allo
 private val NEED_OVER_BUDGET =
     Regex("""cannot make enough memory available on HTP0: need [\d.]+ MB device / ([\d.]+) MB budget, available [\d.]+ MB device / ([\d.]+) MB budget""")
 
+/**
+ * ⭐ The shortfall that ENDED the run, or null. ⚠⚠ GitHub #154 on 1.6.369: the streamed double blocks log "cannot make enough
+ * memory available" lines the engine gets past (it evicts and goes on), so the run's FIRST such line (1,177.16 against
+ * 1,177.16, nothing short) hid the fatal one (single_blocks.0, 23.94 MB short) and nothing was lifted. The fatal line is
+ * the last `[ ERROR ]` before "failed during weight preparation"; when that is a map failure, it is not a shortfall at all.
+ * An engine without that line: the last shortfall line.
+ */
+private fun fatalShortfall(mine: List<String>): MatchResult? {
+    val prep = mine.indexOfLast { "failed during weight preparation" in it }
+    if (prep < 0) return mine.lastOrNull { NEED_OVER_BUDGET.containsMatchIn(it) }?.let { NEED_OVER_BUDGET.find(it) }
+    val last = mine.subList(0, prep).lastOrNull { "[ ERROR ]" in it } ?: return null
+    return NEED_OVER_BUDGET.find(last)
+}
+
 /** ⚠ Carries the backend's own words. Its error bodies name the real problem. */
 class OpFailure(op: String, val code: Int, val body: String) :
     RuntimeException("$op failed http $code. ${explainOpFailure(code, body).take(200)}")
@@ -138,6 +159,7 @@ internal fun explainOpFailure(code: Int, body: String): String {
     npuSpaceRefused(
         body, BackendProcess.newestLaunch(), died = code == -1, lift = BackendProcess::liftDitMapCap,
         learn = BackendProcess::learnDitMapLimit, strike = BackendProcess::workingBufferStrike,
+        afterAbnormalEnd = BackendProcess::restartCleanInstead,
     )?.let { return it }
     if (code != -1) return body
     // ⚠⚠ A backend that just died is still "running" for a few ms after its

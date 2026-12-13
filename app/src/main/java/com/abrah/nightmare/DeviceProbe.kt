@@ -207,6 +207,7 @@ object DeviceProbe {
             } else stored
         }
         ditMapCaps = decodeDitMapCaps(prefs.getString(DIT_MAP_CAPS_KEY, null))
+        ditGood = decodeDitMapCaps(prefs.getString(DIT_GOOD_KEY, null)).filterValues { it.isNotEmpty() }
         DitGpu.load(context)
         packFallback = prefs.getInt(PACK_FALLBACK_KEY, 0).takeIf { it > 0 }
         packConfirmed = prefs.getInt(PACK_CONFIRMED_KEY, 0).takeIf { it > 0 }
@@ -342,11 +343,48 @@ object DeviceProbe {
      * - A launch under its chip budget, not the cap ([launched] below [cap]), is not helped by a bigger cap: the next
      *   launch is the same, so the person must not be told "press Run again" (nor the run repeated by itself).
      */
-    internal fun liftFrom(cap: String?, launched: String?, shortMb: Double): String? {
+    internal fun liftFrom(cap: String?, launched: String?, shortMb: Double, ceiling: String? = null, good: String? = null): String? {
         val c = cap?.toDoubleOrNull() ?: return null
-        val l = launched?.toDoubleOrNull() ?: return liftedDitMapCap(cap, shortMb)
-        if (l < c - 1e-6) return null
-        return liftedDitMapCap(launched, shortMb)
+        val l = launched?.toDoubleOrNull()
+        if (l != null && l < c - 1e-6) return null
+        val from = l ?: c
+        val lifted = liftedDitMapCap(launched ?: cap, shortMb) ?: return null
+        // ⭐⭐ GitHub #154 on 1.6.369: after a map failure stepped Klein 9B down to 1.786 GiB, nothing lifted it again (the
+        // shortfall was misread, `OpFailures.fatalShortfall`). A lift now goes no higher than [good], the highest budget
+        // this model RENDERED at, when that covers the block, and never over [ceiling], the model's own chip budget (the
+        // stored value said 2.75 where Klein 9B launches at 2.25, and "press Run again" changed nothing).
+        val need = from + shortMb / 1024.0
+        var v = lifted.toDoubleOrNull() ?: Double.MAX_VALUE
+        good?.toDoubleOrNull()?.let { g -> if (g > from + 1e-6 && g >= need - 1e-6 && v > g) v = g }
+        ceiling?.toDoubleOrNull()?.let { top ->
+            if (v > top + 1e-6) {
+                if (top < need - 1e-6) return null
+                v = top
+            }
+        }
+        if (v <= from + 1e-6) return null
+        return if (v == Double.MAX_VALUE) "" else v.toString()
+    }
+
+    /**
+     * ⚠ Pure: what the app knows about ONE model's DiT budget on this phone: its learned [cap] ([ditMapCapFor]), the
+     * biggest block a lift was made for ([needFloor], GiB, this session) and the highest budget it rendered at ([good],
+     * kept per phone). The functions below are the only ways it changes; the JVM tests drive whole sequences through them.
+     */
+    internal data class Learned(val cap: String? = null, val needFloor: Double = 0.0, val good: Double? = null) {
+        /** After a block was [shortMb] short under [launched] ([liftFrom]); null when no lift changes the next launch. */
+        fun lifted(launched: String?, shortMb: Double, ceiling: String?): Learned? {
+            val next = liftFrom(cap, launched, shortMb, ceiling, good?.toString()) ?: return null
+            val from = (launched ?: cap)?.toDoubleOrNull()
+            return copy(cap = next, needFloor = from?.let { maxOf(needFloor, it + shortMb / 1024.0) } ?: needFloor)
+        }
+
+        /** After the NPU refused a mapping under [launched] ([nextDitMapCap]); null at the floor. */
+        fun lowered(launched: String?): Learned? = nextDitMapCap(launched, needFloor)?.let { copy(cap = it) }
+
+        /** After a render under [launched] finished. */
+        fun rendered(launched: String?): Learned =
+            launched?.toDoubleOrNull()?.let { l -> if ((good ?: 0.0) >= l) this else copy(good = l) } ?: this
     }
 
     /**
@@ -394,23 +432,46 @@ object DeviceProbe {
      * ⭐ The learned cap was smaller than one block of [model] (the engine's "cannot make enough memory available …
      * need X MB … budget"): raise it so that block fits ([liftedDitMapCap]). Returns the new budget ("" = no cap), or null.
      */
-    fun liftDitMapCap(context: Context, model: String?, shortMb: Double, launched: String? = null): String? {
-        val cap = ditMapCapFor(model)
-        val next = liftFrom(cap, launched, shortMb) ?: return null
+    fun liftDitMapCap(context: Context, model: String?, shortMb: Double, launched: String? = null, ceiling: String? = null): String? {
         val key = model ?: "?"
-        (launched ?: cap)?.toDoubleOrNull()?.let { ditNeedFloors.merge(key, it + shortMb / 1024.0, ::maxOf) }
-        saveDitMapCap(context, key, next)
-        Log.w(TAG, "a $key block was ${shortMb.toInt()} MB over the learned cap: its DiT budget ${next.ifEmpty { "uncapped" }} from now on")
-        return next
+        val next = learnedOf(model).lifted(launched, shortMb, ceiling) ?: return null
+        val cap = next.cap ?: return null
+        ditNeedFloors[key] = next.needFloor
+        saveDitMapCap(context, key, cap)
+        Log.w(TAG, "a $key block was ${shortMb.toInt()} MB over the learned cap: its DiT budget ${cap.ifEmpty { "uncapped" }} from now on")
+        return cap
     }
 
     /** ⭐ Remembers [nextDitMapCap] for [model]. Repeating it for the same launch changes nothing. Returns the new budget, or null. */
     fun learnDitMapLimit(context: Context, model: String?, launched: String?): String? {
         val key = model ?: "?"
-        val next = nextDitMapCap(launched, ditNeedFloors[key] ?: 0.0) ?: return null
+        val next = learnedOf(model).lowered(launched)?.cap ?: return null
         saveDitMapCap(context, key, next)
         Log.w(TAG, "the NPU refused a mapping on ${soc()} for $key: its DiT budget $next GiB from now on (was $launched)")
         return next
+    }
+
+    /**
+     * ⭐ The highest DiT budget each model RENDERED at on this phone (GitHub #154 on 1.6.369): a lift goes no higher when it
+     * covers the block ([liftFrom]). Kept per phone, like the caps.
+     */
+    @Volatile
+    private var ditGood: Map<String, String> = emptyMap()
+
+    private fun learnedOf(model: String?): Learned {
+        val key = model ?: "?"
+        return Learned(ditMapCapFor(model), ditNeedFloors[key] ?: 0.0, ditGood[key]?.toDoubleOrNull())
+    }
+
+    /** ⭐ A render of [model] under [launched] finished: remembered when it is the highest that has. */
+    fun recordDitRendered(context: Context, model: String?, launched: String?) {
+        val key = model ?: return
+        val now = learnedOf(model)
+        val next = now.rendered(launched)
+        if (next.good == null || next.good == now.good) return
+        ditGood = ditGood + (key to next.good.toString())
+        context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE).edit()
+            .putString(DIT_GOOD_KEY, encodeDitMapCaps(ditGood)).apply()
     }
 
     /**
@@ -429,6 +490,7 @@ object DeviceProbe {
     private const val DIT_MAP_STEP_GIB = 0.5
     private const val DIT_MAP_CAP_KEY = "dit_map_cap_gib"
     private const val DIT_MAP_CAPS_KEY = "dit_map_cap_by_model"
+    private const val DIT_GOOD_KEY = "dit_rendered_by_model"
 
     /** ⚠ Pure: "HMX self-test WRONG (zeros), rel-err 1.0000…" or "…FAILED" is a failure; ok / skipped are not. */
     fun hmxSelfTestFailed(verdict: String): Boolean {

@@ -183,6 +183,120 @@ class NpuSpaceTest {
         assertEquals("never raises", "1.25", BackendProcess.cappedDitBudget("1.25", "1.5"))
     }
 
+    /**
+     * ⭐ GitHub #154 on 1.6.369 (S24 Ultra SM8650, learned 1.7862890625 GiB): the streamed double blocks log "cannot make
+     * enough memory" lines the engine gets past (it evicts and goes on); the FATAL one is the line before "failed during
+     * weight preparation". The first line of the run was read instead (1,177.16 against 1,177.16: nothing short), so the
+     * 23.94 MB the single block lacked never lifted anything, and every Run failed the same way.
+     */
+    @Test
+    fun theFatalShortfallIsTheLineBeforeWeightPreparation() {
+        val klein = listOf(
+            "Req Rcvd: P:[prompt removed] NP:[prompt removed] S:4 CFG:1",
+            " 16927.2ms [ ERROR ] [dit] model_manager.cpp:1748 - model manager cannot make enough memory available on HTP0: " +
+                "need 335.53 MB device / 1177.16 MB budget, available 17592186044416.00 MB device / 1177.16 MB budget",
+            " 18462.1ms [  INFO ] [dit] ggml_runner.cpp:946  - flux executing segment 3/34: flux.double_blocks.1",
+            " 18490.2ms [ ERROR ] [dit] model_manager.cpp:1748 - model manager cannot make enough memory available on HTP0: " +
+                "need 335.53 MB device / 1239.49 MB budget, available 17592186044416.00 MB device / 1177.16 MB budget",
+            " 26281.6ms [  INFO ] [dit] ggml_runner.cpp:946  - flux executing segment 9/34: flux.double_blocks.7",
+            " 26291.2ms [ ERROR ] [dit] model_manager.cpp:1748 - model manager cannot make enough memory available on HTP0: " +
+                "need 295.53 MB device / 1199.49 MB budget, available 17592186044416.00 MB device / 1177.16 MB budget",
+            " 27072.5ms [  INFO ] [dit] model_manager.cpp:1163 - model manager released params backend buffers (652.00 MB, 46 tensors, 8 blocks, VRAM) from HTP0",
+            " 27080.3ms [ ERROR ] [dit] model_manager.cpp:1748 - model manager cannot make enough memory available on HTP0: " +
+                "need 1718.02 MB device / 1853.10 MB budget, available 17592186044416.00 MB device / 1829.16 MB budget",
+            " 27080.3ms [ ERROR ] [dit] ggml_runner.cpp:875  - flux segment 10/34 (flux.single_blocks.0) failed during weight preparation",
+            " 27085.9ms [ ERROR ] [dit] diffusion_engine.cpp:2433 - diffusion model compute failed",
+        )
+        var asked = 0.0
+        val s = npuSpaceRefused("DiT generation failed: generate_image failed", klein, lift = { asked = it; "2.25" })
+        assertEquals("the single block's shortfall", 23.94, asked, 0.001)
+        assertTrue("$s", s!!.contains("2.25 GiB") && s.contains("Run again") && s.contains("1.81 GB"))
+    }
+
+    /**
+     * ⚠ The other side of the same lines: a run that failed to MAP, with the double blocks' passing shortfalls before it
+     * (62.33 MB "short" on each), is a map failure. It lowers the budget; a lift there would raise it back into the wall.
+     */
+    @Test
+    fun aPassingShortfallDoesNotTurnAMapFailureIntoALift() {
+        val mapped = listOf(
+            "Req Rcvd: P:[prompt removed] NP:[prompt removed] S:4 CFG:1",
+            " 18490.2ms [ ERROR ] [dit] model_manager.cpp:1748 - model manager cannot make enough memory available on HTP0: " +
+                "need 335.53 MB device / 1239.49 MB budget, available 17592186044416.00 MB device / 1177.16 MB budget",
+            " 27215.8ms [ ERROR ] [dit] util.cpp:634  - ggml-hex: HTP0 buffer mapping failed : domain_id 3 size 45096960 fd 30 error 0x00000200",
+            " 27231.7ms [ ERROR ] [dit] util.cpp:634  - ggml-hex: HTP0 failed to allocate device buffer context: ggml-hex: fastrpc_mmap failed (see log for details)",
+            " 27231.8ms [ ERROR ] [dit] model_manager.cpp:861  - model manager alloc params backend buffer failed, size = 43.00MB",
+            " 27907.0ms [ ERROR ] [dit] ggml_runner.cpp:875  - flux segment 8/34 (flux.double_blocks.6) failed during weight preparation",
+        )
+        var lifted = false
+        val s = npuSpaceRefused("DiT generation failed: generate_image failed", mapped, lift = { lifted = true; "2.75" }) { "1.75" }!!
+        assertTrue("no lift", !lifted)
+        assertTrue(s, s.contains("smaller budget (1.75 GiB)"))
+    }
+
+    /**
+     * ⭐ GitHub #154 on 1.6.369: four clean Klein 9B runs, a Cancel mid-run, and the very next run failed to map and
+     * taught 2.11 GiB; one run later a 43 MB map failed. A killed engine is not this phone's ceiling: the first render
+     * after a Cancel (or a crash) that fails to map restarts the engine and runs again, and teaches nothing.
+     */
+    @Test
+    fun aMapFailureRightAfterACancelRestartsInsteadOfLearning() {
+        val mapped = listOf(
+            "Req Rcvd: P:[prompt removed] NP:[prompt removed] S:4 CFG:1",
+            " 27215.8ms [ ERROR ] [dit] util.cpp:634  - ggml-hex: HTP0 buffer mapping failed : domain_id 3 size 45096960 fd 30 error 0x00000200",
+            " 27907.0ms [ ERROR ] [dit] ggml_runner.cpp:875  - flux segment 8/34 (flux.double_blocks.6) failed during weight preparation",
+        )
+        var learned = false
+        val s = npuSpaceRefused("DiT generation failed: generate_image failed", mapped, afterAbnormalEnd = { true }) { learned = true; "2.11" }!!
+        assertTrue("nothing learned", !learned)
+        assertTrue(s, s.contains("Run again") && !s.contains("smaller budget"))
+        // ⚠ The same failure on a clean launch still teaches.
+        val clean = npuSpaceRefused("DiT generation failed: generate_image failed", mapped) { learned = true; "1.75" }!!
+        assertTrue(clean, learned && clean.contains("smaller budget (1.75 GiB)"))
+        // ⚠ And a shortfall after a Cancel is still a shortfall: the block did not fit, whoever stopped the last run.
+        val short = listOf(
+            "Req Rcvd: P:a",
+            "1.0ms [ ERROR ] [dit] model_manager.cpp:1748 - model manager cannot make enough memory available on HTP0: " +
+                "need 1718.02 MB device / 1853.10 MB budget, available 17592186044416.00 MB device / 1829.16 MB budget",
+            "1.0ms [ ERROR ] [dit] ggml_runner.cpp:875  - flux segment 10/34 (flux.single_blocks.0) failed during weight preparation",
+        )
+        assertTrue(npuSpaceRefused("DiT generation failed: generate_image failed", short, lift = { "2.25" }, afterAbnormalEnd = { true })!!
+            .contains("2.25 GiB"))
+    }
+
+    /**
+     * ⭐ Which ends leave the NPU in doubt for the next launch: a Cancel or a stop mid-render, and a crash that was not
+     * itself a map failure. ⚠ A death FROM a map failure (GitHub #115) is the ceiling and must keep teaching, or a phone
+     * whose engine dies of it would be told "Run again" for ever.
+     */
+    @Test
+    fun whichEndsAreAbnormal() {
+        val quiet = listOf("Req Rcvd: P:a", "[  INFO ] [dit] image.cpp:900 - done")
+        val mapDeath = listOf("Req Rcvd: P:a", "[ ERROR ] [dit] util.cpp:634  - ggml-hex: HTP0 buffer mapping failed : domain_id 3 size 1")
+        assertTrue("released after a finished run", !BackendProcess.endWasAbnormal(byApp = true, streaming = false, lines = quiet))
+        assertTrue("stopped mid-render", BackendProcess.endWasAbnormal(byApp = true, streaming = true, lines = quiet))
+        assertTrue("a crash", BackendProcess.endWasAbnormal(byApp = false, streaming = false, lines = quiet))
+        assertTrue("died of a map failure: the ceiling", !BackendProcess.endWasAbnormal(byApp = false, streaming = true, lines = mapDeath))
+    }
+
+    /**
+     * ⭐ GitHub #154 on 1.6.369: a lift goes no higher than the chip budget (Klein 9B's v75 2.25), and no higher than the
+     * highest budget that rendered when that one covers the block: never into a value this phone has not run.
+     */
+    @Test
+    fun aLiftStaysUnderTheChipBudgetAndWhatWorked() {
+        assertEquals("his 1.786 + 23.94 MB", "2.25", DeviceProbe.liftFrom("1.7862890625", "1.7862890625", 23.94, ceiling = "2.25", good = "2.25"))
+        assertNull("at the chip budget already: a Run again would repeat it", DeviceProbe.liftFrom("2.25", "2.25", 600.0, ceiling = "2.25"))
+        assertEquals("not 2.75: 2.25 worked and covers it", "2.25", DeviceProbe.liftFrom("1.75", "1.75", 300.0, ceiling = "2.75", good = "2.25"))
+        assertEquals("the block needs more than ever worked: the chip budget", "2.75",
+            DeviceProbe.liftFrom("1.75", "1.75", 600.0, ceiling = "2.75", good = "2.25"))
+        assertEquals("over the chip budget: clamped to it", "2.25", DeviceProbe.liftFrom("1.75", "1.75", 400.0, ceiling = "2.25"))
+        assertNull("the chip budget cannot hold the block either", DeviceProbe.liftFrom("2.0", "2.0", 400.0, ceiling = "2.25"))
+        // The good figure is the highest that rendered.
+        val l = DeviceProbe.Learned().rendered("2.25").rendered("1.75")
+        assertEquals(2.25, l.good!!, 1e-9)
+    }
+
     @Test
     fun anyOtherFailureIsLeftAlone() {
         assertNull(npuSpaceRefused("Failed init QNN model: controlnet", listOf("QnnDsp <E> something else")))
