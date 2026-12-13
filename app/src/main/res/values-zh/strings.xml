@@ -1488,7 +1488,7 @@
     <string name="gpu_title">GPU</string>
     <string name="gpu_note">适用于 NPU 无法运行 DiT 模型的手机，以及想试用显卡芯片的任何人。</string>
     <string name="dit_v69_npu">用 NPU 运行 Anima 和 MOSS（HexAnima 内核）</string>
-    <string name="dit_v69_npu_hint">在此芯片上，Anima 和 MOSS-Image 通过 HexAnima 的内核在 NPU 上运行：首次下载 24 MB，之后每个模型一次性生成约 2.5 GB 的转换权重。如果生成失败，应用会关掉此开关，下次运行改用 GPU 或 CPU。其他 DiT 模型使用 GPU 或 CPU。</string>
+    <string name="dit_v69_npu_hint">在此芯片上，Anima 和 MOSS-Image 通过 HexAnima 的内核在 NPU 上运行：首次下载 40 MB，然后每个模型只转换一次权重(Anima 约 2.5 GB；MOSS-Image 为 12 GB，原始文件会保留)。图像解码也在 NPU 上进行。如果生成失败，应用会关闭此选项，下次运行将使用 GPU 或 CPU。其他 DiT 模型使用 GPU 或 CPU。</string>
     <string name="dit_gpu">用 GPU 运行 DiT 模型</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B 在图形芯片（Adreno）上生成，而不是 NPU。比 8 Gen 2 更旧的手机无论此开关如何都会对 Klein 4B 使用它：在那里它取代 CPU，CPU 每张图最多要 20 分钟。会下载第二个引擎（23 MB）和 Q4_0 模型。比能用的 NPU 慢；生成时屏幕仍可操作。</string>
     <string name="dit_taesd">GPU 上的快速解码器</string>
