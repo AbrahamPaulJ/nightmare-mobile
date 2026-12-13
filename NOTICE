@@ -239,6 +239,13 @@ FLUX.1 dev
     FLUX.1 [dev] Non-Commercial License. Downloaded by the app at the user's request; not
     included here.
 
+FLUX.1 Fill dev
+    Black Forest Labs; GGUF by YarvixPA
+    https://huggingface.co/black-forest-labs/FLUX.1-Fill-dev
+    https://huggingface.co/YarvixPA/FLUX.1-Fill-dev-GGUF
+    FLUX.1 [dev] Non-Commercial License. Downloaded by the app at the user's request; not
+    included here.
+
 NitroFusion 2
     ChenDY; a 1-2 step model built on Z-Image Turbo
     https://huggingface.co/ChenDY/NitroFusion2

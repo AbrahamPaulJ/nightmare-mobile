@@ -176,6 +176,7 @@
     <string name="parser_loading">Reading the picture. The first pick takes a moment…</string>
     <string name="cd_pick_by_name">Auto segment</string>
     <string name="cd_auto_subject">Mask the subject (RMBG 3.0)</string>
+    <string name="cd_mask_picture">Mask from a picture: white is repainted, black is kept</string>
     <string name="mask_pick_working">Reading the picture…</string>
     <string name="mask_auto_working">Finding the subject with RMBG 3.0. About 2 minutes</string>
     <string name="mask_auto_download">Download %1$s in Models to mask the subject</string>
@@ -691,7 +692,7 @@
     <string name="models_family_moss">About 10 GB. 8 Gen 3 or newer. A careful, detailed picture model with an 8-step speed-up applied every time. About 35 seconds at 512x512 and 2 minutes at 1024x1024; the 4-step one about 20 seconds and 1 minute on an 8 Elite. Text to image only. On an 8 Gen 1 or 8+ Gen 1, MOSS-Image SFT runs on the NPU through HexAnima\'s kernels: the first Run makes a 12 GB copy of the model for them (a few minutes, once; about 22 GB in all) and streams it, so 8 GB phones can run it. Use Wi-Fi.</string>
     <string name="models_family_ideogram">About 11.6 GB. 12 GB phones and up, 8 Elite or newer. Best at readable text in a picture: signs, posters, labels. An 8-step speed-up applied every time. About 5.5 minutes at 768x768 on an 8 Elite. Text to image only. Non-commercial use only (Ideogram\'s licence). Use Wi-Fi.</string>
     <string name="models_family_flux3">About 6.2 GB. 8 Gen 3 or newer. The newest picture model from Black Forest Labs: sharp detail and good prompt following, 16 steps. About 45 seconds at 512x512 and 2 minutes at 1024x1024 on an 8 Elite. Text to image only. Under the FLUX Kommunity License. Use Wi-Fi.</string>
-    <string name="models_family_flux1">About 10.8 GB. 12 GB phones and up, 8 Elite or newer. Black Forest Labs\' FLUX.1 dev: about 4 minutes at 512x512 and 6 minutes at 1024x1024, 20 steps. Text to image only. Non-commercial use only.</string>
+    <string name="models_family_flux1">About 10.8 GB. 12 GB phones and up, 8 Elite or newer. Black Forest Labs\' FLUX.1 dev: about 4 minutes at 512x512 and 6 minutes at 1024x1024, 20 steps. Text to image and inpaint. FLUX.1 Fill dev is BFL\'s inpainting model, 6.8 GB more beside dev: it sees the hole it fills, so new parts match their surroundings (Inpaint only). Non-commercial use only.</string>
     <string name="models_family_fibo2">About 8.4 GB. 8 Gen 3 or newer, 12 GB of RAM. Bria\'s Fibo 2.0 Edit: wire a picture in and say what to change, in 4 steps. It keeps the rest of the picture, and writes text on signs. With no picture it is a text to image model too: about a minute at 896x1600 on an 8 Elite. Fibo 2.0 Dev is the base model, 4.9 GB more beside Edit: 30 steps, slower and closer to the prompt (about 30 min at 1024x1024 on an 8 Elite). RMBG 3.0 is a background remover built on Edit, 4.9 GB more: Flows, Remove background, or the subject chip in the mask editor (about 3 min at 768x1024 on an 8 Elite). Non-commercial licence (Bria). Use Wi-Fi.</string>
     <string name="models_family_h3image">About 15 GB (13 GB beside Krea 2, whose text encoder it shares). 12 GB phones and up, 8 Gen 3 or newer. MiniMax\'s picture model, made from its H3 video model: 6 steps, no CFG: about 1 min 45 s at 1024x1024 on an 8 Elite (a little longer on an 8 Gen 3), and good at text on signs. Text to image only. Not licensed in the EU, the UK, South Korea or the US. Use Wi-Fi.</string>
     <string name="models_family_other">About 3.5 GB each, and ~7.5 GB free while it unpacks. Use Wi-Fi.</string>
@@ -1072,6 +1073,7 @@
     <string name="run_editing_marked_area">editing the area you marked</string>
     <string name="run_repainting_marked_area">repainting the area you marked</string>
     <string name="run_controlnet_picture_missing">the ControlNet picture can no longer be read. Pick it again</string>
+    <string name="run_mask_picture_missing">the mask picture can no longer be read. Load it again in the mask editor</string>
     <string name="run_ip_adapter_picture_missing">the IP-Adapter picture can no longer be read. Pick it again</string>
     <string name="run_skip_controlnet">the ControlNet picture node \"%1$s\" is empty. Rendering without ControlNet</string>
     <string name="run_skip_ipadapter">the IP-Adapter picture node \"%1$s\" is empty. Rendering without IP-Adapter</string>

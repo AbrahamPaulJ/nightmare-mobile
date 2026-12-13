@@ -71,6 +71,8 @@ object ModelCatalog {
 
     /** ⭐ FLUX.1's CLIP-L, in its folder; its T5 is the package's `llm.gguf` (`dit/092`). */
     const val FLUX1_CLIP_L = "clip_l.safetensors"
+    /** ⭐ FLUX.1 Fill dev's id ([ModelSpec.fill], GitHub #183). */
+    const val FLUX1_FILL = "flux1_fill"
 
     /** ⭐ MOSS-Image's own LoRA, in its folder ([ModelSpec.ownLora]). */
     const val MOSS_LORA = "dmd8.safetensors"
@@ -1357,8 +1359,11 @@ object ModelCatalog {
         flowShift: String? = null,
         /** ⚠ See [ModelSpec.matte]. */
         matte: Boolean = false,
+        /** ⚠ See [ModelSpec.fill]. */
+        fill: Boolean = false,
     ) = ModelSpec(
         matte = matte,
+        fill = fill,
         ownLora = ownLora,
         anima29 = anima29,
         flowShift = flowShift,
@@ -1607,6 +1612,26 @@ object ModelCatalog {
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
             files = listOf(
                 RemoteFile(HF + "city96/FLUX.1-dev-gguf/resolve/main/flux1-dev-Q4_0.gguf", "dit.gguf", 6_791_167_136L),
+                RemoteFile(HF + "city96/t5-v1_1-xxl-encoder-gguf/resolve/main/t5-v1_1-xxl-encoder-Q5_K_M.gguf", "llm.gguf", 3_386_856_640L),
+                RemoteFile(HF + "comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors", FLUX1_CLIP_L, 246_144_152L),
+            ) + ZIMAGE_PARTS.filter { it.name != "llm.gguf" },
+        ),
+        // ⭐⭐ FLUX.1 Fill dev (GitHub #183): BFL's inpainting FLUX.1, the same 12B with `img_in` 384 wide (latent + masked
+        // picture + 64-channel mask), which the engine reads as `VERSION_FLUX_FILL` and feeds from the request's picture
+        // and mask. YarvixPA's Q4_0 (a direct conversion, `flux-1-dev-non-commercial-license`): city96's layout, the same
+        // 304 Q4_0 matmuls as `flux1_dev`, its small tensors F32 (checked by header, 2026-12-13); not rehosted (our HF
+        // storage is full). It BORROWS FLUX.1 dev's T5, CLIP-L, VAE and tokenizer when dev holds them
+        // ([ModelSpec.partsFrom]). Inpaint only ([ModelSpec.fill]); gated like FLUX.1 dev.
+        dit(
+            FLUX1_FILL, "FLUX.1 Fill dev", Family.FLUX1, KREA2, steps = 20,
+            ownDitParts = true,
+            partsFrom = "flux1_dev",
+            minArch = DIT_MIN_ARCH,
+            minRamBytes = Prefs.RAM_12GB_CLASS_BYTES,
+            prompt = "a red wooden door",
+            fill = true,
+            files = listOf(
+                RemoteFile(HF + "YarvixPA/FLUX.1-Fill-dev-GGUF/resolve/main/flux1-fill-dev-Q4_0.gguf", "dit.gguf", 6_809_920_800L),
                 RemoteFile(HF + "city96/t5-v1_1-xxl-encoder-gguf/resolve/main/t5-v1_1-xxl-encoder-Q5_K_M.gguf", "llm.gguf", 3_386_856_640L),
                 RemoteFile(HF + "comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors", FLUX1_CLIP_L, 246_144_152L),
             ) + ZIMAGE_PARTS.filter { it.name != "llm.gguf" },

@@ -156,6 +156,7 @@
     <string name="parser_loading">그림을 읽는 중입니다. 처음 고를 때 잠시 걸립니다…</string>
     <string name="cd_pick_by_name">자동 세그먼트</string>
     <string name="cd_auto_subject">피사체 마스크 (RMBG 3.0)</string>
+    <string name="cd_mask_picture">그림으로 마스크 만들기: 흰색은 다시 그리고, 검은색은 그대로 둡니다</string>
     <string name="mask_pick_working">그림을 읽는 중…</string>
     <string name="mask_auto_working">RMBG 3.0으로 피사체를 찾는 중. 약 2분</string>
     <string name="mask_auto_download">피사체를 마스크하려면 모델에서 %1$s을(를) 다운로드하세요</string>
@@ -662,7 +663,7 @@
     <string name="models_family_moss">약 10 GB. 8 Gen 3 이상. 8단계 가속이 항상 적용되는, 세심하고 디테일한 이미지 모델입니다. 8 Elite에서 512x512 약 35초, 1024x1024 약 2분, 4단계 모델은 약 20초와 1분. 텍스트로 이미지만 생성합니다. 8 Gen 1 / 8+ Gen 1에서는 MOSS-Image SFT가 HexAnima의 커널로 NPU에서 실행됩니다. 첫 실행 때 모델의 12 GB 사본을 만들고(몇 분, 한 번만; 모두 약 22 GB) 스트리밍으로 읽으므로 8 GB 휴대폰에서도 실행됩니다. Wi-Fi를 사용하세요.</string>
     <string name="models_family_ideogram">약 11.6 GB. 12 GB 폰 이상, 8 Elite 이상. 그림 속에서 읽히는 글자(간판, 포스터, 라벨)에 가장 강합니다. 매번 8스텝 가속이 적용됩니다. 8 Elite에서 768x768에 약 5.5분. 텍스트 투 이미지 전용. 비상업적 사용만(Ideogram 라이선스). Wi-Fi를 쓰세요.</string>
     <string name="models_family_flux3">약 6.2 GB. 8 Gen 3 이상. Black Forest Labs의 최신 그림 모델로 선명한 디테일과 좋은 프롬프트 반영, 16스텝. 8 Elite에서 512x512에 약 45초, 1024x1024에 2분. 텍스트 투 이미지 전용. FLUX Kommunity License 적용. Wi-Fi를 쓰세요.</string>
-    <string name="models_family_flux1">약 10.8 GB. 12 GB 폰 이상, 8 Elite 이상. Black Forest Labs의 FLUX.1 dev: 512x512에 약 4분, 1024x1024에 6분, 20스텝. 텍스트 투 이미지 전용. 비상업적 사용만.</string>
+    <string name="models_family_flux1">약 10.8 GB. 12 GB 폰 이상, 8 Elite 이상. Black Forest Labs의 FLUX.1 dev: 512x512에 약 4분, 1024x1024에 6분, 20스텝. 텍스트 투 이미지와 인페인트. FLUX.1 Fill dev는 BFL의 인페인트 모델로, dev 외에 6.8 GB가 더 필요합니다: 채울 구멍을 보고 그리므로 새 부분이 주변과 어울립니다 (인페인트 전용). 비상업적 사용만.</string>
     <string name="models_family_fibo2">약 8.4 GB. 8 Gen 3 이상, RAM 12 GB. Bria의 Fibo 2.0 Edit: 그림을 연결하고 바꿀 것을 말하면 4스텝으로 처리합니다. 나머지 그림을 유지하고 간판에 글자도 씁니다. 그림이 없으면 텍스트 투 이미지 모델로도 씁니다: 8 Elite에서 896x1600에 약 1분. Fibo 2.0 Dev는 기본 모델로 Edit 옆에 4.9 GB 더: 30스텝, 더 느리고 프롬프트에 더 가깝습니다(8 Elite에서 1024x1024에 약 30분). RMBG 3.0은 Edit 기반 배경 제거기로 4.9 GB 더: 플로우, 배경 제거, 또는 마스크 편집기의 피사체 칩(8 Elite에서 768x1024에 약 3분). 비상업 라이선스(Bria). Wi-Fi를 쓰세요.</string>
     <string name="models_family_h3image">약 15 GB(Krea 2 옆에 두면 13 GB, 텍스트 인코더를 공유). 12 GB 폰 이상, 8 Gen 3 이상. MiniMax의 그림 모델로, H3 비디오 모델에서 만들었습니다: 6스텝, CFG 없음: 8 Elite에서 1024x1024에 약 1분 45초(8 Gen 3에서는 조금 더), 간판 글자에 강합니다. 텍스트 투 이미지 전용. EU, 영국, 한국, 미국에서는 라이선스되지 않음. Wi-Fi를 쓰세요.</string>
     <string name="models_family_other">각각 약 3.5 GB, 압축을 푸는 동안 약 7.5 GB 여유가 필요합니다. Wi-Fi를 쓰세요.</string>
@@ -1039,6 +1040,7 @@
     <string name="run_editing_marked_area">표시한 영역을 편집하는 중</string>
     <string name="run_repainting_marked_area">표시한 영역을 다시 그리는 중</string>
     <string name="run_controlnet_picture_missing">ControlNet 그림을 더는 읽을 수 없습니다. 다시 고르세요</string>
+    <string name="run_mask_picture_missing">마스크 그림을 더는 읽을 수 없습니다. 마스크 편집기에서 다시 불러오세요</string>
     <string name="run_ip_adapter_picture_missing">IP-Adapter 그림을 더는 읽을 수 없습니다. 다시 고르세요</string>
     <string name="run_skip_controlnet">ControlNet 그림 노드 "%1$s"이(가) 비어 있습니다. ControlNet 없이 렌더합니다</string>
     <string name="run_skip_ipadapter">IP-Adapter 그림 노드 "%1$s"이(가) 비어 있습니다. IP-Adapter 없이 렌더합니다</string>

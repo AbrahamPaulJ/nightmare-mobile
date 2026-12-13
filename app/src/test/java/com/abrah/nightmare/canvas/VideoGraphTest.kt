@@ -10,6 +10,7 @@ import com.abrah.nightmare.Source
 import com.abrah.nightmare.isSampler
 import com.abrah.nightmare.sources
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -127,11 +128,15 @@ class VideoGraphTest {
         assertTrue(isSampler("flux2.inpaint"))
         // 2026-10-27: `fibo2.sample`, Fibo 2.0 Edit Turbo (`docs/FIBO2.md`).
         assertTrue(isSampler("fibo2.sample"))
+        // GitHub #179: `fibo2.inpaint` is built but held off the registry (`SdSampler.HELD`) until its S25 legs pass.
+        assertFalse(isSampler("fibo2.inpaint"))
+        // GitHub #183: `flux1.inpaint`, FLUX.1 dev's masked render and FLUX.1 Fill's.
+        assertTrue(isSampler("flux1.inpaint"))
         // 2026-11-09: `flux1.sample`, FLUX.1 dev (`docs/IMPORTS.md`).
         assertTrue(isSampler("flux1.sample"))
-        assertEquals(34, SAMPLER_TYPES.size)  // 2026-10-29: `wan13.sample`, NSFW Wan 1.3B; `h3.sample`, MiniMax H3; 2026-11-19 `h3image.sample`
-        assertEquals(28, IMAGE_SAMPLER_TYPES.size)  // + `h3image.sample`
-        assertEquals(11, INPAINT_TYPES.size)
+        assertEquals(35, SAMPLER_TYPES.size)  // 2026-10-29: `wan13.sample`, NSFW Wan 1.3B; `h3.sample`, MiniMax H3; 2026-11-19 `h3image.sample`
+        assertEquals(29, IMAGE_SAMPLER_TYPES.size)  // + `h3image.sample`, `flux1.inpaint`
+        assertEquals(12, INPAINT_TYPES.size)
     }
 
     @Test

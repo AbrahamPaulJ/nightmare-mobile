@@ -274,6 +274,10 @@ val SwapIcon: ImageVector by lazy {
     glyph("Swap", "M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z")
 }
 
+/** ⭐ The mask editor's mask picture (GitHub #179): Material's `Image` glyph. */
+val MaskPictureIcon: ImageVector by lazy {
+    glyph("MaskPicture", "M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z")
+}
 val ChevronDownIcon: ImageVector by lazy { glyph("ChevronDown", "M16.59 8.59L12 13.17 7.41 8.59 6 10l6 6 6-6z") }
 
 /** ⤢ Open in full: a prompt box's full-screen editor (Material `open_in_full`). */

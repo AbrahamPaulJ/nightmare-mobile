@@ -725,6 +725,14 @@ object BackendProcess {
     /** ⭐ FLUX.1's text encoders on the CPU, as measured (`docs/IMPORTS.md`). */
     private const val FLUX1_BACKEND = "diffusion=HTP0,te=CPU,vae=HTP0"
 
+    /**
+     * ⭐ FLUX.1 Fill's distilled guidance (`NM_DIT_GUIDANCE`, engine `dit/114`): BFL's 30, where the backend sends 3.5 for
+     * every guidance-distilled model. S25 A/B (`docs/IMPORTS.md`): same time, 30 draws what the prompt says. Null for
+     * every other model. ⚠ An engine without 114 ignores it and renders at 3.5.
+     */
+    internal fun ditGuidance(spec: ModelSpec?): String? = if (spec?.fill == true) FILL_GUIDANCE else null
+    internal const val FILL_GUIDANCE = "30"
+
     /** ⚠ Moved to [DitMemoryPlan.importBudget] (the reasons live there); kept for its callers. */
     internal fun importBudget(spec: ModelSpec?, ditBytes: Long, ramBytes: Long, availBytes: Long): String? =
         DitMemoryPlan.importBudget(spec, ditBytes, ramBytes, availBytes)
@@ -1191,6 +1199,7 @@ object BackendProcess {
                                 ?.let { put("NM_DIT_CLIP_L", it.absolutePath) }
                             put("NM_DIT_BACKEND", FLUX1_BACKEND)
                         }
+                        ditGuidance(spec)?.let { put("NM_DIT_GUIDANCE", it) }
                         // ⭐ MiniMax H3 Image ([Family.H3IMAGE]): FastH3's text route, Qwen3-VL-4B through ClipProj (`dit/076`).
                         // The `krea2` launch has no ClipProj argument; the engine reads its path here.
                         if (spec?.family == Family.H3IMAGE) {

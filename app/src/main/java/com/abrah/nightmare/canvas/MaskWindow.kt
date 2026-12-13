@@ -379,8 +379,25 @@ internal fun MaskToolbar(
     fun dropRings(ids: Collection<Int>) =
         onEditMask(nodeId) { com.abrah.nightmare.AddObjects.dropRings(it, ids) }
 
+    // ⭐ The mask PICTURE (GitHub #179), loaded off the main thread and shown as part of the mask, as the sampler adds it
+    // ([com.abrah.nightmare.SdSampler.MASK_IMAGE]). ⚠ A wired `mask` is shown only after a run (it is upstream's picture).
+    val maskUri = nodeParams[com.abrah.nightmare.SdSampler.MASK_IMAGE].orEmpty()
+    var maskPicture by remember(maskUri) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    if (maskUri.isNotBlank()) {
+        androidx.compose.runtime.LaunchedEffect(maskUri) {
+            maskPicture = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                runCatching { com.abrah.nightmare.AddObjects.load(context, maskUri)?.let { com.abrah.nightmare.InpaintPixels.lumaAlpha(it) } }
+                    .getOrNull()
+            }
+        }
+    }
+    val pickMaskPicture = rememberImagePick { uri -> onSetParam(com.abrah.nightmare.SdSampler.MASK_IMAGE, uri) }
     fun framed(resolved: com.abrah.nightmare.MaskState) =
-        com.abrah.nightmare.MaskFraming.toFrame(resolved, frame.x, frame.y, frame.w, frame.h)
+        com.abrah.nightmare.MaskFraming.toFrame(
+            maskPicture?.let { resolved.plus(com.abrah.nightmare.MaskOp.Layer(listOf(com.abrah.nightmare.MaskOp.Placed(it, exact = true)))) }
+                ?: resolved,
+            frame.x, frame.y, frame.w, frame.h,
+        )
     val par = com.abrah.nightmare.segment.Parser
     // ⭐⭐ The objects' rings are ops on THIS layer ([com.abrah.nightmare.MaskOp.ObjectRing]),
     // drawn round where each object sits now — the sampler's own rule
@@ -389,7 +406,7 @@ internal fun MaskToolbar(
     // first draw.
     fun ringed(m: com.abrah.nightmare.MaskState) =
         com.abrah.nightmare.AddObjects.resolveRings(m, shownObjects, objectCuts, photo.width, photo.height)
-    val quick = remember(stored, frame, photo, shownObjects, objectCuts) {
+    val quick = remember(stored, frame, photo, shownObjects, objectCuts, maskPicture) {
         framed(
             com.abrah.nightmare.MaskTaps.resolve(
                 ringed(stored),
@@ -398,12 +415,12 @@ internal fun MaskToolbar(
             ) { x, y -> seg.cached(photoBmp, x, y)?.candidates },
         )
     }
-    var full by remember(stored, frame, photo, shownObjects, objectCuts) { mutableStateOf<com.abrah.nightmare.MaskState?>(null) }
+    var full by remember(stored, frame, photo, shownObjects, objectCuts, maskPicture) { mutableStateOf<com.abrah.nightmare.MaskState?>(null) }
     if ((com.abrah.nightmare.MaskTaps.hasTaps(stored) && seg.installed) ||
         (com.abrah.nightmare.MaskTaps.hasPicks(stored) && par.installed) ||
         com.abrah.nightmare.MaskTaps.hasSubject(stored)
     ) {
-        androidx.compose.runtime.LaunchedEffect(stored, frame, photo, shownObjects, objectCuts) {
+        androidx.compose.runtime.LaunchedEffect(stored, frame, photo, shownObjects, objectCuts, maskPicture) {
             full = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 runCatching {
                     framed(
@@ -815,6 +832,25 @@ internal fun MaskToolbar(
                         shape = RoundedCornerShape(10.dp),
                     )
                 }
+                // ⭐ A mask PICTURE (GitHub #179): white = repaint, black = keep, added to what is painted. An ACTION like
+                // Auto: one tap picks the picture, a second takes it out. Inpaint only (the window is drawn for them).
+                if (!onObjects) {
+                    FilterChip(
+                        selected = maskUri.isNotBlank(),
+                        onClick = {
+                            if (maskUri.isNotBlank()) onSetParam(com.abrah.nightmare.SdSampler.MASK_IMAGE, "")
+                            else pickMaskPicture()
+                        },
+                        label = {
+                            Icon(
+                                com.abrah.nightmare.ui.MaskPictureIcon,
+                                contentDescription = stringResource(R.string.cd_mask_picture),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                }
             }
             // ⚠⚠ ICONS, and DreamUI's icons — undo, invert, clear. These were
             // two TEXT buttons and no invert at all, though `MaskOp.Invert` has
@@ -897,7 +933,11 @@ internal fun MaskToolbar(
                 IconButton(
                     // ⚠⚠ The image's mask and nothing else — the objects and
                     // their rings stay (the user's call, 2026-09-24).
-                    onClick = { onEditMask(nodeId) { it.cleared() } },
+                    onClick = {
+                        onEditMask(nodeId) { it.cleared() }
+                        // ⭐ …and the mask picture, which is part of what Clear is shown to clear (GitHub #179).
+                        if (maskUri.isNotBlank()) onSetParam(com.abrah.nightmare.SdSampler.MASK_IMAGE, "")
+                    },
                     enabled = !state.isEmpty,
                     // ⚠ Centred by hand: a FlowRow lines its items up at the TOP,
                     // which sat these 34dp buttons above the 32dp chips.

@@ -200,6 +200,131 @@ class FluxInpaintTest {
     }
 }
 
+/**
+ * ⭐⭐ Fibo 2.0 Edit inpaint (GitHub #179, `SdSampler.FIBO2_INPAINT`): Bria's own mask, the painted area flat grey on the
+ * picture the engine edits (diffusers' `BriaFiboEditPipeline`), then the paste back. No mask and no reference reach the
+ * engine; the full edit runs.
+ */
+@RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+class FiboInpaintTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    /** ⚠ Fibo's inpaint is held off the registry ([SdSampler.HELD]); these tests run it anyway. */
+    private val HELD_TYPES = NODE_TYPES + SdSampler.HELD.associateBy { it.name }
+
+    private fun graph(extra: Map<String, String> = emptyMap()): Graph {
+        val f = tmp.newFile().apply { writeBytes(ditSolidPng(64, 64, 0xFF3366AA.toInt())) }
+        return Graph(listOf(
+            Node("prompt", "core.prompt", mapOf("prompt" to "make it red", "negative" to "")),
+            Node("photo", "core.image", mapOf("uri" to f.absolutePath)),
+            Node("s", SdSampler.FIBO2_INPAINT.name, mapOf(
+                "model" to "fibo2_edit_turbo", "width" to "512", "height" to "512", "steps" to "4", "seed" to "1",
+                MaskNode.OPS to "s0.3:0.5,0.5~0,0.02",
+            ) + extra, sources("prompt" to "prompt", "image" to "photo")),
+        ))
+    }
+
+    @Test
+    fun fiboEditsTheGreyedCutAndTheMaskStaysInTheApp() = runBlocking {
+        val host = WholeRenderHost()
+        val r = Executor(host, android = ApplicationProvider.getApplicationContext(), types = HELD_TYPES).run(graph())
+        assertEquals(null, r.error)
+        assertEquals("no mask reaches Fibo", null, host.mask)
+        assertEquals("Fibo inpaint starts at the full edit", 1.0, host.denoise!!, 0.0)
+        assertTrue("Bria allows a mask with one picture only", host.refs.isEmpty())
+        val sent = android.graphics.BitmapFactory.decodeByteArray(host.image, 0, host.image!!.size)
+        val centre = sent.getPixel(sent.width / 2, sent.height / 2)
+        assertEquals("the painted area is Bria's grey", 0xFF808080.toInt(), centre)
+        val all = IntArray(sent.width * sent.height).also { sent.getPixels(it, 0, sent.width, 0, 0, sent.width, sent.height) }
+        assertTrue("the rest of the picture is sent as it is", all.any { it == 0xFF3366AA.toInt() })
+        assertFalse("held until the S25 legs pass (docs/FIBO2.md §2e)", SdSampler.canInpaint(Family.FIBO2))
+        assertTrue("no reference port on Fibo inpaint", SdSampler.FIBO2_INPAINT.inputs.none { it.name == "reference" })
+        assertEquals("1.0", SdSampler.FIBO2_INPAINT.widgets.first { it.name == "denoise" }.default)
+    }
+
+    /** ⭐ The A/B legs (`inpaint` harness op): the plain cut, and the masked redraw the other DiTs use. */
+    @Test
+    fun theAbLegsReachTheEngineAsNamed() = runBlocking {
+        val host = WholeRenderHost()
+        assertEquals(null, Executor(host, android = ApplicationProvider.getApplicationContext(), types = HELD_TYPES)
+            .run(graph(mapOf(SdSampler.FIBO_MASK to SdSampler.FIBO_PLAIN))).error)
+        assertEquals(null, host.mask)
+        val plain = android.graphics.BitmapFactory.decodeByteArray(host.image, 0, host.image!!.size)
+        assertEquals(0xFF3366AA.toInt(), plain.getPixel(plain.width / 2, plain.height / 2))
+        assertEquals(null, Executor(host, android = ApplicationProvider.getApplicationContext(), types = HELD_TYPES)
+            .run(graph(mapOf(SdSampler.FIBO_MASK to SdSampler.FIBO_REDRAW))).error)
+        assertTrue("the redraw sends the mask", host.mask != null)
+    }
+
+    /** ⭐ GitHub #179's second ask: a mask PICTURE wired into `mask` is the mask, with nothing painted. */
+    @Test
+    fun aWiredMaskPictureIsTheMask() = runBlocking {
+        val host = WholeRenderHost()
+        val photo = tmp.newFile().apply { writeBytes(ditSolidPng(64, 64, 0xFF3366AA.toInt())) }
+        val mask = tmp.newFile().apply {
+            val bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(0xFF000000.toInt())
+            android.graphics.Canvas(bmp).drawRect(24f, 24f, 40f, 40f, android.graphics.Paint().apply { color = 0xFFFFFFFF.toInt() })
+            val out = java.io.ByteArrayOutputStream()
+            bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            writeBytes(out.toByteArray())
+        }
+        val black = tmp.newFile().apply { writeBytes(ditSolidPng(64, 64, 0xFF000000.toInt())) }
+        fun g(m: java.io.File) = Graph(listOf(
+            Node("prompt", "core.prompt", mapOf("prompt" to "a red square", "negative" to "")),
+            Node("photo", "core.image", mapOf("uri" to photo.absolutePath)),
+            Node("mask", "core.image", mapOf("uri" to m.absolutePath)),
+            Node("s", SdSampler.FIBO2_INPAINT.name, mapOf(
+                "model" to "fibo2_edit_turbo", "width" to "512", "height" to "512", "steps" to "4", "seed" to "1",
+            ), sources("prompt" to "prompt", "image" to "photo", SdSampler.MASK_PORT to "mask")),
+        ))
+        val r = Executor(host, android = ApplicationProvider.getApplicationContext(), types = HELD_TYPES).run(g(mask))
+        assertEquals(null, r.error)
+        val sent = android.graphics.BitmapFactory.decodeByteArray(host.image, 0, host.image!!.size)
+        assertEquals("the picture's white is Bria's grey", 0xFF808080.toInt(), sent.getPixel(sent.width / 2, sent.height / 2))
+        val none = Executor(WholeRenderHost(), android = ApplicationProvider.getApplicationContext(), types = HELD_TYPES).run(g(black))
+        assertEquals("an all-black mask picture masks nothing", "s", none.waiting?.first)
+        assertTrue(none.waiting!!.second, none.waiting!!.second.contains("nothing masked"))
+        assertTrue("every inpaint node takes a mask picture",
+            SdSampler.ALL.filter { it.inpaint }.all { t -> t.inputs.any { it.name == SdSampler.MASK_PORT } })
+        assertTrue("no plain sampler does", SdSampler.ALL.filter { !it.inpaint }.none { t -> t.inputs.any { it.name == SdSampler.MASK_PORT } })
+    }
+
+    /** ⭐ GitHub #183: FLUX.1 inpaint is the masked render, so Fill gets the picture AND the mask (`VERSION_FLUX_FILL`). */
+    @Test
+    fun fluxFillGetsThePictureAndTheMask() = runBlocking {
+        val host = WholeRenderHost()
+        val photo = tmp.newFile().apply { writeBytes(ditSolidPng(64, 64, 0xFF3366AA.toInt())) }
+        val g = Graph(listOf(
+            Node("prompt", "core.prompt", mapOf("prompt" to "a red wooden door", "negative" to "")),
+            Node("photo", "core.image", mapOf("uri" to photo.absolutePath)),
+            Node("s", SdSampler.FLUX1_INPAINT.name, mapOf(
+                "model" to ModelCatalog.FLUX1_FILL, "width" to "512", "height" to "512", "steps" to "20", "seed" to "1",
+                "denoise" to "1.0", MaskNode.OPS to "s0.3:0.5,0.5~0,0.02",
+            ), sources("prompt" to "prompt", "image" to "photo")),
+        ))
+        assertEquals(null, Executor(host, android = ApplicationProvider.getApplicationContext(), types = HELD_TYPES).run(g).error)
+        assertTrue("Fill sees the mask", host.mask != null)
+        assertTrue("…and the picture", host.image != null)
+        assertEquals(1.0, host.denoise!!, 0.0)
+    }
+
+    @Test
+    fun greyFollowsTheMaskInProportion() {
+        val img = android.graphics.Bitmap.createBitmap(3, 1, android.graphics.Bitmap.Config.ARGB_8888)
+        img.setPixels(intArrayOf(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFF204060.toInt()), 0, 3, 0, 0, 3, 1)
+        val mask = android.graphics.Bitmap.createBitmap(3, 1, android.graphics.Bitmap.Config.ARGB_8888)
+        mask.setPixels(intArrayOf(0xFFFFFFFF.toInt(), 0xFF808080.toInt(), 0xFF000000.toInt()), 0, 3, 0, 0, 3, 1)
+        val out = InpaintPixels.greyMasked(img, mask)
+        assertEquals(0xFF808080.toInt(), out.getPixel(0, 0))
+        // 255 * 127/255 + 128 * 128/255 = 191.25
+        assertEquals(0xFFBFBFBF.toInt(), out.getPixel(1, 0))
+        assertEquals(0xFF204060.toInt(), out.getPixel(2, 0))
+    }
+}
+
 private class WholeRenderHost : OpHost {
     /** The last scheduler a whole render was sent. */
     var scheduler: String? = null
@@ -213,6 +338,9 @@ private class WholeRenderHost : OpHost {
     /** The last whole render's mask and strength. */
     var mask: ByteArray? = null
     var denoise: Double? = null
+
+    /** The last whole render's picture. */
+    var image: ByteArray? = null
 
     override suspend fun residentHandles(): Set<String> = emptySet()
 
@@ -229,6 +357,7 @@ private class WholeRenderHost : OpHost {
         this.refs = referencePngs
         this.mask = maskPng
         this.denoise = denoise
+        this.image = imagePng
         return Ops.Result.Ok(Ops.Decoded(ditSolidPng(width, height, 0xFF112233.toInt()), "sha", 1L, 2L))
     }
 

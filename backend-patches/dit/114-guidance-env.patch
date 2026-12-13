@@ -1,0 +1,15 @@
+diff --git a/dit/DitEngine.cpp b/dit/DitEngine.cpp
+--- a/dit/DitEngine.cpp
++++ b/dit/DitEngine.cpp
+@@ -239,6 +239,11 @@ bool engine_generate(dit_ctx *ctx, const dit_gen_params *params, dit_progress_cb
+   gen.sample_params.sample_steps = params->steps;
+   gen.sample_params.guidance.txt_cfg = params->cfg_scale;
+   gen.sample_params.guidance.distilled_guidance = params->guidance;
++  // nightmare (dit/114): a distilled guidance for every picture of this launch, from the environment (the backend
++  // sends 3.5 for every guidance-distilled model): FLUX.1 Fill runs at BFL's 30 (S25 A/B, docs/IMPORTS.md).
++  // Unset: the request's value.
++  if (const char *g = std::getenv("NM_DIT_GUIDANCE"); g && g[0] && std::strtof(g, nullptr) > 0.0f)
++    gen.sample_params.guidance.distilled_guidance = std::strtof(g, nullptr);
+   // nightmare (dit/048): a flow shift for every picture of this launch, from the environment (the ABI's image
+   // params have none): MOSS-Image's edit LoRA samples at shift 5 (its author's inference config).
+   if (const char *fs = std::getenv("NM_DIT_FLOW_SHIFT"); fs && fs[0] && std::strtof(fs, nullptr) > 0.0f)
