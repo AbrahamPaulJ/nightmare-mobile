@@ -37,7 +37,7 @@ skel() {
     "$T/bin/hexagon-clang" -G0 -mv$a -mhvx -mhvx-length=128B -mhmx -O2 -fPIC -DUSE_OS_QURT -D_HAS_EXCEPTIONS=0 -w $INC \
       -c "$f" -o "$B/$(basename "$f").o"
   done
-  "$T/bin/hexagon-clang" -G0 -mv69 -shared -fPIC -Wl,-Bsymbolic -nodefaultlibs -o "$O/libmega_skel.so" "$B"/*.o \
+  "$T/bin/hexagon-clang" -G0 -mv69 -shared -fPIC -Wl,-Bsymbolic -Wl,--build-id=none -nodefaultlibs -o "$O/libmega_skel.so" "$B"/*.o \
     -Wl,--start-group "$T/target/hexagon/lib/v69/G0/pic/libgcc.a" -Wl,--end-group
   ls -la "$O/libmega_skel.so"
   # Reproducibility probe: which inputs of the skel move between runs (the executables do not).

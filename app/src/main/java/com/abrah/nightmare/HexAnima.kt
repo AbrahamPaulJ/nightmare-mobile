@@ -175,7 +175,7 @@ object HexAnima {
             put("NM_ANIMA_WORK", work.absolutePath)
             put("NM_ANIMA_LD", "/system/lib64:/vendor/lib64")
             put("NM_ANIMA_ADSP", listOf(skel.absolutePath, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/dsp").joinToString(";"))
-            put("NM_ANIMA_LORA", File(work, "lora.txt").absolutePath)
+            put("NM_ANIMA_LORA", File(work, "lora.txt").also { loraFile = it; if (!it.isFile) it.writeText("") }.absolutePath)
             put("ANIMAD_HOME", work.absolutePath)
             put("ANIMAD_HMXDIR", tiles.absolutePath)
             put("ANIMAD_BIN", File(dir(context), "bin").absolutePath)
@@ -193,10 +193,15 @@ object HexAnima {
      * ⭐ The render's DiT LoRAs for `megarun`'s fold (`MEGA_LORA`, "file*strength|..."), written where `dit/109` reads
      * it before each call: a changed list restarts `animad`, which folds the new set once and caches it.
      */
-    fun writeLoras(context: Context, loras: List<Pair<File, Float>>) {
-        val work = File(context.cacheDir, "hexanima").apply { mkdirs() }
-        File(work, "lora.txt").writeText(loras.joinToString("|") { (f, s) -> "${f.absolutePath}*$s" })
+    fun writeLoras(loras: List<Pair<File, Float>>) {
+        val f = loraFile ?: return
+        f.parentFile?.mkdirs()
+        f.writeText(loras.joinToString("|") { (lf, s) -> "${lf.absolutePath}*$s" })
     }
+
+    /** Where [animaEnv] told the engine to read the LoRA list; set at launch. */
+    @Volatile
+    private var loraFile: File? = null
 
     private fun sha256(f: File): String {
         val md = MessageDigest.getInstance("SHA-256")

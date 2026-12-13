@@ -26,10 +26,10 @@ index c1aa5f1..fed852c 100644
                             *diffusion_params.x,
 diff --git a/src/model/diffusion/anima_extern.hpp b/src/model/diffusion/anima_extern.hpp
 new file mode 100644
-index 0000000..81828cd
+index 0000000..8eb4861
 --- /dev/null
 +++ b/src/model/diffusion/anima_extern.hpp
-@@ -0,0 +1,286 @@
+@@ -0,0 +1,328 @@
 +#ifndef __SD_MODEL_DIFFUSION_ANIMA_EXTERN_HPP__
 +#define __SD_MODEL_DIFFUSION_ANIMA_EXTERN_HPP__
 +
@@ -54,6 +54,7 @@ index 0000000..81828cd
 +#include <sys/wait.h>
 +#include <unistd.h>
 +
++#include <algorithm>
 +#include <cerrno>
 +#include <chrono>
 +#include <cstdio>
@@ -246,7 +247,7 @@ index 0000000..81828cd
 +    inline bool write_text(const std::string& path, const std::string& s) { return write_file(path, s.data(), s.size()); }
 +
 +    // x [W, H, C(16), 1] (ggml order), timesteps [1], context [1024, S, 1], t5_ids [L], t5_weights [L] -> velocity shaped like x.
-+    inline sd::Tensor<float> compute(const sd::Tensor<float>& x,
++    inline sd::Tensor<float> run(const sd::Tensor<float>& x,
 +                                     const sd::Tensor<float>& timesteps,
 +                                     const sd::Tensor<float>& context,
 +                                     const sd::Tensor<int32_t>& t5_ids,
@@ -259,12 +260,6 @@ index 0000000..81828cd
 +        }
 +        const auto& xs = x.shape();
 +        const int64_t W = xs[0], H = xs.size() > 1 ? xs[1] : 1, C = xs.size() > 2 ? xs[2] : 1;
-+        if (C != 16 || (W % 2) || (H % 2) || ((W / 2) * (H / 2)) % 32 != 0) {
-+            // megarun's tiles hold 32 tokens: (W/2)*(H/2) must be a multiple of 32 (megarun.cpp:327)
-+            LOG_ERROR("anima extern: latent %lldx%lldx%lld does not fit the NPU route (tokens must be a multiple of 32)",
-+                      (long long)W, (long long)H, (long long)C);
-+            return {};
-+        }
 +        const std::string lora = read_text(env("NM_ANIMA_LORA"));
 +        Child& c               = child();
 +        if (c.pid > 0 && (c.lora != lora || waitpid(c.pid, nullptr, WNOHANG) == c.pid)) stop();
@@ -311,6 +306,53 @@ index 0000000..81828cd
 +        }
 +        LOG_DEBUG("anima extern: DiT call %s", line.c_str());
 +        return out;
++    }
++
++    // megarun's tiles hold 32 tokens, so (W/2)*(H/2) must be a multiple of 32 (megarun.cpp:327; 832x1216 is not). An
++    // off-grid latent is padded on ONE side by repeating its last row or column (the side that adds fewer tokens), and
++    // the velocity cropped back (nightmare-mobile docs/HEXANIMA-V69.md §8 Q11).
++    inline sd::Tensor<float> compute(const sd::Tensor<float>& x,
++                                     const sd::Tensor<float>& timesteps,
++                                     const sd::Tensor<float>& context,
++                                     const sd::Tensor<int32_t>& t5_ids,
++                                     const sd::Tensor<float>& t5_weights) {
++        const auto& xs = x.shape();
++        const int64_t W = xs[0], H = xs.size() > 1 ? xs[1] : 1, C = xs.size() > 2 ? xs[2] : 1;
++        if (x.empty() || C != 16 || (W % 2) || (H % 2)) {
++            LOG_ERROR("anima extern: latent %lldx%lldx%lld does not fit the NPU route", (long long)W, (long long)H, (long long)C);
++            return {};
++        }
++        auto grow = [](int64_t other, int64_t side) {  // the smallest even side >= side with (other/2)*(side/2) % 32 == 0
++            while (((other / 2) * (side / 2)) % 32) side += 2;
++            return side;
++        };
++        int64_t Wp = W, Hp = H;
++        if (((W / 2) * (H / 2)) % 32) {
++            const int64_t h2 = grow(W, H), w2 = grow(H, W);
++            if (W * (h2 - H) <= H * (w2 - W)) Hp = h2; else Wp = w2;
++        }
++        if ((Wp / 2) * (Hp / 2) > 65536) {
++            LOG_ERROR("anima extern: %lldx%lld latent is past the route's 65,536 tokens", (long long)W, (long long)H);
++            return {};
++        }
++        if (Wp == W && Hp == H) return run(x, timesteps, context, t5_ids, t5_weights);
++        LOG_INFO("anima extern: latent %lldx%lld padded to %lldx%lld for the NPU tiles", (long long)W, (long long)H, (long long)Wp, (long long)Hp);
++        std::vector<int64_t> ps = xs;
++        ps[0] = Wp;
++        ps[1] = Hp;
++        sd::Tensor<float> xp(ps);
++        const int64_t planes = x.numel() / (W * H);
++        for (int64_t c = 0; c < planes; c++)
++            for (int64_t y = 0; y < Hp; y++)
++                for (int64_t i = 0; i < Wp; i++)
++                    xp.data()[(c * Hp + y) * Wp + i] = x.data()[(c * H + std::min(y, H - 1)) * W + std::min(i, W - 1)];
++        sd::Tensor<float> vp = run(xp, timesteps, context, t5_ids, t5_weights);
++        if (vp.empty()) return {};
++        sd::Tensor<float> v(xs);
++        for (int64_t c = 0; c < planes; c++)
++            for (int64_t y = 0; y < H; y++)
++                for (int64_t i = 0; i < W; i++) v.data()[(c * H + y) * W + i] = vp.data()[(c * Hp + y) * Wp + i];
++        return v;
 +    }
 +
 +}  // namespace AnimaExtern
