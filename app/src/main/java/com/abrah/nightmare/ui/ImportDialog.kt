@@ -69,7 +69,7 @@ fun ImportDialog(onDismiss: () -> Unit, onChoose: (name: String) -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.import_body), style = MaterialTheme.typography.bodyMedium)
-                for (res in listOf(R.string.import_kind_file, R.string.import_kind_zip, R.string.import_kind_upscaler)) {
+                for (res in listOf(R.string.import_kind_file, R.string.import_kind_zip, R.string.import_kind_upscaler, R.string.import_kind_music)) {
                     Row(verticalAlignment = Alignment.Top) {
                         Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 8.dp))
                         Text(stringResource(res), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)

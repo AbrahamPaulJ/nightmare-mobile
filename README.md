@@ -28,7 +28,8 @@ touch. No server, no account, no cloud.
 - **Video too**: Wan 2.2 makes a 5 s clip at 832x480 in under 3 minutes, MiniMax H3 makes clips with speech,
   sound and music, and Motion transfer moves your picture the way a video you pick moves.
 - **Music**: a sung song from a description and your lyrics with ACE-Step 1.5 (or its XL, or YuE2), up to 3 minutes,
-  on the NPU: about a minute for 30 s on an 8 Elite.
+  on the NPU: about a minute for 30 s on an 8 Elite. Listen while it is still being made, add LoRAs, import your
+  own ACE-Step or YuE2 GGUF, or have YuE2 sing your words to the melody of a song you pick (a cover) or to a score you edit.
 - **A real node graph, made for fingers**: ComfyUI's nodes and wires, with a one-step Default view when you just
   want a picture. Every result reopens as the flow that made it.
 - **Your own models**: a CivitAI FLUX.2, Z-Image, Qwen Image, Krea 2, Anima or MOSS-Image fine-tune

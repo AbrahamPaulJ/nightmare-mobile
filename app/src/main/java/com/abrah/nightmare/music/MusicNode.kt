@@ -61,23 +61,31 @@ object MusicNode : NodeType {
     const val PLANNER = "planner"
     const val STEPS = "steps"
     const val MP3 = "mp3"
+    const val SCORE = "score"
+    const val COVER = "cover"
     const val MODEL = "model"
     const val TURBO = "turbo"
     const val XL = "xl"
     const val YUE = "yue2"
 
     /** ⭐ The knobs a model does not read, hidden on the page (`hiddenKnob`): YuE2 has no tempo or key in its request. */
-    fun unusedKnobs(model: String?): Set<String> = if (model == YUE) setOf(BPM, KEY) else emptySet()
+    fun unusedKnobs(model: String?): Set<String> = if (isYue(model)) setOf(BPM, KEY) else setOf(SCORE, COVER)
+
+    /** ⭐ YuE2: the shipped one or an imported YuE2 GGUF ([MusicImports]). */
+    fun isYue(model: String?): Boolean = model == YUE || MusicImports.kindOfId(model) == MusicImports.Kind.YUE
 
     /**
      * ⚠ Pure: the download a Music node with [model] needs before it runs ([com.abrah.nightmare.NeedsDownload]), or
      * null. ⭐ YuE2 needs only its own files: it asked for ACE-Step's 4.4 GB first (Saved #8958). ⚠ XL on a chip it does
      * not fit asks nothing: the run says why ([XL_TOO_BIG]) rather than fetching 5.3 GB it cannot use (GitHub #185).
      */
-    internal fun downloadFor(model: String?, ace: Boolean, xl: Boolean, yue: Boolean, xlRuns: Boolean): String? = when (model) {
-        YUE -> com.abrah.nightmare.NeedsDownload.MUSIC_YUE.takeIf { !yue }
-        XL -> com.abrah.nightmare.NeedsDownload.MUSIC_XL.takeIf { xlRuns && !xl }
-        else -> com.abrah.nightmare.NeedsDownload.MUSIC.takeIf { !ace }
+    internal fun downloadFor(model: String?, ace: Boolean, xl: Boolean, yue: Boolean, xlRuns: Boolean): String? = when {
+        // ⭐ An imported YuE2 runs with the shipped one's VAE, an imported ACE DiT with ACE's text encoder, VAE and planner.
+        isYue(model) -> com.abrah.nightmare.NeedsDownload.MUSIC_YUE.takeIf { !yue }
+        else -> when (model) {
+            XL -> com.abrah.nightmare.NeedsDownload.MUSIC_XL.takeIf { xlRuns && !xl }
+            else -> com.abrah.nightmare.NeedsDownload.MUSIC.takeIf { !ace }
+        }
     }
 
     /** ⭐ The Model choice in words ("ACE-Step 1.5 XL"), never the stored id ("xl"). */
@@ -85,7 +93,7 @@ object MusicNode : NodeType {
         XL -> MusicModel.XL_LABEL
         YUE -> MusicModel.YUE_LABEL
         TURBO -> MusicModel.LABEL
-        else -> id
+        else -> MusicImports.nameOf(id)?.removeSuffix(".gguf") ?: id
     }
 
     /** ⭐ The lengths offered, in seconds: 3 min is the longest measured on the S25 (2 min 26 s, `docs/MUSIC.md` §0b). */
@@ -103,9 +111,10 @@ object MusicNode : NodeType {
     override val prose = listOf(LYRICS)
     override fun titleFor(node: Node): String = "Music"
 
-    override val widgets = listOf(
-        // ⭐ The DiT: the 2B turbo, or XL turbo, a separate 5.3 GB download (Saved #8745).
-        Widget(MODEL, "string", TURBO, options = listOf(TURBO, XL, YUE), hintRes = R.string.hint_music_model),
+    // ⚠ A getter: the Model choices grow with the user's imports ([MusicImports.ids], P3).
+    override val widgets get() = listOf(
+        // ⭐ The DiT: the 2B turbo, or XL turbo, a separate 5.3 GB download (Saved #8745); then any imported music GGUF.
+        Widget(MODEL, "string", TURBO, options = listOf(TURBO, XL, YUE) + MusicImports.ids, hintRes = R.string.hint_music_model),
         Widget(LYRICS, "string", "", hintRes = R.string.hint_music_lyrics),
         Widget(SECONDS, "string", DEFAULT_SECONDS, options = LENGTHS, hintRes = R.string.hint_music_seconds),
         Widget(BPM, "int", "0", 0.0, 300.0, hintRes = R.string.hint_music_bpm),
@@ -117,6 +126,15 @@ object MusicNode : NodeType {
         // every model, so YuE2 ran a quarter of its steps.
         Widget(STEPS, "int", "0", 0.0, MusicAudio.STEPS_MAX.toDouble(), hintRes = R.string.hint_music_steps),
         Widget(MP3, "bool", "false", hintRes = R.string.hint_music_mp3),
+        // ⭐ P4: YuE2's score (ABC), which replaces its planning stage when filled; each YuE2 run with it empty says the
+        // score it wrote in the run log, to copy here, edit and run again. Hidden for ACE-Step ([unusedKnobs]).
+        Widget(SCORE, "string", "", hintRes = R.string.hint_music_score),
+        // ⭐ P4: a song (a content URI) YuE2 sings the words to: transcribed into its score first ([renderYue]); drawn as
+        // a song picker ([com.abrah.nightmare.canvas.SongPicker]). A Score typed in wins over it.
+        Widget(COVER, "string", ""),
+        // ⭐ P2: the image nodes' LoRA picker (drawn at the top of the page, [com.abrah.nightmare.canvas.NodeInspector]);
+        // ACE-Step takes one, YuE2 stacks them ([MusicAudio.Request.loras]).
+        Widget(com.abrah.nightmare.SdSampler.LORAS, "string", "", hintRes = R.string.hint_music_loras),
     )
 
     override fun contextKey(node: Node): ContextKey? = null
@@ -130,10 +148,15 @@ object MusicNode : NodeType {
         bpm = p[BPM]?.toIntOrNull()?.takeIf { it in 30..300 } ?: 0,
         key = MusicAudio.keyOf(p[KEY]),
         planner = p[PLANNER] != "false",
-        steps = MusicAudio.stepsFor(p[STEPS]?.toDoubleOrNull()?.toInt(), p[MODEL] == YUE),
+        steps = MusicAudio.stepsFor(p[STEPS]?.toDoubleOrNull()?.toInt(), isYue(p[MODEL])),
         mp3 = p[MP3] == "true",
         xl = p[MODEL] == XL,
-        yue = p[MODEL] == YUE,
+        yue = isYue(p[MODEL]),
+        imported = MusicImports.nameOf(p[MODEL]),
+        score = p[SCORE].orEmpty().takeIf { isYue(p[MODEL]) }.orEmpty(),
+        cover = p[COVER].orEmpty().takeIf { isYue(p[MODEL]) }.orEmpty(),
+        loras = com.abrah.nightmare.LoraSpec.parse(p[com.abrah.nightmare.SdSampler.LORAS]).map { it.name to it.strength }
+            .let { if (isYue(p[MODEL])) it else it.take(1) },
     )
 
     override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value {
@@ -142,7 +165,14 @@ object MusicNode : NodeType {
             ?: throw IllegalArgumentException("node \"${node.id}\": wire a Prompt into it: the prompt describes the music")
         val caption = prompt.positive.trim()
         require(caption.isNotEmpty()) { "node \"${node.id}\": the prompt is empty. Describe the music: style, instruments, mood, voice" }
-        val req = requestOf(effectiveParams(node), caption)
+        val params = effectiveParams(node)
+        // ⚠ An imported model's kind is read from its header ([MusicImports.kinds]); a process started for a run
+        // (OpService, a restart) has not read them yet.
+        if (MusicImports.nameOf(params[MODEL]) != null && MusicImports.kinds.isEmpty()) MusicImports.refresh(android)
+        val req = requestOf(params, caption)
+        if (!req.yue && com.abrah.nightmare.LoraSpec.parse(params[com.abrah.nightmare.SdSampler.LORAS]).size > 1) {
+            ctx.say("  ACE-Step takes one LoRA: only ${req.loras.first().first} is used")
+        }
         return render(android, req, ctx.images, ctx.say) { ctx.onProgress(it) }
     }
 
@@ -181,17 +211,34 @@ object MusicNode : NodeType {
         expect: File,
         say: (String) -> Unit,
         onProgress: (Ops.Progress) -> Unit,
+        /** ⭐ Where the engine appends each decoded tile for the live preview ([MusicPreview]); null for the planner. */
+        preview: File? = null,
+        /** ⭐ The request's LoRAs, linked into one folder ([adaptersFor]); null without any. */
+        adapters: File? = null,
+        /** ⭐ YuE2's backbone: an imported one ([MusicImports]), else the shipped [MusicModel.YUE_LM]. */
+        yueModel: File? = null,
+        /** ⭐ Where YuE2 writes the score it planned (`--score`), null for none. */
+        scoreOut: File? = null,
+        /** ⭐ ACE's `--models` folder: the shipped one, or a folder of links with an imported DiT in it ([MusicImports]). */
+        modelsDir: File? = null,
     ) = coroutineScope {
-        val cmd = if (exeName == MusicEngine.YUE) listOf(
+        val cmd = if (exeName == MusicEngine.TRANSCRIBE) listOf(
             MusicEngine.exe(context, exeName).absolutePath,
-            "--model", MusicModel.yueFile(context, MusicModel.YUE_LM).absolutePath,
+            "--model", MusicModel.COVER_FILES.file(context, MusicModel.COVER_TRANSCRIBER).absolutePath,
+            "--audio", request.absolutePath,
+            "--device", device,
+            "--out", expect.absolutePath,
+        ) else if (exeName == MusicEngine.YUE) listOf(
+            MusicEngine.exe(context, exeName).absolutePath,
+            "--model", (yueModel ?: MusicModel.yueFile(context, MusicModel.YUE_LM)).absolutePath,
             "--vae", MusicModel.yueFile(context, MusicModel.YUE_VAE).absolutePath,
             "--request", request.absolutePath,
             "--device", device,
             "--out", expect.absolutePath,
-        ) else buildList {
+        ) + (if (adapters != null) listOf("--adapters", adapters.absolutePath) else emptyList()) +
+            (if (scoreOut != null) listOf("--score", scoreOut.absolutePath) else emptyList()) else buildList {
             add(MusicEngine.exe(context, exeName).absolutePath)
-            add("--models"); add(MusicModel.dir(context).absolutePath)
+            add("--models"); add((modelsDir ?: MusicModel.dir(context)).absolutePath)
             add("--request"); add(request.absolutePath)
             // ⚠⚠ Always named, "CPU" too: without `--device` the engine takes the best device it finds, and in the app it
             // finds HTP0. The planner LM ran there, never closed its plan (2,000+ tokens in 70 s against 153 in 10 s on the
@@ -199,9 +246,11 @@ object MusicNode : NodeType {
             add("--device"); add(device)
             // ⚠ 512-frame VAE tiles: the default 1024 crashed the HTP past ~750 frames (`docs/MUSIC.md` §0b).
             if (exeName == MusicEngine.MAIN) { add("--vae-chunk"); add("512") }
+            if (exeName == MusicEngine.MAIN && adapters != null) { add("--adapters"); add(adapters.absolutePath) }
         }
         val engineDir = MusicEngine.dir(context).absolutePath
         val dsp = listOf(engineDir, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/system/lib/rfsa/adsp", "/dsp").joinToString(";")
+        if (preview != null) MusicPreview.begin(preview)
         val p = ProcessBuilder(cmd).apply {
             directory(dir)
             redirectErrorStream(true)
@@ -234,6 +283,11 @@ object MusicNode : NodeType {
             // 30 s), so it stays on the NPU. ⚠ The planner stays on the CPU: on HTP0 with 005 it closes, 2.3x faster, but
             // a 3 min plan ended at 355 and 417 codes (about 80 s) where the CPU writes ~900.
             environment()["ACE_MLP_SCALE"] = "1"
+            // ⭐ Live preview (acestep.cpp patch 006, yue2.cpp patch 002): each VAE tile's audio, appended as it is made.
+            if (preview != null) {
+                environment()["ACE_PREVIEW_PCM"] = preview.absolutePath
+                environment()["YUE_PREVIEW_PCM"] = preview.absolutePath
+            }
         }.start()
         val tail = ArrayDeque<String>()
         // ⭐ The engine said it finished: `[Ace-Synth] All done` after the WAV, `[Ace-LM] Total` after the plan.
@@ -266,8 +320,13 @@ object MusicNode : NodeType {
             }
         }.apply { isDaemon = true; name = "$exeName-log"; start() }
         try {
-            while (!p.waitFor(250, TimeUnit.MILLISECONDS)) ensureActive()
+            while (!p.waitFor(250, TimeUnit.MILLISECONDS)) {
+                ensureActive()
+                if (preview != null) MusicPreview.grew(preview.length())
+            }
+            if (preview != null) { MusicPreview.grew(preview.length()); MusicPreview.end() }
         } catch (e: CancellationException) {
+            if (preview != null) MusicPreview.end(cancelled = true)
             p.destroy()
             if (!p.waitFor(2, TimeUnit.SECONDS)) p.destroyForcibly()
             expect.delete()
@@ -333,14 +392,19 @@ object MusicNode : NodeType {
             )
         }
         val planned = MusicAudio.needsPlanner(r)
+        // ⭐ An imported DiT (P3) is linked into the models folder for this run: `ace-synth` finds DiTs by scanning it.
+        val importFile = r.imported?.let { name ->
+            MusicImports.file(context, MusicImports.idOf(name))
+                ?: throw IllegalStateException("the imported music model \"$name\" is gone: import it again, or choose another Model")
+        }
         if (r.xl && !MusicModel.isXlInstalled(context)) {
             throw com.abrah.nightmare.NeedsDownload(
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL,
                 "Music XL needs ${MusicModel.XL_LABEL} (${MusicModel.xlBytesNeeded(context) / 1_000_000} MB): download it in Models, Music",
             )
         }
-        val json = MusicAudio.requestJson(r, if (r.xl) MusicModel.XL_DIT else MusicModel.DIT, MusicModel.PLANNER.takeIf { planned })
-        val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000" + version)
+        val json = MusicAudio.requestJson(r, r.imported ?: if (r.xl) MusicModel.XL_DIT else MusicModel.DIT, MusicModel.PLANNER.takeIf { planned })
+        val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000" + version + (importFile?.let { "\u0000${it.name}:${it.length()}" } ?: ""))
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
         val frames = MusicAudio.frames(r.seconds.toDouble(), FPS)
@@ -349,6 +413,7 @@ object MusicNode : NodeType {
             posterFrom(out)?.let { return@withContext Value.Video(out.absolutePath, frames, SIDE, SIDE, images.put(it)) }
         }
         freeMemoryFor(context, say)
+        val adapters = adaptersFor(context, r, dir, key, say)
         val reqFile = File(dir, "req_$key.json").apply { writeText(json) }
         // ⭐ `ace-lm` writes the request with its codes beside the one it read, `<name>0.json`; `ace-synth` writes `<name>0.wav`.
         val synthReq = if (planned) File(dir, "req_${key}0.json").apply { delete() } else reqFile
@@ -362,16 +427,31 @@ object MusicNode : NodeType {
             "music: ${if (r.xl) "XL, " else ""}${r.seconds} s on $device, seed ${r.seed}, ${r.steps} steps" +
                 if (planned) ", planner on $lmDevice" else if (MusicAudio.needsPlanner(r.copy(planner = true))) ", no planner" else ", instrumental",
         )
+        // ⭐ An imported DiT runs from a private folder of links: the shipped text encoder, VAE and planner beside it.
+        // ⚠ Not links INTO the shipped folder: that may be the shared Download folder, which takes no symlinks
+        // ("symlink failed: EACCES", S25, 2026-12-13).
+        val importedDit = importFile?.let { f ->
+            File(dir, "models_$key").apply {
+                deleteRecursively(); mkdirs()
+                MusicModel.dir(context).listFiles { x -> x.isFile && x.name.endsWith(".gguf") }.orEmpty().forEach { x ->
+                    android.system.Os.symlink(x.absolutePath, File(this, x.name).absolutePath)
+                }
+                android.system.Os.symlink(f.absolutePath, File(this, f.name).absolutePath)
+            }
+        }
         val t0 = System.currentTimeMillis()
         try {
             if (planned) {
-                runEngine(context, MusicEngine.LM, reqFile, lmDevice, dir, synthReq, say, onProgress)
+                runEngine(context, MusicEngine.LM, reqFile, lmDevice, dir, synthReq, say, onProgress, modelsDir = importedDit)
                 say("music: planned in ${(System.currentTimeMillis() - t0) / 1000.0} s")
             }
-            runEngine(context, MusicEngine.MAIN, synthReq, device, dir, wav, say, onProgress)
+            runEngine(context, MusicEngine.MAIN, synthReq, device, dir, wav, say, onProgress, File(dir, "preview.pcm"), adapters, modelsDir = importedDit)
         } catch (e: CancellationException) {
             wav.delete()
             throw e
+        } finally {
+            adapters?.deleteRecursively()
+            importedDit?.deleteRecursively()
         }
         reqFile.delete()
         synthReq.delete()
@@ -381,7 +461,7 @@ object MusicNode : NodeType {
     /** ⭐ YuE2 3B ([MusicModel.YUE_FILES]): one `yue-synth` run, then the same clip as ACE-Step's. */
     private suspend fun renderYue(
         context: Context,
-        r: MusicAudio.Request,
+        r0: MusicAudio.Request,
         images: ImageStore,
         say: (String) -> Unit,
         onProgress: (Ops.Progress) -> Unit,
@@ -392,29 +472,105 @@ object MusicNode : NodeType {
                 "Music with YuE2 needs ${MusicModel.YUE_LABEL} (${MusicModel.YUE_FILES.bytes / 1_000_000} MB): download it in Models, Music",
             )
         }
+        // ⭐ P4: a Cover is transcribed into its score first, unless a Score was typed in.
+        val r = if (r0.cover.isNotBlank() && r0.score.isBlank()) r0.copy(score = transcribe(context, r0.cover, say, onProgress)) else r0
         val json = MusicAudio.yueRequestJson(r)
-        val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000yue\u0000" + version)
+        val yueModel = r.imported?.let { name ->
+            (MusicImports.file(context, MusicImports.idOf(name))
+                ?: throw IllegalStateException("the imported music model \"$name\" is gone: import it again, or choose another Model"))
+        }
+        val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000yue\u0000" + version + (yueModel?.let { "\u0000${it.name}:${it.length()}" } ?: ""))
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
         if (out.length() > 0) {
             posterFrom(out)?.let { return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
         }
         freeMemoryFor(context, say)
+        val adapters = adaptersFor(context, r, dir, key, say)
         val reqFile = File(dir, "yue_$key.json").apply { writeText(json) }
         val wav = File(dir, "yue_$key" + if (r.mp3) ".mp3" else ".wav").apply { delete() }
         val arch = runCatching { DeviceProbe.caps().let { if (it.known) it.arch else 0 } }.getOrDefault(0)
         val device = deviceOverride ?: deviceFor(arch)
         say("music: YuE2, ${r.seconds} s on $device, seed ${r.seed}, ${r.steps} steps, score ${if (r.planner) "on" else "off"}")
-        onProgress(Ops.Progress(0, 0, 0L, phase = if (r.planner) "writing the score" else "composing"))
+        onProgress(Ops.Progress(0, 0, 0L, phase = if (r.score.isNotBlank()) "singing your score" else if (r.planner) "writing the score" else "composing"))
+        // ⭐ The score YuE2 writes, kept to show in the run log (P4), when it writes one.
+        val scoreOut = File(dir, "yue_$key.abc").takeIf { r.planner && r.score.isBlank() }?.apply { delete() }
         val t0 = System.currentTimeMillis()
         try {
-            runEngine(context, MusicEngine.YUE, reqFile, device, dir, wav, say, onProgress)
+            runEngine(context, MusicEngine.YUE, reqFile, device, dir, wav, say, onProgress, File(dir, "preview.pcm"), adapters, yueModel, scoreOut)
         } catch (e: CancellationException) {
             wav.delete()
             throw e
+        } finally {
+            adapters?.deleteRecursively()
         }
         reqFile.delete()
+        scoreOut?.takeIf { it.length() > 0 }?.let { f ->
+            say("music: the score YuE2 wrote (copy it into the node's Score to edit it and sing it again):")
+            f.readLines().forEach { say("  $it") }
+            f.delete()
+        }
         clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress)
+    }
+
+    /**
+     * ⭐ P4: [uri]'s recording into its score with `yue-transcribe` (SheetSage2 on MERT-v2, [MusicModel.COVER_FILES]),
+     * kept per recording (its URI and size) so the next run of the same cover skips it. Said in the run log in full.
+     */
+    private suspend fun transcribe(context: Context, uri: String, say: (String) -> Unit, onProgress: (Ops.Progress) -> Unit): String {
+        if (!MusicModel.isCoverInstalled(context)) {
+            throw com.abrah.nightmare.NeedsDownload(
+                com.abrah.nightmare.NeedsDownload.MUSIC_COVER,
+                "A cover needs ${MusicModel.COVER_LABEL} (${MusicModel.COVER_FILES.bytes / 1_000_000} MB): download it in Models, Music",
+            )
+        }
+        val dir = File(context.cacheDir, "music").apply { mkdirs() }
+        val parsed = android.net.Uri.parse(uri)
+        val size = runCatching {
+            context.contentResolver.openAssetFileDescriptor(parsed, "r")?.use { it.length }
+        }.getOrNull() ?: -1L
+        val key = sha("$uri\u0000$size\u0000${MusicEngine.BUILD}")
+        val abc = File(dir, "cover_$key.abc")
+        if (abc.length() > 0) {
+            say("music: the cover's score, transcribed before")
+            return abc.readText()
+        }
+        val audio = File(dir, "cover_$key.audio")
+        context.contentResolver.openInputStream(parsed)?.use { input -> audio.outputStream().use { input.copyTo(it) } }
+            ?: throw IllegalStateException("the Cover song cannot be read: choose it again")
+        onProgress(Ops.Progress(0, 0, 0L, phase = "reading the cover's melody"))
+        val arch = runCatching { DeviceProbe.caps().let { if (it.known) it.arch else 0 } }.getOrDefault(0)
+        val t0 = System.currentTimeMillis()
+        try {
+            runEngine(
+                context, MusicEngine.TRANSCRIBE, audio, deviceOverride ?: deviceFor(arch), dir, abc, say, onProgress,
+            )
+        } finally {
+            audio.delete()
+        }
+        val text = abc.readText()
+        say("music: the cover's score in ${(System.currentTimeMillis() - t0) / 1000.0} s (copy it into Score to edit it):")
+        text.lines().forEach { say("  $it") }
+        return text
+    }
+
+    /**
+     * ⭐ The request's LoRAs ([MusicAudio.Request.loras]) linked into one folder of their own for `--adapters`: the
+     * engines scan the folder they are given (yue2.cpp reads every header in it), and the shared LoRA folder holds the
+     * image models' too. ⚠⚠ A picked file that is missing is REFUSED by name, the image nodes' rule
+     * ([com.abrah.nightmare.SdSampler.parseLoras]). Null without LoRAs.
+     */
+    private fun adaptersFor(context: Context, r: MusicAudio.Request, dir: File, key: String, say: (String) -> Unit): File? {
+        if (r.loras.isEmpty()) return null
+        val src = BackendProcess.lorasDir(context)
+        val out = File(dir, "adapters_$key").apply { deleteRecursively(); mkdirs() }
+        for ((name, _) in r.loras) {
+            val f = File(src, name)
+            if (!f.isFile) throw IllegalStateException("LoRA \"$name\" is not in ${src.name}. Import it first")
+            android.system.Os.symlink(f.absolutePath, File(out, name).absolutePath)
+        }
+        say("  LoRAs: " + r.loras.joinToString { (n, s) -> "${File(n).nameWithoutExtension} $s" })
+        return out
     }
 
     /** ⭐ The engine's song into a clip: the waveform cover, the sound as AAC, and the MP3 kept when asked. */

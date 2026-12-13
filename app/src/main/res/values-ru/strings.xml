@@ -1634,4 +1634,19 @@
     <string name="mrj_unsure">Может не работать на этом телефоне: поддержка зависит от устройства. Устанавливайте на свой риск.</string>
     <string name="mrj_no_fit">Не собрана для чипа этого телефона.</string>
     <string name="music_yue_about">YuE2 3B (M-A-P, веса CC BY-NC 4.0) для музыки: другая модель со своим голосом и стилем, через yue2.cpp. Сначала пишет партитуру (переключатель «Планировщик»), затем звук. Выбирается в поле «Модель» узла «Музыка».</string>
+    <string name="music_preview_ready">Готово %1$s песни, можно слушать</string>
+    <string name="music_preview_done">Песня готова: она в Результатах</string>
+    <string name="music_preview_listen">Слушать</string>
+    <string name="music_preview_stop">Стоп</string>
+    <string name="hint_music_loras">LoRA для музыкальной модели: ACE-Step 1.5 берёт одну, сделанную для 2B (не XL); YuE2 берёт несколько. Добавьте файл .safetensors.</string>
+    <string name="music_import_about">Импортированная музыкальная модель для %1$s из файла GGUF. Выберите её в поле «Модель» узла «Музыка».</string>
+    <string name="music_import_delete_body">Освободит %1$d МБ. Чтобы снова использовать, импортируйте файл ещё раз.</string>
+    <string name="import_kind_music">Музыкальная модель: DiT ACE-Step 1.5 или GGUF YuE2. Она попадёт во вкладку «Музыка».</string>
+    <string name="hint_music_score">Только YuE2: партитура в нотации ABC, которую он споёт вместо своей. Каждый запуск с пустым полем пишет его партитуру в журнал запуска: скопируйте её сюда, измените ноты или аккорды и запустите снова.</string>
+    <string name="knob_score">Партитура (ABC)</string>
+    <string name="music_cover_about">Для каверов YuE2: SheetSage2 (m-a-p, CC BY-NC 4.0) превращает выбранную песню в партитуру с помощью аудиокодировщика MERT-v2. Песню выбирают в поле «Кавер» узла «Музыка».</string>
+    <string name="music_cover_title">Кавер (YuE2)</string>
+    <string name="music_cover_choose">Выбрать песню</string>
+    <string name="music_cover_none">Песни нет. YuE2 пишет свою мелодию; выберите песню, чтобы спеть ваши слова на её мелодию.</string>
+    <string name="music_cover_clear">Убрать песню для кавера</string>
 </resources>

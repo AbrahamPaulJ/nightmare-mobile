@@ -23,15 +23,21 @@ object MusicEngine {
     /** ⭐ The planner LM's executable: lyrics and caption into audio codes, which [MAIN] renders from. */
     const val LM = "ace-lm"
 
-    /** ⭐ YuE2's whole pipeline (yue2.cpp, CI branch `yue-ci` run 48152538190); it shares the ACE skels (same ggml). */
+    /** ⭐ YuE2's whole pipeline (yue2.cpp, CI branch `yue-ci` run 49103040318); it shares the ACE skels (same ggml). */
     const val YUE = "yue-synth"
 
+    /** ⭐ P4: a recording into its score (SheetSage2 on MERT-v2), which a YuE2 cover sings ([MusicModel.COVER_FILES]). */
+    const val TRANSCRIBE = "yue-transcribe"
+
     /**
-     * ⭐ The CI run the files come from (private branch `ace-ci`: acestep.cpp `973517b` + ggml-hexagon, patches 001-005);
+     * ⭐ The CI run the files come from (private branch `ace-ci`: acestep.cpp `973517b` + ggml-hexagon, patches 001-007);
      * the version stamp. 004: SIN on the NPU, so the VAE's snake stays there (3 min: 159 s to 129 s on the S25). 005:
-     * `ACE_MLP_SCALE` ([MusicNode]), the fp16 guard that lets the CondEncoder run on HTP0 (`docs/MUSIC.md` §8).
+     * `ACE_MLP_SCALE` ([MusicNode]), the fp16 guard that lets the CondEncoder run on HTP0 (`docs/MUSIC.md` §8). 006:
+     * `ACE_PREVIEW_PCM`, each VAE tile's audio for the live preview ([MusicPreview]). 007: a LoRA merged on the CPU (on
+     * HTP0 the merge asserted, `docs/MUSIC.md` §9). `yue-synth` and `yue-transcribe` (covers) from `yue-ci` run
+     * 49103040318 (patch 002 `YUE_PREVIEW_PCM`, 003 the LoRA merge on the CPU).
      */
-    const val BUILD = "ace-ci-48190127270"
+    const val BUILD = "ace-ci-49103032284"
 
     /**
      * Every file, its exact size and sha256 as CI built it (`tools/stage_music_engine.py` checks them when staging).
@@ -40,9 +46,10 @@ object MusicEngine {
      * byte for byte (`keepDebugSymbols`), so their sizes hold on the phone.
      */
     internal val FILES: List<Triple<String, Long, String>> = listOf(
-        Triple(MAIN, 28_185_192L, "64ee7ce4a6420d6d56db3c9e4ff966fc8e09535870b9ed5b3fa78737a27f5592"),
-        Triple(LM, 27_304_000L, "7ae463a337b39d9cd7ca1f45a23be40f057c886bf12c6b6318bb5267697c1d14"),
-        Triple(YUE, 27_128_152L, "b83981f72434df4ed32f59d59381e64f746cd1450bf3dcc6d2bbf20a1b431c9a"),
+        Triple(MAIN, 28_190_384L, "6cafaf6adb7e1bdc165f8789451f147e1dbf050912b2ce713215f25f0298cf99"),
+        Triple(LM, 27_305_128L, "97de850698d57a101c3f4cccb55249e946621fa5696ba3c2e382166dc72692e5"),
+        Triple(YUE, 27_135_776L, "78e1c94a606c12b5fb05459b9d2dc763f26a401f5a118b526e243499a2fa410d"),
+        Triple(TRANSCRIBE, 25_494_880L, "1638261fb9a86847c5621592c0b806df82175183a87442998d30b29f146d63d6"),
         Triple("libggml-htp-v73.so", 966_184L, "ceec674997e58177a90df91c2ebb6200f6d3bb334f7dbeb0621ef0461369a0c1"),
         Triple("libggml-htp-v75.so", 970_280L, "8855e3104e8807630871496dffe19f0744803b40eab66dcdca7ae3249f47bc91"),
         Triple("libggml-htp-v79.so", 990_856L, "62c5dce95c257d2af16c303b568f967e2a245443feddecb2cf521bf84ddf1c98"),

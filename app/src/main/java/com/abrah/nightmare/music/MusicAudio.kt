@@ -55,6 +55,18 @@ object MusicAudio {
         val xl: Boolean = false,
         /** ⭐ YuE2 3B instead of ACE-Step ([MusicModel.YUE_LM]): [planner] off skips its score ("cot": "off"). */
         val yue: Boolean = false,
+        /**
+         * ⭐ LoRAs by file name and strength (the node's picker, P2): ACE-Step's `ace-synth` takes ONE (`adapter`), so
+         * only the first is sent ([requestJson]); YuE2 stacks them all (`adapters`). The files are given to the engine
+         * as `--adapters <dir>` ([MusicNode]).
+         */
+        val loras: List<Pair<String, Double>> = emptyList(),
+        /** ⭐ An imported model's file name ([MusicImports]): the DiT for ACE-Step, the backbone for YuE2. */
+        val imported: String? = null,
+        /** ⭐ YuE2's score (ABC, P4): non-empty replaces its planning stage. */
+        val score: String = "",
+        /** ⭐ YuE2's Cover (P4): a song's URI, transcribed into [score] before the run when no score was typed in. */
+        val cover: String = "",
     )
 
     /**
@@ -88,6 +100,10 @@ object MusicAudio {
             add("shift" to String.format(Locale.ROOT, "%.1f", SHIFT))
             add("output_format" to str(if (r.mp3) "mp3" else "wav16"))
             if (r.mp3) add("mp3_bitrate" to MP3_KBPS.toString())
+            r.loras.firstOrNull()?.let { (name, scale) ->
+                add("adapter" to str(name))
+                add("adapter_scale" to String.format(Locale.ROOT, "%.2f", scale))
+            }
         }
         return fields.joinToString(",\n", "{\n", "\n}\n") { (k, v) -> "  \"$k\": $v" }
     }
@@ -100,13 +116,21 @@ object MusicAudio {
         val fields = buildList {
             add("style" to str(r.caption.trim()))
             add("lyrics" to str(r.lyrics.trim()))
-            add("cot" to str(if (r.planner) "full" else "off"))
+            // ⭐ A score of the user's is sung as written (`abc`); it needs a symbolic stage, so the planner switch
+            // does not turn it off.
+            if (r.score.isNotBlank()) add("abc" to str(r.score.trim()))
+            add("cot" to str(if (r.planner || r.score.isNotBlank()) "full" else "off"))
             add("duration" to r.seconds.toString())
             add("lm_seed" to r.seed.toString())
             add("seed" to r.seed.toString())
             add("steps" to r.steps.coerceIn(1, STEPS_MAX).toString())
             add("output_format" to str(if (r.mp3) "mp3" else "wav16"))
             if (r.mp3) add("mp3_bitrate" to MP3_KBPS.toString())
+            if (r.loras.isNotEmpty()) {
+                add("adapters" to r.loras.joinToString(", ", "[", "]") { (name, scale) ->
+                    "{\"name\": ${str(name)}, \"scale\": ${String.format(Locale.ROOT, "%.2f", scale)}}"
+                })
+            }
         }
         return fields.joinToString(",\n", "{\n", "\n}\n") { (k, v) -> "  \"$k\": $v" }
     }

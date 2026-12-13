@@ -36,16 +36,16 @@ def jni_name(name):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ace", default=os.path.join(ROOT, "..", "acestep", "hex005", "ace-engine-hexagon"))
-    ap.add_argument("--yue", default=os.path.join(ROOT, "..", "acestep", "yue-ci-48152538190", "yue-engine-hexagon"))
+    ap.add_argument("--ace", default=os.path.join(ROOT, "..", "acestep", "ace-ci-49103032284", "ace-engine-hexagon"))
+    ap.add_argument("--yue", default=os.path.join(ROOT, "..", "acestep", "yue-ci-49103040318", "yue-engine-hexagon"))
     a = ap.parse_args()
     kt = open(SRC, encoding="utf-8").read()
-    files = re.findall(r'Triple\((MAIN|LM|YUE|"lib[\w-]+\.so"), ([\d_]+)L, "([0-9a-f]{64})"\)', kt)
+    files = re.findall(r'Triple\((MAIN|LM|YUE|TRANSCRIBE|"lib[\w-]+\.so"), ([\d_]+)L, "([0-9a-f]{64})"\)', kt)
     if not files:
         sys.exit("no FILES found in MusicEngine.kt")
     os.makedirs(JNI, exist_ok=True)
     for n, size, sha in files:
-        name = {"MAIN": "ace-synth", "LM": "ace-lm", "YUE": "yue-synth"}.get(n, n.strip('"'))
+        name = {"MAIN": "ace-synth", "LM": "ace-lm", "YUE": "yue-synth", "TRANSCRIBE": "yue-transcribe"}.get(n, n.strip('"'))
         src = os.path.join(a.yue if name.startswith("yue-") else a.ace, name)
         if not os.path.isfile(src):
             sys.exit(f"{src} missing: download the ace-ci artifact first")

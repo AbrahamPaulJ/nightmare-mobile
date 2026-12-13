@@ -187,8 +187,33 @@ class MusicAudioTest {
         assertEquals(12, MusicNode.requestOf(mapOf("model" to "yue2", "steps" to "12"), "pop").steps)
         assertTrue(MusicAudio.yueRequestJson(MusicNode.requestOf(mapOf("model" to "yue2"), "pop")).contains("\"steps\": 32"))
         assertEquals(setOf(MusicNode.BPM, MusicNode.KEY), MusicNode.unusedKnobs("yue2"))
-        assertTrue(MusicNode.unusedKnobs("turbo").isEmpty() && MusicNode.unusedKnobs("xl").isEmpty())
+        // ⭐ ACE-Step has no score or cover (P4): YuE2's alone.
+        assertEquals(setOf(MusicNode.SCORE, MusicNode.COVER), MusicNode.unusedKnobs("turbo"))
+        assertEquals(setOf(MusicNode.SCORE, MusicNode.COVER), MusicNode.unusedKnobs("xl"))
         assertEquals("YuE2 3B", MusicNode.modelLabel("yue2"))
         assertEquals("ACE-Step 1.5 XL", MusicNode.modelLabel("xl"))
+    }
+
+    @Test
+    fun `ACE-Step sends one LoRA as adapter, YuE2 stacks them as adapters`() {
+        val ace = MusicNode.requestOf(mapOf("loras" to "a.safetensors@0.8, b.safetensors"), "pop")
+        assertEquals(listOf("a.safetensors" to 0.8), ace.loras)
+        val json = MusicAudio.requestJson(ace, "dit.gguf")
+        assertTrue(json, json.contains("\"adapter\": \"a.safetensors\"") && json.contains("\"adapter_scale\": 0.80"))
+        val yue = MusicNode.requestOf(mapOf("model" to "yue2", "loras" to "a.safetensors@0.8, b.safetensors"), "pop")
+        assertEquals(2, yue.loras.size)
+        val yj = MusicAudio.yueRequestJson(yue)
+        assertTrue(yj, yj.contains("\"adapters\": [{\"name\": \"a.safetensors\", \"scale\": 0.80}, {\"name\": \"b.safetensors\", \"scale\": 1.00}]"))
+        assertFalse(MusicAudio.requestJson(MusicNode.requestOf(emptyMap(), "pop"), "dit.gguf").contains("adapter"))
+    }
+
+    @Test
+    fun `a YuE2 score is sung as written, and needs the symbolic stage even with the planner off`() {
+        val r = MusicNode.requestOf(mapOf("model" to "yue2", "planner" to "false", "score" to "X:1\nK:C\nCDEF|"), "pop")
+        val j = MusicAudio.yueRequestJson(r)
+        assertTrue(j, j.contains("\"abc\": \"X:1\\nK:C\\nCDEF|\"") && j.contains("\"cot\": \"full\""))
+        // ACE-Step never sends one, even if a flow carries a score from YuE2.
+        assertEquals("", MusicNode.requestOf(mapOf("score" to "X:1"), "pop").score)
+        assertFalse(MusicAudio.yueRequestJson(MusicNode.requestOf(mapOf("model" to "yue2", "planner" to "false"), "pop")).contains("abc"))
     }
 }

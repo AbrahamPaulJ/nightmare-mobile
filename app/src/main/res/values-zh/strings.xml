@@ -1607,4 +1607,19 @@
     <string name="mrj_unsure">可能无法在本机运行：是否支持取决于设备。安装风险自负。</string>
     <string name="mrj_no_fit">没有为本机芯片构建。</string>
     <string name="music_yue_about">YuE2 3B（M-A-P，权重 CC BY-NC 4.0）用于音乐：拥有自己嗓音和风格的另一个模型，通过 yue2.cpp 运行。先写乐谱（“规划器”开关），再生成声音。在“音乐”节点的“模型”中选择。</string>
+    <string name="music_preview_ready">已生成 %1$s，可以先听</string>
+    <string name="music_preview_done">歌曲已完成：在结果中</string>
+    <string name="music_preview_listen">试听</string>
+    <string name="music_preview_stop">停止</string>
+    <string name="hint_music_loras">音乐模型的 LoRA：ACE-Step 1.5 只用一个，需为 2B 训练（不能用于 XL）；YuE2 可叠加多个。添加 .safetensors 文件。</string>
+    <string name="music_import_about">从 GGUF 文件导入的 %1$s 音乐模型。在“音乐”节点的模型中选择它。</string>
+    <string name="music_import_delete_body">释放 %1$d MB。要再次使用，请重新导入该文件。</string>
+    <string name="import_kind_music">音乐模型：ACE-Step 1.5 DiT 或 YuE2 GGUF，放入“音乐”标签页。</string>
+    <string name="hint_music_score">仅 YuE2：用 ABC 记谱法写的乐谱，代替 YuE2 自己写的。此处为空时，每次运行都会把它写的乐谱放进运行日志：复制到这里，修改音符或和弦，再运行。</string>
+    <string name="knob_score">乐谱 (ABC)</string>
+    <string name="music_cover_about">用于 YuE2 翻唱：SheetSage2（m-a-p，CC BY-NC 4.0）借助 MERT-v2 音频编码器把你选的歌曲转成乐谱。在“音乐”节点的翻唱中选歌。</string>
+    <string name="music_cover_title">翻唱（YuE2）</string>
+    <string name="music_cover_choose">选择歌曲</string>
+    <string name="music_cover_none">未选歌曲。YuE2 会自己写旋律；选一首歌，就用它的旋律唱你的歌词。</string>
+    <string name="music_cover_clear">清除翻唱歌曲</string>
 </resources>

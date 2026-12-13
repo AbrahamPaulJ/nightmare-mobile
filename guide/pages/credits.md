@@ -22,7 +22,7 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 | [QuickJS](https://bellard.org/quickjs/) | Fabrice Bellard, Charlie Gordon | MIT | plugin nodes |
 | [Foxlet](https://github.com/yinvoke/foxlet-translate) (Bergamot, Marian) | yinvoke; Mozilla; Marian authors | MIT; MPL-2.0; MIT | prompt translation |
 | [Inter](https://github.com/rsms/inter) | Rasmus Andersson | SIL OFL 1.1 | the typeface |
-| [HexAnima](https://github.com/ayanoby/hexanima) | ayanoby; Anima LoRA folding by GrimmDev-Glitch | MIT | on a Snapdragon 8 Gen 1 / 8+ Gen 1 only: its v69 Hexagon kernels and runners for Anima and MOSS-Image, the on-phone Anima converter and MOSS LoRA folding, built from source at commit 12b51a7 (`backend-patches/hexanima/`) and downloaded by those phones |
+| [HexAnima](https://github.com/ayanoby/hexanima) | ayanoby; Anima LoRA folding by GrimmDev-Glitch | MIT | on a Snapdragon 8 Gen 1 / 8+ Gen 1 only: its v69 Hexagon kernels and runners for Anima and MOSS-Image, Anima's NPU decoder (its static TAEHV graph, built as a QNN context), the on-phone Anima converter and MOSS LoRA folding, built from source at commit 12b51a7 (`backend-patches/hexanima/`) and downloaded by those phones |
 | [Fancy AI](https://github.com/Mr-J-369/Fancy-Ai) | Mr.J | Apache 2.0 | its OpenCL patches for older drivers and Mali GPUs (the DiT engine's GPU route, `backend-patches/dit/067`) and its Real-ESRGAN x2 / x1 support for imported upscalers (`dit/087`) |
 
 ## Image and video models
@@ -67,6 +67,7 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 |---|---|---|---|
 | [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) turbo and XL turbo | ACE Studio, StepFun | MIT | [Serveurperso's GGUFs](https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF); run by [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp) (MIT) on ggml's Hexagon backend; [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) text encoder (Apache 2.0) |
 | [YuE2 3B](https://huggingface.co/m-a-p/YuE2-3B) | M-A-P | weights CC BY-NC 4.0 | [Serveurperso's GGUFs](https://huggingface.co/Serveurperso/YuE2-GGUF); run by [yue2.cpp](https://github.com/ServeurpersoCom/yue2.cpp) (MIT) |
+| [SheetSage2](https://huggingface.co/m-a-p/SheetSage2) and [MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v2-FullSong) | M-A-P | weights CC BY-NC 4.0 | YuE2 covers: a song into its score; [Serveurperso's GGUFs](https://huggingface.co/Serveurperso/YuE2-GGUF), run by yue2.cpp's `yue-transcribe` |
 
 ## Control, reference and picture helpers
 
@@ -90,3 +91,8 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 | [Firefox Translations](https://github.com/mozilla/firefox-translations-models) (ru, zh → en) | Mozilla | MPL-2.0 | prompt translation |
 | [T5 tokenizer](https://huggingface.co/google-t5/t5-base) (`tokenizer.json`) | Google | Apache 2.0 | counting Anima prompt tokens (n/512) |
 | [Danbooru tag list](https://github.com/DominikDoom/a1111-sd-webui-tagcomplete) (`danbooru.csv`) | Dominik Reh (a1111-sd-webui-tagcomplete) | MIT | tag autocomplete, [hosted here](https://huggingface.co/AbrahamPJ/nightmare-tags) |
+
+## Translations
+
+- **Japanese**: [BlackCatLove2222](https://github.com/BlackCatLove2222) (PR #138).
+- **Korean**: [hyoe00-svg](https://github.com/hyoe00-svg) (PR #181).
