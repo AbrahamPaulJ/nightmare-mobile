@@ -4,7 +4,8 @@
 # /out = where the files land. Called by .github/workflows/hexanima-v69.yml; docs/HEXANIMA-V69.md §3 is the design.
 #
 # Output layout (the release asset's layout, read by app/.../HexAnima.kt):
-#   bin/{animad,megarun,animaconv,mossrun,lorafold,mossconv}   arm64 PIE executables, run through /system/bin/linker64
+#   bin/lib{animad,megarun,animaconv,mossrun,lorafold,mossconv}.so   arm64 PIE executables (HexAnima's names), run through
+#   /system/bin/linker64 because Android forbids exec() from app data (animad: ANIMAD_LINKER, backend-patches/hexanima/002)
 #   dsp/anima/libmega_skel.so      Anima kernels, v69          dsp/anima73/libmega_skel.so  same, v73+ HMX drain (S25 tests)
 #   dsp/moss/libmega_skel.so       MOSS kernels, v69           dsp/moss73/libmega_skel.so   same, v73+ drain (if the tree has it)
 set -euo pipefail
@@ -70,12 +71,12 @@ else
   $CC -shared -fPIC -Wl,-soname,libcdsprpc.so "$TMP/cdsprpc_stub.c" -o "$SYS/libcdsprpc.so"
 fi
 
-$CXX "$TMP/megarun.o" "$TMP/anima_stub.o" -L"$SYS" -lcdsprpc -llog -o "$OUT/bin/megarun"
-$CXX "$TMP/mossrun.o" "$TMP/moss_stub.o" -L"$SYS" -lcdsprpc -llog -o "$OUT/bin/mossrun"
-$CXX -I/hx/hexagon/mega /hx/phone/animad.cpp -llog -o "$OUT/bin/animad"
-$CXX -pthread /hx/phone/animaconv.cpp -o "$OUT/bin/animaconv"
-$CXX -ffast-math /hx/moss/mossrun/lorafold.cpp -o "$OUT/bin/lorafold"
-if [ -f /work/engines/hexanima/mossconv.cpp ]; then $CXX -pthread /work/engines/hexanima/mossconv.cpp -o "$OUT/bin/mossconv"; fi
+$CXX "$TMP/megarun.o" "$TMP/anima_stub.o" -L"$SYS" -lcdsprpc -llog -o "$OUT/bin/libmegarun.so"
+$CXX "$TMP/mossrun.o" "$TMP/moss_stub.o" -L"$SYS" -lcdsprpc -llog -o "$OUT/bin/libmossrun.so"
+$CXX -I/hx/hexagon/mega /hx/phone/animad.cpp -llog -o "$OUT/bin/libanimad.so"
+$CXX -pthread /hx/phone/animaconv.cpp -o "$OUT/bin/libanimaconv.so"
+$CXX -ffast-math /hx/moss/mossrun/lorafold.cpp -o "$OUT/bin/liblorafold.so"
+if [ -f /work/engines/hexanima/mossconv.cpp ]; then $CXX -pthread /work/engines/hexanima/mossconv.cpp -o "$OUT/bin/libmossconv.so"; fi
 
 # Stripped: the symbols are not needed on the phone, and a stripped file is the same bytes from run to run.
 # The skels stay as HexAnima builds them (the DSP loader resolves their symbols).

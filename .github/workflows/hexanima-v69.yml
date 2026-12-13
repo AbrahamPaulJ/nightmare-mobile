@@ -55,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/hx"
-          grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/backend-patches/hexanima/series" | while read -r p; do
+          { grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/backend-patches/hexanima/series" || true; } | while read -r p; do
             echo "--- $p"
             before=$(git diff | sha256sum)
             git apply --whitespace=nowarn "$GITHUB_WORKSPACE/backend-patches/hexanima/$p"
