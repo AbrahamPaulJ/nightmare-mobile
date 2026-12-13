@@ -1,0 +1,142 @@
+# Builds audio.cpp (0xShug0/audio.cpp, Apache-2.0) with ONLY the ace_music family (ACE-Music V1 Flash)
+# for arm64 Android: one CPU-only build and one with ggml's Hexagon backend plus the HTP skels.
+# Orphan branch `flash-ci`; runs on every push to flash-ci and on dispatch. Same route as yue-ci / ace-ci:
+# the Hexagon SDK comes out of the public toolchain image by file copy, never by running the container.
+name: flash-engine
+
+on:
+  push:
+    branches: [flash-ci]
+  workflow_dispatch:
+    inputs:
+      audiocpp_ref:
+        description: "0xShug0/audio.cpp commit"
+        default: "e6f39a4e4b7c5dc9e5cf832e0471b8ae1080302f"
+      skels:
+        description: "HTP skels to build (S25 = v79, 8 Gen 3 = v75, 8s Gen 3/4 = v73)"
+        default: "v73 v75 v79 v81"
+      hexagon_tag:
+        description: "ghcr.io/snapdragon-toolchain/arm64-android tag holding the Hexagon SDK"
+        default: "v0.7"
+
+permissions:
+  contents: read
+
+env:
+  AC_REF: ${{ inputs.audiocpp_ref || 'e6f39a4e4b7c5dc9e5cf832e0471b8ae1080302f' }}
+  SKELS: ${{ inputs.skels || 'v73 v75 v79 v81' }}
+  HEX_TAG: ${{ inputs.hexagon_tag || 'v0.7' }}
+  NDK_VERSION: "29.0.14206865"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Reclaim disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost \
+                      /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL \
+                      /usr/local/share/powershell /usr/share/swift || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Checkout this branch (patches)
+        uses: actions/checkout@v4
+        with:
+          path: ci
+
+      - name: Clone audio.cpp at the pinned commit
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/0xShug0/audio.cpp.git audio.cpp
+          cd audio.cpp
+          git checkout "$AC_REF"
+          echo "audio.cpp $(git rev-parse HEAD)"
+
+      # Each patch must change the tree: a silently skipped patch builds a binary that looks right and is not.
+      - name: Apply patches
+        run: |
+          set -euo pipefail
+          for p in ci/patches/*.patch; do
+            [ -e "$p" ] || continue
+            echo "--- $p"
+            before=$(git -C audio.cpp diff | sha256sum)
+            git -C audio.cpp apply -v "$GITHUB_WORKSPACE/$p"
+            after=$(git -C audio.cpp diff | sha256sum)
+            if [ "$before" = "$after" ]; then echo "::error::$p applied nothing"; exit 1; fi
+          done
+          git -C audio.cpp diff --stat
+
+      - name: Install NDK
+        run: |
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDK" --licenses >/dev/null 2>&1 || true
+          "$SDK" "ndk;$NDK_VERSION" || "$SDK" --channel=3 "ndk;$NDK_VERSION"
+          NDK="$ANDROID_HOME/ndk/$NDK_VERSION"
+          [ -d "$NDK" ] || { echo "::error::NDK $NDK_VERSION did not install"; exit 1; }
+          echo "ANDROID_NDK_ROOT=$NDK" >> "$GITHUB_ENV"
+
+      - name: Configure and build (CPU only)
+        run: |
+          set -euo pipefail
+          cmake -S audio.cpp -B build-cpu \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 -DCMAKE_BUILD_TYPE=Release \
+            -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=ace_music -DAUDIOCPP_DEPLOYMENT_BUILD=ON \
+            -DBUILD_SHARED_LIBS=OFF -DENGINE_ENABLE_NATIVE_CPU=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
+            -DENGINE_ENABLE_OPENMP=ON -DCMAKE_EXE_LINKER_FLAGS="-static-openmp" \
+            -DGGML_BLAS=OFF -DGGML_CPU_ARM_ARCH=armv8.6-a+dotprod+i8mm+fp16
+          cmake --build build-cpu --target audiocpp_cli -j "$(nproc)"
+
+      - name: Extract the Hexagon SDK
+        run: |
+          set -euo pipefail
+          docker create --name hexsdk ghcr.io/snapdragon-toolchain/arm64-android:$HEX_TAG
+          DEST="$RUNNER_TEMP/hexsdk"
+          mkdir -p "$DEST"
+          docker cp hexsdk:/opt/hexagon - | tar -x -C "$DEST" --no-same-permissions --no-same-owner
+          docker rm hexsdk
+          chmod -R u+rwX "$DEST"
+          MARK=$(find "$DEST" -maxdepth 3 -name setup_sdk_env.source | sort -V | tail -1)
+          if [ -n "$MARK" ]; then ROOT=$(dirname "$MARK"); else ROOT=$(find "$DEST" -mindepth 2 -maxdepth 2 -type d -name '[0-9]*' | sort -V | tail -1); fi
+          [ -n "$ROOT" ] || { echo "::error::no Hexagon SDK root under $DEST"; find "$DEST" -maxdepth 3 | head -40; exit 1; }
+          echo "HEXAGON_SDK_ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "SDK at $ROOT"
+
+      - name: Configure and build (Hexagon)
+        run: |
+          set -euo pipefail
+          cmake -S audio.cpp -B build-hex \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 -DCMAKE_BUILD_TYPE=Release \
+            -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=ace_music -DAUDIOCPP_DEPLOYMENT_BUILD=ON \
+            -DBUILD_SHARED_LIBS=OFF -DENGINE_ENABLE_NATIVE_CPU=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
+            -DENGINE_ENABLE_OPENMP=ON -DCMAKE_EXE_LINKER_FLAGS="-static-openmp" \
+            -DGGML_BLAS=OFF -DGGML_CPU_ARM_ARCH=armv8.6-a+dotprod+i8mm+fp16 \
+            -DGGML_HEXAGON=ON -DHEXAGON_SDK_ROOT="$HEXAGON_SDK_ROOT" -DPREBUILT_LIB_DIR=android_aarch64
+          cmake --build build-hex --target audiocpp_cli -j "$(nproc)"
+          for V in $SKELS; do cmake --build build-hex --target "htp-$V" -j "$(nproc)"; done
+          df -h /
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          STRIP="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+          mkdir -p out/cpu out/hex
+          cp build-cpu/bin/audiocpp_cli out/cpu/
+          cp build-hex/bin/audiocpp_cli out/hex/
+          "$STRIP" out/cpu/audiocpp_cli out/hex/audiocpp_cli
+          for V in $SKELS; do
+            S=$(find build-hex -name "libggml-htp-$V.so" | head -1)
+            if [ -n "$S" ]; then cp "$S" out/hex/; else echo "::warning::no $V skel"; fi
+          done
+          ( cd audio.cpp && echo "audio.cpp $(git rev-parse HEAD) family ace_music patches: $(ls ../ci/patches 2>/dev/null)" ) > out/BUILD.txt
+          ls -laR out
+          ( cd out && find . -type f ! -name SHA256SUMS -exec sha256sum {} + ) | tee out/SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flash-engine
+          path: out/
+          retention-days: 14
