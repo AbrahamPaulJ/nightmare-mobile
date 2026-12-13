@@ -89,3 +89,7 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 | [Firefox Translations](https://github.com/mozilla/firefox-translations-models) (ru, zh → en) | Mozilla | MPL-2.0 | prompt translation |
 | [T5 tokenizer](https://huggingface.co/google-t5/t5-base) (`tokenizer.json`) | Google | Apache 2.0 | counting Anima prompt tokens (n/512) |
 | [Danbooru tag list](https://github.com/DominikDoom/a1111-sd-webui-tagcomplete) (`danbooru.csv`) | Dominik Reh (a1111-sd-webui-tagcomplete) | MIT | tag autocomplete, [hosted here](https://huggingface.co/AbrahamPJ/nightmare-tags) |
+
+## Translations
+
+- **Korean**: [hyoe00-svg](https://github.com/hyoe00-svg) (PR #181).
