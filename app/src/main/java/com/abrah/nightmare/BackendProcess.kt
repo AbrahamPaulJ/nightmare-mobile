@@ -626,6 +626,23 @@ object BackendProcess {
         if (spectrum && spec?.family in SPECTRUM_FAMILIES) put("NM_SPECTRUM", "4")
     }
 
+    /**
+     * ⭐ Pure: the engine's HVX thread count, when the app sets one.
+     * - The v69 trial ([Prefs.v69Npu]): at most 3 workers + main, or main's HVX deadlocks (HexAnima's `docs/PITFALLS.md`).
+     * - ⭐ Video ([Family.WAN]: Wan 2.2 and MiniMax H3 video), 4, the S25's own count: RedMagic 8 Elite phones report
+     *   `hwinfo: threads 6, hvx 6` and render every clip as a flashing colour grid; `GGML_HEXAGON_NHVX=4` in the
+     *   diagnostic env file gave a clean H3 video on a RedMagic 10 Pro (GitHub #169, #186), and its hwinfo line then read
+     *   `threads 4, hvx 4`. Stills are clean at 6, so only video is capped. A no-op where the chip has 4 already.
+     */
+    internal fun hvxEnv(family: Family?, v69Trial: Boolean): Map<String, String> = when {
+        v69Trial -> mapOf(NHVX_KEY to "3")
+        family == Family.WAN -> mapOf(NHVX_KEY to VIDEO_NHVX)
+        else -> emptyMap()
+    }
+
+    internal const val NHVX_KEY = "GGML_HEXAGON_NHVX"
+    internal const val VIDEO_NHVX = "4"
+
     /** ⭐ The families [Prefs.ditSpectrum] reaches: the ones measured with it. */
     internal val SPECTRUM_FAMILIES = setOf(Family.ANIMA_DIT, Family.MOSS)
 
@@ -865,7 +882,14 @@ object BackendProcess {
             // ⚠ A self-test line from a previous launch must not relaunch this one.
             hmxFailedThisLaunch = false
             launchedDitBudget = null
+            launchedDitCeiling = null
             launchedDitModel = modelId.takeUnless { upscalerOnly }
+            // ⭐ GitHub #154 on 1.6.369: the launch after a Cancel or a crash carries the doubt ([restartCleanInstead]).
+            // ⚠ Kept pending until a render finishes or a clean restart spends it: on the S25 (1.6.370) a launch after a
+            // Cancel served a cached picture and was released without rendering, and cleared here it took the doubt along.
+            launchAfterAbnormalEnd = abnormalEndPending
+            cleanRestartWanted = false
+            if (launchAfterAbnormalEnd) Log.i(TAG, "launch after an abnormal end: a map failure before the first render restarts the engine")
             // ⚠ Nor its arch / hwinfo / HMX lines reach this launch's error report.
             engineNpu = emptyMap()
             try {
@@ -905,18 +929,31 @@ object BackendProcess {
                 val budget = memoryBudget
                 // ⭐⭐ The launch's memory, decided in ONE place ([DitMemoryPlan]): `all=disk`, `DIT_MAX_VRAM`, the VAE tile and
                 // the reference cap below all read this plan. Free RAM is read now, at launch, as it always was.
+                val ditDevice = DitMemoryPlan.Device.of(DeviceProbe.caps(), ErrorReport.availableRamBytes())
+                val ditReq = DitMemoryPlan.Request(
+                    spec,
+                    // ⭐ The launch's size: Klein 4B's whole cost grows with it ([DitMemoryPlan.footprint], GitHub #170).
+                    width = res.width, height = res.height,
+                    ditBytes = ditBytesOf(context, spec) + ownLoraBytesOf(context, spec),
+                    gpuWhole = gpuWhole(spec),
+                    gpu = dit && !npu && !diagnosing && DitGpu.runs(spec),
+                )
+                // ⭐⭐ GitHub #105: Klein 9B on the GPU route only when free RAM holds its streamed footprint now; short of it
+                // this launch takes the NPU route, as every launch did before ([DitMemoryPlan.gpuRouteFits]).
+                val gpuRoute = ditReq.gpu && DitMemoryPlan.gpuRouteFits(ditReq, ditDevice)
+                if (ditReq.gpu && !gpuRoute) say(
+                    "GPU route skipped: ${"%.1f".format(ditDevice.availBytes / 1e9)} GB free, ${spec?.label} needs " +
+                        "~6.5 GB on the GPU; the NPU renders it this time (GitHub #105)",
+                )
                 val memPlan = if (dit) DitMemoryPlan.launch(
                     keyBudget = budget,
-                    req = DitMemoryPlan.Request(
-                        spec,
-                        // ⭐ The launch's size: Klein 4B's whole cost grows with it ([DitMemoryPlan.footprint], GitHub #170).
-                        width = res.width, height = res.height,
-                        ditBytes = ditBytesOf(context, spec) + ownLoraBytesOf(context, spec),
-                        gpuWhole = gpuWhole(spec),
-                    ),
-                    device = DitMemoryPlan.Device.of(DeviceProbe.caps(), ErrorReport.availableRamBytes()),
+                    req = ditReq.copy(gpu = gpuRoute),
+                    device = ditDevice,
                     maxVramOverride = readDitMaxVramOverride(context),
                 ) else null
+                launchedDitCeiling = if (dit) DeviceProbe.caps().let { c ->
+                    DitMemoryPlan.lowArchDitBudget(spec, c.arch).takeIf { c.known && c.arch < ModelCatalog.DIT_MIN_ARCH && spec?.family != Family.WAN }
+                } else null
                 // ⚠⚠ The engine is DOWNLOADED, not shipped (`DitEngine`), so
                 // "missing" is an ordinary state and not a broken build: an
                 // app update replaces the native dir, and before 1.5.502 this
@@ -1073,14 +1110,16 @@ object BackendProcess {
                         // ⭐ GitHub #143: Qwen 2.1's decode on a v73 NPU (8 Gen 2, 8s Gen 3, 8s Gen 4) stacks the picture
                         // into copies, full-frame or tiled. On the CPU it is the v79 picture ([v73CpuVae], `docs/DEVICES.md` §3b).
                         if (v73CpuVae(spec, DeviceProbe.caps()) && !diagnosing) put("NM_DIT_BACKEND", BlankDiagnosis.CPU_VAE)
-                        // ⭐ The trial ([Prefs.v69Npu]): at most 3 workers + main on v69, or main's HVX deadlocks (HexAnima's
-                        // `docs/PITFALLS.md`).
-                        if (Prefs.v69Npu && belowDitNpu(DeviceProbe.caps())) put("GGML_HEXAGON_NHVX", "3")
+                        // ⭐ The NPU's HVX thread count: the v69 trial's 3, video's 4 ([hvxEnv]). ⚠ Before the diagnostic
+                        // file, which still beats it.
+                        putAll(hvxEnv(spec?.family, Prefs.v69Npu && belowDitNpu(DeviceProbe.caps())))
                         // ⭐⭐ …unless the GPU takes it ([DitGpu]): there, and wherever the person turned it on, a
                         // measured model renders on the Adreno with `dit/080`'s cuts and the tiny decoder (backend 052).
                         // ⚠ Not for a render that asked for the NPU ([ContextKey.npu]): the GPU route's tiny decoder
                         // (`NM_DIT_TAESD`) does not decode on HTP (a grey frame, demo night 3), so none of it is sent.
-                        if (!diagnosing && !npu) putAll(DitGpu.launchEnv(context, spec))
+                        // ⭐ [gpuRoute] (not diagnosing, not [npu], [DitGpu.runs]): and not a Klein 9B launch short of free
+                        // RAM (GitHub #105).
+                        if (gpuRoute) putAll(DitGpu.launchEnv(context, spec))
                         // ⭐ FLUX.1 ([Family.FLUX1], `dit/092`): CLIP-L's path, this model's or its donor's, and both its text
                         // encoders on the CPU, which is how it was measured. ⚠ Before the diagnostic override, which beats it.
                         if (spec?.family == Family.FLUX1) {
@@ -1304,6 +1343,8 @@ object BackendProcess {
                 }
             }
             val byApp = stopping === p
+            // ⭐ A crash leaves the next launch in doubt ([endWasAbnormal]); [stop] marks a stop mid-render itself.
+            if (!byApp && endWasAbnormal(byApp = false, streaming = false, lines = newestLaunch())) abnormalEndPending = true
             say("[exited $code]" + if (byApp) " (stopped by the app)" else "")
             lastExit = Exit(code, System.currentTimeMillis(), byApp, System.identityHashCode(p))
         }.apply { isDaemon = true; name = "backend-monitor" }.start()
@@ -1320,6 +1361,8 @@ object BackendProcess {
         appContext?.let { BackendKeepAliveService.release(it, BackendKeepAliveService.BACKEND) }
         p?.let {
             say("[stopping]")
+            // ⭐ Stopped with a render still streaming (the stuck-engine stop): the next launch is in doubt ([endWasAbnormal]).
+            if (Backend.streaming()) abnormalEndPending = true
             stopping = it
             it.destroy()
             // ⚠ Wait for it to be GONE before anyone relaunches: until then it
@@ -1403,10 +1446,68 @@ object BackendProcess {
     }
     private val workingBufferFails = HashMap<String, ArrayDeque<Long>>()
 
+    /**
+     * ⚠ Pure: whether a backend's end leaves the NPU in doubt for the launch after it (GitHub #154 on 1.6.369): stopped
+     * while a render was [streaming] (Cancel, the stuck-engine stop), or a crash. ⚠ Not a death FROM a map failure
+     * (GitHub #115): that is the phone's ceiling and must keep teaching, or a phone whose engine dies of it would be told
+     * "Run again" for ever.
+     */
+    internal fun endWasAbnormal(byApp: Boolean, streaming: Boolean, lines: List<String>): Boolean {
+        if (byApp && !streaming) return false
+        val mine = lines.subList(lines.indexOfLast { "Req Rcvd" in it }.coerceAtLeast(0), lines.size)
+        return mine.none { "buffer mapping failed" in it || "fastrpc_mmap failed" in it || "dsp-rsp MMAP-FAILED" in it }
+    }
+
+    /** ⭐ The last backend ended abnormally ([endWasAbnormal]) and no launch has taken that over yet. */
+    @Volatile
+    private var abnormalEndPending = false
+
+    /** ⭐ This launch followed an abnormal end, and has not rendered since: its first map failure teaches nothing. */
+    @Volatile
+    private var launchAfterAbnormalEnd = false
+
+    /** ⭐ A map failure asked for a clean restart instead of a smaller budget ([takeCleanRestart]). */
+    @Volatile
+    private var cleanRestartWanted = false
+
+    /** ⭐ Cancel cut a render ([Backend.abortInFlight]): the engine goes on in doubt, and so does the next launch. */
+    fun renderInterrupted() {
+        abnormalEndPending = true
+        launchAfterAbnormalEnd = true
+    }
+
+    /** ⭐ A render finished: the doubt is over, and the budget it ran at is one that renders ([DeviceProbe.recordDitRendered]). */
+    fun renderSucceeded() {
+        launchAfterAbnormalEnd = false
+        abnormalEndPending = false
+        val ctx = appContext ?: return
+        val caps = DeviceProbe.caps()
+        if (caps.known && caps.arch < ModelCatalog.DIT_MIN_ARCH) DeviceProbe.recordDitRendered(ctx, launchedDitModel, launchedDitBudget)
+    }
+
+    /**
+     * ⭐ [npuSpaceRefused]'s question: is this map failure the first after an abnormal end? Then the engine restarts clean
+     * ([takeCleanRestart]) and nothing is learned. Idempotent: an error explained twice gets the same answer.
+     */
+    fun restartCleanInstead(): Boolean {
+        if (!launchAfterAbnormalEnd) return false
+        // ⚠ Spent: the restart's own launch is clean, so a second map failure there teaches (a ceiling, not a Cancel).
+        abnormalEndPending = false
+        cleanRestartWanted = true
+        return true
+    }
+
+    /** ⭐ True once after [restartCleanInstead] said yes: the caller stops the backend so the next Run launches fresh. */
+    fun takeCleanRestart(): Boolean = cleanRestartWanted.also { cleanRestartWanted = false }
+
+    /** ⭐ This launch's chip budget for its model, without the learned cap: no lift goes over it ([DeviceProbe.liftFrom]). */
+    @Volatile
+    private var launchedDitCeiling: String? = null
+
     /** ⭐ A block needed more than the learned cap ([DeviceProbe.liftDitMapCap]); the changed budget relaunches. */
     fun liftDitMapCap(shortMb: Double): String? {
         val ctx = appContext ?: return null
-        return DeviceProbe.liftDitMapCap(ctx, launchedDitModel, shortMb, launchedDitBudget)
+        return DeviceProbe.liftDitMapCap(ctx, launchedDitModel, shortMb, launchedDitBudget, launchedDitCeiling)
     }
 
     /** ⚠ Moved to [DitMemoryPlan.cappedDitBudget]; a launch key applies it through [DitMemoryPlan.keyBudget]. */

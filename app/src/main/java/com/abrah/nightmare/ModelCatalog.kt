@@ -1257,7 +1257,10 @@ object ModelCatalog {
         id = id,
         label = label,
         // ⚠ `_8gen3` only, like SDXL — a v75 context, so nothing older can load it.
-        builds = listOf(Build(SDXL_TIER, archive, bytes, minArch = 75, minVtcmMb = 8)),
+        // ⚠ And the 12 GB class ([Prefs.RAM_12GB_CLASS_BYTES]): on an 8 GB Galaxy S24 (7.46 GB) the second UNet half's
+        // ~2.95 GB context found no NPU space beside the first (GitHub #184). One report; whether a 12 GB v75 phone always
+        // holds both is unmeasured (the S25 does). The DiT engine's Anima streams and is offered there instead.
+        builds = listOf(Build(SDXL_TIER, archive, bytes, minArch = 75, minVtcmMb = 8, minRamBytes = Prefs.RAM_12GB_CLASS_BYTES)),
         prompt = "",
         negative = "",
         family = Family.ANIMA,
@@ -1348,6 +1351,8 @@ object ModelCatalog {
         anima29: Boolean = false,
         /** ⚠ See [ModelSpec.gpu]. */
         gpu: Boolean = false,
+        /** ⚠ See [ModelSpec.gpuNoHmx]. */
+        gpuNoHmx: Boolean = false,
         /** ⚠ See [ModelSpec.flowShift]. */
         flowShift: String? = null,
         /** ⚠ See [ModelSpec.matte]. */
@@ -1358,6 +1363,7 @@ object ModelCatalog {
         anima29 = anima29,
         flowShift = flowShift,
         gpu = gpu,
+        gpuNoHmx = gpuNoHmx,
         startRes = startRes,
         fixedSizes = sizes != null,
         lowram = lowram,
@@ -1941,6 +1947,8 @@ object ModelCatalog {
             // reaped by lmkd mid-sampling. ⇒ Nodes start at 768.
             startRes = Res(768, 768),
             ownDitParts = true,
+            // ⭐ GitHub #105: on the GPU route where HMX is off, streamed, when free RAM allows ([ModelSpec.gpuNoHmx]).
+            gpuNoHmx = true,
             files = listOf(
                 RemoteFile(HF + "leejet/FLUX.2-klein-9B-GGUF/resolve/main/flux-2-klein-9b-Q4_0.gguf", "dit.gguf", 5_616_208_032L),
                 RemoteFile(HF + "bartowski/Qwen_Qwen3-8B-GGUF/resolve/main/Qwen_Qwen3-8B-Q4_0.gguf", "llm.gguf", 4_787_332_640L),

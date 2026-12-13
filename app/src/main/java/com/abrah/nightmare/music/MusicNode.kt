@@ -69,6 +69,17 @@ object MusicNode : NodeType {
     /** ⭐ The knobs a model does not read, hidden on the page (`hiddenKnob`): YuE2 has no tempo or key in its request. */
     fun unusedKnobs(model: String?): Set<String> = if (model == YUE) setOf(BPM, KEY) else emptySet()
 
+    /**
+     * ⚠ Pure: the download a Music node with [model] needs before it runs ([com.abrah.nightmare.NeedsDownload]), or
+     * null. ⭐ YuE2 needs only its own files: it asked for ACE-Step's 4.4 GB first (Saved #8958). ⚠ XL on a chip it does
+     * not fit asks nothing: the run says why ([XL_TOO_BIG]) rather than fetching 5.3 GB it cannot use (GitHub #185).
+     */
+    internal fun downloadFor(model: String?, ace: Boolean, xl: Boolean, yue: Boolean, xlRuns: Boolean): String? = when (model) {
+        YUE -> com.abrah.nightmare.NeedsDownload.MUSIC_YUE.takeIf { !yue }
+        XL -> com.abrah.nightmare.NeedsDownload.MUSIC_XL.takeIf { xlRuns && !xl }
+        else -> com.abrah.nightmare.NeedsDownload.MUSIC.takeIf { !ace }
+    }
+
     /** ⭐ The Model choice in words ("ACE-Step 1.5 XL"), never the stored id ("xl"). */
     fun modelLabel(id: String): String = when (id) {
         XL -> MusicModel.XL_LABEL
@@ -275,9 +286,26 @@ object MusicNode : NodeType {
         if (exit != 0 || !expect.isFile) {
             val last = synchronized(tail) { tail.takeLast(6).joinToString(" | ") }
             Log.e(TAG, "$exeName exit $exit: $last")
-            throw IllegalStateException("the music engine stopped ($exeName, exit $exit): $last")
+            throw IllegalStateException(stoppedMessage(exeName, exit, synchronized(tail) { tail.toList() }))
         }
     }
+
+    /** ⭐ Said when XL is chosen on a chip that cannot map it ([MusicModel.xlRuns]), before any download. */
+    internal const val XL_TOO_BIG = "ACE-Step 1.5 XL does not fit this phone's NPU (it needs an 8 Elite or newer): " +
+        "choose ACE-Step 1.5 in the Music node's Model"
+
+    /**
+     * ⚠ Pure: the error for an engine that stopped. The NPU running out of address space for a weight buffer
+     * (GitHub #185: `HTP0 buffer mapping failed ... possibly out of IOVA space`, then abort, exit 134) is said in
+     * words; anything else keeps the engine's last lines, which is what a bug report needs.
+     */
+    internal fun stoppedMessage(exeName: String, exit: Int, lines: List<String>): String =
+        if (lines.any { "out of IOVA space" in it || "buffer mapping failed" in it }) {
+            "the phone's NPU could not hold this music model (out of NPU address space). " +
+                "Choose a smaller model in the Music node's Model (ACE-Step 1.5), or a shorter song"
+        } else {
+            "the music engine stopped ($exeName, exit $exit): " + lines.takeLast(6).joinToString(" | ")
+        }
 
     /**
      * ⭐⭐ One song: the request into `ace-synth`, its WAV into a clip. Shared by the node and the `music` harness op.
@@ -292,13 +320,18 @@ object MusicNode : NodeType {
     ): Value.Video = withContext(Dispatchers.IO) {
         if (!MusicEngine.inThisBuild) throw IllegalStateException("Music is not in this build")
         if (!MusicEngine.isInstalled(context)) throw IllegalStateException("the music engine is missing from this build")
+        // ⭐ YuE2 reads only its own files ([MusicModel.YUE_FILES]): it must not ask for ACE-Step's 4.4 GB (Saved #8958).
+        if (r.yue) return@withContext renderYue(context, r, images, say, onProgress)
+        if (r.xl) {
+            val caps = runCatching { DeviceProbe.caps() }.getOrNull()
+            if (caps != null && !MusicModel.xlRuns(caps.arch, caps.known)) throw IllegalStateException(XL_TOO_BIG)
+        }
         if (!MusicModel.isInstalled(context)) {
             throw com.abrah.nightmare.NeedsDownload(
                 com.abrah.nightmare.NeedsDownload.MUSIC,
                 "Music needs ${MusicModel.LABEL} (${MusicModel.bytes / 1_000_000} MB): download it in Models, Music",
             )
         }
-        if (r.yue) return@withContext renderYue(context, r, images, say, onProgress)
         val planned = MusicAudio.needsPlanner(r)
         if (r.xl && !MusicModel.isXlInstalled(context)) {
             throw com.abrah.nightmare.NeedsDownload(

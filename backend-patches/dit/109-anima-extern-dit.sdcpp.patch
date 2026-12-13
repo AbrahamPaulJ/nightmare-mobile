@@ -1,0 +1,360 @@
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index c1aa5f1..fed852c 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -12,6 +12,7 @@
+ #include "model/common/rope.hpp"
+ #include "model/diffusion/flux.hpp"
+ #include "model/diffusion/model.hpp"
++#include "model/diffusion/anima_extern.hpp"
+ 
+ namespace Anima {
+     constexpr int ANIMA_GRAPH_SIZE = 65536;
+@@ -770,6 +771,13 @@ namespace Anima {
+             GGML_ASSERT(diffusion_params.x != nullptr);
+             GGML_ASSERT(diffusion_params.timesteps != nullptr);
+             const auto* extra = diffusion_extra_as<AnimaDiffusionExtra>(diffusion_params);
++            if (AnimaExtern::enabled()) {  // Nightmare dit/109: the DiT on HexAnima's v69 kernels, this graph never built
++                return AnimaExtern::compute(*diffusion_params.x,
++                                            *diffusion_params.timesteps,
++                                            tensor_or_empty(diffusion_params.context),
++                                            tensor_or_empty(extra->t5_ids),
++                                            tensor_or_empty(extra->t5_weights));
++            }
+             static const std::vector<sd::Tensor<float>> empty_ref_latents;
+             return compute(n_threads,
+                            *diffusion_params.x,
+diff --git a/src/model/diffusion/anima_extern.hpp b/src/model/diffusion/anima_extern.hpp
+new file mode 100644
+index 0000000..8eb4861
+--- /dev/null
++++ b/src/model/diffusion/anima_extern.hpp
+@@ -0,0 +1,328 @@
++#ifndef __SD_MODEL_DIFFUSION_ANIMA_EXTERN_HPP__
++#define __SD_MODEL_DIFFUSION_ANIMA_EXTERN_HPP__
++
++// Nightmare (backend-patches/dit/109): Anima's DiT on HexAnima's v69 Hexagon kernels (github.com/ayanoby/hexanima, MIT).
++// Inert unless NM_ANIMA_EXTERN names the animad executable. Then every Anima DiT call goes to a child
++// `animad SMALL.bin --pipe` (backend-patches/hexanima/002) instead of the ggml graph: the inputs as files in
++// NM_ANIMA_WORK, one "dit DIR" line, a "done <ms>" line back, the velocity read from DIR/out_0.bin. The sampler,
++// CFG, schedulers, text encoder and decoder stay this engine's; the DiT weights are never staged.
++// Environment (set by the app, nightmare-mobile docs/HEXANIMA-V69.md §4b):
++//   NM_ANIMA_EXTERN   animad (an executable in app data; run through NM_ANIMA_LINKER, as Android forbids exec there)
++//   NM_ANIMA_LINKER   /system/bin/linker64            NM_ANIMA_SMALL  the model's small.bin
++//   NM_ANIMA_WORK     scratch dir                       NM_ANIMA_LD / NM_ANIMA_ADSP  the child's LD_LIBRARY_PATH / ADSP_LIBRARY_PATH
++//   NM_ANIMA_LORA     a file holding the LoRA list ("file*strength|..."); a changed list restarts animad with MEGA_LORA
++//   NM_ANIMA_TIMEOUT  seconds one call may take (default 300; a DSP restart hangs FastRPC calls, so the watchdog kills)
++// animad's own variables (ANIMAD_HOME, ANIMAD_HMXDIR, ANIMAD_BIN, ANIMAD_LINKER, MEGA_STREAM, MEGA_LORA_CACHE) are inherited.
++
++#include <fcntl.h>
++#include <poll.h>
++#include <signal.h>
++#include <sys/stat.h>
++#include <sys/types.h>
++#include <sys/wait.h>
++#include <unistd.h>
++
++#include <algorithm>
++#include <cerrno>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <fstream>
++#include <mutex>
++#include <sstream>
++#include <string>
++#include <vector>
++
++extern char** environ;
++
++namespace AnimaExtern {
++
++    inline const char* env(const char* k) {
++        const char* v = getenv(k);
++        return v && *v ? v : nullptr;
++    }
++
++    inline bool enabled() { return env("NM_ANIMA_EXTERN") != nullptr; }
++
++    struct Child {
++        pid_t pid   = -1;
++        int to      = -1;  // its stdin
++        int from    = -1;  // its stdout
++        std::string lora;  // the LoRA list it was started with
++        std::string pending;
++    };
++
++    inline Child& child() {
++        static Child c;
++        return c;
++    }
++    inline std::mutex& lock() {
++        static std::mutex m;
++        return m;
++    }
++
++    inline std::string read_text(const char* path) {
++        if (!path) return "";
++        std::ifstream f(path);
++        std::stringstream ss;
++        ss << f.rdbuf();
++        std::string s = ss.str();
++        while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) s.pop_back();
++        return s;
++    }
++
++    inline void stop() {
++        Child& c = child();
++        if (c.pid > 0) {
++            if (c.to >= 0) {
++                const char q[] = "quit\n";
++                (void)!write(c.to, q, sizeof q - 1);
++            }
++            // a quit reaches animad between calls; a hung FastRPC call never returns: kill after a short wait
++            for (int i = 0; i < 40; i++) {
++                if (waitpid(c.pid, nullptr, WNOHANG) == c.pid) {
++                    c.pid = -1;
++                    break;
++                }
++                usleep(50000);
++            }
++            if (c.pid > 0) {
++                kill(-c.pid, SIGKILL);  // its process group: animad and its megarun workers
++                kill(c.pid, SIGKILL);
++                waitpid(c.pid, nullptr, 0);
++            }
++        }
++        if (c.to >= 0) close(c.to);
++        if (c.from >= 0) close(c.from);
++        c = Child();
++    }
++
++    // One line from the child, or "" on end of file / timeout (timeout_ms < 0 = wait forever).
++    inline std::string read_line(int timeout_ms) {
++        Child& c = child();
++        auto t0  = std::chrono::steady_clock::now();
++        for (;;) {
++            size_t nl = c.pending.find('\n');
++            if (nl != std::string::npos) {
++                std::string line = c.pending.substr(0, nl);
++                c.pending.erase(0, nl + 1);
++                return line;
++            }
++            int left = -1;
++            if (timeout_ms >= 0) {
++                auto el = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
++                if (el >= timeout_ms) return "";
++                left = (int)(timeout_ms - el);
++            }
++            pollfd p = {c.from, POLLIN, 0};
++            int r    = poll(&p, 1, left < 0 || left > 1000 ? 1000 : left);
++            if (r < 0 && errno == EINTR) continue;
++            if (r == 0) continue;
++            char buf[512];
++            ssize_t n = read(c.from, buf, sizeof buf);
++            if (n <= 0) return "";
++            c.pending.append(buf, (size_t)n);
++        }
++    }
++
++    inline bool start(const std::string& lora) {
++        const char* exe   = env("NM_ANIMA_EXTERN");
++        const char* small = env("NM_ANIMA_SMALL");
++        const char* work  = env("NM_ANIMA_WORK");
++        if (!exe || !small || !work) {
++            LOG_ERROR("anima extern: NM_ANIMA_SMALL and NM_ANIMA_WORK must be set");
++            return false;
++        }
++        mkdir(work, 0700);
++        std::string log = std::string(work) + "/animad.log";
++        // Everything the child needs is built BEFORE fork: this process has threads, and after fork only
++        // async-signal-safe calls (dup2, open, close, chdir, execve) are allowed.
++        std::vector<std::string> envs;
++        auto over = [&](const char* k) -> const char* {
++            if (!strcmp(k, "LD_LIBRARY_PATH")) return env("NM_ANIMA_LD");
++            if (!strcmp(k, "ADSP_LIBRARY_PATH")) return env("NM_ANIMA_ADSP");
++            if (!strcmp(k, "MEGA_LORA")) return lora.empty() ? "" : lora.c_str();
++            return nullptr;
++        };
++        static const char* keys[] = {"LD_LIBRARY_PATH", "ADSP_LIBRARY_PATH", "MEGA_LORA"};
++        for (char** e = environ; e && *e; e++) {
++            bool skip = false;
++            for (const char* k : keys) {
++                size_t n = strlen(k);
++                if (!strncmp(*e, k, n) && (*e)[n] == '=' && over(k)) skip = true;
++            }
++            if (!skip) envs.push_back(*e);
++        }
++        for (const char* k : keys) {
++            const char* v = over(k);
++            if (v && *v) envs.push_back(std::string(k) + "=" + v);
++        }
++        std::vector<char*> envp;
++        for (auto& e : envs) envp.push_back(const_cast<char*>(e.c_str()));
++        envp.push_back(nullptr);
++        const char* lk = env("NM_ANIMA_LINKER");
++        std::vector<const char*> argv;
++        if (lk) argv = {lk, exe, small, "--pipe", nullptr};
++        else argv = {exe, small, "--pipe", nullptr};
++        int pin[2], pout[2];
++        if (pipe(pin) || pipe(pout)) return false;
++        pid_t pid = fork();
++        if (pid == 0) {
++            setpgid(0, 0);
++            dup2(pin[0], 0);
++            dup2(pout[1], 1);
++            int lf = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
++            if (lf >= 0) dup2(lf, 2);
++            for (int fd = 3; fd < 1024; fd++) close(fd);
++            if (chdir(work) != 0) _exit(126);
++            execve(argv[0], const_cast<char* const*>(argv.data()), envp.data());
++            _exit(127);
++        }
++        close(pin[0]);
++        close(pout[1]);
++        if (pid < 0) {
++            close(pin[1]);
++            close(pout[0]);
++            return false;
++        }
++        Child& c = child();
++        c.pid    = pid;
++        c.to     = pin[1];
++        c.from   = pout[0];
++        c.lora   = lora;
++        signal(SIGPIPE, SIG_IGN);
++        // loading: small.bin, the LoRA fold on a new set (+12-13 s on their 12T Pro), the DSP session
++        int64_t t0       = ggml_time_ms();
++        std::string line = read_line(600000);
++        if (line.rfind("ready", 0) != 0) {
++            LOG_ERROR("anima extern: animad did not start (%s); its log: %s", line.c_str(), log.c_str());
++            stop();
++            return false;
++        }
++        LOG_INFO("anima extern: animad ready in %.1fs", (ggml_time_ms() - t0) / 1000.0);
++        return true;
++    }
++
++    template <typename T>
++    inline bool write_file(const std::string& path, const T* data, size_t n) {
++        FILE* f = fopen(path.c_str(), "wb");
++        if (!f) return false;
++        bool ok = fwrite(data, sizeof(T), n, f) == n;
++        return fclose(f) == 0 && ok;
++    }
++
++    inline bool write_text(const std::string& path, const std::string& s) { return write_file(path, s.data(), s.size()); }
++
++    // x [W, H, C(16), 1] (ggml order), timesteps [1], context [1024, S, 1], t5_ids [L], t5_weights [L] -> velocity shaped like x.
++    inline sd::Tensor<float> run(const sd::Tensor<float>& x,
++                                     const sd::Tensor<float>& timesteps,
++                                     const sd::Tensor<float>& context,
++                                     const sd::Tensor<int32_t>& t5_ids,
++                                     const sd::Tensor<float>& t5_weights) {
++        std::lock_guard<std::mutex> g(lock());
++        if (x.empty() || timesteps.empty() || context.empty() || t5_ids.empty()) {
++            LOG_ERROR("anima extern: an input is missing (x %d, t %d, context %d, ids %d)",
++                      (int)!x.empty(), (int)!timesteps.empty(), (int)!context.empty(), (int)!t5_ids.empty());
++            return {};
++        }
++        const auto& xs = x.shape();
++        const int64_t W = xs[0], H = xs.size() > 1 ? xs[1] : 1, C = xs.size() > 2 ? xs[2] : 1;
++        const std::string lora = read_text(env("NM_ANIMA_LORA"));
++        Child& c               = child();
++        if (c.pid > 0 && (c.lora != lora || waitpid(c.pid, nullptr, WNOHANG) == c.pid)) stop();
++        if (c.pid <= 0 && !start(lora)) return {};
++
++        const std::string dir = std::string(env("NM_ANIMA_WORK")) + "/call";
++        mkdir(dir.c_str(), 0700);
++        unlink((dir + "/ready_0").c_str());
++        std::vector<float> w(t5_ids.numel(), 1.0f);
++        if (!t5_weights.empty() && t5_weights.numel() == t5_ids.numel()) std::copy(t5_weights.data(), t5_weights.data() + t5_weights.numel(), w.begin());
++        bool ok = write_file(dir + "/x_0.bin", x.data(), (size_t)x.numel()) &&
++                  write_text(dir + "/x_0.shape", std::to_string(W) + " " + std::to_string(H) + " " + std::to_string(C) + "\n") &&
++                  write_file(dir + "/t_0.bin", timesteps.data(), 1) &&
++                  write_file(dir + "/ctx_0.bin", context.data(), (size_t)context.numel()) &&
++                  write_file(dir + "/ids_0.bin", t5_ids.data(), (size_t)t5_ids.numel()) &&
++                  write_file(dir + "/w_0.bin", w.data(), w.size()) &&
++                  write_text(dir + "/ready_0", "");
++        if (!ok) {
++            LOG_ERROR("anima extern: cannot write the inputs to %s (storage full?)", dir.c_str());
++            return {};
++        }
++        const std::string req = "dit " + dir + "\n";
++        if (write(c.to, req.data(), req.size()) != (ssize_t)req.size()) {
++            LOG_ERROR("anima extern: animad is gone");
++            stop();
++            return {};
++        }
++        const char* to   = env("NM_ANIMA_TIMEOUT");
++        int timeout_s    = to ? atoi(to) : 300;
++        std::string line = read_line(timeout_s * 1000);
++        if (line.rfind("done", 0) != 0) {
++            LOG_ERROR("anima extern: the DiT call failed (%s); animad's log: %s/animad.log",
++                      line.empty() ? "no answer: animad died or timed out" : line.c_str(), env("NM_ANIMA_WORK"));
++            stop();
++            return {};
++        }
++        sd::Tensor<float> out(xs);
++        FILE* f = fopen((dir + "/out_0.bin").c_str(), "rb");
++        size_t n = f ? fread(out.data(), sizeof(float), (size_t)out.numel(), f) : 0;
++        if (f) fclose(f);
++        if (n != (size_t)out.numel()) {
++            LOG_ERROR("anima extern: short velocity (%zu of %lld floats)", n, (long long)out.numel());
++            return {};
++        }
++        LOG_DEBUG("anima extern: DiT call %s", line.c_str());
++        return out;
++    }
++
++    // megarun's tiles hold 32 tokens, so (W/2)*(H/2) must be a multiple of 32 (megarun.cpp:327; 832x1216 is not). An
++    // off-grid latent is padded on ONE side by repeating its last row or column (the side that adds fewer tokens), and
++    // the velocity cropped back (nightmare-mobile docs/HEXANIMA-V69.md §8 Q11).
++    inline sd::Tensor<float> compute(const sd::Tensor<float>& x,
++                                     const sd::Tensor<float>& timesteps,
++                                     const sd::Tensor<float>& context,
++                                     const sd::Tensor<int32_t>& t5_ids,
++                                     const sd::Tensor<float>& t5_weights) {
++        const auto& xs = x.shape();
++        const int64_t W = xs[0], H = xs.size() > 1 ? xs[1] : 1, C = xs.size() > 2 ? xs[2] : 1;
++        if (x.empty() || C != 16 || (W % 2) || (H % 2)) {
++            LOG_ERROR("anima extern: latent %lldx%lldx%lld does not fit the NPU route", (long long)W, (long long)H, (long long)C);
++            return {};
++        }
++        auto grow = [](int64_t other, int64_t side) {  // the smallest even side >= side with (other/2)*(side/2) % 32 == 0
++            while (((other / 2) * (side / 2)) % 32) side += 2;
++            return side;
++        };
++        int64_t Wp = W, Hp = H;
++        if (((W / 2) * (H / 2)) % 32) {
++            const int64_t h2 = grow(W, H), w2 = grow(H, W);
++            if (W * (h2 - H) <= H * (w2 - W)) Hp = h2; else Wp = w2;
++        }
++        if ((Wp / 2) * (Hp / 2) > 65536) {
++            LOG_ERROR("anima extern: %lldx%lld latent is past the route's 65,536 tokens", (long long)W, (long long)H);
++            return {};
++        }
++        if (Wp == W && Hp == H) return run(x, timesteps, context, t5_ids, t5_weights);
++        LOG_INFO("anima extern: latent %lldx%lld padded to %lldx%lld for the NPU tiles", (long long)W, (long long)H, (long long)Wp, (long long)Hp);
++        std::vector<int64_t> ps = xs;
++        ps[0] = Wp;
++        ps[1] = Hp;
++        sd::Tensor<float> xp(ps);
++        const int64_t planes = x.numel() / (W * H);
++        for (int64_t c = 0; c < planes; c++)
++            for (int64_t y = 0; y < Hp; y++)
++                for (int64_t i = 0; i < Wp; i++)
++                    xp.data()[(c * Hp + y) * Wp + i] = x.data()[(c * H + std::min(y, H - 1)) * W + std::min(i, W - 1)];
++        sd::Tensor<float> vp = run(xp, timesteps, context, t5_ids, t5_weights);
++        if (vp.empty()) return {};
++        sd::Tensor<float> v(xs);
++        for (int64_t c = 0; c < planes; c++)
++            for (int64_t y = 0; y < H; y++)
++                for (int64_t i = 0; i < W; i++) v.data()[(c * H + y) * W + i] = vp.data()[(c * Hp + y) * Wp + i];
++        return v;
++    }
++
++}  // namespace AnimaExtern
++
++#endif  // __SD_MODEL_DIFFUSION_ANIMA_EXTERN_HPP__

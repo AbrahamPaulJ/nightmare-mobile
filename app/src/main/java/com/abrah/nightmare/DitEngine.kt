@@ -193,12 +193,16 @@ object DitEngine {
     // [BackendProcess.ditSpeedEnv] sets them) + `dit/097`, the schedules `linear_quadratic`, `beta57` and `radiance_shift`
     // (GitHub #111). CI 43537069630 (NPU), 43537079267 (GPU), branch `dit-088-engine`. Still ABI 111; the wrapper only,
     // skels are `dit/091`'s. ⚠ An older engine reads an unknown schedule as the model's own, so old and new mix safely.
-    // ⭐ Current since 1.6.367: npufail105 + `dit/106` (skel only) + `dit/107` + `dit/108`: below v75, while a runtime
+    // ⭐ Current since 1.6.379: lora108 + `dit/111` (every Qwen tokenizer pre-splits as Hugging Face does: it was wrong on
+    // 14 of 33 test prompts, double spaces, upper-case contractions, non-ASCII digits; `docs/TOKENIZERS.md`) + `dit/109` and
+    // `dit/110` (GitHub #104, HexAnima's 8 Gen 1 route), which stay OFF unless `NM_ANIMA_EXTERN` / `NM_MOSS_EXTERN` are set,
+    // and only branch `hexanima-v69` sets them. S25 A/B: plain prompts byte-identical on Anima and MOSS. CI 49087779971. ABI 111.
+    // Before it, since 1.6.367: npufail105 + `dit/106` (skel only) + `dit/107` + `dit/108`: below v75, while a runtime
     // LoRA is live (108 sets `GGML_HEXAGON_LORA_ACTIVE`), a matmul with input rows over 65,535 bytes takes HVX. Klein 9B
     // with any LoRA stopped the NPU on an 8 Gen 2 at single_blocks' linear2 (GitHub #176); without a LoRA the same op is
     // fine on HMX, and HVX there was 4x slower. CI 48198651471, branch `dit-107-engine`. ABI 111; skels = 106's.
     private const val NPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-lora108/dit-engine-abi111-lora108.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-anima111/dit-engine-abi111-anima111.zip"
 
     /**
      * ⭐⭐ The GPU variant ([DitGpu]): the same patch line + ggml's OpenCL backend with the Adreno kernels and `dit/067`
@@ -207,7 +211,7 @@ object DitEngine {
      * Still ABI 110. Its own tag and file name, so the stamp tells the two apart and a switch re-fetches.
      */
     private const val GPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-flux103-gpu/dit-engine-abi111-flux103-gpu.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-anima111-gpu/dit-engine-abi111-anima111-gpu.zip"
 
     /**
      * ⭐ The GPU variant built `-march=armv8.2-a+fp16+dotprod` (GitHub #147): the same patches, for cores without the int8
@@ -216,10 +220,10 @@ object DitEngine {
      * [GPU_URL]: a new GPU engine is built twice, the second time with that `cmake_args`.
      */
     private const val GPU_V82_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-flux103-gpu-v82/dit-engine-abi111-flux103-gpu-v82.zip"
-    private const val GPU_V82_BYTES = 24_006_123L
-    private const val GPU_V82_FILE_BYTES = 59_085_464L
-    private const val GPU_V82_SHA256 = "2b6df81a03be2f9e2af72372f6c5a133e2e72725c14df86db4ba0fddf59b3674"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-anima111-gpu-v82/dit-engine-abi111-anima111-gpu-v82.zip"
+    private const val GPU_V82_BYTES = 24_046_966L
+    private const val GPU_V82_FILE_BYTES = 59_163_432L
+    private const val GPU_V82_SHA256 = "e8f5577f7bcce2f4cc8170fdda7d4901afe40671dd93be6443404cce6a67ad15"
 
     /** ⭐ Which of the two this phone runs: the GPU's wherever [DitGpu.wanted]. */
     private val gpu: Boolean get() = DitGpu.wanted()
@@ -236,24 +240,42 @@ object DitEngine {
      * answered, so a second source costs no integrity. ⚠ [URL] stays the version stamp either way.
      * ⚠ A new engine uploads here too, under the same file name as its GitHub asset.
      */
-    val HF_URL: String get() =
-        "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/" + URL.substringAfterLast('/')
+    val HF_URL: String get() = current().hfUrl
 
     /**
      * ⭐ Where [install] looks, in order: GitHub first, unless the user chose a Hugging Face mirror in
      * Settings (China: GitHub crawls there, a tester's report 2026-10-13), then Hugging Face first.
      * [Prefs.apply] rewrites [HF_URL] to that mirror on the way out.
      */
-    internal fun sources(downloadBase: String): List<String> =
-        if (downloadBase != Prefs.HF_ORIGIN) listOf(HF_URL, URL) else listOf(URL, HF_URL)
+    internal fun sources(downloadBase: String, v: Variant = current()): List<String> =
+        if (downloadBase != Prefs.HF_ORIGIN) listOf(v.hfUrl, v.url) else listOf(v.url, v.hfUrl)
+
+    /**
+     * ⭐ One engine variant's facts, read ONCE per install. ⚠⚠ Telegram Saved #8955 (an 8s Gen 3, 1.6.364): "no source
+     * answered. github.com: downloaded 23341563 bytes, expected 24007012; huggingface.co: the same". 23,341,563 was that
+     * build's NPU archive and 24,007,012 the GPU one: the GPU switch (or the chip probe) changed while the first
+     * download ran, so the source list still named the NPU archive and every size check read the GPU's. Both hosts
+     * "failed" at the same byte, and an install that got through would have stamped the NPU file with the GPU URL.
+     */
+    internal data class Variant(val url: String, val bytes: Long, val fileBytes: Long, val sha256: String) {
+        val hfUrl: String get() = "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/" + url.substringAfterLast('/')
+    }
+
+    internal fun current(): Variant = when {
+        v82 -> Variant(GPU_V82_URL, GPU_V82_BYTES, GPU_V82_FILE_BYTES, GPU_V82_SHA256)
+        gpu -> Variant(GPU_URL, GPU_BYTES, GPU_FILE_BYTES, GPU_SHA256)
+        else -> Variant(NPU_URL, NPU_BYTES, NPU_FILE_BYTES, NPU_SHA256)
+    }
 
     /** ⚠ The ARCHIVE's size, measured off the file that was uploaded. */
-    val BYTES: Long get() = if (v82) GPU_V82_BYTES else if (gpu) GPU_BYTES else 23_338_972L
+    val BYTES: Long get() = current().bytes
+    private const val NPU_BYTES = 23_381_302L
+    private const val NPU_SHA256 = "7e3ffa50c7f8f74d42585b2c79cf9984d9153739f6784f9da36d9db86f5b67e6"
 
     /** The unpacked `.so`, checked after extraction. */
     /** ⚠ Public so a test can build an engine fixture without the network. */
     val FILE_BYTES: Long get() = if (v82) GPU_V82_FILE_BYTES else if (gpu) GPU_FILE_BYTES else NPU_FILE_BYTES
-    private const val NPU_FILE_BYTES = 56_274_360L
+    private const val NPU_FILE_BYTES = 56_352_656L
 
     /**
      * ⭐ The GPU variant: CI 41781422175 (branch `gpu-110`), the NPU list + 067 + 080 + 081 + `085`, `opencl=true`.
@@ -262,13 +284,15 @@ object DitEngine {
      * ⚠ 085: the Adreno Q4_0/Q5 GEMM wrote every 080 token chunk at the output's first rows: grey pictures on any GPU
      * without the dense DP4A kernel (an 8 Gen 1, Saved #7647; the S25 with it off). Skels unchanged.
      */
-    // ⭐ Current since 1.6.309: sched097-gpu + `dit/099`, Z-Image's attention.out scaled 1/16 on OpenCL as on Hexagon
+    // ⭐ Current since 1.6.379: the same + `dit/111` and the env-gated `dit/109` / `dit/110` (off on main), CI 49087773301 (and
+    // 49087776478 for v82), branch `dit-109-gpu`.
+    // Before it, since 1.6.309: sched097-gpu + `dit/099`, Z-Image's attention.out scaled 1/16 on OpenCL as on Hexagon
     // (`dit/025`). The plain Adreno Q4_0 GEMM accumulates in half8, so every Z-Image-family model (NitroFusion 2) came out
     // a flat green frame on any GPU without the dense DP4A kernel (item 84, an 8s Gen 4; the S25 with it off).
     // CI 44389663044, branch `dit-099-engine`. Still ABI 111, the wrapper only; the NPU engine is unchanged.
-    private const val GPU_BYTES = 24_007_012L
-    private const val GPU_FILE_BYTES = 59_087_560L
-    private const val GPU_SHA256 = "7131a323119076af0c3f0d87b5bf1dd3bd0d2f66520ab9be92cbcf1603c96e02"
+    private const val GPU_BYTES = 24_047_565L
+    private const val GPU_FILE_BYTES = 59_165_512L
+    private const val GPU_SHA256 = "fdc675aa7e2197c578ffa8c380623b267fbc34840e1dd9ebf4ceaa47ad438813"
 
     /**
      * ⚠ A deviation from [com.abrah.nightmare.segment.Segmenter], which checks
@@ -278,7 +302,7 @@ object DitEngine {
      * ⭐ It is the digest GitHub publishes for the release asset, so there is
      * no second place to keep it in step.
      */
-    private val SHA256: String get() = if (v82) GPU_V82_SHA256 else if (gpu) GPU_SHA256 else "04bee7ae1188ed42c81846720b4df17aca91aea06efbe442141cb30cb2f69b26"
+    private val SHA256: String get() = current().sha256
 
     fun dir(context: Context): File = BackendProcess.runtimeDir(context)
 
@@ -364,22 +388,28 @@ object DitEngine {
     ) {
         val dir = dir(context).apply { mkdirs() }
         val zip = File(dir, "dit-engine.zip.part")
+        // ⚠⚠ The variant read once ([Variant]): the switch may flip while 23 MB downloads.
+        val v = current()
+        // ⚠ A partial of another archive (the variant changed since it was cut) is not resumed: same file name.
+        val partOf = File(dir, "dit-engine.zip.part.url")
+        if (zip.exists() && runCatching { partOf.readText().trim() }.getOrNull() != v.url) zip.delete()
+        partOf.writeText(v.url)
         // ⭐ One archive, two hosts: a partial from one resumes from the other (the bytes are the same),
         // and a failure on the first is only logged unless the second fails too.
         val failures = mutableListOf<String>()
-        for (src in sources(Prefs.downloadBase)) {
+        for (src in sources(Prefs.downloadBase, v)) {
             try {
-                UpscalerCatalog.download(src, zip, BYTES, onProgress, isCancelled)
-                if (zip.length() != BYTES) {
+                UpscalerCatalog.download(src, zip, v.bytes, onProgress, isCancelled)
+                if (zip.length() != v.bytes) {
                     val got = zip.length()
                     zip.delete()
-                    throw IOException("downloaded $got bytes, expected $BYTES")
+                    throw IOException("downloaded $got bytes, expected ${v.bytes}")
                 }
                 onProgress(ModelInstaller.Progress("verifying", 0, 0))
                 val got = sha256(zip)
-                if (got != SHA256) {
+                if (got != v.sha256) {
                     zip.delete()
-                    throw IOException("archive sha256 is $got, expected $SHA256. The download is corrupt")
+                    throw IOException("archive sha256 is $got, expected ${v.sha256}. The download is corrupt")
                 }
                 failures.clear()
                 break
@@ -391,7 +421,8 @@ object DitEngine {
             }
         }
         if (failures.isNotEmpty()) throw IOException("$LABEL: no source answered. ${failures.joinToString("; ")}")
-        unpack(context, zip, onProgress, isCancelled)
+        unpack(context, zip, v, onProgress, isCancelled)
+        partOf.delete()
         // ⭐ The GPU variant's tiny decoders come with it (~20 MB), so a model on the GPU never launches without one.
         if (gpu) DitGpu.installTaes(context, onProgress, isCancelled)
         refresh(context)
@@ -405,16 +436,18 @@ object DitEngine {
     fun installFrom(context: Context, archive: File) = synchronized(installLock) {
         val zip = File(dir(context).apply { mkdirs() }, "dit-engine.zip.part")
         archive.copyTo(zip, overwrite = true)
-        if (zip.length() != BYTES || sha256(zip) != SHA256) {
+        val v = current()
+        if (zip.length() != v.bytes || sha256(zip) != v.sha256) {
             zip.delete()
             throw IOException("$LABEL: ${archive.name} is not this build's engine (${archive.length()} bytes)")
         }
-        unpack(context, zip, {}, { false })
+        unpack(context, zip, v, {}, { false })
     }
 
     private fun unpack(
         context: Context,
         zip: File,
+        v: Variant,
         onProgress: (ModelInstaller.Progress) -> Unit,
         isCancelled: () -> Boolean,
     ) {
@@ -445,20 +478,20 @@ object DitEngine {
             }
         }
         if (!extracted) throw IOException("$LABEL: the archive had no $FILE")
-        if (tmp.length() != FILE_BYTES) {
+        if (tmp.length() != v.fileBytes) {
             val n = tmp.length()
             tmp.delete()
-            throw IOException("$LABEL: unpacked $n bytes, expected $FILE_BYTES")
+            throw IOException("$LABEL: unpacked $n bytes, expected ${v.fileBytes}")
         }
         tmp.setReadable(true, false)
         tmp.setExecutable(true, false)
         // ⭐ The other variant, when it is the live one, is kept as a spare rather than overwritten ([restoreSpare]).
-        keepLiveAsSpare(context)
+        keepLiveAsSpare(context, v.url)
         // ⚠ Same directory, same filesystem, so this is `rename(2)`: atomic,
         // and it never truncates the file it replaces.
         if (!tmp.renameTo(file(context))) throw IOException("$LABEL: cannot replace ${file(context)}")
         zip.delete()
-        stamp(context).writeText(URL)
+        stamp(context).writeText(v.url)
         refresh(context)
         Log.i(TAG, "installed $LABEL (${bytesOnDisk(context)} bytes)")
     }
@@ -487,9 +520,9 @@ object DitEngine {
     private fun sizeOf(url: String) = if (url == GPU_URL) GPU_FILE_BYTES else NPU_FILE_BYTES
 
     /** The live engine, when it is the OTHER current variant and whole, becomes that variant's spare. */
-    private fun keepLiveAsSpare(context: Context) {
+    private fun keepLiveAsSpare(context: Context, wanted: String = URL) {
         val url = installedUrl(context) ?: return
-        if (url == URL) return
+        if (url == wanted) return
         val v = variantOf(url) ?: return
         val live = file(context)
         if (live.length() != sizeOf(url)) return
@@ -501,14 +534,15 @@ object DitEngine {
 
     /** ⭐ The wanted variant's spare made live: true when it was there, whole and current. */
     private fun restoreSpare(context: Context): Boolean {
-        val v = variantOf(URL) ?: return false
+        val want = current()
+        val v = variantOf(want.url) ?: return false
         val s = spare(context, v)
-        if (s.length() != FILE_BYTES) return false
-        if (runCatching { spareStamp(context, v).readText().trim() }.getOrNull() != URL) return false
-        keepLiveAsSpare(context)
+        if (s.length() != want.fileBytes) return false
+        if (runCatching { spareStamp(context, v).readText().trim() }.getOrNull() != want.url) return false
+        keepLiveAsSpare(context, want.url)
         if (!s.renameTo(file(context))) return false
         spareStamp(context, v).delete()
-        stamp(context).writeText(URL)
+        stamp(context).writeText(want.url)
         return true
     }
 

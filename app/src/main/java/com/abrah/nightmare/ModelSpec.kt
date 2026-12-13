@@ -575,6 +575,12 @@ data class ModelSpec(
      */
     val gpu: Boolean = false,
     /**
+     * ⭐ GitHub #105: on the GPU route only where the NPU would run it without its matrix unit ([gpuOn]): Klein 9B, ~23 min
+     * a 512x768 picture on an 8s Gen 4's HVX, 299 s streamed on the S25's Adreno. Whether THIS launch has the room is
+     * decided by free RAM at launch ([DitMemoryPlan.gpuRouteFits]); short of it, the NPU route as before.
+     */
+    val gpuNoHmx: Boolean = false,
+    /**
      * ⭐ An absolute folder this model lives in, outside the models root — Local Dream's imports
      * ([LocalDreamModels]). Null for everything else: [dir] is then root + [id].
      */
@@ -697,6 +703,14 @@ data class ModelSpec(
         isDit && family != Family.WAN && caps.ditNoHmx && caps.arch >= ModelCatalog.DIT_V73_MIN_ARCH
 
     /**
+     * ⭐ Measured on the GPU route on this chip: [gpu] everywhere, or [gpuNoHmx] where the NPU runs DiTs without HMX
+     * (v73 and up: the 8s Gen 4 and 8s Gen 3, or a failed HMX self-test). ⚠ Not v69-v72: no such phone was measured,
+     * and Klein 9B's minimum is v73. Whether a launch takes it is [DitGpu.runs] (the switch) and free RAM.
+     */
+    fun gpuOn(caps: DeviceProbe.Caps): Boolean =
+        gpu || (gpuNoHmx && caps.ditNoHmx && caps.arch >= ModelCatalog.DIT_V73_MIN_ARCH)
+
+    /**
      * ⭐ A TRUE inpainting checkpoint — a 9-channel UNet whose `conv_in`
      * takes the mask, not a plain one masked by latent blending.
      *
@@ -741,7 +755,7 @@ data class ModelSpec(
     fun buildFor(caps: DeviceProbe.Caps): Build? {
         // ⭐ The GPU route ([DitGpu]): the GGUF Q4_0 build whatever the NPU's arch, the format the Adreno kernels run
         // (no FP8 there), and the one a v69 phone, which no DiT build here targets, can render at all.
-        if (gpu && DitGpu.wanted(caps)) gpuBuild()?.takeIf { it.ramOk(caps) }?.let { return it }
+        if (gpuOn(caps) && DitGpu.wanted(caps)) gpuBuild()?.takeIf { it.ramOk(caps) }?.let { return it }
         // ⭐⭐ The CPU route ([BackendProcess.ditOnCpu]): a Snapdragon below v73 renders a DiT on the CPU, so the NPU's
         // arch says nothing about it. The 888 (v68) was refused Anima Turbo and 2.9B as "needs v69" while the 8 Gen 1
         // ran them on the same CPU route (the user's S21 FE, 2026-11-21). The v69-tier builds, on RAM alone.
