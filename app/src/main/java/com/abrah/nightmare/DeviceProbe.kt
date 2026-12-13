@@ -89,6 +89,14 @@ object DeviceProbe {
         "SM8735", "SM8845",
     )
 
+    /**
+     * ⭐ SoCs with **4 MB** of VTCM, under the 8 MB the `_8gen2` contexts ask for and over `_min`'s 2: Mr.J's `8sgen3`
+     * tier (v73 / 4 MB) is built for them ([MrjCatalog.tierFile]). The 8s Gen 3: the DiT engine's HTP session read 4 MB
+     * on a tester's (`docs/DEVICES.md` §3b), and Mr.J's 4 MB SDXL runs on his 8s Gen 3 tablet. Every gate here is
+     * `vtcmMb >= 8` or `>= 2`, so 4 changes nothing but that tier and the device sheet. A measurement still wins.
+     */
+    private val SOC_HAS_4MB_VTCM = setOf("SM8635")
+
     /** Every arch whose libraries the APK carries. ⚠ Keep in step with `tools/stage_backend.ps1`. */
     val STAGED_ARCHES = listOf(68, 69, 73, 75, 79, 81)
 
@@ -554,6 +562,7 @@ object DeviceProbe {
             arch = SOC_TO_ARCH[soc] ?: packFallback ?: archFromPartNumber(soc) ?: FLOOR_ARCH,
             vtcmMb = when {
                 soc in SOC_HAS_8MB_VTCM -> 8
+                soc in SOC_HAS_4MB_VTCM -> 4
                 // ⚠ A chip NEWER than every 8 MB part we know is far likelier
                 // to have 8 MB than 2: every flagship since the 8 Gen 1 has.
                 // ⚠⚠ Still only a guess, and `runsOn` may hand out a download

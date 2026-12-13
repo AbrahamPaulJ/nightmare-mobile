@@ -105,4 +105,104 @@ class MrjCatalogTest {
         assertEquals(listOf("moss-b-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(rows, "", null, false, true, all)))
         assertEquals(listOf("krea2-a-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(rows, "", "Krea 2", null, true, all)))
     }
+
+    /**
+     * ⭐⭐ `Mr-J-369/SDXL-Qualcomm` (2026-12-14): six SDXL models, one `_qnn2.51_8sgen3` zip each, built v73 / 4 MB VTCM
+     * (read off the binaries). Such a context runs on every v73+ HTP with 4 MB or more (the S25, v79, rendered one on
+     * 1.6.386), but the tab knew no `8sgen3` tier and showed the repo as one model, not for this phone, on every phone.
+     */
+    @Test
+    fun mrJsEightSGenThreeSdxlRunsOnEveryV73PhoneWithFourMb() {
+        val f = "animagine-xl-3.1_qnn2.51_8sgen3.zip"
+        assertEquals(f, MrjCatalog.tierFile(listOf(f), 79))                   // S25 Ultra
+        assertEquals(f, MrjCatalog.tierFile(listOf(f), 73, 4))                // 8s Gen 3
+        assertEquals(f, MrjCatalog.tierFile(listOf(f), 73, 8))                // 8 Gen 2, 8s Gen 4
+        assertNull(MrjCatalog.tierFile(listOf(f), 73, 2))                     // a 2 MB v73
+        assertNull(MrjCatalog.tierFile(listOf(f), 69, 8))                     // 8 Gen 1
+        assertEquals(MrjCatalog.Fit.OK, MrjCatalog.qnnEntry("Mr-J-369/SDXL-Qualcomm", sdxlQualcomm, 79)!!.fit)
+    }
+
+    /** The tree `SDXL-Qualcomm` had on 2026-12-14. */
+    private val sdxlQualcomm = """[
+        {"type":"file","path":".gitattributes","size":1519},
+        {"type":"file","path":"ApexBDSMxlV3XnEwGeNx_qnn2.51_8sgen3.zip","size":3361776883},
+        {"type":"file","path":"README.md","size":894},
+        {"type":"file","path":"animagine-xl-3.1_qnn2.51_8sgen3.zip","size":3544520295},
+        {"type":"file","path":"iNiverseMixXL_Real_V20_qnn2.51_8sgen3.zip","size":3776060269},
+        {"type":"file","path":"intorealismUltra_v12_qnn2.51_8sgen3.zip","size":3775260767},
+        {"type":"file","path":"lustify_v9_finalsdxl__qnn2.51_8sgen3.zip","size":3741721784},
+        {"type":"file","path":"unnamedixlRealisticModel_v7_qnn2.51_8sgen3.zip","size":3740821942}
+    ]"""
+
+    /** ⭐ Each of the six is its own model, its own id and label, mature names behind the mature switch. */
+    @Test
+    fun aRepoOfSeveralModelsListsEachOne() {
+        for ((arch, vtcm) in listOf(79 to 8, 73 to 4, 73 to 8, 75 to 8)) {
+            val e = MrjCatalog.qnnEntries("Mr-J-369/SDXL-Qualcomm", sdxlQualcomm, arch, vtcm)
+            assertEquals("$arch/$vtcm", 6, e.size)
+            assertTrue(e.all { it.fit == MrjCatalog.Fit.OK && it.kind == MrjCatalog.Kind.SDXL && it.file.endsWith("_8sgen3.zip") })
+            assertEquals(6, e.map { it.id }.distinct().size)
+            assertTrue(e.all { CustomModels.isValidName(it.id) })
+        }
+        val by = MrjCatalog.qnnEntries("Mr-J-369/SDXL-Qualcomm", sdxlQualcomm, 79).associateBy { it.file }
+        val ani = by.getValue("animagine-xl-3.1_qnn2.51_8sgen3.zip")
+        assertEquals("animagine xl 3.1", ani.label)
+        assertEquals("mrj_animagine-xl-3.1", ani.id)
+        assertEquals(3544520295L, ani.bytes)
+        assertFalse(ani.mature)
+        assertTrue(by.getValue("lustify_v9_finalsdxl__qnn2.51_8sgen3.zip").mature)
+        assertTrue(by.getValue("ApexBDSMxlV3XnEwGeNx_qnn2.51_8sgen3.zip").mature)
+        // ⭐ The zip the old code showed for the whole repo keeps the repo's id: an install of it still reads as installed.
+        assertEquals("mrj_SDXL-Qualcomm", by.getValue("unnamedixlRealisticModel_v7_qnn2.51_8sgen3.zip").id)
+        // ⭐ Older chips: listed, sure not to run.
+        assertTrue(MrjCatalog.qnnEntries("Mr-J-369/SDXL-Qualcomm", sdxlQualcomm, 69, 8).all { it.fit == MrjCatalog.Fit.NO })
+        assertTrue(MrjCatalog.qnnEntries("Mr-J-369/SDXL-Qualcomm", sdxlQualcomm, 68, 2).all { it.fit == MrjCatalog.Fit.NO })
+    }
+
+    /** ⭐ Two versions in one repo (`intorealismUltra_v11-SDXL-qnn2.28`): v10 was shown under v11's name. */
+    @Test
+    fun twoVersionsInOneRepoAreTwoModels() {
+        val tree = """[
+            {"type":"file","path":"IntoRealism_Ultra_V11_qnn2.28_8gen3.zip","size":3789403504},
+            {"type":"file","path":"intorealismUltra_v10-SDXL-qnn2.28_8gen3.zip","size":3647698284}
+        ]"""
+        val e = MrjCatalog.qnnEntries("Mr-J-369/intorealismUltra_v11-SDXL-qnn2.28", tree, 79).associateBy { it.file }
+        assertEquals(2, e.size)
+        assertEquals("IntoRealism Ultra V11", e.getValue("IntoRealism_Ultra_V11_qnn2.28_8gen3.zip").label)
+        assertEquals("intorealismUltra v10", e.getValue("intorealismUltra_v10-SDXL-qnn2.28_8gen3.zip").label)
+        // v75 SDXL at 8 MB: not on a v73 phone, nor on a 4 MB one.
+        assertTrue(MrjCatalog.qnnEntries("Mr-J-369/intorealismUltra_v11-SDXL-qnn2.28", tree, 73, 4).all { it.fit == MrjCatalog.Fit.NO })
+    }
+
+    /** ⚠ An 8s Gen 3 (v73, 4 MB) was handed `8gen2` SD 1.5, an 8 MB context its HTP refuses: `min` is its tier. */
+    @Test
+    fun vtcmPicksTheTierAsMuchAsArch() {
+        val tree = """[
+            {"type":"file","path":"hyperspire_v50_qnn2.28_8gen1.zip","size":1238260421},
+            {"type":"file","path":"hyperspire_v50_qnn2.28_8gen2.zip","size":1237168159},
+            {"type":"file","path":"hyperspire_v50_qnn2.28_min.zip","size":1244200929}
+        ]"""
+        val e = MrjCatalog.qnnEntries("Mr-J-369/HyperSpire-V5-SD1.5-qnn2.28", tree, 73, 4).single()
+        assertEquals("hyperspire_v50_qnn2.28_min.zip", e.file)
+        assertEquals("HyperSpire V5", e.label)
+        assertEquals("mrj_HyperSpire-V5-SD1.5-qnn2", e.id)  // the id it always had
+        // ⭐ Both 8sgen3 and 8gen3 present: a full-VTCM v75+ phone takes 8gen3, an 8s Gen 3 the 4 MB one.
+        val both = listOf("m_qnn2.51_8gen3.zip", "m_qnn2.51_8sgen3.zip")
+        assertEquals("m_qnn2.51_8gen3.zip", MrjCatalog.tierFile(both, 79, 8))
+        assertEquals("m_qnn2.51_8sgen3.zip", MrjCatalog.tierFile(both, 73, 4))
+        assertEquals("animagine-xl-3.1", MrjCatalog.modelStem("animagine-xl-3.1_qnn2.51_8sgen3.zip"))
+    }
+
+    /** ⭐ The 8s Gen 3 is tabled at 4 MB, so it gets the `8sgen3` tier before a measurement; a measurement still wins. */
+    @Test
+    fun theEightSGenThreeIsTabledAtFourMb() {
+        try {
+            org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "SOC_MODEL", "SM8635")
+            DeviceProbe.measuredForTest(null)
+            assertEquals(4, DeviceProbe.caps().vtcmMb)
+            assertEquals(73, DeviceProbe.caps().arch)
+        } finally {
+            org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "SOC_MODEL", "")
+        }
+    }
 }

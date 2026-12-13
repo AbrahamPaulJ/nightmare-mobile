@@ -62,7 +62,8 @@ object MrjCatalog {
 
     // ---- pure: names and listings into entries ------------------------------------------------------------------
 
-    private val MATURE = Regex("nsfw|xxx|lust|porn|hentai|nude|naked|f\\*\\*k|fuck|desire|temptation|velvet|badmilk|sex", RegexOption.IGNORE_CASE)
+    // ⚠ `bdsm`: `SDXL-Qualcomm`'s ApexBDSMxl (2026-12-14).
+    private val MATURE = Regex("nsfw|xxx|lust|porn|hentai|nude|naked|f\\*\\*k|fuck|desire|temptation|velvet|badmilk|sex|bdsm", RegexOption.IGNORE_CASE)
 
     fun isMature(name: String): Boolean = MATURE.containsMatchIn(name)
 
@@ -116,41 +117,85 @@ object MrjCatalog {
     }
 
     /**
-     * ⚠ Pure: the zip a QNN repo offers THIS chip, Local Dream's tiers: `8gen3` (SDXL, v75 and newer), `8gen2` (v73 and
-     * newer: faster there), `8gen1` (v69), `min` (anything else). Null when nothing fits.
+     * ⚠ Pure: the zip a QNN repo offers THIS chip, by what each tier's context binary needs (`docs/DEVICES.md` §3): `8gen3`
+     * (SDXL, v75, 8 MB VTCM), `8gen2` (v73, 8 MB), `8sgen3` (v73, **4 MB**: Mr.J's s-series builds, `htp_config_8sgen3`,
+     * read off his `SDXL-Qualcomm` zips 2026-12-14), `8gen1` (v69, 8 MB), `min` (v68, 2 MB: anything). A context runs on
+     * its arch and every newer one, and on any VTCM at least its own (an S25, v79 / 8 MB, rendered an `8sgen3` SDXL on
+     * 1.6.386), so the best tier this chip meets wins. Null when nothing fits.
+     * ⚠ VTCM decides as much as arch: an 8s Gen 3 (v73, 4 MB) was handed `8gen2` SD 1.5, which its HTP refuses
+     * (`Request feature vtcm size with value 8388608 unsupported`).
      */
-    fun tierFile(zips: List<String>, arch: Int): String? {
+    fun tierFile(zips: List<String>, arch: Int, vtcmMb: Int = 8): String? {
         fun pick(tag: String) = zips.filter { it.contains("_$tag", ignoreCase = true) }.maxOrNull()
         return when {
-            arch >= 75 && pick("8gen3") != null -> pick("8gen3")
-            arch >= 73 && pick("8gen2") != null -> pick("8gen2")
-            arch >= 69 && pick("8gen1") != null -> pick("8gen1")
+            arch >= 75 && vtcmMb >= 8 && pick("8gen3") != null -> pick("8gen3")
+            arch >= 73 && vtcmMb >= 8 && pick("8gen2") != null -> pick("8gen2")
+            arch >= 73 && vtcmMb >= 4 && pick("8sgen3") != null -> pick("8sgen3")
+            arch >= 69 && vtcmMb >= 8 && pick("8gen1") != null -> pick("8gen1")
             pick("min") != null -> pick("min")
             else -> null
         }
     }
 
+    /** The pick before 1.6.387 (arch only, no `8sgen3`): which model of a repo keeps the repo's id ([qnnEntries]). */
+    private fun legacyPick(zips: List<String>, arch: Int): String? {
+        fun pick(tag: String) = zips.filter { it.contains("_$tag", ignoreCase = true) }.maxOrNull()
+        return when {
+            arch >= 75 && pick("8gen3") != null -> pick("8gen3")
+            arch >= 73 && pick("8gen2") != null -> pick("8gen2")
+            arch >= 69 && pick("8gen1") != null -> pick("8gen1")
+            else -> pick("min")
+        } ?: zips.maxOrNull()
+    }
+
+    /** ⚠ Pure: a QNN zip's model name, without the SDK and the chip tier (`animagine-xl-3.1_qnn2.51_8sgen3.zip` → `animagine-xl-3.1`). */
+    fun modelStem(file: String): String =
+        file.substringAfterLast('/').substringBeforeLast('.')
+            .replace(Regex("[-_]qnn2\\.\\d+.*$", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("[-_](8s?gen\\d|min)$", RegexOption.IGNORE_CASE), "")
+
     /**
-     * ⚠ Pure: one QNN repo's tree into its entry for this chip, or null when it holds no zip. With no zip for this chip's
-     * tier it is still listed, [Fit.NO], offering its newest zip ("Fits this phone" hides it).
+     * ⚠ Pure: one QNN repo's tree into an entry per MODEL in it, for this chip. A repo is usually one model in several
+     * chip tiers, but `Mr-J-369/SDXL-Qualcomm` holds six models (one `8sgen3` zip each) and `intorealismUltra_v11-SDXL`
+     * two versions, so the zips are grouped by [modelStem]: until 1.6.387 such a repo showed as ONE model, its
+     * alphabetically last zip. With one model the entry is named after the repo, as before. With several, each is named
+     * after its files, except the one the old code picked, which keeps the repo's id so an install of it still reads as
+     * installed. A model with no zip for this chip is still listed, [Fit.NO], offering its newest zip ("Fits this phone"
+     * hides it).
      */
-    fun qnnEntry(repo: String, tree: String, arch: Int, created: Long = 0L): Entry? {
+    fun qnnEntries(repo: String, tree: String, arch: Int, vtcmMb: Int = 8, created: Long = 0L): List<Entry> {
         val a = JSONArray(tree)
         val files = (0 until a.length()).map { a.getJSONObject(it) }
             .filter { it.optString("type") == "file" && it.optString("path").endsWith(".zip", ignoreCase = true) }
-        val tier = tierFile(files.map { it.getString("path") }, arch)
-        val file = tier ?: files.map { it.getString("path") }.maxOrNull() ?: return null
-        val size = files.first { it.getString("path") == file }.optLong("size")
+        if (files.isEmpty()) return emptyList()
+        val paths = files.map { it.getString("path") }
         val name = repo.substringAfter('/')
-        val kind = when {
-            Regex("upscale|ultrasharp|esrgan|siax|faces", RegexOption.IGNORE_CASE).containsMatchIn(name) -> Kind.UPSCALER
-            Regex("sdxl|[-_]il\\b|[-_]il[-_]|illustrious|pony|8gen3", RegexOption.IGNORE_CASE).containsMatchIn(name + " " + file) -> Kind.SDXL
-            else -> Kind.SD15
-        }
-        val label = name.replace(Regex("[-_]?qnn2\\.\\d+.*$"), "").replace(Regex("[-_](Upscale|SD1\\.5|SDXL|IL)$"), "")
-            .replace('_', ' ').replace('-', ' ').replace(Regex("\\s+"), " ").trim()
-        return Entry(repo, file, size, kind, null, idOf(name), label, isMature(name), created, if (tier == null) Fit.NO else Fit.OK)
+        val groups = paths.groupBy { modelStem(it).lowercase() }
+        val legacy = legacyPick(paths, arch)
+        return groups.values.map { zips ->
+            val tier = tierFile(zips, arch, vtcmMb)
+            val file = tier ?: zips.max()
+            val size = files.first { it.getString("path") == file }.optLong("size")
+            val stem = modelStem(file)
+            val kind = when {
+                Regex("upscale|ultrasharp|esrgan|siax|faces", RegexOption.IGNORE_CASE).containsMatchIn(name) -> Kind.UPSCALER
+                Regex("sdxl|[-_]il\\b|[-_]il[-_]|illustrious|pony|8s?gen3", RegexOption.IGNORE_CASE).containsMatchIn(name + " " + file) -> Kind.SDXL
+                else -> Kind.SD15
+            }
+            val own = groups.size > 1
+            val label = (if (own) stem else name.replace(Regex("[-_]?qnn2\\.\\d+.*$"), ""))
+                .replace(Regex("[-_](Upscale|SD1\\.5|SDXL|IL)$"), "")
+                .replace('_', ' ').replace('-', ' ').replace(Regex("\\s+"), " ").trim()
+            // ⚠ [idOf] drops a file extension, so a stem goes in as a file name (`animagine-xl-3.1` keeps its `.1`). The
+            // repo name goes in bare, as it always has: the ids already installed (`mrj_HyperSpire-V5-SD1.5-qnn2`) stay.
+            val id = if (own && legacy !in zips) idOf("$stem.zip") else idOf(name)
+            Entry(repo, file, size, kind, null, id, label, isMature("$name $file"), created, if (tier == null) Fit.NO else Fit.OK)
+        }.sortedBy { it.label.lowercase() }
     }
+
+    /** ⚠ Pure: the first of [qnnEntries] (a one-model repo's only entry), or null when the repo holds no zip. */
+    fun qnnEntry(repo: String, tree: String, arch: Int, created: Long = 0L, vtcmMb: Int = 8): Entry? =
+        qnnEntries(repo, tree, arch, vtcmMb, created).firstOrNull()
 
     /**
      * ⚠ Pure: the later of an entry's own date and when a Refresh first saw it ([seen], by [Entry.key]), so a file he
@@ -209,6 +254,7 @@ object MrjCatalog {
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
         val known = caps?.known == true
         val arch = if (known) caps!!.arch else 79
+        val vtcm = if (known) caps!!.vtcmMb else 8
         fun seenOf(root: org.json.JSONObject): Map<String, Long>? = root.optJSONObject("seen")?.let { o ->
             o.keys().asSequence().associateWith { o.getLong(it) }
         }
@@ -216,7 +262,7 @@ object MrjCatalog {
             val out = ditEntries(root.getString("dit")).toMutableList()
             val q = root.getJSONObject("qnn")
             val created = root.optJSONObject("created")
-            for (repo in q.keys()) qnnEntry(repo, q.getString(repo), arch, epochOf(created?.optString(repo)))?.let { out += it }
+            for (repo in q.keys()) out += qnnEntries(repo, q.getString(repo), arch, vtcm, epochOf(created?.optString(repo)))
             return out
         }
         fun parse(text: String): List<Entry> {
