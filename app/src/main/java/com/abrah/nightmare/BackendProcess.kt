@@ -1215,9 +1215,11 @@ object BackendProcess {
                         putAll(readDitEnvOverride(context))
                         // ⭐ Last, so a Diagnose leg wins over everything above ([BlankDiagnosis]).
                         putAll(diagnosticEnv - BlankDiagnosis.OPFILTER_ADD)
-                        val dsp = listOf(
+                        // ⭐ GitHub #104: the HexAnima skel's folder first on the route. ⚠ FastRPC reads DSP_LIBRARY_PATH before
+                        // ADSP_LIBRARY_PATH, and the runners inherit it: without it `mega_open` failed 0x80000406 (S25, 1.6.372).
+                        val dsp = (listOfNotNull(hexTiles?.let { HexAnima.skelDir(context, if (HexAnima.wantsMossSpec(spec)) "moss" else "anima", DeviceProbe.caps()).absolutePath }) + listOf(
                             runtime.absolutePath, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/dsp",
-                        ).joinToString(";")
+                        )).joinToString(";")
                         put("ADSP_LIBRARY_PATH", dsp)
                         put("DSP_LIBRARY_PATH", dsp)
                     }

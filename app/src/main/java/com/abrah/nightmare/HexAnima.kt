@@ -275,6 +275,7 @@ object HexAnima {
             put("ANIMAD_BIN", File(dir(context), "bin").absolutePath)
             put("ANIMAD_LINKER", LINKER)
             put("ANIMAD_NOMLOCK", "1")
+            put("ANIMAD_ECHO", "1")
             put("ANIMA_NOPREVIEW", "1")
             put("MEGA_STREAM", "1")
             put("MEGA_LORA_CACHE", File(work, "lcache").absolutePath)

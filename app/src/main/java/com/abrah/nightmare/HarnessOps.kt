@@ -1620,6 +1620,12 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val a = arg?.trim().orEmpty()
         when {
             a == "force_on" || a == "force_off" -> { Prefs.hexAnimaForce = a == "force_on"; BackendProcess.stop() }
+            // ⭐ The runners' own logs, which live in the app's private cache: `--es arg log`.
+            a == "log" -> for (d in listOf("hexanima", "hexanima-moss")) {
+                java.io.File(ctx.cacheDir, d).listFiles().orEmpty().filter { it.name.endsWith(".log") }.forEach { f ->
+                    f.readLines().takeLast(40).forEach { say("${f.name}: $it") }
+                }
+            }
             a.startsWith("sideload") -> {
                 val f = java.io.File(ctx.getExternalFilesDir(null), a.substringAfter(':', "hexanima-test.zip").ifBlank { "hexanima-test.zip" })
                 val tae = java.io.File(ctx.getExternalFilesDir(null), HexAnima.TAEW21.file)
