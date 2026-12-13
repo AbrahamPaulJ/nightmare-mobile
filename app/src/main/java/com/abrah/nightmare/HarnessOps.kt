@@ -1620,6 +1620,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val a = arg?.trim().orEmpty()
         when {
             a == "force_on" || a == "force_off" -> { Prefs.hexAnimaForce = a == "force_on"; BackendProcess.stop() }
+            // ⭐ Anima's decoder on the CPU or the NPU (`dit/112`) on the route, for an A/B: `--es arg vae_cpu|vae_npu`.
+            a == "vae_cpu" || a == "vae_npu" -> { HexAnima.animaVaeOff = a == "vae_cpu"; BackendProcess.stop() }
             // ⭐ The runners' own logs, which live in the app's private cache: `--es arg log`.
             a == "log" -> HexAnima.runnerLogs(ctx).forEach { say(it) }
             a.startsWith("sideload") -> {
@@ -1637,7 +1639,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         }
         say(
             "hexanima: switch=${Prefs.v69Npu} force=${Prefs.hexAnimaForce} chip=${HexAnima.chip(DeviceProbe.caps())} " +
-                "installed=${HexAnima.isInstalled(ctx)} tae=${HexAnima.taeFile(ctx).length()} launched=${BackendProcess.launchedHexAnima}",
+                "installed=${HexAnima.isInstalled(ctx)} tae=${HexAnima.taeFile(ctx).length()} launched=${BackendProcess.launchedHexAnima} " +
+                "vae=${HexAnima.animaVae(ctx)?.name ?: "none"}${if (HexAnima.animaVaeOff) " (off)" else ""}",
         )
     }
 

@@ -190,9 +190,10 @@ Any run that takes longer than 10 seconds also shows a progress bar in the notif
 
 Only on the 8 Gen 1 and 8+ Gen 1, and on by default. Our own NPU engine hangs there, so Anima (Turbo 1.1, 2.9B,
 imports, with LoRAs) and MOSS-Image SFT run on the NPU through [HexAnima](https://github.com/ayanoby/hexanima)'s
-own kernels instead, a 24 MB download the first time (MOSS adds its 89 MB decoder). Each model is converted once on the
-phone: Anima in about 20 seconds; MOSS in a few minutes, after which its original files are removed to save 8.6 GB
-(MOSS then runs only with this switch on; downloading it again brings the originals back). MOSS on this route has no
+own kernels instead, a 40 MB download the first time (MOSS adds its 89 MB decoder). Pictures are decoded on the NPU too,
+HexAnima's way, with the CPU as the fallback. Each model is converted once on the phone: Anima in about 20 seconds; MOSS
+in a few minutes, into a 12 GB copy kept beside its original files. With the switch on, MOSS-Image SFT can be downloaded
+on these phones (it is otherwise for the 8 Gen 3 and newer). MOSS on this route has no
 negative prompt or CFG and takes one LoRA. If a render fails, the app turns the switch off, says so, and the next Run
 uses the GPU or CPU. Being tested on these phones.
 

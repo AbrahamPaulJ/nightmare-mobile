@@ -450,7 +450,7 @@ object Prefs {
 
     /** ⚠ [KEY_V69_NPU] held in memory, as [ditGpu]. */
     @Volatile var v69Npu: Boolean = true
-        private set
+        @androidx.annotation.VisibleForTesting internal set
 
     /** ⚠ Test only (the harness's `hexanima_force`): the route on a chip HexAnima does not list, e.g. the S25's v73+ drain. */
     @Volatile var hexAnimaForce: Boolean = false

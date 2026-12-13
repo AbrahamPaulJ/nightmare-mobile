@@ -983,6 +983,9 @@ object BackendProcess {
                         HexAnima.install(context)
                         if (HexAnima.wantsMossSpec(spec)) HexAnima.prepareMoss(context, model) { Log.i(TAG, "mossconv: $it") }
                         else HexAnima.prepareAnima(context, model) { Log.i(TAG, "animaconv: $it") }
+                            .also { HexAnima.ensureAnimaVae(context) }
+                    } catch (e: HexAnima.NoRoom) {
+                        return@withContext Start.Failed(e.message ?: "not enough storage")
                     } catch (e: Exception) {
                         Prefs.setLowRam(context, Prefs.KEY_V69_NPU, false)
                         return@withContext Start.Failed(
@@ -1518,8 +1521,9 @@ object BackendProcess {
         launchAfterAbnormalEnd = false
         abnormalEndPending = false
         val ctx = appContext ?: return
-        // ⭐ GitHub #104: MOSS's first good render on the HexAnima route frees its originals ([HexAnima.slimMoss]).
-        if (launchedHexAnima && launchedDitModel == HexAnima.MOSS_ID) {
+        // ⭐ GitHub #104: MOSS's first good render on the HexAnima route frees its originals ([HexAnima.slimMoss]), only
+        // once [HexAnima.SLIM_MOSS] is on: OFF until a tester confirms a clean MOSS picture (the user, 2026-12-13).
+        if (HexAnima.SLIM_MOSS && launchedHexAnima && launchedDitModel == HexAnima.MOSS_ID) {
             val dir = ModelCatalog.byId(HexAnima.MOSS_ID)?.dir(ctx)
             if (dir != null) Thread { runCatching { HexAnima.slimMoss(dir) }.onFailure { Log.w(TAG, "slimMoss: ${it.message}") } }.start()
         }

@@ -103,6 +103,60 @@ object HexAnima {
 
     fun mossVae(context: Context): File = File(dir(context), MOSS_VAE.file)
 
+    /**
+     * ⭐ Round 2 (the user, 2026-12-13): Anima's decoder on the NPU like HexAnima's own, their static TAEHV (`taew2_1`, one
+     * 64x96 latent = 512x768 px) as an fp16 QNN context from `hexanima-vae.yml` (job anima), run by `vaerun` through engine
+     * `dit/112`, other sizes in blended tiles. On the tester's 8 Gen 1 the CPU decode was 32 s of a 60 s picture. Any
+     * failure and the engine decodes on the CPU as before. v69 for the route; v79 only for the S25's tests (`force_on`).
+     */
+    val ANIMA_VAE = DitGpu.Tae(
+        "anima_vae_v69.bin",
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/anima_vae_v69.bin",
+        16_432_720L,
+    )
+    val ANIMA_VAE_V79 = DitGpu.Tae(
+        "anima_vae_v79.bin",
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/anima_vae_v79.bin",
+        16_862_800L,
+    )
+
+    /** ⚠ Test only (the harness's `hexanima vae_cpu`): Anima decodes on the CPU on the route, for an A/B. */
+    @Volatile var animaVaeOff: Boolean = false
+
+    /** The decoder context this chip runs, or null (no context for its arch: the CPU decodes). */
+    fun animaVaeFor(caps: DeviceProbe.Caps): DitGpu.Tae? = when {
+        chip(caps) -> ANIMA_VAE
+        caps.known && caps.arch == 79 -> ANIMA_VAE_V79
+        else -> null
+    }
+
+    fun animaVae(context: Context, caps: DeviceProbe.Caps = DeviceProbe.caps()): File? =
+        animaVaeFor(caps)?.let { t -> File(dir(context), t.file).takeIf { it.length() == t.bytes } }
+
+    /**
+     * ⭐ Fetches this chip's Anima decoder context (16 MB) once, best effort: a failure is logged and the CPU decodes, the
+     * route stays on. Apart from [install] so a phone that installed the route before Round 2 gets it too. ⚠ Blocking.
+     */
+    fun ensureAnimaVae(context: Context, caps: DeviceProbe.Caps = DeviceProbe.caps()) {
+        val t = animaVaeFor(caps) ?: return
+        val dest = File(dir(context), t.file)
+        if (dest.length() == t.bytes) return
+        runCatching {
+            val part = File(dest.path + ".part")
+            UpscalerCatalog.download(Prefs.apply(t.url), part, t.bytes, {}, { false })
+            if (part.length() != t.bytes || !part.renameTo(dest)) {
+                part.delete()
+                throw IOException("${t.file}: download incomplete")
+            }
+        }.onFailure { Log.w(TAG, "anima decoder context: ${it.message}; the CPU decodes") }
+    }
+
+    /**
+     * ⚠ OFF (the user, 2026-12-13, Round 2): MOSS's originals are NOT replaced after the first render on the route; both
+     * copies stay until a tester confirms a clean MOSS picture on a real 8 Gen 1. Turn on then, and [slimMoss] runs.
+     */
+    const val SLIM_MOSS = false
+
     /** ⭐ Set once the MOSS originals were replaced by header stubs ([slimMoss]): the model runs on the route only. */
     fun mossSlimmed(model: File): Boolean = File(model, "$MOSS_PACK/.originals-removed").isFile
 
@@ -128,6 +182,12 @@ object HexAnima {
         Log.i(TAG, "${model.name}: originals replaced by header stubs, the pack is the model now")
     }
 
+    /** `mossconv`'s output, 12.2 GB (measured on the S25), the decoder context, and 0.5 GB to spare. */
+    const val MOSS_PACK_ROOM = 12_800_000_000L
+
+    /** ⭐ Not enough storage for the route's own files: said, and the switch stays on ([BackendProcess]). */
+    class NoRoom(message: String) : IOException(message)
+
     fun mossPack(model: File): File? = File(model, MOSS_PACK).takeIf { File(it, "mossconv.ok").isFile }
 
     /**
@@ -136,6 +196,12 @@ object HexAnima {
      */
     fun prepareMoss(context: Context, model: File, onLine: (String) -> Unit = {}): File {
         mossPack(model)?.let { return it }
+        // ⚠ Round 2: the originals stay (the user's rule), so the pack needs its own room: said before minutes of work.
+        val free = runCatching { android.os.StatFs(model.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
+        if (free < MOSS_PACK_ROOM) throw NoRoom(
+            "MOSS on the 8 Gen 1 NPU first makes a 12.2 GB copy of the model: free %.1f GB more and press Run again"
+                .format(java.util.Locale.ROOT, (MOSS_PACK_ROOM - free) / 1e9),
+        )
         for (f in MOSS_EXTRA + MOSS_VAE) {
             val dest = if (f === MOSS_VAE) mossVae(context) else File(model, f.file)
             if (dest.length() == f.bytes) continue
@@ -309,6 +375,13 @@ object HexAnima {
             put("MEGA_LORA_CACHE", File(work, "lcache").absolutePath)
             put("NM_DIT_BACKEND", BlankDiagnosis.CPU_ALL)
             taeFile(context).takeIf { it.length() == TAEW21.bytes }?.let { put("NM_DIT_TAESD", it.absolutePath) }
+            // ⭐ The decoder on the NPU (`dit/112`): the context, `vaerun`, and the QNN runtime this phone already has.
+            // An engine without 112 ignores these and decodes on the CPU.
+            animaVae(context, caps)?.takeIf { !animaVaeOff && bin(context, "vaerun").isFile }?.let {
+                put("NM_ANIMA_VAERUN", bin(context, "vaerun").absolutePath)
+                put("NM_ANIMA_VAE_CTX", it.absolutePath)
+                put("NM_ANIMA_QNN_DIR", BackendProcess.runtimeDir(context).absolutePath)
+            }
         }
     }
 

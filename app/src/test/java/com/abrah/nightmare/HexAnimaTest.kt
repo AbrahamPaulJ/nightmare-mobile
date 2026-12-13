@@ -43,6 +43,50 @@ class HexAnimaTest {
         assertFalse(HexAnima.wants(anima, caps("SM8750", 79)))
     }
 
+    /**
+     * ⭐ Round 2 (a tester's 8 Gen 1, 2026-12-13): the route counts as the NPU everywhere "CPU only" is decided, the run
+     * log's warning and the card's badge; with the switch off they say CPU again.
+     */
+    @Test
+    fun theRouteIsTheNpuNotTheCpu() {
+        val anima = ModelCatalog.byId("anima_turbo_1_1")!!
+        val gen1 = caps("SM8450", 69)
+        try {
+            assertFalse("no 'its NPU cannot run this model'", SdSampler.FLUX2.ditAllOnCpu(anima, gen1))
+            assertEquals("NPU", com.abrah.nightmare.ui.routeOf(anima, gen1))
+            Prefs.v69Npu = false
+            assertEquals("CPU", com.abrah.nightmare.ui.routeOf(anima, gen1))
+        } finally {
+            Prefs.v69Npu = true
+        }
+    }
+
+    /** ⭐ Round 2: MOSS-Image SFT is offered on an 8 Gen 1 while the route is on (it was dimmed: "cannot download it"). */
+    @Test
+    fun mossSftIsOfferedOnTheRouteOnly() {
+        val moss = ModelCatalog.byId(HexAnima.MOSS_ID)!!
+        val gen1 = caps("SM8450", 69)
+        try {
+            assertTrue(moss.buildFor(gen1) != null)
+            assertNull("the 4-step entry has no pack", ModelCatalog.byId("moss_image_4step")!!.buildFor(gen1))
+            assertNull("the 7+ Gen 2 is not HexAnima's", moss.buildFor(caps("SM7475", 69)))
+            Prefs.v69Npu = false
+            assertNull("switch off: no route, no MOSS", moss.buildFor(gen1))
+        } finally {
+            Prefs.v69Npu = true
+        }
+        assertFalse("the originals stay until a tester confirms a clean picture (the user)", HexAnima.SLIM_MOSS)
+    }
+
+    /** ⭐ Round 2: Anima's NPU decoder context per chip: v69 for the route, v79 only for the S25's tests, else the CPU. */
+    @Test
+    fun theDecoderContextFollowsTheChip() {
+        assertEquals(HexAnima.ANIMA_VAE, HexAnima.animaVaeFor(caps("SM8450", 69)))
+        assertEquals(HexAnima.ANIMA_VAE, HexAnima.animaVaeFor(caps("SM8475", 69)))
+        assertEquals(HexAnima.ANIMA_VAE_V79, HexAnima.animaVaeFor(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750")))
+        assertNull(HexAnima.animaVaeFor(DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = true, soc = "SM8550")))
+    }
+
     @Test
     fun theHarnessForceIsHowTheS25TestsIt() {
         Prefs.hexAnimaForce = true

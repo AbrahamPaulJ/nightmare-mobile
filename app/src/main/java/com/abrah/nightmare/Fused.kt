@@ -1316,6 +1316,10 @@ class SdSampler(
         }
         // ⭐ LIST item 33 (a tester waited 96 min for 18 steps of FLUX.3 Klein at 1024²): the whole DiT on the CPU, said
         // before the wait, not after it.
+        ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.takeIf { HexAnima.wants(it) }?.let { spec ->
+            ctx.say(ctx.text(R.string.run_dit_hexanima,
+                "%1\$s runs on this phone's NPU through HexAnima's 8 Gen 1 kernels.", spec.label))
+        }
         ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.takeIf { ditAllOnCpu(it, DeviceProbe.caps()) }?.let { spec ->
             ctx.warn(ctx.text(R.string.run_dit_all_cpu,
                 "This phone runs %1\$s on its CPU: its NPU cannot run this model and the GPU route does not take it. Each step can take minutes, a large picture over an hour (a tester's 18 steps at 1024x1024 took 96 min). A smaller canvas or fewer steps finish sooner.",
@@ -1344,7 +1348,9 @@ class SdSampler(
      * (`NM_DIT_BACKEND` = `CPU_ALL`), said for the run log.
      */
     internal fun ditAllOnCpu(spec: ModelSpec, caps: DeviceProbe.Caps): Boolean {
-        if (!spec.isDit) return false
+        // ⭐ GitHub #104 Round 2: on the HexAnima route the engine's backend reads "CPU" while `animad` runs the DiT on the
+        // NPU; a tester's 8 Gen 1 was told "its NPU cannot run this model" over a 3 s step. [HexAnima.wants] decides.
+        if (!spec.isDit || HexAnima.wants(spec, caps)) return false
         val gpu = DitGpu.runs(spec, caps)
         return (BackendProcess.ditOnCpu(caps) && !(gpu && !DitGpu.failed)) || (gpu && DitGpu.failed)
     }
