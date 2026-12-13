@@ -1,0 +1,31 @@
+diff --git a/src/adapter.h b/src/adapter.h
+index 8a47ee7..f66232b 100644
+--- a/src/adapter.h
++++ b/src/adapter.h
+@@ -38,6 +38,7 @@
+ // summed in one backend graph, the sum quantized back to the GGUF type on
+ // the host, rows split across threads.
+ 
++#include "backend.h"
+ #include "ggml-alloc.h"
+ #include "ggml-backend.h"
+ #include "ggml.h"
+@@ -495,6 +496,18 @@ static bool adapter_merge_tensor(WeightCtx *                      wctx,
+ // Sums every term into the staged copy of its GGUF tensor, between the GGUF
+ // loads of a model and its wctx_alloc
+ static bool adapter_apply(WeightCtx * wctx, const GGUFModel & gf, ggml_backend_t backend, const AdapterTerms & terms) {
++    // Nightmare patch 003: sum the terms on the CPU when the model's backend is not the CPU. ggml-hexagon cannot run
++    // the merge graph (GGML_ASSERT(htp_kparams_solve) on HTP0, acestep.cpp's same merge), and a merge is a one-off.
++    ggml_backend_dev_t dev = backend ? ggml_backend_get_device(backend) : NULL;
++    if (terms.size() > 0 && dev && ggml_backend_dev_type(dev) != GGML_BACKEND_DEVICE_TYPE_CPU) {
++        ggml_backend_t cpu = cpu_backend_new(backend_cpu_n_threads());
++        if (cpu) {
++            fprintf(stderr, "[Adapter] Merging on the CPU (the model runs on %s)\n", ggml_backend_dev_name(dev));
++            bool ok = adapter_apply(wctx, gf, cpu, terms);
++            ggml_backend_free(cpu);
++            return ok;
++        }
++    }
+     std::unordered_map<const void *, size_t> staged;
+     for (size_t i = 0; i < wctx->pending.size(); i++) {
+         staged[wctx->pending[i].src] = i;
