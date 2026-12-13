@@ -146,9 +146,10 @@ jobs:
           . ~/venv/bin/activate
           bash engines/hexanima/build_vae_context.sh "$QAIRT_ROOT" "$RUNNER_TEMP/vae" "$RUNNER_TEMP/ctx" "$TILE"
 
-      # The fp16 DLC on the SDK's x86 CPU backend against the fp32 torch output of the same z: proves the converted graph
-      # (layout, GroupNorm, attention) before any phone. The HTP context itself cannot run on an x86 runner.
-      - name: Check the DLC against torch on the CPU backend
+      # An fp32 DLC of the same ONNX on the SDK's x86 CPU backend against the fp32 torch output of the same z: proves the
+      # converted graph (layout, GroupNorm, attention) before any phone. (The fp16 DLC is rejected by the CPU backend, run
+      # 49069602825: "OpConfig validation failed for Transpose".) The HTP context itself cannot run on an x86 runner.
+      - name: Check the converted graph against torch on the CPU backend
         continue-on-error: true
         timeout-minutes: 25
         run: |
@@ -157,9 +158,10 @@ jobs:
           set +u; source "$QAIRT_ROOT/bin/envsetup.sh" >/dev/null; set -u
           cd "$RUNNER_TEMP/ctx"
           N=$(ls vae_*.dlc | head -1 | sed 's/\.dlc$//')
+          qairt-converter --onnx_no_simplification --input_network "$N.onnx" --output_path "${N}_fp32.dlc"
           echo "$PWD/$N.onnx.z.bin" > inputs.txt
           LIB=$QAIRT_ROOT/lib/x86_64-linux-clang
-          qnn-net-run --backend "$LIB/libQnnCpu.so" --model "$LIB/libQnnModelDlc.so" --dlc_path "$N.dlc" \
+          qnn-net-run --backend "$LIB/libQnnCpu.so" --model "$LIB/libQnnModelDlc.so" --dlc_path "${N}_fp32.dlc" \
             --input_list inputs.txt --output_dir cpu_out --log_level warn
           find cpu_out -type f | head
           python -I "$GITHUB_WORKSPACE/engines/hexanima/compare_raw.py" "$(find cpu_out -name '*.raw' | head -1)" "$N.onnx.ref.bin"
