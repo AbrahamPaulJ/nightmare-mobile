@@ -92,4 +92,5 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 
 ## Translations
 
+- **Japanese**: [BlackCatLove2222](https://github.com/BlackCatLove2222) (PR #138).
 - **Korean**: [hyoe00-svg](https://github.com/hyoe00-svg) (PR #181).
