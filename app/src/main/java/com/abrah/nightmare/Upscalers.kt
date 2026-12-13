@@ -51,9 +51,15 @@ data class UpscalerBuild(
     /** The HTP arch this context needs. A lower-arch device cannot load it. */
     val minArch: Int,
     val minVtcmMb: Int,
+    /** ⭐ A hosted file ([UpscalerCatalog.HOSTED]) fetched from here instead of `xororz/upscaler`'s pattern. */
+    val url: String? = null,
+    /** ⭐ Checked after the download when set: a hosted file is pinned by content, not only by size. */
+    val sha256: String? = null,
+    /** ⭐ An ESRGAN the DiT engine runs (ggml, CPU/GPU): no HTP arch or VTCM gate. */
+    val anyChip: Boolean = false,
 ) {
     fun runsOn(caps: DeviceProbe.Caps): Boolean =
-        caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb
+        anyChip || (caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb)
 }
 
 /**
@@ -76,6 +82,13 @@ data class UpscalerSpec(
      * (`upscaler.pth` / `upscaler.safetensors`, GitHub S#7774; backend 054 picks the route by this extension).
      */
     val fileName: String = UpscalerCatalog.FILE_NAME,
+    /**
+     * ⭐ The upscale buttons this upscaler may stand behind ([UpscaleSlot], GitHub #189): Settings lists it under
+     * each. An import fits both: nothing says what it was trained on.
+     */
+    val slots: Set<UpscaleSlot> = UpscaleSlot.entries.toSet(),
+    /** ⭐ The model's own name where [label] is a button's ("Realistic 4x"): what Settings lists it as. */
+    val model: String? = null,
 ) {
     /** ⭐ An imported ESRGAN, run by the DiT engine rather than QNN ([UpscalerCatalog.GGML_FILES]). */
     val ggml: Boolean get() = fileName != UpscalerCatalog.FILE_NAME
@@ -122,6 +135,9 @@ object UpscalerCatalog {
 
     const val BASE_URL = "https://huggingface.co/xororz/upscaler/resolve/main/"
 
+    /** ⭐ Our mirror of the ESRGANs in [ALL] that `xororz/upscaler` does not carry, at a pinned commit (#189). */
+    const val HOSTED = "https://huggingface.co/AbrahamPJ/nightmare-upscalers/resolve/005ba26d5c793113a3ae68000959ea82e2bfcc00/"
+
     /**
      * ⚠⚠ The SAME three tiers the checkpoints use, deliberately.
      *
@@ -156,6 +172,8 @@ object UpscalerCatalog {
             ),
             labelRes = R.string.upscaler_anime_label,
             aboutRes = R.string.upscaler_anime_about,
+            slots = setOf(UpscaleSlot.ANIME),
+            model = "RealESRGAN x4plus anime 6B",
         ),
         UpscalerSpec(
             id = "upscaler_realistic",
@@ -169,6 +187,45 @@ object UpscalerCatalog {
             ),
             labelRes = R.string.upscaler_realistic_label,
             aboutRes = R.string.upscaler_realistic_about,
+            slots = setOf(UpscaleSlot.REALISTIC),
+            model = "4x UltraSharp V2 Lite",
+        ),
+        // ⭐⭐ GitHub #189: two full ESRGANs (RRDB 23 blocks) that keep grain and texture, where the built-ins are
+        // denoising Lite/compact nets. Files unchanged on our HF ([HOSTED]), pinned by the SHA-256 OpenModelDB
+        // publishes; CC BY-NC-SA 4.0, credited in `guide/pages/credits.md` and NOTICE. Run by the DiT engine
+        // (`.pth`, backend 054), the route an imported ESRGAN takes.
+        UpscalerSpec(
+            id = "upscaler_remacri",
+            label = "Remacri 4x",
+            about = "4x-Remacri by foolhardy: keeps film grain, skin and fabric texture. A full ESRGAN.",
+            remoteDir = "",
+            builds = listOf(
+                UpscalerBuild(
+                    "ESRGAN", 67_025_055L, 0, 0, url = HOSTED + "4x_foolhardy_Remacri.pth",
+                    sha256 = "e1a73bd89c2da1ae494774746398689048b5a892bd9653e146713f9df8bca86a", anyChip = true,
+                ),
+            ),
+            labelRes = R.string.upscaler_remacri_label,
+            aboutRes = R.string.upscaler_remacri_about,
+            fileName = "upscaler.pth",
+            slots = setOf(UpscaleSlot.REALISTIC),
+        ),
+        UpscalerSpec(
+            id = "upscaler_ultrasharp",
+            label = "UltraSharp 4x",
+            about = "4x-UltraSharp by Kim2091, the full model: lots of detail, keeps texture. Photos and art.",
+            remoteDir = "",
+            builds = listOf(
+                UpscalerBuild(
+                    "ESRGAN", 66_961_958L, 0, 0, url = HOSTED + "4x-UltraSharp.pth",
+                    sha256 = "a5812231fc936b42af08a5edba784195495d303d5b3248c24489ef0c4021fe01", anyChip = true,
+                ),
+            ),
+            labelRes = R.string.upscaler_ultrasharp_label,
+            aboutRes = R.string.upscaler_ultrasharp_about,
+            fileName = "upscaler.pth",
+            // ⭐ Its author: "Any, it's universal".
+            slots = setOf(UpscaleSlot.REALISTIC, UpscaleSlot.ANIME),
         ),
     )
 
@@ -326,9 +383,9 @@ object UpscalerCatalog {
         isCancelled: () -> Boolean = { false },
     ) {
         val dir = spec.ownDir(context).apply { mkdirs() }
-        val dest = spec.file(context)
-        val part = File(dir, "${FILE_NAME}.part")
-        val url = "$BASE_URL${spec.remoteDir}/upscaler_${build.tier}.bin"
+        val dest = File(dir, spec.fileName)
+        val part = File(dir, "${spec.fileName}.part")
+        val url = build.url ?: "$BASE_URL${spec.remoteDir}/upscaler_${build.tier}.bin"
 
         download(url, part, build.bytes, onProgress, isCancelled)
 
@@ -343,9 +400,31 @@ object UpscalerCatalog {
                 "${spec.label}: downloaded $got bytes, expected ${build.bytes} from $url"
             )
         }
+        build.sha256?.let { want ->
+            val got = sha256(part)
+            if (got != want) {
+                part.delete()
+                throw IOException("${spec.label}: sha256 is $got, expected $want from $url. The download is corrupt")
+            }
+        }
         if (dest.exists()) dest.delete()
         if (!part.renameTo(dest)) throw IOException("could not finish writing ${dest.name}")
         Log.i(TAG, "installed ${spec.id} tier ${build.tier} (${dest.length()} bytes)")
+        // ⭐ An ESRGAN runs on the DiT engine (backend 054): a phone with no DiT model has none yet (the import's rule).
+        if (spec.ggml && !DitEngine.isInstalled(context)) DitEngine.install(context, onProgress, isCancelled)
+    }
+
+    private fun sha256(f: File): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { input ->
+            val buf = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** ⚠ The whole directory, `.part` leftovers included. */
@@ -444,4 +523,89 @@ object UpscalerCatalog {
         }
         onProgress(ModelInstaller.Progress("downloading", done, total))
     }
+}
+
+/**
+ * ⭐⭐ **The two upscale buttons** (GitHub #189, the user 2026-12-14): every picker shows exactly these, and Settings
+ * chooses the model behind each ([UpscalerChoice]).
+ *
+ * ⚠ Each one's [id] IS its built-in upscaler's id, on purpose: every flow, node and API call saved before #189 names
+ * `upscaler_realistic` / `upscaler_anime`, and they all follow the setting with no migration. The built-in is also
+ * the default behind its button, so a person who never opens Settings sees nothing change.
+ */
+enum class UpscaleSlot(val id: String) {
+    // ⚠ Catalogue order ([UpscalerCatalog.ALL]): [UpscalerChoice.auto] keeps the pre-#189 "first installed" rule.
+    ANIME("upscaler_anime"),
+    REALISTIC("upscaler_realistic"),
+    ;
+
+    companion object {
+        fun of(id: String?): UpscaleSlot? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/**
+ * ⭐⭐⭐ **What an upscaler id runs as: the ONE function** (#189's sibling rule). The picker's two buttons, the
+ * upscale node, the Output's Upscale, Use, flows, the API and Hires fix / Enlarge all reach the weights through
+ * [resolve] (via [UpscaleNode.upscaleTo]) or [auto], so the Settings choice holds everywhere.
+ *
+ * - A button id ([UpscaleSlot]) runs the model Settings chose for it, if installed; else its built-in.
+ * - Any other id (an import, Remacri named by Use) runs as itself.
+ */
+object UpscalerChoice {
+
+    /**
+     * ⭐ The id Settings chose for [slot]: the built-in (the slot's own id) until changed. ⚠ Read from [Prefs], a
+     * plain cache, so a widgets getter with no Context can ask it too.
+     */
+    fun chosen(slot: UpscaleSlot): String = Prefs.upscalerFor(slot) ?: slot.id
+
+    /** ⭐ What Settings lists under [slot]: every known upscaler that fits it, installed or downloadable, built-in first. */
+    fun options(slot: UpscaleSlot): List<UpscalerSpec> = UpscalerCatalog.allSpecs().filter { slot in it.slots }
+
+    /** ⭐ The model the button wants, installed or not: what its picker row shows and offers to download. */
+    fun wanted(slot: UpscaleSlot): UpscalerSpec =
+        UpscalerCatalog.byId(chosen(slot))?.takeIf { slot in it.slots } ?: builtIn(slot)
+
+    fun builtIn(slot: UpscaleSlot): UpscalerSpec = UpscalerCatalog.ALL.first { it.id == slot.id }
+
+    /**
+     * ⭐⭐⭐ The spec [id] runs as. A button: its [wanted] model when installed, else the built-in (a chosen model
+     * deleted, never downloaded or an import gone falls back, rather than failing a flow that worked yesterday).
+     * Null only for an id nothing knows.
+     */
+    fun resolve(context: Context, id: String): UpscalerSpec? {
+        val slot = UpscaleSlot.of(id) ?: return UpscalerCatalog.byId(id)
+        return wanted(slot).takeIf { it.installed(context) } ?: builtIn(slot)
+    }
+
+    /**
+     * ⭐ The download to offer when [id] would run nothing installed: a button's [wanted] model (the person chose it),
+     * or the named upscaler. Null when something installed runs ([resolve]'s fallback included).
+     */
+    fun missing(context: Context, id: String): UpscalerSpec? {
+        val slot = UpscaleSlot.of(id) ?: return UpscalerCatalog.byId(id)?.takeIf { !it.installed(context) }
+        if (resolve(context, id)?.installed(context) == true) return null
+        return wanted(slot)
+    }
+
+    /** ⭐ [resolve] with no disk access, for a widgets getter: by [UpscalerCatalog.installedIds]. */
+    private fun resolveCached(slot: UpscaleSlot): String =
+        chosen(slot).takeIf { it in UpscalerCatalog.installedIds && UpscalerCatalog.byId(it)?.let { s -> slot in s.slots } == true }
+            ?: slot.id
+
+    /**
+     * ⭐⭐ The upscaler Hires fix and Enlarge run, and a new node's default: the first BUTTON whose model is installed
+     * (catalogue order, so pre-#189 "first installed" is unchanged at the defaults), then any installed upscaler
+     * (someone with only an import), else null. Returns the button's id, so the run still goes through [resolve].
+     */
+    fun auto(): String? =
+        UpscaleSlot.entries.firstOrNull { resolveCached(it) in UpscalerCatalog.installedIds }?.id
+            ?: UpscalerCatalog.installedIds.firstOrNull()
+
+    /** ⭐ The node widgets' default: [auto], else the first button (a fresh install; the run names the download). */
+    fun nodeDefault(): String = auto() ?: UpscaleSlot.entries.first().id
+
+    /** ⭐ The node widgets' options: the two buttons, as every picker offers them. */
+    val nodeOptions: List<String> get() = UpscaleSlot.entries.map { it.id }
 }

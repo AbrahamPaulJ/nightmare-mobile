@@ -799,7 +799,7 @@
     <string name="hint_mask_feather">soften the mask edge</string>
     <string name="hint_only_masked_full">Generate over a crop around the mask: more detail where you painted, and the rest of the picture keeps its full resolution. Ignored when the mask covers most of the picture.</string>
     <string name="hint_stitch_full">Off: the result is the frame you chose. On: it is pasted back into the whole original photo, at the photo\'s own size.</string>
-    <string name="hint_upscaler">which upscaler weights to use. Install them under Models</string>
+    <string name="hint_upscaler">Realistic or Anime. The model behind each is chosen in Settings, Models</string>
     <string name="hint_tap_select">tap an object in the mask editor to select it, instead of painting it by hand</string>
     <string name="hint_pick_select">mask clothes, face, hair, shoes or a bag automatically, on every new photo, instead of painting it by hand</string>
     <string name="hint_auto_crop_inpaint">fit the whole photo, padded where it does not fill the frame. No crop window</string>
@@ -1011,6 +1011,17 @@
     <string name="upscaler_anime_about">RealESRGAN x4plus anime 6B: for illustration and anime. Flattens skin and fabric texture on a photo.</string>
     <string name="upscaler_realistic_label">Realistic 4x</string>
     <string name="upscaler_realistic_about">4x UltraSharp V2 Lite: for photos and realistic renders.</string>
+    <string name="upscaler_remacri_label">Remacri 4x</string>
+    <string name="upscaler_remacri_about">4x-Remacri by foolhardy: keeps film grain, skin and fabric texture. A full ESRGAN.</string>
+    <string name="upscaler_ultrasharp_label">UltraSharp 4x</string>
+    <string name="upscaler_ultrasharp_about">4x-UltraSharp by Kim2091, the full model: lots of detail, keeps texture. Photos and art.</string>
+    <string name="upscaler_choice_title">Upscale buttons</string>
+    <string name="upscaler_choice_note">The model behind the Realistic and Anime buttons, wherever you upscale. One not on the phone yet shows a Download button in the upscale window.</string>
+    <string name="upscaler_choice_realistic">Realistic upscaler</string>
+    <string name="upscaler_choice_anime">Anime upscaler</string>
+    <string name="upscaler_choice_builtin">Built-in: %1$s</string>
+    <string name="upscaler_choice_download">%1$s (download, %2$d MB)</string>
+    <string name="upscale_choose_in_settings">Choose the model behind each button in Settings, Models.</string>
     <string name="palette_tab_common">Common</string>
     <string name="palette_tab_generate">Generate</string>
     <string name="palette_tab_inpaint">Inpaint</string>

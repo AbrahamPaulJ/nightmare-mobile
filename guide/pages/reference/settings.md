@@ -111,6 +111,21 @@ Used by **Search online** in a node's LoRA list ([LoRAs](../models/loras.md)):
 - **Show mature content**: off by default. When on, searches go to civitai.red, which
   includes NSFW LoRAs and previews, and Models lists the models made for adult content.
 
+### Upscale buttons
+
+Every upscale window shows two buttons, **Realistic** and **Anime**. Here you choose the model behind
+each one, and the choice holds wherever you upscale: Results, the canvas, the output node's
+**Upscale** card, Hires fix and Enlarge.
+
+- **Realistic upscaler**: the built-in 4x UltraSharp V2 Lite (default), **Remacri 4x**,
+  **UltraSharp 4x** (the full model), or an upscaler you imported.
+- **Anime upscaler**: the built-in RealESRGAN x4plus anime 6B (default), **UltraSharp 4x**, or an
+  upscaler you imported.
+
+A model not on the phone yet is listed with its download size, and the upscale window then offers
+its download. If a chosen model is missing (deleted, or an import removed), the button uses its
+built-in one instead.
+
 ### LoRAs
 
 Import `.safetensors` adapters; the list shows each one's size, and Delete removes it.

@@ -216,6 +216,13 @@ fun SettingsScreen(
     /** True = the translation dictionary. */
     onImportTags: (Boolean) -> Unit = {},
     onClearTags: (Boolean) -> Unit = {},
+    /**
+     * ⭐ GitHub #189: the model behind each upscale button, and every upscaler (installed or downloadable) to choose
+     * from. ⚠ Parameters, for the reason [downloadBase] is one. Null [upscalerChoices] hides the section.
+     */
+    upscalerChoices: Map<com.abrah.nightmare.UpscaleSlot, String>? = null,
+    upscalerRows: List<UpscalerRow> = emptyList(),
+    onChooseUpscaler: (com.abrah.nightmare.UpscaleSlot, String) -> Unit = { _, _ -> },
     /** ⚠ For a golden, which cannot swipe. */
     initialPage: Int = 0,
     modifier: Modifier = Modifier,
@@ -604,6 +611,8 @@ fun SettingsScreen(
                     )
                 }
             }
+            // ⭐⭐ GitHub #189: which model each upscale button runs.
+            if (upscalerChoices != null) UpscalerChoiceSection(upscalerChoices, upscalerRows, onChooseUpscaler)
             // ⭐⭐ LoRAs — import / list / delete, above the embeddings and
             // built from the same two pieces ([ImportCallout] + a row card).
             //
@@ -1172,6 +1181,46 @@ private fun TagDictionaryCard(
  * the phone's, or one of the five the app is written in, each named in itself. Hidden below Android 13, where there
  * is no per-app language to set. `res/xml/locales_config.xml` lists the same five for the system's App languages.
  */
+/**
+ * ⭐⭐ **Realistic upscaler / Anime upscaler** (GitHub #189): the model behind each of the two upscale buttons, from
+ * every upscaler that fits it ([com.abrah.nightmare.UpscalerChoice.options]: built-in, the hosted ESRGANs, imports).
+ * ⚠ The SAME [com.abrah.nightmare.canvas.Chooser] the node's knobs draw, always a dropdown (the list grows with
+ * imports). A model not on the phone says its size; the picker downloads it on first use.
+ */
+@Composable
+internal fun UpscalerChoiceSection(
+    choices: Map<com.abrah.nightmare.UpscaleSlot, String>,
+    rows: List<UpscalerRow>,
+    onChoose: (com.abrah.nightmare.UpscaleSlot, String) -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.upscaler_choice_title), style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.upscaler_choice_note), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // ⭐ Realistic first, as the user names them ("Realistic and Anime").
+        for (slot in listOf(com.abrah.nightmare.UpscaleSlot.REALISTIC, com.abrah.nightmare.UpscaleSlot.ANIME)) {
+            // ⚠ Rows this phone has no build of are left out: choosing one would fall back on every run.
+            val options = rows.filter { slot in it.spec.slots && (it.installed || it.build != null) }
+            val names = options.map { r ->
+                val name = r.spec.model ?: (r.spec.labelRes?.let { stringResource(it) } ?: r.spec.label)
+                when {
+                    r.spec.id == slot.id -> stringResource(R.string.upscaler_choice_builtin, name)
+                    r.installed -> name
+                    else -> stringResource(R.string.upscaler_choice_download, name, (r.build?.bytes ?: 0L) shr 20)
+                }
+            }
+            val current = choices[slot] ?: slot.id
+            com.abrah.nightmare.canvas.Chooser(
+                label = stringResource(if (slot == com.abrah.nightmare.UpscaleSlot.REALISTIC) R.string.upscaler_choice_realistic else R.string.upscaler_choice_anime),
+                hint = null,
+                options = names,
+                current = names.getOrNull(options.indexOfFirst { it.spec.id == current }) ?: current,
+                onPick = { picked -> options.getOrNull(names.indexOf(picked))?.let { onChoose(slot, it.spec.id) } },
+                variesInLength = true,
+            )
+        }
+    }
+}
+
 @Composable
 private fun AppLanguageCard() {
     if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return

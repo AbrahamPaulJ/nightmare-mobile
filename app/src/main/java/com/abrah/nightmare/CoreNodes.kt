@@ -628,8 +628,9 @@ object UpscaleNode : NodeType {
         // less than one whose [run] names what to download.
         Widget(
             UPSCALER, "string",
-            (UpscalerCatalog.installedIds.firstOrNull() ?: UpscalerCatalog.ALL.first().id),
-            options = UpscalerCatalog.installedIds.ifEmpty { UpscalerCatalog.ALL.map { it.id } },
+            // ⭐ #189: the two buttons, each the model Settings chose ([UpscalerChoice]).
+            UpscalerChoice.nodeDefault(),
+            options = UpscalerChoice.nodeOptions,
             hintRes = R.string.hint_upscaler,
         ),
     )
@@ -681,11 +682,13 @@ object UpscaleNode : NodeType {
             ?: throw IllegalStateException(
                 "node \"$nodeId\": upscaling needs a platform context to find the weights"
             )
-        val id = upscalerId
+        // ⭐⭐ THE resolve (#189): a button id runs the model Settings chose for it, falling back to its built-in.
+        val spec = UpscalerChoice.resolve(android, upscalerId)
+        val id = spec?.id ?: upscalerId
         val path = UpscalerCatalog.pathFor(android, id)
             ?: throw IllegalArgumentException(
                 "node \"$nodeId\": upscaler \"" +
-                    (UpscalerCatalog.byId(id)?.label ?: id) +
+                    (spec?.label ?: id) +
                     "\" is not installed. Open Models and download it"
             )
         // ⚠ RAW RGB, not a PNG: /upscale takes 3*w*h uncompressed bytes.

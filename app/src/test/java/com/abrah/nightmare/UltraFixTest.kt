@@ -89,4 +89,21 @@ class UltraFixTest {
     fun theChooserOffersUltraFixOnAPictureTooBigToEnlarge() = shoot("upscale-picker-ultrafix") {
         UpscalePicker(upscalers = emptyList(), onPick = { _, _ -> }, onInstall = {}, onDismiss = {}, width = 4096, height = 4096, onUltraFix = {})
     }
+
+    /**
+     * ⭐ GitHub #189: exactly the two buttons. Realistic runs Remacri (installed, chosen in Settings), Anime its
+     * built-in, not downloaded yet: its row offers the download.
+     */
+    @Test
+    fun theChooserShowsTheTwoButtons() = shoot("upscale-picker-buttons") {
+        val remacri = UpscalerCatalog.byId("upscaler_remacri")!!
+        val anime = UpscalerCatalog.byId("upscaler_anime")!!
+        UpscalePicker(
+            upscalers = listOf(
+                com.abrah.nightmare.ui.UpscalerRow(anime, anime.builds.first(), installed = false, slot = UpscaleSlot.ANIME),
+                com.abrah.nightmare.ui.UpscalerRow(remacri, remacri.builds.first(), installed = true, slot = UpscaleSlot.REALISTIC),
+            ),
+            onPick = { _, _ -> }, onInstall = {}, onDismiss = {}, width = 512, height = 512,
+        )
+    }
 }

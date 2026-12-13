@@ -194,6 +194,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // a tab is a download nobody can debug. `--es arg upscaler_anime`.
             "upscalers" -> listUpscalers()
             "upscaler_install" -> installUpscaler(arg)
+            // ⭐ GitHub #189: the model behind a button, the SAME setter Settings calls. `--es arg realistic=upscaler_remacri`.
+            "upscaler_choose" -> chooseUpscaler(arg)
             // ⭐ LivePortrait ([com.abrah.nightmare.portrait.LivePortrait]): fetch this phone's tier; edit a picture file.
             // `--es arg /sdcard/Download/face.jpg@mouth_smile=1,head_yaw=-0.5` (a slider list after `@`).
             "lp_install" -> lpInstall()
@@ -3614,8 +3616,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             say("save_upscaled: nothing in Pictures/${ImageSaver.FOLDER} yet", bad = true)
             return
         }
-        val which = arg?.takeIf { it.isNotBlank() } ?: "upscaler_realistic"
-        say("save_upscaled: $which on $uri")
+        // ⭐ `<upscaler>@<picture path>` upscales that file as it is (no square): a fixed input for an A/B (#189).
+        val which = arg?.substringBefore('@')?.takeIf { it.isNotBlank() } ?: "upscaler_realistic"
+        val given = arg?.substringAfter('@', "")?.takeIf { it.isNotBlank() }
+        say("save_upscaled: $which (runs ${UpscalerChoice.resolve(ctx, which)?.id}) on ${given ?: uri}")
         // ⚠ An upscale-only backend: no checkpoint, because this graph names
         // no context key. Same launch the upscale recipe takes.
         if (!ensureBackend(noModel = true)) {
@@ -3624,7 +3628,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         }
         // ⚠ Squared to 1024 BEFORE the graph, as an SDXL render is — the
         // `image.crop` node that did it in-graph was deleted 2026-09-17.
-        val g = MediaOutputNode.upscaleGraph(square1024(uri), which)
+        val g = MediaOutputNode.upscaleGraph(given ?: square1024(uri), which)
         val r = runWorkflow(
             com.abrah.nightmare.canvas.Workflow(g, emptyMap()),
             onNode = { n ->
@@ -3687,6 +3691,20 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             else ->
                 say("  FAIL expected ${before + 1} files, found $after", bad = true)
         }
+    }
+
+    /** ⭐ `realistic=<id>` / `anime=<id>`: [Prefs.setUpscalerFor], then what each button now runs. */
+    fun chooseUpscaler(arg: String?) {
+        val slot = UpscaleSlot.entries.firstOrNull { it.name.equals(arg?.substringBefore('=')?.trim(), ignoreCase = true) }
+        val id = arg?.substringAfter('=', "")?.trim().orEmpty()
+        UpscalerCatalog.refresh(ctx)
+        if (slot == null || UpscalerCatalog.byId(id)?.let { slot in it.slots } != true) {
+            say("upscaler_choose: want realistic=<id> or anime=<id>, one of " +
+                UpscaleSlot.entries.joinToString("; ") { s -> s.name.lowercase() + ": " + UpscalerChoice.options(s).joinToString { it.id } }, bad = true)
+            return
+        }
+        Prefs.setUpscalerFor(ctx, slot, id)
+        for (s in UpscaleSlot.entries) say("  ${s.name.lowercase()}: chosen ${UpscalerChoice.chosen(s)}, runs ${UpscalerChoice.resolve(ctx, s.id)?.id}")
     }
 
     /** ⭐ What the upscaler catalogue holds and what is on disk. */

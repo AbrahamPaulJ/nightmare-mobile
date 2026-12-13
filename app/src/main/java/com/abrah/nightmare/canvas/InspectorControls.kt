@@ -220,11 +220,17 @@ internal val OUTPUT_POST_SETTINGS = mapOf(
     ),
 )
 
-/** ⭐ An upscaler id in words: the catalogue's label, as the Models tab names it. */
+/**
+ * ⭐ An upscaler id in words: the catalogue's label, as the Models tab names it. ⭐ A button (#189) adds the model
+ * Settings put behind it when that is not its built-in: "Realistic 4x (Remacri 4x)".
+ */
 @Composable
 private fun upscalerName(id: String): String {
-    val spec = com.abrah.nightmare.UpscalerCatalog.ALL.firstOrNull { it.id == id } ?: return id
-    return spec.labelRes?.let { stringResource(it) } ?: spec.label
+    val spec = com.abrah.nightmare.UpscalerCatalog.byId(id) ?: return id
+    val name = spec.labelRes?.let { stringResource(it) } ?: spec.label
+    val slot = com.abrah.nightmare.UpscaleSlot.of(id) ?: return name
+    val behind = com.abrah.nightmare.UpscalerChoice.wanted(slot).takeIf { it.id != slot.id } ?: return name
+    return name + " (" + (behind.labelRes?.let { stringResource(it) } ?: behind.label) + ")"
 }
 
 /**

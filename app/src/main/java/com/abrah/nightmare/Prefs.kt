@@ -100,6 +100,35 @@ object Prefs {
         shareCredit = p.getBoolean(KEY_SHARE_CREDIT, true)
         shareText = p.getBoolean(KEY_SHARE_TEXT, false)
         shareName = p.getString(KEY_SHARE_NAME, null).orEmpty().take(SHARE_NAME_MAX)
+        upscalerFor = UpscaleSlot.entries.mapNotNull { s -> p.getString(KEY_UPSCALER_FOR + s.name.lowercase(), null)?.let { s to it } }.toMap()
+    }
+
+    // ---- the model behind each upscale button (GitHub #189, [UpscalerChoice]) ----
+
+    private const val KEY_UPSCALER_FOR = "upscaler_for_"
+
+    /** ⚠ Only the buttons changed by hand; a missing one is its built-in ([UpscalerChoice.chosen]). */
+    @Volatile private var upscalerFor: Map<UpscaleSlot, String> = emptyMap()
+
+    fun upscalerFor(slot: UpscaleSlot): String? = upscalerFor[slot]
+
+    /** ⭐ Choosing the built-in REMOVES the key, so the default stays "whatever ships" rather than a stored copy. */
+    fun setUpscalerFor(context: Context, slot: UpscaleSlot, id: String) {
+        val key = KEY_UPSCALER_FOR + slot.name.lowercase()
+        val e = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+        upscalerFor = if (id == slot.id) {
+            e.remove(key)
+            upscalerFor - slot
+        } else {
+            e.putString(key, id)
+            upscalerFor + (slot to id)
+        }
+        e.apply()
+    }
+
+    /** ⚠ Tests only: the cache without a Context. */
+    internal fun setUpscalerForTest(slot: UpscaleSlot, id: String?) {
+        upscalerFor = if (id == null) upscalerFor - slot else upscalerFor + (slot to id)
     }
 
     /** ⭐ A sampler's "More options" fold open (the user, 2026-10-17: closed by default, remembered). */

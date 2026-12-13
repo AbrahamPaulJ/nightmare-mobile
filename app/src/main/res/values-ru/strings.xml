@@ -786,7 +786,7 @@
     <string name="hint_mask_feather">смягчить край маски</string>
     <string name="hint_only_masked_full">Генерировать в области вокруг маски: больше деталей там, где вы рисовали, а остальная часть сохраняет полное разрешение. Игнорируется, если маска покрывает почти всё изображение.</string>
     <string name="hint_stitch_full">Выкл.: результатом будет выбранный кадр. Вкл.: он вставляется обратно в исходное фото с его размером.</string>
-    <string name="hint_upscaler">какие веса апскейлера использовать: установите их в разделе «Модели»</string>
+    <string name="hint_upscaler">«Реализм» или «Аниме»: модель за каждой кнопкой выбирается в Настройках, раздел «Модели»</string>
     <string name="hint_tap_select">нажмите объект в редакторе маски, чтобы выбрать его вместо рисования вручную</string>
     <string name="hint_pick_select">автоматически маскировать одежду, лицо, волосы, обувь или сумку на каждом новом фото вместо рисования вручную</string>
     <string name="hint_auto_crop_inpaint">вместить всё фото с заполнением пустот: без окна обрезки</string>
@@ -1002,6 +1002,17 @@
     <string name="upscaler_anime_about">RealESRGAN x4plus anime 6B: для иллюстраций и аниме. Сглаживает текстуру кожи и ткани на фотографиях.</string>
     <string name="upscaler_realistic_label">Реализм 4x</string>
     <string name="upscaler_realistic_about">4x UltraSharp V2 Lite: для фотографий и реалистичных рендеров.</string>
+    <string name="upscaler_remacri_label">Remacri 4x</string>
+    <string name="upscaler_remacri_about">4x-Remacri от foolhardy: сохраняет плёночное зерно, текстуру кожи и ткани. Полный ESRGAN.</string>
+    <string name="upscaler_ultrasharp_label">UltraSharp 4x</string>
+    <string name="upscaler_ultrasharp_about">4x-UltraSharp от Kim2091, полная модель: много деталей, сохраняет текстуру. Фото и рисунки.</string>
+    <string name="upscaler_choice_title">Кнопки увеличения</string>
+    <string name="upscaler_choice_note">Модель за кнопками «Реализм» и «Аниме», где бы вы ни увеличивали. Если её ещё нет на телефоне, в окне увеличения будет кнопка загрузки.</string>
+    <string name="upscaler_choice_realistic">Апскейлер для реализма</string>
+    <string name="upscaler_choice_anime">Апскейлер для аниме</string>
+    <string name="upscaler_choice_builtin">Встроенный: %1$s</string>
+    <string name="upscaler_choice_download">%1$s (загрузка, %2$d МБ)</string>
+    <string name="upscale_choose_in_settings">Модель за каждой кнопкой выбирается в Настройках, раздел Модели.</string>
     <string name="palette_tab_common">Общие</string>
     <string name="palette_tab_generate">Генерация</string>
     <string name="palette_tab_inpaint">Инпейтинг</string>

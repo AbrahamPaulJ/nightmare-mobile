@@ -771,7 +771,7 @@
     <string name="hint_mask_feather">柔化遮罩边缘</string>
     <string name="hint_only_masked_full">在遮罩周围的裁剪区域中生成：绘制位置会有更多细节，其余图片保持完整分辨率。遮罩覆盖大部分图片时忽略此项。</string>
     <string name="hint_stitch_full">关闭：结果是所选边框。开启：结果会按原照片尺寸贴回整张照片。</string>
-    <string name="hint_upscaler">要使用的放大器权重，请在“模型”中安装</string>
+    <string name="hint_upscaler">写实或动漫。各自使用的模型在“设置”的“模型”页选择</string>
     <string name="hint_tap_select">在遮罩编辑器中点击对象进行选择，无需手动绘制</string>
     <string name="hint_pick_select">在每张新照片上自动遮罩衣服、脸、头发、鞋或包，无需手动绘制</string>
     <string name="hint_auto_crop_inpaint">完整适配照片，未填满边框处使用填充，不显示裁剪窗口</string>
@@ -981,6 +981,17 @@
     <string name="upscaler_anime_about">RealESRGAN x4plus anime 6B：适合插画和动漫。用于照片时会减少皮肤和布料的纹理。</string>
     <string name="upscaler_realistic_label">写实 4x</string>
     <string name="upscaler_realistic_about">4x UltraSharp V2 Lite：适合照片和写实渲染。</string>
+    <string name="upscaler_remacri_label">Remacri 4x</string>
+    <string name="upscaler_remacri_about">foolhardy 的 4x-Remacri：保留胶片颗粒、皮肤和布料纹理。完整的 ESRGAN。</string>
+    <string name="upscaler_ultrasharp_label">UltraSharp 4x</string>
+    <string name="upscaler_ultrasharp_about">Kim2091 的 4x-UltraSharp 完整版：细节丰富，保留纹理。适合照片和绘画。</string>
+    <string name="upscaler_choice_title">放大按钮</string>
+    <string name="upscaler_choice_note">“写实”和“动漫”按钮背后的模型，在任何放大处都生效。尚未下载的模型会在放大窗口里显示下载按钮。</string>
+    <string name="upscaler_choice_realistic">写实放大模型</string>
+    <string name="upscaler_choice_anime">动漫放大模型</string>
+    <string name="upscaler_choice_builtin">内置：%1$s</string>
+    <string name="upscaler_choice_download">%1$s（需下载，%2$d MB）</string>
+    <string name="upscale_choose_in_settings">每个按钮使用的模型可在“设置”的“模型”页选择。</string>
     <string name="palette_tab_common">常用</string>
     <string name="palette_tab_generate">生成</string>
     <string name="palette_tab_inpaint">局部重绘</string>

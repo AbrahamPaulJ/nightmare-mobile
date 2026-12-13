@@ -2291,16 +2291,38 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         UpscalerCatalog.refresh(ctx)
         // ⚠ + the imported ones (`UpscalerCatalog.scanned`), so a custom
         // upscaler gets a row exactly like a catalogue one.
-        upscalerRows = UpscalerCatalog.allSpecs().map { spec ->
-            val here = spec.installed(ctx)
-            com.abrah.nightmare.ui.UpscalerRow(
-                spec = spec,
-                build = spec.buildFor(DeviceProbe.caps()),
-                installed = here,
-                progress = if (spec.id == installing) installProgress else null,
-                onDisk = if (here) spec.bytesOnDisk(ctx) else 0,
-            )
-        }
+        upscalerRows = UpscalerCatalog.allSpecs().map { spec -> upscalerRow(spec) }
+        // ⭐⭐ #189: the pickers show exactly the two buttons, each the model Settings chose for it.
+        upscaleButtonRows = UpscaleSlot.entries.map { slot -> upscalerRow(UpscalerChoice.wanted(slot), slot) }
+        upscalerChoices = UpscaleSlot.entries.associateWith { UpscalerChoice.wanted(it).id }
+    }
+
+    private fun upscalerRow(spec: UpscalerSpec, slot: UpscaleSlot? = null): com.abrah.nightmare.ui.UpscalerRow {
+        val ctx = getApplication<Application>()
+        val here = spec.installed(ctx)
+        return com.abrah.nightmare.ui.UpscalerRow(
+            spec = spec,
+            build = spec.buildFor(DeviceProbe.caps()),
+            installed = here,
+            progress = if (spec.id == installing) installProgress else null,
+            onDisk = if (here) spec.bytesOnDisk(ctx) else 0,
+            slot = slot,
+        )
+    }
+
+    /** ⭐ The upscale pickers' rows (Results, the canvas): one per [UpscaleSlot]. */
+    var upscaleButtonRows by mutableStateOf<List<com.abrah.nightmare.ui.UpscalerRow>>(emptyList())
+        private set
+
+    /** ⭐ Settings' "Realistic upscaler" / "Anime upscaler": the model id behind each button. */
+    var upscalerChoices by mutableStateOf<Map<UpscaleSlot, String>>(emptyMap())
+        private set
+
+    /** ⭐ Settings picked [id] for [slot] ([Prefs.setUpscalerFor]); the pickers follow at once. */
+    fun chooseUpscaler(slot: UpscaleSlot, id: String) {
+        Prefs.setUpscalerFor(getApplication(), slot, id)
+        say("${slot.name.lowercase()} upscaler: $id")
+        refreshUpscalers()
     }
 
     /**
@@ -2497,7 +2519,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠⚠ Every way out of here TOASTS: this is started from Results, where
         // the run log is not on screen, and a refusal that only reached the log
         // was a button that did nothing (reported 2026-09-27).
-        val spec = UpscalerCatalog.byId(upscalerId)
+        // ⭐ #189: the model the button runs, so the toast names it.
+        val spec = UpscalerChoice.resolve(getApplication(), upscalerId)
         if (spec == null) {
             toast(text(R.string.upscale_no_upscaler, upscalerId))
             return
@@ -2968,8 +2991,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     label(if (on(d.FIX_FACES)) d.FIX_FACES else d.FIX_HANDS) to toolMissing(com.abrah.nightmare.NeedsDownload.DETAILER)
                 (on(SdSampler.HIRES) || on(SdSampler.ENLARGE)) && UpscalerCatalog.installedIds.isEmpty() ->
                     defaultUpscaler()?.let { label(if (on(SdSampler.HIRES)) SdSampler.HIRES else SdSampler.ENLARGE) to MissingModel.Upscale(it) }
-                on(MediaOutputNode.UPSCALE) -> UpscalerCatalog.byId(MediaOutputNode.effectiveParams(n)[MediaOutputNode.UPSCALER].orEmpty())
-                    ?.takeIf { !it.installed(ctx) && it.buildFor(DeviceProbe.caps()) != null }
+                on(MediaOutputNode.UPSCALE) -> UpscalerChoice.missing(ctx, MediaOutputNode.effectiveParams(n)[MediaOutputNode.UPSCALER].orEmpty())
+                    ?.takeIf { it.buildFor(DeviceProbe.caps()) != null }
                     ?.let { label(MediaOutputNode.UPSCALE) to MissingModel.Upscale(it) }
                 (on(SdSampler.TAP_SELECT) || on(com.abrah.nightmare.AddObjects.ENABLE)) &&
                     !com.abrah.nightmare.segment.Segmenter.isInstalled(ctx) ->
@@ -3001,7 +3024,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⭐ The upscaler Hires fix and Enlarge offer: the first this phone has a build of, as the Output's Upscale offers. */
-    private fun defaultUpscaler(): UpscalerSpec? = UpscalerCatalog.ALL.firstOrNull { it.buildFor(DeviceProbe.caps()) != null }
+    private fun defaultUpscaler(): UpscalerSpec? =
+        UpscaleSlot.entries.map { UpscalerChoice.wanted(it) }.firstOrNull { it.buildFor(DeviceProbe.caps()) != null }
 
     /** ⭐ Bytes the download will cost, for the popup's sentence. */
     fun missingBytes(m: MissingModel): Long = when (m) {
@@ -3251,8 +3275,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // checkbox that replaced it needs the same weights.
         for (n in graph.nodes.filter { MediaOutputNode.autoUpscales(it) }) {
             val id = MediaOutputNode.effectiveParams(n)[MediaOutputNode.UPSCALER].orEmpty()
-            val spec = UpscalerCatalog.byId(id) ?: continue
-            if (spec.installed(ctx) || spec.buildFor(caps) == null) continue
+            val spec = UpscalerChoice.missing(ctx, id) ?: continue
+            if (spec.buildFor(caps) == null) continue
             missingModel = MissingModel.Upscale(spec)
             return false
         }

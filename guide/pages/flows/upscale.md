@@ -7,12 +7,18 @@ model.*
 
 ## First: install an upscaler
 
-**Models → Upscalers.** Two are offered, 8–24 MB each:
+**Models → Upscalers.** Four are offered:
 
-| upscaler | best for |
-|---|---|
-| **RealESRGAN x4plus anime** | Drawings, anime, flat colour |
-| **4x UltraSharp V2 Lite** | Photos |
+| upscaler | size | best for |
+|---|---|---|
+| **RealESRGAN x4plus anime** | 8–11 MB | Drawings, anime, flat colour (the Anime button) |
+| **4x UltraSharp V2 Lite** | 21–24 MB | Photos (the Realistic button) |
+| **Remacri 4x** | 64 MB | Photos with film grain, skin and fabric texture: it keeps them where the others smooth them away |
+| **UltraSharp 4x** (the full model) | 64 MB | Lots of detail on photos and art |
+
+The upscale window always shows two buttons, **Realistic** and **Anime**. Which model each one runs
+is chosen in [Settings → Models → Upscale buttons](../reference/settings.md#upscale-buttons); until you
+change it, they run the two built-in upscalers.
 
 You can also import your own upscaler with **+** next to the **Models** title: a converted `.bin`,
 or an ESRGAN model as CivitAI and OpenModelDB share them (`.pth` or `.safetensors`, 4x, 2x or 1x,
@@ -25,7 +31,7 @@ it runs on (about 23 MB) if no DiT model has fetched it yet.
 1. **Flows → Upscale a photo.**
 2. Tap the **image** node and choose the picture.
 3. Tap the **output** node and open **Post-processing**: the **Upscale** card's **After every Run**
-   is on. Its **Upscale** button opens the **upscaler** and the **scale** (2×, 3× or 4×).
+   is on. Its **Upscale** button opens the **upscaler** (Realistic or Anime) and the **scale** (2×, 3× or 4×).
 4. **Run.**
 
 The output node shows what it received **above** what it made, each with its own save and share

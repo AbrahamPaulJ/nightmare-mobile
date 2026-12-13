@@ -111,6 +111,14 @@ Real-ESRGAN x4plus anime 6B, 4x UltraSharpV2 Lite
     Upscaler weights, converted and published by xororz.
     Downloaded by the app at the user's request; not included here.
 
+4x-Remacri (foolhardy), 4x-UltraSharp (Kim2091)
+    https://openmodeldb.info/models/4x-Remacri
+    https://openmodeldb.info/models/4x-UltraSharp
+    ESRGAN upscaler weights, CC BY-NC-SA 4.0
+    (https://creativecommons.org/licenses/by-nc-sa/4.0/). Re-hosted unchanged,
+    with credit, at https://huggingface.co/AbrahamPJ/nightmare-upscalers.
+    Downloaded by the app at the user's request; not included here.
+
 Neodragon
     Qualcomm AI Research
     https://huggingface.co/Qualcomm-AI-Research/Neodragon

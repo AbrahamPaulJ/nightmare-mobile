@@ -96,6 +96,8 @@ data class UpscalerRow(
     val installed: Boolean,
     val progress: ModelInstaller.Progress? = null,
     val onDisk: Long = 0,
+    /** ⭐ Set on an upscale picker's row: the button it is ([com.abrah.nightmare.UpscaleSlot]), [spec] the model behind it. */
+    val slot: com.abrah.nightmare.UpscaleSlot? = null,
 )
 
 /**

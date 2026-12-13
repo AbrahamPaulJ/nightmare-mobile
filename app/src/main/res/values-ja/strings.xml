@@ -785,7 +785,7 @@
 <string name="hint_mask_feather">マスクの縁をぼかします</string>
 <string name="hint_only_masked_full">マスク周辺の切り抜き範囲で生成します：塗った場所はより精細に、画像の残りはフル解像度を保ちます。マスクが画像の大部分を覆う場合は無視されます。</string>
 <string name="hint_stitch_full">オフ：結果は選んだフレームです。オン：元の写真全体に、写真自体のサイズで貼り戻されます。</string>
-<string name="hint_upscaler">使うアップスケーラの重みです。モデルからインストールしてください</string>
+<string name="hint_upscaler">実写かアニメか。それぞれが使うモデルは「設定」の「モデル」で選べます</string>
 <string name="hint_tap_select">手で塗る代わりに、マスクエディタでオブジェクトをタップして選択します</string>
 <string name="hint_pick_select">手で塗る代わりに、新しい写真ごとに服、顔、髪、靴、バッグを自動でマスクします</string>
 <string name="hint_auto_crop_inpaint">写真全体が収まるようにし、フレームに入らない部分はパディングします。クロップウィンドウはありません</string>
@@ -995,6 +995,17 @@
 <string name="upscaler_anime_about">RealESRGAN x4plus anime 6B: イラストやアニメ向けです。写真では肌や布の質感が平らになります。</string>
 <string name="upscaler_realistic_label">実写 4x</string>
 <string name="upscaler_realistic_about">4x UltraSharp V2 Lite: 写真や実写風レンダリング向けです。</string>
+<string name="upscaler_remacri_label">Remacri 4x</string>
+<string name="upscaler_remacri_about">foolhardy による 4x-Remacri: フィルムグレインや肌、布の質感を残します。フルサイズの ESRGAN です。</string>
+<string name="upscaler_ultrasharp_label">UltraSharp 4x</string>
+<string name="upscaler_ultrasharp_about">Kim2091 による 4x-UltraSharp のフルモデル: 細部が豊かで質感を残します。写真にもイラストにも。</string>
+<string name="upscaler_choice_title">拡大ボタン</string>
+<string name="upscaler_choice_note">「実写」と「アニメ」ボタンが使うモデルです。どこで拡大しても適用されます。端末にまだないモデルは、拡大画面にダウンロードボタンが出ます。</string>
+<string name="upscaler_choice_realistic">実写用アップスケーラー</string>
+<string name="upscaler_choice_anime">アニメ用アップスケーラー</string>
+<string name="upscaler_choice_builtin">内蔵: %1$s</string>
+<string name="upscaler_choice_download">%1$s (ダウンロード、%2$d MB)</string>
+<string name="upscale_choose_in_settings">各ボタンが使うモデルは「設定」の「モデル」で選べます。</string>
 <string name="palette_tab_common">よく使うもの</string>
 <string name="palette_tab_generate">生成</string>
 <string name="palette_tab_inpaint">インペイント</string>

@@ -29,6 +29,7 @@ open class SettingsScreenshotTest {
         name: String, page: Int, downloadFolder: Boolean = false, black: Boolean = false,
         accent: Prefs.Accent = Prefs.Accent.VIOLET, dark: Boolean = true, lowRam: Prefs.LowRam? = null,
         loras: List<com.abrah.nightmare.ui.EmbeddingRow> = emptyList(),
+        upscalers: Map<UpscaleSlot, String>? = null,
     ) =
         captureRoboImage(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = dark, black = black, accent = accent) {
@@ -56,6 +57,10 @@ open class SettingsScreenshotTest {
                     strandedModels = if (downloadFolder) 3 to (12L shl 30) else 0 to 0L,
                     // ⭐ The CivitAI section (LoRA browser key + mature switch), no key yet.
                     civitaiKey = "",
+                    upscalerChoices = upscalers,
+                    upscalerRows = UpscalerCatalog.ALL.map { s ->
+                        com.abrah.nightmare.ui.UpscalerRow(s, s.builds.first(), installed = s.id != "upscaler_ultrasharp")
+                    },
                     // ⭐ The local API, on: its address and token (`docs/AGENT-API.md` §3).
                     api = com.abrah.nightmare.ui.ApiState(true, "3f9c2a7e1d4b8c6a0e5f7d9b2c4a6e8f1b3d5c7a9e0f2d4b", listOf("192.168.0.4", "100.101.102.103")),
                 )
@@ -89,6 +94,15 @@ open class SettingsScreenshotTest {
             ),
         )
     }
+    /**
+     * ⭐ GitHub #189: Realistic upscaler set to Remacri, Anime left on its built-in. ⚠ Tall: the section sits under
+     * the download source and CivitAI.
+     */
+    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
+    @Test fun upscaleButtons() = shoot(
+        "settings-upscale-buttons", 2,
+        upscalers = mapOf(UpscaleSlot.REALISTIC to "upscaler_remacri", UpscaleSlot.ANIME to "upscaler_anime"),
+    )
     /** ⭐ Performance, with "Sound when a run ends" on (GitHub #79): its two sound rows, Default each; and the heat pause on, with its
      * 40/45/50 °C slider (the user, 2026-11-21). ⚠ Tall: it is the third card. */
     @Config(qualifiers = "w411dp-h1600dp-xxhdpi")

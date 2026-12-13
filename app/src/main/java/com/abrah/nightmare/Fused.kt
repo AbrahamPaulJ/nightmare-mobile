@@ -2680,7 +2680,8 @@ class SdSampler(
         val tile = UltraFix.tileFor(family) ?: return img
         // ⚠ Not `android`: a local of that name shadows the package (`upscaleTo` has the same note).
         val appCtx = ctx.android
-        val upscaler = UpscalerCatalog.installedIds.firstOrNull()
+        // ⭐ #189: a button's id, so the run goes through [UpscalerChoice.resolve] like every other upscale.
+        val upscaler = UpscalerChoice.auto()
         if (upscaler == null) {
             ctx.dontCache(); ctx.warn(ctx.text(R.string.run_hires_no_upscaler, "Hires fix skipped: no upscaler installed. Download one in Models"))
             return img
@@ -2736,7 +2737,8 @@ class SdSampler(
      */
     private suspend fun enlarge(ctx: NodeCtx, node: Node, img: Value.Image): Value.Image {
         if (hasHires || !effectiveParams(node)[ENLARGE].equals("true", ignoreCase = true)) return img
-        val upscaler = UpscalerCatalog.installedIds.firstOrNull()
+        // ⭐ #189: a button's id, so the run goes through [UpscalerChoice.resolve] like every other upscale.
+        val upscaler = UpscalerChoice.auto()
         if (upscaler == null) {
             ctx.dontCache(); ctx.warn(ctx.text(R.string.run_enlarge_no_upscaler, "Not enlarged: no upscaler installed. Download one in Models"))
             return img
@@ -2968,8 +2970,9 @@ object MediaOutputNode : NodeType {
         // installed, so [run] can name what to download.
         Widget(
             UPSCALER, "string",
-            (UpscalerCatalog.installedIds.firstOrNull() ?: UpscalerCatalog.ALL.first().id),
-            options = UpscalerCatalog.installedIds.ifEmpty { UpscalerCatalog.ALL.map { it.id } },
+            // ⭐ #189: the two buttons, each the model Settings chose ([UpscalerChoice]).
+            UpscalerChoice.nodeDefault(),
+            options = UpscalerChoice.nodeOptions,
             hintRes = R.string.hint_upscaler,
         ),
         // ⭐ How much larger (the user's ask, 2026-09-26). ⚠ Capped at

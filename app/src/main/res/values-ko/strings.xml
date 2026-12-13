@@ -770,7 +770,7 @@
     <string name="hint_mask_feather">마스크 가장자리를 부드럽게</string>
     <string name="hint_only_masked_full">마스크 주변을 잘라 그 위에서 생성: 칠한 곳은 더 자세하고, 나머지 그림은 원래 해상도를 유지합니다. 마스크가 그림 대부분을 덮으면 무시됩니다.</string>
     <string name="hint_stitch_full">끔: 결과가 고른 프레임입니다. 켬: 원본 사진 전체에, 사진 자기 크기로 다시 붙습니다.</string>
-    <string name="hint_upscaler">어떤 업스케일러 가중치를 쓸지. 모델에서 설치하세요</string>
+    <string name="hint_upscaler">리얼 또는 애니. 각각이 쓰는 모델은 설정의 모델 탭에서 고릅니다</string>
     <string name="hint_tap_select">마스크 편집기에서 개체를 탭해 선택합니다. 손으로 칠하는 대신</string>
     <string name="hint_pick_select">옷, 얼굴, 머리, 신발, 가방을 새 사진마다 자동으로 마스크합니다. 손으로 칠하는 대신</string>
     <string name="hint_auto_crop_inpaint">사진 전체를 맞추고, 프레임을 채우지 못하는 곳은 여백으로 둡니다. 크롭 창 없음</string>
@@ -978,6 +978,17 @@
     <string name="upscaler_anime_about">RealESRGAN x4plus anime 6B: 일러스트와 애니용. 사진에서는 피부와 옷감 질감을 평평하게 만듭니다.</string>
     <string name="upscaler_realistic_label">리얼 4x</string>
     <string name="upscaler_realistic_about">4x UltraSharp V2 Lite: 사진과 사실적인 렌더용.</string>
+    <string name="upscaler_remacri_label">Remacri 4x</string>
+    <string name="upscaler_remacri_about">foolhardy의 4x-Remacri: 필름 그레인과 피부, 옷감 질감을 살립니다. 전체 크기 ESRGAN.</string>
+    <string name="upscaler_ultrasharp_label">UltraSharp 4x</string>
+    <string name="upscaler_ultrasharp_about">Kim2091의 4x-UltraSharp 전체 모델: 디테일이 풍부하고 질감을 살립니다. 사진과 그림 모두.</string>
+    <string name="upscaler_choice_title">업스케일 버튼</string>
+    <string name="upscaler_choice_note">리얼과 애니 버튼이 쓰는 모델로, 어디서 업스케일하든 적용됩니다. 아직 폰에 없는 모델은 업스케일 창에 다운로드 버튼이 나옵니다.</string>
+    <string name="upscaler_choice_realistic">리얼 업스케일러</string>
+    <string name="upscaler_choice_anime">애니용 업스케일러</string>
+    <string name="upscaler_choice_builtin">기본 제공: %1$s</string>
+    <string name="upscaler_choice_download">%1$s (다운로드, %2$d MB)</string>
+    <string name="upscale_choose_in_settings">각 버튼이 쓰는 모델은 설정의 모델 탭에서 고릅니다.</string>
     <string name="palette_tab_common">공통</string>
     <string name="palette_tab_generate">생성</string>
     <string name="palette_tab_inpaint">인페인트</string>
