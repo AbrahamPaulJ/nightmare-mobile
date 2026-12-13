@@ -30,7 +30,7 @@ for k in res.unexpected_keys[:10]:
     print("  unexpected", k)
 if res.missing_keys or res.unexpected_keys:
     sys.exit("state dict does not match the config")
-vae = vae.to(torch.float32).eval()
+vae = vae.eval()
 
 
 class D(torch.nn.Module):
