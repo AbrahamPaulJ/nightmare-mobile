@@ -491,26 +491,39 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             say("inpaint: nothing in Pictures/${ImageSaver.FOLDER} yet. Run `save_image` first", bad = true)
             return
         }
-        val stitch = arg == "stitch"
-        // ⭐ `--es arg d0.95` overrides the recipe's denoise. Added 2026-09-20:
+        // ⭐ `--es arg` is `;`-separated tokens (one token alone is the old form): `stitch`; `d0.95` the denoise;
+        // `fibo:grey|plain|redraw` how a Fibo inpaint reaches the engine ([SdSampler.FIBO_MASK], GitHub #179);
+        // `dump` writes the engine's input and its patch before the paste ([SdSampler.DUMP_PATCH]); `p:<prompt>`;
+        // `seed:<n>`; `stroke:x1,y1,x2,y2,r` (fractions of the photo; r of its width) in place of the blob.
+        val tokens = arg.orEmpty().split(';').map { it.trim() }.filter { it.isNotEmpty() }
+        fun opt(key: String) = tokens.firstOrNull { it.startsWith("$key:") }?.removePrefix("$key:")
+        val stitch = "stitch" in tokens
+        // ⭐ `d0.95` overrides the recipe's denoise. Added 2026-09-20:
         // the recipe's 0.65 is tuned for SD 1.5, and on Klein a masked redraw
         // binds the base as a clean reference AS WELL AS the init latent, so
         // at 0.65 over four distilled steps the reference wins and the masked
         // area comes back almost unchanged (measured: 1 strongly-changed
         // pixel). This is the knob that says whether that is the cause.
-        val denoiseArg = arg?.removePrefix("d")?.toDoubleOrNull()?.takeIf { arg.startsWith("d") }
+        val denoiseArg = tokens.firstOrNull { it.startsWith("d") && it.drop(1).toDoubleOrNull() != null }?.drop(1)?.toDouble()
+        val stroke = opt("stroke")?.split(',')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 5 }
         // A small blob up and to the left: small enough that "Only masked" must crop.
         val mask = MaskState(
             ops = listOf(
-                MaskOp.Stroke(MaskStrokeData(listOf(0.30f to 0.35f, 0.38f to 0.40f), 0.04f)),
+                if (stroke != null) MaskOp.Stroke(MaskStrokeData(listOf(stroke[0] to stroke[1], stroke[2] to stroke[3]), stroke[4]))
+                else MaskOp.Stroke(MaskStrokeData(listOf(0.30f to 0.35f, 0.38f to 0.40f), 0.04f)),
             ),
         )
+        val extra = listOfNotNull(
+            opt("fibo")?.let { SdSampler.FIBO_MASK to it },
+            ("dump" in tokens).takeIf { it }?.let { SdSampler.DUMP_PATCH to "true" },
+        ).toMap()
         val w0 = com.abrah.nightmare.canvas.inpaintWorkflow()
         val types = nodeTypes()
         val g = w0.graph.copy(
                 nodes = w0.graph.nodes.map {
                     when (it.type) {
                         "core.image" -> it.copy(params = it.params + ("uri" to uri))
+                        "core.prompt" -> opt("p")?.let { text -> it.copy(params = it.params + ("prompt" to text)) } ?: it
                         // ⚠⚠ The mask, the paste and the framing are all params
                         // on the SAMPLER now (docs/ARCHITECTURE.md §5.7). Left
                         // pointed at `image.mask` this op silently rendered a
@@ -520,8 +533,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                             params = it.params + mapOf(
                                 MaskNode.OPS to mask.encode(),
                                 PasteNode.STITCH to stitch.toString(),
-                                "seed" to "4242",
-                            ) + (denoiseArg?.let { d -> mapOf("denoise" to d.toString()) } ?: emptyMap()) + (
+                                "seed" to (opt("seed") ?: "4242"),
+                            ) + extra + (denoiseArg?.let { d -> mapOf("denoise" to d.toString()) } ?: emptyMap()) + (
                                 // ⚠ Stitching is only a test when the frame is
                                 // SMALLER than the photo — a whole-photo frame
                                 // maps 1:1 and a wrong parent rect would still

@@ -7680,6 +7680,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (params["scheduler"] !in ModelCatalog.schedulersFor(spec.family)) {
             params["scheduler"] = spec.scheduler
         }
+        // ⭐ A Fill model fills the hole whole ([ModelSpec.fill], GitHub #183): its inpaint at 1.0.
+        if (spec.fill && (nodeTypes[newType] as? SdSampler)?.inpaint == true) params["denoise"] = "1.0"
         // ⭐⭐ The whole photo in view for the NEW shape (the user's call,
         // 2026-09-17) — fitted and padded on inpaint, filling the frame on
         // image-to-image ([com.abrah.nightmare.canvas.wholePhotoFraming]).

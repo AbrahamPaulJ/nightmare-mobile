@@ -7,6 +7,7 @@ import com.abrah.nightmare.canvas.inpaintWorkflow
 import com.abrah.nightmare.canvas.runsOn
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -205,7 +206,8 @@ class RecipeModelTest {
             val masked = offered.filter { r ->
                 r.build().graph.nodes.any { (NODE_TYPES[it.type] as? SdSampler)?.inpaint == true }
             }
-            if (SdSampler.canInpaint(spec.family)) {
+            // ⚠ A background remover runs Remove background only, though its family inpaints (RMBG 3.0, Fibo's, #179).
+            if (SdSampler.canInpaint(spec.family) && !spec.matte) {
                 sawInpaintCapable = true
                 assertTrue(
                     "${spec.id} can inpaint but was offered no inpainting flow",
@@ -238,7 +240,33 @@ class RecipeModelTest {
         assertTrue("Qwen 2.1 lost its inpaint type", SdSampler.canInpaint(Family.QWEN21))
         assertTrue("Krea 2 lost its inpaint type", SdSampler.canInpaint(Family.KREA2))
         assertTrue("FLUX.2 lost its inpaint type", SdSampler.canInpaint(Family.FLUX2))
+        // ⚠ Fibo 2.0's inpaint is built but held off the registry until the S25 legs pass (GitHub #179, SdSampler.HELD).
+        assertFalse("Fibo 2.0 inpaint offered before its S25 legs (GitHub #179)", SdSampler.canInpaint(Family.FIBO2))
+        assertTrue("FLUX.1 lost its inpaint type (GitHub #183)", SdSampler.canInpaint(Family.FLUX1))
         assertTrue("SD 1.5 lost its inpaint type", SdSampler.canInpaint(Family.SD15))
+    }
+
+    /** ⭐⭐ FLUX.1 Fill dev (GitHub #183) runs only where there is a mask, and the Inpaint flow opens it at 1.0. */
+    @Test
+    fun fluxFillIsAnInpaintOnlyModel() {
+        val fill = ModelCatalog.byId(ModelCatalog.FLUX1_FILL)!!
+        assertTrue(fill.fill)
+        assertEquals("flux1_dev", fill.partsFrom)
+        // ⭐ Fill launches at BFL's guidance 30 (dit/114); FLUX.1 dev keeps the backend's 3.5.
+        assertEquals("30", BackendProcess.ditGuidance(fill))
+        assertEquals(null, BackendProcess.ditGuidance(ModelCatalog.byId("flux1_dev")))
+        val offered = com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(fill) }.map { it.id }
+        assertEquals("Use on Fill offers Inpaint only", listOf("inpaint"), offered)
+        SelectedModel.set(ctx, fill.id)
+        val node = samplerOf(inpaintWorkflow())
+        assertEquals(SdSampler.FLUX1_INPAINT.name, node.type)
+        assertEquals(fill.id, node.params["model"])
+        assertEquals("1.0", node.params["denoise"])
+        // ⚠ …and a text-to-image flow opened with Fill selected takes FLUX.1 dev, never the Fill model.
+        val t2i = samplerOf(com.abrah.nightmare.canvas.defaultWorkflow())
+        assertTrue("text to image ran on Fill: ${t2i.params["model"]}", t2i.params["model"] != fill.id)
+        val dev = ModelCatalog.byId("flux1_dev")!!
+        assertTrue("FLUX.1 dev still runs text to image", "txt2img" in com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(dev) }.map { it.id })
     }
 
     /**

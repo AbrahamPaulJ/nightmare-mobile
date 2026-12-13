@@ -73,7 +73,8 @@ private fun ctxKeyParams(
     // belongs to another family entirely (a DiT 1024 on an SD 1.5 node), so
     // the chosen model's own native size is the only sane answer.
     // ⚠ A background remover is never an ordinary flow's model ([ModelSpec.matte]).
-    if (SelectedModel.spec.family == family && !SelectedModel.spec.matte) {
+    // ⚠ …and a Fill model only on an inpaint node ([ModelSpec.fill]).
+    if (SelectedModel.spec.family == family && !SelectedModel.spec.matte && (inpaint || !SelectedModel.spec.fill)) {
         val res = SelectedModel.res
         return mapOf(
             "model" to SelectedModel.id,
@@ -82,13 +83,13 @@ private fun ctxKeyParams(
         )
     }
 
-    val ofFamily = ModelCatalog.all.filter { it.family == family && !it.matte }
+    val ofFamily = ModelCatalog.all.filter { it.family == family && !it.matte && (inpaint || !it.fill) }
     val installed = ofFamily.filter { it.id in ModelCatalog.installedIds }
     // ⚠ `installed` is empty before `refreshInstalled` has run, and also when
     // the user genuinely has none of this family; both degrade to the
     // catalogue order rather than to no model at all.
     val pool = installed.ifEmpty { ofFamily }
-    val pick = (if (inpaint) pool.firstOrNull { it.isInpaint } else null)
+    val pick = (if (inpaint) pool.firstOrNull { it.isInpaint || it.fill } else null)
         ?: pool.firstOrNull()
         ?: return mapOf("model" to SelectedModel.id)
     val res = pick.bornAt
@@ -452,6 +453,8 @@ fun Recipe.runsOn(spec: com.abrah.nightmare.ModelSpec): Boolean {
     val wantsMask = build().graph.nodes.any {
         (com.abrah.nightmare.NODE_TYPES[it.type] as? com.abrah.nightmare.SdSampler)?.inpaint == true
     }
+    // ⭐ A Fill model runs only where there is a mask ([ModelSpec.fill], GitHub #183).
+    if (spec.fill && !wantsMask) return false
     return !wantsMask || com.abrah.nightmare.SdSampler.canInpaint(spec.family)
 }
 
@@ -696,7 +699,9 @@ const val REMOVE_BG = "remove_bg"
  * something new"). ⚠ If a painted area reads as "the mask did nothing", this is
  * the knob to raise.
  */
-fun inpaintWorkflow(): Workflow = Workflow(
+fun inpaintWorkflow(): Workflow = inpaintWorkflow(ctxKeyParams(inpaint = true))
+
+private fun inpaintWorkflow(key: Map<String, String>): Workflow = Workflow(
     Graph(
         listOf(
             Node("prompt", "core.prompt", params = promptParams()),
@@ -706,9 +711,11 @@ fun inpaintWorkflow(): Workflow = Workflow(
             // fits whatever it is given.
             Node(
                 "inpaint", samplerType(inpaint = true),
-                params = ctxKeyParams(inpaint = true) + mapOf(
+                params = key + mapOf(
                     "seed" to "0",
-                    "denoise" to com.abrah.nightmare.SdSampler.defaultDenoise(
+                    // ⭐ A Fill model fills the hole whole: 1.0 ([com.abrah.nightmare.ModelSpec.fill], GitHub #183).
+                    "denoise" to if (ModelCatalog.byId(key["model"].orEmpty())?.fill == true) "1.0"
+                    else com.abrah.nightmare.SdSampler.defaultDenoise(
                         com.abrah.nightmare.SelectedModel.spec.family,
                     ),
                     // ⭐⭐⭐ **Tap to select is ON, as a param** — it was a whole

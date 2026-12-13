@@ -39,7 +39,11 @@ a dedicated inpainting model: it sees the hole and the pixels around it, so the 
 better, especially for large areas. Use it when you can. An SD 1.5 Swap or SDXL Swap model
 converted in npuforge with **Inpaint** ticked is one too.
 
-**Z-Image**, **Qwen Image**, **Krea 2**, **Anima DiT** and **MOSS-Image** inpaint as well, by redrawing the area around your
+**FLUX.1 Fill dev** is the inpainting model of the DiT families: like AbsoluteReality Inpaint it sees the hole and the
+pixels around it, so it can fill a large area (remove a person, add a window) and the new part fits. It runs at Denoise
+1.0 and opens only in Inpaint. Describe what should be there (`a red wooden door`), not a change. 8 Elite or newer, 12 GB.
+
+**Z-Image**, **Qwen Image**, **Krea 2**, **Anima DiT**, **FLUX.1 dev** and **MOSS-Image** inpaint as well, by redrawing the area around your
 mask at the **Denoise** strength and blending the result back along the mask. They do not see
 the hole the way an inpainting model does, so they are best for changing what is there
 (Denoise 0.5–0.8) rather than filling a large empty area.
@@ -56,10 +60,12 @@ outside the mask stays exactly as it was. Its **Denoise** starts at 1.0, the ful
 | **Erase** | Remove paint |
 | ↶ ↷ | Undo / redo a stroke |
 | ◑ **Invert** | Swap painted and unpainted: "redo everything except this" |
-| **Clear** | Remove all paint |
+| 🖼 **Mask picture** | Load a black-and-white picture as the mask: white is redone, black is kept. Paint on top to add to it; tap it again to remove it |
+| **Clear** | Remove all paint (and the mask picture) |
 | **Size** | Brush size in pixels |
 
-The line under the tools says how much of the picture is covered.
+The line under the tools says how much of the picture is covered. In the Advanced view every Inpaint node also has a
+**mask** input: wire any picture into it (white = redo, black = keep), for example a mask made by another node.
 
 ### Tap to select
 

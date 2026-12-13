@@ -90,7 +90,7 @@ enum class SubKind { ALL, BASE, INPAINT, COMMUNITY, IMPORTED }
 fun ModelSpec.isInpaintModel(): Boolean = when (family) {
     // ⭐ A Swap conversion says so itself ([ModelFeatures]) — never its name, which the user may change.
     Family.SD15_SWAP, Family.SDXL_SWAP -> ModelFeatures.INPAINT in featureSet
-    else -> backendType == ModelCatalog.SD15_NPU_INPAINT ||
+    else -> fill || backendType == ModelCatalog.SD15_NPU_INPAINT ||
         id.contains("inpaint", ignoreCase = true) ||
         label.contains("inpaint", ignoreCase = true)
 }

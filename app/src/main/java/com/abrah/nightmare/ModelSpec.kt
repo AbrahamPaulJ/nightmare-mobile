@@ -674,6 +674,12 @@ data class ModelSpec(
      */
     val matte: Boolean = false,
     /**
+     * ⭐⭐ A FILL model (FLUX.1 Fill dev, GitHub #183): it SEES the hole it fills (the engine's `VERSION_FLUX_FILL`, its
+     * `img_in` 384 wide: latent + masked picture + mask), so it runs only where there is a mask: Inpaint, never a
+     * text-to-image or image-to-image flow ([com.abrah.nightmare.canvas.runsOn]), at denoise 1.0.
+     */
+    val fill: Boolean = false,
+    /**
      * ⭐⭐ What this conversion takes per render — [ModelFeatures.LORA], `CONTROLNET`,
      * `IP_ADAPTER`, `INPAINT` — read from its `swap_features.json` at import
      * ([ModelFeatures.of]). Null = a built-in entry: its family's default.

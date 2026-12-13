@@ -596,6 +596,19 @@ class DitImportTest {
         assertEquals(Family.FLUX2, CustomModels.ditFamilyOf(klein))
     }
 
+    /** ⭐ FLUX.1 Fill (GitHub #183): `img_in` 384 wide in either dimension order; dev's 64 is not Fill. */
+    @Test fun fluxFillIsToldApartByItsImgIn() {
+        val fill = """{"double_blocks.0.img_attn.qkv.weight":{},"vector_in.in_layer.weight":{},"time_in.in_layer.weight":{},""" +
+            """"img_in.weight":{"dtype":"F32","shape":[3072,384]},"guidance_in.in_layer.weight":{}}"""
+        assertEquals(Family.FLUX1, CustomModels.ditFamilyOf(fill))
+        assertTrue(CustomModels.isFluxFill(fill))
+        assertTrue(CustomModels.isFluxFill(fill.replace("[3072,384]", "[384, 3072]")))
+        assertFalse("FLUX.1 dev is not Fill", CustomModels.isFluxFill(fill.replace("384", "64")))
+        assertFalse("prefixed names count, other numbers do not", CustomModels.isFluxFill(
+            fill.replace("\"img_in.weight\"", "\"model.diffusion_model.img_in.weight\"").replace("384", "128")))
+        assertTrue(CustomModels.isFluxFill(fill.replace("\"img_in.weight\"", "\"model.diffusion_model.img_in.weight\"")))
+    }
+
     /** ⭐ Fibo 2.0 (1.6.249): a Z-Image DiT with a perceiver, so Z-Image's two hits must not win. */
     @Test fun fiboIsNotReadAsZImage() {
         val fibo = """{"noise_refiner.0.attention.qkv.weight":{},"layers.0.attention.qkv.weight":{},"x_embedder.weight":{},""" +

@@ -168,6 +168,7 @@
 <string name="parser_loading">画像を読み取り中です。最初の選択には少し時間がかかります…</string>
 <string name="cd_pick_by_name">自動セグメント</string>
 <string name="cd_auto_subject">被写体をマスク (RMBG 3.0)</string>
+<string name="cd_mask_picture">画像からマスク: 白は描き直し、黒はそのまま</string>
 <string name="mask_pick_working">画像を読み取り中…</string>
 <string name="mask_auto_working">RMBG 3.0 で被写体を探しています。2 分ほどかかります</string>
 <string name="mask_auto_download">被写体をマスクするには、モデルで %1$s をダウンロードしてください</string>
@@ -677,7 +678,7 @@
 <string name="models_family_moss">約 10 GB。8 Gen 3 以降。8ステップ高速化が常時適用される、丁寧で精細な画像モデルです。512x512 で約 35 秒、1024x1024 で約 2 分。4ステップ版は 8 Elite で約 20 秒と約 1 分。テキストから画像のみ。8 Gen 1 / 8+ Gen 1 では MOSS-Image SFT が HexAnima のカーネルで NPU 上で動きます。最初の実行でモデルの 12 GB のコピーを作り(数分、一度だけ。合計約 22 GB)、ストリーミングで読み込むので 8 GB のスマートフォンでも動きます。Wi-Fi をお使いください。</string>
 <string name="models_family_ideogram">約 11.6 GB。RAM 12 GB 以上の端末、8 Elite 以降。画像内の読みやすい文字が最も得意です：看板、ポスター、ラベル。8ステップ高速化が常時適用されます。8 Elite で 768x768、約 5.5 分。テキストから画像のみ。非商用利用のみ（Ideogram のライセンス）。Wi-Fi をお使いください。</string>
 <string name="models_family_flux3">約 6.2 GB。8 Gen 3 以降。Black Forest Labs の最新の画像モデル：シャープな精細さと優れたプロンプト追従性、16ステップ。8 Elite で 512x512 約 45 秒、1024x1024 約 2 分。テキストから画像のみ。FLUX Kommunity License の下で提供されます。Wi-Fi をお使いください。</string>
-<string name="models_family_flux1">約 10.8 GB。RAM 12 GB 以上の端末、8 Elite 以降。Black Forest Labs の FLUX.1 dev：512x512 で約 4 分、1024x1024 で約 6 分、20ステップ。テキストから画像のみ。非商用利用のみ。</string>
+<string name="models_family_flux1">約 10.8 GB。RAM 12 GB 以上の端末、8 Elite 以降。Black Forest Labs の FLUX.1 dev：512x512 で約 4 分、1024x1024 で約 6 分、20ステップ。テキストから画像とインペイント。FLUX.1 Fill dev は BFL のインペイント専用モデルで、dev に加えて 6.8 GB：埋める穴を見て描くので、新しい部分が周囲になじみます（インペイントのみ）。非商用利用のみ。</string>
 <string name="models_family_fibo2">約 8.4 GB。8 Gen 3 以降、RAM 12 GB。Bria の Fibo 2.0 Edit：画像を接続して変更したい内容を伝えると、4ステップで編集します。画像の残りの部分は保持され、看板に文字を書きます。画像なしではテキストから画像モデルにもなります：8 Elite で 896x1600、約 1 分。Fibo 2.0 Dev はベースモデルで、Edit と併用すると 4.9 GB 増えます：30ステップで、より遅く、プロンプトにより忠実です（8 Elite で 1024x1024、約 30 分）。RMBG 3.0 は Edit をもとにした背景除去モデルで、さらに 4.9 GB：フローの「背景を削除」、またはマスクエディタの被写体ボタン（8 Elite で 768x1024、約 3 分）。非商用ライセンス（Bria）。Wi-Fi をお使いください。</string>
 <string name="models_family_h3image">約 15 GB（テキストエンコーダーを共有する Krea 2 と併用時は 13 GB）。RAM 12 GB 以上の端末、8 Gen 3 以降。MiniMax の H3 動画モデルから作られた画像モデル：6ステップ、CFG なし：8 Elite で 1024x1024、約 1 分 45 秒（8 Gen 3 ではもう少しかかります）。看板などの文字が得意です。テキストから画像のみ。欧州連合、英国、韓国、米国ではライセンスの対象外です。Wi-Fi をお使いください。</string>
 <string name="models_family_other">各約 3.5 GB、展開中は約 7.5 GB の空きが必要です。Wi-Fi をお使いください。</string>
@@ -1056,6 +1057,7 @@
 <string name="run_editing_marked_area">マークした範囲を編集しています</string>
 <string name="run_repainting_marked_area">マークした範囲を描き直しています</string>
 <string name="run_controlnet_picture_missing">ControlNet の画像が読み取れなくなりました。選び直してください</string>
+<string name="run_mask_picture_missing">マスク画像が読み取れなくなりました。マスク編集で読み込み直してください</string>
 <string name="run_ip_adapter_picture_missing">IP-Adapter の画像が読み取れなくなりました。選び直してください</string>
 <string name="run_skip_controlnet">ControlNet の画像ノード \"%1$s\" が空です。ControlNet なしで描画します</string>
 <string name="run_skip_ipadapter">IP-Adapter の画像ノード \"%1$s\" が空です。IP-Adapter なしで描画します</string>

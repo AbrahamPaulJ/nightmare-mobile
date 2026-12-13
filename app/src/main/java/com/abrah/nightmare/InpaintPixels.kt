@@ -57,6 +57,75 @@ object InpaintPixels {
         return floatArrayOf(l.toFloat() / w, t.toFloat() / h, (r + 1f) / w, (b + 1f) / h)
     }
 
+    /** ⭐ Bria's grey: what Fibo's own pipeline paints over the area to edit ([greyMasked]). */
+    const val BRIA_GREY = 128
+
+    /**
+     * ⭐ Bria's native mask for Fibo 2.0 Edit (GitHub #179): [image] with the masked area painted flat grey, in
+     * proportion to the mask (white = edit), as diffusers' `BriaFiboEditPipeline.paste_mask_on_image` does with PIL's
+     * `Image.composite` before the picture is encoded. The model was trained to redraw the grey; nothing else of the
+     * mask reaches it. [mask] is white-on-black at [image]'s size.
+     */
+    fun greyMasked(image: Bitmap, mask: Bitmap): Bitmap {
+        require(image.width == mask.width && image.height == mask.height) {
+            "mask ${mask.width}x${mask.height} is not the picture's ${image.width}x${image.height}"
+        }
+        val w = image.width
+        val h = image.height
+        val px = IntArray(w * h)
+        val mk = IntArray(w * h)
+        image.getPixels(px, 0, w, 0, 0, w, h)
+        mask.getPixels(mk, 0, w, 0, 0, w, h)
+        for (i in px.indices) {
+            val m = mk[i] and 0xFF
+            if (m == 0) continue
+            val c = px[i]
+            fun mix(v: Int) = (v * (255 - m) + BRIA_GREY * m + 127) / 255
+            px[i] = (c and 0xFF000000.toInt()) or
+                (mix((c shr 16) and 0xFF) shl 16) or (mix((c shr 8) and 0xFF) shl 8) or mix(c and 0xFF)
+        }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    /**
+     * ⭐ A mask PICTURE as an ALPHA_8 coverage map (GitHub #179): its luma (white = repaint), at most
+     * [MASK_PICTURE_EDGE] on the long side (a mask is read in fractions). Null when nothing in it is lighter than
+     * near-black, so an empty picture is "nothing masked", not an empty render.
+     */
+    fun lumaAlpha(picture: Bitmap): Bitmap? {
+        val k = min(1f, MASK_PICTURE_EDGE.toFloat() / max(picture.width, picture.height))
+        val w = (picture.width * k).roundToInt().coerceAtLeast(1)
+        val h = (picture.height * k).roundToInt().coerceAtLeast(1)
+        val small = if (w == picture.width && h == picture.height) picture else Bitmap.createScaledBitmap(picture, w, h, true)
+        val px = IntArray(w * h)
+        small.getPixels(px, 0, w, 0, 0, w, h)
+        if (small !== picture) small.recycle()
+        val luma = ByteArray(w * h)
+        var any = false
+        for (i in px.indices) {
+            val c = px[i]
+            // ⚠ A transparent pixel is black (kept): a cut-out saved as a mask is white only where it is opaque.
+            val a = (c ushr 24) and 0xFF
+            val y = ((((c shr 16) and 0xFF) * 299 + ((c shr 8) and 0xFF) * 587 + (c and 0xFF) * 114) / 1000) * a / 255
+            if (y >= 16) any = true
+            luma[i] = y.toByte()
+        }
+        if (!any) return null
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
+        val stride = bmp.rowBytes
+        val buf = java.nio.ByteBuffer.allocate(stride * h)
+        for (row in 0 until h) {
+            buf.position(row * stride)
+            buf.put(luma, row * w, w)
+        }
+        buf.rewind()
+        bmp.copyPixelsFromBuffer(buf)
+        return bmp
+    }
+
+    /** ⭐ [lumaAlpha]'s long side: the editor's own mask raster cap is the same order. */
+    private const val MASK_PICTURE_EDGE = 2048
+
     /** [rect] (left, top, width, height in [src] pixels), scaled to [outW] x [outH]. */
     fun cut(src: Bitmap, rect: IntArray, outW: Int, outH: Int): Bitmap {
         val region = Bitmap.createBitmap(src, rect[0], rect[1], rect[2], rect[3])
