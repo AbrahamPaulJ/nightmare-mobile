@@ -42,7 +42,7 @@ skel() {
   ls -la "$O/libmega_skel.so"
   # Reproducibility probe: which inputs of the skel move between runs (the executables do not).
   sha256sum "$B/mega_skel.c" "$B/mega.h" "$B"/*.o | sed "s|$B/||" | cut -c1-16,65- | tr '\n' ' '; echo
-  "$NM" "$O/libmega_skel.so" | grep -E ' (hmx_bias_setup|hmx_store|hmx_store_cvt)$' | tr '\n' ' '; echo
+  "$NM" "$O/libmega_skel.so" | grep -E ' (hmx_bias_setup|hmx_store|hmx_store_cvt)$' | tr '\n' ' ' || true; echo
   if "$NM" -u "$O/libmega_skel.so" | grep -q 'hmx_'; then echo "undefined hmx_ symbols in $2"; exit 1; fi
 }
 skel hexagon/mega dsp/anima v69
