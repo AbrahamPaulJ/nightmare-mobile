@@ -66,6 +66,7 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 |---|---|---|---|
 | [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) turbo and XL turbo | ACE Studio, StepFun | MIT | [Serveurperso's GGUFs](https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF); run by [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp) (MIT) on ggml's Hexagon backend; [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) text encoder (Apache 2.0) |
 | [YuE2 3B](https://huggingface.co/m-a-p/YuE2-3B) | M-A-P | weights CC BY-NC 4.0 | [Serveurperso's GGUFs](https://huggingface.co/Serveurperso/YuE2-GGUF); run by [yue2.cpp](https://github.com/ServeurpersoCom/yue2.cpp) (MIT) |
+| [SheetSage2](https://huggingface.co/m-a-p/SheetSage2) and [MERT-v2-FullSong](https://huggingface.co/m-a-p/MERT-v2-FullSong) | M-A-P | weights CC BY-NC 4.0 | YuE2 covers: a song into its score; [Serveurperso's GGUFs](https://huggingface.co/Serveurperso/YuE2-GGUF), run by yue2.cpp's `yue-transcribe` |
 
 ## Control, reference and picture helpers
 

@@ -1600,4 +1600,19 @@
     <string name="mrj_unsure">이 폰에서 안 돌 수 있습니다: 지원은 기기에 달려 있습니다. 위험을 감수하고 설치하세요.</string>
     <string name="mrj_no_fit">이 폰의 칩에 맞춰 만들어지지 않았습니다.</string>
     <string name="music_yue_about">음악용 YuE2 3B(M-A-P, 가중치 CC BY-NC 4.0): 자기 목소리와 스타일을 가진 다른 모델, yue2.cpp에서. 악보를 먼저 쓰고(플래너 스위치), 그다음 소리를 만듭니다. 음악 노드의 모델에서 고르세요.</string>
+    <string name="music_preview_ready">노래의 %1$s까지 들을 수 있습니다</string>
+    <string name="music_preview_done">노래가 완성되었습니다: 결과에 있습니다</string>
+    <string name="music_preview_listen">듣기</string>
+    <string name="music_preview_stop">정지</string>
+    <string name="hint_music_loras">음악 모델용 LoRA: ACE-Step 1.5는 2B용 하나(XL 불가), YuE2는 여러 개를 씁니다. .safetensors 파일을 추가하세요.</string>
+    <string name="music_import_about">GGUF 파일에서 가져온 %1$s용 음악 모델입니다. 음악 노드의 모델에서 고르세요.</string>
+    <string name="music_import_delete_body">%1$d MB를 확보합니다. 다시 쓰려면 파일을 다시 가져오세요.</string>
+    <string name="import_kind_music">음악 모델: ACE-Step 1.5 DiT 또는 YuE2 GGUF. 음악 탭으로 들어갑니다.</string>
+    <string name="hint_music_score">YuE2 전용: YuE2가 쓰는 대신 부를 ABC 표기 악보입니다. 비워 두고 실행하면 YuE2가 쓴 악보가 실행 로그에 나옵니다. 여기에 복사해 음표나 코드를 바꾸고 다시 실행하세요.</string>
+    <string name="knob_score">악보 (ABC)</string>
+    <string name="music_cover_about">YuE2 커버용: SheetSage2(m-a-p, CC BY-NC 4.0)가 MERT-v2 오디오 인코더로 고른 노래를 악보로 바꿉니다. 노래는 음악 노드의 커버에서 고르세요.</string>
+    <string name="music_cover_title">커버 (YuE2)</string>
+    <string name="music_cover_choose">노래 고르기</string>
+    <string name="music_cover_none">노래 없음. YuE2가 직접 멜로디를 씁니다. 노래를 고르면 그 멜로디로 가사를 부릅니다.</string>
+    <string name="music_cover_clear">커버 노래 지우기</string>
 </resources>

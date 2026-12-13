@@ -1602,6 +1602,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             id == MUSIC_INSTALL_ID -> musicRow = musicRow?.copy(progress = p)
             id == MUSIC_XL_INSTALL_ID -> musicXlRow = musicXlRow?.copy(progress = p)
             id == MUSIC_YUE_INSTALL_ID -> musicYueRow = musicYueRow?.copy(progress = p)
+            id == MUSIC_COVER_INSTALL_ID -> musicCoverRow = musicCoverRow?.copy(progress = p)
             id.startsWith("mrj_") -> refreshMrj()
             id == DEPTH_INSTALL_ID -> depthRow = depthRow?.copy(progress = p)
             id == DETAILER_INSTALL_ID -> detailerRow = detailerRow?.copy(progress = p)
@@ -1701,6 +1702,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         id == MUSIC_INSTALL_ID -> musicRow?.label
         id == MUSIC_XL_INSTALL_ID -> musicXlRow?.label
         id == MUSIC_YUE_INSTALL_ID -> musicYueRow?.label
+        id == MUSIC_COVER_INSTALL_ID -> musicCoverRow?.label
         id.startsWith("mrj_") -> mrjRows.firstOrNull { it.entry.id == id }?.entry?.label
         id == DEPTH_INSTALL_ID -> depthRow?.label
         id == DETAILER_INSTALL_ID -> detailerRow?.label
@@ -1803,6 +1805,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refreshMusic()
         refreshMusicXl()
         refreshMusicYue()
+        refreshMusicCover()
+        refreshMusicImports()
         lap("music")
         refreshDetailer()
         lap("detailer")
@@ -1948,6 +1952,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun importModel(uri: android.net.Uri, name: String) {
         if (installing != null) return
         val ctx = getApplication<Application>()
+        // ⭐ A music GGUF (ACE-Step DiT, YuE2) by its own header: the Music tab's, not a picture model (P3).
+        val arch = runCatching {
+            ctx.contentResolver.openInputStream(uri)?.use {
+                com.abrah.nightmare.music.MusicImports.architecture(com.abrah.nightmare.music.MusicImports.head(it, 1 shl 20))
+            }
+        }.getOrNull()
+        if (com.abrah.nightmare.music.MusicImports.kindOf(arch) != null) {
+            val display = runCatching {
+                ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull() ?: "$name.gguf"
+            return importMusic(uri, display)
+        }
         installing = name
         cancelInstall = false
         modelError = null
@@ -2875,6 +2892,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC -> "music-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> "music-xl-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> "music-yue-tool"
+                com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> "music-cover-tool"
                 com.abrah.nightmare.NeedsDownload.FILTER -> "filter-tool"
                 else -> "cn-tool-$key"
             }
@@ -2894,6 +2912,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.MUSIC -> text(R.string.music_tool_label)
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.XL_LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_LABEL
+            com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> com.abrah.nightmare.music.MusicModel.COVER_LABEL
             com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.LABEL
             else -> cnRows[key]?.label ?: key
         },
@@ -3004,6 +3023,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.MUSIC -> com.abrah.nightmare.music.MusicModel.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.xlBytesNeeded(getApplication())
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_FILES.bytes
+            com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> com.abrah.nightmare.music.MusicModel.COVER_FILES.bytes
             com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.BYTES
             else -> cnRows[m.key]?.bytes ?: 0L
         }
@@ -3045,6 +3065,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC -> musicRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> musicXlRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> musicYueRow?.installed == true
+                com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> musicCoverRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.FILTER -> filterRow?.installed == true
                 else -> cnRows[m.key]?.installed == true
             }
@@ -3266,6 +3287,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC -> installMusic()
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> installMusicXl()
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> installMusicYue()
+                com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> installMusicCover()
                 com.abrah.nightmare.NeedsDownload.FILTER -> installFilter()
                 else -> installControlNet(m.key)
             }
@@ -3959,6 +3981,140 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         com.abrah.nightmare.music.MusicModel.deleteYue(getApplication())
         say("deleted ${com.abrah.nightmare.music.MusicModel.YUE_LABEL}")
         refreshMusicYue()
+    }
+
+    // ---- Music models imported through "+" ([com.abrah.nightmare.music.MusicImports], P3) ------------------------
+
+    /** ⭐ One imported music GGUF on the Music tab. */
+    data class MusicImportRow(val name: String, val bytes: Long, val kindLabel: String)
+
+    var musicImportRows by mutableStateOf<List<MusicImportRow>>(emptyList())
+        private set
+
+    /** ⚠ Reads each import's header: off the main thread. */
+    fun refreshMusicImports() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val mi = com.abrah.nightmare.music.MusicImports
+            mi.refresh(ctx)
+            val rows = mi.kinds.toSortedMap().map { (name, kind) ->
+                val f = java.io.File(mi.dir(ctx), name)
+                MusicImportRow(
+                    name, f.length(),
+                    if (kind == com.abrah.nightmare.music.MusicImports.Kind.YUE) com.abrah.nightmare.music.MusicModel.YUE_LABEL
+                    else com.abrah.nightmare.music.MusicModel.LABEL,
+                )
+            }
+            withContext(kotlinx.coroutines.Dispatchers.Main) { musicImportRows = rows }
+        }
+    }
+
+    fun deleteMusicImport(name: String) {
+        com.abrah.nightmare.music.MusicImports.delete(getApplication(), name)
+        say("deleted $name")
+        refreshMusicImports()
+    }
+
+    /** ⭐ A music GGUF picked through "+": its own header routes it here ([importModel]). */
+    private fun importMusic(uri: android.net.Uri, display: String) {
+        val ctx = getApplication<Application>()
+        installing = display
+        cancelInstall = false
+        modelError = null
+        installProgress = ModelInstaller.Progress("importing", 0, 0)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val kind = com.abrah.nightmare.music.MusicImports.import(
+                    ctx, display,
+                    open = { ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("cannot read the picked file") },
+                    isCancelled = { cancelInstall },
+                )
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    say("imported $display as ${kind.name}")
+                    downloadSucceeded(display)
+                }
+            } catch (e: ModelInstaller.Cancelled) {
+                withContext(kotlinx.coroutines.Dispatchers.Main) { downloadCancelled() }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    ErrorReport.record(e)
+                    modelError = text(R.string.models_import_failed, e.message.toString())
+                    downloadFailed(display, modelError!!)
+                }
+            } finally {
+                withContext(kotlinx.coroutines.Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
+                    installing = null
+                    installProgress = null
+                    refreshModels()
+                }
+            }
+        }
+    }
+
+    // ---- YuE2 covers ([com.abrah.nightmare.music.MusicModel.COVER_FILES], P4), its own card ----------------------
+
+    var musicCoverRow by mutableStateOf<com.abrah.nightmare.ui.ToolRow?>(null)
+        private set
+
+    private val MUSIC_COVER_INSTALL_ID = "music-cover-tool"
+
+    fun refreshMusicCover() {
+        if (!com.abrah.nightmare.music.MusicEngine.inThisBuild) { musicCoverRow = null; return }
+        val ctx = getApplication<Application>()
+        val m = com.abrah.nightmare.music.MusicModel
+        val ok = m.isCoverInstalled(ctx)
+        musicCoverRow = com.abrah.nightmare.ui.ToolRow(
+            label = m.COVER_LABEL,
+            bytes = m.COVER_FILES.bytes,
+            installed = ok,
+            onDisk = if (ok) m.coverOnDisk(ctx) else 0L,
+            progress = if (installing == MUSIC_COVER_INSTALL_ID) installProgress else null,
+        )
+    }
+
+    fun installMusicCover() {
+        if (installing != null) return
+        val ctx = getApplication<Application>()
+        val m = com.abrah.nightmare.music.MusicModel
+        installing = MUSIC_COVER_INSTALL_ID
+        cancelInstall = false
+        modelError = null
+        installProgress = ModelInstaller.Progress("starting", 0, m.COVER_FILES.bytes)
+        refreshMusicCover()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                m.installCover(ctx, onProgress = { p -> viewModelScope.launch { tickProgress(p) } }, isCancelled = { cancelInstall })
+                viewModelScope.launch {
+                    say("installed ${m.COVER_LABEL}")
+                    downloadSucceeded(m.COVER_LABEL)
+                }
+            } catch (e: ModelInstaller.Cancelled) {
+                viewModelScope.launch {
+                    downloadCancelled()
+                    say("download cancelled", bad = true)
+                }
+            } catch (e: Exception) {
+                viewModelScope.launch {
+                    ErrorReport.record(e)
+                    modelError = e.message ?: e.javaClass.simpleName
+                    downloadFailed(m.COVER_LABEL, modelError!!)
+                    say("install failed. $modelError", bad = true)
+                }
+            } finally {
+                viewModelScope.launch {
+                    installing = null
+                    installProgress = null
+                    refreshMusicCover()
+                }
+            }
+        }
+    }
+
+    fun deleteMusicCover() {
+        com.abrah.nightmare.music.MusicModel.deleteCover(getApplication())
+        say("deleted ${com.abrah.nightmare.music.MusicModel.COVER_LABEL}")
+        refreshMusicCover()
     }
 
     fun deleteMusicXl() {
@@ -8879,10 +9035,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Music's `model` knob is turbo / xl / yue2, not a catalogue id: name the model, not the knob value.
         if (n.type == com.abrah.nightmare.music.MusicNode.name) {
             val m = com.abrah.nightmare.music.MusicModel
-            return when (applyDefaults(type?.widgets.orEmpty(), n)[com.abrah.nightmare.music.MusicNode.MODEL]) {
+            val id = applyDefaults(type?.widgets.orEmpty(), n)[com.abrah.nightmare.music.MusicNode.MODEL]
+            return when (id) {
                 com.abrah.nightmare.music.MusicNode.XL -> m.XL_LABEL
                 com.abrah.nightmare.music.MusicNode.YUE -> m.YUE_LABEL
-                else -> m.LABEL
+                null, com.abrah.nightmare.music.MusicNode.TURBO -> m.LABEL
+                else -> com.abrah.nightmare.music.MusicNode.modelLabel(id)
             }
         }
         applyDefaults(type?.widgets.orEmpty(), n)["model"]?.takeIf { it.isNotBlank() }?.let { return ModelCatalog.byId(it)?.label ?: it }

@@ -118,4 +118,16 @@ class LoraLibraryTest {
         assertEquals(Base.FLUX, Base.of(Family.FLUX1))
         assertEquals(Base.FLUX, Base.of(Family.FLUX3))
     }
+
+    @org.junit.Test
+    fun `music LoRAs file under ACE-Step and YuE2, not Anima or MiniMax H3`() {
+        // ACE-Music's own ACE-Step 1.5 LoRA (PEFT) and a kohya-style spelling.
+        assertEquals(Base.ACE, LoraLibrary.classify("""{"base_model.model.layers.0.cross_attn.k_proj.lora_A.weight":1,"base_model.model.layers.0.self_attn.q_proj.lora_A.weight":1}"""))
+        assertEquals(Base.ACE, LoraLibrary.classify("""{"lycoris_layers_3_cross_attn_q_proj.lokr_w1":1}"""))
+        // jamespetts' YuE2 eurodisco: unfused (NAR names) and ComfyUI-fused (qkv_proj, which reads as H3 without the metadata).
+        assertEquals(Base.YUE2, LoraLibrary.classify("""{"layers.0.nar_self_attn.q_proj.lora_A":1}"""))
+        assertEquals(Base.YUE2, LoraLibrary.classify("""{"__metadata__":{"source_format": "yue2-lora-v1"},"diffusion_model.model.layers.0.self_attn.qkv_proj.lora_down.weight":1}"""))
+        // Anima's blocks still read as Anima.
+        assertEquals(Base.ANIMA, LoraLibrary.classify("""{"diffusion_model.blocks.0.cross_attn.k_proj.lora_A.weight":1}"""))
+    }
 }

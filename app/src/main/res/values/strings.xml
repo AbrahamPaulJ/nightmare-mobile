@@ -1638,4 +1638,19 @@
     <string name="mrj_unsure">May not run on this phone: support depends on the device. Install at your own risk.</string>
     <string name="mrj_no_fit">Not built for this phone\'s chip.</string>
     <string name="music_yue_about">YuE2 3B (M-A-P, weights CC BY-NC 4.0) for Music: a different model with its own voice and style, from yue2.cpp. It writes a score first (the Planner switch), then the sound. Choose it with the Music node\'s Model.</string>
+    <string name="music_preview_ready">%1$s of the song is ready to hear</string>
+    <string name="music_preview_done">The song is finished: it is in Results</string>
+    <string name="music_preview_listen">Listen</string>
+    <string name="music_preview_stop">Stop</string>
+    <string name="hint_music_loras">LoRAs for the music model: ACE-Step 1.5 takes one, made for the 2B (not XL); YuE2 takes several. Add a .safetensors file.</string>
+    <string name="music_import_about">Imported music model for %1$s, from a GGUF file. Choose it in the Music node\'s Model.</string>
+    <string name="music_import_delete_body">Frees %1$d MB. To use it again, import the file again.</string>
+    <string name="import_kind_music">A music model: an ACE-Step 1.5 DiT or a YuE2 GGUF. It goes to the Music tab.</string>
+    <string name="hint_music_score">YuE2 only: a score in ABC notation to sing instead of the one YuE2 would write. Each run with this empty puts the score it wrote in the run log: copy it here, change notes or chords, and run again.</string>
+    <string name="knob_score">Score (ABC)</string>
+    <string name="music_cover_about">For YuE2 covers: SheetSage2 (m-a-p, CC BY-NC 4.0) turns a song you pick into its score, on the MERT-v2 audio encoder. Pick the song in the Music node\'s Cover.</string>
+    <string name="music_cover_title">Cover (YuE2)</string>
+    <string name="music_cover_choose">Choose a song</string>
+    <string name="music_cover_none">No song. YuE2 writes its own melody; pick a song to sing your words to its melody instead.</string>
+    <string name="music_cover_clear">Clear the Cover song</string>
 </resources>

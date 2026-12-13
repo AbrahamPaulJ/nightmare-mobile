@@ -68,6 +68,8 @@ class NeedsDownload(val tool: String, message: String) : Exception(message) {
         const val MUSIC_XL = "acestep_xl"
         /** ⭐ Music's YuE2 3B ([com.abrah.nightmare.music.MusicModel.YUE_FILES]). */
         const val MUSIC_YUE = "yue2"
+        /** ⭐ YuE2 covers' transcriber and its audio encoder ([com.abrah.nightmare.music.MusicModel.COVER_FILES]). */
+        const val MUSIC_COVER = "yue2-cover"
     }
 }
 

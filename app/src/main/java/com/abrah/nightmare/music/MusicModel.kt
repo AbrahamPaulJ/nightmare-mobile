@@ -86,6 +86,29 @@ object MusicModel {
 
     fun isYueInstalled(context: Context): Boolean = YUE_FILES.isInstalled(context)
 
+    /**
+     * ⭐ P4, YuE2 covers: the SheetSage2 transcriber (m-a-p, CC BY-NC 4.0) and the MERT-v2 audio encoder it runs on, at
+     * the same pinned commit, in YuE2's own folder: `yue-transcribe` finds MERT BESIDE the transcriber. 1.0 GB.
+     */
+    const val COVER_LABEL = "YuE2 covers"
+    const val COVER_TRANSCRIBER = "SheetSage2-Q8_0.gguf"
+    internal val COVER_FILES = ModelFiles(
+        "yue2",
+        "https://huggingface.co/Serveurperso/YuE2-GGUF/resolve/e630f2b8f6aedf8254c3186438633c1b5eeaf80a/",
+        listOf(COVER_TRANSCRIBER to 105_629_856L, "MERT-v2-FullSong-Q8_0.gguf" to 902_283_712L),
+    )
+
+    fun isCoverInstalled(context: Context): Boolean = COVER_FILES.isInstalled(context)
+
+    fun coverOnDisk(context: Context): Long = COVER_FILES.files.sumOf { (p, _) -> COVER_FILES.file(context, p).length() }
+
+    fun installCover(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
+        COVER_FILES.install(context, COVER_LABEL, onProgress, isCancelled)
+
+    fun deleteCover(context: Context) {
+        COVER_FILES.files.forEach { (p, _) -> COVER_FILES.file(context, p).delete() }
+    }
+
     fun yueOnDisk(context: Context): Long = YUE_FILES.bytesOnDisk(context)
 
     fun yueFile(context: Context, name: String): File = YUE_FILES.file(context, name)

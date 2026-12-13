@@ -290,6 +290,13 @@ fun ModelsScreen(
     musicYue: ToolRow? = null,
     onInstallMusicYue: () -> Unit = {},
     onDeleteMusicYue: () -> Unit = {},
+    /** ⭐ YuE2 covers' transcriber and audio encoder ([com.abrah.nightmare.music.MusicModel.COVER_FILES], P4). */
+    musicCover: ToolRow? = null,
+    onInstallMusicCover: () -> Unit = {},
+    onDeleteMusicCover: () -> Unit = {},
+    /** ⭐ Music models the user imported through "+" ([com.abrah.nightmare.music.MusicImports], P3). */
+    musicImports: List<com.abrah.nightmare.HarnessViewModel.MusicImportRow> = emptyList(),
+    onDeleteMusicImport: (String) -> Unit = {},
     /** ⭐ Use on ACE-Step: opens the Music flow ([com.abrah.nightmare.HarnessViewModel.askUseMusic]). */
     onUseMusic: () -> Unit = {},
     /** ⭐ Mr.J's models ([com.abrah.nightmare.MrjCatalog]): their own tab, read live from his Hugging Face. */
@@ -411,6 +418,8 @@ fun ModelsScreen(
     var deletingMusic by remember { mutableStateOf(false) }
     var deletingMusicXl by remember { mutableStateOf(false) }
     var deletingMusicYue by remember { mutableStateOf(false) }
+    var deletingMusicCover by remember { mutableStateOf(false) }
+    var deletingMusicImport by remember { mutableStateOf<com.abrah.nightmare.HarnessViewModel.MusicImportRow?>(null) }
     val musicWords = "music song audio ace step lyrics sing"
     var deletingDetailer by remember { mutableStateOf(false) }
     var deletingFilter by remember { mutableStateOf(false) }
@@ -688,6 +697,39 @@ fun ModelsScreen(
                                 onCancel = onCancel,
                                 onInstall = onInstallMusicYue,
                                 onDelete = { deletingMusicYue = true },
+                                onUse = onUseMusic,
+                            )
+                        }
+                    }
+                    if (musicCover != null) {
+                        item {
+                            AddonCard(
+                                title = musicCover.label,
+                                detail = stringResource(R.string.music_cover_about),
+                                installed = musicCover.installed,
+                                sizeBytes = if (musicCover.installed) musicCover.onDisk else musicCover.bytes,
+                                busy = busy,
+                                progress = musicCover.progress,
+                                onCancel = onCancel,
+                                onInstall = onInstallMusicCover,
+                                onDelete = { deletingMusicCover = true },
+                                onUse = onUseMusic,
+                            )
+                        }
+                    }
+                    // ⭐ Imported music GGUFs (P3): each its own card, as an imported checkpoint is; Use opens the Music flow.
+                    for (row in musicImports) {
+                        item(key = "music_import_" + row.name) {
+                            AddonCard(
+                                title = row.name.removeSuffix(".gguf"),
+                                detail = stringResource(R.string.music_import_about, row.kindLabel),
+                                installed = true,
+                                sizeBytes = row.bytes,
+                                busy = busy,
+                                progress = null,
+                                onCancel = onCancel,
+                                onInstall = null,
+                                onDelete = { deletingMusicImport = row },
                                 onUse = onUseMusic,
                             )
                         }
@@ -1137,6 +1179,24 @@ fun ModelsScreen(
             body = stringResource(R.string.models_delete_music_body, mb(music.onDisk), mb(music.bytes)),
             onConfirm = onDeleteMusic,
             onDismiss = { deletingMusic = false },
+        )
+    }
+
+    deletingMusicImport?.let { row ->
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, row.name.removeSuffix(".gguf")),
+            body = stringResource(R.string.music_import_delete_body, mb(row.bytes)),
+            onConfirm = { onDeleteMusicImport(row.name) },
+            onDismiss = { deletingMusicImport = null },
+        )
+    }
+
+    if (deletingMusicCover && musicCover != null) {
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, musicCover.label),
+            body = stringResource(R.string.models_delete_music_body, mb(musicCover.onDisk), mb(musicCover.bytes)),
+            onConfirm = onDeleteMusicCover,
+            onDismiss = { deletingMusicCover = false },
         )
     }
 

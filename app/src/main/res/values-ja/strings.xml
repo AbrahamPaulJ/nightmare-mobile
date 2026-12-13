@@ -1627,4 +1627,19 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="mrj_unsure">この端末では動かない可能性があります。対応は端末によります。自己責任でインストールしてください。</string>
     <string name="mrj_no_fit">この端末のチップ向けではありません。</string>
     <string name="music_yue_about">音楽用の YuE2 3B（M-A-P、重みは CC BY-NC 4.0）：独自の声とスタイルを持つ別モデル。yue2.cpp で動きます。まず楽譜を書き（プランナー）、次に音を作ります。「音楽」ノードのモデルで選びます。</string>
+    <string name="music_preview_ready">曲の %1$s まで聴けます</string>
+    <string name="music_preview_done">曲が完成しました：結果にあります</string>
+    <string name="music_preview_listen">聴く</string>
+    <string name="music_preview_stop">停止</string>
+    <string name="hint_music_loras">音楽モデルの LoRA：ACE-Step 1.5 は 2B 用（XL 不可）を 1 つ、YuE2 は複数使えます。.safetensors ファイルを追加します。</string>
+    <string name="music_import_about">GGUF ファイルから読み込んだ %1$s 用の音楽モデル。「音楽」ノードのモデルで選びます。</string>
+    <string name="music_import_delete_body">%1$d MB を解放します。再び使うには、ファイルをもう一度読み込みます。</string>
+    <string name="import_kind_music">音楽モデル：ACE-Step 1.5 の DiT または YuE2 の GGUF。「音楽」タブに入ります。</string>
+    <string name="hint_music_score">YuE2 のみ：YuE2 が書く代わりに歌わせる ABC 記譜の楽譜。空のまま実行すると、書いた楽譜が実行ログに出ます。ここにコピーし、音符やコードを変えて再実行します。</string>
+    <string name="knob_score">楽譜（ABC）</string>
+    <string name="music_cover_about">YuE2 のカバー用：SheetSage2（m-a-p、CC BY-NC 4.0）が MERT-v2 音声エンコーダーで、選んだ曲を楽譜にします。曲は「音楽」ノードのカバーで選びます。</string>
+    <string name="music_cover_title">カバー（YuE2）</string>
+    <string name="music_cover_choose">曲を選ぶ</string>
+    <string name="music_cover_none">曲なし。YuE2 が自分でメロディを書きます。曲を選ぶと、そのメロディで歌詞を歌います。</string>
+    <string name="music_cover_clear">カバーの曲を外す</string>
 </resources>
