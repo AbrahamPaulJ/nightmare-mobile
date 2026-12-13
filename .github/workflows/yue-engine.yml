@@ -109,7 +109,7 @@ jobs:
       - name: Build
         run: |
           set -euo pipefail
-          cmake --build build --target yue-synth yue-plan -j "$(nproc)"
+          cmake --build build --target yue-synth yue-plan yue-tokenize yue-transcribe -j "$(nproc)"
           for V in $SKELS; do cmake --build build --target "htp-$V" -j "$(nproc)"; done
           df -h /
 
@@ -117,7 +117,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out
-          cp build/yue-synth build/yue-plan out/
+          cp build/yue-synth build/yue-plan build/yue-tokenize build/yue-transcribe out/
           for V in $SKELS; do
             S=$(find build -name "libggml-htp-$V.so" | head -1)
             if [ -n "$S" ]; then cp "$S" out/; else echo "::warning::no $V skel"; fi
