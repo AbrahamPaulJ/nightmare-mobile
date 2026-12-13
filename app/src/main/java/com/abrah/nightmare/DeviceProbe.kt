@@ -113,6 +113,18 @@ object DeviceProbe {
     )
 
     /**
+     * ⭐⭐ Chips whose NPU has NO fp16 execution, to the name a person knows them by: the 8s Gen 4 (SM8735) and 8s Gen 3
+     * (SM8635), both v73 and so handed the 8 Gen 2's builds by arch. A QAIRT 2.49+ context carries an fp16 requirement
+     * stamp (`contextBlobVersion 4.0.4`), and these chips refuse it at load (`Request feature fp16 enable with value 1
+     * unsupported`, err 0x138d); xororz's 2.28 builds carry no stamp and load. GitHub #168 (an 8s Gen 4: the UNet and
+     * VAEs load, our canny ControlNet, 370 MB, does not). ⚠ The probe cannot see it ([measure] reads arch and VTCM only),
+     * so it is a table, like npuforge's `OldChip` (`fp16 = false`, `docs/LIMITS.md`). ⚠ This is about OUR 2.49 builds:
+     * the day a 2.28 build of a ControlNet is served to these chips, [ControlNetCatalog.buildFor] hands it out instead of
+     * returning null, and the set stays as it is.
+     */
+    val NO_FP16_SOCS = mapOf("SM8735" to "8s Gen 4", "SM8635" to "8s Gen 3")
+
+    /**
      * The HTP as far as we know it.
      *
      * ⚠ [measured] is the whole point of the type. An unmeasured guess is good
@@ -141,6 +153,9 @@ object DeviceProbe {
          */
         val qualcomm: Boolean = true,
     ) {
+        /** ⭐ No fp16 on this NPU ([NO_FP16_SOCS]): a QAIRT 2.49+ context (stamped fp16) cannot load here. */
+        val noNpuFp16: Boolean get() = soc.uppercase() in NO_FP16_SOCS
+
         /** ⚠ The APK has to carry this arch's Skel, or NPU init fails whatever the model. */
         val staged: Boolean get() = arch in STAGED_ARCHES || arch in PACK_ARCHES
 
