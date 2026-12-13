@@ -14,7 +14,7 @@ import java.util.zip.ZipInputStream
  * `docs/HEXANIMA-V69.md`.
  *
  * ⚠⚠ Nothing of it is in the APK (the user's main concern, 2026-12-13): the kernels, runners and converters are one
- * ~1 MB release asset ([URL]) that only an SM8450 / SM8475 downloads, unpacked into [dir] in internal storage.
+ * 1.76 MB release asset ([URL]) that only an SM8450 / SM8475 downloads, unpacked into [dir] in internal storage.
  * ⚠ Android forbids exec() from app data, so every executable runs through the system linker ([LINKER]); the skels are
  * FastRPC payloads found by name through `ADSP_LIBRARY_PATH`, and HexAnima's Anima and MOSS skels share one file name,
  * so each lives in its own folder ([skelDir]).
@@ -34,8 +34,8 @@ object HexAnima {
      * `dit/109`, so a moving pointer could hand an old app a runner it cannot talk to. Built by `hexanima-v69.yml`.
      */
     const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/hexanima-v69-1.zip"
-    const val BYTES = 0L
-    const val SHA256 = ""
+    const val BYTES = 1_763_760L
+    const val SHA256 = "77cf948d8b3552eb64348ad923238338aa2080504356df1c27d10a450417fd18"
 
     /** ⭐ HexAnima's chips (their `Compat.java`), the only ones offered the route (design §8 Q9). */
     val SOCS = setOf("SM8450", "SM8475")
