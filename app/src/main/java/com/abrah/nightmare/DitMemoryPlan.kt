@@ -50,6 +50,8 @@ object DitMemoryPlan {
         val clip: Clip? = null,
         val ditBytes: Long = 0L,
         val gpuWhole: Boolean = false,
+        /** ⭐ This launch renders on the GPU route ([DitGpu.runs], not a render that asked for the NPU). */
+        val gpu: Boolean = false,
     )
 
     /**
@@ -112,7 +114,8 @@ object DitMemoryPlan {
         // ⚠⚠ Not by chip for Wan: a budget WITHOUT `all=disk` keeps the 5B's segments
         // resident and fails at block 25 of 30 (the S25 forced to v75 at 2.75). Wan gets
         // one per clip instead, with `all=disk`: [videoBudget] (`docs/VIDEO-GGML.md` §4).
-        val chip = lowArchDitBudget(spec, device.arch).takeIf { device.belowV79 && spec?.family != Family.WAN }
+        // ⚠ Not on the GPU route's streamed Klein 9B ([gpuStreams]): the map below v79 is the NPU's, and 2.75 is what ran.
+        val chip = lowArchDitBudget(spec, device.arch).takeIf { device.belowV79 && spec?.family != Family.WAN && !gpuStreams(req) }
         // ⭐ Step 2 of the budget audit: ONE free-RAM rule ([footprint], [freeRamBudget]) on every RAM class.
         val freeRam = footprint(req, device)?.let { freeRamBudget(it, device.availBytes) }
         val budget = maxVramOverride ?: keyBudget ?: chip ?: freeRam
@@ -320,6 +323,8 @@ object DitMemoryPlan {
      */
     fun footprint(req: Request, device: Device): Footprint? {
         val spec = req.spec ?: return null
+        // ⭐ First, whatever the RAM reading: streamed on the GPU always ([gpuStreams]).
+        if (gpuStreams(req)) return KLEIN9_GPU
         if (device.ramBytes <= 0) return null
         val big = device.ramBytes >= Prefs.LOWRAM_BELOW_BYTES
         return when (spec.family) {
@@ -363,6 +368,34 @@ object DitMemoryPlan {
         if (dit !in 1 until KLEIN4_DIT_MAX || req.width <= 0 || req.height <= 0) return null
         val mp = req.width.toLong() * req.height / 1_000_000.0
         return Footprint((KLEIN4_BASE + KLEIN4_PER_MP * mp).toLong(), listOf("2.75" to 0L))
+    }
+
+    /**
+     * ⭐⭐ GitHub #105: a FLUX.2 DiT too big for the Adreno whole (Klein 9B, 5.6 GB) on the GPU route always streams at 2.75
+     * GiB with `all=disk`. ⚠ Whole it never finishes: on the S25 (12 GB, 2026-12-13, 512x768) every one of its 34 segments
+     * stayed on the GPU, kgsl grew 0.7 to 6.4 GB in step 1, free RAM 5.5 to 1.1 GB, lmkd reclaimed ~14 apps, then the app.
+     */
+    fun gpuStreams(req: Request): Boolean {
+        val spec = req.spec ?: return false
+        return req.gpu && spec.family == Family.FLUX2 && (req.ditBytes.takeIf { it > 0 } ?: catalogueDitBytes(spec)) >= KLEIN4_DIT_MAX
+    }
+
+    /**
+     * ⭐ Klein 9B streamed on the GPU (S25, 2026-12-13, 512x768 4 steps, 299 s, `docs/GPU-ROUTES.md` §8): 7.14 GB free at
+     * launch, lowest 3.25 in the text encoder and 2.68 in the DiT (kgsl peak 3.53 GB), so it costs ~4.5 GB over [FLOOR].
+     */
+    private val KLEIN9_GPU = Footprint(null, listOf("2.75" to 4_500_000_000L))
+
+    /**
+     * ⭐⭐ GitHub #105: whether a GPU-route launch has the room its footprint needs (any rung's cost + the floor free now).
+     * True for every launch without such a footprint (Klein 4B, Z-Image: unchanged). False: the launch takes the NPU
+     * route instead, as before (BackendProcess). ⚠ Not a budget rung: [freeRamBudget] falls back to its last rung even
+     * when nothing fits, and the GPU's memory is charged to the app, so short of room it would be killed (run 1 above).
+     */
+    fun gpuRouteFits(req: Request, device: Device): Boolean {
+        if (!gpuStreams(req)) return true
+        val fp = footprint(req, device) ?: return true
+        return fp.rungs.any { (_, cost) -> device.availBytes >= cost + fp.floor }
     }
 
     private const val KLEIN4_BASE = 4_580_000_000.0

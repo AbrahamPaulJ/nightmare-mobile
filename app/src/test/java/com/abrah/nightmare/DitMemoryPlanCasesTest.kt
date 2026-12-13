@@ -34,6 +34,8 @@ class DitMemoryPlanCasesTest {
         val learnedCap: String? = null,
         val importBytes: Long = 0L,
         val gpuWhole: Boolean = false,
+        /** ⭐ The launch renders on the GPU route ([DitMemoryPlan.Request.gpu]). */
+        val gpu: Boolean = false,
         val expect: String,
         val why: String = "",
     )
@@ -127,6 +129,12 @@ class DitMemoryPlanCasesTest {
         Case("GitHub #170 Z Fold7 SM8850", 81, gb12, 5_692L shl 20, "flux2_klein_4b", 1024, 1024, expect = "budget=2.75 disk",
             why = "whole, 1024² took it from 5.4 GB free to 534 MB and lmkd closed the app"),
         Case("GitHub #170, room for it whole", 81, gb16, 9 * gb, "flux2_klein_4b", 1024, 1024, expect = "whole nodisk"),
+        // ── Klein 9B on the GPU route, GitHub #105 (S25, 2026-12-13, 512x768 4 steps) ──
+        Case("GitHub #105 S25 GPU streamed", 79, gb12, 7_140_000_000L, "flux2_klein_9b", 512, 768, gpu = true,
+            expect = "budget=2.75 disk", why = "streamed it rendered in 299 s, 2.68 GB free at the lowest, kgsl 3.53 GB; " +
+                "whole (no budget, as the plan gave it), every segment stayed on the GPU and lmkd killed the app in step 1"),
+        Case("GitHub #105 8s Gen 4 GPU streamed", 73, gb16, 10 * gb, "flux2_klein_9b", 512, 768, gpu = true,
+            expect = "budget=2.75 disk", why = "the v73 1.5 is the NPU's map; on the GPU 2.75 is what was measured"),
     )
 
     private fun planOf(c: Case): DitMemoryPlan.Plan {
@@ -134,7 +142,7 @@ class DitMemoryPlanCasesTest {
         val spec = if (c.importBytes > 0) base.copy(isCustom = true) else base
         val clip = c.profile?.let { DitMemoryPlan.Clip(WanVideoNode.pinnedBytes(c.w, c.h, c.frames, it), it, c.stream) }
         return DitMemoryPlan.plan(
-            DitMemoryPlan.Request(spec, spec.family, c.w, c.h, c.pictures, clip, c.importBytes, c.gpuWhole),
+            DitMemoryPlan.Request(spec, spec.family, c.w, c.h, c.pictures, clip, c.importBytes, c.gpuWhole, gpu = c.gpu),
             DitMemoryPlan.Device(c.arch, known = true, ramBytes = c.ramBytes, availBytes = c.availBytes),
             c.learnedCap,
         )
@@ -183,5 +191,104 @@ class DitMemoryPlanCasesTest {
     fun rowsNameAReportAndNoPerson() {
         // ⚠ The repo is public: a source is a report number, a version or a doc section.
         for (c in cases) assertTrue(c.source, Regex("#\\d+|\\d\\.\\d+\\.\\d+|§|audit").containsMatchIn(c.source))
+        for (s in sequences) assertTrue(s.source, Regex("#\\d+|\\d\\.\\d+\\.\\d+|§|audit").containsMatchIn(s.source))
+    }
+
+    // ───────────────────────── learning SEQUENCES (append-only, like [cases]) ─────────────────────────
+
+    /**
+     * One render of a sequence: [lines] are the engine's own (empty = it rendered), [afterAbnormal] that the launch
+     * followed a Cancel or a crash ([BackendProcess.endWasAbnormal]).
+     */
+    private data class Render(val lines: List<String> = emptyList(), val afterAbnormal: Boolean = false, val died: Boolean = false)
+
+    /**
+     * ⭐ A phone's learned budget through a run of renders, each launched by the whole plan and each failure read by
+     * [npuSpaceRefused] through [DeviceProbe.Learned], the state the app keeps per model. `expectBudget` is the budget
+     * the NEXT launch gets; `expectSaid`, words the last failure must say (empty: it rendered).
+     */
+    private data class Sequence(
+        val source: String,
+        val arch: Int,
+        val model: String,
+        val w: Int,
+        val h: Int,
+        val start: DeviceProbe.Learned,
+        val renders: List<Render>,
+        val expectBudget: String,
+        val expectSaid: String = "",
+        val why: String = "",
+    )
+
+    private val mapFailed = listOf(
+        "Req Rcvd: P:[prompt removed] NP:[prompt removed] S:4 CFG:1",
+        " 27215.8ms [ ERROR ] [dit] util.cpp:634  - ggml-hex: HTP0 buffer mapping failed : domain_id 3 size 45096960 fd 30 error 0x00000200",
+        " 27231.8ms [ ERROR ] [dit] model_manager.cpp:861  - model manager alloc params backend buffer failed, size = 43.00MB",
+        " 27907.0ms [ ERROR ] [dit] ggml_runner.cpp:875  - flux segment 8/34 (flux.double_blocks.6) failed during weight preparation",
+    )
+
+    /** ⭐ GitHub #154, 1.6.369, 18:58: at 1.75 the first double block needed 1,177.16 MB of the 1,140 left (652 MB held). */
+    private val short175 = listOf(
+        "Req Rcvd: P:[prompt removed] NP:[prompt removed] S:4 CFG:1",
+        " 16927.2ms [ ERROR ] [dit] model_manager.cpp:1748 - model manager cannot make enough memory available on HTP0: " +
+            "need 1094.53 MB device / 1177.16 MB budget, available 17592186044416.00 MB device / 1140.00 MB budget",
+        " 16927.3ms [ ERROR ] [dit] ggml_runner.cpp:875  - flux segment 2/34 (flux.double_blocks.0) failed during weight preparation",
+    )
+
+    /** ⭐ GitHub #154, 1.6.369, 19:06 (the error report): passing shortfalls on the double blocks, the fatal one last. */
+    private val short1786 = listOf(
+        "Req Rcvd: P:[prompt removed] NP:[prompt removed] S:4 CFG:1",
+        " 16927.2ms [ ERROR ] [dit] model_manager.cpp:1748 - model manager cannot make enough memory available on HTP0: " +
+            "need 335.53 MB device / 1177.16 MB budget, available 17592186044416.00 MB device / 1177.16 MB budget",
+        " 18490.2ms [ ERROR ] [dit] model_manager.cpp:1748 - model manager cannot make enough memory available on HTP0: " +
+            "need 335.53 MB device / 1239.49 MB budget, available 17592186044416.00 MB device / 1177.16 MB budget",
+        " 26291.2ms [ ERROR ] [dit] model_manager.cpp:1748 - model manager cannot make enough memory available on HTP0: " +
+            "need 295.53 MB device / 1199.49 MB budget, available 17592186044416.00 MB device / 1177.16 MB budget",
+        " 27080.3ms [ ERROR ] [dit] model_manager.cpp:1748 - model manager cannot make enough memory available on HTP0: " +
+            "need 1718.02 MB device / 1853.10 MB budget, available 17592186044416.00 MB device / 1829.16 MB budget",
+        " 27080.3ms [ ERROR ] [dit] ggml_runner.cpp:875  - flux segment 10/34 (flux.single_blocks.0) failed during weight preparation",
+    )
+
+    private val rendered = Render()
+
+    private val sequences = listOf(
+        Sequence("GitHub #154 1.6.369 18:52-19:06", 75, "flux2_klein_9b", 512, 768, DeviceProbe.Learned(),
+            listOf(rendered, Render(mapFailed), Render(short175), Render(mapFailed), Render(short1786)),
+            expectBudget = "2.25", expectSaid = "2.25 GiB",
+            why = "after a step-down to 1.786 the single block's 23.94 MB shortfall must lift it back to the 2.25 that rendered"),
+        Sequence("GitHub #154 1.6.369 20:35-20:55", 75, "flux2_klein_9b", 512, 704, DeviceProbe.Learned(),
+            listOf(rendered, rendered, rendered, rendered, Render(mapFailed, afterAbnormal = true)),
+            expectBudget = "2.25", expectSaid = "Run again",
+            why = "the first run after a Cancel failed to map: restart and run again, never a smaller budget"),
+    )
+
+    @Test
+    fun everyLearningSequenceEndsWhereItShould() {
+        val failures = sequences.mapNotNull { s ->
+            val spec = ModelCatalog.byId(s.model) ?: error("${s.source}: no model ${s.model}")
+            val device = DitMemoryPlan.Device(s.arch, known = true, ramBytes = gb12, availBytes = 6 * gb)
+            val ceiling = DitMemoryPlan.lowArchDitBudget(spec, s.arch)
+            fun launched(l: DeviceProbe.Learned) =
+                DitMemoryPlan.plan(DitMemoryPlan.Request(spec, spec.family, s.w, s.h), device, l.cap).budget
+            var l = s.start
+            var said: String? = null
+            for (r in s.renders) {
+                val at = launched(l)
+                if (r.lines.isEmpty()) { l = l.rendered(at); said = null; continue }
+                said = npuSpaceRefused(
+                    "DiT generation failed: generate_image failed", r.lines, died = r.died,
+                    lift = { short -> l.lifted(at, short, ceiling)?.also { l = it }?.cap },
+                    learn = { l.lowered(at)?.also { l = it }?.cap },
+                    afterAbnormalEnd = { r.afterAbnormal },
+                )
+            }
+            val next = launched(l)
+            when {
+                next?.toDouble() != s.expectBudget.toDouble() -> "${s.source}: next launch at $next, expected ${s.expectBudget} ($l). ${s.why}"
+                s.expectSaid.isNotEmpty() && said?.contains(s.expectSaid) != true -> "${s.source}: said \"$said\". ${s.why}"
+                else -> null
+            }
+        }
+        assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 }

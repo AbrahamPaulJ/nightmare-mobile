@@ -353,8 +353,13 @@ object Backend {
     /** Milliseconds since the stream last spoke; 0 when there is none. */
     fun quietForMs(): Long = streamActivityAt.takeIf { it > 0L }?.let { (System.nanoTime() - it) / 1_000_000 } ?: 0L
 
+    /** ⭐ A render's stream is open ([BackendProcess.stop] mid-render leaves the next launch in doubt, GitHub #154). */
+    fun streaming(): Boolean = inFlight != null
+
     fun abortInFlight(): Boolean {
         val c = inFlight ?: return false
+        // ⭐ GitHub #154 on 1.6.369: a render cut short leaves the NPU in doubt for the next one.
+        BackendProcess.renderInterrupted()
         // ⚠ On the caller's thread, not the reader's: `disconnect()` is what
         // makes the blocked `readLine()` return.
         runCatching { c.disconnect() }
@@ -966,6 +971,8 @@ object Ops {
             return Result.Err(200, "complete event carried no readable image: ${e.message}")
         }
         blankPicture(png)?.let { return Result.Err(200, it) }
+        // ⭐ GitHub #154 on 1.6.369: the budget this ran at renders, and the doubt after a Cancel is over.
+        BackendProcess.renderSucceeded()
         return Result.Ok(Decoded(png, "", j.optLong("generation_time_ms"), r.millis))
     }
 
