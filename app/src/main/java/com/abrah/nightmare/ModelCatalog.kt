@@ -1257,7 +1257,10 @@ object ModelCatalog {
         id = id,
         label = label,
         // ⚠ `_8gen3` only, like SDXL — a v75 context, so nothing older can load it.
-        builds = listOf(Build(SDXL_TIER, archive, bytes, minArch = 75, minVtcmMb = 8)),
+        // ⚠ And the 12 GB class ([Prefs.RAM_12GB_CLASS_BYTES]): on an 8 GB Galaxy S24 (7.46 GB) the second UNet half's
+        // ~2.95 GB context found no NPU space beside the first (GitHub #184). One report; whether a 12 GB v75 phone always
+        // holds both is unmeasured (the S25 does). The DiT engine's Anima streams and is offered there instead.
+        builds = listOf(Build(SDXL_TIER, archive, bytes, minArch = 75, minVtcmMb = 8, minRamBytes = Prefs.RAM_12GB_CLASS_BYTES)),
         prompt = "",
         negative = "",
         family = Family.ANIMA,

@@ -90,6 +90,12 @@ data class Result(
      * Clear on the canvas must not undo it. Defaults false for older files.
      */
     val auto: Boolean = false,
+    /**
+     * ⭐ The app version that MADE it, so a picture saved or shared after an update still says which build drew it
+     * (GitHub #180: a 1.6.272 picture saved from 1.6.369 said 1.6.369). ⚠ Null for a result kept before 1.6.372: the
+     * PNG info then falls back to the running version.
+     */
+    val version: String? = null,
 ) {
     val label: String get() = prompt?.take(60)?.ifBlank { null } ?: "no prompt"
 }
@@ -234,6 +240,8 @@ class ResultsStore(private val dir: File) {
         times: Map<String, Long> = emptyMap(),
         /** ⭐ When it was MADE, for a picture imported from another phone (GitHub #106); null = now. */
         savedAt: Long? = null,
+        /** ⭐ The version that made it; an imported picture passes its own. See [Result.version]. */
+        version: String? = com.abrah.nightmare.BuildConfig.VERSION_NAME,
     ): Result {
         synchronized(KEEP_LOCK) {
             dir.mkdirs()
@@ -292,6 +300,7 @@ class ResultsStore(private val dir: File) {
                     favourite = favourite,
                     auto = auto,
                     times = times,
+                    version = version,
                 )
                 val json = JSONObject()
                     .put("savedAt", r.savedAt)
@@ -308,6 +317,7 @@ class ResultsStore(private val dir: File) {
                     .put("favourite", r.favourite)
                     .put("auto", r.auto)
                     .put("times", JSONObject(r.times as Map<*, *>))
+                    .put("version", r.version ?: JSONObject.NULL)
                     // ⭐ The graph, as the same JSON a saved workflow uses — so
                     // reopening a result is exactly reopening a workflow, with no
                     // second format to keep in step.
@@ -379,6 +389,7 @@ class ResultsStore(private val dir: File) {
                         // the file is the fact, and a `hasVideo` flag in the
                         // JSON could outlive the clip it names.
                         videoPath = mp4(id).takeIf { it.isFile }?.path,
+                        version = j.optString("version").takeIf { !j.isNull("version") && it.isNotBlank() },
                     )
                 } catch (e: Exception) {
                     null

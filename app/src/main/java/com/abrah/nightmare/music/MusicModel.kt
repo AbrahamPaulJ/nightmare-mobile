@@ -46,6 +46,18 @@ object MusicModel {
     const val XL_LABEL = "ACE-Step 1.5 XL"
     internal val XL_FILES = ModelFiles(ID, BASE, listOf(XL_DIT to 5_305_828_736L))
 
+    /**
+     * ⚠ Pure: whether XL can run on this chip. GitHub #185 (Poco F7 Pro, SM8650, v75, 11.6 GB): its DiT is one
+     * ~982 MB weight buffer, and `ace-synth` aborted at `HTP0 buffer mapping failed ... possibly out of IOVA space`
+     * at 10 s and 30 s alike: a v73 or v75 NPU cannot map it beside the rest ([MusicNode.deviceFor] puts both on
+     * HTP0). Measured on v75 only; v73 maps less, so it is refused too. An unknown chip is offered it, as every flow
+     * is ([com.abrah.nightmare.DeviceProbe.Caps.known]); a chip whose music runs on the CPU never maps it.
+     */
+    fun xlRuns(arch: Int, known: Boolean): Boolean = !known || arch !in 73 until XL_MIN_ARCH
+
+    /** ⭐ The 8 Elite's v79: the lowest NPU XL has run on (the S25). */
+    const val XL_MIN_ARCH = 79
+
     /** What XL still needs: the shared files too when the base set is missing. */
     fun xlBytesNeeded(context: Context): Long = XL_FILES.bytes + if (isInstalled(context)) 0L else bytes
 

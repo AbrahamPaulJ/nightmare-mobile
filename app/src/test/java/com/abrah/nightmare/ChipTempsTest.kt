@@ -19,6 +19,18 @@ class ChipTempsTest {
     }
 
     @Test
+    fun tripPointsAndCoolingZonesAreNotSensors() {
+        // GitHub #177: the Lenovo TB323FU's trip zones hold 105000 and pinned the CPU at 105 C.
+        assertNull(ChipTemps.groupOf("cpu-hw-trip-0"))
+        assertNull(ChipTemps.groupOf("cpu-hw-trip-1"))
+        assertNull(ChipTemps.groupOf("cpu-limit"))
+        assertNull(ChipTemps.groupOf("cpu-cooling-device"))
+        assertNull(ChipTemps.groupOf("gpu-virt-max"))
+        assertNull(ChipTemps.groupOf("nsp-virt"))
+        assertEquals("the type file ends in a newline", "cpu", ChipTemps.groupOf("cpu-1-0-0\n"))
+    }
+
+    @Test
     fun aSwitchedOffSensorIsNotAReading() {
         assertEquals(52.9f, ChipTemps.celsius("52900\n")!!, 0.01f)
         assertNull("mmw0 reads -273 when the modem is off", ChipTemps.celsius("-273000"))
