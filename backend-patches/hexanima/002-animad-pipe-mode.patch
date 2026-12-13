@@ -1,5 +1,5 @@
 diff --git a/phone/animad.cpp b/phone/animad.cpp
-index e258252..dbf4ae9 100644
+index e258252..83b6d88 100644
 --- a/phone/animad.cpp
 +++ b/phone/animad.cpp
 @@ -265,6 +265,11 @@ static Chain spawn(const std::string& ph, int first, int count, const std::strin
@@ -23,6 +23,15 @@ index e258252..dbf4ae9 100644
          _exit(127);
      }
      close(pin[0]); close(pout[1]);
+@@ -318,7 +323,7 @@ static std::string waitline(Chain& c, const char* a, const char* b) {
+     char line[4096];
+     while (fgets(line, sizeof line, c.out)) {
+         if (!strncmp(line, a, strlen(a)) || (b && !strncmp(line, b, strlen(b)))) return line;
+-        if (strstr(line, "ERROR") || strstr(line, "failed")) fprintf(stderr, "chainrun: %s", line);
++        if (strstr(line, "ERROR") || strstr(line, "failed") || getenv("ANIMAD_ECHO")) fprintf(stderr, "chainrun: %s", line);   // Nightmare: ANIMAD_ECHO = every worker line (a linker error says neither)
+     }
+     die("chainrun exited");
+     return "";
 @@ -326,6 +331,7 @@ static std::string waitline(Chain& c, const char* a, const char* b) {
  
  int main(int argc, char** argv) {
