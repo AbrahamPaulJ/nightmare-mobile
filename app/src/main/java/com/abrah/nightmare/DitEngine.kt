@@ -196,9 +196,10 @@ object DitEngine {
     // ⭐ Current since Round 2 (GitHub #104): the same + `dit/112`, Anima's tiny decoder on the NPU through HexAnima's QNN
     // context and `vaerun` when `NM_ANIMA_VAERUN` is set ([HexAnima.animaEnv]), the CPU decode as its fallback. CI 49103845236
     // (NPU), 49103848239 (GPU), 49103851647 (GPU v82). ABI 111; skels unchanged.
-    // Before it, since 1.6.370: lora108 + `dit/109` + `dit/110` (GitHub #104) + `dit/111` (every Qwen tokenizer pre-splits as HF does, `docs/TOKENIZERS.md`): with `NM_ANIMA_EXTERN` / `NM_MOSS_EXTERN` set (the HexAnima route on an
-    // 8 Gen 1, [HexAnima]) Anima's DiT calls go to HexAnima's v69 kernels; inert without it. CI 49087779971, branch
-    // `hexanima-v69`. ABI 111; skels unchanged.
+    // Before it, since 1.6.379: lora108 + `dit/111` (every Qwen tokenizer pre-splits as Hugging Face does: it was wrong on
+    // 14 of 33 test prompts, double spaces, upper-case contractions, non-ASCII digits; `docs/TOKENIZERS.md`) + `dit/109` and
+    // `dit/110` (GitHub #104, HexAnima's 8 Gen 1 route), which stay OFF unless `NM_ANIMA_EXTERN` / `NM_MOSS_EXTERN` are set,
+    // and only branch `hexanima-v69` sets them. S25 A/B: plain prompts byte-identical on Anima and MOSS. CI 49087779971. ABI 111.
     // Before it, since 1.6.367: npufail105 + `dit/106` (skel only) + `dit/107` + `dit/108`: below v75, while a runtime
     // LoRA is live (108 sets `GGML_HEXAGON_LORA_ACTIVE`), a matmul with input rows over 65,535 bytes takes HVX. Klein 9B
     // with any LoRA stopped the NPU on an 8 Gen 2 at single_blocks' linear2 (GitHub #176); without a LoRA the same op is
@@ -286,7 +287,9 @@ object DitEngine {
      * ⚠ 085: the Adreno Q4_0/Q5 GEMM wrote every 080 token chunk at the output's first rows: grey pictures on any GPU
      * without the dense DP4A kernel (an 8 Gen 1, Saved #7647; the S25 with it off). Skels unchanged.
      */
-    // ⭐ Current since 1.6.370: the same + `dit/109` + `dit/110` (the HexAnima hooks, inert without their env) + `dit/111`, CI 49087773301 (and
+    // ⭐ Current since Round 2: the same + `dit/112` (Anima's decoder on the NPU, env-gated), CI 49103848239 (and 49103851647 for
+    // v82), branch `dit-109-gpu`.
+    // Before it, since 1.6.379: the same + `dit/111` and the env-gated `dit/109` / `dit/110` (off on main), CI 49087773301 (and
     // 49087776478 for v82), branch `dit-109-gpu`.
     // Before it, since 1.6.309: sched097-gpu + `dit/099`, Z-Image's attention.out scaled 1/16 on OpenCL as on Hexagon
     // (`dit/025`). The plain Adreno Q4_0 GEMM accumulates in half8, so every Z-Image-family model (NitroFusion 2) came out
