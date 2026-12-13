@@ -14,6 +14,7 @@ first use. Nothing needs an account or a login.
 - 6. The engines built in CI (DiT, picture-to-prompt)
 - 7. Licences
 - 8. Traps
+- 9. Which build is in the APK
 
 ## 1. What goes into a working APK
 
@@ -52,7 +53,7 @@ different and live: the DiT engine's patches against public upstream sources, ap
 | Android NDK | 29.0.14206865 | Foxlet only |
 | CMake | 3.22.1 (SDK package) for the app; 3.22 or newer on PATH for the backend; 4.1.2 for Foxlet | |
 | Ninja | any recent | the backend |
-| Rust | stable (tested 1.91) with the `aarch64-linux-android` target | tokenizers-cpp, inside the backend |
+| Rust | **1.91.0** with the `aarch64-linux-android` target (`build.sh` uses it when rustup has it; another version builds, with different bytes) | tokenizers-cpp, inside the backend |
 | Python | 3.8 or newer | `fetch_qairt.py`, Foxlet's build |
 | git, curl, unzip, patch, sha256sum | any recent | fetch scripts, the SampleApp patch |
 
@@ -70,7 +71,7 @@ Tested on Ubuntu 24.04 under WSL 2.
 sudo apt-get install -y git curl unzip patch python3 cmake ninja-build openjdk-17-jdk
 curl https://sh.rustup.rs -sSf | sh -s -- -y
 . "$HOME/.cargo/env"
-rustup target add aarch64-linux-android
+rustup toolchain install 1.91.0 --profile minimal --target aarch64-linux-android
 
 # Android SDK packages (sdkmanager from the command-line tools; ANDROID_HOME set)
 sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "cmake;4.1.2" \
@@ -100,7 +101,7 @@ and `sha256sum`. CMake, Ninja, Python and Rust are the ordinary Windows builds.
    section 2. The default SDK location `%LOCALAPPDATA%\Android\Sdk` is found automatically.
 2. Install CMake (3.22 or newer) and Ninja on PATH, for example `winget install Kitware.CMake
    Ninja-build.Ninja`; Python 3 from python.org; Rust from rustup.rs, then in a new terminal
-   `rustup target add aarch64-linux-android`.
+   `rustup toolchain install 1.91.0 --profile minimal --target aarch64-linux-android`.
 3. In Git Bash:
 
 ```sh
@@ -140,8 +141,9 @@ are built by GitHub Actions in a fork:
   engine and the skels move together.
 - **Picture-to-prompt engine** (`.github/workflows/vlm-engine.yml`): llama.cpp at a pinned tag with
   `engines/vlm/`.
-- **Backend** (`.github/workflows/backend.yml`): the same `backend/build.sh` on Ubuntu, uploaded as an
-  artifact. Handy to check a change builds on Linux.
+- **Backend** (`.github/workflows/backend.yml`): the same `backend/build.sh` on Ubuntu, run twice from
+  two different folders and failed if the two files differ. Its artifact is what a release ships
+  (section 9).
 
 ## 7. Licences
 
@@ -174,3 +176,32 @@ every component. In short:
   `CMAKE_POLICY_VERSION_MINIMUM=3.5`, so configure through `build.sh` or `cmake --preset`.
 - **Line endings**: `backend/CMakeLists.txt` and many files in `backend/src/` are CRLF, as in
   local-dream. Keep each file's own endings when editing, or a diff shows every line changed.
+
+## 9. Which build is in the APK
+
+**From the next release on, the APK's `libstable_diffusion_core.so` is the `backend.yml` artifact**,
+staged with `pwsh tools/stage_backend.ps1 -FromCI` (it takes the newest green run whose commit has the
+same `backend/` tree as the checkout, and refuses if there is none). The run's summary prints the file's
+SHA-256, so anyone can check a release:
+
+```sh
+unzip -p nightmare-<version>.apk lib/arm64-v8a/libstable_diffusion_core.so | sha256sum
+```
+
+and compare it with the summary of the `backend.yml` run for that release's commit, or with their own
+build: on Linux or WSL, with NDK 27.2.12479018 and rustc 1.91.0, `bash backend/build.sh --no-stage`
+gives the same bytes from any folder. The build is made path-independent by
+`-ffile-prefix-map` (in `backend/CMakeLists.txt`) and `--remap-path-prefix` for the cargo home and the
+source folder (in `build.sh`): the only paths inside the file read `backend/...` and `/cargo/...`.
+CI proves it on every backend change by building from two folders with two cargo homes.
+
+A Windows build is NOT byte-identical to the Linux one: rustc on Windows writes crate paths with
+backslashes, and the Windows NDK's clang is a different build of the same 18.0.3. Check on Linux or WSL.
+
+**Releases 1.6.364, 1.6.369 and the 1.6.376 test shipped a local build** (made on the maintainer's PC, Windows, rustc 1.91.0,
+NDK 27.2), SHA-256 `5f456a301b9002954b16de24fa8de82e66f6ae15448686bdc543f2b6bb4e7b2b`, 11,609,472 bytes.
+It is reproducible from the public source: a clean checkout of `backend/` at `80d476f` (the tree is
+unchanged since, up to 1.6.381) built with `backend/build.sh` from the same folder path on Windows gives the
+same file, byte for byte (checked 2026-12-14). That path is inside the file, which is why it had to be
+the same folder. 1.6.362 was built the same way from the tree before `80d476f` (not yet rebuilt to check). 1.6.343 and 1.6.358 were built from a private working copy before `backend/` was
+published (2026-12-01), with rustc 1.97.1, and cannot be rebuilt from this repository.
