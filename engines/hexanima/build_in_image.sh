@@ -56,20 +56,15 @@ $CC $FINC -I"$TMP/dsp/moss" -c "$TMP/dsp/moss/mega_stub.c" -o "$TMP/moss_stub.o"
 $CXX -w $FINC -I"$TMP/dsp/anima" -I/hx/hexagon/mega -c /hx/hexagon/mega/megarun.cpp -o "$TMP/megarun.o"
 $CXX -w $FINC -I"$TMP/dsp/moss" -I/hx/moss/hexagon/mega -c /hx/moss/mossrun/mossrun.cpp -o "$TMP/mossrun.o"
 
-# libcdsprpc.so is a phone library HexAnima links against a copy "pulled from the phone". Use the SDK's if it ships
-# one; else a link stub made of exactly the symbols the two runners import (resolved at run time from /vendor/lib64,
-# as their app does). The stub never ships: only DT_NEEDED libcdsprpc.so ends up in the executables.
+# libcdsprpc.so is a phone library HexAnima links against a copy "pulled from the phone". The SDK's copy lacks
+# rpcmem_init (CI run 49067753067), so: a link stub made of exactly the symbols the runners import, resolved at run
+# time from /vendor/lib64 as their app does. The stub never ships: only DT_NEEDED libcdsprpc.so is in the executables.
 SYS=$TMP/syslib; mkdir -p "$SYS"
-SDKLIB=$(find "$S" -path '*android_aarch64*' -name libcdsprpc.so 2>/dev/null | head -1 || true)
-if [ -n "$SDKLIB" ]; then
-  echo "libcdsprpc.so from the SDK: $SDKLIB"; cp "$SDKLIB" "$SYS/"
-else
-  "$A/llvm-nm" -u --format=just-symbols "$TMP"/anima_stub.o "$TMP"/moss_stub.o "$TMP"/megarun.o "$TMP"/mossrun.o \
-    | grep -E '^(remote_|rpcmem_|fastrpc_|dspqueue_)' | sort -u > "$TMP/rpc_syms.txt"
-  echo "libcdsprpc.so link stub with $(wc -l < "$TMP/rpc_syms.txt") symbols:"; cat "$TMP/rpc_syms.txt"
-  sed 's/.*/void &(void) {}/' "$TMP/rpc_syms.txt" > "$TMP/cdsprpc_stub.c"
-  $CC -shared -fPIC -Wl,-soname,libcdsprpc.so "$TMP/cdsprpc_stub.c" -o "$SYS/libcdsprpc.so"
-fi
+"$A/llvm-nm" -u --format=just-symbols "$TMP"/anima_stub.o "$TMP"/moss_stub.o "$TMP"/megarun.o "$TMP"/mossrun.o \
+  | grep -E '^(remote_|rpcmem_|fastrpc_|dspqueue_)' | sort -u > "$TMP/rpc_syms.txt"
+echo "libcdsprpc.so link stub with $(wc -l < "$TMP/rpc_syms.txt") symbols:"; cat "$TMP/rpc_syms.txt"
+sed 's/.*/void &(void) {}/' "$TMP/rpc_syms.txt" > "$TMP/cdsprpc_stub.c"
+$CC -shared -fPIC -Wl,-soname,libcdsprpc.so "$TMP/cdsprpc_stub.c" -o "$SYS/libcdsprpc.so"
 
 $CXX "$TMP/megarun.o" "$TMP/anima_stub.o" -L"$SYS" -lcdsprpc -llog -o "$OUT/bin/libmegarun.so"
 $CXX "$TMP/mossrun.o" "$TMP/moss_stub.o" -L"$SYS" -lcdsprpc -llog -o "$OUT/bin/libmossrun.so"
