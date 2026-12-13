@@ -194,7 +194,14 @@ object HexAnima {
      * ⭐ Makes the MOSS pack once (`mossconv`, 2-6 min, ~12.2 GB written, measured 7.6 min on the PC through WSL): the two
      * lodestones files and the decoder context first. ⚠ Blocking.
      */
-    fun prepareMoss(context: Context, model: File, onLine: (String) -> Unit = {}): File {
+    /**
+     * ⭐ MOSS's QNN decoder context is a v69 build: only an SM8450 / SM8475 fetches and runs it. ⚠ Round 2 (the S25,
+     * 2026-12-14): the v69 context ran on a v79 HTP without an error and returned zeros, a flat grey picture; elsewhere
+     * the engine decodes the latent itself (as [animaVaeFor] does for Anima's).
+     */
+    fun mossVaeOn(caps: DeviceProbe.Caps): Boolean = chip(caps)
+
+    fun prepareMoss(context: Context, model: File, caps: DeviceProbe.Caps = DeviceProbe.caps(), onLine: (String) -> Unit = {}): File {
         mossPack(model)?.let { return it }
         // ⚠ Round 2: the originals stay (the user's rule), so the pack needs its own room: said before minutes of work.
         val free = runCatching { android.os.StatFs(model.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
@@ -202,7 +209,7 @@ object HexAnima {
             "MOSS on the 8 Gen 1 NPU first makes a 12.2 GB copy of the model: free %.1f GB more and press Run again"
                 .format(java.util.Locale.ROOT, (MOSS_PACK_ROOM - free) / 1e9),
         )
-        for (f in MOSS_EXTRA + MOSS_VAE) {
+        for (f in MOSS_EXTRA + listOfNotNull(MOSS_VAE.takeIf { mossVaeOn(caps) })) {
             val dest = if (f === MOSS_VAE) mossVae(context) else File(model, f.file)
             if (dest.length() == f.bytes) continue
             val part = File(dest.path + ".part")
@@ -226,9 +233,14 @@ object HexAnima {
         return out
     }
 
+    /** ⭐ Every runner the asset holds: an unpack missing one (an older sideloaded build) is fetched again. */
+    val RUNNERS = listOf("animad", "megarun", "animaconv", "mossrun", "lorafold", "mossconv", "vaerun", "vaetile")
+
+    // ⚠ Round 2 (the S25, 2026-12-14): a Round 1 sideload stamped with [URL] had no `vaerun`, so the NPU decoder was never
+    // offered and the CPU decoded with no word why. Every runner is checked, not just `animad`.
     fun isInstalled(context: Context): Boolean =
         runCatching { stamp(context).readText().trim() }.getOrNull() == URL &&
-            File(dir(context), "bin/libanimad.so").isFile && taeFile(context).length() == TAEW21.bytes
+            RUNNERS.all { bin(context, it).isFile } && taeFile(context).length() == TAEW21.bytes
 
     fun taeFile(context: Context): File = File(dir(context), TAEW21.file)
 
@@ -306,7 +318,7 @@ object HexAnima {
             put("NM_MOSS_OWN_LORA", ModelCatalog.byId(model.name)?.ownLora ?: ModelCatalog.MOSS_SFT_LORA)
             // ⚠ One runner on the DSP at a time (design §4f): mossrun stops before vaetile decodes; it reloads next render.
             put("NM_MOSS_VAE_EXCLUSIVE", "1")
-            mossVae(context).takeIf { it.length() == MOSS_VAE.bytes && bin(context, "vaetile").isFile }?.let {
+            mossVae(context).takeIf { mossVaeOn(caps) && it.length() == MOSS_VAE.bytes && bin(context, "vaetile").isFile }?.let {
                 put("NM_MOSS_VAETILE", bin(context, "vaetile").absolutePath)
                 put("NM_MOSS_VAE_CTX", it.absolutePath)
                 put("NM_MOSS_QNN_DIR", runtime.absolutePath)

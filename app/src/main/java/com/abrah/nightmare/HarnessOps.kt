@@ -1626,6 +1626,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             a == "force_on" || a == "force_off" -> { Prefs.hexAnimaForce = a == "force_on"; BackendProcess.stop() }
             // ⭐ Anima's decoder on the CPU or the NPU (`dit/112`) on the route, for an A/B: `--es arg vae_cpu|vae_npu`.
             a == "vae_cpu" || a == "vae_npu" -> { HexAnima.animaVaeOff = a == "vae_cpu"; BackendProcess.stop() }
+            // ⭐ The route switch itself (Settings, Performance), as a failure turns it off: `--es arg switch_on|switch_off`.
+            a == "switch_on" || a == "switch_off" -> { Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, a == "switch_on"); BackendProcess.stop() }
             // ⭐ The runners' own logs, which live in the app's private cache: `--es arg log`.
             a == "log" -> HexAnima.runnerLogs(ctx).forEach { say(it) }
             a.startsWith("sideload") -> {

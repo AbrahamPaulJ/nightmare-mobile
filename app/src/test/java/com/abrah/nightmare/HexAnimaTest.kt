@@ -85,6 +85,9 @@ class HexAnimaTest {
         assertEquals(HexAnima.ANIMA_VAE, HexAnima.animaVaeFor(caps("SM8475", 69)))
         assertEquals(HexAnima.ANIMA_VAE_V79, HexAnima.animaVaeFor(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750")))
         assertNull(HexAnima.animaVaeFor(DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = true, soc = "SM8550")))
+        // ⚠ MOSS's context is v69 only: on the S25 it ran and returned zeros (a grey picture), so only the 8 Gen 1 uses it.
+        assertTrue(HexAnima.mossVaeOn(caps("SM8450", 69)))
+        assertFalse(HexAnima.mossVaeOn(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750")))
     }
 
     @Test

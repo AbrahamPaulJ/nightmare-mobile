@@ -1,6 +1,6 @@
-# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-anima112, ABI 111)
+# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-anima113, ABI 111)
 # is xororz/local-dream v3.0.0-alpha.4 with these patches applied in this order by
-# .github/workflows/dit-engine.yml (CI run 49103845236, hexagon_tag v0.7, NDK 29.0.14206865,
+# .github/workflows/dit-engine.yml (CI run 49127792976, hexagon_tag v0.7, NDK 29.0.14206865,
 # skels "v69 v73 v75"). Pass them as the workflow's `patch` input:
 #
 #   gh workflow run dit-engine.yml -f local_dream_ref=v3.0.0-alpha.4 -f skels="v69 v73 v75" \
@@ -9,7 +9,7 @@
 # The skels in the APK (assets/ditlibs, tools/fetch_prebuilt_assets.sh) are that build plus
 # 106-hexagon-cpy-dma-row-stride.ggml.patch, which changes only the DSP side; the v85 skel is built
 # with hexagon_tag v0.8 (Hexagon SDK 6.7). Patches named spike-* are diagnostics and never shipped.
-# The GPU engines are built from branch dit-109-gpu with their own list (dit/067, 080, 081, 085, 099) + 109-112.
+# The GPU engines are built from branch dit-109-gpu with their own list (dit/067, 080, 081, 085, 099) + 109-113.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
