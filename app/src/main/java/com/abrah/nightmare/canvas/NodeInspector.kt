@@ -1457,7 +1457,19 @@ internal fun NodeInspectorBody(
                 LoraRow(widget = w, value = node.params[w.name].orEmpty(), why = w.locked, onOpen = { pickingLoras = true })
             }
         }
-        if (node.type in com.abrah.nightmare.WAN_TYPES) wanLoraRow()
+        // ⭐ The Music node's too (P2, 2026-12-13): the same row and picker, ACE-Step and YuE2 LoRAs.
+        if (node.type in com.abrah.nightmare.WAN_TYPES || node.type == com.abrah.nightmare.music.MusicNode.name) wanLoraRow()
+        // ⭐ P4: YuE2's Cover, a song to sing your words to; a lambda for the reason above (ART's verifier).
+        val songRow: @Composable () -> Unit = {
+            SongPicker(
+                current = node.params[com.abrah.nightmare.music.MusicNode.COVER].orEmpty(),
+                onPicked = { uri -> onSetParam(nodeId, com.abrah.nightmare.music.MusicNode.COVER, uri) },
+                onClear = { onSetParam(nodeId, com.abrah.nightmare.music.MusicNode.COVER, "") },
+            )
+        }
+        if (node.type == com.abrah.nightmare.music.MusicNode.name &&
+            com.abrah.nightmare.music.MusicNode.isYue(node.params[com.abrah.nightmare.music.MusicNode.MODEL])
+        ) songRow()
 
         val canSweepHere = canSweep
         // ⭐ An SD sampler edits its crop (and, on inpaint, its mask) in a popup,
@@ -2738,6 +2750,8 @@ internal fun NodeInspectorBody(
             // LoRA is a property OF that checkpoint — see [LoraRow]. It stays a
             // declared [Widget] so a workflow still carries the param.
             if (w.name == com.abrah.nightmare.SdSampler.LORAS) continue
+            // ⭐ The Music node's Cover is drawn as a song picker above ([SongPicker]), never as a text box.
+            if (w.name == com.abrah.nightmare.music.MusicNode.COVER) continue
             // ⭐⭐⭐ **A `bool` is a CHECKBOX.** It had no branch at all, so
             // every one in the app fell through to the text field at the bottom
             // of this loop — a number-less keyboard and the word `true` to type
@@ -2852,7 +2866,7 @@ internal fun NodeInspectorBody(
             Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
             // ⚠ The two fields that hold sentences rather than a value.
-            val isProse = w.name == "prompt" || w.name == "negative" || w.name == com.abrah.nightmare.npu.WanParts.PART_PROMPTS || w.name == com.abrah.nightmare.music.MusicNode.LYRICS
+            val isProse = w.name == "prompt" || w.name == "negative" || w.name == com.abrah.nightmare.npu.WanParts.PART_PROMPTS || w.name == com.abrah.nightmare.music.MusicNode.LYRICS || w.name == com.abrah.nightmare.music.MusicNode.SCORE
             // ⭐⭐ The field a canvas tap asked for. Focus is requested ONCE per
             // open (keyed on the node and name), so scrolling the sheet or
             // editing another knob does not drag the keyboard back up.

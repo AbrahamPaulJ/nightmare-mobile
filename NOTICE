@@ -163,6 +163,16 @@ DiT engine, GPU variant (OpenCL on Adreno)
     Apache 2.0; backend-patches/dit/087) for upscalers people import.
     Downloaded by the app on the GPU route only. Not included in this repository.
 
+HexAnima (the 8 Gen 1 NPU route for Anima and MOSS-Image)
+    ayanoby; Anima LoRA folding by GrimmDev-Glitch (pull request #2)
+    https://github.com/ayanoby/hexanima (commit 12b51a784b78b97aae9239828a496ba5b4a2e1fa)
+    MIT licensed: Copyright (c) 2026 ayanoby. Its Hexagon kernels, runners (animad,
+    megarun, mossrun), converters (animaconv, lorafold) are built from source by this
+    repository's CI with our patches (backend-patches/hexanima/, MIT) and downloaded only
+    by Snapdragon 8 Gen 1 / 8+ Gen 1 phones; the MIT licence text travels in that download
+    (LICENSE-hexanima). TAEHV's taew2_1 decoder (madebyollin, MIT) is downloaded with it.
+    Not included in this repository or the APK.
+
 stable-diffusion.cpp
     leejet, with Hexagon optimisation by happyyzy
     https://github.com/happyyzy/stable-diffusion.cpp
@@ -183,7 +193,9 @@ acestep.cpp
 yue2.cpp
     Copyright (c) 2023-2026 The yue2.cpp authors
     https://github.com/ServeurpersoCom/yue2.cpp
-    MIT licensed. YuE2's engine (yue-synth), built the same way, bundled in the APK.
+    MIT licensed. YuE2's engine (yue-synth) and its transcriber for covers
+    (yue-transcribe), built the same way with this project's patches (thread
+    count, live preview), bundled in the APK.
 
 ACE-Step 1.5
     Copyright (c) 2026 ACEStep (ACE Studio, StepFun)
@@ -193,6 +205,11 @@ ACE-Step 1.5
 YuE2 3B
     M-A-P
     https://huggingface.co/m-a-p/YuE2-3B
+    Weights CC BY-NC 4.0; GGUFs by Serveurperso. Downloaded at the user's request; not included here.
+
+SheetSage2 and MERT-v2-FullSong (YuE2 covers)
+    M-A-P
+    https://huggingface.co/m-a-p/SheetSage2, https://huggingface.co/m-a-p/MERT-v2-FullSong
     Weights CC BY-NC 4.0; GGUFs by Serveurperso. Downloaded at the user's request; not included here.
 
 Mr.J's phone builds (the Mr.J tab)

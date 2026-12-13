@@ -1247,6 +1247,7 @@ internal val KNOB_RESOURCES = mapOf(
     "key" to com.abrah.nightmare.R.string.knob_key,
     "planner" to com.abrah.nightmare.R.string.knob_planner,
     "mp3" to com.abrah.nightmare.R.string.knob_mp3,
+    "score" to com.abrah.nightmare.R.string.knob_score,
     "motion_mode" to com.abrah.nightmare.R.string.knob_motion_mode,
     "hires_fix" to com.abrah.nightmare.R.string.knob_hires_fix,
     "upscale" to com.abrah.nightmare.R.string.knob_upscale,

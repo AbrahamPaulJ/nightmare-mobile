@@ -219,6 +219,8 @@ internal fun routeOf(
     !spec.isDit -> if (caps.qualcomm) "NPU" else "CPU"
     // ⭐ A CPU pick ([com.abrah.nightmare.DitRoute.cpu]), then the GPU (Auto's rule or a GPU pick).
     com.abrah.nightmare.DitRoute.cpu(spec, caps, pick) -> "CPU"
+    // ⭐ GitHub #104: Anima and MOSS-Image SFT on an 8 Gen 1 through HexAnima's kernels, while the switch is on.
+    com.abrah.nightmare.DitRoute.hexAnima(spec, caps, pick) -> "NPU"
     com.abrah.nightmare.DitRoute.gpu(spec, caps, pick) -> if (com.abrah.nightmare.DitGpu.failed) "CPU" else "GPU"
     !caps.qualcomm || com.abrah.nightmare.BackendProcess.ditOnCpu(caps) -> "CPU"
     else -> "NPU"

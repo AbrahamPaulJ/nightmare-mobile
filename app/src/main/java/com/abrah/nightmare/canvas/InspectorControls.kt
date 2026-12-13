@@ -1153,6 +1153,10 @@ internal fun NodeLoraPicker(
         library = library,
         nodeBase = if (node.type == com.abrah.nightmare.npu.H3Node.name) com.abrah.nightmare.LoraLibrary.Base.H3
         else if (node.type in com.abrah.nightmare.WAN_TYPES) com.abrah.nightmare.LoraLibrary.Base.WAN
+        else if (node.type == com.abrah.nightmare.music.MusicNode.name) {
+            if (com.abrah.nightmare.music.MusicNode.isYue(node.params[com.abrah.nightmare.music.MusicNode.MODEL])) com.abrah.nightmare.LoraLibrary.Base.YUE2
+            else com.abrah.nightmare.LoraLibrary.Base.ACE
+        }
         else (type as? com.abrah.nightmare.SdSampler)?.family?.let { f ->
             com.abrah.nightmare.ModelCatalog.byId(node.params["model"].orEmpty())?.takeIf { it.family == f }
                 ?.let { com.abrah.nightmare.LoraLibrary.Base.of(it) } ?: com.abrah.nightmare.LoraLibrary.Base.of(f)
@@ -1321,6 +1325,42 @@ internal fun VideoPicker(current: String, onPicked: (String) -> Unit, onClear: (
                 VideoEnds(current, Modifier.weight(1f))
                 IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.video_in_clear))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * ⭐ The Music node's Cover (P4, YuE2): Choose a song (the document picker on audio, the grant persisted as for a video,
+ * since a saved flow names the URI), its name, and ✕ to clear it. [VideoPicker]'s shape.
+ */
+@Composable
+internal fun SongPicker(current: String, onPicked: (String) -> Unit, onClear: () -> Unit) {
+    val ctx = LocalContext.current
+    val picked = rememberUpdatedState(onPicked)
+    val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: SecurityException) {
+                // ⚠ Not fatal: the URI works for this session ([rememberImagePick]'s note).
+            }
+            picked.value(uri.toString())
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.music_cover_title), style = MaterialTheme.typography.labelLarge)
+        com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { docs.launch(arrayOf("audio/*")) }) {
+            Text(stringResource(R.string.music_cover_choose))
+        }
+        if (current.isBlank()) {
+            Text(stringResource(R.string.music_cover_none), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(displayNameOf(current), style = NoteTextStyle, modifier = Modifier.weight(1f))
+                IconButton(onClick = onClear, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.music_cover_clear))
                 }
             }
         }

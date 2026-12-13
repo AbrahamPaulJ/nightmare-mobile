@@ -1,0 +1,117 @@
+# Builds HexAnima's v69 route (github.com/ayanoby/hexanima, MIT) from source: the Hexagon skels for Anima and
+# MOSS-Image, their runners (animad, megarun, mossrun), the on-phone converters (animaconv, lorafold, our mossconv).
+#
+# WHY: on Snapdragon 8 Gen 1 / 8+ Gen 1 (Hexagon v69) our ggml engine hangs in the first text-encoder step
+# (docs/DEVICES.md §3c); HexAnima's own kernels run Anima and MOSS there. Design: docs/HEXANIMA-V69.md.
+# The result is a release asset that ONLY SM8450 / SM8475 phones download: nothing of it enters the APK.
+#
+# Nothing of HexAnima is vendored: it is cloned at a pinned commit and our changes travel as patches under
+# backend-patches/hexanima/ (the house rule, backend-patches/README.md).
+name: hexanima-v69
+
+on:
+  workflow_dispatch:
+    inputs:
+      hexanima_ref:
+        description: "ayanoby/hexanima commit (FULL sha; the build fails if HEAD differs)"
+        default: "12b51a784b78b97aae9239828a496ba5b4a2e1fa"
+      hexagon_tag:
+        description: "Tag of ghcr.io/snapdragon-toolchain/arm64-android (v0.8 = Hexagon SDK 6.7.0.0, tools 21.0.04, NDK r29: what HexAnima builds with)"
+        default: "v0.8"
+      release_tag:
+        description: "Publish the zip as this engine pre-release (blank = artifact only)"
+        default: ""
+  # A push to the work branch builds too: a workflow_dispatch workflow is only dispatchable once it is on main.
+  push:
+    branches: [hexanima-v69]
+    paths: [".github/workflows/hexanima-v69.yml", "engines/hexanima/**", "backend-patches/hexanima/**"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HX_REF: ${{ inputs.hexanima_ref || '12b51a784b78b97aae9239828a496ba5b4a2e1fa' }}
+      HX_TAG: ${{ inputs.hexagon_tag || 'v0.8' }}
+      REL_TAG: ${{ inputs.release_tag || '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone HexAnima at the pinned commit
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/ayanoby/hexanima "$RUNNER_TEMP/hx"
+          cd "$RUNNER_TEMP/hx"
+          git checkout -q "$HX_REF"
+          HEAD=$(git rev-parse HEAD)
+          if [ "$HEAD" != "$HX_REF" ]; then echo "::error::HEAD $HEAD is not $HX_REF"; exit 1; fi
+          echo "HexAnima at $HEAD"
+
+      # Each patch must change the tree: `git apply` can skip files and still exit 0 (dit-engine.yml's lesson).
+      - name: Apply backend-patches/hexanima
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/hx"
+          { grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/backend-patches/hexanima/series" || true; } | while read -r p; do
+            echo "--- $p"
+            before=$(git diff | sha256sum)
+            git apply --whitespace=nowarn "$GITHUB_WORKSPACE/backend-patches/hexanima/$p"
+            after=$(git diff | sha256sum)
+            if [ "$before" = "$after" ]; then echo "::error::$p changed nothing"; exit 1; fi
+          done
+          git diff --stat
+
+      - name: Build inside the Hexagon toolchain image
+        run: |
+          set -euo pipefail
+          IMG=ghcr.io/snapdragon-toolchain/arm64-android:$HX_TAG
+          docker pull -q "$IMG"
+          echo "image digest: $(docker inspect --format '{{index .RepoDigests 0}}' "$IMG")"
+          mkdir -p "$RUNNER_TEMP/out"
+          docker run --rm --platform linux/amd64 -v "$RUNNER_TEMP/hx:/hx" -v "$GITHUB_WORKSPACE:/work:ro" \
+            -v "$RUNNER_TEMP/out:/out" "$IMG" bash /work/engines/hexanima/build_in_image.sh
+          sudo chown -R "$(id -u):$(id -g)" "$RUNNER_TEMP/out"
+
+      # The converters again, for this x86 runner: what the golden checks run (docs/HEXANIMA-V69.md §6).
+      - name: Host converters and golden checks
+        run: |
+          set -euo pipefail
+          H="$RUNNER_TEMP/host"; mkdir -p "$H"
+          g++ -std=c++17 -O2 -pthread "$RUNNER_TEMP/hx/phone/animaconv.cpp" -o "$H/animaconv"
+          g++ -std=c++17 -O2 "$RUNNER_TEMP/hx/moss/mossrun/lorafold.cpp" -o "$H/lorafold"
+          if [ -f engines/hexanima/mossconv.cpp ]; then g++ -std=c++17 -O2 -pthread engines/hexanima/mossconv.cpp -o "$H/mossconv"; fi
+          if [ -f engines/hexanima/golden.sh ]; then bash engines/hexanima/golden.sh "$RUNNER_TEMP/hx" "$H"; fi
+
+      - name: Package
+        run: |
+          set -euo pipefail
+          NAME="$REL_TAG"; NAME=${NAME:-hexanima-v69-ci}
+          cd "$RUNNER_TEMP/out"
+          echo "$HX_REF" > HEXANIMA_COMMIT
+          cp "$RUNNER_TEMP/hx/LICENSE" LICENSE-hexanima
+          # Fixed mtimes and order: the same inputs give the same zip.
+          find . -exec touch -d '2026-01-01T00:00:00Z' {} +
+          find . -type f | sort | zip -X -q -@ "$RUNNER_TEMP/$NAME.zip"
+          ls -la "$RUNNER_TEMP/$NAME.zip"; sha256sum "$RUNNER_TEMP/$NAME.zip"
+          find . -type f | sort | xargs sha256sum | tee "$RUNNER_TEMP/SHA256SUMS"
+          echo "ZIP=$RUNNER_TEMP/$NAME.zip" >> "$GITHUB_ENV"; echo "NAME=$NAME" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: |
+            ${{ env.ZIP }}
+            ${{ runner.temp }}/SHA256SUMS
+
+      - name: Publish the engine pre-release
+        if: env.REL_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$REL_TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --prerelease \
+            --target "$GITHUB_SHA" --title "$REL_TAG" \
+            --notes "HexAnima's v69 route (github.com/ayanoby/hexanima at $HX_REF, MIT, by ayanoby; Anima LoRA folding by GrimmDev-Glitch), built from source by run ${{ github.run_id }}. Downloaded only by Snapdragon 8 Gen 1 / 8+ Gen 1 phones."

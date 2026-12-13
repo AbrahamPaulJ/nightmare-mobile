@@ -147,6 +147,8 @@ fun RunFrame(
                         Text(formatMs(now - log.startedAtMs), style = MeasureTextStyle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
                     }
                 }
+                // ⭐ A song being made can be heard before it is finished (live preview); nothing otherwise.
+                com.abrah.nightmare.music.MusicPreviewRow(Modifier.padding(bottom = 8.dp))
                 // ⭐ The log fills the rest, newest at the bottom, following the tail.
                 val scroll = rememberScrollState()
                 // ⚠ The same cap as the run log's panel ([MAX_LINES]): a long run's every line was composed here.

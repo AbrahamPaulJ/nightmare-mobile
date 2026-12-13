@@ -116,6 +116,10 @@ add_compile_options(
     -fPIC
     # -Werror
     -fvisibility=hidden
+    # Reproducible builds (GitHub #166): __FILE__ in asserts and logs reads backend/src/..., not the folder
+    # this tree was cloned into, so a Linux build from any folder gives CI's bytes. build.sh does the same for
+    # the Rust half (RUSTFLAGS --remap-path-prefix). docs/BUILDING.md, "Which build is in the APK".
+    -ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=backend
 )
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-error=for-loop-analysis")

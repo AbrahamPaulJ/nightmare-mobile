@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.abrah.nightmare.canvas.asParams
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 
 /**
  * Every harness op, with no UI attached.
@@ -315,6 +317,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "t2i" -> t2i(arg)
             "bench" -> bench()
             "engine_sideload" -> engineSideload(arg)
+            // ⭐ GitHub #104, HexAnima's v69 route ([HexAnima]): `--es arg force_on|force_off|status|sideload[:file.zip]`.
+            // force_on takes the route on a chip HexAnima does not list (the S25 runs its v73+ drain skel).
+            "hexanima" -> hexAnimaOp(arg)
             // ⭐ The GPU route ([DitGpu]) on or off as Settings does it: `--es arg on|off`, then `--es arg taesd_off|taesd_on`.
             "dit_gpu" -> ditGpu(arg)
             // ⭐ Run on, headless: `run_on <id>:<auto|npu|gpu|cpu>` sets it, `run_on <id>` reads it ([DitRoute]).
@@ -377,7 +382,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "music_install" -> musicInstall()
             "music_install_xl" -> musicInstallXl()
             "music_install_yue" -> musicInstallYue()
+            "music_install_cover" -> musicInstallCover()
             "music" -> musicSong(arg)
+            "music_import" -> musicImport(arg)
             else -> say("unknown intent op \"$op\"", bad = true)
         }
     }
@@ -1632,6 +1639,36 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "dit_gpu: pref=${Prefs.ditGpu} taesd=${Prefs.ditTaesd} openCl=${DitGpu.hasOpenCl} wanted=${DitGpu.wanted()} " +
                 "engine=${DitEngine.URL.substringAfterLast('/')} installed=${DitEngine.isInstalled(ctx)} " +
                 "taes=${DitGpu.taesPresent(ctx)} klein build=${klein?.buildFor(DeviceProbe.caps())?.bytes}",
+        )
+    }
+
+    private fun hexAnimaOp(arg: String?) {
+        val a = arg?.trim().orEmpty()
+        when {
+            a == "force_on" || a == "force_off" -> { Prefs.hexAnimaForce = a == "force_on"; BackendProcess.stop() }
+            // ⭐ Anima's decoder on the CPU or the NPU (`dit/112`) on the route, for an A/B: `--es arg vae_cpu|vae_npu`.
+            a == "vae_cpu" || a == "vae_npu" -> { HexAnima.animaVaeOff = a == "vae_cpu"; BackendProcess.stop() }
+            // ⭐ The route switch itself (Settings, Performance), as a failure turns it off: `--es arg switch_on|switch_off`.
+            a == "switch_on" || a == "switch_off" -> { Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, a == "switch_on"); BackendProcess.stop() }
+            // ⭐ The runners' own logs, which live in the app's private cache: `--es arg log`.
+            a == "log" -> HexAnima.runnerLogs(ctx).forEach { say(it) }
+            a.startsWith("sideload") -> {
+                val f = java.io.File(ctx.getExternalFilesDir(null), a.substringAfter(':', "hexanima-test.zip").ifBlank { "hexanima-test.zip" })
+                val tae = java.io.File(ctx.getExternalFilesDir(null), HexAnima.TAEW21.file)
+                try {
+                    BackendProcess.stop()
+                    if (!f.isFile) return say("hexanima: no ${f.absolutePath}", bad = true)
+                    HexAnima.installFrom(ctx, f.copyTo(java.io.File(HexAnima.dir(ctx).apply { mkdirs() }, "sideload.zip"), overwrite = true))
+                    if (tae.length() == HexAnima.TAEW21.bytes) tae.copyTo(HexAnima.taeFile(ctx), overwrite = true)
+                } catch (e: Exception) {
+                    return say("hexanima sideload FAILED. ${e.message}", bad = true)
+                }
+            }
+        }
+        say(
+            "hexanima: switch=${Prefs.v69Npu} force=${Prefs.hexAnimaForce} chip=${HexAnima.chip(DeviceProbe.caps())} " +
+                "installed=${HexAnima.isInstalled(ctx)} tae=${HexAnima.taeFile(ctx).length()} launched=${BackendProcess.launchedHexAnima} " +
+                "vae=${HexAnima.animaVae(ctx)?.name ?: "none"}${if (HexAnima.animaVaeOff) " (off)" else ""}",
         )
     }
 
@@ -3880,6 +3917,24 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     }
 
     /** `music_install_yue`: YuE2 3B Q8_0 and its VAE (4.3 GB). */
+    /** `music_install_cover`: YuE2 covers' SheetSage2 and MERT-v2 (1.0 GB, P4). */
+    private suspend fun musicInstallCover() {
+        val m = com.abrah.nightmare.music.MusicModel
+        say("music_install_cover: ${m.COVER_LABEL}, ${m.COVER_FILES.bytes} B")
+        try {
+            var last = -1
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                m.installCover(ctx, onProgress = { p ->
+                    val pc = (p.fraction * 100).toInt()
+                    if (pc / 10 != last / 10) { last = pc; say("  $pc%") }
+                })
+            }
+            say("  ok   ${m.coverOnDisk(ctx)} B")
+        } catch (e: Throwable) {
+            say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
+        }
+    }
+
     private suspend fun musicInstallYue() {
         val m = com.abrah.nightmare.music.MusicModel
         say("music_install_yue: ${m.YUE_LABEL}, ${m.YUE_FILES.bytes} B")
@@ -3946,6 +4001,12 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                             at(7).takeIf { it.isNotEmpty() }?.let { node.PLANNER to it },
                             at(8).takeIf { it.isNotEmpty() }?.let { node.STEPS to it },
                             at(9).takeIf { it.isNotEmpty() }?.let { node.MP3 to it },
+                            at(10).takeIf { it.isNotEmpty() }?.let { com.abrah.nightmare.SdSampler.LORAS to it },
+                            // ⭐ P4: 12 = Cover, a file in the app's external files folder (as a file:// URI); 13 = Score, `\n` for lines.
+                            at(12).takeIf { it.isNotEmpty() }?.let {
+                                node.COVER to android.net.Uri.fromFile(java.io.File(ctx.getExternalFilesDir(null), it)).toString()
+                            },
+                            at(13).takeIf { it.isNotEmpty() }?.let { node.SCORE to it.replace("\\n", "\n") },
                         ))
                         else -> n
                     }
@@ -3956,11 +4017,40 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val p = wf.graph.nodes.first { it.type == node.name }.params
         say("music: ${p[node.SECONDS]} s, seed ${p["seed"]}, device ${node.deviceOverride ?: "auto"}")
         val t0 = System.currentTimeMillis()
+        // ⭐ The live preview's timeline (P1): when each part of the song became playable, against the run's start.
+        val watch = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            var last = 0.0
+            var playing = false
+            // ⭐ `listen` (field 11): press Listen at the first playable part, as a person would, and log the player.
+            val listen = at(11) == "listen"
+            // ⚠ The state still holds the previous run's until this run's engine starts ([MusicPreview.begin] empties it).
+            var armed = false
+            com.abrah.nightmare.music.MusicPreview.state.collect { st ->
+                if (!armed) { if (st.seconds == 0.0 && !st.playing) armed = true else return@collect }
+                if (st.seconds > last) {
+                    if (last == 0.0 && listen && !st.playing) com.abrah.nightmare.music.MusicPreview.toggle()
+                    last = st.seconds
+                    say("  preview: ${"%.1f".format(st.seconds)} s playable at ${(System.currentTimeMillis() - t0) / 1000.0} s")
+                }
+                if (st.playing != playing) {
+                    playing = st.playing
+                    say("  preview: player ${if (playing) "started" else "stopped"} at ${(System.currentTimeMillis() - t0) / 1000.0} s")
+                }
+            }
+        }
         val r = try {
             runWorkflow(wf, onNode = { n ->
                 say("  ${n.id.padEnd(8)} ${n.outcome.name.lowercase().padEnd(7)} ${n.ms} ms  ${n.detail}", bad = n.outcome == Outcome.FAILED)
             })
         } finally {
+            // ⭐ With `listen`, the player plays to the end of the song after the render: wait for it (2 min at most).
+            if (at(11) == "listen") {
+                kotlinx.coroutines.withTimeoutOrNull(120_000) {
+                    com.abrah.nightmare.music.MusicPreview.state.first { !it.playing }
+                }
+                kotlinx.coroutines.delay(500)
+            }
+            watch.cancel()
             node.deviceOverride = null
             node.keepWavTo = null
             node.lmDeviceOverride = null
@@ -3970,6 +4060,26 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         say("music: done in ${(System.currentTimeMillis() - t0) / 1000.0} s, ${clip.path} (${java.io.File(clip.path).length() / 1024} KB)")
         com.abrah.nightmare.npu.VideoWriter.publish(ctx, java.io.File(clip.path), "music_${System.currentTimeMillis()}.mp4") { say("  $it") }
         images.get(clip.posterId)?.let { sink.image(it) }
+    }
+
+    /**
+     * `music_import <file>`: a GGUF in the app's external files folder through the Models "+" import's music path
+     * ([com.abrah.nightmare.music.MusicImports]): its kind, its K-quant types if any, then the Model ids the node offers.
+     */
+    private suspend fun musicImport(arg: String?) {
+        val f = java.io.File(ctx.getExternalFilesDir(null), arg.orEmpty().trim())
+        if (!f.isFile) return say("music_import: no ${f.absolutePath}", bad = true)
+        val t0 = System.currentTimeMillis()
+        try {
+            val kind = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.abrah.nightmare.music.MusicImports.import(ctx, f.name, open = { f.inputStream() })
+            }
+            say("music_import: ${f.name} is $kind, ${f.length() shr 20} MB in ${(System.currentTimeMillis() - t0) / 1000.0} s, " +
+                "weight types ${com.abrah.nightmare.GgufHeader.cpuMatmulTypes(f).sorted().joinToString().ifEmpty { "Q8_0/Q4_0/float" }}")
+            say("  Model ids: ${com.abrah.nightmare.music.MusicImports.ids.joinToString()}")
+        } catch (e: Throwable) {
+            say("music_import: FAIL ${e.message}", bad = true)
+        }
     }
 
     /** `describe_install [sentences|tags]` — one of the prompt's describe models, both when blank. */

@@ -431,6 +431,8 @@ fun RunLogPanel(
                 }
             }
         }
+        // ⭐ A song being made can be heard before it is finished (live preview); nothing otherwise.
+        com.abrah.nightmare.music.MusicPreviewRow()
         // ⭐ The RUN's own container: everything below describes one render —
         // the status row, the PROGRESS BAR and the per-node lines together.
         // ⚠ The bar belongs with the lines it is describing; drawn outside the

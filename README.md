@@ -28,7 +28,8 @@ touch. No server, no account, no cloud.
 - **Video too**: Wan 2.2 makes a 5 s clip at 832x480 in under 3 minutes, MiniMax H3 makes clips with speech,
   sound and music, and Motion transfer moves your picture the way a video you pick moves.
 - **Music**: a sung song from a description and your lyrics with ACE-Step 1.5 (or its XL, or YuE2), up to 3 minutes,
-  on the NPU: about a minute for 30 s on an 8 Elite.
+  on the NPU: about a minute for 30 s on an 8 Elite. Listen while it is still being made, add LoRAs, import your
+  own ACE-Step or YuE2 GGUF, or have YuE2 sing your words to the melody of a song you pick (a cover) or to a score you edit.
 - **A real node graph, made for fingers**: ComfyUI's nodes and wires, with a one-step Default view when you just
   want a picture. Every result reopens as the flow that made it.
 - **Your own models**: a CivitAI FLUX.2, Z-Image, Qwen Image, Krea 2, Anima or MOSS-Image fine-tune
@@ -82,7 +83,7 @@ pick it, and the app shows which ones your phone can run.
 | chip | runs, among others |
 |---|---|
 | Snapdragon 888 and newer | SD 1.5 |
-| 8 Gen 1, 8+ Gen 1 | FLUX.2 Klein 4B and NitroFusion 2 on the GPU; Anima on the CPU (slow) |
+| 8 Gen 1, 8+ Gen 1 | Anima and MOSS-Image on the NPU through HexAnima's kernels (being tested on these phones); FLUX.2 Klein 4B and NitroFusion 2 on the GPU |
 | 8 Gen 2, 8s Gen 3, 8s Gen 4 | Z-Image Turbo, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima Turbo, Iris (much slower on the 8s chips for now) |
 | 8 Gen 3 and newer | SDXL, Qwen Image 2.1, MOSS-Image, FLUX.3 Klein, Wan 2.2 video; Krea 2, Fibo 2.0 Edit and Dev, MiniMax H3 and MiniMax H3 Image with 12 GB of RAM |
 | 8 Elite and newer | all of the above, plus Ideogram 4 (12 GB), FLUX.1 dev and Neodragon video |
@@ -101,7 +102,9 @@ there. The DiT and video models run on [stable-diffusion.cpp](https://github.com
 with [happyyzy's Hexagon work](https://github.com/happyyzy/stable-diffusion.cpp), on ggml; Music on
 [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp) and [yue2.cpp](https://github.com/ServeurpersoCom/yue2.cpp). The Mr.J tab offers
 phone builds by [Mr.J](https://huggingface.co/Mr-J-369), the author of [Fancy AI](https://github.com/Mr-J-369/Fancy-Ai), whose GPU and upscaler patches
-the DiT engine carries too. Every engine, model
+the DiT engine carries too. On a Snapdragon 8 Gen 1 / 8+ Gen 1, Anima and MOSS-Image run on the NPU through
+[HexAnima](https://github.com/ayanoby/hexanima) (ayanoby, MIT)'s own Hexagon kernels, built from source and downloaded
+by those phones only. Every engine, model
 and helper, with its authors and licence: **[credits](https://abrahampaulj.github.io/nightmare-mobile/credits/)** and [NOTICE](NOTICE).
 
 ## Building it

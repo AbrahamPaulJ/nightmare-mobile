@@ -266,7 +266,7 @@
     <string name="run_flux1_few_steps">FLUX.1 dev는 20 스텝 이상용입니다: 더 적으면 털, 피부, 미세 디테일이 미완성으로 나옵니다.</string>
     <string name="run_dit_all_cpu">이 폰은 %1$s을(를) CPU에서 실행합니다: 이 폰의 NPU는 이 모델을 돌릴 수 없고 GPU 경로도 받지 않습니다. 스텝마다 몇 분씩, 큰 그림은 한 시간이 넘게 걸릴 수 있습니다(한 테스터의 1024x1024 18스텝은 96분 걸렸습니다). 캔버스를 줄이거나 스텝을 줄이면 더 빨리 끝납니다.</string>
     <string name="run_dit_cpu_quant">이 모델의 가중치는 %1$s인데 NPU가 실행할 수 없습니다: CPU에서 돌며 열 배 이상 느립니다. 같은 모델의 Q4_0나 Q8_0 버전은 NPU에서 돌아갑니다.</string>
-    <string name="run_v69_npu_off">이 칩에서 NPU가 응답하지 않아 설정의 “DiT 모델에 NPU 시도 (테스트)”가 꺼졌습니다. 다음 실행은 GPU나 CPU를 씁니다.</string>
+    <string name="run_v69_npu_off">이 칩에서 NPU 경로가 멈췄기 때문에 설정의 \'Anima와 MOSS를 NPU에서 실행 (HexAnima 커널)\'을 껐습니다. 다음 실행은 GPU 또는 CPU를 사용합니다.</string>
     <string name="run_ref_fit_warning">참조가 있는 %1$s: %2$s은(는) 이 폰에 아마 너무 커서 실패할 수 있습니다. %3$s이면 맞습니다. 그래도 시도합니다</string>
     <string name="feature_missing_convert">이 변환에는 %1$s이(가) 없습니다. npuforge에서 %1$s을(를) 켜고 다시 변환하세요.</string>
     <string name="feature_missing_builtin">이 모델 다운로드에는 %1$s이(가) 없습니다. 삭제하고 다시 다운로드하면 그것이 들어 있는 버전을 받습니다.</string>
@@ -659,7 +659,7 @@
     <string name="models_family_krea">약 9.5 GB. 12 GB 폰 이상, 8 Gen 3 이상. 12 GB 폰에서는 나눠서 렌더합니다: 1024x1024에 약 3.5~4분. 텍스트 투 이미지 전용이며 편집은 하지 않습니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_animadit">약 3.2 GB. Anima 공식 4.2 GB 파일을 받아 폰에서 변환하므로 설치하는 동안 약 7.5 GB 여유가 필요합니다. 1024²에서 그림 한 장에 약 1분, 512부터 아무 크기나. 8 Gen 1 이상(8 Gen 1에서는 그림 한 장에 몇 분). 편집 모델이 아닙니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_iris">약 5.8 GB. speridlabs에서 공식 6 GB 파일을 받아 폰에서 변환하므로 설치하는 동안 약 10 GB 여유가 필요합니다. 8 Elite에서 1024x1024 한 장에 약 2.5분. VAE 없음. 학습된 크기만(각 약 1 MP). 8 Gen 2 이상. 텍스트 투 이미지 전용. Wi-Fi를 쓰세요.</string>
-    <string name="models_family_moss">약 10 GB. 8 Gen 3 이상. 섬세하고 자세한 그림 모델로, 매번 8스텝 가속이 적용됩니다. 512x512에 약 35초, 1024x1024에 2분; 4스텝 모델은 8 Elite에서 약 20초와 1분. 텍스트 투 이미지 전용. Wi-Fi를 쓰세요.</string>
+    <string name="models_family_moss">약 10 GB. 8 Gen 3 이상. 8단계 가속이 항상 적용되는, 세심하고 디테일한 이미지 모델입니다. 8 Elite에서 512x512 약 35초, 1024x1024 약 2분, 4단계 모델은 약 20초와 1분. 텍스트로 이미지만 생성합니다. 8 Gen 1 / 8+ Gen 1에서는 MOSS-Image SFT가 HexAnima의 커널로 NPU에서 실행됩니다. 첫 실행 때 모델의 12 GB 사본을 만들고(몇 분, 한 번만; 모두 약 22 GB) 스트리밍으로 읽으므로 8 GB 휴대폰에서도 실행됩니다. Wi-Fi를 사용하세요.</string>
     <string name="models_family_ideogram">약 11.6 GB. 12 GB 폰 이상, 8 Elite 이상. 그림 속에서 읽히는 글자(간판, 포스터, 라벨)에 가장 강합니다. 매번 8스텝 가속이 적용됩니다. 8 Elite에서 768x768에 약 5.5분. 텍스트 투 이미지 전용. 비상업적 사용만(Ideogram 라이선스). Wi-Fi를 쓰세요.</string>
     <string name="models_family_flux3">약 6.2 GB. 8 Gen 3 이상. Black Forest Labs의 최신 그림 모델로 선명한 디테일과 좋은 프롬프트 반영, 16스텝. 8 Elite에서 512x512에 약 45초, 1024x1024에 2분. 텍스트 투 이미지 전용. FLUX Kommunity License 적용. Wi-Fi를 쓰세요.</string>
     <string name="models_family_flux1">약 10.8 GB. 12 GB 폰 이상, 8 Elite 이상. Black Forest Labs의 FLUX.1 dev: 512x512에 약 4분, 1024x1024에 6분, 20스텝. 텍스트 투 이미지 전용. 비상업적 사용만.</string>
@@ -1482,8 +1482,8 @@
     <string name="heat_pause_at_hint">40 °C가 배터리에 가장 다정하고 가장 많이 멈춥니다; 50 °C는 가장 적게 멈추며, 45 °C 위에서는 배터리가 더 빨리 닳습니다.</string>
     <string name="gpu_title">GPU</string>
     <string name="gpu_note">NPU가 DiT 모델을 돌릴 수 없는 폰과, 그래픽 칩을 시험해 보고 싶은 사람을 위한 것.</string>
-    <string name="dit_v69_npu">DiT 모델에 NPU 시도 (테스트)</string>
-    <string name="dit_v69_npu_hint">이 칩에서 NPU는 이 모델들에서 늘 멈춰 버려 GPU나 CPU로 실행합니다. 이것은 다시 시도합니다. 렌더가 멈춘 채 나아가지 않으면 취소를 누르세요: 앱이 이것을 끄고 다음 실행은 GPU나 CPU를 씁니다.</string>
+    <string name="dit_v69_npu">Anima와 MOSS를 NPU에서 실행 (HexAnima 커널)</string>
+    <string name="dit_v69_npu_hint">이 칩에서는 Anima와 MOSS-Image가 HexAnima의 커널로 NPU에서 실행됩니다. 처음에 40 MB를 내려받고, 모델마다 한 번 변환된 가중치를 만듭니다(Anima 약 2.5 GB, MOSS-Image 12 GB이며 원본 파일도 유지됩니다). 이미지 디코딩도 NPU에서 합니다. 생성에 실패하면 앱이 이 설정을 끄고, 다음 실행은 GPU 또는 CPU를 사용합니다. 다른 DiT 모델은 GPU 또는 CPU를 사용합니다.</string>
     <string name="dit_gpu">DiT 모델에 GPU 사용</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B를 NPU 대신 그래픽 칩(Adreno)에서 렌더합니다. 8 Gen 2보다 오래된 폰은 이 설정과 상관없이 Klein 4B에 이것을 씁니다: 거기서는 그림 한 장에 최대 20분 걸리던 CPU를 대신합니다. 두 번째 엔진(23 MB)과 Q4_0 모델 다운로드가 필요합니다. 작동하는 NPU보다 느리지만, 렌더하는 동안 화면이 계속 반응합니다.</string>
     <string name="dit_taesd">GPU의 빠른 디코더</string>
@@ -1623,4 +1623,21 @@
     <string name="run_on_no_npu">이 휴대폰에는 Snapdragon NPU가 없습니다.</string>
     <string name="run_on_npu_hangs">이 칩의 NPU는 이 모델들에서 멈추므로 CPU에서 실행합니다.</string>
     <string name="run_on_chip_blocked">이 NPU에서는 어떤 방식으로 실행해도 노이즈만 나옵니다.</string>
+    <string name="music_preview_ready">노래의 %1$s까지 들을 수 있습니다</string>
+    <string name="music_preview_done">노래가 완성되었습니다: 결과에 있습니다</string>
+    <string name="music_preview_listen">듣기</string>
+    <string name="music_preview_stop">정지</string>
+    <string name="hint_music_loras">음악 모델용 LoRA: ACE-Step 1.5는 2B용 하나(XL 불가), YuE2는 여러 개를 씁니다. .safetensors 파일을 추가하세요.</string>
+    <string name="music_import_about">GGUF 파일에서 가져온 %1$s용 음악 모델입니다. 음악 노드의 모델에서 고르세요.</string>
+    <string name="music_import_delete_body">%1$d MB를 확보합니다. 다시 쓰려면 파일을 다시 가져오세요.</string>
+    <string name="import_kind_music">음악 모델: ACE-Step 1.5 DiT 또는 YuE2 GGUF. 음악 탭으로 들어갑니다.</string>
+    <string name="hint_music_score">YuE2 전용: YuE2가 쓰는 대신 부를 ABC 표기 악보입니다. 비워 두고 실행하면 YuE2가 쓴 악보가 실행 로그에 나옵니다. 여기에 복사해 음표나 코드를 바꾸고 다시 실행하세요.</string>
+    <string name="knob_score">악보 (ABC)</string>
+    <string name="music_cover_about">YuE2 커버용: SheetSage2(m-a-p, CC BY-NC 4.0)가 MERT-v2 오디오 인코더로 고른 노래를 악보로 바꿉니다. 노래는 음악 노드의 커버에서 고르세요.</string>
+    <string name="music_cover_title">커버 (YuE2)</string>
+    <string name="music_cover_choose">노래 고르기</string>
+    <string name="music_cover_none">노래 없음. YuE2가 직접 멜로디를 씁니다. 노래를 고르면 그 멜로디로 가사를 부릅니다.</string>
+    <string name="music_cover_clear">커버 노래 지우기</string>
+    <string name="run_moss_pack_first">이번 첫 실행은 NPU용으로 MOSS-Image의 12 GB 사본을 만들며 몇 분이 걸립니다. 그동안 Android가 백그라운드 앱을 닫을 수 있으니, 열려 있는 내용은 먼저 저장하세요.</string>
+    <string name="run_dit_hexanima">%1$s은(는) HexAnima의 8 Gen 1용 커널로 이 휴대폰의 NPU에서 실행됩니다.</string>
 </resources>

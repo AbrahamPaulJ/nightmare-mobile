@@ -51,6 +51,21 @@ class GgufCompleteTest {
         assertEquals(bytes.size.toLong(), GgufHeader.dataEnd(bytes)!!.first)
     }
 
+    /**
+     * ⭐ GitHub #104: [HexAnima.slimMoss] keeps a GGUF's header and leaves a hole to the same length. The header must end
+     * exactly where the data starts, and the stub must still read as complete to the catalogue.
+     */
+    @Test
+    fun aHeaderStubKeepsTheHeaderAndStillReadsComplete() {
+        val bytes = whole()
+        val start = GgufHeader.dataStart(bytes)!!
+        assertEquals((bytes.size - 68).toLong(), start)
+        val stub = tmp.newFile("stub.gguf")
+        java.io.RandomAccessFile(stub, "rw").use { it.write(bytes, 0, start.toInt()); it.setLength(bytes.size.toLong()) }
+        assertTrue(GgufHeader.isComplete(stub))
+        assertEquals(start, GgufHeader.dataStart(stub.readBytes()))
+    }
+
     @Test
     fun aWholeFileOfAnySizeIsComplete() {
         val f = tmp.newFile("llm.gguf").apply { writeBytes(whole()) }

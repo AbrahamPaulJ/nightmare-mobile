@@ -284,9 +284,11 @@
     <string name="run_sdxl_lowram_anyway">SDXL runs in low RAM mode on this phone whichever way the switch is set: without it SDXL fills a phone under 16 GB and Android closes apps.</string>
     <string name="run_moss_few_steps">This MOSS model is made for %1$d steps: with fewer, dark and flat areas come out in blocks. The 4-step model is the one for 4 steps.</string>
     <string name="run_flux1_few_steps">FLUX.1 dev is made for 20 steps or more: with fewer, fur, skin and fine detail come out unfinished.</string>
+    <string name="run_moss_pack_first">This first run makes a 12 GB copy of MOSS-Image for the NPU, which takes a few minutes. Meanwhile Android may close apps running in the background: save anything open in them first.</string>
+    <string name="run_dit_hexanima">%1$s runs on this phone\'s NPU through HexAnima\'s 8 Gen 1 kernels.</string>
     <string name="run_dit_all_cpu">This phone runs %1$s on its CPU: its NPU cannot run this model and the GPU route does not take it. Each step can take minutes, a large picture over an hour (a tester\'s 18 steps at 1024x1024 took 96 min). A smaller canvas or fewer steps finish sooner.</string>
     <string name="run_dit_cpu_quant">The weights of this model are %1$s, which the NPU cannot run: they run on the CPU, ten times slower or more. A Q4_0 or Q8_0 version of the same model runs on the NPU.</string>
-    <string name="run_v69_npu_off">The NPU did not answer on this chip, so Try the NPU for DiT models (test) is now off in Settings. The next Run uses the GPU or CPU.</string>
+    <string name="run_v69_npu_off">The NPU route stopped on this chip, so NPU for Anima and MOSS (HexAnima kernels) is now off in Settings. The next Run uses the GPU or CPU.</string>
     <string name="run_ref_fit_warning">%1$s with a reference: %2$s is probably too big for this phone and may fail. %3$s fits. Trying anyway</string>
     <string name="feature_missing_convert">This conversion has no %1$s. Convert it again in npuforge with %1$s ticked.</string>
     <string name="feature_missing_builtin">This download of the model has no %1$s. Delete it and download it again to get the version that has it.</string>
@@ -686,7 +688,7 @@
     <string name="models_family_krea">About 9.5 GB. 12 GB phones and up, 8 Gen 3 or newer. On a 12 GB phone it renders in parts: about 3.5 to 4 minutes at 1024x1024. Text to image only; it does not edit. Use Wi-Fi.</string>
     <string name="models_family_animadit">About 3.2 GB. Downloads Anima\'s official 4.2 GB file and converts it on the phone, so it needs ~7.5 GB free while it installs. About 1 minute a picture at 1024², any size from 512. 8 Gen 1 or newer (on the 8 Gen 1 several minutes a picture). Not an edit model. Use Wi-Fi.</string>
     <string name="models_family_iris">About 5.8 GB. Downloads the official 6 GB file from speridlabs and converts it on the phone, so it needs ~10 GB free while it installs. About 2.5 minutes a picture at 1024x1024 on an 8 Elite. No VAE. Only the sizes it was trained at (about 1 MP each). 8 Gen 2 or newer. Text to image only. Use Wi-Fi.</string>
-    <string name="models_family_moss">About 10 GB. 8 Gen 3 or newer. A careful, detailed picture model with an 8-step speed-up applied every time. About 35 seconds at 512x512 and 2 minutes at 1024x1024; the 4-step one about 20 seconds and 1 minute on an 8 Elite. Text to image only. Use Wi-Fi.</string>
+    <string name="models_family_moss">About 10 GB. 8 Gen 3 or newer. A careful, detailed picture model with an 8-step speed-up applied every time. About 35 seconds at 512x512 and 2 minutes at 1024x1024; the 4-step one about 20 seconds and 1 minute on an 8 Elite. Text to image only. On an 8 Gen 1 or 8+ Gen 1, MOSS-Image SFT runs on the NPU through HexAnima\'s kernels: the first Run makes a 12 GB copy of the model for them (a few minutes, once; about 22 GB in all) and streams it, so 8 GB phones can run it. Use Wi-Fi.</string>
     <string name="models_family_ideogram">About 11.6 GB. 12 GB phones and up, 8 Elite or newer. Best at readable text in a picture: signs, posters, labels. An 8-step speed-up applied every time. About 5.5 minutes at 768x768 on an 8 Elite. Text to image only. Non-commercial use only (Ideogram\'s licence). Use Wi-Fi.</string>
     <string name="models_family_flux3">About 6.2 GB. 8 Gen 3 or newer. The newest picture model from Black Forest Labs: sharp detail and good prompt following, 16 steps. About 45 seconds at 512x512 and 2 minutes at 1024x1024 on an 8 Elite. Text to image only. Under the FLUX Kommunity License. Use Wi-Fi.</string>
     <string name="models_family_flux1">About 10.8 GB. 12 GB phones and up, 8 Elite or newer. Black Forest Labs\' FLUX.1 dev: about 4 minutes at 512x512 and 6 minutes at 1024x1024, 20 steps. Text to image only. Non-commercial use only.</string>
@@ -1518,8 +1520,8 @@
     <string name="heat_pause_at_hint">40 °C is kindest to the battery and pauses most; 50 °C pauses least, and above 45 °C a battery wears faster.</string>
     <string name="gpu_title">GPU</string>
     <string name="gpu_note">For phones whose NPU cannot run the DiT models, and for anyone who wants to try the graphics chip.</string>
-    <string name="dit_v69_npu">Try the NPU for DiT models (test)</string>
-    <string name="dit_v69_npu_hint">On this chip the NPU has only ever hung on these models, so they run on the GPU or CPU. This tries it again. If a render stops moving, press Cancel: the app turns this off and the next Run uses the GPU or CPU.</string>
+    <string name="dit_v69_npu">NPU for Anima and MOSS (HexAnima kernels)</string>
+    <string name="dit_v69_npu_hint">On this chip Anima and MOSS-Image run on the NPU through HexAnima\'s kernels: a 40 MB download the first time, then converted weights made once per model (about 2.5 GB for Anima; 12 GB for MOSS-Image, kept beside its original files). Pictures are decoded on the NPU too. If a render fails, the app turns this off and the next Run uses the GPU or CPU. Other DiT models use the GPU or CPU.</string>
     <string name="dit_gpu">Use the GPU for DiT models</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B renders on the graphics chip (Adreno) instead of the NPU. Phones older than the 8 Gen 2 use it for Klein 4B whatever this says: there it replaces the CPU, which took up to 20 minutes a picture. A second engine (23 MB) and the Q4_0 model download. Slower than a working NPU; the screen keeps responding while it renders.</string>
     <string name="dit_taesd">Fast decoder on the GPU</string>
@@ -1661,4 +1663,19 @@
     <string name="mrj_unsure">May not run on this phone: support depends on the device. Install at your own risk.</string>
     <string name="mrj_no_fit">Not built for this phone\'s chip.</string>
     <string name="music_yue_about">YuE2 3B (M-A-P, weights CC BY-NC 4.0) for Music: a different model with its own voice and style, from yue2.cpp. It writes a score first (the Planner switch), then the sound. Choose it with the Music node\'s Model.</string>
+    <string name="music_preview_ready">%1$s of the song is ready to hear</string>
+    <string name="music_preview_done">The song is finished: it is in Results</string>
+    <string name="music_preview_listen">Listen</string>
+    <string name="music_preview_stop">Stop</string>
+    <string name="hint_music_loras">LoRAs for the music model: ACE-Step 1.5 takes one, made for the 2B (not XL); YuE2 takes several. Add a .safetensors file.</string>
+    <string name="music_import_about">Imported music model for %1$s, from a GGUF file. Choose it in the Music node\'s Model.</string>
+    <string name="music_import_delete_body">Frees %1$d MB. To use it again, import the file again.</string>
+    <string name="import_kind_music">A music model: an ACE-Step 1.5 DiT or a YuE2 GGUF. It goes to the Music tab.</string>
+    <string name="hint_music_score">YuE2 only: a score in ABC notation to sing instead of the one YuE2 would write. Each run with this empty puts the score it wrote in the run log: copy it here, change notes or chords, and run again.</string>
+    <string name="knob_score">Score (ABC)</string>
+    <string name="music_cover_about">For YuE2 covers: SheetSage2 (m-a-p, CC BY-NC 4.0) turns a song you pick into its score, on the MERT-v2 audio encoder. Pick the song in the Music node\'s Cover.</string>
+    <string name="music_cover_title">Cover (YuE2)</string>
+    <string name="music_cover_choose">Choose a song</string>
+    <string name="music_cover_none">No song. YuE2 writes its own melody; pick a song to sing your words to its melody instead.</string>
+    <string name="music_cover_clear">Clear the Cover song</string>
 </resources>

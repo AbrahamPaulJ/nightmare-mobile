@@ -83,6 +83,7 @@ object DitRoute {
         }
         RunOn.NPU -> when {
             !caps.qualcomm -> No.NO_NPU
+            HexAnima.wants(spec, caps) -> null
             BackendProcess.ditOnCpu(caps) -> No.NPU_HANGS
             spec.chipBlocked(caps) -> No.CHIP_BLOCKED
             else -> null
@@ -111,6 +112,13 @@ object DitRoute {
     /** ⭐ A CPU pick: the whole DiT on the CPU (`NM_DIT_BACKEND`, [BlankDiagnosis.CPU_ALL]). */
     fun cpu(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn? = null): Boolean =
         spec != null && effective(spec, caps, pick ?: choice(spec.id)) == RunOn.CPU
+
+    /**
+     * ⭐ GitHub #104: HexAnima's v69 NPU route (8 Gen 1) runs under Auto or an NPU pick; a GPU or CPU pick skips it.
+     */
+    fun hexAnima(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn? = null): Boolean =
+        spec != null && HexAnima.wants(spec, caps) &&
+            effective(spec, caps, pick ?: choice(spec.id)).let { it == RunOn.AUTO || it == RunOn.NPU }
 
     /** ⭐ An NPU pick: the NPU even where Auto would take the GPU. */
     fun npu(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =

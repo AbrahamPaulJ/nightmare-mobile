@@ -20,7 +20,8 @@ object LoraLibrary {
 
     enum class Base(val label: String) {
         SD15("SD 1.5"), SDXL("SDXL"), FLUX("FLUX"), ZIMAGE("Z-Image"), QWEN("Qwen"), ANIMA("Anima"),
-        ANIMA29("Anima 2.9B"), KREA2("Krea 2"), WAN("Wan"), MOSS("MOSS"), H3("MiniMax H3"), OTHER("Other");
+        ANIMA29("Anima 2.9B"), KREA2("Krea 2"), WAN("Wan"), MOSS("MOSS"), H3("MiniMax H3"),
+        ACE("ACE-Step"), YUE2("YuE2"), OTHER("Other");
 
         companion object {
             /** ⭐ The base a node's family takes LoRAs for — the filter a picker can offer first. */
@@ -86,6 +87,12 @@ object LoraLibrary {
             "flux" in meta -> return Base.FLUX
         }
         return when {
+            // ⭐ Music (P2, 2026-12-13): YuE2's adapters name its NAR half (`nar_self_attn`, `nar_mlp`, unfused) or carry
+            // `source_format`/`base_model` "yue2..." (ComfyUI-fused, whose `self_attn.qkv_proj` would read as H3 below);
+            // ACE-Step's DiT LoRAs are `layers.N.cross_attn` (PEFT `base_model.model.layers...`), where Anima's are
+            // `blocks.N.cross_attn`. Read off jamespetts' YuE2 eurodisco and ACE-Music's own LoRA, 2026-12-13.
+            "nar_self_attn" in h || "nar_mlp" in h || YUE2_META.containsMatchIn(h) -> Base.YUE2
+            ACE_LAYERS.containsMatchIn(h) -> Base.ACE
             // ⭐ MOSS-Image (a tester's ask, Saved #7155): its fused `proj.ffn_up_gate` / `proj.ffn_down`, which no
             // other family has (lodestones' DMD LoRA, read 2026-10-25); kohya writes them with underscores.
             "ffn_up_gate" in h -> Base.MOSS
@@ -110,6 +117,9 @@ object LoraLibrary {
             else -> Base.OTHER
         }
     }
+
+    private val YUE2_META = Regex("\"(source_format|base_model)\"\\s*:\\s*\"yue2", RegexOption.IGNORE_CASE)
+    private val ACE_LAYERS = Regex("layers[._]\\d+[._]cross_attn")
 
     private fun prefs(context: Context) = context.getSharedPreferences("lora_library", Context.MODE_PRIVATE)
 

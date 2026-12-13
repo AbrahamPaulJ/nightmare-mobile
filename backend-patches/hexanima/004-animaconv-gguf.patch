@@ -1,0 +1,124 @@
+diff --git a/phone/animaconv.cpp b/phone/animaconv.cpp
+index bc8cea4..10d292e 100644
+--- a/phone/animaconv.cpp
++++ b/phone/animaconv.cpp
+@@ -2,6 +2,9 @@
+ // Same output as export/export_all.py --q8 and phone/extract_small.py (byte for byte), plus the sd.cpp stub (the checkpoint header + a sparse zero body).
+ //   animaconv check SRC                      -> "ok blocks=<n> d=<2048>" or "error <text>"
+ //   animaconv convert SRC OUTDIR STUB        -> OUTDIR/blkNN.bin (q8 tiles), OUTDIR/small.bin, STUB (stub safetensors); prints "progress <done> <total>", then "done"
++// Nightmare (backend-patches/hexanima/004): SRC may also be a GGUF (our app's dit.gguf, Bedovyy's layout): Q8_0 matrices are
++// REPACKED into the q8 tiles exactly (both formats hold one fp16 scale per output column per 32 inputs, scale = max/127),
++// F32/F16/BF16 as above, Q4_0 dequantised then quantised as above.
+ // One block at a time is in memory (the largest matrix is 67 MB as fp32), the matrices are cut into tile columns and converted by all cores.
+ #include <algorithm>
+ #include <atomic>
+@@ -11,6 +14,7 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include <fcntl.h>
++#include <functional>
+ #include <map>
+ #include <string>
+ #include <sys/stat.h>
+@@ -73,9 +77,48 @@ struct JP {   // just enough JSON for a safetensors header: objects, arrays, str
+     while (p < end && *p != ',' && *p != '}' && *p != ']') p++; return true;
+   }
+ };
++static bool open_gguf(Src& s) {   // GGUF v2/v3: tensor names, ggml types and dims (reversed to the safetensors order), data offsets
++  uint64_t pos = 4; auto rd = [&](void* p, size_t n) { if (pread(s.fd, p, n, pos) != (ssize_t)n) return false; pos += n; return true; };
++  uint32_t ver; uint64_t nt, nkv; if (!rd(&ver, 4) || ver < 2 || !rd(&nt, 8) || !rd(&nkv, 8) || nt > 100000 || nkv > 100000) { s.err = "bad GGUF header"; return false; }
++  auto rstr = [&](std::string* out) { uint64_t n; if (!rd(&n, 8) || n > (1u << 20)) return false; std::string v(n, 0); if (n && !rd(&v[0], n)) return false; if (out) *out = v; return true; };
++  static const int SZ[13] = {1, 1, 2, 2, 4, 4, 4, 1, 0, 0, 8, 8, 8};
++  uint64_t align = 32;
++  std::function<bool(uint32_t, std::string*)> skipv = [&](uint32_t ty, std::string* sv) -> bool {
++    if (ty == 8) return rstr(sv);
++    if (ty == 9) { uint32_t et; uint64_t n; if (!rd(&et, 4) || !rd(&n, 8)) return false; if (et == 8 || et == 9) { for (uint64_t i = 0; i < n; i++) if (!skipv(et, nullptr)) return false; return true; } if (et > 12) return false; pos += n * SZ[et]; return true; }
++    if (ty > 12) return false; pos += SZ[ty]; return true;
++  };
++  for (uint64_t i = 0; i < nkv; i++) {
++    std::string k; uint32_t ty; if (!rstr(&k) || !rd(&ty, 4)) { s.err = "bad GGUF metadata"; return false; }
++    if (k == "general.alignment" && ty == 4) { uint32_t a; if (!rd(&a, 4)) return false; align = a ? a : 32; continue; }
++    if (!skipv(ty, nullptr)) { s.err = "bad GGUF metadata"; return false; }
++  }
++  for (uint64_t i = 0; i < nt; i++) {
++    Tensor t; uint32_t nd, ty; uint64_t off; if (!rstr(&t.name) || !rd(&nd, 4) || nd > 4) { s.err = "bad GGUF tensor table"; return false; }
++    std::vector<int64_t> ne(nd); for (auto& d : ne) { uint64_t v; if (!rd(&v, 8)) return false; d = (int64_t)v; }
++    if (!rd(&ty, 4) || !rd(&off, 8)) { s.err = "bad GGUF tensor table"; return false; }
++    t.shape.assign(ne.rbegin(), ne.rend());
++    int64_t n = 1; for (auto d : ne) n *= d;
++    uint64_t bytes;
++    switch (ty) {
++      case 0: t.dtype = "F32"; bytes = n * 4; break;
++      case 1: t.dtype = "F16"; bytes = n * 2; break;
++      case 30: t.dtype = "BF16"; bytes = n * 2; break;
++      case 8: t.dtype = "Q8_0"; bytes = n / 32 * 34; break;
++      case 2: t.dtype = "Q4_0"; bytes = n / 32 * 18; break;
++      default: t.dtype = "GGML" + std::to_string(ty); bytes = 0;
++    }
++    t.b = off; t.e = off + bytes;
++    s.idx[t.name] = s.order.size(); s.order.push_back(t);
++  }
++  s.base = (pos + align - 1) / align * align; s.hdrlen = s.base;
++  for (auto& t : s.order) if (s.base + t.e > s.size) { s.err = "the file is truncated (" + t.name + ")"; return false; }
++  return true;
++}
+ static bool open_src(const char* path, Src& s) {
+   s.fd = open(path, O_RDONLY); if (s.fd < 0) { s.err = "cannot open the file"; return false; }
+   struct stat st; fstat(s.fd, &st); s.size = st.st_size;
++  { char mg[4]; if (pread(s.fd, mg, 4, 0) == 4 && !memcmp(mg, "GGUF", 4)) return open_gguf(s); }
+   uint64_t n = 0; if (pread(s.fd, &n, 8, 0) != 8 || n == 0 || n > (1ull << 28) || 8 + n > s.size) { s.err = "not a safetensors file"; return false; }
+   std::string h(n, 0); if (pread(s.fd, &h[0], n, 8) != (ssize_t)n) { s.err = "short header"; return false; }
+   s.hdrlen = n; s.base = 8 + n;
+@@ -108,6 +151,8 @@ static bool to_f32(const Tensor& t, const Bytes& raw, std::vector<float>& out) {
+   int64_t n = numel(t); out.resize(n);
+   if (t.dtype == "F32" && raw.size() == (size_t)n * 4) { memcpy(out.data(), raw.data(), n * 4); return true; }
+   if (t.dtype == "F16" && raw.size() == (size_t)n * 2) { for (int64_t i = 0; i < n; i++) { uint16_t h; memcpy(&h, &raw[i * 2], 2); out[i] = h2f(h); } return true; }
++  if (t.dtype == "Q8_0" && raw.size() == (size_t)n / 32 * 34) { for (int64_t b = 0; b < n / 32; b++) { uint16_t h; memcpy(&h, &raw[b * 34], 2); float d = h2f(h); for (int i = 0; i < 32; i++) out[b * 32 + i] = d * (int8_t)raw[b * 34 + 2 + i]; } return true; }
++  if (t.dtype == "Q4_0" && raw.size() == (size_t)n / 32 * 18) { for (int64_t b = 0; b < n / 32; b++) { uint16_t h; memcpy(&h, &raw[b * 18], 2); float d = h2f(h); for (int i = 0; i < 16; i++) { uint8_t q = raw[b * 18 + 2 + i]; out[b * 32 + i] = d * ((q & 15) - 8); out[b * 32 + i + 16] = d * ((q >> 4) - 8); } } return true; }
+   if (t.dtype == "BF16" && raw.size() == (size_t)n * 2) { for (int64_t i = 0; i < n; i++) { uint32_t x = (uint32_t)raw[i * 2] << 16 | (uint32_t)raw[i * 2 + 1] << 24; memcpy(&out[i], &x, 4); } return true; }
+   return false;
+ }
+@@ -129,7 +174,7 @@ static Model inspect(const Src& s) {
+       const Tensor* t = s.get(p + ORDER[i] + ".weight");
+       if (!t) { m.err = "missing " + p + ORDER[i] + ".weight"; return m; }
+       if (t->shape.size() != 2 || t->shape[0] != want[i][0] || t->shape[1] != want[i][1]) { m.err = "unexpected shape of " + t->name; return m; }
+-      if (t->dtype != "F32" && t->dtype != "F16" && t->dtype != "BF16") { m.err = "unsupported weight type " + t->dtype + " (fp8 files are not supported)"; return m; }
++      if (t->dtype != "F32" && t->dtype != "F16" && t->dtype != "BF16" && t->dtype != "Q8_0" && t->dtype != "Q4_0") { m.err = "unsupported weight type " + t->dtype + " (fp8 files are not supported)"; return m; }
+     }
+     static const char* extra[] = {"self_attn.q_norm.weight", "self_attn.k_norm.weight", "cross_attn.q_norm.weight", "cross_attn.k_norm.weight", "adaln_modulation_self_attn.1.weight", "adaln_modulation_self_attn.2.weight", "adaln_modulation_cross_attn.1.weight", "adaln_modulation_cross_attn.2.weight", "adaln_modulation_mlp.1.weight", "adaln_modulation_mlp.2.weight"};
+     for (const char* e : extra) if (!s.get(p + e)) { m.err = "missing " + p + e; return m; }
+@@ -137,6 +182,19 @@ static Model inspect(const Src& s) {
+   return m;
+ }
+ 
++// Q8_0 rows [N out][K/32 blocks of (fp16 d, 32 x int8)] -> the same q8 records, exactly: the scale IS d, the bytes ARE q
++static void q8_from_q8_0(const uint8_t* src, int N, int K, uint8_t* out) {
++  const int NB = N / 32, KB = K / 32;
++  for (int nb = 0; nb < NB; nb++) for (int kb = 0; kb < KB; kb++) {
++    uint8_t* rec = out + ((size_t)nb * KB + kb) * 1152; uint8_t* q = rec + 128;
++    for (int nn = 0; nn < 32; nn++) {
++      const uint8_t* blk = src + ((size_t)(nb * 32 + nn) * KB + kb) * 34;
++      uint16_t h; memcpy(&h, blk, 2); if ((h & 0x7fff) == 0) h = 0x3c00;   // an all-zero block: scale 1, as q8_matrix writes it
++      memcpy(rec + (nn * 2) * 2, &h, 2); memcpy(rec + (nn * 2 + 1) * 2, &h, 2);
++      for (int kk = 0; kk < 16; kk++) for (int e = 0; e < 2; e++) q[(kk * 32 + nn) * 2 + e] = (uint8_t)((int)(int8_t)blk[2 + kk * 2 + e] + 128);
++    }
++  }
++}
+ // W [N out][K in] (row major, as stored) -> q8 records [nb][kb] of 128 B scales + 1024 B tile (see export_all.py wt16 + q8tiles)
+ static void q8_matrix(const float* W, int N, int K, uint8_t* out, int nthreads) {
+   const int NB = N / 32, KB = K / 32; std::atomic<int> next(0);
+@@ -199,8 +257,12 @@ int main(int argc, char** argv) {
+     const std::string p = m.prefix + "blocks." + std::to_string(b) + ".";
+     for (int i = 0; i < 10; i++) {
+       const Tensor* t = s.get(p + ORDER[i] + ".weight"); Bytes raw; std::vector<float> w;
+-      if (!s.read(*t, raw) || !to_f32(*t, raw, w)) { printf("error cannot read %s\n", t->name.c_str()); fclose(f); return 1; }
+-      int N = t->shape[0], K = t->shape[1]; Bytes q((size_t)(N / 32) * (K / 32) * 1152); q8_matrix(w.data(), N, K, q.data(), nth);
++      int N = t->shape[0], K = t->shape[1]; Bytes q((size_t)(N / 32) * (K / 32) * 1152);
++      if (t->dtype == "Q8_0") { if (!s.read(*t, raw) || raw.size() != (size_t)N * K / 32 * 34) { printf("error cannot read %s\n", t->name.c_str()); fclose(f); return 1; } q8_from_q8_0(raw.data(), N, K, q.data()); }
++      else {
++        if (!s.read(*t, raw) || !to_f32(*t, raw, w)) { printf("error cannot read %s\n", t->name.c_str()); fclose(f); return 1; }
++        q8_matrix(w.data(), N, K, q.data(), nth);
++      }
+       write_all(f, q.data(), q.size());
+     }
+     float gain[512]; bool ok = true; static const char* nm[4] = {"self_attn.q_norm.weight", "self_attn.k_norm.weight", "cross_attn.q_norm.weight", "cross_attn.k_norm.weight"};
