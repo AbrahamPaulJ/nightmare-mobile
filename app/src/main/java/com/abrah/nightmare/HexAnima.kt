@@ -1,0 +1,206 @@
+package com.abrah.nightmare
+
+import android.content.Context
+import android.util.Log
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
+
+/**
+ * ⭐⭐ GitHub #104: Anima (and MOSS-Image) on a Snapdragon 8 Gen 1 / 8+ Gen 1's NPU through HexAnima's own Hexagon
+ * kernels (github.com/ayanoby/hexanima, MIT, by ayanoby; Anima LoRA folding by GrimmDev-Glitch). Our ggml engine hangs
+ * on that chip's NPU in the first step (`docs/DEVICES.md` §3c); HexAnima's v69 kernels run there. Design and decisions:
+ * `docs/HEXANIMA-V69.md`.
+ *
+ * ⚠⚠ Nothing of it is in the APK (the user's main concern, 2026-12-13): the kernels, runners and converters are one
+ * ~1 MB release asset ([URL]) that only an SM8450 / SM8475 downloads, unpacked into [dir] in internal storage.
+ * ⚠ Android forbids exec() from app data, so every executable runs through the system linker ([LINKER]); the skels are
+ * FastRPC payloads found by name through `ADSP_LIBRARY_PATH`, and HexAnima's Anima and MOSS skels share one file name,
+ * so each lives in its own folder ([skelDir]).
+ *
+ * Anima: our engine keeps the pipeline (sampler, CFG, text encoder, decoder); each DiT call goes to `animad` + `megarun`
+ * (engine `dit/109`, `backend-patches/hexanima/002`). The DiT's tiles are made once on the phone from the model's own
+ * `dit.gguf` (Q8_0, repacked exactly by `animaconv`, `backend-patches/hexanima/004`) or an import's `dit.safetensors`.
+ */
+object HexAnima {
+
+    private const val TAG = "HexAnima"
+
+    const val LABEL = "8 Gen 1 NPU kernels (HexAnima)"
+
+    /**
+     * ⚠⚠ TAG-PINNED, as [DitEngine.URL]: the runners speak `backend-patches/hexanima/002`'s protocol with engine
+     * `dit/109`, so a moving pointer could hand an old app a runner it cannot talk to. Built by `hexanima-v69.yml`.
+     */
+    const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/hexanima-v69-1.zip"
+    const val BYTES = 0L
+    const val SHA256 = ""
+
+    /** ⭐ HexAnima's chips (their `Compat.java`), the only ones offered the route (design §8 Q9). */
+    val SOCS = setOf("SM8450", "SM8475")
+
+    const val LINKER = "/system/bin/linker64"
+
+    /** The model's own subfolder for the converted tiles: `blkNN.bin` + `small.bin`. */
+    const val ANIMA_TILES = "v69"
+
+    /** TAEHV for the Wan 2.1 / Qwen-Image latent Anima decodes from (madebyollin, MIT): HexAnima's own decoder too. */
+    val TAEW21 = DitGpu.Tae(
+        "taew2_1.safetensors",
+        "https://raw.githubusercontent.com/madebyollin/taehv/fa579a9a726b0a55951998d73e309bfdf0abd342/safetensors/taew2_1.safetensors",
+        22_642_902L,
+    )
+
+    fun dir(context: Context): File = File(BackendProcess.runtimeDir(context), "hexanima")
+    fun bin(context: Context, name: String): File = File(dir(context), "bin/lib$name.so")
+    private fun stamp(context: Context) = File(dir(context), ".hexanima")
+
+    /** ⭐ The v69 skel, or on a v73+ chip (the S25's plumbing tests) the same kernels with the v73 HMX drain. */
+    fun skelDir(context: Context, family: String, caps: DeviceProbe.Caps): File =
+        File(dir(context), "dsp/" + family + if (caps.known && caps.arch >= 73) "73" else "")
+
+    fun chip(caps: DeviceProbe.Caps): Boolean = caps.soc.uppercase() in SOCS
+
+    /**
+     * ⭐ Whether a render of [spec] takes the route: an Anima DiT, a chip HexAnima supports (or the harness's
+     * `hexanima_force` on the S25), and the switch on ([Prefs.v69Npu], on by default, turned off by a failure).
+     */
+    fun wants(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
+        spec?.family == Family.ANIMA_DIT && (chip(caps) || Prefs.hexAnimaForce) && Prefs.v69Npu
+
+    fun isInstalled(context: Context): Boolean =
+        runCatching { stamp(context).readText().trim() }.getOrNull() == URL &&
+            File(dir(context), "bin/libanimad.so").isFile && taeFile(context).length() == TAEW21.bytes
+
+    fun taeFile(context: Context): File = File(dir(context), TAEW21.file)
+
+    private val installLock = Any()
+
+    /** ⚠ Blocking. The asset (~1 MB) and TAEHV (22.6 MB), each through a `.part`, length- and hash-checked. */
+    fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit = {}, isCancelled: () -> Boolean = { false }) =
+        synchronized(installLock) {
+            if (isInstalled(context)) return@synchronized
+            if (BYTES <= 0) throw IOException("$LABEL: this build names no release asset")
+            val d = dir(context).apply { mkdirs() }
+            val zip = File(d, "hexanima.zip.part")
+            UpscalerCatalog.download(Prefs.apply(URL), zip, BYTES, onProgress, isCancelled)
+            if (zip.length() != BYTES || sha256(zip) != SHA256) {
+                val got = zip.length()
+                zip.delete()
+                throw IOException("$LABEL: downloaded $got bytes that are not the release's ($BYTES)")
+            }
+            installFrom(context, zip)
+            val tae = taeFile(context)
+            if (tae.length() != TAEW21.bytes) {
+                val part = File(tae.path + ".part")
+                UpscalerCatalog.download(Prefs.apply(TAEW21.url), part, TAEW21.bytes, onProgress, isCancelled)
+                if (part.length() != TAEW21.bytes || !part.renameTo(tae)) {
+                    part.delete()
+                    throw IOException("${TAEW21.file}: download incomplete")
+                }
+            }
+        }
+
+    /**
+     * ⭐ Unpacks an asset (downloaded, or pushed by the harness's `hexanima_sideload` before the release exists) into
+     * [dir], replacing the old one only once the new one is whole.
+     */
+    fun installFrom(context: Context, zip: File) = synchronized(installLock) {
+        val d = dir(context)
+        val tmp = File(d, "unpack.tmp").apply { deleteRecursively(); mkdirs() }
+        ZipInputStream(zip.inputStream().buffered()).use { zin ->
+            while (true) {
+                val e = zin.nextEntry ?: break
+                val name = e.name.removePrefix("./")
+                if (e.isDirectory || name.contains("..")) continue
+                val out = File(tmp, name).apply { parentFile?.mkdirs() }
+                out.outputStream().use { zin.copyTo(it) }
+            }
+        }
+        if (!File(tmp, "bin/libanimad.so").isFile) throw IOException("$LABEL: ${zip.name} holds no runners")
+        for (sub in listOf("bin", "dsp")) File(d, sub).deleteRecursively()
+        for (sub in listOf("bin", "dsp")) File(tmp, sub).takeIf { it.exists() }?.renameTo(File(d, sub))
+        tmp.deleteRecursively()
+        zip.delete()
+        stamp(context).writeText(URL)
+        Log.i(TAG, "installed $LABEL into $d")
+    }
+
+    /** The model folder's converted tiles, or null when they are not all there. */
+    fun animaTiles(model: File): File? {
+        val t = File(model, ANIMA_TILES)
+        val n = (0 until 40).count { File(t, "blk%02d.bin".format(it)).isFile }
+        return t.takeIf { File(it, "small.bin").isFile && (n == 28 || n == 40) && File(it, ".done").isFile }
+    }
+
+    /**
+     * ⭐ Makes the tiles once (`animaconv`, ~20 s for 28 blocks on their 12T Pro): from the import's `dit.safetensors`
+     * when it has one (BF16/F16/F32), else the model's `dit.gguf` (Q8_0 maps onto the tiles exactly). ⚠ Blocking.
+     * Needs 2.6 GB (2B) or 3.6 GB (2.9B) free.
+     */
+    fun prepareAnima(context: Context, model: File, onLine: (String) -> Unit = {}): File {
+        animaTiles(model)?.let { return it }
+        val src = listOf("dit.safetensors", "dit.gguf").map { File(model, it) }.firstOrNull { it.isFile }
+            ?: throw IOException("no dit.gguf or dit.safetensors in ${model.name}")
+        val out = File(model, ANIMA_TILES).apply { deleteRecursively(); mkdirs() }
+        val stub = File(out, "stub.part")
+        val lines = mutableListOf<String>()
+        val p = ProcessBuilder(LINKER, bin(context, "animaconv").absolutePath, "convert", src.absolutePath, out.absolutePath, stub.absolutePath)
+            .redirectErrorStream(true).start()
+        p.inputStream.bufferedReader().forEachLine { l -> lines += l; if (lines.size > 40) lines.removeAt(0); onLine(l) }
+        val rc = p.waitFor()
+        stub.delete()
+        if (rc != 0 || lines.lastOrNull()?.trim() != "done") {
+            out.deleteRecursively()
+            throw IOException("animaconv failed (exit $rc): ${lines.takeLast(3).joinToString(" / ")}")
+        }
+        File(out, ".done").writeText(src.name)
+        Log.i(TAG, "converted ${model.name}/${src.name} into ${out.name}")
+        return out
+    }
+
+    /**
+     * ⭐ The engine's environment for the route (`dit/109`): `animad` through the linker, its tiles, the DSP search path
+     * with the Anima skel first, the low-memory streaming mode HexAnima 1.8.3 always sets, and the text encoder and the
+     * tiny decoder on the CPU, so no HTP session of ours opens beside `megarun`'s.
+     */
+    fun animaEnv(context: Context, model: File, tiles: File, caps: DeviceProbe.Caps = DeviceProbe.caps()): Map<String, String> {
+        val work = File(context.cacheDir, "hexanima").apply { mkdirs() }
+        val skel = skelDir(context, "anima", caps)
+        return buildMap {
+            put("NM_ANIMA_EXTERN", bin(context, "animad").absolutePath)
+            put("NM_ANIMA_LINKER", LINKER)
+            put("NM_ANIMA_SMALL", File(tiles, "small.bin").absolutePath)
+            put("NM_ANIMA_WORK", work.absolutePath)
+            put("NM_ANIMA_LD", "/system/lib64:/vendor/lib64")
+            put("NM_ANIMA_ADSP", listOf(skel.absolutePath, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/dsp").joinToString(";"))
+            put("NM_ANIMA_LORA", File(work, "lora.txt").absolutePath)
+            put("ANIMAD_HOME", work.absolutePath)
+            put("ANIMAD_HMXDIR", tiles.absolutePath)
+            put("ANIMAD_BIN", File(dir(context), "bin").absolutePath)
+            put("ANIMAD_LINKER", LINKER)
+            put("ANIMAD_NOMLOCK", "1")
+            put("ANIMA_NOPREVIEW", "1")
+            put("MEGA_STREAM", "1")
+            put("MEGA_LORA_CACHE", File(work, "lcache").absolutePath)
+            put("NM_DIT_BACKEND", BlankDiagnosis.CPU_ALL)
+            taeFile(context).takeIf { it.length() == TAEW21.bytes }?.let { put("NM_DIT_TAESD", it.absolutePath) }
+        }
+    }
+
+    /**
+     * ⭐ The render's DiT LoRAs for `megarun`'s fold (`MEGA_LORA`, "file*strength|..."), written where `dit/109` reads
+     * it before each call: a changed list restarts `animad`, which folds the new set once and caches it.
+     */
+    fun writeLoras(context: Context, loras: List<Pair<File, Float>>) {
+        val work = File(context.cacheDir, "hexanima").apply { mkdirs() }
+        File(work, "lora.txt").writeText(loras.joinToString("|") { (f, s) -> "${f.absolutePath}*$s" })
+    }
+
+    private fun sha256(f: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+}

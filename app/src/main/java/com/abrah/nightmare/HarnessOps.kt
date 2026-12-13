@@ -315,6 +315,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "t2i" -> t2i(arg)
             "bench" -> bench()
             "engine_sideload" -> engineSideload(arg)
+            // ⭐ GitHub #104, HexAnima's v69 route ([HexAnima]): `--es arg force_on|force_off|status|sideload[:file.zip]`.
+            // force_on takes the route on a chip HexAnima does not list (the S25 runs its v73+ drain skel).
+            "hexanima" -> hexAnimaOp(arg)
             // ⭐ The GPU route ([DitGpu]) on or off as Settings does it: `--es arg on|off`, then `--es arg taesd_off|taesd_on`.
             "dit_gpu" -> ditGpu(arg)
             // ⭐ Prompt translation, timed (`docs/TRANSLATE.md`). `--es arg "ru|красная шляпа, 8k"`;
@@ -1610,6 +1613,29 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "dit_gpu: pref=${Prefs.ditGpu} taesd=${Prefs.ditTaesd} openCl=${DitGpu.hasOpenCl} wanted=${DitGpu.wanted()} " +
                 "engine=${DitEngine.URL.substringAfterLast('/')} installed=${DitEngine.isInstalled(ctx)} " +
                 "taes=${DitGpu.taesPresent(ctx)} klein build=${klein?.buildFor(DeviceProbe.caps())?.bytes}",
+        )
+    }
+
+    private fun hexAnimaOp(arg: String?) {
+        val a = arg?.trim().orEmpty()
+        when {
+            a == "force_on" || a == "force_off" -> { Prefs.hexAnimaForce = a == "force_on"; BackendProcess.stop() }
+            a.startsWith("sideload") -> {
+                val f = java.io.File(ctx.getExternalFilesDir(null), a.substringAfter(':', "hexanima-test.zip").ifBlank { "hexanima-test.zip" })
+                val tae = java.io.File(ctx.getExternalFilesDir(null), HexAnima.TAEW21.file)
+                try {
+                    BackendProcess.stop()
+                    if (!f.isFile) return say("hexanima: no ${f.absolutePath}", bad = true)
+                    HexAnima.installFrom(ctx, f.copyTo(java.io.File(HexAnima.dir(ctx).apply { mkdirs() }, "sideload.zip"), overwrite = true))
+                    if (tae.length() == HexAnima.TAEW21.bytes) tae.copyTo(HexAnima.taeFile(ctx), overwrite = true)
+                } catch (e: Exception) {
+                    return say("hexanima sideload FAILED. ${e.message}", bad = true)
+                }
+            }
+        }
+        say(
+            "hexanima: switch=${Prefs.v69Npu} force=${Prefs.hexAnimaForce} chip=${HexAnima.chip(DeviceProbe.caps())} " +
+                "installed=${HexAnima.isInstalled(ctx)} tae=${HexAnima.taeFile(ctx).length()} launched=${BackendProcess.launchedHexAnima}",
         )
     }
 

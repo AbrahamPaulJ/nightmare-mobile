@@ -10596,8 +10596,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ GitHub #104: the 8 Gen 1 trial's NPU process died or refused a batch, said by engine `dit/105` at once (it
         // used to wait for ever until Cancel, which ended the trial). It ends here the same way, and "Run again"
         // starts the Run once more on the GPU or CPU by itself.
-        if (Prefs.v69Npu && BackendProcess.belowDitNpu(DeviceProbe.caps()) &&
-            BackendProcess.npuProcessFailed(BackendProcess.newestLaunch())
+        // ⭐ Since 1.6.370 the switch is the HexAnima route ([HexAnima]): its runner's failure ends it the same way.
+        if (Prefs.v69Npu && BackendProcess.launchedHexAnima && BackendProcess.newestLaunch().let {
+                BackendProcess.npuProcessFailed(it) || BackendProcess.hexAnimaFailed(it)
+            }
         ) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
             backend = BackendState.DOWN
@@ -10965,7 +10967,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         BackendProcess.stop()
                         // ⭐ GitHub #104: the v69 NPU trial hung (an 8 Gen 1 in its first encoder segment), so it ends
                         // here and the next Run is the GPU or CPU route, said in the run log, not left for Settings.
-                        if (Prefs.v69Npu && BackendProcess.belowDitNpu(DeviceProbe.caps())) {
+                        if (Prefs.v69Npu && BackendProcess.launchedHexAnima) {
                             Prefs.setLowRam(getApplication(), Prefs.KEY_V69_NPU, false)
                             // ⚠ GitHub #104 retest: the switch WAS off, but Settings draws [lowRam], which only
                             // [chooseLowRam] refreshed, so it still showed on ("switch not turn off itself").

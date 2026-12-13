@@ -561,7 +561,7 @@ object BackendProcess {
      * launch). ⚠⚠ `known` first ([DeviceProbe.Caps.known]): an unrecognised chip reads as the v68 floor, and 1.6.212's
      * `arch < 73` alone put every such phone's Klein 4B encoder on the CPU (a tester: 50 s to 6 min, 2026-10-22).
      */
-    internal fun ditOnCpu(caps: DeviceProbe.Caps): Boolean = belowDitNpu(caps) && !Prefs.v69Npu
+    internal fun ditOnCpu(caps: DeviceProbe.Caps): Boolean = belowDitNpu(caps)
 
     /**
      * ⭐ GitHub #104: the 8 Gen 1 trial's map limits (engine `dit/105`). A real v69 process maps far fewer buffers than
@@ -569,8 +569,8 @@ object BackendProcess {
      * that killed it 300 ms into its first graph, on 1.6.293 and 1.6.307 alike. At most 6 buffers a batch and 640 MB
      * mapped make the DSP drop idle mappings before it holds ten blocks. Empty off the trial; an older engine ignores it.
      */
-    internal fun v69MapEnv(caps: DeviceProbe.Caps): Map<String, String> =
-        if (belowDitNpu(caps) && Prefs.v69Npu) mapOf("GGML_HEXAGON_MAX_BUFS" to "6", "GGML_HEXAGON_VMEM" to "640") else emptyMap()
+    internal fun v69MapEnv(caps: DeviceProbe.Caps, trial: Boolean = false): Map<String, String> =
+        if (belowDitNpu(caps) && trial) mapOf("GGML_HEXAGON_MAX_BUFS" to "6", "GGML_HEXAGON_VMEM" to "640") else emptyMap()
 
     /**
      * ⚠ Pure: the launch log says the NPU process died or refused a batch (engine `dit/105`), the failures a real
@@ -579,6 +579,14 @@ object BackendProcess {
     internal fun npuProcessFailed(lines: Iterable<String>): Boolean = lines.any {
         "the NPU process stopped" in it || "dsp-rsp MMAP-FAILED" in it || "dsp-rsp VTCM-ACQUIRE-FAILED" in it
     }
+
+    /** ⭐ GitHub #104: the HexAnima route's runner failed in this launch (engine `dit/109`'s error lines). */
+    internal fun hexAnimaFailed(lines: Iterable<String>): Boolean = lines.any { "anima extern:" in it && "ready in" !in it }
+
+    /** ⭐ The newest launch ran Anima's DiT on HexAnima's kernels ([HexAnima]). */
+    @Volatile
+    var launchedHexAnima: Boolean = false
+        private set
 
     /** ⭐ A chip whose NPU has only ever hung on a DiT; [Prefs.v69Npu] is the trial that asks again. */
     internal fun belowDitNpu(caps: DeviceProbe.Caps): Boolean = caps.known && caps.arch < ModelCatalog.DIT_V73_MIN_ARCH
@@ -866,6 +874,7 @@ object BackendProcess {
             hmxFailedThisLaunch = false
             launchedDitBudget = null
             launchedDitModel = modelId.takeUnless { upscalerOnly }
+            launchedHexAnima = false
             // ⚠ Nor its arch / hwinfo / HMX lines reach this launch's error report.
             engineNpu = emptyMap()
             try {
@@ -929,6 +938,20 @@ object BackendProcess {
                             "download it from the model this flow names"
                     )
                 }
+                // ⭐⭐ GitHub #104: Anima's DiT on HexAnima's v69 kernels ([HexAnima]): the ~1 MB asset and, once per model,
+                // the tiles. A failure here is said and the switch goes off, so the next Run takes the GPU or CPU.
+                val hexTiles = if (dit && !diagnosing && HexAnima.wants(spec)) {
+                    try {
+                        HexAnima.install(context)
+                        HexAnima.prepareAnima(context, model) { Log.i(TAG, "animaconv: $it") }
+                    } catch (e: Exception) {
+                        Prefs.setLowRam(context, Prefs.KEY_V69_NPU, false)
+                        return@withContext Start.Failed(
+                            "the 8 Gen 1 NPU route could not start (${e.message}). It is now off: press Run again for the GPU or CPU"
+                        )
+                    }
+                } else null
+                launchedHexAnima = hexTiles != null
 
                 // ⚠⚠ **A missing patch is FATAL here, and that is a deliberate
                 // departure from both upstreams.** `local-dream`'s
@@ -1021,7 +1044,8 @@ object BackendProcess {
                     // weights on disk are mapped per step, as Qwen always runs (`docs/DIT.md` §9e).
                     if (!upscalerOnly && spec?.family?.dit == true) {
                         // ⭐ A memory budget only evicts with `all=disk`; below v79 and Z-Image like Krea 2 too ([DitMemoryPlan.launch]).
-                        (readDitParamsOverride(context) ?: "all=disk".takeIf { memPlan?.allDisk == true })
+                        // ⭐ …and on the HexAnima route, where the DiT is never computed here, so never staged ([HexAnima]).
+                        (readDitParamsOverride(context) ?: "all=disk".takeIf { memPlan?.allDisk == true || hexTiles != null })
                             ?.let { add("--dit_params_backend"); add(it) }
                     }
                     // ⭐ Only meaningful WITH --lowram, as upstream passes it.
@@ -1075,12 +1099,11 @@ object BackendProcess {
                         if (v73CpuVae(spec, DeviceProbe.caps()) && !diagnosing) put("NM_DIT_BACKEND", BlankDiagnosis.CPU_VAE)
                         // ⭐ The trial ([Prefs.v69Npu]): at most 3 workers + main on v69, or main's HVX deadlocks (HexAnima's
                         // `docs/PITFALLS.md`).
-                        if (Prefs.v69Npu && belowDitNpu(DeviceProbe.caps())) put("GGML_HEXAGON_NHVX", "3")
                         // ⭐⭐ …unless the GPU takes it ([DitGpu]): there, and wherever the person turned it on, a
                         // measured model renders on the Adreno with `dit/080`'s cuts and the tiny decoder (backend 052).
                         // ⚠ Not for a render that asked for the NPU ([ContextKey.npu]): the GPU route's tiny decoder
                         // (`NM_DIT_TAESD`) does not decode on HTP (a grey frame, demo night 3), so none of it is sent.
-                        if (!diagnosing && !npu) putAll(DitGpu.launchEnv(context, spec))
+                        if (!diagnosing && !npu && hexTiles == null) putAll(DitGpu.launchEnv(context, spec))
                         // ⭐ FLUX.1 ([Family.FLUX1], `dit/092`): CLIP-L's path, this model's or its donor's, and both its text
                         // encoders on the CPU, which is how it was measured. ⚠ Before the diagnostic override, which beats it.
                         if (spec?.family == Family.FLUX1) {
@@ -1097,7 +1120,7 @@ object BackendProcess {
                         // ⭐ A model's own flow shift ([ModelSpec.flowShift]), or the node's (GitHub #129).
                         (flowShift ?: spec?.flowShift)?.let { put("NM_DIT_FLOW_SHIFT", it) }
                         // ⭐ Weights kept between renders, and Spectrum where it is turned on ([ditSpeedEnv]).
-                        if (!diagnosing) putAll(ditSpeedEnv(spec, DeviceProbe.caps().ramBytes, Prefs.ditSpectrum))
+                        if (!diagnosing && hexTiles == null) putAll(ditSpeedEnv(spec, DeviceProbe.caps().ramBytes, Prefs.ditSpectrum))
 
                         // ⚠ Diagnostic only, and absent on every ordinary launch.
                         readDitBackendOverride(context)?.let { put("NM_DIT_BACKEND", it) }
@@ -1163,6 +1186,8 @@ object BackendProcess {
                         // ⭐ The arch from the chip table, so a failed DSP query cannot fall back to v73 ([ditArchEnv]).
                         ditArchEnv(DeviceProbe.caps())?.let { put("GGML_HEXAGON_ARCH", it) }
                         putAll(v69MapEnv(DeviceProbe.caps()))
+                        // ⭐ GitHub #104: the route's runners, tiles, skel path and CPU text encoder and decoder ([HexAnima.animaEnv]).
+                        hexTiles?.let { putAll(HexAnima.animaEnv(context, model, it)) }
                         putAll(readDitEnvOverride(context))
                         // ⭐ Last, so a Diagnose leg wins over everything above ([BlankDiagnosis]).
                         putAll(diagnosticEnv - BlankDiagnosis.OPFILTER_ADD)
