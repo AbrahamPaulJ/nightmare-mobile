@@ -29,9 +29,12 @@ object DitGpu {
     fun wanted(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
         hasOpenCl && (Prefs.ditGpu || BackendProcess.ditOnCpu(caps))
 
-    /** ⭐ Whether [spec] renders on the GPU: [wanted] and a model measured there ([ModelSpec.gpu]). */
+    /**
+     * ⭐ Whether [spec] renders on the GPU: [wanted] and a model measured there on this chip ([ModelSpec.gpuOn]).
+     * ⚠ Klein 9B ([ModelSpec.gpuNoHmx]) also needs free RAM at launch ([DitMemoryPlan.gpuRouteFits], BackendProcess).
+     */
     fun runs(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        spec != null && spec.gpu && wanted(caps)
+        spec != null && spec.gpuOn(caps) && wanted(caps)
 
     /**
      * ⭐⭐ This phone's GPU would not start ggml's OpenCL backend ([openClFailed]), so the route runs on the CPU: the same

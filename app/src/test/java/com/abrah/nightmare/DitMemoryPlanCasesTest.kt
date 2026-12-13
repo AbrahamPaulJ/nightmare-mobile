@@ -34,6 +34,8 @@ class DitMemoryPlanCasesTest {
         val learnedCap: String? = null,
         val importBytes: Long = 0L,
         val gpuWhole: Boolean = false,
+        /** ⭐ The launch renders on the GPU route ([DitMemoryPlan.Request.gpu]). */
+        val gpu: Boolean = false,
         val expect: String,
         val why: String = "",
     )
@@ -127,6 +129,12 @@ class DitMemoryPlanCasesTest {
         Case("GitHub #170 Z Fold7 SM8850", 81, gb12, 5_692L shl 20, "flux2_klein_4b", 1024, 1024, expect = "budget=2.75 disk",
             why = "whole, 1024² took it from 5.4 GB free to 534 MB and lmkd closed the app"),
         Case("GitHub #170, room for it whole", 81, gb16, 9 * gb, "flux2_klein_4b", 1024, 1024, expect = "whole nodisk"),
+        // ── Klein 9B on the GPU route, GitHub #105 (S25, 2026-12-13, 512x768 4 steps) ──
+        Case("GitHub #105 S25 GPU streamed", 79, gb12, 7_140_000_000L, "flux2_klein_9b", 512, 768, gpu = true,
+            expect = "budget=2.75 disk", why = "streamed it rendered in 299 s, 2.68 GB free at the lowest, kgsl 3.53 GB; " +
+                "whole (no budget, as the plan gave it), every segment stayed on the GPU and lmkd killed the app in step 1"),
+        Case("GitHub #105 8s Gen 4 GPU streamed", 73, gb16, 10 * gb, "flux2_klein_9b", 512, 768, gpu = true,
+            expect = "budget=2.75 disk", why = "the v73 1.5 is the NPU's map; on the GPU 2.75 is what was measured"),
     )
 
     private fun planOf(c: Case): DitMemoryPlan.Plan {
@@ -134,7 +142,7 @@ class DitMemoryPlanCasesTest {
         val spec = if (c.importBytes > 0) base.copy(isCustom = true) else base
         val clip = c.profile?.let { DitMemoryPlan.Clip(WanVideoNode.pinnedBytes(c.w, c.h, c.frames, it), it, c.stream) }
         return DitMemoryPlan.plan(
-            DitMemoryPlan.Request(spec, spec.family, c.w, c.h, c.pictures, clip, c.importBytes, c.gpuWhole),
+            DitMemoryPlan.Request(spec, spec.family, c.w, c.h, c.pictures, clip, c.importBytes, c.gpuWhole, gpu = c.gpu),
             DitMemoryPlan.Device(c.arch, known = true, ramBytes = c.ramBytes, availBytes = c.availBytes),
             c.learnedCap,
         )

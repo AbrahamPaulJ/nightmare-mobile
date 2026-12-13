@@ -1348,6 +1348,8 @@ object ModelCatalog {
         anima29: Boolean = false,
         /** ⚠ See [ModelSpec.gpu]. */
         gpu: Boolean = false,
+        /** ⚠ See [ModelSpec.gpuNoHmx]. */
+        gpuNoHmx: Boolean = false,
         /** ⚠ See [ModelSpec.flowShift]. */
         flowShift: String? = null,
         /** ⚠ See [ModelSpec.matte]. */
@@ -1358,6 +1360,7 @@ object ModelCatalog {
         anima29 = anima29,
         flowShift = flowShift,
         gpu = gpu,
+        gpuNoHmx = gpuNoHmx,
         startRes = startRes,
         fixedSizes = sizes != null,
         lowram = lowram,
@@ -1941,6 +1944,8 @@ object ModelCatalog {
             // reaped by lmkd mid-sampling. ⇒ Nodes start at 768.
             startRes = Res(768, 768),
             ownDitParts = true,
+            // ⭐ GitHub #105: on the GPU route where HMX is off, streamed, when free RAM allows ([ModelSpec.gpuNoHmx]).
+            gpuNoHmx = true,
             files = listOf(
                 RemoteFile(HF + "leejet/FLUX.2-klein-9B-GGUF/resolve/main/flux-2-klein-9b-Q4_0.gguf", "dit.gguf", 5_616_208_032L),
                 RemoteFile(HF + "bartowski/Qwen_Qwen3-8B-GGUF/resolve/main/Qwen_Qwen3-8B-Q4_0.gguf", "llm.gguf", 4_787_332_640L),

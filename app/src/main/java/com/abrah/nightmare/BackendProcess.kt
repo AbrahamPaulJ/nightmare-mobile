@@ -912,16 +912,26 @@ object BackendProcess {
                 val budget = memoryBudget
                 // ⭐⭐ The launch's memory, decided in ONE place ([DitMemoryPlan]): `all=disk`, `DIT_MAX_VRAM`, the VAE tile and
                 // the reference cap below all read this plan. Free RAM is read now, at launch, as it always was.
+                val ditDevice = DitMemoryPlan.Device.of(DeviceProbe.caps(), ErrorReport.availableRamBytes())
+                val ditReq = DitMemoryPlan.Request(
+                    spec,
+                    // ⭐ The launch's size: Klein 4B's whole cost grows with it ([DitMemoryPlan.footprint], GitHub #170).
+                    width = res.width, height = res.height,
+                    ditBytes = ditBytesOf(context, spec) + ownLoraBytesOf(context, spec),
+                    gpuWhole = gpuWhole(spec),
+                    gpu = dit && !npu && !diagnosing && DitGpu.runs(spec),
+                )
+                // ⭐⭐ GitHub #105: Klein 9B on the GPU route only when free RAM holds its streamed footprint now; short of it
+                // this launch takes the NPU route, as every launch did before ([DitMemoryPlan.gpuRouteFits]).
+                val gpuRoute = ditReq.gpu && DitMemoryPlan.gpuRouteFits(ditReq, ditDevice)
+                if (ditReq.gpu && !gpuRoute) say(
+                    "GPU route skipped: ${"%.1f".format(ditDevice.availBytes / 1e9)} GB free, ${spec?.label} needs " +
+                        "~6.5 GB on the GPU; the NPU renders it this time (GitHub #105)",
+                )
                 val memPlan = if (dit) DitMemoryPlan.launch(
                     keyBudget = budget,
-                    req = DitMemoryPlan.Request(
-                        spec,
-                        // ⭐ The launch's size: Klein 4B's whole cost grows with it ([DitMemoryPlan.footprint], GitHub #170).
-                        width = res.width, height = res.height,
-                        ditBytes = ditBytesOf(context, spec) + ownLoraBytesOf(context, spec),
-                        gpuWhole = gpuWhole(spec),
-                    ),
-                    device = DitMemoryPlan.Device.of(DeviceProbe.caps(), ErrorReport.availableRamBytes()),
+                    req = ditReq.copy(gpu = gpuRoute),
+                    device = ditDevice,
                     maxVramOverride = readDitMaxVramOverride(context),
                 ) else null
                 launchedDitCeiling = if (dit) DeviceProbe.caps().let { c ->
@@ -1090,7 +1100,9 @@ object BackendProcess {
                         // measured model renders on the Adreno with `dit/080`'s cuts and the tiny decoder (backend 052).
                         // ⚠ Not for a render that asked for the NPU ([ContextKey.npu]): the GPU route's tiny decoder
                         // (`NM_DIT_TAESD`) does not decode on HTP (a grey frame, demo night 3), so none of it is sent.
-                        if (!diagnosing && !npu) putAll(DitGpu.launchEnv(context, spec))
+                        // ⭐ [gpuRoute] (not diagnosing, not [npu], [DitGpu.runs]): and not a Klein 9B launch short of free
+                        // RAM (GitHub #105).
+                        if (gpuRoute) putAll(DitGpu.launchEnv(context, spec))
                         // ⭐ FLUX.1 ([Family.FLUX1], `dit/092`): CLIP-L's path, this model's or its donor's, and both its text
                         // encoders on the CPU, which is how it was measured. ⚠ Before the diagnostic override, which beats it.
                         if (spec?.family == Family.FLUX1) {
