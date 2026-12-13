@@ -940,10 +940,12 @@ object BackendProcess {
                 }
                 // ⭐⭐ GitHub #104: Anima's DiT on HexAnima's v69 kernels ([HexAnima]): the ~1 MB asset and, once per model,
                 // the tiles. A failure here is said and the switch goes off, so the next Run takes the GPU or CPU.
+                // ⭐ MOSS-Image SFT too: its pack (`mossconv`, minutes once) and the decoder context ([HexAnima.prepareMoss]).
                 val hexTiles = if (dit && !diagnosing && HexAnima.wants(spec)) {
                     try {
                         HexAnima.install(context)
-                        HexAnima.prepareAnima(context, model) { Log.i(TAG, "animaconv: $it") }
+                        if (HexAnima.wantsMossSpec(spec)) HexAnima.prepareMoss(context, model) { Log.i(TAG, "mossconv: $it") }
+                        else HexAnima.prepareAnima(context, model) { Log.i(TAG, "animaconv: $it") }
                     } catch (e: Exception) {
                         Prefs.setLowRam(context, Prefs.KEY_V69_NPU, false)
                         return@withContext Start.Failed(
@@ -1187,7 +1189,9 @@ object BackendProcess {
                         ditArchEnv(DeviceProbe.caps())?.let { put("GGML_HEXAGON_ARCH", it) }
                         putAll(v69MapEnv(DeviceProbe.caps()))
                         // ⭐ GitHub #104: the route's runners, tiles, skel path and CPU text encoder and decoder ([HexAnima.animaEnv]).
-                        hexTiles?.let { putAll(HexAnima.animaEnv(context, model, it)) }
+                        hexTiles?.let {
+                            putAll(if (HexAnima.wantsMossSpec(spec)) HexAnima.mossEnv(context, model, it) else HexAnima.animaEnv(context, model, it))
+                        }
                         putAll(readDitEnvOverride(context))
                         // ⭐ Last, so a Diagnose leg wins over everything above ([BlankDiagnosis]).
                         putAll(diagnosticEnv - BlankDiagnosis.OPFILTER_ADD)

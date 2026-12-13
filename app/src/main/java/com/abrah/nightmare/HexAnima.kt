@@ -67,7 +67,70 @@ object HexAnima {
      * `hexanima_force` on the S25), and the switch on ([Prefs.v69Npu], on by default, turned off by a failure).
      */
     fun wants(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        spec?.family == Family.ANIMA_DIT && (chip(caps) || Prefs.hexAnimaForce) && Prefs.v69Npu
+        (spec?.family == Family.ANIMA_DIT || wantsMossSpec(spec)) && (chip(caps) || Prefs.hexAnimaForce) && Prefs.v69Npu
+
+    /**
+     * ⭐ MOSS-Image SFT (8 steps) only: its pack is made from exactly these downloads with lodestones' DMD in the base slot
+     * (`docs/HEXANIMA-V69.md` §9). The 4-step and Base entries and MOSS imports stay on the GPU or CPU.
+     */
+    fun wantsMossSpec(spec: ModelSpec?): Boolean = spec?.family == Family.MOSS && spec.id == MOSS_ID
+
+    const val MOSS_ID = "moss_image"
+
+    /** The converted MOSS pack, beside the model's own files. */
+    const val MOSS_PACK = "v69moss"
+
+    /**
+     * lodestones' time path and data-space tables at the same pinned commit as `lora_latest` (Apache 2.0), which the
+     * pack's `glue.bin` needs; ~41 MB, fetched with the pack, never by phones off the route.
+     */
+    val MOSS_EXTRA = listOf(
+        DitGpu.Tae("time_embedding.safetensors", LODESTONES + "time_embedding.safetensors", 41_017_896L),
+        DitGpu.Tae("dataspace.safetensors", LODESTONES + "dataspace.safetensors", 65_728L),
+    )
+    private const val LODESTONES =
+        "https://huggingface.co/lodestones/MOSS-Image-SFT-8-steps-dmd/resolve/f95df83b5e90ae91ea412434b3f9b7f1c8c6314f/"
+
+    /** ⭐ The MOSS decoder as a v69 QNN context (FLUX.2 small decoder, 512 px tiles), from `hexanima-vae.yml`. */
+    val MOSS_VAE = DitGpu.Tae(
+        "vae_512x512.bin",
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/vae_512x512.bin",
+        88_870_560L,
+    )
+
+    fun mossVae(context: Context): File = File(dir(context), MOSS_VAE.file)
+
+    fun mossPack(model: File): File? = File(model, MOSS_PACK).takeIf { File(it, "mossconv.ok").isFile }
+
+    /**
+     * ⭐ Makes the MOSS pack once (`mossconv`, 2-6 min, ~12.2 GB written, measured 7.6 min on the PC through WSL): the two
+     * lodestones files and the decoder context first. ⚠ Blocking.
+     */
+    fun prepareMoss(context: Context, model: File, onLine: (String) -> Unit = {}): File {
+        mossPack(model)?.let { return it }
+        for (f in MOSS_EXTRA + MOSS_VAE) {
+            val dest = if (f === MOSS_VAE) mossVae(context) else File(model, f.file)
+            if (dest.length() == f.bytes) continue
+            val part = File(dest.path + ".part")
+            UpscalerCatalog.download(Prefs.apply(f.url), part, f.bytes, {}, { false })
+            if (part.length() != f.bytes || !part.renameTo(dest)) {
+                part.delete()
+                throw IOException("${f.file}: download incomplete")
+            }
+        }
+        val out = File(model, MOSS_PACK).apply { deleteRecursively(); mkdirs() }
+        val lines = mutableListOf<String>()
+        val p = ProcessBuilder(LINKER, bin(context, "mossconv").absolutePath, "convert", model.absolutePath, out.absolutePath)
+            .redirectErrorStream(true).start()
+        p.inputStream.bufferedReader().forEachLine { l -> lines += l; if (lines.size > 40) lines.removeAt(0); onLine(l) }
+        val rc = p.waitFor()
+        if (rc != 0 || mossPack(model) == null) {
+            out.deleteRecursively()
+            throw IOException("mossconv failed (exit $rc): ${lines.takeLast(3).joinToString(" / ")}")
+        }
+        Log.i(TAG, "converted ${model.name} into ${out.name}")
+        return out
+    }
 
     fun isInstalled(context: Context): Boolean =
         runCatching { stamp(context).readText().trim() }.getOrNull() == URL &&
@@ -125,6 +188,35 @@ object HexAnima {
         zip.delete()
         stamp(context).writeText(URL)
         Log.i(TAG, "installed $LABEL into $d")
+    }
+
+    /**
+     * ⭐ The engine's environment for MOSS on the route (engine `dit/110`): `mossrun` on the pack, `lorafold` for a
+     * person's LoRA, and the decoder context through `vaetile` on the QNN runtime this phone already has.
+     */
+    fun mossEnv(context: Context, model: File, pack: File, caps: DeviceProbe.Caps = DeviceProbe.caps()): Map<String, String> {
+        val work = File(context.cacheDir, "hexanima-moss").apply { mkdirs() }
+        val runtime = BackendProcess.runtimeDir(context)
+        return buildMap {
+            put("NM_MOSS_EXTERN", bin(context, "mossrun").absolutePath)
+            put("NM_MOSS_LINKER", LINKER)
+            put("NM_MOSS_PACK", pack.absolutePath)
+            put("NM_MOSS_WORK", work.absolutePath)
+            put("NM_MOSS_LD", listOf(runtime.absolutePath, "/system/lib64", "/vendor/lib64").joinToString(":"))
+            put(
+                "NM_MOSS_ADSP",
+                listOf(skelDir(context, "moss", caps).absolutePath, runtime.absolutePath, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/dsp")
+                    .joinToString(";"),
+            )
+            put("NM_MOSS_LORAFOLD", bin(context, "lorafold").absolutePath)
+            put("NM_MOSS_OWN_LORA", ModelCatalog.MOSS_SFT_LORA)
+            mossVae(context).takeIf { it.length() == MOSS_VAE.bytes && bin(context, "vaetile").isFile }?.let {
+                put("NM_MOSS_VAETILE", bin(context, "vaetile").absolutePath)
+                put("NM_MOSS_VAE_CTX", it.absolutePath)
+                put("NM_MOSS_QNN_DIR", runtime.absolutePath)
+            }
+            put("NM_DIT_BACKEND", BlankDiagnosis.CPU_ALL)
+        }
     }
 
     /** The model folder's converted tiles, or null when they are not all there. */
