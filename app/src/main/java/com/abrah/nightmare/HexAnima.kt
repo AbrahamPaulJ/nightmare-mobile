@@ -210,6 +210,8 @@ object HexAnima {
             )
             put("NM_MOSS_LORAFOLD", bin(context, "lorafold").absolutePath)
             put("NM_MOSS_OWN_LORA", ModelCatalog.MOSS_SFT_LORA)
+            // ⚠ One runner on the DSP at a time (design §4f): mossrun stops before vaetile decodes; it reloads next render.
+            put("NM_MOSS_VAE_EXCLUSIVE", "1")
             mossVae(context).takeIf { it.length() == MOSS_VAE.bytes && bin(context, "vaetile").isFile }?.let {
                 put("NM_MOSS_VAETILE", bin(context, "vaetile").absolutePath)
                 put("NM_MOSS_VAE_CTX", it.absolutePath)
