@@ -73,7 +73,10 @@ object HexAnima {
      * ⭐ MOSS-Image SFT (8 steps) only: its pack is made from exactly these downloads with lodestones' DMD in the base slot
      * (`docs/HEXANIMA-V69.md` §9). The 4-step and Base entries and MOSS imports stay on the GPU or CPU.
      */
-    fun wantsMossSpec(spec: ModelSpec?): Boolean = spec?.family == Family.MOSS && spec.id == MOSS_ID
+    fun wantsMossSpec(spec: ModelSpec?): Boolean =
+        spec?.family == Family.MOSS && (spec.id == MOSS_ID || (Prefs.hexAnimaForce && spec.id == "moss_image_4step"))
+    // ⚠ The 4-step entry only under the harness's force_on: it holds the same SFT files, so the S25 can test MOSS on the
+    // route without a second 10 GB install; its own LoRA (akhaliq's) is skipped like lodestones' ([mossEnv]).
 
     const val MOSS_ID = "moss_image"
 
@@ -209,7 +212,7 @@ object HexAnima {
                     .joinToString(";"),
             )
             put("NM_MOSS_LORAFOLD", bin(context, "lorafold").absolutePath)
-            put("NM_MOSS_OWN_LORA", ModelCatalog.MOSS_SFT_LORA)
+            put("NM_MOSS_OWN_LORA", ModelCatalog.byId(model.name)?.ownLora ?: ModelCatalog.MOSS_SFT_LORA)
             // ⚠ One runner on the DSP at a time (design §4f): mossrun stops before vaetile decodes; it reloads next render.
             put("NM_MOSS_VAE_EXCLUSIVE", "1")
             mossVae(context).takeIf { it.length() == MOSS_VAE.bytes && bin(context, "vaetile").isFile }?.let {
