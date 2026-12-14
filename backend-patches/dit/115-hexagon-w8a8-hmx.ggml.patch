@@ -4303,7 +4303,7 @@ index 10a78e7..2078887 100644
      const int n_threads = kparams->n_threads;
      if (kparams->kernel_type == HTP_MM_KERNEL_HMX_F16_BATCHED) {
 diff --git a/src/ggml-hexagon/htp/matmul-ops.h b/src/ggml-hexagon/htp/matmul-ops.h
-index 5acd37a..c4108a6 100644
+index 5acd37a..32da34e 100644
 --- a/src/ggml-hexagon/htp/matmul-ops.h
 +++ b/src/ggml-hexagon/htp/matmul-ops.h
 @@ -70,6 +70,9 @@ enum htp_mm_kernel_type {
@@ -4316,7 +4316,7 @@ index 5acd37a..c4108a6 100644
  };
  
  enum htp_mm_scale_flags {
-@@ -791,6 +794,111 @@ static inline bool htp_mm_hmx_solve_2d_params(
+@@ -791,6 +794,129 @@ static inline bool htp_mm_hmx_solve_2d_params(
      return false;
  }
  
@@ -4390,37 +4390,55 @@ index 5acd37a..c4108a6 100644
 +}
 +
 +// Chunk sizes for a W8A8 2D matmul: as few M chunks as fit (every M chunk requantizes the whole weight), then the
-+// widest N chunk. Pipelined (double buffers, HMX overlapping HVX) when that fits, else single buffers.
++// widest N chunk. Pipelined (double buffers, HMX overlapping HVX) unless single buffers fit at least twice the rows.
++static inline bool htp_mm_w8a8_solve_one(uint32_t k, uint32_t m, uint32_t n, uint32_t aligned_tile_size, uint32_t n_threads,
++                                         size_t vtcm_budget, bool pipeline, uint32_t * mc_out, uint32_t * nc_out,
++                                         size_t * total_out) {
++    const uint32_t m_pad   = hex_align_up(m, 64);
++    uint32_t       prev_mc = 0;
++    for (uint32_t parts = 1; parts <= m_pad / 64; parts++) {
++        const uint32_t mc = hex_align_up((m + parts - 1) / parts, 64);
++        if (mc == prev_mc) {
++            continue;  // same chunk as the previous count
++        }
++        prev_mc = mc;
++        // a wide N chunk keeps the per-chunk overhead down; for a long K, rows matter more than columns
++        const uint32_t nc_want = (k >= 8192) ? 64 : 256;
++        const uint32_t nc_min  = (mc <= 64) ? 32 : (n < nc_want ? n : nc_want);
++        for (uint32_t nc = (n < 2048 ? n : 2048); nc >= nc_min; nc -= 32) {
++            struct htp_mm_w8a8_layout L;
++            htp_mm_w8a8_layout_build(&L, k, mc, nc, n, aligned_tile_size, pipeline, n_threads);
++            if (L.total <= vtcm_budget) {
++                *mc_out    = mc;
++                *nc_out    = nc;
++                *total_out = L.total;
++                return true;
++            }
++            if (nc == 32) {
++                break;
++            }
++        }
++    }
++    return false;
++}
++
 +static inline bool htp_mm_w8a8_solve(uint32_t k, uint32_t m, uint32_t n, uint32_t aligned_tile_size, uint32_t n_threads,
 +                                     size_t vtcm_budget, uint32_t * mc_out, uint32_t * nc_out, bool * pipeline_out,
 +                                     size_t * total_out) {
 +    if (k == 0 || m == 0 || n == 0 || (k % 64) != 0 || (n % 32) != 0) {
 +        return false;
 +    }
-+    const uint32_t m_pad = hex_align_up(m, 64);
-+    for (int pl = 1; pl >= 0; pl--) {
-+        const bool pipeline = pl != 0;
-+        for (uint32_t parts = 1; parts <= m_pad / 64; parts++) {
-+            const uint32_t mc = hex_align_up((m + parts - 1) / parts, 64);
-+            if (parts > 1 && mc == hex_align_up((m + parts - 2) / (parts - 1), 64)) {
-+                continue;  // same chunk as the previous count
-+            }
-+            const uint32_t nc_min = (mc <= 64) ? 32 : (n < 256 ? n : 256);
-+            for (uint32_t nc = (n < 2048 ? n : 2048); nc >= nc_min; nc -= 32) {
-+                struct htp_mm_w8a8_layout L;
-+                htp_mm_w8a8_layout_build(&L, k, mc, nc, n, aligned_tile_size, pipeline, n_threads);
-+                if (L.total <= vtcm_budget) {
-+                    *mc_out       = mc;
-+                    *nc_out       = nc;
-+                    *pipeline_out = pipeline;
-+                    *total_out    = L.total;
-+                    return true;
-+                }
-+                if (nc == 32) {
-+                    break;
-+                }
-+            }
-+        }
++    uint32_t mc1 = 0, nc1 = 0, mc0 = 0, nc0 = 0;
++    size_t   t1 = 0, t0 = 0;
++    const bool ok1 = htp_mm_w8a8_solve_one(k, m, n, aligned_tile_size, n_threads, vtcm_budget, true, &mc1, &nc1, &t1);
++    const bool ok0 = htp_mm_w8a8_solve_one(k, m, n, aligned_tile_size, n_threads, vtcm_budget, false, &mc0, &nc0, &t0);
++    if (ok1 && (!ok0 || mc0 < 2 * mc1)) {
++        *mc_out = mc1; *nc_out = nc1; *pipeline_out = true; *total_out = t1;
++        return true;
++    }
++    if (ok0) {
++        *mc_out = mc0; *nc_out = nc0; *pipeline_out = false; *total_out = t0;
++        return true;
 +    }
 +    return false;
 +}
@@ -4430,10 +4448,10 @@ index 5acd37a..c4108a6 100644
  #endif
 diff --git a/src/ggml-hexagon/htp/matmul-w8a8.c b/src/ggml-hexagon/htp/matmul-w8a8.c
 new file mode 100644
-index 0000000..3966d51
+index 0000000..669a44f
 --- /dev/null
 +++ b/src/ggml-hexagon/htp/matmul-w8a8.c
-@@ -0,0 +1,508 @@
+@@ -0,0 +1,510 @@
 +// nightmare (dit/115): the W8A8 INT8 HMX 2D matmul driver for this fork.
 +//
 +// Derived from llama.cpp ggml/src/ggml-hexagon/htp/matmul-hmx-w8a8.c at commit 6790357d4f
@@ -4560,7 +4578,7 @@ index 0000000..3966d51
 +    htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_W_DEQUANT, i);
 +}
 +
-+static void nm_w8a8_rescale(struct htp_context * ctx, int weight_type, bool use_fwht, void * raw, uint8_t * wt,
++static void nm_w8a8_rescale(struct htp_context * ctx, uint32_t nth, int weight_type, bool use_fwht, void * raw, uint8_t * wt,
 +                            size_t bias_offset, size_t scales_offset, uint32_t n_cols, uint32_t k,
 +                            uint32_t aligned_tile_size, const float * w_scale, uint32_t w_scale_ct_stride) {
 +    nm_w8a8_rescale_job_t job;
@@ -4585,7 +4603,7 @@ index 0000000..3966d51
 +
 +    job.weight_type = weight_type;
 +    job.n_units     = st->n_col_tiles * st->n_groups;
-+    job.n_tasks     = hex_smin(job.n_units, ctx->n_threads);
++    job.n_tasks     = hex_smin(job.n_units, nth);
 +    job.traces      = ctx->trace;
 +    st->n_tot_units = job.n_units;
 +    st->n_tasks     = job.n_tasks;
@@ -4706,13 +4724,13 @@ index 0000000..3966d51
 +    htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_O_PROC, row_start);
 +}
 +
-+static void nm_w8a8_output(struct htp_context * ctx, float * dst, const float * bias, uint32_t bias_stride,
++static void nm_w8a8_output(struct htp_context * ctx, uint32_t nth, float * dst, const float * bias, uint32_t bias_stride,
 +                           const uint8_t * vtcm_out, const float * act_scales, const float * w_scales,
 +                           uint32_t n_rows, uint32_t n_cols, uint32_t n_groups, uint32_t dst_stride, int dst_cols) {
 +    if (n_rows == 0 || dst_cols <= 0) {
 +        return;
 +    }
-+    const uint32_t n_hvx   = ctx->n_threads;
++    const uint32_t n_hvx   = nth;
 +    const bool     dst_nt  = ((((uintptr_t) dst | ((size_t) dst_stride * sizeof(float))) & 127u) == 0);
 +
 +    nm_w8a8_output_state_t st;
@@ -4731,7 +4749,7 @@ index 0000000..3966d51
 +    st.dst_cols           = (uint32_t) dst_cols;
 +    st.dst_elem_size      = sizeof(float);
 +    st.bias_elem_size     = sizeof(float);
-+    st.n_hvx_div          = ctx->n_threads_div;
++    st.n_hvx_div          = (nth == ctx->n_threads) ? ctx->n_threads_div : init_fastdiv_values(nth);
 +    st.traces             = ctx->trace;
 +
 +    const uint32_t n_blocks         = hmx_ceil_div(n_cols, 32);
@@ -4792,7 +4810,9 @@ index 0000000..3966d51
 +    }
 +
 +    struct htp_mm_w8a8_layout L;
-+    htp_mm_w8a8_layout_build(&L, (uint32_t) k, mc_max, nc_max, (uint32_t) n, ats, pipeline, ctx->n_threads);
++    // the host sized VTCM for kparams->n_threads workers: use exactly that many
++    const uint32_t nth = (kparams->n_threads > 0 && (uint32_t) kparams->n_threads <= ctx->n_threads) ? (uint32_t) kparams->n_threads : ctx->n_threads;
++    htp_mm_w8a8_layout_build(&L, (uint32_t) k, mc_max, nc_max, (uint32_t) n, ats, pipeline, nth);
 +    if (L.total > ctx->vtcm_size) {
 +        FARF(ERROR, "hmx-w8a8-2d: VTCM overflow: %zu > %zu, m %d k %d n %d mc %u nc %u", L.total, ctx->vtcm_size, m, k, n,
 +             mc_max, nc_max);
@@ -4856,7 +4876,7 @@ index 0000000..3966d51
 +                .n_groups        = n_groups,
 +                .use_fwht        = use_fwht,
 +            };
-+            const uint32_t n_tasks = hex_smin(ctx->n_threads, mc_pad / HTP_MM_W8A8_ACT_ROWS);
++            const uint32_t n_tasks = hex_smin(nth, mc_pad / HTP_MM_W8A8_ACT_ROWS);
 +            worker_pool_run_func(ctx->worker_pool, nm_w8a8_act_worker, &aj, n_tasks);
 +        }
 +
@@ -4875,7 +4895,7 @@ index 0000000..3966d51
 +
 +            // 3. this chunk's raw tiles -> s8 weight.b tiles, bias banks and column scales
 +            void * curr_raw = dma_queue_pop(wq).dst;
-+            nm_w8a8_rescale(ctx, weight_type, use_fwht, curr_raw, wt[s], L.wt_bias_offset, L.wt_scales_offset, n_cols,
++            nm_w8a8_rescale(ctx, nth, weight_type, use_fwht, curr_raw, wt[s], L.wt_bias_offset, L.wt_scales_offset, n_cols,
 +                            (uint32_t) k, ats, w_scale ? (w_scale_stride ? w_scale + nc : w_scale) : NULL, w_scale_stride);
 +
 +            // 4. the buffer is free again: fetch chunk i + slots into it
@@ -4906,7 +4926,7 @@ index 0000000..3966d51
 +                const uint32_t pnc     = pi * nc_max;
 +                const uint32_t pn_cols = hex_smin((uint32_t) n - pnc, nc_max);
 +                hmx_queue_pop(ctx->hmx_queue);
-+                nm_w8a8_output(ctx, dst + (size_t) mr * dst_stride + pnc,
++                nm_w8a8_output(ctx, nth, dst + (size_t) mr * dst_stride + pnc,
 +                               bias ? bias + (size_t) mr * bias_stride + pnc : NULL, bias_stride,
 +                               out[ps], act_scales, (const float *) (wt[ps] + L.wt_scales_offset),
 +                               n_rows, pn_cols, n_groups, (uint32_t) dst_stride, dst_cols - (int) pnc);
@@ -4919,7 +4939,7 @@ index 0000000..3966d51
 +            const uint32_t pnc     = pi * nc_max;
 +            const uint32_t pn_cols = hex_smin((uint32_t) n - pnc, nc_max);
 +            hmx_queue_pop(ctx->hmx_queue);
-+            nm_w8a8_output(ctx, dst + (size_t) mr * dst_stride + pnc,
++            nm_w8a8_output(ctx, nth, dst + (size_t) mr * dst_stride + pnc,
 +                           bias ? bias + (size_t) mr * bias_stride + pnc : NULL, bias_stride,
 +                           out[ps], act_scales, (const float *) (wt[ps] + L.wt_scales_offset),
 +                           n_rows, pn_cols, n_groups, (uint32_t) dst_stride, dst_cols - (int) pnc);
