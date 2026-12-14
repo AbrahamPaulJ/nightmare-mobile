@@ -213,11 +213,33 @@ int main(void) {
     uint32_t vb = __rdcfg(__vtcm_base) << 16;
     uint32_t vs = __rdcfg(__tcm_size);
     printf("vtcm base 0x%08lx cfg size %lu\n", (unsigned long) vb, (unsigned long) vs);
+#if defined(NOMAP)
+    // the simulator's own mapping of VTCM
+#elif defined(BIGPAGE)
+    // one 16 MB page, as QuRT maps VTCM on a phone: an HMX access range must not cross a TLB page
+    add_translation_extended(BIGPAGE_IDX, (void *) vb, vb, 7, 7, 0, 0, 0, 3);
+#else
     for (uint32_t off = 0; off < (8u << 20); off += (1u << 20)) {
         add_translation((void *) (vb + off), (void *) (vb + off), 0);
     }
-    uint8_t * vtcm = (uint8_t *) vb;
+#endif
+#ifndef VSHIFT
+#define VSHIFT 0
+#endif
+    uint8_t * vtcm = (uint8_t *) vb + VSHIFT;
     int bad = 0;
+#ifdef ONLY_REST
+    bad += run(vtcm, HTP_TYPE_Q8_0, 2560, 64, 20, false, false);
+    bad += run(vtcm, HTP_TYPE_F8_E4M3, 3072, 96, 64, false, false);
+    bad += run(vtcm, HTP_TYPE_F8_E4M3, 3072, 96, 64, true, false);
+    printf("chaintest: %s\n", bad ? "FAIL" : "PASS");
+    return bad;
+#endif
+#ifdef ONLY_Q8_4096
+    bad += run(vtcm, HTP_TYPE_Q8_0, 4096, 96, 64, false, true);
+    printf("chaintest: %s\n", bad ? "FAIL" : "PASS");
+    return bad;
+#endif
 #ifdef AB
     // FWHT A/B on identical data
     run(vtcm, HTP_TYPE_Q8_0, 256, 64, 64, false, false);

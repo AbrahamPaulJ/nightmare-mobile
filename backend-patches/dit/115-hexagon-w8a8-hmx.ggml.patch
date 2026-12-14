@@ -424,10 +424,10 @@ index d3342f7..05e6a1b 100644
      binary-ops.c
 diff --git a/src/ggml-hexagon/htp/hmx-mm-w8a8-kernels.h b/src/ggml-hexagon/htp/hmx-mm-w8a8-kernels.h
 new file mode 100644
-index 0000000..a141b65
+index 0000000..9dfd90b
 --- /dev/null
 +++ b/src/ggml-hexagon/htp/hmx-mm-w8a8-kernels.h
-@@ -0,0 +1,3414 @@
+@@ -0,0 +1,3406 @@
 +// From llama.cpp ggml/src/ggml-hexagon/htp/hmx-mm-w8a8-kernels.h at commit 6790357d4f
 +// (https://github.com/ggml-org/llama.cpp), MIT License, Copyright (c) 2023-2026 The ggml authors.
 +// nightmare (dit/115): trimmed to the weight types this fork tiles for HMX (Q4_0, Q8_0, F8_E4M3) and without
@@ -2311,6 +2311,7 @@ index 0000000..a141b65
 +        const uint32_t kt_base        = g * HTP_MM_HMX_W8A8_KGROUP_TILES;
 +        const bool     is_tail        = (g + 1u == n_groups && tail_tiles < HTP_MM_HMX_W8A8_KGROUP_TILES);
 +        const uint32_t tiles_in_group = is_tail ? tail_tiles : HTP_MM_HMX_W8A8_KGROUP_TILES;
++        const uint32_t a_rng          = hmx_act_sm_range(tiles_in_group);
 +
 +        for (uint32_t j = 0; j + 1u < n_col_tiles; j += 2) {
 +            const uint8_t * wt_pair_base = vtcm_weight_tiles
@@ -2382,6 +2383,7 @@ index 0000000..a141b65
 +
 +        if (n_col_tiles & 1u) {
 +            const uint32_t  j       = n_col_tiles - 1u;
++            const uint32_t  w_rng   = hmx_wt_b_range(tiles_in_group * HTP_MM_HMX_WEIGHT_B_TILE_SIZE);
 +            const uint8_t * wt_base = vtcm_weight_tiles + ((size_t) j * n_k_tiles + kt_base) * HTP_MM_HMX_WEIGHT_B_TILE_SIZE;
 +            const uint8_t * bias_hi = vtcm_weight_bias  + (((size_t) j * n_groups + g) * 2 + 0) * HTP_MM_HMX_BIAS_BANK_SIZE;
 +            const uint8_t * bias_lo = vtcm_weight_bias  + (((size_t) j * n_groups + g) * 2 + 1) * HTP_MM_HMX_BIAS_BANK_SIZE;
@@ -2399,18 +2401,8 @@ index 0000000..a141b65
 +                uint8_t *    out_lo  = vtcm_out + (out_idx + 1) * HTP_MM_HMX_TILE_SIZE;
 +
 +                asm volatile(HMX_CLRACC_INT() : : : "memory");
-+                // nightmare (dit/115): at most 32 tiles a packet here too, as the paired loop above does. One packet
-+                // for a full 64-tile group gives the activation a 128 KB range, which the simulator faults on
-+                // ("Coprocessor VMEM address error") whenever a chunk has an odd number of column tiles.
-+                for (uint32_t kt = 0; kt < tiles_in_group; kt += 32u) {
-+                    const uint32_t  n_kt  = hex_smin(tiles_in_group - kt, 32u);
-+                    const uint32_t  a_r   = hmx_act_sm_range(n_kt);
-+                    const uint32_t  w_r   = hmx_wt_b_range(n_kt * HTP_MM_HMX_WEIGHT_B_TILE_SIZE);
-+                    const uint8_t * a_ptr = act_base + (size_t) kt * HTP_MM_HMX_TILE_SIZE;
-+                    const uint8_t * w_ptr = wt_base  + (size_t) kt * HTP_MM_HMX_WEIGHT_B_TILE_SIZE;
-+                    asm volatile(HMX_LOAD_MPY_DEEP_U8_S8_CM("%0", "%1", "%2", "%3")
-+                                 : : "r"(a_ptr), "r"(a_r), "r"(w_ptr), "r"(w_r) : "memory");
-+                }
++                asm volatile(HMX_LOAD_MPY_DEEP_U8_S8_CM("%0", "%1", "%2", "%3")
++                             : : "r"(act_base), "r"(a_rng), "r"(wt_base), "r"(w_rng) : "memory");
 +#if __HVX_ARCH__ < 79
 +                hmx_load_bias_bank(bias_hi, 0);
 +#endif
