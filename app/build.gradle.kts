@@ -252,6 +252,10 @@ tasks.configureEach {
 tasks.withType<Test>().configureEach {
     maxParallelForks = 3
     forkEvery = 30
+    // ⭐ 2026-12-17, one A/B each on a 55-class run: C1 only (no C2 compile threads, the JVMs live ~60 s and spend it
+    // loading classes) 118 s to 102 s; no bytecode verification (a Robolectric sandbox defines thousands of classes
+    // through its own loader, and each is verified) 102 s to 93 s.
+    jvmArgs("-XX:TieredStopAtLevel=1", "-Xverify:none")
     if (project.hasProperty("testOrder")) testLogging { events("started") }
 }
 
@@ -263,6 +267,32 @@ tasks.withType<Test>().configureEach {
 afterEvaluate {
     val base = tasks.named<Test>("testDebugUnitTest")
     base.configure { filter { excludeTestsMatching("*ResultsFullscreenTest") } }
+
+    // ⭐⭐ The ORDER the classes reach the test JVMs (2026-12-17). Gradle gives class number k to worker (k mod 3), fixed in
+    // advance, not to whichever worker is free: in the alphabetical order one worker was left with the heavy Compose
+    // classes and the other two idle for the last 100 s of a 323 s run. `tools/test_lanes.py` writes `src/test/lanes.txt`
+    // from a run's own per-class times (balanced workers, Robolectric classes spread evenly so no 30-class JVM holds more
+    // than its share); this copies the compiled classes into one directory per rank, in that order, for Gradle to scan.
+    // A class missing from the list still runs (last). Refresh the list after adding or slowing many classes.
+    val lanes = file("src/test/lanes.txt")
+    if (lanes.exists()) {
+        val order = lanes.readLines().filter { it.isNotBlank() && !it.startsWith("#") }
+        val rank = order.withIndex().associate { (i, name) -> name to i }
+        val laneRoot = layout.buildDirectory.dir("test-lanes")
+        val compiled = base.get().testClassesDirs
+        val laned = tasks.register<Sync>("laneTestClasses") {
+            from(compiled)
+            into(laneRoot)
+            includeEmptyDirs = false
+            eachFile {
+                val outer = relativePath.pathString.removeSuffix(".class").substringBefore('$').replace('/', '.')
+                relativePath = RelativePath(true, "%04d".format(rank[outer] ?: order.size), *relativePath.segments)
+            }
+        }
+        base.configure {
+            testClassesDirs = files((0..order.size).map { laneRoot.get().dir("%04d".format(it)).asFile }).builtBy(laned)
+        }
+    }
     val isolated = tasks.register<Test>("testResultsFullscreen") {
         val b = base.get()
         testClassesDirs = b.testClassesDirs

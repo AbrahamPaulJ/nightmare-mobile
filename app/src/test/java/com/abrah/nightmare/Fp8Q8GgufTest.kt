@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -14,7 +13,6 @@ import java.nio.ByteOrder
 
 /** ⭐ Item 73 (Saved #8071): a plain fp8 Krea 2 imported below v79 becomes a Q8_0 GGUF, its scales kept ([Fp8Q8Gguf]). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
 class Fp8Q8GgufTest {
     private fun safetensors(json: String, data: ByteArray): ByteArray {
         val h = json.toByteArray()
