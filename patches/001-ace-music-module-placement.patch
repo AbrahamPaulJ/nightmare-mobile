@@ -1,0 +1,435 @@
+diff --git a/include/engine/models/ace_music/decoder.h b/include/engine/models/ace_music/decoder.h
+index dd14ca4..4ceee3c 100644
+--- a/include/engine/models/ace_music/decoder.h
++++ b/include/engine/models/ace_music/decoder.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include "engine/models/ace_music/assets.h"
++#include "engine/models/ace_music/placement.h"
+ 
+ #include <functional>
+ 
+@@ -13,7 +14,8 @@ public:
+     Decoder(core::ExecutionContext & execution, std::shared_ptr<const Assets> assets,
+             DecoderImpl implementation = DecoderImpl::Ggml, int64_t tile_frames = 0,
+             bool direct_output_conv = false,
+-            assets::TensorStorageType storage = assets::TensorStorageType::Native);
++            assets::TensorStorageType storage = assets::TensorStorageType::Native,
++            CpuFallback fallback = {});
+     ~Decoder();
+     // Latents are frame-major [frames, 128]. Emit contiguous stereo PCM pieces;
+     // previously emitted samples remain owned by their original decoder chunk.
+diff --git a/include/engine/models/ace_music/denoiser.h b/include/engine/models/ace_music/denoiser.h
+index ad8edf5..1c7c7fe 100644
+--- a/include/engine/models/ace_music/denoiser.h
++++ b/include/engine/models/ace_music/denoiser.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include "engine/models/ace_music/placement.h"
+ #include "engine/models/ace_music/text_encoders.h"
+ 
+ namespace engine::models::ace_music {
+@@ -7,7 +8,7 @@ namespace engine::models::ace_music {
+ class Denoiser {
+ public:
+     Denoiser(core::ExecutionContext & execution, std::shared_ptr<const Assets> assets,
+-             assets::TensorStorageType storage);
++             assets::TensorStorageType storage, CpuFallback fallback = {});
+     ~Denoiser();
+     void prepare(const TextConditioning & text, const std::vector<int32_t> & music_tokens,
+                  const std::vector<float> & source, const std::vector<int32_t> & chunk_mask);
+diff --git a/include/engine/models/ace_music/placement.h b/include/engine/models/ace_music/placement.h
+new file mode 100644
+index 0000000..1fdae3f
+--- /dev/null
++++ b/include/engine/models/ace_music/placement.h
+@@ -0,0 +1,154 @@
++#pragma once
++
++// Per-module device placement for ACE Music (a downstream patch, not upstream audio.cpp).
++//
++// Each module (lm, text_encoder, dit, decoder) can run on its own device through
++// exec_plan. A module on an accelerator can also take a CPU fallback: its single
++// graph then runs through ggml_backend_sched with [accelerator, CPU], so the ops the
++// accelerator lacks (PAD, CONCAT, SIN, GET_ROWS on quantized tables, ...) run on the
++// CPU while the rest stays on the accelerator. A graph whose CPU share exceeds
++// max_cpu_gflop per evaluation is refused, so a fallback can never quietly turn into
++// a whole model on the CPU (on a phone that is a heat problem, not just a speed one).
++
++#include "engine/framework/core/execution_context.h"
++
++#include "ggml.h"
++#include "ggml-backend.h"
++
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <map>
++#include <sstream>
++#include <stdexcept>
++#include <string>
++#include <vector>
++
++namespace engine::models::ace_music {
++
++struct CpuFallback {
++    core::ExecutionContext * cpu = nullptr;  // null: the module's own backend runs every op
++    double max_cpu_gflop = 1.0;              // per graph evaluation
++};
++
++inline std::string placement_device_label(const core::ExecutionContext & execution) {
++    ggml_backend_t backend = execution.backend();
++    if (backend == nullptr)
++        return "<none>";
++    std::string label = ggml_backend_name(backend);
++    ggml_backend_dev_t device = ggml_backend_get_device(backend);
++    if (device != nullptr) {
++        const char * description = ggml_backend_dev_description(device);
++        if (description != nullptr && description[0] != '\0' && label != description)
++            label += std::string(" (") + description + ")";
++        if (ggml_backend_dev_type(device) == GGML_BACKEND_DEVICE_TYPE_CPU)
++            label += ", " + std::to_string(execution.config().threads) + " threads";
++    }
++    return label;
++}
++
++inline void placement_log(const std::string & line) {
++    std::fprintf(stderr, "[ace_music.placement] %s\n", line.c_str());
++    std::fflush(stderr);
++}
++
++// ggml-hexagon's host-visible buffers hold Q4_0/Q8_0 weights in its repacked layout, which
++// the CPU would read as plain quants, and its quantized matmuls only accept the non-host
++// repack buffers. GGML_HEXAGON_HOSTBUF=0 makes every Hexagon buffer the repack kind, so
++// quantized matmuls stay on the HTP and the scheduler copies (and unpacks) whatever a CPU
++// op needs.
++inline void placement_check_fallback_device(const core::ExecutionContext & execution, const char * module) {
++    ggml_backend_t backend = execution.backend();
++    const char * name = backend ? ggml_backend_name(backend) : "";
++    if (std::strncmp(name, "HTP", 3) == 0) {
++        const char * hostbuf = std::getenv("GGML_HEXAGON_HOSTBUF");
++        if (hostbuf == nullptr || std::strcmp(hostbuf, "0") != 0)
++            throw std::runtime_error(std::string("ace_music ") + module +
++                ": cpu_fallback on " + name + " needs GGML_HEXAGON_HOSTBUF=0 in the environment");
++    }
++}
++
++// Rough work estimate of one node, in floating point operations. Exact for matmuls and
++// attention, element counts for everything else.
++inline double placement_node_flop(const ggml_tensor * node) {
++    const ggml_tensor * a = node->src[0];
++    const ggml_tensor * b = node->src[1];
++    switch (node->op) {
++        case GGML_OP_NONE:
++        case GGML_OP_VIEW:
++        case GGML_OP_RESHAPE:
++        case GGML_OP_PERMUTE:
++        case GGML_OP_TRANSPOSE:
++            return 0.0;
++        case GGML_OP_MUL_MAT:
++            return a && b ? 2.0 * double(a->ne[0]) * double(a->ne[1]) * double(b->ne[1]) * double(b->ne[2]) * double(b->ne[3]) : 0.0;
++        case GGML_OP_MUL_MAT_ID:
++            return a && b ? 2.0 * double(a->ne[0]) * double(a->ne[1]) * double(b->ne[1]) * double(b->ne[2]) : 0.0;
++        case GGML_OP_FLASH_ATTN_EXT: {
++            const ggml_tensor * k = node->src[1];
++            return a && k ? 4.0 * double(a->ne[0]) * double(a->ne[1]) * double(a->ne[2]) * double(a->ne[3]) * double(k->ne[1]) : 0.0;
++        }
++        case GGML_OP_CONV_2D:
++        case GGML_OP_CONV_2D_DW:
++        case GGML_OP_CONV_TRANSPOSE_1D:
++        case GGML_OP_CONV_TRANSPOSE_2D:
++            return a ? 2.0 * double(ggml_nelements(node)) * double(a->ne[0]) * double(a->ne[1]) * double(a->ne[2]) : 0.0;
++        case GGML_OP_GATED_DELTA_NET:
++            return a ? 4.0 * double(ggml_nelements(node)) * double(a->ne[0]) : 0.0;
++        default:
++            return double(ggml_nelements(node));
++    }
++}
++
++// Call after the scheduled graph is allocated: logs which backend got which ops, and
++// refuses the graph when its CPU part is more than the fallback allows.
++inline void placement_report_schedule(ggml_backend_sched_t sched, ggml_cgraph * graph,
++                                      const core::ExecutionContext & primary, const CpuFallback & fallback,
++                                      const std::string & label) {
++    if (sched == nullptr || graph == nullptr || fallback.cpu == nullptr)
++        return;
++    ggml_backend_t cpu = fallback.cpu->backend();
++    std::map<std::string, int> cpu_ops;
++    std::map<std::string, double> cpu_op_flop;
++    int on_primary = 0, on_cpu = 0, unassigned = 0;
++    double total = 0.0, on_cpu_flop = 0.0;
++    const int nodes = ggml_graph_n_nodes(graph);
++    for (int i = 0; i < nodes; ++i) {
++        ggml_tensor * node = ggml_graph_node(graph, i);
++        const double flop = placement_node_flop(node);
++        total += flop;
++        ggml_backend_t backend = ggml_backend_sched_get_tensor_backend(sched, node);
++        if (backend == cpu) {
++            ++on_cpu;
++            on_cpu_flop += flop;
++            const std::string op = ggml_op_desc(node);
++            ++cpu_ops[op];
++            cpu_op_flop[op] += flop;
++        } else if (backend == primary.backend()) {
++            ++on_primary;
++        } else {
++            ++unassigned;
++        }
++    }
++    std::ostringstream line;
++    line.setf(std::ios::fixed);
++    line.precision(3);
++    line << label << ": " << nodes << " nodes, " << on_primary << " on " << ggml_backend_name(primary.backend())
++         << ", " << on_cpu << " on CPU";
++    if (unassigned)
++        line << ", " << unassigned << " unassigned";
++    line << ", " << ggml_backend_sched_get_n_splits(sched) << " splits; CPU work " << on_cpu_flop / 1e9 << " of "
++         << total / 1e9 << " GFLOP per evaluation";
++    if (!cpu_ops.empty()) {
++        line << "; CPU ops:";
++        for (const auto & [op, count] : cpu_ops)
++            line << " " << op << " x" << count << " (" << cpu_op_flop[op] / 1e9 << " GFLOP)";
++    }
++    placement_log(line.str());
++    if (on_cpu_flop / 1e9 > fallback.max_cpu_gflop)
++        throw std::runtime_error("ace_music " + label + ": the CPU fallback would run " +
++            std::to_string(on_cpu_flop / 1e9) + " GFLOP per evaluation, over max_cpu_gflop " +
++            std::to_string(fallback.max_cpu_gflop) + " (see the [ace_music.placement] line for the ops)");
++}
++
++} // namespace engine::models::ace_music
+diff --git a/model_specs/ace_music.json b/model_specs/ace_music.json
+index f464016..273c910 100644
+--- a/model_specs/ace_music.json
++++ b/model_specs/ace_music.json
+@@ -143,7 +143,7 @@
+       {
+         "name": "exec_plan",
+         "type": "string",
+-        "description": "JSON execution plan. text_encoder.impl is ggml; its backend defaults to the model backend and may be cpu. decoder.impl is ggml, cudnn, or ane. Explicit ane requires Metal on an Apple Silicon build with ANE enabled. CUDA defaults to cudnn when compiled with GGML_CUDA_CUDNN_CONV2D; other builds use ggml. Explicit cudnn requires CUDA and compiled support.",
++        "description": "JSON execution plan. lm, text_encoder, dit and decoder (impl ggml) each take a backend, the model backend by default or cpu; params.threads caps a module moved to the CPU (default 4); dit and decoder take params.cpu_fallback (run on the model backend, ops it lacks on the CPU through a scheduler) and params.max_cpu_gflop (default 1, CPU work allowed per evaluation). decoder.impl is ggml, cudnn, or ane. Explicit ane requires Metal on an Apple Silicon build with ANE enabled. CUDA defaults to cudnn when compiled with GGML_CUDA_CUDNN_CONV2D; other builds use ggml. Explicit cudnn requires CUDA and compiled support.",
+         "default": "{}",
+         "required": false
+       }
+diff --git a/src/models/ace_music/decoder.cpp b/src/models/ace_music/decoder.cpp
+index 8f14fd1..2a1ef0e 100644
+--- a/src/models/ace_music/decoder.cpp
++++ b/src/models/ace_music/decoder.cpp
+@@ -38,6 +38,7 @@ public:
+     std::shared_ptr<const Assets> assets;
+     DecoderImpl implementation;
+     bool direct_output_conv;
++    CpuFallback fallback;
+     core::BackendWeightStore store;
+     modules::LinearWeights bottleneck_first, bottleneck_second, bottleneck_shortcut;
+     TensorValue alpha, inverse_beta, second_alpha, second_inverse_beta;
+@@ -55,8 +56,9 @@ public:
+     std::vector<float> window;
+ 
+     Impl(core::ExecutionContext & e, std::shared_ptr<const Assets> a, DecoderImpl selected, int64_t requested_frames,
+-         bool selected_direct_output_conv, assets::TensorStorageType storage)
++         bool selected_direct_output_conv, assets::TensorStorageType storage, CpuFallback cpu_fallback)
+         : execution(e), assets(std::move(a)), implementation(selected), direct_output_conv(selected_direct_output_conv),
++          fallback(cpu_fallback),
+           store(e.backend(), e.backend_type(), "ace_music.decoder.weights", 2 * 1024 * 1024) {
+         if (direct_output_conv && (e.backend_type() != core::BackendType::Cuda || selected != DecoderImpl::Ggml))
+             throw std::invalid_argument("ACE Music decoder_direct_output_conv=true requires CUDA and exec_plan.decoder.impl=ggml");
+@@ -267,7 +269,11 @@ public:
+             ggml_set_output(spectrum[side].tensor);
+             ggml_build_forward_expand(graph->graph(), spectrum[side].tensor);
+         }
++        ggml_backend_sched_t scheduler = fallback.cpu ?
++            graph->create_scheduler({execution.backend(), fallback.cpu->backend()}) : nullptr;
+         graph->allocate();
++        placement_report_schedule(scheduler, graph->graph(), execution, fallback,
++            "decoder (" + std::to_string(frames) + " frames)");
+     }
+ 
+     std::vector<float> decode_chunk(const float * latent, int64_t frames) {
+@@ -334,8 +340,9 @@ public:
+ };
+ 
+ Decoder::Decoder(core::ExecutionContext & execution, std::shared_ptr<const Assets> assets, DecoderImpl implementation,
+-                 int64_t tile_frames, bool direct_output_conv, assets::TensorStorageType storage)
+-    : impl_(std::make_unique<Impl>(execution, std::move(assets), implementation, tile_frames, direct_output_conv, storage)) {}
++                 int64_t tile_frames, bool direct_output_conv, assets::TensorStorageType storage, CpuFallback fallback)
++    : impl_(std::make_unique<Impl>(execution, std::move(assets), implementation, tile_frames, direct_output_conv, storage,
++                                   fallback)) {}
+ Decoder::~Decoder() = default;
+ void Decoder::decode(const std::vector<float> & latent, int64_t start_sample,
+                      const std::function<void(const std::vector<float> &)> & emit) {
+diff --git a/src/models/ace_music/denoiser.cpp b/src/models/ace_music/denoiser.cpp
+index 7e1361f..29f59ab 100644
+--- a/src/models/ace_music/denoiser.cpp
++++ b/src/models/ace_music/denoiser.cpp
+@@ -25,6 +25,7 @@ class Denoiser::Impl {
+ public:
+     core::ExecutionContext & execution;
+     std::shared_ptr<const Assets> assets;
++    CpuFallback fallback;
+     HybridStack stack;
+     core::BackendWeightStore store;
+     modules::LinearWeights target, source, input_projection, output_projection;
+@@ -36,8 +37,9 @@ public:
+     TensorValue prompt_input, lyric_input, positions, reversed, prediction;
+     int64_t frames = 0, prompt_tokens = 0, lyric_tokens = 0;
+ 
+-    Impl(core::ExecutionContext & e, std::shared_ptr<const Assets> a, assets::TensorStorageType storage)
+-        : execution(e), assets(std::move(a)),
++    Impl(core::ExecutionContext & e, std::shared_ptr<const Assets> a, assets::TensorStorageType storage,
++         CpuFallback cpu_fallback)
++        : execution(e), assets(std::move(a)), fallback(cpu_fallback),
+           stack(e, *assets->dit, assets->diffusion, "model.transformer", "model.final_norm",
+                 StackKind::Diffusion, storage),
+           store(e.backend(), e.backend_type(), "ace_music.dit.conditioning.weights", 4 * 1024 * 1024) {
+@@ -130,7 +132,11 @@ public:
+         prediction = project(ctx, project(ctx, x, output_projection), flow);
+         ggml_set_output(prediction.tensor);
+         ggml_build_forward_expand(graph->graph(), prediction.tensor);
++        ggml_backend_sched_t scheduler = fallback.cpu ?
++            graph->create_scheduler({execution.backend(), fallback.cpu->backend()}) : nullptr;
+         graph->allocate();
++        placement_report_schedule(scheduler, graph->graph(), execution, fallback,
++            "dit (" + std::to_string(frames) + " frames, " + std::to_string(prompts + lyrics + 2 + frames) + " tokens)");
+         std::vector<int32_t> ids(static_cast<size_t>(total));
+         std::iota(ids.begin(), ids.end(), 0);
+         core::write_tensor_i32(positions, ids);
+@@ -144,8 +150,8 @@ public:
+ };
+ 
+ Denoiser::Denoiser(core::ExecutionContext & execution, std::shared_ptr<const Assets> assets,
+-                   assets::TensorStorageType storage)
+-    : impl_(std::make_unique<Impl>(execution, std::move(assets), storage)) {}
++                   assets::TensorStorageType storage, CpuFallback fallback)
++    : impl_(std::make_unique<Impl>(execution, std::move(assets), storage, fallback)) {}
+ Denoiser::~Denoiser() = default;
+ void Denoiser::prepare(const TextConditioning & text, const std::vector<int32_t> & music,
+                        const std::vector<float> & source, const std::vector<int32_t> & mask) {
+diff --git a/src/models/ace_music/session.cpp b/src/models/ace_music/session.cpp
+index 19211b4..e23e882 100644
+--- a/src/models/ace_music/session.cpp
++++ b/src/models/ace_music/session.cpp
+@@ -1,6 +1,7 @@
+ #include "engine/models/ace_music/loader.h"
+ #include "engine/models/ace_music/decoder.h"
+ #include "engine/models/ace_music/language_model.h"
++#include "engine/models/ace_music/placement.h"
+ #include "engine/models/ace_music/render.h"
+ 
+ #include "engine/framework/debug/profiler.h"
+@@ -32,6 +33,7 @@ class Session final : public runtime::RuntimeSessionBase, public runtime::IOffli
+     std::shared_ptr<const Assets> assets_;
+     std::shared_ptr<const model_spec::ModelContract> contract_;
+     std::unique_ptr<core::ExecutionContext> encoder_execution_;
++    std::vector<std::unique_ptr<core::ExecutionContext>> placement_executions_;
+     std::unique_ptr<LanguageModel> lm_;
+     std::unique_ptr<TextEncoders> encoders_;
+     std::unique_ptr<Denoiser> dit_;
+@@ -136,14 +138,69 @@ public:
+             if (execution.backend_type() == core::BackendType::Cuda)
+                 decoder_default = "cudnn";
+ #endif
++            // Per-module placement (downstream patch): every module takes a backend (the model's
++            // or cpu); "threads" caps a module moved to the CPU (default 4); "cpu_fallback" runs a
++            // module on the model's backend with a CPU scheduler for the ops that backend lacks,
++            // refused past "max_cpu_gflop" of CPU work per graph evaluation (default 1).
+             const auto plan = runtime::parse_exec_plan(options().options, "exec_plan",
+-                {{"decoder", decoder_default, {{"ggml", {execution.backend_type()}, {}, {}, {}},
++                {{"decoder", decoder_default, {{"ggml", {execution.backend_type(), core::BackendType::Cpu}, {}, {},
++                                                {"threads", "cpu_fallback", "max_cpu_gflop"}},
+                                                {"cudnn", {core::BackendType::Cuda}, {}, {}, {}},
+ #ifdef ENGINE_ACE_MUSIC_ANE
+                                                {"ane", {core::BackendType::Metal}, {}, {}, {}},
+ #endif
+                                                }},
+-                 {"text_encoder", "ggml", {{"ggml", {execution.backend_type(), core::BackendType::Cpu}, {}, {}, {}}}}});
++                 {"text_encoder", "ggml", {{"ggml", {execution.backend_type(), core::BackendType::Cpu}, {}, {}, {"threads"}}}},
++                 {"lm", "ggml", {{"ggml", {execution.backend_type(), core::BackendType::Cpu}, {}, {}, {"threads"}}}},
++                 {"dit", "ggml", {{"ggml", {execution.backend_type(), core::BackendType::Cpu}, {}, {},
++                                   {"threads", "cpu_fallback", "max_cpu_gflop"}}}}});
++            const auto param_number = [&](const char * module, const char * name, double fallback_value) {
++                const auto & params = plan.at(module).params;
++                const auto found = params.find(name);
++                if (found == params.end())
++                    return fallback_value;
++                if (!found->second.is_number() || found->second.as_number() <= 0)
++                    throw runtime::InvalidRequestError(std::string("ACE Music exec_plan.") + module + ".params." + name +
++                                                       " must be a positive number");
++                return found->second.as_number();
++            };
++            const auto cpu_context = [&](const char * module) -> core::ExecutionContext & {
++                const auto threads = static_cast<int>(param_number(module, "threads", 4));
++                placement_executions_.push_back(std::make_unique<core::ExecutionContext>(
++                    core::BackendConfig{core::BackendType::Cpu, 0, threads}));
++                return *placement_executions_.back();
++            };
++            const auto module_context = [&](const char * module) -> core::ExecutionContext & {
++                const auto wanted = plan.at(module).backend.value_or(execution.backend_type());
++                if (wanted == core::BackendType::Cpu && execution.backend_type() != core::BackendType::Cpu)
++                    return cpu_context(module);
++                return execution;
++            };
++            const auto module_fallback = [&](const char * module, core::ExecutionContext & module_execution) {
++                CpuFallback fallback;
++                const auto & params = plan.at(module).params;
++                const auto found = params.find("cpu_fallback");
++                if (found == params.end())
++                    return fallback;
++                if (!found->second.is_bool())
++                    throw runtime::InvalidRequestError(std::string("ACE Music exec_plan.") + module +
++                                                       ".params.cpu_fallback must be true or false");
++                if (!found->second.as_bool() || module_execution.backend_type() == core::BackendType::Cpu ||
++                    ggml_backend_dev_type(ggml_backend_get_device(module_execution.backend())) == GGML_BACKEND_DEVICE_TYPE_CPU)
++                    return fallback;
++                placement_check_fallback_device(module_execution, module);
++                fallback.max_cpu_gflop = param_number(module, "max_cpu_gflop", 1.0);
++                fallback.cpu = &cpu_context(module);
++                return fallback;
++            };
++            const auto describe = [&](const char * module, const core::ExecutionContext & module_execution,
++                                      const CpuFallback & fallback) {
++                std::string line = std::string(module) + " -> " + placement_device_label(module_execution);
++                if (fallback.cpu)
++                    line += " + CPU fallback (" + placement_device_label(*fallback.cpu) + ", max " +
++                            std::to_string(fallback.max_cpu_gflop) + " GFLOP per evaluation)";
++                placement_log(line);
++            };
+             const auto mem_saver = runtime::parse_bool_option(
+                 runtime::find_option(options().options, {"mem_saver"}).value_or("false"), "mem_saver");
+             const auto direct_output_conv = runtime::parse_bool_option(
+@@ -158,15 +215,27 @@ public:
+                 plan.at("text_encoder").backend.value_or(execution.backend_type());
+             if (encoder_backend == core::BackendType::Cpu && execution.backend_type() != core::BackendType::Cpu)
+                 encoder_execution = std::make_unique<core::ExecutionContext>(
+-                    core::BackendConfig{core::BackendType::Cpu, 0, execution.config().threads});
++                    core::BackendConfig{core::BackendType::Cpu, 0, static_cast<int>(param_number("text_encoder", "threads", 4))});
+             if (mem_saver)
+                 tile_frames = std::min<int64_t>(tile_frames, 64);
+-            auto lm = std::make_unique<LanguageModel>(execution, assets_, llm_storage);
+-            auto encoders = std::make_unique<TextEncoders>(encoder_execution ? *encoder_execution : execution, assets_, encoder_storage);
+-            auto dit = std::make_unique<Denoiser>(execution, assets_, dit_storage);
+-            auto decoder = std::make_unique<Decoder>(execution, assets_,
++            auto & lm_execution = module_context("lm");
++            auto & encoder_context = encoder_execution ? *encoder_execution : execution;
++            auto & dit_execution = module_context("dit");
++            const auto dit_fallback = module_fallback("dit", dit_execution);
++            auto & decoder_execution = plan.at("decoder").impl == "ggml" ? module_context("decoder") : execution;
++            const auto decoder_fallback = plan.at("decoder").impl == "ggml" ? module_fallback("decoder", decoder_execution)
++                                                                            : CpuFallback{};
++            describe("lm", lm_execution, {});
++            describe("text_encoder", encoder_context, {});
++            describe("dit", dit_execution, dit_fallback);
++            describe("decoder", decoder_execution, decoder_fallback);
++            auto lm = std::make_unique<LanguageModel>(lm_execution, assets_, llm_storage);
++            auto encoders = std::make_unique<TextEncoders>(encoder_context, assets_, encoder_storage);
++            auto dit = std::make_unique<Denoiser>(dit_execution, assets_, dit_storage, dit_fallback);
++            auto decoder = std::make_unique<Decoder>(decoder_execution, assets_,
+                 plan.at("decoder").impl == "ane" ? DecoderImpl::Ane :
+-                plan.at("decoder").impl == "cudnn" ? DecoderImpl::Cudnn : DecoderImpl::Ggml, tile_frames, direct_output_conv, vae_storage);
++                plan.at("decoder").impl == "cudnn" ? DecoderImpl::Cudnn : DecoderImpl::Ggml, tile_frames, direct_output_conv, vae_storage,
++                decoder_fallback);
+             silence_ = assets_->dit->require_f32("silence_latents", {1, 10000, 128});
+             sampling_policy_ = sampling::resolve_torch_cuda_sampling_policy(execution.backend_type(),
+                 execution.config().device, "ace_music.rng", "ACE Music",

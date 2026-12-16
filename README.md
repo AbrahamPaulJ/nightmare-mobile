@@ -4,3 +4,13 @@ CI-only orphan branch: builds audio.cpp (0xShug0/audio.cpp, Apache-2.0, ShugoAI 
 family (ACE-Music V1 Flash) for arm64 Android, CPU-only and with ggml's Hexagon backend, plus HTP skels.
 Patches in `patches/` apply in order and must each change the tree. Weights are NOT here: they are under the
 ACE Music V1 Flash Community License (https://acemusic.ai).
+
+## Patches
+
+- `001-ace-music-module-placement.patch`: each ACE Music module (lm, text_encoder, dit, decoder) takes its own
+  device through the existing `exec_plan` session option, with `params.threads` (default 4) for a module moved to
+  the CPU. `dit` and `decoder` also take `params.cpu_fallback`: the module stays on the accelerator and the ops it
+  lacks run on the CPU through `ggml_backend_sched`, refused past `params.max_cpu_gflop` (default 1) of CPU work per
+  evaluation. Every placement is logged as an `[ace_music.placement]` line. On Hexagon the fallback needs
+  `GGML_HEXAGON_HOSTBUF=0`. Example:
+  `--session-option 'exec_plan={"lm":{"backend":"cpu"},"text_encoder":{"backend":"cpu"},"dit":{"params":{"cpu_fallback":true}},"decoder":{"backend":"cpu"}}'`

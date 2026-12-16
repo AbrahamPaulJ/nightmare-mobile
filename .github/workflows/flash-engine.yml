@@ -127,6 +127,10 @@ jobs:
           cp build-cpu/bin/audiocpp_cli out/cpu/
           cp build-hex/bin/audiocpp_cli out/hex/
           "$STRIP" out/cpu/audiocpp_cli out/hex/audiocpp_cli
+          # ⚠ The NDK links OpenMP as libomp.so whatever -static-openmp says here: ship it beside each binary.
+          OMP=$(find "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/lib" -path '*aarch64*' -name libomp.so | head -1)
+          [ -n "$OMP" ] || { echo "::error::no arm64 libomp.so in the NDK"; exit 1; }
+          cp "$OMP" out/cpu/; cp "$OMP" out/hex/
           for V in $SKELS; do
             S=$(find build-hex -name "libggml-htp-$V.so" | head -1)
             if [ -n "$S" ]; then cp "$S" out/hex/; else echo "::warning::no $V skel"; fi
