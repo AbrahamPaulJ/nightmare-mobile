@@ -1421,6 +1421,7 @@
     <string name="mb_badge_8steps">8 스텝</string>
     <string name="picture_cd_save_frame">이 프레임을 갤러리에 저장</string>
     <string name="clip_frame_saved">프레임을 갤러리에 저장했습니다</string>
+    <string name="clip_cd_seek">클립 재생 위치</string>
     <string name="clip_frame_failed">이 프레임을 저장하지 못했습니다</string>
     <string name="theme_black">검정 (AMOLED)</string>
     <string name="theme_black_note">진짜 검정 배경의 어둡게: OLED 화면에서 전력을 아낍니다</string>

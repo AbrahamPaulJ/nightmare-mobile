@@ -1425,6 +1425,7 @@
     <string name="mb_badge_8steps">8 步</string>
     <string name="picture_cd_save_frame">将此帧保存到相册</string>
     <string name="clip_frame_saved">已将该帧保存到相册</string>
+    <string name="clip_cd_seek">片段中的位置</string>
     <string name="clip_frame_failed">无法保存此帧</string>
     <string name="theme_black">纯黑 (AMOLED)</string>
     <string name="theme_black_note">纯黑背景的深色主题：在 OLED 屏幕上更省电</string>

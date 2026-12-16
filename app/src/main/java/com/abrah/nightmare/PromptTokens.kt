@@ -96,6 +96,11 @@ object PromptTokens {
             if (t5 == null && ModelCatalog.all.any { it.family == Family.ANIMA_DIT && it.installed(context) }) {
                 t5 = runCatching { fetchT5(context) }.getOrNull()
             }
+            // ⭐ TG-021: a phone with only SDXL MNN imports (Fancy AI / Local Dream zips) had no CLIP vocabulary this
+            // parser reads, so an SDXL MNN prompt showed no count and no over-limit warning at 346 tokens.
+            if (clip == null && ModelCatalog.all.any { it.family in CLIP_FAMILIES && it.installed(context) }) {
+                clip = runCatching { fetchClip(context) }.getOrNull()
+            }
         } finally {
             loading = false
         }
@@ -128,6 +133,22 @@ object PromptTokens {
 
     private fun t5File(context: Context) = File(context.filesDir, "tokenizer_t5.json")
 
+    /**
+     * ⭐ SD 1.5 / SDXL's counter vocabulary when no installed model carries one this parser reads ([findSource]; TG-021).
+     * OpenAI's CLIP ViT-L/14 `tokenizer.json`: the vocabulary both SDXL encoders share. Fetched ONCE, 2.2 MB, as [fetchT5].
+     */
+    private const val CLIP_URL = "https://huggingface.co/openai/clip-vit-large-patch14/resolve/main/tokenizer.json"
+    private const val CLIP_BYTES = 2_224_003L
+    private val CLIP_FAMILIES = setOf(Family.SD15, Family.SD15_SWAP, Family.SDXL, Family.SDXL_SWAP)
+
+    private fun clipFile(context: Context) = File(context.filesDir, "tokenizer_clip.json")
+
+    private fun fetchClip(context: Context): ClipTokenizer? {
+        val f = clipFile(context)
+        ModelInstaller.fetch(CLIP_URL, f, CLIP_BYTES, "downloading", {})
+        return ClipTokenizer.fromTokenizerJson(f)
+    }
+
     private fun fetchT5(context: Context): T5Tokenizer? {
         val f = t5File(context)
         ModelInstaller.fetch(T5_URL, f, T5_BYTES, "downloading", {})
@@ -135,13 +156,16 @@ object PromptTokens {
     }
 
     private fun findSource(context: Context): ClipTokenizer? {
+        clipFile(context).takeIf { it.isFile && it.length() == CLIP_BYTES }
+            ?.let { f -> runCatching { ClipTokenizer.fromTokenizerJson(f) }.getOrNull() }?.let { return it }
         // ⚠ Any installed checkpoint's file will do — the vocabularies are one.
         ModelCatalog.root(context).listFiles()
             ?.filter { File(it, "tokenizer.json").isFile }
             // ⚠⚠ An Anima directory's `tokenizer.json` is Qwen's, not CLIP's.
             ?.filterNot { File(it, "tokenizer_t5.json").isFile }
             ?.forEach { dir ->
-                ClipTokenizer.fromTokenizerJson(File(dir, "tokenizer.json"))?.let { return it }
+                // ⚠ One file that does not parse (a partial copy, another app's format) skips that folder, never the search.
+                runCatching { ClipTokenizer.fromTokenizerJson(File(dir, "tokenizer.json")) }.getOrNull()?.let { return it }
             }
         if (NpuFiles.hasAsset(context, "clip_vocab.json") &&
             NpuFiles.hasAsset(context, "clip_merges.txt")) {

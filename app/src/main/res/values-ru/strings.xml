@@ -1452,6 +1452,7 @@
     <string name="mb_badge_8steps">8 шагов</string>
     <string name="picture_cd_save_frame">Сохранить этот кадр в галерею</string>
     <string name="clip_frame_saved">Кадр сохранён в галерею</string>
+    <string name="clip_cd_seek">Позиция в клипе</string>
     <string name="clip_frame_failed">Не удалось сохранить этот кадр</string>
     <string name="theme_black">Чёрная (AMOLED)</string>
     <string name="theme_black_note">Тёмная с настоящим чёрным фоном: экономит заряд на OLED-экранах</string>

@@ -1016,6 +1016,8 @@ fun ResultViewer(
             // 2026-10-09: the pills sat on top of the pagination).
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            // ⭐ A clip's seek bar first, nearest the picture ([ClipSeekBar], TG-050); the canvas viewer draws the same.
+            if (current.videoPath != null) ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             // ⭐⭐ The SIZE first, in its own pill, then the seed in its own —
             // asked for 2026-09-22, and the same pair the canvas viewer draws.
             Row(

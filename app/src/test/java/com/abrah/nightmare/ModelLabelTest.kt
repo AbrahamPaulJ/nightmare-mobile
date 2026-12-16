@@ -59,4 +59,18 @@ class ModelLabelTest {
         vm.setVideoModel("video", com.abrah.nightmare.npu.WanA14Node.name)
         assertTrue(vm.modelLabel, vm.modelLabel.startsWith(com.abrah.nightmare.ModelCatalog.WAN22_A14B.label))
     }
+
+    /** ⭐ TG-048 (a tester's screen video, 1.6.389): the Music node switched to YuE2 3B, the top bar still said ACE-Step 1.5. */
+    @Test
+    fun aMusicFlowNamesTheModelChosenOnTheNode() {
+        val m = com.abrah.nightmare.music.MusicModel
+        val node = com.abrah.nightmare.music.MusicNode
+        opened(com.abrah.nightmare.canvas.MUSIC)
+        val music = vm.canvas.workflow.graph.nodes.first { it.type == node.name }.id
+        assertTrue(vm.modelLabel, vm.modelLabel == m.LABEL)
+        vm.editCanvas { s -> s.setParam(music, node.MODEL, node.YUE) }
+        assertTrue(vm.modelLabel, vm.modelLabel == m.YUE_LABEL)
+        vm.editCanvas { s -> s.setParam(music, node.MODEL, node.XL) }
+        assertTrue(vm.modelLabel, vm.modelLabel == m.XL_LABEL)
+    }
 }

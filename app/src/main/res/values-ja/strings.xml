@@ -1439,6 +1439,7 @@
 <string name="mb_badge_8steps">8 ステップ</string>
 <string name="picture_cd_save_frame">このフレームをギャラリーに保存</string>
 <string name="clip_frame_saved">フレームをギャラリーに保存しました</string>
+<string name="clip_cd_seek">クリップの再生位置</string>
 <string name="clip_frame_failed">このフレームは保存できませんでした</string>
 <string name="theme_black">ブラック (AMOLED)</string>
 <string name="theme_black_note">完全な黒の背景によるダークテーマ：OLED 画面で電力を節約できます</string>

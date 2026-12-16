@@ -1344,7 +1344,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 labels += com.abrah.nightmare.portrait.LivePortrait.LABEL
             }
             // ⭐ A Music flow names ACE-Step: it showed the last picture model, "AbsoluteReality (not installed)" (Saved #8751).
-            if (graph.nodes.any { it.type == com.abrah.nightmare.music.MusicNode.name }) labels += com.abrah.nightmare.music.MusicModel.LABEL
+            // ⚠ The model ON the node ([modelOf], as a run's info names it), never the fixed ACE-Step label: switched to YuE2 3B,
+            // the top bar still said "ACE-Step 1.5" (TG-048, a tester's screen video, 1.6.389).
+            val musicTypes = typesFor(graph)
+            ordered.filter { it.type == com.abrah.nightmare.music.MusicNode.name }
+                .forEach { n -> labels += modelOf(n, musicTypes) ?: com.abrah.nightmare.music.MusicModel.LABEL }
             return labels.distinct().joinToString(" + ").ifEmpty {
                 ModelCatalog.byId(SelectedModel.id)?.let(::labelOf) ?: SelectedModel.id
             }

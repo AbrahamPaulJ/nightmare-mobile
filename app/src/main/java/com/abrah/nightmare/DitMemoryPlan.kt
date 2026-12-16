@@ -339,7 +339,10 @@ object DitMemoryPlan {
                 if (req.gpuWhole) null else kreaFootprint(big, req.ditBytes.takeIf { it > 0 } ?: catalogueDitBytes(spec))
             // ⭐ Klein 4B (GitHub #170): measured whole, it took a 12 GB Fold from 5.4 GB free to 534 MB at 1024² and lmkd
             // closed the app; text to image only here (an edit's budget comes first, [kleinEditBudget]).
-            Family.FLUX2 -> if (req.gpuWhole || req.pictures > 0) null else kleinFootprint(req, spec)
+            // ⚠⚠ TG-030 (a 16 GB 8 Elite Gen 5, 1.6.389): everything the Klein 4B rule does not cover (an edit, a 9B-sized DiT)
+            // falls through to the import rule, as every FLUX.2 run did up to 1.6.364. Without it a 9.98 GB Klein 9B Q8_0
+            // import edited whole from 10.3 GB free and Android killed it loading the DiT (every version since 1.6.365).
+            Family.FLUX2 -> (if (req.gpuWhole || req.pictures > 0) null else kleinFootprint(req, spec)) ?: importFootprint(spec, req.ditBytes)
             else -> importFootprint(spec, req.ditBytes)
         }
     }

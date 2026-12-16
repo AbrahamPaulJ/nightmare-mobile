@@ -135,6 +135,14 @@ class DitMemoryPlanCasesTest {
                 "whole (no budget, as the plan gave it), every segment stayed on the GPU and lmkd killed the app in step 1"),
         Case("GitHub #105 8s Gen 4 GPU streamed", 73, gb16, 10 * gb, "flux2_klein_9b", 512, 768, gpu = true,
             expect = "budget=2.75 disk", why = "the v73 1.5 is the NPU's map; on the GPU 2.75 is what was measured"),
+        // ── TG-030: a FLUX.2 import bigger than the built-in Klein 9B (a 16 GB SM8850, 1.6.389, report Saved #9173) ──
+        Case("TG-030 1.6.389 Klein 9B Q8_0 import edit 16 GB", 81, gb16, 10_310_000_000L, "flux2_klein_9b", 768, 960, pictures = 1,
+            importBytes = 9_978_284_192L, expect = "budget=4 disk",
+            why = "whole, Android killed it loading the 9.5 GB DiT from 10.3 GB free; up to 1.6.364 the import rule streamed it"),
+        Case("TG-030 1.6.389 Klein 9B Q8_0 import text to image 16 GB", 81, gb16, 10_310_000_000L, "flux2_klein_9b", 1024, 1024,
+            importBytes = 9_978_284_192L, expect = "budget=4 disk", why = "the same import without a picture: the same rule"),
+        Case("TG-030 1.6.389 Klein 9B Q8_0 import with room", 81, gb16, 13_500_000_000L, "flux2_klein_9b", 1024, 1024,
+            importBytes = 9_978_284_192L, expect = "whole", why = "DiT + overhead + floor fit what is free: full speed"),
     )
 
     private fun planOf(c: Case): DitMemoryPlan.Plan {

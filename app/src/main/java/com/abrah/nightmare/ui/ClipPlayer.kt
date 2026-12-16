@@ -4,17 +4,26 @@ import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.view.Surface
 import android.view.TextureView
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -57,6 +66,60 @@ class ClipHandle {
 
     /** The frame on screen, in ms from the start; 0 before the clip plays. */
     val positionMs: Int get() = view?.positionMs ?: 0
+
+    /** ⭐ The clip's length in ms; 0 until the player has prepared it ([ClipSeekBar]). */
+    val durationMs: Int get() = view?.durationMs ?: 0
+
+    /** ⭐ Jump to [ms] ([ClipSeekBar]). */
+    fun seekTo(ms: Int) { view?.seekTo(ms) }
+}
+
+/**
+ * ⭐⭐ A seek bar under a clip in a fullscreen viewer: the time, the track, the length. Asked for songs (TG-050, a tester:
+ * "we need a seekbar"), and a Music result is a clip, so videos get it too. ⚠ It lives in the VIEWER's own band, not
+ * inside [ClipPlayer]: a control in the player sat under the Results viewer's tap-to-close layer ([ClipHandle]).
+ * White on the picture, as the viewer's other controls. Polls the player 4 times a second; a drag seeks when the finger lifts.
+ */
+@Composable
+fun ClipSeekBar(handle: ClipHandle, modifier: Modifier = Modifier) {
+    var pos by remember(handle) { mutableIntStateOf(0) }
+    var dur by remember(handle) { mutableIntStateOf(0) }
+    var dragging by remember(handle) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(handle) {
+        while (true) {
+            if (dragging == null) pos = handle.positionMs
+            dur = handle.durationMs
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    if (dur <= 0) return
+    val white = androidx.compose.ui.graphics.Color.White
+    val seekLabel = androidx.compose.ui.res.stringResource(com.abrah.nightmare.R.string.clip_cd_seek)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+        Text(clipTime(dragging?.toInt() ?: pos), style = MeasureTextStyle, color = white)
+        Slider(
+            value = (dragging ?: pos.toFloat()).coerceIn(0f, dur.toFloat()),
+            onValueChange = { dragging = it },
+            onValueChangeFinished = {
+                dragging?.let { handle.seekTo(it.toInt()); pos = it.toInt() }
+                dragging = null
+            },
+            valueRange = 0f..dur.toFloat(),
+            colors = SliderDefaults.colors(
+                thumbColor = white,
+                activeTrackColor = white,
+                inactiveTrackColor = white.copy(alpha = 0.35f),
+            ),
+            modifier = Modifier.weight(1f).semantics { contentDescription = seekLabel },
+        )
+        Text(clipTime(dur), style = MeasureTextStyle, color = white)
+    }
+}
+
+/** ⭐ m:ss for the seek bar ([ClipSeekBar]). */
+internal fun clipTime(ms: Int): String {
+    val s = (ms.coerceAtLeast(0) + 500) / 1000
+    return "%d:%02d".format(s / 60, s % 60)
 }
 
 @Composable
@@ -132,6 +195,12 @@ class LoopingClipView(
     }
 
     val positionMs: Int get() = runCatching { player?.currentPosition }.getOrNull() ?: 0
+
+    val durationMs: Int get() = if (prepared) runCatching { player?.duration }.getOrNull()?.coerceAtLeast(0) ?: 0 else 0
+
+    fun seekTo(ms: Int) {
+        if (prepared) runCatching { player?.seekTo(ms) }
+    }
 
     fun play(path: String) {
         if (path == source) return

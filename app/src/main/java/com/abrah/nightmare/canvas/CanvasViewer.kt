@@ -446,6 +446,8 @@ internal fun FullscreenImage(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            // ⭐ A clip's seek bar first, nearest the picture ([com.abrah.nightmare.ui.ClipSeekBar], TG-050); Results the same.
+            if (videoPath != null) com.abrah.nightmare.ui.ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
             // ⚠ The lock goes INSIDE the seed's own container, not in the
             // loose row: a lock icon beside save and delete has no visible subject.
             // ⚠⚠ Shown whenever a SAMPLER is upstream, not only when a seed is

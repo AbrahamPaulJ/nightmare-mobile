@@ -1457,6 +1457,7 @@
     <string name="mb_badge_8steps">8 steps</string>
     <string name="picture_cd_save_frame">Save this frame to the gallery</string>
     <string name="clip_frame_saved">Frame saved to the gallery</string>
+    <string name="clip_cd_seek">Position in the clip</string>
     <string name="clip_frame_failed">This frame could not be saved</string>
     <string name="theme_black">Black (AMOLED)</string>
     <string name="theme_black_note">Dark with true-black backgrounds: saves power on OLED screens</string>

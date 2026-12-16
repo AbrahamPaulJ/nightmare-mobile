@@ -96,8 +96,11 @@ object MusicNode : NodeType {
         else -> MusicImports.nameOf(id)?.removeSuffix(".gguf") ?: id
     }
 
-    /** ⭐ The lengths offered, in seconds: 3 min is the longest measured on the S25 (2 min 26 s, `docs/MUSIC.md` §0b). */
-    val LENGTHS = listOf("10", "30", "60", "120", "180")
+    /**
+     * ⭐ The lengths offered, in seconds: 3 min is the longest measured on the S25 (2 min 26 s, `docs/MUSIC.md` §0b).
+     * 90 and 150 too (TG-050, a tester: "60 s to 120 s is a big gap"); the engine takes any length from 5 to 240 s.
+     */
+    val LENGTHS = listOf("10", "30", "60", "90", "120", "150", "180")
     const val DEFAULT_SECONDS = "30"
 
     override val inputs = listOf(Port("prompt", "PROMPT"))
