@@ -252,6 +252,10 @@ tasks.configureEach {
 tasks.withType<Test>().configureEach {
     maxParallelForks = 3
     forkEvery = 30
+    // ⭐ 2026-12-17, one A/B each on a 55-class run: C1 only (no C2 compile threads, the JVMs live ~60 s and spend it
+    // loading classes) 118 s to 102 s; no bytecode verification (a Robolectric sandbox defines thousands of classes
+    // through its own loader, and each is verified) 102 s to 93 s.
+    jvmArgs("-XX:TieredStopAtLevel=1", "-Xverify:none")
     if (project.hasProperty("testOrder")) testLogging { events("started") }
 }
 
@@ -263,6 +267,7 @@ tasks.withType<Test>().configureEach {
 afterEvaluate {
     val base = tasks.named<Test>("testDebugUnitTest")
     base.configure { filter { excludeTestsMatching("*ResultsFullscreenTest") } }
+
     val isolated = tasks.register<Test>("testResultsFullscreen") {
         val b = base.get()
         testClassesDirs = b.testClassesDirs
