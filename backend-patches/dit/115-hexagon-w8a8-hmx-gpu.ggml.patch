@@ -1,5 +1,5 @@
 diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index 6dbb076..46a9903 100644
+index 5f90cf4..81becca 100644
 --- a/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/src/ggml-hexagon/ggml-hexagon.cpp
 @@ -100,6 +100,23 @@ static int    opt_mm_select = 3; // 3 = HMX -> Tiled -> Flat -> CPU, 2 = Tiled -
@@ -26,7 +26,7 @@ index 6dbb076..46a9903 100644
  // Default PMU events, if profiling with PMU (mode=2) is enabled
  // See https://docs.qualcomm.com/doc/80-N2040-60/topic/pmu-events.html
  //     https://docs.qualcomm.com/doc/80-N2040-61/topic/hvx-pmu-events.html
-@@ -4171,7 +4188,7 @@ static bool ggml_hexagon_flash_attn_is_hmx_eligible(
+@@ -4115,7 +4132,7 @@ static bool ggml_hexagon_flash_attn_is_hmx_eligible(
      const struct ggml_tensor * v,
      const struct ggml_tensor * sinks
  ) {
@@ -35,7 +35,7 @@ index 6dbb076..46a9903 100644
          return false;
      }
  
-@@ -4759,13 +4776,86 @@ static void ggml_hexagon_precompute_hvx_mm_params(
+@@ -4693,13 +4710,86 @@ static void ggml_hexagon_precompute_hvx_mm_params(
      }
  }
  
@@ -123,7 +123,7 @@ index 6dbb076..46a9903 100644
  ) {
      memset(kparams, 0, sizeof(*kparams));
  
-@@ -4792,6 +4882,15 @@ static void ggml_hexagon_precompute_matmul_params_impl(
+@@ -4726,6 +4816,15 @@ static void ggml_hexagon_precompute_matmul_params_impl(
  
      // Check HMX eligibility and try precomputing HMX parameters
      bool hmx_enabled = (sess->n_hmx > 0) && (opt_mm_select >= 3);
@@ -139,7 +139,7 @@ index 6dbb076..46a9903 100644
      if (hmx_enabled && ggml_hexagon_matmul_is_hmx_eligible(src0, src1, dst, ne01_padded, is_matmul_id, is_batched)) {
          if (ggml_hexagon_precompute_hmx_mm_params(sess, src0, src1, dst, wtype, ne00_padded, ne01_padded, ne02, ne11, ne12, ne11_padded, is_matmul_id, is_batched, vtcm_budget, kparams)) {
              goto finalize;
-@@ -4833,7 +4932,7 @@ static void ggml_hexagon_precompute_segmented_matmul_params(
+@@ -4767,7 +4866,7 @@ static void ggml_hexagon_precompute_segmented_matmul_params(
      joined.nb[1] = joined.ne[0] * joined.nb[0];
      joined.nb[2] = joined.ne[1] * joined.nb[1];
      joined.nb[3] = joined.ne[2] * joined.nb[2];
@@ -148,7 +148,7 @@ index 6dbb076..46a9903 100644
  }
  
  static void ggml_hexagon_precompute_fused_matmul_add_params(
-@@ -5064,7 +5163,7 @@ static void ggml_hexagon_precompute_fused_mmnx_params(
+@@ -4998,7 +5097,7 @@ static void ggml_hexagon_precompute_fused_mmnx_params(
      const size_t vtcm_budget = sess->vtcm_size;
      const bool is_batched = (ne02 * ne03 > 1 || ne12 * ne13 > 1);
  
@@ -157,7 +157,7 @@ index 6dbb076..46a9903 100644
      if (hmx_enabled && ggml_hexagon_matmul_is_hmx_eligible(src0, src1, nullptr, ne01_padded, false, is_batched)) {
          if (ggml_hexagon_precompute_hmx_mm_params(sess, src0, src1, nullptr, wtype, ne00_padded, ne01_padded, ne02, ne11, ne12, ne11_padded, false, is_batched, vtcm_budget, kparams)) {
              kparams->n_weights = n_weights;
-@@ -5183,7 +5282,8 @@ static bool ggml_hexagon_supported_mul_mat(const struct ggml_hexagon_session * s
+@@ -5117,7 +5216,8 @@ static bool ggml_hexagon_supported_mul_mat(const struct ggml_hexagon_session * s
          case GGML_TYPE_IQ4_NL:
          case GGML_TYPE_MXFP4:
          case GGML_TYPE_F8_E4M3:
@@ -167,7 +167,7 @@ index 6dbb076..46a9903 100644
                  return false;
              }
              if (src0->ne[0] % 32) {
-@@ -5230,6 +5330,9 @@ static bool ggml_hexagon_supported_mul_mat(const struct ggml_hexagon_session * s
+@@ -5164,6 +5264,9 @@ static bool ggml_hexagon_supported_mul_mat(const struct ggml_hexagon_session * s
      if (src0->type == GGML_TYPE_F8_E4M3 && kparams.n_hmx == 0) {
          return false;
      }
@@ -177,7 +177,7 @@ index 6dbb076..46a9903 100644
      if ((size_t)kparams.vtcm_size > sess->vtcm_size) {
          HEX_VERBOSE("ggml-hex: %s supported MUL_MAT VTCM size needed (%d) > budget (%zu)\n", sess->c_name(), kparams.vtcm_size, sess->vtcm_size);
          return false;
-@@ -5272,7 +5375,7 @@ static bool ggml_hexagon_supported_mul_mat_segmented(const struct ggml_hexagon_s
+@@ -5206,7 +5309,7 @@ static bool ggml_hexagon_supported_mul_mat_segmented(const struct ggml_hexagon_s
  
      struct htp_mm_kernel_params kparams;
      ggml_hexagon_precompute_segmented_matmul_params(sess, src0, src1, src2, dst, &kparams);
@@ -186,7 +186,7 @@ index 6dbb076..46a9903 100644
  }
  
  static bool ggml_hexagon_supported_mul_mat_id(const struct ggml_hexagon_session * sess, const struct ggml_tensor * op) {
-@@ -5948,7 +6051,7 @@ static bool ggml_hexagon_supported_conv2d(const struct ggml_hexagon_session * se
+@@ -5882,7 +5985,7 @@ static bool ggml_hexagon_supported_conv2d(const struct ggml_hexagon_session * se
      const struct ggml_tensor * src = op->src[1];
      const struct ggml_tensor * bias = op->src[2];
      const struct ggml_tensor * residual = op->src[3];
@@ -195,7 +195,7 @@ index 6dbb076..46a9903 100644
          (src->type != GGML_TYPE_F32 && src->type != GGML_TYPE_F16) ||
          (op->type != GGML_TYPE_F32 && op->type != GGML_TYPE_F16) ||
          (src->type == GGML_TYPE_F16 && op->type != GGML_TYPE_F16)) {
-@@ -6016,7 +6119,7 @@ static bool ggml_hexagon_supported_conv3d_causal(
+@@ -5950,7 +6053,7 @@ static bool ggml_hexagon_supported_conv3d_causal(
      const struct ggml_tensor * weight = op->src[0];
      const struct ggml_tensor * src = op->src[1];
      const struct ggml_tensor * bias = op->src[2];
@@ -204,7 +204,7 @@ index 6dbb076..46a9903 100644
          (src->type != GGML_TYPE_F32 && src->type != GGML_TYPE_F16) ||
          (op->type != GGML_TYPE_F32 && op->type != GGML_TYPE_F16) ||
          (src->type == GGML_TYPE_F16 && op->type != GGML_TYPE_F16) ||
-@@ -6399,7 +6502,7 @@ static const ggml_tensor * ggml_hexagon_unwrap_empty(const ggml_tensor * tensor)
+@@ -6333,7 +6436,7 @@ static const ggml_tensor * ggml_hexagon_unwrap_empty(const ggml_tensor * tensor)
  }
  
  static bool mm_is_hmx_eligible(const ggml_tensor * t) {
@@ -213,7 +213,7 @@ index 6dbb076..46a9903 100644
  
      const ggml_tensor * src0 = t->src[0];
      const ggml_tensor * src1 = t->src[1];
-@@ -6449,6 +6552,8 @@ static bool is_mergeable_mul_mat(const ggml_tensor * t) {
+@@ -6383,6 +6486,8 @@ static bool is_mergeable_mul_mat(const ggml_tensor * t) {
      const ggml_tensor * src1 = t->src[1];
      if (src1->type != GGML_TYPE_F32) return false;
      if (src0->ne[2] != 1 || src0->ne[3] != 1) return false;
@@ -222,7 +222,7 @@ index 6dbb076..46a9903 100644
  
      if (mm_is_hmx_eligible(t)) {
          return ggml_hexagon_is_hmx_weight_type(ggml_hexagon_hmx_weight_storage_type(src0->type));
-@@ -7201,28 +7306,31 @@ bool ggml_backend_is_hexagon(ggml_backend_t backend) {
+@@ -7135,28 +7240,31 @@ bool ggml_backend_is_hexagon(ggml_backend_t backend) {
  // bytes. One line says whether HMX computes on this chip. Why: an 8s Gen 4's Test the NPU found every HMX op wrong
  // (the seed's noise decoded, as if HMX returned zeros), and nothing here checks it: HMX power-on failing aborts the
  // session, but `HAP_compute_res_hmx_lock`'s return is ignored on the DSP. `NM_HMX_SELFTEST=0` skips it.
@@ -270,7 +270,7 @@ index 6dbb076..46a9903 100644
      ggml_tensor *    x  = ggml_new_tensor_2d(ca, GGML_TYPE_F32, K, N);
      ggml_tensor *    y  = ggml_mul_mat(ca, w, x);  // [M, N]
      ggml_cgraph *    gf = ggml_new_graph(ca);
-@@ -7232,7 +7340,7 @@ static void ggml_hexagon_hmx_selftest(ggml_backend_t backend, ggml_backend_dev_t
+@@ -7166,7 +7274,7 @@ static void ggml_hexagon_hmx_selftest(ggml_backend_t backend, ggml_backend_dev_t
      ggml_backend_buffer_t      bw   = ggml_backend_alloc_ctx_tensors_from_buft(cw, buft);
      ggml_backend_buffer_t      ba   = bw ? ggml_backend_alloc_ctx_tensors_from_buft(ca, buft) : nullptr;
      if (!bw || !ba) {
@@ -279,7 +279,7 @@ index 6dbb076..46a9903 100644
      } else {
          ggml_backend_buffer_set_usage(bw, GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
  
-@@ -7244,19 +7352,26 @@ static void ggml_hexagon_hmx_selftest(ggml_backend_t backend, ggml_backend_dev_t
+@@ -7178,19 +7286,26 @@ static void ggml_hexagon_hmx_selftest(ggml_backend_t backend, ggml_backend_dev_t
          };
          for (auto & v : wf) { v = rnd(); }
          for (auto & v : xf) { v = rnd(); }
@@ -310,7 +310,7 @@ index 6dbb076..46a9903 100644
          double err2 = 0.0, ref2 = 0.0, out2 = 0.0, maxerr = 0.0;
          for (int64_t n = 0; n < N; n++) {
              for (int64_t m = 0; m < M; m++) {
-@@ -7271,19 +7386,73 @@ static void ggml_hexagon_hmx_selftest(ggml_backend_t backend, ggml_backend_dev_t
+@@ -7205,19 +7320,73 @@ static void ggml_hexagon_hmx_selftest(ggml_backend_t backend, ggml_backend_dev_t
                  maxerr = std::max(maxerr, std::fabs(out - ref));
              }
          }
@@ -392,8 +392,8 @@ index 6dbb076..46a9903 100644
  }
  
  static ggml_backend_t ggml_backend_hexagon_device_init(ggml_backend_dev_t dev, const char * params) {
-@@ -8110,6 +8279,17 @@ static void ggml_hexagon_init(ggml_backend_reg * reg) {
-     }
+@@ -8039,6 +8208,17 @@ static void ggml_hexagon_init(ggml_backend_reg * reg) {
+     opt_vmem      = str_vmem     ? strtoul(str_vmem, NULL, 0) * MiB       : opt_vmem;
      opt_hostbuf   = str_hostbuf  ? atoi(str_hostbuf) != 0                 : opt_hostbuf;
  
 +    // nightmare dit/115
