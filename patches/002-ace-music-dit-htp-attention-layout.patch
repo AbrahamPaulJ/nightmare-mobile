@@ -1,0 +1,65 @@
+diff --git a/src/models/ace_music/hybrid_stack.cpp b/src/models/ace_music/hybrid_stack.cpp
+index 40c949d..705fa28 100644
+--- a/src/models/ace_music/hybrid_stack.cpp
++++ b/src/models/ace_music/hybrid_stack.cpp
+@@ -11,6 +11,7 @@
+ #include "engine/framework/modules/structural_modules.h"
+ #include "engine/framework/modules/weight_binding.h"
+ 
++#include <cstring>
+ #include <optional>
+ #include <stdexcept>
+ 
+@@ -39,6 +40,9 @@ class HybridStack::Impl {
+ public:
+     modules::Qwen35DecoderConfig config;
+     StackKind kind;
++    // Downstream patch 002: the DiT on ggml-hexagon gets the layouts its kernels accept (contiguous RoPE
++    // input, F16 K/V for flash attention), so attention stays on the HTP under a CPU-fallback scheduler.
++    bool htp_layout = false;
+     core::BackendWeightStore store;
+     modules::GatedDeltaNetModule delta_net;
+     modules::GatedFeedForwardModule feed_forward;
+@@ -50,6 +54,8 @@ public:
+          modules::Qwen35DecoderConfig c, const std::string & prefix,
+          const std::string & norm_name, StackKind k, assets::TensorStorageType storage)
+         : config(std::move(c)), kind(k),
++          htp_layout(k == StackKind::Diffusion && execution.backend() != nullptr &&
++                     std::strncmp(ggml_backend_name(execution.backend()), "HTP", 3) == 0),
+           store(execution.backend(), execution.backend_type(), "ace_music." + prefix + ".weights", 8 * 1024 * 1024),
+           delta_net({config.hidden_size, config.linear_key_head_dim, config.linear_num_key_heads,
+                      config.linear_value_head_dim, config.linear_num_value_heads,
+@@ -135,6 +141,8 @@ public:
+     TensorValue rope(core::ModuleBuildContext & ctx, const TensorValue & x, const TensorValue & positions) {
+         const auto dimensions = static_cast<int64_t>(config.head_dim * config.partial_rotary_factor);
+         auto rotated = modules::SliceModule({3, 0, dimensions}).build(ctx, x);
++        if (htp_layout)  // ggml-hexagon's ROPE takes contiguous input only; the slice is a strided view
++            rotated = core::wrap_tensor(ggml_cont(ctx.ggml, rotated.tensor), rotated.shape, rotated.type);
+         rotated = modules::RoPEModule({dimensions, GGML_ROPE_TYPE_NEOX, config.rope_theta}).build(ctx, rotated, positions);
+         const auto remaining = modules::SliceModule({3, dimensions, config.head_dim - dimensions}).build(ctx, x);
+         return modules::ConcatModule({3}).build(ctx, rotated, remaining);
+@@ -157,10 +165,23 @@ public:
+         std::optional<TensorValue> attention_mask;
+         if (mask.valid())
+             attention_mask = mask;
++        auto key_heads = transpose(key), value_heads = transpose(value);
++        if (htp_layout) {
++            // ggml-hexagon's FLASH_ATTN_EXT takes F16 K, V and mask only.
++            const auto to_f16 = [&](const TensorValue & x) {
++                return core::wrap_tensor(ggml_cast(ctx.ggml, ggml_cont(ctx.ggml, x.tensor), GGML_TYPE_F16), x.shape,
++                                         GGML_TYPE_F16);
++            };
++            key_heads = to_f16(key_heads);
++            value_heads = to_f16(value_heads);
++            if (attention_mask && attention_mask->type != GGML_TYPE_F16)
++                attention_mask = core::wrap_tensor(ggml_cast(ctx.ggml, ggml_cont(ctx.ggml, attention_mask->tensor),
++                                                             GGML_TYPE_F16), attention_mask->shape, GGML_TYPE_F16);
++        }
+         return modules::GroupedQueryAttentionModule({query.shape.dims[3],
+             modules::GroupedQueryAttentionLowering::FlashGroupedViewKV, GGML_PREC_F32,
+             causal ? modules::AttentionCausality::Causal : modules::AttentionCausality::NonCausal})
+-            .build(ctx, query, transpose(key), transpose(value), attention_mask);
++            .build(ctx, query, key_heads, value_heads, attention_mask);
+     }
+ 
+     // As in upstream dit_tower._gdn_with_query, recover just the pre-L2 query

@@ -14,3 +14,6 @@ ACE Music V1 Flash Community License (https://acemusic.ai).
   evaluation. Every placement is logged as an `[ace_music.placement]` line. On Hexagon the fallback needs
   `GGML_HEXAGON_HOSTBUF=0`. Example:
   `--session-option 'exec_plan={"lm":{"backend":"cpu"},"text_encoder":{"backend":"cpu"},"dit":{"params":{"cpu_fallback":true}},"decoder":{"backend":"cpu"}}'`
+- `002-ace-music-dit-htp-attention-layout.patch`: when the DiT runs on an HTP device, its RoPE input is made
+  contiguous and flash attention gets F16 K, V (and mask), the layouts ggml-hexagon's kernels accept, so attention no
+  longer falls back to the CPU. No effect on any other backend or module.
