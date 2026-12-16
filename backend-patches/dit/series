@@ -1,7 +1,8 @@
-# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-i8hmx115, ABI 111)
+# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-moss116, ABI 111)
 # is xororz/local-dream v3.0.0-alpha.4 with these patches applied in this order by
-# .github/workflows/dit-engine.yml (CI run 49223728850, hexagon_tag v0.7, NDK 29.0.14206865,
-# skels "v69 v73 v75"). Pass them as the workflow's `patch` input:
+# .github/workflows/dit-engine.yml (CI run 49908831639, hexagon_tag v0.7, NDK 29.0.14206865, no extra skels:
+# dit/116 is sd.cpp only; the skels are from CI 49223728850, the list without 116, skels "v69 v73 v75").
+# Pass them as the workflow's `patch` input:
 #
 #   gh workflow run dit-engine.yml -f local_dream_ref=v3.0.0-alpha.4 -f skels="v69 v73 v75" \
 #     -f patch="$(grep -v '^#' backend-patches/dit/series | tr '\n' ' ')"
@@ -10,8 +11,8 @@
 # is the older one built with hexagon_tag v0.8 (Hexagon SDK 6.7), without dit/115, so the app never asks v85 for INT8.
 # tools/fetch_prebuilt_assets.sh still names v1.6.358's skels (before dit/115) until the next GitHub release.
 # Patches named spike-* are diagnostics and never shipped.
-# The GPU engines are built from branch dit-115-gpu with their own list (dit/067, 080, 081, 085, 099) + 109-114 +
-# 115-hexagon-w8a8-hmx-gpu.ggml.patch (the same change; one hunk's context differs, that list has no 098 or 105).
+# The GPU engines are built from branch dit-116-gpu with their own list (dit/067, 080, 081, 085, 099) + 109-114 +
+# 115-hexagon-w8a8-hmx-gpu.ggml.patch (the same change; one hunk's context differs, that list has no 098 or 105) + 116.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -102,3 +103,4 @@ backend-patches/dit/112-anima-npu-vae.sdcpp.patch
 backend-patches/dit/113-npu-decoder-flat-fallback.sdcpp.patch
 backend-patches/dit/114-guidance-env.patch
 backend-patches/dit/115-hexagon-w8a8-hmx.ggml.patch
+backend-patches/dit/116-moss-extern-progress.sdcpp.patch
