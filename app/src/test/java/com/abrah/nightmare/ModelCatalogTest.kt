@@ -545,13 +545,13 @@ class ModelCatalogTest {
         assertTrue(zimage.buildFor(v73)!!.files.any { it.name == "dit.gguf" })
         // ⭐ Klein 4B's Q4_0 since 1.6.257: a tester's Q4_0 import rendered on a real 8s Gen 4 (Saved #7439).
         assertEquals("flux-2-klein-4b-Q4_0.gguf", ModelCatalog.byId("flux2_klein_4b")!!.buildFor(v73)!!.files.first { it.name == "dit.gguf" }.url.substringAfterLast('/'))
-        for (id in listOf("flux2_klein_9b", "anima_turbo_1_1", "iris_3b_turbo")) {
+        for (id in listOf("flux2_klein_9b", "anima_turbo_1_1", "anima_turbo_1_2b", "iris_3b_turbo")) {
             assertTrue("$id on v73", ModelCatalog.byId(id)!!.buildFor(v73) != null)
         }
         // ⭐ v69 (8 Gen 1), alpha: only what rendered right on the S25 forced to the v69 skel (`docs/DEVICES.md` §3c).
         val v69 = caps(69, 8, sixteen)
         val onV69 = ModelCatalog.all.filter { it.isDit && it.buildFor(v69) != null }.map { it.id }.toSet()
-        assertEquals(setOf("anima_turbo_1_1", "anima_29b_preview"), onV69)
+        assertEquals(setOf("anima_turbo_1_1", "anima_turbo_1_2b", "anima_29b_preview"), onV69)
         // ⚠ Not run right at v73: they keep the v75 floor.
         for (id in listOf("qwen_image_2_1", "qwen_image_2_1_turbo", "krea2_turbo", "wan22_ti2v_turbo")) {
             assertEquals("$id must not open on v73", null, ModelCatalog.byId(id)!!.buildFor(v73))
@@ -805,5 +805,27 @@ class ModelCatalogTest {
         assertTrue(dmd.all { it.scheduler == "lcm" && it.steps == 8 && it.cfg == 1.0 })
         // ⚠ The control: ours are not community.
         assertTrue(ModelCatalog.sdxlSwapModels.none { it.community })
+    }
+
+    /**
+     * ⭐ Anima Turbo 1.2b sits beside 1.1 (the user, 2026-12-17): the same graph, so the same converted size, steps, CFG,
+     * encoder, VAE and tokenizer; only the DiT source differs, and it is the official 1.2b file.
+     */
+    @Test
+    fun animaTurbo12bIsTheSiblingOfAnimaTurbo11() {
+        val a = ModelCatalog.byId("anima_turbo_1_1")!!
+        val b = ModelCatalog.byId("anima_turbo_1_2b")!!
+        assertEquals("Anima Turbo 1.2b", b.label)
+        assertEquals(a.family, b.family)
+        assertEquals(a.steps, b.steps)
+        assertEquals(a.cfg, b.cfg, 0.0)
+        assertEquals(a.best!!.minArch, b.best!!.minArch)
+        assertEquals(a.best!!.bytes, b.best!!.bytes)
+        val dit = b.files.first { it.name == "dit.gguf" }
+        assertTrue(dit.url.endsWith("/split_files/diffusion_models/anima-turbo-v1.2b.safetensors"))
+        assertEquals(a.files.first { it.name == "dit.gguf" }.sourceBytes, dit.sourceBytes)
+        assertNotNull(dit.convert)
+        assertEquals(a.files.filter { it.name != "dit.gguf" }, b.files.filter { it.name != "dit.gguf" })
+        assertTrue("1.1 stays", ModelCatalog.all.indexOf(a) < ModelCatalog.all.indexOf(b))
     }
 }

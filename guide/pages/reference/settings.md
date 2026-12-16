@@ -209,7 +209,7 @@ Any run that takes longer than 10 seconds also shows a progress bar in the notif
 
 ### NPU for Anima and MOSS (HexAnima kernels)
 
-Only on the 8 Gen 1 and 8+ Gen 1, and on by default. Our own NPU engine hangs there, so Anima (Turbo 1.1, 2.9B,
+Only on the 8 Gen 1 and 8+ Gen 1, and on by default. Our own NPU engine hangs there, so Anima (Turbo 1.1, Turbo 1.2b, 2.9B,
 imports, with LoRAs) and MOSS-Image SFT run on the NPU through [HexAnima](https://github.com/ayanoby/hexanima)'s
 own kernels instead, a 40 MB download the first time (MOSS adds its 89 MB decoder). Pictures are decoded on the NPU too,
 HexAnima's way, with the CPU as the fallback. Each model is converted once on the phone: Anima in about 20 seconds; MOSS

@@ -34,6 +34,7 @@ class HexAnimaTest {
         val klein = ModelCatalog.all.first { it.family == Family.FLUX2 }
         for (soc in listOf("SM8450", "SM8475")) {
             assertTrue(soc, HexAnima.wants(anima, caps(soc, 69)))
+            assertTrue("1.2b takes the route like 1.1: $soc", HexAnima.wants(ModelCatalog.byId("anima_turbo_1_2b"), caps(soc, 69)))
             assertTrue(soc, HexAnima.wants(moss, caps(soc, 69)))
             assertFalse("the 4-step pack is not made: $soc", HexAnima.wants(moss4, caps(soc, 69)))
             assertFalse("other DiT families stay on the GPU or CPU: $soc", HexAnima.wants(klein, caps(soc, 69)))

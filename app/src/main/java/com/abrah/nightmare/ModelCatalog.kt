@@ -1691,6 +1691,30 @@ object ModelCatalog {
                 RemoteFile(HF + "Qwen/Qwen3-0.6B-Base/resolve/main/tokenizer.json", "tokenizer.json", 7_031_645L),
             ),
         ),
+        // ⭐⭐ Anima Turbo 1.2b (circlestone's newer official turbo, the user's call 2026-12-17: ADDED beside 1.1, which
+        // stays). The same graph as 1.1: all 685 tensors agree in name, dtype and shape (checked off both headers), so it
+        // converts to the same [AnimaGguf.TURBO_11_BYTES] and shares 1.1's encoder, VAE, tokenizer, sizes, steps (10) and
+        // CFG 1 (the card: "CFG 1 and 8-12 steps", no 1.2 line). The BF16 source is 4,182,230,656 B, sha256
+        // 15e47432107d9786008f9f0e0825b84db65f5b1a83f9cb6bdae08bd612abc25e (HF lfs oid, HEAD-checked 2026-12-17).
+        // Measured on the S25 (an import of this file): 1024², 10 steps 46 s (1.1: 42 s), fuller scenes and better prompt
+        // following than 1.1. Every gate, route and test that names 1.1 holds for it: the 8 Gen 1 HexAnima route reads the
+        // family ([HexAnima.wants]), not the id. ⚠ Listed after 1.1, which stays the import donor ([CustomModels.DitVariant]).
+        dit(
+            "anima_turbo_1_2b", "Anima Turbo 1.2b", Family.ANIMA_DIT, KREA2, steps = 10,
+            prompt = "",
+            minArch = DIT_V69_MIN_ARCH,
+            ownDitParts = true,
+            files = listOf(
+                RemoteFile(
+                    HF + "circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-turbo-v1.2b.safetensors",
+                    "dit.gguf", AnimaGguf.TURBO_11_BYTES,
+                    sourceBytes = 4_182_230_656L, convert = AnimaGguf.converter,
+                ),
+                RemoteFile(HF + "mradermacher/Qwen3-0.6B-Base-GGUF/resolve/main/Qwen3-0.6B-Base.Q8_0.gguf", "llm.gguf", 639_447_232L),
+                RemoteFile(HF + "circlestone-labs/Anima/resolve/main/split_files/vae/qwen_image_vae.safetensors", "vae.safetensors", 253_806_246L),
+                RemoteFile(HF + "Qwen/Qwen3-0.6B-Base/resolve/main/tokenizer.json", "tokenizer.json", 7_031_645L),
+            ),
+        ),
         // ⭐ Anima 2.9B preview (Gazingstars123, CircleStone non-commercial; `docs/ANIMA-GGML.md` §4): Anima's 28 blocks
         // deepened to 40, the same engine path unchanged (it reads the depth from the weights). A BASE model: 28 steps
         // at CFG 4, its card's floor (28-50, 3.5-5). Converted on the phone like Turbo ([AnimaGguf], its RoPE tables

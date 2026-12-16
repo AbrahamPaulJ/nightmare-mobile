@@ -58,6 +58,8 @@ class NoHmxChipTest {
             assertTrue(soc, v69(soc).ditNoHmx)
             assertTrue(soc, ModelCatalog.byId("anima_turbo_1_1")!!.noHmxOn(v69(soc)))
             assertFalse(soc, ModelCatalog.byId("anima_turbo_1_1")!!.npuTestOn(v69(soc)))
+            assertTrue(soc, ModelCatalog.byId("anima_turbo_1_2b")!!.noHmxOn(v69(soc)))
+            assertFalse(soc, ModelCatalog.byId("anima_turbo_1_2b")!!.npuTestOn(v69(soc)))
             assertTrue(soc, ModelCatalog.byId("iris_3b_turbo")!!.chipBlocked(v69(soc)))
         }
     }
