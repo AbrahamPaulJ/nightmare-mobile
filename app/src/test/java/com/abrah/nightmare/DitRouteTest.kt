@@ -126,6 +126,20 @@ class DitRouteTest {
         assertEquals("route: CPU (Run on: CPU)", BackendProcess.routeLine(gguf, gpuRoute = false, s25))
     }
 
+    /** ⭐ The INT8 HMX choice is bound at launch but is not in the ContextKey: a changed one makes the running backend stale. */
+    @Test
+    fun aChangedInt8HmxChoiceMakesTheRunningBackendStale() {
+        val gguf = import(CustomModels.DIT_GGUF)
+        assertTrue(gguf.i8HmxOn(s8g4))
+        assertFalse("launched on INT8, still wanted", BackendProcess.i8HmxStale(true, gguf, s8g4))
+        Prefs.setLowRam(ctx, Prefs.KEY_DIT_INT8_HMX, false)
+        assertTrue("switched off after the launch: relaunch", BackendProcess.i8HmxStale(true, gguf, s8g4))
+        assertFalse("launched with it off, still off", BackendProcess.i8HmxStale(false, gguf, s8g4))
+        Prefs.setLowRam(ctx, Prefs.KEY_DIT_INT8_HMX, true)
+        assertTrue("switched on after an HMX-off launch: relaunch", BackendProcess.i8HmxStale(false, gguf, s8g4))
+        assertFalse("the S25 never uses it", BackendProcess.i8HmxStale(false, gguf, s25))
+    }
+
     /** ⭐ The GPU route's free-RAM gate (GitHub #105's rule): Klein 9B's 4.5 GB + the 2 GB floor; unmeasured, no gate. */
     @Test
     fun theGpuGateIsTheFootprintPlusTheFloor() {

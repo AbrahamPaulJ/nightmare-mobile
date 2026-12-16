@@ -1534,6 +1534,18 @@ object BackendProcess {
     private var launchedI8Hmx = false
 
     /**
+     * ⭐ Pure: the running DiT backend was launched on a different INT8 HMX route than [spec] would get now ([hmxEnv]),
+     * because [Prefs.ditInt8Hmx] changed (Settings, `spillfill dit_int8_hmx`) or a self-test taught [DeviceProbe.hmxI8Bad].
+     * The preference is not in [ContextKey] (it is not a graph property), so [HarnessOps.ensureBackend] asks this too.
+     */
+    internal fun i8HmxStale(launched: Boolean, spec: ModelSpec?, caps: DeviceProbe.Caps): Boolean =
+        launched != (spec?.i8HmxOn(caps) == true)
+
+    /** [i8HmxStale] against the running process, with the caps as a launch reads them. */
+    fun i8HmxStale(context: Context, spec: ModelSpec?): Boolean =
+        spec != null && spec.isDit && i8HmxStale(launchedI8Hmx, spec, hmxCaps(context, DeviceProbe.caps()))
+
+    /**
      * ⚠ Pure: an INT8 launch whose fp16 self-test RAN (any verdict but "skipped") was served by an engine without
      * `dit/115`, which ignores the INT8 switches and runs fp16 HMX: as bad as a failed int8 test. Cannot happen with the
      * pinned engine ([DitEngine]); kept so a wrong engine costs one relaunch, not a wrong picture on every run.

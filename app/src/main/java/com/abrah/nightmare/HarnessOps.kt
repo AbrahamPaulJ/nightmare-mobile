@@ -3040,7 +3040,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // not start -- a leftover from a previous process, or one launched
             // by hand during development. It cannot be verified, so it is
             // replaced rather than trusted.
-            if (have == target) return true
+            // ⭐ The INT8 HMX choice is bound at launch but is not in the key: a changed one relaunches too.
+            val i8Stale = have == target && BackendProcess.i8HmxStale(ctx, ModelCatalog.byId(target.model))
+            if (have == target && !i8Stale) return true
+            if (i8Stale) say("the INT8 HMX setting changed since this backend launched. Relaunching") else
             say(
                 if (have == null) "the running backend was not started by this app. Relaunching"
                 else "the backend is serving $have but this graph needs $target. Relaunching"

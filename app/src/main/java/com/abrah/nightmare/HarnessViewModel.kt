@@ -350,7 +350,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ Spectrum is a launch variable of the Anima DiT ([BackendProcess.ditSpeedEnv]).
             Prefs.KEY_DIT_SPECTRUM -> { s -> s.family in BackendProcess.SPECTRUM_FAMILIES }
             // ⭐ The GPU route ([DitGpu]) changes the engine variant, the build and the launch env of every DiT.
-            Prefs.KEY_DIT_GPU, Prefs.KEY_DIT_TAESD, Prefs.KEY_V69_NPU -> { s -> s.isDit }
+            Prefs.KEY_DIT_GPU, Prefs.KEY_DIT_TAESD, Prefs.KEY_V69_NPU, Prefs.KEY_DIT_INT8_HMX -> { s -> s.isDit }
             else -> { _ -> false }
         }
         if (key == Prefs.KEY_DIT_GPU || key == Prefs.KEY_V69_NPU) {
