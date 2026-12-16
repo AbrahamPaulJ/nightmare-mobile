@@ -913,6 +913,13 @@ object Ops {
                     put("tile_size", tileSize)
                 }
                 scheduler?.let { put("scheduler", it) }
+                // ⭐ TG-046: the picture forming, every step ([Prefs.ditLivePreview]). The engine's cheap projection
+                // (`PREVIEW_PROJ`, no VAE decode, `dit/017`), JPEG over the same SSE stream as the step count.
+                if (Prefs.ditLivePreview) {
+                    put("show_diffusion_process", true)
+                    put("show_diffusion_stride", 1)
+                    put("preview_format", "jpeg")
+                }
                 // ⭐ kohya-named LoRAs renamed for the RUNNING model, whoever sends them: the node, `dit_lora`, the API
                 // ([LoraKohya], Saved #8838). A file already renamed costs one header read.
                 if (loras.isNotEmpty()) BackendProcess.launchedDitFile()?.let { dit ->
@@ -950,18 +957,30 @@ object Ops {
 
         var complete: JSONObject? = null
         var streamError: String? = null
+        var previewFrames = 0
+        var previewBytes = 0L
         val r = Backend.postSse("/generate?stream=1", body, readTimeoutMs = Backend.DIT_SSE_READ_TIMEOUT_MS) { ev ->
             val j = try { JSONObject(ev.data) } catch (e: Exception) { null }
             when (j?.optString("type")) {
-                "progress" -> onProgress(
-                    Progress(j.optInt("step"), j.optInt("total_steps"), ev.atMs, null, null)
-                )
+                "progress" -> {
+                    // ⚠ A frame without a picture is normal (the first steps, a failed preview decode): no picture this step.
+                    val b64 = j.optString("image")
+                    val bytes = if (b64.isNullOrEmpty()) null else runCatching {
+                        android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                    }.getOrNull()
+                    if (bytes != null) { previewFrames++; previewBytes += bytes.size }
+                    onProgress(
+                        Progress(j.optInt("step"), j.optInt("total_steps"), ev.atMs, bytes, j.optString("format").ifEmpty { null })
+                    )
+                }
                 "complete" -> complete = j
                 "error" -> streamError = j.optString("message")
                 else -> streamError = streamError
                     ?: "unrecognised frame \"${ev.name}\": ${ev.data.take(120)}"
             }
         }
+        // ⭐ TG-046: what the picture forming cost on the wire (a run log reader sees whether this family sends any).
+        if (previewFrames > 0) android.util.Log.i("Backend", "generate: $previewFrames preview frames, ${previewBytes / 1024} KB")
         if (r.code != 200) return Result.Err(r.code, r.body)
         streamError?.let { return Result.Err(200, it) }
         val j = complete ?: return Result.Err(200, "stream ended with no complete event")

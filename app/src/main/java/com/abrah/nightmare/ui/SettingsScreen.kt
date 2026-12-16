@@ -660,6 +660,8 @@ fun SettingsScreen(
                         lowRam.pngInfo, { onLowRam(Prefs.KEY_PNG_INFO, it) },
                     )
                 }
+                // ⭐ TG-046: the picture forming on the Output while a DiT model renders ([Prefs.ditLivePreview]).
+                LivePreviewCard()
                 // ⭐ What goes out with a shared picture (the user, 2026-11-14): the credit strip (on by default, a name
                 // optional) and its Info as the message text (off by default).
                 StudioCard {
@@ -1321,4 +1323,20 @@ private fun ShareNameField(name: String, onSave: (String) -> Unit) {
             .fillMaxWidth()
             .onFocusChanged { if (!it.isFocused && text != name) onSave(text) },
     )
+}
+
+/** ⭐ TG-046: show the picture forming while a DiT model renders ([Prefs.ditLivePreview]), on by default. */
+@Composable
+private fun LivePreviewCard() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var on by remember { mutableStateOf(Prefs.ditLivePreview) }
+    StudioCard {
+        SectionHeading(stringResource(R.string.live_preview_title), stringResource(R.string.live_preview_note))
+        SwitchRow(
+            label = stringResource(R.string.live_preview_label),
+            hint = stringResource(R.string.live_preview_hint),
+            checked = on,
+            onChange = { v -> on = v; Prefs.setDitLivePreview(ctx, v) },
+        )
+    }
 }

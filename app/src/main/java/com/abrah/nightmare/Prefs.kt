@@ -70,6 +70,8 @@ object Prefs {
         civitaiKey = loadCivitaiKey(context)
         matureContent = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .getBoolean(KEY_MATURE, false)
+        ditLivePreview = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getBoolean(KEY_DIT_LIVE_PREVIEW, true)
         contentFilter = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .getBoolean(KEY_CONTENT_FILTER, false)
         val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -215,6 +217,7 @@ object Prefs {
     private const val KEY_CIVITAI_KEY = "civitai_api_key"
     private const val KEY_CIVITAI_SEALED = "civitai_api_key_sealed"
     private const val KEY_MATURE = "civitai_mature"
+    private const val KEY_DIT_LIVE_PREVIEW = "dit_live_preview"
     private const val KEY_CONTENT_FILTER = "content_filter"
 
     /**
@@ -262,6 +265,19 @@ object Prefs {
      */
     @Volatile var matureContent: Boolean = false
         private set
+
+    /**
+     * ⭐ TG-046 (the user, 2026-12-17): a DiT sampler shows its picture forming, every step, on its node (the engine's
+     * cheap latent projection, `PREVIEW_PROJ`). ON by default; Settings turns it off.
+     */
+    @Volatile var ditLivePreview: Boolean = true
+        private set
+
+    fun setDitLivePreview(context: Context, value: Boolean) {
+        ditLivePreview = value
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean(KEY_DIT_LIVE_PREVIEW, value).apply()
+    }
 
     fun setMatureContent(context: Context, value: Boolean) {
         matureContent = value

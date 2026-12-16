@@ -884,6 +884,8 @@ class Executor(
          * after the video that followed it).
          */
         onValue: (nodeId: String, value: Value) -> Unit = { _, _ -> },
+        /** ⭐ TG-046: a node's picture forming ([Ops.Progress.preview], JPEG or PNG bytes), as it arrives. */
+        onPreview: (nodeId: String, bytes: ByteArray) -> Unit = { _, _ -> },
     ): GraphRun {
         val t0 = wallNanos()
         fun sinceMs() = (wallNanos() - t0) / 1_000_000
@@ -1145,7 +1147,10 @@ class Executor(
                     fun back(f: () -> Unit) { if (fromMain) relay.launch { f() } else f() }
                     val ctx = NodeCtx(
                         host, images, android,
-                        onProgress = { p -> back { onPhase(node.id, p.phase); onProgress(node.id, p.step, p.total) } },
+                        onProgress = { p ->
+                            back { onPhase(node.id, p.phase); onProgress(node.id, p.step, p.total) }
+                            p.preview?.let { b -> back { onPreview(node.id, b) } }
+                        },
                         say = { line -> back { onLog(node.id, line) } },
                         warn = { line -> back { onLog(node.id, line); onWarn(node.id, line) } },
                         wanted = wanted,

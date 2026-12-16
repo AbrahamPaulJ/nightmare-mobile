@@ -590,6 +590,10 @@
     <string name="results_tri_yes">Yes</string>
     <string name="results_tri_no">No</string>
     <string name="results_filter_none">None</string>
+    <string name="live_preview_title">Picture forming</string>
+    <string name="live_preview_note">Watch the picture take shape while a DiT model (Anima, MOSS, FLUX.2, Z-Image and others) renders, so a bad start can be stopped early.</string>
+    <string name="live_preview_label">Show the picture forming</string>
+    <string name="live_preview_hint">A rough preview on the Output node at every step. Measured: renders take the same time with it on or off, and the finished picture is identical.</string>
     <string name="png_info_title">Saved pictures</string>
     <string name="png_info_note">What a picture carries when it leaves the app.</string>
     <string name="png_info">Write how it was made into the picture</string>

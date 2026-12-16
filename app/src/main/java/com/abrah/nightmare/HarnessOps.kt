@@ -334,6 +334,11 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "models_place" -> modelsPlaceProbe(arg)
             "dit_edit" -> ditEdit(arg)
             "dit_bench" -> ditBench(arg)
+            // ⭐ TG-046: the picture forming on or off ([Prefs.ditLivePreview], the Settings switch), for a timed A/B.
+            "live_preview" -> {
+                if (arg == "on" || arg == "off") Prefs.setDitLivePreview(ctx, arg == "on")
+                say("live_preview: ${if (Prefs.ditLivePreview) "on" else "off"}")
+            }
             // ⭐ Tap to select, headless (docs/SEGMENTER.md §5).
             // `--es arg "0.5,0.5"` or `--es arg "0.5,0.5,/sdcard/Download/x.jpg"`.
             "segmenter_install" -> segmenterInstall()
@@ -2702,6 +2707,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         onPhase: (String, String?) -> Unit = { _, _ -> },
         /** ⭐ A node's value as it lands ([Executor.run]'s `onValue`): an Output's early preview. */
         onValue: (String, Value) -> Unit = { _, _ -> },
+        /** ⭐ TG-046: a sampler's picture forming ([Executor.run]'s `onPreview`). */
+        onPreview: (String, ByteArray) -> Unit = { _, _ -> },
         /**
          * ⭐ Seeds to use THIS run instead of rolling, by node: `seed` and `fix_seed` (the Output node's Apply now,
          * which reruns on the last run's seeds so only the Output step works). Reported as rolled, so the run bar's
@@ -2718,7 +2725,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.NonCancellable) { BackendIdle.begin() }
         RunWakeLock.begin(ctx)
         try {
-            return runRolled(workflow, onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue)
+            return runRolled(workflow, onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview)
         } finally {
             try { releaseBackendIfTooBig() } finally { BackendIdle.end(); RunWakeLock.end() }
         }
@@ -2802,6 +2809,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         onPhase: (String, String?) -> Unit = { _, _ -> },
         pinned: Map<String, Map<String, String>> = emptyMap(),
         onValue: (String, Value) -> Unit = { _, _ -> },
+        onPreview: (String, ByteArray) -> Unit = { _, _ -> },
     ): GraphRun {
         // ⭐⭐ An empty ControlNet / IP-Adapter / image-to-image picture is a
         // warning, not a failed run ([skipEmptyPictures], the user's call, 2026-10-08).
@@ -2859,6 +2867,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             onStart = onStart,
             onPhase = onPhase,
             onValue = onValue,
+            onPreview = onPreview,
             onProgress = { id, step, total ->
                 sink.progress(step to total)
                 onProgress(id, step, total)

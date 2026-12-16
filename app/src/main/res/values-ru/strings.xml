@@ -577,6 +577,10 @@
     <string name="results_tri_yes">Да</string>
     <string name="results_tri_no">Нет</string>
     <string name="results_filter_none">Ничего</string>
+    <string name="live_preview_title">Картинка в процессе</string>
+    <string name="live_preview_note">Смотрите, как картинка складывается, пока работает DiT-модель (Anima, MOSS, FLUX.2, Z-Image и другие), чтобы вовремя остановить неудачный запуск.</string>
+    <string name="live_preview_label">Показывать картинку в процессе</string>
+    <string name="live_preview_hint">Грубый предпросмотр на узле вывода на каждом шаге. Измерено: с ним и без него генерация занимает одинаковое время, а готовая картинка та же самая.</string>
     <string name="png_info_title">Сохранённые картинки</string>
     <string name="png_info_note">Что картинка несёт с собой, покидая приложение.</string>
     <string name="png_info">Записывать в картинку, как она сделана</string>

@@ -562,6 +562,10 @@
     <string name="results_tri_yes">是</string>
     <string name="results_tri_no">否</string>
     <string name="results_filter_none">全不选</string>
+    <string name="live_preview_title">生成过程预览</string>
+    <string name="live_preview_note">在 DiT 模型（Anima、MOSS、FLUX.2、Z-Image 等）生成时观看图片逐步成形，以便尽早停止不理想的生成。</string>
+    <string name="live_preview_label">显示生成过程</string>
+    <string name="live_preview_hint">每一步在输出节点上显示粗略预览。实测：开启与关闭时生成耗时相同，最终图片完全一致。</string>
     <string name="png_info_title">保存的图片</string>
     <string name="png_info_note">图片离开应用时携带的信息。</string>
     <string name="png_info">把生成方式写入图片</string>

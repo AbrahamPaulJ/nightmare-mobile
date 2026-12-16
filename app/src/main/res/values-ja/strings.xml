@@ -576,6 +576,10 @@
 <string name="results_tri_yes">はい</string>
 <string name="results_tri_no">いいえ</string>
 <string name="results_filter_none">なし</string>
+<string name="live_preview_title">生成途中のプレビュー</string>
+<string name="live_preview_note">DiT モデル（Anima、MOSS、FLUX.2、Z-Image など）の生成中に画像ができていく様子を表示し、うまくいかない生成を早めに止められます。</string>
+<string name="live_preview_label">生成途中の画像を表示</string>
+<string name="live_preview_hint">各ステップで出力ノードに簡易プレビューを表示します。実測では、オンでもオフでも生成時間は同じで、完成画像も同一です。</string>
 <string name="png_info_title">保存される画像</string>
 <string name="png_info_note">画像がアプリの外に出るときに一緒に記録される情報です。</string>
 <string name="png_info">作り方を画像に書き込む</string>

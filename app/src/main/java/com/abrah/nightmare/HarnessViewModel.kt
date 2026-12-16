@@ -10169,6 +10169,45 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * (`core.output` does, [NodeType.showsResult]); without that the picture appears twice and the
      * first one reads as the end of the flow.
      */
+    /** ⭐ TG-046: true while a canvas run can still show a picture forming; a frame decoded after the end is dropped. */
+    private var liveRunActive = false
+
+    /**
+     * ⭐⭐ TG-046 (a tester: "preview image would be good, it helps not to generate rubbish", as HexAnima shows): a DiT
+     * sampler's picture forming ([Prefs.ditLivePreview], the engine's cheap projection) on the Output nodes it feeds,
+     * since a renderer never draws its own result ([NodeType.showsResult]). The run's end writes the real picture over it,
+     * or puts back what [prior] kept. Each frame gets its own id, so the canvas redraws; the store is bounded.
+     */
+    private fun showLivePreview(nodeId: String, bytes: ByteArray, prior: MutableMap<String, Pair<String, Float>?>) {
+        viewModelScope.launch {
+            val bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            } ?: return@launch
+            if (!liveRunActive) return@launch
+            val targets = outputsFedBy(canvas.workflow.graph, nodeId)
+            if (targets.isEmpty()) return@launch
+            val id = ops.images.put(bmp, id = "live_${nodeId}_${System.nanoTime()}")
+            val entry = id to (bmp.width.toFloat() / bmp.height.coerceAtLeast(1))
+            for (o in targets) if (o !in prior) prior[o] = canvas.previews[o]
+            canvas = canvas.copy(previews = canvas.previews + targets.associateWith { entry })
+        }
+    }
+
+    /** ⭐ The Output nodes downstream of [from], through any nodes between (an upscale, a crop). */
+    internal fun outputsFedBy(g: Graph, from: String): List<String> {
+        val seen = HashSet<String>()
+        val queue = ArrayDeque(listOf(from))
+        val outs = mutableListOf<String>()
+        while (queue.isNotEmpty()) {
+            val cur = queue.removeFirst()
+            for (n in g.nodes) {
+                if (n.inputs.values.none { it.node == cur } || !seen.add(n.id)) continue
+                if (n.type == MediaOutputNode.name) outs += n.id else queue += n.id
+            }
+        }
+        return outs
+    }
+
     private fun shownPreview(id: String, v: Value): Pair<String, Pair<String, Float>>? {
         val t = canvas.workflow.graph.byId[id]?.type
         if (nodeTypes[t]?.showsResult == false) return null
@@ -10596,9 +10635,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ran = if (overrides.isEmpty()) canvas.workflow else canvas.workflow.copy(
             graph = Graph(canvas.workflow.graph.nodes.map { n -> overrides[n.id]?.let { n.copy(params = n.params + it) } ?: n }),
         )
+        // ⭐ TG-046: the Output pictures a live preview replaced, to put back if the run makes no picture there.
+        val livePrior = HashMap<String, Pair<String, Float>?>()
+        liveRunActive = true
         val r = ops.runWorkflow(
             ran,
             pinned = pinned,
+            onPreview = { id, bytes -> showLivePreview(id, bytes, livePrior) },
             // ⭐ Named before it runs, so a 24 s sampler is a node with a name
             // rather than a frozen screen.
             onStart = { id, _ ->
@@ -10672,7 +10715,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // twice, on the node that made it and on the node that says where it
         // goes, and the first one reads as the end of the flow.
         val shown = r.outputs.mapNotNull { (id, v) -> shownPreview(id, v) }.toMap()
+        liveRunActive = false
         if (shown.isNotEmpty()) canvas = canvas.copy(previews = canvas.previews + shown)
+        // ⭐ TG-046: an Output that showed the picture forming but got no picture (a failure, a Cancel) shows what it had.
+        val unfinished = livePrior.filterKeys { it !in shown }
+        if (unfinished.isNotEmpty()) canvas = canvas.copy(
+            previews = canvas.previews - unfinished.keys + unfinished.mapNotNull { (k, v) -> v?.let { k to it } },
+        )
         // ⭐⭐ …and what EVERY node rendered, shown or not ([CanvasState.rendered]).
         canvas = canvas.copy(rendered = canvas.rendered + renderedBy(r))
         // ⚠⚠ **Re-frame downstream, now that `rendered` just moved.** A
