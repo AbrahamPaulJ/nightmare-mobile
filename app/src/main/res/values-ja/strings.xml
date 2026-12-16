@@ -733,6 +733,7 @@
 <string name="models_no_engine_arch">%1$s はまだこの端末の NPU（v%2$d）では動作しません：これらのモデルが使うエンジンがまだビルドされていません。SD 1.5、SDXL、Anima のモデルは動作します</string>
 <string name="dit_no_engine_arch">この NPU（v%1$d）にはまだ対応していません：これらのモデルが使うエンジンがまだビルドされていません</string>
 <string name="dit_no_hmx">%1$s では NPU の行列ユニットをオフにして動作し、CPU でデコードします：正しい画像になりますが、はるかに低速です（8s Gen 4 の Z-Image：512 で約 23 分、1024 で約 47 分）。⋮ 「NPU をテスト」はより速い修正方法を見つける助けになります</string>
+<string name="dit_i8_hmx">%1$s では NPU の行列ユニットを 8 ビットモードで使い（16 ビットモードは絵が正しくなりません）、CPU でデコードします。起動のたびに確認し、8 ビットモードも正しくなければユニットをオフにして動作します（絵は正しいが、ずっと遅くなります）</string>
 <string name="dit_hvx_only">%1$s では DiT モデルは CPU で動作します：そこの NPU は最初のステップを終えられません。低速です：512x512 の画像に約 15〜20 分かかります</string>
 <string name="dit_chip_blocked">まだ %1$s では動作しません：そこでのテストはどれもノイズになりました。インストールされている場合は、削除すると容量が空きます</string>
 <string name="test_npu">NPU をテスト</string>

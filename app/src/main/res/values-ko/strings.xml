@@ -718,6 +718,7 @@
     <string name="models_no_engine_arch">%1$s은(는) 이 폰의 NPU(v%2$d)에서 아직 돌지 않습니다: 이 모델들이 쓰는 엔진이 아직 그것을 위해 만들어지지 않았습니다. SD 1.5, SDXL, Anima 모델은 돕니다</string>
     <string name="dit_no_engine_arch">이 NPU(v%1$d)에서는 아직 안 됩니다: 이 모델들이 쓰는 엔진이 아직 그것을 위해 만들어지지 않았습니다</string>
     <string name="dit_no_hmx">%1$s에서는 NPU의 행렬 장치를 끄고 CPU에서 디코딩합니다: 그림은 맞지만 훨씬 느립니다(Z-Image, 8s Gen 4: 512에서 약 23분, 1024에서 47분). ⋮ NPU 테스트로 더 빠른 해결책을 찾을 수 있습니다</string>
+    <string name="dit_i8_hmx">%1$s에서는 NPU의 행렬 장치를 8비트 모드로 쓰고(16비트 모드는 그림이 틀립니다) CPU에서 디코딩합니다. 시작할 때마다 확인하며, 8비트 모드도 틀리면 장치를 끄고 실행합니다(그림은 맞지만 훨씬 느립니다)</string>
     <string name="dit_hvx_only">%1$s에서는 DiT 모델이 CPU에서 돕니다: 그 NPU는 첫 스텝을 끝내지 못합니다. 느립니다: 512x512 그림 한 장에 약 15~20분</string>
     <string name="dit_chip_blocked">%1$s에서는 아직 돌지 않습니다: 거기서의 모든 테스트가 노이즈를 냈습니다. 설치되어 있다면 삭제해 공간을 확보하세요</string>
     <string name="test_npu">NPU 테스트</string>

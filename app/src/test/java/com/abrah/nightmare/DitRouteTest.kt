@@ -37,6 +37,8 @@ class DitRouteTest {
         DitRoute.setForTest(emptyMap())
         DitRoute.trialFamilies = emptySet()
         Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, false)
+        Prefs.setLowRam(ctx, Prefs.KEY_DIT_INT8_HMX, true)
+        DeviceProbe.hmxI8BadForTest(false)
     }
 
     /** ⭐ TG-028: an imported or Mr.J Klein (a GGUF) on an 8s Gen 4 renders on the GPU, as the catalogue Klein does. */
@@ -112,7 +114,14 @@ class DitRouteTest {
         DitGpu.openClForTest = true
         val gguf = import(CustomModels.DIT_GGUF)
         assertEquals("route: GPU (Auto)", BackendProcess.routeLine(gguf, gpuRoute = true, s8g4))
+        // ⭐ 1.6.394 (`dit/115`): INT8 HMX on the 8s Gen 4; HMX off once its int8 self-test failed, or turned off by hand.
+        assertEquals("route: NPU, INT8 HMX (Auto)", BackendProcess.routeLine(gguf, gpuRoute = false, s8g4))
+        DeviceProbe.hmxI8BadForTest(true)
         assertEquals("route: NPU without HMX (Auto)", BackendProcess.routeLine(gguf, gpuRoute = false, s8g4))
+        DeviceProbe.hmxI8BadForTest(false)
+        Prefs.setLowRam(ctx, Prefs.KEY_DIT_INT8_HMX, false)
+        assertEquals("route: NPU without HMX (Auto)", BackendProcess.routeLine(gguf, gpuRoute = false, s8g4))
+        Prefs.setLowRam(ctx, Prefs.KEY_DIT_INT8_HMX, true)
         DitRoute.setForTest(mapOf(gguf.id to RunOn.CPU))
         assertEquals("route: CPU (Run on: CPU)", BackendProcess.routeLine(gguf, gpuRoute = false, s25))
     }

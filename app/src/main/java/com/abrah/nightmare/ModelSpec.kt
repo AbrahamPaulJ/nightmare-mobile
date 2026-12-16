@@ -702,6 +702,12 @@ data class ModelSpec(
         isDit && family != Family.WAN && family != Family.IRIS && caps.ditNoHmx
 
     /**
+     * ⭐ ...where that launch keeps the INT8 matrix unit ([DeviceProbe.Caps.ditI8Hmx], `dit/115`): the 8s Gen 3 / 8s Gen 4
+     * route since 1.6.394, the decode still on the CPU ([BackendProcess.hmxEnv]).
+     */
+    fun i8HmxOn(caps: DeviceProbe.Caps): Boolean = noHmxOn(caps) && caps.ditI8Hmx
+
+    /**
      * ⭐ ⋮ Test the NPU on this chip: every [noHmxOn] model, and Iris, whose static there was the DiT's.
      * ⚠ Not below v73: the 8 Gen 1's skel has no HMX to test (`dit/034`), so the legs would only fail.
      */

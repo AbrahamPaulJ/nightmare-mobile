@@ -176,6 +176,15 @@ object DeviceProbe {
         val ditNoHmx: Boolean get() = soc in DIT_NO_HMX_SOCS || hmxBad || (qualcomm && arch in 69 until 73 && (measured || soc in SOC_TO_ARCH))
 
         /**
+         * ⭐⭐ ...and of those, the chips whose DiTs run on the INT8 matrix unit instead of none (engine `dit/115`,
+         * `GGML_HEXAGON_HMX_I8ONLY`): the 8s Gen 3 and 8s Gen 4 (their fp16 HMX is wrong, their int8 HMX is what
+         * Kroma uses, TG-037), or any v73-v81 chip whose fp16 self-test failed. Only an arch whose skel carries the INT8
+         * kernel ([I8_HMX_ARCHES]), and only until this phone's int8 self-test fails ([hmxI8Bad]) or the person turns it
+         * off ([Prefs.ditInt8Hmx]); then HMX off as before. S25 forced to v73, Anima 512²: 62 s of sampling against ~355 s.
+         */
+        val ditI8Hmx: Boolean get() = ditNoHmx && qualcomm && arch in I8_HMX_ARCHES && !hmxI8Bad && Prefs.ditInt8Hmx
+
+        /**
          * ⭐⭐⭐ **Do we actually KNOW this chip, or is [arch] the floor
          * because nothing recognised it?**
          *
@@ -218,9 +227,30 @@ object DeviceProbe {
     private const val HMX_PREFS = "device_probe"
     private const val HMX_BAD_KEY = "hmx_self_test_bad"
 
+    /**
+     * ⭐ The arches whose DiT skels carry `dit/115`'s INT8 HMX kernel (`../LocalDream/dit-engine-i8hmx115`). ⚠ Not v69
+     * (no HMX there, `dit/034`) and not v85 (its skel predates 115): an INT8 request to it would not run.
+     */
+    val I8_HMX_ARCHES = 73..81
+
+    /**
+     * ⭐⭐ **This phone's INT8 HMX failed the engine's int8 self-test** (`dit/115`: a Q4_0 and a Q8_0 matmul through INT8
+     * HMX against the CPU, at a launch with `GGML_HEXAGON_HMX_I8ONLY=1`). [hmxBad]'s twin: learned once, kept per phone,
+     * and from then on [Caps.ditI8Hmx] is false, so DiTs launch with HMX off as before 1.6.394. Loaded by [loadHmxVerdict].
+     */
+    @Volatile
+    var hmxI8Bad: Boolean = false
+        private set
+    private const val HMX_I8_BAD_KEY = "hmx_i8_self_test_bad"
+
+    /** ⚠ Tests only. */
+    @androidx.annotation.VisibleForTesting
+    internal fun hmxI8BadForTest(bad: Boolean) { hmxI8Bad = bad }
+
     fun loadHmxVerdict(context: Context) {
         val prefs = context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE)
         hmxBad = prefs.getBoolean(HMX_BAD_KEY, false)
+        hmxI8Bad = prefs.getBoolean(HMX_I8_BAD_KEY, false)
         // ⚠⚠ Saved #8083, GitHub #123 (2026-11-15): three 8 Gen 3 phones had learned 1.25 GiB, below one block of Z-Image
         // (1.52 GB) and Krea 2 (1.41 GB), so every DiT run failed in segment 1. A cap under today's floor is lifted to it.
         ditMapCap = prefs.getString(DIT_MAP_CAP_KEY, null)?.let { stored ->
@@ -319,6 +349,15 @@ object DeviceProbe {
         hmxBad = true
         context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE).edit().putBoolean(HMX_BAD_KEY, true).apply()
         Log.w(TAG, "HMX self-test failed on ${soc()}: DiT models run with HMX off from now on ($verdict)")
+        return true
+    }
+
+    /** ⭐ The int8 self-test said this INT8 HMX is wrong ([BackendProcess.engineNpuLine]'s "hmx8"): remembered. True when NEW. */
+    fun recordHmxI8SelfTest(context: Context, verdict: String): Boolean {
+        if (!hmxI8SelfTestFailed(verdict) || hmxI8Bad) return false
+        hmxI8Bad = true
+        context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE).edit().putBoolean(HMX_I8_BAD_KEY, true).apply()
+        Log.w(TAG, "HMX int8 self-test failed on ${soc()}: DiT models run with HMX off from now on ($verdict)")
         return true
     }
 
@@ -519,6 +558,16 @@ object DeviceProbe {
     fun hmxSelfTestFailed(verdict: String): Boolean {
         val v = verdict.removePrefix("HMX self-test").trim()
         return v.startsWith("WRONG") || v.startsWith("FAILED")
+    }
+
+    /**
+     * ⚠ Pure, and stricter than [hmxSelfTestFailed]: anything but "ok" or "skipped" is a failure. The int8 test runs only
+     * on a launch that already uses INT8 HMX, so "WRONG", "FAILED", "NOT ROUTED" (its matmul never reached INT8) and
+     * "no buffer" (it could not check) all send the next launch back to HMX off, which is slow but known right.
+     */
+    fun hmxI8SelfTestFailed(verdict: String): Boolean {
+        val v = verdict.removePrefix("HMX int8 self-test").trim()
+        return !(v.startsWith("ok") || v.startsWith("skipped"))
     }
 
     /** Set once [measure] succeeds. ⚠ Volatile: written on IO, read on main. */

@@ -565,6 +565,9 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
                 // ⭐ The 8 Gen 1: HVX only by design (`dit/034`), with no ⋮ Test the NPU to offer.
                 if (com.abrah.nightmare.DeviceProbe.caps().arch < com.abrah.nightmare.ModelCatalog.DIT_V73_MIN_ARCH) {
                     R.string.dit_hvx_only
+                } else if (spec.i8HmxOn(com.abrah.nightmare.DeviceProbe.caps())) {
+                    // ⭐ 1.6.394 (`dit/115`): the 8-bit matrix unit, until this phone's int8 self-test fails.
+                    R.string.dit_i8_hmx
                 } else {
                     R.string.dit_no_hmx
                 },

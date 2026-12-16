@@ -97,6 +97,7 @@ object Prefs {
         v69Npu = p.getBoolean(KEY_V69_NPU, true)
         ditTaesd = p.getBoolean(KEY_DIT_TAESD, true)
         ditSpectrum = p.getBoolean(KEY_DIT_SPECTRUM, false)
+        ditInt8Hmx = p.getBoolean(KEY_DIT_INT8_HMX, true)
         pngInfo = p.getBoolean(KEY_PNG_INFO, true)
         keepFlowEdits = p.getBoolean(KEY_KEEP_FLOW_EDITS, true)
         shareCredit = p.getBoolean(KEY_SHARE_CREDIT, true)
@@ -525,6 +526,17 @@ object Prefs {
         private set
 
     /**
+     * ⭐ INT8 HMX on the chips whose fp16 HMX is wrong ([DeviceProbe.Caps.ditI8Hmx], engine `dit/115`): ON by default; off
+     * sends their DiTs back to HMX off (the route before 1.6.394), for an A/B or a tester whose pictures look wrong. Set
+     * through the harness (`spillfill dit_int8_hmx=0|1`); a launch variable, so the next backend reads it.
+     */
+    const val KEY_DIT_INT8_HMX = "dit_int8_hmx"
+
+    /** ⚠ [KEY_DIT_INT8_HMX] held in memory, as [ditSpectrum]. */
+    @Volatile var ditInt8Hmx: Boolean = true
+        private set
+
+    /**
      * ⭐ What made a picture written into it when it is saved or shared ([PngInfo], GitHub #106): ON by default (the
      * user's call 2026-11-14), a switch for people who would rather not carry their prompts in their files.
      */
@@ -651,6 +663,7 @@ object Prefs {
         if (key == KEY_V69_NPU) v69Npu = on
         if (key == KEY_DIT_TAESD) ditTaesd = on
         if (key == KEY_DIT_SPECTRUM) ditSpectrum = on
+        if (key == KEY_DIT_INT8_HMX) ditInt8Hmx = on
         if (key == KEY_PNG_INFO) pngInfo = on
         if (key == KEY_KEEP_FLOW_EDITS) keepFlowEdits = on
         if (key == KEY_SHARE_CREDIT) shareCredit = on

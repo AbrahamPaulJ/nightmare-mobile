@@ -5935,6 +5935,11 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 Prefs.setLowRam(ctx, Prefs.KEY_DIT_SPECTRUM, v == "1")
                 say("spillfill: dit spectrum = ${Prefs.ditSpectrum}")
             }
+            // ⭐ INT8 HMX on the chips without fp16 HMX ([Prefs.ditInt8Hmx], `dit/115`): 0 = the old HMX-off route, for an A/B.
+            k == "dit_int8_hmx" && v != null -> {
+                Prefs.setLowRam(ctx, Prefs.KEY_DIT_INT8_HMX, v == "1")
+                say("spillfill: dit int8 hmx = ${Prefs.ditInt8Hmx}, learned bad = ${DeviceProbe.hmxI8Bad}")
+            }
             // ⭐ Settings, Heat: the pause, so a headless A/B runs without waits (the user, 2026-11-21) and a script
             // restores the person's own setting after. `heat_pause_at=40|45|50` moves the temperature.
             k == "heat_pause" && v != null -> {

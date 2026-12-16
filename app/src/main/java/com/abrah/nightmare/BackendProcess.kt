@@ -76,6 +76,24 @@ object BackendProcess {
     /** ⭐ ggml-hexagon's HMX count, 0 where HMX makes a DiT picture grey or noise ([DeviceProbe.DIT_NO_HMX_SOCS]). */
     const val NO_HMX_KEY = "GGML_HEXAGON_NHMX"
 
+    /** ⭐ Engine `dit/115`: eligible matmuls (Q4_0, Q8_0, FP8 weights) through INT8 HMX. */
+    const val W8A8_KEY = "GGML_HEXAGON_W8A8"
+
+    /** ⭐ Engine `dit/115`: HMX stays on but runs no fp16 kernel; flash attention, convolutions and the rest take HVX. */
+    const val I8ONLY_KEY = "GGML_HEXAGON_HMX_I8ONLY"
+
+    /**
+     * ⭐⭐ Pure: the matrix-unit half of a DiT launch's environment. Where the model runs without fp16 HMX
+     * ([ModelSpec.noHmxOn]), the decode goes to the CPU (without fp16 HMX the VAE's HMX-repacked convolutions abort at
+     * 1024², and on the S25 forced to v73 the INT8 launch's decode on the NPU took 85 s), and the DiT runs on INT8 HMX
+     * where [ModelSpec.i8HmxOn] (`docs/ENGINE-PERF.md` §5a), else with HMX off. Empty everywhere else.
+     */
+    internal fun hmxEnv(spec: ModelSpec?, caps: DeviceProbe.Caps): Map<String, String> = when {
+        spec == null || !spec.noHmxOn(caps) -> emptyMap()
+        spec.i8HmxOn(caps) -> mapOf(W8A8_KEY to "1", I8ONLY_KEY to "1", "NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE)
+        else -> mapOf(NO_HMX_KEY to "0", "NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE)
+    }
+
     /**
      * ⭐ One Diagnose leg's environment for the NEXT DiT launch ([BlankDiagnosis.Leg.env]); empty otherwise.
      * ⚠ In memory only and cleared by [HarnessOps.diagnoseBlank]'s `finally`: a leg must never outlive it.
@@ -763,6 +781,15 @@ object BackendProcess {
         readDiagnosticFile(context, "nightmare-wan-vae-tile.txt")?.toIntOrNull()
 
     /**
+     * ⚠ Diagnostic: `nightmare-dit-chip.txt`, a part number (`SM8635`): a DiT launch picks its matrix-unit route
+     * ([hmxEnv]) and its route line as on that chip, nothing else. With `GGML_HEXAGON_ARCH=73` in `nightmare-dit-env.txt`
+     * the S25 runs the 8s Gen 3 launch end to end, its int8 self-test read and learned from (`docs/DEVICES.md` §3b).
+     */
+    private fun hmxCaps(context: Context, caps: DeviceProbe.Caps): DeviceProbe.Caps =
+        readDiagnosticFile(context, "nightmare-dit-chip.txt")?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
+            ?.let { soc -> caps.copy(soc = soc, arch = DeviceProbe.SOC_TO_ARCH[soc] ?: caps.arch) } ?: caps
+
+    /**
      * ⚠ Diagnostic: `nightmare-dit-env.txt`, one `KEY=VALUE` per line, added to a DiT launch's
      * environment — ggml-hexagon's own switches (`GGML_HEXAGON_ARCH=75` runs the v75 skel on a
      * v79 phone, which is how an 8 Gen 3 render is reproduced on the S25; `docs/DIT.md` §9e).
@@ -803,6 +830,7 @@ object BackendProcess {
             // backend is the CPU there while HexAnima's runners put the DiT on the NPU. TG-001: an 8 Gen 1 MOSS report said "CPU (Auto)".
             HexAnima.wants(spec, caps) -> "NPU (HexAnima's 8 Gen 1 kernels)"
             DitRoute.cpu(spec, caps) || ditOnCpu(caps) || !caps.qualcomm -> "CPU"
+            spec.i8HmxOn(caps) -> "NPU, INT8 HMX"
             spec.noHmxOn(caps) -> "NPU without HMX"
             else -> "NPU"
         }
@@ -920,6 +948,7 @@ object BackendProcess {
             if (isRunning) return@withContext Start.Failed("already running")
             // ⚠ A self-test line from a previous launch must not relaunch this one.
             hmxFailedThisLaunch = false
+            launchedI8Hmx = false
             launchedDitBudget = null
             launchedDitCeiling = null
             launchedDitModel = modelId.takeUnless { upscalerOnly }
@@ -988,7 +1017,7 @@ object BackendProcess {
                         "~${"%.1f".format((DitMemoryPlan.gpuNeed(ditReq) ?: 0L) / 1e9)} GB on the GPU; the NPU renders it this time (GitHub #105)",
                 )
                 // ⭐ The run log says which route ran and why (the user, 2026-12-13).
-                if (dit && spec != null) say(routeLine(spec, gpuRoute, DeviceProbe.caps()))
+                if (dit && spec != null) say(routeLine(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps())))
                 val memPlan = if (dit) DitMemoryPlan.launch(
                     keyBudget = budget,
                     req = ditReq.copy(gpu = gpuRoute),
@@ -1172,10 +1201,10 @@ object BackendProcess {
                         // on the CPU with it: without HMX the VAE's HMX-repacked convolutions abort at 1024²
                         // (`dsp-rsp NO-SUPPORT`, Anima 2.9B on the S25, 2026-10-18). ⚠ Not during Diagnose's NPU
                         // legs: HMX is what they test, and a leg that wants it off says so itself ([BlankDiagnosis]).
-                        if (spec?.noHmxOn(DeviceProbe.caps()) == true && !diagnosing) {
-                            put(NO_HMX_KEY, "0")
-                            put("NM_DIT_BACKEND", BlankDiagnosis.CPU_VAE)
-                        }
+                        // ⭐ 1.6.394: INT8 HMX instead where [ModelSpec.i8HmxOn] ([hmxEnv]); its self-test is read by [say].
+                        val hc = hmxCaps(context, DeviceProbe.caps())
+                        if (!diagnosing) putAll(hmxEnv(spec, hc))
+                        launchedI8Hmx = !diagnosing && spec?.i8HmxOn(hc) == true
                         // ⚠⚠ A REAL v69 (8 Gen 1, 8+ Gen 1) never returns from a DiT graph on the NPU: two testers'
                         // logs (SM8450, SM8475, 1.6.211) stop at `qwen3 executing segment 1/1`, and with the encoder on
                         // the CPU (1.6.212) Anima's first DiT segment (`anima.prelude`) hangs the same way (Saved #7056,
@@ -1481,6 +1510,9 @@ object BackendProcess {
             // ⭐ Engine `dit/030`: one Q4_0 matmul on HMX against the CPU at session start ("ok", "WRONG", "WRONG
             // (zeros)", "FAILED", "skipped (HMX off)"), the check the 8s Gen 3/4 HMX question was missing.
             " HMX self-test: " in t -> "hmx" to "HMX self-test " + t.substringAfter(" HMX self-test: ")
+            // ⭐ Engine `dit/115`: the same check through INT8 HMX, at a launch that uses it ([hmxEnv]); "ok", "WRONG",
+            // "FAILED", "NOT ROUTED", "no buffer". ⚠ Its words never contain " HMX self-test: ", so the line above never takes it.
+            " HMX int8 self-test: " in t -> "hmx8" to "HMX int8 self-test " + t.substringAfter(" HMX int8 self-test: ")
             // ⭐ Engine `dit/105` (GitHub #105): the DSP could not lock HMX, the first thing the self-test runs into; it
             // ends the launch before the self-test's own line, so it IS that line: FAILED, HMX off from now on.
             " HMX lock failed: " in t -> "hmx" to "HMX self-test FAILED (HMX lock failed: " + t.substringAfter(" HMX lock failed: ") + ")"
@@ -1496,6 +1528,18 @@ object BackendProcess {
     private var hmxFailedThisLaunch = false
 
     fun takeHmxFailure(): Boolean = hmxFailedThisLaunch.also { hmxFailedThisLaunch = false }
+
+    /** ⭐ This launch asked for INT8 HMX ([hmxEnv]): its fp16 self-test must then say "skipped" ([i8Ignored]). */
+    @Volatile
+    private var launchedI8Hmx = false
+
+    /**
+     * ⚠ Pure: an INT8 launch whose fp16 self-test RAN (any verdict but "skipped") was served by an engine without
+     * `dit/115`, which ignores the INT8 switches and runs fp16 HMX: as bad as a failed int8 test. Cannot happen with the
+     * pinned engine ([DitEngine]); kept so a wrong engine costs one relaunch, not a wrong picture on every run.
+     */
+    internal fun i8Ignored(launchedI8: Boolean, kv: Pair<String, String>): Boolean =
+        launchedI8 && kv.first == "hmx" && !kv.second.removePrefix("HMX self-test").trim().startsWith("skipped")
 
     /** ⭐ This launch's `DIT_MAX_VRAM`, or null: what [learnDitMapLimit] lowers. */
     @Volatile
@@ -1610,6 +1654,11 @@ object BackendProcess {
             engineNpu = engineNpu + kv
             val ctx = appContext
             if (kv.first == "hmx" && ctx != null && DeviceProbe.recordHmxSelfTest(ctx, kv.second)) hmxFailedThisLaunch = true
+            // ⭐ dit/115: a failed int8 self-test is learned the same way ([DeviceProbe.hmxI8Bad]) and relaunches with HMX off.
+            if (kv.first == "hmx8" && ctx != null && DeviceProbe.recordHmxI8SelfTest(ctx, kv.second)) hmxFailedThisLaunch = true
+            if (i8Ignored(launchedI8Hmx, kv) && ctx != null &&
+                DeviceProbe.recordHmxI8SelfTest(ctx, "HMX int8 self-test NOT RUN (the engine ran fp16 HMX: ${kv.second})")
+            ) hmxFailedThisLaunch = true
         }
         synchronized(output) {
             output.addFirst(line)

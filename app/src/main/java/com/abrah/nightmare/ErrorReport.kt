@@ -269,7 +269,7 @@ object ErrorReport {
                 } + " · VTCM ${caps.vtcmMb} MB" +
                 // ⭐ The engine's own reading of the NPU, when a DiT launch has printed it ([BackendProcess.engineNpu]).
                 BackendProcess.engineNpu.let { e ->
-                    if (e.isEmpty()) "" else " · engine says ${listOfNotNull(e["arch"], e["hwinfo"], e["hmx"]).joinToString(", ")}"
+                    if (e.isEmpty()) "" else " · engine says ${listOfNotNull(e["arch"], e["hwinfo"], e["hmx"], e["hmx8"]).joinToString(", ")}"
                 } +
                 // ⭐ The budget this phone's NPU taught us (GitHub #97), so a report shows why its DiT streams.
                 (DeviceProbe.ditMapCapFor(spec?.id ?: modelId)?.let { " · NPU budget learned: $it GiB" } ?: ""),
