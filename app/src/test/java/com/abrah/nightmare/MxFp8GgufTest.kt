@@ -8,7 +8,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -16,7 +15,6 @@ import java.nio.ByteOrder
 
 /** ⭐ An mxfp8 checkpoint (a tester's `anima_turbov11_mxfp8`): fp8 weights, one U8 exponent per 32, a grid in tiles. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
 class MxFp8GgufTest {
     private fun safetensors(json: String, data: ByteArray): ByteArray {
         val h = json.toByteArray()
