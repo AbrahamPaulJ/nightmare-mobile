@@ -332,8 +332,12 @@
 <string name="flows_open">開く</string>
 <!-- LoRA browser (docs/LORA-BROWSER.md) -->
 <string name="lb_title">LoRA を入手</string>
+<string name="lb_title_checkpoints">チェックポイントを入手</string>
+<string name="lb_checkpoint_note">そのまま取り込めるシリーズ（Anima、FLUX.2 Klein、Z-Image、Krea 2）向けの CivitAI のチェックポイントです。ダウンロードしたものはモデルに取り込まれ、ダウンロードしたファイルは削除されます。SD 1.5 と SDXL のチェックポイントは先に PC で変換が必要です。</string>
+<string name="import_find_online">CivitAI でモデルを探す</string>
 <string name="lb_open">オンラインで検索</string>
 <string name="lb_search_hint">LoRA を検索、または CivitAI / Hugging Face のリンクを貼り付け</string>
+<string name="lb_search_hint_checkpoints">チェックポイントを検索、または CivitAI のリンクを貼り付け</string>
 <string name="lb_sort_downloads">人気</string>
 <string name="lb_sort_rated">高評価</string>
 <string name="lb_sort_newest">新着</string>

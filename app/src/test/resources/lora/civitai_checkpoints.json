@@ -1,0 +1,4091 @@
+{
+ "items": [
+  {
+   "id": 620406,
+   "name": "Moody Pro Mix",
+   "type": "Checkpoint",
+   "nsfw": false,
+   "stats": {
+    "downloadCount": 209160,
+    "thumbsUpCount": 7010,
+    "thumbsDownCount": 18,
+    "commentCount": 305,
+    "tippedAmountCount": 261789
+   },
+   "creator": {
+    "username": "catlover1937"
+   },
+   "modelVersions": [
+    {
+     "id": 3161628,
+     "name": "Collector's Edition: 典藏版",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 3041996,
+       "sizeKB": 6011786.21875,
+       "name": "moody-pro-signature-004_00001__clean_fp8.safetensors",
+       "type": "Diffusion Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "B4FD8053584DD72AF86D35240B77A8D480FF43B4332BA190E54DB6DCE1F946A6"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3161628",
+       "primary": true
+      },
+      {
+       "id": 3041995,
+       "sizeKB": 6011785.609375,
+       "name": "moody-pro-signature-004_00001__clean_convrot_int8.safetensors",
+       "type": "Diffusion Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "int8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "09F195D83732BBE22E1BC1EB73FD276A70744EA0C89055453029F573869FEE21"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3161628?type=Diffusion%20Model&format=SafeTensor&fp=int8"
+      },
+      {
+       "id": 3042004,
+       "sizeKB": 12021363.640625,
+       "name": "moody-pro-signature-004_00001__clean.safetensors",
+       "type": "Diffusion Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "B94F1C201BCED7DA5A4A44DDA6465D0C0A49133F83C3BCB3F8F47151F2353591"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3161628?type=Diffusion%20Model&format=SafeTensor&fp=bf16"
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/34d7d87c-23c2-4e3e-8a9f-54b96752a7fb/original=true/137713410.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 3162450,
+     "name": "V13 INT8 CONVROT",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 3042839,
+       "sizeKB": 6011785.609375,
+       "name": "moody-pro-v13.2_00001__convrot_int8.safetensors",
+       "type": "Diffusion Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "int8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "7EDEFFE6E967C4517E8CF8D424B01FE390E70007714E29D8C714E53CB0CB2DA3"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3162450",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/e4582369-02bb-401b-9ed0-bcda527a6813/original=true/137732051.mp4",
+       "type": "video"
+      }
+     ]
+    },
+    {
+     "id": 3025713,
+     "name": "ZIT V13",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2904509,
+       "sizeKB": 12021363.65625,
+       "name": "moody-pro-v13.2_00001__clean.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "C8C2174A19D4146DF2BED36A0D01CBD8B2F49743B4AA8DFA6E67B85C888D0C2A"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3025713",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 3028885,
+     "name": "ZIT V13 FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2907707,
+       "sizeKB": 6010711.65625,
+       "name": "moody-pro-v13.2_00001__fp8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "369694B9E623F1874B8D626384DC3918CA5C4FD124E76EDBC65F4E7A13CEA37E"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3028885",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/27f048fe-93ef-4249-8035-8d63e8aa5fd6/original=true/133650111.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2966200,
+     "name": "ZIT V12 DPO",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2845615,
+       "sizeKB": 12021363.65625,
+       "name": "moody-porn-v12.6_00002__clean.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "06E29FF394C3282785B3F57FBC5A2AA42B00817C4985304AC88BA0F4FB4970AD"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2966200",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2966827,
+     "name": "ZIT V12 DPO FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [
+      "moody photography"
+     ],
+     "files": [
+      {
+       "id": 2846300,
+       "sizeKB": 6010711.65625,
+       "name": "moody-porn-v12.6_00002__fp8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "AE873E7C0C7FDCF409772E53F2F2C73CB6A672827DA42F58FB14E16228AA92AB"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2966827",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/bceba10c-5e76-44c7-9545-a8dd18ff5483/original=true/131462389.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2954679,
+     "name": "ZIT V10 R1 DPO",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2834017,
+       "sizeKB": 6010711.65625,
+       "name": "moody-porn-v10R1_00001__fp8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "2AC127891D3E2D315958A0D18B2B83385A7D3AC14F69BD366E158E728C63C251"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2954679",
+       "primary": true
+      },
+      {
+       "id": 2834026,
+       "sizeKB": 12021363.65625,
+       "name": "moody-porn-v10R1_00001__clean.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "F2620436CBEA307EE72C13F9571CDD0110066A8B09F72A0162808AB8A2F69412"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2954679?type=Model&format=SafeTensor&size=full&fp=fp16"
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/aecc173d-139c-40db-8864-bbc9a0cda62b/original=true/131057643.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2851098,
+     "name": "ZIT V11 DPO",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [
+      "moody photography"
+     ],
+     "files": [
+      {
+       "id": 2737258,
+       "sizeKB": 12021366.859375,
+       "name": "moody-porn-v11_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "674F39A1B3E5201B6664284CA762B2DAC9658EC6AF198F61E8B4B93F0F06A5C8"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2851098",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2851321,
+     "name": "ZIT V11 DPO FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [
+      "moody photography"
+     ],
+     "files": [
+      {
+       "id": 2737418,
+       "sizeKB": 6010715.3203125,
+       "name": "moody-porn-v11-fp8_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "6D1591BDD35051E432DFF68447A636E93289BA1305CA99E2E8D5631D363EE269"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2851321",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2745638,
+     "name": "ZIT V10 DPO",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2632088,
+       "sizeKB": 12021367.265625,
+       "name": "Moody-V10_DPO.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "2F462069F619335A8D831FBDC3FC44C188E3EDB6234CE91E8ACAF82D679501E7"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2745638",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2745677,
+     "name": "ZIT V10 DPO FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2632098,
+       "sizeKB": 6010715.28125,
+       "name": "Moody-V10-FP8_DPO.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "BFFA23CFF2487493E03CA88BB01BE355B9AF3D5A954C4EC7404F56E651030A46"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2745677",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2708928,
+     "name": "ZIT V9",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2606515,
+       "sizeKB": 5771978.0625,
+       "name": "moodyPornMix_zitV9-Q6_K.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "size": "full",
+        "fp": "nf4"
+       },
+       "hashes": {
+        "SHA256": "0437AA37FB621EE35F2A1E0CEB910BDFFF02893F2B13ECAE924DC783B7EC4B8F"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2708928?type=Model&format=GGUF&size=full&fp=nf4"
+      },
+      {
+       "id": 2594935,
+       "sizeKB": 12021367.234375,
+       "name": "Moody-V9_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "nf4"
+       },
+       "hashes": {
+        "SHA256": "CDE9E9D9CEC99E86CE6C63628CA92E77334355CD922C08272B59E8B164FD2A26"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2708928",
+       "primary": true
+      },
+      {
+       "id": 2606149,
+       "sizeKB": 4864778.0625,
+       "name": "moodyPornMix_zitV9-Q4_K_M.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "size": "pruned",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "948ACB3CF4025AC4AFBB1C1D207DD15511A4C4E8E4D93CD26AB780AE027C9E03"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2708928?type=Model&format=GGUF&size=pruned&fp=fp16"
+      },
+      {
+       "id": 2606523,
+       "sizeKB": 7055378.0625,
+       "name": "moodyPornMix_zitV9-Q8_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "C8808E37EE0614E05A0391039EBCF25D4A862D6DC1F0B30045E4DE4661B1503D"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2708928?type=Model&format=GGUF&size=pruned&fp=fp8"
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2708941,
+     "name": "ZIT V9 FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2594921,
+       "sizeKB": 6010715.2578125,
+       "name": "Moody-V9-FP8_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "96B875E4E3904555688998A07C45166322F98BB566F870B7D7E7F86CB5AECF70"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2708941",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2687683,
+     "name": "ZIT V8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2573302,
+       "sizeKB": 12021367.2109375,
+       "name": "Moody-V8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "8983377F95F24D715E4EE87D756C81465D3352A0BB83D28AA195A32B48D928AF"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2687683",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2687685,
+     "name": "ZIT V8 FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2573297,
+       "sizeKB": 6010715.2265625,
+       "name": "Moody-V8-FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "C1A81FDCB2A51E596281679FBF814F5E9806CFE3C0F7994253E12D8FE2D6CC08"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2687685",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2633363,
+     "name": "ZIT V7",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2521249,
+       "sizeKB": 12021366.546875,
+       "name": "Moody-v7.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "C0FFAE8B7C4AD663F0D07C9E75A281F25B1EC3A82C835C8D59B78268DF7D92CB"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2633363",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2633371,
+     "name": "ZIT V7 FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2521247,
+       "sizeKB": 6010714.5625,
+       "name": "Moody-v7-FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "C4EA335AC372BA3FFED8DBCE22DDCBE2A7812B21EB7BDA11CB96A354266107A8"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2633371",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2602723,
+     "name": "ZIT-V6",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2490019,
+       "sizeKB": 12021366.546875,
+       "name": "Moody-v6_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "8F7156B1A9993D4BC53D02E6A55BBFACDA17BAE64CF2DF2BBB8582DC60D7533A"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2602723",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2602753,
+     "name": "ZIT V6 FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2490052,
+       "sizeKB": 6010714.5625,
+       "name": "Moody-v6-FP8_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "3ECBFF2B1914E4AE44A3BC7D155867C5DC6FFF57F8BC78E72A0582A9BC283BBC"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2602753",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2580554,
+     "name": "ZIT-V5",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2467809,
+       "sizeKB": 12021366.546875,
+       "name": "Moody-v5_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "F4125C3CE499825A73ACF9A45D7E086F9212B7AEAEA15E596806ADB0ADD76879"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2580554",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/e50c214e-f8fe-4ee9-b0c3-69e2e2e6a241/original=true/116901033.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2582170,
+     "name": "ZIT-V5-FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2469451,
+       "sizeKB": 6010714.5625,
+       "name": "Moody-v5-FP8_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "B8C19DC53B1FCFC980C554C5A9F3D4E2182A2765D0D57AC9DCC173F0535D7C4E"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2582170",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2570581,
+     "name": "ZIT-V4",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2458900,
+       "sizeKB": 12021366.546875,
+       "name": "Moody-v4_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "8763D756E86BCE2D076F5D3F53D1F4263068407922255E8BA06428285A5BB6D1"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2570581",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2572994,
+     "name": "ZIT V4 Fp8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2460936,
+       "sizeKB": 6010714.5625,
+       "name": "Moody-v4-fp8_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "C6902B3C8A6C62902B1CBBD1664BB83BF5E9709E67A3BF1EA5AF585D18604DF3"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2572994",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/be818a9e-7d82-4a56-aa55-68c309e4ce3e/original=true/116590007.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2533797,
+     "name": "ZIT V3",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2421663,
+       "sizeKB": 12021374.1640625,
+       "name": "Moody-V3-FP16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "3AE639667B151566F860C1445E1D20CDBCC56BA287ABBF8CF1E957548156B6F0"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2533797",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2533850,
+     "name": "ZIT V3 FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2421699,
+       "sizeKB": 6010718.4296875,
+       "name": "Moody-V3-FP8_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "378B68C9A9067D3B3B9C4C0264825A0C7559C2EBCFAA86DF8663F012FE9CACF0"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2533850",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2531818,
+     "name": "ZIT V2",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2421671,
+       "sizeKB": 12021374.140625,
+       "name": "Moody-V2_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "26A8C62013CF154EF14F11A407FDA19E226F9A7F62839BFFFB47BD1FEA2618B6"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2531818",
+       "primary": true
+      }
+     ],
+     "images": []
+    }
+   ]
+  },
+  {
+   "id": 2168935,
+   "name": "Z Image Turbo",
+   "type": "Checkpoint",
+   "nsfw": false,
+   "stats": {
+    "downloadCount": 102128,
+    "thumbsUpCount": 8969,
+    "thumbsDownCount": 40,
+    "commentCount": 337,
+    "tippedAmountCount": 2231
+   },
+   "creator": {
+    "username": "CivitaiOfficial"
+   },
+   "modelVersions": [
+    {
+     "id": 2442439,
+     "name": "Turbo",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2333412,
+       "sizeKB": 12021353.90625,
+       "name": "z_image_turbo_bf16.safetensors",
+       "type": "Diffusion Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "2407613050B809FFDFF18A4AC99AF83EA6B95443ECEBDF80E064A79C825574A6"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2442439",
+       "primary": true
+      },
+      {
+       "id": 2961769,
+       "sizeKB": 327445.69140625,
+       "name": "ae.safetensors",
+       "type": "VAE",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "fp32",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "AFC8E28272CD15DB3919BACDB6918CE9C1ED22E96CB12C4D5ED0FBA823529E38"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2442439?type=VAE&format=SafeTensor&fp=fp32"
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/969d9f66-ad40-489d-aae5-a19324be9e13/original=true/111679194.jpeg",
+       "type": "image"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2237711,
+   "name": "Zenith - [Z-Image Turbo] [Photorealistic] [ZiT]",
+   "type": "Checkpoint",
+   "nsfw": false,
+   "stats": {
+    "downloadCount": 80306,
+    "thumbsUpCount": 2913,
+    "thumbsDownCount": 14,
+    "commentCount": 217,
+    "tippedAmountCount": 10499540
+   },
+   "creator": {
+    "username": "6tZ"
+   },
+   "modelVersions": [
+    {
+     "id": 3508657,
+     "name": "14.1",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 3423406,
+       "sizeKB": 12021381.390625,
+       "name": "Zenith_14.1_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "5577E315C66BCFC343AE7D30E865A9BE233F722B38090F9A65B4E62E00AB4001"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3508657?type=Model&format=SafeTensor&fp=bf16"
+      },
+      {
+       "id": 3423446,
+       "sizeKB": 3396764.849609375,
+       "name": "Zenith_14.1_NVFP4.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "nvfp4",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "490D7AFF0E8CF9685D21D709E3D320D468E836A79D90263B44C9D1C7989F3BD4"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3508657?type=Model&format=SafeTensor&fp=nvfp4"
+      },
+      {
+       "id": 3423447,
+       "sizeKB": 3384548.125,
+       "name": "Zenith_14.1_q4_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q4_0",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "FBF79492B3D76DBE8D82E68333A141857B22146971D81D351DFB37E238EC9B9D"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3508657?type=Model&format=GGUF&quantType=Q4_0"
+      },
+      {
+       "id": 3423453,
+       "sizeKB": 4933906.4375,
+       "name": "Zenith_14.1_q6_k.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q6_K",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "08092BFB4F9138872B85FF2EDF6831E36F367DBB252871D9D33670695157CA1A"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3508657?type=Model&format=GGUF&quantType=Q6_K"
+      },
+      {
+       "id": 3423455,
+       "sizeKB": 6019285.508789062,
+       "name": "Zenith_14.1_INT8_CONVROT.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "int8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "70D88B9B6E1BE50D906F7A57DFF6CDA291AC6848742B4FC5877BE98348CF5497"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3508657",
+       "primary": true
+      },
+      {
+       "id": 3423458,
+       "sizeKB": 6389364.125,
+       "name": "Zenith_14.1_q8_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q8_0",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "880159204BA8909BBDE1F3750FF1FD7C948EC0161405EA2223728243673C9341"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3508657?type=Model&format=GGUF&quantType=Q8_0"
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/2e971276-08cf-44b4-a4ad-f432674e60c9/original=true/151585808.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 3478659,
+     "name": "14.0",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 3384597,
+       "sizeKB": 3396764.6953125,
+       "name": "Zenith_14.0_NVFP4.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "nvfp4",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "C6E247972D039FAACAA8B1BC78E459B26D1015A253737278D0E6F6DF0200768D"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478659?type=Model&format=SafeTensor&fp=nvfp4"
+      },
+      {
+       "id": 3384547,
+       "sizeKB": 12021381.390625,
+       "name": "Zenith_14.0_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "408F4512F6F54CB2D1E1F150E0D9CF951BB1216004B86D85CB6CAAFC4FB4144B"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478659?type=Model&format=SafeTensor&fp=bf16"
+      },
+      {
+       "id": 3384598,
+       "sizeKB": 3384548,
+       "name": "Zenith_14.0_q4_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q4_0",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "76A7B2FDB23D6C1AFB804F40406DF8EEC6B0DFB6485DD5BB6AC31BFE44452E82"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478659?type=Model&format=GGUF&quantType=Q4_0"
+      },
+      {
+       "id": 3384620,
+       "sizeKB": 4933906.25,
+       "name": "Zenith_14.0_q6_k.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q6_K",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "3A91CF5A73A246B29F35C60653DDDB65FDBDE7EE9EC35A339B8FDEF4C057092C"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478659?type=Model&format=GGUF&quantType=Q6_K"
+      },
+      {
+       "id": 3384627,
+       "sizeKB": 6019285.354492188,
+       "name": "Zenith_14.0_INT8_CONVROT.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "int8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "B30E4021F95ECD8DCEE55D68796D5936F954D2C1FBA68013DC1127CDD9A660D1"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478659?type=Model&format=SafeTensor&fp=int8"
+      },
+      {
+       "id": 3384630,
+       "sizeKB": 6389364,
+       "name": "Zenith_14.0_q8_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q8_0",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "17A1F5AE259D87EEB9F112E7931ED52AC2F8CDF3F65CF6DC57B95EA7E295530C"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478659?type=Model&format=GGUF&quantType=Q8_0"
+      },
+      {
+       "id": 3384629,
+       "sizeKB": 6199623.161132812,
+       "name": "Zenith_14.0_MXFP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "mxfp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "2BD00D2090A72A04DDD0F5CC7DAE903E0CF6AD2D58F6002132EFD04FDBC1704E"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478659?type=Model&format=SafeTensor&fp=mxfp8"
+      },
+      {
+       "id": 3384628,
+       "sizeKB": 6011269.833007812,
+       "name": "Zenith_14.0_FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "53549D9DA9C61EC7F2F1EB60BB8F3123DE1AAD227B69A7B9C982FAA77ED6A5A2"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478659",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/6d66c5e6-9e49-4e3c-9472-2369ce803cab/original=true/149460487.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 3319176,
+     "name": "13.3",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 3204850,
+       "sizeKB": 6019284.01953125,
+       "name": "Zenith_13.3_INT8_CONVROT.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "int8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "E40EFC3106F97981FA010DD0511FE863A8570A8AC78925358E4C16F6E4A26CB9"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3319176?type=Model&format=SafeTensor&fp=int8"
+      },
+      {
+       "id": 3204821,
+       "sizeKB": 3384546.84375,
+       "name": "Zenith_13.3_q4_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q4_0",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "EC593A161552AE2C401A5D4D581A2D4D02287E517642CE5A2EF0CCF075816616"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3319176?type=Model&format=GGUF&quantType=Q4_0"
+      },
+      {
+       "id": 3204853,
+       "sizeKB": 6389362.84375,
+       "name": "Zenith_13.3_q8_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q8_0",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "574D3ACC2DD84CAD870A743AA3888787690917749771653956B468A5628FC416"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3319176?type=Model&format=GGUF&quantType=Q8_0"
+      },
+      {
+       "id": 3204851,
+       "sizeKB": 6199621.826171875,
+       "name": "Zenith_13.3_MXFP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "mxfp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "F06F253AD8E2E89D7D9729BCEBA940BFDC5DFE5AE4A77E4A9220551BB53744B2"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3319176?type=Model&format=SafeTensor&fp=mxfp8"
+      },
+      {
+       "id": 3204849,
+       "sizeKB": 6011268.498046875,
+       "name": "Zenith_13.3_FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "D4717E0DAF3E7D50E5FDFFFDCC16978C6C66EE4B4AC23A237F59FC664DCA0D1C"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3319176",
+       "primary": true
+      },
+      {
+       "id": 3204823,
+       "sizeKB": 3396763.360351562,
+       "name": "Zenith_13.3_NVFP4.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "nvfp4",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "FF30F008EBDCB7ED819C637A87E3D414CB0A064348A570ADB69EF6979F312A82"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3319176?type=Model&format=SafeTensor&fp=nvfp4"
+      },
+      {
+       "id": 3204873,
+       "sizeKB": 12021380.0546875,
+       "name": "Zenith_13.3_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "BEF9C53A930B146761465F0157E854EB290197F3FB391ECB5740CD9F363D360A"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3319176?type=Model&format=SafeTensor&fp=bf16"
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/91803bcf-685f-4bbf-a1a0-5357f78800ce/original=true/142603459.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 3225140,
+     "name": "13.0",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 3107248,
+       "sizeKB": 6199623.0234375,
+       "name": "ZiTC_13.0_MXFP8_E4M3.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "mxfp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "086AB4133AE6DEFDC8AE7FD3363DEEF0F22AE40497ED3BF907A8CC579FDC3307"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3225140?type=Model&format=SafeTensor&fp=mxfp8"
+      },
+      {
+       "id": 3108533,
+       "sizeKB": 3384547.8125,
+       "name": "ZiTC_13.0_q4_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q4_0",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "3E6900954F2538483B19CC363328769D9DF5EC2F626D9C70C87375C7FF416DE0"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3225140?type=Model&format=GGUF&quantType=Q4_0"
+      },
+      {
+       "id": 3108541,
+       "sizeKB": 6389363.8125,
+       "name": "ZiTC_13.0_q8_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q8_0",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "20DAC74E934FAD04BF71A582114675D623923746DAEA224F1959DBCFE8454F44"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3225140?type=Model&format=GGUF&quantType=Q8_0"
+      },
+      {
+       "id": 3107274,
+       "sizeKB": 12021381.2578125,
+       "name": "ZiTC_13.0_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "E2BBE4E5DC29E8A2C213ACC6CE2B18758E5C09852983F66D289A2DE7D0F4A90C"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3225140?type=Model&format=SafeTensor&fp=bf16"
+      },
+      {
+       "id": 3107227,
+       "sizeKB": 3396764.557617188,
+       "name": "ZiTC_13.0_NVFP4.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "nvfp4",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "B1EFD29543DDDE4C0E82ECA0E4B4E9B919C5DA8E366855596A988C76606908D9"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3225140?type=Model&format=SafeTensor&fp=nvfp4"
+      },
+      {
+       "id": 3107246,
+       "sizeKB": 6019285.216796875,
+       "name": "ZiTC_13.0_INT8_CONVROT.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "int8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "86DA0026D6010109BED15596351BEA6F5F3D4999B7D9AE76D97449FDC3906DE6"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3225140",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/4aa16310-fe18-4d56-9a8b-6660717b6fcb/original=true/139615549.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 3164879,
+     "name": "12.0",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 3045386,
+       "sizeKB": 12021381.2734375,
+       "name": "ZiTC_12.0_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "05193BC6645A4BF898D6AB0B88AEE4EA92F6B4668ACFF5C4A2EE44D8EA02603D"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3164879?type=Model&format=SafeTensor&fp=bf16"
+      },
+      {
+       "id": 3045357,
+       "sizeKB": 6019285.232421875,
+       "name": "ZiTC_12.0_INT8_CONVROT.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "int8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "CADFBEA29CF38685EAE642A7BE6FC76AD744941CAB9E4CA45B1D7BA9F3E4994F"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3164879",
+       "primary": true
+      },
+      {
+       "id": 3045359,
+       "sizeKB": 6199623.0390625,
+       "name": "ZiTC_12.0_MXFP8_E4M3.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "mxfp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "F127033368543472E2655ADF2CE8D3C043552F5E76C246F4CAD7A364FA0B8766"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3164879?type=Model&format=SafeTensor&fp=mxfp8"
+      },
+      {
+       "id": 3045330,
+       "sizeKB": 3396764.573242188,
+       "name": "ZiTC_12.0_NVFP4.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "nf4",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "07B74FF55EE5DC5A62C68AF93864AFD5DA9590A684805E058E6074EFEECC39F0"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3164879?type=Model&format=SafeTensor&fp=nf4"
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/ab2c5452-bde2-4db2-b6de-3e2d48062c83/original=true/137796437.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 3143979,
+     "name": "11.0",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 3024377,
+       "sizeKB": 6010756.5546875,
+       "name": "ZiTC_11.0_FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "AF0FBF76F1FB973DD7D2C467C6B8C773CF003DEF4DCBA0BDFA51D503992D51AB"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3143979",
+       "primary": true
+      },
+      {
+       "id": 3041022,
+       "sizeKB": 6199650.319335938,
+       "name": "ZiTC_11.0_MXFP8_E4M3.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "mxfp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "759E175AAB0E4D38CE03CD8D1B4398E823F11E97E3E56E8C8D8289F6A01DF340"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3143979?type=Model&format=SafeTensor&size=full&fp=mxfp8"
+      },
+      {
+       "id": 3024387,
+       "sizeKB": 12021408.546875,
+       "name": "ZiTC_11.0_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "8D20E69B8874DA71C3147E610632D44A32F44E3DB34B069ED17970A1895597B9"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3143979?type=Model&format=SafeTensor&size=full&fp=bf16"
+      },
+      {
+       "id": 3041009,
+       "sizeKB": 3396791.853515625,
+       "name": "ZiTC_11.0_NVFP4.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "nf4",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "B402C7232823969C249F759D889BDC2EBAC327CC80B0D12B64A2368DBF750C37"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3143979?type=Model&format=SafeTensor&size=full&fp=nf4"
+      },
+      {
+       "id": 3041019,
+       "sizeKB": 6019312.512695312,
+       "name": "ZiTC_11.0_INT8_CONVROT.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "int8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "CBCBE89985C0E6E9B23DDDB3C00AFC43295FDB9B7C3C62DFE7D3DE79C1A0F268"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3143979?type=Model&format=SafeTensor&size=full&fp=int8"
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/b080a7c2-dcbd-4edb-bcfc-7ebb12d68825/original=true/137177270.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 3091720,
+     "name": "10.0 (BF16 + FP8)",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2971234,
+       "sizeKB": 6010756.8671875,
+       "name": "ZiTC_10.0_FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "A75820F3707F28DE2E3810E92BEB61EA7C75548C89450A1106B0246DF629334D"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3091720",
+       "primary": true
+      },
+      {
+       "id": 2971261,
+       "sizeKB": 12021408.8671875,
+       "name": "ZiTC_10.0_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "9075C2AC83AAFE47AD18207FF7D3ADF3C7D08B39A49DD8E6B3297881D2F895E4"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3091720?type=Model&format=SafeTensor&size=full&fp=bf16"
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/3b73ae5f-29cd-44e2-8417-6b5f9c556d11/original=true/135535158.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 3060630,
+     "name": "9.3 (BF16 + FP8)",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2939198,
+       "sizeKB": 6010756.7578125,
+       "name": "ZiTC_9.3_FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "B4D979E78F4037E70BEA9188DE3B4EE2F6E61DBCA6632F150D53178261CF89C1"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3060630",
+       "primary": true
+      },
+      {
+       "id": 2939212,
+       "sizeKB": 12021408.75,
+       "name": "ZiTC_9.3_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "4F58FE474F51676E9E67ED1EAC11383B18B0BF39AB0B11EA130E0C0F61AF1BAC"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3060630?type=Model&format=SafeTensor&size=full&fp=bf16"
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/7e87beaf-0e62-4b6f-a816-a9fb266149a6/original=true/134571063.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 3037148,
+     "name": "9.2 (BF16+FP8)",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2916081,
+       "sizeKB": 6010756.71875,
+       "name": "ZiTC_9.2_FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "ABDECA139346EAE57C414B12B76E85EA51E5BA718EDBCF773E9554F29663BC88"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3037148",
+       "primary": true
+      },
+      {
+       "id": 2916102,
+       "sizeKB": 12021408.71875,
+       "name": "ZiTC_9.2_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "991E373C3DA5AD0A126734FBA070D102416EB7532F270929EACA30B1411F4526"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3037148?type=Model&format=SafeTensor&size=full&fp=bf16"
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 3002362,
+     "name": "9.0 (BF16+FP8)",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2881867,
+       "sizeKB": 6010756.6796875,
+       "name": "zenithZImageTurbo_90BF16FP8_2881867.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "CDCDCDED45EEFA4306AF6897A5E56862B9D381AE9C72CEEA7F99197BE2226D56"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3002362",
+       "primary": true
+      },
+      {
+       "id": 2881876,
+       "sizeKB": 12021408.6796875,
+       "name": "ZiTC_9.0_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "3CD485CBBC7004328A500F0679586F182FA5F5BEA1DFDB3B25E2797405B83834"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3002362?type=Model&format=SafeTensor&size=full&fp=bf16"
+      },
+      {
+       "id": 2881601,
+       "sizeKB": 6010756.6796875,
+       "name": "zenithZImageTurbo_90BF16FP8_2881601.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "CDCDCDED45EEFA4306AF6897A5E56862B9D381AE9C72CEEA7F99197BE2226D56"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3002362?type=Model&format=SafeTensor&size=full&fp=fp8"
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2973933,
+     "name": "8.2 (BF16+FP8)",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2853543,
+       "sizeKB": 6010756.484375,
+       "name": "ZiTC_8.2_FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "3F2CDEB8F6F9B2357D5B176B2946CFC86A352D2295F77AC89DB4D08D76879427"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2973933",
+       "primary": true
+      },
+      {
+       "id": 2853556,
+       "sizeKB": 12021408.484375,
+       "name": "ZiTC_8.2_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "A7E13E652035F201813AB313DCF7E6E375978E864F1A22DC109425A15058438F"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2973933?type=Model&format=SafeTensor&size=full&fp=bf16"
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/9d9e52f4-45fb-455e-bcce-9bd14f495fdc/original=true/131713399.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2939857,
+     "name": "8.0_BF16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2819091,
+       "sizeKB": 12021409.2421875,
+       "name": "ZiTC_8.0_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "130A54C6883F8D2404F09AFDBD3C32DFDE68F0E85D407915317EBED601CE3398"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2939857",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2869694,
+     "name": "7.2_BF16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2752213,
+       "sizeKB": 12021402.8671875,
+       "name": "ZiTC_7.2_BF16_diffusion.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "656CDDBA9D8DB25C3FCB81EF35CF0E23450F189900907F2710BA90BCA313F1D6"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2869694",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2869860,
+     "name": "7.1_BF16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2752362,
+       "sizeKB": 12021403.3515625,
+       "name": "ZiTC_7.1_BF16_diffusion.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "F1982C1DF97595204C376E81DCDEA1AC71C7728CC3A01820FA68A4C1747520C5"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2869860",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2877804,
+     "name": "7.1_FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2758682,
+       "sizeKB": 6010751.3515625,
+       "name": "ZiTC_7.1_FP8_diffusion.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "BCA5EE1BA5A3B84D7AD1275F45811D9EC36ADD13E5ED6364A3B326E813F4188D"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2877804",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/cf96b88c-2aea-4f5f-8ec2-3f13ba95d3f0/original=true/128118959.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2869981,
+     "name": "7.0_BF16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2752642,
+       "sizeKB": 12021400.3984375,
+       "name": "ZiTC_7.0_BF16_diffusion.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "6A1A3E1094F7C40FF9572221D0E5FDB1E7C9F7CA16A7A5AB28BB59B902AC9C5B"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2869981",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/90ed49c3-2d21-431f-b9b2-02ace869990e/original=true/127905516.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2839147,
+     "name": "6.2_BF16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2725512,
+       "sizeKB": 12021406.9375,
+       "name": "ZiTC_6.2_BF16_diffusion.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "C58D289116795A32711529CC98A29D9119BE218A513EF0FE21AA0B802C0661B1"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2839147",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/25e08e65-a8ab-44da-b0e0-8983dd27f8a1/original=true/126750303.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2817791,
+     "name": "6.1_BF16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2703903,
+       "sizeKB": 12021408.765625,
+       "name": "ZiTC_6.1_BF16_diffusion.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "4C2F56857843BA479FF6021A33888F7A566FF8302E755470806883802B715034"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2817791",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/e163c116-9bd5-44aa-b14e-c803f23891ca/original=true/125924934.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2794755,
+     "name": "6.0_BF16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2680873,
+       "sizeKB": 12021414.5546875,
+       "name": "ZiTC_6.0_BF16_diffusion.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "57F204BEA82996399468727534DF029DCB5E78C489EDE6A94A4C8F3B73C2AB41"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2794755",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/e224bcd6-3cc0-468b-8798-68772c0d8896/original=true/125046095.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2799173,
+     "name": "6.0_FP16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2685186,
+       "sizeKB": 12021414.109375,
+       "name": "ZiTC_6.0_FP16_diffusion.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "2FD02C490FC37AF73BF4374EF859C654E46FB58AE479EE2ECA03DB4AC9161628"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2799173",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/0fc2bb89-77a1-4867-a5cb-5ccd28d93546/original=true/125222189.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2799262,
+     "name": "6.0_FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2685245,
+       "sizeKB": 6010762.5546875,
+       "name": "ZiTC_6.0_FP8_diffusion.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "C2D1A156947D3476BB08C07F2E424CF8A9F11079A023B50EC9D272FA2C2FFEE5"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2799262",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2741840,
+     "name": "5.0_BF16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2628302,
+       "sizeKB": 12021410.0625,
+       "name": "ZiTC_5.0_BF16_diffusion.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "91E4526D2238F28C25948EF38A315D30598E7F4A2DE88B353AC4D2EB600C3886"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2741840",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/9e85638e-7e2d-4487-91ae-d9ad218abecd/original=true/123191902.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2704736,
+     "name": "4.5_BF16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2590917,
+       "sizeKB": 12021407.8203125,
+       "name": "ZiTC_4.5_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "2F7DE6EACE1FB2A005769F003DC38CC3B1A85F5E6C432E722E4F4A254187D51A"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2704736",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/5ea03f51-8e9b-4df4-9c3c-529381f9713e/original=true/121711200.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2703596,
+     "name": "4.5_FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2595394,
+       "sizeKB": 6010755.828125,
+       "name": "ZiTC_4.5_FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "8CC92A6701B53546B6701ECB3383F2911C92C13FDAFEED93C7CAB6CD3B3D658C"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2703596",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/da3c84d0-4983-42e6-a405-c30bc58e1828/original=true/121938221.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2682644,
+     "name": "4.3_BF16_AIO",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2569211,
+       "sizeKB": 20041591.57226562,
+       "name": "ZiTC_4.3_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "283DD2119FE5FDA7C24742F4BD591894AE10F9DC88C9CB9AF007466D36F69BE5"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2682644",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/2f9f2d6c-ef00-43cf-8338-1a7f6aaf44e8/original=true/120841351.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2682569,
+     "name": "4.3_BF16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2569116,
+       "sizeKB": 12021365.5859375,
+       "name": "ZiTC_4.3_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "0D58E6B83E47593FBBE2500969D1F53E2C13164DB62BBB364ADAD8579031ACE4"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2682569",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2682617,
+     "name": "4.3_FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2569137,
+       "sizeKB": 6010713.59375,
+       "name": "ZiTC_4.3_FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "B9D4E5030D4544EEF276687055768AED81F5C5556980B353E32685A8F254C335"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2682617",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/0133760b-da4c-4c72-9259-21e6432390e1/original=true/121063218.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2657534,
+     "name": "4.0_BF16_AIO",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2544688,
+       "sizeKB": 20041592.61132812,
+       "name": "ZiTC_4.0_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "A036D28E54FA031AA6B1DA31C31E1A51C8FD77D096926E88A3F3AE0DCB022E80"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2657534",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/bddb6096-8d14-46a5-a1ea-41a7da1786eb/original=true/119969287.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2663860,
+     "name": "4.0_BF16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2550697,
+       "sizeKB": 12021365.5859375,
+       "name": "ZiTC_4.0_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "9B16096A3FFD04291C6B6D8F7E5A3043C3AB716730DFAB1853BBD18A250B7A74"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2663860",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/2d0a1f72-7088-48bd-bf61-8c93ff9f5654/original=true/120174698.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2663938,
+     "name": "4.0_FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2550742,
+       "sizeKB": 6010713.59375,
+       "name": "ZiTC_4.0_FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "BE5AF00E86D2D013F3CD6735B11A280A7FB6C71DE445276E7682A0D20E96270E"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2663938",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/351d41cf-9329-407c-8f44-b8192b667a3d/original=true/120190326.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2625390,
+     "name": "3.0_BF16_AIO",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2513095,
+       "sizeKB": 20041585.68164062,
+       "name": "ZiTC_3.0_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "FABC6CF6E0E37E787B9A238FDAA778AA0649D255992A0110CA546F5045FCFEC9"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2625390",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/fec0b752-6b53-4aa7-8d58-fa2f8d652193/original=true/118891726.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2625526,
+     "name": "3.0_BF16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2513207,
+       "sizeKB": 12021365.5859375,
+       "name": "ZiTC_3.0_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "5C3FE190F662BB6074A96BB4C938C4B8F1DF27088A828080F3F57F1C770E4DD2"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2625526",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/b994d6cd-69a5-4f1d-b624-cb0c9d7e16d5/original=true/118947201.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2625622,
+     "name": "3.0_FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2513273,
+       "sizeKB": 6010713.59375,
+       "name": "ZiTC_3.0_FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "3443DA2E621D518E6C2AAD20F27449CE6D20061EA44351F4DC7D69B94DF5C9BA"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2625622",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/9a2c856b-aa2a-4340-95b4-e22dffc972ed/original=true/118982891.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2595289,
+     "name": "2.2_BF16_AIO",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2482619,
+       "sizeKB": 20041572.85351562,
+       "name": "ZiTC_2.2_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "2FD0EA6D4057D2D2B6B2C8F6ED686E1607B037F3E0B2743CFD3DC865E2FC3370"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2595289",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/2c2db8a8-bd72-4c15-8686-515e529c2762/original=true/117390954.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2564499,
+     "name": "2.1_BF16_AIO",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2452817,
+       "sizeKB": 20041573.68164062,
+       "name": "ZiTC_2.1_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "D00E5234CBD85A3F8132E32EE332D8CDA235047C607F5B64426B0A2E1B36718C"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2564499",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/e70aa1fd-4fc5-4dec-be57-176cdde6f0ec/original=true/116457346.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2578314,
+     "name": "2.1_FP8_AIO",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2465594,
+       "sizeKB": 10020872.44140625,
+       "name": "ZiTC_2.1_FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "7FDFAFDA0690451129CFC7608C62768E5AEE5D0CF27FEAF0BB34E2622B0A9F35"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2578314",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/039e8d89-6775-478c-be33-18bcc15e7918/original=true/116768806.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2564182,
+     "name": "2.0_BF16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2452503,
+       "sizeKB": 12021365.484375,
+       "name": "ZiTC_2.0_BF16_diffusion_models.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "E9F51A7BD1439232BA356CE632C5711FBBFD11A73A809FAA74CFE8FDE0949892"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2564182",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/f7bcdc22-f702-44bc-9e09-8103a9ec102b/original=true/116270639.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2564377,
+     "name": "2.0_FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2452654,
+       "sizeKB": 6010713.4921875,
+       "name": "ZiTC_2.0_FP8_diffusion_models.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "DD8C0CF7884739D6A37E0BE587F16A1EE6AE4C048C8BA02AC08826EFDFADB5B5"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2564377",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/93e07102-d921-4307-aa97-bc9740bbf52b/original=true/116274208.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2541041,
+     "name": "2.0_BF16_AIO",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2429272,
+       "sizeKB": 20041572.79882812,
+       "name": "ZiTC_2.0_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "2D7A69E69D6710EFB10A49B8C73937D104BC52028078081A98C1A1C29950D153"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2541041",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/54a9fc72-dd3b-4de6-ac2e-6a02fe37c2dd/original=true/115378179.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2519027,
+     "name": "1.0_FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2406807,
+       "sizeKB": 6010762.9921875,
+       "name": "ZiTC_1.0_fp8_scaled_e4m3fn.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "BE5667D3B99B0DC3D4EF3FD8C3DFD98506892394BD9C0BCC1B476D2C1917AD01"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2519027",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/b46c179c-ac8d-4fce-9210-7b437419af70/original=true/114455134.jpeg",
+       "type": "image"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2221503,
+   "name": "Zimage Turbo by Stable Yogi",
+   "type": "Checkpoint",
+   "nsfw": false,
+   "stats": {
+    "downloadCount": 66250,
+    "thumbsUpCount": 2178,
+    "thumbsDownCount": 14,
+    "commentCount": 92,
+    "tippedAmountCount": null
+   },
+   "creator": {
+    "username": "Stable_Yogi"
+   },
+   "modelVersions": [
+    {
+     "id": 3164760,
+     "name": "2603 NVFP4",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 3045230,
+       "sizeKB": 3575846.166015625,
+       "name": "2603 ZIT By Stable Yogi Civ NVFP4 - C74.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "nf4",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "DFF83A252A5B45B12DA4730A7839ACD61C3CE30F5F0351CA0EBFAB5DA4BAF2EF"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3164760",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/b3f58c19-405a-435d-aa58-8f4c10a78e7b/original=true/137787644.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 3096324,
+     "name": "2603 Fp8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2975940,
+       "sizeKB": 3384532.15625,
+       "name": "2603 ZIT By Stable Yogi Civ Q4_0 - C74.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "size": "pruned",
+        "quantType": "Q4_0",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "46F85BBC89102079F91CD62C41BB217988AC43191451254266AB811B973E85F6"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3096324?type=Model&format=GGUF&size=pruned&quantType=Q4_0"
+      },
+      {
+       "id": 2975958,
+       "sizeKB": 6389348.15625,
+       "name": "2603 ZIT By Stable Yogi Civ Q8_0 - C74.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "size": "pruned",
+        "quantType": "Q8_0",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "F10C564C778FA0FC8CAD87E32FDB041B0836CAC62B033457D9A2E4B5C01C5AC4"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3096324?type=Model&format=GGUF&size=pruned&quantType=Q8_0"
+      },
+      {
+       "id": 2975960,
+       "sizeKB": 6011713.1875,
+       "name": "2603 ZIT By Stable Yogi Civ Fp8 - C74.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "8BE4161E7D6EC8A6C714E4C62A4856B92E59D16102B7D7927F0964BBF3A5FA32"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3096324",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/ce9e22e4-c17c-4983-8cf2-22c386a800fb/original=true/135673404.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 3102528,
+     "name": "2603 INT8-ConvRot",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2982377,
+       "sizeKB": 6151491.4453125,
+       "name": "2603 ZIT By Stable Yogi Civ INT8-ConvRot - C74.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "B68EB6571D8C2FB272CBF71308A9598B9DB66579369B0FA06819961FE5B4BABF"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3102528",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/f234bd43-962f-460d-826f-8b8d90069215/original=true/135896897.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2668773,
+     "name": "2602-BF16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [
+      "99bsy99"
+     ],
+     "files": [
+      {
+       "id": 2555711,
+       "sizeKB": 12021364.578125,
+       "name": "2602_NSFW_ZIT_BSY_bf16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "85A1093AF0667AC19E18B3B04234B695F7E97F766ABBDCD3E1B0CBDC75C2DB78"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2668773",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2660405,
+     "name": "2602-Q8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [
+      "99bsy99"
+     ],
+     "files": [
+      {
+       "id": 2547234,
+       "sizeKB": 6389349.75,
+       "name": "2602_NSFW_ZIT_BSY_Q8_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "F86D4111D25BDEC00DF44659966FF9CCD41B0063DF899C7D7C98FDF587DC71FE"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2660405",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2642303,
+     "name": "2602-FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [
+      "99bsy99"
+     ],
+     "files": [
+      {
+       "id": 2530276,
+       "sizeKB": 6010712.6015625,
+       "name": "2602_NSFW_ZIT_BSY_fp8_e4m3fn.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "8DFF149FBC5763E483D2A6FB375A5DFFEBB0AC54573AE2C0781CEF7FB651B488"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2642303",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2576181,
+     "name": "2601_fp8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [
+      "99bsy99"
+     ],
+     "files": [
+      {
+       "id": 2463478,
+       "sizeKB": 6010712.6015625,
+       "name": "2601_NSFW_ZIT_BSY_fp8_e4m3fn.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "3B80177E1683DC9F9CF48EF481FE8D0416AFF476260A4B79FF4AC09576418547"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2576181",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2597578,
+     "name": "2601_Q8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2484817,
+       "sizeKB": 6389349.75,
+       "name": "2601_NSFW_ZIT_BSY_Q8_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "C74540EC3DA91F562C0D731F2B4BBCC72F1CB63A4C83859098F90812FBEDA08F"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2597578",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2585636,
+     "name": "2601_bf16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2473046,
+       "sizeKB": 12021364.578125,
+       "name": "2601_NSFW_ZIT_BSY_bf16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "59F5C30E2503AC739F08875E659D4CAC44881C74E3D68FA2FDCC959969096CB7"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2585636",
+       "primary": true
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2547276,
+     "name": "Xmas Bf16",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [
+      "99bsy99"
+     ],
+     "files": [
+      {
+       "id": 2435650,
+       "sizeKB": 12021372.1953125,
+       "name": "Xmas_ZIT_by_Stable_Yogi_0.1_bf16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "906D544B8CEA9D980E671D1B63C7DA0B9216DBE6CE1415022EAE3CEB5D037F58"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2547276",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/d5bbce21-b08a-45de-8a46-e6ee9d334060/original=true/115621529.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2521513,
+     "name": "Xmas FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2421081,
+       "sizeKB": 6010716.46875,
+       "name": "Xmas_ZIT_by_Stable_Yogi_0.1_fp8_e4m3fn.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "B39C4A7F4514BF664E021F104C9D7BE666FBB4471FA09B5B7CE404C8267A925A"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2521513",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/44cb78ad-eb45-49c8-a4ed-13ff35c01b11/original=true/115262345.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2547774,
+     "name": "Xmas_Q8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [
+      "99bsy99"
+     ],
+     "files": [
+      {
+       "id": 2436092,
+       "sizeKB": 6389364.8125,
+       "name": "Xmas_ZIT_BSY_Q8_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "92BE83AAA11055BDBD978B087F859BC54949473D01E62BB4763E59A233E43371"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2547774",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/10df607d-d2c8-4eac-9a06-10055ada2341/original=true/115630155.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2507597,
+     "name": "Lab Rat v0 Q8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2397258,
+       "sizeKB": 6389364.78125,
+       "name": "Experimental_ZIT_by_Stable_Yogi_Q8_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "F6337CEE889A20975C52F722781B5CAE1116BC4DA2788A5BAC13D96943AC4CB7"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2507597",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/82f729e2-90bd-4d54-9d3f-d8dd52967fe7/original=true/114094214.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2504831,
+     "name": "Lab Rat v0 FP8",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2392860,
+       "sizeKB": 6010716.5,
+       "name": "Experimental_ZIT_by_Stable_Yogi_fp8_e4m3fn.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "7103933A212559C771B628C2C8D816FD50E07551154EC636CB48924F7F3BA56D"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2504831",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/acf153b3-05fd-4af0-9ca8-b8f092c9a5d7/original=true/113890882.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2500972,
+     "name": "Lab Rat v0",
+     "baseModel": "ZImageTurbo",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2389172,
+       "sizeKB": 12021372.2265625,
+       "name": "Experimental_ZIT_by_Stable_Yogi_BF16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "A60D7DA29FC3BF3BFC94933F3B67DC999BECF1ADE632ADDB6994A03DF66B68BE"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2500972",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/82d97a02-feff-41c0-b139-4120a385a32b/original=true/113750457.jpeg",
+       "type": "image"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2519616,
+   "name": "Moody Desire Mix (Flux 2 Klein)",
+   "type": "Checkpoint",
+   "nsfw": false,
+   "stats": {
+    "downloadCount": 23782,
+    "thumbsUpCount": 862,
+    "thumbsDownCount": 2,
+    "commentCount": 67,
+    "tippedAmountCount": 120
+   },
+   "creator": {
+    "username": "catlover1937"
+   },
+   "modelVersions": [
+    {
+     "id": 3063794,
+     "name": "v3.0",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2943495,
+       "sizeKB": 8865828.9609375,
+       "name": "moody-desire-v3.1_00001__fp8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "4C41E09E4113E6EE6138C937A0465973DA0FE20D4BB1727E8C07B66643B81FDF"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3063794",
+       "primary": true
+      },
+      {
+       "id": 2943512,
+       "sizeKB": 17731685.8359375,
+       "name": "moody-desire-v3.1_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "76FAEF1511441EEA2049A593603AA883F59B1FEB2EB8A296D737771AD4433CEE"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3063794?type=Model&format=SafeTensor&size=full&fp=fp16"
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2910912,
+     "name": "v2.0 PRO",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2788916,
+       "sizeKB": 8865828.9453125,
+       "name": "Moody-Desire-V2_pro_fp8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "9C5E614870AEDB64C1B3D654B3D1A34A6775C55BB63087B3DF938C9DA9112C2D"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2910912",
+       "primary": true
+      },
+      {
+       "id": 2788946,
+       "sizeKB": 17731725.234375,
+       "name": "mood-desire-v2-pro_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "E545DF13B4C628F48AEAF67BFDE729C7880A8706A2F5201A0DCA196908076CA9"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2910912?type=Model&format=SafeTensor&size=full&fp=bf16"
+      }
+     ],
+     "images": []
+    },
+    {
+     "id": 2910125,
+     "name": "v2.0 LITE",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2788094,
+       "sizeKB": 8865828.9453125,
+       "name": "Moody-Desire-V2_lite_fp8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "56201E1711051E04D2C0D8BD5CDDA409DBBA9A63539215158B318365B7E54CD3"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2910125",
+       "primary": true
+      },
+      {
+       "id": 2788065,
+       "sizeKB": 17731725.2421875,
+       "name": "mood-desire-v2-lite_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "ECE919BAA706FD3B16F65ED28856C349F1F8077A8CECFB3DFC7C59AD070CAA74"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2910125?type=Model&format=SafeTensor&size=full&fp=bf16"
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/ef00b26e-4bb1-45e1-b209-361e30dc17c1/original=true/129278205.mp4",
+       "type": "video"
+      }
+     ]
+    },
+    {
+     "id": 2914558,
+     "name": "v2.0 EDIT + HEADSWAP",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2792780,
+       "sizeKB": 8865828.9453125,
+       "name": "Moody-Desire-v2-edit+headswap-FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "A9AC7599B2876365B3493DC63CD0602C965AA526C68B5E2159F2E030DC17151D"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2914558",
+       "primary": true
+      },
+      {
+       "id": 2792803,
+       "sizeKB": 17731702.328125,
+       "name": "moody-Desire-v2-edit+headswap.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "A2756B72D4950BC833B1FC442AC5BCF6B9D76E983AE72728F2D66F248859DDCC"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2914558?type=Model&format=SafeTensor&size=full&fp=fp16"
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/0c9e0b40-c1d3-45dd-a75f-4456aa3b1967/original=true/129464852.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2831889,
+     "name": "v1.0",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2717953,
+       "sizeKB": 17731633.984375,
+       "name": "Moody-Desire-V1_00001_.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp16"
+       },
+       "hashes": {
+        "SHA256": "58629C4F906A13C9AED24C7E75D67FA6184CF8219D16B73A4304F19C0D6C98EF"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2831889?type=Model&format=SafeTensor&size=full&fp=fp16"
+      },
+      {
+       "id": 2719798,
+       "sizeKB": 8865828.9453125,
+       "name": "Moody-Desire-V1_fp8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "0AA4B81FEAB2DB4C752AC3C4D02757FD5691DF7970F1381A3C86EA0AF93A789A"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2831889",
+       "primary": true
+      }
+     ],
+     "images": []
+    }
+   ]
+  },
+  {
+   "id": 2453960,
+   "name": "Miraclein Generation & Edit",
+   "type": "Checkpoint",
+   "nsfw": false,
+   "stats": {
+    "downloadCount": 22657,
+    "thumbsUpCount": 676,
+    "thumbsDownCount": 5,
+    "commentCount": 83,
+    "tippedAmountCount": 2258170
+   },
+   "creator": {
+    "username": "6tZ"
+   },
+   "modelVersions": [
+    {
+     "id": 3478743,
+     "name": "4.5",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 3384696,
+       "sizeKB": 5058538.681640625,
+       "name": "Miraclein_4.5_9b_NVFP4.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "nvfp4",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "7B7410EB210C827F27DE1BC275AD66804F3686B5D5252CDF0CE77B7F2338C405"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478743?type=Model&format=SafeTensor&fp=nvfp4"
+      },
+      {
+       "id": 3384701,
+       "sizeKB": 4987101,
+       "name": "Miraclein_4.5_9b_q4_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q4_0",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "0DB6D954F5D73CE6FE3C031C80CFA341068B77063A41CF004D258F7D18DC82F2"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478743?type=Model&format=GGUF&quantType=Q4_0"
+      },
+      {
+       "id": 3384717,
+       "sizeKB": 7272813,
+       "name": "Miraclein_4.5_9b_q6_k.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q6_K",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "22B86ECB9380A7FEC52ECED4ECBAA8268D382A25DCBBFB812C0270E5D525BF27"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478743?type=Model&format=GGUF&quantType=Q6_K"
+      },
+      {
+       "id": 3384729,
+       "sizeKB": 9419997,
+       "name": "Miraclein_4.5_9b_q8_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q8_0",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "FC0906517EDBA33F83F8A1EDA4EF55FB510CBF6CD64BFF88A47063416DFBBB12"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478743?type=Model&format=GGUF&quantType=Q8_0"
+      },
+      {
+       "id": 3384728,
+       "sizeKB": 8873411.399414062,
+       "name": "Miraclein_4.5_9b_INT8_CONVROT.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "int8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "D5E22DDF039F951D43F6E21D6AD1CD946E18C7DBBDDAD6327F3817F927CCA3F6"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478743?type=Model&format=SafeTensor&fp=int8"
+      },
+      {
+       "id": 3384745,
+       "sizeKB": 17731673.9296875,
+       "name": "Miraclein_4.5_9b_bf16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "49AEC85E29C53BAC9004522AA825ABF0D5E2D76A613FA11436FB8F0015B9681D"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478743?type=Model&format=SafeTensor&fp=bf16"
+      },
+      {
+       "id": 3384743,
+       "sizeKB": 8865882.09765625,
+       "name": "Miraclein_4.5_9b_FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "C6952B863438DBAEA250F4D6B07EF3E3969233461EB14371B0A1A23334F9A92D"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3478743",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/29ea6b17-374c-4f9a-b9b6-f19913796f5b/original=true/149466884.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 3272965,
+     "name": "4.3",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 3157002,
+       "sizeKB": 17731673.8515625,
+       "name": "Miraclein_4.3_9b_bf16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "973AB73A8EFD8BDA384F6EEB335550D5B461B4D5BD362CC6315E4F15620DE770"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3272965?type=Model&format=SafeTensor&fp=bf16"
+      },
+      {
+       "id": 3157984,
+       "sizeKB": 4987100.9375,
+       "name": "Miraclein_4.3_9b_q4_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q4_0",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "6E05164F887107607DF6CD0F6AF3DEA8481A7427D7EE602FACAF38F2E199AF89"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3272965?type=Model&format=GGUF&quantType=Q4_0"
+      },
+      {
+       "id": 3158027,
+       "sizeKB": 9419996.9375,
+       "name": "Miraclein_4.3_9b_q8_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "quantType": "Q8_0",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "14BAA5507E8E448151FBF5B0EB4CF44D70B957E8FF03D94B7537F435B9B80E92"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3272965?type=Model&format=GGUF&quantType=Q8_0"
+      },
+      {
+       "id": 3158025,
+       "sizeKB": 9142971.446289062,
+       "name": "Miraclein_4.3_9b_MXFP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "B9608854CA88040575A1638F01C7C10CAA27142A2473785CE65366DAB1673BDF"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3272965",
+       "primary": true
+      },
+      {
+       "id": 3158021,
+       "sizeKB": 8873411.325195312,
+       "name": "Miraclein_4.3_9b_INT8_CONVROT.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "int8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "DF2DA6DBF30B911409381BB75EAA94FC32219D22EEC2F6468251BD808E7F87C6"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3272965?type=Model&format=SafeTensor&fp=int8"
+      },
+      {
+       "id": 3158029,
+       "sizeKB": 8865882.0234375,
+       "name": "Miraclein_4.3_9b_FP8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "711B255269915AF265F8DB783EB7DEAB9AF44D811B1F7F8C2E7EF03723A586C0"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3272965?type=Model&format=SafeTensor&fp=fp8"
+      },
+      {
+       "id": 3157985,
+       "sizeKB": 5058538.607421875,
+       "name": "Miraclein_4.3_9b_NVFP4.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "0887D33E155A22947E103A98E4BF5EED6FDC60497A06863E5E00556CC71EB6BA"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/3272965?type=Model&format=SafeTensor&fp=fp8"
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/351374d8-adcb-498f-bf3d-a16d4831ab02/original=true/141080919.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2986788,
+     "name": "3.0 (bf16+fp8)",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2866335,
+       "sizeKB": 8865875.0859375,
+       "name": "Miraclein_3.0_9b_fp8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "8314EBBB3E730D90BA98FB4D4451F65C3F8319BF65ADC45ADD3E74590793EEEB"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2986788",
+       "primary": true
+      },
+      {
+       "id": 2866355,
+       "sizeKB": 17731676.6796875,
+       "name": "Miraclein_3.0_9b_bf16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "0DD0A286430D270411F937BFB774B29642B3C82F82C729918EE5806ADA3485B2"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2986788?type=Model&format=SafeTensor&size=full&fp=bf16"
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/70605405-603d-4679-8253-dbc443a9b85b/original=true/132193729.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2940538,
+     "name": "2.0_FP8",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2819697,
+       "sizeKB": 8865882.109375,
+       "name": "Miraclein_2.0_9b_fp8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp8",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "62040392FBCD7B82C8C37E8F3BD61503C104304E49AC61F05BBA03A4A4952D61"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2940538",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/d57586b1-f584-421a-92c1-689abf60d9cd/original=true/149566031.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2912809,
+     "name": "1.0_bf16",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2790901,
+       "sizeKB": 17731681.8046875,
+       "name": "Miraclein_1.0_9b_bf16.safetensors",
+       "type": "Diffusion Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": null,
+        "fp": "bf16",
+        "isRequired": false
+       },
+       "hashes": {
+        "SHA256": "53C294CAF56016776AAC04CE4064A8F24C9C6B011571CD81910056E6CC659F28"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2912809",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/e3c241ec-1c8c-4072-808c-12bf53fc4258/original=true/129405855.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2759597,
+     "name": "1.0_nvfp4",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2645960,
+       "sizeKB": 5626004.900390625,
+       "name": "Miraclein_1.0_9b_nvfp4.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "nf4"
+       },
+       "hashes": {
+        "SHA256": "E2AD5497B1A0FE28015BDB3CB5AA254C5F9BCF1A33584B4FD94F15E105C369AB"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2759597",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/9a6974d4-ed98-408a-870e-d910c0724624/original=true/123691989.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2759272,
+     "name": "1.0_fp8",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2758745,
+       "sizeKB": 9212042.1640625,
+       "name": "Miraclein_1.0_9b_fp8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "7DC299AD5A1291E01B5EBC0CF47B80EAEBF6AEBDDE08CA1FDF4F50B49E0EC2EB"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2759272",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/73f92db1-51ff-4425-a438-1fa9c390e9a2/original=true/123687215.jpeg",
+       "type": "image"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2322332,
+   "name": "Flux.2 Klein",
+   "type": "Checkpoint",
+   "nsfw": false,
+   "stats": {
+    "downloadCount": 42562,
+    "thumbsUpCount": 1559,
+    "thumbsDownCount": 11,
+    "commentCount": 42,
+    "tippedAmountCount": 110
+   },
+   "creator": {
+    "username": "CivitaiOfficial"
+   },
+   "modelVersions": [
+    {
+     "id": 2612554,
+     "name": "9B",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2502518,
+       "sizeKB": 17731626.140625,
+       "name": "flux-2-klein-9b.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "0975D6B77B5F510B99547D6724A208E36527DF654E8F6134F59ECE3F9F30DA58"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2612554",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/fb49ae9f-f6b1-45bf-96e3-0bb0d5dc4af3/original=true/119138688.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2769169,
+     "name": "9B Kv",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2655428,
+       "sizeKB": 17731626.140625,
+       "name": "flux-2-klein-9b-kv.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "full",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "CBF07A8A1FBF5FFF303ADAFD1FC4A135249319A15C6BB4BF3A4BA98A599DCA59"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2769169?type=Model&format=SafeTensor&size=full&fp=bf16"
+      },
+      {
+       "id": 2655485,
+       "sizeKB": 9588804.671875,
+       "name": "flux-2-klein-9b-kv-fp8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "33F7DA5625A00798349A719742999D3C7DD20C1A7EDA14663922C363640728F1"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2769169",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/faa12508-c5bf-4ac9-89f6-b48a40a5a889/original=true/124037495.jpeg",
+       "type": "image"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 2339723,
+   "name": "Flux2-Klein-9B-True",
+   "type": "Checkpoint",
+   "nsfw": false,
+   "stats": {
+    "downloadCount": 14666,
+    "thumbsUpCount": 674,
+    "thumbsDownCount": 2,
+    "commentCount": 56,
+    "tippedAmountCount": 1370
+   },
+   "creator": {
+    "username": "wikeeyang"
+   },
+   "modelVersions": [
+    {
+     "id": 2805384,
+     "name": "v2.0-bf16",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2692491,
+       "sizeKB": 18829.25,
+       "name": "xxxxxx.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "nf4"
+       },
+       "hashes": {
+        "SHA256": "3879D6329883FC459AFCE3DAF0086670B1645CD060795AF943E12BF78CA81120"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2805384",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/8010cf22-d9f6-434a-8dfa-3797d11260c3/original=true/125462597.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2631758,
+     "name": "v1.0-bf16",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2521034,
+       "sizeKB": 17731626.140625,
+       "name": "Flux2-Klein-9B-True-bf16.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "bf16"
+       },
+       "hashes": {
+        "SHA256": "F8BBB3328F41B10045CF295881CC2BA6C144884CAE30312DC125596ECB1BBA0E"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2631758",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/8ccc4def-69dd-4e0a-8b3c-863e9c6ea428/original=true/118841093.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2631767,
+     "name": "v1.0-fp8",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2521089,
+       "sizeKB": 8865824.578125,
+       "name": "Flux2-Klein-9B-True-fp8.safetensors",
+       "type": "Model",
+       "metadata": {
+        "format": "SafeTensor",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "4DE8509E7D0B6C43AAF864DFC5CCEED13D1408A211494AB0306A1A3FF68B73B2"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2631767",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/eae88ba3-6077-4de9-9995-d1104e483e7f/original=true/118841534.jpeg",
+       "type": "image"
+      }
+     ]
+    },
+    {
+     "id": 2637623,
+     "name": "v1.0-Q8_0",
+     "baseModel": "Flux.2 Klein 9B",
+     "availability": "Public",
+     "trainedWords": [],
+     "files": [
+      {
+       "id": 2525644,
+       "sizeKB": 9514018.15625,
+       "name": "Flux2-Klein-9B-True-Q8_0.gguf",
+       "type": "Model",
+       "metadata": {
+        "format": "GGUF",
+        "size": "pruned",
+        "fp": "fp8"
+       },
+       "hashes": {
+        "SHA256": "D066E58DA5418FABBB9D061596AF086B76D6CDFFC504E3A593B88DE0558EDAEE"
+       },
+       "downloadUrl": "https://civitai.com/api/download/models/2637623",
+       "primary": true
+      }
+     ],
+     "images": [
+      {
+       "url": "https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/557f523f-de83-4e7d-a0ca-16054ec40933/original=true/119091056.jpeg",
+       "type": "image"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "metadata": {}
+}

@@ -320,8 +320,12 @@
     <string name="flows_open">Открыть</string>
     <!-- LoRA browser (docs/LORA-BROWSER.md) -->
     <string name="lb_title">Найти LoRA</string>
+    <string name="lb_title_checkpoints">Найти чекпойнты</string>
+    <string name="lb_checkpoint_note">Чекпойнты с CivitAI для семейств, которые импортируются как есть: Anima, FLUX.2 Klein, Z-Image и Krea 2. Загруженный файл импортируется в «Модели» и затем удаляется. Чекпойнты SD 1.5 и SDXL сначала нужно сконвертировать на ПК.</string>
+    <string name="import_find_online">Найти модель на CivitAI</string>
     <string name="lb_open">Искать онлайн</string>
     <string name="lb_search_hint">Поиск LoRA или ссылка на CivitAI / Hugging Face</string>
+    <string name="lb_search_hint_checkpoints">Искать чекпойнты или вставьте ссылку CivitAI</string>
     <string name="lb_sort_downloads">Популярные</string>
     <string name="lb_sort_rated">Лучшие</string>
     <string name="lb_sort_newest">Новые</string>

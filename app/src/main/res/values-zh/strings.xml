@@ -317,8 +317,12 @@
     <string name="flows_open">打开</string>
     <!-- LoRA browser (docs/LORA-BROWSER.md) -->
     <string name="lb_title">获取 LoRA</string>
+    <string name="lb_title_checkpoints">获取模型</string>
+    <string name="lb_checkpoint_note">来自 CivitAI 的模型，适用于可直接导入的系列：Anima、FLUX.2 Klein、Z-Image 和 Krea 2。下载后会导入到“模型”，并删除下载的文件。SD 1.5 和 SDXL 模型需要先在电脑上转换。</string>
+    <string name="import_find_online">在 CivitAI 上查找模型</string>
     <string name="lb_open">在线搜索</string>
     <string name="lb_search_hint">搜索 LoRA，或粘贴 CivitAI / Hugging Face 链接</string>
+    <string name="lb_search_hint_checkpoints">搜索模型，或粘贴 CivitAI 链接</string>
     <string name="lb_sort_downloads">最多下载</string>
     <string name="lb_sort_rated">最高评分</string>
     <string name="lb_sort_newest">最新</string>

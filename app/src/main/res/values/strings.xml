@@ -340,8 +340,12 @@
     <string name="flows_open">Open</string>
     <!-- LoRA browser (docs/LORA-BROWSER.md) -->
     <string name="lb_title">Get LoRAs</string>
+    <string name="lb_title_checkpoints">Get checkpoints</string>
+    <string name="lb_checkpoint_note">Checkpoints from CivitAI for the families that import one as it is: Anima, FLUX.2 Klein, Z-Image and Krea 2. A download is imported into Models and the downloaded file removed. SD 1.5 and SDXL checkpoints need converting on a PC first.</string>
+    <string name="import_find_online">Find a model on CivitAI</string>
     <string name="lb_open">Search online</string>
     <string name="lb_search_hint">Search LoRAs, or paste a CivitAI or Hugging Face link</string>
+    <string name="lb_search_hint_checkpoints">Search checkpoints, or paste a CivitAI link</string>
     <string name="lb_sort_downloads">Popular</string>
     <string name="lb_sort_rated">Top rated</string>
     <string name="lb_sort_newest">Newest</string>

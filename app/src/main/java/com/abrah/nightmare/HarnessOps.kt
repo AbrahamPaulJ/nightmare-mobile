@@ -334,6 +334,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "models_place" -> modelsPlaceProbe(arg)
             "dit_edit" -> ditEdit(arg)
             "dit_bench" -> ditBench(arg)
+            "ckpt_get" -> checkpointGet(arg)
             // ⭐ TG-046: the picture forming on or off ([Prefs.ditLivePreview], the Settings switch), for a timed A/B.
             "live_preview" -> {
                 if (arg == "on" || arg == "off") Prefs.setDitLivePreview(ctx, arg == "on")
@@ -1278,6 +1279,47 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         say("swap: ${legs.size - bad}/${legs.size} legs rendered and differ from base (+ i2i crop, inpaint); pictures in ${out.absolutePath}",
             bad = bad > 0)
         drainBackendLog()
+    }
+
+    /**
+     * ⭐ TG-049: `ckpt_get` + `--es arg "<CivitAI model id>,<ANIMA|FLUX2|ZIMAGE|KREA>[,<row>]"` downloads one checkpoint
+     * file the browser would offer (row 0 = its first, best one) and imports it, as `downloadCheckpoint` does from the
+     * Checkpoints browser. Needs the CivitAI key in Settings; from Australia, the PC's `vpn` carried over `adb reverse`.
+     */
+    private suspend fun checkpointGet(arg: String?) {
+        val parts = arg.orEmpty().split(",").map { it.trim() }
+        val id = parts.getOrNull(0)?.takeIf { it.isNotEmpty() } ?: return say("ckpt_get: arg is <model id>,<family>[,<row>]", bad = true)
+        val target = LoraSources.Target.entries.firstOrNull { it.name.equals(parts.getOrNull(1), ignoreCase = true) }
+            ?.takeIf { it in LoraSources.CHECKPOINT_TARGETS } ?: return say("ckpt_get: family is one of ${LoraSources.CHECKPOINT_TARGETS}", bad = true)
+        val row = parts.getOrNull(2)?.toIntOrNull() ?: 0
+        val key = Prefs.civitaiKey.ifBlank { null }
+        say("ckpt_get: CivitAI key ${if (key != null) "set" else "not set"}, ${if (Prefs.matureContent) "civitai.red" else "civitai.com"}")
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val hit = LoraSources.civitaiModel(id, target, Prefs.matureContent, key, LoraSources.Kind.CHECKPOINT)
+                    ?: throw java.io.IOException("model $id has no ${target.label} version")
+                hit.versions.forEachIndexed { i, v -> say("  [$i] ${v.name}  ${v.file?.name}  ${(v.file?.bytes ?: 0) shr 20} MB") }
+                val v = hit.versions.getOrNull(row) ?: throw java.io.IOException("no row $row")
+                val t0 = System.currentTimeMillis()
+                var last = 0L
+                val progress: (ModelInstaller.Progress) -> Unit = { p ->
+                    val now = System.currentTimeMillis()
+                    if (now - last > 15_000) { last = now; say("  ${p.phase} ${p.done shr 20}/${p.total shr 20} MB") }
+                }
+                val f = CheckpointInstall.download(ctx, v, key, progress) { false }
+                say("ckpt_get: downloaded ${f.length() shr 20} MB in ${(System.currentTimeMillis() - t0) / 1000} s")
+                val kind = CustomModels.sniffImport(v.file?.name) { java.io.FileInputStream(f) }
+                if (kind !is CustomModels.ImportKind.Checkpoint) throw java.io.IOException("not a checkpoint: ${CustomModels.importKindName(kind)}")
+                val taken = ModelCatalog.builtIn.map { it.id }.toSet() + ModelCatalog.root(ctx).listFiles().orEmpty().map { it.name }
+                val name = CustomModels.nameFromFile(v.file?.name, taken)
+                val t1 = System.currentTimeMillis()
+                val spec = CustomModels.importDit(ctx, name, kind.family ?: CheckpointInstall.familyOf(target), open = { java.io.FileInputStream(f) }, onProgress = progress)
+                f.delete()
+                say("ckpt_get: imported ${spec.id} (${spec.family}) in ${(System.currentTimeMillis() - t1) / 1000} s, missing ${spec.missing(ctx)}")
+            }
+        } catch (e: Exception) {
+            say("ckpt_get FAILED. ${e.javaClass.simpleName}: ${e.message}", bad = true)
+        }
     }
 
     /**

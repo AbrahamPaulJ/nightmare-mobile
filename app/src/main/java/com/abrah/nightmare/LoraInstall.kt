@@ -91,7 +91,7 @@ object LoraInstall {
         LoraNotes.write(dir, name, version.trigger.joinToString(", "))
     }
 
-    private fun matches(f: File, sha: String?): Boolean = sha == null || sha256(f) { false }.equals(sha, ignoreCase = true)
+    internal fun matches(f: File, sha: String?): Boolean = sha == null || sha256(f) { false }.equals(sha, ignoreCase = true)
 
     internal fun sha256(f: File, isCancelled: () -> Boolean): String {
         val md = MessageDigest.getInstance("SHA-256")

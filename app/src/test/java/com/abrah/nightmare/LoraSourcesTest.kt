@@ -142,4 +142,52 @@ class LoraSourcesTest {
         assertNull(LoraSources.Target.of(Family.SD15))
         assertEquals(listOf("Qwen 2.1"), LoraSources.Target.QWEN.civitai)
     }
+
+    // ── TG-049: checkpoints, recorded on CivitAI 2026-12-17 (`lora/civitai_checkpoints.json`, Z-Image + Klein 9B) ──
+
+    private val checkpoints by lazy { JSONObject(res("civitai_checkpoints.json")).getJSONArray("items") }
+
+    @Test
+    fun aCheckpointOffersEachFileItImportsBestFirst() {
+        val z = LoraSources.parseCivitaiItems(checkpoints, LoraSources.Target.ZIMAGE, mature = false, kind = LoraSources.Kind.CHECKPOINT)
+        val zenith = z.first { it.id == "2237711" }
+        val v141 = zenith.versions.filter { it.id.startsWith("3508657_") }
+        // ⚠ NVFP4 (refused at import) and Q6_K (unmeasured K-quant) are left out; the int8 primary is not picked alone.
+        assertEquals(
+            listOf("Zenith_14.1_q8_0.gguf", "Zenith_14.1_q4_0.gguf", "Zenith_14.1_INT8_CONVROT.safetensors", "Zenith_14.1_BF16.safetensors"),
+            v141.map { it.file!!.name },
+        )
+        assertTrue(v141.first().name.endsWith("GGUF Q8_0"))
+        assertTrue(v141.first().file!!.url, v141.first().file!!.url.endsWith("quantType=Q8_0"))
+        // ⭐ A version whose files include a VAE: only the model is offered.
+        val bf16 = z.first { it.id == "2168935" }.versions
+        assertEquals(listOf("z_image_turbo_bf16.safetensors"), bf16.map { it.file!!.name })
+        // ⭐ "Diffusion Model" is a checkpoint file type too (the fp8 build).
+        val moody = z.first { it.id == "620406" }.versions.filter { it.id.startsWith("3161628_") }
+        assertEquals(listOf("fp8", "int8", "bf16"), moody.map { it.name.substringAfterLast("· ") })
+    }
+
+    @Test
+    fun matureCheckpointsDownloadFromCivitaiRed() {
+        val k = LoraSources.parseCivitaiItems(checkpoints, LoraSources.Target.FLUX2, mature = true, kind = LoraSources.Kind.CHECKPOINT)
+        assertTrue(k.isNotEmpty())
+        val urls = k.flatMap { h -> h.versions.mapNotNull { it.file?.url } }
+        assertTrue(urls.joinToString(), urls.all { it.startsWith("https://civitai.red/api/download/models/") })
+    }
+
+    @Test
+    fun theSameItemsAsLorasAreUnchanged() {
+        // ⚠ The LoRA path keeps one primary .safetensors of type "Model" per version, as before.
+        val z = LoraSources.parseCivitaiItems(checkpoints, LoraSources.Target.ZIMAGE, mature = false)
+        assertTrue(z.flatMap { it.versions }.all { v -> v.file == null || v.file!!.name.endsWith(".safetensors") })
+    }
+
+    @Test
+    fun onlyTheFamiliesThatImportAsTheyAreOfferCheckpoints() {
+        assertEquals(
+            listOf(LoraSources.Target.ANIMA, LoraSources.Target.FLUX2, LoraSources.Target.ZIMAGE, LoraSources.Target.KREA),
+            LoraSources.CHECKPOINT_TARGETS,
+        )
+        assertTrue(LoraSources.CHECKPOINT_TARGETS.all { CheckpointInstall.familyOf(it) != null })
+    }
 }

@@ -36,12 +36,19 @@ class LoraBrowserScreenshotTest {
             .map { it.copy(thumb = null) }
     }
 
-    private fun shoot(name: String, key: String, search: (LoraSources.Target) -> LoraSources.Page) {
+    private fun shoot(
+        name: String,
+        key: String,
+        kind: LoraSources.Kind = LoraSources.Kind.LORA,
+        start: LoraSources.Target = LoraSources.Target.SD15,
+        search: (LoraSources.Target) -> LoraSources.Page,
+    ) {
         captureRoboImage(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow)) {
                     LoraBrowserContent(
-                        initialTarget = LoraSources.Target.SD15,
+                        kind = kind,
+                        initialTarget = start,
                         installed = setOf("blindbox_v1_mix.safetensors"),
                         fetch = null,
                         fetchError = null,
@@ -69,5 +76,19 @@ class LoraBrowserScreenshotTest {
     @Test
     fun regionBlockedWithoutKey() = shoot("lora-browser-region", key = "") {
         throw LoraSources.Failure.RegionBlocked()
+    }
+
+    /**
+     * ⭐ TG-049: the same sheet on CivitAI's checkpoints (from the Models import): the four families that import as they
+     * are, CivitAI only, the note saying what happens to a download. Real search, recorded 2026-12-17.
+     */
+    @Test
+    fun checkpoints() = shoot("lora-browser-checkpoints", key = "k", kind = LoraSources.Kind.CHECKPOINT, start = LoraSources.Target.ZIMAGE) { t ->
+        val json = javaClass.classLoader!!.getResourceAsStream("lora/civitai_checkpoints.json")!!.readBytes().decodeToString()
+        LoraSources.Page(
+            LoraSources.parseCivitaiItems(JSONObject(json).getJSONArray("items"), t, mature = false, kind = LoraSources.Kind.CHECKPOINT)
+                .map { it.copy(thumb = null) },
+            null,
+        )
     }
 }

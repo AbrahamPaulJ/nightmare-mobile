@@ -316,8 +316,12 @@
     <string name="models_rename_title">이 모델 이름 바꾸기</string>
     <string name="flows_open">열기</string>
     <string name="lb_title">LoRA 받기</string>
+    <string name="lb_title_checkpoints">체크포인트 받기</string>
+    <string name="lb_checkpoint_note">그대로 가져올 수 있는 계열(Anima, FLUX.2 Klein, Z-Image, Krea 2)을 위한 CivitAI 체크포인트입니다. 받은 파일은 모델로 가져온 뒤 삭제됩니다. SD 1.5와 SDXL 체크포인트는 먼저 PC에서 변환해야 합니다.</string>
+    <string name="import_find_online">CivitAI에서 모델 찾기</string>
     <string name="lb_open">온라인 검색</string>
     <string name="lb_search_hint">LoRA를 검색하거나 CivitAI, Hugging Face 링크를 붙여넣으세요</string>
+    <string name="lb_search_hint_checkpoints">체크포인트 검색 또는 CivitAI 링크 붙여넣기</string>
     <string name="lb_sort_downloads">인기순</string>
     <string name="lb_sort_rated">평점순</string>
     <string name="lb_sort_newest">최신순</string>

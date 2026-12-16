@@ -226,6 +226,8 @@ fun ModelsScreen(
     onCloseImport: () -> Unit = {},
     /** ⭐ "Choose a file" with the name typed (empty = the file's own). Null draws no popup. */
     onImportFile: ((name: String) -> Unit)? = null,
+    /** ⭐ TG-049: the import's "Find a model on CivitAI" ([ImportDialog]). */
+    onFindCheckpoint: (() -> Unit)? = null,
     /** ⭐ A checkpoint whose weights named no family is waiting for one ([FamilyAskDialog]). */
     familyAsk: Boolean = false,
     onAnswerFamily: (Family?) -> Unit = {},
@@ -1076,7 +1078,7 @@ fun ModelsScreen(
         }
     }
 
-    if (importOpen && onImportFile != null) ImportDialog(onDismiss = onCloseImport, onChoose = onImportFile)
+    if (importOpen && onImportFile != null) ImportDialog(onDismiss = onCloseImport, onChoose = onImportFile, onFindOnline = onFindCheckpoint)
     if (familyAsk) FamilyAskDialog(onAnswerFamily)
 
     // ⚠ All three kinds of model ask through [ConfirmDelete] — one dialog, one

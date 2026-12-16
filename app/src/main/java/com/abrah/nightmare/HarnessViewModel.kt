@@ -5273,6 +5273,83 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearLoraFetchError() { loraFetchError = null }
 
+    /**
+     * ⭐⭐ TG-049: download one CivitAI checkpoint ([CheckpointInstall]) and import it as the Models "+" import does
+     * ([CustomModels.importDit], the family read off its weights, else the browser's), then delete the download.
+     * ⚠ The SAME one-download latch, progress and shade notice as [downloadLora]; the browser shows it on the version's
+     * card ([loraFetch]). A failure after the download deletes the file (it is in the way of the next try's disk check).
+     */
+    fun downloadCheckpoint(label: String, version: LoraSources.Version, target: LoraSources.Target) {
+        if (installing != null) return
+        val ctx = getApplication<Application>()
+        val id = LORA_INSTALL_PREFIX + version.id
+        loraLabels[id] = label
+        installing = id
+        cancelInstall = false
+        loraFetchError = null
+        modelError = null
+        val start = ModelInstaller.Progress("starting", 0, version.file?.bytes ?: 0)
+        installProgress = start
+        loraFetch = version.id to start
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            var downloaded: java.io.File? = null
+            try {
+                val f = CheckpointInstall.download(
+                    ctx, version, Prefs.civitaiKey.ifBlank { null },
+                    onProgress = { p -> viewModelScope.launch { tickProgress(p) } },
+                    isCancelled = { cancelInstall },
+                ).also { downloaded = it }
+                val kind = CustomModels.sniffImport(version.file?.name) { java.io.FileInputStream(f) }
+                if (kind !is CustomModels.ImportKind.Checkpoint) {
+                    throw java.io.IOException("this file is ${CustomModels.importKindName(kind)}, not a model this app imports")
+                }
+                val taken = ModelCatalog.builtIn.map { it.id }.toSet() + ModelCatalog.root(ctx).listFiles().orEmpty().map { it.name }
+                val name = CustomModels.nameFromFile(version.file?.name, taken)
+                val spec = CustomModels.importDit(
+                    ctx, name, kind.family ?: CheckpointInstall.familyOf(target),
+                    open = { java.io.FileInputStream(f) },
+                    onProgress = { p -> viewModelScope.launch { tickProgress(p) } },
+                    isCancelled = { cancelInstall },
+                )
+                f.delete()
+                val missing = spec.missing(ctx)
+                viewModelScope.launch {
+                    say("downloaded and imported ${spec.label} from CivitAI")
+                    if (missing.isEmpty()) {
+                        downloadSucceeded(spec.label)
+                        selectModel(spec)
+                    } else {
+                        modelError = text(R.string.models_import_incomplete, spec.label, missing.joinToString())
+                        downloadFailed(spec.label, modelError!!)
+                    }
+                    refreshModels()
+                }
+            } catch (e: ModelInstaller.Cancelled) {
+                // ⚠ The part file stays: the next Download resumes it.
+                viewModelScope.launch {
+                    downloadCancelled()
+                    say("download cancelled", bad = true)
+                }
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (downloaded?.isFile == true) downloaded?.delete()
+                viewModelScope.launch {
+                    if (e !is LoraSources.Failure) ErrorReport.record(e)
+                    loraFetchError = version.id to e
+                    downloadFailed(label, e.message ?: e.javaClass.simpleName)
+                    say("checkpoint download failed. ${e.message}", bad = true)
+                    refreshModels()
+                }
+            } finally {
+                viewModelScope.launch {
+                    installing = null
+                    installProgress = null
+                    loraFetch = null
+                }
+            }
+        }
+    }
+
     /** ⭐ [loraFetch] with the LoRA's NAME — what the chat's download card shows. */
     val loraDownload: Pair<String, ModelInstaller.Progress>?
         get() = loraFetch?.let { (v, p) -> (loraLabels[LORA_INSTALL_PREFIX + v] ?: v) to p }
@@ -5284,7 +5361,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun openLoraBrowser(target: LoraSources.Target) {
         loraFetchError = null
         refreshLoras()
+        loraBrowserKind = LoraSources.Kind.LORA
         loraBrowser = target
+    }
+
+    /** ⭐ What the open browser finds ([LoraSources.Kind]): LoRAs from a node, checkpoints from the Models import. */
+    var loraBrowserKind by mutableStateOf(LoraSources.Kind.LORA)
+        private set
+
+    /** ⭐ TG-049: the browser on CivitAI's checkpoints, from the Models "+" import. */
+    fun openCheckpointBrowser() {
+        importOpen = false
+        loraFetchError = null
+        loraBrowserKind = LoraSources.Kind.CHECKPOINT
+        loraBrowser = LoraSources.CHECKPOINT_TARGETS.first()
     }
 
     fun closeLoraBrowser() { loraBrowser = null }

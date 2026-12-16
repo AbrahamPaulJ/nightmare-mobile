@@ -96,6 +96,17 @@ object LoraSources {
         }
     }
 
+    /**
+     * ⭐ TG-049 (a tester: "search CivitAI and civitai.red models from inside the app"): what the browser finds. A
+     * checkpoint is imported after its download ([CheckpointInstall], `CustomModels.importDit`), so only the families that
+     * import a CivitAI file with no conversion are offered ([CHECKPOINT_TARGETS], `docs/IMPORTS.md`); SD 1.5 and SDXL
+     * checkpoints need the PC converter and are not.
+     */
+    enum class Kind(val civitai: String) { LORA("LORA"), CHECKPOINT("Checkpoint") }
+
+    /** ⭐ The families a downloaded CivitAI checkpoint imports into as it is (`docs/IMPORTS.md`). */
+    val CHECKPOINT_TARGETS: List<Target> = listOf(Target.ANIMA, Target.FLUX2, Target.ZIMAGE, Target.KREA)
+
     enum class Sort(val civitai: String, val hf: String) {
         DOWNLOADS("Most Downloaded", "downloads"),
         RATED("Highest Rated", "likes"),
@@ -159,14 +170,18 @@ object LoraSources {
         cursor: String? = null,
         mature: Boolean = false,
         key: String? = null,
+        kind: Kind = Kind.LORA,
     ): Page = when (source) {
-        Source.CIVITAI -> civitaiSearch(target, query, sort, cursor, mature, key)
-        Source.HUGGINGFACE -> hfSearch(target, query, sort)
+        Source.CIVITAI -> civitaiSearch(target, query, sort, cursor, mature, key, kind)
+        // ⚠ Checkpoints are CivitAI's only: the browser offers no Hugging Face source for them.
+        Source.HUGGINGFACE -> if (kind == Kind.CHECKPOINT) Page(emptyList(), null) else hfSearch(target, query, sort)
     }
 
-    private fun civitaiSearch(target: Target, query: String, sort: Sort, cursor: String?, mature: Boolean, key: String?): Page {
+    private fun civitaiSearch(
+        target: Target, query: String, sort: Sort, cursor: String?, mature: Boolean, key: String?, kind: Kind = Kind.LORA,
+    ): Page {
         val q = buildList {
-            add("types=LORA")
+            add("types=" + kind.civitai)
             add("limit=20")
             add("sort=" + enc(sort.civitai))
             if (query.isNotBlank()) add("query=" + enc(query.trim()))
@@ -176,16 +191,16 @@ object LoraSources {
         }.joinToString("&")
         val j = JSONObject(get("${civitaiHost(mature)}/api/v1/models?$q", key))
         return Page(
-            parseCivitaiItems(j.optJSONArray("items") ?: JSONArray(), target, mature),
+            parseCivitaiItems(j.optJSONArray("items") ?: JSONArray(), target, mature, kind),
             j.optJSONObject("metadata")?.optString("nextCursor")?.takeIf { it.isNotBlank() },
         )
     }
 
     /** ⚠ `internal` for the JVM tests — a recorded page goes straight in. */
-    internal fun parseCivitaiItems(items: JSONArray, target: Target, mature: Boolean): List<Hit> =
-        (0 until items.length()).mapNotNull { i -> parseCivitaiModel(items.getJSONObject(i), target, mature) }
+    internal fun parseCivitaiItems(items: JSONArray, target: Target, mature: Boolean, kind: Kind = Kind.LORA): List<Hit> =
+        (0 until items.length()).mapNotNull { i -> parseCivitaiModel(items.getJSONObject(i), target, mature, kind) }
 
-    internal fun parseCivitaiModel(m: JSONObject, target: Target, mature: Boolean): Hit? {
+    internal fun parseCivitaiModel(m: JSONObject, target: Target, mature: Boolean, kind: Kind = Kind.LORA): Hit? {
         val versions = m.optJSONArray("modelVersions") ?: return null
         // ⚠ A model can carry versions for several bases; only this target's.
         val mine = (0 until versions.length()).map { versions.getJSONObject(it) }
@@ -200,13 +215,13 @@ object LoraSources {
             thumb = mine.firstNotNullOfOrNull { civitaiThumb(it) },
             downloads = m.optJSONObject("stats")?.optLong("downloadCount") ?: 0L,
             nsfw = m.optBoolean("nsfw"),
-            versions = mine.map { v ->
+            versions = if (kind == Kind.CHECKPOINT) mine.flatMap { v -> checkpointVersions(v, host) } else mine.map { v ->
                 Version(
                     id = v.optLong("id").toString(),
                     name = v.optString("name"),
                     baseModel = v.optString("baseModel"),
                     trigger = v.optJSONArray("trainedWords").strings().filter { it.isNotBlank() },
-                    file = civitaiFile(v, host),
+                    file = civitaiFile(v, host, kind),
                     earlyAccess = v.optString("availability") == "EarlyAccess",
                 )
             },
@@ -215,10 +230,12 @@ object LoraSources {
     }
 
     /** The version's `.safetensors` model file — the primary one when there are several. */
-    private fun civitaiFile(v: JSONObject, host: String): LoraFile? {
+    private fun civitaiFile(v: JSONObject, host: String, kind: Kind = Kind.LORA): LoraFile? {
         val files = v.optJSONArray("files") ?: return null
+        // ⭐ A checkpoint may be a GGUF too (`docs/IMPORTS.md`: FLUX.2, Z-Image, Anima import both); a pickle never.
+        val exts = if (kind == Kind.CHECKPOINT) listOf(".safetensors", ".gguf") else listOf(".safetensors")
         val all = (0 until files.length()).map { files.getJSONObject(it) }
-            .filter { it.optString("type") == "Model" && it.optString("name").endsWith(".safetensors", ignoreCase = true) }
+            .filter { f -> f.optString("type") == "Model" && exts.any { f.optString("name").endsWith(it, ignoreCase = true) } }
         val f = all.firstOrNull { it.optBoolean("primary") } ?: all.firstOrNull() ?: return null
         return LoraFile(
             name = f.optString("name"),
@@ -229,6 +246,75 @@ object LoraSources {
             url = "$host/api/download/models/${v.optLong("id")}",
         )
     }
+
+    /**
+     * ⭐⭐ TG-049: a checkpoint version's files, each one it can import as its own download, best first. Recorded on
+     * CivitAI 2026-12-17 (`src/test/resources/lora/civitai_checkpoints.json`): one version lists fp8, int8 ConvRot, BF16,
+     * NVFP4 and Q4_0 / Q6_K / Q8_0 GGUFs side by side, typed "Model" or "Diffusion Model", each with its own `downloadUrl`;
+     * the primary is often a format this app refuses, so it is never picked alone.
+     * Kept, by `docs/IMPORTS.md`: a legacy GGUF (Q8_0, Q4_0 and kin), fp8, int8 (converted to Q8_0 on import), then
+     * 16-bit (converted or copied, twice the size). Left out: packed 4-bit (NVFP4, INT4, refused at import), K-quants
+     * (unmeasured on the NPU), a VAE or text encoder file, a pickle.
+     */
+    internal fun checkpointVersions(v: JSONObject, host: String): List<Version> {
+        val files = v.optJSONArray("files") ?: return emptyList()
+        val name = v.optString("name")
+        return (0 until files.length()).map { files.getJSONObject(it) }
+            .filter { it.optString("type") in CHECKPOINT_FILE_TYPES }
+            .mapNotNull { f -> checkpointRank(f)?.let { it to f } }
+            .sortedBy { it.first }
+            .map { (_, f) ->
+                Version(
+                    id = "${v.optLong("id")}_${f.optLong("id")}",
+                    name = "$name · ${checkpointFormat(f)}",
+                    baseModel = v.optString("baseModel"),
+                    trigger = v.optJSONArray("trainedWords").strings().filter { it.isNotBlank() },
+                    file = LoraFile(
+                        name = f.optString("name"),
+                        bytes = (f.optDouble("sizeKB", 0.0) * 1024).toLong(),
+                        sha256 = f.optJSONObject("hashes")?.optString("SHA256")?.takeIf { it.isNotBlank() }?.lowercase(),
+                        // ⚠ The file's own URL (its format in the query), on the host the search used.
+                        url = f.optString("downloadUrl").takeIf { it.isNotBlank() }
+                            ?.replace(Regex("^https://civitai\\.(com|red)"), host)
+                            ?: "$host/api/download/models/${v.optLong("id")}",
+                    ),
+                    earlyAccess = v.optString("availability") == "EarlyAccess",
+                )
+            }
+    }
+
+    private val CHECKPOINT_FILE_TYPES = setOf("Model", "Diffusion Model")
+
+    /** ⭐ The GGUF quant of a CivitAI file: its URL's `quantType`, else its name's. */
+    private fun ggufQuant(f: JSONObject): String =
+        (Regex("quantType=([A-Za-z0-9_]+)").find(f.optString("downloadUrl"))?.groupValues?.get(1)
+            ?: Regex("(?i)(q\\d(_[0-9a-z]+)*|iq\\d\\w*|bf16|f16|f32)(?=\\.gguf$)").find(f.optString("name"))?.value
+            ?: "").uppercase()
+
+    /** ⭐ Lower is offered first; null is not offered (see [checkpointVersions]). */
+    internal fun checkpointRank(f: JSONObject): Int? {
+        val name = f.optString("name").lowercase()
+        val fp = f.optJSONObject("metadata")?.optString("fp")?.lowercase().orEmpty()
+        if (listOf("nvfp4", "mxfp4", "nf4", "fp4", "int4", "w4a4", "w4a8").any { it in name || it == fp }) return null
+        return when {
+            name.endsWith(".gguf") -> when (ggufQuant(f)) {
+                "Q8_0" -> 0
+                "Q4_0" -> 1
+                "Q5_0", "Q5_1", "Q4_1" -> 2
+                "BF16", "F16" -> 6
+                else -> null
+            }
+            !name.endsWith(".safetensors") -> null
+            fp == "fp8" || "fp8" in name -> 3
+            fp == "int8" || "int8" in name -> 4
+            else -> 5
+        }
+    }
+
+    /** ⭐ What a person picks between: "GGUF Q8_0", "fp8", "int8", "bf16". */
+    private fun checkpointFormat(f: JSONObject): String =
+        if (f.optString("name").endsWith(".gguf", ignoreCase = true)) "GGUF ${ggufQuant(f)}".trim()
+        else f.optJSONObject("metadata")?.optString("fp")?.takeIf { it.isNotBlank() } ?: "safetensors"
 
     /** A small preview: the first still image, asked for at 256 px wide. */
     private fun civitaiThumb(v: JSONObject): String? {
@@ -326,8 +412,8 @@ object LoraSources {
     }
 
     /** ⭐ A CivitAI model by id — the route a pasted link takes, and the one AU is not blocked on. */
-    fun civitaiModel(id: String, target: Target, mature: Boolean, key: String?): Hit? =
-        parseCivitaiModel(JSONObject(get("${civitaiHost(mature)}/api/v1/models/$id", key)), target, mature)
+    fun civitaiModel(id: String, target: Target, mature: Boolean, key: String?, kind: Kind = Kind.LORA): Hit? =
+        parseCivitaiModel(JSONObject(get("${civitaiHost(mature)}/api/v1/models/$id", key)), target, mature, kind)
 
     /** A Hugging Face repo as a hit, for a pasted link. */
     fun hfRepo(repo: String, target: Target): Hit {

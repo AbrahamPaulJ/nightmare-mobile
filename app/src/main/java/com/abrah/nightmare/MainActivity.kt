@@ -604,6 +604,9 @@ fun HarnessScreen(
                     onSaveKey = vm::chooseCivitaiKey,
                     onDownload = vm::downloadLora,
                     onCancel = vm::cancelModelInstall,
+                    // ⭐ TG-049: from the Models import, CivitAI's checkpoints, downloaded and imported.
+                    kind = vm.loraBrowserKind,
+                    onDownloadCheckpoint = vm::downloadCheckpoint,
                 )
             }
         }
@@ -938,6 +941,7 @@ fun HarnessScreen(
                         importProgress = vm.importProgress,
                         importOpen = vm.importOpen,
                         onCloseImport = { vm.importOpen = false },
+                        onFindCheckpoint = vm::openCheckpointBrowser,
                         onImportFile = { name ->
                             importName = name
                             vm.importOpen = false

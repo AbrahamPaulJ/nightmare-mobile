@@ -58,7 +58,12 @@ fun ImportButton(enabled: Boolean, onClick: () -> Unit) {
  * per-page card had ([com.abrah.nightmare.CustomModels.isValidName]); empty takes the file's name.
  */
 @Composable
-fun ImportDialog(onDismiss: () -> Unit, onChoose: (name: String) -> Unit) {
+fun ImportDialog(
+    onDismiss: () -> Unit,
+    onChoose: (name: String) -> Unit,
+    /** ⭐ TG-049: find a checkpoint on CivitAI instead of picking a file (the browser's Checkpoints); null hides it. */
+    onFindOnline: (() -> Unit)? = null,
+) {
     var name by remember { mutableStateOf("") }
     val trimmed = name.trim()
     val reserved = trimmed.isNotEmpty() && com.abrah.nightmare.CustomModels.isReserved(trimmed)
@@ -73,6 +78,11 @@ fun ImportDialog(onDismiss: () -> Unit, onChoose: (name: String) -> Unit) {
                     Row(verticalAlignment = Alignment.Top) {
                         Text("•", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 8.dp))
                         Text(stringResource(res), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (onFindOnline != null) {
+                    StudioOutlinedButton(onClick = onFindOnline, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.import_find_online))
                     }
                 }
                 OutlinedTextField(
