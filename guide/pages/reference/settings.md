@@ -139,13 +139,19 @@ What a saved or shared picture carries, and what is shown at all.
 
 | switch | default | what it does |
 |---|---|---|
-| **Filter nudity** | off | Every picture and video a flow makes is checked on the phone before it is shown or saved (OpenNSFW2, a 12 MB download offered when you switch it on). One it flags is not shown, cached or saved: its node stops the Run with a note. A video is checked on its cover picture and eight frames across its length. A long video's parts are checked as they land; pictures still forming during a render (the live preview) are not checked |
+| **Filter nudity** | off | Every picture and video a flow makes is checked on the phone before it is shown or saved (OpenNSFW2, a 12 MB download offered when you switch it on). One it flags is not shown, cached or saved: its node stops the Run with a note. A video is checked on its cover picture and eight frames across its length. A long video's parts are checked as they land. While it is on, a render's picture forming (below) is not shown, since those frames are not checked |
 
 ### Saved pictures
 
 | switch | default | what it does |
 |---|---|---|
 | **Write how it was made into the picture** | on | A saved or shared picture carries its prompt, model, seed, steps, sampler, LoRAs, phone and the whole flow in the PNG. CivitAI and A1111 read it, and Nightmare reads it back when the picture is imported. It also marks the picture as AI-made |
+
+### Picture forming
+
+| switch | default | what it does |
+|---|---|---|
+| **Show the picture forming** | on | While a DiT model (Anima, MOSS, FLUX.2, Z-Image and others) renders, the Output node shows a rough preview of the picture at every step, so a bad start can be stopped early. The finished picture replaces it. Measured on an S25 Ultra: renders take the same time with it on or off, and the finished picture is identical. Off while the content filter is on |
 
 ### Sharing
 

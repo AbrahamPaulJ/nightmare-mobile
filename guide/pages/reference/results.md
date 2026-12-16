@@ -40,7 +40,7 @@ always get back to exactly how it was made.
 | ⓘ **What made this** | The prompt, model, seed and settings, and a way to use them on the open flow; **Run log**, the report of the run that made it, to share when a result looks wrong or took too long (kept 30 days); on a DiT picture, **Diagnose**: see below |
 | **Open flow** / share the flow | Reopens the flow that made it on the canvas, or shares that flow as a file |
 
-A clip plays on its card; tap it to play it full screen. A [chain of clips](../flows/video.md#longer-clips-one-film)
+A clip plays on its card; tap it to play it full screen, where a seek bar under it shows the time and jumps to any point (a song from the Music flow too). A [chain of clips](../flows/video.md#longer-clips-one-film)
 is kept as the whole film plus every part, each with the picture it started from, in one group.
 
 ## How it was made, inside the picture

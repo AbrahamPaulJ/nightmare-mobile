@@ -915,7 +915,8 @@ object Ops {
                 scheduler?.let { put("scheduler", it) }
                 // ⭐ TG-046: the picture forming, every step ([Prefs.ditLivePreview]). The engine's cheap projection
                 // (`PREVIEW_PROJ`, no VAE decode, `dit/017`), JPEG over the same SSE stream as the step count.
-                if (Prefs.ditLivePreview) {
+                // ⚠ Not while the nudity filter is on: frames still forming are never checked (guide, Content filter).
+                if (Prefs.ditLivePreview && !Prefs.contentFilter) {
                     put("show_diffusion_process", true)
                     put("show_diffusion_stride", 1)
                     put("preview_format", "jpeg")
