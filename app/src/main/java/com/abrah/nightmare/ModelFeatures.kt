@@ -8,7 +8,7 @@ import java.io.File
  * `Converter.manifestJson`), never from its folder or zip name, which the user may change.
  *
  * ⭐ A Swap conversion keeps only the features ticked in npuforge; a dropped one is ABSENT
- * from the compiled graph (`docs/MODELS.md` §10), so its control on the node is dimmed and
+ * from the compiled graph (`docs/MODELS-SWAP.md` §10), so its control on the node is dimmed and
  * says why (the user's call, 2026-10-07, `docs/UI.md` §8.18), and the run path ignores it
  * ([SdSampler]) — a dimmed tile can never change a render.
  *

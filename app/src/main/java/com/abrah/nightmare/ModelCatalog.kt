@@ -951,7 +951,7 @@ object ModelCatalog {
      * newer only, until v73 / v68 builds are made on the PC from the same
      * checkpoints (`notes/HANDOFF.md`).
      */
-    // ⭐ **Swap v2** since 1.6.065 (IP-Adapter inputs, `docs/MODELS.md` §10): the same CLIP/VAE,
+    // ⭐ **Swap v2** since 1.6.065 (IP-Adapter inputs, `docs/MODELS-SWAP.md` §10): the same CLIP/VAE,
     // a v2 UNet converted on the S25 and `ip_targets.json`. ⚠ A v1 copy already installed stays
     // "installed" (the required files are all there) and renders as before; only a reference
     // picture asks for a re-download ([SwapInputs.resolve]).
