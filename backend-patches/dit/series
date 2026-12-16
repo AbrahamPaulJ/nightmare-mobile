@@ -102,3 +102,4 @@ backend-patches/dit/112-anima-npu-vae.sdcpp.patch
 backend-patches/dit/113-npu-decoder-flat-fallback.sdcpp.patch
 backend-patches/dit/114-guidance-env.patch
 backend-patches/dit/115-hexagon-w8a8-hmx.ggml.patch
+backend-patches/dit/116-moss-extern-progress.sdcpp.patch

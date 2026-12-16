@@ -1,0 +1,54 @@
+diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
+index 3a1fd2a..4e771f9 100644
+--- a/src/pipeline/image.cpp
++++ b/src/pipeline/image.cpp
+@@ -864,7 +864,11 @@ namespace sd::pipeline {
+                 break;
+             }
+             const int64_t seed = request.seed + b;
+-            LOG_INFO("generating image on the NPU route: %i/%i - seed %" PRId64, b + 1, request.batch_count, seed);
++            // "generating image:" and "sampling completed" are the engine wrapper's stage marks (DitEngine.cpp
++            // forward_log): between them a progress callback whose total is the request's step count reaches the
++            // app's bar; outside them it is routed as total 0 and the bar never moves (TG-001, mossrun's steps).
++            LOG_INFO("generating image: %i/%i - seed %" PRId64 " (the NPU route)", b + 1, request.batch_count, seed);
++            const int64_t sampling_start = ggml_time_ms();
+             MossExtern::Picture pic;
+             MossExtern::Status st = MossExtern::render(ids,
+                                                        request.width,
+@@ -881,6 +885,7 @@ namespace sd::pipeline {
+             if (st != MossExtern::OK) {
+                 return false;
+             }
++            LOG_INFO("sampling completed, taking %.2fs", (ggml_time_ms() - sampling_start) * 1.0f / 1000);
+             if (!pic.image.empty()) {
+                 images.push_back(std::move(pic.image));
+             } else {
+diff --git a/src/pipeline/moss_extern.hpp b/src/pipeline/moss_extern.hpp
+index ee768ef..642f310 100644
+--- a/src/pipeline/moss_extern.hpp
++++ b/src/pipeline/moss_extern.hpp
+@@ -604,7 +604,11 @@ namespace MossExtern {
+         }
+         char cmd[1024];
+         snprintf(cmd, sizeof cmd, "gen %s %d %d %u %d %s\n", idsf.c_str(), H, W, seed, steps, zf.c_str());  // H before W
+-        if (h.progress) h.progress(0, steps, 0.f);
++        // The bar counts in the steps the caller asked for: the engine wrapper routes a progress callback to the app
++        // only when its total is the request's own step count (DitEngine.cpp forward_progress), so a pack that runs
++        // fewer steps than asked is reported scaled, never as a total the wrapper drops.
++        const int shown = std::max(steps_asked, 1);
++        if (h.progress) h.progress(0, shown, 0.f);
+         std::string got, why;
+         if (!write_all(S.moss.to, cmd)) {
+             why = "mossrun is gone";
+@@ -613,7 +617,10 @@ namespace MossExtern {
+             s = expect(S.moss, "done", got, why, h, [&](const std::string& l) {
+                 int i = -1;
+                 double ms = 0;
+-                if (sscanf(l.c_str(), "step %d %lf", &i, &ms) == 2 && h.progress) h.progress(i + 1, steps, (float)(ms / 1000.0));
++                if (sscanf(l.c_str(), "step %d %lf", &i, &ms) == 2 && h.progress) {
++                    const int done = std::clamp(i + 1, 0, steps);
++                    h.progress(done == steps ? shown : done * shown / steps, shown, (float)(ms / 1000.0));
++                }
+                 return true;
+             });
+         }
