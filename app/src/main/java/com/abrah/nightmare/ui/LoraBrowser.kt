@@ -6,6 +6,8 @@ import com.abrah.nightmare.ui.StudioTextButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,6 +117,8 @@ fun LoraBrowserContent(
      */
     kind: LoraSources.Kind = LoraSources.Kind.LORA,
     onDownloadCheckpoint: (label: String, version: Version, target: Target) -> Unit = { _, _, _ -> },
+    /** ⭐ Checkpoints: the key link opens Settings on its CivitAI key ([SettingsFocus.CIVITAI_KEY]). */
+    onOpenKeySettings: () -> Unit = {},
     search: suspend (Source, Target, String, Sort, String?) -> Page = { src, t, q, s, c ->
         withContext(Dispatchers.IO) { LoraSources.search(src, t, q, s, c, mature, civitaiKey.ifBlank { null }, kind) }
     },
@@ -247,7 +251,19 @@ fun LoraBrowserContent(
             PillMenu(Sort.entries, sort, { sortLabel(it) }) { immediate = true; sort = it }
         }
     }
-    if (source == Source.CIVITAI && civitaiKey.isBlank()) {
+    if (checkpoints && civitaiKey.isBlank()) {
+        // ⭐ Checkpoints: one line to Settings' key, not the key card (1.6.407, the user's walkthrough: the card left
+        // the list barely visible). Most checkpoints download without a key; a version that needs one asks on its card.
+        Text(
+            stringResource(R.string.lb_key_link_checkpoints),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.studio.accentText,
+            maxLines = 2,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenKeySettings)
+                .heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
+        )
+    } else if (source == Source.CIVITAI && civitaiKey.isBlank()) {
         // ⭐ The [FamilyHeader] note's card: grey prose on `surfaceContainer`.
         Surface(
             shape = RoundedCornerShape(20.dp),

@@ -30,6 +30,7 @@ open class SettingsScreenshotTest {
         accent: Prefs.Accent = Prefs.Accent.VIOLET, dark: Boolean = true, lowRam: Prefs.LowRam? = null,
         loras: List<com.abrah.nightmare.ui.EmbeddingRow> = emptyList(),
         upscalers: Map<UpscaleSlot, String>? = null,
+        focus: com.abrah.nightmare.ui.SettingsFocus? = null,
     ) =
         captureRoboImage(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = dark, black = black, accent = accent) {
@@ -49,6 +50,7 @@ open class SettingsScreenshotTest {
                     // ⭐ Tag autocomplete with the Danbooru list installed, no translations yet.
                     tags = TagDictionary.State(true, "danbooru.csv", 140_782, null, 0),
                     initialPage = page,
+                    focus = focus,
                     lowRam = lowRam,
                     // ⭐ The models folder in Download/, access revoked, and
                     // models left behind in app storage — every line it can draw.
@@ -79,6 +81,13 @@ open class SettingsScreenshotTest {
     @Test fun prompts() = shoot("settings-prompts", 1)
     @Test fun models() = shoot("settings-models", 2, downloadFolder = true)
     @Test fun advanced() = shoot("settings-advanced", 3)
+    /** ⭐ The checkpoint browser's key link (1.6.407): Settings opens on Models, scrolled to the CivitAI key. */
+    @Config(qualifiers = "w411dp-h640dp-xxhdpi")
+    @Test fun civitaiKeyLink() = shoot(
+        "settings-civitai-key-link", 0, focus = com.abrah.nightmare.ui.SettingsFocus.CIVITAI_KEY,
+        // ⚠ A short screen and the upscale section below, so the page can scroll the section to its top.
+        upscalers = mapOf(UpscaleSlot.REALISTIC to "upscaler_realistic", UpscaleSlot.ANIME to "upscaler_anime"),
+    )
     /** ⭐ GitHub #137: Settings' LoRA list in the picker's folders: one closed folder of two, then the loose one. */
     @Config(qualifiers = "w411dp-h1200dp-xxhdpi")
     @Test fun lorasInFolders() {

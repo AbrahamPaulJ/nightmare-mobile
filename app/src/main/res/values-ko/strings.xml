@@ -343,6 +343,7 @@
     <string name="lb_err_bad_key">CivitAI가 API 키를 거부했습니다. 아래나 설정 → 다운로드에서 확인하세요.</string>
     <string name="lb_err_network">사이트에 연결하지 못했습니다: %1$s</string>
     <string name="lb_key_banner">대부분의 CivitAI LoRA는 무료 API 키가 있어야 받을 수 있습니다: civitai.com → 계정 설정 → API Keys.</string>
+    <string name="lb_key_link_checkpoints">일부 체크포인트는 CivitAI 키가 필요합니다: 설정에서 추가하세요</string>
     <string name="lb_key_label">CivitAI API 키</string>
     <string name="lb_key_saved">키 저장됨</string>
     <string name="lb_civitai_title">CivitAI</string>

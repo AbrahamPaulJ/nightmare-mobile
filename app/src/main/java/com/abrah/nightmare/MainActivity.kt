@@ -608,6 +608,7 @@ fun HarnessScreen(
                     // ⭐ TG-049: from the Models import, CivitAI's checkpoints, downloaded and imported.
                     kind = vm.loraBrowserKind,
                     onDownloadCheckpoint = vm::downloadCheckpoint,
+                    onOpenKeySettings = { vm.openSettingsAt(com.abrah.nightmare.ui.SettingsFocus.CIVITAI_KEY) },
                 )
             }
         }
@@ -1244,6 +1245,9 @@ fun HarnessScreen(
             // ⭐ The LoRA browser's two settings (`docs/LORA-BROWSER.md`).
             civitaiKey = vm.civitaiKey,
             onCivitaiKey = vm::chooseCivitaiKey,
+            // ⭐ A deep link's section (the checkpoint browser's key link), cleared once shown.
+            focus = vm.settingsFocus,
+            onFocusShown = vm::settingsFocusShown,
             // ⭐ GitHub #189: the model behind each upscale button.
             upscalerChoices = vm.upscalerChoices,
             upscalerRows = vm.upscalerRows,

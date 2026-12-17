@@ -91,4 +91,15 @@ class LoraBrowserScreenshotTest {
             null,
         )
     }
+
+    /** ⭐ Checkpoints with no key: one line to Settings' key, not the LoRA key card (1.6.407: the card hid the list). */
+    @Test
+    fun checkpointsWithoutKey() = shoot("lora-browser-checkpoints-nokey", key = "", kind = LoraSources.Kind.CHECKPOINT, start = LoraSources.Target.ZIMAGE) { t ->
+        val json = javaClass.classLoader!!.getResourceAsStream("lora/civitai_checkpoints.json")!!.readBytes().decodeToString()
+        LoraSources.Page(
+            LoraSources.parseCivitaiItems(JSONObject(json).getJSONArray("items"), t, mature = false, kind = LoraSources.Kind.CHECKPOINT)
+                .map { it.copy(thumb = null) },
+            null,
+        )
+    }
 }

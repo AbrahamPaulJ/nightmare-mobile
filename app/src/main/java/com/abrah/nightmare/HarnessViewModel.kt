@@ -5442,6 +5442,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeLoraBrowser() { loraBrowser = null }
 
+    /** ⭐ The Settings section a deep link opens on ([com.abrah.nightmare.ui.SettingsFocus]); null opens at the top. */
+    var settingsFocus by mutableStateOf<com.abrah.nightmare.ui.SettingsFocus?>(null)
+        private set
+
+    /** ⭐ Settings, opened on [focus]: closes the browser and the library over it (the checkpoint browser's key link). */
+    fun openSettingsAt(focus: com.abrah.nightmare.ui.SettingsFocus) {
+        loraBrowser = null
+        closeLibrary()
+        settingsFocus = focus
+        showCanvas = false
+    }
+
+    fun settingsFocusShown() { settingsFocus = null }
+
     /**
      * ⭐ STATE copies of [Prefs.civitaiKey] / [Prefs.matureContent] — a screen
      * reading the plain `Prefs` field never recomposes ([downloadBase]'s note).
