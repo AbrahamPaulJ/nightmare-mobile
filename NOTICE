@@ -239,6 +239,15 @@ Z-Image Turbo
     https://huggingface.co/leejet/Z-Image-Turbo-GGUF
     Apache 2.0. Downloaded by the app at the user's request; not included here.
 
+Anima Turbo 1.1 and 1.2b, Anima 2.9B (preview)
+    CircleStone Labs, built on NVIDIA Cosmos; Anima 2.9B by Gazingstars123, a depth
+    expansion of Anima
+    https://huggingface.co/circlestone-labs/Anima
+    https://huggingface.co/Gazingstars123/Anima-2.9B
+    CircleStone Labs Non-Commercial License and the NVIDIA Open Model License.
+    Downloaded by the app at the user's request and converted to Q8_0 on the phone;
+    not included here.
+
 FLUX.1 dev
     Black Forest Labs; GGUF by city96; T5 GGUF by city96; CLIP-L by comfyanonymous
     https://huggingface.co/city96/FLUX.1-dev-gguf
