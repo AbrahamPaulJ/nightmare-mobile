@@ -34,6 +34,8 @@ object HexAnima {
      * `dit/109`, so a moving pointer could hand an old app a runner it cannot talk to. Built by `hexanima-v69.yml`.
      */
     const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/hexanima-v69-1.zip"
+    /** ⭐ The same archive on Hugging Face (and so hf-mirror.com), tried first; GitHub is the fallback (GitHub #194, China). */
+    const val HF_URL = "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/hexanima-v69-1.zip"
     const val BYTES = 1_763_760L
     const val SHA256 = "77cf948d8b3552eb64348ad923238338aa2080504356df1c27d10a450417fd18"
 
@@ -48,9 +50,28 @@ object HexAnima {
     /** TAEHV for the Wan 2.1 / Qwen-Image latent Anima decodes from (madebyollin, MIT): HexAnima's own decoder too. */
     val TAEW21 = DitGpu.Tae(
         "taew2_1.safetensors",
-        "https://raw.githubusercontent.com/madebyollin/taehv/fa579a9a726b0a55951998d73e309bfdf0abd342/safetensors/taew2_1.safetensors",
+        "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/taehv/taew2_1.safetensors",
         22_642_902L,
+        "https://raw.githubusercontent.com/madebyollin/taehv/fa579a9a726b0a55951998d73e309bfdf0abd342/safetensors/taew2_1.safetensors",
     )
+
+    /** ⭐ One download: [url] (through the mirror setting), then [fallback] when it fails for any reason but a cancel. */
+    private fun download(
+        url: String,
+        fallback: String?,
+        part: File,
+        bytes: Long,
+        onProgress: (ModelInstaller.Progress) -> Unit,
+        isCancelled: () -> Boolean,
+    ) {
+        try {
+            UpscalerCatalog.download(Prefs.apply(url), part, bytes, onProgress, isCancelled)
+        } catch (e: IOException) {
+            if (fallback == null || isCancelled()) throw e
+            Log.w(TAG, "${part.name}: $url failed (${e.message}); trying $fallback")
+            UpscalerCatalog.download(fallback, part, bytes, onProgress, isCancelled)
+        }
+    }
 
     fun dir(context: Context): File = File(BackendProcess.runtimeDir(context), "hexanima")
     fun bin(context: Context, name: String): File = File(dir(context), "bin/lib$name.so")
@@ -97,8 +118,9 @@ object HexAnima {
     /** ⭐ The MOSS decoder as a v69 QNN context (FLUX.2 small decoder, 512 px tiles), from `hexanima-vae.yml`. */
     val MOSS_VAE = DitGpu.Tae(
         "vae_512x512.bin",
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/vae_512x512.bin",
+        "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/vae_512x512.bin",
         88_870_560L,
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/vae_512x512.bin",
     )
 
     fun mossVae(context: Context): File = File(dir(context), MOSS_VAE.file)
@@ -111,13 +133,15 @@ object HexAnima {
      */
     val ANIMA_VAE = DitGpu.Tae(
         "anima_vae_v69.bin",
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/anima_vae_v69.bin",
+        "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/anima_vae_v69.bin",
         16_432_720L,
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/anima_vae_v69.bin",
     )
     val ANIMA_VAE_V79 = DitGpu.Tae(
         "anima_vae_v79.bin",
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/anima_vae_v79.bin",
+        "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/anima_vae_v79.bin",
         16_862_800L,
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/anima_vae_v79.bin",
     )
 
     /** ⚠ Test only (the harness's `hexanima vae_cpu`): Anima decodes on the CPU on the route, for an A/B. */
@@ -143,7 +167,7 @@ object HexAnima {
         if (dest.length() == t.bytes) return
         runCatching {
             val part = File(dest.path + ".part")
-            UpscalerCatalog.download(Prefs.apply(t.url), part, t.bytes, {}, { false })
+            download(t.url, t.fallbackUrl, part, t.bytes, {}, { false })
             if (part.length() != t.bytes || !part.renameTo(dest)) {
                 part.delete()
                 throw IOException("${t.file}: download incomplete")
@@ -213,7 +237,7 @@ object HexAnima {
             val dest = if (f === MOSS_VAE) mossVae(context) else File(model, f.file)
             if (dest.length() == f.bytes) continue
             val part = File(dest.path + ".part")
-            UpscalerCatalog.download(Prefs.apply(f.url), part, f.bytes, {}, { false })
+            download(f.url, f.fallbackUrl, part, f.bytes, {}, { false })
             if (part.length() != f.bytes || !part.renameTo(dest)) {
                 part.delete()
                 throw IOException("${f.file}: download incomplete")
@@ -253,7 +277,7 @@ object HexAnima {
             if (BYTES <= 0) throw IOException("$LABEL: this build names no release asset")
             val d = dir(context).apply { mkdirs() }
             val zip = File(d, "hexanima.zip.part")
-            UpscalerCatalog.download(Prefs.apply(URL), zip, BYTES, onProgress, isCancelled)
+            download(HF_URL, URL, zip, BYTES, onProgress, isCancelled)
             if (zip.length() != BYTES || sha256(zip) != SHA256) {
                 val got = zip.length()
                 zip.delete()
@@ -263,7 +287,7 @@ object HexAnima {
             val tae = taeFile(context)
             if (tae.length() != TAEW21.bytes) {
                 val part = File(tae.path + ".part")
-                UpscalerCatalog.download(Prefs.apply(TAEW21.url), part, TAEW21.bytes, onProgress, isCancelled)
+                download(TAEW21.url, TAEW21.fallbackUrl, part, TAEW21.bytes, onProgress, isCancelled)
                 if (part.length() != TAEW21.bytes || !part.renameTo(tae)) {
                     part.delete()
                     throw IOException("${TAEW21.file}: download incomplete")

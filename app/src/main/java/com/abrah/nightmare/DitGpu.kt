@@ -130,7 +130,7 @@ object DitGpu {
      * The VAE on this GPU took ~4 min at 1024² in 488 ms dispatches, ~7 min on the CPU; taef2 on the CPU 13.5 s, and
      * Klein's 512² picture looked the same by eye. [Prefs.ditTaesd] (on) turns it off for the full VAE.
      */
-    data class Tae(val file: String, val url: String, val bytes: Long)
+    data class Tae(val file: String, val url: String, val bytes: Long, val fallbackUrl: String? = null)
 
     /** For the FLUX.2 VAE (Klein). */
     val TAEF2 = Tae("taef2.safetensors", "https://huggingface.co/madebyollin/taef2/resolve/main/taef2.safetensors", 10_723_524L)

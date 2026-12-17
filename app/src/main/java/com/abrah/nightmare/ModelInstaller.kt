@@ -164,7 +164,7 @@ object ModelInstaller {
                 if (!wanted(f)) {
                     Log.i(TAG, "kept ${f.name} (${out.length()} bytes): the spec accepts it as it is")
                 } else if (convert == null) {
-                    fetch(f.url, out, f.bytes, "downloading", { p ->
+                    fetchWithFallback(f.url, f.fallbackUrl, out, f.bytes, "downloading", { p ->
                         onProgress(Progress(p.phase, before + p.done, total))
                     }, isCancelled)
                 } else if (!(out.isFile && out.length() == f.bytes)) {
@@ -316,6 +316,27 @@ object ModelInstaller {
      *   publishes a checksum, and a truncated body arrives as a perfectly
      *   successful read.
      */
+    /** ⭐ [fetch] from [url], then from [fallback] if that fails for any reason but a cancel (one resumable `.part` serves both). */
+    internal fun fetchWithFallback(
+        url: String,
+        fallback: String?,
+        dest: File,
+        bytes: Long,
+        label: String,
+        onProgress: (Progress) -> Unit,
+        isCancelled: () -> Boolean = { false },
+    ) {
+        try {
+            fetch(url, dest, bytes, label, onProgress, isCancelled)
+        } catch (e: Cancelled) {
+            throw e
+        } catch (e: IOException) {
+            if (fallback == null || isCancelled()) throw e
+            Log.w(TAG, "${dest.name}: $url failed (${e.message}); trying $fallback")
+            fetch(fallback, dest, bytes, label, onProgress, isCancelled)
+        }
+    }
+
     fun fetch(
         url: String,
         dest: File,

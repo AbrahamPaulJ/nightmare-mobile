@@ -25,6 +25,11 @@ data class RemoteFile(
      */
     val sourceBytes: Long = 0L,
     val convert: Converter? = null,
+    /**
+     * ⭐ Tried when [url] fails (not on a cancel): TAEHV is on our Hugging Face repo FIRST (reachable through the
+     * mirror from China, GitHub #194) and on madebyollin's GitHub as the fallback. Same bytes, same [bytes] check.
+     */
+    val fallbackUrl: String? = null,
 )
 
 /**
