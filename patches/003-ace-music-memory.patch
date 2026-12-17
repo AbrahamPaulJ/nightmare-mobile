@@ -1,0 +1,356 @@
+diff --git a/include/engine/models/ace_music/decoder.h b/include/engine/models/ace_music/decoder.h
+index 4ceee3c..d1dddf3 100644
+--- a/include/engine/models/ace_music/decoder.h
++++ b/include/engine/models/ace_music/decoder.h
+@@ -15,7 +15,9 @@ public:
+             DecoderImpl implementation = DecoderImpl::Ggml, int64_t tile_frames = 0,
+             bool direct_output_conv = false,
+             assets::TensorStorageType storage = assets::TensorStorageType::Native,
+-            CpuFallback fallback = {});
++            CpuFallback fallback = {},
++            // Patch 003: im2col column budget in bytes for every backend (0: upstream, CUDA/HIP only at 256 MB).
++            int64_t column_budget = 0);
+     ~Decoder();
+     // Latents are frame-major [frames, 128]. Emit contiguous stereo PCM pieces;
+     // previously emitted samples remain owned by their original decoder chunk.
+diff --git a/model_specs/ace_music.json b/model_specs/ace_music.json
+index 273c910..458129d 100644
+--- a/model_specs/ace_music.json
++++ b/model_specs/ace_music.json
+@@ -92,6 +92,21 @@
+         "default": false,
+         "required": false
+       },
++      {
++        "name": "decoder_column_budget_mb",
++        "type": "int",
++        "description": "Bound each waveform decoder convolution's im2col storage to this many MB on every backend by splitting it along time (the same audio). 0 keeps the default: CUDA and HIP only, at 256 MB.",
++        "min": 0,
++        "default": 0,
++        "required": false
++      },
++      {
++        "name": "sequential_modules",
++        "type": "bool",
++        "description": "Load each module when its stage starts and free the ones whose stage is over (text encoders after encoding, the language model before the DiT, the DiT and decoder at the end), so peak memory is one stage's modules. Offline runs only; the same song.",
++        "default": false,
++        "required": false
++      },
+       {
+         "name": "decoder_direct_output_conv",
+         "type": "bool",
+diff --git a/src/models/ace_music/decoder.cpp b/src/models/ace_music/decoder.cpp
+index 2a1ef0e..4cfe8f5 100644
+--- a/src/models/ace_music/decoder.cpp
++++ b/src/models/ace_music/decoder.cpp
+@@ -39,6 +39,7 @@ public:
+     DecoderImpl implementation;
+     bool direct_output_conv;
+     CpuFallback fallback;
++    int64_t column_budget = 0;
+     core::BackendWeightStore store;
+     modules::LinearWeights bottleneck_first, bottleneck_second, bottleneck_shortcut;
+     TensorValue alpha, inverse_beta, second_alpha, second_inverse_beta;
+@@ -56,9 +57,10 @@ public:
+     std::vector<float> window;
+ 
+     Impl(core::ExecutionContext & e, std::shared_ptr<const Assets> a, DecoderImpl selected, int64_t requested_frames,
+-         bool selected_direct_output_conv, assets::TensorStorageType storage, CpuFallback cpu_fallback)
++         bool selected_direct_output_conv, assets::TensorStorageType storage, CpuFallback cpu_fallback,
++         int64_t budget)
+         : execution(e), assets(std::move(a)), implementation(selected), direct_output_conv(selected_direct_output_conv),
+-          fallback(cpu_fallback),
++          fallback(cpu_fallback), column_budget(budget),
+           store(e.backend(), e.backend_type(), "ace_music.decoder.weights", 2 * 1024 * 1024) {
+         if (direct_output_conv && (e.backend_type() != core::BackendType::Cuda || selected != DecoderImpl::Ggml))
+             throw std::invalid_argument("ACE Music decoder_direct_output_conv=true requires CUDA and exec_plan.decoder.impl=ggml");
+@@ -156,9 +158,12 @@ public:
+                 weights.weight.type), GGML_TYPE_F32), x.shape, GGML_TYPE_F32);
+             return modules::Conv2dModule(config).build(ctx, x, weights);
+         }
+-        if ((ctx.backend_type == core::BackendType::Cuda || ctx.backend_type == core::BackendType::Hip) && !config.cuda_cudnn) {
++        // ⭐ Patch 003: the bound on every backend when asked (decoder_column_budget_mb). Unbounded, a 128-frame tile
++        // planned 14.1 GB of compute buffer on the CPU, and on a phone the HTP's share of it took the kernel down.
++        if (((ctx.backend_type == core::BackendType::Cuda || ctx.backend_type == core::BackendType::Hip) && !config.cuda_cudnn) ||
++            this->column_budget > 0) {
+             // Bound im2col storage without changing the decoder's audio windows.
+-            constexpr int64_t column_budget = 256 * 1024 * 1024;
++            const int64_t column_budget = this->column_budget > 0 ? this->column_budget : int64_t{256} * 1024 * 1024;
+             const auto row_bytes = x.shape.dims[3] * config.in_channels *
+                 config.kernel_height * config.kernel_width * ggml_type_size(weights.weight.type);
+             const auto rows = std::max<int64_t>(1, column_budget / row_bytes);
+@@ -340,9 +345,10 @@ public:
+ };
+ 
+ Decoder::Decoder(core::ExecutionContext & execution, std::shared_ptr<const Assets> assets, DecoderImpl implementation,
+-                 int64_t tile_frames, bool direct_output_conv, assets::TensorStorageType storage, CpuFallback fallback)
++                 int64_t tile_frames, bool direct_output_conv, assets::TensorStorageType storage, CpuFallback fallback,
++                 int64_t column_budget)
+     : impl_(std::make_unique<Impl>(execution, std::move(assets), implementation, tile_frames, direct_output_conv, storage,
+-                                   fallback)) {}
++                                   fallback, column_budget)) {}
+ Decoder::~Decoder() = default;
+ void Decoder::decode(const std::vector<float> & latent, int64_t start_sample,
+                      const std::function<void(const std::vector<float> &)> & emit) {
+diff --git a/src/models/ace_music/session.cpp b/src/models/ace_music/session.cpp
+index e23e882..526b4ae 100644
+--- a/src/models/ace_music/session.cpp
++++ b/src/models/ace_music/session.cpp
+@@ -15,6 +15,13 @@
+ 
+ #include <algorithm>
+ #include <chrono>
++#include <cstdio>
++#include <cstdlib>
++#include <fstream>
++#include <set>
++#if defined(__linux__)
++#include <dirent.h>
++#endif
+ #include <cmath>
+ #include <functional>
+ #include <limits>
+@@ -38,11 +45,58 @@ class Session final : public runtime::RuntimeSessionBase, public runtime::IOffli
+     std::unique_ptr<TextEncoders> encoders_;
+     std::unique_ptr<Denoiser> dit_;
+     std::unique_ptr<Decoder> decoder_;
++    // Downstream patch 003: each module made by its factory when its stage starts; with sequential_modules the
++    // stages that are over free theirs (the text towers after encoding, the LM before the DiT, the DiT and decoder at
++    // the end), so the run's peak is one stage's modules, not all four.
++    std::function<std::unique_ptr<LanguageModel>()> make_lm_;
++    std::function<std::unique_ptr<TextEncoders>()> make_encoders_;
++    std::function<std::unique_ptr<Denoiser>()> make_dit_;
++    std::function<std::unique_ptr<Decoder>()> make_decoder_;
++    bool sequential_ = false;
+     std::vector<float> silence_;
+     sampling::TorchCudaSamplingPolicy sampling_policy_;
+     sampling::HfSamplerScratch scratch_;
+     int32_t music_first_ = 0, music_last_ = 0, think_end_ = 0, eos_ = 0, im_end_ = 0, text_limit_ = 0;
+ 
++    // ⭐ Patch 003: this process's resident and swapped memory and its DMA-BUF (summed from its own fdinfo, one per
++    // buffer inode), at a stage boundary: on a phone the HTP's weights and compute buffers are DMA-BUF, not RSS.
++    static void log_memory(const char * what) {
++        long rss = -1, swap = -1;
++        std::ifstream status("/proc/self/status");
++        for (std::string line; std::getline(status, line);) {
++            if (line.rfind("VmRSS:", 0) == 0) rss = std::atol(line.c_str() + 6);
++            if (line.rfind("VmSwap:", 0) == 0) swap = std::atol(line.c_str() + 7);
++        }
++        long long dmabuf = 0;
++        std::set<std::string> seen;
++#if defined(__linux__)
++        if (DIR * dir = opendir("/proc/self/fdinfo")) {
++            while (dirent * entry = readdir(dir)) {
++                if (entry->d_name[0] == '.') continue;
++                std::ifstream info(std::string("/proc/self/fdinfo/") + entry->d_name);
++                std::string line, ino;
++                long long size = -1;
++                bool is_dmabuf = false;
++                while (std::getline(info, line)) {
++                    if (line.rfind("exp_name:", 0) == 0) is_dmabuf = true;
++                    else if (line.rfind("size:", 0) == 0) size = std::atoll(line.c_str() + 5);
++                    else if (line.rfind("ino:", 0) == 0) ino = line.substr(4);
++                }
++                if (is_dmabuf && size > 0 && seen.insert(ino.empty() ? std::string(entry->d_name) : ino).second) dmabuf += size;
++            }
++            closedir(dir);
++        }
++#endif
++        std::fprintf(stderr, "[ace_music.memory] %s: VmRSS %ld MB, VmSwap %ld MB, DMA-BUF %lld MB\n", what,
++                     rss < 0 ? -1 : rss / 1024, swap < 0 ? -1 : swap / 1024, dmabuf >> 20);
++        std::fflush(stderr);
++    }
++
++    LanguageModel & lm() {
++        if (!lm_) { lm_ = make_lm_(); log_memory("lm loaded"); }
++        return *lm_;
++    }
++
+     int32_t token(const std::string & name) const {
+         const auto id = assets_->lm_tokenizer->find_token_id(name);
+         if (!id)
+@@ -58,7 +112,7 @@ class Session final : public runtime::RuntimeSessionBase, public runtime::IOffli
+             throw runtime::InvalidRequestError("ACE Music prompt and generation exceed the 24576-token context");
+         const auto offset = stage == "music" ? std::min({music_first_, eos_, im_end_}) : 0;
+         const auto count = stage == "music" ? std::max({music_last_, eos_, im_end_}) - offset + 1 : 0;
+-        auto scores = lm_->prefill(ids, depth, static_cast<int64_t>(ids.size()) + maximum, offset, count);
++        auto scores = lm().prefill(ids, depth, static_cast<int64_t>(ids.size()) + maximum, offset, count);
+         std::vector<int32_t> generated;
+         std::mt19937 random(static_cast<uint32_t>(seed));
+         sampling::HfSamplingOptions options;
+@@ -103,7 +157,7 @@ class Session final : public runtime::RuntimeSessionBase, public runtime::IOffli
+             if (stage == "abc" && assets_->lm_tokenizer->decode(generated).find("</abc>") != std::string::npos)
+                 break;
+             if (i + 1 < maximum)
+-                scores = lm_->step(selected);
++                scores = lm().step(selected);
+         }
+         debug::trace_log_scalar("ace_music." + stage + ".tokens", generated.size());
+         return generated;
+@@ -116,13 +170,22 @@ public:
+         runtime::validate_spec_backed_session_options(options, *contract_, kFamily, "ACE Music");
+         if (task.task != runtime::VoiceTaskKind::AudioGeneration)
+             throw runtime::InvalidRequestError("ACE Music requires the gen task");
++        // ⭐ Patch 003: a process may RAISE its own OOM score, so under memory pressure the kernel and lmkd kill this
++        // run rather than letting it starve the phone (an adb shell child sits at -1000, immune: the 2026-12-17 panic).
++        if (const char * adj = std::getenv("AUDIOCPP_OOM_SCORE_ADJ")) {
++            if (FILE * f = std::fopen("/proc/self/oom_score_adj", "w")) {
++                std::fputs(adj, f);
++                std::fclose(f);
++                std::fprintf(stderr, "[ace_music.memory] oom_score_adj %s\n", adj);
++            }
++        }
+     }
+     std::string family() const override { return "ace_music"; }
+     runtime::VoiceTaskKind task_kind() const override { return task_.task; }
+     runtime::RunMode run_mode() const override { return task_.mode; }
+ 
+     void prepare(const runtime::SessionPreparationRequest &) override {
+-        if (!lm_) {
++        if (!make_lm_) {
+             auto & execution = execution_context();
+             const auto llm_storage = assets::parse_tensor_storage_type(
+                 runtime::find_option(options().options, {"llm_weight_type"}).value_or("native"));
+@@ -218,6 +281,12 @@ public:
+                     core::BackendConfig{core::BackendType::Cpu, 0, static_cast<int>(param_number("text_encoder", "threads", 4))});
+             if (mem_saver)
+                 tile_frames = std::min<int64_t>(tile_frames, 64);
++            const int64_t column_budget = int64_t{runtime::parse_int_option(options().options, {"decoder_column_budget_mb"})
++                .value_or(0)} * 1024 * 1024;
++            if (column_budget < 0)
++                throw runtime::InvalidRequestError("ACE Music decoder_column_budget_mb must not be negative");
++            sequential_ = runtime::parse_bool_option(
++                runtime::find_option(options().options, {"sequential_modules"}).value_or("false"), "sequential_modules");
+             auto & lm_execution = module_context("lm");
+             auto & encoder_context = encoder_execution ? *encoder_execution : execution;
+             auto & dit_execution = module_context("dit");
+@@ -229,13 +298,41 @@ public:
+             describe("text_encoder", encoder_context, {});
+             describe("dit", dit_execution, dit_fallback);
+             describe("decoder", decoder_execution, decoder_fallback);
+-            auto lm = std::make_unique<LanguageModel>(lm_execution, assets_, llm_storage);
+-            auto encoders = std::make_unique<TextEncoders>(encoder_context, assets_, encoder_storage);
+-            auto dit = std::make_unique<Denoiser>(dit_execution, assets_, dit_storage, dit_fallback);
+-            auto decoder = std::make_unique<Decoder>(decoder_execution, assets_,
+-                plan.at("decoder").impl == "ane" ? DecoderImpl::Ane :
+-                plan.at("decoder").impl == "cudnn" ? DecoderImpl::Cudnn : DecoderImpl::Ggml, tile_frames, direct_output_conv, vae_storage,
+-                decoder_fallback);
++            // ⚠ The contexts the factories point at outlive them: `execution` is the session's, the others are held by
++            // placement_executions_ and encoder_execution_ (a unique_ptr's move keeps its object where it is).
++            auto * lm_context = &lm_execution;
++            auto * encoder_target = &encoder_context;
++            auto * dit_context = &dit_execution;
++            auto * decoder_context = &decoder_execution;
++            const auto decoder_impl = plan.at("decoder").impl == "ane" ? DecoderImpl::Ane :
++                plan.at("decoder").impl == "cudnn" ? DecoderImpl::Cudnn : DecoderImpl::Ggml;
++            auto make_lm = [this, lm_context, llm_storage] {
++                return std::make_unique<LanguageModel>(*lm_context, assets_, llm_storage);
++            };
++            auto make_encoders = [this, encoder_target, encoder_storage] {
++                return std::make_unique<TextEncoders>(*encoder_target, assets_, encoder_storage);
++            };
++            auto make_dit = [this, dit_context, dit_storage, dit_fallback] {
++                return std::make_unique<Denoiser>(*dit_context, assets_, dit_storage, dit_fallback);
++            };
++            auto make_decoder = [this, decoder_context, decoder_impl, tile_frames, direct_output_conv, vae_storage, decoder_fallback,
++                                 column_budget] {
++                return std::make_unique<Decoder>(*decoder_context, assets_, decoder_impl, tile_frames, direct_output_conv,
++                                                 vae_storage, decoder_fallback, column_budget);
++            };
++            placement_log(std::string("decoder tile ") + std::to_string(tile_frames) + " frames, im2col budget " +
++                          (column_budget > 0 ? std::to_string(column_budget >> 20) + " MB" : std::string("upstream's")) + "; modules " +
++                          (sequential_ ? "loaded per stage and freed after it (sequential_modules)" : "all loaded now"));
++            std::unique_ptr<LanguageModel> lm;
++            std::unique_ptr<TextEncoders> encoders;
++            std::unique_ptr<Denoiser> dit;
++            std::unique_ptr<Decoder> decoder;
++            if (!sequential_) {
++                lm = make_lm();
++                encoders = make_encoders();
++                dit = make_dit();
++                decoder = make_decoder();
++            }
+             silence_ = assets_->dit->require_f32("silence_latents", {1, 10000, 128});
+             sampling_policy_ = sampling::resolve_torch_cuda_sampling_policy(execution.backend_type(),
+                 execution.config().device, "ace_music.rng", "ACE Music",
+@@ -252,6 +349,11 @@ public:
+             encoders_ = std::move(encoders);
+             dit_ = std::move(dit);
+             decoder_ = std::move(decoder);
++            make_lm_ = std::move(make_lm);
++            make_encoders_ = std::move(make_encoders);
++            make_dit_ = std::move(make_dit);
++            make_decoder_ = std::move(make_decoder);
++            log_memory("prepared");
+         }
+         mark_prepared();
+     }
+@@ -344,7 +446,9 @@ private:
+         prefix += "\n\n";
+         const auto maximum = static_cast<int64_t>(std::floor(duration * 25));
+         std::vector<int32_t> codes;
++        if (!encoders_) { encoders_ = make_encoders_(); log_memory("text towers loaded"); }
+         const auto text = encoders_->encode(prompt, lyric);
++        if (sequential_) { encoders_.reset(); log_memory("text towers freed"); }
+         runtime::TaskResult result;
+         result.audio_output = runtime::AudioBuffer{48000, 2, {}};
+         std::vector<float> retained, pending;
+@@ -366,11 +470,11 @@ private:
+                 stream_event_sink()(event);
+             }
+         };
+-        sample_stage(prefix, "music", uint64_t(seed) + 1, depth, maximum, [&](int32_t id, bool final) {
+-            if (id >= music_first_ && id <= music_last_)
+-                codes.push_back(id - music_first_);
+-            if (final && codes.size() < 2)
+-                throw std::runtime_error("ACE Music language model generated fewer than two music frames");
++        // ⭐ Patch 003: the window step, run after each music token (the original schedule) or replayed after the LM
++        // is gone (sequential_modules, offline): the same windows in the same order, so the same song.
++        const auto on_codes = [&](bool final) {
++            if (!dit_) { dit_ = make_dit_(); log_memory("dit loaded"); }
++            if (!decoder_) { decoder_ = make_decoder_(); log_memory("decoder loaded"); }
+             const auto previous = static_cast<int64_t>(retained.size() / 128);
+             const auto overlap = std::min<int64_t>(previous, 256);
+             const auto start = previous - overlap;
+@@ -414,7 +518,40 @@ private:
+             committed = stable_end * 1920;
+             retained.resize(static_cast<size_t>(start * 128));
+             retained.insert(retained.end(), latent.begin(), latent.end());
+-        });
++            log_memory("window decoded");
++        };
++        if (sequential_ && !streaming) {
++            std::vector<int32_t> all;
++            bool final_is_code = false;
++            sample_stage(prefix, "music", uint64_t(seed) + 1, depth, maximum, [&](int32_t id, bool final) {
++                const bool is_code = id >= music_first_ && id <= music_last_;
++                if (is_code)
++                    all.push_back(id - music_first_);
++                if (final && all.size() < 2)
++                    throw std::runtime_error("ACE Music language model generated fewer than two music frames");
++                if (final)
++                    final_is_code = is_code;
++            });
++            lm_.reset();
++            log_memory("lm freed");
++            for (size_t i = 0; i < all.size(); ++i) {
++                codes.push_back(all[i]);
++                on_codes(final_is_code && i + 1 == all.size());
++            }
++            if (!final_is_code)
++                on_codes(true);
++            dit_.reset();
++            decoder_.reset();
++            log_memory("dit and decoder freed");
++        } else {
++            sample_stage(prefix, "music", uint64_t(seed) + 1, depth, maximum, [&](int32_t id, bool final) {
++                if (id >= music_first_ && id <= music_last_)
++                    codes.push_back(id - music_first_);
++                if (final && codes.size() < 2)
++                    throw std::runtime_error("ACE Music language model generated fewer than two music frames");
++                on_codes(final);
++            });
++        }
+         debug::timing_log_scalar("session.wall_ms", debug::elapsed_ms(started));
+         debug::trace_log_scalar("ace_music.audio.frames", codes.size());
+         return result;

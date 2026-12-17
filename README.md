@@ -17,3 +17,10 @@ ACE Music V1 Flash Community License (https://acemusic.ai).
 - `002-ace-music-dit-htp-attention-layout.patch`: when the DiT runs on an HTP device, its RoPE input is made
   contiguous and flash attention gets F16 K, V (and mask), the layouts ggml-hexagon's kernels accept, so attention no
   longer falls back to the CPU. No effect on any other backend or module.
+- `003-ace-music-memory.patch`: peak memory. `sequential_modules` loads each module when its stage starts and frees
+  the ones whose stage is over (the text towers after encoding, the LM before the DiT, the DiT and decoder at the end;
+  offline runs, the same windows in the same order). `decoder_column_budget_mb` bounds each decoder convolution's
+  im2col on every backend (upstream does it for CUDA and HIP only): at the default 128-frame tile the decoder planned
+  14.1 GB of compute buffer, 2.2 GB with 256 MB (a 10 s run on a PC CPU: peak RSS 4.1 GB). Every stage logs an
+  `[ace_music.memory]` line (VmRSS, VmSwap and the process's own DMA-BUF from its fdinfo), and
+  `AUDIOCPP_OOM_SCORE_ADJ` lets the engine raise its own OOM score before it loads anything.
