@@ -4196,8 +4196,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     /**
      * ⭐ The describe button's own call, timed: twice on one picture (cold, warm),
      * with the peak RSS. `short` / `detailed` / `tags` / `vlm_prose` / `vlm_tags` / `vlm_layout`, then `|<path>`,
-     * then for the vision model `|<devices>` ("none" = the CPU alone, "HTP0", "HTP0:0,HTP0:1"), `|cpu` to run its
-     * vision encoder on the CPU, and `|<model.gguf>` (a path) in place of the installed weights (a quant A/B).
+     * then for the vision model `|<devices>` ("none" = the CPU alone, "HTP0", "HTP0:0,HTP0:1", "reset"), `|cpu` to run its
+     * vision encoder on the CPU (`|failnpu`: make its NPU read fail, to walk the CPU retry), and `|<model.gguf>` (a path) in place of the installed weights (a quant A/B).
      * ⚠ The `:vlm` process reads the devices once: `describe_vlm_exit` between two.
      */
     private suspend fun describeProbe(arg: String?) {
@@ -4209,6 +4209,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         if (devicesArg == "reset") com.abrah.nightmare.vlm.VisionDescriber.forgetDevices(ctx)
         com.abrah.nightmare.vlm.VisionDescriber.devicesOverride = devicesArg?.takeIf { it.isNotEmpty() && it != "reset" }
         com.abrah.nightmare.vlm.VisionDescriber.visionOnCpu = parts.getOrNull(3)?.trim() == "cpu"
+        // ⭐ "failnpu": the picture read fails on the NPU as on the S23/S24 Ultra (GitHub #196, #190), to walk the CPU retry.
+        com.abrah.nightmare.vlm.VisionDescriber.failNpuPicture = parts.getOrNull(3)?.trim() == "failnpu"
         com.abrah.nightmare.vlm.VisionDescriber.modelOverride = parts.getOrNull(4)?.trim()?.takeIf { it.isNotEmpty() }
         val photo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             if (path != null) BitmapFactory.decodeFile(path)

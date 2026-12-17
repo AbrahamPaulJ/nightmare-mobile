@@ -106,6 +106,7 @@ class VlmService : Service() {
 
         private fun describe(d: Bundle, reply: Messenger?) {
             val t0 = System.nanoTime()
+            val since = System.currentTimeMillis()
             try {
                 val engine = d.getString(K_ENGINE_DIR)!!
                 if (!inited) {
@@ -123,7 +124,7 @@ class VlmService : Service() {
                         d.getString(K_MODEL)!!, d.getString(K_MMPROJ)!!, d.getInt(K_CTX, 4096), d.getInt(K_THREADS, 4),
                         d.getInt(K_NPU_LAYERS, 0), d.getBoolean(K_VISION_NPU, false), d.getInt(K_IMAGE_TOKENS, 0),
                     )
-                    if (handle == 0L) throw IllegalStateException(VlmNative.nativeLastError())
+                    if (handle == 0L) throw IllegalStateException(withDetail(VlmNative.nativeLastError(), since))
                     loadedKey = key
                     Log.i(TAG, "loaded in ${(System.nanoTime() - t0) / 1_000_000} ms")
                 }
@@ -139,7 +140,7 @@ class VlmService : Service() {
                 ) { bytes ->
                     send(reply, MSG_PART, String(bytes, Charsets.UTF_8))
                     !stop.get()
-                } ?: throw IllegalStateException(VlmNative.nativeLastError())
+                } ?: throw IllegalStateException(withDetail(VlmNative.nativeLastError(), since))
                 val text = String(out, Charsets.UTF_8)
                 Log.i(TAG, "described in ${(System.nanoTime() - t1) / 1_000_000} ms, ${text.length} chars")
                 send(reply, MSG_DONE, text)
@@ -149,6 +150,24 @@ class VlmService : Service() {
             } finally {
                 main.postDelayed(idleExit, IDLE_MS)
             }
+        }
+
+        /**
+         * ⭐ The engine's one-line error with what llama.cpp and ggml logged just before it (GitHub #196, #190: "reading the
+         * picture failed (1)" alone could not say whether the encoder or the decode failed, and testers cannot run adb).
+         * Read from this process's own logcat, which an app may read without a permission.
+         */
+        private fun withDetail(error: String, since: Long): String {
+            val lines = runCatching {
+                val at = java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date(since))
+                val p = ProcessBuilder(
+                    "logcat", "-d", "-v", "raw", "-T", at, "--pid", Process.myPid().toString(), "nmvlm:W", "*:S",
+                ).redirectErrorStream(true).start()
+                val out = p.inputStream.bufferedReader().readLines()
+                p.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)
+                out
+            }.getOrDefault(emptyList())
+            return error + engineDetail(lines, error).let { if (it.isEmpty()) "" else " [engine: $it]" }
         }
 
         private fun send(to: Messenger?, what: Int, text: String) {
@@ -164,3 +183,14 @@ class VlmService : Service() {
         }
     }
 }
+
+/**
+ * The last few warning lines worth showing: not logcat's own banners, not [error] itself, at most 300 characters.
+ * ⚠ Top level, not in [VlmService]'s companion: that one builds a main-thread Handler, which a JVM test cannot.
+ */
+internal fun engineDetail(lines: List<String>, error: String): String =
+    lines.map { it.trim() }
+        .filter { it.isNotEmpty() && it != error.trim() && !it.startsWith("--------- ") }
+        .takeLast(3)
+        .joinToString(" | ")
+        .take(300)

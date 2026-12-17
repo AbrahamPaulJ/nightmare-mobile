@@ -83,15 +83,49 @@ object VisionDescriber : DescribeModel {
         else -> null
     }
 
+    /** Where one try runs: the NPU sessions, and whether the vision encoder reads the picture on the NPU. */
+    internal data class Route(val devices: String, val visionNpu: Boolean)
+
+    /**
+     * ⭐ The route to try after [route] failed with [error], or null to give up. Two ladders:
+     * - a model that did not LOAD (GitHub #151): fewer NPU sessions, then the CPU ([fallbackDevices]); only for a file that
+     *   is there ([fileOk]) and sessions the harness did not pin ([pinned]);
+     * - ⭐ a picture the vision encoder could not read (GitHub #196 on an S23 Ultra, v73; #190 on an S24 Ultra, v75:
+     *   "reading the picture failed (1)", while a text-only Enhance on the same model works): once more with the encoder
+     *   on the CPU, the language model staying where it loaded.
+     */
+    internal fun nextRoute(route: Route, error: String?, picture: Boolean, fileOk: Boolean, pinned: Boolean): Route? = when {
+        error == null -> null
+        error.startsWith(LOAD_FAILED) ->
+            if (fileOk && !pinned) fallbackDevices(route.devices)?.let { route.copy(devices = it) } else null
+        error.startsWith(PICTURE_FAILED) && picture && route.visionNpu && route.devices != "none" -> route.copy(visionNpu = false)
+        else -> null
+    }
+
+    /**
+     * ⭐ The picture's token budget: [IMAGE_TOKENS] on the NPU; fewer on the CPU, where 1024 took the S25 over 100 s and
+     * pushed it into the low-memory killer (`docs/FLORENCE.md` §6).
+     */
+    internal fun imageTokens(visionNpu: Boolean): Int = if (visionNpu) IMAGE_TOKENS else CPU_IMAGE_TOKENS
+
+    /** The message when the CPU retry failed too: the CPU try's words (the engine's own detail rides on them) first. */
+    internal fun bothFailed(npuError: String, cpuError: String): String =
+        "$cpuError (the picture read on the CPU, after the NPU failed: $npuError)"
+
     private const val PREFS = "vlm"
     private const val KEY_DEVICES = "devices"
+    private const val KEY_VISION_CPU = "vision_cpu"
 
     private fun learnedDevices(ctx: Context): String? =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_DEVICES, null)
 
+    /** ⭐ This phone's NPU could not read a picture once and the CPU could ([nextRoute]): the encoder stays on the CPU. */
+    private fun learnedVisionCpu(ctx: Context): Boolean =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_VISION_CPU, false)
+
     /** ⭐ Back to the chip's own choice: at [delete] (a reinstall starts fresh) and from the `describe` probe's "reset". */
     fun forgetDevices(ctx: Context) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_DEVICES).apply()
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_DEVICES).remove(KEY_VISION_CPU).apply()
     }
 
     /**
@@ -100,6 +134,13 @@ object VisionDescriber : DescribeModel {
      */
     @Volatile
     internal var visionOnCpu = false
+
+    /**
+     * ⚠ Harness only (`describe_probe`'s `failnpu`): a picture read on the NPU fails as it does on the S23 and S24 Ultra
+     * (GitHub #196, #190), so a phone whose NPU reads it can walk the CPU retry and what it remembers.
+     */
+    @Volatile
+    internal var failNpuPicture = false
 
     /** ⚠ Harness only: a model file in place of the installed weights (a quant A/B). */
     @Volatile
@@ -195,30 +236,43 @@ object VisionDescriber : DescribeModel {
         appContext = ctx
         freeMemoryFor(ctx)
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
-        val first = devicesOverride ?: learnedDevices(ctx) ?: caps?.let { devicesFor(it) } ?: "none"
-        var devices = first
+        val devices = devicesOverride ?: learnedDevices(ctx) ?: caps?.let { devicesFor(it) } ?: "none"
+        val first = Route(devices, visionNpu = !visionOnCpu && !learnedVisionCpu(ctx) && devices != "none")
+        var route = first
+        var npuError: String? = null
         // ⚠ Only a model that IS there: a missing or cut-short file fails on every route, and the phone would then
         // remember the CPU for a fault of the file.
         val fileOk = modelOverride?.let { File(it).isFile } ?: FILES.isInstalled(ctx)
+        val picture = rgbFile != null && w > 0 && h > 0
         while (true) {
             try {
-                val answer = runOn(ctx, devices, ask, rgbFile, w, h, onPart)
-                // ⭐ Remembered only once it has LOADED there.
-                if (devices != first) ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_DEVICES, devices).apply()
+                val answer = runOn(ctx, route, ask, rgbFile, w, h, onPart)
+                // ⭐ Remembered only once it has LOADED (and read the picture) there.
+                val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                if (route.devices != first.devices) prefs.putString(KEY_DEVICES, route.devices)
+                if (first.visionNpu && !route.visionNpu) prefs.putBoolean(KEY_VISION_CPU, true)
+                prefs.apply()
                 return answer
             } catch (e: IOException) {
-                val next = if (devicesOverride == null && fileOk && e.message?.startsWith(LOAD_FAILED) == true) fallbackDevices(devices) else null
-                next ?: throw e
-                // ⚠ The sessions are read once per process ([VlmService]): a new choice needs a new `:vlm` process.
-                Log.w(TAG, "the model did not load with NPU sessions \"$devices\": ending the process, then \"$next\"")
+                val msg = e.message.orEmpty()
+                // ⭐ The CPU could not read it either: say both, the engine's own words first.
+                if (npuError != null && !route.visionNpu && msg.startsWith(PICTURE_FAILED)) throw IOException(bothFailed(npuError, msg), e)
+                val next = nextRoute(route, msg, picture, fileOk, pinned = devicesOverride != null) ?: throw e
+                if (next.visionNpu != route.visionNpu) npuError = msg
+                // ⚠ The sessions are read once per process ([VlmService]), and a session whose graph failed is not
+                // trusted with the next try: a fresh `:vlm` process either way.
+                Log.w(TAG, "failed on $route ($msg): ending the process, then $next")
                 endProcess(ctx)
-                devices = next
+                route = next
             }
         }
     }
 
     /** The engine's words for a model it could not open (`engines/vlm/nmvlm.cpp`). */
     private const val LOAD_FAILED = "could not load the model"
+
+    /** The engine's words when `mtmd_helper_eval_chunks` (the picture's encode, then its tokens' decode) fails. */
+    private const val PICTURE_FAILED = "reading the picture failed"
 
     /** ⭐ Ends the `:vlm` process and waits (up to 5 s) until it is gone, so the next bind starts a fresh one. */
     private fun endProcess(ctx: Context) {
@@ -238,8 +292,10 @@ object VisionDescriber : DescribeModel {
     }
 
     private fun runOn(
-        ctx: Context, devices: String, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit,
+        ctx: Context, route: Route, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit,
     ): String {
+        val devices = route.devices
+        if (failNpuPicture && route.visionNpu && rgbFile != null) throw IOException("$PICTURE_FAILED (1) [harness: failnpu]")
         val req = Bundle().apply {
             putString(VlmService.K_ENGINE_DIR, VlmEngine.dir(ctx).path)
             putString(VlmService.K_DEVICES, devices)
@@ -248,8 +304,8 @@ object VisionDescriber : DescribeModel {
             putInt(VlmService.K_CTX, 4096)
             putInt(VlmService.K_THREADS, 6)
             putInt(VlmService.K_NPU_LAYERS, if (devices == "none") 0 else 99)
-            putBoolean(VlmService.K_VISION_NPU, !visionOnCpu && devices != "none")
-            putInt(VlmService.K_IMAGE_TOKENS, IMAGE_TOKENS)
+            putBoolean(VlmService.K_VISION_NPU, route.visionNpu)
+            putInt(VlmService.K_IMAGE_TOKENS, imageTokens(route.visionNpu))
             putString(VlmService.K_RGB, rgbFile?.path.orEmpty())
             putInt(VlmService.K_W, w)
             putInt(VlmService.K_H, h)
@@ -289,6 +345,9 @@ object VisionDescriber : DescribeModel {
      * 1024 up, and a fixed budget caps the projector's working memory (it reserved for 1472x1472 without one).
      */
     private const val IMAGE_TOKENS = 1024
+
+    /** ⚠ The CPU's budget (GitHub #196, #190): fewer tokens, less encoder work (not yet timed); boxes place less well. */
+    private const val CPU_IMAGE_TOKENS = 576
 
     /**
      * The picture as packed RGB, the long side at most [MAX_SIDE]. Qwen3-VL reads 32 px a token, so 1024 tokens is
