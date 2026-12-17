@@ -39,6 +39,9 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class LoraBrowserAboutTest {
     @get:Rule
+    val fastIdle = FastIdle()
+
+    @get:Rule
     val rule = createComposeRule()
 
     private fun show() {
