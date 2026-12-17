@@ -342,7 +342,8 @@
     <!-- LoRA browser (docs/LORA-BROWSER.md) -->
     <string name="lb_title">Get LoRAs</string>
     <string name="lb_title_checkpoints">Get checkpoints</string>
-    <string name="lb_checkpoint_note">Checkpoints from CivitAI for the families that import one as it is: Anima, FLUX.2 Klein, Z-Image and Krea 2. A download is imported into Models and the downloaded file removed. SD 1.5 and SDXL checkpoints need converting on a PC first.</string>
+    <string name="lb_checkpoint_about">About these checkpoints</string>
+    <string name="lb_checkpoint_note">These are community checkpoints, not models the app ships or tests, so some may fail to import or render badly. Checkpoints from CivitAI for the families that import one as it is: Anima, FLUX.2 Klein, Z-Image and Krea 2. A download is imported into Models and the downloaded file removed. SD 1.5 and SDXL checkpoints need converting on a PC first.</string>
     <string name="import_find_online">Find a model on CivitAI</string>
     <string name="lb_open">Search online</string>
     <string name="lb_search_hint">Search LoRAs, or paste a CivitAI or Hugging Face link</string>
@@ -1715,4 +1716,6 @@
     <string name="upscale_batch_body">One after another, each kept as a new item; the originals stay. Clips and pictures too big for the size are skipped. Cancel stops the run.</string>
     <string name="upscale_model_using">Using %1$s</string>
     <string name="upscale_cd_choose_model">choose the model for %1$s</string>
+    <string name="fold_expanded">Expanded</string>
+    <string name="fold_collapsed">Collapsed</string>
 </resources>

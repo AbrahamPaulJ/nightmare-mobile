@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.border
@@ -420,12 +421,19 @@ internal fun MoreOptionsHeader(
     title: Int = R.string.more_options,
     /** ⭐ Shown under a CLOSED header instead of [on]: what the knobs inside are set to. */
     summary: String? = null,
+    /** ⭐ A touch target taller than the row's own 40dp: the Get checkpoints sheet's "About" fold passes 48dp. */
+    minHeight: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
+    // ⭐ A fold is a Button that is open or closed: TalkBack hears "Expanded" or "Collapsed" after the title.
+    val state = stringResource(if (open) R.string.fold_expanded else R.string.fold_collapsed)
     Column(
         Modifier.fillMaxWidth()
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-            .clickable(onClick = onToggle)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onToggle)
+            .semantics { stateDescription = state }
+            .heightIn(min = minHeight)
             .padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(

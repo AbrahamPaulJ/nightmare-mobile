@@ -153,6 +153,8 @@ fun LoraBrowserContent(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Throwable?>(null) }
     var selected by remember { mutableStateOf<Hit?>(null) }
+    // ⭐ Checkpoints: the description is folded until asked for.
+    var aboutOpen by remember { mutableStateOf(false) }
     // ⚠ Out here, not in the list: opening a LoRA takes the list out of composition, and a state
     // remembered inside it came back at the top every time (a tester, 2026-10-17).
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -212,80 +214,98 @@ fun LoraBrowserContent(
     }
 
     // ⭐ The family pills, then search, then source and sort.
-    ScreenHeader(stringResource(if (checkpoints) R.string.lb_title_checkpoints else R.string.lb_title), onClose = null)
-    if (checkpoints) {
-        Text(
-            stringResource(R.string.lb_checkpoint_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-        )
-    }
-    // ⚠ Its own scrolling row under the title since 1.6.146: seven families do not fit beside it,
-    // and a scrolling row in the header's slot took the whole width and hid the title.
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        for (t in targets) Pill(t.label, t == target) { immediate = true; target = t }
-    }
-    if (target.experimental && !checkpoints) {
-        com.abrah.nightmare.canvas.ExperimentalLoraNote(Modifier.fillMaxWidth().padding(top = 8.dp))
-    }
-    SearchBox(
-        query, { query = it },
-        modifier = Modifier.padding(top = 8.dp),
-        hint = stringResource(if (checkpoints) R.string.lb_search_hint_checkpoints else R.string.lb_search_hint),
-        onSubmit = { immediate = true; now++ },
-    )
-    Row(
-        Modifier.fillMaxWidth().padding(top = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        for (s in Source.entries) {
-            if (checkpoints && s != Source.CIVITAI) continue
-            Pill(sourceLabel(s), s == source) { immediate = true; source = s }
-        }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            PillMenu(Sort.entries, sort, { sortLabel(it) }) { immediate = true; sort = it }
-        }
-    }
-    if (checkpoints && civitaiKey.isBlank()) {
-        // ⭐ Checkpoints: one line to Settings' key, not the key card (1.6.407, the user's walkthrough: the card left
-        // the list barely visible). Most checkpoints download without a key; a version that needs one asks on its card.
-        Text(
-            stringResource(R.string.lb_key_link_checkpoints),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.studio.accentText,
-            maxLines = 2,
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
-                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenKeySettings)
-                .heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
-        )
-    } else if (source == Source.CIVITAI && civitaiKey.isBlank()) {
-        // ⭐ The [FamilyHeader] note's card: grey prose on `surfaceContainer`.
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    stringResource(R.string.lb_key_banner),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    // ⭐ Checkpoints: the title, the fold, the pills, the search and the key line are the FIRST ITEM of the list, so they
+    // scroll away and the results get the whole height (1.6.408). The LoRA browser keeps them pinned, as before.
+    val header: @Composable ColumnScope.() -> Unit = {
+        ScreenHeader(stringResource(if (checkpoints) R.string.lb_title_checkpoints else R.string.lb_title), onClose = null)
+        if (checkpoints) {
+            // ⭐ The description folds to one line (1.6.408, the user's walkthrough: five lines of prose left the list no
+            // room). The SAME fold header the node inspector's More options uses; its first sentence is the disclaimer.
+            // ⚠ The colour SET: the fold's title takes the inherited content colour, which is black outside a Surface.
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+            ) {
+                com.abrah.nightmare.canvas.MoreOptionsHeader(
+                    open = aboutOpen, on = emptyList(), onToggle = { aboutOpen = !aboutOpen },
+                    title = R.string.lb_checkpoint_about, minHeight = 48.dp,
                 )
-                CivitaiKeyField(civitaiKey, onSaveKey)
+            }
+            if (aboutOpen) Text(
+                stringResource(R.string.lb_checkpoint_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
+            )
+        }
+        // ⚠ Its own scrolling row under the title since 1.6.146: seven families do not fit beside it,
+        // and a scrolling row in the header's slot took the whole width and hid the title.
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (t in targets) Pill(t.label, t == target) { immediate = true; target = t }
+        }
+        if (target.experimental && !checkpoints) {
+            com.abrah.nightmare.canvas.ExperimentalLoraNote(Modifier.fillMaxWidth().padding(top = 8.dp))
+        }
+        SearchBox(
+            query, { query = it },
+            modifier = Modifier.padding(top = 8.dp),
+            hint = stringResource(if (checkpoints) R.string.lb_search_hint_checkpoints else R.string.lb_search_hint),
+            onSubmit = { immediate = true; now++ },
+        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (s in Source.entries) {
+                if (checkpoints && s != Source.CIVITAI) continue
+                Pill(sourceLabel(s), s == source) { immediate = true; source = s }
+            }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                PillMenu(Sort.entries, sort, { sortLabel(it) }) { immediate = true; sort = it }
             }
         }
+        if (checkpoints && civitaiKey.isBlank()) {
+            // ⭐ Checkpoints: one line to Settings' key, not the key card (1.6.407, the user's walkthrough: the card left
+            // the list barely visible). Most checkpoints download without a key; a version that needs one asks on its card.
+            Text(
+                stringResource(R.string.lb_key_link_checkpoints),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.studio.accentText,
+                maxLines = 2,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onOpenKeySettings)
+                    .heightIn(min = 48.dp).wrapContentHeight(Alignment.CenterVertically),
+            )
+        } else if (source == Source.CIVITAI && civitaiKey.isBlank()) {
+            // ⭐ The [FamilyHeader] note's card: grey prose on `surfaceContainer`.
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.lb_key_banner),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    CivitaiKeyField(civitaiKey, onSaveKey)
+                }
+            }
+        }
+
     }
+    if (!checkpoints) header()
 
     LazyColumn(
-        Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp),
+        Modifier.weight(1f).fillMaxWidth().padding(top = if (checkpoints) 0.dp else 12.dp),
         state = listState,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (checkpoints) item(key = "header") { Column(Modifier.fillMaxWidth()) { header() } }
         if (loading && hits.isEmpty()) {
             item { Status(stringResource(R.string.lb_searching), spinner = true) }
         }

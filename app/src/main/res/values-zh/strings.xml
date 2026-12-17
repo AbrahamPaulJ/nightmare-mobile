@@ -319,7 +319,8 @@
     <!-- LoRA browser (docs/LORA-BROWSER.md) -->
     <string name="lb_title">获取 LoRA</string>
     <string name="lb_title_checkpoints">获取模型</string>
-    <string name="lb_checkpoint_note">来自 CivitAI 的模型，适用于可直接导入的系列：Anima、FLUX.2 Klein、Z-Image 和 Krea 2。下载后会导入到“模型”，并删除下载的文件。SD 1.5 和 SDXL 模型需要先在电脑上转换。</string>
+    <string name="lb_checkpoint_about">关于这些模型</string>
+    <string name="lb_checkpoint_note">这些是社区模型，并非应用自带或经过测试的模型，因此部分模型可能无法导入或生成效果不佳。来自 CivitAI 的模型，适用于可直接导入的系列：Anima、FLUX.2 Klein、Z-Image 和 Krea 2。下载后会导入到“模型”，并删除下载的文件。SD 1.5 和 SDXL 模型需要先在电脑上转换。</string>
     <string name="import_find_online">在 CivitAI 上查找模型</string>
     <string name="lb_open">在线搜索</string>
     <string name="lb_search_hint">搜索 LoRA，或粘贴 CivitAI / Hugging Face 链接</string>
@@ -1682,4 +1683,6 @@
     <string name="upscale_batch_body">逐张放大，每张都保存为新项目，原图保留。视频片段和在所选倍数下过大的图片会被跳过。取消可停止。</string>
     <string name="upscale_model_using">使用 %1$s</string>
     <string name="upscale_cd_choose_model">选择%1$s使用的模型</string>
+    <string name="fold_expanded">已展开</string>
+    <string name="fold_collapsed">已折叠</string>
 </resources>

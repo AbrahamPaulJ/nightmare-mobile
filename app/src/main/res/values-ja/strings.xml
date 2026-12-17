@@ -334,7 +334,8 @@
 <!-- LoRA browser (docs/LORA-BROWSER.md) -->
 <string name="lb_title">LoRA を入手</string>
 <string name="lb_title_checkpoints">チェックポイントを入手</string>
-<string name="lb_checkpoint_note">そのまま取り込めるシリーズ（Anima、FLUX.2 Klein、Z-Image、Krea 2）向けの CivitAI のチェックポイントです。ダウンロードしたものはモデルに取り込まれ、ダウンロードしたファイルは削除されます。SD 1.5 と SDXL のチェックポイントは先に PC で変換が必要です。</string>
+<string name="lb_checkpoint_about">これらのチェックポイントについて</string>
+<string name="lb_checkpoint_note">これらはコミュニティのチェックポイントで、アプリが提供・検証したモデルではないため、取り込めなかったり、うまく描画されなかったりする場合があります。そのまま取り込めるシリーズ（Anima、FLUX.2 Klein、Z-Image、Krea 2）向けの CivitAI のチェックポイントです。ダウンロードしたものはモデルに取り込まれ、ダウンロードしたファイルは削除されます。SD 1.5 と SDXL のチェックポイントは先に PC で変換が必要です。</string>
 <string name="import_find_online">CivitAI でモデルを探す</string>
 <string name="lb_open">オンラインで検索</string>
 <string name="lb_search_hint">LoRA を検索、または CivitAI / Hugging Face のリンクを貼り付け</string>
@@ -1703,4 +1704,6 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="upscale_batch_body">1 枚ずつ順に処理し、それぞれ新しい項目として保存します。元の画像は残ります。クリップと、その倍率では大きすぎる画像はスキップされます。キャンセルで停止できます。</string>
     <string name="upscale_model_using">使用中：%1$s</string>
     <string name="upscale_cd_choose_model">%1$s のモデルを選ぶ</string>
+<string name="fold_expanded">展開済み</string>
+<string name="fold_collapsed">折りたたみ済み</string>
 </resources>
