@@ -1669,4 +1669,12 @@
     <string name="music_cover_choose">选择歌曲</string>
     <string name="music_cover_none">未选歌曲。YuE2 会自己写旋律；选一首歌，就用它的旋律唱你的歌词。</string>
     <string name="music_cover_clear">清除翻唱歌曲</string>
+    <string name="knob_speed_lora">加速 LoRA</string>
+    <string name="knob_speed_lora_strength">加速 LoRA 强度</string>
+    <string name="hint_moss_speed_lora">该模型使用的 8 步加速 LoRA。默认是 Latest（最新）。Original（原版）是同一个 LoRA 的第一个版本，画面风格不同，有些人更喜欢它。首次使用 Original 需要下载 1.19 GB</string>
+    <string name="hint_moss_speed_strength">加速 LoRA 的应用强度。默认 1.0。作者建议 Latest 用 0.7，Original 用 1.0。过低会在 8 步时留下噪点</string>
+    <string name="moss_speed_latest">Latest（最新）</string>
+    <string name="moss_speed_original">Original（原版）</string>
+    <string name="run_moss_speed">加速 LoRA：%1$s，强度 %2$s</string>
+    <string name="run_moss_speed_hexanima">此手机在 NPU 上用自带的 Latest 加速 LoRA 副本运行 MOSS，因此加速 LoRA 的选择和强度不会生效。</string>
 </resources>

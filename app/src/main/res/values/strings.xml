@@ -1701,4 +1701,12 @@
     <string name="music_cover_choose">Choose a song</string>
     <string name="music_cover_none">No song. YuE2 writes its own melody; pick a song to sing your words to its melody instead.</string>
     <string name="music_cover_clear">Clear the Cover song</string>
+    <string name="knob_speed_lora">Speed LoRA</string>
+    <string name="knob_speed_lora_strength">Speed LoRA strength</string>
+    <string name="hint_moss_speed_lora">Which 8-step speed LoRA this model runs with. Latest is the default. Original is the first release of the same LoRA and gives a different look, which some people prefer. Original is a 1.19 GB download the first time you use it</string>
+    <string name="hint_moss_speed_strength">How strongly the speed LoRA is applied. 1.0 is the default. Its author suggests 0.7 for Latest and 1.0 for Original. Too low leaves grain at 8 steps</string>
+    <string name="moss_speed_latest">Latest</string>
+    <string name="moss_speed_original">Original</string>
+    <string name="run_moss_speed">speed LoRA: %1$s at %2$s</string>
+    <string name="run_moss_speed_hexanima">This phone runs MOSS on the NPU with its own copy of the Latest speed LoRA, so the Speed LoRA choice and strength are not used.</string>
 </resources>

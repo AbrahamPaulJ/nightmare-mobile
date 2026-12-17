@@ -1714,6 +1714,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         id == DETAILER_INSTALL_ID -> detailerRow?.label
         id == LIVEPORTRAIT_INSTALL_ID -> livePortraitRow?.label
         id == FILTER_INSTALL_ID -> filterRow?.label
+        id == MOSS_ORIGINAL_INSTALL_ID -> com.abrah.nightmare.MossSpeed.LABEL
         id.startsWith(CN_INSTALL_PREFIX) -> cnRows[id.removePrefix(CN_INSTALL_PREFIX)]?.label
         else -> describeRows.entries.firstOrNull { it.key.installId == id }?.value?.label
             ?: translateRows.entries.firstOrNull { it.key.installId == id }?.value?.label
@@ -2923,6 +2924,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> "music-yue-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> "music-cover-tool"
                 com.abrah.nightmare.NeedsDownload.FILTER -> "filter-tool"
+                com.abrah.nightmare.NeedsDownload.MOSS_ORIGINAL -> "moss-original-tool" // ⚠ = [HarnessViewModel.MOSS_ORIGINAL_INSTALL_ID]
                 else -> "cn-tool-$key"
             }
         }
@@ -2943,6 +2945,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> com.abrah.nightmare.music.MusicModel.COVER_LABEL
             com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.LABEL
+            com.abrah.nightmare.NeedsDownload.MOSS_ORIGINAL -> com.abrah.nightmare.MossSpeed.LABEL
             else -> cnRows[key]?.label ?: key
         },
     )
@@ -3055,6 +3058,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_FILES.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> com.abrah.nightmare.music.MusicModel.COVER_FILES.bytes
             com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.BYTES
+            com.abrah.nightmare.NeedsDownload.MOSS_ORIGINAL -> com.abrah.nightmare.MossSpeed.ORIGINAL_BYTES
             else -> cnRows[m.key]?.bytes ?: 0L
         }
     }
@@ -3097,6 +3101,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> musicYueRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> musicCoverRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.FILTER -> filterRow?.installed == true
+                com.abrah.nightmare.NeedsDownload.MOSS_ORIGINAL -> com.abrah.nightmare.MossSpeed.isInstalled(getApplication())
                 else -> cnRows[m.key]?.installed == true
             }
         }
@@ -3221,6 +3226,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.INTERP)
             return false
         }
+        // ⭐ GitHub #193: MOSS-Image SFT's Original speed LoRA, when a node chose it and it is not on the phone: the
+        // popup before the Run, as every tool, never a render with the Latest one instead.
+        if (graph.nodes.any { n ->
+                (nodeTypes[n.type] as? SdSampler)?.takeIf { it.family == Family.MOSS }
+                    ?.let { com.abrah.nightmare.MossSpeed.needsDownload(ctx, it.effectiveParams(n)) } == true
+            }
+        ) {
+            missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.MOSS_ORIGINAL)
+            return false
+        }
         // ⭐ Fix faces / Fix hands read the render with the detector: asked here, as Pose is, so a Run
         // never spends a render and then skips the fix.
         val detailing = graph.nodes.any { n -> (nodeTypes[n.type] as? com.abrah.nightmare.SdSampler)?.detailWanted(n) == true }
@@ -3319,6 +3334,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> installMusicYue()
                 com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> installMusicCover()
                 com.abrah.nightmare.NeedsDownload.FILTER -> installFilter()
+                com.abrah.nightmare.NeedsDownload.MOSS_ORIGINAL -> installMossOriginal()
                 else -> installControlNet(m.key)
             }
         }
@@ -4322,6 +4338,53 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onDisk = if (f.installed) f.bytesOnDisk(ctx) else 0L,
             progress = if (installing == FILTER_INSTALL_ID) installProgress else null,
         )
+    }
+
+    private val MOSS_ORIGINAL_INSTALL_ID = "moss-original-tool"
+
+    /**
+     * ⭐ GitHub #193: MOSS-Image SFT's Original speed LoRA (1.19 GB, [com.abrah.nightmare.MossSpeed]), fetched when a node
+     * chose it. ⚠ No Models row: it is not a tool to browse, only the popup before a Run that needs it; the
+     * progress is the popup's ([missingProgress]).
+     */
+    fun installMossOriginal() {
+        if (installing != null) return
+        val ctx = getApplication<Application>()
+        val m = com.abrah.nightmare.MossSpeed
+        installing = MOSS_ORIGINAL_INSTALL_ID
+        cancelInstall = false
+        modelError = null
+        installProgress = ModelInstaller.Progress("starting", 0, m.ORIGINAL_BYTES)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                m.install(
+                    ctx,
+                    onProgress = { p -> viewModelScope.launch { tickProgress(p) } },
+                    isCancelled = { cancelInstall },
+                )
+                viewModelScope.launch {
+                    say("installed ${m.LABEL}")
+                    downloadSucceeded(m.LABEL)
+                }
+            } catch (e: ModelInstaller.Cancelled) {
+                viewModelScope.launch {
+                    downloadCancelled()
+                    say("download cancelled", bad = true)
+                }
+            } catch (e: Exception) {
+                viewModelScope.launch {
+                    ErrorReport.record(e)
+                    modelError = e.message ?: e.javaClass.simpleName
+                    downloadFailed(m.LABEL, modelError!!)
+                    say("install failed. $modelError", bad = true)
+                }
+            } finally {
+                viewModelScope.launch {
+                    installing = null
+                    installProgress = null
+                }
+            }
+        }
     }
 
     fun installFilter() {

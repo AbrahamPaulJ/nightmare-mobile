@@ -481,6 +481,26 @@ class DitImportTest {
         assertTrue(File(dir, ModelCatalog.MOSS_SFT_LORA).isFile)
     }
 
+    /**
+     * ⭐ GitHub #193: the Original LoRA a person chose lives under its own name, at the very size the reclaim deletes
+     * `dmd8.safetensors` at, and survives it.
+     */
+    @Test
+    fun theChosenOriginalLoraSurvivesTheReclaim() {
+        val dir = File(ModelCatalog.root(ctx), "moss_reclaim_original").apply { mkdirs() }
+        val original = File(dir, MossSpeed.ORIGINAL_FILE)
+        sparse(original, MossSpeed.ORIGINAL_BYTES)
+        File(dir, ModelCatalog.MOSS_SFT_LORA).writeBytes(ByteArray(16))
+        assertFalse("nothing stale to delete", ModelCatalog.reclaimOldMossLora(dir, whole = true))
+        assertEquals(MossSpeed.ORIGINAL_BYTES, original.length())
+        val stale = File(dir, ModelCatalog.MOSS_LORA)
+        sparse(stale, MossSpeed.ORIGINAL_BYTES)
+        assertTrue("the stale one still goes", ModelCatalog.reclaimOldMossLora(dir, whole = true))
+        assertFalse(stale.exists())
+        assertTrue("the chosen one stays", original.isFile)
+        assertTrue("a name of its own", MossSpeed.ORIGINAL_FILE != ModelCatalog.MOSS_LORA && MossSpeed.ORIGINAL_FILE != ModelCatalog.MOSS_SFT_LORA)
+    }
+
     /** ⚠ …and the same folder holding Klein weights reads as FLUX.2. */
     @Test
     fun aMarkerlessKleinFolderReadsAsFlux2() {

@@ -370,10 +370,14 @@ object BackendProcess {
      * ⚠⚠ Why here and not in the node (1.6.192): it was added to `Fused.runDit` alone, and `dit_bench` rendered MOSS
      * without it, a mosaic. Derived from [launchedKey], the model that is actually running.
      */
-    fun launchedOwnLora(): String? {
+    fun launchedOwnLora(file: String? = null): String? {
         val key = launchedKey ?: return null
         val ctx = appContext ?: return null
         val spec = ModelCatalog.byId(key.model) ?: return null
+        // ⭐ #193: the SFT model's other speed LoRA by name ([MossSpeed]); any other model has the one.
+        if (file != null && MossSpeed.offeredFor(spec)) {
+            return listOf(spec.dir(ctx), spec.ownDir(ctx)).map { File(it, file) }.firstOrNull { it.isFile }?.absolutePath
+        }
         return spec.ownLoraFile(spec.dir(ctx))?.absolutePath
     }
 

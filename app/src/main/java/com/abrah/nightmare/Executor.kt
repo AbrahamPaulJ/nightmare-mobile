@@ -62,6 +62,8 @@ class NeedsDownload(val tool: String, message: String) : Exception(message) {
         const val WHOLE_BODY = "dwpose"
         /** ⭐ The content filter's OpenNSFW2 ([com.abrah.nightmare.ContentFilter]), when the filter is on. */
         const val FILTER = "nsfwfilter"
+        /** ⭐ MOSS-Image SFT's Original speed LoRA ([com.abrah.nightmare.MossSpeed]), when a node chose it (GitHub #193). */
+        const val MOSS_ORIGINAL = "moss_lora_original"
         /** ⭐ Music's ACE-Step 1.5 weights ([com.abrah.nightmare.music.MusicModel]). */
         const val MUSIC = "acestep"
         /** ⭐ Music's XL DiT ([com.abrah.nightmare.music.MusicModel.XL_DIT]), an add-on beside [MUSIC]. */
@@ -181,6 +183,8 @@ interface OpHost {
         onProgress: (Ops.Progress) -> Unit,
         /** ⭐ The engine's sampler by name ([ModelCatalog.DIT_SAMPLERS]); null = the backend's Euler. */
         scheduler: String? = null,
+        /** ⭐ MOSS-Image SFT's speed LoRA as the node chose it ([MossSpeed.pickOf], GitHub #193); null = the model's own at 1.0. */
+        ownLora: MossSpeed.Pick? = null,
     ): Ops.Result<Ops.Decoded> = Ops.Result.Err(501, "this host cannot run a whole-render model")
 
     /**
@@ -293,11 +297,12 @@ object BackendHost : OpHost {
         loras: List<Pair<String, Double>>,
         onProgress: (Ops.Progress) -> Unit,
         scheduler: String?,
+        ownLora: MossSpeed.Pick?,
     ) = Ops.generate(
         prompt = prompt, negative = negative, steps = steps, cfg = cfg, seed = seed,
         width = width, height = height, imagePng = imagePng, denoise = denoise,
         maskPng = maskPng, referencePngs = referencePngs, loras = loras,
-        onProgress = onProgress, scheduler = scheduler,
+        onProgress = onProgress, scheduler = scheduler, ownLora = ownLora,
     )
 
     override suspend fun ultrafix(

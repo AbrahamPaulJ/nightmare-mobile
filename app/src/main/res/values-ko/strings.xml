@@ -1663,4 +1663,12 @@
     <string name="music_cover_clear">커버 노래 지우기</string>
     <string name="run_moss_pack_first">이번 첫 실행은 NPU용으로 MOSS-Image의 12 GB 사본을 만들며 몇 분이 걸립니다. 그동안 Android가 백그라운드 앱을 닫을 수 있으니, 열려 있는 내용은 먼저 저장하세요.</string>
     <string name="run_dit_hexanima">%1$s은(는) HexAnima의 8 Gen 1용 커널로 이 휴대폰의 NPU에서 실행됩니다.</string>
+    <string name="knob_speed_lora">스피드 LoRA</string>
+    <string name="knob_speed_lora_strength">스피드 LoRA 강도</string>
+    <string name="hint_moss_speed_lora">이 모델이 사용할 8스텝 스피드 LoRA입니다. 기본값은 Latest입니다. Original은 같은 LoRA의 첫 릴리스로 느낌이 다르며, 이쪽을 선호하는 사람도 있습니다. Original은 처음 사용할 때 1.19 GB를 내려받습니다</string>
+    <string name="hint_moss_speed_strength">스피드 LoRA를 얼마나 강하게 적용할지 정합니다. 기본값은 1.0입니다. 제작자는 Latest에 0.7, Original에 1.0을 권장합니다. 너무 낮으면 8스텝에서 노이즈가 남습니다</string>
+    <string name="moss_speed_latest">Latest (최신)</string>
+    <string name="moss_speed_original">Original (초판)</string>
+    <string name="run_moss_speed">스피드 LoRA: %1$s, 강도 %2$s</string>
+    <string name="run_moss_speed_hexanima">이 폰은 MOSS를 Latest 스피드 LoRA가 들어간 자체 사본으로 NPU에서 실행하므로, 스피드 LoRA 선택과 강도는 적용되지 않습니다.</string>
 </resources>

@@ -1219,6 +1219,18 @@ class SdSampler(
         // 'enable tap to select' checkbox"*.
         //
         lorasWidget(),
+        // ⭐ GitHub #193 (the user 2026-12-17: "offer both + a strength"): MOSS-Image SFT's two speed LoRAs and the
+        // weight either is sent at. ⚠ Declared for the whole MOSS family and hidden on every model but the built-in SFT
+        // ([com.abrah.nightmare.canvas.hiddenKnob], [MossSpeed.offeredFor]); the defaults are what always shipped.
+        if (family == Family.MOSS) Widget(
+            MossSpeed.CHOICE, "string", MossSpeed.LATEST, options = MossSpeed.CHOICES,
+            hintRes = R.string.hint_moss_speed_lora,
+        ) else null,
+        if (family == Family.MOSS) Widget(
+            MossSpeed.STRENGTH, "float", MossSpeed.DEFAULT_STRENGTH.toString(),
+            MossSpeed.STRENGTH_RANGE.start, MossSpeed.STRENGTH_RANGE.endInclusive,
+            hintRes = R.string.hint_moss_speed_strength,
+        ) else null,
     )
 
     /**
@@ -2277,6 +2289,8 @@ class SdSampler(
             // ⭐ The node's sampler (GitHub #19) and, since engine ABI 108, its schedule (`euler_karras`, backend 038);
             // an SD id from an old flow is Euler at the backend.
             scheduler = p["scheduler"]?.takeIf { it in ModelCatalog.schedulersFor(family) },
+            // ⭐ GitHub #193: MOSS-Image SFT's speed LoRA as the node chose it, in the masked render too.
+            ownLora = ownLoraFor(ctx, p),
         )
         warnPartialLoras(ctx, p[LORAS])
         val out = when (r) {
@@ -2285,6 +2299,33 @@ class SdSampler(
         }
         return android.graphics.BitmapFactory.decodeByteArray(out.png, 0, out.png.size)
             ?: throw IllegalStateException("node \"${node.id}\": the engine's picture would not decode")
+    }
+
+    /**
+     * ⭐⭐ GitHub #193: the speed LoRA a MOSS-Image SFT render is sent with ([MossSpeed.pickOf]), null on any other model.
+     * Said in the run log when it is not the shipped default. ⚠ Original not on the phone throws [NeedsDownload], the
+     * popup the Run already offers for every other tool, never a render with Latest instead. ⚠ The 8 Gen 1 NPU route
+     * (HexAnima) runs a pack made from Latest, so the choice is not sent there and the run says so.
+     */
+    internal fun ownLoraFor(ctx: NodeCtx, p: Map<String, String>): MossSpeed.Pick? {
+        val pick = MossSpeed.pickOf(p) ?: return null
+        val android = ctx.android
+        val spec = ModelCatalog.byId(p["model"].orEmpty())
+        val custom = pick.file != ModelCatalog.MOSS_SFT_LORA || pick.strength != MossSpeed.DEFAULT_STRENGTH
+        if (custom && DitRoute.hexAnima(spec)) {
+            ctx.warn(ctx.text(R.string.run_moss_speed_hexanima,
+                "This phone runs MOSS on the NPU with its own copy of the Latest speed LoRA, so the Speed LoRA choice and strength are not used."))
+            return null
+        }
+        if (pick.file == MossSpeed.ORIGINAL_FILE && android != null && !MossSpeed.isInstalled(android)) {
+            throw NeedsDownload(NeedsDownload.MOSS_ORIGINAL, "the Original speed LoRA is not downloaded yet (${MossSpeed.LABEL})")
+        }
+        if (custom) {
+            ctx.say(ctx.text(R.string.run_moss_speed, "speed LoRA: %1\$s at %2\$s",
+                if (pick.file == MossSpeed.ORIGINAL_FILE) MossSpeed.ORIGINAL else MossSpeed.LATEST,
+                String.format(java.util.Locale.ROOT, "%.2f", pick.strength)))
+        }
+        return pick
     }
 
     /**
@@ -2623,6 +2664,8 @@ class SdSampler(
             // ⭐ The node's sampler (GitHub #19) and, since engine ABI 108, its schedule (`euler_karras`, backend 038);
             // an SD id from an old flow is Euler at the backend.
             scheduler = p["scheduler"]?.takeIf { it in ModelCatalog.schedulersFor(family) },
+            // ⭐ GitHub #193: MOSS-Image SFT's speed LoRA as the node chose it.
+            ownLora = ownLoraFor(ctx, p),
         )
         val out = when (r) {
             is Ops.Result.Ok -> r.value

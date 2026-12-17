@@ -1339,7 +1339,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         if (spec?.isDit != true) return say("dit_bench needs a DiT model; $id is not one", bad = true)
         val mode = parts.getOrNull(0)?.trim().orEmpty()
         val steps = parts.getOrNull(1)?.trim()?.toIntOrNull()
-        if (mode !in setOf("t2i", "edit") || steps == null) return say("dit_bench: arg is t2i|edit,<steps>[,<model id>[,<cfg>]]", bad = true)
+        if (mode !in setOf("t2i", "edit") || steps == null) return say("dit_bench: arg is t2i|edit,<steps>[,<model id>[,<cfg>[,Latest|Original|ab[,<speed LoRA strength>]]]]", bad = true)
         // ⭐ An optional fourth part is the CFG (1 when absent): a base model, e.g. Anima 2.9B, wants 3.5 to 5.
         val cfg = parts.getOrNull(3)?.trim()?.toDoubleOrNull() ?: 1.0
         val res = if (spec.id == SelectedModel.id) SelectedModel.res else spec.native
@@ -1366,25 +1366,50 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             }
             base = f.readBytes()
         }
-        val t0 = System.currentTimeMillis()
-        // ⚠ In use for the render, as [runWorkflow] marks it: unmarked, the app released the backend mid-render while
-        // the person used the phone ("exited 143, stopped by the app", Klein 9B forced to v69, 2026-10-21).
-        BackendIdle.begin()
-        RunWakeLock.begin(ctx)
-        val r = try { Ops.generate(
-            // ⚠ Anima leads with its rating tag, as [loraProbePrompt] does: without one it picks its own rating.
-            prompt = custom?.drop(2)?.joinToString(" ") ?: if (mode == "edit") "make it winter, snow on the roof and ground"
-                else (if (spec.family == Family.ANIMA_DIT) "safe, " else "") + "a lovely cat holding a sign that says 'Nightmare',",
-            negative = negative, steps = steps, cfg = cfg, seed = custom?.get(0)?.trim()?.toIntOrNull() ?: 12345,
-            width = res.width, height = res.height,
-            imagePng = base, denoise = 1.0,
-        ) } finally { BackendIdle.end(); RunWakeLock.end() }
-        val ms = System.currentTimeMillis() - t0
-        when (r) {
-            is Ops.Result.Err -> say("dit_bench ${spec.id} $mode,$steps FAILED after $ms ms. Http ${r.code} ${r.body.take(200)}", bad = true)
-            is Ops.Result.Ok -> {
-                java.io.File(dir, "${spec.id}_${mode}_$steps.png").writeBytes(r.value.png)
-                say("dit_bench ${spec.id} $mode,$steps ${res.width}x${res.height}  $ms ms")
+        // ⭐ GitHub #193: MOSS-Image SFT's speed LoRA. A fifth part `Latest` | `Original` and a sixth, its strength
+        // (`dit_bench t2i,8,moss_image,1.0,Original,0.7`), or `ab` for the four legs of the issue's A/B in one run (Latest and
+        // Original, each at 1.0 and 0.7, one seed), pictures `<model>_t2i_8_<Latest|Original>_<strength>.png`.
+        val speedArg = parts.getOrNull(4)?.trim().orEmpty()
+        val picks: List<MossSpeed.Pick?> = when {
+            speedArg.isEmpty() || !MossSpeed.offeredFor(spec) -> listOf(null)
+            speedArg.equals("ab", ignoreCase = true) -> listOf(
+                MossSpeed.Pick(ModelCatalog.MOSS_SFT_LORA, 1.0), MossSpeed.Pick(ModelCatalog.MOSS_SFT_LORA, 0.7),
+                MossSpeed.Pick(MossSpeed.ORIGINAL_FILE, 1.0), MossSpeed.Pick(MossSpeed.ORIGINAL_FILE, 0.7),
+            )
+            else -> listOf(MossSpeed.pickOf(mapOf("model" to spec.id, MossSpeed.CHOICE to speedArg,
+                MossSpeed.STRENGTH to parts.getOrNull(5)?.trim().orEmpty())))
+        }
+        if (picks.any { it?.file == MossSpeed.ORIGINAL_FILE } && !MossSpeed.isInstalled(ctx)) {
+            say("dit_bench: fetching ${MossSpeed.LABEL} (${MossSpeed.ORIGINAL_BYTES shr 20} MB)")
+            try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MossSpeed.install(ctx, onProgress = {}) }
+            } catch (e: Exception) {
+                return say("dit_bench: ${MossSpeed.LABEL} FAILED. ${e.javaClass.simpleName}: ${e.message}", bad = true)
+            }
+        }
+        for (pick in picks) {
+            val tag = pick?.let { "_${if (it.file == MossSpeed.ORIGINAL_FILE) MossSpeed.ORIGINAL else MossSpeed.LATEST}_${it.strength}" }.orEmpty()
+            val t0 = System.currentTimeMillis()
+            // ⚠ In use for the render, as [runWorkflow] marks it: unmarked, the app released the backend mid-render while
+            // the person used the phone ("exited 143, stopped by the app", Klein 9B forced to v69, 2026-10-21).
+            BackendIdle.begin()
+            RunWakeLock.begin(ctx)
+            val r = try { Ops.generate(
+                // ⚠ Anima leads with its rating tag, as [loraProbePrompt] does: without one it picks its own rating.
+                prompt = custom?.drop(2)?.joinToString(" ") ?: if (mode == "edit") "make it winter, snow on the roof and ground"
+                    else (if (spec.family == Family.ANIMA_DIT) "safe, " else "") + "a lovely cat holding a sign that says 'Nightmare',",
+                negative = negative, steps = steps, cfg = cfg, seed = custom?.get(0)?.trim()?.toIntOrNull() ?: 12345,
+                width = res.width, height = res.height,
+                imagePng = base, denoise = 1.0,
+                ownLora = pick,
+            ) } finally { BackendIdle.end(); RunWakeLock.end() }
+            val ms = System.currentTimeMillis() - t0
+            when (r) {
+                is Ops.Result.Err -> say("dit_bench ${spec.id} $mode,$steps$tag FAILED after $ms ms. Http ${r.code} ${r.body.take(200)}", bad = true)
+                is Ops.Result.Ok -> {
+                    java.io.File(dir, "${spec.id}_${mode}_$steps$tag.png").writeBytes(r.value.png)
+                    say("dit_bench ${spec.id} $mode,$steps$tag ${res.width}x${res.height}  $ms ms")
+                }
             }
         }
     }

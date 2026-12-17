@@ -485,6 +485,11 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
     if ((name == "width" || name == "height") &&
         com.abrah.nightmare.ModelCatalog.byId(node.params["model"].orEmpty())?.isDit == true
     ) return true
+    // ⭐ GitHub #193: the speed LoRA choice and strength exist for the built-in MOSS-Image SFT only; Base, the 4-step,
+    // Turbo and the imports have one LoRA each and no knob for it.
+    if ((name == com.abrah.nightmare.MossSpeed.CHOICE || name == com.abrah.nightmare.MossSpeed.STRENGTH) &&
+        !com.abrah.nightmare.MossSpeed.offeredFor(com.abrah.nightmare.ModelCatalog.byId(node.params["model"].orEmpty()))
+    ) return true
     val hasImage = node.inputs["image"] != null
     val painted = !com.abrah.nightmare.MaskNode.opsOf(node.type, node.params).isNullOrBlank()
     // ⚠ A `sample` type declares none of the mask widgets, so this branch never

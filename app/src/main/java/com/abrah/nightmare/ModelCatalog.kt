@@ -91,6 +91,9 @@ object ModelCatalog {
     /**
      * ⚠ Pure: removes SFT's old LoRA from [dir] once the new one is in place ([whole]), at the size we shipped: anything
      * else there is the person's. Base and the 4-step keep a `dmd8.safetensors` of their own, in their own folders.
+     * ⭐ GitHub #193: the Original LoRA a person CHOOSES lives under its own name ([MossSpeed.ORIGINAL_FILE]), which this
+     * never touches. A stale `dmd8.safetensors` is still deleted: it is the file of a phone that updated before 1.6.286
+     * finished its download, nobody chose it, and Original is fetched (and sha256-checked) when a node asks for it.
      */
     internal fun reclaimOldMossLora(dir: File, whole: Boolean): Boolean {
         val old = File(dir, MOSS_LORA)

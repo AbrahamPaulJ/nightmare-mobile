@@ -1196,6 +1196,8 @@ internal val KNOB_RESOURCES = mapOf(
     "contrast" to com.abrah.nightmare.R.string.knob_contrast,
     "saturation" to com.abrah.nightmare.R.string.knob_saturation,
     "warmth" to com.abrah.nightmare.R.string.knob_warmth,
+    "speed_lora" to com.abrah.nightmare.R.string.knob_speed_lora,
+    "speed_lora_strength" to com.abrah.nightmare.R.string.knob_speed_lora_strength,
     "subseed" to com.abrah.nightmare.R.string.knob_subseed,
     "subseed_strength" to com.abrah.nightmare.R.string.knob_subseed_strength,
     "fix_faces" to com.abrah.nightmare.R.string.knob_fix_faces,

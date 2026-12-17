@@ -1690,4 +1690,12 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="music_cover_choose">曲を選ぶ</string>
     <string name="music_cover_none">曲なし。YuE2 が自分でメロディを書きます。曲を選ぶと、そのメロディで歌詞を歌います。</string>
     <string name="music_cover_clear">カバーの曲を外す</string>
+    <string name="knob_speed_lora">スピード LoRA</string>
+    <string name="knob_speed_lora_strength">スピード LoRA の強さ</string>
+    <string name="hint_moss_speed_lora">このモデルが使う 8 ステップのスピード LoRA。既定は Latest です。Original は同じ LoRA の最初のリリースで、見た目が変わります。こちらを好む人もいます。Original は初回に 1.19 GB のダウンロードが必要です</string>
+    <string name="hint_moss_speed_strength">スピード LoRA をどれだけ強くかけるか。既定は 1.0。作者は Latest に 0.7、Original に 1.0 を勧めています。低すぎると 8 ステップでザラつきが残ります</string>
+    <string name="moss_speed_latest">Latest（最新）</string>
+    <string name="moss_speed_original">Original（初版）</string>
+    <string name="run_moss_speed">スピード LoRA: %1$s、強さ %2$s</string>
+    <string name="run_moss_speed_hexanima">この端末は MOSS を NPU 上で、Latest のスピード LoRA を組み込んだ専用コピーで動かすため、スピード LoRA の選択と強さは使われません。</string>
 </resources>

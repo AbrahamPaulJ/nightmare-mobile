@@ -93,6 +93,52 @@ class DitRefLogTest {
         assertEquals("euler_karras", host.scheduler)
     }
 
+    private val mossSft = mapOf("model" to "moss_image", "steps" to "8")
+
+    /** ⭐ GitHub #193: a MOSS SFT node with no speed LoRA params sends what always shipped, Latest at 1.0. */
+    @Test
+    fun mossSftSendsLatestAtOneByDefault() = runBlocking {
+        val r = run(graph(SdSampler.MOSS.name, extra = mossSft))
+        assertTrue("error=${r.error}", r.error == null)
+        assertEquals(MossSpeed.Pick("lora_latest.safetensors", 1.0), host.ownLora)
+    }
+
+    /** ⭐ GitHub #193: the node's choice and strength reach the host as the file and the weight. */
+    @Test
+    fun mossSftSendsTheChosenFileAndStrength() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        java.io.RandomAccessFile(MossSpeed.originalFile(ctx)!!.apply { parentFile!!.mkdirs() }, "rw")
+            .use { it.setLength(MossSpeed.ORIGINAL_BYTES) }
+        val r = run(graph(SdSampler.MOSS.name, extra = mossSft + mapOf("speed_lora" to "Original", "speed_lora_strength" to "0.7")))
+        assertTrue("error=${r.error}", r.error == null)
+        assertEquals(MossSpeed.Pick("lora_original.safetensors", 0.7), host.ownLora)
+        host.ownLora = null
+        run(graph(SdSampler.MOSS.name, extra = mossSft + mapOf("speed_lora" to "Latest", "speed_lora_strength" to "0.7")))
+        assertEquals(MossSpeed.Pick("lora_latest.safetensors", 0.7), host.ownLora)
+    }
+
+    /** ⭐ GitHub #193: Original not downloaded is the download popup, never a render with Latest instead. */
+    @Test
+    fun originalNotOnThePhoneAsksForTheDownload() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        MossSpeed.originalFile(ctx)!!.delete()
+        val r = run(graph(SdSampler.MOSS.name, extra = mossSft + mapOf("speed_lora" to "Original")))
+        assertEquals(NeedsDownload.MOSS_ORIGINAL, r.missing)
+        assertEquals("nothing rendered", null, host.ownLora)
+        assertTrue(MossSpeed.needsDownload(ctx, mossSft + mapOf("speed_lora" to "Original")))
+        assertFalse(MossSpeed.needsDownload(ctx, mossSft + mapOf("speed_lora" to "Latest")))
+    }
+
+    /** ⭐ GitHub #193: the other MOSS models keep their one LoRA, whatever the params say. */
+    @Test
+    fun otherMossModelsSendNoChoice() = runBlocking {
+        for (id in listOf("moss_image_4step", "moss_image_base", "moss_image_turbo")) {
+            host.ownLora = MossSpeed.Pick("stale", 9.0)
+            run(graph(SdSampler.MOSS.name, extra = mapOf("model" to id, "speed_lora" to "Original", "speed_lora_strength" to "0.7")))
+            assertEquals(id, null, host.ownLora)
+        }
+    }
+
     /** ⭐ Images 2 to 4 (2026-10-21): `reference`, `reference_3`, `reference_4`, sent to the host in that order. */
     @Test
     fun threeReferencesReachTheHostInOrder() = runBlocking {
@@ -344,6 +390,9 @@ private class WholeRenderHost : OpHost {
 
     override suspend fun residentHandles(): Set<String> = emptySet()
 
+    /** The last whole render's MOSS speed LoRA choice ([MossSpeed.pickOf]); null = the model's own. */
+    var ownLora: MossSpeed.Pick? = null
+
     override suspend fun generate(
         prompt: String, negative: String, steps: Int, cfg: Double, seed: Int,
         width: Int, height: Int, imagePng: ByteArray?, denoise: Double,
@@ -351,7 +400,9 @@ private class WholeRenderHost : OpHost {
         loras: List<Pair<String, Double>>,
         onProgress: (Ops.Progress) -> Unit,
         scheduler: String?,
+        ownLora: MossSpeed.Pick?,
     ): Ops.Result<Ops.Decoded> {
+        this.ownLora = ownLora
         this.scheduler = scheduler
         this.prompt = prompt
         this.refs = referencePngs

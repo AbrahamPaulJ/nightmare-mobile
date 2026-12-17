@@ -957,6 +957,33 @@ open class CanvasScreenshotTest {
     }
 
     /**
+     * ⭐ GitHub #193: MOSS-Image SFT's node offers its two speed LoRAs and the strength either is sent at (here Original
+     * at 0.7, the reporter's pair); the 4-step and the other MOSS models draw neither.
+     */
+    @Test
+    fun theMossSftNodeOffersItsSpeedLoraAndStrength() = shoot("inspector-moss-speed") {
+        Surface(Modifier.fillMaxSize()) {
+            NodeInspectorBody(
+                nodeId = "generate",
+                node = Node(
+                    "generate", "moss.sample",
+                    params = mapOf(
+                        "steps" to "8", "cfg" to "1.0", "seed" to "0",
+                        "model" to "moss_image", "width" to "1024", "height" to "1024",
+                        "speed_lora" to "Original", "speed_lora_strength" to "0.7",
+                    ),
+                    // ⚠ A picture wired in drops the Layout tile (text to image only), which would push the two knobs off the frame.
+                    inputs = mapOf("image" to com.abrah.nightmare.Source("photo")),
+                ),
+                type = NODE_TYPES["moss.sample"],
+                onSetParam = { _, _, _ -> },
+                onDelete = {},
+                onReset = {},
+            )
+        }
+    }
+
+    /**
      * ⚠ A model that serves ONE size draws no size control at all — a lone
      * option that cannot be unselected is furniture, and it would sit on every
      * backend node of every graph.

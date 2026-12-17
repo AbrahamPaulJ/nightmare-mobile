@@ -889,6 +889,11 @@ object Ops {
         ultrafix: Boolean = false,
         tileSize: Int = 512,
         scheduler: String? = null,
+        /**
+         * ⭐ MOSS-Image SFT's speed LoRA as the node chose it ([MossSpeed.pickOf], GitHub #193): the file and strength
+         * sent in place of the model's own at 1.0. Null (every other caller, `dit_bench`, the API) = [BackendProcess.launchedOwnLora].
+         */
+        ownLora: MossSpeed.Pick? = null,
         onProgress: (Progress) -> Unit = {},
     ): Result<Decoded> {
         val body = JSONObject()
@@ -930,7 +935,11 @@ object Ops {
                     }
                 }
                 // ⭐ The running model's own LoRA first, on every render ([BackendProcess.launchedOwnLora]).
-                val sent = listOfNotNull(BackendProcess.launchedOwnLora()?.let { it to BackendProcess.ownLoraWeight() }) + loras
+                // ⭐ #193: the node's choice of file and strength when it made one, else the model's own at the diagnostic weight.
+                val own = if (ownLora == null) BackendProcess.launchedOwnLora()?.let { it to BackendProcess.ownLoraWeight() }
+                else BackendProcess.launchedOwnLora(ownLora.file)?.let { it to ownLora.strength }
+                    ?: return Result.Err(412, "the speed LoRA ${ownLora.file} is not on this phone")
+                val sent = listOfNotNull(own) + loras
                 // ⭐ GitHub #104: on the HexAnima route `megarun` folds the DiT part of these ([HexAnima.writeLoras]).
                 if (BackendProcess.launchedHexAnima) HexAnima.writeLoras(sent.map { java.io.File(it.first) to it.second.toFloat() })
                 if (sent.isNotEmpty()) {

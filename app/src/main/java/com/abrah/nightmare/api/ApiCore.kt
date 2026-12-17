@@ -282,6 +282,13 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
                 return "node \"${n.id}\" has fix_faces or fix_hands on, and the face and hand detector is not installed. Download it in the app (Models, Tools) or turn them off"
             }
         }
+        // ⭐ GitHub #193: MOSS-Image SFT's Original speed LoRA is a download the app asks for with a popup; a caller is told.
+        graph.nodes.firstOrNull { n ->
+            (types[n.type] as? com.abrah.nightmare.SdSampler)?.takeIf { it.family == com.abrah.nightmare.Family.MOSS }
+                ?.let { com.abrah.nightmare.MossSpeed.needsDownload(ctx, it.effectiveParams(n)) } == true
+        }?.let { n ->
+            return "node \"${n.id}\" has speed_lora set to Original, which is not downloaded (1.19 GB). Choose it once in the app to download it, or set speed_lora to Latest"
+        }
         graph.nodes.firstOrNull { it.type == com.abrah.nightmare.npu.LoadVideoNode.name && it.params["uri"].isNullOrBlank() }?.let {
             return "video node \"${it.id}\" has no video. Send one in \"videos\""
         }

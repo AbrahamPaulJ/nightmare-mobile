@@ -1696,4 +1696,12 @@
     <string name="music_cover_choose">Выбрать песню</string>
     <string name="music_cover_none">Песни нет. YuE2 пишет свою мелодию; выберите песню, чтобы спеть ваши слова на её мелодию.</string>
     <string name="music_cover_clear">Убрать песню для кавера</string>
+    <string name="knob_speed_lora">Скоростной LoRA</string>
+    <string name="knob_speed_lora_strength">Сила скоростного LoRA</string>
+    <string name="hint_moss_speed_lora">Какой 8-шаговый скоростной LoRA использует модель. По умолчанию Latest. Original: первый выпуск того же LoRA, картинка выглядит иначе, и некоторым это нравится больше. Original при первом использовании скачивается (1,19 ГБ)</string>
+    <string name="hint_moss_speed_strength">С какой силой применяется скоростной LoRA. По умолчанию 1.0. Автор советует 0.7 для Latest и 1.0 для Original. Слишком низкое значение оставляет зернистость на 8 шагах</string>
+    <string name="moss_speed_latest">Latest (новый)</string>
+    <string name="moss_speed_original">Original (первый)</string>
+    <string name="run_moss_speed">скоростной LoRA: %1$s, сила %2$s</string>
+    <string name="run_moss_speed_hexanima">Этот телефон запускает MOSS на NPU со своей копией скоростного LoRA Latest, поэтому выбор и сила скоростного LoRA не используются.</string>
 </resources>
