@@ -1669,4 +1669,15 @@
     <string name="music_cover_choose">选择歌曲</string>
     <string name="music_cover_none">未选歌曲。YuE2 会自己写旋律；选一首歌，就用它的旋律唱你的歌词。</string>
     <string name="music_cover_clear">清除翻唱歌曲</string>
+    <string name="results_cd_upscale_selected">放大所选图片</string>
+    <string name="upscale_batch_notice">正在用 %3$s 放大第 %1$d 张，共 %2$d 张…每张完成后会作为新结果显示在这里。</string>
+    <string name="upscale_batch_done">已放大 %1$d / %2$d 张。已保存为新结果</string>
+    <string name="upscale_batch_done_some">已放大 %1$d / %2$d 张。失败：%3$d。跳过：%4$d（视频片段，或在该倍数下过大）</string>
+    <string name="upscale_batch_stopped">已停止。已放大 %1$d / %2$d 张。失败：%3$d。跳过：%4$d</string>
+    <plurals name="upscale_batch_title">
+        <item quantity="other">放大 %1$d 张图片</item>
+    </plurals>
+    <string name="upscale_batch_body">逐张放大，每张都保存为新项目，原图保留。视频片段和在所选倍数下过大的图片会被跳过。取消可停止。</string>
+    <string name="upscale_model_using">使用 %1$s</string>
+    <string name="upscale_cd_choose_model">选择%1$s使用的模型</string>
 </resources>

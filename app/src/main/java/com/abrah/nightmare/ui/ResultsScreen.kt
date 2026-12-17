@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
@@ -187,6 +188,14 @@ fun ResultsScreen(
     onInstallUpscaler: (com.abrah.nightmare.UpscalerSpec) -> Unit = {},
     /** ⭐ Non-null while an upscale runs, naming it. */
     upscaling: String? = null,
+    /** ⭐ GitHub #195: Upscale the selection, one picture after another, with the same chooser (id of the button, scale). */
+    onUpscaleSelected: (List<Result>, String, Int) -> Unit = { _, _, _ -> },
+    /** ⭐ GitHub #195: "n of m" while a selection upscales; null otherwise. */
+    upscaleBatch: Pair<Int, Int>? = null,
+    /** ⭐ GitHub #195: stop the running upscale batch. */
+    onCancelUpscaleBatch: () -> Unit = {},
+    /** ⭐ GitHub #189: the chooser's dropdown picked a model for a button (the preference Settings writes). */
+    onChooseUpscaler: ((com.abrah.nightmare.UpscaleSlot, String) -> Unit)? = null,
     /** ⭐ Share these results as pictures/clips (false) or as their flows (true). */
     onShareResults: (Collection<String>, Boolean) -> Unit = { _, _ -> },
     /** ⭐ A short refusal or notice, as a toast. */
@@ -211,6 +220,8 @@ fun ResultsScreen(
     var shownId by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<Result?>(null) }
     var upscalingPick by remember { mutableStateOf<Result?>(null) }
+    /** ⭐ GitHub #195: the pictures the chooser is asking about, when it was opened from the selection bar. */
+    var upscalingBatchPick by remember { mutableStateOf<List<Result>?>(null) }
     var confirmingDownload by remember { mutableStateOf(false) }
     /** ⭐ The ids a Share popup is asking about — one, or the selection. */
     var sharing by remember { mutableStateOf<List<String>?>(null) }
@@ -261,10 +272,17 @@ fun ResultsScreen(
                         Modifier.size(16.dp), strokeWidth = 2.dp,
                     )
                     Text(
-                        stringResource(R.string.results_upscaling_notice, what),
+                        // ⭐ GitHub #195: "3 of 12" while a selection goes through.
+                        upscaleBatch?.let { (n, of) -> stringResource(R.string.upscale_batch_notice, n, of, what) }
+                            ?: stringResource(R.string.results_upscaling_notice, what),
                         style = NoteTextStyle,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.weight(1f),
                     )
+                    // ⭐ GitHub #195: a batch can run for an hour, so it can be stopped from where it is shown.
+                    if (upscaleBatch != null) {
+                        StudioTextButton(onClick = onCancelUpscaleBatch) { Text(stringResource(R.string.cancel)) }
+                    }
                 }
             }
         }
@@ -504,6 +522,18 @@ fun ResultsScreen(
                 IconButton(onClick = { onReviewSelected(items.map { it.id }.filter { it in selected }) }, modifier = small) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = stringResource(R.string.results_cd_review_selected), tint = onSurface)
                 }
+                // ⭐ GitHub #195: Upscale the selection, picture after picture. ⚠ Refuses by name while another upscale
+                // runs, through the SAME [upscaleRefusal] the single button asks (a clip is skipped inside the batch).
+                IconButton(onClick = {
+                    val no = upscaleRefusal(context, 0, 0, false, upscaling)
+                    if (no != null) onToast(no)
+                    else upscalingBatchPick = items.filter { it.id in selected }
+                }, modifier = small) {
+                    Icon(
+                        UpscaleIcon, contentDescription = stringResource(R.string.results_cd_upscale_selected),
+                        tint = onSurface.copy(alpha = if (upscaling == null) 1f else 0.38f),
+                    )
+                }
                 IconButton(onClick = { deletingSelection = true }, modifier = small) {
                     Icon(
                         Icons.Filled.Delete,
@@ -690,7 +720,19 @@ fun ResultsScreen(
             width = r.width,
             height = r.height,
             onInstall = onInstallUpscaler,
+            onChooseUpscaler = onChooseUpscaler,
             onDismiss = { upscalingPick = null },
+        )
+    }
+    // ⭐ GitHub #195: the SAME chooser for the selection; the picture count replaces UltraFix and the size gate.
+    upscalingBatchPick?.let { picked ->
+        UpscalePicker(
+            upscalers = upscalers,
+            onPick = { id, scale -> upscalingBatchPick = null; onUpscaleSelected(picked, id, scale) },
+            onInstall = onInstallUpscaler,
+            onChooseUpscaler = onChooseUpscaler,
+            onDismiss = { upscalingBatchPick = null },
+            batchCount = picked.size,
         )
     }
 
@@ -832,6 +874,8 @@ fun ResultViewer(
     upscaling: String? = null,
     onUpscale: ((Result, String, Int) -> Unit)? = null,
     onInstallUpscaler: (com.abrah.nightmare.UpscalerSpec) -> Unit = {},
+    /** ⭐ GitHub #189: the chooser's dropdown picked a model for a button. */
+    onChooseUpscaler: ((com.abrah.nightmare.UpscaleSlot, String) -> Unit)? = null,
     onToast: (String) -> Unit = {},
     onUltraFix: ((Result, com.abrah.nightmare.UltraFix.Params) -> Unit)? = null,
     /** ⭐ Edit face on a kept picture ([com.abrah.nightmare.canvas.FaceEditSheet]), after Upscale in both rows. */
@@ -1240,6 +1284,7 @@ fun ResultViewer(
                 width = r.width,
                 height = r.height,
                 onInstall = onInstallUpscaler,
+                onChooseUpscaler = onChooseUpscaler,
                 onDismiss = { upscalingPick = null },
             )
         }
@@ -1612,15 +1657,22 @@ fun UpscalePicker(
     height: Int? = null,
     /** ⭐ UltraFix on this picture instead ([com.abrah.nightmare.UltraFix]); null hides the section. */
     onUltraFix: (() -> Unit)? = null,
+    /**
+     * ⭐ GitHub #189: the dropdown joined to each button's right side: picks the model behind THAT button, writing the
+     * preference Settings writes ([com.abrah.nightmare.HarnessViewModel.chooseUpscaler]). Null draws no dropdown.
+     */
+    onChooseUpscaler: ((com.abrah.nightmare.UpscaleSlot, String) -> Unit)? = null,
+    /** ⭐ GitHub #195: set when the chooser is for a SELECTION of this many pictures; one scale and model for all of them. */
+    batchCount: Int? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.upscale_title)) },
+        title = { Text(if (batchCount != null) pluralStringResource(R.plurals.upscale_batch_title, batchCount, batchCount) else stringResource(R.string.upscale_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    stringResource(R.string.upscale_body),
+                    stringResource(if (batchCount != null) R.string.upscale_batch_body else R.string.upscale_body),
                     style = NoteTextStyle,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1660,16 +1712,34 @@ fun UpscalePicker(
                     val upscalerAbout = u.spec.aboutRes?.let { stringResource(it) } ?: u.spec.about
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(upscalerLabel)
+                            Text(upscalerLabel, color = MaterialTheme.colorScheme.onSurface)
+                            // ⭐ GitHub #189: the model behind the button, as Settings names it.
+                            if (u.slot != null) {
+                                Text(
+                                    stringResource(R.string.upscale_model_using, u.spec.model ?: (u.spec.labelRes?.let { stringResource(it) } ?: u.spec.label)),
+                                    style = NoteTextStyle, color = MaterialTheme.studio.accentText, maxLines = 1,
+                                )
+                            }
                             Text(upscalerAbout, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                         }
-                        when {
-                            u.installed -> StudioButton(onClick = { onPick(u.slot?.id ?: u.spec.id, scale) }, enabled = fits(scale)) { Text(stringResource(R.string.use)) }
-                            u.progress != null -> Text(stringResource(R.string.results_mb_progress, u.progress.done shr 20, u.progress.total shr 20), style = MeasureTextStyle)
-                            u.build != null -> StudioOutlinedButton(onClick = { onInstall(u.spec) }) {
-                                Text(stringResource(R.string.device_mb, u.build.bytes shr 20))
+                        // ⭐ GitHub #189: a SPLIT button. The main part acts (Use, or the download), the joined
+                        // dropdown part opens the list of models for this button.
+                        val choose = onChooseUpscaler?.takeIf { u.slot != null && u.choices.size > 1 }
+                        val joined = choose != null
+                        val mainShape = if (joined) RoundedCornerShape(topStart = Radius.control, bottomStart = Radius.control, topEnd = 4.dp, bottomEnd = 4.dp) else null
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            when {
+                                u.installed -> StudioButton(
+                                    onClick = { onPick(u.slot?.id ?: u.spec.id, scale) }, enabled = fits(scale),
+                                    shape = mainShape ?: RoundedCornerShape(Radius.control),
+                                ) { Text(stringResource(R.string.use)) }
+                                u.progress != null -> Text(stringResource(R.string.results_mb_progress, u.progress.done shr 20, u.progress.total shr 20), style = MeasureTextStyle)
+                                u.build != null -> StudioOutlinedButton(
+                                    onClick = { onInstall(u.spec) }, shape = mainShape ?: RoundedCornerShape(Radius.control),
+                                ) { Text(stringResource(R.string.device_mb, u.build.bytes shr 20)) }
+                                else -> Text(stringResource(R.string.cannot_run_it), style = NoteTextStyle)
                             }
-                            else -> Text(stringResource(R.string.cannot_run_it), style = NoteTextStyle)
+                            if (choose != null && u.slot != null) UpscalerDropdownPart(u, upscalerLabel, filled = u.installed, onChoose = choose)
                         }
                     }
                 }
@@ -1695,6 +1765,43 @@ fun UpscalePicker(
         },
         confirmButton = { StudioButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/**
+ * ⭐⭐ **The dropdown half of an upscale button** (GitHub #189, the user 2026-12-17): joined to the main part's right
+ * edge, 48dp wide. It lists [UpscalerRow.choices], the SAME list and names Settings' chooser draws
+ * ([upscalerChoiceOptions], [upscalerChoiceName]); a pick calls [onChoose], which writes the preference Settings
+ * writes, so the two stay in step.
+ */
+@Composable
+private fun UpscalerDropdownPart(
+    u: UpscalerRow,
+    buttonName: String,
+    filled: Boolean,
+    onChoose: (com.abrah.nightmare.UpscaleSlot, String) -> Unit,
+) {
+    val slot = u.slot ?: return
+    var open by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = Radius.control, bottomEnd = Radius.control)
+    val pad = PaddingValues(0.dp)
+    val icon: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
+        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.upscale_cd_choose_model, buttonName))
+    }
+    Box {
+        if (filled) StudioButton(onClick = { open = true }, modifier = Modifier.width(48.dp), shape = shape, contentPadding = pad, content = icon)
+        else StudioOutlinedButton(onClick = { open = true }, modifier = Modifier.width(48.dp), shape = shape, contentPadding = pad, content = icon)
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (opt in u.choices) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(upscalerChoiceName(slot, opt)) },
+                    onClick = { open = false; onChoose(slot, opt.spec.id) },
+                    trailingIcon = if (opt.spec.id == u.spec.id) {
+                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                    } else null,
+                )
+            }
+        }
+    }
 }
 
 /** ⭐ The UltraFix dialog for [r], seeded with the last settings; confirm runs it. */

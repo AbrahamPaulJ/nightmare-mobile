@@ -98,6 +98,11 @@ data class UpscalerRow(
     val onDisk: Long = 0,
     /** ⭐ Set on an upscale picker's row: the button it is ([com.abrah.nightmare.UpscaleSlot]), [spec] the model behind it. */
     val slot: com.abrah.nightmare.UpscaleSlot? = null,
+    /**
+     * ⭐ GitHub #189: on a picker's button row, every upscaler its dropdown offers: the same list Settings' chooser
+     * draws ([upscalerChoiceOptions]). Empty hides the dropdown.
+     */
+    val choices: List<UpscalerRow> = emptyList(),
 )
 
 /**

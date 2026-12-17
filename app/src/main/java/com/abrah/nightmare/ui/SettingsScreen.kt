@@ -1184,6 +1184,24 @@ private fun TagDictionaryCard(
  * is no per-app language to set. `res/xml/locales_config.xml` lists the same five for the system's App languages.
  */
 /**
+ * ⭐ What [slot]'s chooser offers, in Settings and in the upscale picker's dropdown (GitHub #189): every upscaler that
+ * fits it. ⚠ Rows this phone has no build of are left out: choosing one would fall back on every run.
+ */
+internal fun upscalerChoiceOptions(slot: com.abrah.nightmare.UpscaleSlot, rows: List<UpscalerRow>): List<UpscalerRow> =
+    rows.filter { slot in it.spec.slots && (it.installed || it.build != null) }
+
+/** ⭐ One option's name: the model, "(built in)" on the default, its download size when it is not on the phone yet. */
+@Composable
+internal fun upscalerChoiceName(slot: com.abrah.nightmare.UpscaleSlot, r: UpscalerRow): String {
+    val name = r.spec.model ?: (r.spec.labelRes?.let { stringResource(it) } ?: r.spec.label)
+    return when {
+        r.spec.id == slot.id -> stringResource(R.string.upscaler_choice_builtin, name)
+        r.installed -> name
+        else -> stringResource(R.string.upscaler_choice_download, name, (r.build?.bytes ?: 0L) shr 20)
+    }
+}
+
+/**
  * ⭐⭐ **Realistic upscaler / Anime upscaler** (GitHub #189): the model behind each of the two upscale buttons, from
  * every upscaler that fits it ([com.abrah.nightmare.UpscalerChoice.options]: built-in, the hosted ESRGANs, imports).
  * ⚠ The SAME [com.abrah.nightmare.canvas.Chooser] the node's knobs draw, always a dropdown (the list grows with
@@ -1200,16 +1218,8 @@ internal fun UpscalerChoiceSection(
         Text(stringResource(R.string.upscaler_choice_note), style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // ⭐ Realistic first, as the user names them ("Realistic and Anime").
         for (slot in listOf(com.abrah.nightmare.UpscaleSlot.REALISTIC, com.abrah.nightmare.UpscaleSlot.ANIME)) {
-            // ⚠ Rows this phone has no build of are left out: choosing one would fall back on every run.
-            val options = rows.filter { slot in it.spec.slots && (it.installed || it.build != null) }
-            val names = options.map { r ->
-                val name = r.spec.model ?: (r.spec.labelRes?.let { stringResource(it) } ?: r.spec.label)
-                when {
-                    r.spec.id == slot.id -> stringResource(R.string.upscaler_choice_builtin, name)
-                    r.installed -> name
-                    else -> stringResource(R.string.upscaler_choice_download, name, (r.build?.bytes ?: 0L) shr 20)
-                }
-            }
+            val options = upscalerChoiceOptions(slot, rows)
+            val names = options.map { upscalerChoiceName(slot, it) }
             val current = choices[slot] ?: slot.id
             com.abrah.nightmare.canvas.Chooser(
                 label = stringResource(if (slot == com.abrah.nightmare.UpscaleSlot.REALISTIC) R.string.upscaler_choice_realistic else R.string.upscaler_choice_anime),

@@ -2297,7 +2297,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // upscaler gets a row exactly like a catalogue one.
         upscalerRows = UpscalerCatalog.allSpecs().map { spec -> upscalerRow(spec) }
         // ⭐⭐ #189: the pickers show exactly the two buttons, each the model Settings chose for it.
-        upscaleButtonRows = UpscaleSlot.entries.map { slot -> upscalerRow(UpscalerChoice.wanted(slot), slot) }
+        upscaleButtonRows = UpscaleSlot.entries.map { slot ->
+            upscalerRow(UpscalerChoice.wanted(slot), slot).copy(choices = com.abrah.nightmare.ui.upscalerChoiceOptions(slot, upscalerRows))
+        }
         upscalerChoices = UpscaleSlot.entries.associateWith { UpscalerChoice.wanted(it).id }
     }
 
@@ -2529,47 +2531,108 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             toast(text(R.string.upscale_no_upscaler, upscalerId))
             return
         }
-        val file = results.imageFile(id)
-        if (!file.isFile) {
-            say("that picture's file is gone", bad = true)
-            toast(text(R.string.upscale_picture_gone))
-            return
-        }
-        // ⚠⚠ The PATH, not a `file://` URI — [MediaOutputNode.upscaleGraph].
-        val g = MediaOutputNode.upscaleGraph(file.absolutePath, upscalerId, scale)
-        val wf = com.abrah.nightmare.canvas.Workflow(g, emptyMap())
         val refused = run("upscale") {
             upscalingResult = spec.label
             toast(text(R.string.upscale_with, spec.label))
             try {
-                if (!ops.ensureBackendFor(g, nodeTypes)) {
-                    say("upscale: no backend", bad = true)
-                    toast(text(R.string.upscale_backend_failed))
-                    return@run
-                }
-                // ⚠⚠ The output node PASSES THROUGH a picture it will not
-                // enlarge, and says why through [NodeCtx.warn] — so a warning
-                // here is a failure, or the unchanged picture is kept as an
-                // "upscaled" copy of itself.
-                var refused: String? = null
-                val r = ops.runWorkflow(wf, onWarn = { _, text -> if (refused == null) refused = text })
-                val img = r.outputs["upscale"]?.previewImage()?.takeIf { refused == null }
-                if (r.error != null || img == null) {
-                    val why = r.error ?: refused
-                        ?: r.runs.lastOrNull { it.outcome == Outcome.FAILED }?.detail ?: "no picture"
-                    // ⚠ Logged AND toasted: a toast alone left nothing to read
-                    // when this failed on the phone (2026-09-17).
-                    say("upscale failed. $why", bad = true)
-                    toast(text(R.string.upscale_failed, why))
-                    return@run
-                }
-                keepResult(img.id, flow = wf)
-                toast(text(R.string.upscale_kept))
+                val fail = upscaleOne(id, spec, scale)
+                // ⚠ Logged AND toasted: a toast alone left nothing to read when this failed on the phone (2026-09-17).
+                if (fail != null) { say(fail.log, bad = true); toast(fail.toast) }
+                else toast(text(R.string.upscale_kept))
             } finally {
                 upscalingResult = null
             }
         }
         refused?.let { toast(text(R.string.upscale_not_done, it)) }
+    }
+
+    /** ⭐ Why one upscale did not keep a picture: [log] for the run log, [toast] for the person. */
+    private class UpscaleFail(val log: String, val toast: String)
+
+    /**
+     * ⭐⭐ **The one picture's upscale**, shared by [upscaleResult] and [upscaleSelectedResults] (GitHub #195): a batch
+     * result is kept exactly as a single one is. Runs INSIDE a [run] latch; returns null once the enlarged picture is
+     * kept as a new result, else why not.
+     *
+     * ⚠⚠ The graph names the model [spec] RESOLVED, not the button: the stored flow is what Info reads (GitHub #189,
+     * "show the upscaler used in the image info"), and a button id would show whatever Settings says LATER.
+     */
+    private suspend fun upscaleOne(id: String, spec: UpscalerSpec, scale: Int): UpscaleFail? {
+        val file = results.imageFile(id)
+        if (!file.isFile) {
+            return UpscaleFail("that picture's file is gone", text(R.string.upscale_picture_gone))
+        }
+        // ⚠⚠ The PATH, not a `file://` URI — [MediaOutputNode.upscaleGraph].
+        val g = MediaOutputNode.upscaleGraph(file.absolutePath, spec.id, scale)
+        val wf = com.abrah.nightmare.canvas.Workflow(g, emptyMap())
+        if (!ops.ensureBackendFor(g, nodeTypes)) {
+            return UpscaleFail("upscale: no backend", text(R.string.upscale_backend_failed))
+        }
+        // ⚠⚠ The output node PASSES THROUGH a picture it will not
+        // enlarge, and says why through [NodeCtx.warn] — so a warning
+        // here is a failure, or the unchanged picture is kept as an
+        // "upscaled" copy of itself.
+        var refused: String? = null
+        val r = ops.runWorkflow(wf, onWarn = { _, text -> if (refused == null) refused = text })
+        val img = r.outputs["upscale"]?.previewImage()?.takeIf { refused == null }
+        if (r.error != null || img == null) {
+            val why = r.error ?: refused
+                ?: r.runs.lastOrNull { it.outcome == Outcome.FAILED }?.detail ?: "no picture"
+            return UpscaleFail("upscale failed. $why", text(R.string.upscale_failed, why))
+        }
+        keepResult(img.id, flow = wf)
+        return null
+    }
+
+    /** ⭐ "3 of 12" while a selection upscales ([upscaleSelectedResults]); null otherwise. */
+    var upscaleBatchProgress by mutableStateOf<Pair<Int, Int>?>(null)
+        private set
+
+    /**
+     * ⭐⭐⭐ **Upscale the selected pictures one after another** (GitHub #195), through the SAME [upscaleOne] a single
+     * upscale runs, under ONE [run] latch: nothing else can take the backend between two pictures, and the phone is
+     * kept awake across the gaps ([RunWakeLock]). Each enlarged picture is a new result, as a single one is.
+     *
+     * ⚠ A clip, a picture too big for the size, a missing file or a failed run is SKIPPED and counted, never a stop;
+     * the one toast at the end says the counts. Cancel (the notice's button, [cancelRun]) stops the run and the
+     * toast says how far it got. ⚠ The per-picture toasts of a single upscale are NOT repeated here.
+     */
+    fun upscaleSelectedResults(picked: List<com.abrah.nightmare.canvas.Result>, upscalerId: String, scale: Int) {
+        if (picked.isEmpty()) return
+        val spec = UpscalerChoice.resolve(getApplication(), upscalerId)
+        if (spec == null) {
+            toast(text(R.string.upscale_no_upscaler, upscalerId))
+            return
+        }
+        val items = picked.map { BatchUpscale.Item(it.id, it.width, it.height, it.videoPath != null) }
+        val tally = BatchUpscale.Tally(items.size)
+        val refused = run("upscale-batch") {
+            upscalingResult = spec.label
+            RunWakeLock.begin(getApplication())
+            try {
+                say("upscale batch: ${items.size} pictures with ${spec.label}, ${scale}x")
+                BatchUpscale.run(items, scale, tally, onStart = { n, of -> upscaleBatchProgress = n to of }) { item ->
+                    val fail = upscaleOne(item.id, spec, scale)
+                    fail?.let { say("batch: ${item.id}: ${it.log}", bad = true) }
+                    fail?.log
+                }
+                toast(batchSummary(tally, stopped = false))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                toast(batchSummary(tally, stopped = true))
+                throw e
+            } finally {
+                RunWakeLock.end()
+                upscaleBatchProgress = null
+                upscalingResult = null
+            }
+        }
+        refused?.let { toast(text(R.string.upscale_not_done, it)) }
+    }
+
+    private fun batchSummary(t: BatchUpscale.Tally, stopped: Boolean): String = when {
+        stopped -> text(R.string.upscale_batch_stopped, t.done, t.total, t.failed, t.skipped)
+        t.clean -> text(R.string.upscale_batch_done, t.done, t.total)
+        else -> text(R.string.upscale_batch_done_some, t.done, t.total, t.failed, t.skipped)
     }
 
     /**
@@ -8963,10 +9026,25 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
+        /**
+         * ⭐ GitHub #189: **which upscaler enlarged it**, from the stored flow. A picture upscaled from Results names
+         * the model it ran ([upscaleOne]); a flow's own Auto upscale names a button, so the model shown is the one
+         * Settings gives it now.
+         */
+        fun appendUpscaler() {
+            val node = g.nodes.firstOrNull { MediaOutputNode.autoUpscales(it) && (reach == null || it.id in reach) } ?: return
+            val p = MediaOutputNode.effectiveParams(node)
+            val id = p[MediaOutputNode.UPSCALER].orEmpty()
+            val spec = UpscalerChoice.resolve(getApplication(), id)
+            out += "Upscaler" to (spec?.let { sp -> sp.labelRes?.let { getApplication<Application>().getString(it) } ?: sp.label } ?: id)
+            p[MediaOutputNode.SCALE]?.takeIf { it.isNotBlank() }?.let { out += "Upscale" to it }
+        }
+
         val s = samplers.lastOrNull()
         if (s == null) {
             if (width > 0) out += "Size" to "${width}x$height"
             out += "Nodes" to g.nodes.size.toString()
+            appendUpscaler()
             appendTimes()
             return out
         }
@@ -9006,6 +9084,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ A video node has no `model` knob (the node IS the model), so the loop above never named it.
         if (samplers.size == 1 && type?.widgets.orEmpty().none { it.name == "model" }) modelOf(s, types)?.let { out += "Model" to it }
         if (width > 0) out += "Output" to "${width}x$height"
+        appendUpscaler()
         appendTimes()
         if (samplers.size > 1) out += "Samplers in the chain" to samplers.size.toString()
         return out
@@ -11370,7 +11449,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     viewModelScope.launch { runCanvas(auto = true) }
                 }
                 // ⭐ GitHub #79: a sound (and a notification out of sight) when a Run or a sweep ends.
-                else if (label == "canvas" || label == "batch") RunAlert.ended(
+                else if (label == "canvas" || label == "batch" || label == "upscale-batch") RunAlert.ended(
                     getApplication(), android.os.SystemClock.elapsedRealtime() - startedAt,
                     failure = runError, cancelled = cancelled || (label == "batch" && cancelBatch),
                 )

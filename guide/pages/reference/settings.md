@@ -122,6 +122,9 @@ each one, and the choice holds wherever you upscale: Results, the canvas, the ou
 - **Anime upscaler**: the built-in RealESRGAN x4plus anime 6B (default), **UltraSharp 4x**, or an
   upscaler you imported.
 
+The same choice is one tap away in any upscale window: the arrow joined to each button's right side
+lists these models.
+
 A model not on the phone yet is listed with its download size, and the upscale window then offers
 its download. If a chosen model is missing (deleted, or an import removed), the button uses its
 built-in one instead.

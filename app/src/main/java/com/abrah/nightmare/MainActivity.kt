@@ -583,6 +583,7 @@ fun HarnessScreen(
                 // branch, and this dialog is on the canvas. An upscale started
                 // here shows its progress on the canvas, not in a notification.
                 onInstall = vm::installUpscaler,
+                onChooseUpscaler = vm::chooseUpscaler,
                 onDismiss = vm::cancelUpscaleNode,
             )
         }
@@ -1053,6 +1054,10 @@ fun HarnessScreen(
                         upscalers = vm.upscaleButtonRows,
                         onInstallUpscaler = { askToNotify(); vm.installUpscaler(it) },
                         upscaling = vm.upscalingResult,
+                        onUpscaleSelected = { picked, u, s -> vm.upscaleSelectedResults(picked, u, s) },
+                        upscaleBatch = vm.upscaleBatchProgress,
+                        onCancelUpscaleBatch = vm::cancelRun,
+                        onChooseUpscaler = vm::chooseUpscaler,
                         onShareResults = { ids, asFlow -> vm.shareResults(ids, asFlow) },
                         onToast = vm::toast,
                         onStarSelected = vm::starSelectedResults,
@@ -1128,6 +1133,7 @@ fun HarnessScreen(
                         onEditFace = vm::faceEditResult,
                         onEditFaceAsk = vm::askFaceModel,
                         onInstallUpscaler = { askToNotify(); vm.installUpscaler(it) },
+                        onChooseUpscaler = vm::chooseUpscaler,
                         onToast = vm::toast,
                     ) }
                 }

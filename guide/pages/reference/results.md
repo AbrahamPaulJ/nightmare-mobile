@@ -36,7 +36,7 @@ always get back to exactly how it was made.
 | ⬇ **Save to gallery** | Writes a copy to your phone's gallery, with how it was made inside (see below) |
 | **Share** | Shares the picture with another app, with the same info, and a thin credit strip under it (Settings, Results, Sharing: on by default, your name optional; its Info can go with it as the message text) |
 | **Send to a flow** | Offers the flows that take a photo: Image to image, Inpaint, Image edit, Upscale, Image to video, and opens the one you pick with this picture in it. A built-in flow also takes the picture's prompt, negative and LoRAs (the LoRAs only when the flow's model is the same kind as the one that made it) |
-| **Upscale** | Enlarges it with an upscaler; the bigger copy is kept as a new item. The same window offers **UltraFix**: see below |
+| **Upscale** | Enlarges it with an upscaler; the bigger copy is kept as a new item, and its info names the upscaler. The same window offers **UltraFix**: see below. To enlarge many at once: [Upscale the selection](#upscale-the-selection) |
 | ⓘ **What made this** | The prompt, model, seed and settings, and a way to use them on the open flow; **Run log**, the report of the run that made it, to share when a result looks wrong or took too long (kept 30 days); on a DiT picture, **Diagnose**: see below |
 | **Open flow** / share the flow | Reopens the flow that made it on the canvas, or shares that flow as a file |
 
@@ -82,8 +82,8 @@ phone (blown colours, grain, stripes) that it does not make elsewhere.
 
 ## Selecting several
 
-Long-press a picture to start selecting, then tap more. Save, share and delete then act on all
-of them. The ✕ stops selecting.
+Long-press a picture to start selecting, then tap more. Save, share, upscale and delete then act on
+all of them. The ✕ stops selecting.
 
 <figure markdown>
   ![Selecting several results](../img/history-selecting-360.png){ .screen }
@@ -96,6 +96,23 @@ screen: **Keep** moves on, **Delete** marks the picture and moves on, and ‹ go
 your mind. Nothing is deleted until the end, where one question asks to delete the marked ones.
 To clear out a whole tab, tap **All** first. When a sweep of two or more pictures finishes, the
 app offers to review it straight away.
+
+## Upscale the selection
+
+**Upscale** in the selection bar (the same arrow-up icon as on a single picture) enlarges every
+selected picture one after another, so a day's keepers can run while you do something else.
+
+1. Select the pictures, tap **Upscale**, and pick **Realistic** or **Anime** and the scale (2x to 4x)
+   once, in the same window a single picture uses. The title says how many pictures it is for.
+2. A line at the top of Results shows **Upscaling 3 of 12 with ...** and a **Cancel** button. The
+   phone stays awake for the whole run. Each enlarged picture is kept as a new item, as a single
+   upscale does; the originals stay.
+3. A video clip, or a picture that would pass 4096 px on its long edge at the scale you picked, is
+   skipped; a picture that fails does not stop the rest. When it ends, one message says how many
+   were upscaled, how many failed and how many were skipped, and a notification tells you if the
+   app is in the background (the same Run sound setting as a Run).
+
+Every enlarged picture's **ⓘ What made this** names the **Upscaler** that made it and the scale.
 
 ## UltraFix
 

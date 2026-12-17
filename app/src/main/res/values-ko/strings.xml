@@ -1663,4 +1663,15 @@
     <string name="music_cover_clear">커버 노래 지우기</string>
     <string name="run_moss_pack_first">이번 첫 실행은 NPU용으로 MOSS-Image의 12 GB 사본을 만들며 몇 분이 걸립니다. 그동안 Android가 백그라운드 앱을 닫을 수 있으니, 열려 있는 내용은 먼저 저장하세요.</string>
     <string name="run_dit_hexanima">%1$s은(는) HexAnima의 8 Gen 1용 커널로 이 휴대폰의 NPU에서 실행됩니다.</string>
+    <string name="results_cd_upscale_selected">선택한 그림 업스케일</string>
+    <string name="upscale_batch_notice">%3$s(으)로 업스케일 중 (%1$d / %2$d)… 완료된 것부터 새 결과로 여기에 나타납니다.</string>
+    <string name="upscale_batch_done">%2$d장 중 %1$d장을 업스케일했습니다. 새 결과로 저장됨</string>
+    <string name="upscale_batch_done_some">%2$d장 중 %1$d장을 업스케일했습니다. 실패: %3$d. 건너뜀: %4$d (클립이거나 해당 배율에서 너무 큼)</string>
+    <string name="upscale_batch_stopped">중지됨. %2$d장 중 %1$d장 업스케일 완료. 실패: %3$d. 건너뜀: %4$d</string>
+    <plurals name="upscale_batch_title">
+        <item quantity="other">그림 %1$d장 업스케일</item>
+    </plurals>
+    <string name="upscale_batch_body">한 장씩 차례로 처리하며 각각 새 항목으로 저장됩니다. 원본은 그대로 남습니다. 클립과 해당 배율에서 너무 큰 그림은 건너뜁니다. 취소하면 멈춥니다.</string>
+    <string name="upscale_model_using">사용 중: %1$s</string>
+    <string name="upscale_cd_choose_model">%1$s에 쓸 모델 선택</string>
 </resources>

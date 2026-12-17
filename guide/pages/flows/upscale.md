@@ -16,9 +16,15 @@ model.*
 | **Remacri 4x** | 64 MB | Photos with film grain, skin and fabric texture: it keeps them where the others smooth them away |
 | **UltraSharp 4x** (the full model) | 64 MB | Lots of detail on photos and art |
 
-The upscale window always shows two buttons, **Realistic** and **Anime**. Which model each one runs
-is chosen in [Settings → Models → Upscale buttons](../reference/settings.md#upscale-buttons); until you
-change it, they run the two built-in upscalers.
+The upscale window always shows two buttons, **Realistic** and **Anime**. Each says which model it
+runs. Which model that is can be changed right there: the small **arrow joined to the right side of
+a button** opens the upscalers that fit it, and choosing one makes it that button's model. It is the
+same choice as [Settings → Models → Upscale buttons](../reference/settings.md#upscale-buttons), so
+the two always agree. Until you change it, the buttons run the two built-in upscalers.
+
+<figure markdown>
+  ![The upscale window: two split buttons, each naming its model](../img/upscale-picker-buttons.png){ .screen }
+</figure>
 
 You can also import your own upscaler with **+** next to the **Models** title: a converted `.bin`,
 or an ESRGAN model as CivitAI and OpenModelDB share them (`.pth` or `.safetensors`, 4x, 2x or 1x,
@@ -55,4 +61,7 @@ tap **Upscale** to enlarge only the picture you just made.
 ## Upscaling something you already made
 
 In **Results**, open a picture and tap the **upscale** button. The enlarged picture is kept as a
-new item and the original stays.
+new item and the original stays. Its **ⓘ What made this** names the upscaler that was used.
+
+To enlarge several at once, select them and tap **Upscale** in the selection bar: see
+[Results](../reference/results.md#upscale-the-selection).
