@@ -313,7 +313,7 @@ private fun OutputUpscalerButtons(
                     else com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { onSet(slot.id) }, modifier = mark, shape = shape) { Text(name) }
                 }
                 Text(
-                    stringResource(R.string.upscale_model_using, u.spec.model ?: (u.spec.labelRes?.let { stringResource(it) } ?: u.spec.label)),
+                    stringResource(R.string.upscale_model_using, u.spec.modelName(androidx.compose.ui.platform.LocalContext.current)),
                     style = NoteTextStyle, color = MaterialTheme.studio.accentText, maxLines = 1,
                 )
             }

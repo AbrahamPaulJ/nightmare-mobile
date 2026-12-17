@@ -95,4 +95,38 @@ class UpscalerChoiceTest {
         assertEquals("catalogue order, as before #189", "upscaler_anime", UpscalerChoice.auto())
         assertFalse(UpscalerChoice.nodeDefault().isBlank())
     }
+
+    /**
+     * ⭐ Info names the MODEL an upscale ran (the 1.6.404 walkthrough: "Upscaler: Realistic"): the keep stamps the
+     * resolved id on every auto-upscaling output, and Info reads it by Settings' name. A flow kept before the stamp
+     * shows its button, not today's choice.
+     */
+    @Test
+    fun infoNamesTheModelTheUpscaleRan() {
+        install("upscaler_remacri", "upscaler.pth")
+        Prefs.setUpscalerForTest(UpscaleSlot.REALISTIC, "upscaler_remacri")
+        // Results' single and batch upscale build this graph and keep it through the same stamp.
+        val g = MediaOutputNode.upscaleGraph("/x.png", "upscaler_realistic", 2)
+        val stamped = MediaOutputNode.stampUpscalerModel(g) { UpscalerChoice.resolve(ctx, it)?.id }
+        val node = stamped.byId["upscale"]!!
+        assertEquals("upscaler_remacri", node.params[MediaOutputNode.UPSCALER_MODEL])
+        assertEquals("2x", node.params[MediaOutputNode.SCALE])
+        assertEquals("Remacri 4x", UpscalerChoice.infoName(ctx, "upscaler_realistic", node.params[MediaOutputNode.UPSCALER_MODEL]))
+        // The built-in behind its button is named as Settings names it, not as the button.
+        assertEquals("4x UltraSharp V2 Lite", UpscalerChoice.infoName(ctx, "upscaler_realistic", "upscaler_realistic"))
+        // An Output node's auto upscale on a canvas flow is stamped the same way; a node not upscaling is left alone.
+        val flow = Graph(listOf(
+            Node("out", MediaOutputNode.name, params = mapOf(MediaOutputNode.UPSCALE to "true", MediaOutputNode.UPSCALER to "upscaler_realistic")),
+            Node("out2", MediaOutputNode.name),
+        ))
+        val s2 = MediaOutputNode.stampUpscalerModel(flow) { UpscalerChoice.resolve(ctx, it)?.id }
+        assertEquals("upscaler_remacri", s2.byId["out"]!!.params[MediaOutputNode.UPSCALER_MODEL])
+        assertNull(s2.byId["out2"]!!.params[MediaOutputNode.UPSCALER_MODEL])
+        // ⚠ A reopened flow's old stamp is replaced by the run it is kept with.
+        Prefs.setUpscalerForTest(UpscaleSlot.REALISTIC, null)
+        val again = MediaOutputNode.stampUpscalerModel(s2) { UpscalerChoice.resolve(ctx, it)?.id }
+        assertEquals("upscaler_realistic", again.byId["out"]!!.params[MediaOutputNode.UPSCALER_MODEL])
+        // An old result with no stamp keeps showing the button it asked for.
+        assertEquals(ctx.getString(R.string.upscaler_realistic_label), UpscalerChoice.infoName(ctx, "upscaler_realistic", null))
+    }
 }

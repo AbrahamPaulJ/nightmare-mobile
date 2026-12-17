@@ -2920,6 +2920,27 @@ object MediaOutputNode : NodeType {
     const val UPSCALER = "upscaler"
     /** ⭐ `2x`/`3x`/`4x` — [UpscaleNode.SCALE]'s param, on the node that enlarges. */
     const val SCALE = UpscaleNode.SCALE
+    /**
+     * ⭐ The upscaler id [UPSCALER] RESOLVED to when the picture was kept ([UpscalerChoice.resolve]): a stored flow's
+     * record of the model, since a button id ([UpscaleSlot]) names whatever Settings says later and the built-in
+     * shares its button's id (GitHub #189, the 1.6.404 walkthrough: Info said "Realistic"). Not a widget: never shown
+     * as a knob, never read by the run.
+     */
+    const val UPSCALER_MODEL = "upscaler_model"
+
+    /**
+     * ⭐ [graph] with each auto-upscaling output stamped with the model its [UPSCALER] runs as now ([UPSCALER_MODEL]),
+     * through [resolve]. ⚠ Overwrites an old stamp: a reopened flow carries its last run's, and a keep follows the run
+     * it files.
+     */
+    fun stampUpscalerModel(graph: Graph, resolve: (String) -> String?): Graph {
+        if (graph.nodes.none { autoUpscales(it) }) return graph
+        return Graph(graph.nodes.map { n ->
+            if (!autoUpscales(n)) return@map n
+            val model = resolve(effectiveParams(n)[UPSCALER].orEmpty()) ?: return@map n
+            n.copy(params = n.params + (UPSCALER_MODEL to model))
+        })
+    }
 
     /** ⭐ Colour: the ids are the rows' words ([knobLabel]). [BRIGHTNESS]..[WARMTH] show while [ADJUST] is on. */
     const val AUTO_COLOR = "auto_colour"

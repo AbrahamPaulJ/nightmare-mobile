@@ -121,6 +121,9 @@ data class UpscalerSpec(
     fun bytesOnDisk(context: Context): Long = file(context).takeIf { it.exists() }?.length() ?: 0L
 
     fun buildFor(caps: DeviceProbe.Caps): UpscalerBuild? = builds.firstOrNull { it.runsOn(caps) }
+
+    /** ⭐ The name Settings lists this upscaler under: the model's own name ("4x UltraSharp V2 Lite", "Remacri 4x"). */
+    fun modelName(context: Context): String = model ?: labelRes?.let(context::getString) ?: label
 }
 
 object UpscalerCatalog {
@@ -602,6 +605,17 @@ object UpscalerChoice {
     fun auto(): String? =
         UpscaleSlot.entries.firstOrNull { resolveCached(it) in UpscalerCatalog.installedIds }?.id
             ?: UpscalerCatalog.installedIds.firstOrNull()
+
+    /**
+     * ⭐⭐ The Upscaler row of a picture's Info (GitHub #189): the model it ran, as Settings names it, from the stamp
+     * kept with its flow ([MediaOutputNode.UPSCALER_MODEL]). A flow kept before the stamp names only what it asked
+     * for, so that is shown as it was: a button's name ("Realistic 4x"), never today's Settings choice.
+     */
+    fun infoName(context: Context, upscaler: String, model: String?): String {
+        model?.takeIf { it.isNotBlank() }?.let { m -> return UpscalerCatalog.byId(m)?.modelName(context) ?: m }
+        val spec = UpscalerCatalog.byId(upscaler) ?: return upscaler
+        return spec.labelRes?.let(context::getString) ?: spec.label
+    }
 
     /** ⭐ The node widgets' default: [auto], else the first button (a fresh install; the run names the download). */
     fun nodeDefault(): String = auto() ?: UpscaleSlot.entries.first().id

@@ -1716,7 +1716,7 @@ fun UpscalePicker(
                             // ⭐ GitHub #189: the model behind the button, as Settings names it.
                             if (u.slot != null) {
                                 Text(
-                                    stringResource(R.string.upscale_model_using, u.spec.model ?: (u.spec.labelRes?.let { stringResource(it) } ?: u.spec.label)),
+                                    stringResource(R.string.upscale_model_using, u.spec.modelName(androidx.compose.ui.platform.LocalContext.current)),
                                     style = NoteTextStyle, color = MaterialTheme.studio.accentText, maxLines = 1,
                                 )
                             }

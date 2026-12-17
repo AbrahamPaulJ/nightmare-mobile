@@ -8215,7 +8215,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // double tap (or autosave plus a tap) stored the same picture twice.
         if (!keeping.add(imageId)) return
         // ⭐ GitHub #119: a picture kept by hand after the canvas was edited keeps the flow that MADE it ([ranFlows]).
-        val kept = flow ?: ranFlows[imageId] ?: canvas.workflow
+        // ⭐ GitHub #189: the upscaler MODEL each auto upscale ran as, so Info names it, not its button.
+        val kept = (flow ?: ranFlows[imageId] ?: canvas.workflow).let { w ->
+            w.copy(graph = MediaOutputNode.stampUpscalerModel(w.graph) { UpscalerChoice.resolve(getApplication(), it)?.id })
+        }
         val graph = kept.graph
         // ⭐⭐ The sampler UPSTREAM OF THIS PICTURE, through [samplerFor] — the
         // same nearest-first walk the canvas viewer's seed uses, so the two
@@ -9027,16 +9030,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         /**
-         * ⭐ GitHub #189: **which upscaler enlarged it**, from the stored flow. A picture upscaled from Results names
-         * the model it ran ([upscaleOne]); a flow's own Auto upscale names a button, so the model shown is the one
-         * Settings gives it now.
+         * ⭐ GitHub #189: **which upscaler enlarged it**, from the stored flow: the model stamped at keep
+         * ([MediaOutputNode.stampUpscalerModel]), as Settings names it ([UpscalerChoice.infoName]). A flow kept before
+         * the stamp shows the button it asked for.
          */
         fun appendUpscaler() {
             val node = g.nodes.firstOrNull { MediaOutputNode.autoUpscales(it) && (reach == null || it.id in reach) } ?: return
             val p = MediaOutputNode.effectiveParams(node)
             val id = p[MediaOutputNode.UPSCALER].orEmpty()
-            val spec = UpscalerChoice.resolve(getApplication(), id)
-            out += "Upscaler" to (spec?.let { sp -> sp.labelRes?.let { getApplication<Application>().getString(it) } ?: sp.label } ?: id)
+            // ⚠ The live canvas (upTo): what it runs now, since a reopened flow's stamp is from its old run.
+            val model = if (upTo != null) UpscalerChoice.resolve(getApplication(), id)?.id
+                else node.params[MediaOutputNode.UPSCALER_MODEL]
+            out += "Upscaler" to UpscalerChoice.infoName(getApplication(), id, model)
             p[MediaOutputNode.SCALE]?.takeIf { it.isNotBlank() }?.let { out += "Upscale" to it }
         }
 

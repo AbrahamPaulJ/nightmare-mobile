@@ -1193,7 +1193,7 @@ internal fun upscalerChoiceOptions(slot: com.abrah.nightmare.UpscaleSlot, rows: 
 /** ⭐ One option's name: the model, "(built in)" on the default, its download size when it is not on the phone yet. */
 @Composable
 internal fun upscalerChoiceName(slot: com.abrah.nightmare.UpscaleSlot, r: UpscalerRow): String {
-    val name = r.spec.model ?: (r.spec.labelRes?.let { stringResource(it) } ?: r.spec.label)
+    val name = r.spec.modelName(androidx.compose.ui.platform.LocalContext.current)
     return when {
         r.spec.id == slot.id -> stringResource(R.string.upscaler_choice_builtin, name)
         r.installed -> name
