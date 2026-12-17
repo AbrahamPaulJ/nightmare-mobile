@@ -327,6 +327,8 @@ fun NodeInspector(
     onUpscale: ((String) -> Unit)? = null,
     /** ⭐ Apply one post-processing step to the last picture now ([com.abrah.nightmare.HarnessViewModel.applyPostNow]). */
     onApplyPostNow: ((String) -> Unit)? = null,
+    /** ⭐ GitHub #189: the two upscale buttons as split buttons in the Output's Upscale settings; null keeps plain chips. */
+    upscaleButtons: com.abrah.nightmare.ui.UpscaleButtons? = null,
     /** ⭐⭐⭐ Drop the enlargement, keeping what the node received. */
     onDropEnlargement: ((String) -> Unit)? = null,
     /** ⭐⭐⭐ Drop what the node received, keeping the enlargement. */
@@ -797,6 +799,7 @@ fun NodeInspector(
                 ?.let { up -> { up(nodeId) } },
             onDropEnlargement = onDropEnlargement?.let { d -> { d(nodeId) } },
             onApplyPostNow = onApplyPostNow,
+            upscaleButtons = upscaleButtons,
             // ⚠⚠ Dimmed only while an enlargement is ON the node — the user's
             // call, 2026-09-23: after the Made picture is binned, the Received
             // one must be upscalable again, even with the box still ticked.
@@ -1193,6 +1196,8 @@ internal fun NodeInspectorBody(
     busy: Boolean = false,
     /** ⭐ A post-processing card's button: apply that step to the last picture now ([com.abrah.nightmare.HarnessViewModel.applyPostNow]). */
     onApplyPostNow: ((String) -> Unit)? = null,
+    /** ⭐ GitHub #189: the two upscale buttons as split buttons in the Output's Upscale settings; null keeps plain chips. */
+    upscaleButtons: com.abrah.nightmare.ui.UpscaleButtons? = null,
     /** ⭐⭐ What made this picture — the rows for [com.abrah.nightmare.ui.ResultInfoDialog]. */
     onInfo: (() -> List<Pair<String, String>>)? = null,
     /** ⚠ For a golden only: draw the inpaint popup's tab INLINE, since a Dialog is a window a screenshot cannot reach. */
@@ -2796,9 +2801,7 @@ internal fun NodeInspectorBody(
                     summary = outputPostSummary(w.name, widgets, node.params),
                     settings = if (settingWidgets.isEmpty()) null else {
                         {
-                            for (s in settingWidgets) OutputPostSetting(s, node.params[s.name] ?: s.default.orEmpty()) {
-                                onSetParam(nodeId, s.name, it)
-                            }
+                            for (s in settingWidgets) OutputPostSetting(s, node.params[s.name] ?: s.default.orEmpty(), { onSetParam(nodeId, s.name, it) }, upscaleButtons)
                         }
                     },
                 )

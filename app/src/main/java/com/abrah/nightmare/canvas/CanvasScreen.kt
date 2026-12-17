@@ -323,6 +323,8 @@ fun CanvasScreen(
      */
     onUpscaleNode: ((String) -> Unit)? = null,
     onApplyPostNow: ((String) -> Unit)? = null,
+    /** ⭐ GitHub #189: the two upscale buttons as split buttons in the Output's Upscale settings; null keeps plain chips. */
+    upscaleButtons: com.abrah.nightmare.ui.UpscaleButtons? = null,
     /** ⭐⭐ What made this node's picture, for the ⓘ dialog. */
     detailsOfNode: ((String) -> List<Pair<String, String>>)? = null,
     /** ⭐⭐⭐ Drop the enlargement, keeping what the output received. */
@@ -689,6 +691,7 @@ fun CanvasScreen(
         types = types,
         onUpscale = onUpscaleNode,
         onApplyPostNow = onApplyPostNow,
+        upscaleButtons = upscaleButtons,
         detailsOf = detailsOfNode,
         onDropEnlargement = onDropEnlargement,
         onDropReceived = onDropReceived,

@@ -780,7 +780,7 @@
     <string name="hint_mask_feather">柔化遮罩边缘</string>
     <string name="hint_only_masked_full">在遮罩周围的裁剪区域中生成：绘制位置会有更多细节，其余图片保持完整分辨率。遮罩覆盖大部分图片时忽略此项。</string>
     <string name="hint_stitch_full">关闭：结果是所选边框。开启：结果会按原照片尺寸贴回整张照片。</string>
-    <string name="hint_upscaler">写实或动漫。各自使用的模型在“设置”的“模型”页选择</string>
+    <string name="hint_upscaler">写实或动漫。点各自旁边的箭头选择使用的模型,与“设置”的“模型”页相同</string>
     <string name="hint_tap_select">在遮罩编辑器中点击对象进行选择，无需手动绘制</string>
     <string name="hint_pick_select">在每张新照片上自动遮罩衣服、脸、头发、鞋或包，无需手动绘制</string>
     <string name="hint_auto_crop_inpaint">完整适配照片，未填满边框处使用填充，不显示裁剪窗口</string>

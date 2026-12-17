@@ -6,6 +6,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.canvas.LoraPicker
 import com.abrah.nightmare.canvas.NodeInspectorBody
 import com.abrah.nightmare.ui.NightmareTheme
@@ -118,23 +121,72 @@ class DialogGoldenTest {
         capture("dialog-lora-picker")
     }
 
-    /** ⭐ The Output's Upscale button opens its settings: the upscaler and scale live here, not on the page. */
+    /**
+     * ⭐ The Output's Upscale button opens its settings: the upscaler and scale live here, not on the page. ⭐ GitHub #189:
+     * the upscaler row is the chooser's two SPLIT buttons (the button, a joined arrow, "Using <model>").
+     */
     @Test
     fun theUpscaleCardOpensItsSettings() {
-        show {
-            NodeInspectorBody(
-                nodeId = "out",
-                node = Node("out", MediaOutputNode.name, params = mapOf(MediaOutputNode.UPSCALE to "true")),
-                type = NODE_TYPES[MediaOutputNode.name],
-                onSetParam = { _, _, _ -> },
-                onDelete = {},
-                onApplyPostNow = {},
-            )
-        }
+        show { outputInspector(upscaleButtons = com.abrah.nightmare.ui.UpscaleButtons(testUpscaleButtonRows()) { _, _ -> }) }
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         rule.onNode(hasText(ctx.getString(R.string.post_upscale_now)) and hasClickAction()).performClick()
         rule.waitForIdle()
         capture("dialog-output-upscale")
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun outputInspector(
+        onSet: (String, String) -> Unit = { _, _ -> },
+        upscaleButtons: com.abrah.nightmare.ui.UpscaleButtons? = null,
+    ) = NodeInspectorBody(
+        nodeId = "out",
+        node = Node("out", MediaOutputNode.name, params = mapOf(MediaOutputNode.UPSCALE to "true")),
+        type = NODE_TYPES[MediaOutputNode.name],
+        onSetParam = { _, k, v -> onSet(k, v) },
+        onDelete = {},
+        onApplyPostNow = {},
+        upscaleButtons = upscaleButtons,
+    )
+
+    /**
+     * ⭐ GitHub #189: the Output's Upscale dialog calls the SAME split button as the upscale chooser. Each button has a
+     * 48dp arrow; a pick from it writes the preference Settings writes and leaves the node's own choice alone, while
+     * the main part is what chooses which button this node uses.
+     */
+    @Test
+    fun theOutputUpscaleDialogHasTheArrowsAndAPickWritesThePreference() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        Prefs.setUpscalerForTest(UpscaleSlot.REALISTIC, null)
+        try {
+            val written = mutableListOf<Pair<String, String>>()
+            show {
+                outputInspector(
+                    onSet = { k, v -> written += k to v },
+                    upscaleButtons = com.abrah.nightmare.ui.UpscaleButtons(testUpscaleButtonRows()) { slot, id -> Prefs.setUpscalerFor(ctx, slot, id) },
+                )
+            }
+            rule.onNode(hasText(ctx.getString(R.string.post_upscale_now)) and hasClickAction()).performClick()
+            rule.waitForIdle()
+            val arrows = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("choose the model for", substring = true))
+            org.junit.Assert.assertEquals(2, arrows.fetchSemanticsNodes().size)
+            for (i in 0..1) arrows[i].assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            // Each button names its model.
+            rule.onNode(hasText("Using Remacri 4x", substring = true)).assertExists()
+            // The second arrow is Realistic's: pick UltraSharp from it.
+            arrows[1].performClick()
+            rule.waitForIdle()
+            rule.onNode(hasText("UltraSharp 4x", substring = true) and hasClickAction()).performClick()
+            rule.waitForIdle()
+            org.junit.Assert.assertEquals("upscaler_ultrasharp", Prefs.upscalerFor(UpscaleSlot.REALISTIC))
+            org.junit.Assert.assertEquals("upscaler_ultrasharp", UpscalerChoice.chosen(UpscaleSlot.REALISTIC))
+            // The arrow never touched the node's own choice ...
+            org.junit.Assert.assertTrue(written.toString(), written.none { it.first == MediaOutputNode.UPSCALER })
+            // ... the main part does.
+            rule.onNode(hasText("Anime 4x") and hasClickAction()).performClick()
+            org.junit.Assert.assertEquals(listOf(MediaOutputNode.UPSCALER to "upscaler_anime"), written)
+        } finally {
+            Prefs.setUpscalerForTest(UpscaleSlot.REALISTIC, null)
+        }
     }
 
     /** ⭐ The library sheet's head: Models and Flows as two cards (Flows open), and the Flows "+" after them. */

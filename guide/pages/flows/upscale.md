@@ -38,6 +38,8 @@ it runs on (about 23 MB) if no DiT model has fetched it yet.
 2. Tap the **image** node and choose the picture.
 3. Tap the **output** node and open **Post-processing**: the **Upscale** card's **After every Run**
    is on. Its **Upscale** button opens the **upscaler** (Realistic or Anime) and the **scale** (2×, 3× or 4×).
+   The same arrow is joined to each upscaler button there: tap the button to use it, the arrow to change the
+   model behind it.
 4. **Run.**
 
 The output node shows what it received **above** what it made, each with its own save and share

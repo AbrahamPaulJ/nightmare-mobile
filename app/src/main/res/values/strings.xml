@@ -808,7 +808,7 @@
     <string name="hint_mask_feather">soften the mask edge</string>
     <string name="hint_only_masked_full">Generate over a crop around the mask: more detail where you painted, and the rest of the picture keeps its full resolution. Ignored when the mask covers most of the picture.</string>
     <string name="hint_stitch_full">Off: the result is the frame you chose. On: it is pasted back into the whole original photo, at the photo\'s own size.</string>
-    <string name="hint_upscaler">Realistic or Anime. The model behind each is chosen in Settings, Models</string>
+    <string name="hint_upscaler">Realistic or Anime. The arrow beside each picks the model behind it, as in Settings, Models</string>
     <string name="hint_tap_select">tap an object in the mask editor to select it, instead of painting it by hand</string>
     <string name="hint_pick_select">mask clothes, face, hair, shoes or a bag automatically, on every new photo, instead of painting it by hand</string>
     <string name="hint_auto_crop_inpaint">fit the whole photo, padded where it does not fill the frame. No crop window</string>

@@ -1722,24 +1722,19 @@ fun UpscalePicker(
                             }
                             Text(upscalerAbout, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                         }
-                        // ⭐ GitHub #189: a SPLIT button. The main part acts (Use, or the download), the joined
-                        // dropdown part opens the list of models for this button.
-                        val choose = onChooseUpscaler?.takeIf { u.slot != null && u.choices.size > 1 }
-                        val joined = choose != null
-                        val mainShape = if (joined) RoundedCornerShape(topStart = Radius.control, bottomStart = Radius.control, topEnd = 4.dp, bottomEnd = 4.dp) else null
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // ⭐ GitHub #189: a SPLIT button ([UpscaleSplitButton], the one the Output node's Upscale
+                        // dialog draws too). The main part acts (Use, or the download).
+                        UpscaleSplitButton(u, upscalerLabel, filled = u.installed, onChoose = onChooseUpscaler) { shape ->
                             when {
                                 u.installed -> StudioButton(
-                                    onClick = { onPick(u.slot?.id ?: u.spec.id, scale) }, enabled = fits(scale),
-                                    shape = mainShape ?: RoundedCornerShape(Radius.control),
+                                    onClick = { onPick(u.slot?.id ?: u.spec.id, scale) }, enabled = fits(scale), shape = shape,
                                 ) { Text(stringResource(R.string.use)) }
                                 u.progress != null -> Text(stringResource(R.string.results_mb_progress, u.progress.done shr 20, u.progress.total shr 20), style = MeasureTextStyle)
                                 u.build != null -> StudioOutlinedButton(
-                                    onClick = { onInstall(u.spec) }, shape = mainShape ?: RoundedCornerShape(Radius.control),
+                                    onClick = { onInstall(u.spec) }, shape = shape,
                                 ) { Text(stringResource(R.string.device_mb, u.build.bytes shr 20)) }
                                 else -> Text(stringResource(R.string.cannot_run_it), style = NoteTextStyle)
                             }
-                            if (choose != null && u.slot != null) UpscalerDropdownPart(u, upscalerLabel, filled = u.installed, onChoose = choose)
                         }
                     }
                 }
@@ -1765,6 +1760,34 @@ fun UpscalePicker(
         },
         confirmButton = { StudioButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/**
+ * ⭐⭐⭐ **One upscale button, as a SPLIT button** (GitHub #189, the user 2026-12-17): the [main] part acts, and a
+ * joined 48dp dropdown ([UpscalerDropdownPart]) on its right lists the models for THIS button and writes the
+ * preference Settings writes. ⚠ The one function every surface that offers Realistic or Anime calls: the upscale
+ * chooser (Results, the selection bar, the viewer, the canvas) and the Output node's Upscale settings, which
+ * differ only in what the main part does (Use, or marks this button the node's) and in [filled] (the dropdown
+ * follows the main part's look). [main] gets the shape that joins it to the dropdown. No dropdown when
+ * [onChoose] is null or the button has no other model to offer.
+ */
+@Composable
+internal fun UpscaleSplitButton(
+    u: UpscalerRow,
+    buttonName: String,
+    filled: Boolean,
+    onChoose: ((com.abrah.nightmare.UpscaleSlot, String) -> Unit)?,
+    modifier: Modifier = Modifier,
+    main: @Composable androidx.compose.foundation.layout.RowScope.(androidx.compose.ui.graphics.Shape) -> Unit,
+) {
+    val choose = onChoose?.takeIf { u.slot != null && u.choices.size > 1 }
+    val shape = if (choose != null) {
+        RoundedCornerShape(topStart = Radius.control, bottomStart = Radius.control, topEnd = 4.dp, bottomEnd = 4.dp)
+    } else RoundedCornerShape(Radius.control)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        main(shape)
+        if (choose != null) UpscalerDropdownPart(u, buttonName, filled, choose)
+    }
 }
 
 /**

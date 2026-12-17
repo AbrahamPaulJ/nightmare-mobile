@@ -779,7 +779,7 @@
     <string name="hint_mask_feather">마스크 가장자리를 부드럽게</string>
     <string name="hint_only_masked_full">마스크 주변을 잘라 그 위에서 생성: 칠한 곳은 더 자세하고, 나머지 그림은 원래 해상도를 유지합니다. 마스크가 그림 대부분을 덮으면 무시됩니다.</string>
     <string name="hint_stitch_full">끔: 결과가 고른 프레임입니다. 켬: 원본 사진 전체에, 사진 자기 크기로 다시 붙습니다.</string>
-    <string name="hint_upscaler">리얼 또는 애니. 각각이 쓰는 모델은 설정의 모델 탭에서 고릅니다</string>
+    <string name="hint_upscaler">리얼 또는 애니. 각각의 화살표로 쓸 모델을 고릅니다(설정의 모델 탭과 같음)</string>
     <string name="hint_tap_select">마스크 편집기에서 개체를 탭해 선택합니다. 손으로 칠하는 대신</string>
     <string name="hint_pick_select">옷, 얼굴, 머리, 신발, 가방을 새 사진마다 자동으로 마스크합니다. 손으로 칠하는 대신</string>
     <string name="hint_auto_crop_inpaint">사진 전체를 맞추고, 프레임을 채우지 못하는 곳은 여백으로 둡니다. 크롭 창 없음</string>

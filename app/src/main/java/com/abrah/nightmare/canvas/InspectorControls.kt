@@ -9,6 +9,9 @@ import kotlinx.coroutines.async
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -251,12 +254,25 @@ internal fun outputPostSummary(card: String, widgets: List<Widget>, params: Map<
     }
 }
 
-/** ⭐ One setting inside a card's popup: the SAME [Chooser] and [SliderRow] the knob list draws. */
+/**
+ * ⭐ One setting inside a card's popup: the SAME [Chooser] and [SliderRow] the knob list draws. ⭐⭐ The Upscaler row
+ * (GitHub #189, the user 2026-12-17) is the two upscale buttons as SPLIT buttons ([OutputUpscalerButtons]), the
+ * control the upscale chooser draws; [upscaleButtons] null (a golden, a preview) keeps the plain chips.
+ */
 @Composable
-internal fun OutputPostSetting(w: Widget, current: String, onSet: (String) -> Unit) {
+internal fun OutputPostSetting(
+    w: Widget,
+    current: String,
+    onSet: (String) -> Unit,
+    upscaleButtons: com.abrah.nightmare.ui.UpscaleButtons? = null,
+) {
     val options = w.options
     if (options != null) {
         val upscaler = w.name == com.abrah.nightmare.MediaOutputNode.UPSCALER
+        if (upscaler && upscaleButtons != null && upscaleButtons.rows.isNotEmpty()) {
+            OutputUpscalerButtons(w, current, onSet, upscaleButtons)
+            return
+        }
         val names = options.map { if (upscaler) upscalerName(it) else it }
         Chooser(
             label = w.name.localizedKnobLabel(),
@@ -266,6 +282,44 @@ internal fun OutputPostSetting(w: Widget, current: String, onSet: (String) -> Un
             onPick = { label -> onSet(options.getOrNull(names.indexOf(label)) ?: label) },
         )
     } else SliderRow(widget = w, current = current, onSet = onSet)
+}
+
+/**
+ * ⭐⭐ **Which upscale button this Output uses**, drawn as the chooser's SPLIT buttons
+ * ([com.abrah.nightmare.ui.UpscaleSplitButton]): the main part marks the button the node's (filled when it is), the
+ * joined arrow picks the model behind THAT button, the preference Settings writes, and "Using <model>" names it.
+ * Selecting is this surface's own meaning; the model list and the write are the shared ones.
+ */
+@Composable
+private fun OutputUpscalerButtons(
+    w: Widget,
+    current: String,
+    onSet: (String) -> Unit,
+    buttons: com.abrah.nightmare.ui.UpscaleButtons,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(com.abrah.nightmare.ui.Space.s)) {
+        Text(w.name.localizedKnobLabel(), style = MaterialTheme.typography.bodyMedium)
+        for (u in buttons.rows) {
+            val slot = u.slot ?: continue
+            val shown = com.abrah.nightmare.UpscalerChoice.builtIn(slot)
+            val name = shown.labelRes?.let { stringResource(it) } ?: shown.label
+            val chosen = current == slot.id
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                com.abrah.nightmare.ui.UpscaleSplitButton(
+                    u, name, filled = chosen, onChoose = buttons.onChoose, modifier = Modifier.fillMaxWidth(),
+                ) { shape ->
+                    val mark = Modifier.weight(1f).semantics { selected = chosen; role = Role.RadioButton }
+                    if (chosen) com.abrah.nightmare.ui.StudioButton(onClick = { onSet(slot.id) }, modifier = mark, shape = shape) { Text(name) }
+                    else com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { onSet(slot.id) }, modifier = mark, shape = shape) { Text(name) }
+                }
+                Text(
+                    stringResource(R.string.upscale_model_using, u.spec.model ?: (u.spec.labelRes?.let { stringResource(it) } ?: u.spec.label)),
+                    style = NoteTextStyle, color = MaterialTheme.studio.accentText, maxLines = 1,
+                )
+            }
+        }
+        w.localizedHint()?.let { Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
 }
 
 /**

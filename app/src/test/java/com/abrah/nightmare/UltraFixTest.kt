@@ -101,19 +101,7 @@ class UltraFixTest {
         UpscalePicker(upscalers = emptyList(), onPick = { _, _ -> }, onInstall = {}, onDismiss = {}, width = 4096, height = 4096, onUltraFix = {})
     }
 
-    private fun buttonRows(): List<com.abrah.nightmare.ui.UpscalerRow> {
-        val remacri = UpscalerCatalog.byId("upscaler_remacri")!!
-        val anime = UpscalerCatalog.byId("upscaler_anime")!!
-        // ⭐ What Settings' chooser offers behind each button ([com.abrah.nightmare.ui.upscalerChoiceOptions]): installed
-        // ones and the ones this phone has a build of.
-        val all = UpscalerCatalog.ALL.map { com.abrah.nightmare.ui.UpscalerRow(it, it.builds.first(), installed = it.id == remacri.id || it.id == "upscaler_realistic") }
-        return listOf(
-            com.abrah.nightmare.ui.UpscalerRow(anime, anime.builds.first(), installed = false, slot = UpscaleSlot.ANIME,
-                choices = com.abrah.nightmare.ui.upscalerChoiceOptions(UpscaleSlot.ANIME, all)),
-            com.abrah.nightmare.ui.UpscalerRow(remacri, remacri.builds.first(), installed = true, slot = UpscaleSlot.REALISTIC,
-                choices = com.abrah.nightmare.ui.upscalerChoiceOptions(UpscaleSlot.REALISTIC, all)),
-        )
-    }
+    private fun buttonRows() = testUpscaleButtonRows()
 
     /**
      * ⭐ GitHub #189: exactly the two buttons, each a split button (Use or the download, then a joined dropdown).
@@ -208,4 +196,19 @@ class UltraFixTest {
         rule.onNodeWithText("Cancel").performClick()
         assertEquals(1, cancelled)
     }
+}
+
+/** ⭐ The two upscale buttons as the app builds them ([HarnessViewModel.upscaleButtonRows]), Realistic on Remacri; shared by the dialog tests. */
+internal fun testUpscaleButtonRows(): List<com.abrah.nightmare.ui.UpscalerRow> {
+    val remacri = UpscalerCatalog.byId("upscaler_remacri")!!
+    val anime = UpscalerCatalog.byId("upscaler_anime")!!
+    // ⭐ What Settings' chooser offers behind each button ([com.abrah.nightmare.ui.upscalerChoiceOptions]): installed
+    // ones and the ones this phone has a build of.
+    val all = UpscalerCatalog.ALL.map { com.abrah.nightmare.ui.UpscalerRow(it, it.builds.first(), installed = it.id == remacri.id || it.id == "upscaler_realistic") }
+    return listOf(
+        com.abrah.nightmare.ui.UpscalerRow(anime, anime.builds.first(), installed = false, slot = UpscaleSlot.ANIME,
+            choices = com.abrah.nightmare.ui.upscalerChoiceOptions(UpscaleSlot.ANIME, all)),
+        com.abrah.nightmare.ui.UpscalerRow(remacri, remacri.builds.first(), installed = true, slot = UpscaleSlot.REALISTIC,
+            choices = com.abrah.nightmare.ui.upscalerChoiceOptions(UpscaleSlot.REALISTIC, all)),
+    )
 }

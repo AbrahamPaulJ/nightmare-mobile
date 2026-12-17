@@ -794,7 +794,7 @@
 <string name="hint_mask_feather">マスクの縁をぼかします</string>
 <string name="hint_only_masked_full">マスク周辺の切り抜き範囲で生成します：塗った場所はより精細に、画像の残りはフル解像度を保ちます。マスクが画像の大部分を覆う場合は無視されます。</string>
 <string name="hint_stitch_full">オフ：結果は選んだフレームです。オン：元の写真全体に、写真自体のサイズで貼り戻されます。</string>
-<string name="hint_upscaler">実写かアニメか。それぞれが使うモデルは「設定」の「モデル」で選べます</string>
+<string name="hint_upscaler">実写かアニメか。それぞれの矢印で使うモデルを選べます(「設定」の「モデル」と同じ)</string>
 <string name="hint_tap_select">手で塗る代わりに、マスクエディタでオブジェクトをタップして選択します</string>
 <string name="hint_pick_select">手で塗る代わりに、新しい写真ごとに服、顔、髪、靴、バッグを自動でマスクします</string>
 <string name="hint_auto_crop_inpaint">写真全体が収まるようにし、フレームに入らない部分はパディングします。クロップウィンドウはありません</string>
