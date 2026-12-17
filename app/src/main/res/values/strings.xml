@@ -92,6 +92,7 @@
     <string name="in_use">In use</string>
     <string name="rename_node">Node name</string>
     <string name="run_starting">starting…</string>
+    <string name="run_forming_cd">The picture forming</string>
     <string name="run_preparing">preparing</string>
     <string name="cancel_run">Cancel</string>
     <string name="stop_run_title">Stop this run?</string>

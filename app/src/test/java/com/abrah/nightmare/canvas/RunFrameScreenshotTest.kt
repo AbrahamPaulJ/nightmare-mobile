@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.asImageBitmap
 import com.abrah.nightmare.goldenPath
 import com.abrah.nightmare.ui.NightmareTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -42,5 +43,58 @@ class RunFrameScreenshotTest {
                 )
             }
         }
+    }
+
+    /**
+     * ⭐ A 1024x1024 DiT render at 3/4 with the engine's 128x128 projection come in: the picture fills the frame, the
+     * run is one slim line under it (the 1.6.404 walkthrough: the frame hid it).
+     */
+    @Test
+    fun midRunForming() = captureRoboImage(filePath = goldenPath(this, "run-frame-forming")) {
+        NightmareTheme(darkTheme = true) {
+            Surface {
+                RunFrame(
+                    RunLogState(
+                        lines = listOf(RunLine("n2", "rendering")),
+                        now = "generate",
+                        step = 3 to 5,
+                        askedSteps = 4,
+                        startedAtMs = 1L,
+                    ),
+                    aspect = 1f,
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    fullLogOnTap = false,
+                    forming = projection(),
+                )
+            }
+        }
+    }
+
+    /** A blurry 128x128 stand-in for a projection frame: a sky, a sun and a hill. */
+    private fun projection(): androidx.compose.ui.graphics.ImageBitmap {
+        val b = android.graphics.Bitmap.createBitmap(128, 128, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.shader = android.graphics.LinearGradient(0f, 0f, 0f, 128f, 0xFF3A6EA5.toInt(), 0xFFE8A87C.toInt(), android.graphics.Shader.TileMode.CLAMP)
+        c.drawRect(0f, 0f, 128f, 128f, p)
+        p.shader = null
+        p.color = 0xFFFFE08A.toInt()
+        c.drawCircle(84f, 46f, 16f, p)
+        p.color = 0xFF2E5E3A.toInt()
+        c.drawOval(-40f, 86f, 170f, 190f, p)
+        return b.asImageBitmap()
+    }
+}
+
+/** ⭐ The Output page's slot: a result, the run log, or the picture forming (never its 128x128 size as the render's). */
+class OutputSlotTest {
+    @Test fun idleShowsTheResult() = org.junit.Assert.assertEquals(OutputSlot.RESULT, outputSlot(running = false, previewLive = false))
+    @Test fun runWithoutAFrameShowsTheLog() = org.junit.Assert.assertEquals(OutputSlot.RUN_LOG, outputSlot(running = true, previewLive = false))
+    @Test fun runWithAFrameShowsItForming() = org.junit.Assert.assertEquals(OutputSlot.FORMING, outputSlot(running = true, previewLive = true))
+    @Test fun aLeftoverFrameAfterTheRunIsAResult() = org.junit.Assert.assertEquals(OutputSlot.RESULT, outputSlot(running = false, previewLive = true))
+    @Test fun liveIdsAreTold() {
+        org.junit.Assert.assertTrue(isLiveFrame("${LIVE_FRAME_PREFIX}n2_123"))
+        org.junit.Assert.assertFalse(isLiveFrame("img_42"))
+        org.junit.Assert.assertFalse(isLiveFrame(null))
     }
 }

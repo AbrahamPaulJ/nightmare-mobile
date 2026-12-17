@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -76,6 +77,11 @@ fun RunFrame(
     modifier: Modifier = Modifier,
     /** ⭐ A tap opens the whole log — Chat's; the Default view's frame does nothing on a tap. */
     fullLogOnTap: Boolean = true,
+    /**
+     * ⭐ The sampler's picture forming ([OutputSlot.FORMING]): it fills the frame, scaled up from the engine's small
+     * projection, and the run shrinks to a slim line under it. It was drawn nowhere: the frame covered it (1.6.404).
+     */
+    forming: androidx.compose.ui.graphics.ImageBitmap? = null,
 ) {
     var full by remember { mutableStateOf(false) }
     val a = aspect.takeIf { it.isFinite() && it > 0f }?.coerceIn(0.3f, 3f) ?: 1f
@@ -122,7 +128,14 @@ fun RunFrame(
         ) {
             // ⭐ The run bar's own number ([RunLogState.fraction], item 88), so the ring and the bar agree.
             val frac = if (log.running) log.fraction(rememberRunElapsed(log)) else null
-            Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).padding(12.dp)) {
+            if (forming != null) {
+                androidx.compose.foundation.Image(
+                    forming, contentDescription = stringResource(R.string.run_forming_cd),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                FormingLine(log, frac, now, Modifier.align(Alignment.BottomCenter))
+            } else Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).graphicsLayer { alpha = pulse?.value ?: 1f }.clip(CircleShape).background(MaterialTheme.colorScheme.primary))
                     Spacer(Modifier.width(8.dp))
@@ -192,6 +205,59 @@ fun RunFrame(
             },
         )
     }
+}
+
+/** ⭐ The slim run line under a picture forming: the node at work, the step, the clock, and a thin bar. */
+@Composable
+private fun FormingLine(log: RunLogState, frac: Float?, now: Long, modifier: Modifier) {
+    Column(modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.55f))) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            Text(
+                listOfNotNull(log.now, log.stepLabel).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) },
+                style = MeasureTextStyle, fontSize = 13.sp, color = Color.White,
+                maxLines = 1, modifier = Modifier.weight(1f),
+            )
+            if (log.running && log.startedAtMs > 0L) {
+                Text(formatMs(now - log.startedAtMs), style = MeasureTextStyle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
+            }
+        }
+        val bar = Modifier.fillMaxWidth().height(3.dp)
+        if (frac != null) {
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { frac }, modifier = bar,
+                color = MaterialTheme.colorScheme.primary, trackColor = Color.White.copy(alpha = 0.2f),
+                drawStopIndicator = {},
+            )
+        } else {
+            androidx.compose.material3.LinearProgressIndicator(
+                bar, color = MaterialTheme.colorScheme.primary, trackColor = Color.White.copy(alpha = 0.2f),
+            )
+        }
+    }
+}
+
+/** ⭐ The id prefix of a picture forming (`HarnessViewModel.showLivePreview`), so a page can tell it from a result. */
+internal const val LIVE_FRAME_PREFIX = "live_"
+
+internal fun isLiveFrame(id: String?): Boolean = id?.startsWith(LIVE_FRAME_PREFIX) == true
+
+/** ⭐ What the Output page's picture slot draws. */
+internal enum class OutputSlot {
+    /** The result, with its size and seed under it. */
+    RESULT,
+    /** The run frame with its log: nothing to show of the picture yet. */
+    RUN_LOG,
+    /** The picture forming, under a slim run line; no size (it is the projection's, not the render's). */
+    FORMING,
+}
+
+internal fun outputSlot(running: Boolean, previewLive: Boolean): OutputSlot = when {
+    !running -> OutputSlot.RESULT
+    previewLive -> OutputSlot.FORMING
+    else -> OutputSlot.RUN_LOG
 }
 
 /**

@@ -73,6 +73,7 @@
     <string name="in_use">Используется</string>
     <string name="rename_node">Имя узла</string>
     <string name="run_starting">запуск…</string>
+    <string name="run_forming_cd">Изображение формируется</string>
     <string name="run_preparing">подготовка</string>
     <string name="cancel_run">Отмена</string>
     <string name="stop_run_title">Остановить запуск?</string>

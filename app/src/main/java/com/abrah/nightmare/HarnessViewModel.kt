@@ -10355,7 +10355,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (!liveRunActive) return@launch
             val targets = outputsFedBy(canvas.workflow.graph, nodeId)
             if (targets.isEmpty()) return@launch
-            val id = ops.images.put(bmp, id = "live_${nodeId}_${System.nanoTime()}")
+            val id = ops.images.put(bmp, id = "${com.abrah.nightmare.canvas.LIVE_FRAME_PREFIX}${nodeId}_${System.nanoTime()}")
             val entry = id to (bmp.width.toFloat() / bmp.height.coerceAtLeast(1))
             for (o in targets) if (o !in prior) prior[o] = canvas.previews[o]
             canvas = canvas.copy(previews = canvas.previews + targets.associateWith { entry })

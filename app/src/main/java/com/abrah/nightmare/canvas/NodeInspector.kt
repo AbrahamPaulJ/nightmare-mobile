@@ -559,6 +559,7 @@ fun NodeInspector(
             installedModels = installedModels,
             onSetModel = onSetModel,
             preview = shownId?.let(imageFor),
+            previewLive = isLiveFrame(shownId),
             onViewFullscreen = { shownId?.let(onViewFullscreen) },
             // ⭐ Upscale's BEFORE half — see [beforeId] above.
             beforeImage = beforeId?.let(imageFor),
@@ -1011,6 +1012,8 @@ internal fun NodeInspectorBody(
     onSetModel: (String, String) -> Unit = { _, _ -> },
     /** The picture this node is showing, if any. */
     preview: ImageBitmap? = null,
+    /** ⭐ [preview] is a sampler's picture forming ([isLiveFrame]), not a result. */
+    previewLive: Boolean = false,
     onViewFullscreen: () -> Unit = {},
     /**
      * ⭐ What a before/after node RECEIVED (`image.upscale` only) — drawn
@@ -2383,7 +2386,7 @@ internal fun NodeInspectorBody(
         NodeResultPreview(
             node = node, preview = preview, cropSource = cropSource, maskSource = maskSource,
             beforeImage = beforeImage, clip = clip, hasClip = hasClip, upscaledFocus = upscaledFocus,
-            runFrame = runFrame, runFrameAspect = runFrameAspect, faceNode = faceNode, drivingVideo = drivingVideo,
+            runFrame = runFrame, runFrameAspect = runFrameAspect, previewLive = previewLive, faceNode = faceNode, drivingVideo = drivingVideo,
             onViewFullscreen = onViewFullscreen, onEditFace = { faceEditing = true },
             onSaveImage = onSaveImage, onShareImage = onShareImage, onSendImage = onSendImage,
             onStarImage = onStarImage, favourite = favourite, keepDisabledReason = keepDisabledReason,
@@ -2411,7 +2414,11 @@ internal fun NodeInspectorBody(
         // screen by hand is how you get a different picture and no idea why.
         // ⚠⚠ On the OUTPUT node only — the one place a result is shown
         // (§5.7). An inpaint node carried it too (the user, 2026-09-17).
-        preview?.takeIf { cropSource == null && maskSource == null }?.let { sizeAndSeed(it) }
+        // ⚠ Only under a RESULT ([outputSlot]): during a run the picture forming is the 128x128 projection, and its
+        // size read as the render's (the user, 1.6.404 walkthrough).
+        if (node.type != "core.output" || outputSlot(runFrame != null, previewLive) == OutputSlot.RESULT) {
+            preview?.takeIf { cropSource == null && maskSource == null }?.let { sizeAndSeed(it) }
+        }
 
         // ⭐ The popup for whichever knob's BAT icon was tapped.
         // ⭐ The LoRA picker, opened from the knob's own row below.

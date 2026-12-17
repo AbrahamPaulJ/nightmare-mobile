@@ -52,6 +52,8 @@ internal fun NodeResultPreview(
     upscaledFocus: BringIntoViewRequester,
     runFrame: RunLogState?,
     runFrameAspect: Float,
+    /** ⭐ [preview] is the picture forming ([isLiveFrame]): drawn inside the run frame. */
+    previewLive: Boolean = false,
     faceNode: Boolean,
     drivingVideo: String?,
     onViewFullscreen: () -> Unit,
@@ -75,11 +77,13 @@ internal fun NodeResultPreview(
 ) {
     // ⭐⭐ While a Default view run goes, the output page shows the run where its picture will
     // be — the frame at the render's shape, log inside, no popup ([RunFrame], 2026-10-10).
+    // ⭐ With a frame of the picture forming, the frame shows IT under a slim progress line ([OutputSlot.FORMING]).
     if (runFrame != null && node.type == "core.output") {
         RunFrame(
             runFrame, runFrameAspect,
             Modifier.fillMaxWidth().heightIn(max = pictureCap()),
             fullLogOnTap = false,
+            forming = preview?.takeIf { outputSlot(true, previewLive) == OutputSlot.FORMING },
         )
     } else preview?.takeIf { cropSource == null && maskSource == null }?.let { still ->
         // ⭐ Only labelled when there is a "Received" picture above it to
