@@ -1,0 +1,66 @@
+diff --git a/src/model/diffusion/moss_image.hpp b/src/model/diffusion/moss_image.hpp
+index 9c8c78f..73fa841 100644
+--- a/src/model/diffusion/moss_image.hpp
++++ b/src/model/diffusion/moss_image.hpp
+@@ -65,6 +65,43 @@ namespace MOSSImage {
+         return ggml_mul(c, a, b);
+     }
+ 
++    // nightmare (dit/118): the same activation as ONE op (GGML_GLU_OP_SITU) where the runner's backend runs it
++    // (ggml-hexagon's HVX kernel, the CPU). The composed form above was eleven ops on f32 [8192 x tokens] on the NPU
++    // (two CONTs for the up/gate split, four SCALEs, two TANHs, a SIGMOID, two MULs): 2.9 s of a 15.1 s step at
++    // 1024^2 on the S25. A backend without it (OpenCL, Vulkan, the v85 skel) keeps the composed ops.
++    // NM_SITU_FUSED=0 forces the composed ops, for an A/B.
++    inline bool situ_fused_ok(GGMLRunnerContext* ctx, ggml_tensor* fused) {
++        static const bool off = [] {
++            const char* e = getenv("NM_SITU_FUSED");
++            return e != nullptr && atoi(e) == 0;
++        }();
++        return !off && ctx->backend != nullptr && ggml_backend_supports_op(ctx->backend, fused);
++    }
++
++    // up_gate: one projection's output, the value half first and the gate half second.
++    inline ggml_tensor* situ_halves(GGMLRunnerContext* ctx, ggml_tensor* up_gate, int64_t ffn_dim) {
++        auto c = ctx->ggml_ctx;
++        if (ggml_is_contiguous_1(up_gate) && up_gate->ne[0] == 2 * ffn_dim) {
++            auto fused = ggml_situ(c, up_gate, true, 4.f, 25.f);
++            if (situ_fused_ok(ctx, fused)) {
++                return fused;
++            }
++        }
++        return situ(c, ggml_ext_slice(c, up_gate, 0, 0, ffn_dim), ggml_ext_slice(c, up_gate, 0, ffn_dim, 2 * ffn_dim));
++    }
++
++    inline ggml_tensor* situ_pair(GGMLRunnerContext* ctx, ggml_tensor* hidden, ggml_tensor* gate) {
++        auto c = ctx->ggml_ctx;
++        if (ggml_is_contiguous_1(hidden) && ggml_is_contiguous_1(gate) && ggml_are_same_shape(hidden, gate) &&
++            hidden->type == gate->type) {
++            auto fused = ggml_situ_split(c, gate, hidden, 4.f, 25.f);
++            if (situ_fused_ok(ctx, fused)) {
++                return fused;
++            }
++        }
++        return situ(c, hidden, gate);
++    }
++
+     // nightmare (dit/035): Q/K norm and rope as ONE fused op (the HTP's qknorm_rope), as dit/029 did for Ideogram 4.
+     // The composed Rope::apply_rope (split-half: rope_interleaved = false) was ~13 of 18.7 s a step at 512x512 on the
+     // S25 (a REPEAT per q and k in each of 42 blocks at ~54 ms, a scalar copy loop, then MUL, ADD and CONT). The fused
+@@ -157,7 +194,7 @@ namespace MOSSImage {
+             y      = linear("proj", y);
+             x      = ggml_add(c, x, y);
+             y      = norm("norm2", x);
+-            y      = situ(c, linear("ffn_up", y), linear("ffn_gate", y));
++            y      = situ_pair(ctx, linear("ffn_up", y), linear("ffn_gate", y));
+             y      = linear("ffn_down", y);
+             return ggml_add(c, x, y);
+         }
+@@ -211,7 +248,7 @@ namespace MOSSImage {
+             y            = norm("norm2", x);
+             y            = ggml_add(c, ggml_add(c, y, ggml_mul(c, y, part(4))), part(3));
+             auto up_gate = linear("proj.ffn_up_gate", y);
+-            y            = situ(c, ggml_ext_slice(c, up_gate, 0, 0, config.ffn_dim), ggml_ext_slice(c, up_gate, 0, config.ffn_dim, 2 * config.ffn_dim));
++            y            = situ_halves(ctx, up_gate, config.ffn_dim);
+             y            = linear("proj.ffn_down", y);
+             y            = ggml_mul(c, y, part(5));
+             return ggml_add(c, x, y);

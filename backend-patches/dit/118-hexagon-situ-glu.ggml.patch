@@ -1,0 +1,346 @@
+diff --git a/include/ggml.h b/include/ggml.h
+index 6b62408..e3dd01e 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -650,6 +650,7 @@ extern "C" {
+         GGML_GLU_OP_GEGLU_ERF,
+         GGML_GLU_OP_GEGLU_QUICK,
+         GGML_GLU_OP_SWIGLU_CLAMP,
++        GGML_GLU_OP_SITU,         // nightmare (dit/118): MOSS-Image's activation, see ggml_situ
+ 
+         GGML_GLU_OP_COUNT,
+     };
+@@ -1396,6 +1397,24 @@ extern "C" {
+             struct ggml_tensor  * b,
+             float                 limit);
+ 
++    // nightmare (dit/118): out = gate_cap*tanh(g/gate_cap) * sigmoid(g) * value_cap*tanh(v/value_cap),
++    // MOSS-Image's FFN activation as ONE op (gate_cap 4, value_cap 25). g is the activated half: a's first
++    // half (second when swapped), or a itself with b as v in the split form.
++    GGML_API struct ggml_tensor * ggml_situ(
++            struct ggml_context * ctx,
++            struct ggml_tensor  * a,
++            bool                  swapped,
++            float                 gate_cap,
++            float                 value_cap);
++
++    GGML_API struct ggml_tensor * ggml_situ_split(
++            struct ggml_context * ctx,
++            struct ggml_tensor  * a,
++            struct ggml_tensor  * b,
++            float                 gate_cap,
++            float                 value_cap);
++
++
+     // normalize along rows
+     GGML_API struct ggml_tensor * ggml_norm(
+             struct ggml_context * ctx,
+diff --git a/src/ggml-cpu/ggml-cpu.c b/src/ggml-cpu/ggml-cpu.c
+index ba0c486..8ec0f65 100644
+--- a/src/ggml-cpu/ggml-cpu.c
++++ b/src/ggml-cpu/ggml-cpu.c
+@@ -2353,6 +2353,7 @@ static int ggml_get_n_tasks(struct ggml_tensor * node, int n_threads) {
+                 case GGML_GLU_OP_GEGLU_ERF:
+                 case GGML_GLU_OP_GEGLU_QUICK:
+                 case GGML_GLU_OP_SWIGLU_CLAMP:
++                case GGML_GLU_OP_SITU:
+                     {
+                         n_tasks = n_threads;
+                     } break;
+diff --git a/src/ggml-cpu/ops.cpp b/src/ggml-cpu/ops.cpp
+index e01273b..8fce3e6 100644
+--- a/src/ggml-cpu/ops.cpp
++++ b/src/ggml-cpu/ops.cpp
+@@ -3536,6 +3536,72 @@ static void ggml_compute_forward_swiglu_clamp(const ggml_compute_params * params
+     }
+ }
+ 
++// ggml_compute_forward_situ (nightmare dit/118): the reference for the fused HTP kernel.
++// out = gc*tanh(g/gc) * sigmoid(g) * vc*tanh(v/vc), exactly the composed graph MOSS-Image used before
++// (scale, tanh, scale, sigmoid, mul; scale, tanh, scale; mul).
++
++static void ggml_compute_forward_situ_f32(const ggml_compute_params * params, ggml_tensor * dst) {
++    const ggml_tensor * src0   = dst->src[0];
++    const ggml_tensor * src1   = dst->src[1];
++    char *              src0_d = (char *) src0->data;
++    char *              src1_d = (char *) (src1 ? src1->data : src0->data);
++    const size_t        src0_o = src0->nb[1];
++    const size_t        src1_o = src1 ? src1->nb[1] : src0->nb[1];
++
++    GGML_ASSERT(ggml_is_contiguous_1(src0));
++    GGML_ASSERT(ggml_is_contiguous_1(dst));
++
++    if (src1) {
++        GGML_ASSERT(ggml_is_contiguous_1(src1));
++        GGML_ASSERT(src0->type == src1->type);
++    }
++
++    const int ith = params->ith;
++    const int nth = params->nth;
++
++    const int nc = src1 ? src0->ne[0] : src0->ne[0] / 2;
++    const int nr = ggml_nrows(src0);
++
++    GGML_ASSERT(dst->ne[0] == nc);
++    GGML_ASSERT(ggml_nrows(dst) == nr);
++
++    const int32_t swapped   = ggml_get_op_params_i32(dst, 1);
++    const float   gate_cap  = ggml_get_op_params_f32(dst, 2);
++    const float   value_cap = ggml_get_op_params_f32(dst, 3);
++
++    const int dr  = (nr + nth - 1) / nth;
++    const int ir0 = dr * ith;
++    const int ir1 = MIN(ir0 + dr, nr);
++
++    for (int i1 = ir0; i1 < ir1; i1++) {
++        float * src0_p = (float *) (src0_d + i1 * src0_o);
++        float * src1_p = (float *) (src1_d + i1 * src1_o);
++        float * dst_p  = (float *) ((char *) dst->data + i1 * (dst->nb[1]));
++
++        if (!src1) {
++            src0_p += swapped ? nc : 0;
++            src1_p += swapped ? 0 : nc;
++        }
++
++        for (int k = 0; k < nc; k++) {
++            const float g = src0_p[k];
++            const float v = src1_p[k];
++            const float a = gate_cap * tanhf(g * (1.f / gate_cap)) * (1.f / (1.f + expf(-g)));
++            dst_p[k]      = a * (value_cap * tanhf(v * (1.f / value_cap)));
++        }
++    }
++}
++
++static void ggml_compute_forward_situ(const ggml_compute_params * params, ggml_tensor * dst) {
++    switch (dst->src[0]->type) {
++        case GGML_TYPE_F32:
++            ggml_compute_forward_situ_f32(params, dst);
++            break;
++        default:
++            GGML_ABORT("fatal error");
++    }
++}
++
+ // ggml_compute_forward_geglu_erf
+ 
+ static void ggml_compute_forward_geglu_erf_f32(
+@@ -10274,6 +10340,10 @@ void ggml_compute_forward_glu(
+             {
+                 ggml_compute_forward_swiglu_clamp(params, dst);
+             } break;
++        case GGML_GLU_OP_SITU:
++            {
++                ggml_compute_forward_situ(params, dst);
++            } break;
+         default:
+             {
+                 GGML_ABORT("fatal error");
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 46a9903..b9b833f 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -6475,6 +6475,7 @@ static htp_op_code op_remap_to_htp(const ggml_tensor * t) {
+                 case GGML_GLU_OP_SWIGLU_OAI: return HTP_OP_GLU_SWIGLU_OAI;
+                 case GGML_GLU_OP_SWIGLU_CLAMP: return HTP_OP_GLU_SWIGLU_CLAMP;
+                 case GGML_GLU_OP_GEGLU:      return HTP_OP_GLU_GEGLU;
++                case GGML_GLU_OP_SITU:       return HTP_OP_GLU_SITU;
+                 default: break;
+             }
+             break;
+@@ -7715,6 +7716,10 @@ static bool ggml_backend_hexagon_device_supports_op(ggml_backend_dev_t dev, cons
+                 case GGML_GLU_OP_GEGLU:
+                     supp = ggml_hexagon_supported_activations(sess, op);
+                     break;
++                case GGML_GLU_OP_SITU:
++                    // nightmare (dit/118): only the skels built with the kernel (v69-v81); the v85 skel predates it.
++                    supp = opt_arch <= 81 && ggml_hexagon_supported_activations(sess, op);
++                    break;
+                 default:
+                     supp = false;
+                     break;
+diff --git a/src/ggml-hexagon/htp/act-ops.c b/src/ggml-hexagon/htp/act-ops.c
+index 5fff372..eb0130e 100644
+--- a/src/ggml-hexagon/htp/act-ops.c
++++ b/src/ggml-hexagon/htp/act-ops.c
+@@ -329,6 +329,77 @@ static void geglu_f32(const float * restrict src0,
+     }
+ }
+ 
++// nightmare (dit/118): MOSS-Image's activation as one pass, situ(g, v) = gc*tanh(g/gc) * sigmoid(g) * vc*tanh(v/vc).
++// The composed graph streamed eleven f32 [8192 x tokens] tensors through DDR (two CONTs for the gate/up split, four
++// SCALEs, two TANHs, a SIGMOID, two MULs: 2.9 s of a 15.1 s step at 1024^2 on the S25); this reads the fused up+gate
++// output once and writes the product once. tanh is taken as the unary TANH takes it, 2*sigmoid(2x) - 1, so
++// gc*tanh(g/gc) = 2gc*sigmoid(2g/gc) - gc, with the same guarded two-iteration sigmoid.
++static inline void hvx_situ_f32_aa(uint8_t * restrict dst, const uint8_t * restrict src0, const uint8_t * restrict src1,
++                                   uint32_t n, float gate_cap, float value_cap) {
++    assert((unsigned long) dst  % 128 == 0);
++    assert((unsigned long) src0 % 128 == 0);
++    assert((unsigned long) src1 % 128 == 0);
++
++    HVX_Vector * restrict vdst        = (HVX_Vector *) dst;
++    const HVX_Vector * restrict vsrc0 = (const HVX_Vector *) src0;
++    const HVX_Vector * restrict vsrc1 = (const HVX_Vector *) src1;
++
++    const uint32_t epv  = 128 / sizeof(float);
++    const uint32_t nvec = n / epv;
++    const uint32_t nloe = n % epv;
++
++    const HVX_Vector one     = hvx_vec_splat_f32(1.0f);
++    const HVX_Vector max_exp = hvx_vec_splat_f32(87.0f);
++    const HVX_Vector min_exp = hvx_vec_splat_f32(-87.0f);
++    const HVX_Vector g_in    = hvx_vec_splat_f32(2.0f / gate_cap);
++    const HVX_Vector g_out   = hvx_vec_splat_f32(2.0f * gate_cap);
++    const HVX_Vector g_off   = hvx_vec_splat_f32(gate_cap);
++    const HVX_Vector v_in    = hvx_vec_splat_f32(2.0f / value_cap);
++    const HVX_Vector v_out   = hvx_vec_splat_f32(2.0f * value_cap);
++    const HVX_Vector v_off   = hvx_vec_splat_f32(value_cap);
++
++#define NM_SITU_VEC(g, v)                                                                                            \
++    ({                                                                                                               \
++        HVX_Vector sg  = hvx_vec_fast_sigmoid_f32_guard((g), one, max_exp, min_exp);                                \
++        HVX_Vector tg  = hvx_vec_fast_sigmoid_f32_guard(hvx_vec_mul_f32_f32((g), g_in), one, max_exp, min_exp);      \
++        HVX_Vector tv  = hvx_vec_fast_sigmoid_f32_guard(hvx_vec_mul_f32_f32((v), v_in), one, max_exp, min_exp);      \
++        HVX_Vector a   = hvx_vec_sub_f32_f32(hvx_vec_mul_f32_f32(tg, g_out), g_off);                                 \
++        HVX_Vector b   = hvx_vec_sub_f32_f32(hvx_vec_mul_f32_f32(tv, v_out), v_off);                                 \
++        hvx_vec_mul_f32_f32(hvx_vec_mul_f32_f32(a, sg), b);                                                          \
++    })
++
++    uint32_t i = 0;
++
++    _Pragma("unroll(2)")
++    for (; i < nvec; i++) {
++        vdst[i] = NM_SITU_VEC(vsrc0[i], vsrc1[i]);
++    }
++
++    if (nloe) {
++        HVX_Vector res = NM_SITU_VEC(vsrc0[i], vsrc1[i]);
++        hvx_vec_store_a((void *) &vdst[i], nloe * sizeof(float), res);
++    }
++#undef NM_SITU_VEC
++}
++
++static void situ_f32(const float * restrict src0,
++                     const float * restrict src1,
++                     float * restrict dst,
++                     const uint32_t num_rows,
++                     const struct htp_act_context * actx) {
++    htp_glu_op_preamble;
++    const float gate_cap  = ((const float *) (actx->octx->op_params))[2];
++    const float value_cap = ((const float *) (actx->octx->op_params))[3];
++
++    for (uint32_t ib = 0; ib < num_rows; ib++) {
++        const uint8_t * restrict src0_ptr = (const uint8_t *) src0 + (ib * src0_row_size_aligned);
++        const uint8_t * restrict src1_ptr = (const uint8_t *) src1 + (ib * src1_row_size_aligned);
++        uint8_t * restrict dst_ptr        = (uint8_t *) dst + (ib * dst_row_size_aligned);
++
++        hvx_situ_f32_aa(dst_ptr, src0_ptr, src1_ptr, nc, gate_cap, value_cap);
++    }
++}
++
+ #define DEFINE_GLU_PER_THREAD(NAME, OP_STR, CORE_EXPR)                                                                   \
+     static void glu_##NAME##_f32_per_thread(unsigned int nth, unsigned int ith, void * data) {                           \
+         struct htp_act_context * actx = (struct htp_act_context *) data;                                                 \
+@@ -433,6 +504,7 @@ DEFINE_GLU_PER_THREAD(swiglu, "swiglu-f32", swiglu_f32(src0_spad, src1_spad, dst
+ DEFINE_GLU_PER_THREAD(swiglu_oai, "swiglu-oai-f32", swiglu_oai_f32(src0_spad, src1_spad, dst_spad, block_size, actx))
+ DEFINE_GLU_PER_THREAD(swiglu_clamp, "swiglu-clamp-f32", swiglu_clamp_f32(src0_spad, src1_spad, dst_spad, block_size, actx))
+ DEFINE_GLU_PER_THREAD(geglu, "geglu-f32", geglu_f32(src0_spad, src1_spad, dst_spad, block_size, actx))
++DEFINE_GLU_PER_THREAD(situ, "situ-f32", situ_f32(src0_spad, src1_spad, dst_spad, block_size, actx))
+ 
+ static int execute_op_activations_f32(struct htp_ops_context * octx) {
+     const struct htp_tensor * src0 = octx->src[0];
+@@ -467,6 +539,10 @@ static int execute_op_activations_f32(struct htp_ops_context * octx) {
+             act_op_func = (worker_callback_t)glu_geglu_f32_per_thread;
+             op_type     = "geglu-f32";
+             break;
++        case HTP_OP_GLU_SITU:
++            act_op_func = (worker_callback_t) glu_situ_f32_per_thread;
++            op_type     = "situ-f32";
++            break;
+         default:
+             FARF(ERROR, "Unsupported activations Op %u\n", octx->op);
+             return HTP_STATUS_NO_SUPPORT;
+@@ -570,7 +646,8 @@ static int execute_op_activations_f32(struct htp_ops_context * octx) {
+     const uint8_t * data_src0 = (const uint8_t *) src0->data;
+     const uint8_t * data_src1 = src1 ? (const uint8_t *) src1->data : NULL;
+ 
+-    if (!src1 && (octx->op == HTP_OP_GLU_SWIGLU || octx->op == HTP_OP_GLU_SWIGLU_OAI || octx->op == HTP_OP_GLU_SWIGLU_CLAMP || octx->op == HTP_OP_GLU_GEGLU)) {
++    if (!src1 && (octx->op == HTP_OP_GLU_SWIGLU || octx->op == HTP_OP_GLU_SWIGLU_OAI || octx->op == HTP_OP_GLU_SWIGLU_CLAMP || octx->op == HTP_OP_GLU_GEGLU ||
++                  octx->op == HTP_OP_GLU_SITU)) {
+          const int32_t swapped = octx->op_params[1];
+          data_src1 = data_src0;
+          actx.src1_row_size = actx.src0_row_size;
+diff --git a/src/ggml-hexagon/htp/htp-ops.h b/src/ggml-hexagon/htp/htp-ops.h
+index 0f297e1..e3a4a54 100644
+--- a/src/ggml-hexagon/htp/htp-ops.h
++++ b/src/ggml-hexagon/htp/htp-ops.h
+@@ -117,6 +117,7 @@ enum htp_op_code {
+     HTP_OP_RMS_NORM_MUL_SILU,
+     HTP_OP_MODULATE,
+     HTP_OP_GATED_RESIDUAL,
++    HTP_OP_GLU_SITU,  // nightmare dit/118; appended, so an older skel's numbering is unchanged
+ 
+     HTP_OP_INVALID
+ };
+diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
+index 2865d1f..1ddab5e 100644
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -847,6 +847,7 @@ static int execute_op(struct htp_ops_context * octx) {
+         case HTP_OP_GLU_SWIGLU_OAI:
+         case HTP_OP_GLU_SWIGLU_CLAMP:
+         case HTP_OP_GLU_GEGLU:
++        case HTP_OP_GLU_SITU:
+             return op_activations(octx);
+ 
+         case HTP_OP_SOFTMAX:
+diff --git a/src/ggml.c b/src/ggml.c
+index 89574fb..dbc3947 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -1282,9 +1282,10 @@ static const char * GGML_GLU_OP_NAME[GGML_GLU_OP_COUNT] = {
+     "GEGLU_ERF",
+     "GEGLU_QUICK",
+     "SWIGLU_CLAMP",
++    "SITU",
+ };
+ 
+-static_assert(GGML_GLU_OP_COUNT == 7, "GGML_GLU_OP_COUNT != 7");
++static_assert(GGML_GLU_OP_COUNT == 8, "GGML_GLU_OP_COUNT != 8");
+ 
+ static_assert(sizeof(struct ggml_object)%GGML_MEM_ALIGN == 0, "ggml_object size must be a multiple of GGML_MEM_ALIGN");
+ static_assert(sizeof(struct ggml_tensor)%GGML_MEM_ALIGN == 0, "ggml_tensor size must be a multiple of GGML_MEM_ALIGN");
+@@ -3158,6 +3159,34 @@ struct ggml_tensor * ggml_swiglu_clamp(
+     return result;
+ }
+ 
++// ggml_situ (nightmare dit/118)
++
++struct ggml_tensor * ggml_situ(
++        struct ggml_context * ctx,
++        struct ggml_tensor  * a,
++        bool                  swapped,
++        float                 gate_cap,
++        float                 value_cap) {
++    struct ggml_tensor * result = ggml_glu_impl(ctx, a, NULL, GGML_GLU_OP_SITU, swapped);
++    ggml_set_op_params_f32(result, 2, gate_cap);
++    ggml_set_op_params_f32(result, 3, value_cap);
++
++    return result;
++}
++
++struct ggml_tensor * ggml_situ_split(
++        struct ggml_context * ctx,
++        struct ggml_tensor  * a,
++        struct ggml_tensor  * b,
++        float                 gate_cap,
++        float                 value_cap) {
++    struct ggml_tensor * result = ggml_glu_impl(ctx, a, b, GGML_GLU_OP_SITU, false);
++    ggml_set_op_params_f32(result, 2, gate_cap);
++    ggml_set_op_params_f32(result, 3, value_cap);
++
++    return result;
++}
++
+ // ggml_norm
+ 
+ static struct ggml_tensor * ggml_norm_impl(
