@@ -95,6 +95,7 @@ static float f8_value(uint8_t b) {
 }
 
 static int EXACT = 0;
+static int XROW = 0;     // dit/140: rows 10^-3 to 10^3 in size, each judged by itself
 static int I8 = 0;       // dit/136: the base product on the INT8 HMX; 2: with the rotation
 static float GELU(float x) { return EXACT ? 0.5f * x * (1 + tanhf(0.7978845608f * x * (1 + 0.044715f * x * x))) : x / (1 + expf(-1.702f * x)); }
 
@@ -157,7 +158,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     }
     struct htp_tensor * x = tens(HTP_TYPE_F32, K, M, 4, K * 4, (size_t) K * M * 4);
     float * X = (float *) (uintptr_t) x->data;
-    for (int i = 0; i < K * M; i++) X[i] = h2f(f2h(frnd() * (1.0f + i % 3)));
+    for (int i = 0; i < K * M; i++) X[i] = h2f(f2h(frnd() * (1.0f + i % 3))) * (XROW ? powf(10.0f, (float) (i / K % 7) - 3.0f) : 1.0f);
     struct htp_tensor * dst = tens(HTP_TYPE_F32, ND, M, 4, ND * 4, (size_t) ND * M * 4);
     struct htp_tensor * norm = NULL, * theta = NULL;
     if (heads) {
@@ -329,8 +330,10 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
             y[2 * j + 1] = q[j] * t[4 * j + 2] + q[j + HD / 2] * t[4 * j];
         }
      }
-     for (int nd = 0; nd < ND; nd++) { const float d = got[nd] - line[nd]; e2 += d * d; r2 += line[nd] * line[nd];
-        const float od = old[m * ND + nd] - line[nd]; o2 += od * od; n_bits += old[m * ND + nd] != got[nd]; }
+     float w = 1.0f;
+     if (XROW) { float q = 0; for (int nd = 0; nd < ND; nd++) q += line[nd] * line[nd]; w = q > 0 ? 1.0f / sqrtf(q) : 0; }
+     for (int nd = 0; nd < ND; nd++) { const float d = (got[nd] - line[nd]) * w; e2 += d * d; r2 += line[nd] * line[nd] * w * w;
+        const float od = (old[m * ND + nd] - line[nd]) * w; o2 += od * od; n_bits += old[m * ND + nd] != got[nd]; }
     }
     const float rel = sqrtf(e2 / r2);
     const int bad = rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? 0.012f : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0);
@@ -394,6 +397,9 @@ int main(void) {
     if (CASE == 34) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 320, 37, 32, 128, 0, r1, s1, false, false, 6, false);
     if (CASE == 35) { I8 = 1; bad += run(v, vs, HTP_TYPE_MXFP4, 256, 256, 70, 64, 64, 0, r1, s1, false, false, 6, false); }
     if (CASE == 36) { I8 = 2; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
+    // dit/140
+    if (CASE == 37) { I8 = 1; XROW = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, false, false, 0, false); }
+    if (CASE == 38) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 4160, 64, 10, 64, 32, 0, r1, s1, false, false, 0, false); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }

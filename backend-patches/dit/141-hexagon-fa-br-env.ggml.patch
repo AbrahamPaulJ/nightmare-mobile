@@ -1,0 +1,22 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 846874f..91ac72d 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -4295,6 +4295,17 @@ static bool ggml_hexagon_precompute_flash_attn_params(
+         const uint32_t DV_pad = hex_round_up(DV, 64);
+         size_t Br = 0, Bc = 0;
+         int ret = hmx_fa_find_chunk_size(&Br, &Bc, G, DK_pad, DV_pad, neq1, nek1, sess->vtcm_size, sess->n_threads, kparams->is_q_fp32 != 0);
++        // nightmare (dit/141): GGML_HEXAGON_FA_BR=<rows> asks for a batch height, with the widest key block that fits; for timing
++        static const size_t want_br = [] { const char * e = getenv("GGML_HEXAGON_FA_BR"); return e ? (size_t) atoi(e) : (size_t) 0; }();
++        if (ret == 0 && want_br && want_br % 32 == 0 && G == 1 && neq1 >= (int64_t) want_br && nek1 >= 192) {
++            for (size_t bc = hex_align_down(nek1 / 3, 64); bc >= 64; bc -= 64) {
++                if (hmx_fa_compute_vtcm_usage(G, DK_pad, DV_pad, want_br, bc, sess->n_threads, true, kparams->is_q_fp32 != 0) <= sess->vtcm_size) {
++                    Br = want_br;
++                    Bc = bc;
++                    break;
++                }
++            }
++        }
+         if (ret == 0) {
+             kparams->kernel_type = HTP_FA_KERNEL_HMX;
+             kparams->Br = Br;
