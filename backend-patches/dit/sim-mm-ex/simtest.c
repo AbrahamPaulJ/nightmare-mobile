@@ -35,10 +35,7 @@ static bool sim_hmx(struct hmx_queue_desc d) { d.func(d.data); return true; }
 #include "matmul-ops.c"
 #include "qknorm-rope-ops.c"
 
-int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias, uint32_t bias_stride,
-                       const float * act, const uint8_t * weight, int m, int k, int n, int act_stride, int weight_stride,
-                       int weight_type, int dst_stride, int dst_cols, const struct htp_mm_kernel_params * kp, float s,
-                       const float * cs) { return -1; }
+#include "matmul-w8a8.c"  // dit/136
 void HAP_debug_v2(int level, const char * file, int line, const char * format, ...) { printf("FARF %s:%d %s\n", file, line, format); }
 void HAP_debug_runtime(int level, const char * file, int line, const char * format, ...) { printf("FARF %s:%d %s\n", file, line, format); }
 
@@ -85,6 +82,7 @@ static float f8_value(uint8_t b) {
 }
 
 static int EXACT = 0;
+static int I8 = 0;       // dit/136: the base product on the INT8 HMX; 2: with the rotation
 static float GELU(float x) { return EXACT ? 0.5f * x * (1 + tanhf(0.7978845608f * x * (1 + 0.044715f * x * x))) : x / (1 + expf(-1.702f * x)); }
 
 static struct htp_tensor * as_f16(const float * v, int ne0, int ne1) {
@@ -199,13 +197,17 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     const uint32_t ats = htp_mm_get_weight_aligned_tile_size(wtype);
     size_t smc = 0, snc = 0, svt = 0; int sat = 0;
     const bool solved = htp_mm_ex_solve(wtype, K, rtot, N, unit, M, ctx.n_threads, ats, 8u << 20, &smc, &snc, &sat, &svt);  // the host's path too
-    if (!solved) { printf("solve FAILED\n"); return 1; }
-    kp->kernel_type = HTP_MM_KERNEL_HMX_2D; kp->n_hmx = 1; kp->pipeline = 1; kp->m_chunk = mc; kp->n_chunk = nc;
+    size_t imc = 0, inc = 0, ivt = 0;
+    if (!solved || (I8 && !htp_mm_ex_i8_solve(K, rtot, N, unit, M, ctx.n_threads, ats, 8u << 20, &imc, &inc, &ivt))) { printf("solve FAILED\n"); return 1; }
+    if (I8) { smc = imc; snc = inc; }
+    kp->kernel_type = I8 ? HTP_MM_KERNEL_HMX_W8A8_2D : HTP_MM_KERNEL_HMX_2D; kp->n_hmx = 1; kp->pipeline = 1; kp->m_chunk = mc; kp->n_chunk = nc;
+    kp->n_prefetch = I8 == 2 ? HTP_MM_W8A8_FLAG_FWHT : 0;
     kp->n_threads = ctx.n_threads; kp->n_act_threads = 1;
     kp->tile_size = htp_mm_get_weight_tile_size(wtype); kp->aligned_tile_size = ats;
     kp->div_n_act_threads = init_fastdiv_values(1); kp->div_ne00_padded = init_fastdiv_values(K);
     struct htp_mm_ex_vtcm_layout L;
     htp_mm_ex_layout_build(&L, wtype, K, rtot, mc, nc, 1, ats);
+    if (I8) { struct htp_mm_ex_i8_layout J; htp_mm_ex_i8_layout_build(&J, K, rtot, N, mc, nc, ctx.n_threads, ats); L.total_bytes = J.total_bytes; }
     memset(vtcm, 0x5a, vsize);  // stale bytes, as on the phone
     if (L.total_bytes > vsize) { printf("case too big: %u\n", (unsigned) L.total_bytes); return 1; }
     sim_w = sim_r = 0;
@@ -304,9 +306,9 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         const float od = old[m * ND + nd] - line[nd]; o2 += od * od; n_bits += old[m * ND + nd] != got[nd]; }
     }
     const float rel = sqrtf(e2 / r2);
-    const int bad = rc != HTP_STATUS_OK || !(rel < 0.004) || (chain && !(rel < 1.5f * sqrtf(o2 / r2) + 1e-4f)) || (heads && n_bits != 0);
-    printf("simtest %s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ %s\n",
-           wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : wtype == HTP_TYPE_F8_E4M3 ? "fp8" : "f16 ", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
+    const int bad = rc != HTP_STATUS_OK || !(rel < (I8 ? 0.012f : 0.004f)) || (chain && !I8 && !(rel < 1.5f * sqrtf(o2 / r2) + 1e-4f)) || (heads && n_bits != 0);
+    printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ %s\n",
+           wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : wtype == HTP_TYPE_F8_E4M3 ? "fp8" : "f16 ", I8 == 2 ? " int8 rotated" : I8 ? " int8" : "", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
            (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, bad ? "WRONG" : "ok");
     return bad;
 }
@@ -344,6 +346,17 @@ int main(void) {
     if (CASE == 16) { WS = 2; X_SCALE = 1.0f / 128; bad += run(v, vs, HTP_TYPE_F8_E4M3, 1152, 128, 34, 32, 32, 1, r1, s1, true, false, 0, false); }
     if (CASE == 17) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 4, false);
     if (CASE == 18) { EXACT = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 5, false); }
+    // dit/136
+    if (CASE == 19) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, true, false, 0, false); }
+    if (CASE == 20) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 160, 70, 64, 64, 2, r2, s2, true, false, 0, false); }
+    if (CASE == 21) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 70, 128, 64, 1, r1, s1, false, true, 1, false); }
+    if (CASE == 22) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 37, 64, 128, 1, r1, s1, false, false, 2, true); }
+    if (CASE == 23) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 1, r1, s1, false, false, 3, false); }
+    if (CASE == 24) { I8 = 1; EXACT = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 5, false); }
+    if (CASE == 25) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 2304, 64, 34, 64, 32, 1, r1, s1, false, false, 0, false); }
+    if (CASE == 26) { I8 = 1; X_SCALE = 1.0f / 128; WS = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 2, r2, s2, false, true, 0, false); }
+    if (CASE == 27) { I8 = 2; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 0, false); }
+    if (CASE == 28) { I8 = 2; WS = 2; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 192, 70, 64, 64, 2, r2, s2, false, true, 0, false); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }
