@@ -73,6 +73,17 @@ static void plain_product(struct htp_tensor * w, struct htp_tensor * x, struct h
     if (op_matmul_ex(&o) != HTP_STATUS_OK) printf("FARF the plain product failed\n");
 }
 
+// dit/128's inputs for the next case: the input scale, and the weight scale (0 none, 1 one value, 2 one a channel)
+static float X_SCALE = 1.0f;
+static int   WS      = 0;
+static int   F8_LO   = 0x40;  // the fp8 weights' smallest positive byte: 0x40 for a scaled file's range, 0x18 for plain weights
+
+static float f8_value(uint8_t b) {
+    const int e = (b >> 3) & 15, m = b & 7;
+    const float v = e ? ldexpf(1.0f + m / 8.0f, e - 7) : ldexpf(m / 8.0f, -6);
+    return b & 0x80 ? -v : v;
+}
+
 static struct htp_tensor * as_f16(const float * v, int ne0, int ne1) {
     struct htp_tensor * t = tens(HTP_TYPE_F16, ne0, ne1, 2, ne0 * 2, (size_t) ne0 * ne1 * 2);
     for (size_t i = 0; i < (size_t) ne0 * ne1; i++) ((uint16_t *) (uintptr_t) t->data)[i] = f2h(v[i]);
@@ -98,6 +109,32 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
                     tile[(i / 2) * 32 + r] |= (uint8_t) (i & 1 ? q << 4 : q);
                     W[(size_t) (ct * 32 + r) * K + kt * 32 + i] = (q - 8) * (float) d;
                 }
+            }
+        }
+    } else if (wtype == HTP_TYPE_MXFP4) {  // the host's repack: nibbles as q4_0's, then one exponent byte a row
+        static const float kv[16] = { 0, 1, 2, 3, 4, 6, 8, 12, 0, -1, -2, -3, -4, -6, -8, -12 };
+        w = tens(wtype, K, N, 17, K / 32 * 17, (size_t) K * N / 32 * 17);
+        for (int ct = 0; ct < N / 32; ct++) for (int kt = 0; kt < K / 32; kt++) {
+            uint8_t * tile = (uint8_t *) (uintptr_t) w->data + ((size_t) ct * (K / 32) + kt) * 544;
+            for (int r = 0; r < 32; r++) {
+                tile[512 + r] = 121 + r % 4;
+                for (int i = 0; i < 32; i++) {
+                    const int q = (int) ((frnd() + 1.0f) * 7.99f);
+                    tile[(i / 2) * 32 + r] |= (uint8_t) (i & 1 ? q << 4 : q);
+                    W[(size_t) (ct * 32 + r) * K + kt * 32 + i] = ldexpf(kv[q], 121 + r % 4 - 128);
+                }
+            }
+        }
+    } else if (wtype == HTP_TYPE_F8_E4M3) {  // the host's repack: words of 4 inputs, 8 outputs a vector quarter
+        w = tens(wtype, K, N, 1, K, (size_t) K * N);
+        for (int ct = 0; ct < N / 32; ct++) for (int kt = 0; kt < K / 32; kt++) {
+            uint8_t * tile = (uint8_t *) (uintptr_t) w->data + ((size_t) ct * (K / 32) + kt) * 1024;
+            for (int tr = 0; tr < 32; tr++) for (int q = 0; q < 8; q++) for (int j = 0; j < 4; j++) {
+                static const int at[4] = { 0, 2, 1, 3 };
+                const float x01 = (frnd() + 1.0f) * 0.4999f;
+                const uint8_t b = (uint8_t) (F8_LO + (int) (x01 * (0x7e - 0x40))) | (frnd() < 0 ? 0x80 : 0);
+                tile[(tr * 8 + q) * 4 + at[j]] = b;
+                W[(size_t) (ct * 32 + (tr % 4) * 8 + q) * K + kt * 32 + (tr / 4) * 4 + j] = f8_value(b);
             }
         }
     } else {
@@ -130,6 +167,16 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     memset(&o, 0, sizeof(o));
     o.ctx = &ctx; o.op = HTP_OP_MUL_MAT_EX; o.n_threads = ctx.n_threads; o.n_threads_div = ctx.n_threads_div;
     o.src[0] = w; o.src[1] = x; o.src[2] = b; o.dst = dst; o.op_params[0] = n_lora; o.op_params[4] = act; if (norm) { o.src[2] = norm; o.src[9] = theta; const float eps = 1e-6f; memcpy(&o.op_params[5], &eps, 4); }
+    float * wsv = calloc(N, 4);
+    if (X_SCALE != 1.0f || WS) {
+        memcpy(&o.op_params[6], &X_SCALE, 4);
+    }
+    if (WS) {
+        struct htp_tensor * t = tens(HTP_TYPE_F32, WS == 2 ? N : 1, 1, 4, (WS == 2 ? N : 1) * 4, (WS == 2 ? N : 1) * 4);
+        for (int i = 0; i < (WS == 2 ? N : 1); i++) ((float *) (uintptr_t) t->data)[i] = 0.0011f * (1.0f + 0.3f * (i % 7));
+        for (int i = 0; i < N; i++) wsv[i] = ((float *) (uintptr_t) t->data)[WS == 2 ? i : 0];
+        o.src[9] = t;
+    } else for (int i = 0; i < N; i++) wsv[i] = 1.0f;
     float * LD[3] = {0}, * LU[3] = {0}; int rtot = 0;
     for (int l = 0; l < n_lora; l++) {
         const int es = f16_lora ? 2 : 4, ty = f16_lora ? HTP_TYPE_F16 : HTP_TYPE_F32;
@@ -175,6 +222,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
             sim_w = sim_r = 0;
             if (op_matmul_ex(&p) != HTP_STATUS_OK) printf("FARF the product failed\n");
         } else plain_product(w, x, full);
+        for (int i = 0; i < N * M; i++) F[i] *= wsv[i % N];
         for (int l = 0; l < n_lora && !heads; l++) {
             struct htp_tensor * z = tens(HTP_TYPE_F32, R[l], M, 4, R[l] * 4, (size_t) R[l] * M * 4), * lo = tens(HTP_TYPE_F32, N, M, 4, N * 4, (size_t) N * M * 4);
             plain_product(as_f16(LD[l], K, R[l]), x, z);
@@ -221,8 +269,9 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
       float part[2] = {0, 0};
       for (int s = 0; s < P; s++) {
         const int n = s * ND + nd;
-        float ref = b ? ((float *) (uintptr_t) b->data)[n] : 0, lo = 0;
+        float ref = 0, lo = 0;
         for (int k = 0; k < K; k++) ref += W[(size_t) n * K + k] * X[m * K + k];
+        ref = ref * wsv[n] + (b ? ((float *) (uintptr_t) b->data)[n] : 0);
         for (int l = 0; l < n_lora; l++) for (int r = 0; r < R[l]; r++) lo += Z[l][m * R[l] + r] * LU[l][(size_t) n * R[l] + r];
 #ifdef CONTROL
         lo *= 0.9;   // the check must notice a wrong LoRA
@@ -254,7 +303,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     const float rel = sqrtf(e2 / r2);
     const int bad = rc != HTP_STATUS_OK || !(rel < 0.004) || (heads && n_bits != 0);
     printf("simtest %s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ %s\n",
-           wtype == HTP_TYPE_Q4_0 ? "q4_0" : "f16 ", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
+           wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : wtype == HTP_TYPE_F8_E4M3 ? "fp8" : "f16 ", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
            (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, bad ? "WRONG" : "ok");
     return bad;
 }
@@ -285,6 +334,11 @@ int main(void) {
     if (CASE == 9) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 1, r1, s1, false, false, 3, false);
     if (CASE == 10) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 37, 32, 256, 1, r1, s1, false, false, 3, true);
     if (CASE == 11) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 45, 32, 128, 0, r1, s1, false, false, 2, true);
+    if (CASE == 12) bad += run(v, vs, HTP_TYPE_MXFP4, 256, 160, 70, 64, 64, 1, r1, s1, false, false, 0, false);
+    if (CASE == 13) { X_SCALE = 1.0f / 128; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s2, true, false, 0, false); }
+    if (CASE == 14) { F8_LO = 0x18; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 160, 70, 64, 64, 1, r1, s1, true, false, 0, false); }
+    if (CASE == 15) { WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 192, 70, 64, 64, 2, r2, s2, false, true, 0, false); }
+    if (CASE == 16) { WS = 2; X_SCALE = 1.0f / 128; bad += run(v, vs, HTP_TYPE_F8_E4M3, 1152, 128, 34, 32, 32, 1, r1, s1, true, false, 0, false); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }

@@ -1,0 +1,46 @@
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index fed852c..20eff91 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -200,6 +200,18 @@ namespace Anima {
+             if (ctx->weight_adapter) {
+                 w = ctx->weight_adapter->patch_weight(ctx->ggml_ctx, ctx->backend, w, prefix + "weight");
+             }
++            // nightmare (dit/127): the pairs read in place by the kernel, as MOSS's are since dit/119: no interleave copy of q
++            // and k. Same output order. NM_ANIMA_QKR_HALF=0 keeps the copy, as a backend without the mode does.
++            static const bool half_off = [] {
++                const char* e = getenv("NM_ANIMA_QKR_HALF");
++                return e != nullptr && atoi(e) == 0;
++            }();
++            if (!half_off) {
++                ggml_tensor* in_place = ggml_qknorm_rope_half(ctx->ggml_ctx, x, w, theta, eps);
++                if (ggml_backend_supports_op(ctx->backend, in_place)) {
++                    return in_place;
++                }
++            }
+             const int64_t d    = x->ne[0];
+             auto interleave    = [&](ggml_tensor* t, int64_t rows) {
+                 t = ggml_reshape_3d(ctx->ggml_ctx, t, d / 2, 2, rows);                  // [rows, 2, d/2]
+diff --git a/src/model/diffusion/krea2.hpp b/src/model/diffusion/krea2.hpp
+index 3e0b226..fa7f860 100644
+--- a/src/model/diffusion/krea2.hpp
++++ b/src/model/diffusion/krea2.hpp
+@@ -218,9 +218,15 @@ namespace Krea2 {
+             auto up   = std::dynamic_pointer_cast<Linear>(blocks["up"]);
+             auto down = std::dynamic_pointer_cast<Linear>(blocks["down"]);
+ 
+-            auto gated = ggml_silu(ctx->ggml_ctx, gate->forward(ctx, x));
+-            auto up_x  = up->forward(ctx, x);
+-            x          = ggml_mul(ctx->ggml_ctx, gated, up_x);
++            // nightmare (dit/127): silu(gate) * up as the fused op Klein, Z-Image and Fibo use, one pass over the two
++            // [mlp_dim x tokens] tensors. NM_KREA_SWIGLU=0 keeps the separate ops.
++            static const bool split = [] {
++                const char* e = getenv("NM_KREA_SWIGLU");
++                return e != nullptr && atoi(e) == 0;
++            }();
++            auto gate_x = gate->forward(ctx, x);
++            auto up_x   = up->forward(ctx, x);
++            x           = split ? ggml_mul(ctx->ggml_ctx, ggml_silu(ctx->ggml_ctx, gate_x), up_x) : ggml_swiglu_split(ctx->ggml_ctx, gate_x, up_x);
+             return down->forward(ctx, x);
+         }
+     };
