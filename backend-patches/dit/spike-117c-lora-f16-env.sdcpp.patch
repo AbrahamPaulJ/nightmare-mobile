@@ -1,0 +1,17 @@
+diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -71,7 +71,12 @@
+             if (is_unused_tensor(name) || (filter && !filter(name)))
+                 continue;
+             const bool scalar  = source.nelements() == 1 && (ends_with(name, ".alpha") || ends_with(name, ".scale"));
+-            auto* tensor       = ggml_new_tensor(params_ctx, scalar ? GGML_TYPE_F32 : source.type, source.n_dims, source.ne);
++            // nightmare dit/117c (A/B, off unless NM_LORA_F16=1): an f32 LoRA's 2-D weights held as f16, which ggml-hexagon's
++            // HMX matmul converts them to anyway; half the bytes to stage per adapted linear.
++            static const bool nm_lora_f16 = [] { const char* e = getenv("NM_LORA_F16"); return e != nullptr && atoi(e) != 0; }();
++            const ggml_type ty = scalar ? GGML_TYPE_F32
++                                        : (nm_lora_f16 && source.type == GGML_TYPE_F32 && source.n_dims == 2) ? GGML_TYPE_F16 : source.type;
++            auto* tensor       = ggml_new_tensor(params_ctx, ty, source.n_dims, source.ne);
+             lora_tensors[name] = tensor;
+             if (scalar) {
+                 tensor->data  = &scalar_values[tensor];
