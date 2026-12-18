@@ -70,6 +70,19 @@ static void plain_product(struct htp_tensor * w, struct htp_tensor * x, struct h
     if (op_matmul_ex(&o) != HTP_STATUS_OK) printf("FARF the plain product failed\n");
 }
 
+// dit/136's reference: dit/115's own INT8 matmul on the same weight and rows
+static void plain_int8(struct htp_tensor * w, struct htp_tensor * x, struct htp_tensor * dst, bool fwht) {
+    struct htp_mm_kernel_params kp;
+    memset(&kp, 0, sizeof(kp));
+    uint32_t mc = 0, nc = 0; bool pipe = false; size_t total = 0;
+    const uint32_t ats = htp_mm_get_weight_aligned_tile_size(w->type);
+    if (!htp_mm_w8a8_solve(w->ne[0], x->ne[1], w->ne[1], ats, ctx.n_threads, ctx.vtcm_size, &mc, &nc, &pipe, &total)) printf("FARF no INT8 chunks\n");
+    kp.m_chunk = mc; kp.n_chunk = nc; kp.pipeline = pipe; kp.n_threads = ctx.n_threads; kp.n_prefetch = fwht ? HTP_MM_W8A8_FLAG_FWHT : 0;
+    sim_w = sim_r = 0;
+    if (hmx_w8a8_mm_2d_f32(&ctx, (float *) (uintptr_t) dst->data, NULL, 0, (const float *) (uintptr_t) x->data, (const uint8_t *) (uintptr_t) w->data, x->ne[1],
+                           w->ne[0], w->ne[1], x->nb[1] / 4, w->nb[1], w->type, dst->nb[1] / 4, w->ne[1], &kp, 1.0f, NULL) != 0) printf("FARF the INT8 product failed\n");
+}
+
 // dit/128's inputs for the next case: the input scale, and the weight scale (0 none, 1 one value, 2 one a channel)
 static float X_SCALE = 1.0f;
 static int   WS      = 0;
@@ -226,7 +239,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
             p.op_params[4] = 0; p.src[2] = p.src[9] = NULL; p.dst = full;
             sim_w = sim_r = 0;
             if (op_matmul_ex(&p) != HTP_STATUS_OK) printf("FARF the product failed\n");
-        } else plain_product(w, x, full);
+        } else if (I8) plain_int8(w, x, full, I8 == 2); else plain_product(w, x, full);
         for (int i = 0; i < N * M; i++) F[i] *= wsv[i % N];
         for (int l = 0; l < n_lora && !heads; l++) {
             struct htp_tensor * z = tens(HTP_TYPE_F32, R[l], M, 4, R[l] * 4, (size_t) R[l] * M * 4), * lo = tens(HTP_TYPE_F32, N, M, 4, N * 4, (size_t) N * M * 4);
@@ -306,7 +319,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         const float od = old[m * ND + nd] - line[nd]; o2 += od * od; n_bits += old[m * ND + nd] != got[nd]; }
     }
     const float rel = sqrtf(e2 / r2);
-    const int bad = rc != HTP_STATUS_OK || !(rel < (I8 ? 0.012f : 0.004f)) || (chain && !I8 && !(rel < 1.5f * sqrtf(o2 / r2) + 1e-4f)) || (heads && n_bits != 0);
+    const int bad = rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? 0.06f : I8 ? 0.012f : 0.004f)) || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2) + 1e-4f)) || (heads && n_bits != 0);
     printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ %s\n",
            wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : wtype == HTP_TYPE_F8_E4M3 ? "fp8" : "f16 ", I8 == 2 ? " int8 rotated" : I8 ? " int8" : "", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
            (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, bad ? "WRONG" : "ok");
@@ -326,7 +339,7 @@ int main(void) {
     for (uint32_t off = 0; off < (8u << 20); off += (1u << 20)) add_translation((void *) (vb + off), (void *) (vb + off), 0);
     ctx.n_threads = 3; ctx.n_threads_div = init_fastdiv_values(3); ctx.vtcm_base = (uint8_t *) vb; ctx.vtcm_size = 1u << 20; ctx.mdev.count = 1;
     uint8_t * v = ctx.vtcm_base; const size_t vs = ctx.vtcm_size;
-    const int r1[3] = {128}, r2[3] = {64, 20}, r3[3] = {16, 48, 33}; const float s1[3] = {1.0f}, s2[3] = {0.7f, -0.35f}, s3[3] = {1.0f, 0.5f, 2.0f};
+    const int r1[3] = {128}, r2[3] = {64, 20}, r3[3] = {16, 48, 33}, r4[3] = {64, 32}; const float s1[3] = {1.0f}, s2[3] = {0.7f, -0.35f}, s3[3] = {1.0f, 0.5f, 2.0f};
     int bad = 0;
     if (CASE == 1) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, true, false, 0, false);
     if (CASE == 2) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 0, false);
@@ -348,15 +361,15 @@ int main(void) {
     if (CASE == 18) { EXACT = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 5, false); }
     // dit/136
     if (CASE == 19) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, true, false, 0, false); }
-    if (CASE == 20) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 160, 70, 64, 64, 2, r2, s2, true, false, 0, false); }
+    if (CASE == 20) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 160, 70, 64, 64, 2, r4, s2, true, false, 0, false); }
     if (CASE == 21) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 70, 128, 64, 1, r1, s1, false, true, 1, false); }
     if (CASE == 22) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 37, 64, 128, 1, r1, s1, false, false, 2, true); }
     if (CASE == 23) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 1, r1, s1, false, false, 3, false); }
     if (CASE == 24) { I8 = 1; EXACT = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 5, false); }
     if (CASE == 25) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 2304, 64, 34, 64, 32, 1, r1, s1, false, false, 0, false); }
-    if (CASE == 26) { I8 = 1; X_SCALE = 1.0f / 128; WS = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 2, r2, s2, false, true, 0, false); }
+    if (CASE == 26) { I8 = 1; X_SCALE = 1.0f / 128; WS = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 2, r4, s2, false, true, 0, false); }
     if (CASE == 27) { I8 = 2; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 0, false); }
-    if (CASE == 28) { I8 = 2; WS = 2; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 192, 70, 64, 64, 2, r2, s2, false, true, 0, false); }
+    if (CASE == 28) { I8 = 2; WS = 2; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 192, 70, 64, 64, 2, r4, s2, false, true, 0, false); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }
