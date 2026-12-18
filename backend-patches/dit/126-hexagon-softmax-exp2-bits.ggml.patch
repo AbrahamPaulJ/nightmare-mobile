@@ -1,5 +1,5 @@
 diff --git a/src/ggml-hexagon/htp/flash-attn-ops.c b/src/ggml-hexagon/htp/flash-attn-ops.c
-index f2d9dc8..a6e5623 100644
+index f2d9dc8..8463437 100644
 --- a/src/ggml-hexagon/htp/flash-attn-ops.c
 +++ b/src/ggml-hexagon/htp/flash-attn-ops.c
 @@ -1116,10 +1116,24 @@ typedef struct {
@@ -14,9 +14,9 @@ index f2d9dc8..a6e5623 100644
 +    const HVX_Vector xi = Q6_Vh_vcvt_Vhf(Q6_Vhf_vmpy_VhfVhf(x, Q6_Vh_vsplat_R(0x6400)));  // saturates
 +    const HVX_Vector f  = Q6_V_vand_VV(xi, Q6_Vh_vsplat_R(1023));
 +    const HVX_Vector u  = Q6_Vh_vasl_VhR(f, 5);
-+    HVX_Vector g = Q6_Vh_vadd_VhVh(Q6_Vh_vmpy_VhVh_s_rnd_sat(Q6_Vh_vsplat_R(2493), u), Q6_Vh_vsplat_R(7494));
-+    g = Q6_Vh_vadd_VhVh(Q6_Vh_vmpy_VhVh_s_rnd_sat(g, u), Q6_Vh_vsplat_R(-9997));
-+    g = Q6_Vh_vmpy_VhVh_s_rnd_sat(g, f);
++    HVX_Vector g = Q6_Vh_vadd_VhVh(Q6_Vh_vmpy_VhVh_s(Q6_Vh_vsplat_R(2493), u), Q6_Vh_vsplat_R(7494));
++    g = Q6_Vh_vadd_VhVh(Q6_Vh_vmpy_VhVh_s(g, u), Q6_Vh_vsplat_R(-9997));
++    g = Q6_Vh_vmpy_VhVh_s(g, f);
 +    return Q6_Vh_vmax_VhVh(Q6_Vh_vadd_VhVh(Q6_Vh_vadd_VhVh(xi, Q6_Vh_vsplat_R(15360)), g), Q6_V_vzero());
 +}
 +
