@@ -206,7 +206,11 @@ object DitEngine {
     // LoRA is live (108 sets `GGML_HEXAGON_LORA_ACTIVE`), a matmul with input rows over 65,535 bytes takes HVX. Klein 9B
     // with any LoRA stopped the NPU on an 8 Gen 2 at single_blocks' linear2 (GitHub #176); without a LoRA the same op is
     // fine on HMX, and HVX there was 4x slower. CI 48198651471, branch `dit-107-engine`. ABI 111; skels = 106's.
-    // ⭐ Current since 1.6.399: i8hmx115 + `dit/116`: MOSS steps on HexAnima's 8 Gen 1 route reach the progress bar (the NPU
+    // ⭐ Current since 1.6.411: moss116 + `dit/117` (a runtime LoRA's scale on its rank-wide intermediate, none at exactly 1)
+    // + `dit/117b` (ggml-hexagon keeps a small-K matmul and its whole-matrix ADD apart): MOSS's speed LoRA stops paying an
+    // f32 SCALE per adapted linear, same pixels (MOSS 4-step and Anima Turbo md5s unchanged on the S25, `docs/MOSS.md` §3).
+    // CI 50219674833, branch `dit-117-engine`. ABI 111; skels = i8hmx115's.
+    // Before it, since 1.6.399: i8hmx115 + `dit/116`: MOSS steps on HexAnima's 8 Gen 1 route reach the progress bar (the NPU
     // route branch logged a start line the wrapper does not read, so every step went out with total 0; TG-001). Only the
     // env-gated `NM_MOSS_EXTERN` path changes. CI 49908831639, branch `dit-116-engine`. ABI 111; skels = i8hmx115's.
     // Before it, since 1.6.394: the anima113 line + `dit/114` (`NM_DIT_GUIDANCE`, FLUX.1 Fill at 30; published as `guid114`,
@@ -215,7 +219,7 @@ object DitEngine {
     // `dit-115-w8a8`, byte-identical to the S25 A/B kit, where with both unset MOSS and Anima rendered the anima113
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
     private const val NPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-moss116/dit-engine-abi111-moss116.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-lora117/dit-engine-abi111-lora117.zip"
 
     /**
      * ⭐⭐ The GPU variant ([DitGpu]): the same patch line + ggml's OpenCL backend with the Adreno kernels and `dit/067`
@@ -282,13 +286,13 @@ object DitEngine {
 
     /** ⚠ The ARCHIVE's size, measured off the file that was uploaded. */
     val BYTES: Long get() = current().bytes
-    private const val NPU_BYTES = 23_395_905L
-    private const val NPU_SHA256 = "47cfbf5039eee017398de1fe8a881c3cc8469944859cf0b3219efdd09d83d379"
+    private const val NPU_BYTES = 23_395_676L
+    private const val NPU_SHA256 = "f0107b7eb6e2e3d8dd96eef5dd0c90c85917afd716e71787f8e3b58d81fe1340"
 
     /** The unpacked `.so`, checked after extraction. */
     /** ⚠ Public so a test can build an engine fixture without the network. */
     val FILE_BYTES: Long get() = if (v82) GPU_V82_FILE_BYTES else if (gpu) GPU_FILE_BYTES else NPU_FILE_BYTES
-    private const val NPU_FILE_BYTES = 56_380_088L
+    private const val NPU_FILE_BYTES = 56_380_488L
 
     /**
      * ⭐ The GPU variant: CI 41781422175 (branch `gpu-110`), the NPU list + 067 + 080 + 081 + `085`, `opencl=true`.
