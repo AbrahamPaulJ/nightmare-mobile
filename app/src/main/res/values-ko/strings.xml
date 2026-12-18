@@ -1335,6 +1335,7 @@
     <string name="import_is_lora">그 파일은 LoRA이며 모델이 아닙니다. 샘플러의 LoRA나 설정, LoRA에서 추가하세요.</string>
     <string name="import_is_embedding">그 파일은 임베딩이며 모델이 아닙니다. 설정, 임베딩에서 추가하세요.</string>
     <string name="import_needs_converting">%1$s인 것 같습니다. 그것들은 먼저 NPU용으로 변환해야 합니다(npuforge), 그런 다음 만들어지는 zip을 가져오세요.</string>
+    <string name="import_is_chroma">Chroma 체크포인트인 것 같습니다. Nightmare는 아직 실행할 수 없습니다.</string>
     <string name="import_unknown">그 파일이 무엇인지 알 수 없습니다. 앱은 변환된 zip, .safetensors나 .gguf 체크포인트, 또는 업스케일러(.pth, .safetensors, .bin)를 가져옵니다.</string>
     <string name="models_section_anima_dit">DiT 엔진에서: CivitAI의 아무 Anima 파일</string>
     <string name="models_section_anima_qnn">NPU용으로 변환됨 (zip)</string>

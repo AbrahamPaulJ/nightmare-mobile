@@ -1338,6 +1338,7 @@
     <string name="import_is_lora">这个文件是 LoRA，不是模型。请在采样器的 LoRA 中添加，或在设置的 LoRA 中添加。</string>
     <string name="import_is_embedding">这个文件是嵌入（embedding），不是模型。请在设置的嵌入中添加。</string>
     <string name="import_needs_converting">这看起来是%1$s。这类模型需要先为 NPU 转换（npuforge），再导入生成的 zip。</string>
+    <string name="import_is_chroma">这看起来是 Chroma 检查点，Nightmare 目前还无法运行。</string>
     <string name="import_unknown">无法识别这个文件。应用可以导入转换好的 zip、.safetensors 或 .gguf 检查点，或放大模型（.pth、.safetensors 或 .bin）。</string>
     <string name="models_section_anima_dit">在 DiT 引擎上：CivitAI 上的任意 Anima 文件</string>
     <string name="models_section_anima_qnn">为 NPU 转换（zip）</string>

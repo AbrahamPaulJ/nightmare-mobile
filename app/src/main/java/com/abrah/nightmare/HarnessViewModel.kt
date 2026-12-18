@@ -2065,6 +2065,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 CustomModels.ImportKind.Lora -> modelError = text(R.string.import_is_lora)
                 CustomModels.ImportKind.Embedding -> modelError = text(R.string.import_is_embedding)
                 is CustomModels.ImportKind.NeedsConverting -> modelError = text(R.string.import_needs_converting, kind.what)
+                CustomModels.ImportKind.Chroma -> modelError = text(R.string.import_is_chroma)
                 CustomModels.ImportKind.Unknown -> modelError = text(R.string.import_unknown)
             }
         }

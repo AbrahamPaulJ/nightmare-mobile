@@ -1352,6 +1352,7 @@
 <string name="import_is_lora">そのファイルはモデルではなく LoRA です。サンプラーの LoRA から、または設定の LoRA から追加してください。</string>
 <string name="import_is_embedding">そのファイルはモデルではなく埋め込み（Embedding）です。設定の Embeddings から追加してください。</string>
 <string name="import_needs_converting">それは %1$s のようです。これらは先に NPU 用に変換（npuforge）してから、生成された zip をインポートする必要があります。</string>
+<string name="import_is_chroma">これは Chroma のチェックポイントのようです。Nightmare はまだ実行できません。</string>
 <string name="import_unknown">そのファイルが何か判別できませんでした。このアプリは、変換済み zip、.safetensors または .gguf のチェックポイント、アップスケーラー（.pth、.safetensors、.bin）をインポートできます。</string>
 <string name="models_section_anima_dit">DiT エンジン用：CivitAI の任意の Anima ファイル</string>
 <string name="models_section_anima_qnn">NPU 用に変換済み (zip)</string>

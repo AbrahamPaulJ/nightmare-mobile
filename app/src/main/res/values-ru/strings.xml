@@ -1365,6 +1365,7 @@
     <string name="import_is_lora">Это LoRA, а не модель. Добавьте её в LoRA сэмплера или в Настройках, LoRA.</string>
     <string name="import_is_embedding">Это эмбеддинг, а не модель. Добавьте его в Настройках, Эмбеддинги.</string>
     <string name="import_needs_converting">Похоже, это %1$s. Такие модели сначала нужно преобразовать для NPU (npuforge), затем импортировать полученный zip.</string>
+    <string name="import_is_chroma">Похоже, это контрольная точка Chroma. Nightmare пока не может её запускать.</string>
     <string name="import_unknown">Не удалось понять, что это за файл. Приложение импортирует преобразованный zip, чекпоинт .safetensors или .gguf или апскейлер (.pth, .safetensors или .bin).</string>
     <string name="models_section_anima_dit">На движке DiT: любой файл Anima с CivitAI</string>
     <string name="models_section_anima_qnn">Преобразованные для NPU (zip)</string>

@@ -1297,6 +1297,8 @@ object CustomModels {
      * being wrong is cheap. Here it costs a 6 GB import.
      */
     fun ditFamilyOf(header: String): Family? {
+        // ⚠ Chroma carries FLUX.2's four names and read as Klein 4B (GitHub #201): it is no family here ([isChroma]).
+        if (isChroma(header)) return null
         val signatures = mapOf(
             Family.ZIMAGE to listOf("cap_embedder", "noise_refiner.", "context_refiner.", "attention.qkv."),
             Family.FLUX2 to listOf("double_blocks.", "single_blocks.", "img_in.", "txt_in."),
@@ -1344,6 +1346,17 @@ object CustomModels {
         Family.QWEN21 to setOf(Family.FLUX2),
         Family.FIBO2 to setOf(Family.ZIMAGE),
     )
+
+    /**
+     * ⭐ Chroma (Chroma1-HD, Flash, ...): a FLUX.1 fork that swaps `time_in.`, `vector_in.` and `guidance_in.` for
+     * `distilled_guidance_layer.` (`.in_proj`, `.layers.N`, `.out_proj`), so it holds FLUX.2's four names and none of
+     * FLUX.1's: read as Klein 4B, it copied gigabytes and died at launch (T5 and a 16-channel VAE it does not get,
+     * GitHub #201). Not supported, so refused at the header ([chromaProblem]).
+     */
+    fun isChroma(header: String): Boolean = "distilled_guidance_layer." in header
+
+    internal fun chromaProblem(header: String): String? =
+        if (!isChroma(header)) null else "this looks like a Chroma checkpoint, which Nightmare cannot run yet"
 
     /**
      * ⭐ Why the ORIGINAL Qwen-Image layout (and Qwen-Image-Edit, 2509, 2512) cannot import, or null: per-stream
@@ -1424,6 +1437,7 @@ object CustomModels {
         is ImportKind.GgmlUpscaler -> "an ESRGAN upscaler"
         is ImportKind.OtherUpscaler -> "an upscaler the engine cannot read"
         is ImportKind.NeedsConverting -> "${kind.what}, which needs converting first"
+        is ImportKind.Chroma -> "a Chroma checkpoint, which the app cannot run"
         is ImportKind.Unknown -> "a file of an unknown kind"
     }
 
@@ -1443,6 +1457,8 @@ object CustomModels {
         object OtherUpscaler : ImportKind
         /** A checkpoint of a family that needs converting first; [what] names it. */
         data class NeedsConverting(val what: String) : ImportKind
+        /** ⭐ A Chroma checkpoint ([isChroma]): refused at once, GitHub #201. */
+        object Chroma : ImportKind
         object Unknown : ImportKind
     }
 
@@ -1498,6 +1514,7 @@ object CustomModels {
         LORA_KEYS.firstOrNull { it in json }?.let { return ImportKind.Lora }
         wrong.firstOrNull { it.first in json }?.let { return ImportKind.NeedsConverting(it.second) }
         if (EMBEDDING_KEYS.any { "\"$it\"" in json } && json.length < 4096) return ImportKind.Embedding
+        if (isChroma(json)) return ImportKind.Chroma
         return ImportKind.Checkpoint(ditFamilyOf(json))
     }
 
@@ -1613,6 +1630,7 @@ object CustomModels {
         // error — [ditFamilyOf] returning null means the file says nothing
         // either way, and the engine is the one that decides that properly.
         oldQwenProblem(json)?.let { throw IOException(it) }
+        chromaProblem(json)?.let { throw IOException(it) }
         val actual = ditFamilyOf(json)
         if (expect != null && actual != null && actual != expect) {
             throw java.io.IOException(

@@ -533,6 +533,18 @@ class DitImportTest {
         assertEquals(CustomModels.ImportKind.Unknown, kind(ByteArray(64) { 7 }, "notes.txt"))
     }
 
+    /** ⭐ GitHub #201: Chroma1-HD-Flash has FLUX.2's four names and read as Klein 4B; it is refused, Klein still imports. */
+    @Test fun chromaIsRefusedAndKleinStillImports() {
+        val chroma = """{"double_blocks.0.img_attn.qkv.weight":{},"single_blocks.0.linear1.weight":{},"img_in.weight":{},""" +
+            """"txt_in.weight":{},"distilled_guidance_layer.in_proj.weight":{},"distilled_guidance_layer.layers.0.in_layer.weight":{}}"""
+        val klein = """{"double_blocks.0.img_attn.qkv.weight":{},"single_blocks.0.linear1.weight":{},"img_in.weight":{},"txt_in.weight":{}}"""
+        assertEquals(CustomModels.ImportKind.Chroma, CustomModels.kindOfHeader(chroma))
+        assertEquals(null, CustomModels.ditFamilyOf(chroma))
+        assertTrue(CustomModels.chromaProblem(chroma).orEmpty().contains("Chroma"))
+        assertEquals(CustomModels.ImportKind.Checkpoint(Family.FLUX2), CustomModels.kindOfHeader(klein))
+        assertEquals(null, CustomModels.chromaProblem(klein))
+    }
+
     /** ⭐ MOSS-Image imports (2026-10-22): read off molbal's Turbo GGUF and Moody Moss Mix's fp8 / int8 headers. */
     @Test fun mossIsReadOffItsNamesAndInt8Converts() {
         val moss = """{"video_embedder.weight":{"dtype":"BF16","shape":[3072,128],"data_offsets":[0,1]},""" +

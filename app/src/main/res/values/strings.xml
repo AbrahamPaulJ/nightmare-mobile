@@ -1370,6 +1370,7 @@
     <string name="import_is_lora">That file is a LoRA, not a model. Add it from a sampler\'s LoRAs, or in Settings, LoRAs.</string>
     <string name="import_is_embedding">That file is an embedding, not a model. Add it in Settings, Embeddings.</string>
     <string name="import_needs_converting">That looks like %1$s. Those need converting for the NPU first (npuforge), then import the zip it makes.</string>
+    <string name="import_is_chroma">This looks like a Chroma checkpoint, which Nightmare cannot run yet.</string>
     <string name="import_unknown">Could not tell what that file is. The app imports a converted zip, a .safetensors or .gguf checkpoint, or an upscaler (.pth, .safetensors or .bin).</string>
     <string name="models_section_anima_dit">On the DiT engine: any Anima file from CivitAI</string>
     <string name="models_section_anima_qnn">Converted for the NPU (zip)</string>
