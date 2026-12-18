@@ -30,14 +30,16 @@ object MusicEngine {
     const val TRANSCRIBE = "yue-transcribe"
 
     /**
-     * ⭐ The CI run the files come from (private branch `ace-ci`: acestep.cpp `973517b` + ggml-hexagon, patches 001-007);
+     * ⭐ The CI run the files come from (private branch `ace-ci`: acestep.cpp `973517b` + ggml-hexagon, patches 001-010);
      * the version stamp. 004: SIN on the NPU, so the VAE's snake stays there (3 min: 159 s to 129 s on the S25). 005:
      * `ACE_MLP_SCALE` ([MusicNode]), the fp16 guard that lets the CondEncoder run on HTP0 (`docs/MUSIC.md` §8). 006:
      * `ACE_PREVIEW_PCM`, each VAE tile's audio for the live preview ([MusicPreview]). 007: a LoRA merged on the CPU (on
-     * HTP0 the merge asserted, `docs/MUSIC.md` §9). `yue-synth` and `yue-transcribe` (covers) from `yue-ci` run
+     * HTP0 the merge asserted, `docs/MUSIC.md` §9). 008: the VAE's transposed convs as convs the NPU has. 009: the NPU's
+     * 8-bit matmul scales its inputs in f32, which lets the planner run there (YuE2 uses the same skels). 010: no MLP
+     * scale on the planner's single steps. `yue-synth` and `yue-transcribe` (covers) from `yue-ci` run
      * 49103040318 (patch 002 `YUE_PREVIEW_PCM`, 003 the LoRA merge on the CPU).
      */
-    const val BUILD = "ace-ci-49103032284"
+    const val BUILD = "ace-ci-50301378137"
 
     /**
      * Every file, its exact size and sha256 as CI built it (`tools/stage_music_engine.py` checks them when staging).
@@ -46,14 +48,14 @@ object MusicEngine {
      * byte for byte (`keepDebugSymbols`), so their sizes hold on the phone.
      */
     internal val FILES: List<Triple<String, Long, String>> = listOf(
-        Triple(MAIN, 28_190_384L, "6cafaf6adb7e1bdc165f8789451f147e1dbf050912b2ce713215f25f0298cf99"),
-        Triple(LM, 27_305_128L, "97de850698d57a101c3f4cccb55249e946621fa5696ba3c2e382166dc72692e5"),
+        Triple(MAIN, 28_218_952L, "823b2f92d83099a29778f7b8cb57ff7ea2132ef780820d115a40feac1d8f3708"),
+        Triple(LM, 27_330_384L, "5b3ca4267bd636df4a8b6e1241de987ba0dd6d133745be22732d229b2ec35283"),
         Triple(YUE, 27_135_776L, "78e1c94a606c12b5fb05459b9d2dc763f26a401f5a118b526e243499a2fa410d"),
         Triple(TRANSCRIBE, 25_494_880L, "1638261fb9a86847c5621592c0b806df82175183a87442998d30b29f146d63d6"),
-        Triple("libggml-htp-v73.so", 966_184L, "ceec674997e58177a90df91c2ebb6200f6d3bb334f7dbeb0621ef0461369a0c1"),
-        Triple("libggml-htp-v75.so", 970_280L, "8855e3104e8807630871496dffe19f0744803b40eab66dcdca7ae3249f47bc91"),
-        Triple("libggml-htp-v79.so", 990_856L, "62c5dce95c257d2af16c303b568f967e2a245443feddecb2cf521bf84ddf1c98"),
-        Triple("libggml-htp-v81.so", 1_003_176L, "da47f0ff29b45a185c53fa976267f7b92634b164a54a165fdef3f1396a4a9f3f"),
+        Triple("libggml-htp-v73.so", 966_248L, "e32c9f3998972f44ce4ecd48a024e732bf3cc1ceb2511378feac5517fbd9af80"),
+        Triple("libggml-htp-v75.so", 966_248L, "a6d22446c95b6c9f19e927bf50fa7843164cc876c159066cab9b60ea3f7311b9"),
+        Triple("libggml-htp-v79.so", 986_824L, "8b5c2de602eed54436e0d1ec020084e2ed64541e2e6bb688d566e426d7c66a0b"),
+        Triple("libggml-htp-v81.so", 999_144L, "fa2def334fbb99164ea4f8bbcae61d7f771a410a57360c05928fa0312a21e47e"),
     )
 
     /** ⚠ Pure: a file's name in jniLibs: unique and `lib*.so` (`ace-synth` is `libace_synth.so`, `ace-lm` `libace_lm.so`). */

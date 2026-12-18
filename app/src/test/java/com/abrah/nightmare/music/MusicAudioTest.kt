@@ -122,6 +122,29 @@ class MusicAudioTest {
         assertEquals(25, MusicAudio.KEYS.size)
     }
 
+    /** ⭐ The same seed gives the same song: the planner draws from the song's seed, not from a random one of its own. */
+    @Test
+    fun theSeedReachesThePlannerToo() {
+        val r = MusicNode.requestOf(mapOf("lyrics" to "la la", "seed" to "42"), "pop")
+        assertTrue(MusicAudio.requestJson(r, "dit.gguf", "lm.gguf").contains("\"lm_seed\": 42,"))
+        assertTrue(MusicAudio.requestJson(r.copy(seed = 43), "dit.gguf", "lm.gguf").contains("\"lm_seed\": 43,"))
+        assertFalse(MusicAudio.requestJson(r, "dit.gguf").contains("lm_seed"))
+    }
+
+    /** ⭐ The planner's memory follows the song: it holds the prompt and the longest plan, and never passes the engine's 8192. */
+    @Test
+    fun plannerMemoryHoldsThePromptAndThePlan() {
+        val short = MusicNode.requestOf(mapOf("lyrics" to "la la", "seconds" to "30"), "pop")
+        assertEquals(3072, MusicAudio.plannerSeq(short))
+        val words = "x".repeat(2000)
+        val long = MusicNode.requestOf(mapOf("lyrics" to words, "seconds" to "180"), "pop")
+        assertEquals(5120, MusicAudio.plannerSeq(long))
+        assertTrue(MusicAudio.plannerSeq(long) >= words.length + 2048)
+        // Cyrillic is two bytes a letter, and its tokens are counted by the byte.
+        assertTrue(MusicAudio.plannerSeq(long.copy(lyrics = "\u0436".repeat(2000))) > MusicAudio.plannerSeq(long))
+        assertEquals(8192, MusicAudio.plannerSeq(long.copy(lyrics = "x".repeat(20_000))))
+    }
+
     @Test
     fun `words to sing go through the planner, an instrumental does not`() {
         val sung = MusicAudio.Request("pop", "[Verse]\nla la", 30, 1L)
