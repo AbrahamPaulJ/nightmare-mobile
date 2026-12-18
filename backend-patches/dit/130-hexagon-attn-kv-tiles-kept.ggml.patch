@@ -1,5 +1,5 @@
 diff --git a/src/ggml-hexagon/htp/flash-attn-ops.c b/src/ggml-hexagon/htp/flash-attn-ops.c
-index ffc6295..f7bf0f6 100644
+index 1bd9854..8fd6eab 100644
 --- a/src/ggml-hexagon/htp/flash-attn-ops.c
 +++ b/src/ggml-hexagon/htp/flash-attn-ops.c
 @@ -629,7 +629,7 @@ typedef struct {
@@ -34,7 +34,7 @@ index ffc6295..f7bf0f6 100644
      if (n > 1) {
          work_queue_run(wp, fa_k_interleave_thread, &args, n);
      } else {
-@@ -2176,16 +2176,37 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
+@@ -2178,16 +2178,37 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
      hmx_fa_o_update_job_t ou_job;
      hmx_fa_o_norm_job_t   on_job;
  
@@ -74,7 +74,7 @@ index ffc6295..f7bf0f6 100644
                  const uint32_t ik2 = kv_head;
                  const uint32_t ik3 = fastdiv(ib3, &kparams->broadcast_rk3);
                  const uint32_t iv2 = kv_head;
-@@ -2193,7 +2214,7 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
+@@ -2195,7 +2216,7 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
  
                  // 1. Push Q and KV DMAs for the very first iteration.
                  // Subsequent iterations are enqueued early at the end of the previous iteration.
@@ -83,7 +83,7 @@ index ffc6295..f7bf0f6 100644
                      const uint8_t * q_ptr = (const uint8_t *) q->data + q_start * q->nb[1] +
                                              (kv_head * factx.G) * q->nb[2] + ib3 * q->nb[3];
                      const size_t q_row_bytes = q_transposed ? n_rows_q * q_row_bytes_trans_factor : q_row_bytes_untransposed;
-@@ -2245,17 +2266,19 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
+@@ -2247,17 +2268,19 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
                      hmx_fa_o_update_job_t ou_job[2];
  
                      // Prefetch block 1 early if there are multiple blocks
@@ -107,7 +107,7 @@ index ffc6295..f7bf0f6 100644
                      qk_job[0].s_tiles        = factx.vtcm_s_tiles[0];
                      qk_job[0].n_row_tiles    = n_row_tiles;
                      qk_job[0].n_col_tiles    = hmx_ceil_div(kv_rows0, HMX_FP16_TILE_N_COLS);
-@@ -2270,8 +2293,10 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
+@@ -2272,8 +2295,10 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
                          const size_t   n_col_tiles = hmx_ceil_div(kv_rows, HMX_FP16_TILE_N_COLS);
  
                          // ---- 1. Pop and run V-prep for current block ----
@@ -120,7 +120,7 @@ index ffc6295..f7bf0f6 100644
  
                          // dit/039: block kv_blk + 2's K and V the moment their staging buffers are free (K(kv_blk)
                          // was rearranged last iteration, V(kv_blk) just now), not after softmax: from there K
-@@ -2279,7 +2304,7 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
+@@ -2281,7 +2306,7 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
                          // kept (every earlier push is popped first). ⚠ With a mask the old place stays: softmax
                          // still reads block kv_blk's mask lines from the DMA cache.
                          const bool early_prefetch = (mask == NULL) && (kv_blk + 2 < factx.n_kv_blocks);
@@ -129,7 +129,7 @@ index ffc6295..f7bf0f6 100644
                              fa_prefetch_block(dma, k, v, mask, kv_blk + 2, Bc, size_k_row_padded, size_k_row, size_v_row_padded, size_v_row,
                                                ik2, ik3, iv2, iv3, q_start, im3, kv_head, G, m_line_bytes, n_rows_q, nek1, buf_idx, &factx);
                          }
-@@ -2306,7 +2331,7 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
+@@ -2308,7 +2333,7 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
                              ou_job[prev_buf].o_curr      = o_tile_curr;
                              ou_job[prev_buf].o_prev      = o_tile_prev;
                              ou_job[prev_buf].p_tiles     = factx.vtcm_p_tiles[prev_buf];
@@ -138,7 +138,7 @@ index ffc6295..f7bf0f6 100644
                              ou_job[prev_buf].d_tiles     = factx.vtcm_d_tiles[prev_buf];
                              ou_job[prev_buf].hmx_scales  = factx.vtcm_hmx_scales_id;
                              ou_job[prev_buf].n_row_tiles = n_row_tiles;
-@@ -2324,11 +2349,13 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
+@@ -2326,11 +2351,13 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
                              const uint32_t next_rows  = hex_smin(Bc, nek1 - next_start);
                              const size_t   next_buf   = 1 - buf_idx;
  
@@ -155,7 +155,7 @@ index ffc6295..f7bf0f6 100644
                              qk_job[next_buf].s_tiles        = factx.vtcm_s_tiles[next_buf];
                              qk_job[next_buf].n_row_tiles    = n_row_tiles;
                              qk_job[next_buf].n_col_tiles    = hmx_ceil_div(next_rows, HMX_FP16_TILE_N_COLS);
-@@ -2389,7 +2416,7 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
+@@ -2391,7 +2418,7 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
                          ou_job[0].o_curr           = o_tile_curr;
                          ou_job[0].o_prev           = o_tile_prev;
                          ou_job[0].p_tiles          = factx.vtcm_p_tiles[1 - buf_idx];
@@ -164,7 +164,7 @@ index ffc6295..f7bf0f6 100644
                          ou_job[0].d_tiles          = factx.vtcm_d_tiles[1 - buf_idx];
                          ou_job[0].hmx_scales       = factx.vtcm_hmx_scales_id;
                          ou_job[0].n_row_tiles      = n_row_tiles;
-@@ -2436,7 +2463,7 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
+@@ -2438,7 +2465,7 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
  
                          // Wait for current K DMA and interleave
                          void * curr_k = dma_queue_pop(dma).dst;
@@ -173,7 +173,7 @@ index ffc6295..f7bf0f6 100644
  
                          {
                              qk_job.q_tiles        = factx.vtcm_q_tiles;
-@@ -2519,17 +2546,11 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
+@@ -2521,17 +2548,11 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
                  }
  
                  // Enqueue DMAs for the next iteration early so they overlap with O-PROC
@@ -196,7 +196,7 @@ index ffc6295..f7bf0f6 100644
                  bool has_next = (next_ib3 < neq3);
  
                  if (has_next) {
-@@ -2539,7 +2560,7 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
+@@ -2541,7 +2562,7 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
                      const size_t next_n_rows      = q_transposed ? factx.G : next_n_rows_q;
                      dma_queue_push(dma, dma_make_ptr(factx.vtcm_q_dma, next_q_ptr), next_q_row_bytes, hex_smax(q_src_stride, next_q_row_bytes), next_q_row_bytes, next_n_rows);
  
@@ -205,7 +205,7 @@ index ffc6295..f7bf0f6 100644
                          const uint32_t next_ik2 = next_kv_head;
                          const uint32_t next_iv2 = next_kv_head;
                          uint32_t next_ik3 = ik3;
-@@ -2589,6 +2610,8 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
+@@ -2591,6 +2612,8 @@ int hmx_flash_attn_ext(struct htp_ops_context * octx) {
          }
      }
  

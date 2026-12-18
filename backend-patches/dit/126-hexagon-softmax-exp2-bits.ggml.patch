@@ -1,8 +1,8 @@
 diff --git a/src/ggml-hexagon/htp/flash-attn-ops.c b/src/ggml-hexagon/htp/flash-attn-ops.c
-index f2d9dc8..ffc6295 100644
+index f2d9dc8..1bd9854 100644
 --- a/src/ggml-hexagon/htp/flash-attn-ops.c
 +++ b/src/ggml-hexagon/htp/flash-attn-ops.c
-@@ -1116,10 +1116,25 @@ typedef struct {
+@@ -1116,10 +1116,27 @@ typedef struct {
  } fa_softmax_args_t;
  
  #if __HVX_ARCH__ >= 79
@@ -11,8 +11,10 @@ index f2d9dc8..ffc6295 100644
 +// unit. All in 16-bit integers; 2.7e-4 rms relative (perfect fp16 rounding: 1.9e-4; the qf16 cubic before it: 2.2e-4).
 +// Below 2^-14 it is 0, as that one was.
 +static inline __attribute__((always_inline)) HVX_Vector fa_exp2_bits(HVX_Vector x) {
-+    // not Q6_Vh_vcvt_Vhf: the compiler makes that a library call the phone's DSP does not have
-+    const HVX_Vector xi = Q6_Vh_equals_Vhf_rnd(Q6_Vhf_vmax_VhfVhf(Q6_Vhf_vmpy_VhfVhf(x, Q6_Vh_vsplat_R(0x6400)), Q6_Vh_vsplat_R(0xf7ff)));  // >= -32752
++    // round(1024 x), x <= 0: less 0.49976 (the fp16 below 0.5, so that a large value stays) and cut towards 0. Not
++    // Q6_Vh_vcvt_Vhf: the compiler makes that a library call the phone's DSP does not have.
++    const HVX_Vector xs = Q6_Vhf_vsub_VhfVhf(Q6_Vhf_vmpy_VhfVhf(x, Q6_Vh_vsplat_R(0x6400)), Q6_Vh_vsplat_R(0x37ff));
++    const HVX_Vector xi = Q6_Vh_equals_Vhf(Q6_Vhf_vmax_VhfVhf(xs, Q6_Vh_vsplat_R(0xf7ff)));  // >= -32752
 +    const HVX_Vector f  = Q6_V_vand_VV(xi, Q6_Vh_vsplat_R(1023));
 +    const HVX_Vector u  = Q6_Vh_vasl_VhR(f, 5);
 +    HVX_Vector g = Q6_Vh_vadd_VhVh(Q6_Vh_vmpy_VhVh_s1_rnd_sat(Q6_Vh_vsplat_R(2493), u), Q6_Vh_vsplat_R(7494));
@@ -30,7 +32,7 @@ index f2d9dc8..ffc6295 100644
  static inline __attribute__((always_inline)) void fa_softmax_pair_in_place(
      const __fp16 * s_tiles, __fp16 * p_tiles, uint32_t pair, uint32_t kv_rows, uint32_t lane, bool two_rows,
      HVX_Vector m_prev_v0, HVX_Vector m_prev_v1, HVX_Vector * rowmax_acc, HVX_Vector * rowsum_acc) {
-@@ -1128,7 +1143,6 @@ static inline __attribute__((always_inline)) void fa_softmax_pair_in_place(
+@@ -1128,7 +1145,6 @@ static inline __attribute__((always_inline)) void fa_softmax_pair_in_place(
      const HVX_VectorPred q_tail = Q6_Q_vsetq2_R((n_tail ? n_tail : 32) * 4);
      const HVX_Vector v_min  = Q6_Vh_vsplat_R(0xfbff);
      const HVX_Vector v_one  = hvx_vec_splat_f16(1.0f);
@@ -38,7 +40,7 @@ index f2d9dc8..ffc6295 100644
  
      #define FA_TILE(base, t) (((const HVX_Vector *) ((base) + (size_t) (t) * HMX_FP16_TILE_N_ELMS))[pair])
      HVX_Vector v_max = v_min;
-@@ -1156,7 +1170,7 @@ static inline __attribute__((always_inline)) void fa_softmax_pair_in_place(
+@@ -1156,7 +1172,7 @@ static inline __attribute__((always_inline)) void fa_softmax_pair_in_place(
      const HVX_Vector v_m    = Q6_V_lo_W(Q6_W_vshuff_VVR(m1, m0, -2));
  
      HVX_VectorPair w_sum = Q6_W_vcombine_VV(Q6_V_vzero(), Q6_V_vzero());
