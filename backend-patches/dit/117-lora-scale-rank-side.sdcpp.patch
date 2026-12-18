@@ -1,0 +1,50 @@
+diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -1,6 +1,7 @@
+ #ifndef __SD_MODEL_ADAPTER_LORA_HPP__
+ #define __SD_MODEL_ADAPTER_LORA_HPP__
+ 
++#include <cstdlib>
+ #include <mutex>
+ #include "core/ggml_extend.h"
+ #include "core/ggml_extend_backend.h"
+@@ -834,12 +835,29 @@
+             }
+             scale_value *= multiplier;
+ 
++            // nightmare dit/117: on a linear the LoRA's scale goes on the rank-wide intermediate, not on the output, and is
++            // dropped at exactly 1 (alpha == rank at strength 1: MOSS's speed LoRAs). The output-side SCALE streamed an f32
++            // [out x tokens] tensor through DDR per adapted linear (MOSS 4-step 1024^2 on the S25: 0.85 s of a 15.1 s step),
++            // and sitting between the up matmul and the ADD it kept ggml-hexagon from fusing them (MUL_MAT+ADD).
++            // NM_LORA_SCALE_OUT=1 restores the old placement, for an A/B.
++            static const bool nm_scale_out = [] {
++                const char* e = getenv("NM_LORA_SCALE_OUT");
++                return e != nullptr && atoi(e) != 0;
++            }();
++            bool scaled = false;
++
+             ggml_tensor* lx;
+             if (!is_conv2d) {
+                 lx = ggml_ext_linear(ctx, x, lora_down, nullptr, forward_params.linear.force_prec_f32, forward_params.linear.scale);
+                 if (lora_mid) {
+                     lx = ggml_ext_linear(ctx, lx, lora_mid, nullptr, forward_params.linear.force_prec_f32, forward_params.linear.scale);
+                 }
++                if (!nm_scale_out) {
++                    if (scale_value != 1.0f) {
++                        lx = ggml_ext_scale(ctx, lx, scale_value, true);
++                    }
++                    scaled = true;
++                }
+                 lx = ggml_ext_linear(ctx, lx, lora_up, nullptr, forward_params.linear.force_prec_f32, forward_params.linear.scale);
+             } else {  // OP_CONV2D
+                 lx = ggml_ext_conv_2d(ctx,
+@@ -888,7 +906,7 @@
+                                       forward_params.conv2d.scale);
+             }
+ 
+-            auto curr_out_diff = ggml_ext_scale(ctx, lx, scale_value, true);
++            auto curr_out_diff = scaled ? lx : ggml_ext_scale(ctx, lx, scale_value, true);
+             if (out_diff == nullptr) {
+                 out_diff = curr_out_diff;
+             } else {
