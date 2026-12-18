@@ -30,7 +30,10 @@ static bool sim_hmx(struct hmx_queue_desc d) { d.func(d.data); return true; }
 #define dma_queue_flush(q) ((void) 0)
 #define hmx_queue_push(q, d) sim_hmx(d)
 #define hmx_queue_pop(q) ((void) 0)
+#undef work_queue_run
+#define work_queue_run(q, f, d, n) sim_run((f), (d), (n))
 #include "matmul-ops.c"
+#include "qknorm-rope-ops.c"
 
 int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias, uint32_t bias_stride,
                        const float * act, const uint8_t * weight, int m, int k, int n, int act_stride, int weight_stride,
@@ -54,6 +57,27 @@ static struct htp_tensor * tens(int type, uint32_t ne0, uint32_t ne1, uint32_t n
 }
 
 static struct htp_context ctx;
+
+// The graph before dit/120-122, from its own kernels: one plain product a factor, f32 tensors between them.
+static void plain_product(struct htp_tensor * w, struct htp_tensor * x, struct htp_tensor * dst) {
+    struct htp_ops_context o;
+    memset(&o, 0, sizeof(o));
+    o.ctx = &ctx; o.op = HTP_OP_MUL_MAT_EX; o.n_threads = ctx.n_threads; o.n_threads_div = ctx.n_threads_div;
+    o.src[0] = w; o.src[1] = x; o.dst = dst;
+    struct htp_mm_kernel_params * kp = (struct htp_mm_kernel_params *) o.kernel_params;
+    kp->kernel_type = HTP_MM_KERNEL_HMX_2D; kp->n_hmx = 1; kp->pipeline = 1; kp->m_chunk = 32; kp->n_chunk = 32;
+    kp->n_threads = ctx.n_threads; kp->n_act_threads = 1;
+    kp->tile_size = htp_mm_get_weight_tile_size(w->type); kp->aligned_tile_size = htp_mm_get_weight_aligned_tile_size(w->type);
+    kp->div_n_act_threads = init_fastdiv_values(1); kp->div_ne00_padded = init_fastdiv_values(w->ne[0]);
+    sim_w = sim_r = 0;
+    if (op_matmul_ex(&o) != HTP_STATUS_OK) printf("FARF the plain product failed\n");
+}
+
+static struct htp_tensor * as_f16(const float * v, int ne0, int ne1) {
+    struct htp_tensor * t = tens(HTP_TYPE_F16, ne0, ne1, 2, ne0 * 2, (size_t) ne0 * ne1 * 2);
+    for (size_t i = 0; i < (size_t) ne0 * ne1; i++) ((uint16_t *) (uintptr_t) t->data)[i] = f2h(v[i]);
+    return t;
+}
 
 static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int mc, int nc, int n_lora, const int * R, const float * S,
                bool bias, bool f16_lora, int act, bool f16_out) {  // act: enum ggml_mul_mat_ex_act
@@ -137,6 +161,39 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     sim_w = sim_r = 0;
     const int rc = op_matmul_ex(&o);
     float e2 = 0, r2 = 0, l2 = 0;
+    // the same numbers through the separate ops (ranks of whole tiles only): old[], in the new op's layout
+    bool chain = true;
+    for (int l = 0; l < n_lora; l++) chain = chain && R[l] % 32 == 0;
+    float * old = calloc((size_t) ND * M, 4), o2 = 0; int n_bits = 0;
+    if (chain) {
+        memset(vtcm, 0x5a, vsize);
+        struct htp_tensor * full = tens(HTP_TYPE_F32, N, M, 4, N * 4, (size_t) N * M * 4);
+        float * F = (float *) (uintptr_t) full->data;
+        plain_product(w, x, full);
+        for (int l = 0; l < n_lora; l++) {
+            struct htp_tensor * z = tens(HTP_TYPE_F32, R[l], M, 4, R[l] * 4, (size_t) R[l] * M * 4), * lo = tens(HTP_TYPE_F32, N, M, 4, N * 4, (size_t) N * M * 4);
+            plain_product(as_f16(LD[l], K, R[l]), x, z);
+            for (int i = 0; i < R[l] * M; i++) ((float *) (uintptr_t) z->data)[i] *= S[l];
+            plain_product(as_f16(LU[l], R[l], N), z, lo);
+            for (int i = 0; i < N * M; i++) F[i] += ((float *) (uintptr_t) lo->data)[i];
+        }
+        if (b) for (int i = 0; i < N * M; i++) F[i] += ((float *) (uintptr_t) b->data)[i % N];
+        if (act == 1) {
+            for (int m = 0; m < M; m++) for (int i = 0; i < ND; i++) {
+                const float v = F[m * N + i], g = F[m * N + ND + i];
+                old[m * ND + i] = 4 * tanhf(g / 4) / (1 + expf(-g)) * 25 * tanhf(v / 25);
+            }
+        } else if (act == 3) {  // the op itself, on [head_dim, heads, tokens]
+            struct htp_tensor * q = calloc(1, sizeof(*q)), * e = tens(HTP_TYPE_F32, HD, M, 4, HD * 4, (size_t) N * M * 4);
+            *q = *full; q->ne[0] = HD; q->ne[1] = N / HD; q->ne[2] = M; q->nb[1] = HD * 4; q->nb[2] = N * 4; q->nb[3] = N * M * 4;
+            e->ne[2] = N / HD;
+            struct htp_ops_context k; memset(&k, 0, sizeof(k)); k.ctx = &ctx; k.op = HTP_OP_QKNORM_ROPE_HALF; k.n_threads = ctx.n_threads;
+            k.src[0] = q; k.src[1] = norm; k.src[2] = theta; k.dst = e; memcpy(&k.op_params[0], &o.op_params[5], 4);
+            if (op_qknorm_rope(&k) != HTP_STATUS_OK) printf("FARF qknorm_rope failed\n");
+            for (int m = 0; m < M; m++) for (int i = 0; i < N; i++) old[m * N + i] = ((float *) (uintptr_t) e->data)[((size_t) (i / HD) * M + m) * HD + i % HD];
+        } else memcpy(old, F, (size_t) ND * M * 4);
+        if (heads && f16_out) for (int i = 0; i < N * M; i++) old[i] = h2f(f2h(old[i]));
+    }
     float * Z[3];
     for (int l = 0; l < n_lora; l++) {
         Z[l] = calloc((size_t) M * R[l], 4);
@@ -179,13 +236,14 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
             y[2 * j + 1] = q[j] * t[4 * j + 2] + q[j + HD / 2] * t[4 * j];
         }
      }
-     for (int nd = 0; nd < ND; nd++) { const float d = got[nd] - line[nd]; e2 += d * d; r2 += line[nd] * line[nd]; }
+     for (int nd = 0; nd < ND; nd++) { const float d = got[nd] - line[nd]; e2 += d * d; r2 += line[nd] * line[nd];
+        const float od = old[m * ND + nd] - line[nd]; o2 += od * od; n_bits += old[m * ND + nd] != got[nd]; }
     }
     const float rel = sqrtf(e2 / r2);
     const int bad = rc != HTP_STATUS_OK || !(rel < 0.004);
-    printf("simtest %s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) %s\n",
+    printf("simtest %s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ %s\n",
            wtype == HTP_TYPE_Q4_0 ? "q4_0" : "f16 ", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
-           (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), bad ? "WRONG" : "ok");
+           (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, bad ? "WRONG" : "ok");
     return bad;
 }
 
