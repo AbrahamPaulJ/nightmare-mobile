@@ -1,0 +1,56 @@
+diff --git a/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp b/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+index 123c9d6..6bebc0f 100644
+--- a/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -12,6 +12,8 @@
+ #include <cstddef>
+ #include <stdexcept>
+ #include <string>
++#include <algorithm>
++#include <map>
+ #include <sstream>
+ #include <iomanip>
+ #include <unordered_set>
+@@ -117,10 +119,42 @@ static void ggml_hexagon_dump_op_supp(const std::string &sess_name, const struct
+                 ggml_op_desc(op), desc.names, desc.dims, desc.types, desc.strides, desc.buffs, supp ? "yes" : "no");
+ }
+ 
++// flash-ci 006: the profile as a table, one line per op and shape, on stderr at exit.
++struct ggml_hexagon_prof_table {
++    std::map<std::string, std::pair<uint64_t, uint64_t>> rows;  // calls, usec
++    ~ggml_hexagon_prof_table() {
++        std::vector<std::pair<uint64_t, std::string>> order;
++        uint64_t total = 0;
++        for (const auto & r : rows) {
++            order.emplace_back(r.second.second, r.first);
++            total += r.second.second;
++        }
++        std::sort(order.rbegin(), order.rend());
++        for (const auto & r : order) {
++            fprintf(stderr, "[hex-prof] %9.1f ms %7llu calls %8.1f us  %s\n", r.first / 1e3,
++                    (unsigned long long) rows[r.second].first, (double) r.first / rows[r.second].first, r.second.c_str());
++        }
++        if (total) fprintf(stderr, "[hex-prof] %9.1f ms total\n", total / 1e3);
++    }
++};
++
+ static void ggml_hexagon_dump_op_prof(const std::string &sess_name, const ggml_tensor * op,
+                                       uint32_t op_usec, uint32_t op_cycles, const uint32_t pmu[]) {
+     if (!opt_profile) return;
+ 
++    {
++        static ggml_hexagon_prof_table table;
++        char key[256];
++        const ggml_tensor * a = op->src[0], * b = op->src[1];
++        snprintf(key, sizeof(key), "%-16s %s [%d,%d,%d,%d] x [%d,%d,%d] -> [%d,%d,%d,%d]", ggml_op_desc(op),
++                 a ? ggml_type_name(a->type) : "-", a ? (int) a->ne[0] : 0, a ? (int) a->ne[1] : 0, a ? (int) a->ne[2] : 0,
++                 a ? (int) a->ne[3] : 0, b ? (int) b->ne[0] : 0, b ? (int) b->ne[1] : 0, b ? (int) b->ne[2] : 0,
++                 (int) op->ne[0], (int) op->ne[1], (int) op->ne[2], (int) op->ne[3]);
++        auto & row = table.rows[key];
++        row.first += 1;
++        row.second += op_usec;
++    }
++
+     char pmu_str[256] = "";
+     if (opt_profile > 1) {
+         static_assert(HTP_PROF_PMU_NCNT == 8, "current implementation assumes 8 PMU counters");

@@ -34,3 +34,5 @@ ACE Music V1 Flash Community License (https://acemusic.ai).
   The HVX quantizer of matmul activations computes its block scales in f32: in f16 every block whose largest value was
   about 1e-3 or less came out as noise.
   `ACE_MUSIC_LM_TRACE`, `ACE_MUSIC_LM_FORCE` and `ACE_MUSIC_LM_ONLY` compare two placements token by token.
+- `006-hexagon-profile-table.patch`: `GGML_HEXAGON_PROFILE=1` also prints, at exit, the NPU time summed per op and shape
+  (`[hex-prof]` lines on stderr). Off by default.
