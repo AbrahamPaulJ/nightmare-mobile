@@ -1,0 +1,14 @@
+diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -1164,6 +1164,10 @@ static int proc_op_req(struct htp_ops_context * octx, struct htp_buf_desc * bufs
+ 
+     htp_mdev_group_barrier(octx);
+ 
++    // TEST ONLY: nothing an op needs may be left in VTCM by the one before it (another NPU client can take VTCM between batches)
++    memset((void *) octx->ctx->vtcm_base, 0x7b, octx->ctx->vtcm_size);
++    asm volatile("syncht" ::: "memory");
++
+     int status = execute_op(octx);
+ 
+     htp_ops_context_set_status(octx, status);
