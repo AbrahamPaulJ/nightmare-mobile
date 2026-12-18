@@ -1,0 +1,69 @@
+diff --git a/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp b/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+index 3c93058..1774426 100644
+--- a/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -2359,6 +2359,12 @@ static bool ggml_hexagon_supported_mul_mat(const struct ggml_hexagon_session * s
+         return false;
+     }
+ 
++    // flash-ci 008: upstream stops at 1,024 activation rows. The HMX kernels take the rows in chunks, so they need no such
++    // limit; the HVX one quantizes all rows into VTCM first, so there it is what 6 MB holds. A song with lyrics passes 1,024.
++    const bool    hmx      = opt_use_hmx && opt_arch >= 73 && src0->ne[1] % 32 == 0 && src0->ne[2] * src0->ne[3] == 1 &&
++                             src1->ne[2] * src1->ne[3] == 1 && src0->ne[0] % (src0->type == GGML_TYPE_F16 ? 32 : 256) == 0;
++    const int64_t max_rows = hmx ? 8192 : std::max<int64_t>(1024, 6 * 1024 * 1024 / (src0->ne[0] + src0->ne[0] / 8));
++
+     switch (src0->type) {
+         case GGML_TYPE_Q4_0:
+         case GGML_TYPE_Q8_0:
+@@ -2372,7 +2378,7 @@ static bool ggml_hexagon_supported_mul_mat(const struct ggml_hexagon_session * s
+                 return false;  // typically the lm-head which would be too large for VTCM
+             }
+ 
+-            if (ggml_nrows(src1) > 1024 || src1->ne[2] != 1 || src1->ne[3] != 1) {
++            if (ggml_nrows(src1) > max_rows || src1->ne[2] != 1 || src1->ne[3] != 1) {
+                 return false;  // no huge batches or broadcasting (for now)
+             }
+ 
+@@ -2387,7 +2393,7 @@ static bool ggml_hexagon_supported_mul_mat(const struct ggml_hexagon_session * s
+                 GGML_LOG_DEBUG("ggml_hexagon_supported_mul_mat: permuted F16 src0 not supported\n");
+                 return false;
+             }
+-            if (ggml_nrows(src1) > 1024) {
++            if (ggml_nrows(src1) > (hmx ? max_rows : 1024)) {
+                 return false;  // no huge batches (for now)
+             }
+             break;
+diff --git a/src/models/ace_music/render.cpp b/src/models/ace_music/render.cpp
+index 4ea0160..828c342 100644
+--- a/src/models/ace_music/render.cpp
++++ b/src/models/ace_music/render.cpp
+@@ -3,6 +3,7 @@
+ // acemusic/backend/pytorch/dit_noise.py and dit_sampling.py.
+ #include "engine/models/ace_music/render.h"
+ 
++#include <cstdio>
+ #include <algorithm>
+ #include <array>
+ #include <cmath>
+@@ -111,6 +112,7 @@ std::vector<float> render_latents(Denoiser & denoiser, const TextConditioning &
+     std::vector<std::vector<float>> history;
+     std::vector<float> nodes;
+     for (int64_t step = 0; step < request.steps; ++step) {
++        std::fprintf(stderr, "[ace_music.progress] dit %lld/%lld\n", static_cast<long long>(step + 1), static_cast<long long>(request.steps));
+         const auto t = static_cast<float>(1.0 - double(step) / request.steps);
+         const auto next = static_cast<float>(1.0 - double(step + 1) / request.steps);
+         std::vector<float> state(x0.size());
+diff --git a/src/models/ace_music/session.cpp b/src/models/ace_music/session.cpp
+index 7ce73b6..7d3c516 100644
+--- a/src/models/ace_music/session.cpp
++++ b/src/models/ace_music/session.cpp
+@@ -172,6 +172,9 @@ class Session final : public runtime::RuntimeSessionBase, public runtime::IOffli
+             if (force)
+                 selected = forced.at(static_cast<size_t>(i));
+             generated.push_back(selected);
++            // Patch 008: one line a second of song, for whoever shows progress
++            if (stage == "music" && (generated.size() % 25 == 0 || static_cast<int64_t>(generated.size()) == maximum))
++                std::fprintf(stderr, "[ace_music.progress] music %zu/%lld\n", generated.size(), static_cast<long long>(maximum));
+             const bool finished = selected == eos_ || selected == im_end_ ||
+                                   (stage == "plan" && selected == think_end_) || i + 1 == maximum;
+             if (consume)

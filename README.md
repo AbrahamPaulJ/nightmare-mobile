@@ -39,3 +39,5 @@ ACE Music V1 Flash Community License (https://acemusic.ai).
 - `007-gated-delta-net-channel-rows.patch`: on an accelerator, the gated delta net convolves rows of channels
   (`ggml_ssm_conv_causal_silu_ext`, with a Hexagon kernel) instead of transposing its projection to rows of time and back:
   those two copies and the convolution were about 80 % of a DiT step. Contiguous copies over 64 KB use all HVX threads.
+- `008-hexagon-matmul-rows-and-progress.patch`: matmuls of more than 1,024 activation rows stay on Hexagon (a song with
+  lyrics needs them; the HMX kernels chunk the rows anyway), and `[ace_music.progress] music n/m` and `dit n/m` lines on stderr.
