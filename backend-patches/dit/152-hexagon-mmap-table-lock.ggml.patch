@@ -1,0 +1,103 @@
+diff --git a/src/ggml-hexagon/htp/htp-ctx.h b/src/ggml-hexagon/htp/htp-ctx.h
+index bee6bce..413760f 100644
+--- a/src/ggml-hexagon/htp/htp-ctx.h
++++ b/src/ggml-hexagon/htp/htp-ctx.h
+@@ -10,6 +10,7 @@
+ 
+ #include <assert.h>
+ #include <dspqueue.h>
++#include <qurt.h>
+ #include <stdatomic.h>
+ #include <stdint.h>
+ #include <stdbool.h>
+@@ -91,6 +92,7 @@ struct htp_context {
+     int                    hmx_power_rc; // nightmare dit/105: HMX power-up result (v2 clock vote, else v1)
+ 
+     struct htp_mmap        mmap[HTP_MAX_MMAPS];
++    qurt_mutex_t           mmap_lock;    // nightmare dit/152: the host maps/unmaps on an RPC thread while a batch maps its own
+     dma_queue_t            dma[HTP_MAX_NTHREADS];
+     dma_queue_t            dma_cached[HTP_MAX_NTHREADS];
+     struct htp_thread_trace trace[HTP_MAX_NTHREADS + 1];
+diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
+index d97eaf7..1654439 100644
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -191,11 +191,15 @@ AEEResult htp_iface_mmap(remote_handle64 handle, uint32_t fd, uint32_t size) {
+     }
+     struct htp_context * ctx = h->ctx;
+ 
++    int err = AEE_ENOMEMORY;
++    qurt_mutex_lock(&ctx->mmap_lock);
++
+     // See if we already have this mapping
+     for (uint32_t i=0; i<HTP_MAX_MMAPS; i++) {
+         struct htp_mmap *m = &ctx->mmap[i];
+-        if (m->fd == fd) {
+-            return AEE_SUCCESS;
++        if (m->size && m->fd == fd) {
++            err = AEE_SUCCESS;
++            goto done;
+         }
+     }
+ 
+@@ -207,18 +211,22 @@ AEEResult htp_iface_mmap(remote_handle64 handle, uint32_t fd, uint32_t size) {
+             void *va = htp_mmap(fd, size);
+             if (va == NULL) {
+                 FARF(ERROR, "mmap failed : fd %u size %u", fd, (uint32_t) size);
+-                return AEE_EFAILED;
++                err = AEE_EFAILED;
++                goto done;
+             }
+ 
+             m->base   = (uint64_t) va;
+             m->fd     = fd;
+             m->size   = size;
+ 
+-            return AEE_SUCCESS;
++            err = AEE_SUCCESS;
++            goto done;
+         }
+     }
+ 
+-    return AEE_ENOMEMORY;
++done:
++    qurt_mutex_unlock(&ctx->mmap_lock);
++    return err;
+ }
+ 
+ AEEResult htp_iface_munmap(remote_handle64 handle, uint32 fd) {
+@@ -228,6 +236,7 @@ AEEResult htp_iface_munmap(remote_handle64 handle, uint32 fd) {
+     }
+     struct htp_context * ctx = h->ctx;
+ 
++    qurt_mutex_lock(&ctx->mmap_lock);
+     for (uint32_t i=0; i<HTP_MAX_MMAPS; i++) {
+         struct htp_mmap *m = &ctx->mmap[i];
+         if (fd < 0 || m->fd == fd) {
+@@ -239,6 +248,8 @@ AEEResult htp_iface_munmap(remote_handle64 handle, uint32 fd) {
+         }
+     }
+ 
++    qurt_mutex_unlock(&ctx->mmap_lock);
++
+     return AEE_SUCCESS;
+ }
+ 
+@@ -423,6 +434,7 @@ AEEResult htp_iface_start(remote_handle64 handle, uint32_t sess_id, uint64_t dsp
+     h->ctx = (struct htp_context *) block;
+     struct htp_context * ctx = h->ctx;
+     ctx->footprint = footprint;
++    qurt_mutex_init(&ctx->mmap_lock);
+ 
+     ctx->thread_id   = fastrpc_tid;
+     ctx->thread_prio = main_prio;
+@@ -1187,7 +1199,9 @@ static void process_opbatch(struct htp_context * ctx, const struct htp_opbatch_r
+     htp_trace_event_stop(&ctx->trace[0], HTP_TRACE_EVT_L2FLUSH, 0);
+ 
+     htp_trace_event_start(&ctx->trace[0], HTP_TRACE_EVT_BUFF, 0);
++    qurt_mutex_lock(&ctx->mmap_lock);
+     const uint32_t unmapped = prep_op_bufs(ctx, bufs, n_bufs);
++    qurt_mutex_unlock(&ctx->mmap_lock);
+     htp_trace_event_stop(&ctx->trace[0], HTP_TRACE_EVT_BUFF, 0);
+ 
+     uint64_t fail_detail = 0; // nightmare dit/105: the reply's cycles_start on a failure status
