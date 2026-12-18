@@ -372,6 +372,9 @@ int main(void) {
     if (CASE == 28) { I8 = 2; WS = 2; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 192, 70, 64, 64, 2, r4, s2, false, true, 0, false); }
     if (CASE == 29) { I8 = 1; X_SCALE = 1.0f / 128; WS = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, false, false, 0, false); }  // 26 is nearly all LoRA
     if (CASE == 30) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 37, 64, 128, 2, r2, s2, false, false, 2, true); }  // a rank of 20
+    // dit/139
+    if (CASE == 31) { I8 = 1; bad += run(v, vs, HTP_TYPE_MXFP4, 256, 192, 70, 64, 64, 1, r1, s1, true, false, 0, false); }
+    if (CASE == 32) { I8 = 2; bad += run(v, vs, HTP_TYPE_MXFP4, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 2, true); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }
