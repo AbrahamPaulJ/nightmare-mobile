@@ -270,6 +270,11 @@ jobs:
             if [ -f "$S" ]; then cp "$S" "$GITHUB_WORKSPACE/out/"; else echo "no $V skel in this build"; fi
           done
           cd "$GITHUB_WORKSPACE/out"
+          # dit/126: an intrinsic the compiler lowers to a __qf_* library call links here and in the simulator, but the
+          # phone's DSP has no such symbol and the skel does not load (session error 0x80000406).
+          for S in libggml-htp-v*.so; do
+            if python3 -c "import sys; d=open(sys.argv[1],'rb').read(); sys.exit(b'__qf_' in d)" "$S"; then :; else echo "::error::$S needs a __qf_* symbol the DSP lacks"; exit 1; fi
+          done
           zip -j -X "dit-engine-abi${ABI_VERSION}.zip" libdit_engine.so
 
       # Everything `DitEngine.kt` pins, printed together so updating it is
