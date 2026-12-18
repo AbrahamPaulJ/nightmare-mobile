@@ -35,10 +35,7 @@ static bool sim_hmx(struct hmx_queue_desc d) { d.func(d.data); return true; }
 #include "hvx-quant.h"
 #include "qknorm-rope-ops.c"
 
-int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias, uint32_t bias_stride,
-                       const float * act, const uint8_t * weight, int m, int k, int n, int act_stride, int weight_stride,
-                       int weight_type, int dst_stride, int dst_cols, const struct htp_mm_kernel_params * kp, float s,
-                       const float * cs) { return -1; }
+#include "matmul-w8a8.c"  // dit/136: the fused op calls into it
 void HAP_debug_v2(int level, const char * file, int line, const char * format, ...) { printf("FARF %s:%d %s\n", file, line, format); }
 void HAP_debug_runtime(int level, const char * file, int line, const char * format, ...) { printf("FARF %s:%d %s\n", file, line, format); }
 

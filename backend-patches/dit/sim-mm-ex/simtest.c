@@ -370,6 +370,7 @@ int main(void) {
     if (CASE == 26) { I8 = 1; X_SCALE = 1.0f / 128; WS = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 2, r4, s2, false, true, 0, false); }
     if (CASE == 27) { I8 = 2; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 0, false); }
     if (CASE == 28) { I8 = 2; WS = 2; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 192, 70, 64, 64, 2, r4, s2, false, true, 0, false); }
+    if (CASE == 29) { I8 = 1; X_SCALE = 1.0f / 128; WS = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, false, false, 0, false); }  // 26 is nearly all LoRA
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }
