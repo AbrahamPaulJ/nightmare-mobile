@@ -6,7 +6,7 @@ index 0e096eb..e5cd65e 100644
      std::string                           name;
  };
  
-+// nightmare (dit/148): every shared buffer carries a serial in its guard page, and the DSP says which one it read through its own
++// nightmare (dit/157): every shared buffer carries a serial in its guard page, and the DSP says which one it read through its own
 +// mapping: a mapping left over from an earlier buffer with the same fd shows itself. GGML_HEXAGON_GUARD_TEST=<n> asks for a
 +// wrong serial at every n-th check, to see the check fire. One line at the end says how much was checked.
 +struct nm_guard_stats {
@@ -72,7 +72,7 @@ index 0e096eb..e5cd65e 100644
      using opvec = std::vector<htp_opnode>;
  
      std::vector<opvec>          op_cache;       // per batch op cache
-+    std::vector<std::vector<htp_buf_desc>> buf_cache;  // dit/148: and the buffers as sent
++    std::vector<std::vector<htp_buf_desc>> buf_cache;  // dit/157: and the buffers as sent
      std::vector<uint64_t>       start_usec;     // per batch start time
  
      ggml_hexagon_opqueue(ggml_hexagon_session *sess, size_t batch_size, size_t depth) : depth(depth) {
@@ -88,7 +88,7 @@ index 0e096eb..e5cd65e 100644
          uint8_t * o_ptr = m_ptr;
  
          memcpy(b_ptr, (void *) op_batch->h_bufs.data(), b_size);
-+        buf_cache[slot].assign(op_batch->h_bufs.begin(), op_batch->h_bufs.begin() + req.n_bufs);  // dit/148
++        buf_cache[slot].assign(op_batch->h_bufs.begin(), op_batch->h_bufs.begin() + req.n_bufs);  // dit/157
          memcpy(t_ptr, (void *) op_batch->h_tens.data(), t_size);
          memcpy(o_ptr, (void *) op_batch->h_ops.data(),  o_size);
  
@@ -96,7 +96,7 @@ index 0e096eb..e5cd65e 100644
          uint8_t * m_ptr = (uint8_t*) dbuf.ptr;
          uint8_t * p_ptr = m_ptr + (b_size + t_size + o_size);
  
-+        if (rsp.status != HTP_STATUS_MMAP_FAILED && rsp.status != HTP_STATUS_VTCM_ACQUIRE) {  // dit/148: else nothing was read
++        if (rsp.status != HTP_STATUS_MMAP_FAILED && rsp.status != HTP_STATUS_VTCM_ACQUIRE) {  // dit/157: else nothing was read
 +            static const uint64_t fake = [] { const char * e = getenv("GGML_HEXAGON_GUARD_TEST"); return e ? (uint64_t) strtoull(e, nullptr, 10) : 0; }();
 +            const htp_buf_desc * seen = (const htp_buf_desc *) m_ptr;
 +            const auto & sent = buf_cache[slot];
@@ -127,7 +127,7 @@ index 0e096eb..e5cd65e 100644
      while (!this->cloned_buffers.empty()) {
          release_buffer(this->cloned_buffers.begin()->second.get());
      }
-+    nm_guard.report();  // dit/148
++    nm_guard.report();  // dit/157
  
      if (opt_etm) {
          err = htp_iface_etm(this->handle, 0);
@@ -140,7 +140,7 @@ index 25c55ee..98bf4e1 100644
      uint64_t base;     // base address
      uint64_t size;     // total size
 -    uint32_t flags;    // buffer flags (unused)
-+    uint32_t flags;    // nightmare (dit/148): the buffer's serial, as in its guard page; the DSP writes back the one it read
++    uint32_t flags;    // nightmare (dit/157): the buffer's serial, as in its guard page; the DSP writes back the one it read
      uint32_t fd;       // file descriptor
  };
  
@@ -148,7 +148,7 @@ index 25c55ee..98bf4e1 100644
      // struct htp_op_desc   ops[];     -- dspqueue buf 0
  };
  
-+// dit/148: the first words of every shared buffer's last 4 KB page (its guard page), written at allocation
++// dit/157: the first words of every shared buffer's last 4 KB page (its guard page), written at allocation
 +#define HTP_GUARD_MAGIC 0x4e4d4744u
 +#define HTP_GUARD_BYTES 4096u
 +#define HTP_GUARD_NO_MAGIC 0u           // what the DSP reports when the page holds something else
@@ -161,7 +161,7 @@ index 25c55ee..98bf4e1 100644
      uint32_t n_ops;          // Number of op profile descriptors
      uint32_t usecs;          // Number of usec
      uint32_t n_traces[HTP_MAX_NTHREADS + 1];
-+    uint32_t n_unmap_err;    // dit/148: failed HAP_munmaps so far
++    uint32_t n_unmap_err;    // dit/157: failed HAP_munmaps so far
 +    uint32_t last_unmap_err; // and the last one's code
      // struct htp_prof_desc profs[];  -- dspqueue buf 0
  };
@@ -175,7 +175,7 @@ index 1654439..af0886b 100644
  }
  
 -static inline void htp_munmap(void * va, uint32_t size) {
-+static uint32_t nm_unmap_err_n, nm_unmap_err_last;  // dit/148: a failed unmap used to pass in silence
++static uint32_t nm_unmap_err_n, nm_unmap_err_last;  // dit/157: a failed unmap used to pass in silence
 +
 +static inline int htp_munmap(void * va, uint32_t size) {
  #if __HVX_ARCH__ > 73
@@ -217,7 +217,7 @@ index 1654439..af0886b 100644
 +    return err;
 +}
 +
-+// dit/148: what this batch's buffers hold in their guard pages, read through the mappings the ops will use. The table finds a
++// dit/157: what this batch's buffers hold in their guard pages, read through the mappings the ops will use. The table finds a
 +// mapping by fd alone, and the host reuses fds.
 +static void nm_check_guards(struct htp_context * ctx, struct htp_buf_desc * bufs, uint32_t n_bufs) {
 +    for (uint32_t i = 0; i < n_bufs; i++) {
