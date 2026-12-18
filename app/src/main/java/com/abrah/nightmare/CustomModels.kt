@@ -947,7 +947,7 @@ object CustomModels {
             else if (!head.gguf) open().use { input ->
                 part.outputStream().buffered(BUFFER).use { outS ->
                     val widened = Fp8Widen.copy(input, outS, { done -> onProgress(ModelInstaller.Progress("importing", done, 0)) }, isCancelled)
-                    if (widened > 0) Log.i(TAG, "converted $widened fp8 tensors of '$name' (non-matmul to F32, E5M2 matmuls to E4M3)")
+                    if (widened > 0) Log.i(TAG, "converted $widened fp8 tensors of '$name' (non-matmul to F32, E5M2 matmuls to E4M3, Krea 2 layerwise text fusion to F16)")
                 }
             // ⭐ A GGUF through [GgufWiden]: a quantized tensor the engine reads off the matmul path becomes BF16.
             } else open().use { input ->
@@ -1554,6 +1554,43 @@ object CustomModels {
         val head = open().use { it.readUpTo(GGUF_HEAD_BYTES) }
         val t = GgufHeader.parse(head)
         return DitHead(t.json, true, t.types)
+    }
+
+    /**
+     * ⭐⭐ An imported DiT `.safetensors` brought up to what today's import writes ([Fp8Widen]), once, before a launch.
+     * Returns how many tensors it converted; 0 when the file was already current (a header read, nothing more).
+     *
+     * ⚠ Why (Saved #9318, 1.6.409): every fp8 Krea 2 imported on v79+ before 1.6.415 kept its text fusion's layerwise
+     * weights in fp8 and aborted at its first segment. Importing again would mean downloading 12.8 GB again; this rewrites
+     * the copy already on the phone (S25: a 1.1 GB file in 3.0 s, so ~35 s for 12.8 GB). ⚠ Needs its size free while it runs (`.part`, then a
+     * rename); without it the launch fails with a message saying how much.
+     */
+    fun refreshFp8(dir: File): Int {
+        if (!File(dir, ModelSpec.BRING_YOUR_OWN).isFile) return 0
+        val f = File(dir, ModelSpec.DIT_WEIGHTS)
+        if (!f.isFile) return 0
+        val json = runCatching { safetensorsHeader { f.inputStream() } }.getOrNull() ?: return 0
+        val grows = Fp8Widen.grows(json)
+        if (grows == 0L) return 0
+        val part = File(dir, f.name + ".part")
+        // ⚠ One a killed launch left behind would count against the space this one needs.
+        part.delete()
+        val need = f.length() + grows + (256L shl 20)
+        if (dir.usableSpace < need) throw IOException(
+            "this import was made by an older version and must be updated once before it runs, which needs " +
+                "%.1f GB free beside it (%.1f GB free now)".format(need / 1e9, dir.usableSpace / 1e9),
+        )
+        val t0 = System.nanoTime()
+        try {
+            val n = f.inputStream().buffered(BUFFER).use { input ->
+                part.outputStream().buffered(BUFFER).use { out -> Fp8Widen.copy(input, out) }
+            }
+            if (!part.renameTo(f)) throw IOException("could not move ${part.name} into place")
+            Log.i(TAG, "refreshed '${dir.name}': $n fp8 tensors converted in ${(System.nanoTime() - t0) / 1_000_000} ms")
+            return n
+        } finally {
+            part.delete()
+        }
     }
 
     /** ⚠ A DiT GGUF's table is 15–50 KB; 8 MB not being enough means it is not one. */

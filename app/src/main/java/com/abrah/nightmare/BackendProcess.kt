@@ -995,6 +995,15 @@ object BackendProcess {
                 // reports success.
                 val spec = ModelCatalog.byId(modelId)
                 val dit = !upscalerOnly && spec?.isDit == true
+                // ⭐ Saved #9318: an import made before today's fp8 rules ([Fp8Widen]) is rewritten once, before the
+                // engine reads it (an fp8 Krea 2 from before 1.6.415 aborted at its first segment).
+                if (dit) {
+                    try {
+                        CustomModels.refreshFp8(model)
+                    } catch (e: java.io.IOException) {
+                        return@withContext Start.Failed(e.message ?: "could not update this import")
+                    }
+                }
                 // ⭐ Settings → Memory → Video: stream the model (GitHub #48/#59) arrives HERE, in the key: its budget
                 // depends on the clip (`WanVideoNode.memoryBudget`), which a launch-time default could not see.
                 val budget = memoryBudget

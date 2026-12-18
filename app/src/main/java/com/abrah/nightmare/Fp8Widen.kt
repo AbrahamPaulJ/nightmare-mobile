@@ -24,6 +24,15 @@ import java.nio.ByteOrder
  * (E4M3 has one more mantissa bit); below 2^-6 they land on E4M3's subnormal grid, as any unscaled `fp8_e4m3fn` cast
  * of the same weights would. ⚠ Not scaled: a per-tensor scale needs the engine to apply it on every path (fused ones too).
  *
+ * ⭐ **Matmul weights the engine feeds a 3-D input become `F16`** (Saved #9318, 1.6.409, `lustify-v10-krea-turbo-fp8` on
+ * a OnePlus SM8750: exit 134, `ggml-cpu/ops.cpp:571` as segment 1 `krea2.blocks.0` ran). Krea 2's text fusion runs its two
+ * `txtfusion.layerwise_blocks` over `[2560, 12 layers, tokens]`; ggml-hexagon takes an fp8 matmul only when the input's
+ * third dim is 1 (`ggml_hexagon_supported_mul_mat`: "no broadcasting"), so the engine's `Linear` casts the weight to BF16
+ * instead, a CPY the NPU does not offer, and ggml-cpu's `dup` has no fp8 source: abort. Every fp8 Krea 2 on v79+ stopped
+ * there, t2i too (below v79 [Fp8Q8Gguf] made them Q8_0, which the CPU runs). `F16` holds every E4M3 and E5M2 value
+ * exactly, half the size of `F32` (2 x 86 M weights: 344 MB instead of 688). The other 28 blocks and the refiner blocks
+ * see a 2-D input and stay fp8.
+ *
  * ⚠ During the copy the import makes anyway, from a stream: no second pass over 12 GB and no second copy on disk.
  */
 object Fp8Widen {
@@ -32,7 +41,16 @@ object Fp8Widen {
     private const val E5M2 = "F8_E5M2"
 
     /** What the copy does to one tensor. */
-    internal enum class Act { F32, E4M3 }
+    internal enum class Act { F32, F16, E4M3 }
+
+    /**
+     * ⭐ Matmul weights whose Linear the engine runs on a 3-D input (one matrix per layer of the text encoder), where
+     * the NPU has no fp8 kernel and the CPU no fp8 at all. ⚠ A name, not a family: no other importable family has it
+     * (Iris's layerwise text blocks are built in, never imported).
+     */
+    private val BATCHED_INPUT = Regex("""(^|\.)txtfusion\.layerwise_blocks\.""")
+
+    internal fun batchedInput(name: String): Boolean = BATCHED_INPUT.containsMatchIn(name)
 
     /** ⚠ ComfyUI's scaled-fp8 marker: the engine never reads it, so it is left exactly as it was. */
     private const val MARKER = "scaled_fp8"
@@ -52,10 +70,32 @@ object Fp8Widen {
         val matmul = shape.size == 2 && shape[1] % 32 == 0L && shape[1] > 0 && shape[0] >= 32
         return when {
             !matmul -> Act.F32
+            batchedInput(name) -> Act.F16
             dtype == E5M2 -> Act.E4M3
             else -> null
         }
     }
+
+    /**
+     * ⭐ How many bytes [copy] would ADD to a file with this header, or 0 when it would copy it unchanged: an import
+     * made before one of the rules here existed is not 0 ([CustomModels.refreshFp8], Saved #9318).
+     */
+    internal fun grows(headerJson: String): Long = runCatching {
+        val h = JSONObject(headerJson)
+        var grow = 0L
+        var changes = false
+        for (k in h.keys()) {
+            val t = h.optJSONObject(k) ?: continue
+            if (k == "__metadata__" || !t.has("shape")) continue
+            val act = actOf(k, t.optString("dtype"), shapeOf(t)) ?: continue
+            changes = true
+            val o = t.optJSONArray("data_offsets") ?: continue
+            val n = o.optLong(1) - o.optLong(0)
+            grow += when (act) { Act.F32 -> 3 * n; Act.F16 -> n; Act.E4M3 -> 0L }
+        }
+        // ⚠ An E5M2-only file grows by nothing and still changes: 1 byte says so.
+        if (changes) maxOf(grow, 1L) else 0L
+    }.getOrDefault(0L)
 
     /**
      * ⭐ Copies a `.safetensors` from [input] to [out], widening what [widens] says. Returns how many tensors it
@@ -116,9 +156,9 @@ object Fp8Widen {
             val (b, e) = t.getJSONArray("data_offsets").let { it.getLong(0) to it.getLong(1) }
             // ⚠ Checked before anything is written: `e < b` made a negative size, and the copy below an array of it.
             if (b < 0 || e < b) throw java.io.IOException("tensor '$name' has a broken place in the file ($b..$e)")
-            val size = if (acts[name] == Act.F32) (e - b) * 4 else e - b
+            val size = when (acts[name]) { Act.F32 -> (e - b) * 4; Act.F16 -> (e - b) * 2; else -> e - b }
             newHeader.put(name, JSONObject().apply {
-                put("dtype", when (acts[name]) { Act.F32 -> "F32"; Act.E4M3 -> F8; null -> t.getString("dtype") })
+                put("dtype", when (acts[name]) { Act.F32 -> "F32"; Act.F16 -> "F16"; Act.E4M3 -> F8; null -> t.getString("dtype") })
                 put("shape", t.getJSONArray("shape"))
                 put("data_offsets", JSONArray().put(at).put(at + size))
             })
@@ -151,6 +191,7 @@ object Fp8Widen {
                     val n = minOf(left, buf.size.toLong()).toInt()
                     if (input.readUpTo(buf, 0, n) != n) throw EOFException("the file ends inside '$name'")
                     if (act == Act.F32) out.write(toF32(buf, n, e5m2))
+                    else if (act == Act.F16) out.write(toF16(buf, n, e5m2))
                     else { for (i in 0 until n) buf[i] = E5M2_TO_E4M3[buf[i].toInt() and 0xFF]; out.write(buf, 0, n) }
                     left -= n
                     read += n
@@ -212,6 +253,34 @@ object Fp8Widen {
                 best.toByte()
             }
         }
+    }
+
+    /**
+     * IEEE fp16 bits of a float that fp16 holds exactly: every E4M3 value (2^-9 to 448, all normal in fp16) and every
+     * E5M2 one (its top byte). NaN stays NaN, an infinity stays one.
+     */
+    private fun halfBits(v: Float): Int {
+        val bits = java.lang.Float.floatToRawIntBits(v)
+        val sign = (bits ushr 16) and 0x8000
+        if (v.isNaN()) return sign or 0x7E00
+        if (v.isInfinite()) return sign or 0x7C00
+        if (v == 0f) return sign
+        val exp = ((bits ushr 23) and 0xFF) - 127
+        val man = bits and 0x7FFFFF
+        // ⚠ E5M2's subnormals (down to 2^-16) are fp16 subnormals too: below 2^-14 the mantissa shifts in its hidden 1.
+        if (exp < -14) return sign or ((man or 0x800000) ushr (13 + (-14 - exp)))
+        return sign or ((exp + 15) shl 10) or (man ushr 13)
+    }
+
+    private val HALF_E4M3 = ShortArray(256) { halfBits(LUT[it]).toShort() }
+    private val HALF_E5M2 = ShortArray(256) { halfBits(LUT_E5M2[it]).toShort() }
+
+    /** ⭐ fp8 bytes (E4M3, or E5M2 when [e5m2]) as little-endian `F16`, exact. */
+    internal fun toF16(raw: ByteArray, count: Int = raw.size, e5m2: Boolean = false): ByteArray {
+        val dst = ByteBuffer.allocate(count * 2).order(ByteOrder.LITTLE_ENDIAN)
+        val lut = if (e5m2) HALF_E5M2 else HALF_E4M3
+        for (i in 0 until count) dst.putShort(lut[raw[i].toInt() and 0xFF])
+        return dst.array()
     }
 
     /** ⭐ fp8 bytes (E4M3, or E5M2 when [e5m2]) as little-endian `F32`. */

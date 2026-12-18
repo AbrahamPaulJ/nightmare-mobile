@@ -134,6 +134,43 @@ class Fp8WidenTest {
         assertEquals(listOf(1f, 2f, -1f, 1.25f, 1f / 256, 448f), floats(Fp8Widen.toF32(q, 6)))
     }
 
+    /**
+     * ⭐ Saved #9318: Krea 2's layerwise text-fusion weights run on a `[2560, 12, tokens]` input, which no fp8 kernel
+     * takes; they become F16, exactly. The refiner blocks' (a 2-D input) stay fp8. Fails without the F16 rule.
+     */
+    @Test
+    fun kreaLayerwiseTextFusionWeightsBecomeExactF16() {
+        val codes = ByteArray(64 * 32) { it.toByte() }
+        val src = file(listOf(
+            T("model.diffusion_model.txtfusion.layerwise_blocks.0.attn.wq.weight", "F8_E4M3", listOf(64, 32), codes),
+            T("txtfusion.refiner_blocks.0.attn.wq.weight", "F8_E4M3", listOf(64, 32), codes),
+            T("txtfusion.layerwise_blocks.1.mlp.down.weight", "F8_E5M2", listOf(32, 64), codes),
+        ))
+        val before = parse(src).first.toString()
+        val (n, out) = copy(src)
+        assertEquals(2, n)
+        val (h, body) = parse(out)
+        val lw = "model.diffusion_model.txtfusion.layerwise_blocks.0.attn.wq.weight"
+        assertEquals("F16", h.getJSONObject(lw).getString("dtype"))
+        assertEquals("F8_E4M3", h.getJSONObject("txtfusion.refiner_blocks.0.attn.wq.weight").getString("dtype"))
+        assertArrayEquals(codes, data(h, body, "txtfusion.refiner_blocks.0.attn.wq.weight"))
+        // Every one of the 256 codes, both formats: the F16 holds the same value as the F32 widening (NaN as NaN).
+        for ((name, e5) in listOf(lw to false, "txtfusion.layerwise_blocks.1.mlp.down.weight" to true)) {
+            assertEquals("F16", h.getJSONObject(name).getString("dtype"))
+            val half = data(h, body, name)
+            assertEquals(codes.size * 2, half.size)
+            val want = floats(Fp8Widen.toF32(codes, codes.size, e5))
+            val bb = ByteBuffer.wrap(half).order(ByteOrder.LITTLE_ENDIAN)
+            for (i in codes.indices) {
+                val got = TemplateLora.halfToFloat(bb.short)
+                if (want[i].isNaN()) assertTrue(got.isNaN()) else assertEquals("$name code ${i and 0xFF}", want[i], got)
+            }
+        }
+        // ⭐ What a launch reads to decide an old import needs rewriting: the layerwise bytes once more.
+        assertEquals(2L * codes.size, Fp8Widen.grows(JSONObject(before).let { it.remove("__metadata__"); it.toString() }))
+        assertEquals(0L, Fp8Widen.grows(h.toString()))
+    }
+
     /** ⭐ The table is right at its edges: saturation past 448, NaN kept, and every in-range code exact. */
     @Test
     fun e5m2ToE4m3IsExactInE4m3sNormalRange() {
