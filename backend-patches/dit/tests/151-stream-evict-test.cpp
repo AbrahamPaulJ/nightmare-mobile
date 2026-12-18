@@ -2,7 +2,8 @@
 //
 // dit/050 loaded them on the main thread while the segment ran on a worker, and made room for them there too: the
 // eviction freed Hexagon buffers, an RPC that edits the DSP's buffer table as the running batch walks it (no lock
-// before dit/152). One Krea 2 render in about ten came out as garbage, same seed, same everything (S25, 2026-12-19).
+// before dit/152). A hole closed on reading the code, not a fix for a seen fault: on the S25 (2026-12-19) 300 unmaps of the
+// old loader never met a mapping batch, and the one garbage picture that started the search did not come back.
 //
 // Build and run (WSL), from an engine tree with dit/151 applied:
 //   T=<sdcpp>; g++ -std=c++17 -O1 -I$T/src -I$T/ggml/include backend-patches/dit/tests/151-stream-evict-test.cpp \
