@@ -1237,6 +1237,7 @@
     <string name="draw_choose_color">Choose a colour</string>
     <string name="draw_use_color">Use</string>
     <string name="controlnet_build_8gen1">8 Gen 1 build</string>
+    <string name="controlnet_build_8sgen4">8s Gen 4 build</string>
     <string name="controlnet_build_older">older-chip build</string>
     <string name="draw_clear_drawing">Clear drawing</string>
     <string name="mb_local_dream">Local Dream</string>

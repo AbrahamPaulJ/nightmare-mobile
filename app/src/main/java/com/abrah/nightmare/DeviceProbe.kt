@@ -126,9 +126,9 @@ object DeviceProbe {
      * stamp (`contextBlobVersion 4.0.4`), and these chips refuse it at load (`Request feature fp16 enable with value 1
      * unsupported`, err 0x138d); xororz's 2.28 builds carry no stamp and load. GitHub #168 (an 8s Gen 4: the UNet and
      * VAEs load, our canny ControlNet, 370 MB, does not). ⚠ The probe cannot see it ([measure] reads arch and VTCM only),
-     * so it is a table, like npuforge's `OldChip` (`fp16 = false`, `docs/LIMITS.md`). ⚠ This is about OUR 2.49 builds:
-     * the day a 2.28 build of a ControlNet is served to these chips, [ControlNetCatalog.buildFor] hands it out instead of
-     * returning null, and the set stays as it is.
+     * so it is a table, like npuforge's `OldChip` (`fp16 = false`, `docs/LIMITS.md`). ⚠ This is about builds
+     * compiled for a chip WITH fp16: the 8s Gen 4 gets its own ControlNets ([ControlNetCatalog.Entry.noFp16]), and the
+     * set stays as it is.
      */
     val NO_FP16_SOCS = mapOf("SM8735" to "8s Gen 4", "SM8635" to "8s Gen 3")
 

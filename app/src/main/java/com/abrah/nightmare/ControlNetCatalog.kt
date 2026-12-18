@@ -15,9 +15,12 @@ import java.io.IOException
  * VTCM (8 Gen 1 / 8+ Gen 1 — built 2026-10-09 after an 8 Gen 1 user's `_min` canny failed
  * to load), `min` a v68 one with 2 MB VTCM for the rest below v73 (888). A type with no build for
  * this phone's tier is offered as "not available for this chip" — never a
- * download that fails at load. ⚠⚠ All are QAIRT 2.49 contexts: they need fp16
- * on the NPU, which the 8s Gen 4 (SM8735) and 8s Gen 3 (SM8635) lack, so those two get
- * no ControlNet at all ([DeviceProbe.NO_FP16_SOCS], GitHub #168).
+ * download that fails at load. ⚠⚠ Those three are QAIRT 2.49 contexts: they need fp16
+ * on the NPU, which the 8s Gen 4 (SM8735) and 8s Gen 3 (SM8635) lack ([DeviceProbe.NO_FP16_SOCS],
+ * GitHub #168): the compiler writes that request (`relaxed_precision_flag=true`) for the chip it compiles FOR
+ * (soc 43, the 8 Gen 2), not because the network has an fp16 op. The 8s Gen 4 gets [Entry.noFp16] instead, where the
+ * flag is false, made two ways, no load on a real 8s Gen 4 confirmed yet, so its first users prove or refute each: canny and depth are the same 2.49 libs compiled for
+ * soc 85 (the 8s Gen 4 itself), openpose is a QAIRT 2.28 build. The 8s Gen 3 has 4 MB of VTCM, under their 8, and gets none.
  *
  * Installed = the file is there AND its size is the size of THIS tier's build,
  * so a file from another source (AI Hub's v79-only canny, found on the dev phone)
@@ -48,6 +51,8 @@ object ControlNetCatalog {
         val min: Build?,
         /** ⭐ The v69 / 8 MB tier (8 Gen 1), ahead of [min] on those phones. */
         val v69: Build? = null,
+        /** ⭐ The build that asks for no fp16 (v73, 8 MB), for a [DeviceProbe.Caps.noNpuFp16] chip: GitHub #168. */
+        val noFp16: Build? = null,
         val family: Family = Family.SD15_SWAP,
         val byArch: Map<Int, Build> = emptyMap(),
         val base: String = BASE,
@@ -70,18 +75,21 @@ object ControlNetCatalog {
             v73 = Build("canny/controlnet_8gen2.bin", 370_987_120L),
             min = Build("canny/controlnet_min.bin", 373_538_888L),
             v69 = Build("canny/controlnet_8gen1.bin", 369_672_304L),
+            noFp16 = Build("canny/controlnet_8sgen4.bin", 370_987_080L),
         ),
         Entry(
             SwapInputs.DEPTH, "Depth ControlNet",
             v73 = Build("depth/controlnet_8gen2.bin", 371_146_864L),
             min = Build("depth/controlnet_min.bin", 373_518_408L),
             v69 = Build("depth/controlnet_8gen1.bin", 369_705_072L),
+            noFp16 = Build("depth/controlnet_8sgen4.bin", 371_146_824L),
         ),
         Entry(
             SwapInputs.OPENPOSE, "Openpose ControlNet",
             v73 = Build("openpose/controlnet_8gen2.bin", 370_966_640L),
             min = null,
             v69 = Build("openpose/controlnet_8gen1.bin", 369_692_784L),
+            noFp16 = Build("openpose/controlnet_8sgen4_q228.bin", 371_431_000L),
         ),
         // ⭐⭐ SDXL (npuforge `docs/SDXL-SWAP-TEMPLATE.md` §7b; hosted 2026-10-07): canny and depth
         // openrail++ as their diffusers sources; openpose is thibaud's, whose card defers to
@@ -123,11 +131,11 @@ object ControlNetCatalog {
         val e = entry(id) ?: return null
         // ⚠ A known chip with no Skel here (an 8 Elite Gen 6) runs no context at all.
         if (caps.known && !caps.staged) return null
-        // ⚠⚠ GitHub #168: every build below is a QAIRT 2.49+ context, stamped as needing fp16, which an 8s Gen 4 / 8s Gen 3
-        // ([DeviceProbe.NO_FP16_SOCS], v73 by arch) refuses at load AFTER a 370 MB download. Offer none: every row, picker and
-        // install derives from this function, so the phone says "not built for this chip" instead. The 2.28 builds that would
-        // load there are not made yet (`docs/DEVICES.md` §5); when they are, return THEM here rather than dropping the gate.
-        if (caps.noNpuFp16) return null
+        // ⚠⚠ GitHub #168: every other build below asks for fp16, which an 8s Gen 4 / 8s Gen 3
+        // ([DeviceProbe.NO_FP16_SOCS], v73 by arch) refuses at load AFTER a 370 MB download. Such a chip gets
+        // [Entry.noFp16] (`docs/DEVICES.md` §5) or nothing, never a fallback to those: SDXL has none, and the 8s Gen 3's 4 MB of VTCM
+        // is under the 8 MB it asks for. Every row, picker and install derives from this function.
+        if (caps.noNpuFp16) return e.noFp16?.takeIf { caps.arch >= 73 && caps.vtcmMb >= 8 }
         if (e.byArch.isNotEmpty()) {
             // ⚠ An UNKNOWN chip is offered the v79 build — the arch most SDXL Swap phones have.
             val arch = if (caps.known) caps.arch else 79
@@ -146,6 +154,7 @@ object ControlNetCatalog {
      * ⭐ The string naming this phone's build of [id] when it is NOT the common one — the 8 Gen 1
      * (v69) or the older-chip (`min`) build — or null. An 8 Gen 1 user read "Canny ControlNet",
      * the same words as before their build existed, and concluded nothing had changed (2026-10-11).
+     * The 8s Gen 4's build (GitHub #168) is named for the same reason.
      */
     fun buildLabelRes(id: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Int? {
         val e = entry(id) ?: return null
@@ -153,6 +162,7 @@ object ControlNetCatalog {
         return when {
             e.byArch.isNotEmpty() -> null
             b == e.v69 -> R.string.controlnet_build_8gen1
+            b == e.noFp16 -> R.string.controlnet_build_8sgen4
             b == e.min && e.v73 != e.min -> R.string.controlnet_build_older
             else -> null
         }

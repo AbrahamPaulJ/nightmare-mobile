@@ -1232,6 +1232,7 @@
     <string name="draw_choose_color">Выберите цвет</string>
     <string name="draw_use_color">Выбрать</string>
     <string name="controlnet_build_8gen1">сборка для 8 Gen 1</string>
+    <string name="controlnet_build_8sgen4">сборка для 8s Gen 4</string>
     <string name="controlnet_build_older">сборка для старых чипов</string>
     <string name="draw_clear_drawing">Стереть рисунок</string>
     <string name="mb_local_dream">Local Dream</string>

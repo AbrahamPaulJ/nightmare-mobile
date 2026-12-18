@@ -1202,6 +1202,7 @@
     <string name="draw_choose_color">색 고르기</string>
     <string name="draw_use_color">사용</string>
     <string name="controlnet_build_8gen1">8 Gen 1 빌드</string>
+    <string name="controlnet_build_8sgen4">8s Gen 4 빌드</string>
     <string name="controlnet_build_older">구형 칩 빌드</string>
     <string name="draw_clear_drawing">그림 지우기</string>
     <string name="mb_local_dream">Local Dream</string>

@@ -26,20 +26,41 @@ class ControlNetLabelTest {
     }
 
     /**
-     * ⭐ GitHub #168: our ControlNets are QAIRT 2.49 contexts that need fp16, which an 8s Gen 4 (SM8735) and an
+     * ⭐ GitHub #168: our common ControlNets are QAIRT 2.49 contexts that need fp16, which an 8s Gen 4 (SM8735) and an
      * 8s Gen 3 (SM8635) lack, though both are v73 and used to be handed the 8 Gen 2's `_8gen2` file (a 370 MB
-     * download that failed at load). None is offered there, for every SD 1.5 type; every other chip is unchanged.
+     * download that failed at load). The 8s Gen 4 gets a build that asks for none, named as its own; every other chip is unchanged.
      */
     @Test
-    fun aChipWithoutFp16IsOfferedNoControlNet() {
-        for (soc in listOf("SM8735", "SM8635", "sm8735")) {
+    fun anEightSGenFourGetsTheBuildWithoutFp16() {
+        for (soc in listOf("SM8735", "sm8735")) {
             val c = caps(73, soc)
             assertTrue(soc, c.noNpuFp16)
             for (type in SwapInputs.TYPES.filter { it != SwapInputs.NONE }) {
-                assertNull("$soc $type", ControlNetCatalog.buildFor(type, c))
-                assertNull("$soc $type", ControlNetCatalog.buildLabelRes(type, c))
+                val b = ControlNetCatalog.buildFor(type, c)
+                assertTrue("$soc $type ${b?.path}", b!!.path.startsWith("$type/controlnet_8sgen4"))
+                assertEquals("$soc $type", R.string.controlnet_build_8sgen4, ControlNetCatalog.buildLabelRes(type, c))
+                // A file is "installed" by its SIZE, so the failed 2.49 download must not pass for this one.
+                val e = ControlNetCatalog.entry(type)!!
+                assertTrue("$type size", b.bytes > 300_000_000L && b.bytes !in listOfNotNull(e.v73, e.min, e.v69).map { it.bytes })
+                // SDXL's ControlNets have no build without fp16: none, never a 2.50 one.
+                assertNull("$soc sdxl $type", ControlNetCatalog.buildFor(ControlNetCatalog.idFor(Family.SDXL_SWAP, type), c))
             }
         }
+    }
+
+    /** The 8s Gen 3 has no fp16 either, and 4 MB of VTCM, under the 8 MB those builds ask for: still offered none. */
+    @Test
+    fun anEightSGenThreeIsOfferedNoControlNet() {
+        val c = DeviceProbe.Caps(arch = 73, vtcmMb = 4, measured = true, soc = "SM8635")
+        assertTrue(c.noNpuFp16)
+        for (type in SwapInputs.TYPES.filter { it != SwapInputs.NONE }) {
+            assertNull(type, ControlNetCatalog.buildFor(type, c))
+            assertNull(type, ControlNetCatalog.buildLabelRes(type, c))
+        }
+    }
+
+    @Test
+    fun theOtherChipsKeepTheCommonBuild() {
         // The same arch and VTCM on an 8 Gen 2, and the neighbours, still get their builds.
         assertEquals("canny/controlnet_8gen2.bin", ControlNetCatalog.buildFor(SwapInputs.CANNY, caps(73, "SM8550"))?.path)
         assertEquals("depth/controlnet_8gen2.bin", ControlNetCatalog.buildFor(SwapInputs.DEPTH, caps(73, "SM8650"))?.path)

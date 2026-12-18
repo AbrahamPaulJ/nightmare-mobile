@@ -1219,6 +1219,7 @@
 <string name="draw_choose_color">色を選ぶ</string>
 <string name="draw_use_color">使う</string>
 <string name="controlnet_build_8gen1">8 Gen 1 向けビルド</string>
+<string name="controlnet_build_8sgen4">8s Gen 4 向けビルド</string>
 <string name="controlnet_build_older">旧チップ向けビルド</string>
 <string name="draw_clear_drawing">描画を消去</string>
 <string name="mb_local_dream">Local Dream</string>

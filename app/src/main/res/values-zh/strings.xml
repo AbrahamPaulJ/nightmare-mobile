@@ -1205,6 +1205,7 @@
     <string name="draw_choose_color">选择颜色</string>
     <string name="draw_use_color">使用</string>
     <string name="controlnet_build_8gen1">8 Gen 1 专用版</string>
+    <string name="controlnet_build_8sgen4">8s Gen 4 专用版</string>
     <string name="controlnet_build_older">旧芯片版</string>
     <string name="draw_clear_drawing">清除绘制</string>
     <string name="mb_local_dream">Local Dream</string>
