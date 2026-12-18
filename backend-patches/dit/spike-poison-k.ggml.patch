@@ -1,0 +1,12 @@
+diff --git a/src/ggml-hexagon/htp/flash-attn-ops.c b/src/ggml-hexagon/htp/flash-attn-ops.c
+--- a/src/ggml-hexagon/htp/flash-attn-ops.c
++++ b/src/ggml-hexagon/htp/flash-attn-ops.c
+@@ -659,6 +659,8 @@
+ }
+ 
+ static void fa_phase_k_interleave(struct hmx_fa_context * factx, uint32_t kv_rows, size_t src_stride, void * curr_k, uint32_t kv_start, __fp16 * k_tiles_dst) {
++    // spike: NaNs (0x7f7f) where K goes, so that a tile the HMX reads before its scatters land is seen
++    hvx_splat_u8_a((char *) k_tiles_dst, 0x7f, (size_t) hex_align_up(kv_rows, 32) * factx->DK_pad * sizeof(__fp16));
+     work_queue_t wp = factx->octx->ctx->work_queue;
+     uint32_t n = 1;
+     if (factx->n_threads > 1 && kv_rows >= factx->n_threads * 2) {
