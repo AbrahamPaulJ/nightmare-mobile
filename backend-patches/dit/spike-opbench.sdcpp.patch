@@ -1,0 +1,181 @@
+diff --git a/examples/cli/main.cpp b/examples/cli/main.cpp
+index 22b26da..d1b534b 100644
+--- a/examples/cli/main.cpp
++++ b/examples/cli/main.cpp
+@@ -638,7 +638,12 @@ static bool apply_adetailer(sd_ctx_t* sd_ctx,
+     return true;
+ }
+ 
++#include "opbench.h"
++
+ int main(int argc, const char* argv[]) {
++    if (argc > 1 && std::string(argv[1]) == "opbench") {
++        return nm_opbench(argc > 2 ? atoi(argv[2]) : 2);
++    }
+     if (argc > 1 && std::string(argv[1]) == "--version") {
+         std::cout << version_string() << "\n";
+         return EXIT_SUCCESS;
+diff --git a/examples/cli/opbench.h b/examples/cli/opbench.h
+new file mode 100644
+index 0000000..a80c66a
+--- /dev/null
++++ b/examples/cli/opbench.h
+@@ -0,0 +1,158 @@
++// nightmare: `sd-cli opbench [reps]`, test builds only. MOSS-Image's block ops at their real sizes (4,122 tokens) with made-up
++// data on HTP0: the ops of dit/120-123 against the chains they replace, value by value, and timed by GGML_HEXAGON_PROFILE=1.
++#pragma once
++#include <cmath>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <random>
++#include <vector>
++
++#include "ggml-alloc.h"
++#include "ggml-backend.h"
++#include "ggml.h"
++
++static int nm_opbench(int reps) {
++    ggml_backend_dev_t dev = ggml_backend_dev_by_name("HTP0");
++    ggml_backend_t be      = dev ? ggml_backend_dev_init(dev, nullptr) : nullptr;
++    if (!be) {
++        printf("opbench: no HTP0\n");
++        return 1;
++    }
++    const int64_t D = 3072, F = 8192, M = 4122, R = 128, HD = 128, H = D / HD;
++    ggml_init_params ip = {ggml_tensor_overhead() * 256 + ggml_graph_overhead(), nullptr, true};
++    ggml_context *cw = ggml_init(ip), *ci = ggml_init(ip), *cg = ggml_init(ip);
++
++    auto t2 = [](ggml_context* c, ggml_type t, int64_t a, int64_t b, const char* n) { auto r = ggml_new_tensor_2d(c, t, a, b); ggml_set_name(r, n); return r; };
++    ggml_tensor* wq = t2(cw, GGML_TYPE_Q4_0, D, D, "bench.proj.q.weight");
++    ggml_tensor* wg = t2(cw, GGML_TYPE_Q4_0, D, 2 * F, "bench.proj.ffn_up_gate.weight");
++    ggml_tensor* wd = t2(cw, GGML_TYPE_Q4_0, F, D, "bench.proj.ffn_down.weight");
++    ggml_tensor* x  = t2(ci, GGML_TYPE_F32, D, M, "x");
++    ggml_tensor* h  = t2(ci, GGML_TYPE_F32, F, M, "h");
++    ggml_tensor* nw = ggml_new_tensor_1d(ci, GGML_TYPE_F32, HD);
++    ggml_tensor* th = ggml_new_tensor_4d(ci, GGML_TYPE_F32, 2, 2, HD / 2, M);
++    ggml_tensor *dq = t2(ci, GGML_TYPE_F32, D, R, "dq"), *uq = t2(ci, GGML_TYPE_F32, R, D, "uq");
++    ggml_tensor *dg = t2(ci, GGML_TYPE_F32, D, R, "dg"), *ug = t2(ci, GGML_TYPE_F32, R, 2 * F, "ug");
++    ggml_tensor *dd = t2(ci, GGML_TYPE_F32, F, R, "dd"), *ud = t2(ci, GGML_TYPE_F32, R, D, "ud");
++
++    ggml_cgraph* gf = ggml_new_graph(cg);
++    float one       = 1.f;
++    auto keep       = [&](ggml_tensor* t, const char* n) { ggml_set_name(t, n); ggml_set_output(t); ggml_build_forward_expand(gf, t); return t; };
++    // the graph before dit/120
++    auto y0 = keep(ggml_add(cg, ggml_mul_mat(cg, wq, x), ggml_mul_mat(cg, uq, ggml_mul_mat(cg, dq, x))), "q separate");
++    auto g0 = keep(ggml_situ(cg, ggml_add(cg, ggml_mul_mat(cg, wg, x), ggml_mul_mat(cg, ug, ggml_mul_mat(cg, dg, x))), true, 4.f, 25.f), "ffn separate");
++    auto d0 = keep(ggml_add(cg, ggml_mul_mat(cg, wd, h), ggml_mul_mat(cg, ud, ggml_mul_mat(cg, dd, h))), "down separate");
++    auto p0 = keep(ggml_mul_mat(cg, wd, h), "down plain");
++    // dit/120, with the old ops after it
++    auto y1 = keep(ggml_mul_mat_ex(cg, wq, x, nullptr, 1, &dq, &uq, &one, GGML_MUL_MAT_EX_NONE), "q 120");
++    auto g1 = keep(ggml_situ(cg, ggml_mul_mat_ex(cg, wg, x, nullptr, 1, &dg, &ug, &one, GGML_MUL_MAT_EX_NONE), true, 4.f, 25.f), "ffn 120");
++    auto d1 = keep(ggml_mul_mat_ex(cg, wd, h, nullptr, 1, &dd, &ud, &one, GGML_MUL_MAT_EX_NONE), "down 120");
++    auto d2 = keep(ggml_mul_mat_ex(cg, wd, h, nullptr, 0, nullptr, nullptr, nullptr, GGML_MUL_MAT_EX_NONE), "down 120 no lora");
++    auto yh = ggml_reshape_3d(cg, y1, HD, H, M);
++    auto q1 = keep(ggml_qknorm_rope_half(cg, yh, nw, th, 1e-6f), "qknorm 119");
++    auto k1 = keep(ggml_cast(cg, q1, GGML_TYPE_F16), "k cast");
++    auto v1 = keep(ggml_cast(cg, ggml_permute(cg, yh, 0, 2, 1, 3), GGML_TYPE_F16), "v cast");
++    auto fa = [&](ggml_tensor* q, ggml_tensor* k, ggml_tensor* v) { auto o = ggml_flash_attn_ext(cg, q, k, v, nullptr, 1.f / sqrtf((float)HD), 0, 0); ggml_flash_attn_ext_set_prec(o, GGML_PREC_F32); return o; };
++    auto o1 = keep(fa(q1, k1, v1), "attention of the old ops");
++    // dit/121, 122
++    auto g2 = keep(ggml_mul_mat_ex(cg, wg, x, nullptr, 1, &dg, &ug, &one, GGML_MUL_MAT_EX_SITU), "ffn 121");
++    auto q2 = keep(ggml_mul_mat_ex_heads(cg, wq, x, 1, &dq, &uq, &one, HD, nw, th, 1e-6f, GGML_TYPE_F32), "q 122");
++    auto k2 = keep(ggml_mul_mat_ex_heads(cg, wq, x, 1, &dq, &uq, &one, HD, nw, th, 1e-6f, GGML_TYPE_F16), "k 122");
++    auto v2 = keep(ggml_mul_mat_ex_heads(cg, wq, x, 1, &dq, &uq, &one, HD, nullptr, nullptr, 0.f, GGML_TYPE_F16), "v 122");
++    auto o2 = keep(fa(q2, k2, v2), "attention of 122");
++    auto o3 = keep(fa(q2, k2, v2), "attention of 122 again");
++
++    for (int i = 0; i < ggml_graph_n_nodes(gf); i++) {  // also marks the weights for their tiled layout
++        ggml_tensor* n = ggml_graph_node(gf, i);
++        if (!ggml_backend_supports_op(be, n)) {
++            printf("opbench: %s (%s) is not taken by HTP0\n", n->name, ggml_op_name(n->op));
++            return 1;
++        }
++    }
++    ggml_backend_buffer_t bw = ggml_backend_alloc_ctx_tensors(cw, be), bi = ggml_backend_alloc_ctx_tensors(ci, be);
++    ggml_gallocr_t ga = ggml_gallocr_new(ggml_backend_get_default_buffer_type(be));
++    if (!bw || !bi || !ggml_gallocr_alloc_graph(ga, gf)) {
++        printf("opbench: no memory\n");
++        return 1;
++    }
++    ggml_backend_buffer_set_usage(bw, GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
++
++    std::mt19937 rng(7);
++    std::normal_distribution<float> nd;
++    auto fill = [&](ggml_tensor* t, float s, bool tail) {
++        std::vector<float> v(ggml_nelements(t));
++        for (auto& e : v) {
++            e = nd(rng) * s;
++            if (tail && (rng() & 1023) == 0) e *= 30.f;  // a transformer's few large channels
++        }
++        if (t->type == GGML_TYPE_F32) {
++            ggml_backend_tensor_set(t, v.data(), 0, ggml_nbytes(t));
++        } else {
++            std::vector<uint8_t> q(ggml_nbytes(t));
++            ggml_quantize_chunk(t->type, v.data(), q.data(), 0, t->ne[1], t->ne[0], nullptr);
++            ggml_backend_tensor_set(t, q.data(), 0, q.size());
++        }
++    };
++    fill(wq, 0.02f, false); fill(wg, 0.02f, false); fill(wd, 0.01f, false);
++    fill(x, 1.f, true); fill(h, 1.f, true);
++    for (auto t : {dq, uq, dg, ug, dd, ud}) fill(t, 0.01f, false);
++    {
++        std::vector<float> n(HD), t(4 * HD / 2 * M);
++        for (auto& e : n) e = 1.f + 0.3f * nd(rng);
++        for (int64_t m = 0; m < M; m++)
++            for (int64_t j = 0; j < HD / 2; j++) {
++                const double a = (double)m * pow(10000.0, -2.0 * j / HD);
++                float* p       = &t[(m * HD / 2 + j) * 4];
++                p[0] = p[3] = (float)cos(a);
++                p[2] = (float)sin(a);
++                p[1] = -p[2];
++            }
++        ggml_backend_tensor_set(nw, n.data(), 0, ggml_nbytes(nw));
++        ggml_backend_tensor_set(th, t.data(), 0, ggml_nbytes(th));
++    }
++    auto get = [](ggml_tensor* t) {
++        std::vector<float> v(ggml_nelements(t));
++        if (t->type == GGML_TYPE_F16) {
++            std::vector<ggml_fp16_t> u(v.size());
++            ggml_backend_tensor_get(t, u.data(), 0, ggml_nbytes(t));
++            ggml_fp16_to_fp32_row(u.data(), v.data(), (int64_t)v.size());
++        } else {
++            ggml_backend_tensor_get(t, v.data(), 0, ggml_nbytes(t));
++        }
++        return v;
++    };
++    printf("opbench generating image: %d runs\n", reps);
++    for (int i = 0; i < reps; i++) {
++        const int64_t t0 = ggml_time_us();
++        if (ggml_backend_graph_compute(be, gf) != GGML_STATUS_SUCCESS) {
++            printf("opbench: compute failed\n");
++            return 1;
++        }
++        printf("opbench run %d: %.1f ms\n", i, (ggml_time_us() - t0) / 1e3);
++    }
++    auto cmp = [&](const char* what, ggml_tensor* a, ggml_tensor* b) {
++        auto u = get(a), v = get(b);
++        double d2 = 0, r2 = 0, mx = 0;
++        size_t n = 0, bad = 0, first = 0;
++        for (size_t i = 0; i < u.size(); i++) {
++            if (!std::isfinite(u[i]) || !std::isfinite(v[i])) { bad++; continue; }
++            const double d = (double)u[i] - v[i];
++            if (d != 0 && n++ == 0) first = i;
++            d2 += d * d; r2 += (double)u[i] * u[i]; mx = std::max(mx, fabs(d));
++        }
++        printf("opbench %-44s %10zu of %zu differ, rel rms %.2e, max %.3g, rms %.3g, not finite %zu, first at %zu\n", what, n, u.size(), sqrt(d2 / r2), mx, sqrt(r2 / u.size()), bad, first);
++    };
++    cmp("120 q: separate against fused", y0, y1);
++    cmp("120+121 ffn: separate against fused", g0, g2);
++    cmp("121 ffn: op 118 against output stage", g1, g2);
++    cmp("120 down: separate against fused", d0, d1);
++    cmp("120 without a LoRA against MUL_MAT", p0, d2);
++    cmp("122 q: QKNORM_ROPE against output stage", q1, q2);
++    cmp("122 k: and the cast", k1, k2);
++    cmp("122 v: cast against output stage", v1, v2);
++    cmp("attention, old inputs against 122's", o1, o2);
++    cmp("attention twice on the same inputs", o2, o3);
++    fflush(stdout);
++    return 0;
++}
