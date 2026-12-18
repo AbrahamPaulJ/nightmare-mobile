@@ -24,3 +24,7 @@ ACE Music V1 Flash Community License (https://acemusic.ai).
   14.1 GB of compute buffer, 2.2 GB with 256 MB (a 10 s run on a PC CPU: peak RSS 4.1 GB). Every stage logs an
   `[ace_music.memory]` line (VmRSS, VmSwap and the process's own DMA-BUF from its fdinfo), and
   `AUDIOCPP_OOM_SCORE_ADJ` lets the engine raise its own OOM score before it loads anything.
+- `004-ace-music-decoder-htp.patch`: the waveform decoder on the NPU. A new ggml op, `ggml_conv_2d_snake`, runs one
+  decoder convolution with its Snake activation, bias, upsampled shortcut and phase unpacking in one pass over F16,
+  channel-last activations: an HMX kernel on Hexagon v73+ (no im2col, weights tiled once at load) and a reference on the
+  CPU. `GGML_OP_SIN` also runs on Hexagon now. Chosen with `exec_plan.decoder.impl=fused`; other plans are unchanged.
