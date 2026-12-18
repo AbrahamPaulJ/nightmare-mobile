@@ -1,0 +1,20 @@
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index 0b2803b..a514bb5 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -358,8 +358,14 @@ namespace Anima {
+                 const char* e = getenv("NM_ANIMA_FFN_FUSED");
+                 return e != nullptr && atoi(e) == 0;
+             }();
++            // nightmare (dit/135): with ggml's GELU, which the model was trained with. The NPU's own GELU op is x sigmoid(1.702 x),
++            // 1 % off: one step was 19 dB from the CPU's with it and 24 dB with this. NM_ANIMA_GELU_QUICK=1 is the old one.
++            static const bool quick = [] {
++                const char* e = getenv("NM_ANIMA_GELU_QUICK");
++                return e != nullptr && atoi(e) != 0;
++            }();
+             ggml_tensor* h = apart ? nullptr : layer1->forward_fused(ctx, x, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) {
+-                return ggml_mul_mat_ex(ctx->ggml_ctx, w, x, nullptr, n_lora, down, up, scale, GGML_MUL_MAT_EX_GELU_QUICK);
++                return ggml_mul_mat_ex(ctx->ggml_ctx, w, x, nullptr, n_lora, down, up, scale, quick ? GGML_MUL_MAT_EX_GELU_QUICK : GGML_MUL_MAT_EX_GELU);
+             });
+             x = h != nullptr ? h : ggml_ext_gelu(ctx->ggml_ctx, layer1->forward(ctx, x), true);
+             x = layer2->forward(ctx, x);

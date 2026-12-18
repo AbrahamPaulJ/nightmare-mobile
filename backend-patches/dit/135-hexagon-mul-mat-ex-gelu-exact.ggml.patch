@@ -1,0 +1,113 @@
+diff --git a/include/ggml.h b/include/ggml.h
+index 15e25ae..5d5afe5 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -1506,6 +1506,7 @@ extern "C" {
+         GGML_MUL_MAT_EX_HEADS = 2,         // ggml_mul_mat_ex_heads without a norm
+         GGML_MUL_MAT_EX_HEADS_QKNORM = 3,  // with it
+         GGML_MUL_MAT_EX_GELU_QUICK = 4,    // x * sigmoid(1.702 x) of the output, what ggml-hexagon makes of GGML_UNARY_OP_GELU too
++        GGML_MUL_MAT_EX_GELU = 5,          // ggml_gelu of the output (dit/135)
+     };
+     GGML_API struct ggml_tensor * ggml_mul_mat_ex(
+             struct ggml_context * ctx,
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 2716871..b13f9af 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -5373,7 +5373,7 @@ static bool ggml_hexagon_precompute_mul_mat_ex_params(
+     size_t mc = 0, nc = 0, vtcm_size = 0;
+     int act_threads = 0;
+     const int act = ggml_get_op_params_i32(op, 4);
+-    const uint32_t unit = act == GGML_MUL_MAT_EX_SITU ? 64 : act == GGML_MUL_MAT_EX_NONE || act == GGML_MUL_MAT_EX_GELU_QUICK ? 32 : (uint32_t) op->ne[0];
++    const uint32_t unit = act == GGML_MUL_MAT_EX_SITU ? 64 : act == GGML_MUL_MAT_EX_NONE || act == GGML_MUL_MAT_EX_GELU_QUICK || act == GGML_MUL_MAT_EX_GELU ? 32 : (uint32_t) op->ne[0];
+     if (!htp_mm_ex_solve(wtype, k, r_tot, n, unit, m, (int) sess->n_threads, ats, sess->vtcm_size, &mc, &nc, &act_threads, &vtcm_size)) {
+         return false;
+     }
+@@ -5436,7 +5436,7 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+     if (act == GGML_MUL_MAT_EX_SITU && (w->ne[1] % 64 != 0 || b)) {
+         return false;
+     }
+-    if (act == GGML_MUL_MAT_EX_GELU_QUICK && b) {
++    if ((act == GGML_MUL_MAT_EX_GELU_QUICK || act == GGML_MUL_MAT_EX_GELU) && b) {
+         return false;
+     }
+     if (heads) {
+@@ -5449,7 +5449,7 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+               !ggml_is_contiguous(theta) || ggml_nelements(norm) != d || ggml_nelements(theta) < x->ne[1] * 2 * d))) {
+             return false;
+         }
+-    } else if (act != GGML_MUL_MAT_EX_NONE && act != GGML_MUL_MAT_EX_SITU && act != GGML_MUL_MAT_EX_GELU_QUICK) {
++    } else if (act != GGML_MUL_MAT_EX_NONE && act != GGML_MUL_MAT_EX_SITU && act != GGML_MUL_MAT_EX_GELU_QUICK && act != GGML_MUL_MAT_EX_GELU) {
+         return false;
+     }
+     for (int i = 0; i < n_lora; i++) {
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+index 590b510..3f0caa5 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -365,12 +365,24 @@ static const int32_t mm_ex_gelu_s[32] __attribute__((aligned(128))) = {
+     (int32_t) 0x00090048, (int32_t) 0x002c0180, (int32_t) 0x0082074e, (int32_t) 0xff4a16d7
+ };
+ 
+-static inline HVX_VectorPair mm_ex_gelu_64hf(HVX_Vector v) {
++// dit/135: ggml's GELU itself, s(x) = (1 + tanh(sqrt(2/pi) x (1 + 0.044715 x^2))) / 2, the one the models are trained with
++static const int32_t mm_ex_gelu_tanh_s[32] __attribute__((aligned(128))) = {
++    (int32_t) 0xfd55587c, (int32_t) 0xfcf4776d, (int32_t) 0xff3e7f3c, (int32_t) 0xfff27ffb,
++    (int32_t) 0x00007fff, (int32_t) 0x00007fff, (int32_t) 0x00007fff, (int32_t) 0x00007fff,
++    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000,
++    (int32_t) 0x000e0005, (int32_t) 0x00c200c4, (int32_t) 0x030c0893, (int32_t) 0x02ab2784,
++    (int32_t) 0xff521684, (int32_t) 0x00660850, (int32_t) 0x00400120, (int32_t) 0x0008000c,
++    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000,
++    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000,
++    (int32_t) 0x0008000c, (int32_t) 0x00400120, (int32_t) 0x00660850, (int32_t) 0xff521684
++};
++
++static inline HVX_VectorPair mm_ex_gelu_64hf(HVX_Vector v, const int32_t * table) {
+     const HVX_Vector lim = Q6_Vh_vsplat_R(0x47ff);  // 7.996
+     const HVX_Vector x   = mm_ex_hf_to_fixed(Q6_Vhf_vmax_VhfVhf(Q6_Vhf_vmin_VhfVhf(v, lim), hvx_vec_neg_f16(lim)), Q6_Vh_vsplat_R(0x6c00));  // 4096
+     const HVX_Vector xi  = Q6_Vh_vasr_VhR(x, 12);
+     const HVX_Vector xt  = Q6_Vh_vasl_VhR(Q6_Vh_vsub_VhVh(Q6_V_vand_VV(x, Q6_Vh_vsplat_R(4095)), Q6_Vh_vsplat_R(2048)), 4);
+-    const HVX_Vector vs  = hvx_vmem(mm_ex_gelu_s);
++    const HVX_Vector vs  = hvx_vmem(table);
+     #define MM_EX_COEF(bank) Q6_V_lo_W(Q6_Wh_vlut16_VbVhR_nomatch(xi, vs, (bank)))
+     HVX_Vector s = MM_EX_COEF(3);
+     s = mm_ex_horner(s, xt, MM_EX_COEF(2));
+@@ -391,7 +403,7 @@ typedef struct {
+     uint32_t                  dst_stride;
+     uint32_t                  n_rows;
+     uint32_t                  n_col_tiles;  // of one half
+-    bool                      gelu;         // dit/129: one part, GELU of it
++    const int32_t *           gelu;         // dit/129: one part, GELU of it by this table; or NULL
+ } mm_ex_situ_state_t;
+ 
+ static void mm_ex_situ_worker(unsigned int n, unsigned int i, void * data) {
+@@ -409,7 +421,7 @@ static void mm_ex_situ_worker(unsigned int n, unsigned int i, void * data) {
+         for (uint32_t c = 0; c < st->n_col_tiles; ++c) {
+             const HVX_Vector * val  = (const HVX_Vector *) (row + (size_t) c * HTP_MM_HMX_TILE_N_ELMS);
+             const HVX_Vector * gate = (const HVX_Vector *) (row + (size_t) (st->n_col_tiles + c) * HTP_MM_HMX_TILE_N_ELMS);
+-            const HVX_VectorPair r  = st->gelu ? mm_ex_gelu_64hf(val[v]) : mm_ex_situ_64hf(val[v], gate[v]);
++            const HVX_VectorPair r  = st->gelu ? mm_ex_gelu_64hf(val[v], st->gelu) : mm_ex_situ_64hf(val[v], gate[v]);
+             hvx_vmemu(out0 + c * 32) = Q6_V_lo_W(r);
+             if (out1) {
+                 hvx_vmemu(out1 + c * 32) = Q6_V_hi_W(r);
+@@ -593,7 +605,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     const size_t   nc_part   = nc / n_parts;
+ 
+     if (n_lora > HTP_MM_EX_MAX_LORA || k % 32 != 0 || n % (32 * n_parts) != 0 || mc == 0 || nc == 0 || nc % (32 * n_parts) != 0 ||
+-        dst->ne[0] != (heads ? dst->ne[0] : n_part) || ((situ || act == 4) && bias) || act < 0 || act > 4) {
++        dst->ne[0] != (heads ? dst->ne[0] : n_part) || ((situ || act >= 4) && bias) || act < 0 || act > 5) {
+         return -1;
+     }
+     const uint32_t head_dim = dst->ne[0];
+@@ -870,9 +882,9 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                     worker_pool_run_func(ctx->worker_pool, mm_ex_heads_worker, &st, n_threads);
+                     continue;
+                 }
+-                if (situ || act == 4) {
++                if (situ || act >= 4) {
+                     mm_ex_situ_state_t st = {
+-                        .gelu = !situ,
++                        .gelu = act == 4 ? mm_ex_gelu_s : act == 5 ? mm_ex_gelu_tanh_s : NULL,
+                         .traces = ctx->trace,
+                         .tiles = (const __fp16 *) (base + L.off_dst[(i - 1) & 1]),
+                         .dst = (float *) dst->data + mr * dst_stride + c0,
