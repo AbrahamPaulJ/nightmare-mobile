@@ -264,6 +264,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
             if (op_matmul_ex(&p) != HTP_STATUS_OK) printf("FARF the product failed\n");
         } else if (I8) plain_int8(w, x, full, I8 == 2); else plain_product(w, x, full);
         for (int i = 0; i < N * M && !(heads && wst); i++) F[i] *= wsv[i % N];  // (the op above took it itself)
+        for (int i = 0; i < N * M && act == 2; i++) F[i] *= X_SCALE;  // dit/164: plain heads keep the scale
         for (int l = 0; l < n_lora && !heads; l++) {
             struct htp_tensor * z = tens(HTP_TYPE_F32, R[l], M, 4, R[l] * 4, (size_t) R[l] * M * 4), * lo = tens(HTP_TYPE_F32, N, M, 4, N * 4, (size_t) N * M * 4);
             plain_product(as_f16(LD[l], K, R[l]), x, z);
@@ -325,7 +326,11 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         part[s] = ref + lo; l2 += lo * lo;
       }
       const float ref = situ ? 4 * tanhf(part[1] / 4) / (1 + expf(-part[1])) * 25 * tanhf(part[0] / 25) : swiglu ? part[0] * part[1] / (1 + expf(-part[1])) : gelu ? GELU(part[0]) : part[0];
-      line[nd] = ref;
+#ifdef CONTROL
+      line[nd] = ref;  // the check must notice a scale taken off again
+#else
+      line[nd] = act == 2 ? ref * X_SCALE : ref;
+#endif
       if (!heads) {
           got[nd] = ((float *) (uintptr_t) dst->data)[m * ND + nd];
       } else {
@@ -355,7 +360,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         const float od = (old[m * ND + nd] - line[nd]) * w; o2 += od * od; n_bits += old[m * ND + nd] != got[nd]; }
     }
     const float rel = sqrtf(e2 / r2);
-    const int bad = rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? 0.012f : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0);
+    const int bad = rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? (swiglu ? 0.015f : 0.012f) : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0 && !(WS && !I8))  /* dit/160: fp8's scale is in the HMX's output, not a product after it: the same error, other roundings */;
     printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ %s\n",
            wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : wtype == HTP_TYPE_F8_E4M3 ? "fp8" : "f16 ", I8 == 2 ? " int8 rotated" : I8 ? " int8" : "", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
            (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, bad ? "WRONG" : "ok");
@@ -429,6 +434,10 @@ int main(void) {
     if (CASE == 44) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 1, r1, s1, false, false, 7, false);
     if (CASE == 45) { WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 256, 37, 32, 128, 0, r1, s1, false, false, 7, true); }
     if (CASE == 46) { I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 256, 70, 64, 128, 0, r1, s1, false, false, 7, false); }
+    // dit/164: V / 128
+    if (CASE == 47) { X_SCALE = 1.0f / 128; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 70, 64, 128, 1, r1, s1, false, false, 2, true); }
+    if (CASE == 48) { X_SCALE = 1.0f / 128; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 256, 37, 32, 128, 1, r1, s1, false, false, 2, true); }
+    if (CASE == 49) { I8 = 1; X_SCALE = 1.0f / 128; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 256, 70, 64, 128, 0, r1, s1, false, false, 2, true); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }

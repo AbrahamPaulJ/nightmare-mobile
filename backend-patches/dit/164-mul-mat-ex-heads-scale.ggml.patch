@@ -1,0 +1,78 @@
+diff --git a/include/ggml.h b/include/ggml.h
+index a19f5e5..fa8a93e 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -1551,6 +1551,11 @@ extern "C" {
+             struct ggml_tensor  * scale,
+             struct ggml_tensor  * gate_scale);
+ 
++    // nightmare (dit/164): a ggml_mul_mat_ex_heads without a norm gives its output times x_scale (V / 128, to fit f16). Returns a.
++    GGML_API struct ggml_tensor * ggml_mul_mat_ex_set_out_scale(
++            struct ggml_tensor  * a,
++            float                 x_scale);
++
+     // nightmare (dit/161): a ggml_mul_mat_ex_heads with a norm then rotates neighbours (2j, 2j + 1), as ggml_qknorm_rope does
+     // (FLUX, Z-Image), not the split halves. Returns a.
+     GGML_API struct ggml_tensor * ggml_mul_mat_ex_set_rope_pairs(
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index c5cf756..f633456 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -5598,7 +5598,7 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+     // nightmare (dit/128): the scales are the plain output's only; a scale a channel needs the fp8 kernel's scale blocks
+     const float x_scale = ggml_get_op_params_f32(op, 6);
+     if (act != GGML_MUL_MAT_EX_NONE) {
+-        if (x_scale != 0.0f && x_scale != 1.0f) {
++        if (x_scale != 0.0f && x_scale != 1.0f && act != GGML_MUL_MAT_EX_HEADS) {  // (dit/164: an attention's V may be scaled)
+             return false;
+         }
+         if (ggml_get_op_params_i32(op, 7) != 0) {  // nightmare (dit/160): an fp8 weight's own scale
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+index 6501ab5..a3ff2d0 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -830,12 +830,13 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     const bool f8 = wtype == HTP_TYPE_F8_E4M3 && !i8;  // INT8: the weight scale is folded into the columns' scales, gain 1
+     float x_scale;
+     memcpy(&x_scale, &octx->op_params[6], sizeof(x_scale));
+-    if (x_scale == 0.0f || (f8 && x_scale >= 1.0f / 256.0f)) {
++    // (dit/164: plain heads keep it, for Z-Image's V / 128: there fp8's 256 is in the same scale)
++    if (x_scale == 0.0f || (f8 && act == 0 && x_scale >= 1.0f / 256.0f)) {
+         x_scale = 1.0f;  // fp8: the HMX's output is y / 256 as it is, and a channel's scale times 1/128 would be an fp16 subnormal
+     }
+     const struct htp_tensor * ws = act == 0 ? octx->src[9] : NULL;
+     const uint32_t n_ws = ws ? ws->ne[0] * ws->ne[1] * ws->ne[2] * ws->ne[3] : 0;
+-    if ((act != 0 && x_scale != 1.0f) || (ws && (ws->type != HTP_TYPE_F32 || (n_ws != 1 && (n_ws != n || !(f8 || i8)))))) {
++    if ((act != 0 && act != 2 && x_scale != 1.0f) || (ws && (ws->type != HTP_TYPE_F32 || (n_ws != 1 && (n_ws != n || !(f8 || i8)))))) {
+         return -1;
+     }
+     // dit/160: with an output step the weights' scales, one value each (SWIGLU has two weights), are the sources after the
+@@ -1170,7 +1171,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                     }
+                 }
+                 for (uint32_t c = 0; f8 && act != 0 && c < n_cols; c += 32) {  // dit/160
+-                    const __fp16 h = (__fp16) (256.0f * part_ws[c >= n_cols / n_parts]);
++                    const __fp16 h = (__fp16) (256.0f * part_ws[c >= n_cols / n_parts] * x_scale);
+                     uint16_t bits;
+                     memcpy(&bits, &h, sizeof(bits));
+                     hmx_init_column_scales(col_scales + (size_t) (c / 32) * HTP_MM_HMX_SCALE_BLOCK_SIZE, Q6_V_vsplat_R(bits));
+diff --git a/src/ggml.c b/src/ggml.c
+index 37bbe51..ffac11e 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -3536,6 +3536,15 @@ struct ggml_tensor * ggml_mul_mat_ex_set_weight_scale(
+     return a;
+ }
+ 
++// nightmare (dit/164)
++struct ggml_tensor * ggml_mul_mat_ex_set_out_scale(
++        struct ggml_tensor  * a,
++        float                 x_scale) {
++    GGML_ASSERT(a->op == GGML_OP_MUL_MAT_EX && ggml_get_op_params_i32(a, 4) == GGML_MUL_MAT_EX_HEADS && x_scale > 0.0f);
++    ggml_set_op_params_f32(a, 6, x_scale);
++    return a;
++}
++
+ // nightmare (dit/161)
+ struct ggml_tensor * ggml_mul_mat_ex_set_rope_pairs(
+         struct ggml_tensor  * a) {
