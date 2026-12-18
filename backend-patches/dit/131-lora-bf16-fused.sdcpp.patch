@@ -1,0 +1,15 @@
+diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
+index 94e8fc0..f4ac2c3 100644
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -1164,8 +1164,8 @@ public:
+             down[i]  = pairs[i].down;
+             up[i]    = pairs[i].up;
+             scale[i] = pairs[i].scale;
+-            if ((down[i]->type != GGML_TYPE_F32 && down[i]->type != GGML_TYPE_F16) ||
+-                (up[i]->type != GGML_TYPE_F32 && up[i]->type != GGML_TYPE_F16)) {
++            auto fp = [](ggml_tensor* t) { return t->type == GGML_TYPE_F32 || t->type == GGML_TYPE_F16 || t->type == GGML_TYPE_BF16; };
++            if (!fp(down[i]) || !fp(up[i])) {
+                 return nullptr;
+             }
+         }

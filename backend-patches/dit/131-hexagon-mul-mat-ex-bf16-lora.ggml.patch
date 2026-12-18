@@ -1,0 +1,43 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 964edb6..573656b 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -5456,7 +5456,8 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+         const struct ggml_tensor * down = op->src[3 + 2 * i];
+         const struct ggml_tensor * up   = op->src[4 + 2 * i];
+         for (const struct ggml_tensor * t : { down, up }) {
+-            if (!t || (t->type != GGML_TYPE_F32 && t->type != GGML_TYPE_F16) || !ggml_is_contiguous(t) || ggml_n_dims(t) > 2) {
++            // a BF16 factor (most LoRA files) is F16 in our buffers: set_tensor converts it
++            if (!t || (t->type != GGML_TYPE_F32 && t->type != GGML_TYPE_F16 && t->type != GGML_TYPE_BF16) || !ggml_is_contiguous(t) || ggml_n_dims(t) > 2) {
+                 return false;
+             }
+         }
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+index e5e850e..48a5916 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -650,7 +650,8 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     for (uint32_t l = 0; l < n_lora; ++l) {
+         down[l] = octx->src[3 + 2 * l];
+         up[l]   = octx->src[4 + 2 * l];
+-        if (!down[l] || !up[l]) {
++        if (!down[l] || !up[l] || (down[l]->type != HTP_TYPE_F32 && down[l]->type != HTP_TYPE_F16) ||
++            (up[l]->type != HTP_TYPE_F32 && up[l]->type != HTP_TYPE_F16)) {
+             return -1;
+         }
+         r_off[l] = n_rank_tiles;
+diff --git a/src/ggml.c b/src/ggml.c
+index 8dba5fa..09d1f2b 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -3474,8 +3474,8 @@ struct ggml_tensor * ggml_mul_mat_ex(
+     result->src[2] = bias;
+     for (int i = 0; i < n_lora; ++i) {
+         GGML_ASSERT(down[i]->ne[0] == w->ne[0] && up[i]->ne[1] == w->ne[1] && down[i]->ne[1] == up[i]->ne[0]);
+-        GGML_ASSERT(down[i]->type == GGML_TYPE_F32 || down[i]->type == GGML_TYPE_F16);
+-        GGML_ASSERT(up[i]->type == GGML_TYPE_F32 || up[i]->type == GGML_TYPE_F16);
++        GGML_ASSERT(down[i]->type == GGML_TYPE_F32 || down[i]->type == GGML_TYPE_F16 || down[i]->type == GGML_TYPE_BF16);
++        GGML_ASSERT(up[i]->type == GGML_TYPE_F32 || up[i]->type == GGML_TYPE_F16 || up[i]->type == GGML_TYPE_BF16);
+         ggml_set_op_params_f32(result, 1 + i, scale[i]);
+         result->src[3 + 2 * i] = down[i];
+         result->src[4 + 2 * i] = up[i];
