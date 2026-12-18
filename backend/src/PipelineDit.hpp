@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "DitEngine.h"
+#include "DitStepCount.hpp"
 #include "Pipeline.hpp"
 
 // nightmare (backend 028): one text/image to video request for Wan 2.2 TI2V,
@@ -540,9 +541,14 @@ class PipelineDit : public Pipeline {
     const int pre_sample_steps =
         static_cast<int>(reference_ptrs.size()) +
         (params.init_image_rgb != nullptr ? 1 : 0);
-    Callbacks callbacks{&req, &progress_callback, nullptr, {}, 0, 0, 0, false,
+    Callbacks callbacks{&req, &progress_callback, nullptr, {}, 0, DitStepCount{},
                         native_edit && params.init_image_rgb == nullptr,
                         pre_sample_steps};
+    // dit/116's mossrun reports a short pack's steps scaled (DitStepCount.hpp).
+    {
+      const char *moss = std::getenv("NM_MOSS_EXTERN");
+      callbacks.count.jumps = moss != nullptr && moss[0] != '\0';
+    }
     const auto start = std::chrono::high_resolution_clock::now();
 
     // RGB8, or RGBA8 for Qwen Image 2.1, whose VAE carries a native alpha
@@ -668,12 +674,10 @@ class PipelineDit : public Pipeline {
     std::exception_ptr pending;
     std::string preview_b64;
     int first_step_ms = 0;
-    // Highest effective sampling step seen so far. The engine marks model
-    // loading and VAE work with total_steps=0 so those counters cannot move
-    // the generation bar.
-    int sampled_steps = 0;
-    int sample_steps = 0;
-    bool sampling_started = false;
+    // The sampler's steps, told from the loader's and the VAE's callbacks
+    // (DitStepCount.hpp, TG-052). The engine marks model loading and VAE work
+    // outside sampling with total_steps=0; a streamed segment inside it is not.
+    DitStepCount count;
     bool full_sampling_schedule = false;
     int pre_sample_steps = 0;
   };
@@ -858,22 +862,18 @@ class PipelineDit : public Pipeline {
     // counts, and a tiled reference encode reported 3 of 3 "steps" before
     // sampling began: the bar jumped to 85% in seconds and sat there for the
     // whole render (2026-10-23, Klein 4B and 9B at 576x1024). So a callback
-    // counts only when its total is the sampling schedule's own length.
-    if (total_steps > 0 && (total_steps == expected_steps ||
-                            total_steps == std::max(1, cb->req->steps))) {
-      cb->sampling_started = true;
-      cb->sample_steps = total_steps;
-      cb->sampled_steps =
-          std::max(cb->sampled_steps, std::clamp(step, 0, total_steps));
-      if (step == 1)
-        cb->first_step_ms = static_cast<int>(step_seconds * 1000.0f);
-    }
+    // counts only when its total is the sampling schedule's own length, and
+    // only as the NEXT step: a streamed segment of that many tensors jumps
+    // there at once (DitStepCount.hpp, TG-052).
+    if (cb->count.offer(step, total_steps, expected_steps, cb->req->steps) &&
+        step == 1)
+      cb->first_step_ms = static_cast<int>(step_seconds * 1000.0f);
     const int sample_steps =
-        cb->sample_steps > 0 ? cb->sample_steps : expected_steps;
+        cb->count.steps > 0 ? cb->count.steps : expected_steps;
     const int pre_sample = cb->pre_sample_steps;
     const int scale = pre_sample + sample_steps + 1;
-    const int reported = cb->sampling_started
-                             ? pre_sample + cb->sampled_steps
+    const int reported = cb->count.started
+                             ? pre_sample + cb->count.sampled
                              : 0;
 
     try {
