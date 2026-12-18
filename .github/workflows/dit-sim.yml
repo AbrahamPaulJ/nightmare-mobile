@@ -33,6 +33,15 @@ jobs:
             git -C "$G" apply "$GITHUB_WORKSPACE/nightmare/$p"
           done
           echo "GGML_TREE=$G" >> "$GITHUB_ENV"
+      - name: The CPU reference against the separate ops
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -q ninja-build >/dev/null
+          cmake -S "$GGML_TREE" -B cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_BUILD_TESTS=OFF -DGGML_BUILD_EXAMPLES=OFF >/dev/null
+          cmake --build cpu --target ggml-cpu ggml-base | tail -2
+          gcc -O2 -I"$GGML_TREE/include" nightmare/backend-patches/dit/sim-mm-ex/cputest.c $(find cpu -name libggml-cpu.a) $(find cpu -name libggml-base.a) -lstdc++ -lm -lpthread -o cputest
+          ./cputest
+          if BAD=1 ./cputest; then echo "the control passed: the check is blind"; exit 1; fi
       - name: Simulate
         run: |
           set -euo pipefail
