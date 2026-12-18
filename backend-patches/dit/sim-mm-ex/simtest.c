@@ -191,7 +191,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
 #endif
     o.src[0] = half[0]; o.src[1] = x; o.src[2] = b; o.dst = dst; o.op_params[0] = n_lora; o.op_params[4] = act; if (norm) { o.src[2] = norm; o.src[9] = theta; const float eps = 1e-6f; memcpy(&o.op_params[5], &eps, 4); }
     if (swiglu) o.src[9] = half[1];
-    float * wsv = calloc(N, 4);
+    float * wsv = calloc(N, 4); struct htp_tensor * wst = NULL;
     if (X_SCALE != 1.0f || WS) {
         memcpy(&o.op_params[6], &X_SCALE, 4);
     }
@@ -199,7 +199,20 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         struct htp_tensor * t = tens(HTP_TYPE_F32, WS == 2 ? N : 1, 1, 4, (WS == 2 ? N : 1) * 4, (WS == 2 ? N : 1) * 4);
         for (int i = 0; i < (WS == 2 ? N : 1); i++) ((float *) (uintptr_t) t->data)[i] = 0.0011f * (1.0f + 0.3f * (i % 7));
         for (int i = 0; i < N; i++) wsv[i] = ((float *) (uintptr_t) t->data)[WS == 2 ? i : 0];
-        o.src[9] = t;
+        wst = t;
+        if (act == 0) {
+            o.src[9] = t;
+        } else {  // dit/160: after the LoRAs; SWIGLU's two weights each have their own
+            o.op_params[7] = 1; o.src[3 + 2 * n_lora] = t;
+            if (swiglu) {
+                struct htp_tensor * g = tens(HTP_TYPE_F32, 1, 1, 4, 4, 4);
+                *(float *) (uintptr_t) g->data = 0.0005f; o.src[4] = g;
+                for (int i = ND; i < N; i++) wsv[i] = 0.0005f;
+            }
+#ifdef CONTROL
+            *(float *) (uintptr_t) (swiglu ? o.src[4] : t)->data *= 1.1f;  // the check must notice a wrong weight scale
+#endif
+        }
     } else for (int i = 0; i < N; i++) wsv[i] = 1.0f;
     float * LD[3] = {0}, * LU[3] = {0}; int rtot = 0;
     for (int l = 0; l < n_lora; l++) {
@@ -246,11 +259,11 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         float * F = (float *) (uintptr_t) full->data;
         if (heads) {  // dit/122 alone: the same product with the same LoRA as dit/120 makes it, so every bit should agree
             struct htp_ops_context p = o;
-            p.op_params[4] = 0; p.src[2] = p.src[9] = NULL; p.dst = full;
+            p.op_params[4] = 0; p.op_params[7] = 0; p.src[2] = NULL; p.src[9] = wst; p.dst = full;
             sim_w = sim_r = 0;
             if (op_matmul_ex(&p) != HTP_STATUS_OK) printf("FARF the product failed\n");
         } else if (I8) plain_int8(w, x, full, I8 == 2); else plain_product(w, x, full);
-        for (int i = 0; i < N * M; i++) F[i] *= wsv[i % N];
+        for (int i = 0; i < N * M && !(heads && wst); i++) F[i] *= wsv[i % N];  // (the op above took it itself)
         for (int l = 0; l < n_lora && !heads; l++) {
             struct htp_tensor * z = tens(HTP_TYPE_F32, R[l], M, 4, R[l] * 4, (size_t) R[l] * M * 4), * lo = tens(HTP_TYPE_F32, N, M, 4, N * 4, (size_t) N * M * 4);
             plain_product(as_f16(LD[l], K, R[l]), x, z);
@@ -400,6 +413,12 @@ int main(void) {
     // dit/140
     if (CASE == 37) { I8 = 1; XROW = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, false, false, 0, false); }
     if (CASE == 38) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 4160, 64, 10, 64, 32, 0, r1, s1, false, false, 0, false); }
+    // dit/160: fp8 weights with their scale under the output steps
+    if (CASE == 39) { WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 256, 70, 64, 128, 2, r2, s2, false, false, 2, true); }
+    if (CASE == 40) { WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 384, 37, 32, 128, 0, r1, s1, false, false, 3, false); }
+    if (CASE == 41) { WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 320, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
+    if (CASE == 42) { I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 320, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
+    if (CASE == 43) { I8 = 2; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 256, 70, 64, 128, 0, r1, s1, false, false, 2, true); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }
