@@ -84,7 +84,8 @@ static float f8_value(uint8_t b) {
     return b & 0x80 ? -v : v;
 }
 
-static float GELU(float x) { return x / (1 + expf(-1.702f * x)); }  // the quick form
+static int EXACT = 0;
+static float GELU(float x) { return EXACT ? 0.5f * x * (1 + tanhf(0.7978845608f * x * (1 + 0.044715f * x * x))) : x / (1 + expf(-1.702f * x)); }
 
 static struct htp_tensor * as_f16(const float * v, int ne0, int ne1) {
     struct htp_tensor * t = tens(HTP_TYPE_F16, ne0, ne1, 2, ne0 * 2, (size_t) ne0 * ne1 * 2);
@@ -94,7 +95,7 @@ static struct htp_tensor * as_f16(const float * v, int ne0, int ne1) {
 
 static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int mc, int nc, int n_lora, const int * R, const float * S,
                bool bias, bool f16_lora, int act, bool f16_out) {  // act: enum ggml_mul_mat_ex_act
-    const bool situ = act == 1, heads = act == 2 || act == 3, gelu = act == 4;
+    const bool situ = act == 1, heads = act == 2 || act == 3, gelu = act >= 4;
     const int P = situ ? 2 : 1, ND = N / P, HD = heads ? 128 : 0, unit = situ ? 64 : heads ? HD : 32;
     float * W = calloc((size_t) K * N, 4);
     struct htp_tensor * w;
@@ -342,6 +343,7 @@ int main(void) {
     if (CASE == 15) { WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 192, 70, 64, 64, 2, r2, s2, false, true, 0, false); }
     if (CASE == 16) { WS = 2; X_SCALE = 1.0f / 128; bad += run(v, vs, HTP_TYPE_F8_E4M3, 1152, 128, 34, 32, 32, 1, r1, s1, true, false, 0, false); }
     if (CASE == 17) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 4, false);
+    if (CASE == 18) { EXACT = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 5, false); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }
