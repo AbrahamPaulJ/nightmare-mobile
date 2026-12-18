@@ -43,7 +43,7 @@ index 111845a..964edb6 100644
      }
      for (int i = 0; i < n_lora; i++) {
 diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
-index 8482cd6..89de1f9 100644
+index 42c24da..74ee86e 100644
 --- a/src/ggml-hexagon/htp/hmx-mm-ex.h
 +++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
 @@ -354,6 +354,44 @@ static inline HVX_VectorPair mm_ex_situ_64hf(HVX_Vector v, HVX_Vector g) {
@@ -125,7 +125,7 @@ index 8482cd6..89de1f9 100644
          return -1;
      }
      const uint32_t head_dim = dst->ne[0];
-@@ -835,8 +874,9 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -838,8 +877,9 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
                      worker_pool_run_func(ctx->worker_pool, mm_ex_heads_worker, &st, n_threads);
                      continue;
                  }
