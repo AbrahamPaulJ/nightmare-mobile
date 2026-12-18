@@ -37,12 +37,14 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get install -y -q ninja-build >/dev/null
+          [ -f "$GGML_TREE/ggml.pc.in" ] || touch "$GGML_TREE/ggml.pc.in"
           cmake -S "$GGML_TREE" -B cpu -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_BUILD_TESTS=OFF -DGGML_BUILD_EXAMPLES=OFF >/dev/null
           cmake --build cpu --target ggml-cpu ggml-base | tail -2
           gcc -O2 -I"$GGML_TREE/include" nightmare/backend-patches/dit/sim-mm-ex/cputest.c $(find cpu -name libggml-cpu.a) $(find cpu -name libggml-base.a) -lstdc++ -lm -lpthread -o cputest
           ./cputest
           if BAD=1 ./cputest; then echo "the control passed: the check is blind"; exit 1; fi
       - name: Simulate
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/lib"

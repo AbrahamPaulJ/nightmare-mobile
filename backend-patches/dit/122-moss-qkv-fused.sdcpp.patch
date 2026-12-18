@@ -1,0 +1,76 @@
+diff --git a/src/model/diffusion/moss_image.hpp b/src/model/diffusion/moss_image.hpp
+index 1ef9cb2..02686a1 100644
+--- a/src/model/diffusion/moss_image.hpp
++++ b/src/model/diffusion/moss_image.hpp
+@@ -164,6 +164,16 @@ namespace MOSSImage {
+     public:
+         using RMSNorm::RMSNorm;
+ 
++        // nightmare (dit/122): the norm's weight as forward_rope uses it, and its eps, for a projection that norms its output
++        ggml_tensor* weight(GGMLRunnerContext* ctx) {
++            ggml_tensor* w = params["weight"];
++            if (ctx->weight_adapter) {
++                w = ctx->weight_adapter->patch_weight(ctx->ggml_ctx, ctx->backend, w, prefix + "weight");
++            }
++            return w;
++        }
++        float epsilon() const { return eps; }
++
+         ggml_tensor* forward_rope(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe) {
+             static const bool composed = getenv("NM_MOSS_COMPOSED_ROPE") != nullptr;
+             if (composed || ctx->backend == nullptr || x->ne[3] != 1 || x->type != GGML_TYPE_F32) {
+@@ -287,6 +297,40 @@ namespace MOSSImage {
+             blocks["proj.ffn_down"]    = std::make_shared<Linear>(config.ffn_dim, config.dim, false);
+         }
+ 
++        // nightmare (dit/122): q, k and v straight from their projections in flash attention's layout, q and k normed and
++        // roped in the output stage, k and v in f16: no f32 [dim x tokens] tensor between the projections and the attention
++        // (QKNORM_ROPE twice and two casts read and wrote them: ~16 ms a block at 1024^2 on the S25). nullptr where the backend
++        // does not take it. NM_MOSS_QKV_FUSED=0 forces the separate ops, for an A/B.
++        ggml_tensor* attend_fused(GGMLRunnerContext* ctx, ggml_tensor* y, ggml_tensor* pe) {
++            static const bool off = [] {
++                const char* e = getenv("NM_MOSS_QKV_FUSED");
++                return e != nullptr && atoi(e) == 0;
++            }();
++            if (off || !ctx->flash_attn_enabled || ctx->backend == nullptr || pe == nullptr || pe->type != GGML_TYPE_F32) {
++                return nullptr;
++            }
++            auto c          = ctx->ggml_ctx;
++            auto projection = [&](const char* proj, const char* norm, ggml_type type) {
++                auto n         = norm ? std::dynamic_pointer_cast<MOSSQKNorm>(blocks[norm]) : nullptr;
++                ggml_tensor* w = n ? n->weight(ctx) : nullptr;
++                return std::dynamic_pointer_cast<Linear>(blocks[proj])->forward_fused(ctx, y, [&](ggml_tensor* weight, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) {
++                    return ggml_mul_mat_ex_heads(c, weight, y, n_lora, down, up, scale, config.head_dim, w, w ? pe : nullptr, n ? n->epsilon() : 0.f, type);
++                });
++            };
++            ggml_tensor* q = projection("proj.q", "q_norm", GGML_TYPE_F32);
++            ggml_tensor* k = q ? projection("proj.k", "k_norm", GGML_TYPE_F16) : nullptr;
++            ggml_tensor* v = k ? projection("proj.v", nullptr, GGML_TYPE_F16) : nullptr;
++            if (v == nullptr) {
++                return nullptr;
++            }
++            ggml_tensor* out = ggml_flash_attn_ext(c, q, k, v, nullptr, 1.f / sqrtf((float)config.head_dim), 0, 0);
++            if (!ggml_backend_supports_op(ctx->backend, out)) {
++                return nullptr;
++            }
++            ggml_flash_attn_ext_set_prec(out, GGML_PREC_F32);
++            return ggml_reshape_3d(c, out, config.dim, y->ne[1], 1);
++        }
++
+         ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe, ggml_tensor* mod,
+                              ggml_tensor* ref_k = nullptr, ggml_tensor* ref_v = nullptr,
+                              ggml_tensor** out_k = nullptr, ggml_tensor** out_v = nullptr) {
+@@ -305,9 +349,10 @@ namespace MOSSImage {
+                 }
+                 return heads(ggml_ext_slice(c, qkv, 0, i * config.dim, (i + 1) * config.dim));
+             };
+-            y            = attend(ctx, std::dynamic_pointer_cast<MOSSQKNorm>(blocks["q_norm"]),
+-                                  std::dynamic_pointer_cast<MOSSQKNorm>(blocks["k_norm"]), split(0), split(1), split(2), pe,
+-                                  ref_k, ref_v, out_k, out_v);
++            ggml_tensor* attn = ref_k == nullptr && out_k == nullptr && config.split_qkv ? attend_fused(ctx, y, pe) : nullptr;
++            y                 = attn != nullptr ? attn : attend(ctx, std::dynamic_pointer_cast<MOSSQKNorm>(blocks["q_norm"]),
++                                                                std::dynamic_pointer_cast<MOSSQKNorm>(blocks["k_norm"]), split(0), split(1), split(2), pe,
++                                                                ref_k, ref_v, out_k, out_v);
+             y            = linear("proj.o", y);
+             x            = gated_residual(ctx, x, y, part(2));
+             y            = norm("norm2", x);

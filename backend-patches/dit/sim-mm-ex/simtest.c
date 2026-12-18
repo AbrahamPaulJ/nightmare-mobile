@@ -56,8 +56,9 @@ static struct htp_tensor * tens(int type, uint32_t ne0, uint32_t ne1, uint32_t n
 static struct htp_context ctx;
 
 static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int mc, int nc, int n_lora, const int * R, const float * S,
-               bool bias, bool f16_lora, bool situ) {
-    const int P = situ ? 2 : 1, ND = N / P;
+               bool bias, bool f16_lora, int act, bool f16_out) {  // act: enum ggml_mul_mat_ex_act
+    const bool situ = act == 1, heads = act >= 2;
+    const int P = situ ? 2 : 1, ND = N / P, HD = heads ? 128 : 0, unit = situ ? 64 : heads ? HD : 32;
     float * W = calloc((size_t) K * N, 4);
     struct htp_tensor * w;
     if (wtype == HTP_TYPE_Q4_0) {
@@ -83,13 +84,28 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     float * X = (float *) (uintptr_t) x->data;
     for (int i = 0; i < K * M; i++) X[i] = h2f(f2h(frnd() * (1.0f + i % 3)));
     struct htp_tensor * dst = tens(HTP_TYPE_F32, ND, M, 4, ND * 4, (size_t) ND * M * 4);
+    struct htp_tensor * norm = NULL, * theta = NULL;
+    if (heads) {
+        const int es = f16_out ? 2 : 4;
+        dst = tens(f16_out ? HTP_TYPE_F16 : HTP_TYPE_F32, HD, M, es, HD * es, (size_t) N * M * es);
+        dst->ne[2] = N / HD; dst->nb[2] = HD * es * M; dst->nb[3] = N * M * es;
+    }
+    if (act == 3) {
+        norm = tens(HTP_TYPE_F32, HD, 1, 4, HD * 4, HD * 4);
+        theta = tens(HTP_TYPE_F32, 2 * HD, M, 4, HD * 8, (size_t) M * HD * 8);
+        for (int i = 0; i < HD; i++) ((float *) (uintptr_t) norm->data)[i] = 1.0f + 0.5f * frnd();
+        for (int m = 0; m < M; m++) for (int j = 0; j < HD / 2; j++) {   // [cos, -sin, sin, cos] a pair
+            float * t = (float *) (uintptr_t) theta->data + m * 2 * HD + 4 * j; const float a = 0.3f * (m + 1) / (j + 1);
+            t[0] = t[3] = cosf(a); t[2] = sinf(a); t[1] = -t[2];
+        }
+    }
     struct htp_tensor * b = bias ? tens(HTP_TYPE_F32, N, 1, 4, N * 4, N * 4) : NULL;
     if (b) for (int i = 0; i < N; i++) ((float *) (uintptr_t) b->data)[i] = frnd();
 
     struct htp_ops_context o;
     memset(&o, 0, sizeof(o));
     o.ctx = &ctx; o.op = HTP_OP_MUL_MAT_EX; o.n_threads = ctx.n_threads; o.n_threads_div = ctx.n_threads_div;
-    o.src[0] = w; o.src[1] = x; o.src[2] = b; o.dst = dst; o.op_params[0] = n_lora; o.op_params[4] = situ;
+    o.src[0] = w; o.src[1] = x; o.src[2] = b; o.dst = dst; o.op_params[0] = n_lora; o.op_params[4] = act; if (norm) { o.src[2] = norm; o.src[9] = theta; const float eps = 1e-6f; memcpy(&o.op_params[5], &eps, 4); }
     float * LD[3] = {0}, * LU[3] = {0}; int rtot = 0;
     for (int l = 0; l < n_lora; l++) {
         const int es = f16_lora ? 2 : 4, ty = f16_lora ? HTP_TYPE_F16 : HTP_TYPE_F32;
@@ -108,7 +124,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     struct htp_mm_kernel_params * kp = (struct htp_mm_kernel_params *) o.kernel_params;
     const uint32_t ats = htp_mm_get_weight_aligned_tile_size(wtype);
     size_t smc = 0, snc = 0, svt = 0; int sat = 0;
-    const bool solved = htp_mm_ex_solve(wtype, K, rtot, N, P, M, ctx.n_threads, ats, 8u << 20, &smc, &snc, &sat, &svt);  // the host's path too
+    const bool solved = htp_mm_ex_solve(wtype, K, rtot, N, unit, M, ctx.n_threads, ats, 8u << 20, &smc, &snc, &sat, &svt);  // the host's path too
     if (!solved) { printf("solve FAILED\n"); return 1; }
     kp->kernel_type = HTP_MM_KERNEL_HMX_2D; kp->n_hmx = 1; kp->pipeline = 1; kp->m_chunk = mc; kp->n_chunk = nc;
     kp->n_threads = ctx.n_threads; kp->n_act_threads = 1;
@@ -130,7 +146,9 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
             Z[l][m * R[l] + r] = z * S[l];
         }
     }
-    for (int m = 0; m < M; m++) for (int nd = 0; nd < ND; nd++) {
+    float * line = calloc(N, 4), * got = calloc(N, 4);
+    for (int m = 0; m < M; m++) {
+     for (int nd = 0; nd < ND; nd++) {
       float part[2] = {0, 0};
       for (int s = 0; s < P; s++) {
         const int n = s * ND + nd;
@@ -143,13 +161,30 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         part[s] = ref + lo; l2 += lo * lo;
       }
       const float ref = situ ? 4 * tanhf(part[1] / 4) / (1 + expf(-part[1])) * 25 * tanhf(part[0] / 25) : part[0];
-      const float g = ((float *) (uintptr_t) dst->data)[m * ND + nd];
-        e2 += (g - ref) * (g - ref); r2 += ref * ref;
+      line[nd] = ref;
+      if (!heads) {
+          got[nd] = ((float *) (uintptr_t) dst->data)[m * ND + nd];
+      } else {
+          const size_t at = ((size_t) (nd / HD) * M + m) * HD + nd % HD;
+          got[nd] = f16_out ? h2f(((uint16_t *) (uintptr_t) dst->data)[at]) : ((float *) (uintptr_t) dst->data)[at];
+      }
+     }
+     if (act == 3) for (int h = 0; h < N / HD; h++) {
+        float q[128], s2 = 0; float * y = line + h * HD; const float * t = (const float *) (uintptr_t) theta->data + m * 2 * HD;
+        for (int j = 0; j < HD; j++) s2 += y[j] * y[j];
+        const float k = 1.0f / sqrtf(s2 / HD + 1e-6f);
+        for (int j = 0; j < HD; j++) q[j] = y[j] * k * ((float *) (uintptr_t) norm->data)[j];
+        for (int j = 0; j < HD / 2; j++) {
+            y[2 * j]     = q[j] * t[4 * j] - q[j + HD / 2] * t[4 * j + 2];
+            y[2 * j + 1] = q[j] * t[4 * j + 2] + q[j + HD / 2] * t[4 * j];
+        }
+     }
+     for (int nd = 0; nd < ND; nd++) { const float d = got[nd] - line[nd]; e2 += d * d; r2 += line[nd] * line[nd]; }
     }
     const float rel = sqrtf(e2 / r2);
     const int bad = rc != 0 || !(rel < 0.004);
-    printf("simtest %s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d situ %d vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) %s\n",
-           wtype == HTP_TYPE_Q4_0 ? "q4_0" : "f16 ", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, situ, (unsigned) L.total_bytes,
+    printf("simtest %s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) %s\n",
+           wtype == HTP_TYPE_Q4_0 ? "q4_0" : "f16 ", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
            (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), bad ? "WRONG" : "ok");
     return bad;
 }
@@ -166,14 +201,17 @@ int main(void) {
     uint8_t * v = ctx.vtcm_base; const size_t vs = ctx.vtcm_size;
     const int r1[3] = {128}, r2[3] = {64, 20}, r3[3] = {16, 48, 33}; const float s1[3] = {1.0f}, s2[3] = {0.7f, -0.35f}, s3[3] = {1.0f, 0.5f, 2.0f};
     int bad = 0;
-    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, true, false, false);
-    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, false);
-    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 160, 37, 32, 64, 2, r2, s2, true, false, false);
-    bad += run(v, vs, HTP_TYPE_Q4_0, 1152, 64, 34, 32, 32, 1, r1, s1, false, true, false);
-    bad += run(v, vs, HTP_TYPE_F16, 256, 96, 64, 64, 32, 3, r3, s3, true, true, false);
-    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 70, 64, 64, 1, r1, s1, false, false, true);
-    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 320, 37, 32, 128, 0, r1, s1, false, false, true);
-    bad += run(v, vs, HTP_TYPE_F16, 256, 192, 64, 64, 64, 2, r2, s2, false, true, true);
+    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, true, false, 0, false);
+    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 0, false);
+    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 160, 37, 32, 64, 2, r2, s2, true, false, 0, false);
+    bad += run(v, vs, HTP_TYPE_Q4_0, 1152, 64, 34, 32, 32, 1, r1, s1, false, true, 0, false);
+    bad += run(v, vs, HTP_TYPE_F16, 256, 96, 64, 64, 32, 3, r3, s3, true, true, 0, false);
+    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 70, 64, 64, 1, r1, s1, false, false, 1, false);
+    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 320, 37, 32, 128, 0, r1, s1, false, false, 1, false);
+    bad += run(v, vs, HTP_TYPE_F16, 256, 192, 64, 64, 64, 2, r2, s2, false, true, 1, false);
+    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 1, r1, s1, false, false, 3, false);
+    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 37, 32, 256, 1, r1, s1, false, false, 3, true);
+    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 45, 32, 128, 0, r1, s1, false, false, 2, true);
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }
