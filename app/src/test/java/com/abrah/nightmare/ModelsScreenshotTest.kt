@@ -99,7 +99,7 @@ open class ModelsScreenshotTest {
      */
     @Test
     // ⚠ A tall screen: Flash's card is the fourth, below the fold on a phone's height.
-    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
+    @Config(qualifiers = "+h1500dp")
     fun musicCards() = shoot("models-music") {
         ModelsScreen(
             rows = emptyList(), busy = false, error = null,
