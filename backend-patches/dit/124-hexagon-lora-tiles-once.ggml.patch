@@ -1,0 +1,168 @@
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+index 799228c..e612b78 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -23,6 +23,8 @@ typedef struct {
+     uint32_t                  n_col_tiles;
+     uint32_t                  n_k_tiles;   // ceil(k / 32)
+     uint32_t                  k_stride;    // K tiles between two tile columns in dst
++    __fp16 *                  cache;       // dit/124: these tiles in DDR, [n_col_tiles][n_k_tiles], or NULL
++    bool                      cached;      // true: copy them from there; false: make them and leave them there
+ } mm_ex_tiles_state_t;
+ 
+ static inline HVX_Vector mm_ex_load_32hf(const uint8_t * p, bool f16, uint32_t n_valid) {
+@@ -33,11 +35,39 @@ static inline HVX_Vector mm_ex_load_32hf(const uint8_t * p, bool f16, uint32_t n
+     return Q6_V_vand_QV(Q6_Q_vsetq2_R(hex_smin(n_valid, 32u) * sizeof(__fp16)), v);
+ }
+ 
++// dit/124: the factors' tiles are the same for every batch of rows, and making them is a scatter per half row, over rows
++// 12 to 32 KB apart: ffn_down's 11 batches spent 38 thread-ms a call on it. The first batch leaves them in DDR.
++static void mm_ex_tiles_copy_worker(const mm_ex_tiles_state_t * st, unsigned int n, unsigned int i) {
++    const uint32_t n_tiles = st->n_col_tiles * st->n_k_tiles;
++    const uint32_t first   = (uint32_t) ((uint64_t) n_tiles * i / n);
++    const uint32_t last    = (uint32_t) ((uint64_t) n_tiles * (i + 1) / n);
++    enum { AHEAD = 8 };
++    if (first < last) {
++        hex_l2fetch(st->cache + (size_t) first * HTP_MM_HMX_TILE_N_ELMS, HTP_MM_HMX_TILE_SIZE, HTP_MM_HMX_TILE_SIZE, hex_smin(last - first, AHEAD));
++    }
++    for (uint32_t t = first; t < last; ++t) {
++        if ((t - first) % AHEAD == 0 && t + AHEAD < last) {
++            hex_l2fetch(st->cache + (size_t) (t + AHEAD) * HTP_MM_HMX_TILE_N_ELMS, HTP_MM_HMX_TILE_SIZE, HTP_MM_HMX_TILE_SIZE,
++                        hex_smin(last - t - AHEAD, AHEAD));
++        }
++        const HVX_Vector * src = (const HVX_Vector *) (st->cache + (size_t) t * HTP_MM_HMX_TILE_N_ELMS);
++        HVX_Vector *       dst = (HVX_Vector *) (st->dst + ((size_t) (t / st->n_k_tiles) * st->k_stride + t % st->n_k_tiles) * HTP_MM_HMX_TILE_N_ELMS);
++        for (uint32_t v = 0; v < 16; ++v) {
++            dst[v] = src[v];
++        }
++    }
++}
++
+ // Weight tiles (32 outputs x 32 inputs): the input pair (2i, 2i+1) of output j is the word at byte 128 i + 4 j.
+ static void mm_ex_tiles_worker(unsigned int n, unsigned int i, void * data) {
+     const mm_ex_tiles_state_t * st = (const mm_ex_tiles_state_t *) data;
+     struct htp_thread_trace * tr = &st->traces[i];
+     htp_trace_event_start(tr, HTP_TRACE_EVT_HVX_W_PREP, i);
++    if (st->cache && st->cached) {
++        mm_ex_tiles_copy_worker(st, n, i);
++        htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_W_PREP, i);
++        return;
++    }
+ 
+     enum { GROUP = 8 };  // K tiles converted per L2 prefetch
+     const uint32_t n_groups = hmx_ceil_div(st->n_k_tiles, GROUP);
+@@ -73,12 +103,22 @@ static void mm_ex_tiles_worker(unsigned int n, unsigned int i, void * data) {
+                 Q6_vscatter_QRMVwV(q64, (size_t) tile, HTP_MM_HMX_TILE_SIZE - 1, v_off, v);
+             }
+         }
++        if (st->cache) {
++            const __fp16 * made = st->dst + ((size_t) ct * st->k_stride + kt0) * HTP_MM_HMX_TILE_N_ELMS;
++            HVX_Vector *   keep = (HVX_Vector *) (st->cache + ((size_t) ct * st->n_k_tiles + kt0) * HTP_MM_HMX_TILE_N_ELMS);
++            // the scatters above land before the load that follows the release returns
++            asm volatile("vmem(%0+#0):scatter_release\n" : : "r"(made) : "memory");
++            (void) *(const volatile HVX_Vector *) made;
++            for (uint32_t v = 0; v < (kt1 - kt0) * 16; ++v) {
++                keep[v] = ((const HVX_Vector *) made)[v];
++            }
++        }
+     }
+     htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_W_PREP, i);
+ }
+ 
+ static mm_ex_tiles_state_t mm_ex_tiles_state(struct htp_context * ctx, __fp16 * dst, const struct htp_tensor * t, uint32_t row0,
+-                                             uint32_t rows, uint32_t k_stride) {
++                                             uint32_t rows, uint32_t k_stride, __fp16 * cache, bool cached) {
+     return (mm_ex_tiles_state_t) {
+         .traces      = ctx->trace,
+         .dst         = dst,
+@@ -90,6 +130,8 @@ static mm_ex_tiles_state_t mm_ex_tiles_state(struct htp_context * ctx, __fp16 *
+         .n_col_tiles = hmx_ceil_div(rows, 32),
+         .n_k_tiles   = hmx_ceil_div(t->ne[0], 32),
+         .k_stride    = k_stride,
++        .cache       = cache ? cache + (size_t) (row0 / 32) * hmx_ceil_div(t->ne[0], 32) * HTP_MM_HMX_TILE_N_ELMS : NULL,
++        .cached      = cached,
+     };
+ }
+ 
+@@ -443,6 +485,25 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+         return -1;
+     }
+ 
++    // dit/124: the factors' tiles, down then up for each LoRA; without the memory every batch makes its own
++    __fp16 * cache_down[HTP_MM_EX_MAX_LORA] = { NULL };
++    __fp16 * cache_up[HTP_MM_EX_MAX_LORA]   = { NULL };
++    if (n_lora && m > mc) {
++        const size_t need = (size_t) n_rank_tiles * (k / 32 + n / 32) * HTP_MM_HMX_TILE_SIZE;
++        if (ctx->lora_tiles_size < need) {
++            free(ctx->lora_tiles_base);
++            ctx->lora_tiles_base = memalign(128, need);
++            ctx->lora_tiles_size = ctx->lora_tiles_base ? need : 0;
++        }
++        __fp16 * p = (__fp16 *) ctx->lora_tiles_base;
++        for (uint32_t l = 0; p && l < n_lora; ++l) {
++            const size_t rank_tiles = hmx_ceil_div(down[l]->ne[1], 32);
++            cache_down[l] = p;
++            cache_up[l]   = p + rank_tiles * (k / 32) * HTP_MM_HMX_TILE_N_ELMS;
++            p             = cache_up[l] + rank_tiles * (n / 32) * HTP_MM_HMX_TILE_N_ELMS;
++        }
++    }
++
+     uint8_t * const base = (uint8_t *) ctx->vtcm_base;
+     uint8_t * const scales = base + L.off_scales;
+     __fp16 * const  v_act  = (__fp16 *) (base + L.off_act);
+@@ -510,7 +571,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+             const uint32_t at_once = (uint32_t) (L.down_bytes / ((size_t) k * 32 * sizeof(__fp16))) * 32;
+             for (uint32_t r0 = 0; r0 < rank; r0 += at_once) {
+                 const uint32_t rows = hex_smin(rank - r0, at_once);
+-                mm_ex_tiles_state_t st = mm_ex_tiles_state(ctx, v_down, down[l], r0, rows, n_k_tiles);
++                mm_ex_tiles_state_t st = mm_ex_tiles_state(ctx, v_down, down[l], r0, rows, n_k_tiles, cache_down[l], mr > 0);
+                 worker_pool_run_func(ctx->worker_pool, mm_ex_tiles_worker, &st, n_threads);
+                 hmx_mm_ex_job_t job = {
+                     .output = v_z + (size_t) (r_off[l] + r0 / 32) * HTP_MM_HMX_TILE_N_ELMS,
+@@ -570,7 +631,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                         const uint32_t cols = n_cols / n_parts;
+                         prep.up[prep.n_up++] =
+                             mm_ex_tiles_state(ctx, v_up + ((size_t) s * (cols / 32) * n_rank_tiles + r_off[l]) * HTP_MM_HMX_TILE_N_ELMS,
+-                                              up[l], (uint32_t) (s * n_part + i * nc_part), cols, n_rank_tiles);
++                                              up[l], (uint32_t) (s * n_part + i * nc_part), cols, n_rank_tiles, cache_up[l], mr > 0);
+                     }
+                 }
+                 worker_pool_run_func(ctx->worker_pool, mm_ex_prepare_worker, &prep, n_threads);
+diff --git a/src/ggml-hexagon/htp/htp-ctx.h b/src/ggml-hexagon/htp/htp-ctx.h
+index 07ab823..bee6bce 100644
+--- a/src/ggml-hexagon/htp/htp-ctx.h
++++ b/src/ggml-hexagon/htp/htp-ctx.h
+@@ -120,6 +120,10 @@ struct htp_context {
+     void *                 ddr_spad_base;
+     size_t                 ddr_spad_size;
+ 
++    // nightmare (dit/124): MUL_MAT_EX's LoRA factors as HMX tiles, kept between the row batches of one op
++    void *                 lora_tiles_base;
++    size_t                 lora_tiles_size;
++
+     struct htp_mdev_group  mdev;
+     struct htp_ops_context octx;
+ 
+diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
+index b0eeae4..d97eaf7 100644
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -566,6 +566,8 @@ AEEResult htp_iface_start(remote_handle64 handle, uint32_t sess_id, uint64_t dsp
+         dma_ptr_curr += size_dma_alias;
+     }
+ 
++    ctx->lora_tiles_base = NULL;
++    ctx->lora_tiles_size = 0;
+     ctx->ddr_spad_size = 512 * 1024; // 512 KB
+     ctx->ddr_spad_base = memalign(128, ctx->ddr_spad_size);
+ 
+@@ -636,6 +638,9 @@ AEEResult htp_iface_stop(remote_handle64 handle) {
+ 
+     vtcm_free(ctx);
+ 
++    free(ctx->lora_tiles_base);  // NULL until a LoRA ran
++    ctx->lora_tiles_base = NULL;
++
+     if (ctx->ddr_spad_base) {
+         free(ctx->ddr_spad_base);
+         ctx->ddr_spad_base = NULL;

@@ -197,7 +197,14 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
             if (op_qknorm_rope(&k) != HTP_STATUS_OK) printf("FARF qknorm_rope failed\n");
             for (int m = 0; m < M; m++) for (int i = 0; i < N; i++) old[m * N + i] = ((float *) (uintptr_t) e->data)[((size_t) (i / HD) * M + m) * HD + i % HD];
         } else memcpy(old, F, (size_t) ND * M * 4);
-        if (heads && f16_out) for (int i = 0; i < N * M; i++) old[i] = h2f(f2h(old[i]));
+        if (heads && f16_out) {  // with the cast's own rounding, not the compiler's
+            float * v = memalign(128, 256); uint16_t * u = memalign(128, 128);
+            for (int i = 0; i < N * M; i += 64) {
+                memcpy(v, old + i, 256);
+                *(HVX_Vector *) u = hvx_vec_f32_to_f16(((HVX_Vector *) v)[0], ((HVX_Vector *) v)[1]);
+                for (int j = 0; j < 64; j++) old[i + j] = h2f(u[j]);
+            }
+        }
     }
     float * Z[3];
     for (int l = 0; l < n_lora; l++) {
