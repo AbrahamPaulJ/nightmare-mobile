@@ -1174,7 +1174,7 @@ index 4cfe8f5..b6c933b 100644
              const auto waveform = audio::ISTFT().compute(complex, window, 1, bins + 1, steps,
                  samples + assets->hop_size / 2, stft, execution.config().threads);
 diff --git a/src/models/ace_music/session.cpp b/src/models/ace_music/session.cpp
-index 526b4ae..c2bbf32 100644
+index 526b4ae..f60d91f 100644
 --- a/src/models/ace_music/session.cpp
 +++ b/src/models/ace_music/session.cpp
 @@ -208,6 +208,8 @@ public:
@@ -1186,6 +1186,15 @@ index 526b4ae..c2bbf32 100644
                                                 {"cudnn", {core::BackendType::Cuda}, {}, {}, {}},
  #ifdef ENGINE_ACE_MUSIC_ANE
                                                 {"ane", {core::BackendType::Metal}, {}, {}, {}},
+@@ -292,7 +294,7 @@ public:
+             auto & dit_execution = module_context("dit");
+             const auto dit_fallback = module_fallback("dit", dit_execution);
+             auto & decoder_execution = plan.at("decoder").impl == "ggml" ? module_context("decoder") : execution;
+-            const auto decoder_fallback = plan.at("decoder").impl == "ggml" ? module_fallback("decoder", decoder_execution)
++            const auto decoder_fallback = plan.at("decoder").impl == "ggml" || plan.at("decoder").impl == "fused" ? module_fallback("decoder", decoder_execution)
+                                                                             : CpuFallback{};
+             describe("lm", lm_execution, {});
+             describe("text_encoder", encoder_context, {});
 @@ -305,7 +307,8 @@ public:
              auto * dit_context = &dit_execution;
              auto * decoder_context = &decoder_execution;
