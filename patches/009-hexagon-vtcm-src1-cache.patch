@@ -1,0 +1,51 @@
+diff --git a/external/ggml/src/ggml-hexagon/htp/gated-delta-net-ops.c b/external/ggml/src/ggml-hexagon/htp/gated-delta-net-ops.c
+index f513236..7d305b3 100644
+--- a/external/ggml/src/ggml-hexagon/htp/gated-delta-net-ops.c
++++ b/external/ggml/src/ggml-hexagon/htp/gated-delta-net-ops.c
+@@ -936,6 +936,12 @@ int op_gated_delta_net(struct htp_ops_context * octx) {
+     gctx.vtcm_state_base = NULL;
+     gctx.vtcm_state_per_thread = 0;
+ 
++    // flash-ci 009: the HVX matmul keeps its quantized src1 at the start of VTCM and reuses it for the next matmul with the same
++    // src1. This op writes there, so that copy is gone.
++    octx->src0_spad.src = NULL;
++    octx->src1_spad.src = NULL;
++    octx->dst_spad.src  = NULL;
++
+     if (n_tokens == 1 && octx->ctx->vtcm_base) {
+         size_t vtcm_total = state_aligned * octx->n_threads;
+         if (octx->ctx->vtcm_size >= vtcm_total) {
+diff --git a/external/ggml/src/ggml-hexagon/htp/hmx-conv2d-snake-ops.c b/external/ggml/src/ggml-hexagon/htp/hmx-conv2d-snake-ops.c
+index 8a95172..023107e 100644
+--- a/external/ggml/src/ggml-hexagon/htp/hmx-conv2d-snake-ops.c
++++ b/external/ggml/src/ggml-hexagon/htp/hmx-conv2d-snake-ops.c
+@@ -366,6 +366,12 @@ int op_conv_2d_snake(struct htp_ops_context * octx) {
+     // vtcm: scales | bias | weights | activations | output
+     const int    nbias   = bias ? 2 * hmx_ceil_div(p->Cd, 64) : 0;
+     const size_t fixed   = hex_align_up(256 + (size_t) nbias * 128, CS_TILE);
++    // flash-ci 009: the HVX matmul keeps its quantized src1 at the start of VTCM and reuses it for the next matmul with the same
++    // src1. This op writes there, so that copy is gone.
++    octx->src0_spad.src = NULL;
++    octx->src1_spad.src = NULL;
++    octx->dst_spad.src  = NULL;
++
+     uint8_t *    base    = (uint8_t *) hex_align_up((size_t) ctx->vtcm_base, CS_TILE);
+     const size_t lost    = base - ctx->vtcm_base;
+     if (ctx->vtcm_size < fixed + lost || !cs_plan(p, ctx->vtcm_size - lost - fixed)) {
+diff --git a/external/ggml/src/ggml-hexagon/htp/ssm-silu-ops.c b/external/ggml/src/ggml-hexagon/htp/ssm-silu-ops.c
+index 6560879..2358c52 100644
+--- a/external/ggml/src/ggml-hexagon/htp/ssm-silu-ops.c
++++ b/external/ggml/src/ggml-hexagon/htp/ssm-silu-ops.c
+@@ -96,6 +96,12 @@ int op_ssm_conv_causal_silu(struct htp_ops_context * octx) {
+         return HTP_STATUS_OK;
+     }
+ 
++    // flash-ci 009: the HVX matmul keeps its quantized src1 at the start of VTCM and reuses it for the next matmul with the same
++    // src1. This op writes there, so that copy is gone.
++    octx->src0_spad.src = NULL;
++    octx->src1_spad.src = NULL;
++    octx->dst_spad.src  = NULL;
++
+     // the weights from [channels][taps] to [taps][channels]
+     const float * src = (const float *) w->data;
+     if (s.taps == 4) {

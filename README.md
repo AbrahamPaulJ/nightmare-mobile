@@ -41,3 +41,6 @@ ACE Music V1 Flash Community License (https://acemusic.ai).
   those two copies and the convolution were about 80 % of a DiT step. Contiguous copies over 64 KB use all HVX threads.
 - `008-hexagon-matmul-rows-and-progress.patch`: matmuls of more than 1,024 activation rows stay on Hexagon (a song with
   lyrics needs them; the HMX kernels chunk the rows anyway), and `[ace_music.progress] music n/m` and `dit n/m` lines on stderr.
+- `009-hexagon-vtcm-src1-cache.patch`: the ops of 004 and 007 and the one-token GATED_DELTA_NET write to the start of VTCM, where
+  the HVX matmul (under 32 rows) keeps its quantized src1 for the next matmul with the same input; they now drop that copy. Without it the
+  language model's one-token steps were wrong from 007 on.
