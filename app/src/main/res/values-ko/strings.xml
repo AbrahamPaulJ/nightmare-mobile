@@ -1670,6 +1670,7 @@
     <string name="music_cover_choose">노래 고르기</string>
     <string name="music_cover_none">노래 없음. YuE2가 직접 멜로디를 씁니다. 노래를 고르면 그 멜로디로 가사를 부릅니다.</string>
     <string name="music_cover_clear">커버 노래 지우기</string>
+    <string name="music_cover_unreadable">이 오디오 파일을 읽을 수 없습니다: %1$s. MP3, M4A, OGG, FLAC 또는 WAV를 사용해 보세요.</string>
     <string name="run_moss_pack_first">이번 첫 실행은 NPU용으로 MOSS-Image의 12 GB 사본을 만들며 몇 분이 걸립니다. 그동안 Android가 백그라운드 앱을 닫을 수 있으니, 열려 있는 내용은 먼저 저장하세요.</string>
     <string name="run_dit_hexanima">%1$s은(는) HexAnima의 8 Gen 1용 커널로 이 휴대폰의 NPU에서 실행됩니다.</string>
     <string name="results_cd_upscale_selected">선택한 그림 업스케일</string>

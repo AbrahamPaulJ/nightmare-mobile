@@ -1412,7 +1412,7 @@ internal fun VideoPicker(current: String, onPicked: (String) -> Unit, onClear: (
 }
 
 /**
- * ⭐ The Music node's Cover (P4, YuE2): Choose a song (the document picker on audio, the grant persisted as for a video,
+ * ⭐ The Music node's Cover (P4, YuE2): Choose a song (the document picker on any audio or a video, [com.abrah.nightmare.music.MusicAudio.COVER_MIMES], the grant persisted as for a video,
  * since a saved flow names the URI), its name, and ✕ to clear it. [VideoPicker]'s shape.
  */
 @Composable
@@ -1431,7 +1431,7 @@ internal fun SongPicker(current: String, onPicked: (String) -> Unit, onClear: ()
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(R.string.music_cover_title), style = MaterialTheme.typography.labelLarge)
-        com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { docs.launch(arrayOf("audio/*")) }) {
+        com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { docs.launch(com.abrah.nightmare.music.MusicAudio.COVER_MIMES) }) {
             Text(stringResource(R.string.music_cover_choose))
         }
         if (current.isBlank()) {

@@ -693,9 +693,27 @@ object MusicNode : NodeType {
             say("music: the cover's score, transcribed before")
             return abc.readText()
         }
-        val audio = File(dir, "cover_$key.audio")
-        context.contentResolver.openInputStream(parsed)?.use { input -> audio.outputStream().use { input.copyTo(it) } }
-            ?: throw IllegalStateException("the Cover song cannot be read: choose it again")
+        // ⚠ `yue-transcribe` reads WAV only ("Not a valid WAV buffer" on a tester's MP3s, 1.6.409): any other song is
+        // decoded to a 16-bit WAV here first, with the clip's own decoder ([MusicAudio.decode]).
+        val audio = File(dir, "cover_$key.wav")
+        val head = runCatching {
+            context.contentResolver.openInputStream(parsed)?.use { s ->
+                // ⚠ Not readNBytes: that is API 33, minSdk is 31.
+                val b = ByteArray(12)
+                var n = 0
+                while (n < b.size) { val r = s.read(b, n, b.size - n); if (r < 0) break; n += r }
+                b.copyOf(n)
+            }
+        }.getOrNull() ?: throw IllegalStateException("the Cover song cannot be read: choose it again")
+        if (MusicAudio.isWav(head)) {
+            context.contentResolver.openInputStream(parsed)?.use { input -> audio.outputStream().use { input.copyTo(it) } }
+        } else {
+            onProgress(Ops.Progress(0, 0, 0L, phase = "decoding the cover song"))
+            val pcm = MusicAudio.decode(context, parsed)
+                ?: throw IllegalStateException(context.getString(com.abrah.nightmare.R.string.music_cover_unreadable, coverFormat(context, parsed)))
+            audio.writeBytes(MusicAudio.wavBytes(pcm))
+            say("music: the cover song decoded to WAV (${pcm.rate} Hz, ${pcm.channels} ch, ${"%.1f".format(java.util.Locale.ROOT, pcm.seconds)} s)")
+        }
         onProgress(Ops.Progress(0, 0, 0L, phase = "reading the cover's melody"))
         val arch = runCatching { DeviceProbe.caps().let { if (it.known) it.arch else 0 } }.getOrDefault(0)
         val t0 = System.currentTimeMillis()
@@ -711,6 +729,12 @@ object MusicNode : NodeType {
         text.lines().forEach { say("  $it") }
         return text
     }
+
+    /** The picked song's type for the error, its MIME type or else its name's extension. */
+    private fun coverFormat(context: Context, uri: android.net.Uri): String =
+        runCatching { context.contentResolver.getType(uri) }.getOrNull()
+            ?: uri.lastPathSegment?.substringAfterLast('.', "")?.takeIf { it.isNotEmpty() && it.length <= 5 }
+            ?: "unknown"
 
     /**
      * ⭐ The request's LoRAs ([MusicAudio.Request.loras]) linked into one folder of their own for `--adapters`: the

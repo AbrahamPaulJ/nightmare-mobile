@@ -1710,6 +1710,7 @@
     <string name="music_cover_choose">Choose a song</string>
     <string name="music_cover_none">No song. YuE2 writes its own melody; pick a song to sing your words to its melody instead.</string>
     <string name="music_cover_clear">Clear the Cover song</string>
+    <string name="music_cover_unreadable">This audio file could not be read: %1$s. Try an MP3, M4A, OGG, FLAC or WAV.</string>
     <string name="results_cd_upscale_selected">upscale the selected pictures</string>
     <string name="upscale_batch_notice">Upscaling %1$d of %2$d with %3$s… each appears here as a new result.</string>
     <string name="upscale_batch_done">Upscaled %1$d of %2$d. Kept as new results</string>

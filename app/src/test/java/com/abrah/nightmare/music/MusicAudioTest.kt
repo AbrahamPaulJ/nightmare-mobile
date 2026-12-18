@@ -239,4 +239,45 @@ class MusicAudioTest {
         assertEquals("", MusicNode.requestOf(mapOf("score" to "X:1"), "pop").score)
         assertFalse(MusicAudio.yueRequestJson(MusicNode.requestOf(mapOf("model" to "yue2", "planner" to "false"), "pop")).contains("abc"))
     }
+
+    @Test
+    fun `a decoded song becomes a 16-bit wav the engines read, past two channels the first two kept`() {
+        val stereo = com.abrah.nightmare.npu.AudioMux.Pcm(44_100, 2, shortArrayOf(1, -2, 300, -400, 32767, -32768))
+        val back = MusicAudio.readWav(MusicAudio.wavBytes(stereo))!!
+        assertEquals(44_100, back.rate)
+        assertEquals(2, back.channels)
+        assertEquals(stereo.samples.toList(), back.samples.toList())
+        val mono = MusicAudio.readWav(MusicAudio.wavBytes(com.abrah.nightmare.npu.AudioMux.Pcm(22_050, 1, shortArrayOf(5, 6, 7))))!!
+        assertEquals(1, mono.channels)
+        assertEquals(listOf<Short>(5, 6, 7), mono.samples.toList())
+        // A video's 5.1: frames of six, the engine reads L and R.
+        val six = com.abrah.nightmare.npu.AudioMux.Pcm(48_000, 6, ShortArray(12) { it.toShort() })
+        val two = MusicAudio.readWav(MusicAudio.wavBytes(six))!!
+        assertEquals(2, two.channels)
+        assertEquals(listOf<Short>(0, 1, 6, 7), two.samples.toList())
+        // The header's sizes: RIFF = file - 8, data = frames * block.
+        val bytes = MusicAudio.wavBytes(stereo)
+        val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(bytes.size - 8, b.getInt(4))
+        assertEquals(12, b.getInt(40))
+    }
+
+    @Test
+    fun `only a RIFF WAVE song goes to the transcriber as it is, an mp3 or m4a is decoded first`() {
+        assertTrue(MusicAudio.isWav(wav(48_000, 2, shortArrayOf(1, 2)).copyOf(12)))
+        assertFalse(MusicAudio.isWav("ID3\u0004\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000".toByteArray()))
+        assertFalse(MusicAudio.isWav(byteArrayOf(0, 0, 0, 0x20) + "ftypM4A ".toByteArray()))
+        assertFalse(MusicAudio.isWav("OggS".toByteArray()))
+        assertFalse(MusicAudio.isWav("RIFF".toByteArray()))
+        assertFalse(MusicAudio.isWav(ByteArray(0)))
+    }
+
+    @Test
+    fun `the cover picker offers every audio file and a video's sound`() {
+        val m = MusicAudio.COVER_MIMES.toList()
+        assertTrue("audio/*" in m)
+        assertTrue("video/*" in m)
+        assertTrue("application/ogg" in m)
+        assertFalse(m.any { it == "*/*" || it == "audio/wav" || it == "audio/x-wav" })
+    }
 }

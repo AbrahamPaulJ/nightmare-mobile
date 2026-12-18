@@ -1699,6 +1699,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="music_cover_choose">曲を選ぶ</string>
     <string name="music_cover_none">曲なし。YuE2 が自分でメロディを書きます。曲を選ぶと、そのメロディで歌詞を歌います。</string>
     <string name="music_cover_clear">カバーの曲を外す</string>
+    <string name="music_cover_unreadable">この音声ファイルを読み込めませんでした: %1$s。MP3、M4A、OGG、FLAC、WAV をお試しください。</string>
     <string name="results_cd_upscale_selected">選択した画像をアップスケール</string>
     <string name="upscale_batch_notice">%3$s でアップスケール中（%1$d / %2$d）… 完了したものから新しい結果としてここに表示されます。</string>
     <string name="upscale_batch_done">%2$d 枚中 %1$d 枚をアップスケールしました。新しい結果として保存されました</string>

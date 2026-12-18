@@ -342,10 +342,47 @@ object MusicAudio {
     }
 
     /** ⭐ An audio file (the engine's MP3) decoded to 16-bit PCM for the clip, with Android's own decoder. Null on failure. */
-    fun decode(file: File): AudioMux.Pcm? = runCatching {
+    fun decode(file: File): AudioMux.Pcm? = decodeWith { it.setDataSource(file.absolutePath) }
+
+    /** ⭐ [decode] for a picked song ([uri]: any audio Android reads, or a video's sound). Null on failure. */
+    fun decode(context: Context, uri: android.net.Uri): AudioMux.Pcm? = decodeWith { it.setDataSource(context, uri, null) }
+
+    /**
+     * ⭐ The picker's types for a Cover song: any audio, a video's sound track, and Ogg files that some providers
+     * label `application/ogg`. [SongPicker][com.abrah.nightmare.canvas.SongPicker] launches with these.
+     */
+    val COVER_MIMES = arrayOf("audio/*", "video/*", "application/ogg")
+
+    /**
+     * ⚠ Pure: whether a song whose first bytes are [head] goes to `yue-transcribe` as it is. The engine's reader
+     * (`wav.h`, `read_wav_buf`) takes RIFF/WAVE only (PCM16, PCM24 or float32, any rate), so everything else (MP3,
+     * AAC, Ogg, FLAC, a video) is decoded to a WAV first: the tester's MP3s failed with "Not a valid WAV buffer".
+     */
+    fun isWav(head: ByteArray): Boolean =
+        head.size >= 12 && String(head, 0, 4, Charsets.US_ASCII) == "RIFF" && String(head, 8, 4, Charsets.US_ASCII) == "WAVE"
+
+    /**
+     * ⚠ Pure: [pcm] as a 16-bit PCM WAV for the engines. ⚠ More than two channels (a video's 5.1) keeps the first two:
+     * the engines' reader reads only those.
+     */
+    fun wavBytes(pcm: AudioMux.Pcm): ByteArray {
+        val inCh = pcm.channels.coerceAtLeast(1)
+        val ch = inCh.coerceAtMost(2)
+        val frames = pcm.samples.size / inCh
+        val data = frames * ch * 2
+        val b = ByteBuffer.allocate(44 + data).order(ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray(Charsets.US_ASCII)).putInt(36 + data).put("WAVE".toByteArray(Charsets.US_ASCII))
+        b.put("fmt ".toByteArray(Charsets.US_ASCII)).putInt(16).putShort(1).putShort(ch.toShort()).putInt(pcm.rate)
+            .putInt(pcm.rate * ch * 2).putShort((ch * 2).toShort()).putShort(16)
+        b.put("data".toByteArray(Charsets.US_ASCII)).putInt(data)
+        for (f in 0 until frames) for (c in 0 until ch) b.putShort(pcm.samples[f * inCh + c])
+        return b.array()
+    }
+
+    private fun decodeWith(source: (MediaExtractor) -> Unit): AudioMux.Pcm? = runCatching {
         val ex = MediaExtractor()
         try {
-            ex.setDataSource(file.absolutePath)
+            source(ex)
             val track = (0 until ex.trackCount).first { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
             ex.selectTrack(track)
             val fmt = ex.getTrackFormat(track)

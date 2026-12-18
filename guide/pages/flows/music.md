@@ -32,7 +32,7 @@ level is set from what has been heard so far, so the finished song can be a litt
 | **Steps** | Refining passes. 0 (the default) uses the model's own: 8 for ACE-Step, 32 for YuE2, 15 for ACE-Music V1 Flash. More is slower and changes little |
 | **Also save as MP3** | Also writes the song as an MP3 file to `Music/Nightmare` on the phone (not with ACE-Music V1 Flash, which writes WAV only) |
 | **Score (ABC)** | YuE2 only. Empty: YuE2 writes its own score (with the Planner on) and the run log shows it. Paste a score here (that one, edited, or your own in ABC notation) and YuE2 sings it as written, Planner on or off |
-| **Cover** | YuE2 only. **Choose a song**: its melody is read into a score first (SheetSage2, a separate 1.0 GB download, **Models → Music → YuE2 covers**), then YuE2 sings your lyrics to it; the run log shows the score so you can edit it into **Score**. A typed Score wins over the Cover |
+| **Cover** | YuE2 only. **Choose a song** (MP3, M4A, OGG, FLAC, WAV or a video's sound): its melody is read into a score first (SheetSage2, a separate 1.0 GB download, **Models → Music → YuE2 covers**), then YuE2 sings your lyrics to it; the run log shows the score so you can edit it into **Score**. A typed Score wins over the Cover |
 
 ## ACE-Music V1 Flash
 

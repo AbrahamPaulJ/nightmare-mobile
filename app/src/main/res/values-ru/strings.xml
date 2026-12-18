@@ -1705,6 +1705,7 @@
     <string name="music_cover_choose">Выбрать песню</string>
     <string name="music_cover_none">Песни нет. YuE2 пишет свою мелодию; выберите песню, чтобы спеть ваши слова на её мелодию.</string>
     <string name="music_cover_clear">Убрать песню для кавера</string>
+    <string name="music_cover_unreadable">Не удалось прочитать этот аудиофайл: %1$s. Попробуйте MP3, M4A, OGG, FLAC или WAV.</string>
     <string name="results_cd_upscale_selected">увеличить выбранные изображения</string>
     <string name="upscale_batch_notice">Увеличиваю %1$d из %2$d с помощью %3$s… каждый результат появится здесь.</string>
     <string name="upscale_batch_done">Увеличено %1$d из %2$d. Сохранено как новые результаты</string>

@@ -1678,6 +1678,7 @@
     <string name="music_cover_choose">选择歌曲</string>
     <string name="music_cover_none">未选歌曲。YuE2 会自己写旋律；选一首歌，就用它的旋律唱你的歌词。</string>
     <string name="music_cover_clear">清除翻唱歌曲</string>
+    <string name="music_cover_unreadable">无法读取此音频文件：%1$s。请试试 MP3、M4A、OGG、FLAC 或 WAV。</string>
     <string name="results_cd_upscale_selected">放大所选图片</string>
     <string name="upscale_batch_notice">正在用 %3$s 放大第 %1$d 张，共 %2$d 张…每张完成后会作为新结果显示在这里。</string>
     <string name="upscale_batch_done">已放大 %1$d / %2$d 张。已保存为新结果</string>
