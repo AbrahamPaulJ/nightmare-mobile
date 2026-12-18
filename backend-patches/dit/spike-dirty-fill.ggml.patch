@@ -1,0 +1,13 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -603,6 +603,9 @@ struct ggml_hexagon_rpcmem_block {
+         }
+         this->size = size;
+         serial     = ++nm_guard.serial;
++        // TEST ONLY: leave the CPU's caches full of dirty lines of this buffer, 0x7b7b7b7b = 1.3e36 as an f32
++        static const bool dirty = getenv("GGML_HEXAGON_DIRTY_FILL") != nullptr;
++        if (dirty) { memset(base, 0x7b, size); GGML_LOG_WARN("ggml-hex: dirty fill: %zu bytes, fd %d\n", size, fd); }
+         if (size >= HTP_GUARD_BYTES) {
+             const uint32_t g[2] = { HTP_GUARD_MAGIC, serial };
+             memcpy(base + size - HTP_GUARD_BYTES, g, sizeof(g));
