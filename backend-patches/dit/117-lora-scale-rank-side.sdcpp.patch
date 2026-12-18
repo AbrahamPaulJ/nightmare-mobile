@@ -16,8 +16,8 @@ diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
 +            // nightmare dit/117: on a linear the LoRA's scale goes on the rank-wide intermediate, not on the output, and is
 +            // dropped at exactly 1 (alpha == rank at strength 1: MOSS's speed LoRAs). The output-side SCALE streamed an f32
 +            // [out x tokens] tensor through DDR per adapted linear (MOSS 4-step 1024^2 on the S25: 0.85 s of a 15.1 s step),
-+            // and sitting between the up matmul and the ADD it kept ggml-hexagon from fusing them (MUL_MAT+ADD).
-+            // NM_LORA_SCALE_OUT=1 restores the old placement, for an A/B.
++            // and the pictures do not change (MOSS 4-step, Anima Turbo: md5 as before). dit/117b keeps the up matmul
++            // and its ADD apart, which is faster there. NM_LORA_SCALE_OUT=1 restores the old placement, for an A/B.
 +            static const bool nm_scale_out = [] {
 +                const char* e = getenv("NM_LORA_SCALE_OUT");
 +                return e != nullptr && atoi(e) != 0;
