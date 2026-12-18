@@ -1,0 +1,46 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index b13f9af..fd2fde9 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -628,7 +628,14 @@ struct ggml_hexagon_shared_buffer {
+ 
+         if (!this->pinned && mem) {
+             // HTP might still hold a reference, tell it drop it
+-            htp_iface_munmap(sess->handle, fd());
++            const int nm_rc = htp_iface_munmap(sess->handle, fd());
++            static std::atomic<int> nm_n{0}, nm_busy{0}, nm_hit{0};  // spike-mmap-collide
++            const int n = ++nm_n;
++            if (nm_rc == 0x7001 || nm_rc == 0x7002) { ++nm_busy; }
++            if (nm_rc == 0x7002) { ++nm_hit; }
++            if (nm_rc == 0x7001 || nm_rc == 0x7002 || n % 100 == 0) {
++                GGML_LOG_INFO("ggml-hex: nm-collide %s: unmaps %d, while a batch mapped %d, of a live entry %d\n", nm_rc ? "HIT" : "count", n, (int) nm_busy, (int) nm_hit);
++            }
+         }
+ 
+         if (mem) {
+diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
+index 1654439..9dbc6cc 100644
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -236,7 +236,11 @@ AEEResult htp_iface_munmap(remote_handle64 handle, uint32 fd) {
+     }
+     struct htp_context * ctx = h->ctx;
+ 
+-    qurt_mutex_lock(&ctx->mmap_lock);
++    // spike-mmap-collide: tell the host when a batch was walking the table, and whether this unmap changes it
++    const bool busy = qurt_mutex_try_lock(&ctx->mmap_lock) != 0;
++    uint32_t   hit  = 0;
++    if (busy) { qurt_mutex_lock(&ctx->mmap_lock); }
++    for (uint32_t i=0; i<HTP_MAX_MMAPS; i++) { hit += ctx->mmap[i].size && ctx->mmap[i].fd == fd; }
+     for (uint32_t i=0; i<HTP_MAX_MMAPS; i++) {
+         struct htp_mmap *m = &ctx->mmap[i];
+         if (fd < 0 || m->fd == fd) {
+@@ -250,7 +254,7 @@ AEEResult htp_iface_munmap(remote_handle64 handle, uint32 fd) {
+ 
+     qurt_mutex_unlock(&ctx->mmap_lock);
+ 
+-    return AEE_SUCCESS;
++    return busy ? (hit ? 0x7002 : 0x7001) : AEE_SUCCESS;
+ }
+ 
+ static int vtcm_acquire(struct htp_context * ctx) {
