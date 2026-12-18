@@ -1,0 +1,91 @@
+diff --git a/src/model/diffusion/moss_image.hpp b/src/model/diffusion/moss_image.hpp
+index 73fa841..876e3ee 100644
+--- a/src/model/diffusion/moss_image.hpp
++++ b/src/model/diffusion/moss_image.hpp
+@@ -90,6 +90,58 @@ namespace MOSSImage {
+         return situ(c, ggml_ext_slice(c, up_gate, 0, 0, ffn_dim), ggml_ext_slice(c, up_gate, 0, ffn_dim, 2 * ffn_dim));
+     }
+ 
++    // nightmare (dit/119): the block's modulation y + y*scale + shift and its gated residuals x + y*gate as the fork's
++    // fused MODULATE / GATED_RESIDUAL ops (one pass over the f32 [dim x tokens] tensor each, as Klein, Krea and Anima
++    // already run them) where the runner's backend takes them. Composed, a block streamed ten such tensors through DDR
++    // (4 MUL, 2 broadcast ADD, 4 ADD: ~24.5 ms a block at 1024^2 on the S25, ~1.0 s a step). The CPU kernels keep the
++    // composed order, (y + y*scale) + shift and x + y*gate. NM_MOSS_FUSED_MOD=0 forces the composed ops, for an A/B.
++    inline bool fused_mod_off() {
++        static const bool off = [] {
++            const char* e = getenv("NM_MOSS_FUSED_MOD");
++            return e != nullptr && atoi(e) == 0;
++        }();
++        return off;
++    }
++
++    // [dim, B] modulation slice as a per-token parameter [dim, 1, B], or null when it cannot be one.
++    inline ggml_tensor* token_param(ggml_context* c, ggml_tensor* p, ggml_tensor* x) {
++        if (p->type != GGML_TYPE_F32 || !ggml_is_contiguous(p) || p->ne[0] != x->ne[0] || p->ne[2] != 1 || p->ne[3] != 1 ||
++            x->ne[3] != 1 || x->ne[2] % p->ne[1] != 0) {
++            return nullptr;
++        }
++        return ggml_reshape_3d(c, p, p->ne[0], 1, p->ne[1]);
++    }
++
++    inline ggml_tensor* modulate(GGMLRunnerContext* ctx, ggml_tensor* y, ggml_tensor* shift, ggml_tensor* scale) {
++        auto c = ctx->ggml_ctx;
++        if (!fused_mod_off() && ctx->backend != nullptr && y->type == GGML_TYPE_F32) {
++            auto sc = token_param(c, scale, y);
++            auto sh = token_param(c, shift, y);
++            if (sc != nullptr && sh != nullptr) {
++                auto fused = ggml_modulate(c, y, sc, sh, y->ne[1], nullptr, nullptr);
++                if (ggml_backend_supports_op(ctx->backend, fused)) {
++                    return fused;
++                }
++            }
++        }
++        return ggml_add(c, ggml_add(c, y, ggml_mul(c, y, scale)), shift);
++    }
++
++    inline ggml_tensor* gated_residual(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* y, ggml_tensor* gate) {
++        auto c = ctx->ggml_ctx;
++        if (!fused_mod_off() && ctx->backend != nullptr && x->type == GGML_TYPE_F32 && y->type == GGML_TYPE_F32 &&
++            ggml_are_same_shape(x, y)) {
++            auto g = token_param(c, gate, x);
++            if (g != nullptr) {
++                auto fused = ggml_gated_residual(c, x, y, g, x->ne[1], nullptr);
++                if (ggml_backend_supports_op(ctx->backend, fused)) {
++                    return fused;
++                }
++            }
++        }
++        return ggml_add(c, x, ggml_mul(c, y, gate));
++    }
++
+     inline ggml_tensor* situ_pair(GGMLRunnerContext* ctx, ggml_tensor* hidden, ggml_tensor* gate) {
+         auto c = ctx->ggml_ctx;
+         if (ggml_is_contiguous_1(hidden) && ggml_is_contiguous_1(gate) && ggml_are_same_shape(hidden, gate) &&
+@@ -229,7 +281,7 @@ namespace MOSSImage {
+             auto norm   = [&](const char* name, ggml_tensor* h) { return std::dynamic_pointer_cast<RMSNorm>(blocks[name])->forward(ctx, h); };
+             auto part   = [&](int i) { return ggml_ext_slice(c, mod, 0, i * config.dim, (i + 1) * config.dim); };
+             auto y      = norm("norm1", x);
+-            y           = ggml_add(c, ggml_add(c, y, ggml_mul(c, y, part(1))), part(0));
++            y           = modulate(ctx, y, part(0), part(1));
+             auto heads  = [&](ggml_tensor* h) { return ggml_reshape_4d(c, h, config.head_dim, config.dim / config.head_dim, x->ne[1], x->ne[2]); };
+             ggml_tensor* qkv = config.split_qkv ? nullptr : linear("proj.qkv", y);
+             auto split  = [&](int i) {
+@@ -243,15 +295,13 @@ namespace MOSSImage {
+                                   std::dynamic_pointer_cast<MOSSQKNorm>(blocks["k_norm"]), split(0), split(1), split(2), pe,
+                                   ref_k, ref_v, out_k, out_v);
+             y            = linear("proj.o", y);
+-            y            = ggml_mul(c, y, part(2));
+-            x            = ggml_add(c, x, y);
++            x            = gated_residual(ctx, x, y, part(2));
+             y            = norm("norm2", x);
+-            y            = ggml_add(c, ggml_add(c, y, ggml_mul(c, y, part(4))), part(3));
++            y            = modulate(ctx, y, part(3), part(4));
+             auto up_gate = linear("proj.ffn_up_gate", y);
+             y            = situ_halves(ctx, up_gate, config.ffn_dim);
+             y            = linear("proj.ffn_down", y);
+-            y            = ggml_mul(c, y, part(5));
+-            return ggml_add(c, x, y);
++            return gated_residual(ctx, x, y, part(5));
+         }
+     };
+ 
