@@ -163,14 +163,19 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     float e2 = 0, r2 = 0, l2 = 0;
     // the same numbers through the separate ops (ranks of whole tiles only): old[], in the new op's layout
     bool chain = true;
-    for (int l = 0; l < n_lora; l++) chain = chain && R[l] % 32 == 0;
+    for (int l = 0; l < n_lora; l++) chain = chain && (heads || R[l] % 32 == 0);
     float * old = calloc((size_t) ND * M, 4), o2 = 0; int n_bits = 0;
     if (chain) {
         memset(vtcm, 0x5a, vsize);
         struct htp_tensor * full = tens(HTP_TYPE_F32, N, M, 4, N * 4, (size_t) N * M * 4);
         float * F = (float *) (uintptr_t) full->data;
-        plain_product(w, x, full);
-        for (int l = 0; l < n_lora; l++) {
+        if (heads) {  // dit/122 alone: the same product with the same LoRA as dit/120 makes it, so every bit should agree
+            struct htp_ops_context p = o;
+            p.op_params[4] = 0; p.src[2] = p.src[9] = NULL; p.dst = full;
+            sim_w = sim_r = 0;
+            if (op_matmul_ex(&p) != HTP_STATUS_OK) printf("FARF the product failed\n");
+        } else plain_product(w, x, full);
+        for (int l = 0; l < n_lora && !heads; l++) {
             struct htp_tensor * z = tens(HTP_TYPE_F32, R[l], M, 4, R[l] * 4, (size_t) R[l] * M * 4), * lo = tens(HTP_TYPE_F32, N, M, 4, N * 4, (size_t) N * M * 4);
             plain_product(as_f16(LD[l], K, R[l]), x, z);
             for (int i = 0; i < R[l] * M; i++) ((float *) (uintptr_t) z->data)[i] *= S[l];
@@ -240,7 +245,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         const float od = old[m * ND + nd] - line[nd]; o2 += od * od; n_bits += old[m * ND + nd] != got[nd]; }
     }
     const float rel = sqrtf(e2 / r2);
-    const int bad = rc != HTP_STATUS_OK || !(rel < 0.004);
+    const int bad = rc != HTP_STATUS_OK || !(rel < 0.004) || (heads && n_bits != 0);
     printf("simtest %s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ %s\n",
            wtype == HTP_TYPE_Q4_0 ? "q4_0" : "f16 ", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
            (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, bad ? "WRONG" : "ok");
