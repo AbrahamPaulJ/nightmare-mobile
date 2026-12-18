@@ -206,7 +206,15 @@ object DitEngine {
     // LoRA is live (108 sets `GGML_HEXAGON_LORA_ACTIVE`), a matmul with input rows over 65,535 bytes takes HVX. Klein 9B
     // with any LoRA stopped the NPU on an 8 Gen 2 at single_blocks' linear2 (GitHub #176); without a LoRA the same op is
     // fine on HMX, and HVX there was 4x slower. CI 48198651471, branch `dit-107-engine`. ABI 111; skels = 106's.
-    // ⭐ Current since 1.6.399: i8hmx115 + `dit/116`: MOSS steps on HexAnima's 8 Gen 1 route reach the progress bar (the NPU
+    // ⭐ Current since 1.6.417: moss116 + `dit/117` to `dit/135`: a linear, its run-time LoRAs and what follows its output as
+    // one NPU op, attention with a quarter fewer cycles, the text encoder's output kept for a repeated prompt. S25, 1024²,
+    // seconds a step: MOSS 4 steps 10.2 to 6.4, Klein 4B fp8 + LoRA 7.0 to 5.0, Anima Turbo + LoRA 4.6 to 2.9
+    // ⚠ Anima's seeds change ONCE here: `dit/135` gives it ggml's own GELU (the NPU's shortcut was 1 % off) and `dit/133`
+    // fixes the scale of small 8-bit activation blocks. One step against the CPU: 24 dB with the GELU alone, 19 dB before.
+    // (`docs/KROMA.md` §7; `backend-patches/README.md` has each patch and its switch). ⚠ NEW skels v69-v81 in assets/ditlibs
+    // go with it; v85 keeps its old one and the new ops are refused there. CI 50314761689, branch `dit-120-engine`; GPU 50314768350
+    // and 50314775655 (v82), branch `dit-120-gpu`. ABI 111.
+    // Before it, since 1.6.399: i8hmx115 + `dit/116`: MOSS steps on HexAnima's 8 Gen 1 route reach the progress bar (the NPU
     // route branch logged a start line the wrapper does not read, so every step went out with total 0; TG-001). Only the
     // env-gated `NM_MOSS_EXTERN` path changes. CI 49908831639, branch `dit-116-engine`. ABI 111; skels = i8hmx115's.
     // Before it, since 1.6.394: the anima113 line + `dit/114` (`NM_DIT_GUIDANCE`, FLUX.1 Fill at 30; published as `guid114`,
@@ -215,7 +223,7 @@ object DitEngine {
     // `dit-115-w8a8`, byte-identical to the S25 A/B kit, where with both unset MOSS and Anima rendered the anima113
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
     private const val NPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-moss116/dit-engine-abi111-moss116.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-fuse135/dit-engine-abi111-fuse135.zip"
 
     /**
      * ⭐⭐ The GPU variant ([DitGpu]): the same patch line + ggml's OpenCL backend with the Adreno kernels and `dit/067`
@@ -224,7 +232,7 @@ object DitEngine {
      * Still ABI 110. Its own tag and file name, so the stamp tells the two apart and a switch re-fetches.
      */
     private const val GPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-moss116-gpu/dit-engine-abi111-moss116-gpu.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-fuse135-gpu/dit-engine-abi111-fuse135-gpu.zip"
 
     /**
      * ⭐ The GPU variant built `-march=armv8.2-a+fp16+dotprod` (GitHub #147): the same patches, for cores without the int8
@@ -233,10 +241,10 @@ object DitEngine {
      * [GPU_URL]: a new GPU engine is built twice, the second time with that `cmake_args`.
      */
     private const val GPU_V82_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-moss116-gpu-v82/dit-engine-abi111-moss116-gpu-v82.zip"
-    private const val GPU_V82_BYTES = 24_066_394L
-    private const val GPU_V82_FILE_BYTES = 59_190_896L
-    private const val GPU_V82_SHA256 = "965b85ed19dbbf484028f06e44d83f710f06aea741776bec37748697ac204ac9"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-fuse135-gpu-v82/dit-engine-abi111-fuse135-gpu-v82.zip"
+    private const val GPU_V82_BYTES = 24_087_906L
+    private const val GPU_V82_FILE_BYTES = 59_235_904L
+    private const val GPU_V82_SHA256 = "b114a8de481608db92fcfe6180a3d36d847ddc0a96ffabe55a89c89180347b88"
 
     /** ⭐ Which of the two this phone runs: the GPU's wherever [DitGpu.wanted]. */
     private val gpu: Boolean get() = DitGpu.wanted()
@@ -282,13 +290,13 @@ object DitEngine {
 
     /** ⚠ The ARCHIVE's size, measured off the file that was uploaded. */
     val BYTES: Long get() = current().bytes
-    private const val NPU_BYTES = 23_395_905L
-    private const val NPU_SHA256 = "47cfbf5039eee017398de1fe8a881c3cc8469944859cf0b3219efdd09d83d379"
+    private const val NPU_BYTES = 23_417_308L
+    private const val NPU_SHA256 = "92083bb22650ad1be1a5a0aaa77b003027237c574bcd8531045917ded879af2e"
 
     /** The unpacked `.so`, checked after extraction. */
     /** ⚠ Public so a test can build an engine fixture without the network. */
     val FILE_BYTES: Long get() = if (v82) GPU_V82_FILE_BYTES else if (gpu) GPU_FILE_BYTES else NPU_FILE_BYTES
-    private const val NPU_FILE_BYTES = 56_380_088L
+    private const val NPU_FILE_BYTES = 56_425_112L
 
     /**
      * ⭐ The GPU variant: CI 41781422175 (branch `gpu-110`), the NPU list + 067 + 080 + 081 + `085`, `opencl=true`.
@@ -310,9 +318,9 @@ object DitEngine {
     // (`dit/025`). The plain Adreno Q4_0 GEMM accumulates in half8, so every Z-Image-family model (NitroFusion 2) came out
     // a flat green frame on any GPU without the dense DP4A kernel (item 84, an 8s Gen 4; the S25 with it off).
     // CI 44389663044, branch `dit-099-engine`. Still ABI 111, the wrapper only; the NPU engine is unchanged.
-    private const val GPU_BYTES = 24_066_918L
-    private const val GPU_FILE_BYTES = 59_192_992L
-    private const val GPU_SHA256 = "039c47f67d572249049b26a04967c15b89e36096c5a3ecd4656890b1da711bdc"
+    private const val GPU_BYTES = 24_087_447L
+    private const val GPU_FILE_BYTES = 59_238_048L
+    private const val GPU_SHA256 = "59a9c3733c50786acbe75af36e3e0ef91f159fb4108cff91a6433ea7b8005c38"
 
     /**
      * ⚠ A deviation from [com.abrah.nightmare.segment.Segmenter], which checks

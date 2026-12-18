@@ -1,0 +1,180 @@
+diff --git a/include/ggml.h b/include/ggml.h
+index e3dd01e..b33a8f2 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -1443,6 +1443,17 @@ extern "C" {
+             struct ggml_tensor  * theta,
+             float                 eps);
+ 
++    // nightmare (dit/119): as ggml_qknorm_rope for a split-half rope: a's channels rotate in pairs (j, j + d/2) and the
++    // output holds each rotated pair at (2j, 2j + 1), the order ggml_qknorm_rope gives after its interleave permutation
++    // (q.k unchanged when q and k both take it). weight is in a's own channel order. op_params[1] = 1 marks it; a
++    // backend that does not know the mode must refuse it (ggml-hexagon v69-v81 skels built with dit/119 run it).
++    GGML_API struct ggml_tensor * ggml_qknorm_rope_half(
++            struct ggml_context * ctx,
++            struct ggml_tensor  * a,
++            struct ggml_tensor  * weight,
++            struct ggml_tensor  * theta,
++            float                 eps);
++
+     // group normalize along ne0*ne1*n_groups
+     // used in stable-diffusion
+     GGML_API struct ggml_tensor * ggml_group_norm(
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index b9b833f..eff466a 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -6441,7 +6441,7 @@ static htp_op_code op_remap_to_htp(const ggml_tensor * t) {
+         case GGML_OP_TRI:             return HTP_OP_TRI;
+         case GGML_OP_PAD:             return HTP_OP_PAD;
+         case GGML_OP_IM2COL:          return HTP_OP_IM2COL;
+-        case GGML_OP_QKNORM_ROPE:     return HTP_OP_QKNORM_ROPE;
++        case GGML_OP_QKNORM_ROPE:     return ggml_get_op_params_i32(t, 1) == 1 ? HTP_OP_QKNORM_ROPE_HALF : HTP_OP_QKNORM_ROPE;
+         case GGML_OP_RMS_NORM_MUL_SILU: return HTP_OP_RMS_NORM_MUL_SILU;
+         case GGML_OP_MODULATE:        return HTP_OP_MODULATE;
+         case GGML_OP_GATED_RESIDUAL:  return HTP_OP_GATED_RESIDUAL;
+@@ -7655,6 +7655,11 @@ static bool ggml_backend_hexagon_device_supports_op(ggml_backend_dev_t dev, cons
+ 
+         case GGML_OP_QKNORM_ROPE:
+             supp = ggml_hexagon_supported_qknorm_rope(op);
++            if (supp && ggml_get_op_params_i32(op, 1) != 0) {
++                // nightmare (dit/119): the split-half mode is only in the skels built with it (v69-v81); the v85 skel
++                // predates it and would answer "Unknown Op".
++                supp = ggml_get_op_params_i32(op, 1) == 1 && opt_arch <= 81;
++            }
+             break;
+ 
+         case GGML_OP_MUL_MAT_ID:
+diff --git a/src/ggml-hexagon/htp/htp-ops.h b/src/ggml-hexagon/htp/htp-ops.h
+index e3a4a54..49981b4 100644
+--- a/src/ggml-hexagon/htp/htp-ops.h
++++ b/src/ggml-hexagon/htp/htp-ops.h
+@@ -118,6 +118,7 @@ enum htp_op_code {
+     HTP_OP_MODULATE,
+     HTP_OP_GATED_RESIDUAL,
+     HTP_OP_GLU_SITU,  // nightmare dit/118; appended, so an older skel's numbering is unchanged
++    HTP_OP_QKNORM_ROPE_HALF,  // nightmare dit/119; appended (split-half pairs, qknorm-rope-ops.c)
+ 
+     HTP_OP_INVALID
+ };
+diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
+index 1ddab5e..39cc7f2 100644
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -906,6 +906,7 @@ static int execute_op(struct htp_ops_context * octx) {
+             return op_gated_delta_net(octx);
+ 
+         case HTP_OP_QKNORM_ROPE:
++        case HTP_OP_QKNORM_ROPE_HALF:
+             return op_qknorm_rope(octx);
+ 
+         case HTP_OP_CONV_2D:
+diff --git a/src/ggml-hexagon/htp/qknorm-rope-ops.c b/src/ggml-hexagon/htp/qknorm-rope-ops.c
+index 42c3e6c..cb0c76d 100644
+--- a/src/ggml-hexagon/htp/qknorm-rope-ops.c
++++ b/src/ggml-hexagon/htp/qknorm-rope-ops.c
+@@ -22,6 +22,7 @@ struct qknorm_rope_context {
+     uint32_t src_batch_stride;
+     float epsilon;
+     uint32_t n_threads;
++    uint32_t split_half;  // nightmare dit/119: pairs (j, j + d/2) instead of (2j, 2j + 1)
+ };
+ 
+ static inline void qknorm_rope_pack_theta(float * restrict packed, const float * restrict src, uint32_t head_dim) {
+@@ -58,6 +59,37 @@ static inline void qknorm_rope_apply_interleaved(float * restrict dst, const flo
+     }
+ }
+ 
++// nightmare (dit/119): the split-half rope (MOSS-Image) without the interleave copy before it. Pair j is (x[j],
++// x[j + d/2]): the even lanes come straight from the first half and the odd lanes from the second, where the
++// interleaved form deals them out of (2j, 2j + 1). Same thetas, same arithmetic, same interleaved output order, so the
++// result is the interleaved op's on the permuted row (q.k unchanged; the norm's sum runs in another order).
++static inline void qknorm_rope_apply_split_half(float * restrict dst, const float * restrict src,
++                                                 const float * restrict theta, uint32_t head_dim) {
++    const HVX_Vector * vlo = (const HVX_Vector *) src;
++    const HVX_Vector * vhi = (const HVX_Vector *) (src + head_dim / 2);
++    const HVX_Vector * vt = (const HVX_Vector *) theta;
++    HVX_Vector * vo = (HVX_Vector *) dst;
++
++    for (uint32_t i = 0; i < head_dim / 64; ++i) {
++        const HVX_Vector xe = *vlo++;
++        const HVX_Vector xo = *vhi++;
++        const HVX_Vector t0 = *vt++;
++        const HVX_Vector t1 = *vt++;
++        const HVX_VectorPair cos_sin = Q6_W_vdeal_VVR(t1, t0, -4);
++
++        const HVX_Vector x0_c = Q6_Vqf32_vmpy_VsfVsf(xe, Q6_V_lo_W(cos_sin));
++        const HVX_Vector x0_s = Q6_Vqf32_vmpy_VsfVsf(xe, Q6_V_hi_W(cos_sin));
++        const HVX_Vector x1_c = Q6_Vqf32_vmpy_VsfVsf(xo, Q6_V_lo_W(cos_sin));
++        const HVX_Vector x1_s = Q6_Vqf32_vmpy_VsfVsf(xo, Q6_V_hi_W(cos_sin));
++        const HVX_Vector even = Q6_Vqf32_vsub_Vqf32Vqf32(x0_c, x1_s);
++        const HVX_Vector odd = Q6_Vqf32_vadd_Vqf32Vqf32(x0_s, x1_c);
++        const HVX_VectorPair out = Q6_W_vshuff_VVR(Q6_Vsf_equals_Vqf32(odd), Q6_Vsf_equals_Vqf32(even), -4);
++
++        *vo++ = Q6_V_lo_W(out);
++        *vo++ = Q6_V_hi_W(out);
++    }
++}
++
+ static void qknorm_rope_worker(unsigned int n, unsigned int i, void * data) {
+     struct qknorm_rope_context * c = (struct qknorm_rope_context *) data;
+     struct htp_thread_trace * tr = &c->ctx->trace[i];
+@@ -102,7 +134,11 @@ static void qknorm_rope_worker(unsigned int n, unsigned int i, void * data) {
+                     float * dst = c->dst + (((size_t) batch * c->n_heads + head) * c->n_tokens + token) * c->head_dim;
+                     hvx_fast_rms_norm_mul_f32((const uint8_t *) src, (const uint8_t *) c->weight,
+                                                (uint8_t *) normalized, c->head_dim, c->epsilon);
+-                    qknorm_rope_apply_interleaved(dst, normalized, theta_packed[token - block], c->head_dim);
++                    if (c->split_half) {
++                        qknorm_rope_apply_split_half(dst, normalized, theta_packed[token - block], c->head_dim);
++                    } else {
++                        qknorm_rope_apply_interleaved(dst, normalized, theta_packed[token - block], c->head_dim);
++                    }
+                 }
+             }
+         }
+@@ -155,6 +191,7 @@ int op_qknorm_rope(struct htp_ops_context * octx) {
+         .src_batch_stride = src->nb[3] / sizeof(float),
+         .epsilon = epsilon,
+         .n_threads = n_threads,
++        .split_half = octx->op == HTP_OP_QKNORM_ROPE_HALF,
+     };
+ 
+     work_queue_run(octx->ctx->work_queue, qknorm_rope_worker, &c, n_threads);
+diff --git a/src/ggml-opencl/ggml-opencl.cpp b/src/ggml-opencl/ggml-opencl.cpp
+index f884561..7fee6cf 100644
+--- a/src/ggml-opencl/ggml-opencl.cpp
++++ b/src/ggml-opencl/ggml-opencl.cpp
+@@ -8732,6 +8732,9 @@ static bool ggml_opencl_supports_op(ggml_backend_dev_t dev, const struct ggml_te
+             if (no_qknorm_rope) {
+                 return false;
+             }
++            if (ggml_get_op_params_i32(op, 1) != 0) {
++                return false;  // nightmare dit/119: the split-half mode is not in this kernel
++            }
+             const ggml_tensor * src    = op->src[0];
+             const ggml_tensor * weight = op->src[1];
+             const ggml_tensor * theta  = op->src[2];
+diff --git a/src/ggml.c b/src/ggml.c
+index dbc3947..4423752 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -3273,6 +3273,19 @@ struct ggml_tensor * ggml_qknorm_rope(
+     return result;
+ }
+ 
++// nightmare (dit/119): split-half pairs (j, j + d/2), op_params[1] = 1 (ggml.h)
++struct ggml_tensor * ggml_qknorm_rope_half(
++        struct ggml_context * ctx,
++        struct ggml_tensor  * a,
++        struct ggml_tensor  * weight,
++        struct ggml_tensor  * theta,
++        float                 eps) {
++    GGML_ASSERT(a->ne[0] % 2 == 0);
++    struct ggml_tensor * result = ggml_qknorm_rope(ctx, a, weight, theta, eps);
++    ggml_set_op_params_i32(result, 1, 1);
++    return result;
++}
++
+ // ggml_rms_norm_back
+ 
+ struct ggml_tensor * ggml_rms_norm_back(

@@ -1,0 +1,146 @@
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+index e612b78..99213fd 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -343,15 +343,58 @@ typedef struct {
+     uint32_t                  n_rows;
+ } mm_ex_heads_state_t;
+ 
+-static inline void mm_ex_store_head_row(uint8_t * out, const float * row, uint32_t head_dim, bool f16) {
+-    const HVX_Vector * v = (const HVX_Vector *) row;
+-    if (f16) {
+-        for (uint32_t c = 0; c < head_dim / 64; ++c) {
+-            hvx_vmemu(out + c * 128) = hvx_vec_f32_to_f16(v[2 * c], v[2 * c + 1]);
++// dit/125: the norm and the rope of BLOCK tokens of one head at a time, so that no row waits out another's latencies, with the
++// thetas dealt from their [cos, -sin, sin, cos] in the same pass (a scalar loop did it again for every head). The same
++// operations in the same order for each row as hvx_fast_rms_norm_mul_f32 and qknorm_rope_apply_split_half.
++enum { MM_EX_HEADS_BLOCK = 4 };
++
++static inline __attribute__((always_inline)) void mm_ex_norm_rope_rows(uint8_t * const * out, const HVX_Vector (*x)[8], const float * weight,
++                                                                       const float * const * theta, uint32_t d, HVX_Vector v_inv_d,
++                                                                       HVX_Vector v_eps, bool f16) {
++    const uint32_t nv = d / 32, nh = nv / 2;
++    HVX_Vector scale[MM_EX_HEADS_BLOCK];
++    #pragma unroll
++    for (uint32_t s = 0; s < MM_EX_HEADS_BLOCK; ++s) {
++        scale[s] = Q6_V_vzero();
++    }
++    for (uint32_t c = 0; c < nv; ++c) {
++        #pragma unroll
++        for (uint32_t s = 0; s < MM_EX_HEADS_BLOCK; ++s) {
++            scale[s] = Q6_Vqf32_vadd_Vqf32Vqf32(scale[s], Q6_Vqf32_vmpy_VsfVsf(x[s][c], x[s][c]));
+         }
+-    } else {
+-        for (uint32_t c = 0; c < head_dim / 32; ++c) {
+-            hvx_vmemu(out + c * 128) = v[c];
++    }
++    #pragma unroll
++    for (uint32_t s = 0; s < MM_EX_HEADS_BLOCK; ++s) {
++        const HVX_Vector sum  = hvx_vec_reduce_sum_f32(Q6_Vsf_equals_Vqf32(scale[s]));
++        const HVX_Vector mean = Q6_Vqf32_vmpy_VsfVsf(sum, v_inv_d);
++        scale[s] = hvx_vec_rsqrt_f32(Q6_Vsf_equals_Vqf32(Q6_Vqf32_vadd_Vqf32Vsf(mean, v_eps)));
++    }
++    for (uint32_t c = 0; c < nh; ++c) {
++        const HVX_Vector w0 = hvx_vmemu(weight + c * 32);
++        const HVX_Vector w1 = hvx_vmemu(weight + (nh + c) * 32);
++        #pragma unroll
++        for (uint32_t s = 0; s < MM_EX_HEADS_BLOCK; ++s) {
++            const float *        t       = theta[s] + c * 128;
++            const HVX_Vector     t0      = Q6_V_lo_W(Q6_W_vdeal_VVR(hvx_vmemu(t + 32), hvx_vmemu(t), -4));
++            const HVX_Vector     t1      = Q6_V_lo_W(Q6_W_vdeal_VVR(hvx_vmemu(t + 96), hvx_vmemu(t + 64), -4));
++            const HVX_VectorPair cos_sin = Q6_W_vdeal_VVR(t1, t0, -4);
++
++            const HVX_Vector xe = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(x[s][c], scale[s])), w0));
++            const HVX_Vector xo = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(x[s][nh + c], scale[s])), w1));
++
++            const HVX_Vector x0_c = Q6_Vqf32_vmpy_VsfVsf(xe, Q6_V_lo_W(cos_sin));
++            const HVX_Vector x0_s = Q6_Vqf32_vmpy_VsfVsf(xe, Q6_V_hi_W(cos_sin));
++            const HVX_Vector x1_c = Q6_Vqf32_vmpy_VsfVsf(xo, Q6_V_lo_W(cos_sin));
++            const HVX_Vector x1_s = Q6_Vqf32_vmpy_VsfVsf(xo, Q6_V_hi_W(cos_sin));
++            const HVX_Vector even = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_Vqf32Vqf32(x0_c, x1_s));
++            const HVX_Vector odd  = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vadd_Vqf32Vqf32(x0_s, x1_c));
++            const HVX_VectorPair p = Q6_W_vshuff_VVR(odd, even, -4);
++            if (out[s] && f16) {
++                hvx_vmemu(out[s] + c * 128) = hvx_vec_f32_to_f16(Q6_V_lo_W(p), Q6_V_hi_W(p));
++            } else if (out[s]) {
++                hvx_vmemu(out[s] + c * 256)       = Q6_V_lo_W(p);
++                hvx_vmemu(out[s] + c * 256 + 128) = Q6_V_hi_W(p);
++            }
+         }
+     }
+ }
+@@ -359,11 +402,10 @@ static inline void mm_ex_store_head_row(uint8_t * out, const float * row, uint32
+ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
+     const mm_ex_heads_state_t * st = (const mm_ex_heads_state_t *) data;
+     struct htp_thread_trace * tr = &st->traces[i];
+-    enum { BLOCK = 4 };  // tokens a head at a time, as QKNORM_ROPE; the rows below are on a 16 KB worker stack
+-    float theta[BLOCK][256] __attribute__((aligned(128)));
+-    float rows[2][256] __attribute__((aligned(128)));
+-    float normed[256] __attribute__((aligned(128)));
+-    float turned[256] __attribute__((aligned(128)));
++    enum { BLOCK = MM_EX_HEADS_BLOCK };  // tokens a head at a time, as QKNORM_ROPE
++    HVX_Vector rows[BLOCK][8];
++    const HVX_Vector v_inv_d = hvx_vec_inverse_f32(hvx_vec_splat_f32((float) st->head_dim));
++    const HVX_Vector v_eps   = hvx_vec_splat_f32(st->eps);
+ 
+     const uint32_t d        = st->head_dim;
+     const uint32_t tiles_h  = d / 32;
+@@ -378,18 +420,33 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
+         const uint32_t r1 = hex_smin(r0 + BLOCK, st->n_rows);
+         if (st->norm) {
+             hex_l2fetch(st->theta + (size_t) r1 * 2 * d, 2 * d * sizeof(float), 2 * d * sizeof(float), b + 1 < last ? BLOCK : 0);
+-            for (uint32_t r = r0; r < r1; ++r) {
+-                qknorm_rope_pack_theta(theta[r - r0], st->theta + (size_t) r * 2 * d, d);
+-            }
+         }
+         const __fp16 * tile_row = st->tiles + (size_t) (r0 / 32) * st->n_heads * tiles_h * HTP_MM_HMX_TILE_N_ELMS;
+         for (uint32_t h = 0; h < st->n_heads; ++h) {
+             const __fp16 * ht = tile_row + (size_t) h * tiles_h * HTP_MM_HMX_TILE_N_ELMS;
++            if (st->norm) {
++                uint8_t *     out[BLOCK];
++                const float * th[BLOCK];
++                for (uint32_t s = 0; s < BLOCK; ++s) {  // a short block's rows are the tile's padding: made, not stored
++                    out[s] = r0 + s < r1 ? st->dst + (size_t) h * st->head_stride + (size_t) (r0 + s) * st->row_stride : NULL;
++                    th[s]  = st->theta + (size_t) (r0 + s < r1 ? r0 + s : r0) * 2 * d;
++                }
++                for (uint32_t c = 0; c < tiles_h; ++c) {
++                    const HVX_Vector * t = (const HVX_Vector *) (ht + (size_t) c * HTP_MM_HMX_TILE_N_ELMS) + (r0 % 32) / 2;
++                    const HVX_VectorPair p = Q6_Wqf32_vmpy_VhfVhf(t[0], one), q = Q6_Wqf32_vmpy_VhfVhf(t[1], one);
++                    rows[0][c] = Q6_Vsf_equals_Vqf32(Q6_V_lo_W(p));
++                    rows[1][c] = Q6_Vsf_equals_Vqf32(Q6_V_hi_W(p));
++                    rows[2][c] = Q6_Vsf_equals_Vqf32(Q6_V_lo_W(q));
++                    rows[3][c] = Q6_Vsf_equals_Vqf32(Q6_V_hi_W(q));
++                }
++                mm_ex_norm_rope_rows(out, (const HVX_Vector(*)[8]) rows, st->norm, th, d, v_inv_d, v_eps, st->f16);
++                continue;
++            }
+             for (uint32_t r = r0; r < r1; r += 2) {
+                 const uint32_t v    = (r % 32) / 2;
+                 uint8_t *      out0 = st->dst + (size_t) h * st->head_stride + (size_t) r * st->row_stride;
+                 uint8_t *      out1 = r + 1 < r1 ? out0 + st->row_stride : NULL;
+-                if (!st->norm && st->f16) {
++                if (st->f16) {
+                     for (uint32_t c = 0; c < tiles_h; c += 2) {
+                         const HVX_Vector a = ((const HVX_Vector *) (ht + (size_t) c * HTP_MM_HMX_TILE_N_ELMS))[v];
+                         const HVX_Vector e = ((const HVX_Vector *) (ht + (size_t) (c + 1) * HTP_MM_HMX_TILE_N_ELMS))[v];
+@@ -403,17 +460,10 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
+                 }
+                 for (uint32_t c = 0; c < tiles_h; ++c) {
+                     const HVX_VectorPair p = Q6_Wqf32_vmpy_VhfVhf(((const HVX_Vector *) (ht + (size_t) c * HTP_MM_HMX_TILE_N_ELMS))[v], one);
+-                    ((HVX_Vector *) rows[0])[c] = Q6_Vsf_equals_Vqf32(Q6_V_lo_W(p));
+-                    ((HVX_Vector *) rows[1])[c] = Q6_Vsf_equals_Vqf32(Q6_V_hi_W(p));
+-                }
+-                for (uint32_t s = 0; s < (out1 ? 2u : 1u); ++s) {
+-                    const float * row = rows[s];
+-                    if (st->norm) {
+-                        hvx_fast_rms_norm_mul_f32((const uint8_t *) row, (const uint8_t *) st->norm, (uint8_t *) normed, (int) d, st->eps);
+-                        qknorm_rope_apply_split_half(turned, normed, theta[r + s - r0], d);
+-                        row = turned;
++                    hvx_vmemu(out0 + c * 128) = Q6_Vsf_equals_Vqf32(Q6_V_lo_W(p));
++                    if (out1) {
++                        hvx_vmemu(out1 + c * 128) = Q6_Vsf_equals_Vqf32(Q6_V_hi_W(p));
+                     }
+-                    mm_ex_store_head_row(s ? out1 : out0, row, d, st->f16);
+                 }
+             }
+         }

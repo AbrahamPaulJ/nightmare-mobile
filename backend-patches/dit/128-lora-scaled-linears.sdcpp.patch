@@ -1,0 +1,93 @@
+diff --git a/src/core/ggml_runner.h b/src/core/ggml_runner.h
+index 55e7fc9..97b18fd 100644
+--- a/src/core/ggml_runner.h
++++ b/src/core/ggml_runner.h
+@@ -54,6 +54,17 @@ struct WeightAdapter {
+                                            ggml_tensor* b,
+                                            const std::string& prefix,
+                                            ForwardParams forward_params)                                                              = 0;
++    // nightmare (dit/128): a linear with a weight scale (a scaled fp8 file) and its LoRAs as one op, or nullptr
++    virtual ggml_tensor* scaled_linear_with_lora(ggml_context* ctx,
++                                                 ggml_backend_t backend,
++                                                 ggml_tensor* x,
++                                                 ggml_tensor* w,
++                                                 ggml_tensor* weight_scale,
++                                                 ggml_tensor* b,
++                                                 const std::string& prefix,
++                                                 ForwardParams forward_params) {
++        return nullptr;
++    }
+     // nightmare (dit/121): the linear, its LoRAs and what follows its output as one op. build makes that op from the weight
+     // and the LoRA pairs; nullptr when the backend or the LoRAs do not allow it (the caller then builds them apart).
+     using FusedLinear = std::function<ggml_tensor*(ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale)>;
+diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
+index 13c902d..94e8fc0 100644
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -1133,12 +1133,16 @@ public:
+                                   ggml_tensor* b,
+                                   const std::string& prefix,
+                                   const WeightAdapter::ForwardParams& forward_params,
+-                                  const FusedLinear* build = nullptr) {
++                                  const FusedLinear* build  = nullptr,
++                                  ggml_tensor* weight_scale = nullptr) {
+         static const bool off = [] {
+             const char* e = getenv("NM_LORA_FUSED");
+             return e != nullptr && atoi(e) == 0;
+         }();
+-        if (off || backend == nullptr || forward_params.linear.force_prec_f32 || forward_params.linear.scale != 1.f ||
++        // nightmare (dit/128): the input scale and a weight scale go into the op. The f32 precision hint does not: the one
++        // backend that takes the op (the HTP) does not read it on the separate matmuls either.
++        const bool scaled = forward_params.linear.scale != 1.f || weight_scale != nullptr;
++        if (off || backend == nullptr || (scaled && build != nullptr) ||
+             x->type != GGML_TYPE_F32 || x->ne[2] != 1 || x->ne[3] != 1 || ggml_n_dims(w) > 2 || x->ne[0] != w->ne[0] ||
+             (b != nullptr && (b->type != GGML_TYPE_F32 || !ggml_is_contiguous(b) || ggml_nelements(b) != w->ne[1]))) {
+             return nullptr;
+@@ -1166,7 +1170,8 @@ public:
+             }
+         }
+         const int n_lora = (int)pairs.size();
+-        ggml_tensor* out = build != nullptr ? (*build)(w, n_lora, down, up, scale) : ggml_mul_mat_ex(ctx, w, x, b, n_lora, down, up, scale, GGML_MUL_MAT_EX_NONE);
++        ggml_tensor* out = build != nullptr ? (*build)(w, n_lora, down, up, scale) : scaled ? ggml_mul_mat_ex_scaled(ctx, w, x, b, n_lora, down, up, scale, weight_scale, forward_params.linear.scale)
++                                                                                             : ggml_mul_mat_ex(ctx, w, x, b, n_lora, down, up, scale, GGML_MUL_MAT_EX_NONE);
+         if (out == nullptr || !ggml_backend_supports_op(backend, out)) {
+             return nullptr;
+         }
+@@ -1178,6 +1183,15 @@ public:
+         return out;
+     }
+ 
++    ggml_tensor* scaled_linear_with_lora(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* x, ggml_tensor* w, ggml_tensor* weight_scale, ggml_tensor* b, const std::string& prefix, ForwardParams forward_params) override {
++        for (auto& lora_model : lora_models) {  // a change of the weight itself is add_lora_to_output's
++            if (lora_model->get_weight_diff(prefix + "weight", backend, ctx, w, false) != nullptr) {
++                return nullptr;
++            }
++        }
++        return linear_with_lora(ctx, backend, x, w, b, prefix, forward_params, nullptr, weight_scale);
++    }
++
+     ggml_tensor* linear_fused(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* x, ggml_tensor* w, const std::string& prefix, const FusedLinear& build) override {
+         WeightAdapter::ForwardParams forward_params;
+         forward_params.op_type = ForwardParams::op_type_t::OP_LINEAR;
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+index 8864f62..8f30b1b 100644
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -273,6 +273,17 @@ public:
+             }
+             return out;
+         }
++        if (has_weight_scale && ctx->weight_adapter) {  // nightmare (dit/128)
++            WeightAdapter::ForwardParams forward_params;
++            forward_params.op_type               = WeightAdapter::ForwardParams::op_type_t::OP_LINEAR;
++            forward_params.linear.force_prec_f32 = force_prec_f32;
++            forward_params.linear.scale          = scale;
++            ggml_tensor* patched_bias            = b != nullptr ? ctx->weight_adapter->patch_weight(ctx->ggml_ctx, ctx->backend, b, prefix + "bias") : nullptr;
++            out                                  = ctx->weight_adapter->scaled_linear_with_lora(ctx->ggml_ctx, ctx->backend, x, w, weight_scale, patched_bias, prefix, forward_params);
++            if (out != nullptr) {
++                return out;
++            }
++        }
+         if (has_weight_scale) {
+             out = ggml_ext_linear(ctx->ggml_ctx, x, w, nullptr, force_prec_f32, scale);
+             out = ggml_mul(ctx->ggml_ctx, out, weight_scale);

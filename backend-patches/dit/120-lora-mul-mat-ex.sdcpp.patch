@@ -1,0 +1,120 @@
+diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
+index 2b5b3c1..3d428ae 100644
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -949,6 +949,45 @@ struct LoraModel : public GGMLRunner {
+         return out_diff;
+     }
+ 
++    // nightmare (dit/120): this LoRA's plain down / up pair on a linear, for ggml_mul_mat_ex. false: it touches the tensor
++    // in a way that op does not hold (LoKr, a mid matrix, parts joined along the output, a shape to warn about), and the
++    // caller takes get_out_diff. true with nothing appended: it does not touch the tensor.
++    struct LinearPair {
++        ggml_tensor* down;
++        ggml_tensor* up;
++        float scale;
++    };
++    bool get_linear_pair(const std::string& name, ggml_tensor* w, std::vector<LinearPair>& pairs, std::vector<std::string>& used) {
++        const std::string pre = "lora." + name;
++        auto has              = [&](const std::string& n) { return lora_tensors.find(n) != lora_tensors.end(); };
++        if (has(pre + ".lokr_w1") || has(pre + ".lokr_w1_a") || has(pre + ".1.lora_down") || has(pre + ".1.lora_up") ||
++            has(pre + ".1.lokr_w1") || has(pre + ".1.lokr_w1_a")) {
++            return false;
++        }
++        if (!has(pre + ".lora_down") || !has(pre + ".lora_up")) {
++            return true;
++        }
++        ggml_tensor* down = lora_tensors[pre + ".lora_down"];
++        ggml_tensor* up   = lora_tensors[pre + ".lora_up"];
++        if (has(pre + ".lora_mid") || ggml_n_dims(down) > 2 || ggml_n_dims(up) > 2 || down->ne[0] != w->ne[0] ||
++            up->ne[1] != w->ne[1] || up->ne[0] != down->ne[1]) {
++            return false;
++        }
++        // the scale exactly as get_out_diff reads it
++        float scale_value = 1.0f;
++        if (has(pre + ".scale")) {
++            scale_value = scalar_value(lora_tensors[pre + ".scale"]);
++            used.push_back(pre + ".scale");
++        } else if (has(pre + ".alpha")) {
++            scale_value = scalar_value(lora_tensors[pre + ".alpha"]) / down->ne[ggml_n_dims(down) - 1];
++            used.push_back(pre + ".alpha");
++        }
++        used.push_back(pre + ".lora_down");
++        used.push_back(pre + ".lora_up");
++        pairs.push_back({down, up, scale_value * multiplier});
++        return true;
++    }
++
+     ggml_cgraph* build_lora_graph(const std::map<std::string, ggml_tensor*>& model_tensors,
+                                   const std::set<std::string>& model_tensor_names,
+                                   SDVersion version) {
+@@ -1084,6 +1123,59 @@ public:
+         return patch_weight(ctx, backend, weight, weight_name, true);
+     }
+ 
++    // nightmare (dit/120): the linear and its LoRAs as one op where the backend has it (ggml-hexagon, v75-v81), so the
++    // low-rank product is added inside the HMX accumulator instead of through two f32 [out x tokens] tensors in DDR.
++    // nullptr: the separate matmuls, as before. NM_LORA_FUSED=0 forces them, for an A/B.
++    ggml_tensor* linear_with_lora(ggml_context* ctx,
++                                  ggml_backend_t backend,
++                                  ggml_tensor* x,
++                                  ggml_tensor* w,
++                                  ggml_tensor* b,
++                                  const std::string& prefix,
++                                  const WeightAdapter::ForwardParams& forward_params) {
++        static const bool off = [] {
++            const char* e = getenv("NM_LORA_FUSED");
++            return e != nullptr && atoi(e) == 0;
++        }();
++        if (off || backend == nullptr || forward_params.linear.force_prec_f32 || forward_params.linear.scale != 1.f ||
++            x->type != GGML_TYPE_F32 || x->ne[2] != 1 || x->ne[3] != 1 || ggml_n_dims(w) > 2 || x->ne[0] != w->ne[0] ||
++            (b != nullptr && (b->type != GGML_TYPE_F32 || !ggml_is_contiguous(b) || ggml_nelements(b) != w->ne[1]))) {
++            return nullptr;
++        }
++        std::vector<LoraModel::LinearPair> pairs;
++        std::vector<std::vector<std::string>> used(lora_models.size());
++        for (size_t i = 0; i < lora_models.size(); i++) {
++            if (!lora_models[i]->get_linear_pair(prefix + "weight", w, pairs, used[i])) {
++                return nullptr;
++            }
++        }
++        if (pairs.empty() || pairs.size() > GGML_MUL_MAT_EX_MAX_LORA) {
++            return nullptr;
++        }
++        ggml_tensor* down[GGML_MUL_MAT_EX_MAX_LORA];
++        ggml_tensor* up[GGML_MUL_MAT_EX_MAX_LORA];
++        float scale[GGML_MUL_MAT_EX_MAX_LORA];
++        for (size_t i = 0; i < pairs.size(); i++) {
++            down[i]  = pairs[i].down;
++            up[i]    = pairs[i].up;
++            scale[i] = pairs[i].scale;
++            if ((down[i]->type != GGML_TYPE_F32 && down[i]->type != GGML_TYPE_F16) ||
++                (up[i]->type != GGML_TYPE_F32 && up[i]->type != GGML_TYPE_F16)) {
++                return nullptr;
++            }
++        }
++        ggml_tensor* out = ggml_mul_mat_ex(ctx, w, x, b, (int)pairs.size(), down, up, scale);
++        if (!ggml_backend_supports_op(backend, out)) {
++            return nullptr;
++        }
++        for (size_t i = 0; i < lora_models.size(); i++) {
++            for (const auto& name : used[i]) {
++                lora_models[i]->applied_lora_tensors.insert(name);
++            }
++        }
++        return out;
++    }
++
+     ggml_tensor* forward_with_lora(ggml_context* ctx,
+                                    ggml_backend_t backend,
+                                    ggml_tensor* x,
+@@ -1097,6 +1189,9 @@ public:
+         }
+         ggml_tensor* out;
+         if (forward_params.op_type == ForwardParams::op_type_t::OP_LINEAR) {
++            if (ggml_tensor* fused = linear_with_lora(ctx, backend, x, w, b, prefix, forward_params)) {
++                return fused;
++            }
+             out = ggml_ext_linear(ctx, x, w, b, forward_params.linear.force_prec_f32, forward_params.linear.scale);
+         } else {  // OP_CONV2D
+             out = ggml_ext_conv_2d(ctx,

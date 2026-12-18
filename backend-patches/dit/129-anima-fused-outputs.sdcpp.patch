@@ -1,0 +1,138 @@
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+index 8f30b1b..2dad0ae 100644
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -362,6 +362,36 @@ public:
+     }
+ };
+ 
++// nightmare (dit/129, from dit/122): an attention whose q, k and v come straight from their projections in flash attention's
++// layout, q and k normed (RMS) and roped in split halves in the output stage, k and v in f16: no f32 [dim x tokens] tensor
++// between the projections and the attention. MOSS-Image and Anima. nullptr where the backend or a layer does not allow it.
++inline ggml_tensor* split_half_attention_fused(GGMLRunnerContext* ctx, Linear& q_proj, Linear& k_proj, Linear& v_proj,
++                                               ggml_tensor* x_q, ggml_tensor* x_kv, ggml_tensor* q_norm, ggml_tensor* k_norm, float eps,
++                                               ggml_tensor* pe_q, ggml_tensor* pe_k, int64_t head_dim, int64_t dim) {
++    if (!ctx->flash_attn_enabled || ctx->backend == nullptr || pe_q == nullptr || pe_k == nullptr ||
++        pe_q->type != GGML_TYPE_F32 || pe_k->type != GGML_TYPE_F32) {
++        return nullptr;
++    }
++    auto c       = ctx->ggml_ctx;
++    auto project = [&](Linear& proj, ggml_tensor* x, ggml_tensor* norm, ggml_tensor* pe, ggml_type type) {
++        return proj.forward_fused(ctx, x, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) {
++            return ggml_mul_mat_ex_heads(c, w, x, n_lora, down, up, scale, head_dim, norm, pe, eps, type);
++        });
++    };
++    ggml_tensor* q = project(q_proj, x_q, q_norm, pe_q, GGML_TYPE_F32);
++    ggml_tensor* k = q ? project(k_proj, x_kv, k_norm, pe_k, GGML_TYPE_F16) : nullptr;
++    ggml_tensor* v = k ? project(v_proj, x_kv, nullptr, nullptr, GGML_TYPE_F16) : nullptr;
++    if (v == nullptr) {
++        return nullptr;
++    }
++    ggml_tensor* out = ggml_flash_attn_ext(c, q, k, v, nullptr, 1.f / sqrtf((float)head_dim), 0, 0);
++    if (!ggml_backend_supports_op(ctx->backend, out)) {
++        return nullptr;
++    }
++    ggml_flash_attn_ext_set_prec(out, GGML_PREC_F32);
++    return ggml_reshape_3d(c, out, dim, x_q->ne[1], 1);
++}
++
+ __STATIC_INLINE__ bool support_get_rows(ggml_type wtype) {
+     switch (wtype) {
+         case GGML_TYPE_F16:
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index 20eff91..6e4960d 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -192,6 +192,13 @@ namespace Anima {
+     public:
+         using RMSNorm::RMSNorm;
+ 
++        // nightmare (dit/129): the weight as try_forward_rope_half uses it, for a projection that norms its output
++        ggml_tensor* weight(GGMLRunnerContext* ctx) {
++            ggml_tensor* w = params["weight"];
++            return ctx->weight_adapter ? ctx->weight_adapter->patch_weight(ctx->ggml_ctx, ctx->backend, w, prefix + "weight") : w;
++        }
++        float epsilon() const { return eps; }
++
+         ggml_tensor* try_forward_rope_half(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* theta) {
+             if (ctx->backend == nullptr || x->ne[0] % 2 != 0) {
+                 return nullptr;
+@@ -264,6 +271,20 @@ namespace Anima {
+             auto k_norm   = std::dynamic_pointer_cast<AnimaQKNorm>(blocks["k_norm"]);
+             auto out_proj = std::dynamic_pointer_cast<Linear>(blocks[out_proj_name]);
+ 
++            // nightmare (dit/129): self-attention's q, k and v in one op each, as MOSS's. NM_ANIMA_QKV_FUSED=0 builds them apart.
++            static const bool apart = [] {
++                const char* e = getenv("NM_ANIMA_QKV_FUSED");
++                return e != nullptr && atoi(e) == 0;
++            }();
++            if (!apart && pe_q != nullptr && pe_k != nullptr) {
++                ggml_tensor* fused = split_half_attention_fused(ctx, *q_proj, *k_proj, *v_proj, hidden_states, encoder_hidden_states,
++                                                                q_norm->weight(ctx), k_norm->weight(ctx), q_norm->epsilon(), pe_q, pe_k,
++                                                                head_dim, head_dim * num_heads);
++                if (fused != nullptr) {
++                    return out_proj->forward(ctx, fused);
++                }
++            }
++
+             auto q = q_proj->forward(ctx, hidden_states);
+             auto k = k_proj->forward(ctx, encoder_hidden_states);
+             auto v = v_proj->forward(ctx, encoder_hidden_states);
+@@ -332,8 +353,15 @@ namespace Anima {
+             auto layer1 = std::dynamic_pointer_cast<Linear>(blocks["layer1"]);
+             auto layer2 = std::dynamic_pointer_cast<Linear>(blocks["layer2"]);
+ 
+-            x = layer1->forward(ctx, x);
+-            x = ggml_ext_gelu(ctx->ggml_ctx, x, true);
++            // nightmare (dit/129): GELU in the first layer's output stage. NM_ANIMA_FFN_FUSED=0 keeps the separate op.
++            static const bool apart = [] {
++                const char* e = getenv("NM_ANIMA_FFN_FUSED");
++                return e != nullptr && atoi(e) == 0;
++            }();
++            ggml_tensor* h = apart ? nullptr : layer1->forward_fused(ctx, x, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) {
++                return ggml_mul_mat_ex(ctx->ggml_ctx, w, x, nullptr, n_lora, down, up, scale, GGML_MUL_MAT_EX_GELU_QUICK);
++            });
++            x = h != nullptr ? h : ggml_ext_gelu(ctx->ggml_ctx, layer1->forward(ctx, x), true);
+             x = layer2->forward(ctx, x);
+             return x;
+         }
+diff --git a/src/model/diffusion/moss_image.hpp b/src/model/diffusion/moss_image.hpp
+index 02686a1..ef00723 100644
+--- a/src/model/diffusion/moss_image.hpp
++++ b/src/model/diffusion/moss_image.hpp
+@@ -306,29 +306,14 @@ namespace MOSSImage {
+                 const char* e = getenv("NM_MOSS_QKV_FUSED");
+                 return e != nullptr && atoi(e) == 0;
+             }();
+-            if (off || !ctx->flash_attn_enabled || ctx->backend == nullptr || pe == nullptr || pe->type != GGML_TYPE_F32) {
++            if (off) {
+                 return nullptr;
+             }
+-            auto c          = ctx->ggml_ctx;
+-            auto projection = [&](const char* proj, const char* norm, ggml_type type) {
+-                auto n         = norm ? std::dynamic_pointer_cast<MOSSQKNorm>(blocks[norm]) : nullptr;
+-                ggml_tensor* w = n ? n->weight(ctx) : nullptr;
+-                return std::dynamic_pointer_cast<Linear>(blocks[proj])->forward_fused(ctx, y, [&](ggml_tensor* weight, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) {
+-                    return ggml_mul_mat_ex_heads(c, weight, y, n_lora, down, up, scale, config.head_dim, w, w ? pe : nullptr, n ? n->epsilon() : 0.f, type);
+-                });
+-            };
+-            ggml_tensor* q = projection("proj.q", "q_norm", GGML_TYPE_F32);
+-            ggml_tensor* k = q ? projection("proj.k", "k_norm", GGML_TYPE_F16) : nullptr;
+-            ggml_tensor* v = k ? projection("proj.v", nullptr, GGML_TYPE_F16) : nullptr;
+-            if (v == nullptr) {
+-                return nullptr;
+-            }
+-            ggml_tensor* out = ggml_flash_attn_ext(c, q, k, v, nullptr, 1.f / sqrtf((float)config.head_dim), 0, 0);
+-            if (!ggml_backend_supports_op(ctx->backend, out)) {
+-                return nullptr;
+-            }
+-            ggml_flash_attn_ext_set_prec(out, GGML_PREC_F32);
+-            return ggml_reshape_3d(c, out, config.dim, y->ne[1], 1);
++            auto proj = [&](const char* name) -> Linear& { return *std::dynamic_pointer_cast<Linear>(blocks[name]); };
++            auto q_n  = std::dynamic_pointer_cast<MOSSQKNorm>(blocks["q_norm"]);
++            auto k_n  = std::dynamic_pointer_cast<MOSSQKNorm>(blocks["k_norm"]);
++            return split_half_attention_fused(ctx, proj("proj.q"), proj("proj.k"), proj("proj.v"), y, y, q_n->weight(ctx), k_n->weight(ctx),
++                                              q_n->epsilon(), pe, pe, config.head_dim, config.dim);
+         }
+ 
+         ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe, ggml_tensor* mod,

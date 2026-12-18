@@ -1,0 +1,28 @@
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+index 759a79c..590b510 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -343,11 +343,7 @@ static inline HVX_VectorPair mm_ex_situ_64hf(HVX_Vector v, HVX_Vector g) {
+     #undef MM_EX_COEF
+ 
+     const HVX_Vector ft = Q6_Vh_vmpy_VhVh_s1_rnd_sat(f, t);  // Q13
+-#if __HVX_ARCH__ >= 73
+     const HVX_Vector fh = Q6_Vhf_equals_Vh(ft);
+-#else
+-    const HVX_Vector fh = Q6_Vhf_vcvt_Vh(ft);
+-#endif
+     const HVX_VectorPair p = Q6_Wqf32_vmpy_VhfVhf(v, fh);
+     const HVX_Vector     q = hvx_vec_splat_f32(1.0f / 8192.0f);
+     return Q6_W_vcombine_VV(hvx_vec_mul_f32_f32(Q6_Vsf_equals_Vqf32(Q6_V_hi_W(p)), q),
+@@ -381,11 +377,7 @@ static inline HVX_VectorPair mm_ex_gelu_64hf(HVX_Vector v) {
+     s = mm_ex_horner(s, xt, MM_EX_COEF(1));
+     s = mm_ex_horner(s, xt, MM_EX_COEF(0));
+     #undef MM_EX_COEF
+-#if __HVX_ARCH__ >= 73
+     const HVX_Vector sh = Q6_Vhf_equals_Vh(s);
+-#else
+-    const HVX_Vector sh = Q6_Vhf_vcvt_Vh(s);
+-#endif
+     const HVX_VectorPair p = Q6_Wqf32_vmpy_VhfVhf(v, sh);
+     const HVX_Vector     q = hvx_vec_splat_f32(1.0f / 32768.0f);
+     return Q6_W_vcombine_VV(hvx_vec_mul_f32_f32(Q6_Vsf_equals_Vqf32(Q6_V_hi_W(p)), q),

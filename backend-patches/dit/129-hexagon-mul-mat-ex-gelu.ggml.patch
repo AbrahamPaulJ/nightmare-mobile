@@ -1,0 +1,138 @@
+diff --git a/include/ggml.h b/include/ggml.h
+index 125406a..15e25ae 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -1505,6 +1505,7 @@ extern "C" {
+         GGML_MUL_MAT_EX_SITU = 1,
+         GGML_MUL_MAT_EX_HEADS = 2,         // ggml_mul_mat_ex_heads without a norm
+         GGML_MUL_MAT_EX_HEADS_QKNORM = 3,  // with it
++        GGML_MUL_MAT_EX_GELU_QUICK = 4,    // x * sigmoid(1.702 x) of the output, what ggml-hexagon makes of GGML_UNARY_OP_GELU too
+     };
+     GGML_API struct ggml_tensor * ggml_mul_mat_ex(
+             struct ggml_context * ctx,
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 111845a..1381bd0 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -5373,7 +5373,7 @@ static bool ggml_hexagon_precompute_mul_mat_ex_params(
+     size_t mc = 0, nc = 0, vtcm_size = 0;
+     int act_threads = 0;
+     const int act = ggml_get_op_params_i32(op, 4);
+-    const uint32_t unit = act == GGML_MUL_MAT_EX_SITU ? 64 : act == GGML_MUL_MAT_EX_NONE ? 32 : (uint32_t) op->ne[0];
++    const uint32_t unit = act == GGML_MUL_MAT_EX_SITU ? 64 : act == GGML_MUL_MAT_EX_NONE || act == GGML_MUL_MAT_EX_GELU_QUICK ? 32 : (uint32_t) op->ne[0];
+     if (!htp_mm_ex_solve(wtype, k, r_tot, n, unit, m, (int) sess->n_threads, ats, sess->vtcm_size, &mc, &nc, &act_threads, &vtcm_size)) {
+         return false;
+     }
+@@ -5436,6 +5436,9 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+     if (act == GGML_MUL_MAT_EX_SITU && (w->ne[1] % 64 != 0 || b)) {
+         return false;
+     }
++    if (act == GGML_MUL_MAT_EX_GELU_QUICK && b) {
++        return false;
++    }
+     if (heads) {
+         const int64_t d = op->ne[0];
+         const struct ggml_tensor * norm = op->src[2], * theta = op->src[9];
+@@ -5446,7 +5449,7 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+               !ggml_is_contiguous(theta) || ggml_nelements(norm) != d || ggml_nelements(theta) < x->ne[1] * 2 * d))) {
+             return false;
+         }
+-    } else if (act != GGML_MUL_MAT_EX_NONE && act != GGML_MUL_MAT_EX_SITU) {
++    } else if (act != GGML_MUL_MAT_EX_NONE && act != GGML_MUL_MAT_EX_SITU && act != GGML_MUL_MAT_EX_GELU_QUICK) {
+         return false;
+     }
+     for (int i = 0; i < n_lora; i++) {
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+index e9f3d7d..0ac233b 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -354,6 +354,44 @@ static inline HVX_VectorPair mm_ex_situ_64hf(HVX_Vector v, HVX_Vector g) {
+                             hvx_vec_mul_f32_f32(Q6_Vsf_equals_Vqf32(Q6_V_lo_W(p)), q));
+ }
+ 
++// --- dit/129: GELU on the output tiles, the quick form this backend's GELU op computes ---
++//
++// x s(x), s(x) = sigmoid(1.702 x) as 16 cubics over [-8, 8) in Q15 (its ends are 0 and 1), laid out as mm_ex_situ_f: within about
++// one fp16 rounding. Not ggml's tanh form, 1.0 % rms away: with that one the same seed gave another picture (Anima, 16 dB).
++static const int32_t mm_ex_gelu_s[32] __attribute__((aligned(128))) = {
++    (int32_t) 0xfc6f59a9, (int32_t) 0xfd5176c2, (int32_t) 0xff597e36, (int32_t) 0xffe07fac,
++    (int32_t) 0xfffa7ff1, (int32_t) 0xffff7ffd, (int32_t) 0x00007fff, (int32_t) 0x00007fff,
++    (int32_t) 0x00000000, (int32_t) 0x00000001, (int32_t) 0x00010003, (int32_t) 0x0006000f,
++    (int32_t) 0x00200054, (int32_t) 0x00a701ca, (int32_t) 0x02af093e, (int32_t) 0x03912657,
++    (int32_t) 0xff4a16d7, (int32_t) 0x0082074e, (int32_t) 0x002c0180, (int32_t) 0x00090048,
++    (int32_t) 0x0002000d, (int32_t) 0x00000002, (int32_t) 0x00000000, (int32_t) 0x00000000,
++    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000002, (int32_t) 0x0002000d,
++    (int32_t) 0x00090048, (int32_t) 0x002c0180, (int32_t) 0x0082074e, (int32_t) 0xff4a16d7
++};
++
++static inline HVX_VectorPair mm_ex_gelu_64hf(HVX_Vector v) {
++    const HVX_Vector lim = Q6_Vh_vsplat_R(0x47ff);  // 7.996
++    const HVX_Vector x   = mm_ex_hf_to_fixed(Q6_Vhf_vmax_VhfVhf(Q6_Vhf_vmin_VhfVhf(v, lim), hvx_vec_neg_f16(lim)), Q6_Vh_vsplat_R(0x6c00));  // 4096
++    const HVX_Vector xi  = Q6_Vh_vasr_VhR(x, 12);
++    const HVX_Vector xt  = Q6_Vh_vasl_VhR(Q6_Vh_vsub_VhVh(Q6_V_vand_VV(x, Q6_Vh_vsplat_R(4095)), Q6_Vh_vsplat_R(2048)), 4);
++    const HVX_Vector vs  = hvx_vmem(mm_ex_gelu_s);
++    #define MM_EX_COEF(bank) Q6_V_lo_W(Q6_Wh_vlut16_VbVhR_nomatch(xi, vs, (bank)))
++    HVX_Vector s = MM_EX_COEF(3);
++    s = mm_ex_horner(s, xt, MM_EX_COEF(2));
++    s = mm_ex_horner(s, xt, MM_EX_COEF(1));
++    s = mm_ex_horner(s, xt, MM_EX_COEF(0));
++    #undef MM_EX_COEF
++#if __HVX_ARCH__ >= 73
++    const HVX_Vector sh = Q6_Vhf_equals_Vh(s);
++#else
++    const HVX_Vector sh = Q6_Vhf_vcvt_Vh(s);
++#endif
++    const HVX_VectorPair p = Q6_Wqf32_vmpy_VhfVhf(v, sh);
++    const HVX_Vector     q = hvx_vec_splat_f32(1.0f / 32768.0f);
++    return Q6_W_vcombine_VV(hvx_vec_mul_f32_f32(Q6_Vsf_equals_Vqf32(Q6_V_hi_W(p)), q),
++                            hvx_vec_mul_f32_f32(Q6_Vsf_equals_Vqf32(Q6_V_lo_W(p)), q));
++}
++
+ typedef struct {
+     struct htp_thread_trace * traces;
+     const __fp16 *            tiles;        // [row tiles][value tiles, then gate tiles]
+@@ -361,6 +399,7 @@ typedef struct {
+     uint32_t                  dst_stride;
+     uint32_t                  n_rows;
+     uint32_t                  n_col_tiles;  // of one half
++    bool                      gelu;         // dit/129: one part, GELU of it
+ } mm_ex_situ_state_t;
+ 
+ static void mm_ex_situ_worker(unsigned int n, unsigned int i, void * data) {
+@@ -371,14 +410,14 @@ static void mm_ex_situ_worker(unsigned int n, unsigned int i, void * data) {
+     const uint32_t last    = (uint32_t) ((uint64_t) n_pairs * (i + 1) / n);
+     htp_trace_event_start(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
+     for (uint32_t p = first; p < last; ++p) {
+-        const __fp16 * row  = st->tiles + (size_t) (p / 16) * 2 * st->n_col_tiles * HTP_MM_HMX_TILE_N_ELMS;
++        const __fp16 * row  = st->tiles + (size_t) (p / 16) * (st->gelu ? 1 : 2) * st->n_col_tiles * HTP_MM_HMX_TILE_N_ELMS;
+         const uint32_t v    = p % 16;
+         float *        out0 = st->dst + (size_t) (2 * p) * st->dst_stride;
+         float *        out1 = 2 * p + 1 < st->n_rows ? out0 + st->dst_stride : NULL;
+         for (uint32_t c = 0; c < st->n_col_tiles; ++c) {
+             const HVX_Vector * val  = (const HVX_Vector *) (row + (size_t) c * HTP_MM_HMX_TILE_N_ELMS);
+             const HVX_Vector * gate = (const HVX_Vector *) (row + (size_t) (st->n_col_tiles + c) * HTP_MM_HMX_TILE_N_ELMS);
+-            const HVX_VectorPair r  = mm_ex_situ_64hf(val[v], gate[v]);
++            const HVX_VectorPair r  = st->gelu ? mm_ex_gelu_64hf(val[v]) : mm_ex_situ_64hf(val[v], gate[v]);
+             hvx_vmemu(out0 + c * 32) = Q6_V_lo_W(r);
+             if (out1) {
+                 hvx_vmemu(out1 + c * 32) = Q6_V_hi_W(r);
+@@ -562,7 +601,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     const size_t   nc_part   = nc / n_parts;
+ 
+     if (n_lora > HTP_MM_EX_MAX_LORA || k % 32 != 0 || n % (32 * n_parts) != 0 || mc == 0 || nc == 0 || nc % (32 * n_parts) != 0 ||
+-        dst->ne[0] != (heads ? dst->ne[0] : n_part) || (situ && bias)) {
++        dst->ne[0] != (heads ? dst->ne[0] : n_part) || ((situ || act == 4) && bias) || act < 0 || act > 4) {
+         return -1;
+     }
+     const uint32_t head_dim = dst->ne[0];
+@@ -838,8 +877,9 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                     worker_pool_run_func(ctx->worker_pool, mm_ex_heads_worker, &st, n_threads);
+                     continue;
+                 }
+-                if (situ) {
++                if (situ || act == 4) {
+                     mm_ex_situ_state_t st = {
++                        .gelu = !situ,
+                         .traces = ctx->trace,
+                         .tiles = (const __fp16 *) (base + L.off_dst[(i - 1) & 1]),
+                         .dst = (float *) dst->data + mr * dst_stride + c0,

@@ -1,0 +1,117 @@
+diff --git a/src/core/ggml_runner.h b/src/core/ggml_runner.h
+index 7960f5a..55e7fc9 100644
+--- a/src/core/ggml_runner.h
++++ b/src/core/ggml_runner.h
+@@ -54,6 +54,12 @@ struct WeightAdapter {
+                                            ggml_tensor* b,
+                                            const std::string& prefix,
+                                            ForwardParams forward_params)                                                              = 0;
++    // nightmare (dit/121): the linear, its LoRAs and what follows its output as one op. build makes that op from the weight
++    // and the LoRA pairs; nullptr when the backend or the LoRAs do not allow it (the caller then builds them apart).
++    using FusedLinear = std::function<ggml_tensor*(ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale)>;
++    virtual ggml_tensor* linear_fused(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* x, ggml_tensor* w, const std::string& prefix, const FusedLinear& build) {
++        return nullptr;
++    }
+     virtual ggml_tensor* add_lora_to_output(ggml_context* ctx,
+                                             ggml_backend_t backend,
+                                             ggml_tensor* x,
+diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
+index 3d428ae..13c902d 100644
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -1132,7 +1132,8 @@ public:
+                                   ggml_tensor* w,
+                                   ggml_tensor* b,
+                                   const std::string& prefix,
+-                                  const WeightAdapter::ForwardParams& forward_params) {
++                                  const WeightAdapter::ForwardParams& forward_params,
++                                  const FusedLinear* build = nullptr) {
+         static const bool off = [] {
+             const char* e = getenv("NM_LORA_FUSED");
+             return e != nullptr && atoi(e) == 0;
+@@ -1149,7 +1150,7 @@ public:
+                 return nullptr;
+             }
+         }
+-        if (pairs.empty() || pairs.size() > GGML_MUL_MAT_EX_MAX_LORA) {
++        if ((pairs.empty() && build == nullptr) || pairs.size() > GGML_MUL_MAT_EX_MAX_LORA) {
+             return nullptr;
+         }
+         ggml_tensor* down[GGML_MUL_MAT_EX_MAX_LORA];
+@@ -1164,8 +1165,9 @@ public:
+                 return nullptr;
+             }
+         }
+-        ggml_tensor* out = ggml_mul_mat_ex(ctx, w, x, b, (int)pairs.size(), down, up, scale);
+-        if (!ggml_backend_supports_op(backend, out)) {
++        const int n_lora = (int)pairs.size();
++        ggml_tensor* out = build != nullptr ? (*build)(w, n_lora, down, up, scale) : ggml_mul_mat_ex(ctx, w, x, b, n_lora, down, up, scale, GGML_MUL_MAT_EX_NONE);
++        if (out == nullptr || !ggml_backend_supports_op(backend, out)) {
+             return nullptr;
+         }
+         for (size_t i = 0; i < lora_models.size(); i++) {
+@@ -1176,6 +1178,13 @@ public:
+         return out;
+     }
+ 
++    ggml_tensor* linear_fused(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* x, ggml_tensor* w, const std::string& prefix, const FusedLinear& build) override {
++        WeightAdapter::ForwardParams forward_params;
++        forward_params.op_type = ForwardParams::op_type_t::OP_LINEAR;
++        w                      = patch_weight(ctx, backend, w, prefix + "weight", false);
++        return linear_with_lora(ctx, backend, x, w, nullptr, prefix, forward_params, &build);
++    }
++
+     ggml_tensor* forward_with_lora(ggml_context* ctx,
+                                    ggml_backend_t backend,
+                                    ggml_tensor* x,
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+index a7c48c0..8864f62 100644
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -309,6 +309,20 @@ public:
+         return out;
+     }
+ 
++    // nightmare (dit/121): this linear and what follows its output as one op that build makes, or nullptr (build them apart).
++    ggml_tensor* forward_fused(GGMLRunnerContext* ctx, ggml_tensor* x, const WeightAdapter::FusedLinear& build) {
++        ggml_tensor* w = params["weight"];
++        if (ctx->backend == nullptr || bias || has_weight_scale || force_prec_f32 || scale != 1.f || x->type != GGML_TYPE_F32 ||
++            x->ne[2] != 1 || x->ne[3] != 1 || ggml_n_dims(w) > 2 || x->ne[0] != w->ne[0]) {
++            return nullptr;
++        }
++        if (ctx->weight_adapter) {
++            return ctx->weight_adapter->linear_fused(ctx->ggml_ctx, ctx->backend, x, w, prefix, build);
++        }
++        ggml_tensor* out = build(w, 0, nullptr, nullptr, nullptr);
++        return out != nullptr && ggml_backend_supports_op(ctx->backend, out) ? out : nullptr;
++    }
++
+     ggml_tensor* forward_segmented(GGMLRunnerContext* ctx,
+                                    ggml_tensor* x0,
+                                    ggml_tensor* x1) {
+diff --git a/src/model/diffusion/moss_image.hpp b/src/model/diffusion/moss_image.hpp
+index 89f255a..1ef9cb2 100644
+--- a/src/model/diffusion/moss_image.hpp
++++ b/src/model/diffusion/moss_image.hpp
+@@ -312,8 +312,19 @@ namespace MOSSImage {
+             x            = gated_residual(ctx, x, y, part(2));
+             y            = norm("norm2", x);
+             y            = modulate(ctx, y, part(3), part(4));
+-            auto up_gate = linear("proj.ffn_up_gate", y);
+-            y            = situ_halves(ctx, up_gate, config.ffn_dim);
++            // nightmare (dit/121): the activation in the projection's output stage where the backend has it, so the f32
++            // [2 x ffn x tokens] tensor (270 MB a block at 1024^2) never reaches DDR. NM_MOSS_FFN_FUSED=0: apart, for an A/B.
++            static const bool ffn_fused_off = [] {
++                const char* e = getenv("NM_MOSS_FFN_FUSED");
++                return e != nullptr && atoi(e) == 0;
++            }();
++            ggml_tensor* hidden = nullptr;
++            if (!ffn_fused_off) {
++                hidden = std::dynamic_pointer_cast<Linear>(blocks["proj.ffn_up_gate"])->forward_fused(ctx, y, [&](ggml_tensor* w, int n, ggml_tensor** down, ggml_tensor** up, const float* scale) {
++                    return ggml_mul_mat_ex(c, w, y, nullptr, n, down, up, scale, GGML_MUL_MAT_EX_SITU);
++                });
++            }
++            y                   = hidden ? hidden : situ_halves(ctx, linear("proj.ffn_up_gate", y), config.ffn_dim);
+             y            = linear("proj.ffn_down", y);
+             return gated_residual(ctx, x, y, part(5));
+         }

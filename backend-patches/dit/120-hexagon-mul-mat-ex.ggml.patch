@@ -1,0 +1,853 @@
+diff --git a/include/ggml.h b/include/ggml.h
+index b33a8f2..832d16b 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -611,6 +611,7 @@ extern "C" {
+         GGML_OP_CONV_3D_CAUSAL,
+         GGML_OP_CONV_2D_BIAS,
+         GGML_OP_CONV_2D_UPSCALE,
++        GGML_OP_MUL_MAT_EX,       // nightmare (dit/120), see ggml_mul_mat_ex
+ 
+         GGML_OP_COUNT,
+     };
+@@ -1492,6 +1493,21 @@ extern "C" {
+             int                   norm_dim,
+             float                 eps);
+ 
++    // nightmare (dit/120): a linear layer with its runtime LoRAs as one op.
++    //   result = x * w^T + bias + sum_i scale[i] * (x * down[i]^T) * up[i]^T
++    // w [K, N] any matmul weight type, x [K, M] F32, bias [N] F32 or NULL, down[i] [K, R_i], up[i] [R_i, N] F32 or F16.
++    // src: w, x, bias, then down, up per LoRA. op params: 0 = n_lora, 1.. = scales.
++    #define GGML_MUL_MAT_EX_MAX_LORA 3
++    GGML_API struct ggml_tensor * ggml_mul_mat_ex(
++            struct ggml_context * ctx,
++            struct ggml_tensor  * w,
++            struct ggml_tensor  * x,
++            struct ggml_tensor  * bias,
++            int                   n_lora,
++            struct ggml_tensor ** down,
++            struct ggml_tensor ** up,
++            const float         * scale);
++
+     // Split ne[1] at split and apply x + x*scale + shift to each token range.
+     // If scale1 and shift1 are NULL, scale0 and shift0 are used for both ranges.
+     GGML_API struct ggml_tensor * ggml_modulate(
+diff --git a/src/ggml-cpu/binary-ops.cpp b/src/ggml-cpu/binary-ops.cpp
+index 3c17e7c..103a79f 100644
+--- a/src/ggml-cpu/binary-ops.cpp
++++ b/src/ggml-cpu/binary-ops.cpp
+@@ -1,5 +1,8 @@
+ #include "binary-ops.h"
+ 
++#include <cstring>
++#include <vector>
++
+ #if defined(GGML_USE_ACCELERATE)
+ #include <Accelerate/Accelerate.h>
+ 
+@@ -221,3 +224,62 @@ void ggml_compute_forward_gated_residual(const ggml_compute_params * params, ggm
+         }
+     }
+ }
++
++// nightmare (dit/120): the reference for GGML_OP_MUL_MAT_EX, plain loops in f32 (tests only: the CPU backend does not
++// offer the op, so a graph on the CPU keeps the separate matmuls). Each thread takes a range of output columns.
++static void mm_ex_row_to_float(const ggml_tensor * t, int64_t row, float * out) {
++    const char * p = (const char *) t->data + row*t->nb[1];
++    if (t->type == GGML_TYPE_F32) {
++        memcpy(out, p, t->ne[0]*sizeof(float));
++    } else {
++        ggml_get_type_traits(t->type)->to_float(p, out, t->ne[0]);
++    }
++}
++
++void ggml_compute_forward_mul_mat_ex(const ggml_compute_params * params, ggml_tensor * dst) {
++    const ggml_tensor * w    = dst->src[0];
++    const ggml_tensor * x    = dst->src[1];
++    const ggml_tensor * bias = dst->src[2];
++    const int n_lora         = ggml_get_op_params_i32(dst, 0);
++    const int64_t K = w->ne[0], N = w->ne[1], M = x->ne[1];
++
++    std::vector<float> row(K);
++    std::vector<std::vector<float>> z(n_lora);
++    for (int l = 0; l < n_lora; ++l) {
++        const ggml_tensor * down = dst->src[3 + 2*l];
++        const int64_t R = down->ne[1];
++        const float   s = ggml_get_op_params_f32(dst, 1 + l);
++        z[l].resize(M*R);
++        for (int64_t r = 0; r < R; ++r) {
++            mm_ex_row_to_float(down, r, row.data());
++            for (int64_t m = 0; m < M; ++m) {
++                const float * xv = (const float *) ((const char *) x->data + m*x->nb[1]);
++                float sum = 0.0f;
++                for (int64_t k = 0; k < K; ++k) sum += xv[k]*row[k];
++                z[l][m*R + r] = sum*s;
++            }
++        }
++    }
++
++    const int64_t n0 = N*params->ith/params->nth, n1 = N*(params->ith + 1)/params->nth;
++    for (int64_t n = n0; n < n1; ++n) {
++        mm_ex_row_to_float(w, n, row.data());
++        for (int64_t m = 0; m < M; ++m) {
++            const float * xv = (const float *) ((const char *) x->data + m*x->nb[1]);
++            float sum = bias ? ((const float *) bias->data)[n] : 0.0f;
++            for (int64_t k = 0; k < K; ++k) sum += xv[k]*row[k];
++            ((float *) ((char *) dst->data + m*dst->nb[1]))[n] = sum;
++        }
++        for (int l = 0; l < n_lora; ++l) {
++            const ggml_tensor * up = dst->src[4 + 2*l];
++            const int64_t R = up->ne[0];
++            std::vector<float> ur(R);
++            mm_ex_row_to_float(up, n, ur.data());
++            for (int64_t m = 0; m < M; ++m) {
++                float sum = 0.0f;
++                for (int64_t r = 0; r < R; ++r) sum += z[l][m*R + r]*ur[r];
++                ((float *) ((char *) dst->data + m*dst->nb[1]))[n] += sum;
++            }
++        }
++    }
++}
+diff --git a/src/ggml-cpu/binary-ops.h b/src/ggml-cpu/binary-ops.h
+index 4bd90ea..b8b1198 100644
+--- a/src/ggml-cpu/binary-ops.h
++++ b/src/ggml-cpu/binary-ops.h
+@@ -12,6 +12,7 @@ void ggml_compute_forward_mul(const struct ggml_compute_params * params, struct
+ void ggml_compute_forward_div(const struct ggml_compute_params * params, struct ggml_tensor * dst);
+ void ggml_compute_forward_modulate(const struct ggml_compute_params * params, struct ggml_tensor * dst);
+ void ggml_compute_forward_gated_residual(const struct ggml_compute_params * params, struct ggml_tensor * dst);
++void ggml_compute_forward_mul_mat_ex(const struct ggml_compute_params * params, struct ggml_tensor * dst);  // nightmare (dit/120)
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/src/ggml-cpu/ggml-cpu.c b/src/ggml-cpu/ggml-cpu.c
+index 8ec0f65..f92316a 100644
+--- a/src/ggml-cpu/ggml-cpu.c
++++ b/src/ggml-cpu/ggml-cpu.c
+@@ -1786,6 +1786,10 @@ static void ggml_compute_forward(struct ggml_compute_params * params, struct ggm
+             {
+                 ggml_compute_forward_gated_residual(params, tensor);
+             } break;
++        case GGML_OP_MUL_MAT_EX:
++            {
++                ggml_compute_forward_mul_mat_ex(params, tensor);
++            } break;
+         case GGML_OP_SQR:
+             {
+                 ggml_compute_forward_sqr(params, tensor);
+@@ -2366,6 +2370,7 @@ static int ggml_get_n_tasks(struct ggml_tensor * node, int n_threads) {
+         case GGML_OP_DIV:
+         case GGML_OP_MODULATE:
+         case GGML_OP_GATED_RESIDUAL:
++        case GGML_OP_MUL_MAT_EX:
+         case GGML_OP_NORM:
+         case GGML_OP_RMS_NORM:
+         case GGML_OP_RMS_NORM_BACK:
+diff --git a/src/ggml-cpu/ggml-cpu.cpp b/src/ggml-cpu/ggml-cpu.cpp
+index 314d670..2656d51 100644
+--- a/src/ggml-cpu/ggml-cpu.cpp
++++ b/src/ggml-cpu/ggml-cpu.cpp
+@@ -476,6 +476,7 @@ static bool ggml_backend_cpu_device_supports_op(ggml_backend_dev_t dev, const st
+         case GGML_OP_GATED_RESIDUAL:
+             return op->type == GGML_TYPE_F32;
+         case GGML_OP_MUL_MAT_SEGMENTED:
++        case GGML_OP_MUL_MAT_EX:  // nightmare (dit/120): computed (a test reference), never offered
+         case GGML_OP_QKNORM_ROPE:
+         case GGML_OP_GROUP_NORM_AFFINE_SILU:
+         case GGML_OP_RMS_NORM_MUL_SILU:
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index f5e4964..4b02a71 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -5350,6 +5350,94 @@ static bool ggml_hexagon_supported_mul_mat(const struct ggml_hexagon_session * s
+     return true;
+ }
+ 
++// nightmare (dit/120): MUL_MAT_EX runs on the fp16 HMX only (hmx-mm-ex.h); anything it cannot take is refused here, and
++// the graph's author keeps the separate matmuls.
++static bool ggml_hexagon_precompute_mul_mat_ex_params(
++    const struct ggml_hexagon_session * sess,
++    const struct ggml_tensor * op,
++    struct htp_mm_kernel_params * kparams
++) {
++    memset(kparams, 0, sizeof(*kparams));
++    const struct ggml_tensor * w = op->src[0];
++    const struct ggml_tensor * x = op->src[1];
++    const int n_lora = ggml_get_op_params_i32(op, 0);
++
++    uint32_t r_tot = 0;
++    for (int i = 0; i < n_lora; i++) {
++        r_tot += hex_round_up((uint32_t) op->src[3 + 2 * i]->ne[1], 32);
++    }
++    const uint32_t k = (uint32_t) w->ne[0], n = (uint32_t) w->ne[1], m = (uint32_t) x->ne[1];
++    const int wtype = (int) w->type;
++    const uint32_t ats = htp_mm_get_weight_aligned_tile_size(wtype);
++
++    size_t mc = 0, nc = 0, vtcm_size = 0;
++    int act_threads = 0;
++    if (!htp_mm_ex_solve(wtype, k, r_tot, n, m, (int) sess->n_threads, ats, sess->vtcm_size, &mc, &nc, &act_threads, &vtcm_size)) {
++        return false;
++    }
++    kparams->kernel_type       = HTP_MM_KERNEL_HMX_2D;
++    kparams->n_hmx             = 1;
++    kparams->pipeline          = 1;
++    kparams->m_chunk           = (int32_t) mc;
++    kparams->n_chunk           = (int32_t) nc;
++    kparams->n_threads         = (int32_t) sess->n_threads;
++    kparams->n_act_threads     = act_threads;
++    kparams->tile_size         = (int32_t) htp_mm_get_weight_tile_size(wtype);
++    kparams->aligned_tile_size = (int32_t) ats;
++    kparams->vtcm_size         = (int32_t) vtcm_size;
++    kparams->div_n_act_threads = init_fastdiv_values(act_threads);
++    kparams->div_ne00_padded   = init_fastdiv_values(k);
++    return true;
++}
++
++static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session * sess, const struct ggml_tensor * op) {
++    const struct ggml_tensor * w = op->src[0];
++    const struct ggml_tensor * x = op->src[1];
++    const struct ggml_tensor * b = op->src[2];
++
++    // The skels built with the op are v69-v81; below v75 a runtime LoRA has its own HMX limits (dit/107).
++    if (opt_arch < 75 || opt_arch > 81 || sess->n_hmx == 0 || opt_nhmx == 0 || opt_mm_select < 3 || sess->mdev.count > 1 ||
++        ggml_hexagon_w8a8_on()) {
++        return false;
++    }
++    if (w->type != GGML_TYPE_Q4_0 && w->type != GGML_TYPE_Q8_0 && w->type != GGML_TYPE_F16) {
++        return false;
++    }
++    if (op->type != GGML_TYPE_F32 || x->type != GGML_TYPE_F32 || w->ne[0] % 32 != 0 || w->ne[1] % 32 != 0 || x->ne[1] <= 32 ||
++        ggml_n_dims(w) > 2 || x->ne[2] != 1 || x->ne[3] != 1 || x->nb[0] != sizeof(float) || x->nb[1] < x->ne[0] * sizeof(float) ||
++        x->nb[1] % 128 != 0 || (w->type == GGML_TYPE_F16 && !ggml_is_contiguous(w))) {
++        return false;
++    }
++    if (b && (b->type != GGML_TYPE_F32 || !ggml_is_contiguous(b) || ggml_nelements(b) != w->ne[1])) {
++        return false;
++    }
++    const int n_lora = ggml_get_op_params_i32(op, 0);
++    if (n_lora < 0 || n_lora > HTP_MM_EX_MAX_LORA) {
++        return false;
++    }
++    for (int i = 0; i < n_lora; i++) {
++        const struct ggml_tensor * down = op->src[3 + 2 * i];
++        const struct ggml_tensor * up   = op->src[4 + 2 * i];
++        for (const struct ggml_tensor * t : { down, up }) {
++            if (!t || (t->type != GGML_TYPE_F32 && t->type != GGML_TYPE_F16) || !ggml_is_contiguous(t) || ggml_n_dims(t) > 2) {
++                return false;
++            }
++        }
++        if (down->ne[0] != w->ne[0] || up->ne[1] != w->ne[1] || down->ne[1] != up->ne[0] || down->ne[1] > 1024) {
++            return false;
++        }
++    }
++
++    // The weight is asked for as the plain matmul's, which also marks it for repacking while it has no buffer.
++    struct ggml_tensor mm = *op;
++    mm.op = GGML_OP_MUL_MAT;
++    if (!ggml_hexagon_supported_mul_mat(sess, &mm)) {
++        return false;
++    }
++    struct htp_mm_kernel_params kparams;
++    return ggml_hexagon_precompute_mul_mat_ex_params(sess, op, &kparams);
++}
++
+ static bool ggml_hexagon_supported_mul_mat_segmented(const struct ggml_hexagon_session * sess, const struct ggml_tensor * dst) {
+     const struct ggml_tensor * src0 = dst->src[0];
+     const struct ggml_tensor * src1 = dst->src[1];
+@@ -6417,6 +6505,7 @@ static htp_op_code op_remap_to_htp(const ggml_tensor * t) {
+         case GGML_OP_MUL_MAT:         return HTP_OP_MUL_MAT;
+         case GGML_OP_MUL_MAT_ID:      return HTP_OP_MUL_MAT_ID;
+         case GGML_OP_MUL_MAT_SEGMENTED: return HTP_OP_MUL_MAT_SEGMENTED;
++        case GGML_OP_MUL_MAT_EX:      return HTP_OP_MUL_MAT_EX;
+         case GGML_OP_MUL:             return HTP_OP_MUL;
+         case GGML_OP_ADD:             return HTP_OP_ADD;
+         case GGML_OP_ADD_ID:          return HTP_OP_ADD_ID;
+@@ -6715,6 +6804,8 @@ static ggml_status ggml_backend_hexagon_graph_compute(ggml_backend_t backend, gg
+                     node.node->src[0], node.node->src[1], node.node->src[2], node.node,
+                     (struct htp_mm_kernel_params *) node.kernel_params
+                 );
++            } else if (node.opcode == HTP_OP_MUL_MAT_EX) {
++                ggml_hexagon_precompute_mul_mat_ex_params(sess, node.node, (struct htp_mm_kernel_params *) node.kernel_params);
+             } else if (node.opcode == HTP_OP_FLASH_ATTN_EXT) {
+                 ggml_hexagon_precompute_flash_attn_params(sess,
+                     node.node,
+@@ -7662,6 +7753,10 @@ static bool ggml_backend_hexagon_device_supports_op(ggml_backend_dev_t dev, cons
+             supp = ggml_hexagon_supported_mul_mat_segmented(sess, op);
+             break;
+ 
++        case GGML_OP_MUL_MAT_EX:
++            supp = ggml_hexagon_supported_mul_mat_ex(sess, op);
++            break;
++
+         case GGML_OP_QKNORM_ROPE:
+             supp = ggml_hexagon_supported_qknorm_rope(op);
+             if (supp && ggml_get_op_params_i32(op, 1) != 0) {
+diff --git a/src/ggml-hexagon/htp-opnode.h b/src/ggml-hexagon/htp-opnode.h
+index ef7b518..6178f3c 100644
+--- a/src/ggml-hexagon/htp-opnode.h
++++ b/src/ggml-hexagon/htp-opnode.h
+@@ -316,7 +316,7 @@ struct htp_opformat {
+     void format_kernel_params(char * str, size_t max_size, const htp_opnode & node) {
+         if (node.opcode == HTP_OP_MUL_MAT || node.opcode == HTP_OP_MUL_MAT_ID ||
+             node.opcode == HTP_OP_MUL_MAT_NX || node.opcode == HTP_OP_MUL_MAT_ID_NX ||
+-            node.opcode == HTP_OP_MUL_MAT_ADD) {
++            node.opcode == HTP_OP_MUL_MAT_ADD || node.opcode == HTP_OP_MUL_MAT_EX) {
+             const auto * kparams = (const struct htp_mm_kernel_params *) node.kernel_params;
+             const char * path = "unknown";
+             int32_t type = kparams->kernel_type;
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+new file mode 100644
+index 0000000..57f1cda
+--- /dev/null
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -0,0 +1,332 @@
++#ifndef HMX_MM_EX_H
++#define HMX_MM_EX_H
++
++// nightmare (dit/120): MUL_MAT_EX, a linear layer with its runtime LoRAs as one op. Included at the end of matmul-ops.c,
++// whose weight dequantizers, activation and output transfers it uses. The layout is htp_mm_ex_vtcm_layout (matmul-ops.h).
++//
++// Run as graph ops, MOSS-Image's speed LoRA cost ~57 ms of a ~230 ms block at 1024^2 on an 8 Elite: each up matmul wrote
++// an f32 [N x tokens] tensor to DDR and an ADD read it back beside the base output. Here the low-rank product never
++// leaves VTCM: z = x * down^T comes from the activation tiles the base product already has, and z * up^T is R / 32 more
++// tiles of the same dot product.
++
++typedef struct {
++    struct htp_thread_trace * traces;
++    __fp16 *                  dst;
++    const uint8_t *           src;         // row-major [rows][k], F32 or F16, anywhere in DDR
++    size_t                    row_stride;
++    bool                      f16;
++    uint32_t                  rows;        // valid rows from src; the rest of the last tile column is zero
++    uint32_t                  k;           // valid elements of a row; the rest of the last K tile is zero
++    uint32_t                  n_col_tiles;
++    uint32_t                  n_k_tiles;   // ceil(k / 32)
++    uint32_t                  k_stride;    // K tiles between two tile columns in dst
++} mm_ex_tiles_state_t;
++
++static inline HVX_Vector mm_ex_load_32hf(const uint8_t * p, bool f16, uint32_t n_valid) {
++    if (n_valid == 0) {
++        return Q6_V_vzero();
++    }
++    HVX_Vector v = f16 ? hvx_vmemu(p) : hvx_vec_f32_to_f16(hvx_vmemu(p), Q6_V_vzero());
++    return Q6_V_vand_QV(Q6_Q_vsetq2_R(hex_smin(n_valid, 32u) * sizeof(__fp16)), v);
++}
++
++// Weight tiles (32 outputs x 32 inputs): the input pair (2i, 2i+1) of output j is the word at byte 128 i + 4 j.
++static void mm_ex_tiles_worker(unsigned int n, unsigned int i, void * data) {
++    const mm_ex_tiles_state_t * st = (const mm_ex_tiles_state_t *) data;
++    struct htp_thread_trace * tr = &st->traces[i];
++    htp_trace_event_start(tr, HTP_TRACE_EVT_HVX_W_PREP, i);
++
++    enum { GROUP = 8 };  // K tiles converted per L2 prefetch
++    const uint32_t n_groups = hmx_ceil_div(st->n_k_tiles, GROUP);
++    const uint32_t n_units  = st->n_col_tiles * n_groups;
++    const uint32_t first    = (uint32_t) ((uint64_t) n_units * i / n);
++    const uint32_t last     = (uint32_t) ((uint64_t) n_units * (i + 1) / n);
++    const size_t   es       = st->f16 ? sizeof(__fp16) : sizeof(float);
++
++    const HVX_Vector     v_base = hvx_vmem(hmx_transpose_scatter_offsets);
++    const HVX_VectorPred q64    = Q6_Q_vsetq_R(64);
++
++    for (uint32_t u = first; u < last; ++u) {
++        for (uint32_t a = (u == first) ? 0 : 1; a < 2; ++a) {  // this unit's rows, then always the next one's
++            if (u + a >= last) break;
++            const uint32_t ct = (u + a) / n_groups, g = (u + a) % n_groups;
++            const uint32_t rows = hex_smin(st->rows - ct * 32, 32u);
++            const uint32_t k0   = g * GROUP * 32;
++            hex_l2fetch(st->src + (size_t) ct * 32 * st->row_stride + k0 * es,
++                        (uint32_t) (hex_smin(st->k - k0, GROUP * 32u) * es), (uint32_t) st->row_stride, rows);
++        }
++        const uint32_t ct   = u / n_groups;
++        const uint32_t kt0  = (u % n_groups) * GROUP;
++        const uint32_t kt1  = hex_smin(kt0 + GROUP, st->n_k_tiles);
++        const uint32_t rows = hex_smin(st->rows - ct * 32, 32u);
++        const uint8_t * src = st->src + (size_t) ct * 32 * st->row_stride;
++
++        for (uint32_t kt = kt0; kt < kt1; ++kt) {
++            __fp16 *       tile    = st->dst + ((size_t) ct * st->k_stride + kt) * HTP_MM_HMX_TILE_N_ELMS;
++            const uint32_t n_valid = st->k - kt * 32;
++            for (uint32_t r = 0; r < 32; ++r) {
++                const HVX_Vector v     = mm_ex_load_32hf(src + r * st->row_stride + kt * 32 * es, st->f16, r < rows ? n_valid : 0);
++                const HVX_Vector v_off = Q6_Vw_vadd_VwVw(v_base, Q6_V_vsplat_R(r * 4));
++                Q6_vscatter_QRMVwV(q64, (size_t) tile, HTP_MM_HMX_TILE_SIZE - 1, v_off, v);
++            }
++        }
++    }
++    htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_W_PREP, i);
++}
++
++static void mm_ex_make_tiles(struct htp_context * ctx, __fp16 * dst, const struct htp_tensor * t, uint32_t row0, uint32_t rows,
++                             uint32_t k_stride, int n_threads) {
++    mm_ex_tiles_state_t st = {
++        .traces      = ctx->trace,
++        .dst         = dst,
++        .src         = (const uint8_t *) t->data + (size_t) row0 * t->nb[1],
++        .row_stride  = t->nb[1],
++        .f16         = t->type == HTP_TYPE_F16,
++        .rows        = rows,
++        .k           = t->ne[0],
++        .n_col_tiles = hmx_ceil_div(rows, 32),
++        .n_k_tiles   = hmx_ceil_div(t->ne[0], 32),
++        .k_stride    = k_stride,
++    };
++    worker_pool_run_func(ctx->worker_pool, mm_ex_tiles_worker, &st, n_threads);
++}
++
++typedef struct {
++    __fp16 *       output;        // [row tiles][out_stride]
++    const __fp16 * activation;    // [row tiles][n_dot_tiles]
++    const __fp16 * weight;        // [col tiles][n_dot_tiles]
++    const __fp16 * z;             // [row tiles][n_rank_tiles], or NULL
++    const __fp16 * up;            // [col tiles][n_rank_tiles]
++    const __fp16 * scales;
++    uint32_t       n_row_tiles;
++    uint32_t       n_col_tiles;
++    uint32_t       n_dot_tiles;
++    uint32_t       n_rank_tiles;
++    uint32_t       out_stride;    // tiles between two row tiles of the output
++} hmx_mm_ex_job_t;
++
++static inline void mm_ex_accumulate(const __fp16 * act, const __fp16 * wgt, uint32_t n_tiles) {
++    while (n_tiles > 0) {
++        const uint32_t n     = hex_smin(n_tiles, 32u);
++        const uint32_t range = (uint32_t) HTP_MM_HMX_TILE_SIZE * n - 1;
++        asm volatile(HMX_LOAD_MPY_DEEP_F16("%1", "%2", "%0") : : "r"(range), "r"(act), "r"(wgt));
++        act += (size_t) n * HTP_MM_HMX_TILE_N_ELMS;
++        wgt += (size_t) n * HTP_MM_HMX_TILE_N_ELMS;
++        n_tiles -= n;
++    }
++}
++
++static void hmx_mm_ex_worker_fn(void * data) {
++    const hmx_mm_ex_job_t * job = (const hmx_mm_ex_job_t *) data;
++    asm volatile(HMX_SET_BIAS("%0") :: "r"((unsigned int) job->scales));
++    for (uint32_t r = 0; r < job->n_row_tiles; ++r) {
++        const __fp16 * act = job->activation + (size_t) r * job->n_dot_tiles * HTP_MM_HMX_TILE_N_ELMS;
++        const __fp16 * z   = job->z ? job->z + (size_t) r * job->n_rank_tiles * HTP_MM_HMX_TILE_N_ELMS : NULL;
++        __fp16 *       out = job->output + (size_t) r * job->out_stride * HTP_MM_HMX_TILE_N_ELMS;
++        for (uint32_t c = 0; c < job->n_col_tiles; ++c) {
++            asm volatile(HMX_CLRACC_F16());
++            mm_ex_accumulate(act, job->weight + (size_t) c * job->n_dot_tiles * HTP_MM_HMX_TILE_N_ELMS, job->n_dot_tiles);
++            if (z) {
++                mm_ex_accumulate(z, job->up + (size_t) c * job->n_rank_tiles * HTP_MM_HMX_TILE_N_ELMS, job->n_rank_tiles);
++            }
++            asm volatile(HMX_STORE_AFTER_F16("%0", "%1") : : "r"(out), "r"(0) : "memory");
++            out += HTP_MM_HMX_TILE_N_ELMS;
++        }
++    }
++}
++
++static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kernel_params * kparams) {
++    struct htp_context *      ctx    = octx->ctx;
++    const struct htp_tensor * weight = octx->src[0];
++    const struct htp_tensor * x      = octx->src[1];
++    const struct htp_tensor * bias   = octx->src[2];
++    const struct htp_tensor * dst    = octx->dst;
++
++    const uint32_t k         = weight->ne[0];
++    const uint32_t n         = weight->ne[1];
++    const uint32_t m         = x->ne[1];
++    const int      wtype     = (int) weight->type;
++    const int      n_threads = kparams->n_threads;
++    const size_t   mc        = (size_t) kparams->m_chunk;
++    const size_t   nc        = (size_t) kparams->n_chunk;
++    const uint32_t n_lora    = (uint32_t) octx->op_params[0];
++
++    if (n_lora > HTP_MM_EX_MAX_LORA || k % 32 != 0 || n % 32 != 0 || mc == 0 || nc == 0) {
++        return -1;
++    }
++    worker_callback_t dequant_fn = NULL;
++    switch (wtype) {
++        case HTP_TYPE_Q4_0: dequant_fn = dequantize_tiled_worker_loop_q4_0; break;
++        case HTP_TYPE_Q8_0: dequant_fn = dequantize_tiled_worker_loop_q8_0; break;
++        case HTP_TYPE_F16:  dequant_fn = convert_f16_worker_loop; break;
++        default: return -1;
++    }
++
++    const struct htp_tensor * down[HTP_MM_EX_MAX_LORA];
++    const struct htp_tensor * up[HTP_MM_EX_MAX_LORA];
++    uint32_t r_off[HTP_MM_EX_MAX_LORA];  // in tiles
++    uint32_t n_rank_tiles = 0;
++    for (uint32_t l = 0; l < n_lora; ++l) {
++        down[l] = octx->src[3 + 2 * l];
++        up[l]   = octx->src[4 + 2 * l];
++        if (!down[l] || !up[l]) {
++            return -1;
++        }
++        r_off[l] = n_rank_tiles;
++        n_rank_tiles += hmx_ceil_div(down[l]->ne[1], 32);
++    }
++
++    struct htp_mm_ex_vtcm_layout L;
++    htp_mm_ex_layout_build(&L, wtype, k, n_rank_tiles * 32, mc, nc, (uint32_t) kparams->n_act_threads, (uint32_t) kparams->aligned_tile_size);
++    if (L.total_bytes > ctx->vtcm_size) {
++        FARF(ERROR, "hmx-mm-ex: VTCM overflow: %zu of %zu, m %u k %u n %u mc %zu nc %zu", L.total_bytes, (size_t) ctx->vtcm_size, m, k, n, mc, nc);
++        return -1;
++    }
++
++    uint8_t * const base = (uint8_t *) ctx->vtcm_base;
++    uint8_t * const scales = base + L.off_scales;
++    __fp16 * const  v_act  = (__fp16 *) (base + L.off_act);
++    __fp16 * const  v_z    = (__fp16 *) (base + L.off_z);
++    __fp16 * const  v_down = (__fp16 *) (base + L.off_down);
++
++    hmx_init_column_scales(scales, Q6_V_vsplat_R(0x3c00));
++    for (uint32_t l = 0; l < n_lora; ++l) {
++        float s;
++        memcpy(&s, &octx->op_params[1 + l], sizeof(s));
++        const __fp16 h = (__fp16) s;
++        uint16_t bits;
++        memcpy(&bits, &h, sizeof(bits));
++        hmx_init_column_scales(scales + (size_t) (1 + l) * HTP_MM_HMX_SCALE_BLOCK_SIZE, Q6_V_vsplat_R(bits));
++    }
++
++    const bool     is_quant    = wtype != HTP_TYPE_F16;
++    const uint32_t n_k_tiles   = k / 32;
++    const size_t   row_stride  = htp_mm_get_tiled_row_stride(wtype, k);
++    const uint32_t dma_dst     = is_quant ? (uint32_t) kparams->aligned_tile_size : (uint32_t) row_stride;
++    const uint32_t dma_src     = is_quant ? (uint32_t) kparams->tile_size : weight->nb[1];
++    const uint32_t dma_width   = is_quant ? (uint32_t) kparams->tile_size : (uint32_t) row_stride;
++    const uint32_t x_stride    = x->nb[1] / sizeof(float);
++    const uint32_t dst_stride  = dst->nb[1] / sizeof(float);
++    const float *  bias_data   = bias ? (const float *) bias->data : NULL;
++    const uint32_t n_chunks    = (uint32_t) ((n + nc - 1) / nc);
++    const struct fastdiv_values n_k_tiles_div = init_fastdiv_values(n_k_tiles);
++
++    #define MM_EX_COLS(i) hex_smin((size_t) n - (size_t) (i) * nc, nc)
++    #define MM_EX_PUSH_WEIGHT(i, buf)                                                                              \
++        dma_queue_push(ctx->dma[0], dma_make_ptr((buf), (const uint8_t *) weight->data + (size_t) (i) * nc * weight->nb[1]), \
++                       dma_dst, dma_src, dma_width, is_quant ? (MM_EX_COLS(i) / 32) * n_k_tiles : MM_EX_COLS(i))
++
++    for (size_t mr = 0; mr < m; mr += mc) {
++        const uint32_t n_rows      = (uint32_t) hex_smin((size_t) m - mr, mc);
++        const uint32_t n_row_tiles = hmx_ceil_div(n_rows, 32);
++
++        // 1. this batch's activation tiles
++        struct activation_transfer_params act_params = {
++            .ctx = ctx,
++            .dst = v_act,
++            .src = (const float *) x->data + mr * x_stride,
++            .n_rows = (int) n_rows,
++            .k_block = (int) k,
++            .k_stride = (int) x_stride,
++            .n_threads = kparams->n_act_threads,
++            .act_threads_div = &kparams->div_n_act_threads,
++            .k_div = &kparams->div_ne00_padded,
++            .k_valid = (int) k,
++            .vtcm_f32_act = (float *) (base + L.off_act_f32),
++            .vtcm_f32_act_bytes = L.act_f32_bytes,
++        };
++        transfer_activation_chunk_threaded(&act_params);
++
++        // 2. z = scale * x * down^T, the down tiles in as many columns as fit where the weights go afterwards
++        for (uint32_t l = 0; l < n_lora; ++l) {
++            const uint32_t rank    = down[l]->ne[1];
++            const uint32_t at_once = (uint32_t) (L.down_bytes / ((size_t) k * 32 * sizeof(__fp16))) * 32;
++            for (uint32_t r0 = 0; r0 < rank; r0 += at_once) {
++                const uint32_t rows = hex_smin(rank - r0, at_once);
++                mm_ex_make_tiles(ctx, v_down, down[l], r0, rows, n_k_tiles, n_threads);
++                hmx_mm_ex_job_t job = {
++                    .output = v_z + (size_t) (r_off[l] + r0 / 32) * HTP_MM_HMX_TILE_N_ELMS,
++                    .activation = v_act,
++                    .weight = v_down,
++                    .scales = (const __fp16 *) (scales + (size_t) (1 + l) * HTP_MM_HMX_SCALE_BLOCK_SIZE),
++                    .n_row_tiles = n_row_tiles,
++                    .n_col_tiles = hmx_ceil_div(rows, 32),
++                    .n_dot_tiles = n_k_tiles,
++                    .out_stride = n_rank_tiles,
++                };
++                hmx_queue_push(ctx->hmx_queue, hmx_queue_make_desc(hmx_mm_ex_worker_fn, &job));
++                hmx_queue_pop(ctx->hmx_queue);
++            }
++        }
++
++        // 3. the output columns, the HMX on chunk i while the HVX threads store i - 1 and prepare i + 1
++        hmx_mm_ex_job_t jobs[2];
++        MM_EX_PUSH_WEIGHT(0, base + L.off_weight[0]);
++        if (n_chunks > 1) {
++            MM_EX_PUSH_WEIGHT(1, base + L.off_weight[1]);
++        }
++        for (uint32_t i = 0; i <= n_chunks; ++i) {
++            if (i < n_chunks) {
++                const uint32_t b      = i & 1;
++                const uint32_t n_cols = (uint32_t) MM_EX_COLS(i);
++                __fp16 *       v_wgt  = (__fp16 *) (base + L.off_scratch[b]);
++                __fp16 *       v_up   = (__fp16 *) (base + L.off_up[b]);
++
++                void * raw = dma_queue_pop(ctx->dma[0]).dst;
++                dequantize_tiled_weight_chunk_to_fp16_tiles(ctx, v_wgt, raw, (int) n_cols, (int) k, row_stride, wtype,
++                                                            (int) n_k_tiles, n_k_tiles_div, dequant_fn, n_threads);
++                if (i + 2 < n_chunks) {
++                    MM_EX_PUSH_WEIGHT(i + 2, raw);
++                }
++                for (uint32_t l = 0; l < n_lora; ++l) {
++                    mm_ex_make_tiles(ctx, v_up + (size_t) r_off[l] * HTP_MM_HMX_TILE_N_ELMS, up[l], (uint32_t) (i * nc), n_cols,
++                                     n_rank_tiles, n_threads);
++                }
++                jobs[b] = (hmx_mm_ex_job_t) {
++                    .output = (__fp16 *) (base + L.off_dst[b]),
++                    .activation = v_act,
++                    .weight = v_wgt,
++                    .z = n_lora ? v_z : NULL,
++                    .up = v_up,
++                    .scales = (const __fp16 *) scales,
++                    .n_row_tiles = n_row_tiles,
++                    .n_col_tiles = n_cols / 32,
++                    .n_dot_tiles = n_k_tiles,
++                    .n_rank_tiles = n_rank_tiles,
++                    .out_stride = n_cols / 32,
++                };
++                hmx_queue_push(ctx->hmx_queue, hmx_queue_make_desc(hmx_mm_ex_worker_fn, &jobs[b]));
++            }
++            if (i > 0) {
++                hmx_queue_pop(ctx->hmx_queue);
++                const size_t   c0     = (size_t) (i - 1) * nc;
++                const uint32_t n_cols = (uint32_t) MM_EX_COLS(i - 1);
++                transfer_output_chunk_threaded_scaled(ctx, (float *) dst->data + mr * dst_stride + c0, bias_data ? bias_data + c0 : NULL,
++                                                      (const __fp16 *) (base + L.off_dst[(i - 1) & 1]), (int) n_rows, (int) n_cols,
++                                                      (int) dst_stride, 0, (int) n_cols, n_threads, 1.0f);
++            }
++        }
++    }
++    #undef MM_EX_PUSH_WEIGHT
++    #undef MM_EX_COLS
++    return 0;
++}
++
++int op_matmul_ex(struct htp_ops_context * octx) {
++    const struct htp_mm_kernel_params * kparams = (const struct htp_mm_kernel_params *) octx->kernel_params;
++    const int status = htp_mm_init_context(octx, kparams);
++    if (status != HTP_STATUS_OK) {
++        return status;
++    }
++    if (!kparams->n_hmx || octx->ctx->mdev.count > 1) {
++        return HTP_STATUS_INVAL_PARAMS;
++    }
++    const int ret = hmx_mm_ex_2d(octx, kparams);
++    if (ret != 0) {
++        FARF(ERROR, "HMX mul-mat-ex failed (ret=%d)\n", ret);
++        return HTP_STATUS_INTERNAL_ERR;
++    }
++    return HTP_STATUS_OK;
++}
++
++#endif  // HMX_MM_EX_H
+diff --git a/src/ggml-hexagon/htp/htp-ctx.h b/src/ggml-hexagon/htp/htp-ctx.h
+index e557382..07ab823 100644
+--- a/src/ggml-hexagon/htp/htp-ctx.h
++++ b/src/ggml-hexagon/htp/htp-ctx.h
+@@ -152,6 +152,7 @@ static inline void htp_ops_context_set_status(struct htp_ops_context * octx, int
+ 
+ int op_matmul(struct htp_ops_context * octx);
+ int op_matmul_segmented(struct htp_ops_context * octx);
++int op_matmul_ex(struct htp_ops_context * octx);  // nightmare dit/120
+ int op_matmul_id(struct htp_ops_context * octx);
+ int op_matmul_nx(struct htp_ops_context * octx);
+ int op_matmul_id_nx(struct htp_ops_context * octx);
+diff --git a/src/ggml-hexagon/htp/htp-ops.h b/src/ggml-hexagon/htp/htp-ops.h
+index 49981b4..25c55ee 100644
+--- a/src/ggml-hexagon/htp/htp-ops.h
++++ b/src/ggml-hexagon/htp/htp-ops.h
+@@ -119,6 +119,7 @@ enum htp_op_code {
+     HTP_OP_GATED_RESIDUAL,
+     HTP_OP_GLU_SITU,  // nightmare dit/118; appended, so an older skel's numbering is unchanged
+     HTP_OP_QKNORM_ROPE_HALF,  // nightmare dit/119; appended (split-half pairs, qknorm-rope-ops.c)
++    HTP_OP_MUL_MAT_EX,        // nightmare dit/120; appended (a linear with its LoRAs, hmx-mm-ex.h)
+ 
+     HTP_OP_INVALID
+ };
+diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
+index 39cc7f2..b0eeae4 100644
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -815,6 +815,9 @@ static int execute_op(struct htp_ops_context * octx) {
+         case HTP_OP_MUL_MAT_SEGMENTED:
+             return op_matmul_segmented(octx);
+ 
++        case HTP_OP_MUL_MAT_EX:
++            return op_matmul_ex(octx);
++
+         case HTP_OP_MUL:
+         case HTP_OP_ADD:
+         case HTP_OP_SUB:
+diff --git a/src/ggml-hexagon/htp/matmul-ops.c b/src/ggml-hexagon/htp/matmul-ops.c
+index 2078887..534067c 100644
+--- a/src/ggml-hexagon/htp/matmul-ops.c
++++ b/src/ggml-hexagon/htp/matmul-ops.c
+@@ -4559,3 +4559,5 @@ int op_matmul_nx(struct htp_ops_context * octx) {
+ 
+     return HTP_STATUS_OK;
+ }
++
++#include "hmx-mm-ex.h"  // nightmare (dit/120): op_matmul_ex, on the static helpers above
+diff --git a/src/ggml-hexagon/htp/matmul-ops.h b/src/ggml-hexagon/htp/matmul-ops.h
+index 32da34e..9b9b9b2 100644
+--- a/src/ggml-hexagon/htp/matmul-ops.h
++++ b/src/ggml-hexagon/htp/matmul-ops.h
+@@ -917,6 +917,96 @@ static inline bool htp_mm_w8a8_solve(uint32_t k, uint32_t m, uint32_t n, uint32_
+     return false;
+ }
+ 
++// --- nightmare (dit/120): MUL_MAT_EX, a flat 2D matmul with its runtime LoRAs in the same HMX accumulator ---
++//
++// For one batch of M rows: the activation tiles are made once, each LoRA's (x * down^T) is multiplied from those same
++// tiles into the z tiles, and every output tile accumulates the base product over K and then z * up^T over the ranks
++// before its single conversion to fp16. The ranks of all LoRAs (each padded to 32) sit side by side in z and in the up
++// tiles. Always pipelined (two weight, up and output buffers).
++#define HTP_MM_EX_MAX_LORA 3
++
++struct htp_mm_ex_vtcm_layout {
++    size_t off_scales;       // fp16 scale blocks: [0] = 1.0, [1 + i] = LoRA i's scale
++    size_t off_act;          // mc x k activation tiles
++    size_t off_z;            // mc x r_tot rank tiles
++    size_t off_weight[2];    // raw weight tiles from DDR
++    size_t off_scratch[2];   // fp16 weight tiles
++    size_t off_up[2];        // fp16 up tiles
++    size_t off_dst[2];       // fp16 output tiles
++    size_t off_act_f32;      // activation DMA scratch, over the buffers above
++    size_t off_down;         // fp16 down tiles, over the same buffers (used between the activation and the weights)
++    size_t act_f32_bytes;
++    size_t down_bytes;
++    size_t total_bytes;
++};
++
++static inline void htp_mm_ex_layout_build(struct htp_mm_ex_vtcm_layout * L, int wtype, uint32_t k, uint32_t r_tot,
++                                          size_t mc, size_t nc, uint32_t act_threads, uint32_t aligned_tile_size) {
++    const bool   is_quant = (wtype != HTP_TYPE_F16 && wtype != HTP_TYPE_F32);
++    const size_t tile     = HTP_MM_HMX_TILE_SIZE;
++    const size_t weight   = hex_align_up(is_quant ? (nc / 32) * (k / 32) * aligned_tile_size
++                                                  : nc * htp_mm_get_tiled_row_stride(wtype, k), tile);
++    const size_t scratch  = hex_align_up(nc * k * sizeof(uint16_t), tile);
++    const size_t up       = hex_align_up(nc * r_tot * sizeof(uint16_t), tile);
++    const size_t out      = hex_align_up(mc * nc * sizeof(uint16_t), tile);
++
++    size_t off = 0;
++    VTCM_LAYOUT_ALLOC(off, off_scales, tile);
++    VTCM_LAYOUT_ALLOC(off, off_act, hex_align_up(mc * k * sizeof(uint16_t), tile));
++    VTCM_LAYOUT_ALLOC(off, off_z, hex_align_up(mc * r_tot * sizeof(uint16_t), tile));
++    const size_t shared = off;
++    for (int i = 0; i < 2; i++) {
++        VTCM_LAYOUT_ALLOC(off, off_weight[i], weight);
++        VTCM_LAYOUT_ALLOC(off, off_scratch[i], scratch);
++        VTCM_LAYOUT_ALLOC(off, off_up[i], up);
++        VTCM_LAYOUT_ALLOC(off, off_dst[i], out);
++    }
++    const size_t shared_size = off - shared;
++    const size_t min_f32     = hex_align_up((size_t) act_threads * HTP_MM_DMA_ACT_MULTIPLIER * k * sizeof(float), 128);
++    const size_t max_f32     = (size_t) act_threads * 64 * k * sizeof(float);
++    L->off_act_f32   = shared;
++    L->act_f32_bytes = hex_align_up(hex_smin(max_f32, hex_smax(min_f32, shared_size)), 128);
++    L->off_down      = shared;
++    L->down_bytes    = shared_size;  // >= two 32-rank columns, as both scratch buffers hold at least 32 weight columns
++    L->total_bytes   = shared + hex_smax(shared_size, L->act_f32_bytes);
++}
++
++static inline bool htp_mm_ex_solve(int wtype, uint32_t k, uint32_t r_tot, uint32_t n, uint32_t m, int n_threads,
++                                   uint32_t aligned_tile_size, size_t vtcm_budget, size_t * mc_out, size_t * nc_out,
++                                   int * act_threads_out, size_t * vtcm_size_out) {
++    const bool   is_quant = (wtype != HTP_TYPE_F16 && wtype != HTP_TYPE_F32);
++    const size_t per_n    = 2 * ((is_quant ? (size_t) (k / 32) * aligned_tile_size / 32 : htp_mm_get_tiled_row_stride(wtype, k)) +
++                              (k + r_tot) * sizeof(uint16_t));
++    const size_t per_m    = (k + r_tot) * sizeof(uint16_t);
++    const size_t per_mn   = 2 * sizeof(uint16_t);
++    const size_t overhead = 12 * HTP_MM_HMX_TILE_SIZE;
++
++    size_t best_blocks = SIZE_MAX;
++    for (int ats = n_threads; ats >= 1; ats /= 2) {
++        size_t mc = 0, nc = 0, total = 0;
++        // a batch of rows re-reads the weight and both LoRA factors
++        if (htp_mm_hmx_compute_chunks(vtcm_budget, overhead, per_n, per_m, per_mn, hex_align_up(m, 32), n,
++                                      (size_t) (n + r_tot) * HTP_MM_HMX_COST_W_DEQUANT, (size_t) m * HTP_MM_HMX_COST_A_CONVERT,
++                                      &mc, &nc, &total) != 0) {
++            continue;
++        }
++        struct htp_mm_ex_vtcm_layout L;
++        htp_mm_ex_layout_build(&L, wtype, k, r_tot, mc, nc, (uint32_t) ats, aligned_tile_size);
++        if (L.total_bytes > vtcm_budget) {
++            continue;
++        }
++        const size_t blocks = (m + mc - 1) / mc;
++        if (blocks < best_blocks) {
++            best_blocks      = blocks;
++            *mc_out          = mc;
++            *nc_out          = nc;
++            *act_threads_out = ats;
++            *vtcm_size_out   = L.total_bytes;
++        }
++    }
++    return best_blocks != SIZE_MAX;
++}
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/ggml.c b/src/ggml.c
+index 4423752..60b2fcd 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -1116,9 +1116,10 @@ static const char * GGML_OP_NAME[GGML_OP_COUNT] = {
+     "CONV_3D_CAUSAL",
+     "CONV_2D_BIAS",
+     "CONV_2D_UPSCALE",
++    "MUL_MAT_EX",
+ };
+ 
+-static_assert(GGML_OP_COUNT == 110, "GGML_OP_COUNT != 110");
++static_assert(GGML_OP_COUNT == 111, "GGML_OP_COUNT != 111");
+ 
+ static const char * GGML_OP_SYMBOL[GGML_OP_COUNT] = {
+     "none",
+@@ -1241,9 +1242,10 @@ static const char * GGML_OP_SYMBOL[GGML_OP_COUNT] = {
+     "causal_conv3d(x)",
+     "conv2d(x)+b",
+     "conv2d(upscale(x))",
++    "x*w+lora",
+ };
+ 
+-static_assert(GGML_OP_COUNT == 110, "GGML_OP_COUNT != 110");
++static_assert(GGML_OP_COUNT == 111, "GGML_OP_COUNT != 111");
+ 
+ static_assert(GGML_OP_POOL_COUNT == 2, "GGML_OP_POOL_COUNT != 2");
+ 
+@@ -3443,6 +3445,40 @@ struct ggml_tensor * ggml_modulate(
+     return result;
+ }
+ 
++// nightmare (dit/120)
++struct ggml_tensor * ggml_mul_mat_ex(
++        struct ggml_context * ctx,
++        struct ggml_tensor  * w,
++        struct ggml_tensor  * x,
++        struct ggml_tensor  * bias,
++        int                   n_lora,
++        struct ggml_tensor ** down,
++        struct ggml_tensor ** up,
++        const float         * scale) {
++    GGML_ASSERT(w->ne[0] == x->ne[0] && x->type == GGML_TYPE_F32);
++    GGML_ASSERT(w->ne[2] == 1 && w->ne[3] == 1 && x->ne[2] == 1 && x->ne[3] == 1);
++    GGML_ASSERT(n_lora >= 0 && n_lora <= GGML_MUL_MAT_EX_MAX_LORA);
++    if (bias != NULL) {
++        GGML_ASSERT(bias->type == GGML_TYPE_F32 && ggml_nelements(bias) == w->ne[1] && ggml_is_contiguous(bias));
++    }
++
++    struct ggml_tensor * result = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, w->ne[1], x->ne[1]);
++    ggml_set_op_params_i32(result, 0, n_lora);
++    result->op     = GGML_OP_MUL_MAT_EX;
++    result->src[0] = w;
++    result->src[1] = x;
++    result->src[2] = bias;
++    for (int i = 0; i < n_lora; ++i) {
++        GGML_ASSERT(down[i]->ne[0] == w->ne[0] && up[i]->ne[1] == w->ne[1] && down[i]->ne[1] == up[i]->ne[0]);
++        GGML_ASSERT(down[i]->type == GGML_TYPE_F32 || down[i]->type == GGML_TYPE_F16);
++        GGML_ASSERT(up[i]->type == GGML_TYPE_F32 || up[i]->type == GGML_TYPE_F16);
++        ggml_set_op_params_f32(result, 1 + i, scale[i]);
++        result->src[3 + 2 * i] = down[i];
++        result->src[4 + 2 * i] = up[i];
++    }
++    return result;
++}
++
+ struct ggml_tensor * ggml_gated_residual(
+         struct ggml_context * ctx,
+         struct ggml_tensor  * base,

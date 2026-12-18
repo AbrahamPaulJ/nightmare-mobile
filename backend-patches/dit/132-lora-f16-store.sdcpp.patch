@@ -1,0 +1,23 @@
+diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
+index f4ac2c3..c6f7a07 100644
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -67,11 +67,17 @@ struct LoraModel : public GGMLRunner {
+         std::map<std::string, ggml_tensor*> tensors;
+         std::map<std::string, ggml_tensor*> scalars;
+         std::set<std::string> scalar_names;
++        // nightmare (dit/132, from 117c): on the NPU an f32 LoRA's matrices are held as f16, which is what its HMX tiles are
++        // anyway: half the memory and half the reads (MOSS-Image's speed LoRA is 1.2 GB of f32). NM_LORA_F16=0 keeps f32.
++        const char* f16_env = getenv("NM_LORA_F16");
++        const bool as_f16   = (f16_env == nullptr || atoi(f16_env) != 0) && runtime_backend != nullptr &&
++                              std::string(ggml_backend_name(runtime_backend)).rfind("HTP", 0) == 0;
+         for (const auto& [name, source] : sources) {
+             if (is_unused_tensor(name) || (filter && !filter(name)))
+                 continue;
+             const bool scalar  = source.nelements() == 1 && (ends_with(name, ".alpha") || ends_with(name, ".scale"));
+-            auto* tensor       = ggml_new_tensor(params_ctx, scalar ? GGML_TYPE_F32 : source.type, source.n_dims, source.ne);
++            const ggml_type type = scalar ? GGML_TYPE_F32 : as_f16 && source.type == GGML_TYPE_F32 && source.n_dims == 2 ? GGML_TYPE_F16 : source.type;
++            auto* tensor         = ggml_new_tensor(params_ctx, type, source.n_dims, source.ne);
+             lora_tensors[name] = tensor;
+             if (scalar) {
+                 tensor->data  = &scalar_values[tensor];
