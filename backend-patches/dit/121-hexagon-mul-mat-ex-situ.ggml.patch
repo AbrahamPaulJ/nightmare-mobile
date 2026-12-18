@@ -119,59 +119,50 @@ index 4b02a71..38b03dc 100644
          return false;
      }
 diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
-index 57f1cda..e391087 100644
+index 57f1cda..563f90d 100644
 --- a/src/ggml-hexagon/htp/hmx-mm-ex.h
 +++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
-@@ -135,6 +135,137 @@ static void hmx_mm_ex_worker_fn(void * data) {
+@@ -135,6 +135,133 @@ static void hmx_mm_ex_worker_fn(void * data) {
      }
  }
  
 +// --- dit/121: MOSS-Image's activation on the output tiles ---
 +//
 +// f(g) = 4 tanh(g/4) sigmoid(g) and T(a) = 25 tanh(a/25) / a, the result f(g) * v * T(|v|). Both are functions of one
-+// fp16 value, so each is a table of polynomials in 16-bit fixed point, 64 lanes a vector: f over [-16, 16) in 32 cubics
-+// (Q13), T over [0, 128) in 32 quadratics (Q15). Beyond the ranges both have saturated (f to 0 and 4, v T(v) to 25).
-+// Chebyshev fits; against the exact function 3-6e-4 rms relative, fp16 rounding alone is 2e-4. Word i of a table holds
-+// segment i: the lower power in its low half, the next in its high half (how vlut16 pairs two tables).
-+static const int32_t mm_ex_situ_f01[32] __attribute__((aligned(128))) = {
++// fp16 value, so each is a table of polynomials in 16-bit fixed point, 64 lanes a vector: f over [-16, 16) in 16 quartics
++// (Q13), T over [0, 128) in 16 cubics (Q15). Beyond the ranges both have saturated (f to 0 and 4, v T(v) to 25). Chebyshev
++// fits; against the exact function 2-5e-4 rms relative, fp16 rounding alone is 2e-4.
++// vlut16's nomatch form indexes 16 words with an index's low 4 bits and takes the rest from its register, which names one of
++// four banks in a vector: 0 = words 0-15, 1 = words 16-31, 2 and 3 = the same words' high halves. Bank i is the power i.
++static const int32_t mm_ex_situ_f[32] __attribute__((aligned(128))) = {
++    (int32_t) 0x032916eb, (int32_t) 0xfc4f4d72, (int32_t) 0xfdd06bdb, (int32_t) 0xff187863,
++    (int32_t) 0xffa77d2c, (int32_t) 0xffdf7ef5, (int32_t) 0xfff47f9e, (int32_t) 0xfffb7fdc,
++    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x0000ffff, (int32_t) 0xfffefffc,
++    (int32_t) 0xfff3ffe4, (int32_t) 0xffb7ff46, (int32_t) 0xff57fc25, (int32_t) 0x0500f791,
++    (int32_t) 0xfdf11c19, (int32_t) 0xfff215df, (int32_t) 0x004909a3, (int32_t) 0x002503bf,
++    (int32_t) 0x000f0168, (int32_t) 0x00060085, (int32_t) 0x00020031, (int32_t) 0x00010012,
++    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x0000ffff, (int32_t) 0xfffffffc,
++    (int32_t) 0xfffcffe5, (int32_t) 0xffeeff57, (int32_t) 0x0021fd39, (int32_t) 0x018e01fb
++};
++static const int32_t mm_ex_situ_f4[32] __attribute__((aligned(128))) = {
++    (int32_t) 0x0000fff9, (int32_t) 0x00000029, (int32_t) 0x0000fffc, (int32_t) 0x0000fffc,
++    (int32_t) 0x0000fffe, (int32_t) 0x0000ffff, (int32_t) 0x00000000, (int32_t) 0x00000000,
 +    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000,
-+    (int32_t) 0x00000000, (int32_t) 0x0000ffff, (int32_t) 0xfffffffe, (int32_t) 0xfffdfffa,
-+    (int32_t) 0xfff8ffef, (int32_t) 0xffeaffd2, (int32_t) 0xffc9ff8b, (int32_t) 0xff7ffedd,
-+    (int32_t) 0xfef4fd5c, (int32_t) 0xfe5afa9d, (int32_t) 0xff20f7a1, (int32_t) 0x0414f9ff,
-+    (int32_t) 0x0bac09e9, (int32_t) 0x0ed22580, (int32_t) 0x0cba419a, (int32_t) 0x091e5775,
-+    (int32_t) 0x06066674, (int32_t) 0x03d47029, (int32_t) 0x02637644, (int32_t) 0x01787a0d,
-+    (int32_t) 0x00e67c60, (int32_t) 0x008d7dcb, (int32_t) 0x00567ea9, (int32_t) 0x00347f30,
-+    (int32_t) 0x00207f82, (int32_t) 0x00137fb3, (int32_t) 0x000c7fd1, (int32_t) 0x00077fe4
-+};
-+static const int32_t mm_ex_situ_f23[32] __attribute__((aligned(128))) = {
++    (int32_t) 0x0000ffff, (int32_t) 0x0000fffe, (int32_t) 0x0000001d, (int32_t) 0x0000ffe8,
 +    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000,
-+    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x0000ffff,
-+    (int32_t) 0x0000fffe, (int32_t) 0xfffffffb, (int32_t) 0xfffefff4, (int32_t) 0xfffdffe6,
-+    (int32_t) 0xffffffd6, (int32_t) 0x000dffef, (int32_t) 0x003000a0, (int32_t) 0x002301cb,
-+    (int32_t) 0xffc9018d, (int32_t) 0xffc50002, (int32_t) 0xfff2ff2b, (int32_t) 0x0007ff21,
-+    (int32_t) 0x000aff57, (int32_t) 0x0008ff8e, (int32_t) 0x0006ffb6, (int32_t) 0x0004ffd2,
-+    (int32_t) 0x0002ffe3, (int32_t) 0x0001ffef, (int32_t) 0x0001fff5, (int32_t) 0x0001fff9,
-+    (int32_t) 0x0000fffc, (int32_t) 0x0000fffe, (int32_t) 0x0000ffff, (int32_t) 0x0000ffff
++    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000,
++    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000,
++    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000
 +};
-+static const int32_t mm_ex_situ_t01[32] __attribute__((aligned(128))) = {
-+    (int32_t) 0xff757fba, (int32_t) 0xfe717d99, (int32_t) 0xfd987995, (int32_t) 0xfcfd741c,
-+    (int32_t) 0xfca16dac, (int32_t) 0xfc7e66c0, (int32_t) 0xfc875fbd, (int32_t) 0xfcad58ec,
-+    (int32_t) 0xfce5527c, (int32_t) 0xfd264c86, (int32_t) 0xfd684713, (int32_t) 0xfda84224,
-+    (int32_t) 0xfde53db3, (int32_t) 0xfe1c39b4, (int32_t) 0xfe4d361e, (int32_t) 0xfe7932e5,
-+    (int32_t) 0xfea02ffe, (int32_t) 0xfec22d61, (int32_t) 0xfee02b03, (int32_t) 0xfefa28de,
-+    (int32_t) 0xff1126ea, (int32_t) 0xff262522, (int32_t) 0xff382381, (int32_t) 0xff482201,
-+    (int32_t) 0xff5720a1, (int32_t) 0xff631f5b, (int32_t) 0xff6f1e2d, (int32_t) 0xff791d15,
-+    (int32_t) 0xff821c10, (int32_t) 0xff8b1b1d, (int32_t) 0xff921a3a, (int32_t) 0xff991965
-+};
-+static const int32_t mm_ex_situ_t2[32] __attribute__((aligned(128))) = {
-+    (int32_t) 0x0000ffbb, (int32_t) 0x0000ffc3, (int32_t) 0x0000ffd1, (int32_t) 0x0000ffe1,
-+    (int32_t) 0x0000fff1, (int32_t) 0x0000fffd, (int32_t) 0x00000006, (int32_t) 0x0000000c,
-+    (int32_t) 0x0000000f, (int32_t) 0x00000011, (int32_t) 0x00000010, (int32_t) 0x00000010,
-+    (int32_t) 0x0000000e, (int32_t) 0x0000000d, (int32_t) 0x0000000c, (int32_t) 0x0000000a,
-+    (int32_t) 0x00000009, (int32_t) 0x00000008, (int32_t) 0x00000007, (int32_t) 0x00000006,
-+    (int32_t) 0x00000005, (int32_t) 0x00000005, (int32_t) 0x00000004, (int32_t) 0x00000004,
-+    (int32_t) 0x00000003, (int32_t) 0x00000003, (int32_t) 0x00000003, (int32_t) 0x00000002,
-+    (int32_t) 0x00000002, (int32_t) 0x00000002, (int32_t) 0x00000002, (int32_t) 0x00000002
++static const int32_t mm_ex_situ_t[32] __attribute__((aligned(128))) = {
++    (int32_t) 0xfefc7eeb, (int32_t) 0xff657700, (int32_t) 0xffdd6a3f, (int32_t) 0x00265c4b,
++    (int32_t) 0x00404f71, (int32_t) 0x0040448c, (int32_t) 0x00373ba6, (int32_t) 0x002c3476,
++    (int32_t) 0x00222ea7, (int32_t) 0x001a29ea, (int32_t) 0x00152601, (int32_t) 0x001022bd,
++    (int32_t) 0x000d1ffb, (int32_t) 0x000a1d9f, (int32_t) 0x00081b95, (int32_t) 0x000719ce,
++    (int32_t) 0x000bfddc, (int32_t) 0x0016fa81, (int32_t) 0x0011f910, (int32_t) 0x0008f92d,
++    (int32_t) 0x0002fa09, (int32_t) 0xfffffb11, (int32_t) 0xfffefc02, (int32_t) 0xfffefcc7,
++    (int32_t) 0xfffffd63, (int32_t) 0xfffffddb, (int32_t) 0xfffffe38, (int32_t) 0xfffffe81,
++    (int32_t) 0x0000feba, (int32_t) 0x0000fee8, (int32_t) 0x0000ff0d, (int32_t) 0x0000ff2b
 +};
 +
 +// round(v * scale) to int16, |v * scale| <= 32752 (as hvx_vec_i16_from_hf_rnd_sat, with the scale in the same product)
@@ -194,22 +185,27 @@ index 57f1cda..e391087 100644
 +    g = Q6_Vhf_vmax_VhfVhf(Q6_Vhf_vmin_VhfVhf(g, glim), hvx_vec_neg_f16(glim));
 +    v = Q6_Vhf_vmax_VhfVhf(Q6_Vhf_vmin_VhfVhf(v, vlim), hvx_vec_neg_f16(vlim));
 +
++    // the segment is x's top 4 bits (a negative one lands in 8-15, as the table has them), t its place in it in [-1, 1)
++    #define MM_EX_COEF(i, table, bank) Q6_V_lo_W(Q6_Wh_vlut16_VbVhR_nomatch((i), (table), (bank)))
 +    const HVX_Vector x  = mm_ex_hf_to_fixed(g, Q6_Vh_vsplat_R(0x6800));  // 2048
-+    const HVX_Vector xi = Q6_Vh_vadd_VhVh(Q6_Vh_vasr_VhR(x, 11), Q6_Vh_vsplat_R(16));
-+    const HVX_Vector xt = Q6_Vh_vasl_VhR(Q6_Vh_vsub_VhVh(Q6_V_vand_VV(x, Q6_Vh_vsplat_R(2047)), Q6_Vh_vsplat_R(1024)), 5);
-+    const HVX_Vector f01 = hvx_vmem(mm_ex_situ_f01), f23 = hvx_vmem(mm_ex_situ_f23);
-+    HVX_Vector f = Q6_V_lo_W(Q6_Wh_vlut16_VbVhR_nomatch(xi, f23, 8));
-+    f = mm_ex_horner(f, xt, Q6_V_lo_W(Q6_Wh_vlut16_VbVhR_nomatch(xi, f23, 0)));
-+    f = mm_ex_horner(f, xt, Q6_V_lo_W(Q6_Wh_vlut16_VbVhR_nomatch(xi, f01, 8)));
-+    f = mm_ex_horner(f, xt, Q6_V_lo_W(Q6_Wh_vlut16_VbVhR_nomatch(xi, f01, 0)));
++    const HVX_Vector xi = Q6_Vh_vasr_VhR(x, 12);
++    const HVX_Vector xt = Q6_Vh_vasl_VhR(Q6_Vh_vsub_VhVh(Q6_V_vand_VV(x, Q6_Vh_vsplat_R(4095)), Q6_Vh_vsplat_R(2048)), 4);
++    const HVX_Vector vf = hvx_vmem(mm_ex_situ_f);
++    HVX_Vector f = MM_EX_COEF(xi, hvx_vmem(mm_ex_situ_f4), 0);
++    f = mm_ex_horner(f, xt, MM_EX_COEF(xi, vf, 3));
++    f = mm_ex_horner(f, xt, MM_EX_COEF(xi, vf, 2));
++    f = mm_ex_horner(f, xt, MM_EX_COEF(xi, vf, 1));
++    f = mm_ex_horner(f, xt, MM_EX_COEF(xi, vf, 0));
 +
 +    const HVX_Vector y  = mm_ex_hf_to_fixed(hvx_vec_abs_f16(v), Q6_Vh_vsplat_R(0x5c00));  // 256
-+    const HVX_Vector yi = Q6_Vh_vasr_VhR(y, 10);
-+    const HVX_Vector yt = Q6_Vh_vasl_VhR(Q6_Vh_vsub_VhVh(Q6_V_vand_VV(y, Q6_Vh_vsplat_R(1023)), Q6_Vh_vsplat_R(512)), 6);
-+    const HVX_Vector t01 = hvx_vmem(mm_ex_situ_t01);
-+    HVX_Vector t = Q6_V_lo_W(Q6_Wh_vlut16_VbVhR_nomatch(yi, hvx_vmem(mm_ex_situ_t2), 0));
-+    t = mm_ex_horner(t, yt, Q6_V_lo_W(Q6_Wh_vlut16_VbVhR_nomatch(yi, t01, 8)));
-+    t = mm_ex_horner(t, yt, Q6_V_lo_W(Q6_Wh_vlut16_VbVhR_nomatch(yi, t01, 0)));
++    const HVX_Vector yi = Q6_Vh_vasr_VhR(y, 11);
++    const HVX_Vector yt = Q6_Vh_vasl_VhR(Q6_Vh_vsub_VhVh(Q6_V_vand_VV(y, Q6_Vh_vsplat_R(2047)), Q6_Vh_vsplat_R(1024)), 5);
++    const HVX_Vector vt = hvx_vmem(mm_ex_situ_t);
++    HVX_Vector t = MM_EX_COEF(yi, vt, 3);
++    t = mm_ex_horner(t, yt, MM_EX_COEF(yi, vt, 2));
++    t = mm_ex_horner(t, yt, MM_EX_COEF(yi, vt, 1));
++    t = mm_ex_horner(t, yt, MM_EX_COEF(yi, vt, 0));
++    #undef MM_EX_COEF
 +
 +    const HVX_Vector ft = Q6_Vh_vmpy_VhVh_s1_rnd_sat(f, t);  // Q13
 +#if __HVX_ARCH__ >= 73
@@ -260,7 +256,7 @@ index 57f1cda..e391087 100644
  static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kernel_params * kparams) {
      struct htp_context *      ctx    = octx->ctx;
      const struct htp_tensor * weight = octx->src[0];
-@@ -150,8 +281,14 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -150,8 +277,14 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
      const size_t   mc        = (size_t) kparams->m_chunk;
      const size_t   nc        = (size_t) kparams->n_chunk;
      const uint32_t n_lora    = (uint32_t) octx->op_params[0];
@@ -276,7 +272,7 @@ index 57f1cda..e391087 100644
          return -1;
      }
      worker_callback_t dequant_fn = NULL;
-@@ -208,13 +345,20 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -208,13 +341,20 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
      const uint32_t x_stride    = x->nb[1] / sizeof(float);
      const uint32_t dst_stride  = dst->nb[1] / sizeof(float);
      const float *  bias_data   = bias ? (const float *) bias->data : NULL;
@@ -302,7 +298,7 @@ index 57f1cda..e391087 100644
  
      for (size_t mr = 0; mr < m; mr += mc) {
          const uint32_t n_rows      = (uint32_t) hex_smin((size_t) m - mr, mc);
-@@ -268,19 +412,25 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -268,19 +408,25 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
          for (uint32_t i = 0; i <= n_chunks; ++i) {
              if (i < n_chunks) {
                  const uint32_t b      = i & 1;
@@ -331,7 +327,7 @@ index 57f1cda..e391087 100644
                  }
                  jobs[b] = (hmx_mm_ex_job_t) {
                      .output = (__fp16 *) (base + L.off_dst[b]),
-@@ -299,8 +449,20 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -299,8 +445,20 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
              }
              if (i > 0) {
                  hmx_queue_pop(ctx->hmx_queue);

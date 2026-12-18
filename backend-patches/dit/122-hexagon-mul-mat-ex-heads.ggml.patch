@@ -121,7 +121,7 @@ index 38b03dc..ed5397d 100644
          return false;
      }
 diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
-index e391087..d0ea664 100644
+index 563f90d..799228c 100644
 --- a/src/ggml-hexagon/htp/hmx-mm-ex.h
 +++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
 @@ -9,6 +9,9 @@
@@ -172,7 +172,7 @@ index e391087..d0ea664 100644
  }
  
  typedef struct {
-@@ -266,11 +285,113 @@ static void mm_ex_situ_worker(unsigned int n, unsigned int i, void * data) {
+@@ -262,11 +281,113 @@ static void mm_ex_situ_worker(unsigned int n, unsigned int i, void * data) {
      htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
  }
  
@@ -287,7 +287,7 @@ index e391087..d0ea664 100644
      const struct htp_tensor * dst    = octx->dst;
  
      const uint32_t k         = weight->ne[0];
-@@ -281,14 +402,20 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -277,14 +398,20 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
      const size_t   mc        = (size_t) kparams->m_chunk;
      const size_t   nc        = (size_t) kparams->n_chunk;
      const uint32_t n_lora    = (uint32_t) octx->op_params[0];
@@ -310,7 +310,7 @@ index e391087..d0ea664 100644
          return -1;
      }
      worker_callback_t dequant_fn = NULL;
-@@ -387,7 +514,8 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -383,7 +510,8 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
              const uint32_t at_once = (uint32_t) (L.down_bytes / ((size_t) k * 32 * sizeof(__fp16))) * 32;
              for (uint32_t r0 = 0; r0 < rank; r0 += at_once) {
                  const uint32_t rows = hex_smin(rank - r0, at_once);
@@ -320,7 +320,7 @@ index e391087..d0ea664 100644
                  hmx_mm_ex_job_t job = {
                      .output = v_z + (size_t) (r_off[l] + r0 / 32) * HTP_MM_HMX_TILE_N_ELMS,
                      .activation = v_act,
-@@ -420,18 +548,39 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -416,18 +544,39 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
                  for (uint32_t s = 1; s < n_parts; ++s) {
                      dma_queue_pop(ctx->dma[0]);
                  }
@@ -367,7 +367,7 @@ index e391087..d0ea664 100644
                  jobs[b] = (hmx_mm_ex_job_t) {
                      .output = (__fp16 *) (base + L.off_dst[b]),
                      .activation = v_act,
-@@ -451,6 +600,24 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -447,6 +596,24 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
                  hmx_queue_pop(ctx->hmx_queue);
                  const size_t   c0     = (size_t) (i - 1) * nc_part;
                  const uint32_t n_cols = (uint32_t) MM_EX_COLS(i - 1);

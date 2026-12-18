@@ -182,7 +182,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
      for (int nd = 0; nd < ND; nd++) { const float d = got[nd] - line[nd]; e2 += d * d; r2 += line[nd] * line[nd]; }
     }
     const float rel = sqrtf(e2 / r2);
-    const int bad = rc != 0 || !(rel < 0.004);
+    const int bad = rc != HTP_STATUS_OK || !(rel < 0.004);
     printf("simtest %s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) %s\n",
            wtype == HTP_TYPE_Q4_0 ? "q4_0" : "f16 ", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
            (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), bad ? "WRONG" : "ok");
