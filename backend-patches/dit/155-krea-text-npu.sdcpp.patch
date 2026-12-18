@@ -1,0 +1,70 @@
+diff --git a/src/model/diffusion/krea2.hpp b/src/model/diffusion/krea2.hpp
+index d573147..e5208de 100644
+--- a/src/model/diffusion/krea2.hpp
++++ b/src/model/diffusion/krea2.hpp
+@@ -215,6 +215,12 @@ namespace Krea2 {
+         }
+ 
+         ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x) override {
++            if (x->ne[2] > 1 && x->ne[3] == 1 && ggml_is_contiguous(x)) {
++                // dit/155: the layerwise text blocks' [dim x layers x tokens] as rows, the one shape the NPU's matmuls take
++                const int64_t rows = x->ne[1], batch = x->ne[2];
++                auto out           = forward(ctx, ggml_reshape_2d(ctx->ggml_ctx, x, x->ne[0], rows * batch));
++                return ggml_reshape_3d(ctx->ggml_ctx, out, out->ne[0], rows, batch);
++            }
+             auto gate = std::dynamic_pointer_cast<Linear>(blocks["gate"]);
+             auto up   = std::dynamic_pointer_cast<Linear>(blocks["up"]);
+             auto down = std::dynamic_pointer_cast<Linear>(blocks["down"]);
+@@ -321,6 +327,10 @@ namespace Krea2 {
+ 
+             int64_t L = x->ne[1];
+             int64_t N = x->ne[2];
++            const bool rows = N > 1 && x->ne[3] == 1 && ggml_is_contiguous(x);  // dit/155, as in KreaSwiGLU
++            if (rows) {
++                x = ggml_reshape_2d(ctx->ggml_ctx, x, x->ne[0], L * N);
++            }
+ 
+             auto q = wq->forward(ctx, x);
+             q      = ggml_reshape_4d(ctx->ggml_ctx, q, head_dim_, heads, L, N);
+@@ -349,9 +359,12 @@ namespace Krea2 {
+             } else {
+                 out = attention_no_rope(ctx, qnorm->forward(ctx, q), knorm->forward(ctx, k), v, mask);
+             }
++            if (rows) {
++                out = ggml_reshape_2d(ctx->ggml_ctx, ggml_is_contiguous(out) ? out : ggml_cont(ctx->ggml_ctx, out), out->ne[0], L * N);
++            }
+             out      = ggml_mul(ctx->ggml_ctx, out, ggml_sigmoid(ctx->ggml_ctx, gate->forward(ctx, x)));
+             out      = wo->forward(ctx, out);
+-            return out;
++            return rows ? ggml_reshape_3d(ctx->ggml_ctx, out, out->ne[0], L, N) : out;
+         }
+     };
+ 
+@@ -799,7 +812,26 @@ namespace Krea2 {
+             : DiffusionModelRunner(backend, prefix, weight_manager),
+               config(Krea2Config::detect_from_weights(tensor_storage_map, prefix)) {
+             model = Krea2Model(config);
+-            model.init(params_ctx, tensor_storage_map, prefix);
++            model.init(params_ctx, npu_text_types(backend, tensor_storage_map), prefix);
++        }
++
++        // nightmare (dit/155): the text half's NVFP4 weights (a type ggml-hexagon lacks) are held as Q8_0 on the NPU. On the CPU that
++        // half took 12 s of a long prompt's first step. The timestep's layers stay as they are: one row each, 260 M weights.
++        // NM_KREA_TEXT_NPU=0 keeps them on the CPU.
++        static String2TensorStorage npu_text_types(ggml_backend_t backend, String2TensorStorage types) {
++            const char* e = getenv("NM_KREA_TEXT_NPU");
++            if (backend == nullptr || !sd_backend_is(backend, "HTP") || (e != nullptr && atoi(e) == 0)) {
++                return types;
++            }
++            for (auto& entry : types) {
++                TensorStorage& t = entry.second;
++                const bool text  = entry.first.find("txtfusion.") != std::string::npos || entry.first.find("txtmlp.") != std::string::npos ||
++                                   entry.first.find("last.linear.") != std::string::npos;
++                if (text && t.type == GGML_TYPE_NVFP4 && t.expected_type == GGML_TYPE_COUNT && t.ne[0] % 32 == 0) {
++                    t.expected_type = GGML_TYPE_Q8_0;
++                }
++            }
++            return types;
+         }
+ 
+         std::string get_desc() override {
