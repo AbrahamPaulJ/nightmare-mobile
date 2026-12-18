@@ -1,5 +1,5 @@
 diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index 964edb6..573656b 100644
+index 1381bd0..2716871 100644
 --- a/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/src/ggml-hexagon/ggml-hexagon.cpp
 @@ -5456,7 +5456,8 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
@@ -13,7 +13,7 @@ index 964edb6..573656b 100644
              }
          }
 diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
-index e5e850e..48a5916 100644
+index 0ac233b..759a79c 100644
 --- a/src/ggml-hexagon/htp/hmx-mm-ex.h
 +++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
 @@ -650,7 +650,8 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne

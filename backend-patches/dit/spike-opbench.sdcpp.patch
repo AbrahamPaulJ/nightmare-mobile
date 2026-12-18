@@ -85,7 +85,7 @@ index 0000000..8f85fc4
 +    auto v2 = keep(ggml_mul_mat_ex_heads(cg, wq, x, 1, &dq, &uq, &one, HD, nullptr, nullptr, 0.f, GGML_TYPE_F16), "v 122");
 +    auto o2 = keep(fa(q2, k2, v2), "attention of 122");
 +    auto e1 = keep(ggml_gelu(cg, ggml_mul_mat_ex(cg, wd, h, nullptr, 1, &dd, &ud, &one, GGML_MUL_MAT_EX_NONE)), "gelu of 120");
-+    auto e2 = keep(ggml_mul_mat_ex(cg, wd, h, nullptr, 1, &dd, &ud, &one, GGML_MUL_MAT_EX_GELU), "gelu 129");
++    auto e2 = keep(ggml_mul_mat_ex(cg, wd, h, nullptr, 1, &dd, &ud, &one, GGML_MUL_MAT_EX_GELU_QUICK), "gelu 129");
 +    auto o3 = keep(fa(q2, k2, v2), "attention of 122 again");
 +
 +    for (int i = 0; i < ggml_graph_n_nodes(gf); i++) {  // also marks the weights for their tiled layout

@@ -84,7 +84,7 @@ static float f8_value(uint8_t b) {
     return b & 0x80 ? -v : v;
 }
 
-static float GELU(float x) { return 0.5f * x * (1 + tanhf(0.7978845608f * x * (1 + 0.044715f * x * x))); }
+static float GELU(float x) { return x / (1 + expf(-1.702f * x)); }  // the quick form
 
 static struct htp_tensor * as_f16(const float * v, int ne0, int ne1) {
     struct htp_tensor * t = tens(HTP_TYPE_F16, ne0, ne1, 2, ne0 * 2, (size_t) ne0 * ne1 * 2);

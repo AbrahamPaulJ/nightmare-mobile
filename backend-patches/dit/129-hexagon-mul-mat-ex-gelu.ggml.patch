@@ -1,17 +1,17 @@
 diff --git a/include/ggml.h b/include/ggml.h
-index 125406a..b9480fc 100644
+index 125406a..15e25ae 100644
 --- a/include/ggml.h
 +++ b/include/ggml.h
 @@ -1505,6 +1505,7 @@ extern "C" {
          GGML_MUL_MAT_EX_SITU = 1,
          GGML_MUL_MAT_EX_HEADS = 2,         // ggml_mul_mat_ex_heads without a norm
          GGML_MUL_MAT_EX_HEADS_QKNORM = 3,  // with it
-+        GGML_MUL_MAT_EX_GELU = 4,          // ggml_gelu of the output
++        GGML_MUL_MAT_EX_GELU_QUICK = 4,    // x * sigmoid(1.702 x) of the output, what ggml-hexagon makes of GGML_UNARY_OP_GELU too
      };
      GGML_API struct ggml_tensor * ggml_mul_mat_ex(
              struct ggml_context * ctx,
 diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index 111845a..964edb6 100644
+index 111845a..1381bd0 100644
 --- a/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/src/ggml-hexagon/ggml-hexagon.cpp
 @@ -5373,7 +5373,7 @@ static bool ggml_hexagon_precompute_mul_mat_ex_params(
@@ -19,7 +19,7 @@ index 111845a..964edb6 100644
      int act_threads = 0;
      const int act = ggml_get_op_params_i32(op, 4);
 -    const uint32_t unit = act == GGML_MUL_MAT_EX_SITU ? 64 : act == GGML_MUL_MAT_EX_NONE ? 32 : (uint32_t) op->ne[0];
-+    const uint32_t unit = act == GGML_MUL_MAT_EX_SITU ? 64 : act == GGML_MUL_MAT_EX_NONE || act == GGML_MUL_MAT_EX_GELU ? 32 : (uint32_t) op->ne[0];
++    const uint32_t unit = act == GGML_MUL_MAT_EX_SITU ? 64 : act == GGML_MUL_MAT_EX_NONE || act == GGML_MUL_MAT_EX_GELU_QUICK ? 32 : (uint32_t) op->ne[0];
      if (!htp_mm_ex_solve(wtype, k, r_tot, n, unit, m, (int) sess->n_threads, ats, sess->vtcm_size, &mc, &nc, &act_threads, &vtcm_size)) {
          return false;
      }
@@ -27,7 +27,7 @@ index 111845a..964edb6 100644
      if (act == GGML_MUL_MAT_EX_SITU && (w->ne[1] % 64 != 0 || b)) {
          return false;
      }
-+    if (act == GGML_MUL_MAT_EX_GELU && b) {
++    if (act == GGML_MUL_MAT_EX_GELU_QUICK && b) {
 +        return false;
 +    }
      if (heads) {
@@ -38,31 +38,31 @@ index 111845a..964edb6 100644
              return false;
          }
 -    } else if (act != GGML_MUL_MAT_EX_NONE && act != GGML_MUL_MAT_EX_SITU) {
-+    } else if (act != GGML_MUL_MAT_EX_NONE && act != GGML_MUL_MAT_EX_SITU && act != GGML_MUL_MAT_EX_GELU) {
++    } else if (act != GGML_MUL_MAT_EX_NONE && act != GGML_MUL_MAT_EX_SITU && act != GGML_MUL_MAT_EX_GELU_QUICK) {
          return false;
      }
      for (int i = 0; i < n_lora; i++) {
 diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
-index e9f3d7d..e5e850e 100644
+index e9f3d7d..0ac233b 100644
 --- a/src/ggml-hexagon/htp/hmx-mm-ex.h
 +++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
 @@ -354,6 +354,44 @@ static inline HVX_VectorPair mm_ex_situ_64hf(HVX_Vector v, HVX_Vector g) {
                              hvx_vec_mul_f32_f32(Q6_Vsf_equals_Vqf32(Q6_V_lo_W(p)), q));
  }
  
-+// --- dit/129: GELU (the tanh form) on the output tiles ---
++// --- dit/129: GELU on the output tiles, the quick form this backend's GELU op computes ---
 +//
-+// x s(x), s(x) = (1 + tanh(sqrt(2/pi) x (1 + 0.044715 x^2))) / 2 as 16 cubics over [-8, 8) in Q15 (its ends are 0 and 1), laid
-+// out as mm_ex_situ_f. 1-3e-4 rms relative against the exact function, about one fp16 rounding.
++// x s(x), s(x) = sigmoid(1.702 x) as 16 cubics over [-8, 8) in Q15 (its ends are 0 and 1), laid out as mm_ex_situ_f: within about
++// one fp16 rounding. Not ggml's tanh form, 1.0 % rms away: with that one the same seed gave another picture (Anima, 16 dB).
 +static const int32_t mm_ex_gelu_s[32] __attribute__((aligned(128))) = {
-+    (int32_t) 0xfd55587c, (int32_t) 0xfcf4776d, (int32_t) 0xff3e7f3c, (int32_t) 0xfff27ffb,
-+    (int32_t) 0x00007fff, (int32_t) 0x00007fff, (int32_t) 0x00007fff, (int32_t) 0x00007fff,
-+    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000,
-+    (int32_t) 0x000e0005, (int32_t) 0x00c200c4, (int32_t) 0x030c0893, (int32_t) 0x02ab2784,
-+    (int32_t) 0xff521684, (int32_t) 0x00660850, (int32_t) 0x00400120, (int32_t) 0x0008000c,
-+    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000,
-+    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000000,
-+    (int32_t) 0x0008000c, (int32_t) 0x00400120, (int32_t) 0x00660850, (int32_t) 0xff521684
++    (int32_t) 0xfc6f59a9, (int32_t) 0xfd5176c2, (int32_t) 0xff597e36, (int32_t) 0xffe07fac,
++    (int32_t) 0xfffa7ff1, (int32_t) 0xffff7ffd, (int32_t) 0x00007fff, (int32_t) 0x00007fff,
++    (int32_t) 0x00000000, (int32_t) 0x00000001, (int32_t) 0x00010003, (int32_t) 0x0006000f,
++    (int32_t) 0x00200054, (int32_t) 0x00a701ca, (int32_t) 0x02af093e, (int32_t) 0x03912657,
++    (int32_t) 0xff4a16d7, (int32_t) 0x0082074e, (int32_t) 0x002c0180, (int32_t) 0x00090048,
++    (int32_t) 0x0002000d, (int32_t) 0x00000002, (int32_t) 0x00000000, (int32_t) 0x00000000,
++    (int32_t) 0x00000000, (int32_t) 0x00000000, (int32_t) 0x00000002, (int32_t) 0x0002000d,
++    (int32_t) 0x00090048, (int32_t) 0x002c0180, (int32_t) 0x0082074e, (int32_t) 0xff4a16d7
 +};
 +
 +static inline HVX_VectorPair mm_ex_gelu_64hf(HVX_Vector v) {

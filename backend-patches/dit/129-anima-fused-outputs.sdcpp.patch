@@ -90,7 +90,7 @@ index 20eff91..6e4960d 100644
 +                return e != nullptr && atoi(e) == 0;
 +            }();
 +            ggml_tensor* h = apart ? nullptr : layer1->forward_fused(ctx, x, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) {
-+                return ggml_mul_mat_ex(ctx->ggml_ctx, w, x, nullptr, n_lora, down, up, scale, GGML_MUL_MAT_EX_GELU);
++                return ggml_mul_mat_ex(ctx->ggml_ctx, w, x, nullptr, n_lora, down, up, scale, GGML_MUL_MAT_EX_GELU_QUICK);
 +            });
 +            x = h != nullptr ? h : ggml_ext_gelu(ctx->ggml_ctx, layer1->forward(ctx, x), true);
              x = layer2->forward(ctx, x);
