@@ -940,6 +940,8 @@ object BackendProcess {
         npu: Boolean = false,
         /** ⭐ [ContextKey.flowShift]: the node's own shift, over the model's. */
         flowShift: String? = null,
+        /** ⭐ [ContextKey.plainStart]: H3 Image's photo is only the start, never a reference. */
+        plainStart: Boolean = false,
     ): Start =
         // ⚠⚠ [launchLock] for the whole launch: the API, OpService and the UI all reach here, and two starts at
         // once orphaned one (A won the port; B's monitor cleared `process` and the key for A, so A was never held,
@@ -993,6 +995,15 @@ object BackendProcess {
                 // reports success.
                 val spec = ModelCatalog.byId(modelId)
                 val dit = !upscalerOnly && spec?.isDit == true
+                // ⭐ Saved #9318: an import made before today's fp8 rules ([Fp8Widen]) is rewritten once, before the
+                // engine reads it (an fp8 Krea 2 from before 1.6.415 aborted at its first segment).
+                if (dit) {
+                    try {
+                        CustomModels.refreshFp8(model)
+                    } catch (e: java.io.IOException) {
+                        return@withContext Start.Failed(e.message ?: "could not update this import")
+                    }
+                }
                 // ⭐ Settings → Memory → Video: stream the model (GitHub #48/#59) arrives HERE, in the key: its budget
                 // depends on the clip (`WanVideoNode.memoryBudget`), which a launch-time default could not see.
                 val budget = memoryBudget
@@ -1276,7 +1287,9 @@ object BackendProcess {
                         // vision tower (Fibo) or this, so without it the Image edit flow's picture went in as img2img at
                         // 1.0 and came back a new picture. With it the engine takes sd.cpp's own reference preset for
                         // FLUX.3 (`dit/048` "default"), the path its sd-cli edit matched upstream on (`docs/FLUX3.md` §3).
-                        if (spec?.family == Family.FLUX3) put("NM_DIT_NATIVE_EDIT", "1")
+                        // ⭐ MiniMax H3 Image the same (GitHub #149): `dit/100` reads the pictures as H3's reference blocks.
+                        // ⚠ Not for its image to image ([ContextKey.plainStart]).
+                        if (spec?.family == Family.FLUX3 || (spec?.family == Family.H3IMAGE && !plainStart)) put("NM_DIT_NATIVE_EDIT", "1")
                         // ⭐⭐ Anima, on ANY chip: every fusion but `MUL_MAT_ADD` (ggml-hexagon's bit 8;
                         // 246 = the other six). That fusion computes Anima's adds wrong and the picture
                         // comes back black. ⚠ It replaced `OPFILTER=ADD` (1.6.141–145), which was right
@@ -1381,7 +1394,7 @@ object BackendProcess {
                 // ⚠ Null for an upscale-only process: it holds no checkpoint, so
                 // there is no context key and nothing for the readout to name.
                 launchedKey = if (upscalerOnly) null else ContextKey(
-                    ModelCatalog.backendTypeOf(modelId), modelId, res.width, res.height, memoryBudget, npu, flowShift,
+                    ModelCatalog.backendTypeOf(modelId), modelId, res.width, res.height, memoryBudget, npu, flowShift, plainStart,
                 )
                 upscalerServer = upscalerOnly
                 appContext = context.applicationContext

@@ -292,6 +292,7 @@
     <string name="run_dit_cpu_quant">The weights of this model are %1$s, which the NPU cannot run: they run on the CPU, ten times slower or more. A Q4_0 or Q8_0 version of the same model runs on the NPU.</string>
     <string name="run_v69_npu_off">The NPU route stopped on this chip, so NPU for Anima and MOSS (HexAnima kernels) is now off in Settings. The next Run uses the GPU or CPU.</string>
     <string name="run_ref_fit_warning">%1$s with a reference: %2$s is probably too big for this phone and may fail. %3$s fits. Trying anyway</string>
+    <string name="run_h3_edit_raised">MiniMax H3 Image smears an edit this small: rendering at %1$s instead of %2$s</string>
     <string name="feature_missing_convert">This conversion has no %1$s. Convert it again in npuforge with %1$s ticked.</string>
     <string name="feature_missing_builtin">This download of the model has no %1$s. Delete it and download it again to get the version that has it.</string>
     <string name="ip_not_installed">%1$s is not installed on this phone yet.</string>
@@ -625,6 +626,8 @@
     <string name="inspector_reference_hint">the part of this picture the model reads. It is not redrawn, and it keeps its own shape. It is never fitted to your output size.</string>
     <string name="inspector_reference_denoise_warning">⚠ Denoise is %1$s. With a reference wired, anything below 1.0 uses your picture as the starting point AND as a reference telling the model to keep it. So the result usually comes back unchanged. Set Denoise to 1.0 to edit.</string>
     <string name="inspector_reference_cost_warning">⚠ a reference is encoded at your output size, not its own, so %1$dx%2$d costs about %3$d MB per picture. Above 512x512 this has not completed on a 12 GB phone; drop the resolution if the run is killed.</string>
+    <string name="h3_edit_note">Edits with MiniMax H3 Image are drawn at about 2.4 megapixels (1536x1536) or more: smaller ones come out smeared. About 5 minutes on an 8 Elite, longer with references.</string>
+    <string name="h3_edit_no_room">MiniMax H3 Image cannot fit these pictures on this phone. Use fewer references, or smaller ones.</string>
     <string name="inspector_picture_too_small">this picture is %1$dx%2$d, smaller than the %3$dx%4$d being asked for. The bars are padding, not a crop. Enlarging it instead would only make it soft.</string>
     <string name="inspector_crop_locked">locked · unlock to move or zoom</string>
     <string name="inspector_crop_locked_out">locked · unlock to move or zoom · out %1$dx%2$d</string>
@@ -705,7 +708,7 @@
     <string name="models_family_flux3">About 6.2 GB. 8 Gen 3 or newer. The newest picture model from Black Forest Labs: sharp detail and good prompt following, 16 steps. About 45 seconds at 512x512 and 2 minutes at 1024x1024 on an 8 Elite. Text to image only. Under the FLUX Kommunity License. Use Wi-Fi.</string>
     <string name="models_family_flux1">About 10.8 GB. 12 GB phones and up, 8 Elite or newer. Black Forest Labs\' FLUX.1 dev: about 4 minutes at 512x512 and 6 minutes at 1024x1024, 20 steps. Text to image and inpaint. FLUX.1 Fill dev is BFL\'s inpainting model, 6.8 GB more beside dev: it sees the hole it fills, so new parts match their surroundings (Inpaint only). Non-commercial use only.</string>
     <string name="models_family_fibo2">About 8.4 GB. 8 Gen 3 or newer, 12 GB of RAM. Bria\'s Fibo 2.0 Edit: wire a picture in and say what to change, in 4 steps. It keeps the rest of the picture, and writes text on signs. With no picture it is a text to image model too: about a minute at 896x1600 on an 8 Elite. Fibo 2.0 Dev is the base model, 4.9 GB more beside Edit: 30 steps, slower and closer to the prompt (about 30 min at 1024x1024 on an 8 Elite). RMBG 3.0 is a background remover built on Edit, 4.9 GB more: Flows, Remove background, or the subject chip in the mask editor (about 3 min at 768x1024 on an 8 Elite). Non-commercial licence (Bria). Use Wi-Fi.</string>
-    <string name="models_family_h3image">About 15 GB (13 GB beside Krea 2, whose text encoder it shares). 12 GB phones and up, 8 Gen 3 or newer. MiniMax\'s picture model, made from its H3 video model: 6 steps, no CFG: about 1 min 45 s at 1024x1024 on an 8 Elite (a little longer on an 8 Gen 3), and good at text on signs. Text to image only. Not licensed in the EU, the UK, South Korea or the US. Use Wi-Fi.</string>
+    <string name="models_family_h3image">About 15 GB (13 GB beside Krea 2, whose text encoder it shares). 12 GB phones and up, 8 Gen 3 or newer. MiniMax\'s picture model, made from its H3 video model: 6 steps, no CFG: about 1 min 45 s at 1024x1024 on an 8 Elite (a little longer on an 8 Gen 3), and good at text on signs. Text to image, image edit (from about 1536x1536) and image to image. Not licensed in the EU, the UK, South Korea or the US. Use Wi-Fi.</string>
     <string name="models_family_other">About 3.5 GB each, and ~7.5 GB free while it unpacks. Use Wi-Fi.</string>
     <string name="models_import_checkpoint">Import a checkpoint</string>
     <string name="models_import_dit_body">One .safetensors or .gguf. A checkpoint from CivitAI or Hugging Face, used as it is. No conversion. Klein 4B and Z-Image ones borrow a text encoder and VAE (up to 2.6 GB to fetch, nothing if you have that model). Klein 9B and Krea 2 ones get their own copy (4.8 GB and 2.6 GB). A file bigger than about half your phone\'s RAM will likely be closed by Android while it renders.</string>
@@ -819,6 +822,7 @@
     <string name="hint_drag_frame">drag the frame on the picture</string>
     <string name="hint_drag_reference">drag the region on the reference</string>
     <string name="hint_reference_edge">the longest edge the reference is sent at, its own aspect kept. This does NOT change memory. A reference is encoded at your output size whatever you send. It only changes how much detail the model reads</string>
+    <string name="hint_reference_short_edge">the shortest edge the reference is read at, its own shape kept. More lets the model see finer detail, but the run takes longer and needs more memory</string>
     <string name="hint_pad">what fills the frame where it runs off the photo</string>
     <string name="hint_allow_pad">zoom out past the photo and fill the rest with the Pad choice. Green for an outpaint LoRA</string>
     <string name="hint_paint_redo">paint the area to redo</string>
@@ -857,7 +861,7 @@
     <string name="flow_swap_i2i_name">Image to image: LoRA, ControlNet, IP-Adapter</string>
     <string name="flow_swap_i2i_about">A photo re-imagined by a Swap model, with the same three. ControlNet reads the photo itself unless you give it another picture.</string>
     <string name="flow_flux_edit_name">Image edit</string>
-    <string name="flow_flux_edit_about">FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1 or Fibo 2.0 Edit, on an 8 Gen 3 or newer (alpha on 8 Gen 3). A photo and a prompt: the whole picture is re-rendered to follow it, rather than nudged. Wire a second picture into the reference port and name them as image 1 and image 2 in the prompt.</string>
+    <string name="flow_flux_edit_about">FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit or MiniMax H3 Image, on an 8 Gen 3 or newer (alpha on 8 Gen 3). A photo and a prompt: the whole picture is re-rendered to follow it, rather than nudged. Wire a second picture into the reference port and name them as image 1 and image 2 in the prompt.</string>
     <string name="flow_remove_bg_name">Remove background</string>
     <string name="flow_remove_bg_about">A photo with its background made transparent, saved as a PNG. Hair and soft edges stay soft. RMBG 3.0 by Bria, on an 8 Gen 3 or newer.</string>
     <string name="flow_t2v_name">Text to video</string>
@@ -1237,6 +1241,7 @@
     <string name="draw_choose_color">Choose a colour</string>
     <string name="draw_use_color">Use</string>
     <string name="controlnet_build_8gen1">8 Gen 1 build</string>
+    <string name="controlnet_build_8sgen4">8s Gen 4 build</string>
     <string name="controlnet_build_older">older-chip build</string>
     <string name="draw_clear_drawing">Clear drawing</string>
     <string name="mb_local_dream">Local Dream</string>
@@ -1370,6 +1375,7 @@
     <string name="import_is_lora">That file is a LoRA, not a model. Add it from a sampler\'s LoRAs, or in Settings, LoRAs.</string>
     <string name="import_is_embedding">That file is an embedding, not a model. Add it in Settings, Embeddings.</string>
     <string name="import_needs_converting">That looks like %1$s. Those need converting for the NPU first (npuforge), then import the zip it makes.</string>
+    <string name="import_is_chroma">This looks like a Chroma checkpoint, which Nightmare cannot run yet.</string>
     <string name="import_unknown">Could not tell what that file is. The app imports a converted zip, a .safetensors or .gguf checkpoint, or an upscaler (.pth, .safetensors or .bin).</string>
     <string name="models_section_anima_dit">On the DiT engine: any Anima file from CivitAI</string>
     <string name="models_section_anima_qnn">Converted for the NPU (zip)</string>

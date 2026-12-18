@@ -1,0 +1,234 @@
+diff --git a/src/core/ggml_runner.cpp b/src/core/ggml_runner.cpp
+index 1aaf7dc..63ffb05 100644
+--- a/src/core/ggml_runner.cpp
++++ b/src/core/ggml_runner.cpp
+@@ -869,7 +869,7 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+     std::optional<Tensor<float>> output = Tensor<float>();
+     // nightmare (dit/150): where a streamed compute spends its time, one line a step. `stall` is the NPU idle because
+     // the next segment's weights were still loading after this one finished; `weights` a load nothing overlapped.
+-    enum { T_BIND, T_MEASURE, T_WEIGHTS, T_ALLOC, T_EXEC, T_STALL, T_CAPTURE, T_LOAD, T_N };
++    enum { T_BIND, T_MEASURE, T_WEIGHTS, T_ALLOC, T_RESERVE, T_EXEC, T_STALL, T_CAPTURE, T_LOAD, T_N };
+     int64_t seg_us[T_N] = {};
+     int preloads        = 0;
+     const int64_t seg_t0 = ggml_time_us();
+@@ -961,13 +961,16 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+         // work; the running segment's weights are protected from eviction).
+         bool executed = false;
+         lap(T_ALLOC);
+-        if (!last && !prefetch_requests.empty() && weights.can_preload_next(index)) {
++        const bool preload = !last && !prefetch_requests.empty() && weights.can_preload_next(index) &&
++                             weights.reserve_next(index, prefetch_requests.front());
++        lap(T_RESERVE);
++        if (preload) {
+             int64_t exec_end = 0;
+             std::thread worker([&] {
+                 executed = execute_segment(segment_graph, n_threads);
+                 exec_end = ggml_time_us();
+             });
+-            weights.preload_next(index, prefetch_requests.front());
++            weights.preload_next(index);
+             const int64_t load_end = ggml_time_us();
+             worker.join();
+             ++preloads;
+@@ -1002,9 +1005,9 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+         lap(T_CAPTURE);
+     }
+     if (segmented) {
+-        LOG_INFO("%s streamed step %.2fs: exec %.2f, stall %.2f, weights %.2f, capture %.2f, alloc %.2f, measure %.2f, bind %.2f; %d loads overlapped, %.2fs",
++        LOG_INFO("%s streamed step %.2fs: exec %.2f, stall %.2f, weights %.2f, reserve %.2f, capture %.2f, alloc %.2f, measure %.2f, bind %.2f; %d loads overlapped, %.2fs",
+                  get_desc().c_str(), (ggml_time_us() - seg_t0) / 1e6, seg_us[T_EXEC] / 1e6, seg_us[T_STALL] / 1e6,
+-                 seg_us[T_WEIGHTS] / 1e6, seg_us[T_CAPTURE] / 1e6, seg_us[T_ALLOC] / 1e6, seg_us[T_MEASURE] / 1e6,
++                 seg_us[T_WEIGHTS] / 1e6, seg_us[T_RESERVE] / 1e6, seg_us[T_CAPTURE] / 1e6, seg_us[T_ALLOC] / 1e6, seg_us[T_MEASURE] / 1e6,
+                  seg_us[T_BIND] / 1e6, preloads, seg_us[T_LOAD] / 1e6);
+     }
+     if (segments_changed || peak_compute_bytes != logged_compute_bytes_) {
+diff --git a/src/core/segment_weight_pipeline.cpp b/src/core/segment_weight_pipeline.cpp
+index 34807bf..82283b8 100644
+--- a/src/core/segment_weight_pipeline.cpp
++++ b/src/core/segment_weight_pipeline.cpp
+@@ -77,7 +77,7 @@ namespace sd {
+         return manager->inspect_compute_backend_params(segment_params_[next]).missing_bytes > 0;
+     }
+ 
+-    bool SegmentWeightPipeline::preload_next(size_t segment_index, const DeviceMemoryRequest& request) {
++    bool SegmentWeightPipeline::reserve_next(size_t segment_index, const DeviceMemoryRequest& request) {
+         const size_t next = next_parameter_segment(segment_index);
+         auto manager      = residency_manager_.lock();
+         if (next == SIZE_MAX || manager == nullptr) {
+@@ -89,10 +89,17 @@ namespace sd {
+         backend_request.owner_id                = owner_id_;
+         std::vector<ggml_tensor*> protected_params = segment_params_[segment_index];
+         protected_params.insert(protected_params.end(), params.begin(), params.end());
+-        if (!manager->ensure_compute_backend_capacity(backend_request, params, preferred_eviction_order(),
+-                                                      protected_params)) {
++        return manager->reserve_compute_backend_params(backend_request, params, preferred_eviction_order(),
++                                                       protected_params);
++    }
++
++    bool SegmentWeightPipeline::preload_next(size_t segment_index) {
++        const size_t next = next_parameter_segment(segment_index);
++        auto manager      = residency_manager_.lock();
++        if (next == SIZE_MAX || manager == nullptr) {
+             return false;
+         }
++        const std::vector<ggml_tensor*>& params = segment_params_[next];
+         if (!manager->prepare_params(params)) {
+             return false;
+         }
+diff --git a/src/core/segment_weight_pipeline.h b/src/core/segment_weight_pipeline.h
+index 74183c4..8aa7ee7 100644
+--- a/src/core/segment_weight_pipeline.h
++++ b/src/core/segment_weight_pipeline.h
+@@ -62,9 +62,11 @@ namespace sd {
+         // nightmare (dit/050): true when the next segment has weights that are not on the compute backend yet,
+         // and preload_next may load them while this segment executes on another thread.
+         bool can_preload_next(size_t segment_index);
++        // dit/151: makes room for them, before this segment starts. False: do not preload.
++        bool reserve_next(size_t segment_index, const DeviceMemoryRequest& request);
+         // Loads and pins the next segment's missing weights (synchronously, on the calling thread). Best effort:
+         // false leaves segment_start to load them as before.
+-        bool preload_next(size_t segment_index, const DeviceMemoryRequest& request);
++        bool preload_next(size_t segment_index);
+         void release_preloaded();
+     };
+ }
+diff --git a/src/device_residency_manager.h b/src/device_residency_manager.h
+index 0a2a889..3847231 100644
+--- a/src/device_residency_manager.h
++++ b/src/device_residency_manager.h
+@@ -62,6 +62,16 @@ struct DeviceResidencyManager {
+         const std::vector<ggml_tensor*>& required_params,
+         const std::vector<std::vector<ggml_tensor*>>& preferred_eviction_order,
+         const std::vector<ggml_tensor*>& protected_params) = 0;
++    // nightmare (dit/151): ensure_compute_backend_capacity for weights that will be loaded while another segment runs.
++    // Everything that unmaps a device buffer happens in here, before that segment starts; evicted buffers are handed
++    // to `required_params` in place.
++    virtual bool reserve_compute_backend_params(
++        const DeviceMemoryRequest& request,
++        const std::vector<ggml_tensor*>& required_params,
++        const std::vector<std::vector<ggml_tensor*>>& preferred_eviction_order,
++        const std::vector<ggml_tensor*>& protected_params) {
++        return ensure_compute_backend_capacity(request, required_params, preferred_eviction_order, protected_params);
++    }
+     virtual WeightPrefetchResult prefetch_params(
+         uintptr_t owner_id,
+         const std::vector<ggml_tensor*>& tensors)                                     = 0;
+diff --git a/src/model_manager.cpp b/src/model_manager.cpp
+index f3bf19a..b5215da 100644
+--- a/src/model_manager.cpp
++++ b/src/model_manager.cpp
+@@ -855,7 +855,10 @@ bool ModelManager::alloc_params_buffers(const std::vector<TensorState*>& states,
+                 return true;
+             }
+ 
+-            ggml_backend_buffer_t buffer = ggml_backend_buft_alloc_buffer(params_buft, chunk_size);
++            ggml_backend_buffer_t buffer = take_spare_params_buffer(params_buft, chunk_size);
++            if (buffer == nullptr) {
++                buffer = ggml_backend_buft_alloc_buffer(params_buft, chunk_size);
++            }
+             if (buffer == nullptr) {
+                 LOG_ERROR("model manager alloc params backend buffer failed, size = %.2fMB",
+                           chunk_size / (1024.0 * 1024.0));
+@@ -1095,7 +1098,11 @@ void ModelManager::release_compute_staging_blocks(bool force,
+ 
+ void ModelManager::free_params_storage_block(ParamsStorageBlock& block) {
+     if (block.buffer != nullptr) {
+-        ggml_backend_buffer_free(block.buffer);
++        if (keep_evicted_buffers_ && !ggml_backend_buffer_is_host(block.buffer)) {
++            spare_params_buffers_.push_back(block.buffer);
++        } else {
++            ggml_backend_buffer_free(block.buffer);
++        }
+         block.buffer = nullptr;
+     }
+     block.mmap_tensor_stores.clear();
+@@ -1748,3 +1755,55 @@ bool ModelManager::ensure_compute_backend_capacity(
+              capacity.available_budget_bytes / (1024.0 * 1024.0));
+     return false;
+ }
++
++ggml_backend_buffer_t ModelManager::take_spare_params_buffer(ggml_backend_buffer_type_t type, size_t size) {
++    for (auto it = spare_params_buffers_.begin(); it != spare_params_buffers_.end(); ++it) {
++        if (ggml_backend_buffer_get_type(*it) == type && ggml_backend_buffer_get_size(*it) == size) {
++            ggml_backend_buffer_t buffer = *it;
++            spare_params_buffers_.erase(it);
++            return buffer;
++        }
++    }
++    return nullptr;
++}
++
++// nightmare (dit/151): a streamed block's weights load while the block before it runs (dit/050). Evicting in that window
++// freed Hexagon buffers, and each free is an RPC that edits the DSP's buffer table on another DSP thread just as the
++// running segment's batch walks it, with no lock. So the eviction comes first, with the NPU idle, and as a DiT's blocks
++// are the same size the evicted buffers are used again as they are: nothing is unmapped, freed, allocated or mapped.
++bool ModelManager::reserve_compute_backend_params(
++    const DeviceMemoryRequest& request,
++    const std::vector<ggml_tensor*>& required_params,
++    const std::vector<std::vector<ggml_tensor*>>& preferred_eviction_order,
++    const std::vector<ggml_tensor*>& protected_params) {
++    GGML_ASSERT(spare_params_buffers_.empty());
++    keep_evicted_buffers_ = true;
++    bool ok               = ensure_compute_backend_capacity(request, required_params, preferred_eviction_order, protected_params);
++    keep_evicted_buffers_ = false;
++
++    std::vector<TensorState*> states;
++    if (ok && !spare_params_buffers_.empty() && resolve_required_tensor_states(required_params, states)) {
++        std::vector<TensorState*> need_alloc;
++        for (TensorState* state : states) {
++            if (state->loaded_to_params_backend || !state->metadata_validated || should_ignore(*state) ||
++                is_optional_missing_tensor(state->name) || can_mmap_storage(*state) ||
++                state->tensor->data != nullptr || state->tensor->view_src != nullptr) {
++                continue;
++            }
++            need_alloc.push_back(state);
++        }
++        std::vector<ParamsStorageBlock*> created;
++        if (!need_alloc.empty() && !alloc_params_buffers(need_alloc, created)) {
++            for (ParamsStorageBlock* block : created) {
++                free_params_storage_block(*block);
++                erase_params_storage_block(block);
++            }
++            ok = false;
++        }
++    }
++    for (ggml_backend_buffer_t buffer : spare_params_buffers_) {
++        ggml_backend_buffer_free(buffer);
++    }
++    spare_params_buffers_.clear();
++    return ok;
++}
+diff --git a/src/model_manager.h b/src/model_manager.h
+index ccd7a5e..a922313 100644
+--- a/src/model_manager.h
++++ b/src/model_manager.h
+@@ -88,6 +88,9 @@ private:
+     std::vector<std::unique_ptr<TensorState>> tensor_states_;
+     std::map<const ggml_tensor*, TensorState*> tensor_states_by_tensor_;
+     std::vector<std::unique_ptr<ParamsStorageBlock>> params_storage_blocks_;
++    // nightmare (dit/151): buffers of evicted weights, kept only inside reserve_compute_backend_params.
++    std::vector<ggml_backend_buffer_t> spare_params_buffers_;
++    bool keep_evicted_buffers_ = false;
+     std::vector<std::unique_ptr<ComputeStagingBlock>> compute_staging_blocks_;
+     std::map<ggml_backend_t, ggml_backend_buffer_type_t> split_buffer_types_;
+     std::map<ggml_backend_buffer_type_t, std::vector<std::pair<ggml_backend_t, size_t>>> split_buffer_devices_;
+@@ -160,6 +163,7 @@ private:
+                                        const std::unordered_set<TensorState*>* target_states = nullptr);
+     void free_compute_staging_block(ComputeStagingBlock& block);
+     void free_params_storage_block(ParamsStorageBlock& block);
++    ggml_backend_buffer_t take_spare_params_buffer(ggml_backend_buffer_type_t type, size_t size);
+     void erase_params_storage_block(ParamsStorageBlock* block);
+     void reset_lora_applied_params();
+     bool unregister_tensor_states(const std::unordered_set<TensorState*>& states, size_t* size);
+@@ -279,6 +283,11 @@ public:
+         const std::vector<ggml_tensor*>& required_params,
+         const std::vector<std::vector<ggml_tensor*>>& preferred_eviction_order,
+         const std::vector<ggml_tensor*>& protected_params) override;
++    bool reserve_compute_backend_params(
++        const DeviceMemoryRequest& request,
++        const std::vector<ggml_tensor*>& required_params,
++        const std::vector<std::vector<ggml_tensor*>>& preferred_eviction_order,
++        const std::vector<ggml_tensor*>& protected_params) override;
+     WeightPrefetchResult prefetch_params(
+         uintptr_t owner_id,
+         const std::vector<ggml_tensor*>& tensors) override;

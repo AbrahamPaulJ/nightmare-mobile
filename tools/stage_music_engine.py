@@ -36,7 +36,7 @@ def jni_name(name):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ace", default=os.path.join(ROOT, "..", "acestep", "ace-ci-49103032284", "ace-engine-hexagon"))
+    ap.add_argument("--ace", default=os.path.join(ROOT, "..", "acestep", "ace-ci-50301378137", "ace-engine-hexagon"))
     ap.add_argument("--yue", default=os.path.join(ROOT, "..", "acestep", "yue-ci-49103040318", "yue-engine-hexagon"))
     a = ap.parse_args()
     kt = open(SRC, encoding="utf-8").read()

@@ -198,7 +198,7 @@ object MusicNode : NodeType {
             .substringAfter(':').let { MusicAudio.cpuCount(it) }
     }.getOrNull()?.takeIf { it > 0 } ?: 4
 
-    /** ⚠ Harness only: the planner LM's device, "CPU" unless set (the HTP A/B). */
+    /** ⚠ Harness only: the planner LM's device, overriding [deviceFor] (the CPU A/B). */
     @Volatile internal var lmDeviceOverride: String? = null
 
     /**
@@ -224,6 +224,8 @@ object MusicNode : NodeType {
         scoreOut: File? = null,
         /** ⭐ ACE's `--models` folder: the shipped one, or a folder of links with an imported DiT in it ([MusicImports]). */
         modelsDir: File? = null,
+        /** ⭐ The planner's memory in tokens ([MusicAudio.plannerSeq]); 0 leaves the engine's own 8192. */
+        lmSeq: Int = 0,
     ) = coroutineScope {
         val cmd = if (exeName == MusicEngine.TRANSCRIBE) listOf(
             MusicEngine.exe(context, exeName).absolutePath,
@@ -244,11 +246,13 @@ object MusicNode : NodeType {
             add("--models"); add((modelsDir ?: MusicModel.dir(context)).absolutePath)
             add("--request"); add(request.absolutePath)
             // ⚠⚠ Always named, "CPU" too: without `--device` the engine takes the best device it finds, and in the app it
-            // finds HTP0. The planner LM ran there, never closed its plan (2,000+ tokens in 70 s against 153 in 10 s on the
-            // CPU) and wrote no codes, so the song was noise (2026-12-02, S25).
+            // finds HTP0.
             add("--device"); add(device)
-            // ⚠ 512-frame VAE tiles: the default 1024 crashed the HTP past ~750 frames (`docs/MUSIC.md` §0b).
-            if (exeName == MusicEngine.MAIN) { add("--vae-chunk"); add("512") }
+            if (exeName == MusicEngine.LM && lmSeq > 0) { add("--max-seq"); add(lmSeq.toString()) }
+            // ⭐ 256-frame VAE tiles with 12 of overlap: the decoder looks 9 frames to each side, so a tile's kept part is exactly
+            // the whole decode's; 60 s of song in 19.8 s and 480 MB against 23.9 s and 960 MB at 512 with 64 (S25,
+            // `docs/MUSIC.md` §8). ⚠ The engine's default of 1024 crashed the HTP past ~750 frames (§0b).
+            if (exeName == MusicEngine.MAIN) { add("--vae-chunk"); add("256"); add("--vae-overlap"); add("12") }
             if (exeName == MusicEngine.MAIN && adapters != null) { add("--adapters"); add(adapters.absolutePath) }
         }
         val engineDir = MusicEngine.dir(context).absolutePath
@@ -283,8 +287,7 @@ object MusicNode : NodeType {
             // -9.0 dB, as the all-CPU render), TextEncoder and Detokenizer still noise, the whole DiT music but 42 s for it alone.
             // ⭐⭐ 005 (2026-12-09): the Qwen3 MLP's down projection on 1/256 of its input keeps the NPU's half-precision
             // accumulator from overflowing; with it the CondEncoder on HTP0 makes the same song as on the CPU (33 dB apart,
-            // 30 s), so it stays on the NPU. ⚠ The planner stays on the CPU: on HTP0 with 005 it closes, 2.3x faster, but
-            // a 3 min plan ended at 355 and 417 codes (about 80 s) where the CPU writes ~900.
+            // 30 s), so it stays on the NPU.
             environment()["ACE_MLP_SCALE"] = "1"
             // ⭐ Live preview (acestep.cpp patch 006, yue2.cpp patch 002): each VAE tile's audio, appended as it is made.
             if (preview != null) {
@@ -423,9 +426,9 @@ object MusicNode : NodeType {
         val wav = File(dir, synthReq.nameWithoutExtension + if (r.mp3) "0.mp3" else "0.wav").apply { delete() }
         val arch = runCatching { DeviceProbe.caps().let { if (it.known) it.arch else 0 } }.getOrDefault(0)
         val device = deviceOverride ?: deviceFor(arch)
-        // ⚠⚠ The LM on the CPU (`v30`: 32 s for 30 s of music, S25). On HTP0 it never closed its plan and wrote no codes
-        // (2026-12-02): see [runEngine].
-        val lmDevice = lmDeviceOverride ?: "CPU"
+        // ⭐ The planner on HTP0 too since engine patch 009 (a 3 min plan in 31 s against 85 s on the CPU, S25): the NPU's
+        // 8-bit matmul had rounded its scales in fp16, which ended plans early (`docs/MUSIC.md` §8).
+        val lmDevice = lmDeviceOverride ?: device
         say(
             "music: ${if (r.xl) "XL, " else ""}${r.seconds} s on $device, seed ${r.seed}, ${r.steps} steps" +
                 if (planned) ", planner on $lmDevice" else if (MusicAudio.needsPlanner(r.copy(planner = true))) ", no planner" else ", instrumental",
@@ -445,7 +448,19 @@ object MusicNode : NodeType {
         val t0 = System.currentTimeMillis()
         try {
             if (planned) {
-                runEngine(context, MusicEngine.LM, reqFile, lmDevice, dir, synthReq, say, onProgress, modelsDir = importedDit)
+                val lmSeq = MusicAudio.plannerSeq(r)
+                try {
+                    runEngine(context, MusicEngine.LM, reqFile, lmDevice, dir, synthReq, say, onProgress, modelsDir = importedDit, lmSeq = lmSeq)
+                } catch (e: CancellationException) {
+                    // ⚠ Also an IllegalStateException: a cancelled song must not be planned again below.
+                    throw e
+                } catch (e: IllegalStateException) {
+                    // ⭐ An NPU that cannot hold the planner still gets its song: the plan is made again on the CPU.
+                    if (lmDevice == "CPU") throw e
+                    say("music: the planner stopped on $lmDevice, planning on the CPU instead")
+                    synthReq.delete()
+                    runEngine(context, MusicEngine.LM, reqFile, "CPU", dir, synthReq, say, onProgress, modelsDir = importedDit, lmSeq = lmSeq)
+                }
                 say("music: planned in ${(System.currentTimeMillis() - t0) / 1000.0} s")
             }
             runEngine(context, MusicEngine.MAIN, synthReq, device, dir, wav, say, onProgress, File(dir, "preview.pcm"), adapters, modelsDir = importedDit)

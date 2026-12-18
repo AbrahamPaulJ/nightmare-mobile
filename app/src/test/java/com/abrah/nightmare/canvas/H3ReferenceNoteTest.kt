@@ -46,4 +46,27 @@ class H3ReferenceNoteTest {
         show(Node("video", H3Node.name, inputs = mapOf("image" to Source("img"))))
         assertEquals(0, rule.onAllNodesWithText(note, substring = true).fetchSemanticsNodes().size)
     }
+
+    private val editNote = "Edits with MiniMax H3 Image are drawn at about 2.4 megapixels"
+
+    private fun showImage(inputs: Map<String, Source>) = rule.setContent {
+        val type = com.abrah.nightmare.SdSampler.H3IMAGE
+        NodeInspectorBody(
+            nodeId = "edit", node = Node("edit", type.name, params = mapOf("model" to "minimax_h3_image"), inputs = inputs), type = type,
+            onSetParam = { _, _, _ -> }, onDelete = {}, onReset = {},
+        )
+    }
+
+    /** ⭐ GitHub #149: an H3 Image edit says the size it needs; text to image, fine at 1024x1024, says nothing. */
+    @Test
+    fun anH3ImageEditSaysItsSize() {
+        showImage(mapOf("image" to Source("img")))
+        rule.onNodeWithText(editNote, substring = true).performScrollTo()
+    }
+
+    @Test
+    fun h3TextToImageHasNoNote() {
+        showImage(emptyMap())
+        assertEquals(0, rule.onAllNodesWithText(editNote, substring = true).fetchSemanticsNodes().size)
+    }
 }

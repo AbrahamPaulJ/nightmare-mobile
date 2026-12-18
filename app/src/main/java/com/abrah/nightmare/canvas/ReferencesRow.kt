@@ -120,7 +120,19 @@ internal fun ReferencesRow(
  * canvas size (`docs/DIT.md` §9: 1536 MB for an encode at 1024²; the flux buffer 491 → 1599 MB from 512² to 1024²
  * with one reference). Taken as ~0.9 GB per megapixel per reference, against what is free with 1 GB kept back.
  */
-internal fun referenceRoomless(context: android.content.Context, w: Int, h: Int, wired: Int): String? {
+internal fun referenceRoomless(
+    context: android.content.Context, w: Int, h: Int, wired: Int, family: com.abrah.nightmare.Family? = null,
+): String? {
+    // ⭐ MiniMax H3 Image streams under a fixed budget, so free RAM is not its limit: the area one block holds is
+    // ([com.abrah.nightmare.H3ImageEdit]), the photo and each reference at their least, 1024x1024.
+    if (com.abrah.nightmare.H3ImageEdit.isFor(family)) {
+        val edge = com.abrah.nightmare.H3ImageEdit.READ_EDGE
+        val size = com.abrah.nightmare.H3ImageEdit.canvas(w, h)
+        val read = (wired + 2L) * com.abrah.nightmare.H3ImageEdit.readPixels(edge, edge)
+        val max = com.abrah.nightmare.ModelCatalog.ditMaxPixels(family)!!.toLong()
+        return if (com.abrah.nightmare.H3ImageEdit.fit(size.width, size.height, read, max) == com.abrah.nightmare.H3ImageEdit.Fit.TooManyPictures)
+            context.getString(R.string.h3_edit_no_room) else null
+    }
     val perRef = (w.toLong() * h / (1024.0 * 1024.0) * 900.0 * (1L shl 20)).toLong()
     val free = com.abrah.nightmare.ErrorReport.availableRamBytes()
     if (free <= 0L) return null

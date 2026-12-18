@@ -1,0 +1,70 @@
+diff --git a/src/core/ggml_runner.cpp b/src/core/ggml_runner.cpp
+index 63ffb05..7aaad2a 100644
+--- a/src/core/ggml_runner.cpp
++++ b/src/core/ggml_runner.cpp
+@@ -4,6 +4,7 @@
+ #include <thread>
+ #include <utility>
+ 
++#include <cmath>
+ #include "core/ggml_extend_backend.h"
+ #include "core/ggml_runner.h"
+ #include "core/ggml_tensor_utils.h"
+@@ -813,6 +814,25 @@ bool GGMLRunner::execute_segment(ggml_cgraph* graph, int n_threads) {
+     return true;
+ }
+ 
++// spike-seg-hash: NM_SEG_HASH=1 logs a checksum of every streamed segment's weights (as they lie in the NPU buffer, before
++// and after the segment ran) and of every node a later segment reads. Two runs of one seed differ first where it broke.
++static uint64_t nm_hash(const void* data, size_t n) {
++    const uint64_t* p = (const uint64_t*)data;
++    uint64_t a = 1469598103934665603ull, b = 88172645463325252ull;
++    for (size_t i = 0; i + 1 < n / 8; i += 2) {
++        a = (a ^ p[i]) * 1099511628211ull;
++        b = (b ^ p[i + 1]) * 1099511628211ull;
++    }
++    return a ^ (b >> 7);
++}
++static uint64_t nm_hash_params(const std::vector<ggml_tensor*>& params) {
++    uint64_t h = 0;
++    for (const ggml_tensor* t : params) {
++        if (t->data != nullptr) h = h * 31 + nm_hash(t->data, ggml_nbytes(t));
++    }
++    return h;
++}
++
+ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n_threads, bool no_return, const std::function<bool()>& read_outputs) {
+     if (!assign_graph_cut_layer_split_backends(graph)) {
+         return std::nullopt;
+@@ -959,6 +979,8 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+         // A14B: 18-26 s a step against 52-61 s of compute at 480x832). The segment now executes on a worker
+         // thread while this one loads and pins the next segment's weights (repacking into shared memory is CPU
+         // work; the running segment's weights are protected from eviction).
++        static const bool seg_hash = std::getenv("NM_SEG_HASH") != nullptr;
++        const uint64_t w0 = seg_hash && segmented ? nm_hash_params(weights.params(index)) : 0;
+         bool executed = false;
+         lap(T_ALLOC);
+         const bool preload = !last && !prefetch_requests.empty() && weights.can_preload_next(index) &&
+@@ -982,6 +1004,22 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+             executed = execute_segment(segment_graph, n_threads);
+             lap(T_EXEC);
+         }
++        if (seg_hash && segmented) {
++            const uint64_t w1 = nm_hash_params(weights.params(index));
++            uint64_t o        = 0;
++            bool bad          = false;
++            for (int i : segment.output_node_indices) {
++                ggml_tensor* t = ggml_graph_node(graph, i);
++                if (t->data == nullptr) continue;
++                o = o * 31 + nm_hash(t->data, ggml_nbytes(t));
++                if (t->type == GGML_TYPE_F32) {
++                    const float* f = (const float*)t->data;
++                    for (size_t k = 0; k < ggml_nbytes(t) / 4; k += 61) bad = bad || !std::isfinite(f[k]);
++                }
++            }
++            LOG_INFO("seghash %zu w %016llx %s out %016llx%s", index, (unsigned long long)w0, w0 == w1 ? "same" : "CHANGED",
++                     (unsigned long long)o, bad ? " NONFINITE" : "");
++        }
+         if (!executed ||
+             !cache_.capture(segment_graph) ||
+             !cut_cache_.capture(graph, segment, get_desc().c_str())) {

@@ -2,7 +2,7 @@
 name: dit-sim
 on:
   push:
-    branches: ["dit-12*"]
+    branches: ["dit-12*", "krea-stream"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-sim.yml"]
 permissions:
   contents: read

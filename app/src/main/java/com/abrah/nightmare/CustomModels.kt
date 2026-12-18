@@ -947,7 +947,7 @@ object CustomModels {
             else if (!head.gguf) open().use { input ->
                 part.outputStream().buffered(BUFFER).use { outS ->
                     val widened = Fp8Widen.copy(input, outS, { done -> onProgress(ModelInstaller.Progress("importing", done, 0)) }, isCancelled)
-                    if (widened > 0) Log.i(TAG, "converted $widened fp8 tensors of '$name' (non-matmul to F32, E5M2 matmuls to E4M3)")
+                    if (widened > 0) Log.i(TAG, "converted $widened fp8 tensors of '$name' (non-matmul to F32, E5M2 matmuls to E4M3, Krea 2 layerwise text fusion to F16)")
                 }
             // ⭐ A GGUF through [GgufWiden]: a quantized tensor the engine reads off the matmul path becomes BF16.
             } else open().use { input ->
@@ -1297,6 +1297,8 @@ object CustomModels {
      * being wrong is cheap. Here it costs a 6 GB import.
      */
     fun ditFamilyOf(header: String): Family? {
+        // ⚠ Chroma carries FLUX.2's four names and read as Klein 4B (GitHub #201): it is no family here ([isChroma]).
+        if (isChroma(header)) return null
         val signatures = mapOf(
             Family.ZIMAGE to listOf("cap_embedder", "noise_refiner.", "context_refiner.", "attention.qkv."),
             Family.FLUX2 to listOf("double_blocks.", "single_blocks.", "img_in.", "txt_in."),
@@ -1344,6 +1346,17 @@ object CustomModels {
         Family.QWEN21 to setOf(Family.FLUX2),
         Family.FIBO2 to setOf(Family.ZIMAGE),
     )
+
+    /**
+     * ⭐ Chroma (Chroma1-HD, Flash, ...): a FLUX.1 fork that swaps `time_in.`, `vector_in.` and `guidance_in.` for
+     * `distilled_guidance_layer.` (`.in_proj`, `.layers.N`, `.out_proj`), so it holds FLUX.2's four names and none of
+     * FLUX.1's: read as Klein 4B, it copied gigabytes and died at launch (T5 and a 16-channel VAE it does not get,
+     * GitHub #201). Not supported, so refused at the header ([chromaProblem]).
+     */
+    fun isChroma(header: String): Boolean = "distilled_guidance_layer." in header
+
+    internal fun chromaProblem(header: String): String? =
+        if (!isChroma(header)) null else "this looks like a Chroma checkpoint, which Nightmare cannot run yet"
 
     /**
      * ⭐ Why the ORIGINAL Qwen-Image layout (and Qwen-Image-Edit, 2509, 2512) cannot import, or null: per-stream
@@ -1424,6 +1437,7 @@ object CustomModels {
         is ImportKind.GgmlUpscaler -> "an ESRGAN upscaler"
         is ImportKind.OtherUpscaler -> "an upscaler the engine cannot read"
         is ImportKind.NeedsConverting -> "${kind.what}, which needs converting first"
+        is ImportKind.Chroma -> "a Chroma checkpoint, which the app cannot run"
         is ImportKind.Unknown -> "a file of an unknown kind"
     }
 
@@ -1443,6 +1457,8 @@ object CustomModels {
         object OtherUpscaler : ImportKind
         /** A checkpoint of a family that needs converting first; [what] names it. */
         data class NeedsConverting(val what: String) : ImportKind
+        /** ⭐ A Chroma checkpoint ([isChroma]): refused at once, GitHub #201. */
+        object Chroma : ImportKind
         object Unknown : ImportKind
     }
 
@@ -1498,6 +1514,7 @@ object CustomModels {
         LORA_KEYS.firstOrNull { it in json }?.let { return ImportKind.Lora }
         wrong.firstOrNull { it.first in json }?.let { return ImportKind.NeedsConverting(it.second) }
         if (EMBEDDING_KEYS.any { "\"$it\"" in json } && json.length < 4096) return ImportKind.Embedding
+        if (isChroma(json)) return ImportKind.Chroma
         return ImportKind.Checkpoint(ditFamilyOf(json))
     }
 
@@ -1537,6 +1554,43 @@ object CustomModels {
         val head = open().use { it.readUpTo(GGUF_HEAD_BYTES) }
         val t = GgufHeader.parse(head)
         return DitHead(t.json, true, t.types)
+    }
+
+    /**
+     * ⭐⭐ An imported DiT `.safetensors` brought up to what today's import writes ([Fp8Widen]), once, before a launch.
+     * Returns how many tensors it converted; 0 when the file was already current (a header read, nothing more).
+     *
+     * ⚠ Why (Saved #9318, 1.6.409): every fp8 Krea 2 imported on v79+ before 1.6.415 kept its text fusion's layerwise
+     * weights in fp8 and aborted at its first segment. Importing again would mean downloading 12.8 GB again; this rewrites
+     * the copy already on the phone (S25: a 1.1 GB file in 3.0 s, so ~35 s for 12.8 GB). ⚠ Needs its size free while it runs (`.part`, then a
+     * rename); without it the launch fails with a message saying how much.
+     */
+    fun refreshFp8(dir: File): Int {
+        if (!File(dir, ModelSpec.BRING_YOUR_OWN).isFile) return 0
+        val f = File(dir, ModelSpec.DIT_WEIGHTS)
+        if (!f.isFile) return 0
+        val json = runCatching { safetensorsHeader { f.inputStream() } }.getOrNull() ?: return 0
+        val grows = Fp8Widen.grows(json)
+        if (grows == 0L) return 0
+        val part = File(dir, f.name + ".part")
+        // ⚠ One a killed launch left behind would count against the space this one needs.
+        part.delete()
+        val need = f.length() + grows + (256L shl 20)
+        if (dir.usableSpace < need) throw IOException(
+            "this import was made by an older version and must be updated once before it runs, which needs " +
+                "%.1f GB free beside it (%.1f GB free now)".format(need / 1e9, dir.usableSpace / 1e9),
+        )
+        val t0 = System.nanoTime()
+        try {
+            val n = f.inputStream().buffered(BUFFER).use { input ->
+                part.outputStream().buffered(BUFFER).use { out -> Fp8Widen.copy(input, out) }
+            }
+            if (!part.renameTo(f)) throw IOException("could not move ${part.name} into place")
+            Log.i(TAG, "refreshed '${dir.name}': $n fp8 tensors converted in ${(System.nanoTime() - t0) / 1_000_000} ms")
+            return n
+        } finally {
+            part.delete()
+        }
     }
 
     /** ⚠ A DiT GGUF's table is 15–50 KB; 8 MB not being enough means it is not one. */
@@ -1613,6 +1667,7 @@ object CustomModels {
         // error — [ditFamilyOf] returning null means the file says nothing
         // either way, and the engine is the one that decides that properly.
         oldQwenProblem(json)?.let { throw IOException(it) }
+        chromaProblem(json)?.let { throw IOException(it) }
         val actual = ditFamilyOf(json)
         if (expect != null && actual != null && actual != expect) {
             throw java.io.IOException(

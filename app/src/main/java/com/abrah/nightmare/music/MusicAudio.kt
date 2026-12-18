@@ -77,6 +77,17 @@ object MusicAudio {
      */
     fun needsPlanner(r: Request): Boolean = r.planner && r.lyrics.trim().let { it.isNotEmpty() && it != INSTRUMENTAL }
 
+    /**
+     * ⚠ Pure: the planner's memory in tokens for [r] (`--max-seq`), reserved in full before it starts: 0.22 GB per 1024 for
+     * the 0.6B, so the engine's own 8192 took 1.8 GB whatever the song. It holds the prompt (a token is at least a byte,
+     * plus ~256 of template) and what follows it: up to 2048 tokens of plan, or 5 codes a second and 100 spare.
+     */
+    fun plannerSeq(r: Request): Int {
+        val prompt = r.caption.encodeToByteArray().size + r.lyrics.encodeToByteArray().size + 256
+        val need = prompt + maxOf(2048, r.seconds * 5 + 100)
+        return ((need + 1023) / 1024 * 1024).coerceIn(3072, 8192)
+    }
+
     /** ⭐ What an empty lyrics box means: an instrumental, the tag ACE-Step is trained on. */
     const val INSTRUMENTAL = "[Instrumental]"
 
@@ -95,6 +106,8 @@ object MusicAudio {
             if (r.key.isNotBlank()) add("keyscale" to str(r.key.trim()))
             if (r.language.isNotBlank()) add("vocal_language" to str(r.language.trim()))
             add("seed" to r.seed.toString())
+            // ⚠ The planner draws from its own seed: left out, `ace-lm` picks a random one and the same seed sang another song.
+            if (lmFile != null) add("lm_seed" to r.seed.toString())
             add("inference_steps" to r.steps.coerceIn(1, STEPS_MAX).toString())
             add("guidance_scale" to "1.0")
             add("shift" to String.format(Locale.ROOT, "%.1f", SHIFT))

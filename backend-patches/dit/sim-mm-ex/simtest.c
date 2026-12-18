@@ -107,8 +107,8 @@ static struct htp_tensor * as_f16(const float * v, int ne0, int ne1) {
 
 static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int mc, int nc, int n_lora, const int * R, const float * S,
                bool bias, bool f16_lora, int act, bool f16_out) {  // act: enum ggml_mul_mat_ex_act
-    const bool situ = act == 1, heads = act == 2 || act == 3, gelu = act >= 4;
-    const int P = situ ? 2 : 1, ND = N / P, HD = heads ? 128 : 0, unit = situ ? 64 : heads ? HD : 32;
+    const bool situ = act == 1, heads = act == 2 || act == 3, gelu = act == 4 || act == 5, swiglu = act == 6;
+    const int P = situ || swiglu ? 2 : 1, ND = N / P, HD = heads ? 128 : 0, unit = situ || swiglu ? 64 : heads ? HD : 32;
     float * W = calloc((size_t) K * N, 4);
     struct htp_tensor * w;
     if (wtype == HTP_TYPE_Q4_0) {
@@ -181,7 +181,16 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     struct htp_ops_context o;
     memset(&o, 0, sizeof(o));
     o.ctx = &ctx; o.op = HTP_OP_MUL_MAT_EX; o.n_threads = ctx.n_threads; o.n_threads_div = ctx.n_threads_div;
-    o.src[0] = w; o.src[1] = x; o.src[2] = b; o.dst = dst; o.op_params[0] = n_lora; o.op_params[4] = act; if (norm) { o.src[2] = norm; o.src[9] = theta; const float eps = 1e-6f; memcpy(&o.op_params[5], &eps, 4); }
+    struct htp_tensor * half[2] = { w, NULL };
+    if (swiglu) for (int s = 0; s < 2; s++) {  // dit/154: the columns' two halves as two weights, each in its own memory
+        half[s] = tens(wtype, K, ND, w->nb[0], w->nb[1], (size_t) ND * w->nb[1]);
+        memcpy((void *) (uintptr_t) half[s]->data, (const uint8_t *) (uintptr_t) w->data + (size_t) s * ND * w->nb[1], (size_t) ND * w->nb[1]);
+    }
+#ifdef CONTROL
+    if (swiglu) { struct htp_tensor * t = half[0]; half[0] = half[1]; half[1] = t; }  // the check must notice value and gate changed places
+#endif
+    o.src[0] = half[0]; o.src[1] = x; o.src[2] = b; o.dst = dst; o.op_params[0] = n_lora; o.op_params[4] = act; if (norm) { o.src[2] = norm; o.src[9] = theta; const float eps = 1e-6f; memcpy(&o.op_params[5], &eps, 4); }
+    if (swiglu) o.src[9] = half[1];
     float * wsv = calloc(N, 4);
     if (X_SCALE != 1.0f || WS) {
         memcpy(&o.op_params[6], &X_SCALE, 4);
@@ -255,6 +264,11 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
                 const float v = F[m * N + i], g = F[m * N + ND + i];
                 old[m * ND + i] = 4 * tanhf(g / 4) / (1 + expf(-g)) * 25 * tanhf(v / 25);
             }
+        } else if (swiglu) {
+            for (int m = 0; m < M; m++) for (int i = 0; i < ND; i++) {
+                const float v = F[m * N + i], g = F[m * N + ND + i];
+                old[m * ND + i] = v * g / (1 + expf(-g));
+            }
         } else if (act == 3) {  // the op itself, on [head_dim, heads, tokens]
             struct htp_tensor * q = calloc(1, sizeof(*q)), * e = tens(HTP_TYPE_F32, HD, M, 4, HD * 4, (size_t) N * M * 4);
             *q = *full; q->ne[0] = HD; q->ne[1] = N / HD; q->ne[2] = M; q->nb[1] = HD * 4; q->nb[2] = N * 4; q->nb[3] = N * M * 4;
@@ -297,7 +311,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
 #endif
         part[s] = ref + lo; l2 += lo * lo;
       }
-      const float ref = situ ? 4 * tanhf(part[1] / 4) / (1 + expf(-part[1])) * 25 * tanhf(part[0] / 25) : gelu ? GELU(part[0]) : part[0];
+      const float ref = situ ? 4 * tanhf(part[1] / 4) / (1 + expf(-part[1])) * 25 * tanhf(part[0] / 25) : swiglu ? part[0] * part[1] / (1 + expf(-part[1])) : gelu ? GELU(part[0]) : part[0];
       line[nd] = ref;
       if (!heads) {
           got[nd] = ((float *) (uintptr_t) dst->data)[m * ND + nd];
@@ -322,7 +336,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         const float od = (old[m * ND + nd] - line[nd]) * w; o2 += od * od; n_bits += old[m * ND + nd] != got[nd]; }
     }
     const float rel = sqrtf(e2 / r2);
-    const int bad = rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? 0.06f : I8 ? 0.012f : 0.004f)) || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0);
+    const int bad = rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? 0.012f : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0);
     printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ %s\n",
            wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : wtype == HTP_TYPE_F8_E4M3 ? "fp8" : "f16 ", I8 == 2 ? " int8 rotated" : I8 ? " int8" : "", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
            (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, bad ? "WRONG" : "ok");
@@ -378,7 +392,12 @@ int main(void) {
     // dit/139
     if (CASE == 31) { I8 = 1; bad += run(v, vs, HTP_TYPE_MXFP4, 256, 192, 70, 64, 64, 1, r1, s1, true, false, 0, false); }
     if (CASE == 32) { I8 = 2; bad += run(v, vs, HTP_TYPE_MXFP4, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 2, true); }
-    // dit/140 (33 to 36 are dit/154's)
+    // dit/154
+    if (CASE == 33) bad += run(v, vs, HTP_TYPE_MXFP4, 256, 256, 70, 64, 64, 0, r1, s1, false, false, 6, false);
+    if (CASE == 34) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 320, 37, 32, 128, 0, r1, s1, false, false, 6, false);
+    if (CASE == 35) { I8 = 1; bad += run(v, vs, HTP_TYPE_MXFP4, 256, 256, 70, 64, 64, 0, r1, s1, false, false, 6, false); }
+    if (CASE == 36) { I8 = 2; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
+    // dit/140
     if (CASE == 37) { I8 = 1; XROW = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, false, false, 0, false); }
     if (CASE == 38) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 4160, 64, 10, 64, 32, 0, r1, s1, false, false, 0, false); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");

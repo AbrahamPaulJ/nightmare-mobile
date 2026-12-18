@@ -263,9 +263,14 @@ data class ContextKey(
      * it once per launch, so a changed shift relaunches the backend, as a changed [memoryBudget] does.
      */
     val flowShift: String? = null,
+    /**
+     * ⭐ Image to image on MiniMax H3 Image ([H3ImageEdit.startsFrom]): the photo is only where the render STARTS, so this launch
+     * leaves `NM_DIT_NATIVE_EDIT` out. With it the backend reads the photo as a reference too, which holds the picture as it was.
+     */
+    val plainStart: Boolean = false,
 ) {
     override fun toString() = "$type/$model/${width}x$height" + (memoryBudget?.let { " (budget $it GiB)" } ?: "") +
-        (if (npu) " (NPU)" else "") + (flowShift?.let { " (shift $it)" } ?: "")
+        (if (npu) " (NPU)" else "") + (flowShift?.let { " (shift $it)" } ?: "") + (if (plainStart) " (image to image)" else "")
 }
 
 /**

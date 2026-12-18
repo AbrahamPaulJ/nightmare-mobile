@@ -2065,6 +2065,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 CustomModels.ImportKind.Lora -> modelError = text(R.string.import_is_lora)
                 CustomModels.ImportKind.Embedding -> modelError = text(R.string.import_is_embedding)
                 is CustomModels.ImportKind.NeedsConverting -> modelError = text(R.string.import_needs_converting, kind.what)
+                CustomModels.ImportKind.Chroma -> modelError = text(R.string.import_is_chroma)
                 CustomModels.ImportKind.Unknown -> modelError = text(R.string.import_unknown)
             }
         }
@@ -6627,7 +6628,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 node.params["width"]?.toIntOrNull() ?: spec.native.width,
                 node.params["height"]?.toIntOrNull() ?: spec.native.height,
             )
-            val best = ModelCatalog.ditFit(photoAspect, cur)
+            // ⭐ MiniMax H3 Image edits no smaller than [H3ImageEdit.MIN_PIXELS], so the sheet shows that size from the start.
+            val best = if (!H3ImageEdit.edits(node)) ModelCatalog.ditFit(photoAspect, cur) else
+                ModelCatalog.ditFit(photoAspect, H3ImageEdit.canvas(cur.width, cur.height)).let { H3ImageEdit.canvas(it.width, it.height) }
             out["width"] = best.width.toString()
             out["height"] = best.height.toString()
         } else if (spec != null) {

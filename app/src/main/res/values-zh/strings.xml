@@ -269,6 +269,7 @@
     <string name="run_dit_cpu_quant">此模型的权重为 %1$s，NPU 无法运行：它们在 CPU 上运行，慢十倍或更多。同一模型的 Q4_0 或 Q8_0 版本可在 NPU 上运行。</string>
     <string name="run_v69_npu_off">此芯片上的 NPU 路线已停止，因此设置中的“用 NPU 运行 Anima 和 MOSS（HexAnima 内核）”已关闭。下次运行改用 GPU 或 CPU。</string>
     <string name="run_ref_fit_warning">%1$s 使用参考图：%2$s 对这台手机可能太大，可能会失败。%3$s 可以。仍然尝试</string>
+    <string name="run_h3_edit_raised">MiniMax H3 Image 编辑这么小的图片会模糊：改用 %1$s 渲染，而不是 %2$s</string>
     <string name="feature_missing_convert">此转换没有 %1$s。请在 npuforge 中勾选 %1$s 后重新转换。</string>
     <string name="feature_missing_builtin">此模型的这份下载没有 %1$s。删除后重新下载即可获得包含它的版本。</string>
     <string name="ip_not_installed">此手机尚未安装 %1$s。</string>
@@ -597,6 +598,8 @@
     <string name="inspector_reference_hint">模型读取的图片区域。它不会被重绘，并保留自身形状，不会适配输出尺寸。</string>
     <string name="inspector_reference_denoise_warning">⚠ 当前降噪为 %1$s。连接参考图时，低于 1.0 会同时把图片作为起点和要求保留的参考，因此结果通常几乎不变。要进行编辑，请将降噪设为 1.0。</string>
     <string name="inspector_reference_cost_warning">⚠ 参考图会按输出尺寸编码，而不是自身尺寸，因此 %1$dx%2$d 每张图片约占 %3$d MB。在 12 GB 手机上，超过 512x512 尚未成功完成；若运行被终止，请降低分辨率。</string>
+    <string name="h3_edit_note">MiniMax H3 Image 的编辑会以约 240 万像素（1536x1536）或更大的尺寸绘制：更小的结果会模糊。8 Elite 上约 5 分钟，使用参考图时更久。</string>
+    <string name="h3_edit_no_room">MiniMax H3 Image 在这台手机上放不下这些图片。请减少参考图，或使用更小的参考图。</string>
     <string name="inspector_picture_too_small">此图片为 %1$dx%2$d，小于要求的 %3$dx%4$d，条带是填充，不是裁剪。直接放大只会使图片变模糊。</string>
     <string name="inspector_crop_locked">已锁定 · 解锁后可移动或缩放</string>
     <string name="inspector_crop_locked_out">已锁定 · 解锁后可移动或缩放 · 输出 %1$dx%2$d</string>
@@ -677,7 +680,7 @@
     <string name="models_family_flux3">约 6.2 GB。8 Gen 3 或更新芯片。Black Forest Labs 最新的图像模型：细节清晰，紧跟提示词，16 步。8 Elite 上 512x512 约 45 秒，1024x1024 约 2 分钟。仅文生图。采用 FLUX Kommunity License 许可。请使用 Wi-Fi。</string>
     <string name="models_family_flux1">约 10.8 GB。12 GB 及以上手机，8 Elite 或更新芯片。Black Forest Labs 的 FLUX.1 dev：512x512 约 4 分钟，1024x1024 约 6 分钟，20 步。文生图和局部重绘。FLUX.1 Fill dev 是 BFL 的局部重绘模型，在 dev 之外再需 6.8 GB：它能看到要填补的空洞，新内容与周围更协调（仅局部重绘）。仅限非商业用途。</string>
     <string name="models_family_fibo2">约 8.4 GB。8 Gen 3 或更新芯片，12 GB 内存。Bria 的 Fibo 2.0 Edit：连入一张图片并写下要修改的内容，4 步完成。图片其余部分保持不变，也能在牌子上写字。不连图片时也能直接用提示词生成图片：在 8 Elite 上 896x1600 约一分钟。Fibo 2.0 Dev 是基础模型，在 Edit 之外再占 4.9 GB：30 步，更慢但更贴合提示词（8 Elite 上 1024x1024 约 30 分钟）。RMBG 3.0 是基于 Edit 的背景移除模型，再占 4.9 GB：在流程中选“移除背景”，或在蒙版编辑器中点主体按钮（8 Elite 上 768x1024 约 3 分钟）。非商业许可（Bria）。请使用 Wi-Fi。</string>
-    <string name="models_family_h3image">约 15 GB（与 Krea 2 同装时 13 GB，共用其文本编码器）。需 12 GB 及以上内存、8 Gen 3 或更新。MiniMax 由 H3 视频模型做成的图片模型：6 步，无 CFG：8 Elite 上 1024x1024 约 1 分 45 秒（8 Gen 3 稍慢），擅长画面中的文字。仅文生图。许可不适用于欧盟、英国、韩国和美国。请使用 Wi-Fi。</string>
+    <string name="models_family_h3image">约 15 GB（与 Krea 2 同装时 13 GB，共用其文本编码器）。需 12 GB 及以上内存、8 Gen 3 或更新。MiniMax 由 H3 视频模型做成的图片模型：6 步，无 CFG：8 Elite 上 1024x1024 约 1 分 45 秒（8 Gen 3 稍慢），擅长画面中的文字。支持文生图、图片编辑（约 1536x1536 起）和图生图。许可不适用于欧盟、英国、韩国和美国。请使用 Wi-Fi。</string>
     <string name="models_family_other">每个约 3.5 GB，解包时约需 7.5 GB 可用空间。请使用 Wi-Fi。</string>
     <string name="models_import_checkpoint">导入检查点</string>
     <string name="models_import_dit_body">一个 .safetensors 或 .gguf 检查点，可来自 CivitAI 或 Hugging Face，直接使用，无需转换。Klein 4B 和 Z-Image 会借用文本编码器和 VAE（最多需下载 2.6 GB；已有该模型则无需下载）。Klein 9B 和 Krea 2 会获取自己的副本（分别为 4.8 GB 和 2.6 GB）。大于手机约一半内存的文件在渲染时很可能被 Android 关闭。</string>
@@ -791,6 +794,7 @@
     <string name="hint_drag_frame">在图片上拖动边框</string>
     <string name="hint_drag_reference">在参考图上拖动区域</string>
     <string name="hint_reference_edge">发送参考图时的最长边，保留自身宽高比。这不会改变内存占用，无论发送多大，参考图都会按输出尺寸编码，只会改变模型读取的细节量</string>
+    <string name="hint_reference_short_edge">模型读取参考图时的最短边，保留自身宽高比。越大，模型看到的细节越多，但耗时更长，占用内存更多</string>
     <string name="hint_pad">边框超出照片时的填充内容</string>
     <string name="hint_allow_pad">缩小到照片之外，并用“填充”选项补全其余区域，外扩 LoRA 使用绿色</string>
     <string name="hint_paint_redo">绘制要重做的区域</string>
@@ -829,7 +833,7 @@
     <string name="flow_swap_i2i_name">图生图：LoRA、ControlNet、IP-Adapter</string>
     <string name="flow_swap_i2i_about">用 Swap 模型重新演绎照片，并支持相同的三项功能。除非提供其他图片，否则 ControlNet 会读取照片本身。</string>
     <string name="flow_flux_edit_name">图像编辑</string>
-    <string name="flow_flux_edit_about">适用于配备 8 Gen 3 或更新芯片（8 Gen 3 上为 alpha）的 FLUX.2 Klein、FLUX.3 Klein、Qwen Image 2.1 或 Fibo 2.0 Edit。输入照片和提示词：整张图片会根据提示词重新渲染，而不是轻微调整。可将第二张图片连接到 reference 端口，并在提示词中称它们为 image 1 和 image 2。</string>
+    <string name="flow_flux_edit_about">适用于配备 8 Gen 3 或更新芯片（8 Gen 3 上为 alpha）的 FLUX.2 Klein、FLUX.3 Klein、Qwen Image 2.1、Fibo 2.0 Edit 或 MiniMax H3 Image。输入照片和提示词：整张图片会根据提示词重新渲染，而不是轻微调整。可将第二张图片连接到 reference 端口，并在提示词中称它们为 image 1 和 image 2。</string>
     <string name="flow_remove_bg_name">移除背景</string>
     <string name="flow_remove_bg_about">把照片的背景变为透明，保存为 PNG。头发和柔和的边缘依然柔和。Bria 的 RMBG 3.0，需要 8 Gen 3 或更新芯片。</string>
     <string name="flow_t2v_name">文生视频</string>
@@ -1205,6 +1209,7 @@
     <string name="draw_choose_color">选择颜色</string>
     <string name="draw_use_color">使用</string>
     <string name="controlnet_build_8gen1">8 Gen 1 专用版</string>
+    <string name="controlnet_build_8sgen4">8s Gen 4 专用版</string>
     <string name="controlnet_build_older">旧芯片版</string>
     <string name="draw_clear_drawing">清除绘制</string>
     <string name="mb_local_dream">Local Dream</string>
@@ -1338,6 +1343,7 @@
     <string name="import_is_lora">这个文件是 LoRA，不是模型。请在采样器的 LoRA 中添加，或在设置的 LoRA 中添加。</string>
     <string name="import_is_embedding">这个文件是嵌入（embedding），不是模型。请在设置的嵌入中添加。</string>
     <string name="import_needs_converting">这看起来是%1$s。这类模型需要先为 NPU 转换（npuforge），再导入生成的 zip。</string>
+    <string name="import_is_chroma">这看起来是 Chroma 检查点，Nightmare 目前还无法运行。</string>
     <string name="import_unknown">无法识别这个文件。应用可以导入转换好的 zip、.safetensors 或 .gguf 检查点，或放大模型（.pth、.safetensors 或 .bin）。</string>
     <string name="models_section_anima_dit">在 DiT 引擎上：CivitAI 上的任意 Anima 文件</string>
     <string name="models_section_anima_qnn">为 NPU 转换（zip）</string>
