@@ -43,36 +43,11 @@ index 111845a..964edb6 100644
      }
      for (int i = 0; i < n_lora; i++) {
 diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
-index 8482cd6..5daa2d7 100644
+index 8482cd6..89de1f9 100644
 --- a/src/ggml-hexagon/htp/hmx-mm-ex.h
 +++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
-@@ -361,6 +361,7 @@ typedef struct {
-     uint32_t                  dst_stride;
-     uint32_t                  n_rows;
-     uint32_t                  n_col_tiles;  // of one half
-+    bool                      gelu;         // dit/129: one part, GELU of it
- } mm_ex_situ_state_t;
- 
- static void mm_ex_situ_worker(unsigned int n, unsigned int i, void * data) {
-@@ -371,14 +372,14 @@ static void mm_ex_situ_worker(unsigned int n, unsigned int i, void * data) {
-     const uint32_t last    = (uint32_t) ((uint64_t) n_pairs * (i + 1) / n);
-     htp_trace_event_start(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
-     for (uint32_t p = first; p < last; ++p) {
--        const __fp16 * row  = st->tiles + (size_t) (p / 16) * 2 * st->n_col_tiles * HTP_MM_HMX_TILE_N_ELMS;
-+        const __fp16 * row  = st->tiles + (size_t) (p / 16) * (st->gelu ? 1 : 2) * st->n_col_tiles * HTP_MM_HMX_TILE_N_ELMS;
-         const uint32_t v    = p % 16;
-         float *        out0 = st->dst + (size_t) (2 * p) * st->dst_stride;
-         float *        out1 = 2 * p + 1 < st->n_rows ? out0 + st->dst_stride : NULL;
-         for (uint32_t c = 0; c < st->n_col_tiles; ++c) {
-             const HVX_Vector * val  = (const HVX_Vector *) (row + (size_t) c * HTP_MM_HMX_TILE_N_ELMS);
-             const HVX_Vector * gate = (const HVX_Vector *) (row + (size_t) (st->n_col_tiles + c) * HTP_MM_HMX_TILE_N_ELMS);
--            const HVX_VectorPair r  = mm_ex_situ_64hf(val[v], gate[v]);
-+            const HVX_VectorPair r  = st->gelu ? mm_ex_gelu_64hf(val[v]) : mm_ex_situ_64hf(val[v], gate[v]);
-             hvx_vmemu(out0 + c * 32) = Q6_V_lo_W(r);
-             if (out1) {
-                 hvx_vmemu(out1 + c * 32) = Q6_V_hi_W(r);
-@@ -388,6 +389,44 @@ static void mm_ex_situ_worker(unsigned int n, unsigned int i, void * data) {
-     htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
+@@ -354,6 +354,44 @@ static inline HVX_VectorPair mm_ex_situ_64hf(HVX_Vector v, HVX_Vector g) {
+                             hvx_vec_mul_f32_f32(Q6_Vsf_equals_Vqf32(Q6_V_lo_W(p)), q));
  }
  
 +// --- dit/129: GELU (the tanh form) on the output tiles ---
@@ -113,9 +88,34 @@ index 8482cd6..5daa2d7 100644
 +                            hvx_vec_mul_f32_f32(Q6_Vsf_equals_Vqf32(Q6_V_lo_W(p)), q));
 +}
 +
- // --- dit/122: an attention projection's output, written as heads ---
- //
- // The plain op wrote q, k and v as f32 [N x tokens] rows; QKNORM_ROPE then read q and k back and wrote [head][token], and a
+ typedef struct {
+     struct htp_thread_trace * traces;
+     const __fp16 *            tiles;        // [row tiles][value tiles, then gate tiles]
+@@ -361,6 +399,7 @@ typedef struct {
+     uint32_t                  dst_stride;
+     uint32_t                  n_rows;
+     uint32_t                  n_col_tiles;  // of one half
++    bool                      gelu;         // dit/129: one part, GELU of it
+ } mm_ex_situ_state_t;
+ 
+ static void mm_ex_situ_worker(unsigned int n, unsigned int i, void * data) {
+@@ -371,14 +410,14 @@ static void mm_ex_situ_worker(unsigned int n, unsigned int i, void * data) {
+     const uint32_t last    = (uint32_t) ((uint64_t) n_pairs * (i + 1) / n);
+     htp_trace_event_start(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
+     for (uint32_t p = first; p < last; ++p) {
+-        const __fp16 * row  = st->tiles + (size_t) (p / 16) * 2 * st->n_col_tiles * HTP_MM_HMX_TILE_N_ELMS;
++        const __fp16 * row  = st->tiles + (size_t) (p / 16) * (st->gelu ? 1 : 2) * st->n_col_tiles * HTP_MM_HMX_TILE_N_ELMS;
+         const uint32_t v    = p % 16;
+         float *        out0 = st->dst + (size_t) (2 * p) * st->dst_stride;
+         float *        out1 = 2 * p + 1 < st->n_rows ? out0 + st->dst_stride : NULL;
+         for (uint32_t c = 0; c < st->n_col_tiles; ++c) {
+             const HVX_Vector * val  = (const HVX_Vector *) (row + (size_t) c * HTP_MM_HMX_TILE_N_ELMS);
+             const HVX_Vector * gate = (const HVX_Vector *) (row + (size_t) (st->n_col_tiles + c) * HTP_MM_HMX_TILE_N_ELMS);
+-            const HVX_VectorPair r  = mm_ex_situ_64hf(val[v], gate[v]);
++            const HVX_VectorPair r  = st->gelu ? mm_ex_gelu_64hf(val[v]) : mm_ex_situ_64hf(val[v], gate[v]);
+             hvx_vmemu(out0 + c * 32) = Q6_V_lo_W(r);
+             if (out1) {
+                 hvx_vmemu(out1 + c * 32) = Q6_V_hi_W(r);
 @@ -562,7 +601,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
      const size_t   nc_part   = nc / n_parts;
  
