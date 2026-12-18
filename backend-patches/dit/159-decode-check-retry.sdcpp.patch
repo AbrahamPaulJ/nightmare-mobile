@@ -45,7 +45,7 @@ index 0000000..b7eb7f6
 +
 +#endif
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
-index 3fff672..9fde2ae 100644
+index 3fff672..0e99ca0 100644
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
 @@ -1,4 +1,5 @@
@@ -54,7 +54,7 @@ index 3fff672..9fde2ae 100644
  
  #include <algorithm>
  #include <cinttypes>
-@@ -2823,6 +2824,33 @@ sd::Tensor<float> StableDiffusionGGML::decode_first_stage(const sd::Tensor<float
+@@ -2823,6 +2824,39 @@ sd::Tensor<float> StableDiffusionGGML::decode_first_stage(const sd::Tensor<float
             sd::backend_fit::prepare_vae_decode_retry_tiling(vae_tiling_params, prefer_temporal_tiling)) {
          decoded = first_stage_model->decode(n_threads, latents, vae_tiling_params, decode_video, circular_x, circular_y);
      }
@@ -74,11 +74,17 @@ index 3fff672..9fde2ae 100644
 +        }
 +        const size_t bad = nm_static_cells(decoded.data(), W, H, planes);
 +        if (bad >= NM_STATIC_CELLS) {
-+            LOG_WARN("decode check: static in %zu cells of %dx%d, decoding once more", bad, (int)W, (int)H);
-+            auto again = first_stage_model->decode(n_threads, latents, vae_tiling_params, decode_video, circular_x, circular_y);
-+            if (!again.empty()) {
++            // once only, and one line when it is decided. A picture that is meant to be static decodes to the same values again: kept, quietly.
++            const char* family = model_version_to_str[version];
++            auto again         = first_stage_model->decode(n_threads, latents, vae_tiling_params, decode_video, circular_x, circular_y);
++            if (again.empty() || again.shape() != decoded.shape()) {
++                LOG_WARN("decode check: %s %dx%d: static in %zu cells, the second pass failed, first pass kept", family, (int)W, (int)H, bad);
++            } else if (memcmp(again.data(), decoded.data(), (size_t)decoded.numel() * sizeof(float)) == 0) {
++                LOG_INFO("decode check: %s %dx%d: looks like static in %zu cells, but both passes agree, first pass kept", family, (int)W, (int)H, bad);
++            } else {
 +                const size_t left = nm_static_cells(again.data(), W, H, planes);
-+                LOG_WARN("decode check: the second decode has static in %zu cells%s", left, left < NM_STATIC_CELLS ? ", used" : "");
++                LOG_WARN("decode check: %s %dx%d: static in %zu cells, %zu in the second pass, %s pass kept", family, (int)W, (int)H, bad, left,
++                         left < bad ? "second" : "first");
 +                if (left < bad) {
 +                    decoded = std::move(again);
 +                }
