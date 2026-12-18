@@ -1,0 +1,301 @@
+diff --git a/src/conditioning/nm_cond_cache.hpp b/src/conditioning/nm_cond_cache.hpp
+new file mode 100644
+index 0000000..4af02ea
+--- /dev/null
++++ b/src/conditioning/nm_cond_cache.hpp
+@@ -0,0 +1,161 @@
++// nightmare dit/119: the text encoder's output kept for a repeated prompt.
++//
++// A render whose prompt, encoder settings and encoder LoRAs match an earlier render of the same
++// context reuses that render's condition instead of loading and running the encoder again (MOSS-Image:
++// 4.7 s a render on the S25, ~3.2 s of it staging Qwen3.5). The cache lives on the context, so a new
++// model (a new context) starts empty. Least recently used entries go first; the total is capped.
++//
++// NM_TE_CACHE=0 turns it off (the A/B switch); NM_TE_CACHE_MB sets the byte cap (default 64 MiB).
++#pragma once
++
++#include <cstddef>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <list>
++#include <string>
++#include <utility>
++#include <vector>
++
++namespace nm {
++
++struct CondCacheConfig {
++    bool enabled       = true;
++    size_t max_bytes   = 64u * 1024u * 1024u;
++    size_t max_entries = 8;
++
++    static CondCacheConfig from_env() {
++        CondCacheConfig c;
++        const char* on = std::getenv("NM_TE_CACHE");
++        if (on != nullptr && on[0] == '0' && on[1] == '\0') {
++            c.enabled = false;
++        }
++        const char* mb = std::getenv("NM_TE_CACHE_MB");
++        if (mb != nullptr && *mb) {
++            long v = std::strtol(mb, nullptr, 10);
++            if (v <= 0) {
++                c.enabled = false;
++            } else {
++                c.max_bytes = static_cast<size_t>(v) * 1024u * 1024u;
++            }
++        }
++        return c;
++    }
++};
++
++// Cond: any copyable value. The key is compared in full (no hash-only match).
++template <class Cond>
++class CondCache {
++public:
++    enum class Result { HIT,
++                        MISS,
++                        BYPASS };
++
++    // compute(): runs the encoder. bytes_of(const Cond&): its size, for the cap.
++    template <class Compute, class BytesOf>
++    Cond get_or_compute(const CondCacheConfig& cfg,
++                        const std::string& key,
++                        bool cacheable,
++                        Compute&& compute,
++                        BytesOf&& bytes_of,
++                        Result* result = nullptr) {
++        if (!cfg.enabled || !cacheable) {
++            if (!cfg.enabled) {
++                clear();
++            }
++            if (result) *result = Result::BYPASS;
++            return compute();
++        }
++        for (auto it = lru_.begin(); it != lru_.end(); ++it) {
++            if (it->key == key) {
++                lru_.splice(lru_.begin(), lru_, it);
++                hits_++;
++                if (result) *result = Result::HIT;
++                return lru_.front().cond;
++            }
++        }
++        Cond cond   = compute();
++        misses_++;
++        if (result) *result = Result::MISS;
++        size_t size = bytes_of(cond) + key.size();
++        if (size <= cfg.max_bytes && cfg.max_entries > 0) {
++            lru_.push_front(Entry{key, cond, size});
++            bytes_ += size;
++            while (!lru_.empty() && (bytes_ > cfg.max_bytes || lru_.size() > cfg.max_entries)) {
++                bytes_ -= lru_.back().bytes;
++                lru_.pop_back();
++            }
++        }
++        return cond;
++    }
++
++    void clear() {
++        lru_.clear();
++        bytes_ = 0;
++    }
++    size_t entries() const { return lru_.size(); }
++    size_t bytes() const { return bytes_; }
++    uint64_t hits() const { return hits_; }
++    uint64_t misses() const { return misses_; }
++
++private:
++    struct Entry {
++        std::string key;
++        Cond cond;
++        size_t bytes;
++    };
++    std::list<Entry> lru_;  // front = most recently used
++    size_t bytes_    = 0;
++    uint64_t hits_   = 0;
++    uint64_t misses_ = 0;
++};
++
++// Appends one length-prefixed field, so "ab"+"c" and "a"+"bc" never make the same key.
++inline void cond_key_add(std::string& key, const std::string& field) {
++    key += std::to_string(field.size());
++    key += ':';
++    key += field;
++    key += '|';
++}
++
++inline std::string cond_key_float(float v) {
++    char buf[48];
++    std::snprintf(buf, sizeof(buf), "%a", static_cast<double>(v));  // exact: 0.8 and 0.80001 differ
++    return buf;
++}
++
++// One LoRA that reaches the encoder: its file (path plus the loader's id and revision where known), strength,
++// expert and tensor filter.
++struct CondKeyLora {
++    std::string file;
++    float multiplier = 1.0f;
++    bool high_noise  = false;
++    std::string filter;
++};
++
++// Everything the encoder's output depends on that can change between renders of one context: the model version,
++// the text, the encoder settings, the size (SDXL's size conditioning) and the LoRAs that reach the encoder. The model
++// files are fixed for a context's life, and the cache dies with it.
++inline std::string cond_key(int version,
++                            const std::string& text,
++                            int clip_skip,
++                            int width,
++                            int height,
++                            bool zero_out_masked,
++                            const std::vector<CondKeyLora>& te_loras) {
++    std::string key = "nmte1|";
++    cond_key_add(key, std::to_string(version));
++    cond_key_add(key, text);
++    cond_key_add(key, std::to_string(clip_skip));
++    cond_key_add(key, std::to_string(width) + "x" + std::to_string(height));
++    cond_key_add(key, zero_out_masked ? "z1" : "z0");
++    cond_key_add(key, std::to_string(te_loras.size()));
++    for (const auto& l : te_loras) {
++        cond_key_add(key, l.file);
++        cond_key_add(key, cond_key_float(l.multiplier) + (l.high_noise ? "h" : "l"));
++        cond_key_add(key, l.filter);
++    }
++    return key;
++}
++
++}  // namespace nm
+diff --git a/src/pipeline/diffusion_engine.h b/src/pipeline/diffusion_engine.h
+index 15175e1..89fbda9 100644
+--- a/src/pipeline/diffusion_engine.h
++++ b/src/pipeline/diffusion_engine.h
+@@ -69,6 +69,7 @@ public:
+     sd::Tensor<float> ip_adapter_uncond_tokens;
+     float ip_adapter_strength = 1.0f;
+     std::vector<std::shared_ptr<GenerationExtension>> generation_extensions;
++    std::shared_ptr<void> nm_te_cache;  // nightmare dit/119: nm::CondCache<SDCondition>, made on first use (image.cpp)
+     struct RuntimeLora {
+         ModelManager::LoraSpec spec;
+         SDBackendModule module;
+diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
+index 4e771f9..85b18b7 100644
+--- a/src/pipeline/image.cpp
++++ b/src/pipeline/image.cpp
+@@ -7,6 +7,9 @@
+ 
+ #include "core/rng.hpp"
+ #include "core/rng_mt19937.hpp"
++#include "conditioning/conditioner.hpp"
++#include "conditioning/nm_cond_cache.hpp"
++#include "extensions/generation_extension.h"
+ #include "diffusion_engine.h"
+ #include "moss_extern.hpp"
+ #include "model/vae/vae.hpp"
+@@ -461,6 +464,77 @@ namespace sd::pipeline {
+         return latents;
+     }
+ 
++    // nightmare dit/119: the encoder's output reused for a repeated prompt (conditioning/nm_cond_cache.hpp).
++    static size_t nm_condition_bytes(const SDCondition& c) {
++        size_t n    = 0;
++        auto tensor = [&](const auto& t) {
++            if (!t.empty()) n += static_cast<size_t>(t.numel()) * sizeof(*t.data());
++        };
++        tensor(c.c_crossattn);
++        tensor(c.c_vector);
++        tensor(c.c_concat);
++        tensor(c.c_t5_ids);
++        tensor(c.c_t5_weights);
++        tensor(c.c_input_ids);
++        tensor(c.c_position_ids);
++        tensor(c.c_token_types);
++        tensor(c.c_vinput_mask);
++        for (const auto& e : c.c_image_embeds) tensor(e.second);
++        for (const auto& t : c.c_ref_images) tensor(t);
++        for (const auto& t : c.c_ref_audios) tensor(t);
++        for (const auto& t : c.extra_c_crossattns) tensor(t);
++        n += c.c_reference_blocks.size() * sizeof(c.c_reference_blocks[0]);
++        return n;
++    }
++
++    // The LoRAs that reach the encoder (the key's other fields: nm::cond_key).
++    static std::vector<nm::CondKeyLora> nm_encoder_loras(StableDiffusionGGML* sd, const sd_img_gen_params_t* p) {
++        std::vector<nm::CondKeyLora> loras;
++        if (sd->apply_lora_immediately) {
++            // Merged into the weights: every LoRA of the request may touch the encoder.
++            for (uint32_t i = 0; i < p->lora_count; i++) {
++                loras.push_back({std::string("L") + SAFE_STR(p->loras[i].path), p->loras[i].multiplier,
++                                 p->loras[i].is_high_noise, ""});
++            }
++        } else {
++            for (const auto& l : sd->runtime_lora_models) {
++                if (l.module != SDBackendModule::TE) continue;
++                loras.push_back({"R" + l.spec.path + "#" + std::to_string(l.spec.file_id) + "/" +
++                                     std::to_string(l.spec.file_revision),
++                                 l.spec.multiplier, l.spec.is_high_noise, l.spec.tensor_name_prefix_filter});
++            }
++        }
++        return loras;
++    }
++
++    static SDCondition nm_learned_condition(StableDiffusionGGML* sd,
++                                            const sd_img_gen_params_t* p,
++                                            const ConditionerParams& cp) {
++        const nm::CondCacheConfig cfg = nm::CondCacheConfig::from_env();
++        // Pictures handed to the encoder (an edit's VLM, H3's references) and conditioning extensions are not keyed:
++        // those renders encode every time.
++        bool cacheable = (cp.ref_images == nullptr || cp.ref_images->empty()) &&
++                         (cp.minimax_h3_references == nullptr || cp.minimax_h3_references->empty());
++        for (const auto& extension : sd->generation_extensions) {
++            if (extension && extension->is_enabled()) cacheable = false;
++        }
++        if (!sd->nm_te_cache) sd->nm_te_cache = std::make_shared<nm::CondCache<SDCondition>>();
++        auto cache  = std::static_pointer_cast<nm::CondCache<SDCondition>>(sd->nm_te_cache);
++        auto result = nm::CondCache<SDCondition>::Result::BYPASS;
++        SDCondition cond = cache->get_or_compute(
++            cfg, cacheable ? nm::cond_key(static_cast<int>(sd->version), cp.text, cp.clip_skip, cp.width, cp.height,
++                                         cp.zero_out_masked, nm_encoder_loras(sd, p))
++                      : std::string(), cacheable,
++            [&]() { return sd->cond_stage_model->get_learned_condition(sd->n_threads, cp); },
++            nm_condition_bytes, &result);
++        LOG_INFO("te cache: %s (%zu entries, %.1f MB)",
++                 result == nm::CondCache<SDCondition>::Result::HIT    ? "hit, encoder skipped"
++                 : result == nm::CondCache<SDCondition>::Result::MISS ? "miss"
++                                                                      : (cfg.enabled ? "not cacheable" : "off"),
++                 cache->entries(), cache->bytes() / (1024.0 * 1024.0));
++        return cond;
++    }
++
+     static std::optional<ImageGenerationEmbeds> prepare_image_generation_embeds(StableDiffusionGGML* sd,
+                                                                                 const sd_img_gen_params_t* sd_img_gen_params,
+                                                                                 GenerationRequest* request,
+@@ -487,8 +561,7 @@ namespace sd::pipeline {
+         sd->compute_ip_adapter_tokens(sd_img_gen_params->ip_adapter_image, sd_img_gen_params->ip_adapter_strength);
+         int64_t prepare_start_ms         = ggml_time_ms();
+         condition_params.zero_out_masked = false;
+-        auto cond                        = sd->cond_stage_model->get_learned_condition(sd->n_threads,
+-                                                                                       condition_params);
++        auto cond                        = nm_learned_condition(sd, sd_img_gen_params, condition_params);
+         if (cond.c_concat.empty() && ref_image_params.pass_to_dit) {
+             cond.c_concat = latents->concat_latent;  // TODO: optimize
+         }
+@@ -522,8 +595,7 @@ namespace sd::pipeline {
+                     // Fibo 2.0 (upstream #2180): keep source latents in CFG, but omit source images from the text encoder.
+                     condition_params.ref_images = nullptr;
+                 }
+-                uncond                           = sd->cond_stage_model->get_learned_condition(sd->n_threads,
+-                                                                                               condition_params);
++                uncond                           = nm_learned_condition(sd, sd_img_gen_params, condition_params);
+             }
+             if (uncond.c_concat.empty() && ref_image_params.pass_to_dit) {
+                 uncond.c_concat = latents->concat_latent;  // TODO: optimize
+@@ -550,8 +622,7 @@ namespace sd::pipeline {
+                 if (use_ref_latent_img_cfg) {
+                     condition_params.ref_images = &empty_ref_images;
+                 }
+-                img_uncond = sd->cond_stage_model->get_learned_condition(sd->n_threads,
+-                                                                         condition_params);
++                img_uncond = nm_learned_condition(sd, sd_img_gen_params, condition_params);
+                 if (img_uncond.c_concat.empty() && ref_image_params.pass_to_dit) {
+                     img_uncond.c_concat = latents->img_uncond_concat_latent;  // TODO: optimize
+                 }

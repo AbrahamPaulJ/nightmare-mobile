@@ -1,0 +1,25 @@
+diff --git a/src/model/diffusion/moss_image.hpp b/src/model/diffusion/moss_image.hpp
+index 876e3ee..89f255a 100644
+--- a/src/model/diffusion/moss_image.hpp
++++ b/src/model/diffusion/moss_image.hpp
+@@ -175,6 +175,20 @@ namespace MOSSImage {
+             }
+             const int64_t d    = x->ne[0];
+             const int64_t half = d / 2;
++            // nightmare (dit/119): the split-half pairs read in place by the kernel (ggml_qknorm_rope_half), so the
++            // interleave copy below (a CONT of q and of k per block, ~8 ms a block at 1024^2 on the S25) is gone and
++            // the norm weight keeps its own order. Same output order as the permuted path. NM_MOSS_QKR_HALF=0 keeps
++            // the copy (the A/B control); a backend without the mode (OpenCL, the v85 skel) keeps it too.
++            static const bool half_off = [] {
++                const char* e = getenv("NM_MOSS_QKR_HALF");
++                return e != nullptr && atoi(e) == 0;
++            }();
++            if (!half_off) {
++                ggml_tensor* out = ggml_qknorm_rope_half(ctx->ggml_ctx, x, w, pe, eps);
++                if (ggml_backend_supports_op(ctx->backend, out)) {
++                    return out;
++                }
++            }
+             // x: [d, H, L, 1] -> [d/2, 2, H, L] -> [2, d/2, H, L]: new[2j] = x[j], new[2j+1] = x[j + d/2]
+             ggml_tensor* xi = ggml_view_4d(ctx->ggml_ctx, x, half, 2, x->ne[1], x->ne[2],
+                                            half * ggml_element_size(x), x->nb[1], x->nb[2], 0);
