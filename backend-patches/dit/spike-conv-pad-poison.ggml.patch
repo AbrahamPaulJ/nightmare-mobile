@@ -1,0 +1,17 @@
+diff --git a/src/ggml-hexagon/htp/conv2d-ops.c b/src/ggml-hexagon/htp/conv2d-ops.c
+index 7945db0..fc02808 100644
+--- a/src/ggml-hexagon/htp/conv2d-ops.c
++++ b/src/ggml-hexagon/htp/conv2d-ops.c
+@@ -1156,6 +1156,12 @@ int op_conv2d(struct htp_ops_context * octx) {
+     const uint32_t nx = (ow + kp->tile_w - 1) / kp->tile_w;
+     const uint32_t ny = (oh + kp->tile_h - 1) / kp->tile_h;
+     const uint32_t nblocks = nx * ny;
++    if (kp->ic != kp->ic_padded && nblocks > 1 && kp->n_tiles_per_block >= kp->n_tiles) {
++        // spike-conv-pad-poison (test only): NaN where an op before may have left one
++        const size_t n = (size_t) (kp->tile_w / HTP_CONV2D_TILE_W) * (kp->tile_h + kp->kh - 1) * kp->activation_k_tiles * HTP_MM_HMX_TILE_N_ELMS;
++        uint16_t * p = (uint16_t *) abuf[1];
++        for (size_t i = 0; i < n; ++i) { p[i] = 0x7e00; }
++    }
+     const float * bias = (kp->flags & HTP_CONV2D_BIAS)
+                        ? (const float *) octx->src[2]->data : NULL;
+     const float * residual = (kp->flags & (HTP_CONV2D_RESIDUAL |

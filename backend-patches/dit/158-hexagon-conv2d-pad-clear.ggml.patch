@@ -1,0 +1,19 @@
+diff --git a/src/ggml-hexagon/htp/conv2d-ops.c b/src/ggml-hexagon/htp/conv2d-ops.c
+index 7945db0..6ca7a00 100644
+--- a/src/ggml-hexagon/htp/conv2d-ops.c
++++ b/src/ggml-hexagon/htp/conv2d-ops.c
+@@ -1301,6 +1301,14 @@ int op_conv2d(struct htp_ops_context * octx) {
+                               first_tile.tile_w, first_tile.tile_h, weight_dma, kp);
+     htp_trace_event_stop(&octx->ctx->trace[0], HTP_TRACE_EVT_HVX_A_PREP, 0);
+ 
++    if (kp->ic != kp->ic_padded && nblocks > 1) {
++        // nightmare (dit/158): the padded channels of the SECOND activation buffer too. conv2d_prepare_activation clears them for the
++        // first block only; every odd block multiplied what an op before had left in VTCM by the zero weights, and 0 x NaN or Inf is
++        // NaN. The first block is the largest, so one clear does for all of them.
++        const size_t halo_h = first_tile.tile_h + kp->kh - 1;
++        memset(abuf[1], 0, (size_t) first_tile.x_tiles * halo_h * kp->activation_k_tiles * HTP_CONV2D_TILE_BYTES);
++    }
++
+     jobs[0] = conv2d_make_hmx_job(
+         cbuf[0], bbuf[0], abuf[0], scales, kp->n_tiles, &first_tile, kp);
+     hmx_queue_push(octx->ctx->hmx_queue,
