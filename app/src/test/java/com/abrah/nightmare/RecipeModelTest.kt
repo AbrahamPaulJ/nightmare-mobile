@@ -297,7 +297,8 @@ class RecipeModelTest {
         for (spec in ModelCatalog.builtIn) {
             SelectedModel.set(ctx, spec.id)
             val node = samplerOf(img2imgWorkflow())
-            val want = SdSampler.defaultDenoise(familyOfType(node.type)!!)
+            // ⭐ MiniMax H3 Image has both flows (GitHub #149): its full strength is Image edit's, so Image to image is softer.
+            val want = if (spec.family == Family.H3IMAGE) "0.65" else SdSampler.defaultDenoise(familyOfType(node.type)!!)
             assertEquals(
                 "image to image on ${spec.id} built denoise ${node.params["denoise"]}",
                 want,
@@ -354,6 +355,21 @@ class RecipeModelTest {
         val sdOffered = com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(sd) }.map { it.id }
         assertTrue("SD 1.5 lost image to image", "img2img" in sdOffered)
         assertTrue("SD 1.5 was offered the FLUX edit", "flux_edit" !in sdOffered)
+    }
+
+    /** ⭐ GitHub #149: MiniMax H3 Image is offered Image edit, at the size its edits need, AND Image to image, at its own. */
+    @Test
+    fun h3ImageIsOfferedBothPictureFlowsAtItsEditSize() {
+        val h3 = ModelCatalog.byId("minimax_h3_image")!!
+        val offered = com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(h3) }.map { it.id }
+        assertTrue("$offered", "flux_edit" in offered && "img2img" in offered)
+        SelectedModel.set(ctx, h3.id)
+        for ((flow, size) in listOf(com.abrah.nightmare.canvas.fluxEditWorkflow() to "1536x1536", img2imgWorkflow() to "1024x1024",
+            com.abrah.nightmare.canvas.defaultWorkflow() to "1024x1024")) {
+            val n = samplerOf(flow)
+            assertEquals(SdSampler.H3IMAGE.name, n.type)
+            assertEquals(size, "${n.params["width"]}x${n.params["height"]}")
+        }
     }
 
     /** ⭐ No picture model's Use offers the 14B text to video (the user, 2026-10-27); Flows and the 14B's Use still do. */

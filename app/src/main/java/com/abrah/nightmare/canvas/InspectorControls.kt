@@ -589,6 +589,9 @@ internal val FRAMES = com.abrah.nightmare.FRAMES_PICTURE_TYPES
 // image-to-image node was being handed a mask editor it has no use for.
 internal val PAINTS = com.abrah.nightmare.PAINTS_PICTURE_TYPES
 
+/** ⭐ A MiniMax H3 Image sampler: its edits have sizes of their own ([com.abrah.nightmare.H3ImageEdit]). */
+internal fun isH3ImageNode(node: com.abrah.nightmare.Node): Boolean = node.type == com.abrah.nightmare.SdSampler.H3IMAGE.name
+
 /**
  * ⭐ A reference wired runs MiniMax H3 Reference, its 2 GB turbo LoRA on every clip: say what that costs (measured on
  * the S25, seed 42, 1.6 s: 384² 457 s vs FastH3's 186, a 384x672 first frame 433 vs 310). ⚠ Outside
@@ -596,6 +599,15 @@ internal val PAINTS = com.abrah.nightmare.PAINTS_PICTURE_TYPES
  */
 @Composable
 internal fun H3ReferenceNote(node: com.abrah.nightmare.Node) {
+    // ⭐ …and a picture wired into MiniMax H3 Image: the size an edit needs, and what it takes ([com.abrah.nightmare.H3ImageEdit]).
+    if (com.abrah.nightmare.H3ImageEdit.edits(node)) {
+        Text(
+            stringResource(R.string.h3_edit_note),
+            style = NoteTextStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
     if (node.type != com.abrah.nightmare.npu.H3Node.name || node.inputs[com.abrah.nightmare.npu.H3Node.REFERENCE] == null) return
     Text(
         stringResource(R.string.h3_ref_slower),

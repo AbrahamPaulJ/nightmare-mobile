@@ -9,7 +9,7 @@ and let the model redraw it with more detail.
 
 !!! note "FLUX.2 and Qwen Image use Image edit instead"
     These two are edit models: give them a photo and they re-render it to follow an
-    instruction. That is its own flow. See [Image edit](image-edit.md).
+    instruction. That is its own flow. See [Image edit](image-edit.md). MiniMax H3 Image is in both.
 
 ## Steps
 
@@ -45,6 +45,9 @@ page** to start on a white page and draw.
 | 0.2 – 0.4 | Close to the photo: colours and details shift, the composition stays |
 | 0.5 – 0.7 | A real reinterpretation that keeps the layout (0.65 is the default) |
 | 0.8 – 1.0 | Mostly new; the photo only guides the overall shapes |
+
+A model with few steps moves in jumps: with 6 steps, 0.5 and 0.65 start at the same step and give the same picture. Move
+Denoise by about 0.2 to see a change, or raise the steps.
 
 ## Framing the photo
 

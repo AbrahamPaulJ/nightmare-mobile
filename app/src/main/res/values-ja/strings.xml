@@ -284,6 +284,7 @@
 <string name="run_dit_cpu_quant">このモデルの重みは %1$s で、NPU では実行できません。CPU で実行されるため、10 倍以上遅くなります。同じモデルの Q4_0 または Q8_0 版は NPU で実行できます。</string>
 <string name="run_v69_npu_off">このチップで NPU ルートが停止したため、設定の「Anima と MOSS を NPU で実行 (HexAnima カーネル)」をオフにしました。次回の実行では GPU または CPU を使用します。</string>
 <string name="run_ref_fit_warning">参照ありの %1$s：%2$s はこのスマートフォンには大きすぎる可能性があり、失敗するかもしれません。%3$s なら収まります。それでも実行します</string>
+<string name="run_h3_edit_raised">MiniMax H3 Image はこの小ささの編集ではぼやけます：%2$s ではなく %1$s でレンダリングします</string>
 <string name="feature_missing_convert">この変換には %1$s が含まれていません。npuforge で %1$s にチェックを入れて再変換してください。</string>
 <string name="feature_missing_builtin">ダウンロードしたこのモデルには %1$s が含まれていません。削除して再ダウンロードすると、それを含む版が取得できます。</string>
 <string name="ip_not_installed">%1$s はこのスマートフォンにまだインストールされていません。</string>
@@ -611,6 +612,8 @@
 <string name="inspector_reference_hint">モデルが読み取る、この画像の部分です。描き直されることはなく、独自の形を保ちます。出力サイズに合わせて変形されることはありません。</string>
 <string name="inspector_reference_denoise_warning">⚠ デノイズは %1$s です。参照が接続されている場合、1.0 未満ではあなたの画像が出発点として使われ、同時に「それを保つように」という参照としても使われます。そのため、結果はたいてい元のまま戻ってきます。編集するにはデノイズを 1.0 に設定してください。</string>
 <string name="inspector_reference_cost_warning">⚠ 参照は独自のサイズではなく出力サイズでエンコードされるため、%1$dx%2$d では画像1枚あたり約 %3$d MB かかります。512x512 を超えると 12 GB の端末では完了していません。実行が強制終了される場合は解像度を下げてください。</string>
+<string name="h3_edit_note">MiniMax H3 Image の編集は約 240 万画素（1536x1536）以上で描きます。それより小さいとぼやけます。8 Elite で約 5 分、参照があるとさらにかかります。</string>
+<string name="h3_edit_no_room">MiniMax H3 Image では、これらの画像がこのスマートフォンに収まりません。参照を減らすか、小さくしてください。</string>
 <string name="inspector_picture_too_small">この画像は %1$dx%2$d で、求められている %3$dx%4$d より小さいです。帯の部分は切り抜きではなく余白です。拡大しても柔らかくなるだけです。</string>
 <string name="inspector_crop_locked">固定中 · 移動やズームには固定を解除</string>
 <string name="inspector_crop_locked_out">固定中 · 移動やズームには固定を解除 · 出力 %1$dx%2$d</string>
@@ -691,7 +694,7 @@
 <string name="models_family_flux3">約 6.2 GB。8 Gen 3 以降。Black Forest Labs の最新の画像モデル：シャープな精細さと優れたプロンプト追従性、16ステップ。8 Elite で 512x512 約 45 秒、1024x1024 約 2 分。テキストから画像のみ。FLUX Kommunity License の下で提供されます。Wi-Fi をお使いください。</string>
 <string name="models_family_flux1">約 10.8 GB。RAM 12 GB 以上の端末、8 Elite 以降。Black Forest Labs の FLUX.1 dev：512x512 で約 4 分、1024x1024 で約 6 分、20ステップ。テキストから画像とインペイント。FLUX.1 Fill dev は BFL のインペイント専用モデルで、dev に加えて 6.8 GB：埋める穴を見て描くので、新しい部分が周囲になじみます（インペイントのみ）。非商用利用のみ。</string>
 <string name="models_family_fibo2">約 8.4 GB。8 Gen 3 以降、RAM 12 GB。Bria の Fibo 2.0 Edit：画像を接続して変更したい内容を伝えると、4ステップで編集します。画像の残りの部分は保持され、看板に文字を書きます。画像なしではテキストから画像モデルにもなります：8 Elite で 896x1600、約 1 分。Fibo 2.0 Dev はベースモデルで、Edit と併用すると 4.9 GB 増えます：30ステップで、より遅く、プロンプトにより忠実です（8 Elite で 1024x1024、約 30 分）。RMBG 3.0 は Edit をもとにした背景除去モデルで、さらに 4.9 GB：フローの「背景を削除」、またはマスクエディタの被写体ボタン（8 Elite で 768x1024、約 3 分）。非商用ライセンス（Bria）。Wi-Fi をお使いください。</string>
-<string name="models_family_h3image">約 15 GB（テキストエンコーダーを共有する Krea 2 と併用時は 13 GB）。RAM 12 GB 以上の端末、8 Gen 3 以降。MiniMax の H3 動画モデルから作られた画像モデル：6ステップ、CFG なし：8 Elite で 1024x1024、約 1 分 45 秒（8 Gen 3 ではもう少しかかります）。看板などの文字が得意です。テキストから画像のみ。欧州連合、英国、韓国、米国ではライセンスの対象外です。Wi-Fi をお使いください。</string>
+<string name="models_family_h3image">約 15 GB（テキストエンコーダーを共有する Krea 2 と併用時は 13 GB）。RAM 12 GB 以上の端末、8 Gen 3 以降。MiniMax の H3 動画モデルから作られた画像モデル：6ステップ、CFG なし：8 Elite で 1024x1024、約 1 分 45 秒（8 Gen 3 ではもう少しかかります）。看板などの文字が得意です。テキストから画像、画像編集（約 1536x1536 以上）、画像から画像に対応。欧州連合、英国、韓国、米国ではライセンスの対象外です。Wi-Fi をお使いください。</string>
 <string name="models_family_other">各約 3.5 GB、展開中は約 7.5 GB の空きが必要です。Wi-Fi をお使いください。</string>
 <string name="models_import_checkpoint">チェックポイントをインポート</string>
 <string name="models_import_dit_body">.safetensors または .gguf を1つ。CivitAI や Hugging Face のチェックポイントをそのまま使います。変換はしません。Klein 4B と Z-Image のものはテキストエンコーダと VAE を借ります（取得に最大 2.6 GB、そのモデルを持っていれば不要）。Klein 9B と Krea 2 のものは独自のコピーを取得します（4.8 GB と 2.6 GB）。端末の RAM の約半分より大きいファイルは、レンダリング中に Android に強制終了される可能性が高いです。</string>
@@ -805,6 +808,7 @@
 <string name="hint_drag_frame">画像上でフレームをドラッグしてください</string>
 <string name="hint_drag_reference">参照画像上で範囲をドラッグしてください</string>
 <string name="hint_reference_edge">参照画像を送る際の最長辺で、縦横比はそのままです。メモリ使用量は変わりません。参照画像は、送るサイズにかかわらず出力サイズでエンコードされます。変わるのは、モデルが読み取る細かさだけです</string>
+<string name="hint_reference_short_edge">モデルが参照画像を読み取るときの最短辺で、縦横比はそのままです。大きいほど細部まで読み取れますが、時間とメモリが多くかかります</string>
 <string name="hint_pad">写真からはみ出たフレーム部分を何で埋めるか</string>
 <string name="hint_allow_pad">写真の外までズームアウトし、残りをパッドの選択で埋めます。アウトペイント用 LoRA には緑が向いています</string>
 <string name="hint_paint_redo">やり直す範囲を塗ってください</string>
@@ -843,7 +847,7 @@
 <string name="flow_swap_i2i_name">画像から画像: LoRA、ControlNet、IP-Adapter</string>
 <string name="flow_swap_i2i_about">Swap モデルで写真を描き直します。同じ3つが使えます。ControlNet は、別の画像を与えない限り写真自体を読みます。</string>
 <string name="flow_flux_edit_name">画像編集</string>
-<string name="flow_flux_edit_about">FLUX.2 Klein、FLUX.3 Klein、Qwen Image 2.1、Fibo 2.0 Edit を 8 Gen 3 以降で使えます（8 Gen 3 ではアルファ版）。写真とプロンプトを与えると、少しずつ寄せるのではなく、画像全体をそれに沿って再レンダリングします。2枚目の画像を参照ポートに接続し、プロンプトの中で image 1、image 2 と呼んでください。</string>
+<string name="flow_flux_edit_about">FLUX.2 Klein、FLUX.3 Klein、Qwen Image 2.1、Fibo 2.0 Edit、MiniMax H3 Image を 8 Gen 3 以降で使えます（8 Gen 3 ではアルファ版）。写真とプロンプトを与えると、少しずつ寄せるのではなく、画像全体をそれに沿って再レンダリングします。2枚目の画像を参照ポートに接続し、プロンプトの中で image 1、image 2 と呼んでください。</string>
 <string name="flow_remove_bg_name">背景を削除</string>
 <string name="flow_remove_bg_about">写真の背景を透明にして PNG で保存します。髪や柔らかい輪郭はそのまま柔らかく残ります。Bria の RMBG 3.0、8 Gen 3 以降で使えます。</string>
 <string name="flow_t2v_name">テキストから動画</string>

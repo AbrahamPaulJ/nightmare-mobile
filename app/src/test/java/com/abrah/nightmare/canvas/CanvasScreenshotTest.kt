@@ -1466,7 +1466,7 @@ private fun swapType(inpaint: Boolean, sdxl: Boolean) = when {
 }
 
 /** [CanvasScreenshotTest]'s synthetic source, for the classes beside it. */
-private fun stripeSource(w: Int, h: Int): androidx.compose.ui.graphics.ImageBitmap {
+internal fun stripeSource(w: Int, h: Int): androidx.compose.ui.graphics.ImageBitmap {
     val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(bmp)
     val p = android.graphics.Paint()

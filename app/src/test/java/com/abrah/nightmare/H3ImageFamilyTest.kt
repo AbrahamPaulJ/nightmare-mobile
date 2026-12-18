@@ -43,7 +43,7 @@ class H3ImageFamilyTest {
     }
 
     @Test
-    fun textToImageOnlyAtItsOwnSchedule() {
+    fun itsSamplerIsNotAnInpaintOne() {
         assertFalse(SdSampler.H3IMAGE.inpaint)
         assertEquals(Family.H3IMAGE, SdSampler.H3IMAGE.family)
     }

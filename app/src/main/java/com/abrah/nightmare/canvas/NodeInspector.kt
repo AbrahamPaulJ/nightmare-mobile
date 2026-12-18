@@ -780,6 +780,7 @@ fun NodeInspector(
                         ctx,
                         node.params["width"]?.toIntOrNull() ?: 1024, node.params["height"]?.toIntOrNull() ?: 1024,
                         state.referencePorts(nodeId, types).count { node.inputs[it] != null },
+                        com.abrah.nightmare.ModelCatalog.byId(node.params["model"].orEmpty())?.family,
                     )
                 }
             },
@@ -1833,7 +1834,7 @@ internal fun NodeInspectorBody(
             // person choosing the resolution two lines above is the only one who
             // can avoid it, so the warning belongs here and not in a crash report.
             val refCost = framingOutSize(node, type)
-            if (refCost.first.toLong() * refCost.second > 512L * 512L) {
+            if (refCost.first.toLong() * refCost.second > 512L * 512L && !isH3ImageNode(node)) {
                 Text(
                     stringResource(
                         R.string.inspector_reference_cost_warning,
