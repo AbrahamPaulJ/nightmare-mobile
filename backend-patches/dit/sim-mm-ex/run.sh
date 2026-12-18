@@ -19,7 +19,7 @@ export -f one
 X=$((2 * N - $(grep -c "CASE == .*F8_E4M3" "$D/simtest.c") + F + 2 * Q))
 { for c in $(seq 1 "$N"); do echo "simtest v79 $c"; grep -q "CASE == $c).*F8_E4M3" "$D/simtest.c" || echo "simtest v75 $c"; done; for c in $(seq 1 "$F"); do echo "simfa v79 $c"; done
   for c in $(seq 1 "$Q"); do echo "simq v79 $c"; echo "simq v75 $c"; done
-  echo "simtest v79 2 control"; echo "simtest v79 6 control"; echo "simfa v79 1 control"; echo "simq v79 1 control"; } | xargs -P "$(nproc)" -L 1 bash -c 'one "$@"' _ | tee "$O/all.txt"
+  echo "simtest v79 2 control"; echo "simtest v79 6 control"; echo "simtest v79 33 control"; echo "simtest v79 35 control"; echo "simfa v79 1 control"; echo "simq v79 1 control"; } | xargs -P "$(nproc)" -L 1 bash -c 'one "$@"' _ | tee "$O/all.txt"
 P=$(grep -v control "$O/all.txt" | grep -c ' ok$' || true); C=$(grep control "$O/all.txt" | grep -c ' WRONG$' || true)
-echo "simulator: $P of $X cases ok, $C of 4 controls caught"
-[ "$P" = $X ] && [ "$C" = 4 ]
+echo "simulator: $P of $X cases ok, $C of 6 controls caught"
+[ "$P" = $X ] && [ "$C" = 6 ]

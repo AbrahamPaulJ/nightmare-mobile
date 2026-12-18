@@ -2,7 +2,7 @@
 name: dit-sim
 on:
   push:
-    branches: ["dit-12*"]
+    branches: ["dit-12*", "krea-stream"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-sim.yml"]
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
           cd local-dream
           git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
           G=$PWD/app/src/main/cpp/3rdparty/stable-diffusion.cpp/ggml
-          for p in $(grep '^backend-patches.*\.ggml\.patch$' ../nightmare/backend-patches/dit/series); do
+          for p in $(tr ' ' '\n' < ../nightmare/backend-patches/dit/series-120.txt | grep '\.ggml\.patch$'); do
             git -C "$G" apply "$GITHUB_WORKSPACE/nightmare/$p"
           done
           echo "GGML_TREE=$G" >> "$GITHUB_ENV"

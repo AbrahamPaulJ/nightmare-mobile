@@ -1,0 +1,35 @@
+diff --git a/src/model/diffusion/krea2.hpp b/src/model/diffusion/krea2.hpp
+index 63d3162..d573147 100644
+--- a/src/model/diffusion/krea2.hpp
++++ b/src/model/diffusion/krea2.hpp
+@@ -225,6 +225,30 @@ namespace Krea2 {
+                 const char* e = getenv("NM_KREA_SWIGLU");
+                 return e != nullptr && atoi(e) == 0;
+             }();
++            // nightmare (dit/154): the two products and the activation as one op, so the two f32 [mlp_dim x tokens] tensors (540 MB a
++            // block at 1024^2) stay in VTCM. The same arithmetic, the same picture. Without a LoRA on them only: with one,
++            // NM_KREA_FFN_FUSED=0 or no such kernel, the ops below.
++            static const bool fused_off = [] {
++                const char* e = getenv("NM_KREA_FFN_FUSED");
++                return e != nullptr && atoi(e) == 0;
++            }();
++            if (!split && !fused_off && ctx->backend != nullptr && x->ne[2] == 1 && x->ne[3] == 1) {
++                ggml_tensor *gate_w = nullptr, *up_w = nullptr;
++                auto plain = [&](ggml_tensor** w) {
++                    return [w](ggml_tensor* weight, int n_lora, ggml_tensor**, ggml_tensor**, const float*) -> ggml_tensor* {
++                        *w = n_lora == 0 ? weight : nullptr;
++                        return nullptr;
++                    };
++                };
++                gate->forward_fused(ctx, x, plain(&gate_w));
++                up->forward_fused(ctx, x, plain(&up_w));
++                if (gate_w != nullptr && up_w != nullptr && gate_w->type == up_w->type) {
++                    ggml_tensor* hidden = ggml_mul_mat_ex_swiglu(ctx->ggml_ctx, gate_w, up_w, x);
++                    if (ggml_backend_supports_op(ctx->backend, hidden)) {
++                        return down->forward(ctx, hidden);
++                    }
++                }
++            }
+             auto gate_x = gate->forward(ctx, x);
+             auto up_x   = up->forward(ctx, x);
+             x           = split ? ggml_mul(ctx->ggml_ctx, ggml_silu(ctx->ggml_ctx, gate_x), up_x) : ggml_swiglu_split(ctx->ggml_ctx, gate_x, up_x);

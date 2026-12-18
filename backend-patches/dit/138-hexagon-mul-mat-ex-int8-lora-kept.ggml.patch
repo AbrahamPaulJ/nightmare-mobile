@@ -1,0 +1,137 @@
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+index d3f4778..a887db2 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -638,8 +638,7 @@ static void mm_ex_q8_tiles_worker(unsigned int n, unsigned int i, void * data) {
+     const uint32_t first    = (uint32_t) ((uint64_t) n_units * i / n), last = (uint32_t) ((uint64_t) n_units * (i + 1) / n);
+     const size_t   es       = st->f16 ? sizeof(__fp16) : sizeof(float);
+     const HVX_Vector magic  = hvx_vec_splat_f32(12582912.0f);  // 1.5 x 2^23: x + magic rounds x
+-    uint8_t q[1024] __attribute__((aligned(128)));
+-    float   amax[32] __attribute__((aligned(128)));
++    HVX_Vector x[32], amax[32];
+ 
+     htp_trace_event_start(tr, HTP_TRACE_EVT_HVX_W_PREP, i);
+     for (uint32_t u = first; u < last; ++u) {
+@@ -655,34 +654,33 @@ static void mm_ex_q8_tiles_worker(unsigned int n, unsigned int i, void * data) {
+         const uint8_t * src  = st->src + (size_t) ct * 32 * st->row_stride;
+         for (uint32_t kt = kt0; kt < kt1; ++kt) {
+             uint8_t * tile = st->dst + ((size_t) ct * st->n_k_tiles + kt) * HTP_MM_WEIGHT_ALIGNED_TILE_SIZE_Q8_0;
+-            __fp16 *  sc   = (__fp16 *) (tile + 1024);
+-            memset(q, 0, sizeof(q));
+-            memset(sc, 0, 128);
++            __fp16    sc[64] __attribute__((aligned(128)));  // one vector store to VTCM, not 32 scalar ones
++            // the rows' largest magnitudes first, all of them, so that no scalar load waits for the vector store before it
+             for (uint32_t r = 0; r < rows; ++r) {
+-                const uint8_t *  p  = src + (size_t) r * st->row_stride + (size_t) kt * 32 * es;
+-                const HVX_Vector v  = st->f16 ? Q6_V_lo_W(hvx_vec_f16_to_f32(hvx_vmemu(p))) : hvx_vmemu(p);
+-                HVX_Vector       m  = Q6_V_vand_VV(v, Q6_V_vsplat_R(0x7fffffff));  // magnitudes order as integers
+-                for (int s = 64; s >= 4; s >>= 1) {
+-                    m = Q6_Vw_vmax_VwVw(m, Q6_V_vror_VR(m, s));
+-                }
+-                *(HVX_Vector *) amax = m;
+-                const float scale = amax[0] * (1.0f / 127.0f);
+-                const __fp16 h = (__fp16) (scale * MM_EX_Q8_GAIN);
+-                if (!(h > 0.0f)) {
+-                    continue;  // zeros, or nothing an fp16 scale can hold
++                const uint8_t * p = src + (size_t) r * st->row_stride + (size_t) kt * 32 * es;
++                x[r]         = st->f16 ? Q6_V_lo_W(hvx_vec_f16_to_f32(hvx_vmemu(p))) : hvx_vmemu(p);
++                HVX_Vector m = Q6_V_vand_VV(x[r], Q6_V_vsplat_R(0x7fffffff));  // magnitudes order as integers
++                for (int d = 64; d >= 4; d >>= 1) {
++                    m = Q6_Vw_vmax_VwVw(m, Q6_V_vror_VR(m, d));
+                 }
++                amax[r] = m;
++            }
++            for (uint32_t r = 0; r < 32; ++r) {
++                const __fp16 h = r < rows ? (__fp16) (*(const float *) &amax[r] * (MM_EX_Q8_GAIN / 127.0f)) : (__fp16) 0.0f;
+                 sc[r] = h;
+-                const HVX_Vector x = Q6_Vqf32_vmpy_VsfVsf(v, hvx_vec_splat_f32(MM_EX_Q8_GAIN / (float) h));
+-                HVX_Vector       w = Q6_Vw_vsub_VwVw(Q6_Vsf_equals_Vqf32(Q6_Vqf32_vadd_Vqf32Vsf(x, magic)), magic);
+-                w = Q6_Vw_vmin_VwVw(Q6_Vw_vmax_VwVw(w, Q6_V_vsplat_R(-127)), Q6_V_vsplat_R(127));
+-                w = Q6_Vh_vpacke_VwVw(w, w);
+-                *(HVX_Vector *) amax = Q6_Vb_vpacke_VhVh(w, w);
+-                memcpy(q + r * 32, amax, 32);
++                sc[r + 32] = 0.0f;
++                if (!(h > 0.0f)) {  // zeros, or nothing an fp16 scale can hold
++                    x[r] = Q6_V_vzero();
++                    continue;
++                }
++                const HVX_Vector y = Q6_Vqf32_vmpy_VsfVsf(x[r], hvx_vec_splat_f32(MM_EX_Q8_GAIN / (float) h));
++                const HVX_Vector w = Q6_Vw_vsub_VwVw(Q6_Vsf_equals_Vqf32(Q6_Vqf32_vadd_Vqf32Vsf(y, magic)), magic);
++                x[r] = Q6_Vw_vmin_VwVw(Q6_Vw_vmax_VwVw(w, Q6_V_vsplat_R(-127)), Q6_V_vsplat_R(127));
+             }
+             // halfword (row, cp) sits at 16 row + cp and goes to 32 cp + row: the index's 9 bits turned by 4, a deal a bit
+             HVX_Vector t[8];
+             for (int v = 0; v < 8; ++v) {
+-                t[v] = ((const HVX_Vector *) q)[v];
++                t[v] = Q6_Vb_vpacke_VhVh(Q6_Vh_vpacke_VwVw(x[4 * v + 3], x[4 * v + 2]), Q6_Vh_vpacke_VwVw(x[4 * v + 1], x[4 * v]));
+             }
+             for (int b = 0; b < 4; ++b) {
+                 HVX_Vector d[8];
+@@ -696,11 +694,37 @@ static void mm_ex_q8_tiles_worker(unsigned int n, unsigned int i, void * data) {
+             for (int v = 0; v < 8; ++v) {
+                 ((HVX_Vector *) tile)[v] = t[v];
+             }
++            *(HVX_Vector *) (tile + 1024) = *(const HVX_Vector *) sc;
+         }
+     }
+     htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_W_PREP, i);
+ }
+ 
++// dit/138: a block between VTCM and DDR, with the HVX: what the DMA would read may still be in the cache
++typedef struct {
++    uint8_t *       dst;
++    const uint8_t * src;
++    size_t          bytes;  // a multiple of 128
++} mm_ex_copy_state_t;
++
++static void mm_ex_copy_worker(unsigned int n, unsigned int i, void * data) {
++    const mm_ex_copy_state_t * st = (const mm_ex_copy_state_t *) data;
++    enum { BLOCK = 8192 };
++    const size_t n_blocks = (st->bytes + BLOCK - 1) / BLOCK;
++    const size_t first = n_blocks * i / n, last = n_blocks * (i + 1) / n;
++    for (size_t b = first; b < last; ++b) {
++        if (b + 1 < last) {
++            hex_l2fetch(st->src + (b + 1) * BLOCK, 128, 128, BLOCK / 128);
++        }
++        const HVX_Vector * src = (const HVX_Vector *) (st->src + b * BLOCK);
++        HVX_Vector *       dst = (HVX_Vector *) (st->dst + b * BLOCK);
++        const size_t       nv  = hex_smin((size_t) BLOCK, st->bytes - b * BLOCK) / 128;
++        for (size_t v = 0; v < nv; ++v) {
++            dst[v] = src[v];
++        }
++    }
++}
++
+ static void mm_ex_i8_rescale_worker(unsigned int n, unsigned int i, void * data) {
+     (void) n;
+     nm_w8a8_ex_rescale_part(i, data);
+@@ -933,8 +957,16 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+             for (int c = 0; c < 32; ++c) {
+                 z_scale[c] = s * zs / MM_EX_Q8_GAIN;
+             }
+-            for (uint32_t r0 = 0; r0 < rank; r0 += at_once) {
++            // dit/138: the first batch of rows keeps the s8 tiles with their banks and scales, the others take them back: making them
++            // in each of ffn_down's batches cost more than the INT8 product saved
++            const size_t wt_bytes = planes_off - wt_off;
++            uint8_t * keep = (uint8_t *) cache_down[l];
++            if (keep && wt_bytes * hmx_ceil_div(rank, at_once) > (size_t) hmx_ceil_div(rank, 32) * n_k_tiles * HTP_MM_HMX_TILE_SIZE) {
++                keep = NULL;
++            }
++            for (uint32_t r0 = 0; r0 < rank; r0 += at_once, keep = keep ? keep + wt_bytes : NULL) {
+                 const uint32_t rows = hex_smin(rank - r0, at_once), cols = hex_align_up(rows, 32);
++                if (!(keep && mr > 0)) {
+                 mm_ex_q8_state_t qs = {
+                     .traces = ctx->trace,
+                     .dst = raw,
+@@ -949,6 +981,11 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                 nm_w8a8_ex_rescale_init(rj, ctx, n_threads, HTP_TYPE_Q8_0, fwht, raw, wt, bias_off, scales_off, cols, k,
+                                         HTP_MM_WEIGHT_ALIGNED_TILE_SIZE_Q8_0, z_scale, 0);
+                 worker_pool_run_func(ctx->worker_pool, mm_ex_i8_rescale_worker, rj, n_threads);
++                }
++                if (keep) {
++                    mm_ex_copy_state_t cs = { .dst = mr ? wt : keep, .src = mr ? keep : wt, .bytes = wt_bytes };
++                    worker_pool_run_func(ctx->worker_pool, mm_ex_copy_worker, &cs, n_threads);
++                }
+                 mm_ex_i8_job_t job = {
+                     .planes = planes, .act = base + I.off_act, .wt = wt, .wt_bias = wt + bias_off, .n_rows = n_rows, .n_cols = cols, .k = k,
+                 };
