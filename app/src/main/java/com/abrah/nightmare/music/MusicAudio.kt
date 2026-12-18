@@ -25,9 +25,12 @@ object MusicAudio {
     /** ⭐ YuE2's own: 32 midpoint steps of its flow-matching NAR half (yue2.cpp `docs/ARCHITECTURE.md`, the request reference). */
     const val YUE_STEPS = 32
 
+    /** ⭐ ACE-Music V1 Flash's own: 15 intervals of its AB3 flow solver (audio.cpp's `num_inference_steps` default). */
+    const val FLASH_STEPS = 15
+
     /** ⚠ Pure: the node's steps, where 0 (the knob's default) means the model's own. */
-    fun stepsFor(knob: Int?, yue: Boolean): Int =
-        knob?.takeIf { it > 0 }?.coerceAtMost(STEPS_MAX) ?: if (yue) YUE_STEPS else STEPS
+    fun stepsFor(knob: Int?, yue: Boolean, flash: Boolean = false): Int =
+        knob?.takeIf { it > 0 }?.coerceAtMost(STEPS_MAX) ?: if (flash) FLASH_STEPS else if (yue) YUE_STEPS else STEPS
 
     /** The steps knob's top: the turbo model is trained for 8; more refines a little and costs DiT time in proportion. */
     const val STEPS_MAX = 50
@@ -67,7 +70,45 @@ object MusicAudio {
         val score: String = "",
         /** ⭐ YuE2's Cover (P4): a song's URI, transcribed into [score] before the run when no score was typed in. */
         val cover: String = "",
+        /** ⭐ ACE-Music V1 Flash ([MusicModel.FLASH_FILE]): it plans tempo, key and structure itself, writes WAV only. */
+        val flash: Boolean = false,
     )
+
+    /**
+     * ⭐⭐ Where each part of Flash runs (flash-ci's `exec_plan`, `docs/MUSIC.md` §10): the LM's layers on HTP0 with its
+     * embeddings and logits on the CPU (`split`, patch 005), the two text towers on the CPU at 4 threads (they have no HTP
+     * path), the DiT and the decoder (`fused`, patch 004) on HTP0. Both may put the few ops ggml-hexagon lacks on the CPU,
+     * but are REFUSED past 1 GFLOP of CPU work per evaluation: a CPU-only Flash DiT rebooted the S25 twice.
+     * [lmOnCpu]: the whole LM on the CPU at 4 threads, the second try when it failed on the NPU ([MusicNode.flashLmRetry]).
+     */
+    fun flashExecPlan(lmOnCpu: Boolean = false): String =
+        "{\"lm\":{" + (if (lmOnCpu) "\"backend\":\"cpu\"" else "\"impl\":\"split\"") + ",\"params\":{\"threads\":4}}," +
+            "\"text_encoder\":{\"backend\":\"cpu\",\"params\":{\"threads\":4}}," +
+            "\"dit\":{\"params\":{\"cpu_fallback\":true,\"threads\":4,\"max_cpu_gflop\":1}}," +
+            "\"decoder\":{\"impl\":\"fused\",\"params\":{\"cpu_fallback\":true,\"threads\":4,\"max_cpu_gflop\":1}}}"
+
+    /**
+     * ⚠ Pure: audio.cpp's CLI arguments for one Flash song into [out] (a WAV): the description, the length, the steps,
+     * the seed and the lyrics (none for an instrumental: the engine then sings "[Instrumental]"), the best device (HTP0)
+     * with [flashExecPlan], its parts loaded one after another (patch 003). No tempo, key or score: Flash plans them itself and its request has no field for them.
+     */
+    fun flashArgs(r: Request, model: String, out: String, threads: Int, lmOnCpu: Boolean = false): List<String> = buildList {
+        add("--task"); add("gen")
+        add("--family"); add("ace_music")
+        add("--model"); add(model)
+        add("--text"); add(r.caption.trim())
+        add("--request-option"); add("duration_sec=${r.seconds}")
+        add("--request-option"); add("num_inference_steps=${r.steps.coerceIn(1, STEPS_MAX)}")
+        val words = r.lyrics.trim()
+        if (words.isNotEmpty() && words != INSTRUMENTAL) { add("--request-option"); add("lyrics=$words") }
+        // ⚠ The engine's seed is a u32.
+        add("--seed"); add((r.seed and 0xFFFF_FFFFL).toString())
+        add("--backend"); add("best")
+        add("--threads"); add(threads.coerceIn(1, 4).toString())
+        add("--session-option"); add("exec_plan=" + flashExecPlan(lmOnCpu))
+        add("--session-option"); add("sequential_modules=true")
+        add("--out"); add(out)
+    }
 
     /**
      * ⭐⭐ Words to sing need the planner LM's audio codes first: without them the DiT turns lyrics into noise, on the
@@ -270,23 +311,31 @@ object MusicAudio {
         /** The planner LM: 1 writes the song's plan (tempo, key, a fuller caption), 2 its audio codes. */
         data class Planning(val phase: Int) : Stage
         data object Encoding : Stage
+        /** ⭐ Flash's LM writing the music itself, 25 tokens a second of song (flash-ci patch 008). */
+        data class Melody(val token: Int, val total: Int) : Stage
         data class Composing(val step: Int, val total: Int) : Stage
         data class Decoding(val tiles: Int) : Stage
         data object Writing : Stage
     }
 
     private val STEP = Regex("""^\[DiT] Step (\d+)/(\d+)""")
+    private val FLASH_PROGRESS = Regex("""^\[ace_music\.progress] (music|dit) (\d+)/(\d+)""")
     private val TILES = Regex("""^\[VAE] Tiled decode: (\d+) tiles""")
 
     /** ⚠ Pure: the [Stage] a log line starts, or null for every other line. */
     fun stageOf(line: String): Stage? {
         val t = line.trim()
         STEP.find(t)?.let { return Stage.Composing(it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
+        FLASH_PROGRESS.find(t)?.let {
+            val (what, n, of) = it.destructured
+            return if (what == "dit") Stage.Composing(n.toInt(), of.toInt()) else Stage.Melody(n.toInt(), of.toInt())
+        }
         TILES.find(t)?.let { return Stage.Decoding(it.groupValues[1].toInt()) }
         return when {
             t.startsWith("[LM-Phase1]") -> Stage.Planning(1)
             t.startsWith("[LM-Phase2]") -> Stage.Planning(2)
-            t.startsWith("[Load] TextEncoder") -> Stage.Encoding
+            t.startsWith("[Load] TextEncoder") || t.startsWith("[ace_music.memory] text towers loaded") -> Stage.Encoding
+            t.startsWith("[ace_music.placement] decoder") -> Stage.Decoding(1)
             t.startsWith("[WAV]") || t.startsWith("[MP3]") -> Stage.Writing
             else -> null
         }

@@ -313,6 +313,11 @@ fun ModelsScreen(
     musicYue: ToolRow? = null,
     onInstallMusicYue: () -> Unit = {},
     onDeleteMusicYue: () -> Unit = {},
+    musicFlash: ToolRow? = null,
+    /** ⭐ The kind pill it opens on, null for its own choice (All, or Video on a video-only phone). For goldens of a tab. */
+    initialKind: ModelKind? = null,
+    onInstallMusicFlash: () -> Unit = {},
+    onDeleteMusicFlash: () -> Unit = {},
     /** ⭐ YuE2 covers' transcriber and audio encoder ([com.abrah.nightmare.music.MusicModel.COVER_FILES], P4). */
     musicCover: ToolRow? = null,
     onInstallMusicCover: () -> Unit = {},
@@ -321,7 +326,8 @@ fun ModelsScreen(
     musicImports: List<com.abrah.nightmare.HarnessViewModel.MusicImportRow> = emptyList(),
     onDeleteMusicImport: (String) -> Unit = {},
     /** ⭐ Use on ACE-Step: opens the Music flow ([com.abrah.nightmare.HarnessViewModel.askUseMusic]). */
-    onUseMusic: () -> Unit = {},
+    /** ⭐ Use on a music card: the Music flow, its node set to that card's model ([com.abrah.nightmare.music.MusicNode.MODEL]). */
+    onUseMusic: (String) -> Unit = {},
     /** ⭐ Mr.J's models ([com.abrah.nightmare.MrjCatalog]): their own tab, read live from his Hugging Face. */
     mrjRows: List<com.abrah.nightmare.HarnessViewModel.MrjRow>? = null,
     mrjStatus: String? = null,
@@ -443,6 +449,7 @@ fun ModelsScreen(
     var deletingMusic by remember { mutableStateOf(false) }
     var deletingMusicXl by remember { mutableStateOf(false) }
     var deletingMusicYue by remember { mutableStateOf(false) }
+    var deletingMusicFlash by remember { mutableStateOf(false) }
     var deletingMusicCover by remember { mutableStateOf(false) }
     var deletingMusicImport by remember { mutableStateOf<com.abrah.nightmare.HarnessViewModel.MusicImportRow?>(null) }
     val musicWords = "music song audio ace step lyrics sing"
@@ -522,7 +529,7 @@ fun ModelsScreen(
         // family tabs did when the video tab was page 0 (a real state: a phone
         // that downloaded only the video models).
         var kind by androidx.compose.runtime.saveable.rememberSaveable {
-            mutableStateOf(if (rows.isEmpty() && (video != null || wans.isNotEmpty())) ModelKind.VIDEO else ModelKind.ALL)
+            mutableStateOf(initialKind ?: if (rows.isEmpty() && (video != null || wans.isNotEmpty())) ModelKind.VIDEO else ModelKind.ALL)
         }
         var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
         var familyPage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Family?>(null) }
@@ -689,7 +696,7 @@ fun ModelsScreen(
                                 onCancel = onCancel,
                                 onInstall = onInstallMusic,
                                 onDelete = { deletingMusic = true },
-                                onUse = onUseMusic,
+                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.TURBO) },
                             )
                         }
                     }
@@ -705,7 +712,7 @@ fun ModelsScreen(
                                 onCancel = onCancel,
                                 onInstall = onInstallMusicXl.takeIf { musicXl.supported || musicXl.installed },
                                 onDelete = { deletingMusicXl = true },
-                                onUse = onUseMusic,
+                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.XL) },
                                 unsupportedNote = if (!musicXl.installed && !musicXl.supported) stringResource(R.string.cannot_run_it) else null,
                             )
                         }
@@ -722,7 +729,25 @@ fun ModelsScreen(
                                 onCancel = onCancel,
                                 onInstall = onInstallMusicYue,
                                 onDelete = { deletingMusicYue = true },
-                                onUse = onUseMusic,
+                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.YUE) },
+                            )
+                        }
+                    }
+                    // ⭐ ACE-Music V1 Flash: its own card, offered only where its NPU route runs (as XL's card).
+                    if (musicFlash != null) {
+                        item {
+                            AddonCard(
+                                title = musicFlash.label,
+                                detail = stringResource(R.string.music_flash_about),
+                                installed = musicFlash.installed,
+                                sizeBytes = if (musicFlash.installed) musicFlash.onDisk else musicFlash.bytes,
+                                busy = busy,
+                                progress = musicFlash.progress,
+                                onCancel = onCancel,
+                                onInstall = onInstallMusicFlash.takeIf { musicFlash.supported || musicFlash.installed },
+                                onDelete = { deletingMusicFlash = true },
+                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.FLASH) },
+                                unsupportedNote = if (!musicFlash.installed && !musicFlash.supported) stringResource(R.string.cannot_run_it) else null,
                             )
                         }
                     }
@@ -738,7 +763,7 @@ fun ModelsScreen(
                                 onCancel = onCancel,
                                 onInstall = onInstallMusicCover,
                                 onDelete = { deletingMusicCover = true },
-                                onUse = onUseMusic,
+                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.YUE) },
                             )
                         }
                     }
@@ -755,7 +780,7 @@ fun ModelsScreen(
                                 onCancel = onCancel,
                                 onInstall = null,
                                 onDelete = { deletingMusicImport = row },
-                                onUse = onUseMusic,
+                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicImports.idOf(row.name)) },
                             )
                         }
                     }
@@ -1226,6 +1251,15 @@ fun ModelsScreen(
             body = stringResource(R.string.models_delete_music_body, mb(musicCover.onDisk), mb(musicCover.bytes)),
             onConfirm = onDeleteMusicCover,
             onDismiss = { deletingMusicCover = false },
+        )
+    }
+
+    if (deletingMusicFlash && musicFlash != null) {
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, musicFlash.label),
+            body = stringResource(R.string.models_delete_music_body, mb(musicFlash.onDisk), mb(musicFlash.bytes)),
+            onConfirm = onDeleteMusicFlash,
+            onDismiss = { deletingMusicFlash = false },
         )
     }
 

@@ -1653,7 +1653,7 @@
     <string name="knob_bpm">Темп (BPM)</string>
     <string name="knob_key">Тональность</string>
     <string name="hint_music_lyrics">Слова песни, по одной строке. Помогают разделы вроде [Verse] и [Chorus]. Оставьте пустым для инструментала.</string>
-    <string name="hint_music_seconds">Длина песни. На 8 Elite 30 с создаются примерно за минуту.</string>
+    <string name="hint_music_seconds">Длина песни. С ACE-Step 1.5 на 8 Elite 30 с создаются примерно за минуту; ACE-Music V1 Flash делает до 1 минуты.</string>
     <string name="hint_music_bpm">Темп в ударах в минуту, от 30 до 300. 0: модель выберет сама.</string>
     <string name="hint_music_key">Тональность песни. auto: модель выберет сама по описанию.</string>
     <string name="hint_music_seed">0 даёт новую песню при каждом запуске; задайте число, чтобы сделать ту же ещё раз.</string>
@@ -1667,11 +1667,11 @@
     <string name="knob_planner">Планировщик</string>
     <string name="knob_mp3">Сохранить MP3</string>
     <string name="hint_music_planner">С планировщиком ACE-Step сначала пишет мелодию к словам (около 17 с на 30 с песни на 8 Elite), а YuE2 сначала пишет партитуру песни (аккорды и мелодию). Без него быстрее, но пение может хуже следовать словам. Инструментал его никогда не использует.</string>
-    <string name="hint_music_steps">Сколько проходов уточнения. 0: собственное значение модели (8 для ACE-Step, 32 для YuE2). Больше: медленнее, а меняется мало.</string>
+    <string name="hint_music_steps">Сколько проходов уточнения. 0: собственное значение модели (8 для ACE-Step, 32 для YuE2, 15 для ACE-Music V1 Flash). Больше: медленнее, а меняется мало.</string>
     <string name="hint_music_mp3">Также сохранить песню как файл MP3 в Music/Nightmare на телефоне.</string>
     <string name="material3_label">Стиль Material 3</string>
     <string name="material3_hint">Вид Google Material Design 3: более круглые кнопки, шрифт телефона и, на Android 12 и новее, цвета из обоев. Заменяет цвет акцента выше.</string>
-    <string name="hint_music_model">Модель музыки. xl это ACE-Step 1.5 XL: более богатые песни, отдельная загрузка 5,3 ГБ, медленнее; нужен 8 Elite или новее. yue2 это YuE2 3B: другой голос и стиль, отдельная загрузка 4,3 ГБ, ещё медленнее. Без планировщика партитура пропускается.</string>
+    <string name="hint_music_model">Модель музыки. xl это ACE-Step 1.5 XL: более богатые песни, отдельная загрузка 5,3 ГБ, медленнее; нужен 8 Elite или новее. yue2 это YuE2 3B: другой голос и стиль, отдельная загрузка 4,3 ГБ, ещё медленнее. Без планировщика партитура пропускается. flash это ACE-Music V1 Flash: сама планирует темп, тональность и структуру, отдельная загрузка 4,9 ГБ, песни до 1 минуты; нужен 8 Elite или новее.</string>
     <string name="music_xl_about">Большая ACE-Step 1.5 (XL turbo, MIT) для музыки: более полные и детальные песни, создаются дольше. Дополнение: использует текстовый кодировщик, звуковой декодер и планировщик ACE-Step 1.5 выше. Выбирается в поле «Модель» узла «Музыка».</string>
     <string name="jump_to_result">К результату</string>
     <string name="mb_kind_mrj">Mr.J</string>
@@ -1721,4 +1721,6 @@
     <string name="upscale_cd_choose_model">выбрать модель для %1$s</string>
     <string name="fold_expanded">Развёрнуто</string>
     <string name="fold_collapsed">Свёрнуто</string>
+    <string name="music_flash_about">ACE-Music V1 Flash (TimeDomain, лицензия ACE Music v1 Flash Community License) для музыки: более новая модель, которая сама планирует песню (темп, тональность и структуру) и поёт на многих языках. Она работает на NPU; песни до 1 минуты; нужен 8 Elite или новее. Загружая её, вы принимаете её лицензию и правила допустимого использования. Выбирается в поле «Модель» узла «Музыка».</string>
+    <string name="music_flash_credit">Сделано с [ACE Music](%1$s). Используя её, вы принимаете её [лицензию и правила допустимого использования](%2$s).</string>
 </resources>

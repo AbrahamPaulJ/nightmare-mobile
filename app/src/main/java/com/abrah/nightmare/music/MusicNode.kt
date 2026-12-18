@@ -67,9 +67,21 @@ object MusicNode : NodeType {
     const val TURBO = "turbo"
     const val XL = "xl"
     const val YUE = "yue2"
+    const val FLASH = "flash"
 
-    /** ⭐ The knobs a model does not read, hidden on the page (`hiddenKnob`): YuE2 has no tempo or key in its request. */
-    fun unusedKnobs(model: String?): Set<String> = if (isYue(model)) setOf(BPM, KEY) else setOf(SCORE, COVER)
+    /**
+     * ⭐ The knobs a model does not read, hidden on the page (`hiddenKnob`): YuE2 has no tempo or key in its request.
+     * ⭐ ACE-Music V1 Flash reads only the lyrics, length, seed and steps: it plans tempo, key and structure itself
+     * (there is no planner to turn off), writes WAV only (no MP3), and takes no score, cover or LoRA.
+     */
+    fun unusedKnobs(model: String?): Set<String> = when {
+        isFlash(model) -> setOf(BPM, KEY, PLANNER, MP3, SCORE, COVER, com.abrah.nightmare.SdSampler.LORAS)
+        isYue(model) -> setOf(BPM, KEY)
+        else -> setOf(SCORE, COVER)
+    }
+
+    /** ⭐ ACE-Music V1 Flash ([MusicModel.FLASH_FILES]). */
+    fun isFlash(model: String?): Boolean = model == FLASH
 
     /** ⭐ YuE2: the shipped one or an imported YuE2 GGUF ([MusicImports]). */
     fun isYue(model: String?): Boolean = model == YUE || MusicImports.kindOfId(model) == MusicImports.Kind.YUE
@@ -79,7 +91,12 @@ object MusicNode : NodeType {
      * null. ⭐ YuE2 needs only its own files: it asked for ACE-Step's 4.4 GB first (Saved #8958). ⚠ XL on a chip it does
      * not fit asks nothing: the run says why ([XL_TOO_BIG]) rather than fetching 5.3 GB it cannot use (GitHub #185).
      */
-    internal fun downloadFor(model: String?, ace: Boolean, xl: Boolean, yue: Boolean, xlRuns: Boolean): String? = when {
+    internal fun downloadFor(
+        model: String?, ace: Boolean, xl: Boolean, yue: Boolean, xlRuns: Boolean,
+        flash: Boolean = false, flashRuns: Boolean = false,
+    ): String? = when {
+        // ⭐ Flash is one file of its own; ⚠ on a chip it may not run on it asks nothing ([FLASH_NEEDS_NPU] says why).
+        isFlash(model) -> com.abrah.nightmare.NeedsDownload.MUSIC_FLASH.takeIf { flashRuns && !flash }
         // ⭐ An imported YuE2 runs with the shipped one's VAE, an imported ACE DiT with ACE's text encoder, VAE and planner.
         isYue(model) -> com.abrah.nightmare.NeedsDownload.MUSIC_YUE.takeIf { !yue }
         else -> when (model) {
@@ -92,6 +109,7 @@ object MusicNode : NodeType {
     fun modelLabel(id: String): String = when (id) {
         XL -> MusicModel.XL_LABEL
         YUE -> MusicModel.YUE_LABEL
+        FLASH -> MusicModel.FLASH_LABEL
         TURBO -> MusicModel.LABEL
         else -> MusicImports.nameOf(id)?.removeSuffix(".gguf") ?: id
     }
@@ -102,6 +120,19 @@ object MusicNode : NodeType {
      */
     val LENGTHS = listOf("10", "30", "60", "90", "120", "150", "180")
     const val DEFAULT_SECONDS = "30"
+
+    /**
+     * ⭐ Flash's lengths: its LM writes 25 music tokens a second of song, ~20 a second on the S25's NPU (`docs/MUSIC.md` §10).
+     * Longer songs are unmeasured for heat and memory.
+     */
+    val FLASH_LENGTHS = listOf("10", "30", "60")
+
+    /** ⚠ Pure: the lengths [model] is offered (the inspector's Length choices, the run's clamp). */
+    fun lengthsFor(model: String?): List<String> = if (isFlash(model)) FLASH_LENGTHS else LENGTHS
+
+    /** ⭐ A knob's choices on this node, where they depend on its model; null keeps the widget's own. */
+    fun optionsFor(params: Map<String, String>, knob: String): List<String>? =
+        if (knob == SECONDS && isFlash(params[MODEL])) FLASH_LENGTHS else null
 
     override val inputs = listOf(Port("prompt", "PROMPT"))
     override val outputs = listOf(Port("video", "VIDEO"))
@@ -117,7 +148,7 @@ object MusicNode : NodeType {
     // ⚠ A getter: the Model choices grow with the user's imports ([MusicImports.ids], P3).
     override val widgets get() = listOf(
         // ⭐ The DiT: the 2B turbo, or XL turbo, a separate 5.3 GB download (Saved #8745); then any imported music GGUF.
-        Widget(MODEL, "string", TURBO, options = listOf(TURBO, XL, YUE) + MusicImports.ids, hintRes = R.string.hint_music_model),
+        Widget(MODEL, "string", TURBO, options = listOf(TURBO, XL, YUE, FLASH) + MusicImports.ids, hintRes = R.string.hint_music_model),
         Widget(LYRICS, "string", "", hintRes = R.string.hint_music_lyrics),
         Widget(SECONDS, "string", DEFAULT_SECONDS, options = LENGTHS, hintRes = R.string.hint_music_seconds),
         Widget(BPM, "int", "0", 0.0, 300.0, hintRes = R.string.hint_music_bpm),
@@ -146,20 +177,22 @@ object MusicNode : NodeType {
     fun requestOf(p: Map<String, String>, caption: String): MusicAudio.Request = MusicAudio.Request(
         caption = caption,
         lyrics = p[LYRICS].orEmpty(),
-        seconds = (p[SECONDS]?.toDoubleOrNull()?.toInt() ?: DEFAULT_SECONDS.toInt()).coerceIn(5, 240),
+        seconds = (p[SECONDS]?.toDoubleOrNull()?.toInt() ?: DEFAULT_SECONDS.toInt())
+            .coerceIn(5, if (isFlash(p[MODEL])) FLASH_LENGTHS.last().toInt() else 240),
         seed = p["seed"]?.toLongOrNull() ?: 0L,
         bpm = p[BPM]?.toIntOrNull()?.takeIf { it in 30..300 } ?: 0,
         key = MusicAudio.keyOf(p[KEY]),
         planner = p[PLANNER] != "false",
-        steps = MusicAudio.stepsFor(p[STEPS]?.toDoubleOrNull()?.toInt(), isYue(p[MODEL])),
-        mp3 = p[MP3] == "true",
+        steps = MusicAudio.stepsFor(p[STEPS]?.toDoubleOrNull()?.toInt(), isYue(p[MODEL]), isFlash(p[MODEL])),
+        mp3 = p[MP3] == "true" && !isFlash(p[MODEL]),
         xl = p[MODEL] == XL,
         yue = isYue(p[MODEL]),
         imported = MusicImports.nameOf(p[MODEL]),
         score = p[SCORE].orEmpty().takeIf { isYue(p[MODEL]) }.orEmpty(),
         cover = p[COVER].orEmpty().takeIf { isYue(p[MODEL]) }.orEmpty(),
         loras = com.abrah.nightmare.LoraSpec.parse(p[com.abrah.nightmare.SdSampler.LORAS]).map { it.name to it.strength }
-            .let { if (isYue(p[MODEL])) it else it.take(1) },
+            .let { if (isFlash(p[MODEL])) emptyList() else if (isYue(p[MODEL])) it else it.take(1) },
+        flash = isFlash(p[MODEL]),
     )
 
     override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value {
@@ -173,7 +206,7 @@ object MusicNode : NodeType {
         // (OpService, a restart) has not read them yet.
         if (MusicImports.nameOf(params[MODEL]) != null && MusicImports.kinds.isEmpty()) MusicImports.refresh(android)
         val req = requestOf(params, caption)
-        if (!req.yue && com.abrah.nightmare.LoraSpec.parse(params[com.abrah.nightmare.SdSampler.LORAS]).size > 1) {
+        if (!req.yue && !req.flash && com.abrah.nightmare.LoraSpec.parse(params[com.abrah.nightmare.SdSampler.LORAS]).size > 1) {
             ctx.say("  ACE-Step takes one LoRA: only ${req.loras.first().first} is used")
         }
         return render(android, req, ctx.images, ctx.say) { ctx.onProgress(it) }
@@ -226,8 +259,14 @@ object MusicNode : NodeType {
         modelsDir: File? = null,
         /** ⭐ The planner's memory in tokens ([MusicAudio.plannerSeq]); 0 leaves the engine's own 8192. */
         lmSeq: Int = 0,
+        /** ⭐ Flash's whole command line after the executable ([MusicAudio.flashArgs]); null for the other engines. */
+        flashArgs: List<String>? = null,
+        /** ⭐ Every line the engine prints, as it comes. */
+        onLine: (String) -> Unit = {},
     ) = coroutineScope {
-        val cmd = if (exeName == MusicEngine.TRANSCRIBE) listOf(
+        val cmd = if (exeName == MusicEngine.FLASH) {
+            listOf(MusicEngine.exe(context, exeName).absolutePath) + requireNotNull(flashArgs)
+        } else if (exeName == MusicEngine.TRANSCRIBE) listOf(
             MusicEngine.exe(context, exeName).absolutePath,
             "--model", MusicModel.COVER_FILES.file(context, MusicModel.COVER_TRANSCRIBER).absolutePath,
             "--audio", request.absolutePath,
@@ -255,7 +294,8 @@ object MusicNode : NodeType {
             if (exeName == MusicEngine.MAIN) { add("--vae-chunk"); add("256"); add("--vae-overlap"); add("12") }
             if (exeName == MusicEngine.MAIN && adapters != null) { add("--adapters"); add(adapters.absolutePath) }
         }
-        val engineDir = MusicEngine.dir(context).absolutePath
+        // ⭐ Flash has its own ggml, so its own skels and libomp.so in a folder of their own ([MusicEngine.flashDir]).
+        val engineDir = (if (exeName == MusicEngine.FLASH) MusicEngine.flashDir(context) else MusicEngine.dir(context)).absolutePath
         val dsp = listOf(engineDir, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/system/lib/rfsa/adsp", "/dsp").joinToString(";")
         if (preview != null) MusicPreview.begin(preview)
         val p = ProcessBuilder(cmd).apply {
@@ -294,6 +334,20 @@ object MusicNode : NodeType {
                 environment()["ACE_PREVIEW_PCM"] = preview.absolutePath
                 environment()["YUE_PREVIEW_PCM"] = preview.absolutePath
             }
+            if (exeName == MusicEngine.FLASH) {
+                // ⚠⚠ flash-ci patch 001's CPU fallback refuses to start without it: ggml-hexagon's host buffers hold its
+                // repacked quants, which the CPU would read as plain ones, and its quantized matmuls take repack buffers only.
+                environment()["GGML_HEXAGON_HOSTBUF"] = "0"
+                // ⚠ audio.cpp unpacks the GGUF's configs and tokenizers under the temp folder, which is /data/local/tmp
+                // when unset: not an app's to write.
+                environment()["TMPDIR"] = File(context.cacheDir, "flash-tmp").apply { mkdirs() }.absolutePath
+                // ⚠ The engine's OpenMP loops (the ISTFT, audio chunking) take every core unless told: 79 to 97% of the CPU in
+                // a guarded run, which the guard stopped. 4, as everything else it runs on the CPU.
+                environment()["OMP_NUM_THREADS"] = "4"
+                // ⚠⚠ It raises its own OOM score first thing (patch 003), so under memory pressure Android ends the engine
+                // and not the launcher or the app.
+                environment()["AUDIOCPP_OOM_SCORE_ADJ"] = "1000"
+            }
         }.start()
         val tail = ArrayDeque<String>()
         // ⭐ The engine said it finished: `[Ace-Synth] All done` after the WAV, `[Ace-LM] Total` after the plan.
@@ -303,6 +357,7 @@ object MusicNode : NodeType {
                 p.inputStream.bufferedReader().forEachLine { line ->
                     synchronized(tail) { tail.addLast(line); while (tail.size > 40) tail.removeFirst() }
                     Log.i(TAG, line)
+                    onLine(line)
                     if (line.startsWith("[Ace-Synth] All done") || line.startsWith("[Ace-LM] Total") ||
                         line.startsWith("[Synth] Done")
                     ) finished.set(true)
@@ -312,10 +367,13 @@ object MusicNode : NodeType {
                         )
                         MusicAudio.Stage.Encoding -> onProgress(Ops.Progress(0, 0, 0L, phase = "reading the description"))
                         is MusicAudio.Stage.Composing -> onProgress(Ops.Progress(s.step, s.total, 0L, phase = "composing"))
+                        is MusicAudio.Stage.Melody -> onProgress(Ops.Progress(s.token, s.total, 0L, phase = "writing the melody"))
                         is MusicAudio.Stage.Decoding -> onProgress(Ops.Progress(0, 0, 0L, phase = "rendering the sound"))
                         MusicAudio.Stage.Writing -> onProgress(Ops.Progress(0, 0, 0L, phase = "writing the song"))
                         null -> Unit
                     }
+                    // ⭐ Flash says where each part runs (flash-ci patch 001): kept in the run log, the proof of placement.
+                    if (line.startsWith("[ace_music.placement]") || line.startsWith("audiocpp_cli failed")) say("  $line")
                     if (line.startsWith("[DiT-Generate] Total") || line.startsWith("[VAE-Decode") || line.startsWith("[Ace-Synth]") ||
                         line.startsWith("[Ace-LM] Total") || line.startsWith("[LM-Phase1] Decode") || line.startsWith("[LM-Phase2] Decode") ||
                         line.startsWith("bpm:") || line.startsWith("keyscale:") || line.startsWith("[Synth]")
@@ -355,6 +413,22 @@ object MusicNode : NodeType {
         }
     }
 
+    /** ⭐ Said when Flash is chosen on a chip it may not run on ([MusicModel.flashRuns]), before any download. */
+    internal const val FLASH_NEEDS_NPU = "ACE-Music V1 Flash needs the NPU of an 8 Elite or newer: " +
+        "choose ACE-Step 1.5 in the Music node's Model"
+
+    /** ⭐ Said when Flash's DiT would put more than its cap of work on the CPU (flash-ci patch 001's refusal). */
+    internal const val FLASH_CPU_REFUSED = "part of ACE-Music V1 Flash would run on the phone's CPU, which overheats it, " +
+        "so it was stopped: try shorter lyrics or a shorter song"
+
+    /**
+     * ⚠ Pure: whether a Flash run that stopped with [message] is tried once more with its LM on the CPU: only when it
+     * stopped before its DiT was loaded, and never after Android ended it for memory (exit 137), where a second try meets
+     * the same wall, nor after the CPU cap's refusal, which is about the DiT or the decoder.
+     */
+    internal fun flashLmRetry(message: String, pastLm: Boolean): Boolean =
+        !pastLm && "exit 137" !in message && message != FLASH_CPU_REFUSED
+
     /** ⭐ Said when XL is chosen on a chip that cannot map it ([MusicModel.xlRuns]), before any download. */
     internal const val XL_TOO_BIG = "ACE-Step 1.5 XL does not fit this phone's NPU (it needs an 8 Elite or newer): " +
         "choose ACE-Step 1.5 in the Music node's Model"
@@ -365,7 +439,9 @@ object MusicNode : NodeType {
      * words; anything else keeps the engine's last lines, which is what a bug report needs.
      */
     internal fun stoppedMessage(exeName: String, exit: Int, lines: List<String>): String =
-        if (lines.any { "out of IOVA space" in it || "buffer mapping failed" in it }) {
+        if (lines.any { "over max_cpu_gflop" in it }) {
+            FLASH_CPU_REFUSED
+        } else if (lines.any { "out of IOVA space" in it || "buffer mapping failed" in it }) {
             "the phone's NPU could not hold this music model (out of NPU address space). " +
                 "Choose a smaller model in the Music node's Model (ACE-Step 1.5), or a shorter song"
         } else {
@@ -387,6 +463,7 @@ object MusicNode : NodeType {
         if (!MusicEngine.isInstalled(context)) throw IllegalStateException("the music engine is missing from this build")
         // ⭐ YuE2 reads only its own files ([MusicModel.YUE_FILES]): it must not ask for ACE-Step's 4.4 GB (Saved #8958).
         if (r.yue) return@withContext renderYue(context, r, images, say, onProgress)
+        if (r.flash) return@withContext renderFlash(context, r, images, say, onProgress)
         if (r.xl) {
             val caps = runCatching { DeviceProbe.caps() }.getOrNull()
             if (caps != null && !MusicModel.xlRuns(caps.arch, caps.known)) throw IllegalStateException(XL_TOO_BIG)
@@ -473,6 +550,69 @@ object MusicNode : NodeType {
         }
         reqFile.delete()
         synthReq.delete()
+        clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress)
+    }
+
+    /**
+     * ⭐ ACE-Music V1 Flash ([MusicModel.FLASH_FILES]): one audio.cpp run ([MusicAudio.flashArgs]), then the same clip as
+     * ACE-Step's. ⚠⚠ Only on a chip [MusicModel.flashRuns] allows: never on the CPU, which rebooted the S25 twice.
+     */
+    private suspend fun renderFlash(
+        context: Context,
+        r: MusicAudio.Request,
+        images: ImageStore,
+        say: (String) -> Unit,
+        onProgress: (Ops.Progress) -> Unit,
+    ): Value.Video = withContext(Dispatchers.IO) {
+        val caps = runCatching { DeviceProbe.caps() }.getOrNull()
+        if (caps == null || !MusicModel.flashRuns(caps.arch, caps.known)) throw IllegalStateException(FLASH_NEEDS_NPU)
+        if (!MusicEngine.isFlashInstalled(context)) throw IllegalStateException("ACE-Music V1 Flash's engine is missing from this build")
+        if (!MusicModel.isFlashInstalled(context)) {
+            throw com.abrah.nightmare.NeedsDownload(
+                com.abrah.nightmare.NeedsDownload.MUSIC_FLASH,
+                "Music with ACE-Music V1 Flash needs ${MusicModel.FLASH_LABEL} (${MusicModel.FLASH_FILES.bytes / 1_000_000} MB): " +
+                    "download it in Models, Music",
+            )
+        }
+        val model = MusicModel.flashFile(context)
+        val key = sha(
+            MusicAudio.flashArgs(r, model.name, "song.wav", 4).joinToString("\u0000") +
+                "\u0000" + MusicEngine.FLASH_BUILD + "\u0000flash\u0000" + version,
+        )
+        val dir = File(context.cacheDir, "music").apply { mkdirs() }
+        val out = File(dir, "music_$key.mp4")
+        if (out.length() > 0) {
+            posterFrom(out)?.let { return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
+        }
+        // ⚠ Its parts are loaded one after another and still reach 3.8 GB with the NPU's buffers (S25, `docs/MUSIC.md` §10).
+        freeMemoryFor(context, say, need = 5L shl 30)
+        val wav = File(dir, "flash_$key.wav").apply { delete() }
+        val threads = allowedCpus().coerceIn(1, 4)
+        say("music: ${MusicModel.FLASH_LABEL}, ${r.seconds} s, on HTP0 (its text towers on the CPU, $threads threads), seed ${r.seed}, ${r.steps} steps")
+        onProgress(Ops.Progress(0, 0, 0L, phase = "planning and composing"))
+        val t0 = System.currentTimeMillis()
+        // ⭐ Set once the LM's work is over and the DiT is in: a failure after that is not the LM's.
+        val pastLm = java.util.concurrent.atomic.AtomicBoolean(false)
+        suspend fun run(lmOnCpu: Boolean) = runEngine(
+            context, MusicEngine.FLASH, model, "HTP0", dir, wav, say, onProgress,
+            flashArgs = MusicAudio.flashArgs(r, model.absolutePath, wav.absolutePath, threads, lmOnCpu),
+            onLine = { if (it.startsWith("[ace_music.memory] dit loaded")) pastLm.set(true) },
+        )
+        try {
+            try {
+                run(lmOnCpu = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalStateException) {
+                if (!flashLmRetry(e.message.orEmpty(), pastLm.get())) throw e
+                say("music: its LM failed on the NPU (${e.message}); once more with the LM on the CPU, which is slower")
+                wav.delete()
+                run(lmOnCpu = true)
+            }
+        } catch (e: CancellationException) {
+            wav.delete()
+            throw e
+        }
         clipOf(context, r, key, dir, out, wav, t0, images, say, onProgress)
     }
 
@@ -703,10 +843,10 @@ object MusicNode : NodeType {
      * ⚠ The checkpoint out when memory is short: a loaded DiT (6 to 10 GB) and this ~2 GB engine (1.7 GB peak measured
      * at 3 min) do not fit together on a 12 GB phone. The next picture relaunches it.
      */
-    private fun freeMemoryFor(context: Context, say: (String) -> Unit) {
+    private fun freeMemoryFor(context: Context, say: (String) -> Unit, need: Long = 4L shl 30) {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-        if (mi.availMem < 4L shl 30 && BackendProcess.launchedKey != null) {
+        if (mi.availMem < need && BackendProcess.launchedKey != null) {
             say("music: ${mi.availMem shr 20} MB free, unloading the picture model first")
             BackendProcess.stop()
         }

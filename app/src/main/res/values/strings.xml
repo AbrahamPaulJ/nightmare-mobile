@@ -1658,7 +1658,7 @@
     <string name="knob_bpm">Tempo (bpm)</string>
     <string name="knob_key">Key</string>
     <string name="hint_music_lyrics">The words to sing, one line each. Sections such as [Verse] and [Chorus] help. Leave it empty for an instrumental.</string>
-    <string name="hint_music_seconds">How long the song is. On an 8 Elite, 30 s takes about a minute.</string>
+    <string name="hint_music_seconds">How long the song is. With ACE-Step 1.5 on an 8 Elite, 30 s takes about a minute; ACE-Music V1 Flash makes up to 1 minute.</string>
     <string name="hint_music_bpm">Tempo in beats a minute, 30 to 300. 0 lets the model choose.</string>
     <string name="hint_music_key">The song\'s key. auto lets the model choose, from the description.</string>
     <string name="hint_music_seed">0 makes a new song each run; keep a number to make the same one again.</string>
@@ -1672,11 +1672,11 @@
     <string name="knob_planner">Planner</string>
     <string name="knob_mp3">Also save as MP3</string>
     <string name="hint_music_planner">Planner on: ACE-Step writes the melody for the words first (about 17 s for 30 s on an 8 Elite); YuE2 writes the song\'s score (chords and melody) first. Off is faster, but the singing may follow the words less closely. Instrumentals never use it.</string>
-    <string name="hint_music_steps">How many refining passes. 0 uses the model\'s own: 8 for ACE-Step, 32 for YuE2. More is slower and changes little.</string>
+    <string name="hint_music_steps">How many refining passes. 0 uses the model\'s own: 8 for ACE-Step, 32 for YuE2, 15 for ACE-Music V1 Flash. More is slower and changes little.</string>
     <string name="hint_music_mp3">Also save the song as an MP3 file in Music/Nightmare on the phone.</string>
     <string name="material3_label">Material 3 style</string>
     <string name="material3_hint">Google\'s Material Design 3 look: rounder buttons, the phone\'s own typeface and, on Android 12 and newer, colours from your wallpaper. It replaces the accent colour above.</string>
-    <string name="hint_music_model">The music model. xl is ACE-Step 1.5 XL: richer songs, a separate 5.3 GB download, and slower; it needs an 8 Elite or newer. yue2 is YuE2 3B: another singer and style, a separate 4.3 GB download, slower still. Planner off skips its score.</string>
+    <string name="hint_music_model">The music model. xl is ACE-Step 1.5 XL: richer songs, a separate 5.3 GB download, and slower; it needs an 8 Elite or newer. yue2 is YuE2 3B: another singer and style, a separate 4.3 GB download, slower still. Planner off skips its score. flash is ACE-Music V1 Flash: it plans tempo, key and structure itself, a separate 4.9 GB download, songs up to 1 minute; it needs an 8 Elite or newer.</string>
     <string name="music_xl_about">The larger ACE-Step 1.5 (XL turbo, MIT) for Music: fuller, more detailed songs, slower to make. An add-on: it uses the text encoder, sound decoder and planner of ACE-Step 1.5 above. Choose it with the Music node\'s Model.</string>
     <string name="jump_to_result">Back to the result</string>
     <string name="mb_kind_mrj">Mr.J</string>
@@ -1724,4 +1724,6 @@
     <string name="upscale_cd_choose_model">choose the model for %1$s</string>
     <string name="fold_expanded">Expanded</string>
     <string name="fold_collapsed">Collapsed</string>
+    <string name="music_flash_about">ACE-Music V1 Flash (TimeDomain, ACE Music v1 Flash Community License) for Music: a newer model that plans each song itself (tempo, key and structure) and sings in many languages. It runs on the NPU; songs up to 1 minute; it needs an 8 Elite or newer. Downloading it means accepting its licence and Acceptable Use Policy. Choose it with the Music node\'s Model.</string>
+    <string name="music_flash_credit">Made with [ACE Music](%1$s). Using it means accepting its [licence and Acceptable Use Policy](%2$s).</string>
 </resources>

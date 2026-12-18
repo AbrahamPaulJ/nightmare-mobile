@@ -2029,3 +2029,25 @@ internal fun FramedPicture(
 internal val pictureDispatcher: kotlinx.coroutines.CoroutineDispatcher =
     if (android.os.Build.FINGERPRINT == "robolectric") kotlinx.coroutines.Dispatchers.Unconfined
     else kotlinx.coroutines.Dispatchers.Default
+
+/**
+ * ⭐ The licence's credit on the Music node's page while ACE-Music V1 Flash is its Model (the ACE Music v1 Flash
+ * Community License §3: "ACE Music" linked to acemusic.ai on the screen where music is made, legible, clickable; §5.2:
+ * users bound to its Acceptable Use Policy). Supporting text, the links in the accent text colour ([com.abrah.nightmare.ui.inlineOf]).
+ */
+@Composable
+internal fun FlashCredit() {
+    val text = androidx.compose.ui.res.stringResource(
+        R.string.music_flash_credit,
+        com.abrah.nightmare.music.MusicModel.FLASH_ATTRIBUTION_URL,
+        com.abrah.nightmare.music.MusicModel.FLASH_LICENSE_URL,
+    )
+    val link = MaterialTheme.studio.accentText
+    val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
+    Text(
+        androidx.compose.runtime.remember(text, link) { com.abrah.nightmare.ui.inlineOf(text, codeBg, link) },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 4.dp),
+    )
+}

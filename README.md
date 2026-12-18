@@ -27,7 +27,8 @@ touch. No server, no account, no cloud.
   Ideogram 4 (readable text in pictures) in under 5.
 - **Video too**: Wan 2.2 makes a 5 s clip at 832x480 in under 3 minutes, MiniMax H3 makes clips with speech,
   sound and music, and Motion transfer moves your picture the way a video you pick moves.
-- **Music**: a sung song from a description and your lyrics with ACE-Step 1.5 (or its XL, or YuE2), up to 3 minutes,
+- **Music**: a sung song from a description and your lyrics with ACE-Step 1.5 (or its XL, YuE2, or ACE-Music V1 Flash,
+  made with [ACE Music](https://acemusic.ai)), up to 3 minutes,
   on the NPU: about a minute for 30 s on an 8 Elite. Listen while it is still being made, add LoRAs, import your
   own ACE-Step or YuE2 GGUF, or have YuE2 sing your words to the melody of a song you pick (a cover) or to a score you edit.
 - **A real node graph, made for fingers**: ComfyUI's nodes and wires, with a one-step Default view when you just
@@ -100,7 +101,7 @@ per-chip build tiers and device gating, and the SD 1.5, SDXL and upscaler archiv
 downloads. Anyone interested in how Stable Diffusion runs on a Hexagon NPU should start
 there. The DiT and video models run on [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (leejet)
 with [happyyzy's Hexagon work](https://github.com/happyyzy/stable-diffusion.cpp), on ggml; Music on
-[acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp) and [yue2.cpp](https://github.com/ServeurpersoCom/yue2.cpp). The Mr.J tab offers
+[acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp), [yue2.cpp](https://github.com/ServeurpersoCom/yue2.cpp) and [audio.cpp](https://github.com/0xShug0/audio.cpp). The Mr.J tab offers
 phone builds by [Mr.J](https://huggingface.co/Mr-J-369), the author of [Fancy AI](https://github.com/Mr-J-369/Fancy-Ai), whose GPU and upscaler patches
 the DiT engine carries too. On a Snapdragon 8 Gen 1 / 8+ Gen 1, Anima and MOSS-Image run on the NPU through
 [HexAnima](https://github.com/ayanoby/hexanima) (ayanoby, MIT)'s own Hexagon kernels, built from source and downloaded

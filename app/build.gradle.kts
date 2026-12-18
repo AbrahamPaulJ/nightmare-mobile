@@ -51,8 +51,8 @@ android {
         // a minor bump per push, which is what the rule exists to stop. The
         // minor moves only when a release is called a release. âš  versionCode
         // stays a plain incrementing integer; Android requires that.
-        versionCode = 724
-        versionName = "1.6.417"
+        versionCode = 725
+        versionName = "1.6.418"
         ndk { abiFilters += "arm64-v8a" }
 
         // The plugin runtime and the NPU runner, both built from source.
@@ -184,6 +184,9 @@ android {
             // must never touch a DSP ELF). Its executables (libace_synth, libace_lm, libyue_synth) are stripped like any
             // lib: 28 MB to ~2.5 MB each, the same programs.
             keepDebugSymbols += "**/libace_ggml-htp-*.so"
+            // ⭐ ACE-Music V1 Flash's skels and the NDK's libomp.so it loads (MusicEngine.FLASH_FILES): byte for byte too.
+            keepDebugSymbols += "**/libflash_ggml-htp-*.so"
+            keepDebugSymbols += "**/libflash_omp.so"
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"

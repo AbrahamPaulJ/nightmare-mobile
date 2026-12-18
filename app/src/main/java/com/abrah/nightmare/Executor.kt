@@ -70,6 +70,8 @@ class NeedsDownload(val tool: String, message: String) : Exception(message) {
         const val MUSIC_YUE = "yue2"
         /** ⭐ YuE2 covers' transcriber and its audio encoder ([com.abrah.nightmare.music.MusicModel.COVER_FILES]). */
         const val MUSIC_COVER = "yue2-cover"
+        /** ⭐ Music's ACE-Music V1 Flash ([com.abrah.nightmare.music.MusicModel.FLASH_FILES]), its own folder. */
+        const val MUSIC_FLASH = "ace-music-flash"
     }
 }
 

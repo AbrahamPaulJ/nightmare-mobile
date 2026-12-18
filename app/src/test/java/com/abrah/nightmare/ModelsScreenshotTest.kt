@@ -92,6 +92,26 @@ open class ModelsScreenshotTest {
      * ("Pony Diffusion v6 XL") and a size with an extra digit are exactly what
      * makes a row wrap or a button slide off a 411dp phone.
      */
+    /**
+     * ⭐ The Music section with ACE-Music V1 Flash's card beside its siblings: ACE-Step installed, XL refused on this
+     * chip, YuE2 and Flash offered. ⚠ Check: Flash's card names its licence and Acceptable Use Policy and offers a
+     * download; XL's says the phone cannot run it.
+     */
+    @Test
+    // ⚠ A tall screen: Flash's card is the fourth, below the fold on a phone's height.
+    @Config(qualifiers = "w411dp-h1500dp-xxhdpi")
+    fun musicCards() = shoot("models-music") {
+        ModelsScreen(
+            rows = emptyList(), busy = false, error = null,
+            onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+            music = com.abrah.nightmare.ui.ToolRow("ACE-Step 1.5", 4_380_940_544L, installed = true, onDisk = 4_380_940_544L),
+            musicXl = com.abrah.nightmare.ui.ToolRow("ACE-Step 1.5 XL", 5_305_828_736L, installed = false, supported = false),
+            musicYue = com.abrah.nightmare.ui.ToolRow("YuE2 3B", 4_340_729_408L, installed = false),
+            musicFlash = com.abrah.nightmare.ui.ToolRow("ACE-Music V1 Flash", 4_889_678_528L, installed = false),
+            initialKind = com.abrah.nightmare.ui.ModelKind.MUSIC,
+        )
+    }
+
     @Test
     fun nothingInstalled() = shoot("models-empty") {
         ModelsScreen(

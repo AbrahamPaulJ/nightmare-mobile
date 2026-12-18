@@ -569,6 +569,31 @@ open class CanvasScreenshotTest {
         try { outputPost() } finally { com.abrah.nightmare.Prefs.setPostOpen(ctx, false) }
     }
 
+    /**
+     * ⭐ The Music node on ACE-Music V1 Flash (`docs/MUSIC.md` §10, the owner's "new model: audit its UI" rule).
+     * ⚠ What to check when this golden changes: the licence's credit ("Made with ACE Music", both links in the accent
+     * text colour) is on the page; no LoRA row, no Tempo, Key, Planner, MP3, Score or Cover; Length offers 10, 30, 60.
+     */
+    @Test
+    fun musicNodeOnFlash() = shoot("inspector-music-flash") {
+        Surface(Modifier.fillMaxSize()) {
+            NodeInspectorBody(
+                nodeId = "music",
+                node = Node(
+                    "music", com.abrah.nightmare.music.MusicNode.name,
+                    params = mapOf(
+                        com.abrah.nightmare.music.MusicNode.MODEL to com.abrah.nightmare.music.MusicNode.FLASH,
+                        com.abrah.nightmare.music.MusicNode.SECONDS to "30",
+                    ),
+                ),
+                type = NODE_TYPES[com.abrah.nightmare.music.MusicNode.name],
+                onSetParam = { _, _, _ -> },
+                onDelete = {},
+                onReset = {},
+            )
+        }
+    }
+
     private fun outputPost() = shoot("inspector-output-post") {
         Surface(Modifier.fillMaxSize()) {
             NodeInspectorBody(

@@ -109,6 +109,50 @@ object MusicModel {
         COVER_FILES.files.forEach { (p, _) -> COVER_FILES.file(context, p).delete() }
     }
 
+    /**
+     * ⭐ ACE-Music V1 Flash (TimeDomain, the ACE Music v1 Flash Community License: commercial use under USD 500k a year,
+     * the "ACE Music" link to acemusic.ai where music is made, users bound to its Acceptable Use Policy), as audio.cpp's
+     * single-file Q4_0 GGUF (the LM, loop, both text towers, DiT, decoder and tokenizers in one), at a pinned commit.
+     * Its own folder; run by [MusicEngine.FLASH]. 4.89 GB, sha256 6c29a9a2... as Hugging Face lists it.
+     */
+    const val FLASH_LABEL = "ACE-Music V1 Flash"
+    const val FLASH_FILE = "ace-music-v1-flash-q4_0.gguf"
+    internal val FLASH_FILES = ModelFiles(
+        "ace-music-flash",
+        "https://huggingface.co/audio-cpp/ACE-Music-V1-Flash-GGUF/resolve/b31947a2f4ed738e25ec3f6afc50578bbbfb1cf8/",
+        listOf(FLASH_FILE to 4_889_678_528L),
+    )
+
+    /** ⭐ Where the licence's "ACE Music" link points (its §3, on the screen where music is made). */
+    const val FLASH_ATTRIBUTION_URL = "https://acemusic.ai"
+
+    /** ⭐ The licence and its Acceptable Use Policy, which a user accepts by downloading the model (its §5.2). */
+    const val FLASH_LICENSE_URL =
+        "https://huggingface.co/audio-cpp/ACE-Music-V1-Flash-GGUF/blob/b31947a2f4ed738e25ec3f6afc50578bbbfb1cf8/LICENSE"
+
+    /** ⭐ The 8 Elite's v79: the NPU Flash's DiT has run on (`docs/MUSIC.md` §10). */
+    const val FLASH_MIN_ARCH = 79
+
+    /**
+     * ⚠⚠ Pure: whether Flash may run on this chip. Only an NPU it is built and checked for, and NEVER on the CPU: its
+     * DiT on the S25's CPU rebooted the phone twice (`docs/MUSIC.md` §10). So, unlike XL, an unknown chip is refused
+     * too: there its music would run on the CPU ([MusicNode.deviceFor]).
+     */
+    fun flashRuns(arch: Int, known: Boolean): Boolean = known && arch in FLASH_MIN_ARCH..81
+
+    fun isFlashInstalled(context: Context): Boolean = FLASH_FILES.isInstalled(context)
+
+    fun flashFile(context: Context): File = FLASH_FILES.file(context, FLASH_FILE)
+
+    fun flashOnDisk(context: Context): Long = FLASH_FILES.bytesOnDisk(context)
+
+    fun installFlash(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
+        FLASH_FILES.install(context, FLASH_LABEL, onProgress, isCancelled)
+
+    fun deleteFlash(context: Context) {
+        FLASH_FILES.dir(context).deleteRecursively()
+    }
+
     fun yueOnDisk(context: Context): Long = YUE_FILES.bytesOnDisk(context)
 
     fun yueFile(context: Context, name: String): File = YUE_FILES.file(context, name)

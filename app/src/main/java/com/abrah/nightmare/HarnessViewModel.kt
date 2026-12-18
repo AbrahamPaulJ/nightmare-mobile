@@ -1608,6 +1608,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             id == MUSIC_INSTALL_ID -> musicRow = musicRow?.copy(progress = p)
             id == MUSIC_XL_INSTALL_ID -> musicXlRow = musicXlRow?.copy(progress = p)
             id == MUSIC_YUE_INSTALL_ID -> musicYueRow = musicYueRow?.copy(progress = p)
+            id == MUSIC_FLASH_INSTALL_ID -> musicFlashRow = musicFlashRow?.copy(progress = p)
             id == MUSIC_COVER_INSTALL_ID -> musicCoverRow = musicCoverRow?.copy(progress = p)
             id.startsWith("mrj_") -> refreshMrj()
             id == DEPTH_INSTALL_ID -> depthRow = depthRow?.copy(progress = p)
@@ -1708,6 +1709,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         id == MUSIC_INSTALL_ID -> musicRow?.label
         id == MUSIC_XL_INSTALL_ID -> musicXlRow?.label
         id == MUSIC_YUE_INSTALL_ID -> musicYueRow?.label
+        id == MUSIC_FLASH_INSTALL_ID -> musicFlashRow?.label
         id == MUSIC_COVER_INSTALL_ID -> musicCoverRow?.label
         id.startsWith("mrj_") -> mrjRows.firstOrNull { it.entry.id == id }?.entry?.label
         id == DEPTH_INSTALL_ID -> depthRow?.label
@@ -1811,6 +1813,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refreshMusic()
         refreshMusicXl()
         refreshMusicYue()
+        refreshMusicFlash()
         refreshMusicCover()
         refreshMusicImports()
         lap("music")
@@ -2985,6 +2988,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC -> "music-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> "music-xl-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> "music-yue-tool"
+                com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> "music-flash-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> "music-cover-tool"
                 com.abrah.nightmare.NeedsDownload.FILTER -> "filter-tool"
                 else -> "cn-tool-$key"
@@ -3005,6 +3009,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.MUSIC -> text(R.string.music_tool_label)
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.XL_LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_LABEL
+            com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> com.abrah.nightmare.music.MusicModel.FLASH_LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> com.abrah.nightmare.music.MusicModel.COVER_LABEL
             com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.LABEL
             else -> cnRows[key]?.label ?: key
@@ -3117,6 +3122,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.MUSIC -> com.abrah.nightmare.music.MusicModel.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.xlBytesNeeded(getApplication())
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_FILES.bytes
+            com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> com.abrah.nightmare.music.MusicModel.FLASH_FILES.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> com.abrah.nightmare.music.MusicModel.COVER_FILES.bytes
             com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.BYTES
             else -> cnRows[m.key]?.bytes ?: 0L
@@ -3159,6 +3165,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC -> musicRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> musicXlRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> musicYueRow?.installed == true
+                com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> musicFlashRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> musicCoverRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.FILTER -> filterRow?.installed == true
                 else -> cnRows[m.key]?.installed == true
@@ -3263,10 +3270,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val ace = m.isInstalled(ctx)
             val xl = m.isXlInstalled(ctx)
             val yue = m.isYueInstalled(ctx)
+            val flash = m.isFlashInstalled(ctx)
             val need = musicNodes.firstNotNullOfOrNull { n ->
                 com.abrah.nightmare.music.MusicNode.downloadFor(
                     com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL],
-                    ace, xl, yue, m.xlRuns(caps.arch, caps.known),
+                    ace, xl, yue, m.xlRuns(caps.arch, caps.known), flash, m.flashRuns(caps.arch, caps.known),
                 )
             }
             if (need != null) {
@@ -3381,6 +3389,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC -> installMusic()
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> installMusicXl()
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> installMusicYue()
+                com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> installMusicFlash()
                 com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> installMusicCover()
                 com.abrah.nightmare.NeedsDownload.FILTER -> installFilter()
                 else -> installControlNet(m.key)
@@ -4075,6 +4084,73 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         com.abrah.nightmare.music.MusicModel.deleteYue(getApplication())
         say("deleted ${com.abrah.nightmare.music.MusicModel.YUE_LABEL}")
         refreshMusicYue()
+    }
+
+    // ---- Music's ACE-Music V1 Flash ([com.abrah.nightmare.music.MusicModel.FLASH_FILES]), its own card -------------
+
+    var musicFlashRow by mutableStateOf<com.abrah.nightmare.ui.ToolRow?>(null)
+        private set
+
+    private val MUSIC_FLASH_INSTALL_ID = "music-flash-tool"
+
+    fun refreshMusicFlash() {
+        if (!com.abrah.nightmare.music.MusicEngine.inThisBuild) { musicFlashRow = null; return }
+        val ctx = getApplication<Application>()
+        val m = com.abrah.nightmare.music.MusicModel
+        val ok = m.isFlashInstalled(ctx)
+        musicFlashRow = com.abrah.nightmare.ui.ToolRow(
+            label = m.FLASH_LABEL,
+            bytes = m.FLASH_FILES.bytes,
+            installed = ok,
+            onDisk = if (ok) m.flashOnDisk(ctx) else 0L,
+            progress = if (installing == MUSIC_FLASH_INSTALL_ID) installProgress else null,
+            // ⚠⚠ Never offered where it would run on the CPU ([com.abrah.nightmare.music.MusicModel.flashRuns]).
+            supported = DeviceProbe.caps().let { m.flashRuns(it.arch, it.known) },
+        )
+    }
+
+    fun installMusicFlash() {
+        if (installing != null) return
+        val ctx = getApplication<Application>()
+        val m = com.abrah.nightmare.music.MusicModel
+        installing = MUSIC_FLASH_INSTALL_ID
+        cancelInstall = false
+        modelError = null
+        installProgress = ModelInstaller.Progress("starting", 0, m.FLASH_FILES.bytes)
+        refreshMusicFlash()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                m.installFlash(ctx, onProgress = { p -> viewModelScope.launch { tickProgress(p) } }, isCancelled = { cancelInstall })
+                viewModelScope.launch {
+                    say("installed ${m.FLASH_LABEL}")
+                    downloadSucceeded(m.FLASH_LABEL)
+                }
+            } catch (e: ModelInstaller.Cancelled) {
+                viewModelScope.launch {
+                    downloadCancelled()
+                    say("download cancelled", bad = true)
+                }
+            } catch (e: Exception) {
+                viewModelScope.launch {
+                    ErrorReport.record(e)
+                    modelError = e.message ?: e.javaClass.simpleName
+                    downloadFailed(m.FLASH_LABEL, modelError!!)
+                    say("install failed. $modelError", bad = true)
+                }
+            } finally {
+                viewModelScope.launch {
+                    installing = null
+                    installProgress = null
+                    refreshMusicFlash()
+                }
+            }
+        }
+    }
+
+    fun deleteMusicFlash() {
+        com.abrah.nightmare.music.MusicModel.deleteFlash(getApplication())
+        say("deleted ${com.abrah.nightmare.music.MusicModel.FLASH_LABEL}")
+        refreshMusicFlash()
     }
 
     // ---- Music models imported through "+" ([com.abrah.nightmare.music.MusicImports], P3) ------------------------
@@ -5958,6 +6034,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val videoType: String? = null,
         /** ⭐ Use on an upscaler: the flow's Output runs this one, not its default, the first installed (GitHub #99). */
         val upscaler: String? = null,
+        /** ⭐ Use on a music card: the flow's Music node opens on this model ([com.abrah.nightmare.music.MusicNode.MODEL]). */
+        val musicModel: String? = null,
     )
 
     var pendingUse by mutableStateOf<PendingUse?>(null)
@@ -6035,12 +6113,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⭐ Use on ACE-Step 1.5: the Music flow, the one flow that makes songs. */
-    fun askUseMusic() {
+    fun askUseMusic(model: String? = null) {
         pendingUse = PendingUse(
             spec = null,
-            title = text(R.string.models_use_named, text(R.string.music_tool_label)),
+            title = text(R.string.models_use_named, model?.let { com.abrah.nightmare.music.MusicNode.modelLabel(it) } ?: text(R.string.music_tool_label)),
             offer = com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.MUSIC),
             unsavedFlow = unsavedFlow(),
+            musicModel = model,
         )
     }
 
@@ -6119,6 +6198,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val neodragon = pendingUse?.neodragon == true
         val videoType = pendingUse?.videoType ?: "nd.sample".takeIf { neodragon }
         val upscaler = pendingUse?.upscaler
+        val musicModel = pendingUse?.musicModel
         pendingUse = null
         if (recipe == null) {
             // ⚠ Null for an upscaler or the video models: there is no global selection to make.
@@ -6137,6 +6217,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (videoType != null) canvas.workflow.graph.nodes.firstOrNull { it.type in com.abrah.nightmare.VIDEO_MODEL_TYPES }
                 ?.let { setVideoModel(it.id, videoType) }
             if (upscaler != null) updateCanvas(canvas.withUpscaler(upscaler))
+            if (musicModel != null) canvas.workflow.graph.nodes.firstOrNull { it.type == com.abrah.nightmare.music.MusicNode.name }
+                ?.let { updateCanvas(canvas.setParam(it.id, com.abrah.nightmare.music.MusicNode.MODEL, musicModel)) }
             // ⭐ …and get out of the way: choosing a flow is asking to work on it (2026-09-15).
             closeLibrary()
         }
@@ -9276,6 +9358,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return when (id) {
                 com.abrah.nightmare.music.MusicNode.XL -> m.XL_LABEL
                 com.abrah.nightmare.music.MusicNode.YUE -> m.YUE_LABEL
+                com.abrah.nightmare.music.MusicNode.FLASH -> m.FLASH_LABEL
                 null, com.abrah.nightmare.music.MusicNode.TURBO -> m.LABEL
                 else -> com.abrah.nightmare.music.MusicNode.modelLabel(id)
             }

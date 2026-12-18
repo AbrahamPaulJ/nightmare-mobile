@@ -393,6 +393,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "music_install" -> musicInstall()
             "music_install_xl" -> musicInstallXl()
             "music_install_yue" -> musicInstallYue()
+            "music_install_flash" -> musicInstallFlash()
             "music_install_cover" -> musicInstallCover()
             "music" -> musicSong(arg)
             "music_import" -> musicImport(arg)
@@ -4073,6 +4074,24 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 })
             }
             say("  ok   ${m.coverOnDisk(ctx)} B")
+        } catch (e: Throwable) {
+            say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
+        }
+    }
+
+    /** `music_install_flash`: ACE-Music V1 Flash, one Q4_0 GGUF (4.9 GB). */
+    private suspend fun musicInstallFlash() {
+        val m = com.abrah.nightmare.music.MusicModel
+        say("music_install_flash: ${m.FLASH_LABEL}, ${m.FLASH_FILES.bytes} B")
+        try {
+            var last = -1
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                m.installFlash(ctx, onProgress = { p ->
+                    val pc = (p.fraction * 100).toInt()
+                    if (pc / 10 != last / 10) { last = pc; say("  $pc%") }
+                })
+            }
+            say("  ok   ${m.flashOnDisk(ctx)} B")
         } catch (e: Throwable) {
             say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
         }

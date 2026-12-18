@@ -1469,8 +1469,16 @@ internal fun NodeInspectorBody(
                 LoraRow(widget = w, value = node.params[w.name].orEmpty(), why = w.locked, onOpen = { pickingLoras = true })
             }
         }
-        // ⭐ The Music node's too (P2, 2026-12-13): the same row and picker, ACE-Step and YuE2 LoRAs.
-        if (node.type in com.abrah.nightmare.WAN_TYPES || node.type == com.abrah.nightmare.music.MusicNode.name) wanLoraRow()
+        // ⭐ The Music node's too (P2, 2026-12-13): the same row and picker, ACE-Step and YuE2 LoRAs; none for
+        // ACE-Music V1 Flash, which takes no LoRA ([com.abrah.nightmare.music.MusicNode.unusedKnobs]).
+        if (node.type in com.abrah.nightmare.WAN_TYPES ||
+            (node.type == com.abrah.nightmare.music.MusicNode.name && !hiddenKnob(node, com.abrah.nightmare.SdSampler.LORAS))
+        ) wanLoraRow()
+        // ⭐ ACE-Music V1 Flash's licence credit, on the page where its music is made ([FlashCredit]).
+        val flashCreditRow: @Composable () -> Unit = { FlashCredit() }
+        if (node.type == com.abrah.nightmare.music.MusicNode.name &&
+            com.abrah.nightmare.music.MusicNode.isFlash(node.params[com.abrah.nightmare.music.MusicNode.MODEL])
+        ) flashCreditRow()
         // ⭐ P4: YuE2's Cover, a song to sing your words to; a lambda for the reason above (ART's verifier).
         val songRow: @Composable () -> Unit = {
             SongPicker(
@@ -2609,7 +2617,9 @@ internal fun NodeInspectorBody(
             if (w.name == com.abrah.nightmare.MaskNode.OPS && maskSource != null) continue
             // ⭐ A short fixed set of values is a row of chips, not a text box
             // that accepts "Black", "mirrored" and a typo that fails at Run.
-            val options = w.options
+            // ⭐ Music's Length depends on its Model (ACE-Music V1 Flash: up to 60 s, [com.abrah.nightmare.music.MusicNode.optionsFor]).
+            val options = (if (node.type == com.abrah.nightmare.music.MusicNode.name)
+                com.abrah.nightmare.music.MusicNode.optionsFor(node.params, w.name) else null) ?: w.options
             // ⚠ `aspect` never reaches here — it is graph-wide ([onSetAspect])
             // and drawn above; every chip row in this loop is per-node.
             val pick: (String) -> Unit = { v -> onSetParam(nodeId, w.name, v) }
@@ -2744,6 +2754,9 @@ internal fun NodeInspectorBody(
                     options = options.map(shown),
                     current = shown(node.params[w.name] ?: w.default.orEmpty()),
                     onPick = { label -> pick(options.firstOrNull { shown(it) == label } ?: label) },
+                    // ⚠ Music's Model list grows with the user's imports, so it is always a dropdown (§8.6): as chips the
+                    // chosen model scrolled off the row once ACE-Music V1 Flash made four long names.
+                    variesInLength = node.type == com.abrah.nightmare.music.MusicNode.name && w.name == com.abrah.nightmare.music.MusicNode.MODEL,
                     onInfo = if (w.name == com.abrah.nightmare.npu.WanVideoNode.MOTION_MODE) {
                         { motionInfo = true }
                     } else null,
