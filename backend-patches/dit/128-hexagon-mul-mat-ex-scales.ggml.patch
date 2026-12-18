@@ -66,7 +66,7 @@ index ed5397d..111845a 100644
          ggml_n_dims(w) > 2 || x->ne[2] != 1 || x->ne[3] != 1 || x->nb[0] != sizeof(float) || x->nb[1] < x->ne[0] * sizeof(float) ||
          x->nb[1] % 128 != 0 || (w->type == GGML_TYPE_F16 && !ggml_is_contiguous(w))) {
 diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
-index 99213fd..42c24da 100644
+index 99213fd..e9f3d7d 100644
 --- a/src/ggml-hexagon/htp/hmx-mm-ex.h
 +++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
 @@ -25,13 +25,22 @@ typedef struct {
@@ -212,8 +212,8 @@ index 99213fd..42c24da 100644
 +    const bool f8 = wtype == HTP_TYPE_F8_E4M3;
 +    float x_scale;
 +    memcpy(&x_scale, &octx->op_params[6], sizeof(x_scale));
-+    if (x_scale == 0.0f) {
-+        x_scale = 1.0f;
++    if (x_scale == 0.0f || (f8 && x_scale >= 1.0f / 256.0f)) {
++        x_scale = 1.0f;  // fp8: the HMX's output is y / 256 as it is, and a channel's scale times 1/128 would be an fp16 subnormal
 +    }
 +    const struct htp_tensor * ws = act == 0 ? octx->src[9] : NULL;
 +    const uint32_t n_ws = ws ? ws->ne[0] * ws->ne[1] * ws->ne[2] * ws->ne[3] : 0;

@@ -303,7 +303,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         const float od = old[m * ND + nd] - line[nd]; o2 += od * od; n_bits += old[m * ND + nd] != got[nd]; }
     }
     const float rel = sqrtf(e2 / r2);
-    const int bad = rc != HTP_STATUS_OK || !(rel < 0.004) || (heads && n_bits != 0);
+    const int bad = rc != HTP_STATUS_OK || !(rel < 0.004) || (chain && !(rel < 1.5f * sqrtf(o2 / r2) + 1e-4f)) || (heads && n_bits != 0);
     printf("simtest %s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ %s\n",
            wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : wtype == HTP_TYPE_F8_E4M3 ? "fp8" : "f16 ", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
            (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, bad ? "WRONG" : "ok");

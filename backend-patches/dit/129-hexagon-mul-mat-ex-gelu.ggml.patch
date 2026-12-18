@@ -43,7 +43,7 @@ index 111845a..964edb6 100644
      }
      for (int i = 0; i < n_lora; i++) {
 diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
-index 42c24da..74ee86e 100644
+index e9f3d7d..e5e850e 100644
 --- a/src/ggml-hexagon/htp/hmx-mm-ex.h
 +++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
 @@ -354,6 +354,44 @@ static inline HVX_VectorPair mm_ex_situ_64hf(HVX_Vector v, HVX_Vector g) {
