@@ -1,0 +1,165 @@
+// dit/120 on the Hexagon simulator (no phone): op_matmul_ex itself, the whole of matmul-ops.c included, with the worker
+// threads, the DMA queue and the HMX queue replaced by direct calls, against a double-precision reference.
+// Built and run by .github/workflows/dit-sim.yml. The simulator maps VTCM in 1 MB pages and faults an HMX range that
+// crosses one, so every case's layout stays under 1 MB.
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#include <math.h>
+#include <stdlib.h>
+#include <hexagon_standalone.h>
+
+#include "hex-dma.h"
+#include "hvx-utils.h"
+#include "htp-ctx.h"
+
+static int sim_run(worker_callback_t f, void * d, unsigned int n) { for (unsigned int i = 0; i < n; i++) f(n, i, d); return 1; }
+static dma_ptr   sim_q[64];
+static unsigned  sim_w, sim_r;
+static bool sim_push(dma_ptr p, size_t ds, size_t ss, size_t rs, size_t nr) {
+    for (size_t i = 0; i < nr; i++) memcpy((uint8_t *) p.dst + i * ds, (const uint8_t *) p.src + i * ss, rs);
+    sim_q[sim_w++ & 63] = p;
+    return true;
+}
+static dma_ptr sim_pop(void) { return sim_q[sim_r++ & 63]; }
+static bool sim_hmx(struct hmx_queue_desc d) { d.func(d.data); return true; }
+#undef worker_pool_run_func
+#define worker_pool_run_func(p, f, d, n) sim_run((f), (d), (n))
+#define dma_queue_push(q, p, ds, ss, rs, nr) sim_push((p), (ds), (ss), (rs), (nr))
+#define dma_queue_pop(q) sim_pop()
+#define dma_queue_flush(q) ((void) 0)
+#define hmx_queue_push(q, d) sim_hmx(d)
+#define hmx_queue_pop(q) ((void) 0)
+#include "matmul-ops.c"
+
+int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias, uint32_t bias_stride,
+                       const float * act, const uint8_t * weight, int m, int k, int n, int act_stride, int weight_stride,
+                       int weight_type, int dst_stride, int dst_cols, const struct htp_mm_kernel_params * kp, float s,
+                       const float * cs) { return -1; }
+void HAP_debug_v2(int level, const char * file, int line, const char * format, ...) { printf("FARF %s:%d %s\n", file, line, format); }
+void HAP_debug_runtime(int level, const char * file, int line, const char * format, ...) { printf("FARF %s:%d %s\n", file, line, format); }
+
+static uint32_t seed = 7;
+static float frnd(void) { seed = seed * 1664525u + 1013904223u; return (float) ((seed >> 8) & 0xffff) / 32768.0f - 1.0f; }
+static uint16_t f2h(float f) { __fp16 h = (__fp16) f; uint16_t u; memcpy(&u, &h, 2); return u; }
+static float h2f(uint16_t u) { __fp16 h; memcpy(&h, &u, 2); return (float) h; }
+
+static struct htp_tensor * tens(int type, uint32_t ne0, uint32_t ne1, uint32_t nb0, uint32_t nb1, size_t bytes) {
+    struct htp_tensor * t = calloc(1, sizeof(*t));
+    t->type = type; t->ne[0] = ne0; t->ne[1] = ne1; t->ne[2] = t->ne[3] = 1;
+    t->nb[0] = nb0; t->nb[1] = nb1; t->nb[2] = t->nb[3] = nb1 * ne1;
+    t->data = (uint32_t) (uintptr_t) memalign(128, bytes + 256); t->size = bytes;
+    memset((void *) (uintptr_t) t->data, 0, bytes + 256);
+    return t;
+}
+
+static struct htp_context ctx;
+
+static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int mc, int nc, int n_lora, const int * R, const float * S,
+               bool bias, bool f16_lora) {
+    double * W = calloc((size_t) K * N, sizeof(double));
+    struct htp_tensor * w;
+    if (wtype == HTP_TYPE_Q4_0) {
+        w = tens(wtype, K, N, 18, K / 32 * 18, (size_t) K * N / 32 * 18);
+        uint8_t * p = (uint8_t *) (uintptr_t) w->data;
+        for (int ct = 0; ct < N / 32; ct++) for (int kt = 0; kt < K / 32; kt++) {
+            uint8_t * tile = p + ((size_t) ct * (K / 32) + kt) * 576;
+            for (int r = 0; r < 32; r++) {
+                const uint16_t dh = f2h(0.01f * (1 + r % 5)); const float d = h2f(dh);
+                ((uint16_t *) (tile + 512))[r] = dh;
+                for (int i = 0; i < 32; i++) {
+                    const int q = (int) ((frnd() + 1.0f) * 7.99f);
+                    tile[(i / 2) * 32 + r] |= (uint8_t) (i & 1 ? q << 4 : q);
+                    W[(size_t) (ct * 32 + r) * K + kt * 32 + i] = (q - 8) * (double) d;
+                }
+            }
+        }
+    } else {
+        w = tens(HTP_TYPE_F16, K, N, 2, K * 2, (size_t) K * N * 2);
+        for (size_t i = 0; i < (size_t) K * N; i++) { const uint16_t h = f2h(frnd() * 0.05f); ((uint16_t *) (uintptr_t) w->data)[i] = h; W[i] = h2f(h); }
+    }
+    struct htp_tensor * x = tens(HTP_TYPE_F32, K, M, 4, K * 4, (size_t) K * M * 4);
+    float * X = (float *) (uintptr_t) x->data;
+    for (int i = 0; i < K * M; i++) X[i] = h2f(f2h(frnd() * (1.0f + i % 3)));
+    struct htp_tensor * dst = tens(HTP_TYPE_F32, N, M, 4, N * 4, (size_t) N * M * 4);
+    struct htp_tensor * b = bias ? tens(HTP_TYPE_F32, N, 1, 4, N * 4, N * 4) : NULL;
+    if (b) for (int i = 0; i < N; i++) ((float *) (uintptr_t) b->data)[i] = frnd();
+
+    struct htp_ops_context o;
+    memset(&o, 0, sizeof(o));
+    o.ctx = &ctx; o.op = HTP_OP_MUL_MAT_EX; o.n_threads = ctx.n_threads; o.n_threads_div = ctx.n_threads_div;
+    o.src[0] = w; o.src[1] = x; o.src[2] = b; o.dst = dst; o.op_params[0] = n_lora;
+    double * LD[3] = {0}, * LU[3] = {0}; int rtot = 0;
+    for (int l = 0; l < n_lora; l++) {
+        const int es = f16_lora ? 2 : 4, ty = f16_lora ? HTP_TYPE_F16 : HTP_TYPE_F32;
+        struct htp_tensor * d = tens(ty, K, R[l], es, K * es, (size_t) K * R[l] * es), * u = tens(ty, R[l], N, es, R[l] * es, (size_t) R[l] * N * es);
+        LD[l] = calloc((size_t) K * R[l], 8); LU[l] = calloc((size_t) R[l] * N, 8);
+        for (int t = 0; t < 2; t++) {
+            struct htp_tensor * T = t ? u : d; double * Q = t ? LU[l] : LD[l];
+            for (size_t i = 0; i < (size_t) T->ne[0] * T->ne[1]; i++) {
+                const uint16_t h = f2h(frnd() * 0.1f); Q[i] = h2f(h);
+                if (f16_lora) ((uint16_t *) (uintptr_t) T->data)[i] = h; else ((float *) (uintptr_t) T->data)[i] = h2f(h);
+            }
+        }
+        o.src[3 + 2 * l] = d; o.src[4 + 2 * l] = u; memcpy(&o.op_params[1 + l], &S[l], 4);
+        rtot += (R[l] + 31) / 32 * 32;
+    }
+    struct htp_mm_kernel_params * kp = (struct htp_mm_kernel_params *) o.kernel_params;
+    const uint32_t ats = htp_mm_get_weight_aligned_tile_size(wtype);
+    size_t smc = 0, snc = 0, svt = 0; int sat = 0;
+    const bool solved = htp_mm_ex_solve(wtype, K, rtot, N, M, ctx.n_threads, ats, 8u << 20, &smc, &snc, &sat, &svt);  // the host's path too
+    if (!solved) { printf("solve FAILED\n"); return 1; }
+    kp->kernel_type = HTP_MM_KERNEL_HMX_2D; kp->n_hmx = 1; kp->pipeline = 1; kp->m_chunk = mc; kp->n_chunk = nc;
+    kp->n_threads = ctx.n_threads; kp->n_act_threads = 1;
+    kp->tile_size = htp_mm_get_weight_tile_size(wtype); kp->aligned_tile_size = ats;
+    kp->div_n_act_threads = init_fastdiv_values(1); kp->div_ne00_padded = init_fastdiv_values(K);
+    struct htp_mm_ex_vtcm_layout L;
+    htp_mm_ex_layout_build(&L, wtype, K, rtot, mc, nc, 1, ats);
+    memset(vtcm, 0x5a, vsize);  // stale bytes, as on the phone
+    if (L.total_bytes > vsize) { printf("case too big: %u\n", (unsigned) L.total_bytes); return 1; }
+    sim_w = sim_r = 0;
+    const int rc = op_matmul_ex(&o);
+    double e2 = 0, r2 = 0, l2 = 0;
+    for (int m = 0; m < M; m++) for (int n = 0; n < N; n++) {
+        double ref = b ? ((float *) (uintptr_t) b->data)[n] : 0, lo = 0;
+        for (int k = 0; k < K; k++) ref += W[(size_t) n * K + k] * X[m * K + k];
+        for (int l = 0; l < n_lora; l++) for (int r = 0; r < R[l]; r++) {
+            static double z; z = 0;
+            for (int k = 0; k < K; k++) z += LD[l][(size_t) r * K + k] * X[m * K + k];
+            lo += z * S[l] * LU[l][(size_t) n * R[l] + r];
+        }
+#ifdef CONTROL
+        lo *= 0.9;   // the check must notice a wrong LoRA
+#endif
+        ref += lo; l2 += lo * lo;
+        const double g = ((float *) (uintptr_t) dst->data)[m * N + n];
+        e2 += (g - ref) * (g - ref); r2 += ref * ref;
+    }
+    const double rel = sqrt(e2 / r2);
+    const int bad = rc != 0 || !(rel < 0.004);
+    printf("simtest %s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) %s\n",
+           wtype == HTP_TYPE_Q4_0 ? "q4_0" : "f16 ", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, (unsigned) L.total_bytes,
+           (unsigned) smc, (unsigned) snc, rc, rel, sqrt(l2 / r2), bad ? "WRONG" : "ok");
+    return bad;
+}
+
+int main(void) {
+    SIM_ACQUIRE_HVX;
+    uint32_t ssr;
+    __asm__ volatile("%0 = ssr" : "=r"(ssr));
+    ssr |= (1u << 26);
+    __asm__ volatile("ssr = %0; isync" : : "r"(ssr));
+    const uint32_t vb = __rdcfg(__vtcm_base) << 16;
+    for (uint32_t off = 0; off < (8u << 20); off += (1u << 20)) add_translation((void *) (vb + off), (void *) (vb + off), 0);
+    ctx.n_threads = 3; ctx.n_threads_div = init_fastdiv_values(3); ctx.vtcm_base = (uint8_t *) vb; ctx.vtcm_size = 1u << 20; ctx.mdev.count = 1;
+    uint8_t * v = ctx.vtcm_base; const size_t vs = ctx.vtcm_size;
+    const int r1[3] = {128}, r2[3] = {64, 20}, r3[3] = {16, 48, 33}; const float s1[3] = {1.0f}, s2[3] = {0.7f, -0.35f}, s3[3] = {1.0f, 0.5f, 2.0f};
+    int bad = 0;
+    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, true, false);
+    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false);
+    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 160, 37, 32, 64, 2, r2, s2, true, false);
+    bad += run(v, vs, HTP_TYPE_Q4_0, 1536, 96, 40, 32, 32, 1, r1, s1, false, true);
+    bad += run(v, vs, HTP_TYPE_F16, 256, 96, 64, 64, 32, 3, r3, s3, true, true);
+    printf("simtest: %s\n", bad ? "FAIL" : "PASS");
+    return bad;
+}
