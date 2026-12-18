@@ -31,4 +31,6 @@ ACE Music V1 Flash Community License (https://acemusic.ai).
 - `005-ace-music-lm-htp.patch`: the language model on the NPU. `exec_plan.lm.impl=split` runs all its layers on the
   accelerator and keeps the token and position embeddings and the logits on the CPU, outside the graph; long prompts go
   through in chunks of 512. CONCAT, zero PAD and COS run on Hexagon (the DiT used the CPU for them).
+  The HVX quantizer of matmul activations computes its block scales in f32: in f16 every block whose largest value was
+  about 1e-3 or less came out as noise.
   `ACE_MUSIC_LM_TRACE`, `ACE_MUSIC_LM_FORCE` and `ACE_MUSIC_LM_ONLY` compare two placements token by token.
