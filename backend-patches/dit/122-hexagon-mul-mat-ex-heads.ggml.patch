@@ -121,7 +121,7 @@ index 38b03dc..ed5397d 100644
          return false;
      }
 diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
-index e391087..1beac49 100644
+index e391087..d0ea664 100644
 --- a/src/ggml-hexagon/htp/hmx-mm-ex.h
 +++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
 @@ -9,6 +9,9 @@
@@ -134,7 +134,45 @@ index e391087..1beac49 100644
  typedef struct {
      struct htp_thread_trace * traces;
      __fp16 *                  dst;
-@@ -266,11 +269,113 @@ static void mm_ex_situ_worker(unsigned int n, unsigned int i, void * data) {
+@@ -74,9 +77,9 @@ static void mm_ex_tiles_worker(unsigned int n, unsigned int i, void * data) {
+     htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_W_PREP, i);
+ }
+ 
+-static void mm_ex_make_tiles(struct htp_context * ctx, __fp16 * dst, const struct htp_tensor * t, uint32_t row0, uint32_t rows,
+-                             uint32_t k_stride, int n_threads) {
+-    mm_ex_tiles_state_t st = {
++static mm_ex_tiles_state_t mm_ex_tiles_state(struct htp_context * ctx, __fp16 * dst, const struct htp_tensor * t, uint32_t row0,
++                                             uint32_t rows, uint32_t k_stride) {
++    return (mm_ex_tiles_state_t) {
+         .traces      = ctx->trace,
+         .dst         = dst,
+         .src         = (const uint8_t *) t->data + (size_t) row0 * t->nb[1],
+@@ -88,7 +91,23 @@ static void mm_ex_make_tiles(struct htp_context * ctx, __fp16 * dst, const struc
+         .n_k_tiles   = hmx_ceil_div(t->ne[0], 32),
+         .k_stride    = k_stride,
+     };
+-    worker_pool_run_func(ctx->worker_pool, mm_ex_tiles_worker, &st, n_threads);
++}
++
++// One round of the worker threads per chunk: the weight's tiles and every LoRA's up tiles (a round each cost as much as
++// the work in it, hundreds of chunks a call).
++typedef struct {
++    worker_callback_t        dequant_fn;
++    tiled_dequantize_state_t weight;
++    uint32_t                 n_up;
++    mm_ex_tiles_state_t      up[HTP_MM_EX_MAX_LORA * 2];
++} mm_ex_prepare_state_t;
++
++static void mm_ex_prepare_worker(unsigned int n, unsigned int i, void * data) {
++    mm_ex_prepare_state_t * st = (mm_ex_prepare_state_t *) data;
++    st->dequant_fn(n, i, &st->weight);
++    for (uint32_t u = 0; u < st->n_up; ++u) {
++        mm_ex_tiles_worker(n, i, &st->up[u]);
++    }
+ }
+ 
+ typedef struct {
+@@ -266,11 +285,113 @@ static void mm_ex_situ_worker(unsigned int n, unsigned int i, void * data) {
      htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
  }
  
@@ -249,7 +287,7 @@ index e391087..1beac49 100644
      const struct htp_tensor * dst    = octx->dst;
  
      const uint32_t k         = weight->ne[0];
-@@ -281,14 +386,20 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -281,14 +402,20 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
      const size_t   mc        = (size_t) kparams->m_chunk;
      const size_t   nc        = (size_t) kparams->n_chunk;
      const uint32_t n_lora    = (uint32_t) octx->op_params[0];
@@ -272,7 +310,64 @@ index e391087..1beac49 100644
          return -1;
      }
      worker_callback_t dequant_fn = NULL;
-@@ -451,6 +562,24 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -387,7 +514,8 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+             const uint32_t at_once = (uint32_t) (L.down_bytes / ((size_t) k * 32 * sizeof(__fp16))) * 32;
+             for (uint32_t r0 = 0; r0 < rank; r0 += at_once) {
+                 const uint32_t rows = hex_smin(rank - r0, at_once);
+-                mm_ex_make_tiles(ctx, v_down, down[l], r0, rows, n_k_tiles, n_threads);
++                mm_ex_tiles_state_t st = mm_ex_tiles_state(ctx, v_down, down[l], r0, rows, n_k_tiles);
++                worker_pool_run_func(ctx->worker_pool, mm_ex_tiles_worker, &st, n_threads);
+                 hmx_mm_ex_job_t job = {
+                     .output = v_z + (size_t) (r_off[l] + r0 / 32) * HTP_MM_HMX_TILE_N_ELMS,
+                     .activation = v_act,
+@@ -420,18 +548,39 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                 for (uint32_t s = 1; s < n_parts; ++s) {
+                     dma_queue_pop(ctx->dma[0]);
+                 }
+-                dequantize_tiled_weight_chunk_to_fp16_tiles(ctx, v_wgt, raw, (int) n_cols, (int) k, row_stride, wtype,
+-                                                            (int) n_k_tiles, n_k_tiles_div, dequant_fn, n_threads);
+-                if (i + 2 < n_chunks) {
+-                    MM_EX_PUSH_WEIGHT(i + 2, raw);
+-                }
++                const uint32_t n_tiles = (n_cols / 32) * n_k_tiles;
++                mm_ex_prepare_state_t prep;
++                prep.dequant_fn = dequant_fn;
++                prep.n_up       = 0;
++                prep.weight     = (tiled_dequantize_state_t) {  // as dequantize_tiled_weight_chunk_to_fp16_tiles fills it
++                    .ctx = ctx,
++                    .traces = ctx->trace,
++                    .dst = v_wgt,
++                    .src = (const uint8_t *) raw,
++                    .n_k_tiles_div = n_k_tiles_div,
++                    .n_k_tiles = n_k_tiles,
++                    .n_tot_tiles = n_tiles,
++                    .n_tiles_per_task = hmx_ceil_div(n_tiles, n_threads),
++                    .tile_size = htp_mm_get_weight_tile_size(wtype),
++                    .aligned_tile_size = htp_mm_get_weight_aligned_tile_size(wtype),
++                    .n_tasks = hmx_ceil_div(n_tiles, hmx_ceil_div(n_tiles, n_threads)),
++                    .n_cols = n_cols,
++                    .k_block = k,
++                    .row_stride = row_stride,
++                    .weight_type = wtype,
++                };
+                 for (uint32_t l = 0; l < n_lora; ++l) {
+                     for (uint32_t s = 0; s < n_parts; ++s) {
+                         const uint32_t cols = n_cols / n_parts;
+-                        mm_ex_make_tiles(ctx, v_up + ((size_t) s * (cols / 32) * n_rank_tiles + r_off[l]) * HTP_MM_HMX_TILE_N_ELMS,
+-                                         up[l], (uint32_t) (s * n_part + i * nc_part), cols, n_rank_tiles, n_threads);
++                        prep.up[prep.n_up++] =
++                            mm_ex_tiles_state(ctx, v_up + ((size_t) s * (cols / 32) * n_rank_tiles + r_off[l]) * HTP_MM_HMX_TILE_N_ELMS,
++                                              up[l], (uint32_t) (s * n_part + i * nc_part), cols, n_rank_tiles);
+                     }
+                 }
++                worker_pool_run_func(ctx->worker_pool, mm_ex_prepare_worker, &prep, n_threads);
++                if (i + 2 < n_chunks) {
++                    MM_EX_PUSH_WEIGHT(i + 2, raw);
++                }
+                 jobs[b] = (hmx_mm_ex_job_t) {
+                     .output = (__fp16 *) (base + L.off_dst[b]),
+                     .activation = v_act,
+@@ -451,6 +600,24 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
                  hmx_queue_pop(ctx->hmx_queue);
                  const size_t   c0     = (size_t) (i - 1) * nc_part;
                  const uint32_t n_cols = (uint32_t) MM_EX_COLS(i - 1);

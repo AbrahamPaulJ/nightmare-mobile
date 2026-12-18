@@ -189,6 +189,9 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     return bad;
 }
 
+#ifndef CASE
+#error "-DCASE=1..N: one case a process, so run.sh runs them side by side"
+#endif
 int main(void) {
     SIM_ACQUIRE_HVX;
     uint32_t ssr;
@@ -201,17 +204,17 @@ int main(void) {
     uint8_t * v = ctx.vtcm_base; const size_t vs = ctx.vtcm_size;
     const int r1[3] = {128}, r2[3] = {64, 20}, r3[3] = {16, 48, 33}; const float s1[3] = {1.0f}, s2[3] = {0.7f, -0.35f}, s3[3] = {1.0f, 0.5f, 2.0f};
     int bad = 0;
-    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, true, false, 0, false);
-    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 0, false);
-    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 160, 37, 32, 64, 2, r2, s2, true, false, 0, false);
-    bad += run(v, vs, HTP_TYPE_Q4_0, 1152, 64, 34, 32, 32, 1, r1, s1, false, true, 0, false);
-    bad += run(v, vs, HTP_TYPE_F16, 256, 96, 64, 64, 32, 3, r3, s3, true, true, 0, false);
-    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 70, 64, 64, 1, r1, s1, false, false, 1, false);
-    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 320, 37, 32, 128, 0, r1, s1, false, false, 1, false);
-    bad += run(v, vs, HTP_TYPE_F16, 256, 192, 64, 64, 64, 2, r2, s2, false, true, 1, false);
-    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 1, r1, s1, false, false, 3, false);
-    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 37, 32, 256, 1, r1, s1, false, false, 3, true);
-    bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 45, 32, 128, 0, r1, s1, false, false, 2, true);
+    if (CASE == 1) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, true, false, 0, false);
+    if (CASE == 2) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 0, false);
+    if (CASE == 3) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 160, 37, 32, 64, 2, r2, s2, true, false, 0, false);
+    if (CASE == 4) bad += run(v, vs, HTP_TYPE_Q4_0, 1152, 64, 34, 32, 32, 1, r1, s1, false, true, 0, false);
+    if (CASE == 5) bad += run(v, vs, HTP_TYPE_F16, 256, 96, 64, 64, 32, 3, r3, s3, true, true, 0, false);
+    if (CASE == 6) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 70, 64, 64, 1, r1, s1, false, false, 1, false);
+    if (CASE == 7) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 320, 37, 32, 128, 0, r1, s1, false, false, 1, false);
+    if (CASE == 8) bad += run(v, vs, HTP_TYPE_F16, 256, 192, 64, 64, 64, 2, r2, s2, false, true, 1, false);
+    if (CASE == 9) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 1, r1, s1, false, false, 3, false);
+    if (CASE == 10) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 37, 32, 256, 1, r1, s1, false, false, 3, true);
+    if (CASE == 11) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 45, 32, 128, 0, r1, s1, false, false, 2, true);
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }
