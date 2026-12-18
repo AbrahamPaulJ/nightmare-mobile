@@ -1,0 +1,19 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -2626,6 +2626,15 @@
+         const ggml_tensor * src0 = last_node.src0();
+         const ggml_tensor * src1 = last_node.src1();
+ 
++        // nightmare dit/117b: a runtime LoRA's up projection (K = its rank) adding into a whole [N x tokens] output runs
++        // slower fused than as the matmul then the ADD: MOSS 4-step 1024^2 on the S25, the up matmuls + their adds
++        // 7.1 s split, 11.2 s fused, the same pixels. Bias-style addends (one row) still fuse. NM_MM_ADD_SMALL_K=1 fuses
++        // them again, for an A/B.
++        static const bool nm_small_k_fuse = getenv("NM_MM_ADD_SMALL_K") != nullptr;
++        if (!nm_small_k_fuse && src0->ne[0] < 512 && src2->ne[1] > 1) {
++            return false;
++        }
++
+         struct htp_mm_kernel_params kparams;
+         ggml_hexagon_precompute_fused_matmul_add_params(sess, src0, src1, src2, node.dst(), &kparams);
+         const int src1_nrows = src1->ne[1] * src1->ne[2] * src1->ne[3];
