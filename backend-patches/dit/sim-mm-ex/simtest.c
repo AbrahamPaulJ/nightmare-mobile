@@ -84,6 +84,8 @@ static float f8_value(uint8_t b) {
     return b & 0x80 ? -v : v;
 }
 
+static float GELU(float x) { return 0.5f * x * (1 + tanhf(0.7978845608f * x * (1 + 0.044715f * x * x))); }
+
 static struct htp_tensor * as_f16(const float * v, int ne0, int ne1) {
     struct htp_tensor * t = tens(HTP_TYPE_F16, ne0, ne1, 2, ne0 * 2, (size_t) ne0 * ne1 * 2);
     for (size_t i = 0; i < (size_t) ne0 * ne1; i++) ((uint16_t *) (uintptr_t) t->data)[i] = f2h(v[i]);
@@ -92,7 +94,7 @@ static struct htp_tensor * as_f16(const float * v, int ne0, int ne1) {
 
 static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int mc, int nc, int n_lora, const int * R, const float * S,
                bool bias, bool f16_lora, int act, bool f16_out) {  // act: enum ggml_mul_mat_ex_act
-    const bool situ = act == 1, heads = act >= 2;
+    const bool situ = act == 1, heads = act == 2 || act == 3, gelu = act == 4;
     const int P = situ ? 2 : 1, ND = N / P, HD = heads ? 128 : 0, unit = situ ? 64 : heads ? HD : 32;
     float * W = calloc((size_t) K * N, 4);
     struct htp_tensor * w;
@@ -244,7 +246,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
             k.src[0] = q; k.src[1] = norm; k.src[2] = theta; k.dst = e; memcpy(&k.op_params[0], &o.op_params[5], 4);
             if (op_qknorm_rope(&k) != HTP_STATUS_OK) printf("FARF qknorm_rope failed\n");
             for (int m = 0; m < M; m++) for (int i = 0; i < N; i++) old[m * N + i] = ((float *) (uintptr_t) e->data)[((size_t) (i / HD) * M + m) * HD + i % HD];
-        } else memcpy(old, F, (size_t) ND * M * 4);
+        } else for (int i = 0; i < ND * M; i++) old[i] = gelu ? GELU(F[i]) : F[i];
         if (heads && f16_out) {  // with the cast's own rounding, not the compiler's
             float * v = memalign(128, 256); uint16_t * u = memalign(128, 128);
             for (int i = 0; i < N * M; i += 64) {
@@ -278,7 +280,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
 #endif
         part[s] = ref + lo; l2 += lo * lo;
       }
-      const float ref = situ ? 4 * tanhf(part[1] / 4) / (1 + expf(-part[1])) * 25 * tanhf(part[0] / 25) : part[0];
+      const float ref = situ ? 4 * tanhf(part[1] / 4) / (1 + expf(-part[1])) * 25 * tanhf(part[0] / 25) : gelu ? GELU(part[0]) : part[0];
       line[nd] = ref;
       if (!heads) {
           got[nd] = ((float *) (uintptr_t) dst->data)[m * ND + nd];
@@ -339,6 +341,7 @@ int main(void) {
     if (CASE == 14) { F8_LO = 0x18; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 160, 70, 64, 64, 1, r1, s1, true, false, 0, false); }
     if (CASE == 15) { WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 192, 70, 64, 64, 2, r2, s2, false, true, 0, false); }
     if (CASE == 16) { WS = 2; X_SCALE = 1.0f / 128; bad += run(v, vs, HTP_TYPE_F8_E4M3, 1152, 128, 34, 32, 32, 1, r1, s1, true, false, 0, false); }
+    if (CASE == 17) bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 1, r1, s1, false, false, 4, false);
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }

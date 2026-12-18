@@ -1,5 +1,5 @@
 #!/bin/bash
-# HEXAGON_SDK=<sdk root> GGML_TREE=<ggml with the series and 120-128> bash run.sh     one simulator process a case
+# HEXAGON_SDK=<sdk root> GGML_TREE=<ggml with the series and 120-129> bash run.sh     one simulator process a case
 set -euo pipefail
 export T=$(ls -d "$HEXAGON_SDK"/tools/HEXAGON_Tools/*/Tools/bin | sort -V | tail -1)
 export H=$GGML_TREE/src/ggml-hexagon/htp D=$(cd "$(dirname "$0")" && pwd) O=$(mktemp -d)

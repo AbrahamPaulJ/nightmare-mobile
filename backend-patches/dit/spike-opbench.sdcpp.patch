@@ -17,10 +17,10 @@ index 22b26da..d1b534b 100644
          return EXIT_SUCCESS;
 diff --git a/examples/cli/opbench.h b/examples/cli/opbench.h
 new file mode 100644
-index 0000000..a80c66a
+index 0000000..dd70834
 --- /dev/null
 +++ b/examples/cli/opbench.h
-@@ -0,0 +1,158 @@
+@@ -0,0 +1,161 @@
 +// nightmare: `sd-cli opbench [reps]`, test builds only. MOSS-Image's block ops at their real sizes (4,122 tokens) with made-up
 +// data on HTP0: the ops of dit/120-123 against the chains they replace, value by value, and timed by GGML_HEXAGON_PROFILE=1.
 +#pragma once
@@ -84,6 +84,8 @@ index 0000000..a80c66a
 +    auto k2 = keep(ggml_mul_mat_ex_heads(cg, wq, x, 1, &dq, &uq, &one, HD, nw, th, 1e-6f, GGML_TYPE_F16), "k 122");
 +    auto v2 = keep(ggml_mul_mat_ex_heads(cg, wq, x, 1, &dq, &uq, &one, HD, nullptr, nullptr, 0.f, GGML_TYPE_F16), "v 122");
 +    auto o2 = keep(fa(q2, k2, v2), "attention of 122");
++    auto e1 = keep(ggml_gelu(cg, ggml_mul_mat_ex(cg, wd, h, nullptr, 1, &dd, &ud, &one, GGML_MUL_MAT_EX_NONE)), "gelu of 120");
++    auto e2 = keep(ggml_mul_mat_ex(cg, wd, h, nullptr, 1, &dd, &ud, &one, GGML_MUL_MAT_EX_GELU), "gelu 129");
 +    auto o3 = keep(fa(q2, k2, v2), "attention of 122 again");
 +
 +    for (int i = 0; i < ggml_graph_n_nodes(gf); i++) {  // also marks the weights for their tiled layout
@@ -174,6 +176,7 @@ index 0000000..a80c66a
 +    cmp("122 q: QKNORM_ROPE against output stage", q1, q2);
 +    cmp("122 k: and the cast", k1, k2);
 +    cmp("122 v: cast against output stage", v1, v2);
++    cmp("129 gelu: the op against output stage", e1, e2);
 +    cmp("attention, old inputs against 122's", o1, o2);
 +    cmp("attention twice on the same inputs", o2, o3);
 +    fflush(stdout);
