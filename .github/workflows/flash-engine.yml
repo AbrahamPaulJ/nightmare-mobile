@@ -117,17 +117,6 @@ jobs:
             -DGGML_HEXAGON=ON -DHEXAGON_SDK_ROOT="$HEXAGON_SDK_ROOT" -DPREBUILT_LIB_DIR=android_aarch64
           cmake --build build-hex --target audiocpp_cli -j "$(nproc)"
           for V in $SKELS; do cmake --build build-hex --target "htp-$V" -j "$(nproc)"; done
-          # A second v79 skel for precision A/Bs: activations quantized per 32 values, as the CPU does, not per 128.
-          cp -r audio.cpp audio-g32
-          sed -i 's/FP32_QUANTIZE_GROUP_SIZE 128 CACHE/FP32_QUANTIZE_GROUP_SIZE 32 CACHE/' audio-g32/external/ggml/src/ggml-hexagon/CMakeLists.txt
-          grep -q 'FP32_QUANTIZE_GROUP_SIZE 32 CACHE' audio-g32/external/ggml/src/ggml-hexagon/CMakeLists.txt
-          cmake -S audio-g32 -B build-g32 \
-            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 -DCMAKE_BUILD_TYPE=Release \
-            -DAUDIOCPP_MODEL_SET=custom -DAUDIOCPP_MODELS=ace_music -DAUDIOCPP_DEPLOYMENT_BUILD=ON \
-            -DBUILD_SHARED_LIBS=OFF -DENGINE_ENABLE_NATIVE_CPU=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
-            -DGGML_BLAS=OFF -DGGML_HEXAGON=ON -DHEXAGON_SDK_ROOT="$HEXAGON_SDK_ROOT" -DPREBUILT_LIB_DIR=android_aarch64
-          cmake --build build-g32 --target htp-v79 -j "$(nproc)"
           df -h /
 
       - name: Package
@@ -146,7 +135,6 @@ jobs:
             S=$(find build-hex -name "libggml-htp-$V.so" | head -1)
             if [ -n "$S" ]; then cp "$S" out/hex/; else echo "::warning::no $V skel"; fi
           done
-          mkdir -p out/hex-g32 && cp "$(find build-g32 -name libggml-htp-v79.so | head -1)" out/hex-g32/
           ( cd audio.cpp && echo "audio.cpp $(git rev-parse HEAD) family ace_music patches: $(ls ../ci/patches 2>/dev/null)" ) > out/BUILD.txt
           ls -laR out
           ( cd out && find . -type f ! -name SHA256SUMS -exec sha256sum {} + ) | tee out/SHA256SUMS

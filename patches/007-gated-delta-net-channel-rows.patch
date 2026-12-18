@@ -1,0 +1,460 @@
+diff --git a/external/ggml/include/ggml.h b/external/ggml/include/ggml.h
+index 0879904..d927a44 100644
+--- a/external/ggml/include/ggml.h
++++ b/external/ggml/include/ggml.h
+@@ -2919,6 +2919,12 @@ extern "C" {
+     // Opt-in causal depthwise convolution + channel bias + SiLU; ordinary SSM_CONV is unchanged.
+     // x: [tokens, channels, sequences], w: [taps, channels], bias: [channels].
+     // Output: [channels, tokens, sequences]. F32, including strided input views.
++    // flash-ci 007: x's first `history` tokens only feed the convolution (a streaming tail); they get no output row. The
++    // bias may be NULL.
++    GGML_API struct ggml_tensor * ggml_ssm_conv_causal_silu_ext(
++            struct ggml_context * ctx, struct ggml_tensor * x,
++            struct ggml_tensor * w, struct ggml_tensor * bias, int history);
++
+     GGML_API struct ggml_tensor * ggml_ssm_conv_causal_silu(
+             struct ggml_context * ctx,
+             struct ggml_tensor * x,
+diff --git a/external/ggml/src/ggml-cpu/ops.cpp b/external/ggml/src/ggml-cpu/ops.cpp
+index 83d0097..ed5db6f 100644
+--- a/external/ggml/src/ggml-cpu/ops.cpp
++++ b/external/ggml/src/ggml-cpu/ops.cpp
+@@ -9698,8 +9698,9 @@ static inline void ggml_ssm_exp_lanes(float * v) {
+ void ggml_compute_forward_ssm_conv_causal_silu(const ggml_compute_params * params, ggml_tensor * dst) {
+     const auto * x = dst->src[0];
+     const auto * w = (const float *) dst->src[1]->data;
+-    const auto * bias = (const float *) dst->src[2]->data;
+-    const int64_t taps = dst->src[1]->ne[0], channels = x->ne[1], tokens = x->ne[0], sequences = x->ne[2];
++    const auto * bias = dst->src[2] ? (const float *) dst->src[2]->data : nullptr;
++    const int64_t history = ggml_get_op_params_i32(dst, 0);  // flash-ci 007: leading tokens without an output row
++    const int64_t taps = dst->src[1]->ne[0], channels = x->ne[1], tokens = x->ne[0] - history, sequences = x->ne[2];
+     const int64_t blocks = (channels + kSsmLanes - 1) / kSsmLanes;
+     auto * output = (float *) dst->data;
+     std::vector<float> weights(taps * kSsmLanes);
+@@ -9709,13 +9710,13 @@ void ggml_compute_forward_ssm_conv_causal_silu(const ggml_compute_params * param
+         float b[kSsmLanes] = {};
+         std::fill(weights.begin(), weights.end(), 0.0f);
+         for (int64_t l = 0; l < lanes; ++l) {
+-            b[l] = bias[first + l];
++            b[l] = bias ? bias[first + l] : 0.0f;
+             for (int64_t k = 0; k < taps; ++k) weights[k*kSsmLanes + l] = w[(first + l)*taps + k];
+         }
+         for (int64_t t = 0; t < tokens; ++t) {
+             float value[kSsmLanes] = {};
+-            for (int64_t k = std::max<int64_t>(0, taps - 1 - t); k < taps; ++k) {
+-                const char * row = (const char *) x->data + (t + k - taps + 1)*x->nb[0] + first*x->nb[1] + seq*x->nb[2];
++            for (int64_t k = std::max<int64_t>(0, taps - 1 - t - history); k < taps; ++k) {
++                const char * row = (const char *) x->data + (t + history + k - taps + 1)*x->nb[0] + first*x->nb[1] + seq*x->nb[2];
+                 float sample[kSsmLanes] = {};
+                 if (x->nb[1] == sizeof(float)) {
+                     std::copy_n((const float *) row, lanes, sample);
+diff --git a/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp b/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+index 6bebc0f..3c93058 100644
+--- a/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -2889,6 +2889,7 @@ static htp_op_code op_remap_to_htp(const ggml_tensor * t) {
+         case GGML_OP_SIN:             return HTP_OP_SIN;
+         case GGML_OP_COS:             return HTP_OP_COS;
+         case GGML_OP_CONCAT:          return HTP_OP_CONCAT;
++        case GGML_OP_SSM_CONV_CAUSAL_SILU: return HTP_OP_SSM_CONV_CAUSAL_SILU;
+         case GGML_OP_PAD:             return HTP_OP_PAD;
+         case GGML_OP_ROPE:            return HTP_OP_ROPE;
+         case GGML_OP_REPEAT:          return HTP_OP_REPEAT;
+@@ -3304,6 +3305,15 @@ static bool ggml_hexagon_supported_fill(const struct ggml_hexagon_session * sess
+     return true;
+ }
+ 
++// flash-ci 007: channels adjacent in memory, one sequence.
++static bool ggml_hexagon_supported_ssm_conv_causal_silu(const struct ggml_hexagon_session * sess, const struct ggml_tensor * op) {
++    GGML_UNUSED(sess);
++    const struct ggml_tensor * x = op->src[0];
++    const struct ggml_tensor * w = op->src[1];
++    return x->type == GGML_TYPE_F32 && w->type == GGML_TYPE_F32 && op->type == GGML_TYPE_F32 && x->nb[1] == sizeof(float) &&
++           x->ne[2] == 1 && x->ne[3] == 1 && x->nb[0] % 128 == 0 && w->ne[0] <= 8 && w->ne[1] % 32 == 0 && ggml_is_contiguous(op);
++}
++
+ // flash-ci 005: CONCAT and zero PAD, any source strides.
+ static bool ggml_hexagon_supported_shape(const struct ggml_hexagon_session * sess, const struct ggml_tensor * op) {
+     GGML_UNUSED(sess);
+@@ -3392,6 +3402,10 @@ static bool ggml_backend_hexagon_device_supports_op(ggml_backend_dev_t dev, cons
+             supp = ggml_hexagon_supported_conv_2d_snake(sess, op);
+             break;
+ 
++        case GGML_OP_SSM_CONV_CAUSAL_SILU:
++            supp = ggml_hexagon_supported_ssm_conv_causal_silu(sess, op);
++            break;
++
+         case GGML_OP_CONCAT:
+         case GGML_OP_PAD:
+             supp = ggml_hexagon_supported_shape(sess, op);
+diff --git a/external/ggml/src/ggml-hexagon/htp/CMakeLists.txt b/external/ggml/src/ggml-hexagon/htp/CMakeLists.txt
+index a3380f5..84356af 100644
+--- a/external/ggml/src/ggml-hexagon/htp/CMakeLists.txt
++++ b/external/ggml/src/ggml-hexagon/htp/CMakeLists.txt
+@@ -31,6 +31,7 @@ add_library(${HTP_LIB} SHARED
+     get-rows-ops.c
+     cpy-ops.c
+     shape-ops.c
++    ssm-silu-ops.c
+     repeat-ops.c
+     argsort-ops.c
+     ssm-conv.c
+diff --git a/external/ggml/src/ggml-hexagon/htp/cpy-ops.c b/external/ggml/src/ggml-hexagon/htp/cpy-ops.c
+index 811a9ec..66d45a3 100644
+--- a/external/ggml/src/ggml-hexagon/htp/cpy-ops.c
++++ b/external/ggml/src/ggml-hexagon/htp/cpy-ops.c
+@@ -80,6 +80,20 @@ static void cpy_thread_sametype_sameshape(struct htp_copy_context * ct, struct h
+     }
+ }
+ 
++// flash-ci 007: both sides contiguous: the bytes, split evenly
++static void cpy_thread_contiguous(struct htp_copy_context * ct, struct htp_ops_context * octx, const int nth, const int ith) {
++    const uint32_t bytes = octx->src[0]->size;
++    const uint32_t chunk = hex_round_up((bytes + nth - 1) / nth, 128);
++    const uint32_t b0    = MIN(chunk * ith, bytes), b1 = MIN(b0 + chunk, bytes);
++    const uint8_t * s = (const uint8_t *) octx->src[0]->data;
++    uint8_t *       d = (uint8_t *) octx->dst->data;
++    for (uint32_t b = b0; b < b1; b += 16384) {
++        const uint32_t n = MIN(16384u, b1 - b);
++        hex_l2fetch(s + b + n, MIN(16384u, b1 - b - n) & ~127u, 128, 1);
++        hvx_copy_uu(d + b, s + b, n / 2, 2);
++    }
++}
++
+ static void cpy_thread_sametype_reshape(struct htp_copy_context * ct, struct htp_ops_context * octx, int nth, int ith) {
+     cpy_preamble;
+ 
+@@ -254,6 +268,17 @@ int op_cpy(struct htp_ops_context * octx) {
+ 
+     ct.src0_nrows_per_thread = (nr + n_threads - 1) / n_threads;
+ 
++    const uint32_t es     = ct.src0_type_size;
++    const bool     contig = sametype && src0->size == dst->size && src0->size >= 65536 &&
++                            nb00 == es && nb01 == ne00 * nb00 && nb02 == ne01 * nb01 && nb03 == ne02 * nb02 &&
++                            nb0 == es && nb1 == ne0 * nb0 && nb2 == ne1 * nb1 && nb3 == ne2 * nb2 &&
++                            src0->size == ne00 * ne01 * ne02 * ne03 * es;
++    if (contig) {
++        ct.copy = cpy_thread_contiguous;
++        worker_pool_run_func(octx->ctx->worker_pool, cpy_work_func, &ct, octx->n_threads);
++        return HTP_STATUS_OK;
++    }
++
+     if (sametype && sameshape) {
+         ct.copy = cpy_thread_sametype_sameshape;
+     } else if (sameshape) {
+diff --git a/external/ggml/src/ggml-hexagon/htp/htp-ctx.h b/external/ggml/src/ggml-hexagon/htp/htp-ctx.h
+index 5689ded..344b6e8 100644
+--- a/external/ggml/src/ggml-hexagon/htp/htp-ctx.h
++++ b/external/ggml/src/ggml-hexagon/htp/htp-ctx.h
+@@ -110,5 +110,6 @@ int op_gated_delta_net(struct htp_ops_context * octx);
+ int op_conv_2d_snake(struct htp_ops_context * octx);
+ int op_concat(struct htp_ops_context * octx);
+ int op_pad(struct htp_ops_context * octx);
++int op_ssm_conv_causal_silu(struct htp_ops_context * octx);
+ 
+ #endif /* HTP_CTX_H */
+diff --git a/external/ggml/src/ggml-hexagon/htp/htp-ops.h b/external/ggml/src/ggml-hexagon/htp/htp-ops.h
+index 5b24ed3..ab238ca 100644
+--- a/external/ggml/src/ggml-hexagon/htp/htp-ops.h
++++ b/external/ggml/src/ggml-hexagon/htp/htp-ops.h
+@@ -91,6 +91,7 @@ enum htp_op_code {
+     HTP_OP_COS,            // flash-ci 005
+     HTP_OP_CONCAT,         // flash-ci 005
+     HTP_OP_PAD,            // flash-ci 005
++    HTP_OP_SSM_CONV_CAUSAL_SILU,  // flash-ci 007
+ 
+     HTP_OP_INVALID
+ };
+diff --git a/external/ggml/src/ggml-hexagon/htp/main.c b/external/ggml/src/ggml-hexagon/htp/main.c
+index 08b0a2e..e29941f 100644
+--- a/external/ggml/src/ggml-hexagon/htp/main.c
++++ b/external/ggml/src/ggml-hexagon/htp/main.c
+@@ -606,6 +606,9 @@ static int execute_op(struct htp_ops_context * octx) {
+         case HTP_OP_PAD:
+             return op_pad(octx);
+ 
++        case HTP_OP_SSM_CONV_CAUSAL_SILU:
++            return op_ssm_conv_causal_silu(octx);
++
+         case HTP_OP_CONV_2D_SNAKE:
+ #ifdef HTP_HAS_HMX
+             return op_conv_2d_snake(octx);
+diff --git a/external/ggml/src/ggml-hexagon/htp/ssm-silu-ops.c b/external/ggml/src/ggml-hexagon/htp/ssm-silu-ops.c
+new file mode 100644
+index 0000000..6560879
+--- /dev/null
++++ b/external/ggml/src/ggml-hexagon/htp/ssm-silu-ops.c
+@@ -0,0 +1,129 @@
++// SSM_CONV_CAUSAL_SILU (flash-ci 007): causal depthwise convolution over time, channel bias, SiLU, on rows of channels.
++//
++//   dst[t][c] = silu(sum_k x[t + history - (taps - 1) + k][c] * w[c][k] + bias[c]),   rows before x count as zero
++//
++// x is [tokens, channels] with the channels adjacent in memory (the transpose of a projection's output), so one output row
++// is `taps` input rows multiplied and added, 32 channels a vector: no transposes, no gathers.
++#pragma clang diagnostic ignored "-Wunused-variable"
++#pragma clang diagnostic ignored "-Wunused-function"
++
++#include <HAP_farf.h>
++#include <HAP_perf.h>
++#include <string.h>
++
++#include "hex-dma.h"
++#include "hvx-utils.h"
++#include "hvx-sigmoid.h"
++
++#define GGML_COMMON_DECL_C
++#include "ggml-common.h"
++#include "htp-ctx.h"
++#include "htp-ops.h"
++
++#define SSM_SILU_MAX_TAPS 8
++
++struct ssm_silu_context {
++    const uint8_t * x;
++    uint8_t *       dst;
++    const float *   bias;
++    size_t          xstride;   // bytes between tokens
++    size_t          dstride;
++    uint32_t        taps, channels, tokens, history;
++    HVX_Vector *    w;         // [taps][channels / 32] in VTCM
++    uint32_t        per_thread;
++};
++
++static void ssm_silu_thread(unsigned int nth, unsigned int ith, void * data) {
++    const struct ssm_silu_context * s   = (const struct ssm_silu_context *) data;
++    const uint32_t                  nv  = s->channels / 32;
++    const uint32_t                  end = MIN((ith + 1) * s->per_thread, s->tokens);
++
++    const HVX_Vector one     = hvx_vec_splat_f32(1.0f);
++    const HVX_Vector max_exp = hvx_vec_splat_f32(87.0f);
++    const HVX_Vector min_exp = hvx_vec_splat_f32(-87.0f);
++    const HVX_Vector zero    = Q6_V_vzero();
++
++    for (uint32_t t = ith * s->per_thread; t < end; ++t) {
++        // the first tap that has a row
++        const int32_t  first = (int32_t) (t + s->history) - (int32_t) (s->taps - 1);
++        const uint32_t k0    = first < 0 ? (uint32_t) -first : 0;
++        const uint8_t * row  = s->x + (size_t) (first + (int32_t) k0) * s->xstride;
++
++        hex_l2fetch(s->x + (size_t) (t + s->history + 1) * s->xstride, s->channels * sizeof(float), s->xstride,
++                    t + 1 < s->tokens ? 1 : 0);
++
++        HVX_Vector * restrict d = (HVX_Vector *) (s->dst + (size_t) t * s->dstride);
++        for (uint32_t i = 0; i < nv; ++i) {
++            HVX_Vector      acc = zero;  // qf32
++            const uint8_t * p   = row + (size_t) i * 128;
++            for (uint32_t k = k0; k < s->taps; ++k, p += s->xstride) {
++                acc = Q6_Vqf32_vadd_Vqf32Vqf32(acc, Q6_Vqf32_vmpy_VsfVsf(hvx_vmemu(p), s->w[k * nv + i]));
++            }
++            HVX_Vector v = Q6_Vsf_equals_Vqf32(acc);
++            if (s->bias) {
++                v = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vadd_VsfVsf(v, hvx_vmemu(s->bias + i * 32)));
++            }
++            HVX_Vector g = hvx_vec_fast_sigmoid_f32_guard(v, one, max_exp, min_exp);
++            hvx_vmemu(d + i) = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(v, g));
++        }
++    }
++}
++
++int op_ssm_conv_causal_silu(struct htp_ops_context * octx) {
++    const struct htp_tensor * x    = octx->src[0];
++    const struct htp_tensor * w    = octx->src[1];
++    const struct htp_tensor * bias = octx->src[2];
++    const struct htp_tensor * dst  = octx->dst;
++
++    struct ssm_silu_context s;
++    s.x        = (const uint8_t *) x->data;
++    s.dst      = (uint8_t *) dst->data;
++    s.bias     = bias ? (const float *) bias->data : NULL;
++    s.xstride  = x->nb[0];
++    s.dstride  = dst->nb[1];
++    s.taps     = w->ne[0];
++    s.channels = w->ne[1];
++    s.tokens   = dst->ne[1];
++    s.history  = octx->op_params[0];
++    s.w        = (HVX_Vector *) hex_align_up((size_t) octx->ctx->vtcm_base, 128);
++
++    const uint32_t nv = s.channels / 32;
++    if (s.taps > SSM_SILU_MAX_TAPS || s.channels % 32 || x->nb[1] != sizeof(float) || x->ne[2] != 1 ||
++        (size_t) s.taps * s.channels * sizeof(float) + 128 > octx->ctx->vtcm_size) {
++        return HTP_STATUS_NO_SUPPORT;
++    }
++    if (octx->flags & HTP_OPFLAGS_SKIP_COMPUTE) {
++        return HTP_STATUS_OK;
++    }
++
++    // the weights from [channels][taps] to [taps][channels]
++    const float * src = (const float *) w->data;
++    if (s.taps == 4) {
++        for (uint32_t i = 0; i < nv; ++i, src += 128) {
++            HVX_VectorPair a = Q6_W_vdeal_VVR(hvx_vmemu(src + 32), hvx_vmemu(src), -4);       // channels 0-15: even, odd taps
++            HVX_VectorPair b = Q6_W_vdeal_VVR(hvx_vmemu(src + 96), hvx_vmemu(src + 64), -4);  // channels 16-31
++            HVX_VectorPair e = Q6_W_vdeal_VVR(Q6_V_lo_W(b), Q6_V_lo_W(a), -4);                // taps 0, 2
++            HVX_VectorPair o = Q6_W_vdeal_VVR(Q6_V_hi_W(b), Q6_V_hi_W(a), -4);                // taps 1, 3
++            s.w[0 * nv + i] = Q6_V_lo_W(e);
++            s.w[1 * nv + i] = Q6_V_lo_W(o);
++            s.w[2 * nv + i] = Q6_V_hi_W(e);
++            s.w[3 * nv + i] = Q6_V_hi_W(o);
++        }
++    } else {
++        for (uint32_t k = 0; k < s.taps; ++k) {
++            float * d = (float *) (s.w + k * nv);
++            for (uint32_t c = 0; c < s.channels; ++c) {
++                d[c] = src[(size_t) c * s.taps + k];
++            }
++        }
++    }
++
++    const uint32_t n = MIN(octx->n_threads, s.tokens);
++    s.per_thread     = (s.tokens + n - 1) / n;
++    if (n == 1) {
++        ssm_silu_thread(1, 0, &s);
++    } else {
++        worker_pool_run_func(octx->ctx->worker_pool, ssm_silu_thread, &s, n);
++    }
++    return HTP_STATUS_OK;
++}
+diff --git a/external/ggml/src/ggml.c b/external/ggml/src/ggml.c
+index 0d30353..b8e76e6 100644
+--- a/external/ggml/src/ggml.c
++++ b/external/ggml/src/ggml.c
+@@ -6647,6 +6647,20 @@ void ggml_ssm_scan_set_lowering(
+ 
+ // Explicit Mamba-1 convolution and scan.
+ 
++struct ggml_tensor * ggml_ssm_conv_causal_silu_ext(
++        struct ggml_context * ctx, struct ggml_tensor * x,
++        struct ggml_tensor * w, struct ggml_tensor * bias, int history) {
++    GGML_ASSERT(x->type == GGML_TYPE_F32 && w->type == GGML_TYPE_F32 && (!bias || bias->type == GGML_TYPE_F32));
++    GGML_ASSERT(ggml_is_3d(x) && ggml_is_matrix(w) && x->ne[1] == w->ne[1]);
++    GGML_ASSERT(!bias || (ggml_is_vector(bias) && bias->ne[0] == w->ne[1] && ggml_is_contiguous(bias)));
++    GGML_ASSERT(ggml_is_contiguous(w) && history >= 0 && x->ne[0] > history);
++    struct ggml_tensor * result = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, x->ne[1], x->ne[0] - history, x->ne[2]);
++    ggml_set_op_params_i32(result, 0, history);
++    result->op = GGML_OP_SSM_CONV_CAUSAL_SILU;
++    result->src[0] = x; result->src[1] = w; result->src[2] = bias;
++    return result;
++}
++
+ struct ggml_tensor * ggml_ssm_conv_causal_silu(
+         struct ggml_context * ctx, struct ggml_tensor * x,
+         struct ggml_tensor * w, struct ggml_tensor * bias) {
+diff --git a/include/engine/framework/modules/gated_delta_net_module.h b/include/engine/framework/modules/gated_delta_net_module.h
+index 318e185..f802cbd 100644
+--- a/include/engine/framework/modules/gated_delta_net_module.h
++++ b/include/engine/framework/modules/gated_delta_net_module.h
+@@ -23,6 +23,9 @@ struct GatedDeltaNetConfig {
+     float qk_epsilon = 1e-6F;
+     ggml_prec projection_precision = GGML_PREC_DEFAULT;
+     GatedDeltaNetValueHeadOrder value_head_order = GatedDeltaNetValueHeadOrder::Grouped;
++    // flash-ci 007: convolve rows of channels (ggml_ssm_conv_causal_silu_ext) instead of transposing the projection to
++    // rows of time and back. The same values; conv_tail is then [batch, kernel-1, channels]. One sequence only.
++    bool channel_rows = false;
+ };
+ 
+ struct GatedDeltaNetWeights {
+diff --git a/src/framework/modules/gated_delta_net_module.cpp b/src/framework/modules/gated_delta_net_module.cpp
+index 404e369..330b53f 100644
+--- a/src/framework/modules/gated_delta_net_module.cpp
++++ b/src/framework/modules/gated_delta_net_module.cpp
+@@ -56,7 +56,8 @@ GatedDeltaNetOutput GatedDeltaNetModule::build(core::ModuleBuildContext & ctx,
+         throw std::invalid_argument("GatedDeltaNet recurrent state shape/type mismatch");
+     }
+     if (conv_tail.valid()) {
+-        core::validate_shape(conv_tail, core::TensorShape::from_dims({batch, channels, history}), "conv_tail");
++        core::validate_shape(conv_tail, config_.channel_rows ? core::TensorShape::from_dims({batch, history, channels}) :
++            core::TensorShape::from_dims({batch, channels, history}), "conv_tail");
+     }
+     auto * g = ctx.ggml;
+     const auto round = [&](const core::TensorValue & x) {
+@@ -76,17 +77,26 @@ GatedDeltaNetOutput GatedDeltaNetModule::build(core::ModuleBuildContext & ctx,
+     } else {
+         qkv = project(weights.in_proj_qkv, channels);
+     }
+-    qkv = TransposeModule({{0, 2, 1}, 3}).build(ctx, qkv);
++    const bool rows_of_channels = config_.channel_rows && batch == 1 && !config_.round_bf16_activations;
++    if (config_.channel_rows && !rows_of_channels) throw std::invalid_argument("GatedDeltaNet channel_rows takes one unrounded sequence");
++    if (!rows_of_channels) qkv = TransposeModule({{0, 2, 1}, 3}).build(ctx, qkv);
+     // Concat reads strided projections directly; padding needs addressable rows.
+-    if (!conv_tail.valid()) qkv = core::ensure_backend_addressable_layout(ctx, qkv);
+-    auto window = conv_tail.valid() ? ConcatModule({2}).build(ctx, conv_tail, qkv)
++    if (!conv_tail.valid() || rows_of_channels) qkv = core::ensure_backend_addressable_layout(ctx, qkv);
++    auto window = rows_of_channels ? (conv_tail.valid() ? ConcatModule({1}).build(ctx, conv_tail, qkv) : qkv)
++        : conv_tail.valid() ? ConcatModule({2}).build(ctx, conv_tail, qkv)
+         : core::wrap_tensor(ggml_pad_ext(g, qkv.tensor, static_cast<int>(history), 0, 0, 0, 0, 0, 0, 0),
+             core::TensorShape::from_dims({batch, channels, steps + history}));
+     auto kernel = core::reshape_tensor(ctx, weights.conv_weight,
+         core::TensorShape::from_dims({channels, config_.conv_kernel}));
+-    auto conv = core::wrap_tensor(ggml_ssm_conv(g, window.tensor, kernel.tensor),
+-        core::TensorShape::from_dims({batch, steps, channels}));
+-    conv = round(SiluModule{}.build(ctx, round(conv)));
++    core::TensorValue conv;
++    if (rows_of_channels) {
++        conv = core::wrap_tensor(ggml_ssm_conv_causal_silu_ext(g, ggml_transpose(g, window.tensor), kernel.tensor, nullptr,
++            conv_tail.valid() ? static_cast<int>(history) : 0), core::TensorShape::from_dims({batch, steps, channels}));
++    } else {
++        conv = core::wrap_tensor(ggml_ssm_conv(g, window.tensor, kernel.tensor),
++            core::TensorShape::from_dims({batch, steps, channels}));
++        conv = round(SiluModule{}.build(ctx, round(conv)));
++    }
+     const auto heads = [&](int64_t offset, int64_t count, int64_t width) {
+         return core::wrap_tensor(ggml_view_4d(g, conv.tensor, width, count, steps, batch,
+             width * sizeof(float), conv.tensor->nb[1], conv.tensor->nb[2], offset * sizeof(float)),
+@@ -149,7 +159,9 @@ GatedDeltaNetOutput GatedDeltaNetModule::build(core::ModuleBuildContext & ctx,
+     output = core::reshape_tensor(ctx, core::ensure_backend_addressable_layout(ctx, output),
+         core::TensorShape::from_dims({batch, steps, vd}));
+     output = round(LinearModule({vd, config_.hidden_size, false, config_.projection_precision}).build(ctx, output, weights.out_proj));
+-    auto next_tail = SliceModule({2, steps, history}).build(ctx, window);
++    // Without a tail the rows-of-channels window holds only this call's steps, so there is no next tail to offer.
++    if (rows_of_channels && !conv_tail.valid()) return {output, {}, next_state};
++    auto next_tail = SliceModule({rows_of_channels ? 1 : 2, steps, history}).build(ctx, window);
+     return {output, next_tail, next_state};
+ }
+ 
+diff --git a/src/models/ace_music/hybrid_stack.cpp b/src/models/ace_music/hybrid_stack.cpp
+index 43cfa22..2c25510 100644
+--- a/src/models/ace_music/hybrid_stack.cpp
++++ b/src/models/ace_music/hybrid_stack.cpp
+@@ -57,9 +57,13 @@ public:
+           htp_layout(accelerator_layout || (k == StackKind::Diffusion && execution.backend() != nullptr &&
+                      std::strncmp(ggml_backend_name(execution.backend()), "HTP", 3) == 0)),
+           store(execution.backend(), execution.backend_type(), "ace_music." + prefix + ".weights", 8 * 1024 * 1024),
+-          delta_net({config.hidden_size, config.linear_key_head_dim, config.linear_num_key_heads,
+-                     config.linear_value_head_dim, config.linear_num_value_heads,
+-                     config.linear_conv_kernel_dim, config.rms_norm_eps}),
++          delta_net([&] {
++              modules::GatedDeltaNetConfig d{config.hidden_size, config.linear_key_head_dim, config.linear_num_key_heads,
++                                             config.linear_value_head_dim, config.linear_num_value_heads,
++                                             config.linear_conv_kernel_dim, config.rms_norm_eps};
++              d.channel_rows = htp_layout;
++              return d;
++          }()),
+           feed_forward([&] {
+               modules::GatedFeedForwardConfig f;
+               f.hidden_size = config.hidden_size;
+@@ -193,6 +197,13 @@ public:
+         const auto width = config.linear_num_key_heads * config.linear_key_head_dim;
+         const auto query_weights = modules::SliceModule({0, 0, width}).build(ctx, weights.in_proj_qkv.weight);
+         auto projected = project(ctx, x, {query_weights, std::nullopt});
++        if (htp_layout) {  // patch 007: the same convolution on rows of channels
++            auto taps = modules::SliceModule({0, 0, width}).build(ctx, weights.conv_weight);
++            taps = core::reshape_tensor(ctx, taps, TensorShape::from_dims({width, config.linear_conv_kernel_dim}));
++            const auto convolved = core::wrap_tensor(ggml_ssm_conv_causal_silu_ext(ctx.ggml, ggml_transpose(ctx.ggml,
++                projected.tensor), taps.tensor, nullptr, 0), TensorShape::from_dims({1, x.shape.dims[1], width}));
++            return heads(ctx, convolved, config.linear_num_key_heads, config.linear_key_head_dim);
++        }
+         projected = modules::TransposeModule({{0, 2, 1}, 3}).build(ctx, projected);
+         projected = core::ensure_backend_addressable_layout(ctx, projected);
+         const auto steps = x.shape.dims[1], history = config.linear_conv_kernel_dim - 1;
+diff --git a/src/models/ace_music/language_model.cpp b/src/models/ace_music/language_model.cpp
+index d59fa12..e0a979e 100644
+--- a/src/models/ace_music/language_model.cpp
++++ b/src/models/ace_music/language_model.cpp
+@@ -102,6 +102,7 @@ public:
+             } else {
+                 state.recurrent = core::make_tensor(persistent, GGML_TYPE_F32, TensorShape::from_dims({1, 1, state_size}));
+                 state.convolution = core::make_tensor(persistent, GGML_TYPE_F32,
++                    host ? TensorShape::from_dims({1, config.linear_conv_kernel_dim - 1, channels}) :  // rows of channels (007)
+                     TensorShape::from_dims({1, channels, config.linear_conv_kernel_dim - 1}));
+             }
+             states.push_back(state);

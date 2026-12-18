@@ -36,3 +36,6 @@ ACE Music V1 Flash Community License (https://acemusic.ai).
   `ACE_MUSIC_LM_TRACE`, `ACE_MUSIC_LM_FORCE` and `ACE_MUSIC_LM_ONLY` compare two placements token by token.
 - `006-hexagon-profile-table.patch`: `GGML_HEXAGON_PROFILE=1` also prints, at exit, the NPU time summed per op and shape
   (`[hex-prof]` lines on stderr). Off by default.
+- `007-gated-delta-net-channel-rows.patch`: on an accelerator, the gated delta net convolves rows of channels
+  (`ggml_ssm_conv_causal_silu_ext`, with a Hexagon kernel) instead of transposing its projection to rows of time and back:
+  those two copies and the convolution were about 80 % of a DiT step. Contiguous copies over 64 KB use all HVX threads.
