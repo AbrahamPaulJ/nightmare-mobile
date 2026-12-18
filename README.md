@@ -28,3 +28,7 @@ ACE Music V1 Flash Community License (https://acemusic.ai).
   decoder convolution with its Snake activation, bias, upsampled shortcut and phase unpacking in one pass over F16,
   channel-last activations: an HMX kernel on Hexagon v73+ (no im2col, weights tiled once at load) and a reference on the
   CPU. `GGML_OP_SIN` also runs on Hexagon now. Chosen with `exec_plan.decoder.impl=fused`; other plans are unchanged.
+- `005-ace-music-lm-htp.patch`: the language model on the NPU. `exec_plan.lm.impl=split` runs all its layers on the
+  accelerator and keeps the token and position embeddings and the logits on the CPU, outside the graph; long prompts go
+  through in chunks of 512. CONCAT, zero PAD and COS run on Hexagon (the DiT used the CPU for them).
+  `ACE_MUSIC_LM_TRACE`, `ACE_MUSIC_LM_FORCE` and `ACE_MUSIC_LM_ONLY` compare two placements token by token.

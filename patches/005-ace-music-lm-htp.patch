@@ -1,0 +1,795 @@
+diff --git a/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp b/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+index 01dcc6f..123c9d6 100644
+--- a/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/external/ggml/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -2853,6 +2853,9 @@ static htp_op_code op_remap_to_htp(const ggml_tensor * t) {
+         case GGML_OP_GATED_DELTA_NET: return HTP_OP_GATED_DELTA_NET;
+         case GGML_OP_CONV_2D_SNAKE:   return HTP_OP_CONV_2D_SNAKE;
+         case GGML_OP_SIN:             return HTP_OP_SIN;
++        case GGML_OP_COS:             return HTP_OP_COS;
++        case GGML_OP_CONCAT:          return HTP_OP_CONCAT;
++        case GGML_OP_PAD:             return HTP_OP_PAD;
+         case GGML_OP_ROPE:            return HTP_OP_ROPE;
+         case GGML_OP_REPEAT:          return HTP_OP_REPEAT;
+         case GGML_OP_CUMSUM:          return HTP_OP_CUMSUM;
+@@ -3267,6 +3270,20 @@ static bool ggml_hexagon_supported_fill(const struct ggml_hexagon_session * sess
+     return true;
+ }
+ 
++// flash-ci 005: CONCAT and zero PAD, any source strides.
++static bool ggml_hexagon_supported_shape(const struct ggml_hexagon_session * sess, const struct ggml_tensor * op) {
++    GGML_UNUSED(sess);
++    if (op->type != GGML_TYPE_F32 && op->type != GGML_TYPE_F16 && op->type != GGML_TYPE_I32) return false;
++    if (!ggml_is_contiguous(op)) return false;
++    if (op->op == GGML_OP_PAD) {
++        for (int i = 0; i < 8; ++i) {
++            if (ggml_get_op_params_i32(op, i) < 0) return false;
++        }
++        return ggml_get_op_params_i32(op, 8) == 0;  // not circular
++    }
++    return op->src[0]->type == op->type && op->src[1]->type == op->type;
++}
++
+ // flash-ci 004: the kernel is HMX only (v73+) and reads whole 64-channel vectors.
+ static bool ggml_hexagon_supported_conv_2d_snake(const struct ggml_hexagon_session * sess, const struct ggml_tensor * op) {
+     GGML_UNUSED(sess);
+@@ -3341,7 +3358,13 @@ static bool ggml_backend_hexagon_device_supports_op(ggml_backend_dev_t dev, cons
+             supp = ggml_hexagon_supported_conv_2d_snake(sess, op);
+             break;
+ 
++        case GGML_OP_CONCAT:
++        case GGML_OP_PAD:
++            supp = ggml_hexagon_supported_shape(sess, op);
++            break;
++
+         case GGML_OP_SIN:
++        case GGML_OP_COS:
+         case GGML_OP_SQR:
+         case GGML_OP_SQRT:
+             supp = ggml_hexagon_supported_unary(sess, op);
+diff --git a/external/ggml/src/ggml-hexagon/htp/CMakeLists.txt b/external/ggml/src/ggml-hexagon/htp/CMakeLists.txt
+index 9ea21e7..a3380f5 100644
+--- a/external/ggml/src/ggml-hexagon/htp/CMakeLists.txt
++++ b/external/ggml/src/ggml-hexagon/htp/CMakeLists.txt
+@@ -30,6 +30,7 @@ add_library(${HTP_LIB} SHARED
+     set-rows-ops.c
+     get-rows-ops.c
+     cpy-ops.c
++    shape-ops.c
+     repeat-ops.c
+     argsort-ops.c
+     ssm-conv.c
+diff --git a/external/ggml/src/ggml-hexagon/htp/htp-ctx.h b/external/ggml/src/ggml-hexagon/htp/htp-ctx.h
+index ab6b92f..5689ded 100644
+--- a/external/ggml/src/ggml-hexagon/htp/htp-ctx.h
++++ b/external/ggml/src/ggml-hexagon/htp/htp-ctx.h
+@@ -108,5 +108,7 @@ int op_diag(struct htp_ops_context * octx);
+ int op_solve_tri(struct htp_ops_context * octx);
+ int op_gated_delta_net(struct htp_ops_context * octx);
+ int op_conv_2d_snake(struct htp_ops_context * octx);
++int op_concat(struct htp_ops_context * octx);
++int op_pad(struct htp_ops_context * octx);
+ 
+ #endif /* HTP_CTX_H */
+diff --git a/external/ggml/src/ggml-hexagon/htp/htp-ops.h b/external/ggml/src/ggml-hexagon/htp/htp-ops.h
+index de02610..5b24ed3 100644
+--- a/external/ggml/src/ggml-hexagon/htp/htp-ops.h
++++ b/external/ggml/src/ggml-hexagon/htp/htp-ops.h
+@@ -88,6 +88,9 @@ enum htp_op_code {
+     HTP_OP_GATED_DELTA_NET,
+     HTP_OP_CONV_2D_SNAKE,  // flash-ci 004
+     HTP_OP_SIN,            // flash-ci 004
++    HTP_OP_COS,            // flash-ci 005
++    HTP_OP_CONCAT,         // flash-ci 005
++    HTP_OP_PAD,            // flash-ci 005
+ 
+     HTP_OP_INVALID
+ };
+diff --git a/external/ggml/src/ggml-hexagon/htp/hvx-sin.h b/external/ggml/src/ggml-hexagon/htp/hvx-sin.h
+index f25a300..1742f1f 100644
+--- a/external/ggml/src/ggml-hexagon/htp/hvx-sin.h
++++ b/external/ggml/src/ggml-hexagon/htp/hvx-sin.h
+@@ -46,6 +46,24 @@ static inline HVX_Vector hvx_vec_sin_f32(HVX_Vector y) {
+     return Q6_V_vxor_VV(s, Q6_Vw_vasl_VwR(t, 31));
+ }
+ 
++// cos(y) = (-1)^(k+1) sin(y - (k + 1/2) pi), k = round(y / pi - 1/2)   (flash-ci 005)
++static inline HVX_Vector hvx_vec_cos_f32(HVX_Vector y) {
++    const HVX_Vector inv_pi = Q6_V_vsplat_R(0x3ea2f983);
++    const HVX_Vector magic  = Q6_V_vsplat_R(0x4b400000);
++    const HVX_Vector half   = Q6_V_vsplat_R(0x3f000000);
++    const HVX_Vector pi_hi  = Q6_V_vsplat_R(0x40490000);
++    const HVX_Vector pi_lo  = Q6_V_vsplat_R(0x3a7daa22);
++
++    HVX_Vector q  = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(y, inv_pi));
++    q             = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_VsfVsf(q, half));
++    HVX_Vector t  = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vadd_VsfVsf(q, magic));
++    HVX_Vector k  = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vadd_Vqf32Vsf(Q6_Vqf32_vsub_VsfVsf(t, magic), half));
++    HVX_Vector r1 = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_VsfVsf(y, Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(k, pi_hi))));
++    HVX_Vector r  = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_VsfVsf(r1, Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(k, pi_lo))));
++    HVX_Vector s  = Q6_Vsf_equals_Vqf32(hvx_vec_sin_poly_qf32(r));
++    return Q6_V_vxor_VV(s, Q6_Vw_vasl_VwR(Q6_V_vnot_V(t), 31));
++}
++
+ // x + inv_beta * sin(alpha * x)^2
+ static inline HVX_Vector hvx_vec_snake_f32(HVX_Vector x, HVX_Vector alpha, HVX_Vector inv_beta) {
+     HVX_Vector t;
+diff --git a/external/ggml/src/ggml-hexagon/htp/main.c b/external/ggml/src/ggml-hexagon/htp/main.c
+index 27adc9c..08b0a2e 100644
+--- a/external/ggml/src/ggml-hexagon/htp/main.c
++++ b/external/ggml/src/ggml-hexagon/htp/main.c
+@@ -539,6 +539,7 @@ static int execute_op(struct htp_ops_context * octx) {
+         case HTP_OP_SQR:
+         case HTP_OP_SQRT:
+         case HTP_OP_SIN:
++        case HTP_OP_COS:
+         case HTP_OP_UNARY_SOFTPLUS:
+         case HTP_OP_UNARY_SIGMOID:
+         case HTP_OP_UNARY_NEG:
+@@ -599,6 +600,12 @@ static int execute_op(struct htp_ops_context * octx) {
+         case HTP_OP_GATED_DELTA_NET:
+             return op_gated_delta_net(octx);
+ 
++        case HTP_OP_CONCAT:
++            return op_concat(octx);
++
++        case HTP_OP_PAD:
++            return op_pad(octx);
++
+         case HTP_OP_CONV_2D_SNAKE:
+ #ifdef HTP_HAS_HMX
+             return op_conv_2d_snake(octx);
+diff --git a/external/ggml/src/ggml-hexagon/htp/shape-ops.c b/external/ggml/src/ggml-hexagon/htp/shape-ops.c
+new file mode 100644
+index 0000000..41fef45
+--- /dev/null
++++ b/external/ggml/src/ggml-hexagon/htp/shape-ops.c
+@@ -0,0 +1,125 @@
++// CONCAT and PAD (zeros) for any strides of the sources and contiguous results (flash-ci 005).
++#pragma clang diagnostic ignored "-Wunused-variable"
++#pragma clang diagnostic ignored "-Wunused-function"
++
++#include <HAP_farf.h>
++#include <HAP_perf.h>
++#include <string.h>
++
++#include "hex-dma.h"
++#include "hvx-utils.h"
++
++#define GGML_COMMON_DECL_C
++#include "ggml-common.h"
++#include "htp-ctx.h"
++#include "htp-ops.h"
++
++struct shape_context {
++    struct htp_ops_context * octx;
++    uint32_t                 es;         // element size, 2 or 4
++    uint32_t                 nrows;      // dst rows
++    uint32_t                 per_thread;
++};
++
++// n elements, src stride nb bytes
++static inline void shape_copy_row(uint8_t * restrict dst, const uint8_t * restrict src, uint32_t n, uint32_t nb, uint32_t es) {
++    if (nb == es) {
++        hvx_copy_uu(dst, src, n, es);
++    } else if (es == 4) {
++        for (uint32_t i = 0; i < n; ++i) {
++            ((uint32_t *) dst)[i] = *(const uint32_t *) (src + (size_t) i * nb);
++        }
++    } else {
++        for (uint32_t i = 0; i < n; ++i) {
++            ((uint16_t *) dst)[i] = *(const uint16_t *) (src + (size_t) i * nb);
++        }
++    }
++}
++
++static void concat_thread(unsigned int nth, unsigned int ith, void * data) {
++    const struct shape_context * c    = (const struct shape_context *) data;
++    const struct htp_tensor *    a    = c->octx->src[0];
++    const struct htp_tensor *    b    = c->octx->src[1];
++    const struct htp_tensor *    d    = c->octx->dst;
++    const uint32_t               dim  = c->octx->op_params[0];
++    const uint32_t               end  = MIN((ith + 1) * c->per_thread, c->nrows);
++
++    for (uint32_t r = ith * c->per_thread; r < end; ++r) {
++        uint32_t  i[4] = { 0, r % d->ne[1], (r / d->ne[1]) % d->ne[2], r / (d->ne[1] * d->ne[2]) };
++        uint8_t * dst  = (uint8_t *) d->data + i[1] * d->nb[1] + i[2] * d->nb[2] + i[3] * d->nb[3];
++        if (dim == 0) {
++            shape_copy_row(dst, (const uint8_t *) a->data + i[1] * a->nb[1] + i[2] * a->nb[2] + i[3] * a->nb[3], a->ne[0], a->nb[0], c->es);
++            shape_copy_row(dst + a->ne[0] * c->es, (const uint8_t *) b->data + i[1] * b->nb[1] + i[2] * b->nb[2] + i[3] * b->nb[3],
++                           b->ne[0], b->nb[0], c->es);
++        } else {
++            const struct htp_tensor * s = a;
++            if (i[dim] >= a->ne[dim]) {
++                i[dim] -= a->ne[dim];
++                s = b;
++            }
++            shape_copy_row(dst, (const uint8_t *) s->data + i[1] * s->nb[1] + i[2] * s->nb[2] + i[3] * s->nb[3], s->ne[0], s->nb[0], c->es);
++        }
++    }
++}
++
++static void pad_thread(unsigned int nth, unsigned int ith, void * data) {
++    const struct shape_context * c   = (const struct shape_context *) data;
++    const struct htp_tensor *    s   = c->octx->src[0];
++    const struct htp_tensor *    d   = c->octx->dst;
++    const int32_t *              p   = c->octx->op_params;  // left, right per dim
++    const uint32_t               end = MIN((ith + 1) * c->per_thread, c->nrows);
++
++    for (uint32_t r = ith * c->per_thread; r < end; ++r) {
++        const uint32_t i1  = r % d->ne[1], i2 = (r / d->ne[1]) % d->ne[2], i3 = r / (d->ne[1] * d->ne[2]);
++        uint8_t *      dst = (uint8_t *) d->data + i1 * d->nb[1] + i2 * d->nb[2] + i3 * d->nb[3];
++        // unsigned wrap: an index left of the source is also past its end
++        const uint32_t s1 = i1 - p[2], s2 = i2 - p[4], s3 = i3 - p[6];
++        if (s1 >= s->ne[1] || s2 >= s->ne[2] || s3 >= s->ne[3]) {
++            memset(dst, 0, d->ne[0] * c->es);
++            continue;
++        }
++        memset(dst, 0, p[0] * c->es);
++        shape_copy_row(dst + p[0] * c->es, (const uint8_t *) s->data + s1 * s->nb[1] + s2 * s->nb[2] + s3 * s->nb[3], s->ne[0], s->nb[0], c->es);
++        memset(dst + (p[0] + s->ne[0]) * c->es, 0, p[1] * c->es);
++    }
++}
++
++static int op_shape(struct htp_ops_context * octx, worker_callback_t fn) {
++    const struct htp_tensor * d = octx->dst;
++
++    struct shape_context c;
++    c.octx = octx;
++    switch (d->type) {
++        case HTP_TYPE_F32:
++        case HTP_TYPE_I32:
++            c.es = 4;
++            break;
++        case HTP_TYPE_F16:
++            c.es = 2;
++            break;
++        default:
++            return HTP_STATUS_NO_SUPPORT;
++    }
++    if (octx->flags & HTP_OPFLAGS_SKIP_COMPUTE) {
++        return HTP_STATUS_OK;
++    }
++    c.nrows = d->ne[1] * d->ne[2] * d->ne[3];
++    // a thread per few hundred bytes costs more than the copy
++    const uint32_t bytes = c.nrows * d->ne[0] * c.es;
++    const uint32_t n     = MAX(1u, MIN(MIN(octx->n_threads, c.nrows), bytes / 4096));
++    c.per_thread         = (c.nrows + n - 1) / n;
++    if (n == 1) {
++        fn(1, 0, &c);
++    } else {
++        worker_pool_run_func(octx->ctx->worker_pool, fn, &c, n);
++    }
++    return HTP_STATUS_OK;
++}
++
++int op_concat(struct htp_ops_context * octx) {
++    return op_shape(octx, concat_thread);
++}
++
++int op_pad(struct htp_ops_context * octx) {
++    return op_shape(octx, pad_thread);
++}
+diff --git a/external/ggml/src/ggml-hexagon/htp/unary-ops.c b/external/ggml/src/ggml-hexagon/htp/unary-ops.c
+index f51567d..a5ad2ba 100644
+--- a/external/ggml/src/ggml-hexagon/htp/unary-ops.c
++++ b/external/ggml/src/ggml-hexagon/htp/unary-ops.c
+@@ -232,6 +232,23 @@ static void sin_f32(const float * restrict src,
+     }
+ }
+ 
++static void cos_f32(const float * restrict src,
++                    float * restrict dst,
++                    uint8_t * restrict spad,
++                    const uint32_t num_rows,
++                    const uint32_t row_elems,
++                    const size_t   row_size,
++                    int32_t *      op_params) {
++    const uint32_t nv = (row_elems + 31) / 32;
++    for (uint32_t ir = 0; ir < num_rows; ir++) {
++        const HVX_Vector * restrict vs = (const HVX_Vector *) ((const uint8_t *) src + (ir * row_size));
++        HVX_Vector * restrict vd       = (HVX_Vector *) ((uint8_t *) dst + (ir * row_size));
++        for (uint32_t i = 0; i < nv; i++) {
++            vd[i] = hvx_vec_cos_f32(vs[i]);
++        }
++    }
++}
++
+ static void sqrt_f32(const float * restrict src,
+                      float * restrict dst,
+                      uint8_t * restrict spad,
+@@ -502,6 +519,9 @@ static void unary_job_f32_per_thread(unsigned int nth, unsigned int ith, void *
+             case HTP_OP_SIN:
+                 sin_f32(src0_spad, dst_spad, NULL, block_size, ne0, src0_row_size_aligned, op_params);
+                 break;
++            case HTP_OP_COS:
++                cos_f32(src0_spad, dst_spad, NULL, block_size, ne0, src0_row_size_aligned, op_params);
++                break;
+             case HTP_OP_UNARY_NEG:
+                 neg_f32(src0_spad, dst_spad, NULL, block_size, ne0, src0_row_size_aligned, op_params);
+                 break;
+@@ -578,6 +598,9 @@ static int execute_op_unary_f32(struct htp_ops_context * octx) {
+         case HTP_OP_SIN:
+             op_type = "sin-f32";
+             break;
++        case HTP_OP_COS:
++            op_type = "cos-f32";
++            break;
+         case HTP_OP_UNARY_NEG:
+             op_type = "neg-f32";
+             break;
+diff --git a/include/engine/models/ace_music/hybrid_stack.h b/include/engine/models/ace_music/hybrid_stack.h
+index 50a2f63..136dbd7 100644
+--- a/include/engine/models/ace_music/hybrid_stack.h
++++ b/include/engine/models/ace_music/hybrid_stack.h
+@@ -21,7 +21,9 @@ class HybridStack {
+ public:
+     HybridStack(core::ExecutionContext & execution, const assets::TensorSource & source,
+                 modules::Qwen35DecoderConfig config, std::string prefix,
+-                std::string final_norm, StackKind kind, assets::TensorStorageType storage);
++                std::string final_norm, StackKind kind, assets::TensorStorageType storage,
++                // Patch 005: the layouts and scaling ggml-hexagon's kernels want, also for a causal stack.
++                bool accelerator_layout = false);
+     ~HybridStack();
+     LayerOutput layer(core::ModuleBuildContext & ctx, int64_t physical_layer,
+                       const core::TensorValue & hidden, const core::TensorValue & positions,
+diff --git a/include/engine/models/ace_music/language_model.h b/include/engine/models/ace_music/language_model.h
+index de38940..95d2c8e 100644
+--- a/include/engine/models/ace_music/language_model.h
++++ b/include/engine/models/ace_music/language_model.h
+@@ -7,7 +7,10 @@ namespace engine::models::ace_music {
+ class LanguageModel {
+ public:
+     LanguageModel(core::ExecutionContext & execution, std::shared_ptr<const Assets> assets,
+-                  assets::TensorStorageType storage);
++                  assets::TensorStorageType storage,
++                  // Patch 005 (exec_plan.lm.impl "split"): the layers run whole on `execution`; the token and position
++                  // embeddings and the logits stay on this CPU context, outside the graph. nullptr: one graph, as upstream.
++                  core::ExecutionContext * host = nullptr);
+     ~LanguageModel();
+     std::vector<float> prefill(const std::vector<int32_t> & tokens, int64_t loop_depth, int64_t capacity,
+                                int64_t logits_offset = 0, int64_t logits_count = 0);
+diff --git a/model_specs/ace_music.json b/model_specs/ace_music.json
+index 22a567f..3537dc6 100644
+--- a/model_specs/ace_music.json
++++ b/model_specs/ace_music.json
+@@ -158,7 +158,7 @@
+       {
+         "name": "exec_plan",
+         "type": "string",
+-        "description": "JSON execution plan. lm, text_encoder, dit and decoder (impl ggml) each take a backend, the model backend by default or cpu; params.threads caps a module moved to the CPU (default 4); dit and decoder take params.cpu_fallback (run on the model backend, ops it lacks on the CPU through a scheduler) and params.max_cpu_gflop (default 1, CPU work allowed per evaluation). decoder.impl is ggml, fused (one op per convolution, HMX on Hexagon), cudnn, or ane. Explicit ane requires Metal on an Apple Silicon build with ANE enabled. CUDA defaults to cudnn when compiled with GGML_CUDA_CUDNN_CONV2D; other builds use ggml. Explicit cudnn requires CUDA and compiled support.",
++        "description": "JSON execution plan. lm, text_encoder, dit and decoder (impl ggml) each take a backend, the model backend by default or cpu; params.threads caps a module moved to the CPU (default 4); dit and decoder take params.cpu_fallback (run on the model backend, ops it lacks on the CPU through a scheduler) and params.max_cpu_gflop (default 1, CPU work allowed per evaluation). lm.impl is ggml or split (the layers on the accelerator, embeddings and logits on the CPU). decoder.impl is ggml, fused (one op per convolution, HMX on Hexagon), cudnn, or ane. Explicit ane requires Metal on an Apple Silicon build with ANE enabled. CUDA defaults to cudnn when compiled with GGML_CUDA_CUDNN_CONV2D; other builds use ggml. Explicit cudnn requires CUDA and compiled support.",
+         "default": "{}",
+         "required": false
+       }
+diff --git a/src/models/ace_music/hybrid_stack.cpp b/src/models/ace_music/hybrid_stack.cpp
+index 705fa28..43cfa22 100644
+--- a/src/models/ace_music/hybrid_stack.cpp
++++ b/src/models/ace_music/hybrid_stack.cpp
+@@ -52,10 +52,10 @@ public:
+ 
+     Impl(core::ExecutionContext & execution, const assets::TensorSource & source,
+          modules::Qwen35DecoderConfig c, const std::string & prefix,
+-         const std::string & norm_name, StackKind k, assets::TensorStorageType storage)
++         const std::string & norm_name, StackKind k, assets::TensorStorageType storage, bool accelerator_layout)
+         : config(std::move(c)), kind(k),
+-          htp_layout(k == StackKind::Diffusion && execution.backend() != nullptr &&
+-                     std::strncmp(ggml_backend_name(execution.backend()), "HTP", 3) == 0),
++          htp_layout(accelerator_layout || (k == StackKind::Diffusion && execution.backend() != nullptr &&
++                     std::strncmp(ggml_backend_name(execution.backend()), "HTP", 3) == 0)),
+           store(execution.backend(), execution.backend_type(), "ace_music." + prefix + ".weights", 8 * 1024 * 1024),
+           delta_net({config.hidden_size, config.linear_key_head_dim, config.linear_num_key_heads,
+                      config.linear_value_head_dim, config.linear_num_value_heads,
+@@ -169,6 +169,8 @@ public:
+         if (htp_layout) {
+             // ggml-hexagon's FLASH_ATTN_EXT takes F16 K, V and mask only.
+             const auto to_f16 = [&](const TensorValue & x) {
++                if (x.type == GGML_TYPE_F16)  // a causal stack's cache: its permuted view is read in place
++                    return x;
+                 return core::wrap_tensor(ggml_cast(ctx.ggml, ggml_cont(ctx.ggml, x.tensor), GGML_TYPE_F16), x.shape,
+                                          GGML_TYPE_F16);
+             };
+@@ -265,7 +267,21 @@ public:
+             mixed = modules::ConcatModule({1}).build(ctx, prefix, audio);
+         }
+         auto residual = modules::AddModule().build(ctx, input, mixed);
+-        auto hidden = feed_forward.build(ctx, norm(ctx, residual, weights.post_norm), weights.feed_forward);
++        const auto post = norm(ctx, residual, weights.post_norm);
++        TensorValue hidden;
++        if (htp_layout && kind == StackKind::Causal && steps >= 32) {
++            // Patch 005: 32 rows and up go through HMX in F16, where the gated product can pass 65504. Down-project it
++            // at 1/16 and scale back.
++            const auto & f = weights.feed_forward;
++            auto * gated = ggml_mul(ctx.ggml, modules::SiluModule().build(ctx, project(ctx, post, f.gate_proj)).tensor,
++                                    project(ctx, post, f.up_proj).tensor);
++            const auto scaled = core::wrap_tensor(ggml_scale(ctx.ggml, gated, 1.0F / 16.0F),
++                                                  TensorShape::from_dims({1, steps, config.intermediate_size}));
++            hidden = project(ctx, scaled, f.down_proj);
++            hidden = core::wrap_tensor(ggml_scale(ctx.ggml, hidden.tensor, 16.0F), hidden.shape);
++        } else {
++            hidden = feed_forward.build(ctx, post, weights.feed_forward);
++        }
+         result.hidden = modules::AddModule().build(ctx, residual, hidden);
+         return result;
+     }
+@@ -273,8 +289,8 @@ public:
+ 
+ HybridStack::HybridStack(core::ExecutionContext & execution, const assets::TensorSource & source,
+                          modules::Qwen35DecoderConfig config, std::string prefix,
+-                         std::string final_norm, StackKind kind, assets::TensorStorageType storage)
+-    : impl_(std::make_unique<Impl>(execution, source, std::move(config), prefix, final_norm, kind, storage)) {}
++                         std::string final_norm, StackKind kind, assets::TensorStorageType storage, bool accelerator_layout)
++    : impl_(std::make_unique<Impl>(execution, source, std::move(config), prefix, final_norm, kind, storage, accelerator_layout)) {}
+ HybridStack::~HybridStack() = default;
+ LayerOutput HybridStack::layer(core::ModuleBuildContext & ctx, int64_t physical_layer,
+     const TensorValue & hidden, const TensorValue & positions, const TensorValue & mask,
+diff --git a/src/models/ace_music/language_model.cpp b/src/models/ace_music/language_model.cpp
+index ad59ae6..d59fa12 100644
+--- a/src/models/ace_music/language_model.cpp
++++ b/src/models/ace_music/language_model.cpp
+@@ -8,6 +8,7 @@
+ #include "engine/framework/modules/structural_modules.h"
+ #include "engine/framework/modules/weight_binding.h"
+ 
++#include <cstring>
+ #include <limits>
+ #include <numeric>
+ #include <stdexcept>
+@@ -19,40 +20,55 @@ using core::TensorValue;
+ 
+ struct Inputs {
+     TensorValue tokens, positions, mask, logits;
++    TensorValue hidden, initial, last;  // split: the host's embeddings in, the last row's hidden state out
+ };
+ } // namespace
+ 
+ class LanguageModel::Impl {
+ public:
++    static constexpr int64_t kPrefillChunk = 512;  // split: rows per prefill graph (ggml-hexagon refuses over 1,024)
+     core::ExecutionContext & execution;
++    core::ExecutionContext * host;
+     std::shared_ptr<const Assets> assets;
+     HybridStack stack;
+-    core::BackendWeightStore store;
++    core::BackendWeightStore store;       // split: on the host
++    core::BackendWeightStore loop_store;
+     TensorValue embedding, initial, scale, decay;
+     modules::LinearWeights projection;
+     std::unique_ptr<core::PreparedGraph> graph;
+     std::vector<int64_t> physical;
+     std::vector<LayerState> states;
+-    Inputs prefill_inputs, step_inputs;
++    Inputs prefill_inputs, step_inputs, chunk_inputs;
++    core::PreparedGraph::GraphId step_graph = 0, chunk_graph = 0;
++    std::unique_ptr<core::PreparedGraph> logits_graph;
++    TensorValue logits_input, logits_output;
++    int64_t logits_graph_offset = -1, logits_graph_count = -1;
+     int64_t depth = 0, capacity = 0, prompt_steps = 0, valid = 0, logits_offset = 0, logits_count = 0;
+ 
+-    Impl(core::ExecutionContext & e, std::shared_ptr<const Assets> a, assets::TensorStorageType storage)
+-        : execution(e), assets(std::move(a)),
++    Impl(core::ExecutionContext & e, std::shared_ptr<const Assets> a, assets::TensorStorageType storage,
++         core::ExecutionContext * split_host)
++        : execution(e), host(split_host), assets(std::move(a)),
+           stack(e, *assets->lm, assets->language_model, "model.language_model", "model.language_model.norm",
+-                StackKind::Causal, storage),
+-          store(e.backend(), e.backend_type(), "ace_music.lm.embedding.weights", 2 * 1024 * 1024) {
++                StackKind::Causal, storage, host != nullptr),
++          store(host ? host->backend() : e.backend(), host ? host->backend_type() : e.backend_type(),
++                "ace_music.lm.embedding.weights", 2 * 1024 * 1024),
++          loop_store(e.backend(), e.backend_type(), "ace_music.lm.loop.weights", 1024 * 1024) {
+         const auto width = assets->language_model.hidden_size;
+         embedding = store.load_tensor(*assets->lm, "model.language_model.embed_tokens.weight", storage,
+                                       {assets->language_model.vocab_size, width});
+-        projection = modules::binding::linear_from_source(store, *assets->loop, "projection",
+-            assets::TensorStorageType::Native, width, width, false);
+-        scale = store.load_f32_tensor(*assets->loop, "scale", {width});
+-        decay = store.load_f32_tensor(*assets->loop, "decay", {width});
++        auto & loop = host ? loop_store : store;
++        projection = modules::binding::linear_from_source(loop, *assets->loop, "projection",
++            host ? assets::TensorStorageType::F16 : assets::TensorStorageType::Native, width, width, false);
++        scale = loop.load_f32_tensor(*assets->loop, "scale", {width});
++        decay = loop.load_f32_tensor(*assets->loop, "decay", {width});
+         initial = store.load_tensor(*assets->loop, "initial_state", assets::TensorStorageType::Native, {24576, width});
+         store.upload();
++        if (host)
++            loop_store.upload();
+     }
+ 
+     void prepare(int64_t steps, int64_t visits, int64_t limit, int64_t offset, int64_t count) {
++        prepare_logits(offset, count);
+         if (graph && steps == prompt_steps && visits == depth && limit == capacity && offset == logits_offset && count == logits_count)
+             return;
+         graph.reset();
+@@ -91,8 +107,13 @@ public:
+             states.push_back(state);
+         }
+         graph->allocate_persistent();
+-        prefill_inputs = build(0, steps);
+-        const auto step_graph = graph->add_graph("ace_music.lm.step", 65536);
++        const auto tail = host ? (steps - 1) % kPrefillChunk + 1 : steps;
++        prefill_inputs = build(0, tail);
++        if (tail != steps) {
++            chunk_graph = graph->add_graph("ace_music.lm.chunk", 65536);
++            chunk_inputs = build(chunk_graph, kPrefillChunk);
++        }
++        step_graph = graph->add_graph("ace_music.lm.step", 65536);
+         step_inputs = build(step_graph, 1);
+         graph->allocate();
+     }
+@@ -101,12 +122,20 @@ public:
+         auto & ctx = graph->build_context();
+         const auto width = assets->language_model.hidden_size;
+         Inputs inputs;
+-        inputs.tokens = core::make_tensor(ctx, GGML_TYPE_I32, TensorShape::from_dims({steps}));
+-        inputs.positions = core::make_tensor(ctx, GGML_TYPE_I32, inputs.tokens.shape);
++        if (host) {
++            inputs.hidden = core::make_tensor(ctx, GGML_TYPE_F32, TensorShape::from_dims({1, steps, width}));
++            inputs.initial = core::make_tensor(ctx, GGML_TYPE_F32, inputs.hidden.shape);
++            ggml_set_input(inputs.hidden.tensor);
++            ggml_set_input(inputs.initial.tensor);
++        } else {
++            inputs.tokens = core::make_tensor(ctx, GGML_TYPE_I32, TensorShape::from_dims({steps}));
++            ggml_set_input(inputs.tokens.tensor);
++        }
++        inputs.positions = core::make_tensor(ctx, GGML_TYPE_I32, TensorShape::from_dims({steps}));
+         inputs.mask = core::make_tensor(ctx, GGML_TYPE_F16, TensorShape::from_dims({1, 1, steps, capacity}));
+-        for (const auto & input : {inputs.tokens, inputs.positions, inputs.mask})
++        for (const auto & input : {inputs.positions, inputs.mask})
+             ggml_set_input(input.tensor);
+-        auto hidden = modules::EmbeddingModule({assets->language_model.vocab_size, width})
++        auto hidden = host ? inputs.hidden : modules::EmbeddingModule({assets->language_model.vocab_size, width})
+             .build(ctx, inputs.tokens, embedding);
+         hidden = core::reshape_tensor(ctx, hidden, TensorShape::from_dims({1, steps, width}));
+         TensorValue write;
+@@ -117,7 +146,8 @@ public:
+                 if (!write.valid()) {
+                     write = modules::LinearModule({width, width, false}).build(ctx, hidden, projection);
+                     write = core::wrap_tensor(ggml_mul(ctx.ggml, write.tensor, scale.tensor), write.shape);
+-                    state = modules::EmbeddingModule({24576, width}).build(ctx, inputs.positions, initial);
++                    state = host ? inputs.initial :
++                        modules::EmbeddingModule({24576, width}).build(ctx, inputs.positions, initial);
+                     state = core::reshape_tensor(ctx, state, hidden.shape);
+                 }
+                 auto * retained = ggml_mul(ctx.ggml, state.tensor, decay.tensor);
+@@ -140,6 +170,12 @@ public:
+         }
+         hidden = stack.normalize(ctx, hidden);
+         hidden = modules::SliceModule({1, steps - 1, 1}).build(ctx, hidden);
++        if (host) {
++            inputs.last = core::wrap_tensor(ggml_cont(ctx.ggml, hidden.tensor), hidden.shape);
++            ggml_set_output(inputs.last.tensor);
++            ggml_build_forward_expand(graph->graph(id), inputs.last.tensor);
++            return inputs;
++        }
+         auto output_weights = embedding;
+         if (logits_offset != 0 || logits_count != assets->language_model.vocab_size)
+             output_weights = modules::SliceModule({0, logits_offset, logits_count}).build(ctx, embedding);
+@@ -150,26 +186,87 @@ public:
+         return inputs;
+     }
+ 
++    // Split: the logits, on the host, over the same embedding rows the one-graph path would use.
++    void prepare_logits(int64_t offset, int64_t count) {
++        if (!host || (logits_graph && offset == logits_graph_offset && count == logits_graph_count))
++            return;
++        logits_graph = std::make_unique<core::PreparedGraph>(*host,
++            core::PreparedGraphConfig{"ace_music.lm.logits", 1024 * 1024, 64});
++        auto & ctx = logits_graph->build_context();
++        const auto width = assets->language_model.hidden_size;
++        logits_input = core::make_tensor(ctx, GGML_TYPE_F32, TensorShape::from_dims({1, 1, width}));
++        ggml_set_input(logits_input.tensor);
++        const auto rows = modules::SliceModule({0, offset, count}).build(ctx, embedding);
++        logits_output = modules::LinearModule({width, count, false}).build(ctx, logits_input, {rows, std::nullopt});
++        ggml_set_output(logits_output.tensor);
++        ggml_build_forward_expand(logits_graph->graph(), logits_output.tensor);
++        logits_graph->allocate();
++        logits_graph_offset = offset;
++        logits_graph_count = count;
++    }
++
++    // Rows of a host weight as f32.
++    static std::vector<float> host_rows(const TensorValue & table, const std::vector<int32_t> & rows) {
++        const auto * t = table.tensor;
++        const auto width = t->ne[0];
++        std::vector<float> values(rows.size() * static_cast<size_t>(width));
++        std::vector<std::byte> row(ggml_row_size(t->type, width));
++        for (size_t i = 0; i < rows.size(); ++i) {
++            if (rows[i] < 0 || rows[i] >= t->ne[1])
++                throw std::runtime_error("ACE Music LM embedding row is out of range");
++            ggml_backend_tensor_get(t, row.data(), static_cast<size_t>(rows[i]) * t->nb[1], row.size());
++            auto * out = values.data() + i * static_cast<size_t>(width);
++            if (t->type == GGML_TYPE_F32)
++                std::memcpy(out, row.data(), row.size());
++            else
++                ggml_get_type_traits(t->type)->to_float(row.data(), out, width);
++        }
++        return values;
++    }
++
++    std::vector<float> logits(const Inputs & inputs) {
++        core::write_tensor_f32(logits_input, core::read_tensor_f32(inputs.last.tensor));
++        logits_graph->compute();
++        return core::read_tensor_f32(logits_output.tensor);
++    }
++
++    // The prompt: whole chunks first (split only), the rest in the prefill graph.
++    std::vector<float> prefill(const std::vector<int32_t> & tokens) {
++        int64_t start = 0;
++        const auto count = static_cast<int64_t>(tokens.size());
++        const auto tail = host ? (count - 1) % kPrefillChunk + 1 : count;
++        for (; start + tail < count; start += kPrefillChunk)
++            run(chunk_inputs, {tokens.begin() + start, tokens.begin() + start + kPrefillChunk}, start, chunk_graph, false);
++        return run(prefill_inputs, {tokens.begin() + start, tokens.end()}, start, 0);
++    }
++
+     std::vector<float> run(const Inputs & inputs, const std::vector<int32_t> & tokens,
+-                           int64_t start, core::PreparedGraph::GraphId id) {
++                           int64_t start, core::PreparedGraph::GraphId id, bool wanted = true) {
+         std::vector<int32_t> positions(tokens.size());
+         std::iota(positions.begin(), positions.end(), static_cast<int32_t>(start));
+         std::vector<float> mask(tokens.size() * static_cast<size_t>(capacity),
+                                  -std::numeric_limits<float>::infinity());
+         for (size_t i = 0; i < tokens.size(); ++i)
+             std::fill_n(mask.begin() + i * static_cast<size_t>(capacity), start + i + 1, 0.0F);
+-        core::write_tensor_i32(inputs.tokens, tokens);
++        if (host) {
++            core::write_tensor_f32(inputs.hidden, host_rows(embedding, tokens));
++            core::write_tensor_f32(inputs.initial, host_rows(initial, positions));
++        } else {
++            core::write_tensor_i32(inputs.tokens, tokens);
++        }
+         core::write_tensor_i32(inputs.positions, positions);
+         core::write_tensor_float(inputs.mask, mask);
+         graph->compute(id);
+         valid = start + static_cast<int64_t>(tokens.size());
++        if (host)
++            return wanted ? logits(inputs) : std::vector<float>{};
+         return core::read_tensor_f32(inputs.logits.tensor);
+     }
+ };
+ 
+ LanguageModel::LanguageModel(core::ExecutionContext & execution, std::shared_ptr<const Assets> assets,
+-                             assets::TensorStorageType storage)
+-    : impl_(std::make_unique<Impl>(execution, std::move(assets), storage)) {}
++                             assets::TensorStorageType storage, core::ExecutionContext * host)
++    : impl_(std::make_unique<Impl>(execution, std::move(assets), storage, host)) {}
+ LanguageModel::~LanguageModel() = default;
+ std::vector<float> LanguageModel::prefill(const std::vector<int32_t> & tokens, int64_t depth, int64_t capacity,
+                                           int64_t logits_offset, int64_t logits_count) {
+@@ -183,12 +280,12 @@ std::vector<float> LanguageModel::prefill(const std::vector<int32_t> & tokens, i
+     impl_->prepare(static_cast<int64_t>(tokens.size()), depth, capacity, logits_offset, logits_count);
+     impl_->graph->clear_persistent();
+     impl_->valid = 0;
+-    return impl_->run(impl_->prefill_inputs, tokens, 0, 0);
++    return impl_->prefill(tokens);
+ }
+ std::vector<float> LanguageModel::step(int32_t token) {
+     if (!impl_->graph || impl_->valid == 0 || impl_->valid >= impl_->capacity)
+         throw std::runtime_error("ACE Music LM step requires prefill and remaining context");
+-    return impl_->run(impl_->step_inputs, {token}, impl_->valid, 1);
++    return impl_->run(impl_->step_inputs, {token}, impl_->valid, impl_->step_graph);
+ }
+ int64_t LanguageModel::valid_steps() const { return impl_->valid; }
+ 
+diff --git a/src/models/ace_music/session.cpp b/src/models/ace_music/session.cpp
+index 518927f..7ce73b6 100644
+--- a/src/models/ace_music/session.cpp
++++ b/src/models/ace_music/session.cpp
+@@ -53,6 +53,7 @@ class Session final : public runtime::RuntimeSessionBase, public runtime::IOffli
+     std::function<std::unique_ptr<Denoiser>()> make_dit_;
+     std::function<std::unique_ptr<Decoder>()> make_decoder_;
+     bool sequential_ = false;
++    int trace_stage_ = 0;
+     std::vector<float> silence_;
+     sampling::TorchCudaSamplingPolicy sampling_policy_;
+     sampling::HfSamplerScratch scratch_;
+@@ -114,6 +115,22 @@ class Session final : public runtime::RuntimeSessionBase, public runtime::IOffli
+         const auto count = stage == "music" ? std::max({music_last_, eos_, im_end_}) - offset + 1 : 0;
+         auto scores = lm().prefill(ids, depth, static_cast<int64_t>(ids.size()) + maximum, offset, count);
+         std::vector<int32_t> generated;
++        // Patch 005, off unless asked: ACE_MUSIC_LM_TRACE=<prefix> writes <prefix>.<n>.<stage>.{tokens,f16} (the logits of
++        // every position); ACE_MUSIC_LM_FORCE=<prefix> feeds such a run's tokens instead of the sampled ones.
++        const char * trace = std::getenv("ACE_MUSIC_LM_TRACE");
++        const char * force = std::getenv("ACE_MUSIC_LM_FORCE");
++        const auto stage_file = "." + std::to_string(trace_stage_++) + "." + stage;
++        std::ofstream trace_logits;
++        if (trace)
++            trace_logits.open(trace + stage_file + ".f16", std::ios::binary);
++        std::vector<int32_t> forced;
++        if (force) {
++            std::ifstream file(force + stage_file + ".tokens");
++            for (int32_t id; file >> id;) forced.push_back(id);
++            if (forced.empty())
++                throw std::runtime_error("ACE_MUSIC_LM_FORCE has no tokens for " + stage_file);
++        }
++        debug::trace_log_scalar("ace_music." + stage + ".prompt_tokens", ids.size());
+         std::mt19937 random(static_cast<uint32_t>(seed));
+         sampling::HfSamplingOptions options;
+         options.temperature = stage == "abc" ? .7F : 1.0F;
+@@ -122,6 +139,11 @@ class Session final : public runtime::RuntimeSessionBase, public runtime::IOffli
+         const auto penalty = stage == "music" ? 1.2F : stage == "abc" ? 1.005F : 1.0F;
+         const size_t window = stage == "music" ? 50 : stage == "abc" ? 100 : 0;
+         for (int64_t i = 0; i < maximum; ++i) {
++            if (trace) {
++                std::vector<ggml_fp16_t> half(scores.size());
++                ggml_fp32_to_fp16_row(scores.data(), half.data(), static_cast<int64_t>(half.size()));
++                trace_logits.write(reinterpret_cast<const char *>(half.data()), static_cast<std::streamsize>(half.size() * sizeof(half[0])));
++            }
+             if (stage == "music") {
+                 for (size_t id = 0; id < scores.size(); ++id) {
+                     const auto original_id = static_cast<int32_t>(id) + offset;
+@@ -145,8 +167,10 @@ class Session final : public runtime::RuntimeSessionBase, public runtime::IOffli
+             state.call_index = static_cast<uint64_t>(i);
+             state.population_size = assets_->language_model.vocab_size;
+             state.token_index_offset = offset;
+-            const auto selected = sampling::HfSampler().sample(scores, {}, options, scratch_, random,
++            auto selected = sampling::HfSampler().sample(scores, {}, options, scratch_, random,
+                 sampling_policy_.cuda_fast_path ? &state : nullptr, "ACE Music " + stage) + offset;
++            if (force)
++                selected = forced.at(static_cast<size_t>(i));
+             generated.push_back(selected);
+             const bool finished = selected == eos_ || selected == im_end_ ||
+                                   (stage == "plan" && selected == think_end_) || i + 1 == maximum;
+@@ -160,6 +184,10 @@ class Session final : public runtime::RuntimeSessionBase, public runtime::IOffli
+                 scores = lm().step(selected);
+         }
+         debug::trace_log_scalar("ace_music." + stage + ".tokens", generated.size());
++        if (trace) {
++            std::ofstream file(trace + stage_file + ".tokens");
++            for (const auto id : generated) file << id << "\n";
++        }
+         return generated;
+     }
+ 
+@@ -216,7 +244,8 @@ public:
+ #endif
+                                                }},
+                  {"text_encoder", "ggml", {{"ggml", {execution.backend_type(), core::BackendType::Cpu}, {}, {}, {"threads"}}}},
+-                 {"lm", "ggml", {{"ggml", {execution.backend_type(), core::BackendType::Cpu}, {}, {}, {"threads"}}}},
++                 {"lm", "ggml", {{"ggml", {execution.backend_type(), core::BackendType::Cpu}, {}, {}, {"threads"}},
++                                 {"split", {execution.backend_type(), core::BackendType::Cpu}, {}, {}, {"threads"}}}},
+                  {"dit", "ggml", {{"ggml", {execution.backend_type(), core::BackendType::Cpu}, {}, {},
+                                    {"threads", "cpu_fallback", "max_cpu_gflop"}}}}});
+             const auto param_number = [&](const char * module, const char * name, double fallback_value) {
+@@ -290,6 +319,8 @@ public:
+             sequential_ = runtime::parse_bool_option(
+                 runtime::find_option(options().options, {"sequential_modules"}).value_or("false"), "sequential_modules");
+             auto & lm_execution = module_context("lm");
++            core::ExecutionContext * lm_host = plan.at("lm").impl != "split" ? nullptr :
++                lm_execution.backend_type() == core::BackendType::Cpu ? &lm_execution : &cpu_context("lm");
+             auto & encoder_context = encoder_execution ? *encoder_execution : execution;
+             auto & dit_execution = module_context("dit");
+             const auto dit_fallback = module_fallback("dit", dit_execution);
+@@ -297,6 +328,8 @@ public:
+             auto & decoder_execution = decoder_placed ? module_context("decoder") : execution;
+             const auto decoder_fallback = decoder_placed ? module_fallback("decoder", decoder_execution) : CpuFallback{};
+             describe("lm", lm_execution, {});
++            if (lm_host)
++                describe("lm embeddings and logits", *lm_host, {});
+             describe("text_encoder", encoder_context, {});
+             describe("dit", dit_execution, dit_fallback);
+             describe("decoder", decoder_execution, decoder_fallback);
+@@ -309,8 +342,8 @@ public:
+             const auto decoder_impl = plan.at("decoder").impl == "ane" ? DecoderImpl::Ane :
+                 plan.at("decoder").impl == "cudnn" ? DecoderImpl::Cudnn :
+                 plan.at("decoder").impl == "fused" ? DecoderImpl::Fused : DecoderImpl::Ggml;
+-            auto make_lm = [this, lm_context, llm_storage] {
+-                return std::make_unique<LanguageModel>(*lm_context, assets_, llm_storage);
++            auto make_lm = [this, lm_context, lm_host, llm_storage] {
++                return std::make_unique<LanguageModel>(*lm_context, assets_, llm_storage, lm_host);
+             };
+             auto make_encoders = [this, encoder_target, encoder_storage] {
+                 return std::make_unique<TextEncoders>(*encoder_target, assets_, encoder_storage);
+@@ -537,6 +570,11 @@ private:
+             });
+             lm_.reset();
+             log_memory("lm freed");
++            if (std::getenv("ACE_MUSIC_LM_ONLY")) {  // patch 005: an LM measurement ends here
++                std::fprintf(stderr, "[ace_music.lm] LM ONLY DONE, %zu music tokens\n", all.size());
++                std::fflush(nullptr);
++                std::_Exit(0);
++            }
+             for (size_t i = 0; i < all.size(); ++i) {
+                 codes.push_back(all[i]);
+                 on_codes(final_is_code && i + 1 == all.size());
