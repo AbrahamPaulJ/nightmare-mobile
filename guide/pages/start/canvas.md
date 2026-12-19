@@ -35,7 +35,12 @@ it asks which one to start on; change it in **Settings → Appearance → Views*
   ![The Default view](../img/screen-nodes.png){ .screen }
 </figure>
 
-Beside the seed, above Run, is how much memory the phone has free, e.g. `RAM 4.9 / 11.7 GB free`.
+Above Run, right of the seed, are two small cards and how much memory the phone has free, e.g. `RAM 4.9 / 11.7 GB free`:
+
+- **HTP: v79** is your phone's NPU (`N/A` when there is no Snapdragon NPU). Tap it for the **Device** page.
+- **NPU INT8**, **NPU**, **GPU** or **CPU** is where this flow's model runs. Tap it to change that (**Run on**, the same
+  choice as in the model's ⋮ menu). Only the models that have the choice show it: FLUX, Z-Image, MOSS-Image, Krea 2,
+  Anima DiT and the other DiT picture models.
 
 ## The sidebar
 
@@ -150,8 +155,8 @@ The ✕ hides the log (it does not stop the run). The copy button copies the who
 into a bug report. The share button opens the **full log**: the app build, the phone, what each model ran on, and the
 engine's own lines, with your prompts, lyrics and scores removed. To **stop** a render, tap **Cancel** on the Run button. After a minute it asks first, so a stray tap cannot throw the work away; nodes that already finished keep their results.
 
-The small arrow at the top of the run bar **folds** it to one row: **+ Node**, Run, the run's
-time and the padlocks, for more canvas. Tap it again to unfold. A failed run unfolds it by
+The small arrow at the top of the run bar **folds** the log away for more canvas: the seed, **+ Node**, the run's
+time, the padlocks and Run stay. Tap it again to unfold. A failed run unfolds it by
 itself, so the reason is never hidden.
 
 If a node fails, it turns red and says why underneath itself, and everything after it is shown

@@ -327,6 +327,8 @@ open class CanvasScreenshotTest {
     fun theNodesView() = shoot("screen-nodes") {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             CanvasScreen(
+                // ⭐ SD 1.5: the NPU's card and no mode card ([RunCards]).
+                runCards = RunCards(S25_CAPS),
                 version = GOLDEN_VERSION, state = opened(), types = NODE_TYPES, status = emptyMap(),
                 busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
                 mainView = com.abrah.nightmare.MainView.NODES,
@@ -804,6 +806,51 @@ open class CanvasScreenshotTest {
     }
 
     /**
+     * ⭐ A MOSS node's Layout is one row in More options, above the after-render switches (the user, 2026-12-19: its tile
+     * under Height took a third of the page). Open here, with two boxes drawn.
+     */
+    @Test
+    fun theLayoutRowInMoreOptions() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        com.abrah.nightmare.Prefs.setMoreOptionsOpen(ctx, true)
+        try {
+            shoot("inspector-moss-layout") { mossSampler() }
+        } finally {
+            com.abrah.nightmare.Prefs.setMoreOptionsOpen(ctx, false)
+        }
+    }
+
+    /** ⭐ …and closed, the fold's header names it once it has boxes. */
+    @Test
+    fun theClosedFoldNamesTheLayout() = shoot("inspector-moss-layout-closed") { mossSampler() }
+
+    @Composable
+    private fun mossSampler() = Surface(Modifier.fillMaxSize()) {
+        NodeInspectorBody(
+            nodeId = "sample",
+            node = Node(
+                "sample", "moss.sample",
+                params = mapOf(
+                    "model" to "moss_image_4step", "width" to "768", "height" to "1024",
+                    com.abrah.nightmare.SdSampler.HIRES to "true",
+                    com.abrah.nightmare.MossLayout.PARAM to com.abrah.nightmare.MossLayout.write(
+                        com.abrah.nightmare.MossLayout.Layout(
+                            listOf(
+                                com.abrah.nightmare.MossLayout.Box("text", "Title", "EXPLORE", 0.12, 0.06, 0.88, 0.22),
+                                com.abrah.nightmare.MossLayout.Box("character", "A hiker", "", 0.3, 0.35, 0.7, 0.92),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            type = NODE_TYPES["moss.sample"],
+            onSetParam = { _, _, _ -> },
+            onDelete = {},
+            onReset = {},
+        )
+    }
+
+    /**
      * ⭐⭐⭐ **A `bool` knob is a CHECKBOX**, and this golden is the only
      * thing that sees it.
      *
@@ -1199,6 +1246,7 @@ open class CanvasScreenshotTest {
             version = GOLDEN_VERSION, state = opened(), types = NODE_TYPES, status = emptyMap(),
             busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
             modelLabel = "MOSS-Image Turbo (8 steps)",
+            runCards = RunCards(S25_CAPS, com.abrah.nightmare.ModelCatalog.byId("moss_image_4step"), "NPU INT8"),
             ram = "RAM 2.8 / 11.6 GB free · CPU 40° GPU 40° NPU 38° · Battery 31°",
         )
     }
@@ -1228,6 +1276,7 @@ open class CanvasScreenshotTest {
                 busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
                 mainView = com.abrah.nightmare.MainView.NODES,
                 modelLabel = "MOSS-Image Turbo (8 steps)",
+                runCards = RunCards(S25_CAPS, com.abrah.nightmare.ModelCatalog.byId("moss_image_4step"), "NPU INT8"),
                 ram = "RAM 2.8 / 11.6 GB free",
             )
         }

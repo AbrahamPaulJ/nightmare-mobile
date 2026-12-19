@@ -85,6 +85,28 @@ class ErrorReportTest {
         assertTrue(out[1], out[1].contains("S:8"))
     }
 
+    /** ⭐ The user, 2026-12-19: a run that did not fail has a full log, never an "error:" line. */
+    @Test
+    fun aRunThatDidNotFailHasNoErrorLine() {
+        val ok = ErrorReport.render(facts(emptyList()).copy(message = null), listOf(prompt))
+        assertTrue(ok, ok.startsWith("Nightmare full log\n"))
+        assertFalse(ok, ok.lines().any { it.startsWith("error:") })
+        val failed = ErrorReport.render(facts(emptyList()), listOf(prompt))
+        assertTrue(failed, failed.startsWith("Nightmare error report\n"))
+        assertTrue(failed, "error: generate: generate failed http -1" in failed)
+    }
+
+    /** ⭐ A log kept with a result by an older version, in any language, reads as the full log it is; a new one is untouched. */
+    @Test
+    fun anOlderKeptLogLosesItsErrorLine() {
+        val ok = ErrorReport.render(facts(listOf("error: a backend line stays")).copy(message = null), emptyList())
+        for (said in listOf("A report of this run (it did not fail)", "本次运行的报告（没有出错）")) {
+            val old = ErrorReport.render(facts(listOf("error: a backend line stays")).copy(message = said), emptyList())
+            assertEquals(ok, ErrorReport.asFullLog(old))
+        }
+        assertEquals(ok, ErrorReport.asFullLog(ok))
+    }
+
     /** ⚠⚠ The run log CLIPS a prompt with `…`; an exact match would miss it. */
     @Test
     fun aClippedPromptInTheRunLogIsRemoved() {

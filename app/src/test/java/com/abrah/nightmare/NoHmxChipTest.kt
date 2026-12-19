@@ -179,7 +179,8 @@ class NoHmxChipTest {
             Case("8 Gen 1 (v69: no HMX at all)", anima, DeviceProbe.Caps(arch = 69, vtcmMb = 8, measured = false, soc = "SM8450"), false, off),
             Case("7+ Gen 2 (v69, measured)", anima, DeviceProbe.Caps(arch = 69, vtcmMb = 4, measured = true, soc = "SM7475"), false, off),
             Case("8 Gen 2 (fp16 HMX right)", anima, caps("SM8550"), false, emptyMap()),
-            Case("S25 (v79)", moss, DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750"), false, emptyMap()),
+            // ⚠ This row said "nothing set" until 2026-12-19, when the user made Auto INT8 there ([DitRoute.autoInt8]); never I8ONLY.
+            Case("S25 (v79)", moss, DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750"), false, mapOf(BackendProcess.W8A8_KEY to "1")),
             Case("Wan on an 8s Gen 4 (not offered)", ModelCatalog.WAN22, caps("SM8735"), false, emptyMap()),
             Case("Iris on an 8s Gen 4 (blocked)", ModelCatalog.byId("iris_3b_turbo")!!, caps("SM8735"), false, emptyMap()),
         )

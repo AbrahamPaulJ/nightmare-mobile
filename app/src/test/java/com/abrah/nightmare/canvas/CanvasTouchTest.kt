@@ -138,7 +138,8 @@ class CanvasTouchTest {
     @Test
     fun draggingEmptySpacePansTheCanvas() {
         val state = canvas(oneNode)
-        val start = Offset(320f * density, 700f * density)   // nowhere near the node
+        // ⚠ 600, not 700: + Node has its own row above Run since 2026-12-19, so the bar starts at ~700.
+        val start = Offset(320f * density, 600f * density)   // nowhere near the node
 
         rule.onRoot().performTouchInput {
             down(start)

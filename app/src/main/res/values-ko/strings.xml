@@ -26,7 +26,6 @@
     <string name="log_seeds_summary">시드: %1$d개 고정 · %2$d개 무작위</string>
     <string name="log_seeds_title">시드</string>
     <string name="cd_copy_log">실행 로그 복사</string>
-    <string name="run_report_title">이번 실행 보고서 (실패하지 않음)</string>
     <string name="cd_share_run_report">이번 실행 보고서 공유</string>
     <string name="cd_hide_log">실행 로그 숨기기</string>
     <string name="cd_lock_seed">마지막 시드를 고정해, 실행할 때마다 같은 그림이 나오게 합니다</string>
@@ -730,12 +729,10 @@
     <string name="test_npu">NPU 테스트</string>
     <string name="diagnose">진단</string>
     <string name="diagnose_note">이 그림이 한 가지 색으로 돌아왔습니다. 진단은 작은 그림을 최대 %1$d번 렌더하며 매번 한 부분을 NPU 밖으로 옮기고, 깨끗하게 나온 것을 이 보고서에 추가합니다. 약 10~25분.</string>
-    <string name="diagnose_report_title">빈 그림 진단</string>
     <string name="diagnose_starting">시작 중…</string>
     <string name="diagnose_progress">%1$d / %2$d: %3$s</string>
     <string name="diagnose_keep_open">앱을 열어 두세요. 끝나면 보고서가 열립니다; 평소처럼 공유하세요.</string>
     <string name="diagnose_picture_note">진단은 이 그림을 최대 %1$d번, 자기 설정과 시드로 다시 렌더하며 매번 한 부분을 NPU 밖으로 옮기고, 모든 그림을 결과에 한 그룹으로, 무엇을 옮겼는지 이름표를 붙여 보관합니다. 제대로 나온 것이 고칠 부분을 알려 줍니다. 이 그림에 걸린 시간의 약 %1$d배가 걸립니다.</string>
-    <string name="diagnose_picture_report_title">그림 진단</string>
     <string name="upscale_no_upscaler">업스케일 실패. %1$s이라는 업스케일러가 없습니다</string>
     <string name="upscale_picture_gone">업스케일 실패. 그 그림 파일이 사라졌습니다</string>
     <string name="upscale_with">%1$s(으)로 업스케일 중…</string>
@@ -1552,6 +1549,10 @@
     <string name="run_auto_retry">앱이 이 폰에 맞춰 조정했습니다. 한 번 더 실행합니다</string>
     <string name="run_layout_outside">레이아웃 상자가 그림 밖에 있습니다. 그림 위로 옮기세요</string>
     <string name="layout_tab">레이아웃</string>
+    <string name="layout_none">상자를 그려 무엇을 어디에 둘지 정하세요</string>
+    <string name="layout_count">상자: %1$d</string>
+    <string name="bar_htp">HTP: %1$s</string>
+    <string name="bar_htp_none">없음</string>
     <string name="layout_note">그림 속 것마다 상자를 그리고 무엇인지 말하세요. 프롬프트는 그림 전체를 설명합니다. 빈 곳에 끌어 상자를 그리고, 상자를 끌어 옮기고, 모서리 점을 끌어 크기를 바꾸세요. 가장자리는 그림 가운데와 다른 상자에 맞춰 붙습니다.</string>
     <string name="layout_note_inpaint">새로 넣을 것마다 상자를 그리고 무엇인지 말하세요. 모든 상자가 마스크에 칠한 것처럼 다시 그려지므로 상자만으로 충분합니다. 프롬프트는 편집된 그림 전체를 설명합니다. 깔끔한 편집을 원하면 디노이즈를 1로 두세요.</string>
     <string name="layout_object">물체</string>
@@ -1572,7 +1573,7 @@
     <string name="chip_temps">칩 온도 표시</string>
     <string name="chip_temps_hint">RAM 줄에 배터리 대신 CPU, GPU, NPU(각각 가장 뜨거운 센서)를 표시합니다. 발열 경고는 여전히 배터리를 따릅니다.</string>
     <string name="dit_area_too_big">%1$dx%2$d은(는) 이 모델이 폰에서 렌더할 수 있는 양보다 많습니다. 아무 모양이나 %3$dx%4$d 픽셀 이하로 유지하세요: 3840x2160(4K)은 됩니다.</string>
-    <string name="results_run_log">실행 로그</string>
+    <string name="full_log">전체 로그</string>
     <string name="filter_title">콘텐츠 필터</string>
     <string name="filter_note">누드 결과가 표시되거나 저장되기 전에 숨깁니다.</string>
     <string name="filter_switch">누드 필터</string>
@@ -1648,10 +1649,13 @@
     <string name="run_on_recommended">(권장)</string>
     <string name="run_on_auto_detail">앱이 정합니다. 이 휴대폰에서는: %1$s.</string>
     <string name="run_on_npu_detail">Snapdragon NPU.</string>
+    <string name="run_on_auto_int8_detail">앱이 정합니다. 이 휴대폰에서는: %1$s. 16비트보다 빠르지만 같은 시드에서도 그림이 조금 달라집니다. 16비트로 실행하려면 NPU를 선택하세요.</string>
+    <string name="run_on_npu_16bit_detail">Snapdragon NPU(16비트). INT8보다 느립니다.</string>
     <string name="run_on_int8">NPU, 더 빠름 (INT8)</string>
     <string name="run_on_int8_detail">더 빠릅니다. 같은 시드에서도 그림이 조금 달라집니다.</string>
     <string name="run_on_int8_chip">INT8 모드에는 8 Gen 3, 8 Elite 또는 8 Elite Gen 5가 필요합니다.</string>
     <string name="run_on_int8_weights">이 파일은 16비트 또는 K-quant라서 INT8로 빨라지지 않습니다. fp8, Q8_0 또는 Q4_0 가중치가 필요합니다.</string>
+    <string name="run_on_int8_always">이 칩의 NPU는 이 모델을 항상 INT8로 실행합니다.</string>
     <string name="run_on_gpu_detail">Adreno GPU. 이 휴대폰에 GPU 엔진이 아직 없으면 내려받습니다.</string>
     <string name="run_on_cpu_detail">모든 부분을 CPU에서 실행합니다. 느리지만 어디서나 실행됩니다.</string>
     <string name="run_on_no_opencl">이 휴대폰에는 GPU 실행에 필요한 OpenCL 드라이버가 없습니다.</string>

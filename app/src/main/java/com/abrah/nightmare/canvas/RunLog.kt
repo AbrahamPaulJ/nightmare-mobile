@@ -288,6 +288,7 @@ fun RunLogPanel(
     ram: String? = null,
     /** ⚠ False sideways (GitHub #95): the seed and RAM sit in the Run row there ([SeedChipRow]). */
     seedRow: Boolean = true,
+    cards: RunCards? = null,
     modifier: Modifier = Modifier,
 ) {
     // ⚠ The seed row keeps this panel up with nothing else to report: it is a
@@ -320,7 +321,7 @@ fun RunLogPanel(
         // ⚠⚠ The seed chip and the RAM pill are items of ONE wrapping row: side by side when they
         // fit, RAM on its own line when not. Beside a fixed RAM pill the chip was squeezed: at 320dp
         // its text wrapped letter by letter and the padlock got no width (2026-10-12).
-        if (seedRow) SeedChipRow(seeds, onToggleSeed, seedSweeps, onReleaseSeedSweep, ram)
+        if (seedRow) SeedChipRow(seeds, onToggleSeed, seedSweeps, onReleaseSeedSweep, ram, cards)
         // ⚠⚠ **Only when there is a run to describe.** Closing the panel clears
         // the state, but the seed row above is a property of the CANVAS rather
         // than of a run, so the panel stays up — and this row then rendered
@@ -531,12 +532,12 @@ fun RunLogPanel(
                 }
                 // ⭐ Share a report of ANY finished run (GitHub #48, 1.6.188): a result that looks wrong but did not
                 // error (Wan's red grid on an 8 Elite) had no way to send its log. The error notice's own report and
-                // dialog ([com.abrah.nightmare.ui.ErrorDetails]), titled as a run that did not fail.
+                // dialog ([com.abrah.nightmare.ui.ErrorDetails]), titled Full log with no "error:" line, unless the run DID fail.
                 val report = com.abrah.nightmare.ui.LocalErrorReport.current
                 if (!state.running && state.lines.isNotEmpty() && report != null) {
                     var shown by remember { mutableStateOf<String?>(null) }
-                    val title = stringResource(R.string.run_report_title)
-                    IconButton(onClick = { shown = report(title) }, modifier = Modifier.size(24.dp)) {
+                    val failed = state.lines.lastOrNull { it.bad }?.let { "${it.id}: ${it.text}" }
+                    IconButton(onClick = { shown = report(failed) }, modifier = Modifier.size(24.dp)) {
                         Icon(
                             com.abrah.nightmare.ui.ShareIcon,
                             contentDescription = stringResource(R.string.cd_share_run_report),
@@ -544,7 +545,12 @@ fun RunLogPanel(
                             modifier = Modifier.size(16.dp),
                         )
                     }
-                    shown?.let { com.abrah.nightmare.ui.ErrorDetails(it, onDismiss = { shown = null }) }
+                    shown?.let {
+                        com.abrah.nightmare.ui.ErrorDetails(
+                            it, onDismiss = { shown = null },
+                            title = if (failed != null) R.string.err_details else R.string.full_log,
+                        )
+                    }
                 }
                 // ⚠⚠ NOT offered while running. Closing never cancelled — it
                 // was "stop showing me" — but a ✕ beside a live progress bar
@@ -744,12 +750,16 @@ private fun brief(detail: String): String {
     return if (kept.isEmpty()) "" else "  ·  $kept"
 }
 
+/** ⭐ The seed row's chip: one height, corner and ground for RAM and the seeds' summary. */
+@Composable
+internal fun Modifier.barChip(): Modifier =
+    heightIn(min = 28.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+
 /** ⭐ RAM as a pill at the seed row's end — the seed pill's height, ground and type. */
 @Composable
 private fun RamPill(text: String) {
     Row(
-        Modifier.heightIn(min = 28.dp).clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 10.dp),
+        Modifier.barChip().padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(com.abrah.nightmare.ui.ChipIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
@@ -772,6 +782,8 @@ internal fun SeedChipRow(
     seedSweeps: List<ArmedSweep>,
     onReleaseSeedSweep: (ArmedSweep) -> Unit,
     ram: String?,
+    /** ⭐ The NPU and run-mode cards, right of the seed, folded bar or open. */
+    cards: RunCards? = null,
 ) {
     if (seeds.isNotEmpty()) androidx.compose.foundation.layout.FlowRow(
         Modifier.fillMaxWidth(),
@@ -869,6 +881,7 @@ internal fun SeedChipRow(
     // (the user's pick, 2026-10-12), so the bar above Run never grows with the flow.
     // ⭐ One sampler's picture and Fix seeds side by side; several samplers fold into the summary.
     if (seeds.map { it.nodeId }.distinct().size == 1) seeds.forEach { chip(it) } else SeedsSummary(seeds, chip)
+    cards?.let { RunBarCards(it) }
     ram?.let { RamPill(it) } }
 }
 
@@ -881,12 +894,7 @@ private fun SeedsSummary(seeds: List<SeedState>, chip: @Composable (SeedState) -
     var open by remember { mutableStateOf(false) }
     val locked = seeds.count { it.value != null }
     Row(
-        Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .then(Modifier.clickable { open = true })
-            .heightIn(min = 28.dp)
-            .padding(start = 10.dp, end = 6.dp),
+        Modifier.barChip().clickable { open = true }.padding(start = 10.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

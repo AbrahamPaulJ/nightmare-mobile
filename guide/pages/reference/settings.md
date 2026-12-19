@@ -265,5 +265,4 @@ encoder, tokenizer and VAE, an imported Klein 9B the built-in's encoder. Downloa
 from the model that already has it instead of fetching or copying it again. **Look for duplicates** finds the second
 copies already on the phone by their content (size, then the start and end of the file, then the whole file), lists
 each file and how much it frees, and replaces them after asking; every model keeps working. Deleting a model that
-holds a file others read hands that file to one of them instead of deleting it. The same section is under
-Installed on the Models **All** list.
+holds a file others read hands that file to one of them instead of deleting it.

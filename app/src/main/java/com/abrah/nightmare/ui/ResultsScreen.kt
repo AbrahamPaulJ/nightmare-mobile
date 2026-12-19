@@ -1485,7 +1485,7 @@ fun ResultInfoDialog(
     var askingDiagnose by remember { mutableStateOf(false) }
     var showingLog by remember { mutableStateOf(false) }
     if (showingLog && log != null) {
-        ErrorDetails(log, onDismiss = { showingLog = false })
+        ErrorDetails(log, onDismiss = { showingLog = false }, title = R.string.full_log)
         return
     }
     if (askingDiagnose && onDiagnose != null) {
@@ -1589,7 +1589,7 @@ fun ResultInfoDialog(
                     StudioButton(onClick = { askingDiagnose = true }, modifier = wide) { Text(stringResource(R.string.diagnose)) }
                 }
                 if (selected.isEmpty() && log != null) {
-                    StudioOutlinedButton(onClick = { showingLog = true }, modifier = wide) { Text(stringResource(R.string.results_run_log)) }
+                    StudioOutlinedButton(onClick = { showingLog = true }, modifier = wide) { Text(stringResource(R.string.full_log)) }
                 }
                 StudioOutlinedButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(all)) }, modifier = wide) {
                     Icon(CopyIcon, contentDescription = null, modifier = Modifier.size(16.dp))

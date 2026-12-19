@@ -17,12 +17,13 @@ import com.abrah.nightmare.R
 
 /**
  * ⭐ Diagnose's progress ([com.abrah.nightmare.BlankDiagnosis]): which leg of how many, Cancel. Once [report] is
- * there it is [ErrorDetails], the report shown before it leaves the phone, as every other report is.
+ * there it is [ErrorDetails], the report shown before it leaves the phone, as every other report is, titled Diagnose: its
+ * renders did not fail.
  */
 @Composable
 fun DiagnoseDialog(step: Int, total: Int, what: String, report: String?, onCancel: () -> Unit, onClose: () -> Unit) {
     if (report != null) {
-        ErrorDetails(report, onDismiss = onClose)
+        ErrorDetails(report, onDismiss = onClose, title = R.string.diagnose)
         return
     }
     AlertDialog(

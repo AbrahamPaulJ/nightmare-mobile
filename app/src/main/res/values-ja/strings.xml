@@ -33,7 +33,6 @@
 <string name="log_seeds_summary">シード: %1$d 件固定 · %2$d 件ランダム</string>
 <string name="log_seeds_title">シード</string>
 <string name="cd_copy_log">実行ログをコピー</string>
-<string name="run_report_title">この実行のレポート（失敗していません）</string>
 <string name="cd_share_run_report">この実行のレポートを共有</string>
 <string name="cd_hide_log">実行ログを隠す</string>
 <string name="cd_lock_seed">最後のシードを固定し、実行のたびに同じ画像を作る</string>
@@ -745,12 +744,10 @@
 <string name="test_npu">NPU をテスト</string>
 <string name="diagnose">診断</string>
 <string name="diagnose_note">この画像は単色で戻ってきました。診断では小さい画像を最大 %1$d 回レンダリングし、その都度一部を NPU から外して、きれいに戻ったものをこのレポートに加えます。約 10〜25 分かかります。</string>
-<string name="diagnose_report_title">真っ白な画像の診断</string>
 <string name="diagnose_starting">開始中…</string>
 <string name="diagnose_progress">%2$d 件中 %1$d 件：%3$s</string>
 <string name="diagnose_keep_open">アプリを開いたままにしてください。完了するとレポートが開きます。いつものように共有してください。</string>
 <string name="diagnose_picture_note">診断ではこの画像を、その設定とシードで最大 %1$d 回再レンダリングし、その都度一部を NPU から外して、すべての画像を結果に1つのグループとして保存し、何を外したかを表示します。正しく出たものが、修正すべき部分を示します。この画像にかかった時間の約 %1$d 倍かかります。</string>
-<string name="diagnose_picture_report_title">画像の診断</string>
 <string name="upscale_no_upscaler">アップスケールに失敗しました。%1$s という名前のアップスケーラがありません</string>
 <string name="upscale_picture_gone">アップスケールに失敗しました。その画像のファイルがありません</string>
 <string name="upscale_with">%1$s でアップスケール中…</string>
@@ -1580,6 +1577,10 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
 <string name="run_auto_retry">このスマホに合わせて設定を調整しました。もう一度実行します</string>
 <string name="run_layout_outside">レイアウトのボックスが画像の外にあります。画像の上に移動してください</string>
 <string name="layout_tab">レイアウト</string>
+<string name="layout_none">ボックスを描いて、何をどこに置くかを指定します</string>
+<string name="layout_count">ボックス: %1$d</string>
+<string name="bar_htp">HTP: %1$s</string>
+<string name="bar_htp_none">なし</string>
 <string name="layout_note">画像の中のもの一つひとつにボックスを描き、それが何かを指定します。プロンプトは画像全体を記述します。空白部分をドラッグするとボックスを描け、ボックスをドラッグすると移動でき、その点をドラッグするとサイズを変更できます。</string>
 <string name="layout_note_inpaint">新しく入れるもの一つひとつの位置にボックスを描き、それが何かを指定します。ボックスはマスクで塗ったのと同じく描き直されるので、ボックスだけで十分です。プロンプトは編集後の画像全体を記述します。きれいに編集するにはノイズ除去を1のままにしてください。</string>
 <string name="layout_object">オブジェクト</string>
@@ -1600,7 +1601,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
 <string name="chip_temps">チップの温度を表示</string>
 <string name="chip_temps_hint">RAM の行には、バッテリーの代わりに CPU、GPU、NPU（それぞれ最も熱いセンサー）が表示されます。発熱の警告は引き続きバッテリーに従います。</string>
 <string name="dit_area_too_big">%1$dx%2$d は、このモデルが端末でレンダリングできる大きさを超えています。形は自由ですが、合計 %3$dx%4$d ピクセル以内にしてください：3840x2160（4K）なら収まります。</string>
-    <string name="results_run_log">実行ログ</string>
+    <string name="full_log">完全なログ</string>
     <string name="filter_title">コンテンツフィルター</string>
     <string name="filter_note">表示や保存の前に、裸の結果を隠します。</string>
     <string name="filter_switch">ヌードをフィルター</string>
@@ -1624,10 +1625,13 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="run_on_recommended">（おすすめ）</string>
     <string name="run_on_auto_detail">アプリが決めます。この端末では: %1$s。</string>
     <string name="run_on_npu_detail">Snapdragon の NPU。</string>
+    <string name="run_on_auto_int8_detail">アプリが決めます。この端末では: %1$s。16ビットより速く、同じシードでも絵が少し変わります。16ビットにするには NPU を選んでください。</string>
+    <string name="run_on_npu_16bit_detail">Snapdragon の NPU（16ビット）。INT8 より遅くなります。</string>
     <string name="run_on_int8">NPU、高速 (INT8)</string>
     <string name="run_on_int8_detail">より速くなります。同じシードでも絵が少し変わります。</string>
     <string name="run_on_int8_chip">INT8 モードには 8 Gen 3、8 Elite、8 Elite Gen 5 のいずれかが必要です。</string>
     <string name="run_on_int8_weights">このファイルは16ビットまたはK-quantのため、INT8でも速くなりません。fp8、Q8_0、Q4_0の重みが必要です。</string>
+    <string name="run_on_int8_always">このチップの NPU は、このモデルを常に INT8 で実行します。</string>
     <string name="run_on_gpu_detail">Adreno の GPU。この端末にまだなければ GPU 用エンジンをダウンロードします。</string>
     <string name="run_on_cpu_detail">すべて CPU で実行します。遅いですが、どの端末でも動きます。</string>
     <string name="run_on_no_opencl">この端末には GPU で実行するのに必要な OpenCL ドライバーがありません。</string>

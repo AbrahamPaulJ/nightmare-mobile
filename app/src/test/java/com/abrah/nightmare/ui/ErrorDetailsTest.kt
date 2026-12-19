@@ -43,6 +43,40 @@ class ErrorDetailsTest {
         rule.onNodeWithText("Copy").assertIsDisplayed()
     }
 
+    /** ⭐ The run log's share: a good run is a Full log asked for with no error, a failed one Error details with its error. */
+    @Test
+    fun aFinishedRunIsAFullLogAndAFailedOneAnError() {
+        val asked = mutableListOf<String?>()
+        val bad = androidx.compose.runtime.mutableStateOf(false)
+        rule.setContent {
+            CompositionLocalProvider(LocalErrorReport provides { m -> asked += m; "BODY" }) {
+                com.abrah.nightmare.canvas.RunLogPanel(
+                    com.abrah.nightmare.canvas.RunLogState(
+                        lines = listOf(com.abrah.nightmare.canvas.RunLine("generate", "failed", bad.value)), totalMs = 5,
+                    ),
+                )
+            }
+        }
+        rule.onNodeWithContentDescription("Share a report of this run").performClick()
+        rule.onNodeWithText("Full log").assertIsDisplayed()
+        rule.onNodeWithText("Error details").assertDoesNotExist()
+        rule.onNodeWithText("Close").performClick()
+        bad.value = true
+        rule.onNodeWithContentDescription("Share a report of this run").performClick()
+        rule.onNodeWithText("Error details").assertIsDisplayed()
+        assertEquals(listOf(null, "generate: failed"), asked)
+    }
+
+    /** ⭐ Results > Info: its button and the window it opens have one name. */
+    @Test
+    fun theInfoDialogsLogIsAFullLog() {
+        rule.setContent { ResultInfoDialog(listOf("Seed" to "1"), log = "BODY") {} }
+        rule.onNodeWithText("Full log").performClick()
+        rule.onNodeWithText("BODY").assertIsDisplayed()
+        rule.onNodeWithText("Full log").assertIsDisplayed()
+        rule.onNodeWithText("Error details").assertDoesNotExist()
+    }
+
     /** ⚠ "That would make a loop" is a rule being learned, not a bug to report. */
     @Test
     fun aRefusalHasNoIcon() {

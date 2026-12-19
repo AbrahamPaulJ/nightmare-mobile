@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.width
 import com.abrah.nightmare.NODE_TYPES
 import com.abrah.nightmare.ui.NightmareTheme
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -76,6 +77,13 @@ class NarrowPhoneTest {
         assertTrue("+ Node clipped to ${add.width}", add.width >= 30.dp)
         val run = rule.onNodeWithText("Run").getBoundsInRoot()
         assertTrue("Run clipped to ${run.width}", run.width >= 20.dp)
+        // ⭐ The user, 2026-12-19: + Node, the zoom and the locks have a row of their own above Run, which is centred on
+        // the bar as in the Default view.
+        assertTrue("+ Node beside Run, not above it", add.bottom <= run.top)
+        val lock = rule.onNodeWithContentDescription("lock zoom").getBoundsInRoot()
+        assertTrue("the locks beside Run, not above it", lock.bottom <= run.top)
+        val screen = rule.onRoot().getBoundsInRoot()
+        assertEquals("Run off centre", ((screen.left + screen.right) / 2).value, ((run.left + run.right) / 2).value, 1f)
     }
 
     @Test @Config(qualifiers = "w384dp-h832dp-xxhdpi")

@@ -46,6 +46,7 @@ internal fun runOnWhyNot(no: DitRoute.No): String = stringResource(
         DitRoute.No.CHIP_BLOCKED -> R.string.run_on_chip_blocked
         DitRoute.No.INT8_CHIP -> R.string.run_on_int8_chip
         DitRoute.No.INT8_WEIGHTS -> R.string.run_on_int8_weights
+        DitRoute.No.INT8_ALWAYS -> R.string.run_on_int8_always
     },
 )
 
@@ -83,12 +84,14 @@ internal fun RunOnContent(
 ) {
     // ⚠ What Auto picks is what Auto WOULD pick, not the current pick's route.
     val autoRoute = autoRouteOf(spec, caps)
+    // ⭐ Where Auto is INT8, the popup says so and names the way back to 16-bit; the NPU row says it is the 16-bit one.
+    val autoInt8 = DitRoute.autoInt8(spec, caps)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (on in DitRoute.rows(spec)) {
             val no = DitRoute.whyNot(spec, on, caps)
             val detail = no?.let { runOnWhyNot(it) } ?: when (on) {
-                RunOn.AUTO -> stringResource(R.string.run_on_auto_detail, autoRoute)
-                RunOn.NPU -> stringResource(R.string.run_on_npu_detail)
+                RunOn.AUTO -> stringResource(if (autoInt8) R.string.run_on_auto_int8_detail else R.string.run_on_auto_detail, autoRoute)
+                RunOn.NPU -> stringResource(if (autoInt8) R.string.run_on_npu_16bit_detail else R.string.run_on_npu_detail)
                 RunOn.NPU_INT8 -> stringResource(R.string.run_on_int8_detail)
                 RunOn.GPU -> stringResource(R.string.run_on_gpu_detail)
                 RunOn.CPU -> stringResource(R.string.run_on_cpu_detail)

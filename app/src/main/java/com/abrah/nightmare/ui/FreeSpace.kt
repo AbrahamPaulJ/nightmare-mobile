@@ -25,8 +25,8 @@ import kotlinx.coroutines.withContext
 /**
  * ⭐⭐ **Free space** (TG-023, `docs/ALPHA.md` §2): the ONE place that finds second copies of a model part on the phone
  * (imports, Mr.J downloads and catalogue models alike, by content: [SharedFiles.scan]) and shows each file and what it
- * saves BEFORE anything is deleted. On the Models list and in Settings, Advanced (where Duplicate model files was),
- * the same composable: Clean temp files' shape (scan, the total, [ConfirmDelete]).
+ * saves BEFORE anything is deleted. In Settings only (the user, 2026-12-19: not on the Models list as well), in
+ * Clean temp files' shape (scan, the total, [ConfirmDelete]).
  */
 @Composable
 fun FreeSpaceSection(

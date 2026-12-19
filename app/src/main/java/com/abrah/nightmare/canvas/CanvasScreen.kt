@@ -180,6 +180,8 @@ fun CanvasScreen(
     flowDirty: Boolean = false,
     /** ⭐ "free / total" RAM, already worded — the pill beside the seed (the sidebar mock). */
     ram: String? = null,
+    /** ⭐ The two cards right of the seed: this phone's NPU, and the model's run mode ([RunBarCards]). Null draws none. */
+    runCards: RunCards? = null,
     /** ⭐ Open the sidebar (`ui/ShellDrawer.kt`, drawn by `MainActivity`). */
     onMenu: () -> Unit = {},
     /** ⭐ What the view toggle shows while a sidebar tap is on its way somewhere — see `MainActivity`. */
@@ -561,6 +563,7 @@ fun CanvasScreen(
             folded = runBarFolded,
             onToggleFold = { runBarFolded = !runBarFolded },
             ram = ram,
+            cards = runCards,
             plannedLoads = plannedLoads,
             onResults = onResults,
             state = state,
@@ -1344,6 +1347,8 @@ private fun RunBar(
     graphControls: Boolean = true,
     /** ⭐ The RAM pill beside the seed — [RunLogPanel]. */
     ram: String? = null,
+    /** ⭐ …and the cards right of it ([RunBarCards]). */
+    cards: RunCards? = null,
     /** ⭐ Folded to the one row: no log panel, the run's time in place of the zoom readout. */
     folded: Boolean = false,
     /** ⭐ The chevron at the top of the card. Null draws none. */
@@ -1426,6 +1431,7 @@ private fun RunBar(
             onCancelBatch = onCancelBatch,
             ram = ram,
             seedRow = !sideways,
+            cards = cards,
         )
         // ⭐ Folded, the bar still shows the seed locks ([SeedChipRow]; the user's call, 2026-10-23): a locked or
         // random seed changes what Run does, so it is never folded away with the log.
@@ -1434,6 +1440,7 @@ private fun RunBar(
             seedSweeps = armedSweeps.filter { it.param == "seed" },
             onReleaseSeedSweep = onReleaseSweep,
             ram = null,
+            cards = cards,
         )
 
         // ⭐⭐⭐ **What the relaunches will cost, BEFORE the button is pressed.**
@@ -1481,32 +1488,15 @@ private fun RunBar(
             )
             return@Column
         }
-        Row(
-            Modifier.fillMaxWidth(),
-            // ⚠⚠⚠ **SpaceBetween, and the WEIGHT IS ON RUN**, not on the Add
-            // node slot. Reported from the phone 2026-09-23: "+ Node" drew as
-            // an empty outlined box. The left slot was `weight(1f)`, so it got
-            // whatever Run (124dp) and the locks left, and on a 384dp phone
-            // that was ~50dp for an ~88dp button — the label clipped to
-            // nothing. The goldens were all 411dp, which has just enough.
-            // ⇒ The fixed things are measured first and Run, the only thing
-            // that can give, takes the rest up to [RUN_WIDTH].
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // ⭐⭐⭐ **Add node LEFT, Run in the MIDDLE, the zoom and the locks
-            // RIGHT** — the user's call, 2026-09-22. Run was leftmost, which put
-            // the one button pressed every single time in the corner where a
-            // right thumb has to reach furthest across the phone. Not strictly
-            // centred (the user: *"theres no strict centering rule"*).
-            // Removed at the user's request, 2026-09-10: the Batch button. It
-            // opened a second way to build a sweep, and there is only one now
-            // — arm a knob from its own node.
-            if (graphControls) StudioOutlinedButton(
+        // ⭐⭐ The graph's own controls: + Node at the left, the zoom readout and the two locks at the right. ⭐ In a row of
+        // their OWN above Run (the user, 2026-12-19): Run is then the same full-width button in Advanced as in Default and
+        // Chat. Beside it they also squeezed it, and were squeezed by it (an empty "+ Node" box, 2026-09-23). ⚠ Sideways
+        // there is one row for everything (GitHub #95), so there they stay either side of Run and the seed.
+        val addNode: @Composable () -> Unit = {
+            StudioOutlinedButton(
                 onClick = onAdd,
                 shape = RoundedCornerShape(12.dp),
-                // ⚠ 14 rather than M3's 24: the label is two characters and a
-                // word, and the 20dp saved goes to Run on a narrow phone.
+                // ⚠ 14 rather than M3's 24: the label is two characters and a word.
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             ) {
                 // ⚠ One line, never wrapped. A two-line "+ Node" is what a
@@ -1519,6 +1509,59 @@ private fun RunBar(
                     softWrap = false,
                 )
             }
+        }
+        val zoomAndLocks: @Composable () -> Unit = {
+            Row(
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // ⭐ Folded, the run's time takes the zoom readout's place: the log panel that showed
+                // it is hidden, and the time is the one thing a person watches for (the user, 2026-10-15).
+                val runElapsed = rememberRunElapsed(runLog)
+                Text(
+                    if (folded && !runLog.idle) formatMs(runElapsed)
+                    else zoomLabel(state.viewport.scale),
+                    style = MeasureTextStyle,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 4.dp),
+                )
+                // ⭐⭐ Two locks, because they solve different annoyances: one
+                // keeps the graph the same SIZE while you work at it, the other
+                // keeps it in the same PLACE. ⚠ Both are drawn rather than taken
+                // from `material-icons-core`, which has `Lock` and no way to say
+                // WHICH lock -- and no open-padlock at all, so an unlocked state
+                // would have had to be a tint on an identical glyph.
+                LockButton(
+                    mark = LockMark.ZOOM,
+                    locked = state.zoomLocked,
+                    onClick = onToggleZoomLock,
+                    what = "zoom",
+                )
+                LockButton(
+                    mark = LockMark.PAN,
+                    locked = state.panLocked,
+                    onClick = onTogglePanLock,
+                    what = "canvas movement",
+                )
+            }
+        }
+        if (graphControls && !sideways) Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            addNode()
+            zoomAndLocks()
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (graphControls && sideways) addNode()
             // ⭐⭐ Run BECOMES Cancel while a render is in flight, rather than
             // sitting there greyed out beside a new button.
             //
@@ -1527,21 +1570,12 @@ private fun RunBar(
             // way to stop a render you had already decided was wrong.
             // ⚠⚠ Completed nodes keep their outputs, so this is cheap to press:
             // Run again resumes from the cache.
-            // ⚠ `fill = false` + a default min: RUN_WIDTH when there is room,
-            // narrower when there is not, never pushing its neighbours out.
-            val runModifier = Modifier
-                .weight(1f, fill = false)
-                .padding(horizontal = 8.dp)
-                .defaultMinSize(minWidth = RUN_WIDTH)
-            // ⚠ Alone (Default, Chat) it spans the card with NO inset of its own: its 8dp each side
+            // ⚠ It spans the card with NO inset of its own, in every view: its 8dp each side
             // put it further in than everything above it (the user, 2026-10-10).
             RunButton(
                 busy = busy, onRun = onRun, onCancelRun = onCancelRun,
-                modifier = when {
-                    sideways -> Modifier.padding(horizontal = 8.dp).defaultMinSize(minWidth = RUN_WIDTH)
-                    graphControls -> runModifier
-                    else -> Modifier.weight(1f)
-                },
+                modifier = if (sideways) Modifier.padding(horizontal = 8.dp).defaultMinSize(minWidth = RUN_WIDTH)
+                else Modifier.weight(1f),
             )
             // ⭐ The seed locks and RAM, between Run and the locks. ⚠ The ONE [SeedChipRow]: it wraps inside its share.
             if (sideways) Box(Modifier.weight(1f).padding(end = 8.dp)) {
@@ -1550,48 +1584,10 @@ private fun RunBar(
                     seedSweeps = armedSweeps.filter { it.param == "seed" },
                     onReleaseSeedSweep = onReleaseSweep,
                     ram = ram,
+                    cards = cards,
                 )
             }
-            // ⚠ The right slot: the zoom readout, then the two locks. It WRAPS
-            // its content — see the note on the left slot; every item in here is
-            // a fixed size, so a weight would only steal room from the one slot
-            // that needs it.
-            if (graphControls) Row(
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-            // ⭐ Folded, the run's time takes the zoom readout's place: the log panel that showed
-            // it is hidden, and the time is the one thing a person watches for (the user, 2026-10-15).
-            val runElapsed = rememberRunElapsed(runLog)
-            Text(
-                if (folded && !runLog.idle) formatMs(runElapsed)
-                else zoomLabel(state.viewport.scale),
-                style = MeasureTextStyle,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 4.dp),
-            )
-            // ⭐⭐ Two locks, because they solve different annoyances: one
-            // keeps the graph the same SIZE while you work at it, the other
-            // keeps it in the same PLACE. ⚠ Both are drawn rather than taken
-            // from `material-icons-core`, which has `Lock` and no way to say
-            // WHICH lock -- and no open-padlock at all, so an unlocked state
-            // would have had to be a tint on an identical glyph.
-            LockButton(
-                mark = LockMark.ZOOM,
-                locked = state.zoomLocked,
-                onClick = onToggleZoomLock,
-                what = "zoom",
-            )
-            LockButton(
-                mark = LockMark.PAN,
-                locked = state.panLocked,
-                onClick = onTogglePanLock,
-                what = "canvas movement",
-            )
-            }
+            if (graphControls && sideways) zoomAndLocks()
             // ⭐ The chevron, at the row's end: there is no strip above it sideways.
             if (sideways && onToggleFold != null) IconButton(onClick = onToggleFold, modifier = Modifier.size(36.dp)) {
                 Icon(
@@ -1606,7 +1602,7 @@ private fun RunBar(
 }
 
 /**
- * ⭐ How wide Run (and Cancel, which replaces it) is drawn.
+ * ⭐ How wide Run (and Cancel, which replaces it) is drawn sideways; upright it spans the card.
  *
  * ⚠ A `defaultMinSize`, not a fixed width: a longer word in another locale
  * still grows the button rather than being clipped by it.

@@ -86,12 +86,12 @@ object BackendProcess {
      * ⭐⭐ Pure: the matrix-unit half of a DiT launch's environment. Where the model runs without fp16 HMX
      * ([ModelSpec.noHmxOn]), the decode goes to the CPU (without fp16 HMX the VAE's HMX-repacked convolutions abort at
      * 1024², and on the S25 forced to v73 the INT8 launch's decode on the NPU took 85 s), and the DiT runs on INT8 HMX
-     * where [ModelSpec.i8HmxOn] (`docs/ENGINE-PERF.md` §5a), else with HMX off. Empty everywhere else, but for a Run on pick of
-     * INT8 ([DitRoute.int8]).
+     * where [ModelSpec.i8HmxOn] (`docs/ENGINE-PERF.md` §5a), else with HMX off. Empty everywhere else, but for INT8, Auto's or
+     * the person's pick ([DitRoute.int8]).
      */
     internal fun hmxEnv(spec: ModelSpec?, caps: DeviceProbe.Caps): Map<String, String> = when {
         spec == null -> emptyMap()
-        DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1")  // the person's pick: INT8 products, fp16 HMX for the rest
+        DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1")  // Auto's or the person's pick: INT8 products, fp16 HMX for the rest
         !spec.noHmxOn(caps) -> emptyMap()
         spec.i8HmxOn(caps) -> mapOf(W8A8_KEY to "1", I8ONLY_KEY to "1", "NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE)
         else -> mapOf(NO_HMX_KEY to "0", "NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE)
@@ -1580,7 +1580,7 @@ object BackendProcess {
     @Volatile
     private var launchedI8Hmx = false
 
-    /** ⭐ This launch ran INT8 because the person picked it ([DitRoute.int8]). */
+    /** ⭐ This launch ran INT8, Auto's or picked ([DitRoute.int8]). */
     @Volatile
     private var launchedInt8Pick = false
 

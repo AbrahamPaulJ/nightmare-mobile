@@ -47,7 +47,8 @@ object ErrorReport {
 
     /** Everything the text is made of — gathered by [build], rendered by [render]. */
     data class Facts(
-        val message: String,
+        /** ⭐ What failed, or null for the log of a run that did not: no "error:" line, and the header says full log. */
+        val message: String?,
         val nowMs: Long,
         val version: String,
         val device: String,
@@ -174,15 +175,32 @@ object ErrorReport {
 
     private fun mb(bytes: Long) = String.format(Locale.US, "%.1f MB", bytes / 1e6)
 
+    private const val ERROR_HEADER = "Nightmare error report"
+    private const val FULL_LOG_HEADER = "Nightmare full log"
+
+    /**
+     * ⭐ A log kept with a result before 1.6.425 opened as an error report ("error: A report of this run (it did not fail)",
+     * in the app's language). Only a finished run's log is ever kept ([com.abrah.nightmare.canvas.ResultsStore.keepLog]),
+     * so it is shown as the full log it is.
+     */
+    fun asFullLog(kept: String): String {
+        if (!kept.startsWith(ERROR_HEADER)) return kept
+        return kept.replaceFirst(ERROR_HEADER, FULL_LOG_HEADER).replaceFirst(KEPT_ERROR_LINE, "")
+    }
+
+    private val KEPT_ERROR_LINE = Regex("(?m)^error: .*\\R\\R?")
+
     /** ⭐ The report's text — what the dialog shows and what Share sends, byte for byte. */
     fun render(f: Facts, prompts: Collection<String>): String {
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
         return buildString {
-            appendLine("Nightmare error report")
+            appendLine(if (f.message != null) ERROR_HEADER else FULL_LOG_HEADER)
             appendLine("time: ${time.format(Date(f.nowMs))}")
             appendLine()
-            appendLine("error: ${redact(f.message, prompts)}")
-            appendLine()
+            if (f.message != null) {
+                appendLine("error: ${redact(f.message, prompts)}")
+                appendLine()
+            }
             appendLine("app: ${f.version}" + if (f.store.isBlank()) "" else " · ${f.store}")
             appendLine("phone: ${f.device} · Android ${f.android}")
             appendLine("chip: ${f.chip}")
@@ -257,7 +275,8 @@ object ErrorReport {
      */
     fun build(
         context: Context,
-        message: String,
+        /** Null: the log of a run that did not fail ([Facts.message]). */
+        message: String?,
         appLog: List<String>,
         prompts: Collection<String>,
     ): String {

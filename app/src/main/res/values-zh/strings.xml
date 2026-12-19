@@ -23,7 +23,6 @@
     <string name="log_seeds_summary">种子：%1$d 个锁定 · %2$d 个随机</string>
     <string name="log_seeds_title">种子</string>
     <string name="cd_copy_log">复制运行日志</string>
-    <string name="run_report_title">本次运行的报告（没有出错）</string>
     <string name="cd_share_run_report">分享本次运行的报告</string>
     <string name="cd_hide_log">隐藏运行日志</string>
     <string name="cd_lock_seed">锁定上次的种子，每次运行都生成相同的图</string>
@@ -731,12 +730,10 @@
     <string name="test_npu">测试NPU</string>
     <string name="diagnose">诊断</string>
     <string name="diagnose_note">这张图只有一种颜色。诊断会把一张小图最多生成%1$d次，每次把一个部分从NPU移开，并把哪些能正常出图写进这份报告。大约10到25分钟。</string>
-    <string name="diagnose_report_title">纯色图片诊断</string>
     <string name="diagnose_starting">正在开始…</string>
     <string name="diagnose_progress">第 %1$d / %2$d 项：%3$s</string>
     <string name="diagnose_keep_open">请保持应用打开。完成后会打开报告，照常分享即可。</string>
     <string name="diagnose_picture_note">诊断会用这张图自己的设置和 seed 重新生成最多 %1$d 次，每次把一个部分移出 NPU，并把所有图片作为一组保存在结果里，标明移动了什么。结果正确的那一张就指出要修复的部分。耗时约为这张图的 %1$d 倍。</string>
-    <string name="diagnose_picture_report_title">图片诊断</string>
     <string name="upscale_no_upscaler">放大失败：没有名为 %1$s 的放大器</string>
     <string name="upscale_picture_gone">放大失败：该图片文件已不存在</string>
     <string name="upscale_with">正在用 %1$s 放大…</string>
@@ -1559,6 +1556,10 @@
     <string name="run_auto_retry">应用已根据这部手机调整设置，正在再运行一次</string>
     <string name="run_layout_outside">布局框在画面之外。请把它们移到画面上</string>
     <string name="layout_tab">布局</string>
+    <string name="layout_none">画框说明每个元素的位置</string>
+    <string name="layout_count">框：%1$d</string>
+    <string name="bar_htp">HTP: %1$s</string>
+    <string name="bar_htp_none">无</string>
     <string name="layout_note">为画面中的每个元素画一个框并说明它是什么。提示词描述整张图。在空白处拖动画框，拖动框可移动，拖动角上的圆点可调整大小。边缘会吸附到画面中线和其他框。</string>
     <string name="layout_note_inpaint">在每个新元素要出现的位置画一个框并说明它是什么。每个框都会被重绘，就像在蒙版里涂过一样，所以只画框就够了。提示词描述编辑后的整张图。想要干净的编辑，请把降噪保持为 1。</string>
     <string name="layout_object">物体</string>
@@ -1579,7 +1580,7 @@
     <string name="chip_temps">显示芯片温度</string>
     <string name="chip_temps_hint">内存一行显示 CPU、GPU 和 NPU 的温度（各取最热的传感器），而不是电池温度。过热提醒仍按电池温度。</string>
     <string name="dit_area_too_big">%1$dx%2$d 超出了此模型在手机上能生成的大小。总像素请不超过 %3$dx%4$d，任意比例均可：3840x2160（4K）可以。</string>
-    <string name="results_run_log">运行日志</string>
+    <string name="full_log">完整日志</string>
     <string name="filter_title">内容过滤</string>
     <string name="filter_note">在显示或保存之前隐藏裸露的结果。</string>
     <string name="filter_switch">过滤裸露内容</string>
@@ -1603,10 +1604,13 @@
     <string name="run_on_recommended">（推荐）</string>
     <string name="run_on_auto_detail">由应用决定。在这台手机上：%1$s。</string>
     <string name="run_on_npu_detail">骁龙 NPU。</string>
+    <string name="run_on_auto_int8_detail">由应用决定。在这台手机上：%1$s，比 16 位更快，但同一种子的画面会略有不同。需要 16 位请选择 NPU。</string>
+    <string name="run_on_npu_16bit_detail">骁龙 NPU，16 位模式，比 INT8 慢。</string>
     <string name="run_on_int8">NPU，更快（INT8）</string>
     <string name="run_on_int8_detail">速度更快，同一种子的画面会略有变化。</string>
     <string name="run_on_int8_chip">INT8 模式需要 8 Gen 3、8 Elite 或 8 Elite Gen 5。</string>
     <string name="run_on_int8_weights">此文件为 16 位或 K-quant，INT8 不会更快。需要 fp8、Q8_0 或 Q4_0 权重。</string>
+    <string name="run_on_int8_always">这颗芯片的 NPU 始终以 INT8 运行这个模型。</string>
     <string name="run_on_gpu_detail">Adreno GPU。如果手机上还没有 GPU 引擎，会先下载。</string>
     <string name="run_on_cpu_detail">全部在 CPU 上运行：较慢，但任何手机都能运行。</string>
     <string name="run_on_no_opencl">这台手机没有 GPU 运行所需的 OpenCL 驱动。</string>

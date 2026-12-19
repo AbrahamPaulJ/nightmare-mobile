@@ -47,12 +47,12 @@ class RunOnScreenshotTest {
     @Test
     fun everyRouteOffered() = shoot("run-on-klein", ModelCatalog.byId("flux2_klein_4b")!!, RunOn.AUTO)
 
-    /** ⭐ INT8 on an 8 Elite, for a family whose pictures are approved. */
+    /** ⭐ INT8 on an 8 Elite: Auto says it is INT8 and how to get 16-bit, the NPU row that it is the 16-bit one. */
     @Test
     fun theInt8RowWhereItIsApproved() {
         DitRoute.int8ForTest = setOf(Family.MOSS)
         val elite = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11L shl 30)
-        shoot("run-on-int8", ModelCatalog.byId("moss_image_4step")!!, RunOn.NPU_INT8, elite)
+        shoot("run-on-int8", ModelCatalog.byId("moss_image_4step")!!, RunOn.AUTO, elite)
     }
 
     /** ⭐ A 16-bit Klein import on an 8 Elite: the INT8 row is dimmed and says what it needs. */

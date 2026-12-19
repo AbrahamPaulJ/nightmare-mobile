@@ -34,7 +34,6 @@
     <string name="log_seeds_summary">seeds: %1$d locked · %2$d random</string>
     <string name="log_seeds_title">Seeds</string>
     <string name="cd_copy_log">Copy the run log</string>
-    <string name="run_report_title">A report of this run (it did not fail)</string>
     <string name="cd_share_run_report">Share a report of this run</string>
     <string name="cd_hide_log">Hide the run log</string>
     <string name="cd_lock_seed">Lock the last seed, so every Run makes the same picture</string>
@@ -759,12 +758,10 @@
     <string name="test_npu">Test the NPU</string>
     <string name="diagnose">Diagnose</string>
     <string name="diagnose_note">This picture came back one flat colour. Diagnose renders a small picture up to %1$d times, each with one part moved off the NPU, and adds which ones come back clean to this report. About 10 to 25 minutes.</string>
-    <string name="diagnose_report_title">Diagnosis of a blank picture</string>
     <string name="diagnose_starting">Starting…</string>
     <string name="diagnose_progress">%1$d of %2$d: %3$s</string>
     <string name="diagnose_keep_open">Keep the app open. The report opens when it is done; share it as usual.</string>
     <string name="diagnose_picture_note">Diagnose renders this picture again up to %1$d times, with its own settings and seed, each time with one part moved off the NPU, and keeps every picture in Results as one group, labelled by what was moved. The one that comes out right names the part to fix. It takes about %1$d times as long as this picture did.</string>
-    <string name="diagnose_picture_report_title">Diagnosis of a picture</string>
     <string name="upscale_no_upscaler">upscale failed. No upscaler named %1$s</string>
     <string name="upscale_picture_gone">upscale failed. That picture\'s file is gone</string>
     <string name="upscale_with">Upscaling with %1$s…</string>
@@ -1591,6 +1588,10 @@
     <string name="run_auto_retry">the app adjusted itself to this phone. Running once more</string>
     <string name="run_layout_outside">the layout boxes are outside the picture. Move them onto it</string>
     <string name="layout_tab">Layout</string>
+    <string name="layout_none">Draw boxes to say what goes where</string>
+    <string name="layout_count">Boxes: %1$d</string>
+    <string name="bar_htp">HTP: %1$s</string>
+    <string name="bar_htp_none">N/A</string>
     <string name="layout_note">Draw a box for each thing in the picture and say what it is. The prompt describes the whole picture. Drag on an empty part to draw a box, drag a box to move it, drag a corner dot to resize it. Edges snap to the picture\'s middle and to the other boxes.</string>
     <string name="layout_note_inpaint">Draw a box where each new thing goes and say what it is. Every box is repainted, as if you had painted it in the mask, so a box alone is enough. The prompt describes the whole edited picture. For a clean edit keep Denoise at 1.</string>
     <string name="layout_object">Object</string>
@@ -1611,7 +1612,7 @@
     <string name="chip_temps">Show the chip\'s temperatures</string>
     <string name="chip_temps_hint">The RAM line shows the CPU, GPU and NPU (the hottest sensor of each) instead of the battery. The heat warnings still follow the battery.</string>
     <string name="dit_area_too_big">%1$dx%2$d is more than this model can render on a phone. Keep it to %3$dx%4$d pixels or fewer, in any shape: 3840x2160 (4K) fits.</string>
-    <string name="results_run_log">Run log</string>
+    <string name="full_log">Full log</string>
     <string name="filter_title">Content filter</string>
     <string name="filter_note">Hides nude results before they are shown or saved.</string>
     <string name="filter_switch">Filter nudity</string>
@@ -1635,10 +1636,13 @@
     <string name="run_on_recommended">(recommended)</string>
     <string name="run_on_auto_detail">The app decides. On this phone: %1$s.</string>
     <string name="run_on_npu_detail">The Snapdragon NPU.</string>
+    <string name="run_on_auto_int8_detail">The app decides. On this phone: %1$s, faster than 16-bit with a slightly different picture at the same seed. For 16-bit, pick NPU.</string>
+    <string name="run_on_npu_16bit_detail">The Snapdragon NPU in 16-bit. Slower than INT8.</string>
     <string name="run_on_int8">NPU, faster (INT8)</string>
     <string name="run_on_int8_detail">Faster. The picture changes a little at the same seed.</string>
     <string name="run_on_int8_chip">INT8 mode needs an 8 Gen 3, an 8 Elite or an 8 Elite Gen 5.</string>
     <string name="run_on_int8_weights">This file is 16-bit or a K-quant: INT8 would not make it faster. It needs fp8, Q8_0 or Q4_0 weights.</string>
+    <string name="run_on_int8_always">This chip\'s NPU always runs this model in INT8.</string>
     <string name="run_on_gpu_detail">The Adreno GPU. Downloads the GPU engine if this phone does not have it yet.</string>
     <string name="run_on_cpu_detail">Every part on the CPU: slow, but it runs anywhere.</string>
     <string name="run_on_no_opencl">This phone has no OpenCL driver, which the GPU route needs.</string>

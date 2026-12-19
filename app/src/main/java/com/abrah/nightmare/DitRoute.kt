@@ -13,6 +13,8 @@ enum class RunOn { AUTO, NPU, NPU_INT8, GPU, CPU }
  *   matrix unit ([DeviceProbe.Caps.ditNoHmx], v73+: the 8s Gen 4, the 8s Gen 3, a failed HMX self-test) renders every
  *   model of a family measured on the GPU ([GPU_FAMILIES]) there, imports and Mr.J's included, gated by free RAM at
  *   launch ([DitMemoryPlan.gpuRouteFits]). MOSS 8 steps took 44 min on such a phone's NPU (TG-037).
+ *   ⭐ Since 2026-12-19 (the user, walking through 1.6.424) it also means INT8 ([autoInt8]): an [INT8_FAMILIES] model on a
+ *   v75-v81 chip with fp16 HMX, unless its file is one INT8 cannot speed up. The plain NPU pick is the 16-bit way back.
  * - **NPU / GPU / CPU**: the person's pick per model (the user, 2026-12-13), kept in its own preferences so it survives
  *   app updates. A pick this phone cannot do ([whyNot]) is shown dimmed with the reason, and is never applied.
  */
@@ -61,8 +63,8 @@ object DitRoute {
 
     /**
      * ⭐ The families whose INT8 pictures the user approved by eye, side by side with fp16 (`docs/KROMA.md` §8). INT8 makes a
-     * step faster (engine `dit/136`, `dit/137`) and changes the picture a little at the same seed, so it is a choice, never
-     * Auto's. ⚠ A family joins only with that approval and a measured gain. The user's yes, 2026-12-19: whole renders at 1024² on
+     * step faster (engine `dit/136`, `dit/137`) and changes the picture a little at the same seed. Auto's since 2026-12-19
+     * ([autoInt8]). ⚠ A family joins only with that approval and a measured gain. The user's yes, 2026-12-19: whole renders at 1024² on
      * a hot S25 (45 °C), fp16 / INT8: MOSS 8 steps 89 / 56 s, Anima Turbo 10 steps 43 / 38 s; Krea 2 8 steps, sampling alone,
      * 282 / 163 s. FLUX.2 Klein and Z-Image the same day, with the engine that keeps fp8 weights in INT8 (`dit/166`).
      */
@@ -76,9 +78,20 @@ object DitRoute {
     fun rows(spec: ModelSpec): List<RunOn> =
         RunOn.entries.filter { it != RunOn.NPU_INT8 || spec.family in (int8ForTest ?: INT8_FAMILIES) }
 
-    /** ⭐ An INT8 pick in force: the launch sets `GGML_HEXAGON_W8A8` ([BackendProcess.hmxEnv]). */
-    fun int8(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        spec != null && effective(spec, caps) == RunOn.NPU_INT8
+    /** ⭐ INT8 in force, picked or Auto's ([autoInt8]): the launch sets `GGML_HEXAGON_W8A8` ([BackendProcess.hmxEnv]). */
+    fun int8(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn? = null): Boolean =
+        spec != null && when (effective(spec, caps, pick ?: choice(spec.id))) {
+            RunOn.NPU_INT8 -> true
+            RunOn.AUTO -> autoInt8(spec, caps)
+            else -> false
+        }
+
+    /**
+     * ⭐⭐ Auto runs [spec] in INT8 (the user, 2026-12-19): wherever the INT8 row could be picked ([whyNot] is null), so a
+     * 16-bit or K-quant import stays 16-bit, and only where Auto is on the NPU at all.
+     */
+    fun autoInt8(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
+        offered(spec) && !gpu(spec, caps, RunOn.AUTO) && whyNot(spec, RunOn.NPU_INT8, caps) == null
 
     fun gpuFamily(f: Family): Boolean = f in GPU_FAMILIES || f in trialFamilies
 
@@ -91,7 +104,7 @@ object DitRoute {
         else (spec.files + spec.builds.flatMap { it.files }).any { it.name == CustomModels.DIT_GGUF }
 
     /** ⭐ Why this phone cannot do [on] for [spec], or null when it can. */
-    enum class No { NO_OPENCL, GPU_FAILED, UNTESTED, NOT_GGUF, NO_NPU, NPU_HANGS, CHIP_BLOCKED, INT8_CHIP, INT8_WEIGHTS }
+    enum class No { NO_OPENCL, GPU_FAILED, UNTESTED, NOT_GGUF, NO_NPU, NPU_HANGS, CHIP_BLOCKED, INT8_CHIP, INT8_WEIGHTS, INT8_ALWAYS }
 
     fun whyNot(spec: ModelSpec, on: RunOn, caps: DeviceProbe.Caps = DeviceProbe.caps()): No? = when (on) {
         RunOn.AUTO, RunOn.CPU -> null
@@ -103,9 +116,10 @@ object DitRoute {
             else -> null
         }
         // ⭐ The fused INT8 op is in the v75-v81 skels and wants fp16 HMX beside it (`dit/136`). The 8s Gen 3 and 8s Gen 4 run
-        // INT8 already, as their only matrix unit ([ModelSpec.i8HmxOn]).
+        // INT8 already, as their only matrix unit ([ModelSpec.i8HmxOn]): the row says so ([No.INT8_ALWAYS]).
         RunOn.NPU_INT8 -> whyNot(spec, RunOn.NPU, caps) ?: when {
             RunOn.NPU_INT8 !in rows(spec) -> No.UNTESTED  // (no row shows this one)
+            spec.i8HmxOn(caps) -> No.INT8_ALWAYS
             caps.arch !in 75..81 || spec.noHmxOn(caps) -> No.INT8_CHIP
             !spec.int8Helps -> No.INT8_WEIGHTS
             else -> null

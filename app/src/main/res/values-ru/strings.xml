@@ -23,7 +23,6 @@
     <string name="log_seeds_summary">сиды: %1$d закреплено · %2$d случайно</string>
     <string name="log_seeds_title">Сиды</string>
     <string name="cd_copy_log">Скопировать журнал запуска</string>
-    <string name="run_report_title">Отчёт об этом запуске (без ошибки)</string>
     <string name="cd_share_run_report">Поделиться отчётом об этом запуске</string>
     <string name="cd_hide_log">Скрыть журнал запуска</string>
     <string name="cd_lock_seed">Закрепить последний сид, чтобы каждый запуск давал ту же картинку</string>
@@ -746,12 +745,10 @@
     <string name="test_npu">Проверить NPU</string>
     <string name="diagnose">Диагностика</string>
     <string name="diagnose_note">Картинка вышла одного цвета. Диагностика рисует маленькую картинку до %1$d раз, каждый раз убирая одну часть с NPU, и добавляет в отчёт, какие варианты получились нормальными. От 10 до 25 минут.</string>
-    <string name="diagnose_report_title">Диагностика пустой картинки</string>
     <string name="diagnose_starting">Запуск…</string>
     <string name="diagnose_progress">%1$d из %2$d: %3$s</string>
     <string name="diagnose_keep_open">Не закрывайте приложение. Отчёт откроется по окончании; отправьте его как обычно.</string>
     <string name="diagnose_picture_note">Диагностика заново рисует эту картинку до %1$d раз с её же настройками и seed, каждый раз перенося одну часть с NPU, и сохраняет все картинки в Результатах одной группой с подписью, что было перенесено. Та, что получится правильной, укажет, что исправлять. Это занимает примерно в %1$d раз больше времени, чем сама картинка.</string>
-    <string name="diagnose_picture_report_title">Диагностика картинки</string>
     <string name="upscale_no_upscaler">не удалось увеличить: нет апскейлера %1$s</string>
     <string name="upscale_picture_gone">не удалось увеличить: файл изображения исчез</string>
     <string name="upscale_with">Увеличиваю с помощью %1$s…</string>
@@ -1586,6 +1583,10 @@
     <string name="run_auto_retry">приложение подстроилось под этот телефон. Запускаю ещё раз</string>
     <string name="run_layout_outside">рамки разметки за пределами картинки. Перенесите их на картинку</string>
     <string name="layout_tab">Разметка</string>
+    <string name="layout_none">Нарисуйте рамки: что и где должно быть</string>
+    <string name="layout_count">Рамок: %1$d</string>
+    <string name="bar_htp">HTP: %1$s</string>
+    <string name="bar_htp_none">нет</string>
     <string name="layout_note">Нарисуйте рамку для каждого предмета на картинке и опишите его. Промпт описывает всю картинку. Проведите по пустому месту, чтобы нарисовать рамку, перетащите рамку, чтобы сдвинуть, потяните точку в углу, чтобы изменить размер. Края прилипают к середине картинки и к другим рамкам.</string>
     <string name="layout_note_inpaint">Нарисуйте рамку там, где должен появиться каждый новый предмет, и опишите его. Каждая рамка перерисовывается, как будто вы закрасили её в маске, так что одной рамки достаточно. Промпт описывает всю картинку после правки. Для чистой правки оставьте Шумоподавление на 1.</string>
     <string name="layout_object">Предмет</string>
@@ -1606,7 +1607,7 @@
     <string name="chip_temps">Температура чипа</string>
     <string name="chip_temps_hint">В строке ОЗУ показываются CPU, GPU и NPU (самый горячий датчик каждого) вместо батареи. Предупреждения о нагреве по-прежнему следят за батареей.</string>
     <string name="dit_area_too_big">%1$dx%2$d больше, чем эта модель может отрисовать на телефоне. Не больше %3$dx%4$d пикселей, в любой пропорции: 3840x2160 (4K) подходит.</string>
-    <string name="results_run_log">Журнал запуска</string>
+    <string name="full_log">Полный журнал</string>
     <string name="filter_title">Фильтр контента</string>
     <string name="filter_note">Скрывает откровенные результаты до того, как они будут показаны или сохранены.</string>
     <string name="filter_switch">Фильтровать наготу</string>
@@ -1630,10 +1631,13 @@
     <string name="run_on_recommended">(рекомендуется)</string>
     <string name="run_on_auto_detail">Выбирает приложение. На этом телефоне: %1$s.</string>
     <string name="run_on_npu_detail">NPU Snapdragon.</string>
+    <string name="run_on_auto_int8_detail">Выбирает приложение. На этом телефоне: %1$s, быстрее 16-битного режима, но при том же сиде картинка немного другая. Для 16 бит выберите NPU.</string>
+    <string name="run_on_npu_16bit_detail">NPU Snapdragon в 16-битном режиме. Медленнее, чем INT8.</string>
     <string name="run_on_int8">NPU, быстрее (INT8)</string>
     <string name="run_on_int8_detail">Быстрее. При том же сиде картинка немного меняется.</string>
     <string name="run_on_int8_chip">Для режима INT8 нужен 8 Gen 3, 8 Elite или 8 Elite Gen 5.</string>
     <string name="run_on_int8_weights">Этот файл 16-битный или K-quant: INT8 его не ускорит. Нужны веса fp8, Q8_0 или Q4_0.</string>
+    <string name="run_on_int8_always">NPU этого чипа всегда запускает эту модель в INT8.</string>
     <string name="run_on_gpu_detail">GPU Adreno. Если на телефоне ещё нет движка для GPU, он будет скачан.</string>
     <string name="run_on_cpu_detail">Всё на CPU: медленно, но работает везде.</string>
     <string name="run_on_no_opencl">На этом телефоне нет драйвера OpenCL, нужного для GPU.</string>

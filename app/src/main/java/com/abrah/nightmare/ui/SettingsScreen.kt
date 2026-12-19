@@ -853,7 +853,7 @@ fun SettingsScreen(
                     )
                 }
             }
-            // ⭐⭐ **Free space** (`docs/ALPHA.md` §2, TG-023): the Models list's section, the one place ([FreeSpaceSection]).
+            // ⭐⭐ **Free space** (`docs/ALPHA.md` §2, TG-023): the one place it is ([FreeSpaceSection]).
             FreeSpaceSection(busy = installing, onFree = onCleanDuplicates, modifier = Modifier.padding(top = 16.dp))
         }
         }

@@ -56,6 +56,19 @@ class MossLayoutPanelTest {
         }
     }
 
+    /** ⭐ Every MOSS node that had the Layout tile has the row: text to image, Inpaint once it has a photo; never image to image. */
+    @Test
+    fun whichNodesHaveALayout() {
+        val photo = androidx.compose.ui.graphics.ImageBitmap(8, 8)
+        fun node(type: String, vararg wired: String) =
+            com.abrah.nightmare.Node("n", type, inputs = com.abrah.nightmare.sources(*wired.map { it to "src" }.toTypedArray()))
+        assertEquals(true, hasLayout(node("moss.sample"), null))
+        assertEquals(false, hasLayout(node("moss.sample", "image"), photo))
+        assertEquals(true, hasLayout(node("moss.inpaint", "image"), photo))
+        assertEquals(false, hasLayout(node("moss.inpaint"), null))
+        assertEquals(false, hasLayout(node("flux2.sample"), null))
+    }
+
     @Test
     fun theTileIsThePicturesShape() {
         val t = layoutThumb(MossLayout.read(poster), 768, 1024, 0)

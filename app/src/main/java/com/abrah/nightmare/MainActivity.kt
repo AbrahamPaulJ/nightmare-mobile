@@ -711,6 +711,13 @@ fun HarnessScreen(
             ram = vm.load?.let { l ->
                 com.abrah.nightmare.ui.ramLine(shellLoadOf(l, vm.modelLabel))
             },
+            runCards = vm.runOnSpec.let { spec ->
+                com.abrah.nightmare.canvas.RunCards(
+                    vm.deviceCaps, spec, route = spec?.let { com.abrah.nightmare.ui.routeOf(it, vm.deviceCaps) }.orEmpty(),
+                    onDevice = { vm.setDeviceInfoVisible(true) }, onRunOn = vm::setRunOn,
+                    canChoose = !vm.working,
+                )
+            },
             onMenu = { drawerOpen = true },
             saveRequest = saveRequest,
             onModels = { vm.setModelsVisible(true) },
@@ -918,7 +925,6 @@ fun HarnessScreen(
                     // ⚠ Same reasoning: `.bin` has no registered MIME type either.
                     ModelsScreen(
                         onRename = vm::renameModel,
-                        onFreeSpace = vm::cleanDuplicates,
                         onRunOn = vm::setRunOn,
                         onTestNpu = { vm.diagnoseBlank(it.id) },
                         onToggleSpeed = vm::toggleMossSpeed,
@@ -987,7 +993,7 @@ fun HarnessScreen(
                         onDeleteMusicCover = vm::deleteMusicCover,
                         musicImports = vm.musicImportRows,
                         onDeleteMusicImport = vm::deleteMusicImport,
-                        onUseMusic = vm::askUseMusic,
+                        onUseMusic = vm::useMusic,
                         mrjRows = vm.mrjRows,
                         mrjStatus = vm.mrjStatus,
                         onLoadMrj = vm::loadMrj,

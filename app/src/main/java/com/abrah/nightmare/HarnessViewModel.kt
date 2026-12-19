@@ -1354,6 +1354,22 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
+    /** ⭐ Bumped by [setRunOn]: [DitRoute]'s picks are not Compose state, and the run bar's card must follow one at once. */
+    private var runOnEpoch by mutableStateOf(0)
+
+    /**
+     * ⭐ The open flow's model whose Run on the run bar shows ([com.abrah.nightmare.canvas.RunCards]): the first in run
+     * order that has the choice ([DitRoute.offered]), or null.
+     */
+    val runOnSpec: ModelSpec?
+        get() {
+            runOnEpoch
+            val graph = canvas.workflow.graph
+            val ordered = (topoSort(graph) as? Order.Ok)?.nodes ?: graph.nodes
+            return runCatching { contextKeyModels(Graph(ordered), typesFor(graph)) }.getOrNull().orEmpty()
+                .firstNotNullOfOrNull { id -> ModelCatalog.byId(id)?.takeIf(DitRoute::offered) }
+        }
+
     private fun labelOf(spec: com.abrah.nightmare.ModelSpec): String {
         // ⚠⚠ From the last refresh, not the DISK: this getter is read during
         // composition, and `installed()` stats every file of the spec —
@@ -5914,6 +5930,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun setRunOn(spec: ModelSpec, on: RunOn) {
         val ctx = getApplication<Application>()
         DitRoute.set(ctx, spec.id, on)
+        runOnEpoch++
         DitEngine.refresh(ctx)
         if (BackendProcess.launchedKey?.model == spec.id && !working && RunLock.heldBy == null) stopBackend()
         say("${spec.label}: run on ${on.name.lowercase()}")
@@ -6039,8 +6056,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val videoType: String? = null,
         /** ⭐ Use on an upscaler: the flow's Output runs this one, not its default, the first installed (GitHub #99). */
         val upscaler: String? = null,
-        /** ⭐ Use on a music card: the flow's Music node opens on this model ([com.abrah.nightmare.music.MusicNode.MODEL]). */
-        val musicModel: String? = null,
     )
 
     var pendingUse by mutableStateOf<PendingUse?>(null)
@@ -6117,15 +6132,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** ⭐ Use on ACE-Step 1.5: the Music flow, the one flow that makes songs. */
-    fun askUseMusic(model: String? = null) {
-        pendingUse = PendingUse(
-            spec = null,
-            title = text(R.string.models_use_named, model?.let { com.abrah.nightmare.music.MusicNode.modelLabel(it) } ?: text(R.string.music_tool_label)),
-            offer = com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.MUSIC),
-            unsavedFlow = unsavedFlow(),
-            musicModel = model,
-        )
+    /**
+     * ⭐ Use on a music card: straight into the Music flow, its node on [model] ([com.abrah.nightmare.music.MusicNode.MODEL]).
+     * ⚠ No flow popup (the user, 2026-12-19): one flow makes songs, so there was nothing to choose.
+     */
+    fun useMusic(model: String) {
+        val recipe = com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.MUSIC).firstOrNull() ?: return
+        openForUse(recipe) {
+            canvas.workflow.graph.nodes.firstOrNull { it.type == com.abrah.nightmare.music.MusicNode.name }
+                ?.let { updateCanvas(canvas.setParam(it.id, com.abrah.nightmare.music.MusicNode.MODEL, model)) }
+        }
     }
 
     /** ⭐ Use on Neodragon: Text or Image to video, the video node switched to Neodragon. */
@@ -6203,7 +6219,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val neodragon = pendingUse?.neodragon == true
         val videoType = pendingUse?.videoType ?: "nd.sample".takeIf { neodragon }
         val upscaler = pendingUse?.upscaler
-        val musicModel = pendingUse?.musicModel
         pendingUse = null
         if (recipe == null) {
             // ⚠ Null for an upscaler or the video models: there is no global selection to make.
@@ -6211,19 +6226,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             spec?.let { selectModel(it) }
             return
         }
-        // ⚠ GUARDED: an unsaved canvas is kept as its flow's draft ([guardedOpen]) before the model changes.
-        val label = recipe.labelRes?.let { r -> text(r) } ?: recipe.label
-        guardedOpen(label) {
-            // ⚠ The model FIRST: a recipe reads [SelectedModel] as it builds, so building first
-            // would lay out a flow pointed at the old checkpoint and then retarget it.
-            // ⭐ …except a background remover, which its one flow names itself and no other flow may inherit ([ModelSpec.matte]).
-            spec?.takeIf { !it.matte }?.let { selectModel(it) }
-            openRecipeNow(recipe)
+        // ⚠ The model FIRST: a recipe reads [SelectedModel] as it builds, so building first
+        // would lay out a flow pointed at the old checkpoint and then retarget it.
+        // ⭐ …except a background remover, which its one flow names itself and no other flow may inherit ([ModelSpec.matte]).
+        openForUse(recipe, before = { spec?.takeIf { !it.matte }?.let { selectModel(it) } }) {
             if (videoType != null) canvas.workflow.graph.nodes.firstOrNull { it.type in com.abrah.nightmare.VIDEO_MODEL_TYPES }
                 ?.let { setVideoModel(it.id, videoType) }
             if (upscaler != null) updateCanvas(canvas.withUpscaler(upscaler))
-            if (musicModel != null) canvas.workflow.graph.nodes.firstOrNull { it.type == com.abrah.nightmare.music.MusicNode.name }
-                ?.let { updateCanvas(canvas.setParam(it.id, com.abrah.nightmare.music.MusicNode.MODEL, musicModel)) }
+        }
+    }
+
+    /** ⭐ Every Use's last step: [recipe] opened, then [set] points it at the model Use was pressed on. */
+    private fun openForUse(recipe: com.abrah.nightmare.canvas.Recipe, before: () -> Unit = {}, set: () -> Unit) {
+        // ⚠ GUARDED: an unsaved canvas is kept as its flow's draft ([guardedOpen]) before the model changes.
+        guardedOpen(recipe.labelRes?.let { r -> text(r) } ?: recipe.label) {
+            before()
+            openRecipeNow(recipe)
+            set()
             // ⭐ …and get out of the way: choosing a flow is asking to work on it (2026-09-15).
             closeLibrary()
         }
@@ -8398,7 +8417,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ The run's report beside an autosaved result ([ResultsStore.keepLog]): only the run that made it, so only
             // while it is [current] and kept at the run's end (a star tapped later may find another run's log).
             if (auto && current) r.getOrNull()?.let { kept ->
-                runCatching { results.keepLog(kept.id, errorReport(text(R.string.run_report_title))) }
+                runCatching { results.keepLog(kept.id, errorReport(null)) }
                     .onFailure { android.util.Log.w("Harness", "could not keep the run log: ${it.message}") }
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -11190,9 +11209,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐⭐ The report behind an [com.abrah.nightmare.ui.ErrorNotice]'s share
      * icon ([ErrorReport]) — here because this is where the run log, the app
      * log and the canvas's prompts all are. ⚠ Every `prompt`/`negative` on the
-     * canvas goes to the redactor, the user's call (2026-10-01).
+     * canvas goes to the redactor, the user's call (2026-10-01). ⭐ [message] null: the full log of a run that did not fail.
      */
-    fun errorReport(message: String): String {
+    fun errorReport(message: String?): String {
         // ⚠ The canvas's texts AND the run's: a prompt changed since the run is still in the engine's log.
         val prompts = RunFacts.privateTexts(canvas.workflow.graph) + RunFacts.privateTexts()
         val runLines = runLog.lines.map { "run  ${it.id}  ${it.text}" }
@@ -11202,7 +11221,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⭐ The report of the run that made [r], kept with it ([ResultsStore.keepLog]); null when there is none. */
-    fun runLogOf(r: com.abrah.nightmare.canvas.Result): String? = results.runLog(r.id)
+    fun runLogOf(r: com.abrah.nightmare.canvas.Result): String? = results.runLog(r.id)?.let(ErrorReport::asFullLog)
 
     /** ⭐ Diagnose's dialog ([BlankDiagnosis]): the leg running, or [report] once it is done. */
     data class Diagnosis(val step: Int, val total: Int, val what: String, val report: String? = null)
@@ -11230,7 +11249,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val refused = run("diagnose") {
             val done = ops.diagnoseBlank(model, onLeg = { i, n, leg -> diagnosis = Diagnosis(i + 1, n, leg.what) })
             lastDiagnosis = done.report(ModelCatalog.byId(model)?.label ?: model)
-            diagnosis = Diagnosis(done.total, done.total, "", report = errorReport(text(R.string.diagnose_report_title)))
+            diagnosis = Diagnosis(done.total, done.total, "", report = errorReport(null))
         }
         if (refused != null) diagnosis = null
     }
@@ -11286,7 +11305,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             )
             refreshResults()
             lastDiagnosis = BlankDiagnosis.pictureReport(spec.label, setup, rows, legs.size)
-            diagnosis = Diagnosis(legs.size, legs.size, "", report = errorReport(text(R.string.diagnose_picture_report_title)))
+            diagnosis = Diagnosis(legs.size, legs.size, "", report = errorReport(null))
         }
         if (refused != null) diagnosis = null
     }

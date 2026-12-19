@@ -213,8 +213,6 @@ fun ModelsScreen(
     onRename: (ModelSpec, String) -> Unit = { _, _ -> },
     /** ⭐ Run on for one DiT model ([RunOnDialog], [com.abrah.nightmare.DitRoute]). */
     onRunOn: (ModelSpec, com.abrah.nightmare.RunOn) -> Unit = { _, _ -> },
-    /** ⭐ Free space ([FreeSpaceSection], TG-023): replaces second copies with references. Null hides the section. */
-    onFreeSpace: ((List<com.abrah.nightmare.SharedFiles.Dup>) -> Unit)? = null,
     /** ⭐ ⋮ "Test the NPU" ([com.abrah.nightmare.HarnessViewModel.diagnoseBlank]), on a [ModelRow.noHmx] row. */
     onTestNpu: (ModelSpec) -> Unit = {},
     /** ⭐ ⋮ "8-step speed-up" on a MOSS import ([com.abrah.nightmare.HarnessViewModel.toggleMossSpeed]). */
@@ -325,7 +323,6 @@ fun ModelsScreen(
     /** ⭐ Music models the user imported through "+" ([com.abrah.nightmare.music.MusicImports], P3). */
     musicImports: List<com.abrah.nightmare.HarnessViewModel.MusicImportRow> = emptyList(),
     onDeleteMusicImport: (String) -> Unit = {},
-    /** ⭐ Use on ACE-Step: opens the Music flow ([com.abrah.nightmare.HarnessViewModel.askUseMusic]). */
     /** ⭐ Use on a music card: the Music flow, its node set to that card's model ([com.abrah.nightmare.music.MusicNode.MODEL]). */
     onUseMusic: (String) -> Unit = {},
     /** ⭐ Mr.J's models ([com.abrah.nightmare.MrjCatalog]): their own tab, read live from his Hugging Face. */
@@ -1048,10 +1045,6 @@ fun ModelsScreen(
                         item { SectionHeader(stringResource(R.string.mb_section_installed, nIn)) }
                         items(sec.installed, key = { "i_" + it.spec.id }) { card(it) }
                         videoPart(neoIn, wansIn)
-                        // ⭐ Models, Free space (TG-023): under what is installed, on the All list only.
-                        if (allVideo && onFreeSpace != null) item(key = "free_space") {
-                            FreeSpaceSection(busy = busy, onFree = onFreeSpace, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-                        }
                     }
                     if (nOut > 0) {
                         item { SectionHeader(stringResource(R.string.mb_section_available, nOut)) }

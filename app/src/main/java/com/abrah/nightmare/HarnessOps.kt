@@ -1689,7 +1689,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         }
         val caps = DeviceProbe.caps()
         say(
-            "run_on: ${spec.id} pick=${DitRoute.choice(spec.id)} effective=${DitRoute.effective(spec, caps)} " +
+            "run_on: ${spec.id} pick=${DitRoute.choice(spec.id)} effective=${DitRoute.effective(spec, caps)} int8=${DitRoute.int8(spec, caps)} " +
                 "gpu=${DitGpu.runs(spec, caps)} " + RunOn.entries.joinToString(" ") { "${it.name.lowercase()}=${DitRoute.whyNot(spec, it, caps) ?: "ok"}" } +
                 " engine=${DitEngine.URL.substringAfterLast('/')} installed=${DitEngine.isInstalled(ctx)}",
         )

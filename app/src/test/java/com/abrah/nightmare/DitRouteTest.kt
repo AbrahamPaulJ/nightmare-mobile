@@ -57,7 +57,7 @@ class DitRouteTest {
         assertTrue(DitGpu.runs(import(CustomModels.DIT_GGUF, Family.MOSS), s8g4))
     }
 
-    /** ⭐ INT8 is a pick, never Auto's: offered per approved family, on a chip with fp16 HMX at v75-v81, and it sets the engine's switch. */
+    /** ⭐ INT8 is offered per approved family, on a chip with fp16 HMX at v75-v81, and it sets the engine's switch. */
     @Test
     fun int8IsAPickForAnApprovedFamily() {
         val moss = ModelCatalog.byId("moss_image_4step")!!
@@ -77,10 +77,57 @@ class DitRouteTest {
         assertFalse("the NPU, not the GPU", DitGpu.runs(moss, s25))
         val gen2 = s25.copy(arch = 73, soc = "SM8550")
         assertEquals(DitRoute.No.INT8_CHIP, DitRoute.whyNot(moss, RunOn.NPU_INT8, gen2))
-        assertEquals(DitRoute.No.INT8_CHIP, DitRoute.whyNot(moss, RunOn.NPU_INT8, s8g4))
+        assertEquals("its NPU runs INT8 whatever is picked", DitRoute.No.INT8_ALWAYS, DitRoute.whyNot(moss, RunOn.NPU_INT8, s8g4))
         assertFalse(DitRoute.int8(moss, gen2))
-        DitRoute.setForTest(emptyMap())
-        assertEquals("Auto never turns it on", emptyMap<String, String>(), BackendProcess.hmxEnv(moss, s25))
+    }
+
+    /**
+     * ⭐⭐ The user, 2026-12-19: Auto means INT8 wherever INT8 could be picked, 16-bit everywhere else; the NPU pick is the
+     * way back to 16-bit. ⚠ Append-only: one row per model and chip.
+     */
+    @Test
+    fun autoIsInt8WhereverInt8CouldBePicked() {
+        DitGpu.openClForTest = true
+        val fp8 = import(ModelSpec.DIT_WEIGHTS)
+        val g3 = s25.copy(arch = 75, soc = "SM8650")
+        val g5 = s25.copy(arch = 81, soc = "SM8850")
+        val g6 = s25.copy(arch = 85, soc = "SM8975")
+        data class Case(val what: String, val spec: ModelSpec, val caps: DeviceProbe.Caps, val int8: Boolean)
+        val cases = listOf("moss_image_4step", "flux2_klein_4b", "flux2_klein_9b", "z_image_turbo", "anima_turbo_1_1")
+            .map { Case("$it on an 8 Elite", ModelCatalog.byId(it)!!, s25, true) } +
+            ModelCatalog.all.filter { it.family == Family.KREA2 }.map { Case("${it.id} on an 8 Elite", it, s25, true) } +
+            listOf(
+                Case("MOSS on an 8 Gen 3", ModelCatalog.byId("moss_image_4step")!!, g3, true),
+                Case("MOSS on an 8 Elite Gen 5", ModelCatalog.byId("moss_image_4step")!!, g5, true),
+                Case("MOSS on a v85, whose skel has no INT8", ModelCatalog.byId("moss_image_4step")!!, g6, false),
+                Case("MOSS on an 8 Gen 2", ModelCatalog.byId("moss_image_4step")!!, s25.copy(arch = 73, soc = "SM8550"), false),
+                Case("Klein on an 8s Gen 4 (its own INT8 route or the GPU)", klein4, s8g4, false),
+                Case("Anima on an 8 Gen 1 (HexAnima)", ModelCatalog.byId("anima_turbo_1_1")!!, v69, false),
+                Case("MOSS on a MediaTek", ModelCatalog.byId("moss_image_4step")!!, s25.copy(qualcomm = false), false),
+                Case("an fp8 import", fp8, s25, true),
+                Case("a Q4_0 import", import(CustomModels.DIT_GGUF), s25, true),
+                Case("a 16-bit or K-quant import", fp8.copy(int8Helps = false), s25, false),
+                Case("Iris, not approved", ModelCatalog.byId("iris_3b_turbo")!!, s25, false),
+                Case("Wan, no Run on", ModelCatalog.WAN22, s25, false),
+            )
+        for (c in cases) {
+            assertEquals(c.what, c.int8, DitRoute.autoInt8(c.spec, c.caps))
+            assertEquals(c.what, c.int8, DitRoute.int8(c.spec, c.caps))
+            // ⭐ The card, the popup and the live log ([RunFacts.modeName]) name one mode.
+            val gpu = DitRoute.gpu(c.spec, c.caps)
+            if (c.spec.isDit && !HexAnima.wants(c.spec, c.caps)) assertEquals(
+                c.what, RunFacts.modeName(BackendProcess.routeWhere(c.spec, gpu, c.caps)).removeSuffix(" without HMX"),
+                com.abrah.nightmare.ui.routeOf(c.spec, c.caps),
+            )
+            if (c.int8) assertEquals(c.what, "NPU INT8", com.abrah.nightmare.ui.routeOf(c.spec, c.caps))
+            assertEquals(c.what, c.int8, BackendProcess.hmxEnv(c.spec, c.caps) == mapOf(BackendProcess.W8A8_KEY to "1"))
+            if (c.int8) {
+                assertEquals(c.what, "route: NPU, INT8 HMX (Auto)", BackendProcess.routeLine(c.spec, false, c.caps))
+                // ⭐ The NPU pick is 16-bit again, and the CPU pick is no INT8 either.
+                for (on in listOf(RunOn.NPU, RunOn.CPU)) assertFalse("${c.what}, ${on.name}", DitRoute.int8(c.spec, c.caps, on))
+                assertEquals(c.what, "NPU", com.abrah.nightmare.ui.routeOf(c.spec, c.caps, RunOn.NPU))
+            }
+        }
     }
 
     /** ⭐ An import whose weights the INT8 products do not take (16-bit, a K-quant): the row is there, dimmed, and a pick is Auto. */
@@ -92,6 +139,7 @@ class DitRouteTest {
         assertTrue(RunOn.NPU_INT8 in DitRoute.rows(bf16))
         assertEquals(DitRoute.No.INT8_WEIGHTS, DitRoute.whyNot(bf16, RunOn.NPU_INT8, s25))
         assertEquals(RunOn.AUTO, DitRoute.effective(bf16, s25, RunOn.NPU_INT8))
+        assertFalse("…and Auto is 16-bit for it", DitRoute.int8(bf16, s25, RunOn.NPU_INT8))
         assertNull("the plain NPU is still offered", DitRoute.whyNot(bf16, RunOn.NPU, s25))
     }
 
@@ -113,7 +161,7 @@ class DitRouteTest {
         Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, true)
         DitRoute.setForTest(mapOf(gguf.id to RunOn.NPU))
         assertFalse(DitGpu.runs(gguf, s8g4))
-        assertEquals("NPU", com.abrah.nightmare.ui.routeOf(gguf, s8g4))
+        assertEquals("NPU INT8", com.abrah.nightmare.ui.routeOf(gguf, s8g4))
         assertEquals("Auto would take the GPU", "GPU", com.abrah.nightmare.ui.autoRouteOf(gguf, s8g4))
     }
 

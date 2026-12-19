@@ -51,6 +51,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import com.abrah.nightmare.ui.studio
 import com.abrah.nightmare.MossLayout
 import com.abrah.nightmare.R
 import com.abrah.nightmare.ui.NoteTextStyle
@@ -59,7 +64,7 @@ import com.abrah.nightmare.ui.StudioTextButton
 import com.abrah.nightmare.ui.dangerOutlinedColors
 
 /**
- * ⭐⭐ A MOSS sampler's **Layout** tab (GitHub #77; the plugin's editor, LinXce/Comfyui-Moss-LayoutPrompt, made for a
+ * ⭐⭐ A MOSS sampler's **Layout** editor (GitHub #77; the plugin's editor, LinXce/Comfyui-Moss-LayoutPrompt, made for a
  * finger): the picture's shape with one box per element. Drag on an empty part to draw a box, drag a box to move it,
  * drag any corner dot to resize it, tap to select (a second tap where boxes overlap picks the next one down); edges snap
  * to the picture's edges and middle and to the other boxes ([LayoutSnap]). Undo and redo beside Add box. Under it, one
@@ -436,18 +441,83 @@ private fun PxField(label: String, value: Int, modifier: Modifier, onSet: (Int) 
     )
 }
 
-/**
- * ⭐ The tile: the boxes drawn small in their colours, or a + with none. ⚠ Drawn here on a small bitmap, not by a
- * composable, because a tile's thumbnail is an [ImageBitmap] ([EditorTile]).
- */
-@Composable
-internal fun mossLayoutTile(param: String?, w: Int, h: Int, backdrop: ImageBitmap? = null, panel: @Composable () -> Unit): EditorTile {
-    val layout = remember(param) { MossLayout.read(param) }
-    val bg = MaterialTheme.colorScheme.surfaceVariant.toArgb()
-    val thumb = remember(param, w, h, bg, backdrop) { if (layout.boxes.isEmpty()) null else layoutThumb(layout, w, h, bg, backdrop) }
-    return EditorTile(stringResource(R.string.layout_tab), thumb, empty = layout.boxes.isEmpty(), panel = panel)
+/** ⭐ Whether [node] has a Layout ([MossLayout]): MOSS text to image, and MOSS Inpaint once its photo is there. */
+internal fun hasLayout(node: com.abrah.nightmare.Node, photo: ImageBitmap?): Boolean = when (node.type) {
+    // ⚠ Never image to image (GitHub #77), where a whole redraw keeps the old layout.
+    com.abrah.nightmare.SdSampler.MOSS.name -> node.inputs["image"] == null
+    com.abrah.nightmare.SdSampler.MOSS_INPAINT.name -> photo != null
+    else -> false
 }
 
+/**
+ * ⭐⭐ A MOSS sampler's **Layout** (GitHub #77), one row under More options on every MOSS node (the user, 2026-12-19: as a
+ * picture-sized tile under Height it took a third of the page): boxes on the picture, compiled into its prompt. The row
+ * and its window are [DetectSettingsRow]'s, the fold's other editor; the boxes drawn small sit at its end once there are any.
+ *
+ * ⚠ On Inpaint (GitHub #159, the user 2026-11-29) the boxes sit on the PHOTO (fractions of it, like the mask) and each
+ * one is repainted ([com.abrah.nightmare.SdSampler.run]).
+ */
+@Composable
+internal fun MossLayoutRow(
+    node: com.abrah.nightmare.Node,
+    type: com.abrah.nightmare.NodeType?,
+    /** MOSS Inpaint's photo; null on text to image. */
+    photo: ImageBitmap?,
+    onSetParam: (name: String, value: String) -> Unit,
+    /** ⚠ Open from the start, for a test. */
+    startOpen: Boolean = false,
+) {
+    val inpaint = node.type == com.abrah.nightmare.SdSampler.MOSS_INPAINT.name
+    val backdrop = photo.takeIf { inpaint }
+    val live = com.abrah.nightmare.applyDefaults(type?.widgets.orEmpty(), node)
+    val w = backdrop?.width ?: live["width"]?.toIntOrNull()?.takeIf { it > 0 } ?: 1024
+    val h = backdrop?.height ?: live["height"]?.toIntOrNull()?.takeIf { it > 0 } ?: 1024
+    val param = node.params[MossLayout.PARAM]
+    val layout = remember(param) { MossLayout.read(param) }
+    var open by androidx.compose.runtime.saveable.rememberSaveable(node.id) { mutableStateOf(startOpen) }
+    Row(
+        Modifier.fillMaxWidth().clickable(role = androidx.compose.ui.semantics.Role.Button) { open = true }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.layout_tab), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                if (layout.boxes.isEmpty()) stringResource(R.string.layout_none) else stringResource(R.string.layout_count, layout.boxes.size),
+                style = NoteTextStyle,
+                // ⚠ Lit once set, as [LoraRow]'s summary is.
+                color = if (layout.boxes.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.studio.accentText,
+            )
+        }
+        val bg = MaterialTheme.colorScheme.surfaceVariant.toArgb()
+        val thumb = remember(param, w, h, bg, backdrop) { if (layout.boxes.isEmpty()) null else layoutThumb(layout, w, h, bg, backdrop) }
+        if (thumb != null) androidx.compose.foundation.Image(
+            bitmap = thumb,
+            contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.padding(horizontal = 8.dp).size(48.dp),
+        )
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+    }
+    if (!open) return
+    val dialogH = rememberDialogHeight()
+    com.abrah.nightmare.ui.PullDownSheet(onDismiss = { open = false }) {
+        Box(Modifier.fillMaxWidth().height(dialogH * 0.92f)) {
+            InpaintPopupBody(0, listOf(stringResource(R.string.layout_tab)), onTab = {}) {
+                MossLayoutPanel(param, w, h, backdrop) { v ->
+                    onSetParam(MossLayout.PARAM, v)
+                    // ⭐ The first box on an Inpaint brings the reporter's recipe (GitHub #159: Denoise 1, a light feather),
+                    // only where the person has not set their own.
+                    if (inpaint && layout.boxes.isEmpty() && MossLayout.read(v).boxes.isNotEmpty()) {
+                        if (node.params["denoise"] == null) onSetParam("denoise", "1.0")
+                        if (node.params["feather"] == null) onSetParam("feather", MossLayout.INPAINT_FEATHER)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** ⭐ The boxes drawn small in their colours, on a small bitmap in the picture's shape. */
 internal fun layoutThumb(layout: MossLayout.Layout, w: Int, h: Int, background: Int, backdrop: ImageBitmap? = null): ImageBitmap {
     val long = 192f
     val s = long / maxOf(w, h, 1)

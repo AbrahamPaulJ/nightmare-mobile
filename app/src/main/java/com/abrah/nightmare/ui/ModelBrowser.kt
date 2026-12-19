@@ -223,6 +223,9 @@ internal fun routeOf(
     com.abrah.nightmare.DitRoute.hexAnima(spec, caps, pick) -> "NPU"
     com.abrah.nightmare.DitRoute.gpu(spec, caps, pick) -> if (com.abrah.nightmare.DitGpu.failed) "CPU" else "GPU"
     !caps.qualcomm || com.abrah.nightmare.BackendProcess.ditOnCpu(caps) -> "CPU"
+    // ⭐ INT8 said wherever the route is (the card's pill, the Run on popup's Auto, the run bar's card): Auto's since 2026-12-19.
+    // ⚠ …and on the 8s chips, whose NPU has no other way ([com.abrah.nightmare.ModelSpec.i8HmxOn]): the live log's name for it.
+    com.abrah.nightmare.DitRoute.int8(spec, caps, pick) || spec.i8HmxOn(caps) -> "NPU INT8"
     else -> "NPU"
 }
 

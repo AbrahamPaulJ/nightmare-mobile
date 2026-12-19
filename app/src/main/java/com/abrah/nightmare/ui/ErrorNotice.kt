@@ -39,9 +39,10 @@ import com.abrah.nightmare.R
  * ⭐⭐ How a failure becomes a report: given the message on screen, the full
  * text behind it ([com.abrah.nightmare.ErrorReport]). Provided once, by
  * `MainActivity`, from the view model — which is the one place that knows the
- * run log and the canvas's prompts. Null (a golden, a preview) hides the icon.
+ * run log and the canvas's prompts. Null (a golden, a preview) hides the icon. ⭐ A null MESSAGE is a run that did not
+ * fail: its full log, with no "error:" line.
  */
-val LocalErrorReport = staticCompositionLocalOf<((String) -> String)?> { null }
+val LocalErrorReport = staticCompositionLocalOf<((String?) -> String)?> { null }
 
 /** ⭐ Starts Diagnose ([com.abrah.nightmare.BlankDiagnosis]); null (a golden, a preview) hides its button. */
 val LocalBlankDiagnose = staticCompositionLocalOf<(() -> Unit)?> { null }
@@ -136,12 +137,14 @@ fun ErrorDetails(
     onDismiss: () -> Unit,
     /** ⭐ A blank picture's report offers Diagnose first ([com.abrah.nightmare.BlankDiagnosis]). */
     onDiagnose: (() -> Unit)? = null,
+    /** ⭐ "Full log" for a run that did not fail (the user, 2026-12-19: "Error details" on a good run misleads). */
+    title: Int = R.string.err_details,
 ) {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.err_details)) },
+        title = { Text(stringResource(title)) },
         text = {
             Column {
                 Text(
