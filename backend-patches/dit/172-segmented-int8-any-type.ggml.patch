@@ -1,0 +1,14 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 8e37e0a..98688af 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -5231,7 +5231,8 @@ static void ggml_hexagon_precompute_segmented_matmul_params(
+     joined.nb[2] = joined.ne[1] * joined.nb[1];
+     joined.nb[3] = joined.ne[2] * joined.nb[2];
+     // nightmare (dit/167): in INT8 as well, the quantizer joins the two inputs. Both rows have to be DMA-able as they are.
+-    if (opt_w8a8 && src0->type == GGML_TYPE_F8_E4M3 && src1->nb[1] % 128 == 0 && src2->nb[1] % 128 == 0) {
++    // (dit/172) any weight type INT8 takes: Klein 9B is Q4_0.
++    if (opt_w8a8 && src1->nb[1] % 128 == 0 && src2->nb[1] % 128 == 0) {
+         memset(kparams, 0, sizeof(*kparams));
+         if (ggml_hexagon_precompute_w8a8_mm_params(sess, src0, &joined, sess->vtcm_size, kparams)) {
+             return;
