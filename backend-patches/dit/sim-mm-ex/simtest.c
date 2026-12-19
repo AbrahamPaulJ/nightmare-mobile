@@ -80,7 +80,32 @@ static void plain_int8(struct htp_tensor * w, struct htp_tensor * x, struct htp_
     kp.m_chunk = mc; kp.n_chunk = nc; kp.pipeline = pipe; kp.n_threads = ctx.n_threads; kp.n_prefetch = fwht ? HTP_MM_W8A8_FLAG_FWHT : 0;
     sim_w = sim_r = 0;
     if (hmx_w8a8_mm_2d_f32(&ctx, (float *) (uintptr_t) dst->data, NULL, 0, (const float *) (uintptr_t) x->data, (const uint8_t *) (uintptr_t) w->data, x->ne[1],
-                           w->ne[0], w->ne[1], x->nb[1] / 4, w->nb[1], w->type, dst->nb[1] / 4, w->ne[1], &kp, 1.0f, NULL) != 0) printf("FARF the INT8 product failed\n");
+                           w->ne[0], w->ne[1], x->nb[1] / 4, w->nb[1], w->type, dst->nb[1] / 4, w->ne[1], &kp, 1.0f, NULL, 0, 0) != 0) printf("FARF the INT8 product failed\n");
+}
+
+// dit/166: the same op three times, its INT8 tiles made anew, made and stored, fetched: the same bits each time. Tiles and tail are put back.
+static int KEEP = 0;
+static int keep_bad = 0;
+static size_t keep_bytes(const struct htp_tensor * w) { return (size_t) w->ne[0] * w->ne[1] + w->ne[1] / 32 * htp_mm_w8a8_keep_tail_bytes(w->ne[0]); }
+static void keep_2d(struct htp_tensor * w, struct htp_tensor * x, uint32_t nc, bool pipe, uint32_t mc, const float * ws) {  // dit/115's driver
+    const size_t out = (size_t) w->ne[1] * x->ne[1] * 4;
+    uint8_t * res[3]; uint8_t * orig = malloc(keep_bytes(w)); memcpy(orig, (void *) (uintptr_t) w->data, keep_bytes(w));
+    for (int mode = 0; mode < 3; mode++) {
+        struct htp_mm_kernel_params kp; memset(&kp, 0, sizeof(kp));
+        kp.m_chunk = mc; kp.n_chunk = nc; kp.pipeline = pipe; kp.n_threads = ctx.n_threads; kp.n_prefetch = HTP_MM_W8A8_FLAG_FWHT;
+        res[mode] = memalign(128, out); memset(res[mode], 0, out); memset(ctx.vtcm_base, 0x5a, ctx.vtcm_size);
+        sim_w = sim_r = 0;
+        uint32_t tail = w->ne[0] * w->ne[1] / 128;
+#ifdef CONTROL
+        if (mode == 2) tail += 1;
+#endif
+        if (hmx_w8a8_mm_2d_f32(&ctx, (float *) res[mode], NULL, 0, (const float *) (uintptr_t) x->data, (const uint8_t *) (uintptr_t) w->data, x->ne[1], w->ne[0], w->ne[1],
+                               x->nb[1] / 4, w->nb[1], w->type, w->ne[1], w->ne[1], &kp, 0.5f, ws, mode, tail) != 0) { printf("FARF keep_2d failed\n"); keep_bad++; }
+        if (sim_w != sim_r) { printf("FARF keep_2d: %u DMAs pushed, %u popped\n", sim_w, sim_r); keep_bad++; }
+    }
+    const int d1 = memcmp(res[0], res[1], out) != 0, d2 = memcmp(res[0], res[2], out) != 0, same = memcmp(orig, (void *) (uintptr_t) w->data, keep_bytes(w)) == 0;
+    if (d1 || d2 || same) { printf("kept, 2D nc %u pipe %d: stored %s, fetched %s, the weight %s\n", nc, pipe, d1 ? "differs" : "same", d2 ? "differs" : "same", same ? "untouched" : "replaced"); keep_bad++; }
+    memcpy((void *) (uintptr_t) w->data, orig, keep_bytes(w));
 }
 
 // dit/128's inputs for the next case: the input scale, and the weight scale (0 none, 1 one value, 2 one a channel)
@@ -141,7 +166,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
             }
         }
     } else if (wtype == HTP_TYPE_F8_E4M3) {  // the host's repack: words of 4 inputs, 8 outputs a vector quarter
-        w = tens(wtype, K, N, 1, K, (size_t) K * N);
+        w = tens(wtype, K, N, 1, K, (size_t) K * N + N / 32 * htp_mm_w8a8_keep_tail_bytes(K));
         for (int ct = 0; ct < N / 32; ct++) for (int kt = 0; kt < K / 32; kt++) {
             uint8_t * tile = (uint8_t *) (uintptr_t) w->data + ((size_t) ct * (K / 32) + kt) * 1024;
             for (int tr = 0; tr < 32; tr++) for (int q = 0; q < 8; q++) for (int j = 0; j < 4; j++) {
@@ -183,7 +208,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     o.ctx = &ctx; o.op = HTP_OP_MUL_MAT_EX; o.n_threads = ctx.n_threads; o.n_threads_div = ctx.n_threads_div;
     struct htp_tensor * half[2] = { w, NULL };
     if (swiglu) for (int s = 0; s < 2; s++) {  // dit/154: the columns' two halves as two weights, each in its own memory
-        half[s] = tens(wtype, K, ND, w->nb[0], w->nb[1], (size_t) ND * w->nb[1]);
+        half[s] = tens(wtype, K, ND, w->nb[0], w->nb[1], (size_t) ND * w->nb[1] + ND / 32 * htp_mm_w8a8_keep_tail_bytes(K));
         memcpy((void *) (uintptr_t) half[s]->data, (const uint8_t *) (uintptr_t) w->data + (size_t) s * ND * w->nb[1], (size_t) ND * w->nb[1]);
     }
 #ifdef CONTROL
@@ -248,6 +273,35 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     if (L.total_bytes > vsize) { printf("case too big: %u\n", (unsigned) L.total_bytes); return 1; }
     sim_w = sim_r = 0;
     const int rc = op_matmul_ex(&o);
+    if (KEEP) {
+        const size_t out = (size_t) ND * M * (f16_out ? 2 : 4);
+        uint8_t * first = malloc(out), * orig[2];
+        memcpy(first, (void *) (uintptr_t) dst->data, out);
+        for (int t = 0; t < (swiglu ? 2 : 1); t++) { orig[t] = malloc(keep_bytes(half[t])); memcpy(orig[t], (void *) (uintptr_t) half[t]->data, keep_bytes(half[t])); }
+        for (int mode = 1; mode < 3; mode++) {
+            memset((void *) (uintptr_t) dst->data, 0, out); memset(vtcm, 0x5a, vsize); sim_w = sim_r = 0;
+            o.op_params[HTP_MM_W8A8_KEEP_MODE] = mode;
+            for (int t = 0; t < (swiglu ? 2 : 1); t++) o.op_params[HTP_MM_W8A8_KEEP_TAIL + t] = K * half[t]->ne[1] / 128;
+#ifdef CONTROL
+            if (mode == 2) o.op_params[HTP_MM_W8A8_KEEP_TAIL] += 1;  // the check must notice another column's banks
+#endif
+            if (op_matmul_ex(&o) != HTP_STATUS_OK) { printf("FARF kept, mode %d: the op failed\n", mode); keep_bad++; }
+            const int d = memcmp(first, (void *) (uintptr_t) dst->data, out) != 0;
+            if (d || sim_w != sim_r) { printf("kept, act %d: %s %s, %u DMAs pushed, %u popped\n", act, mode == 1 ? "stored" : "fetched", d ? "differs" : "same", sim_w, sim_r); keep_bad++; }
+        }
+        for (int t = 0; t < (swiglu ? 2 : 1); t++) {
+            if (memcmp(orig[t], (void *) (uintptr_t) half[t]->data, keep_bytes(half[t])) == 0) { printf("kept: nothing was stored\n"); keep_bad++; }
+            memcpy((void *) (uintptr_t) half[t]->data, orig[t], keep_bytes(half[t]));
+        }
+        memset(&o.op_params[HTP_MM_W8A8_KEEP_MODE], 0, 12);
+        memcpy((void *) (uintptr_t) dst->data, first, out);
+        float * cs = memalign(128, (size_t) N * 4); for (int i = 0; i < N; i++) cs[i] = 0.5f + 0.01f * i;
+        if (K > 2048) {
+            keep_2d(w, x, 32, true, 64, cs);
+        } else {
+            keep_2d(w, x, 64, true, 64, NULL); keep_2d(w, x, 96, true, 64, cs); keep_2d(w, x, 32, false, 128, cs);
+        }
+    }
     float e2 = 0, r2 = 0, l2 = 0;
     // the same numbers through the separate ops (ranks of whole tiles only): old[], in the new op's layout
     bool chain = true;
@@ -361,7 +415,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         const float od = (old[m * ND + nd] - line[nd]) * w; o2 += od * od; n_bits += old[m * ND + nd] != got[nd]; const float g = fabsf(old[m * ND + nd] - got[nd]); dmax = g > dmax ? g : dmax; }
     }
     const float rel = sqrtf(e2 / r2);
-    const int bad = rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? (swiglu ? 0.015f : 0.012f) : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0 && !(WS && !I8) && !(act == 7 && dmax < (f16_out ? 1e-3f : 2e-6f) * sqrtf(r2 / (ND * M))))  /* dit/161: last bits alone */  /* dit/160: fp8's scale is in the HMX's output, not a product after it: the same error, other roundings */;
+    const int bad = keep_bad || rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? (swiglu ? 0.015f : 0.012f) : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0 && !(WS && !I8) && !(act == 7 && dmax < (f16_out ? 1e-3f : 2e-6f) * sqrtf(r2 / (ND * M))))  /* dit/161: last bits alone */  /* dit/160: fp8's scale is in the HMX's output, not a product after it: the same error, other roundings */;
     printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ, at most %.1e of the rms %s\n",
            wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : wtype == HTP_TYPE_F8_E4M3 ? "fp8" : "f16 ", I8 == 2 ? " int8 rotated" : I8 ? " int8" : "", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
            (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, dmax / sqrtf(r2 / (ND * M)), bad ? "WRONG" : "ok");
@@ -439,6 +493,11 @@ int main(void) {
     if (CASE == 47) { X_SCALE = 1.0f / 128; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 70, 64, 128, 1, r1, s1, false, false, 2, true); }
     if (CASE == 48) { X_SCALE = 1.0f / 128; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 256, 37, 32, 128, 1, r1, s1, false, false, 2, true); }
     if (CASE == 49) { I8 = 1; X_SCALE = 1.0f / 128; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 256, 70, 64, 128, 0, r1, s1, false, false, 2, true); }
+    // dit/166: kept INT8 tiles, bit for bit what is made anew: chunks of one and more column tiles, two K groups, two batches of rows
+    if (CASE == 50) { KEEP = 1; I8 = 2; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 320, 70, 64, 64, 0, r1, s1, false, false, 6, false); }
+    if (CASE == 51) { KEEP = 1; I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 7, false); }
+    if (CASE == 52) { KEEP = 1; I8 = 2; WS = 2; bad += run(v, vs, HTP_TYPE_F8_E4M3, 2304, 160, 34, 64, 32, 1, r4, s1, false, false, 0, false); }
+    if (CASE == 53) { KEEP = 1; I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 480, 70, 64, 192, 0, r1, s1, true, false, 0, false); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }
