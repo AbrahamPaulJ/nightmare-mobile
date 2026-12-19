@@ -33,7 +33,12 @@ class DitEngineSeriesTest {
     fun bothEnginesHaveTheFusedOps() {
         val gpu = File(dir, "series-gpu").readLines().filter { it.startsWith("backend-patches/") }
         for (p in gpu) assertTrue("$p is listed but missing", File(dir, p.removePrefix("backend-patches/dit/")).isFile)
-        fun from117(l: List<String>) = l.map { it.substringAfterLast('/').replace("-gpu.", ".") }.filter { it.take(3).toInt() >= 117 }
-        assertEquals(from117(series.filter { it.startsWith("backend-patches/") }), from117(gpu))
+        fun from117(l: List<String>) = l.map { it.substringAfterLast('/').replace("-gpu.", ".").replace("-host.", ".") }.filter { it.take(3).toInt() >= 117 }.toSet()
+        // Streaming and Krea 2 in sd.cpp, and one patch of the skel alone (`series-gpu`'s header): the NPU engine's only.
+        val npuOnly = setOf(
+            "150-streamed-step-timing.sdcpp.patch", "151-stream-evict-before-run.sdcpp.patch", "152-hexagon-mmap-table-lock.ggml.patch",
+            "153-krea-text-once.sdcpp.patch", "154-krea-ffn-fused.sdcpp.patch", "155-krea-text-npu.sdcpp.patch", "156-evict-unread-first.sdcpp.patch",
+        )
+        assertEquals(from117(series.filter { it.startsWith("backend-patches/") }) - npuOnly, from117(gpu))
     }
 }

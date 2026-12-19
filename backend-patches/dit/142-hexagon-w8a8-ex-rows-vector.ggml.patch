@@ -1,0 +1,149 @@
+diff --git a/src/ggml-hexagon/htp/matmul-w8a8.c b/src/ggml-hexagon/htp/matmul-w8a8.c
+index 90e96ed..19e6af2 100644
+--- a/src/ggml-hexagon/htp/matmul-w8a8.c
++++ b/src/ggml-hexagon/htp/matmul-w8a8.c
+@@ -548,32 +548,26 @@ typedef struct {
+     HVX_Vector w[NM_W8A8_DW_MAX];    // [column tiles][groups] fp16, the 32 columns twice
+ } nm_w8a8_dw_t;
+ 
+-static inline float nm_pow2_floor(float v) {  // 2^floor(log2 v) for a normal positive v
+-    union { float f; uint32_t u; } x = { v };
+-    x.u &= 0x7f800000u;
+-    return x.f;
+-}
+-
+ static bool nm_w8a8_dw_init(nm_w8a8_dw_t * d, const float * w_scales, uint32_t n_col_tiles, uint32_t n_groups) {
+     const uint32_t n = n_col_tiles * n_groups;
+     if (n > NM_W8A8_DW_MAX) {
+         return false;
+     }
+-    float m[32] __attribute__((aligned(128)));
+     HVX_Vector vmax = Q6_V_vzero();
+     for (uint32_t i = 0; i < n; ++i) {
+         vmax = Q6_Vw_vmax_VwVw(vmax, hvx_vmem(w_scales + (size_t) i * 32));  // scales are >= 0: f32s order as integers
+     }
+-    *(HVX_Vector *) m = vmax;
+-    float mx = 0.0f;
+-    for (int i = 0; i < 32; ++i) {
+-        mx = m[i] > mx ? m[i] : mx;
++    for (int r = 64; r >= 4; r >>= 1) {
++        vmax = Q6_Vw_vmax_VwVw(vmax, Q6_V_vror_VR(vmax, r));
+     }
+-    if (!(mx > 1e-30f && mx < 1e30f)) {
++    union { uint32_t u; float f; } mx = { (uint32_t) Q6_R_vextract_VR(vmax, 0) }, e, inv_e;
++    if (!(mx.f > 1e-30f && mx.f < 1e30f)) {
+         return false;
+     }
+-    d->f_mul = nm_pow2_floor(mx);
+-    const HVX_Vector inv = hvx_vec_splat_f32(1.0f / d->f_mul);
++    e.u      = mx.u & 0x7f800000u;
++    inv_e.u  = (254u << 23) - e.u;
++    d->f_mul = e.f;
++    const HVX_Vector inv = Q6_V_vsplat_R(inv_e.u);
+     for (uint32_t i = 0; i < n; ++i) {
+         const HVX_Vector v = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(hvx_vmem(w_scales + (size_t) i * 32), inv));
+         d->w[i] = hvx_vec_f32_to_f16(v, v);
+@@ -581,6 +575,40 @@ static bool nm_w8a8_dw_init(nm_w8a8_dw_t * d, const float * w_scales, uint32_t n
+     return true;
+ }
+ 
++// dit/142: the row factors of 32 rows at once. Row by row in scalar code (dit/140) each fp16 was a library call and each group a
++// division, dearer than the sums themselves in a narrow chunk.
++typedef struct {
++    uint16_t m[16][64] __attribute__((aligned(128)));  // [groups][rows] fp16, da / (128 e)
++    uint16_t f[64] __attribute__((aligned(128)));      // fp16, the rows' factor; 0 for a row of zeros
++    bool     ok;                                       // every factor is 0 or a normal fp16
++} nm_w8a8_rows_t;
++
++static __attribute__((noinline)) void nm_w8a8_rows_init(nm_w8a8_rows_t * t, const uint32_t (*da)[32], uint32_t n_groups, float scale) {
++    HVX_Vector mx = Q6_V_vzero();
++    for (uint32_t g = 0; g < n_groups; ++g) {
++        mx = Q6_Vw_vmax_VwVw(mx, *(const HVX_Vector *) da[g]);  // scales are >= 0: f32s order as integers
++    }
++    const HVX_Vector e   = Q6_V_vand_VV(mx, Q6_V_vsplat_R(0x7f800000));
++    const HVX_Vector inv = Q6_Vw_vsub_VwVw(Q6_V_vsplat_R((254 - 7) << 23), e);                        // 1 / (128 e)
++    const HVX_Vector e7  = Q6_V_vand_QV(Q6_Q_vcmp_gt_VwVw(e, Q6_V_vzero()), Q6_Vw_vadd_VwVw(e, Q6_V_vsplat_R(7 << 23)));  // 128 e
++    for (uint32_t g = 0; g < n_groups; ++g) {
++        const HVX_Vector v = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(*(const HVX_Vector *) da[g], inv));
++        *(HVX_Vector *) t->m[g] = hvx_vec_f32_to_f16(v, v);
++    }
++    const HVX_Vector f = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(e7, hvx_vec_splat_f32(scale)));
++    *(HVX_Vector *) t->f  = hvx_vec_f32_to_f16(f, f);
++    union { float f; uint32_t u; } lo = { 1e-30f }, hi = { 1e30f }, flo = { 6.2e-5f }, fhi = { 32768.0f };
++    HVX_VectorPred q = Q6_Q_vcmp_gt_VwVw(mx, Q6_V_vsplat_R(lo.u));
++    q = Q6_Q_vcmp_gtand_QVwVw(q, Q6_V_vsplat_R(hi.u), mx);
++    q = Q6_Q_vcmp_gtand_QVwVw(q, f, Q6_V_vsplat_R(flo.u));
++    q = Q6_Q_vcmp_gtand_QVwVw(q, Q6_V_vsplat_R(fhi.u), f);
++    HVX_Vector bad = Q6_V_vand_QnV(Q6_Q_or_QQ(q, Q6_Q_vcmp_eq_VwVw(mx, Q6_V_vzero())), Q6_V_vsplat_R(1));
++    for (int r = 64; r >= 4; r >>= 1) {
++        bad = Q6_V_vor_VV(bad, Q6_V_vror_VR(bad, r));
++    }
++    t->ok = Q6_R_vextract_VR(bad, 0) == 0;
++}
++
+ // Four rows of every column tile. A function of its own: inlined, its qf16 sums are spilled and hexagon-clang 19 crashes on that.
+ static __attribute__((noinline)) void nm_w8a8_quad_hf(const uint8_t * restrict planes, size_t group, uint32_t n_groups,
+                                                       uint32_t n_col_tiles, const HVX_Vector * restrict w,
+@@ -642,6 +670,7 @@ void nm_w8a8_ex_to_tiles(unsigned int n, unsigned int i, const struct nm_w8a8_ti
+     uint32_t         da_mem[16][32] __attribute__((aligned(128)));
+     uint32_t         da_block = UINT32_MAX;
+     nm_w8a8_dw_t     dw;  // 8 KB of stack
++    nm_w8a8_rows_t   rows;
+     const bool       hf = nm_w8a8_dw_init(&dw, st->w_scales, n_col_tiles, n_groups);
+     const HVX_VectorPred q64 = Q6_Q_vsetq_R(64);
+ 
+@@ -653,42 +682,24 @@ void nm_w8a8_ex_to_tiles(unsigned int n, unsigned int i, const struct nm_w8a8_ti
+             for (uint32_t g = 0; g < n_groups; ++g) {
+                 *(HVX_Vector *) da_mem[g] = hvx_vmem(st->act_scales + (size_t) g * mc_pad + (size_t) da_block * 32);
+             }
++            if (hf) {
++                nm_w8a8_rows_init(&rows, (const uint32_t (*)[32]) da_mem, n_groups, dw.f_mul * st->x_scale);
++            }
+         }
+         const uint8_t * planes = st->planes + (size_t) (r / 64) * n_col_tiles * 2 * HTP_MM_HMX_TILE_SIZE + (size_t) ((r % 64) / 4) * 128;
+         __fp16 *        tiles  = st->tiles + (size_t) (r / 32) * st->tile_stride * HTP_MM_HMX_TILE_N_ELMS;
+-        // dit/140: this quad's rows in fp16, when their factor is a normal fp16
+-        bool       fast = hf;
++        // dit/140: in fp16 when these 32 rows' factors are normal fp16s
++        const bool fast = hf && rows.ok;
+         HVX_Vector m01[16], m23[16], f01 = Q6_V_vzero(), f23 = Q6_V_vzero();
+         if (fast) {
+-            __fp16 mr[4][16], fr[4];
+-            for (uint32_t k = 0; k < 4; ++k) {
+-                float mx = 0.0f;
+-                for (uint32_t g = 0; g < n_groups; ++g) {
+-                    const float a = ((const float *) da_mem[g])[r % 32 + k];
+-                    mx = a > mx ? a : mx;
+-                }
+-                if (!(mx > 1e-30f && mx < 1e30f)) {  // a row of zeros, or padding
+-                    fr[k] = 0.0f;
+-                    for (uint32_t g = 0; g < n_groups; ++g) {
+-                        mr[k][g] = 0.0f;
+-                    }
+-                    fast = fast && mx == 0.0f;
+-                    continue;
+-                }
+-                const float e = nm_pow2_floor(mx) * 128.0f, factor = e * dw.f_mul * st->x_scale;
+-                fast  = fast && factor >= 6.2e-5f && factor < 32768.0f;
+-                fr[k] = (__fp16) factor;
+-                for (uint32_t g = 0; g < n_groups; ++g) {
+-                    mr[k][g] = (__fp16) (((const float *) da_mem[g])[r % 32 + k] / e);
+-                }
+-            }
+-            #define NM_ROWS(a, b) Q6_V_vmux_QVV(q64, hvx_vec_splat_f16(a), hvx_vec_splat_f16(b))
+-            for (uint32_t g = 0; fast && g < n_groups; ++g) {
+-                m01[g] = NM_ROWS(mr[0][g], mr[1][g]);
+-                m23[g] = NM_ROWS(mr[2][g], mr[3][g]);
++            const uint32_t k = r % 32;
++            #define NM_ROWS(h, i) Q6_V_vmux_QVV(q64, Q6_Vh_vsplat_R((h)[i]), Q6_Vh_vsplat_R((h)[(i) + 1]))
++            for (uint32_t g = 0; g < n_groups; ++g) {
++                m01[g] = NM_ROWS(rows.m[g], k);
++                m23[g] = NM_ROWS(rows.m[g], k + 2);
+             }
+-            f01 = NM_ROWS(fr[0], fr[1]);
+-            f23 = NM_ROWS(fr[2], fr[3]);
++            f01 = NM_ROWS(rows.f, k);
++            f23 = NM_ROWS(rows.f, k + 2);
+             #undef NM_ROWS
+         }
+         if (fast) {

@@ -27,6 +27,7 @@ internal fun runOnLabel(on: RunOn): String = stringResource(
     when (on) {
         RunOn.AUTO -> R.string.run_on_auto
         RunOn.NPU -> R.string.run_on_npu
+        RunOn.NPU_INT8 -> R.string.run_on_int8
         RunOn.GPU -> R.string.run_on_gpu
         RunOn.CPU -> R.string.run_on_cpu
     },
@@ -43,6 +44,7 @@ internal fun runOnWhyNot(no: DitRoute.No): String = stringResource(
         DitRoute.No.NO_NPU -> R.string.run_on_no_npu
         DitRoute.No.NPU_HANGS -> R.string.run_on_npu_hangs
         DitRoute.No.CHIP_BLOCKED -> R.string.run_on_chip_blocked
+        DitRoute.No.INT8_CHIP -> R.string.run_on_int8_chip
     },
 )
 
@@ -81,11 +83,12 @@ internal fun RunOnContent(
     // ⚠ What Auto picks is what Auto WOULD pick, not the current pick's route.
     val autoRoute = autoRouteOf(spec, caps)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (on in RunOn.entries) {
+        for (on in DitRoute.rows(spec)) {
             val no = DitRoute.whyNot(spec, on, caps)
             val detail = no?.let { runOnWhyNot(it) } ?: when (on) {
                 RunOn.AUTO -> stringResource(R.string.run_on_auto_detail, autoRoute)
                 RunOn.NPU -> stringResource(R.string.run_on_npu_detail)
+                RunOn.NPU_INT8 -> stringResource(R.string.run_on_int8_detail)
                 RunOn.GPU -> stringResource(R.string.run_on_gpu_detail)
                 RunOn.CPU -> stringResource(R.string.run_on_cpu_detail)
             }

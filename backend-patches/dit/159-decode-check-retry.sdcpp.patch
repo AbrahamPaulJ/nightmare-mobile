@@ -1,0 +1,96 @@
+diff --git a/src/pipeline/decode_check.hpp b/src/pipeline/decode_check.hpp
+new file mode 100644
+index 0000000..b7eb7f6
+--- /dev/null
++++ b/src/pipeline/decode_check.hpp
+@@ -0,0 +1,40 @@
++#ifndef __SD_PIPELINE_DECODE_CHECK_HPP__
++#define __SD_PIPELINE_DECODE_CHECK_HPP__
++
++// nightmare (dit/159): a VAE decode on the NPU came out as static about twice in fifty (Krea 2, 1024x1024, 2026-12-19; GitHub #202 shows
++// the same in rectangles). Static is not a picture: nearly every value is clipped to 0 or 1 AND neighbours jump at random. A cell counts
++// when both hold; flat white, black, text and grain have one of the two at most.
++
++#include <cmath>
++#include <cstddef>
++#include <cstdint>
++
++// planes of [W x H] floats in 0..1, one after the other; returns how many 16x16 cells of all planes are static
++static inline size_t nm_static_cells(const float* f, int64_t W, int64_t H, int64_t planes) {
++    const int64_t cell = 16;
++    size_t found       = 0;
++    for (int64_t p = 0; p < planes; ++p) {
++        const float* plane = f + p * W * H;
++        for (int64_t y0 = 0; y0 + cell <= H; y0 += cell) {
++            for (int64_t x0 = 0; x0 + cell <= W; x0 += cell) {
++                int clipped = 0;
++                float jump  = 0;
++                for (int64_t y = y0; y < y0 + cell; ++y) {
++                    const float* row = plane + y * W + x0;
++                    for (int64_t x = 0; x < cell; ++x) {
++                        clipped += !(row[x] > 0.f && row[x] < 1.f);
++                        if (x > 0) {
++                            jump += std::fabs(row[x] - row[x - 1]);
++                        }
++                    }
++                }
++                found += clipped * 100 > 85 * cell * cell && jump > 0.25f * cell * (cell - 1);
++            }
++        }
++    }
++    return found;
++}
++
++static const size_t NM_STATIC_CELLS = 12;  // over the three colour planes: 4 cells of a picture
++
++#endif
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 3fff672..0e99ca0 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -1,4 +1,5 @@
+ #include "diffusion_engine.h"
++#include "pipeline/decode_check.hpp"
+ 
+ #include <algorithm>
+ #include <cinttypes>
+@@ -2823,6 +2824,39 @@ sd::Tensor<float> StableDiffusionGGML::decode_first_stage(const sd::Tensor<float
+            sd::backend_fit::prepare_vae_decode_retry_tiling(vae_tiling_params, prefer_temporal_tiling)) {
+         decoded = first_stage_model->decode(n_threads, latents, vae_tiling_params, decode_video, circular_x, circular_y);
+     }
++    // nightmare (dit/159): a decode that is static (decode_check.hpp) is done once more, about 3.5 s at 1024x1024. Not a fix, a second line.
++    // NM_DECODE_RETRY=0 switches it off; =2 spoils the first decode on purpose, to see the net work.
++    static const int decode_retry = [] { const char* e = std::getenv("NM_DECODE_RETRY"); return e ? atoi(e) : 1; }();
++    if (decode_retry > 0 && !decoded.empty() && decoded.dim() >= 3) {
++        const int64_t W = decoded.shape()[0], H = decoded.shape()[1], planes = decoded.numel() / (W * H);
++        if (decode_retry == 2) {
++            uint32_t r = 1;
++            for (int64_t y = 0; y < std::min<int64_t>(H, 96); ++y) {
++                for (int64_t x = 0; x < std::min<int64_t>(W, 208); ++x) {
++                    r                           = r * 1664525u + 1013904223u;
++                    decoded.data()[y * W + x] = (r >> 31) ? 1.f : 0.f;
++                }
++            }
++        }
++        const size_t bad = nm_static_cells(decoded.data(), W, H, planes);
++        if (bad >= NM_STATIC_CELLS) {
++            // once only, and one line when it is decided. A picture that is meant to be static decodes to the same values again: kept, quietly.
++            const char* family = model_version_to_str[version];
++            auto again         = first_stage_model->decode(n_threads, latents, vae_tiling_params, decode_video, circular_x, circular_y);
++            if (again.empty() || again.shape() != decoded.shape()) {
++                LOG_WARN("decode check: %s %dx%d: static in %zu cells, the second pass failed, first pass kept", family, (int)W, (int)H, bad);
++            } else if (memcmp(again.data(), decoded.data(), (size_t)decoded.numel() * sizeof(float)) == 0) {
++                LOG_INFO("decode check: %s %dx%d: looks like static in %zu cells, but both passes agree, first pass kept", family, (int)W, (int)H, bad);
++            } else {
++                const size_t left = nm_static_cells(again.data(), W, H, planes);
++                LOG_WARN("decode check: %s %dx%d: static in %zu cells, %zu in the second pass, %s pass kept", family, (int)W, (int)H, bad, left,
++                         left < bad ? "second" : "first");
++                if (left < bad) {
++                    decoded = std::move(again);
++                }
++            }
++        }
++    }
+     if (sd_version_is_minimax_h3_image(version) && !decoded.empty() && decoded.dim() == 5) {
+         decoded = decoded.squeeze(2);
+     }

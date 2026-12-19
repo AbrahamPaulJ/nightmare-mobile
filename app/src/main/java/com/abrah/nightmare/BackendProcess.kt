@@ -86,10 +86,13 @@ object BackendProcess {
      * ⭐⭐ Pure: the matrix-unit half of a DiT launch's environment. Where the model runs without fp16 HMX
      * ([ModelSpec.noHmxOn]), the decode goes to the CPU (without fp16 HMX the VAE's HMX-repacked convolutions abort at
      * 1024², and on the S25 forced to v73 the INT8 launch's decode on the NPU took 85 s), and the DiT runs on INT8 HMX
-     * where [ModelSpec.i8HmxOn] (`docs/ENGINE-PERF.md` §5a), else with HMX off. Empty everywhere else.
+     * where [ModelSpec.i8HmxOn] (`docs/ENGINE-PERF.md` §5a), else with HMX off. Empty everywhere else, but for a Run on pick of
+     * INT8 ([DitRoute.int8]).
      */
     internal fun hmxEnv(spec: ModelSpec?, caps: DeviceProbe.Caps): Map<String, String> = when {
-        spec == null || !spec.noHmxOn(caps) -> emptyMap()
+        spec == null -> emptyMap()
+        DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1")  // the person's pick: INT8 products, fp16 HMX for the rest
+        !spec.noHmxOn(caps) -> emptyMap()
         spec.i8HmxOn(caps) -> mapOf(W8A8_KEY to "1", I8ONLY_KEY to "1", "NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE)
         else -> mapOf(NO_HMX_KEY to "0", "NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE)
     }
@@ -830,7 +833,7 @@ object BackendProcess {
             // backend is the CPU there while HexAnima's runners put the DiT on the NPU. TG-001: an 8 Gen 1 MOSS report said "CPU (Auto)".
             HexAnima.wants(spec, caps) -> "NPU (HexAnima's 8 Gen 1 kernels)"
             DitRoute.cpu(spec, caps) || ditOnCpu(caps) || !caps.qualcomm -> "CPU"
-            spec.i8HmxOn(caps) -> "NPU, INT8 HMX"
+            spec.i8HmxOn(caps) || DitRoute.int8(spec, caps) -> "NPU, INT8 HMX"
             spec.noHmxOn(caps) -> "NPU without HMX"
             else -> "NPU"
         }
@@ -1216,6 +1219,7 @@ object BackendProcess {
                         val hc = hmxCaps(context, DeviceProbe.caps())
                         if (!diagnosing) putAll(hmxEnv(spec, hc))
                         launchedI8Hmx = !diagnosing && spec?.i8HmxOn(hc) == true
+                        launchedInt8Pick = !diagnosing && DitRoute.int8(spec, hc)
                         // ⚠⚠ A REAL v69 (8 Gen 1, 8+ Gen 1) never returns from a DiT graph on the NPU: two testers'
                         // logs (SM8450, SM8475, 1.6.211) stop at `qwen3 executing segment 1/1`, and with the encoder on
                         // the CPU (1.6.212) Anima's first DiT segment (`anima.prelude`) hangs the same way (Saved #7056,
@@ -1546,6 +1550,10 @@ object BackendProcess {
     @Volatile
     private var launchedI8Hmx = false
 
+    /** ⭐ This launch ran INT8 because the person picked it ([DitRoute.int8]). */
+    @Volatile
+    private var launchedInt8Pick = false
+
     /**
      * ⭐ Pure: the running DiT backend was launched on a different INT8 HMX route than [spec] would get now ([hmxEnv]),
      * because [Prefs.ditInt8Hmx] changed (Settings, `spillfill dit_int8_hmx`) or a self-test taught [DeviceProbe.hmxI8Bad].
@@ -1556,7 +1564,9 @@ object BackendProcess {
 
     /** [i8HmxStale] against the running process, with the caps as a launch reads them. */
     fun i8HmxStale(context: Context, spec: ModelSpec?): Boolean =
-        spec != null && spec.isDit && i8HmxStale(launchedI8Hmx, spec, hmxCaps(context, DeviceProbe.caps()))
+        spec != null && spec.isDit && hmxCaps(context, DeviceProbe.caps()).let {
+            i8HmxStale(launchedI8Hmx, spec, it) || launchedInt8Pick != DitRoute.int8(spec, it)
+        }
 
     /**
      * ⚠ Pure: an INT8 launch whose fp16 self-test RAN (any verdict but "skipped") was served by an engine without

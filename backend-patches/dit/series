@@ -1,16 +1,16 @@
-# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-fuse135, ABI 111)
+# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-fuse159, ABI 111)
 # is xororz/local-dream v3.0.0-alpha.4 with these patches applied in this order by
-# .github/workflows/dit-engine.yml (CI run 50314761689, hexagon_tag v0.7, NDK 29.0.14206865, skels "v69 v73 v75").
+# .github/workflows/dit-engine.yml (CI run 50417612041, hexagon_tag v0.7, NDK 29.0.14206865, skels "v69 v73 v75").
 # Pass them as the workflow's `patch` input:
 #
 #   gh workflow run dit-engine.yml -f local_dream_ref=v3.0.0-alpha.4 -f skels="v69 v73 v75" \
 #     -f patch="$(grep -v '^#' backend-patches/dit/series | tr '\n' ' ')"
 #
-# The skels in the APK (assets/ditlibs) are v69-v81 from that run; the v85 skel is the older one built with
-# hexagon_tag v0.8 (Hexagon SDK 6.7), without dit/115 or dit/118 up, so those ops are refused on v85.
+# The skels in the APK (assets/ditlibs) are v69-v81 from that run and v85 from CI 50419183376: this list + 033b-hexagon-v85-skel-only.ggml.patch
+# with hexagon_tag v0.8 (Hexagon SDK 6.7) and skels "v85". They move together: an older skel does not fit a newer engine.
 # tools/fetch_prebuilt_assets.sh still names v1.6.358's skels (before dit/115) until the next GitHub release.
 # Patches named spike-* are diagnostics and never shipped. Tests of 120 up: sim-mm-ex/ (dit-sim.yml).
-# The GPU engines are built from series-gpu, on branch dit-120-gpu, with -f opencl=true (without it they have no GPU in them).
+# The GPU engines are built from series-gpu, on branch dit-157-gpu, with -f opencl=true (without it they have no GPU in them).
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -133,3 +133,24 @@ backend-patches/dit/133-hexagon-q8-scale-f32.ggml.patch
 backend-patches/dit/134-hexagon-v69-int16-to-half.ggml.patch
 backend-patches/dit/135-hexagon-mul-mat-ex-gelu-exact.ggml.patch
 backend-patches/dit/135-anima-exact-gelu.sdcpp.patch
+backend-patches/dit/136-hexagon-mul-mat-ex-int8.ggml.patch
+backend-patches/dit/137-hexagon-mul-mat-ex-int8-lora.ggml.patch
+backend-patches/dit/138-hexagon-mul-mat-ex-int8-lora-kept.ggml.patch
+backend-patches/dit/139-hexagon-w8a8-mxfp4.ggml.patch
+backend-patches/dit/140-hexagon-w8a8-ex-to-tiles-fp16.ggml.patch
+backend-patches/dit/141-hexagon-fa-br-env.ggml.patch
+backend-patches/dit/142-hexagon-w8a8-ex-rows-vector.ggml.patch
+backend-patches/dit/143-hexagon-fa-chunk-cost.ggml.patch
+backend-patches/dit/144-hexagon-scatter-land.ggml.patch
+backend-patches/dit/145-hexagon-fa-keep-kv-layout.ggml.patch
+backend-patches/dit/146-hexagon-w8a8-ex-stack.ggml.patch
+backend-patches/dit/150-streamed-step-timing.sdcpp.patch
+backend-patches/dit/151-stream-evict-before-run.sdcpp.patch
+backend-patches/dit/152-hexagon-mmap-table-lock.ggml.patch
+backend-patches/dit/153-krea-text-once.sdcpp.patch
+backend-patches/dit/154-hexagon-mul-mat-ex-swiglu.ggml.patch
+backend-patches/dit/154-krea-ffn-fused.sdcpp.patch
+backend-patches/dit/155-krea-text-npu.sdcpp.patch
+backend-patches/dit/156-evict-unread-first.sdcpp.patch
+backend-patches/dit/159-decode-check-retry.sdcpp.patch
+backend-patches/dit/157-hexagon-guard-serial.ggml.patch

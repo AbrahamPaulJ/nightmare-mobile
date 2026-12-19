@@ -19,7 +19,19 @@ export -f one
 X=$((2 * N - $(grep -c "CASE == .*F8_E4M3" "$D/simtest.c") + F + 2 * Q))
 { for c in $(seq 1 "$N"); do echo "simtest v79 $c"; grep -q "CASE == $c).*F8_E4M3" "$D/simtest.c" || echo "simtest v75 $c"; done; for c in $(seq 1 "$F"); do echo "simfa v79 $c"; done
   for c in $(seq 1 "$Q"); do echo "simq v79 $c"; echo "simq v75 $c"; done
-  echo "simtest v79 2 control"; echo "simtest v79 6 control"; echo "simfa v79 1 control"; echo "simq v79 1 control"; } | xargs -P "$(nproc)" -L 1 bash -c 'one "$@"' _ | tee "$O/all.txt"
+  echo "simtest v79 2 control"; echo "simtest v79 6 control"; echo "simtest v79 33 control"; echo "simtest v79 35 control"; echo "simfa v79 1 control"; echo "simq v79 1 control"; } | xargs -P "$(nproc)" -L 1 bash -c 'one "$@"' _ | tee "$O/all.txt"
+# a worker thread has a 16 KB stack and the simulator one large one, so no test above sees an overflow: the frames are read instead
+B=$(for f in simtest-v79-37 simtest-v79-1 simfa-v79-1; do "$T/hexagon-llvm-objdump" -d --mcpu=hexagonv79 --mattr=+hvxv79,+hvx-length128b "$O/$f"; done | python3 -c '
+import re, sys
+f = ""; n = 0; bad = {}
+for l in sys.stdin:
+    m = re.match(r"[0-9a-f]+ <(.*)>:$", l)
+    if m: f = m[1]
+    m = re.search(r"allocframe\(.*?#(0x[0-9a-f]+)\)", l)
+    if m:
+        n += 1
+        if int(m[1], 16) > 12288 and f not in ("main", "run", "plain_int8"): bad[f] = int(m[1], 16)
+print("stack: %d frames read, over 12 KB: %s" % (n, bad or "none"))'); echo "$B"
 P=$(grep -v control "$O/all.txt" | grep -c ' ok$' || true); C=$(grep control "$O/all.txt" | grep -c ' WRONG$' || true)
-echo "simulator: $P of $X cases ok, $C of 4 controls caught"
-[ "$P" = $X ] && [ "$C" = 4 ]
+echo "simulator: $P of $X cases ok, $C of 6 controls caught"
+[ "$P" = $X ] && [ "$C" = 6 ] && [[ "$B" =~ ^stack:\ [1-9][0-9]*\ frames.*none$ ]]

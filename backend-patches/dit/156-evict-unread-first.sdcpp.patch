@@ -1,0 +1,32 @@
+diff --git a/src/model_manager.cpp b/src/model_manager.cpp
+index b5215da..f0dc7e6 100644
+--- a/src/model_manager.cpp
++++ b/src/model_manager.cpp
+@@ -1714,6 +1714,27 @@ bool ModelManager::ensure_compute_backend_capacity(
+         return fits();
+     };
+ 
++    // nightmare (dit/156): weights the running graph does not read go first. They were the last resort, so a model's parts that
++    // only the first step uses (Krea 2's text half) stayed and the blocks of every step were reloaded in their place.
++    if (!preferred_eviction_order.empty()) {
++        std::unordered_set<TensorState*> in_graph;
++        for (const auto& candidate_params : preferred_eviction_order) {
++            std::vector<TensorState*> states;
++            if (!resolve_required_tensor_states(candidate_params, states)) {
++                return false;
++            }
++            in_graph.insert(states.begin(), states.end());
++        }
++        for (const auto& state : tensor_states_) {
++            if (state != nullptr && in_graph.find(state.get()) == in_graph.end()) {
++                add_evictable_state(state.get());
++            }
++        }
++        if (!eviction_states.empty() && release_eviction_states()) {
++            return true;
++        }
++    }
++
+     for (const auto& candidate_params : preferred_eviction_order) {
+         std::vector<TensorState*> candidate_states;
+         if (!resolve_required_tensor_states(candidate_params, candidate_states)) {

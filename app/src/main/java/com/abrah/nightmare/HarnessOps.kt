@@ -1670,7 +1670,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val (id, what) = (arg ?: "").split(':', limit = 2).let { it[0].trim() to it.getOrNull(1)?.trim() }
         val spec = ModelCatalog.byId(id) ?: return say("run_on: --es arg <id>[:auto|npu|gpu|cpu]", bad = true)
         if (what != null) {
-            val on = RunOn.entries.firstOrNull { it.name.equals(what, ignoreCase = true) } ?: return say("run_on: auto|npu|gpu|cpu", bad = true)
+            val on = RunOn.entries.firstOrNull { it.name.equals(what, ignoreCase = true) } ?: return say("run_on: auto|npu|npu_int8|gpu|cpu", bad = true)
             DitRoute.set(ctx, spec.id, on)
             DitEngine.refresh(ctx)
             BackendProcess.stop()

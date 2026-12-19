@@ -1,0 +1,79 @@
+diff --git a/src/core/ggml_runner.cpp b/src/core/ggml_runner.cpp
+index 5bd93b3..1aaf7dc 100644
+--- a/src/core/ggml_runner.cpp
++++ b/src/core/ggml_runner.cpp
+@@ -867,6 +867,14 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+         }
+     };
+     std::optional<Tensor<float>> output = Tensor<float>();
++    // nightmare (dit/150): where a streamed compute spends its time, one line a step. `stall` is the NPU idle because
++    // the next segment's weights were still loading after this one finished; `weights` a load nothing overlapped.
++    enum { T_BIND, T_MEASURE, T_WEIGHTS, T_ALLOC, T_EXEC, T_STALL, T_CAPTURE, T_LOAD, T_N };
++    int64_t seg_us[T_N] = {};
++    int preloads        = 0;
++    const int64_t seg_t0 = ggml_time_us();
++    int64_t seg_tq       = seg_t0;
++    auto lap             = [&](int i) { const int64_t n = ggml_time_us(); seg_us[i] += n - seg_tq; seg_tq = n; };
+     for (size_t index = 0; index < plan.segments.size(); ++index) {
+         const auto& segment = plan.segments[index];
+         const bool last     = index + 1 == plan.segments.size();
+@@ -898,6 +906,7 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+             }
+         } segment_cleanup{*this, weights, bindings, segment_context};
+ 
++        lap(T_BIND);
+         auto measurement = segmented ? measure(segment_graph, segment.compute_buffer_size) : full_measurement;
+         if (!workspace_.prepare(measurement)) {
+             return fail_segment("workspace preparation");
+@@ -913,9 +922,11 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+             }
+             return weights.ensure_segment_capacity(index, requests);
+         };
++        lap(T_MEASURE);
+         if (!weights.segment_start(index, ensure_capacity)) {
+             return fail_segment("weight preparation");
+         }
++        lap(T_WEIGHTS);
+         // Preparing weights can execute LoRA graphs and reclaim an idle workspace.
+         if (!workspace_.measurement_matches(segment_graph, measurement)) {
+             measurement = measure(segment_graph, segment.compute_buffer_size);
+@@ -949,12 +960,24 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+         // thread while this one loads and pins the next segment's weights (repacking into shared memory is CPU
+         // work; the running segment's weights are protected from eviction).
+         bool executed = false;
++        lap(T_ALLOC);
+         if (!last && !prefetch_requests.empty() && weights.can_preload_next(index)) {
+-            std::thread worker([&] { executed = execute_segment(segment_graph, n_threads); });
++            int64_t exec_end = 0;
++            std::thread worker([&] {
++                executed = execute_segment(segment_graph, n_threads);
++                exec_end = ggml_time_us();
++            });
+             weights.preload_next(index, prefetch_requests.front());
++            const int64_t load_end = ggml_time_us();
+             worker.join();
++            ++preloads;
++            seg_us[T_LOAD] += load_end - seg_tq;
++            seg_us[T_EXEC] += exec_end - seg_tq;
++            seg_tq = exec_end;
++            lap(T_STALL);
+         } else {
+             executed = execute_segment(segment_graph, n_threads);
++            lap(T_EXEC);
+         }
+         if (!executed ||
+             !cache_.capture(segment_graph) ||
+@@ -976,6 +999,13 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+         }
+         // Final outputs and their callbacks may still be views of consumed cuts.
+         cut_cache_.prune(segment.future_cut_names);
++        lap(T_CAPTURE);
++    }
++    if (segmented) {
++        LOG_INFO("%s streamed step %.2fs: exec %.2f, stall %.2f, weights %.2f, capture %.2f, alloc %.2f, measure %.2f, bind %.2f; %d loads overlapped, %.2fs",
++                 get_desc().c_str(), (ggml_time_us() - seg_t0) / 1e6, seg_us[T_EXEC] / 1e6, seg_us[T_STALL] / 1e6,
++                 seg_us[T_WEIGHTS] / 1e6, seg_us[T_CAPTURE] / 1e6, seg_us[T_ALLOC] / 1e6, seg_us[T_MEASURE] / 1e6,
++                 seg_us[T_BIND] / 1e6, preloads, seg_us[T_LOAD] / 1e6);
+     }
+     if (segments_changed || peak_compute_bytes != logged_compute_bytes_) {
+         for (const auto& entry : peak_compute_bytes) {

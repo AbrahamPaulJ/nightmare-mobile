@@ -1,0 +1,170 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 7389f88..ffb38b9 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -557,8 +557,26 @@ struct ggml_backend_hexagon_buffer_type_context {
+     std::string                           name;
+ };
+ 
++// nightmare (dit/157): every shared buffer carries a serial in its guard page, and the DSP says which one it read through its own
++// mapping: a mapping left over from an earlier buffer with the same fd shows itself. GGML_HEXAGON_GUARD_TEST=<n> asks for a
++// wrong serial at every n-th check, to see the check fire. With it a line every 100 checks says how
++// much was checked; without it only a wrong mapping or a failed unmap says anything.
++struct nm_guard_stats {
++    std::atomic<uint32_t> serial{0};
++    std::atomic<uint64_t> checked{0}, bad{0}, faked{0}, unmap_err{0};
++    void report() {
++        if (bad.load() || unmap_err.load()) {
++            GGML_LOG_WARN("ggml-hex: guard check: %llu buffers checked, %llu wrong (%llu faked), %llu unmap errors, %u buffers made\n",
++                          (unsigned long long) checked.load(), (unsigned long long) bad.load(), (unsigned long long) faked.load(),
++                          (unsigned long long) unmap_err.load(), serial.load());
++        }
++    }
++};
++static nm_guard_stats nm_guard;
++
+ struct ggml_hexagon_rpcmem_block {
+     uint8_t * base = nullptr;
++    uint32_t  serial = 0;
+     int       fd   = -1;
+     size_t    size = 0;
+ 
+@@ -575,6 +593,11 @@ struct ggml_hexagon_rpcmem_block {
+             throw std::runtime_error("ggml-hex: rpcmem_to_fd failed");
+         }
+         this->size = size;
++        serial     = ++nm_guard.serial;
++        if (size >= HTP_GUARD_BYTES) {
++            const uint32_t g[2] = { HTP_GUARD_MAGIC, serial };
++            memcpy(base + size - HTP_GUARD_BYTES, g, sizeof(g));
++        }
+     }
+ 
+     ~ggml_hexagon_rpcmem_block() {
+@@ -618,11 +641,17 @@ struct ggml_hexagon_shared_buffer {
+ 
+         if (!this->pinned && mem) {
+             // HTP might still hold a reference, tell it drop it
+-            htp_iface_munmap(sess->handle, fd());
++            if (const int err = htp_iface_munmap(sess->handle, fd())) {
++                nm_guard.unmap_err++;
++                GGML_LOG_ERROR("ggml-hex: guard: the DSP's unmap failed: 0x%08x, fd %d size %zu serial %u\n", (unsigned) err, fd(), size(), mem->serial);
++            }
+         }
+ 
+         if (mem) {
+-            fastrpc_munmap(sess->domain_id, fd(), (void *) base(), size());
++            if (const int err = fastrpc_munmap(sess->domain_id, fd(), (void *) base(), size())) {
++                nm_guard.unmap_err++;
++                GGML_LOG_ERROR("ggml-hex: guard: fastrpc_munmap failed: 0x%08x, fd %d size %zu serial %u\n", (unsigned) err, fd(), size(), mem->serial);
++            }
+         }
+ 
+         HEX_VERBOSE("ggml-hex: %s unmapped buffer: base %p size %zu fd %d\n", sess->c_name(),
+@@ -2176,6 +2205,7 @@ struct ggml_hexagon_opbatch {
+         b.base = (uint64_t) sbuf->base();
+         b.fd   = sbuf->fd();
+         b.size = sbuf->size();
++        b.flags = sbuf->mem ? sbuf->mem->serial : 0;
+ 
+         b_vmem += b.size;
+ 
+@@ -3189,6 +3219,7 @@ struct ggml_hexagon_opqueue {
+     using opvec = std::vector<htp_opnode>;
+ 
+     std::vector<opvec>          op_cache;       // per batch op cache
++    std::vector<std::vector<htp_buf_desc>> buf_cache;  // dit/157: and the buffers as sent
+     std::vector<uint64_t>       start_usec;     // per batch start time
+ 
+     ggml_hexagon_opqueue(ggml_hexagon_session *sess, size_t batch_size, size_t depth) : depth(depth) {
+@@ -3210,6 +3241,7 @@ struct ggml_hexagon_opqueue {
+         shm_buf = new ggml_hexagon_shared_buffer(sess, shm_blk_size * depth, true /* pinned */);
+ 
+         op_cache.resize(depth);
++        buf_cache.resize(depth);
+         start_usec.resize(depth, 0);
+ 
+         if (opt_verbose) {
+@@ -3272,6 +3304,7 @@ struct ggml_hexagon_opqueue {
+         uint8_t * o_ptr = m_ptr;
+ 
+         memcpy(b_ptr, (void *) op_batch->h_bufs.data(), b_size);
++        buf_cache[slot].assign(op_batch->h_bufs.begin(), op_batch->h_bufs.begin() + req.n_bufs);  // dit/157
+         memcpy(t_ptr, (void *) op_batch->h_tens.data(), t_size);
+         memcpy(o_ptr, (void *) op_batch->h_ops.data(),  o_size);
+ 
+@@ -3321,6 +3354,31 @@ struct ggml_hexagon_opqueue {
+         uint8_t * m_ptr = (uint8_t*) dbuf.ptr;
+         uint8_t * p_ptr = m_ptr + (b_size + t_size + o_size);
+ 
++        if (rsp.status == HTP_STATUS_OK) {  // dit/157: else the buffers may not have been read (this list has no dit/105 to name those)
++            static const uint64_t fake = [] { const char * e = getenv("GGML_HEXAGON_GUARD_TEST"); return e ? (uint64_t) strtoull(e, nullptr, 10) : 0; }();
++            const htp_buf_desc * seen = (const htp_buf_desc *) m_ptr;
++            const auto & sent = buf_cache[slot];
++            for (uint32_t i = 0; i < rsp.n_bufs && i < sent.size(); i++) {
++                const uint64_t n = ++nm_guard.checked;
++                const bool faked = fake && n % fake == 0;
++                if (fake && n % 100 == 0) { nm_guard.report(); }
++                const uint32_t want = sent[i].flags + (faked ? 1 : 0);
++                if (seen[i].flags != want) {
++                    nm_guard.bad++;
++                    nm_guard.faked += faked;
++                    GGML_LOG_ERROR("ggml-hex: guard: WRONG MAPPING%s: batch %llu buffer %u fd %u size %llu serial %u, the DSP read %u%s\n",
++                                   faked ? " (faked)" : "", (unsigned long long) rsp.seq, i, sent[i].fd, (unsigned long long) sent[i].size, want, seen[i].flags,
++                                   seen[i].flags == HTP_GUARD_NO_MAGIC ? " (no guard there)" : seen[i].flags == HTP_GUARD_WRONG_SIZE ? " (another size)" : "");
++                }
++            }
++            static std::atomic<uint32_t> unmap_seen{0};
++            if (rsp.n_unmap_err > unmap_seen.load()) {
++                nm_guard.unmap_err += rsp.n_unmap_err - unmap_seen.load();
++                unmap_seen = rsp.n_unmap_err;
++                GGML_LOG_ERROR("ggml-hex: guard: %u HAP_munmap failures on the DSP so far, the last 0x%08x\n", rsp.n_unmap_err, rsp.last_unmap_err);
++            }
++        }
++
+         if (rsp.n_ops > 0) {
+             auto & ops = op_cache[slot];
+             GGML_ASSERT(rsp.n_ops <= ops.size());
+@@ -4076,6 +4134,7 @@ void ggml_hexagon_session::release() noexcept(true) {
+     while (!this->cloned_buffers.empty()) {
+         release_buffer(this->cloned_buffers.begin()->second.get());
+     }
++    nm_guard.report();  // dit/157
+ 
+     if (opt_etm) {
+         err = htp_iface_etm(this->handle, 0);
+diff --git a/src/ggml-hexagon/htp/htp-ops.h b/src/ggml-hexagon/htp/htp-ops.h
+index 14b8c22..8bdec60 100644
+--- a/src/ggml-hexagon/htp/htp-ops.h
++++ b/src/ggml-hexagon/htp/htp-ops.h
+@@ -159,7 +159,7 @@ struct htp_tensor {
+ struct htp_buf_desc {
+     uint64_t base;     // base address
+     uint64_t size;     // total size
+-    uint32_t flags;    // buffer flags (unused)
++    uint32_t flags;    // nightmare (dit/157): the buffer's serial, as in its guard page; the DSP writes back the one it read
+     uint32_t fd;       // file descriptor
+ };
+ 
+@@ -241,6 +241,12 @@ struct htp_opbatch_req {
+     // struct htp_op_desc   ops[];     -- dspqueue buf 0
+ };
+ 
++// dit/157: the first words of every shared buffer's last 4 KB page (its guard page), written at allocation
++#define HTP_GUARD_MAGIC 0x4e4d4744u
++#define HTP_GUARD_BYTES 4096u
++#define HTP_GUARD_NO_MAGIC 0u           // what the DSP reports when the page holds something else
++#define HTP_GUARD_WRONG_SIZE 0xffffffffu  // or when its mapping has another size
++
+ struct htp_opbatch_rsp {
+     uint64_t seq;            // Sequence number
+     uint64_t cycles_start;   // Start cycle counter
+@@ -251,6 +257,8 @@ struct htp_opbatch_rsp {
+     uint32_t n_ops;          // Number of op profile descriptors
+     uint32_t usecs;          // Number of usec
+     uint32_t n_traces[HTP_MAX_NTHREADS + 1];
++    uint32_t n_unmap_err;    // dit/157: failed HAP_munmaps so far
++    uint32_t last_unmap_err; // and the last one's code
+     // struct htp_prof_desc profs[];  -- dspqueue buf 0
+ };
+ 

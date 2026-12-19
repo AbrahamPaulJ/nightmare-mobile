@@ -1,0 +1,91 @@
+diff --git a/src/ggml-hexagon/htp/flash-attn-ops.c b/src/ggml-hexagon/htp/flash-attn-ops.c
+index 8fd6eab..f289004 100644
+--- a/src/ggml-hexagon/htp/flash-attn-ops.c
++++ b/src/ggml-hexagon/htp/flash-attn-ops.c
+@@ -1646,6 +1646,7 @@ static inline void fa_softmax_impl(
+             Q6_vscatter_QRMVhV(q_32_mask, (size_t) out_base, HMX_FP16_TILE_SIZE - 1, v_offsets, v_content);
+         }
+     }
++    nm_scatter_land(factx->vtcm_d_tiles[args->buf_idx]);  // dit/144: the O update reads the diagonals
+     htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_FA_SFM, (uint16_t) (args->q_start * G + vec_start * 64));
+ }
+ 
+@@ -1709,6 +1710,7 @@ static __attribute__((noinline)) void fa_build_d_diag_inv_l(struct hmx_fa_contex
+         __fp16 * out_base = factx->vtcm_d_inv_l + i * HMX_FP16_TILE_N_ELMS;
+         Q6_vscatter_QRMVhV(q_32_mask, (size_t) out_base, HMX_FP16_TILE_SIZE - 1, v_offsets, v_content);
+     }
++    nm_scatter_land(factx->vtcm_d_inv_l);  // dit/144
+ }
+ 
+ static void fa_phase_softmax_and_build_d(struct hmx_fa_context * factx,
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+index 66573bf..133e5e9 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -118,12 +118,12 @@ static void mm_ex_tiles_worker(unsigned int n, unsigned int i, void * data) {
+                 Q6_vscatter_QRMVwV(q64, (size_t) tile, HTP_MM_HMX_TILE_SIZE - 1, v_off, v);
+             }
+         }
++        const __fp16 * made = st->dst + ((size_t) ct * st->k_stride + kt0) * HTP_MM_HMX_TILE_N_ELMS;
++        if (kt0 < kt1) {
++            nm_scatter_land(made);  // before the HMX, or the copy below, reads them
++        }
+         if (st->cache) {
+-            const __fp16 * made = st->dst + ((size_t) ct * st->k_stride + kt0) * HTP_MM_HMX_TILE_N_ELMS;
+             HVX_Vector *   keep = (HVX_Vector *) (st->cache + ((size_t) ct * st->n_k_tiles + kt0) * HTP_MM_HMX_TILE_N_ELMS);
+-            // the scatters above land before the load that follows the release returns
+-            asm volatile("vmem(%0+#0):scatter_release\n" : : "r"(made) : "memory");
+-            (void) *(const volatile HVX_Vector *) made;
+             for (uint32_t v = 0; v < (kt1 - kt0) * 16; ++v) {
+                 keep[v] = ((const HVX_Vector *) made)[v];
+             }
+diff --git a/src/ggml-hexagon/htp/hmx-mm-kernels-tiled.h b/src/ggml-hexagon/htp/hmx-mm-kernels-tiled.h
+index 27c7d8d..0ce6b7f 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-kernels-tiled.h
++++ b/src/ggml-hexagon/htp/hmx-mm-kernels-tiled.h
+@@ -547,6 +547,9 @@ void convert_f16_weight_to_fp16_tiles_task(
+         }
+         ++t; ++kt;
+     }
++    if (start_tile < end_tile) {
++        nm_scatter_land(state->dst + start_tile * HTP_MM_HMX_TILE_N_ELMS);
++    }
+ }
+ 
+ static __attribute__((noinline))
+@@ -594,6 +597,9 @@ void quantize_f32_weight_to_fp16_tiles_task(
+         }
+         ++t; ++kt;
+     }
++    if (start_tile < end_tile) {
++        nm_scatter_land(state->dst + start_tile * HTP_MM_HMX_TILE_N_ELMS);
++    }
+ }
+ 
+ // --- End tiled dequantizers ---
+diff --git a/src/ggml-hexagon/htp/hmx-utils.h b/src/ggml-hexagon/htp/hmx-utils.h
+index f1bdd6f..543c9b4 100644
+--- a/src/ggml-hexagon/htp/hmx-utils.h
++++ b/src/ggml-hexagon/htp/hmx-utils.h
+@@ -35,6 +35,13 @@ static const int32_t hmx_transpose_scatter_offsets[32] __attribute__((aligned(VL
+     22 * 128, 23 * 128, 24 * 128, 25 * 128, 26 * 128, 27 * 128, 28 * 128, 29 * 128, 30 * 128, 31 * 128,
+ };
+ 
++// nightmare (dit/144): a vscatter is finished in the background, and the HMX does not wait for it: a tile read too early still holds
++// what was there before. This returns when every scatter of this thread has landed; `at` is any vector of the tiles it wrote.
++static inline void nm_scatter_land(const void * at) {
++    asm volatile("vmem(%0+#0):scatter_release\n" : : "r"(at) : "memory");
++    (void) *(const volatile HVX_Vector *) at;
++}
++
+ // Scatter row-major FP16 data (in VTCM scratch) into transposed [K][N] tiles.
+ // vtcm_src: [n_cols][src_stride] row-major fp16 (only first k elements per row are used)
+ // vtcm_dst: [n_col_tiles][n_k_tiles][HMX_FP16_TILE_N_ELMS] tile-major interleaved fp16
+@@ -140,6 +147,7 @@ static inline void hmx_interleave_rows_to_tiles(__fp16 * restrict vtcm_dst,
+             }
+         }
+     }
++    nm_scatter_land(vtcm_dst + (size_t) (start_row / HMX_FP16_TILE_N_ROWS) * n_k_tiles * HMX_FP16_TILE_N_ELMS);
+ }
+ 
+ // Interleave row-major FP16 data into column-major tile format.

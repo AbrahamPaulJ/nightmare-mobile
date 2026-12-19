@@ -1,8 +1,9 @@
-# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; CI runs 50314768350 and 50314775655). As series, with ggml's OpenCL backend:
-#   gh workflow run dit-engine.yml --ref dit-120-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
+# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; CI runs 50419294950 and 50419299564). As series, with ggml's OpenCL backend:
+#   gh workflow run dit-engine.yml --ref dit-157-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
 # and for the v82 one also -f cmake_args="-DCMAKE_C_FLAGS=-march=armv8.2-a+fp16+dotprod -DCMAKE_CXX_FLAGS=-march=armv8.2-a+fp16+dotprod".
 # It has its own 067, 080, 081, 085 and no 098, 100-102, 104-108. 115 and two of 119 are -gpu copies: the same change, other context;
-# so is 110, under its own name on that branch only.
+# so is 110, under its own name on that branch only. These engines load the APK's skels, so every ggml-hexagon HOST change goes in here
+# too: 157 as -host (its DSP half is in the skels), 159 as -gpu (no dit/100 beside it), 152 not (DSP only). 150, 151, 153, 154's sd.cpp half, 155 and 156 (streaming, Krea 2) are the NPU engine's alone.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -120,3 +121,17 @@ backend-patches/dit/133-hexagon-q8-scale-f32.ggml.patch
 backend-patches/dit/134-hexagon-v69-int16-to-half.ggml.patch
 backend-patches/dit/135-hexagon-mul-mat-ex-gelu-exact.ggml.patch
 backend-patches/dit/135-anima-exact-gelu.sdcpp.patch
+backend-patches/dit/136-hexagon-mul-mat-ex-int8.ggml.patch
+backend-patches/dit/137-hexagon-mul-mat-ex-int8-lora.ggml.patch
+backend-patches/dit/138-hexagon-mul-mat-ex-int8-lora-kept.ggml.patch
+backend-patches/dit/139-hexagon-w8a8-mxfp4.ggml.patch
+backend-patches/dit/140-hexagon-w8a8-ex-to-tiles-fp16.ggml.patch
+backend-patches/dit/141-hexagon-fa-br-env.ggml.patch
+backend-patches/dit/142-hexagon-w8a8-ex-rows-vector.ggml.patch
+backend-patches/dit/143-hexagon-fa-chunk-cost.ggml.patch
+backend-patches/dit/144-hexagon-scatter-land.ggml.patch
+backend-patches/dit/145-hexagon-fa-keep-kv-layout.ggml.patch
+backend-patches/dit/146-hexagon-w8a8-ex-stack.ggml.patch
+backend-patches/dit/154-hexagon-mul-mat-ex-swiglu.ggml.patch
+backend-patches/dit/157-hexagon-guard-serial-host.ggml.patch
+backend-patches/dit/159-decode-check-retry-gpu.sdcpp.patch

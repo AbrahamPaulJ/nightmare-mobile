@@ -1601,6 +1601,9 @@
     <string name="run_on_recommended">（推荐）</string>
     <string name="run_on_auto_detail">由应用决定。在这台手机上：%1$s。</string>
     <string name="run_on_npu_detail">骁龙 NPU。</string>
+    <string name="run_on_int8">NPU，更快（INT8）</string>
+    <string name="run_on_int8_detail">速度更快，同一种子的画面会略有变化。</string>
+    <string name="run_on_int8_chip">INT8 模式需要 8 Gen 3、8 Elite 或 8 Elite Gen 5。</string>
     <string name="run_on_gpu_detail">Adreno GPU。如果手机上还没有 GPU 引擎，会先下载。</string>
     <string name="run_on_cpu_detail">全部在 CPU 上运行：较慢，但任何手机都能运行。</string>
     <string name="run_on_no_opencl">这台手机没有 GPU 运行所需的 OpenCL 驱动。</string>

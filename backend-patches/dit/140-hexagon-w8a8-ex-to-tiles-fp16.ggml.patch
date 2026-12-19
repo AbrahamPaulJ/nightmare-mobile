@@ -1,0 +1,181 @@
+diff --git a/src/ggml-hexagon/htp/matmul-w8a8.c b/src/ggml-hexagon/htp/matmul-w8a8.c
+index cef21ec..90e96ed 100644
+--- a/src/ggml-hexagon/htp/matmul-w8a8.c
++++ b/src/ggml-hexagon/htp/matmul-w8a8.c
+@@ -538,6 +538,97 @@ void nm_w8a8_ex_hmx(uint8_t * out, const uint8_t * act, const uint8_t * wt, cons
+                            (k + HTP_MM_W8A8_KGROUP - 1) / HTP_MM_W8A8_KGROUP);
+ }
+ 
++// dit/140: the same conversion in fp16. y = sum over K groups of v x da x dw: v the planes' 16-bit integer, da the row's activation scale,
++// dw the column's weight scale. da is taken as 2^e x m with the row's largest m in [2^-7, 2^-6), dw as 2^f x w with the chunk's largest
++// w in [1, 2), so v x m x w stays between fp16's ends and the row's 2^(e + f) comes last. Four times fewer vector steps than
++// f32, whose 162 cycles for 128 values were what the HMX waited for.
++#define NM_W8A8_DW_MAX 64  // column tiles x groups a chunk (ours have 8 to 18); a wider one takes the f32 way
++typedef struct {
++    float      f_mul;                // 2^f
++    HVX_Vector w[NM_W8A8_DW_MAX];    // [column tiles][groups] fp16, the 32 columns twice
++} nm_w8a8_dw_t;
++
++static inline float nm_pow2_floor(float v) {  // 2^floor(log2 v) for a normal positive v
++    union { float f; uint32_t u; } x = { v };
++    x.u &= 0x7f800000u;
++    return x.f;
++}
++
++static bool nm_w8a8_dw_init(nm_w8a8_dw_t * d, const float * w_scales, uint32_t n_col_tiles, uint32_t n_groups) {
++    const uint32_t n = n_col_tiles * n_groups;
++    if (n > NM_W8A8_DW_MAX) {
++        return false;
++    }
++    float m[32] __attribute__((aligned(128)));
++    HVX_Vector vmax = Q6_V_vzero();
++    for (uint32_t i = 0; i < n; ++i) {
++        vmax = Q6_Vw_vmax_VwVw(vmax, hvx_vmem(w_scales + (size_t) i * 32));  // scales are >= 0: f32s order as integers
++    }
++    *(HVX_Vector *) m = vmax;
++    float mx = 0.0f;
++    for (int i = 0; i < 32; ++i) {
++        mx = m[i] > mx ? m[i] : mx;
++    }
++    if (!(mx > 1e-30f && mx < 1e30f)) {
++        return false;
++    }
++    d->f_mul = nm_pow2_floor(mx);
++    const HVX_Vector inv = hvx_vec_splat_f32(1.0f / d->f_mul);
++    for (uint32_t i = 0; i < n; ++i) {
++        const HVX_Vector v = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(hvx_vmem(w_scales + (size_t) i * 32), inv));
++        d->w[i] = hvx_vec_f32_to_f16(v, v);
++    }
++    return true;
++}
++
++// Four rows of every column tile. A function of its own: inlined, its qf16 sums are spilled and hexagon-clang 19 crashes on that.
++static __attribute__((noinline)) void nm_w8a8_quad_hf(const uint8_t * restrict planes, size_t group, uint32_t n_groups,
++                                                      uint32_t n_col_tiles, const HVX_Vector * restrict w,
++                                                      const HVX_Vector * restrict m01, const HVX_Vector * restrict m23,
++                                                      HVX_Vector f01, HVX_Vector f23, HVX_Vector * restrict out, bool add) {
++    const HVX_Vector sign_80 = Q6_Vb_vsplat_R(0x80);
++    for (uint32_t c = 0; c < n_col_tiles; ++c) {
++        const uint8_t * tp  = planes + (size_t) c * 2 * HTP_MM_HMX_TILE_SIZE;
++        HVX_Vector      a01 = Q6_V_vzero(), a23 = Q6_V_vzero();
++        for (uint32_t g = 0; g < n_groups; ++g, tp += group, ++w) {
++            const HVX_VectorPair v16 = Q6_W_vshuff_VVR(Q6_V_vxor_VV(*(const HVX_Vector *) tp, sign_80), *(const HVX_Vector *) (tp + HTP_MM_HMX_TILE_SIZE), -1);
++            const HVX_Vector p01 = Q6_Vqf16_vmpy_Vqf16Vhf(Q6_Vqf16_vmpy_VhfVhf(Q6_Vhf_equals_Vh(Q6_V_lo_W(v16)), m01[g]), *w);
++            const HVX_Vector p23 = Q6_Vqf16_vmpy_Vqf16Vhf(Q6_Vqf16_vmpy_VhfVhf(Q6_Vhf_equals_Vh(Q6_V_hi_W(v16)), m23[g]), *w);
++            a01 = g ? Q6_Vqf16_vadd_Vqf16Vqf16(a01, p01) : p01;
++            a23 = g ? Q6_Vqf16_vadd_Vqf16Vqf16(a23, p23) : p23;
++        }
++        // two rows side by side -> interleaved, as the tile has them
++        const HVX_Vector y01 = Q6_Vh_vshuff_Vh(Q6_Vhf_equals_Vqf16(Q6_Vqf16_vmpy_Vqf16Vhf(a01, f01)));
++        const HVX_Vector y23 = Q6_Vh_vshuff_Vh(Q6_Vhf_equals_Vqf16(Q6_Vqf16_vmpy_Vqf16Vhf(a23, f23)));
++        out[0] = add ? Q6_Vhf_equals_Vqf16(Q6_Vqf16_vadd_VhfVhf(y01, out[0])) : y01;
++        out[1] = add ? Q6_Vhf_equals_Vqf16(Q6_Vqf16_vadd_VhfVhf(y23, out[1])) : y23;
++        out += HTP_MM_HMX_TILE_SIZE / sizeof(HVX_Vector);
++    }
++}
++
++// The same four rows in f32: for scales whose product has no normal fp16. Also apart, so that its qf32 factor lives in it alone.
++static __attribute__((noinline)) void nm_w8a8_quad_sf(const uint8_t * planes, size_t group, uint32_t n_groups, uint32_t n_col_tiles,
++                                                      const uint32_t * da, const struct nm_w8a8_tiles_job * st, HVX_Vector * out) {
++    const HVX_Vector sign_80 = Q6_Vb_vsplat_R(0x80);
++    const HVX_Vector one     = hvx_vec_splat_f16(1.0);
++    const HVX_Vector xs      = hvx_vec_splat_f32(st->x_scale);
++    for (uint32_t c = 0; c < n_col_tiles; ++c) {
++        HVX_Vector v[4];
++        w8a8_sm_eval_tile_quad_ng_none(planes, st->w_scales, group, n_groups, da, sign_80, NULL, (size_t) c * 32, 0,
++                                       4, 0, true, &v[0], &v[1], &v[2], &v[3]);
++        for (uint32_t p = 0; p < 2; ++p) {
++            HVX_Vector a = Q6_Vqf32_vmpy_VsfVsf(v[2 * p], xs), b = Q6_Vqf32_vmpy_VsfVsf(v[2 * p + 1], xs);
++            if (st->add) {
++                const HVX_VectorPair l = Q6_Wqf32_vmpy_VhfVhf(out[p], one);
++                a = Q6_Vqf32_vadd_Vqf32Vqf32(a, Q6_V_lo_W(l));
++                b = Q6_Vqf32_vadd_Vqf32Vqf32(b, Q6_V_hi_W(l));
++            }
++            out[p] = Q6_Vhf_equals_Wqf32(Q6_W_vcombine_VV(b, a));
++        }
++        out += HTP_MM_HMX_TILE_SIZE / sizeof(HVX_Vector);
++    }
++}
++
+ // The product's two 8-bit planes -> fp16 tiles, scaled by x_scale, on top of the LoRAs' product when it is there already. A row
+ // of the fp16 tile holds the output rows 2v and 2v + 1 interleaved, which is how a narrowing of the pair (2v, 2v + 1) packs them.
+ void nm_w8a8_ex_to_tiles(unsigned int n, unsigned int i, const struct nm_w8a8_tiles_job * st) {
+@@ -548,12 +639,11 @@ void nm_w8a8_ex_to_tiles(unsigned int n, unsigned int i, const struct nm_w8a8_ti
+     const size_t   group       = (size_t) (mc_pad / 64) * n_col_tiles * 2 * HTP_MM_HMX_TILE_SIZE;
+     const uint32_t n_quads     = hmx_ceil_div(st->n_rows, 4);
+     const uint32_t first       = (uint32_t) ((uint64_t) n_quads * i / n), last = (uint32_t) ((uint64_t) n_quads * (i + 1) / n);
+-    const HVX_Vector sign_80   = Q6_Vb_vsplat_R(0x80);
+-    const HVX_Vector one       = hvx_vec_splat_f16(1.0);
+-    const HVX_Vector xs        = hvx_vec_f32_to_qf32(hvx_vec_splat_f32(st->x_scale));
+-    const bool       scaled    = st->x_scale != 1.0f;
+     uint32_t         da_mem[16][32] __attribute__((aligned(128)));
+     uint32_t         da_block = UINT32_MAX;
++    nm_w8a8_dw_t     dw;  // 8 KB of stack
++    const bool       hf = nm_w8a8_dw_init(&dw, st->w_scales, n_col_tiles, n_groups);
++    const HVX_VectorPred q64 = Q6_Q_vsetq_R(64);
+ 
+     htp_trace_event_start(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
+     for (uint32_t q = first; q < last; ++q) {
+@@ -566,25 +656,47 @@ void nm_w8a8_ex_to_tiles(unsigned int n, unsigned int i, const struct nm_w8a8_ti
+         }
+         const uint8_t * planes = st->planes + (size_t) (r / 64) * n_col_tiles * 2 * HTP_MM_HMX_TILE_SIZE + (size_t) ((r % 64) / 4) * 128;
+         __fp16 *        tiles  = st->tiles + (size_t) (r / 32) * st->tile_stride * HTP_MM_HMX_TILE_N_ELMS;
+-        for (uint32_t c = 0; c < n_col_tiles; ++c) {
+-            HVX_Vector v[4];
+-            w8a8_sm_eval_tile_quad_ng_none(planes, st->w_scales, group, n_groups, &da_mem[0][r % 32], sign_80, NULL, (size_t) c * 32, 0,
+-                                           4, 0, true, &v[0], &v[1], &v[2], &v[3]);
+-            HVX_Vector * out = (HVX_Vector *) (tiles + (size_t) c * HTP_MM_HMX_TILE_N_ELMS) + (r % 32) / 2;
+-            for (uint32_t p = 0; p < 2; ++p) {
+-                HVX_Vector a = hvx_vec_f32_to_qf32(v[2 * p]), b = hvx_vec_f32_to_qf32(v[2 * p + 1]);
+-                if (scaled) {
+-                    a = Q6_Vqf32_vmpy_Vqf32Vqf32(a, xs);
+-                    b = Q6_Vqf32_vmpy_Vqf32Vqf32(b, xs);
++        // dit/140: this quad's rows in fp16, when their factor is a normal fp16
++        bool       fast = hf;
++        HVX_Vector m01[16], m23[16], f01 = Q6_V_vzero(), f23 = Q6_V_vzero();
++        if (fast) {
++            __fp16 mr[4][16], fr[4];
++            for (uint32_t k = 0; k < 4; ++k) {
++                float mx = 0.0f;
++                for (uint32_t g = 0; g < n_groups; ++g) {
++                    const float a = ((const float *) da_mem[g])[r % 32 + k];
++                    mx = a > mx ? a : mx;
++                }
++                if (!(mx > 1e-30f && mx < 1e30f)) {  // a row of zeros, or padding
++                    fr[k] = 0.0f;
++                    for (uint32_t g = 0; g < n_groups; ++g) {
++                        mr[k][g] = 0.0f;
++                    }
++                    fast = fast && mx == 0.0f;
++                    continue;
+                 }
+-                if (st->add) {
+-                    const HVX_VectorPair l = Q6_Wqf32_vmpy_VhfVhf(out[p], one);
+-                    a = Q6_Vqf32_vadd_Vqf32Vqf32(a, Q6_V_lo_W(l));
+-                    b = Q6_Vqf32_vadd_Vqf32Vqf32(b, Q6_V_hi_W(l));
++                const float e = nm_pow2_floor(mx) * 128.0f, factor = e * dw.f_mul * st->x_scale;
++                fast  = fast && factor >= 6.2e-5f && factor < 32768.0f;
++                fr[k] = (__fp16) factor;
++                for (uint32_t g = 0; g < n_groups; ++g) {
++                    mr[k][g] = (__fp16) (((const float *) da_mem[g])[r % 32 + k] / e);
+                 }
+-                out[p] = Q6_Vhf_equals_Wqf32(Q6_W_vcombine_VV(b, a));
+             }
++            #define NM_ROWS(a, b) Q6_V_vmux_QVV(q64, hvx_vec_splat_f16(a), hvx_vec_splat_f16(b))
++            for (uint32_t g = 0; fast && g < n_groups; ++g) {
++                m01[g] = NM_ROWS(mr[0][g], mr[1][g]);
++                m23[g] = NM_ROWS(mr[2][g], mr[3][g]);
++            }
++            f01 = NM_ROWS(fr[0], fr[1]);
++            f23 = NM_ROWS(fr[2], fr[3]);
++            #undef NM_ROWS
++        }
++        if (fast) {
++            nm_w8a8_quad_hf(planes, group, n_groups, n_col_tiles, dw.w, m01, m23, f01, f23,
++                            (HVX_Vector *) tiles + (r % 32) / 2, st->add);
++            continue;
+         }
++        nm_w8a8_quad_sf(planes, group, n_groups, n_col_tiles, &da_mem[0][r % 32], st, (HVX_Vector *) tiles + (r % 32) / 2);
+     }
+     htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
+ }

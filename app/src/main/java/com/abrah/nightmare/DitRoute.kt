@@ -3,7 +3,7 @@ package com.abrah.nightmare
 import android.content.Context
 
 /** ⭐ A DiT model's **Run on** choice ([DitRoute]): Auto is the app's own decision. */
-enum class RunOn { AUTO, NPU, GPU, CPU }
+enum class RunOn { AUTO, NPU, NPU_INT8, GPU, CPU }
 
 /**
  * ⭐⭐ Where a DiT model renders, decided in ONE place: the launch ([BackendProcess]), the build it installs
@@ -59,6 +59,27 @@ object DitRoute {
     @Volatile
     internal var trialFamilies: Set<Family> = emptySet()
 
+    /**
+     * ⭐ The families whose INT8 pictures the user approved by eye, side by side with fp16 (`docs/KROMA.md` §8). INT8 makes a
+     * step faster (engine `dit/136`, `dit/137`) and changes the picture a little at the same seed, so it is a choice, never
+     * Auto's. ⚠ A family joins only with that approval and a measured gain. The user's yes, 2026-12-19: whole renders at 1024² on
+     * a hot S25 (45 °C), fp16 / INT8: MOSS 8 steps 89 / 56 s, Anima Turbo 10 steps 43 / 38 s; Krea 2 8 steps, sampling alone,
+     * 282 / 163 s. FLUX.2 Klein gains nothing yet (27 / 30 s).
+     */
+    val INT8_FAMILIES: Set<Family> = setOf(Family.MOSS, Family.KREA2, Family.ANIMA_DIT)
+
+    /** ⚠ A test's families in place of [INT8_FAMILIES]. */
+    @androidx.annotation.VisibleForTesting
+    internal var int8ForTest: Set<Family>? = null
+
+    /** ⭐ The Run on rows a model shows: [RunOn.NPU_INT8] only where it is approved. */
+    fun rows(spec: ModelSpec): List<RunOn> =
+        RunOn.entries.filter { it != RunOn.NPU_INT8 || spec.family in (int8ForTest ?: INT8_FAMILIES) }
+
+    /** ⭐ An INT8 pick in force: the launch sets `GGML_HEXAGON_W8A8` ([BackendProcess.hmxEnv]). */
+    fun int8(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
+        spec != null && effective(spec, caps) == RunOn.NPU_INT8
+
     fun gpuFamily(f: Family): Boolean = f in GPU_FAMILIES || f in trialFamilies
 
     /**
@@ -70,7 +91,7 @@ object DitRoute {
         else (spec.files + spec.builds.flatMap { it.files }).any { it.name == CustomModels.DIT_GGUF }
 
     /** ⭐ Why this phone cannot do [on] for [spec], or null when it can. */
-    enum class No { NO_OPENCL, GPU_FAILED, UNTESTED, NOT_GGUF, NO_NPU, NPU_HANGS, CHIP_BLOCKED }
+    enum class No { NO_OPENCL, GPU_FAILED, UNTESTED, NOT_GGUF, NO_NPU, NPU_HANGS, CHIP_BLOCKED, INT8_CHIP }
 
     fun whyNot(spec: ModelSpec, on: RunOn, caps: DeviceProbe.Caps = DeviceProbe.caps()): No? = when (on) {
         RunOn.AUTO, RunOn.CPU -> null
@@ -79,6 +100,13 @@ object DitRoute {
             DitGpu.failed -> No.GPU_FAILED
             !spec.gpu && !spec.gpuNoHmx && !gpuFamily(spec.family) -> No.UNTESTED
             !gpuFile(spec) -> No.NOT_GGUF
+            else -> null
+        }
+        // ⭐ The fused INT8 op is in the v75-v81 skels and wants fp16 HMX beside it (`dit/136`). The 8s Gen 3 and 8s Gen 4 run
+        // INT8 already, as their only matrix unit ([ModelSpec.i8HmxOn]).
+        RunOn.NPU_INT8 -> whyNot(spec, RunOn.NPU, caps) ?: when {
+            RunOn.NPU_INT8 !in rows(spec) -> No.UNTESTED  // (no row shows this one)
+            caps.arch !in 75..81 || spec.noHmxOn(caps) -> No.INT8_CHIP
             else -> null
         }
         RunOn.NPU -> when {
@@ -105,7 +133,7 @@ object DitRoute {
      */
     fun gpu(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn = choice(spec.id)): Boolean = when (effective(spec, caps, pick)) {
         RunOn.GPU -> true
-        RunOn.NPU, RunOn.CPU -> false
+        RunOn.NPU, RunOn.NPU_INT8, RunOn.CPU -> false
         RunOn.AUTO -> spec.gpuOn(caps) && DitGpu.autoWanted(caps)
     }
 
@@ -118,9 +146,9 @@ object DitRoute {
      */
     fun hexAnima(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn? = null): Boolean =
         spec != null && HexAnima.wants(spec, caps) &&
-            effective(spec, caps, pick ?: choice(spec.id)).let { it == RunOn.AUTO || it == RunOn.NPU }
+            effective(spec, caps, pick ?: choice(spec.id)).let { it == RunOn.AUTO || it == RunOn.NPU || it == RunOn.NPU_INT8 }
 
     /** ⭐ An NPU pick: the NPU even where Auto would take the GPU. */
     fun npu(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        spec != null && effective(spec, caps) == RunOn.NPU
+        spec != null && effective(spec, caps).let { it == RunOn.NPU || it == RunOn.NPU_INT8 }
 }

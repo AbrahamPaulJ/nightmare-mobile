@@ -1646,6 +1646,9 @@
     <string name="run_on_recommended">(권장)</string>
     <string name="run_on_auto_detail">앱이 정합니다. 이 휴대폰에서는: %1$s.</string>
     <string name="run_on_npu_detail">Snapdragon NPU.</string>
+    <string name="run_on_int8">NPU, 더 빠름 (INT8)</string>
+    <string name="run_on_int8_detail">더 빠릅니다. 같은 시드에서도 그림이 조금 달라집니다.</string>
+    <string name="run_on_int8_chip">INT8 모드에는 8 Gen 3, 8 Elite 또는 8 Elite Gen 5가 필요합니다.</string>
     <string name="run_on_gpu_detail">Adreno GPU. 이 휴대폰에 GPU 엔진이 아직 없으면 내려받습니다.</string>
     <string name="run_on_cpu_detail">모든 부분을 CPU에서 실행합니다. 느리지만 어디서나 실행됩니다.</string>
     <string name="run_on_no_opencl">이 휴대폰에는 GPU 실행에 필요한 OpenCL 드라이버가 없습니다.</string>

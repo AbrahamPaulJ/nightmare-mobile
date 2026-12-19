@@ -1,0 +1,85 @@
+diff --git a/src/model/diffusion/krea2.hpp b/src/model/diffusion/krea2.hpp
+index fa7f860..63d3162 100644
+--- a/src/model/diffusion/krea2.hpp
++++ b/src/model/diffusion/krea2.hpp
+@@ -6,6 +6,7 @@
+ #include <cmath>
+ #include <cstdint>
+ #include <cstdlib>
++#include <cstring>
+ #include <memory>
+ #include <set>
+ #include <string>
+@@ -675,7 +676,8 @@ namespace Krea2 {
+                              ggml_tensor* context,
+                              ggml_tensor* pe,
+                              std::vector<ggml_tensor*> ref_latents = {},
+-                             bool zero_timestep_refs               = false) {
++                             bool zero_timestep_refs               = false,
++                             const std::string& txt_cache_key      = "") {
+             int64_t W = x->ne[0];
+             int64_t H = x->ne[1];
+             int64_t N = x->ne[3];
+@@ -714,8 +716,17 @@ namespace Krea2 {
+                 tvec_0          = tproj->forward(ctx, t_0);
+             }
+ 
+-            auto txt        = txtfusion->forward(ctx, context);
+-            txt             = txtmlp->forward(ctx, txt);
++            // nightmare (dit/153): the text half before the blocks reads the prompt only, not the timestep, and it ran in full
++            // every step: four blocks over 12 encoder layers a token, on the CPU for a file with NVFP4 text weights. It is
++            // kept for the run's later steps, one entry a prompt (a CFG run has two).
++            ggml_tensor* txt = txt_cache_key.empty() ? nullptr : ctx->get_cache_tensor(txt_cache_key);
++            if (txt == nullptr) {
++                txt = txtfusion->forward(ctx, context);
++                txt = txtmlp->forward(ctx, txt);
++                if (!txt_cache_key.empty()) {
++                    ctx->cache_tensor(txt_cache_key, txt);
++                }
++            }
+             int64_t txt_len = txt->ne[1];
+ 
+             auto hidden_states = ggml_concat(ctx->ggml_ctx, txt, img, 1);
+@@ -775,6 +786,32 @@ namespace Krea2 {
+             model.get_param_tensors(tensors, prefix);
+         }
+ 
++        // dit/153: the prompt's embedding, shape and bytes. The runner's cache lives for one run, in which the weights and
++        // the LoRAs do not change. NM_KREA_TXT_CACHE=0 turns it off.
++        static std::string txt_cache_key(const sd::Tensor<float>& context) {
++            static const bool enabled = [] {
++                const char* e = std::getenv("NM_KREA_TXT_CACHE");
++                return !(e && e[0] == '0');
++            }();
++            if (!enabled) {
++                return "";
++            }
++            uint64_t a       = 1469598103934665603ull;
++            uint64_t b       = 1099511628211ull;
++            const auto& dims = context.shape();
++            for (auto d : dims) {
++                a = (a ^ (uint64_t)d) * 1099511628211ull;
++            }
++            const float* data = context.data();
++            for (int64_t i = 0; i < context.numel(); ++i) {
++                uint32_t v;
++                std::memcpy(&v, data + i, sizeof(v));
++                a = (a ^ v) * 1099511628211ull;
++                b = (b + v) * 6364136223846793005ull + (b >> 29);
++            }
++            return "krea2.txt." + std::to_string(a) + "." + std::to_string(b);
++        }
++
+         ggml_cgraph* build_graph(const sd::Tensor<float>& x_tensor,
+                                  const sd::Tensor<float>& timesteps_tensor,
+                                  const sd::Tensor<float>& context_tensor,
+@@ -807,7 +844,8 @@ namespace Krea2 {
+             set_backend_tensor_data(pe, pe_vec.data());
+ 
+             auto runner_ctx  = get_context();
+-            ggml_tensor* out = model.forward(&runner_ctx, x, timesteps, context, pe, ref_latents, ref_image_params.force_ref_timestep_zero);
++            ggml_tensor* out = model.forward(&runner_ctx, x, timesteps, context, pe, ref_latents,
++                                             ref_image_params.force_ref_timestep_zero, txt_cache_key(context_tensor));
+             ggml_build_forward_expand(gf, out);
+             return gf;
+         }
