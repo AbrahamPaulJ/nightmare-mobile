@@ -1,0 +1,51 @@
+diff --git a/src/ggml-hexagon/htp/dma-queue.h b/src/ggml-hexagon/htp/dma-queue.h
+index 190ca3a..90cd8a1 100644
+--- a/src/ggml-hexagon/htp/dma-queue.h
++++ b/src/ggml-hexagon/htp/dma-queue.h
+@@ -318,22 +318,33 @@ static inline bool dma_queue_push(dma_queue *q, dma_ptr dptr, size_t dst_stride,
+         return dma_queue_push_single_1d(q, dptr, total);
+     }
+ 
+-    // Stride overflow - fall back to row-by-row.
++    // nightmare (dit/177): a stride of 65,536 or more over several rows. The row-by-row fallback here flushed the queue, which pops the
++    // transfers the caller still has to pop: it then read a NULL pointer and the NPU process stopped (MOSS-Image's activation, 2 x 8192
++    // f32 a row; the same width as Klein 9B's with a LoRA, dit/107). The rows are copied by HVX instead, after what is in flight has
++    // landed, and the queue gets one finished entry, so every push is still one pop.
+     {
+-        const uint8_t *src = (const uint8_t *) dptr.src;
+-        uint8_t       *dst = (uint8_t *)       dptr.dst;
+-        size_t r = 0;
+-        while (r + 1 < nrows) {
+-            dma_ptr p = dma_make_ptr(dst + r * dst_stride, src + r * src_stride);
+-            if (!dma_queue_push_single_1d(q, p, row_size)) {
+-                dma_queue_flush(q);
+-            } else {
+-                r++;
++        dma_ring * r = q->ring;
++        for (uint32_t i = r->pop_idx; i != r->push_idx; i = (i + 1) & r->idx_mask) {
++            volatile dma_descriptor_2d * desc = &r->desc[i];
++            while (!desc->done) {
++                dmpoll();
+             }
+         }
+-        dma_queue_flush(q);
+-        dma_ptr p = dma_make_ptr(dst + r * dst_stride, src + r * src_stride);
+-        return dma_queue_push_single_1d(q, p, row_size);
++        for (size_t i = 0; i < nrows; ++i) {
++            const uint8_t * src = (const uint8_t *) dptr.src + i * src_stride;
++            uint8_t *       dst = (uint8_t *) dptr.dst + i * dst_stride;
++            size_t          n   = 0;
++            for (; n + 128 <= row_size; n += 128) {
++                if ((n & 2047) == 0) {  // 2 KB, 4 KB ahead
++                    Q6_l2fetch_AP((void *) (src + n + 4096), Q6_P_combine_RR(128, Q6_R_combine_RlRl(128, 16)));
++                }
++                *(HVX_UVector *) (dst + n) = *(const HVX_UVector *) (src + n);
++            }
++            for (; n < row_size; ++n) {
++                dst[n] = src[n];
++            }
++        }
++        return dma_queue_push_single_2d(q, dptr, dst_stride, src_stride, row_size, 0);
+     }
+ }
+ 
