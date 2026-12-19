@@ -4033,8 +4033,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refreshMrj()
     }
 
+    /** ⭐ [askUse], as on every other model's card: it only selected the model, so the tap seemed to do nothing. */
     fun useMrj(e: MrjCatalog.Entry) {
-        ModelCatalog.byId(e.id)?.let(::selectModel)
+        ModelCatalog.byId(e.id)?.let(::askUse)
     }
 
     // ---- Music's YuE2 3B ([com.abrah.nightmare.music.MusicModel.YUE_FILES]), its own card ----------------------
@@ -6040,7 +6041,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * have use btns"*.
      *
      * ⇒ Use means **open a flow that uses this thing**, and for a checkpoint
-     * it additionally selects it. One dialog, three callers.
+     * it additionally selects it. One rule for every caller, [offerUse].
      *
      * ⚠ [offer] is computed by the caller, never filtered in the dialog: a
      * checkpoint offers only the flows it can actually run ([Recipe.runsOn]).
@@ -6056,6 +6057,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val videoType: String? = null,
         /** ⭐ Use on an upscaler: the flow's Output runs this one, not its default, the first installed (GitHub #99). */
         val upscaler: String? = null,
+        /** ⭐ Use on a music card: the flow's Music node opens on this model ([com.abrah.nightmare.music.MusicNode.MODEL]). */
+        val musicModel: String? = null,
     )
 
     var pendingUse by mutableStateOf<PendingUse?>(null)
@@ -6064,30 +6067,40 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelUse() { pendingUse = null }
 
     /**
+     * ⭐⭐ Every Use ends here. One flow: it opens at once. Two or more: the popup asks which (the user, 2026-12-19: a popup
+     * only where there is a real choice). ⚠ The COUNT decides, never the kind of model: a model that gains a second flow
+     * asks from then on, and nobody has to remember it here.
+     */
+    private fun offerUse(use: PendingUse) {
+        val only = use.offer.singleOrNull()
+        if (only != null) openUse(use, only) else pendingUse = use
+    }
+
+    /**
      * ⚠ "Unsaved" is the honest test: a canvas that came from a saved flow can
      * be reopened, one that did not cannot. [currentWorkflowName] is null for
      * exactly that second case.
      */
     fun askUse(spec: ModelSpec) {
-        pendingUse = PendingUse(
+        offerUse(PendingUse(
             spec,
             title = text(R.string.models_use_named, spec.label),
             // ⚠⚠ Only the flows this CHECKPOINT can run. `usesCheckpoint`
             // alone offered Inpaint on Z-Image ([Recipe.runsOn]).
             offer = com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(spec) },
             unsavedFlow = unsavedFlow(),
-        )
+        ))
     }
 
-    /** ⭐ Use on an UPSCALER — it has one flow and no global selection. */
+    /** ⭐ Use on an UPSCALER: no global selection. */
     fun askUseUpscaler(upscaler: UpscalerSpec) {
-        pendingUse = PendingUse(
+        offerUse(PendingUse(
             spec = null,
             title = text(R.string.models_use_named, upscaler.label),
             offer = com.abrah.nightmare.canvas.recipesWithId("upscale"),
             unsavedFlow = unsavedFlow(),
             upscaler = upscaler.id,
-        )
+        ))
     }
 
     /**
@@ -6095,7 +6108,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * (neither binds a global selection).
      */
     fun askUseWan(spec: ModelSpec = ModelCatalog.WAN22) {
-        pendingUse = PendingUse(
+        offerUse(PendingUse(
             spec = null,
             title = text(R.string.models_use_named, spec.label),
             offer = when (spec) {
@@ -6119,40 +6132,39 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 ModelCatalog.WAN22 -> com.abrah.nightmare.npu.WanVideoNode.name
                 else -> null
             },
-        )
+        ))
     }
 
     /** ⭐ Use on LivePortrait: Edit a face or Animate a portrait, [askUseWan]'s shape. */
     fun askUseLivePortrait() {
-        pendingUse = PendingUse(
+        offerUse(PendingUse(
             spec = null,
             title = text(R.string.models_use_named, com.abrah.nightmare.portrait.LivePortrait.LABEL),
             offer = com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.FACE_EDIT, com.abrah.nightmare.canvas.ANIMATE),
             unsavedFlow = unsavedFlow(),
-        )
+        ))
     }
 
-    /**
-     * ⭐ Use on a music card: straight into the Music flow, its node on [model] ([com.abrah.nightmare.music.MusicNode.MODEL]).
-     * ⚠ No flow popup (the user, 2026-12-19): one flow makes songs, so there was nothing to choose.
-     */
-    fun useMusic(model: String) {
-        val recipe = com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.MUSIC).firstOrNull() ?: return
-        openForUse(recipe) {
-            canvas.workflow.graph.nodes.firstOrNull { it.type == com.abrah.nightmare.music.MusicNode.name }
-                ?.let { updateCanvas(canvas.setParam(it.id, com.abrah.nightmare.music.MusicNode.MODEL, model)) }
-        }
+    /** ⭐ Use on a music card: the Music flow, its node on [model]. */
+    fun askUseMusic(model: String) {
+        offerUse(PendingUse(
+            spec = null,
+            title = text(R.string.models_use_named, com.abrah.nightmare.music.MusicNode.modelLabel(model)),
+            offer = com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.MUSIC),
+            unsavedFlow = unsavedFlow(),
+            musicModel = model,
+        ))
     }
 
     /** ⭐ Use on Neodragon: Text or Image to video, the video node switched to Neodragon. */
     fun askUseVideo() {
-        pendingUse = PendingUse(
+        offerUse(PendingUse(
             spec = null,
             title = text(R.string.models_use_video),
             offer = com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V),
             unsavedFlow = unsavedFlow(),
             neodragon = true,
-        )
+        ))
     }
 
     /**
@@ -6216,33 +6228,32 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      *   and only retarget it — which is what Use did before it asked.
      */
     fun confirmUse(spec: ModelSpec?, recipe: com.abrah.nightmare.canvas.Recipe?) {
-        val neodragon = pendingUse?.neodragon == true
-        val videoType = pendingUse?.videoType ?: "nd.sample".takeIf { neodragon }
-        val upscaler = pendingUse?.upscaler
+        val use = pendingUse
         pendingUse = null
-        if (recipe == null) {
+        if (recipe == null || use == null) {
             // ⚠ Null for an upscaler or the video models: there is no global selection to make.
             if (spec != null && refuseWhileRendering(spec.label)) return
             spec?.let { selectModel(it) }
             return
         }
+        openUse(use, recipe)
+    }
+
+    /** ⭐ Every Use's last step, asked or not: [recipe] opened, pointed at the model Use was pressed on. */
+    private fun openUse(use: PendingUse, recipe: com.abrah.nightmare.canvas.Recipe) {
+        val videoType = use.videoType ?: "nd.sample".takeIf { use.neodragon }
         // ⚠ The model FIRST: a recipe reads [SelectedModel] as it builds, so building first
         // would lay out a flow pointed at the old checkpoint and then retarget it.
         // ⭐ …except a background remover, which its one flow names itself and no other flow may inherit ([ModelSpec.matte]).
-        openForUse(recipe, before = { spec?.takeIf { !it.matte }?.let { selectModel(it) } }) {
-            if (videoType != null) canvas.workflow.graph.nodes.firstOrNull { it.type in com.abrah.nightmare.VIDEO_MODEL_TYPES }
-                ?.let { setVideoModel(it.id, videoType) }
-            if (upscaler != null) updateCanvas(canvas.withUpscaler(upscaler))
-        }
-    }
-
-    /** ⭐ Every Use's last step: [recipe] opened, then [set] points it at the model Use was pressed on. */
-    private fun openForUse(recipe: com.abrah.nightmare.canvas.Recipe, before: () -> Unit = {}, set: () -> Unit) {
         // ⚠ GUARDED: an unsaved canvas is kept as its flow's draft ([guardedOpen]) before the model changes.
         guardedOpen(recipe.labelRes?.let { r -> text(r) } ?: recipe.label) {
-            before()
+            use.spec?.takeIf { !it.matte }?.let { selectModel(it) }
             openRecipeNow(recipe)
-            set()
+            if (videoType != null) canvas.workflow.graph.nodes.firstOrNull { it.type in com.abrah.nightmare.VIDEO_MODEL_TYPES }
+                ?.let { setVideoModel(it.id, videoType) }
+            if (use.upscaler != null) updateCanvas(canvas.withUpscaler(use.upscaler))
+            if (use.musicModel != null) canvas.workflow.graph.nodes.firstOrNull { it.type == com.abrah.nightmare.music.MusicNode.name }
+                ?.let { updateCanvas(canvas.setParam(it.id, com.abrah.nightmare.music.MusicNode.MODEL, use.musicModel)) }
             // ⭐ …and get out of the way: choosing a flow is asking to work on it (2026-09-15).
             closeLibrary()
         }

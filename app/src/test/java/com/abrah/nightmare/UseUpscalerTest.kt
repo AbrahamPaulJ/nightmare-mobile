@@ -25,8 +25,7 @@ class UseUpscalerTest {
     @Test
     fun useOnAnUpscalerOpensItsFlowOnThatUpscaler() {
         vm.askUseUpscaler(imported)
-        val p = vm.pendingUse!!
-        vm.confirmUse(p.spec, p.offer.single())
+        assertNull("one flow, nothing to ask", vm.pendingUse)
         assertEquals("my_esrgan", output().params[MediaOutputNode.UPSCALER])
         assertEquals("true", output().params[MediaOutputNode.UPSCALE])
         assertNull(vm.pendingUse)

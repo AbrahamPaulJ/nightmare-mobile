@@ -29,7 +29,7 @@ class UseMusicTest {
     @Test
     fun useOnAMusicModelOpensItsFlowWithoutAsking() {
         for (model in listOf(MusicNode.TURBO, MusicNode.XL, MusicNode.YUE, MusicNode.FLASH)) {
-            vm.useMusic(model)
+            vm.askUseMusic(model)
             assertNull("no flow popup for $model", vm.pendingUse)
             assertEquals(model, vm.canvas.workflow.graph.nodes.single { it.type == MusicNode.name }.params[MusicNode.MODEL])
         }

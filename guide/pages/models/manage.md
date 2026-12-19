@@ -35,9 +35,8 @@ Use Wi-Fi. If Hugging Face is slow or blocked where you are, change the download
 
 ## Use
 
-**Use** asks what to do with the model: pick one of the flows it can run to open that flow with
-it, or **Keep the flow on the canvas** to leave your flow as it is and just switch its generator
-nodes to this model (keeping every wire and your settings). Each generator node can also have its own model. Tap the
+**Use** opens a flow with the model. A model with one flow (an upscaler, a music model, Motion transfer) opens it
+at once; one with more asks which flow to open. Each generator node can also have its own model. Tap the
 node and pick under **Checkpoint**.
 
 ## Run on

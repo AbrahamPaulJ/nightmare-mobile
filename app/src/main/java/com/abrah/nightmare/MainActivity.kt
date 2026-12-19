@@ -993,7 +993,7 @@ fun HarnessScreen(
                         onDeleteMusicCover = vm::deleteMusicCover,
                         musicImports = vm.musicImportRows,
                         onDeleteMusicImport = vm::deleteMusicImport,
-                        onUseMusic = vm::useMusic,
+                        onUseMusic = vm::askUseMusic,
                         mrjRows = vm.mrjRows,
                         mrjStatus = vm.mrjStatus,
                         onLoadMrj = vm::loadMrj,
