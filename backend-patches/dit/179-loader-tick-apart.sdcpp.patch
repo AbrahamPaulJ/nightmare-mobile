@@ -1,0 +1,36 @@
+diff --git a/src/model_loader.cpp b/src/model_loader.cpp
+index d7d5c98..36c3ab2 100644
+--- a/src/model_loader.cpp
++++ b/src/model_loader.cpp
+@@ -1300,22 +1300,23 @@ bool ModelLoader::load_tensors(on_new_tensor_cb_t on_new_tensor_cb,
+             });
+         }
+ 
++        int64_t last_tick = 0;  // nightmare (dit/179)
+         while (true) {
+             size_t current_idx = tensor_idx.load();
+             if (current_idx >= tensors_to_process.size() || failed) {
+                 break;
+             }
+-            size_t curr_num       = total_tensors_processed + current_idx;
+-            float elapsed_seconds = (ggml_time_ms() - t_start) / 1000.0f;
+-            if (log_progress && total_tensors_to_process > 0) {
+-                pretty_bytes_progress(static_cast<int>(curr_num),
++            // nightmare (dit/179): look for the end every ms and redraw the bar every 200. The sleep itself was the 200 ms (dit/089 took
++            // it only from loads that log nothing), so each streamed segment, read in ~50 ms, held the NPU up for 200.
++            const int64_t now = ggml_time_ms();
++            if (log_progress && total_tensors_to_process > 0 && now - last_tick >= 200) {
++                last_tick = now;
++                pretty_bytes_progress(static_cast<int>(total_tensors_processed + current_idx),
+                                       static_cast<int>(total_tensors_to_process),
+                                       bytes_processed.load(),
+-                                      elapsed_seconds);
++                                      (now - t_start) / 1000.0f);
+             }
+-            // nightmare (dit/089): a 200 ms tick is only for a progress bar. Without one it set the floor of every load of
+-            // more than 4 tensors: a streamed block's 8 read and copied in ~30 ms and took 202.
+-            std::this_thread::sleep_for(std::chrono::milliseconds(log_progress && total_tensors_to_process > 4 ? 200 : 1));
++            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+         }
+ 
+         for (auto& w : workers) {
