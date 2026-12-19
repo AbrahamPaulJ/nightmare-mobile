@@ -1,19 +1,20 @@
 diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index 0e096eb..e5cd65e 100644
+index 0e096eb..4a452cf 100644
 --- a/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/src/ggml-hexagon/ggml-hexagon.cpp
-@@ -567,8 +567,25 @@ struct ggml_backend_hexagon_buffer_type_context {
+@@ -567,8 +567,26 @@ struct ggml_backend_hexagon_buffer_type_context {
      std::string                           name;
  };
  
 +// nightmare (dit/157): every shared buffer carries a serial in its guard page, and the DSP says which one it read through its own
 +// mapping: a mapping left over from an earlier buffer with the same fd shows itself. GGML_HEXAGON_GUARD_TEST=<n> asks for a
-+// wrong serial at every n-th check, to see the check fire. One line at the end says how much was checked.
++// wrong serial at every n-th check, to see the check fire. With it a line every 100 checks says how
++// much was checked; without it only a wrong mapping or a failed unmap says anything.
 +struct nm_guard_stats {
 +    std::atomic<uint32_t> serial{0};
 +    std::atomic<uint64_t> checked{0}, bad{0}, faked{0}, unmap_err{0};
 +    void report() {
-+        if (checked.load()) {
++        if (bad.load() || unmap_err.load()) {
 +            GGML_LOG_WARN("ggml-hex: guard check: %llu buffers checked, %llu wrong (%llu faked), %llu unmap errors, %u buffers made\n",
 +                          (unsigned long long) checked.load(), (unsigned long long) bad.load(), (unsigned long long) faked.load(),
 +                          (unsigned long long) unmap_err.load(), serial.load());
@@ -28,7 +29,7 @@ index 0e096eb..e5cd65e 100644
      int       fd   = -1;
      size_t    size = 0;
  
-@@ -585,6 +602,11 @@ struct ggml_hexagon_rpcmem_block {
+@@ -585,6 +603,11 @@ struct ggml_hexagon_rpcmem_block {
              throw std::runtime_error("ggml-hex: rpcmem_to_fd failed");
          }
          this->size = size;
@@ -40,7 +41,7 @@ index 0e096eb..e5cd65e 100644
      }
  
      ~ggml_hexagon_rpcmem_block() {
-@@ -628,11 +650,17 @@ struct ggml_hexagon_shared_buffer {
+@@ -628,11 +651,17 @@ struct ggml_hexagon_shared_buffer {
  
          if (!this->pinned && mem) {
              // HTP might still hold a reference, tell it drop it
@@ -60,7 +61,7 @@ index 0e096eb..e5cd65e 100644
          }
  
          HEX_VERBOSE("ggml-hex: %s unmapped buffer: base %p size %zu fd %d\n", sess->c_name(),
-@@ -2268,6 +2296,7 @@ struct ggml_hexagon_opbatch {
+@@ -2268,6 +2297,7 @@ struct ggml_hexagon_opbatch {
          b.base = (uint64_t) sbuf->base();
          b.fd   = sbuf->fd();
          b.size = sbuf->size();
@@ -68,7 +69,7 @@ index 0e096eb..e5cd65e 100644
  
          b_vmem += b.size;
  
-@@ -3281,6 +3310,7 @@ struct ggml_hexagon_opqueue {
+@@ -3281,6 +3311,7 @@ struct ggml_hexagon_opqueue {
      using opvec = std::vector<htp_opnode>;
  
      std::vector<opvec>          op_cache;       // per batch op cache
@@ -76,7 +77,7 @@ index 0e096eb..e5cd65e 100644
      std::vector<uint64_t>       start_usec;     // per batch start time
  
      ggml_hexagon_opqueue(ggml_hexagon_session *sess, size_t batch_size, size_t depth) : depth(depth) {
-@@ -3302,6 +3332,7 @@ struct ggml_hexagon_opqueue {
+@@ -3302,6 +3333,7 @@ struct ggml_hexagon_opqueue {
          shm_buf = new ggml_hexagon_shared_buffer(sess, shm_blk_size * depth, true /* pinned */);
  
          op_cache.resize(depth);
@@ -84,7 +85,7 @@ index 0e096eb..e5cd65e 100644
          start_usec.resize(depth, 0);
  
          if (opt_verbose) {
-@@ -3364,6 +3395,7 @@ struct ggml_hexagon_opqueue {
+@@ -3364,6 +3396,7 @@ struct ggml_hexagon_opqueue {
          uint8_t * o_ptr = m_ptr;
  
          memcpy(b_ptr, (void *) op_batch->h_bufs.data(), b_size);
@@ -92,7 +93,7 @@ index 0e096eb..e5cd65e 100644
          memcpy(t_ptr, (void *) op_batch->h_tens.data(), t_size);
          memcpy(o_ptr, (void *) op_batch->h_ops.data(),  o_size);
  
-@@ -3413,6 +3445,30 @@ struct ggml_hexagon_opqueue {
+@@ -3413,6 +3446,31 @@ struct ggml_hexagon_opqueue {
          uint8_t * m_ptr = (uint8_t*) dbuf.ptr;
          uint8_t * p_ptr = m_ptr + (b_size + t_size + o_size);
  
@@ -103,6 +104,7 @@ index 0e096eb..e5cd65e 100644
 +            for (uint32_t i = 0; i < rsp.n_bufs && i < sent.size(); i++) {
 +                const uint64_t n = ++nm_guard.checked;
 +                const bool faked = fake && n % fake == 0;
++                if (fake && n % 100 == 0) { nm_guard.report(); }
 +                const uint32_t want = sent[i].flags + (faked ? 1 : 0);
 +                if (seen[i].flags != want) {
 +                    nm_guard.bad++;
@@ -123,7 +125,7 @@ index 0e096eb..e5cd65e 100644
          if (rsp.n_ops > 0) {
              auto & ops = op_cache[slot];
              GGML_ASSERT(rsp.n_ops <= ops.size());
-@@ -4214,6 +4270,7 @@ void ggml_hexagon_session::release() noexcept(true) {
+@@ -4214,6 +4272,7 @@ void ggml_hexagon_session::release() noexcept(true) {
      while (!this->cloned_buffers.empty()) {
          release_buffer(this->cloned_buffers.begin()->second.get());
      }
@@ -132,7 +134,7 @@ index 0e096eb..e5cd65e 100644
      if (opt_etm) {
          err = htp_iface_etm(this->handle, 0);
 diff --git a/src/ggml-hexagon/htp/htp-ops.h b/src/ggml-hexagon/htp/htp-ops.h
-index 25c55ee..98bf4e1 100644
+index 25c55ee..341e7b6 100644
 --- a/src/ggml-hexagon/htp/htp-ops.h
 +++ b/src/ggml-hexagon/htp/htp-ops.h
 @@ -164,7 +164,7 @@ struct htp_tensor {
@@ -167,7 +169,7 @@ index 25c55ee..98bf4e1 100644
  };
  
 diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
-index 1654439..af0886b 100644
+index 1654439..012451e 100644
 --- a/src/ggml-hexagon/htp/main.c
 +++ b/src/ggml-hexagon/htp/main.c
 @@ -71,12 +71,19 @@ static inline void * htp_mmap(uint32_t fd, uint32_t size) {
