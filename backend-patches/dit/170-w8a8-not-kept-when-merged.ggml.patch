@@ -1,0 +1,31 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 47d6de4..8e37e0a 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -117,6 +117,7 @@ static std::atomic<int> nm_w8a8_routed{0};
+ static int              opt_w8a8_keep = 1;
+ static std::atomic<int> nm_keep_wasted{0};  // weights stored and reloaded before any op fetched them: streamed, so storing only costs
+ #define NM_KEEP_MAX_WASTED 16
++static bool             nm_keep_allowed = true;  // dit/170
+ 
+ static inline bool ggml_hexagon_w8a8_on() {
+     return opt_w8a8 != 0 || opt_hmx_i8only != 0 || nm_w8a8_force.load() != 0;
+@@ -2316,7 +2317,7 @@ static void ggml_hexagon_keep_weights(const htp_opnode & node, htp_op_desc & o)
+         if (have != 0 && have != count[s]) {
+             GGML_ABORT("ggml-hex: %s is kept in INT8 in part of these columns only\n", w->name);
+         }
+-        mode[s] = have ? HTP_MM_W8A8_KEEP_FETCH : nm_keep_wasted.load() < NM_KEEP_MAX_WASTED ? HTP_MM_W8A8_KEEP_STORE : 0;
++        mode[s] = have ? HTP_MM_W8A8_KEEP_FETCH : nm_keep_allowed && nm_keep_wasted.load() < NM_KEEP_MAX_WASTED ? HTP_MM_W8A8_KEEP_STORE : 0;
+     }
+     if (mode[0] <= 0 && mode[1] <= 0) {
+         return;
+@@ -2632,6 +2633,9 @@ struct ggml_hexagon_opbatch {
+ 
+     // nightmare (dit/168): only now, as a fused op may have got another kernel and, with a SCALE, another op's params since add_op
+     void keep_weights() {
++        // dit/170: sd.cpp says 0 where it merges LoRAs into the weights, which reads them back. Asked every time: it is set after our start.
++        const char * allowed = getenv("GGML_HEXAGON_W8A8_STORE");
++        nm_keep_allowed = !allowed || atoi(allowed) != 0;
+         for (unsigned int i = 0; i < n_ops; i++) {
+             ggml_hexagon_keep_weights(ops[i], h_ops[i]);
+         }

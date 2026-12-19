@@ -1,0 +1,244 @@
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+index 2dad0ae..8f3a780 100644
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -321,9 +321,10 @@ public:
+     }
+ 
+     // nightmare (dit/121): this linear and what follows its output as one op that build makes, or nullptr (build them apart).
+-    ggml_tensor* forward_fused(GGMLRunnerContext* ctx, ggml_tensor* x, const WeightAdapter::FusedLinear& build) {
++    // takes_scale (dit/163): build gives the op weight_scale() itself.
++    ggml_tensor* forward_fused(GGMLRunnerContext* ctx, ggml_tensor* x, const WeightAdapter::FusedLinear& build, bool takes_scale = false) {
+         ggml_tensor* w = params["weight"];
+-        if (ctx->backend == nullptr || bias || has_weight_scale || force_prec_f32 || scale != 1.f || x->type != GGML_TYPE_F32 ||
++        if (ctx->backend == nullptr || bias || (has_weight_scale && !takes_scale) || force_prec_f32 || scale != 1.f || x->type != GGML_TYPE_F32 ||
+             x->ne[2] != 1 || x->ne[3] != 1 || ggml_n_dims(w) > 2 || x->ne[0] != w->ne[0]) {
+             return nullptr;
+         }
+@@ -334,6 +335,60 @@ public:
+         return out != nullptr && ggml_backend_supports_op(ctx->backend, out) ? out : nullptr;
+     }
+ 
++    int64_t in_dim() const { return in_features; }
++
++    ggml_tensor* weight_scale() {
++        return has_weight_scale ? params["weight_scale"] : nullptr;
++    }
++
++    // nightmare (dit/163): forward_fused on this linear's outputs [row0, row0 + rows) alone: q, k, v and an MLP often share one
++    // weight (FLUX, Z-Image), and whole tile rows of it are a weight to ggml_mul_mat_ex (dit/162).
++    ggml_tensor* forward_fused_rows(GGMLRunnerContext* ctx, ggml_tensor* x, int64_t row0, int64_t rows, const WeightAdapter::FusedLinear& build) {
++        auto slice = [&](ggml_tensor* t) {
++            return t->ne[1] == rows ? t : ggml_view_2d(ctx->ggml_ctx, t, t->ne[0], rows, t->nb[1], row0 * t->nb[1]);
++        };
++        return forward_fused(ctx, x, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) -> ggml_tensor* {
++            if (n_lora > GGML_MUL_MAT_EX_MAX_LORA || row0 % 32 != 0 || rows % 32 != 0) {
++                return nullptr;
++            }
++            ggml_tensor* ups[GGML_MUL_MAT_EX_MAX_LORA] = {};
++            for (int i = 0; i < n_lora; i++) {
++                ups[i] = slice(up[i]);
++            }
++            return build(slice(w), n_lora, down, ups, scale);
++        }, true);
++    }
++
++    // nightmare (dit/163): q, k or v of one such linear as flash attention takes them, q and k normed and roped on neighbours
++    ggml_tensor* forward_heads_rows(GGMLRunnerContext* ctx, ggml_tensor* x, int64_t row0, int64_t rows, int64_t head_dim, ggml_tensor* norm,
++                                    ggml_tensor* pe, float eps, ggml_type type) {
++        return forward_fused_rows(ctx, x, row0, rows, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) -> ggml_tensor* {
++            if (weight_scale() != nullptr && n_lora > 2) {
++                return nullptr;
++            }
++            ggml_tensor* out = ggml_mul_mat_ex_heads(ctx->ggml_ctx, w, x, n_lora, down, up, scale, head_dim, norm, pe, eps, type);
++            if (norm != nullptr) {
++                out = ggml_mul_mat_ex_set_rope_pairs(out);
++            }
++            return weight_scale() != nullptr ? ggml_mul_mat_ex_set_weight_scale(out, weight_scale(), nullptr) : out;
++        });
++    }
++
++    // nightmare (dit/163): outputs [row0, row0 + 2 rows) as a SwiGLU's two halves. No LoRA, as ggml_mul_mat_ex_swiglu has none.
++    ggml_tensor* forward_swiglu_rows(GGMLRunnerContext* ctx, ggml_tensor* x, int64_t row0, int64_t rows, bool gate_first) {
++        return forward_fused_rows(ctx, x, row0, 2 * rows, [&](ggml_tensor* w, int n_lora, ggml_tensor**, ggml_tensor**, const float*) -> ggml_tensor* {
++            if (n_lora != 0 || rows % 32 != 0) {
++                return nullptr;
++            }
++            ggml_tensor* base  = w->view_src != nullptr ? w->view_src : w;  // a view of a view would not be a slice of the weight
++            auto half          = [&](int64_t at) { return ggml_view_2d(ctx->ggml_ctx, base, base->ne[0], rows, base->nb[1], (row0 + at) * base->nb[1]); };
++            ggml_tensor* first = half(0);
++            ggml_tensor* last  = half(rows);
++            ggml_tensor* out   = ggml_mul_mat_ex_swiglu(ctx->ggml_ctx, gate_first ? first : last, gate_first ? last : first, x);
++            return weight_scale() != nullptr ? ggml_mul_mat_ex_set_weight_scale(out, weight_scale(), weight_scale()) : out;
++        });
++    }
++
+     ggml_tensor* forward_segmented(GGMLRunnerContext* ctx,
+                                    ggml_tensor* x0,
+                                    ggml_tensor* x1) {
+diff --git a/src/model/diffusion/flux.hpp b/src/model/diffusion/flux.hpp
+index a961baf..747e10a 100644
+--- a/src/model/diffusion/flux.hpp
++++ b/src/model/diffusion/flux.hpp
+@@ -236,6 +236,9 @@ namespace Flux {
+             return x;
+         }
+ 
++        ggml_tensor* weight() { return params["scale"]; }
++        float epsilon() const { return eps; }
++
+         ggml_tensor* forward_rope(GGMLRunnerContext* ctx,
+                                   ggml_tensor* x,
+                                   ggml_tensor* pe) {
+@@ -249,8 +252,39 @@ namespace Flux {
+         }
+     };
+ 
++    // nightmare (dit/163): q, k and v of an attention out of their shared linear, in flash attention's layout, or false. NM_FLUX_FUSED=0
++    // builds every block from separate ops as before.
++    inline bool fused_enabled() {
++        static const bool on = [] { const char* e = getenv("NM_FLUX_FUSED"); return e == nullptr || strcmp(e, "0") != 0; }();
++        return on;
++    }
++
+     struct QKNorm : public GGMLBlock {
+     public:
++        bool qkv_fused(GGMLRunnerContext* ctx, Linear& linear, ggml_tensor* x, ggml_tensor* pe, int64_t head_dim, int64_t dim,
++                       ggml_tensor*& q, ggml_tensor*& k, ggml_tensor*& v) {
++            if (!fused_enabled() || !ctx->flash_attn_enabled || ctx->backend == nullptr || pe == nullptr || pe->type != GGML_TYPE_F32 ||
++                !ggml_is_contiguous(pe)) {
++                return false;
++            }
++            auto q_norm = std::dynamic_pointer_cast<RMSNorm>(blocks["query_norm"]);
++            auto k_norm = std::dynamic_pointer_cast<RMSNorm>(blocks["key_norm"]);
++            q           = linear.forward_heads_rows(ctx, x, 0, dim, head_dim, q_norm->weight(), pe, q_norm->epsilon(), GGML_TYPE_F32);
++            k           = q ? linear.forward_heads_rows(ctx, x, dim, dim, head_dim, k_norm->weight(), pe, k_norm->epsilon(), GGML_TYPE_F16) : nullptr;
++            v           = k ? linear.forward_heads_rows(ctx, x, 2 * dim, dim, head_dim, nullptr, nullptr, 0.f, GGML_TYPE_F16) : nullptr;
++            return v != nullptr;
++        }
++
++        // [dim, tokens, 1], or nullptr
++        static ggml_tensor* attend(GGMLRunnerContext* ctx, ggml_tensor* q, ggml_tensor* k, ggml_tensor* v) {
++            ggml_tensor* out = ggml_flash_attn_ext(ctx->ggml_ctx, q, k, v, nullptr, 1.f / sqrtf((float)q->ne[0]), 0, 0);
++            if (!ggml_backend_supports_op(ctx->backend, out)) {
++                return nullptr;
++            }
++            ggml_flash_attn_ext_set_prec(out, GGML_PREC_F32);
++            return ggml_reshape_3d(ctx->ggml_ctx, out, q->ne[0] * q->ne[2], q->ne[1], 1);
++        }
++
+         QKNorm(int64_t dim) {
+             blocks["query_norm"] = std::shared_ptr<GGMLBlock>(new RMSNorm(dim));
+             blocks["key_norm"]   = std::shared_ptr<GGMLBlock>(new RMSNorm(dim));
+@@ -329,6 +363,12 @@ namespace Flux {
+             return {q, k, v};
+         }
+ 
++        bool pre_attention_fused(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe, ggml_tensor*& q, ggml_tensor*& k, ggml_tensor*& v) {
++            auto qkv_proj = std::dynamic_pointer_cast<Linear>(blocks["qkv"]);
++            auto norm     = std::dynamic_pointer_cast<QKNorm>(blocks["norm"]);
++            return norm->qkv_fused(ctx, *qkv_proj, x, pe, x->ne[0] / num_heads, x->ne[0], q, k, v);
++        }
++
+         ggml_tensor* post_attention(GGMLRunnerContext* ctx, ggml_tensor* x) {
+             auto proj = std::dynamic_pointer_cast<Linear>(blocks["proj"]);
+ 
+@@ -373,6 +413,12 @@ namespace Flux {
+             auto mlp_0 = std::dynamic_pointer_cast<Linear>(blocks["0"]);
+             auto mlp_2 = std::dynamic_pointer_cast<Linear>(blocks["2"]);
+ 
++            if (use_mlp_silu_act && fused_enabled()) {  // nightmare (dit/163)
++                ggml_tensor* h = mlp_0->forward_swiglu_rows(ctx, x, 0, mlp_2->in_dim(), true);
++                if (h != nullptr) {
++                    return mlp_2->forward(ctx, h);
++                }
++            }
+             x = mlp_0->forward(ctx, x);
+             if (use_mlp_silu_act) {
+                 x = ggml_ext_silu_act(ctx->ggml_ctx, x);
+@@ -620,33 +666,38 @@ namespace Flux {
+             // prepare image for attention
+             auto img_modulated = img_norm1->forward(ctx, img);
+             img_modulated      = Flux::modulate(ctx->ggml_ctx, img_modulated, img_mod1.shift, img_mod1.scale, false, ctx->backend);
+-            auto img_qkv       = img_attn->pre_attention(ctx, img_modulated, img_pe);
+-            auto img_q         = img_qkv[0];
+-            auto img_k         = img_qkv[1];
+-            auto img_v         = img_qkv[2];
+-
+             // prepare txt for attention
+             auto txt_modulated = txt_norm1->forward(ctx, txt);
+             txt_modulated      = Flux::modulate(ctx->ggml_ctx, txt_modulated, txt_mod1.shift, txt_mod1.scale, false, ctx->backend);
+-            auto txt_qkv       = txt_attn->pre_attention(ctx, txt_modulated, txt_pe);
+-            auto txt_q         = txt_qkv[0];
+-            auto txt_k         = txt_qkv[1];
+-            auto txt_v         = txt_qkv[2];
+ 
+-            // run actual attention
+-            auto q = ggml_concat(ctx->ggml_ctx, txt_q, img_q, 1);  // [N*n_head, n_txt_token + n_img_token, d_head]
+-            auto k = ggml_concat(ctx->ggml_ctx, txt_k, img_k, 1);  // [N*n_head, n_txt_token + n_img_token, d_head]
+-            auto v = ggml_concat(ctx->ggml_ctx, txt_v, img_v, 2);  // [N, n_txt_token + n_img_token, n_head, d_head]
+-
+-            auto attn = ggml_ext_attention_ext(ctx->ggml_ctx,
+-                                               ctx->backend,
+-                                               q,
+-                                               k,
+-                                               v,
+-                                               img_attn->num_heads,
+-                                               mask,
+-                                               true,
+-                                               ctx->flash_attn_enabled);
++            // nightmare (dit/163): both streams' q, k and v out of the fused linears, joined along the tokens
++            ggml_tensor* attn = nullptr;
++            {
++                ggml_tensor *tq, *tk, *tv, *iq, *ik, *iv;
++                if (mask == nullptr && txt_attn->pre_attention_fused(ctx, txt_modulated, txt_pe, tq, tk, tv) &&
++                    img_attn->pre_attention_fused(ctx, img_modulated, img_pe, iq, ik, iv)) {
++                    attn = QKNorm::attend(ctx, ggml_concat(ctx->ggml_ctx, tq, iq, 1), ggml_concat(ctx->ggml_ctx, tk, ik, 1), ggml_concat(ctx->ggml_ctx, tv, iv, 1));
++                }
++            }
++            if (attn == nullptr) {
++                auto img_qkv = img_attn->pre_attention(ctx, img_modulated, img_pe);
++                auto txt_qkv = txt_attn->pre_attention(ctx, txt_modulated, txt_pe);
++
++                // run actual attention
++                auto q = ggml_concat(ctx->ggml_ctx, txt_qkv[0], img_qkv[0], 1);  // [N*n_head, n_txt_token + n_img_token, d_head]
++                auto k = ggml_concat(ctx->ggml_ctx, txt_qkv[1], img_qkv[1], 1);  // [N*n_head, n_txt_token + n_img_token, d_head]
++                auto v = ggml_concat(ctx->ggml_ctx, txt_qkv[2], img_qkv[2], 2);  // [N, n_txt_token + n_img_token, n_head, d_head]
++
++                attn = ggml_ext_attention_ext(ctx->ggml_ctx,
++                                              ctx->backend,
++                                              q,
++                                              k,
++                                              v,
++                                              img_attn->num_heads,
++                                              mask,
++                                              true,
++                                              ctx->flash_attn_enabled);
++            }
+             auto txt_attn_out = ggml_view_3d(ctx->ggml_ctx,
+                                              attn,
+                                              attn->ne[0],
+@@ -758,10 +809,21 @@ namespace Flux {
+             }
+ 
+             auto x_mod   = Flux::modulate(ctx->ggml_ctx, pre_norm->forward(ctx, x), mod.shift, mod.scale, false, ctx->backend);
+-            auto qkv_mlp = linear1->forward(ctx, x_mod);  // [N, n_token, hidden_size * 3 + mlp_hidden_dim*mlp_mult_factor]
+-
+             int64_t head_dim = hidden_size / num_heads;
+ 
++            // nightmare (dit/163): q, k, v and the MLP's SwiGLU straight from slices of linear1: its [27648, tokens] f32 rows (Klein
++            // 4B) are never written, nor read back by the norms, the ropes, the casts and the SwiGLU
++            if (mask == nullptr && (use_yak_mlp || use_mlp_silu_act)) {
++                ggml_tensor *fq, *fk, *fv;
++                ggml_tensor* f_attn = norm->qkv_fused(ctx, *linear1, x_mod, pe, head_dim, hidden_size, fq, fk, fv) ? QKNorm::attend(ctx, fq, fk, fv) : nullptr;
++                ggml_tensor* f_mlp  = f_attn ? linear1->forward_swiglu_rows(ctx, x_mod, 3 * hidden_size, mlp_hidden_dim, !use_yak_mlp) : nullptr;
++                if (f_mlp != nullptr) {
++                    return Flux::gated_residual(ctx, x, linear2->forward_segmented(ctx, f_attn, f_mlp), mod.gate);
++                }
++            }
++
++            auto qkv_mlp = linear1->forward(ctx, x_mod);  // [N, n_token, hidden_size * 3 + mlp_hidden_dim*mlp_mult_factor]
++
+             auto q = ggml_view_4d(ctx->ggml_ctx, qkv_mlp, head_dim, num_heads, qkv_mlp->ne[1], qkv_mlp->ne[2],
+                                   qkv_mlp->nb[0] * head_dim, qkv_mlp->nb[1], qkv_mlp->nb[2], 0);
+             auto k = ggml_view_4d(ctx->ggml_ctx, qkv_mlp, head_dim, num_heads, qkv_mlp->ne[1], qkv_mlp->ne[2],
