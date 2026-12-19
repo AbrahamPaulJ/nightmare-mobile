@@ -16,7 +16,7 @@ jobs:
       - name: The Hexagon SDK
         run: |
           set -euo pipefail
-          docker create --name hexsdk ghcr.io/snapdragon-toolchain/arm64-android:v0.7
+          docker create --name hexsdk ghcr.io/snapdragon-toolchain/arm64-android:v0.8
           mkdir -p "$RUNNER_TEMP/hexsdk"
           docker cp hexsdk:/opt/hexagon - | tar -x -C "$RUNNER_TEMP/hexsdk" --no-same-permissions --no-same-owner
           chmod -R u+rwX "$RUNNER_TEMP/hexsdk"

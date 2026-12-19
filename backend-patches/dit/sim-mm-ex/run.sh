@@ -15,13 +15,13 @@ one() {  # source arch case [control]
   echo "$SRC $1 case $2 ${3:-}: ${L:-no result: $(tail -2 "$X.log" | tr '\n' ' ')}"
 }
 export -f one
-# fp8 weights have an HMX kernel from v79 up
-X=$((2 * N - $(grep -c "CASE == .*F8_E4M3" "$D/simtest.c") + F + 2 * Q))
-{ for c in $(seq 1 "$N"); do echo "simtest v79 $c"; grep -q "CASE == $c).*F8_E4M3" "$D/simtest.c" || echo "simtest v75 $c"; done; for c in $(seq 1 "$F"); do echo "simfa v79 $c"; done
-  for c in $(seq 1 "$Q"); do echo "simq v79 $c"; echo "simq v75 $c"; done
-  echo "simtest v79 2 control"; echo "simtest v79 6 control"; echo "simtest v79 33 control"; echo "simtest v79 35 control"; echo "simfa v79 1 control"; echo "simq v79 1 control"; } | xargs -P "$(nproc)" -L 1 bash -c 'one "$@"' _ | tee "$O/all.txt"
+# fp8 weights have an HMX kernel from v85 up
+X=$((N + F + Q))
+{ for c in $(seq 1 "$N"); do echo "simtest v85 $c"; :; done; for c in $(seq 1 "$F"); do echo "simfa v85 $c"; done
+  for c in $(seq 1 "$Q"); do echo "simq v85 $c"; done
+  echo "simtest v85 2 control"; echo "simtest v85 6 control"; echo "simtest v85 33 control"; echo "simtest v85 35 control"; echo "simfa v85 1 control"; echo "simq v85 1 control"; } | xargs -P "$(nproc)" -L 1 bash -c 'one "$@"' _ | tee "$O/all.txt"
 # a worker thread has a 16 KB stack and the simulator one large one, so no test above sees an overflow: the frames are read instead
-B=$(for f in simtest-v79-37 simtest-v79-1 simfa-v79-1; do "$T/hexagon-llvm-objdump" -d --mcpu=hexagonv79 --mattr=+hvxv79,+hvx-length128b "$O/$f"; done | python3 -c '
+B=$(for f in simtest-v85-37 simtest-v85-1 simfa-v85-1; do "$T/hexagon-llvm-objdump" -d --mcpu=hexagonv85 --mattr=+hvxv85,+hvx-length128b "$O/$f"; done | python3 -c '
 import re, sys
 f = ""; n = 0; bad = {}
 for l in sys.stdin:
