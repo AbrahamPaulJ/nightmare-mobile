@@ -8,7 +8,7 @@ one() {  # source arch case [control]
   local Q=$HEXAGON_SDK/rtos/qurt/compute$1/include X=$O/$SRC-$1-$2${3:-}
   "$T/hexagon-clang" -m$1 -mhvx -mhvx-length=128B -mhmx -O2 -DNDEBUG -DCASE=$2 ${3:+-DCONTROL} -w -I"$HEXAGON_SDK/incs" -I"$HEXAGON_SDK/incs/stddef" \
     -I"$H" -I"$H/.." -I"$H/../.." -I"$GGML_TREE/include" -I"$Q/qurt" -I"$Q/posix" -I"$Q" "$D/$SRC.c" -o "$X" -lhexagon > "$X.log" 2>&1 &&
-  (cd "$O" && timeout 600 "$T/hexagon-sim" -m$1 --quiet "$X" >> "$X.log" 2>&1) || true
+  (cd "$O" && timeout 1500 "$T/hexagon-sim" -m$1 --quiet "$X" >> "$X.log" 2>&1) || true
   local L; L=$(grep -E "simtest|FARF|xception|CRASH|error|undefined" "$X.log" | head -6 | paste -sd' ' || true)
   echo "$SRC $1 case $2 ${3:-}: ${L:-no result: $(tail -3 "$X.log" | tr '\n' ' ')}"
 }
