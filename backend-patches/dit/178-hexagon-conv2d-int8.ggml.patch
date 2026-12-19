@@ -109,10 +109,10 @@ index 8d92ade..c8d875a 100644
  struct htp_conv2d_kernel_params {
 diff --git a/src/ggml-hexagon/htp/conv2d-w8a8.c b/src/ggml-hexagon/htp/conv2d-w8a8.c
 new file mode 100644
-index 0000000..44b1612
+index 0000000..fab48d7
 --- /dev/null
 +++ b/src/ggml-hexagon/htp/conv2d-w8a8.c
-@@ -0,0 +1,526 @@
+@@ -0,0 +1,525 @@
 +// nightmare (dit/178): 2D convolution (3x3 and 1x1, stride 1) on the INT8 HMX.
 +//
 +// Why: Snapdragon 8s Gen 3 / 8s Gen 4 (Hexagon v73) compute fp16 HMX wrong, and the only HTP convolution here is fp16, so pictures
@@ -129,7 +129,6 @@ index 0000000..44b1612
 +#pragma clang diagnostic ignored "-Wunused-function"
 +
 +#include <HAP_farf.h>
-+#include <malloc.h>
 +#include <math.h>
 +#include <stdlib.h>
 +#include <string.h>
