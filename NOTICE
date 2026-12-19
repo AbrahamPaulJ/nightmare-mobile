@@ -189,7 +189,11 @@ stable-diffusion.cpp
 ggml
     ggml authors
     https://github.com/ggml-org/ggml
-    MIT licensed. Inside the DiT engine.
+    Copyright (c) 2023-2026 The ggml authors
+    MIT licensed. Inside the DiT engine. Its INT8 attention and INT8 convolution for
+    the Hexagon NPU (backend-patches/dit/175 and 178) use the tile layouts of
+    llama.cpp's W8A8 kernels and one function copied from its
+    hmx-fa-w8a8-kernels.h (commit fb8774a79).
 
 acestep.cpp
     Copyright (c) 2023-2026 The acestep.cpp authors
