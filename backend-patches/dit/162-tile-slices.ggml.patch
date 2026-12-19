@@ -1,0 +1,68 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 51af409..c5cf756 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -780,6 +780,22 @@ static void ggml_backend_hexagon_buffer_free_buffer(ggml_backend_buffer_t buffer
+     delete sbuf;
+ }
+ 
++// nightmare (dit/162): rows [a, b) of a 2D weight, whole tile rows: a weight of its own in the tiled layout too, as tile rows follow
++// each other there just as 32 plain rows do.
++static bool ggml_hexagon_is_tile_slice(const ggml_tensor * t) {
++    const ggml_tensor * w = t->view_src;
++    return w && w->view_src == nullptr && t->type == w->type && ggml_n_dims(w) <= 2 && ggml_n_dims(t) <= 2 && t->ne[0] == w->ne[0] &&
++           t->nb[1] == w->nb[1] && t->ne[1] % 32 == 0 && t->view_offs % (32 * w->nb[1]) == 0;
++}
++
++// Such a slice is stored as its weight is: the flags come from there, when an op with it goes to the DSP.
++static void ggml_hexagon_inherit_slice(const ggml_tensor * t) {
++    if (t->extra && t->view_src && t->view_src->extra && ggml_hexagon_is_tile_slice(t)) {
++        const uint32_t from = ((const ggml_hexagon_tensor_extra *) t->view_src->extra)->flags;
++        ((ggml_hexagon_tensor_extra *) t->extra)->flags |= from & (GGML_HEXAGON_TENSOR_REPACK | GGML_HEXAGON_TENSOR_WEIGHT);
++    }
++}
++
+ static void * ggml_backend_hexagon_buffer_get_base(ggml_backend_buffer_t buffer) {
+     auto sbuf = static_cast<ggml_hexagon_shared_buffer *>(buffer->context);
+     return sbuf->base();
+@@ -2331,6 +2347,7 @@ struct ggml_hexagon_opbatch {
+ 
+     // add tensor and return its index
+     int add_tensor(const ggml_tensor * t) {
++        ggml_hexagon_inherit_slice(t);
+         auto extra = (ggml_hexagon_tensor_extra *) t->extra;
+         auto sbuf  = static_cast<ggml_hexagon_shared_buffer *>(t->buffer->context);
+ 
+@@ -5458,7 +5475,11 @@ static bool ggml_hexagon_supported_mul_mat(const struct ggml_hexagon_session * s
+                 return false;  // no broadcasting (for now)
+             }
+ 
+-            if (!src0->buffer) {
++            if (ggml_hexagon_is_tile_slice(src0)) {  // nightmare (dit/162): the weight itself is the one to repack
++                if (!src0->view_src->buffer) {
++                    sess->needs_repack.insert(src0->view_src);
++                }
++            } else if (!src0->buffer) {
+                 sess->needs_repack.insert(src0);
+             }
+             break;
+@@ -5602,6 +5623,9 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+     if (b && (b->type != GGML_TYPE_F32 || !ggml_is_contiguous(b) || ggml_nelements(b) != w->ne[1])) {
+         return false;
+     }
++    if (w->view_src && !ggml_hexagon_is_tile_slice(w)) {  // dit/162
++        return false;
++    }
+     const int n_lora = ggml_get_op_params_i32(op, 0);
+     if (n_lora < 0 || n_lora > HTP_MM_EX_MAX_LORA) {
+         return false;
+@@ -5614,7 +5638,8 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+     }
+     if (act == GGML_MUL_MAT_EX_SWIGLU) {
+         const struct ggml_tensor * g = op->src[9];
+-        if (b || n_lora != 0 || !g || g->type != w->type || !ggml_are_same_shape(g, w) || (w->type == GGML_TYPE_F16 && !ggml_is_contiguous(g))) {
++        if (b || n_lora != 0 || !g || g->type != w->type || !ggml_are_same_shape(g, w) || (w->type == GGML_TYPE_F16 && !ggml_is_contiguous(g)) ||
++            (g->view_src && !ggml_hexagon_is_tile_slice(g))) {
+             return false;
+         }
+     }

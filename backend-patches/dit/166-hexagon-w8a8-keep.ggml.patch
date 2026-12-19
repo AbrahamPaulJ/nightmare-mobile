@@ -1,0 +1,580 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 5edbe75..ac1316f 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -113,6 +113,11 @@ static int    opt_w8a8_fwht  = 1;
+ static std::atomic<int> nm_w8a8_force{0};
+ static std::atomic<int> nm_w8a8_routed{0};
+ 
++// nightmare (dit/166): with W8A8, an fp8 weight's INT8 tiles are kept in its own memory (matmul-ops.h). 0: made anew in every op.
++static int              opt_w8a8_keep = 1;
++static std::atomic<int> nm_keep_wasted{0};  // weights stored and reloaded before any op fetched them: streamed, so storing only costs
++#define NM_KEEP_MAX_WASTED 16
++
+ static inline bool ggml_hexagon_w8a8_on() {
+     return opt_w8a8 != 0 || opt_hmx_i8only != 0 || nm_w8a8_force.load() != 0;
+ }
+@@ -397,8 +402,27 @@ struct ggml_hexagon_tensor_extra {
+     uint32_t             flags { 0 };
+     uint32_t             conv_ic { 0 };
+     uint32_t             conv_oc { 0 };
++    std::vector<uint8_t> kept;                  // dit/166: a flag a column tile, its INT8 tiles are in place of the fp8 ones
++    bool                 kept_fetched { false };
++
++    void drop_kept() {
++        if (!kept.empty() && !kept_fetched && nm_keep_wasted.fetch_add(1) + 1 == NM_KEEP_MAX_WASTED) {
++            GGML_LOG_INFO("ggml-hex: INT8 weights are no longer kept: they are reloaded before their second use\n");
++        }
++        kept.clear();
++        kept_fetched = false;
++    }
++    ~ggml_hexagon_tensor_extra() { drop_kept(); }
+ };
+ 
++// The memory behind an fp8 weight for what does not fit in its tiles, 0 when it is never kept.
++static size_t ggml_hexagon_keep_tail_size(const struct ggml_tensor * t) {
++    if (!opt_w8a8 || !opt_w8a8_keep || t->type != GGML_TYPE_F8_E4M3 || ggml_n_dims(t) > 2 || t->ne[0] % 64 != 0 || t->ne[1] % 32 != 0) {
++        return 0;
++    }
++    return (size_t) (t->ne[1] / 32) * htp_mm_w8a8_keep_tail_bytes((uint32_t) t->ne[0]);
++}
++
+ static inline bool ggml_hexagon_tensor_is_fuseable(const struct ggml_tensor * t) {
+     if (!t->extra) return false;
+     auto extra = (const struct ggml_hexagon_tensor_extra *) t->extra;
+@@ -1768,6 +1792,7 @@ static void ggml_backend_hexagon_buffer_set_tensor(ggml_backend_buffer_t buffer,
+                                                    size_t                offset,
+                                                    size_t                size) {
+     auto extra = (ggml_hexagon_tensor_extra *)  tensor->extra;
++    extra->drop_kept();  // dit/166: fp8 again
+     auto sbuf  = (ggml_hexagon_shared_buffer *) buffer->context;
+     auto sess  = sbuf->sess;
+ 
+@@ -1836,6 +1861,9 @@ static void ggml_backend_hexagon_buffer_get_tensor(ggml_backend_buffer_t buffer,
+                                                    size_t                offset,
+                                                    size_t                size) {
+     auto extra = (ggml_hexagon_tensor_extra *)  tensor->extra;
++    if (!extra->kept.empty()) {  // dit/166
++        GGML_ABORT("ggml-hex: %s was read back, but its INT8 tiles are kept: set GGML_HEXAGON_W8A8_KEEP=0\n", tensor->name);
++    }
+     auto sbuf  = (ggml_hexagon_shared_buffer *) buffer->context;
+     auto sess  = sbuf->sess;
+ 
+@@ -1947,6 +1975,7 @@ static void ggml_backend_hexagon_buffer_set_tensor_2d(ggml_backend_buffer_t buff
+                                                           size_t                stride_tensor,
+                                                           size_t                stride_data) {
+     auto extra = (ggml_hexagon_tensor_extra *)  tensor->extra;
++    extra->drop_kept();  // dit/166: fp8 again
+     auto sbuf  = (ggml_hexagon_shared_buffer *) buffer->context;
+     auto sess  = sbuf->sess;
+ 
+@@ -2170,7 +2199,9 @@ static size_t ggml_backend_hexagon_buffer_type_get_alloc_size(ggml_backend_buffe
+         int64_t ne1 = hex_round_up(t->ne[1], 32);
+         int64_t ne2 = t->ne[2];
+         int64_t ne3 = t->ne[3];
+-        return ggml_row_size(t->type, ne0) * ne1 * ne2 * ne3;
++        const size_t tail = ggml_hexagon_keep_tail_size(t);  // dit/166
++        const size_t size = ggml_row_size(t->type, ne0) * ne1 * ne2 * ne3;
++        return tail ? hex_round_up(size, (size_t) 128) + tail : size;
+     }
+     return ggml_nbytes(t);
+ 
+@@ -2235,6 +2266,80 @@ static bool ggml_backend_buffer_is_hexagon(const struct ggml_backend_buffer * b)
+     return b->buft->iface.get_alignment == ggml_backend_hexagon_buffer_type_get_alignment;
+ }
+ 
++// nightmare (dit/166): what an op going to the DSP does with the kept INT8 tiles of its fp8 weights: the first op on a weight's columns stores
++// them, the later ones fetch. The batches run in the order they are made, so the flag can be set here.
++static void ggml_hexagon_keep_weights(const htp_opnode & node, htp_op_desc & o) {
++    const auto * kp     = (const struct htp_mm_kernel_params *) o.kernel_params;
++    const auto   inputs = node.get_inputs();
++    const bool   ex     = o.opcode == HTP_OP_MUL_MAT_EX;
++    const bool   i8     = (ex || o.opcode == HTP_OP_MUL_MAT) && kp->kernel_type == HTP_MM_KERNEL_HMX_W8A8_2D;
++    const size_t gate   = ex && o.params[4] == GGML_MUL_MAT_EX_SWIGLU ? 9 : 0;
++    int mode[2] = { -1, -1 }, tail[2] = { 0, 0 };
++    ggml_hexagon_tensor_extra * extras[2] = { nullptr, nullptr };
++    size_t first[2] = { 0, 0 }, count[2] = { 0, 0 };
++    for (size_t i = 0; i < inputs.size(); i++) {
++        const ggml_tensor * t = inputs[i];
++        if (!t || t->type != GGML_TYPE_F8_E4M3) {
++            continue;
++        }
++        const ggml_tensor * w     = t->view_src ? t->view_src : t;
++        auto *              extra = (ggml_hexagon_tensor_extra *) w->extra;
++        if (!extra) {
++            continue;
++        }
++        const bool mine = i8 && (i == 0 || (gate && i == gate));
++        if (!mine) {
++            if (!extra->kept.empty()) {
++                GGML_ABORT("ggml-hex: %s is kept in INT8, and %s reads it as fp8: set GGML_HEXAGON_W8A8_KEEP=0\n", w->name, node.op_name().c_str());
++            }
++            continue;
++        }
++        const size_t tail_size = ggml_hexagon_keep_tail_size(w);
++        const int    s         = i == 0 ? 0 : 1;
++        mode[s] = 0;
++        if (!tail_size || nm_w8a8_force.load() != 0 || !(extra->flags & GGML_HEXAGON_TENSOR_REPACK) || (t != w && !ggml_hexagon_is_tile_slice(t)) ||
++            !w->buffer || ggml_backend_buffer_get_usage(w->buffer) != GGML_BACKEND_BUFFER_USAGE_WEIGHTS) {
++            if (!extra->kept.empty()) {
++                GGML_ABORT("ggml-hex: %s is kept in INT8, and an op cannot take it so\n", w->name);
++            }
++            continue;
++        }
++        const size_t row = htp_mm_w8a8_keep_tail_bytes((uint32_t) w->ne[0]), offs = (size_t) ((const char *) t->data - (const char *) w->data);
++        extras[s] = extra;
++        first[s]  = offs / (32 * w->nb[1]);
++        count[s]  = (size_t) t->ne[1] / 32;
++        tail[s]   = (int) ((hex_round_up(ggml_nbytes(w), (size_t) 128) + first[s] * row - offs) / 128);
++        size_t have = 0;
++        for (size_t c = 0; c < count[s] && !extra->kept.empty(); c++) {
++            have += extra->kept[first[s] + c];
++        }
++        if (have != 0 && have != count[s]) {
++            GGML_ABORT("ggml-hex: %s is kept in INT8 in part of these columns only\n", w->name);
++        }
++        mode[s] = have ? HTP_MM_W8A8_KEEP_FETCH : nm_keep_wasted.load() < NM_KEEP_MAX_WASTED ? HTP_MM_W8A8_KEEP_STORE : 0;
++    }
++    if (mode[0] <= 0 && mode[1] <= 0) {
++        return;
++    }
++    if (gate && mode[0] != mode[1]) {
++        if (mode[0] == HTP_MM_W8A8_KEEP_FETCH || mode[1] == HTP_MM_W8A8_KEEP_FETCH) {
++            GGML_ABORT("ggml-hex: one half of %s is kept in INT8, the other is not\n", inputs[0]->name);
++        }
++        return;
++    }
++    for (int s = 0; s < (gate ? 2 : 1); s++) {
++        if (mode[s] == HTP_MM_W8A8_KEEP_STORE) {
++            const ggml_tensor * t = inputs[s ? gate : 0], * w = t->view_src ? t->view_src : t;
++            extras[s]->kept.resize((size_t) w->ne[1] / 32, 0);
++            std::fill_n(extras[s]->kept.begin() + first[s], count[s], (uint8_t) 1);
++        } else {
++            extras[s]->kept_fetched = true;
++        }
++        o.params[HTP_MM_W8A8_KEEP_TAIL + s] = tail[s];
++    }
++    o.params[HTP_MM_W8A8_KEEP_MODE] = mode[0];
++}
++
+ struct ggml_hexagon_opbatch {
+     ggml_hexagon_session*            sess;
+ 
+@@ -2475,6 +2580,7 @@ struct ggml_hexagon_opbatch {
+         memcpy(o.kernel_params, node.kernel_params,   sizeof(o.kernel_params));
+         o.opcode = node.opcode;
+         o.flags  = 0;
++        ggml_hexagon_keep_weights(node, o);  // dit/166
+ 
+         ggml_hexagon_dump_op_exec(sess->c_name(), ops[n], o.flags);
+ 
+@@ -5693,6 +5799,9 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+ 
+ static bool ggml_hexagon_supported_mul_mat_segmented(const struct ggml_hexagon_session * sess, const struct ggml_tensor * dst) {
+     const struct ggml_tensor * src0 = dst->src[0];
++    if (src0 && src0->extra && !((const ggml_hexagon_tensor_extra *) src0->extra)->kept.empty()) {
++        return false;  // dit/166: this op reads fp8 tiles
++    }
+     const struct ggml_tensor * src1 = dst->src[1];
+     const struct ggml_tensor * src2 = dst->src[2];
+ 
+@@ -8650,9 +8759,11 @@ static void ggml_hexagon_init(ggml_backend_reg * reg) {
+     const char * str_w8a8      = getenv("GGML_HEXAGON_W8A8");
+     const char * str_i8only    = getenv("GGML_HEXAGON_HMX_I8ONLY");
+     const char * str_w8a8_fwht = getenv("GGML_HEXAGON_W8A8_FWHT");
++    const char * str_w8a8_keep = getenv("GGML_HEXAGON_W8A8_KEEP");
+     opt_w8a8       = str_w8a8      ? atoi(str_w8a8)      : opt_w8a8;
+     opt_hmx_i8only = str_i8only    ? atoi(str_i8only)    : opt_hmx_i8only;
+     opt_w8a8_fwht  = str_w8a8_fwht ? atoi(str_w8a8_fwht) : opt_w8a8_fwht;
++    opt_w8a8_keep  = str_w8a8_keep ? atoi(str_w8a8_keep) : opt_w8a8_keep;
+     if (opt_w8a8 || opt_hmx_i8only) {
+         GGML_LOG_INFO("ggml-hex: INT8 HMX (W8A8) on: i8only %d fwht %d\n", opt_hmx_i8only, opt_w8a8_fwht);
+     }
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+index a3ff2d0..ee13593 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -958,6 +958,28 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+         swiglu ? (const uint8_t *) weight2->data : (const uint8_t *) weight->data + (size_t) n_part * weight->nb[1],
+     };
+ 
++    // dit/166: kept INT8 tiles, the parts' column tiles one after the other in a chunk as their raw ones are
++    const int      keep      = i8 ? octx->op_params[HTP_MM_W8A8_KEEP_MODE] : 0;
++    const size_t   tail_row  = htp_mm_w8a8_keep_tail_bytes(k);
++    const size_t   scales_sz = nc / 32 * ((k + HTP_MM_W8A8_KGROUP - 1) / HTP_MM_W8A8_KGROUP) * HTP_MM_W8A8_KEEP_SCALES;
++    uint8_t * const part_tail[2] = {
++        (uint8_t *) part_data[0] + (size_t) (uint32_t) octx->op_params[HTP_MM_W8A8_KEEP_TAIL] * 128,
++        swiglu ? (uint8_t *) part_data[1] + (size_t) (uint32_t) octx->op_params[HTP_MM_W8A8_KEEP_TAIL + 1] * 128
++               : (uint8_t *) part_data[0] + (size_t) (uint32_t) octx->op_params[HTP_MM_W8A8_KEEP_TAIL] * 128 + (n_part / 32) * tail_row,
++    };
++    if (keep && wtype != HTP_TYPE_F8_E4M3) {
++        return -1;
++    }
++    // Fetched, a chunk's scales wait where the raw tiles were, in two places by turns: chunk i + 2 is under way while chunk i's output reads its own
++    #define MM_EX_I8_SCALES(i, fetch) ((fetch) ? base + I.off_raw[(i) & 1] + (((i) >> 1) & 1) * scales_sz : base + I.off_wt[(i) & 1] + I.wt_scales_offset)
++    #define MM_EX_KEEP(i, st, n)                                                                                          \
++        for (uint32_t s_ = 0; s_ < n_parts; ++s_) {                                                                       \
++            const uint32_t ct_ = MM_EX_COLS(i) / 32;                                                                      \
++            (n) += nm_w8a8_keep_push(ctx, st, base + I.off_wt[(i) & 1], I.wt_bias_offset, MM_EX_I8_SCALES(i, !(st)),      \
++                                     (uint8_t *) part_data[s_] + (size_t) (i) * nc_part * k,                              \
++                                     part_tail[s_] + (size_t) (i) * (nc_part / 32) * tail_row, s_ * ct_, ct_, ct_ * n_parts, k); \
++        }
++
+     // chunk i's columns in one part, and its weight rows: part by part into buf
+     #define MM_EX_COLS(i) hex_smin((size_t) n_part - (size_t) (i) * nc_part, nc_part)
+     #define MM_EX_PUSH_WEIGHT(i, buf)                                                                                     \
+@@ -1087,8 +1109,16 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+         // 3. the output columns, the HMX on chunk i while the HVX threads store i - 1 and prepare i + 1
+         hmx_mm_ex_job_t jobs[2];
+         mm_ex_i8_job_t  i8_jobs[2];
+-        MM_EX_PUSH_WEIGHT(0, base + L.off_weight[0]);
+-        if (n_chunks > 1) {
++        const bool store = keep == HTP_MM_W8A8_KEEP_STORE && mr == 0;  // dit/166: the next batches of rows fetch what this one stores
++        const bool fetch = keep != 0 && !store;
++        uint32_t   n_dma = 0;
++        for (uint32_t c = 0; fetch && c < hex_smin(n_chunks, 2); ++c) {
++            MM_EX_KEEP(c, false, n_dma);
++        }
++        if (!keep) {
++            MM_EX_PUSH_WEIGHT(0, base + L.off_weight[0]);
++        }
++        if (!keep && n_chunks > 1) {
+             MM_EX_PUSH_WEIGHT(1, base + L.off_weight[1]);
+         }
+         for (uint32_t i = 0; i <= n_chunks; ++i) {
+@@ -1098,8 +1128,11 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                 __fp16 *       v_wgt  = (__fp16 *) (base + L.off_scratch[b]);
+                 __fp16 *       v_up   = (__fp16 *) (base + L.off_up[b]);
+ 
+-                void * raw = dma_queue_pop(ctx->dma[0]).dst;
+-                for (uint32_t s = 1; s < n_parts; ++s) {
++                if (store) {
++                    MM_EX_PUSH_WEIGHT(i, base + L.off_weight[b]);
++                }
++                void * raw = base + L.off_weight[b];
++                for (uint32_t s = 0; s < (fetch ? n_cols / 32 + 2 * n_parts : n_parts); ++s) {
+                     dma_queue_pop(ctx->dma[0]);
+                 }
+                 const uint32_t n_tiles = (n_cols / 32) * n_k_tiles;
+@@ -1141,12 +1174,29 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                     for (uint32_t c = 0; two_ws && c < n_cols; ++c) {  // this chunk's values, then its gates
+                         i8_wscale[c] = part_ws[c >= n_cols / 2];
+                     }
+-                    nm_w8a8_ex_rescale_init(ip.rescale, ctx, n_threads, wtype, fwht, raw, wt, I.wt_bias_offset, I.wt_scales_offset, n_cols, k,
+-                                            (uint32_t) kparams->aligned_tile_size,
+-                                            i8_wscale ? i8_wscale + (n_ws > 1 ? i * nc_part : 0) : NULL, n_ws > 1 || two_ws ? 32 : 0);
++                    const float * const chunk_ws = i8_wscale ? i8_wscale + (n_ws > 1 ? i * nc_part : 0) : NULL;
++                    const uint32_t      ws_step  = n_ws > 1 || two_ws ? 32 : 0;
++                    if (fetch) {
++                        memset(ip.rescale, 0, sizeof(ip.rescale));  // a job of no tasks
++                    } else {
++                        nm_w8a8_ex_rescale_init(ip.rescale, ctx, n_threads, wtype, fwht, raw, wt, I.wt_bias_offset, I.wt_scales_offset, n_cols, k,
++                                                (uint32_t) kparams->aligned_tile_size, store ? NULL : chunk_ws, ws_step);
++                    }
+                     ip.n_up = prep.n_up;
+                     memcpy(ip.up, prep.up, prep.n_up * sizeof(prep.up[0]));
+-                    worker_pool_run_func(ctx->worker_pool, mm_ex_i8_prepare_worker, &ip, n_threads);
++                    if (!fetch || ip.n_up) {
++                        worker_pool_run_func(ctx->worker_pool, mm_ex_i8_prepare_worker, &ip, n_threads);
++                    }
++                    if (store) {
++                        uint32_t n_st = 0;
++                        MM_EX_KEEP(i, true, n_st);
++                        for (uint32_t s = 0; s < n_st; ++s) {
++                            dma_queue_pop(ctx->dma[0]);
++                        }
++                    }
++                    if (keep) {
++                        nm_w8a8_keep_scale(MM_EX_I8_SCALES(i, fetch), chunk_ws, ws_step, n_cols / 32, k);
++                    }
+                     i8_jobs[b] = (mm_ex_i8_job_t) {
+                         .has_lora = n_lora != 0,
+                         .planes = base + I.off_planes[b],
+@@ -1176,7 +1226,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                     memcpy(&bits, &h, sizeof(bits));
+                     hmx_init_column_scales(col_scales + (size_t) (c / 32) * HTP_MM_HMX_SCALE_BLOCK_SIZE, Q6_V_vsplat_R(bits));
+                 }
+-                if (!f8 && i + 2 < n_chunks) {  // fp8: the HMX reads raw itself, so that buffer waits for its job below
++                if (!f8 && !keep && i + 2 < n_chunks) {  // fp8: the HMX reads raw itself, so that buffer waits for its job below
+                     MM_EX_PUSH_WEIGHT(i + 2, raw);
+                 }
+                 jobs[b] = (hmx_mm_ex_job_t) {
+@@ -1210,6 +1260,9 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                 if (f8 && i + 1 < n_chunks) {
+                     MM_EX_PUSH_WEIGHT(i + 1, base + L.off_weight[(i - 1) & 1]);
+                 }
++                if (fetch && i + 1 < n_chunks) {  // the same for the kept tiles
++                    MM_EX_KEEP(i + 1, false, n_dma);
++                }
+                 const size_t   c0     = (size_t) (i - 1) * nc_part;
+                 const uint32_t n_cols = (uint32_t) MM_EX_COLS(i - 1);
+                 if (i8) {
+@@ -1218,7 +1271,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                         .ctx = ctx,
+                         .planes = base + I.off_planes[b],
+                         .act_scales = (const float *) (base + I.off_act_scales),
+-                        .w_scales = (const float *) (base + I.off_wt[b] + I.wt_scales_offset),
++                        .w_scales = (const float *) MM_EX_I8_SCALES(i - 1, fetch),
+                         .tiles = (__fp16 *) (base + L.off_dst[b]),
+                         .tile_stride = n_cols * n_parts / 32,
+                         .x_scale = x_scale,
+@@ -1269,6 +1322,8 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+         }
+     }
+     #undef MM_EX_PUSH_WEIGHT
++    #undef MM_EX_KEEP
++    #undef MM_EX_I8_SCALES
+     #undef MM_EX_COLS
+     return 0;
+ }
+diff --git a/src/ggml-hexagon/htp/matmul-ops.c b/src/ggml-hexagon/htp/matmul-ops.c
+index a9d8ff9..86c42fd 100644
+--- a/src/ggml-hexagon/htp/matmul-ops.c
++++ b/src/ggml-hexagon/htp/matmul-ops.c
+@@ -30,7 +30,8 @@
+ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias, uint32_t bias_stride,
+                        const float * act, const uint8_t * weight, int m, int k, int n, int act_stride,
+                        int weight_stride, int weight_type, int dst_stride, int dst_cols,
+-                       const struct htp_mm_kernel_params * kparams, float output_scale, const float * channel_scales);
++                       const struct htp_mm_kernel_params * kparams, float output_scale, const float * channel_scales,
++                       int keep, uint32_t keep_tail);  // dit/166: op_params' KEEP_MODE and KEEP_TAIL
+ 
+ // nightmare (dit/136): its pieces, for the fused op (hmx-mm-ex.h)
+ #include "matmul-w8a8-ex.h"
+@@ -3749,7 +3750,8 @@ static int hmx_mm_op_matmul(struct htp_ops_context * octx, const struct htp_mm_k
+         }
+         const int r = hmx_w8a8_mm_2d_f32(octx->ctx, dst_ptr, src2_ptr, src2_stride, act_ptr, (const uint8_t *) src0->data,
+                                          m_rows, k, n, act_stride, (int) src0->nb[1], (int) src0->type, dst_stride,
+-                                         (int) dst->ne[0], kparams, w8_scale, w8_channel);
++                                         (int) dst->ne[0], kparams, w8_scale, w8_channel,
++                                         octx->op_params[HTP_MM_W8A8_KEEP_MODE], (uint32_t) octx->op_params[HTP_MM_W8A8_KEEP_TAIL]);
+         if (r != 0) {
+             FARF(ERROR, "HMX W8A8 matmul failed (ret=%d)\n", r);
+             return HTP_STATUS_INTERNAL_ERR;
+diff --git a/src/ggml-hexagon/htp/matmul-ops.h b/src/ggml-hexagon/htp/matmul-ops.h
+index c01367c..bb7d9a5 100644
+--- a/src/ggml-hexagon/htp/matmul-ops.h
++++ b/src/ggml-hexagon/htp/matmul-ops.h
+@@ -805,6 +805,20 @@ static inline bool htp_mm_hmx_solve_2d_params(
+ #define HTP_MM_W8A8_KGROUP     2048u
+ #define HTP_MM_W8A8_ACT_ROWS   4u   // rows one HVX thread quantizes per step
+ 
++// nightmare (dit/166): an fp8 weight's INT8 tiles are kept. The op that first needs them makes them as before and writes them over the
++// fp8 tiles, byte for byte the same room; the bias banks and column scales of a column tile go behind the tensor, in column order. The
++// later ops only fetch. The host decides (op_params below) and knows which columns are kept.
++#define HTP_MM_W8A8_KEEP_MODE   12u  // op_params: 0 as before, 1 make and store, 2 fetch
++#define HTP_MM_W8A8_KEEP_TAIL   13u  // ... where the banks of src0's first column tile are, from its data, in 128 B; 14 the gate's
++#define HTP_MM_W8A8_KEEP_STORE  1
++#define HTP_MM_W8A8_KEEP_FETCH  2
++#define HTP_MM_W8A8_KEEP_BANKS  512u // a column tile and K group: bias banks
++#define HTP_MM_W8A8_KEEP_SCALES 128u // ... and 32 scales, without the weight's own scale
++
++static inline uint32_t htp_mm_w8a8_keep_tail_bytes(uint32_t k) {  // a column tile
++    return (k + HTP_MM_W8A8_KGROUP - 1) / HTP_MM_W8A8_KGROUP * (HTP_MM_W8A8_KEEP_BANKS + HTP_MM_W8A8_KEEP_SCALES);
++}
++
+ static inline bool htp_mm_w8a8_weight_type(int wtype) {
+     return wtype == HTP_TYPE_Q4_0 || wtype == HTP_TYPE_Q8_0 || wtype == HTP_TYPE_F8_E4M3 || wtype == HTP_TYPE_MXFP4;  // dit/139
+ }
+diff --git a/src/ggml-hexagon/htp/matmul-w8a8-ex.h b/src/ggml-hexagon/htp/matmul-w8a8-ex.h
+index 67afb29..6084ad5 100644
+--- a/src/ggml-hexagon/htp/matmul-w8a8-ex.h
++++ b/src/ggml-hexagon/htp/matmul-w8a8-ex.h
+@@ -31,6 +31,12 @@ void nm_w8a8_ex_rescale_part(unsigned int i, void * mem);
+ void nm_w8a8_ex_quantize(struct htp_context * ctx, uint32_t nth, const float * src, uint32_t stride, uint32_t n_rows, uint32_t k,
+                          uint8_t * act, float * act_scales, uint8_t * f32, size_t f32_per_thread, bool use_fwht);
+ void nm_w8a8_ex_hmx(uint8_t * out, const uint8_t * act, const uint8_t * wt, const uint8_t * wt_bias, uint32_t n_rows, uint32_t n_cols, uint32_t k);
++// dit/166: `n_ct` column tiles of kept INT8 weight between DDR and a chunk of `chunk_ct` in VTCM, where they begin at column tile `ct0`.
++// Returns the DMA transfers pushed; the caller pops them.
++uint32_t nm_w8a8_keep_push(struct htp_context * ctx, bool store, uint8_t * wt, size_t bias_offset, uint8_t * scales, uint8_t * tiles,
++                           uint8_t * tail, uint32_t ct0, uint32_t n_ct, uint32_t chunk_ct, uint32_t k);
++// The weight's own scale on the column scales, which are kept without it.
++void nm_w8a8_keep_scale(uint8_t * scales, const float * w_scale, uint32_t w_scale_ct_stride, uint32_t n_ct, uint32_t k);
+ void nm_w8a8_ex_to_tiles(unsigned int n, unsigned int i, const struct nm_w8a8_tiles_job * st);
+ 
+ #endif
+diff --git a/src/ggml-hexagon/htp/matmul-w8a8.c b/src/ggml-hexagon/htp/matmul-w8a8.c
+index d0dfbe9..ec07857 100644
+--- a/src/ggml-hexagon/htp/matmul-w8a8.c
++++ b/src/ggml-hexagon/htp/matmul-w8a8.c
+@@ -341,10 +341,63 @@ static void nm_w8a8_hmx_worker(void * data) {
+ 
+ // --- the 2D matmul: dst[m, n] = act[m, k] x weight[n, k]^T (+ bias[m or 1, n]), f32 in and out ---
+ 
++// --- nightmare (dit/166): kept INT8 tiles (matmul-ops.h) ---
++// In VTCM the column tiles of a chunk lie in pairs, K tile by K tile, the last one alone when their number is odd. In DDR every column
++// tile is by itself, so what one op stored fits another op's chunks: the DMA's stride does the pairing.
++uint32_t nm_w8a8_keep_push(struct htp_context * ctx, bool store, uint8_t * wt, size_t bias_offset, uint8_t * scales, uint8_t * tiles,
++                           uint8_t * tail, uint32_t ct0, uint32_t n_ct, uint32_t chunk_ct, uint32_t k) {
++    dma_queue * const q      = ctx->dma[0];
++    const size_t      T      = HTP_MM_HMX_WEIGHT_B_TILE_SIZE;
++    const uint32_t    nk     = k / 32;
++    const uint32_t    groups = (k + HTP_MM_W8A8_KGROUP - 1) / HTP_MM_W8A8_KGROUP;
++    const size_t      banks  = (size_t) groups * HTP_MM_W8A8_KEEP_BANKS, factors = (size_t) groups * HTP_MM_W8A8_KEEP_SCALES;
++    const size_t      row    = banks + factors;
++    for (uint32_t j = 0; j < n_ct; ++j) {
++        const uint32_t c    = ct0 + j;
++        const bool     pair = c < (chunk_ct & ~1u);
++        uint8_t *      v    = pair ? wt + ((size_t) (c & ~1u) * nk + (c & 1u)) * T : wt + (size_t) c * nk * T;
++        const size_t   vs   = pair ? 2 * T : T;
++        uint8_t *      d    = tiles + (size_t) j * nk * T;
++        if (store) {
++            dma_queue_push(q, dma_make_ptr(d, v), T, vs, T, nk);
++        } else {
++            dma_queue_push(q, dma_make_ptr(v, d), vs, T, T, nk);
++        }
++    }
++    uint8_t * const vb = wt + bias_offset + (size_t) ct0 * banks;
++    uint8_t * const vf = scales + (size_t) ct0 * factors;
++    if (store) {
++        dma_queue_push(q, dma_make_ptr(tail, vb), row, banks, banks, n_ct);
++        dma_queue_push(q, dma_make_ptr(tail + banks, vf), row, factors, factors, n_ct);
++    } else {
++        dma_queue_push(q, dma_make_ptr(vb, tail), banks, row, banks, n_ct);
++        dma_queue_push(q, dma_make_ptr(vf, tail + banks), factors, row, factors, n_ct);
++    }
++    return n_ct + 2;
++}
++
++void nm_w8a8_keep_scale(uint8_t * scales, const float * w_scale, uint32_t w_scale_ct_stride, uint32_t n_ct, uint32_t k) {
++    const uint32_t groups = (k + HTP_MM_W8A8_KGROUP - 1) / HTP_MM_W8A8_KGROUP;
++    HVX_Vector *   v      = (HVX_Vector *) scales;
++    for (uint32_t ct = 0; w_scale && ct < n_ct; ++ct) {
++        const HVX_Vector s = hvx_vmem(w_scale + (size_t) ct * w_scale_ct_stride);
++        for (uint32_t g = 0; g < groups; ++g, ++v) {
++            *v = hvx_vec_mul_f32_f32(*v, s);
++        }
++    }
++}
++
++static void nm_w8a8_pop(dma_queue * q, uint32_t n) {
++    for (uint32_t i = 0; i < n; ++i) {
++        dma_queue_pop(q);
++    }
++}
++
+ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias, uint32_t bias_stride,
+                        const float * act, const uint8_t * weight, int m, int k, int n, int act_stride,
+                        int weight_stride, int weight_type, int dst_stride, int dst_cols,
+-                       const struct htp_mm_kernel_params * kparams, float output_scale, const float * channel_scales) {
++                       const struct htp_mm_kernel_params * kparams, float output_scale, const float * channel_scales,
++                       int keep, uint32_t keep_tail) {
+     struct htp_thread_trace * tr = &ctx->trace[0];
+     htp_trace_event_start(tr, HTP_TRACE_EVT_INIT, 0);
+ 
+@@ -360,7 +413,7 @@ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias
+     const uint32_t ts       = (uint32_t) htp_mm_get_weight_tile_size(weight_type);
+     const uint32_t n_k_tiles = (uint32_t) k / 32;
+     const uint32_t n_groups  = ((uint32_t) k + HTP_MM_W8A8_KGROUP - 1) / HTP_MM_W8A8_KGROUP;
+-    if (mc_max == 0 || nc_max == 0 || (nc_max % 32) != 0 || ats == 0) {
++    if (mc_max == 0 || nc_max == 0 || (nc_max % 32) != 0 || ats == 0 || (keep && weight_type != HTP_TYPE_F8_E4M3)) {
+         return -1;
+     }
+ 
+@@ -435,8 +488,24 @@ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias
+             worker_pool_run_func(ctx->worker_pool, nm_w8a8_act_worker, &aj, n_tasks);
+         }
+ 
++        // dit/166: the first batch of rows makes the tiles and stores them, the next ones fetch them
++        const bool   store     = keep == HTP_MM_W8A8_KEEP_STORE && mr == 0;
++        const bool   fetch     = keep != 0 && !store;
++        const size_t tail_row  = htp_mm_w8a8_keep_tail_bytes((uint32_t) k);
++        const size_t scales_sz = (size_t) (nc_max / 32) * n_groups * HTP_MM_W8A8_KEEP_SCALES;
++        uint8_t *    kept      = (uint8_t *) (uintptr_t) weight;
++        uint8_t *    tail      = kept + (size_t) keep_tail * 128;
++        // Fetched, a chunk's scales wait where the raw tiles were, in two places by turns: chunk i + slots is under way while chunk i's output reads its own
++        #define W8_SCALES(i) (fetch ? (uint8_t *) raw[(i) % slots] + (((i) / slots) & 1) * scales_sz : wt[(i) % slots] + L.wt_scales_offset)
++        #define W8_COLS(i)   hex_smin((uint32_t) n - (i) * nc_max, nc_max)
++        #define W8_KEEP(i, st) nm_w8a8_keep_push(ctx, st, wt[(i) % slots], L.wt_bias_offset, W8_SCALES(i), kept + (size_t) (i) * nc_max * k, \
++                                                 tail + (size_t) (i) * (nc_max / 32) * tail_row, 0, W8_COLS(i) / 32, W8_COLS(i) / 32, (uint32_t) k)
++
+         // 2. prime the weight DMA: chunk 0 (and 1 when double-buffered)
+-        for (uint32_t s = 0; s < slots && s < n_chunks; ++s) {
++        for (uint32_t s = 0; fetch && s < slots && s < n_chunks; ++s) {
++            W8_KEEP(s, false);
++        }
++        for (uint32_t s = 0; !keep && s < slots && s < n_chunks; ++s) {
+             const uint32_t nc     = s * nc_max;
+             const uint32_t n_cols = hex_smin((uint32_t) n - nc, nc_max);
+             dma_queue_push(wq, dma_make_ptr(raw[s], weight + (size_t) nc * weight_stride), ats, ts, ts,
+@@ -449,12 +518,27 @@ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias
+             const uint32_t n_cols = hex_smin((uint32_t) n - nc, nc_max);
+ 
+             // 3. this chunk's raw tiles -> s8 weight.b tiles, bias banks and column scales
+-            void * curr_raw = dma_queue_pop(wq).dst;
+-            nm_w8a8_rescale(ctx, nth, weight_type, use_fwht, curr_raw, wt[s], L.wt_bias_offset, L.wt_scales_offset, n_cols,
+-                            (uint32_t) k, ats, w_scale ? (w_scale_stride ? w_scale + nc : w_scale) : NULL, w_scale_stride);
++            const float * ws = w_scale ? (w_scale_stride ? w_scale + nc : w_scale) : NULL;
++            void *        curr_raw = raw[s];
++            if (fetch) {
++                nm_w8a8_pop(wq, n_cols / 32 + 2);
++            } else {
++                if (store) {
++                    dma_queue_push(wq, dma_make_ptr(raw[s], weight + (size_t) nc * weight_stride), ats, ts, ts, (n_cols / 32) * n_k_tiles);
++                }
++                curr_raw = dma_queue_pop(wq).dst;
++                nm_w8a8_rescale(ctx, nth, weight_type, use_fwht, curr_raw, wt[s], L.wt_bias_offset, L.wt_scales_offset, n_cols,
++                                (uint32_t) k, ats, store ? NULL : ws, w_scale_stride);
++            }
++            if (store) {
++                nm_w8a8_pop(wq, W8_KEEP(i, true));
++            }
++            if (keep) {
++                nm_w8a8_keep_scale(W8_SCALES(i), ws, w_scale_stride, n_cols / 32, (uint32_t) k);
++            }
+ 
+             // 4. the buffer is free again: fetch chunk i + slots into it
+-            if (i + slots < n_chunks) {
++            if (!keep && i + slots < n_chunks) {
+                 const uint32_t nn     = (i + slots) * nc_max;
+                 const uint32_t nn_cols = hex_smin((uint32_t) n - nn, nc_max);
+                 dma_queue_push(wq, dma_make_ptr(curr_raw, weight + (size_t) nn * weight_stride), ats, ts, ts,
+@@ -481,9 +565,12 @@ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias
+                 const uint32_t pnc     = pi * nc_max;
+                 const uint32_t pn_cols = hex_smin((uint32_t) n - pnc, nc_max);
+                 hmx_queue_pop(ctx->hmx_queue);
++                if (fetch && pi + slots < n_chunks) {  // the HMX is done with that buffer
++                    W8_KEEP(pi + slots, false);
++                }
+                 nm_w8a8_output(ctx, nth, dst + (size_t) mr * dst_stride + pnc,
+                                bias ? bias + (size_t) mr * bias_stride + pnc : NULL, bias_stride,
+-                               out[ps], act_scales, (const float *) (wt[ps] + L.wt_scales_offset),
++                               out[ps], act_scales, (const float *) W8_SCALES(pi),
+                                n_rows, pn_cols, n_groups, (uint32_t) dst_stride, dst_cols - (int) pnc);
+             }
+         }
+@@ -496,9 +583,12 @@ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias
+             hmx_queue_pop(ctx->hmx_queue);
+             nm_w8a8_output(ctx, nth, dst + (size_t) mr * dst_stride + pnc,
+                            bias ? bias + (size_t) mr * bias_stride + pnc : NULL, bias_stride,
+-                           out[ps], act_scales, (const float *) (wt[ps] + L.wt_scales_offset),
++                           out[ps], act_scales, (const float *) W8_SCALES(pi),
+                            n_rows, pn_cols, n_groups, (uint32_t) dst_stride, dst_cols - (int) pnc);
+         }
++        #undef W8_KEEP
++        #undef W8_COLS
++        #undef W8_SCALES
+     }
+ 
+     return 0;
+@@ -727,8 +817,9 @@ void nm_w8a8_ex_to_tiles(unsigned int n, unsigned int i, const struct nm_w8a8_ti
+ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias, uint32_t bias_stride,
+                        const float * act, const uint8_t * weight, int m, int k, int n, int act_stride,
+                        int weight_stride, int weight_type, int dst_stride, int dst_cols,
+-                       const struct htp_mm_kernel_params * kparams, float output_scale, const float * channel_scales) {
+-    (void) ctx; (void) dst; (void) bias; (void) bias_stride; (void) act; (void) weight; (void) m; (void) k; (void) n;
++                       const struct htp_mm_kernel_params * kparams, float output_scale, const float * channel_scales,
++                       int keep, uint32_t keep_tail) {
++    (void) keep; (void) keep_tail; (void) ctx; (void) dst; (void) bias; (void) bias_stride; (void) act; (void) weight; (void) m; (void) k; (void) n;
+     (void) act_stride; (void) weight_stride; (void) weight_type; (void) dst_stride; (void) dst_cols; (void) kparams;
+     (void) output_scale; (void) channel_scales;
+     return -1;
+@@ -742,5 +833,8 @@ void nm_w8a8_ex_quantize(struct htp_context * ctx, uint32_t nth, const float * s
+                          uint8_t * act, float * act_scales, uint8_t * f32, size_t f32_per_thread, bool use_fwht) {}
+ void nm_w8a8_ex_hmx(uint8_t * out, const uint8_t * act, const uint8_t * wt, const uint8_t * wt_bias, uint32_t n_rows, uint32_t n_cols, uint32_t k) {}
+ void nm_w8a8_ex_to_tiles(unsigned int n, unsigned int i, const struct nm_w8a8_tiles_job * st) {}
++uint32_t nm_w8a8_keep_push(struct htp_context * ctx, bool store, uint8_t * wt, size_t bias_offset, uint8_t * scales, uint8_t * tiles,
++                           uint8_t * tail, uint32_t ct0, uint32_t n_ct, uint32_t chunk_ct, uint32_t k) { return 0; }
++void nm_w8a8_keep_scale(uint8_t * scales, const float * w_scale, uint32_t w_scale_ct_stride, uint32_t n_ct, uint32_t k) {}
+ 
+ #endif

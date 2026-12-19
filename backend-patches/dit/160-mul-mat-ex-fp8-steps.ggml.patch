@@ -1,0 +1,152 @@
+diff --git a/include/ggml.h b/include/ggml.h
+index 3674a92..4e3ca38 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -1543,6 +1543,13 @@ extern "C" {
+             struct ggml_tensor  * weight_scale,
+             float                 x_scale);
+ 
++    // nightmare (dit/160): the scale of an fp8 weight (one f32; a "scaled fp8" file's weight_scale) for a ggml_mul_mat_ex with
++    // an activation or heads, whose steps need the product itself; gate_scale: SWIGLU's second weight's. Returns a.
++    GGML_API struct ggml_tensor * ggml_mul_mat_ex_set_weight_scale(
++            struct ggml_tensor  * a,
++            struct ggml_tensor  * scale,
++            struct ggml_tensor  * gate_scale);
++
+     // nightmare (dit/122): the same linear as an attention projection, its output already [head_dim, M, N/head_dim] in the
+     // given type (F16 as flash attention wants K and V). With norm [head_dim] and theta, q or k also gets its RMS norm and
+     // rotary embedding, as ggml_qknorm_rope_half does them. op params: 4 = act, 5 = eps; src 2 = norm, 9 = theta.
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index db8af6e..a1723af 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -5576,9 +5576,17 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+     // nightmare (dit/128): the scales are the plain output's only; a scale a channel needs the fp8 kernel's scale blocks
+     const float x_scale = ggml_get_op_params_f32(op, 6);
+     if (act != GGML_MUL_MAT_EX_NONE) {
+-        if (f8 || (x_scale != 0.0f && x_scale != 1.0f)) {
++        if (x_scale != 0.0f && x_scale != 1.0f) {
+             return false;
+         }
++        if (ggml_get_op_params_i32(op, 7) != 0) {  // nightmare (dit/160): an fp8 weight's own scale
++            for (int s = 0; s < (act == GGML_MUL_MAT_EX_SWIGLU ? 2 : 1); s++) {
++                const struct ggml_tensor * t = op->src[3 + 2 * ggml_get_op_params_i32(op, 0) + s];
++                if (!f8 || !t || t->type != GGML_TYPE_F32 || ggml_nelements(t) != 1) {
++                    return false;
++                }
++            }
++        }
+     } else if (const struct ggml_tensor * ws = op->src[9]) {
+         const int64_t n_ws = ggml_nelements(ws);
+         if (ws->type != GGML_TYPE_F32 || !ggml_is_contiguous(ws) || (n_ws != 1 && (n_ws != w->ne[1] || !f8))) {
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+index 133e5e9..d5efce3 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -821,11 +821,24 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     }
+     const struct htp_tensor * ws = act == 0 ? octx->src[9] : NULL;
+     const uint32_t n_ws = ws ? ws->ne[0] * ws->ne[1] * ws->ne[2] * ws->ne[3] : 0;
+-    if ((act != 0 && (f8 || x_scale != 1.0f)) || (ws && (ws->type != HTP_TYPE_F32 || (n_ws != 1 && (n_ws != n || !(f8 || i8)))))) {
++    if ((act != 0 && x_scale != 1.0f) || (ws && (ws->type != HTP_TYPE_F32 || (n_ws != 1 && (n_ws != n || !(f8 || i8)))))) {
+         return -1;
+     }
++    // dit/160: with an output step the weights' scales, one value each (SWIGLU has two weights), are the sources after the
++    // LoRAs', and the HMX's own output scale takes them with fp8's 256: the step sees the product itself, as from any other type
++    float part_ws[2] = { 1.0f, 1.0f };
++    for (uint32_t s = 0; act != 0 && octx->op_params[7] != 0 && s < (swiglu ? 2u : 1u); ++s) {
++        const struct htp_tensor * t = octx->src[3 + 2 * n_lora + s];
++        if (!t || t->type != HTP_TYPE_F32 || t->ne[0] * t->ne[1] * t->ne[2] * t->ne[3] != 1 || (!f8 && !i8)) {
++            return -1;
++        }
++        part_ws[s] = *(const float *) t->data;
++    }
++    if (!swiglu) {
++        part_ws[1] = part_ws[0];
++    }
+     const float * ws_col = n_ws > 1 && !i8 ? (const float *) ws->data : NULL;
+-    const float   gain   = (f8 ? 256.0f : 1.0f) * (n_ws == 1 && !i8 ? *(const float *) ws->data : 1.0f);
++    const float   gain   = (f8 ? 256.0f : 1.0f) * (n_ws == 1 && !i8 ? *(const float *) ws->data : 1.0f) * (f8 ? part_ws[0] : 1.0f);
+     const float   zs     = x_scale * (f8 ? 0.0625f : 1.0f);
+     const float   up_mul = gain != 0.0f ? 1.0f / (gain * zs) : 0.0f;
+     if (gain == 0.0f && n_lora) {
+@@ -907,9 +920,10 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     }
+ 
+     const bool     fwht        = i8 && (kparams->n_prefetch & HTP_MM_W8A8_FLAG_FWHT) != 0;
+-    float * const  i8_wscale   = i8 && n_ws ? (float *) (base + I.off_wscale) : NULL;
++    const bool     step_ws     = act != 0 && octx->op_params[7] != 0;  // dit/160
++    float * const  i8_wscale   = i8 && (n_ws || step_ws) ? (float *) (base + I.off_wscale) : NULL;
+     for (uint32_t c = 0; i8_wscale && c < (n_ws > 1 ? n : 32u); ++c) {
+-        i8_wscale[c] = ((const float *) ws->data)[n_ws > 1 ? c : 0];
++        i8_wscale[c] = step_ws ? part_ws[0] : ((const float *) ws->data)[n_ws > 1 ? c : 0];
+     }
+ 
+     const bool     is_quant    = wtype != HTP_TYPE_F16;
+@@ -1108,9 +1122,13 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                 if (i8) {
+                     mm_ex_i8_prepare_state_t ip;
+                     uint8_t * const wt = base + I.off_wt[b];
++                    const bool two_ws = step_ws && part_ws[0] != part_ws[1];
++                    for (uint32_t c = 0; two_ws && c < n_cols; ++c) {  // this chunk's values, then its gates
++                        i8_wscale[c] = part_ws[c >= n_cols / 2];
++                    }
+                     nm_w8a8_ex_rescale_init(ip.rescale, ctx, n_threads, wtype, fwht, raw, wt, I.wt_bias_offset, I.wt_scales_offset, n_cols, k,
+                                             (uint32_t) kparams->aligned_tile_size,
+-                                            i8_wscale ? i8_wscale + (n_ws > 1 ? i * nc_part : 0) : NULL, n_ws > 1 ? 32 : 0);
++                                            i8_wscale ? i8_wscale + (n_ws > 1 ? i * nc_part : 0) : NULL, n_ws > 1 || two_ws ? 32 : 0);
+                     ip.n_up = prep.n_up;
+                     memcpy(ip.up, prep.up, prep.n_up * sizeof(prep.up[0]));
+                     worker_pool_run_func(ctx->worker_pool, mm_ex_i8_prepare_worker, &ip, n_threads);
+@@ -1137,6 +1155,12 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                         prepare_hmx_channel_scale_blocks((__fp16 *) (col_scales + (size_t) (c / 32) * HTP_MM_HMX_SCALE_BLOCK_SIZE), scaled, 32);
+                     }
+                 }
++                for (uint32_t c = 0; f8 && act != 0 && c < n_cols; c += 32) {  // dit/160
++                    const __fp16 h = (__fp16) (256.0f * part_ws[c >= n_cols / n_parts]);
++                    uint16_t bits;
++                    memcpy(&bits, &h, sizeof(bits));
++                    hmx_init_column_scales(col_scales + (size_t) (c / 32) * HTP_MM_HMX_SCALE_BLOCK_SIZE, Q6_V_vsplat_R(bits));
++                }
+                 if (!f8 && i + 2 < n_chunks) {  // fp8: the HMX reads raw itself, so that buffer waits for its job below
+                     MM_EX_PUSH_WEIGHT(i + 2, raw);
+                 }
+@@ -1145,7 +1169,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                     .activation = v_act,
+                     .weight = f8 ? (const __fp16 *) raw : v_wgt,
+                     .f8 = f8,
+-                    .col_scales = ws_col ? col_scales : NULL,
++                    .col_scales = ws_col || (f8 && act != 0) ? col_scales : NULL,
+                     .z = n_lora ? v_z : NULL,
+                     .up = v_up,
+                     .scales = (const __fp16 *) scales,
+diff --git a/src/ggml.c b/src/ggml.c
+index c7b5065..320dbc9 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -3517,6 +3517,25 @@ struct ggml_tensor * ggml_mul_mat_ex_scaled(
+     return result;
+ }
+ 
++// nightmare (dit/160)
++struct ggml_tensor * ggml_mul_mat_ex_set_weight_scale(
++        struct ggml_tensor  * a,
++        struct ggml_tensor  * scale,
++        struct ggml_tensor  * gate_scale) {
++    const int  n_lora = ggml_get_op_params_i32(a, 0);
++    const bool swiglu = ggml_get_op_params_i32(a, 4) == GGML_MUL_MAT_EX_SWIGLU;
++    GGML_ASSERT(a->op == GGML_OP_MUL_MAT_EX && ggml_get_op_params_i32(a, 4) != GGML_MUL_MAT_EX_NONE);
++    GGML_ASSERT(3 + 2 * n_lora + (swiglu ? 1 : 0) < 9 && swiglu == (gate_scale != NULL));
++    GGML_ASSERT(scale->type == GGML_TYPE_F32 && ggml_nelements(scale) == 1);
++    GGML_ASSERT(!gate_scale || (gate_scale->type == GGML_TYPE_F32 && ggml_nelements(gate_scale) == 1));
++    ggml_set_op_params_i32(a, 7, 1);
++    a->src[3 + 2 * n_lora] = scale;
++    if (gate_scale) {
++        a->src[4 + 2 * n_lora] = gate_scale;
++    }
++    return a;
++}
++
+ // nightmare (dit/122)
+ struct ggml_tensor * ggml_mul_mat_ex_heads(
+         struct ggml_context * ctx,

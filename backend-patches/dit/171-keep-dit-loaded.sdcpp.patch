@@ -1,0 +1,52 @@
+diff --git a/src/model_manager.cpp b/src/model_manager.cpp
+index b5215da..71aaeb4 100644
+--- a/src/model_manager.cpp
++++ b/src/model_manager.cpp
+@@ -1,6 +1,7 @@
+ #include "model_manager.h"
+ 
+ #include <algorithm>
++#include <cstdlib>
+ #include <cstdint>
+ #include <iterator>
+ #include <mutex>
+@@ -1401,6 +1402,14 @@ size_t ModelManager::other_runtime_resident_bytes(uintptr_t owner_id,
+     return total_size;
+ }
+ 
++// nightmare (dit/171): NM_KEEP_DIT=1, set by the app where the whole DiT fits: with the weights on disk (all=disk) the DiT stays loaded
++// after its stage, so the next picture with the same prompt does not read it again. Whatever needs more than 512 MB, the text
++// encoder for a new prompt, has it released first: the two are never in memory together, as without the switch.
++static bool nm_keep_dit() {
++    static const bool keep = [] { const char* e = getenv("NM_KEEP_DIT"); return e != nullptr && atoi(e) != 0; }();
++    return keep;
++}
++
+ bool ModelManager::prepare_params(const std::vector<ggml_tensor*>& tensors) {
+     if (tensors.empty()) {
+         return true;
+@@ -1411,6 +1420,12 @@ bool ModelManager::prepare_params(const std::vector<ggml_tensor*>& tensors) {
+         return false;
+     }
+ 
++    if (nm_keep_dit() && std::none_of(required_states.begin(), required_states.end(), [](const TensorState* state) {
++            return state != nullptr && state->component == ModelComponent::Diffusion;
++        }) && compute_backend_alloc_size(required_states, true) > (size_t(512) << 20)) {
++        release_params_storage_blocks(false);
++    }
++
+     if (!load_tensors_to_params_backend(required_states)) {
+         return false;
+     }
+@@ -1517,6 +1532,11 @@ void ModelManager::evict_compute_backend_params(const std::vector<ggml_tensor*>&
+             target_states.insert(block->states.begin(), block->states.end());
+         }
+     }
++    if (nm_keep_dit()) {
++        for (auto it = target_states.begin(); it != target_states.end();) {
++            it = *it != nullptr && (*it)->component == ModelComponent::Diffusion ? target_states.erase(it) : std::next(it);
++        }
++    }
+     release_params_storage_blocks(false, &target_states);
+ }
+ WeightResidencyInfo ModelManager::inspect_compute_backend_params(
