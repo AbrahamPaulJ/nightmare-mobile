@@ -1,0 +1,374 @@
+diff --git a/src/core/ggml_runner.h b/src/core/ggml_runner.h
+index 97b18fd..9ab67c6 100644
+--- a/src/core/ggml_runner.h
++++ b/src/core/ggml_runner.h
+@@ -68,9 +68,12 @@ struct WeightAdapter {
+     // nightmare (dit/121): the linear, its LoRAs and what follows its output as one op. build makes that op from the weight
+     // and the LoRA pairs; nullptr when the backend or the LoRAs do not allow it (the caller then builds them apart).
+     using FusedLinear = std::function<ggml_tensor*(ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale)>;
+-    virtual ggml_tensor* linear_fused(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* x, ggml_tensor* w, const std::string& prefix, const FusedLinear& build) {
++    virtual ggml_tensor* linear_fused(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* x, ggml_tensor* w, const std::string& prefix, const FusedLinear& build,
++                                      int64_t row0 = 0, int64_t rows = 0) {
+         return nullptr;
+     }
++    // nightmare (dit/176): a LoRA made of parts along the outputs touches this weight
++    virtual bool has_joined_lora(const std::string& weight_name) const { return false; }
+     virtual ggml_tensor* add_lora_to_output(ggml_context* ctx,
+                                             ggml_backend_t backend,
+                                             ggml_tensor* x,
+diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
+index c6f7a07..1e5063f 100644
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -963,20 +963,46 @@ struct LoraModel : public GGMLRunner {
+         ggml_tensor* up;
+         float scale;
+     };
+-    bool get_linear_pair(const std::string& name, ggml_tensor* w, std::vector<LinearPair>& pairs, std::vector<std::string>& used) {
+-        const std::string pre = "lora." + name;
+-        auto has              = [&](const std::string& n) { return lora_tensors.find(n) != lora_tensors.end(); };
+-        if (has(pre + ".lokr_w1") || has(pre + ".lokr_w1_a") || has(pre + ".1.lora_down") || has(pre + ".1.lora_up") ||
+-            has(pre + ".1.lokr_w1") || has(pre + ".1.lokr_w1_a")) {
++    // nightmare (dit/176): with rows, for the weight's outputs [row0, row0 + rows) alone. A LoRA joined from parts (dit/093: q, k and
++    // v on one proj.qkv) is then the plain pair of the part that is those rows; up has rows outputs there, all of w's otherwise.
++    bool has_joined_lora(const std::string& name) const {
++        return lora_tensors.find("lora." + name + ".1.lora_down") != lora_tensors.end();
++    }
++    bool get_linear_pair(const std::string& name, ggml_tensor* w, std::vector<LinearPair>& pairs, std::vector<std::string>& used,
++                         int64_t row0 = 0, int64_t rows = 0) {
++        std::string pre = "lora." + name;
++        auto has        = [&](const std::string& n) { return lora_tensors.find(n) != lora_tensors.end(); };
++        if (has(pre + ".lokr_w1") || has(pre + ".lokr_w1_a") || has(pre + ".1.lokr_w1") || has(pre + ".1.lokr_w1_a")) {
+             return false;
+         }
++        int64_t n_out = w->ne[1];
++        if (has(pre + ".1.lora_down") || has(pre + ".1.lora_up")) {
++            std::string mine;
++            int64_t at = 0;
++            for (int i = 0; rows > 0; i++) {  // the parts as get_out_diff walks them
++                const std::string part = i == 0 ? pre : pre + "." + std::to_string(i);
++                if (!has(part + ".lora_down") || !has(part + ".lora_up")) {
++                    break;
++                }
++                const int64_t n = lora_tensors[part + ".lora_up"]->ne[1];
++                if (at == row0 && n == rows) {
++                    mine = part;
++                }
++                at += n;
++            }
++            if (mine.empty() || at != w->ne[1]) {
++                return false;
++            }
++            pre   = mine;
++            n_out = rows;
++        }
+         if (!has(pre + ".lora_down") || !has(pre + ".lora_up")) {
+             return true;
+         }
+         ggml_tensor* down = lora_tensors[pre + ".lora_down"];
+         ggml_tensor* up   = lora_tensors[pre + ".lora_up"];
+         if (has(pre + ".lora_mid") || ggml_n_dims(down) > 2 || ggml_n_dims(up) > 2 || down->ne[0] != w->ne[0] ||
+-            up->ne[1] != w->ne[1] || up->ne[0] != down->ne[1]) {
++            up->ne[1] != n_out || up->ne[0] != down->ne[1]) {
+             return false;
+         }
+         // the scale exactly as get_out_diff reads it
+@@ -1140,7 +1166,9 @@ public:
+                                   const std::string& prefix,
+                                   const WeightAdapter::ForwardParams& forward_params,
+                                   const FusedLinear* build  = nullptr,
+-                                  ggml_tensor* weight_scale = nullptr) {
++                                  ggml_tensor* weight_scale = nullptr,
++                                  int64_t row0              = 0,
++                                  int64_t rows              = 0) {
+         static const bool off = [] {
+             const char* e = getenv("NM_LORA_FUSED");
+             return e != nullptr && atoi(e) == 0;
+@@ -1156,7 +1184,7 @@ public:
+         std::vector<LoraModel::LinearPair> pairs;
+         std::vector<std::vector<std::string>> used(lora_models.size());
+         for (size_t i = 0; i < lora_models.size(); i++) {
+-            if (!lora_models[i]->get_linear_pair(prefix + "weight", w, pairs, used[i])) {
++            if (!lora_models[i]->get_linear_pair(prefix + "weight", w, pairs, used[i], row0, rows)) {
+                 return nullptr;
+             }
+         }
+@@ -1198,11 +1226,16 @@ public:
+         return linear_with_lora(ctx, backend, x, w, b, prefix, forward_params, nullptr, weight_scale);
+     }
+ 
+-    ggml_tensor* linear_fused(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* x, ggml_tensor* w, const std::string& prefix, const FusedLinear& build) override {
++    ggml_tensor* linear_fused(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* x, ggml_tensor* w, const std::string& prefix, const FusedLinear& build,
++                              int64_t row0 = 0, int64_t rows = 0) override {
+         WeightAdapter::ForwardParams forward_params;
+         forward_params.op_type = ForwardParams::op_type_t::OP_LINEAR;
+         w                      = patch_weight(ctx, backend, w, prefix + "weight", false);
+-        return linear_with_lora(ctx, backend, x, w, nullptr, prefix, forward_params, &build);
++        return linear_with_lora(ctx, backend, x, w, nullptr, prefix, forward_params, &build, nullptr, row0, rows);
++    }
++
++    bool has_joined_lora(const std::string& weight_name) const override {  // nightmare (dit/176)
++        return std::any_of(lora_models.begin(), lora_models.end(), [&](const auto& m) { return m->has_joined_lora(weight_name); });
+     }
+ 
+     ggml_tensor* forward_with_lora(ggml_context* ctx,
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+index 1e9eba3..263576b 100644
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -321,8 +321,9 @@ public:
+     }
+ 
+     // nightmare (dit/121): this linear and what follows its output as one op that build makes, or nullptr (build them apart).
+-    // takes_scale (dit/163): build gives the op weight_scale() itself.
+-    ggml_tensor* forward_fused(GGMLRunnerContext* ctx, ggml_tensor* x, const WeightAdapter::FusedLinear& build, bool takes_scale = false) {
++    // takes_scale (dit/163): build gives the op weight_scale() itself. rows (dit/176): the outputs build makes, for joined LoRAs.
++    ggml_tensor* forward_fused(GGMLRunnerContext* ctx, ggml_tensor* x, const WeightAdapter::FusedLinear& build, bool takes_scale = false,
++                               int64_t row0 = 0, int64_t rows = 0) {
+         ggml_tensor* w = params["weight"];
+         if (ctx->backend == nullptr || bias || (has_weight_scale && !takes_scale) || force_prec_f32 || scale != 1.f || x->type != GGML_TYPE_F32 ||
+             x->ne[2] != 1 || x->ne[3] != 1 || ggml_n_dims(w) > 2 || x->ne[0] != w->ne[0]) {
+@@ -332,10 +333,10 @@ public:
+             ggml_tensor* own = w;
+             return ctx->weight_adapter->linear_fused(ctx->ggml_ctx, ctx->backend, x, w, prefix, [&](ggml_tensor* pw, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* sc) -> ggml_tensor* {
+                 return pw == own ? build(pw, n_lora, down, up, sc) : nullptr;
+-            });
++            }, row0, rows);
+         }
+         if (ctx->weight_adapter) {
+-            return ctx->weight_adapter->linear_fused(ctx->ggml_ctx, ctx->backend, x, w, prefix, build);
++            return ctx->weight_adapter->linear_fused(ctx->ggml_ctx, ctx->backend, x, w, prefix, build, row0, rows);
+         }
+         ggml_tensor* out = build(w, 0, nullptr, nullptr, nullptr);
+         return out != nullptr && ggml_backend_supports_op(ctx->backend, out) ? out : nullptr;
+@@ -349,7 +350,12 @@ public:
+ 
+     // nightmare (dit/163): forward_fused on this linear's outputs [row0, row0 + rows) alone: q, k, v and an MLP often share one
+     // weight (FLUX, Z-Image), and whole tile rows of it are a weight to ggml_mul_mat_ex (dit/162).
+-    ggml_tensor* forward_fused_rows(GGMLRunnerContext* ctx, ggml_tensor* x, int64_t row0, int64_t rows, const WeightAdapter::FusedLinear& build) {
++    // joined (dit/176): a LoRA joined from parts too, where one part is these rows (MOSS-Image; the others keep the whole linear).
++    ggml_tensor* forward_fused_rows(GGMLRunnerContext* ctx, ggml_tensor* x, int64_t row0, int64_t rows, const WeightAdapter::FusedLinear& build,
++                                    bool joined = false) {
++        if (weight_scale() != nullptr && ggml_nelements(weight_scale()) != 1) {
++            return nullptr;  // dit/176: the ops below take one scale a weight, and assert it
++        }
+         auto slice = [&](ggml_tensor* t) {
+             return t->ne[1] == rows ? t : ggml_view_2d(ctx->ggml_ctx, t, t->ne[0], rows, t->nb[1], row0 * t->nb[1]);
+         };
+@@ -362,24 +368,47 @@ public:
+                 ups[i] = slice(up[i]);
+             }
+             return build(slice(w), n_lora, down, ups, scale);
+-        }, true);
++        }, true, joined ? row0 : 0, joined ? rows : 0);
+     }
+ 
+     // nightmare (dit/163): q, k or v of one such linear as flash attention takes them, q and k normed and roped on neighbours
++    // (split_half, dit/176: on the split halves, MOSS-Image's)
+     ggml_tensor* forward_heads_rows(GGMLRunnerContext* ctx, ggml_tensor* x, int64_t row0, int64_t rows, int64_t head_dim, ggml_tensor* norm,
+-                                    ggml_tensor* pe, float eps, ggml_type type, float out_scale = 1.f) {
++                                    ggml_tensor* pe, float eps, ggml_type type, float out_scale = 1.f, bool split_half = false, bool joined = false) {
+         return forward_fused_rows(ctx, x, row0, rows, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) -> ggml_tensor* {
+             if (weight_scale() != nullptr && n_lora > 2) {
+                 return nullptr;
+             }
+             ggml_tensor* out = ggml_mul_mat_ex_heads(ctx->ggml_ctx, w, x, n_lora, down, up, scale, head_dim, norm, pe, eps, type);
+-            if (norm != nullptr) {
++            if (norm != nullptr && !split_half) {
+                 out = ggml_mul_mat_ex_set_rope_pairs(out);
+             } else if (out_scale != 1.f) {
+                 out = ggml_mul_mat_ex_set_out_scale(out, out_scale);
+             }
+             return weight_scale() != nullptr ? ggml_mul_mat_ex_set_weight_scale(out, weight_scale(), nullptr) : out;
+-        });
++        }, joined);
++    }
++
++    // nightmare (dit/176): all outputs through MOSS-Image's activation, under an fp8 weight's scale as well
++    ggml_tensor* forward_situ(GGMLRunnerContext* ctx, ggml_tensor* x) {
++        ggml_tensor* ws = weight_scale();
++        if (ws != nullptr && ggml_nelements(ws) != 1) {
++            return nullptr;
++        }
++        return forward_fused(ctx, x, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) -> ggml_tensor* {
++            ggml_tensor* out = ggml_mul_mat_ex(ctx->ggml_ctx, w, x, nullptr, n_lora, down, up, scale, GGML_MUL_MAT_EX_SITU);
++            if (ws == nullptr) {
++                return out;
++            }
++            if (n_lora < GGML_MUL_MAT_EX_MAX_LORA) {
++                return ggml_mul_mat_ex_set_weight_scale(out, ws, nullptr);
++            }
++            // With three LoRAs the source after them is the last one, src 9. The setter keeps it for the heads' theta and refuses; SITU has
++            // none, and the NPU reads the scale there as anywhere (sim-mm-ex case 60).
++            reinterpret_cast<int32_t*>(out->op_params)[7] = 1;
++            out->src[3 + 2 * n_lora]                      = ws;
++            return out;
++        }, true);
+     }
+ 
+     // nightmare (dit/163): outputs [row0, row0 + 2 rows) as a SwiGLU's two halves. No LoRA, as ggml_mul_mat_ex_swiglu has none.
+@@ -398,12 +427,16 @@ public:
+     }
+ 
+     // nightmare (dit/165): outputs [row0, row0 + rows) with their LoRAs, nothing after them
+-    ggml_tensor* forward_plain_rows(GGMLRunnerContext* ctx, ggml_tensor* x, int64_t row0, int64_t rows) {
++    ggml_tensor* forward_plain_rows(GGMLRunnerContext* ctx, ggml_tensor* x, int64_t row0, int64_t rows, bool joined = false) {
+         return forward_fused_rows(ctx, x, row0, rows, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) -> ggml_tensor* {
+             return weight_scale() != nullptr
+                        ? ggml_mul_mat_ex_scaled(ctx->ggml_ctx, w, x, nullptr, n_lora, down, up, scale, weight_scale(), 1.f)
+                        : ggml_mul_mat_ex(ctx->ggml_ctx, w, x, nullptr, n_lora, down, up, scale, GGML_MUL_MAT_EX_NONE);
+-        });
++        }, joined);
++    }
++
++    bool has_joined_lora(GGMLRunnerContext* ctx) const {  // nightmare (dit/176)
++        return ctx->weight_adapter != nullptr && ctx->weight_adapter->has_joined_lora(prefix + "weight");
+     }
+ 
+     ggml_tensor* forward_segmented(GGMLRunnerContext* ctx,
+@@ -434,6 +467,16 @@ public:
+     }
+ };
+ 
++// nightmare (dit/176, out of dit/129): flash attention on q, k and v as the fused projections give them, or nullptr
++inline ggml_tensor* attend_heads(GGMLRunnerContext* ctx, ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, int64_t head_dim, int64_t dim) {
++    ggml_tensor* out = ggml_flash_attn_ext(ctx->ggml_ctx, q, k, v, nullptr, 1.f / sqrtf((float)head_dim), 0, 0);
++    if (!ggml_backend_supports_op(ctx->backend, out)) {
++        return nullptr;
++    }
++    ggml_flash_attn_ext_set_prec(out, GGML_PREC_F32);
++    return ggml_reshape_3d(ctx->ggml_ctx, out, dim, q->ne[1], 1);
++}
++
+ // nightmare (dit/129, from dit/122): an attention whose q, k and v come straight from their projections in flash attention's
+ // layout, q and k normed (RMS) and roped in split halves in the output stage, k and v in f16: no f32 [dim x tokens] tensor
+ // between the projections and the attention. MOSS-Image and Anima. nullptr where the backend or a layer does not allow it.
+@@ -453,15 +496,7 @@ inline ggml_tensor* split_half_attention_fused(GGMLRunnerContext* ctx, Linear& q
+     ggml_tensor* q = project(q_proj, x_q, q_norm, pe_q, GGML_TYPE_F32);
+     ggml_tensor* k = q ? project(k_proj, x_kv, k_norm, pe_k, GGML_TYPE_F16) : nullptr;
+     ggml_tensor* v = k ? project(v_proj, x_kv, nullptr, nullptr, GGML_TYPE_F16) : nullptr;
+-    if (v == nullptr) {
+-        return nullptr;
+-    }
+-    ggml_tensor* out = ggml_flash_attn_ext(c, q, k, v, nullptr, 1.f / sqrtf((float)head_dim), 0, 0);
+-    if (!ggml_backend_supports_op(ctx->backend, out)) {
+-        return nullptr;
+-    }
+-    ggml_flash_attn_ext_set_prec(out, GGML_PREC_F32);
+-    return ggml_reshape_3d(c, out, dim, x_q->ne[1], 1);
++    return v != nullptr ? attend_heads(ctx, q, k, v, head_dim, dim) : nullptr;
+ }
+ 
+ __STATIC_INLINE__ bool support_get_rows(ggml_type wtype) {
+diff --git a/src/model/diffusion/moss_image.hpp b/src/model/diffusion/moss_image.hpp
+index ef00723..728831a 100644
+--- a/src/model/diffusion/moss_image.hpp
++++ b/src/model/diffusion/moss_image.hpp
+@@ -297,6 +297,62 @@ namespace MOSSImage {
+             blocks["proj.ffn_down"]    = std::make_shared<Linear>(config.ffn_dim, config.dim, false);
+         }
+ 
++        // nightmare (dit/176): community files as fast as the built-in one. dit/121 and 122 stood aside for a weight with a scale (every
++        // fp8_scaled file), 122 also for q, k and v in one proj.qkv (Comfy-Org's layout, most files), and a q/k/v LoRA joined onto that
++        // (dit/093) ran as separate f32 matmuls. Now q, k and v are slices of proj.qkv (dit/162) with their own parts of the LoRA, and
++        // the scale goes into the op (dit/160). A file with q, k and v apart and no scale builds the graph it did. Where the backend
++        // refuses (below v75, fp8 below v79, a scale a channel, a Q8_0 LoRA) the separate ops stay. NM_MOSS_IMPORT_FUSED=0: for an A/B.
++        static bool import_fused() {
++            static const bool on = [] {
++                const char* e = getenv("NM_MOSS_IMPORT_FUSED");
++                return e == nullptr || atoi(e) != 0;
++            }();
++            return on;
++        }
++
++        std::shared_ptr<Linear> linear_of(const char* name) { return std::dynamic_pointer_cast<Linear>(blocks[name]); }
++
++        // the linear that holds q (0), k (1) or v (2), and that part's first output in it
++        std::shared_ptr<Linear> qkv_part(int i, int64_t& row0) {
++            static const char* names[] = {"proj.q", "proj.k", "proj.v"};
++            row0                       = config.split_qkv ? 0 : i * config.dim;
++            return linear_of(config.split_qkv ? names[i] : "proj.qkv");
++        }
++
++        ggml_tensor* attend_fused_import(GGMLRunnerContext* ctx, ggml_tensor* y, ggml_tensor* pe) {
++            if (!ctx->flash_attn_enabled || ctx->backend == nullptr || pe == nullptr || pe->type != GGML_TYPE_F32) {
++                return nullptr;
++            }
++            auto q_n   = std::dynamic_pointer_cast<MOSSQKNorm>(blocks["q_norm"]);
++            auto k_n   = std::dynamic_pointer_cast<MOSSQKNorm>(blocks["k_norm"]);
++            auto heads = [&](int i, ggml_tensor* norm, ggml_type type) {
++                int64_t row0 = 0;
++                auto proj    = qkv_part(i, row0);
++                return proj->forward_heads_rows(ctx, y, row0, config.dim, config.head_dim, norm, norm ? pe : nullptr, q_n->epsilon(), type, 1.f, true, true);
++            };
++            ggml_tensor* q = heads(0, q_n->weight(ctx), GGML_TYPE_F32);
++            ggml_tensor* k = q ? heads(1, k_n->weight(ctx), GGML_TYPE_F16) : nullptr;
++            ggml_tensor* v = k ? heads(2, nullptr, GGML_TYPE_F16) : nullptr;
++            return v != nullptr ? attend_heads(ctx, q, k, v, config.head_dim, config.dim) : nullptr;
++        }
++
++        // proj.qkv with a joined LoRA where the attention cannot be fused (an edit's references, three LoRAs on a scaled weight): q, k
++        // and v apart, each with its part of the LoRA in the op. false: one product for the three, as before.
++        bool qkv_apart(GGMLRunnerContext* ctx, ggml_tensor* y, ggml_tensor** out) {
++            if (!import_fused() || config.split_qkv || !linear_of("proj.qkv")->has_joined_lora(ctx)) {
++                return false;
++            }
++            for (int i = 0; i < 3; i++) {
++                int64_t row0 = 0;
++                auto proj    = qkv_part(i, row0);
++                out[i]       = proj->forward_plain_rows(ctx, y, row0, config.dim, true);
++                if (out[i] == nullptr) {
++                    return false;
++                }
++            }
++            return true;
++        }
++
+         // nightmare (dit/122): q, k and v straight from their projections in flash attention's layout, q and k normed and
+         // roped in the output stage, k and v in f16: no f32 [dim x tokens] tensor between the projections and the attention
+         // (QKNORM_ROPE twice and two casts read and wrote them: ~16 ms a block at 1024^2 on the S25). nullptr where the backend
+@@ -309,6 +365,9 @@ namespace MOSSImage {
+             if (off) {
+                 return nullptr;
+             }
++            if (!config.split_qkv || linear_of("proj.q")->weight_scale() != nullptr) {  // dit/176
++                return import_fused() ? attend_fused_import(ctx, y, pe) : nullptr;
++            }
+             auto proj = [&](const char* name) -> Linear& { return *std::dynamic_pointer_cast<Linear>(blocks[name]); };
+             auto q_n  = std::dynamic_pointer_cast<MOSSQKNorm>(blocks["q_norm"]);
+             auto k_n  = std::dynamic_pointer_cast<MOSSQKNorm>(blocks["k_norm"]);
+@@ -326,15 +385,20 @@ namespace MOSSImage {
+             auto y      = norm("norm1", x);
+             y           = modulate(ctx, y, part(0), part(1));
+             auto heads  = [&](ggml_tensor* h) { return ggml_reshape_4d(c, h, config.head_dim, config.dim / config.head_dim, x->ne[1], x->ne[2]); };
+-            ggml_tensor* qkv = config.split_qkv ? nullptr : linear("proj.qkv", y);
++            ggml_tensor* attn = ref_k == nullptr && out_k == nullptr ? attend_fused(ctx, y, pe) : nullptr;
++            ggml_tensor* apart[3] = {nullptr, nullptr, nullptr};
++            const bool is_apart   = attn == nullptr && qkv_apart(ctx, y, apart);
++            ggml_tensor* qkv      = config.split_qkv || attn != nullptr || is_apart ? nullptr : linear("proj.qkv", y);
+             auto split  = [&](int i) {
++                if (is_apart) {
++                    return heads(apart[i]);
++                }
+                 if (config.split_qkv) {
+                     static const char* names[] = {"proj.q", "proj.k", "proj.v"};
+                     return heads(linear(names[i], y));
+                 }
+                 return heads(ggml_ext_slice(c, qkv, 0, i * config.dim, (i + 1) * config.dim));
+             };
+-            ggml_tensor* attn = ref_k == nullptr && out_k == nullptr && config.split_qkv ? attend_fused(ctx, y, pe) : nullptr;
+             y                 = attn != nullptr ? attn : attend(ctx, std::dynamic_pointer_cast<MOSSQKNorm>(blocks["q_norm"]),
+                                                                 std::dynamic_pointer_cast<MOSSQKNorm>(blocks["k_norm"]), split(0), split(1), split(2), pe,
+                                                                 ref_k, ref_v, out_k, out_v);
+@@ -350,9 +414,8 @@ namespace MOSSImage {
+             }();
+             ggml_tensor* hidden = nullptr;
+             if (!ffn_fused_off) {
+-                hidden = std::dynamic_pointer_cast<Linear>(blocks["proj.ffn_up_gate"])->forward_fused(ctx, y, [&](ggml_tensor* w, int n, ggml_tensor** down, ggml_tensor** up, const float* scale) {
+-                    return ggml_mul_mat_ex(c, w, y, nullptr, n, down, up, scale, GGML_MUL_MAT_EX_SITU);
+-                });
++                auto up_gate = linear_of("proj.ffn_up_gate");
++                hidden       = up_gate->weight_scale() == nullptr || import_fused() ? up_gate->forward_situ(ctx, y) : nullptr;
+             }
+             y                   = hidden ? hidden : situ_halves(ctx, linear("proj.ffn_up_gate", y), config.ffn_dim);
+             y            = linear("proj.ffn_down", y);

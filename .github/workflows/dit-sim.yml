@@ -2,14 +2,14 @@
 name: dit-sim
 on:
   push:
-    branches: ["dit-12*", "krea-stream"]
+    branches: ["dit-12*", "dit-176*", "krea-stream"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-sim.yml"]
 permissions:
   contents: read
 jobs:
   sim:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with: { path: nightmare }
@@ -54,3 +54,29 @@ jobs:
           TI=$(ldconfig -p | grep -o '/.*libtinfo\.so\.6' | head -1 || true); [ -n "$TI" ] && ln -sf "$TI" "$RUNNER_TEMP/lib/libtinfo.so.5"
           export LD_LIBRARY_PATH="$RUNNER_TEMP/lib:${LD_LIBRARY_PATH:-}"
           bash nightmare/backend-patches/dit/sim-mm-ex/run.sh
+  moss-cpu:  # dit/176: a MOSS-Image block's graph, fused against separate ops, computed on the CPU
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: nightmare }
+      - name: stable-diffusion.cpp with the series, and without its last patch
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git local-dream
+          cd local-dream
+          git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          S=$PWD/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          for p in $(tr ' ' '\n' < ../nightmare/backend-patches/dit/series-120.txt | grep '\.patch$'); do
+            case "$p" in *.ggml.patch) R=$S/ggml ;; *.sdcpp.patch) R=$S ;; *) continue ;; esac
+            case "$p" in */176-*) cp -r "$S" "$RUNNER_TEMP/old" ;; esac
+            git -C "$R" apply "$GITHUB_WORKSPACE/nightmare/$p"
+          done
+          echo "SD_TREE=$S" >> "$GITHUB_ENV"; echo "OLD_TREE=$RUNNER_TEMP/old" >> "$GITHUB_ENV"; echo "SD_BUILD=$RUNNER_TEMP/b" >> "$GITHUB_ENV"
+      - name: Build its library for the CPU
+        run: |
+          sudo apt-get install -y -q ninja-build >/dev/null
+          cmake -S "$SD_TREE" -B "$SD_BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_OPENMP=OFF >/dev/null
+          cmake --build "$SD_BUILD" --target stable-diffusion | tail -2
+      - name: Fused against separate
+        run: bash nightmare/backend-patches/dit/moss-cpu/run.sh
