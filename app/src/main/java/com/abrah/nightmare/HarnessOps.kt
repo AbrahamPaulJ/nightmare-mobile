@@ -1825,7 +1825,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             ?: return say("bench: no ${dir.absolutePath}/job.txt", bad = true)
         val tag = job.getOrNull(0)?.trim().orEmpty().ifEmpty { "run" }
         val seed = job.getOrNull(1)?.trim()?.toLongOrNull() ?: 12345L
-        val prompt = job.drop(2).joinToString("\n").trim()
+        // ⭐ Optional lines before the prompt: `@size=896x1152`, `@steps=6`, `@loras=<name>@1.0,…` ([SdSampler.LORAS]).
+        val opts = job.drop(2).takeWhile { it.startsWith("@") }.associate { it.drop(1).substringBefore('=').trim() to it.substringAfter('=').trim() }
+        val size = opts["size"]?.let { Res.fromLabel(it) ?: return say("bench: no size in \"$it\"", bad = true) }
+        val prompt = job.drop(2).dropWhile { it.startsWith("@") }.joinToString("\n").trim()
         val spec = SelectedModel.spec
         val types = nodeTypes()
         val json = org.json.JSONObject()
@@ -1848,8 +1851,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                                 "scheduler" to spec.scheduler,
                                 // ⚠ Where a NEW node starts for this model ([ModelSpec.bornAt]), not the size the harness
                                 // last used with it (Anima rendered at 512x512 from a stale selection, 2026-10-24).
-                                "width" to spec.bornAt.width.toString(),
-                                "height" to spec.bornAt.height.toString(),
+                                "width" to (size ?: spec.bornAt).width.toString(),
+                                "height" to (size ?: spec.bornAt).height.toString(),
+                            ) + listOfNotNull(
+                                opts["steps"]?.let { s -> "steps" to s }, opts["loras"]?.let { l -> com.abrah.nightmare.SdSampler.LORAS to l },
                             ),
                         )
                         else -> it
