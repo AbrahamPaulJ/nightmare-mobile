@@ -109,7 +109,7 @@ index 8d92ade..c8d875a 100644
  struct htp_conv2d_kernel_params {
 diff --git a/src/ggml-hexagon/htp/conv2d-w8a8.c b/src/ggml-hexagon/htp/conv2d-w8a8.c
 new file mode 100644
-index 0000000..eb8d32e
+index 0000000..d367304
 --- /dev/null
 +++ b/src/ggml-hexagon/htp/conv2d-w8a8.c
 @@ -0,0 +1,537 @@
@@ -625,7 +625,7 @@ index 0000000..eb8d32e
 +    s.oc        = kp->oc;
 +    s.ks        = kp->kw;
 +    s.weight    = (const __fp16 *) weight->data;
-+    s.tiled     = (weight->flags & HTP_TENSOR_CONV2D) != 0;
++    s.tiled     = true;  // every 2D convolution weight is, with no flag to say so: op_conv2d's fp16 path takes it for granted too
 +    s.bias      = (kp->flags & HTP_CONV2D_BIAS) ? (const float *) octx->src[2]->data : NULL;
 +    s.src       = (const uint8_t *) src->data;
 +    s.dst       = (uint8_t *) dst->data;
