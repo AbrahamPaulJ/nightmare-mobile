@@ -1,5 +1,5 @@
-// dit/175 on the Hexagon simulator: one head of INT8 flash attention (flash-attn-w8a8.c whole, one thread) against a double
-// precision reference. CONTROL makes the reference 5 % sharper: the check must notice.
+// dit/175 on the Hexagon simulator: one head of INT8 flash attention (flash-attn-w8a8.c whole, one thread) against an
+// f32 reference (the simulator does doubles in software: minutes a case). CONTROL makes the reference 5 % sharper: the check must notice.
 #include <stdio.h>
 #include <stdlib.h>
 #include <hexagon_standalone.h>
@@ -37,24 +37,24 @@ static int run(uint8_t * vtcm, size_t vtcm_size, int n, int kv, int d, float amp
     s.q_nb1 = d * 4; s.k_nb1 = d * 2; s.v_nb1 = DV * 2; s.dst_nb2 = DV * 4;
     fa_i8_head(NULL, &s);
     double e[2] = { 0, 0 }, t[2] = { 0, 0 }, dot = 0;
-    double * p = malloc(kv * sizeof(double));
+    float * p = malloc(kv * sizeof(float));
     for (int r = 0; r < n; r++) {
-        double m = -1e30, sum = 0;
+        float m = -1e30f, sum = 0;
         for (int c = 0; c < kv; c++) {
-            double x = 0;
-            for (int i = 0; i < d; i++) x += (double) q[r * d + i] * (double) (float) k[c * d + i];
+            float x = 0;
+            for (int i = 0; i < d; i++) x += q[r * d + i] * (float) k[c * d + i];
             p[c] = x * s.scale;
 #ifdef CONTROL
-            p[c] *= 1.05;
+            p[c] *= 1.05f;
 #endif
             if (p[c] > m) m = p[c];
         }
-        for (int c = 0; c < kv; c++) sum += p[c] = exp(p[c] - m);
+        for (int c = 0; c < kv; c++) sum += p[c] = expf(p[c] - m);
         for (int i = 0; i < DV; i++) {
-            double o = 0;
-            for (int c = 0; c < kv; c++) o += p[c] * (double) (float) v[c * DV + i];
+            float o = 0;
+            for (int c = 0; c < kv; c++) o += p[c] * (float) v[c * DV + i];
             o /= sum;
-            const double f = y[r * DV + i] - o;
+            const float f = y[r * DV + i] - o;
             e[r % 2] += f * f; t[r % 2] += o * o; dot += y[r * DV + i] * o;
         }
     }
