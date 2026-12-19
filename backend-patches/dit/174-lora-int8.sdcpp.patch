@@ -1,0 +1,39 @@
+diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
+index c6f7a07..5d5b1d1 100644
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -72,12 +72,23 @@ struct LoraModel : public GGMLRunner {
+         const char* f16_env = getenv("NM_LORA_F16");
+         const bool as_f16   = (f16_env == nullptr || atoi(f16_env) != 0) && runtime_backend != nullptr &&
+                               std::string(ggml_backend_name(runtime_backend)).rfind("HTP", 0) == 0;
++        // nightmare (dit/174): with GGML_HEXAGON_HMX_I8ONLY=1 (8s Gen 3 / 4: fp16 HMX is wrong) an f16 matrix runs on HVX, and the
++        // INT8 HMX takes no f16: MOSS-Image's rank 128 speed LoRA was 70 % of a 512x512 step. Held as Q8_0 the plain pairs run on
++        // the INT8 HMX like the model's own weights (64 in, 32 out: its tile limits). NM_LORA_Q8=0 keeps f16.
++        const char* i8_env  = getenv("GGML_HEXAGON_HMX_I8ONLY");
++        const char* q8_env  = getenv("NM_LORA_Q8");
++        const bool as_q8    = as_f16 && i8_env != nullptr && atoi(i8_env) != 0 && (q8_env == nullptr || atoi(q8_env) != 0);
++        size_t n_q8         = 0;
+         for (const auto& [name, source] : sources) {
+             if (is_unused_tensor(name) || (filter && !filter(name)))
+                 continue;
+             const bool scalar  = source.nelements() == 1 && (ends_with(name, ".alpha") || ends_with(name, ".scale"));
+             const ggml_type type = scalar ? GGML_TYPE_F32 : as_f16 && source.type == GGML_TYPE_F32 && source.n_dims == 2 ? GGML_TYPE_F16 : source.type;
+-            auto* tensor         = ggml_new_tensor(params_ctx, type, source.n_dims, source.ne);
++            const bool q8 = as_q8 && !scalar && source.n_dims == 2 && source.ne[0] % 64 == 0 && source.ne[1] % 32 == 0 &&
++                            (source.type == GGML_TYPE_F32 || source.type == GGML_TYPE_F16 || source.type == GGML_TYPE_BF16) &&
++                            (contains(name, ".lora_down") || contains(name, ".lora_up"));
++            n_q8 += q8 ? 1 : 0;
++            auto* tensor         = ggml_new_tensor(params_ctx, q8 ? GGML_TYPE_Q8_0 : type, source.n_dims, source.ne);
+             lora_tensors[name] = tensor;
+             if (scalar) {
+                 tensor->data  = &scalar_values[tensor];
+@@ -87,6 +98,9 @@ struct LoraModel : public GGMLRunner {
+                 tensors[name] = tensor;
+             }
+         }
++        if (as_q8) {
++            LOG_INFO("LoRA for the INT8 HMX: %zu of %zu tensors held as Q8_0", n_q8, sources.size());
++        }
+         // These values are consumed while constructing the graph, before weight preparation.
+         if (!scalars.empty()) {
+             auto callback = [&](const TensorStorage& source, ggml_tensor** dst) {

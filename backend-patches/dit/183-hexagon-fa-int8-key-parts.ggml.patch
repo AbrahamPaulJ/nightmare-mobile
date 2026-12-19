@@ -1,0 +1,192 @@
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -4675,11 +4675,12 @@
+ 
+     if (ggml_hexagon_flash_attn_is_w8a8_eligible(sess, op)) {
+         struct fa_i8_layout L;
+-        const uint32_t w = fa_i8_solve(&L, nek1, neq1, DK, DV, sess->n_threads, sess->vtcm_size);
+-        if (w > 0) {
++        uint32_t       w     = 0;
++        const uint32_t parts = fa_i8_solve_parts(&L, nek1, neq1, DK, DV, sess->n_threads, sess->vtcm_size, &w);
++        if (parts > 0) {
+             kparams->kernel_type = HTP_FA_KERNEL_HMX_W8A8;
+             kparams->Br          = w * 64;
+-            kparams->n_kv_blocks = 1;
++            kparams->n_kv_blocks = parts;
+             kparams->n_threads   = sess->n_threads;
+             kparams->vtcm_size   = L.total;
+             return true;
+--- a/src/ggml-hexagon/htp/flash-attn-w8a8.c
++++ b/src/ggml-hexagon/htp/flash-attn-w8a8.c
+@@ -9,6 +9,9 @@
+ // 16-bit integer all through: no fp16 product or rounding that differs between DSP versions. Probabilities are 16 bits, as two
+ // byte planes with a product each, so the long tail of small weights is kept; a row is divided by the sum of what was multiplied.
+ //
++// nightmare (dit/183): keys that do not fit go in parts, the whole attention over each, and a row's results are averaged by each
++// part's share of the softmax: sum(exp) over a part is its largest score and the sum that the part is divided by anyway.
++//
+ // The tile layouts and hmx_w8a8_emit_scales_and_bias are those of llama.cpp's W8A8 kernels (ggml/src/ggml-hexagon/htp,
+ // MIT License, Copyright (c) 2023-2026 The ggml authors); hmx_fa_w8a8_q_prep_quad_f32 is copied from its
+ // hmx-fa-w8a8-kernels.h at commit fb8774a79. The rest is ours.
+@@ -17,6 +20,7 @@
+ 
+ #include <HAP_farf.h>
+ #include <math.h>
++#include <stdlib.h>
+ #include <string.h>
+ 
+ #include "hex-utils.h"
+@@ -157,6 +161,7 @@
+ typedef struct {
+     float    dq[64];       // a query row's scale, with the attention scale and log2 e in it
+     float    inv_sum[64];  // 1 / the row's sum of 16-bit probabilities
++    float    lz[64];       // log2 of the row's sum of exponentials, for keys in parts
+     float    f_hi, f_lo;   // what one unit of the two products is worth
+     uint32_t pad[30];
+ } __attribute__((aligned(128))) fa_i8_meta;
+@@ -172,6 +177,8 @@
+     const uint8_t *     v;
+     uint8_t *           dst;
+     size_t              q_nb1, k_nb1, v_nb1, dst_nb2;
++    uint32_t            part;   // of the keys
++    float *             lz;     // [n_q] log2 of the sums of the parts so far; NULL: the keys are whole
+     int                 phase;  // 0 the keys, the values' maxima, the first queries; 1 the values; 2 a wave
+     int                 wave;
+     uint32_t            n_tasks;
+@@ -473,6 +480,10 @@
+                 top_lo = b > top_lo ? b : top_lo;
+             }
+             m->inv_sum[r + i] = 1.0f / ((float) a * 256.0f + (float) b + 1e-9f);
++            if (s->lz) {
++                m->lz[r + i] = (float) mx[i / 2][(i % 2) * 32] / (float) (1 << e) +
++                               FA_I8_LOG2E * logf(((float) a * 256.0f + (float) b + 1e-9f) / 32768.0f);
++            }
+         }
+     }
+     HVX_Vector * bank = fa_i8_banks_of(s, wave, g);
+@@ -494,6 +505,17 @@
+     const HVX_Vector   v_80 = Q6_Vb_vsplat_R(0x80);
+     const HVX_Vector   f_hi = hvx_vec_splat_f32(m->f_hi);
+     const HVX_Vector   f_lo = hvx_vec_splat_f32(m->f_lo);
++    float              share[64];  // of this part in the parts so far
++    if (s->lz) {
++        for (uint32_t r = 0; r < n; ++r) {
++            const float z   = m->lz[r];
++            const float was = s->part ? s->lz[r0 + r] : z;
++            const float top = z > was ? z : was;
++            const float sum = s->part ? expf((z - top) / FA_I8_LOG2E) + expf((was - top) / FA_I8_LOG2E) : 1.0f;
++            share[r]        = expf((z - top) / FA_I8_LOG2E) / sum;
++            s->lz[r0 + r]   = top + FA_I8_LOG2E * logf(sum);
++        }
++    }
+     for (uint32_t c = 0; c < nc; ++c) {
+         for (uint32_t r = 0; r < n; r += 4) {
+             HVX_VectorPair w[2];
+@@ -509,7 +531,12 @@
+                 HVX_Vector     vb = Q6_Vsf_equals_Vw(i & 1 ? Q6_V_hi_W(b) : Q6_V_lo_W(b));
+                 HVX_Vector     y  = hvx_vec_add_f32_f32(hvx_vec_mul_f32_f32(va, f_hi), hvx_vec_mul_f32_f32(vb, f_lo));
+                 y = hvx_vec_mul_f32_f32(y, hvx_vec_mul_f32_f32(dv[c], hvx_vec_splat_f32(m->inv_sum[r + i])));
+-                *(HVX_UVector *) (s->dst + (r0 + r + i) * s->dst_nb2 + c * 128) = y;
++                HVX_UVector * to = (HVX_UVector *) (s->dst + (r0 + r + i) * s->dst_nb2 + c * 128);
++                if (s->part) {
++                    const HVX_Vector old = *to;
++                    y = hvx_vec_add_f32_f32(old, hvx_vec_mul_f32_f32(hvx_vec_sub_f32_f32(y, old), hvx_vec_splat_f32(share[r + i])));
++                }
++                *to = y;
+             }
+         }
+     }
+@@ -714,6 +741,36 @@
+     }
+ }
+ 
++// a head, its keys in `parts` parts
++static bool fa_i8_head_parts(struct htp_context * ctx, fa_i8_state * s, uint32_t parts, uint32_t waves) {
++    if (parts <= 1) {
++        s->part = 0;
++        s->lz   = NULL;
++        fa_i8_head(ctx, s);
++        return true;
++    }
++    const uint32_t  n_kv = s->n_kv;
++    const uint32_t  one  = fa_i8_part(n_kv, parts);
++    const uint8_t * k    = s->k;
++    const uint8_t * v    = s->v;
++    s->lz                = (float *) malloc(s->n_q * sizeof(float));
++    if (!s->lz) {
++        return false;
++    }
++    for (uint32_t at = 0; at < n_kv; at += one) {
++        s->part = at / one;
++        s->n_kv = hex_smin(one, n_kv - at);
++        s->k    = k + (size_t) at * s->k_nb1;
++        s->v    = v + (size_t) at * s->v_nb1;
++        fa_i8_layout_build(&s->L, s->n_kv, s->dk, s->dv, s->n_threads, waves);
++        fa_i8_head(ctx, s);
++    }
++    free(s->lz);
++    s->lz   = NULL;
++    s->n_kv = n_kv;
++    return true;
++}
++
+ int hmx_flash_attn_w8a8(struct htp_ops_context * octx) {
+     const struct htp_tensor *           q   = octx->src[0];
+     const struct htp_tensor *           k   = octx->src[1];
+@@ -730,7 +787,8 @@
+     s.dk        = q->ne[0];
+     s.dv        = v->ne[0];
+     s.scale     = kp->scale;
+-    fa_i8_layout_build(&s.L, s.n_kv, s.dk, s.dv, s.n_threads, kp->Br / 64);
++    const uint32_t parts = kp->n_kv_blocks > 1 ? kp->n_kv_blocks : 1;
++    fa_i8_layout_build(&s.L, fa_i8_part(s.n_kv, parts), s.dk, s.dv, s.n_threads, kp->Br / 64);
+     if (kp->Br < 64 || s.L.total > ctx->vtcm_size) {
+         FARF(ERROR, "fa-w8a8: VTCM %u > %u", (unsigned) s.L.total, (unsigned) ctx->vtcm_size);
+         return HTP_STATUS_VTCM_TOO_SMALL;
+@@ -747,7 +805,9 @@
+         s.k   = (const uint8_t *) k->data + h * k->nb[2];
+         s.v   = (const uint8_t *) v->data + h * v->nb[2];
+         s.dst = (uint8_t *) dst->data + h * dst->nb[1];
+-        fa_i8_head(ctx, &s);
++        if (!fa_i8_head_parts(ctx, &s, parts, kp->Br / 64)) {
++            return HTP_STATUS_INTERNAL_ERR;
++        }
+     }
+     return HTP_STATUS_OK;
+ }
+--- a/src/ggml-hexagon/htp/flash-attn-w8a8.h
++++ b/src/ggml-hexagon/htp/flash-attn-w8a8.h
+@@ -68,4 +68,33 @@
+     return 0;
+ }
+ 
++// nightmare (dit/183): the keys of one part
++static inline uint32_t fa_i8_part(uint32_t n_kv, uint32_t parts) {
++    return parts <= 1 ? n_kv : ((n_kv + parts - 1) / parts + 63) & ~63u;
++}
++
++// the fewest parts that fit, with two groups of queries a wave if that takes no more than twice the parts; 0 when nothing does
++static inline uint32_t fa_i8_solve_parts(struct fa_i8_layout * L, uint32_t n_kv, uint32_t n_q, uint32_t dk, uint32_t dv,
++                                         uint32_t n_threads, size_t vtcm, uint32_t * waves) {
++    uint32_t first = 0;
++    *waves         = fa_i8_solve(L, n_kv, n_q, dk, dv, n_threads, vtcm);
++    if (*waves > 0) {
++        return 1;
++    }
++    for (uint32_t p = 2; p <= 16 && (first == 0 || p <= 2 * first); ++p) {
++        const uint32_t w = fa_i8_solve(L, fa_i8_part(n_kv, p), n_q, dk, dv, n_threads, vtcm);
++        if (w >= 2) {
++            *waves = w;
++            return p;
++        }
++        if (w > 0 && first == 0) {
++            first = p;
++        }
++    }
++    if (first) {
++        *waves = fa_i8_solve(L, fa_i8_part(n_kv, first), n_q, dk, dv, n_threads, vtcm);
++    }
++    return first;
++}
++
+ #endif

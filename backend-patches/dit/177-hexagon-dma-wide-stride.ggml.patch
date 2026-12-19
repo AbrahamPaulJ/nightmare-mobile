@@ -1,0 +1,84 @@
+diff --git a/src/ggml-hexagon/htp/dma-queue.c b/src/ggml-hexagon/htp/dma-queue.c
+index 4beded1..5d41f63 100644
+--- a/src/ggml-hexagon/htp/dma-queue.c
++++ b/src/ggml-hexagon/htp/dma-queue.c
+@@ -101,4 +101,40 @@ void dma_queue_alias_free(dma_queue_t q) {
+     (void) q;
+ }
+ 
++#if __HVX_ARCH__ < 75
++
++// nightmare (dit/177): rows 65,536 bytes or more apart, which a v73 2d descriptor cannot hold. The row-by-row fallback that was here
++// flushed the queue, which pops the transfers the caller still has to pop: it then read a NULL pointer and the NPU process stopped
++// (MOSS-Image's activation, 2 x 8192 f32 a row). The rows are copied by HVX instead, after what is in flight has landed, and the queue
++// gets one finished entry, so every push is still one pop.
++bool dma_queue_push_wide(dma_queue * q, dma_ptr dptr, size_t dst_stride, size_t src_stride, size_t row_size, size_t nrows) {
++    dma_ring * r = q->ring;
++    for (uint32_t i = r->pop_idx; i != r->push_idx; i = (i + 1) & r->idx_mask) {
++        volatile dma_descriptor_2d * desc = &r->desc[i];
++        while (!desc->done) {
++            dmpoll();
++        }
++    }
++    const bool fetch = !dma_is_vtcm(q, dptr.src);
++    for (size_t i = 0; i < nrows; ++i) {
++        const uint8_t * src = (const uint8_t *) dptr.src + i * src_stride;
++        uint8_t *       dst = (uint8_t *) dptr.dst + i * dst_stride;
++        size_t          n   = 0;
++        for (; n + 128 <= row_size; n += 128) {
++            if (fetch && (n & 4095) == 0) {  // 4 KB, 12 KB ahead, on into the next row
++                const size_t    at = n + 12288;
++                const uint8_t * p  = at < row_size ? src + at : src + src_stride + (at - row_size);
++                if (at < row_size || i + 1 < nrows) {
++                    hex_l2fetch(p, 128, 128, 32);
++                }
++            }
++            *(HVX_UVector *) (dst + n) = *(const HVX_UVector *) (src + n);
++        }
++        for (; n < row_size; ++n) {
++            dst[n] = src[n];
++        }
++    }
++    return dma_queue_push_single_2d(q, dptr, dst_stride, src_stride, row_size, 0);
++}
+ 
++#endif
+diff --git a/src/ggml-hexagon/htp/dma-queue.h b/src/ggml-hexagon/htp/dma-queue.h
+index 190ca3a..50dae23 100644
+--- a/src/ggml-hexagon/htp/dma-queue.h
++++ b/src/ggml-hexagon/htp/dma-queue.h
+@@ -296,6 +296,8 @@ static inline uint32_t dma_queue_capacity(dma_queue * q) {
+ 
+ #if __HVX_ARCH__ < 75
+ 
++bool dma_queue_push_wide(dma_queue * q, dma_ptr dptr, size_t dst_stride, size_t src_stride, size_t row_size, size_t nrows);  // dma-queue.c
++
+ // Overflow-safe DMA push: all 2d descriptor fields (row_size, nrows, src_stride, dst_stride) are 16-bit, max 65535.
+ // This version transparently handles values that exceed the 16-bit limit and submits chained DMA transtions.
+ 
+@@ -318,23 +320,8 @@ static inline bool dma_queue_push(dma_queue *q, dma_ptr dptr, size_t dst_stride,
+         return dma_queue_push_single_1d(q, dptr, total);
+     }
+ 
+-    // Stride overflow - fall back to row-by-row.
+-    {
+-        const uint8_t *src = (const uint8_t *) dptr.src;
+-        uint8_t       *dst = (uint8_t *)       dptr.dst;
+-        size_t r = 0;
+-        while (r + 1 < nrows) {
+-            dma_ptr p = dma_make_ptr(dst + r * dst_stride, src + r * src_stride);
+-            if (!dma_queue_push_single_1d(q, p, row_size)) {
+-                dma_queue_flush(q);
+-            } else {
+-                r++;
+-            }
+-        }
+-        dma_queue_flush(q);
+-        dma_ptr p = dma_make_ptr(dst + r * dst_stride, src + r * src_stride);
+-        return dma_queue_push_single_1d(q, p, row_size);
+-    }
++    // nightmare (dit/177): a stride of 65,536 or more over several rows
++    return dma_queue_push_wide(q, dptr, dst_stride, src_stride, row_size, nrows);
+ }
+ 
+ #else // HVX_ARCH >= 75
