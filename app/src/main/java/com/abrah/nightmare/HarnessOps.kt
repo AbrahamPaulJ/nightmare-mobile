@@ -979,11 +979,12 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         }
         val name = arg?.trim().orEmpty()
         if (name.isEmpty()) {
-            return say("lora_node needs --es arg <name.safetensors[@strength]> from _loras", bad = true)
+            return say("lora_node needs --es arg <name.safetensors[@strength]> from _loras, or none", bad = true)
         }
         // ⚠ Parsed by the SAME tokeniser the picker writes with, so this op
         // cannot pass a string the UI could not have produced.
-        val entries = com.abrah.nightmare.LoraSpec.parse(name)
+        // ⭐ `none`: the same graph twice without one, what a second Run of a prompt costs a person ([Residency]).
+        val entries = if (name == "none") emptyList() else com.abrah.nightmare.LoraSpec.parse(name)
         val dir = BackendProcess.lorasDir(ctx)
         for (e in entries) {
             val f = java.io.File(dir, e.name)
@@ -1078,6 +1079,12 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         }
 
         val plain = leg("without_lora", "") ?: return
+        if (name == "none") {
+            dropNodeCache()  // rendered again, not read from a cache
+            val second = leg("without_lora_again", "") ?: return
+            say("lora_node: a second run is ${if (plain.contentEquals(second)) "identical" else "DIFFERENT"}", bad = !plain.contentEquals(second))
+            return drainBackendLog()
+        }
         val withL = leg("with_lora", name) ?: return
         val same = plain.contentEquals(withL)
         say(
@@ -1085,6 +1092,11 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             else "lora_node: output CHANGED. The param reached the engine",
             bad = same,
         )
+        // ⭐ And off again, in the same session: with INT8 the weights are converted in place (engine `dit/166`), so a LoRA
+        // must leave them as they were.
+        dropNodeCache()
+        val again = leg("without_lora_again", "") ?: return
+        say("lora_node: without it again is ${if (plain.contentEquals(again)) "identical" else "DIFFERENT from the first"}", bad = !plain.contentEquals(again))
         say("pictures in ${out.absolutePath}")
         drainBackendLog()
     }
@@ -2861,7 +2873,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // the directory's size: an imported checkpoint has no `files` list, and
         // an imported DiT keeps 2.6 GB of what it loads in the shared directory
         // ([ModelSpec.loadedBytes]). It is the number the run bar shows too.
-        val bytes = spec.loadedBytes(ctx)
+        val bytes = Residency.heldBytes(spec.loadedBytes(ctx), BackendProcess.launchedKeptBytes)
         val tooBig = Residency.releaseAfterRun(bytes, mi.totalMem)
         // ⭐ …or the phone itself was left too little to draw with ([Residency.phoneStarved]).
         val starved = !tooBig && Residency.phoneStarved(mi.availMem, mi.totalMem)

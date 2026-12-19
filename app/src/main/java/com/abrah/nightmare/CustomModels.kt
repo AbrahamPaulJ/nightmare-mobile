@@ -561,6 +561,7 @@ object CustomModels {
         // ⭐ The donor's 8-step LoRA ([mossSpeedOn]), found through [ModelSpec.ownLoraFile].
         ownLora = if (family == Family.MOSS && mossSpeedOn(dir)) mossSpeedLora(dir) else null,
         anima29 = family == Family.ANIMA_DIT && File(dir, ANIMA29_MARK).isFile,
+        int8Helps = family !in DitRoute.INT8_FAMILIES || DitWeights.int8Helps(File(dir, weights)),
         fill = family == Family.FLUX1 && File(dir, FLUX_FILL_MARK).isFile,
         id = dir.name,
         label = cfg.label ?: dir.name,
@@ -656,18 +657,11 @@ object CustomModels {
         // beside their encoders at 1024², and the backend needs telling
         // regardless of where the files came from.
         //
-        // ⚠⚠⚠ **Per family, matching that family's built-in entries — NOT
-        // `!= SD15`.** Written as the negation, this said `true` for FLUX.2,
-        // which sets the engine's `te=disk` and re-made by accident a decision
-        // that was taken deliberately and REVERSED on 2026-09-20: Klein sits at
-        // 57% of RAM, stays resident and does not want it (`docs/LEGACY.md`,
-        // `ModelCatalog.dit`). An imported checkpoint is the same weights as
-        // the built-in, so it gets the same answer.
+        // ⚠⚠ Per family, matching that family's built-in entries, never written as `!= SD15`: an imported checkpoint is the same
+        // weights as the built-in, so it gets the same answer ([ModelCatalog.dit], `te=disk` on a DiT).
         lowram = when (family) {
             Family.SD15, Family.SD15_SWAP -> false
-            // ⚠ The 9B is `lowram` (te=disk) like its built-in; 4B is not.
-            Family.FLUX2 -> klein9b
-            Family.SDXL, Family.SDXL_SWAP, Family.ANIMA, Family.ZIMAGE -> true
+            Family.SDXL, Family.SDXL_SWAP, Family.ANIMA, Family.ZIMAGE, Family.FLUX2 -> true
             // ⚠ The backend runs Qwen `all=disk` whatever this says (013).
             Family.QWEN21 -> false
             // ⚠ Same as Qwen: the backend runs Krea 2 `all=disk` (014).

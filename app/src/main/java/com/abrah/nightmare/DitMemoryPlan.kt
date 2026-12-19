@@ -56,7 +56,8 @@ object DitMemoryPlan {
 
     /**
      * ⭐ The decision. [keyBudget] is what the launch key carries; [budget] is `DIT_MAX_VRAM` (null = whole); [allDisk] is
-     * `--dit_params_backend all=disk`; [vaeTile] is `NM_VAE_TILE_LATENT`; [refCapPixels] is `NM_REF_CAP_PIXELS`.
+     * `--dit_params_backend all=disk`; [vaeTile] is `NM_VAE_TILE_LATENT`; [refCapPixels] is `NM_REF_CAP_PIXELS`; [keepDit] is
+     * `NM_KEEP_DIT` ([keepsDit]).
      */
     data class Plan(
         val keyBudget: String?,
@@ -64,6 +65,7 @@ object DitMemoryPlan {
         val allDisk: Boolean,
         val vaeTile: Int?,
         val refCapPixels: Int?,
+        val keepDit: Boolean = false,
     )
 
     /** ⭐⭐ Both halves at once: the plan a launch for [req] gets on [device] with [learnedCap]. */
@@ -141,8 +143,31 @@ object DitMemoryPlan {
             // at 1 MP (GitHub #35). Backend 034 applies it only to requests with a
             // reference; engine `dit/021` does the encode. An older engine ignores it.
             refCapPixels = BackendProcess.REF_CAP_PIXELS.takeIf { device.belowV79 },
+            keepDit = budget == null && keepsDit(req, device),
         )
     }
+
+    /**
+     * ⭐ MOSS runs `all=disk` (the backend's rule for a model with its own encoder), so its 3.6 GB DiT was dropped after every
+     * picture and read again for the next: ~3.3 s of 46 (S25, 2026-12-19). Engine `dit/171` keeps it until something over 512 MB,
+     * the encoder for a new prompt, needs the memory, so the same prompt again starts at once. Only where the launch finds the
+     * DiT plus [KEEP_DIT_ROOM] free: the decode then runs beside it. ⚠ NPU launches only, and only the family measured.
+     */
+    private fun keepsDit(req: Request, device: Device): Boolean {
+        val spec = req.spec ?: return false
+        if (spec.family != Family.MOSS || req.gpu || device.belowV79) return false
+        val dit = keptDitBytes(req)
+        return dit > 0 && device.availBytes >= dit + KEEP_DIT_ROOM
+    }
+
+    /** ⭐ What [keepsDit] keeps: the DiT alone (a run-time LoRA is dropped with its stage), or an import's whole [Request.ditBytes]. */
+    fun keptDitBytes(req: Request): Long {
+        val spec = req.spec ?: return 0L
+        return if (spec.isCustom && req.ditBytes > 0) req.ditBytes else catalogueDitBytes(spec)
+    }
+
+    /** ⚠ Measured on the S25 (1024², two pictures, 2026-12-19): 1.4 GB over the DiT at the lowest, no deeper than its own encoder stage goes. */
+    private const val KEEP_DIT_ROOM = 2_500_000_000L
 
     /** ⚠ Pure: the smaller of a launch's own budget and what this phone taught us; [cap] alone stands in for no budget. */
     fun cappedDitBudget(budget: String?, cap: String?): String? {
@@ -362,8 +387,8 @@ object DitMemoryPlan {
     private val KREA_DIT_BYTES: Long by lazy { builtInDitBytes(Family.KREA2) }
 
     /**
-     * ⭐ Klein 4B's text to image, whole: ~4.58 GB plus ~0.66 GB a megapixel, measured on the S25 (12 GB, 2026-12-09, 4 steps:
-     * 7.10 GB free to 2.35 at 512², 7.04 to 1.78 at 1024²). Below that plus [FLOOR] it streams at 2.75 GiB with `all=disk`.
+     * ⭐ Klein 4B's text to image, whole: ~5.13 GB plus ~0.66 GB a megapixel. Measured in the app on the S25 (12 GB, 1024², 2026-12-19) with
+     * its encoder released (`te=disk`, [ModelSpec.lowram]): 7.90 GB free to 2.08. The 4.58 before it (2026-12-09) was too low. Below that plus [FLOOR] it streams at 2.75 GiB with `all=disk`.
      * Null for Klein 9B (its DiT alone is 5.6 GB; its edits have their own budget) and for an unknown size.
      */
     private fun kleinFootprint(req: Request, spec: ModelSpec): Footprint? {
@@ -421,7 +446,7 @@ object DitMemoryPlan {
     /** ⚠ Measured GPU-route footprints by family (none yet beyond Klein 9B's [KLEIN9_GPU]). */
     private val GPU_FOOTPRINTS: Map<Family, Footprint> = emptyMap()
 
-    private const val KLEIN4_BASE = 4_580_000_000.0
+    private const val KLEIN4_BASE = 5_130_000_000.0
     private const val KLEIN4_PER_MP = 660_000_000.0
     /** ⚠ Klein 4B's DiT is ~4.1 GB in every build; Klein 9B's 5.6. */
     private const val KLEIN4_DIT_MAX = 5_000_000_000L

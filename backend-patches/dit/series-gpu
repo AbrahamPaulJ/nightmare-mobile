@@ -1,9 +1,9 @@
-# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; CI runs 50419294950 and 50419299564). As series, with ggml's OpenCL backend:
-#   gh workflow run dit-engine.yml --ref dit-157-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
+# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; CI runs 50440148653 and 50440152100). As series, with ggml's OpenCL backend:
+#   gh workflow run dit-engine.yml --ref dit-173-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
 # and for the v82 one also -f cmake_args="-DCMAKE_C_FLAGS=-march=armv8.2-a+fp16+dotprod -DCMAKE_CXX_FLAGS=-march=armv8.2-a+fp16+dotprod".
 # It has its own 067, 080, 081, 085 and no 098, 100-102, 104-108. 115 and two of 119 are -gpu copies: the same change, other context;
 # so is 110, under its own name on that branch only. These engines load the APK's skels, so every ggml-hexagon HOST change goes in here
-# too: 157 as -host (its DSP half is in the skels), 159 as -gpu (no dit/100 beside it), 152 not (DSP only). 150, 151, 153, 154's sd.cpp half, 155 and 156 (streaming, Krea 2) are the NPU engine's alone.
+# too: 157 as -host (its DSP half is in the skels), 159 as -gpu (no dit/100 beside it), 152 and 169 not (DSP only). 150, 151, 153, 154's sd.cpp half, 155 and 156 (streaming, Krea 2) are the NPU engine's alone.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -135,3 +135,19 @@ backend-patches/dit/146-hexagon-w8a8-ex-stack.ggml.patch
 backend-patches/dit/154-hexagon-mul-mat-ex-swiglu.ggml.patch
 backend-patches/dit/157-hexagon-guard-serial-host.ggml.patch
 backend-patches/dit/159-decode-check-retry-gpu.sdcpp.patch
+backend-patches/dit/147-hexagon-repack-neon.ggml.patch
+backend-patches/dit/160-mul-mat-ex-fp8-steps.ggml.patch
+backend-patches/dit/161-mul-mat-ex-rope-pairs.ggml.patch
+backend-patches/dit/162-tile-slices.ggml.patch
+backend-patches/dit/163-flux-fused-blocks.sdcpp.patch
+backend-patches/dit/164-mul-mat-ex-heads-scale.ggml.patch
+backend-patches/dit/164-zimage-fused-blocks.sdcpp.patch
+backend-patches/dit/165-flux-fused-with-lora.sdcpp.patch
+backend-patches/dit/166-hexagon-w8a8-keep.ggml.patch
+backend-patches/dit/167-segmented-int8.ggml.patch
+backend-patches/dit/168-w8a8-keep-after-fusion.ggml.patch
+backend-patches/dit/170-w8a8-not-kept-when-merged.ggml.patch
+backend-patches/dit/170-w8a8-not-kept-when-merged.sdcpp.patch
+backend-patches/dit/171-keep-dit-loaded.sdcpp.patch
+backend-patches/dit/172-segmented-int8-any-type.ggml.patch
+backend-patches/dit/173-swiglu-takes-a-scale.ggml.patch

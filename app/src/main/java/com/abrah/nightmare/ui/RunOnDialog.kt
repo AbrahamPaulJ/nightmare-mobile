@@ -45,6 +45,7 @@ internal fun runOnWhyNot(no: DitRoute.No): String = stringResource(
         DitRoute.No.NPU_HANGS -> R.string.run_on_npu_hangs
         DitRoute.No.CHIP_BLOCKED -> R.string.run_on_chip_blocked
         DitRoute.No.INT8_CHIP -> R.string.run_on_int8_chip
+        DitRoute.No.INT8_WEIGHTS -> R.string.run_on_int8_weights
     },
 )
 

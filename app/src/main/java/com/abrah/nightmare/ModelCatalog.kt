@@ -1501,37 +1501,13 @@ object ModelCatalog {
             "flux2_klein_4b", "FLUX.2 Klein 4B", Family.FLUX2, KLEIN, steps = 4,
             files = KLEIN4B_FP8,
             gpu = true,
-            // ⭐⭐⭐ **NO `lowram`, and the reason it was switched on was
-            // a misreading.** It was set in 1.5.514 and reverted 2026-09-20.
-            //
-            // The reasoning was: a 1024x1024 edit with a reference dies at
-            // `conditioner.hpp ... parse`, which is the TEXT ENCODER, so stream
-            // the text encoder off disk (`te=disk`) the way Z-Image does one
-            // entry below. It did not help, and measurement later said why: the
-            // text encoder is not what is expensive. Its compute buffer is
-            // **65 MB in every leg** — identical for zero, one and two
-            // references — and its 1.67 GB of weights are explicitly released
-            // before the DiT loads. The kill lands while it is resident, not
-            // because of it: what is underneath is VAE scratch, 1536 MB of VRAM
-            // plus 524 MB of RAM **per reference** at 1024x1024
-            // ([SdSampler.REF_ENCODED_AT_CANVAS]).
-            //
-            // ⚠⚠⚠ Which makes `lowram` here a pure loss: it slowed prompt
-            // encoding on EVERY FLUX render, including plain text-to-image that
-            // was never near the limit, and bought nothing on the one case it
-            // was added for — the 1024x1024 edit is still reaped with it on.
-            //
-            // ⚠⚠ The general lesson, and it is the third time this file has
-            // paid for it: **the stage a process dies AT is not the stage that
-            // cost the memory.** Reaching for the lever that matches the last
-            // log line is how 1.5.511 tuned the VAE tile threshold, how 1.5.513
-            // and 1.5.516 bounded reference pixels, and how this line got set.
-            // All four were reasoned, all four were wrong, and one measurement
-            // with a control (`dit_edit`, and `img2img_0.65` as the leg that
-            // survives the same work) ended it. `notes/PROGRESS.md`.
-            //
-            // ⇒ Klein is 57% of RAM and stays resident; it needs no staging.
-            // Z-Image below is a different case and keeps its own `lowram`.
+            // ⭐ `lowram` (the engine's `te=disk`): the text encoder, 1.7 GB, is released once the prompt is encoded. Measured in the app on
+            // the 12 GB S25, 1024², 4 steps, INT8 (2026-12-19): 7.9 GB free fell to 2.08 with it and to 0.67 without it, where Android
+            // closes apps, and it was no slower (first picture 23.5 s against 28.1, the same prompt again 17.4 against 19.2).
+            // ⚠ It was off from 1.5.514 on as "a pure loss", because the encoder was then released before the DiT loaded anyway. Today's
+            // engine keeps it loaded unless told not to: the log has no release line. What that decision got right still holds: it does
+            // not help a 1024x1024 edit, whose cost is the VAE's scratch per reference ([SdSampler.REF_ENCODED_AT_CANVAS]).
+            lowram = true,
             // ⭐ Two builds, Qwen's way: Black Forest Labs' FP8 on v79+, leejet's Q8_0 GGUF on an 8 Gen 3
             // — below v79 the engine runs FP8 matmuls on the CPU ([DIT_GGML_MIN_ARCH], `docs/DIT.md` §9e).
             builds = listOf(

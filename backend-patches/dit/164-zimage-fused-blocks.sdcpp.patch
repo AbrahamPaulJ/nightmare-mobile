@@ -1,0 +1,107 @@
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+index 8f3a780..f993f83 100644
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -361,7 +361,7 @@ public:
+ 
+     // nightmare (dit/163): q, k or v of one such linear as flash attention takes them, q and k normed and roped on neighbours
+     ggml_tensor* forward_heads_rows(GGMLRunnerContext* ctx, ggml_tensor* x, int64_t row0, int64_t rows, int64_t head_dim, ggml_tensor* norm,
+-                                    ggml_tensor* pe, float eps, ggml_type type) {
++                                    ggml_tensor* pe, float eps, ggml_type type, float out_scale = 1.f) {
+         return forward_fused_rows(ctx, x, row0, rows, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) -> ggml_tensor* {
+             if (weight_scale() != nullptr && n_lora > 2) {
+                 return nullptr;
+@@ -369,6 +369,8 @@ public:
+             ggml_tensor* out = ggml_mul_mat_ex_heads(ctx->ggml_ctx, w, x, n_lora, down, up, scale, head_dim, norm, pe, eps, type);
+             if (norm != nullptr) {
+                 out = ggml_mul_mat_ex_set_rope_pairs(out);
++            } else if (out_scale != 1.f) {
++                out = ggml_mul_mat_ex_set_out_scale(out, out_scale);
+             }
+             return weight_scale() != nullptr ? ggml_mul_mat_ex_set_weight_scale(out, weight_scale(), nullptr) : out;
+         });
+@@ -1086,6 +1088,13 @@ public:
+         return x;
+     }
+ 
++    // nightmare (dit/164): the weight as try_forward_rope uses it, for a projection that norms its own output
++    ggml_tensor* rope_weight(GGMLRunnerContext* ctx) {
++        ggml_tensor* w = params["weight"];
++        return ctx->weight_adapter ? ctx->weight_adapter->patch_weight(ctx->ggml_ctx, ctx->backend, w, prefix + "weight") : w;
++    }
++    float epsilon() const { return eps; }
++
+     ggml_tensor* try_forward_rope(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* theta) {
+         if (ctx->backend == nullptr) {
+             return nullptr;
+diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
+index 81742ca..a00849d 100644
+--- a/src/model/diffusion/z_image.hpp
++++ b/src/model/diffusion/z_image.hpp
+@@ -23,6 +23,12 @@
+ #endif
+ 
+ namespace ZImage {
++    // nightmare (dit/164): NM_ZIMAGE_FUSED=0 builds every block from separate ops as before
++    inline bool fused_enabled() {
++        static const bool on = [] { const char* e = getenv("NM_ZIMAGE_FUSED"); return e == nullptr || strcmp(e, "0") != 0; }();
++        return on;
++    }
++
+     constexpr int Z_IMAGE_GRAPH_SIZE = 20480;
+     constexpr int ADALN_EMBED_DIM    = 256;
+     constexpr int SEQ_MULTI_OF       = 32;
+@@ -174,6 +180,24 @@ namespace ZImage {
+                 out_proj->set_scale(htp_out_scale);
+             }
+ 
++            // nightmare (dit/164): q, k and v straight from slices of the one weight into flash attention's layout, V / 128 as below
++            if (fused_enabled() && qk_norm && mask == nullptr && N == 1 && ctx->flash_attn_enabled && ctx->backend != nullptr &&
++                pe != nullptr && pe->type == GGML_TYPE_F32 && ggml_is_contiguous(pe)) {
++                constexpr float v_scale = 1.f / 128.f;
++                auto q_norm    = std::dynamic_pointer_cast<RMSNorm>(blocks["q_norm"]);
++                auto k_norm    = std::dynamic_pointer_cast<RMSNorm>(blocks["k_norm"]);
++                const int64_t qd = num_heads * head_dim, kd = num_kv_heads * head_dim;
++                ggml_tensor* fq = qkv_proj->forward_heads_rows(ctx, x, 0, qd, head_dim, q_norm->rope_weight(ctx), pe, q_norm->epsilon(), GGML_TYPE_F32);
++                ggml_tensor* fk = fq ? qkv_proj->forward_heads_rows(ctx, x, qd, kd, head_dim, k_norm->rope_weight(ctx), pe, k_norm->epsilon(), GGML_TYPE_F16) : nullptr;
++                ggml_tensor* fv = fk ? qkv_proj->forward_heads_rows(ctx, x, qd + kd, kd, head_dim, nullptr, nullptr, 0.f, GGML_TYPE_F16, v_scale) : nullptr;
++                ggml_tensor* out = fv ? ggml_flash_attn_ext(ctx->ggml_ctx, fq, fk, fv, nullptr, 1.f / sqrtf((float)head_dim), 0, 0) : nullptr;
++                if (out != nullptr && ggml_backend_supports_op(ctx->backend, out)) {
++                    ggml_flash_attn_ext_set_prec(out, GGML_PREC_F32);
++                    out = ggml_ext_scale(ctx->ggml_ctx, out, 1.f / v_scale);
++                    return out_proj->forward(ctx, ggml_reshape_3d(ctx->ggml_ctx, out, qd, n_token, 1));
++                }
++            }
++
+             auto qkv = qkv_proj->forward(ctx, x);                                                                            // [N, n_token, (num_heads + num_kv_heads*2)*head_dim]
+             qkv      = ggml_reshape_4d(ctx->ggml_ctx, qkv, head_dim, num_heads + num_kv_heads * 2, qkv->ne[1], qkv->ne[2]);  // [N, n_token, num_heads + num_kv_heads*2, head_dim]
+ 
+@@ -271,6 +295,28 @@ namespace ZImage {
+                 w2->set_force_prec_f32(true);
+             }
+ 
++            if (fused_enabled() && ctx->backend != nullptr) {  // nightmare (dit/164)
++                ggml_tensor* gate_w = nullptr;
++                ggml_tensor* up_w   = nullptr;
++                auto plain          = [](ggml_tensor** at) {
++                    return [at](ggml_tensor* w, int n_lora, ggml_tensor**, ggml_tensor**, const float*) -> ggml_tensor* {
++                        *at = n_lora == 0 ? w : nullptr;
++                        return nullptr;
++                    };
++                };
++                w1->forward_fused(ctx, x, plain(&gate_w), true);
++                w3->forward_fused(ctx, x, plain(&up_w), true);
++                if (gate_w != nullptr && up_w != nullptr && gate_w->type == up_w->type && (w1->weight_scale() == nullptr) == (w3->weight_scale() == nullptr)) {
++                    ggml_tensor* h = ggml_mul_mat_ex_swiglu(ctx->ggml_ctx, gate_w, up_w, x);
++                    if (w1->weight_scale() != nullptr) {
++                        h = ggml_mul_mat_ex_set_weight_scale(h, w3->weight_scale(), w1->weight_scale());
++                    }
++                    if (ggml_backend_supports_op(ctx->backend, h)) {
++                        return w2->forward(ctx, h);
++                    }
++                }
++            }
++
+             auto x1 = w1->forward(ctx, x);
+             auto x3 = w3->forward(ctx, x);
+             x       = ggml_swiglu_split(ctx->ggml_ctx, x1, x3);

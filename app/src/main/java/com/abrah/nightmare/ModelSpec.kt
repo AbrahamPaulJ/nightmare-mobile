@@ -649,6 +649,8 @@ data class ModelSpec(
      * Anima 2B's ([LoraLibrary.Base.ANIMA29], Telegram #8323, 2026-11-20: 2B LoRAs do not all work on it).
      */
     val anima29: Boolean = false,
+    /** ⭐ INT8 can make this model faster ([DitWeights]): false for an import whose DiT is 16-bit or a K-quant. */
+    val int8Helps: Boolean = true,
     /**
      * ⭐ The flow shift this model samples at, for the whole launch (`NM_DIT_FLOW_SHIFT`, `dit/048`), when it is not its
      * family's default. Null = the family's: NitroFusion 2 wants 6 at 2 steps, where Z-Image's default is 3.

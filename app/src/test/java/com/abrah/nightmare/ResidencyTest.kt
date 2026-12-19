@@ -111,4 +111,13 @@ class ResidencyTest {
         // ⚠ A small phone still keeps a whole GiB.
         assertTrue(Residency.phoneStarved(900_000_000L, 6_000_000_000L))
     }
+
+    /** ⭐ MOSS runs its parts from disk: what stays is its DiT, so a 12 GB phone keeps it; a launch that keeps nothing counts every file. */
+    @Test
+    fun aLaunchThatKeepsOnlyItsDitIsCountedByIt() {
+        val files = 9_400_000_000L
+        val dit = 3_640_000_000L
+        assertTrue("by its files it was released after every Run", Residency.releaseAfterRun(Residency.heldBytes(files, 0L), phone12))
+        assertFalse(Residency.releaseAfterRun(Residency.heldBytes(files, dit), phone12))
+    }
 }

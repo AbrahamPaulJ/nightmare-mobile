@@ -1038,6 +1038,8 @@ object BackendProcess {
                     device = ditDevice,
                     maxVramOverride = readDitMaxVramOverride(context),
                 ) else null
+                launchedKeptBytes = if (memPlan?.keepDit == true) DitMemoryPlan.keptDitBytes(ditReq) else 0L
+                if (launchedKeptBytes > 0L) say("the model stays loaded between pictures (${"%.1f".format(ditDevice.availBytes / 1e9)} GB free)")
                 launchedDitCeiling = if (dit) DeviceProbe.caps().let { c ->
                     DitMemoryPlan.lowArchDitBudget(spec, c.arch).takeIf { c.known && c.arch < ModelCatalog.DIT_MIN_ARCH && spec?.family != Family.WAN }
                 } else null
@@ -1220,6 +1222,8 @@ object BackendProcess {
                         if (!diagnosing) putAll(hmxEnv(spec, hc))
                         launchedI8Hmx = !diagnosing && spec?.i8HmxOn(hc) == true
                         launchedInt8Pick = !diagnosing && DitRoute.int8(spec, hc)
+                        // ⭐ The DiT stays loaded between pictures where it fits ([DitMemoryPlan.keepsDit], engine `dit/171`).
+                        if (memPlan?.keepDit == true) put("NM_KEEP_DIT", "1")
                         // ⚠⚠ A REAL v69 (8 Gen 1, 8+ Gen 1) never returns from a DiT graph on the NPU: two testers'
                         // logs (SM8450, SM8475, 1.6.211) stop at `qwen3 executing segment 1/1`, and with the encoder on
                         // the CPU (1.6.212) Anima's first DiT segment (`anima.prelude`) hangs the same way (Saved #7056,
@@ -1553,6 +1557,11 @@ object BackendProcess {
     /** ⭐ This launch ran INT8 because the person picked it ([DitRoute.int8]). */
     @Volatile
     private var launchedInt8Pick = false
+
+    /** ⭐ What this launch keeps in memory between pictures when it runs its parts from disk ([DitMemoryPlan.keepsDit]): its DiT, else 0. */
+    @Volatile
+    var launchedKeptBytes = 0L
+        private set
 
     /**
      * ⭐ Pure: the running DiT backend was launched on a different INT8 HMX route than [spec] would get now ([hmxEnv]),

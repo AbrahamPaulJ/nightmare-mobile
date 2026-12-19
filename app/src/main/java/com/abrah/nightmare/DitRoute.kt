@@ -64,9 +64,9 @@ object DitRoute {
      * step faster (engine `dit/136`, `dit/137`) and changes the picture a little at the same seed, so it is a choice, never
      * Auto's. ⚠ A family joins only with that approval and a measured gain. The user's yes, 2026-12-19: whole renders at 1024² on
      * a hot S25 (45 °C), fp16 / INT8: MOSS 8 steps 89 / 56 s, Anima Turbo 10 steps 43 / 38 s; Krea 2 8 steps, sampling alone,
-     * 282 / 163 s. FLUX.2 Klein gains nothing yet (27 / 30 s).
+     * 282 / 163 s. FLUX.2 Klein and Z-Image the same day, with the engine that keeps fp8 weights in INT8 (`dit/166`).
      */
-    val INT8_FAMILIES: Set<Family> = setOf(Family.MOSS, Family.KREA2, Family.ANIMA_DIT)
+    val INT8_FAMILIES: Set<Family> = setOf(Family.MOSS, Family.KREA2, Family.ANIMA_DIT, Family.FLUX2, Family.ZIMAGE)
 
     /** ⚠ A test's families in place of [INT8_FAMILIES]. */
     @androidx.annotation.VisibleForTesting
@@ -91,7 +91,7 @@ object DitRoute {
         else (spec.files + spec.builds.flatMap { it.files }).any { it.name == CustomModels.DIT_GGUF }
 
     /** ⭐ Why this phone cannot do [on] for [spec], or null when it can. */
-    enum class No { NO_OPENCL, GPU_FAILED, UNTESTED, NOT_GGUF, NO_NPU, NPU_HANGS, CHIP_BLOCKED, INT8_CHIP }
+    enum class No { NO_OPENCL, GPU_FAILED, UNTESTED, NOT_GGUF, NO_NPU, NPU_HANGS, CHIP_BLOCKED, INT8_CHIP, INT8_WEIGHTS }
 
     fun whyNot(spec: ModelSpec, on: RunOn, caps: DeviceProbe.Caps = DeviceProbe.caps()): No? = when (on) {
         RunOn.AUTO, RunOn.CPU -> null
@@ -107,6 +107,7 @@ object DitRoute {
         RunOn.NPU_INT8 -> whyNot(spec, RunOn.NPU, caps) ?: when {
             RunOn.NPU_INT8 !in rows(spec) -> No.UNTESTED  // (no row shows this one)
             caps.arch !in 75..81 || spec.noHmxOn(caps) -> No.INT8_CHIP
+            !spec.int8Helps -> No.INT8_WEIGHTS
             else -> null
         }
         RunOn.NPU -> when {

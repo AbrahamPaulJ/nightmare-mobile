@@ -66,7 +66,7 @@ class DitRouteTest {
         assertFalse("no row before the family is approved", RunOn.NPU_INT8 in DitRoute.rows(moss))
         assertFalse("and a stored pick is not applied", DitRoute.int8(moss, s25))
         DitRoute.int8ForTest = null
-        for (f in listOf(Family.MOSS, Family.KREA2, Family.ANIMA_DIT)) {
+        for (f in listOf(Family.MOSS, Family.KREA2, Family.ANIMA_DIT, Family.FLUX2, Family.ZIMAGE)) {
             val all = ModelCatalog.all.filter { it.family == f }
             assertTrue("$f has a model", all.isNotEmpty())
             assertTrue("approved 2026-12-19: $f", all.all { RunOn.NPU_INT8 in DitRoute.rows(it) })
@@ -81,6 +81,18 @@ class DitRouteTest {
         assertFalse(DitRoute.int8(moss, gen2))
         DitRoute.setForTest(emptyMap())
         assertEquals("Auto never turns it on", emptyMap<String, String>(), BackendProcess.hmxEnv(moss, s25))
+    }
+
+    /** ⭐ An import whose weights the INT8 products do not take (16-bit, a K-quant): the row is there, dimmed, and a pick is Auto. */
+    @Test
+    fun int8IsDimmedForAFileItCannotSpeedUp() {
+        val fp8 = import(ModelSpec.DIT_WEIGHTS)
+        assertNull(DitRoute.whyNot(fp8, RunOn.NPU_INT8, s25))
+        val bf16 = fp8.copy(int8Helps = false)
+        assertTrue(RunOn.NPU_INT8 in DitRoute.rows(bf16))
+        assertEquals(DitRoute.No.INT8_WEIGHTS, DitRoute.whyNot(bf16, RunOn.NPU_INT8, s25))
+        assertEquals(RunOn.AUTO, DitRoute.effective(bf16, s25, RunOn.NPU_INT8))
+        assertNull("the plain NPU is still offered", DitRoute.whyNot(bf16, RunOn.NPU, s25))
     }
 
     /** ⭐ A Run on pick this phone can do wins over Auto; one it cannot (with the reason) is never applied. */

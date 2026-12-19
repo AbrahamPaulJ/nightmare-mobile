@@ -1,0 +1,171 @@
+diff --git a/include/ggml.h b/include/ggml.h
+index 4e3ca38..a19f5e5 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -1508,6 +1508,7 @@ extern "C" {
+         GGML_MUL_MAT_EX_GELU_QUICK = 4,    // x * sigmoid(1.702 x) of the output, what ggml-hexagon makes of GGML_UNARY_OP_GELU too
+         GGML_MUL_MAT_EX_GELU = 5,          // ggml_gelu of the output (dit/135)
+         GGML_MUL_MAT_EX_SWIGLU = 6,        // ggml_mul_mat_ex_swiglu (dit/154)
++        GGML_MUL_MAT_EX_HEADS_QKNORM_PAIRS = 7,  // HEADS_QKNORM with ggml_qknorm_rope's pairs (dit/161)
+     };
+     GGML_API struct ggml_tensor * ggml_mul_mat_ex(
+             struct ggml_context * ctx,
+@@ -1550,6 +1551,11 @@ extern "C" {
+             struct ggml_tensor  * scale,
+             struct ggml_tensor  * gate_scale);
+ 
++    // nightmare (dit/161): a ggml_mul_mat_ex_heads with a norm then rotates neighbours (2j, 2j + 1), as ggml_qknorm_rope does
++    // (FLUX, Z-Image), not the split halves. Returns a.
++    GGML_API struct ggml_tensor * ggml_mul_mat_ex_set_rope_pairs(
++            struct ggml_tensor  * a);
++
+     // nightmare (dit/122): the same linear as an attention projection, its output already [head_dim, M, N/head_dim] in the
+     // given type (F16 as flash attention wants K and V). With norm [head_dim] and theta, q or k also gets its RMS norm and
+     // rotary embedding, as ggml_qknorm_rope_half does them. op params: 4 = act, 5 = eps; src 2 = norm, 9 = theta.
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index a1723af..51af409 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -5560,7 +5560,8 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+     const struct ggml_tensor * w = op->src[0];
+     const struct ggml_tensor * x = op->src[1];
+     const int  act   = ggml_get_op_params_i32(op, 4);
+-    const bool heads = act == GGML_MUL_MAT_EX_HEADS || act == GGML_MUL_MAT_EX_HEADS_QKNORM;
++    const bool qknorm = act == GGML_MUL_MAT_EX_HEADS_QKNORM || act == GGML_MUL_MAT_EX_HEADS_QKNORM_PAIRS;
++    const bool heads = act == GGML_MUL_MAT_EX_HEADS || qknorm;
+     const struct ggml_tensor * b = heads ? nullptr : op->src[2];
+ 
+     // The skels built with the op are v69-v81; below v75 a runtime LoRA has its own HMX limits (dit/107).
+@@ -5622,7 +5623,7 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+         const struct ggml_tensor * norm = op->src[2], * theta = op->src[9];
+         if (d % 64 != 0 || d > 256 || w->ne[1] % d != 0 || !ggml_is_contiguous(op) ||
+             (act == GGML_MUL_MAT_EX_HEADS && op->type != GGML_TYPE_F16) ||
+-            (act == GGML_MUL_MAT_EX_HEADS_QKNORM &&
++            (qknorm &&
+              (!norm || !theta || norm->type != GGML_TYPE_F32 || theta->type != GGML_TYPE_F32 || !ggml_is_contiguous(norm) ||
+               !ggml_is_contiguous(theta) || ggml_nelements(norm) != d || ggml_nelements(theta) < x->ne[1] * 2 * d))) {
+             return false;
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+index d5efce3..6501ab5 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -460,6 +460,7 @@ typedef struct {
+     bool                      f16;
+     const float *             norm;         // or NULL
+     const float *             theta;        // [tokens][2 x head_dim], at the batch's first token
++    bool                      pairs;        // dit/161: the rope turns neighbours (2j, 2j + 1), not (j, j + d/2)
+     float                     eps;
+     uint32_t                  head_dim;
+     uint32_t                  n_heads;
+@@ -473,7 +474,7 @@ enum { MM_EX_HEADS_BLOCK = 4 };
+ 
+ static inline __attribute__((always_inline)) void mm_ex_norm_rope_rows(uint8_t * const * out, const HVX_Vector (*x)[8], const float * weight,
+                                                                        const float * const * theta, uint32_t d, HVX_Vector v_inv_d,
+-                                                                       HVX_Vector v_eps, bool f16) {
++                                                                       HVX_Vector v_eps, bool f16, bool pairs) {
+     const uint32_t nv = d / 32, nh = nv / 2;
+     HVX_Vector scale[MM_EX_HEADS_BLOCK];
+     #pragma unroll
+@@ -493,8 +494,14 @@ static inline __attribute__((always_inline)) void mm_ex_norm_rope_rows(uint8_t *
+         scale[s] = hvx_vec_rsqrt_f32(Q6_Vsf_equals_Vqf32(Q6_Vqf32_vadd_Vqf32Vsf(mean, v_eps)));
+     }
+     for (uint32_t c = 0; c < nh; ++c) {
+-        const HVX_Vector w0 = hvx_vmemu(weight + c * 32);
+-        const HVX_Vector w1 = hvx_vmemu(weight + (nh + c) * 32);
++        // dit/161: neighbours (2j, 2j + 1) are dealt into evens and odds, where the split halves are so already
++        HVX_Vector w0 = hvx_vmemu(weight + (pairs ? 2 * c : c) * 32);
++        HVX_Vector w1 = hvx_vmemu(weight + (pairs ? 2 * c + 1 : nh + c) * 32);
++        if (pairs) {
++            const HVX_VectorPair wp = Q6_W_vdeal_VVR(w1, w0, -4);
++            w0 = Q6_V_lo_W(wp);
++            w1 = Q6_V_hi_W(wp);
++        }
+         #pragma unroll
+         for (uint32_t s = 0; s < MM_EX_HEADS_BLOCK; ++s) {
+             const float *        t       = theta[s] + c * 128;
+@@ -502,8 +509,14 @@ static inline __attribute__((always_inline)) void mm_ex_norm_rope_rows(uint8_t *
+             const HVX_Vector     t1      = Q6_V_lo_W(Q6_W_vdeal_VVR(hvx_vmemu(t + 96), hvx_vmemu(t + 64), -4));
+             const HVX_VectorPair cos_sin = Q6_W_vdeal_VVR(t1, t0, -4);
+ 
+-            const HVX_Vector xe = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(x[s][c], scale[s])), w0));
+-            const HVX_Vector xo = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(x[s][nh + c], scale[s])), w1));
++            HVX_Vector r0 = x[s][pairs ? 2 * c : c], r1 = x[s][pairs ? 2 * c + 1 : nh + c];
++            if (pairs) {
++                const HVX_VectorPair xp = Q6_W_vdeal_VVR(r1, r0, -4);
++                r0 = Q6_V_lo_W(xp);
++                r1 = Q6_V_hi_W(xp);
++            }
++            const HVX_Vector xe = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(r0, scale[s])), w0));
++            const HVX_Vector xo = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(Q6_Vsf_equals_Vqf32(Q6_Vqf32_vmpy_VsfVsf(r1, scale[s])), w1));
+ 
+             const HVX_Vector x0_c = Q6_Vqf32_vmpy_VsfVsf(xe, Q6_V_lo_W(cos_sin));
+             const HVX_Vector x0_s = Q6_Vqf32_vmpy_VsfVsf(xe, Q6_V_hi_W(cos_sin));
+@@ -562,7 +575,7 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
+                     rows[2][c] = Q6_Vsf_equals_Vqf32(Q6_V_lo_W(q));
+                     rows[3][c] = Q6_Vsf_equals_Vqf32(Q6_V_hi_W(q));
+                 }
+-                mm_ex_norm_rope_rows(out, (const HVX_Vector(*)[8]) rows, st->norm, th, d, v_inv_d, v_eps, st->f16);
++                mm_ex_norm_rope_rows(out, (const HVX_Vector(*)[8]) rows, st->norm, th, d, v_inv_d, v_eps, st->f16, st->pairs);
+                 continue;
+             }
+             for (uint32_t r = r0; r < r1; r += 2) {
+@@ -754,10 +767,11 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     const struct htp_tensor * weight = octx->src[0];
+     const struct htp_tensor * x      = octx->src[1];
+     const int32_t             act    = octx->op_params[4];  // enum ggml_mul_mat_ex_act
+-    const bool                heads  = act == 2 || act == 3;
++    const bool                qknorm = act == 3 || act == 7;  // 7 (dit/161): with the rope on neighbours
++    const bool                heads  = act == 2 || qknorm;
+     const struct htp_tensor * bias   = heads ? NULL : octx->src[2];
+-    const struct htp_tensor * norm   = act == 3 ? octx->src[2] : NULL;
+-    const struct htp_tensor * theta  = act == 3 ? octx->src[9] : NULL;
++    const struct htp_tensor * norm   = qknorm ? octx->src[2] : NULL;
++    const struct htp_tensor * theta  = qknorm ? octx->src[9] : NULL;
+     const struct htp_tensor * dst    = octx->dst;
+ 
+     const uint32_t k         = weight->ne[0];
+@@ -778,7 +792,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     const size_t   nc_part   = nc / n_parts;
+ 
+     if (n_lora > HTP_MM_EX_MAX_LORA || k % 32 != 0 || n % (32 * n_parts) != 0 || mc == 0 || nc == 0 || nc % (32 * n_parts) != 0 ||
+-        dst->ne[0] != (heads ? dst->ne[0] : n_part) || ((situ || act >= 4) && bias) || act < 0 || act > 6) {
++        dst->ne[0] != (heads ? dst->ne[0] : n_part) || ((situ || act >= 4) && bias) || act < 0 || act > 7) {
+         return -1;
+     }
+     if (swiglu && (!weight2 || n_lora || weight2->type != weight->type || weight2->ne[0] != k || weight2->ne[1] != n_part ||
+@@ -788,7 +802,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     const uint32_t head_dim = dst->ne[0];
+     if (heads && (head_dim % 64 != 0 || head_dim > 256 || n % head_dim != 0 || nc % head_dim != 0 || dst->ne[1] != m ||
+                   dst->ne[2] != n / head_dim || (dst->type != HTP_TYPE_F16 && dst->type != HTP_TYPE_F32) ||
+-                  (act == 3 && (!norm || !theta)))) {
++                  (qknorm && (!norm || !theta)))) {
+         return -1;
+     }
+ #if __HVX_ARCH__ >= 73
+@@ -1224,6 +1238,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                         .f16 = dst->type == HTP_TYPE_F16,
+                         .norm = norm ? (const float *) norm->data : NULL,
+                         .theta = theta ? (const float *) theta->data + mr * 2 * head_dim : NULL,
++                        .pairs = act == 7,
+                         .head_dim = head_dim,
+                         .n_heads = n_cols / head_dim,
+                         .n_rows = n_rows,
+diff --git a/src/ggml.c b/src/ggml.c
+index 320dbc9..37bbe51 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -3536,6 +3536,14 @@ struct ggml_tensor * ggml_mul_mat_ex_set_weight_scale(
+     return a;
+ }
+ 
++// nightmare (dit/161)
++struct ggml_tensor * ggml_mul_mat_ex_set_rope_pairs(
++        struct ggml_tensor  * a) {
++    GGML_ASSERT(a->op == GGML_OP_MUL_MAT_EX && ggml_get_op_params_i32(a, 4) == GGML_MUL_MAT_EX_HEADS_QKNORM);
++    ggml_set_op_params_i32(a, 4, GGML_MUL_MAT_EX_HEADS_QKNORM_PAIRS);
++    return a;
++}
++
+ // nightmare (dit/122)
+ struct ggml_tensor * ggml_mul_mat_ex_heads(
+         struct ggml_context * ctx,

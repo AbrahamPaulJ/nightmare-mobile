@@ -85,6 +85,13 @@ object Residency {
     }
 
     /**
+     * ⭐ What a launch still holds once a run is over: every file it loaded ([loadedBytes]), or only the DiT where it runs its
+     * parts from disk and keeps that ([DitMemoryPlan.keepsDit]): MOSS loads ~9 GB of files and holds 3.6. ⚠ Before 1.6.423 a 12 GB
+     * phone released MOSS after every Run by the first number, so the next picture started the engine and encoded its prompt again.
+     */
+    fun heldBytes(loadedBytes: Long, keptBytes: Long): Long = if (keptBytes > 0L) keptBytes else loadedBytes
+
+    /**
      * ⭐⭐ **…and the PHONE must be left something.** [releaseAfterRun] answers "does the model survive a second
      * render", which Klein 4B does at 57% of a 12 GB S25 Ultra. It does not answer whether Android can still draw:
      * that phone sat at 0.8 GB free after a Klein render and went black, touch dead, the app crashing, until the

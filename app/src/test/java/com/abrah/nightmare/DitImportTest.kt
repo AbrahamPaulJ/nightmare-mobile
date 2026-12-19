@@ -123,12 +123,10 @@ class DitImportTest {
     }
 
     /**
-     * ⚠⚠ The same assertion for FLUX.2, and it is not redundant: `lowram`
-     * was `family != SD15`, so the two DiT families disagreed with each other
-     * and Klein's built-in says `false` on purpose (`docs/LEGACY.md`).
+     * ⚠ The same assertion for FLUX.2: an import launches as its built-in does, and Klein's releases its encoder (`te=disk`).
      */
     @Test
-    fun anImportedKleinDoesNotAskForLowram() {
+    fun anImportedKleinReleasesItsEncoderToo() {
         fakeEngine()
         val klein = ModelCatalog.byId("flux2_klein_4b")!!
         installBuiltIn(klein)
@@ -137,6 +135,7 @@ class DitImportTest {
             open = { ByteArrayInputStream(safetensors("""{"a.weight":{"dtype":"F8_E4M3"}}""")) },
         )
         assertEquals("lowram", klein.lowram, spec.lowram)
+        assertTrue("the encoder beside the DiT left 0.67 GB on a 12 GB phone", spec.lowram)
         assertEquals("steps", klein.steps, spec.steps)
         assertEquals("cfg", klein.cfg, spec.cfg, 0.0)
     }

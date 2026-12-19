@@ -106,7 +106,8 @@ Write-Output "       from $origin"
 # It was left pointing at alpha.2 after the ABI 105 engine shipped (1.6.046),
 # and a plain run on 2026-09-28 put alpha.2 skels beside the ABI 105 engine:
 # FLUX.2 Klein 9B's first DiT graph died `dsp-rsp INVAL-PARAMS` + SIGABRT.
-# ../LocalDream/dit-engine-fuse159 (1.6.420): skels v69-v81 from CI 50417612041 (dit/136 to dit/157), the NPU engine in lib/arm64-v8a; v85 from CI 50419183376 (SDK 6.7).
+# ../LocalDream/dit-engine-fuse173 (1.6.423): skels v69-v81 from CI 50440142241 (to dit/173), the NPU engine in lib/arm64-v8a; v85 from CI 50440145289 (SDK 6.7).
+# Before it: ../LocalDream/dit-engine-fuse159 (1.6.420): skels v69-v81 from CI 50417612041 (dit/136 to dit/157), the NPU engine in lib/arm64-v8a; v85 from CI 50419183376 (SDK 6.7).
 # Before it: ../LocalDream/dit-engine-fuse135 (1.6.417): skels v69-v81 from CI 50314761689 (dit/117 to dit/135: new ops, so an older skel
 # refuses them and the engine runs the slow path), the NPU engine in lib/arm64-v8a; v85 the shipped one.
 # Before it: ../LocalDream/dit-engine-i8hmx115 (1.6.394): skels v69-v81 from CI 49223728850 (anima113 list + dit/114 + dit/115, INT8 HMX)
@@ -118,7 +119,7 @@ Write-Output "       from $origin"
 # engine, its release zip and the v73-v81 skels built with it. ⚠ Until 1.6.202 this was dit-engine-abi105-a4, whose
 # skels were patched by hand as engines moved; dit/031 changes the skel side, so the folder moves with each engine now.
 $dit = if ($env:NM_DIT_ENGINE) { $env:NM_DIT_ENGINE } else {
-    Join-Path (Split-Path -Parent $root) "LocalDream\dit-engine-fuse159"
+    Join-Path (Split-Path -Parent $root) "LocalDream\dit-engine-fuse173"
 }
 $ditAssets = Join-Path $root "app\src\main\assets\ditlibs"
 $ditSo = Join-Path $dit "lib\arm64-v8a\libdit_engine.so"

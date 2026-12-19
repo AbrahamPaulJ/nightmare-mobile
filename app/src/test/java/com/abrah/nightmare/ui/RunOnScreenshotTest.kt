@@ -55,6 +55,18 @@ class RunOnScreenshotTest {
         shoot("run-on-int8", ModelCatalog.byId("moss_image_4step")!!, RunOn.NPU_INT8, elite)
     }
 
+    /** ⭐ A 16-bit Klein import on an 8 Elite: the INT8 row is dimmed and says what it needs. */
+    @Test
+    fun int8IsDimmedForA16BitFile() = shoot(
+        "run-on-int8-16bit",
+        ModelSpec(
+            id = "my_klein", label = "My Klein", family = Family.FLUX2, backendType = ModelCatalog.KLEIN,
+            builds = emptyList(), prompt = "", negative = "", isCustom = true, int8Helps = false,
+            requiredFiles = listOf(ModelSpec.DIT_WEIGHTS, "llm.gguf", "vae.safetensors", "tokenizer.json"),
+        ),
+        RunOn.AUTO, DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11L shl 30),
+    )
+
     /** An fp8 MOSS import: no GGUF, so the GPU row is dimmed and says why. */
     @Test
     fun aGpuPickItCannotDoIsDimmed() = shoot(
