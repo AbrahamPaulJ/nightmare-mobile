@@ -11,7 +11,7 @@ one() {  # source arch case [control]
   "$T/hexagon-clang" -m$1 -mhvx -mhvx-length=128B -mhmx -O2 -DNDEBUG -DCASE=$2 ${3:+-DCONTROL} -w -I"$HEXAGON_SDK/incs" -I"$HEXAGON_SDK/incs/stddef" \
     -I"$H" -I"$H/.." -I"$H/../.." -I"$GGML_TREE/include" -I"$Q/qurt" -I"$Q/posix" -I"$Q" -I"$O" "$D/$SRC.c" -o "$X" -lhexagon > "$X.log" 2>&1 &&
   (cd "$O" && timeout 600 "$T/hexagon-sim" -m$1 --quiet "$X" >> "$X.log" 2>&1) || true
-  local L; L=$(grep -E "simtest (q4_0|f16|mxfp4|fp8|softmax|quantizer)|case too|solve FAILED|FARF|^kept|xception|CRASH|error:" "$X.log" | tail -5 || true)
+  local L; L=$(grep -E "simtest (q4_0|f16|mxfp4|fp8|softmax|quantizer)|case too|solve FAILED|FARF|^kept|xception|CRASH|error:" "$X.log" | tail -5 | paste -sd' ' || true)
   echo "$SRC $1 case $2 ${3:-}: ${L:-no result: $(tail -2 "$X.log" | tr '\n' ' ')}"
 }
 export -f one
