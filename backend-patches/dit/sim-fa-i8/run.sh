@@ -1,19 +1,20 @@
 #!/bin/bash
-# HEXAGON_SDK=<sdk root> GGML_TREE=<ggml with the series and 175> bash run.sh     one simulator process a case
+# HEXAGON_SDK=<sdk root> GGML_TREE=<ggml with the series and 175, 178> bash run.sh     one simulator process a case
 set -euo pipefail
 export T=$(ls -d "$HEXAGON_SDK"/tools/HEXAGON_Tools/*/Tools/bin | sort -V | tail -1)
 export H=$GGML_TREE/src/ggml-hexagon/htp D=$(cd "$(dirname "$0")" && pwd) O=$(mktemp -d)
-one() {  # arch case [control]
-  local Q=$HEXAGON_SDK/rtos/qurt/compute$1/include X=$O/$1-$2${3:-}
+one() {  # source arch case [control]
+  local SRC=$1; shift
+  local Q=$HEXAGON_SDK/rtos/qurt/compute$1/include X=$O/$SRC-$1-$2${3:-}
   "$T/hexagon-clang" -m$1 -mhvx -mhvx-length=128B -mhmx -O2 -DNDEBUG -DCASE=$2 ${3:+-DCONTROL} -w -I"$HEXAGON_SDK/incs" -I"$HEXAGON_SDK/incs/stddef" \
-    -I"$H" -I"$H/.." -I"$H/../.." -I"$GGML_TREE/include" -I"$Q/qurt" -I"$Q/posix" -I"$Q" "$D/simtest.c" -o "$X" -lhexagon > "$X.log" 2>&1 &&
+    -I"$H" -I"$H/.." -I"$H/../.." -I"$GGML_TREE/include" -I"$Q/qurt" -I"$Q/posix" -I"$Q" "$D/$SRC.c" -o "$X" -lhexagon > "$X.log" 2>&1 &&
   (cd "$O" && timeout 600 "$T/hexagon-sim" -m$1 --quiet "$X" >> "$X.log" 2>&1) || true
   local L; L=$(grep -E "simtest|FARF|xception|CRASH|error|undefined" "$X.log" | head -6 | paste -sd' ' || true)
-  echo "$1 case $2 ${3:-}: ${L:-no result: $(tail -3 "$X.log" | tr '\n' ' ')}"
+  echo "$SRC $1 case $2 ${3:-}: ${L:-no result: $(tail -3 "$X.log" | tr '\n' ' ')}"
 }
 export -f one
-{ for c in 1 2 3 4 5; do echo "v73 $c"; echo "v79 $c"; done; echo "v73 1 control"; echo "v73 2 control"; } |
+{ for s in simtest convtest; do for c in 1 2 3 4 5; do echo "$s v73 $c"; echo "$s v79 $c"; done; echo "$s v73 1 control"; echo "$s v73 2 control"; done; } |
   xargs -P "$(nproc)" -L 1 bash -c 'one "$@"' _ | tee "$O/all.txt"
 P=$(grep -v control "$O/all.txt" | grep -c ' ok$' || true); C=$(grep control "$O/all.txt" | grep -c ' WRONG$' || true)
-echo "simulator: $P of 10 cases ok, $C of 2 controls caught"
-[ "$P" = 10 ] && [ "$C" = 2 ]
+echo "simulator: $P of 20 cases ok, $C of 4 controls caught"
+[ "$P" = 20 ] && [ "$C" = 4 ]
