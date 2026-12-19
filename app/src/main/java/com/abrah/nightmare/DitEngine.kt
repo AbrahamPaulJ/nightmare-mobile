@@ -210,6 +210,8 @@ object DitEngine {
     // (175, in parts where the keys outgrow VTCM 183), INT8 convolutions so the picture decodes on the NPU (178), a 16-bit group norm that is
     // right below v79 (182), and a refused decode tried in two large tiles before nine (180). On every NPU: an imported MOSS gets the fused ops
     // (176, its pictures change once) and the loader no longer sleeps 200 ms per streamed segment (179). `dit/181` is a test switch.
+    // The skels also hold `dit/184`: the f32 group norm left the last 16 values of some chunks unwritten, which put coloured bars and a tint
+    // into decodes of some sizes (832x1216 on 8 MB of VTCM, 896x1152 on 4 MB): skels CI 50534251855, v85 50534262283; the engine file is the same.
     // CI 50518250063, branch `dit-178-all`; v85 50518260611; GPU 50518342481 and 50519287422 (v82), branch `dit-183-gpu`. ABI 111.
     // Before it, since 1.6.423: fuse159 + `dit/147` and `dit/160` to `dit/173`. FLUX.2 Klein and Z-Image on the fused ops (a quarter fewer cycles a step in
     // 16-bit, pictures at 45 dB), and their INT8 ([DitRoute.int8]): an fp8 weight is converted once and kept in its own memory, +1 %.
@@ -249,12 +251,12 @@ object DitEngine {
      * `tools/fetch_prebuilt_assets.sh` finds it. The script and the build read this list: keep one entry a line.
      */
     internal val SKELS: Map<String, String> = mapOf(
-        "libggml-htp-v69.so" to "44bd41f838f6f5b9372cc5fae6bb2aa563cb4024c8652cbe00284dd8c4c34851",
-        "libggml-htp-v73.so" to "a68ed333a9b553980671b8c2baba19a72c3890923cce153ec6b1e94b4b99dd94",
-        "libggml-htp-v75.so" to "e41fd1e545aa23e7d854045b70e7114e15340bd6a841ca14a26153b330fe857d",
-        "libggml-htp-v79.so" to "b68ab19d18ac762e21e211cf4129a3e58dcdba51ee2bc6fd2933f575dbc87029",
-        "libggml-htp-v81.so" to "38225d7bc8de61711580d941aae8a38de64f2dcd37c8835e89787e1c9e98f3d9",
-        "libggml-htp-v85.so" to "4e9fbeefb1c5b3b6ee8eec1c7e61ff16a3306267b7c23ad8d32f6eb938c2027b",
+        "libggml-htp-v69.so" to "221e06b3ffe30592665c97341dc0edb846eb9e2ed692ebd163ec6115e9325a67",
+        "libggml-htp-v73.so" to "fe71f9f77bb64ed84d584bbf995bf6d7810419320c3573f11959253074d25358",
+        "libggml-htp-v75.so" to "7267bb8a70f6d776bf225882ec1fdd55bdb82369045610cf94b2cce17d69cdb4",
+        "libggml-htp-v79.so" to "3a6957ea58dc17515efdd691bad73e81b1a25304be411ce250507f5e3fc2bb7b",
+        "libggml-htp-v81.so" to "8ea19c577b4a27cd94641a1f476ee87568e98d02a95f140b7a88a2efc43272f2",
+        "libggml-htp-v85.so" to "d48c136877008458210fbbf0886e6002153a389957b11bb87644d517de232577",
     )
 
     /**

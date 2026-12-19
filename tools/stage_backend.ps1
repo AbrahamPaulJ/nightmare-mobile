@@ -106,7 +106,7 @@ Write-Output "       from $origin"
 # It was left pointing at alpha.2 after the ABI 105 engine shipped (1.6.046),
 # and a plain run on 2026-09-28 put alpha.2 skels beside the ABI 105 engine:
 # FLUX.2 Klein 9B's first DiT graph died `dsp-rsp INVAL-PARAMS` + SIGABRT.
-# ../LocalDream/dit-engine-fuse183: skels v69-v81 from CI 50518250063 (to dit/183), the NPU engine in lib/arm64-v8a; v85 from CI 50518260611 (SDK 6.7).
+# ../LocalDream/dit-engine-fuse183: skels v69-v81 from CI 50534251855 (to dit/184), the NPU engine in lib/arm64-v8a (CI 50518250063, the same file); v85 from CI 50534262283 (SDK 6.7).
 # Before it: ../LocalDream/dit-engine-fuse173 (1.6.423): skels v69-v81 from CI 50440142241 (to dit/173), the NPU engine in lib/arm64-v8a; v85 from CI 50440145289 (SDK 6.7).
 # Before it: ../LocalDream/dit-engine-fuse159 (1.6.420): skels v69-v81 from CI 50417612041 (dit/136 to dit/157), the NPU engine in lib/arm64-v8a; v85 from CI 50419183376 (SDK 6.7).
 # Before it: ../LocalDream/dit-engine-fuse135 (1.6.417): skels v69-v81 from CI 50314761689 (dit/117 to dit/135: new ops, so an older skel
