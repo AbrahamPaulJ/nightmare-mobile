@@ -1,0 +1,61 @@
+diff --git a/src/core/backend_fit.cpp b/src/core/backend_fit.cpp
+index c7cc058..6acd43e 100644
+--- a/src/core/backend_fit.cpp
++++ b/src/core/backend_fit.cpp
+@@ -383,13 +383,26 @@ namespace sd::backend_fit {
+         return true;
+     }
+ 
+-    bool prepare_vae_decode_retry_tiling(sd_tiling_params_t& tiling_params, bool prefer_temporal_tiling) {
++    bool prepare_vae_decode_retry_tiling(sd_tiling_params_t& tiling_params, bool prefer_temporal_tiling, bool tall) {
++        // nightmare (dit/180): first two large tiles, then the quarters of before. Group norm takes its statistics from a tile, so nine
++        // quarters shifted the red of a 896x1152 FLUX.2 decode by 4.8 of 255 and two large ones by 1.4.
++        const float large = 0.625f, large_overlap = 0.4f;
++        const bool  was_large = tiling_params.enabled && tiling_params.target_overlap == large_overlap &&
++                               std::min(tiling_params.rel_size_x, tiling_params.rel_size_y) == large &&
++                               std::max(tiling_params.rel_size_x, tiling_params.rel_size_y) == 1.0f;
+         const char* retry_mode = nullptr;
+         if (prefer_temporal_tiling && !tiling_params.temporal_tiling) {
+             tiling_params.temporal_tiling = true;
+             retry_mode                    = tiling_params.enabled ? "spatial+temporal" : "temporal";
+-        } else if (!tiling_params.enabled) {
+-            tiling_params.enabled = true;
++        } else if (!tiling_params.enabled && tiling_params.tile_size_x <= 0 && tiling_params.tile_size_y <= 0) {
++            tiling_params.enabled        = true;
++            tiling_params.rel_size_x     = tall ? 1.0f : large;
++            tiling_params.rel_size_y     = tall ? large : 1.0f;
++            tiling_params.target_overlap = large_overlap;
++            retry_mode                   = "two-tile spatial";
++        } else if (!tiling_params.enabled || was_large) {
++            tiling_params.enabled        = true;
++            tiling_params.target_overlap = was_large ? 0.5f : tiling_params.target_overlap;
+             tiling_params.rel_size_x = 0.5f;
+             tiling_params.rel_size_y = 0.5f;
+             if (tiling_params.tile_size_x <= 0) {
+diff --git a/src/core/backend_fit.h b/src/core/backend_fit.h
+index 9ef298b..d79fb30 100644
+--- a/src/core/backend_fit.h
++++ b/src/core/backend_fit.h
+@@ -16,7 +16,8 @@ namespace sd::backend_fit {
+                               std::string& params_spec);
+ 
+     bool prepare_vae_decode_retry_tiling(sd_tiling_params_t& tiling_params,
+-                                         bool prefer_temporal_tiling);
++                                         bool prefer_temporal_tiling,
++                                         bool tall);
+ 
+ }  // namespace sd::backend_fit
+ 
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 79a89c7..a3daf85 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -2824,7 +2824,7 @@ sd::Tensor<float> StableDiffusionGGML::decode_first_stage(const sd::Tensor<float
+     auto decoded                      = first_stage_model->decode(n_threads, latents, vae_tiling_params, decode_video, circular_x, circular_y);
+     const bool prefer_temporal_tiling = decode_video && first_stage_model->can_temporal_tile_decode();
+     while (decoded.empty() &&
+-           sd::backend_fit::prepare_vae_decode_retry_tiling(vae_tiling_params, prefer_temporal_tiling)) {
++           sd::backend_fit::prepare_vae_decode_retry_tiling(vae_tiling_params, prefer_temporal_tiling, latents.shape()[1] >= latents.shape()[0])) {
+         decoded = first_stage_model->decode(n_threads, latents, vae_tiling_params, decode_video, circular_x, circular_y);
+     }
+     // nightmare (dit/159): a decode that is static (decode_check.hpp) is done once more, about 3.5 s at 1024x1024. Not a fix, a second line.

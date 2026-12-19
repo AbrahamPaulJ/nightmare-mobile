@@ -1,0 +1,13 @@
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -660,7 +660,9 @@
+         if (!this->mem) return;
+         fastrpc_map_flags flags = this->pinned ? FASTRPC_MAP_FD : FASTRPC_MAP_FD_DELAYED;
+ 
+-        int err = fastrpc_mmap(sess->domain_id, fd(), (void *) base(), 0, size(), flags);
++        // nightmare (dit/181), tests only: NM_MAP_REFUSE_MB=n refuses a map over n MB, as some phones' firmware does (GitHub #97: ~1.9 GB)
++        static const size_t refuse_mb = [] { const char * e = getenv("NM_MAP_REFUSE_MB"); return e ? (size_t) atoi(e) : (size_t) 0; }();
++        int err = refuse_mb && size() > (refuse_mb << 20) ? 0x39 : fastrpc_mmap(sess->domain_id, fd(), (void *) base(), 0, size(), flags);
+         if (err != 0) {
+             GGML_LOG_ERROR("ggml-hex: %s buffer mapping failed : domain_id %d size %zu fd %d error 0x%08x\n", sess->c_name(),
+                     sess->domain_id, size(), fd(), (unsigned) err);
