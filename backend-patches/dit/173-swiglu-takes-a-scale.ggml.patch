@@ -1,0 +1,111 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 98688af..0ad8521 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -3030,6 +3030,36 @@ struct ggml_hexagon_opbatch {
+         return true;
+     }
+ 
++    // nightmare (dit/173): MUL_MAT_EX with SWIGLU, then SCALE in place by a power of two (Z-Image's 1/128 before w2): the op's last
++    // step takes it, exactly. In place only, so the op writes where it would have.
++    bool try_fuse_mul_mat_ex_scale(const htp_opnode & node) {
++        if (n_ops == 0 || node.opcode != HTP_OP_SCALE) {
++            return false;
++        }
++        htp_opnode & last_node = ops[n_ops - 1];
++        if (last_node.opcode != HTP_OP_MUL_MAT_EX || ggml_get_op_params_i32(last_node.node, 4) != GGML_MUL_MAT_EX_SWIGLU) {
++            return false;
++        }
++        const ggml_tensor * out = last_node.dst();
++        const float s = ggml_get_op_params_f32(node.node, 0), bias = ggml_get_op_params_f32(node.node, 1);
++        int         e = 0;
++        if (out != last_node.node || node.src0() != out || !ggml_hexagon_tensor_is_fuseable(out) || node.dst()->data != out->data ||
++            !ggml_are_same_shape(node.dst(), out) || !ggml_are_same_stride(node.dst(), out) || node.dst()->type != out->type ||
++            bias != 0.0f || !(s > 0.0f) || frexpf(s, &e) != 0.5f || s > 1.0f || s < 1.0f / 1024.0f) {
++            return false;
++        }
++        // the scaled tensor is the same memory, but a descriptor of its own
++        if (!t_map.count(node.dst()) && n_tens + 1 > n_tens_max) {
++            return false;
++        }
++        last_node.add_fused(node.node);
++        htp_op_desc & o = h_ops[n_ops - 1];
++        memcpy(&o.params[8], &s, sizeof(s));
++        o.dst[0] = add_tensor(node.dst());
++        HEX_VERBOSE("ggml-hex: %s fused %s (#%u)\n", sess->c_name(), last_node.name.c_str(), n_ops - 1);
++        return true;
++    }
++
+     bool try_fuse_conv2d_add(const htp_opnode & node) {
+         if (n_ops == 0 || node.opcode != HTP_OP_ADD) {
+             return false;
+@@ -3421,6 +3451,7 @@ struct ggml_hexagon_opbatch {
+         if (ggml_hexagon_is_fusion_enabled(GGML_HEXAGON_FUSE_RMS_NORM_MUL)  && try_fuse_rms_norm_mul(node))  return true;
+         if (ggml_hexagon_is_fusion_enabled(GGML_HEXAGON_FUSE_MUL_MAT_ADD)   && try_fuse_mul_mat_add(node))   return true;
+         if (ggml_hexagon_is_fusion_enabled(GGML_HEXAGON_FUSE_MUL_MAT_SCALE) && try_fuse_mul_mat_scale(node)) return true;
++        if (ggml_hexagon_is_fusion_enabled(GGML_HEXAGON_FUSE_MUL_MAT_SCALE) && try_fuse_mul_mat_ex_scale(node)) return true;
+         if (ggml_hexagon_is_fusion_enabled(GGML_HEXAGON_FUSE_CONV2D_ADD)     && try_fuse_conv2d_add(node))     return true;
+         if (ggml_hexagon_is_fusion_enabled(GGML_HEXAGON_FUSE_MUL_MAT_NX)    && try_fuse_mul_mat_nx(node))    return true;
+         if (ggml_hexagon_is_fusion_enabled(GGML_HEXAGON_FUSE_MUL_MAT_ID_NX) && try_fuse_mul_mat_id_nx(node)) return true;
+@@ -7155,7 +7186,7 @@ static ggml_status ggml_backend_hexagon_graph_compute(ggml_backend_t backend, gg
+                     ggml_node_has_n_uses(graph, i, 1)) {
+                     extra->flags |= GGML_HEXAGON_TENSOR_FUSEABLE;
+                 }
+-            } else if (graph->nodes[i]->op == GGML_OP_SCALE && ggml_node_has_n_uses(graph, i, 1)) {
++            } else if ((graph->nodes[i]->op == GGML_OP_SCALE || graph->nodes[i]->op == GGML_OP_MUL_MAT_EX) && ggml_node_has_n_uses(graph, i, 1)) {
+                 extra->flags |= GGML_HEXAGON_TENSOR_FUSEABLE;
+             } else if ((graph->nodes[i]->op == GGML_OP_CONV_2D_BIAS ||
+                         graph->nodes[i]->op == GGML_OP_CONV_2D_UPSCALE ||
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+index ee13593..8b4ebe6 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -405,14 +405,16 @@ typedef struct {
+     uint32_t                  n_col_tiles;  // of one half
+     const int32_t *           gelu;         // dit/129: one part, GELU of it by this table; or NULL
+     bool                      swiglu;       // dit/154: value x gate x sigmoid(gate)
++    int32_t                   out_scale;    // dit/173: and x this, the fp16 bits of a power of two
+ } mm_ex_situ_state_t;
+ 
+ // dit/154: 64 values and gates as mm_ex_situ_64hf takes them -> value x silu(gate), each f32 step the one GLU_SWIGLU takes on the
+ // rows the plain matmuls wrote, so the result is the same bit for bit.
+-static inline HVX_VectorPair mm_ex_swiglu_64hf(HVX_Vector v, HVX_Vector g) {
+-    const HVX_Vector     one = Q6_Vh_vsplat_R(0x3C00);
++// dit/173: the values are widened times a power of two, so a SCALE after the op is in the result, exactly and for nothing.
++static inline HVX_VectorPair mm_ex_swiglu_64hf(HVX_Vector v, HVX_Vector g, int32_t out_scale) {
++    const HVX_Vector     one = Q6_Vh_vsplat_R(0x3C00), mul = Q6_Vh_vsplat_R(out_scale);
+     const HVX_Vector     one_sf = hvx_vec_splat_f32(1.0f), lim = hvx_vec_splat_f32(87.0f), neg = hvx_vec_splat_f32(-87.0f);
+-    const HVX_VectorPair vp = Q6_Wqf32_vmpy_VhfVhf(v, one), gp = Q6_Wqf32_vmpy_VhfVhf(g, one);
++    const HVX_VectorPair vp = Q6_Wqf32_vmpy_VhfVhf(v, mul), gp = Q6_Wqf32_vmpy_VhfVhf(g, one);
+     const HVX_Vector     v0 = Q6_Vsf_equals_Vqf32(Q6_V_lo_W(vp)), v1 = Q6_Vsf_equals_Vqf32(Q6_V_hi_W(vp));
+     const HVX_Vector     g0 = Q6_Vsf_equals_Vqf32(Q6_V_lo_W(gp)), g1 = Q6_Vsf_equals_Vqf32(Q6_V_hi_W(gp));
+     const HVX_Vector     s0 = hvx_vec_fast_sigmoid_f32_guard(g0, one_sf, lim, neg), s1 = hvx_vec_fast_sigmoid_f32_guard(g1, one_sf, lim, neg);
+@@ -435,7 +437,7 @@ static void mm_ex_situ_worker(unsigned int n, unsigned int i, void * data) {
+             const HVX_Vector * val  = (const HVX_Vector *) (row + (size_t) c * HTP_MM_HMX_TILE_N_ELMS);
+             const HVX_Vector * gate = (const HVX_Vector *) (row + (size_t) (st->n_col_tiles + c) * HTP_MM_HMX_TILE_N_ELMS);
+             const HVX_VectorPair r  = st->gelu   ? mm_ex_gelu_64hf(val[v], st->gelu) :
+-                                      st->swiglu ? mm_ex_swiglu_64hf(val[v], gate[v]) :
++                                      st->swiglu ? mm_ex_swiglu_64hf(val[v], gate[v], st->out_scale) :
+                                                    mm_ex_situ_64hf(val[v], gate[v]);
+             hvx_vmemu(out0 + c * 32) = Q6_V_lo_W(r);
+             if (out1) {
+@@ -854,6 +856,11 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     }
+     const float * ws_col = n_ws > 1 && !i8 ? (const float *) ws->data : NULL;
+     const float   gain   = (f8 ? 256.0f : 1.0f) * (n_ws == 1 && !i8 ? *(const float *) ws->data : 1.0f) * (f8 ? part_ws[0] : 1.0f);
++    float out_scale;  // dit/173
++    memcpy(&out_scale, &octx->op_params[8], sizeof(out_scale));
++    const __fp16 out_scale_hf = out_scale == 0.0f ? (__fp16) 1.0f : (__fp16) out_scale;
++    int16_t      out_scale_bits;
++    memcpy(&out_scale_bits, &out_scale_hf, sizeof(out_scale_bits));
+     const float   zs     = x_scale * (f8 ? 0.0625f : 1.0f);
+     const float   up_mul = gain != 0.0f ? 1.0f / (gain * zs) : 0.0f;
+     if (gain == 0.0f && n_lora) {
+@@ -1305,6 +1312,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                     mm_ex_situ_state_t st = {
+                         .gelu = act == 4 ? mm_ex_gelu_s : act == 5 ? mm_ex_gelu_tanh_s : NULL,
+                         .swiglu = swiglu,
++                        .out_scale = out_scale_bits,
+                         .traces = ctx->trace,
+                         .tiles = (const __fp16 *) (base + L.off_dst[(i - 1) & 1]),
+                         .dst = (float *) dst->data + mr * dst_stride + c0,

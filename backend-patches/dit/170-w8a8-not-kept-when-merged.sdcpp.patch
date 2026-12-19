@@ -1,0 +1,14 @@
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 3fff672..85523c0 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -993,6 +993,9 @@ void StableDiffusionGGML::configure_weight_loading() {
+         apply_lora_immediately = false;
+     }
+ 
++    // nightmare (dit/170): a merged LoRA reads the weights back, so the Hexagon backend must not keep them in INT8 (dit/166).
++    setenv("GGML_HEXAGON_W8A8_STORE", apply_lora_immediately ? "0" : "1", 1);
++
+     bool needs_writable_mmap = enable_mmap && apply_lora_immediately;
+     model_manager->set_writable_mmap(needs_writable_mmap);
+     if (enable_mmap && apply_lora_immediately) {

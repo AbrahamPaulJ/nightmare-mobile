@@ -1,0 +1,48 @@
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+index f993f83..1e9eba3 100644
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -328,6 +328,12 @@ public:
+             x->ne[2] != 1 || x->ne[3] != 1 || ggml_n_dims(w) > 2 || x->ne[0] != w->ne[0]) {
+             return nullptr;
+         }
++        if (ctx->weight_adapter && has_weight_scale) {  // dit/165: a LoRA that changes the weight itself is not under its scale
++            ggml_tensor* own = w;
++            return ctx->weight_adapter->linear_fused(ctx->ggml_ctx, ctx->backend, x, w, prefix, [&](ggml_tensor* pw, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* sc) -> ggml_tensor* {
++                return pw == own ? build(pw, n_lora, down, up, sc) : nullptr;
++            });
++        }
+         if (ctx->weight_adapter) {
+             return ctx->weight_adapter->linear_fused(ctx->ggml_ctx, ctx->backend, x, w, prefix, build);
+         }
+@@ -391,6 +397,15 @@ public:
+         });
+     }
+ 
++    // nightmare (dit/165): outputs [row0, row0 + rows) with their LoRAs, nothing after them
++    ggml_tensor* forward_plain_rows(GGMLRunnerContext* ctx, ggml_tensor* x, int64_t row0, int64_t rows) {
++        return forward_fused_rows(ctx, x, row0, rows, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) -> ggml_tensor* {
++            return weight_scale() != nullptr
++                       ? ggml_mul_mat_ex_scaled(ctx->ggml_ctx, w, x, nullptr, n_lora, down, up, scale, weight_scale(), 1.f)
++                       : ggml_mul_mat_ex(ctx->ggml_ctx, w, x, nullptr, n_lora, down, up, scale, GGML_MUL_MAT_EX_NONE);
++        });
++    }
++
+     ggml_tensor* forward_segmented(GGMLRunnerContext* ctx,
+                                    ggml_tensor* x0,
+                                    ggml_tensor* x1) {
+diff --git a/src/model/diffusion/flux.hpp b/src/model/diffusion/flux.hpp
+index 747e10a..f07c0a8 100644
+--- a/src/model/diffusion/flux.hpp
++++ b/src/model/diffusion/flux.hpp
+@@ -817,6 +817,10 @@ namespace Flux {
+                 ggml_tensor *fq, *fk, *fv;
+                 ggml_tensor* f_attn = norm->qkv_fused(ctx, *linear1, x_mod, pe, head_dim, hidden_size, fq, fk, fv) ? QKNorm::attend(ctx, fq, fk, fv) : nullptr;
+                 ggml_tensor* f_mlp  = f_attn ? linear1->forward_swiglu_rows(ctx, x_mod, 3 * hidden_size, mlp_hidden_dim, !use_yak_mlp) : nullptr;
++                if (f_attn != nullptr && f_mlp == nullptr) {  // dit/165: a LoRA on linear1: q, k and v stay fused, the MLP's rows apart
++                    f_mlp = linear1->forward_plain_rows(ctx, x_mod, 3 * hidden_size, 2 * mlp_hidden_dim);
++                    f_mlp = f_mlp ? ggml_ext_silu_act(ctx->ggml_ctx, f_mlp, !use_yak_mlp) : nullptr;
++                }
+                 if (f_mlp != nullptr) {
+                     return Flux::gated_residual(ctx, x, linear2->forward_segmented(ctx, f_attn, f_mlp), mod.gate);
+                 }
