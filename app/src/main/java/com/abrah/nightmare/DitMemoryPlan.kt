@@ -454,7 +454,8 @@ object DitMemoryPlan {
      * ("min watermark is breached and swap is low"); sd-cli at 2.5 GiB rendered. Krea's thresholds, unmeasured whole.
      * ⭐ Z-Image Turbo too: its fp8 DiT is 5.9 GB, Krea's size, and unbudgeted lmkd reclaimed the app at 1024²: on a
      * 12 GB realme (8 Elite, 4.6 GB free, lowest 802 MB 24 s in; a tester, Saved #7193) and twice on the S25 at step
-     * 6-7 (`docs/ENGINE-PERF.md` §2e). Krea and MOSS never were ("never happen on krea, moss"). Krea's thresholds.
+     * 6-7 (`docs/ENGINE-PERF.md` §2e). Measured 2026-12-19 (S25, 1024², 8 steps): whole took 6 to 6.7 GB and left 0.82 to 1.51;
+     * 4 GiB 80 s and 2.69 GB left, whole about 77 s, from a cool phone, so the shared rule costs it nothing. Krea was, whole, on 2026-12-19 ([KREA_WHOLE]). Krea's thresholds.
      * ⭐ Fibo 2.0 Edit too: its DiT is 6.59 GB (2.6 of it BF16), launched as `krea2`. Unbudgeted on the S25 (2026-10-27,
      * 1.6.249 dev) the engine mapped all 6,290 MB as one segment and lmkd reclaimed the app before the first step; sd-cli
      * at 2.5 GiB `all=disk` edits in 72 s at 512². Krea's thresholds, unmeasured whole.

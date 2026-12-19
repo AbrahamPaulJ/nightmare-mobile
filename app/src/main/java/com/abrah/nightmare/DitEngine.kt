@@ -234,6 +234,21 @@ object DitEngine {
         "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-fuse159/dit-engine-abi111-fuse159.zip"
 
     /**
+     * ⭐⭐ The Hexagon skels that go with [NPU_URL] and both GPU engines, by sha256: the files `assets/ditlibs` must hold. A dev or
+     * release build fails when it holds others (`buildSrc/.../StagedLibs.java`; the folder is gitignored, so a new pin does not move
+     * it). ⚠ A new engine moves these lines with its URL, and `ditlibs.zip` goes up beside the engine, where
+     * `tools/fetch_prebuilt_assets.sh` finds it. The script and the build read this list: keep one entry a line.
+     */
+    internal val SKELS: Map<String, String> = mapOf(
+        "libggml-htp-v69.so" to "371c1f4abd46df14136876e50144ed8ca2c3956f0c98c363b9d0f84b81967f0a",
+        "libggml-htp-v73.so" to "36ce3ea67faea27664220c599adb0f8658ddfdf5996287caebfc437c0a9d4fd7",
+        "libggml-htp-v75.so" to "69cbff416ba7dc299fe7cdb45a579a9bad913003204b4182e450f732216d7be4",
+        "libggml-htp-v79.so" to "c45b0ec0d442e09f0183e99c724fa1fec8f53e5dad0c259b4ed0a3bf885e4a71",
+        "libggml-htp-v81.so" to "ddea2f89d86ff478b98eaaa7922bfc9fd4b3bc9cba33c0f4662d31e745d923ce",
+        "libggml-htp-v85.so" to "6a45a5f1f60a251f08bd4ebcdc0273cfd02b7cb7385cfc2d888b2e02345f9055",
+    )
+
+    /**
      * ⭐⭐ The GPU variant ([DitGpu]): the same patch line + ggml's OpenCL backend with the Adreno kernels and `dit/067`
      * (old drivers, Mali), `080` (the screen's turns), `081` (PR #28446). ⚠ It NEEDS `libOpenCL.so`, so only a phone
      * that has one is ever given it ([DitGpu.hasOpenCl]); it keeps the Hexagon backend, so an NPU model still runs.

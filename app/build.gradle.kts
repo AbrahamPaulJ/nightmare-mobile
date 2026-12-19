@@ -51,8 +51,8 @@ android {
         // a minor bump per push, which is what the rule exists to stop. The
         // minor moves only when a release is called a release. âš  versionCode
         // stays a plain incrementing integer; Android requires that.
-        versionCode = 728
-        versionName = "1.6.421"
+        versionCode = 729
+        versionName = "1.6.422"
         ndk { abiFilters += "arm64-v8a" }
 
         // The plugin runtime and the NPU runner, both built from source.
@@ -164,6 +164,9 @@ android {
         buildConfig = true
     }
 
+    // The unit tests compile the build's own guard (StagedLibsTest).
+    sourceSets.getByName("test").java.srcDir(rootProject.file("buildSrc/src/main/java"))
+
     testOptions {
         unitTests {
             // Roborazzi renders through Robolectric, which needs real resources.
@@ -239,6 +242,28 @@ dependencies {
     testImplementation("io.github.takahirom.roborazzi:roborazzi-junit-rule:1.26.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+// The prebuilt libraries are gitignored, so a new pin does not move a checkout's copy. A dev or release build stops when
+// they are not the pinned ones: with another engine's skels every DiT model dies at its launch (2026-12-19).
+val checkStagedLibs = tasks.register("checkStagedLibs") {
+    val kt = file("src/main/java/com/abrah/nightmare")
+    val ditlibs = file("src/main/assets/ditlibs")
+    val jni = file("src/main/jniLibs/arm64-v8a")
+    val ours = android.signingConfigs.findByName("release") != null
+    doLast {
+        val dit = nightmare.StagedLibs.ditProblems(File(kt, "DitEngine.kt").readText(), ditlibs, ours)
+        val music = nightmare.StagedLibs.musicProblems(File(kt, "music/MusicEngine.kt").readText(), jni, ours)
+        val msg = buildString {
+            if (dit.isNotEmpty()) append("\n$ditlibs does not match DitEngine.SKELS:\n  ${dit.joinToString("\n  ")}\n")
+                .append("Fix: pwsh tools/stage_backend.ps1 (it copies them from LocalDream/dit-engine-<pin>/assets/ditlibs), or bash tools/fetch_prebuilt_assets.sh\n")
+                .append("A NEW engine pin? Update DitEngine.SKELS in the same commit, and upload the six files as ditlibs.zip beside the engine.\n")
+            if (music.isNotEmpty()) append("\n$jni does not match MusicEngine.FILES / FLASH_FILES:\n  ${music.joinToString("\n  ")}\n")
+                .append("Fix: python tools/stage_music_engine.py. A new music engine? Update FILES / FLASH_FILES in the same commit.\n")
+        }
+        if (msg.isNotEmpty()) throw GradleException(msg)
+    }
+}
+tasks.matching { it.name == "preDevBuild" || it.name == "preReleaseBuild" }.configureEach { dependsOn(checkStagedLibs) }
 
 // ⚠ lintVital runs on every non-debuggable variant, and `dev` is one (the release
 // config minus R8). It is the RELEASE gate, not the push gate.
