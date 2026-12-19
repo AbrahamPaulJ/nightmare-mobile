@@ -2915,6 +2915,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             width = bmp?.width ?: 0,
             height = bmp?.height ?: 0,
             times = { id -> if (id == TOTAL_MS_KEY) lastRunMs else nodeMs[id] },
+            ranOn = nodeRanOn.toMap(),
         ) { id ->
             com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail }
         }
@@ -8418,11 +8419,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // this picture is still its node's latest output, or the times would be another run's.
         val current = origin != null && (auto || canvas.previews[origin]?.first == imageId || canvas.rendered[origin] == imageId)
         val times = if (!current) emptyMap() else nodeMs.toMap() + listOfNotNull(lastRunMs?.let { TOTAL_MS_KEY to it })
+        val ranOn = if (!current) emptyMap() else nodeRanOn.toMap()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val r = runCatching {
                 results.keep(
                     bmp, imageId, workflow, types, seed, modelLabel, prompt,
-                    batchId, batchLabel, video = clip, favourite = favourite, auto = auto, times = times,
+                    batchId, batchLabel, video = clip, favourite = favourite, auto = auto, times = times, ranOn = ranOn,
                 )
             }
             // ⭐ The run's report beside an autosaved result ([ResultsStore.keepLog]): only the run that made it, so only
@@ -9075,7 +9077,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun detailsOf(r: com.abrah.nightmare.canvas.Result): List<Pair<String, String>> {
         val g = results.flow(r.id)?.workflow?.graph ?: return emptyList()
         // ⭐ The same Time rows as the canvas's info ([detailsOfNode]), from the run that made it.
-        return detailsOfGraph(g, null, r.width, r.height, times = { id: String -> r.times[id] }.takeIf { r.times.isNotEmpty() }) { r.seed }
+        return detailsOfGraph(g, null, r.width, r.height, times = { id: String -> r.times[id] }.takeIf { r.times.isNotEmpty() }, ranOn = r.ranOn) { r.seed }
     }
 
     /**
@@ -9102,6 +9104,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
          * another run replaced its picture: [com.abrah.nightmare.canvas.Result.times]).
          */
         times: ((String) -> Long?)? = null,
+        /** ⭐ [com.abrah.nightmare.canvas.Result.ranOn]. */
+        ranOn: Map<String, String> = emptyMap(),
         rolled: (String) -> String?,
     ): List<Pair<String, String>> {
         val types = typesFor(g)
@@ -9141,6 +9145,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (samplers.size > 1) for (sampler in samplers) {
                 modelOf(sampler, types)?.let { out += ("Model · " + com.abrah.nightmare.logNameOf(sampler.id, g, nodeTypes)) to it }
             }
+            out += com.abrah.nightmare.canvas.ranOnRows(samplers.map { it.id to com.abrah.nightmare.logNameOf(it.id, g, nodeTypes) }, ranOn)
             if (times == null) return
             // ⚠ Per SAMPLER as well as the whole flow: on a chain the total says
             // nothing about which step was expensive. ⚠⚠ A sampler that came
@@ -9264,6 +9269,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     batchLabel = j.optString("batchLabel"), times = times,
                     savedAt = j.optLong("savedAt").takeIf { it > 0 },
                     version = str("version"),
+                    ranOn = j.optJSONObject("ranOn")?.let { t -> t.keys().asSequence().associateWith { k -> t.optString(k) } }.orEmpty(),
                 )
                 bmp.recycle()
                 ok++
@@ -9292,6 +9298,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         batchLabel: String,
         /** ⭐ The version that MADE the picture (GitHub #180), not the one saving it. */
         version: String,
+        ranOn: Map<String, String> = emptyMap(),
         rolled: (String) -> String?,
     ): PngInfo.Info? {
         if (!Prefs.pngInfo) return null
@@ -9339,6 +9346,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 fields += w.name.knobLabel(getApplication()) to v
             }
             times[TOTAL_MS_KEY]?.let { fields += "Time taken" to com.abrah.nightmare.canvas.formatMs(it) }
+            s?.let { ranOn[it.id] }?.let { fields += "Ran on" to it }
             val caps = DeviceProbe.caps()
             fields += "Device" to (android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
             fields += "Chip" to "${caps.soc} HTP v${caps.arch}"
@@ -9357,6 +9365,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 .put("height", height)
                 .put("batchLabel", batchLabel)
                 .put("times", org.json.JSONObject(times.mapValues { it.value }))
+                .put("ranOn", org.json.JSONObject(ranOn as Map<*, *>))
                 .put("flow", workflow.toJson(nodeTypes, view))
             PngInfo.Info(PngInfo.a1111(prompt, negative, fields), json.toString())
         }.onFailure { android.util.Log.w("PngInfo", "no info for a picture: $it") }.getOrNull()
@@ -9368,7 +9377,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val r = kept.firstOrNull { it.id == id } ?: return null
         val loaded = results.flow(id) ?: return null
         return pngInfoOf(loaded.workflow, loaded.view, null, r.width, r.height, r.times, r.savedAt, r.batchLabel,
-            r.version ?: BuildConfig.VERSION_NAME) { r.seed }
+            r.version ?: BuildConfig.VERSION_NAME, r.ranOn) { r.seed }
     }
 
     /** ⭐ [pngInfoOf] for a picture on the canvas, described from the node that shows it. Main thread. */
@@ -9380,7 +9389,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val bmp = ops.images.get(imageId)
         val times = buildMap { nodeMs.forEach { (k, v) -> put(k, v) }; lastRunMs?.let { put(TOTAL_MS_KEY, it) } }
         return pngInfoOf(canvas.workflow, canvas.savedView, nodeId, bmp?.width ?: 0, bmp?.height ?: 0, times,
-            System.currentTimeMillis(), "", BuildConfig.VERSION_NAME) { id -> com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail } }
+            System.currentTimeMillis(), "", BuildConfig.VERSION_NAME, nodeRanOn.toMap()) { id -> com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail } }
     }
 
     /** ⭐ The model a sampler runs: its `model` knob, or for a video node the node type itself (Saved #7288). */
@@ -10361,6 +10370,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     val nodeMs = mutableStateMapOf<String, Long>()
 
+    /** ⭐ Where each sampler last ran, beside [nodeMs] ([com.abrah.nightmare.canvas.Result.ranOn]). */
+    private val nodeRanOn = mutableStateMapOf<String, String>()
+
     // ⚠⚠ The whole-run total is NOT declared here — `lastRunMs` already
     // exists, set from `GraphRun.totalMs` so a sweep can estimate from a
     // measured render. One number, two readers.
@@ -10432,7 +10444,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun noteNodeRun(n: NodeRun) {
         canvasStatus[n.id] = NodeStatus(outcome = n.outcome, detail = n.detail)
-        if (n.outcome == Outcome.RAN) nodeMs[n.id] = n.ms
+        if (n.outcome == Outcome.RAN) {
+            nodeMs[n.id] = n.ms
+            // ⭐ …and where: the run log's newest model part is this sampler's ([RunFacts.add] is called as it starts).
+            val sampler = canvas.workflow.graph.byId[n.id]?.let { isSampler(it.type) } == true
+            RunFacts.snapshot().parts.lastOrNull()?.where?.takeIf { sampler }?.let { nodeRanOn[n.id] = it } ?: nodeRanOn.remove(n.id)
+        }
         // ⭐ Item 88: a node that counted steps teaches [RunProgress] its split, and the next node's clock starts now.
         val log = runLog
         val clock = android.os.SystemClock.elapsedRealtime()

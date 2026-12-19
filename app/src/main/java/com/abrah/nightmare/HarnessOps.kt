@@ -778,9 +778,11 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val shipped = spec.noHmxOn(DeviceProbe.caps())
         val key = ContextKey(ModelCatalog.backendTypeOf(spec.id), spec.id, ModelCatalog.DIT_RES.width, ModelCatalog.DIT_RES.height)
         val out = ArrayList<BlankDiagnosis.Outcome>()
-        val control = if (shipped) BlankDiagnosis.SHIPPED else BlankDiagnosis.LEGS.first()
+        val int8 = spec.i8HmxOn(DeviceProbe.caps())
+        val int8Decode = BackendProcess.int8Decode(spec, DeviceProbe.caps())
+        val control = if (int8) BlankDiagnosis.SHIPPED_INT8 else if (shipped) BlankDiagnosis.SHIPPED else BlankDiagnosis.LEGS.first()
         // A guess until the control is in: what a grey picture would need.
-        var total = 1 + BlankDiagnosis.legsAfter(BlankDiagnosis.Verdict.FLAT, shipped, hasVae).size
+        var total = 1 + BlankDiagnosis.legsAfter(BlankDiagnosis.Verdict.FLAT, shipped, hasVae, int8Decode).size
         suspend fun leg(
             i: Int, leg: BlankDiagnosis.Leg, npu: Boolean,
             judge: (BlankDiagnosis.Outcome) -> BlankDiagnosis.Outcome = { it },
@@ -835,15 +837,15 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 out += first
                 // ⭐ Noise keeps the shipped launch for every leg: each leg is one change on what was shipped.
                 val noise = first.verdict == BlankDiagnosis.Verdict.NOISE
-                val rest = BlankDiagnosis.legsAfter(first.verdict, shipped, hasVae).ifEmpty {
-                    if (stopWhenClean) emptyList() else BlankDiagnosis.legsAfter(BlankDiagnosis.Verdict.FLAT, shipped, hasVae)
+                val rest = BlankDiagnosis.legsAfter(first.verdict, shipped, hasVae, int8Decode).ifEmpty {
+                    if (stopWhenClean) emptyList() else BlankDiagnosis.legsAfter(BlankDiagnosis.Verdict.FLAT, shipped, hasVae, int8Decode)
                 }
                 total = 1 + rest.size
                 // ⭐ The culprit legs are judged against the shipped picture ([BlankDiagnosis.against]).
                 val culprit = shipped && hasVae && first.verdict == BlankDiagnosis.Verdict.CLEAN
                 for ((i, l) in rest.withIndex()) {
                     if (cancelled()) break
-                    out += leg(i + 1, l, npu = !noise) { if (culprit) BlankDiagnosis.against(first, it) else it }
+                    out += leg(i + 1, l, npu = !noise && !BlankDiagnosis.keepsShipped(l)) { if (culprit) BlankDiagnosis.against(first, it) else it }
                 }
             }
         } finally {

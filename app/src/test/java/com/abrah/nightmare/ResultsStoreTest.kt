@@ -55,6 +55,24 @@ class ResultsStoreTest {
         )
     }
 
+    /** ⭐ Where a picture ran is kept with it, shown on its info, and absent (not guessed) for an older or cached one. */
+    @Test
+    fun aResultKeepsWhereItRan() {
+        val s = store()
+        val r = s.keep(bitmap(), "img_w", defaultWorkflow(), NODE_TYPES, "1", "MOSS", "a cat", ranOn = mapOf("gen" to "NPU INT8"))
+        val old = s.keep(bitmap(), "img_o", defaultWorkflow(), NODE_TYPES, "2", "MOSS", "a dog")
+        val read = s.all().associateBy { it.id }
+        assertEquals(mapOf("gen" to "NPU INT8"), read.getValue(r.id).ranOn)
+        assertEquals(emptyMap<String, String>(), read.getValue(old.id).ranOn)
+        val one = listOf("gen" to "Generate")
+        assertEquals(listOf("Ran on" to "NPU INT8"), com.abrah.nightmare.canvas.ranOnRows(one, read.getValue(r.id).ranOn))
+        assertEquals(emptyList<Pair<String, String>>(), com.abrah.nightmare.canvas.ranOnRows(one, read.getValue(old.id).ranOn))
+        assertEquals(
+            listOf("Ran on · Generate" to "NPU INT8", "Ran on · Fix" to "GPU"),
+            com.abrah.nightmare.canvas.ranOnRows(one + ("fix" to "Fix") + ("c" to "Cached"), mapOf("gen" to "NPU INT8", "fix" to "GPU")),
+        )
+    }
+
     /** ⭐ GitHub #180: a result remembers the version that MADE it; an older record reads back null (the PNG falls back). */
     @Test
     fun aResultKeepsTheVersionThatMadeIt() {

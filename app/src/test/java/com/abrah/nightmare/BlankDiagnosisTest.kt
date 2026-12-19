@@ -3,6 +3,7 @@ package com.abrah.nightmare
 import com.abrah.nightmare.BlankDiagnosis.Outcome
 import com.abrah.nightmare.BlankDiagnosis.Verdict
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -101,6 +102,14 @@ class BlankDiagnosisTest {
         assertTrue(iris.isNotEmpty() && iris.none { it.id in BlankDiagnosis.DECODE_ONLY })
         assertEquals("diffusion=HTP0,te=CPU,vae=HTP0", iris.first { it.id == "te_cpu" }.env["NM_DIT_BACKEND"])
         assertTrue(BlankDiagnosis.legsAfter(Verdict.CLEAN, shipped = false, hasVae = true).isEmpty())
+        // ⭐ Where the shipped launch decodes on the INT8 NPU, the first leg is that launch with the decode on the CPU, shipped in all else.
+        val int8 = BlankDiagnosis.legsAfter(Verdict.FLAT, shipped = true, hasVae = true, int8Decode = true)
+        assertEquals(BlankDiagnosis.SHIPPED_CPU_DECODE, int8.first())
+        assertEquals(BlankDiagnosis.legsAfter(Verdict.FLAT, shipped = true, hasVae = true), int8.drop(1))
+        assertEquals(listOf("shipped_vae_cpu"), int8.filter(BlankDiagnosis::keepsShipped).map { it.id })
+        assertEquals(mapOf("NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE), int8.first().env)
+        // ⚠ The control: a clean shipped picture has no decode to suspect.
+        assertFalse(BlankDiagnosis.legsAfter(Verdict.CLEAN, shipped = true, hasVae = true, int8Decode = true).any(BlankDiagnosis::keepsShipped))
         assertEquals(BlankDiagnosis.LEGS.drop(1), BlankDiagnosis.legsAfter(Verdict.FLAT, shipped = false, hasVae = true))
     }
 

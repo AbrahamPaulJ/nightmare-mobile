@@ -154,6 +154,32 @@ object DitGpu {
 
     fun taesPresent(context: Context): Boolean = ALL.all { taeFile(context, it).length() == it.bytes }
 
+    /**
+     * ⭐ Anima's tiny decoder on an INT8-only chip ([ModelSpec.i8HmxOn]), whose NPU cannot run the Wan decoder: [HexAnima.TAEW21], the
+     * file the 8 Gen 1 route decodes with. S25 forced to v73, 1024x1024, 10 steps: 46 s a picture, 9 of them the decode, against 104.
+     * ⚠ Fetched with the engine ([DitEngine.install]); null without it or with the tiny decoder turned off, then the CPU decodes.
+     */
+    fun int8TinyDecoder(context: Context, spec: ModelSpec?): String? =
+        taeFile(context, HexAnima.TAEW21).takeIf { spec?.family == Family.ANIMA_DIT && Prefs.ditTaesd && it.length() == HexAnima.TAEW21.bytes }?.absolutePath
+
+    /** ⚠ Blocking. [int8TinyDecoder]'s file, once, on a chip that decodes with it. A failure is the caller's to log: the CPU decodes without it. */
+    fun installInt8Tae(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
+        val tae = HexAnima.TAEW21
+        val dest = taeFile(context, tae)
+        if (dest.length() == tae.bytes) return
+        val part = File(dest.path + ".part")
+        try {
+            UpscalerCatalog.download(Prefs.apply(tae.url), part, tae.bytes, onProgress, isCancelled)
+        } catch (e: java.io.IOException) {
+            if (isCancelled()) throw e
+            UpscalerCatalog.download(Prefs.apply(tae.fallbackUrl ?: throw e), part, tae.bytes, onProgress, isCancelled)
+        }
+        if (part.length() != tae.bytes || !part.renameTo(dest)) {
+            part.delete()
+            throw java.io.IOException("${tae.file}: not the ${tae.bytes} bytes expected")
+        }
+    }
+
     /** ⚠ Blocking. Each through a `.part` and a length check, as every other download. */
     fun installTaes(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
         for (tae in ALL) {

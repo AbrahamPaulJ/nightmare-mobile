@@ -82,6 +82,18 @@ object BlankDiagnosis {
      */
     val SHIPPED = Leg("shipped", "as shipped (the NPU's matrix unit off)", emptyMap())
 
+    /** ⭐ [SHIPPED] on an INT8-only chip ([ModelSpec.i8HmxOn]): the matrix unit is on, for INT8 alone. */
+    val SHIPPED_INT8 = Leg("shipped", "as shipped (the NPU's matrix unit for INT8 only)", emptyMap())
+
+    /**
+     * ⭐ Where the shipped launch decodes on the INT8 NPU ([BackendProcess.int8Decode]): that launch with the decode on the CPU. A clean
+     * picture here names the NPU's decode. ⚠ It keeps the shipped launch ([keepsShipped]); the legs after it turn fp16 HMX back on.
+     */
+    val SHIPPED_CPU_DECODE = Leg("shipped_vae_cpu", "as shipped, the decode on the CPU", mapOf("NM_DIT_BACKEND" to CPU_VAE))
+
+    /** ⭐ Pure: a leg that is one change on the SHIPPED launch whatever the control said. */
+    fun keepsShipped(leg: Leg): Boolean = leg.id == SHIPPED_CPU_DECODE.id
+
     /** ⭐ Legs about the decode alone: left out for noise, and for a model with no VAE (Iris). */
     val DECODE_ONLY = setOf("vae_cpu", "cpu_conv", "cpu_group_norm", "cpu_pad")
 
@@ -102,7 +114,9 @@ object BlankDiagnosis {
      * DiT did, so none could ever have come back clean. HMX off is slow at full size (Anima 2.9B 1024² 2 steps:
      * 756 s of sampling on the S25 against ~30), so the op group to keep off HMX is the fast fix.
      */
-    fun legsAfter(control: Verdict, shipped: Boolean, hasVae: Boolean): List<Leg> {
+    fun legsAfter(control: Verdict, shipped: Boolean, hasVae: Boolean, int8Decode: Boolean = false): List<Leg> {
+        // ⭐ The INT8 decode is the newest part of that launch, so it is the first suspect ([SHIPPED_CPU_DECODE]).
+        if (int8Decode && shipped && hasVae && control != Verdict.CLEAN) return listOf(SHIPPED_CPU_DECODE) + legsAfter(control, shipped, hasVae)
         val noise = control == Verdict.NOISE
         if (control == Verdict.CLEAN && !shipped) return emptyList()
         if (control == Verdict.CLEAN && hasVae) {

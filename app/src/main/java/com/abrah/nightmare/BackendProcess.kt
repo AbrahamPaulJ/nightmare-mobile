@@ -89,13 +89,30 @@ object BackendProcess {
      * where [ModelSpec.i8HmxOn] (`docs/ENGINE-PERF.md` §5a), else with HMX off. Empty everywhere else, but for INT8, Auto's or
      * the person's pick ([DitRoute.int8]).
      */
-    internal fun hmxEnv(spec: ModelSpec?, caps: DeviceProbe.Caps): Map<String, String> = when {
+    internal fun hmxEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String? = null): Map<String, String> = when {
         spec == null -> emptyMap()
         DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1")  // Auto's or the person's pick: INT8 products, fp16 HMX for the rest
         !spec.noHmxOn(caps) -> emptyMap()
-        spec.i8HmxOn(caps) -> mapOf(W8A8_KEY to "1", I8ONLY_KEY to "1", "NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE)
+        spec.i8HmxOn(caps) -> buildMap {
+            put(W8A8_KEY, "1")
+            put(I8ONLY_KEY, "1")
+            when {
+                int8Decode(spec, caps) -> Unit
+                spec.family == Family.ANIMA_DIT && tinyDecoder != null -> put("NM_DIT_TAESD", tinyDecoder)
+                else -> put("NM_DIT_BACKEND", BlankDiagnosis.CPU_VAE)
+            }
+        }
         else -> mapOf(NO_HMX_KEY to "0", "NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE)
     }
+
+    /**
+     * ⭐ Pure: on an INT8-only chip this model's own decoder runs on the NPU too (engine `dit/178`, the INT8 2D convolution).
+     * The FLUX.2 decoder (MOSS-Image, FLUX.2 Klein): S25 forced to v73, 896x1152, in one piece: 4.8 s against 112 s on the
+     * CPU, 55.6 dB between the two, and 852 MB. ⚠ Not the Wan / Qwen decoders (causal 3D convolutions, still fp16 only): they
+     * stay on the CPU, and Anima takes its tiny decoder on the NPU where the phone has it ([hmxEnv]).
+     */
+    internal fun int8Decode(spec: ModelSpec?, caps: DeviceProbe.Caps): Boolean =
+        spec != null && spec.i8HmxOn(caps) && spec.family in setOf(Family.MOSS, Family.FLUX2)
 
     /**
      * ⭐ One Diagnose leg's environment for the NEXT DiT launch ([BlankDiagnosis.Leg.env]); empty otherwise.
@@ -561,6 +578,9 @@ object BackendProcess {
      * ⭐ `SITU` (MOSS-Image, engine `dit/118`, in 1.6.411) shares that loop and faults the same way: every MOSS import on
      * a v73 chip stopped the NPU in its first block (a tester's 8s Gen 4, Saved #9376; the S25 forced to v73). Filtered, the
      * engine builds the separate steps it ran before. A new op in `act-ops.c`'s GLU loop must be listed here too.
+     * ⭐ On an INT8-only launch ([ModelSpec.i8HmxOn]) neither `CONV_2D_UPSCALE` nor `SITU` is kept back: engine `dit/178` does the
+     * first on INT8 HMX, `dit/182` mended the 16-bit group norm that its filter had hidden (sums added as f32, read as qf32, below
+     * v79), and `dit/177` copies rows past 64 KB without the fault. ⚠ The 8 Gen 2 and the 8 Gen 3 keep their filter: not proven there.
      */
     /**
      * The arches the DiT engine carries a skel for (`assets/ditlibs`). ⭐ v69 (8 Gen 1) is ours, engine `dit/034`:
@@ -725,8 +745,11 @@ object BackendProcess {
     internal fun v73CpuVae(spec: ModelSpec?, caps: DeviceProbe.Caps): Boolean =
         spec?.family == Family.QWEN21 && caps.known && caps.arch in 73 until 75
 
-    internal fun lowArchOpFilter(arch: Int): String =
-        if (arch < 75) "CONV_2D_UPSCALE|CONCAT|SWIGLU|SITU" else "CONV_2D_UPSCALE|CONCAT"
+    internal fun lowArchOpFilter(arch: Int, int8Only: Boolean = false): String = when {
+        int8Only -> if (arch < 75) "CONCAT|SWIGLU" else "CONCAT"
+        arch < 75 -> "CONV_2D_UPSCALE|CONCAT|SWIGLU|SITU"
+        else -> "CONV_2D_UPSCALE|CONCAT"
+    }
 
     /** ⚠ Moved to [DitMemoryPlan.kreaBudget] (the reasons live there); this phone's GPU route bound in ([gpuWhole]). */
     internal fun kreaBudget(spec: ModelSpec?, ramBytes: Long, availBytes: Long): String? =
@@ -788,7 +811,7 @@ object BackendProcess {
 
     /**
      * ⚠ Diagnostic: `nightmare-dit-chip.txt`, a part number (`SM8635`): a DiT launch picks its matrix-unit route
-     * ([hmxEnv]) and its route line as on that chip, nothing else. With `GGML_HEXAGON_ARCH=73` in `nightmare-dit-env.txt`
+     * ([hmxEnv]), its op filter ([lowArchOpFilter]) and its route line as on that chip, nothing else. With `GGML_HEXAGON_ARCH=73` in `nightmare-dit-env.txt`
      * the S25 runs the 8s Gen 3 launch end to end, its int8 self-test read and learned from (`docs/DEVICES.md` §3b).
      */
     private fun hmxCaps(context: Context, caps: DeviceProbe.Caps): DeviceProbe.Caps =
@@ -1239,7 +1262,7 @@ object BackendProcess {
                         // legs: HMX is what they test, and a leg that wants it off says so itself ([BlankDiagnosis]).
                         // ⭐ 1.6.394: INT8 HMX instead where [ModelSpec.i8HmxOn] ([hmxEnv]); its self-test is read by [say].
                         val hc = hmxCaps(context, DeviceProbe.caps())
-                        if (!diagnosing) putAll(hmxEnv(spec, hc))
+                        if (!diagnosing) putAll(hmxEnv(spec, hc, DitGpu.int8TinyDecoder(context, spec)))
                         launchedI8Hmx = !diagnosing && spec?.i8HmxOn(hc) == true
                         launchedInt8Pick = !diagnosing && DitRoute.int8(spec, hc)
                         // ⭐ The DiT stays loaded between pictures where it fits ([DitMemoryPlan.keepsDit], engine `dit/171`).
@@ -1290,7 +1313,7 @@ object BackendProcess {
                         readDitLoraModeOverride(context)?.let { put("NM_DIT_LORA_MODE", it) }
                         // ⭐⭐ The engine's VRAM budget in GiB (`backend-patches/dit/006`): why each figure is what it is lives
                         // in [DitMemoryPlan] (the ~3.1 GB map below v79, the free-RAM rules, Wan's budget per clip).
-                        val belowV79 = DeviceProbe.caps().let { it.known && it.arch < ModelCatalog.DIT_MIN_ARCH }
+                        val belowV79 = hc.let { it.known && it.arch < ModelCatalog.DIT_MIN_ARCH }
                         memPlan?.budget?.let { put("DIT_MAX_VRAM", it); launchedDitBudget = it }
                         // ⭐⭐ The v75 skel's fused upsample+conv (`CONV_2D_UPSCALE`, the VAE decoder's
                         // up blocks) computes garbage: 1.6.131's 8 Gen 3 renders came back solid red /
@@ -1302,7 +1325,7 @@ object BackendProcess {
                         // reproduced, and with CONCAT on the CPU it renders the v79 picture (mean 0.64/255).
                         // ⭐ And `SWIGLU` and `SITU` on v73: [lowArchOpFilter].
                         val ops = listOfNotNull(
-                            lowArchOpFilter(DeviceProbe.caps().arch).takeIf { belowV79 },
+                            lowArchOpFilter(hc.arch, launchedI8Hmx).takeIf { belowV79 },
                             // ⭐ A Diagnose leg's op group goes to the CPU on top of the chip's own filter.
                             diagnosticEnv[BlankDiagnosis.OPFILTER_ADD],
                         )

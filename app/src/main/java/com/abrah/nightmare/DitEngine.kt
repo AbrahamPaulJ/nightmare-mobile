@@ -483,6 +483,10 @@ object DitEngine {
         partOf.delete()
         // ⭐ The GPU variant's tiny decoders come with it (~20 MB), so a model on the GPU never launches without one.
         if (gpu) DitGpu.installTaes(context, onProgress, isCancelled)
+        // ⭐ Anima's tiny decoder on the INT8-only chips. ⚠ The engine is in and works without it, so a failed fetch is only logged.
+        if (DeviceProbe.caps().ditI8Hmx && Prefs.ditTaesd) {
+            runCatching { DitGpu.installInt8Tae(context, onProgress, isCancelled) }.onFailure { Log.w(TAG, "taew2_1: ${it.message}; Anima decodes on the CPU") }
+        }
         refresh(context)
     }
 

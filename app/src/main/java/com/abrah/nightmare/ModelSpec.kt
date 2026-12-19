@@ -710,7 +710,7 @@ data class ModelSpec(
 
     /**
      * ⭐ ...where that launch keeps the INT8 matrix unit ([DeviceProbe.Caps.ditI8Hmx], `dit/115`): the 8s Gen 3 / 8s Gen 4
-     * route since 1.6.394, the decode still on the CPU ([BackendProcess.hmxEnv]).
+     * route since 1.6.394, the decode on the INT8 unit too where it can ([BackendProcess.int8Decode]), else on the CPU.
      */
     fun i8HmxOn(caps: DeviceProbe.Caps): Boolean = noHmxOn(caps) && caps.ditI8Hmx
 

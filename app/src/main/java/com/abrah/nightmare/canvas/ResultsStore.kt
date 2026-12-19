@@ -96,6 +96,11 @@ data class Result(
      * PNG info then falls back to the running version.
      */
     val version: String? = null,
+    /**
+     * ⭐ Where each sampler ran, by node id, in Run on's words ("NPU INT8", "GPU"): what the launch really started in
+     * ([com.abrah.nightmare.BackendProcess.launchedMode]). ⚠ Empty for a result kept before this field, and no entry for a cached node.
+     */
+    val ranOn: Map<String, String> = emptyMap(),
 ) {
     val label: String get() = prompt?.take(60)?.ifBlank { null } ?: "no prompt"
 }
@@ -242,6 +247,8 @@ class ResultsStore(private val dir: File) {
         savedAt: Long? = null,
         /** ⭐ The version that made it; an imported picture passes its own. See [Result.version]. */
         version: String? = com.abrah.nightmare.BuildConfig.VERSION_NAME,
+        /** ⭐ Where each sampler ran. See [Result.ranOn]. */
+        ranOn: Map<String, String> = emptyMap(),
     ): Result {
         synchronized(KEEP_LOCK) {
             dir.mkdirs()
@@ -301,6 +308,7 @@ class ResultsStore(private val dir: File) {
                     auto = auto,
                     times = times,
                     version = version,
+                    ranOn = ranOn,
                 )
                 val json = JSONObject()
                     .put("savedAt", r.savedAt)
@@ -318,6 +326,7 @@ class ResultsStore(private val dir: File) {
                     .put("auto", r.auto)
                     .put("times", JSONObject(r.times as Map<*, *>))
                     .put("version", r.version ?: JSONObject.NULL)
+                    .put("ranOn", JSONObject(r.ranOn as Map<*, *>))
                     // ⭐ The graph, as the same JSON a saved workflow uses — so
                     // reopening a result is exactly reopening a workflow, with no
                     // second format to keep in step.
@@ -390,6 +399,9 @@ class ResultsStore(private val dir: File) {
                         // JSON could outlive the clip it names.
                         videoPath = mp4(id).takeIf { it.isFile }?.path,
                         version = j.optString("version").takeIf { !j.isNull("version") && it.isNotBlank() },
+                        ranOn = j.optJSONObject("ranOn")?.let { t ->
+                            t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() }
+                        }.orEmpty(),
                     )
                 } catch (e: Exception) {
                     null
@@ -526,3 +538,7 @@ class ResultsStore(private val dir: File) {
     fun bytes(): Long =
         dir.listFiles().orEmpty().filter { it.isFile }.sumOf { it.length() }
 }
+
+/** ⭐ Pure: the Info rows for where each of [samplers] (id to name) ran: "Ran on" for one, named when there are several. */
+internal fun ranOnRows(samplers: List<Pair<String, String>>, ranOn: Map<String, String>): List<Pair<String, String>> =
+    samplers.mapNotNull { (id, name) -> ranOn[id]?.let { (if (samplers.size > 1) "Ran on · $name" else "Ran on") to it } }
