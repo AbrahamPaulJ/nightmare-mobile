@@ -1,0 +1,14 @@
+--- a/src/ggml-hexagon/htp/groupnorm-ops.c
++++ b/src/ggml-hexagon/htp/groupnorm-ops.c
+@@ -498,7 +498,10 @@ static void name(unsigned int nth, unsigned int ith, void * data) { \
+     } \
+ }
+ 
+-GROUP_NORM_WORKER(group_norm_worker_f32, float, ((slot_bytes / sizeof(float)) / st->width) * st->width, group_norm_accumulate_f32, group_norm_transform_f32)
++// nightmare (dit/184): whole vectors, not whole rows. The f32 loops do 32 values at a time, so a chunk of an odd number of 112-wide rows left its
++// last 16 values unwritten: two noisy bars in a FLUX.2 decode of 896x1152 on 4 MB of VTCM, others at 832x1216 on 8 MB.
++#define GROUP_NORM_CHUNK_F32(bytes) (((bytes) / sizeof(float)) & ~31u)
++GROUP_NORM_WORKER(group_norm_worker_f32, float, GROUP_NORM_CHUNK_F32(slot_bytes), group_norm_accumulate_f32, group_norm_transform_f32)
+ GROUP_NORM_WORKER(group_norm_worker_f16, __fp16, (slot_bytes / sizeof(__fp16)) & ~63u, group_norm_accumulate_f16, group_norm_transform_f16)
+ 
+ int op_group_norm(struct htp_ops_context * octx) {

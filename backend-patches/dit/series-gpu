@@ -1,9 +1,9 @@
-# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; CI runs 50440148653 and 50440152100). As series, with ggml's OpenCL backend:
-#   gh workflow run dit-engine.yml --ref dit-173-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
+# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; CI runs 50518342481 and 50519287422). As series, with ggml's OpenCL backend:
+#   gh workflow run dit-engine.yml --ref dit-183-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
 # and for the v82 one also -f cmake_args="-DCMAKE_C_FLAGS=-march=armv8.2-a+fp16+dotprod -DCMAKE_CXX_FLAGS=-march=armv8.2-a+fp16+dotprod".
 # It has its own 067, 080, 081, 085 and no 098, 100-102, 104-108. 115 and two of 119 are -gpu copies: the same change, other context;
 # so is 110, under its own name on that branch only. These engines load the APK's skels, so every ggml-hexagon HOST change goes in here
-# too: 157 as -host (its DSP half is in the skels), 159 as -gpu (no dit/100 beside it), 152 and 169 not (DSP only). 150, 151, 153, 154's sd.cpp half, 155 and 156 (streaming, Krea 2) are the NPU engine's alone.
+# too: 157 as -host (its DSP half is in the skels), 159 as -gpu (no dit/100 beside it), 152, 169 and 184 not (DSP only). 150, 151, 153, 154's sd.cpp half, 155 and 156 (streaming, Krea 2) are the NPU engine's alone.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -151,3 +151,13 @@ backend-patches/dit/170-w8a8-not-kept-when-merged.sdcpp.patch
 backend-patches/dit/171-keep-dit-loaded.sdcpp.patch
 backend-patches/dit/172-segmented-int8-any-type.ggml.patch
 backend-patches/dit/173-swiglu-takes-a-scale.ggml.patch
+backend-patches/dit/174-lora-int8.sdcpp.patch
+backend-patches/dit/175-hexagon-fa-int8.ggml.patch
+backend-patches/dit/177-hexagon-dma-wide-stride.ggml.patch
+backend-patches/dit/176-moss-imports-fused.sdcpp.patch
+backend-patches/dit/178-hexagon-conv2d-int8.ggml.patch
+backend-patches/dit/179-loader-tick-apart.sdcpp.patch
+backend-patches/dit/180-vae-two-tiles-first.sdcpp.patch
+backend-patches/dit/181-hexagon-map-refuse-test.ggml.patch
+backend-patches/dit/182-hexagon-group-norm-f16-below-v79.ggml.patch
+backend-patches/dit/183-hexagon-fa-int8-key-parts.ggml.patch
