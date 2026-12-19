@@ -1,5 +1,5 @@
 diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index 0e096eb..db8af6e 100644
+index 0e096eb..4a452cf 100644
 --- a/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/src/ggml-hexagon/ggml-hexagon.cpp
 @@ -567,8 +567,26 @@ struct ggml_backend_hexagon_buffer_type_context {
@@ -8,13 +8,13 @@ index 0e096eb..db8af6e 100644
  
 +// nightmare (dit/157): every shared buffer carries a serial in its guard page, and the DSP says which one it read through its own
 +// mapping: a mapping left over from an earlier buffer with the same fd shows itself. GGML_HEXAGON_GUARD_TEST=<n> asks for a
-+// wrong serial at every n-th check, to see the check fire. A line every 100 checks, and one when the
-+// session is released (sd-cli never does that), says how much was checked.
++// wrong serial at every n-th check, to see the check fire. With it a line every 100 checks says how
++// much was checked; without it only a wrong mapping or a failed unmap says anything.
 +struct nm_guard_stats {
 +    std::atomic<uint32_t> serial{0};
 +    std::atomic<uint64_t> checked{0}, bad{0}, faked{0}, unmap_err{0};
 +    void report() {
-+        if (checked.load()) {
++        if (bad.load() || unmap_err.load()) {
 +            GGML_LOG_WARN("ggml-hex: guard check: %llu buffers checked, %llu wrong (%llu faked), %llu unmap errors, %u buffers made\n",
 +                          (unsigned long long) checked.load(), (unsigned long long) bad.load(), (unsigned long long) faked.load(),
 +                          (unsigned long long) unmap_err.load(), serial.load());
@@ -104,7 +104,7 @@ index 0e096eb..db8af6e 100644
 +            for (uint32_t i = 0; i < rsp.n_bufs && i < sent.size(); i++) {
 +                const uint64_t n = ++nm_guard.checked;
 +                const bool faked = fake && n % fake == 0;
-+                if (n % 100 == 0) { nm_guard.report(); }
++                if (fake && n % 100 == 0) { nm_guard.report(); }
 +                const uint32_t want = sent[i].flags + (faked ? 1 : 0);
 +                if (seen[i].flags != want) {
 +                    nm_guard.bad++;
