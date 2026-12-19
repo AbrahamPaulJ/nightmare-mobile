@@ -24,6 +24,7 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 | [Inter](https://github.com/rsms/inter) | Rasmus Andersson | SIL OFL 1.1 | the typeface |
 | [HexAnima](https://github.com/ayanoby/hexanima) | ayanoby; Anima LoRA folding by GrimmDev-Glitch | MIT | on a Snapdragon 8 Gen 1 / 8+ Gen 1 only: its v69 Hexagon kernels and runners for Anima and MOSS-Image, Anima's NPU decoder (its static TAEHV graph, built as a QNN context), the on-phone Anima converter and MOSS LoRA folding, built from source at commit 12b51a7 (`backend-patches/hexanima/`) and downloaded by those phones |
 | [Fancy AI](https://github.com/Mr-J-369/Fancy-Ai) | Mr.J | Apache 2.0 | its OpenCL patches for older drivers and Mali GPUs (the DiT engine's GPU route, `backend-patches/dit/067`) and its Real-ESRGAN x2 / x1 support for imported upscalers (`dit/087`) |
+| [Metheus](https://github.com/Pixfanthav/Kroma) / [Kengine](https://github.com/Pixfanthav/Kengine) | Pixfanthav | GPL-3.0 (studied, no code copied) | the ideas behind the DiT engine's INT8 path and fused operations in 1.6.417 to 1.6.423: weights prepared once, q/k/v, norm, rope and activations in one NPU operation; our engine's code is our own |
 
 ## Image and video models
 
