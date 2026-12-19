@@ -15,9 +15,15 @@ internal object VlmNative {
     @Volatile
     private var loaded = false
 
-    /** ⚠ System.load, not loadLibrary: the engine is downloaded into the app's files ([VlmEngine]), not the APK. */
+    /**
+     * ⚠ System.load, not loadLibrary: the engine is downloaded into the app's files ([VlmEngine]), not the APK.
+     * ⚠⚠ Read-only first: for an app targeting SDK 37, Android 17 refuses to load a library the app could still write
+     * to (UnsatisfiedLinkError). Here and not at the unpack, so an engine installed by an older version loads too; a
+     * new engine still replaces it, as that is a rename.
+     */
     fun load(so: String) = synchronized(this) {
         if (!loaded) {
+            java.io.File(so).setReadOnly()
             System.load(so)
             loaded = true
         }

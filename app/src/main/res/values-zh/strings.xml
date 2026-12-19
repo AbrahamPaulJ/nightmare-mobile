@@ -1089,6 +1089,7 @@
     <string name="api_cors">允许浏览器网页</string>
     <string name="api_cors_hint">浏览器中的网页可以调用API，每次调用仍需要令牌</string>
     <string name="api_regenerate">新令牌</string>
+    <string name="lan_blocked">Android 正在阻止与同一 Wi-Fi 中其他设备的通信。请为 Nightmare 允许“附近的设备”权限</string>
     <string name="api_no_network">当前没有 Wi-Fi 或 tailnet 地址</string>
     <string name="api_channel">本地 API</string>
     <string name="api_listening_title">Nightmare API 正在监听</string>

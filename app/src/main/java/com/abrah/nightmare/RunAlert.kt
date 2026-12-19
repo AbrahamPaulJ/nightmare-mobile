@@ -18,9 +18,10 @@ import android.net.Uri
  *
  * ⚠ Only a run of [MIN_MS] or longer: a 3 s SD 1.5 render, run again and again, would chime on every press.
  * ⚠ A cancelled run says nothing: the person who pressed Cancel is looking at it.
- * ⚠ The notification is silent ([CHANNEL] has no sound): the sound is played here, so the chosen one plays whatever
- * the channel says, and a channel's sound cannot be changed after it is made. Without POST_NOTIFICATIONS the
- * notification is dropped and the sound still plays.
+ * ⭐⭐ In front, the sound is played here. Out of sight, the NOTIFICATION carries it: Android 17 silences, without a word,
+ * an app that plays audio from the background with no foreground service, and a song's run has none (2026-12-19). A
+ * channel's sound cannot be changed once it is made, so each sound has a channel of its own ([channelFor]) and the ones
+ * no longer chosen are deleted. Without POST_NOTIFICATIONS the notification is dropped, so the sound is played here.
  */
 object RunAlert {
 
@@ -28,6 +29,11 @@ object RunAlert {
     const val MIN_MS = 15_000L
 
     private const val CHANNEL = "run_end"
+
+    /** ⚠ Pure: the channel whose sound is [chosen]. */
+    internal fun channelFor(chosen: String?): String =
+        CHANNEL + "_" + (chosen?.takeIf { it.isNotBlank() }?.let { Integer.toHexString(it.hashCode()) } ?: "default")
+
     private const val ID = 4301
 
     /** ⚠ Pure: whether a run that ended this way chimes. */
@@ -39,8 +45,9 @@ object RunAlert {
      */
     fun ended(ctx: Context, ms: Long, failure: String?, cancelled: Boolean = false) {
         if (!chimes(Prefs.runSound, ms, cancelled)) return
-        runCatching { play(ctx, if (failure == null) Prefs.runSoundDone(ctx) else Prefs.runSoundFailed(ctx)) }
-        if (!inFront()) runCatching { notify(ctx, ms, failure) }
+        val sound = if (failure == null) Prefs.runSoundDone(ctx) else Prefs.runSoundFailed(ctx)
+        val told = !inFront() && runCatching { notify(ctx, ms, failure, sound) }.getOrDefault(false)
+        if (!told) runCatching { play(ctx, sound) }
     }
 
     /** ⭐ The sound to play: the chosen one, or the phone's default notification sound when none is chosen. */
@@ -49,12 +56,14 @@ object RunAlert {
 
     fun play(ctx: Context, chosen: String?) {
         val r = RingtoneManager.getRingtone(ctx, soundFor(chosen)) ?: return
-        r.audioAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
+        r.audioAttributes = attributes()
         r.play()
     }
+
+    private fun attributes() = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
 
     /** ⭐ A sound's name for Settings ("Default" when none is chosen). */
     fun nameOf(ctx: Context, chosen: String?): String =
@@ -68,11 +77,16 @@ object RunAlert {
             ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }.getOrDefault(true)
 
-    private fun notify(ctx: Context, ms: Long, failure: String?) {
-        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+    /** ⭐ True when the notification, and so its sound, was posted. */
+    private fun notify(ctx: Context, ms: Long, failure: String?, sound: String?): Boolean {
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return false
+        if (!nm.areNotificationsEnabled()) return false
+        val keep = setOf(channelFor(Prefs.runSoundDone(ctx)), channelFor(Prefs.runSoundFailed(ctx)))
+        nm.notificationChannels.filter { it.id.startsWith(CHANNEL) && it.id !in keep }.forEach { nm.deleteNotificationChannel(it.id) }
+        val channel = channelFor(sound)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, ctx.getString(R.string.run_end_channel), NotificationManager.IMPORTANCE_DEFAULT)
-                .apply { setSound(null, null) },
+            NotificationChannel(channel, ctx.getString(R.string.run_end_channel), NotificationManager.IMPORTANCE_DEFAULT)
+                .apply { setSound(soundFor(sound), attributes()) },
         )
         val open = PendingIntent.getActivity(
             ctx, 0,
@@ -80,7 +94,7 @@ object RunAlert {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val took = formatTook(ms)
-        val n = Notification.Builder(ctx, CHANNEL)
+        val n = Notification.Builder(ctx, channel)
             .setSmallIcon(if (failure == null) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_notify_error)
             .setContentTitle(ctx.getString(if (failure == null) R.string.run_end_done else R.string.run_end_failed, took))
             .apply { if (failure != null) setContentText(failure).setStyle(Notification.BigTextStyle().bigText(failure)) }
@@ -88,6 +102,7 @@ object RunAlert {
             .setAutoCancel(true)
             .build()
         nm.notify(ID, n)
+        return true
     }
 
     /** ⚠ Pure: "45 s", "2 min 13 s", "1 h 4 min". */

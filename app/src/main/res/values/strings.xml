@@ -1119,6 +1119,7 @@
     <string name="api_cors">Allow browser pages</string>
     <string name="api_cors_hint">A web page in a browser may call the API. Every call still needs the token</string>
     <string name="api_regenerate">New token</string>
+    <string name="lan_blocked">Android is blocking other devices on your Wi-Fi. Allow “Nearby devices” for Nightmare</string>
     <string name="api_no_network">No Wi-Fi or tailnet address right now</string>
     <string name="api_channel">Local API</string>
     <string name="api_listening_title">Nightmare API is listening</string>

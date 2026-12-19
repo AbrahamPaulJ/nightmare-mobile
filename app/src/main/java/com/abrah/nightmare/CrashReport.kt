@@ -351,14 +351,18 @@ object CrashReport {
         // was idle when the system took it, which is Android working normally.
         in KILLED -> doing != null
         // ⚠ Android 17's per-app memory limit (S#7764): first the app's pages go to zRAM, then the kill, filed as
-        // REASON_OTHER with "MemoryLimiter:AnonSwap" in the description (the Android Developers blog, 2026-08). Mid-job
+        // REASON_OTHER with "MemoryLimiter:AnonSwap" in the description (the Android Developers blog, 2026-08), and from
+        // Android 17 QPR2 (37.2) under its own reason, [REASON_MEMORY_LIMITER]. Mid-job
         // it is the render's memory, and the person must hear it, not a silent restart.
         else -> doing != null && memoryLimited(exit.reason, exit.description)
     }
 
+    /** `ApplicationExitInfo.REASON_MEMORY_LIMITER`, a literal: it exists only from SDK 37.2. */
+    internal const val REASON_MEMORY_LIMITER = 17
+
     /** ⚠ Pure: whether an exit is Android 17's memory limiter, not an lmkd reclaim. */
     internal fun memoryLimited(reason: Int, description: String?): Boolean =
-        reason == ApplicationExitInfo.REASON_OTHER && description?.contains("MemoryLimiter", ignoreCase = true) == true
+        reason == REASON_MEMORY_LIMITER || reason == ApplicationExitInfo.REASON_OTHER && description?.contains("MemoryLimiter", ignoreCase = true) == true
 
     /** ⚠ Android's own words where it has them; its reason code where it does not. */
     private fun headlineFor(exit: ApplicationExitInfo): String {

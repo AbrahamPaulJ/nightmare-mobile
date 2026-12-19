@@ -16,6 +16,14 @@ class RunAlertTest {
         assertFalse("the person who cancelled is looking at it", RunAlert.chimes(on = true, ms = 600_000, cancelled = true))
     }
 
+    /** ⚠ A channel keeps the sound it was made with, so another sound must be another channel. */
+    @Test
+    fun eachSoundHasAChannelOfItsOwn() {
+        assertEquals("none chosen is the phone's default", RunAlert.channelFor(null), RunAlert.channelFor(""))
+        assertEquals(RunAlert.channelFor("content://a/1"), RunAlert.channelFor("content://a/1"))
+        assertEquals(3, setOf(null, "content://a/1", "content://a/2").map { RunAlert.channelFor(it) }.toSet().size)
+    }
+
     @Test
     fun durationsReadAsAPersonSaysThem() {
         assertEquals("45 s", RunAlert.formatTook(45_400))

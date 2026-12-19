@@ -164,6 +164,7 @@ class CrashReportTest {
     fun theMemoryLimiterIsToldApartFromAnOrdinaryExit() {
         val other = android.app.ApplicationExitInfo.REASON_OTHER
         assertTrue(CrashReport.memoryLimited(other, "MemoryLimiter:AnonSwap"))
+        assertTrue("Android 17.2 gives it a reason of its own", CrashReport.memoryLimited(17, null))
         assertTrue(!CrashReport.memoryLimited(other, "user requested"))
         assertTrue(!CrashReport.memoryLimited(other, null))
         assertTrue(!CrashReport.memoryLimited(android.app.ApplicationExitInfo.REASON_LOW_MEMORY, "MemoryLimiter:AnonSwap"))

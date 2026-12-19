@@ -29,6 +29,7 @@ open class SettingsScreenshotTest {
         name: String, page: Int, downloadFolder: Boolean = false, black: Boolean = false,
         accent: Prefs.Accent = Prefs.Accent.VIOLET, dark: Boolean = true, lowRam: Prefs.LowRam? = null,
         loras: List<com.abrah.nightmare.ui.EmbeddingRow> = emptyList(),
+        lanBlocked: Boolean = false,
         upscalers: Map<UpscaleSlot, String>? = null,
         focus: com.abrah.nightmare.ui.SettingsFocus? = null,
     ) =
@@ -64,7 +65,7 @@ open class SettingsScreenshotTest {
                         com.abrah.nightmare.ui.UpscalerRow(s, s.builds.first(), installed = s.id != "upscaler_ultrasharp")
                     },
                     // ⭐ The local API, on: its address and token (`docs/AGENT-API.md` §3).
-                    api = com.abrah.nightmare.ui.ApiState(true, "3f9c2a7e1d4b8c6a0e5f7d9b2c4a6e8f1b3d5c7a9e0f2d4b", listOf("192.168.0.4", "100.101.102.103")),
+                    api = com.abrah.nightmare.ui.ApiState(true, "3f9c2a7e1d4b8c6a0e5f7d9b2c4a6e8f1b3d5c7a9e0f2d4b", listOf("192.168.0.4", "100.101.102.103"), lanBlocked = lanBlocked),
                 )
                 }
             }
@@ -81,6 +82,8 @@ open class SettingsScreenshotTest {
     @Test fun prompts() = shoot("settings-prompts", 1)
     @Test fun models() = shoot("settings-models", 2, downloadFolder = true)
     @Test fun advanced() = shoot("settings-advanced", 3)
+    /** ⭐ Android 17 keeps the Wi-Fi's devices from the API until allowed: the notice and its button ([LocalNetwork]). */
+    @Test fun advancedLanBlocked() = shoot("settings-advanced-lan-blocked", 3, lanBlocked = true)
     /** ⭐ The checkpoint browser's key link (1.6.407): Settings opens on Models, scrolled to the CivitAI key. */
     @Config(qualifiers = "w411dp-h640dp-xxhdpi")
     @Test fun civitaiKeyLink() = shoot(

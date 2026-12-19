@@ -1103,6 +1103,7 @@
 <string name="api_cors">ブラウザページからのアクセスを許可</string>
 <string name="api_cors_hint">ブラウザ内の Web ページが API を呼び出せるようになります。すべての呼び出しにトークンが必要です</string>
 <string name="api_regenerate">新しいトークン</string>
+<string name="lan_blocked">Android が同じ Wi-Fi 上のデバイスとの通信をブロックしています。Nightmare に「付近のデバイス」を許可してください</string>
 <string name="api_no_network">現在、Wi-Fi または tailnet のアドレスがありません</string>
 <string name="api_channel">ローカル API</string>
 <string name="api_listening_title">Nightmare API が待ち受け中です</string>

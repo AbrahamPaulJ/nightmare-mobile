@@ -1110,6 +1110,7 @@
     <string name="api_cors">Разрешить веб-страницы</string>
     <string name="api_cors_hint">Страница в браузере сможет обращаться к API. Каждый запрос по-прежнему требует токен</string>
     <string name="api_regenerate">Новый токен</string>
+    <string name="lan_blocked">Android блокирует связь с другими устройствами в вашей сети Wi-Fi. Разрешите Nightmare доступ «Устройства поблизости»</string>
     <string name="api_no_network">Сейчас нет адреса Wi-Fi или tailnet</string>
     <string name="api_channel">Локальный API</string>
     <string name="api_listening_title">API Nightmare слушает</string>

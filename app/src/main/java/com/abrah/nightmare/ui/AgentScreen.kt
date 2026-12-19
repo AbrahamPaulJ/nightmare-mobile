@@ -482,6 +482,10 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
     var profileName by remember { mutableStateOf("") }
     // ⚠ A saved setup holds its API key: forgetting one asks first (`docs/UI.md` §8.2).
     var forgetting by remember { mutableStateOf<String?>(null) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // ⭐ A server on the Wi-Fi needs Android 17's permission first ([com.abrah.nightmare.LocalNetwork]); then its models are listed.
+    val askLan = rememberLanAsk { act.onLoadModels(provider, base, key.ifBlank { null }) }
+    fun needsLan() = provider == Provider.CUSTOM && com.abrah.nightmare.LocalNetwork.blocked(ctx, base)
     forgetting?.let { name ->
         ConfirmDelete(
             title = stringResource(R.string.agent_profile_delete_title, name),
@@ -548,7 +552,7 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
             placeholder = { Text(stringResource(R.string.agent_model_search)) },
             modifier = Modifier.fillMaxWidth().onFocusChanged { f ->
                 modelFocus = f.isFocused
-                if (f.isFocused) act.onLoadModels(provider, base, key.ifBlank { null })
+                if (f.isFocused) { if (needsLan()) askLan() else act.onLoadModels(provider, base, key.ifBlank { null }) }
             },
         )
         if (modelFocus) {

@@ -5716,12 +5716,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         apiCors = on
     }
 
+    /** ⭐ Android 17 keeps the Wi-Fi's devices out until the person allows it ([LocalNetwork]). */
+    var apiLanBlocked by mutableStateOf(false)
+        private set
+
     /** ⚠ Read again whenever Settings shows: the notification's Stop changes it behind this. */
     fun refreshApi() {
         val ctx = getApplication<Application>()
         apiOn = com.abrah.nightmare.api.ApiSettings.enabled(ctx)
         apiToken = if (apiOn) com.abrah.nightmare.api.ApiSettings.token(ctx) else ""
         apiAddresses = if (apiOn) com.abrah.nightmare.api.ApiService.addresses() else emptyList()
+        apiLanBlocked = !LocalNetwork.allowed(ctx)
     }
 
     fun chooseApi(on: Boolean) {

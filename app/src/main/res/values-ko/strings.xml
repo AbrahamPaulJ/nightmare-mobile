@@ -1086,6 +1086,7 @@
     <string name="api_cors">브라우저 페이지 허용</string>
     <string name="api_cors_hint">브라우저의 웹 페이지가 API를 호출할 수 있습니다. 모든 호출에는 여전히 토큰이 필요합니다</string>
     <string name="api_regenerate">새 토큰</string>
+    <string name="lan_blocked">Android가 Wi-Fi에 있는 다른 기기와의 통신을 차단하고 있습니다. Nightmare에 ‘근처 기기’ 권한을 허용하세요</string>
     <string name="api_no_network">지금은 Wi-Fi나 tailnet 주소가 없습니다</string>
     <string name="api_channel">로컬 API</string>
     <string name="api_listening_title">Nightmare API가 수신 중입니다</string>

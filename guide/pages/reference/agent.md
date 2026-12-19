@@ -17,6 +17,7 @@ The first time, the agent shows its setup (the ⚙ brings it back):
 
 - **Provider**: OpenRouter (one key, hundreds of models), OpenAI, DeepSeek, xAI, Groq, or
   **Other** for any OpenAI-compatible address, such as `llama-server` or LM Studio on your PC.
+  On Android 17 and newer the phone asks to reach nearby devices first: allow it for a PC on your Wi-Fi.
 - **API key**: from the provider's site (**Get a key from …** opens it). It is stored
   encrypted with Android's keystore and never shown again; leave the field empty to keep it.
 - **Model**: start typing in the box and pick from the provider's models as they filter. The

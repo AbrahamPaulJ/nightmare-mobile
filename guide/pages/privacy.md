@@ -52,6 +52,8 @@ answers them directly.
 - **Storage and photos**: to read the pictures you pick and to keep models and results.
 - **Notifications and a foreground service**: to show progress while a render runs.
 - **Internet**: for the downloads, Chat and reports above.
+- **Nearby devices** (Android 17 and newer): asked only if you turn on the local API, or use a chat model or
+  a download address on your own Wi-Fi.
 
 ## Children
 

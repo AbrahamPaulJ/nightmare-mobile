@@ -21,6 +21,10 @@ Turn on **Allow browser pages** under the API switch: every answer then carries 
 (`Access-Control-Allow-Origin: *`), and a browser's `OPTIONS` preflight is answered without the token.
 Every real call still needs it. `EventSource` cannot send headers, so give it `?token=<token>`.
 
+**On Android 17 and newer** the phone asks to let Nightmare reach nearby devices when you turn the API
+on. Allow it, or devices on your Wi-Fi get no answer: their calls time out. If you refused, the API
+section shows **Allow access**. Tailscale and apps on the phone itself work without it.
+
 ## Calls
 
 | call | what it does |

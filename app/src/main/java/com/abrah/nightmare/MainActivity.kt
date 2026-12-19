@@ -1203,6 +1203,7 @@ fun HarnessScreen(
             val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
                 if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                     vm.storageAccessReturned()
+                    vm.refreshApi()
                     batteryUnrestricted =
                         (appCtx.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager)
                             .isIgnoringBatteryOptimizations(appCtx.packageName)
@@ -1212,7 +1213,8 @@ fun HarnessScreen(
             onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
         androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshApi(); vm.refreshUpscalers() }
-        val askApiNotify = com.abrah.nightmare.ui.rememberNotifyAsk()
+        val askApi = com.abrah.nightmare.ui.rememberLanAsk(notices = true) { vm.refreshApi() }
+        val allowLan = com.abrah.nightmare.ui.rememberLanAsk(settings = true) { vm.refreshApi() }
         com.abrah.nightmare.ui.SettingsScreen(
             theme = vm.theme,
             onTheme = vm::chooseTheme,
@@ -1264,9 +1266,11 @@ fun HarnessScreen(
             contentFilterRow = vm.filterRow,
             onInstallContentFilter = vm::installFilter,
             onDeleteContentFilter = vm::deleteFilter,
-            api = com.abrah.nightmare.ui.ApiState(vm.apiOn, vm.apiToken, vm.apiAddresses, vm.apiCors),
+            api = com.abrah.nightmare.ui.ApiState(vm.apiOn, vm.apiToken, vm.apiAddresses, vm.apiCors, vm.apiLanBlocked),
             // ⚠ The listening notice is a notification: unasked, Android 13+ drops it in silence (2026-10-19).
-            onApi = { on -> if (on) askApiNotify(); vm.chooseApi(on) },
+            // ⚠ And from Android 17 the Wi-Fi's devices reach it only once allowed ([LocalNetwork]).
+            onApi = { on -> if (on) askApi(); vm.chooseApi(on) },
+            onAllowLan = allowLan,
             onRegenerateApiToken = vm::regenerateApiToken,
             onApiCors = vm::chooseApiCors,
             defaultView = vm.defaultViewChoice,

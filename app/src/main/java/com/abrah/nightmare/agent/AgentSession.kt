@@ -258,7 +258,8 @@ class AgentSession(
                 runCatching {
                     // ⚠ The stored key only for the provider and address it was saved for ([AgentConfig.keyFor]).
                     val key = typedKey?.takeIf { it.isNotBlank() } ?: AgentConfig.keyFor(ctx, provider, baseUrl)
-                    LlmClient(if (provider == Provider.CUSTOM) baseUrl else provider.baseUrl, key, "")
+                    val url = if (provider == Provider.CUSTOM) baseUrl else provider.baseUrl
+                    LlmClient(url, key, "", refusal = lanRefusal(url))
                         .models(chatOnly = provider == Provider.OPENROUTER)
                 }
             }
@@ -280,7 +281,13 @@ class AgentSession(
     }
 
     private fun client() =
-        LlmClient(config.baseUrl, AgentConfig.key(ctx), config.model, capReply = config.provider == Provider.OPENROUTER)
+        LlmClient(
+            config.baseUrl, AgentConfig.key(ctx), config.model, capReply = config.provider == Provider.OPENROUTER,
+            refusal = lanRefusal(config.baseUrl),
+        )
+
+    private fun lanRefusal(url: String): String? =
+        if (com.abrah.nightmare.LocalNetwork.blocked(ctx, url)) ctx.getString(com.abrah.nightmare.R.string.lan_blocked) else null
 
     private fun language() = ctx.resources.configuration.locales[0].displayLanguage
 }

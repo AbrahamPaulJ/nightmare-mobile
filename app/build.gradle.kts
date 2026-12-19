@@ -33,6 +33,8 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "com.abrah.nightmare"
+    // ⚠ Not 37 like the target: AGP 8.7.3 cannot find platforms;android-37.0 and the first that can, 9.1.1, brings Gradle 9 and a
+    // new Kotlin and R8 (measured 2026-12-19). It changes nothing on the phone; a newer constant is written as a literal.
     compileSdk = 35
 
     defaultConfig {
@@ -40,7 +42,9 @@ android {
         // 31 to match DreamUI. The backend and QNN runtime set the real floor;
         // there is no reason to support anything the NPU path cannot run on.
         minSdk = 31
-        targetSdk = 35
+        // 37 since 2026-12-19, for the NPU of the 8 Elite Gen 6 (docs/DEVICES.md, the v85 section): its job scheduler turns
+        // away an app that targets less. What 36 and 37 change for this app: docs/DEVICES.md section 8.
+        targetSdk = 37
         // âš  Bump on EVERY push. The harness prints versionName, and two builds
         // sharing a version makes a failure report unattributable -- DreamUI lost
         // five releases to this exact mistake.
@@ -51,8 +55,8 @@ android {
         // a minor bump per push, which is what the rule exists to stop. The
         // minor moves only when a release is called a release. âš  versionCode
         // stays a plain incrementing integer; Android requires that.
-        versionCode = 730
-        versionName = "1.6.423"
+        versionCode = 731
+        versionName = "1.6.424"
         ndk { abiFilters += "arm64-v8a" }
 
         // The plugin runtime and the NPU runner, both built from source.
