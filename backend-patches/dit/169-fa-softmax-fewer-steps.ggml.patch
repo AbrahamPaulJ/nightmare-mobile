@@ -1,0 +1,49 @@
+diff --git a/src/ggml-hexagon/htp/flash-attn-ops.c b/src/ggml-hexagon/htp/flash-attn-ops.c
+index f2e8a68..fecea2e 100644
+--- a/src/ggml-hexagon/htp/flash-attn-ops.c
++++ b/src/ggml-hexagon/htp/flash-attn-ops.c
+@@ -1133,6 +1133,21 @@ static inline __attribute__((always_inline)) HVX_Vector fa_exp2_bits(HVX_Vector
+     return Q6_Vh_vmax_VhVh(Q6_Vh_vadd_VhVh(Q6_Vh_vadd_VhVh(xi, Q6_Vh_vsplat_R(15360)), g), Q6_V_vzero());
+ }
+ 
++// nightmare (dit/169): the same 2^x for x = s - m <= 0 in fewer steps. x is held at -15 first, whose bits are 0, so nothing has to be
++// cut off at the end; 1024 x is then x with 10 added to its exponent, an integer add; and it is cut towards 0 without the half unit
++// taken off before. That half unit exists only where x > -1 (below, 1024 x is a whole number in fp16): 3.4e-4 at most on those, less
++// than the score's own rounding. 15 vector steps for 19, and none of them a widening product.
++static inline __attribute__((always_inline)) HVX_Vector fa_exp2_bits_fast(HVX_Vector x) {
++    const HVX_Vector xs = Q6_Vh_vadd_VhVh(Q6_Vhf_vmax_VhfVhf(x, Q6_Vh_vsplat_R(0xcb80)), Q6_Vh_vsplat_R(0x2800));
++    const HVX_Vector xi = Q6_Vh_equals_Vhf(xs);
++    const HVX_Vector f  = Q6_V_vand_VV(xi, Q6_Vh_vsplat_R(1023));
++    const HVX_Vector u  = Q6_Vh_vasl_VhR(f, 5);
++    HVX_Vector g = Q6_Vh_vadd_VhVh(Q6_Vh_vmpy_VhVh_s1_rnd_sat(Q6_Vh_vsplat_R(2493), u), Q6_Vh_vsplat_R(7494));
++    g = Q6_Vh_vadd_VhVh(Q6_Vh_vmpy_VhVh_s1_rnd_sat(g, u), Q6_Vh_vsplat_R(-9997));
++    g = Q6_Vh_vmpy_VhVh_s1_rnd_sat(g, f);
++    return Q6_Vh_vadd_VhVh(Q6_Vh_vadd_VhVh(xi, Q6_Vh_vsplat_R(15360)), g);
++}
++
+ // nightmare (dit/123): one row pair's softmax without a mask, on the tiles as the HMX wrote them. A tile vector holds 32
+ // columns of both rows interleaved, and max, exp2 and the widening sum (even lanes = the first row) are all lane-wise, so
+ // nothing is dealt into row buffers and shuffled back: two passes over S in place of decode, max and exp. The same
+@@ -1172,7 +1187,7 @@ static inline __attribute__((always_inline)) void fa_softmax_pair_in_place(
+     const HVX_Vector v_m    = Q6_V_lo_W(Q6_W_vshuff_VVR(m1, m0, -2));
+ 
+     HVX_VectorPair w_sum = Q6_W_vcombine_VV(Q6_V_vzero(), Q6_V_vzero());
+-    #define FA_EXP(t) fa_exp2_bits(Q6_Vhf_vsub_VhfVhf(FA_TILE(s_tiles, t), v_m))
++    #define FA_EXP(t) fa_exp2_bits_fast(Q6_Vhf_vsub_VhfVhf(FA_TILE(s_tiles, t), v_m))
+     #define FA_PUT(t, v) ((HVX_Vector *) (p_tiles + (size_t) (t) * HMX_FP16_TILE_N_ELMS))[pair] = (v)
+     for (t = 0; t + 4 <= n_full; t += 4) {
+         const HVX_Vector a = FA_EXP(t), b = FA_EXP(t + 1), c = FA_EXP(t + 2), d = FA_EXP(t + 3);
+@@ -1180,10 +1195,9 @@ static inline __attribute__((always_inline)) void fa_softmax_pair_in_place(
+         FA_PUT(t + 1, b);
+         FA_PUT(t + 2, c);
+         FA_PUT(t + 3, d);
+-        w_sum = Q6_Wsf_vmpyacc_WsfVhfVhf(w_sum, a, v_one);
+-        w_sum = Q6_Wsf_vmpyacc_WsfVhfVhf(w_sum, b, v_one);
+-        w_sum = Q6_Wsf_vmpyacc_WsfVhfVhf(w_sum, c, v_one);
+-        w_sum = Q6_Wsf_vmpyacc_WsfVhfVhf(w_sum, d, v_one);
++        // (dit/169) four tiles' values in fp16 first, one widening product for them
++        const HVX_Vector q = Q6_Vhf_equals_Vqf16(Q6_Vqf16_vadd_Vqf16Vqf16(Q6_Vqf16_vadd_VhfVhf(a, b), Q6_Vqf16_vadd_VhfVhf(c, d)));
++        w_sum = Q6_Wsf_vmpyacc_WsfVhfVhf(w_sum, q, v_one);
+     }
+     for (; t < hmx_ceil_div(kv_rows, 32); ++t) {
+         HVX_Vector a = FA_EXP(t);
