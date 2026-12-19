@@ -1,5 +1,5 @@
 diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index d0111e0..8c37a60 100644
+index d0111e0..4765338 100644
 --- a/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/src/ggml-hexagon/ggml-hexagon.cpp
 @@ -62,6 +62,7 @@
@@ -19,14 +19,14 @@ index d0111e0..8c37a60 100644
              conv_out->type != GGML_TYPE_F32 ||
              extra->type != conv_out->type || !ggml_are_same_shape(extra, conv_out) ||
              !ggml_is_contiguous(extra) || last_node.inputs[1]->data == node.dst()->data) {
-@@ -6486,6 +6487,26 @@ static bool ggml_hexagon_precompute_conv2d_params(
+@@ -6486,6 +6487,27 @@ static bool ggml_hexagon_precompute_conv2d_params(
      const uint32_t oc = causal3d ? (uint32_t) (op->src[0]->ne[3] / ic) :
                                     (uint32_t) op->src[0]->ne[3];
      const uint32_t ic_padded = causal3d ? (ic + 31u) & ~31u : ic;
 +    // nightmare (dit/178): the INT8 HMX where fp16 HMX is wrong
 +    if (opt_hmx_i8only) {
 +        struct cv_i8_layout L;
-+        if (causal3d || op->op == GGML_OP_CONV_2D_UPSCALE || !cv_i8_solve(&L, kh * kw * ic, oc, sess->n_threads, sess->vtcm_size)) {
++        if (causal3d || !cv_i8_solve(&L, kh * kw * ic, oc, sess->n_threads, sess->vtcm_size)) {
 +            return false;
 +        }
 +        memset(kparams, 0, sizeof(*kparams));
@@ -40,13 +40,14 @@ index d0111e0..8c37a60 100644
 +        kparams->n_tiles_per_block = L.nct;
 +        kparams->n_tiles           = (oc + 31u) / 32u;
 +        kparams->vtcm_size         = (uint32_t) L.total;
-+        kparams->flags             = HTP_CONV2D_W8A8 | ((op->op == GGML_OP_CONV_2D_BIAS || op->src[2] != nullptr) ? HTP_CONV2D_BIAS : 0);
++        kparams->flags             = HTP_CONV2D_W8A8 | ((op->op == GGML_OP_CONV_2D_BIAS || op->src[2] != nullptr) ? HTP_CONV2D_BIAS : 0) |
++                                     (op->op == GGML_OP_CONV_2D_UPSCALE && ggml_get_op_params_i32(op, 6) == 2 ? HTP_CONV2D_UPSCALE2 : 0);
 +        return true;
 +    }
      const uint32_t ow = (uint32_t) op->ne[0];
      const uint32_t oh = (uint32_t) op->ne[1];
      const uint32_t input_element_size = (uint32_t) ggml_type_size(op->src[1]->type);
-@@ -6600,7 +6621,12 @@ static bool ggml_hexagon_supported_conv2d(const struct ggml_hexagon_session * se
+@@ -6600,7 +6622,12 @@ static bool ggml_hexagon_supported_conv2d(const struct ggml_hexagon_session * se
      const struct ggml_tensor * src = op->src[1];
      const struct ggml_tensor * bias = op->src[2];
      const struct ggml_tensor * residual = op->src[3];
@@ -109,11 +110,11 @@ index 8d92ade..c8d875a 100644
  struct htp_conv2d_kernel_params {
 diff --git a/src/ggml-hexagon/htp/conv2d-w8a8.c b/src/ggml-hexagon/htp/conv2d-w8a8.c
 new file mode 100644
-index 0000000..d367304
+index 0000000..bdb5edd
 --- /dev/null
 +++ b/src/ggml-hexagon/htp/conv2d-w8a8.c
-@@ -0,0 +1,537 @@
-+// nightmare (dit/178): 2D convolution (3x3 and 1x1, stride 1) on the INT8 HMX.
+@@ -0,0 +1,564 @@
++// nightmare (dit/178): 2D convolution (3x3 and 1x1, stride 1), also of a picture enlarged to twice its size, on the INT8 HMX.
 +//
 +// Why: Snapdragon 8s Gen 3 / 8s Gen 4 (Hexagon v73) compute fp16 HMX wrong, and the only HTP convolution here is fp16, so pictures
 +// were decoded on the CPU there: 95 s of a 204 s MOSS-Image render at 896x1152. Their 8-bit HMX is right.
@@ -157,11 +158,12 @@ index 0000000..d367304
 +typedef struct {
 +    uint8_t *           vtcm;
 +    struct cv_i8_layout L;
-+    uint32_t            w, h, ic, oc, ks, n_threads;
++    uint32_t            w, h, ic, oc, ks, n_threads;  // w, h: of the output
++    uint32_t            up;      // 2: the source is half as wide and high, each pixel stands for 2 x 2 (nearest)
 +    const __fp16 *      weight;  // [oc][ic][ks][ks], or the host's tiles for the fp16 HMX (repack_conv2d_f16_hmx_data)
 +    bool                tiled;
 +    const float *       bias;
-+    const uint8_t *     src;     // [ic][h][w], f32 or f16
++    const uint8_t *     src;     // [ic][h / up][w / up], f32 or f16
 +    uint8_t *           dst;     // [oc][h][w], f32 or f16
 +    bool                src_f16, dst_f16;
 +
@@ -250,17 +252,23 @@ index 0000000..d367304
 +}
 +
 +static inline const uint8_t * cv_i8_src_row(const cv_i8_state * s, uint32_t c, uint32_t y) {
-+    return s->src + ((size_t) c * s->h + y) * s->w * (s->src_f16 ? 2 : 4);
++    return s->src + ((size_t) c * (s->h / s->up) + y / s->up) * (s->w / s->up) * (s->src_f16 ? 2 : 4);
++}
++
++// row y of the strip is the row above it once more
++static inline bool cv_i8_row_again(const cv_i8_state * s, int r, int y) {
++    return s->up == 2 && r > 0 && (y & 1);
 +}
 +
 +static void cv_i8_strip_max(cv_i8_state * s, uint32_t c, HVX_Vector * mx) {
 +    const int pad = (int) cv_i8_pad(s);
-+    for (int y = (int) s->y0 - pad; y < (int) (s->y0 + s->rows) + pad; ++y) {
-+        if (y < 0 || y >= (int) s->h) {
++    for (int r = 0; r < (int) s->rows + 2 * pad; ++r) {
++        const int y = (int) s->y0 - pad + r;
++        if (y < 0 || y >= (int) s->h || cv_i8_row_again(s, r, y)) {
 +            continue;
 +        }
 +        const uint8_t * p     = cv_i8_src_row(s, c, (uint32_t) y);
-+        const uint32_t  bytes = s->w * (s->src_f16 ? 2 : 4);
++        const uint32_t  bytes = s->w / s->up * (s->src_f16 ? 2 : 4);
 +        hex_l2fetch(p + bytes, bytes, bytes, 1);
 +        for (uint32_t i = 0; i < bytes; i += 128) {
 +            HVX_Vector v = *(const HVX_UVector *) (p + i);
@@ -280,10 +288,18 @@ index 0000000..d367304
 +    const float      inv    = 1.0f / s->x_scale;
 +    const HVX_Vector v_inv  = hvx_vec_splat_f32(inv);
 +    const HVX_Vector v_zp   = Q6_Vh_vsplat_R(0x8000);
++    const uint32_t   sw     = s->w / s->up;
 +    for (int r = 0; r < (int) s->rows + 2 * pad; ++r) {
 +        uint8_t * hi = s->strip + ((size_t) c * n_rows + r) * s->stride;
 +        uint8_t * lo = hi + plane;
 +        const int y  = (int) s->y0 - pad + r;
++        if (y >= 0 && y < (int) s->h && cv_i8_row_again(s, r, y)) {
++            for (uint32_t i = 0; i < s->stride; i += 128) {
++                *(HVX_Vector *) (hi + i) = *(const HVX_Vector *) (hi - s->stride + i);
++                *(HVX_Vector *) (lo + i) = *(const HVX_Vector *) (lo - s->stride + i);
++            }
++            continue;
++        }
 +        for (uint32_t i = 0; i < s->stride; i += 128) {
 +            *(HVX_Vector *) (hi + i) = Q6_Vb_vsplat_R(0x80);
 +            *(HVX_Vector *) (lo + i) = Q6_V_vzero();
@@ -292,14 +308,14 @@ index 0000000..d367304
 +            continue;
 +        }
 +        const uint8_t * p = cv_i8_src_row(s, c, (uint32_t) y);
-+        for (uint32_t x = 0; x < s->w; x += 128) {
++        for (uint32_t x = 0; x < sw; x += 128) {
 +            HVX_Vector h[2];
 +            for (uint32_t i = 0; i < 2; ++i) {
 +                HVX_Vector a;
 +                HVX_Vector b;
 +                if (s->src_f16) {
 +                    const uint32_t at = (x + i * 64) * 2;
-+                    if (at >= s->w * 2) {
++                    if (at >= sw * 2) {
 +                        h[i] = Q6_V_vzero();
 +                        continue;
 +                    }
@@ -308,8 +324,8 @@ index 0000000..d367304
 +                    b                = Q6_V_hi_W(f);
 +                } else {
 +                    const uint32_t at = (x + i * 64) * 4;
-+                    a                 = at < s->w * 4 ? *(const HVX_UVector *) (p + at) : Q6_V_vzero();
-+                    b                 = at + 128 < s->w * 4 ? *(const HVX_UVector *) (p + at + 128) : Q6_V_vzero();
++                    a                 = at < sw * 4 ? *(const HVX_UVector *) (p + at) : Q6_V_vzero();
++                    b                 = at + 128 < sw * 4 ? *(const HVX_UVector *) (p + at + 128) : Q6_V_vzero();
 +                }
 +                const HVX_Vector ia = hvx_vec_i32_from_qf32_rnd(Q6_Vqf32_vmpy_VsfVsf(a, v_inv));
 +                const HVX_Vector ib = hvx_vec_i32_from_qf32_rnd(Q6_Vqf32_vmpy_VsfVsf(b, v_inv));
@@ -317,9 +333,20 @@ index 0000000..d367304
 +            }
 +            const HVX_Vector u0 = Q6_V_vxor_VV(h[0], v_zp);
 +            const HVX_Vector u1 = Q6_V_vxor_VV(h[1], v_zp);
-+            const uint32_t   n  = hex_smin(128, s->w - x);
-+            hvx_vec_store_u(hi + pad + x, n, Q6_Vb_vpacko_VhVh(u1, u0));
-+            hvx_vec_store_u(lo + pad + x, n, Q6_Vb_vpacke_VhVh(u1, u0));
++            const HVX_Vector b[2] = { Q6_Vb_vpacko_VhVh(u1, u0), Q6_Vb_vpacke_VhVh(u1, u0) };
++            for (uint32_t pl = 0; pl < 2; ++pl) {
++                uint8_t * to = (pl ? lo : hi) + pad;
++                if (s->up == 1) {
++                    hvx_vec_store_u(to + x, hex_smin(128, s->w - x), b[pl]);
++                    continue;
++                }
++                const HVX_VectorPair two = Q6_W_vshuff_VVR(b[pl], b[pl], -1);  // each byte twice
++                const uint32_t       at  = 2 * x;
++                hvx_vec_store_u(to + at, hex_smin(128, s->w - at), Q6_V_lo_W(two));
++                if (at + 128 < s->w) {
++                    hvx_vec_store_u(to + at + 128, hex_smin(128, s->w - at - 128), Q6_V_hi_W(two));
++                }
++            }
 +        }
 +    }
 +}
@@ -619,8 +646,9 @@ index 0000000..d367304
 +    memset(&s, 0, sizeof(s));
 +    s.vtcm      = (uint8_t *) ctx->vtcm_base;
 +    s.n_threads = octx->n_threads;
-+    s.w         = src->ne[0];
-+    s.h         = src->ne[1];
++    s.up        = (kp->flags & HTP_CONV2D_UPSCALE2) ? 2 : 1;
++    s.w         = src->ne[0] * s.up;
++    s.h         = src->ne[1] * s.up;
 +    s.ic        = kp->ic;
 +    s.oc        = kp->oc;
 +    s.ks        = kp->kw;
@@ -631,7 +659,7 @@ index 0000000..d367304
 +    s.dst       = (uint8_t *) dst->data;
 +    s.src_f16   = src->type == HTP_TYPE_F16;
 +    s.dst_f16   = dst->type == HTP_TYPE_F16;
-+    if (s.n_threads > 16 || kp->kw != kp->kh || (kp->flags & ~(HTP_CONV2D_BIAS | HTP_CONV2D_W8A8)) != 0 || dst->ne[0] != s.w ||
++    if (s.n_threads > 16 || kp->kw != kp->kh || (kp->flags & ~(HTP_CONV2D_BIAS | HTP_CONV2D_W8A8 | HTP_CONV2D_UPSCALE2)) != 0 || dst->ne[0] != s.w ||
 +        dst->ne[1] != s.h) {
 +        return HTP_STATUS_NO_SUPPORT;
 +    }

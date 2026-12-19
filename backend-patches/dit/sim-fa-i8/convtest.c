@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <hexagon_standalone.h>
 #define CV_I8_SIM
-#define CV_I8_STRIP (CASE == 6 ? 200000u : 1u << 20)
+#define CV_I8_STRIP (CASE == 6 || CASE == 8 ? 200000u : 1u << 20)
 #include "conv2d-w8a8.c"
 
 void HAP_debug_v2(int level, const char * file, int line, const char * format, ...) { printf("FARF %s:%d %s\n", file, line, format); }
@@ -14,17 +14,18 @@ static uint32_t seed = 11;
 static float frnd(void) { seed = seed * 1664525u + 1013904223u; return (float) ((seed >> 8) & 0xffff) / 32768.0f - 1.0f; }
 static float gauss(void) { return (frnd() + frnd() + frnd() + frnd()) * 0.87f; }
 
-static int run(uint8_t * vtcm, size_t vtcm_size, int w, int h, int ic, int oc, int ks, int f16, int bias, int tiled) {
+static int run(uint8_t * vtcm, size_t vtcm_size, int w, int h, int ic, int oc, int ks, int f16, int bias, int tiled, int up, int out16) {
+    const int sw = w / up, sh = h / up;
     const int kk = ks * ks, pad = ks / 2;
     __fp16 * wt = memalign(128, (size_t) oc * ic * kk * 2 + 128);
     float *  x  = memalign(128, (size_t) ic * w * h * 4 + 128);
-    __fp16 * xh = memalign(128, (size_t) ic * w * h * 2 + 128);
+    __fp16 * xh = memalign(128, (size_t) ic * w * h * 2 + 128), * yh = memalign(128, (size_t) oc * w * h * 2 + 128);
     float *  y  = memalign(128, (size_t) oc * w * h * 4 + 128);
     float    b[256];
     for (int i = 0; i < oc * ic * kk; i++) wt[i] = (__fp16) (gauss() * 0.1f * (1 + i / (ic * kk) % 5));
-    for (int i = 0; i < ic * w * h; i++) { x[i] = gauss() * (1 + i / (w * h) % 3) + 0.3f; xh[i] = (__fp16) x[i]; if (f16) x[i] = (float) xh[i]; }
+    for (int i = 0; i < ic * sw * sh; i++) { x[i] = gauss() * (1 + i / (sw * sh) % 3) + 0.3f; xh[i] = (__fp16) x[i]; if (f16) x[i] = (float) xh[i]; }
     for (int i = 0; i < oc; i++) b[i] = gauss() * 2;
-    for (int i = 0; i < oc * w * h; i++) y[i] = 12345.0f;
+    for (int i = 0; i < oc * w * h; i++) { y[i] = 12345.0f; yh[i] = 12344.0f; }
     const __fp16 * given = wt;
     if (tiled) {  // as the host lays a convolution's weights out when they are loaded
         const int kts = kk * ic / 32;
@@ -36,11 +37,12 @@ static int run(uint8_t * vtcm, size_t vtcm_size, int w, int h, int ic, int oc, i
     }
     cv_i8_state s;
     memset(&s, 0, sizeof(s));
-    s.vtcm = vtcm; s.n_threads = 1; s.w = w; s.h = h; s.ic = ic; s.oc = oc; s.ks = ks;
-    s.weight = given; s.tiled = tiled; s.bias = bias ? b : NULL; s.src = f16 ? (void *) xh : (void *) x; s.src_f16 = f16; s.dst = (void *) y;
+    s.vtcm = vtcm; s.n_threads = 1; s.w = w; s.h = h; s.ic = ic; s.oc = oc; s.ks = ks; s.up = up;
+    s.weight = given; s.tiled = tiled; s.bias = bias ? b : NULL; s.src = f16 ? (void *) xh : (void *) x; s.src_f16 = f16; s.dst = out16 ? (void *) yh : (void *) y; s.dst_f16 = out16;
     if (!cv_i8_solve(&s.L, ic * kk, oc, 1, vtcm_size)) { printf("simtest conv-i8: solve FAILED\n"); return 1; }
     memset(vtcm, 0x55, s.L.total);  // stale
     if (!cv_i8_conv(NULL, &s)) { printf("simtest conv-i8: conv FAILED\n"); return 1; }
+    if (out16) for (int i = 0; i < oc * w * h; i++) y[i] = yh[i] == (__fp16) 12344.0f ? 12345.0f : (float) yh[i];
     float e = 0, t = 0, worst = 0;
     int untouched = 0;
     for (int o = 0; o < oc; o++) for (int r = 0; r < h; r++) for (int c = 0; c < w; c++) {
@@ -52,8 +54,8 @@ static int run(uint8_t * vtcm, size_t vtcm_size, int w, int h, int ic, int oc, i
 #endif
             if (yy < 0 || yy >= h || xx < 0 || xx >= w) continue;
             const __fp16 * k = wt + o * ic * kk + q;
-            const float *  p = x + yy * w + xx;
-            for (int i = 0; i < ic; i++) v += (float) k[i * kk] * p[i * w * h];
+            const float *  p = x + yy / up * sw + xx / up;
+            for (int i = 0; i < ic; i++) v += (float) k[i * kk] * p[i * sw * sh];
         }
         const float got = y[(o * h + r) * w + c], d = got - v;
         untouched += got == 12345.0f;
@@ -61,7 +63,7 @@ static int run(uint8_t * vtcm, size_t vtcm_size, int w, int h, int ic, int oc, i
     }
     const float rel = sqrtf(e / t), rms = sqrtf(t / (oc * w * h));
     const int bad = !(rel < 0.02f) || !(worst < 0.12f * rms) || untouched;
-    printf("simtest conv-i8 %s %dx%d %d>%d k%d %s groups %u tiles %u: rel-err %.4f worst %.3f of rms, untouched %d %s\n", tiled ? "tiled" : "plain", w, h, ic, oc, ks, f16 ? "f16" : "f32",
+    printf("simtest conv-i8 %s %dx%d %d>%d k%d %s>%s up%d groups %u tiles %u: rel-err %.4f worst %.3f of rms, untouched %d %s\n", tiled ? "tiled" : "plain", w, h, ic, oc, ks, f16 ? "f16" : "f32", out16 ? "f16" : "f32", up,
            (unsigned) s.L.groups, (unsigned) s.L.nct, rel, worst / rms, untouched, bad ? "WRONG" : "ok");
     return bad;
 }
@@ -76,11 +78,13 @@ int main(void) {
     for (uint32_t off = 0; off < (8u << 20); off += (1u << 20)) add_translation((void *) (vb + off), (void *) (vb + off), 0);
     uint8_t * vt = (uint8_t *) vb;
     const size_t MB = 1u << 20;
-    if (CASE == 1) return run(vt, MB, 16, 9, 32, 32, 3, 0, 1, 0);
-    if (CASE == 2) return run(vt, MB, 130, 5, 32, 3, 3, 0, 1, 1);      // two groups a row, the second two pixels wide; an RGB output
-    if (CASE == 3) return run(vt, MB, 20, 7, 96, 64, 1, 0, 0, 1);      // 1x1, no bias
-    if (CASE == 4) return run(vt, 400 * 1024, 24, 6, 64, 96, 3, 1, 1, 0);  // f16 in, the outputs in blocks
-    if (CASE == 5) return run(vt, MB, 33, 6, 128, 32, 3, 0, 1, 1);     // K over 1,024: the product in pieces of 32 tiles
-    if (CASE == 6) return run(vt, MB, 40, 37, 32, 32, 3, 0, 1, 1);  // several strips (the test takes a small one)
+    if (CASE == 1) return run(vt, MB, 16, 9, 32, 32, 3, 0, 1, 0, 1, 0);
+    if (CASE == 2) return run(vt, MB, 130, 5, 32, 3, 3, 0, 1, 1, 1, 0);      // two groups a row, the second two pixels wide; an RGB output
+    if (CASE == 3) return run(vt, MB, 20, 7, 96, 64, 1, 0, 0, 1, 1, 0);      // 1x1, no bias
+    if (CASE == 4) return run(vt, 400 * 1024, 24, 6, 64, 96, 3, 1, 1, 0, 1, 0);  // f16 in, the outputs in blocks
+    if (CASE == 5) return run(vt, MB, 33, 6, 128, 32, 3, 0, 1, 1, 1, 0);     // K over 1,024: the product in pieces of 32 tiles
+    if (CASE == 6) return run(vt, MB, 40, 37, 32, 32, 3, 0, 1, 1, 1, 0);  // several strips (the test takes a small one)
+    if (CASE == 7) return run(vt, MB, 260, 6, 32, 32, 3, 0, 1, 1, 2, 0);  // enlarged, the source just over a vector wide
+    if (CASE == 8) return run(vt, MB, 70, 46, 64, 40, 3, 1, 1, 1, 2, 1);  // enlarged, 16 bits in and out, over several strips
     return 2;
 }
