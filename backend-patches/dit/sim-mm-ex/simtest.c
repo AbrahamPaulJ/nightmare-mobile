@@ -226,7 +226,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     if (swiglu) o.src[9] = half[1];
     float * wsv = calloc(N, 4); struct htp_tensor * wst = NULL;
     if (X_SCALE != 1.0f || WS) {
-        memcpy(&o.op_params[6], &X_SCALE, 4);
+        memcpy(&o.op_params[act == 6 ? 8 : 6], &X_SCALE, 4);  // dit/173: SWIGLU's is after the activation
     }
     if (WS) {
         struct htp_tensor * t = tens(HTP_TYPE_F32, WS == 2 ? N : 1, 1, 4, (WS == 2 ? N : 1) * 4, (WS == 2 ? N : 1) * 4);
@@ -343,7 +343,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         } else if (swiglu) {
             for (int m = 0; m < M; m++) for (int i = 0; i < ND; i++) {
                 const float v = F[m * N + i], g = F[m * N + ND + i];
-                old[m * ND + i] = v * g / (1 + expf(-g));
+                old[m * ND + i] = v * g / (1 + expf(-g)) * X_SCALE;
             }
         } else if (qknorm) {  // the op itself, on [head_dim, heads, tokens]
             struct htp_tensor * q = calloc(1, sizeof(*q)), * e = tens(HTP_TYPE_F32, HD, M, 4, HD * 4, (size_t) N * M * 4);
@@ -392,7 +392,7 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
 #ifdef CONTROL
       line[nd] = ref;  // the check must notice a scale taken off again
 #else
-      line[nd] = act == 2 ? ref * X_SCALE : ref;
+      line[nd] = act == 2 || act == 6 ? ref * X_SCALE : ref;
 #endif
       if (!heads) {
           got[nd] = ((float *) (uintptr_t) dst->data)[m * ND + nd];
@@ -506,6 +506,9 @@ int main(void) {
     if (CASE == 51) { KEEP = 1; I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 7, false); }
     if (CASE == 52) { KEEP = 1; I8 = 2; WS = 2; bad += run(v, vs, HTP_TYPE_F8_E4M3, 2304, 160, 34, 64, 32, 1, r4, s1, false, false, 0, false); }
     if (CASE == 53) { KEEP = 1; I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 480, 70, 64, 192, 0, r1, s1, true, false, 0, false); }
+    // dit/173: a SCALE by a power of two fused into SWIGLU
+    if (CASE == 54) { X_SCALE = 1.0f / 128; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 320, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
+    if (CASE == 55) { X_SCALE = 1.0f / 128; KEEP = 1; I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 320, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }
