@@ -570,19 +570,32 @@ open class CanvasScreenshotTest {
     }
 
     /**
-     * ⭐ The Music node on ACE-Music V1 Flash (`docs/MUSIC.md` §10, the owner's "new model: audit its UI" rule).
-     * ⚠ What to check when this golden changes: the licence's credit ("Made with ACE Music", both links in the accent
-     * text colour) is on the page; no LoRA row, no Tempo, Key, Planner, MP3, Score or Cover; Length offers 10, 30, 60.
+     * ⭐ The Music node on each model (the owner, 2026-12-19: every model's knobs are the same controls, `docs/MUSIC.md`
+     * §11). ⚠ Look at the three SIDE BY SIDE when one changes: Model, Lyrics, Seconds (a dropdown), Seed, Steps and
+     * Also save as MP3 are the same on all; ACE-Step adds Tempo, Key and Planner, YuE2 the Planner, Score and Cover, both
+     * the LoRA row; Flash has its licence's credit ("Made with ACE Music", both links in the accent text colour).
      */
     @Test
-    fun musicNodeOnFlash() = shoot("inspector-music-flash") {
+    // ⚠ A tall screen: ACE-Step's and YuE2's last knobs are below the fold on a phone's height.
+    @Config(qualifiers = "+h1700dp")
+    fun musicNodeOnAceStep() = musicNode("inspector-music-acestep", com.abrah.nightmare.music.MusicNode.TURBO)
+
+    @Test
+    @Config(qualifiers = "+h1700dp")
+    fun musicNodeOnYue2() = musicNode("inspector-music-yue2", com.abrah.nightmare.music.MusicNode.YUE)
+
+    @Test
+    @Config(qualifiers = "+h1700dp")
+    fun musicNodeOnFlash() = musicNode("inspector-music-flash", com.abrah.nightmare.music.MusicNode.FLASH)
+
+    private fun musicNode(golden: String, model: String) = shoot(golden) {
         Surface(Modifier.fillMaxSize()) {
             NodeInspectorBody(
                 nodeId = "music",
                 node = Node(
                     "music", com.abrah.nightmare.music.MusicNode.name,
                     params = mapOf(
-                        com.abrah.nightmare.music.MusicNode.MODEL to com.abrah.nightmare.music.MusicNode.FLASH,
+                        com.abrah.nightmare.music.MusicNode.MODEL to model,
                         com.abrah.nightmare.music.MusicNode.SECONDS to "30",
                     ),
                 ),

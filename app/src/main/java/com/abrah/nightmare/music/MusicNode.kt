@@ -72,11 +72,12 @@ object MusicNode : NodeType {
 
     /**
      * ⭐ The knobs a model does not read, hidden on the page (`hiddenKnob`): YuE2 has no tempo or key in its request.
-     * ⭐ ACE-Music V1 Flash reads only the lyrics, length, seed and steps: it plans tempo, key and structure itself
-     * (there is no planner to turn off), writes WAV only (no MP3), and takes no score, cover or LoRA.
+     * ⭐ ACE-Music V1 Flash reads the lyrics, length, seed and steps: it plans tempo, key and structure itself
+     * (there is no planner to turn off) and takes no score, cover or LoRA. Every other knob is the same control with
+     * the same values for every model (the owner, 2026-12-19; the table is `docs/MUSIC.md` §11).
      */
     fun unusedKnobs(model: String?): Set<String> = when {
-        isFlash(model) -> setOf(BPM, KEY, PLANNER, MP3, SCORE, COVER, com.abrah.nightmare.SdSampler.LORAS)
+        isFlash(model) -> setOf(BPM, KEY, PLANNER, SCORE, COVER, com.abrah.nightmare.SdSampler.LORAS)
         isYue(model) -> setOf(BPM, KEY)
         else -> setOf(SCORE, COVER)
     }
@@ -117,23 +118,11 @@ object MusicNode : NodeType {
 
     /**
      * ⭐ The lengths offered, in seconds: 3 min is the longest measured on the S25 (2 min 26 s, `docs/MUSIC.md` §0b).
-     * 90 and 150 too (TG-050, a tester: "60 s to 120 s is a big gap"); the engine takes any length from 5 to 240 s.
+     * 90 and 150 too (TG-050, a tester: "60 s to 120 s is a big gap"). ⭐ One list for every model: ACE-Music V1 Flash
+     * makes 180 s in the same memory as 60 (§10h).
      */
     val LENGTHS = listOf("10", "30", "60", "90", "120", "150", "180")
     const val DEFAULT_SECONDS = "30"
-
-    /**
-     * ⭐ Flash's lengths: its LM writes 25 music tokens a second of song, ~20 a second on the S25's NPU (`docs/MUSIC.md` §10).
-     * Longer songs are unmeasured for heat and memory.
-     */
-    val FLASH_LENGTHS = listOf("10", "30", "60")
-
-    /** ⚠ Pure: the lengths [model] is offered (the inspector's Length choices, the run's clamp). */
-    fun lengthsFor(model: String?): List<String> = if (isFlash(model)) FLASH_LENGTHS else LENGTHS
-
-    /** ⭐ A knob's choices on this node, where they depend on its model; null keeps the widget's own. */
-    fun optionsFor(params: Map<String, String>, knob: String): List<String>? =
-        if (knob == SECONDS && isFlash(params[MODEL])) FLASH_LENGTHS else null
 
     override val inputs = listOf(Port("prompt", "PROMPT"))
     override val outputs = listOf(Port("video", "VIDEO"))
@@ -179,13 +168,13 @@ object MusicNode : NodeType {
         caption = caption,
         lyrics = p[LYRICS].orEmpty(),
         seconds = (p[SECONDS]?.toDoubleOrNull()?.toInt() ?: DEFAULT_SECONDS.toInt())
-            .coerceIn(5, if (isFlash(p[MODEL])) FLASH_LENGTHS.last().toInt() else 240),
+            .coerceIn(5, LENGTHS.last().toInt()),
         seed = p["seed"]?.toLongOrNull() ?: 0L,
         bpm = p[BPM]?.toIntOrNull()?.takeIf { it in 30..300 } ?: 0,
         key = MusicAudio.keyOf(p[KEY]),
         planner = p[PLANNER] != "false",
         steps = MusicAudio.stepsFor(p[STEPS]?.toDoubleOrNull()?.toInt(), isYue(p[MODEL]), isFlash(p[MODEL])),
-        mp3 = p[MP3] == "true" && !isFlash(p[MODEL]),
+        mp3 = p[MP3] == "true",
         xl = p[MODEL] == XL,
         yue = isYue(p[MODEL]),
         imported = MusicImports.nameOf(p[MODEL]),
@@ -586,7 +575,7 @@ object MusicNode : NodeType {
         val model = MusicModel.flashFile(context)
         val key = sha(
             MusicAudio.flashArgs(r, model.name, "song.wav", 4).joinToString("\u0000") +
-                "\u0000" + MusicEngine.FLASH_BUILD + "\u0000flash\u0000" + version,
+                "\u0000" + MusicEngine.FLASH_BUILD + "\u0000flash\u0000" + version + if (r.mp3) "\u0000mp3" else "",
         )
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
@@ -803,12 +792,19 @@ object MusicNode : NodeType {
         val engineMs = System.currentTimeMillis() - t0
         say("the song in ${engineMs / 1000.0} s")
         keepWavTo?.let { runCatching { wav.copyTo(it, overwrite = true); say("engine WAV kept at ${it.absolutePath}") } }
-        val pcm = (if (r.mp3) MusicAudio.decode(wav) else MusicAudio.readWav(wav.readBytes()))
+        // ⭐ ACE-Step's and YuE2's engines write the MP3 themselves; Flash's writes WAV only, so its MP3 is made here.
+        val fromEngine = wav.extension == "mp3"
+        val pcm = (if (fromEngine) MusicAudio.decode(wav) else MusicAudio.readWav(wav.readBytes()))
             ?: throw IllegalStateException("the music engine wrote no readable sound")
         // ⭐ The MP3 goes to the phone's Music folder as it is, beside the clip in Results (Saved #8754).
         if (r.mp3) {
-            runCatching { MusicAudio.publishMp3(context, wav, "song_${key.take(12)}.mp3", say) }
-                .onFailure { say("  the MP3 could not be saved: ${it.message}") }
+            val mp3 = if (fromEngine) wav else File(dir, wav.nameWithoutExtension + ".mp3")
+            if (!fromEngine) onProgress(Ops.Progress(0, 0, 0L, phase = "writing the song"))
+            runCatching {
+                if (!fromEngine) mp3.writeBytes(Mp3Encoder.encode(pcm) ?: error("${pcm.rate} Hz, ${pcm.channels} ch"))
+                MusicAudio.publishMp3(context, mp3, "song_${key.take(12)}.mp3", say)
+            }.onFailure { say("  the MP3 could not be saved: ${it.message}") }
+            mp3.delete()
         }
         wav.delete()
         ensureActive()

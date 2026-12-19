@@ -197,6 +197,8 @@ acestep.cpp
     MIT licensed. The Music engine (ace-synth, ace-lm), built with ggml's Hexagon
     backend and this project's patches (thread count, per-part device, NPU sine,
     MLP scale), bundled in the APK.
+    Its MP3 encoder (mp3enc, MIT) is also compiled into the app, unchanged, for the
+    music models whose engine writes WAV only.
 
 yue2.cpp
     Copyright (c) 2023-2026 The yue2.cpp authors

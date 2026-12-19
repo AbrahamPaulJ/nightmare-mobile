@@ -70,7 +70,7 @@ object MusicAudio {
         val score: String = "",
         /** ⭐ YuE2's Cover (P4): a song's URI, transcribed into [score] before the run when no score was typed in. */
         val cover: String = "",
-        /** ⭐ ACE-Music V1 Flash ([MusicModel.FLASH_FILE]): it plans tempo, key and structure itself, writes WAV only. */
+        /** ⭐ ACE-Music V1 Flash ([MusicModel.FLASH_FILE]): it plans tempo, key and structure itself. */
         val flash: Boolean = false,
     )
 
@@ -467,6 +467,6 @@ object MusicAudio {
             values.put(MediaStore.Audio.Media.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
         }
-        log("music: MP3 saved, ${mp3.length() / 1024} KB -> Music/Nightmare/$displayName")
+        log("MP3 saved, ${mp3.length() / 1024} KB -> Music/Nightmare/$displayName")
     }
 }

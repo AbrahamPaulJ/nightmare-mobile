@@ -35,6 +35,9 @@
 }
 -keep class com.abrah.nightmare.npu.NativeQnn { *; }
 
+# The MP3 encoder (nmmp3.cpp), bound by the same name convention.
+-keep class com.abrah.nightmare.music.Mp3Encoder { *; }
+
 # ⚠⚠ ONNX Runtime (the segmenter, docs/SEGMENTER.md). Its native library calls
 # back into these classes by name — the same R8 blind spot as nmjs.c above.
 # DreamUI's rules, unchanged.

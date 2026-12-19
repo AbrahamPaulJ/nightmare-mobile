@@ -97,3 +97,12 @@ target_include_directories(nmqnn PRIVATE ${QNN_INC} ${QNN_INC}/QNN)
 target_link_libraries(nmqnn android log dl)
 
 target_compile_options(nmqnn PRIVATE -O2 -fvisibility=hidden -Wall)
+
+# ---------------------------------------------------------------------------
+# libnmmp3.so -- PCM to MP3 (nmmp3.cpp), for ACE-Music V1 Flash, whose engine writes WAV only
+# ---------------------------------------------------------------------------
+# mp3enc/ is acestep.cpp's header-only encoder at 973517b (MIT, its LICENSE beside it), unchanged.
+add_library(nmmp3 SHARED nmmp3.cpp)
+target_compile_options(nmmp3 PRIVATE -O3 -ffast-math -fvisibility=hidden -Wno-unused-function)
+# The C++ runtime is linked in statically: keep its symbols private so the unused parts are dropped.
+target_link_options(nmmp3 PRIVATE -Wl,--exclude-libs,ALL -Wl,--gc-sections)

@@ -1597,7 +1597,7 @@
     <string name="knob_bpm">템포 (bpm)</string>
     <string name="knob_key">조성</string>
     <string name="hint_music_lyrics">부를 가사, 한 줄씩. [Verse], [Chorus] 같은 구역 표시가 도움이 됩니다. 연주곡이면 비워 두세요.</string>
-    <string name="hint_music_seconds">노래 길이. ACE-Step 1.5는 8 Elite에서 30초에 약 1분. ACE-Music V1 Flash는 최대 1분.</string>
+    <string name="hint_music_seconds">노래 길이. 8 Elite에서 30초 노래는 ACE-Step 1.5로 약 1분, YuE2나 ACE-Music V1 Flash로 약 2분 걸립니다. 노래가 길수록 그만큼 더 걸립니다.</string>
     <string name="hint_music_bpm">분당 박자, 30~300. 0이면 모델이 정합니다.</string>
     <string name="hint_music_key">노래의 조성. auto는 설명에서 모델이 정합니다.</string>
     <string name="hint_music_seed">0이면 실행마다 새 노래; 숫자를 유지하면 같은 노래를 다시 만듭니다.</string>
@@ -1610,12 +1610,12 @@
     <string name="models_delete_music_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. 음악 플로우가 그것을 다시 요청합니다.</string>
     <string name="knob_planner">플래너</string>
     <string name="knob_mp3">MP3로도 저장</string>
-    <string name="hint_music_planner">플래너 켬: ACE-Step이 가사에 맞춰 멜로디를 먼저 씁니다(8 Elite에서 30초에 약 17초); YuE2는 노래의 악보(코드와 멜로디)를 먼저 씁니다. 끄면 빠르지만 노래가 가사를 덜 따라갈 수 있습니다. 연주곡은 절대 쓰지 않습니다.</string>
+    <string name="hint_music_planner">플래너 켬: ACE-Step이 가사에 맞춰 멜로디를 먼저 씁니다(8 Elite에서 30초에 약 17초); YuE2는 노래의 악보(코드와 멜로디)를 먼저 씁니다. 끄면 빠르지만 노래가 가사를 덜 따라갈 수 있습니다. 연주곡이면 ACE-Step은 이를 건너뜁니다.</string>
     <string name="hint_music_steps">다듬는 횟수. 0이면 모델 자체 값: ACE-Step은 8, YuE2는 32, ACE-Music V1 Flash는 15. 많으면 느리고 거의 달라지지 않습니다.</string>
     <string name="hint_music_mp3">노래를 폰의 Music/Nightmare에 MP3 파일로도 저장합니다.</string>
     <string name="material3_label">Material 3 스타일</string>
     <string name="material3_hint">Google의 Material Design 3 모양: 더 둥근 버튼, 폰 자체 글꼴, Android 12 이상에서는 배경화면 색. 위의 강조 색을 대신합니다.</string>
-    <string name="hint_music_model">음악 모델. xl은 ACE-Step 1.5 XL: 더 풍부한 노래, 별도 5.3 GB 다운로드, 더 느림. yue2는 YuE2 3B: 다른 목소리와 스타일, 별도 4.3 GB 다운로드, 더 느림. 플래너를 끄면 그 악보를 건너뜁니다. flash는 ACE-Music V1 Flash: 템포, 조성, 구성을 스스로 정함, 별도 4.9 GB 다운로드, 노래는 최대 1분, 8 Elite 이상 필요.</string>
+    <string name="hint_music_model">음악 모델. ACE-Step 1.5 XL: 더 풍부한 노래, 별도 5.3 GB 다운로드, 더 느림, 8 Elite 이상 필요. YuE2 3B: 다른 목소리와 스타일, 별도 4.3 GB 다운로드, 더 느림. ACE-Music V1 Flash: 템포, 조성, 구성을 스스로 정함, 별도 4.9 GB 다운로드, 8 Elite 이상 필요.</string>
     <string name="music_xl_about">음악용 더 큰 ACE-Step 1.5(XL turbo, MIT): 더 충실하고 자세한 노래, 더 느림. 추가 모델: 위 ACE-Step 1.5의 텍스트 인코더, 사운드 디코더, 플래너를 씁니다. 음악 노드의 모델에서 고르세요.</string>
     <string name="jump_to_result">결과로 돌아가기</string>
     <string name="mb_kind_mrj">Mr.J</string>
@@ -1692,6 +1692,6 @@
     <string name="upscale_cd_choose_model">%1$s에 쓸 모델 선택</string>
     <string name="fold_expanded">펼쳐짐</string>
     <string name="fold_collapsed">접힘</string>
-    <string name="music_flash_about">음악용 ACE-Music V1 Flash(TimeDomain, ACE Music v1 Flash Community License): 노래마다 템포, 조성, 구성을 스스로 정하고 여러 언어로 부르는 새 모델. NPU에서 돕니다. 노래는 최대 1분, 8 Elite 이상이 필요합니다. 내려받으면 그 라이선스와 허용 사용 정책에 동의하는 것입니다. 음악 노드의 모델에서 고르세요.</string>
+    <string name="music_flash_about">음악용 ACE-Music V1 Flash(TimeDomain, ACE Music v1 Flash Community License): 노래마다 템포, 조성, 구성을 스스로 정하고 여러 언어로 부르는 새 모델. NPU에서 돕니다. 8 Elite 이상이 필요합니다. 내려받으면 그 라이선스와 허용 사용 정책에 동의하는 것입니다. 음악 노드의 모델에서 고르세요.</string>
     <string name="music_flash_credit">[ACE Music](%1$s)으로 만들었습니다. 사용하면 그 [라이선스와 허용 사용 정책](%2$s)에 동의하는 것입니다.</string>
 </resources>

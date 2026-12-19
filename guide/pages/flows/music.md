@@ -22,15 +22,15 @@ level is set from what has been heard so far, so the finished song can be a litt
 
 | setting | what it does |
 |---|---|
-| **Model** | `turbo` is ACE-Step 1.5 (the default). `xl` is ACE-Step 1.5 XL: fuller songs, slower, a separate 5.3 GB download; it needs an 8 Elite or newer (an 8 Gen 3 cannot hold it). `yue2` is YuE2 3B: another voice and style, slower still, a separate 4.3 GB download. `flash` is ACE-Music V1 Flash (below): it plans each song itself, a separate 4.9 GB download, up to 1 minute, on an 8 Elite or newer. Music models you imported are listed here too (below) |
-| **LoRAs** | At the top of the node's page, the same picker as the picture nodes'. ACE-Step 1.5 takes one LoRA made for the 2B model (not XL); YuE2 takes several; ACE-Music V1 Flash takes none (the row hides). Add a `.safetensors` file with the picker's Add button. A LoRA trained with a `lora_alpha` twice its rank (ACE-Music's own are) wants strength 2 here |
+| **Model** | **ACE-Step 1.5** is the default. **ACE-Step 1.5 XL**: fuller songs, slower, a separate 5.3 GB download; it needs an 8 Elite or newer (an 8 Gen 3 cannot hold it). **YuE2 3B**: another voice and style, slower still, a separate 4.3 GB download. **ACE-Music V1 Flash** (below): it plans each song itself, a separate 4.9 GB download, on an 8 Elite or newer. Music models you imported are listed here too (below) |
+| **LoRAs** | Under the model, the same picker as the picture nodes'. ACE-Step 1.5 takes one LoRA made for the 2B model (not XL); YuE2 takes several; ACE-Music V1 Flash takes none (the row hides). Add a `.safetensors` file with the picker's Add button. A LoRA trained with a `lora_alpha` twice its rank (ACE-Music's own are) wants strength 2 here |
 | **Lyrics** | The words to sing. Empty makes an instrumental |
-| **Length** | 10 s to 3 min (ACE-Music V1 Flash: 10, 30 or 60 s). YuE2 may end a song a little early on its own |
+| **Seconds** | The song's length, 10 s to 3 min, with every model. YuE2 may end a song a little early on its own |
 | **Tempo**, **Key** | ACE-Step only (YuE2 and ACE-Music V1 Flash do not take them, so they hide when one is picked); 0 and auto let the model choose |
 | **Seed** | 0 makes a new song each run; keep a number to make the same one again |
 | **Planner** | On: a planner writes the melody for the words first (ACE-Step), or the score (YuE2). Off is faster, but the singing may follow the words less closely. ACE-Music V1 Flash always plans, so it has no switch |
 | **Steps** | Refining passes. 0 (the default) uses the model's own: 8 for ACE-Step, 32 for YuE2, 15 for ACE-Music V1 Flash. More is slower and changes little |
-| **Also save as MP3** | Also writes the song as an MP3 file to `Music/Nightmare` on the phone (not with ACE-Music V1 Flash, which writes WAV only) |
+| **Also save as MP3** | Also writes the song as an MP3 file to `Music/Nightmare` on the phone, with every model |
 | **Score (ABC)** | YuE2 only. Empty: YuE2 writes its own score (with the Planner on) and the run log shows it. Paste a score here (that one, edited, or your own in ABC notation) and YuE2 sings it as written, Planner on or off |
 | **Cover** | YuE2 only. **Choose a song** (MP3, M4A, OGG, FLAC, WAV or a video's sound): its melody is read into a score first (SheetSage2, a separate 1.0 GB download, **Models → Music → YuE2 covers**), then YuE2 sings your lyrics to it; the run log shows the score so you can edit it into **Score**. A typed Score wins over the Cover |
 

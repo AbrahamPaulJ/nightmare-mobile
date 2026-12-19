@@ -37,19 +37,20 @@ class MusicFlashTest {
     @Test
     fun theNodeShowsOnlyTheKnobsFlashReads() {
         val hidden = MusicNode.unusedKnobs(MusicNode.FLASH)
-        for (k in listOf(MusicNode.BPM, MusicNode.KEY, MusicNode.PLANNER, MusicNode.MP3, MusicNode.SCORE, MusicNode.COVER, SdSampler.LORAS)) {
+        for (k in listOf(MusicNode.BPM, MusicNode.KEY, MusicNode.PLANNER, MusicNode.SCORE, MusicNode.COVER, SdSampler.LORAS)) {
             assertTrue("$k hidden for Flash", k in hidden)
         }
-        for (k in listOf(MusicNode.LYRICS, MusicNode.SECONDS, MusicNode.STEPS, "seed", MusicNode.MODEL)) {
+        for (k in listOf(MusicNode.LYRICS, MusicNode.SECONDS, MusicNode.STEPS, "seed", MusicNode.MP3, MusicNode.MODEL)) {
             assertFalse("$k shown for Flash", k in hidden)
         }
         assertTrue("Flash is a Model choice", MusicNode.FLASH in MusicNode.widgets.first { it.name == MusicNode.MODEL }.options.orEmpty())
         assertEquals(MusicModel.FLASH_LABEL, MusicNode.modelLabel(MusicNode.FLASH))
+        assertEquals("XL shows what ACE-Step shows", MusicNode.unusedKnobs(MusicNode.TURBO), MusicNode.unusedKnobs(MusicNode.XL))
         assertFalse("ACE-Step still has its LoRA row", SdSampler.LORAS in MusicNode.unusedKnobs(MusicNode.TURBO))
     }
 
     @Test
-    fun flashHasItsOwnStepsLengthsAndNoMp3OrLora() {
+    fun flashHasItsOwnStepsAndNoLoraButTheSameLengthsAndMp3() {
         val p = mapOf(
             MusicNode.MODEL to MusicNode.FLASH, MusicNode.SECONDS to "180", MusicNode.STEPS to "0",
             MusicNode.MP3 to "true", SdSampler.LORAS to "a.safetensors:1.0", "seed" to "7",
@@ -57,13 +58,14 @@ class MusicFlashTest {
         val r = MusicNode.requestOf(p, "jazz trio")
         assertTrue(r.flash)
         assertEquals("its own 15 when the knob says 0", MusicAudio.FLASH_STEPS, r.steps)
-        assertEquals("clamped to its longest length", 60, r.seconds)
-        assertFalse("it writes WAV only", r.mp3)
+        assertTrue("its MP3 is made by the app", r.mp3)
         assertTrue(r.loras.isEmpty())
-        assertEquals(listOf("10", "30", "60"), MusicNode.optionsFor(p, MusicNode.SECONDS))
-        assertNull("the other knobs keep their own options", MusicNode.optionsFor(p, MusicNode.MODEL))
-        assertNull("other models keep every length", MusicNode.optionsFor(mapOf(MusicNode.MODEL to MusicNode.TURBO), MusicNode.SECONDS))
-        assertEquals(180, MusicNode.requestOf(p + (MusicNode.MODEL to MusicNode.TURBO), "x").seconds)
+        // ⭐ The owner, 2026-12-19: Flash had 10, 30, 60 as chips beside its siblings' dropdown of 10 to 180.
+        for (length in MusicNode.LENGTHS) for (m in listOf(MusicNode.TURBO, MusicNode.XL, MusicNode.YUE, MusicNode.FLASH)) {
+            val q = MusicNode.requestOf(p + (MusicNode.MODEL to m) + (MusicNode.SECONDS to length), "x")
+            assertEquals("$m makes what the list offers", length.toInt(), q.seconds)
+            assertTrue("$m saves an MP3", q.mp3)
+        }
         assertEquals("a typed step count wins", 20, MusicNode.requestOf(p + (MusicNode.STEPS to "20"), "x").steps)
     }
 

@@ -1469,6 +1469,24 @@ internal fun NodeInspectorBody(
                 LoraRow(widget = w, value = node.params[w.name].orEmpty(), why = w.locked, onOpen = { pickingLoras = true })
             }
         }
+        // ⭐ Music's Model comes first on its page, as the image nodes' checkpoint and the video nodes' model do: in the knob
+        // list it sat under the LoRA row and YuE2's Cover, so it moved when YuE2 was picked (2026-12-19). Its list grows
+        // with the user's imports, so it is always a dropdown (§8.6), by name as the Models tab calls each model.
+        val musicModelRow: @Composable () -> Unit = {
+            type?.widgets?.firstOrNull { it.name == com.abrah.nightmare.music.MusicNode.MODEL }?.let { w ->
+                val ids = w.options.orEmpty()
+                val label = { id: String -> com.abrah.nightmare.music.MusicNode.modelLabel(id) }
+                Chooser(
+                    label = w.name.localizedKnobLabel(),
+                    hint = w.localizedHint(),
+                    options = ids.map(label),
+                    current = label(node.params[w.name] ?: w.default.orEmpty()),
+                    onPick = { picked -> onSetParam(nodeId, w.name, ids.firstOrNull { label(it) == picked } ?: picked) },
+                    variesInLength = true,
+                )
+            }
+        }
+        if (node.type == com.abrah.nightmare.music.MusicNode.name) musicModelRow()
         // ⭐ The Music node's too (P2, 2026-12-13): the same row and picker, ACE-Step and YuE2 LoRAs; none for
         // ACE-Music V1 Flash, which takes no LoRA ([com.abrah.nightmare.music.MusicNode.unusedKnobs]).
         if (node.type in com.abrah.nightmare.WAN_TYPES ||
@@ -2609,6 +2627,8 @@ internal fun NodeInspectorBody(
             // ⚠ Only on a sampler; on any other node `model` stays a locked string.
             // ⚠ Drawn at the TOP of the sheet, not here — see below.
             if (w.name == "model" && node.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES) continue
+            // ⚠ Music's too ([musicModelRow]).
+            if (w.name == com.abrah.nightmare.music.MusicNode.MODEL && node.type == com.abrah.nightmare.music.MusicNode.name) continue
             // ⚠⚠ The mask's ops string is never worth typing. `crop` keeps its
             // four number fields beside the framing view because an exact
             // rectangle is sometimes the point; a list of stroke coordinates
@@ -2617,9 +2637,7 @@ internal fun NodeInspectorBody(
             if (w.name == com.abrah.nightmare.MaskNode.OPS && maskSource != null) continue
             // ⭐ A short fixed set of values is a row of chips, not a text box
             // that accepts "Black", "mirrored" and a typo that fails at Run.
-            // ⭐ Music's Length depends on its Model (ACE-Music V1 Flash: up to 60 s, [com.abrah.nightmare.music.MusicNode.optionsFor]).
-            val options = (if (node.type == com.abrah.nightmare.music.MusicNode.name)
-                com.abrah.nightmare.music.MusicNode.optionsFor(node.params, w.name) else null) ?: w.options
+            val options = w.options
             // ⚠ `aspect` never reaches here — it is graph-wide ([onSetAspect])
             // and drawn above; every chip row in this loop is per-node.
             val pick: (String) -> Unit = { v -> onSetParam(nodeId, w.name, v) }
@@ -2744,9 +2762,6 @@ internal fun NodeInspectorBody(
                             com.abrah.nightmare.npu.WanFun.Mode.AS_IS -> ctxRes.getString(R.string.wan_motion_as_is)
                         }
                     }
-                } else if (node.type == com.abrah.nightmare.music.MusicNode.name && w.name == com.abrah.nightmare.music.MusicNode.MODEL) {
-                    // ⭐ Music's model by name, as the Models tab calls it.
-                    { id -> com.abrah.nightmare.music.MusicNode.modelLabel(id) }
                 } else { id -> id }
                 Chooser(
                     label = w.name.localizedKnobLabel(),
@@ -2754,9 +2769,6 @@ internal fun NodeInspectorBody(
                     options = options.map(shown),
                     current = shown(node.params[w.name] ?: w.default.orEmpty()),
                     onPick = { label -> pick(options.firstOrNull { shown(it) == label } ?: label) },
-                    // ⚠ Music's Model list grows with the user's imports, so it is always a dropdown (§8.6): as chips the
-                    // chosen model scrolled off the row once ACE-Music V1 Flash made four long names.
-                    variesInLength = node.type == com.abrah.nightmare.music.MusicNode.name && w.name == com.abrah.nightmare.music.MusicNode.MODEL,
                     onInfo = if (w.name == com.abrah.nightmare.npu.WanVideoNode.MOTION_MODE) {
                         { motionInfo = true }
                     } else null,
