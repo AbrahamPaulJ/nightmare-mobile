@@ -1762,6 +1762,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         try {
             BackendProcess.stop()
             DitEngine.installFrom(ctx, f)
+            // ⭐ Anima's tiny decoder beside it, when pushed there too: a sideload skips the download that brings it ([DitGpu.installInt8Tae]).
+            val tae = java.io.File(ctx.getExternalFilesDir(null), HexAnima.TAEW21.file)
+            if (tae.length() == HexAnima.TAEW21.bytes) tae.copyTo(DitGpu.taeFile(ctx, HexAnima.TAEW21), overwrite = true)
             say("engine_sideload: installed ${DitEngine.bytesOnDisk(ctx)} bytes from ${f.name}, installed=${DitEngine.isInstalled(ctx)}")
         } catch (e: Exception) {
             say("engine_sideload FAILED. ${e.message}", bad = true)
