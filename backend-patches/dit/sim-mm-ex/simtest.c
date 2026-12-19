@@ -80,7 +80,7 @@ static void plain_int8(struct htp_tensor * w, struct htp_tensor * x, struct htp_
     kp.m_chunk = mc; kp.n_chunk = nc; kp.pipeline = pipe; kp.n_threads = ctx.n_threads; kp.n_prefetch = fwht ? HTP_MM_W8A8_FLAG_FWHT : 0;
     sim_w = sim_r = 0;
     if (hmx_w8a8_mm_2d_f32(&ctx, (float *) (uintptr_t) dst->data, NULL, 0, (const float *) (uintptr_t) x->data, (const uint8_t *) (uintptr_t) w->data, x->ne[1],
-                           w->ne[0], w->ne[1], x->nb[1] / 4, w->nb[1], w->type, dst->nb[1] / 4, w->ne[1], &kp, 1.0f, NULL, 0, 0) != 0) printf("FARF the INT8 product failed\n");
+                           w->ne[0], w->ne[1], x->nb[1] / 4, w->nb[1], w->type, dst->nb[1] / 4, w->ne[1], &kp, 1.0f, NULL, 0, 0, NULL, 0, 0) != 0) printf("FARF the INT8 product failed\n");
 }
 
 // dit/166: the same op three times, its INT8 tiles made anew, made and stored, fetched: the same bits each time. Tiles and tail are put back.
@@ -89,8 +89,15 @@ static int keep_bad = 0;
 static size_t keep_bytes(const struct htp_tensor * w) { return (size_t) w->ne[0] * w->ne[1] + w->ne[1] / 32 * htp_mm_w8a8_keep_tail_bytes(w->ne[0]); }
 static void keep_2d(struct htp_tensor * w, struct htp_tensor * x, uint32_t nc, bool pipe, uint32_t mc, const float * ws) {  // dit/115's driver
     const size_t out = (size_t) w->ne[1] * x->ne[1] * 4;
-    uint8_t * res[3]; uint8_t * orig = malloc(keep_bytes(w)); memcpy(orig, (void *) (uintptr_t) w->data, keep_bytes(w));
-    for (int mode = 0; mode < 3; mode++) {
+    uint8_t * res[4]; uint8_t * orig = malloc(keep_bytes(w)); memcpy(orig, (void *) (uintptr_t) w->data, keep_bytes(w));
+    // dit/167: the fourth time with the inputs in two tensors, as linear2 has them, and the kept tiles
+    const int K = w->ne[0], M = x->ne[1], K0 = 64, S1 = K - K0 + 32;
+    float * x0 = memalign(128, (size_t) M * K0 * 4), * x1 = memalign(128, (size_t) M * S1 * 4);
+    for (int m = 0; m < M; m++) { memcpy(x0 + m * K0, (float *) (uintptr_t) x->data + m * K, K0 * 4); memcpy(x1 + m * S1, (float *) (uintptr_t) x->data + m * K + K0, (K - K0) * 4); }
+#ifdef CONTROL
+    x1[5] += 1.0f;
+#endif
+    for (int mode = 0; mode < 4; mode++) {
         struct htp_mm_kernel_params kp; memset(&kp, 0, sizeof(kp));
         kp.m_chunk = mc; kp.n_chunk = nc; kp.pipeline = pipe; kp.n_threads = ctx.n_threads; kp.n_prefetch = HTP_MM_W8A8_FLAG_FWHT;
         res[mode] = memalign(128, out); memset(res[mode], 0, out); memset(ctx.vtcm_base, 0x5a, ctx.vtcm_size);
@@ -99,12 +106,13 @@ static void keep_2d(struct htp_tensor * w, struct htp_tensor * x, uint32_t nc, b
 #ifdef CONTROL
         if (mode == 2) tail += 1;
 #endif
-        if (hmx_w8a8_mm_2d_f32(&ctx, (float *) res[mode], NULL, 0, (const float *) (uintptr_t) x->data, (const uint8_t *) (uintptr_t) w->data, x->ne[1], w->ne[0], w->ne[1],
-                               x->nb[1] / 4, w->nb[1], w->type, w->ne[1], w->ne[1], &kp, 0.5f, ws, mode, tail) != 0) { printf("FARF keep_2d failed\n"); keep_bad++; }
+        const bool two = mode == 3;
+        if (hmx_w8a8_mm_2d_f32(&ctx, (float *) res[mode], NULL, 0, two ? x0 : (const float *) (uintptr_t) x->data, (const uint8_t *) (uintptr_t) w->data, x->ne[1], w->ne[0], w->ne[1],
+                               two ? K0 : x->nb[1] / 4, w->nb[1], w->type, w->ne[1], w->ne[1], &kp, 0.5f, ws, two ? 2 : mode, tail, two ? x1 : NULL, S1, K0) != 0) { printf("FARF keep_2d failed\n"); keep_bad++; }
         if (sim_w != sim_r) { printf("FARF keep_2d: %u DMAs pushed, %u popped\n", sim_w, sim_r); keep_bad++; }
     }
-    const int d1 = memcmp(res[0], res[1], out) != 0, d2 = memcmp(res[0], res[2], out) != 0, same = memcmp(orig, (void *) (uintptr_t) w->data, keep_bytes(w)) == 0;
-    if (d1 || d2 || same) { printf("kept, 2D nc %u pipe %d: stored %s, fetched %s, the weight %s\n", nc, pipe, d1 ? "differs" : "same", d2 ? "differs" : "same", same ? "untouched" : "replaced"); keep_bad++; }
+    const int d1 = memcmp(res[0], res[1], out) != 0, d2 = memcmp(res[0], res[2], out) != 0, d3 = memcmp(res[0], res[3], out) != 0, same = memcmp(orig, (void *) (uintptr_t) w->data, keep_bytes(w)) == 0;
+    if (d1 || d2 || d3 || same) { printf("kept, 2D nc %u pipe %d: stored %s, fetched %s, from two inputs %s, the weight %s\n", nc, pipe, d1 ? "differs" : "same", d2 ? "differs" : "same", d3 ? "differs" : "same", same ? "untouched" : "replaced"); keep_bad++; }
     memcpy((void *) (uintptr_t) w->data, orig, keep_bytes(w));
 }
 
