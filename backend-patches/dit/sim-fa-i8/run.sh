@@ -13,8 +13,8 @@ one() {  # source arch case [control]
   echo "$SRC $1 case $2 ${3:-}: ${L:-no result: $(tail -3 "$X.log" | tr '\n' ' ')}"
 }
 export -f one
-{ for s in simtest convtest; do for c in 1 2 3 4 5; do echo "$s v73 $c"; echo "$s v79 $c"; done; echo "$s v73 1 control"; echo "$s v73 2 control"; done; } |
+{ for s in simtest convtest; do for c in 1 2 3 4 5; do echo "$s v73 $c"; echo "$s v79 $c"; done; echo "$s v73 1 control"; echo "$s v73 2 control"; done; echo "convtest v73 6"; echo "convtest v79 6"; } |
   xargs -P "$(nproc)" -L 1 bash -c 'one "$@"' _ | tee "$O/all.txt"
 P=$(grep -v control "$O/all.txt" | grep -c ' ok$' || true); C=$(grep control "$O/all.txt" | grep -c ' WRONG$' || true)
-echo "simulator: $P of 20 cases ok, $C of 4 controls caught"
-[ "$P" = 20 ] && [ "$C" = 4 ]
+echo "simulator: $P of 22 cases ok, $C of 4 controls caught"
+[ "$P" = 22 ] && [ "$C" = 4 ]

@@ -109,10 +109,10 @@ index 8d92ade..c8d875a 100644
  struct htp_conv2d_kernel_params {
 diff --git a/src/ggml-hexagon/htp/conv2d-w8a8.c b/src/ggml-hexagon/htp/conv2d-w8a8.c
 new file mode 100644
-index 0000000..fab48d7
+index 0000000..eb8d32e
 --- /dev/null
 +++ b/src/ggml-hexagon/htp/conv2d-w8a8.c
-@@ -0,0 +1,525 @@
+@@ -0,0 +1,537 @@
 +// nightmare (dit/178): 2D convolution (3x3 and 1x1, stride 1) on the INT8 HMX.
 +//
 +// Why: Snapdragon 8s Gen 3 / 8s Gen 4 (Hexagon v73) compute fp16 HMX wrong, and the only HTP convolution here is fp16, so pictures
@@ -150,11 +150,16 @@ index 0000000..fab48d7
 +#include "hmx-w8a8-compat.h"
 +#include "hmx-w8a8-utils.h"
 +
++#ifndef CV_I8_STRIP
++#define CV_I8_STRIP (1u << 20)  // bytes of a strip
++#endif
++
 +typedef struct {
 +    uint8_t *           vtcm;
 +    struct cv_i8_layout L;
 +    uint32_t            w, h, ic, oc, ks, n_threads;
-+    const __fp16 *      weight;  // [oc][ic][ks][ks]
++    const __fp16 *      weight;  // [oc][ic][ks][ks], or the host's tiles for the fp16 HMX (repack_conv2d_f16_hmx_data)
++    bool                tiled;
 +    const float *       bias;
 +    const uint8_t *     src;     // [ic][h][w], f32 or f16
 +    uint8_t *           dst;     // [oc][h][w], f32 or f16
@@ -183,14 +188,25 @@ index 0000000..fab48d7
 +    return s->ks / 2;
 +}
 +
-+// one output channel's weights as bytes, and what the products need to know of them
++// K runs over the taps, then over the channels of a tap: the order of the host's tiles as well. The weights of output channel o, 32 of
++// K at a time, are every second fp16 of one vector there, and ks * ks apart in the plain layout.
++static inline const __fp16 * cv_i8_weight_at(const cv_i8_state * s, uint32_t o, uint32_t kt, uint32_t * step) {
++    const uint32_t cb = s->ic / 32;
++    const uint32_t kk = s->ks * s->ks;
++    if (s->tiled) {
++        *step = 2;
++        return s->weight + ((size_t) (o / 32) * s->L.kt + kt) * 1024 + (o % 32) / 2 * 64 + (o & 1);
++    }
++    *step = kk;
++    return s->weight + ((size_t) o * s->ic + kt % cb * 32) * kk + kt / cb;
++}
++
++// 32 output channels' weights as bytes, and what the products need to know of them
 +static void cv_i8_weight_tile(cv_i8_state * s, uint32_t ct) {
-+    const uint32_t k    = s->ks * s->ks * s->ic;
-+    const uint32_t kk   = s->ks * s->ks;
-+    uint8_t *      wt   = s->vtcm + s->L.wt + (size_t) ct * s->L.kt * CV_I8_WTILE;
-+    float          d[32] __attribute__((aligned(128)));
-+    int32_t        sum[32] __attribute__((aligned(128)));
-+    int32_t        l1[32] __attribute__((aligned(128)));
++    uint8_t * wt = s->vtcm + s->L.wt + (size_t) ct * s->L.kt * CV_I8_WTILE;
++    float     d[32] __attribute__((aligned(128)));
++    int32_t   sum[32] __attribute__((aligned(128)));
++    int32_t   l1[32] __attribute__((aligned(128)));
 +    memset(wt, 0, (size_t) s->L.kt * CV_I8_WTILE);
 +    for (uint32_t c = 0; c < 32; ++c) {
 +        const uint32_t o = (s->ct0 + ct) * 32 + c;
@@ -199,31 +215,26 @@ index 0000000..fab48d7
 +        if (o >= s->oc) {
 +            continue;
 +        }
-+        const __fp16 *      w = s->weight + (size_t) o * k;
-+        HVX_Vector          m = Q6_V_vzero();
-+        const HVX_UVector * p = (const HVX_UVector *) w;
-+        uint32_t            i = 0;
-+        for (; i + 64 <= k; i += 64) {
-+            m = Q6_Vhf_vmax_VhfVhf(m, hvx_vec_abs_f16(*p++));
-+        }
-+        __fp16 first[64] __attribute__((aligned(128)));
-+        *(HVX_Vector *) first = hvx_vec_reduce_max_f16(m);
-+        float mx              = (float) first[0];
-+        for (; i < k; ++i) {
-+            mx = fmaxf(mx, fabsf((float) w[i]));
++        float    mx = 0;
++        uint32_t step;
++        for (uint32_t kt = 0; kt < s->L.kt; ++kt) {
++            const __fp16 * w = cv_i8_weight_at(s, o, kt, &step);
++            for (uint32_t i = 0; i < 32; ++i) {
++                mx = fmaxf(mx, fabsf((float) w[i * step]));
++            }
 +        }
 +        if (!(mx > 0)) {
 +            continue;
 +        }
 +        const float inv = 127.0f / mx;
 +        d[c]            = mx / 127.0f;
-+        for (uint32_t ch = 0; ch < s->ic; ++ch) {
-+            for (uint32_t t = 0; t < kk; ++t) {
-+                const float v = (float) w[ch * kk + t] * inv;
-+                const int   q = (int) (v + (v < 0 ? -0.5f : 0.5f));
-+                // K runs over the taps, then over the channels of a tap
-+                const uint32_t at = t * s->ic + ch;
-+                wt[(size_t) (at / 32) * CV_I8_WTILE + (at % 32) / 4 * 128 + c * 4 + at % 4] = (uint8_t) (int8_t) q;
++        for (uint32_t kt = 0; kt < s->L.kt; ++kt) {
++            const __fp16 * w  = cv_i8_weight_at(s, o, kt, &step);
++            uint8_t *      to = wt + (size_t) kt * CV_I8_WTILE + c * 4;
++            for (uint32_t i = 0; i < 32; ++i) {
++                const float v           = (float) w[i * step] * inv;
++                const int   q           = (int) (v + (v < 0 ? -0.5f : 0.5f));
++                to[i / 4 * 128 + i % 4] = (uint8_t) (int8_t) q;
 +                sum[c] += q;
 +                l1[c] += q < 0 ? -q : q;
 +            }
@@ -548,7 +559,7 @@ index 0000000..fab48d7
 +    s->stride          = s->gx * CV_I8_PX + 128;
 +    // about 1 MB of strip, which the L2 cache holds; the rows a 3x3 needs above and below are done twice
 +    const size_t row = (size_t) 2 * s->ic * s->stride;
-+    uint32_t     r   = (uint32_t) ((1u << 20) / row);
++    uint32_t     r   = (uint32_t) (CV_I8_STRIP / row);
 +    r                = r > 2 * pad + 2 ? r - 2 * pad : 2;
 +    s->rows_max      = hex_smin(hex_smin(r, 64), s->h);
 +    s->strip         = (uint8_t *) memalign(128, row * (s->rows_max + 2 * pad));
@@ -614,6 +625,7 @@ index 0000000..fab48d7
 +    s.oc        = kp->oc;
 +    s.ks        = kp->kw;
 +    s.weight    = (const __fp16 *) weight->data;
++    s.tiled     = (weight->flags & HTP_TENSOR_CONV2D) != 0;
 +    s.bias      = (kp->flags & HTP_CONV2D_BIAS) ? (const float *) octx->src[2]->data : NULL;
 +    s.src       = (const uint8_t *) src->data;
 +    s.dst       = (uint8_t *) dst->data;
