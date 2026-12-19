@@ -827,7 +827,13 @@ object BackendProcess {
      * launch makes: [gpuRoute] (the GPU and the free RAM), a CPU pick or a chip whose DiTs run on the CPU, else the NPU.
      */
     internal fun routeLine(spec: ModelSpec, gpuRoute: Boolean, caps: DeviceProbe.Caps): String {
-        val where = when {
+        val pick = DitRoute.effective(spec, caps)
+        return "route: ${routeWhere(spec, gpuRoute, caps)} (" + (if (pick == RunOn.AUTO) "Auto" else "Run on: ${pick.name}") + ")"
+    }
+
+    /** ⭐ Pure: [routeLine]'s route alone, which both logs name ([RunFacts.modeName]). */
+    internal fun routeWhere(spec: ModelSpec, gpuRoute: Boolean, caps: DeviceProbe.Caps): String =
+        when {
             gpuRoute -> if (DitGpu.failed) "CPU (this GPU would not start)" else "GPU"
             // ⭐ HexAnima's route first, as the run log and the card's badge ask it (`docs/HEXANIMA-V69.md` §11): the engine's
             // backend is the CPU there while HexAnima's runners put the DiT on the NPU. TG-001: an 8 Gen 1 MOSS report said "CPU (Auto)".
@@ -837,9 +843,20 @@ object BackendProcess {
             spec.noHmxOn(caps) -> "NPU without HMX"
             else -> "NPU"
         }
-        val pick = DitRoute.effective(spec, caps)
-        return "route: $where (" + (if (pick == RunOn.AUTO) "Auto" else "Run on: ${pick.name}") + ")"
-    }
+
+    /**
+     * ⭐ What the newest launch runs, for the two logs ([RunFacts]). ⚠ Kept after the process ends: "what was it running" is asked
+     * then. Null after an upscale-only launch.
+     */
+    data class Launched(val modelId: String, val where: String, val engine: String, val memory: List<String>)
+
+    @Volatile
+    var launched: Launched? = null
+        private set
+
+    /** ⚠ Pure: the mode a DiT launch really started in: INT8 only when its environment asks for it (Diagnose's control does not). */
+    internal fun launchedMode(where: String, env: Map<String, String>): String =
+        RunFacts.modeName(where).let { if (it == "NPU INT8" && env[W8A8_KEY] != "1") "NPU" else it }
 
     private fun readDiagnosticFile(context: Context, name: String): String? {
         val places = listOf(
@@ -1379,6 +1396,15 @@ object BackendProcess {
                     say("v-prediction: $V_PRED_MARKER marker detected; backend flag enabled")
                 }
                 if (!upscalerOnly) lastModelId = modelId
+                launched = if (upscalerOnly || spec == null) null else Launched(
+                    modelId,
+                    where = if (dit) launchedMode(routeWhere(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps())), env) else "NPU",
+                    engine = if (dit) DitEngine.pin + (if (hexTiles != null) " + HexAnima" else "") else QnnPack.SDK,
+                    memory = if (dit && memPlan != null) {
+                        RunFacts.ditMemory(memPlan, spectrum = "NM_SPECTRUM" in env, keepsRunners = "NM_KEEP_RUNNERS" in env)
+                    } else RunFacts.qnnMemory("--lowram" in cmd),
+                )
+                launched?.let { say("running: ${it.where}; engine ${it.engine}; ${it.memory.joinToString("; ")}") }
                 // ⚠ Named, so a report shows which size the launch really used.
                 for (k in listOf("LOCALDREAM_SDXL_SPILL_FILL_BYTES", "LOCALDREAM_ANIMA_SPILL_FILL_BYTES")) {
                     env[k]?.let { say("spill-fill group: $k=$it") }
@@ -1704,6 +1730,7 @@ object BackendProcess {
                 DeviceProbe.recordHmxI8SelfTest(ctx, "HMX int8 self-test NOT RUN (the engine ran fp16 HMX: ${kv.second})")
             ) hmxFailedThisLaunch = true
         }
+        RunFacts.backendLine(line)
         synchronized(output) {
             output.addFirst(line)
             while (output.size > 400) output.removeLast()

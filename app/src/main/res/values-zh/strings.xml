@@ -1555,6 +1555,7 @@
     <string name="run_end_done">运行完成，用时 %1$s</string>
     <string name="run_end_failed">运行失败，用时 %1$s</string>
     <string name="run_moss_layout">按布局生成</string>
+    <string name="run_decoded_twice">图片解码后是噪点，已重新解码一次</string>
     <string name="run_auto_retry">应用已根据这部手机调整设置，正在再运行一次</string>
     <string name="run_layout_outside">布局框在画面之外。请把它们移到画面上</string>
     <string name="layout_tab">布局</string>

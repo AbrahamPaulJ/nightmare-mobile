@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.util.Log
+import com.abrah.nightmare.RunFacts
 import com.abrah.nightmare.BackendProcess
 import com.abrah.nightmare.ContextKey
 import com.abrah.nightmare.DeviceProbe
@@ -350,6 +351,9 @@ object MusicNode : NodeType {
             }
         }.start()
         val tail = ArrayDeque<String>()
+        // ⭐ The live log's lines for this engine: one per stage as it ends, and the plan's tempo and key ([MusicLog]).
+        val clock = MusicLog.StageClock(say = say)
+        val planLines = HashSet<String>()
         // ⭐ The engine said it finished: `[Ace-Synth] All done` after the WAV, `[Ace-LM] Total` after the plan.
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         val reader = Thread {
@@ -357,27 +361,27 @@ object MusicNode : NodeType {
                 p.inputStream.bufferedReader().forEachLine { line ->
                     synchronized(tail) { tail.addLast(line); while (tail.size > 40) tail.removeFirst() }
                     Log.i(TAG, line)
+                    // ⭐ Every engine line goes to the full log, none of them to the live one ([MusicLog]).
+                    RunFacts.engineLine(line)
                     onLine(line)
                     if (line.startsWith("[Ace-Synth] All done") || line.startsWith("[Ace-LM] Total") ||
                         line.startsWith("[Synth] Done")
                     ) finished.set(true)
-                    when (val s = MusicAudio.stageOf(line)) {
+                    val stage = MusicAudio.stageOf(line)
+                    if (stage != null) clock.on(stage)
+                    MusicLog.planLine(line)?.let { if (planLines.add(it)) say(it) }
+                    when (val s = stage) {
                         is MusicAudio.Stage.Planning -> onProgress(
                             Ops.Progress(0, 0, 0L, phase = if (s.phase == 1) "planning the song" else "writing the melody"),
                         )
                         MusicAudio.Stage.Encoding -> onProgress(Ops.Progress(0, 0, 0L, phase = "reading the description"))
+                        MusicAudio.Stage.Scoring -> onProgress(Ops.Progress(0, 0, 0L, phase = "writing the score"))
                         is MusicAudio.Stage.Composing -> onProgress(Ops.Progress(s.step, s.total, 0L, phase = "composing"))
                         is MusicAudio.Stage.Melody -> onProgress(Ops.Progress(s.token, s.total, 0L, phase = "writing the melody"))
                         is MusicAudio.Stage.Decoding -> onProgress(Ops.Progress(0, 0, 0L, phase = "rendering the sound"))
                         MusicAudio.Stage.Writing -> onProgress(Ops.Progress(0, 0, 0L, phase = "writing the song"))
                         null -> Unit
                     }
-                    // ⭐ Flash says where each part runs (flash-ci patch 001): kept in the run log, the proof of placement.
-                    if (line.startsWith("[ace_music.placement]") || line.startsWith("audiocpp_cli failed")) say("  $line")
-                    if (line.startsWith("[DiT-Generate] Total") || line.startsWith("[VAE-Decode") || line.startsWith("[Ace-Synth]") ||
-                        line.startsWith("[Ace-LM] Total") || line.startsWith("[LM-Phase1] Decode") || line.startsWith("[LM-Phase2] Decode") ||
-                        line.startsWith("bpm:") || line.startsWith("keyscale:") || line.startsWith("[Synth]")
-                    ) say("  $line")
                 }
             } catch (_: Exception) {
                 // The stream closes when the engine exits or is killed.
@@ -398,6 +402,8 @@ object MusicNode : NodeType {
         }
         reader.join(2_000)
         val exit = p.exitValue()
+        RunFacts.engineLine("[$exeName exited $exit]")
+        if (exit == 0 || finished.get()) clock.end()
         // ⚠⚠ A crash AFTER the work (Saved #8746-8751, an 8 Elite Gen 5, SM8845, 1.6.359.p3): `ace-synth` wrote the
         // WAV, logged "All done", then exited 139 while closing, every time, at 30 s and 3 min alike, and the app threw
         // the finished song away. Its output is whole once that line is out, so it is kept; the exit is logged.
@@ -493,7 +499,7 @@ object MusicNode : NodeType {
         val frames = MusicAudio.frames(r.seconds.toDouble(), FPS)
         // ⭐ The same request made before: its clip is still here (a content address), only the poster is redrawn.
         if (out.length() > 0) {
-            posterFrom(out)?.let { return@withContext Value.Video(out.absolutePath, frames, SIDE, SIDE, images.put(it)) }
+            posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, frames, SIDE, SIDE, images.put(it)) }
         }
         freeMemoryFor(context, say)
         val adapters = adaptersFor(context, r, dir, key, say)
@@ -506,10 +512,14 @@ object MusicNode : NodeType {
         // ⭐ The planner on HTP0 too since engine patch 009 (a 3 min plan in 31 s against 85 s on the CPU, S25): the NPU's
         // 8-bit matmul had rounded its scales in fp16, which ended plans early (`docs/MUSIC.md` §8).
         val lmDevice = lmDeviceOverride ?: device
-        say(
-            "music: ${if (r.xl) "XL, " else ""}${r.seconds} s on $device, seed ${r.seed}, ${r.steps} steps" +
-                if (planned) ", planner on $lmDevice" else if (MusicAudio.needsPlanner(r.copy(planner = true))) ", no planner" else ", instrumental",
-        )
+        say(RunFacts.add(RunFacts.Part(
+            model = r.imported ?: if (r.xl) MusicModel.XL_LABEL else MusicModel.LABEL,
+            where = MusicLog.where(device),
+            params = MusicLog.params(
+                r, if (planned) "planner on ${MusicLog.where(lmDevice)}" else if (MusicAudio.needsPlanner(r.copy(planner = true))) "no planner" else "instrumental",
+            ),
+            engine = MusicEngine.BUILD,
+        )))
         // ⭐ An imported DiT runs from a private folder of links: the shipped text encoder, VAE and planner beside it.
         // ⚠ Not links INTO the shipped folder: that may be the shared Download folder, which takes no symlinks
         // ("symlink failed: EACCES", S25, 2026-12-13).
@@ -534,11 +544,10 @@ object MusicNode : NodeType {
                 } catch (e: IllegalStateException) {
                     // ⭐ An NPU that cannot hold the planner still gets its song: the plan is made again on the CPU.
                     if (lmDevice == "CPU") throw e
-                    say("music: the planner stopped on $lmDevice, planning on the CPU instead")
+                    say("the planner stopped on the NPU, planning on the CPU instead")
                     synthReq.delete()
                     runEngine(context, MusicEngine.LM, reqFile, "CPU", dir, synthReq, say, onProgress, modelsDir = importedDit, lmSeq = lmSeq)
                 }
-                say("music: planned in ${(System.currentTimeMillis() - t0) / 1000.0} s")
             }
             runEngine(context, MusicEngine.MAIN, synthReq, device, dir, wav, say, onProgress, File(dir, "preview.pcm"), adapters, modelsDir = importedDit)
         } catch (e: CancellationException) {
@@ -582,13 +591,18 @@ object MusicNode : NodeType {
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
         if (out.length() > 0) {
-            posterFrom(out)?.let { return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
+            posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
         }
         // ⚠ Its parts are loaded one after another and still reach 3.8 GB with the NPU's buffers (S25, `docs/MUSIC.md` §10).
         freeMemoryFor(context, say, need = 5L shl 30)
         val wav = File(dir, "flash_$key.wav").apply { delete() }
         val threads = allowedCpus().coerceIn(1, 4)
-        say("music: ${MusicModel.FLASH_LABEL}, ${r.seconds} s, on HTP0 (its text towers on the CPU, $threads threads), seed ${r.seed}, ${r.steps} steps")
+        say(RunFacts.add(RunFacts.Part(
+            model = MusicModel.FLASH_LABEL, where = MusicLog.where("HTP0"),
+            params = MusicLog.params(r, "reads the text on the CPU"),
+            engine = MusicEngine.FLASH_BUILD,
+            memory = listOf("its parts loaded one after another", "$threads CPU threads"),
+        )))
         onProgress(Ops.Progress(0, 0, 0L, phase = "planning and composing"))
         val t0 = System.currentTimeMillis()
         // ⭐ Set once the LM's work is over and the DiT is in: a failure after that is not the LM's.
@@ -605,7 +619,7 @@ object MusicNode : NodeType {
                 throw e
             } catch (e: IllegalStateException) {
                 if (!flashLmRetry(e.message.orEmpty(), pastLm.get())) throw e
-                say("music: its LM failed on the NPU (${e.message}); once more with the LM on the CPU, which is slower")
+                say("its planner stopped on the NPU: once more with the planner on the CPU, which is slower")
                 wav.delete()
                 run(lmOnCpu = true)
             }
@@ -641,7 +655,7 @@ object MusicNode : NodeType {
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
         if (out.length() > 0) {
-            posterFrom(out)?.let { return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
+            posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
         }
         freeMemoryFor(context, say)
         val adapters = adaptersFor(context, r, dir, key, say)
@@ -649,7 +663,20 @@ object MusicNode : NodeType {
         val wav = File(dir, "yue_$key" + if (r.mp3) ".mp3" else ".wav").apply { delete() }
         val arch = runCatching { DeviceProbe.caps().let { if (it.known) it.arch else 0 } }.getOrDefault(0)
         val device = deviceOverride ?: deviceFor(arch)
-        say("music: YuE2, ${r.seconds} s on $device, seed ${r.seed}, ${r.steps} steps, score ${if (r.planner) "on" else "off"}")
+        // ⭐ The sung score carries the lyrics, so no report may ([RunFacts.keepPrivate]).
+        RunFacts.keepPrivate(r.score)
+        say(RunFacts.add(RunFacts.Part(
+            model = r.imported ?: MusicModel.YUE_LABEL, where = MusicLog.where(device),
+            params = MusicLog.params(
+                r, when {
+                    r0.score.isNotBlank() -> "singing your score"
+                    r0.cover.isNotBlank() -> "singing the cover's score"
+                    r.planner -> "writes its own score"
+                    else -> "no score"
+                },
+            ),
+            engine = MusicEngine.BUILD,
+        )))
         onProgress(Ops.Progress(0, 0, 0L, phase = if (r.score.isNotBlank()) "singing your score" else if (r.planner) "writing the score" else "composing"))
         // ⭐ The score YuE2 writes, kept to show in the run log (P4), when it writes one.
         val scoreOut = File(dir, "yue_$key.abc").takeIf { r.planner && r.score.isBlank() }?.apply { delete() }
@@ -664,7 +691,8 @@ object MusicNode : NodeType {
         }
         reqFile.delete()
         scoreOut?.takeIf { it.length() > 0 }?.let { f ->
-            say("music: the score YuE2 wrote (copy it into the node's Score to edit it and sing it again):")
+            say("the score YuE2 wrote (copy it into the node's Score to edit it and sing it again):")
+            RunFacts.keepPrivate(f.readText())
             f.readLines().forEach { say("  $it") }
             f.delete()
         }
@@ -690,8 +718,8 @@ object MusicNode : NodeType {
         val key = sha("$uri\u0000$size\u0000${MusicEngine.BUILD}")
         val abc = File(dir, "cover_$key.abc")
         if (abc.length() > 0) {
-            say("music: the cover's score, transcribed before")
-            return abc.readText()
+            say("the cover's score, transcribed before")
+            return abc.readText().also { RunFacts.keepPrivate(it) }
         }
         // ⚠ `yue-transcribe` reads WAV only ("Not a valid WAV buffer" on a tester's MP3s, 1.6.409): any other song is
         // decoded to a 16-bit WAV here first, with the clip's own decoder ([MusicAudio.decode]).
@@ -712,20 +740,25 @@ object MusicNode : NodeType {
             val pcm = MusicAudio.decode(context, parsed)
                 ?: throw IllegalStateException(context.getString(com.abrah.nightmare.R.string.music_cover_unreadable, coverFormat(context, parsed)))
             audio.writeBytes(MusicAudio.wavBytes(pcm))
-            say("music: the cover song decoded to WAV (${pcm.rate} Hz, ${pcm.channels} ch, ${"%.1f".format(java.util.Locale.ROOT, pcm.seconds)} s)")
+            say("the cover song decoded to WAV (${pcm.rate} Hz, ${pcm.channels} ch, ${"%.1f".format(java.util.Locale.ROOT, pcm.seconds)} s)")
         }
         onProgress(Ops.Progress(0, 0, 0L, phase = "reading the cover's melody"))
         val arch = runCatching { DeviceProbe.caps().let { if (it.known) it.arch else 0 } }.getOrDefault(0)
         val t0 = System.currentTimeMillis()
+        val device = deviceOverride ?: deviceFor(arch)
+        say(RunFacts.add(RunFacts.Part(
+            model = MusicModel.COVER_LABEL, where = MusicLog.where(device), params = listOf("writing down the cover's melody"), engine = MusicEngine.BUILD,
+        )))
         try {
             runEngine(
-                context, MusicEngine.TRANSCRIBE, audio, deviceOverride ?: deviceFor(arch), dir, abc, say, onProgress,
+                context, MusicEngine.TRANSCRIBE, audio, device, dir, abc, say, onProgress,
             )
         } finally {
             audio.delete()
         }
         val text = abc.readText()
-        say("music: the cover's score in ${(System.currentTimeMillis() - t0) / 1000.0} s (copy it into Score to edit it):")
+        RunFacts.keepPrivate(text)
+        say("the cover's score in ${(System.currentTimeMillis() - t0) / 1000.0} s (copy it into Score to edit it):")
         text.lines().forEach { say("  $it") }
         return text
     }
@@ -751,7 +784,6 @@ object MusicNode : NodeType {
             if (!f.isFile) throw IllegalStateException("LoRA \"$name\" is not in ${src.name}. Import it first")
             android.system.Os.symlink(f.absolutePath, File(out, name).absolutePath)
         }
-        say("  LoRAs: " + r.loras.joinToString { (n, s) -> "${File(n).nameWithoutExtension} $s" })
         return out
     }
 
@@ -769,8 +801,8 @@ object MusicNode : NodeType {
         onProgress: (Ops.Progress) -> Unit,
     ): Value.Video = withContext(Dispatchers.IO) {
         val engineMs = System.currentTimeMillis() - t0
-        say("music: the song in ${engineMs / 1000.0} s")
-        keepWavTo?.let { runCatching { wav.copyTo(it, overwrite = true); say("music: engine WAV kept at ${it.absolutePath}") } }
+        say("the song in ${engineMs / 1000.0} s")
+        keepWavTo?.let { runCatching { wav.copyTo(it, overwrite = true); say("engine WAV kept at ${it.absolutePath}") } }
         val pcm = (if (r.mp3) MusicAudio.decode(wav) else MusicAudio.readWav(wav.readBytes()))
             ?: throw IllegalStateException("the music engine wrote no readable sound")
         // ⭐ The MP3 goes to the phone's Music folder as it is, beside the clip in Results (Saved #8754).
@@ -799,9 +831,9 @@ object MusicNode : NodeType {
             tmp.delete()
             throw IllegalStateException("the song could not be put into the clip")
         }
-        say("music: cover $n frames in ${(ta - tc) / 1000.0} s, sound in ${(System.currentTimeMillis() - ta) / 1000.0} s")
+        say("cover $n frames in ${(ta - tc) / 1000.0} s, sound in ${(System.currentTimeMillis() - ta) / 1000.0} s")
         if (!tmp.renameTo(out)) { tmp.copyTo(out, overwrite = true); tmp.delete() }
-        say("music: ${"%.1f".format(total)} s, clip ${out.length() / 1024} KB in ${(System.currentTimeMillis() - t0) / 1000.0} s")
+        say("${"%.1f".format(total)} s, clip ${out.length() / 1024} KB in ${(System.currentTimeMillis() - t0) / 1000.0} s")
         Value.Video(out.absolutePath, n, SIDE, SIDE, images.put(poster))
     }
 
@@ -871,7 +903,7 @@ object MusicNode : NodeType {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         if (mi.availMem < need && BackendProcess.launchedKey != null) {
-            say("music: ${mi.availMem shr 20} MB free, unloading the picture model first")
+            say("${mi.availMem shr 20} MB free, unloading the picture model first")
             BackendProcess.stop()
         }
     }

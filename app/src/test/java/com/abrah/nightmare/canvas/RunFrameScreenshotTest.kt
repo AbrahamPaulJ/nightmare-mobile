@@ -27,10 +27,9 @@ class RunFrameScreenshotTest {
                 RunFrame(
                     RunLogState(
                         lines = listOf(
-                            RunLine("prompt", "0.0s"),
-                            RunLine("backend", "starting the backend for Juggernaut XL Swap…"),
-                            RunLine("backend", "serving after ~6s"),
-                            RunLine("n2", "reading the prompt 0.4s"),
+                            RunLine("prompt", "ran 2ms"),
+                            // ⭐ The line every model opens with ([com.abrah.nightmare.RunFacts]), at its longest: it wraps, never cuts.
+                            RunLine("n2", "Krea 2 Turbo · NPU INT8 · 1024x1360 · 8 steps · cfg 1 · euler · seed 1312268168 · LoRA detail 0.8"),
                             RunLine("n2", "rendering"),
                         ),
                         now = "Text to image",
@@ -38,6 +37,28 @@ class RunFrameScreenshotTest {
                         startedAtMs = 1L,
                     ),
                     aspect = 3f / 4f,
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    fullLogOnTap = false,
+                )
+            }
+        }
+    }
+
+    /** ⭐ A song mid-run (walkthrough 1.6.424, item 10): Flash's lines are ACE-Step's, with none of its engine's. */
+    @Test
+    fun midSong() = captureRoboImage(filePath = goldenPath(this, "run-frame-song")) {
+        NightmareTheme(darkTheme = true) {
+            Surface {
+                RunFrame(
+                    RunLogState(
+                        lines = listOf(
+                            RunLine("music", "ACE-Music V1 Flash · NPU · 30 s · 15 steps · seed 42 · reads the text on the CPU"),
+                            RunLine("music", "read the description in 6.7 s"),
+                            RunLine("music", "wrote the melody in 35.6 s"),
+                        ),
+                        now = "Music", step = 9 to 15, phase = "composing", startedAtMs = 1L,
+                    ),
+                    aspect = 1f,
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     fullLogOnTap = false,
                 )

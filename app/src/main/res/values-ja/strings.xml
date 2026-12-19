@@ -1576,6 +1576,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
 <string name="run_end_done">%1$s で実行が完了しました</string>
 <string name="run_end_failed">%1$s の後に実行が失敗しました</string>
 <string name="run_moss_layout">そのレイアウトで生成中</string>
+    <string name="run_decoded_twice">画像がノイズになったため、もう一度デコードしました</string>
 <string name="run_auto_retry">このスマホに合わせて設定を調整しました。もう一度実行します</string>
 <string name="run_layout_outside">レイアウトのボックスが画像の外にあります。画像の上に移動してください</string>
 <string name="layout_tab">レイアウト</string>

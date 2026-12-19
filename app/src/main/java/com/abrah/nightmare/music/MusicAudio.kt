@@ -311,6 +311,8 @@ object MusicAudio {
         /** The planner LM: 1 writes the song's plan (tempo, key, a fuller caption), 2 its audio codes. */
         data class Planning(val phase: Int) : Stage
         data object Encoding : Stage
+        /** ⭐ YuE2 writing its score. ⚠ No count: its `n/m` is against a budget it nearly always stops short of. */
+        data object Scoring : Stage
         /** ⭐ Flash's LM writing the music itself, 25 tokens a second of song (flash-ci patch 008). */
         data class Melody(val token: Int, val total: Int) : Stage
         data class Composing(val step: Int, val total: Int) : Stage
@@ -320,6 +322,9 @@ object MusicAudio {
 
     private val STEP = Regex("""^\[DiT] Step (\d+)/(\d+)""")
     private val FLASH_PROGRESS = Regex("""^\[ace_music\.progress] (music|dit) (\d+)/(\d+)""")
+    /** ⭐ yue2.cpp's `nar.h` and `generate.h`: the sound's steps, and the song's tokens against its length. */
+    private val YUE_STEP = Regex("""^\[NAR] Step (\d+)/(\d+)""")
+    private val YUE_TOKENS = Regex("""^\[AR] Semantic (\d+)/(\d+)""")
     private val TILES = Regex("""^\[VAE] Tiled decode: (\d+) tiles""")
 
     /** ⚠ Pure: the [Stage] a log line starts, or null for every other line. */
@@ -330,13 +335,20 @@ object MusicAudio {
             val (what, n, of) = it.destructured
             return if (what == "dit") Stage.Composing(n.toInt(), of.toInt()) else Stage.Melody(n.toInt(), of.toInt())
         }
+        YUE_STEP.find(t)?.let { return Stage.Composing(it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
+        YUE_TOKENS.find(t)?.let { return Stage.Melody(it.groupValues[1].toInt(), it.groupValues[2].toInt()) }
         TILES.find(t)?.let { return Stage.Decoding(it.groupValues[1].toInt()) }
         return when {
             t.startsWith("[LM-Phase1]") -> Stage.Planning(1)
             t.startsWith("[LM-Phase2]") -> Stage.Planning(2)
             t.startsWith("[Load] TextEncoder") || t.startsWith("[ace_music.memory] text towers loaded") -> Stage.Encoding
-            t.startsWith("[ace_music.placement] decoder") -> Stage.Decoding(1)
-            t.startsWith("[WAV]") || t.startsWith("[MP3]") -> Stage.Writing
+            // ⚠ With its bracket: at launch Flash prints "decoder -> HTP0 …" and "decoder tile 128 frames …", which are no stage (the
+            // run said "rendering the sound" for its first seconds, 1.6.424).
+            t.startsWith("[ace_music.placement] decoder (") -> Stage.Decoding(1)
+            t.startsWith("[AR] Score ") -> Stage.Scoring
+            t.startsWith("[AR] Semantic prefill") -> Stage.Melody(0, 0)
+            // ⚠ Not "[WAV] Read buffer": a cover's transcription opens with it, and said "writing the song".
+            t.startsWith("[WAV] Wrote") || t.startsWith("[MP3] Encoding") || t.startsWith("[MP3] Wrote") -> Stage.Writing
             else -> null
         }
     }

@@ -620,9 +620,6 @@ object WanVideoNode : NodeType {
         // ⭐ On the 14B each path carries its expert ([expertOf]); the cache key below includes it.
         val loras = (picked.filter { (f, _) -> tagged.none { it.first == f } } + tagged)
             .map { (f, s) -> if (node.type == WanA14Node.name) expertOf(File(f).name).prefix + f to s else f to s }
-        if (loras.isNotEmpty()) {
-            ctx.say("  LoRAs: " + loras.joinToString { (f, s) -> "${File(f).nameWithoutExtension} $s" })
-        }
         // ⭐ Integer tensors made float and F32 matrices BF16, once, in place ([LoraClean]): the image nodes' rule, and
         // an F32 LoRA ran H3 7x slower than the same LoRA in BF16.
         (picked + tagged).map { File(it.first) }.distinct().forEach { f ->
@@ -804,12 +801,18 @@ object WanVideoNode : NodeType {
         val clipFrames = plan?.frames ?: frames
         if (partCount > 1) ctx.say("$partCount parts of $clipFrames frames, each starting on the last frame of the one before" +
             if (keepColours) ", colours held to the first frame" else "")
-        ctx.say("seed $used, ${w}x$h, $clipFrames frames" + when {
-            motion != null -> ", your picture moving like the driving video"
-            startPng != null -> ", animating your picture"
-            sound -> ", with sound"
-            else -> ""
-        })
+        // ⭐ The same first line as every other model's ([com.abrah.nightmare.RunFacts]).
+        val launch = com.abrah.nightmare.BackendProcess.launched?.takeIf { it.modelId == spec.id }
+        ctx.say(com.abrah.nightmare.RunFacts.add(com.abrah.nightmare.RunFacts.Part(
+            model = spec.label, where = launch?.where,
+            params = listOfNotNull(
+                "${w}x$h", "$clipFrames frames", "${if (motion != null) WanFun.SIGMAS.size - 1 else prof.steps} steps", "seed $used",
+                com.abrah.nightmare.RunFacts.loras(loras),
+                "with sound".takeIf { sound },
+                if (motion != null) "your picture moving like the driving video" else "animating your picture".takeIf { startPng != null },
+            ),
+            modelId = spec.id, engine = launch?.engine, memory = launch?.memory.orEmpty(), backend = true, dit = true,
+        )))
         Log.i(TAG, "wan: seed $used ${w}x$h x$clipFrames i2v=${startPng != null} motion=${motion != null}")
 
         // ⭐⭐ 8 Gen 3: every clip from a FRESH backend (the user's call, 2026-10-15). Real SM8650s turn
@@ -1002,20 +1005,17 @@ object WanVideoNode : NodeType {
             // ⭐ The encoder's lines go to the run log too: GitHub #26 sat at "Encoding" with nothing
             // saying how far it got.
             val (poster, last) = encodeClip(raw, out, VideoWriter.cancelledWith(coroutineContext[kotlinx.coroutines.Job]), smooth = session) {
-                Log.i(TAG, it)
-                ctx.say(it.trim())
+                com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say)(it)
             }
             // ⭐ Keep audio: the driving video's sound over exactly the span the clip shows ([AudioMux]).
             if (motion?.keepAudio == true) AudioMux.mux(android, out, motion.uri, motion.startMs * 1000L) {
-                Log.i(TAG, it)
-                ctx.say(it.trim())
+                com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say)(it)
             }
             // ⭐ MiniMax H3's own soundtrack (backend 050's `<out>.pcm`), encoded to AAC beside the frames ([AudioMux.muxPcm]).
             // ⚠ Smooth motion doubles the frames at double the rate: the same length, so the sound stays in sync.
             clip.audioPath?.let { File(it) }?.let { pcm ->
                 AudioMux.muxPcm(out, pcm) {
-                    Log.i(TAG, it)
-                    ctx.say(it.trim())
+                    com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say)(it)
                 }
                 pcm.delete()
             }
@@ -1031,7 +1031,7 @@ object WanVideoNode : NodeType {
                 val film = File(dir, "film_" + sha1(prevFilm.name + "\u0000" + out.name) + ".mp4")
                 filmFrames = if (film.isFile) FilmJoin.frames(film) else {
                     val j = FilmJoin.join(
-                        prevFilm, out, film, outFps, { Log.i(TAG, it); ctx.say(it.trim()) },
+                        prevFilm, out, film, outFps, com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say),
                         VideoWriter.cancelledWith(coroutineContext[kotlinx.coroutines.Job]),
                     )
                     ctx.say("  joined onto the film so far: ${j.frames} frames (${"%.1f".format(j.frames.toDouble() / outFps)} s)" +

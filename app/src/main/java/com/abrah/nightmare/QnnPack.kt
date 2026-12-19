@@ -31,6 +31,9 @@ object QnnPack {
      */
     val ARCHES = setOf(85)
 
+    /** ⭐ The runtime's version, as the logs name it. */
+    const val SDK = "QNN (QAIRT 2.51)"
+
     const val LABEL = "The NPU runtime for this phone (QAIRT 2.51)"
 
     private const val BASE = "https://huggingface.co/AbrahamPJ/nightmare-qnn-251/resolve/main/"

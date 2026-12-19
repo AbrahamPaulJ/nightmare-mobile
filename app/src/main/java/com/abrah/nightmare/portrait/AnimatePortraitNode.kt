@@ -106,6 +106,9 @@ object AnimatePortraitNode : NodeType {
                 // ⚠ The previous frame, recycled once the encoder has drawn it (the next ask): over
                 // 250 frames none was, and a long clip piled native bitmaps up beside LivePortrait.
                 var prev: Bitmap? = null
+                ctx.say(com.abrah.nightmare.RunFacts.add(com.abrah.nightmare.RunFacts.Part(
+                    model = "LivePortrait", params = listOf("${w}x$h", "$count frames"),
+                )))
                 val t0 = System.nanoTime()
                 VideoWriter.encode(
                     count, w, h, FPS, out,

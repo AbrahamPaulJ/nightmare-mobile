@@ -1587,6 +1587,7 @@
     <string name="run_end_done">Run finished in %1$s</string>
     <string name="run_end_failed">Run failed after %1$s</string>
     <string name="run_moss_layout">rendering with its layout</string>
+    <string name="run_decoded_twice">the picture came out as static, so it was decoded once more</string>
     <string name="run_auto_retry">the app adjusted itself to this phone. Running once more</string>
     <string name="run_layout_outside">the layout boxes are outside the picture. Move them onto it</string>
     <string name="layout_tab">Layout</string>

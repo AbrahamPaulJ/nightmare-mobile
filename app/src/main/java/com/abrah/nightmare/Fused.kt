@@ -1401,6 +1401,8 @@ class SdSampler(
             return detail(ctx, node, inputs, kept)
         }
         val v = render(ctx, node, inputs)
+        // ⭐ GitHub #202: the engine's second decode was in the backend's log only, so a render a few seconds longer said nothing.
+        if (family.dit && RunFacts.decodedTwice()) ctx.say(ctx.text(R.string.run_decoded_twice, "the picture came out as static, so it was decoded once more"))
         if (v !is Value.Image) return v
         val big = enlarge(ctx, node, v)
         if (baseKey != null) remember(baseKey, big)
@@ -1621,6 +1623,8 @@ class SdSampler(
         } catch (e: IllegalArgumentException) {
             throw IllegalArgumentException("node \"${node.id}\": ${e.message}")
         }
+        RunFacts.keepPrivate(laid)
+        sayModel(ctx, p, w, h, wiredPicture = inputs["image"] != null)
         if (laid != null) ctx.say(ctx.text(R.string.run_moss_layout, "rendering with its layout"))
         val prompt = if (laid != null) Value.Prompt(laid, neg.text) else plain
         // ⭐⭐ A DiT model renders whole, so it leaves here — EXCEPT an inpaint
@@ -2478,6 +2482,29 @@ class SdSampler(
         }
     }
 
+    /**
+     * ⭐ The run log's first line for a picture model ([RunFacts]): its name, where it runs, and what it was asked for. Every
+     * family the same, so the live log answers "which mode is this" before the wait, not after it.
+     * ⚠ The size is the one the engine gets ([ModelCatalog.ditSnap], a [ModelSpec.fixedSizes] model's own), not the one typed.
+     */
+    private fun sayModel(ctx: NodeCtx, p: Map<String, String>, w: Int, h: Int, wiredPicture: Boolean) {
+        val id = p["model"].orEmpty()
+        val spec = ModelCatalog.byId(id)
+        val launch = BackendProcess.launched?.takeIf { it.modelId == id }
+        val size = if (!family.dit) Res(w, h) else spec?.takeIf { it.fixedSizes }?.let { ModelCatalog.keptSize(it, w, h) }
+            ?: Res(ModelCatalog.ditSnap(w, ModelCatalog.ditMax(family)), ModelCatalog.ditSnap(h, ModelCatalog.ditMax(family)))
+        ctx.say(RunFacts.add(RunFacts.Part(
+            model = spec?.label ?: id.ifBlank { family.label },
+            where = launch?.where,
+            params = RunFacts.picture(
+                size.width, size.height, p["steps"], p["cfg"], p["scheduler"], p["seed"],
+                denoise = p["denoise"].takeIf { wiredPicture }, loras = p[LORAS],
+            ),
+            modelId = id.takeIf { spec != null },
+            engine = launch?.engine, memory = launch?.memory.orEmpty(), backend = true, dit = family.dit,
+        )))
+    }
+
     private suspend fun runDit(
         ctx: NodeCtx,
         node: Node,
@@ -2594,7 +2621,9 @@ class SdSampler(
         // not have (see [inputs] above) and the reader is invited to wonder
         // what happened to it.
         if (png != null || referencePng != null) {
-            ctx.say(
+            val pictures = listOfNotNull(png?.let { "photo ${dims(it)}" }, referencePng?.let { "reference ${dims(it)}" })
+            ctx.say("pictures sent: ${pictures.joinToString(", ")}, for a ${w}x$h canvas")
+            RunFacts.engineLine(
                 "[ref] canvas=${w}x$h image=${dims(png)} reference=${dims(referencePng)} " +
                     if (H3ImageEdit.isFor(family) && !h3Edit) "(MiniMax H3 Image starts from the photo and reads no reference)"
                     else if (h3Edit) "(MiniMax H3 Image reads each at its own size, short edge 1024 to 2048)"
@@ -2803,7 +2832,7 @@ class SdSampler(
         val bmp = ctx.images.get(img.id) ?: return img
         val r = CropGeometry.photoPixels(f, bmp.width, bmp.height) ?: return img
         val out = android.graphics.Bitmap.createBitmap(bmp, r[0], r[1], r[2], r[3])
-        ctx.say("[zoom] kept the photo's ${out.width}x${out.height} of the ${bmp.width}x${bmp.height} render")
+        ctx.say("kept the photo's ${out.width}x${out.height} of the ${bmp.width}x${bmp.height} render")
         return Value.Image(ctx.images.put(out), out.width, out.height)
     }
 

@@ -2920,6 +2920,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         onValue: (String, Value) -> Unit = { _, _ -> },
         onPreview: (String, ByteArray) -> Unit = { _, _ -> },
     ): GraphRun {
+        // ⭐ What this run uses, for both logs: Run, a sweep's each run and the headless op all pass here.
+        RunFacts.begin(workflow.graph)
         // ⭐⭐ An empty ControlNet / IP-Adapter / image-to-image picture is a
         // warning, not a failed run ([skipEmptyPictures], the user's call, 2026-10-08).
         val (runnable, skipped) = skipEmptyPictures(workflow.graph)

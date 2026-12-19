@@ -279,6 +279,9 @@ object DitEngine {
     /** ⭐ …and of the GPU's two, the ARMv8.2 build on cores without i8mm. Every phone with an NPU engine has them. */
     private val v82: Boolean get() = gpu && !CpuFeatures.hasI8mm
 
+    /** ⭐ The pinned engine's name, as its release is tagged ("dit-engine-abi111-fuse173"): the full log's engine line. */
+    val pin: String get() = URL.substringAfterLast('/').removeSuffix(".zip")
+
     val URL: String get() = if (v82) GPU_V82_URL else if (gpu) GPU_URL else NPU_URL
 
     /**

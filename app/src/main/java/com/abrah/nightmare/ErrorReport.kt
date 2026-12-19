@@ -69,7 +69,17 @@ object ErrorReport {
          * said nothing about which files the DSP was handed (`docs/DEVICES.md` §4b).
          */
         val qnnRuntime: List<Pair<String, Long>> = emptyList(),
-    )
+        /** ⭐ Which build: GitHub or Play ([storeName]), beside the version. */
+        val store: String = "",
+        /** ⭐ What the last run used, model by model ([RunFacts]). */
+        val run: RunFacts.Snapshot = RunFacts.Snapshot(),
+    ) {
+        /** ⚠ The last run used only engines that are not the backend (a song): the backend's log is another run's. */
+        val backendUnused: Boolean get() = run.parts.isNotEmpty() && run.parts.none { it.backend }
+    }
+
+    /** ⭐ The build's name in every log's header. ⚠ `PLAY` is the Play flavour's own field; every other build is GitHub's. */
+    fun storeName(play: Boolean = BuildConfig.PLAY): String = if (play) "Google Play build" else "GitHub build"
 
     /**
      * ⭐⭐ Strip the prompt out of one log line.
@@ -173,11 +183,18 @@ object ErrorReport {
             appendLine()
             appendLine("error: ${redact(f.message, prompts)}")
             appendLine()
-            appendLine("app: ${f.version}")
+            appendLine("app: ${f.version}" + if (f.store.isBlank()) "" else " · ${f.store}")
             appendLine("phone: ${f.device} · Android ${f.android}")
             appendLine("chip: ${f.chip}")
             appendLine("RAM: ${gb(f.ramTotal)} total, ${gb(f.ramAvailable)} available now")
             appendLine("storage free: ${gb(f.storageFree)}")
+            if (f.run.parts.isNotEmpty()) {
+                appendLine()
+                appendLine("last run:")
+                f.run.parts.forEach { p -> p.full.forEach { appendLine("  " + redact(it, prompts)) } }
+                if (f.run.parts.any { it.dit }) appendLine("  decode check: ${f.run.decodeCheck ?: "nothing to redo"}")
+                appendLine()
+            }
             appendLine("model: ${f.model ?: "none"}")
             f.modelFiles.forEach { (name, bytes) -> appendLine("  $name  ${mb(bytes)}") }
             if (f.qnnRuntime.isNotEmpty()) {
@@ -187,6 +204,7 @@ object ErrorReport {
             appendLine()
             append("backend: ").appendLine(
                 when {
+                    f.backendUnused -> "not used by this run"
                     f.backendRunning -> "running"
                     f.backendExit == null -> "not started"
                     else -> {
@@ -203,7 +221,12 @@ object ErrorReport {
                 appendLine("last recorded exception (${time.format(Date(it.atMs))}):")
                 appendLine(redact(it.trace, prompts).trimEnd())
             }
-            if (f.backendTail.isNotEmpty()) {
+            if (f.run.engineLog.isNotEmpty()) {
+                appendLine()
+                appendLine("engine log (oldest first, ${f.run.engineLog.size} lines):")
+                f.run.engineLog.forEach { appendLine(redact(it, prompts)) }
+            }
+            if (f.backendTail.isNotEmpty() && !f.backendUnused) {
                 val kept = f.backendTail.filterNot(::routine)
                 appendLine()
                 appendLine(
@@ -241,7 +264,10 @@ object ErrorReport {
         val caps = DeviceProbe.caps()
         // ⚠⚠ The model the backend last ran, not the app-wide selection: each node runs its own, and
         // two reports of a Klein and a Qwen failure both named Krea 2, the selection (GitHub #35).
-        val modelId = BackendProcess.lastModelId ?: runCatching { SelectedModel.id }.getOrNull()
+        val run = RunFacts.snapshot()
+        // ⭐ …and a song's report names the music model, not the picture model the backend ran before it.
+        val other = run.parts.lastOrNull()?.takeIf { run.parts.none { p -> p.backend } }
+        val modelId = if (other != null) null else BackendProcess.lastModelId ?: runCatching { SelectedModel.id }.getOrNull()
         val spec = modelId?.let { ModelCatalog.byId(it) }
         val files = spec?.let { s ->
             runCatching {
@@ -276,7 +302,7 @@ object ErrorReport {
             ramTotal = DeviceProbe.totalRamBytes(),
             ramAvailable = availableRamBytes(),
             storageFree = runCatching { ModelStorage.root(context).usableSpace }.getOrDefault(0L),
-            model = spec?.let { "${it.label} [${it.id}] · ${it.family} · ${it.backendType}" } ?: modelId,
+            model = spec?.let { "${it.label} [${it.id}] · ${it.family} · ${it.backendType}" } ?: other?.model ?: modelId,
             modelFiles = files,
             backendRunning = BackendProcess.isRunning,
             backendExit = BackendProcess.lastExit,
@@ -288,6 +314,8 @@ object ErrorReport {
                 BackendProcess.runtimeDir(context).listFiles().orEmpty().filter { it.isFile }
                     .sortedBy { it.name }.map { it.name to it.length() }
             }.getOrDefault(emptyList()),
+            store = storeName(),
+            run = run,
         )
         return render(facts, prompts)
     }

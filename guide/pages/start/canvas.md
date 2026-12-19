@@ -141,11 +141,14 @@ is done the picture takes the frame's place, and the full log is in the panel ab
 Advanced view the **run log** above the button shows, as it runs:
 
 - the node running now and its progress as a percentage;
+- one line for each model as it starts: its name, what runs it (NPU, NPU INT8, GPU or CPU), the size or length,
+  the steps and the seed;
 - each finished node and how long it took;
 - the total time once it is done.
 
 The ✕ hides the log (it does not stop the run). The copy button copies the whole log. Paste it
-into a bug report. To **stop** a render, tap **Cancel** on the Run button. After a minute it asks first, so a stray tap cannot throw the work away; nodes that already finished keep their results.
+into a bug report. The share button opens the **full log**: the app build, the phone, what each model ran on, and the
+engine's own lines, with your prompts, lyrics and scores removed. To **stop** a render, tap **Cancel** on the Run button. After a minute it asks first, so a stray tap cannot throw the work away; nodes that already finished keep their results.
 
 The small arrow at the top of the run bar **folds** it to one row: **+ Node**, Run, the run's
 time and the padlocks, for more canvas. Tap it again to unfold. A failed run unfolds it by

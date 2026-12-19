@@ -248,7 +248,7 @@ object CrashReport {
         val version = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
         }.getOrNull()
-        return "Nightmare $version, ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} " +
+        return "Nightmare $version (${ErrorReport.storeName()}), ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} " +
             "(${android.os.Build.SOC_MODEL}), Android ${android.os.Build.VERSION.RELEASE}; " +
             "RAM ${mi.availMem shr 20} of ${mi.totalMem shr 20} MB free at the start; " +
             "low RAM: SDXL ${if (lr.sdxl) "on" else "off"}, Anima ${if (lr.anima) "on" else "off"}"

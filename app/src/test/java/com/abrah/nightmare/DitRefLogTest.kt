@@ -72,7 +72,7 @@ class DitRefLogTest {
         )
     }
 
-    private fun refLines() = said.filter { it.startsWith("[ref]") }
+    private fun refLines() = said.filter { it.startsWith("pictures sent:") }
 
     @Test
     fun aZImageTextToImageSaysNothingAboutAReference() = runBlocking {
@@ -159,11 +159,10 @@ class DitRefLogTest {
         // ⚠ The SIZES are not asserted here — a DiT node renders at its own
         // canvas, not at the node's width/height params, and pinning a number
         // would make this a test of that rule instead of a test of the line.
-        assertTrue(line!!, Regex("""image=\d+x\d+""").containsMatchIn(line))
-        // ⚠ `reference=none` is INFORMATION here and stays: FLUX.2 has the
-        // port, so "nothing was wired to it" is a fact about this run. It is
-        // only noise on a family that has no such port at all.
-        assertTrue(line, line.contains("reference=none"))
+        assertTrue(line!!, Regex("""photo \d+x\d+, for a \d+x\d+ canvas""").containsMatchIn(line))
+        // ⚠ `reference=none` is INFORMATION and stays, in the FULL log since 1.6.424: FLUX.2 has the port, so "nothing was
+        // wired to it" is a fact about this run.
+        assertTrue(RunFacts.snapshot().engineLog.any { it.startsWith("[ref] canvas=") && "reference=none" in it })
     }
 }
 

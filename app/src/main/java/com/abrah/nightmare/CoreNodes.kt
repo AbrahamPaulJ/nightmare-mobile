@@ -693,6 +693,11 @@ object UpscaleNode : NodeType {
             )
         // ⚠ RAW RGB, not a PNG: /upscale takes 3*w*h uncompressed bytes.
         val rgb = rgbBytes(src)
+        ctx.say(RunFacts.add(RunFacts.Part(
+            model = spec?.label ?: id,
+            params = listOf("${src.width}x${src.height} to ${src.width * scale}x${src.height * scale}"),
+            engine = if (path.endsWith(".bin")) QnnPack.SDK else DitEngine.pin, backend = true,
+        )))
         return when (val r = ctx.host.upscale(rgb, src.width, src.height, path)) {
             is Ops.Result.Ok -> {
                 val four = android_graphics_decode(r.value.jpeg)

@@ -1,0 +1,105 @@
+package com.abrah.nightmare
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** ⭐ The two logs' one source ([RunFacts]): a line in one format for every family, and no engine line in the live log. */
+class RunFactsTest {
+
+    @After fun clean() = RunFacts.begin(Graph(emptyList()))
+
+    private fun flow(vararg params: Pair<String, String>) = Graph(listOf(Node("n", "core.prompt", mapOf(*params))))
+
+    @Test
+    fun aPicturesLineNamesItsModeSizeStepsAndSeed() {
+        val p = RunFacts.picture(1024, 768, "8", "1.0", "euler", "42", denoise = null, loras = LoraSpec.format(listOf(LoraSpec.Entry("detail.safetensors", 0.8))))
+        assertEquals(
+            "Krea 2 · NPU INT8 · 1024x768 · 8 steps · cfg 1 · euler · seed 42 · LoRA detail 0.8",
+            RunFacts.Part("Krea 2", "NPU INT8", p).line,
+        )
+        assertEquals("no mode known, no gap", "m · 64x64", RunFacts.Part("m", null, RunFacts.picture(64, 64, "", null, null, "")).line)
+        assertTrue("denoise 0.65" in RunFacts.picture(64, 64, "20", "7", null, "1", denoise = "0.65"))
+        assertFalse("full denoise is no news", RunFacts.picture(64, 64, "20", "7", null, "1", denoise = "1.0").any { "denoise" in it })
+    }
+
+    @Test
+    fun aClipsLoraPathLosesItsFolderAndExpert() {
+        assertEquals("LoRA walk 0.8, style 1", RunFacts.loras(listOf("high:/sdcard/l/walk.safetensors" to 0.8, "/sdcard/l/style.safetensors" to 1.0)))
+        assertNull(RunFacts.loras(emptyList<Pair<String, Double>>()))
+    }
+
+    @Test
+    fun theModeIsNamedAsRunOnNamesIt() {
+        assertEquals("NPU INT8", RunFacts.modeName("NPU, INT8 HMX"))
+        assertEquals("GPU", RunFacts.modeName("GPU"))
+        assertEquals("NPU INT8", BackendProcess.launchedMode("NPU, INT8 HMX", mapOf(BackendProcess.W8A8_KEY to "1")))
+        assertEquals("Diagnose's control starts in 16-bit", "NPU", BackendProcess.launchedMode("NPU, INT8 HMX", emptyMap()))
+    }
+
+    @Test
+    fun theMemoryLineFollowsThePlan() {
+        val whole = DitMemoryPlan.Plan(null, null, allDisk = false, vaeTile = null, refCapPixels = null, keepDit = true)
+        assertEquals(listOf("loaded whole", "stays loaded between pictures"), RunFacts.ditMemory(whole))
+        val streamed = DitMemoryPlan.Plan("2.75", "2.75", allDisk = true, vaeTile = 64, refCapPixels = 524_288)
+        assertEquals(
+            listOf("streamed, 2.75 GiB at a time", "weights read from storage for each stage", "decoded in tiles", "references at 0.5 MP at most", "Spectrum on"),
+            RunFacts.ditMemory(streamed, spectrum = true),
+        )
+        assertTrue("low RAM" in RunFacts.qnnMemory(true).single())
+    }
+
+    @Test
+    fun aRunStartsClean() {
+        RunFacts.begin(flow("prompt" to "a cat"))
+        RunFacts.add(RunFacts.Part("A"))
+        RunFacts.engineLine("x")
+        RunFacts.backendLine("1ms [ WARN ] [dit] sd.cpp:2 - decode check: krea2 1024x1024: static in 60 cells, 0 in the second pass, second pass kept")
+        assertTrue(RunFacts.decodedTwice())
+        RunFacts.begin(flow())
+        assertEquals(RunFacts.Snapshot(), RunFacts.snapshot())
+        assertFalse(RunFacts.decodedTwice())
+        assertTrue(RunFacts.privateTexts().isEmpty())
+    }
+
+    /** ⚠ A picture that is meant to be static decodes the same twice: the full log keeps the line, the live one says nothing. */
+    @Test
+    fun twoPassesThatAgreeAreNotSaid() {
+        RunFacts.backendLine("decode check: krea2 64x64: looks like static in 60 cells, but both passes agree, first pass kept")
+        assertFalse(RunFacts.decodedTwice())
+        assertTrue(RunFacts.snapshot().decodeCheck!!.startsWith("krea2 64x64"))
+    }
+
+    @Test
+    fun theEngineLogDropsCountersAndWhatThePersonWrote() {
+        listOf(
+            "[ace_music.progress] music 25/750", "[DiT] Step 3/8 t=0.9", "[Registry] a.gguf -> LM", "  ",
+            "[Request] caption: An upbeat pop song", "caption: A polished synth-pop track", "lyrics=[Verse] la la",
+            "[ace_music.placement] lm -> HTP0 (Hexagon)",
+        ).forEach(RunFacts::engineLine)
+        assertEquals(
+            listOf("[Request] caption: [removed]", "caption: [removed]", "lyrics= [removed]", "[ace_music.placement] lm -> HTP0 (Hexagon)"),
+            RunFacts.snapshot().engineLog,
+        )
+    }
+
+    /** ⚠ Only prompts were removed from a report; lyrics, a score and a layout are the person's words too. */
+    @Test
+    fun lyricsScoresAndLayoutsArePrivate() {
+        val g = flow("prompt" to "p", "lyrics" to "l", "score" to "s", "layout" to "y", "steps" to "8", "part_prompts" to "q")
+        assertEquals(setOf("p", "l", "s", "y", "q"), RunFacts.privateTexts(g).toSet())
+    }
+
+    @Test
+    fun theFirstVideoPipelineKeepsItsStagesAndLosesItsNumbers() {
+        assertEquals("4/6 MMDiT 18 calls", RunFacts.videoLine("[4/6] MMDiT 18 calls"))
+        assertEquals("encoded 16/49", RunFacts.videoLine("      encoded 16/49"))
+        for (raw in listOf(
+            "      [t] rss after clip        812.0 MB", "      t5 ids[0..7] = 3,9", "      unit 2 done  rms 0.9981", "      encoder c2.qti.avc.encoder",
+            "      context 12288 floats", "      encoder_hidden_states [1,77,2048]  pooled [1,1280]", "",
+        )) assertNull(raw, RunFacts.videoLine(raw))
+    }
+}

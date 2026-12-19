@@ -57,6 +57,13 @@ import java.security.MessageDigest
  */
 object VideoSampleNode : NodeType {
 
+    /** ⭐ The first video model's line in the run log, the format every model has ([com.abrah.nightmare.RunFacts]). */
+    internal fun partLine(seed: Long, picture: Boolean): String = com.abrah.nightmare.RunFacts.add(com.abrah.nightmare.RunFacts.Part(
+        model = "Neodragon", where = "NPU",
+        params = listOfNotNull("seed $seed", "animating your picture".takeIf { picture }),
+        engine = com.abrah.nightmare.QnnPack.SDK,
+    ))
+
     /** ⚠ Reaches the NPU for ~25 s. Never run for a preview. */
     override val appSide = false
 
@@ -277,7 +284,7 @@ object VideoSampleNode : NodeType {
             // node directly (a plain `Executor.run`, a test), where a
             // reproducible-by-accident clip would be worse than a random one.
             val used = if (seed == 0L) System.currentTimeMillis() else seed
-            ctx.say("seed $used" + if (bitmap != null) ", animating your picture" else "")
+            ctx.say(partLine(used, picture = bitmap != null))
             Log.i(TAG, "video: seed $used, upscale=$upscale, i2v=${bitmap != null}")
 
             // ⭐⭐ **Progress across the WHOLE render, not per phase.**
@@ -294,13 +301,8 @@ object VideoSampleNode : NodeType {
             // costs (docs/NEODRAGON.md): the MMDiT is ~2/3 of the render.
             var base = 0
             var span = PHASE_WEIGHT.getValue("text encoders")
-            val r = Video(android, runner, { line ->
-                // ⚠ The pipeline's own lines, live in the run panel. They are
-                // indented and wordy by design — they were written to be read
-                // while waiting.
-                ctx.say(line.trim())
-                Log.i(TAG, line)
-            }, wantUpscale = upscale).generate(prompt, used, bitmap) { stage, i, n ->
+            // ⭐ Its stages go to the live log, its token ids, timings and RAM to the full one ([com.abrah.nightmare.RunFacts.videoLine]).
+            val r = Video(android, runner, com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say), wantUpscale = upscale).generate(prompt, used, bitmap) { stage, i, n ->
                 val key = PHASE_WEIGHT.keys.firstOrNull { stage.startsWith(it) }
                 if (key != null) {
                     base = PHASE_START.getValue(key)

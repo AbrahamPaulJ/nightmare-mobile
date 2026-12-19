@@ -10440,6 +10440,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         runLog = log.copy(now = logName(id), step = step to total, askedSteps = askedStepsOf(id), prepMs = prep)
     }
 
+    /** ⭐ A node's own line into the live log: Run and a sweep both. ⚠ Trimmed: the log sets its own indent. */
+    private fun noteLog(id: String, text: String) {
+        runLog = runLog.copy(
+            lines = runLog.lines + com.abrah.nightmare.canvas.RunLine(logName(id), text.trim()),
+            now = logName(id),
+        )
+    }
+
     fun clearRunLog() { runLog = com.abrah.nightmare.canvas.RunLogState() }
 
     /**
@@ -10634,6 +10642,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     logProgress(id, step, total)
                 },
                 onPhase = { _, ph -> if (runLog.phase != ph) runLog = runLog.copy(phase = ph) },
+                // ⚠ A sweep's runs showed no live line at all until 1.6.424: this was the plain Run's only.
+                onLog = ::noteLog,
                 // ⚠ Once per SWEEP per sentence: eight runs refusing the same
                 // upscale is one thing to know, not eight toasts in a queue.
                 onWarn = { _, text -> if (warned.add(text)) toast(text) },
@@ -10965,12 +10975,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ Appended, not trimmed here: the panel already renders only its
             // last MAX_LINES and scrolls, so a second cap in the state would
             // throw away history the panel is capable of showing.
-            onLog = { id, text ->
-                runLog = runLog.copy(
-                    lines = runLog.lines + com.abrah.nightmare.canvas.RunLine(logName(id), text),
-                    now = logName(id),
-                )
-            },
+            onLog = ::noteLog,
             // ⭐ [com.abrah.nightmare.NodeCtx.warn] — already in the panel via
             // onLog; the toast is for the person not looking at it.
             onWarn = { _, text -> toast(text) },
@@ -11188,9 +11193,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * canvas goes to the redactor, the user's call (2026-10-01).
      */
     fun errorReport(message: String): String {
-        val prompts = canvas.workflow.graph.nodes.flatMap { n ->
-            n.params.filterKeys { k -> k.contains("prompt", true) || k.contains("negative", true) }.values
-        }
+        // ⚠ The canvas's texts AND the run's: a prompt changed since the run is still in the engine's log.
+        val prompts = RunFacts.privateTexts(canvas.workflow.graph) + RunFacts.privateTexts()
         val runLines = runLog.lines.map { "run  ${it.id}  ${it.text}" }
         val appLines = synchronized(this) { log.take(80).asReversed().map { "${it.stamp}  ${it.text}" } }
         return ErrorReport.build(getApplication(), message, runLines + appLines, prompts) +
