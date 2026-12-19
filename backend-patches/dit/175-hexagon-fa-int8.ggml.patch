@@ -113,10 +113,10 @@ index 7fc59d1..3fd66d3 100644
  struct htp_fa_kernel_params {
 diff --git a/src/ggml-hexagon/htp/flash-attn-w8a8.c b/src/ggml-hexagon/htp/flash-attn-w8a8.c
 new file mode 100644
-index 0000000..4fa108a
+index 0000000..3d7b36e
 --- /dev/null
 +++ b/src/ggml-hexagon/htp/flash-attn-w8a8.c
-@@ -0,0 +1,760 @@
+@@ -0,0 +1,762 @@
 +// nightmare (dit/175): flash attention on the INT8 HMX.
 +//
 +// Why: Snapdragon 8s Gen 3 / 8s Gen 4 (Hexagon v73) compute fp16 HMX wrong, so attention ran on HVX there: 164 of the 171 s
@@ -587,8 +587,10 @@ index 0000000..4fa108a
 +                a += sh[i * 8 + c];
 +                b += sl[i * 8 + c];
 +            }
-+            top_hi            = a > top_hi ? a : top_hi;
-+            top_lo            = b > top_lo ? b : top_lo;
++            if (r + i < n) {  // not the padding after the last query
++                top_hi = a > top_hi ? a : top_hi;
++                top_lo = b > top_lo ? b : top_lo;
++            }
 +            m->inv_sum[r + i] = 1.0f / ((float) a * 256.0f + (float) b + 1e-9f);
 +        }
 +    }
