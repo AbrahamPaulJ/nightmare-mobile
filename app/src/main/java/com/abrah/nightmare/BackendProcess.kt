@@ -558,6 +558,9 @@ object BackendProcess {
      * takes a fallback that faults the DSP inside `glu_swiglu_f32_per_thread` (`dspqueue_read failed
      * 0x2e`). On the CPU: Klein 9B 1024² renders the v75 picture (54.9 dB), 166 s against 149 s. v69 has the
      * same 16-bit descriptors (`dma-queue.h`'s `< 75`), so it takes the v73 filter.
+     * ⭐ `SITU` (MOSS-Image, engine `dit/118`, in 1.6.411) shares that loop and faults the same way: every MOSS import on
+     * a v73 chip stopped the NPU in its first block (a tester's 8s Gen 4, Saved #9376; the S25 forced to v73). Filtered, the
+     * engine builds the separate steps it ran before. A new op in `act-ops.c`'s GLU loop must be listed here too.
      */
     /**
      * The arches the DiT engine carries a skel for (`assets/ditlibs`). ⭐ v69 (8 Gen 1) is ours, engine `dit/034`:
@@ -723,7 +726,7 @@ object BackendProcess {
         spec?.family == Family.QWEN21 && caps.known && caps.arch in 73 until 75
 
     internal fun lowArchOpFilter(arch: Int): String =
-        if (arch < 75) "CONV_2D_UPSCALE|CONCAT|SWIGLU" else "CONV_2D_UPSCALE|CONCAT"
+        if (arch < 75) "CONV_2D_UPSCALE|CONCAT|SWIGLU|SITU" else "CONV_2D_UPSCALE|CONCAT"
 
     /** ⚠ Moved to [DitMemoryPlan.kreaBudget] (the reasons live there); this phone's GPU route bound in ([gpuWhole]). */
     internal fun kreaBudget(spec: ModelSpec?, ramBytes: Long, availBytes: Long): String? =
@@ -1297,7 +1300,7 @@ object BackendProcess {
                         // ⭐ And `CONCAT`: Qwen 2.1's Wan VAE crashed the v75 skel inside `op_concat`
                         // (`dspqueue_read failed 0x2e`, the vivo report); on the S25 forced to v75 it
                         // reproduced, and with CONCAT on the CPU it renders the v79 picture (mean 0.64/255).
-                        // ⭐ And `SWIGLU` on v73: [lowArchOpFilter].
+                        // ⭐ And `SWIGLU` and `SITU` on v73: [lowArchOpFilter].
                         val ops = listOfNotNull(
                             lowArchOpFilter(DeviceProbe.caps().arch).takeIf { belowV79 },
                             // ⭐ A Diagnose leg's op group goes to the CPU on top of the chip's own filter.

@@ -68,7 +68,7 @@ object BlankDiagnosis {
         cpu("cpu_rope", "rope", "ROPE|QKNORM_ROPE"),
         cpu(
             "cpu_activation", "activations",
-            "SILU|GELU|GELU_QUICK|SIGMOID|TANH|EXP|NEG|SOFTPLUS|RELU|SWIGLU|SWIGLU_OAI|SWIGLU_CLAMP|GEGLU",
+            "SILU|GELU|GELU_QUICK|SIGMOID|TANH|EXP|NEG|SOFTPLUS|RELU|SWIGLU|SWIGLU_OAI|SWIGLU_CLAMP|GEGLU|SITU",
         ),
         cpu("cpu_elementwise", "adds and multiplies", "ADD|MUL|SUB|DIV|SCALE|MODULATE|ADD_ID|CLAMP|SQR|SQRT|SUM_ROWS"),
         // ⚠ REPEAT only: CPY, CONT, GET_ROWS and SET_ROWS off the NPU abort on a pre-allocated HTP weight

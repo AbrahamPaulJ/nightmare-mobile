@@ -383,9 +383,9 @@ class ModelCatalogTest {
         // ⭐ A real 8 Gen 2 maps ~2.5 GB per session: each budget 0.75 GiB smaller (an SM8550 failed at 2.5).
         assertEquals("1.5", BackendProcess.lowArchDitBudget(klein9, 73))
         assertEquals("2.0", BackendProcess.lowArchDitBudget(ModelCatalog.byId("z_image_turbo"), 73))
-        // ⭐ SWIGLU stays on the CPU at v73 only: its 16-bit DMA strides fault on Klein's fused rows.
+        // ⭐ SWIGLU (Klein) and SITU (MOSS) are kept off the NPU at v73 only: the 16-bit DMA strides of their shared loop fault.
         assertEquals("CONV_2D_UPSCALE|CONCAT", BackendProcess.lowArchOpFilter(75))
-        assertEquals("CONV_2D_UPSCALE|CONCAT|SWIGLU", BackendProcess.lowArchOpFilter(73))
+        assertEquals("CONV_2D_UPSCALE|CONCAT|SWIGLU|SITU", BackendProcess.lowArchOpFilter(73))
     }
 
     /** ⭐ MOSS-Image's own encoder (24 Q5_K `ssm_out` blocks, measured) passes the NPU-type check; another size does not. */
