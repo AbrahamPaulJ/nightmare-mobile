@@ -1,0 +1,18 @@
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -314,6 +314,7 @@
+ static int vtcm_alloc(struct htp_context * ctx) {
+     unsigned int vtcm_size = 8 * 1024 * 1024;  // 8MB default
+     HAP_compute_res_query_VTCM(0, &vtcm_size, NULL, NULL, NULL);
++    if (vtcm_size > 2u << 20) { vtcm_size = 2u << 20; }  // tests only, never in a release: a chip with 2 MB
+ 
+     compute_res_attr_t attr;
+     HAP_compute_res_attr_init(&attr);
+@@ -717,6 +718,7 @@
+ 
+     uint32_t vtcm_sz = 8 * 1024 * 1024; // 8MB default fallback
+     HAP_compute_res_query_VTCM(0, (unsigned int *)&vtcm_sz, NULL, NULL, NULL);
++    if (vtcm_sz > 2u << 20) { vtcm_sz = 2u << 20; }  // tests only, never in a release: a chip with 2 MB
+     *vtcm_size = vtcm_sz;
+ 
+     return AEE_SUCCESS;
