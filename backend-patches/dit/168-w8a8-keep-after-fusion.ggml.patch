@@ -1,0 +1,43 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 640ecb6..47d6de4 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -2272,7 +2272,7 @@ static void ggml_hexagon_keep_weights(const htp_opnode & node, htp_op_desc & o)
+     const auto * kp     = (const struct htp_mm_kernel_params *) o.kernel_params;
+     const auto   inputs = node.get_inputs();
+     const bool   ex     = o.opcode == HTP_OP_MUL_MAT_EX;
+-    const bool   i8     = (ex || o.opcode == HTP_OP_MUL_MAT || o.opcode == HTP_OP_MUL_MAT_SEGMENTED) && kp->kernel_type == HTP_MM_KERNEL_HMX_W8A8_2D;
++    const bool   i8     = (ex || o.opcode == HTP_OP_MUL_MAT || o.opcode == HTP_OP_MUL_MAT_ADD || o.opcode == HTP_OP_MUL_MAT_SEGMENTED) && kp->kernel_type == HTP_MM_KERNEL_HMX_W8A8_2D;
+     const size_t gate   = ex && o.params[4] == GGML_MUL_MAT_EX_SWIGLU ? 9 : 0;
+     int mode[2] = { -1, -1 }, tail[2] = { 0, 0 };
+     ggml_hexagon_tensor_extra * extras[2] = { nullptr, nullptr };
+@@ -2580,7 +2580,6 @@ struct ggml_hexagon_opbatch {
+         memcpy(o.kernel_params, node.kernel_params,   sizeof(o.kernel_params));
+         o.opcode = node.opcode;
+         o.flags  = 0;
+-        ggml_hexagon_keep_weights(node, o);  // dit/166
+ 
+         ggml_hexagon_dump_op_exec(sess->c_name(), ops[n], o.flags);
+ 
+@@ -2631,6 +2630,13 @@ struct ggml_hexagon_opbatch {
+         }
+     }
+ 
++    // nightmare (dit/168): only now, as a fused op may have got another kernel and, with a SCALE, another op's params since add_op
++    void keep_weights() {
++        for (unsigned int i = 0; i < n_ops; i++) {
++            ggml_hexagon_keep_weights(ops[i], h_ops[i]);
++        }
++    }
++
+     void update_mdev_group(uint32_t mdev_idx) {
+         if (n_ops > 0 && h_ops[0].opcode == HTP_OP_MDEV_GROUP) {
+             h_ops[0].params[0] = (int32_t) mdev_idx;
+@@ -3717,6 +3723,7 @@ void ggml_hexagon_session::flush_sync(bool all) {
+ void ggml_hexagon_session::flush_batch(size_t min_ops) {
+     if (op_batch->n_ops < min_ops) { return; }
+ 
++    op_batch->keep_weights();
+     op_batch->sort_buffers();
+ 
+     htp_opbatch_req req {};

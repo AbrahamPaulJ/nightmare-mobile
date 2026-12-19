@@ -1,0 +1,156 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index ac1316f..640ecb6 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -2272,7 +2272,7 @@ static void ggml_hexagon_keep_weights(const htp_opnode & node, htp_op_desc & o)
+     const auto * kp     = (const struct htp_mm_kernel_params *) o.kernel_params;
+     const auto   inputs = node.get_inputs();
+     const bool   ex     = o.opcode == HTP_OP_MUL_MAT_EX;
+-    const bool   i8     = (ex || o.opcode == HTP_OP_MUL_MAT) && kp->kernel_type == HTP_MM_KERNEL_HMX_W8A8_2D;
++    const bool   i8     = (ex || o.opcode == HTP_OP_MUL_MAT || o.opcode == HTP_OP_MUL_MAT_SEGMENTED) && kp->kernel_type == HTP_MM_KERNEL_HMX_W8A8_2D;
+     const size_t gate   = ex && o.params[4] == GGML_MUL_MAT_EX_SWIGLU ? 9 : 0;
+     int mode[2] = { -1, -1 }, tail[2] = { 0, 0 };
+     ggml_hexagon_tensor_extra * extras[2] = { nullptr, nullptr };
+@@ -5219,6 +5219,13 @@ static void ggml_hexagon_precompute_segmented_matmul_params(
+     joined.nb[1] = joined.ne[0] * joined.nb[0];
+     joined.nb[2] = joined.ne[1] * joined.nb[1];
+     joined.nb[3] = joined.ne[2] * joined.nb[2];
++    // nightmare (dit/167): in INT8 as well, the quantizer joins the two inputs. Both rows have to be DMA-able as they are.
++    if (opt_w8a8 && src0->type == GGML_TYPE_F8_E4M3 && src1->nb[1] % 128 == 0 && src2->nb[1] % 128 == 0) {
++        memset(kparams, 0, sizeof(*kparams));
++        if (ggml_hexagon_precompute_w8a8_mm_params(sess, src0, &joined, sess->vtcm_size, kparams)) {
++            return;
++        }
++    }
+     ggml_hexagon_precompute_matmul_params_impl(sess, src0, &joined, dst, 0, kparams, false);
+ }
+ 
+@@ -5799,9 +5806,6 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+ 
+ static bool ggml_hexagon_supported_mul_mat_segmented(const struct ggml_hexagon_session * sess, const struct ggml_tensor * dst) {
+     const struct ggml_tensor * src0 = dst->src[0];
+-    if (src0 && src0->extra && !((const ggml_hexagon_tensor_extra *) src0->extra)->kept.empty()) {
+-        return false;  // dit/166: this op reads fp8 tiles
+-    }
+     const struct ggml_tensor * src1 = dst->src[1];
+     const struct ggml_tensor * src2 = dst->src[2];
+ 
+@@ -5834,7 +5838,11 @@ static bool ggml_hexagon_supported_mul_mat_segmented(const struct ggml_hexagon_s
+ 
+     struct htp_mm_kernel_params kparams;
+     ggml_hexagon_precompute_segmented_matmul_params(sess, src0, src1, src2, dst, &kparams);
+-    return kparams.n_hmx > 0 && kparams.kernel_type == HTP_MM_KERNEL_HMX_2D && (size_t) kparams.vtcm_size <= sess->vtcm_size;
++    const bool i8 = kparams.kernel_type == HTP_MM_KERNEL_HMX_W8A8_2D;
++    if (!i8 && src0->extra && !((const ggml_hexagon_tensor_extra *) src0->extra)->kept.empty()) {
++        return false;  // dit/166: the fp16 kernel reads fp8 tiles
++    }
++    return kparams.n_hmx > 0 && (i8 || kparams.kernel_type == HTP_MM_KERNEL_HMX_2D) && (size_t) kparams.vtcm_size <= sess->vtcm_size;
+ }
+ 
+ static bool ggml_hexagon_supported_mul_mat_id(const struct ggml_hexagon_session * sess, const struct ggml_tensor * op) {
+diff --git a/src/ggml-hexagon/htp/matmul-ops.c b/src/ggml-hexagon/htp/matmul-ops.c
+index 86c42fd..c37d4a8 100644
+--- a/src/ggml-hexagon/htp/matmul-ops.c
++++ b/src/ggml-hexagon/htp/matmul-ops.c
+@@ -31,7 +31,8 @@ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias
+                        const float * act, const uint8_t * weight, int m, int k, int n, int act_stride,
+                        int weight_stride, int weight_type, int dst_stride, int dst_cols,
+                        const struct htp_mm_kernel_params * kparams, float output_scale, const float * channel_scales,
+-                       int keep, uint32_t keep_tail);  // dit/166: op_params' KEEP_MODE and KEEP_TAIL
++                       int keep, uint32_t keep_tail,  // dit/166: op_params' KEEP_MODE and KEEP_TAIL
++                       const float * act1, int act1_stride, int k0);  // dit/167: the inputs from k0 on, NULL when act has them all
+ 
+ // nightmare (dit/136): its pieces, for the fused op (hmx-mm-ex.h)
+ #include "matmul-w8a8-ex.h"
+@@ -3751,7 +3752,7 @@ static int hmx_mm_op_matmul(struct htp_ops_context * octx, const struct htp_mm_k
+         const int r = hmx_w8a8_mm_2d_f32(octx->ctx, dst_ptr, src2_ptr, src2_stride, act_ptr, (const uint8_t *) src0->data,
+                                          m_rows, k, n, act_stride, (int) src0->nb[1], (int) src0->type, dst_stride,
+                                          (int) dst->ne[0], kparams, w8_scale, w8_channel,
+-                                         octx->op_params[HTP_MM_W8A8_KEEP_MODE], (uint32_t) octx->op_params[HTP_MM_W8A8_KEEP_TAIL]);
++                                         octx->op_params[HTP_MM_W8A8_KEEP_MODE], (uint32_t) octx->op_params[HTP_MM_W8A8_KEEP_TAIL], NULL, 0, 0);
+         if (r != 0) {
+             FARF(ERROR, "HMX W8A8 matmul failed (ret=%d)\n", r);
+             return HTP_STATUS_INTERNAL_ERR;
+@@ -3857,12 +3858,21 @@ int op_matmul_segmented(struct htp_ops_context * octx) {
+         return HTP_STATUS_INVAL_PARAMS;
+     }
+ 
+-    float output_scale = weight->type == HTP_TYPE_F8_E4M3 ? 256.0f : 1.0f;
++    const bool i8 = kparams->kernel_type == HTP_MM_KERNEL_HMX_W8A8_2D;  // dit/167
++    float output_scale = weight->type == HTP_TYPE_F8_E4M3 && !i8 ? 256.0f : 1.0f;
+     const float * channel_scales = NULL;
+     const int scale_status = hmx_mm_apply_output_scales(octx, kparams, 3, (uint32_t) weight->ne[1], &output_scale, &channel_scales);
+     if (scale_status != HTP_STATUS_OK) {
+         return scale_status;
+     }
++    if (i8) {
++        const int r = hmx_w8a8_mm_2d_f32(octx->ctx, (float *) dst->data, NULL, 0, (const float *) src0->data, (const uint8_t *) weight->data,
++                                         (int) src0->ne[1], k, (int) weight->ne[1], (int) (src0->nb[1] / sizeof(float)), (int) weight->nb[1],
++                                         (int) weight->type, (int) (dst->nb[1] / sizeof(float)), (int) dst->ne[0], kparams, output_scale, channel_scales,
++                                         octx->op_params[HTP_MM_W8A8_KEEP_MODE], (uint32_t) octx->op_params[HTP_MM_W8A8_KEEP_TAIL],
++                                         (const float *) src1->data, (int) (src1->nb[1] / sizeof(float)), k0);
++        return r == 0 ? HTP_STATUS_OK : HTP_STATUS_INTERNAL_ERR;
++    }
+ 
+     const int ret = hmx_mm_2d_f32(
+         octx->ctx, (float *) dst->data, NULL, (const float *) src0->data,
+diff --git a/src/ggml-hexagon/htp/matmul-w8a8.c b/src/ggml-hexagon/htp/matmul-w8a8.c
+index ec07857..d32c7b4 100644
+--- a/src/ggml-hexagon/htp/matmul-w8a8.c
++++ b/src/ggml-hexagon/htp/matmul-w8a8.c
+@@ -183,6 +183,9 @@ typedef struct {
+     uint32_t                  act_stride;   // floats
+     uint32_t                  n_groups;
+     bool                      use_fwht;
++    const float *             src1;         // dit/167: a row's values from k0 on, when they are in another tensor
++    uint32_t                  src1_stride;  // floats
++    uint32_t                  k0;
+ } nm_w8a8_act_job_t;
+ 
+ static void nm_w8a8_act_worker(unsigned int n, unsigned int i, void * data) {
+@@ -195,8 +198,14 @@ static void nm_w8a8_act_worker(unsigned int n, unsigned int i, void * data) {
+     for (uint32_t r = i * HTP_MM_W8A8_ACT_ROWS; r < job->mc_pad; r += n * HTP_MM_W8A8_ACT_ROWS) {
+         const uint32_t valid = (r < job->n_rows) ? hex_smin(job->n_rows - r, HTP_MM_W8A8_ACT_ROWS) : 0;
+         if (valid > 0) {
++            const size_t first = job->src1 ? (size_t) job->k0 * sizeof(float) : row_bytes;
+             dma_queue_push(q, dma_make_ptr(buf, job->src + (size_t) r * job->act_stride),
+-                           row_bytes, (size_t) job->act_stride * sizeof(float), row_bytes, valid);
++                           row_bytes, (size_t) job->act_stride * sizeof(float), first, valid);
++            if (job->src1) {
++                dma_queue_push(q, dma_make_ptr(buf + first, job->src1 + (size_t) r * job->src1_stride),
++                               row_bytes, (size_t) job->src1_stride * sizeof(float), row_bytes - first, valid);
++                dma_queue_pop(q);
++            }
+             dma_queue_pop(q);
+         }
+         htp_trace_event_start(tr, HTP_TRACE_EVT_HVX_A_QUANT, r);
+@@ -397,7 +406,7 @@ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias
+                        const float * act, const uint8_t * weight, int m, int k, int n, int act_stride,
+                        int weight_stride, int weight_type, int dst_stride, int dst_cols,
+                        const struct htp_mm_kernel_params * kparams, float output_scale, const float * channel_scales,
+-                       int keep, uint32_t keep_tail) {
++                       int keep, uint32_t keep_tail, const float * act1, int act1_stride, int k0) {
+     struct htp_thread_trace * tr = &ctx->trace[0];
+     htp_trace_event_start(tr, HTP_TRACE_EVT_INIT, 0);
+ 
+@@ -483,6 +492,9 @@ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias
+                 .act_stride      = (uint32_t) act_stride,
+                 .n_groups        = n_groups,
+                 .use_fwht        = use_fwht,
++                .src1            = act1 ? act1 + (size_t) mr * act1_stride : NULL,
++                .src1_stride     = (uint32_t) act1_stride,
++                .k0              = (uint32_t) k0,
+             };
+             const uint32_t n_tasks = hex_smin(nth, mc_pad / HTP_MM_W8A8_ACT_ROWS);
+             worker_pool_run_func(ctx->worker_pool, nm_w8a8_act_worker, &aj, n_tasks);
+@@ -818,8 +830,8 @@ int hmx_w8a8_mm_2d_f32(struct htp_context * ctx, float * dst, const float * bias
+                        const float * act, const uint8_t * weight, int m, int k, int n, int act_stride,
+                        int weight_stride, int weight_type, int dst_stride, int dst_cols,
+                        const struct htp_mm_kernel_params * kparams, float output_scale, const float * channel_scales,
+-                       int keep, uint32_t keep_tail) {
+-    (void) keep; (void) keep_tail; (void) ctx; (void) dst; (void) bias; (void) bias_stride; (void) act; (void) weight; (void) m; (void) k; (void) n;
++                       int keep, uint32_t keep_tail, const float * act1, int act1_stride, int k0) {
++    (void) keep; (void) keep_tail; (void) act1; (void) act1_stride; (void) k0; (void) ctx; (void) dst; (void) bias; (void) bias_stride; (void) act; (void) weight; (void) m; (void) k; (void) n;
+     (void) act_stride; (void) weight_stride; (void) weight_type; (void) dst_stride; (void) dst_cols; (void) kparams;
+     (void) output_scale; (void) channel_scales;
+     return -1;
