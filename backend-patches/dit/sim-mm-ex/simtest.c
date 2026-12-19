@@ -511,7 +511,7 @@ int main(void) {
     if (CASE == 55) { X_SCALE = 1.0f / 128; KEEP = 1; I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 320, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
     // WS0: 256 x the scale is an exact fp16, as in the files read (a BF16 weight's largest value / 448). An inexact one is a gain off by up to
     // 5e-4, which SITU, a product of two such outputs, doubles (0.0011: 7e-4 to 1e-3 against 4e-4).
-    if (CASE >= 56 && CASE <= 63) WS0 = 0.001953125f;
+    if (CASE >= 56 && CASE <= 64) WS0 = 0.001953125f;
     // dit/176: a community MOSS-Image file, fp8 weights with one scale: SITU and the split-half heads under it, up to three LoRAs
     if (CASE == 56) { WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 256, 70, 64, 128, 0, r1, s1, false, false, 1, false); }
     if (CASE == 57) { WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 256, 70, 64, 64, 2, r4, s2, false, true, 1, false); }
@@ -521,6 +521,7 @@ int main(void) {
     if (CASE == 61) { KEEP = 1; I8 = 2; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 1, false); }
     if (CASE == 62) { KEEP = 1; I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 256, 70, 64, 64, 1, r1, s1, false, true, 1, false); }
     if (CASE == 63) { I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 384, 70, 64, 128, 2, r4, s2, false, true, 3, false); }
+    if (CASE == 64) { KEEP = 1; I8 = 2; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 3, false); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }

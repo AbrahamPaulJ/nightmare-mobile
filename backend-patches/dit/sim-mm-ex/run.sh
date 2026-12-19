@@ -16,12 +16,13 @@ one() {  # source arch case [control]
 }
 export -f one
 # fp8 weights have an HMX kernel from v79 up
-# dit/176: v81 (8 Elite Gen 5) has its own INT8 HMX branches: all a scaled fp8 MOSS-Image file asks for
-V81="15 28 43 52 56 57 58 59 60 61 62 63"
+# dit/176: v81 (8 Elite Gen 5) has its own INT8 HMX branches: V, plain, SITU and q/k of a scaled fp8 MOSS-Image file. No LoRA and no
+# fp16 case there: SDK 6.6's v81 simulator gives 0 for any fp16 HMX product, one tile of 1.0 x 0.5 included (v79's is right).
+V81="43 53 61 64"
 X=$((2 * N - $(grep -c "CASE == .*F8_E4M3" "$D/simtest.c") + F + 2 * Q + $(wc -w <<< "$V81")))
 { for c in $(seq 1 "$N"); do echo "simtest v79 $c"; grep -q "CASE == $c).*F8_E4M3" "$D/simtest.c" || echo "simtest v75 $c"; done; for c in $(seq 1 "$F"); do echo "simfa v79 $c"; done
   for c in $(seq 1 "$Q"); do echo "simq v79 $c"; echo "simq v75 $c"; done
-  for c in $V81; do echo "simtest v81 $c"; done; echo "simtest v81 59 control"; echo "simtest v81 61 control"
+  for c in $V81; do echo "simtest v81 $c"; done; echo "simtest v81 61 control"
   echo "simtest v79 2 control"; echo "simtest v79 6 control"; echo "simtest v79 33 control"; echo "simtest v79 35 control"; echo "simtest v79 39 control"; echo "simtest v79 41 control"; echo "simtest v79 44 control"; echo "simtest v79 47 control"; echo "simtest v79 53 control"; echo "simtest v79 56 control"; echo "simtest v79 61 control"; echo "simfa v79 1 control"; echo "simq v79 1 control"; } | xargs -P "$(nproc)" -L 1 bash -c 'one "$@"' _ | tee "$O/all.txt"
 # a worker thread has a 16 KB stack and the simulator one large one, so no test above sees an overflow: the frames are read instead
 B=$(for f in simtest-v79-37 simtest-v79-1 simfa-v79-1; do "$T/hexagon-llvm-objdump" -d --mcpu=hexagonv79 --mattr=+hvxv79,+hvx-length128b "$O/$f"; done | python3 -c '
@@ -36,5 +37,5 @@ for l in sys.stdin:
         if int(m[1], 16) > 12288 and f not in ("main", "run", "plain_int8"): bad[f] = int(m[1], 16)
 print("stack: %d frames read, over 12 KB: %s" % (n, bad or "none"))'); echo "$B"
 P=$(grep -v control "$O/all.txt" | grep -c ' ok$' || true); C=$(grep control "$O/all.txt" | grep -c ' WRONG$' || true)
-echo "simulator: $P of $X cases ok, $C of 15 controls caught"
-[ "$P" = $X ] && [ "$C" = 15 ] && [[ "$B" =~ ^stack:\ [1-9][0-9]*\ frames.*none$ ]]
+echo "simulator: $P of $X cases ok, $C of 14 controls caught"
+[ "$P" = $X ] && [ "$C" = 14 ] && [[ "$B" =~ ^stack:\ [1-9][0-9]*\ frames.*none$ ]]
