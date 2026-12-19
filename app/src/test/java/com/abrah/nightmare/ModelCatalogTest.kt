@@ -327,10 +327,11 @@ class ModelCatalogTest {
         assertEquals(0L, krea.ramNeeded(caps(73, 8, eight)))
         assertTrue(klein9.buildFor(caps(79, 8, twelve)) != null)
         // ⭐ The budget from what is FREE at launch on the 12 GB class (the S25, 2026-10-17: 5.36 GB free
-        // at 4 GiB fell to 1.82): whole when it fits, 5 or 4 when not; none on 16 GB or unknown RAM.
+        // at 4 GiB fell to 1.82; 2026-12-19: whole costs 7.7, 5 GiB 5.4): whole when it fits, 5 or 4 when not.
         assertEquals("4", BackendProcess.kreaBudget(krea, twelve, 5_360_000_000L))
-        assertEquals("5", BackendProcess.kreaBudget(krea, twelve, 6_500_000_000L))
-        assertEquals(null, BackendProcess.kreaBudget(krea, twelve, 7_500_000_000L))
+        assertEquals("4", BackendProcess.kreaBudget(krea, twelve, 6_500_000_000L))
+        assertEquals("5", BackendProcess.kreaBudget(krea, twelve, 7_500_000_000L))
+        assertEquals(null, BackendProcess.kreaBudget(krea, twelve, 9_300_000_000L))
         assertEquals("4", BackendProcess.kreaBudget(krea, twelve, 0L))
         // ⭐ A 16 GB phone too, since 1.6.274 (Saved #7754: whole took 7.9 GB free to 0.5): whole only with 2 GB left.
         assertEquals("4", BackendProcess.kreaBudget(krea, sixteen, 1_000_000_000L))

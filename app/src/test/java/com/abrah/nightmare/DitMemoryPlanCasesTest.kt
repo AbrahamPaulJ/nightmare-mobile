@@ -85,8 +85,16 @@ class DitMemoryPlanCasesTest {
         Case("1.6.270 S25 GPU route", 79, gb12, 4_600_000_000L, "z_image_turbo", 1024, 1024, gpuWhole = true,
             expect = "whole nodisk", why = "a streamed GPU step took 99 s"),
         Case("1.6.177 S25 Krea", 79, gb12, 5_360_000_000L, "krea2_turbo", 1024, 1024, expect = "budget=4"),
-        Case("1.6.177 12 GB tester Krea", 79, gb12, 7_500_000_000L, "krea2_turbo", 1024, 1024, expect = "whole",
-            why = "the 1.6.160 fixed 4 GiB had slowed this phone from 3-4 min to 8"),
+        // ⚠ Was "whole" until 1.6.421, because streaming had slowed this phone from 3-4 min to 8 (1.6.160). Both halves of that
+        // are gone: since dit/050 a segment loads while the one before it runs (S25, 5 GiB, 8 steps: 164-183 s, 0.0-1.4 s of
+        // waiting a step), and whole from this much free RAM is what lmkd killed on the S25 (the next row).
+        Case("1.6.177 12 GB tester Krea", 79, gb12, 7_500_000_000L, "krea2_turbo", 1024, 1024, expect = "budget=5",
+            why = "streaming no longer costs the time it did, and whole takes 7.7 GB"),
+        Case("1.6.420 S25 Krea, killed by lmkd", 79, gb12, 7_570_000_000L, "krea2_turbo", 1024, 1024, expect = "budget=5",
+            why = "whole: 7.57 GB free fell to 0.67 as the DiT loaded and Android closed the app before step 1"),
+        Case("1.6.417 S25 Krea at 5 GiB", 79, gb12, 6_730_000_000L, "krea2_turbo", 1024, 1024, expect = "budget=4",
+            why = "5 GiB from here left 0.95 GB; 4 GiB streams without waiting too"),
+        Case("1.6.420 S25 Krea with room", 79, gb12, 9_300_000_000L, "krea2_turbo", 1024, 1024, expect = "whole"),
         Case("1.6.197 S25 Ideogram", 79, gb12, 6 * gb, "ideogram_4_turbo", 1024, 1024, expect = "budget=4"),
         Case("1.6.285 S25 FLUX.1", 79, gb12, 7_300_000_000L, "flux1_dev", 1024, 1024, expect = "budget=4",
             why = "whole at 7.3 GB free was taken by lmkd"),

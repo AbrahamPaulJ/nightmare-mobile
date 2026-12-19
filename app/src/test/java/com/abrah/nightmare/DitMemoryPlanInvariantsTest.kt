@@ -173,10 +173,9 @@ class DitMemoryPlanInvariantsTest {
 
     private companion object {
         /**
-         * ⚠ Known exceptions, kept as today's logic has them (the audit's §4 item 5): Krea 2's whole cost was measured
-         * twice, 5.74 GB on the 12 GB S25 (whole from 7.3 GB free) and ~7.4 GB on a 16 GB phone (whole from 9.4, Saved
-         * #7754), so a 12 GB phone with 7.3-9.4 GB free runs whole where a 16 GB one streams at 5, and 6.1-6.6 GB free
-         * gets 5 on 12 GB and 4 on 16 GB. Which figure is right is not measured; until it is, both stand.
+         * ⚠ Known exceptions (the audit's §4 item 5): Krea 2's costs are measured per RAM class. Whole: 7.7 GB on the 12 GB
+         * S25 (2026-12-19, whole from 9.2 GB free) and ~7.4 GB on a 16 GB phone (whole from 9.4, Saved #7754), so they
+         * differ only between 9.2 and 9.4. 5 GiB: from 6.9 GB free on 12 GB, from 6.6 on 16 GB (not measured there).
          */
         // ⭐ Ideogram 4 and Z-Image take Krea's footprint since budget step 2 (`DitMemoryPlan.footprint`), both costs with it.
         val KNOWN_EXCEPTIONS = setOf(Family.KREA2, Family.IDEOGRAM, Family.ZIMAGE)
