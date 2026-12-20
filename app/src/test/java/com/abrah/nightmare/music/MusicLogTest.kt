@@ -1,6 +1,7 @@
 package com.abrah.nightmare.music
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -89,6 +90,15 @@ class MusicLogTest {
     fun aCoverBeingReadIsNotASongBeingWritten() {
         assertNull(MusicAudio.stageOf("[WAV] Read buffer: 1323000 samples, 44100 Hz, 2 ch, 16 bit"))
         assertNull(MusicAudio.stageOf("[MP3] Read buffer: 1323000 samples, 44100 Hz, 2 ch"))
+    }
+
+    /** ⭐ TG-056: a song whose beat could not be followed is told apart from a transcriber that failed. */
+    @Test
+    fun aSongWithNoScoreIsNotAnEngineFailure() {
+        assertTrue(MusicLog.noScore("[Transcribe] FATAL: no score: the beat could not be followed, 40 slips in 41 measures"))
+        assertFalse(MusicLog.noScore("[Transcribe] FATAL: transcription failed"))
+        assertFalse(MusicLog.noScore("[Transcribe] FATAL: cannot read /data/cover.wav"))
+        assertFalse(MusicLog.noScore("[SheetSage] Repaired: 1 slips in 124 measures (beats: 1 added, 0 renumbered, 0 dropped), 0 of 700 notes and labels dropped"))
     }
 
     @Test

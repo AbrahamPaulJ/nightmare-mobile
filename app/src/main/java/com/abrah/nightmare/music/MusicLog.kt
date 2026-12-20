@@ -30,6 +30,12 @@ internal object MusicLog {
         return if (what == "bpm") "the plan: $v bpm" else "the plan: $v"
     }
 
+    /**
+     * ⚠ Pure: the transcriber read the song and could not write it down (yue-ci patch 004: its beat slips more than once in four
+     * bars, no downbeat, no key). Its other failures (a file, memory) have no "no score:" and keep their own message.
+     */
+    fun noScore(line: String): Boolean = line.startsWith("[Transcribe] FATAL: no score: ")
+
     /** ⚠ Pure: what a finished [stage] did; null for one too short to say. */
     fun doneWords(stage: MusicAudio.Stage): String? = when (stage) {
         is MusicAudio.Stage.Planning -> if (stage.phase == 1) "planned the song" else "wrote the melody"

@@ -738,10 +738,16 @@ object MusicNode : NodeType {
         say(RunFacts.add(RunFacts.Part(
             model = MusicModel.COVER_LABEL, where = MusicLog.where(device), params = listOf("writing down the cover's melody"), engine = MusicEngine.BUILD,
         )))
+        val noScore = java.util.concurrent.atomic.AtomicBoolean(false)
         try {
             runEngine(
                 context, MusicEngine.TRANSCRIBE, audio, device, dir, abc, say, onProgress,
+                onLine = { if (MusicLog.noScore(it)) noScore.set(true) },
             )
+        } catch (e: IllegalStateException) {
+            // ⚠ A Cancel is an IllegalStateException too. ⭐ The song was heard, but no score could be written from it (TG-056): said in
+            // words; the engine's own line is in the full log.
+            throw if (noScore.get() && e !is kotlinx.coroutines.CancellationException) IllegalStateException(context.getString(com.abrah.nightmare.R.string.music_cover_no_score), e) else e
         } finally {
             audio.delete()
         }

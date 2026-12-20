@@ -37,7 +37,8 @@ object MusicEngine {
      * HTP0 the merge asserted, `docs/MUSIC.md` §9). 008: the VAE's transposed convs as convs the NPU has. 009: the NPU's
      * 8-bit matmul scales its inputs in f32, which lets the planner run there (YuE2 uses the same skels). 010: no MLP
      * scale on the planner's single steps. `yue-synth` and `yue-transcribe` (covers) from `yue-ci` run
-     * 49103040318 (patch 002 `YUE_PREVIEW_PCM`, 003 the LoRA merge on the CPU).
+     * 50606529801 (patch 002 `YUE_PREVIEW_PCM`, 003 the LoRA merge on the CPU, 004 a slip of the beat costs its beat and not the
+     * cover, TG-056: `yue-transcribe` alone, the rest is byte for byte run 49103040318's).
      */
     const val BUILD = "ace-ci-50301378137"
 
@@ -51,7 +52,7 @@ object MusicEngine {
         Triple(MAIN, 28_218_952L, "823b2f92d83099a29778f7b8cb57ff7ea2132ef780820d115a40feac1d8f3708"),
         Triple(LM, 27_330_384L, "5b3ca4267bd636df4a8b6e1241de987ba0dd6d133745be22732d229b2ec35283"),
         Triple(YUE, 27_135_776L, "78e1c94a606c12b5fb05459b9d2dc763f26a401f5a118b526e243499a2fa410d"),
-        Triple(TRANSCRIBE, 25_494_880L, "1638261fb9a86847c5621592c0b806df82175183a87442998d30b29f146d63d6"),
+        Triple(TRANSCRIBE, 25_527_696L, "54dc1888ea30bde700cf5da0e4c816e806ad8335e499a68dd631e50a7754d15d"),
         Triple("libggml-htp-v73.so", 966_248L, "e32c9f3998972f44ce4ecd48a024e732bf3cc1ceb2511378feac5517fbd9af80"),
         Triple("libggml-htp-v75.so", 966_248L, "a6d22446c95b6c9f19e927bf50fa7843164cc876c159066cab9b60ea3f7311b9"),
         Triple("libggml-htp-v79.so", 986_824L, "8b5c2de602eed54436e0d1ec020084e2ed64541e2e6bb688d566e426d7c66a0b"),
