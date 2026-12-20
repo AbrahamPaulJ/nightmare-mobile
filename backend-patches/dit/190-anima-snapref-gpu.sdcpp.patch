@@ -682,7 +682,7 @@ index f6ecbfa..23a8069 100644
      bool is_lycoris_underline                = false;
      bool is_underline                        = false;
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
-index b42e74f..0fa985a 100644
+index b42e74f..0f90a19 100644
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
 @@ -1,3 +1,4 @@
@@ -690,7 +690,7 @@ index b42e74f..0fa985a 100644
  #include "diffusion_engine.h"
  #include "pipeline/decode_check.hpp"
  
-@@ -1586,13 +1587,76 @@ bool StableDiffusionGGML::apply_loras_immediately(const std::vector<ModelManager
+@@ -1586,13 +1587,74 @@ bool StableDiffusionGGML::apply_loras_immediately(const std::vector<ModelManager
      return model_manager->set_loras(loras, version);
  }
  
@@ -723,10 +723,8 @@ index b42e74f..0fa985a 100644
 +            return false;
 +        }
 +        models[0]->rename_prefix(specs[i].tensor_name_prefix_filter, "lora.");
-+        for (const auto& [name, tensor] : models[0]->lora_tensors) {
-+            if (i == 0) {
-+                ref_params.push_back(tensor);
-+            }
++        if (i == 0) {
++            ref_params = models[0]->registered_params;  // not its alphas: those are read while the graph is built
 +        }
 +        models.insert(models.begin(), user_models.begin(), user_models.end());
 +        adapters[i] = std::make_shared<MultiLoraAdapter>(models);
@@ -769,7 +767,7 @@ index b42e74f..0fa985a 100644
          runtime_lora_models.clear();
          return true;
      }
-@@ -1644,6 +1708,7 @@ bool StableDiffusionGGML::apply_loras_at_runtime(const std::vector<ModelManager:
+@@ -1644,6 +1706,7 @@ bool StableDiffusionGGML::apply_loras_at_runtime(const std::vector<ModelManager:
                  high_noise_diffusion_model->set_weight_adapter(multi_lora_adapter);
              }
          }
@@ -777,7 +775,7 @@ index b42e74f..0fa985a 100644
      }
  
      if (first_stage_model) {
-@@ -1695,6 +1760,17 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
+@@ -1695,6 +1758,17 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
      for (auto& extension : generation_extensions) {
          extension->collect_loras(all_loras);
      }
@@ -795,7 +793,7 @@ index b42e74f..0fa985a 100644
  
      int64_t t0 = ggml_time_ms();
      // dit/095: a render with a LoRA, or the first one after one, ends its runners in full.
-@@ -1710,7 +1786,7 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
+@@ -1710,7 +1784,7 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
                                    });
                                }),
                                runtime_lora_models.end());
@@ -804,7 +802,7 @@ index b42e74f..0fa985a 100644
                                                  : apply_loras_at_runtime(all_loras);
      if (!success) {
          clear_lora_adapters();
-@@ -2332,6 +2408,7 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+@@ -2332,6 +2406,7 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
                                  &controls);
  
          static const std::vector<sd::Tensor<float>> empty_ref_latents;
@@ -812,7 +810,7 @@ index b42e74f..0fa985a 100644
          bool uncond_without_ref_latents = !img_uncond.empty() &&
                                            !ref_latents.empty() &&
                                            sd_version_supports_ref_latent_img_cfg(version);
-@@ -2369,7 +2446,8 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+@@ -2369,7 +2444,8 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
                  diffusion_params.extra = QwenImage21DiffusionExtra{&condition.c_token_types};
              } else if (sd_version_is_anima(version)) {
                  diffusion_params.extra = AnimaDiffusionExtra{condition.c_t5_ids.empty() ? nullptr : &condition.c_t5_ids,
@@ -822,7 +820,7 @@ index b42e74f..0fa985a 100644
              } else if (sd_version_is_wan(version)) {
                  diffusion_params.extra = WanDiffusionExtra{vace_context.empty() ? nullptr : &vace_context,
                                                             vace_strength};
-@@ -2466,7 +2544,7 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+@@ -2466,7 +2542,7 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
              uncond_out = run_condition(uncond,
                                         uncond.c_concat.empty() ? nullptr : &uncond.c_concat,
                                         uncond_skip_layers,
