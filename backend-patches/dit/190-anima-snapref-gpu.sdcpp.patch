@@ -1,33 +1,36 @@
+diff --git a/src/core/ggml_runner.cpp b/src/core/ggml_runner.cpp
+index 5bd93b3..8725702 100644
+--- a/src/core/ggml_runner.cpp
++++ b/src/core/ggml_runner.cpp
+@@ -830,7 +830,7 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+     const bool segmented = !is_multi_device() && !sd_backend_is_cpu(runtime_backend) &&
+                            manager != nullptr && manager->segmented_compute_enabled() &&
+                            plan.valid && plan.has_cuts && plan.segments.size() > 1 &&
+-                           !fits(memory_requests(full_measurement.buffers, cache_.pending_bytes(graph)), params);
++                           (always_segment_ || !fits(memory_requests(full_measurement.buffers, cache_.pending_bytes(graph)), params));
+     if (!segmented) {
+         ggml_graph_cut::Segment segment;
+         segment.group_name          = "graph";
+diff --git a/src/core/ggml_runner.h b/src/core/ggml_runner.h
+index 9ab67c6..4a86c5c 100644
+--- a/src/core/ggml_runner.h
++++ b/src/core/ggml_runner.h
+@@ -156,6 +156,7 @@ protected:
+ 
+     sd::RunnerCache cache_;
+     sd::GraphCutTensorCache cut_cache_;
++    bool always_segment_ = false;  // nightmare (dit/190): cut the graph even where it would fit whole
+     sd::ComputeWorkspace workspace_;
+     ggml_context* compute_ctx = nullptr;
+     bool runner_started_      = false;
 diff --git a/src/core/runner_cache.cpp b/src/core/runner_cache.cpp
-index 44bff79..8919aef 100644
+index 44bff79..e3e148f 100644
 --- a/src/core/runner_cache.cpp
 +++ b/src/core/runner_cache.cpp
-@@ -26,7 +26,8 @@ namespace sd {
- 
-     std::unique_ptr<CachedTensor> CachedTensor::copy(ggml_backend_t backend,
-                                                      const std::string& name,
--                                                     ggml_tensor* source) {
-+                                                     ggml_tensor* source,
-+                                                     ggml_backend_buffer_type_t buft) {
-         if (ggml_graph_cut::tensor_buffer(source) == nullptr) {
-             return nullptr;
-         }
-@@ -39,7 +40,8 @@ namespace sd {
-         // Cut views are rebound with their original strides and offsets.
-         std::copy(std::begin(source->nb), std::end(source->nb), std::begin(entry->tensor->nb));
-         ggml_set_name(entry->tensor, name.c_str());
--        entry->buffer = ggml_backend_alloc_ctx_tensors(entry->context, backend);
-+        entry->buffer = buft != nullptr ? ggml_backend_alloc_ctx_tensors_from_buft(entry->context, buft)
-+                                      : ggml_backend_alloc_ctx_tensors(entry->context, backend);
-         if (entry->buffer == nullptr) {
-             return nullptr;
-         }
-@@ -91,6 +93,18 @@ namespace sd {
+@@ -91,6 +91,16 @@ namespace sd {
          return cached_tensor(committed_, name);
      }
  
-+    static bool host_output(const std::string& name) { return name.rfind("host:", 0) == 0; }
-+
 +    std::unique_ptr<CachedTensor> RunnerCache::take(const std::string& name) {
 +        auto entry = committed_.find(name);
 +        if (entry == committed_.end()) {
@@ -41,49 +44,27 @@ index 44bff79..8919aef 100644
      void RunnerCache::stage(const std::string& name, ggml_tensor* tensor) {
          if (tensor != nullptr) {
              ggml_set_output(tensor);
-@@ -106,7 +120,7 @@ namespace sd {
-         auto buft    = ggml_backend_get_default_buffer_type(backend_);
-         size_t bytes = 0;
-         for (const auto& output : outputs_) {
--            if (pending_.count(output.first) || !tensors.count(output.second)) {
-+            if (pending_.count(output.first) || host_output(output.first) || !tensors.count(output.second)) {
-                 continue;
-             }
-             const size_t size = GGML_PAD(ggml_backend_buft_get_alloc_size(buft, output.second),
-@@ -162,8 +176,10 @@ namespace sd {
-                 continue;
-             }
-             GGML_ASSERT(ggml_is_contiguous(output.second));
--            auto entry = take_spare(spare_, backend_, output.first, output.second);
--            if (entry == nullptr) {
-+            const bool host = host_output(output.first);
-+            auto entry      = host ? CachedTensor::copy(backend_, output.first, output.second, ggml_backend_cpu_buffer_type())
-+                                   : take_spare(spare_, backend_, output.first, output.second);
-+            if (entry == nullptr && !host) {
-                 entry = CachedTensor::copy(backend_, output.first, output.second);
-             }
-             if (entry == nullptr) {
+@@ -147,7 +157,7 @@ namespace sd {
+     }
+ 
+     size_t RunnerCache::resident_bytes(ggml_backend_dev_t device) const {
+-        const size_t committed = sd::resident_bytes(committed_, device);
++        const size_t committed = sd::resident_bytes(committed_, device) + (device == ggml_backend_get_device(backend_) ? held : 0);
+         const size_t pending   = sd::resident_bytes(pending_, device) + spare_bytes(spare_, device);
+         return pending > SIZE_MAX - committed ? SIZE_MAX : committed + pending;
+     }
 diff --git a/src/core/runner_cache.h b/src/core/runner_cache.h
-index a0f3aa2..5326c6b 100644
+index a0f3aa2..db1f338 100644
 --- a/src/core/runner_cache.h
 +++ b/src/core/runner_cache.h
-@@ -21,7 +21,8 @@ namespace sd {
-         ~CachedTensor();
-         static std::unique_ptr<CachedTensor> copy(ggml_backend_t backend,
-                                                   const std::string& name,
--                                                  ggml_tensor* source);
-+                                                  ggml_tensor* source,
-+                                                  ggml_backend_buffer_type_t buft = nullptr);
-         // nightmare (dit/064): true when this entry can take `source` in place (same type, shape, strides).
-         bool fits(const ggml_tensor* source) const;
-         void fill(ggml_tensor* source);
-@@ -45,6 +46,9 @@ namespace sd {
+@@ -45,6 +45,10 @@ namespace sd {
          RunnerCache& operator=(const RunnerCache&) = delete;
  
          ggml_tensor* get(const std::string& name) const;
-+        // nightmare (dit/190): an output staged as "host:..." is copied to plain host memory, not to the backend: SnapRef's
-+        // K and V (352 MB for a 512x768 picture) would compete with the weights for the NPU's mappings. take() moves it out.
++        // nightmare (dit/190): an entry moved out of the cache, which a runner end empties. It stays on its backend, so the
++        // runner that holds it says how much in `held` and the memory plan still sees it.
 +        std::unique_ptr<CachedTensor> take(const std::string& name);
++        size_t held = 0;
          void stage(const std::string& name, ggml_tensor* tensor);
          const std::map<std::string, ggml_tensor*>& outputs() const { return outputs_; }
          size_t pending_bytes(ggml_cgraph* graph) const;
@@ -134,7 +115,7 @@ index 263576b..6bf77ad 100644
  
  __STATIC_INLINE__ bool support_get_rows(ggml_type wtype) {
 diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
-index a514bb5..3b94437 100644
+index a514bb5..cc4fc9d 100644
 --- a/src/model/diffusion/anima.hpp
 +++ b/src/model/diffusion/anima.hpp
 @@ -13,6 +13,7 @@
@@ -246,12 +227,12 @@ index a514bb5..3b94437 100644
                  sd::ggml_graph_cut::mark_graph_cut(x, "anima.blocks." + std::to_string(i), "x");
              }
              x = ggml_ext_slice(ctx->ggml_ctx, x, 1, 0, img_len);
-@@ -659,6 +688,30 @@ namespace Anima {
+@@ -659,6 +688,38 @@ namespace Anima {
          std::vector<float> image_pe_vec;
          std::vector<float> adapter_q_pe_vec;
          std::vector<float> adapter_k_pe_vec;
 +
-+        // nightmare (dit/190): SnapRef. Each adapter is the user's LoRAs plus one stream; K and V stay in host memory.
++        // nightmare (dit/190): SnapRef. Each adapter is the user's LoRAs plus one stream; K and V stay on the backend.
 +        struct SnapRefState {
 +            std::shared_ptr<WeightAdapter> ref_adapter;
 +            std::shared_ptr<WeightAdapter> tgt_adapter;
@@ -260,24 +241,32 @@ index a514bb5..3b94437 100644
 +            std::string cache_key;         // what k and v below were read from
 +            std::vector<std::unique_ptr<sd::CachedTensor>> k, v;
 +            std::vector<AnimaSnapRef::Layout> layout;
++            std::vector<ggml_tensor*> ref_params;  // the reader's own stream: wanted for one pass, then evicted
 +        } snapref;
 +
-+        void set_snapref(std::shared_ptr<WeightAdapter> ref, std::shared_ptr<WeightAdapter> tgt, sd::Tensor<float> mode_embed, const std::string& lora_key) {
++        void drop_reading() {
++            snapref.cache_key.clear();
++            snapref.k.clear();
++            snapref.v.clear();
++            cache_.held = 0;
++        }
++
++        void set_snapref(std::shared_ptr<WeightAdapter> ref, std::shared_ptr<WeightAdapter> tgt, sd::Tensor<float> mode_embed, const std::string& lora_key,
++                         std::vector<ggml_tensor*> ref_params = {}) {
++            snapref.ref_params  = std::move(ref_params);
 +            snapref.ref_adapter = std::move(ref);
 +            snapref.tgt_adapter = std::move(tgt);
 +            snapref.mode_embed  = std::move(mode_embed);
 +            snapref.lora_key    = lora_key;
 +            if (snapref.ref_adapter == nullptr) {
-+                snapref.cache_key.clear();
-+                snapref.k.clear();
-+                snapref.v.clear();
++                drop_reading();
 +            }
 +        }
 +
          AnimaConfig config;
          AnimaNet net;
  
-@@ -731,7 +784,9 @@ namespace Anima {
+@@ -731,7 +792,9 @@ namespace Anima {
                                   const sd::Tensor<float>& context_tensor                  = {},
                                   const sd::Tensor<int32_t>& t5_ids_tensor                 = {},
                                   const sd::Tensor<float>& t5_weights_tensor               = {},
@@ -288,7 +277,7 @@ index a514bb5..3b94437 100644
              ggml_tensor* x          = make_input(x_tensor);
              ggml_tensor* timesteps  = make_input(timesteps_tensor);
              ggml_tensor* context    = make_optional_input(context_tensor);
-@@ -760,6 +815,21 @@ namespace Anima {
+@@ -760,6 +823,16 @@ namespace Anima {
                                                             4.0f,
                                                             1.0f,
                                                             ref_latents);
@@ -297,20 +286,15 @@ index a514bb5..3b94437 100644
 +                image_pe_vec = *reader_pe;
 +                mode_embed   = make_input(snapref.mode_embed);
 +            } else if (taps != nullptr) {
-+                auto input = [&](const sd::CachedTensor& held) {
-+                    auto t = ggml_new_tensor_3d(compute_ctx, held.tensor->type, held.tensor->ne[0], held.tensor->ne[1], held.tensor->ne[2]);
-+                    set_backend_tensor_data(t, held.tensor->data);
-+                    return t;
-+                };
-+                for (size_t i = 0; i < taps->size(); i++) {
-+                    (*taps)[i].k = input(*snapref.k[i]);
-+                    (*taps)[i].v = input(*snapref.v[i]);
++                for (size_t i = 0; i < taps->size(); i++) {  // used where they lie: a copy a step was 352 MB more, twice
++                    (*taps)[i].k = snapref.k[i]->tensor;
++                    (*taps)[i].v = snapref.v[i]->tensor;
 +                }
 +            }
              int64_t image_pos_len = static_cast<int64_t>(image_pe_vec.size()) / (2 * 2 * (config.head_dim / 2));
              auto image_pe         = ggml_new_tensor_4d(compute_ctx, GGML_TYPE_F32, 2, 2, config.head_dim / 2, image_pos_len);
              set_backend_tensor_data(image_pe, image_pe_vec.data());
-@@ -792,7 +862,15 @@ namespace Anima {
+@@ -792,7 +865,15 @@ namespace Anima {
                                            t5_weights,
                                            adapter_q_pe,
                                            adapter_k_pe,
@@ -320,14 +304,14 @@ index a514bb5..3b94437 100644
 +                                          taps);
 +            for (size_t i = 0; reader_pe != nullptr && i < taps->size(); i++) {
 +                if ((*taps)[i].ok) {
-+                    runner_ctx.cache_tensor("host:snapref.k." + std::to_string(i), (*taps)[i].k);
-+                    runner_ctx.cache_tensor("host:snapref.v." + std::to_string(i), (*taps)[i].v);
++                    runner_ctx.cache_tensor("snapref.k." + std::to_string(i), (*taps)[i].k);
++                    runner_ctx.cache_tensor("snapref.v." + std::to_string(i), (*taps)[i].v);
 +                }
 +            }
  
              ggml_build_forward_expand(gf, out);
              return gf;
-@@ -812,11 +890,146 @@ namespace Anima {
+@@ -812,11 +893,158 @@ namespace Anima {
              return restore_trailing_singleton_dims(GGMLRunner::compute(get_graph, n_threads, false), x.dim());
          }
  
@@ -366,9 +350,7 @@ index a514bb5..3b94437 100644
 +                return true;
 +            }
 +            const int64_t t0 = ggml_time_ms();
-+            snapref.cache_key.clear();
-+            snapref.k.clear();
-+            snapref.v.clear();
++            drop_reading();
 +            sd::Tensor<float> t(std::vector<int64_t>{1});
 +            sd::Tensor<float> context(std::vector<int64_t>{1024, 1});
 +            sd::Tensor<float> t5_weights(std::vector<int64_t>{1});
@@ -386,22 +368,35 @@ index a514bb5..3b94437 100644
 +                }
 +                return build_graph(ref, t, context, t5_ids, t5_weights, {}, &taps, &pe);
 +            };
-+            if (!GGMLRunner::compute(get_graph, n_threads, false, true).has_value()) {
++            // The reader's stream (308 MB) is staged first, in blocks of its own: it can go the moment the pass is over, where
++            // one staging for all would tie it to the DiT's weights. Block by block, so K and V leave the compute buffer as
++            // they are made. Both only matter where the model stays loaded; a streamed one is cut and evicted anyway.
++            auto manager      = residency_manager.lock();
++            const bool staged = manager != nullptr && !snapref.ref_params.empty() && manager->prepare_params(snapref.ref_params);
++            if (staged) {
++                manager->release_compute_backend_params(snapref.ref_params);  // unpinned: the pass pins what it runs
++            }
++            always_segment_ = true;
++            const bool read = GGMLRunner::compute(get_graph, n_threads, false, true).has_value();
++            always_segment_ = false;
++            if (staged) {
++                manager->evict_compute_backend_params(snapref.ref_params);
++            }
++            if (!read) {
 +                LOG_ERROR("snapref: the reader pass failed");
 +                return false;
 +            }
 +            size_t bytes = 0;
 +            for (int i = 0; i < config.num_layers; i++) {
-+                auto k = cache_.take("host:snapref.k." + std::to_string(i));
-+                auto v = cache_.take("host:snapref.v." + std::to_string(i));
++                auto k = cache_.take("snapref.k." + std::to_string(i));
++                auto v = cache_.take("snapref.v." + std::to_string(i));
 +                if (k == nullptr || v == nullptr) {
 +                    LOG_ERROR("snapref: block %d kept no K and V (flash attention off?)", i);
-+                    snapref.k.clear();
-+                    snapref.v.clear();
++                    drop_reading();
 +                    return false;
 +                }
-+                AnimaSnapRef::dump("k" + std::to_string(i) + ".bin", k->tensor->data, ggml_nbytes(k->tensor));
-+                AnimaSnapRef::dump("v" + std::to_string(i) + ".bin", v->tensor->data, ggml_nbytes(v->tensor));
++                AnimaSnapRef::dump("k" + std::to_string(i) + ".bin", k->tensor);
++                AnimaSnapRef::dump("v" + std::to_string(i) + ".bin", v->tensor);
 +                bytes += ggml_nbytes(k->tensor) + ggml_nbytes(v->tensor);
 +                snapref.k.push_back(std::move(k));
 +                snapref.v.push_back(std::move(v));
@@ -411,6 +406,7 @@ index a514bb5..3b94437 100644
 +                snapref.layout.push_back(tap.layout);
 +            }
 +            snapref.cache_key = key;
++            cache_.held       = bytes;
 +            LOG_INFO("snapref: the reference (%lldx%lld) read in %.2fs, %.0f MB of K and V, layout %d", (long long)rs[0] * 8,
 +                     (long long)rs[1] * 8, (ggml_time_ms() - t0) / 1000.0, bytes / 1e6, (int)snapref.layout[0]);
 +            return true;
@@ -476,10 +472,10 @@ index a514bb5..3b94437 100644
                                              *diffusion_params.timesteps,
 diff --git a/src/model/diffusion/anima_snapref.hpp b/src/model/diffusion/anima_snapref.hpp
 new file mode 100644
-index 0000000..c3315c1
+index 0000000..7b99c0d
 --- /dev/null
 +++ b/src/model/diffusion/anima_snapref.hpp
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,164 @@
 +#ifndef __SD_MODEL_DIFFUSION_ANIMA_SNAPREF_HPP__
 +#define __SD_MODEL_DIFFUSION_ANIMA_SNAPREF_HPP__
 +
@@ -501,6 +497,7 @@ index 0000000..c3315c1
 +#include <string>
 +#include <vector>
 +
++#include "ggml-backend.h"
 +#include "ggml.h"
 +
 +namespace AnimaSnapRef {
@@ -633,6 +630,13 @@ index 0000000..c3315c1
 +            fclose(f);
 +        }
 +    }
++    inline void dump(const std::string& name, const ggml_tensor* tensor) {
++        if (env("NM_SNAPREF_DUMP") != nullptr) {
++            std::vector<uint8_t> data(ggml_nbytes(tensor));
++            ggml_backend_tensor_get(tensor, data.data(), 0, data.size());
++            dump(name, data.data(), data.size());
++        }
++    }
 +}  // namespace AnimaSnapRef
 +
 +#endif  // __SD_MODEL_DIFFUSION_ANIMA_SNAPREF_HPP__
@@ -678,7 +682,7 @@ index f6ecbfa..23a8069 100644
      bool is_lycoris_underline                = false;
      bool is_underline                        = false;
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
-index b42e74f..d01c599 100644
+index b42e74f..0fa985a 100644
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
 @@ -1,3 +1,4 @@
@@ -686,7 +690,7 @@ index b42e74f..d01c599 100644
  #include "diffusion_engine.h"
  #include "pipeline/decode_check.hpp"
  
-@@ -1586,13 +1587,70 @@ bool StableDiffusionGGML::apply_loras_immediately(const std::vector<ModelManager
+@@ -1586,13 +1587,76 @@ bool StableDiffusionGGML::apply_loras_immediately(const std::vector<ModelManager
      return model_manager->set_loras(loras, version);
  }
  
@@ -711,6 +715,7 @@ index b42e74f..d01c599 100644
 +        key += "|" + spec.path + "*" + std::to_string(spec.multiplier);
 +    }
 +    std::shared_ptr<WeightAdapter> adapters[2];
++    std::vector<ggml_tensor*> ref_params;
 +    for (int i = 0; i < 2; i++) {
 +        auto models = load_runtime_loras_for_module({specs[i]}, model_tensor_names, SDBackendModule::DIFFUSION, nullptr, success, next_models);
 +        if (!success || models.size() != 1) {
@@ -718,6 +723,11 @@ index b42e74f..d01c599 100644
 +            return false;
 +        }
 +        models[0]->rename_prefix(specs[i].tensor_name_prefix_filter, "lora.");
++        for (const auto& [name, tensor] : models[0]->lora_tensors) {
++            if (i == 0) {
++                ref_params.push_back(tensor);
++            }
++        }
 +        models.insert(models.begin(), user_models.begin(), user_models.end());
 +        adapters[i] = std::make_shared<MultiLoraAdapter>(models);
 +    }
@@ -736,7 +746,7 @@ index b42e74f..d01c599 100644
 +    if (success) {
 +        sd::Tensor<float> row(std::vector<int64_t>{width});
 +        memcpy(row.data(), (const float*)rows->data + AnimaSnapRef::mode_row() * width, width * sizeof(float));
-+        anima->set_snapref(adapters[0], adapters[1], std::move(row), key);
++        anima->set_snapref(adapters[0], adapters[1], std::move(row), key, std::move(ref_params));
 +    } else {
 +        LOG_ERROR("snapref: %s holds no mode rows for this model", specs[0].path.c_str());
 +    }
@@ -759,7 +769,7 @@ index b42e74f..d01c599 100644
          runtime_lora_models.clear();
          return true;
      }
-@@ -1644,6 +1702,7 @@ bool StableDiffusionGGML::apply_loras_at_runtime(const std::vector<ModelManager:
+@@ -1644,6 +1708,7 @@ bool StableDiffusionGGML::apply_loras_at_runtime(const std::vector<ModelManager:
                  high_noise_diffusion_model->set_weight_adapter(multi_lora_adapter);
              }
          }
@@ -767,7 +777,7 @@ index b42e74f..d01c599 100644
      }
  
      if (first_stage_model) {
-@@ -1695,6 +1754,17 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
+@@ -1695,6 +1760,17 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
      for (auto& extension : generation_extensions) {
          extension->collect_loras(all_loras);
      }
@@ -785,7 +795,7 @@ index b42e74f..d01c599 100644
  
      int64_t t0 = ggml_time_ms();
      // dit/095: a render with a LoRA, or the first one after one, ends its runners in full.
-@@ -1710,7 +1780,7 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
+@@ -1710,7 +1786,7 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
                                    });
                                }),
                                runtime_lora_models.end());
@@ -794,7 +804,7 @@ index b42e74f..d01c599 100644
                                                  : apply_loras_at_runtime(all_loras);
      if (!success) {
          clear_lora_adapters();
-@@ -2332,6 +2402,7 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+@@ -2332,6 +2408,7 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
                                  &controls);
  
          static const std::vector<sd::Tensor<float>> empty_ref_latents;
@@ -802,7 +812,7 @@ index b42e74f..d01c599 100644
          bool uncond_without_ref_latents = !img_uncond.empty() &&
                                            !ref_latents.empty() &&
                                            sd_version_supports_ref_latent_img_cfg(version);
-@@ -2369,7 +2440,8 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+@@ -2369,7 +2446,8 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
                  diffusion_params.extra = QwenImage21DiffusionExtra{&condition.c_token_types};
              } else if (sd_version_is_anima(version)) {
                  diffusion_params.extra = AnimaDiffusionExtra{condition.c_t5_ids.empty() ? nullptr : &condition.c_t5_ids,
@@ -812,7 +822,7 @@ index b42e74f..d01c599 100644
              } else if (sd_version_is_wan(version)) {
                  diffusion_params.extra = WanDiffusionExtra{vace_context.empty() ? nullptr : &vace_context,
                                                             vace_strength};
-@@ -2466,7 +2538,7 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+@@ -2466,7 +2544,7 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
              uncond_out = run_condition(uncond,
                                         uncond.c_concat.empty() ? nullptr : &uncond.c_concat,
                                         uncond_skip_layers,
