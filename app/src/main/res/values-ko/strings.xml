@@ -132,7 +132,7 @@
     <string name="mask_tap_working">개체를 찾는 중…</string>
     <string name="mask_tap_hint">개체를 탭해 선택하세요. 다시 탭하면 더 선택되고, 한 번 더 탭하면 선택이 풀립니다.</string>
     <string name="tools">도구</string>
-    <string name="tools_note">폰의 CPU에서 도는 작은 도우미들. 플로우에 연결해 사용하세요.</string>
+    <string name="tools_note">작은 도우미와 추가 기능입니다. 필요할 때 플로우가 다운로드를 안내합니다.</string>
     <string name="segmenter_about">인페인트 마스크에서 개체를 탭해 선택하세요. 마스크 편집기에서 “탭으로 선택”을 켜세요.</string>
     <string name="loras_title">LoRA</string>
     <string name="lora_experimental">이 모델에 LoRA를 쓰면 렌더가 눈에 띄게 느려질 수 있습니다.</string>
@@ -842,6 +842,8 @@
     <string name="flow_flux_edit_about">FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit 또는 MiniMax H3 Image, 8 Gen 3 이상(8 Gen 3에서는 알파). 사진과 프롬프트: 살짝 미는 대신 그림 전체를 그것에 맞춰 다시 렌더합니다. 두 번째 그림을 참조 포트에 연결하면 프롬프트에서 image 1, image 2로 부를 수 있습니다.</string>
     <string name="flow_remove_bg_name">배경 제거</string>
     <string name="flow_remove_bg_about">사진의 배경을 투명하게 만들어 PNG로 저장합니다. 머리카락과 부드러운 가장자리는 부드럽게 남습니다. Bria의 RMBG 3.0, 8 Gen 3 이상.</string>
+    <string name="flow_snapref_name">그림 한 장으로 캐릭터</string>
+    <string name="flow_snapref_about">내 그림의 캐릭터를 새 장면에 그립니다. Anima와 SnapRef를 사용합니다. 머리와 얼굴은 유지되지만 옷은 바뀔 수 있으니 프롬프트에 적어 주세요.</string>
     <string name="flow_t2v_name">텍스트 투 비디오</string>
     <string name="flow_t2v_about">프롬프트로 클립 만들기. 기본은 Wan 2.2 Turbo(몇 분, 훨씬 좋음); 비디오 노드를 Neodragon으로 바꾸면 2초를 약 30초에.</string>
     <string name="flow_i2v_name">이미지 투 비디오</string>
@@ -1498,6 +1500,9 @@
     <string name="models_delete_interp_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. 부드러운 모션이 켜진 비디오 노드가 그것을 다시 요청합니다.</string>
     <string name="whole_body_about">모션 트랜스퍼의 자세 모드에서 프레임마다 사람의 몸, 손, 얼굴을 읽습니다 (DWPose, Apache 2.0).</string>
     <string name="models_delete_whole_body_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. 자세 모드의 모션 트랜스퍼가 그것을 다시 요청합니다.</string>
+    <string name="snapref_about">LoRA 없이 그림 한 장으로 Anima가 같은 캐릭터를 그리게 합니다 (SnapRef v3, 제작 0ppxnhximxr, CircleStone 비상업 라이선스: 상업적 사용 불가).</string>
+    <string name="models_delete_snapref_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. Anima에 캐릭터 그림을 주면 다시 요청합니다.</string>
+    <string name="snapref_needs_chip">Anima의 캐릭터 참조에는 8 Elite 이상이 필요합니다. 참조 그림을 빼면 참조 없이 만들 수 있습니다</string>
     <string name="wan_follow_picture">클립은 내 그림의 모양을 따릅니다; 이것은 픽셀 수를 정합니다(빠르게 볼 때는 832x480만큼, 선명한 얼굴에는 1280x720만큼).</string>
     <string name="video_model_h3">MiniMax H3 (소리 포함)</string>
     <string name="h3_about">소리가 있는 비디오: 말, 효과음, 음악을 그림과 함께 MiniMax H3(FastH3, 4스텝)가 만듭니다. 프롬프트로, 또는 내 사진을 첫 프레임으로. 8 Elite에서 384x384 3초에 약 6분, 832x480에 13분. 8 Gen 3 이상, RAM 12 GB. 17.5 GB 다운로드; Krea 2가 설치돼 있으면 2.4 GB 텍스트 인코더를 공유합니다. MiniMax H3 Community License: 유럽연합, 영국, 한국, 미국에서 사용할 수 없습니다. Wi-Fi를 쓰세요.</string>

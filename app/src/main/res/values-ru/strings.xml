@@ -116,7 +116,7 @@
     <string name="mask_tap_working">Ищем объект…</string>
     <string name="mask_tap_hint">Коснитесь объекта, чтобы выбрать его. Повторное касание увеличивает область, ещё одно снимает выбор.</string>
     <string name="tools">Инструменты</string>
-    <string name="tools_note">Небольшие помощники, работающие на процессоре телефона. Подключите к схеме, чтобы использовать.</string>
+    <string name="tools_note">Небольшие помощники и дополнения. Схема сама предложит нужное, когда оно понадобится.</string>
     <string name="segmenter_about">Коснитесь объекта в маске Inpaint, чтобы выбрать его. Включите «Enable tap to select» в редакторе маски.</string>
     <string name="download_source">Источник загрузки</string>
     <string name="download_source_note">Откуда скачиваются файлы моделей. Измените, если Hugging Face работает медленно или недоступен: настройка действует для всех моделей, апскейлеров, сегментатора и видеомоделей.</string>
@@ -858,6 +858,8 @@
     <string name="flow_flux_edit_about">FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit или MiniMax H3 Image на 8 Gen 3 или новее (альфа на 8 Gen 3). Фотография и промпт: всё изображение перерисовывается по нему, а не слегка изменяется. Подключите второе изображение к порту reference и назовите их image 1 и image 2 в промпте.</string>
     <string name="flow_remove_bg_name">Удалить фон</string>
     <string name="flow_remove_bg_about">Фотография с прозрачным фоном, сохраняется как PNG. Волосы и мягкие края остаются мягкими. RMBG 3.0 от Bria, на 8 Gen 3 или новее.</string>
+    <string name="flow_snapref_name">Персонаж по одной картинке</string>
+    <string name="flow_snapref_about">Персонаж с вашей картинки в новой сцене, с помощью Anima и SnapRef. Волосы и лицо сохраняются; одежда может измениться, поэтому опишите её в промпте.</string>
     <string name="flow_t2v_name">Текст в видео</string>
     <string name="flow_t2v_about">Описание в ролик. По умолчанию Wan 2.2 Turbo (минуты, намного лучше); переключите узел видео на Neodragon для 2 с примерно за 30 с.</string>
     <string name="flow_i2v_name">Изображение в видео</string>
@@ -1529,6 +1531,9 @@
     <string name="models_delete_interp_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Видеоузел с включённым плавным движением снова попросит её.</string>
     <string name="whole_body_about">Считывает тело, руки и лицо человека с каждого кадра для режима Поза в Переносе движения (DWPose, Apache 2.0).</string>
     <string name="models_delete_whole_body_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Перенос движения в режиме Поза снова попросит её.</string>
+    <string name="snapref_about">Позволяет Anima нарисовать персонажа по одной картинке, без LoRA (SnapRef v3 от 0ppxnhximxr, лицензия CircleStone Non-Commercial: не для коммерческого использования).</string>
+    <string name="models_delete_snapref_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Anima запросит его снова, когда вы дадите ей картинку персонажа.</string>
+    <string name="snapref_needs_chip">Референс персонажа в Anima требует 8 Elite или новее. Уберите картинку-референс, чтобы создать изображение без неё</string>
     <string name="wan_follow_picture">Клип принимает форму вашей картинки; эти ползунки задают число пикселей (832x480 для быстрой пробы, 1280x720 для чётких лиц).</string>
     <!-- MiniMax H3 (npu/H3Node.kt), video with sound -->
     <string name="video_model_h3">MiniMax H3 (со звуком)</string>

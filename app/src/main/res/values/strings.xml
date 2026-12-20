@@ -148,7 +148,7 @@
     <string name="mask_tap_working">Finding the object…</string>
     <string name="mask_tap_hint">Tap an object to select it. Tap it again for more of it, and once more to let it go.</string>
     <string name="tools">Tools</string>
-    <string name="tools_note">Small helpers that run on the phone\'s CPU. Wire one into a flow to use it.</string>
+    <string name="tools_note">Small helpers and add-ons. A flow asks for one when it needs it.</string>
     <string name="segmenter_about">Tap an object in an Inpaint mask to select it. Turn on “Enable tap to select” in the mask editor.</string>
     <string name="loras_title">LoRAs</string>
     <string name="lora_experimental">A LoRA on this model can make a render noticeably slower.</string>
@@ -871,6 +871,8 @@
     <string name="flow_flux_edit_about">FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit or MiniMax H3 Image, on an 8 Gen 3 or newer (alpha on 8 Gen 3). A photo and a prompt: the whole picture is re-rendered to follow it, rather than nudged. Wire a second picture into the reference port and name them as image 1 and image 2 in the prompt.</string>
     <string name="flow_remove_bg_name">Remove background</string>
     <string name="flow_remove_bg_about">A photo with its background made transparent, saved as a PNG. Hair and soft edges stay soft. RMBG 3.0 by Bria, on an 8 Gen 3 or newer.</string>
+    <string name="flow_snapref_name">Character from one picture</string>
+    <string name="flow_snapref_about">Draw the character of your picture in a new scene, with Anima and SnapRef. Hair and face hold; the outfit can change, so describe it in the prompt.</string>
     <string name="flow_t2v_name">Text to video</string>
     <string name="flow_t2v_about">A prompt into a clip. Wan 2.2 Turbo by default (minutes, much better); switch the video node to Neodragon for 2 s in about 30 s.</string>
     <string name="flow_i2v_name">Image to video</string>
@@ -1534,6 +1536,9 @@
     <string name="models_delete_interp_body">Frees %1$d MB. Getting it back is a %2$d MB download. A video node with Smooth motion on will ask for it again.</string>
     <string name="whole_body_about">Reads a person\'s body, hands and face from every frame for Motion transfer\'s Pose mode (DWPose, Apache 2.0).</string>
     <string name="models_delete_whole_body_body">Frees %1$d MB. Getting it back is a %2$d MB download. Motion transfer in Pose mode will ask for it again.</string>
+    <string name="snapref_about">Lets Anima draw a character from one picture, with no LoRA (SnapRef v3 by 0ppxnhximxr, CircleStone Non-Commercial License: not for commercial use).</string>
+    <string name="models_delete_snapref_body">Frees %1$d MB. Getting it back is a %2$d MB download. Anima will ask for it again when you give it a character picture.</string>
+    <string name="snapref_needs_chip">A character reference on Anima needs an 8 Elite or newer. Remove the reference picture to render without it</string>
     <string name="wan_follow_picture">The clip takes your picture\'s shape; these set how many pixels (832x480 worth for a quick try, 1280x720 worth for sharp faces).</string>
     <!-- MiniMax H3 (npu/H3Node.kt), video with sound -->
     <string name="video_model_h3">MiniMax H3 (with sound)</string>

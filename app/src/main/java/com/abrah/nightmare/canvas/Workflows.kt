@@ -591,6 +591,19 @@ val RECIPES: List<Recipe> = listOf(
         labelRes = R.string.flow_remove_bg_name,
         aboutRes = R.string.flow_remove_bg_about,
     ),
+    // ⭐⭐ A character from one picture (SnapRef v3 on Anima, GitHub #182): it needs an 8 Elite, so
+    // after the two 8 Gen 3 edits. ⚠ Not in the Play build ([RECIPES] drops it): the adapter is non-commercial.
+    Recipe(
+        SNAPREF, "Character from one picture",
+        "Draw the character of your picture in a new scene, with Anima and SnapRef. Hair and face hold; the outfit can " +
+            "change, so describe it in the prompt.",
+        ::snapRefWorkflow,
+        families = setOf(com.abrah.nightmare.Family.ANIMA_DIT),
+        minArch = com.abrah.nightmare.SnapRef.MIN_ARCH,
+        section = EDIT,
+        labelRes = R.string.flow_snapref_name,
+        aboutRes = R.string.flow_snapref_about,
+    ),
     // ⭐⭐ Text to video and Image to video: ONE flow each for Wan 2.2 and Neodragon (the user's call,
     // 2026-10-15: "merge them, default to Wan 2.2 5B"), the model a choice on the video node.
     Recipe(
@@ -667,7 +680,7 @@ val RECIPES: List<Recipe> = listOf(
         aboutRes = R.string.flow_music_about,
         offeredPerModel = false,
     ),
-)
+).filter { it.id != SNAPREF || com.abrah.nightmare.SnapRef.inBuild }
 
 /** ⭐ The video recipes' ids ([com.abrah.nightmare.HarnessViewModel.askUseWan]). ⚠ `t2v`/`i2v` are the
  *  ids the Neodragon flows had: saved references and the Flows icons keep working. */
@@ -677,6 +690,7 @@ const val ANIMATE = "animate_portrait"
 const val I2V = "i2v"
 const val T2V14 = "t2v14"
 const val H3REF = "h3_ref"
+const val SNAPREF = "snapref"
 const val MOTION = "motion"
 const val REMOVE_BG = "remove_bg"
 
@@ -898,6 +912,34 @@ fun fluxEditWorkflow(): Workflow {
             )
         ),
         flowLayout("prompt", "image", id, "output"),
+    )
+}
+
+/** ⭐ A scene and a pose, no hair, face or outfit: those are the picture's ([snapRefWorkflow]). */
+private const val SNAPREF_PROMPT =
+    "masterpiece, best quality, score_7, safe, solo, full body, standing, looking at viewer, smile, park, trees, path, day, blue sky, sunlight"
+
+/**
+ * ⭐ [SNAPREF]: the prompt and a picture on Anima's `reference` ([com.abrah.nightmare.SnapRef]), so it is text to image with
+ * the picture's character in it. ⚠ Its own prompt, never the selected model's: that one names a subject ("a cat on grass",
+ * a hair colour), which fights the picture's character.
+ */
+fun snapRefWorkflow(): Workflow {
+    val anima = com.abrah.nightmare.Family.ANIMA_DIT
+    return Workflow(
+        Graph(
+            listOf(
+                Node("prompt", "core.prompt", params = mapOf("prompt" to SNAPREF_PROMPT, "negative" to anima.negative)),
+                Node("image", "core.image", params = mapOf("uri" to "")),
+                Node(
+                    "character", samplerType(family = anima),
+                    params = ctxKeyParams(want = anima) + mapOf("seed" to "0"),
+                    inputs = sources("prompt" to "prompt", "reference" to "image"),
+                ),
+                Node("output", "core.output", inputs = sources("media" to "character")),
+            )
+        ),
+        flowLayout("prompt", "image", "character", "output"),
     )
 }
 

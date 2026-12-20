@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -380,6 +381,7 @@ private fun recipeIcon(id: String): androidx.compose.ui.graphics.vector.ImageVec
     "face_edit" -> Icons.Filled.Face
     "animate_portrait" -> Icons.Filled.PlayArrow
     "flux_edit" -> Icons.Filled.Edit
+    com.abrah.nightmare.canvas.SNAPREF -> Icons.Filled.Person
     "remove_bg" -> TapObjectIcon
     "t2v", "i2v", "h3_ref", "t2v14", "motion" -> Icons.Filled.PlayArrow
     com.abrah.nightmare.canvas.MUSIC -> MusicIcon

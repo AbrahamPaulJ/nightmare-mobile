@@ -268,9 +268,15 @@ data class ContextKey(
      * leaves `NM_DIT_NATIVE_EDIT` out. With it the backend reads the photo as a reference too, which holds the picture as it was.
      */
     val plainStart: Boolean = false,
+    /**
+     * ⭐ An Anima render that reads a character from its `reference` ([SnapRef]): the engine takes the adapter at launch, so
+     * only a render with a reference has it, and every other Anima launch is exactly what it was.
+     */
+    val snapRef: Boolean = false,
 ) {
     override fun toString() = "$type/$model/${width}x$height" + (memoryBudget?.let { " (budget $it GiB)" } ?: "") +
-        (if (npu) " (NPU)" else "") + (flowShift?.let { " (shift $it)" } ?: "") + (if (plainStart) " (image to image)" else "")
+        (if (npu) " (NPU)" else "") + (flowShift?.let { " (shift $it)" } ?: "") + (if (plainStart) " (image to image)" else "") +
+        (if (snapRef) " (SnapRef)" else "")
 }
 
 /**

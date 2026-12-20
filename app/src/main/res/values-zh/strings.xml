@@ -113,7 +113,7 @@
     <string name="mask_tap_working">正在查找物体…</string>
     <string name="mask_tap_hint">点按物体即可选中。再点一次选中更多，再点一次取消选择。</string>
     <string name="tools">工具</string>
-    <string name="tools_note">在手机 CPU 上运行的小助手。接入流程即可使用。</string>
+    <string name="tools_note">小助手和附加组件。流程需要时会提示下载。</string>
     <string name="segmenter_about">在 Inpaint 蒙版中点按物体即可选中。在蒙版编辑器中勾选“Enable tap to select”即可使用。</string>
     <string name="download_source">下载源</string>
     <string name="download_source_note">从哪里下载模型文件。如果 Hugging Face 在你所在的地区很慢或无法访问，请修改此项，它对所有模型、超分模型、分割模型和视频模型都生效。</string>
@@ -843,6 +843,8 @@
     <string name="flow_flux_edit_about">适用于配备 8 Gen 3 或更新芯片（8 Gen 3 上为 alpha）的 FLUX.2 Klein、FLUX.3 Klein、Qwen Image 2.1、Fibo 2.0 Edit 或 MiniMax H3 Image。输入照片和提示词：整张图片会根据提示词重新渲染，而不是轻微调整。可将第二张图片连接到 reference 端口，并在提示词中称它们为 image 1 和 image 2。</string>
     <string name="flow_remove_bg_name">移除背景</string>
     <string name="flow_remove_bg_about">把照片的背景变为透明，保存为 PNG。头发和柔和的边缘依然柔和。Bria 的 RMBG 3.0，需要 8 Gen 3 或更新芯片。</string>
+    <string name="flow_snapref_name">一张图定角色</string>
+    <string name="flow_snapref_about">用 Anima 和 SnapRef 把你图片中的角色画进新场景。头发和脸保持一致；服装可能会变，请在提示词中描述。</string>
     <string name="flow_t2v_name">文生视频</string>
     <string name="flow_t2v_about">提示词生成视频。默认使用 Wan 2.2 Turbo（需要几分钟，效果好得多）；将视频节点切换为 Neodragon 约 30 秒生成 2 秒。</string>
     <string name="flow_i2v_name">图生视频</string>
@@ -1502,6 +1504,9 @@
     <string name="models_delete_interp_body">释放 %1$d MB。重新获取需要下载 %2$d MB。开启平滑运动的视频节点会再次请求它。</string>
     <string name="whole_body_about">为动作迁移的姿势模式从每一帧读取人物的身体、手和脸（DWPose，Apache 2.0）。</string>
     <string name="models_delete_whole_body_body">释放 %1$d MB。重新获取需要下载 %2$d MB。姿势模式的动作迁移会再次请求它。</string>
+    <string name="snapref_about">让 Anima 凭一张图片画出同一角色，无需 LoRA（SnapRef v3，作者 0ppxnhximxr，CircleStone 非商业许可：不可用于商业用途）。</string>
+    <string name="models_delete_snapref_body">释放 %1$d MB。重新获取需要下载 %2$d MB。给 Anima 提供角色图片时会再次请求它。</string>
+    <string name="snapref_needs_chip">Anima 的角色参考需要 8 Elite 或更新芯片。移除参考图片即可不带参考生成</string>
     <string name="wan_follow_picture">视频采用你的图片的比例；这里设置像素数量（832x480 用于快速尝试，1280x720 让人脸更清晰）。</string>
     <!-- MiniMax H3 (npu/H3Node.kt), video with sound -->
     <string name="video_model_h3">MiniMax H3（带声音）</string>

@@ -351,6 +351,29 @@ open class CanvasScreenshotTest {
         }
     }
 
+    /** ⭐ Character from one picture ([snapRefWorkflow]) in the Default view as it opens: the prompt, then the picture. */
+    @Test
+    fun theCharacterFlowInTheNodesView() = shoot("screen-nodes-snapref") {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+            CanvasScreen(
+                version = GOLDEN_VERSION, state = opened(snapRefWorkflow()), types = NODE_TYPES, status = emptyMap(),
+                busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
+                mainView = com.abrah.nightmare.MainView.NODES, nodesVertical = true,
+            )
+        }
+    }
+
+    /** ⭐ …and the whole graph, the picture on `reference`. */
+    @Test
+    fun theCharacterFlowOnTheCanvas() = shoot("screen-snapref") {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+            CanvasScreen(
+                version = GOLDEN_VERSION, state = opened(snapRefWorkflow()), types = NODE_TYPES, status = emptyMap(),
+                busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
+            )
+        }
+    }
+
     @Test
     fun theNodesViewTopToBottom() = shoot("screen-nodes-vertical") {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
@@ -1430,6 +1453,28 @@ open class ReferenceInspectorScreenshotTest {
     /** ⚠ The two tabs, and the picture must sit in the same place in both. */
     @Test fun popupCropTab() = shoot("flux-popup-crop", 0)
     @Test fun popupReferenceTab() = shoot("flux-popup-reference", 1)
+
+    /** ⭐ Anima's character picture ([com.abrah.nightmare.SnapRef]): the same Reference tab, without FLUX.2's size and denoise lines. */
+    @Test fun animaReferenceTab() = captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, "anima-popup-reference")) {
+        NightmareTheme(darkTheme = true) {
+            Surface(Modifier.fillMaxSize()) {
+                NodeInspectorBody(
+                    nodeId = "character",
+                    node = Node(
+                        "character", "animadit.sample",
+                        params = mapOf("model" to "anima_turbo_1_1", "width" to "832", "height" to "1216"),
+                        inputs = sources("reference" to "image", "prompt" to "prompt"),
+                    ),
+                    type = NODE_TYPES["animadit.sample"],
+                    onSetParam = { _, _, _ -> },
+                    onDelete = {},
+                    onReset = {},
+                    refSource = stripeSource(200, 320),
+                    inlinePopupTab = 0,
+                )
+            }
+        }
+    }
 
     private fun shoot(name: String, tab: Int?) =
         captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {

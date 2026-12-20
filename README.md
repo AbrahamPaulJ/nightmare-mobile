@@ -38,7 +38,7 @@ touch. No server, no account, no cloud.
   from CivitAI and Hugging Face, inside the app, or install [Mr.J's](https://huggingface.co/Mr-J-369) ([Fancy AI](https://github.com/Mr-J-369/Fancy-Ai)) phone builds from their own tab.
 - **The desktop toolbox**: inpaint and outpaint, tap to select (Segment Anything), ControlNet, IP-Adapter,
   LoRAs, hires fix, Fix faces and hands (ADetailer), editing by instruction (FLUX.2 Klein, Qwen Image,
-  Fibo 2.0, MiniMax H3 Image), background removal (RMBG 3.0), upscalers, seed, setting and prompt sweeps as grids, and A1111 `parameters` in every saved PNG.
+  Fibo 2.0, MiniMax H3 Image), background removal (RMBG 3.0), a character from one picture (SnapRef on Anima, no LoRA), upscalers, seed, setting and prompt sweeps as grids, and A1111 `parameters` in every saved PNG.
   A picture described as a prompt, and a short idea written up as a full one, by Qwen3-VL 4B on the phone.
 - **Offline and private**: nothing is uploaded, and an optional content filter (Settings, Results) holds back
   nudity on the phone. A local API (off by default) also speaks AUTOMATIC1111's

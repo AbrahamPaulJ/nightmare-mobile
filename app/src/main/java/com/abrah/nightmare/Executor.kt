@@ -60,6 +60,8 @@ class NeedsDownload(val tool: String, message: String) : Exception(message) {
         const val INTERP = "ifrnet"
         /** ⭐ Motion transfer's whole-body pose, DWPose ([com.abrah.nightmare.pose.WholeBodyPose]). */
         const val WHOLE_BODY = "dwpose"
+        /** ⭐ Anima's character reference ([com.abrah.nightmare.SnapRef]). */
+        const val SNAPREF = "snapref"
         /** ⭐ The content filter's OpenNSFW2 ([com.abrah.nightmare.ContentFilter]), when the filter is on. */
         const val FILTER = "nsfwfilter"
         /** ⭐ Music's ACE-Step 1.5 weights ([com.abrah.nightmare.music.MusicModel]). */

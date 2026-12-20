@@ -1761,6 +1761,7 @@ internal fun NodeInspectorBody(
         // (`docs/MODELS.md` §9).
         val refPanel: @Composable () -> Unit = refPanel@{
             val src = refSource ?: return@refPanel
+            val snapRefNode = (type as? com.abrah.nightmare.SdSampler)?.let { com.abrah.nightmare.SnapRef.takes(it.family, it.inpaint) } == true
             // ⭐⭐⭐ **The reference's OWN size, first** — the slot the Crop tab
             // uses for Shape + Resolution, filled by a control of this picture's
             // own ([SdSampler.REF_MAX]).
@@ -1778,7 +1779,8 @@ internal fun NodeInspectorBody(
             // and the warning below states the cost the canvas really does set.
             type?.widgets.orEmpty()
                 .firstOrNull { it.name == com.abrah.nightmare.SdSampler.REF_MAX }
-                ?.takeIf { popup }
+                // ⭐ Not on Anima: SnapRef reads every reference at one size ([com.abrah.nightmare.SnapRef]).
+                ?.takeIf { popup && !snapRefNode }
                 ?.let { w ->
                     Chooser(
                         label = stringResource(R.string.inspector_reference_size),
@@ -1820,7 +1822,7 @@ internal fun NodeInspectorBody(
             val refDenoise = node.params["denoise"]?.toFloatOrNull()
                 ?: type?.widgets.orEmpty()
                     .firstOrNull { it.name == "denoise" }?.default?.toFloatOrNull()
-            if (refDenoise != null && refDenoise < 1f) {
+            if (refDenoise != null && refDenoise < 1f && !snapRefNode) {
                 Text(
                     stringResource(R.string.inspector_reference_denoise_warning, refDenoise),
                     style = NoteTextStyle,

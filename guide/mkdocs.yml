@@ -76,6 +76,7 @@ nav:
       - "Advanced: LoRA, ControlNet, IP-Adapter": flows/advanced.md
       - Image edit: flows/image-edit.md
       - Remove background: flows/remove-background.md
+      - Character from one picture: flows/character.md
       - Video: flows/video.md
       - Music: flows/music.md
       - Batching: flows/batch.md

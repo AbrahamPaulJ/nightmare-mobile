@@ -112,6 +112,17 @@ open class ModelsScreenshotTest {
         )
     }
 
+    /** ⭐ SnapRef's card in Tools: its author, its licence and its size before anyone taps Download. */
+    @Test
+    fun snapRefCard() = shoot("models-snapref") {
+        ModelsScreen(
+            rows = emptyList(), busy = false, error = null,
+            onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+            snapRef = com.abrah.nightmare.ui.ToolRow(SnapRef.LABEL, SnapRef.BYTES, installed = false),
+            initialKind = com.abrah.nightmare.ui.ModelKind.TOOLS,
+        )
+    }
+
     @Test
     fun nothingInstalled() = shoot("models-empty") {
         ModelsScreen(
@@ -402,6 +413,18 @@ open class ModelsScreenshotTest {
     fun workflowsVideoSection() = shoot("workflows-video", LibraryTab.FLOWS) {
         com.abrah.nightmare.ui.WorkflowsScreen(
             recipes = com.abrah.nightmare.canvas.RECIPES.filter { it.section == com.abrah.nightmare.canvas.RECIPES.first { r -> r.id == com.abrah.nightmare.canvas.H3REF }.section },
+            saved = emptyList(),
+            error = null,
+            onOpenRecipe = {}, onOpenSaved = {}, onDeleteSaved = {},
+        )
+    }
+
+    /** ⭐ The Edit flows, Character from one picture last ([com.abrah.nightmare.SnapRef]). ⚠ Tall: it is the third card. */
+    @Test
+    @Config(qualifiers = "+h1500dp")
+    fun workflowsEditSection() = shoot("workflows-edit", LibraryTab.FLOWS) {
+        com.abrah.nightmare.ui.WorkflowsScreen(
+            recipes = com.abrah.nightmare.canvas.RECIPES.filter { it.section == com.abrah.nightmare.canvas.EDIT },
             saved = emptyList(),
             error = null,
             onOpenRecipe = {}, onOpenSaved = {}, onDeleteSaved = {},

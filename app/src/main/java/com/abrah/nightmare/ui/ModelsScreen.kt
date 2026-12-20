@@ -312,6 +312,10 @@ fun ModelsScreen(
     wholeBody: ToolRow? = null,
     onInstallWholeBody: () -> Unit = {},
     onDeleteWholeBody: () -> Unit = {},
+    /** ⭐ Anima's character reference ([com.abrah.nightmare.SnapRef]). */
+    snapRef: ToolRow? = null,
+    onInstallSnapRef: () -> Unit = {},
+    onDeleteSnapRef: () -> Unit = {},
     /** ⭐ Music's ACE-Step 1.5 ([com.abrah.nightmare.music.MusicModel]); null where the build has no music engine. */
     music: ToolRow? = null,
     onInstallMusic: () -> Unit = {},
@@ -456,6 +460,7 @@ fun ModelsScreen(
     var deletingPose by remember { mutableStateOf(false) }
     var deletingInterp by remember { mutableStateOf(false) }
     var deletingWholeBody by remember { mutableStateOf(false) }
+    var deletingSnapRef by remember { mutableStateOf(false) }
     var deletingMusic by remember { mutableStateOf(false) }
     var deletingMusicXl by remember { mutableStateOf(false) }
     var deletingMusicYue by remember { mutableStateOf(false) }
@@ -473,6 +478,7 @@ fun ModelsScreen(
     val interpWords = "ifrnet smooth motion frames fps interpolation video wan"
     // ⚠ The same for the whole-body pose.
     val wholeBodyWords = "dwpose whole body pose hands face skeleton motion transfer dance"
+    val snapRefWords = "snapref anima character reference identity face one picture"
     var deletingDepth by remember { mutableStateOf(false) }
     var deletingDescribe by remember { mutableStateOf<com.abrah.nightmare.DescribeModel?>(null) }
     var deletingControlNet by remember { mutableStateOf<String?>(null) }
@@ -613,6 +619,14 @@ fun ModelsScreen(
                                 wholeBody, busy, onInstallWholeBody, onCancel,
                                 detail = stringResource(R.string.whole_body_about),
                             ) { deletingWholeBody = true }
+                        }
+                    }
+                    if (snapRef != null && match(snapRef.label + " " + snapRefWords)) {
+                        item {
+                            ToolCard(
+                                snapRef, busy, onInstallSnapRef, onCancel,
+                                detail = stringResource(R.string.snapref_about),
+                            ) { deletingSnapRef = true }
                         }
                     }
                     if (detailer != null && match(detailerWords.orEmpty())) {
@@ -996,7 +1010,8 @@ fun ModelsScreen(
                     val tools = searchAll && (listOfNotNull(segmenter, parser, pose, depth) + controlnets.values + describe.values)
                         .any { matchesWords(it.label, query) } || (searchAll && detailerWords != null && matchesWords(detailerWords, query)) ||
                         (searchAll && interp != null && matchesWords(interp.label + " " + interpWords, query)) ||
-                        (searchAll && wholeBody != null && matchesWords(wholeBody.label + " " + wholeBodyWords, query))
+                        (searchAll && wholeBody != null && matchesWords(wholeBody.label + " " + wholeBodyWords, query)) ||
+                        (searchAll && snapRef != null && matchesWords(snapRef.label + " " + snapRefWords, query))
                     val musicHit = searchAll && music != null && matchesWords(music.label + " " + musicWords, query)
                     val faces = searchAll && livePortraitWords != null && matchesWords(livePortraitWords, query)
                     val otherHits = neoHit || wanHits.isNotEmpty() || ups.isNotEmpty() || faces || musicHit || tools
@@ -1295,6 +1310,15 @@ fun ModelsScreen(
             body = stringResource(R.string.models_delete_whole_body_body, mb(wholeBody.onDisk), mb(wholeBody.bytes)),
             onConfirm = onDeleteWholeBody,
             onDismiss = { deletingWholeBody = false },
+        )
+    }
+
+    if (deletingSnapRef && snapRef != null) {
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, snapRef.label),
+            body = stringResource(R.string.models_delete_snapref_body, mb(snapRef.onDisk), mb(snapRef.bytes)),
+            onConfirm = onDeleteSnapRef,
+            onDismiss = { deletingSnapRef = false },
         )
     }
 

@@ -177,7 +177,10 @@ class SdSampler(
         // ⭐ A mask picture on every inpaint node (GitHub #179): white = repaint, black = keep ([MASK_PORT]).
         if (inpaint) Port(MASK_PORT, "IMAGE") else null,
         // ⚠ Not on Fibo's inpaint: Bria allows a mask only with exactly one picture ([FIBO2_INPAINT], GitHub #179).
-        if ((family.edit && !(inpaint && family == Family.FIBO2)) || family == Family.SD15_SWAP || family == Family.SDXL_SWAP)
+        if ((family.edit && !(inpaint && family == Family.FIBO2)) || family == Family.SD15_SWAP || family == Family.SDXL_SWAP ||
+            // ⭐ …and on Anima the character SnapRef reads ([SnapRef], GitHub #182): one picture, no EXTRA_REFS.
+            SnapRef.takes(family, inpaint)
+        )
             Port("reference", "IMAGE") else null,
         // ⭐ Images 3 and 4 on a DiT edit (the user's call, 2026-10-21: up to 4 in all): sent after `reference`, whole,
         // bounded by [REF_MAX]. ⚠ Shown one at a time in the graph ([inputsFor]): wiring one reveals the next.
@@ -1300,6 +1303,8 @@ class SdSampler(
         val withBudget = (if (capped == null) key else key.copy(memoryBudget = capped))
             .let { k -> if (takesShift(family)) k.copy(flowShift = shiftOf(p)) else k }
             .let { k -> if (H3ImageEdit.isFor(family) && H3ImageEdit.startsFrom(node.copy(params = p))) k.copy(plainStart = true) else k }
+            // ⭐ On the NPU whatever "Runs on" says: the adapter was measured nowhere else.
+            .let { k -> if (SnapRef.wired(family, inpaint, node)) k.copy(snapRef = true, npu = true) else k }
         return if (editOnNpu(family, pictures, ModelCatalog.byId(key.model), DeviceProbe.caps())) withBudget.copy(npu = true) else withBudget
     }
 
@@ -1632,6 +1637,7 @@ class SdSampler(
         // path rejoins at [runDitMasked] and returns before any op endpoint is
         // touched. `docs/MODELS.md` §9.
         if (family.dit && !inpaint) {
+            if (SnapRef.takes(family, inpaint) && inputs["reference"] is Value.Image) checkSnapRef(ctx, node, p)
             return runDit(
                 ctx, node, p, prompt,
                 inputs["image"] as? Value.Image,
@@ -2503,6 +2509,17 @@ class SdSampler(
             modelId = id.takeIf { spec != null },
             engine = launch?.engine, memory = launch?.memory.orEmpty(), backend = true, dit = family.dit,
         )))
+    }
+
+    /** ⭐ A reference on Anima: refused by name on a chip that cannot run it, the download offered where it is missing ([SnapRef]). */
+    private fun checkSnapRef(ctx: NodeCtx, node: Node, p: Map<String, String>) {
+        val app = ctx.android ?: return
+        if (!SnapRef.runsOn(DeviceProbe.caps(), DitRoute.hexAnima(ModelCatalog.byId(p["model"].orEmpty())))) {
+            throw IllegalStateException(ctx.text(R.string.snapref_needs_chip, "A character reference on Anima needs an 8 Elite or newer. Remove the reference picture to render without it"))
+        }
+        if (!SnapRef.isInstalled(app)) {
+            throw NeedsDownload(NeedsDownload.SNAPREF, "node \"${node.id}\": ${SnapRef.LABEL} is not installed (Models, Tools)")
+        }
     }
 
     private suspend fun runDit(

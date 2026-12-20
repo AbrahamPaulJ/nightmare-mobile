@@ -1621,6 +1621,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             id == POSE_INSTALL_ID -> poseRow = poseRow?.copy(progress = p)
             id == INTERP_INSTALL_ID -> interpRow = interpRow?.copy(progress = p)
             id == WHOLE_BODY_INSTALL_ID -> wholeBodyRow = wholeBodyRow?.copy(progress = p)
+            id == SNAPREF_INSTALL_ID -> snapRefRow = snapRefRow?.copy(progress = p)
             id == MUSIC_INSTALL_ID -> musicRow = musicRow?.copy(progress = p)
             id == MUSIC_XL_INSTALL_ID -> musicXlRow = musicXlRow?.copy(progress = p)
             id == MUSIC_YUE_INSTALL_ID -> musicYueRow = musicYueRow?.copy(progress = p)
@@ -1722,6 +1723,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         id == POSE_INSTALL_ID -> poseRow?.label
         id == INTERP_INSTALL_ID -> interpRow?.label
         id == WHOLE_BODY_INSTALL_ID -> wholeBodyRow?.label
+        id == SNAPREF_INSTALL_ID -> snapRefRow?.label
         id == MUSIC_INSTALL_ID -> musicRow?.label
         id == MUSIC_XL_INSTALL_ID -> musicXlRow?.label
         id == MUSIC_YUE_INSTALL_ID -> musicYueRow?.label
@@ -1825,6 +1827,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refreshInterp()
         lap("interp")
         refreshWholeBody()
+        refreshSnapRef()
         lap("whole body")
         refreshMusic()
         refreshMusicXl()
@@ -3002,6 +3005,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> "liveportrait-tool"
                 com.abrah.nightmare.NeedsDownload.INTERP -> "interp-tool"
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> "wholebody-tool"
+                com.abrah.nightmare.NeedsDownload.SNAPREF -> "snapref-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC -> "music-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> "music-xl-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> "music-yue-tool"
@@ -3023,6 +3027,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> com.abrah.nightmare.portrait.LivePortrait.LABEL
             com.abrah.nightmare.NeedsDownload.INTERP -> com.abrah.nightmare.npu.FrameInterp.LABEL
             com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> com.abrah.nightmare.pose.WholeBodyPose.LABEL
+            com.abrah.nightmare.NeedsDownload.SNAPREF -> com.abrah.nightmare.SnapRef.LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC -> text(R.string.music_tool_label)
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.XL_LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_LABEL
@@ -3136,6 +3141,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> com.abrah.nightmare.portrait.LivePortrait.BYTES
             com.abrah.nightmare.NeedsDownload.INTERP -> com.abrah.nightmare.npu.FrameInterp.BYTES
             com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> com.abrah.nightmare.pose.WholeBodyPose.BYTES
+            com.abrah.nightmare.NeedsDownload.SNAPREF -> com.abrah.nightmare.SnapRef.BYTES
             com.abrah.nightmare.NeedsDownload.MUSIC -> com.abrah.nightmare.music.MusicModel.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.xlBytesNeeded(getApplication())
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_FILES.bytes
@@ -3179,6 +3185,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> livePortraitRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.INTERP -> interpRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> wholeBodyRow?.installed == true
+                com.abrah.nightmare.NeedsDownload.SNAPREF -> snapRefRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC -> musicRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> musicXlRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> musicYueRow?.installed == true
@@ -3223,6 +3230,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // takes it away (`MissingModel.Engine`).
                 if (spec.isDit && !com.abrah.nightmare.DitEngine.isInstalled(ctx)) {
                     missingModel = MissingModel.Engine
+                    return false
+                }
+                // ⭐ A character reference on Anima ([com.abrah.nightmare.SnapRef]). ⚠ Not on a chip that cannot run it: the
+                // node refuses there by name, and a download would not help.
+                if (com.abrah.nightmare.SnapRef.asks(t.family, t.inpaint, n, caps, com.abrah.nightmare.SnapRef.isInstalled(ctx))) {
+                    missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.SNAPREF)
                     return false
                 }
                 continue
@@ -3404,6 +3417,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> installLivePortrait()
                 com.abrah.nightmare.NeedsDownload.INTERP -> installInterp()
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> installWholeBody()
+                com.abrah.nightmare.NeedsDownload.SNAPREF -> installSnapRef()
                 com.abrah.nightmare.NeedsDownload.MUSIC -> installMusic()
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> installMusicXl()
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> installMusicYue()
@@ -3788,6 +3802,72 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         com.abrah.nightmare.pose.WholeBodyPose.delete(getApplication())
         say("deleted ${com.abrah.nightmare.pose.WholeBodyPose.LABEL}")
         refreshWholeBody()
+    }
+
+    // ---- SnapRef, Anima's character from one picture ([com.abrah.nightmare.SnapRef]) ----------------------
+
+    /** ⭐ The Tools row for SnapRef: DWPose's shape exactly. Null in the Play build and on a chip that cannot run it. */
+    var snapRefRow by mutableStateOf<com.abrah.nightmare.ui.ToolRow?>(null)
+        private set
+
+    private val SNAPREF_INSTALL_ID = "snapref-tool"
+
+    fun refreshSnapRef() {
+        val ctx = getApplication<Application>()
+        val sr = com.abrah.nightmare.SnapRef
+        sr.refresh(ctx)
+        if (!sr.inBuild || !(sr.installed || sr.runsOn(DeviceProbe.caps()))) { snapRefRow = null; return }
+        snapRefRow = com.abrah.nightmare.ui.ToolRow(
+            label = sr.LABEL,
+            bytes = sr.BYTES,
+            installed = sr.installed,
+            onDisk = if (sr.installed) sr.bytesOnDisk(ctx) else 0L,
+            progress = if (installing == SNAPREF_INSTALL_ID) installProgress else null,
+        )
+    }
+
+    fun installSnapRef() {
+        if (installing != null) return
+        val ctx = getApplication<Application>()
+        val sr = com.abrah.nightmare.SnapRef
+        installing = SNAPREF_INSTALL_ID
+        cancelInstall = false
+        modelError = null
+        installProgress = ModelInstaller.Progress("starting", 0, sr.BYTES)
+        refreshSnapRef()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                sr.install(ctx, onProgress = { p -> viewModelScope.launch { tickProgress(p) } }, isCancelled = { cancelInstall })
+                viewModelScope.launch {
+                    say("installed ${sr.LABEL}")
+                    downloadSucceeded(sr.LABEL)
+                }
+            } catch (e: ModelInstaller.Cancelled) {
+                viewModelScope.launch {
+                    downloadCancelled()
+                    say("download cancelled", bad = true)
+                }
+            } catch (e: Exception) {
+                viewModelScope.launch {
+                    ErrorReport.record(e)
+                    modelError = e.message ?: e.javaClass.simpleName
+                    downloadFailed(sr.LABEL, modelError!!)
+                    say("install failed. $modelError", bad = true)
+                }
+            } finally {
+                viewModelScope.launch {
+                    installing = null
+                    installProgress = null
+                    refreshSnapRef()
+                }
+            }
+        }
+    }
+
+    fun deleteSnapRef() {
+        com.abrah.nightmare.SnapRef.delete(getApplication())
+        say("deleted ${com.abrah.nightmare.SnapRef.LABEL}")
+        refreshSnapRef()
     }
 
     // ---- Music's ACE-Step 1.5 ([com.abrah.nightmare.music.MusicModel]) ----------------
@@ -6107,7 +6187,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             title = text(R.string.models_use_named, spec.label),
             // ⚠⚠ Only the flows this CHECKPOINT can run. `usesCheckpoint`
             // alone offered Inpaint on Z-Image ([Recipe.runsOn]).
-            offer = com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(spec) },
+            // ⚠ …and that this phone runs: Anima runs on an 8 Gen 2, its character flow from the 8 Elite ([SnapRef]).
+            offer = com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(spec) && it.runsOnDevice(DeviceProbe.caps()) },
             unsavedFlow = unsavedFlow(),
         ))
     }
@@ -8145,7 +8226,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         videoPairNode()?.let { return videoSwapFlows(it) }
         val sampler = samplers.singleOrNull()?.takeIf { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES } ?: return null
         val spec = ModelCatalog.byId(sampler.params["model"].orEmpty()) ?: return null
-        return com.abrah.nightmare.canvas.RECIPES.filter { it.usesCheckpoint && it.runsOn(spec) }.map { r ->
+        return com.abrah.nightmare.canvas.RECIPES.filter { it.usesCheckpoint && it.runsOn(spec) && it.runsOnDevice(DeviceProbe.caps()) }.map { r ->
             com.abrah.nightmare.canvas.SwapFlow(
                 r,
                 takesPicture = runCatching { r.build().graph.nodes.any { it.type == "core.image" } }.getOrDefault(true),

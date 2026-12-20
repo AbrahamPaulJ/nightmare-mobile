@@ -258,6 +258,9 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
             val spec = ModelCatalog.byId(id)
             if (spec == null || !spec.installed(ctx)) return "node \"${n.id}\" needs model \"$id\", which is not installed"
             if (spec.isDit && !DitEngine.isInstalled(ctx)) return "${spec.label} needs the DiT engine. Download it in the app first"
+            if (com.abrah.nightmare.SnapRef.wired(t.family, t.inpaint, n) && !com.abrah.nightmare.SnapRef.isInstalled(ctx)) {
+                return "node \"${n.id}\" reads a character with ${com.abrah.nightmare.SnapRef.LABEL}, which is not installed. Download it in the app (Models, Tools) or unwire its reference"
+            }
         }
         // ⭐ Wan names no `model` param: its node is its model, as in `modelsPresentOrAsk`.
         for (n in graph.nodes) {

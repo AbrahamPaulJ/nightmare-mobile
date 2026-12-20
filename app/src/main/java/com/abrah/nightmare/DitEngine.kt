@@ -243,8 +243,11 @@ object DitEngine {
     // `GGML_HEXAGON_HMX_I8ONLY` are set: the 8s Gen 3 / 8s Gen 4 route ([BackendProcess.hmxEnv]). CI 49223728850, branch
     // `dit-115-w8a8`, byte-identical to the S25 A/B kit, where with both unset MOSS and Anima rendered the anima113
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
+    // ⭐ Since 1.6.439: fuse183 + `dit/190`, SnapRef on Anima ([SnapRef], `docs/SNAPREF.md`): inert without `NM_SNAPREF`. The
+    // wrapper only: the skels are 1.6.431's, byte for byte. CI 50613999498, branch `dit-190-snapref`; GPU 50614011240 and
+    // 50614021137 (v82), branch `dit-190-gpu`. ABI 111.
     private const val NPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-fuse183/dit-engine-abi111-fuse183.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-snapref190/dit-engine-abi111-snapref190.zip"
 
     /**
      * ⭐⭐ The Hexagon skels that go with [NPU_URL] and both GPU engines, by sha256: the files `assets/ditlibs` must hold. A dev or
@@ -274,7 +277,7 @@ object DitEngine {
      * Still ABI 110. Its own tag and file name, so the stamp tells the two apart and a switch re-fetches.
      */
     private const val GPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-fuse183-gpu/dit-engine-abi111-fuse183-gpu.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-snapref190-gpu/dit-engine-abi111-snapref190-gpu.zip"
 
     /**
      * ⭐ The GPU variant built `-march=armv8.2-a+fp16+dotprod` (GitHub #147): the same patches, for cores without the int8
@@ -283,10 +286,10 @@ object DitEngine {
      * [GPU_URL]: a new GPU engine is built twice, the second time with that `cmake_args`.
      */
     private const val GPU_V82_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-fuse183-gpu-v82/dit-engine-abi111-fuse183-gpu-v82.zip"
-    private const val GPU_V82_BYTES = 24_111_816L
-    private const val GPU_V82_FILE_BYTES = 59_282_312L
-    private const val GPU_V82_SHA256 = "6598743d8c2e3d8dc966b6a1af5ade25c9f98e5a1f9c1c696e74c8375690a2dc"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-snapref190-gpu-v82/dit-engine-abi111-snapref190-gpu-v82.zip"
+    private const val GPU_V82_BYTES = 24_131_974L
+    private const val GPU_V82_FILE_BYTES = 59_322_632L
+    private const val GPU_V82_SHA256 = "2d70afb47c7f228c7afa11f9d9b4c94f910b55acedeeb9934d9b5d54f94f3afb"
 
     /** ⭐ Which of the two this phone runs: the GPU's wherever [DitGpu.wanted]. */
     private val gpu: Boolean get() = DitGpu.wanted()
@@ -335,13 +338,13 @@ object DitEngine {
 
     /** ⚠ The ARCHIVE's size, measured off the file that was uploaded. */
     val BYTES: Long get() = current().bytes
-    private const val NPU_BYTES = 23_450_308L
-    private const val NPU_SHA256 = "972f1476716126428bf3a4df11e8405325c78223baf13d9cb81aa8c77250dc4b"
+    private const val NPU_BYTES = 23_470_050L
+    private const val NPU_SHA256 = "84b020b6e0cb51df52eb362fe634ed2752b52877861532150b259eb905d35d7a"
 
     /** The unpacked `.so`, checked after extraction. */
     /** ⚠ Public so a test can build an engine fixture without the network. */
     val FILE_BYTES: Long get() = if (v82) GPU_V82_FILE_BYTES else if (gpu) GPU_FILE_BYTES else NPU_FILE_BYTES
-    private const val NPU_FILE_BYTES = 56_481_192L
+    private const val NPU_FILE_BYTES = 56_521_592L
 
     /**
      * ⭐ The GPU variant: CI 41781422175 (branch `gpu-110`), the NPU list + 067 + 080 + 081 + `085`, `opencl=true`.
@@ -363,9 +366,9 @@ object DitEngine {
     // (`dit/025`). The plain Adreno Q4_0 GEMM accumulates in half8, so every Z-Image-family model (NitroFusion 2) came out
     // a flat green frame on any GPU without the dense DP4A kernel (item 84, an 8s Gen 4; the S25 with it off).
     // CI 44389663044, branch `dit-099-engine`. Still ABI 111, the wrapper only; the NPU engine is unchanged.
-    private const val GPU_BYTES = 24_112_091L
-    private const val GPU_FILE_BYTES = 59_284_360L
-    private const val GPU_SHA256 = "6adf5095fb133833847388cc420afbc3361b31dd0e630e6ee44ed66db6ebbcff"
+    private const val GPU_BYTES = 24_132_418L
+    private const val GPU_FILE_BYTES = 59_324_760L
+    private const val GPU_SHA256 = "d0e94fb29790a4268c2c8e6c02681214606f95d600465bf79830e9e692e75a7a"
 
     /**
      * ⚠ A deviation from [com.abrah.nightmare.segment.Segmenter], which checks

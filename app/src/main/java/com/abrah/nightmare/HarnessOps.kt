@@ -350,6 +350,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             "pose_install" -> poseInstall()
             "interp_install" -> interpInstall()
             "wholebody_install" -> wholeBodyInstall()
+            "snapref_install" -> snapRefInstall()
             "detailer_install" -> detailerInstall()
             // ⭐ The content filter, headless (`docs/ALPHA.md` §3): `filter on|off`, `filter_install`, and
             // `filter_score <file>[,<file>...]` (scores and ms per picture, the cost ALPHA asks to measure).
@@ -1864,7 +1865,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             ?: return say("bench: no ${dir.absolutePath}/job.txt", bad = true)
         val tag = job.getOrNull(0)?.trim().orEmpty().ifEmpty { "run" }
         val seed = job.getOrNull(1)?.trim()?.toLongOrNull() ?: 12345L
-        // ⭐ Optional lines before the prompt: `@size=896x1152`, `@steps=6`, `@loras=<name>@1.0,…` ([SdSampler.LORAS]).
+        // ⭐ Optional lines before the prompt: `@size=896x1152`, `@steps=6`, `@loras=<name>@1.0,…` ([SdSampler.LORAS]),
+        // `@reference=<file>` (a character on Anima, [SnapRef]).
         val opts = job.drop(2).takeWhile { it.startsWith("@") }.associate { it.drop(1).substringBefore('=').trim() to it.substringAfter('=').trim() }
         val size = opts["size"]?.let { Res.fromLabel(it) ?: return say("bench: no size in \"$it\"", bad = true) }
         val prompt = job.drop(2).dropWhile { it.startsWith("@") }.joinToString("\n").trim()
@@ -1877,11 +1879,12 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             java.io.File(dir, "$tag.done").writeText(if (error == null) "ok" else "error")
             say("bench $tag: " + (error ?: "${json.optLong("render_ms")} ms render, ${json.optLong("backend_ms")} ms backend"), bad = error != null)
         }
-        val w0 = com.abrah.nightmare.canvas.defaultWorkflow()
+        val w0 = if (opts["reference"] == null) com.abrah.nightmare.canvas.defaultWorkflow() else com.abrah.nightmare.canvas.snapRefWorkflow()
         val g = w0.graph.copy(
                 nodes = w0.graph.nodes.map {
                     when {
                         it.type == "core.prompt" -> it.copy(params = it.params + ("prompt" to prompt))
+                        it.type == "core.image" -> it.copy(params = it.params + ("uri" to opts["reference"].orEmpty()))
                         it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES -> it.copy(
                             params = it.params + mapOf(
                                 "seed" to seed.toString(),
@@ -1908,7 +1911,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             .put("negative", promptNode?.params?.get("negative").orEmpty())
             .put("sampler_node", sampler.type).put("params", org.json.JSONObject(live.filterKeys { it != "lora" }))
             .put("width", live["width"]?.toIntOrNull() ?: 0).put("height", live["height"]?.toIntOrNull() ?: 0)
-        val key = contextKeyModels(g, types).singleOrNull()?.let { m ->
+        val key = if (opts["reference"] != null) launchKeyFor(g, types, BackendProcess.launchedKey) else contextKeyModels(g, types).singleOrNull()?.let { m ->
             contextKeyResolutions(g, types).singleOrNull()?.let { res ->
                 ContextKey(ModelCatalog.backendTypeOf(m), m, res.width, res.height)
             }
@@ -4602,6 +4605,18 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         }
     }
 
+    private suspend fun snapRefInstall() {
+        say("snapref_install: ${SnapRef.LABEL}, ${SnapRef.BYTES} B")
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                SnapRef.install(ctx, onProgress = { p -> if (p.total <= 0) say("  ${p.phase}") })
+            }
+            say("  ok   ${SnapRef.bytesOnDisk(ctx)} B at ${SnapRef.dir(ctx).absolutePath}, installed=${SnapRef.isInstalled(ctx)}")
+        } catch (e: Throwable) {
+            say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
+        }
+    }
+
     private suspend fun segmenterInstall() {
         val seg = com.abrah.nightmare.segment.Segmenter
         say("segmenter_install: ${seg.LABEL}, ${seg.BYTES} B")
@@ -6160,7 +6175,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         when (val r = BackendProcess.start(
             ctx, modelId = modelId, port = Backend.PORT, res = res,
             upscalerOnly = upscalerOnly, memoryBudget = want?.memoryBudget, npu = want?.npu == true,
-            flowShift = want?.flowShift, plainStart = want?.plainStart == true,
+            flowShift = want?.flowShift, plainStart = want?.plainStart == true, snapRef = want?.snapRef == true,
         )) {
             is BackendProcess.Start.Failed -> {
                 say("start failed. ${r.why}", bad = true)
