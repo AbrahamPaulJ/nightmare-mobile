@@ -1,6 +1,6 @@
 // dit/123 on the Hexagon simulator: flash attention's softmax without a mask (in place on the tiles) against an f32
 // reference and against the general path, which a mask of zeros selects and which must give the same numbers.
-// fa-softmax.c is flash-attn-ops.c up to the phase that calls the workers (run.sh cuts it there). v79 and up only.
+// fa-softmax.c is flash-attn-ops.c up to the phase that calls the workers (run.sh cuts it there). v73 and up since dit/185.
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>

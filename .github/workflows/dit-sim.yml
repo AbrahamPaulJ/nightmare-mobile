@@ -2,13 +2,17 @@
 name: dit-sim
 on:
   push:
-    branches: ["dit-12*", "dit-176*", "krea-stream"]
+    branches: ["dit-12*", "dit-176*", "krea-stream", "dit-185*"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-sim.yml"]
 permissions:
   contents: read
 jobs:
   sim:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -34,6 +38,7 @@ jobs:
           done
           echo "GGML_TREE=$G" >> "$GITHUB_ENV"
       - name: The CPU reference against the separate ops
+        if: matrix.part == 1
         run: |
           set -euo pipefail
           sudo apt-get install -y -q ninja-build >/dev/null
@@ -53,7 +58,7 @@ jobs:
           ln -sf "$N" "$RUNNER_TEMP/lib/libncurses.so.5"
           TI=$(ldconfig -p | grep -o '/.*libtinfo\.so\.6' | head -1 || true); [ -n "$TI" ] && ln -sf "$TI" "$RUNNER_TEMP/lib/libtinfo.so.5"
           export LD_LIBRARY_PATH="$RUNNER_TEMP/lib:${LD_LIBRARY_PATH:-}"
-          bash nightmare/backend-patches/dit/sim-mm-ex/run.sh
+          PART=${{ matrix.part }}/4 bash nightmare/backend-patches/dit/sim-mm-ex/run.sh
   moss-cpu:  # dit/176: a MOSS-Image block's graph, fused against separate ops, computed on the CPU
     runs-on: ubuntu-latest
     timeout-minutes: 30
