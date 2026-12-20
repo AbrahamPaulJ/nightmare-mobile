@@ -317,13 +317,15 @@ object VisionDescriber : DescribeModel {
         }
         live.value = ""
         val raw = try {
-            call(ctx, req) { part -> live.value += part; onPart(part) }
+            // ⚠ What a dialog shows is screened at every piece: a refused answer is never readable while it is written.
+            val soFar = StringBuilder()
+            call(ctx, req) { part -> live.value = com.abrah.nightmare.MinorSafety.shown(soFar.append(part).toString()); onPart(part) }
         } finally {
             live.value = ""
         }
         lastUse = System.currentTimeMillis()
         // Whole, in pieces under logcat's line limit: a layout that does not repair is read from here.
-        raw.chunked(900).forEachIndexed { i, part -> Log.i(TAG, "raw answer ${i + 1}: $part") }
+        if (!com.abrah.nightmare.MinorSafety.refuses(raw)) raw.chunked(900).forEachIndexed { i, part -> Log.i(TAG, "raw answer ${i + 1}: $part") }
         return raw
     }
 

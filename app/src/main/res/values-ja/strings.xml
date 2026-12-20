@@ -213,6 +213,7 @@
 <string name="enhance_again">もう一度</string>
 <string name="enhance_failed">プロンプトを強化できませんでした：%1$s</string>
 <string name="enhance_unusable">使えるプロンプトが返りませんでした</string>
+    <string name="minor_refused">このアプリは未成年者に関わる性的な内容を書きません。入力した文章はそのままです。</string>
 <string name="translate_about">Mozilla の Firefox Translations モデルを、このスマホ上でオフラインで実行します。</string>
 <string name="translate_needs_title">翻訳にはモデルが必要です</string>
 <string name="translate_needs_body">%1$s はこのスマホ上でオフラインで動作します。ダウンロードしますか（%2$s）？ダウンロードが完了するとすぐにプロンプトが翻訳されます。</string>

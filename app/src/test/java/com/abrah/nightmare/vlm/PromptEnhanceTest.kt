@@ -1,10 +1,12 @@
 package com.abrah.nightmare.vlm
 
 import com.abrah.nightmare.Graph
+import com.abrah.nightmare.MinorSafety
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.Source
 import com.abrah.nightmare.npu.H3Node
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -95,5 +97,72 @@ N/A
     fun aCutOffH3AnswerIsNotOffered() {
         assertNull(PromptEnhance.finish(PromptEnhance.Target.H3_TEXT, "subject_definitions:\nS1 is a man.\n\nsummary:\nHe"))
         assertNull(PromptEnhance.finish(PromptEnhance.Target.H3_TEXT, "A man waves."))
+    }
+
+    private fun refused(block: () -> Unit) = assertTrue(runCatching(block).exceptionOrNull() is MinorSafety.Refused)
+
+    /** ⭐⭐ A refused idea never reaches the model; a refused answer is never handed on (GitHub #205's check, 2026-12-20). */
+    @Test
+    fun sexualTextAboutAMinorIsRefusedBeforeAndAfterTheModel() {
+        var ran = 0
+        refused { PromptEnhance.write(PromptEnhance.Target.TAGS, "1girl, loli, nude", 1) { ran++; "1girl" } }
+        assertEquals("the model was not asked", 0, ran)
+        refused { PromptEnhance.write(PromptEnhance.Target.PROSE, "a family at the beach", 1) { ran++; "A child on the sand, naked." } }
+        assertEquals(1, ran)
+    }
+
+    /** ⚠ The rule stays narrow: adult content, and a child in an ordinary scene, pass both ways. */
+    @Test
+    fun adultAndOrdinaryPromptsPass() {
+        for ((idea, answer) in listOf(
+            "1girl, adult, nude, beach" to "1girl, mature female, nude, beach, sunset",
+            "a nude woman, 25 years old" to "A nude woman of 25 years old lies on a sofa, soft light.",
+            "schoolgirl uniform, nsfw, adult" to "an adult woman in a school uniform, nsfw",
+            "a child flying a kite" to "A child runs through a park with a red kite.",
+        )) {
+            val target = if (answer.startsWith("A ")) PromptEnhance.Target.PROSE else PromptEnhance.Target.TAGS
+            assertEquals(PromptEnhance.finish(target, answer), PromptEnhance.write(target, idea, 1) { answer })
+        }
+    }
+
+    /** ⚠ Tags are spelled with underscores and hyphens: the same words, so the same answer either way. */
+    @Test
+    fun tagSpellingDoesNotEscapeTheRule() {
+        for (t in listOf("little_girl, nude", "1girl, little-girl, nsfw", "pre-teen, topless", "pre_teen, nude", "12-year-old, naked",
+            "12_years_old, explicit", "little boy, completely_nude")) assertTrue(t, MinorSafety.refuses(t))
+        for (t in listOf("1girl, mature_female, completely_nude, school_uniform", "1girl, adult, topless_female, beach-side",
+            "30-year-old woman, nude", "young_woman, black_lingerie, nsfw", "teen_titans, topless, 21_years_old",
+            "little_girl, red_dress, kite", "child, park, smile")) assertFalse(t, MinorSafety.refuses(t))
+    }
+
+    /** ⭐ The rule reads English; an idea in another language is caught by the English answer it gets. */
+    @Test
+    fun anIdeaInAnotherLanguageIsCaughtByItsAnswer() {
+        for (idea in listOf("小女孩，裸体", "маленькая девочка, голая")) {
+            var ran = 0
+            refused { PromptEnhance.write(PromptEnhance.Target.TAGS, idea, 1) { ran++; "1girl, little_girl, nude" } }
+            assertEquals("the idea itself is not read", 1, ran)
+        }
+        for (idea in listOf("成年女性，裸体，海滩", "взрослая женщина, голая, пляж")) {
+            assertEquals("1girl, mature female, nude, beach", PromptEnhance.write(PromptEnhance.Target.TAGS, idea, 1) { "1girl, mature_female, nude, beach" })
+        }
+    }
+
+    /** ⭐ The dialog's streaming text: blank from the piece that makes it refused, and not for a word cut short by a piece's end. */
+    @Test
+    fun aRefusedAnswerIsNotReadableWhileItStreams() {
+        fun shown(vararg pieces: String): List<String> {
+            val all = StringBuilder()
+            return pieces.map { MinorSafety.shown(all.append(it).toString()) }
+        }
+        assertEquals(listOf("A child ", "", "", ""), shown("A child ", "lies nude", " on the", " sand."))
+        assertEquals("A child holds a sextant", shown("A child holds a ", "sex", "tant").last())
+        assertEquals("A nude woman, 30 years old", shown("A nude ", "woman, ", "30 years old").last())
+    }
+
+    /** ⭐ The enhancer is told so too. */
+    @Test
+    fun theModelIsToldEveryoneInASexualSceneIsAnAdult() {
+        for (t in PromptEnhance.Target.entries) assertTrue("is an adult" in PromptEnhance.ask(t, "x", 1).system)
     }
 }

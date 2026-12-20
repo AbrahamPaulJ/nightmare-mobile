@@ -201,6 +201,7 @@
     <string name="enhance_again">Ещё вариант</string>
     <string name="enhance_failed">Не удалось улучшить промпт: %1$s</string>
     <string name="enhance_unusable">ответ не подходит как промпт</string>
+    <string name="minor_refused">Приложение не пишет сексуальный контент с участием несовершеннолетних. Ваш текст не изменён.</string>
     <string name="translate_about">Модель Firefox Translations от Mozilla, работает на телефоне без интернета.</string>
     <string name="translate_needs_title">Для перевода нужна модель</string>
     <string name="translate_needs_body">%1$s работает на телефоне без интернета. Скачать (%2$s)? Промпт переведётся, как только загрузка закончится.</string>

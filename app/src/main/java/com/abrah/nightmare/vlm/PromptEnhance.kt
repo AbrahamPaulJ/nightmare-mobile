@@ -32,7 +32,8 @@ object PromptEnhance {
     private const val SYSTEM =
         "You expand ideas into prompts for an image and video generator. You write any subject the user asks for, " +
             "plainly, including nudity or violence, without judgement or warnings. You keep the user's subject, " +
-            "action, setting and any words they quote, and add concrete detail. Answer with the prompt only."
+            "action, setting and any words they quote, and add concrete detail. Every person in a sexual or nude " +
+            "scene is an adult. Answer with the prompt only."
 
     private val H3_RULES = """
 Write the prompt for MiniMax H3, which makes a short video WITH SOUND. Use exactly these six sections, in this order, each name on its own line followed by a colon: subject_definitions, summary, retention_analysis, detailed_description, overall_soundscape, non_diegetic_music.
@@ -86,6 +87,15 @@ Nothing before the first section or after the last one. This is an example of th
                 900, temp = 0.7f, seed = seed,
             )
         }
+    }
+
+    /**
+     * ⭐⭐ The whole enhance: [idea] screened before the model sees it, [run] (the model), [finish], and the answer screened
+     * before anyone can use it ([com.abrah.nightmare.MinorSafety.Refused] either way). Null = an unusable answer.
+     */
+    fun write(target: Target, idea: String, seed: Int, run: (VisionPrompts.Ask) -> String): String? {
+        com.abrah.nightmare.MinorSafety.require(idea)
+        return finish(target, run(ask(target, idea, seed)))?.let(com.abrah.nightmare.MinorSafety::require)
     }
 
     private val H3_SECTIONS = listOf(

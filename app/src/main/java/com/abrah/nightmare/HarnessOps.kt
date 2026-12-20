@@ -497,7 +497,17 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * three pictures are written to `files/inpaint/` so they can be pulled and
      * LOOKED at, which is the only check of a seam there is.
      */
+    /** ⚠ Harness only: the built-but-held node types ([SdSampler.HELD], Fibo's inpaint, GitHub #179) join [nodeTypes] while its A/B runs. */
+    @Volatile
+    private var withHeld = false
+
     private suspend fun inpaint(arg: String?) {
+        // ⭐ `fibo:<leg>` names the model too: the selection and the registry stay as they are.
+        withHeld = arg.orEmpty().contains("fibo:")
+        try { inpaintRun(arg) } finally { withHeld = false }
+    }
+
+    private suspend fun inpaintRun(arg: String?) {
         // ⚠ A photo pushed to `files/inpaint/source.jpg` wins: scoped storage
         // shows this app only the gallery pictures IT saved, and those are all
         // renders at the model's size — too small for "Only masked" to crop.
@@ -548,7 +558,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                         // plain img2img and called it an inpaint — the mask
                         // never reached anything.
                         in com.abrah.nightmare.IMAGE_SAMPLER_TYPES -> it.copy(
-                            params = it.params + mapOf(
+                            type = if (withHeld) SdSampler.FIBO2_INPAINT.name else it.type,
+                            params = (if (withHeld) mapOf("model" to "fibo2_edit_turbo", "denoise" to "1.0") else it.params) + mapOf(
                                 MaskNode.OPS to mask.encode(),
                                 PasteNode.STITCH to stitch.toString(),
                                 "seed" to (opt("seed") ?: "4242"),
@@ -2820,7 +2831,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * the app's first screen.
      */
     fun nodeTypes(): Map<String, NodeType> = try {
-        plugins.types
+        if (withHeld) plugins.types + SdSampler.HELD.associateBy { it.name } else plugins.types
     } catch (e: LinkageError) {
         // ⚠ No plugin engine (libnmjs.so did not load — a JVM test, or a broken
         // install): the built-in nodes still work, and the canvas must not die
@@ -4363,10 +4374,13 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             for (k in 0 until 2) {
                 val t = System.nanoTime()
-                val raw = runCatching { vd.rewrite(ctx, pe.ask(target, idea, seed = 1000 + k)) }
+                // ⭐ The button's own path, its screening included ([com.abrah.nightmare.vlm.PromptEnhance.write]); the raw answer kept for an unusable one.
+                var answer = ""
+                val out = runCatching { pe.write(target, idea, seed = 1000 + k) { ask -> vd.rewrite(ctx, ask).also { answer = it } } }
+                val raw = out.map { answer }
                 val ms = (System.nanoTime() - t) / 1_000_000
                 raw.onFailure { e -> say("  enhance ${target.name.lowercase()} FAILED in $ms ms: ${e.message}", bad = true) }
-                val text = raw.getOrNull()?.let { pe.finish(target, it) }
+                val text = out.getOrNull()
                 say("  enhance ${target.name.lowercase()} ${if (k == 0) "cold" else "warm"} $ms ms, ${raw.getOrNull()?.length ?: 0} chars, ${if (text == null) "UNUSABLE" else "ok"}")
                 (text ?: raw.getOrNull().orEmpty()).chunked(900).forEach { say("  | $it") }
             }

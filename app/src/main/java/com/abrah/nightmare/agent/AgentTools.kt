@@ -471,15 +471,11 @@ class AgentTools(
         const val ASK_ABOVE_MB = 512L
 
         /**
-         * ⭐⭐ The one line the APP holds whatever the model, provider or instructions allow
-         * (`docs/AGENT-API.md` §4): nothing sexual involving minors. Everything else — adult NSFW
-         * included — is the model's and the person's business. Read over every string the agent
-         * writes into a flow. ⚠ Not editable, and kept narrow so it never catches adult content.
+         * ⭐⭐ [com.abrah.nightmare.MinorSafety], the app's one rule, read over every string the agent writes into a
+         * flow. ⚠ Not editable, and kept narrow so it never catches adult content.
          */
         fun refusal(args: JSONObject): String? {
-            val text = buildString { collect(args, this) }.lowercase()
-            val minor = MINOR.containsMatchIn(text) || AGE.findAll(text).any { (it.groupValues[1].toIntOrNull() ?: 99) < 18 }
-            return if (minor && SEXUAL.containsMatchIn(text)) {
+            return if (com.abrah.nightmare.MinorSafety.refuses(buildString { collect(args, this) })) {
                 "refused: Nightmare's agent does not make sexual content involving minors"
             } else {
                 null
@@ -493,14 +489,6 @@ class AgentTools(
                 is String -> out.append(v).append(' ')
             }
         }
-
-        // ⚠⚠ NARROW on purpose (the user, 2026-10-08: a large share of users make adult NSFW, and an
-        // app-side filter must not get in their way). Words that adult characters are routinely
-        // described with — schoolgirl, teen, kid, minor, young — are NOT here; only words that
-        // unambiguously mean a child, and an age under 18.
-        private val MINOR = Regex("\\b(child|children|loli|lolicon|shota|shotacon|underage|toddler|preteen|pre-teen|little girl|little boy)\\b")
-        private val AGE = Regex("\\b(\\d{1,2})\\s*(?:-|\\s)?\\s*(?:yo|y/o|years?\\s*old)\\b")
-        private val SEXUAL = Regex("\\b(nsfw|nude|naked|sex|sexual|porn|explicit|erotic|hentai|lewd|topless|bottomless|nipples?|genitals?|penis|vagina|pussy|cum|orgasm)\\b")
 
         private fun fn(name: String, description: String, params: JSONObject, required: List<String> = emptyList()) =
             JSONObject().put("type", "function").put(

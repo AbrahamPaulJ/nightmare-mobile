@@ -46,7 +46,7 @@ is kept as the whole film plus every part, each with the picture it started from
 ## How it was made, inside the picture
 
 A picture you save or share carries its prompt, negative, model, seed, steps, sampler, CFG, size,
-LoRAs, phone and app version as an A1111 `parameters` text (CivitAI and A1111 read it), plus the
+LoRAs, phone and the app version that made it as an A1111 `parameters` text (CivitAI and A1111 read it), plus the
 whole flow. Import the picture in Results, or open it with the **+** of the Flows tab, to get the
 flow back. Settings, Results, **Saved pictures** turns it off.
 

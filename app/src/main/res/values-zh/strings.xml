@@ -198,6 +198,7 @@
     <string name="enhance_again">再试一次</string>
     <string name="enhance_failed">无法优化提示词：%1$s</string>
     <string name="enhance_unusable">回答不是可用的提示词</string>
+    <string name="minor_refused">本应用不会撰写涉及未成年人的性内容。你的文字没有改动。</string>
     <string name="translate_about">Mozilla 的 Firefox Translations 模型，在手机上离线运行。</string>
     <string name="translate_needs_title">翻译需要下载模型</string>
     <string name="translate_needs_body">%1$s 在手机上离线运行。下载（%2$s）？下载完成后提示词会立即翻译。</string>

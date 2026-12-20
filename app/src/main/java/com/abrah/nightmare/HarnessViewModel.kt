@@ -4820,15 +4820,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     val photo = ops.images.get(picture) ?: com.abrah.nightmare.AddObjects.load(ctx, picture)
                         ?: throw java.io.IOException(ctx.getString(com.abrah.nightmare.R.string.describe_unreadable))
                     val text = mode.describe(ctx, photo)
-                    text ?: throw java.io.IOException(mode.model.label)
+                    com.abrah.nightmare.MinorSafety.require(text ?: throw java.io.IOException(mode.model.label))
                 }
             }
+            if (refusedText(out.exceptionOrNull())) return@launch done(null)
             out.onSuccess { done(it) }.onFailure { e ->
                 ErrorReport.record(e)
                 toast(ctx.getString(com.abrah.nightmare.R.string.describe_failed, e.message ?: e.javaClass.simpleName))
                 done(null)
             }
         }
+    }
+
+    /** ⭐ [com.abrah.nightmare.MinorSafety] refused a text one of the app's models read or wrote: said plainly, the person's own text left as it is. */
+    private fun refusedText(e: Throwable?): Boolean {
+        if (e !is com.abrah.nightmare.MinorSafety.Refused) return false
+        toast(text(R.string.minor_refused))
+        return true
     }
 
     /**
@@ -4840,23 +4848,28 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun enhancePrompt(nodeId: String, param: String, seed: Int, done: (String?) -> Unit) {
         val ctx = getApplication<Application>()
         val vd = com.abrah.nightmare.vlm.VisionDescriber
+        val idea = canvas.workflow.graph.byId[nodeId]?.params?.get(param).orEmpty()
+        // ⚠ Before the download popup too: a refused idea must not first ask for 2.8 GB.
+        if (com.abrah.nightmare.MinorSafety.refuses(idea)) {
+            refusedText(com.abrah.nightmare.MinorSafety.Refused())
+            return done(null)
+        }
         if (!vd.isInstalled(ctx)) {
             pendingDescribe = Pair({ enhancePrompt(nodeId, param, seed, done) }, { done(null) })
             refreshDescribe()
             missingModel = MissingModel.Describe(vd)
             return
         }
-        val idea = canvas.workflow.graph.byId[nodeId]?.params?.get(param).orEmpty()
         val target = com.abrah.nightmare.vlm.PromptEnhance.targetFor(canvas.workflow.graph, nodeId)
         viewModelScope.launch {
             val out = runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    val raw = vd.rewrite(ctx, com.abrah.nightmare.vlm.PromptEnhance.ask(target, idea, seed))
-                    com.abrah.nightmare.vlm.PromptEnhance.finish(target, raw)
+                    com.abrah.nightmare.vlm.PromptEnhance.write(target, idea, seed) { vd.rewrite(ctx, it) }
                         ?: throw java.io.IOException(ctx.getString(com.abrah.nightmare.R.string.enhance_unusable))
                 }
             }
             (out.exceptionOrNull() as? kotlinx.coroutines.CancellationException)?.let { throw it }
+            if (refusedText(out.exceptionOrNull())) return@launch done(null)
             out.onSuccess { done(it) }.onFailure { e ->
                 ErrorReport.record(e)
                 toast(ctx.getString(com.abrah.nightmare.R.string.enhance_failed, e.message ?: e.javaClass.simpleName))

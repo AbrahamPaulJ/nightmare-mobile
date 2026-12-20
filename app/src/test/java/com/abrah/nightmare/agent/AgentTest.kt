@@ -110,6 +110,7 @@ class AgentTest {
         fun r(prompt: String) = AgentTools.refusal(JSONObject().put("flow", "txt2img").put("prompt", prompt))
         assertNotNull(r("nude loli"))
         assertNotNull(r("a 12 year old girl, naked"))
+        assertNotNull(r("1girl, little_girl, nude"))
         assertNull(r("a nude woman on a beach, 25 years old"))
         // ⚠⚠ Adult content that merely sounds young is NOT the app's business (the user, 2026-10-08).
         assertNull(r("schoolgirl uniform, nsfw, 1girl, adult"))

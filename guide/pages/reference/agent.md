@@ -83,4 +83,4 @@ asks to look at one. Nothing else leaves the phone, and without a key nothing is
 
 What the agent will write is up to the model, its provider and your instructions. Adult and NSFW
 requests included. Nightmare holds one line itself, whatever the model: no sexual content
-involving minors.
+involving minors. Enhance and Describe keep the same rule for what they write.
