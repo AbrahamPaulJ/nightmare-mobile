@@ -71,6 +71,13 @@ jobs:
           done
           git -C yue2.cpp diff --stat
 
+      # patch 004 on the runner itself: clean songs keep their scores, a slip costs its beat and not the song
+      - name: The score's repairs
+        run: |
+          set -euo pipefail
+          git -C yue2.cpp show HEAD:src/notation.h > notation-before.h
+          bash ci/tests/run.sh notation-before.h yue2.cpp/src
+
       - name: Install NDK
         run: |
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
