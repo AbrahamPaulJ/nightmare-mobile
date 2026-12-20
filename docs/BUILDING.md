@@ -27,7 +27,7 @@ first use. Nothing needs an account or a login.
 | QuickJS | JavaScript engine for plugin nodes | quickjs-ng v0.16.2, SHA-256 pinned | `bash tools/fetch_quickjs.sh` |
 | QNN headers for the app | the same 2.49 headers, for `libnmqnn.so` | as above | `python3 backend/fetch_qairt.py --app-headers` |
 | `foxlet-release.aar` | offline prompt translation | Foxlet v0.6.0, built from source | `bash tools/build_foxlet.sh` |
-| `assets/ditlibs/*.so` | the DiT engine's Hexagon DSP skels (v69 to v85) | `ditlibs.zip` beside the engine on its GitHub release, SHA-256 pinned in `DitEngine.SKELS` | `bash tools/fetch_prebuilt_assets.sh` |
+| `assets/ditlibs/*.so` | the DiT engine's Hexagon DSP skels (v69 to v85) | the archive `DitEngine.SKELS_ZIP` names, beside the engine on its GitHub release, SHA-256 pinned in `DitEngine.SKELS` | `bash tools/fetch_prebuilt_assets.sh` |
 | `assets/npu/canary_*` | the 58 KB NPU canary that gates NPU video on v79 | the published release APK, SHA-256 pinned | `bash tools/fetch_prebuilt_assets.sh` |
 | QNN runtime (`libQnnHtp.so`, stubs, skels) | Qualcomm's NPU runtime | **downloaded by the app** at first run, QAIRT 2.51, for the phone's own NPU | none |
 | `libdit_engine.so` | the DiT engine (FLUX.2, Z-Image, Qwen, Wan, MiniMax H3 and the rest) | **downloaded by the app** the first time a DiT model is installed (a GitHub release built by `.github/workflows/dit-engine.yml`) | none, or section 6 |
@@ -138,8 +138,9 @@ are built by GitHub Actions in a fork:
   applied in order. The file has the exact `gh workflow run` line. The workflow prints the
   constants `DitEngine.kt` pins (size, SHA-256) and uploads the engine and the skels as an artifact.
   A new engine needs new skels in `app/src/main/assets/ditlibs/` and a new `DitEngine.URL`: the
-  engine and the skels move together. Pin the skels' SHA-256 in `DitEngine.SKELS` and upload them as
-  `ditlibs.zip` beside the engine. A dev or release build stops when the staged files are not the pinned
+  engine and the skels move together. Pin the skels' SHA-256 in `DitEngine.SKELS` and upload them beside
+  the engine under the name in `DitEngine.SKELS_ZIP`: a new name each time, because every tag fetches its own. A dev or release
+  build stops when the staged files are not the pinned
   ones (`buildSrc/`); without any skels it builds, and the DiT models cannot use the NPU.
 - **Picture-to-prompt engine** (`.github/workflows/vlm-engine.yml`): llama.cpp at a pinned tag with
   `engines/vlm/`.

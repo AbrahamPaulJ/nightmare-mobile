@@ -1,6 +1,6 @@
 // dit/123 on the Hexagon simulator: flash attention's softmax without a mask (in place on the tiles) against an f32
 // reference and against the general path, which a mask of zeros selects and which must give the same numbers.
-// fa-softmax.c is flash-attn-ops.c up to the phase that calls the workers (run.sh cuts it there). v79 and up only.
+// fa-softmax.c is flash-attn-ops.c up to the phase that calls the workers (run.sh cuts it there). v73 and up since dit/185.
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
@@ -27,7 +27,7 @@ static size_t at(int r, int c) { return (size_t) (r / 32) * 32 * BC + (size_t) (
 static int run(uint8_t * vtcm, int n_rows, int kv0, int kv1, float amp) {
     struct hmx_fa_context fa;
     float pm[2][ROWS], pl[2][ROWS];
-    float e_ref = 0, r_ref = 0, e_gen = 0, e_l = 0, g_l = 0;  // g_l: the general path's own row sum error
+    float e_ref = 0, r_ref = 0, o_ref = 0, e_gen = 0, e_l = 0, g_l = 0;  // g_l: the general path's own row sum error
     __fp16 * zeros = memalign(128, ROWS * BC * 2);
     memset(zeros, 0, ROWS * BC * 2);
     struct htp_tensor mask; memset(&mask, 0, sizeof(mask)); mask.ne[0] = BC; mask.ne[1] = ROWS; mask.ne[2] = mask.ne[3] = 1;
@@ -65,6 +65,7 @@ static int run(uint8_t * vtcm, int n_rows, int kv0, int kv1, float amp) {
                 x *= 1.02f;  // the check must notice a softmax 2 % too sharp
 #endif
                 const float ref = exp2f(x), d = P[0][b][r][c] - ref, g = P[0][b][r][c] - P[1][b][r][c];
+                const float o = P[1][b][r][c] - ref; o_ref += o * o;
                 e_ref += d * d; r_ref += ref * ref; e_gen = fmaxf(e_gen, fabsf(g)); sum += ref;
             }
             l = (b ? l * exp2f(m - mb) : 0) + sum; m = mb;
@@ -73,9 +74,15 @@ static int run(uint8_t * vtcm, int n_rows, int kv0, int kv1, float amp) {
         if (pm[0][r] != pm[1][r]) e_gen = 9;
         e_gen = fmaxf(e_gen, fabsf(pl[0][r] / pl[1][r] - 1));
     }
-    const float rel = sqrtf(e_ref / r_ref);
-    const int bad = !(rel < 0.002f) || !(e_l < 0.01f) || !(e_l < g_l + 0.0006f)  /* one fp16 rounding of a sum over the engine's present error */ || !(e_gen < 0.002f);
-    printf("simtest softmax rows %d keys %d+%d amp %.0f: rel-err %.5f row sum %.5f (general path's %.5f) against the general path %.5f %s\n", n_rows, kv0, kv1, amp, rel, e_l, g_l,
+    const float rel = sqrtf(e_ref / r_ref), old = sqrtf(o_ref / r_ref);
+#if __HVX_ARCH__ >= 79
+    const int far = !(rel < 0.002f);
+#else
+    // dit/185: both paths take s - m in qf16 here, a bit short of fp16 (0.3 % at scores of 12): no worse than the general one, and a cap
+    const int far = !(rel < 0.004f) || !(rel < old + 0.0001f);
+#endif
+    const int bad = far || !(e_l < 0.01f) || !(e_l < g_l + 0.0006f)  /* one fp16 rounding of a sum over the engine's present error */ || !(e_gen < 0.002f);
+    printf("simtest softmax rows %d keys %d+%d amp %.0f: rel-err %.5f (general path's %.5f) row sum %.5f (general path's %.5f) against the general path %.5f %s\n", n_rows, kv0, kv1, amp, rel, old, e_l, g_l,
            e_gen, bad ? "WRONG" : "ok");
     return bad;
 }

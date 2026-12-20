@@ -4,8 +4,8 @@
 #
 #   assets/ditlibs/libggml-htp-v69..v85.so   the DiT engine's Hexagon DSP skels (ggml, MIT). The engine itself
 #                                            (libdit_engine.so) is downloaded by the app at run time and the skels
-#                                            must match it, so they come from the engine's own release, `ditlibs.zip`,
-#                                            and their sha256 from DitEngine.SKELS. The build checks them again.
+#                                            must match it, so they come from the engine's own release, the file
+#                                            DitEngine.SKELS_ZIP names, and their sha256 from DitEngine.SKELS. The build checks them again.
 #   assets/npu/canary_*                      the 58 KB NPU canary that gates the video route on v79, out of a
 #                                            published release APK.
 #
@@ -43,7 +43,9 @@ put() {  # put SHA FILE PATH-UNDER-app/src/main
 }
 
 ENGINE_KT="$HERE/app/src/main/java/com/abrah/nightmare/DitEngine.kt"
-SKELS_URL="$(grep -A1 'const val NPU_URL' "$ENGINE_KT" | grep -o 'https://[^"]*' | sed 's#/[^/]*$#/ditlibs.zip#')"
+SKELS_ZIP="$(sed -n 's/^ *internal const val SKELS_ZIP = "\([^"]*\)".*/\1/p' "$ENGINE_KT")"
+[ -n "$SKELS_ZIP" ] || { echo "!! no SKELS_ZIP in DitEngine.kt" >&2; exit 1; }
+SKELS_URL="$(grep -A1 'const val NPU_URL' "$ENGINE_KT" | grep -o 'https://[^"]*' | sed "s#/[^/]*\$#/$SKELS_ZIP#")"
 echo "downloading $SKELS_URL"
 curl -fL --retry 3 -o "$TMP/ditlibs.zip" "$SKELS_URL"
 unzip -oq "$TMP/ditlibs.zip" -d "$TMP/skels"

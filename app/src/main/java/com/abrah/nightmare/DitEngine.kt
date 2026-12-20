@@ -212,6 +212,8 @@ object DitEngine {
     // (176, its pictures change once) and the loader no longer sleeps 200 ms per streamed segment (179). `dit/181` is a test switch.
     // The skels also hold `dit/184`: the f32 group norm left the last 16 values of some chunks unwritten, which put coloured bars and a tint
     // into decodes of some sizes (832x1216 on 8 MB of VTCM, 896x1152 on 4 MB): skels CI 50534251855, v85 50534262283; the engine file is the same.
+    // ⭐ And `dit/185` (since 1.6.431): v73 and v75 (8 Gen 2, 8 Gen 3) had the old attention softmax, -34 % cycles an attention op on an S25 forced
+    // to them. Only those two skels differ from 1.6.430's, CI 50591494278, branch `dit-185-fa-v75` (`docs/KROMA.md` §10a).
     // CI 50518250063, branch `dit-178-all`; v85 50518260611; GPU 50518342481 and 50519287422 (v82), branch `dit-183-gpu`. ABI 111.
     // Before it, since 1.6.423: fuse159 + `dit/147` and `dit/160` to `dit/173`. FLUX.2 Klein and Z-Image on the fused ops (a quarter fewer cycles a step in
     // 16-bit, pictures at 45 dB), and their INT8 ([DitRoute.int8]): an fp8 weight is converted once and kept in its own memory, +1 %.
@@ -247,17 +249,23 @@ object DitEngine {
     /**
      * ⭐⭐ The Hexagon skels that go with [NPU_URL] and both GPU engines, by sha256: the files `assets/ditlibs` must hold. A dev or
      * release build fails when it holds others (`buildSrc/.../StagedLibs.java`; the folder is gitignored, so a new pin does not move
-     * it). ⚠ A new engine moves these lines with its URL, and `ditlibs.zip` goes up beside the engine, where
+     * it). ⚠ A new engine moves these lines with its URL, and their archive goes up beside the engine as [SKELS_ZIP], where
      * `tools/fetch_prebuilt_assets.sh` finds it. The script and the build read this list: keep one entry a line.
      */
     internal val SKELS: Map<String, String> = mapOf(
         "libggml-htp-v69.so" to "221e06b3ffe30592665c97341dc0edb846eb9e2ed692ebd163ec6115e9325a67",
-        "libggml-htp-v73.so" to "fe71f9f77bb64ed84d584bbf995bf6d7810419320c3573f11959253074d25358",
-        "libggml-htp-v75.so" to "7267bb8a70f6d776bf225882ec1fdd55bdb82369045610cf94b2cce17d69cdb4",
+        "libggml-htp-v73.so" to "f36d345d3773ce0c0d1e755ae7296c72f14c2f829b3666fc318b5a3b569c9ae2",
+        "libggml-htp-v75.so" to "21ad8fc792e0c9397a18db7fcdc69c83bb90573af395088f432658f1bf8ab374",
         "libggml-htp-v79.so" to "3a6957ea58dc17515efdd691bad73e81b1a25304be411ce250507f5e3fc2bb7b",
         "libggml-htp-v81.so" to "8ea19c577b4a27cd94641a1f476ee87568e98d02a95f140b7a88a2efc43272f2",
         "libggml-htp-v85.so" to "d48c136877008458210fbbf0886e6002153a389957b11bb87644d517de232577",
     )
+
+    /**
+     * ⭐ The archive of [SKELS] on the engine's GitHub release, read by `tools/fetch_prebuilt_assets.sh`. ⚠ Skels that change while the
+     * engine does not go up under a NEW name, never over the old file: every tag fetches the name it carries (v1.6.430: `ditlibs.zip`).
+     */
+    internal const val SKELS_ZIP = "ditlibs-185.zip"
 
     /**
      * ⭐⭐ The GPU variant ([DitGpu]): the same patch line + ggml's OpenCL backend with the Adreno kernels and `dit/067`
