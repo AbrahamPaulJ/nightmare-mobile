@@ -535,7 +535,9 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
     // ⭐ Which phones can run it — the LOWEST floor of any build, never this phone's build: an S25
     // takes Klein 4B's FP8 (v79) and the card read "8 Elite+" for a model the 8 Gen 3 runs too
     // (the user, 2026-10-10); SD 1.5 read "8 Gen 2+" for models whose `_min` build runs from the 888.
-    val arch = spec.builds.minOfOrNull { it.minArch } ?: spec.minHtpArch
+    // ⭐ ...except on an 8s chip that has a floor of its own ([com.abrah.nightmare.Build.noFp16MinArch]): MOSS is not "8 Gen 3+" there.
+    val arch = spec.builds.firstOrNull { it.noFp16RunsOn(com.abrah.nightmare.DeviceProbe.caps()) }?.noFp16MinArch
+        ?: spec.builds.minOfOrNull { it.minArch } ?: spec.minHtpArch
     val (dot, word) = when {
         row.selected && row.installed -> MaterialTheme.colorScheme.primary to stringResource(R.string.mb_status_in_use)
         row.installed -> Color(0xFF34C38F) to stringResource(R.string.mb_status_installed)

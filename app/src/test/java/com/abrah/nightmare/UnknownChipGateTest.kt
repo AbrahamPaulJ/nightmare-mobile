@@ -76,6 +76,26 @@ class UnknownChipGateTest {
         assertEquals(8, ModelCatalog.ditVtcmFloor(75))
     }
 
+    /**
+     * ⭐ Built-in MOSS on the 8s Gen 3 and 8s Gen 4, 8 GB phones too, as on the 8 Gen 3 (2026-12-20). ⚠ Not on the 8 Gen 2,
+     * the same v73 by another route, and nothing else of v75 comes with it.
+     */
+    @Test
+    fun the8sChipsGetBuiltInMossAndThe8Gen2DoesNot() {
+        val gb = 1L shl 30
+        val gen3s = DeviceProbe.Caps(arch = 73, vtcmMb = 4, measured = false, soc = "SM8635", ramBytes = 11 * gb)
+        val gen4s = DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = false, soc = "SM8735", ramBytes = 7 * gb)
+        val gen2 = DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = false, soc = "SM8550", ramBytes = 11 * gb)
+        for (id in listOf("moss_image", "moss_image_4step", "moss_image_base", "moss_image_turbo")) {
+            val moss = ModelCatalog.byId(id)!!
+            assertNotNull("$id on the 8s Gen 3", moss.buildFor(gen3s))
+            assertNotNull("$id on an 8s Gen 4 with 8 GB", moss.buildFor(gen4s))
+            assertNull("$id on the 8 Gen 2", moss.buildFor(gen2))
+            assertNotNull("$id on the 8 Gen 3", moss.buildFor(gen2.copy(arch = 75, soc = "SM8650")))
+        }
+        assertNull("Qwen Image 2.1 stays v75", ModelCatalog.byId("qwen_image_2_1")!!.buildFor(gen4s))
+    }
+
     /** ⚠ Anything that is not a Snapdragon part gets no guess at all. */
     @Test
     fun aNonQualcommOrMalformedChipGetsNoGuess() {

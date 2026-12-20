@@ -1342,6 +1342,8 @@ object ModelCatalog {
         builds: List<Build>? = null,
         /** ⭐ The chip floor: [DIT_GGML_MIN_ARCH], [DIT_V73_MIN_ARCH] where measured, or [DIT_MIN_ARCH] for FP8. */
         minArch: Int = DIT_GGML_MIN_ARCH,
+        /** ⚠ See [Build.noFp16MinArch]. */
+        noFp16MinArch: Int = 0,
         /** ⚠ See [ModelSpec.partsFrom]. */
         partsFrom: String? = null,
         /** ⭐ Its ONLY sizes, first = native ([ModelSpec.fixedSizes]); null = the free 64-px grid. */
@@ -1376,7 +1378,7 @@ object ModelCatalog {
         partsFrom = partsFrom,
         id = id,
         label = label,
-        builds = builds ?: listOf(Build(TIER_DIT, "", files.sumOf { it.bytes }, minArch, ditVtcmFloor(minArch), minRamBytes = minRamBytes)),
+        builds = builds ?: listOf(Build(TIER_DIT, "", files.sumOf { it.bytes }, minArch, ditVtcmFloor(minArch), minRamBytes = minRamBytes, noFp16MinArch = noFp16MinArch)),
         prompt = prompt,
         negative = "",
         family = family,
@@ -1754,6 +1756,7 @@ object ModelCatalog {
             "moss_image", "MOSS-Image SFT (8 steps)", Family.MOSS, KREA2, steps = 8,
             ownDitParts = true,
             minArch = DIT_GGML_MIN_ARCH,
+            noFp16MinArch = DIT_V73_MIN_ARCH,
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
             ownLora = MOSS_SFT_LORA,
             files = listOf(
@@ -1773,6 +1776,7 @@ object ModelCatalog {
             "moss_image_4step", "MOSS-Image SFT (4 steps)", Family.MOSS, KREA2, steps = 4,
             ownDitParts = true,
             minArch = DIT_GGML_MIN_ARCH,
+            noFp16MinArch = DIT_V73_MIN_ARCH,
             partsFrom = "moss_image",
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
             ownLora = MOSS_LORA,
@@ -1793,6 +1797,7 @@ object ModelCatalog {
             "moss_image_base", "MOSS-Image Base (8 steps)", Family.MOSS, KREA2, steps = 8,
             ownDitParts = true,
             minArch = DIT_GGML_MIN_ARCH,
+            noFp16MinArch = DIT_V73_MIN_ARCH,
             partsFrom = "moss_image",
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
             ownLora = MOSS_LORA,
@@ -1812,6 +1817,7 @@ object ModelCatalog {
             "moss_image_turbo", "MOSS-Image Turbo (8 steps)", Family.MOSS, KREA2, steps = 8,
             ownDitParts = true,
             minArch = DIT_GGML_MIN_ARCH,
+            noFp16MinArch = DIT_V73_MIN_ARCH,
             partsFrom = "moss_image",
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
             files = listOf(

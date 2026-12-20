@@ -399,9 +399,20 @@ data class Build(
      * lmkd-killed on the 12 GB S25 Ultra), so it ships Q4_0 below that.
      */
     val files: List<RemoteFile> = emptyList(),
+    /**
+     * ⭐ A lower arch floor for the chips without fp16 alone ([DeviceProbe.Caps.noNpuFp16]: the 8s Gen 3 and 8s Gen 4); 0 for
+     * none. They are v73 like the 8 Gen 2 and take another route (INT8, `dit/174` to `184`), so a model measured on
+     * theirs says nothing about the 8 Gen 2. MOSS since 1.6.430, on every RAM as on the 8 Gen 3 (the user, 2026-12-20);
+     * measured on the S25 running as an 8s chip with 4 and 8 MB of VTCM, not on a real one.
+     */
+    val noFp16MinArch: Int = 0,
 ) {
     fun runsOn(caps: DeviceProbe.Caps): Boolean =
-        caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb && ramOk(caps)
+        ((caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb) || noFp16RunsOn(caps)) && ramOk(caps)
+
+    /** ⚠ See [noFp16MinArch]. */
+    fun noFp16RunsOn(caps: DeviceProbe.Caps): Boolean =
+        noFp16MinArch > 0 && caps.noNpuFp16 && caps.supportsArch(noFp16MinArch) && caps.vtcmMb >= ModelCatalog.DIT_V73_MIN_VTCM_MB
 
     /** ⚠ See [minRamBytes]. */
     fun ramOk(caps: DeviceProbe.Caps): Boolean =
