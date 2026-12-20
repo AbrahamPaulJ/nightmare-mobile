@@ -59,6 +59,45 @@ class MusicGatesTest {
         assertEquals(NeedsDownload.MUSIC_XL, MusicNode.downloadFor(MusicNode.XL, ace = false, xl = false, yue = false, xlRuns = true))
     }
 
+    /**
+     * ⭐⭐ Songs on a chip whose fp16 HMX returns zeros (8s Gen 3, 8s Gen 4) or whose self-test failed are made on the CPU, by the
+     * picture engine's own test; every other chip keeps its route, its key and so its kept songs.
+     */
+    @Test
+    fun aBrokenNpuNeverMakesASong() {
+        fun caps(soc: String, arch: Int, measured: Boolean = true) =
+            DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = measured, soc = soc)
+        for ((soc, name) in listOf("SM8635" to "8s Gen 3", "SM8735" to "8s Gen 4")) {
+            assertEquals(name, "CPU", MusicNode.chipDevice(caps(soc, 73)))
+            assertEquals("$name, from the table alone", "CPU", MusicNode.chipDevice(caps(soc, 73, measured = false)))
+            assertFalse("YuE2 and covers are not offered on the $name", caps(soc, 73).let { MusicModel.yueRuns(it.arch, it.ditNoHmx) })
+            assertFalse("XL stays blocked on the $name", caps(soc, 73).let { MusicModel.xlRuns(it.arch, it.known, it.ditNoHmx) })
+            assertNotEquals("the noise kept from before is not played again", "", MusicNode.routeKey(caps(soc, 73)))
+            assertEquals("not every core for minutes", MusicNode.CPU_THREADS, MusicNode.threadsMost("CPU", caps(soc, 73)))
+        }
+        for ((soc, arch) in listOf("SM8550" to 73, "SM8650" to 75, "SM8750" to 79, "SM8850" to 81)) {
+            assertEquals(soc, "HTP0", MusicNode.chipDevice(caps(soc, arch)))
+            assertEquals("$soc keeps its kept songs", "", MusicNode.routeKey(caps(soc, arch)))
+            assertEquals("$soc keeps its threads", 8, MusicNode.threadsMost("HTP0", caps(soc, arch)))
+            // ⚠ The same chip with a failed self-test: the CPU, and neither XL nor Flash (its DiT on the CPU rebooted the S25).
+            assertTrue("$soc keeps YuE2", caps(soc, arch).let { MusicModel.yueRuns(it.arch, it.ditNoHmx) })
+            assertEquals("$soc, self-test failed", "CPU", MusicNode.deviceFor(arch, noFp16Hmx = true))
+            assertFalse(MusicModel.xlRuns(arch, known = true, noFp16Hmx = true))
+            assertFalse(MusicModel.flashRuns(arch, known = true, noFp16Hmx = true))
+        }
+        assertTrue("the S25 keeps XL and Flash", MusicModel.xlRuns(79, true, false) && MusicModel.flashRuns(79, true, false))
+        // Below v73 music was on the CPU already: nothing changes there.
+        val v69 = caps("SM8450", 69)
+        assertTrue(v69.ditNoHmx)
+        assertEquals("CPU", MusicNode.chipDevice(v69))
+        assertEquals("", MusicNode.routeKey(v69))
+        assertTrue(MusicModel.xlRuns(v69.arch, v69.known, v69.ditNoHmx))
+        assertTrue("YuE2 below v73 stays as it was", MusicModel.yueRuns(v69.arch, v69.ditNoHmx))
+        assertNull("no 4.3 GB prompt where it does not run", MusicNode.downloadFor(MusicNode.YUE, ace = true, xl = false, yue = false, xlRuns = false, yueRuns = false))
+        assertFalse("no em dash", '\u2014' in MusicNode.YUE_NOT_HERE || '\u2014' in MusicNode.ON_CPU)
+        assertEquals("unreadable caps", "CPU", MusicNode.chipDevice(null))
+    }
+
     @Test
     fun anNpuMapFailureIsSaidInWords() {
         val iova = listOf(

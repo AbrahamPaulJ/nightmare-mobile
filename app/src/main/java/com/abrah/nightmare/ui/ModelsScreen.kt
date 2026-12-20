@@ -74,7 +74,20 @@ data class ToolRow(
     val progress: ModelInstaller.Progress? = null,
     /** ⭐ False on a chip it cannot run on (Music XL below v79, GitHub #185): the card says so and offers no download. */
     val supported: Boolean = true,
+    /** ⭐ A music model that runs on the processor here because this NPU gets its sound wrong: the card says so. */
+    val onCpu: Boolean = false,
+    /** ⭐ ...and one that does not run there at all (YuE2, its covers), also said when it is installed. */
+    val npuWrong: Boolean = false,
 )
+
+/** A music card's text, with the line that says it runs on the processor here ([ToolRow.onCpu]) or not at all ([ToolRow.npuWrong]). */
+@Composable
+internal fun musicDetail(@androidx.annotation.StringRes about: Int, row: ToolRow): String =
+    stringResource(about) + when {
+        row.onCpu -> " " + stringResource(R.string.music_on_cpu)
+        row.npuWrong -> " " + stringResource(R.string.music_not_here)
+        else -> ""
+    }
 
 /**
  * ⭐ GitHub #189: what a surface needs to draw the two upscale buttons as split buttons ([UpscaleSplitButton]): the
@@ -685,7 +698,7 @@ fun ModelsScreen(
                         item {
                             AddonCard(
                                 title = music.label,
-                                detail = stringResource(R.string.music_about),
+                                detail = musicDetail(R.string.music_about, music),
                                 installed = music.installed,
                                 sizeBytes = if (music.installed) music.onDisk else music.bytes,
                                 busy = busy,
@@ -718,15 +731,16 @@ fun ModelsScreen(
                         item {
                             AddonCard(
                                 title = musicYue.label,
-                                detail = stringResource(R.string.music_yue_about),
+                                detail = musicDetail(R.string.music_yue_about, musicYue),
                                 installed = musicYue.installed,
                                 sizeBytes = if (musicYue.installed) musicYue.onDisk else musicYue.bytes,
                                 busy = busy,
                                 progress = musicYue.progress,
                                 onCancel = onCancel,
-                                onInstall = onInstallMusicYue,
+                                onInstall = onInstallMusicYue.takeIf { musicYue.supported || musicYue.installed },
                                 onDelete = { deletingMusicYue = true },
-                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.YUE) },
+                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.YUE) }.takeIf { musicYue.supported },
+                                unsupportedNote = if (!musicYue.installed && !musicYue.supported) stringResource(R.string.cannot_run_it) else null,
                             )
                         }
                     }
@@ -752,15 +766,16 @@ fun ModelsScreen(
                         item {
                             AddonCard(
                                 title = musicCover.label,
-                                detail = stringResource(R.string.music_cover_about),
+                                detail = musicDetail(R.string.music_cover_about, musicCover),
                                 installed = musicCover.installed,
                                 sizeBytes = if (musicCover.installed) musicCover.onDisk else musicCover.bytes,
                                 busy = busy,
                                 progress = musicCover.progress,
                                 onCancel = onCancel,
-                                onInstall = onInstallMusicCover,
+                                onInstall = onInstallMusicCover.takeIf { musicCover.supported || musicCover.installed },
                                 onDelete = { deletingMusicCover = true },
-                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.YUE) },
+                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.YUE) }.takeIf { musicCover.supported },
+                                unsupportedNote = if (!musicCover.installed && !musicCover.supported) stringResource(R.string.cannot_run_it) else null,
                             )
                         }
                     }

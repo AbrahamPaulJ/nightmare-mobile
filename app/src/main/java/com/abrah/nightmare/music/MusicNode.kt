@@ -95,12 +95,12 @@ object MusicNode : NodeType {
      */
     internal fun downloadFor(
         model: String?, ace: Boolean, xl: Boolean, yue: Boolean, xlRuns: Boolean,
-        flash: Boolean = false, flashRuns: Boolean = false,
+        flash: Boolean = false, flashRuns: Boolean = false, yueRuns: Boolean = true,
     ): String? = when {
         // ⭐ Flash is one file of its own; ⚠ on a chip it may not run on it asks nothing ([FLASH_NEEDS_NPU] says why).
         isFlash(model) -> com.abrah.nightmare.NeedsDownload.MUSIC_FLASH.takeIf { flashRuns && !flash }
         // ⭐ An imported YuE2 runs with the shipped one's VAE, an imported ACE DiT with ACE's text encoder, VAE and planner.
-        isYue(model) -> com.abrah.nightmare.NeedsDownload.MUSIC_YUE.takeIf { !yue }
+        isYue(model) -> com.abrah.nightmare.NeedsDownload.MUSIC_YUE.takeIf { yueRuns && !yue }
         else -> when (model) {
             XL -> com.abrah.nightmare.NeedsDownload.MUSIC_XL.takeIf { xlRuns && !xl }
             else -> com.abrah.nightmare.NeedsDownload.MUSIC.takeIf { !ace }
@@ -212,8 +212,40 @@ object MusicNode : NodeType {
     /** ⚠ Harness only: where the engine's raw WAV is copied before it is read, for checking the sound outside the app. */
     @Volatile internal var keepWavTo: File? = null
 
-    /** ⭐ HTP0 where the engine carries the chip's skel (v73 to v81); the CPU everywhere else (30 s in 102 s on the S25). */
-    internal fun deviceFor(arch: Int): String = if (arch in 73..81) "HTP0" else "CPU"
+    /**
+     * ⭐ HTP0 where the engine carries the chip's skel (v73 to v81); the CPU everywhere else (30 s in 102 s on the S25), and
+     * where that NPU's sound is wrong ([MusicModel.npuWrong]).
+     */
+    internal fun deviceFor(arch: Int, noFp16Hmx: Boolean = false): String =
+        if (arch in 73..81 && !MusicModel.npuWrong(arch, noFp16Hmx)) "HTP0" else "CPU"
+
+    /** This phone's caps as the picture engine's launch reads them, the diagnostic chip file included; null when unreadable. */
+    internal fun chipCaps(context: Context): DeviceProbe.Caps? =
+        runCatching { com.abrah.nightmare.BackendProcess.hmxCaps(context, DeviceProbe.caps()) }.getOrNull()
+
+    /** This phone's [deviceFor]: the CPU when the chip is not known. */
+    internal fun chipDevice(caps: DeviceProbe.Caps?): String =
+        if (caps == null || !caps.known) "CPU" else deviceFor(caps.arch, caps.ditNoHmx)
+
+    /**
+     * ⚠ Pure: what a kept song's or score's key gets besides its request. Only a phone whose NPU makes songs wrong has any: its
+     * noise from before 1.6.438 is kept under the plain key, and the same request would play it again.
+     */
+    internal fun routeKey(caps: DeviceProbe.Caps?): String =
+        if (caps != null && caps.known && MusicModel.npuWrong(caps.arch, caps.ditNoHmx)) "\u0000cpu" else ""
+
+    /**
+     * ⚠ Pure: the most threads an engine run may take. 8, as ever, but [CPU_THREADS] where a whole song runs on the CPU because the
+     * NPU gets it wrong: minutes on every core leave nothing for the phone.
+     */
+    internal fun threadsMost(device: String, caps: DeviceProbe.Caps?): Int =
+        if (device == "CPU" && routeKey(caps).isNotEmpty()) CPU_THREADS else 8
+
+    /** ⭐ A sung 30 s song on the S25's CPU: 228 s at 4 threads, 197 s at 6, the same song; both warm the phone to thermal status 2. */
+    internal const val CPU_THREADS = 4
+
+    /** Said once a run on a phone [MusicModel.npuWrong] keeps off its NPU. */
+    internal const val ON_CPU = "this chip's NPU gets music wrong, so the song is made on the processor (CPU), which is slower"
 
     /** The cores this process may run on now (its cpuset, `Cpus_allowed_list`), which a child inherits; 4 when unreadable. */
     private fun allowedCpus(): Int = runCatching {
@@ -308,9 +340,10 @@ object MusicNode : NodeType {
             // song (94 s from the shell); from the shell, 30 s planned on cores 0-1,4-5 at 8 threads was still going at
             // 240 s, at 4 threads 23.5 s, as fast as 8 on every core (S25, 2026-12-02). The renderer gains from 8 (33 s
             // against 41 s) and is mostly on HTP0, so it takes what it is given at launch.
+            val most = threadsMost(device, chipCaps(context))
             environment()["ACE_THREADS"] =
-                (if (exeName == MusicEngine.LM) 4 else allowedCpus()).coerceIn(1, 8).toString()
-            environment()["YUE_THREADS"] = allowedCpus().coerceIn(1, 8).toString()
+                (if (exeName == MusicEngine.LM) 4 else allowedCpus()).coerceIn(1, most).toString()
+            environment()["YUE_THREADS"] = allowedCpus().coerceIn(1, most).toString()
             // ⚠⚠ The CondEncoder (lyric and timbre encoder) on the CPU, the rest on HTP0 (patch 003): on HTP0 its output
             // broke every song with words into noise, with or without the planner's codes, while instrumentals were fine.
             // Bisected 2026-12-02 on the S25, one part on the CPU at a time: CondEncoder music (31 s for 30 s, -59.5 to
@@ -424,6 +457,10 @@ object MusicNode : NodeType {
     internal fun flashLmRetry(message: String, pastLm: Boolean): Boolean =
         !pastLm && "exit 137" !in message && message != FLASH_CPU_REFUSED
 
+    /** ⭐ Said when YuE2 is chosen where the NPU gets its sound wrong ([MusicModel.yueRuns]), before any download. */
+    internal const val YUE_NOT_HERE = "YuE2 does not run on this phone: this chip's NPU gets the sound wrong, and YuE2 is " +
+        "not ready for the processor yet. Choose ACE-Step 1.5 in the Music node's Model"
+
     /** ⭐ Said when XL is chosen on a chip that cannot map it ([MusicModel.xlRuns]), before any download. */
     internal const val XL_TOO_BIG = "ACE-Step 1.5 XL does not fit this phone's NPU (it needs an 8 Elite or newer): " +
         "choose ACE-Step 1.5 in the Music node's Model"
@@ -459,9 +496,9 @@ object MusicNode : NodeType {
         // ⭐ YuE2 reads only its own files ([MusicModel.YUE_FILES]): it must not ask for ACE-Step's 4.4 GB (Saved #8958).
         if (r.yue) return@withContext renderYue(context, r, images, say, onProgress)
         if (r.flash) return@withContext renderFlash(context, r, images, say, onProgress)
+        val caps = chipCaps(context)
         if (r.xl) {
-            val caps = runCatching { DeviceProbe.caps() }.getOrNull()
-            if (caps != null && !MusicModel.xlRuns(caps.arch, caps.known)) throw IllegalStateException(XL_TOO_BIG)
+            if (caps != null && !MusicModel.xlRuns(caps.arch, caps.known, caps.ditNoHmx)) throw IllegalStateException(XL_TOO_BIG)
         }
         if (!MusicModel.isInstalled(context)) {
             throw com.abrah.nightmare.NeedsDownload(
@@ -482,7 +519,7 @@ object MusicNode : NodeType {
             )
         }
         val json = MusicAudio.requestJson(r, r.imported ?: if (r.xl) MusicModel.XL_DIT else MusicModel.DIT, MusicModel.PLANNER.takeIf { planned })
-        val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000" + version + (importFile?.let { "\u0000${it.name}:${it.length()}" } ?: ""))
+        val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000" + version + (importFile?.let { "\u0000${it.name}:${it.length()}" } ?: "") + routeKey(caps))
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
         val frames = MusicAudio.frames(r.seconds.toDouble(), FPS)
@@ -496,8 +533,8 @@ object MusicNode : NodeType {
         // ⭐ `ace-lm` writes the request with its codes beside the one it read, `<name>0.json`; `ace-synth` writes `<name>0.wav`.
         val synthReq = if (planned) File(dir, "req_${key}0.json").apply { delete() } else reqFile
         val wav = File(dir, synthReq.nameWithoutExtension + if (r.mp3) "0.mp3" else "0.wav").apply { delete() }
-        val arch = runCatching { DeviceProbe.caps().let { if (it.known) it.arch else 0 } }.getOrDefault(0)
-        val device = deviceOverride ?: deviceFor(arch)
+        val device = deviceOverride ?: chipDevice(caps)
+        if (deviceOverride == null && routeKey(caps).isNotEmpty()) say(ON_CPU)
         // ⭐ The planner on HTP0 too since engine patch 009 (a 3 min plan in 31 s against 85 s on the CPU, S25): the NPU's
         // 8-bit matmul had rounded its scales in fp16, which ended plans early (`docs/MUSIC.md` §8).
         val lmDevice = lmDeviceOverride ?: device
@@ -562,8 +599,8 @@ object MusicNode : NodeType {
         say: (String) -> Unit,
         onProgress: (Ops.Progress) -> Unit,
     ): Value.Video = withContext(Dispatchers.IO) {
-        val caps = runCatching { DeviceProbe.caps() }.getOrNull()
-        if (caps == null || !MusicModel.flashRuns(caps.arch, caps.known)) throw IllegalStateException(FLASH_NEEDS_NPU)
+        val caps = chipCaps(context)
+        if (caps == null || !MusicModel.flashRuns(caps.arch, caps.known, caps.ditNoHmx)) throw IllegalStateException(FLASH_NEEDS_NPU)
         if (!MusicEngine.isFlashInstalled(context)) throw IllegalStateException("ACE-Music V1 Flash's engine is missing from this build")
         if (!MusicModel.isFlashInstalled(context)) {
             throw com.abrah.nightmare.NeedsDownload(
@@ -627,6 +664,9 @@ object MusicNode : NodeType {
         say: (String) -> Unit,
         onProgress: (Ops.Progress) -> Unit,
     ): Value.Video = withContext(Dispatchers.IO) {
+        val caps = chipCaps(context)
+        // ⚠ The harness's device override still runs it, for measuring.
+        if (deviceOverride == null && caps != null && !MusicModel.yueRuns(caps.arch, caps.ditNoHmx)) throw IllegalStateException(YUE_NOT_HERE)
         if (!MusicModel.isYueInstalled(context)) {
             throw com.abrah.nightmare.NeedsDownload(
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE,
@@ -640,7 +680,7 @@ object MusicNode : NodeType {
             (MusicImports.file(context, MusicImports.idOf(name))
                 ?: throw IllegalStateException("the imported music model \"$name\" is gone: import it again, or choose another Model"))
         }
-        val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000yue\u0000" + version + (yueModel?.let { "\u0000${it.name}:${it.length()}" } ?: ""))
+        val key = sha(json + "\u0000" + MusicEngine.BUILD + "\u0000yue\u0000" + version + (yueModel?.let { "\u0000${it.name}:${it.length()}" } ?: "") + routeKey(caps))
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
         val out = File(dir, "music_$key.mp4")
         if (out.length() > 0) {
@@ -650,8 +690,7 @@ object MusicNode : NodeType {
         val adapters = adaptersFor(context, r, dir, key, say)
         val reqFile = File(dir, "yue_$key.json").apply { writeText(json) }
         val wav = File(dir, "yue_$key" + if (r.mp3) ".mp3" else ".wav").apply { delete() }
-        val arch = runCatching { DeviceProbe.caps().let { if (it.known) it.arch else 0 } }.getOrDefault(0)
-        val device = deviceOverride ?: deviceFor(arch)
+        val device = deviceOverride ?: chipDevice(caps)
         // ⭐ The sung score carries the lyrics, so no report may ([RunFacts.keepPrivate]).
         RunFacts.keepPrivate(r.score)
         say(RunFacts.add(RunFacts.Part(
@@ -704,7 +743,8 @@ object MusicNode : NodeType {
         val size = runCatching {
             context.contentResolver.openAssetFileDescriptor(parsed, "r")?.use { it.length }
         }.getOrNull() ?: -1L
-        val key = sha("$uri\u0000$size\u0000${MusicEngine.BUILD}")
+        val caps = chipCaps(context)
+        val key = sha("$uri\u0000$size\u0000${MusicEngine.BUILD}" + routeKey(caps))
         val abc = File(dir, "cover_$key.abc")
         if (abc.length() > 0) {
             say("the cover's score, transcribed before")
@@ -732,9 +772,8 @@ object MusicNode : NodeType {
             say("the cover song decoded to WAV (${pcm.rate} Hz, ${pcm.channels} ch, ${"%.1f".format(java.util.Locale.ROOT, pcm.seconds)} s)")
         }
         onProgress(Ops.Progress(0, 0, 0L, phase = "reading the cover's melody"))
-        val arch = runCatching { DeviceProbe.caps().let { if (it.known) it.arch else 0 } }.getOrDefault(0)
         val t0 = System.currentTimeMillis()
-        val device = deviceOverride ?: deviceFor(arch)
+        val device = deviceOverride ?: chipDevice(caps)
         say(RunFacts.add(RunFacts.Part(
             model = MusicModel.COVER_LABEL, where = MusicLog.where(device), params = listOf("writing down the cover's melody"), engine = MusicEngine.BUILD,
         )))

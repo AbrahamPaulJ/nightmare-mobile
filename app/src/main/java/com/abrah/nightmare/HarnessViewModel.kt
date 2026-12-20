@@ -3291,7 +3291,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val need = musicNodes.firstNotNullOfOrNull { n ->
                 com.abrah.nightmare.music.MusicNode.downloadFor(
                     com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL],
-                    ace, xl, yue, m.xlRuns(caps.arch, caps.known), flash, m.flashRuns(caps.arch, caps.known),
+                    ace, xl, yue, m.xlRuns(caps.arch, caps.known, caps.ditNoHmx), flash, m.flashRuns(caps.arch, caps.known, caps.ditNoHmx),
+                    m.yueRuns(caps.arch, caps.ditNoHmx),
                 )
             }
             if (need != null) {
@@ -3808,6 +3809,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             installed = ok,
             onDisk = if (ok) m.bytesOnDisk(ctx) else 0L,
             progress = if (installing == MUSIC_INSTALL_ID) installProgress else null,
+            onCpu = DeviceProbe.caps().let { it.known && m.npuWrong(it.arch, it.ditNoHmx) },
         )
     }
 
@@ -3876,7 +3878,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             installed = ok,
             onDisk = if (ok) m.xlOnDisk(ctx) else 0L,
             progress = if (installing == MUSIC_XL_INSTALL_ID) installProgress else null,
-            supported = DeviceProbe.caps().let { m.xlRuns(it.arch, it.known) },
+            supported = DeviceProbe.caps().let { m.xlRuns(it.arch, it.known, it.ditNoHmx) },
         )
     }
 
@@ -4057,6 +4059,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             installed = ok,
             onDisk = if (ok) m.yueOnDisk(ctx) else 0L,
             progress = if (installing == MUSIC_YUE_INSTALL_ID) installProgress else null,
+            supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.ditNoHmx) },
+            npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.ditNoHmx) },
         )
     }
 
@@ -4123,7 +4127,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onDisk = if (ok) m.flashOnDisk(ctx) else 0L,
             progress = if (installing == MUSIC_FLASH_INSTALL_ID) installProgress else null,
             // ⚠⚠ Never offered where it would run on the CPU ([com.abrah.nightmare.music.MusicModel.flashRuns]).
-            supported = DeviceProbe.caps().let { m.flashRuns(it.arch, it.known) },
+            supported = DeviceProbe.caps().let { m.flashRuns(it.arch, it.known, it.ditNoHmx) },
         )
     }
 
@@ -4258,6 +4262,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             installed = ok,
             onDisk = if (ok) m.coverOnDisk(ctx) else 0L,
             progress = if (installing == MUSIC_COVER_INSTALL_ID) installProgress else null,
+            supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.ditNoHmx) },
+            npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.ditNoHmx) },
         )
     }
 

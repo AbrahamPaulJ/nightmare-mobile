@@ -1675,6 +1675,8 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="flow_music_about">スタイルの説明と歌詞から、ACE-Step 1.5 がスマホ上で曲を作ります。8 Eliteで30秒の曲に約1分。</string>
     <string name="music_tool_label">音楽（ACE-Step 1.5）</string>
     <string name="music_about">説明と歌詞から NPU 上で曲を作ります。ACE-Step 1.5 turbo (MIT) とそのテキストエンコーダー・VAE、歌詞にメロディを付けるプランナー。「使う」で音楽フローが開きます。</string>
+    <string name="music_on_cpu">このスマートフォンでは、チップの NPU が音を正しく計算できないため、代わりに CPU で動きます。曲の生成に時間がかかります。</string>
+    <string name="music_not_here">このスマートフォンでは動きません。チップの NPU が音を正しく計算できないためです。ACE-Step 1.5 は動きます。</string>
     <string name="mb_kind_music">音楽</string>
     <string name="music_note">説明と歌詞から曲を作るモデルです。NPU で動きます。「使う」で音楽フローが開きます。</string>
     <string name="models_delete_music_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。音楽フローは再度要求します。</string>

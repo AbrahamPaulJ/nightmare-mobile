@@ -1686,6 +1686,8 @@
     <string name="flow_music_about">A song from a description of its style and your lyrics, made on the phone by ACE-Step 1.5. About a minute for 30 s of music on an 8 Elite.</string>
     <string name="music_tool_label">Music (ACE-Step 1.5)</string>
     <string name="music_about">Makes songs from a description and lyrics, on the NPU: ACE-Step 1.5 turbo (MIT), its text encoder, VAE and the planner that writes the melody for your words. Use opens the Music flow.</string>
+    <string name="music_on_cpu">On this phone it runs on the processor instead, because this chip\'s NPU gets the sound wrong. Songs take longer.</string>
+    <string name="music_not_here">It does not run on this phone: this chip\'s NPU gets the sound wrong. ACE-Step 1.5 runs here.</string>
     <string name="mb_kind_music">Music</string>
     <string name="music_note">Models that make songs from a description and lyrics, on the NPU. Use opens the Music flow.</string>
     <string name="models_delete_music_body">Frees %1$d MB. Getting it back is a %2$d MB download. The Music flow will ask for it again.</string>

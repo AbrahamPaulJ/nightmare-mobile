@@ -47,13 +47,29 @@ object MusicModel {
     internal val XL_FILES = ModelFiles(ID, BASE, listOf(XL_DIT to 5_305_828_736L))
 
     /**
-     * ⚠ Pure: whether XL can run on this chip. GitHub #185 (Poco F7 Pro, SM8650, v75, 11.6 GB): its DiT is one
-     * ~982 MB weight buffer, and `ace-synth` aborted at `HTP0 buffer mapping failed ... possibly out of IOVA space`
-     * at 10 s and 30 s alike: a v73 or v75 NPU cannot map it beside the rest ([MusicNode.deviceFor] puts both on
-     * HTP0). Measured on v75 only; v73 maps less, so it is refused too. An unknown chip is offered it, as every flow
-     * is ([com.abrah.nightmare.DeviceProbe.Caps.known]); a chip whose music runs on the CPU never maps it.
+     * ⚠ Pure: whether XL can run on this chip. GitHub #185 (Poco F7 Pro, SM8650, v75, 11.6 GB): its DiT is 4.4 GB
+     * in buffers of at most 1 GiB, and `ace-synth` aborted on one of them (`HTP0 buffer mapping failed ... possibly out of
+     * IOVA space`) at 10 s and 30 s alike: a v75 NPU has about 3.1 GB of address space for a process, a v73 less, and the engine
+     * never lets a buffer go (`docs/MUSIC.md` §12). Measured on v75 only; v73 maps less, so it is refused too. An unknown chip is offered it, as every flow
+     * is ([com.abrah.nightmare.DeviceProbe.Caps.known]); a chip below v73, whose music runs on the CPU, never maps it.
+     * ⚠ Nor where [npuWrong] moved music to the CPU: 5.3 GB there is no way round the block.
      */
-    fun xlRuns(arch: Int, known: Boolean): Boolean = !known || arch !in 73 until XL_MIN_ARCH
+    fun xlRuns(arch: Int, known: Boolean, noFp16Hmx: Boolean = false): Boolean =
+        !known || (arch !in 73 until XL_MIN_ARCH && !npuWrong(arch, noFp16Hmx))
+
+    /**
+     * ⚠⚠ Pure: an NPU the music engines would run on and get wrong. [noFp16Hmx] is the picture engine's own test
+     * ([com.abrah.nightmare.DeviceProbe.Caps.ditNoHmx]): the 8s Gen 3 and 8s Gen 4, whose fp16 HMX returns zeros, and any
+     * phone whose self-test failed. These engines run every matmul there, with no self-test and no INT8 route, and they
+     * raise a song to full level at the end, so it would come out as loud noise (`docs/MUSIC.md` §12).
+     */
+    fun npuWrong(arch: Int, noFp16Hmx: Boolean): Boolean = noFp16Hmx && arch in 73..81
+
+    /**
+     * ⚠ Pure: whether YuE2 and its covers are offered: not where [npuWrong]. Their 3.8 GB model on a phone's CPU is not
+     * measured; ACE-Step's is, so that one moves to the CPU instead ([MusicNode.deviceFor]).
+     */
+    fun yueRuns(arch: Int, noFp16Hmx: Boolean): Boolean = !npuWrong(arch, noFp16Hmx)
 
     /** ⭐ The 8 Elite's v79: the lowest NPU XL has run on (the S25). */
     const val XL_MIN_ARCH = 79
@@ -138,7 +154,8 @@ object MusicModel {
      * DiT on the S25's CPU rebooted the phone twice (`docs/MUSIC.md` §10). So, unlike XL, an unknown chip is refused
      * too: there its music would run on the CPU ([MusicNode.deviceFor]).
      */
-    fun flashRuns(arch: Int, known: Boolean): Boolean = known && arch in FLASH_MIN_ARCH..81
+    fun flashRuns(arch: Int, known: Boolean, noFp16Hmx: Boolean = false): Boolean =
+        known && arch in FLASH_MIN_ARCH..81 && !npuWrong(arch, noFp16Hmx)
 
     fun isFlashInstalled(context: Context): Boolean = FLASH_FILES.isInstalled(context)
 

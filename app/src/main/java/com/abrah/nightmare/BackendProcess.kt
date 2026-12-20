@@ -813,8 +813,9 @@ object BackendProcess {
      * ⚠ Diagnostic: `nightmare-dit-chip.txt`, a part number (`SM8635`): a DiT launch picks its matrix-unit route
      * ([hmxEnv]), its op filter ([lowArchOpFilter]) and its route line as on that chip, nothing else. With `GGML_HEXAGON_ARCH=73` in `nightmare-dit-env.txt`
      * the S25 runs the 8s Gen 3 launch end to end, its int8 self-test read and learned from (`docs/DEVICES.md` §3b).
+     * ⭐ Music asks the same caps ([com.abrah.nightmare.music.MusicNode.chipDevice]), so the file forces its route too.
      */
-    private fun hmxCaps(context: Context, caps: DeviceProbe.Caps): DeviceProbe.Caps =
+    internal fun hmxCaps(context: Context, caps: DeviceProbe.Caps): DeviceProbe.Caps =
         readDiagnosticFile(context, "nightmare-dit-chip.txt")?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }
             ?.let { soc -> caps.copy(soc = soc, arch = DeviceProbe.SOC_TO_ARCH[soc] ?: caps.arch) } ?: caps
 

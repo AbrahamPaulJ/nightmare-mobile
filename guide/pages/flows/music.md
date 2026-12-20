@@ -54,5 +54,8 @@ fast as the shipped Q8_0 on an 8 Elite.
 
 ## How long it takes
 
+On the Snapdragon 8s Gen 3 and 8s Gen 4 the NPU gets music wrong, so ACE-Step 1.5 runs on the processor there and
+takes several times longer. The other music models do not run on those two chips yet.
+
 On a Snapdragon 8 Elite (S25 Ultra), ACE-Step 1.5: a sung 30 s song in about a minute, 3 minutes in about
 6 minutes. The models are in **Models → Music**, where each can be deleted to free the space.
