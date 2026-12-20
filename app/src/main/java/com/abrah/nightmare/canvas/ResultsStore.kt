@@ -92,8 +92,8 @@ data class Result(
     val auto: Boolean = false,
     /**
      * ⭐ The app version that MADE it, so a picture saved or shared after an update still says which build drew it
-     * (GitHub #180: a 1.6.272 picture saved from 1.6.369 said 1.6.369). ⚠ Null for a result kept before 1.6.372: the
-     * PNG info then falls back to the running version.
+     * (GitHub #180: a 1.6.272 picture saved from 1.6.369 said 1.6.369). ⚠ Null for a result kept before 1.6.372:
+     * [ResultsStore.madeBy] then asks its run report, and the PNG info leaves the version out when that has none either.
      */
     val version: String? = null,
     /**
@@ -154,6 +154,13 @@ class ResultsStore(private val dir: File) {
 
     /** ⭐ The run's report kept with [id] ([keepLog]), or null: a result kept by hand, or one whose log was forgotten. */
     fun runLog(id: String): String? = log(id).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }
+
+    /**
+     * ⭐ The app version that made [r] (GitHub #180): its stored one, else the `app:` line of its own run report
+     * ([runLog], written by the version that ran), else null. ⚠ Never the running version: a saved picture said
+     * today's version while its own report in the app held the right one.
+     */
+    fun madeBy(r: Result): String? = r.version ?: runLog(r.id)?.let(com.abrah.nightmare.ErrorReport::versionIn)
 
     /**
      * ⭐ The report of the run that made [id] (the run log's own share, [com.abrah.nightmare.ErrorReport]), kept beside it

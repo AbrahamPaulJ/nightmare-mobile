@@ -59,4 +59,25 @@ class ResultFlowOutputTest {
         assertNotNull(vm.canvas.previews[out])
         assertEquals(store.clipFile(r.id)!!.path, vm.canvas.videos[out])
     }
+
+    /** ⭐ GitHub #180: the saved file's two places (the `parameters` text and the `nightmare` JSON) name the version that made it, or none. */
+    @Test
+    fun aSavedPictureNamesTheVersionThatMadeItOrNone() {
+        fun kept(id: String, version: String?) = store.keep(bitmap(), id, defaultWorkflow(), NODE_TYPES, "1", "m", "a cat", version = version)
+        val stored = kept("v_a", "1.6.389")
+        val reported = kept("v_b", null).also { store.keepLog(it.id, "Nightmare full log\n\napp: 1.6.369 (676)\n") }
+        val neither = kept("v_c", null)
+        vm.refreshResults()
+        repeat(200) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (vm.resultPngInfo(neither.id, always = true) != null) return@repeat
+            Thread.sleep(25)
+        }
+        for ((r, want) in listOf(stored to "1.6.389", reported to "1.6.369", neither to null)) {
+            val info = vm.resultPngInfo(r.id, always = true)!!
+            val json = org.json.JSONObject(info.json)
+            assertEquals(want, if (json.has("version")) json.getString("version") else null)
+            assertEquals(want?.let { "Version: Nightmare $it" }, Regex("Version: Nightmare \\S+").find(info.parameters)?.value)
+        }
+    }
 }

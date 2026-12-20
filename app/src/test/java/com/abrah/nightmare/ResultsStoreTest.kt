@@ -73,7 +73,7 @@ class ResultsStoreTest {
         )
     }
 
-    /** ⭐ GitHub #180: a result remembers the version that MADE it; an older record reads back null (the PNG falls back). */
+    /** ⭐ GitHub #180: a result remembers the version that MADE it; an older record reads back null ([ResultsStore.madeBy] then asks its run report). */
     @Test
     fun aResultKeepsTheVersionThatMadeIt() {
         val dir = tmp.newFolder()
@@ -87,6 +87,24 @@ class ResultsStoreTest {
         val f = java.io.File(dir, "${old.id}.json")
         f.writeText(org.json.JSONObject(f.readText()).apply { remove("version") }.toString())
         assertNull(s.all().first { it.id == old.id }.version)
+    }
+
+    /** ⭐ GitHub #180, reopened: the stored version, else the run report's own, else none; never the running one. */
+    @Test
+    fun theVersionThatMadeAResultComesFromItsRunReportWhenItWasNotStored() {
+        val s = ResultsStore(tmp.newFolder())
+        fun kept(id: String, version: String?) = s.keep(bitmap(), id, defaultWorkflow(), NODE_TYPES, "1", "MOSS", "a cat", version = version)
+        // As 1.6.369 wrote it, in the app's language (the reporter's screenshot).
+        val report = "Nightmare error report\ntime: 2026-12-10 20:15:47\n\nerror: 本次运行的报告（没有出错）\n\napp: 1.6.369 (676)\nphone: Xiaomi\n"
+        val stored = kept("a", "1.6.389").also { s.keepLog(it.id, report) }
+        val reported = kept("b", null).also { s.keepLog(it.id, report) }
+        val neither = kept("c", null)
+        assertEquals("1.6.389", s.madeBy(stored))
+        assertEquals("1.6.369", s.madeBy(reported))
+        assertNull(s.madeBy(neither))
+        // Today's line has the store after it; a log line that only starts with "app:" is not one.
+        assertEquals("1.6.431", ErrorReport.versionIn("Nightmare full log\n\napp: 1.6.431 (738) · GitHub build\nphone: x"))
+        assertNull(ErrorReport.versionIn("app log (oldest first):\napp: started"))
     }
 
     /** ⭐ A run's log is kept beside its result, goes with it on delete, and forgets itself when old (the user, 2026-11-22). */

@@ -9296,8 +9296,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         times: Map<String, Long>,
         savedAt: Long,
         batchLabel: String,
-        /** ⭐ The version that MADE the picture (GitHub #180), not the one saving it. */
-        version: String,
+        /** ⭐ The version that MADE the picture (GitHub #180), not the one saving it; null = not known, and left out. */
+        version: String?,
         ranOn: Map<String, String> = emptyMap(),
         rolled: (String) -> String?,
     ): PngInfo.Info? {
@@ -9352,11 +9352,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             fields += "Chip" to "${caps.soc} HTP v${caps.arch}"
             fields += "Date" to java.time.Instant.ofEpochMilli(savedAt).atZone(java.time.ZoneId.systemDefault())
                 .toLocalDateTime().withNano(0).toString()
-            fields += "Version" to "Nightmare $version"
+            version?.let { fields += "Version" to "Nightmare $it" }
             val json = org.json.JSONObject()
                 .put("app", "Nightmare")
                 .put("format", 1)
-                .put("version", version)
+                .apply { version?.let { put("version", it) } }
                 .put("savedAt", savedAt)
                 .put("seed", seed ?: org.json.JSONObject.NULL)
                 .put("model", model ?: org.json.JSONObject.NULL)
@@ -9372,12 +9372,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⭐ [pngInfoOf] for a kept result, from its own stored flow. */
-    private fun resultPngInfo(id: String, always: Boolean = false): PngInfo.Info? {
+    internal fun resultPngInfo(id: String, always: Boolean = false): PngInfo.Info? {
         if (!Prefs.pngInfo && !always) return null
         val r = kept.firstOrNull { it.id == id } ?: return null
         val loaded = results.flow(id) ?: return null
         return pngInfoOf(loaded.workflow, loaded.view, null, r.width, r.height, r.times, r.savedAt, r.batchLabel,
-            r.version ?: BuildConfig.VERSION_NAME, r.ranOn) { r.seed }
+            results.madeBy(r), r.ranOn) { r.seed }
     }
 
     /** ⭐ [pngInfoOf] for a picture on the canvas, described from the node that shows it. Main thread. */

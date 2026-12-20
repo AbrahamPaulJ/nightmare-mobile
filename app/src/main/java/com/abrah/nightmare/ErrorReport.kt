@@ -190,6 +190,12 @@ object ErrorReport {
 
     private val KEPT_ERROR_LINE = Regex("(?m)^error: .*\\R\\R?")
 
+    /** ⭐ The version name in a kept report's `app:` line ("app: 1.6.369 (676) · GitHub build"), as [render] writes it; null without one. */
+    fun versionIn(report: String): String? = APP_LINE.find(report)?.groupValues?.get(1)
+
+    /** ⚠ A version and its code, so a later log line that happens to start with "app:" is not read as one. */
+    private val APP_LINE = Regex("(?m)^app: (\\d+(?:\\.\\w+)+) \\(\\d+\\)")
+
     /** ⭐ The report's text — what the dialog shows and what Share sends, byte for byte. */
     fun render(f: Facts, prompts: Collection<String>): String {
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
