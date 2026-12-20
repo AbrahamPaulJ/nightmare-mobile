@@ -1,6 +1,6 @@
-# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-fuse183, ABI 111)
+# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-snapref190, ABI 111)
 # is xororz/local-dream v3.0.0-alpha.4 with these patches applied in this order by
-# .github/workflows/dit-engine.yml (CI run 50591494278, hexagon_tag v0.7, NDK 29.0.14206865, skels "v69 v73 v75").
+# .github/workflows/dit-engine.yml (CI run 50613999498, hexagon_tag v0.7, NDK 29.0.14206865, skels "v69 v73 v75").
 # Pass them as the workflow's `patch` input:
 #
 #   gh workflow run dit-engine.yml -f local_dream_ref=v3.0.0-alpha.4 -f skels="v69 v73 v75" \
@@ -9,9 +9,9 @@
 # The skels in the APK (assets/ditlibs) are v69-v81 from that run and v85 from CI 50534262283: this list + 033b-hexagon-v85-skel-only.ggml.patch
 # with hexagon_tag v0.8 (Hexagon SDK 6.7) and skels "v85". They move together: an older skel does not fit a newer engine.
 # tools/fetch_prebuilt_assets.sh fetches them from the engine's release, under the name in DitEngine.SKELS_ZIP (1.6.430 and before: ditlibs.zip).
-# The release is named for dit/183: 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185), and libdit_engine.so is the same file as in CI 50518250063.
+# 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 changes the engine only.
 # Patches named spike-* are diagnostics and never shipped. Tests of 120 up: sim-mm-ex/ (dit-sim.yml); of 175, 178, 182 to 184: sim-fa-i8/ (dit-sim-fa.yml).
-# The GPU engines are built from series-gpu, on branch dit-183-gpu, with -f opencl=true (without it they have no GPU in them).
+# The GPU engines are built from series-gpu, on branch dit-190-gpu, with -f opencl=true (without it they have no GPU in them).
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -184,3 +184,4 @@ backend-patches/dit/182-hexagon-group-norm-f16-below-v79.ggml.patch
 backend-patches/dit/183-hexagon-fa-int8-key-parts.ggml.patch
 backend-patches/dit/184-hexagon-group-norm-f32-whole-vectors.ggml.patch
 backend-patches/dit/185-hexagon-fa-softmax-v73-v75.ggml.patch
+backend-patches/dit/190-anima-snapref.sdcpp.patch

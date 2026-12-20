@@ -1,0 +1,874 @@
+diff --git a/src/core/ggml_runner.cpp b/src/core/ggml_runner.cpp
+index 5bd93b3..8725702 100644
+--- a/src/core/ggml_runner.cpp
++++ b/src/core/ggml_runner.cpp
+@@ -830,7 +830,7 @@ std::optional<Tensor<float>> GGMLRunner::execute_graph(ggml_cgraph* graph, int n
+     const bool segmented = !is_multi_device() && !sd_backend_is_cpu(runtime_backend) &&
+                            manager != nullptr && manager->segmented_compute_enabled() &&
+                            plan.valid && plan.has_cuts && plan.segments.size() > 1 &&
+-                           !fits(memory_requests(full_measurement.buffers, cache_.pending_bytes(graph)), params);
++                           (always_segment_ || !fits(memory_requests(full_measurement.buffers, cache_.pending_bytes(graph)), params));
+     if (!segmented) {
+         ggml_graph_cut::Segment segment;
+         segment.group_name          = "graph";
+diff --git a/src/core/ggml_runner.h b/src/core/ggml_runner.h
+index 9ab67c6..4a86c5c 100644
+--- a/src/core/ggml_runner.h
++++ b/src/core/ggml_runner.h
+@@ -156,6 +156,7 @@ protected:
+ 
+     sd::RunnerCache cache_;
+     sd::GraphCutTensorCache cut_cache_;
++    bool always_segment_ = false;  // nightmare (dit/190): cut the graph even where it would fit whole
+     sd::ComputeWorkspace workspace_;
+     ggml_context* compute_ctx = nullptr;
+     bool runner_started_      = false;
+diff --git a/src/core/runner_cache.cpp b/src/core/runner_cache.cpp
+index 44bff79..e3e148f 100644
+--- a/src/core/runner_cache.cpp
++++ b/src/core/runner_cache.cpp
+@@ -91,6 +91,16 @@ namespace sd {
+         return cached_tensor(committed_, name);
+     }
+ 
++    std::unique_ptr<CachedTensor> RunnerCache::take(const std::string& name) {
++        auto entry = committed_.find(name);
++        if (entry == committed_.end()) {
++            return nullptr;
++        }
++        auto tensor = std::move(entry->second);
++        committed_.erase(entry);
++        return tensor;
++    }
++
+     void RunnerCache::stage(const std::string& name, ggml_tensor* tensor) {
+         if (tensor != nullptr) {
+             ggml_set_output(tensor);
+@@ -147,7 +157,7 @@ namespace sd {
+     }
+ 
+     size_t RunnerCache::resident_bytes(ggml_backend_dev_t device) const {
+-        const size_t committed = sd::resident_bytes(committed_, device);
++        const size_t committed = sd::resident_bytes(committed_, device) + (device == ggml_backend_get_device(backend_) ? held : 0);
+         const size_t pending   = sd::resident_bytes(pending_, device) + spare_bytes(spare_, device);
+         return pending > SIZE_MAX - committed ? SIZE_MAX : committed + pending;
+     }
+diff --git a/src/core/runner_cache.h b/src/core/runner_cache.h
+index a0f3aa2..db1f338 100644
+--- a/src/core/runner_cache.h
++++ b/src/core/runner_cache.h
+@@ -45,6 +45,10 @@ namespace sd {
+         RunnerCache& operator=(const RunnerCache&) = delete;
+ 
+         ggml_tensor* get(const std::string& name) const;
++        // nightmare (dit/190): an entry moved out of the cache, which a runner end empties. It stays on its backend, so the
++        // runner that holds it says how much in `held` and the memory plan still sees it.
++        std::unique_ptr<CachedTensor> take(const std::string& name);
++        size_t held = 0;
+         void stage(const std::string& name, ggml_tensor* tensor);
+         const std::map<std::string, ggml_tensor*>& outputs() const { return outputs_; }
+         size_t pending_bytes(ggml_cgraph* graph) const;
+diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
+index f512d0f..ef0d72c 100644
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -151,6 +151,15 @@ struct LoraModel : public GGMLRunner {
+         return names;
+     }
+ 
++    // nightmare (dit/190): "lora.snapref_ref.X" -> "lora.X", once the file's other stream has been filtered out
++    void rename_prefix(const std::string& from, const std::string& to) {
++        std::unordered_map<std::string, ggml_tensor*> renamed;
++        for (const auto& [name, tensor] : lora_tensors) {
++            renamed[starts_with(name, from) ? to + name.substr(from.size()) : name] = tensor;
++        }
++        lora_tensors = std::move(renamed);
++    }
++
+     void preprocess_lora_tensors(const std::set<std::string>& model_tensor_names) {
+         if (tensor_preprocessed) {
+             return;
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+index 263576b..6bf77ad 100644
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -482,7 +482,8 @@ inline ggml_tensor* attend_heads(GGMLRunnerContext* ctx, ggml_tensor* q, ggml_te
+ // between the projections and the attention. MOSS-Image and Anima. nullptr where the backend or a layer does not allow it.
+ inline ggml_tensor* split_half_attention_fused(GGMLRunnerContext* ctx, Linear& q_proj, Linear& k_proj, Linear& v_proj,
+                                                ggml_tensor* x_q, ggml_tensor* x_kv, ggml_tensor* q_norm, ggml_tensor* k_norm, float eps,
+-                                               ggml_tensor* pe_q, ggml_tensor* pe_k, int64_t head_dim, int64_t dim) {
++                                               ggml_tensor* pe_q, ggml_tensor* pe_k, int64_t head_dim, int64_t dim,
++                                               const std::function<bool(ggml_tensor*&, ggml_tensor*&)>& join = nullptr) {
+     if (!ctx->flash_attn_enabled || ctx->backend == nullptr || pe_q == nullptr || pe_k == nullptr ||
+         pe_q->type != GGML_TYPE_F32 || pe_k->type != GGML_TYPE_F32) {
+         return nullptr;
+@@ -496,7 +497,10 @@ inline ggml_tensor* split_half_attention_fused(GGMLRunnerContext* ctx, Linear& q
+     ggml_tensor* q = project(q_proj, x_q, q_norm, pe_q, GGML_TYPE_F32);
+     ggml_tensor* k = q ? project(k_proj, x_kv, k_norm, pe_k, GGML_TYPE_F16) : nullptr;
+     ggml_tensor* v = k ? project(v_proj, x_kv, nullptr, nullptr, GGML_TYPE_F16) : nullptr;
+-    return v != nullptr ? attend_heads(ctx, q, k, v, head_dim, dim) : nullptr;
++    if (v == nullptr || (join && !join(k, v))) {  // join: nightmare (dit/190)
++        return nullptr;
++    }
++    return attend_heads(ctx, q, k, v, head_dim, dim);
+ }
+ 
+ __STATIC_INLINE__ bool support_get_rows(ggml_type wtype) {
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index a514bb5..cc4fc9d 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -13,6 +13,7 @@
+ #include "model/diffusion/flux.hpp"
+ #include "model/diffusion/model.hpp"
+ #include "model/diffusion/anima_extern.hpp"
++#include "model/diffusion/anima_snapref.hpp"
+ 
+ namespace Anima {
+     constexpr int ANIMA_GRAPH_SIZE = 65536;
+@@ -259,7 +260,8 @@ namespace Anima {
+                              ggml_tensor* hidden_states,
+                              ggml_tensor* encoder_hidden_states = nullptr,
+                              ggml_tensor* pe_q                  = nullptr,
+-                             ggml_tensor* pe_k                  = nullptr) {
++                             ggml_tensor* pe_k                  = nullptr,
++                             AnimaSnapRef::Tap* tap             = nullptr) {
+             if (encoder_hidden_states == nullptr) {
+                 encoder_hidden_states = hidden_states;
+             }
+@@ -279,7 +281,11 @@ namespace Anima {
+             if (!apart && pe_q != nullptr && pe_k != nullptr) {
+                 ggml_tensor* fused = split_half_attention_fused(ctx, *q_proj, *k_proj, *v_proj, hidden_states, encoder_hidden_states,
+                                                                 q_norm->weight(ctx), k_norm->weight(ctx), q_norm->epsilon(), pe_q, pe_k,
+-                                                                head_dim, head_dim * num_heads);
++                                                                head_dim, head_dim * num_heads,
++                                                                tap == nullptr ? std::function<bool(ggml_tensor*&, ggml_tensor*&)>()
++                                                                               : [&](ggml_tensor*& k, ggml_tensor*& v) {
++                                                                                     return tap->join(ctx->ggml_ctx, k, v, AnimaSnapRef::HEADS);
++                                                                                 });
+                 if (fused != nullptr) {
+                     return out_proj->forward(ctx, fused);
+                 }
+@@ -309,10 +315,22 @@ namespace Anima {
+                 // channel order); the composed rms_norm + apply_rope everywhere else.
+                 auto q_rope = q_norm->try_forward_rope_half(ctx, q4, pe_q);
+                 auto k_rope = q_rope != nullptr ? k_norm->try_forward_rope_half(ctx, k4, pe_k) : nullptr;
+-                if (q_rope == nullptr || k_rope == nullptr) {
++                const bool qknorm = q_rope != nullptr && k_rope != nullptr;
++                if (!qknorm) {
+                     q_rope = Rope::apply_rope(ctx->ggml_ctx, q_norm->forward(ctx, q4), pe_q, false);
+                     k_rope = Rope::apply_rope(ctx->ggml_ctx, k_norm->forward(ctx, k4), pe_k, false);
+                 }
++                // nightmare (dit/190): K and V as flash attention takes them (f16 [head_dim, tokens, heads]), kept or joined
++                if (tap != nullptr && ctx->flash_attn_enabled && N == 1) {
++                    auto c   = ctx->ggml_ctx;
++                    auto k16 = ggml_cast(c, k_rope, GGML_TYPE_F16);
++                    auto v16 = ggml_cast(c, ggml_permute(c, v4, 0, 2, 1, 3), GGML_TYPE_F16);
++                    if (tap->join(c, k16, v16, qknorm ? AnimaSnapRef::QKNORM : AnimaSnapRef::COMPOSED)) {
++                        auto joined = ggml_flash_attn_ext(c, q_rope, k16, v16, nullptr, 1.f / sqrtf((float)head_dim), 0, 0);
++                        ggml_flash_attn_ext_set_prec(joined, GGML_PREC_F32);
++                        return out_proj->forward(ctx, ggml_reshape_3d(c, joined, head_dim * num_heads, L_q, 1));
++                    }
++                }
+                 attn_out    = ggml_ext_attention_ext(ctx->ggml_ctx,
+                                                      ctx->backend,
+                                                      q_rope,
+@@ -500,7 +518,8 @@ namespace Anima {
+                              ggml_tensor* encoder_hidden_states,
+                              ggml_tensor* embedded_timestep,
+                              ggml_tensor* temb,
+-                             ggml_tensor* image_pe) {
++                             ggml_tensor* image_pe,
++                             AnimaSnapRef::Tap* tap = nullptr) {
+             auto norm1 = std::dynamic_pointer_cast<AdaLayerNormZero>(blocks["adaln_modulation_self_attn"]);
+             auto attn1 = std::dynamic_pointer_cast<AnimaAttention>(blocks["self_attn"]);
+             auto norm2 = std::dynamic_pointer_cast<AdaLayerNormZero>(blocks["adaln_modulation_cross_attn"]);
+@@ -509,7 +528,7 @@ namespace Anima {
+             auto mlp   = std::dynamic_pointer_cast<AnimaMLP>(blocks["mlp"]);
+ 
+             auto [normed1, gate1] = norm1->forward(ctx, hidden_states, embedded_timestep, temb);
+-            auto h                = attn1->forward(ctx, normed1, nullptr, image_pe, image_pe);
++            auto h                = attn1->forward(ctx, normed1, nullptr, image_pe, image_pe, tap);
+             hidden_states         = gated_residual(ctx, hidden_states, h, gate1);
+ 
+             auto [normed2, gate2] = norm2->forward(ctx, hidden_states, embedded_timestep, temb);
+@@ -580,7 +599,9 @@ namespace Anima {
+                              ggml_tensor* t5_weights               = nullptr,
+                              ggml_tensor* adapter_q_pe             = nullptr,
+                              ggml_tensor* adapter_k_pe             = nullptr,
+-                             std::vector<ggml_tensor*> ref_latents = {}) {
++                             std::vector<ggml_tensor*> ref_latents = {},
++                             ggml_tensor* mode_embed               = nullptr,
++                             std::vector<AnimaSnapRef::Tap>* taps  = nullptr) {
+             GGML_ASSERT(x->ne[3] == 1);
+ 
+             auto x_embedder       = std::dynamic_pointer_cast<XEmbedder>(blocks["x_embedder"]);
+@@ -610,6 +631,9 @@ namespace Anima {
+             auto timestep_proj     = ggml_ext_timestep_embedding(ctx->ggml_ctx, timestep, static_cast<int>(config.hidden_size));
+             auto temb              = t_embedder->forward(ctx, timestep_proj);
+             auto embedded_timestep = t_embedding_norm->forward(ctx, timestep_proj);
++            if (mode_embed != nullptr) {  // nightmare (dit/190): the reader pass's mode row, after the norm
++                embedded_timestep = ggml_add(ctx->ggml_ctx, embedded_timestep, mode_embed);
++            }
+ 
+             if (t5_ids != nullptr) {
+                 auto adapted_context = llm_adapter->forward(ctx, encoder_hidden_states, t5_ids, adapter_q_pe, adapter_k_pe);
+@@ -641,7 +665,12 @@ namespace Anima {
+ 
+             for (int i = 0; i < config.num_layers; i++) {
+                 auto block = std::dynamic_pointer_cast<TransformerBlock>(blocks["blocks." + std::to_string(i)]);
+-                x          = block->forward(ctx, x, encoder_hidden_states, embedded_timestep, temb, image_pe);
++                x          = block->forward(ctx, x, encoder_hidden_states, embedded_timestep, temb, image_pe, taps != nullptr ? &(*taps)[i] : nullptr);
++                if (taps != nullptr && (*taps)[i].record && (*taps)[i].ok) {  // nightmare (dit/190): outputs of THIS segment; an
++                    // output that is no cut falls to the last segment, which then needs every block's weights at once
++                    sd::ggml_graph_cut::mark_graph_cut((*taps)[i].k, "anima.blocks." + std::to_string(i), "snapref_k");
++                    sd::ggml_graph_cut::mark_graph_cut((*taps)[i].v, "anima.blocks." + std::to_string(i), "snapref_v");
++                }
+                 sd::ggml_graph_cut::mark_graph_cut(x, "anima.blocks." + std::to_string(i), "x");
+             }
+             x = ggml_ext_slice(ctx->ggml_ctx, x, 1, 0, img_len);
+@@ -659,6 +688,38 @@ namespace Anima {
+         std::vector<float> image_pe_vec;
+         std::vector<float> adapter_q_pe_vec;
+         std::vector<float> adapter_k_pe_vec;
++
++        // nightmare (dit/190): SnapRef. Each adapter is the user's LoRAs plus one stream; K and V stay on the backend.
++        struct SnapRefState {
++            std::shared_ptr<WeightAdapter> ref_adapter;
++            std::shared_ptr<WeightAdapter> tgt_adapter;
++            sd::Tensor<float> mode_embed;  // [hidden_size]
++            std::string lora_key;          // the adapters' files and strengths: other LoRAs, another reading
++            std::string cache_key;         // what k and v below were read from
++            std::vector<std::unique_ptr<sd::CachedTensor>> k, v;
++            std::vector<AnimaSnapRef::Layout> layout;
++            std::vector<ggml_tensor*> ref_params;  // the reader's own stream: wanted for one pass, then evicted
++        } snapref;
++
++        void drop_reading() {
++            snapref.cache_key.clear();
++            snapref.k.clear();
++            snapref.v.clear();
++            cache_.held = 0;
++        }
++
++        void set_snapref(std::shared_ptr<WeightAdapter> ref, std::shared_ptr<WeightAdapter> tgt, sd::Tensor<float> mode_embed, const std::string& lora_key,
++                         std::vector<ggml_tensor*> ref_params = {}) {
++            snapref.ref_params  = std::move(ref_params);
++            snapref.ref_adapter = std::move(ref);
++            snapref.tgt_adapter = std::move(tgt);
++            snapref.mode_embed  = std::move(mode_embed);
++            snapref.lora_key    = lora_key;
++            if (snapref.ref_adapter == nullptr) {
++                drop_reading();
++            }
++        }
++
+         AnimaConfig config;
+         AnimaNet net;
+ 
+@@ -731,7 +792,9 @@ namespace Anima {
+                                  const sd::Tensor<float>& context_tensor                  = {},
+                                  const sd::Tensor<int32_t>& t5_ids_tensor                 = {},
+                                  const sd::Tensor<float>& t5_weights_tensor               = {},
+-                                 const std::vector<sd::Tensor<float>>& ref_latents_tensor = {}) {
++                                 const std::vector<sd::Tensor<float>>& ref_latents_tensor = {},
++                                 std::vector<AnimaSnapRef::Tap>* taps                     = nullptr,
++                                 const std::vector<float>* reader_pe                      = nullptr) {
+             ggml_tensor* x          = make_input(x_tensor);
+             ggml_tensor* timesteps  = make_input(timesteps_tensor);
+             ggml_tensor* context    = make_optional_input(context_tensor);
+@@ -760,6 +823,16 @@ namespace Anima {
+                                                            4.0f,
+                                                            1.0f,
+                                                            ref_latents);
++            ggml_tensor* mode_embed = nullptr;
++            if (reader_pe != nullptr) {  // nightmare (dit/190): the reader pass, or a step that reads what it kept
++                image_pe_vec = *reader_pe;
++                mode_embed   = make_input(snapref.mode_embed);
++            } else if (taps != nullptr) {
++                for (size_t i = 0; i < taps->size(); i++) {  // used where they lie: a copy a step was 352 MB more, twice
++                    (*taps)[i].k = snapref.k[i]->tensor;
++                    (*taps)[i].v = snapref.v[i]->tensor;
++                }
++            }
+             int64_t image_pos_len = static_cast<int64_t>(image_pe_vec.size()) / (2 * 2 * (config.head_dim / 2));
+             auto image_pe         = ggml_new_tensor_4d(compute_ctx, GGML_TYPE_F32, 2, 2, config.head_dim / 2, image_pos_len);
+             set_backend_tensor_data(image_pe, image_pe_vec.data());
+@@ -792,7 +865,15 @@ namespace Anima {
+                                           t5_weights,
+                                           adapter_q_pe,
+                                           adapter_k_pe,
+-                                          ref_latents);
++                                          ref_latents,
++                                          mode_embed,
++                                          taps);
++            for (size_t i = 0; reader_pe != nullptr && i < taps->size(); i++) {
++                if ((*taps)[i].ok) {
++                    runner_ctx.cache_tensor("snapref.k." + std::to_string(i), (*taps)[i].k);
++                    runner_ctx.cache_tensor("snapref.v." + std::to_string(i), (*taps)[i].v);
++                }
++            }
+ 
+             ggml_build_forward_expand(gf, out);
+             return gf;
+@@ -812,11 +893,158 @@ namespace Anima {
+             return restore_trailing_singleton_dims(GGMLRunner::compute(get_graph, n_threads, false), x.dim());
+         }
+ 
++        // nightmare (dit/190): RoPE of the reference: frame REF_T, its grid centred on the target's (so K depends on the size)
++        std::vector<float> snapref_pe(int64_t ref_h, int64_t ref_w, int64_t target_h, int64_t target_w) const {
++            const int64_t hp = ref_h / 2, wp = ref_w / 2;
++            const float h0 = std::nearbyint((target_h / 2) / 2.f - hp / 2.f);
++            const float w0 = std::nearbyint((target_w / 2) / 2.f - wp / 2.f);
++            std::vector<std::vector<float>> ids;
++            ids.reserve(hp * wp);
++            for (int64_t h = 0; h < hp; h++) {
++                for (int64_t w = 0; w < wp; w++) {
++                    ids.push_back({(float)AnimaSnapRef::REF_T, h0 + h, w0 + w});
++                }
++            }
++            const float theta               = static_cast<float>(config.theta);
++            const std::vector<float> thetas = {theta * calc_ntk_factor(1.f, config.axes_dim[0]),
++                                               theta * calc_ntk_factor(4.f, config.axes_dim[1]),
++                                               theta * calc_ntk_factor(4.f, config.axes_dim[2])};
++            return Rope::embed_nd(ids, 1, thetas, config.axes_dim);
++        }
++
++        // The reader pass, once per picture, target size, mode and LoRA set.
++        bool read_reference(int n_threads, const sd::Tensor<float>& ref, int64_t target_h, int64_t target_w) {
++            uint64_t hash = 1469598103934665603ull;
++            for (int64_t i = 0; i < ref.numel(); i++) {
++                uint32_t bits;
++                memcpy(&bits, ref.data() + i, sizeof bits);
++                hash = (hash ^ bits) * 1099511628211ull;
++            }
++            const auto& rs        = ref.shape();
++            const std::string key = std::to_string(hash) + "|" + std::to_string(rs[0]) + "x" + std::to_string(rs[1]) + "|" +
++                                    std::to_string(target_w) + "x" + std::to_string(target_h) + "|" +
++                                    std::to_string(AnimaSnapRef::mode_row()) + "|" + snapref.lora_key;
++            if (key == snapref.cache_key) {
++                return true;
++            }
++            const int64_t t0 = ggml_time_ms();
++            drop_reading();
++            sd::Tensor<float> t(std::vector<int64_t>{1});
++            sd::Tensor<float> context(std::vector<int64_t>{1024, 1});
++            sd::Tensor<float> t5_weights(std::vector<int64_t>{1});
++            sd::Tensor<int32_t> t5_ids(std::vector<int64_t>{1});
++            t.data()[0]          = 0.f;
++            t5_weights.data()[0] = 1.f;
++            t5_ids.data()[0]     = 1;
++            ggml_fp16_to_fp32_row(AnimaSnapRef::EMPTY_CAPTION, context.data(), 1024);
++            const auto pe = snapref_pe(rs[1], rs[0], target_h, target_w);
++            std::vector<AnimaSnapRef::Tap> taps;
++            auto get_graph = [&]() -> ggml_cgraph* {
++                taps.assign(config.num_layers, {});
++                for (auto& tap : taps) {
++                    tap.record = true;
++                }
++                return build_graph(ref, t, context, t5_ids, t5_weights, {}, &taps, &pe);
++            };
++            // The reader's stream (308 MB) is staged first, in blocks of its own: it can go the moment the pass is over, where
++            // one staging for all would tie it to the DiT's weights. Block by block, so K and V leave the compute buffer as
++            // they are made. Both only matter where the model stays loaded; a streamed one is cut and evicted anyway.
++            auto manager      = residency_manager.lock();
++            const bool staged = manager != nullptr && !snapref.ref_params.empty() && manager->prepare_params(snapref.ref_params);
++            if (staged) {
++                manager->release_compute_backend_params(snapref.ref_params);  // unpinned: the pass pins what it runs
++            }
++            always_segment_ = true;
++            const bool read = GGMLRunner::compute(get_graph, n_threads, false, true).has_value();
++            always_segment_ = false;
++            if (staged) {
++                manager->evict_compute_backend_params(snapref.ref_params);
++            }
++            if (!read) {
++                LOG_ERROR("snapref: the reader pass failed");
++                return false;
++            }
++            size_t bytes = 0;
++            for (int i = 0; i < config.num_layers; i++) {
++                auto k = cache_.take("snapref.k." + std::to_string(i));
++                auto v = cache_.take("snapref.v." + std::to_string(i));
++                if (k == nullptr || v == nullptr) {
++                    LOG_ERROR("snapref: block %d kept no K and V (flash attention off?)", i);
++                    drop_reading();
++                    return false;
++                }
++                AnimaSnapRef::dump("k" + std::to_string(i) + ".bin", k->tensor);
++                AnimaSnapRef::dump("v" + std::to_string(i) + ".bin", v->tensor);
++                bytes += ggml_nbytes(k->tensor) + ggml_nbytes(v->tensor);
++                snapref.k.push_back(std::move(k));
++                snapref.v.push_back(std::move(v));
++            }
++            snapref.layout.clear();
++            for (const auto& tap : taps) {
++                snapref.layout.push_back(tap.layout);
++            }
++            snapref.cache_key = key;
++            cache_.held       = bytes;
++            LOG_INFO("snapref: the reference (%lldx%lld) read in %.2fs, %.0f MB of K and V, layout %d", (long long)rs[0] * 8,
++                     (long long)rs[1] * 8, (ggml_time_ms() - t0) / 1000.0, bytes / 1e6, (int)snapref.layout[0]);
++            return true;
++        }
++
++        sd::Tensor<float> compute_snapref(int n_threads, const DiffusionParams& params, const AnimaDiffusionExtra& extra) {
++            struct Restore {
++                std::shared_ptr<WeightAdapter>& slot;
++                std::shared_ptr<WeightAdapter> before;
++                ~Restore() { slot = before; }
++            } restore{weight_adapter, weight_adapter};
++            if (snapref.tgt_adapter == nullptr) {
++                LOG_ERROR("snapref: no adapter is loaded");
++                return {};
++            }
++            const auto& x    = *params.x;
++            const bool reads = extra.snapref == 1;
++            // the character is the LAST picture: with a photo to start from, the app's backend sends that one first
++            if (reads) {
++                weight_adapter = snapref.ref_adapter;
++                if (params.ref_latents == nullptr || params.ref_latents->empty() ||
++                    !read_reference(n_threads, params.ref_latents->back(), x.shape()[1], x.shape()[0])) {
++                    return {};
++                }
++            }
++            weight_adapter = snapref.tgt_adapter;
++            std::vector<AnimaSnapRef::Tap> taps;
++            auto get_graph = [&]() -> ggml_cgraph* {
++                taps.assign(config.num_layers, {});
++                for (int i = 0; reads && i < config.num_layers; i++) {
++                    taps[i].layout = snapref.layout[i];
++                }
++                auto gf = build_graph(x, *params.timesteps, tensor_or_empty(params.context), tensor_or_empty(extra.t5_ids),
++                                      tensor_or_empty(extra.t5_weights), {}, reads ? &taps : nullptr);
++                for (int i = 0; reads && i < config.num_layers; i++) {
++                    // a block that could not join would render without the character: stop instead
++                    GGML_ASSERT(taps[i].ok && "snapref: a block orders K unlike the reader pass");
++                }
++                return gf;
++            };
++            auto out = restore_trailing_singleton_dims(GGMLRunner::compute(get_graph, n_threads, false), x.dim());
++            static bool dumped = false;
++            if (reads && !dumped && !out.empty()) {
++                dumped          = true;
++                const auto& ref = params.ref_latents->back();
++                AnimaSnapRef::dump("x.bin", x.data(), x.numel() * sizeof(float));
++                AnimaSnapRef::dump("out.bin", out.data(), out.numel() * sizeof(float));
++                AnimaSnapRef::dump("ref.bin", ref.data(), ref.numel() * sizeof(float));
++            }
++            return out;
++        }
++
+         sd::Tensor<float> compute(int n_threads,
+                                   const DiffusionParams& diffusion_params) override {
+             GGML_ASSERT(diffusion_params.x != nullptr);
+             GGML_ASSERT(diffusion_params.timesteps != nullptr);
+             const auto* extra = diffusion_extra_as<AnimaDiffusionExtra>(diffusion_params);
++            if (extra->snapref != 0) {  // nightmare (dit/190), before the v69 route, which never builds this graph
++                return compute_snapref(n_threads, diffusion_params, *extra);
++            }
+             if (AnimaExtern::enabled()) {  // Nightmare dit/109: the DiT on HexAnima's v69 kernels, this graph never built
+                 return AnimaExtern::compute(*diffusion_params.x,
+                                             *diffusion_params.timesteps,
+diff --git a/src/model/diffusion/anima_snapref.hpp b/src/model/diffusion/anima_snapref.hpp
+new file mode 100644
+index 0000000..7b99c0d
+--- /dev/null
++++ b/src/model/diffusion/anima_snapref.hpp
+@@ -0,0 +1,164 @@
++#ifndef __SD_MODEL_DIFFUSION_ANIMA_SNAPREF_HPP__
++#define __SD_MODEL_DIFFUSION_ANIMA_SNAPREF_HPP__
++
++// nightmare (dit/190): SnapRef v3 for Anima (github.com/ArcAnima/SnapRef, Apache-2.0 node code; the maths is the node's at
++// 17f91ee). A reader pass runs the reference picture once through the DiT (timestep 0, empty caption, the "ref" LoRA,
++// RoPE t = 10) and keeps every block's self-attention K and V. Each sampling step then runs with the "tgt" LoRA and
++// K = [K_ref; K_t], V = [V_ref; V_t] under one softmax. One picture, trained strength. Inert without NM_SNAPREF.
++//   NM_SNAPREF        the adapter (snapref_v3.safetensors, bf16)
++//   NM_SNAPREF_MODE   char (default: the character only) or cs (the character and the picture's style)
++//   NM_SNAPREF_PIXELS the reference is shrunk, never enlarged, to this area (default 512*768; trained up to 1024*1024)
++//   NM_SNAPREF_DUMP   a folder for the parity test: K, V, and the first call's input and output
++
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <string>
++#include <vector>
++
++#include "ggml-backend.h"
++#include "ggml.h"
++
++namespace AnimaSnapRef {
++    constexpr int REF_T = 10;  // the adapter's ref_t: the reference's frame in RoPE
++
++    inline const char* env(const char* name) {
++        const char* v = getenv(name);
++        return v != nullptr && *v ? v : nullptr;
++    }
++    inline const char* path() { return env("NM_SNAPREF"); }
++    inline bool enabled() { return path() != nullptr; }
++    // the row of mode_embed: the file lists cs, char, style, duo
++    inline int mode_row() {
++        const char* m = env("NM_SNAPREF_MODE");
++        return m != nullptr && strcmp(m, "cs") == 0 ? 0 : 1;
++    }
++    inline double max_pixels() {
++        const char* p  = env("NM_SNAPREF_PIXELS");
++        const double n = p != nullptr ? atof(p) : 0;
++        return n >= 256 * 256 ? std::min(n, 1024.0 * 1024.0) : 512.0 * 768.0;
++    }
++
++    // How a block ordered the channels of K. The reader and the target must agree: the fused ops pair them another way.
++    enum Layout { NONE = 0,
++                  COMPOSED,
++                  QKNORM,
++                  HEADS };
++
++    // One block's K and V, f16 [head_dim, tokens, heads]. `record`: the attention hands its own out; else it reads k and v.
++    struct Tap {
++        bool record    = false;
++        ggml_tensor* k = nullptr;
++        ggml_tensor* v = nullptr;
++        Layout layout  = NONE;
++        bool ok        = false;  // the attention went through here
++
++        bool join(ggml_context* ctx, ggml_tensor*& kt, ggml_tensor*& vt, Layout l) {
++            ok = record || (k != nullptr && l == layout && k->ne[0] == kt->ne[0] && k->ne[2] == kt->ne[2]);
++            if (!ok) {
++                return false;
++            }
++            if (record) {
++                k      = kt;
++                v      = vt;
++                layout = l;
++            } else {
++                kt = ggml_concat(ctx, k, kt, 1);
++                vt = ggml_concat(ctx, v, vt, 1);
++            }
++            return true;
++        }
++    };
++
++    // Qwen3-0.6B's output for the empty caption: one token, the same for every Anima model with the stock encoder (its T5
++    // ids are {1}). Held here so the reader pass does not load the text encoder again. f16.
++    static const uint16_t EMPTY_CAPTION[1024] = {
++    0x4073, 0x4c38, 0xad19, 0xbe82, 0x4439, 0x43d0, 0xc650, 0x51c2, 0xc4f5, 0x432a, 0xbc9d, 0xc752, 0x40f2, 0xb47a, 0xbbdf, 0x3d36,
++    0xcadf, 0x47e7, 0xc9ab, 0xbe81, 0xbcb4, 0xbd8d, 0x35b2, 0x4b9c, 0x376a, 0x3c1a, 0xbc38, 0x4ea4, 0x9ae9, 0x40e2, 0xc41b, 0x40e8,
++    0xcb8c, 0xbcf0, 0xb5f1, 0xc0dc, 0x3d1b, 0xc647, 0x2106, 0x3888, 0xba82, 0x3d45, 0x45c6, 0xc170, 0xb0e2, 0x4c71, 0xc65c, 0xb8e4,
++    0x423f, 0xb2f6, 0xbac1, 0x40ea, 0x3b24, 0xc007, 0xbfb2, 0x46dd, 0xbd30, 0xc507, 0x3fcc, 0xc42e, 0x42fe, 0x4b8d, 0xc3d3, 0x3ca3,
++    0x44d0, 0xc482, 0xc2a1, 0x37d3, 0xc23e, 0xbf44, 0xbb12, 0x3e70, 0x3c75, 0x38e6, 0xb9c6, 0x3c17, 0x440e, 0x41d8, 0x4265, 0xc55c,
++    0x3c0e, 0x3a07, 0xc196, 0x3e5f, 0x396b, 0x4185, 0x3ee5, 0x450a, 0x3e62, 0x38b4, 0x44cc, 0xc09d, 0xc34c, 0x3e4c, 0xc020, 0x3dc7,
++    0xb6fa, 0x3b3a, 0x4050, 0x3cf5, 0x320b, 0x3d49, 0x4549, 0xc36c, 0x4055, 0xc109, 0xc061, 0xb948, 0xc8ec, 0xc3e0, 0x3d05, 0x398c,
++    0x400e, 0x4158, 0xc0fd, 0xc07c, 0x3f01, 0xb953, 0xbe3a, 0xc0f2, 0x3abc, 0x45d0, 0xc246, 0xbdaf, 0xbc49, 0xc38e, 0xc480, 0x3e15,
++    0x414b, 0xc1db, 0xb779, 0xbf43, 0x3d3a, 0x3db9, 0x3f07, 0xbf60, 0x0ff5, 0x4371, 0xc047, 0x4040, 0x44ce, 0x3948, 0x3935, 0xbfdb,
++    0xbf97, 0x3cdc, 0xc42e, 0x2c3b, 0xbd2c, 0x42ce, 0x40dd, 0x3e76, 0xb6b2, 0x3bd2, 0xb9db, 0x3b8f, 0xbf69, 0x3966, 0xb992, 0xbc44,
++    0xae85, 0xc34a, 0xba0c, 0x3e27, 0x37db, 0x3d8e, 0xb2f3, 0xb82f, 0x3acb, 0xbe31, 0xae89, 0xb794, 0x3ba7, 0x4237, 0xc421, 0xb871,
++    0x3d01, 0xc1b5, 0xbc77, 0xbd8a, 0xba18, 0xb7d6, 0xbfa7, 0x3f84, 0x45f2, 0x3d1e, 0x409d, 0x314f, 0x36ca, 0xbda8, 0xaea4, 0x431e,
++    0xc1c7, 0x32a8, 0xb958, 0x3b27, 0x3fc6, 0x384f, 0x3bf5, 0xbfff, 0x3b0b, 0x3ca7, 0x3b97, 0xb5e9, 0xc021, 0xb7cd, 0xbf26, 0xb64e,
++    0x426b, 0xc39b, 0xbf4c, 0xbd29, 0x3dbb, 0xbeae, 0xb383, 0xbceb, 0xc20d, 0x3cb7, 0xc298, 0x40c8, 0x3b10, 0xc019, 0x3833, 0xba21,
++    0x2088, 0x36c5, 0x35d7, 0xc171, 0x266e, 0x441a, 0xb667, 0x3d0d, 0xc18b, 0xc311, 0x42e6, 0x4399, 0x3840, 0xc3a8, 0x3b4c, 0xbbe9,
++    0x2b69, 0xbe3d, 0x3968, 0xc67b, 0x441e, 0xb7a2, 0xc0ca, 0x3bd9, 0xb135, 0x417a, 0x42aa, 0x4198, 0xbd09, 0xb9f7, 0xbf90, 0x3cd6,
++    0x445f, 0x3edd, 0x4361, 0x38d1, 0xbab8, 0xbcab, 0xbee6, 0x4427, 0xc0c2, 0x4421, 0xb8bf, 0x4066, 0xbcf3, 0x3d48, 0x4449, 0x4327,
++    0xb6d5, 0xbcdd, 0xba11, 0x3a3f, 0x452b, 0xcd6f, 0x36fa, 0xc32c, 0xbe74, 0x41f0, 0x4003, 0xba28, 0x3d9c, 0xbeb3, 0xc015, 0xc09b,
++    0xbde6, 0x40ef, 0x4360, 0xb71e, 0x3a8b, 0xbb22, 0xb9f0, 0xbe69, 0x2fcb, 0x38d6, 0x409e, 0x3498, 0x3aa4, 0x397b, 0x3efc, 0xc256,
++    0x300e, 0xbf69, 0x39ff, 0x3ad9, 0x3e20, 0xb80b, 0x3cf9, 0x3b49, 0x4196, 0x3528, 0xbd22, 0xc169, 0xc167, 0xbc85, 0x32ae, 0xbf08,
++    0x30ff, 0x3e9d, 0xc294, 0xc09b, 0xbeb8, 0xb514, 0x3cb8, 0x3cc0, 0xbafd, 0xbe81, 0x404b, 0x2e60, 0xc138, 0x3d81, 0xc167, 0x3afa,
++    0x3e21, 0x3476, 0x3200, 0x34f5, 0xa31e, 0x4332, 0x4165, 0xb80e, 0xbd38, 0x30ed, 0x38aa, 0xc184, 0x3cda, 0x4284, 0x40a8, 0x4160,
++    0x402b, 0x2f65, 0xbb55, 0x36d0, 0xb15b, 0x4002, 0xb4f3, 0x3a61, 0x39ac, 0xc83f, 0x3da7, 0x3fe8, 0x41a1, 0xc284, 0xb759, 0xc12d,
++    0x470a, 0x4282, 0x4529, 0xa452, 0x3b88, 0xb61d, 0x3f08, 0xb944, 0x4419, 0xb811, 0xbde3, 0xbc57, 0xc2aa, 0x40c0, 0x36ca, 0x3a40,
++    0xc087, 0x3180, 0xbe90, 0xb54f, 0x37c3, 0xb9bb, 0xb5cb, 0x4236, 0xc110, 0x3e14, 0xc014, 0xb648, 0xcacc, 0x38b6, 0xbc91, 0xbef3,
++    0x3fc3, 0x3504, 0xb98b, 0xb93a, 0x35c2, 0x40e6, 0xc1ca, 0x2fe9, 0x3c24, 0x3af5, 0xb78c, 0x38fa, 0x2943, 0xb694, 0x3efa, 0x41c5,
++    0x3fc2, 0xbff0, 0xbb92, 0x3a46, 0xb45b, 0xc1dc, 0x3015, 0xc369, 0x4091, 0x346d, 0xbc5e, 0xbd47, 0xbd58, 0xc924, 0x34c1, 0x9211,
++    0xc22d, 0xba90, 0x3a19, 0xc35e, 0x4982, 0x3e8a, 0x397c, 0xc0ed, 0x3833, 0x4082, 0x3589, 0x318f, 0xbcd0, 0xb879, 0xbb05, 0xb95b,
++    0x3f8d, 0x330e, 0xbf0d, 0x3cd7, 0xb9cf, 0x357a, 0xb8f1, 0x34da, 0xc11e, 0xc358, 0x3083, 0xc0c6, 0xc46f, 0x3c70, 0xb54c, 0x3002,
++    0xbdb4, 0xb9f7, 0x3b1a, 0x39cc, 0xb85b, 0xb686, 0xc0c2, 0xbda3, 0xb476, 0x36f5, 0xbfd3, 0x32df, 0xbc58, 0x3611, 0x40dd, 0x3de4,
++    0xbcc3, 0xbacf, 0xc218, 0xb969, 0x369f, 0x2ce0, 0x43d5, 0x3dcb, 0xb055, 0x3c53, 0xbd21, 0x3fd7, 0xc15f, 0x36f9, 0x3f90, 0xc0c9,
++    0xb096, 0xba8b, 0xc86b, 0x409c, 0xb6b3, 0xbfb1, 0x3eb0, 0x37a7, 0xbc91, 0xb9f4, 0x409b, 0x251c, 0x40c7, 0x4055, 0xbecf, 0xc047,
++    0xc400, 0x3929, 0xbe5b, 0xbf1a, 0xbe8d, 0xbb52, 0x3b01, 0x324f, 0xba8d, 0xb0a7, 0xb260, 0xc0c2, 0x4256, 0x3eb8, 0xbe54, 0xc0c6,
++    0x4062, 0x3818, 0xbee9, 0xc01b, 0xb976, 0x3d6a, 0x401f, 0x4436, 0x3621, 0xbcff, 0x4421, 0xbdd1, 0x3f5e, 0xbcdc, 0xc2ef, 0xbd5c,
++    0x3d7c, 0x3c3f, 0x3da6, 0x41f5, 0x4093, 0x3a0b, 0x3946, 0xc02a, 0x47bf, 0xbbb1, 0xb4e0, 0xafd6, 0x3e6c, 0xc355, 0x3c52, 0xbfa8,
++    0xc478, 0xb576, 0xb669, 0x30b7, 0x3ea6, 0x3bbf, 0xbfa2, 0xbf4e, 0x3de3, 0x3b9d, 0x4454, 0x3ca3, 0xbda6, 0x3f88, 0x40a0, 0xbd39,
++    0xbdbb, 0x407f, 0xb00c, 0x3d8c, 0xb5ad, 0xb452, 0x3b5d, 0xbb31, 0xbff8, 0xbfdd, 0x3fd0, 0xbbfd, 0x3bd3, 0x41f9, 0xb3ba, 0xbcf6,
++    0x3ede, 0xbf44, 0xbc39, 0x33b5, 0xc473, 0xc0bd, 0x3c3c, 0xbc15, 0x3e30, 0x3c0b, 0x3d73, 0x4320, 0x3167, 0xc004, 0xbf35, 0xbf05,
++    0x3fe9, 0xbfd4, 0x40bb, 0x43ea, 0xb807, 0x3b77, 0xbe0b, 0x3da3, 0x3aaf, 0xb3b8, 0xc1b8, 0xca4b, 0xb899, 0xc412, 0xb678, 0xbc35,
++    0x3d5f, 0x3afc, 0x3d20, 0x2aba, 0xbf5e, 0xb339, 0xc45e, 0xc0a0, 0xc215, 0x31dd, 0xa9b8, 0x4049, 0xb11a, 0x3c7a, 0x36b5, 0x3c43,
++    0xc232, 0xb538, 0xb054, 0xbb3a, 0x3b49, 0xbee2, 0x3e58, 0x3cea, 0xad5c, 0x3bf8, 0x42c3, 0xbb67, 0x3cd7, 0x3c1b, 0x3c5c, 0xbdf2,
++    0xc121, 0xbec2, 0x3a62, 0x3ea1, 0x381f, 0xbf7f, 0xbcda, 0x41e6, 0xc310, 0xbd1b, 0x3bee, 0x4042, 0x3c9d, 0xb717, 0x3a96, 0x3dac,
++    0x39f8, 0xb315, 0x347e, 0xc0ed, 0xbd15, 0xb926, 0xc052, 0xbcb1, 0x44d5, 0x4235, 0x3ef9, 0x42fc, 0x3836, 0x316a, 0xba8d, 0xc0e5,
++    0xbdb7, 0x3fb4, 0xbe32, 0xc438, 0xbe19, 0xb820, 0x3e89, 0xb0c2, 0xc0f5, 0x3ef6, 0x3f46, 0xa95e, 0xb718, 0xc132, 0x3129, 0x3fc6,
++    0xbac0, 0xbb06, 0x385d, 0x3454, 0xc2a9, 0x3f61, 0x3dbf, 0x2bd5, 0xbdc3, 0xb889, 0xc15a, 0x29ca, 0x3951, 0x3d5d, 0xc02e, 0xbccb,
++    0x34a5, 0xacfc, 0xa8f3, 0x3d44, 0x3670, 0x30f5, 0x4008, 0x4203, 0x3efb, 0xbfa9, 0xc0fe, 0x38db, 0xbd3a, 0xb8bd, 0xbfda, 0xbedf,
++    0x35b8, 0x40c5, 0x3bf8, 0xc068, 0xbbfe, 0x39ec, 0xb9f6, 0x3852, 0xc012, 0x2d2b, 0xb88a, 0xb475, 0xbd10, 0x3d0c, 0x397f, 0xb8b1,
++    0x4138, 0x4046, 0x4183, 0xbc17, 0xbaef, 0x38af, 0xb37f, 0xb881, 0x3928, 0x3f26, 0xbbbe, 0x2f66, 0x3c74, 0xc37d, 0x3f81, 0x42b8,
++    0xbc38, 0xc13f, 0xc1bc, 0x3d39, 0x412a, 0x3def, 0x3da9, 0x2c15, 0x402b, 0x34c6, 0x364a, 0xb1b4, 0xa6de, 0xb78a, 0xc1f4, 0xb6a9,
++    0x36fb, 0x405f, 0x3a83, 0xc0d0, 0xc008, 0x34e8, 0x37e5, 0x2448, 0xc002, 0xb837, 0xc170, 0xbc8d, 0x32eb, 0xb924, 0xc36b, 0xb9b2,
++    0xbf4a, 0x3d63, 0x3972, 0x3b56, 0x3437, 0xbcd5, 0xb622, 0x409b, 0xb3ae, 0x3997, 0x3f68, 0x3fa9, 0xbb78, 0xb85d, 0x3a90, 0x3ccc,
++    0x3c79, 0x4016, 0x37e0, 0xbebc, 0xc0bd, 0x3c03, 0x3d15, 0x3e90, 0x4044, 0x4327, 0x3ce9, 0xb990, 0xbe0c, 0xbc2b, 0xbe28, 0x4059,
++    0xbc6e, 0x403a, 0x3d40, 0xbc8f, 0x3481, 0x3e09, 0xbc67, 0x40a7, 0xc1e7, 0xb728, 0xbd69, 0xb9b9, 0x3b27, 0x35c4, 0xbcbe, 0x3cd1,
++    0xba00, 0x3fdf, 0xbb8e, 0xb9c8, 0xb8ec, 0x342e, 0xbccc, 0xc095, 0x416b, 0x4090, 0x3d28, 0xc097, 0xb0a1, 0xbfc9, 0x3dac, 0x3ad4,
++    0xb8b4, 0x3c6e, 0x367f, 0x42ce, 0xc006, 0xbf2a, 0x3d4b, 0x3a2b, 0xb89f, 0x35f4, 0x3e12, 0xba68, 0xbc82, 0x23f1, 0xb22a, 0x3cad,
++    0x354b, 0x3c0d, 0x3c48, 0xc23e, 0xba96, 0xbf2e, 0xaf82, 0x41ba, 0xb677, 0xb5e9, 0x3794, 0xac24, 0x9c5e, 0xb918, 0xc139, 0xc037,
++    0x411a, 0xbcf5, 0x3d95, 0x3668, 0x3dab, 0xa8f3, 0x3bda, 0xb484, 0x3f09, 0x3d4a, 0x38b9, 0x3d0f, 0x3a96, 0xc14f, 0x4172, 0x3f1d,
++    0x3da0, 0xae1f, 0xb032, 0x3e38, 0xbf53, 0x3c2a, 0x3ded, 0x3aa5, 0xbb93, 0xbc59, 0xc027, 0x4160, 0xb9f5, 0x380a, 0xb81b, 0xb915,
++    0x3c68, 0xbc98, 0x3e43, 0xb8f1, 0xc2cb, 0x3ace, 0xbd66, 0x3602, 0xbf31, 0xc001, 0xbf13, 0x3c0e, 0xc38f, 0xaae0, 0x4308, 0xb2e1,
++    0xb663, 0xb1b2, 0x3d46, 0x3e6a, 0xb229, 0xb642, 0xbc1a, 0xbb9b, 0x3e07, 0xbfd6, 0xc1ef, 0xc0d2, 0x396d, 0xb4a9, 0xb14a, 0x4018,
++    0x1cff, 0xb603, 0x3de9, 0x4253, 0xbe9d, 0xc410, 0x3fdd, 0x417c, 0xc5c8, 0xbe52, 0xbfe1, 0xc079, 0x2165, 0x32f6, 0xbd6a, 0x392e,
++    0x3c98, 0xb913, 0x2a05, 0xb66e, 0xaf7a, 0xb36e, 0x40b2, 0xb627, 0xb929, 0x378e, 0x404b, 0xac58, 0x3d01, 0xc045, 0x3d89, 0x3c0d,
++    0xb770, 0xbb1d, 0xae77, 0xb112, 0xbd88, 0x3f0f, 0xc02c, 0xb285, 0x4453, 0x38e7, 0x3dc3, 0x380e, 0xb136, 0xbb67, 0xb973, 0xbcbb,
++    0xbd10, 0xba41, 0xb9c6, 0x30d8, 0x3c09, 0x320d, 0xbbba, 0xbe16, 0xbb95, 0xbd79, 0xb928, 0xbf35, 0x35dc, 0xba5d, 0xbca4, 0xbc7a,
++    };
++
++    inline void dump(const std::string& name, const void* data, size_t bytes) {
++        const char* dir = env("NM_SNAPREF_DUMP");
++        if (dir == nullptr) {
++            return;
++        }
++        if (FILE* f = fopen((std::string(dir) + "/" + name).c_str(), "wb")) {
++            fwrite(data, 1, bytes, f);
++            fclose(f);
++        }
++    }
++    inline void dump(const std::string& name, const ggml_tensor* tensor) {
++        if (env("NM_SNAPREF_DUMP") != nullptr) {
++            std::vector<uint8_t> data(ggml_nbytes(tensor));
++            ggml_backend_tensor_get(tensor, data.data(), 0, data.size());
++            dump(name, data.data(), data.size());
++        }
++    }
++}  // namespace AnimaSnapRef
++
++#endif  // __SD_MODEL_DIFFUSION_ANIMA_SNAPREF_HPP__
+diff --git a/src/model/diffusion/model.hpp b/src/model/diffusion/model.hpp
+index aea480c..19f6c62 100644
+--- a/src/model/diffusion/model.hpp
++++ b/src/model/diffusion/model.hpp
+@@ -86,6 +86,8 @@ struct Flux3DiffusionExtra {
+ struct AnimaDiffusionExtra {
+     const sd::Tensor<int32_t>* t5_ids   = nullptr;
+     const sd::Tensor<float>* t5_weights = nullptr;
++    // nightmare (dit/190): 0 no SnapRef, 1 this call reads the reference, 2 the negative: the target LoRA only, as trained
++    int snapref = 0;
+ };
+ 
+ struct QwenImage21DiffusionExtra {
+diff --git a/src/name_conversion.cpp b/src/name_conversion.cpp
+index f6ecbfa..23a8069 100644
+--- a/src/name_conversion.cpp
++++ b/src/name_conversion.cpp
+@@ -1411,6 +1411,23 @@ std::string convert_tensor_name(std::string name, SDVersion version) {
+         return convert_ip_adapter_name(std::move(name), version);
+     }
+ 
++    // nightmare (dit/190): SnapRef's adapter. Each stream keeps a name of its own, so a LoRA list never takes it for a LoRA.
++    const std::string snapref_prefix = "lora.anima_ref_kv.";
++    if (starts_with(name, snapref_prefix)) {
++        const std::string rest = name.substr(snapref_prefix.size());
++        if (rest == "mode_embed") {
++            return "lora.snapref_mode_embed";
++        }
++        for (const std::string stream : {"ref", "tgt"}) {
++            const size_t dot = rest.rfind('.');
++            if (starts_with(rest, stream + ".") && dot > stream.size()) {
++                return "lora.snapref_" + stream + ".model.diffusion_model.net." +
++                       rest.substr(stream.size() + 1, dot - stream.size() - 1) + ".weight." + rest.substr(dot + 1);
++            }
++        }
++        return name;
++    }
++
+     bool is_lora                             = false;
+     bool is_lycoris_underline                = false;
+     bool is_underline                        = false;
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index b42e74f..0f90a19 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -1,3 +1,4 @@
++#include "model/diffusion/anima.hpp"
+ #include "diffusion_engine.h"
+ #include "pipeline/decode_check.hpp"
+ 
+@@ -1586,13 +1587,74 @@ bool StableDiffusionGGML::apply_loras_immediately(const std::vector<ModelManager
+     return model_manager->set_loras(loras, version);
+ }
+ 
+-bool StableDiffusionGGML::apply_loras_at_runtime(const std::vector<ModelManager::LoraSpec>& loras) {
++// nightmare (dit/190): the user's diffusion LoRAs plus one SnapRef stream make an adapter each, for the reader pass and the steps.
++bool StableDiffusionGGML::apply_snapref(const std::vector<ModelManager::LoraSpec>& specs,
++                                        const std::vector<ModelManager::LoraSpec>& user,
++                                        const std::vector<std::shared_ptr<LoraModel>>& user_models,
++                                        const std::set<std::string>& model_tensor_names,
++                                        std::vector<RuntimeLora>& next_models) {
++    auto anima = std::dynamic_pointer_cast<Anima::AnimaRunner>(diffusion_model);
++    if (anima == nullptr) {
++        return true;
++    }
++    if (specs.size() != 2) {
++        anima->set_snapref(nullptr, nullptr, {}, "");
++        return true;
++    }
++    bool success    = true;
++    std::string key = specs[0].path + "|" + std::to_string(specs[0].file_revision);
++    for (const auto& spec : user) {
++        key += "|" + spec.path + "*" + std::to_string(spec.multiplier);
++    }
++    std::shared_ptr<WeightAdapter> adapters[2];
++    std::vector<ggml_tensor*> ref_params;
++    for (int i = 0; i < 2; i++) {
++        auto models = load_runtime_loras_for_module({specs[i]}, model_tensor_names, SDBackendModule::DIFFUSION, nullptr, success, next_models);
++        if (!success || models.size() != 1) {
++            LOG_ERROR("snapref: %s holds no %s stream", specs[i].path.c_str(), specs[i].tensor_name_prefix_filter.c_str());
++            return false;
++        }
++        models[0]->rename_prefix(specs[i].tensor_name_prefix_filter, "lora.");
++        if (i == 0) {
++            ref_params = models[0]->registered_params;  // not its alphas: those are read while the graph is built
++        }
++        models.insert(models.begin(), user_models.begin(), user_models.end());
++        adapters[i] = std::make_shared<MultiLoraAdapter>(models);
++    }
++    const std::string row_name = "lora.snapref_mode_embed";
++    const int64_t width        = anima->config.hidden_size;
++    ggml_context* ctx          = ggml_init({size_t(1) << 20, nullptr, false});
++    ggml_tensor* rows          = ggml_new_tensor_2d(ctx, GGML_TYPE_F32, width, 4);
++    bool found                 = false;
++    auto callback              = [&](const TensorStorage& source, ggml_tensor** dst) {
++        const bool hit = source.name == row_name && source.nelements() == ggml_nelements(rows);
++        found          = found || hit;
++        *dst           = hit ? rows : nullptr;
++        return true;
++    };
++    success = model_manager->loader().load_file_tensors(specs[0].file_id, version, callback, {row_name}) && found;
++    if (success) {
++        sd::Tensor<float> row(std::vector<int64_t>{width});
++        memcpy(row.data(), (const float*)rows->data + AnimaSnapRef::mode_row() * width, width * sizeof(float));
++        anima->set_snapref(adapters[0], adapters[1], std::move(row), key, std::move(ref_params));
++    } else {
++        LOG_ERROR("snapref: %s holds no mode rows for this model", specs[0].path.c_str());
++    }
++    ggml_free(ctx);
++    return success;
++}
++
++bool StableDiffusionGGML::apply_loras_at_runtime(const std::vector<ModelManager::LoraSpec>& all_loras) {
++    std::vector<ModelManager::LoraSpec> loras, snapref_specs;
++    for (const auto& spec : all_loras) {
++        (starts_with(spec.tensor_name_prefix_filter, "lora.snapref_") ? snapref_specs : loras).push_back(spec);
++    }
+     if (model_manager != nullptr) {
+         if (!model_manager->set_loras({}, version))
+             return false;
+     }
+     clear_lora_adapters();
+-    if (loras.empty()) {
++    if (loras.empty() && snapref_specs.empty()) {
+         runtime_lora_models.clear();
+         return true;
+     }
+@@ -1644,6 +1706,7 @@ bool StableDiffusionGGML::apply_loras_at_runtime(const std::vector<ModelManager:
+                 high_noise_diffusion_model->set_weight_adapter(multi_lora_adapter);
+             }
+         }
++        success = apply_snapref(snapref_specs, loras, diffusion_lora_models, model_tensor_names, next_models) && success;
+     }
+ 
+     if (first_stage_model) {
+@@ -1695,6 +1758,17 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
+     for (auto& extension : generation_extensions) {
+         extension->collect_loras(all_loras);
+     }
++    // nightmare (dit/190): SnapRef's two streams, from one file
++    const bool with_snapref = sd_version_is_anima(version) && AnimaSnapRef::enabled();
++    for (const char* stream : {"lora.snapref_ref.", "lora.snapref_tgt."}) {
++        if (with_snapref) {
++            ModelManager::LoraSpec spec;
++            spec.path                      = AnimaSnapRef::path();
++            spec.tensor_name_prefix_filter = stream;
++            spec.required                  = true;
++            all_loras.push_back(std::move(spec));
++        }
++    }
+ 
+     int64_t t0 = ggml_time_ms();
+     // dit/095: a render with a LoRA, or the first one after one, ends its runners in full.
+@@ -1710,7 +1784,7 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
+                                   });
+                               }),
+                               runtime_lora_models.end());
+-    const bool success = apply_lora_immediately ? apply_loras_immediately(all_loras)
++    const bool success = apply_lora_immediately && !with_snapref ? apply_loras_immediately(all_loras)
+                                                 : apply_loras_at_runtime(all_loras);
+     if (!success) {
+         clear_lora_adapters();
+@@ -2332,6 +2406,7 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+                                 &controls);
+ 
+         static const std::vector<sd::Tensor<float>> empty_ref_latents;
++        const bool snapref              = sd_version_is_anima(version) && AnimaSnapRef::enabled() && !ref_latents.empty();  // nightmare (dit/190)
+         bool uncond_without_ref_latents = !img_uncond.empty() &&
+                                           !ref_latents.empty() &&
+                                           sd_version_supports_ref_latent_img_cfg(version);
+@@ -2369,7 +2444,8 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+                 diffusion_params.extra = QwenImage21DiffusionExtra{&condition.c_token_types};
+             } else if (sd_version_is_anima(version)) {
+                 diffusion_params.extra = AnimaDiffusionExtra{condition.c_t5_ids.empty() ? nullptr : &condition.c_t5_ids,
+-                                                             condition.c_t5_weights.empty() ? nullptr : &condition.c_t5_weights};
++                                                             condition.c_t5_weights.empty() ? nullptr : &condition.c_t5_weights,
++                                                             !snapref ? 0 : diffusion_params.ref_latents->empty() ? 2 : 1};
+             } else if (sd_version_is_wan(version)) {
+                 diffusion_params.extra = WanDiffusionExtra{vace_context.empty() ? nullptr : &vace_context,
+                                                            vace_strength};
+@@ -2466,7 +2542,7 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+             uncond_out = run_condition(uncond,
+                                        uncond.c_concat.empty() ? nullptr : &uncond.c_concat,
+                                        uncond_skip_layers,
+-                                       nullptr,
++                                       snapref ? &empty_ref_latents : nullptr,  // dit/190: only the positive reads it, as trained
+                                        true);
+             if (uncond_out.empty()) {
+                 return {};
+diff --git a/src/pipeline/diffusion_engine.h b/src/pipeline/diffusion_engine.h
+index 89fbda9..f1742c3 100644
+--- a/src/pipeline/diffusion_engine.h
++++ b/src/pipeline/diffusion_engine.h
+@@ -346,6 +346,11 @@ public:
+ 
+     bool apply_loras_immediately(const std::vector<ModelManager::LoraSpec>& loras);
+ 
++    bool apply_snapref(const std::vector<ModelManager::LoraSpec>& specs,
++                       const std::vector<ModelManager::LoraSpec>& user,
++                       const std::vector<std::shared_ptr<LoraModel>>& user_models,
++                       const std::set<std::string>& model_tensor_names,
++                       std::vector<RuntimeLora>& next_models);
+     bool apply_loras_at_runtime(const std::vector<ModelManager::LoraSpec>& loras);
+ 
+     void lora_stat();
+diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
+index 1303fe6..a36dc6e 100644
+--- a/src/pipeline/image.cpp
++++ b/src/pipeline/image.cpp
+@@ -1,3 +1,4 @@
++#include "model/diffusion/anima_snapref.hpp"
+ #include "generation.h"
+ 
+ #include <algorithm>
+@@ -282,7 +283,16 @@ namespace sd::pipeline {
+                 continue;
+             }
+             sd::Tensor<float> ref_latent;
+-            if (ref_image_params.resize_before_vae && !sd_version_is_pid(sd->version)) {
++            if (sd_version_is_anima(sd->version) && AnimaSnapRef::enabled()) {  // nightmare (dit/190)
++                const auto& in   = ref_images[i].shape();
++                const double s   = std::min(1.0, std::sqrt(AnimaSnapRef::max_pixels() / double(in[0] * in[1])));
++                const int64_t rw = std::max<int64_t>(16, int64_t(in[0] * s) / 16 * 16);
++                const int64_t rh = std::max<int64_t>(16, int64_t(in[1] * s) / 16 * 16);
++                const bool same  = rw == in[0] && rh == in[1];
++                ref_latent       = sd->encode_first_stage(same ? ref_images[i]
++                                                               : sd::ops::interpolate(ref_images[i], std::vector<int64_t>{rw, rh, in[2], in[3]},
++                                                                                      sd::ops::InterpolateMode::Lanczos, false, true));
++            } else if (ref_image_params.resize_before_vae && !sd_version_is_pid(sd->version)) {
+                 LOG_VERBOSE("auto resize ref images");
+                 double vae_width;
+                 double vae_height;
