@@ -173,7 +173,7 @@ fun ResultsScreen(
     /** ⭐ GitHub #33: what its Info can send to the open flow ([InfoTransfer]); null offers nothing. */
     transferFor: (Result) -> InfoTransfer? = { null },
     /** ⭐ Diagnose from its Info ([ResultInfoDialog]): null where it cannot be. */
-    diagnoseFor: (Result) -> (() -> Unit)? = { null },
+    diagnoseFor: (Result) -> DiagnoseOffer? = { null },
     /** ⭐ The report of the run that made it, kept with the result ([com.abrah.nightmare.canvas.ResultsStore.keepLog]). */
     logFor: (Result) -> String? = { null },
     /** ⭐ Upscale with an installed upscaler; the enlarged picture becomes a new item. */
@@ -849,7 +849,7 @@ fun ResultViewer(
     /** ⭐ GitHub #33: what its Info can send to the open flow ([InfoTransfer]). */
     transferFor: (Result) -> InfoTransfer? = { null },
     /** ⭐ Diagnose from its Info ([ResultInfoDialog]): null where it cannot be. */
-    diagnoseFor: (Result) -> (() -> Unit)? = { null },
+    diagnoseFor: (Result) -> DiagnoseOffer? = { null },
     /** ⭐ The report of the run that made it, kept with the result ([com.abrah.nightmare.canvas.ResultsStore.keepLog]). */
     logFor: (Result) -> String? = { null },
     onDelete: (Result) -> Unit,
@@ -1474,9 +1474,9 @@ fun ResultInfoDialog(
     transfer: InfoTransfer? = null,
     /**
      * ⭐ Diagnose this picture ([com.abrah.nightmare.HarnessViewModel.diagnosePicture]): a DiT picture whose model is
-     * installed. Null offers nothing. Asks first: it is many renders.
+     * installed. Null offers nothing. Asks how much first ([DiagnosePictureDialog]).
      */
-    onDiagnose: (() -> Unit)? = null,
+    onDiagnose: DiagnoseOffer? = null,
     /** ⭐ The run's own report, kept with the result: shown and shared as the run log's share does. Null offers nothing. */
     log: String? = null,
     onClose: () -> Unit,
@@ -1489,15 +1489,7 @@ fun ResultInfoDialog(
         return
     }
     if (askingDiagnose && onDiagnose != null) {
-        AlertDialog(
-            onDismissRequest = { askingDiagnose = false },
-            title = { Text(stringResource(R.string.diagnose)) },
-            text = { Text(stringResource(R.string.diagnose_picture_note, com.abrah.nightmare.BlankDiagnosis.LEGS.size)) },
-            dismissButton = { StudioOutlinedButton(onClick = { askingDiagnose = false }) { Text(stringResource(R.string.cancel)) } },
-            confirmButton = {
-                StudioButton(onClick = { askingDiagnose = false; onClose(); onDiagnose() }) { Text(stringResource(R.string.diagnose)) }
-            },
-        )
+        DiagnosePictureDialog(onDiagnose, onDismiss = { askingDiagnose = false }) { askingDiagnose = false; onClose(); onDiagnose.onStart(it) }
         return
     }
     val all = infoText(details)

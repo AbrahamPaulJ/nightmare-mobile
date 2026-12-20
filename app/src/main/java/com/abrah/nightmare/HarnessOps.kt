@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.abrah.nightmare.canvas.asParams
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 
@@ -861,7 +862,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * ⭐⭐ Diagnose ONE picture's [workflow] ([BlankDiagnosis.pictureLegs]): once per [legs] entry a fresh backend with
      * that leg's environment, the node cache dropped (an unchanged graph would come back from it, not the NPU), and the
      * [terminal] node's picture compared with the first leg's. [onLeg] before each leg; [onPicture] gets each picture's
-     * id, to keep. ⚠ The `finally` clears the environment and stops the backend, so the next Run launches as shipped.
+     * id, to keep; [onRow] everything so far after each leg, so a Cancel still has a report. ⚠ The `finally` clears the environment and stops the backend, so the next Run launches as shipped.
      */
     suspend fun diagnosePicture(
         workflow: com.abrah.nightmare.canvas.Workflow,
@@ -870,8 +871,11 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         types: Map<String, NodeType> = nodeTypes(),
         onLeg: (Int, Int, BlankDiagnosis.Leg) -> Unit = { _, _, _ -> },
         onPicture: (Int, BlankDiagnosis.Leg, String) -> Unit = { _, _, _ -> },
-    ): List<BlankDiagnosis.PictureRow> {
+        onRow: (BlankDiagnosis.PictureRun) -> Unit = {},
+    ): BlankDiagnosis.PictureRun {
         val rows = ArrayList<BlankDiagnosis.PictureRow>()
+        var times = emptyList<String>()
+        fun soFar() = BlankDiagnosis.PictureRun(rows.toList(), times)
         var control: IntArray? = null
         try {
             for ((i, leg) in legs.withIndex()) {
@@ -883,12 +887,21 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 val t0 = System.currentTimeMillis()
                 val run = if (ensureBackendFor(workflow.graph, types)) runWorkflow(workflow) else null
                 val ms = System.currentTimeMillis() - t0
+                // ⚠ A Cancel ends the render with an error first: that leg is not a result, and no next one may start.
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (i == 0) {
+                    val ops = BackendProcess.opTotals
+                    // The picture can be here before the log's last lines are read. ⚠ Bounded: a failed render has no decode.
+                    if (run?.error == null) kotlinx.coroutines.withTimeoutOrNull(1_000) { while (!ops.done) kotlinx.coroutines.delay(20) }
+                    times = ops.lines()
+                }
                 val img = run?.outputs?.get(terminal)?.previewImage()
                 val bmp = img?.let { images.get(it.id) }
                 if (img == null || bmp == null) {
                     val why = run?.error ?: BackendProcess.failureReason() ?: "the backend would not start"
                     say("  failed in ${ms / 1000} s: ${why.take(120)}", bad = true)
                     rows += BlankDiagnosis.PictureRow(i + 1, leg.what, ms, null, why)
+                    onRow(soFar())
                     continue
                 }
                 onPicture(i, leg, img.id)
@@ -897,33 +910,46 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 if (control == null) control = px
                 say("  ${ms / 1000} s" + (diff?.let { ", %.2f from shipped".format(java.util.Locale.ROOT, it) } ?: ""))
                 rows += BlankDiagnosis.PictureRow(i + 1, leg.what, ms, diff, null)
+                onRow(soFar())
             }
         } finally {
             BackendProcess.diagnosticEnv = emptyMap()
             // ⚠ NonCancellable: a Cancel lands here as a cancellation, which would skip a plain suspend call.
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { stopBackend() }
         }
-        return rows
+        return soFar()
     }
 
     /** ⭐ The `diagnose_picture` op: [diagnosePicture] on a kept result, pinned to its seed, pictures to a folder. */
     private suspend fun diagnosePictureOp(arg: String?) {
-        // ⭐ `new[,steps]`: a fresh Text to image flow on the selected model and size (`model_use`, `res_use`), seed 42 and
+        // ⭐ `new[,steps[,how]]`, how = speed, quick, full, or a number (Full, cancelled after that many legs as the dialog's Cancel does): a fresh Text to image flow on the selected model and size (`model_use`, `res_use`), seed 42 and
         // a neutral prompt, diagnosed with nothing kept: the leg loop on a picture small enough to test with.
         if (arg?.startsWith("new") == true) {
-            val steps = arg.substringAfter(',', "").toIntOrNull()
+            val steps = arg.split(',').getOrNull(1)?.trim()?.toIntOrNull()
+            val stopAt = arg.split(',').getOrNull(2)?.trim()?.toIntOrNull()
             val spec = SelectedModel.spec
             if (!spec.isDit) { say("diagnose_picture new: select a DiT model first", bad = true); return }
             val wf0 = com.abrah.nightmare.canvas.defaultWorkflow()
             val g = wf0.graph.withParams("generate", mapOf("seed" to "42") + (steps?.let { mapOf("steps" to it.toString()) } ?: emptyMap()))
                 .withParams("prompt", mapOf("prompt" to (if (spec.family == Family.ANIMA_DIT) "safe, " else "") + "a red fox in snow, daylight", "negative" to ""))
-            val legs = listOf(BlankDiagnosis.PICTURE_CONTROL) +
-                BlankDiagnosis.pictureLegs(spec.family != Family.IRIS, spec.noHmxOn(DeviceProbe.caps()))
+            val depth = BlankDiagnosis.Depth.entries.firstOrNull { it.name.equals(arg.split(',').getOrNull(2)?.trim(), ignoreCase = true) }
+            val legs = BlankDiagnosis.pictureRun(depth ?: BlankDiagnosis.Depth.FULL, spec, DeviceProbe.caps(), HexFallback.noFusion(ctx))
             val dir = java.io.File(ctx.filesDir, "diagnose_picture").apply { deleteRecursively(); mkdirs() }
-            val rows = diagnosePicture(wf0.copy(graph = g), "output", legs) { i, _, id ->
-                images.get(id)?.let { b -> java.io.File(dir, "%02d.png".format(i + 1)).outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+            var soFar = BlankDiagnosis.PictureRun(emptyList(), emptyList())
+            try {
+                diagnosePicture(
+                    wf0.copy(graph = g), "output", legs,
+                    onLeg = { i, _, _ -> if (i == stopAt) throw kotlinx.coroutines.CancellationException("stopped after $i legs") },
+                    onPicture = { i, _, id ->
+                        images.get(id)?.let { b -> java.io.File(dir, "%02d.png".format(i + 1)).outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+                    },
+                    onRow = { soFar = it },
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // ⚠ Only our own stop: the op's real cancellation goes on.
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
             }
-            say(BlankDiagnosis.pictureReport(spec.label, "new flow, ${SelectedModel.res.width}x${SelectedModel.res.height}, seed 42", rows, legs.size))
+            soFar.report(spec.label, "new flow, ${SelectedModel.res.width}x${SelectedModel.res.height}, seed 42", legs.size).lines().forEach { say(it) }
             say("pictures in ${dir.absolutePath}")
             return
         }
@@ -942,13 +968,12 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val terminal = terminalImageNodes(graph, types).singleOrNull()
         val spec = graph.nodes.firstNotNullOfOrNull { n -> n.params["model"]?.takeIf { isSampler(n.type) }?.let { ModelCatalog.byId(it) } }
         if (terminal == null || spec?.isDit != true) { say("diagnose_picture: ${r.id} is not one DiT picture", bad = true); return }
-        val legs = listOf(BlankDiagnosis.PICTURE_CONTROL) +
-            BlankDiagnosis.pictureLegs(spec.family != Family.IRIS, spec.noHmxOn(DeviceProbe.caps()))
+        val legs = BlankDiagnosis.pictureRun(BlankDiagnosis.Depth.FULL, spec, DeviceProbe.caps(), HexFallback.noFusion(ctx))
         val dir = java.io.File(ctx.filesDir, "diagnose_picture").apply { deleteRecursively(); mkdirs() }
-        val rows = diagnosePicture(flow.copy(graph = graph), terminal, legs, types) { i, _, id ->
+        val done = diagnosePicture(flow.copy(graph = graph), terminal, legs, types, onPicture = { i, _, id ->
             images.get(id)?.let { b -> java.io.File(dir, "%02d.png".format(i + 1)).outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
-        }
-        say(BlankDiagnosis.pictureReport(spec.label, "result ${r.id}, seed ${seed ?: "as kept"}", rows, legs.size))
+        })
+        done.report(spec.label, "result ${r.id}, seed ${seed ?: "as kept"}", legs.size).lines().forEach { say(it) }
         say("pictures in ${dir.absolutePath}")
     }
 

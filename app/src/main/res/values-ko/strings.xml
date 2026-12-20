@@ -732,7 +732,16 @@
     <string name="diagnose_starting">시작 중…</string>
     <string name="diagnose_progress">%1$d / %2$d: %3$s</string>
     <string name="diagnose_keep_open">앱을 열어 두세요. 끝나면 보고서가 열립니다; 평소처럼 공유하세요.</string>
-    <string name="diagnose_picture_note">진단은 이 그림을 최대 %1$d번, 자기 설정과 시드로 다시 렌더하며 매번 한 부분을 NPU 밖으로 옮기고, 모든 그림을 결과에 한 그룹으로, 무엇을 옮겼는지 이름표를 붙여 보관합니다. 제대로 나온 것이 고칠 부분을 알려 줍니다. 이 그림에 걸린 시간의 약 %1$d배가 걸립니다.</string>
+    <string name="diagnose_picture_note">진단은 이 그림을 자기 설정과 시드로 다시 렌더하고, 모든 그림을 결과에 한 그룹으로 보관한 뒤, 보낼 수 있는 보고서를 엽니다.</string>
+    <string name="diagnose_speed">속도 검사</string>
+    <string name="diagnose_speed_detail">그대로 한 번 렌더하면서 작업의 각 부분에 걸린 시간을 잽니다. 너무 오래 걸린 그림에 씁니다.</string>
+    <string name="diagnose_quick">빠른 검사</string>
+    <string name="diagnose_quick_detail">매번 한 부분만 바꿔 몇 번 더 렌더합니다. 잘못 나온 그림에 씁니다.</string>
+    <string name="diagnose_full">전체 검사</string>
+    <string name="diagnose_full_detail">모든 부분을 하나씩 바꿔 봅니다. 일부 실행은 프로세서만 쓰므로 훨씬 오래 걸릴 수 있습니다.</string>
+    <string name="diagnose_runs">실행 횟수: %1$d</string>
+    <string name="diagnose_runs_about">실행 횟수: %1$d, 약 %2$s</string>
+    <string name="diagnose_runs_at_least">실행 횟수: %1$d, 최소 %2$s</string>
     <string name="upscale_no_upscaler">업스케일 실패. %1$s이라는 업스케일러가 없습니다</string>
     <string name="upscale_picture_gone">업스케일 실패. 그 그림 파일이 사라졌습니다</string>
     <string name="upscale_with">%1$s(으)로 업스케일 중…</string>

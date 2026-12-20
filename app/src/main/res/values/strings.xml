@@ -761,7 +761,16 @@
     <string name="diagnose_starting">Starting…</string>
     <string name="diagnose_progress">%1$d of %2$d: %3$s</string>
     <string name="diagnose_keep_open">Keep the app open. The report opens when it is done; share it as usual.</string>
-    <string name="diagnose_picture_note">Diagnose renders this picture again up to %1$d times, with its own settings and seed, each time with one part moved off the NPU, and keeps every picture in Results as one group, labelled by what was moved. The one that comes out right names the part to fix. It takes about %1$d times as long as this picture did.</string>
+    <string name="diagnose_picture_note">Diagnose renders this picture again with its own settings and seed, keeps every render in Results as one group, and opens a report to send.</string>
+    <string name="diagnose_speed">Speed check</string>
+    <string name="diagnose_speed_detail">Renders it once and times each part of the work. For a picture that took too long.</string>
+    <string name="diagnose_quick">Quick check</string>
+    <string name="diagnose_quick_detail">Renders it again with one part changed each time. For a picture that came out wrong.</string>
+    <string name="diagnose_full">Full check</string>
+    <string name="diagnose_full_detail">Changes every part, one at a time. It can take much longer: some runs use only the processor.</string>
+    <string name="diagnose_runs">Runs: %1$d</string>
+    <string name="diagnose_runs_about">Runs: %1$d, about %2$s</string>
+    <string name="diagnose_runs_at_least">Runs: %1$d, at least %2$s</string>
     <string name="upscale_no_upscaler">upscale failed. No upscaler named %1$s</string>
     <string name="upscale_picture_gone">upscale failed. That picture\'s file is gone</string>
     <string name="upscale_with">Upscaling with %1$s…</string>

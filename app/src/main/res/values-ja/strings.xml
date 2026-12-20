@@ -747,7 +747,16 @@
 <string name="diagnose_starting">開始中…</string>
 <string name="diagnose_progress">%2$d 件中 %1$d 件：%3$s</string>
 <string name="diagnose_keep_open">アプリを開いたままにしてください。完了するとレポートが開きます。いつものように共有してください。</string>
-<string name="diagnose_picture_note">診断ではこの画像を、その設定とシードで最大 %1$d 回再レンダリングし、その都度一部を NPU から外して、すべての画像を結果に1つのグループとして保存し、何を外したかを表示します。正しく出たものが、修正すべき部分を示します。この画像にかかった時間の約 %1$d 倍かかります。</string>
+<string name="diagnose_picture_note">診断ではこの画像を、その設定とシードで再レンダリングし、すべての画像を結果に1つのグループとして保存して、送信できるレポートを開きます。</string>
+<string name="diagnose_speed">速度チェック</string>
+<string name="diagnose_speed_detail">そのまま1回レンダリングし、処理の各部分の時間を測ります。時間がかかりすぎた画像向けです。</string>
+<string name="diagnose_quick">クイックチェック</string>
+<string name="diagnose_quick_detail">毎回一部だけを変えて、さらに数回レンダリングします。正しく出なかった画像向けです。</string>
+<string name="diagnose_full">フルチェック</string>
+<string name="diagnose_full_detail">すべての部分を1つずつ変えて調べます。プロセッサだけで動く回もあるため、はるかに長くかかることがあります。</string>
+<string name="diagnose_runs">実行回数：%1$d</string>
+<string name="diagnose_runs_about">実行回数：%1$d、約 %2$s</string>
+<string name="diagnose_runs_at_least">実行回数：%1$d、%2$s 以上</string>
 <string name="upscale_no_upscaler">アップスケールに失敗しました。%1$s という名前のアップスケーラがありません</string>
 <string name="upscale_picture_gone">アップスケールに失敗しました。その画像のファイルがありません</string>
 <string name="upscale_with">%1$s でアップスケール中…</string>

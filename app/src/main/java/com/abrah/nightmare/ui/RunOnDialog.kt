@@ -97,22 +97,33 @@ internal fun RunOnContent(
                 RunOn.CPU -> stringResource(R.string.run_on_cpu_detail)
             }
             val enabled = no == null
-            Row(
-                Modifier.fillMaxWidth()
-                    .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.RadioButton) { onPick(on) }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(selected = on == current, onClick = null, enabled = enabled)
-                Column(Modifier.padding(start = 8.dp)) {
-                    Text(
-                        runOnLabel(on) + if (on == RunOn.AUTO) " " + stringResource(R.string.run_on_recommended) else "",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(detail, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            RadioChoice(
+                selected = on == current,
+                label = runOnLabel(on) + if (on == RunOn.AUTO) " " + stringResource(R.string.run_on_recommended) else "",
+                detail = detail,
+                enabled = enabled,
+            ) { onPick(on) }
+        }
+    }
+}
+
+/** ⭐ One row of a dialog's choice: the radio, its name, and a line saying what it does. Run on's and Diagnose's. */
+@Composable
+internal fun RadioChoice(selected: Boolean, label: String, detail: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(detail, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

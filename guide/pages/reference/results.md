@@ -69,16 +69,23 @@ In **ⓘ What made this**, the rows you can reuse are tinted: the **picture**, i
 
 On a picture from a DiT model (FLUX.2, Z-Image, Qwen, Krea 2, Anima, Iris, MOSS, Ideogram),
 **ⓘ What made this** also offers **Diagnose**. Use it when a model makes broken pictures on your
-phone (blown colours, grain, stripes) that it does not make elsewhere.
+phone (blown colours, grain, stripes) that it does not make elsewhere, or when a picture took much
+longer than it should.
 
-1. Tap **Diagnose**, read the note and tap **Diagnose** again.
-2. The app renders the same picture again, with its own settings and seed, up to 17 times. Each
-   time one part of the work moves off the NPU. Keep the app open: it takes about 17 times as long
-   as the picture did.
-3. Every picture lands in Results as one group, each labelled with what was moved. A report opens
-   at the end that says which ones came out different from the first.
-4. Find the one that looks right, and send the report with its label to the developer. That names
-   the part of the NPU to fix on your chip.
+1. Tap **Diagnose** and choose how much to run. Each choice says how many renders it takes, and how
+   long at least:
+    - **Speed check**: one render, as it is, with each part of the work timed. For a picture that
+      took too long.
+    - **Quick check**: also a few renders with one part changed in each. For a picture that came out
+      wrong.
+    - **Full check**: every part, one per render. It can take much longer than the time shown,
+      because some renders use only the processor.
+2. Tap **Diagnose** again and keep the app open. The picture is rendered again with its own settings
+   and seed. **Cancel** stops there and still opens the report of what is done.
+3. Every picture lands in Results as one group, each labelled with what was changed. A report opens
+   at the end: the times of the first render, and which pictures came out different from it.
+4. If one looks right, send the report with its label to the developer: that names the part of the
+   NPU to fix on your chip. For a speed check, send the report.
 
 ## Selecting several
 

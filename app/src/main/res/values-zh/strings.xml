@@ -733,7 +733,16 @@
     <string name="diagnose_starting">正在开始…</string>
     <string name="diagnose_progress">第 %1$d / %2$d 项：%3$s</string>
     <string name="diagnose_keep_open">请保持应用打开。完成后会打开报告，照常分享即可。</string>
-    <string name="diagnose_picture_note">诊断会用这张图自己的设置和 seed 重新生成最多 %1$d 次，每次把一个部分移出 NPU，并把所有图片作为一组保存在结果里，标明移动了什么。结果正确的那一张就指出要修复的部分。耗时约为这张图的 %1$d 倍。</string>
+    <string name="diagnose_picture_note">诊断会用这张图自己的设置和 seed 重新生成，把所有图片作为一组保存在结果里，并打开一份可发送的报告。</string>
+    <string name="diagnose_speed">速度检查</string>
+    <string name="diagnose_speed_detail">按原样生成一次，并为每一部分计时。适合耗时过长的图片。</string>
+    <string name="diagnose_quick">快速检查</string>
+    <string name="diagnose_quick_detail">再生成几次，每次只改动一个部分。适合结果不正常的图片。</string>
+    <string name="diagnose_full">完整检查</string>
+    <string name="diagnose_full_detail">逐一改动每个部分。可能要久得多：有几次只用处理器运行。</string>
+    <string name="diagnose_runs">运行次数：%1$d</string>
+    <string name="diagnose_runs_about">运行次数：%1$d，约 %2$s</string>
+    <string name="diagnose_runs_at_least">运行次数：%1$d，至少 %2$s</string>
     <string name="upscale_no_upscaler">放大失败：没有名为 %1$s 的放大器</string>
     <string name="upscale_picture_gone">放大失败：该图片文件已不存在</string>
     <string name="upscale_with">正在用 %1$s 放大…</string>

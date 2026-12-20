@@ -266,8 +266,11 @@ object BlankDiagnosis {
         append("conclusion: ").append(conclusion(outcomes))
     }
 
-    /** ⭐ The control of a picture's Diagnose: its own flow, launched as shipped. */
-    val PICTURE_CONTROL = Leg("shipped", "as shipped", emptyMap())
+    /**
+     * ⭐ The control of a picture's Diagnose: its own flow, launched as shipped. ⭐ And timed op by op ([OpTotals]; the user's call,
+     * 2026-12-20: the button that is there, no new one), which changes no pixel.
+     */
+    val PICTURE_CONTROL = Leg("shipped", "as shipped", mapOf(OpTotals.PROFILE to "1"))
 
     /** ⚠ The legs that are the shipped launch itself on a chip that already runs with HMX off. */
     private val HMX_LEGS = setOf("no_hmx", "hvx_matmul")
@@ -284,6 +287,35 @@ object BlankDiagnosis {
         it.id != "baseline" && (hasVae || it.id !in DECODE_ONLY) && !(shippedNoHmx && it.id in HMX_LEGS)
     }
 
+    /** ⭐ How much of a picture's Diagnose to run: the choice its dialog offers, in its order (the user, 2026-12-20). */
+    enum class Depth { SPEED, QUICK, FULL }
+
+    /** ⭐ Where the shipped launch is INT8 by choice: does the fault go away in 16-bit? ⚠ Never on an INT8-only chip, whose 16-bit is wrong. */
+    val BITS16 = Leg("bits16", "16-bit instead of INT8", mapOf(BackendProcess.W8A8_KEY to "0"))
+
+    /** ⭐ The cheap, telling legs. ⚠ Not `dit_cpu`, `no_hmx` or `hvx_matmul`: at 1024x1024 each takes many minutes. */
+    private val QUICK_LEGS = setOf("te_cpu", "vae_cpu", "no_fusion")
+
+    /**
+     * ⭐ Pure: every render of a picture's Diagnose at [depth], the control first. [int8]: the shipped launch is INT8 by choice ([BITS16]).
+     * [unfused]: it runs without op fusions already (every chip below v79), so Quick leaves that leg out; Full keeps its known list.
+     */
+    fun pictureRun(depth: Depth, hasVae: Boolean, shippedNoHmx: Boolean, int8: Boolean, unfused: Boolean): List<Leg> {
+        val all = listOfNotNull(BITS16.takeIf { int8 }) + pictureLegs(hasVae, shippedNoHmx)
+        return listOf(PICTURE_CONTROL) + when (depth) {
+            Depth.SPEED -> emptyList()
+            Depth.QUICK -> all.filter { it.id == BITS16.id || (it.id in QUICK_LEGS && !(unfused && it.id == "no_fusion")) }
+            Depth.FULL -> all
+        }
+    }
+
+    /** [pictureRun] for [spec] on this phone, as it would launch now. */
+    fun pictureRun(depth: Depth, spec: ModelSpec, caps: DeviceProbe.Caps, noFusion: Boolean): List<Leg> = pictureRun(
+        depth, hasVae = spec.family != Family.IRIS, shippedNoHmx = spec.noHmxOn(caps),
+        int8 = DitRoute.int8(spec, caps) && !spec.i8HmxOn(caps),
+        unfused = noFusion || (caps.known && caps.arch < ModelCatalog.DIT_MIN_ARCH),
+    )
+
     /** ⭐ Pure: the mean absolute difference per channel (0-255) of two same-size pictures, or null when they differ in size. */
     fun meanDiff(a: IntArray, b: IntArray): Double? {
         if (a.size != b.size || a.isEmpty()) return null
@@ -298,6 +330,12 @@ object BlankDiagnosis {
 
     /** One leg of a picture's Diagnose: [diff] from the control (null for the control), or the [error] it failed with. */
     data class PictureRow(val n: Int, val what: String, val ms: Long, val diff: Double?, val error: String?)
+
+    /** ⭐ A picture's Diagnose so far: a row a leg, and the first leg's [times] ([OpTotals.lines]). */
+    data class PictureRun(val rows: List<PictureRow>, val times: List<String>) {
+        fun report(model: String, setup: String, total: Int): String =
+            (listOf(pictureReport(model, setup, rows, total)) + times).joinToString("\n")
+    }
 
     /**
      * ⭐ Pure: the section a picture's Diagnose report carries. A leg the same as the shipped picture byte for byte did
@@ -320,6 +358,8 @@ object BlankDiagnosis {
             // ("...100%...") threw UnknownFormatConversionException and lost the whole report.
             appendLine("  ${r.n.toString().padStart(2)}. ${r.what}: " + "%.0f s".format(java.util.Locale.ROOT, r.ms / 1000.0) + ", $what")
         }
+        // ⚠ One render compares nothing (a Speed check, a Cancel after the first).
+        if (rows.size < 2) { append("one render: nothing to compare"); return@buildString }
         val moved = rows.filter { it.error == null && it.diff != null && it.diff != 0.0 }.sortedByDescending { kotlin.math.abs(it.diff!!) }
         val same = rows.filter { it.error == null && it.diff == 0.0 }.map { it.what }
         appendLine("not involved (the shipped picture exactly): " + same.ifEmpty { listOf("none") }.joinToString("; "))

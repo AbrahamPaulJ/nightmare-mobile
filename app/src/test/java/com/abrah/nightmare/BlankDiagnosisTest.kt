@@ -175,6 +175,32 @@ class BlankDiagnosisTest {
         assertTrue("no_hmx" !in iris && "hvx_matmul" !in iris)
     }
 
+    /** ⭐ What each choice of a picture's Diagnose runs (the user, 2026-12-20). */
+    @Test
+    fun eachDepthRunsWhatItSays() {
+        fun ids(d: BlankDiagnosis.Depth, int8: Boolean = true, unfused: Boolean = false, vae: Boolean = true) =
+            BlankDiagnosis.pictureRun(d, vae, shippedNoHmx = false, int8 = int8, unfused = unfused).map { it.id }
+        assertEquals(listOf("shipped"), ids(BlankDiagnosis.Depth.SPEED))
+        assertEquals(listOf("shipped", "bits16", "te_cpu", "vae_cpu", "no_fusion"), ids(BlankDiagnosis.Depth.QUICK))
+        // ⚠ Not INT8 by choice: no 16-bit leg. Below v79 the shipped launch has no fusions to turn off. Iris has no decode.
+        assertEquals(listOf("shipped", "te_cpu", "vae_cpu"), ids(BlankDiagnosis.Depth.QUICK, int8 = false, unfused = true))
+        assertEquals(listOf("shipped", "te_cpu", "no_fusion"), ids(BlankDiagnosis.Depth.QUICK, int8 = false, vae = false))
+        val full = ids(BlankDiagnosis.Depth.FULL, int8 = false)
+        assertEquals(listOf("shipped") + BlankDiagnosis.pictureLegs(hasVae = true, shippedNoHmx = false).map { it.id }, full)
+        assertEquals(full.size + 1, ids(BlankDiagnosis.Depth.FULL).size)
+        // ⭐ The first render is the shipped launch, timed; no other leg is.
+        assertEquals("1", BlankDiagnosis.PICTURE_CONTROL.env[OpTotals.PROFILE])
+        assertTrue(BlankDiagnosis.pictureRun(BlankDiagnosis.Depth.FULL, true, false, true, false).drop(1).none { OpTotals.PROFILE in it.env })
+    }
+
+    @Test
+    fun aRunOfOneCarriesItsTimesAndComparesNothing() {
+        val run = BlankDiagnosis.PictureRun(listOf(BlankDiagnosis.PictureRow(1, "as shipped", 41_000, null, null)), listOf("NPU time by op", "  DiT: 1 s"))
+        val report = run.report("MOSS-Image", "size 1024x1024", 5)
+        assertTrue(report, report.startsWith("picture diagnosis (1 of 5 legs): MOSS-Image, size 1024x1024"))
+        assertTrue(report, report.endsWith("one render: nothing to compare\nNPU time by op\n  DiT: 1 s"))
+    }
+
     @Test
     fun aPicturesReportNamesTheLegsThatChangedIt() {
         assertEquals(0.0, BlankDiagnosis.meanDiff(intArrayOf(0x102030, 0x405060), intArrayOf(0x102030, 0x405060))!!, 0.0)

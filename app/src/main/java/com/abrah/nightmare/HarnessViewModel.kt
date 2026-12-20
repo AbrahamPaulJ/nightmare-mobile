@@ -11260,6 +11260,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ The newest Diagnose section, carried by every report after it (a tester may share a later error). */
     private var lastDiagnosis: String? = null
 
+    /** ⭐ The running Diagnose has a leg in [lastDiagnosis]: Cancel then opens the report of what is done ([cancelDiagnose]). */
+    private var diagnosisHasRows = false
+
     /**
      * ⭐⭐ Diagnose, from a blank picture's report (the user's call, 2026-10-17): the model the failing render
      * ran, re-rendered once per [BlankDiagnosis.LEGS] entry ([HarnessOps.diagnoseBlank]), then the report with
@@ -11273,6 +11276,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             ?: return
         val total = BlankDiagnosis.LEGS.size
+        diagnosisHasRows = false
         diagnosis = Diagnosis(0, total, "")
         val refused = run("diagnose") {
             val done = ops.diagnoseBlank(model, onLeg = { i, n, leg -> diagnosis = Diagnosis(i + 1, n, leg.what) })
@@ -11297,8 +11301,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⭐ Diagnose from a kept picture's ⓘ ([diagnosePicture]), or null when [pictureDiagnoseModel] says it cannot be. */
-    fun diagnoseFor(r: com.abrah.nightmare.canvas.Result): (() -> Unit)? =
-        pictureDiagnoseModel(r)?.let { spec -> { diagnosePicture(r, spec) } }
+    fun diagnoseFor(r: com.abrah.nightmare.canvas.Result): com.abrah.nightmare.ui.DiagnoseOffer? =
+        pictureDiagnoseModel(r)?.let { spec ->
+            com.abrah.nightmare.ui.DiagnoseOffer(
+                BlankDiagnosis.Depth.entries.associateWith { diagnoseLegs(spec, it).size }, r.times[TOTAL_MS_KEY],
+            ) { diagnosePicture(r, spec, it) }
+        }
+
+    private fun diagnoseLegs(spec: ModelSpec, depth: BlankDiagnosis.Depth): List<BlankDiagnosis.Leg> =
+        BlankDiagnosis.pictureRun(depth, spec, DeviceProbe.caps(), HexFallback.noFusion(getApplication()))
 
     /**
      * ⭐⭐ Diagnose ONE picture: its own flow re-run once per [BlankDiagnosis.pictureLegs] leg, each a fresh backend with
@@ -11307,7 +11318,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * picture's own size and inputs, not at the blank check's 256². ⚠ The seed is pinned to the one the picture used,
      * and the node cache dropped per leg: an unchanged graph would otherwise come back from the cache, not the NPU.
      */
-    fun diagnosePicture(r: com.abrah.nightmare.canvas.Result, spec: ModelSpec) {
+    fun diagnosePicture(r: com.abrah.nightmare.canvas.Result, spec: ModelSpec, depth: BlankDiagnosis.Depth) {
         val flow = results.flow(r.id)?.workflow ?: return
         val seed = r.seed?.takeIf { it.isNotBlank() && it != "0" }
         val graph = flow.graph.nodes.filter { isSampler(it.type) && it.params["seed"].let { s -> s.isNullOrBlank() || s == "0" } }
@@ -11317,30 +11328,47 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             runError = text(R.string.batch_nothing_to_collect)
             return
         }
-        val legs = listOf(BlankDiagnosis.PICTURE_CONTROL) +
-            BlankDiagnosis.pictureLegs(spec.family != Family.IRIS, spec.noHmxOn(DeviceProbe.caps()))
+        val legs = diagnoseLegs(spec, depth)
         val setup = results.details(r.id).filter { it.first in setOf("size", "steps", "cfg", "scheduler") }
             .joinToString(", ") { "${it.first} ${it.second}" } + (seed?.let { ", seed $it" } ?: "")
+        diagnosisHasRows = false
         diagnosis = Diagnosis(0, legs.size, "")
         val refused = run("diagnose picture") {
             val batchId = "d" + System.currentTimeMillis()
             val kept = flow.copy(graph = graph)
-            val rows = ops.diagnosePicture(
+            val done = ops.diagnosePicture(
                 kept, terminal, legs, types,
                 onLeg = { i, n, leg -> diagnosis = Diagnosis(i + 1, n, leg.what) },
                 // ⭐ Kept as each leg lands, one group labelled by leg, so a Cancel keeps what was rendered.
                 onPicture = { i, leg, id -> keepResult(id, flow = kept, batchId = batchId, batchLabel = "${i + 1}. ${leg.what}", from = terminal) },
+                onRow = { keepDiagnosis(it, spec.label, setup, legs.size) },
             )
             refreshResults()
-            lastDiagnosis = BlankDiagnosis.pictureReport(spec.label, setup, rows, legs.size)
+            keepDiagnosis(done, spec.label, setup, legs.size)
             diagnosis = Diagnosis(legs.size, legs.size, "", report = errorReport(null))
         }
         if (refused != null) diagnosis = null
     }
 
+    /** A Diagnose shown as running, with nothing rendered: [cancelDiagnose] without a backend. */
+    @androidx.annotation.VisibleForTesting
+    internal fun diagnosisForTest(step: Int, total: Int) {
+        diagnosisHasRows = false
+        diagnosis = Diagnosis(step, total, "")
+    }
+
+    internal fun keepDiagnosis(done: BlankDiagnosis.PictureRun, model: String, setup: String, total: Int) {
+        lastDiagnosis = done.report(model, setup, total)
+        diagnosisHasRows = done.rows.isNotEmpty()
+    }
+
+    /**
+     * ⭐ Cancel keeps what is done: with one leg in, the report opens as it does at the end. ⚠ Why: the first render alone has the
+     * NPU times ([OpTotals]), and the other sixteen legs are 10 to 25 minutes nobody needs for them.
+     */
     fun cancelDiagnose() {
         cancelRun()
-        diagnosis = null
+        diagnosis = diagnosis?.takeIf { diagnosisHasRows }?.copy(what = "", report = errorReport(null))
     }
 
     fun closeDiagnosis() {

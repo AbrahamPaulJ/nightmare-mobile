@@ -1744,8 +1744,16 @@ object BackendProcess {
     /** ⚠ Moved to [DitMemoryPlan.cappedDitBudget]; a launch key applies it through [DitMemoryPlan.keyBudget]. */
     internal fun cappedDitBudget(budget: String?, cap: String?): String? = DitMemoryPlan.cappedDitBudget(budget, cap)
 
+    /** ⭐ The newest launch's per-op NPU times, when it runs with [OpTotals.PROFILE] (Diagnose's first render). */
+    @Volatile
+    internal var opTotals = OpTotals()
+        private set
+
     private fun say(line: String) {
         Log.i(TAG, line)
+        if (line.startsWith(EXEC_PREFIX)) opTotals = OpTotals()
+        // ⚠ Before [output]: a step prints more of these than it holds, and they would push everything else out of a report.
+        if (opTotals.take(line)) return
         engineNpuLine(line)?.let { kv ->
             engineNpu = engineNpu + kv
             val ctx = appContext

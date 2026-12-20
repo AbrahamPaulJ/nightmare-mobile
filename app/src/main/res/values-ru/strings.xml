@@ -748,7 +748,16 @@
     <string name="diagnose_starting">Запуск…</string>
     <string name="diagnose_progress">%1$d из %2$d: %3$s</string>
     <string name="diagnose_keep_open">Не закрывайте приложение. Отчёт откроется по окончании; отправьте его как обычно.</string>
-    <string name="diagnose_picture_note">Диагностика заново рисует эту картинку до %1$d раз с её же настройками и seed, каждый раз перенося одну часть с NPU, и сохраняет все картинки в Результатах одной группой с подписью, что было перенесено. Та, что получится правильной, укажет, что исправлять. Это занимает примерно в %1$d раз больше времени, чем сама картинка.</string>
+    <string name="diagnose_picture_note">Диагностика заново рисует эту картинку с её же настройками и seed, сохраняет все варианты в Результатах одной группой и открывает отчёт для отправки.</string>
+    <string name="diagnose_speed">Проверка скорости</string>
+    <string name="diagnose_speed_detail">Один раз рисует её как есть и замеряет время каждой части работы. Если картинка рисовалась слишком долго.</string>
+    <string name="diagnose_quick">Быстрая проверка</string>
+    <string name="diagnose_quick_detail">Рисует её ещё несколько раз, каждый раз меняя одну часть. Если картинка получилась неправильной.</string>
+    <string name="diagnose_full">Полная проверка</string>
+    <string name="diagnose_full_detail">Меняет все части, по одной за раз. Может занять намного больше времени: часть запусков идёт только на процессоре.</string>
+    <string name="diagnose_runs">Запусков: %1$d</string>
+    <string name="diagnose_runs_about">Запусков: %1$d, примерно %2$s</string>
+    <string name="diagnose_runs_at_least">Запусков: %1$d, не меньше %2$s</string>
     <string name="upscale_no_upscaler">не удалось увеличить: нет апскейлера %1$s</string>
     <string name="upscale_picture_gone">не удалось увеличить: файл изображения исчез</string>
     <string name="upscale_with">Увеличиваю с помощью %1$s…</string>
