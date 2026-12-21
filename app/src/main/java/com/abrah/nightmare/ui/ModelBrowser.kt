@@ -166,8 +166,10 @@ fun sectionsOf(
     }
     return ModelSections(
         // ⚠ The one in use first; otherwise the catalogue's curated order.
-        installed = shown.filter { it.installed }.sortedByDescending { it.selected },
-        available = shown.filter { !it.installed && !it.unsupported() },
+        // ⭐ An import that lost a part stays here, where its owner looks for it: down among the downloads it read as gone
+        // (Telegram #9489, 2026-12-21).
+        installed = shown.filter { it.installed || it.spec.isCustom }.sortedByDescending { it.selected },
+        available = shown.filter { !it.installed && !it.spec.isCustom && !it.unsupported() },
         unsupported = shown.filter { it.unsupported() },
     )
 }
@@ -546,7 +548,8 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
     }
     val size = when {
         row.installed -> gb2(row.onDisk)
-        row.partial -> gb2(row.fetchBytes)
+        // ⚠ An import Repair cannot help has no size to download.
+        row.partial && (!spec.isCustom || row.repairable) -> gb2(row.fetchBytes)
         row.build != null -> gb2(row.build.bytes)
         else -> null
     }
@@ -615,6 +618,9 @@ private fun ModelAction(
             Spacer(Modifier.width(4.dp))
             Text(stringResource(R.string.use))
         }
+        row.spec.isCustom && row.repairable -> StudioOutlinedButton(onClick = { onInstall(row.spec) }, enabled = !busy) {
+            Text(stringResource(R.string.repair))
+        }
         row.spec.isCustom -> {}
         row.build == null -> {}
         row.queued -> QueuedButton { onInstall(row.spec) }
@@ -649,7 +655,7 @@ private fun ModelMenu(
     // ⚠ Never Local Dream's files — it keeps them, and deletes them itself. Shown greyed with why, as on the model
     // in use: with no ⋮ at all, one of them read as an import that cannot be deleted (GitHub #56).
     val canDelete = (row.installed || row.spec.isCustom || row.partial) && row.progress == null
-    val canRepair = row.partial && row.build != null && row.progress == null
+    val canRepair = row.partial && (row.build != null || row.repairable) && row.progress == null
     // ⭐ Our own imports only: a name lives in the model's `config.json`, and Local Dream's are its files.
     // ⚠ Not `spec.home != null`: only Local Dream's models carry one, so that test hid Rename on every import (Saved #7783).
     val canRename = row.spec.isCustom && row.installed && row.progress == null && !row.fromLocalDream

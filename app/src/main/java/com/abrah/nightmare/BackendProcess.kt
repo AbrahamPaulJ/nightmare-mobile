@@ -1293,7 +1293,7 @@ object BackendProcess {
                         // ⭐ FLUX.1 ([Family.FLUX1], `dit/092`): CLIP-L's path, this model's or its donor's, and both its text
                         // encoders on the CPU, which is how it was measured. ⚠ Before the diagnostic override, which beats it.
                         if (spec?.family == Family.FLUX1) {
-                            (listOf(look) + spec.donorDirs(model)).map { File(it, ModelCatalog.FLUX1_CLIP_L) }.firstOrNull { it.isFile }
+                            spec.partFile(model, ModelCatalog.FLUX1_CLIP_L)
                                 ?.let { put("NM_DIT_CLIP_L", it.absolutePath) }
                             put("NM_DIT_BACKEND", FLUX1_BACKEND)
                         }
@@ -1301,7 +1301,7 @@ object BackendProcess {
                         // ⭐ MiniMax H3 Image ([Family.H3IMAGE]): FastH3's text route, Qwen3-VL-4B through ClipProj (`dit/076`).
                         // The `krea2` launch has no ClipProj argument; the engine reads its path here.
                         if (spec?.family == Family.H3IMAGE) {
-                            (listOf(look) + spec.donorDirs(model)).map { File(it, ModelCatalog.H3_CLIPPROJ) }.firstOrNull { it.isFile }
+                            spec.partFile(model, ModelCatalog.H3_CLIPPROJ)
                                 ?.let { put("NM_H3_CLIPPROJ", it.absolutePath) }
                         }
                         // ⭐ Run on: CPU ([DitRoute], the person's pick): the whole DiT on the CPU, whatever the chip.
@@ -1368,11 +1368,10 @@ object BackendProcess {
                         if (belowV79) put("GGML_HEXAGON_OPFUSION", "0")
                         // ⭐ MOSS-Image's Qwen3.5 is not Qwen2's vocabulary: the engine reads its tokenizer.json from here
                         // (`dit/028`), and refuses to start without it.
-                        // ⭐ Its own tokenizer, else its donor's ([ModelSpec.partsFrom]: MOSS Base borrows SFT's, backend 040).
+                        // ⭐ Its own tokenizer, else whichever model holds it now ([ModelSpec.partFile]).
                         if (spec?.family == Family.MOSS) put(
                             "SD_QWEN35_TOKENIZER",
-                            (File(look, "tokenizer.json").takeIf { it.isFile } ?: spec.donorDir(model)?.let { File(it, "tokenizer.json") }
-                                ?: File(model, "tokenizer.json")).absolutePath,
+                            (spec.partFile(model, "tokenizer.json") ?: File(model, "tokenizer.json")).absolutePath,
                         )
                         // ⭐ Wan 2.2 A14B (engine `dit/044`): its high-noise expert and Lightning's two halves, one per
                         // expert, read by the engine from here so the `--type wan` launch stays the 5B's.

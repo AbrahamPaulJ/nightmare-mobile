@@ -259,6 +259,8 @@ object ModelInstaller {
         if (spec.fromLocalDream(context)) {
             throw IllegalStateException(context.getString(R.string.ld_delete_refused, spec.label))
         }
+        // ⭐ An import that reads this model's parts by its name gets references first: both hand-overs below follow those.
+        SharedFiles.referDonorParts(ModelCatalog.root(context), spec.dir(context))
         // ⭐ A file another installed model borrows goes to that model, not the bin (`docs/ALPHA.md` §2).
         spec.handOverLentFiles(spec.dir(context)).forEach { android.util.Log.i("ModelInstaller", "kept $it (deleting ${spec.id})") }
         // ⭐⭐ …and a file another model reads by reference ([SharedFiles], TG-023) moves to that model: Delete removes

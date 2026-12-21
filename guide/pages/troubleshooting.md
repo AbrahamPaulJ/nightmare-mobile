@@ -36,7 +36,8 @@ Same reason: the model family needs a newer chip. See the table on the
   **hf-mirror.com**. That covers the DiT engine too: if its download says it cannot reach
   github.com, choose the mirror and tap Download again.
 - An interrupted download resumes. A model left **incomplete** shows **Repair**, which
-  fetches only the missing file.
+  fetches only the missing file. An import does too when a text encoder, VAE or tokenizer it
+  shared with another model is gone.
 
 ## Run does nothing, or says there is no model
 

@@ -1886,6 +1886,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val rows =
             specs.map { spec ->
                 val here = spec.installed(ctx)
+                val repair = if (here || !spec.isCustom) null else CustomModels.repairBytes(ctx, spec)
                 com.abrah.nightmare.ui.ModelRow(
                     spec = spec,
                     // ⚠ Recomputed per refresh rather than cached: the answer
@@ -1903,7 +1904,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     // `isCustom` means, and it is one cheap `exists()` per file.
                     missing = if (here) emptyList() else spec.missing(ctx),
                     partial = !here && spec.partial(ctx),
-                    fetchBytes = if (here) 0L else spec.fetchBytes(ctx, spec.buildFor(caps)),
+                    repairable = repair != null,
+                    fetchBytes = if (here) 0L else repair ?: spec.fetchBytes(ctx, spec.buildFor(caps)),
                     needsRam = spec.ramNeeded(caps),
                     ramTight = here && CustomModels.ramTight(spec, ctx, caps.ramBytes),
                     fromLocalDream = here && spec.fromLocalDream(ctx),
@@ -2206,8 +2208,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         modelError = null
         // ⚠ The build the DEVICE can take, and null means it can take none --
         // refused up front rather than after 3.5 GB.
+        // ⭐ An incomplete import: only the parts it lost ([CustomModels.repair]), no build of ours.
         val build = spec.buildFor(DeviceProbe.caps())
-        if (build == null) {
+        if (build == null && !spec.isCustom) {
             modelError = if (!DeviceProbe.caps().qualcomm)
                 text(R.string.models_no_snapdragon, spec.label, DeviceProbe.caps().soc.ifEmpty { text(R.string.flow_this_chip) })
             else if (spec.noEngineFor(DeviceProbe.caps()))
@@ -2223,11 +2226,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             installing = null
             return
         }
-        installProgress = ModelInstaller.Progress("starting", 0, build.bytes)
+        installProgress = ModelInstaller.Progress("starting", 0, build?.bytes ?: 0L)
         refreshModels()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                ModelInstaller.install(
+                if (build == null) CustomModels.repair(ctx, spec, { p -> viewModelScope.launch { tickProgress(p) } }, { cancelInstall })
+                else ModelInstaller.install(
                     ctx, spec, build,
                     onProgress = { p ->
                         // ⚠ Hopped to the main thread: this fires from the
@@ -3127,7 +3131,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ What the fetch will actually cost — only the missing files of a
         // damaged DiT package ([ModelSpec.fetchBytes]).
         is MissingModel.Checkpoint ->
-            (m.offer.buildFor(DeviceProbe.caps()) ?: m.offer.best).let { m.offer.fetchBytes(getApplication(), it) }
+            CustomModels.repairBytes(getApplication(), m.offer)
+                ?: (m.offer.buildFor(DeviceProbe.caps()) ?: m.offer.best).let { m.offer.fetchBytes(getApplication(), it) }
         MissingModel.Segment -> com.abrah.nightmare.segment.Segmenter.BYTES
         MissingModel.Parse -> com.abrah.nightmare.segment.Parser.BYTES
         is MissingModel.Upscale -> m.spec.buildFor(DeviceProbe.caps())?.bytes ?: 0L
@@ -3246,7 +3251,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 runError = text(R.string.models_finish_move, spec?.label ?: id)
                 return false
             }
-            val offer = spec?.takeIf { !it.isCustom && it.buildFor(caps) != null }
+            // ⭐ An import that lost a part is offered its own repair, not another model ([CustomModels.repair]).
+            val offer = spec?.takeIf { if (it.isCustom) CustomModels.repairBytes(ctx, it) != null else it.buildFor(caps) != null }
                 ?: ModelCatalog.all.firstOrNull { it.family == t.family && !it.isCustom && it.buildFor(caps) != null }
                 ?: continue
             missingModel = MissingModel.Checkpoint(id, offer, substitute = offer.id != id)

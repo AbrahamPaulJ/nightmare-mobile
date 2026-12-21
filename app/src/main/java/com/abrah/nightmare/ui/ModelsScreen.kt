@@ -187,6 +187,8 @@ data class ModelRow(
     val missing: List<String> = emptyList(),
     /** ⭐ [ModelSpec.partial] — a built-in that says Repair, not Download. */
     val partial: Boolean = false,
+    /** ⭐ An incomplete import whose lost parts Repair can bring back ([com.abrah.nightmare.CustomModels.repairBytes]). */
+    val repairable: Boolean = false,
     /** ⭐ [ModelSpec.fetchBytes] — what the button will download. */
     val fetchBytes: Long = 0,
     /** ⭐ [ModelSpec.ramNeeded] — non-zero: the chip could, the RAM cannot. */

@@ -844,8 +844,19 @@ data class ModelSpec(
 
     /** ⭐ [ownLora] on disk: this model's own copy, else its donor's (a MOSS import's speed-up). Null when neither. */
     fun ownLoraFile(modelDir: File): File? = ownLora?.let { name ->
-        File(modelDir, name).takeIf { it.isFile } ?: donorDir(modelDir)?.let { File(it, name) }?.takeIf { it.isFile }
+        SharedFiles.resolve(modelDir, name) ?: donorDir(modelDir)?.let { File(it, name) }?.takeIf { it.isFile }
     }
+
+    /**
+     * ⭐ The file a launch hands the engine by PATH (MOSS's tokenizer, FLUX.1's CLIP-L, H3 Image's ClipProj): this model's
+     * own copy or reference, the declared donor's, or any catalogue model's that holds the same file now ([lenderOf]).
+     * ⚠⚠ [donorDir] alone is a folder NAME: with MOSS-Image SFT deleted its tokenizer had moved to the 4-step model, and
+     * every other MOSS still asked for `moss_image/tokenizer.json` and aborted (Telegram #9487, 1.6.430).
+     */
+    fun partFile(modelDir: File, name: String): File? =
+        SharedFiles.resolve(modelDir, name)
+            ?: donorDirs(modelDir).map { File(it, name) }.firstOrNull { it.isFile }
+            ?: active.firstOrNull { it.name == name }?.let { lenderOf(modelDir, it) }
 
     /**
      * ⭐ Whether [f] is served by the donor ([partsFrom]) rather than [modelDir].
@@ -945,7 +956,20 @@ data class ModelSpec(
                 // ⚠ Still lent by someone else once this folder goes: nothing to do.
                 val elsewhere = other.lenderOf(theirs, want)
                 if (elsewhere != null && elsewhere.parentFile != modelDir) continue
-                if (src.renameTo(File(theirs, want.name))) moved += "${f.name} to ${other.id}"
+                val dest = File(theirs, want.name)
+                if (!src.renameTo(dest)) break
+                moved += "${f.name} to ${other.id}"
+                // ⚠⚠ The imports that read it by reference follow it: they kept the old path, so deleting Qwen Image, whose
+                // tokenizer went to another built-in, made a Krea 2 import unusable (Telegram #9489, 2026-12-21).
+                SharedFiles.retarget(modelDir.parentFile!!, src, dest)
+                // ⚠ …and so does a built-in that read it from this folder and cannot find it in the new one by itself.
+                for (third in ModelCatalog.all + ModelCatalog.video) {
+                    if (third.id == id || third.id == other.id || third.isCustom) continue
+                    val d = File(modelDir.parentFile, third.id)
+                    val w = third.active.firstOrNull { it.name == f.name && it.url == f.url && it.bytes == f.bytes } ?: continue
+                    if (third.donorDirs(d).none { it == modelDir } || !d.isDirectory) continue
+                    if (File(d, w.name).length() != w.bytes && !third.borrows(d, w)) SharedFiles.writeRef(d, w.name, dest)
+                }
                 break
             }
         }

@@ -176,8 +176,11 @@ object CustomModels {
      * and what an SFT not yet updated still holds, so an import keeps working until its donor has the new one.
      */
     internal fun mossSpeedLora(dir: File): String? {
-        val donor = runCatching { File(dir, PARTS_FROM_FILE).readText().trim() }.getOrNull() ?: return null
-        return listOf(ModelCatalog.MOSS_SFT_LORA, ModelCatalog.MOSS_LORA).firstOrNull { File(File(dir.parentFile, donor), it).isFile }
+        // ⭐ Its own reference first: what a deleted donor left it ([SharedFiles.referDonorParts]).
+        val donor = runCatching { File(dir, PARTS_FROM_FILE).readText().trim() }.getOrNull()?.takeIf { isValidName(it) }
+        return listOf(ModelCatalog.MOSS_SFT_LORA, ModelCatalog.MOSS_LORA).firstOrNull {
+            SharedFiles.resolve(dir, it) != null || (donor != null && File(File(dir.parentFile, donor), it).isFile)
+        }
     }
 
     fun mossSpeedOn(dir: File): Boolean = mossSpeedAvailable(dir) && !File(dir, MOSS_NO_SPEED_MARK).isFile
@@ -319,7 +322,7 @@ object CustomModels {
                         Log.w(TAG, "skipping '${dir.name}': id collides with a built-in")
                         null
                     }
-                    else -> specFor(dir)
+                    else -> specFor(dir)?.also { relinkLost(context, it, dir) }
                 }
             }
             .sortedBy { it.label.lowercase() }
@@ -866,7 +869,8 @@ object CustomModels {
         val mark = markOf(variant.family)
 
         val dir = File(ModelCatalog.root(context), name)
-        // ⚠ A retry after a failure starts clean, exactly as [import] does.
+        // ⚠ A retry after a failure starts clean, exactly as [import] does. ⚠ What another model reads here goes to it first.
+        if (dir.isDirectory) SharedFiles.handOver(ModelCatalog.root(context), dir)
         dir.deleteRecursively()
         dir.mkdirs()
         try {
@@ -1160,8 +1164,13 @@ object CustomModels {
         onProgress: (ModelInstaller.Progress) -> Unit,
         isCancelled: () -> Boolean,
     ) {
-        val family = variant.family
-        val plan = ditPartsPlan(context, variant, modelDir)
+        runPartsPlan(ditPartsPlan(context, variant, modelDir), modelDir, onProgress, isCancelled)
+    }
+
+    private fun runPartsPlan(
+        plan: List<PartStep>, modelDir: File,
+        onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean,
+    ) {
         if (plan.isEmpty()) return
         // ⚠⚠ The DOWNLOAD only, not the copies. A copy needs the space too,
         // but `copyTo` reports ENOSPC perfectly well and the copy path behaved
@@ -1195,10 +1204,65 @@ object CustomModels {
             if (step.dest.length() != f.bytes) {
                 throw IOException("${f.name}: got ${step.dest.length()} bytes, expected ${f.bytes}")
             }
+            // ⚠ A reference that pointed at a file now gone: this is the file ([repair]).
+            SharedFiles.refFile(modelDir, f.name).delete()
             before += f.bytes
         }
-        Log.i(TAG, "dit parts ready for ${family.label}: " +
+        Log.i(TAG, "dit parts ready for ${modelDir.name}: " +
             "${plan.count { it.from != null }} shared, ${plan.count { it.from == null }} downloaded")
+    }
+
+    /** ⭐ Which import [dir] is, for its parts: [DitVariant.defaultFor] but for a Klein 9B; null for a family that is not a DiT. */
+    private fun variantOf(spec: ModelSpec, dir: File): DitVariant? = when {
+        !spec.isCustom || !spec.isDit || spec.home != null || spec.family == Family.WAN || spec.family == Family.IDEOGRAM ||
+            spec.family == Family.IRIS -> null
+        File(dir, KLEIN9B_MARK).isFile -> DitVariant.KLEIN_9B
+        else -> DitVariant.defaultFor(spec.family)
+    }
+
+    /**
+     * ⭐⭐ What brings back the parts an import lost (its encoder, VAE or tokenizer went with the model it borrowed them
+     * from), as [ditPartsPlan] would for a new import: a reference to an identical installed copy, else a download.
+     * Null when nothing here can: its own weights are gone, or it is not a DiT import.
+     */
+    fun repairPlan(context: Context, spec: ModelSpec): List<PartStep>? {
+        val dir = spec.ownDir(context)
+        val variant = variantOf(spec, dir) ?: return null
+        val missing = spec.missing(context).toSet()
+        if (missing.isEmpty()) return null
+        val plan = runCatching { ditPartsPlan(context, variant, dir) }.getOrNull().orEmpty().filter { it.file.name in missing }
+        return plan.takeIf { p -> p.map { it.file.name }.toSet() == missing }
+    }
+
+    /** ⭐ What Repair downloads for [spec], or null when this import cannot be repaired ([repairPlan]). */
+    fun repairBytes(context: Context, spec: ModelSpec): Long? =
+        repairPlan(context, spec)?.filter { it.from == null }?.sumOf { it.file.bytes }
+
+    /** ⭐ Repair, the button on an incomplete import. ⚠ Blocking. */
+    fun repair(
+        context: Context, spec: ModelSpec,
+        onProgress: (ModelInstaller.Progress) -> Unit = {}, isCancelled: () -> Boolean = { false },
+    ) {
+        val plan = repairPlan(context, spec) ?: throw IOException("${spec.label}: nothing to download for what is missing")
+        if (!DitEngine.isInstalled(context)) DitEngine.install(context, onProgress, isCancelled)
+        runPartsPlan(plan, spec.ownDir(context), onProgress, isCancelled)
+        scan(context)
+        val still = (ModelCatalog.byId(spec.id) ?: spec).missing(context)
+        if (still.isNotEmpty()) throw IOException("still missing: ${still.joinToString()}")
+    }
+
+    /**
+     * ⭐ An import whose part has gone finds an identical installed copy again, at no cost: the phones where a Delete before
+     * 1.6.441 moved the file to another model and left the import pointing at nothing. ⚠ References only, never a download.
+     */
+    private fun relinkLost(context: Context, spec: ModelSpec, dir: File) {
+        if (!spec.isDit) return
+        runCatching {
+            for (s in repairPlan(context, spec).orEmpty()) s.from?.let {
+                SharedFiles.writeRef(dir, s.file.name, it)
+                Log.i(TAG, "${spec.id}: ${s.file.name} found again in ${it.parentFile?.name}")
+            }
+        }.onFailure { Log.w(TAG, "${spec.id}: could not look for its parts", it) }
     }
 
     /** ⚠ The marker an import of [family] writes — see [importDit]. */
@@ -1785,6 +1849,7 @@ object CustomModels {
         // ⚠ A retry after a failure must start clean, or a stale file from the
         // previous attempt counts toward "complete" and the model reads as
         // installed while missing whatever failed.
+        if (dir.isDirectory) SharedFiles.handOver(ModelCatalog.root(context), dir)
         dir.deleteRecursively()
         dir.mkdirs()
 

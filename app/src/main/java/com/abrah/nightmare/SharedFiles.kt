@@ -32,10 +32,20 @@ object SharedFiles {
 
     /** ⭐ The kept copy [dir] reads [name] from, or null (no `.ref`, or its target is gone). */
     fun target(dir: File, name: String): File? {
-        val ref = refFile(dir, name)
+        return pointedAt(dir, refFile(dir, name))?.takeIf { it.isFile }
+    }
+
+    /**
+     * ⭐ Where [ref] points. ⚠ It holds an absolute path, so a models folder moved to the other place ([ModelStorage]) left every
+     * one of them pointing at the old folder: then the same model beside [dir] is the file it meant.
+     */
+    private fun pointedAt(dir: File, ref: File): File? {
         if (!ref.isFile) return null
         val path = runCatching { ref.readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
-        return File(path).takeIf { it.isFile }
+        val at = File(path)
+        if (at.isFile) return at
+        val beside = File(File(dir.parentFile, at.parentFile?.name ?: return at), at.name)
+        return if (beside.isFile) beside else at
     }
 
     /** ⭐ [name] as [dir]'s model reads it: its own file, else the referenced copy, else null. */
@@ -44,8 +54,7 @@ object SharedFiles {
     /** ⭐ Every part [dir] references, by name (target may be missing: a broken reference). */
     fun refs(dir: File): Map<String, File> =
         dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(REF) }.mapNotNull { f ->
-            val path = runCatching { f.readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-            f.name.removeSuffix(REF) to File(path)
+            f.name.removeSuffix(REF) to (pointedAt(dir, f) ?: return@mapNotNull null)
         }.toMap()
 
     /** ⭐ Writes [dir]/[name].ref → [kept], through a temp file so a killed write leaves no half reference. */
@@ -218,7 +227,7 @@ object SharedFiles {
     }
 
     /** ⚠ Every reference to [from] now points at [to]. */
-    private fun retarget(root: File, from: File, to: File) {
+    internal fun retarget(root: File, from: File, to: File) {
         for ((dir, name) in referrers(root, from)) {
             if (dir == to.parentFile && name == to.name) refFile(dir, name).delete() else writeRef(dir, name, to)
         }
@@ -234,25 +243,56 @@ object SharedFiles {
      * Returns what was kept and for whom (folder names).
      */
     fun handOver(root: File, dir: File): List<Kept> {
+        referDonorParts(root, dir)
         val kept = ArrayList<Kept>()
         for (f in dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(REF) }) {
-            val readers = referrers(root, f).filter { (d, _) -> d != dir }
+            // ⚠ A reader that has its own copy too needs no reference: it is no heir, and must not end the others' search.
+            val (own, readers) = referrers(root, f).filter { (d, _) -> d != dir }.partition { (d, n) -> File(d, n).isFile }
+            own.forEach { (d, n) -> refFile(d, n).delete() }
             if (readers.isEmpty()) continue
             val (heir, heirName) = readers.first()
             val dest = File(heir, heirName)
-            if (dest.exists()) continue
             val bytes = f.length()
-            refFile(heir, heirName).delete()
+            // ⚠⚠ The caller deletes [dir] next, so a file that cannot be moved is copied, and one that cannot be copied stops the
+            // Delete (this throws): the reference was restored here and the file deleted with its folder all the same.
             if (!f.renameTo(dest)) {
-                // ⚠ Restore the reference: the file stays where it was, and so the Delete must not remove it.
-                writeRef(heir, heirName, f)
-                kept += Kept(f.name, bytes, readers.map { it.first.name })
-                continue
+                val part = File(heir, "$heirName.part")
+                try {
+                    f.copyTo(part, overwrite = true)
+                    if (part.length() != bytes || !part.renameTo(dest)) throw java.io.IOException("could not keep ${f.name} for ${heir.name}")
+                } catch (t: Throwable) {
+                    part.delete()
+                    throw t
+                }
             }
+            refFile(heir, heirName).delete()
             for ((d, n) in readers.drop(1)) writeRef(d, n, dest)
             kept += Kept(f.name, bytes, readers.map { it.first.name })
         }
         return kept
+    }
+
+    /** ⭐ The imports under [root] that read [dir]'s parts by its name ([CustomModels.PARTS_FROM_FILE]). */
+    private fun importsFrom(root: File, dir: File): List<File> = root.listFiles().orEmpty().filter { d ->
+        d.isDirectory && d != dir &&
+            runCatching { File(d, CustomModels.PARTS_FROM_FILE).readText().trim() }.getOrNull() == dir.name
+    }.sortedBy { it.name }
+
+    /** ⭐ The files of [dir] the import [reader] reads there by name: every part it lacks, and MOSS's speed-up while it is on. */
+    private fun readByName(dir: File, reader: File): List<File> {
+        val speed = CustomModels.mossSpeedLora(reader).takeIf { CustomModels.mossSpeedOn(reader) }
+        return dir.listFiles().orEmpty().filter { f ->
+            f.isFile && (f.name in partNames || f.name == speed) && resolve(reader, f.name) == null
+        }
+    }
+
+    /**
+     * ⭐⭐ Before [dir] goes: an import that borrows it by name gets a reference to each file it reads there, so the hand-over
+     * that follows keeps them for it. ⚠ Without it only references were handed over, so deleting MOSS-Image SFT took the
+     * encoder, tokenizer and VAE from every MOSS import (Telegram #9487-9492, 2026-12-21).
+     */
+    fun referDonorParts(root: File, dir: File) {
+        for (d in importsFrom(root, dir)) for (f in readByName(dir, d)) writeRef(d, f.name, f)
     }
 
     /** ⭐ The run log's tail for a Delete that kept files: ", 2.3 GB kept, used by Klein X". Empty when none. */
@@ -263,11 +303,14 @@ object SharedFiles {
     }
 
     /** ⭐ What [handOver] would keep, without moving anything: for the Delete confirmation. */
-    fun wouldKeep(root: File, dir: File): List<Kept> =
-        dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(REF) }.mapNotNull { f ->
-            val readers = referrers(root, f).filter { (d, _) -> d != dir }
-            if (readers.isEmpty()) null else Kept(f.name, f.length(), readers.map { it.first.name })
+    fun wouldKeep(root: File, dir: File): List<Kept> {
+        val byName = importsFrom(root, dir).map { d -> d.name to readByName(dir, d).map { it.name }.toSet() }
+        return dir.listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(REF) }.mapNotNull { f ->
+            val readers = referrers(root, f).filter { (d, _) -> d != dir }.map { it.first.name } +
+                byName.filter { (_, names) -> f.name in names }.map { it.first }
+            if (readers.isEmpty()) null else Kept(f.name, f.length(), readers.distinct())
         }
+    }
 
     // ---- the launch -------------------------------------------------------------------------------------------
 
