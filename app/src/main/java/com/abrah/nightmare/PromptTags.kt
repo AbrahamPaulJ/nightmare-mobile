@@ -1,140 +1,105 @@
 package com.abrah.nightmare
 
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
- * ⭐⭐ The prompt toolbar's edits — the tag under the caret made heavier or lighter,
- * deleted, or followed by a new one (`docs/CANVAS.md`, the prompt box). Asked for
- * by a user, 2026-10-08: *"weight/tag editor like in LD"*.
+ * ⭐⭐ The prompt toolbar's edits: the tag under the caret made heavier or lighter, deleted, or followed by a new one
+ * (`docs/CANVAS.md`, the prompt box). Asked for by a user, 2026-10-08: *"weight/tag editor like in LD"*.
  *
- * ⚠ PORTED from local-dream's `TagAutocompleteRepository` (xororz, CC BY-NC 4.0 —
- * this project's own licence, inherited), so a prompt edited here behaves as it
- * does there: a tag is the comma-separated piece under the caret; a weight is
- * `(tag:1.2)` and steps by 0.1; A1111's `(tag)` = 1.1 and `[tag]` = 0.9 are read;
- * landing on 1.0 drops the wrapper. Pure, so the tests drive it.
+ * ⚠ Our own code since 2026-12-22, written from the behaviour `PromptTagsTest` pins. The prompt is read as its commas
+ * cut it: a list of [Slot]s, one of which holds the caret, and every edit is said in terms of that list.
  *
- * Each edit returns (new text, new caret), or null when there is no tag to act on.
+ * The weights are A1111's: `(tag:1.2)` says one outright, each plain `( )` adds 0.1 and each `[ ]` takes 0.1 away. A tag
+ * brought back to 1.0 loses its brackets. Pure, so the tests drive it. Each edit returns (new text, new caret), or null
+ * when there is nothing to act on.
  */
 object PromptTags {
 
-    private data class Segment(val start: Int, val end: Int, val content: String)
-
-    private fun segmentBetween(text: String, rawStart: Int, rawEnd: Int): Segment? {
-        var start = rawStart
-        while (start < rawEnd && text[start].isWhitespace()) start++
-        var end = rawEnd
-        while (end > start && text[end - 1].isWhitespace()) end--
-        if (start >= end) return null
-        return Segment(start, end, text.substring(start, end))
+    /** What lies between two commas: [left] is after the first, [right] is the second (or the end), [tag] the text without its blanks. */
+    private class Slot(text: String, val left: Int, val right: Int) {
+        val tag: String = text.substring(left, right).trim()
+        val from: Int = left + text.substring(left, right).let { it.length - it.trimStart().length }
+        val until: Int get() = from + tag.length
     }
 
-    private fun activeSegment(text: String, caret: Int): Segment? {
-        if (caret < 0 || caret > text.length) return null
-        val start = if (caret == 0) 0 else text.lastIndexOf(',', startIndex = caret - 1).let { if (it == -1) 0 else it + 1 }
-        val end = text.indexOf(',', startIndex = caret).let { if (it == -1) text.length else it }
-        return segmentBetween(text, start, end)
+    /** The prompt's slots and which one holds [caret]; null when the caret is not in the text. */
+    private fun cut(text: String, caret: Int): Pair<List<Slot>, Int>? {
+        if (caret !in 0..text.length) return null
+        val edges = listOf(-1) + text.indices.filter { text[it] == ',' } + text.length
+        val slots = edges.zipWithNext { before, after -> Slot(text, before + 1, after) }
+        return slots to slots.indexOfFirst { caret <= it.right }
     }
 
-    /**
-     * The tag under the caret, or — when the caret sits in an empty slot right
-     * after a ", " — the tag before it, so a weight lands on the tag just typed.
-     */
-    private fun resolveSegment(text: String, caret: Int): Segment? {
-        activeSegment(text, caret)?.let { return it }
-        if (caret <= 0 || caret > text.length) return null
-        val prevComma = text.lastIndexOf(',', startIndex = caret - 1)
-        if (prevComma < 0) return null
-        val start = text.lastIndexOf(',', startIndex = prevComma - 1).let { if (it == -1) 0 else it + 1 }
-        return segmentBetween(text, start, prevComma)
-    }
-
-    private val explicitWeight = Regex("""^\((.*):(-?\d+(?:\.\d+)?)\)$""")
-
-    /** `s` wholly inside ONE open/close pair, a `\(` escape not counting. */
-    private fun isBalancedWrap(s: String, open: Char, close: Char): Boolean {
-        if (s.length < 2 || s.first() != open || s.last() != close) return false
-        var depth = 0
-        var i = 0
-        while (i < s.length) {
-            val c = s[i]
-            when {
-                c == '\\' -> i++
-                c == open -> depth++
-                c == close -> {
-                    depth--
-                    if (depth == 0 && i != s.length - 1) return false
-                }
+    /** Where the bracket that opens [s] is closed; -1 when it never is. A bracket after a backslash is part of a name. */
+    private fun partner(s: String, open: Char, close: Char): Int {
+        var nested = 0
+        var escaped = false
+        s.forEachIndexed { i, c ->
+            if (escaped) { escaped = false; return@forEachIndexed }
+            when (c) {
+                '\\' -> escaped = true
+                open -> nested++
+                close -> if (--nested == 0) return i
             }
-            i++
         }
-        return depth == 0
+        return -1
     }
 
-    private fun tenth(v: Double) = Math.round(v * 10.0) / 10.0
+    private val NUMBER = Regex("""-?\d+(\.\d+)?""")
 
-    /** (bare tag, weight): `(t:1.3)` → 1.3, `((t))` → 1.2, `[t]` → 0.9, `t` → 1.0. */
+    /** (bare tag, weight): `(t:1.3)` is 1.3, `((t))` 1.2, `[t]` 0.9, `t` 1.0. ⚠ Counted in tenths, so no step drifts. */
     internal fun parse(content: String): Pair<String, Double> {
-        var inner = content.trim()
-        var delta = 0.0
-        while (true) {
-            explicitWeight.matchEntire(inner)?.let { m ->
-                val w = m.groupValues[2].toDoubleOrNull()
-                if (m.groupValues[1].isNotEmpty() && w != null) return m.groupValues[1] to tenth(w + delta)
+        var body = content.trim()
+        var tenths = 10
+        while (body.isNotEmpty()) {
+            val round = body[0] == '('
+            if (!round && body[0] != '[') break
+            if (partner(body, body[0], if (round) ')' else ']') != body.lastIndex) break
+            val inside = body.substring(1, body.lastIndex).trim()
+            if (round) {
+                val name = inside.substringBeforeLast(':', "")
+                val said = inside.substringAfterLast(':').takeIf { name.isNotEmpty() && NUMBER.matches(it) }
+                if (said != null) return name to ((said.toDouble() * 10).roundToInt() + tenths - 10) / 10.0
             }
-            when {
-                isBalancedWrap(inner, '(', ')') -> delta += 0.1
-                isBalancedWrap(inner, '[', ']') -> delta -= 0.1
-                else -> return inner to tenth(1.0 + delta)
-            }
-            inner = inner.substring(1, inner.length - 1).trim()
+            tenths += if (round) 1 else -1
+            body = inside
         }
+        return body to tenths / 10.0
     }
 
-    /** ↑ / ↓: the tag's weight by [delta]; one decimal, a '.' whatever the locale. */
+    /** ↑ / ↓: the tag's weight by [delta], one decimal, a '.' whatever the locale. An empty slot weighs the tag before it. */
     fun adjustWeight(text: String, caret: Int, delta: Double): Pair<String, Int>? {
-        val seg = resolveSegment(text, caret) ?: return null
-        val (inner, weight) = parse(seg.content)
-        val w = tenth(weight + delta)
-        val replacement = if (w == 1.0) inner else "($inner:${String.format(Locale.US, "%.1f", w)})"
-        val updated = text.substring(0, seg.start) + replacement + text.substring(seg.end)
-        val newCaret = if (caret in seg.start..seg.end) seg.start + replacement.length
-        else (caret + replacement.length - (seg.end - seg.start)).coerceIn(0, updated.length)
-        return updated to newCaret
+        val (slots, at) = cut(text, caret) ?: return null
+        val slot = slots[at].takeIf { it.tag.isNotEmpty() }
+            ?: slots.getOrNull(at - 1)?.takeIf { it.tag.isNotEmpty() } ?: return null
+        val (name, was) = parse(slot.tag)
+        val tenths = ((was + delta) * 10).roundToInt()
+        val written = if (tenths == 10) name else String.format(Locale.US, "(%s:%.1f)", name, tenths / 10.0)
+        val out = text.replaceRange(slot.from, slot.until, written)
+        // The caret ends behind the tag it is on; from anywhere else it keeps its distance to the end of the text.
+        return out to if (caret in slot.from..slot.until) slot.from + written.length
+        else (caret + out.length - text.length).coerceIn(0, out.length)
     }
 
-    /**
-     * ✕: the tag under the caret and one comma beside it. ⚠ In an empty slot it
-     * closes the SLOT, never reaching back to delete the intact tag before it.
-     */
+    /** ✕: the slot under the caret with one comma beside it. ⚠ An empty slot closes; the tag before it stays. */
     fun deleteTag(text: String, caret: Int): Pair<String, Int>? {
-        val seg = activeSegment(text, caret)
-        if (seg != null) {
-            val commaBefore = if (seg.start == 0) -1 else text.lastIndexOf(',', startIndex = seg.start - 1)
-            val commaAfter = text.indexOf(',', startIndex = seg.end)
-            return when {
-                commaBefore >= 0 -> {
-                    val prefix = text.substring(0, commaBefore)
-                    (prefix + if (commaAfter >= 0) text.substring(commaAfter) else "") to prefix.length
-                }
-                commaAfter >= 0 -> text.substring(commaAfter + 1).trimStart() to 0
-                else -> "" to 0
-            }
-        }
-        if (caret < 0 || caret > text.length) return null
-        val prevComma = if (caret == 0) -1 else text.lastIndexOf(',', startIndex = caret - 1)
-        val nextComma = text.indexOf(',', startIndex = caret)
+        val (slots, at) = cut(text, caret) ?: return null
+        val slot = slots[at]
         return when {
-            prevComma >= 0 -> text.removeRange(prevComma, if (nextComma >= 0) nextComma else text.length) to prevComma
-            nextComma >= 0 -> text.substring(nextComma + 1).trimStart() to 0
-            else -> null
+            at > 0 -> text.removeRange(slot.left - 1, slot.right) to slot.left - 1
+            slots.size > 1 -> text.drop(slot.right + 1).trimStart() to 0
+            slot.tag.isEmpty() -> null
+            else -> "" to 0
         }
     }
 
     /** +: ", " after the tag under the caret, the caret in the new empty slot. An empty prompt is just focused. */
     fun addTagAfter(text: String, caret: Int): Pair<String, Int>? {
-        val seg = activeSegment(text, caret) ?: return if (text.isBlank()) "" to 0 else null
-        val updated = text.substring(0, seg.end) + ", " + text.substring(seg.end)
-        return updated to seg.end + 2
+        val (slots, at) = cut(text, caret) ?: return null
+        val slot = slots[at]
+        if (slot.tag.isEmpty()) return ("" to 0).takeIf { text.isBlank() }
+        return StringBuilder(text).insert(slot.until, ", ").toString() to slot.until + 2
     }
 
     /**

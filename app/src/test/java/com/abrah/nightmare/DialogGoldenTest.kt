@@ -109,6 +109,26 @@ class DialogGoldenTest {
         rule.onNode(hasText(last)).performScrollTo().assertIsDisplayed()
     }
 
+    /**
+     * ⭐ The doodle's colour picker (our own since 1.6.449): the hue strip on top, the field under it, the old colour beside
+     * the new one. Opened and confirmed untouched, it gives back the colour it was opened with.
+     */
+    @Test
+    fun theColourPickerGivesBackItsColourUntouched() {
+        val start = android.graphics.Color.rgb(51, 102, 204)
+        var picked: Int? = null
+        show { com.abrah.nightmare.canvas.ColorPickerDialog(start, onPick = { picked = it }, onDismiss = {}) }
+        capture("colour_picker")
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        rule.onNode(hasText(ctx.getString(R.string.draw_use_color)) and hasClickAction()).performClick()
+        rule.waitForIdle()
+        val got = picked ?: error("no colour picked")
+        for (shift in listOf(16, 8, 0)) {
+            val d = Math.abs((got shr shift and 0xFF) - (start shr shift and 0xFF))
+            org.junit.Assert.assertTrue("channel at bit $shift off by $d", d <= 1)
+        }
+    }
+
     /** ⭐ Files and Search online as two contained halves, Done under them. */
     @Test
     fun theLoraPickersFooter() {

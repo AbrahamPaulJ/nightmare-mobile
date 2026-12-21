@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * ⭐ The prompt toolbar's edits (`PromptTags`) — local-dream's behaviour, pinned. The
+ * ⭐ The prompt toolbar's edits (`PromptTags`), pinned. The
  * caret is written `|` in each case and taken out before the call.
  */
 class PromptTagsTest {
@@ -52,6 +52,15 @@ class PromptTagsTest {
     @Test
     fun anEscapedBracketIsNotAWeight() {
         assertEquals("(power \\(chainsaw man\\):1.1)|", heavier("power \\(chainsaw man\\)|"))
+    }
+
+    /** ⚠ Two bracketed pieces are not one wrapped tag, and a colon in a name is no weight. */
+    @Test
+    fun onlyAWholeWrapIsAWeight() {
+        assertEquals("((a) (b):1.1)|", heavier("(a) (b)|"))
+        assertEquals("re:zero" to 1.1, PromptTags.parse("(re:zero)"))
+        assertEquals("hat" to 1.4, PromptTags.parse("((hat:1.3))"))
+        assertNull(heavier("a, , |"))
     }
 
     /** ⭐ Just after ", " the weight goes to the tag just typed, not to nothing. */

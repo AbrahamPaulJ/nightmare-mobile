@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.filled.Add
@@ -42,7 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -468,60 +468,39 @@ private fun androidx.compose.foundation.layout.FlowRowScope.DrawAction(
 private val HUES = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
 
 /**
- * ⭐ Any colour — PORTED from Local Dream's `SimpleColorPickerDialog` (`DrawScreen.kt`, xororz,
- * CC BY-NC 4.0): a square of saturation (across) × brightness (down) for the hue chosen on the bar
- * under it, and the result beside the confirm.
+ * ⭐ Any colour, as hue, saturation and brightness. ⚠ Our own code since 2026-12-22. The hue strip is on top, because it
+ * decides what the field below it shows: washed out to full from left to right, dark to bright from the bottom up. Under
+ * them the colour that was, beside the one chosen.
  */
 @Composable
-private fun ColorPickerDialog(initial: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
-    val start = remember(initial) { FloatArray(3).also { android.graphics.Color.colorToHSV(initial, it) } }
-    var hue by remember { mutableFloatStateOf(start[0]) }
-    var sat by remember { mutableFloatStateOf(start[1]) }
-    var value by remember { mutableFloatStateOf(start[2]) }
-    val chosen = Color.hsv(hue, sat, value)
+internal fun ColorPickerDialog(initial: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    // (hue 0..1, saturation 0..1, brightness 0..1)
+    var hsv by remember(initial) {
+        mutableStateOf(FloatArray(3).also { android.graphics.Color.colorToHSV(initial, it) }.let { Triple(it[0] / 360f, it[1], it[2]) })
+    }
+    val chosen = Color.hsv(hsv.first * 360f, hsv.second, hsv.third)
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.draw_choose_color)) },
         text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                val square = 200.dp
-                Box(
-                    Modifier.size(square).clip(RoundedCornerShape(8.dp))
-                        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.White, Color.hsv(hue, 1f, 1f))))
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                fun select(p: Offset) {
-                                    sat = (p.x / this.size.width).coerceIn(0f, 1f)
-                                    value = 1f - (p.y / this.size.height).coerceIn(0f, 1f)
-                                }
-                                val down = awaitFirstDown()
-                                select(down.position)
-                                down.consume()
-                                while (true) {
-                                    val ev = awaitPointerEvent()
-                                    val ch = ev.changes.firstOrNull { it.pressed } ?: break
-                                    select(ch.position)
-                                    ch.consume()
-                                }
-                            }
-                        },
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PickField(
+                    Modifier.fillMaxWidth().height(28.dp), Offset(hsv.first, 0.5f),
+                    listOf(androidx.compose.ui.graphics.Brush.horizontalGradient(HUES)),
+                ) { hsv = hsv.copy(first = it.x) }
+                PickField(
+                    Modifier.fillMaxWidth().height(180.dp), Offset(hsv.second, 1f - hsv.third),
+                    listOf(
+                        androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.White, Color.hsv(hsv.first * 360f, 1f, 1f))),
+                        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black)),
+                    ),
+                ) { hsv = hsv.copy(second = it.x, third = 1f - it.y) }
+                Row(
+                    Modifier.fillMaxWidth().height(32.dp).clip(MaterialTheme.shapes.small)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small),
                 ) {
-                    Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black))))
-                    Box(
-                        Modifier.offset(x = square * sat - 8.dp, y = square * (1f - value) - 8.dp).size(16.dp)
-                            .border(2.dp, if (value < 0.5f) Color.White else Color.Black, CircleShape),
-                    )
+                    for (c in listOf(Color(initial), chosen)) Box(Modifier.weight(1f).fillMaxSize().background(c))
                 }
-                Spacer(Modifier.height(16.dp))
-                Box(
-                    Modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(6.dp))
-                        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(HUES)),
-                )
-                Slider(value = hue, onValueChange = { hue = it }, valueRange = 0f..360f, modifier = Modifier.fillMaxWidth())
-                Box(
-                    Modifier.size(60.dp, 30.dp).clip(RoundedCornerShape(6.dp)).background(chosen)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(6.dp)),
-                )
             }
         },
         confirmButton = {
@@ -529,4 +508,30 @@ private fun ColorPickerDialog(initial: Int, onPick: (Int) -> Unit, onDismiss: ()
         },
         dismissButton = { com.abrah.nightmare.ui.StudioOutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** ⭐ A surface painted with [layers] and dragged on: [at] and what [onMove] gets are shares of its size, 0..1 each way. */
+@Composable
+private fun PickField(
+    modifier: Modifier,
+    at: Offset,
+    layers: List<androidx.compose.ui.graphics.Brush>,
+    onMove: (Offset) -> Unit,
+) {
+    val move by androidx.compose.runtime.rememberUpdatedState(onMove)
+    Canvas(
+        modifier.clip(MaterialTheme.shapes.small).pointerInput(Unit) {
+            fun share(p: Offset) = Offset((p.x / size.width).coerceIn(0f, 1f), (p.y / size.height).coerceIn(0f, 1f))
+            awaitEachGesture {
+                val finger = awaitFirstDown().also { it.consume(); move(share(it.position)) }
+                drag(finger.id) { it.consume(); move(share(it.position)) }
+            }
+        },
+    ) {
+        layers.forEach { drawRect(it) }
+        // Two rings, so the mark shows on any colour.
+        val spot = Offset(at.x * size.width, at.y * size.height)
+        drawCircle(Color.Black, 9.dp.toPx(), spot, style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()))
+        drawCircle(Color.White, 9.dp.toPx(), spot, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+    }
 }
