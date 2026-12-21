@@ -39,7 +39,8 @@ class DitEngineSeriesTest {
             "150-streamed-step-timing.sdcpp.patch", "151-stream-evict-before-run.sdcpp.patch", "152-hexagon-mmap-table-lock.ggml.patch",
             "153-krea-text-once.sdcpp.patch", "154-krea-ffn-fused.sdcpp.patch", "155-krea-text-npu.sdcpp.patch", "156-evict-unread-first.sdcpp.patch",
             "169-fa-softmax-fewer-steps.ggml.patch", "184-hexagon-group-norm-f32-whole-vectors.ggml.patch",
-            "185-hexagon-fa-softmax-v73-v75.ggml.patch",
+            "185-hexagon-fa-softmax-v73-v75.ggml.patch", "200-hexagon-work-queue-once.ggml.patch",
+            "201-hexagon-dma-wide-prefetch-bounds.ggml.patch",
         )
         assertEquals(from117(series.filter { it.startsWith("backend-patches/") }) - npuOnly, from117(gpu))
     }

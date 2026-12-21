@@ -1,0 +1,23 @@
+diff --git a/src/ggml-hexagon/htp/dma-queue.c b/src/ggml-hexagon/htp/dma-queue.c
+--- a/src/ggml-hexagon/htp/dma-queue.c
++++ b/src/ggml-hexagon/htp/dma-queue.c
+@@ -122,10 +122,15 @@ bool dma_queue_push_wide(dma_queue * q, dma_ptr dptr, size_t dst_stride, size_t
+         size_t          n   = 0;
+         for (; n + 128 <= row_size; n += 128) {
+             if (fetch && (n & 4095) == 0) {  // 4 KB, 12 KB ahead, on into the next row
+-                const size_t    at = n + 12288;
+-                const uint8_t * p  = at < row_size ? src + at : src + src_stride + (at - row_size);
+-                if (at < row_size || i + 1 < nrows) {
+-                    hex_l2fetch(p, 128, 128, 32);
++                // dit/201 (GitHub #148): never past the bytes that will be read. The rows of a last chunk can be far shorter than
++                // 12 KB; what was fetched then began past the end of the buffer, and an unmapped address stops the NPU process
++                // (Anima's decoder at 896x896 and 1152x704, whose last chunks have rows of 256 and 4,096 bytes).
++                const size_t    at   = n + 12288;
++                const bool      here = at < row_size;
++                const size_t    off  = here ? at : at - row_size;
++                if (off < row_size && (here || i + 1 < nrows)) {
++                    const size_t len = row_size - off < 4096 ? row_size - off : 4096;
++                    hex_l2fetch((here ? src : src + src_stride) + off, 128, 128, (uint32_t) ((len + 127) / 128));
+                 }
+             }
+             *(HVX_UVector *) (dst + n) = *(const HVX_UVector *) (src + n);
