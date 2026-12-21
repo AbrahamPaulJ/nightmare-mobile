@@ -1,0 +1,12 @@
+diff --git a/src/pipeline/moss_extern.hpp b/src/pipeline/moss_extern.hpp
+--- a/src/pipeline/moss_extern.hpp
++++ b/src/pipeline/moss_extern.hpp
+@@ -481,5 +481,7 @@ namespace MossExtern {
+         stop(S.moss);
+         const int64_t t0 = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+-        EnvOverrides over = {{"MOSS_LORA", lora_dir}, {"MOSS_PREVIEW", ""}};  // "" clears an inherited value
++        // dit/191: NM_MOSS_PREVIEW is the file the app reads the per-step x0 estimate from; unset clears an inherited value.
++        const char* pv    = env("NM_MOSS_PREVIEW");
++        EnvOverrides over = {{"MOSS_LORA", lora_dir}, {"MOSS_PREVIEW", pv ? pv : ""}};
+         if (const char* ld = env("NM_MOSS_LD")) over.push_back({"LD_LIBRARY_PATH", ld});
+         if (const char* adsp = env("NM_MOSS_ADSP")) over.push_back({"ADSP_LIBRARY_PATH", adsp});
