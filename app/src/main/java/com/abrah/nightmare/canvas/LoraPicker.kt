@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.LoraSpec
 import com.abrah.nightmare.R
@@ -209,6 +210,7 @@ fun LoraPickerContent(
         val entry = chosen.firstOrNull { it.name == name }
         if (entry == null) typing = null
         else LoraWeightDialog(entry.strength, allowNegative, onDismiss = { typing = null }) { w ->
+            com.abrah.nightmare.LoraLibrary.rememberWeight(ctx, name, w)
             commit(chosen.map { if (it.name == name) it.copy(strength = w) else it })
             typing = null
         }
@@ -338,9 +340,13 @@ fun LoraPickerContent(
                 Checkbox(
                     checked = entry != null,
                     onCheckedChange = { on ->
+                        // ⭐ GitHub #210: off and on again keeps the weight ([com.abrah.nightmare.LoraLibrary.lastWeight]).
+                        // ⚠ Within what THIS node takes: a negative one from a DiT is not a weight on SD.
+                        val weight = com.abrah.nightmare.LoraLibrary.lastWeight(ctx, name)?.takeIf { it in LoraSpec.typedRange(allowNegative) }
                         if (on) com.abrah.nightmare.LoraLibrary.markUsed(ctx, name)
+                        else entry?.let { com.abrah.nightmare.LoraLibrary.rememberWeight(ctx, name, it.strength) }
                         commit(
-                            if (on) chosen + LoraSpec.Entry(name, LoraSpec.FULL)
+                            if (on) chosen + LoraSpec.Entry(name, weight ?: LoraSpec.FULL)
                             else chosen.filterNot { it.name == name },
                         )
                     },
@@ -400,22 +406,27 @@ fun LoraPickerContent(
             // ⚠ Only for a LoRA that is ON. A slider under an unticked row is a
             // control for a thing that will not happen.
             if (entry != null) {
+                // ⭐⭐ GitHub #210, the jumping slider: the finger moves THIS, unrounded, and the node is written once, when it lifts.
+                // Every 0.05 used to rewrite the whole graph and come back, rounded, as the thumb's own position.
+                var drag by remember(name) { mutableStateOf<Float?>(null) }
+                val shown = drag?.let { LoraSpec.snapped(it.toDouble(), allowNegative) } ?: entry.strength
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Slider(
-                        value = entry.strength.toFloat(),
-                        onValueChange = { v ->
+                        value = drag ?: entry.strength.toFloat(),
+                        onValueChange = { v -> drag = v },
+                        onValueChangeFinished = {
                             // ⚠ Snapped to the step before it is stored, so the
                             // string never carries a float's tail — `0.8500001`
                             // is not a strength anyone typed.
-                            val snapped = LoraSpec.snapped(v.toDouble(), allowNegative)
-                            commit(
-                                chosen.map {
-                                    if (it.name == name) it.copy(strength = snapped) else it
-                                },
-                            )
+                            drag?.let { v ->
+                                val snapped = LoraSpec.snapped(v.toDouble(), allowNegative)
+                                com.abrah.nightmare.LoraLibrary.rememberWeight(ctx, name, snapped)
+                                commit(chosen.map { if (it.name == name) it.copy(strength = snapped) else it })
+                            }
+                            drag = null
                         },
                         valueRange = LoraSpec.range(allowNegative).let { it.start.toFloat()..it.endInclusive.toFloat() },
                         // ⚠⚠ **No `steps`, so no TICKS.** Passing the step count
@@ -429,11 +440,16 @@ fun LoraPickerContent(
                     )
                     // ⭐ GitHub #51: tap the weight to type it (0.35, -0.5, 1.25), [LoraWeightDialog].
                     com.abrah.nightmare.ui.MetaPill(modifier = Modifier.padding(start = 8.dp).clickable { typing = name }) {
-                        Text(
-                            LoraSpec.number(entry.strength),
-                            style = com.abrah.nightmare.ui.metaValueStyle(),
-                            modifier = Modifier.padding(end = 8.dp),
-                        )
+                        // ⚠⚠ As wide as the widest weight a drag shows, always. The pill took its number's width ("1", "0.55"), the
+                        // slider beside it takes what is left, so each step moved the track under a still finger, which moved the
+                        // value, which moved the track (#210, the reporter's video).
+                        Box(Modifier.padding(end = 8.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                if (allowNegative) "-0.00" else "0.00", style = com.abrah.nightmare.ui.metaValueStyle(),
+                                modifier = Modifier.alpha(0f).clearAndSetSemantics { },
+                            )
+                            Text(LoraSpec.number(shown), style = com.abrah.nightmare.ui.metaValueStyle())
+                        }
                     }
                 }
             }

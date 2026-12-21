@@ -368,12 +368,15 @@ class SdSampler(
          */
         const val SHIFT = "shift"
 
+        /** ⭐ The knob's end and the engine's: the knob stopped at 12 (Telegram #9517: a higher shift holds together in fewer steps). */
+        const val MAX_SHIFT = 20.0
+
         /** ⚠ Pure: the families whose sampler is a flow and takes [SHIFT]: every DiT picture model. */
         fun takesShift(family: Family): Boolean = family.dit && family != Family.WAN && family != Family.IRIS
 
         /** ⚠ Pure: the node's shift as the engine reads it, or null for the model's own (0, blank, nonsense). */
         fun shiftOf(p: Map<String, String>): String? =
-            p[SHIFT]?.trim()?.toDoubleOrNull()?.takeIf { it > 0.0 && it <= 20.0 }?.let { LoraSpec.number(it) }
+            p[SHIFT]?.trim()?.toDoubleOrNull()?.takeIf { it > 0.0 && it <= MAX_SHIFT }?.let { LoraSpec.number(it) }
 
         /**
          * ⭐⭐ SD 1.5 Swap's ControlNet ([SwapInputs]): the type, its strength and
@@ -1202,7 +1205,7 @@ class SdSampler(
             hintRes = R.string.hint_cfg_distilled,
         ),
         // ⭐ GitHub #129: the flow shift, 0 = the model's own ([SHIFT]).
-        if (takesShift(family)) Widget(SHIFT, "float", "0.0", 0.0, 12.0, fine = true, hintRes = R.string.hint_flow_shift) else null,
+        if (takesShift(family)) Widget(SHIFT, "float", "0.0", 0.0, MAX_SHIFT, fine = true, hintRes = R.string.hint_flow_shift) else null,
         // ⭐ The hint goes on WIDTH alone, not on both: it describes the pair,
         // and saying it twice under two adjacent sliders is noise.
         Widget(

@@ -139,6 +139,18 @@ object LoraLibrary {
         p.edit().putInt(USE + name, p.getInt(USE + name, 0) + 1).apply()
     }
 
+    /**
+     * ⭐ GitHub #210: the weight a LoRA had when it was last on, given back when it is ticked again (it came back at 1). By file
+     * name, so a closed picker and another flow remember it too. Null = never set, or full strength.
+     */
+    fun lastWeight(context: Context, name: String): Double? = prefs(context).getString(WEIGHT + name, null)?.toDoubleOrNull()
+
+    fun rememberWeight(context: Context, name: String, weight: Double) {
+        val e = prefs(context).edit()
+        (if (weight == LoraSpec.FULL) e.remove(WEIGHT + name) else e.putString(WEIGHT + name, LoraSpec.number(weight))).apply()
+    }
+
+    private const val WEIGHT = "weight:"
     private const val USE = "used:"
     private const val BASE = "base:"
     private val ZIMAGE_LAYERS = Regex("layers[._][0-9]+[._]attention[._]")
