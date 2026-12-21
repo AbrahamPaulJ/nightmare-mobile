@@ -20,8 +20,10 @@ jobs:
           cp -r app/src/main/cpp/3rdparty/stable-diffusion.cpp/ggml/src/ggml-hexagon/htp /tmp/old
           mkdir -p /tmp/n/src/ggml-hexagon && cp -r /tmp/old /tmp/n/src/ggml-hexagon/htp
           cd /tmp/n && git init -q && git apply "$GITHUB_WORKSPACE/backend-patches/dit/200-hexagon-work-queue-once.ggml.patch"
-      - name: Before the patch it must fail
+      - name: Before the patch it must fail, 8 of 8 runs
         run: |
-          if bash backend-patches/dit/tests/200-work-queue/run.sh /tmp/old/work-queue.c /tmp/old/work-queue.h; then echo "the old queue passed: the test is blind"; exit 1; fi
-      - name: With the patch it must pass, three times
-        run: for i in 1 2 3; do bash backend-patches/dit/tests/200-work-queue/run.sh /tmp/n/src/ggml-hexagon/htp/work-queue.c /tmp/n/src/ggml-hexagon/htp/work-queue.h; done
+          for i in 1 2 3 4 5 6 7 8; do
+            if bash backend-patches/dit/tests/200-work-queue/run.sh /tmp/old/work-queue.c /tmp/old/work-queue.h; then echo "the old queue passed: the test is blind"; exit 1; fi
+          done
+      - name: With the patch it must pass, 8 of 8 runs
+        run: for i in 1 2 3 4 5 6 7 8; do bash backend-patches/dit/tests/200-work-queue/run.sh /tmp/n/src/ggml-hexagon/htp/work-queue.c /tmp/n/src/ggml-hexagon/htp/work-queue.h; done
