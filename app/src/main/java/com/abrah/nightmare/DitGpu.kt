@@ -155,16 +155,32 @@ object DitGpu {
     fun taesPresent(context: Context): Boolean = ALL.all { taeFile(context, it).length() == it.bytes }
 
     /**
-     * ⭐ Anima's tiny decoder on an INT8-only chip ([ModelSpec.i8HmxOn]), whose NPU cannot run the Wan decoder: [HexAnima.TAEW21], the
+     * ⭐ The tiny decoder on an INT8-only chip ([ModelSpec.i8HmxOn]), whose NPU cannot run the full one ([int8Tae]). Anima's: the
      * file the 8 Gen 1 route decodes with. S25 forced to v73, 1024x1024, 10 steps: 46 s a picture, 9 of them the decode, against 104.
      * ⚠ Fetched with the engine ([DitEngine.install]); null without it or with the tiny decoder turned off, then the CPU decodes.
      */
-    fun int8TinyDecoder(context: Context, spec: ModelSpec?): String? =
-        taeFile(context, HexAnima.TAEW21).takeIf { spec?.family == Family.ANIMA_DIT && Prefs.ditTaesd && it.length() == HexAnima.TAEW21.bytes }?.absolutePath
+    fun int8TinyDecoder(context: Context, spec: ModelSpec?): String? {
+        val tae = int8Tae(spec) ?: return null
+        return taeFile(context, tae).takeIf { Prefs.ditTaesd && it.length() == tae.bytes }?.absolutePath
+    }
+
+    /**
+     * ⭐ Which one: Anima's Wan-space [HexAnima.TAEW21], Z-Image's [TAEF1] (Telegram #9493: a real 8s Gen 3 spent 295 of a
+     * picture's 452 s in the full VAE on its CPU). Null for the families whose own decoder runs on the INT8 unit
+     * ([BackendProcess.int8Decode]) or has no tiny one here.
+     */
+    fun int8Tae(spec: ModelSpec?): Tae? = when (spec?.family) {
+        Family.ANIMA_DIT -> HexAnima.TAEW21
+        Family.ZIMAGE -> TAEF1
+        else -> null
+    }
 
     /** ⚠ Blocking. [int8TinyDecoder]'s file, once, on a chip that decodes with it. A failure is the caller's to log: the CPU decodes without it. */
     fun installInt8Tae(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
-        val tae = HexAnima.TAEW21
+        for (tae in listOf(HexAnima.TAEW21, TAEF1)) installInt8Tae(context, tae, onProgress, isCancelled)
+    }
+
+    private fun installInt8Tae(context: Context, tae: Tae, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
         val dest = taeFile(context, tae)
         if (dest.length() == tae.bytes) return
         val part = File(dest.path + ".part")

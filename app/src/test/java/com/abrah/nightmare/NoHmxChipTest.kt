@@ -209,7 +209,15 @@ class NoHmxChipTest {
         // ⚠ The controls: without the file the CPU decodes; another family never gets it; the 8 Gen 2 is left as it was.
         assertEquals(BlankDiagnosis.CPU_VAE, BackendProcess.hmxEnv(anima, caps("SM8735"))["NM_DIT_BACKEND"])
         assertNull(BackendProcess.hmxEnv(ModelCatalog.byId("moss_image")!!, caps("SM8735"), "/x/t")["NM_DIT_TAESD"])
-        assertNull(BackendProcess.hmxEnv(ModelCatalog.byId("z_image_turbo")!!, caps("SM8735"), "/x/t")["NM_DIT_TAESD"])
+        // ⭐ Z-Image's the same (Telegram #9493: 295 s of 452 were the full VAE on the CPU); without the file, the full one as before.
+        val zimage = ModelCatalog.byId("z_image_turbo")!!
+        val z = BackendProcess.hmxEnv(zimage, caps("SM8635"), "/x/taef1.safetensors")
+        assertEquals("/x/taef1.safetensors", z["NM_DIT_TAESD"])
+        assertNull("the decode stays on the NPU", z["NM_DIT_BACKEND"])
+        assertEquals(mapOf("NM_DIT_BACKEND" to BlankDiagnosis.CPU_VAE), BackendProcess.hmxEnv(zimage, caps("SM8635")).filterKeys { it.startsWith("NM_") })
+        assertTrue("the 8 Gen 3 is left as it was", BackendProcess.hmxEnv(zimage, caps("SM8650"), "/x/t").isEmpty())
+        assertEquals(DitGpu.TAEF1, DitGpu.int8Tae(zimage))
+        assertNull(DitGpu.int8Tae(ModelCatalog.byId("moss_image")!!))
         assertTrue(BackendProcess.hmxEnv(anima, caps("SM8550"), "/x/t").isEmpty())
     }
 

@@ -1569,8 +1569,8 @@
     <string name="dit_v69_npu_hint">On this chip Anima and MOSS-Image run on the NPU through HexAnima\'s kernels: a 40 MB download the first time, then converted weights made once per model (about 2.5 GB for Anima; 12 GB for MOSS-Image, kept beside its original files). Pictures are decoded on the NPU too. If a render fails, the app turns this off and the next Run uses the GPU or CPU. Other DiT models use the GPU or CPU.</string>
     <string name="dit_gpu">Use the GPU for DiT models</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B renders on the graphics chip (Adreno) instead of the NPU. Phones older than the 8 Gen 2 use it for Klein 4B whatever this says: there it replaces the CPU, which took up to 20 minutes a picture. A second engine (23 MB) and the Q4_0 model download. Slower than a working NPU; the screen keeps responding while it renders.</string>
-    <string name="dit_taesd">Fast decoder on the GPU</string>
-    <string name="dit_taesd_hint">Turns the finished picture into pixels with a tiny decoder in about 15 seconds at 1024x1024, close to the full one. Off uses the full decoder of the model, which takes minutes there.</string>
+    <string name="dit_taesd">Fast decoder</string>
+    <string name="dit_taesd_hint">Turns the finished picture into pixels with a tiny decoder in about 15 seconds at 1024x1024, close to the full one. For models on the GPU, and Z-Image and Anima on the 8s Gen 3 and 8s Gen 4. Off uses the full decoder of the model, which takes minutes there.</string>
     <string name="speed_title">Speed</string>
     <string name="speed_note">Shorter renders for a little detail.</string>
     <string name="dit_spectrum">Predict some steps (Anima, MOSS-Image, 8 steps or more)</string>

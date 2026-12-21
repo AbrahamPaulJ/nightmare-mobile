@@ -98,7 +98,8 @@ object BackendProcess {
             put(I8ONLY_KEY, "1")
             when {
                 int8Decode(spec, caps) -> Unit
-                spec.family == Family.ANIMA_DIT && tinyDecoder != null -> put("NM_DIT_TAESD", tinyDecoder)
+                // ⭐ On the NPU: Z-Image's at 1024² took 1.4 s there and 33 s on the CPU, the same picture (S25 forced to v73, 43 dB).
+                DitGpu.int8Tae(spec) != null && tinyDecoder != null -> put("NM_DIT_TAESD", tinyDecoder)
                 else -> put("NM_DIT_BACKEND", BlankDiagnosis.CPU_VAE)
             }
         }
