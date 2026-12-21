@@ -348,6 +348,9 @@ object HexAnima {
                 put("NM_MOSS_QNN_DIR", runtime.absolutePath)
             }
             put("NM_DIT_BACKEND", BlankDiagnosis.CPU_ALL)
+            // ⭐ GitHub #209: the step previews ([MossPreview]). ⚠ Costs `mossrun` one small write a step, so only where they show.
+            MossPreview.load(context)
+            MossPreview.file = File(work, "preview.raw").also { put("NM_MOSS_PREVIEW", it.absolutePath) }
         }
     }
 

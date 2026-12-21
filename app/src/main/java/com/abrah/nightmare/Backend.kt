@@ -960,6 +960,8 @@ object Ops {
         var streamError: String? = null
         var previewFrames = 0
         var previewBytes = 0L
+        val mossPreview = BackendProcess.launchedHexAnima && MossPreview.file != null && Prefs.ditLivePreview && !Prefs.contentFilter
+        if (mossPreview) MossPreview.begin()
         val r = Backend.postSse("/generate?stream=1", body, readTimeoutMs = Backend.DIT_SSE_READ_TIMEOUT_MS) { ev ->
             val j = try { JSONObject(ev.data) } catch (e: Exception) { null }
             when (j?.optString("type")) {
@@ -969,9 +971,11 @@ object Ops {
                     val bytes = if (b64.isNullOrEmpty()) null else runCatching {
                         android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
                     }.getOrNull()
+                    // ⭐ GitHub #209: on MOSS's 8 Gen 1 route the estimate is a file the runner writes ([MossPreview]).
+                        ?: if (mossPreview) runCatching { MossPreview.frame() }.getOrNull() else null
                     if (bytes != null) { previewFrames++; previewBytes += bytes.size }
                     onProgress(
-                        Progress(j.optInt("step"), j.optInt("total_steps"), ev.atMs, bytes, j.optString("format").ifEmpty { null })
+                        Progress(j.optInt("step"), j.optInt("total_steps"), ev.atMs, bytes, j.optString("format").ifEmpty { "jpeg".takeIf { bytes != null } })
                     )
                 }
                 "complete" -> complete = j

@@ -179,7 +179,22 @@ HexAnima (the 8 Gen 1 NPU route for Anima and MOSS-Image)
     repository's CI with our patches (backend-patches/hexanima/, MIT) and downloaded only
     by Snapdragon 8 Gen 1 / 8+ Gen 1 phones; the MIT licence text travels in that download
     (LICENSE-hexanima). TAEHV's taew2_1 decoder (madebyollin, MIT) is downloaded with it.
-    Not included in this repository or the APK.
+    Those are not included in this repository or the APK.
+    Two small parts are in the app itself, for MOSS-Image on that route: the filter that removes
+    a 4-pixel grid (HexMoss.kt, a port of DeGrid.java, commit 11bf83c0) and the step preview
+    (HexMoss.kt, a port of Preview.java, with its colour map preview_moss.map). For these:
+    Permission is hereby granted, free of charge, to any person obtaining a copy of this
+    software and associated documentation files (the "Software"), to deal in the Software
+    without restriction, including without limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons
+    to whom the Software is furnished to do so, subject to the following conditions: The above
+    copyright notice and this permission notice shall be included in all copies or substantial
+    portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+    EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+    FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+    HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+    CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+    USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 stable-diffusion.cpp
     leejet, with Hexagon optimisation by happyyzy
