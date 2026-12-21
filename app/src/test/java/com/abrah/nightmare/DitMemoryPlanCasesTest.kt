@@ -183,6 +183,20 @@ class DitMemoryPlanCasesTest {
             expect = "budget=2 disk", why = "whole, a run that started here left 2.16 GB, too close to the floor"),
         Case("GitHub #182 plain Anima is not gated", 79, gb12, 4 * gb, "anima_turbo_1_1", 1024, 1024, expect = "whole nodisk",
             why = "the gate is the reference's alone: plain Anima's launch did not change"),
+        // ── GitHub #206: an import of a family with measured costs counts its own size (a 16 GB 8 Elite, 1.6.440) ──
+        Case("GitHub #206 INT8 Krea 2 import 16 GB", 79, gb16, 10_755L shl 20, "krea2_turbo", 1024, 1024, importBytes = 14_563_100_000L,
+            expect = "budget=5", why = "it counted as the built-in's 6.8 GB, loaded whole and Android closed the app as the DiT " +
+                "loaded; the same model streamed at 5 GiB finished in 2m10s"),
+        Case("GitHub #206 the same import at its crash", 79, gb16, 9_346L shl 20, "krea2_turbo", 1024, 1024, importBytes = 14_563_100_000L,
+            expect = "budget=5", why = "the crash report's own free RAM when it loaded whole"),
+        Case("GitHub #206 the built-in Krea from the same free RAM", 79, gb16, 10_755L shl 20, "krea2_turbo", 1024, 1024,
+            expect = "whole", why = "unchanged"),
+        Case("GitHub #206 a Krea import no bigger than the built-in", 79, gb16, 10_755L shl 20, "krea2_turbo", 1024, 1024,
+            importBytes = 6_837_146_720L, expect = "whole"),
+        Case("GitHub #206 sibling, INT8 Fibo import 16 GB", 79, gb16, 10_755L shl 20, "fibo2_edit_turbo", 1024, 1024,
+            importBytes = 13_000_000_000L, expect = "budget=4", why = "Fibo ignored an import's size too; reasoned, no report"),
+        Case("GitHub #206 sibling, INT8 FLUX.1 import 16 GB", 79, gb16, 13_000_000_000L, "flux1_dev", 1024, 1024,
+            importBytes = 12_700_000_000L, expect = "budget=4", why = "FLUX.1 ignored it too; reasoned, no report"),
     )
 
     private fun planOf(c: Case): DitMemoryPlan.Plan {

@@ -132,15 +132,25 @@ object RunFacts {
     /** ⚠ Pure: the mode's name as Run on says it, from [BackendProcess.routeWhere]'s longer words. */
     fun modeName(where: String): String = where.replace("NPU, INT8 HMX", "NPU INT8")
 
-    /** ⚠ Pure: a DiT launch's memory, from its plan. */
-    fun ditMemory(plan: DitMemoryPlan.Plan, spectrum: Boolean = false, keepsRunners: Boolean = false): List<String> = listOfNotNull(
+    /**
+     * ⚠ Pure: a DiT launch's memory, from its plan. ⭐ [availBytes]: what was free when the plan was made, beside what it counted
+     * for loading the model whole (GitHub #206: a report had only the RAM free after the run, so a wrong count could not be seen).
+     */
+    fun ditMemory(
+        plan: DitMemoryPlan.Plan, spectrum: Boolean = false, keepsRunners: Boolean = false, availBytes: Long = 0L,
+    ): List<String> = listOfNotNull(
         plan.budget?.let { "streamed, $it GiB at a time" } ?: "loaded whole",
+        availBytes.takeIf { it > 0 }?.let { free ->
+            "${gb(free)} GB free at launch" + (plan.wholeNeeds?.let { ", ${gb(it)} needed to load it whole" } ?: "")
+        },
         "weights read from storage for each stage".takeIf { plan.allDisk },
         "stays loaded between pictures".takeIf { plan.keepDit || keepsRunners },
         "decoded in tiles".takeIf { plan.vaeTile != null },
         plan.refCapPixels?.let { "references at ${"%.1f".format(java.util.Locale.ROOT, it / 1e6)} MP at most" },
         "Spectrum on".takeIf { spectrum },
     )
+
+    private fun gb(bytes: Long): String = "%.1f".format(java.util.Locale.ROOT, bytes / 1e9)
 
     /** ⚠ Pure: a QNN launch's memory. */
     fun qnnMemory(lowRam: Boolean): List<String> =
