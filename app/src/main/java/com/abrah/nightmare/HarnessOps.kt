@@ -111,7 +111,14 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // else in the executor touches the platform, and the parameter is
         // nullable so the JVM tests can build one without Android.
         Executor(
-            images = images, types = plugins.types, android = ctx,
+            // ⚠ A live view of [nodeTypes], not `plugins.types`: the held types ([withHeld], Fibo's inpaint, #179) must
+            // reach the executor while a harness A/B runs. Given the plain map it refused `unknown type "fibo2.inpaint"`.
+            images = images, android = ctx,
+            types = object : AbstractMap<String, NodeType>() {
+                override val entries get() = nodeTypes().entries
+                override fun get(key: String) = nodeTypes()[key]
+                override fun containsKey(key: String) = nodeTypes().containsKey(key)
+            },
             // ⭐⭐ The relaunch, mid-graph. The executor decides WHEN a different
             // checkpoint is needed; this is the layer that already knows how to
             // start one and wait for /health.
@@ -560,7 +567,13 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                         // never reached anything.
                         in com.abrah.nightmare.IMAGE_SAMPLER_TYPES -> it.copy(
                             type = if (withHeld) SdSampler.FIBO2_INPAINT.name else it.type,
-                            params = (if (withHeld) mapOf("model" to "fibo2_edit_turbo", "denoise" to "1.0") else it.params) + mapOf(
+                            // ⚠ Fibo keeps the recipe's width and height: without them the context key came out null and the
+                            // launch fell back to the SELECTED model ("no model installed", #179, 2026-12-22).
+                            params = (
+                                if (withHeld) it.params.filterKeys { k -> k == "width" || k == "height" } +
+                                    mapOf("model" to "fibo2_edit_turbo", "denoise" to "1.0")
+                                else it.params
+                                ) + mapOf(
                                 MaskNode.OPS to mask.encode(),
                                 PasteNode.STITCH to stitch.toString(),
                                 "seed" to (opt("seed") ?: "4242"),
