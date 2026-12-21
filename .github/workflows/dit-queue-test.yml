@@ -1,9 +1,9 @@
-# dit/200: the NPU's worker queue on the host, before and after the patch. The old one must fail, or the test is blind.
+# dit/200 (the NPU's worker queue) and dit/201 (v73's wide copy) on the host, before and after the patch. The old code must fail, or the test is blind.
 name: dit-queue-test
 on:
   push:
     branches: ["dit-200*"]
-    paths: ["backend-patches/dit/200-*", "backend-patches/dit/tests/200-work-queue/**", ".github/workflows/dit-queue-test.yml"]
+    paths: ["backend-patches/dit/200-*", "backend-patches/dit/201-*", "backend-patches/dit/tests/20*/**", ".github/workflows/dit-queue-test.yml"]
 permissions:
   contents: read
 jobs:
@@ -27,3 +27,12 @@ jobs:
           done
       - name: With the patch it must pass, 8 of 8 runs
         run: for i in 1 2 3 4 5 6 7 8; do bash backend-patches/dit/tests/200-work-queue/run.sh /tmp/n/src/ggml-hexagon/htp/work-queue.c /tmp/n/src/ggml-hexagon/htp/work-queue.h; done
+      - name: dit/201, before the patch it must fail, with it it must pass
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/w/src/ggml-hexagon && cp -r /tmp/old /tmp/w/src/ggml-hexagon/htp && cd /tmp/w && git init -q
+          git apply "$GITHUB_WORKSPACE/backend-patches/dit/177-hexagon-dma-wide-stride.ggml.patch"
+          T="$GITHUB_WORKSPACE/backend-patches/dit/tests/201-wide-prefetch/run.sh"
+          if bash "$T" src/ggml-hexagon/htp/dma-queue.c; then echo "the old copy passed: the test is blind"; exit 1; fi
+          git apply "$GITHUB_WORKSPACE/backend-patches/dit/201-hexagon-dma-wide-prefetch-bounds.ggml.patch"
+          bash "$T" src/ggml-hexagon/htp/dma-queue.c
