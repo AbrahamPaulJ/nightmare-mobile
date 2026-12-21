@@ -505,7 +505,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * three pictures are written to `files/inpaint/` so they can be pulled and
      * LOOKED at, which is the only check of a seam there is.
      */
-    /** ⚠ Harness only: the built-but-held node types ([SdSampler.HELD], Fibo's inpaint, GitHub #179) join [nodeTypes] while its A/B runs. */
+    /** ⚠ Harness only: the built-but-held node types ([SdSampler.HELD]) join [nodeTypes] while a `fibo:` A/B runs (GitHub #179). */
     @Volatile
     private var withHeld = false
 

@@ -825,7 +825,8 @@ class SdSampler(
          * area painted flat grey ([InpaintPixels.greyMasked], what diffusers' `BriaFiboEditPipeline` does with a mask),
          * sent as a plain EDIT like Klein's ([runDitEditCut]: no mask to the engine, strength 1), and [finishInpaint]
          * keeps every pixel outside the mask. ⚠ No `reference` port: Bria allows a mask only with exactly one picture.
-         * `docs/FIBO2.md` §2e.
+         * ⭐ S25, 1.6.450, 512 cut: 4 of 4 pictures put the shed in the mask, whether the prompt described the fill or
+         * said "replace the tree with ..."; about 70 s. `docs/FIBO2.md` §2e.
          */
         val FIBO2_INPAINT = SdSampler("fibo2.inpaint", Family.FIBO2, inpaint = true)
         /**
@@ -863,16 +864,15 @@ class SdSampler(
             SD15, SD15_SWAP, SDXL, SDXL_SWAP, ANIMA, FLUX2, ZIMAGE, QWEN21, KREA2, ANIMA_DIT, IRIS, MOSS, IDEOGRAM, FLUX3, FLUX1, FIBO2, H3IMAGE,
             SD15_INPAINT, SD15_SWAP_INPAINT, SDXL_INPAINT, SDXL_SWAP_INPAINT, ANIMA_INPAINT,
             ZIMAGE_INPAINT, QWEN21_INPAINT, KREA2_INPAINT, ANIMA_DIT_INPAINT, MOSS_INPAINT, FLUX2_INPAINT,
-            FLUX1_INPAINT,
+            FLUX1_INPAINT, FIBO2_INPAINT,
         )
 
         /**
-         * ⚠ Built but NOT registered (GitHub #179): the S25's first leg (2026-12-14, `docs/FIBO2.md` §2e) greyed the
-         * tree and Fibo drew a new tree there, and the asked-for shed on the house outside the mask. It joins [ALL]
-         * (so the pickers, the palette and Use offer it) once the plain and redraw legs show an edit that lands in the
-         * mask. Tests run it through `Executor(types = NODE_TYPES + HELD)`.
+         * ⚠ Built but NOT registered: a node type waits here, out of the pickers, the palette and Use, until its legs on
+         * a phone pass; the `inpaint` harness op and tests still run it. Empty since 1.6.451: Fibo's inpaint
+         * ([FIBO2_INPAINT], GitHub #179) joined [ALL] when the grey leg put the asked-for shed in the mask 4 of 4.
          */
-        val HELD = listOf(FIBO2_INPAINT)
+        val HELD: List<SdSampler> = emptyList()
 
         /**
          * ⭐⭐ The type a graph should use for [family] and [inpaint] — the one

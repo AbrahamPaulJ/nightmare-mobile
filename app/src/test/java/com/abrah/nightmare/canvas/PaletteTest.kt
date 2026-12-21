@@ -65,8 +65,8 @@ class PaletteTest {
         // Tap-to-select is a checkbox on each inpaint sampler.
         assertEquals(listOf("Inpaint"), inpaint.map { it.first().paletteName })
         // ⭐ FLUX.2 since 2026-10-23: `flux2.inpaint` crops, edits and pastes back (`SdSampler.FLUX2_INPAINT`). FLUX.1
-        // since GitHub #183; Fibo 2.0's is held (`SdSampler.HELD`, GitHub #179).
-        assertEquals(listOf("SD 1.5", "SD 1.5 Swap", "SDXL", "SDXL Swap", "Anima", "FLUX.2", "Z-Image", "Qwen Image", "Krea 2", "Anima DiT", "MOSS-Image", "FLUX.1"), inpaint.first().map { it.paletteVariant })
+        // since GitHub #183; Fibo 2.0 since 1.6.451 (GitHub #179).
+        assertEquals(listOf("SD 1.5", "SD 1.5 Swap", "SDXL", "SDXL Swap", "Anima", "FLUX.2", "Z-Image", "Qwen Image", "Krea 2", "Anima DiT", "MOSS-Image", "FLUX.1", "Fibo 2.0"), inpaint.first().map { it.paletteVariant })
         assertFalse(sections.getValue("generate").flatten().any { it.name.endsWith(".inpaint") })
     }
 

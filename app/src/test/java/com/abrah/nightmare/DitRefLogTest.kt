@@ -210,7 +210,7 @@ class FiboInpaintTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    /** ⚠ Fibo's inpaint is held off the registry ([SdSampler.HELD]); these tests run it anyway. */
+    /** ⭐ The registry plus anything still held ([SdSampler.HELD]); Fibo's inpaint is registered since 1.6.451. */
     private val HELD_TYPES = NODE_TYPES + SdSampler.HELD.associateBy { it.name }
 
     private fun graph(extra: Map<String, String> = emptyMap()): Graph {
@@ -238,7 +238,7 @@ class FiboInpaintTest {
         assertEquals("the painted area is Bria's grey", 0xFF808080.toInt(), centre)
         val all = IntArray(sent.width * sent.height).also { sent.getPixels(it, 0, sent.width, 0, 0, sent.width, sent.height) }
         assertTrue("the rest of the picture is sent as it is", all.any { it == 0xFF3366AA.toInt() })
-        assertFalse("held until the S25 legs pass (docs/FIBO2.md §2e)", SdSampler.canInpaint(Family.FIBO2))
+        assertTrue("registered since its S25 legs, 1.6.451 (docs/FIBO2.md §2e)", SdSampler.canInpaint(Family.FIBO2))
         assertTrue("no reference port on Fibo inpaint", SdSampler.FIBO2_INPAINT.inputs.none { it.name == "reference" })
         assertEquals("1.0", SdSampler.FIBO2_INPAINT.widgets.first { it.name == "denoise" }.default)
     }

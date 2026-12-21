@@ -52,6 +52,10 @@ the hole the way an inpainting model does, so they are best for changing what is
 description. It edits the area around your mask and only the masked part is pasted back, so everything
 outside the mask stays exactly as it was. Its **Denoise** starts at 1.0, the full edit, as on Image edit; lower values make Klein start from your picture too, which tends to keep it as it is. Try it.
 
+**Fibo 2.0 Edit** inpaints the way Bria made it to: the masked area is painted grey and Fibo fills it, then only the
+masked part is pasted back. Describe what goes there (`a small red wooden shed on the lawn`); an instruction such as
+`replace the tree with a shed` works too. About 70 s for a 512x512 area on an 8 Elite.
+
 ## The mask editor
 
 | tool | does |

@@ -240,8 +240,8 @@ class RecipeModelTest {
         assertTrue("Qwen 2.1 lost its inpaint type", SdSampler.canInpaint(Family.QWEN21))
         assertTrue("Krea 2 lost its inpaint type", SdSampler.canInpaint(Family.KREA2))
         assertTrue("FLUX.2 lost its inpaint type", SdSampler.canInpaint(Family.FLUX2))
-        // ⚠ Fibo 2.0's inpaint is built but held off the registry until the S25 legs pass (GitHub #179, SdSampler.HELD).
-        assertFalse("Fibo 2.0 inpaint offered before its S25 legs (GitHub #179)", SdSampler.canInpaint(Family.FIBO2))
+        // ⭐ Fibo 2.0 since 1.6.451: Bria's grey mask, then the paste back (GitHub #179).
+        assertTrue("Fibo 2.0 lost its inpaint type (GitHub #179)", SdSampler.canInpaint(Family.FIBO2))
         assertTrue("FLUX.1 lost its inpaint type (GitHub #183)", SdSampler.canInpaint(Family.FLUX1))
         assertTrue("SD 1.5 lost its inpaint type", SdSampler.canInpaint(Family.SD15))
     }
