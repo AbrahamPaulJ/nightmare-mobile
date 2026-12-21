@@ -1,0 +1,118 @@
+diff --git a/src/ggml-hexagon/htp/work-queue.c b/src/ggml-hexagon/htp/work-queue.c
+--- a/src/ggml-hexagon/htp/work-queue.c
++++ b/src/ggml-hexagon/htp/work-queue.c
+@@ -31,7 +31,7 @@
+ struct work_queue_s {
+     atomic_uint        seqn;      // seqno used to detect new jobs
+     atomic_uint        idx_read;  // Updated by producer (pop/reclaim)
+-    unsigned int       idx_write; // Updated by producer (push)
++    atomic_uint        idx_write; // Updated by producer (push)
+     uint32_t           idx_mask;
+     uint32_t           capacity;
+ 
+@@ -41,7 +41,7 @@
+     unsigned int       n_threads;                          // total threads (workers + main)
+     unsigned int       n_workers;                          // number of active threads (just workers)
+ 
+-    atomic_bool        active;                             // workers are polling/active
++    atomic_uint        active;                             // workers are polling/active
+     atomic_bool        killed;                             // threads need to exit
+     bool               external_mem;                       // memory owned externally
+ 
+@@ -62,7 +62,7 @@
+             if (atomic_load_explicit(&q->active, memory_order_relaxed)) {
+                 hex_pause();
+             } else {
+-                qurt_futex_wait(&q->seqn, prev_seqn);
++                qurt_futex_wait(&q->active, 0);
+             }
+             continue;
+         }
+@@ -71,7 +71,7 @@
+ 
+         // Process all active tasks in the queue
+         unsigned int ir = atomic_load_explicit(&q->idx_read, memory_order_relaxed);
+-        unsigned int iw = q->idx_write;
++        unsigned int iw = atomic_load_explicit(&q->idx_write, memory_order_relaxed);
+ 
+         while (ir != iw) {
+             struct work_queue_task_s * task = &q->queue[ir];
+@@ -80,13 +80,11 @@
+             unsigned int i = me->id;
+             if (i < n) {
+                 task->func(n, i, task->data);
+-
+-                atomic_fetch_sub_explicit(&task->barrier, 1, memory_order_release);
+-            } else {
+-                while (atomic_load_explicit(&task->barrier, memory_order_relaxed) > 0) {
+-                    hex_pause();
+-                }
+             }
++            // nightmare (dit/200): every worker leaves the barrier, those without a part too, so the next job cannot be published
++            // while one still holds this job's seqn. It would then find the next job under the old seqn, do its part, see the new
++            // seqn and do it again: two steps off the barrier, and the main thread went on with another worker's rows unwritten.
++            atomic_fetch_sub_explicit(&task->barrier, 1, memory_order_release);
+ 
+             ir = (ir + 1) & q->idx_mask;
+         }
+@@ -102,7 +100,7 @@
+     }
+ 
+     unsigned int ir = atomic_load_explicit(&q->idx_read, memory_order_relaxed);
+-    unsigned int iw = q->idx_write;
++    unsigned int iw = atomic_load_explicit(&q->idx_write, memory_order_relaxed);
+ 
+     if (((iw + 1) & q->idx_mask) == ir) {
+         FARF(ERROR, "work-queue-push: queue is full\n");
+@@ -113,9 +111,9 @@
+     task->func      = func;
+     task->data      = data;
+     task->n_threads = n;
+-    atomic_store_explicit(&task->barrier, n, memory_order_relaxed);
++    atomic_store_explicit(&task->barrier, q->n_workers + 1, memory_order_relaxed);
+ 
+-    q->idx_write = (iw + 1) & q->idx_mask;
++    atomic_store_explicit(&q->idx_write, (iw + 1) & q->idx_mask, memory_order_relaxed);
+ 
+     // publish job to workers (already awake and polling)
+     atomic_fetch_add_explicit(&q->seqn, 1, memory_order_release);
+@@ -170,8 +168,8 @@
+ 
+     atomic_init(&q->idx_read, 0);
+     atomic_init(&q->seqn,     0);
+-    atomic_init(&q->active,   false);
+-    q->idx_write = 0;
++    atomic_init(&q->active,   0);
++    atomic_init(&q->idx_write, 0);
+     q->idx_mask  = capacity - 1;
+     q->killed    = 0;
+     for (int i = 0; i < (int) capacity; i++) {
+@@ -219,8 +217,8 @@
+     if (!q) { return; }
+ 
+     atomic_store_explicit(&q->killed,   1, memory_order_relaxed);
+-    atomic_fetch_add_explicit(&q->seqn, 1, memory_order_release);
+-    qurt_futex_wake(&q->seqn, q->n_workers);
++    atomic_store_explicit(&q->active,   1, memory_order_release);
++    qurt_futex_wake(&q->active, q->n_workers);
+ 
+     for (unsigned int i = 0; i < q->n_workers; i++) {
+         if (q->thread[i]) {
+@@ -232,13 +230,12 @@
+ 
+ void work_queue_wakeup(work_queue_t q) {
+     if (!atomic_load_explicit(&q->active, memory_order_relaxed)) {
+-        atomic_store_explicit(&q->active, true, memory_order_release);
+-        // Increment seqn and wake workers to transition them out of sleep
+-        atomic_fetch_add_explicit(&q->seqn, 1, memory_order_release);
+-        qurt_futex_wake(&q->seqn, q->n_workers);
++        // dit/200: seqn counts jobs and nothing else (upstream llama.cpp #29785); the workers sleep on `active`
++        atomic_store_explicit(&q->active, 1, memory_order_release);
++        qurt_futex_wake(&q->active, q->n_workers);
+     }
+ }
+ 
+ void work_queue_suspend(work_queue_t q) {
+-    atomic_store_explicit(&q->active, false, memory_order_release);
++    atomic_store_explicit(&q->active, 0, memory_order_release);
+ }

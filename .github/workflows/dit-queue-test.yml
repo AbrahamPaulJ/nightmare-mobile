@@ -1,0 +1,27 @@
+# dit/200: the NPU's worker queue on the host, before and after the patch. The old one must fail, or the test is blind.
+name: dit-queue-test
+on:
+  push:
+    branches: ["dit-200*"]
+    paths: ["backend-patches/dit/200-*", "backend-patches/dit/tests/200-work-queue/**", ".github/workflows/dit-queue-test.yml"]
+permissions:
+  contents: read
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: ggml at the engine's pin
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          cp -r app/src/main/cpp/3rdparty/stable-diffusion.cpp/ggml/src/ggml-hexagon/htp /tmp/old
+          mkdir -p /tmp/n/src/ggml-hexagon && cp -r /tmp/old /tmp/n/src/ggml-hexagon/htp
+          cd /tmp/n && git init -q && git apply "$GITHUB_WORKSPACE/backend-patches/dit/200-hexagon-work-queue-once.ggml.patch"
+      - name: Before the patch it must fail
+        run: |
+          if bash backend-patches/dit/tests/200-work-queue/run.sh /tmp/old/work-queue.c /tmp/old/work-queue.h; then echo "the old queue passed: the test is blind"; exit 1; fi
+      - name: With the patch it must pass, three times
+        run: for i in 1 2 3; do bash backend-patches/dit/tests/200-work-queue/run.sh /tmp/n/src/ggml-hexagon/htp/work-queue.c /tmp/n/src/ggml-hexagon/htp/work-queue.h; done
