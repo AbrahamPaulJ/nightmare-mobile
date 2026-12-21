@@ -16,7 +16,7 @@ import android.content.Intent
 object RunNotice {
 
     private const val CHANNEL = "run_progress"
-    private const val ID = 4301
+    internal const val ID = 4301
 
     /** ⚠ Quick renders never flash a bar: only a run past this shows one. */
     const val SHOW_AFTER_MS = 10_000L
@@ -35,6 +35,7 @@ object RunNotice {
     fun progress(ctx: Context, title: String, text: String, fraction: Float?) {
         if (shown && text == lastText) return
         val nm = manager(ctx) ?: return
+        if (!shown) RunAlert.clear(ctx)
         val pct = fraction?.let { (it * 100).toInt().coerceIn(0, 100) }
         val open = PendingIntent.getActivity(
             ctx, 1,

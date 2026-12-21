@@ -34,7 +34,16 @@ object RunAlert {
     internal fun channelFor(chosen: String?): String =
         CHANNEL + "_" + (chosen?.takeIf { it.isNotBlank() }?.let { Integer.toHexString(it.hashCode()) } ?: "default")
 
-    private const val ID = 4301
+    /**
+     * ⚠⚠ Not [RunNotice.ID]: the two shared 4301 from 2026-11-14, and the bar's clearing at the end of a run cancelled this
+     * notice 0.4 s after it was posted, its sound with it (seen in a phone's log, 2026-12-22).
+     */
+    internal const val ID = 4302
+
+    /** ⭐ A new run's bar takes the place of the last run's notice ([RunNotice.progress]). */
+    internal fun clear(ctx: Context) {
+        runCatching { ctx.getSystemService(NotificationManager::class.java)?.cancel(ID) }
+    }
 
     /** ⚠ Pure: whether a run that ended this way chimes. */
     internal fun chimes(on: Boolean, ms: Long, cancelled: Boolean): Boolean = on && !cancelled && ms >= MIN_MS
@@ -78,7 +87,7 @@ object RunAlert {
     }.getOrDefault(true)
 
     /** ⭐ True when the notification, and so its sound, was posted. */
-    private fun notify(ctx: Context, ms: Long, failure: String?, sound: String?): Boolean {
+    internal fun notify(ctx: Context, ms: Long, failure: String?, sound: String?): Boolean {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return false
         if (!nm.areNotificationsEnabled()) return false
         val keep = setOf(channelFor(Prefs.runSoundDone(ctx)), channelFor(Prefs.runSoundFailed(ctx)))
