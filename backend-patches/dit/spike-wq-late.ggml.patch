@@ -1,0 +1,80 @@
+diff --git a/src/ggml-hexagon/htp/work-queue.c b/src/ggml-hexagon/htp/work-queue.c
+--- a/src/ggml-hexagon/htp/work-queue.c
++++ b/src/ggml-hexagon/htp/work-queue.c
+@@ -14,6 +14,9 @@
+ 
+ #define LOWEST_USABLE_QURT_PRIO (254)
+ 
++atomic_uint nm_wq_double;  // spike-wq: a worker did its part of one job twice
++static unsigned int nm_wq_jobs;
++
+ // internal structure kept in thread-local storage per instance of work queue
+ typedef struct {
+     work_queue_t  queue;
+@@ -25,6 +28,7 @@
+     void *            data;
+     unsigned int      n_threads;
+     atomic_uint       barrier;
++    unsigned int      id;  // spike-wq
+ };
+ 
+ // internal structure kept in thread-local storage per instance of work queue
+@@ -55,6 +59,7 @@
+     FARF(HIGH, "work-queue: thread %u started", me->id);
+ 
+     unsigned int prev_seqn = 0;
++    unsigned int last_id = 0, rnd = me->id * 2654435761u + 1;  // spike-wq
+ 
+     while (!atomic_load_explicit(&q->killed, memory_order_relaxed)) {
+         unsigned int seqn = atomic_load_explicit(&q->seqn, memory_order_acquire);
+@@ -68,6 +73,10 @@
+         }
+ 
+         prev_seqn = seqn;
++        rnd = rnd * 1664525 + 1013904223;
++        if ((rnd >> 24) == 0) {  // spike-wq: 1 time in 256 the worker is held up between seqn and the indices
++            for (int k = 0; k < 4000; k++) { hex_pause(); }
++        }
+ 
+         // Process all active tasks in the queue
+         unsigned int ir = atomic_load_explicit(&q->idx_read, memory_order_relaxed);
+@@ -79,6 +88,9 @@
+             unsigned int n = task->n_threads;
+             unsigned int i = me->id;
+             if (i < n) {
++                if (task->id == last_id) { atomic_fetch_add(&nm_wq_double, 1); }
++                last_id = task->id;
++                if ((rnd & 0x3f00) == 0) { for (int k = 0; k < 20000; k++) { hex_pause(); } }
+                 task->func(n, i, task->data);
+ 
+                 atomic_fetch_sub_explicit(&task->barrier, 1, memory_order_release);
+@@ -113,6 +125,7 @@
+     task->func      = func;
+     task->data      = data;
+     task->n_threads = n;
++    task->id        = ++nm_wq_jobs;
+     atomic_store_explicit(&task->barrier, n, memory_order_relaxed);
+ 
+     q->idx_write = (iw + 1) & q->idx_mask;
+diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -71,6 +71,7 @@
+     return NULL;
+ }
+ 
++extern atomic_uint nm_wq_double;  // spike-wq
+ static uint32_t nm_unmap_err_n, nm_unmap_err_last;  // dit/157: a failed unmap used to pass in silence
+ 
+ static inline int htp_munmap(void * va, uint32_t size) {
+@@ -1306,8 +1307,8 @@
+     rsp.usecs        = batch_prof.usecs;
+     rsp.cycles_start = fail_detail ? fail_detail : batch_prof.cycles_start;
+     rsp.cycles_stop  = batch_prof.cycles_stop;
+-    rsp.n_unmap_err    = nm_unmap_err_n;
+-    rsp.last_unmap_err = nm_unmap_err_last;
++    rsp.n_unmap_err    = nm_unmap_err_n + atomic_load(&nm_wq_double);  // spike-wq
++    rsp.last_unmap_err = atomic_load(&nm_wq_double) ? 0xD0B1E : nm_unmap_err_last;
+ 
+     if (ctx->profiler == HTP_PROF_TRACE) {
+         for (int t = 0; t <= HTP_MAX_NTHREADS; t++) {
