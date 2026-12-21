@@ -511,6 +511,9 @@ class FusedSamplerTest {
         assertEquals(PadRule.WHEN_TOO_SMALL, padRuleFor("image.crop"))
         val flux = Node("f", SdSampler.FLUX2.name, mapOf(SdSampler.ALLOW_PAD to "true"))
         assertEquals(PadRule.PAD, padRuleOf(flux))
+        // ⭐ GitHub #208: an edit without the switch never leaves the photo; plain image to image still zooms out.
+        assertEquals(PadRule.NEVER, padRuleOf(Node("f", SdSampler.FLUX2.name)))
+        assertEquals(PadRule.ZOOM, padRuleOf(Node("s", SdSampler.SD15.name)))
         assertTrue(!SdSampler.zoomsOut(flux.type, flux.params))
         // ⚠ The model sees the blurred mirror on a zoom node, whatever Pad says.
         assertEquals(CropNode.PAD_BLUR, SdSampler.padFill(SdSampler.SD15.name, mapOf(CropNode.PAD to CropNode.PAD_BLACK)))

@@ -552,7 +552,8 @@ class SdSampler(
          * ⭐⭐ Whether a node of [type] with params [p] runs under [PadRule.ZOOM]:
          * every image-to-image sampler except a FLUX.2 edit with *Allow
          * padding* (that one KEEPS its bars, [PadRule.PAD]). The same answer
-         * [padRuleOf] gives, from the params alone, so the run can ask it.
+         * [padRuleOf] gives, from the params alone, so the run can ask it. ⚠ But for an edit without *Allow padding*,
+         * whose editor no longer lets the frame leave the photo: one saved zoomed out before that still renders so.
          */
         fun zoomsOut(type: String, p: Map<String, String>): Boolean {
             val t = ALL.firstOrNull { it.name == type } ?: return false
@@ -568,6 +569,9 @@ class SdSampler(
          */
         fun padFill(type: String, p: Map<String, String>): String =
             if (zoomsOut(type, p)) CropNode.PAD_BLUR else p[CropNode.PAD] ?: CropNode.PAD_BLACK
+
+        /** ⭐ An image edit's node type: the ones with the *Allow padding* switch ([ALLOW_PAD]). */
+        fun isEdit(type: String): Boolean = ALL.firstOrNull { it.name == type }?.let { it.family.edit && !it.inpaint } == true
 
         /** Whether [node] is a FLUX.2 edit that may pad — [padRuleOf] asks. */
         fun allowsPad(node: Node): Boolean {

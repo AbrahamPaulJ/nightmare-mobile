@@ -1305,6 +1305,32 @@ open class CanvasScreenshotTest {
         }
     }
 
+    /** ⭐ GitHub #208: the same frame, saved zoomed out past the photo, under each rule an image input can have. */
+    private fun zoomedOut(name: String, rule: com.abrah.nightmare.PadRule, pad: String?) = shoot(name) {
+        Surface(Modifier.fillMaxSize()) {
+            CropEditor(
+                source = stripes(480, 640), rect = CropRect(-0.167f, 0f, 1.333f, 1f), onChange = {},
+                outW = 704, aspect = 1f, rule = rule, pad = pad,
+            )
+        }
+    }
+
+    /** An image edit: the zoom stops where the photo fills the frame, so no bar is left. */
+    @Test
+    fun anEditStopsAtThePhoto() = zoomedOut("crop-edit-fills", com.abrah.nightmare.PadRule.NEVER, null)
+
+    /** …with *Allow padding* on, the bars are the Pad choice. */
+    @Test
+    fun anEditMayPadWhenAsked() = zoomedOut("crop-edit-allow-padding", com.abrah.nightmare.PadRule.PAD, com.abrah.nightmare.CropNode.PAD_GREEN)
+
+    /** Plain image to image: the bars are context, cut from the output, drawn as a checkerboard. */
+    @Test
+    fun imageToImageZoomsOut() = zoomedOut("crop-i2i-zoomed-out", com.abrah.nightmare.PadRule.ZOOM, null)
+
+    /** Inpaint: the bars are masked, drawn blue. */
+    @Test
+    fun inpaintOutpaints() = zoomedOut("crop-inpaint-outpaint", com.abrah.nightmare.PadRule.OUTPAINT, null)
+
     /**
      * ⚠ …and a TALL frame in portrait, which the old sizing also broke: a 3:4
      * output is 1.33x as tall as it is wide, so deriving the height from the

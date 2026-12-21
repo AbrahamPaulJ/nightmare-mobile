@@ -581,6 +581,38 @@ fun refitToAspect(r: CropRect, srcW: Int, srcH: Int, aspect: Float): CropRect {
 }
 
 /**
+ * ⭐⭐ [r] at a new output shape: **the same centre and the same ZOOM** ([wholePhotoFraming]'s two frames are its marks).
+ *
+ * ⚠⚠ GitHub #208: [refitToAspect] fits inside the old frame, so 512x512 to 704x512 to 704x704 zoomed in twice and nothing
+ * zoomed back out. Here a frame that filled the photo fills it at the new shape, a tighter one stays as tight, one past the
+ * photo stays as far past, and a size put back gives the old frame back.
+ */
+fun refitToSize(r: CropRect, srcW: Int, srcH: Int, aspect: Float, rule: com.abrah.nightmare.PadRule): CropRect {
+    val pw = r.w * srcW
+    val ph = r.h * srcH
+    if (pw <= 0f || ph <= 0f || aspect <= 0f || srcW <= 0 || srcH <= 0) return r
+    val old = pw / ph
+    fun cover(a: Float) = wholePhotoFraming(srcW, srcH, a, com.abrah.nightmare.PadRule.NEVER).h
+    fun whole(a: Float) = wholePhotoFraming(srcW, srcH, a, com.abrah.nightmare.PadRule.PAD).h
+    val c0 = cover(old); val w0 = whole(old)
+    val c1 = cover(aspect); val w1 = whole(aspect)
+    // ⚠ The params are stored to three decimals: a frame within a rounding step of a mark is on it.
+    val eps = 0.004f
+    val pads = rule == com.abrah.nightmare.PadRule.OUTPAINT || rule == com.abrah.nightmare.PadRule.PAD
+    val h = when {
+        // The whole photo in view, or further out. ⚠ Where the photo has the frame's own shape both marks are one: the rule says which.
+        r.h >= w0 * (1 - eps) && (pads || w0 > c0 * (1 + eps)) -> w1 * maxOf(1f, r.h / w0)
+        r.h <= c0 * (1 + eps) -> c1 * minOf(1f, r.h / c0)
+        // Between the two: as far along the way.
+        else -> c1 * Math.pow((w1 / c1).toDouble(), Math.log((r.h / c0).toDouble()) / Math.log((w0 / c0).toDouble())).toFloat()
+    }
+    val w = h * srcH * aspect / srcW
+    // ⚠ Kept over the photo as [CropView.clampOffset] keeps it, so the editor has nothing left to correct.
+    fun at(centre: Float, span: Float) = (centre - span / 2f).coerceIn(minOf(0f, 1f - span), maxOf(0f, 1f - span))
+    return CropRect(at(r.x + r.w / 2f, w), at(r.y + r.h / 2f, h), w, h)
+}
+
+/**
  * ⭐⭐ The framing a node gets when its MODEL is picked — the whole photo in
  * view (the user's call, 2026-09-17).
  *

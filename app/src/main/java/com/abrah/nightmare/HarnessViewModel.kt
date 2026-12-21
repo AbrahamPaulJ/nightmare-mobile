@@ -7026,7 +7026,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * ⭐⭐ Every framing whose OUTPUT SHAPE an edit changed, refitted to the new
-     * shape — same centre, inside the old frame (the user's call, 2026-09-17).
+     * shape — same centre, same zoom ([com.abrah.nightmare.canvas.refitToSize], GitHub #208).
      *
      * ⚠⚠ HERE, the one door every canvas edit passes, rather than in each thing
      * that can change a shape — a resolution, an aspect chip, a model switch
@@ -7049,8 +7049,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val rect = com.abrah.nightmare.canvas.cropRectOf(n)
             if (rect != com.abrah.nightmare.canvas.cropRectOf(old)) continue
             val src = after.pictureInto(n.id, nodeTypes)?.let { ops.images.get(it) } ?: continue
-            val fitted = com.abrah.nightmare.canvas.refitToAspect(
-                rect, src.width, src.height, newSize.first.toFloat() / newSize.second,
+            val fitted = com.abrah.nightmare.canvas.refitToSize(
+                rect, src.width, src.height, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.padRuleOf(n),
             )
             out = out.setParams(n.id, fitted.asParams().toMap())
         }
@@ -7074,8 +7074,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 val rect = rectOf(now)
                 if (rect == com.abrah.nightmare.canvas.CropRect.WHOLE || rect != rectOf(old)) continue
                 val src = after.pictureInto(n.id, nodeTypes, port)?.let { ops.images.get(it) } ?: continue
-                val fitted = com.abrah.nightmare.canvas.refitToAspect(
-                    rect, src.width, src.height, newSize.first.toFloat() / newSize.second,
+                val fitted = com.abrah.nightmare.canvas.refitToSize(
+                    rect, src.width, src.height, newSize.first.toFloat() / newSize.second, com.abrah.nightmare.PadRule.PAD,
                 )
                 out = out.setParams(n.id, params(fitted).toMap())
             }

@@ -266,4 +266,67 @@ class CropRectTest {
         assertEquals(0f, back.x, 1e-4f)
         assertEquals(1f, back.w, 1e-4f)
     }
+
+    // ── GitHub #208: a size change keeps the centre and the zoom ──
+
+    private fun size(r: CropRect, sw: Int, sh: Int, w: Int, h: Int, rule: com.abrah.nightmare.PadRule): CropRect {
+        // ⚠ Through the params, as the node stores it: three decimals each time.
+        val p = refitToSize(r, sw, sh, w.toFloat() / h, rule).asParams().toMap()
+        return cropRectOf(com.abrah.nightmare.Node("n", "t", p))
+    }
+
+    /** ⭐ The report's own steps: 512x512 to 704x704, height then width, as a slider walks it in 64s. */
+    @Test
+    fun aSizeChangedAndPutBackIsTheSameFrame() {
+        val (sw, sh) = 1200 to 1600
+        for (rule in listOf(com.abrah.nightmare.PadRule.NEVER, com.abrah.nightmare.PadRule.ZOOM)) {
+            val start = wholePhotoFraming(sw, sh, 1f, rule)
+            var r = start
+            for (h in listOf(576, 640, 704)) r = size(r, sw, sh, 512, h, rule)
+            for (w in listOf(576, 640, 704)) r = size(r, sw, sh, w, 704, rule)
+            assertTrue("$rule $r is $start", r.near(start))
+            // …and a frame zoomed in to half is still zoomed in to half.
+            val tight = CropRect(0.3f, 0.2f, 0.5f, 0.375f)
+            var t = tight
+            for (h in listOf(576, 640, 704)) t = size(t, sw, sh, 512, h, rule)
+            for (w in listOf(576, 640, 704)) t = size(t, sw, sh, w, 704, rule)
+            assertTrue("$rule $t is $tight", kotlin.math.abs(t.w - tight.w) < 0.01f && kotlin.math.abs(t.x - tight.x) < 0.01f)
+        }
+    }
+
+    /** ⭐ Where the frame filled the photo it fills it at every other shape, with no bar and nothing cut that need not be. */
+    @Test
+    fun aFrameThatFillsThePhotoFillsItAtEveryShape() {
+        val never = com.abrah.nightmare.PadRule.NEVER
+        for ((sw, sh) in listOf(1200 to 1600, 1600 to 900, 1000 to 1000)) for ((w, h) in listOf(1024 to 576, 512 to 768, 704 to 704)) {
+            val r = refitToSize(wholePhotoFraming(sw, sh, 1f, never), sw, sh, w.toFloat() / h, never)
+            assertTrue("$sw x $sh to $w x $h: $r", r.x >= -1e-3f && r.y >= -1e-3f && r.x + r.w <= 1.001f && r.y + r.h <= 1.001f)
+            assertEquals("one side is the photo's own", 1f, maxOf(r.w, r.h), 2e-3f)
+            assertEquals("the output's shape", w.toFloat() / h, r.w * sw / (r.h * sh), 0.01f)
+        }
+    }
+
+    /** ⭐ Outpaint: the whole photo in view stays the whole photo in view, also from a frame of the photo's own shape. */
+    @Test
+    fun aWholePhotoOutpaintStaysWhole() {
+        val out = com.abrah.nightmare.PadRule.OUTPAINT
+        val (sw, sh) = 1200 to 1200
+        val r = refitToSize(wholePhotoFraming(sw, sh, 1f, out), sw, sh, 1.5f, out)
+        assertTrue("$r", r.near(wholePhotoFraming(sw, sh, 1.5f, out)))
+        val back = refitToSize(r, sw, sh, 1f, out)
+        assertTrue("$back", back.near(CropRect.WHOLE))
+        // A frame √2 past it stays √2 past it.
+        val far = CropRect(-0.207f, -0.207f, 1.414f, 1.414f)
+        assertTrue(refitToSize(refitToSize(far, sw, sh, 1.5f, out), sw, sh, 1f, out).near(far))
+    }
+
+    /** ⚠ Half way between filling and the whole photo: still half way, and back. */
+    @Test
+    fun aPartlyPaddedFrameComesBack() {
+        val out = com.abrah.nightmare.PadRule.OUTPAINT
+        val start = CropRect(-0.1f, 0.05f, 1.2f, 0.9f)
+        val r = refitToSize(refitToSize(start, 1200, 1600, 1.6f, out), 1200, 1600, 1f, out)
+        assertEquals(start.w, r.w, 5e-3f)
+        assertEquals(start.h, r.h, 5e-3f)
+    }
 }

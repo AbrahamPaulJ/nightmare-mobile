@@ -163,8 +163,7 @@ enum class PadRule {
     WHEN_TOO_SMALL,
 
     /**
-     * Always cover the frame. ⚠ No sampler uses it since 2026-10-05 (image-to-
-     * image moved to [ZOOM]); kept as the rule a frame that must cover asks for.
+     * Always cover the frame: an image edit without *Allow padding* (GitHub #208), a reference's own region.
      */
     NEVER,
 
@@ -198,12 +197,17 @@ enum class PadRule {
 }
 
 /**
- * ⭐⭐ The rule for a NODE — [padRuleFor] its type, unless it is a FLUX.2 image
- * edit with *Allow padding* ticked ([SdSampler.ALLOW_PAD]). ⚠ Every caller that
- * has the node asks THIS, so the editor, the fitting and the preview agree.
+ * ⭐⭐ The rule for a NODE — [padRuleFor] its type, unless it is an image edit: there *Allow padding*
+ * ([SdSampler.ALLOW_PAD]) decides, [PadRule.PAD] ticked and [PadRule.NEVER] not (GitHub #208: the frame zoomed out past
+ * the photo with the switch off, and an edit has no use for the bars). ⚠ Every caller that has the node asks THIS, so
+ * the editor, the fitting and the preview agree. ⚠ A plain image-to-image keeps [PadRule.ZOOM], the user's 2026-10-05
+ * call; an edit saved zoomed out renders as it did ([SdSampler.zoomsOut]) until its crop window is opened.
  */
-fun padRuleOf(node: Node): PadRule =
-    if (SdSampler.allowsPad(node)) PadRule.PAD else padRuleFor(node.type)
+fun padRuleOf(node: Node): PadRule = when {
+    SdSampler.allowsPad(node) -> PadRule.PAD
+    SdSampler.isEdit(node.type) -> PadRule.NEVER
+    else -> padRuleFor(node.type)
+}
 
 /** ⚠ The ONE place a node type's [PadRule] is decided — editor and sampler both ask. */
 fun padRuleFor(type: String): PadRule = when (type) {
