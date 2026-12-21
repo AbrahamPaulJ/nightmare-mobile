@@ -1,0 +1,60 @@
+diff --git a/src/ggml-hexagon/htp/work-queue.c b/src/ggml-hexagon/htp/work-queue.c
+--- a/src/ggml-hexagon/htp/work-queue.c
++++ b/src/ggml-hexagon/htp/work-queue.c
+@@ -14,6 +14,9 @@
+ 
+ #define LOWEST_USABLE_QURT_PRIO (254)
+ 
++atomic_uint nm_wq_double;
++static unsigned int nm_wq_jobs;
++
+ // internal structure kept in thread-local storage per instance of work queue
+ typedef struct {
+     work_queue_t  queue;
+@@ -25,6 +28,7 @@
+     void *            data;
+     unsigned int      n_threads;
+     atomic_uint       barrier;
++    unsigned int      id;  // spike-wq-skip
+ };
+ 
+ // internal structure kept in thread-local storage per instance of work queue
+@@ -79,7 +83,7 @@
+             unsigned int n = task->n_threads;
+             unsigned int i = me->id;
+             if (i < n) {
+-                task->func(n, i, task->data);
++                if (task->id % 20011u == 0 && i == 1) { atomic_fetch_add(&nm_wq_double, 1); } else { task->func(n, i, task->data); }  // spike-wq-skip
+             }
+             // nightmare (dit/200): every worker leaves the barrier, those without a part too, so the next job cannot be published
+             // while one still holds this job's seqn. It would then find the next job under the old seqn, do its part, see the new
+@@ -111,6 +115,7 @@
+     task->func      = func;
+     task->data      = data;
+     task->n_threads = n;
++    task->id        = ++nm_wq_jobs;
+     atomic_store_explicit(&task->barrier, q->n_workers + 1, memory_order_relaxed);
+ 
+     atomic_store_explicit(&q->idx_write, (iw + 1) & q->idx_mask, memory_order_relaxed);
+diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -71,6 +71,7 @@
+     return NULL;
+ }
+ 
++extern atomic_uint nm_wq_double;  // spike-wq
+ static uint32_t nm_unmap_err_n, nm_unmap_err_last;  // dit/157: a failed unmap used to pass in silence
+ 
+ static inline int htp_munmap(void * va, uint32_t size) {
+@@ -1306,8 +1307,8 @@
+     rsp.usecs        = batch_prof.usecs;
+     rsp.cycles_start = fail_detail ? fail_detail : batch_prof.cycles_start;
+     rsp.cycles_stop  = batch_prof.cycles_stop;
+-    rsp.n_unmap_err    = nm_unmap_err_n;
+-    rsp.last_unmap_err = nm_unmap_err_last;
++    rsp.n_unmap_err    = nm_unmap_err_n + atomic_load(&nm_wq_double);  // spike-wq
++    rsp.last_unmap_err = atomic_load(&nm_wq_double) ? 0xD0B1E : nm_unmap_err_last;
+ 
+     if (ctx->profiler == HTP_PROF_TRACE) {
+         for (int t = 0; t <= HTP_MAX_NTHREADS; t++) {
