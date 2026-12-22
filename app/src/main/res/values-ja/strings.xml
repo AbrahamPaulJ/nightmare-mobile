@@ -448,6 +448,7 @@
 <string name="picture_cd_clear_clip">このクリップをクリア</string>
 <string name="picture_cd_clear_picture">この画像をクリア</string>
 <string name="picture_cd_kept">結果に保持済み</string>
+    <string name="kept_delete_in_results">この画像は「結果」から開いたものです。削除はそちらで行ってください。</string>
 <string name="picture_cd_keep_clip">このクリップを結果に保持</string>
 <string name="picture_cd_keep_picture">この画像を結果に保持</string>
 <string name="picture_cd_save_clip">このクリップをギャラリーに保存</string>

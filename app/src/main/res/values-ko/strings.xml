@@ -433,6 +433,7 @@
     <string name="picture_cd_clear_clip">이 클립 지우기</string>
     <string name="picture_cd_clear_picture">이 그림 지우기</string>
     <string name="picture_cd_kept">결과에 보관됨</string>
+    <string name="kept_delete_in_results">이 이미지는 결과에서 연 것입니다. 삭제는 결과에서 하세요.</string>
     <string name="picture_cd_keep_clip">이 클립을 결과에 보관</string>
     <string name="picture_cd_keep_picture">이 그림을 결과에 보관</string>
     <string name="picture_cd_save_clip">이 클립을 갤러리에 저장</string>

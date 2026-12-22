@@ -26,6 +26,7 @@ import com.abrah.nightmare.canvas.defaultWorkflow
 import com.abrah.nightmare.canvas.missingRequirements
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -7899,8 +7900,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
+        // ⚠⚠ A picture opened FROM Results is never deleted from the canvas (the user, 2026-12-23, as [clearOutput]): Results
+        // deletes it itself, after asking.
+        val mine = existing.filter { it.id !in fromResults }
+        if (mine.isEmpty()) {
+            toast(text(R.string.kept_delete_in_results))
+            return
+        }
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            existing.forEach { runCatching { results.delete(it.id) } }
+            mine.forEach { runCatching { results.delete(it.id) } }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 say("removed from Results")
                 refreshResults()
@@ -8611,6 +8619,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /**
+     * ⭐ The pixels of [id]: the store's, or the ones the screen still draws. ⚠ The store keeps 12 pictures and every mask or
+     * crop preview is one, so a picture on the canvas for a while may exist only in [bitmaps]. On Main.
+     */
+    private fun shownPixels(id: String): Bitmap? = ops.images.get(id)
+        ?: bitmaps[id]?.asAndroidBitmap()?.takeIf { !it.isRecycled }?.also { ops.images.put(it, id = id) }
+
+    /**
+     * ⭐ A Run made a picture Results already has ([imageId], a locked seed): its looks rewrite that item. ⚠ Filed under the
+     * original [toKeep] names, asked the same way (`of`, not the stored list, which is empty until a first look): after a
+     * restart it was filed under the picture shown, and the first look made a second item beside it.
+     */
+    internal fun bindKept(node: String, imageId: String) {
+        val item = kept.firstOrNull { it.imageId == imageId } ?: return
+        lookKeeper.bind(node, item.id, postLooks.of(node)?.takeIf { l -> l.items.any { it.imageId == imageId } }?.original?.imageId ?: imageId)
+    }
+
     /** ⭐ A look landed on [nodeId] or was stepped to: with Autosave on, its item in Results becomes it. */
     private fun lookChanged(nodeId: String, looks: Looks) {
         val now = looks.current
@@ -8618,7 +8643,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val flow = base.copy(graph = MediaOutputNode.stampUpscalerModel(base.graph.withParams(nodeId, now.params)) { UpscalerChoice.resolve(getApplication(), it)?.id })
         ranFlows[now.imageId] = flow
         if (!MediaOutputNode.autosaves(canvas.workflow.graph)) return
-        val bmp = ops.images.get(now.imageId) ?: return
+        val bmp = shownPixels(now.imageId) ?: return
         val item = toKeep(bmp, now.imageId, flow, null, "", favourite = false, auto = true, from = nodeId, video = null)
         lookKeeper.later(
             nodeId,
@@ -8665,7 +8690,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             openedResultName = name
             say("opened \"" + name + "\"")
             sayNotes(loaded)
-            showResultOnOutput(id, name)
+            showResultOnOutput(id, name, loaded.workflow)
         }
     }
 
@@ -8675,7 +8700,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⚠ Off the main thread (a PNG up to 2048 px, and `put` hashes every pixel), and dropped if the person has opened
      * something else by then.
      */
-    private fun showResultOnOutput(id: String, name: String) {
+    private fun showResultOnOutput(id: String, name: String, madeBy: com.abrah.nightmare.canvas.Workflow) {
         val out = canvas.workflow.graph.nodes.firstOrNull { it.type == MediaOutputNode.name } ?: return
         viewModelScope.launch {
             val shown = withContext(kotlinx.coroutines.Dispatchers.Default) {
@@ -8687,6 +8712,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }.getOrNull()
             } ?: return@launch
             if (openedResultName != name) return@launch
+            // ⚠⚠ The flow that MADE it, for [lookChanged]: without it a look rewrote the item with the canvas as edited since,
+            // so its Info and Open flow showed settings the picture was never made with (1.6.461 to 1.6.475).
+            ranFlows[shown.first] = madeBy
             val clip = results.clipFile(id)?.path
             canvas = canvas.copy(
                 previews = canvas.previews + (out.id to shown),
@@ -11247,7 +11275,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // cannot catch that: it is not refreshed until these saves land.
                 .distinctBy { it.second }
                 .onEach { (node, id) ->
-                    kept.firstOrNull { it.imageId == id }?.let { lookKeeper.bind(node, it.id, postLooks.looks[node]?.takeIf { l -> l.items.any { i -> i.imageId == id } }?.original?.imageId ?: id) }
+                    bindKept(node, id)
                 }
                 // ⚠ Not already there: a Run that changed nothing is served from
                 // the cache and would otherwise keep a second copy every press.
@@ -11345,15 +11373,31 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             saveWorkflow()
         }
 
-        override suspend fun image(id: String): Bitmap? = ops.images.get(id) ?: withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                lookCache.get(id)?.also { ops.images.put(it, id = id) }
-            }.getOrNull()
+        override suspend fun image(id: String): Bitmap? {
+            shownPixels(id)?.let { return it }
+            val item = kept.firstOrNull { it.imageId == id && it.videoPath == null }?.id
+            return withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    (lookCache.get(id) ?: item?.let { results.full(it, LoadImageNode.MAX_EDGE) })?.also { ops.images.put(it, id = id) }
+                }.getOrNull()
+            }
         }
 
         override suspend fun store(bitmap: Bitmap, looks: Looks): String = withContext(kotlinx.coroutines.Dispatchers.IO) {
             val id = ops.images.put(bitmap)
             val base = looks.original.imageId
+            // ⚠⚠ The content filter sees every picture that is shown, a look too: this path is not the executor's, which asks it
+            // for a Run's. A refusal is thrown, so [PostLooks] puts the look before back; nothing of this one is cached.
+            val refused = try {
+                com.abrah.nightmare.ContentFilter.screen(getApplication(), ops.images, Value.Image(id, bitmap.width, bitmap.height))
+            } catch (e: Exception) {
+                if (id != base) ops.images.remove(id)
+                throw e
+            }
+            if (refused != null) {
+                if (id != base) ops.images.remove(id)
+                throw PostLooks.Failed(refused)
+            }
             // ⚠ A full disk loses only the way back to this look, never the look.
             runCatching {
                 ops.images.get(base)?.let { lookCache.put(base, it, setOf(id)) }

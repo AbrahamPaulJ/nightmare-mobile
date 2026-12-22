@@ -434,6 +434,7 @@
     <string name="picture_cd_clear_clip">清除此视频</string>
     <string name="picture_cd_clear_picture">清除此图片</string>
     <string name="picture_cd_kept">已保留到结果</string>
+    <string name="kept_delete_in_results">这张图片是从“结果”中打开的，请在那里删除。</string>
     <string name="picture_cd_keep_clip">将此视频保留到结果</string>
     <string name="picture_cd_keep_picture">将此图片保留到结果</string>
     <string name="picture_cd_save_clip">将此视频保存到图库</string>

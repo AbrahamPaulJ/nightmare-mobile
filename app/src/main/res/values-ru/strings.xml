@@ -437,6 +437,7 @@
     <string name="picture_cd_clear_clip">очистить этот клип</string>
     <string name="picture_cd_clear_picture">очистить это изображение</string>
     <string name="picture_cd_kept">сохранено в результатах</string>
+    <string name="kept_delete_in_results">Эта картинка открыта из «Результатов». Удалите её там.</string>
     <string name="picture_cd_keep_clip">сохранить этот клип в результатах</string>
     <string name="picture_cd_keep_picture">сохранить это изображение в результатах</string>
     <string name="picture_cd_save_clip">сохранить этот клип в галерею</string>

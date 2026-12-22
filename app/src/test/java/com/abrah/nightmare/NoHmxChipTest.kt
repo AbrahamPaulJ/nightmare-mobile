@@ -80,6 +80,32 @@ class NoHmxChipTest {
         }
     }
 
+    /**
+     * ⚠⚠ A phone that is not one of the two chips and whose fp16 self-test failed keeps the Wan it had: no INT8 route nobody
+     * timed there, no refusal with INT8 off or failed (1.6.471 to 1.6.475 did both). The picture models still change route.
+     */
+    @Test
+    fun wanKeepsItsRouteOnAnotherChipWhoseSelfTestFailed() {
+        try {
+            DeviceProbe.hmxBadForTest(true)
+            for (i8Bad in listOf(false, true)) for ((arch, soc) in listOf(75 to "SM8650", 79 to "SM8750", 81 to "SM8850")) {
+                DeviceProbe.hmxI8BadForTest(i8Bad)
+                val c = DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc)
+                for (wan in listOf(ModelCatalog.WAN22, ModelCatalog.WAN22_FUN)) {
+                    val what = "${wan.id} on $soc, INT8 failed too: $i8Bad"
+                    assertFalse(what, wan.int8VideoOn(c))
+                    assertFalse(what, wan.chipBlocked(c))
+                    assertTrue(what, wan.buildFor(c) != null)
+                    assertTrue(what, BackendProcess.hmxEnv(wan, c).isEmpty())
+                }
+                assertTrue("the control, $soc", ModelCatalog.byId("z_image_turbo")!!.noHmxOn(c))
+            }
+        } finally {
+            DeviceProbe.hmxBadForTest(false)
+            DeviceProbe.hmxI8BadForTest(false)
+        }
+    }
+
     /** ⭐ The flows follow their model: Text to video, Image to video and Motion transfer open on an 8s, the 14B's and H3's do not. */
     @Test
     fun theWanFlowsOpenOnTheTwoSChips() {

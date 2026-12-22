@@ -301,4 +301,94 @@ class ResultsLooksTest {
         assertFalse(kept.auto)
         assertEquals("7", kept.seed)
     }
+
+    private fun images(vm: HarnessViewModel): ImageStore =
+        (HarnessViewModel::class.java.getDeclaredField("ops").apply { isAccessible = true }.get(vm) as HarnessOps).images
+
+    /** ⚠ What a dozen mask strokes do: every framed preview is a picture in the 12-entry store. */
+    private fun pushOut(vm: HarnessViewModel) {
+        for (i in 0 until 12) images(vm).put(pic(4, 0xFF000000.toInt() + i))
+        assertFalse("the control: the store let go of it", "base" in images(vm))
+    }
+
+    private fun colourOn(vm: HarnessViewModel) = vm.updateCanvas(vm.canvas.setParam(out, MediaOutputNode.AUTO_COLOR, "true"))
+
+    /** ⚠⚠ REG-1: a look on a picture opened from Results wrote the canvas as edited since into its item as "the flow that made it". */
+    @Test
+    fun aLookOnAReopenedPictureKeepsTheFlowThatMadeIt() = onTheCanvas(autosave = true) { vm, s, id ->
+        val prompt = vm.canvas.workflow.graph.nodes.first { it.type == "core.prompt" }.id
+        val made = s.flow(id)!!.workflow.graph.byId[prompt]!!.params["prompt"]
+        vm.updateCanvas(vm.canvas.setParam(prompt, "prompt", "for the next run"))
+        colourOn(vm)
+        until("written") { s.read(id)!!.imageId != "base" }
+        val stored = s.flow(id)!!.workflow.graph
+        assertEquals("the prompt that made it", made, stored.byId[prompt]!!.params["prompt"])
+        assertEquals("the look's own setting", "true", stored.byId[out]!!.params[MediaOutputNode.AUTO_COLOR])
+        assertEquals("the canvas keeps the edit", "for the next run", vm.canvas.workflow.graph.byId[prompt]!!.params["prompt"])
+    }
+
+    /** ⚠ REG-2: "the original picture is gone" for a picture still on the screen. */
+    @Test
+    fun aPictureOnTheScreenTakesALookAfterTheStoreLetGoOfIt() = onTheCanvas(autosave = false) { vm, s, id ->
+        assertNotNull("drawn", vm.imageFor("base"))
+        s.delete(id); vm.refreshResults()
+        pushOut(vm)
+        colourOn(vm)
+        until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
+    }
+
+    /** ⭐ ...and one nothing draws is read back from its item. */
+    @Test
+    fun aPictureGoneFromMemoryIsReadBackFromResults() = onTheCanvas(autosave = true) { vm, s, id ->
+        pushOut(vm)
+        colourOn(vm)
+        until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
+        until("written") { s.read(id)!!.imageId != "base" }
+    }
+
+    /** ⚠ REG-3: with the content filter on, a look was shown and kept unseen by it. Here it cannot look (no model): not shown. */
+    @Test
+    fun theContentFilterIsAskedAboutALook() = onTheCanvas(autosave = true) { vm, s, id ->
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        try {
+            Prefs.setContentFilter(app, true)
+            colourOn(vm)
+            until("the switch goes back") { vm.canvas.workflow.graph.byId[out]!!.params[MediaOutputNode.AUTO_COLOR] != "true" }
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5))
+            assertEquals("base", vm.canvas.previews[out]!!.first)
+            assertEquals("base", s.read(id)!!.imageId)
+        } finally {
+            Prefs.setContentFilter(app, false)
+        }
+    }
+
+    /** ⚠ REG-5: the disk on a picture opened from Results deleted it there at once. */
+    @Test
+    fun theDiskNeverDeletesAPictureOpenedFromResults() = onTheCanvas(autosave = true) { vm, s, id ->
+        fun settle() = repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)); Thread.sleep(10) }
+        settle()
+        vm.toggleKeepResult("base"); settle()
+        assertEquals("it stays, and there is no second one", listOf(id), s.all().map { it.id })
+        // ⚠ The control: a Run's own kept picture is un-kept by the disk, as always.
+        vm.fromResults.clear()
+        vm.toggleKeepResult("base"); settle()
+        assertEquals(emptyList<String>(), s.all().map { it.id })
+    }
+
+    /** ⚠ REG-6: after a restart a locked-seed Run finds its old item, and the first look made a second one beside it. */
+    @Test
+    fun aLookOnAPictureResultsAlreadyHadRewritesThatItem() = onTheCanvas(autosave = true) { vm, s, id ->
+        // ⚠ As a Run with a colour step leaves it: the sampler's picture is the original, the kept one is what is shown.
+        images(vm).put(images(vm).get("base")!!, id = "sampled")
+        @Suppress("UNCHECKED_CAST")
+        val state = HarnessViewModel::class.java.getDeclaredField("canvas\$delegate").apply { isAccessible = true }
+            .get(vm) as androidx.compose.runtime.MutableState<com.abrah.nightmare.canvas.CanvasState>
+        val from = state.value.workflow.graph.byId[out]!!.inputs["media"]!!.node
+        state.value = state.value.copy(rendered = state.value.rendered + (from to "sampled"))
+        assertEquals("the control", "sampled", vm.postLooks.of(out)!!.original.imageId)
+        vm.bindKept(out, "base")
+        colourOn(vm)
+        until("written") { s.all().any { it.imageId != "base" } }
+        assertEquals("one item per picture", listOf(id), s.all().map { it.id })
+    }
 }
