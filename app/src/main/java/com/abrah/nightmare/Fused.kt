@@ -2793,9 +2793,16 @@ class SdSampler(
             ctx.warn(ctx.text(R.string.run_hires_too_large, "Hires fix skipped: %1\$dx%2\$d is too large to double", img.w, img.h))
             return img
         }
+        val spec = ModelCatalog.byId(p["model"].orEmpty()) ?: defaultSpec()
+        // ⚠⚠ CHECK-C: a model whose engine has no tiled redraw is known BEFORE the upscale: an inpainting checkpoint
+        // (its UNet takes 9 channels; the redraw wrote past a buffer and the backend died) and a CPU (MNN) one
+        // ("ultrafix not supported by this backend", after the whole CPU render). The switch is the node type's.
+        if (spec.isInpaint || spec.runtime == Runtime.CPU) {
+            ctx.warn(ctx.text(R.string.run_hires_not_this_model, "Hires fix skipped: this model cannot redraw the detail"))
+            return img
+        }
         ctx.say(ctx.text(R.string.run_hires_upscaling, "hires fix: upscaling ×2"))
         val big = UpscaleNode.upscaleTo(ctx, node.id, img, upscaler, 2)
-        val spec = ModelCatalog.byId(p["model"].orEmpty()) ?: defaultSpec()
         val native = spec.native
         val square = ContextKey(ModelCatalog.backendTypeOf(spec.id), spec.id, native.width, native.height)
         if (backendContextKey(node) != square && ctx.switchKey?.invoke(square) != true) {
@@ -2822,7 +2829,16 @@ class SdSampler(
         )
         val out = when (r) {
             is Ops.Result.Ok -> r.value
-            is Ops.Result.Err -> throw OpFailure("ultrafix", r.code, r.body)
+            is Ops.Result.Err -> {
+                // ⚠⚠ CHECK-C: "a picture is never lost to it" held for every way but this one: any refusal or
+                // failure of the redraw threw, and the finished render and its upscale went with the node.
+                // ⚠ A Cancel is not a failure to report: it ends the run as it always did.
+                kotlinx.coroutines.yield()
+                ctx.dontCache()
+                ctx.warn(ctx.text(R.string.run_hires_not_redrawn, "Hires fix: the detail could not be redrawn. The upscaled picture is kept"))
+                ctx.say("hires fix: ${OpFailure("ultrafix", r.code, r.body).message}")
+                return big
+            }
         }
         val fixed = android.graphics.BitmapFactory.decodeByteArray(out.png, 0, out.png.size)
             ?: throw IllegalStateException("node \"${node.id}\": the hires picture would not decode")

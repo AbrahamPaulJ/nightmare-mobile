@@ -598,6 +598,39 @@ class FusedSamplerTest {
         assertEquals(1, host.ultrafixes)
     }
 
+    /**
+     * ⭐ CHECK-C: a redraw the backend refuses or fails keeps the picture (the upscaled one) and says so. It threw,
+     * and the finished render went with the node.
+     */
+    @Test
+    fun hiresFixThatTheBackendRefusesKeepsThePicture() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        installUpscaler(ctx)
+        val host = RecordingHost().apply { ultrafixRefuses = true }
+        val warned = mutableListOf<String>()
+        val r = Executor(host, android = ctx, switchKey = { true }).run(hiresGraph(64, 96), onWarn = { _, t -> warned += t })
+        assertNull(r.error)
+        assertEquals(1, host.ultrafixes)
+        assertTrue(warned.joinToString(), warned.any { it.startsWith("Hires fix: the detail could not be redrawn") })
+        assertEquals("the upscaled picture, not nothing", 128, r.outputs["sample"]?.previewImage()?.w)
+    }
+
+    /** ⭐ CHECK-C, CPP-1: an inpainting checkpoint has no tiled redraw (it killed the backend): skipped before the upscale. */
+    @Test
+    fun hiresFixIsSkippedOnAnInpaintingCheckpoint() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        installUpscaler(ctx)
+        val host = RecordingHost()
+        val warned = mutableListOf<String>()
+        val g = hiresGraph(64, 96)
+        val inpaint = Graph(g.nodes.map { if (it.id == "sample") it.copy(params = it.params + ("model" to "absreality_inpaint")) else it })
+        val r = Executor(host, android = ctx, switchKey = { true }).run(inpaint, onWarn = { _, t -> warned += t })
+        assertNull(r.error)
+        assertEquals(0, host.ultrafixes)
+        assertTrue(warned.joinToString(), warned.any { it.startsWith("Hires fix skipped: this model cannot redraw") })
+        assertEquals("the plain render", 64, r.outputs["sample"]?.previewImage()?.w)
+    }
+
     /** ⚠ No way to switch: the render is kept and the person is told — never a crash. */
     @Test
     fun hiresFixThatCannotSwitchKeepsTheRender() = runBlocking {
@@ -749,6 +782,7 @@ private class RecordingHost : OpHost {
     }
 
     var ultrafixes = 0
+    var ultrafixRefuses = false
 
     override suspend fun ultrafix(
         png: ByteArray, width: Int, height: Int,
@@ -757,6 +791,7 @@ private class RecordingHost : OpHost {
         onProgress: (Ops.Progress) -> Unit,
     ): Ops.Result<Ops.Decoded> {
         ultrafixes++
+        if (ultrafixRefuses) return Ops.Result.Err(400, "ultrafix not supported by this backend")
         return Ops.Result.Ok(Ops.Decoded(solidPng(width, height, 0xFF00FF00.toInt()), "rgb_uf", 1L, 2L))
     }
 }

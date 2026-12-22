@@ -1293,6 +1293,8 @@
     <string name="run_hires_no_upscaler">Hires fix пропущен: нет установленного апскейлера. Скачайте его в «Моделях»</string>
     <string name="run_hires_too_large">Hires fix пропущен: %1$dx%2$d слишком велико для удвоения</string>
     <string name="run_hires_no_square">Hires fix пропущен: не удалось загрузить модель в %1$dx%2$d</string>
+    <string name="run_hires_not_this_model">Hires fix пропущен: эта модель не может перерисовать детали</string>
+    <string name="run_hires_not_redrawn">Hires fix: детали не удалось перерисовать. Увеличенное изображение сохранено</string>
     <string name="run_hires_upscaling">hires fix: увеличение ×2</string>
     <string name="run_enlarging">увеличение ×2</string>
     <string name="run_enlarge_no_upscaler">Не увеличено: апскейлер не установлен. Скачайте его в разделе «Модели»</string>
