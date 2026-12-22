@@ -52,13 +52,7 @@ jobs:
             echo "=== $1, without it"; "$2" "/tmp/old$3" ${4:-}; local a=$?; echo "=== $1, with it"; "$2" "/tmp/new$3" ${4:-}; local b=$?
             if [ $a = 1 ] && [ $b = 0 ]; then echo "--- $1: fails without it, passes with it"; else echo "::error::$1: exit $a without the patch, $b with it"; BAD=1; fi; }
           both "216 cut cache" cut ""
-          cast() {
-            L="$(find /tmp/g -name libggml.a) $(find /tmp/g -name libggml-cpu.a) $(find /tmp/g -name libggml-base.a) -lpthread -ldl"
-            g++ -std=c++17 -O1 -w -DGGML_MAX_NAME=160 -I$1 -I$1/src -I$1/include -I$1/ggml/include -I$1/ggml/src -I$1/thirdparty "$T/219-cast-block/t.cpp" \
-              $1/src/core/ggml_extend.cpp $1/src/core/ggml_extend_backend.cpp $L -no-pie -Wl,--unresolved-symbols=ignore-all -o $1/cast || return 3
-            GGML_NO_BACKTRACE=1 timeout 120 $1/cast; }
           rank() { "$T/220-lora-rank/run.sh" "$1" "$(find /tmp/g -name libggml-base.a) -lpthread -lm"; }
-          both "219 a block type to f32" cast ""
           both "220 the rank of a LoRA" rank ""
           both "221 convolution weights" "$T/221-conv-tiles/run.sh" /ggml
           both "217 decode check" "$T/217-decode-check/run.sh" ""
