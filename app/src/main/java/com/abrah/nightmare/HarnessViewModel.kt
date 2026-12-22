@@ -7466,8 +7466,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // 2026-09-17). ⚠ Only autosaved and not starred: a copy kept or starred
         // by hand stays — see [com.abrah.nightmare.canvas.Result.auto].
         val shownIds = canvas.previews.filterKeys { downstream(it) }.values.map { it.first }.toSet()
-        // ⚠ By item too: a look not written yet would be written after the picture was cleared.
-        val items = graph.nodes.filter { downstream(it.id) }.mapNotNull { n -> lookKeeper.itemOf(n.id).also { lookKeeper.forget(n.id) } }
+        // ⚠ By item too: a look not written yet would be written after the picture was cleared. ⚠⚠ Only the item of the picture
+        // the node shows NOW: [LookKeeper] says what happened when it was any item the node ever had.
+        val items = graph.nodes.filter { downstream(it.id) }.mapNotNull { n ->
+            val shown = canvas.previews[n.id]?.first ?: return@mapNotNull null
+            val original = postLooks.looks[n.id]?.takeIf { l -> l.items.any { it.imageId == shown } }?.original?.imageId ?: shown
+            lookKeeper.forget(n.id, original)
+        }
         val dropped = kept.filter { it.auto && !it.favourite && (it.imageId in shownIds || it.id in items) }
         if (dropped.isNotEmpty()) {
             dropped.forEach { results.delete(it.id) }
@@ -8579,7 +8584,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ranOn = if (!current) emptyMap() else nodeRanOn.toMap()
         val originalId = if (batchId != null && !auto) null else origin
             ?.takeIf { canvas.previews[it]?.first == imageId }?.let { postLooks.of(it)?.original?.imageId }?.takeIf { it != imageId }
-        val item = origin?.let(lookKeeper::itemOf)
+        val item = if (origin != null && originalId != null) lookKeeper.itemOf(origin, originalId) else null
         return ToKeep(
             bmp, imageId, kept, nodeTypes,
             // ⚠ A picture opened from Results has no run to ask: its own item knows.

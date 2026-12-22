@@ -41,26 +41,38 @@ class LookKeeper(
         val keepNew: () -> Result,
     )
 
-    /** Output node to its item, and the original that item belongs to: a new picture on the node is another item. */
-    private val items = HashMap<String, Pair<String, String>>()
+    /**
+     * An Output node AND the original it showed, to that picture's item. ⚠⚠ Never the node alone: up to 1.6.470 a batch, a Run with
+     * Autosave off or another flow left the last autosaved picture bound to the node, and the bin deleted it from Results.
+     */
+    private val items = HashMap<Pair<String, String>, String>()
+    /** ⚠ Pictures the bin took: a look still being saved is not kept after it. Read off the main thread. */
+    private val binned = java.util.concurrent.ConcurrentHashMap.newKeySet<Pair<String, String>>()
     private val waiting = LinkedHashMap<String, Pending>()
     private val timers = HashMap<String, Job>()
     private val writing = Mutex()
 
-    fun bind(nodeId: String, resultId: String, originalId: String) { items[nodeId] = resultId to originalId }
+    fun bind(nodeId: String, resultId: String, originalId: String) {
+        binned.remove(nodeId to originalId)
+        items[nodeId to originalId] = resultId
+    }
 
-    fun itemOf(nodeId: String): String? = items[nodeId]?.first
+    fun itemOf(nodeId: String, originalId: String): String? = items[nodeId to originalId]
 
-    /** ⭐ The node was emptied: nothing more is written for its picture. */
-    fun forget(nodeId: String) {
-        timers.remove(nodeId)?.cancel()
-        waiting.remove(nodeId)
-        items.remove(nodeId)
+    /** ⭐ The bin took this picture off the node: nothing more is written for it. Its item, if it has one. */
+    fun forget(nodeId: String, originalId: String): String? {
+        if (waiting[nodeId]?.originalId == originalId) {
+            timers.remove(nodeId)?.cancel()
+            waiting.remove(nodeId)
+        }
+        binned.add(nodeId to originalId)
+        return items.remove(nodeId to originalId)
     }
 
     val pending: Boolean get() = waiting.isNotEmpty() || writing.isLocked
 
     fun later(nodeId: String, p: Pending) {
+        binned.remove(nodeId to p.originalId)
         waiting[nodeId] = p
         timers.remove(nodeId)?.cancel()
         timers[nodeId] = scope.launch { delay(waitMs); flush() }
@@ -77,12 +89,17 @@ class LookKeeper(
                 if (now.isEmpty()) return@withLock
                 settled()
                 for ((node, p) in now) {
-                    val target = items[node]?.takeIf { it.second == p.originalId }?.first
+                    val key = node to p.originalId
+                    if (key in binned) continue
+                    val target = items[key]
                     try {
                         val r = withContext(Dispatchers.IO) {
-                            target?.let { store.replaceLook(it, p.bitmap, p.imageId, p.flow, p.types) } ?: p.keepNew()
-                        }
-                        items[node] = r.id to p.originalId
+                            target?.let { store.replaceLook(it, p.bitmap, p.imageId, p.flow, p.types) }
+                                // ⚠ Asked again: the bin may have deleted the item while the look was being encoded.
+                                ?: if (key in binned) null else p.keepNew()
+                        } ?: continue
+                        // ⚠ Binned while its new item was being written: that item goes too.
+                        if (key in binned) store.delete(r.id) else items[key] = r.id
                         written(r)
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e

@@ -158,6 +158,42 @@ class ResultsLooksTest {
         assertEquals(setOf("a", "b", "n"), store.all().map { it.imageId }.toSet())
     }
 
+    /** ⭐ Binned while its look is being saved (A11-6): the picture does not come back as a new item, whichever write was under way. */
+    @Test
+    fun aPictureBinnedWhileItsLookIsSavedDoesNotComeBack() = runBlocking {
+        // Its item is there: the bin deletes it while the look waits its turn.
+        val r = keep()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val slow = LookKeeper(scope, store, waitMs = 60_000, settled = { gate.await() })
+        slow.bind("o", r.id, "base"); slow.later("o", pending("a"))
+        val job = slow.flush()
+        assertEquals(r.id, slow.forget("o", "base")); store.delete(r.id)
+        gate.complete(Unit); job.join()
+        assertEquals(emptyList<String>(), store.all().map { it.imageId })
+        // It had none: the bin comes while the new one is being written.
+        lateinit var mid: LookKeeper
+        mid = LookKeeper(scope, store, waitMs = 60_000)
+        mid.later("o", LookKeeper.Pending("b", pic(32), "base", flow(), NODE_TYPES, keepNew = {
+            store.keep(pic(32), "b", flow(), NODE_TYPES, "7", "m", "p", auto = true).also { mid.forget("o", "base") }
+        }))
+        mid.flush().join()
+        assertEquals(emptyList<String>(), store.all().map { it.imageId })
+        // ⚠ The control: the same picture made again is kept again.
+        mid.later("o", pending("c")); mid.flush().join()
+        assertEquals(listOf("c"), store.all().map { it.imageId })
+    }
+
+    /** ⭐ Each picture of a node has its own item: a new one does not take the old one's, nor the old one's look the new one's item. */
+    @Test
+    fun aBindingBelongsToOnePicture() {
+        val keeper = LookKeeper(scope, store, waitMs = 60_000)
+        keeper.bind("o", "r1", "a"); keeper.bind("o", "r2", "b")
+        assertEquals("r1" to "r2", keeper.itemOf("o", "a") to keeper.itemOf("o", "b"))
+        assertNull(keeper.forget("o", "batch"))
+        assertEquals("r2", keeper.forget("o", "b"))
+        assertEquals("r1", keeper.itemOf("o", "a"))
+    }
+
     // ---- the whole way, on the app's own view model -----------------------------------------------
 
     private fun until(what: String, ok: () -> Boolean) {
@@ -181,6 +217,57 @@ class ResultsLooksTest {
         } finally {
             vm.viewModelScope.cancel()
         }
+    }
+
+    /** ⚠ The Output shows [id], a picture no autosave made: a batch's last one, or a Run's with Autosave off. */
+    private fun shows(vm: HarnessViewModel, id: String) {
+        shadowOf(Looper.getMainLooper()).idle()
+        // ⚠ Set as a Run sets it: [HarnessViewModel.updateCanvas] keeps the previews it has.
+        @Suppress("UNCHECKED_CAST")
+        val state = HarnessViewModel::class.java.getDeclaredField("canvas\$delegate").apply { isAccessible = true }
+            .get(vm) as androidx.compose.runtime.MutableState<com.abrah.nightmare.canvas.CanvasState>
+        state.value = state.value.copy(previews = state.value.previews + (out to (id to 1f)))
+        assertEquals(id, vm.canvas.previews[out]!!.first)
+    }
+
+    /**
+     * ⚠⚠ 1.6.461 to 1.6.469: the bin deleted the last AUTOSAVED picture of that Output from Results, whatever it showed by then
+     * (the audit, 2026-12-22, A11-1). It takes only the item of the picture it shows.
+     */
+    @Test
+    fun theBinLeavesAnOlderPictureInResultsAfterABatch() = onTheCanvas(autosave = true) { vm, s, id ->
+        shows(vm, "batch_last")
+        vm.clearOutput(out)
+        assertNull(vm.canvas.previews[out])
+        assertNotNull("the older autosaved picture stays", s.read(id))
+    }
+
+    @Test
+    fun theBinLeavesAnOlderPictureInResultsAfterARunWithAutosaveOff() = onTheCanvas(autosave = true) { vm, s, id ->
+        vm.updateCanvas(vm.canvas.setParam(out, MediaOutputNode.AUTOSAVE, "false"))
+        shows(vm, "not_kept")
+        vm.clearOutput(out)
+        assertNotNull(s.read(id))
+    }
+
+    @Test
+    fun theBinLeavesAnotherFlowsPictureInResults() = onTheCanvas(autosave = true) { vm, s, id ->
+        vm.openWorkflow(flow(MediaOutputNode.AUTOSAVE to "true"))
+        shows(vm, "other_flow")
+        vm.clearOutput(out)
+        assertNotNull(s.read(id))
+    }
+
+    /** ⭐ The normal case, unchanged: the picture shown goes with its item, a look tried a moment ago too, and neither comes back. */
+    @Test
+    fun theBinTakesThePictureItShowsAndALookNotWrittenYet() = onTheCanvas(autosave = true) { vm, s, id ->
+        vm.updateCanvas(vm.canvas.setParam(out, MediaOutputNode.AUTO_COLOR, "true"))
+        until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
+        assertTrue("shown, not the kept one", vm.canvas.previews[out]!!.first != "base")
+        vm.clearOutput(out)
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300)); Thread.sleep(10) }
+        assertNull(s.read(id))
+        assertEquals(emptyList<String>(), s.all().map { it.imageId })
     }
 
     @Test
