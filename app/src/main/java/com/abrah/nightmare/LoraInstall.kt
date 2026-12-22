@@ -61,10 +61,12 @@ object LoraInstall {
                 throw IOException("the download is damaged (SHA-256 does not match). Download again.")
             }
         }
+        val was = LoraLibrary.held(context, dest)
         if (!part.renameTo(dest)) {
             part.copyTo(dest, overwrite = true)
             part.delete()
         }
+        LoraLibrary.landed(context, dest, was)
         saveTrigger(dir, name, version)
         record(context, name, file)
         return name

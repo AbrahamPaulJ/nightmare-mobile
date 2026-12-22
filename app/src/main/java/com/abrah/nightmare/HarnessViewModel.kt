@@ -5454,7 +5454,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⚠ No comma: a node's `loras` param is a comma list ([LoraSpec]).
                 val safeName = java.io.File(displayName).name.replace(',', '_')
                     .ifBlank { "lora_${System.currentTimeMillis()}.safetensors" }
-                copyWhole(java.io.File(dir, safeName)) { ctx.contentResolver.openInputStream(uri) }
+                val dest = java.io.File(dir, safeName)
+                val was = LoraLibrary.held(ctx, dest)
+                copyWhole(dest) { ctx.contentResolver.openInputStream(uri) }
+                LoraLibrary.landed(ctx, dest, was)
                 safeName
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -5969,6 +5972,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun deleteLora(name: String) {
         val f = java.io.File(BackendProcess.lorasDir(getApplication()), java.io.File(name).name)
+        LoraLibrary.leaving(getApplication(), f)
         if (f.delete()) say("deleted LoRA $name")
         refreshLoras()
         // ⚠ …and on the way out too: a node still naming it must now REFUSE,

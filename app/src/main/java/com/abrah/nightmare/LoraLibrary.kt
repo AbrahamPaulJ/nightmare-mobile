@@ -150,6 +150,47 @@ object LoraLibrary {
         (if (weight == LoraSpec.FULL) e.remove(WEIGHT + name) else e.putString(WEIGHT + name, LoraSpec.number(weight))).apply()
     }
 
+    /**
+     * ⭐⭐ Audit A05-4: everything here and in [LoraNotes] is keyed by FILE NAME, so a deleted LoRA's note, trigger words,
+     * star, weight, family and folder passed to the next file of that name. ⚠ Kept on Delete all the same: the same LoRA
+     * downloaded again gets its note back. [leaving] remembers which file it was, and [landed] forgets the settings only
+     * when the file that lands under the name is a different one.
+     */
+    fun leaving(context: Context, f: File) {
+        val mark = markOf(f) ?: return
+        prefs(context).edit().putString(GONE + f.name, mark).apply()
+    }
+
+    /** ⭐ Asked BEFORE a file lands on [dest]: which file the settings under that name belong to. Null = nobody knows. */
+    fun held(context: Context, dest: File): String? = markOf(dest) ?: prefs(context).getString(GONE + dest.name, null)
+
+    /** ⭐ A file has landed on [dest]; [was] is what [held] said before it. ⚠ Before a new note is saved for it. */
+    fun landed(context: Context, dest: File, was: String?) {
+        if (was != null && was != markOf(dest)) forget(context, dest)
+        prefs(context).edit().remove(GONE + dest.name).apply()
+    }
+
+    private fun forget(context: Context, f: File) {
+        if (LoraNotes.read(f.parentFile ?: return).containsKey(f.name)) LoraNotes.write(f.parentFile!!, f.name, "")
+        setFavourite(context, f.name, false)
+        prefs(context).edit().apply { listOf(WEIGHT, USE, BASE, FOLDER).forEach { remove(it + f.name) } }.apply()
+    }
+
+    /** ⚠ Its length and its two ends, not all of it: a LoRA is hundreds of MB, and trained weights differ everywhere. */
+    private fun markOf(f: File): String? = runCatching {
+        if (!f.isFile) return null
+        RandomAccessFile(f, "r").use { r ->
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            val end = minOf(r.length(), MARK_BYTES)
+            val buf = ByteArray(end.toInt())
+            r.readFully(buf); md.update(buf)
+            r.seek(r.length() - end); r.readFully(buf); md.update(buf)
+            "${r.length()}:" + md.digest().joinToString("") { "%02x".format(it) }
+        }
+    }.getOrNull()
+
+    private const val MARK_BYTES = 1L shl 20
+    private const val GONE = "gone:"
     private const val WEIGHT = "weight:"
     private const val USE = "used:"
     private const val BASE = "base:"
