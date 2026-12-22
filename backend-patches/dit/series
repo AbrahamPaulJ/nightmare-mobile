@@ -10,7 +10,7 @@
 # with hexagon_tag v0.8 (Hexagon SDK 6.7) and skels "v85". They move together: an older skel does not fit a newer engine.
 # tools/fetch_prebuilt_assets.sh fetches them from the engine's release, under the name in DitEngine.SKELS_ZIP (1.6.430 and before: ditlibs.zip).
 # 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 changes the engine only.
-# 200 and 201 change the skels only (the DSP's work and DMA queues); 191 the engine only.
+# 200 and 201 change the skels only (the DSP's work and DMA queues); 191 and 192 (SnapRef, two characters) the engine only. Test of 192: tests/192-snapref-duo.
 # Patches named spike-* are diagnostics and never shipped. Tests of 120 up: sim-mm-ex/ (dit-sim.yml); of 175, 178, 182 to 184: sim-fa-i8/ (dit-sim-fa.yml).
 # The GPU engines are built from series-gpu, on branch dit-200-gpu, with -f opencl=true (without it they have no GPU in them).
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
@@ -189,3 +189,4 @@ backend-patches/dit/190-anima-snapref.sdcpp.patch
 backend-patches/dit/200-hexagon-work-queue-once.ggml.patch
 backend-patches/dit/201-hexagon-dma-wide-prefetch-bounds.ggml.patch
 backend-patches/dit/191-moss-extern-preview.sdcpp.patch
+backend-patches/dit/192-anima-snapref-duo.sdcpp.patch

@@ -163,3 +163,4 @@ backend-patches/dit/182-hexagon-group-norm-f16-below-v79.ggml.patch
 backend-patches/dit/183-hexagon-fa-int8-key-parts.ggml.patch
 backend-patches/dit/190-anima-snapref-gpu.sdcpp.patch
 backend-patches/dit/191-moss-extern-preview.sdcpp.patch
+backend-patches/dit/192-anima-snapref-duo.sdcpp.patch
