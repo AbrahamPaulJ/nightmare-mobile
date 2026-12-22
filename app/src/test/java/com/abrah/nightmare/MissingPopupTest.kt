@@ -20,6 +20,33 @@ class MissingPopupTest {
     /** ⚠ The scope first: clearing `installing` starts the next queued download in it. */
     @org.junit.After fun stop() { vm.viewModelScope.cancel(); vm.installing = null }
 
+    /** ⭐ Audit V1-6: the face editor opens when its model lands with the popup hidden, and never on another popup. */
+    @Test
+    fun theFaceEditorOpensWhenItsModelLandsAndNotOnALaterPopup() {
+        val store = com.abrah.nightmare.canvas.ResultsStore(java.io.File(app.filesDir, "results"))
+        val r = store.keep(
+            android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888), "face_a",
+            com.abrah.nightmare.canvas.defaultWorkflow(), NODE_TYPES, "1", "m", "a face",
+        )
+        assertTrue("the model is asked for", vm.askFaceModel(r))
+        vm.installing = vm.missingModel!!.installId
+        vm.dismissMissingModel() // Hide: the download goes on
+        vm.faceModelLanded()
+        assertEquals(r, vm.faceEditReady)
+        vm.faceEditShown()
+        vm.missingModel = HarnessViewModel.MissingModel.Segment
+        vm.dismissMissingModel()
+        assertEquals("not opened a second time", null, vm.faceEditReady)
+
+        // …and another popup in between ends the wait.
+        assertTrue(vm.askFaceModel(r))
+        vm.dismissMissingModel()
+        vm.missingModel = HarnessViewModel.MissingModel.Segment
+        vm.dismissMissingModel()
+        vm.faceModelLanded()
+        assertEquals(null, vm.faceEditReady)
+    }
+
     /** ⭐ Audit V1-5: during another download, the popup's Download queues a checkpoint once and says so; a tool says to wait. */
     @Test
     fun duringAnotherDownloadACheckpointIsQueuedOnceAndAToolSaysToWait() {
