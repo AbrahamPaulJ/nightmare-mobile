@@ -3,7 +3,6 @@
 // order, writes the activation blob back. mkcase.py compares it with a reference computed in Wan's own form.
 #include <hexagon_standalone.h>
 #include <hexagon_types.h>
-#include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
