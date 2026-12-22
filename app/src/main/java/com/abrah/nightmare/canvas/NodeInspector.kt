@@ -765,17 +765,8 @@ fun NodeInspector(
             onReset = onReset,
             onResetDefaults = onResetDefaults,
             references = if (onAddReference == null || !nodeShowsReferences(node, types)) null else
-                state.referencePorts(nodeId, types).mapNotNull { port ->
-                    node.inputs[port]?.let { src -> ReferenceSlot(port, src.node, state.pictureInto(nodeId, types, port)?.let(imageFor)) }
-                },
-            characterSlots = com.abrah.nightmare.SnapRef.PORTS.mapNotNull { port ->
-                node.inputs[port]?.let { src ->
-                    ReferenceSlot(
-                        port, src.node, state.pictureInto(nodeId, types, port)?.let(imageFor),
-                        pickable = state.workflow.graph.byId[src.node]?.type == "core.image",
-                    )
-                }
-            }.takeIf { it.size == com.abrah.nightmare.SnapRef.PORTS.size },
+                referenceSlots(state, nodeId, state.referencePorts(nodeId, types), types, imageFor),
+            characterSlots = referenceSlots(state, nodeId, com.abrah.nightmare.SnapRef.PORTS, types, imageFor).takeIf { it.size == com.abrah.nightmare.SnapRef.PORTS.size },
             referenceRoomless = if (!nodeShowsReferences(node, types)) null else {
                 val ctx = LocalContext.current
                 remember(nodeId, node.params["width"], node.params["height"], node.inputs.size) {
