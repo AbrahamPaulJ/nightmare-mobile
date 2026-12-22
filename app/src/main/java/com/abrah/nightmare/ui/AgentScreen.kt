@@ -597,10 +597,18 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
             onClick = { onSave(SetupInput(provider, base, model, key.ifBlank { null }, instructions, profileName.ifBlank { null })) },
             // ⚠ A cloud provider needs a key, typed now or saved before: without one the setup closed
             // and every Send was refused in silence, the box clearing (the user, 2026-10-12).
-            enabled = model.isNotBlank() && (provider != Provider.CUSTOM || base.isNotBlank()) &&
-                (provider == Provider.CUSTOM || key.isNotBlank() || ui.config.hasKey),
+            enabled = canSaveSetup(provider, base, model, key, ui.config),
         ) { Text(stringResource(R.string.save)) }
     }
 }
+
+/**
+ * ⭐ Whether the setup can be saved. ⚠ Audit A13-3: a saved key counts only for the provider it was saved for. It
+ * counted for any, so Save on another cloud provider with the key box empty was live; saving a new provider with no
+ * key removes the stored one (a rule that is right), and the working key was gone. Some providers show a key once.
+ */
+internal fun canSaveSetup(provider: Provider, base: String, model: String, key: String, saved: AgentConfig): Boolean =
+    model.isNotBlank() && (provider != Provider.CUSTOM || base.isNotBlank()) &&
+        (provider == Provider.CUSTOM || key.isNotBlank() || (saved.hasKey && provider == saved.provider))
 
 private const val MAX_SUGGESTIONS = 40
