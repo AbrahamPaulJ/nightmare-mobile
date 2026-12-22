@@ -173,7 +173,7 @@ object VisionDescriber : DescribeModel {
     }
 
     override fun delete(context: Context) {
-        trim()
+        end()
         forgetDevices(context)
         FILES.dir(context).deleteRecursively()
         VlmEngine.delete(context)
@@ -187,14 +187,26 @@ object VisionDescriber : DescribeModel {
     val live = kotlinx.coroutines.flow.MutableStateFlow("")
 
     @Volatile
-    private var appContext: Context? = null
+    internal var appContext: Context? = null
 
     /** When the last answer came; the `:vlm` process ends itself [VlmService.IDLE_MS] after it. */
     @Volatile
-    private var lastUse = 0L
+    internal var lastUse = 0L
+
+    private val answering = java.util.concurrent.atomic.AtomicInteger()
+
+    /** ⭐ Audit A05-2: [trim] leaves the process alone while [block] waits for its answer. */
+    internal fun <T> whileAnswering(block: () -> T): T {
+        answering.incrementAndGet()
+        try { return block() } finally { answering.decrementAndGet() }
+    }
 
     /** ⭐ Ends the `:vlm` process now, if it is up ([com.abrah.nightmare.PictureModels.releaseAll] before a render). */
-    override fun trim() {
+    // ⚠ Audit A05-2: never under an answer in flight, as every other model's trim. Leaving the app or starting a Run cut
+    // the second describe short, and its first words went into the prompt as the whole answer.
+    override fun trim() { if (answering.get() == 0) end() }
+
+    private fun end() {
         val ctx = appContext ?: return
         if (System.currentTimeMillis() - lastUse > VlmService.IDLE_MS + 5_000) return
         lastUse = 0L
@@ -232,7 +244,10 @@ object VisionDescriber : DescribeModel {
     fun rewrite(context: Context, ask: VisionPrompts.Ask, onPart: (String) -> Unit = {}): String =
         run(context.applicationContext, ask, null, 0, 0, onPart)
 
-    private fun run(ctx: Context, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String {
+    private fun run(ctx: Context, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String =
+        whileAnswering { answer(ctx, ask, rgbFile, w, h, onPart) }
+
+    private fun answer(ctx: Context, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String {
         appContext = ctx
         freeMemoryFor(ctx)
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
