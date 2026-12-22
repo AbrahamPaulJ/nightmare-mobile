@@ -149,8 +149,16 @@ object DitRoute {
     fun gpu(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn = choice(spec.id)): Boolean = when (effective(spec, caps, pick)) {
         RunOn.GPU -> true
         RunOn.NPU, RunOn.NPU_INT8, RunOn.CPU -> false
-        RunOn.AUTO -> spec.gpuOn(caps) && DitGpu.autoWanted(caps)
+        RunOn.AUTO -> spec.gpuOn(caps) && DitGpu.autoWanted(caps) && !npuFirst(spec, caps)
     }
+
+    /**
+     * ⭐ FLUX.2 Klein 4B, imports too, on the 8s Gen 3 and 8s Gen 4 (the user, 2026-12-22): the NPU's INT8 matrix unit, not the GPU those chips
+     * default to (`docs/ENGINE-PERF.md` §5d). ⚠ Only while INT8 works there ([ModelSpec.i8HmxOn]): without it the NPU is far
+     * slower than the GPU. ⚠ Not Klein 9B ([ModelSpec.ownDitParts]): not measured there on INT8, so it keeps the GPU (GitHub #105). The Settings switch set by hand decides, as before; so does a Run on pick.
+     */
+    internal fun npuFirst(spec: ModelSpec, caps: DeviceProbe.Caps): Boolean =
+        spec.family == Family.FLUX2 && !spec.ownDitParts && !Prefs.ditGpuSetByHand && spec.i8HmxOn(caps)
 
     /** ⭐ A CPU pick: the whole DiT on the CPU (`NM_DIT_BACKEND`, [BlankDiagnosis.CPU_ALL]). */
     fun cpu(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn? = null): Boolean =

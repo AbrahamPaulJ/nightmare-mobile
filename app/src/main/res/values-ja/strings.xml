@@ -1558,7 +1558,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
 <string name="dit_v69_npu">Anima と MOSS を NPU で実行 (HexAnima カーネル)</string>
 <string name="dit_v69_npu_hint">このチップでは Anima と MOSS-Image を HexAnima のカーネルで NPU 実行します。初回に 40 MB をダウンロードし、モデルごとに一度だけ変換済み重みを作成します(Anima は約 2.5 GB、MOSS-Image は 12 GB で元のファイルも残ります)。画像のデコードも NPU で行います。生成に失敗した場合、アプリはこの設定をオフにし、次回の実行では GPU または CPU を使います。他の DiT モデルは GPU または CPU で実行されます。</string>
 <string name="dit_gpu">DiT モデルで GPU を使用</string>
-<string name="dit_gpu_hint">FLUX.2 Klein 4B を、NPU の代わりにグラフィックスチップ (Adreno) で生成します。8 Gen 2 より古い端末では、この設定にかかわらず Klein 4B に GPU を使います：そこでは CPU の代わりとなり、CPU では1枚に最大20分かかりました。2つ目のエンジン (23 MB) と Q4_0 モデルのダウンロードが必要です。動作する NPU よりは遅いですが、生成中も画面は応答し続けます。</string>
+<string name="dit_gpu_hint">FLUX.2 Klein 4B を、NPU の代わりにグラフィックスチップ (Adreno) で生成します。8 Gen 2 より古い端末では、この設定にかかわらず Klein 4B に GPU を使います：そこでは CPU の代わりとなり、CPU では1枚に最大20分かかりました。2つ目のエンジン (23 MB) と Q4_0 モデルのダウンロードが必要です。動作する NPU よりは遅いですが、生成中も画面は応答し続けます。8s Gen 3 と 8s Gen 4 では、FLUX.2 Klein 4B はモデルの「実行先」で GPU を選ばない限り NPU を使います。</string>
 <string name="dit_taesd">高速デコーダ</string>
 <string name="dit_taesd_hint">完成した画像を、小さなデコーダで 1024x1024 でも約15秒でピクセルに変換します。完全なデコーダに近い品質です。GPU で動くモデルと、8s Gen 3 / 8s Gen 4 の Z-Image と Anima が対象です。オフの場合はモデルの完全なデコーダを使い、そちらは数分かかります。</string>
 <string name="speed_title">速度</string>

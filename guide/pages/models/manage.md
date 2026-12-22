@@ -45,8 +45,9 @@ node and pick under **Checkpoint**.
 phone), **NPU**, **GPU** or **CPU**. A choice your phone cannot do is greyed out with the reason (no OpenCL
 driver, a model family not tested on the GPU yet, weights that are not a GGUF, an NPU that hangs on these
 models). The choice is kept per model, across app updates, and the run log says which one ran. On the
-8s Gen 4 and 8s Gen 3, whose NPU runs these models without its 16-bit matrix unit, Auto renders FLUX.2 Klein on the
-GPU, imported and Mr.J's Klein models included, when enough memory is free as it starts.
+8s Gen 4 and 8s Gen 3, Auto runs FLUX.2 Klein 4B on the NPU in its 8-bit mode, imported and Mr.J's 4B models
+included, or on the GPU if that mode fails its check on your phone. Klein 9B renders on the GPU when enough memory is
+free as it starts.
 
 ## Delete
 

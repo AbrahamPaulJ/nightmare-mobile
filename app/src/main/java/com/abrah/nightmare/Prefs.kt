@@ -477,7 +477,8 @@ object Prefs {
     /**
      * ⭐ On by default where the NPU's matrix unit is broken: the 8s Gen 4 and 8s Gen 3 run a DiT on the NPU's vector
      * units only, 25 to 45 times slower for big matmuls (GitHub #105), and a tester there found the GPU faster. The
-     * user's call (2026-11-21), so a person need not find the setting. Turned off by hand, it stays off.
+     * user's call (2026-11-21), so a person need not find the setting. Turned off by hand, it stays off. ⚠ Not FLUX.2 Klein 4B
+     * since 2026-12-22 ([DitRoute.npuFirst]).
      */
     fun ditGpuDefault(soc: String = DeviceProbe.soc()): Boolean = soc.uppercase().substringBefore(' ') in GPU_FIRST_SOCS
 
@@ -491,6 +492,10 @@ object Prefs {
     /** ⚠ [KEY_DIT_GPU] was set (Settings, the API, a backup): the HMX self-test's default no longer applies ([DitGpu.noHmxDefault]). */
     @Volatile var ditGpuSetByHand: Boolean = false
         private set
+
+    /** ⚠ A test's phone: what [load] reads on a chip in [GPU_FIRST_SOCS] nobody touched, or after a hand-set switch. */
+    @androidx.annotation.VisibleForTesting
+    internal fun ditGpuForTest(on: Boolean, byHand: Boolean) { ditGpu = on; ditGpuSetByHand = byHand }
 
     /**
      * ⭐ GitHub #104: an 8 Gen 1's NPU for Anima through HexAnima's kernels ([HexAnima]), on by default; a failure on

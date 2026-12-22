@@ -57,6 +57,36 @@ class DitRouteTest {
         assertTrue(DitGpu.runs(import(CustomModels.DIT_GGUF, Family.MOSS), s8g4))
     }
 
+    /**
+     * ⭐ GitHub #212 (the user, 2026-12-22): Klein on an 8s chip runs on the NPU's INT8 unit by default. A GPU chosen by hand
+     * stays, and so does the GPU default where INT8 does not work, or for a model that is not Klein 4B.
+     */
+    @Test
+    fun kleinOnAn8sChipTakesTheNpuUnlessTheGpuWasChosen() {
+        DitGpu.openClForTest = true
+        Prefs.ditGpuForTest(on = true, byHand = false)
+        val s8g3 = s8g4.copy(soc = "SM8635", vtcmMb = 4)
+        val gguf = import(CustomModels.DIT_GGUF)
+        val k9 = ModelCatalog.byId("flux2_klein_9b")!!
+        for (c in listOf(s8g4, s8g3)) for (m in listOf(klein4, gguf)) {
+            assertFalse("${m.id} on ${c.soc}", DitGpu.runs(m, c))
+            assertEquals("NPU INT8", com.abrah.nightmare.ui.autoRouteOf(m, c))
+        }
+        assertTrue("Klein 9B is not measured on INT8: the GPU (#105)", DitGpu.runs(k9, s8g4))
+        assertTrue("an imported 9B too", DitGpu.runs(gguf.copy(ownDitParts = true), s8g4))
+        assertTrue("NitroFusion 2 keeps the GPU", DitGpu.runs(ModelCatalog.byId("nitrofusion2")!!, s8g4))
+        assertTrue("the GPU engine stays installed", DitGpu.wanted(s8g4))
+        assertTrue("the S25 with the switch on, as before", DitGpu.runs(klein4, s25))
+        DitRoute.setForTest(mapOf(klein4.id to RunOn.GPU))
+        assertTrue("picked under Run on", DitGpu.runs(klein4, s8g4))
+        DitRoute.setForTest(emptyMap())
+        DeviceProbe.hmxI8BadForTest(true)
+        assertTrue("its INT8 self-test failed: the GPU, not the NPU without HMX", DitGpu.runs(klein4, s8g4))
+        DeviceProbe.hmxI8BadForTest(false)
+        Prefs.ditGpuForTest(on = true, byHand = true)
+        assertTrue("the switch set by hand", DitGpu.runs(klein4, s8g4))
+    }
+
     /** ⭐ INT8 is offered per approved family, on a chip with fp16 HMX at v75-v81, and it sets the engine's switch. */
     @Test
     fun int8IsAPickForAnApprovedFamily() {

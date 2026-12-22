@@ -145,7 +145,7 @@ progress as a percentage, then the latest lines. The other steps are still a swi
 is done the picture takes the frame's place, and the full log is in the panel above Run. In the
 Advanced view the **run log** above the button shows, as it runs:
 
-- the node running now and its progress as a percentage;
+- the node running now and its progress as a percentage, or "decoding" while a finished DiT picture is turned into pixels;
 - one line for each model as it starts: its name, what runs it (NPU, NPU INT8, GPU or CPU), the size or length,
   the steps and the seed;
 - each finished node and how long it took;
