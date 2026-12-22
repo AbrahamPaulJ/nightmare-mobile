@@ -1924,6 +1924,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // `probeVideoSupport` is NOT called here: it starts the QNN
                 // backend, which is seconds, and this runs on every open.
                 refreshVideoModels(video)
+                // ⭐ Audit V2-8: Mr.J's rows read the same disk. A delete only starts here ([deleteModel]) and its own
+                // refresh ran before the files were gone, so the row kept Use and Delete after every delete.
+                if (mrjEntries.isNotEmpty()) refreshMrj()
             }
         }
         if (offMain) {
@@ -3975,13 +3978,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     data class MrjRow(val entry: MrjCatalog.Entry, val installed: Boolean, val progress: ModelInstaller.Progress?)
 
     var mrjRows by mutableStateOf<List<MrjRow>>(emptyList())
-        private set
+        internal set
 
     /** Null when the list is shown; "loading" or the error otherwise. */
     var mrjStatus by mutableStateOf<String?>(null)
         private set
 
-    private var mrjEntries: List<MrjCatalog.Entry> = emptyList()
+    internal var mrjEntries: List<MrjCatalog.Entry> = emptyList()
 
     private fun mrjRowsOf(entries: List<MrjCatalog.Entry>): List<MrjRow> {
         val ctx = getApplication<Application>()
