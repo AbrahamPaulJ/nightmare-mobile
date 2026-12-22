@@ -7751,13 +7751,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * the frame budget is exactly the "something stupidly inefficient" this
      * was asked to find.
      */
+    internal var thumbnailOf: (String) -> Bitmap? = { results.thumbnail(it) }
+
     fun thumbnailFor(id: String): ImageBitmap? {
         thumbs[id]?.let { return it }
         if (thumbLoading.add(id)) {
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                val bmp = results.thumbnail(id)?.asImageBitmap()
+                // ⚠ Audit V2-13: a result deleted under its decode throws (the file is checked, then opened), and this
+                // scope has no handler: the app closed. A throw is not "unreadable": the next ask tries again.
+                val got = runCatching { thumbnailOf(id)?.asImageBitmap() }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     thumbLoading.remove(id)
+                    val bmp = got.getOrElse { return@withContext }
                     if (bmp != null) {
                         // ⚠ Bounded like [fullImages]: unbounded, a long scroll of a
                         // big library pinned hundreds of MB the model needed.
@@ -9097,9 +9102,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (fullImageLoading.add(id)) {
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                val bmp = results.full(id)?.asImageBitmap()
+                val got = runCatching { results.full(id)?.asImageBitmap() }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     fullImageLoading.remove(id)
+                    val bmp = got.getOrElse { return@withContext }
                     if (bmp != null) {
                         // ⚠⚠ Evict the SINGLE oldest entry, not the whole map.
                         // `clear()` here used to wipe every cached bitmap the
@@ -9697,8 +9703,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // and parses the stored workflow JSON, both file I/O, both used to run
         // synchronously on the tap that opens this viewer.
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val bmp = results.full(r.id)?.asImageBitmap()
-            val details = results.details(r.id)
+            val bmp = runCatching { results.full(r.id)?.asImageBitmap() }.getOrNull()
+            val details = runCatching { results.details(r.id) }.getOrDefault(emptyList())
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 // ⚠ Only if still looking at the same result — a fast tap
                 // through several pictures must not let a slow earlier decode
