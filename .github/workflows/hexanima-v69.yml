@@ -131,6 +131,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [v69, v73]
+        part: [1, 2, 3, 4]
     env:
       HX_REF: ${{ inputs.hexanima_ref || '12b51a784b78b97aae9239828a496ba5b4a2e1fa' }}
       HX_TAG: ${{ inputs.hexagon_tag || 'v0.8' }}
@@ -161,4 +162,4 @@ jobs:
           done
           export LD_LIBRARY_PATH="$RUNNER_TEMP/lib:${LD_LIBRARY_PATH:-}"
           python3 -c 'import numpy' 2>/dev/null || pip install -q numpy
-          HX="$RUNNER_TEMP/hx" ARCH=${{ matrix.arch }} bash engines/hexanima/wan-sim/run.sh
+          HX="$RUNNER_TEMP/hx" ARCH=${{ matrix.arch }} PART=${{ matrix.part }}/4 bash engines/hexanima/wan-sim/run.sh
