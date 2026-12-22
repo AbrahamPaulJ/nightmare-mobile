@@ -13,6 +13,7 @@
 # 200 and 201 change the skels only (the DSP's work and DMA queues); 191 and 192 (SnapRef, two characters) the engine only. Test of 192: tests/192-snapref-duo.
 # Patches named spike-* are diagnostics and never shipped. Tests of 120 up: sim-mm-ex/ (dit-sim.yml); of 175, 178, 182 to 184: sim-fa-i8/ (dit-sim-fa.yml).
 # The GPU engines are built from series-gpu, on branch dit-200-gpu, with -f opencl=true (without it they have no GPU in them).
+# 213 to 217: not in the engine DitEngine.kt pins yet. 213 to 215 change the skels only, 216 and 217 the engine only. Tests: dit-host-tests.yml.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -192,3 +193,8 @@ backend-patches/dit/191-moss-extern-preview.sdcpp.patch
 backend-patches/dit/192-anima-snapref-duo.sdcpp.patch
 backend-patches/dit/211-hexagon-w8a8-q4_1.ggml.patch
 backend-patches/dit/212-wan-text-embedded-once.sdcpp.patch
+backend-patches/dit/213-hexagon-dma-1d-size-bound.ggml.patch
+backend-patches/dit/214-hexagon-dma-24bit-bound.ggml.patch
+backend-patches/dit/215-hexagon-dma-wide-room-first.ggml.patch
+backend-patches/dit/216-cut-cache-spare-not-charged.sdcpp.patch
+backend-patches/dit/217-decode-check-per-frame.sdcpp.patch
