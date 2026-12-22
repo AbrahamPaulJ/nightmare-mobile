@@ -87,14 +87,24 @@ object ClipStore {
     fun join(id: String, filmId: String, partId: String) {
         val a = get(filmId) ?: return
         val b = get(partId)?.drop(1) ?: return
-        val all = a + b
-        keep(id, if (all.size <= MAX_FILM) all else List(MAX_FILM) { i -> all[i * all.size / MAX_FILM] })
+        keep(id, a + b)
     }
 
     /** ⚠ A 5 s clip's loop at [EVERY]: the most frames one film keeps. */
     const val MAX_FILM = 61
 
-    private fun keep(id: String, thumbs: List<ImageBitmap>) {
+    /**
+     * ⚠⚠ Audit A12-3: one frame of every how many a clip of [count] frames keeps for its loop: [EVERY], and more for
+     * a long clip so the loop never passes [MAX_FILM] frames. A 30 s Motion transfer kept a thumbnail of every second
+     * frame, 200 MB to 1 GB held through the final encode, where Android has taken the app before. ⚠ The caller
+     * thins BEFORE it makes the thumbnails: nothing past the cap is allocated. A long loop then plays faster than
+     * real time, as [join]'s does.
+     */
+    fun everyFor(count: Int): Int = maxOf(EVERY, (count + MAX_FILM - 1) / MAX_FILM)
+
+    private fun keep(id: String, all: List<ImageBitmap>) {
+        // ⚠ The belt for [everyFor]: whatever a caller hands over, a loop is at most [MAX_FILM] frames, taken evenly.
+        val thumbs = if (all.size <= MAX_FILM) all else List(MAX_FILM) { i -> all[i * all.size / MAX_FILM] }
         synchronized(entries) {
             entries[id] = thumbs
             while (entries.size > LIMIT) {
