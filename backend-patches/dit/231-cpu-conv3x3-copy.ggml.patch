@@ -1,0 +1,69 @@
+nightmare (dit/231): ggml's CPU conv 2D, 3x3 f16 kernels: patches copied a row at a time, output written in runs.
+Same values. For the TAEHV video decode on the CPU (8 Gen 1 route, 36.7 s for 25 frames on the S25 before).
+
+diff --git a/src/ggml-cpu/ops.cpp b/src/ggml-cpu/ops.cpp
+index 8fce3e6..07a3c39 100644
+--- a/src/ggml-cpu/ops.cpp
++++ b/src/ggml-cpu/ops.cpp
+@@ -7194,6 +7194,11 @@ static void ggml_compute_forward_conv_2d_impl(const ggml_compute_params * params
+ 
+     void * tmp = params->wdata;
+ 
++#if defined(__ARM_NEON) && defined(__ARM_FEATURE_FP16_VECTOR_ARITHMETIC)
++    const bool fast3 = kernel_type == GGML_TYPE_F16 && knl_w == 3 && knl_h == 3 && stride_x == 1 && stride_y == 1 && dilation_x == 1 &&
++                       dilation_y == 1 && src->nb[0] == sizeof(float) && src->nb[1] % sizeof(float) == 0 && src->nb[2] % sizeof(float) == 0;
++#endif
++
+     for (int64_t batch_i = 0; batch_i < batch_n; ++batch_i) {
+ 
+         const int64_t patch_start_batch = batch_i * patches_per_batch;
+@@ -7214,6 +7219,23 @@ static void ggml_compute_forward_conv_2d_impl(const ggml_compute_params * params
+             const float * src_base = (const float *)((const char *)src_data + batch_n * src->nb[3]);
+             char *        dst_row  = (char *) tmp + (p % patches_per_batch) * knl_n * traits->type_size;
+ 
++#if defined(__ARM_NEON) && defined(__ARM_FEATURE_FP16_VECTOR_ARITHMETIC)
++            // nightmare (dit/231): a whole 3x3 patch, away from the borders, copied a row at a time; the same values as below.
++            if (fast3 && src_x >= pad_y && src_x - pad_y + 3 <= src_h && src_y >= pad_x && src_y - pad_x + 4 <= src_w) {
++                const float * s0 = (const float *)((const char *)src_base + (src_x - pad_y) * src->nb[1]) + (src_y - pad_x);
++                const int64_t w = src->nb[1] / sizeof(float), wh = src->nb[2] / sizeof(float);
++                __fp16 * d = (__fp16 *) dst_row;
++                for (int64_t ic = 0; ic < c_in; ++ic, s0 += wh, d += 9) {
++                    const float16x4_t a = vcvt_f16_f32(vld1q_f32(s0)), b = vcvt_f16_f32(vld1q_f32(s0 + w)), c = vcvt_f16_f32(vld1q_f32(s0 + 2 * w));
++                    vst1_f16(d, a);
++                    vst1_f16(d + 3, b);
++                    vst1_lane_f16(d + 6, c, 0);
++                    vst1_lane_f16(d + 7, c, 1);
++                    vst1_lane_f16(d + 8, c, 2);
++                }
++                continue;
++            }
++#endif
+             for (int64_t ic = 0; ic < c_in; ++ic) {
+                 for (int64_t ky = 0; ky < knl_h; ++ky) {
+                     for (int64_t kx = 0; kx < knl_w; ++kx) {
+@@ -7258,17 +7280,21 @@ static void ggml_compute_forward_conv_2d_impl(const ggml_compute_params * params
+         const int64_t permute_start = params->ith * permute_per_thread;
+         const int64_t permute_end = std::min(permute_start + permute_per_thread, patch_n);
+ 
+-        for (int64_t i = permute_start; i < permute_end; ++i) {
++        // nightmare (dit/231): runs of up to 16 pixels of one output row, channel by channel: whole cache lines are written
++        for (int64_t i = permute_start; i < permute_end;) {
+             const int64_t p       = patch_start_batch + i;
+             const int64_t batch_n = p / (dst_w * dst_h);
+             const int64_t dst_y   = (p / dst_w) % dst_h;
+             const int64_t dst_x   = p % dst_w;
+ 
++            const int64_t run     = std::min(std::min<int64_t>(16, permute_end - i), dst_w - dst_x);
+             for (int64_t oc = 0; oc < c_out; ++oc) {
+-                const float value = gemm_output[i * c_out + oc];
+-                float * dst_ptr = (float *)((char *)dst_data + dst_x * dst->nb[0] + dst_y * dst->nb[1] + oc * dst->nb[2] + batch_n * dst->nb[3]);
+-                *dst_ptr = value;
++                char * dst_ptr = (char *)dst_data + dst_x * dst->nb[0] + dst_y * dst->nb[1] + oc * dst->nb[2] + batch_n * dst->nb[3];
++                for (int64_t k = 0; k < run; ++k) {
++                    *(float *)(dst_ptr + k * dst->nb[0]) = gemm_output[(i + k) * c_out + oc];
++                }
+             }
++            i += run;
+         }
+     }
+ }
