@@ -621,6 +621,26 @@ internal fun RemoteThumb(url: String?, modifier: Modifier) {
     }
 }
 
+/**
+ * ⭐ Audit A13-10: what a result's small picture may fetch. A Hugging Face repo has no thumbnail, only its own sample file,
+ * which can be a clip or a picture of tens of MB: anything but a picture up to [THUMB_MAX] is left out, unread.
+ * ⚠ A server may give no length, so the read is bounded as well.
+ */
+internal fun thumbBytes(type: String?, length: Long, input: java.io.InputStream): ByteArray? {
+    if (type?.startsWith("image/", ignoreCase = true) == false && !type.startsWith("application/octet-stream", ignoreCase = true)) return null
+    if (length > THUMB_MAX) return null
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(16 shl 10)
+    while (true) {
+        val n = input.read(buf)
+        if (n < 0) return out.toByteArray()
+        if (out.size() + n > THUMB_MAX) return null
+        out.write(buf, 0, n)
+    }
+}
+
+internal const val THUMB_MAX = 3 shl 20
+
 private object ThumbCache {
     private val cache = android.util.LruCache<String, ImageBitmap>(60)
 
@@ -638,7 +658,7 @@ private object ThumbCache {
         }
         try {
             if (conn.responseCode !in 200..299) return@runCatching null
-            val bytes = conn.inputStream.use { it.readBytes() }
+            val bytes = conn.inputStream.use { thumbBytes(conn.contentType, conn.contentLengthLong, it) } ?: return@runCatching null
             decoder.decode(bytes, 256)?.asImageBitmap()
         } finally {
             conn.disconnect()
