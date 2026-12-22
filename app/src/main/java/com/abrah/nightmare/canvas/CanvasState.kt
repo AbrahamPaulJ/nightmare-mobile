@@ -38,7 +38,11 @@ sealed interface Gesture {
      *   must not. Without it, every attempt to move a node would also open a
      *   sheet over the graph the user was rearranging.
      */
-    data class DraggingNode(val id: String, val grab: Pt, val moved: Boolean = false) : Gesture
+    data class DraggingNode(
+        val id: String, val grab: Pt, val moved: Boolean = false,
+        /** ⚠ Held past the long-press time on a node already chosen: lifting it is no tap, which would drop the node. */
+        val held: Boolean = false,
+    ) : Gesture
 
     /** @param error non-null once the wire is over somewhere it cannot land. */
     data class DraggingWire(val from: PortRef, val to: Pt, val error: String? = null) : Gesture
@@ -536,7 +540,7 @@ data class CanvasState(
         // inspector. Editing a prompt by dragging it a pixel would be absurd,
         // and opening a sheet every time a node is rearranged would be worse.
         if (g is Gesture.DraggingNode) {
-            if (g.moved) return copy(gesture = Gesture.Idle)
+            if (g.moved || g.held) return copy(gesture = Gesture.Idle)
             // ⭐⭐ In multi-select a tap TOGGLES membership and opens nothing.
             // Building a selection is the task; a sheet appearing over it on
             // every second tap would make the mode unusable.
@@ -601,7 +605,8 @@ data class CanvasState(
         }
         // ⭐⭐ A long press starts multi-select on the node under the finger.
         if (g is Gesture.LongPressed) {
-            return copy(gesture = Gesture.Idle, multiSelect = true, selection = setOf(g.id))
+            // ⚠ The selection is [longPress]'s: set here again, it dropped every node chosen before this one.
+            return copy(gesture = Gesture.Idle)
         }
         // ⚠ A resize never opens the inspector, however short it was.
         if (g is Gesture.ResizingNode) return copy(gesture = Gesture.Idle)
@@ -745,8 +750,14 @@ data class CanvasState(
      * not then also read as a tap that opens the inspector.
      */
     fun longPress(): CanvasState = when (val g = gesture) {
+        // ⭐ Audit A08-8: already choosing, a finger that rests before it drags must not throw the choice away: on a chosen
+        // node the press stays a drag (of the group), on another it adds that node.
         is Gesture.DraggingNode ->
-            copy(gesture = Gesture.LongPressed(g.id), multiSelect = true, selection = setOf(g.id))
+            if (multiSelect && g.id in selection) copy(gesture = g.copy(held = true))
+            else copy(
+                gesture = Gesture.LongPressed(g.id), multiSelect = true,
+                selection = if (multiSelect) selection + g.id else setOf(g.id),
+            )
         else -> this
     }
 
