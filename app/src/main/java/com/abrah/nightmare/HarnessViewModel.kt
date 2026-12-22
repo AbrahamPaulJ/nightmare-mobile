@@ -7664,6 +7664,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun typesFor(graph: Graph): Map<String, NodeType> =
         if (graph.nodes.any { ':' in it.type }) nodeTypes else NODE_TYPES
 
+    /**
+     * ⭐⭐ Audit A08-2: one step of a finger on the canvas, applied to the canvas AS IT IS NOW, and what it is after.
+     * The gesture loop handed back whole states derived from its press-time copy, so whatever this class wrote
+     * while a finger was down (a new photo's fit and its Crop window, the Output sheet after a Run, a restored
+     * flow) was undone by the next pointer event and that state was autosaved on the lift.
+     */
+    fun gesture(change: (CanvasState) -> CanvasState): CanvasState {
+        val next = change(canvas)
+        if (next !== canvas) updateCanvas(next)
+        return canvas
+    }
+
     fun updateCanvas(incoming: CanvasState) {
         val next = incoming
         val changed = next.workflow !== canvas.workflow
