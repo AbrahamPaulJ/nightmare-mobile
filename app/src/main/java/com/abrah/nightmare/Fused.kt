@@ -1401,13 +1401,8 @@ class SdSampler(
         ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.takeIf { DitRoute.hexAnima(it) }?.let { spec ->
             ctx.say(ctx.text(R.string.run_dit_hexanima,
                 "%1\$s runs on this phone's NPU through HexAnima's 8 Gen 1 kernels.", spec.label))
-            // ⚠ Round 2: making the MOSS pack (12.2 GB written) reaped every background app on a 12 GB S25, WhatsApp too
-            // (2026-12-14); an 8 GB phone has less room. Said before the first run, while it can still be put off.
-            val dir = ctx.android?.let { spec.dir(it) }
-            if (HexAnima.wantsMossSpec(spec) && dir != null && HexAnima.mossPack(dir) == null) {
-                ctx.warn(ctx.text(R.string.run_moss_pack_first,
-                    "This first run makes a 12 GB copy of MOSS-Image for the NPU, which takes a few minutes. Meanwhile Android may close apps running in the background: save anything open in them first."))
-            }
+            // ⚠ Audit A04-1: the MOSS pack is made by the launch, before this node: its warning is said there
+            // ([HarnessOps.ensureBackend]). Here the pack always existed, so the warning could never show.
         }
         ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.takeIf { ditAllOnCpu(it, DeviceProbe.caps()) }?.let { spec ->
             ctx.warn(ctx.text(R.string.run_dit_all_cpu,

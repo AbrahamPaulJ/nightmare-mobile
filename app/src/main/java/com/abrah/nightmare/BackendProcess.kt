@@ -983,6 +983,8 @@ object BackendProcess {
      */
     internal fun routeFailure(context: Context, e: Exception): Start.Failed = when (e) {
         is HexAnima.NoRoom -> Start.Failed(e.message ?: "not enough storage")
+        // ⚠ Audit A04-1: a Cancel during the conversion is not the route failing.
+        is HexAnima.ConversionCancelled -> Start.Failed("cancelled")
         is HexAnima.DownloadFailed, is ModelInstaller.Cancelled -> Start.Failed(
             "the 8 Gen 1 NPU route could not download its files (${e.message}). Check the connection and press Run again"
         )
