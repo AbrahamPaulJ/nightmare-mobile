@@ -1900,6 +1900,9 @@ internal fun SeedRow(
             seed ?: stringResource(R.string.inspector_seed_random_short),
             style = com.abrah.nightmare.ui.metaValueStyle(),
             color = if (tint != null) tint else MaterialTheme.colorScheme.onSurface,
+            // ⚠ A very long seed gives way, never its buttons: copy still takes all of it.
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = if (compact) Modifier else Modifier.weight(1f, fill = false),
         )
         // ⚠ 36dp targets with 18dp glyphs — inside a 36dp pill a 48dp IconButton made the
         // pill taller than the size pill beside it.

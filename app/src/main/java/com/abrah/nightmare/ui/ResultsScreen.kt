@@ -1083,10 +1083,7 @@ fun ResultViewer(
             if (current.videoPath != null) ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             // ⭐⭐ The SIZE first, in its own pill, then the seed in its own —
             // asked for 2026-09-22, and the same pair the canvas viewer draws.
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            com.abrah.nightmare.canvas.ViewerPills {
                 if (current.width > 0) {
                     com.abrah.nightmare.canvas.SizePill(
                         current.width, current.height,
@@ -1106,6 +1103,8 @@ fun ResultViewer(
                         current.batchLabel.let { if (it.isBlank()) "" else "   $it" },
                     style = NoteTextStyle,
                     color = androidx.compose.ui.graphics.Color.White,
+                    // ⚠ Beside the eye's corner, so a long batch label wraps before it.
+                    modifier = Modifier.padding(horizontal = com.abrah.nightmare.canvas.VIEWER_CORNER),
                 )
             }
         }

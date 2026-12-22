@@ -515,11 +515,7 @@ internal fun FullscreenImage(
             // ⭐⭐ The SIZE first, in its own pill, then the seed in its own —
             // asked for 2026-09-22. Two facts about different things, so two
             // containers ([SizePill]'s note).
-            Row(
-                Modifier.padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            ViewerPills {
                 SizePill(image.width, image.height, tint = Color.White)
                 if (seed != null) {
                     SeedRow(
@@ -674,7 +670,7 @@ internal class ViewerBands {
 internal fun androidx.compose.foundation.layout.BoxScope.ViewerChromeToggle(bands: ViewerBands) {
     IconButton(
         onClick = { bands.hidden = !bands.hidden },
-        modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(8.dp),
+        modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 4.dp, bottom = 8.dp),
     ) {
         Icon(
             if (bands.hidden) com.abrah.nightmare.ui.VisibilityIcon else com.abrah.nightmare.ui.VisibilityOffIcon,
@@ -682,6 +678,23 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChromeToggle(band
             tint = Color.White.copy(alpha = if (bands.hidden) 0.5f else 0.85f),
         )
     }
+}
+
+/** The bottom corner that is [ViewerChromeToggle]'s alone: its 48 dp and the 4 beside it. */
+internal val VIEWER_CORNER = 52.dp
+
+/**
+ * ⭐ The size and the seed under a fullscreen picture, both viewers. They stay out of the eye's corner, which lay on the seed's
+ * lock (2026-12-22), and go on two lines where one is too narrow.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun ViewerPills(content: @Composable () -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = VIEWER_CORNER),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) { content() }
 }
 
 @Composable
