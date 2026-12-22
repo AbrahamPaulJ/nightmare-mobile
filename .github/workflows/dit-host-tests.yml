@@ -41,7 +41,7 @@ jobs:
           cmake --build /tmp/g -j "$(nproc)" --target ggml ggml-cpu ggml-base | tail -1
       - name: Without the patches each must fail, with them pass
         run: |
-          set -uo pipefail
+          set +e -uo pipefail  # the run without the patches is meant to fail
           T=$GITHUB_WORKSPACE/backend-patches/dit/tests; BAD=0
           cut() {  # the two files need little of the engine: what the test never calls may stay unresolved
             L="$(find /tmp/g -name libggml.a) $(find /tmp/g -name libggml-cpu.a) $(find /tmp/g -name libggml-base.a) -lpthread -ldl"
