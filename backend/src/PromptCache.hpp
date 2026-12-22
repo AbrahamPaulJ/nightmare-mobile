@@ -21,7 +21,9 @@
 namespace prompt_cache {
 
 constexpr char kMagic[4] = {'P', 'C', 'L', 'P'};
-constexpr uint32_t kVersion = 1;
+// 2 (audit CPP-6): on SDXL a prompt weight now sits on its own token, so an
+// encoding saved by version 1 is the old picture's.
+constexpr uint32_t kVersion = 2;
 constexpr uint32_t kModeSd15 = 0;
 constexpr uint32_t kModeSdxl = 1;
 // Anima (Qwen text encoder): 512-token context, no pooled output. Its own mode

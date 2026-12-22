@@ -16,6 +16,7 @@
 #include "FloatConversion.hpp"
 #include "Logger.hpp"
 #include "MemUtils.hpp"
+#include "PromptLayout.hpp"
 #include "PromptProcessor.hpp"
 #include "SDUtils.hpp"
 #include "tokenizers_cpp.h"
@@ -92,6 +93,9 @@ struct ProcessedPrompt {
   std::vector<int> ids_2;                  // SDXL encoder 2 (pad 0)
   std::vector<float> weighted_embeddings;  // 77*768 (Anima: 512*1024 qwen emb)
   std::vector<float> weighted_embeddings_2;  // SDXL: 77*1280
+  // Where the prompt ends in each 77-token chunk (prompt_layout::Chunk::eos);
+  // -1 for a chunk the prompt does not reach. Empty for Anima.
+  std::vector<int> eos;
   // Anima merged text encoder extra inputs (512-length):
   std::vector<float> qwen_mask;  // 1=real qwen token, 0=pad (cross-attn mask)
   std::vector<int> t5_ids;       // T5 token ids (adapter query grid)
@@ -104,6 +108,12 @@ struct ProcessedPromptPair {
   std::vector<float> positive_embeddings;    // 77*768
   std::vector<float> negative_embeddings_2;  // SDXL (77*1280)
   std::vector<float> positive_embeddings_2;  // SDXL (77*1280)
+  // One per 77-token chunk, laid out as `ids`: the negative's chunks, then the
+  // positive's (audit CPP-5). eosOf() is -1 where nothing is known.
+  std::vector<int> eos;
+  int eosOf(size_t chunk) const {
+    return chunk < eos.size() ? eos[chunk] : -1;
+  }
   // Anima (512-length each):
   std::vector<float> negative_qwen_mask, positive_qwen_mask;
   std::vector<int> negative_t5_ids, positive_t5_ids;
@@ -233,36 +243,32 @@ class TextEncoder {
     result.ids_2.assign(max_len, 0);
     result.weighted_embeddings.assign((size_t)max_len * dim1, 0.0f);
     result.weighted_embeddings_2.assign((size_t)max_len * dim2, 0.0f);
+    result.eos.assign(chunks, -1);
 
     for (int c = 0; c < used; c++) {
       std::vector<float> e1(77 * dim1, 0.0f), e2(77 * dim2, 0.0f);
-      std::vector<int> ids{49406};
-      std::vector<float> weights{1.0f};
+      std::vector<prompt_layout::Slot> slots;
       for (int k = 0; k < 75; k++) {
         size_t at = (size_t)c * 75 + k;
         if (at >= content.size()) break;
         const Tok &t = content[at];
-        int pos = (int)ids.size();
+        int pos = (int)slots.size() + 1;
         if (t.emb1)
           for (int j = 0; j < dim1; j++)
             e1[pos * dim1 + j] = t.emb1[j] * t.weight;
         if (t.emb2)
           for (int j = 0; j < dim2; j++)
             e2[pos * dim2 + j] = t.emb2[j] * t.weight;
-        ids.push_back(t.id);
-        weights.push_back(t.weight);
+        slots.push_back({t.id, t.weight});
       }
-      while (ids.size() < 77) {
-        ids.push_back(49407);
-        weights.push_back(1.0f);
-      }
-      std::vector<int> ids2 = ids;
-      for (int i = 1; i < 77; i++) {
-        if (ids2[i] == 49407) {
-          for (int k = i + 1; k < 77; k++) ids2[k] = 0;
-          break;
-        }
-      }
+      // Audit CPP-5: encoder 2's ids are zeroed after the END of the prompt,
+      // not after the first 49407 (an embedding's slot carries that id).
+      const prompt_layout::Chunk chunk =
+          prompt_layout::layout(slots.data(), slots.size(), 77, true);
+      const std::vector<int> &ids = chunk.ids;
+      const std::vector<int> &ids2 = chunk.ids_2;
+      const std::vector<float> &weights = chunk.weights;
+      result.eos[c] = chunk.eos;
       if (!token_emb_.empty() && !pos_emb_.empty())
         applyTokenAndPosEmb(ids, weights, token_emb_, pos_emb_, dim1, 77, e1);
       if (!token_emb_2_.empty() && !pos_emb_2_.empty())
@@ -296,14 +302,18 @@ class TextEncoder {
     std::vector<float> embeddings(max_len * dim1, 0.0f);
     std::vector<float> embeddings_2;
     if (sdxl_) embeddings_2.assign(max_len * dim2, 0.0f);
-    std::vector<int> ids;
-    std::vector<float> weights;
-
-    int current_pos = 1;
-    ids.push_back(49406);  // BOS token
+    // The content positions (slot k sits at position k + 1), with the rows an
+    // embedding brings for each encoder.
+    struct Rows {
+      const float *emb1;
+      const float *emb2;
+    };
+    std::vector<prompt_layout::Slot> content;
+    std::vector<Rows> rows;
+    const size_t room = max_len > 2 ? (size_t)max_len - 2 : 0;
 
     for (const auto &token : tokens) {
-      if (current_pos >= max_len - 1) break;
+      if (content.size() >= room) break;
 
       if (token.is_embedding) {
         int emb_tokens = 0;
@@ -312,73 +322,59 @@ class TextEncoder {
         else if (sdxl_ && !token.embedding_data_2.empty())
           emb_tokens = token.embedding_data_2.size() / dim2;
 
-        for (int i = 0; i < emb_tokens && current_pos < max_len - 1; i++) {
-          ids.push_back(49407);
-          if (!token.embedding_data.empty()) {
-            for (int j = 0; j < dim1; j++) {
-              embeddings[current_pos * dim1 + j] =
-                  token.embedding_data[i * dim1 + j] * token.weight;
-            }
-          }
-          if (sdxl_ && !token.embedding_data_2.empty()) {
-            for (int j = 0; j < dim2; j++) {
-              embeddings_2[current_pos * dim2 + j] =
-                  token.embedding_data_2[i * dim2 + j] * token.weight;
-            }
-          }
-          weights.push_back(token.weight);
-          current_pos++;
+        for (int i = 0; i < emb_tokens && content.size() < room; i++) {
+          content.push_back({prompt_layout::kEos, token.weight});
+          rows.push_back(
+              {token.embedding_data.empty()
+                   ? nullptr
+                   : token.embedding_data.data() + (size_t)i * dim1,
+               (sdxl_ && !token.embedding_data_2.empty())
+                   ? token.embedding_data_2.data() + (size_t)i * dim2
+                   : nullptr});
         }
       } else {
         std::vector<int> token_ids = tokenizer_->Encode(token.text);
 
         for (int tid : token_ids) {
-          if (current_pos >= max_len - 1) break;
-          ids.push_back(tid);
-
-          if (current_pos < max_len) {
-            weights.push_back(token.weight);
-          }
-          current_pos++;
+          if (content.size() >= room) break;
+          content.push_back({tid, token.weight});
+          rows.push_back({nullptr, nullptr});
         }
       }
     }
 
-    while (ids.size() < (size_t)max_len) {
-      ids.push_back(49407);  // PAD/EOS token
-      weights.push_back(1.0f);
-    }
-
-    if (ids.size() > (size_t)max_len) {
-      ids.resize(max_len);
-    }
-
-    result.ids = ids;
-
-    // SDXL encoder 2 uses pad id 0 instead of 49407 after the first EOS.
-    if (sdxl_) {
-      std::vector<int> ids2 = ids;
-      int eos_pos = -1;
-      for (int i = 1; i < max_len; i++) {
-        if (ids2[i] == 49407) {
-          eos_pos = i;
-          break;
-        }
+    for (size_t k = 0; k < content.size(); k++) {
+      const size_t pos = k + 1;
+      if (rows[k].emb1) {
+        for (int j = 0; j < dim1; j++)
+          embeddings[pos * dim1 + j] = rows[k].emb1[j] * content[k].weight;
       }
-      if (eos_pos >= 0) {
-        for (int i = eos_pos + 1; i < max_len; i++) ids2[i] = 0;
+      if (rows[k].emb2) {
+        for (int j = 0; j < dim2; j++)
+          embeddings_2[pos * dim2 + j] = rows[k].emb2[j] * content[k].weight;
       }
-      result.ids_2 = ids2;
     }
+
+    // Audit CPP-6: on SDXL each weight sits on its own token (BOS gets 1.0).
+    // SD 1.5 keeps the old one-off layout here, as upstream does; the chunked
+    // path above has always been lined up.
+    // Audit CPP-5: encoder 2's ids are zeroed after the END of the prompt, and
+    // the end is handed on for the pooled row (result.eos).
+    const prompt_layout::Chunk chunk =
+        prompt_layout::layout(content.data(), content.size(), max_len, sdxl_);
+
+    result.ids = chunk.ids;
+    result.eos.assign(1, chunk.eos);
+    if (sdxl_) result.ids_2 = chunk.ids_2;
 
     if (!token_emb_.empty() && !pos_emb_.empty()) {
-      applyTokenAndPosEmb(ids, weights, token_emb_, pos_emb_, dim1, max_len,
-                          embeddings);
+      applyTokenAndPosEmb(chunk.ids, chunk.weights, token_emb_, pos_emb_, dim1,
+                          max_len, embeddings);
     }
 
     if (sdxl_ && !token_emb_2_.empty() && !pos_emb_2_.empty()) {
-      applyTokenAndPosEmb(result.ids_2, weights, token_emb_2_, pos_emb_2_, dim2,
-                          max_len, embeddings_2);
+      applyTokenAndPosEmb(result.ids_2, chunk.weights, token_emb_2_,
+                          pos_emb_2_, dim2, max_len, embeddings_2);
     }
 
     result.weighted_embeddings = embeddings;
@@ -484,6 +480,9 @@ class TextEncoder {
     result.positive_embeddings = pos_result.weighted_embeddings;
     result.negative_embeddings_2 = neg_result.weighted_embeddings_2;
     result.positive_embeddings_2 = pos_result.weighted_embeddings_2;
+    result.eos = neg_result.eos;
+    result.eos.insert(result.eos.end(), pos_result.eos.begin(),
+                      pos_result.eos.end());
 
     if (anima_) {
       result.negative_qwen_mask = std::move(neg_result.qwen_mask);

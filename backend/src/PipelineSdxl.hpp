@@ -199,23 +199,25 @@ class PipelineSdxl : public PipelineQnn {
       if (need_negative)
         runChunkedClip(prompts.negative_embeddings,
                        prompts.negative_embeddings_2, prompts.ids.data(),
-                       cond.negHidden(), cond.negPooled());
+                       cond.negHidden(), cond.negPooled(), prompts, 0);
       if (need_positive)
         runChunkedClip(prompts.positive_embeddings,
                        prompts.positive_embeddings_2,
                        prompts.ids.data() + long_seq_, cond.posHidden(),
-                       cond.posPooled());
+                       cond.posPooled(), prompts, (size_t)long_seq_ / 77);
       if (lowram_) releaseClips();
       return;
     }
 
     if (need_negative) {
       runDualClip(prompts.negative_embeddings, prompts.negative_embeddings_2,
-                  prompts.ids.data(), cond.negHidden(), cond.negPooled());
+                  prompts.ids.data(), cond.negHidden(), cond.negPooled(),
+                  prompts.eosOf(0));
     }
     if (need_positive) {
       runDualClip(prompts.positive_embeddings, prompts.positive_embeddings_2,
-                  prompts.ids.data() + 77, cond.posHidden(), cond.posPooled());
+                  prompts.ids.data() + 77, cond.posHidden(), cond.posPooled(),
+                  prompts.eosOf(1));
     }
 
     if (lowram_) releaseClips();
@@ -532,7 +534,8 @@ class PipelineSdxl : public PipelineQnn {
   // [77, 768] + [77, 1280] = [77, 2048].
   void runDualClip(const std::vector<float> &emb1,
                    const std::vector<float> &emb2, const int *ids77,
-                   float *out_hidden_concat, float *out_pooled) {
+                   float *out_hidden_concat, float *out_pooled,
+                   int eos_hint = -1) {
     const int concat_dim = text_embedding_size + text_embedding_size_2;
 
     auto in1 =
@@ -564,12 +567,20 @@ class PipelineSdxl : public PipelineQnn {
              out2_hidden_data + t * text_embedding_size_2,
              text_embedding_size_2 * sizeof(float));
     }
-    // Pool by picking the EOS (49407) row; fall back to last row (76).
+    // Pool by picking the EOS row. Audit CPP-5: where the prompt ENDS, as the
+    // text encoder laid it out (eos_hint). Searching for the first 49407 found
+    // a textual-inversion embedding's slot, which carries that id, so the
+    // pooled vector was the embedding's row. The search stays for a caller
+    // with no hint; fall back to the last row (76).
     int eos_pos = 76;
-    for (int i = 0; i < 77; i++) {
-      if (ids77[i] == 49407) {
-        eos_pos = i;
-        break;
+    if (eos_hint >= 1 && eos_hint <= 76) {
+      eos_pos = eos_hint;
+    } else {
+      for (int i = 0; i < 77; i++) {
+        if (ids77[i] == 49407) {
+          eos_pos = i;
+          break;
+        }
       }
     }
     memcpy(out_pooled, out2_pool_data + eos_pos * text_embedding_size_2,
@@ -696,7 +707,8 @@ class PipelineSdxl : public PipelineQnn {
   // (ids[77*c] != BOS) stays zero. Pooled comes from the FIRST chunk.
   void runChunkedClip(const std::vector<float> &emb1,
                       const std::vector<float> &emb2, const int *ids,
-                      float *out_hidden, float *out_pooled) {
+                      float *out_hidden, float *out_pooled,
+                      const ProcessedPromptPair &prompts, size_t first_chunk) {
     const size_t hid = text_embedding_size + text_embedding_size_2;
     std::fill(out_hidden, out_hidden + long_seq_ * hid, 0.0f);
     std::vector<float> pooled(text_embedding_size_2);
@@ -708,7 +720,8 @@ class PipelineSdxl : public PipelineQnn {
           emb2.begin() + 77 * c * text_embedding_size_2,
           emb2.begin() + 77 * (c + 1) * text_embedding_size_2);
       runDualClip(e1, e2, ids + 77 * c, out_hidden + 77 * c * hid,
-                  c == 0 ? out_pooled : pooled.data());
+                  c == 0 ? out_pooled : pooled.data(),
+                  prompts.eosOf(first_chunk + c));
     }
   }
 
@@ -741,8 +754,9 @@ class PipelineSdxl : public PipelineQnn {
   // lays its own chunks out (SDXL MNN). [runDualClip] stays private.
   void encodeChunk77(const std::vector<float> &emb1,
                      const std::vector<float> &emb2, const int *ids77,
-                     float *out_hidden_concat, float *out_pooled) {
-    runDualClip(emb1, emb2, ids77, out_hidden_concat, out_pooled);
+                     float *out_hidden_concat, float *out_pooled,
+                     int eos_hint = -1) {
+    runDualClip(emb1, emb2, ids77, out_hidden_concat, out_pooled, eos_hint);
   }
 
  private:
