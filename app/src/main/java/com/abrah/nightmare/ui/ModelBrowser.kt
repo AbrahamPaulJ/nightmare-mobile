@@ -233,7 +233,7 @@ internal fun routeOf(
 /** ⭐ The H3 video models, drawn on the MiniMax H3 page beside H3 Image, not on the Wan page ([pageLabel]). */
 internal fun isH3Video(spec: com.abrah.nightmare.ModelSpec): Boolean = spec.backendType == com.abrah.nightmare.ModelCatalog.H3
 
-private fun gb2(bytes: Long): String =
+internal fun gb2(bytes: Long): String =
     String.format(java.util.Locale.ROOT, "%.2f GB", bytes / (1024.0 * 1024 * 1024))
 
 // ---------------------------------------------------------------------------
@@ -342,7 +342,13 @@ internal fun Badge(text: String, color: Color? = null) {
  * button: wrapped to its text it read as cramped on the phone (1.6.082).
  */
 @Composable
-internal fun FamilyMenu(counts: List<Pair<Family, Int>>, onPick: (Family) -> Unit) {
+internal fun FamilyMenu(
+    counts: List<Pair<Family, Int>>,
+    /** ⭐ How many music models there are; 0 draws no Music row. ⚠ Music is no [Family]: nothing launches it as one. */
+    music: Int = 0,
+    onMusic: () -> Unit = {},
+    onPick: (Family) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     var widthPx by remember { mutableStateOf(0) }
     Box(Modifier.fillMaxWidth()) {
@@ -393,6 +399,24 @@ internal fun FamilyMenu(counts: List<Pair<Family, Int>>, onPick: (Family) -> Uni
                         onClick = { open = false; onPick(f) },
                     )
                 }
+            }
+            if (music > 0) {
+                androidx.compose.material3.HorizontalDivider()
+                DropdownMenuItem(
+                    text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary))
+                            Spacer(Modifier.width(10.dp))
+                            Text(kindLabel(ModelKind.MUSIC), modifier = Modifier.weight(1f))
+                            Text(
+                                music.toString(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    },
+                    onClick = { open = false; onMusic() },
+                )
             }
         }
     }
@@ -459,6 +483,8 @@ internal fun ModelCardV2(
     onToggleSpeed: (ModelSpec) -> Unit = {},
     /** ⭐ Run on (Auto / NPU / GPU / CPU), from ⋮ ([RunOnDialog]). */
     onRunOn: (ModelSpec) -> Unit = {},
+    /** ⭐ Why it is recommended ([WhyRow]); null everywhere but in the Recommended section. */
+    why: String? = null,
 ) {
     val spec = row.spec
     val dim = row.unsupported()
@@ -471,7 +497,7 @@ internal fun ModelCardV2(
         ),
         border = if (row.selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)) else null,
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = if (why == null) 12.dp else 4.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
@@ -526,8 +552,63 @@ internal fun ModelCardV2(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            why?.let { WhyRow(it) }
         }
     }
+}
+
+/** ⭐ "Why is this recommended?" at the foot of a card in the Recommended section: closed until tapped. */
+@Composable
+private fun WhyRow(text: String) {
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(end = 8.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(role = androidx.compose.ui.semantics.Role.Button) { open = !open },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.rec_why),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.studio.accentText,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (open) Text(
+            text, Modifier.padding(bottom = 8.dp),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** ⭐ What [WhyRow] says: what it is best at, then this chip's own build, its time where we measured one, and the download. */
+@Composable
+internal fun whyText(pick: com.abrah.nightmare.Recommended.Pick, row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps): String {
+    val size = gb2(row.fetchBytes.takeIf { it > 0 } ?: row.build?.bytes ?: 0L).replace(' ', '\u00A0') // never "9.36" on one line and "GB" on the next
+    val time = com.abrah.nightmare.Recommended.timeOf(pick.spec, caps)
+    return stringResource(pick.role.what) + " " + when {
+        time == null -> stringResource(R.string.rec_chip, size)
+        time.clip -> stringResource(R.string.rec_chip_clip, time.seconds, time.size, size)
+        else -> stringResource(R.string.rec_chip_time, time.seconds, time.size, size)
+    }
+}
+
+/**
+ * ⭐ The Recommended section's rows: each pick still to be downloaded. ⚠ An installed one stays in Installed only, one on
+ * its way in Downloading, so with everything installed there is no section.
+ */
+internal fun recommendedRows(
+    picks: List<com.abrah.nightmare.Recommended.Pick>,
+    rows: List<ModelRow>,
+): List<Pair<com.abrah.nightmare.Recommended.Pick, ModelRow>> = picks.mapNotNull { p ->
+    rows.firstOrNull { it.spec.id == p.spec.id && !it.installed && it.progress == null && it.build != null }?.let { p to it }
 }
 
 @Composable
@@ -765,13 +846,15 @@ internal fun AddonCard(
     /** ⭐ [ModelRow.queued] / [ModelRow.queueable], for a model row drawn on this card (Wan). */
     queued: Boolean = false,
     queueable: Boolean = false,
+    /** ⭐ [ModelCardV2]'s, for a video model in the Recommended section. */
+    why: String? = null,
 ) {
     Card(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = if (why == null) 12.dp else 4.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
@@ -853,6 +936,7 @@ internal fun AddonCard(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            why?.let { WhyRow(it) }
         }
     }
 }
@@ -863,15 +947,19 @@ private fun addonSize(bytes: Long): String =
 
 /** ⭐ A family page's header: back, the family's name, its count, its note. */
 @Composable
-internal fun FamilyHeader(family: Family, count: Int, note: String, onBack: () -> Unit) {
+internal fun FamilyHeader(family: Family, count: Int, note: String, onBack: () -> Unit) = PageHeader(
+    pageLabel(family),
+    stringResource(if (family.isModern()) R.string.mb_group_dit else R.string.mb_group_classic) +
+        " · " + stringResource(R.string.mb_models_count, count),
+    familyColor(family), note, onBack,
+)
+
+/** ⭐ The header of any page the Family menu opens: a family's, and Music's. */
+@Composable
+internal fun PageHeader(title: String, subtitle: String, color: Color, note: String, onBack: () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        BackRow(
-            pageLabel(family),
-            stringResource(if (family.isModern()) R.string.mb_group_dit else R.string.mb_group_classic) +
-                " · " + stringResource(R.string.mb_models_count, count),
-            onBack,
-        ) {
-            Box(Modifier.padding(end = 8.dp).size(12.dp).clip(CircleShape).background(familyColor(family)))
+        BackRow(title, subtitle, onBack) {
+            Box(Modifier.padding(end = 8.dp).size(12.dp).clip(CircleShape).background(color))
         }
         Surface(
             shape = RoundedCornerShape(20.dp),

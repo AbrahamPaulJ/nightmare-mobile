@@ -1736,4 +1736,21 @@
     <string name="fold_collapsed">已折叠</string>
     <string name="music_flash_about">ACE-Music V1 Flash（TimeDomain，ACE Music v1 Flash Community License）用于音乐：较新的模型，自己规划每首歌（速度、调性和结构），能用多种语言演唱。它在 NPU 上运行；需要 8 Elite 或更新的芯片。下载即表示接受它的许可证和可接受使用政策。在“音乐”节点的“模型”中选择。</string>
     <string name="music_flash_credit">由 [ACE Music](%1$s) 制作。使用即表示接受它的[许可证和可接受使用政策](%2$s)。</string>
+    <string name="mb_section_recommended">推荐</string>
+    <string name="rec_why">为什么推荐它？</string>
+    <string name="rec_what_quality">这部手机能画出的最细致、最精良的图片。</string>
+    <string name="rec_what_edit">出图快，还能按你的描述修改照片。</string>
+    <string name="rec_what_anime">专为动漫和插画打造。</string>
+    <string name="rec_what_fastest">最快也最小，适合随手尝试想法。</string>
+    <string name="rec_what_sdxl">清晰细腻的 SDXL 图片，不用久等。</string>
+    <string name="rec_what_video">用文字或图片生成短视频。</string>
+    <string name="rec_chip">已针对本机芯片优化。下载大小：%1$s。</string>
+    <string name="rec_chip_time">已针对本机芯片优化：一张 %2$s 的图片约 %1$d 秒。下载大小：%3$s。</string>
+    <string name="rec_chip_clip">已针对本机芯片优化：一段 5 秒的 %2$s 视频约 %1$d 秒。下载大小：%3$s。</string>
+    <string name="start_model_title">想从哪个模型开始？</string>
+    <string name="start_model_fastest">最快</string>
+    <string name="start_model_quality">最高画质</string>
+    <string name="start_model_size">下载大小：%1$s</string>
+    <string name="start_model_picture">图片尺寸 %1$s</string>
+    <string name="start_model_picture_time">%1$s，约 %2$d 秒</string>
 </resources>

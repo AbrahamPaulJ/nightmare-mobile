@@ -5720,6 +5720,31 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         defaultViewChoice = v
         askView = false
         showView(v)
+        startOffer = readStartOffer()
+    }
+
+    /**
+     * ⭐ The first launch's second step, a fresh install only (the user, 2026-12-22): the small model or the best one this
+     * phone runs. Null when there is nothing to ask. ⚠ Also read at a start, for an app closed between the two steps.
+     */
+    var startOffer by mutableStateOf(if (Prefs.defaultView == null) null else readStartOffer())
+        private set
+
+    private fun readStartOffer(): Recommended.Start? {
+        if (!Prefs.startModelAsk) return null
+        val ctx = getApplication<Application>()
+        val offer = Recommended.start()?.takeIf { ModelCatalog.installed(ctx).isEmpty() }
+        // ⚠ Nothing to ask is an answer too: a chip measured later must not bring the question up out of nowhere.
+        if (offer == null) Prefs.startModelAnswered(ctx)
+        return offer
+    }
+
+    /** ⭐ [spec] becomes the selected model and Text to image opens on it; the download is asked at Run, as always. */
+    fun chooseStartModel(spec: ModelSpec) {
+        Prefs.startModelAnswered(getApplication())
+        startOffer = null
+        val flow = com.abrah.nightmare.canvas.recipesWithId("txt2img").first()
+        openUse(PendingUse(spec, title = "", offer = listOf(flow), unsavedFlow = false), flow)
     }
 
     fun chooseNodesVertical(on: Boolean) {

@@ -1757,4 +1757,21 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
 <string name="fold_collapsed">折りたたみ済み</string>
     <string name="music_flash_about">音楽用の ACE-Music V1 Flash（TimeDomain、ACE Music v1 Flash Community License）：曲ごとにテンポ、キー、構成を自分で決め、多くの言語で歌う新しいモデル。NPU で動きます。8 Elite 以降が必要です。ダウンロードすると、そのライセンスと利用ポリシーに同意したことになります。「音楽」ノードのモデルで選びます。</string>
     <string name="music_flash_credit">[ACE Music](%1$s) で作成。使うと、その[ライセンスと利用ポリシー](%2$s)に同意したことになります。</string>
+    <string name="mb_section_recommended">おすすめ</string>
+    <string name="rec_why">おすすめの理由</string>
+    <string name="rec_what_quality">このスマートフォンで作れる、最も丁寧で細かい画像。</string>
+    <string name="rec_what_edit">画像を素早く作れて、変えたい点を書けば写真の編集もできます。</string>
+    <string name="rec_what_anime">アニメやイラスト向けのモデルです。</string>
+    <string name="rec_what_fastest">最も速くて最も小さいモデル。アイデアを試すのに向いています。</string>
+    <string name="rec_what_sdxl">くっきりと細かい SDXL の画像を、長く待たずに作れます。</string>
+    <string name="rec_what_video">文章や画像から短い動画を作ります。</string>
+    <string name="rec_chip">このスマートフォンのチップに最適化済み。ダウンロード：%1$s。</string>
+    <string name="rec_chip_time">このスマートフォンのチップに最適化済み。%2$s の画像 1 枚が約 %1$d 秒。ダウンロード：%3$s。</string>
+    <string name="rec_chip_clip">このスマートフォンのチップに最適化済み。%2$s の 5 秒の動画が約 %1$d 秒。ダウンロード：%3$s。</string>
+    <string name="start_model_title">どのモデルから始めますか？</string>
+    <string name="start_model_fastest">最速</string>
+    <string name="start_model_quality">最高画質</string>
+    <string name="start_model_size">ダウンロード：%1$s</string>
+    <string name="start_model_picture">画像サイズ %1$s</string>
+    <string name="start_model_picture_time">%1$s を約 %2$d 秒で</string>
 </resources>

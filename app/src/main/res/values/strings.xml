@@ -1769,4 +1769,21 @@
     <string name="fold_collapsed">Collapsed</string>
     <string name="music_flash_about">ACE-Music V1 Flash (TimeDomain, ACE Music v1 Flash Community License) for Music: a newer model that plans each song itself (tempo, key and structure) and sings in many languages. It runs on the NPU; it needs an 8 Elite or newer. Downloading it means accepting its licence and Acceptable Use Policy. Choose it with the Music node\'s Model.</string>
     <string name="music_flash_credit">Made with [ACE Music](%1$s). Using it means accepting its [licence and Acceptable Use Policy](%2$s).</string>
+    <string name="mb_section_recommended">Recommended</string>
+    <string name="rec_why">Why is this recommended?</string>
+    <string name="rec_what_quality">The most careful and detailed pictures this phone can make.</string>
+    <string name="rec_what_edit">Quick pictures, and it edits your photos when you say what to change.</string>
+    <string name="rec_what_anime">Made for anime and illustration.</string>
+    <string name="rec_what_fastest">The fastest and the smallest: a good way to try ideas.</string>
+    <string name="rec_what_sdxl">Sharp, detailed SDXL pictures without a long wait.</string>
+    <string name="rec_what_video">Short videos from words or from a picture.</string>
+    <string name="rec_chip">Optimised for this phone\'s chip. Download: %1$s.</string>
+    <string name="rec_chip_time">Optimised for this phone\'s chip: about %1$d seconds for a %2$s picture. Download: %3$s.</string>
+    <string name="rec_chip_clip">Optimised for this phone\'s chip: about %1$d seconds for a 5 second clip at %2$s. Download: %3$s.</string>
+    <string name="start_model_title">Which model do you want to start with?</string>
+    <string name="start_model_fastest">Fastest</string>
+    <string name="start_model_quality">Highest quality</string>
+    <string name="start_model_size">Download: %1$s</string>
+    <string name="start_model_picture">%1$s pictures</string>
+    <string name="start_model_picture_time">%1$s in about %2$d seconds</string>
 </resources>

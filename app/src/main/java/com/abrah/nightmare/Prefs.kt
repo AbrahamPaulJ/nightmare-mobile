@@ -83,6 +83,11 @@ object Prefs {
             p.edit().putBoolean(KEY_NODES_VERTICAL, !p.contains(KEY_VIEW)).apply()
         }
         nodesVertical = p.getBoolean(KEY_NODES_VERTICAL, false)
+        // ⭐ The starting-model question ([Recommended.start]): settled at the first start, like the line above. ⚠⚠ An app
+        // that was here before never sees it, whatever its settings say: an update must not change anybody's model.
+        val fresh = freshInstall(context)
+        if (!p.contains(KEY_START_MODEL)) p.edit().putBoolean(KEY_START_MODEL, fresh && !p.contains(KEY_VIEW)).apply()
+        startModelAsk = fresh && p.getBoolean(KEY_START_MODEL, false)
         hideChat = p.getBoolean(KEY_HIDE_CHAT, false)
         moreOptionsOpen = p.getBoolean(KEY_MORE_OPTIONS, false)
         samplingOpen = p.getBoolean(KEY_SAMPLING_OPEN, false)
@@ -194,6 +199,22 @@ object Prefs {
         defaultView = value
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY_VIEW, value.name).apply()
     }
+
+    /** ⭐ A fresh install that has not yet picked the model it starts with (the first launch's second step). */
+    @Volatile var startModelAsk: Boolean = false
+        private set
+
+    fun startModelAnswered(context: Context) {
+        startModelAsk = false
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_START_MODEL, false).apply()
+    }
+
+    private const val KEY_START_MODEL = "start_model_ask"
+
+    /** ⚠ Android's own record: an update moves `lastUpdateTime` and never `firstInstallTime`. */
+    private fun freshInstall(context: Context): Boolean = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).let { it.firstInstallTime == it.lastUpdateTime }
+    }.getOrDefault(false)
 
     /** ⭐ The Nodes view top to bottom instead of swiped left to right. */
     @Volatile var nodesVertical: Boolean = false

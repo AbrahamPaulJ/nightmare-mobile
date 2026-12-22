@@ -447,27 +447,15 @@ fun HarnessScreen(
     // ⭐ Send a picture into a flow — from the canvas viewer or Results, so drawn
     // here, above both. ⚠ Before the unsaved-flow confirm in the view model's
     // order of events: choosing a flow here may raise that one next.
-    // ⭐⭐ First launch: which view to open on (the user's call, 2026-10-08). Changeable in Settings.
+    // ⭐⭐ First launch, at most two short steps: the view, then on a fresh install the model to start with.
     if (vm.askView) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = {},
-            title = { Text(stringResource(R.string.view_ask_title)) },
-            text = { Text(stringResource(R.string.view_ask_body)) },
-            confirmButton = {
-                com.abrah.nightmare.ui.StudioButton(onClick = { vm.chooseDefaultView(MainView.NODES) }) {
-                    Text(stringResource(R.string.view_ask_nodes))
-                }
-            },
-            dismissButton = {
-                com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { vm.chooseDefaultView(MainView.GRAPH) }) {
-                    Text(stringResource(R.string.view_ask_graph))
-                }
-            },
-        )
+        com.abrah.nightmare.ui.StartViewDialog({ vm.chooseDefaultView(MainView.NODES) }, { vm.chooseDefaultView(MainView.GRAPH) })
+    } else vm.startOffer?.let {
+        com.abrah.nightmare.ui.StartModelDialog(it, DeviceProbe.caps(), vm::chooseStartModel)
     }
 
     // ⭐ Notifications asked once, after the view choice: a download's progress and its keep-alive live there.
-    com.abrah.nightmare.ui.AskNotifyOnceAtLaunch(ready = !vm.askView)
+    com.abrah.nightmare.ui.AskNotifyOnceAtLaunch(ready = !vm.askView && vm.startOffer == null)
 
     // ⭐ GitHub #101: a finished sweep offers to go through its pictures, keep or delete each; Results' Review does
     // the same for a selection. Over every screen, as a sweep ends wherever the person is.
@@ -929,6 +917,8 @@ fun HarnessScreen(
                         onTestNpu = { vm.diagnoseBlank(it.id) },
                         onToggleSpeed = vm::toggleMossSpeed,
                         rows = vm.modelRows,
+                        // ⚠ Read again with the rows: the first backend start measures the chip, a Run on pick moves a route.
+                        recommended = remember(vm.modelRows) { Recommended.picks() },
                         // ⚠ The OR: this screen's buttons mean "the app is doing
                         // something long", which is what [working] is for.
                         busy = vm.working,

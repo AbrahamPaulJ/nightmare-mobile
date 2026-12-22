@@ -1730,4 +1730,21 @@
     <string name="fold_collapsed">접힘</string>
     <string name="music_flash_about">음악용 ACE-Music V1 Flash(TimeDomain, ACE Music v1 Flash Community License): 노래마다 템포, 조성, 구성을 스스로 정하고 여러 언어로 부르는 새 모델. NPU에서 돕니다. 8 Elite 이상이 필요합니다. 내려받으면 그 라이선스와 허용 사용 정책에 동의하는 것입니다. 음악 노드의 모델에서 고르세요.</string>
     <string name="music_flash_credit">[ACE Music](%1$s)으로 만들었습니다. 사용하면 그 [라이선스와 허용 사용 정책](%2$s)에 동의하는 것입니다.</string>
+    <string name="mb_section_recommended">추천</string>
+    <string name="rec_why">왜 추천하나요?</string>
+    <string name="rec_what_quality">이 폰으로 만들 수 있는 가장 정교하고 세밀한 그림입니다.</string>
+    <string name="rec_what_edit">그림을 빠르게 만들고, 바꿀 점을 적으면 사진도 편집합니다.</string>
+    <string name="rec_what_anime">애니메이션과 일러스트에 맞춘 모델입니다.</string>
+    <string name="rec_what_fastest">가장 빠르고 가장 작아서 아이디어를 시험해 보기 좋습니다.</string>
+    <string name="rec_what_sdxl">선명하고 세밀한 SDXL 그림을 오래 기다리지 않고 만듭니다.</string>
+    <string name="rec_what_video">글이나 그림으로 짧은 동영상을 만듭니다.</string>
+    <string name="rec_chip">이 폰의 칩에 최적화되어 있습니다. 다운로드: %1$s.</string>
+    <string name="rec_chip_time">이 폰의 칩에 최적화되어 %2$s 그림 한 장에 약 %1$d초 걸립니다. 다운로드: %3$s.</string>
+    <string name="rec_chip_clip">이 폰의 칩에 최적화되어 %2$s 5초 클립 하나에 약 %1$d초 걸립니다. 다운로드: %3$s.</string>
+    <string name="start_model_title">어떤 모델로 시작할까요?</string>
+    <string name="start_model_fastest">가장 빠름</string>
+    <string name="start_model_quality">최고 품질</string>
+    <string name="start_model_size">다운로드: %1$s</string>
+    <string name="start_model_picture">그림 크기 %1$s</string>
+    <string name="start_model_picture_time">%1$s, 약 %2$d초</string>
 </resources>

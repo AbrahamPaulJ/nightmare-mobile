@@ -376,6 +376,10 @@ fun ModelsScreen(
     controlnets: Map<String, ToolRow> = emptyMap(),
     onInstallControlNet: (String) -> Unit = {},
     onDeleteControlNet: (String) -> Unit = {},
+    /** ⭐ The Recommended section of All ([com.abrah.nightmare.Recommended.picks]); empty draws none. */
+    recommended: List<com.abrah.nightmare.Recommended.Pick> = emptyList(),
+    /** ⭐ The phone the Recommended texts speak of; a golden names its own. */
+    caps: com.abrah.nightmare.DeviceProbe.Caps = com.abrah.nightmare.DeviceProbe.caps(),
 ) {
     // ⭐ Tap → first drawn frame, for the lag report of 2026-09-27 (`NmPerf`).
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -551,6 +555,9 @@ fun ModelsScreen(
         }
         var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
         var familyPage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Family?>(null) }
+        // ⭐ Music's own page, from the Family menu (the user, 2026-12-22), as Wan has one beside its Video tab.
+        var musicPage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        val musicCount = listOfNotNull(music, musicXl, musicYue, musicFlash, musicCover).size + musicImports.size
         var sub by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SubKind.ALL) }
         // ⭐ The Mr.J tab's search, chips and sort ([mrjFilter]).
     var mrjQuery by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
@@ -574,8 +581,9 @@ fun ModelsScreen(
         }
         // ⚠ Back leaves the family page before it leaves the screen.
         if (familyPage != null) androidx.activity.compose.BackHandler { familyPage = null }
+        if (musicPage) androidx.activity.compose.BackHandler { musicPage = false }
         val fp = familyPage
-        if (fp == null) {
+        if (fp == null && !musicPage) {
             androidx.compose.foundation.layout.Box(Modifier.padding(top = 8.dp)) { PillRow(kinds, kind, { kindLabel(it) }) { kind = it } }
         }
         if (fp == null && kind == ModelKind.VIDEO && (video != null || wans.isNotEmpty())) {
@@ -824,13 +832,23 @@ fun ModelsScreen(
         }
         // ⚠⚠ One list state PER PAGE (`docs/UI.md` §4b): one LazyColumn serves every kind pill and the family
         // page, so a shared state opened Tools scrolled to row 25 of All, with its note off screen.
-        val listState = remember(kind, fp) { androidx.compose.foundation.lazy.LazyListState() }
+        val listState = remember(kind, fp, musicPage) { androidx.compose.foundation.lazy.LazyListState() }
         LazyColumn(
             Modifier.fillMaxWidth().padding(top = 8.dp),
             state = listState,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when {
+                musicPage -> {
+                    item {
+                        PageHeader(
+                            kindLabel(ModelKind.MUSIC), stringResource(R.string.mb_models_count, musicCount),
+                            MaterialTheme.colorScheme.tertiary, stringResource(R.string.music_note),
+                        ) { musicPage = false }
+                    }
+                    musicItems()
+                    item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 16.dp)) }
+                }
                 fp == null && kind == ModelKind.TOOLS -> {
                     item {
                         Text(
@@ -963,7 +981,7 @@ fun ModelsScreen(
                     if (fp == null) {
                         item { SearchBox(query, { query = it }) }
                         item {
-                            FamilyMenu(families.map { f -> f to pageCount(f) }) {
+                            FamilyMenu(families.map { f -> f to pageCount(f) }, musicCount, { musicPage = true }) {
                                 familyPage = it
                                 sub = SubKind.ALL
                             }
@@ -1036,8 +1054,8 @@ fun ModelsScreen(
                             )
                         }
                     }
-                    val card: @Composable (ModelRow) -> Unit = { row ->
-                        ModelCardV2(row, busy, onInstall, onCancel, { deleting = it }, onSelect, onRename = { renaming = it }, onTestNpu = onTestNpu, onToggleSpeed = onToggleSpeed, onRunOn = { runOnFor = it })
+                    val card: @Composable (ModelRow, String?) -> Unit = { row, why ->
+                        ModelCardV2(row, busy, onInstall, onCancel, { deleting = it }, onSelect, onRename = { renaming = it }, onTestNpu = onTestNpu, onToggleSpeed = onToggleSpeed, onRunOn = { runOnFor = it }, why = why)
                     }
                     // ⭐ All lists the video models too, inside the same three sections as the checkpoints (the user,
                     // 2026-10-24: "video models should show in All"): an installed Wan sits with the installed models,
@@ -1051,37 +1069,53 @@ fun ModelsScreen(
                     val wansIn = if (allVideo) wans.filter { it.installed } else emptyList()
                     val wansOut = if (allVideo) wans.filter { !it.installed && it.build != null } else emptyList()
                     val wansNo = if (allVideo) wans.filter { !it.installed && it.build == null } else emptyList()
-                    fun androidx.compose.foundation.lazy.LazyListScope.videoPart(n: VideoRow?, w: List<ModelRow>) {
+                    fun androidx.compose.foundation.lazy.LazyListScope.videoPart(n: VideoRow?, w: List<ModelRow>, why: (@Composable (ModelRow) -> String)? = null) {
                         if (n != null || w.isNotEmpty()) videoModelItems(
                             n, busy, onInstallVideo, onCancel,
                             onConfirmDelete = { deletingVideo = true }, onUse = onUseVideo,
                             wans = w, onInstallWan = onInstall, onDeleteWan = { deleting = it }, onUseWan = onUseWan,
-                            showNote = false,
+                            showNote = false, why = why,
                         )
                     }
+                    // ⭐ Recommended (the user, 2026-12-22): only All with no search, and out of Available, so nothing is
+                    // listed twice.
+                    val rec = if (allVideo) recommendedRows(recommended, rows + wans) else emptyList()
+                    val recRows = rec.map { it.second }.toSet()
                     // ⭐ A model being downloaded sits in its own section above Installed (the user, 2026-12-09), out of
                     // Available, so the bar is the first thing on the list; it moves to Installed when it lands.
                     val dlRows = sec.available.filter { it.progress != null }
                     val dlWans = wansOut.filter { it.progress != null }
-                    val availRows = sec.available - dlRows.toSet()
-                    val availWans = wansOut - dlWans.toSet()
+                    val availRows = sec.available - dlRows.toSet() - recRows
+                    val availWans = wansOut - dlWans.toSet() - recRows
                     val nIn = sec.installed.size + wansIn.size + (if (neoIn != null) 1 else 0)
                     val nOut = availRows.size + availWans.size + (if (neoOut != null) 1 else 0)
                     val nNo = sec.unsupported.size + wansNo.size
                     if (dlRows.isNotEmpty() || dlWans.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.mb_section_downloading)) }
-                        items(dlRows, key = { "d_" + it.spec.id }) { card(it) }
+                        items(dlRows, key = { "d_" + it.spec.id }) { card(it, null) }
                         videoPart(null, dlWans)
                     }
                     if (nIn > 0) {
                         item { SectionHeader(stringResource(R.string.mb_section_installed, nIn)) }
-                        items(sec.installed, key = { "i_" + it.spec.id }) { card(it) }
+                        items(sec.installed, key = { "i_" + it.spec.id }) { card(it, null) }
                         videoPart(neoIn, wansIn)
+                    }
+                    if (rec.isNotEmpty()) {
+                        item { SectionHeader(stringResource(R.string.mb_section_recommended)) }
+                        for ((pick, row) in rec) {
+                            if (row.spec.family == Family.WAN) videoPart(null, listOf(row)) { whyText(pick, it, caps) }
+                            else item(key = "r_" + row.spec.id) { card(row, whyText(pick, row, caps)) }
+                        }
                     }
                     if (nOut > 0) {
                         item { SectionHeader(stringResource(R.string.mb_section_available, nOut)) }
-                        items(availRows, key = { "a_" + it.spec.id }) { card(it) }
+                        items(availRows, key = { "a_" + it.spec.id }) { card(it, null) }
                         videoPart(neoOut, availWans)
+                    }
+                    // ⭐ Music in All (the user, 2026-12-22): its cards as its own tab draws them, installed or not.
+                    if (allVideo && musicCount > 0) {
+                        item { SectionHeader(kindLabel(ModelKind.MUSIC)) }
+                        musicItems()
                     }
                     if (nNo > 0) {
                         item {
@@ -1091,7 +1125,7 @@ fun ModelsScreen(
                             ) { showUnsupported = !showUnsupported }
                         }
                         if (showUnsupported) {
-                            items(sec.unsupported, key = { "u_" + it.spec.id }) { card(it) }
+                            items(sec.unsupported, key = { "u_" + it.spec.id }) { card(it, null) }
                             videoPart(null, wansNo)
                         }
                     }
@@ -1608,6 +1642,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
     onDeleteWan: (ModelSpec) -> Unit,
     onUseWan: (ModelSpec) -> Unit,
     showNote: Boolean = true,
+    /** ⭐ Why a video model is recommended ([AddonCard]'s `why`). */
+    why: (@Composable (ModelRow) -> String)? = null,
 ) {
         if (row != null && showNote) item {
             Text(
@@ -1666,6 +1702,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
                 unsupportedNote = if (!wan.installed && wan.build == null) stringResource(R.string.cannot_run_it) else null,
                 queued = wan.queued,
                 queueable = wan.queueable,
+                why = why?.invoke(wan),
             )
         }
 }

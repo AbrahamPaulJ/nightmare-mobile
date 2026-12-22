@@ -1766,4 +1766,21 @@
     <string name="fold_collapsed">Свёрнуто</string>
     <string name="music_flash_about">ACE-Music V1 Flash (TimeDomain, лицензия ACE Music v1 Flash Community License) для музыки: более новая модель, которая сама планирует песню (темп, тональность и структуру) и поёт на многих языках. Она работает на NPU; нужен 8 Elite или новее. Загружая её, вы принимаете её лицензию и правила допустимого использования. Выбирается в поле «Модель» узла «Музыка».</string>
     <string name="music_flash_credit">Сделано с [ACE Music](%1$s). Используя её, вы принимаете её [лицензию и правила допустимого использования](%2$s).</string>
+    <string name="mb_section_recommended">Рекомендуем</string>
+    <string name="rec_why">Почему мы это рекомендуем?</string>
+    <string name="rec_what_quality">Самые проработанные и детальные картинки, на которые способен этот телефон.</string>
+    <string name="rec_what_edit">Быстрые картинки, а ещё правит ваши фото: просто напишите, что изменить.</string>
+    <string name="rec_what_anime">Создана для аниме и иллюстраций.</string>
+    <string name="rec_what_fastest">Самая быстрая и самая маленькая: удобно пробовать идеи.</string>
+    <string name="rec_what_sdxl">Чёткие, детальные картинки SDXL без долгого ожидания.</string>
+    <string name="rec_what_video">Короткие видео по описанию или по картинке.</string>
+    <string name="rec_chip">Оптимизирована под чип этого телефона. Загрузка: %1$s.</string>
+    <string name="rec_chip_time">Оптимизирована под чип этого телефона: картинка %2$s примерно за %1$d с. Загрузка: %3$s.</string>
+    <string name="rec_chip_clip">Оптимизирована под чип этого телефона: 5-секундный клип %2$s примерно за %1$d с. Загрузка: %3$s.</string>
+    <string name="start_model_title">С какой модели начать?</string>
+    <string name="start_model_fastest">Самая быстрая</string>
+    <string name="start_model_quality">Лучшее качество</string>
+    <string name="start_model_size">Загрузка: %1$s</string>
+    <string name="start_model_picture">Картинки %1$s</string>
+    <string name="start_model_picture_time">%1$s примерно за %2$d с</string>
 </resources>

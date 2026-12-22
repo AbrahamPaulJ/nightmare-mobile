@@ -1,0 +1,167 @@
+package com.abrah.nightmare
+
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import com.abrah.nightmare.ui.LibraryScreen
+import com.abrah.nightmare.ui.LibraryTab
+import com.abrah.nightmare.ui.ModelKind
+import com.abrah.nightmare.ui.ModelRow
+import com.abrah.nightmare.ui.ModelsScreen
+import com.abrah.nightmare.ui.NightmareTheme
+import com.abrah.nightmare.ui.ToolRow
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** ⭐ Recommended, Music in All and in the Family menu, and the first launch's second step, drawn whole and tapped. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+open class RecommendedScreenshotTest {
+    @get:org.junit.Rule(order = FastIdle.OUTER)
+    val fastIdle = FastIdle()
+
+    @get:org.junit.Rule
+    val rule = androidx.compose.ui.test.junit4.createComposeRule()
+
+    private val ctx get() = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+    private val elite = DeviceProbe.Caps(79, 8, true, "SM8750", ramBytes = 11L shl 30)
+
+    @org.junit.After
+    fun reset() { DitGpu.openClForTest = null }
+
+    private fun show(content: @Composable () -> Unit) {
+        rule.setContent {
+            NightmareTheme(darkTheme = true) { androidx.compose.material3.Surface(Modifier.fillMaxSize()) { content() } }
+        }
+        rule.waitForIdle()
+    }
+
+    @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
+    private fun capture(name: String) {
+        rule.waitForIdle()
+        com.github.takahirom.roborazzi.captureScreenRoboImage(goldenPath(this, name))
+    }
+
+    private fun row(s: ModelSpec, installed: Set<String>) =
+        ModelRow(s, s.buildFor(elite), s.id in installed, s.id == V1_MODEL && s.id in installed, onDisk = 1_054_661_172L)
+
+    private fun models(installed: Set<String> = setOf(V1_MODEL), kind: ModelKind? = null) = show {
+        LibraryScreen(tab = LibraryTab.MODELS, onTab = {}, flows = {}, models = {
+            ModelsScreen(
+                rows = ModelCatalog.builtIn.map { row(it, installed) }, busy = false, error = null,
+                onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+                wans = ModelCatalog.video.map { row(it, installed) },
+                music = ToolRow("ACE-Step 1.5", 4_380_940_544L, installed = false),
+                musicFlash = ToolRow("ACE-Music V1 Flash", 4_889_678_528L, installed = false),
+                initialKind = kind, recommended = Recommended.picks(elite), caps = elite,
+            )
+        })
+    }
+
+    private fun text(id: Int, vararg a: Any) = ctx.getString(id, *a)
+    private fun count(t: String) = rule.onAllNodesWithText(t).fetchSemanticsNodes().size
+    private fun scrollTo(t: String) = rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(t))
+
+    @Test
+    @Config(qualifiers = "+h2300dp")
+    fun theSectionSitsBetweenInstalledAndAvailable() {
+        models()
+        val why = text(R.string.rec_why)
+        assertEquals("AbsoluteReality is installed, so five cards", 5, count(why))
+        assertEquals("closed by default", 0, count(text(R.string.rec_what_quality)))
+        rule.onAllNodesWithText(why).onFirst().performClick()
+        capture("models-recommended")
+        fun top(t: String) = rule.onAllNodesWithText(t).onFirst().fetchSemanticsNode().positionInRoot.y
+        val rec = top(text(R.string.mb_section_recommended))
+        assert(top(text(R.string.mb_section_installed, 1)) < rec)
+        assertEquals("not in Available as well", 1, count("DreamShaper XL"))
+    }
+
+    @Test
+    fun itIsOnlyInAllWithNoSearch() {
+        models(kind = ModelKind.GENERATE)
+        assertEquals(0, count(text(R.string.mb_section_recommended)))
+        rule.onNode(hasText(text(R.string.mb_kind_all)) and hasClickAction()).performClick()
+        rule.waitForIdle()
+        scrollTo(text(R.string.mb_section_recommended))
+        assertEquals(1, count(text(R.string.mb_section_recommended)))
+    }
+
+    @Test
+    fun itGoesWhenAllAreInstalled() {
+        models(installed = Recommended.picks(elite).map { it.spec.id }.toSet())
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("AnythingV5"))
+        assertEquals(0, count(text(R.string.mb_section_recommended)))
+    }
+
+    /** ⭐ Music: a section of All, a row in the Family menu, and a page whose Back comes back to All. */
+    @Test
+    fun musicIsInAllAndInTheFamilyMenu() {
+        models()
+        scrollTo("ACE-Music V1 Flash")
+        capture("models-all-music")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text(R.string.mb_family, text(R.string.mb_all_families))))
+        rule.onNode(hasText(text(R.string.mb_family, text(R.string.mb_all_families)))).performClick()
+        rule.waitForIdle()
+        val item = hasText(text(R.string.mb_kind_music)) and hasText("2")
+        rule.onNode(item).performClickAfterScroll()
+        capture("models-music-page")
+        assertEquals(1, count("ACE-Step 1.5"))
+        rule.onNode(androidx.compose.ui.test.hasContentDescription(text(R.string.mb_back))).performClick()
+        rule.waitForIdle()
+        assertEquals(1, count(text(R.string.mb_family, text(R.string.mb_all_families))))
+    }
+
+    private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickAfterScroll() {
+        performScrollTo()
+        capture("models-family-menu-music")
+        performClick()
+    }
+
+    /** ⭐ A chip we never timed says the picture's size alone. */
+    @Test
+    fun theStartCardsSayNoTimeWhereThereIsNone() {
+        val gen3 = DeviceProbe.Caps(75, 8, true, "SM8650", ramBytes = 11L shl 30)
+        show { com.abrah.nightmare.ui.StartModelDialog(Recommended.start(gen3)!!, gen3) {} }
+        capture("dialog-start-model-no-time")
+        assertEquals(1, count(text(R.string.start_model_picture, "1024x1024")))
+    }
+
+    @Test
+    fun theFirstLaunchAsksForAModelInOneTap() {
+        var picked: String? = null
+        show { com.abrah.nightmare.ui.StartModelDialog(Recommended.start(elite)!!, elite) { picked = it.id } }
+        capture("dialog-start-model")
+        assertEquals(1, count(text(R.string.start_model_picture_time, "512x512", 3)))
+        rule.onNode(hasText(text(R.string.start_model_quality)) and hasClickAction()).performClick()
+        assertEquals("moss_image_4step", picked)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w384dp-h832dp-xxhdpi")
+class Narrow384Recommended : RecommendedScreenshotTest()
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w360dp-h780dp-xxhdpi")
+class Narrow360Recommended : RecommendedScreenshotTest()
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w320dp-h690dp-xxhdpi")
+class Narrow320Recommended : RecommendedScreenshotTest()
