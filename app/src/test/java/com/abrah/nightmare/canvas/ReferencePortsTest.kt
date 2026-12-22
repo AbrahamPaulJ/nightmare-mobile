@@ -32,6 +32,16 @@ class ReferencePortsTest {
         assertTrue("reference_4" in shown(state("reference", "reference_3")))
     }
 
+    /** ⭐ Audit A10-1: only a reference that comes from an image node takes a new photo at a tap. */
+    @Test
+    fun aReferenceFromAnotherNodeIsNotPickable() {
+        val st = state("reference", "reference_3")
+        val g = st.workflow.graph
+        val mixed = st.copy(workflow = st.workflow.copy(graph = Graph(g.nodes.map { if (it.id == "p_reference_3") it.copy(type = "core.crop") else it })))
+        val slots = referenceSlots(mixed, "edit", mixed.referencePorts("edit", NODE_TYPES), NODE_TYPES) { null }
+        assertEquals(listOf("reference" to true, "reference_3" to false), slots.map { it.port to it.pickable })
+    }
+
     @Test
     fun addWiresTheFirstFreePortWithAnImageNode() {
         val st = state("reference").addReference("edit", "/new.png", NODE_TYPES)
