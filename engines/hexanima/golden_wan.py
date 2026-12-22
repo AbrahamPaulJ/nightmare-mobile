@@ -118,4 +118,4 @@ if len(sys.argv) > 4:
         if nb == L:                                         # the same check on faulty references: each must fail
             o = np.fromfile(f'{W}/o0', np.float32).reshape(want[0].shape)
             for n, y in wrong.items(): err = np.linalg.norm(o - y) / np.linalg.norm(y); bad += err < 0.01; print(f'wanrun control, {n}: rel-err {err:.5f} {"NOT CAUGHT" if err < 0.01 else "caught"}')
-sys.exit(bad > 0)
+sys.exit(int(bad > 0))
