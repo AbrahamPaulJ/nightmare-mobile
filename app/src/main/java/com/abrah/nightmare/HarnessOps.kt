@@ -3163,6 +3163,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
          */
         noModel: Boolean = false,
     ): Boolean {
+        // ⚠ Only THIS attempt's refusal is shown on the run bar ([BackendProcess.lastRefusal]).
+        BackendProcess.lastRefusal = null
         if (noModel) return ensureUpscaleServer()
         val target = want ?: ContextKey(
             ModelCatalog.backendTypeOf(SelectedModel.id),

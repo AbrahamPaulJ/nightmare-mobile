@@ -967,6 +967,30 @@ object BackendProcess {
      */
     fun lorasDir(context: Context): File = File(modelsDir(context), "_loras")
 
+    /**
+     * ⭐ Why the 8 Gen 1 NPU route did not start, and whether that ends the trial. ⚠ Audit A04-2: only the route itself
+     * failing switches it off. No room and a failed DOWNLOAD (airplane mode, a captive Wi-Fi) are not the route's
+     * failure: one of them switched "NPU for Anima and MOSS" off for good, with Settings still drawing it on.
+     */
+    internal fun routeFailure(context: Context, e: Exception): Start.Failed = when (e) {
+        is HexAnima.NoRoom -> Start.Failed(e.message ?: "not enough storage")
+        is HexAnima.DownloadFailed, is ModelInstaller.Cancelled -> Start.Failed(
+            "the 8 Gen 1 NPU route could not download its files (${e.message}). Check the connection and press Run again"
+        )
+        else -> {
+            Prefs.setLowRam(context, Prefs.KEY_V69_NPU, false)
+            Start.Failed("the 8 Gen 1 NPU route could not start (${e.message}). It is now off: press Run again for the GPU or CPU")
+        }
+    }
+
+    /**
+     * ⭐ CHECK-A, missed 2: the last [start]'s refusal, in its own words ("free 3.1 GB more and press Run again"); null
+     * after a start that launched. The run bar built its sentence from the child's output, and a refused start has
+     * none: it said "the backend would not start", or quoted an older launch's error.
+     */
+    @Volatile var lastRefusal: String? = null
+        internal set
+
     sealed interface Start {
         data object Ok : Start
         data class Failed(val why: String) : Start
@@ -1135,13 +1159,8 @@ object BackendProcess {
                         if (HexAnima.wantsMossSpec(spec)) HexAnima.prepareMoss(context, model) { Log.i(TAG, "mossconv: $it") }
                         else HexAnima.prepareAnima(context, model) { Log.i(TAG, "animaconv: $it") }
                             .also { HexAnima.ensureAnimaVae(context) }
-                    } catch (e: HexAnima.NoRoom) {
-                        return@withContext Start.Failed(e.message ?: "not enough storage")
                     } catch (e: Exception) {
-                        Prefs.setLowRam(context, Prefs.KEY_V69_NPU, false)
-                        return@withContext Start.Failed(
-                            "the 8 Gen 1 NPU route could not start (${e.message}). It is now off: press Run again for the GPU or CPU"
-                        )
+                        return@withContext routeFailure(context, e)
                     }
                 } else null
                 launchedHexAnima = hexTiles != null
@@ -1499,7 +1518,7 @@ object BackendProcess {
                 Log.e(TAG, "start failed", e)
                 Start.Failed("${e.javaClass.simpleName}: ${e.message}")
             }
-        } }
+        } }.also { lastRefusal = (it as? Start.Failed)?.why }
 
     /**
      * ⚠ Serialises [start] and [stop] — NOT `this`'s monitor, which [prepareRuntime] holds across a QNN pack

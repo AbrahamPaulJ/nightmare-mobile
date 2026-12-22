@@ -56,22 +56,37 @@ object HexAnima {
     )
 
     /** ⭐ One download: [url] (through the mirror setting), then [fallback] when it fails for any reason but a cancel. */
-    private fun download(
+    internal fun download(
         url: String,
         fallback: String?,
         part: File,
         bytes: Long,
         onProgress: (ModelInstaller.Progress) -> Unit,
         isCancelled: () -> Boolean,
+        fetch: (String) -> Unit = { UpscalerCatalog.download(it, part, bytes, onProgress, isCancelled) },
     ) {
         try {
-            UpscalerCatalog.download(Prefs.apply(url), part, bytes, onProgress, isCancelled)
+            try {
+                fetch(Prefs.apply(url))
+                // ⚠ A short body (a captive Wi-Fi's page) is this address's failure: the other one is tried.
+                if (bytes > 0 && part.length() != bytes) throw IOException("${part.length()} of $bytes bytes")
+            } catch (e: IOException) {
+                if (fallback == null || isCancelled()) throw e
+                Log.w(TAG, "${part.name}: $url failed (${e.message}); trying $fallback")
+                fetch(fallback)
+            }
+        } catch (e: ModelInstaller.Cancelled) {
+            throw e
         } catch (e: IOException) {
-            if (fallback == null || isCancelled()) throw e
-            Log.w(TAG, "${part.name}: $url failed (${e.message}); trying $fallback")
-            UpscalerCatalog.download(fallback, part, bytes, onProgress, isCancelled)
+            throw DownloadFailed("${part.name.removeSuffix(".part")}: ${e.message}")
         }
     }
+
+    /**
+     * ⭐ Audit A04-2: a file of the route that could not be FETCHED (no network, a short body). Not the route failing
+     * on this chip: `BackendProcess.start` leaves the switch on, and the next Run with a connection takes the NPU.
+     */
+    class DownloadFailed(message: String) : IOException(message)
 
     fun dir(context: Context): File = File(BackendProcess.runtimeDir(context), "hexanima")
     fun bin(context: Context, name: String): File = File(dir(context), "bin/lib$name.so")
@@ -281,7 +296,7 @@ object HexAnima {
             if (zip.length() != BYTES || sha256(zip) != SHA256) {
                 val got = zip.length()
                 zip.delete()
-                throw IOException("$LABEL: downloaded $got bytes that are not the release's ($BYTES)")
+                throw DownloadFailed("$LABEL: downloaded $got bytes that are not the release's ($BYTES)")
             }
             installFrom(context, zip)
             val tae = taeFile(context)
@@ -290,7 +305,7 @@ object HexAnima {
                 download(TAEW21.url, TAEW21.fallbackUrl, part, TAEW21.bytes, onProgress, isCancelled)
                 if (part.length() != TAEW21.bytes || !part.renameTo(tae)) {
                     part.delete()
-                    throw IOException("${TAEW21.file}: download incomplete")
+                    throw DownloadFailed("${TAEW21.file}: download incomplete")
                 }
             }
         }

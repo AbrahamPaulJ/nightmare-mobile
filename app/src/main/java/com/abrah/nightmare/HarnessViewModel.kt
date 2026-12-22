@@ -11188,6 +11188,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         ) {
             return "no model installed. Open Models and download one"
         }
+        // ⭐ CHECK-A, missed 2: a start that REFUSED said why, for a person ([BackendProcess.lastRefusal]); the child's
+        // output below is an older launch's then. ⚠ Settings draws [lowRam]: a route switched off by the refusal shows off.
+        BackendProcess.lastRefusal?.let {
+            lowRam = Prefs.lowRam(getApplication())
+            return it
+        }
         // ⚠ The backend's own words, trimmed to the root cause. A checkpoint the
         // engine cannot load says so by name ("parsing ComfyUI quantization
         // metadata tensor failed"), which is the difference between "try another
