@@ -7339,14 +7339,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun saveDrawing(nodeId: String, layer: android.graphics.Bitmap?) {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
-            val path = layer?.let { bmp ->
-                withContext(Dispatchers.IO) {
-                    val dir = java.io.File(ctx.filesDir, "drawings").apply { mkdirs() }
-                    val f = java.io.File(dir, "${nodeId}_${System.currentTimeMillis()}.png")
-                    f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                    f.absolutePath
+            // ⚠ Audit V2-2: a write that fails (a full disk) is said, and the node keeps the drawing it had.
+            val path = if (layer == null) "" else withContext(Dispatchers.IO) {
+                runCatching {
+                    drawingFile(java.io.File(ctx.filesDir, "drawings"), nodeId, System.currentTimeMillis())
+                        .also { writePng(it, layer) }.absolutePath
                 }
-            }.orEmpty()
+            }.getOrElse { toast(text(R.string.save_failed, it.message ?: it.javaClass.simpleName)); return@launch }
             editCanvas { s -> s.setParam(nodeId, LoadImageNode.DRAWING, path) }
         }
     }
@@ -7356,14 +7355,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
             val path = withContext(Dispatchers.IO) {
-                val dir = java.io.File(ctx.filesDir, "drawings").apply { mkdirs() }
-                val f = java.io.File(dir, "blank_${System.currentTimeMillis()}.png")
-                val bmp = android.graphics.Bitmap.createBitmap(1024, 1024, android.graphics.Bitmap.Config.ARGB_8888)
-                bmp.eraseColor(android.graphics.Color.WHITE)
-                f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                bmp.recycle()
-                f.absolutePath
-            }
+                runCatching {
+                    val f = java.io.File(java.io.File(ctx.filesDir, "drawings"), "blank_${System.currentTimeMillis()}.png")
+                    val bmp = android.graphics.Bitmap.createBitmap(1024, 1024, android.graphics.Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(android.graphics.Color.WHITE)
+                    try { writePng(f, bmp) } finally { bmp.recycle() }
+                    f.absolutePath
+                }
+            }.getOrElse { toast(text(R.string.save_failed, it.message ?: it.javaClass.simpleName)); return@launch }
             blankImages += nodeId
             editCanvas { s -> s.setParam(nodeId, "uri", path).setParam(nodeId, LoadImageNode.DRAWING, "") }
             then()
