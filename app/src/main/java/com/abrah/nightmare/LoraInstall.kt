@@ -34,17 +34,20 @@ object LoraInstall {
             throw IOException("${resolved.bytes shr 20} MB is too large to be a LoRA")
         }
 
-        val name = targetName(dir, file, version, resolved.bytes)
+        val name = targetName(dir, file, version, resolved.bytes, sources(context))
         val dest = File(dir, name)
         if (dest.isFile && dest.length() == resolved.bytes && matches(dest, file.sha256)) {
             saveTrigger(dir, name, version)
+            record(context, name, file)
             return name
         }
 
         // ⚠ The part file sits in the downloads scratch dir, BESIDE the models
         // ([ModelCatalog.downloads]), so the finished file renames into place.
         val scratch = ModelCatalog.downloads(context).apply { mkdirs() }
-        val part = File(scratch, "lora_${version.id.hashCode().toUInt()}_$name.part")
+        // ⚠ Audit A05-1: keyed by the file's own address. A Hugging Face version id is the path in the repo, the same
+        // for every repo, so a cancelled download of one repo's file was resumed with another repo's bytes.
+        val part = File(scratch, "lora_${file.url.hashCode().toUInt()}_$name.part")
         ModelInstaller.requireFreeSpace(scratch, resolved.bytes - part.length().coerceAtMost(resolved.bytes))
         ModelInstaller.fetch(resolved.url, part, resolved.bytes, "downloading", onProgress, isCancelled)
 
@@ -63,22 +66,59 @@ object LoraInstall {
             part.delete()
         }
         saveTrigger(dir, name, version)
+        record(context, name, file)
         return name
     }
+
+    /**
+     * ⭐⭐ Audit A05-1: which address each downloaded LoRA came from, by its file name here. The browser called a
+     * file "Installed" by name alone, and most Hugging Face LoRAs are `pytorch_lora_weights.safetensors`: after
+     * the first, every other repo's file read "Installed" with a dead "Added" button.
+     */
+    fun sources(context: Context): Map<String, String> =
+        context.getSharedPreferences(SOURCES, Context.MODE_PRIVATE).all.mapNotNull { (k, v) -> (v as? String)?.let { k to it } }.toMap()
+
+    private fun record(context: Context, name: String, file: LoraSources.LoraFile) {
+        context.getSharedPreferences(SOURCES, Context.MODE_PRIVATE).edit().putString(name, file.url).apply()
+    }
+
+    private const val SOURCES = "lora_sources"
+
+    /**
+     * ⭐ What the browser asks [isHere] with: a file whose address is known answers for that address only; one with
+     * no record (brought by hand, or downloaded before the record existed) answers for its name, as before.
+     */
+    fun hereKeys(names: Collection<String>, sources: Map<String, String>): Set<String> =
+        names.mapTo(HashSet()) { n -> sources[n]?.let { "$FROM$it" } ?: n }
+
+    fun isHere(file: LoraSources.LoraFile?, keys: Set<String>): Boolean =
+        file != null && ("$FROM${file.url}" in keys || file.name in keys)
+
+    private const val FROM = "from:"
 
     /**
      * ⭐ The file's own name — what a flow's `loras` param and the picker key
      * on. ⚠ A DIFFERENT file already under that name keeps its name; this one
      * gets the version id appended rather than overwriting someone's LoRA.
      */
-    internal fun targetName(dir: File, file: LoraSources.LoraFile, version: LoraSources.Version, bytes: Long): String {
+    internal fun targetName(
+        dir: File, file: LoraSources.LoraFile, version: LoraSources.Version, bytes: Long,
+        sources: Map<String, String> = emptyMap(),
+    ): String {
         // ⚠ No comma: a node's `loras` param is a comma list ([LoraSpec]), so `a,b.safetensors` read back as two.
         val base = File(file.name).name.replace(',', '_').ifBlank { "lora_${version.id}.safetensors" }
-        val existing = File(dir, base)
-        if (!existing.exists() || existing.length() == bytes) return base
+        // ⚠ Audit A05-1: the SAME file is the one from this address; with no record, the one of this length (two
+        // rank-16 LoRAs saved by diffusers are the same length to the byte, so length alone renamed one over the other).
+        fun same(name: String): Boolean {
+            val f = File(dir, name)
+            return !f.exists() || sources[name]?.let { it == file.url } ?: (f.length() == bytes)
+        }
+        if (same(base)) return base
         val stem = base.removeSuffix(".safetensors")
-        val safeId = version.id.substringAfterLast('/').filter { it.isLetterOrDigit() }.take(16)
-        return "${stem}_$safeId.safetensors"
+        // ⚠ A CivitAI version id is its own number; a Hugging Face one is the path, so the address makes the suffix.
+        val id = version.id.substringAfterLast('/').filter { it.isLetterOrDigit() }.take(16)
+        val safeId = if (id.isNotEmpty() && id.all { it.isDigit() }) id else file.url.hashCode().toUInt().toString(16)
+        return generateSequence(0) { it + 1 }.map { n -> "${stem}_$safeId${if (n == 0) "" else "_$n"}.safetensors" }.first(::same)
     }
 
     /**

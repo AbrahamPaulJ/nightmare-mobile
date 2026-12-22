@@ -409,7 +409,7 @@ internal fun compactCount(n: Long): String = when {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoraHitCard(hit: Hit, target: Target, installed: Set<String>, onOpen: () -> Unit) {
-    val added = hit.versions.any { v -> v.file?.name?.let { it in installed } == true }
+    val added = hit.versions.any { v -> com.abrah.nightmare.LoraInstall.isHere(v.file, installed) }
     Card(
         Modifier.fillMaxWidth().clickable(onClick = onOpen),
         shape = RoundedCornerShape(20.dp),
@@ -529,7 +529,7 @@ private fun VersionCard(
     sizeCap: Long = LoraSources.MAX_LORA_BYTES,
 ) {
     val file = v.file
-    val here = file?.name?.let { it in installed } == true
+    val here = com.abrah.nightmare.LoraInstall.isHere(file, installed)
     val progress = fetch?.takeIf { it.first == v.id }?.second
     val tooLarge = file != null && file.bytes > sizeCap
     val size = file?.let { "${it.bytes shr 20} MB" }
