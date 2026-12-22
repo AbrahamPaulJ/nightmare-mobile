@@ -1515,6 +1515,8 @@
     <string name="hint_wan_keep_colours">모든 구간을 첫 프레임의 색에 맞춰, 긴 클립이 서서히 어두워지거나 붉어지지 않게 합니다. 빛이 바뀌어야 하는 클립에서는 끄세요.</string>
     <string name="run_smooth_chip">부드러운 모션에는 Snapdragon 8 Gen 3 이상이 필요합니다. 클립은 %1$s fps로 유지됩니다</string>
     <string name="run_smooth_size">부드러운 모션은 1280x736이나 736x1280까지 됩니다; %1$s은(는) 더 큽니다. 클립은 %2$s fps로 유지됩니다</string>
+    <string name="run_smooth_failed">부드러운 모션에 실패했습니다 (%1$s). 클립은 %2$s fps로 유지됩니다</string>
+    <string name="run_frames_kept">클립 렌더링은 끝났고 프레임은 보관되어 있습니다. 실행을 다시 누르면 다시 렌더링하지 않고 마무리합니다</string>
     <string name="interp_about">매 쌍 사이에 새 프레임을 넣어 Wan 클립의 프레임 레이트를 두 배로 만듭니다, 비디오 노드의 부드러운 모션 스위치용 (IFRNet, MIT).</string>
     <string name="models_delete_interp_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. 부드러운 모션이 켜진 비디오 노드가 그것을 다시 요청합니다.</string>
     <string name="whole_body_about">모션 트랜스퍼의 자세 모드에서 프레임마다 사람의 몸, 손, 얼굴을 읽습니다 (DWPose, Apache 2.0).</string>

@@ -1533,6 +1533,8 @@
 <string name="hint_wan_keep_colours">すべてのパートを最初のフレームの色に合わせるため、長いクリップが徐々に暗くなったり赤くなったりしません。明るさが変化する想定のクリップではオフにしてください。</string>
 <string name="run_smooth_chip">スムーズモーションには Snapdragon 8 Gen 3 以降が必要です。クリップは %1$s fps のままです</string>
 <string name="run_smooth_size">スムーズモーションは最大 1280x736 または 736x1280 まで対応します；%1$s はそれより大きいです。クリップは %2$s fps のままです</string>
+<string name="run_smooth_failed">スムーズモーションに失敗しました（%1$s）。クリップは %2$s fps のままです</string>
+<string name="run_frames_kept">クリップの生成は終わっており、フレームは保存されています。もう一度「実行」を押すと、生成し直さずに仕上げます</string>
 <string name="interp_about">各ペアの間に新しいフレームを生成して Wan クリップのフレームレートを2倍にします。動画ノードのスムーズモーションスイッチ用です (IFRNet, MIT)。</string>
 <string name="models_delete_interp_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。スムーズモーションがオンの動画ノードは再度要求します。</string>
 <string name="whole_body_about">Motion transfer の Pose モードのために、全フレームから人物の体・手・顔を読み取ります (DWPose, Apache 2.0)。</string>

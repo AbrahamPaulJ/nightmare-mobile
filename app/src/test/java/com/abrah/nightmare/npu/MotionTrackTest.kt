@@ -35,12 +35,14 @@ class MotionTrackTest {
         }
     }
 
-    /** ⭐ A killed run resumes after its last finished part; a finished or unreadable marker starts over. */
+    /** ⭐ A killed run resumes after its last finished part; an unreadable marker starts over. */
     @Test
     fun aKilledRunResumesAfterItsLastPart() {
         assertEquals(2 to 169, WanFun.resumeFrom("2 169", 3))
         assertEquals(1 to 89, WanFun.resumeFrom("1 89\n", 3))
-        assertNull(WanFun.resumeFrom("3 241", 3))
+        // ⭐ Audit CK-F1: every part made, only the encode left.
+        assertEquals(3 to 241, WanFun.resumeFrom("3 241", 3))
+        assertNull(WanFun.resumeFrom("4 241", 3))
         assertNull(WanFun.resumeFrom(null, 3))
         assertNull(WanFun.resumeFrom("garbage", 3))
         assertNull(WanFun.resumeFrom("0 0", 3))

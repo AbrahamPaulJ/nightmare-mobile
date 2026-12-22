@@ -1519,6 +1519,8 @@
     <string name="hint_wan_keep_colours">让每一段保持第一帧的色彩，长视频不会逐渐变暗或发红。如果视频本来就要改变光线，请关闭。</string>
     <string name="run_smooth_chip">平滑运动需要骁龙 8 Gen 3 或更新的芯片。视频保持 %1$s fps</string>
     <string name="run_smooth_size">平滑运动最大支持 1280x736 或 736x1280；%1$s 超出。视频保持 %2$s fps</string>
+    <string name="run_smooth_failed">平滑运动失败（%1$s）。视频保持 %2$s fps</string>
+    <string name="run_frames_kept">视频已生成，帧已保留。再次点按“运行”即可直接完成，无需重新生成</string>
     <string name="interp_about">在每两帧之间插入一帧，使 Wan 视频的帧率翻倍，供视频节点上的“平滑运动”开关使用（IFRNet，MIT）。</string>
     <string name="models_delete_interp_body">释放 %1$d MB。重新获取需要下载 %2$d MB。开启平滑运动的视频节点会再次请求它。</string>
     <string name="whole_body_about">为动作迁移的姿势模式从每一帧读取人物的身体、手和脸（DWPose，Apache 2.0）。</string>

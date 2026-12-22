@@ -799,6 +799,12 @@ object WanVideoNode : NodeType {
         val dir = File(android.cacheDir, "video").apply { mkdirs() }
         val raw = File(dir, "wan_$key.nmv")
         val out = File(dir, "clip_wan_$key.mp4")
+        // ⚠ How far an earlier run of this very clip got ([ClipFrames]); all parts made = only the encode is left.
+        val marker = File(dir, "wan_$key.parts")
+        val rawSound = File(raw.path + ".pcm")
+        for (d in listOf(dir, android.cacheDir)) {
+            ClipFrames.stale(d.listFiles().orEmpty().toList(), System.currentTimeMillis(), key).forEach { it.delete() }
+        }
         val clipFrames = plan?.frames ?: frames
         if (partCount > 1) ctx.say("$partCount parts of $clipFrames frames, each starting on the last frame of the one before" +
             if (keepColours) ", colours held to the first frame" else "")
@@ -854,8 +860,12 @@ object WanVideoNode : NodeType {
         if ((motion == null || plan == null) && partCount > 1) runParts(
             ctx, node, spec, arch, partCount, partPrompts, keepColours, neg.text, used, w, h, clipFrames, fps, prof,
             startPng, clipLoras, vaeTile, dir, key, raw, ::unwrap,
-        ) else if (motion == null || plan == null) unwrap(
-            ctx.host.video(
+        ) else if (motion == null || plan == null) ClipFrames.resume(marker, raw, 1, w * h * 3L, HEADER_BYTES)?.let { (_, made) ->
+            ctx.say("  the frames were made by an earlier run")
+            Ops.Clip(raw.absolutePath, made, w, h, fps, 0L, audioPath = rawSound.takeIf { it.isFile }?.absolutePath)
+        } ?: unwrap(
+            // ⚠ A marker of other frames must not vouch for the ones about to be written.
+            ctx.host.also { marker.delete() }.video(
                 prompt = promptText, negative = neg.text, width = w, height = h, frames = clipFrames, fps = fps,
                 // ⚠ No tiling args = no temporal tiling: H3's VAE decodes in its own chunks ([WanProfile.sound]).
                 seed = used, steps = prof.steps, sampleMethod = prof.sampler, sigmas = prof.sigmas, tilingArgs = if (sound) "" else TILING,
@@ -865,7 +875,7 @@ object WanVideoNode : NodeType {
                 refPng = h3Ref,
             ),
             raw,
-        ) else {
+        ).also { c -> runCatching { marker.writeText("1 ${c.frames}") } } else {
             // ⭐⭐ Motion transfer in PARTS ([WanFun.partsOf], the user's ask 2026-10-27: 30 s dance videos): each part
             // starts on a frame near the end of the one before, its poses continuing from there, the picture still the
             // reference, joined at the shared frame where the two match best ([WanFun.OVERLAP], `docs/VIDEO-GGML.md` §7).
@@ -881,10 +891,10 @@ object WanVideoNode : NodeType {
             // ⭐⭐ RESUMABLE (2026-10-27: the S25's low-memory killer took the app in part 3 of a 10 s clip while
             // other apps were open): after each part the clip so far is kept with a marker, so running the same
             // node again (same seed, picture, video and knobs: [key]) carries on from the next part.
-            val marker = File(dir, "wan_$key.parts")
-            val resume = WanFun.resumeFrom(marker.takeIf { raw.isFile }?.let { runCatching { it.readText() }.getOrNull() }, parts.size)
+            val resume = ClipFrames.resume(marker, raw, parts.size, w * h * 3L, HEADER_BYTES)
             RandomAccessFile(raw, "rw").use { all ->
                 if (resume == null) {
+                    marker.delete()
                     all.setLength(0)
                     all.write(ByteArray(HEADER_BYTES))
                 } else {
@@ -986,28 +996,51 @@ object WanVideoNode : NodeType {
                 all.seek(0)
                 all.write(nmvHeader(w, h, total, fps))
             }
-            marker.delete()
             Ops.Clip(raw.absolutePath, total, w, h, fps, ms)
         }
         }
         ctx.say("${clip.frames} frames in ${"%.1f".format(clip.serverMs / 1000.0)} s. Encoding")
-        // ⚠ Opened only now: ~25 MB on the NPU, beside a backend that has finished its clip.
-        val session = try {
-            if (smooth && clip.frames > 1) FrameInterp.Session(android, w, h).also {
-                ctx.say("  smooth motion: ${clip.frames - 1} new frames (IFRNet ${it.size})")
-            } else null
-        } catch (e: Exception) {
-            raw.delete()
-            clip.audioPath?.let { File(it).delete() }
-            throw IllegalStateException("node \"${node.id}\": ${e.message ?: e.javaClass.simpleName}")
+        val job = coroutineContext[kotlinx.coroutines.Job]
+        // ⚠ A failure to smooth is not a failure of the clip: it stays at its own rate, said on the node.
+        fun unsmoothed(e: Throwable) {
+            Log.w(TAG, "smooth motion failed", e)
+            ctx.warn(ctx.text(
+                R.string.run_smooth_failed, "Smooth motion failed (%1\$s). The clip stays at %2\$s fps",
+                e.message ?: e.javaClass.simpleName, fps.toString(),
+            ))
+            // ⚠ The clip's key says smoothed: the next Run tries again.
+            ctx.dontCache()
         }
-        val outFps = if (session != null) fps * 2 else fps
+        var session: FrameInterp.Session? = null
+        var done = false
         try {
+            // ⚠ Opened only now: ~25 MB on the NPU, beside a backend that has finished its clip.
+            if (smooth && clip.frames > 1) try {
+                session = FrameInterp.Session(android, w, h).also {
+                    ctx.say("  smooth motion: ${clip.frames - 1} new frames (IFRNet ${it.size})")
+                }
+            } catch (e: Exception) {
+                if (ClipFrames.afterFailure(true, e is kotlinx.coroutines.CancellationException, false, prevFilm != null) == ClipFrames.Next.FAIL) {
+                    throw IllegalStateException("node \"${node.id}\": ${e.message ?: e.javaClass.simpleName}", e)
+                }
+                unsmoothed(e)
+            }
             // ⭐ The encoder's lines go to the run log too: GitHub #26 sat at "Encoding" with nothing
             // saying how far it got.
-            val (poster, last) = encodeClip(raw, out, VideoWriter.cancelledWith(coroutineContext[kotlinx.coroutines.Job]), smooth = session) {
+            fun encode() = encodeClip(raw, out, VideoWriter.cancelledWith(job), smooth = session) {
                 com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say)(it)
             }
+            val (poster, last) = try {
+                encode()
+            } catch (e: Exception) {
+                val cancelled = e is kotlinx.coroutines.CancellationException || job?.isActive == false
+                if (ClipFrames.afterFailure(session != null, cancelled, e is VideoWriter.EncoderStalled, prevFilm != null) == ClipFrames.Next.FAIL) throw e
+                runCatching { session?.close() }
+                session = null
+                unsmoothed(e)
+                encode()
+            }
+            val outFps = if (session != null) fps * 2 else fps
             // ⭐ Keep audio: the driving video's sound over exactly the span the clip shows ([AudioMux]).
             if (motion?.keepAudio == true) AudioMux.mux(android, out, motion.uri, motion.startMs * 1000L) {
                 com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say)(it)
@@ -1018,7 +1051,6 @@ object WanVideoNode : NodeType {
                 AudioMux.muxPcm(out, pcm) {
                     com.abrah.nightmare.RunFacts.videoSink(TAG, ctx.say)(it)
                 }
-                pcm.delete()
             }
             val posterId = ctx.images.put(poster, id = VideoWriter.posterIdFor(out))
             // ⭐⭐ A CHAIN (GitHub #29, the user's call 2026-10-15): started from a video node's last
@@ -1050,11 +1082,18 @@ object WanVideoNode : NodeType {
                     part = out.absolutePath, startId = source?.id.takeIf { motion == null },
                 ),
                 LAST_FRAME to Value.Image(ctx.images.put(last), last.width, last.height, film = filmFile.absolutePath),
-            )
+            ).also { done = true }
         } finally {
-            session?.close()
-            raw.delete()
-            clip.audioPath?.let { File(it).delete() }
+            runCatching { session?.close() }
+            if (ClipFrames.keep(done, cancelled = job?.isActive == false) && marker.isFile) {
+                // ⚠ The rolled seed is part of the clip's key: kept too, or the next Run would never find the frames.
+                RunResume.framesKept = true
+                ctx.warn(ctx.text(R.string.run_frames_kept, "The clip is rendered and its frames are kept. Press Run again to finish it without rendering"))
+            } else {
+                raw.delete()
+                marker.delete()
+                clip.audioPath?.let { File(it).delete() }
+            }
         }
     }
 
@@ -1072,7 +1111,7 @@ object WanVideoNode : NodeType {
     ): Ops.Clip {
         val bytes = w * h * 3
         val marker = File(dir, "wan_$key.parts")
-        val resume = WanFun.resumeFrom(marker.takeIf { raw.isFile }?.let { runCatching { it.readText() }.getOrNull() }, n)
+        val resume = ClipFrames.resume(marker, raw, n, w * h * 3L, HEADER_BYTES)
         // ⭐ MiniMax H3's parts each have a soundtrack: joined beside the frames ([AudioMux.appendPart]).
         val audioRaw = File(dir, "wan_$key.audio")
         val audioFmt = File(dir, "wan_$key.audio.fmt")
@@ -1084,6 +1123,7 @@ object WanVideoNode : NodeType {
         val buf = ByteArray(bytes)
         RandomAccessFile(raw, "rw").use { all ->
             if (resume == null) {
+                marker.delete()
                 all.setLength(0)
                 all.write(ByteArray(HEADER_BYTES))
             } else {
@@ -1160,8 +1200,9 @@ object WanVideoNode : NodeType {
             all.seek(0)
             all.write(nmvHeader(w, h, total, fps))
         }
-        marker.delete()
-        val sound = AudioMux.finishParts(audioRaw, audioFmt, File(raw.path + ".pcm"))
+        // ⚠ A second finish (the encode failed or was killed): the parts' sound is joined already, beside the frames.
+        val joined = File(raw.path + ".pcm")
+        val sound = AudioMux.finishParts(audioRaw, audioFmt, joined) ?: joined.takeIf { resume?.first == n && it.isFile }
         return Ops.Clip(raw.absolutePath, total, w, h, fps, ms, audioPath = sound?.absolutePath)
     }
 

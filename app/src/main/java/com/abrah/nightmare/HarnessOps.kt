@@ -3048,9 +3048,11 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // ⭐ A Motion transfer run Android killed: the same flow, Run again, takes its seeds back so its kept parts
         // are found ([com.abrah.nightmare.npu.RunResume]). ⚠ Only when nothing else pinned this run's seeds.
         val resumable = com.abrah.nightmare.npu.RunResume.resumable(runnable.nodes)
-        val resumeKey = if (resumable) com.abrah.nightmare.npu.RunResume.keyOf(runnable.nodes) else ""
+        // ⚠ Any clip whose encode failed carries on as well, its frames being finished (audit A12-5).
+        val hasClip = com.abrah.nightmare.npu.RunResume.hasClip(runnable.nodes)
+        val resumeKey = if (hasClip) com.abrah.nightmare.npu.RunResume.keyOf(runnable.nodes) else ""
         @Suppress("NAME_SHADOWING")
-        val pinned = if (!resumable || pinned.isNotEmpty()) pinned
+        val pinned = if (!hasClip || pinned.isNotEmpty()) pinned
             else com.abrah.nightmare.npu.RunResume.pinsFor(ctx, resumeKey)
                 ?.also { say("carrying on the run that was stopped, with its seeds") } ?: pinned
         val nodes = runnable.nodes.map { n ->
@@ -3076,6 +3078,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         if (rolled.isNotEmpty()) {
             say("rolled seed: " + rolled.entries.joinToString { "${it.key}=${it.value}" })
         }
+        com.abrah.nightmare.npu.RunResume.framesKept = false
         if (resumable) com.abrah.nightmare.npu.RunResume.save(ctx, resumeKey, rolled)
         try {
         return executor.run(
@@ -3156,8 +3159,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             out?.let { img -> images.get(img.id)?.let { sink.image(it) } }
         }
         } finally {
-            // ⚠ However it ended (done, failed, cancelled): only a killed process keeps the seeds.
-            if (resumable) com.abrah.nightmare.npu.RunResume.clear(ctx)
+            // ⚠ However it ended (done, failed, cancelled): only a killed process, or finished frames, keeps the seeds.
+            if (hasClip) com.abrah.nightmare.npu.RunResume.ended(ctx, resumeKey, rolled)
         }
     }
 

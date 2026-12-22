@@ -106,13 +106,13 @@ object WanFun {
 
     /**
      * ⚠ Pure: where a run picks up from a kept marker ("parts done, frames written"): (next part, frames), or null
-     * to start over (no marker, unreadable, or nothing left to do: a finished clip is not resumed into).
+     * to start over (no marker, unreadable). All [parts] made is a resume too: only the encode is left ([ClipFrames]).
      */
     fun resumeFrom(marker: String?, parts: Int): Pair<Int, Int>? {
         val v = marker?.trim()?.split(" ")?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 } ?: return null
         val done = v[0]
         val made = v[1]
-        return if (done in 1 until parts && made > 0) done to made else null
+        return if (done in 1..parts && made > 0) done to made else null
     }
 
     // ⭐⭐ The Video tab's params (the user's calls, 2026-10-15): the window on the driving video,

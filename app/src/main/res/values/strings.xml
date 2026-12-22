@@ -1551,6 +1551,8 @@
     <string name="hint_wan_keep_colours">Holds every part to the first frame\'s colours, so a long clip does not slowly turn darker or redder. Turn it off for a clip meant to change its light.</string>
     <string name="run_smooth_chip">Smooth motion needs a Snapdragon 8 Gen 3 or newer. The clip stays at %1$s fps</string>
     <string name="run_smooth_size">Smooth motion works up to 1280x736 or 736x1280; %1$s is larger. The clip stays at %2$s fps</string>
+    <string name="run_smooth_failed">Smooth motion failed (%1$s). The clip stays at %2$s fps</string>
+    <string name="run_frames_kept">The clip is rendered and its frames are kept. Press Run again to finish it without rendering</string>
     <string name="interp_about">Doubles a Wan clip\'s frame rate with a new frame between every pair, for the Smooth motion switch on the video nodes (IFRNet, MIT).</string>
     <string name="models_delete_interp_body">Frees %1$d MB. Getting it back is a %2$d MB download. A video node with Smooth motion on will ask for it again.</string>
     <string name="whole_body_about">Reads a person\'s body, hands and face from every frame for Motion transfer\'s Pose mode (DWPose, Apache 2.0).</string>

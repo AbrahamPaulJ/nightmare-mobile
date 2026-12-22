@@ -18,6 +18,7 @@ object RunResume {
     private const val KEY_GRAPH = "graph"
     private const val KEY_SEEDS = "seeds"
     private const val KEY_AT = "at"
+    private const val KEY_FRAMES = "frames"
     /** ⚠ A day: a record older than that is from a run nobody is coming back to, and must not word a later crash. */
     private const val KEEP_MS = 24 * 60 * 60 * 1000L
 
@@ -31,6 +32,26 @@ object RunResume {
         it.type == WanFunNode.name || (it.type in WAN_CLIPS && WanParts.countOf(it.params) > 1)
     }
 
+    /** ⚠ A flow holding any Wan clip: its finished frames can outlive a failed encode ([framesKept]). */
+    fun hasClip(nodes: List<Node>): Boolean = nodes.any { it.type == WanFunNode.name || it.type in WAN_CLIPS }
+
+    /**
+     * ⭐ Audit A12-5: set by a clip whose encode failed with its frames kept ([ClipFrames]), so the run's end keeps the
+     * seeds that name them. ⚠ The one failure that carries on: a failed PART still rolls fresh, as the rule above says.
+     */
+    @Volatile
+    var framesKept: Boolean = false
+
+    /**
+     * ⭐ The end of a run of [key]: its seeds are forgotten, unless a clip's frames wait for them. ⚠ A kept record is not
+     * a killed run ([pending]), so it never words a crash notice. Another flow's record is left alone.
+     */
+    fun ended(context: Context, key: String, seeds: Map<String, Int>) {
+        if (framesKept) save(context, key, seeds, frames = true)
+        else if (prefs(context).getString(KEY_GRAPH, null) == key) clear(context)
+        framesKept = false
+    }
+
     private val WAN_CLIPS = setOf(WanVideoNode.name, WanA14Node.name, WanNsfw13Node.name, H3Node.name)
 
     /** ⚠ What the flow IS, unrolled: ids, types, knobs and wires. A changed knob is a different run. */
@@ -39,12 +60,13 @@ object RunResume {
             n.id + ";" + n.type + ";" + n.params.toSortedMap() + ";" + n.inputs.toSortedMap()
         }.hashCode().toString()
 
-    fun save(context: Context, key: String, seeds: Map<String, Int>) {
+    fun save(context: Context, key: String, seeds: Map<String, Int>, frames: Boolean = false) {
         if (seeds.isEmpty()) return
         prefs(context).edit()
             .putString(KEY_GRAPH, key)
             .putString(KEY_SEEDS, seeds.entries.joinToString(",") { "${it.key}=${it.value}" })
             .putLong(KEY_AT, System.currentTimeMillis())
+            .putBoolean(KEY_FRAMES, frames)
             .commit()
     }
 
@@ -53,7 +75,8 @@ object RunResume {
     }
 
     /** True when a killed run left its seeds: the crash notice says Run carries on ([pinsFor]). */
-    fun pending(context: Context): Boolean = fresh(context) && prefs(context).getString(KEY_GRAPH, null) != null
+    fun pending(context: Context): Boolean = fresh(context) && prefs(context).getString(KEY_GRAPH, null) != null &&
+        !prefs(context).getBoolean(KEY_FRAMES, false)
 
     private fun fresh(context: Context) = System.currentTimeMillis() - prefs(context).getLong(KEY_AT, 0L) < KEEP_MS
 
