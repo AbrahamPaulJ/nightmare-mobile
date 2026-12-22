@@ -1,0 +1,68 @@
+package com.abrah.nightmare.ui
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.abrah.nightmare.HarnessViewModel
+import com.abrah.nightmare.MrjCatalog
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * ⭐ Audit A13-1: Delete on a Mr.J model asks first, as every other Delete on Models does. It was the one that
+ * went on the tap. ⚠ Drives the button, as [VideoDeleteConfirmTest] does.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class MrjDeleteConfirmTest {
+
+    @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
+    val fastIdle = com.abrah.nightmare.FastIdle()
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val entry = MrjCatalog.Entry(
+        repo = "x/y", file = "m.zip", bytes = 900L * 1024 * 1024, kind = MrjCatalog.Kind.SD15, family = null,
+        id = "mrj_test", label = "Test model", mature = false,
+    )
+    private val deleted = mutableListOf<MrjCatalog.Entry>()
+
+    private fun screen() {
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                ModelsScreen(
+                    rows = emptyList(), busy = false, error = null,
+                    onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+                    mrjRows = listOf(HarnessViewModel.MrjRow(entry, installed = true, progress = null)),
+                    onDeleteMrj = { deleted += it },
+                )
+            }
+        }
+        rule.onNodeWithText("Mr.J").performClick()
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Delete").performClick()
+    }
+
+    @Test
+    fun deleteAsksRatherThanDeleting() {
+        screen()
+        assertEquals("Delete must ask, not delete", 0, deleted.size)
+        rule.onNodeWithText("Delete Test model?").assertExists()
+        rule.onNodeWithText("Frees 900 MB", substring = true).assertExists()
+        rule.onNodeWithText("Cancel").performClick()
+        assertEquals(0, deleted.size)
+    }
+
+    @Test
+    fun confirmingDeletesOnce() {
+        screen()
+        rule.onNodeWithText("Delete").performClick()
+        assertEquals(listOf(entry), deleted)
+    }
+}
