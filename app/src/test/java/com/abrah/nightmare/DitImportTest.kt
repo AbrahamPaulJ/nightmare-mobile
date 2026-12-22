@@ -376,6 +376,21 @@ class DitImportTest {
         assertEquals(null, CustomModels.animaSizeProblem(head))
     }
 
+    /** ⭐ Audit A02-4: a workflow kept in `__metadata__` is not tensor names. */
+    @Test
+    fun aWorkflowsTextIsNotReadAsTensorNames() {
+        val names = listOf("double_blocks.0.a", "single_blocks.0.a", "img_in.weight", "txt_in.weight")
+            .joinToString(",") { "\"$it\":{\"dtype\":\"BF16\",\"shape\":[4],\"data_offsets\":[0,8]}" }
+        val workflow = "{\\\"lora\\\":\\\"my_lora_test.safetensors\\\",\\\"w\\\":[\\\"vector_in.\\\",\\\"time_in.\\\",\\\"cond_stage_model.transformer\\\",\\\"}\\\"]}"
+        val json = "{\"__metadata__\":{\"workflow\":\"$workflow\"},$names}"
+        assertEquals("the fixture is JSON", "pt", org.json.JSONObject("{\"__metadata__\":{\"format\":\"pt\",\"workflow\":\"$workflow\"}}").getJSONObject("__metadata__").getString("format"))
+        assertEquals(CustomModels.ImportKind.Checkpoint(Family.FLUX2), CustomModels.kindOfHeader(json))
+        assertEquals(Family.FLUX2, CustomModels.ditFamilyOf(json))
+        assertEquals(CustomModels.DitVariant.defaultFor(Family.FLUX2), CustomModels.checkDit(CustomModels.DitHead(json, false, emptySet()), null))
+        assertEquals("a real LoRA is still one", CustomModels.ImportKind.Lora,
+            CustomModels.kindOfHeader("{\"__metadata__\":{},\"a.lora_down.weight\":{\"dtype\":\"F16\"}}"))
+    }
+
     /** ⭐ GitHub #50: a 4-bit ComfyUI checkpoint is refused at import; fp8 and int8 are not. Lines from the real header. */
     @Test
     fun packedFourBitCheckpointsAreRefused() {
