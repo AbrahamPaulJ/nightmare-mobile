@@ -26,13 +26,84 @@ class NoHmxChipTest {
     }
 
     @Test
-    fun irisKeepsHmxButIsOfferedTheTestAndWanIsNotOffered() {
+    fun irisKeepsHmxButIsOfferedTheTest() {
         // ⚠ Iris ABORTS with HMX off (BF16 rows, `dsp-rsp NO-SUPPORT`): it keeps HMX, and gets the test.
         val iris = ModelCatalog.byId("iris_3b_turbo")!!
         assertFalse(iris.noHmxOn(caps("SM8735")))
         assertTrue(iris.npuTestOn(caps("SM8735")))
         assertFalse(iris.npuTestOn(caps("SM8550")))
-        assertFalse(ModelCatalog.WAN22.noHmxOn(caps("SM8635")))
+    }
+
+    /**
+     * ⭐ Wan 2.2 Turbo and Fun Control on the 8s chips since 1.6.471 (engine `wan212`): INT8 alone, decode on the NPU. The controls
+     * stay as they were: the 8 Gen 2 and 8 Gen 1 closed, the 8 Gen 3 on fp16, the other video models not offered on an 8s.
+     */
+    @Test
+    fun wanRunsOnTheTwoSChipsOnInt8Alone() {
+        for (wan in listOf(ModelCatalog.WAN22, ModelCatalog.WAN22_FUN)) for (soc in listOf("SM8735", "SM8635")) {
+            val what = "${wan.id} on $soc"
+            assertTrue(what, wan.buildFor(caps(soc)) != null)
+            assertTrue(what, wan.i8HmxOn(caps(soc)))
+            // ⚠ A real 8s Gen 3 has under 8 MB of VTCM: measured down to 2, so no floor of its own.
+            assertTrue(what, wan.buildFor(DeviceProbe.Caps(arch = 73, vtcmMb = ModelCatalog.DIT_V73_MIN_VTCM_MB, measured = true, soc = soc)) != null)
+            assertEquals(what, "NPU, INT8 HMX", BackendProcess.routeWhere(wan, false, caps(soc)))
+        }
+        fun chip(arch: Int, soc: String) = DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc)
+        for ((arch, soc) in listOf(73 to "SM8550", 69 to "SM8450")) {
+            assertNull(soc, ModelCatalog.WAN22.buildFor(chip(arch, soc)))
+            assertFalse("$soc says its arch, not that a check failed", ModelCatalog.WAN22.chipBlocked(chip(arch, soc)))
+            assertFalse(soc, ModelCatalog.WAN22.noHmxOn(chip(arch, soc)))
+        }
+        for ((arch, soc) in listOf(75 to "SM8650", 79 to "SM8750")) {
+            assertTrue(soc, ModelCatalog.WAN22.buildFor(chip(arch, soc)) != null)
+            assertTrue(soc, BackendProcess.hmxEnv(ModelCatalog.WAN22, chip(arch, soc)).isEmpty())
+        }
+        for (other in ModelCatalog.video - ModelCatalog.WAN22 - ModelCatalog.WAN22_FUN) {
+            assertNull(other.id, other.buildFor(caps("SM8735")))
+            assertFalse(other.id, other.noHmxOn(caps("SM8735")))
+        }
+    }
+
+    /** ⭐ No INT8 (a failed self-test), no Wan there: fp16 is noise and HVX alone was never timed. Z-Image still runs without it. */
+    @Test
+    fun wanIsBlockedOnAnSChipWhoseInt8SelfTestFailed() {
+        try {
+            DeviceProbe.hmxI8BadForTest(true)
+            assertTrue(ModelCatalog.WAN22.chipBlocked(caps("SM8635")))
+            assertNull(ModelCatalog.WAN22.buildFor(caps("SM8635")))
+            assertTrue(ModelCatalog.WAN22_FUN.chipBlocked(caps("SM8735")))
+            assertTrue(ModelCatalog.byId("z_image_turbo")!!.buildFor(caps("SM8635")) != null)
+            val gen3 = DeviceProbe.Caps(arch = 75, vtcmMb = 8, measured = true, soc = "SM8650")
+            assertFalse("the 8 Gen 3 does not use it", ModelCatalog.WAN22.chipBlocked(gen3))
+        } finally {
+            DeviceProbe.hmxI8BadForTest(false)
+        }
+    }
+
+    /** ⭐ The flows follow their model: Text to video, Image to video and Motion transfer open on an 8s, the 14B's and H3's do not. */
+    @Test
+    fun theWanFlowsOpenOnTheTwoSChips() {
+        val open = setOf(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V, com.abrah.nightmare.canvas.MOTION)
+        val closed = setOf(com.abrah.nightmare.canvas.H3REF, com.abrah.nightmare.canvas.T2V14)
+        for (r in com.abrah.nightmare.canvas.RECIPES.filter { it.id in open + closed }) {
+            assertEquals(r.id, r.id in open, r.runsOnDevice(caps("SM8635")))
+            assertFalse("${r.id} on an 8 Gen 2", r.runsOnDevice(caps("SM8550")))
+            assertEquals("${r.id} asks an 8 Gen 3 what it did", r.minArch, r.floorOn(DeviceProbe.Caps(arch = 75, vtcmMb = 8, measured = true, soc = "SM8650")))
+        }
+    }
+
+    /** ⭐ v73 maps less than v75, so a clip streams at 2.0 there, and the size a new flow opens on fits it. */
+    @Test
+    fun aWanClipStreamsAtTwoGibOnV73() {
+        val wan = com.abrah.nightmare.npu.WanVideoNode
+        val ram = 12L shl 30
+        fun budget(arch: Int) = DitMemoryPlan.videoBudget(wan.pinnedBytes(832, 480, 49), ram, arch, false, wan.TURBO)
+        assertEquals("2.0", budget(73))
+        assertEquals("2.75", budget(75))
+        assertNull(budget(79))
+        assertTrue(wan.fitsPhone(832, 480, 49, 0, ram, 73))
+        assertTrue("measured, x49", wan.fitsPhone(1280, 704, 49, 0, ram, 73))
+        assertFalse("the control: 5 s at 704p does not", wan.fitsPhone(1280, 704, 121, 0, ram, 73))
     }
 
     @Test
@@ -184,7 +255,9 @@ class NoHmxChipTest {
             Case("8 Gen 2 (fp16 HMX right)", anima, caps("SM8550"), false, emptyMap()),
             // ⚠ This row said "nothing set" until 2026-12-19, when the user made Auto INT8 there ([DitRoute.autoInt8]); never I8ONLY.
             Case("S25 (v79)", moss, DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750"), false, mapOf(BackendProcess.W8A8_KEY to "1")),
-            Case("Wan on an 8s Gen 4 (not offered)", ModelCatalog.WAN22, caps("SM8735"), false, emptyMap()),
+            // ⚠ This row said "not offered, nothing set" until 1.6.471 (engine `wan212`).
+            Case("Wan on an 8s Gen 4", ModelCatalog.WAN22, caps("SM8735"), false, i8All + (BackendProcess.W8A8_Q4_1_KEY to "1")),
+            Case("Wan 14B on an 8s Gen 4 (not offered)", ModelCatalog.WAN22_A14B_I2V, caps("SM8735"), false, emptyMap()),
             Case("Iris on an 8s Gen 4 (blocked)", ModelCatalog.byId("iris_3b_turbo")!!, caps("SM8735"), false, emptyMap()),
         )
         try {
@@ -192,7 +265,7 @@ class NoHmxChipTest {
                 DeviceProbe.hmxI8BadForTest(c.i8Bad)
                 assertEquals(c.what, c.env, BackendProcess.hmxEnv(c.spec, c.caps))
                 assertEquals(c.what, BackendProcess.I8ONLY_KEY in c.env, c.spec.i8HmxOn(c.caps))
-                assertEquals(c.what, c.env == i8All, BackendProcess.int8Decode(c.spec, c.caps))
+                assertEquals(c.what, c.env - BackendProcess.W8A8_Q4_1_KEY == i8All, BackendProcess.int8Decode(c.spec, c.caps))
             }
         } finally {
             DeviceProbe.hmxI8BadForTest(false)

@@ -676,6 +676,11 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
         }
         // ⚠ The facts the old card said in words, kept where they matter.
         val note = when {
+            // ⭐ Wan 2.2 on the 8s chips: one plain line, or why it is blocked ([com.abrah.nightmare.ModelSpec.int8VideoBlocked]).
+            spec.int8VideoOn(com.abrah.nightmare.DeviceProbe.caps()) -> stringResource(
+                if (spec.int8VideoBlocked(com.abrah.nightmare.DeviceProbe.caps())) R.string.wan_int8_blocked else R.string.wan_int8_experimental,
+                com.abrah.nightmare.DeviceProbe.caps().soc.let { com.abrah.nightmare.DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it },
+            )
             row.noHmx -> stringResource(
                 // ⭐ The 8 Gen 1: HVX only by design (`dit/034`), with no ⋮ Test the NPU to offer.
                 if (com.abrah.nightmare.DeviceProbe.caps().arch < com.abrah.nightmare.ModelCatalog.DIT_V73_MIN_ARCH) {

@@ -1,0 +1,54 @@
+# dit/211, Q4_1 weights in the INT8 kernel, on the Hexagon simulator (backend-patches/dit/sim-w8a8/), and the same test on a tree
+# without the patch, which must fail.
+name: dit-sim-w8a8
+on:
+  workflow_dispatch:  # by hand only: a push must not send a mail
+permissions:
+  contents: read
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [v73, v75, v79]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: nightmare }
+      - name: The Hexagon SDK
+        run: |
+          set -euo pipefail
+          docker create --name hexsdk ghcr.io/snapdragon-toolchain/arm64-android:v0.7
+          mkdir -p "$RUNNER_TEMP/hexsdk"
+          docker cp hexsdk:/opt/hexagon - | tar -x -C "$RUNNER_TEMP/hexsdk" --no-same-permissions --no-same-owner
+          chmod -R u+rwX "$RUNNER_TEMP/hexsdk"
+          MARK=$(find "$RUNNER_TEMP/hexsdk" -maxdepth 3 -name setup_sdk_env.source | sort -V | tail -1)
+          echo "HEXAGON_SDK=$(dirname "$MARK")" >> "$GITHUB_ENV"
+      - name: ggml with the series' patches, 211 apart (it may be in the series)
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git local-dream
+          cd local-dream
+          git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          G=$PWD/app/src/main/cpp/3rdparty/stable-diffusion.cpp/ggml
+          for p in $(tr -s ' \r' '\n' < ../nightmare/backend-patches/dit/series | grep '^backend-patches/dit/.*\.ggml\.patch$' | grep -v '/211-'); do
+            git -C "$G" apply "$GITHUB_WORKSPACE/nightmare/$p"
+          done
+          cp -r "$G" "$RUNNER_TEMP/old"; echo "OLD_TREE=$RUNNER_TEMP/old" >> "$GITHUB_ENV"
+          git -C "$G" apply "$GITHUB_WORKSPACE/nightmare/backend-patches/dit/211-hexagon-w8a8-q4_1.ggml.patch"
+          echo "GGML_TREE=$G" >> "$GITHUB_ENV"
+      - name: Simulate
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lib"
+          N=$(ldconfig -p | grep -o '/.*libncurses\.so\.6' | head -1 || true)
+          if [ -z "$N" ]; then sudo apt-get install -y -q libncurses6 >/dev/null; N=$(ldconfig -p | grep -o '/.*libncurses\.so\.6' | head -1); fi
+          ln -sf "$N" "$RUNNER_TEMP/lib/libncurses.so.5"
+          TI=$(ldconfig -p | grep -o '/.*libtinfo\.so\.6' | head -1 || true); [ -n "$TI" ] && ln -sf "$TI" "$RUNNER_TEMP/lib/libtinfo.so.5"
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/lib:${LD_LIBRARY_PATH:-}"
+          export ARCHS=${{ matrix.arch }}
+          bash nightmare/backend-patches/dit/sim-w8a8/run.sh -DONLY_Q4_1 | tee new.txt
+          grep -q 'chaintest: PASS' new.txt
+          GGML_TREE=$OLD_TREE bash nightmare/backend-patches/dit/sim-w8a8/run.sh -DONLY_Q4_1 | tee old.txt
+          grep -q 'chaintest: FAIL' old.txt

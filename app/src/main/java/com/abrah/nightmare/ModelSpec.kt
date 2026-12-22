@@ -714,10 +714,21 @@ data class ModelSpec(
      * ⭐ A chip where this model runs with the NPU's matrix unit off ([DeviceProbe.DIT_NO_HMX_SOCS]): a note on the row.
      * ⚠⚠ Not Iris: with HMX off it ABORTS (`dsp-rsp NO-SUPPORT`, the S25 at v79, 2026-10-18): HVX matmuls take only
      * Q4_0 / Q4_1 / Q8_0 / IQ4_NL / MXFP4 weights (`matmul-ops.c`) and Iris keeps BF16 rows (`docs/IRIS.md` §4).
-     * Wan is not offered there.
+     * ⚠ Of the video models, only those with an INT8 route ([int8VideoOn]).
      */
     fun noHmxOn(caps: DeviceProbe.Caps): Boolean =
-        isDit && family != Family.WAN && family != Family.IRIS && caps.ditNoHmx
+        isDit && family != Family.IRIS && caps.ditNoHmx && (family != Family.WAN || int8VideoOn(caps))
+
+    /**
+     * ⭐ Wan 2.2 Turbo and Fun Control where fp16 HMX is wrong: they run on INT8 HMX alone ([BackendProcess.hmxEnv], engine `dit/211`),
+     * measured on the S25 held to v73 (`docs/ENGINE-PERF.md` §6), no real 8s yet. The two models are the ones with a
+     * [Build.noFp16MinArch]; the 14B, NSFW 1.3B and H3 have none. ⚠ False where the arch refuses the model anyway (8 Gen 1, 8 Gen 2).
+     */
+    fun int8VideoOn(caps: DeviceProbe.Caps): Boolean = family == Family.WAN && caps.ditNoHmx &&
+        builds.any { it.noFp16MinArch > 0 && (caps.supportsArch(it.minArch) || it.noFp16RunsOn(caps)) }
+
+    /** ⭐ ...and its INT8 is off or failed its self-test: blocked. HVX alone was never timed, and fp16 is noise there. */
+    fun int8VideoBlocked(caps: DeviceProbe.Caps): Boolean = int8VideoOn(caps) && !caps.ditI8Hmx
 
     /**
      * ⭐ ...where that launch keeps the INT8 matrix unit ([DeviceProbe.Caps.ditI8Hmx], `dit/115`): the 8s Gen 3 / 8s Gen 4
@@ -813,7 +824,7 @@ data class ModelSpec(
      * offers no build (dimmed, install refused), an installed copy is told so, and its launch is refused
      * ([BackendProcess]) except under Diagnose. Lift it if an engine makes HMX right there (the HMX self-test).
      */
-    fun chipBlocked(caps: DeviceProbe.Caps): Boolean = (family == Family.IRIS && caps.ditNoHmx) || noEngineFor(caps)
+    fun chipBlocked(caps: DeviceProbe.Caps): Boolean = (family == Family.IRIS && caps.ditNoHmx) || int8VideoBlocked(caps) || noEngineFor(caps)
 
     /**
      * ⭐ A DiT model on an NPU the engine has no skel for. ⚠ v85 (the 8 Elite Gen 6) was the case (Hexagon SDK 6.6

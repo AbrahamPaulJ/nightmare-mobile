@@ -2217,6 +2217,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 text(R.string.models_no_snapdragon, spec.label, DeviceProbe.caps().soc.ifEmpty { text(R.string.flow_this_chip) })
             else if (spec.noEngineFor(DeviceProbe.caps()))
                 text(R.string.models_no_engine_arch, spec.label, DeviceProbe.caps().arch)
+            else if (spec.int8VideoBlocked(DeviceProbe.caps()))
+                text(R.string.wan_int8_blocked, DeviceProbe.caps().soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it })
             else if (spec.chipBlocked(DeviceProbe.caps()))
                 text(R.string.models_not_on_chip, spec.label, DeviceProbe.caps().soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it })
             else if (spec.ramNeeded(DeviceProbe.caps()) > 0)
@@ -3231,7 +3233,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         for (wan in graph.nodes.mapNotNull { com.abrah.nightmare.npu.WanVideoNode.specOf(it) }.distinct()) {
             if (!wan.installed(ctx)) {
                 if (wan.buildFor(caps) == null) {
-                    runError = text(R.string.models_needs_arch, wan.label, wan.builds.minOf { it.minArch }, caps.arch)
+                    runError = if (wan.int8VideoBlocked(caps)) text(R.string.wan_int8_blocked, caps.soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it })
+                    else text(R.string.models_needs_arch, wan.label, wan.builds.minOf { it.minArch }, caps.arch)
                     return false
                 }
                 missingModel = MissingModel.Checkpoint(wan.id, wan, substitute = false)

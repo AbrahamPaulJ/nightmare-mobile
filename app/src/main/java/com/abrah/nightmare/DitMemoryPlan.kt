@@ -290,6 +290,8 @@ object DitMemoryPlan {
         // ⭐ Below v79 one FastRPC session maps ~3.1 GB, so the 14B streams there at 2.75 like everything else (the S25
         // forced to v75, 480x832 1 s, `docs/DEVICES.md` §3e).
         prof.alwaysStream -> if (arch in 1..78) "2.75" else if (pinned - prof.ditBytes > A14B_SMALL_COMPUTE) A14B_BIG_BUDGET else A14B_BUDGET
+        // ⭐ v73 (the 8s chips): 2.0, what a real 8 Gen 2 maps ([V73_MAP_SHORTFALL_GIB]) and what every 8s clip was measured at.
+        arch in 1 until 75 -> "2.0"
         arch in 1..78 -> "2.75"
         stream -> if (pinned - prof.ditBytes + BLOCK_BYTES <= STREAM_FLOOR) "2.75" else "4"
         // ⭐ Compute that one NPU session cannot map streams on EVERY phone (Saved #7101, a 16 GB 8 Elite, 1.6.216):

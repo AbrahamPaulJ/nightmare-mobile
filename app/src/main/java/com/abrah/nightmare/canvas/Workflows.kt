@@ -366,6 +366,8 @@ data class Recipe(
      * not a knob, and someone comparing phones should see that the app has it.
      */
     val minArch: Int = 0,
+    /** ⭐ A lower floor on the chips without fp16 alone, its model's ([com.abrah.nightmare.Build.noFp16MinArch]); 0 for none. */
+    val noFp16MinArch: Int = 0,
     /**
      * ⭐ A heading the Flows list draws above the first card of a run of
      * recipes sharing it — "Advanced" (the user's call, 2026-10-01). ⚠ Not an
@@ -397,7 +399,12 @@ data class Recipe(
      */
     // ⭐ ...but a chip KNOWN not to be a Snapdragon runs only what needs no NPU ([anyChip], [DeviceProbe.Caps.qualcomm]).
     fun runsOnDevice(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
-        if (!caps.qualcomm) anyChip else minArch == 0 || caps.supportsArch(minArch) || !caps.known
+        if (!caps.qualcomm) anyChip else minArch == 0 || caps.supportsArch(floorOn(caps)) || !caps.known
+
+    /** ⭐ The arch this flow asks of [caps]: what gates it and what its badge says. */
+    fun floorOn(caps: com.abrah.nightmare.DeviceProbe.Caps): Int =
+        if (noFp16MinArch > 0 && caps.noNpuFp16) noFp16MinArch else minArch
+
     /** ⚠ Null families means every family; an entry restricts it. */
     fun servesFamily(family: com.abrah.nightmare.Family?): Boolean =
         families == null || family in families
@@ -613,6 +620,7 @@ val RECIPES: List<Recipe> = listOf(
         { wanVideoWorkflow(i2v = false) },
         usesCheckpoint = false,
         minArch = com.abrah.nightmare.ModelCatalog.WAN22.builds.minOf { it.minArch },
+        noFp16MinArch = com.abrah.nightmare.ModelCatalog.WAN22.builds.maxOf { it.noFp16MinArch },
         section = VIDEO,
         labelRes = R.string.flow_t2v_name,
         aboutRes = R.string.flow_t2v_about,
@@ -624,6 +632,7 @@ val RECIPES: List<Recipe> = listOf(
         { wanVideoWorkflow(i2v = true) },
         usesCheckpoint = false,
         minArch = com.abrah.nightmare.ModelCatalog.WAN22.builds.minOf { it.minArch },
+        noFp16MinArch = com.abrah.nightmare.ModelCatalog.WAN22.builds.maxOf { it.noFp16MinArch },
         section = VIDEO,
         labelRes = R.string.flow_i2v_name,
         aboutRes = R.string.flow_i2v_about,
@@ -663,6 +672,7 @@ val RECIPES: List<Recipe> = listOf(
         ::motionTransferWorkflow,
         usesCheckpoint = false,
         minArch = com.abrah.nightmare.ModelCatalog.WAN22_FUN.builds.minOf { it.minArch },
+        noFp16MinArch = com.abrah.nightmare.ModelCatalog.WAN22_FUN.builds.maxOf { it.noFp16MinArch },
         section = VIDEO,
         labelRes = R.string.flow_motion_name,
         aboutRes = R.string.flow_motion_about,

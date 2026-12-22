@@ -82,6 +82,9 @@ object BackendProcess {
     /** ⭐ Engine `dit/115`: HMX stays on but runs no fp16 kernel; flash attention, convolutions and the rest take HVX. */
     const val I8ONLY_KEY = "GGML_HEXAGON_HMX_I8ONLY"
 
+    /** ⭐ Engine `dit/211`: Q4_1 weights through INT8 HMX too. Wan alone sets it ([hmxEnv]). */
+    const val W8A8_Q4_1_KEY = "GGML_HEXAGON_W8A8_Q4_1"
+
     /**
      * ⭐⭐ Pure: the matrix-unit half of a DiT launch's environment. Where the model runs without fp16 HMX
      * ([ModelSpec.noHmxOn]), the decode goes to the CPU (without fp16 HMX the VAE's HMX-repacked convolutions abort at
@@ -96,6 +99,8 @@ object BackendProcess {
         spec.i8HmxOn(caps) -> buildMap {
             put(W8A8_KEY, "1")
             put(I8ONLY_KEY, "1")
+            // ⭐ Wan's 30 Q4_1 weights are 88 % of a step on HVX: 376 s of sampling without this, 27.5 with it (`docs/ENGINE-PERF.md` §6d).
+            if (spec.family == Family.WAN) put(W8A8_Q4_1_KEY, "1")
             when {
                 int8Decode(spec, caps) -> Unit
                 // ⭐ On the NPU: Z-Image's at 1024² took 1.4 s there and 33 s on the CPU, the same picture (S25 forced to v73, 43 dB).
@@ -109,11 +114,11 @@ object BackendProcess {
     /**
      * ⭐ Pure: on an INT8-only chip this model's own decoder runs on the NPU too (engine `dit/178`, the INT8 2D convolution).
      * The FLUX.2 decoder (MOSS-Image, FLUX.2 Klein): S25 forced to v73, 896x1152, in one piece: 4.8 s against 112 s on the
-     * CPU, 55.6 dB between the two, and 852 MB. ⚠ Not the Wan / Qwen decoders (causal 3D convolutions, still fp16 only): they
-     * stay on the CPU, and Anima takes its tiny decoder on the NPU where the phone has it ([hmxEnv]).
+     * CPU, 55.6 dB between the two, and 852 MB. ⭐ Wan 2.2's tiny TAEHV too: 7.6 s for 25 frames, 16.5 s for 49.
+     * ⚠ Not the full Wan / Qwen decoders (causal 3D convolutions, still fp16 only): they stay on the CPU, and Anima takes its tiny decoder on the NPU where the phone has it ([hmxEnv]).
      */
     internal fun int8Decode(spec: ModelSpec?, caps: DeviceProbe.Caps): Boolean =
-        spec != null && spec.i8HmxOn(caps) && spec.family in setOf(Family.MOSS, Family.FLUX2)
+        spec != null && spec.i8HmxOn(caps) && spec.family in setOf(Family.MOSS, Family.FLUX2, Family.WAN)
 
     /**
      * ⭐ One Diagnose leg's environment for the NEXT DiT launch ([BlankDiagnosis.Leg.env]); empty otherwise.
@@ -1155,7 +1160,8 @@ object BackendProcess {
                 // ⭐ A model this chip cannot run in any way we have ([ModelSpec.chipBlocked]): refused, not 3 minutes
                 // of noise. ⚠ Not under Diagnose: ⋮ Test the NPU is how a fix for it would be found.
                 if (!upscalerOnly && !diagnosing && spec?.chipBlocked(DeviceProbe.caps()) == true) return@withContext Start.Failed(
-                    "${spec.label} does not run on the ${DeviceProbe.caps().soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it }} yet: " +
+                    if (spec.int8VideoBlocked(DeviceProbe.caps())) "${spec.label} needs the NPU's 8-bit mode here, which is switched off or failed its check on this phone"
+                    else "${spec.label} does not run on the ${DeviceProbe.caps().soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it }} yet: " +
                         "every way of running it there gives noise"
                 )
                 if (!upscalerOnly) spec?.ownLora?.let { name ->

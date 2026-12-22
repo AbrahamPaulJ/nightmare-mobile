@@ -2079,6 +2079,7 @@ object ModelCatalog {
         prompt = "",
         ownDitParts = true,
         minArch = DIT_GGML_MIN_ARCH,
+        noFp16MinArch = DIT_V73_MIN_ARCH,  // ⭐ the 8s Gen 3 and 8s Gen 4 ([ModelSpec.int8VideoOn]); the 8 Gen 2 stays closed
         files = listOf(
             RemoteFile(HF + "hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF/resolve/main/Wan2_2-TI2V-5B-Turbo-Q4_0.gguf", "dit.gguf", 3_033_897_696L),
             RemoteFile(HF + "city96/umt5-xxl-encoder-gguf/resolve/main/umt5-xxl-encoder-Q4_K_M.gguf", "umt5.gguf", 3_655_145_312L),
@@ -2099,6 +2100,7 @@ object ModelCatalog {
         ownDitParts = true,
         partsFrom = "wan22_ti2v_turbo",
         minArch = DIT_GGML_MIN_ARCH,
+        noFp16MinArch = DIT_V73_MIN_ARCH,
         files = listOf(
             RemoteFile(HF + "QuantStack/Wan2.2-Fun-5B-Control-GGUF/resolve/main/Wan2.2-Fun-5B-Control-Q4_0.gguf", "dit.gguf", 3_040_004_960L),
             RemoteFile(HF + "Kijai/WanVideo_comfy/resolve/main/FastWan/Wan2_2_5B_FastWanFullAttn_lora_rank_128_bf16.safetensors", FUN_LORA, 660_874_456L),
