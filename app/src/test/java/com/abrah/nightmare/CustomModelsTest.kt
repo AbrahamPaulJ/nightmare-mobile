@@ -522,6 +522,21 @@ class CustomModelsTest {
         assertFalse(File(ctx.cacheDir, "zip-check").exists())
     }
 
+    /** ⭐ Audit A02-6: every refresh of the model list read 8 MB of each installed video model. */
+    @Test
+    fun aRefreshReadsNoVideoModelAndAnUnknownFileOnlyOnce() {
+        onDisk(ModelCatalog.video.first().id, listOf("dit.gguf"))
+        val before = CustomModels.detectReads
+        CustomModels.scan(ctx)
+        assertEquals("a video model is the catalogue's", before, CustomModels.detectReads)
+        val dir = onDisk("mystery", listOf("dit.safetensors"))
+        repeat(3) { CustomModels.scan(ctx) }
+        assertEquals(before + 1, CustomModels.detectReads)
+        File(dir, "dit.safetensors").writeText("another file")
+        CustomModels.scan(ctx)
+        assertEquals("a changed one is asked again", before + 2, CustomModels.detectReads)
+    }
+
     @Test
     fun aSafetensorsHeaderSaysHowMuchItHolds() {
         assertEquals(300L, CustomModels.weightBytes("""{"a":{"data_offsets":[0,100]},"b":{"data_offsets": [100, 300]}}"""))

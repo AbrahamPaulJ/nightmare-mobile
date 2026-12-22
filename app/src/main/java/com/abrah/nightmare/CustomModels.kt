@@ -313,6 +313,7 @@ object CustomModels {
         val builtIn = ModelCatalog.builtIn.map { it.id }.toSet()
         // ⚠ Without case, as the storage matches folder names (audit A02-2).
         val builtInLower = builtIn.mapTo(HashSet()) { it.lowercase() }
+        val videoLower = ModelCatalog.video.mapTo(HashSet()) { it.id.lowercase() }
         val found = ModelCatalog.root(context).listFiles().orEmpty()
             .filter { it.isDirectory && !it.name.startsWith(ASIDE) }
             .mapNotNull { dir ->
@@ -325,6 +326,9 @@ object CustomModels {
                         Log.w(TAG, "skipping '${dir.name}': id collides with a built-in")
                         null
                     }
+                    // ⚠ Audit A02-6: a video model is the catalogue's own too, and never one of these. Its `dit.gguf` names no
+                    // picture family, so no marker was ever written and 8 MB of it were read on every refresh.
+                    dir.name.lowercase() in videoLower -> null
                     else -> specFor(dir)?.also { relinkLost(context, it, dir) }
                 }
             }
@@ -1671,11 +1675,20 @@ object CustomModels {
      * scan, and the alternative is a size threshold no file declares. ⇒ Left
      * deliberately, not overlooked.
      */
+    private val noFamily: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** ⚠ Tests only: how many headers [detectDit] has read. */
+    @Volatile internal var detectReads = 0
+
     private fun detectDit(dir: File): Family? {
         val weights = listOf(File(dir, DIT_GGUF), File(dir, ModelSpec.DIT_WEIGHTS))
             .firstOrNull { it.isFile && it.length() > 0L } ?: return null
-        val header = runCatching { ditHeader { weights.inputStream() }.json }.getOrNull() ?: return null
-        val family = ditFamilyOf(header) ?: return null
+        // ⭐ Audit A02-6: weights of no family this app has are read once, not on every scan, until the file changes.
+        val seen = "${weights.path}:${weights.length()}:${weights.lastModified()}"
+        if (seen in noFamily) return null
+        detectReads++
+        val header = runCatching { ditHeader { weights.inputStream() }.json }.getOrNull()
+        val family = header?.let { ditFamilyOf(it) } ?: run { noFamily += seen; return null }
         // ⭐ A 9B launches with its OWN parts ([KLEIN9B_MARK]); the folder must
         // hold them, or it reads as incomplete — which says what is missing.
         if (family == Family.FLUX2 && isKlein9b(header)) {
