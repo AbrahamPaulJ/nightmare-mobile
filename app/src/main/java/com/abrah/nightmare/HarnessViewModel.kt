@@ -7547,7 +7547,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * `cacheDir/video/` and Android clears that whenever it likes, so the path
      * outliving the file is the ordinary case rather than the odd one.
      */
-    private fun clipForImage(imageId: String): java.io.File? {
+    internal fun clipForImage(imageId: String): java.io.File? {
         // ⚠⚠ The join is [com.abrah.nightmare.canvas.clipOwner]'s, not this
         // function's — it has been hand-rolled wrongly twice and the reasoning
         // lives with it. Save, Share and every keep come through here.
@@ -10809,6 +10809,28 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelBatchRun() { cancelBatch = true }
 
     /**
+     * ⭐ One run of a sweep landed: the canvas shows it.
+     *
+     * ⚠ Previews follow the LAST run, so the canvas shows where the sweep got to rather than freezing on the first
+     * picture. ⚠ The clips too, as [runCanvas] writes them: without them a video sweep kept each run as a still, or
+     * with the clip of an older Run ([clipForImage] reads `canvas.videos`).
+     */
+    internal fun landBatchRun(r: GraphRun) {
+        val shown = r.outputs.mapNotNull { (id, v) ->
+            (v.previewImage())?.let { img ->
+                id to (img.id to (img.w.toFloat() / img.h.coerceAtLeast(1)))
+            }
+        }.toMap()
+        if (shown.isNotEmpty()) canvas = canvas.copy(previews = canvas.previews + shown)
+        canvas = canvas.copy(rendered = canvas.rendered + renderedBy(r))
+        val clips = r.outputs.mapNotNull { (id, v) -> (v as? Value.Video)?.let { id to it.path } }.toMap()
+        if (clips.isNotEmpty()) canvas = canvas.copy(videos = canvas.videos + clips)
+        // ⚠ Same reason as the ordinary Run path: a FRAMING node fed by a sampler in this sweep needs its canvas-box
+        // preview re-drawn now that `rendered` moved, or it stays stale until an unrelated edit.
+        applyFramedPreviews()
+    }
+
+    /**
      * ⭐⭐ Run the canvas graph once per combination in [spec].
      *
      * ⚠⚠ The user's graph is NEVER modified — each iteration runs a COPY with
@@ -10908,19 +10930,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // and the ⓘ dialog both read. A whole sweep's elapsed time here
             // would tell the estimator that one render takes eight renders.
             lastRunMs = r.totalMs
-            // ⚠ Previews follow the LAST run, so the canvas shows where the
-            // sweep got to rather than freezing on the first picture.
-            val shown = r.outputs.mapNotNull { (id, v) ->
-                (v.previewImage())?.let { img ->
-                    id to (img.id to (img.w.toFloat() / img.h.coerceAtLeast(1)))
-                }
-            }.toMap()
-            if (shown.isNotEmpty()) canvas = canvas.copy(previews = canvas.previews + shown)
-            canvas = canvas.copy(rendered = canvas.rendered + renderedBy(r))
-            // ⚠ Same reason as the ordinary Run path: a FRAMING node fed by a
-            // sampler in this sweep needs its canvas-box preview re-drawn now
-            // that `rendered` moved, or it stays stale until an unrelated edit.
-            applyFramedPreviews()
+            landBatchRun(r)
 
             // ⭐⭐ Every run is KEPT, with what made it different in the label.
             // A sweep whose outputs were not collected would be eight renders
