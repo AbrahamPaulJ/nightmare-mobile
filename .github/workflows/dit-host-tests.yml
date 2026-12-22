@@ -1,4 +1,4 @@
-# The host tests of the engine's patches 213 to 218 (and 201's), each on the series without them, where it must fail, and on the whole series.
+# The host tests of the engine's patches 213 to 221 (and 200's and 201's), each on the series without them, where it must fail, and on the whole series.
 # A branch whose name ends in -gpu tests series-gpu, whose own patch files live on such a branch.
 name: dit-host-tests
 on:
@@ -16,7 +16,7 @@ jobs:
       LIST: ${{ endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series' }}
     steps:
       - uses: actions/checkout@v4
-      - name: The engine's tree without 213 to 218, and with them
+      - name: The engine's tree without 213 to 221, and with them
         run: |
           set -euo pipefail
           git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
@@ -28,9 +28,9 @@ jobs:
               *.sdcpp.patch) patch -s -p1 -d "$1" < "$GITHUB_WORKSPACE/$p" ;;
             esac; done; }
           ALL=$(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST" | tr -s ' \r' '\n')
-          NEW=$(grep -E '/21[3-8]-' <<< "$ALL"); echo "$NEW"
+          NEW=$(grep -E '/2(1[3-9]|2[01])-' <<< "$ALL"); echo "$NEW"
           mkdir /tmp/old && cp -r "$S/." /tmp/old/
-          put /tmp/old $(grep -vE '/21[3-8]-' <<< "$ALL")
+          put /tmp/old $(grep -vE '/2(1[3-9]|2[01])-' <<< "$ALL")
           cp -r /tmp/old /tmp/new; put /tmp/new $NEW
       - name: ggml for the host
         run: |
@@ -52,9 +52,19 @@ jobs:
             echo "=== $1, without it"; "$2" "/tmp/old$3" ${4:-}; local a=$?; echo "=== $1, with it"; "$2" "/tmp/new$3" ${4:-}; local b=$?
             if [ $a = 1 ] && [ $b = 0 ]; then echo "--- $1: fails without it, passes with it"; else echo "::error::$1: exit $a without the patch, $b with it"; BAD=1; fi; }
           both "216 cut cache" cut ""
+          cast() {
+            L="$(find /tmp/g -name libggml.a) $(find /tmp/g -name libggml-cpu.a) $(find /tmp/g -name libggml-base.a) -lpthread -ldl"
+            g++ -std=c++17 -O1 -w -DGGML_MAX_NAME=160 -I$1 -I$1/src -I$1/include -I$1/ggml/include -I$1/ggml/src -I$1/thirdparty "$T/219-cast-block/t.cpp" \
+              $1/src/core/ggml_extend.cpp $1/src/core/ggml_extend_backend.cpp $L -no-pie -Wl,--unresolved-symbols=ignore-all -o $1/cast || return 3
+            $1/cast; }
+          rank() { "$T/220-lora-rank/run.sh" "$1" "$(find /tmp/g -name libggml-base.a) -lpthread -lm"; }
+          both "219 a block type to f32" cast ""
+          both "220 the rank of a LoRA" rank ""
+          both "221 convolution weights" "$T/221-conv-tiles/run.sh" /ggml
           both "217 decode check" "$T/217-decode-check/run.sh" ""
           if [ "$LIST" = series ]; then
             for n in 213 214 215; do both "$n dma queue" "$T/213-dma-push/run.sh" /ggml $n; done
+            Q=/tmp/new/ggml/src/ggml-hexagon/htp; bash "$T/200-work-queue/run.sh" $Q/work-queue.c $Q/work-queue.h || { echo "::error::200 fails"; BAD=1; }
             bash "$T/201-wide-prefetch/run.sh" /tmp/new/ggml/src/ggml-hexagon/htp/dma-queue.c || { echo "::error::201 fails"; BAD=1; }
             "$T/218-npu-dead/run.sh" /tmp/new/ggml || { echo "::error::105's host half fails"; BAD=1; }
           else
