@@ -745,8 +745,14 @@ data class CanvasState(
      * not then also read as a tap that opens the inspector.
      */
     fun longPress(): CanvasState = when (val g = gesture) {
+        // ⭐ Audit A08-8: already choosing, a finger that rests before it drags must not throw the choice away: on a chosen
+        // node the press stays a drag (of the group), on another it adds that node.
         is Gesture.DraggingNode ->
-            copy(gesture = Gesture.LongPressed(g.id), multiSelect = true, selection = setOf(g.id))
+            if (multiSelect && g.id in selection) this
+            else copy(
+                gesture = Gesture.LongPressed(g.id), multiSelect = true,
+                selection = if (multiSelect) selection + g.id else setOf(g.id),
+            )
         else -> this
     }
 

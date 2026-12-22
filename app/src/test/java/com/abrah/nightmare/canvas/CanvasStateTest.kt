@@ -1035,6 +1035,17 @@ class CanvasStateTest {
         assertEquals(setOf("s"), after.selection)
     }
 
+    /** ⭐ Audit A08-8: resting a finger on a chosen node keeps the group and its drag; on another node it adds that one. */
+    @Test
+    fun aLongPressInsideAMultiSelectionKeepsIt() {
+        val s = box("s")
+        val at = Pt(s.topLeft.x + 90f, s.topLeft.y + 20f)
+        val pressed = state.copy(multiSelect = true, selection = setOf("s", "x")).press(at, types)
+        assertEquals(pressed, pressed.longPress())
+        val other = state.copy(multiSelect = true, selection = setOf("x")).press(at, types).longPress()
+        assertEquals(setOf("s", "x"), other.selection)
+    }
+
     /** ⚠ A long press on empty space is not a selection of nothing. */
     @Test
     fun aLongPressOnTheBackgroundDoesNothing() {
