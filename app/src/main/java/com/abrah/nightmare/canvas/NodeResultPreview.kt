@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +49,8 @@ internal fun NodeResultPreview(
     hasClip: Boolean,
     runFrame: RunLogState?,
     runFrameAspect: Float,
+    /** ⭐ An Output that shows a picture: its frame keeps the slider's room from the start, or the first look shrank it. */
+    pictureOutput: Boolean,
     /** ⭐ [preview] is the picture forming ([isLiveFrame]): drawn inside the run frame. */
     previewLive: Boolean = false,
     faceNode: Boolean,
@@ -79,7 +82,7 @@ internal fun NodeResultPreview(
             runFrame,
             // ⭐ Enlarging the picture that is there: it stays in the frame, at its own shape, over the run's line.
             if (looks?.upscaling == true && preview != null) preview.width.toFloat() / preview.height.coerceAtLeast(1) else runFrameAspect,
-            Modifier.fillMaxWidth().heightIn(max = pictureCap()),
+            Modifier.fillMaxWidth().heightIn(max = pictureCap()).then(if (pictureOutput) Modifier.padding(horizontal = SIDE_ROOM) else Modifier),
             fullLogOnTap = false,
             forming = preview?.takeIf { outputSlot(true, previewLive || looks?.upscaling == true) == OutputSlot.FORMING },
         )
@@ -164,9 +167,9 @@ internal fun NodeResultPreview(
         // 2026-09-23: a 1dp outline, 12dp corners, hugging the picture —
         // node view only). ⚠ Every other node keeps the plain picture.
         // ⭐ The output with an input picture behind it: before and after on one divider ([ComparePicture]).
-        // ⚠ …and any output with several looks: the original has nothing to compare, but keeps the slider's room, or
-        // every step past it would move the picture.
-        if (node.type == "core.output" && clip == null && (compareWith != null || (looks?.count ?: 0) > 1)) {
+        // ⚠ …and any picture output: one with nothing to compare keeps the slider's room, so neither the first look nor a
+        // step past the original moves the picture.
+        if (pictureOutput && clip == null) {
             ComparePicture(
                 after = shown,
                 with = compareWith,

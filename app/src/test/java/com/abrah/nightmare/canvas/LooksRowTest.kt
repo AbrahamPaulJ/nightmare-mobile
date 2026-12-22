@@ -97,6 +97,31 @@ open class LooksRowTest {
         capture("looks-several")
     }
 
+    /** ⭐ The first look tried leaves the picture where it was: the slider's room is there from the start. */
+    @Test
+    fun theFirstLookDoesNotResizeThePicture() {
+        var count by androidx.compose.runtime.mutableIntStateOf(1)
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Surface(Modifier.fillMaxSize()) {
+                    NodeInspectorBody(
+                        nodeId = "out", node = Node("out", MediaOutputNode.name), type = NODE_TYPES[MediaOutputNode.name],
+                        onSetParam = { _, _, _ -> }, onDelete = {}, nodeActions = false, preview = picture,
+                        looks = LooksNav(count - 1, count, original = picture),
+                        compareWith = if (count == 1) null else CompareWith(picture, CropRect(0f, 0f, 1f, 1f)),
+                        onSaveImage = {}, onStarImage = {}, onKeepImage = {}, onClearOutput = {}, onUpscale = {},
+                    )
+                }
+            }
+        }
+        fun frame() = button(R.string.inspector_cd_node_image).fetchSemanticsNode().boundsInRoot
+        rule.waitForIdle()
+        val before = frame()
+        count = 2
+        rule.waitForIdle()
+        assertEquals(before, frame())
+    }
+
     /** ⭐⭐ Ten taps on the arrows and the page has not moved (the user, 2026-12-22), nor the arrows under the finger. */
     private fun tenTaps(advanced: Boolean, toTheEnd: Boolean) {
         Prefs.setPostOpen(ctx, true)

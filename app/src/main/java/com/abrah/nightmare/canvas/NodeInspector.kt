@@ -2405,7 +2405,7 @@ internal fun NodeInspectorBody(
         NodeResultPreview(
             node = node, preview = preview, cropSource = cropSource, maskSource = maskSource,
             beforeImage = beforeImage, clip = clip, hasClip = hasClip,
-            runFrame = runFrame, runFrameAspect = runFrameAspect, previewLive = previewLive, faceNode = faceNode, drivingVideo = drivingVideo,
+            runFrame = runFrame, runFrameAspect = runFrameAspect, pictureOutput = node.type == "core.output" && !hasClip && autoUpscaleLocked == null, previewLive = previewLive, faceNode = faceNode, drivingVideo = drivingVideo,
             onViewFullscreen = onViewFullscreen, onEditFace = { faceEditing = true },
             onSaveImage = onSaveImage, onShareImage = onShareImage, onSendImage = onSendImage,
             onStarImage = onStarImage, favourite = favourite, keepDisabledReason = keepDisabledReason,

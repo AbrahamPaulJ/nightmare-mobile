@@ -63,7 +63,7 @@ import kotlin.math.roundToInt
 
 /** ⭐ The handle's size, and the room each side of the picture that lets it rest clear of every pixel. */
 private val HANDLE = 28.dp
-private val SIDE_ROOM = 32.dp
+internal val SIDE_ROOM = 32.dp
 
 /** ⭐ How far from the screen's side the viewer's handle stays: Android's Back swipe starts there. */
 private val EDGE = 24.dp
