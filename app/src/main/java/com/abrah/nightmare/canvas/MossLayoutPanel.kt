@@ -1,5 +1,6 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.ui.HintIconButton
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -99,11 +99,11 @@ internal fun MossLayoutPanel(param: String?, w: Int, h: Int, backdrop: ImageBitm
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            IconButton(onClick = { history.undo(param.orEmpty()) { layout = MossLayout.read(it); onSave(it) } }, enabled = history.canUndo) {
-                Icon(com.abrah.nightmare.ui.UndoIcon, contentDescription = stringResource(R.string.draw_undo))
+            HintIconButton(onClick = { history.undo(param.orEmpty()) { layout = MossLayout.read(it); onSave(it) } }, hint = stringResource(R.string.draw_undo), enabled = history.canUndo) {
+                Icon(com.abrah.nightmare.ui.UndoIcon, contentDescription = null)
             }
-            IconButton(onClick = { history.redo(param.orEmpty()) { layout = MossLayout.read(it); onSave(it) } }, enabled = history.canRedo) {
-                Icon(com.abrah.nightmare.ui.RedoIcon, contentDescription = stringResource(R.string.draw_redo))
+            HintIconButton(onClick = { history.redo(param.orEmpty()) { layout = MossLayout.read(it); onSave(it) } }, hint = stringResource(R.string.draw_redo), enabled = history.canRedo) {
+                Icon(com.abrah.nightmare.ui.RedoIcon, contentDescription = null)
             }
             if (layout.boxes.isNotEmpty()) {
                 StudioTextButton(onClick = { clearing = true }, colors = dangerOutlinedColors()) {
@@ -373,8 +373,8 @@ private fun BoxCard(
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.layout_delete_box, i + 1), tint = MaterialTheme.colorScheme.error)
+            HintIconButton(onClick = onDelete, hint = stringResource(R.string.layout_delete_box, i + 1)) {
+                Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
             }
         }
         // ⚠ Once, under the first card: what a card is for, not repeated on every one.

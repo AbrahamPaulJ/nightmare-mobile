@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -166,8 +165,8 @@ fun ShellDrawer(
                                 )
                             }
                         }
-                        IconButton(onClick = onClose) {
-                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close))
+                        HintIconButton(onClick = onClose, hint = stringResource(R.string.cd_close)) {
+                            Icon(Icons.Filled.Close, contentDescription = null)
                         }
                     }
                     DrawerRow(ModelsIcon, stringResource(R.string.nav_models), go(onModels))

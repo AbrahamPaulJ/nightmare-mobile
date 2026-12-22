@@ -1,5 +1,9 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.ui.HintIconButton
+import com.abrah.nightmare.ui.IconHintBubble
+import com.abrah.nightmare.ui.iconHint
+import com.abrah.nightmare.ui.rememberIconHint
 import com.abrah.nightmare.ui.StudioButton
 import com.abrah.nightmare.ui.StudioOutlinedButton
 import com.abrah.nightmare.ui.StudioTextButton
@@ -46,7 +50,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
@@ -1146,9 +1149,9 @@ private fun TopBar(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = { explaining = true }) {
+        HintIconButton(onClick = { explaining = true }, hint = stringResource(R.string.views_info_cd)) {
             Icon(
-                Icons.Outlined.Info, contentDescription = stringResource(R.string.views_info_cd),
+                Icons.Outlined.Info, contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp),
             )
         }
@@ -1162,8 +1165,9 @@ private fun TopBar(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
+            HintIconButton(
                 onClick = onMenu,
+                hint = stringResource(R.string.shell_menu),
                 // ⭐ Reported for the sheets' live copy ([com.abrah.nightmare.ui.ShellAnchors]).
                 modifier = Modifier.onGloballyPositioned { c ->
                     val p = c.positionOnScreen()
@@ -1172,7 +1176,7 @@ private fun TopBar(
                     )
                 },
             ) {
-                Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.shell_menu))
+                Icon(Icons.Filled.Menu, contentDescription = null)
             }
             // ⭐ Clear of the ☰ (the user's mock, 2026-10-10: the logo touched it).
             Spacer(Modifier.width(8.dp))
@@ -1184,19 +1188,19 @@ private fun TopBar(
                 Spacer(Modifier.width(8.dp))
                 viewsAndModel()
             } else com.abrah.nightmare.ui.BrandMark(Modifier.weight(1f), version = version)
-            IconButton(onClick = onSave) {
+            HintIconButton(onClick = onSave, hint = stringResource(R.string.canvas_cd_save_flow)) {
                 Icon(
                     com.abrah.nightmare.ui.SaveIcon,
-                    contentDescription = stringResource(R.string.canvas_cd_save_flow),
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             // ⚠ The sidebar's own icon and words ([com.abrah.nightmare.ui.ShellDrawer]), so the two
             // ways in look like one thing.
-            IconButton(onClick = onResults) {
+            HintIconButton(onClick = onResults, hint = stringResource(R.string.nav_results)) {
                 Icon(
                     com.abrah.nightmare.ui.ResultsIcon,
-                    contentDescription = stringResource(R.string.nav_results),
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1283,17 +1287,20 @@ private fun ViewSwitch(
                     }
                 }
             }
+            val next = rememberIconHint(stringResource(R.string.views_next_cd))
             Box(
                 Modifier.fillMaxHeight()
+                    .iconHint(next)
                     .clickable { onPick(views[(views.indexOf(selected) + 1) % views.size]) }
                     .padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     com.abrah.nightmare.ui.SwapIcon,
-                    contentDescription = stringResource(R.string.views_next_cd),
+                    contentDescription = null,
                     tint = on, modifier = Modifier.size(20.dp),
                 )
+                IconHintBubble(next)
             }
         }
         androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -1382,19 +1389,22 @@ private fun RunBar(
     ) {
         // ⭐⭐ A sheet's handle: the whole strip toggles, the chevron says which way. ⚠ Full width,
         // so an 18dp-tall target is still easy to hit; nothing else in the bar moves.
+        val fold = rememberIconHint(stringResource(if (folded) R.string.cd_open_bar else R.string.cd_fold_bar))
         if (onToggleFold != null && !sideways) Box(
             Modifier
                 .fillMaxWidth()
                 .height(18.dp)
+                .iconHint(fold)
                 .clickable(onClick = onToggleFold),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 if (folded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                contentDescription = stringResource(if (folded) R.string.cd_open_bar else R.string.cd_fold_bar),
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
+            IconHintBubble(fold)
         }
         // ⚠ The refusal from the last gesture, shown here rather than as a
         // transient toast. "That would make a loop" is a rule the user is
@@ -1544,13 +1554,13 @@ private fun RunBar(
                     mark = LockMark.ZOOM,
                     locked = state.zoomLocked,
                     onClick = onToggleZoomLock,
-                    what = "zoom",
+                    what = if (state.zoomLocked) R.string.cd_zoom_unlock else R.string.cd_zoom_lock,
                 )
                 LockButton(
                     mark = LockMark.PAN,
                     locked = state.panLocked,
                     onClick = onTogglePanLock,
-                    what = "canvas movement",
+                    what = if (state.panLocked) R.string.cd_pan_unlock else R.string.cd_pan_lock,
                 )
             }
         }
@@ -1595,10 +1605,10 @@ private fun RunBar(
             }
             if (graphControls && sideways) zoomAndLocks()
             // ⭐ The chevron, at the row's end: there is no strip above it sideways.
-            if (sideways && onToggleFold != null) IconButton(onClick = onToggleFold, modifier = Modifier.size(36.dp)) {
+            if (sideways && onToggleFold != null) HintIconButton(onClick = onToggleFold, hint = stringResource(if (folded) R.string.cd_open_bar else R.string.cd_fold_bar), modifier = Modifier.size(36.dp)) {
                 Icon(
                     if (folded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                    contentDescription = stringResource(if (folded) R.string.cd_open_bar else R.string.cd_fold_bar),
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1645,20 +1655,14 @@ private fun LockButton(
     mark: LockMark,
     locked: Boolean,
     onClick: () -> Unit,
-    /** For the screen reader, and for the state to be sayable at all. */
-    what: String,
+    /** What a tap does now: it says the state too. */
+    @androidx.annotation.StringRes what: Int,
 ) {
     val tint =
         if (locked) CanvasColors.selectedStroke
         else MaterialTheme.colorScheme.onSurfaceVariant
-    IconButton(onClick = onClick) {
-        Canvas(
-            Modifier
-                .size(30.dp, 22.dp)
-                .semantics {
-                    contentDescription = if (locked) "$what is locked" else "lock $what"
-                }
-        ) {
+    HintIconButton(onClick = onClick, hint = stringResource(what)) {
+        Canvas(Modifier.size(30.dp, 22.dp)) {
             val h = size.height
             val stroke = Stroke(width = h * 0.11f)
             // --- the mark, on the left -------------------------------------
@@ -1780,10 +1784,10 @@ private fun SelectionBar(
         // is ordered by consequence and the destructive one comes last here
         // (this bar is not [PictureActions]; its Done sits at the end and the
         // bin beside it is the thing a finger must not find by accident).
-        IconButton(onClick = onClone, enabled = count > 0) {
+        HintIconButton(onClick = onClone, hint = stringResource(R.string.canvas_cd_duplicate_selected), enabled = count > 0) {
             Icon(
                 com.abrah.nightmare.ui.CloneIcon,
-                contentDescription = stringResource(R.string.canvas_cd_duplicate_selected),
+                contentDescription = null,
                 tint = if (count > 0) MaterialTheme.colorScheme.onSurfaceVariant
                 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
             )
@@ -1791,10 +1795,10 @@ private fun SelectionBar(
         // ⚠ Disabled, not hidden, at zero: the row must not change shape as the
         // count crosses one, or the Done button moves under the finger reaching
         // for it.
-        IconButton(onClick = onDelete, enabled = count > 0) {
+        HintIconButton(onClick = onDelete, hint = stringResource(R.string.canvas_cd_delete_selected), enabled = count > 0) {
             Icon(
                 Icons.Filled.Delete,
-                contentDescription = stringResource(R.string.canvas_cd_delete_selected),
+                contentDescription = null,
                 tint = if (count > 0) {
                     MaterialTheme.colorScheme.error
                 } else {
@@ -1802,8 +1806,8 @@ private fun SelectionBar(
                 },
             )
         }
-        IconButton(onClick = onDone) {
-            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.canvas_cd_clear_selection))
+        HintIconButton(onClick = onDone, hint = stringResource(R.string.canvas_cd_clear_selection)) {
+            Icon(Icons.Filled.Close, contentDescription = null)
         }
     }
 }

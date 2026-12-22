@@ -1,5 +1,6 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.ui.HintIconButton
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -7,7 +8,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -163,34 +163,31 @@ fun PictureActions(
     // empties the node; the picture is gone only if nothing else holds it. An
     // AUTOSAVED History copy goes with it; a hand-kept one stays.
     onDelete?.let {
-        IconButton(onClick = { confirming = true }, modifier = small) {
+        HintIconButton(onClick = { confirming = true }, hint = stringResource(if (isClip) R.string.picture_cd_clear_clip else R.string.picture_cd_clear_picture), modifier = small) {
             Icon(
                 Icons.Filled.Delete,
-                contentDescription = stringResource(
-                    if (isClip) R.string.picture_cd_clear_clip else R.string.picture_cd_clear_picture,
-                ),
+                contentDescription = null,
                 tint = deleteTint,
             )
         }
     }
     // ⭐ 💾 Keep — into Results, with the flow that made it.
     onKeep?.let { keep ->
-        IconButton(
+        HintIconButton(
             onClick = {
                 if (keepDisabledReason != null) onDisabledAction?.invoke(keepDisabledReason)
                 else keep()
+            },
+            hint = when {
+                keepDisabledReason != null -> keepDisabledReason
+                kept -> stringResource(R.string.picture_cd_kept)
+                else -> stringResource(if (isClip) R.string.picture_cd_keep_clip else R.string.picture_cd_keep_picture)
             },
             modifier = small,
         ) {
             Icon(
                 if (kept) Icons.Filled.Check else com.abrah.nightmare.ui.SaveIcon,
-                contentDescription = when {
-                    keepDisabledReason != null -> keepDisabledReason
-                    kept -> stringResource(R.string.picture_cd_kept)
-                    else -> stringResource(
-                        if (isClip) R.string.picture_cd_keep_clip else R.string.picture_cd_keep_picture,
-                    )
-                },
+                contentDescription = null,
                 // ⚠ Dimmed rather than hidden: the row must not change shape
                 // depending on a setting on another node.
                 tint = if (keepDisabledReason != null) tint.copy(alpha = 0.38f) else tint,
@@ -198,32 +195,28 @@ fun PictureActions(
         }
     }
     onShare?.let { share ->
-        IconButton(onClick = share, modifier = small) {
+        HintIconButton(onClick = share, hint = stringResource(if (isClip) R.string.picture_cd_share_clip else R.string.picture_cd_share_picture), modifier = small) {
             Icon(
                 com.abrah.nightmare.ui.ShareIcon,
-                contentDescription = stringResource(
-                    if (isClip) R.string.picture_cd_share_clip else R.string.picture_cd_share_picture,
-                ),
+                contentDescription = null,
                 tint = tint,
             )
         }
     }
     onSendTo?.takeIf { !isClip }?.let { send ->
-        IconButton(onClick = send, modifier = small) {
+        HintIconButton(onClick = send, hint = stringResource(R.string.picture_cd_send_to_flow), modifier = small) {
             Icon(
                 com.abrah.nightmare.ui.SendToIcon,
-                contentDescription = stringResource(R.string.picture_cd_send_to_flow),
+                contentDescription = null,
                 tint = tint,
             )
         }
     }
     onStar?.let { star ->
-        IconButton(onClick = star, modifier = small) {
+        HintIconButton(onClick = star, hint = stringResource(if (favourite) R.string.results_cd_remove_favourite else R.string.picture_cd_keep_favourite), modifier = small) {
             Icon(
                 Icons.Filled.Star,
-                contentDescription = stringResource(
-                    if (favourite) R.string.results_cd_remove_favourite else R.string.picture_cd_keep_favourite,
-                ),
+                contentDescription = null,
                 // ⚠⚠ The TINT carries the state, and it follows FAVOURITE rather
                 // than kept: the star's own job is the flag now, and one that lit
                 // up because the disk had been tapped would say the wrong thing.
@@ -244,7 +237,7 @@ fun PictureActions(
     // feedback. ⚠ The KEEP button still ticks, because being in Results is a
     // STATE with two values, not an action you can repeat.
     onDownload?.let { download ->
-        IconButton(
+        HintIconButton(
             onClick = {
                 // ⚠⚠ A COOLDOWN, not a one-shot. The glyph never becomes a tick
                 // — a download is repeatable — but an unresponsive moment makes
@@ -258,13 +251,12 @@ fun PictureActions(
                     download()
                 }
             },
+            hint = stringResource(if (isClip) R.string.picture_cd_save_clip else R.string.picture_cd_save_picture),
             modifier = small,
         ) {
             Icon(
                 com.abrah.nightmare.ui.DownloadIcon,
-                contentDescription = stringResource(
-                    if (isClip) R.string.picture_cd_save_clip else R.string.picture_cd_save_picture,
-                ),
+                contentDescription = null,
                 tint = tint,
             )
         }
@@ -273,33 +265,32 @@ fun PictureActions(
     // (`docs/UI.md` §8.11), so the two surfaces read the same way at the end
     // even though they order the first few differently.
     onUpscale?.takeIf { !isClip }?.let { up ->
-        IconButton(
+        HintIconButton(
             onClick = {
                 if (upscaleDisabledReason != null) onDisabledAction?.invoke(upscaleDisabledReason)
                 else up()
             },
+            hint = upscaleDisabledReason ?: stringResource(R.string.results_cd_upscale_picture),
             modifier = small,
         ) {
             Icon(
                 com.abrah.nightmare.ui.UpscaleIcon,
-                contentDescription = upscaleDisabledReason ?: stringResource(R.string.results_cd_upscale_picture),
+                contentDescription = null,
                 // ⚠ Dimmed rather than hidden — see [upscaleDisabledReason].
                 tint = if (upscaleDisabledReason != null) tint.copy(alpha = 0.38f) else tint,
             )
         }
     }
     onSaveFrame?.takeIf { isClip }?.let { save ->
-        IconButton(onClick = save, modifier = small) {
-            Icon(com.abrah.nightmare.ui.FrameIcon, contentDescription = stringResource(R.string.picture_cd_save_frame), tint = tint)
+        HintIconButton(onClick = save, hint = stringResource(R.string.picture_cd_save_frame), modifier = small) {
+            Icon(com.abrah.nightmare.ui.FrameIcon, contentDescription = null, tint = tint)
         }
     }
     onInfo?.let { info ->
-        IconButton(onClick = info, modifier = small) {
+        HintIconButton(onClick = info, hint = stringResource(if (isClip) R.string.picture_cd_info_clip else R.string.picture_cd_info_picture), modifier = small) {
             Icon(
                 Icons.Filled.Info,
-                contentDescription = stringResource(
-                    if (isClip) R.string.picture_cd_info_clip else R.string.picture_cd_info_picture,
-                ),
+                contentDescription = null,
                 tint = tint,
             )
         }

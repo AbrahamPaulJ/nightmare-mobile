@@ -1,5 +1,6 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.ui.HintIconButton
 import com.abrah.nightmare.ui.studio
 import com.abrah.nightmare.ui.StudioOutlinedButton
 import com.abrah.nightmare.ui.StudioTextButton
@@ -15,7 +16,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.draw.alpha
@@ -375,13 +375,13 @@ fun LoraPickerContent(
                 // ⭐ Favourite: the app's one star, its colour the state (`PictureActions`).
                 if (!missing) {
                     val fav = name in favourites
-                    IconButton(onClick = {
+                    HintIconButton(onClick = {
                         com.abrah.nightmare.LoraLibrary.setFavourite(ctx, name, !fav)
                         favourites = com.abrah.nightmare.LoraLibrary.favourites(ctx)
-                    }, modifier = Modifier.size(36.dp)) {
+                    }, hint = stringResource(if (fav) R.string.lora_cd_unfavourite else R.string.lora_cd_favourite, name), modifier = Modifier.size(36.dp)) {
                         Icon(
                             Icons.Filled.Star,
-                            contentDescription = stringResource(if (fav) R.string.lora_cd_unfavourite else R.string.lora_cd_favourite, name),
+                            contentDescription = null,
                             tint = if (fav) MaterialTheme.studio.warning else MaterialTheme.colorScheme.outline,
                             modifier = Modifier.size(20.dp),
                         )
@@ -394,10 +394,10 @@ fun LoraPickerContent(
                                 .background(MaterialTheme.colorScheme.primary),
                         )
                     }
-                    IconButton(onClick = { noting = name }, modifier = Modifier.size(36.dp)) {
+                    HintIconButton(onClick = { noting = name }, hint = stringResource(R.string.lora_cd_note, name), modifier = Modifier.size(36.dp)) {
                         Icon(
                             Icons.Filled.MoreVert,
-                            contentDescription = stringResource(R.string.lora_cd_note, name),
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

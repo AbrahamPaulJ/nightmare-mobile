@@ -1,5 +1,6 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.ui.HintIconButton
 import com.abrah.nightmare.ui.StudioTextButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -21,7 +22,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
@@ -389,16 +389,14 @@ fun RunLogPanel(
                             // and the button keeps its own space regardless.
                             modifier = Modifier.weight(1f),
                         )
-                        IconButton(
+                        HintIconButton(
                             onClick = { onRelease(a) },
+                            hint = stringResource(R.string.log_cd_release_knob_batch, a.param.knobWord(context)),
                             modifier = Modifier.size(28.dp),
                         ) {
                             Icon(
                                 Icons.Filled.Close,
-                                contentDescription = stringResource(
-                                    R.string.log_cd_release_knob_batch,
-                                    a.param.knobWord(context),
-                                ),
+                                contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(14.dp),
                             )
@@ -518,10 +516,10 @@ fun RunLogPanel(
                 // for the eye with the progress it would hide. Asked for from
                 // the phone, 2026-09-10.
                 if (linesInFrame && !state.running && state.lines.isNotEmpty()) {
-                    IconButton(onClick = { logOpen = !logOpen }, modifier = Modifier.size(24.dp)) {
+                    HintIconButton(onClick = { logOpen = !logOpen }, hint = stringResource(if (logOpen) R.string.cd_fold_log else R.string.cd_open_log), modifier = Modifier.size(24.dp)) {
                         Icon(
                             if (logOpen) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
-                            contentDescription = stringResource(if (logOpen) R.string.cd_fold_log else R.string.cd_open_log),
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp),
                         )
@@ -529,15 +527,16 @@ fun RunLogPanel(
                 }
                 if (!state.running && state.lines.isNotEmpty()) {
                     val clipboard = LocalClipboardManager.current
-                    IconButton(
+                    HintIconButton(
                         onClick = {
                             clipboard.setText(AnnotatedString(logText(state, elapsed)))
                         },
+                        hint = stringResource(R.string.cd_copy_log),
                         modifier = Modifier.size(24.dp),
                     ) {
                         Icon(
                             com.abrah.nightmare.ui.CopyIcon,
-                            contentDescription = stringResource(R.string.cd_copy_log),
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )
@@ -550,10 +549,10 @@ fun RunLogPanel(
                 if (!state.running && state.lines.isNotEmpty() && report != null) {
                     var shown by remember { mutableStateOf<String?>(null) }
                     val failed = state.lines.lastOrNull { it.bad }?.let { "${it.id}: ${it.text}" }
-                    IconButton(onClick = { shown = report(failed) }, modifier = Modifier.size(24.dp)) {
+                    HintIconButton(onClick = { shown = report(failed) }, hint = stringResource(R.string.cd_share_run_report), modifier = Modifier.size(24.dp)) {
                         Icon(
                             com.abrah.nightmare.ui.ShareIcon,
-                            contentDescription = stringResource(R.string.cd_share_run_report),
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp),
                         )
@@ -570,13 +569,14 @@ fun RunLogPanel(
                 // reads as "stop", and the one thing worse than a control that
                 // does nothing is one that looks like it aborts a 24 s render.
                 if (!state.running) {
-                IconButton(
+                HintIconButton(
                     onClick = onClose,
+                    hint = stringResource(R.string.cd_hide_log),
                     modifier = Modifier.size(24.dp),
                 ) {
                     Icon(
                         Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.cd_hide_log),
+                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp),
                     )
@@ -852,20 +852,21 @@ internal fun SeedChipRow(
             // actions must not share one glyph: releasing a sweep and
             // locking a seed are opposites, and the row has space for one.
             if (seedSweep != null) {
-                IconButton(onClick = {
+                HintIconButton(onClick = {
                     seedSweeps.firstOrNull { it.nodeId == st.nodeId }?.let(onReleaseSeedSweep)
-                }, modifier = Modifier.size(28.dp)) {
+                }, hint = stringResource(R.string.log_cd_release_seed_sweep), modifier = Modifier.size(28.dp)) {
                     Icon(
                         Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.log_cd_release_seed_sweep),
+                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(15.dp),
                     )
                 }
             }
             if (seedSweep == null) {
-            IconButton(
+            HintIconButton(
                 onClick = { onToggleSeed(st) },
+                hint = if (st.value != null) { stringResource(R.string.cd_unlock_seed) } else { stringResource(R.string.cd_lock_seed) },
                 // ⚠ Shrunk from the 48dp default. A touch target that size
                 // sets the height of the whole row, which is what made this
                 // line cost vertical space above AND below the text.
@@ -874,11 +875,7 @@ internal fun SeedChipRow(
                 Icon(
                     if (st.value != null) Icons.Filled.Lock
                     else com.abrah.nightmare.ui.LockOpenIcon,
-                    contentDescription = if (st.value != null) {
-                        stringResource(R.string.cd_unlock_seed)
-                    } else {
-                        stringResource(R.string.cd_lock_seed)
-                    },
+                    contentDescription = null,
                     tint = if (st.value != null) {
                         MaterialTheme.colorScheme.primary
                     } else {

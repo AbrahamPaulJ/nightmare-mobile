@@ -1197,6 +1197,10 @@
     <string name="shell_menu">Меню</string>
     <string name="views_info_cd">Что такое три вида</string>
     <string name="current_model">Текущая модель</string>
+    <string name="cd_zoom_lock">Закрепить масштаб</string>
+    <string name="cd_zoom_unlock">Открепить масштаб</string>
+    <string name="cd_pan_lock">Закрепить холст</string>
+    <string name="cd_pan_unlock">Открепить холст</string>
     <string name="views_next_cd">Следующий вид</string>
     <string name="views_choose_cd">Выбрать вид</string>
     <string name="views_info_title">Три вида одной схемы</string>
@@ -1496,7 +1500,7 @@
     <string name="accent_teal">Бирюзовый</string>
     <string name="accent_orange">Оранжевый</string>
     <string name="accent_pink">Розовый</string>
-    <string name="compare_handle_cd">Сравнить с исходной картинкой: потяните влево, чтобы её показать</string>
+    <string name="compare_handle_cd">Сравнение: потяните влево, чтобы увидеть картинку до изменений</string>
     <string name="compare_handle_state">Исходная картинка показана на %1$d%%</string>
     <string name="sampling_fold">Сэмплер, зерно и CFG</string>
     <string name="sampling_seed_value">зерно %1$s</string>

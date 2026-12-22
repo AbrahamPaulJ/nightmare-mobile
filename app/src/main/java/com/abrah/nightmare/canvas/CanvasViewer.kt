@@ -1,5 +1,6 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.ui.HintIconButton
 import com.abrah.nightmare.ui.StudioButton
 import com.abrah.nightmare.ui.StudioOutlinedButton
 import com.abrah.nightmare.ui.StudioTextButton
@@ -46,7 +47,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
@@ -668,13 +668,14 @@ internal class ViewerBands {
  */
 @Composable
 internal fun androidx.compose.foundation.layout.BoxScope.ViewerChromeToggle(bands: ViewerBands) {
-    IconButton(
+    HintIconButton(
         onClick = { bands.hidden = !bands.hidden },
+        hint = stringResource(if (bands.hidden) R.string.viewer_show_buttons else R.string.viewer_hide_buttons),
         modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 4.dp, bottom = 8.dp),
     ) {
         Icon(
             if (bands.hidden) com.abrah.nightmare.ui.VisibilityIcon else com.abrah.nightmare.ui.VisibilityOffIcon,
-            contentDescription = stringResource(if (bands.hidden) R.string.viewer_show_buttons else R.string.viewer_hide_buttons),
+            contentDescription = null,
             tint = Color.White.copy(alpha = if (bands.hidden) 0.5f else 0.85f),
         )
     }

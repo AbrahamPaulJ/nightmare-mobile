@@ -1167,6 +1167,10 @@
     <string name="shell_menu">메뉴</string>
     <string name="views_info_cd">세 가지 보기가 무엇인지</string>
     <string name="current_model">현재 모델</string>
+    <string name="cd_zoom_lock">확대/축소 잠금</string>
+    <string name="cd_zoom_unlock">확대/축소 잠금 해제</string>
+    <string name="cd_pan_lock">캔버스 이동 잠금</string>
+    <string name="cd_pan_unlock">캔버스 이동 잠금 해제</string>
     <string name="views_next_cd">다음 보기</string>
     <string name="views_choose_cd">보기 고르기</string>
     <string name="views_info_title">한 플로우의 세 가지 보기</string>
@@ -1465,7 +1469,7 @@
     <string name="accent_teal">청록</string>
     <string name="accent_orange">주황</string>
     <string name="accent_pink">분홍</string>
-    <string name="compare_handle_cd">입력 그림과 비교: 왼쪽으로 끌면 보입니다</string>
+    <string name="compare_handle_cd">비교: 왼쪽으로 끌면 이전 그림이 보입니다</string>
     <string name="compare_handle_state">입력의 %1$d%% 표시</string>
     <string name="sampling_fold">스케줄러, 시드, CFG</string>
     <string name="sampling_seed_value">시드 %1$s</string>

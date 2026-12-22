@@ -17,7 +17,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,11 +77,11 @@ fun ReviewSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { if (index > 0) index-- }, enabled = index > 0) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.review_cd_back))
+                HintIconButton(onClick = { if (index > 0) index-- }, hint = stringResource(R.string.review_cd_back), enabled = index > 0) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null)
                 }
-                IconButton(onClick = ::finish) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.review_cd_close))
+                HintIconButton(onClick = ::finish, hint = stringResource(R.string.review_cd_close)) {
+                    Icon(Icons.Filled.Close, contentDescription = null)
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = Space.s), contentAlignment = Alignment.Center) {

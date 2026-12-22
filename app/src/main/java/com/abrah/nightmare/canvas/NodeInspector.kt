@@ -1,5 +1,7 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.ui.HintIconButton
+import com.abrah.nightmare.ui.HintFilledIconButton
 import com.abrah.nightmare.ui.studio
 import com.abrah.nightmare.ui.StudioTextButton
 import com.abrah.nightmare.ui.StudioButton
@@ -50,10 +52,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -1333,16 +1333,16 @@ internal fun NodeInspectorBody(
                 ) {
                     var choosing by remember(nodeId) { mutableStateOf(false) }
                     // ⭐ An icon only, at the name's end (the user's mock, 2026-10-23).
-                    IconButton(onClick = { choosing = true }) {
-                        Icon(com.abrah.nightmare.ui.SwapIcon, contentDescription = stringResource(R.string.swap_flow), tint = MaterialTheme.studio.accentText)
+                    HintIconButton(onClick = { choosing = true }, hint = stringResource(R.string.swap_flow)) {
+                        Icon(com.abrah.nightmare.ui.SwapIcon, contentDescription = null, tint = MaterialTheme.studio.accentText)
                     }
                     if (choosing) SwapFlowDialog(swapFlows, onPick = { choosing = false; onSwapFlow(it) }, onDismiss = { choosing = false })
                 }
                 if (node.type == "core.image") swapFlows.firstOrNull { !it.takesPicture }?.let { t2i ->
                     var confirming by remember(nodeId) { mutableStateOf(false) }
                     // ⭐ The card's ✕ (the user's mock, 2026-10-23): it asks first, so an icon is enough.
-                    IconButton(onClick = { confirming = true }) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.remove_input), tint = MaterialTheme.colorScheme.onSurface)
+                    HintIconButton(onClick = { confirming = true }, hint = stringResource(R.string.remove_input)) {
+                        Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
                     }
                     if (confirming) androidx.compose.material3.AlertDialog(
                         onDismissRequest = { confirming = false },
@@ -3332,11 +3332,12 @@ private fun JumpToResult(
             ),
             label = "jumpAlpha",
         )
-        androidx.compose.material3.FilledIconButton(
+        HintFilledIconButton(
             onClick = {
                 offered = false
                 scope.launch { list.animateScrollToItem(index) }
             },
+            hint = stringResource(R.string.jump_to_result),
             shape = androidx.compose.foundation.shape.CircleShape,
             colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
                 containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
@@ -3345,7 +3346,7 @@ private fun JumpToResult(
         ) {
             Icon(
                 if (below) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
-                contentDescription = stringResource(R.string.jump_to_result),
+                contentDescription = null,
                 modifier = Modifier.size(32.dp),
             )
         }

@@ -1,5 +1,9 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.ui.HintIconButton
+import com.abrah.nightmare.ui.IconHintBubble
+import com.abrah.nightmare.ui.iconHint
+import com.abrah.nightmare.ui.rememberIconHint
 import com.abrah.nightmare.ui.studio
 import com.abrah.nightmare.ui.StudioTextButton
 import com.abrah.nightmare.ui.StudioButton
@@ -54,7 +58,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -923,10 +926,10 @@ internal fun Chooser(
 /** ⭐ [Chooser]'s ⓘ: the same small icon button wherever a choice explains itself. */
 @Composable
 private fun ChoiceInfoButton(label: String, onInfo: () -> Unit) {
-    IconButton(onClick = onInfo, modifier = Modifier.size(36.dp)) {
+    HintIconButton(onClick = onInfo, hint = stringResource(R.string.inspector_cd_choice_info, label), modifier = Modifier.size(36.dp)) {
         Icon(
             Icons.Outlined.Info,
-            contentDescription = stringResource(R.string.inspector_cd_choice_info, label),
+            contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -1389,8 +1392,8 @@ internal fun VideoPicker(current: String, onPicked: (String) -> Unit, onClear: (
         } else {
             Row(verticalAlignment = Alignment.Top) {
                 VideoEnds(current, Modifier.weight(1f))
-                IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.video_in_clear))
+                HintIconButton(onClick = onClear, hint = stringResource(R.string.video_in_clear), modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Filled.Close, contentDescription = null)
                 }
             }
         }
@@ -1425,8 +1428,8 @@ internal fun SongPicker(current: String, onPicked: (String) -> Unit, onClear: ()
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(displayNameOf(current), style = NoteTextStyle, modifier = Modifier.weight(1f))
-                IconButton(onClick = onClear, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.music_cover_clear))
+                HintIconButton(onClick = onClear, hint = stringResource(R.string.music_cover_clear), modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Filled.Close, contentDescription = null)
                 }
             }
         }
@@ -1537,10 +1540,12 @@ internal fun ImagePicker(
             // it. ⚠⚠ The dashes are drawn, not an image: a dashed border is a
             // stroke with a `PathEffect`, and `Modifier.border` cannot dash.
             val outline = MaterialTheme.colorScheme.outlineVariant
+            val choose = rememberIconHint(stringResource(R.string.inspector_cd_choose_image))
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(emptyHeight)
+                    .then(if (onBlank == null) Modifier.iconHint(choose) else Modifier)
                     .clip(RoundedCornerShape(12.dp))
                     .then(if (onBlank == null) Modifier.clickable(onClick = pick) else Modifier)
                     .drawBehind {
@@ -1556,9 +1561,10 @@ internal fun ImagePicker(
                     },
                 contentAlignment = Alignment.Center,
             ) {
+                IconHintBubble(choose)
                 if (onBlank == null) Icon(
                     Icons.Filled.Add,
-                    contentDescription = stringResource(R.string.inspector_cd_choose_image),
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(44.dp),
                 ) else Row(Modifier.fillMaxSize()) {
@@ -1752,20 +1758,20 @@ internal fun ImageActions(
         }
         return
     }
-    IconButton(onClick = onPick) {
+    HintIconButton(onClick = onPick, hint = stringResource(R.string.inspector_cd_choose_different)) {
         Icon(
             painterResource(R.drawable.ic_gallery),
-            contentDescription = stringResource(R.string.inspector_cd_choose_different),
+            contentDescription = null,
             tint = tint ?: MaterialTheme.colorScheme.primary,
         )
     }
     // ⭐ The document picker, for a picture the photo picker does not show: the folder ICON the tile row draws, not
     // the word (the user's call, 2026-10-23: the viewer's row is icons).
     (onPick as? ImagePick)?.let {
-        IconButton(onClick = it.files) {
+        HintIconButton(onClick = it.files, hint = stringResource(R.string.pick_files)) {
             Icon(
                 com.abrah.nightmare.ui.FolderIcon,
-                contentDescription = stringResource(R.string.pick_files),
+                contentDescription = null,
                 tint = tint ?: MaterialTheme.colorScheme.primary,
             )
         }
@@ -1773,10 +1779,10 @@ internal fun ImageActions(
     // ⚠ Removes the PICTURE, not the node. Both are destructive and they sit two
     // rows apart in this sheet, which is why this one carries a label saying so
     // rather than being a second bare bin.
-    IconButton(onClick = onClear) {
+    HintIconButton(onClick = onClear, hint = stringResource(R.string.inspector_cd_remove_picture)) {
         Icon(
             Icons.Filled.Delete,
-            contentDescription = stringResource(R.string.inspector_cd_remove_picture),
+            contentDescription = null,
             tint = tint ?: MaterialTheme.colorScheme.error,
         )
     }
@@ -1893,21 +1899,19 @@ internal fun SeedRow(
         // ⚠ 36dp targets with 18dp glyphs — inside a 36dp pill a 48dp IconButton made the
         // pill taller than the size pill beside it.
         seed?.let { value ->
-            IconButton(onClick = { clipboard.setText(AnnotatedString(value)) }, modifier = Modifier.size(36.dp)) {
+            HintIconButton(onClick = { clipboard.setText(AnnotatedString(value)) }, hint = stringResource(R.string.inspector_cd_copy_seed), modifier = Modifier.size(36.dp)) {
                 Icon(
                     painterResource(R.drawable.ic_copy),
-                    contentDescription = stringResource(R.string.inspector_cd_copy_seed),
+                    contentDescription = null,
                     tint = iconTint, modifier = Modifier.size(18.dp),
                 )
             }
         }
         onToggleLock?.let {
-            IconButton(onClick = it, modifier = Modifier.size(36.dp)) {
+            HintIconButton(onClick = it, hint = stringResource(if (locked) R.string.inspector_cd_release_seed else R.string.inspector_cd_keep_seed), modifier = Modifier.size(36.dp)) {
                 Icon(
                     if (locked) Icons.Filled.Lock else com.abrah.nightmare.ui.LockOpenIcon,
-                    contentDescription = stringResource(
-                        if (locked) R.string.inspector_cd_release_seed else R.string.inspector_cd_keep_seed,
-                    ),
+                    contentDescription = null,
                     tint = iconTint, modifier = Modifier.size(18.dp),
                 )
             }

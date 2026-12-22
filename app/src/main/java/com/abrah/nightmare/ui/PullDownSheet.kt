@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -221,13 +220,14 @@ fun PullDownSheet(
                     Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionOnScreen() },
                 ) {
                     origin?.let { o ->
-                        IconButton(
+                        HintIconButton(
                             onClick = onMenu,
+                            hint = stringResource(R.string.shell_menu),
                             modifier = Modifier
                                 .offset { IntOffset((menuAt.left - o.x).roundToInt(), (menuAt.top - o.y).roundToInt()) }
                                 .size(with(density) { menuAt.width.toDp() }, with(density) { menuAt.height.toDp() }),
                         ) {
-                            Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.shell_menu))
+                            Icon(Icons.Filled.Menu, contentDescription = null)
                         }
                     }
                 }
@@ -271,13 +271,14 @@ fun PullDownSheet(
                             .clip(RoundedCornerShape(3.dp))
                             .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
                     )
-                    IconButton(
+                    HintIconButton(
                         onClick = ::close,
+                        hint = stringResource(R.string.cd_close),
                         modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).size(40.dp),
                     ) {
                         Icon(
                             Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.cd_close),
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

@@ -1,5 +1,6 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.ui.HintIconButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -48,10 +48,10 @@ internal fun PromptExpandButton(label: String, text: String, onDone: (String) ->
         // ⚠ The same place as [TranslateToggle]: on the field's border, out of the text's way.
         modifier = Modifier.padding(end = 8.dp).offset(y = (-8).dp),
     ) {
-        IconButton(onClick = { open = true }, modifier = Modifier.size(32.dp)) {
+        HintIconButton(onClick = { open = true }, hint = stringResource(R.string.prompt_expand), modifier = Modifier.size(32.dp)) {
             Icon(
                 com.abrah.nightmare.ui.OpenInFullIcon,
-                contentDescription = stringResource(R.string.prompt_expand),
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )

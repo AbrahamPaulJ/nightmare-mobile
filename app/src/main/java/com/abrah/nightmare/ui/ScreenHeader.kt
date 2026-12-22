@@ -7,7 +7,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,8 +51,8 @@ fun ScreenHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // ⚠ The canvas shell's own ☰ (`TopBar`): same icon, same place, so it reads as one control.
-        if (onMenu != null) IconButton(onClick = onMenu) {
-            Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.shell_menu))
+        if (onMenu != null) HintIconButton(onClick = onMenu, hint = stringResource(R.string.shell_menu)) {
+            Icon(Icons.Filled.Menu, contentDescription = null)
         }
         // ⚠⚠ The colour is EXPLICIT, and that is a bug fix. Models and Flows
         // set none, so their titles took `LocalContentColor`, which outside a
@@ -70,12 +69,12 @@ fun ScreenHeader(
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             trailing()
-            if (onClose != null) IconButton(onClick = onClose) {
+            if (onClose != null) HintIconButton(onClick = onClose, hint = stringResource(R.string.cd_close_screen, title)) {
                 Icon(
                     Icons.Filled.Close,
                     // ⚠ Names the DESTINATION, not the glyph. "close" tells a
                     // screen-reader user nothing they cannot already tell.
-                    contentDescription = stringResource(R.string.cd_close_screen, title),
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

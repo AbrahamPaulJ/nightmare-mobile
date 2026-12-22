@@ -1,4 +1,6 @@
 package com.abrah.nightmare.canvas
+import com.abrah.nightmare.ui.HintIconButton
+import com.abrah.nightmare.ui.HintFilterChip
 import com.abrah.nightmare.ui.StudioTextButton
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.aspectRatio
@@ -30,7 +32,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -681,7 +682,7 @@ internal fun MaskToolbar(
                 modifier = Modifier.weight(1f),
             )
             // ⚠ ✓ keeps this placement, ✕ drops it.
-            IconButton(onClick = {
+            HintIconButton(onClick = {
                 placing?.let { pl ->
                     val kept = com.abrah.nightmare.AddObjects.withNewId(nodeParams, pl.obj.copy(layer = placingLayer))
                     write(com.abrah.nightmare.AddObjects.added(nodeParams, kept))
@@ -693,11 +694,11 @@ internal fun MaskToolbar(
                     selected = null
                 }
                 nextPlacing()
-            }) {
-                Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.cd_keep_placement), tint = MaterialTheme.colorScheme.primary)
+            }, hint = stringResource(R.string.cd_keep_placement)) {
+                Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             }
-            IconButton(onClick = { nextPlacing() }) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_drop_object), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            HintIconButton(onClick = { nextPlacing() }, hint = stringResource(R.string.cd_drop_object)) {
+                Icon(Icons.Filled.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else androidx.compose.foundation.layout.FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -748,25 +749,27 @@ internal fun MaskToolbar(
                 // alone, and two apps that share a mask editor should not disagree
                 // about what its two tools look like. ⚠ The label survives as the
                 // content description, so a screen reader still reads it.
-                FilterChip(
+                HintFilterChip(
                     selected = tool == MaskTool.BRUSH,
                     onClick = { tool = MaskTool.BRUSH },
+                    hint = stringResource(R.string.cd_paint),
                     label = {
                         Icon(
                             com.abrah.nightmare.ui.BrushIcon,
-                            contentDescription = stringResource(R.string.cd_paint),
+                            contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
                     },
                     shape = RoundedCornerShape(10.dp),
                 )
-                FilterChip(
+                HintFilterChip(
                     selected = tool == MaskTool.ERASE,
                     onClick = { tool = MaskTool.ERASE },
+                    hint = stringResource(R.string.cd_erase),
                     label = {
                         Icon(
                             com.abrah.nightmare.ui.EraserIcon,
-                            contentDescription = stringResource(R.string.cd_erase),
+                            contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
                     },
@@ -774,13 +777,14 @@ internal fun MaskToolbar(
                 )
                 // ⭐ DreamUI's Tap tool, beside the brush — and only when wired.
                 if (canTap) {
-                    FilterChip(
+                    HintFilterChip(
                         selected = tool == MaskTool.TAP,
                         onClick = { tool = MaskTool.TAP },
+                        hint = stringResource(R.string.cd_tap_object),
                         label = {
                             Icon(
                                 com.abrah.nightmare.ui.TapObjectIcon,
-                                contentDescription = stringResource(R.string.cd_tap_object),
+                                contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
                         },
@@ -790,13 +794,14 @@ internal fun MaskToolbar(
                 // ⭐⭐ …and Pick by name beside it, on the same terms: its own
                 // checkbox ticked AND its own model on the phone.
                 if (canPick) {
-                    FilterChip(
+                    HintFilterChip(
                         selected = tool == MaskTool.PICK,
                         onClick = { tool = MaskTool.PICK },
+                        hint = stringResource(R.string.cd_pick_by_name),
                         label = {
                             Icon(
                                 com.abrah.nightmare.ui.PickByNameIcon,
-                                contentDescription = stringResource(R.string.cd_pick_by_name),
+                                contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
                         },
@@ -806,9 +811,10 @@ internal fun MaskToolbar(
                 // ⭐ Auto: the photo's whole subject, its soft edge kept. An ACTION, not a tool: one tap fills the mask,
                 // a second takes it out again; Invert makes it the background.
                 if (canAuto) {
-                    FilterChip(
+                    HintFilterChip(
                         selected = hasAuto,
                         enabled = !autoBusy,
+                        hint = stringResource(R.string.cd_auto_subject),
                         onClick = {
                             autoNote = null
                             if (hasAuto) {
@@ -825,7 +831,7 @@ internal fun MaskToolbar(
                         label = {
                             Icon(
                                 com.abrah.nightmare.ui.SparkleIcon,
-                                contentDescription = stringResource(R.string.cd_auto_subject),
+                                contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
                         },
@@ -835,16 +841,17 @@ internal fun MaskToolbar(
                 // ⭐ A mask PICTURE (GitHub #179): white = repaint, black = keep, added to what is painted. An ACTION like
                 // Auto: one tap picks the picture, a second takes it out. Inpaint only (the window is drawn for them).
                 if (!onObjects) {
-                    FilterChip(
+                    HintFilterChip(
                         selected = maskUri.isNotBlank(),
                         onClick = {
                             if (maskUri.isNotBlank()) onSetParam(com.abrah.nightmare.SdSampler.MASK_IMAGE, "")
                             else pickMaskPicture()
                         },
+                        hint = stringResource(R.string.cd_mask_picture),
                         label = {
                             Icon(
                                 com.abrah.nightmare.ui.MaskPictureIcon,
-                                contentDescription = stringResource(R.string.cd_mask_picture),
+                                contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
                         },
@@ -857,13 +864,14 @@ internal fun MaskToolbar(
             // been in the model and handled by the compositor the whole time.
             // ⚠ Small targets so the row stays one line beside the two tool
             // chips; the words survive as content descriptions.
-            IconButton(
+            HintIconButton(
                 onClick = {
                     // ⚠ Past what this window recorded, Undo drops the image's
                     // last op, as it always did — a reopened flow's mask is
                     // still undoable.
                     history.undo(snapshot, fallback = undoFallback()) { restore(it) }
                 },
+                hint = stringResource(R.string.cd_undo_stroke),
                 enabled = history.canUndo || undoFallback() != null,
                 // ⚠ Centred by hand: a FlowRow lines its items up at the TOP,
                 // which sat these 34dp buttons above the 32dp chips.
@@ -871,18 +879,19 @@ internal fun MaskToolbar(
             ) {
                 Icon(
                     com.abrah.nightmare.ui.UndoIcon,
-                    contentDescription = stringResource(R.string.cd_undo_stroke),
+                    contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
             }
-            IconButton(
+            HintIconButton(
                 onClick = { history.redo(snapshot) { restore(it) } },
+                hint = stringResource(R.string.cd_redo_stroke),
                 enabled = history.canRedo,
                 modifier = Modifier.align(Alignment.CenterVertically).size(34.dp),
             ) {
                 Icon(
                     com.abrah.nightmare.ui.RedoIcon,
-                    contentDescription = stringResource(R.string.cd_redo_stroke),
+                    contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -901,13 +910,14 @@ internal fun MaskToolbar(
                     selected = null
                 }
                 // ⭐⭐ The bin deletes the whole LAYER, behind [ConfirmDelete].
-                IconButton(
+                HintIconButton(
                     onClick = { deletingLayer = true },
+                    hint = stringResource(R.string.cd_delete_layer),
                     modifier = Modifier.align(Alignment.CenterVertically).size(34.dp),
                 ) {
                     Icon(
                         Icons.Filled.Delete,
-                        contentDescription = stringResource(R.string.cd_delete_layer),
+                        contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(18.dp),
                     )
@@ -918,19 +928,20 @@ internal fun MaskToolbar(
                 // work, and why it is an OP in the list rather than a final flag.
                 // ⚠ Enabled on an empty mask too: inverting nothing is "mask
                 // everything", which is a legitimate and useful starting point.
-                IconButton(
+                HintIconButton(
                     onClick = { onEditMask(nodeId) { it.plus(com.abrah.nightmare.MaskOp.Invert) } },
+                    hint = stringResource(R.string.cd_invert_mask),
                     // ⚠ Centred by hand: a FlowRow lines its items up at the TOP,
                     // which sat these 34dp buttons above the 32dp chips.
                     modifier = Modifier.align(Alignment.CenterVertically).size(34.dp),
                 ) {
                     Icon(
                         com.abrah.nightmare.ui.InvertMaskIcon,
-                        contentDescription = stringResource(R.string.cd_invert_mask),
+                        contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                IconButton(
+                HintIconButton(
                     // ⚠⚠ The image's mask and nothing else — the objects and
                     // their rings stay (the user's call, 2026-09-24).
                     onClick = {
@@ -938,6 +949,7 @@ internal fun MaskToolbar(
                         // ⭐ …and the mask picture, which is part of what Clear is shown to clear (GitHub #179).
                         if (maskUri.isNotBlank()) onSetParam(com.abrah.nightmare.SdSampler.MASK_IMAGE, "")
                     },
+                    hint = stringResource(R.string.cd_clear_mask),
                     enabled = !state.isEmpty,
                     // ⚠ Centred by hand: a FlowRow lines its items up at the TOP,
                     // which sat these 34dp buttons above the 32dp chips.
@@ -945,7 +957,7 @@ internal fun MaskToolbar(
                 ) {
                     Icon(
                         com.abrah.nightmare.ui.ClearLayersIcon,
-                        contentDescription = stringResource(R.string.cd_clear_mask),
+                        contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -1308,15 +1320,16 @@ private fun RowScope.LayerTool(
     onDead: (String) -> Unit,
     onClick: () -> Unit,
 ) {
-    IconButton(
+    HintIconButton(
         onClick = { if (deadReason != null) onDead(deadReason) else onClick() },
+        hint = deadReason ?: label,
         // ⚠ Centred by hand: a FlowRow lines its items up at the TOP.
         modifier = Modifier.align(Alignment.CenterVertically).size(34.dp),
     ) {
         val tint = LocalContentColor.current
         Icon(
             icon,
-            contentDescription = deadReason ?: label,
+            contentDescription = null,
             tint = if (deadReason != null) tint.copy(alpha = 0.38f) else tint,
             modifier = Modifier.size(18.dp),
         )

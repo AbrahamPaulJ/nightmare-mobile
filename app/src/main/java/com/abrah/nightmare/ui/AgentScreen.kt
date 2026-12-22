@@ -40,7 +40,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -151,8 +150,8 @@ fun AgentScreen(
             if (!setup) {
                 // ⭐ Clear chat — the conversation and its attachments; the setup stays.
                 // ⚠ Behind the one confirm (`docs/UI.md` §8.2): it deletes the attachments too.
-                IconButton(onClick = { clearing = true }, enabled = !ui.busy && ui.items.isNotEmpty()) {
-                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.agent_clear_chat))
+                HintIconButton(onClick = { clearing = true }, hint = stringResource(R.string.agent_clear_chat), enabled = !ui.busy && ui.items.isNotEmpty()) {
+                    Icon(Icons.Filled.Delete, contentDescription = null)
                 }
                 if (clearing) {
                     ConfirmDelete(
@@ -163,8 +162,8 @@ fun AgentScreen(
                     )
                 }
             }
-            IconButton(onClick = { setup = !setup || !ui.config.ready }) {
-                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.agent_setup))
+            HintIconButton(onClick = { setup = !setup || !ui.config.ready }, hint = stringResource(R.string.agent_setup)) {
+                Icon(Icons.Filled.Settings, contentDescription = null)
             }
         }
         if (setup) {
@@ -256,8 +255,8 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
         ui.attached?.let { path ->
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))) { ChatPicture(path) }
-                IconButton(onClick = act.onDetach) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.agent_detach))
+                HintIconButton(onClick = act.onDetach, hint = stringResource(R.string.agent_detach)) {
+                    Icon(Icons.Filled.Close, contentDescription = null)
                 }
             }
         }
@@ -269,8 +268,8 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
                 .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = pick, enabled = !ui.busy) {
-                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.agent_attach), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            HintIconButton(onClick = pick, hint = stringResource(R.string.agent_attach), enabled = !ui.busy) {
+                Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             androidx.compose.material3.TextField(
                 value = text,
@@ -287,13 +286,14 @@ private fun AgentChat(ui: AgentUi, act: AgentActions, modifier: Modifier) {
                 modifier = Modifier.weight(1f),
             )
             val canSend = text.isNotBlank() || ui.attached != null
-            androidx.compose.material3.FilledIconButton(
+            HintFilledIconButton(
+                hint = stringResource(if (ui.busy) R.string.agent_stop else R.string.agent_send),
                 onClick = { if (ui.busy) act.onStop() else { act.onSend(text); text = "" } },
                 enabled = ui.busy || canSend,
                 modifier = Modifier.size(44.dp),
             ) {
-                if (ui.busy) Icon(StopIcon, contentDescription = stringResource(R.string.agent_stop), modifier = Modifier.size(18.dp))
-                else Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.agent_send), modifier = Modifier.size(20.dp))
+                if (ui.busy) Icon(StopIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                else Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -508,8 +508,8 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
             Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 for (name in ui.profiles) {
                     Pill(name, false) { act.onUseProfile(name) }
-                    IconButton(onClick = { forgetting = name }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.agent_profile_delete, name), modifier = Modifier.size(16.dp))
+                    HintIconButton(onClick = { forgetting = name }, hint = stringResource(R.string.agent_profile_delete, name), modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                 }
             }

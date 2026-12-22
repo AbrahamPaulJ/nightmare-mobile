@@ -39,7 +39,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -305,7 +304,7 @@ internal fun SearchBox(
         // ⭐ ✕ clears the search in one tap, only while there is text (the user, 2026-10-22). ⚠ Here, so the Models
         // browser and the LoRA browser both get it: they share this one box.
         trailingIcon = if (query.isEmpty()) null else {
-            { IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.search_clear)) } }
+            { HintIconButton(onClick = { onQuery("") }, hint = stringResource(R.string.search_clear)) { Icon(Icons.Filled.Close, contentDescription = null) } }
         },
         // ⚠ Only with [onSubmit]: the Models browser's keyboard stays as it was.
         keyboardOptions = if (onSubmit == null) androidx.compose.foundation.text.KeyboardOptions.Default
@@ -675,8 +674,8 @@ private fun ModelMenu(
     }
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.mb_more))
+        HintIconButton(onClick = { open = true }, hint = stringResource(R.string.mb_more), modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Filled.MoreVert, contentDescription = null)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (canRename) {
@@ -796,8 +795,8 @@ internal fun AddonCard(
                 if ((installed || partial) && progress == null) {
                     var open by remember { mutableStateOf(false) }
                     Box {
-                        IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.mb_more))
+                        HintIconButton(onClick = { open = true }, hint = stringResource(R.string.mb_more), modifier = Modifier.size(40.dp)) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = null)
                         }
                         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                             DropdownMenuItem(

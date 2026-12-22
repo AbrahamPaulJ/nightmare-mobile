@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,8 +75,8 @@ private fun CodeBlock(code: String) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            IconButton(onClick = { clipboard.setText(AnnotatedString(code)) }, modifier = Modifier.size(36.dp)) {
-                Icon(CopyIcon, contentDescription = stringResource(R.string.copy), modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            HintIconButton(onClick = { clipboard.setText(AnnotatedString(code)) }, hint = stringResource(R.string.copy), modifier = Modifier.size(36.dp)) {
+                Icon(CopyIcon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Text(
@@ -188,8 +187,8 @@ internal fun inlineOf(text: String, codeBg: Color, link: Color): AnnotatedString
 @Composable
 fun CopyAction(text: String, modifier: Modifier = Modifier) {
     val clipboard = LocalClipboardManager.current
-    IconButton(onClick = { clipboard.setText(AnnotatedString(text)) }, modifier = modifier.size(32.dp)) {
-        Icon(CopyIcon, contentDescription = stringResource(R.string.copy), modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    HintIconButton(onClick = { clipboard.setText(AnnotatedString(text)) }, hint = stringResource(R.string.copy), modifier = modifier.size(32.dp)) {
+        Icon(CopyIcon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

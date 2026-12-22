@@ -1,5 +1,7 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.ui.HintIconButton
+import com.abrah.nightmare.ui.HintFilterChip
 import com.abrah.nightmare.ui.StudioButton
 import com.abrah.nightmare.ui.StudioOutlinedButton
 import android.graphics.Bitmap
@@ -23,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -257,26 +258,26 @@ internal fun ObjectChooser(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
-                                FilterChip(tool == MaskTool.BRUSH, { tool = MaskTool.BRUSH }, label = {
-                                    Icon(com.abrah.nightmare.ui.BrushIcon, stringResource(R.string.cd_paint), Modifier.size(18.dp))
+                                HintFilterChip(tool == MaskTool.BRUSH, { tool = MaskTool.BRUSH }, hint = stringResource(R.string.cd_paint), label = {
+                                    Icon(com.abrah.nightmare.ui.BrushIcon, null, Modifier.size(18.dp))
                                 })
-                                FilterChip(tool == MaskTool.ERASE, { tool = MaskTool.ERASE }, label = {
-                                    Icon(com.abrah.nightmare.ui.EraserIcon, stringResource(R.string.cd_erase), Modifier.size(18.dp))
+                                HintFilterChip(tool == MaskTool.ERASE, { tool = MaskTool.ERASE }, hint = stringResource(R.string.cd_erase), label = {
+                                    Icon(com.abrah.nightmare.ui.EraserIcon, null, Modifier.size(18.dp))
                                 })
-                                if (canTap) FilterChip(tool == MaskTool.TAP, { tool = MaskTool.TAP }, label = {
-                                    Icon(com.abrah.nightmare.ui.TapObjectIcon, stringResource(R.string.cd_tap_object), Modifier.size(18.dp))
+                                if (canTap) HintFilterChip(tool == MaskTool.TAP, { tool = MaskTool.TAP }, hint = stringResource(R.string.cd_tap_object), label = {
+                                    Icon(com.abrah.nightmare.ui.TapObjectIcon, null, Modifier.size(18.dp))
                                 })
-                                IconButton(onClick = { history.undo(mask) { mask = it } }, enabled = history.canUndo) {
-                                    Icon(com.abrah.nightmare.ui.UndoIcon, stringResource(R.string.cd_undo_stroke), Modifier.size(18.dp))
+                                HintIconButton(onClick = { history.undo(mask) { mask = it } }, hint = stringResource(R.string.cd_undo_stroke), enabled = history.canUndo) {
+                                    Icon(com.abrah.nightmare.ui.UndoIcon, null, Modifier.size(18.dp))
                                 }
-                                IconButton(onClick = { history.redo(mask) { mask = it } }, enabled = history.canRedo) {
-                                    Icon(com.abrah.nightmare.ui.RedoIcon, stringResource(R.string.cd_redo_stroke), Modifier.size(18.dp))
+                                HintIconButton(onClick = { history.redo(mask) { mask = it } }, hint = stringResource(R.string.cd_redo_stroke), enabled = history.canRedo) {
+                                    Icon(com.abrah.nightmare.ui.RedoIcon, null, Modifier.size(18.dp))
                                 }
-                                IconButton(onClick = { mask = mask.plus(MaskOp.Invert) }) {
-                                    Icon(com.abrah.nightmare.ui.InvertMaskIcon, stringResource(R.string.cd_invert_mask), Modifier.size(18.dp))
+                                HintIconButton(onClick = { mask = mask.plus(MaskOp.Invert) }, hint = stringResource(R.string.cd_invert_mask)) {
+                                    Icon(com.abrah.nightmare.ui.InvertMaskIcon, null, Modifier.size(18.dp))
                                 }
-                                IconButton(onClick = { mask = mask.cleared() }, enabled = !mask.isEmpty) {
-                                    Icon(com.abrah.nightmare.ui.ClearLayersIcon, stringResource(R.string.cd_clear_mask), Modifier.size(18.dp))
+                                HintIconButton(onClick = { mask = mask.cleared() }, hint = stringResource(R.string.cd_clear_mask), enabled = !mask.isEmpty) {
+                                    Icon(com.abrah.nightmare.ui.ClearLayersIcon, null, Modifier.size(18.dp))
                                 }
                             }
                             if (tool == MaskTool.BRUSH || tool == MaskTool.ERASE) {

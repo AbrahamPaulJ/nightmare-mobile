@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -62,9 +61,9 @@ fun InfoBubble(name: String, text: String, modifier: Modifier = Modifier) {
     var open by remember(name) { mutableStateOf(false) }
     // ⚠ Laid out 24dp tall so a row keeps its text's height; the button itself stays a 48dp target.
     Box(modifier.size(width = 40.dp, height = 24.dp), contentAlignment = Alignment.Center) {
-        IconButton(onClick = { open = true }, modifier = Modifier.requiredSize(48.dp)) {
+        HintIconButton(onClick = { open = true }, hint = stringResource(R.string.cd_info_about, name), modifier = Modifier.requiredSize(48.dp)) {
             Icon(
-                Icons.Outlined.Info, contentDescription = stringResource(R.string.cd_info_about, name),
+                Icons.Outlined.Info, contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp),
             )
         }
@@ -76,15 +75,11 @@ fun InfoBubble(name: String, text: String, modifier: Modifier = Modifier) {
                 properties = PopupProperties(focusable = true),
             ) {
                 val screen = LocalConfiguration.current
-                Surface(
-                    modifier = Modifier
+                BubbleSurface(
+                    Modifier
                         .widthIn(max = minOf(300.dp, screen.screenWidthDp.dp - Space.m * 2))
                         .heightIn(max = screen.screenHeightDp.dp * 0.5f)
                         .semantics { paneTitle = name },
-                    shape = RoundedCornerShape(Radius.control),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    shadowElevation = 6.dp,
                 ) {
                     Text(
                         text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
@@ -96,14 +91,25 @@ fun InfoBubble(name: String, text: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** ⭐ The bubble's look, for an (i)'s text and an icon's hint ([IconHintBubble]). */
+@Composable
+internal fun BubbleSurface(modifier: Modifier = Modifier, content: @Composable () -> Unit) = Surface(
+    modifier = modifier,
+    shape = RoundedCornerShape(Radius.control),
+    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    shadowElevation = 6.dp,
+    content = content,
+)
+
 /** ⭐ Under the (i), or over it when there is no room under; always whole on the screen. */
-internal class BesideAnchor(private val margin: Int) : PopupPositionProvider {
+internal class BesideAnchor(private val margin: Int, private val overFirst: Boolean = false) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val x = (anchorBounds.center.x - popupContentSize.width / 2)
             .coerceIn(margin, (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin))
         val under = anchorBounds.bottom + margin / 2
         val over = anchorBounds.top - margin / 2 - popupContentSize.height
-        val y = if (under + popupContentSize.height + margin <= windowSize.height || over < margin) under else over
+        val y = if (overFirst && over >= margin) over else if (under + popupContentSize.height + margin <= windowSize.height || over < margin) under else over
         return IntOffset(x, y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)))
     }
 }

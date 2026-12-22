@@ -1,5 +1,10 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.ui.HintIconButton
+import com.abrah.nightmare.ui.HintFilterChip
+import com.abrah.nightmare.ui.IconHintBubble
+import com.abrah.nightmare.ui.iconHint
+import com.abrah.nightmare.ui.rememberIconHint
 import com.abrah.nightmare.ui.StudioButton
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
@@ -40,7 +45,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -409,17 +413,19 @@ internal fun DrawWindow(
                 )
                 // ⭐ Any colour, beside the colour in use so it is never scrolled off: Local Dream's
                 // picker (saturation × brightness square, hue bar).
+                val more = rememberIconHint(stringResource(R.string.draw_more_colors))
                 Box(
-                    Modifier.size(32.dp).clip(CircleShape)
+                    Modifier.size(32.dp).iconHint(more).clip(CircleShape)
                         .background(androidx.compose.ui.graphics.Brush.sweepGradient(HUES))
                         .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
                         .clickable { choosing = true },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.Filled.Add, contentDescription = stringResource(R.string.draw_more_colors),
+                        Icons.Filled.Add, contentDescription = null,
                         tint = Color.White, modifier = Modifier.size(18.dp),
                     )
+                    IconHintBubble(more)
                 }
                 for (c in SWATCHES) {
                     Box(
@@ -443,10 +449,11 @@ private const val SAVE_DELAY_MS = 600L
 /** ⭐ A tool as the mask window draws one: an icon chip, selected or not ([MaskToolbar]'s brush and eraser). */
 @Composable
 private fun DrawTool(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    androidx.compose.material3.FilterChip(
+    HintFilterChip(
         selected = selected,
         onClick = onClick,
-        label = { Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp)) },
+        hint = label,
+        label = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
         shape = RoundedCornerShape(10.dp),
     )
 }
@@ -460,8 +467,8 @@ private fun androidx.compose.foundation.layout.FlowRowScope.DrawAction(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.align(Alignment.CenterVertically).size(34.dp)) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(18.dp))
+    HintIconButton(onClick = onClick, hint = label, enabled = enabled, modifier = Modifier.align(Alignment.CenterVertically).size(34.dp)) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
     }
 }
 

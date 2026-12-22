@@ -1170,6 +1170,10 @@
     <string name="shell_menu">菜单</string>
     <string name="views_info_cd">三种视图说明</string>
     <string name="current_model">当前模型</string>
+    <string name="cd_zoom_lock">锁定缩放</string>
+    <string name="cd_zoom_unlock">解锁缩放</string>
+    <string name="cd_pan_lock">锁定画布移动</string>
+    <string name="cd_pan_unlock">解锁画布移动</string>
     <string name="views_next_cd">下一个视图</string>
     <string name="views_choose_cd">选择视图</string>
     <string name="views_info_title">同一工作流的三种视图</string>
@@ -1469,7 +1473,7 @@
     <string name="accent_teal">青色</string>
     <string name="accent_orange">橙色</string>
     <string name="accent_pink">粉色</string>
-    <string name="compare_handle_cd">与输入图片对比：向左拖动即可显示</string>
+    <string name="compare_handle_cd">对比：向左拖动查看之前的图片</string>
     <string name="compare_handle_state">已显示 %1$d%% 的输入图片</string>
     <string name="sampling_fold">采样器、种子和 CFG</string>
     <string name="sampling_seed_value">种子 %1$s</string>

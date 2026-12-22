@@ -1202,6 +1202,10 @@
     <string name="shell_menu">Menu</string>
     <string name="views_info_cd">What the three views are</string>
     <string name="current_model">Current model</string>
+    <string name="cd_zoom_lock">Lock the zoom</string>
+    <string name="cd_zoom_unlock">Unlock the zoom</string>
+    <string name="cd_pan_lock">Lock moving the canvas</string>
+    <string name="cd_pan_unlock">Unlock moving the canvas</string>
     <string name="views_next_cd">Next view</string>
     <string name="views_choose_cd">Choose a view</string>
     <string name="views_info_title">Three views of one flow</string>
@@ -1501,7 +1505,7 @@
     <string name="accent_teal">Teal</string>
     <string name="accent_orange">Orange</string>
     <string name="accent_pink">Pink</string>
-    <string name="compare_handle_cd">Compare with the input picture: drag left to show it</string>
+    <string name="compare_handle_cd">Compare: drag left to see the picture before</string>
     <string name="compare_handle_state">%1$d%% of the input shown</string>
     <string name="sampling_fold">Scheduler, seed and CFG</string>
     <string name="sampling_seed_value">seed %1$s</string>

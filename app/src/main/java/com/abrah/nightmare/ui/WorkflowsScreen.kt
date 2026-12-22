@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -185,31 +184,31 @@ fun WorkflowsScreen(
                                     // ⭐ Rename. A saved graph accumulates meaning as it
                                     // is worked on, and the name chosen in the first
                                     // thirty seconds is rarely the one that fits.
-                                    IconButton(onClick = { renaming = w.name }) {
+                                    HintIconButton(onClick = { renaming = w.name }, hint = stringResource(R.string.flows_cd_rename, w.name)) {
                                         Icon(
                                             Icons.Filled.Create,
-                                            contentDescription = stringResource(R.string.flows_cd_rename, w.name),
+                                            contentDescription = null,
                                         )
                                     }
                                     // ⭐ Share the flow as the same JSON the Import
                                     // button accepts — so what you send is what someone
                                     // else can open, with no second format.
-                                    IconButton(onClick = { onShareSaved(w.name) }) {
+                                    HintIconButton(onClick = { onShareSaved(w.name) }, hint = stringResource(R.string.flows_cd_share, w.name)) {
                                         // ⚠ The share ARROW. The node-graph glyph means
                                         // OPEN a flow (Results, the user's swap
                                         // 2026-09-11) — here it meant Share, one tab away.
                                         Icon(
                                             com.abrah.nightmare.ui.ShareIcon,
-                                            contentDescription = stringResource(R.string.flows_cd_share, w.name),
+                                            contentDescription = null,
                                         )
                                     }
                                     // ⚠⚠ Behind a confirm now. This deleted a workflow on
                                     // a single mis-tap, next to "open", with no undo and
                                     // no trace on disk.
-                                    IconButton(onClick = { deleting = w.name }) {
+                                    HintIconButton(onClick = { deleting = w.name }, hint = stringResource(R.string.flows_cd_delete, w.name)) {
                                         Icon(
                                             Icons.Filled.Delete,
-                                            contentDescription = stringResource(R.string.flows_cd_delete, w.name),
+                                            contentDescription = null,
                                             tint = MaterialTheme.colorScheme.error,
                                         )
                                     }

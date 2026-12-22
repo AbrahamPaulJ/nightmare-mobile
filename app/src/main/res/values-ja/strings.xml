@@ -1184,6 +1184,10 @@
 <string name="shell_menu">メニュー</string>
 <string name="views_info_cd">3 つのビューの説明</string>
 <string name="current_model">現在のモデル</string>
+<string name="cd_zoom_lock">拡大率を固定</string>
+<string name="cd_zoom_unlock">拡大率の固定を解除</string>
+<string name="cd_pan_lock">キャンバスの移動を固定</string>
+<string name="cd_pan_unlock">キャンバスの移動の固定を解除</string>
 <string name="views_next_cd">次のビュー</string>
 <string name="views_choose_cd">ビューを選択</string>
 <string name="views_info_title">1 つのフローの 3 つのビュー</string>
@@ -1483,7 +1487,7 @@
 <string name="accent_teal">ティール</string>
 <string name="accent_orange">オレンジ</string>
 <string name="accent_pink">ピンク</string>
-<string name="compare_handle_cd">入力画像と比較：左へドラッグすると入力画像が表示されます</string>
+<string name="compare_handle_cd">比較：左へドラッグすると前の画像が見えます</string>
 <string name="compare_handle_state">入力画像を %1$d%% 表示中</string>
 <string name="sampling_fold">スケジューラ、シード、CFG</string>
 <string name="sampling_seed_value">シード %1$s</string>

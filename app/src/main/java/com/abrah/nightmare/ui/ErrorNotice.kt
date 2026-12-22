@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -96,20 +95,20 @@ fun ErrorNotice(
         if (report != null) {
             // ⚠ Built on the TAP, not per recomposition: it walks the model's
             // directory and copies 400 log lines.
-            IconButton(onClick = { shown = report(text) }, modifier = Modifier.size(36.dp)) {
+            HintIconButton(onClick = { shown = report(text) }, hint = stringResource(R.string.err_details), modifier = Modifier.size(36.dp)) {
                 Icon(
                     ShareIcon,
-                    contentDescription = stringResource(R.string.err_details),
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.size(18.dp),
                 )
             }
         }
         if (onClose != null) {
-            IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+            HintIconButton(onClick = onClose, hint = stringResource(R.string.cd_close), modifier = Modifier.size(36.dp)) {
                 Icon(
                     androidx.compose.material.icons.Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.cd_close),
+                    contentDescription = null,
                     tint = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.size(18.dp),
                 )

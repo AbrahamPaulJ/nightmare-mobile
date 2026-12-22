@@ -1,5 +1,9 @@
 package com.abrah.nightmare.canvas
 
+import com.abrah.nightmare.ui.HintIconButton
+import com.abrah.nightmare.ui.IconHintBubble
+import com.abrah.nightmare.ui.iconHint
+import com.abrah.nightmare.ui.rememberIconHint
 import com.abrah.nightmare.ui.studio
 import com.abrah.nightmare.ui.StudioTextButton
 import com.abrah.nightmare.ui.StudioButton
@@ -50,7 +54,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -372,10 +375,12 @@ internal fun InpaintEditors(
                         .clickable { tile.onTap?.invoke() ?: run { open = tabs.indexOf(tile) } }
                 val thumb = tile.thumb
                 if (thumb == null && tile.empty) {
-                    Box(thumbModifier, contentAlignment = Alignment.Center) {
+                    val choose = rememberIconHint(stringResource(R.string.inspector_cd_choose_tile, tile.label))
+                    Box(Modifier.iconHint(choose).then(thumbModifier), contentAlignment = Alignment.Center) {
+                        IconHintBubble(choose)
                         Icon(
                             Icons.Filled.Add,
-                            contentDescription = stringResource(R.string.inspector_cd_choose_tile, tile.label),
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(36.dp),
                         )
@@ -603,11 +608,10 @@ internal fun BorderBatchToggle(armed: String?, onClick: () -> Unit) {
 
 @Composable
 internal fun BatchToggle(armed: String?, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+    HintIconButton(onClick = onClick, hint = if (armed == null) stringResource(R.string.inspector_sweep_this) else stringResource(R.string.inspector_sweeping, armed), modifier = Modifier.size(32.dp)) {
         Icon(
             com.abrah.nightmare.ui.BatchIcon,
-            contentDescription = if (armed == null) stringResource(R.string.inspector_sweep_this)
-            else stringResource(R.string.inspector_sweeping, armed),
+            contentDescription = null,
             tint = if (armed != null) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),
@@ -634,8 +638,8 @@ internal fun PromptToolbar(
 ) {
     @Composable
     fun B(icon: androidx.compose.ui.graphics.vector.ImageVector, what: Int, enabled: Boolean = true, onClick: () -> Unit) =
-        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(32.dp)) {
-            Icon(icon, contentDescription = stringResource(what), modifier = Modifier.size(20.dp))
+        HintIconButton(onClick = onClick, hint = stringResource(what), enabled = enabled, modifier = Modifier.size(32.dp)) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         }
     Row(verticalAlignment = Alignment.CenterVertically) {
         B(androidx.compose.material.icons.Icons.Filled.KeyboardArrowUp, R.string.tag_heavier, onClick = onHeavier)
@@ -739,10 +743,10 @@ internal fun DescribeToggle(
         shape = CircleShape,
         modifier = Modifier.padding(end = 8.dp).offset(y = (-8).dp),
     ) {
-        IconButton(onClick = { open = true }, modifier = Modifier.size(32.dp)) {
+        HintIconButton(onClick = { open = true }, hint = stringResource(R.string.describe_action), modifier = Modifier.size(32.dp)) {
             Icon(
                 com.abrah.nightmare.ui.DescribeIcon,
-                contentDescription = stringResource(R.string.describe_action),
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
@@ -911,10 +915,10 @@ internal fun TranslateToggle(undo: Boolean, onClick: () -> Unit, modifier: Modif
         shape = CircleShape,
         modifier = modifier.padding(end = 8.dp).offset(y = (-8).dp),
     ) {
-        IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+        HintIconButton(onClick = onClick, hint = stringResource(if (undo) R.string.translate_undo else R.string.translate_action), modifier = Modifier.size(32.dp)) {
             Icon(
                 if (undo) com.abrah.nightmare.ui.UndoIcon else com.abrah.nightmare.ui.TranslateIcon,
-                contentDescription = stringResource(if (undo) R.string.translate_undo else R.string.translate_action),
+                contentDescription = null,
                 tint = if (undo) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
@@ -956,15 +960,16 @@ internal fun EnhanceToggle(prompt: String, onEnhance: (seed: Int, done: (String?
         shape = CircleShape,
         modifier = Modifier.padding(end = 8.dp).offset(y = (-8).dp),
     ) {
-        IconButton(
+        HintIconButton(
             onClick = {
                 if (undoing != null) { onWrite(undoing.first); undo = null } else start()
             },
+            hint = stringResource(if (undoing != null) R.string.enhance_undo else R.string.enhance_action),
             modifier = Modifier.size(32.dp),
         ) {
             Icon(
                 if (undoing != null) com.abrah.nightmare.ui.UndoIcon else com.abrah.nightmare.ui.SparkleIcon,
-                contentDescription = stringResource(if (undoing != null) R.string.enhance_undo else R.string.enhance_action),
+                contentDescription = null,
                 tint = if (undoing != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )

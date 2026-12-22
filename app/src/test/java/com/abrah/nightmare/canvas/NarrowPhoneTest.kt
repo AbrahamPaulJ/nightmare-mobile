@@ -80,7 +80,7 @@ class NarrowPhoneTest {
         // ⭐ The user, 2026-12-19: + Node, the zoom and the locks have a row of their own above Run, which is centred on
         // the bar as in the Default view.
         assertTrue("+ Node beside Run, not above it", add.bottom <= run.top)
-        val lock = rule.onNodeWithContentDescription("lock zoom").getBoundsInRoot()
+        val lock = rule.onNodeWithContentDescription("Lock the zoom").getBoundsInRoot()
         assertTrue("the locks beside Run, not above it", lock.bottom <= run.top)
         val screen = rule.onRoot().getBoundsInRoot()
         assertEquals("Run off centre", ((screen.left + screen.right) / 2).value, ((run.left + run.right) / 2).value, 1f)
