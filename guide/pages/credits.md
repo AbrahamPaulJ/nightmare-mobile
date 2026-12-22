@@ -19,7 +19,7 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 | Qualcomm AI Runtime (QNN) | Qualcomm | Qualcomm's terms | the NPU; not in this repository (headers fetched at build time, the runtime downloaded by the app) |
 | [MNN](https://github.com/alibaba/MNN) | Alibaba | Apache 2.0 | CPU and GPU model paths |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Microsoft | MIT | the picture helpers below |
-| [QuickJS](https://bellard.org/quickjs/) | Fabrice Bellard, Charlie Gordon | MIT | plugin nodes |
+| [QuickJS-ng](https://github.com/quickjs-ng/quickjs) | the quickjs-ng authors, from [QuickJS](https://bellard.org/quickjs/) by Fabrice Bellard and Charlie Gordon | MIT | plugin nodes |
 | [Foxlet](https://github.com/yinvoke/foxlet-translate) (Bergamot, Marian) | yinvoke; Mozilla; Marian authors | MIT; MPL-2.0; MIT | prompt translation |
 | AndroidX, Jetpack Compose, kotlinx.coroutines | Google, JetBrains | Apache 2.0 | the app's interface and background work |
 | [Inter](https://github.com/rsms/inter) | Rasmus Andersson | SIL OFL 1.1 | the typeface |

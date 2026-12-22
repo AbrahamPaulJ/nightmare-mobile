@@ -23,7 +23,7 @@ which phones can run it; inside a family, models differ in style.
 | **Anima DiT** | Turbo 1.1, Turbo 1.2b | 3.2 GB (5.1 GB download, converted on the phone) | 512–2048 | Anime; about half a minute at 1024 on an 8 Elite | 8 Gen 1+ (on the 8 Gen 1 / 8+ Gen 1 it runs on the NPU through HexAnima's kernels: about a minute at 512x768, 8 steps, on a tester's 8 Gen 1) |
 | **Anima DiT** | 2.9B (preview) | 4.2 GB (6.9 GB download, converted on the phone) | 512–2048 | Anime, a larger model with a built-in turbo LoRA: 8 steps at CFG 1, about 95 s at 1024 on an 8 Elite | 8 Gen 1+ |
 | **Krea 2** | Turbo | 9.5 GB | 512–2048 | Text to image only. On a 12 GB phone it renders in parts: about 3.5 to 4 min at 1024 | 12 GB RAM, and 8 Gen 3+ |
-| **MOSS-Image** | SFT, Base and Turbo, 8 steps | about 10 GB (Base 4.4 GB, Turbo 3.3 GB more beside SFT) | 512–2048 | Text to image only. Careful and detailed, with an 8-step speed-up applied every time: about 35 s at 512 and 2 min at 1024 on an 8 Elite. Fewer than 8 steps leaves blocks in dark areas (the run warns): for 4, use the 4-step model | 8 Gen 3+, and the 8s Gen 3 and 8s Gen 4 (slower there); SFT also on the 8 Gen 1 / 8+ Gen 1 through HexAnima's kernels (12 GB more storage, being tested) |
+| **MOSS-Image** | SFT, Base and Turbo, 8 steps | about 10 GB (Base 4.4 GB, Turbo 3.3 GB more beside SFT) | 512–2048 | Text to image only. Careful and detailed, with an 8-step speed-up applied every time: about a minute at 1024 on an 8 Elite. Fewer than 8 steps leaves blocks in dark areas (the run warns): for 4, use the 4-step model | 8 Gen 3+, and the 8s Gen 3 and 8s Gen 4 (slower there); SFT also on the 8 Gen 1 / 8+ Gen 1 through HexAnima's kernels (12 GB more storage, being tested) |
 | **MOSS-Image** | SFT, 4 steps | about 10 GB (1.2 GB more beside SFT at 8 steps) | 512–2048 | Text to image only. The same model with a 4-step speed-up: about 30 s at 1024 on an 8 Elite | 8 Gen 3+, and the 8s Gen 3 and 8s Gen 4 (slower there) |
 | **Ideogram 4** | 8 steps | about 11.6 GB | 512–2048, starts at 768 | Text to image only. The best at readable text in a picture (signs, posters, labels), with an 8-step speed-up applied every time; about 5.5 min at 768. Non-commercial use only | 12 GB RAM, and 8 Elite+ |
 | **FLUX.3** | Image Klein, 16 steps | about 6.2 GB (3.9 GB with Krea 2 installed: it shares Krea 2's text encoder) | 512–2048 | Text to image and Image edit. Black Forest Labs' newest model: sharp detail, good prompt following, readable text; about 45 s at 512 and 2 min at 1024. FLUX Kommunity License, non-commercial use only | 8 Gen 3+ |
@@ -45,7 +45,7 @@ engine's NPU code.
 Besides picture models, **Models** also holds:
 
 - **Upscalers**: small models that enlarge a picture. [Upscale](../flows/upscale.md)
-- **Video**: the text- and image-to-video models, one 8.6 GB download, Wan 2.2 (6.25 GB), slower and better, and MiniMax H3 (17.5 GB), clips with sound, and MiniMax H3 Reference (14.4 GB more), a clip that keeps a picture's subject. [Video](../flows/video.md)
+- **Video**: Wan 2.2 Turbo (6.25 GB), text and image to video; Neodragon (8.6 GB), the fastest; Wan 2.2 14B (about 21 GB), the best motion and detail, slow; Wan 2.2 Fun Control (7.4 GB, 3.7 GB beside Wan 2.2 Turbo), for Motion transfer; NSFW Wan 1.3B, listed with **Show mature content** on; MiniMax H3 (17.5 GB), clips with sound, and MiniMax H3 Reference (14.4 GB more), a clip that keeps a picture's subject. [Video](../flows/video.md)
 
 <figure markdown>
   ![The Models tab, SD 1.5 family](../img/models-installed.png){ .screen }

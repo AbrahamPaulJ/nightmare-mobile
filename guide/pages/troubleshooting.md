@@ -110,7 +110,8 @@ little beyond it.
 
 ## Video flows say the models are missing
 
-Install them under **Models → Video** (8.6 GB). They are separate from picture models.
+Install one under **Models → Video**. They are separate from picture models: Wan 2.2 Turbo is 6.25 GB, Neodragon 8.6 GB,
+MiniMax H3 17.5 GB and Wan 2.2 14B about 21 GB.
 
 ## Reporting a problem
 
