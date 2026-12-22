@@ -63,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: ["i256 256 256 5 all i2v", "i0 832 480 9 0 i2v", "i1 832 480 9 1 i2v", "i30 832 480 9 all i2v", "t30 832 480 9 all t2v"]
+        case: ["i256 256 256 5 all i2v", "i0 832 480 9 0 i2v", "i1 832 480 9 1 i2v", "i30 832 480 9 all i2v", "t30 832 480 9 all t2v", "t256 256 256 5 all t2v"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -82,7 +82,7 @@ jobs:
       - name: The checks
         run: |
           set -euo pipefail
-          T="$RUNNER_TEMP"; export NM_WAN_EXTERN="$T/wanrun" NM_WAN_PACK="$T/pack" NM_WAN_CHECK=1
+          T="$RUNNER_TEMP"; export NM_WAN_EXTERN="$T/wanrun" NM_WAN_PACK="$T/pack" NM_WAN_CHECK=1 NM_MOSS_TIMEOUT=1200   # the stand-in NPU needs about 12 s a block
           one() {   # TAG W H FRAMES BLOCKS i2v|t2v
             export NM_WAN_WORK="$T/w-$1"; mkdir -p "$NM_WAN_WORK"; local I="" S=""; if [ "$6" = i2v ]; then I="-i $GITHUB_WORKSPACE/media/demo-race.jpg"; S="first=0"; fi
             unset NM_WAN_BLOCKS; local B="" Q="q8 act8"; if [ "$5" != all ]; then export NM_WAN_BLOCKS=$5; B="blocks=$5"; fi; [ "$5" != 0 ] || Q=""
