@@ -133,7 +133,28 @@ if (Test-Path $staleEngine) {
     Remove-Item $staleEngine -Force
     Write-Output "removed stale libdit_engine.so from jniLibs (it is a download now)"
 }
-if (Test-Path $ditSo) {
+# The skels must be the ones DitEngine.SKELS pins, whatever folder $dit names: another engine's abort every DiT model.
+# Checked BEFORE the copy, so a wrong folder never replaces the right files.
+$pins = @{}
+Select-String -Path (Join-Path $root "app\src\main\java\com\abrah\nightmare\DitEngine.kt") -Pattern '^\s*"(libggml-htp-v\d+\.so)" to "([0-9a-f]{64})"' |
+    ForEach-Object { $pins[$_.Matches[0].Groups[1].Value] = $_.Matches[0].Groups[2].Value }
+if ($pins.Count -eq 0) { throw "no skel checksums read from DitEngine.SKELS" }
+function Test-Skels([string]$dir) {
+    foreach ($n in $pins.Keys) {
+        $f = Join-Path $dir $n
+        if (-not (Test-Path $f) -or (Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -ne $pins[$n]) { return $false }
+    }
+    return $true
+}
+if (-not (Test-Skels (Join-Path $dit "assets\ditlibs"))) {
+    if (Test-Skels $ditAssets) {
+        Write-Output "dit skels: the staged ones are the pinned ones and stay ($dit holds another engine's)"
+        $ditSo = ""
+    } elseif ((Test-Path $ditSo) -or (Test-Path $ditAssets)) {
+        throw "$dit does not hold the skels DitEngine.SKELS pins. Set NM_DIT_ENGINE to the folder that does, or run: bash tools/fetch_prebuilt_assets.sh"
+    }
+}
+if ($ditSo -and (Test-Path $ditSo)) {
     New-Item -ItemType Directory -Force $ditAssets | Out-Null
     Copy-Item (Join-Path $dit "assets\ditlibs\*.so") $ditAssets -Force
     # ⚠⚠⚠ STAMP THEM, or Gradle ships the PREVIOUS skels. They come out of
@@ -157,7 +178,7 @@ if (Test-Path $ditSo) {
     Write-Output ("  BYTES      {0,12:N0}" -f (Get-Item $zip).Length)
     Write-Output ("  SHA256     {0}" -f $h)
     Write-Output "  ^ these three must match the constants in DitEngine.kt"
-} else {
+} elseif ($ditSo) {
     Write-Output "dit engine NOT staged (none at $dit) - DiT models cannot be installed"
 }
 
