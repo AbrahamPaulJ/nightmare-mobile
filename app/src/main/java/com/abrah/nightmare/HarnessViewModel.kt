@@ -2159,6 +2159,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     },
                     onProgress = { p -> viewModelScope.launch { tickProgress(p) } },
                     isCancelled = { cancelInstall },
+                    fileName = displayNameOf(uri),
                 )
                 val missing = spec.missing(ctx)
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
