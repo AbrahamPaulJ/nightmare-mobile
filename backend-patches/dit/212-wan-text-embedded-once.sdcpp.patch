@@ -1,0 +1,14 @@
+diff --git a/src/model/diffusion/wan.hpp b/src/model/diffusion/wan.hpp
+--- a/src/model/diffusion/wan.hpp
++++ b/src/model/diffusion/wan.hpp
+@@ -992,7 +992,9 @@
+             sd::ggml_graph_cut::mark_graph_cut(x, "wan.prelude", "x");
+             // sd::ggml_graph_cut::mark_graph_cut(e, "wan.prelude", "e");
+             // sd::ggml_graph_cut::mark_graph_cut(e0, "wan.prelude", "e0");
+-            // sd::ggml_graph_cut::mark_graph_cut(context, "wan.prelude", "context");
++            // nightmare (dit/212): without it every streamed block embeds the text again: 120 times a clip instead of 4, and an
++            // INT8-only NPU runs those two fp16 products on its vector unit (19 of 41 s; 154 of 178 s with 4 MB of VTCM)
++            sd::ggml_graph_cut::mark_graph_cut(context, "wan.prelude", "context");
+             if (c != nullptr) {
+                 sd::ggml_graph_cut::mark_graph_cut(c, "wan.prelude", "c");
+             }
