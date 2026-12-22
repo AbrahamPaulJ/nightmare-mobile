@@ -66,6 +66,8 @@
 
     <string name="download">下载</string>
     <string name="download_queued">已排队</string>
+    <string name="download_starts_after">%2$s 下载完成后开始下载 %1$s</string>
+    <string name="download_wait_for">%1$s 正在下载。完成后再下载此项</string>
     <string name="download_mb">下载 %1$d MB</string>
     <string name="delete">删除</string>
     <string name="use">使用</string>

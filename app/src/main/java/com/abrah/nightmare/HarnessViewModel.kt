@@ -3373,6 +3373,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ Accept the popup: point the flow at a substitute if needed, and fetch. */
     fun downloadMissingModel() {
+        // ⭐ Audit V1-5: during ANOTHER download the button did nothing for a tool (the installers return at once) and
+        // toggled a checkpoint in and out of the queue with no sign. ⇒ A tool says what to wait for; a checkpoint is
+        // only ever ADDED to the queue, and says what it starts after.
+        val other = installing?.takeIf { it != missingModel?.installId }
+        if (other != null && missingModel != null && missingModel !is MissingModel.Checkpoint) {
+            toast(text(R.string.download_wait_for, downloadLabel(other)))
+            return
+        }
         when (val m = missingModel ?: return) {
             is MissingModel.Checkpoint -> {
                 if (m.substitute) {
@@ -3383,7 +3391,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                             .fold(s) { acc, n -> acc.setParam(n.id, "model", m.offer.id) }
                     }
                 }
-                installModel(m.offer)
+                if (other == null || m.offer.id !in downloadQueue) installModel(m.offer)
+                if (other != null && m.offer.id in downloadQueue) {
+                    toast(text(R.string.download_starts_after, m.offer.label, downloadLabel(other)))
+                }
             }
             MissingModel.Segment -> installSegmenter()
             MissingModel.Parse -> installParser()

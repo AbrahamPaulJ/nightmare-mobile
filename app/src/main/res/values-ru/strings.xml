@@ -66,6 +66,8 @@
 
     <string name="download">Скачать</string>
     <string name="download_queued">В очереди</string>
+    <string name="download_starts_after">%1$s начнёт загружаться, когда загрузится %2$s</string>
+    <string name="download_wait_for">%1$s загружается. Загрузите это, когда загрузка закончится</string>
     <string name="download_mb">Скачать %1$d МБ</string>
     <string name="delete">Удалить</string>
     <string name="use">Выбрать</string>

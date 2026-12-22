@@ -79,6 +79,8 @@
 <!-- Models and upscalers. -->
 <string name="download">ダウンロード</string>
 <string name="download_queued">キュー待ち</string>
+<string name="download_starts_after">%2$s のダウンロードが終わると %1$s が始まります</string>
+<string name="download_wait_for">%1$s をダウンロード中です。終わってからこれをダウンロードしてください</string>
 <string name="download_mb">%1$d MB をダウンロード</string>
 <string name="delete">削除</string>
 <string name="use">使う</string>
