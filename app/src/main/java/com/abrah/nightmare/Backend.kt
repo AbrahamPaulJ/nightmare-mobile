@@ -795,7 +795,7 @@ object Ops {
             }
         }
 
-        if (r.code != 200) return Result.Err(r.code, r.body)
+        if (streamFailed(r.code, complete != null)) return Result.Err(r.code, r.body)
         streamError?.let { return Result.Err(200, it) }
         val j = complete
             ?: return Result.Err(200, "stream ended after $nProgress progress frames " +
@@ -986,7 +986,7 @@ object Ops {
         }
         // ⭐ TG-046: what the picture forming cost on the wire (a run log reader sees whether this family sends any).
         if (previewFrames > 0) android.util.Log.i("Backend", "generate: $previewFrames preview frames, ${previewBytes / 1024} KB")
-        if (r.code != 200) return Result.Err(r.code, r.body)
+        if (streamFailed(r.code, complete != null)) return Result.Err(r.code, r.body)
         streamError?.let { return Result.Err(200, it) }
         val j = complete ?: return Result.Err(200, "stream ended with no complete event")
         val png = try {
@@ -1127,7 +1127,7 @@ object Ops {
                     ?: "unrecognised frame \"${ev.name}\": ${ev.data.take(120)}"
             }
         }
-        if (r.code != 200) return Result.Err(r.code, r.body)
+        if (streamFailed(r.code, complete != null)) return Result.Err(r.code, r.body)
         streamError?.let { return Result.Err(200, it) }
         val j = complete ?: return Result.Err(200, "stream ended with no complete event")
         return Result.Ok(
@@ -1138,6 +1138,13 @@ object Ops {
             )
         )
     }
+
+    /**
+     * ⚠ Audit A01-1: a stream whose reader failed is a failed call, unless its `complete` event had already arrived.
+     * A backend that dies after the result and before the end of its stream now reads as code -1
+     * ([UnixHttpConnection.ended]); the finished picture or clip is still the answer, as it was.
+     */
+    internal fun streamFailed(code: Int, complete: Boolean): Boolean = code != 200 && !complete
 
     /** ⭐ Backend 051: hold a running `/video` between its steps (the battery-heat pause, [BatteryHeat]). */
     suspend fun pauseVideo(paused: Boolean): Boolean =
