@@ -12014,7 +12014,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return "something is already running. Try again when it finishes"
         }
         // ⭐ The API may be rendering on the same backend ([RunLock]).
-        if (!RunLock.tryAcquire("canvas", reentrant = true)) {
+        if (!RunLock.tryAcquire(BackendIdle.CANVAS, reentrant = true)) {
             say("$label ignored. The API is rendering", bad = true)
             runError = text(R.string.api_busy_rendering)
             return runError
@@ -12083,7 +12083,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // breadcrumb left behind turns the next routine reclaim into a
                 // false crash report — the one thing this was asked not to do.
                 CrashReport.clear(getApplication())
-                RunLock.release("canvas")
+                RunLock.release(BackendIdle.CANVAS)
                 settleRunLog()
                 stuckAtCancel = false
                 busy = false
