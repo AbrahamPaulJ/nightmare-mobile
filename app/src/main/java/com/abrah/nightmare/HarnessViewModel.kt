@@ -1497,7 +1497,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * among the checkpoints ([modelRows]). Built by the same [refreshModels] read.
      */
     var wanRows by mutableStateOf<List<com.abrah.nightmare.ui.ModelRow>>(emptyList())
-        private set
+        internal set
 
     var modelError by mutableStateOf<String?>(null)
         private set
@@ -3046,7 +3046,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ The download popup's model. ⚠ Every assignment forgets [missingForKnob]: only [offerSwitchedOn] sets it. */
     var missingModel: MissingModel?
         get() = missingModelState
-        private set(value) {
+        internal set(value) {
             missingModelState = value
             missingForKnob = null
         }
@@ -3170,7 +3170,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     val missingInstalled: Boolean
         get() = when (val m = missingModel) {
             null -> false
-            is MissingModel.Checkpoint -> modelRows.any { it.spec.id == m.offer.id && it.installed }
+            // ⭐ Audit V1-3: a video model's row is in [wanRows], and a hidden model has no row at all: the popup went
+            // back to Download (0 MB) when either had landed. No row: the disk answers.
+            is MissingModel.Checkpoint -> (modelRows + wanRows).firstOrNull { it.spec.id == m.offer.id }?.installed
+                ?: m.offer.installed(getApplication())
             MissingModel.Segment -> segmenterRow?.installed == true
             MissingModel.Parse -> parserRow?.installed == true
             is MissingModel.Upscale -> upscalerRows.any { it.spec.id == m.spec.id && it.installed }
