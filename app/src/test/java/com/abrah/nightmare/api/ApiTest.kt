@@ -263,6 +263,18 @@ class ApiTest {
         assertEquals(null, shapeOf(0.0, 1.0, 100))
     }
 
+    /** ⭐ Audit A07-5: an A1111 client's own 32-bit seed is taken whole and is the seed the sampler sends. */
+    @Test
+    fun aLargeSeedFromAClientIsTheSeedThatRuns() {
+        for (seed in listOf(2147483648L, 4294967295L)) {
+            val g = apply("""{"flow":"x","seed":$seed}""")
+            val written = g.byId.getValue("generate").params["seed"]
+            assertEquals(seed.toString(), written)
+            assertEquals(seed, com.abrah.nightmare.seedOf(written).toLong() and 0xFFFFFFFFL)
+        }
+        assertTrue(refused("""{"flow":"x","seed":"lucky"}""").contains("number"))
+    }
+
     /** ⭐ Audit A07-1: the token runs flows, it does not read the phone's pictures through a `uri`. */
     @Test
     fun aRequestCannotPointANodeAtAFileOnThePhone() {
