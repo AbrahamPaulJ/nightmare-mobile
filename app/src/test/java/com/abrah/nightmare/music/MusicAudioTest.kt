@@ -145,6 +145,20 @@ class MusicAudioTest {
         assertEquals(8192, MusicAudio.plannerSeq(long.copy(lyrics = "x".repeat(20_000))))
     }
 
+    /** ⭐ YuE2's memory follows the song too: prompt, score and the song twice over, never its whole 24576 for a short one. */
+    @Test
+    fun yueMemoryHoldsThePromptTheScoreAndTheSongTwice() {
+        val r = MusicAudio.Request("pop", "la la", 30, 1L)
+        assertEquals(6144, MusicAudio.yueSeq(r))
+        // With no score there are two sets of it, so nothing is reserved for one.
+        assertEquals(2048, MusicAudio.yueSeq(r.copy(planner = false)))
+        val typed = r.copy(planner = false, score = "x".repeat(5000))
+        assertTrue(MusicAudio.yueSeq(typed) >= 5000 + 2 * 25 * 30)
+        val long = r.copy(seconds = 180, lyrics = "\u0436".repeat(1000))
+        assertTrue(MusicAudio.yueSeq(long) >= 2000 + 4096 + 2 * 25 * 180)
+        assertEquals(24576, MusicAudio.yueSeq(r.copy(lyrics = "x".repeat(40_000))))
+    }
+
     @Test
     fun `words to sing go through the planner, an instrumental does not`() {
         val sung = MusicAudio.Request("pop", "[Verse]\nla la", 30, 1L)

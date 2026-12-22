@@ -23,24 +23,25 @@ object MusicEngine {
     /** ⭐ The planner LM's executable: lyrics and caption into audio codes, which [MAIN] renders from. */
     const val LM = "ace-lm"
 
-    /** ⭐ YuE2's whole pipeline (yue2.cpp, CI branch `yue-ci` run 49103040318); it shares the ACE skels (same ggml). */
+    /** ⭐ YuE2's whole pipeline (yue2.cpp, CI branch `yue-ci`, run in [BUILD]); it shares the ACE skels (same ggml). */
     const val YUE = "yue-synth"
 
     /** ⭐ P4: a recording into its score (SheetSage2 on MERT-v2), which a YuE2 cover sings ([MusicModel.COVER_FILES]). */
     const val TRANSCRIBE = "yue-transcribe"
 
     /**
-     * ⭐ The CI run the files come from (private branch `ace-ci`: acestep.cpp `973517b` + ggml-hexagon, patches 001-010);
+     * ⭐ The CI run the files come from (private branch `ace-ci`: acestep.cpp `973517b` + ggml-hexagon, patches 001-011);
      * the version stamp. 004: SIN on the NPU, so the VAE's snake stays there (3 min: 159 s to 129 s on the S25). 005:
      * `ACE_MLP_SCALE` ([MusicNode]), the fp16 guard that lets the CondEncoder run on HTP0 (`docs/MUSIC.md` §8). 006:
      * `ACE_PREVIEW_PCM`, each VAE tile's audio for the live preview ([MusicPreview]). 007: a LoRA merged on the CPU (on
      * HTP0 the merge asserted, `docs/MUSIC.md` §9). 008: the VAE's transposed convs as convs the NPU has. 009: the NPU's
      * 8-bit matmul scales its inputs in f32, which lets the planner run there (YuE2 uses the same skels). 010: no MLP
-     * scale on the planner's single steps. `yue-synth` and `yue-transcribe` (covers) from `yue-ci` run
-     * 50606529801 (patch 002 `YUE_PREVIEW_PCM`, 003 the LoRA merge on the CPU, 004 a slip of the beat costs its beat and not the
-     * cover, TG-056: `yue-transcribe` alone, the rest is byte for byte run 49103040318's).
+     * scale on the planner's single steps. 011: weights larger than the NPU's address space are mapped in turns (XL and YuE2 on
+     * v75 and v73, `docs/MUSIC.md` §12); host code only, the skels are byte for byte run 50301378137's. `yue-synth` and `yue-transcribe` (covers) from `yue-ci` run
+     * 50933671537 (005 is ace's 011; patch 002 `YUE_PREVIEW_PCM`, 003 the LoRA merge on the CPU, 004 a slip of the beat costs its beat and not the
+     * cover, TG-056).
      */
-    const val BUILD = "ace-ci-50301378137"
+    const val BUILD = "ace-ci-50933671026"
 
     /**
      * Every file, its exact size and sha256 as CI built it (`tools/stage_music_engine.py` checks them when staging).
@@ -49,10 +50,10 @@ object MusicEngine {
      * byte for byte (`keepDebugSymbols`), so their sizes hold on the phone.
      */
     internal val FILES: List<Triple<String, Long, String>> = listOf(
-        Triple(MAIN, 28_218_952L, "823b2f92d83099a29778f7b8cb57ff7ea2132ef780820d115a40feac1d8f3708"),
-        Triple(LM, 27_330_384L, "5b3ca4267bd636df4a8b6e1241de987ba0dd6d133745be22732d229b2ec35283"),
-        Triple(YUE, 27_135_776L, "78e1c94a606c12b5fb05459b9d2dc763f26a401f5a118b526e243499a2fa410d"),
-        Triple(TRANSCRIBE, 25_527_696L, "54dc1888ea30bde700cf5da0e4c816e806ad8335e499a68dd631e50a7754d15d"),
+        Triple(MAIN, 28_263_296L, "34671dc146d34cd6e3120897b7063d4f56bad945a5496fe5d2a4ddecac890f33"),
+        Triple(LM, 27_374_872L, "f4bd664abedbc851d0c0160c742c259f81d5a4adecf5fff6d6d33f4f3c70616e"),
+        Triple(YUE, 27_180_280L, "fa3921a6ba85a9863032f0a356e59751b07b61298b1e6232ad762322bdfa3b8d"),
+        Triple(TRANSCRIBE, 25_571_968L, "934ab288fa3a3f850a896f518d154b6f3f4c3ccc4901f88b3e280ae1023c96d2"),
         Triple("libggml-htp-v73.so", 966_248L, "e32c9f3998972f44ce4ecd48a024e732bf3cc1ceb2511378feac5517fbd9af80"),
         Triple("libggml-htp-v75.so", 966_248L, "a6d22446c95b6c9f19e927bf50fa7843164cc876c159066cab9b60ea3f7311b9"),
         Triple("libggml-htp-v79.so", 986_824L, "8b5c2de602eed54436e0d1ec020084e2ed64541e2e6bb688d566e426d7c66a0b"),

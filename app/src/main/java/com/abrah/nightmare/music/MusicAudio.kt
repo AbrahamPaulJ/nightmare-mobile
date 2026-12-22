@@ -129,6 +129,27 @@ object MusicAudio {
         return ((need + 1023) / 1024 * 1024).coerceIn(3072, 8192)
     }
 
+    /**
+     * ⚠⚠ Pure: YuE2's memory in tokens for [r] (`--max-seq`), reserved in full before it starts, 112 KB a token and twice that
+     * with no score (its guidance keeps a second set). Left out, the engine takes the model's whole 24576: 2.7 GB, or 5.4 GB,
+     * beside 3.8 GB of weights, for a song of any length (a tester's 11 GB phone closed the app). It must hold the prompt
+     * (a token is at least a byte, plus 256 of template), the score (yue2.cpp's budget of 4096 when it writes one), and the
+     * song twice over, as codes and as frames, 25 a second each: less, and the song is rendered in chunks.
+     */
+    fun yueSeq(r: Request): Int {
+        val prompt = r.caption.encodeToByteArray().size + r.lyrics.encodeToByteArray().size + 256
+        val score = if (r.score.isNotBlank()) r.score.encodeToByteArray().size else if (r.planner) YUE_SCORE_TOKENS else 0
+        val need = prompt + score + 2 * 25 * r.seconds + 64
+        return ((need + 1023) / 1024 * 1024).coerceIn(2048, YUE_CONTEXT)
+    }
+
+    /** ⚠ Pure: the RAM [yueSeq] reserves: 28 layers of keys and values, 8 heads of 128 in fp16; two sets with no score. */
+    fun yueCacheBytes(r: Request): Long = yueSeq(r) * 114_688L * (if (r.planner || r.score.isNotBlank()) 1 else 2)
+
+    /** yue2.cpp's budget for a score it writes (`YUE2_ABC_SAMPLING`), and YuE2's whole context. */
+    private const val YUE_SCORE_TOKENS = 4096
+    private const val YUE_CONTEXT = 24_576
+
     /** ⭐ What an empty lyrics box means: an instrumental, the tag ACE-Step is trained on. */
     const val INSTRUMENTAL = "[Instrumental]"
 

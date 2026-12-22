@@ -91,7 +91,7 @@ object MusicNode : NodeType {
     /**
      * ⚠ Pure: the download a Music node with [model] needs before it runs ([com.abrah.nightmare.NeedsDownload]), or
      * null. ⭐ YuE2 needs only its own files: it asked for ACE-Step's 4.4 GB first (Saved #8958). ⚠ XL on a chip it does
-     * not fit asks nothing: the run says why ([XL_TOO_BIG]) rather than fetching 5.3 GB it cannot use (GitHub #185).
+     * not fit asks nothing: the run says why ([XL_NOT_HERE]) rather than fetching 5.3 GB it cannot use (GitHub #185).
      */
     internal fun downloadFor(
         model: String?, ace: Boolean, xl: Boolean, yue: Boolean, xlRuns: Boolean,
@@ -279,7 +279,7 @@ object MusicNode : NodeType {
         scoreOut: File? = null,
         /** ⭐ ACE's `--models` folder: the shipped one, or a folder of links with an imported DiT in it ([MusicImports]). */
         modelsDir: File? = null,
-        /** ⭐ The planner's memory in tokens ([MusicAudio.plannerSeq]); 0 leaves the engine's own 8192. */
+        /** ⭐ The planner's or YuE2's memory in tokens ([MusicAudio.plannerSeq], [MusicAudio.yueSeq]); 0 leaves the engine's own. */
         lmSeq: Int = 0,
         /** ⭐ Flash's whole command line after the executable ([MusicAudio.flashArgs]); null for the other engines. */
         flashArgs: List<String>? = null,
@@ -302,7 +302,8 @@ object MusicNode : NodeType {
             "--device", device,
             "--out", expect.absolutePath,
         ) + (if (adapters != null) listOf("--adapters", adapters.absolutePath) else emptyList()) +
-            (if (scoreOut != null) listOf("--score", scoreOut.absolutePath) else emptyList()) else buildList {
+            (if (scoreOut != null) listOf("--score", scoreOut.absolutePath) else emptyList()) +
+            (if (lmSeq > 0) listOf("--max-seq", lmSeq.toString()) else emptyList()) else buildList {
             add(MusicEngine.exe(context, exeName).absolutePath)
             add("--models"); add((modelsDir ?: MusicModel.dir(context)).absolutePath)
             add("--request"); add(request.absolutePath)
@@ -409,9 +410,14 @@ object MusicNode : NodeType {
                 // The stream closes when the engine exits or is killed.
             }
         }.apply { isDaemon = true; name = "$exeName-log"; start() }
+        // ⭐ The lowest free RAM while it ran, into the full log whether it finished or not: [MusicModel.yueRam] is tuned from it.
+        val ramStart = freeRam(context)
+        var ramLow = ramStart
+        var ramAt = System.currentTimeMillis()
         try {
             while (!p.waitFor(250, TimeUnit.MILLISECONDS)) {
                 ensureActive()
+                if (System.currentTimeMillis() - ramAt >= 1_000) { ramAt = System.currentTimeMillis(); ramLow = minOf(ramLow, freeRam(context)) }
                 if (preview != null) MusicPreview.grew(preview.length())
             }
             if (preview != null) { MusicPreview.grew(preview.length()); MusicPreview.end() }
@@ -425,6 +431,9 @@ object MusicNode : NodeType {
         reader.join(2_000)
         val exit = p.exitValue()
         RunFacts.engineLine("[$exeName exited $exit]")
+        val ram = "[$exeName RAM: ${ramStart shr 20} MB free at the start, ${ramLow shr 20} MB at the lowest]"
+        Log.i(TAG, ram)
+        RunFacts.engineLine(ram)
         if (exit == 0 || finished.get()) clock.end()
         // ⚠⚠ A crash AFTER the work (Saved #8746-8751, an 8 Elite Gen 5, SM8845, 1.6.359.p3): `ace-synth` wrote the
         // WAV, logged "All done", then exited 139 while closing, every time, at 30 s and 3 min alike, and the app threw
@@ -461,9 +470,9 @@ object MusicNode : NodeType {
     internal const val YUE_NOT_HERE = "YuE2 does not run on this phone: this chip's NPU gets the sound wrong, and YuE2 is " +
         "not ready for the processor yet. Choose ACE-Step 1.5 in the Music node's Model"
 
-    /** ⭐ Said when XL is chosen on a chip that cannot map it ([MusicModel.xlRuns]), before any download. */
-    internal const val XL_TOO_BIG = "ACE-Step 1.5 XL does not fit this phone's NPU (it needs an 8 Elite or newer): " +
-        "choose ACE-Step 1.5 in the Music node's Model"
+    /** ⭐ Said when XL is chosen where the NPU gets its sound wrong ([MusicModel.xlRuns]), before any download. */
+    internal const val XL_NOT_HERE = "ACE-Step 1.5 XL does not run on this phone: this chip's NPU gets the sound wrong. " +
+        "Choose ACE-Step 1.5 in the Music node's Model"
 
     /**
      * ⚠ Pure: the error for an engine that stopped. The NPU running out of address space for a weight buffer
@@ -498,7 +507,7 @@ object MusicNode : NodeType {
         if (r.flash) return@withContext renderFlash(context, r, images, say, onProgress)
         val caps = chipCaps(context)
         if (r.xl) {
-            if (caps != null && !MusicModel.xlRuns(caps.arch, caps.known, caps.ditNoHmx)) throw IllegalStateException(XL_TOO_BIG)
+            if (caps != null && !MusicModel.xlRuns(caps.arch, caps.known, caps.ditNoHmx)) throw IllegalStateException(XL_NOT_HERE)
         }
         if (!MusicModel.isInstalled(context)) {
             throw com.abrah.nightmare.NeedsDownload(
@@ -527,7 +536,7 @@ object MusicNode : NodeType {
         if (out.length() > 0) {
             posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, frames, SIDE, SIDE, images.put(it)) }
         }
-        freeMemoryFor(context, say)
+        if (r.xl && caps != null && caps.known && MusicModel.xlChecksRam(caps.arch)) requireRam(context, MusicModel.XL_LABEL, MusicModel.XL_RAM, say) else freeMemoryFor(context, say)
         val adapters = adaptersFor(context, r, dir, key, say)
         val reqFile = File(dir, "req_$key.json").apply { writeText(json) }
         // ⭐ `ace-lm` writes the request with its codes beside the one it read, `<name>0.json`; `ace-synth` writes `<name>0.wav`.
@@ -686,7 +695,7 @@ object MusicNode : NodeType {
         if (out.length() > 0) {
             posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
         }
-        freeMemoryFor(context, say)
+        requireRam(context, MusicModel.YUE_LABEL, MusicModel.yueRam((yueModel ?: MusicModel.yueFile(context, MusicModel.YUE_LM)).length(), MusicAudio.yueCacheBytes(r)), say, MusicModel.YUE_FLOOR)
         val adapters = adaptersFor(context, r, dir, key, say)
         val reqFile = File(dir, "yue_$key.json").apply { writeText(json) }
         val wav = File(dir, "yue_$key" + if (r.mp3) ".mp3" else ".wav").apply { delete() }
@@ -710,7 +719,7 @@ object MusicNode : NodeType {
         val scoreOut = File(dir, "yue_$key.abc").takeIf { r.planner && r.score.isBlank() }?.apply { delete() }
         val t0 = System.currentTimeMillis()
         try {
-            runEngine(context, MusicEngine.YUE, reqFile, device, dir, wav, say, onProgress, File(dir, "preview.pcm"), adapters, yueModel, scoreOut)
+            runEngine(context, MusicEngine.YUE, reqFile, device, dir, wav, say, onProgress, File(dir, "preview.pcm"), adapters, yueModel, scoreOut, lmSeq = MusicAudio.yueSeq(r))
         } catch (e: CancellationException) {
             wav.delete()
             throw e
@@ -948,6 +957,27 @@ object MusicNode : NodeType {
             BackendProcess.stop()
         }
     }
+
+    /**
+     * ⭐ [freeMemoryFor], then a refusal in one line when the model still does not fit ([MusicModel.ramRefusal]). A picture model
+     * just stopped gives its memory back over a few seconds, so a short reading is taken again for up to 5 s.
+     */
+    private suspend fun requireRam(
+        context: Context, label: String, need: Long, say: (String) -> Unit, floor: Long = com.abrah.nightmare.DitMemoryPlan.FLOOR,
+    ) {
+        freeMemoryFor(context, say, need + com.abrah.nightmare.DitMemoryPlan.FLOOR)
+        var said: String? = null
+        for (i in 0 until 10) {
+            said = MusicModel.ramRefusal(label, need, freeRam(context), floor) ?: return
+            kotlinx.coroutines.delay(500)
+        }
+        throw IllegalStateException(said)
+    }
+
+    /** The phone's free RAM in bytes, 0 when it cannot be read. */
+    private fun freeRam(context: Context): Long =
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
+            ?.let { am -> ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.availMem } ?: 0L
 
     private fun sha(s: String): String =
         MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(20)

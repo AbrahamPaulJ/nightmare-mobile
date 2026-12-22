@@ -48,9 +48,10 @@ class MusicGatesTest {
     }
 
     @Test
-    fun xlIsRefusedBelowV79BeforeItsDownload() {
-        assertFalse("v75, GitHub #185", MusicModel.xlRuns(75, known = true))
-        assertFalse(MusicModel.xlRuns(73, known = true))
+    fun xlRunsFromV73UpNowThatItsWeightsAreMappedInTurns() {
+        assertTrue("v75, GitHub #185", MusicModel.xlRuns(75, known = true))
+        assertTrue(MusicModel.xlRuns(73, known = true))
+        assertFalse("an NPU that gets the sound wrong", MusicModel.xlRuns(73, known = true, noFp16Hmx = true))
         assertTrue("the S25", MusicModel.xlRuns(79, known = true))
         assertTrue(MusicModel.xlRuns(81, known = true))
         assertTrue("an unknown chip is offered everything", MusicModel.xlRuns(68, known = false))
@@ -98,6 +99,32 @@ class MusicGatesTest {
         assertEquals("unreadable caps", "CPU", MusicNode.chipDevice(null))
     }
 
+    /** ⭐ TG-047: a model that would leave under 2 GB free is refused in one line, before Android closes the app for it. */
+    @Test
+    fun aModelThatDoesNotFitInMemoryIsRefusedInOneLine() {
+        val need = MusicModel.XL_RAM
+        assertNull(MusicModel.ramRefusal("X", need, need + 2_000_000_000L))
+        assertNull("not read", MusicModel.ramRefusal("X", need, 0L))
+        val said = MusicModel.ramRefusal(MusicModel.XL_LABEL, need, 5_200_000_000L)!!
+        assertEquals("ACE-Step 1.5 XL needs 6.6 GB of free memory and this phone has 5.2 GB now: close other apps and run it again", said)
+        // XL is checked only where it is newly offered; a v79 runs it as before.
+        assertEquals(listOf(73, 75), listOf(69, 73, 75, 79, 81).filter { MusicModel.xlChecksRam(it) })
+        // YuE2 by its own file and this song's cache, not the 24576 tokens it used to reserve (2.8 GB).
+        assertEquals(2_900_000_000L + 7L, MusicModel.yueRam(3_810_232_064L, 7L))
+        assertEquals("an import half the size", 1_750_000_000L, MusicModel.yueRam(1_905_116_032L, 0L))
+        // ⭐ No length asks for more than every song took before its memory was sized: 2.9 GB and the full 24576 tokens.
+        for (s in listOf(10, 30, 60, 120, 180)) for (planner in listOf(true, false)) {
+            val song = com.abrah.nightmare.music.MusicAudio.Request("pop", "la ".repeat(500), s, 1L).copy(planner = planner)
+            val now = MusicModel.yueRam(3_810_232_064L, com.abrah.nightmare.music.MusicAudio.yueCacheBytes(song)) + MusicModel.YUE_FLOOR
+            val before = MusicModel.yueRam(3_810_232_064L, 24_576 * 114_688L * (if (planner) 1 else 2))
+            assertTrue("$s s, score $planner: $now against $before", now <= before)
+        }
+        // YuE2: 30 s with a score is 6144 tokens; with none there are two sets, of 2048.
+        val r = com.abrah.nightmare.music.MusicAudio.Request("pop", "la la", 30, 1L)
+        assertEquals(6144 * 114_688L, com.abrah.nightmare.music.MusicAudio.yueCacheBytes(r))
+        assertEquals(2 * 2048 * 114_688L, com.abrah.nightmare.music.MusicAudio.yueCacheBytes(r.copy(planner = false)))
+    }
+
     @Test
     fun anNpuMapFailureIsSaidInWords() {
         val iova = listOf(
@@ -107,7 +134,7 @@ class MusicGatesTest {
         )
         val said = MusicNode.stoppedMessage("ace-synth", 134, iova)
         assertTrue(said, "address space" in said && "ACE-Step 1.5" in said)
-        assertFalse("no em dash", '—' in said || '—' in MusicNode.XL_TOO_BIG)
+        assertFalse("no em dash", '—' in said || '—' in MusicNode.XL_NOT_HERE)
         val other = MusicNode.stoppedMessage("ace-synth", 1, listOf("a", "b"))
         assertEquals("the music engine stopped (ace-synth, exit 1): a | b", other)
     }

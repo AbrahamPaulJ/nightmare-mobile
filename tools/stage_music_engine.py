@@ -39,8 +39,8 @@ def jni_name(name):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ace", default=os.path.join(ROOT, "..", "acestep", "ace-ci-50301378137", "ace-engine-hexagon"))
-    ap.add_argument("--yue", default=os.path.join(ROOT, "..", "acestep", "yue-ci-50606529801", "yue-engine-hexagon"))
+    ap.add_argument("--ace", default=os.path.join(ROOT, "..", "acestep", "ace-ci-50933671026", "ace-engine-hexagon"))
+    ap.add_argument("--yue", default=os.path.join(ROOT, "..", "acestep", "yue-ci-50933671537", "yue-engine-hexagon"))
     ap.add_argument("--flash", default=os.path.join(ROOT, "..", "LocalDream", "flash-f2", "ci-50326710147-p009", "hex"))
     a = ap.parse_args()
     kt = open(SRC, encoding="utf-8").read()

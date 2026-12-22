@@ -47,15 +47,42 @@ object MusicModel {
     internal val XL_FILES = ModelFiles(ID, BASE, listOf(XL_DIT to 5_305_828_736L))
 
     /**
-     * ⚠ Pure: whether XL can run on this chip. GitHub #185 (Poco F7 Pro, SM8650, v75, 11.6 GB): its DiT is 4.4 GB
-     * in buffers of at most 1 GiB, and `ace-synth` aborted on one of them (`HTP0 buffer mapping failed ... possibly out of
-     * IOVA space`) at 10 s and 30 s alike: a v75 NPU has about 3.1 GB of address space for a process, a v73 less, and the engine
-     * never lets a buffer go (`docs/MUSIC.md` §12). Measured on v75 only; v73 maps less, so it is refused too. An unknown chip is offered it, as every flow
-     * is ([com.abrah.nightmare.DeviceProbe.Caps.known]); a chip below v73, whose music runs on the CPU, never maps it.
-     * ⚠ Nor where [npuWrong] moved music to the CPU: 5.3 GB there is no way round the block.
+     * ⚠ Pure: whether XL can run on this chip: not where [npuWrong] moved music to the CPU (5.3 GB there is not measured).
+     * Its 4.4 GB DiT is larger than a v75's or a v73's NPU address space and aborted there (GitHub #185) until engine patch 011
+     * mapped the weights in turns (`docs/MUSIC.md` §12: the S25 held to 3.0 and to 1.9 GB makes the same song). An
+     * unknown chip is offered it, as every flow is ([com.abrah.nightmare.DeviceProbe.Caps.known]). Its RAM: [XL_RAM].
      */
-    fun xlRuns(arch: Int, known: Boolean, noFp16Hmx: Boolean = false): Boolean =
-        !known || (arch !in 73 until XL_MIN_ARCH && !npuWrong(arch, noFp16Hmx))
+    fun xlRuns(arch: Int, known: Boolean, noFp16Hmx: Boolean = false): Boolean = !known || !npuWrong(arch, noFp16Hmx)
+
+    /** ⭐ What an XL song takes of the phone's free RAM: 4.2 to 4.4 GiB in six guarded S25 runs (`docs/MUSIC.md` §12). */
+    const val XL_RAM = 4_600_000_000L
+
+    /** ⚠ Pure: whether XL's launch checks [XL_RAM]: on the v73 and v75 it is newly offered on; a v79 and newer run as before. */
+    fun xlChecksRam(arch: Int): Boolean = arch in 73..78
+
+    /**
+     * ⚠ Pure: YuE2's RAM: its LM half (2.3 GB of the shipped 3.8 GB file, so an import by its own size), 0.6 GB beside it and
+     * the cache for THIS song ([MusicAudio.yueCacheBytes]). The same runs took 2.6 to 2.8 GB beside the cache.
+     */
+    fun yueRam(modelBytes: Long, cacheBytes: Long): Long =
+        600_000_000L + (2_300_000_000.0 * modelBytes / 3_810_232_064L).toLong() + cacheBytes
+
+    /**
+     * ⭐ What YuE2's check keeps free: 1 GB, not XL's 2. It took its whole 2.8 GB cache for every song before (5.7 GB in all), so
+     * with 1 GB no length asks for more than that did (3 min: 5.5 GB), and only a phone that could not hold a song is refused.
+     */
+    const val YUE_FLOOR = 1_000_000_000L
+
+    /**
+     * ⚠ Pure: null when a model taking [need] bytes leaves [floor] of [avail] free, else the
+     * one line that says what to do. Without it Android closed the app in the middle of a song. 0 is an unread [avail]: let it run.
+     */
+    fun ramRefusal(label: String, need: Long, avail: Long, floor: Long = com.abrah.nightmare.DitMemoryPlan.FLOOR): String? {
+        val total = need + floor
+        if (avail <= 0L || avail >= total) return null
+        fun gb(b: Long) = String.format(java.util.Locale.ROOT, "%.1f", b / 1e9)
+        return "$label needs ${gb(total)} GB of free memory and this phone has ${gb(avail)} GB now: close other apps and run it again"
+    }
 
     /**
      * ⚠⚠ Pure: an NPU the music engines would run on and get wrong. [noFp16Hmx] is the picture engine's own test
@@ -70,9 +97,6 @@ object MusicModel {
      * measured; ACE-Step's is, so that one moves to the CPU instead ([MusicNode.deviceFor]).
      */
     fun yueRuns(arch: Int, noFp16Hmx: Boolean): Boolean = !npuWrong(arch, noFp16Hmx)
-
-    /** ⭐ The 8 Elite's v79: the lowest NPU XL has run on (the S25). */
-    const val XL_MIN_ARCH = 79
 
     /** What XL still needs: the shared files too when the base set is missing. */
     fun xlBytesNeeded(context: Context): Long = XL_FILES.bytes + if (isInstalled(context)) 0L else bytes
