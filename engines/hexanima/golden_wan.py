@@ -12,7 +12,7 @@ g = np.random.default_rng(3); T = {}                       # name -> (ne, type, 
 Hn = np.load(hx + '/h3/H256.npy').astype(np.float32) / 16
 
 
-def f32(n, *shape): a = (g.standard_normal(shape) * 0.3).astype(np.float32); T[n] = (shape[::-1], 0, a.tobytes(), a)
+def f32(n, *shape, one=0.0): a = (g.standard_normal(shape) * 0.3 + one).astype(np.float32); T[n] = (shape[::-1], 0, a.tobytes(), a)
 def f16(n, *shape): a = (g.standard_normal(shape) * 0.1).astype(np.float16); T[n] = (shape[::-1], 1, a.tobytes(), a.astype(np.float32))
 def q4(n, N, K, one):                                       # Q4_0 (or Q4_1): blocks of 32, scale (and min), then nibbles
     d = (g.random((N, K // 32)) * 0.02 + 0.004).astype(np.float16); m = (-g.random((N, K // 32)) * 0.2).astype(np.float16)
@@ -30,7 +30,7 @@ for i in range(L):
     p = f'blocks.{i}.'
     for a in ('self_attn.', 'cross_attn.'):
         for m in 'qkvo': q4(p + a + m + '.weight', D, D, False); f32(p + a + m + '.bias', D)
-        f32(p + a + 'norm_q.weight', D); f32(p + a + 'norm_k.weight', D)
+        f32(p + a + 'norm_q.weight', D, one=2.5); f32(p + a + 'norm_k.weight', D, one=2.5)   # sharp attention: a flat one hides positions and text
     q4(p + 'ffn.0.weight', F, D, False); f32(p + 'ffn.0.bias', F); q4(p + 'ffn.2.weight', D, F, True); f32(p + 'ffn.2.bias', D)
     f32(p + 'modulation', 1, 6, D); f32(p + 'norm3.weight', D); f32(p + 'norm3.bias', D)
 
@@ -113,9 +113,9 @@ if len(sys.argv) > 4:
         r = subprocess.run([sys.argv[4]], input='\n'.join(q + ['quit', '']), capture_output=True, text=True, env={**os.environ, 'NM_WAN_BLOCKS': str(nb)})
         if r.returncode or 'error' in r.stdout: print(f'wanrun, {nb} blocks: FAILED', r.returncode, r.stdout, r.stderr[-1500:]); bad += 1; continue
         for k, y in enumerate(want):
-            o = np.fromfile(f'{W}/o{k}', np.float32).reshape(y.shape); err = np.linalg.norm(o - y) / np.linalg.norm(y); bad += not err < 0.02
-            print(f'wanrun, {nb} blocks, clip {k} {y.shape[3]}x{y.shape[2]}x{y.shape[1]}: rel-err {err:.5f} {"ok" if err < 0.02 else "WRONG"}')
+            o = np.fromfile(f'{W}/o{k}', np.float32).reshape(y.shape); err = np.linalg.norm(o - y) / np.linalg.norm(y); bad += not err < 0.01
+            print(f'wanrun, {nb} blocks, clip {k} {y.shape[3]}x{y.shape[2]}x{y.shape[1]}: rel-err {err:.5f} {"ok" if err < 0.01 else "WRONG"}')
         if nb == L:                                         # the same check on faulty references: each must fail
             o = np.fromfile(f'{W}/o0', np.float32).reshape(want[0].shape)
-            for n, y in wrong.items(): err = np.linalg.norm(o - y) / np.linalg.norm(y); bad += err < 0.02; print(f'wanrun control, {n}: rel-err {err:.5f} {"NOT CAUGHT" if err < 0.02 else "caught"}')
+            for n, y in wrong.items(): err = np.linalg.norm(o - y) / np.linalg.norm(y); bad += err < 0.01; print(f'wanrun control, {n}: rel-err {err:.5f} {"NOT CAUGHT" if err < 0.01 else "caught"}')
 sys.exit(bad > 0)
