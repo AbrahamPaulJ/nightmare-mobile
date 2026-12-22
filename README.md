@@ -54,7 +54,7 @@ is public in [`backend-patches/`](backend-patches/):
 - **Most of the models, brought to the phone here**: Qwen Image 2.1, Krea 2, Anima, MOSS-Image, Iris, Ideogram 4,
   FLUX.3 Klein, Fibo 2.0 Edit and Dev, FLUX.1 dev and Fill, and MiniMax H3 Image, and all of the video: Wan 2.2 5B and 14B, motion transfer (Wan 2.2
   Fun Control) and MiniMax H3 with sound. Where the engine lacked a model or ran it wrong on the NPU, we ported or
-  fixed it: 85 patches to stable-diffusion.cpp and ggml's Hexagon backend.
+  fixed it: more than 180 patches to stable-diffusion.cpp and ggml's Hexagon backend.
 - **A 14B video model on a 12 GB phone**: Wan 2.2 14B's two experts stream from storage instead of sitting in RAM.
 - **Faster NPU kernels, measured**: tensor concat about 23 times faster, a cheaper softmax and earlier prefetch
   in flash attention (a 5 s Wan clip renders 8.6 % faster from that alone), threaded copies.

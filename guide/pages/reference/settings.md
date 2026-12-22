@@ -206,7 +206,7 @@ to the pause temperature (45 °C unless you move it). Keep the phone off the cha
 
 | switch | default | what it does |
 |---|---|---|
-| **Sound when a run ends** | off | Plays a sound when a Run or a sweep of 15 seconds or longer finishes, and a different one if it fails. **Choose** beside each opens the phone's own sound list (notification and alarm sounds). With Nightmare in the background, a notification also says how long it took, or why it failed. A run you cancel ends quietly |
+| **Sound when a run ends** | off | Plays a sound when a Run or a sweep of 15 seconds or longer finishes, and a different one if it fails. **Choose** beside each opens the phone's own sound list (notification and alarm sounds). With Nightmare in the background, a notification also says how long it took, or why it failed, and stays until you open or clear it. A run you cancel ends quietly |
 
 Any run that takes longer than 10 seconds also shows a progress bar in the notification shade, like a download: what is running, its step and the time so far. It goes when the run ends. The phone's notification settings for Nightmare (Generation progress) can hide it.
 

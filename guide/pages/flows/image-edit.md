@@ -84,5 +84,7 @@ so any size works, 1024 × 1024 takes about 2 minutes, and the picture is re-ima
 
 - An edit starts at **denoise 1.0**: the full schedule runs and the photo guides it as a clean
   reference. Lower values start from the photo itself and change less.
+- In the crop window, zooming out stops where the photo fills the frame. Changing the width or height
+  keeps your centre and zoom.
 - **Allow padding** in the crop window lets the frame zoom out past the photo; the empty part
   is filled with the **Pad** choice (black, blur, or green for an outpaint LoRA) and generated.

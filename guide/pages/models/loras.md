@@ -62,7 +62,8 @@ its size; the bin deletes it. The folder button in a node's LoRA list does the s
    to type one, such as 0.35 or 1.25. On the DiT models (FLUX.2, Z-Image, Qwen Image, Krea 2, Anima) and Wan the
    slider runs from -2 to 2 and stops at 0 in the middle: below 0 pushes away from what the LoRA learned. A typed
    weight there goes from -10 to 10 (a prompt's `<lora:name:5>` too). On the
-   SD 1.5 and SDXL Swap models it runs from 0 to 2, because their NPU cannot apply a negative weight.
+   SD 1.5 and SDXL Swap models it runs from 0 to 2, because their NPU cannot apply a negative weight. A LoRA you untick
+   keeps its weight for when you tick it again.
 4. Run.
 
 <figure markdown>
