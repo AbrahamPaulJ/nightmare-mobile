@@ -61,8 +61,8 @@ object SnapRef {
 
     val PORTS = listOf("reference", SECOND)
 
-    /** The engine's name for two characters (`dit/192`). */
-    private const val TWO = "char_duo"
+    /** The engine's name for two characters (`dit/192`): the mode the author trained for it, §7. `char_duo` is the other one. */
+    private const val TWO = "duo"
 
     /** ⭐ Whether this build has it at all. */
     val inBuild: Boolean get() = !BuildConfig.PLAY

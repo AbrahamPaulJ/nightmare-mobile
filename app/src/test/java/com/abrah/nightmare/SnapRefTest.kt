@@ -156,7 +156,7 @@ class SnapRefTest {
     fun `the engine is told of two characters, and of one exactly as before`() {
         val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
         assertEquals(setOf("NM_SNAPREF", "NM_DIT_NATIVE_EDIT"), SnapRef.env(app, 1).keys)
-        assertEquals("char_duo", SnapRef.env(app, 2)["NM_SNAPREF_MODE"])
+        assertEquals("duo", SnapRef.env(app, 2)["NM_SNAPREF_MODE"])
     }
 
     @Test
