@@ -279,7 +279,7 @@ object ModelInstaller {
     }
 
     /** ⚠ A download, its single-stream partial (`.part`) and its parallel one ([fetchParallel]'s `.mt` + `.mt.ranges`). */
-    private fun discard(f: File) {
+    internal fun discard(f: File) {
         f.delete()
         partOf(f).delete()
         File(f.path + ".mt").delete()
