@@ -227,6 +227,30 @@ object HexAnima {
     /** ⭐ Not enough storage for the route's own files: said, and the switch stays on ([BackendProcess]). */
     class NoRoom(message: String) : IOException(message)
 
+    /**
+     * ⭐ Audit A04-1: whether this launch will first make the 12 GB MOSS pack: said BEFORE the launch, which is where the
+     * copy is made. The warning sat in the sampler node, which runs after the launch, so it could never show.
+     */
+    fun packFirst(spec: ModelSpec?, dir: File?, onRoute: Boolean): Boolean =
+        onRoute && wantsMossSpec(spec) && dir != null && mossPack(dir) == null
+
+    /** ⚠ Audit A04-1: Cancel pressed during a conversion ([cancelConversion]). Not the route's failure. */
+    class ConversionCancelled : IOException("cancelled")
+
+    @Volatile private var converter: Process? = null
+    @Volatile private var convertCancelled = false
+
+    /**
+     * ⭐ Audit A04-1: Cancel reaches the converter. `mossconv` writes 12 GB for minutes inside the launch, where no
+     * stream is open and no coroutine can be cancelled: Cancel did nothing until the copy ended. Its half-made pack
+     * is removed by [prepareMoss] / [prepareAnima], which then throw [ConversionCancelled].
+     */
+    fun cancelConversion() {
+        val p = converter ?: return
+        convertCancelled = true
+        runCatching { p.destroyForcibly() }
+    }
+
     fun mossPack(model: File): File? = File(model, MOSS_PACK).takeIf { File(it, "mossconv.ok").isFile }
 
     /**
@@ -260,10 +284,17 @@ object HexAnima {
         }
         val out = File(model, MOSS_PACK).apply { deleteRecursively(); mkdirs() }
         val lines = mutableListOf<String>()
+        convertCancelled = false
         val p = ProcessBuilder(LINKER, bin(context, "mossconv").absolutePath, "convert", model.absolutePath, out.absolutePath)
             .redirectErrorStream(true).start()
+        converter = p
         p.inputStream.bufferedReader().forEachLine { l -> lines += l; if (lines.size > 40) lines.removeAt(0); onLine(l) }
         val rc = p.waitFor()
+        converter = null
+        if (convertCancelled) {
+            out.deleteRecursively()
+            throw ConversionCancelled()
+        }
         if (rc != 0 || mossPack(model) == null) {
             out.deleteRecursively()
             throw IOException("mossconv failed (exit $rc): ${lines.takeLast(3).joinToString(" / ")}")
@@ -388,10 +419,17 @@ object HexAnima {
         val out = File(model, ANIMA_TILES).apply { deleteRecursively(); mkdirs() }
         val stub = File(out, "stub.part")
         val lines = mutableListOf<String>()
+        convertCancelled = false
         val p = ProcessBuilder(LINKER, bin(context, "animaconv").absolutePath, "convert", src.absolutePath, out.absolutePath, stub.absolutePath)
             .redirectErrorStream(true).start()
+        converter = p
         p.inputStream.bufferedReader().forEachLine { l -> lines += l; if (lines.size > 40) lines.removeAt(0); onLine(l) }
         val rc = p.waitFor()
+        converter = null
+        if (convertCancelled) {
+            out.deleteRecursively()
+            throw ConversionCancelled()
+        }
         stub.delete()
         if (rc != 0 || lines.lastOrNull()?.trim() != "done") {
             out.deleteRecursively()

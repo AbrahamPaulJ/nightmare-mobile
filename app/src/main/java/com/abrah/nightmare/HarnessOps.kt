@@ -3207,6 +3207,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         }
         // ⚠ A DiT engine takes the size per request, so a launch size there is a fixed placeholder; a
         // tester's AI read "at 1024x1024" as the app ignoring the 768x768 they had chosen (2026-10-17).
+        // ⭐ Audit A04-1: the 12 GB copy is made inside this launch, so it is said here, while Run can still be cancelled.
+        if (HexAnima.packFirst(spec, spec.dir(ctx), spec.family.dit && DitRoute.hexAnima(spec))) {
+            say(ctx.getString(R.string.run_moss_pack_first))
+        }
         say(
             if (spec.family.dit) "starting the backend for ${target.model}…"
             else "starting the backend for ${target.model} at ${target.width}x${target.height}…"

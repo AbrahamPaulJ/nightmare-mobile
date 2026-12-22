@@ -12006,6 +12006,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Read BEFORE the hang-up: it closes the stream, and the catch in [run] would then see none.
         stuckAtCancel = engineStuck(Backend.streaming(), Backend.quietForMs())
         Backend.abortInFlight()
+        // ⚠ Audit A04-1: the 8 Gen 1 route's converter, minutes inside the launch with nothing else to cancel.
+        HexAnima.cancelConversion()
         runJob?.cancel()
         confirmCancel = false
     }

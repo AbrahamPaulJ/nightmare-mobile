@@ -63,4 +63,28 @@ class RouteFailureTest {
         }.exceptionOrNull()
         assertTrue(e is HexAnima.DownloadFailed)
     }
+
+    /** ⭐ Audit A04-1: Cancel during the 12 GB conversion is not the route failing: the switch stays on. */
+    @Test
+    fun aCancelledConversionLeavesTheRouteOn() {
+        Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true)
+        val why = BackendProcess.routeFailure(ctx, HexAnima.ConversionCancelled()).why
+        assertTrue(Prefs.v69Npu)
+        assertTrue(why, "now off" !in why)
+    }
+
+    /**
+     * ⭐ Audit A04-1: the 12 GB copy is announced by the step that makes it (the launch): a MOSS model on the route
+     * with no pack yet. Not once the pack exists, not off the route, not for another model.
+     */
+    @Test
+    fun theFirstMossLaunchSaysItMakesTheCopy() {
+        val moss = ModelCatalog.byId(HexAnima.MOSS_ID)!!
+        val dir = tmp.newFolder("moss")
+        assertTrue(HexAnima.packFirst(moss, dir, onRoute = true))
+        assertFalse(HexAnima.packFirst(moss, dir, onRoute = false))
+        assertFalse(HexAnima.packFirst(ModelCatalog.all.first { it.family != Family.MOSS }, dir, onRoute = true))
+        java.io.File(dir, HexAnima.MOSS_PACK).apply { mkdirs() }.resolve("mossconv.ok").writeText("")
+        assertFalse(HexAnima.packFirst(moss, dir, onRoute = true))
+    }
 }
