@@ -39,6 +39,8 @@ class MiniHttp(
      * after 0 to 26 s) while the render went on, and these paths closed the socket without a word.
      */
     private val onDrop: (String) -> Unit = {},
+    /** ⚠ The whole-request deadline of the head, and of a body read with no token asked (audit A07-9). The tests' is short. */
+    private val deadlineMs: Long = HEAD_DEADLINE_MS,
 ) {
     class Request(
         val method: String,
@@ -188,7 +190,7 @@ class MiniHttp(
         val head = ByteArrayOutputStream()
         var matched = 0
         // ⚠ The read timeout is per read: one byte every 29 s held a worker for days. The head has a whole-request deadline.
-        val deadline = System.nanoTime() + HEAD_DEADLINE_MS * 1_000_000L
+        val deadline = System.nanoTime() + deadlineMs * 1_000_000L
         while (matched < 4) {
             val b = input.read()
             if (b < 0) throw IOException("closed")
@@ -236,9 +238,15 @@ class MiniHttp(
         }
         val body = ByteArray(length.toInt())
         var got = 0
+        // ⚠⚠ Audit A07-9: a body up to [OPEN_BODY] is read before any token is asked for, and this loop had only the
+        // per-read timeout: six connections sending one byte every 29 s held every worker for weeks, `/cancel` shut
+        // out with the rest. Such a body shares the head's deadline. A larger one was admitted by its token (64 MB of
+        // pictures over a slow link is a real upload) and keeps the per-read timeout alone.
+        val bounded = length <= OPEN_BODY
         while (got < body.size) {
             val n = input.read(body, got, body.size - got)
             if (n < 0) throw IOException("body cut short")
+            if (bounded && System.nanoTime() > deadline) throw IOException("body too slow")
             got += n
         }
         return Request(method, path, query, headers, body, peer)
