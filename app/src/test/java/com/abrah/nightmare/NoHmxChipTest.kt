@@ -118,6 +118,19 @@ class NoHmxChipTest {
         }
     }
 
+    /** ⚠ "8 Gen 2+" named the one v73 chip that can run none of these: the 8s chips' own floor has its own words. */
+    @Test
+    fun theBadgeOnAnSChipNeverNamesThe8Gen2() {
+        val s = caps("SM8635")
+        val gen3 = DeviceProbe.Caps(arch = 75, vtcmMb = 8, measured = true, soc = "SM8650")
+        val wan = com.abrah.nightmare.canvas.RECIPES.first { it.id == com.abrah.nightmare.canvas.I2V }
+        assertEquals("8s Gen 3+", com.abrah.nightmare.ui.flowChipLabel(wan, s))
+        assertEquals("8 Gen 3+", com.abrah.nightmare.ui.flowChipLabel(wan, gen3))
+        val moss = ModelCatalog.all.first { it.family == Family.MOSS && it.buildFor(s) != null }
+        assertEquals("8s Gen 3+", com.abrah.nightmare.ui.modelChipLabel(moss, s))
+        assertEquals("8 Gen 3+", com.abrah.nightmare.ui.modelChipLabel(moss, gen3))
+    }
+
     /** ⭐ v73 maps less than v75, so a clip streams at 2.0 there, and the size a new flow opens on fits it. */
     @Test
     fun aWanClipStreamsAtTwoGibOnV73() {

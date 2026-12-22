@@ -75,7 +75,7 @@ object DitEngine {
      * and `dit/078` (MiniMax H3, video with sound). ⚠ **ABI 110**, a two-binary change: `audio_vae_path` and `on_audio`
      * (backend 050); an ABI 108 backend refuses this engine and the other way round. The wrapper only: skels are lora14's.
      * Before it, since 1.6.259: `dit-engine-abi108-lora14`, CI 40741059307 (branch `dit-068`): stream +
-     * `dit/068` (a Wan 2.2 A14B user LoRA binds to its expert by a "high:" / "both:" path prefix, Joachim's TG #7454).
+     * `dit/068` (a Wan 2.2 A14B user LoRA binds to its expert by a "high:" / "both:" path prefix, TG #7454).
      * The wrapper only: skels are stream's. Still ABI 108.
      * Before it, since 1.6.256: `dit-engine-abi108-stream`, CI 40591974445 (branch `dit-060`): fibo +
      * `dit/060` (a cut graph carries use counts, so a streamed DiT fuses its ops again), `dit/061` (every weight repack
