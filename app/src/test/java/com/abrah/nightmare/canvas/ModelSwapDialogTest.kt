@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.abrah.nightmare.Family
 import com.abrah.nightmare.HarnessViewModel
 import com.abrah.nightmare.ModelCatalog
@@ -39,6 +40,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class ModelSwapDialogTest {
 
     @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
@@ -170,6 +172,27 @@ class ModelSwapDialogTest {
         assertNotNull("the family default must be non-empty", sdxl.starterPrompt.ifBlank { null })
         rule.onNodeWithText(sdxl.starterPrompt, substring = true).assertIsDisplayed()
     }
+
+    /**
+     * ⚠ GitHub #215: an imported model's long name wraps in the title, the family line and both answers, and the last answer
+     * was cut off with nothing to scroll. The reporter's name, on the narrowest phone.
+     */
+    private fun lastAnswerIsReachable(shot: String) {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        var got: Pair<Boolean, Boolean>? = null
+        val long = swap(recipe = "25 steps, cfg 4, euler").let { it.copy(spec = it.spec.copy(label = "DirtyMossV3_25step-fp16_Q8_0-imat")) }
+        rule.setContent { com.abrah.nightmare.ui.NightmareTheme { ModelSwapDialog(long, { _, r, p -> got = r to p }, {}) } }
+        val keep = rule.onNodeWithText(app.getString(com.abrah.nightmare.R.string.canvas_switch_keep_settings))
+        keep.performScrollTo()
+        keep.assertIsDisplayed()
+        com.github.takahirom.roborazzi.captureScreenRoboImage(com.abrah.nightmare.goldenPath(this, shot))
+        keep.performClick()
+        rule.onNodeWithText(app.getString(com.abrah.nightmare.R.string.canvas_switch)).performClick()
+        assertEquals(false to true, got)
+    }
+
+    @Test @Config(qualifiers = "zh-rCN-w320dp-h640dp-xhdpi") fun theLastAnswerIsReachableInChinese() = lastAnswerIsReachable("swap-dialog-zh-w320")
+    @Test @Config(qualifiers = "ru-w320dp-h640dp-xhdpi") fun theLastAnswerIsReachableInRussian() = lastAnswerIsReachable("swap-dialog-ru-w320")
 
     // ---- the picker that opens it ------------------------------------------
 

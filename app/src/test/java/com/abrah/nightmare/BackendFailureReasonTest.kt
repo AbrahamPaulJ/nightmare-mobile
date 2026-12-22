@@ -93,6 +93,19 @@ class BackendFailureReasonTest {
         assertEquals("failed to map the weights", BackendProcess.failureReason())
     }
 
+    /** ⭐ The same for clips, whose request line reads "Video Rcvd". */
+    @Test
+    fun anErrorBeforeTheLastClipIsNotThisClipsReason() {
+        feed(listOf(
+            "exec: /data/app/lib/libstable_diffusion_core.so --type wan",
+            "Video Rcvd: P:a cat Size:832x480x49 Seed:1 I2V:1 Control:0 Ref:0",
+            "   522.3ms [ ERROR ] [dit] lora.cpp:88  - LoRA tensor shape mismatch",
+            "Video Rcvd: P:a dog Size:832x480x49 Seed:2 I2V:1 Control:0 Ref:0",
+            "sampling step 2/4",
+        ))
+        assertNull(BackendProcess.failureReason())
+    }
+
     /** ⚠ The timing, level and source file are noise on a chip. */
     @Test
     fun itStripsTheEnginesPrefix() {

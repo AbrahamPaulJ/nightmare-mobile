@@ -128,7 +128,7 @@ class SnapRefTest {
         assertEquals(listOf("reference", "reference_2"), shown(plain.copy(inputs = sources("reference" to "pic"))))
         assertTrue(ports(SdSampler.ANIMA).isEmpty())
         assertTrue(ports(SdSampler.ZIMAGE).isEmpty())
-        assertFalse("never in the Play build", SnapRef.takes(Family.ANIMA_DIT, inpaint = false, inBuild = false))
+        assertFalse("never in the other build flavour", SnapRef.takes(Family.ANIMA_DIT, inpaint = false, inBuild = false))
         assertFalse(SnapRef.takes(Family.ANIMA_DIT, inpaint = true))
     }
 

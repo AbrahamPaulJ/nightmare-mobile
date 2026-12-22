@@ -20,7 +20,7 @@ import java.nio.ByteOrder
  * ⚠ Nothing re-hosted: the phone downloads the author's own fp8 file and [convert] rewrites it once into what the engine
  * reads, as [AnimaGguf] does for the model itself. Shaped like [com.abrah.nightmare.pose.WholeBodyPose].
  *
- * ⚠⚠ Never in the Play build ([BuildConfig.PLAY]): the weights are non-commercial.
+ * ⚠⚠ Never in the other build flavour ([BuildConfig.PLAY]): the weights are non-commercial.
  */
 object SnapRef {
 

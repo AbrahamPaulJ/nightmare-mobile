@@ -3784,7 +3784,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- SnapRef, Anima's character from one picture ([com.abrah.nightmare.SnapRef]) ----------------------
 
-    /** ⭐ The Tools row for SnapRef: DWPose's shape exactly. Null in the Play build and on a chip that cannot run it. */
+    /** ⭐ The Tools row for SnapRef: DWPose's shape exactly. Null in the other build flavour and on a chip that cannot run it. */
     var snapRefRow by mutableStateOf<com.abrah.nightmare.ui.ToolRow?>(null)
         private set
 
@@ -8616,6 +8616,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             settled = { while (keeping.isNotEmpty()) kotlinx.coroutines.delay(20) },
             written = { r -> forgetCached(r.id); refreshResults() },
             failed = { e -> say("the last look was not kept. ${e.message}", bad = true) },
+            keeps = { it in fromResults },
         )
     }
 

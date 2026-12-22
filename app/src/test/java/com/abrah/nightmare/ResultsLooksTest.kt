@@ -375,6 +375,42 @@ class ResultsLooksTest {
         assertEquals(emptyList<String>(), s.all().map { it.id })
     }
 
+    /** ⚠ [body] while the new look's file is being written: the write waits at its last step ([ResultsStore.replaceLook]). */
+    private fun whileALookIsWritten(vm: HarnessViewModel, body: () -> Unit) {
+        val lock = ResultsStore::class.java.getDeclaredField("KEEP_LOCK").apply { isAccessible = true }.get(null)!!
+        synchronized(lock) {
+            colourOn(vm)
+            until("being written") {
+                Thread.getAllStackTraces().any { (t, at) -> t.state == Thread.State.BLOCKED && at.any { it.methodName == "replaceLook" } }
+            }
+            body()
+        }
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)); Thread.sleep(10) }
+    }
+
+    /** ⚠⚠ The bin pressed while a reopened picture's look was being written deleted that picture from Results (the review of 1.6.474). */
+    @Test
+    fun theBinLeavesAReopenedPictureWhileItsLookIsWritten() = onTheCanvas(autosave = true) { vm, s, id ->
+        whileALookIsWritten(vm) { vm.clearOutput(out) }
+        assertNull("the node is empty", vm.canvas.previews[out])
+        assertEquals("it stays in Results", listOf(id), s.all().map { it.id })
+    }
+
+    /** ⚠ The control: a Run's own picture binned at that moment goes, and does not come back. */
+    @Test
+    fun theBinTakesARunsOwnPictureWhileItsLookIsWritten() = onTheCanvas(autosave = true) { vm, s, _ ->
+        vm.fromResults.clear()
+        whileALookIsWritten(vm) { vm.clearOutput(out) }
+        assertEquals(emptyList<String>(), s.all().map { it.id })
+    }
+
+    /** ⚠ The disk icon at that moment: the reopened picture stays, and no second one is made. */
+    @Test
+    fun theDiskLeavesAReopenedPictureWhileItsLookIsWritten() = onTheCanvas(autosave = true) { vm, s, id ->
+        whileALookIsWritten(vm) { vm.toggleKeepResult(vm.canvas.previews[out]!!.first) }
+        assertEquals(listOf(id), s.all().map { it.id })
+    }
+
     /** ⚠ REG-6: after a restart a locked-seed Run finds its old item, and the first look made a second one beside it. */
     @Test
     fun aLookOnAPictureResultsAlreadyHadRewritesThatItem() = onTheCanvas(autosave = true) { vm, s, id ->

@@ -191,8 +191,8 @@ object BackendProcess {
 
     private const val EXEC_PREFIX = "exec: "
 
-    /** ⚠ What the backend prints as it takes a render (`main.cpp`, "Req Rcvd: P:…"). */
-    private const val REQUEST = "Req Rcvd"
+    /** ⚠ What the backend prints as it takes a render: "Req Rcvd: P:…" (`main.cpp`), "Video Rcvd: P:…" (`VideoEndpoint.hpp`). */
+    private const val REQUEST = " Rcvd: P:"
 
     internal const val QNN_SESSION_REFUSED = "DspTransport.getHandle failed"
 

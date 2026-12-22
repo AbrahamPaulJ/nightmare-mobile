@@ -1830,7 +1830,9 @@ internal fun mrjFilter(
 ): List<com.abrah.nightmare.HarnessViewModel.MrjRow> {
     val kept = rows.filter { r ->
         val e = r.entry
-        matchesWords(e.label + " " + e.file + " " + e.repo, query) &&
+        // ⭐ Anywhere in the name here, as before 1.6.467: his file names are run together ("cyberrealistic").
+        val hay = (e.label + " " + e.file + " " + e.repo).lowercase()
+        query.lowercase().split(' ').all { it in hay } &&
             (kind == null || mrjKindKey(e) == kind) &&
             (installed == null || r.installed == installed) &&
             (!fits || r.installed || e.fit != com.abrah.nightmare.MrjCatalog.Fit.NO)

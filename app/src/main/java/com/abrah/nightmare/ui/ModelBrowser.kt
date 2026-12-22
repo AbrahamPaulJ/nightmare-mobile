@@ -114,6 +114,8 @@ fun matchesSub(spec: ModelSpec, sub: SubKind): Boolean = when (sub) {
 internal fun typeWords(spec: ModelSpec): String = buildString {
     // ⭐ "SD 1.5" is typed sd15 too.
     append(spec.id).append(' ').append(spec.family.label).append(' ').append(spec.family.label.replace(".", ""))
+    // ⭐ ...and SDXL is typed xl: every one of them, whatever its name.
+    if (spec.family == com.abrah.nightmare.Family.SDXL) append(" xl")
     if (spec.isInpaintModel()) append(" inpaint inpainting")
     if (spec.family.edit) append(" edit editing")
     if (spec.family.dit) append(" dit")
@@ -130,9 +132,15 @@ private val HUMPS = Regex("""\p{Lu}?\p{Ll}+|\p{Lu}+(?!\p{Ll})""")
 /** Letters and digits apart: "YuE2" is yue, 2. */
 private fun parts(s: String): List<String> = PARTS.findAll(s).map { it.value.lowercase() }.toList()
 
-/** …and the words inside a run-together name: "AbsoluteReality" has a reality. */
+/**
+ * …and the words inside a run-together name: "AbsoluteReality" has a reality, "AnimagineXL" an xl, "AnythingV5" a v5. ⚠ A short
+ * one only in capitals, or one capital before a number: two small letters inside a name are not a word.
+ */
 private fun words(s: String): List<String> =
-    parts(s) + HUMPS.findAll(s).map { it.value.lowercase() }.filter { it.length > 2 }
+    parts(s) + HUMPS.findAll(s).filter { m ->
+        val w = m.value
+        w.length > 2 || (w.length == 2 && w.all(Char::isUpperCase)) || (w[0].isUpperCase() && w.length == 1 && s.getOrNull(m.range.last + 1)?.isDigit() == true)
+    }.map { it.value.lowercase() }
 
 /**
  * ⭐⭐ The search's one rule, for every kind of card (the user, 2026-12-22: "If i type ace its not showing ace models at top

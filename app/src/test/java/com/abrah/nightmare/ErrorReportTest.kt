@@ -41,6 +41,14 @@ class ErrorReportTest {
         assertEquals(count, ErrorReport.redact(count, emptyList()))
     }
 
+    /** ⭐ An earlier clip's prompt, edited on the canvas since, is left out of a report too; its size and seed stay. */
+    @Test
+    fun aClipsPromptIsLeftOutWhenTheCanvasNoLongerHasIt() {
+        val out = ErrorReport.redact("Video Rcvd: P:a red fox runs Size:832x480x49 Seed:7 I2V:1 Control:0 Ref:0", listOf("something else"))
+        assertEquals("Video Rcvd: P:[prompt removed] Size:832x480x49 Seed:7 I2V:1 Control:0 Ref:0", out)
+        assertEquals("Video Rcvd: P:[prompt removed]", ErrorReport.redact("Video Rcvd: P:a red fox", emptyList()))
+    }
+
     @Before
     fun clean() = BackendProcess.output.clear()
 
@@ -138,11 +146,11 @@ class ErrorReportTest {
         assertTrue(text, text.contains("16.00 GB total"))
     }
 
-    /** ⭐ Walkthrough 1.6.424, item 8: GitHub or Play, beside the version. */
+    /** ⭐ Walkthrough 1.6.424, item 8: which build, beside the version. */
     @Test
     fun theHeaderNamesTheBuild() {
         assertTrue(ErrorReport.render(facts(emptyList()).copy(store = ErrorReport.storeName(play = false)), emptyList()).contains("app: 1.6.068 (168) · GitHub build\n"))
-        assertTrue(ErrorReport.render(facts(emptyList()).copy(store = ErrorReport.storeName(play = true)), emptyList()).contains("app: 1.6.068 (168) · Google Play build\n"))
+        assertTrue(ErrorReport.render(facts(emptyList()).copy(store = ErrorReport.storeName(play = true)), emptyList()).contains("app: 1.6.068 (168) · build B\n"))
     }
 
     /** ⭐ Item 7: a picture run says its mode, engine, memory and whether its decode was done again. */
