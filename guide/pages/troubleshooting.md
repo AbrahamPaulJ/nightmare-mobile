@@ -20,7 +20,7 @@ phone ran out of memory: close other apps, or pick a smaller canvas or a smaller
 ## A flow is dimmed and will not open
 
 It needs a newer chip than your phone has; the card says which (for example *"this flow needs
-v79 (Snapdragon 8 Elite+)"*). Both video flows need an 8 Elite; image edit needs an 8 Gen 3.
+v79 (Snapdragon 8 Elite+)"*). Neodragon video needs an 8 Elite; Wan 2.2 video needs an 8 Gen 3, or an 8s Gen 3 or 8s Gen 4.
 Nothing can change this. The models are built for that generation of NPU.
 
 ## A model says "this device cannot run it"

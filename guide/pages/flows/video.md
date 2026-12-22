@@ -6,7 +6,7 @@ There are four video models. Install any of them:
 
 | model | makes | needs |
 |---|---|---|
-| **Wan 2.2 Turbo** (6.25 GB) | up to 5 seconds, any shape up to 1280 × 704. The better clips; minutes per clip | Snapdragon 8 Elite or newer (alpha on 8 Gen 3: tell us if it runs) |
+| **Wan 2.2 Turbo** (6.25 GB) | up to 5 seconds, any shape up to 1280 × 704. The better clips; minutes per clip | Snapdragon 8 Elite or newer (alpha on 8 Gen 3, experimental on 8s Gen 3 and 8s Gen 4: tell us if it runs) |
 | **Wan 2.2 14B** (about 21 GB; 3.7 GB less beside Wan 2.2 Turbo) | your picture moving, or text to video through a picture first (**Text to video (14B)** below). The best motion and detail, and slow: about 9 minutes for 2 seconds at 480 × 832, 12 minutes for 1 second at 720 × 1280 (faces come out much sharper at the larger size) | Snapdragon 8 Gen 3 or newer, 12 GB of RAM (on an 8 Gen 3, up to 832 × 480) |
 | **MiniMax H3** (17.5 GB; 2.4 GB less beside Krea 2) | a clip **with sound**: speech, sound effects and music made with the picture. Up to 5.2 seconds at 384 × 384, 3 seconds at 832 × 480. About 6 minutes for 3 seconds at 384 × 384 (**Text to video with sound** below) | Snapdragon 8 Gen 3 or newer, 12 GB of RAM. Not licensed for the EU, the UK, South Korea or the US |
 | **Neodragon** (about 8.6 GB) | 2 seconds at 1024 × 640 in about 25 seconds | Snapdragon 8 Elite or 8 Elite Gen 5 |
@@ -123,7 +123,7 @@ Results) saves the frame on screen to the gallery as a picture.
 
 *Your picture moving like a video you choose: its pose, frame by frame.*
 
-**Needs** Wan 2.2 Fun Control: about 3.7 GB with Wan 2.2 Turbo installed (it borrows Turbo's text
+**Needs** an 8 Gen 3 or newer, or an 8s Gen 3 or 8s Gen 4 (experimental), and Wan 2.2 Fun Control: about 3.7 GB with Wan 2.2 Turbo installed (it borrows Turbo's text
 encoder and decoder), 7.3 GB without. **Models → Video → Wan 2.2 Fun Control → Download.**
 
 **Nodes:** Prompt, Image (who moves) and **Video** (the moving clip) → Motion transfer → Output.
