@@ -3,7 +3,7 @@ name: dit-sim-ops
 on:
   workflow_dispatch:
   push:
-    branches: ["engine-audit-fixes", "engine-gelu-*"]
+    branches: ["engine-audit-fixes", "engine-audit-fixes-pin", "engine-gelu-*"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-sim-ops.yml"]
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [v73, v75, v79]
-        test: [guardtest 222]
+        test: [guardtest 222, gelutest 223]
     timeout-minutes: 30
     env:
       TEST: ${{ matrix.test }}

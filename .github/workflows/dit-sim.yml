@@ -3,7 +3,7 @@ name: dit-sim
 on:
   workflow_dispatch:
   push:
-    branches: ["dit-12*", "dit-176*", "krea-stream", "dit-185*", "engine-audit-fixes"]
+    branches: ["dit-12*", "dit-176*", "krea-stream", "dit-185*", "engine-audit-fixes", "engine-audit-fixes-pin"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-sim.yml"]
 permissions:
   contents: read
