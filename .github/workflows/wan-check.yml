@@ -10,9 +10,9 @@ on:
 permissions:
   contents: read
 jobs:
-  check:
+  build:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: sd-cli and wanrun
@@ -37,15 +37,37 @@ jobs:
           g++ $F wanconv.cpp -o "$T/wanconv"
           g++ $F -ffast-math -Iwan-fake -I"$T/hx/flux3/hexagon/mega" -c wan-fake/fakemega.cpp -o "$T/fake.o"
           g++ $F -Iwan-fake -I"$T/hx/flux3/hexagon/mega" -I"$T/hx/flux3/runner" wanrun.cpp "$T/fake.o" -o "$T/wanrun"
-          python3 -m pip install -q numpy gguf --break-system-packages; python3 -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu --break-system-packages
+          mkdir "$T/bin"; cp "$T/sd-cli" "$T/wanconv" "$T/wanrun" "$T/bin/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wan-check-bin
+          path: ${{ runner.temp }}/bin
+          if-no-files-found: error
+
+  # One machine a case, side by side.
+  check:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ["i256 256 256 5 all i2v", "i0 832 480 9 0 i2v", "i1 832 480 9 1 i2v", "i30 832 480 9 all i2v", "t30 832 480 9 all t2v"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wan-check-bin
+          path: ${{ runner.temp }}
       - name: The weights
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/m"; cd "$RUNNER_TEMP/m"; H=https://huggingface.co
-          curl -fsSL -o dit.gguf $H/hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF/resolve/main/Wan2_2-TI2V-5B-Turbo-Q4_0.gguf
+          (python3 -m pip install -q numpy gguf --break-system-packages && python3 -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu --break-system-packages) & PIP=$!
+          chmod +x "$RUNNER_TEMP"/{sd-cli,wanconv,wanrun}; mkdir -p "$RUNNER_TEMP/m"; cd "$RUNNER_TEMP/m"; H=https://huggingface.co
+          curl -fsSL -o dit.gguf $H/hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF/resolve/main/Wan2_2-TI2V-5B-Turbo-Q4_0.gguf & DL=$!
           curl -fsSL -o umt5.gguf $H/city96/umt5-xxl-encoder-gguf/resolve/main/umt5-xxl-encoder-Q4_K_M.gguf
           curl -fsSL -o tae.safetensors https://raw.githubusercontent.com/madebyollin/taehv/fa579a9a726b0a55951998d73e309bfdf0abd342/safetensors/taew2_2.safetensors
-          ls -l; "$RUNNER_TEMP/wanconv" dit.gguf "$RUNNER_TEMP/pack" | tail -1; df -h / | tail -1; free -m | head -2
+          wait $DL; wait $PIP; ls -l; "$RUNNER_TEMP/wanconv" dit.gguf "$RUNNER_TEMP/pack" | tail -1; df -h / | tail -1; free -m | head -2
       - name: The checks
         run: |
           set -euo pipefail
@@ -59,8 +81,4 @@ jobs:
             grep -a 'wan extern' "$T/$1.log" | tr '\r' '\n' | grep -a 'wan extern' | sed 's/.*wan extern/wan extern/'; echo "($((SECONDS - t)) s)"
             python3 "$GITHUB_WORKSPACE/engines/hexanima/wan_truth.py" "$T/m/dit.gguf" "$NM_WAN_WORK" $(($2 / 16)) $(($3 / 16)) $((($4 - 1) / 4 + 1)) 1000 $S $B $Q
           }
-          one i256 256 256 5 all i2v
-          one i0 832 480 9 0 i2v
-          one i1 832 480 9 1 i2v
-          one i30 832 480 9 all i2v
-          one t30 832 480 9 all t2v
+          one ${{ matrix.case }}
