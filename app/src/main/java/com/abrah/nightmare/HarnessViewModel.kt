@@ -8476,8 +8476,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         video: java.io.File? = null,
     ) {
         val bmp = ops.images.get(imageId)
+        // ⚠ A keep that fails SAYS so where a person looks (audit V3-3): both failures only reached the harness log,
+        // so a full disk lost every picture of a run with nothing on screen.
         if (bmp == null) {
             say("that picture is no longer in memory", bad = true)
+            toast(text(R.string.save_failed, "that picture is no longer in memory"))
             return
         }
         // ⚠ Synchronous, on Main: [kept] only learns of a keep after the IO write, so a
@@ -8494,7 +8497,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         // ⭐ A look tried on this picture rewrites this item ([LookKeeper]).
                         if (auto && from != null) lookKeeper.bind(from, it.id, item.originalId ?: imageId)
                     },
-                    onFailure = { say("could not keep it. ${it.message}", bad = true) },
+                    onFailure = {
+                        say("could not keep it. ${it.message}", bad = true)
+                        toast(text(R.string.save_failed, it.message ?: it.javaClass.simpleName))
+                    },
                 )
                 refreshResults()
                 keeping.remove(imageId)
@@ -10971,17 +10977,31 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             done++
         }
         batchProgress = null
+        settleBatch(batchId, done, combos.size, started)
+    }
+
+    /**
+     * ⭐ The end of a sweep: what it KEPT, counted from Results.
+     *
+     * ⚠⚠ Audit V3-3 and V3-7: the count was the number of renders, so a sweep whose keeps all failed (a full disk)
+     * still said "All 4 are in Results"; and the keeps are written on IO, so the last picture was often not in
+     * Results yet when the review was offered. ⇒ Wait for the writes, then count this sweep's items.
+     */
+    internal suspend fun settleBatch(batchId: String, done: Int, total: Int, started: Long) {
+        while (keeping.isNotEmpty()) kotlinx.coroutines.delay(20)
+        refreshResults()
+        val items = kept.filter { it.batchId == batchId }.sortedBy { it.savedAt }.map { it.id }
         runLog = runLog.copy(
             startedAtMs = 0L, now = null, step = null,
             totalMs = android.os.SystemClock.elapsedRealtime() - started,
             // ⭐⭐ Every run was kept, and the canvas shows only the LAST one —
             // so say where the other seven went and offer to open it.
-            keptCount = done,
+            keptCount = items.size,
         )
-        say("batch: $done of ${combos.size} done. All $done are in Results")
-        refreshResults()
+        say("batch: $done of $total done. ${items.size} are in Results")
+        if (items.size < done && runError == null) runError = text(R.string.save_failed, "${done - items.size} / $done")
         // ⭐ GitHub #101: a popup when a batch is complete, to go through it and keep or delete each picture.
-        if (done >= 2) reviewOffer = kept.filter { it.batchId == batchId }.sortedBy { it.savedAt }.map { it.id }.takeIf { it.size >= 2 }
+        if (done >= 2) reviewOffer = items.takeIf { it.size >= 2 }
     }
 
     /**
@@ -11499,7 +11519,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
 
 
-    private val ops = HarnessOps(app, object : HarnessOps.Sink {
+    internal val ops = HarnessOps(app, object : HarnessOps.Sink {
         override fun say(text: String, bad: Boolean) = this@HarnessViewModel.say(text, bad)
         override fun image(bitmap: Bitmap) { this@HarnessViewModel.image = bitmap.asImageBitmap() }
         override fun progress(stepOfTotal: Pair<Int, Int>?) {
