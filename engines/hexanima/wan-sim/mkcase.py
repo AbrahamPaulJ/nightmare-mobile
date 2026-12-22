@@ -18,6 +18,8 @@ CASES = {
     'cross': dict(D=768, H=6, F=1792, T=64, V=50, C=96, ops=['ca']),
     'ffn':   dict(D=768, H=6, F=3584, T=64, V=64, C=64, ops=['ff']),
     'block': dict(D=768, H=6, F=3584, T=96, V=75, C=64, ops=['n1', 'sa', 'n3', 'ca', 'n2', 'ff']),
+    'i2v':   dict(D=768, H=6, F=3584, T=96, V=75, C=64, S=37, ops=['n1', 'sa', 'n3', 'ca', 'n2', 'ff']),   # image to video: rows below S have their own modulation
+    'i2vnorm': dict(D=768, H=6, F=1792, T=64, V=64, C=64, S=6, ops=['n1']),
     'self5b':  dict(D=3072, H=24, F=14336, T=64, V=50, C=64, ops=['n1', 'sa']),
     'cross5b': dict(D=3072, H=24, F=14336, T=32, V=32, C=64, ops=['n3', 'ca']),
     'ffn5b':   dict(D=3072, H=24, F=14336, T=32, V=32, C=32, ops=['n2', 'ff']),
@@ -102,6 +104,10 @@ def make(name, control, d, hx):
     x[V:] = rnd(T - V, D, k=3) + 5                            # padding rows hold rubbish that must not leak
     ctx = rnd(C, D)
     e = [rnd(D, k=0.2) + (1.0 if i % 3 == 1 else 0) for i in range(6)]     # shift, 1 + scale, gate, twice (Wan's e0..e5)
+    S = c.get('S', 0); e2 = [rnd(D, k=0.2) + (1.0 if i % 3 == 1 else 0) for i in range(6)] if S else e
+    row = lambda i: np.where(np.arange(T)[:, None] < S, e[i], e2[i]) if S else e[i]      # each row's own modulation
+    two = lambda *i: [e[k] for k in i] + ([e2[k] for k in i] if S else [])
+    sp = {'M_SPLIT': 0 if not S else S // 32 * 32 + 32 if control == 'split' else S}
     w3, b3 = rnd(D, k=0.2) + 1, rnd(D, k=0.2)
     wts, off, ref = b'', {}, {}
     permH = np.concatenate([h * HD + PERM for h in range(H)])
@@ -157,19 +163,20 @@ def make(name, control, d, hx):
     y, h = x.astype(np.float64), h0.astype(np.float64)
     for op in ops:
         if op in ('n1', 'n2', 'n3'):
-            w, b = {'n1': (e[1], e[0]), 'n2': (e[4], e[3]), 'n3': (w3, b3)}[op]
-            call(91, [w, b], M_A0=at['M_H'], M_OPT=ln); h = norm(y, w, b)
+            i, j = {'n1': (1, 0), 'n2': (4, 3), 'n3': (0, 0)}[op]
+            if op == 'n3': call(91, [w3, b3], M_A0=at['M_H'], M_OPT=ln); h = norm(y, w3, b3)
+            else: call(91, two(i, j), M_A0=at['M_H'], M_OPT=ln, **sp); h = norm(y, row(i), row(j))
         elif op == 'sa':
-            call(90, [e[2]], M_WOFF=off[op], M_A0=at['M_H'], M_A1=at['M_H'], M_A2=D // 32, M_A3=D // 32, M_A4=3, M_A5=at['M_COS'], M_A6=at['M_SIN'], M_A7=at['KIN'], M_HEADS=heads, M_KVALID=kv)
-            y = y + attn(h, h, P[op], H, ang, V) * e[2]
+            call(90, two(2), **sp, M_WOFF=off[op], M_A0=at['M_H'], M_A1=at['M_H'], M_A2=D // 32, M_A3=D // 32, M_A4=3, M_A5=at['M_COS'], M_A6=at['M_SIN'], M_A7=at['KIN'], M_HEADS=heads, M_KVALID=kv)
+            y = y + attn(h, h, P[op], H, ang, V) * row(2)
         elif op == 'ca':
             call(90, [np.ones(D)], M_WOFF=off[op], M_NVALID=C, M_A0=at['M_H'], M_A1=at['CTX'], M_A2=D // 32, M_A3=D // 32, M_A4=0, M_A5=at['M_COS'], M_A6=at['M_SIN'], M_A7=at['KIN'], M_HEADS=heads)
             y = y + attn(h, ctx.astype(np.float64), P[op], H, None, C)
         else:
-            call(92, [e[5]], M_WOFF=off[op], M_A0=at['M_H'], M_A1=F // 32, M_OPT=fb)
+            call(92, two(5), **sp, M_WOFF=off[op], M_A0=at['M_H'], M_A1=F // 32, M_OPT=fb)
             W1, c1, W2, c2 = P[op]; m = h @ W1.T + c1
             m = 0.5 * m * (1 + np.tanh(np.sqrt(2 / np.pi) * (m + 0.044715 * m ** 3)))
-            y = y + (m @ W2.T + c2) * e[5]
+            y = y + (m @ W2.T + c2) * row(5)
     np.array([len(calls), meta_id['M_NMETA']] + [v for o, n, m in calls for v in [o, n] + m], np.int32).tofile(d + '/calls.i32')
     for n, b in (('wts', wts or b'\0' * 4096), ('blob', blob), ('mod', mods)): open(f'{d}/{n}.bin', 'wb').write(b)
     np.savez(d + '/ref.npz', x=x, y=y, h=h, at_x=at['M_X'], at_h=at['M_H'], only_h=all(o[0] == 'n' for o in ops))

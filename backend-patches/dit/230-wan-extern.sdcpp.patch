@@ -1,4 +1,4 @@
-nightmare (dit/230, in work, not in the series): Wan 2.2 TI2V 5B text to video on HexAnima's flux3 kernels through wanrun.
+nightmare (dit/230, in work, not in the series): Wan 2.2 TI2V 5B, text and image to video, on HexAnima's flux3 kernels through wanrun.
 Inert without NM_WAN_EXTERN.
 
 diff --git a/src/model/diffusion/wan.hpp b/src/model/diffusion/wan.hpp
@@ -23,17 +23,18 @@ index 7eeb3a9..6775479 100644
                  auto block = std::dynamic_pointer_cast<WanAttentionBlock>(blocks["blocks." + std::to_string(i)]);
  
                  x = block->forward(ctx, x, e0, pe, context, context_img_len, e0_rest, frame_tokens);
-@@ -1262,6 +1264,19 @@ namespace WAN {
+@@ -1262,6 +1264,20 @@ namespace WAN {
                  return build_graph(x, timesteps, context, clip_fea, c_concat, time_dim_concat, vace_context, vace_strength);
              };
  
-+            // nightmare (dit/230): text to video on the runner's kernels when NM_WAN_EXTERN is set (wan_extern.hpp).
++            // nightmare (dit/230): text and image to video on the runner's kernels when NM_WAN_EXTERN is set (wan_extern.hpp).
 +            if (WanExtern::enabled() && config.dim == 3072 && config.in_dim == 48 && config.vace_layers == 0 && x.dim() >= 4 &&
 +                x.shape()[3] == 48 && x.numel() == x.shape()[0] * x.shape()[1] * x.shape()[2] * 48 && clip_fea.empty() && c_concat.empty() &&
 +                time_dim_concat.empty() && vace_context.empty() && !context.empty() && context.dim() >= 2 &&
 +                context.numel() == context.shape()[0] * context.shape()[1] && !timesteps.empty() &&
-+                std::all_of(timesteps.values().begin(), timesteps.values().end(), [&](float t) { return t == timesteps.values()[0]; })) {
-+                auto out = WanExtern::denoise(x, timesteps.values()[0], context);
++                std::all_of(timesteps.values().begin() + (timesteps.numel() > 1), timesteps.values().end(), [&](float t) { return t == timesteps.values().back(); })) {
++                // One timestep, or the start image's and then everybody else's (process_timesteps).
++                auto out = WanExtern::denoise(x, timesteps.values().back(), context, timesteps.numel() > 1 ? timesteps.values()[0] : -1.f);
 +                if (!out.empty() && MossExtern::env("NM_WAN_CHECK")) {
 +                    WanExtern::compare(out, restore_trailing_singleton_dims(GGMLRunner::compute(get_graph, n_threads, false), x.dim()));
 +                }
@@ -48,14 +49,14 @@ new file mode 100644
 index 0000000..e8c3935
 --- /dev/null
 +++ b/src/pipeline/wan_extern.hpp
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,116 @@
 +#ifndef __SD_PIPELINE_WAN_EXTERN_HPP__
 +#define __SD_PIPELINE_WAN_EXTERN_HPP__
 +
-+// Nightmare (backend-patches/dit/230, in work): Wan 2.2 TI2V 5B, text to video, on HexAnima's flux3 kernels (github.com/ayanoby/
++// Nightmare (backend-patches/dit/230, in work): Wan 2.2 TI2V 5B on HexAnima's flux3 kernels (github.com/ayanoby/
 +// hexanima, MIT) through our own runner (nightmare-mobile engines/hexanima/wanrun.cpp). Inert unless NM_WAN_EXTERN names it.
 +// Only the denoiser moves: the text encoder, the sampler, the previews and the decoder stay in this engine, whose own Wan
-+// weights are then never staged. A request the runner does not cover (a start image, control, VACE) uses this engine's Wan.
++// weights are then never staged. A request the runner does not cover (an end image, control, VACE) uses this engine's Wan.
 +//   NM_WAN_EXTERN   wanrun                         NM_WAN_PACK   wanconv's OUTDIR
 +//   NM_WAN_WORK     scratch dir, also wanrun.log   NM_WAN_CHECK=1   also runs this engine's Wan and logs the difference
 +// The child's own switches (ADSP_LIBRARY_PATH, WAN_KEEP) are inherited. The process code is moss_extern.hpp's.
@@ -91,8 +92,9 @@ index 0000000..e8c3935
 +        return fclose(f) == 0 && ok;
 +    }
 +
-+    // One denoising step: x is [C][T][H][W] (ne W, H, T, C). Empty on failure; the engine then ends the request.
-+    inline sd::Tensor<float> denoise(const sd::Tensor<float>& x, float timestep, const sd::Tensor<float>& context) {
++    // One denoising step: x is [C][T][H][W] (ne W, H, T, C); first >= 0 is the first latent frame's own timestep (a start
++    // image). Empty on failure; the engine then ends the request.
++    inline sd::Tensor<float> denoise(const sd::Tensor<float>& x, float timestep, const sd::Tensor<float>& context, float first) {
 +        const char *exe = MossExtern::env("NM_WAN_EXTERN"), *pack = MossExtern::env("NM_WAN_PACK"), *work = MossExtern::env("NM_WAN_WORK");
 +        if (!pack || !work) {
 +            LOG_ERROR("wan extern: NM_WAN_PACK and NM_WAN_WORK are needed");
@@ -132,7 +134,7 @@ index 0000000..e8c3935
 +        const std::string in = dir + "/in.f32", res = dir + "/out.f32";
 +        char line[128];
 +        snprintf(line, sizeof line, "step %" PRId64 " %" PRId64 " %" PRId64 " %.6f ", x.shape()[0], x.shape()[1], x.shape()[2], timestep);
-+        if (!put(in, x.data(), (size_t)x.numel()) || !ask(line + in + " " + res, "done")) return lost("a step");
++        if (!put(in, x.data(), (size_t)x.numel()) || !ask(line + in + " " + res + (first >= 0.f ? " " + std::to_string(first) : ""), "done")) return lost("a step");
 +        FILE* f       = fopen(res.c_str(), "rb");
 +        const bool ok = f && fread(out.data(), 4, (size_t)out.numel(), f) == (size_t)out.numel();
 +        if (f) fclose(f);

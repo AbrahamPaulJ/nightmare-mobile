@@ -4,7 +4,7 @@
 set -euo pipefail
 export D=$(cd "$(dirname "$0")" && pwd) O=$(mktemp -d) ARCH=${ARCH:-v69} HX
 export T=$(ls -d "$HEXAGON_SDK"/tools/HEXAGON_Tools/*/Tools/bin | sort -V | tail -1)
-CASES=${*:-norm norm3 self cross ffn block self5b cross5b ffn5b norm!rms norm3!rms self!heads self!mask cross!heads ffn!bias block!mask}
+CASES=${*:-norm norm3 self cross ffn block i2v i2vnorm self5b cross5b ffn5b i2v!split i2vnorm!split norm!rms norm3!rms self!heads self!mask cross!heads ffn!bias block!mask}
 [ "$(tr ' ' '\n' <<< "$CASES" | sort -u | wc -l)" = "$(wc -w <<< "$CASES")" ] || { echo "a case is listed twice"; exit 1; }
 PART=${PART:-1/1}; CASES=$(tr ' ' '\n' <<< "$CASES" | awk -v i="${PART%/*}" -v m="${PART#*/}" 'NR % m == i % m')   # CI runs the parts side by side
 M=$HX/flux3/hexagon/mega

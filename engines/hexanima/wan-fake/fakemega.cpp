@@ -47,13 +47,14 @@ extern "C" int mega_block(remote_handle64, const int* m, int nmeta, int wfd, int
   *rc = 0; if (nmeta != M_NMETA || !g_map[wfd] || !g_map[bfd]) { fprintf(stderr, "fake: buffers not mapped, or the wrong meta size\n"); return -1; }
   uint8_t *b = g_fd.at(bfd); const uint8_t* w = g_fd.at(wfd) + m[M_WOFF]; const int nc = m[M_NCB], D = nc * 32, n = m[M_NTOK]; float* x = (float*)(b + m[M_X]); const float* g = (const float*)mod;
   const uint8_t* hn = b + m[M_HN]; auto nbs = [](int K) { return (size_t)128 + (size_t)K * 32; };
+  const int sp = m[M_SPLIT];   // rows from sp on use the second modulation set
   if (m[M_MODE] == 91) {
-    if (modlen != 2 * D * 4 || !(m[M_OPT] & 1)) return -2;
+    if (modlen != (sp ? 4 : 2) * D * 4 || !(m[M_OPT] & 1)) return -2;
     for (int r = 0; r < n; r++) { double mu = 0, s = 0; for (int c = 0; c < D; c++) mu += x[t32(r, c, nc)]; mu /= D; for (int c = 0; c < D; c++) { const double d = x[t32(r, c, nc)] - mu; s += d * d; }
-      const double k = 1 / std::sqrt(s / D + 1e-6); for (int c = 0; c < D; c++) { __fp16 h = (__fp16)((x[t32(r, c, nc)] - mu) * k * g[c] + g[D + c]); memcpy(b + m[M_A0] + 2 * t16(r, c, nc), &h, 2); } }
+      const float* u = sp && r >= sp ? g + 2 * D : g; const double k = 1 / std::sqrt(s / D + 1e-6); for (int c = 0; c < D; c++) { __fp16 h = (__fp16)((x[t32(r, c, nc)] - mu) * k * u[c] + u[D + c]); memcpy(b + m[M_A0] + 2 * t16(r, c, nc), &h, 2); } }
     return 0;
   }
-  if (modlen != D * 4) return -2;
+  if (modlen != (sp ? 2 : 1) * D * 4) return -2;
   const V h = rot(get16(b + m[M_A0], n, D), n, D, hn); V out;
   if (m[M_MODE] == 90) {
     const int H = m[M_HEADS], hd = D / H, nk = m[M_NVALID], kv = m[M_KVALID] > 0 ? m[M_KVALID] : nk, fl = m[M_A4]; if (hd != 128 || nk % 32 || kv > nk || fl & 4) return -3;
@@ -71,6 +72,6 @@ extern "C" int mega_block(remote_handle64, const int* m, int nmeta, int wfd, int
     const int F = m[M_A1] * 32; if (!(m[M_OPT] & 2)) return -3; const size_t o2 = (size_t)(F / 32) * nbs(D), ob = o2 + (size_t)nc * nbs(F);
     V a = mul(h, n, D, w, F, w + ob); for (float& e : a) e = 0.5f * e * (1 + std::tanh(0.7978845608f * (e + 0.044715f * e * e * e))); out = mul(rot(a, n, F, hn), n, F, w + o2, D, w + ob + (size_t)F * 4);
   } else return -4;
-  for (int r = 0; r < n; r++) for (int c = 0; c < D; c++) x[t32(r, c, nc)] += g[c] * out[(size_t)r * D + c];
+  for (int r = 0; r < n; r++) for (int c = 0; c < D; c++) x[t32(r, c, nc)] += g[sp && r >= sp ? D + c : c] * out[(size_t)r * D + c];
   return 0;
 }

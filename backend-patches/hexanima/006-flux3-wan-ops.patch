@@ -58,8 +58,82 @@ index 31d1485..498a472 100644
        gemm_run_geo(hr, ntok, FFN / 2, WB(oF2), D, t16, vt, &e, &d1); } TICK();
      gemm_set_q8(1);
      goto done;
+diff --git a/flux3/hexagon/mega/blk.c b/flux3/hexagon/mega/blk.c
+index 31d1485..c36f4cf 100644
+--- a/flux3/hexagon/mega/blk.c
++++ b/flux3/hexagon/mega/blk.c
+@@ -75,6 +75,8 @@ static void rot_run(const u16 *A, u16 *O, int ns, int nct, const u16 *hn_dram, u
+ /* LayerNorm (with mean) with two row kinds: slabs < ns0 use M/N, the others M1/N1 */
+ static void p_lnn2(void *a, int i, int n) { par_t *p = (par_t *)a; for (int s = i; s < p->ns; s += n) { const int k = s >= p->ns0; k_lnmod_s(p->x + (size_t)s * NCB * 1024, p->h + (size_t)s * NCB * T16, 1, k ? p->M1 : p->M, k ? p->N1 : p->N, p->eps); } }
+ static void p_rms2(void *a, int i, int n) { par_t *p = (par_t *)a; for (int s = i; s < p->ns; s += n) { const int k = s >= p->ns0; k_rmsmod_s(p->x + (size_t)s * NCB * 1024, p->h + (size_t)s * NCB * T16, 1, k ? p->M1 : p->M, k ? p->N1 : p->N, p->eps); } }
++static int g_r0;   /* mode 91 with M_SPLIT: the first g_r0 rows of slab ns0 still use M/N */
++static void p_lnns(void *a, int i, int n) { par_t *p = (par_t *)a; for (int s = i; s < p->ns; s += n) { const int k = s >= p->ns0; k_lnmod_split(p->x + (size_t)s * NCB * 1024, p->h + (size_t)s * NCB * T16, p->M, p->N, p->M1, p->N1, !k ? 32 : s == p->ns0 ? g_r0 : 0, p->eps); } }
+ static void p_lnn(void *a, int i, int n) { par_t *p = (par_t *)a; for (int s = i; s < p->ns; s += n) k_lnmod_s(p->x + (size_t)s * NCB * 1024, p->h + (size_t)s * NCB * T16, 1, p->M, p->N, 1e-6f); }
+ 
+ /* ---------------- attention (joint, NHEAD heads, last key tile masked) ---------------- */
+@@ -494,22 +496,23 @@ static int mega_block_impl(remote_handle64 hd, const int *meta, int nmeta, int w
+   if (meta[M_MODE] == 91) {   /* LTX DiT op: modulated RMSNorm h = rms(x) * M + N (M = 1 + scale, N = shift; mod = [M (D) | N (D)] f32) written to the fp16 tiles at meta[M_A0] */
+     const int nct = meta[M_NCB];
+     for (int cb = 0; cb < nct; cb++) { LM[cb] = *(const HVX_Vector *)(mod + cb * 32); LN[cb] = *(const HVX_Vector *)(mod + nct * 32 + cb * 32); }
+-    P.h = (u16 *)BUF(M_A0);
+-    if (meta[M_A8] > 0) {   /* image-to-video: the first M_A8 slabs (latent frame 0, timestep 0) use the first [M|N] set, the others a second set that follows it */
++    P.h = (u16 *)BUF(M_A0); const int lnorm = (meta[M_OPT] & 1) != 0;   /* LayerNorm: Wan norm1 / norm2 (M = 1 + scale, N = shift) and its affine norm3 (M = weight, N = bias) */
++    const int split = meta[M_SPLIT];   /* Wan image-to-video: the first M_SPLIT ROWS (latent frame 0) use the first set, where M_A8 counts slabs; LayerNorm only */
++    if (meta[M_A8] > 0 || split > 0) {   /* image-to-video: the first M_A8 slabs (latent frame 0, timestep 0) use the first [M|N] set, the others a second set that follows it */
+       static HVX_Vector LM1[MAXNCB] __attribute__((aligned(128))), LN1[MAXNCB] __attribute__((aligned(128)));
+       for (int cb = 0; cb < nct; cb++) { LM1[cb] = *(const HVX_Vector *)(mod + 2 * nct * 32 + cb * 32); LN1[cb] = *(const HVX_Vector *)(mod + 3 * nct * 32 + cb * 32); }
+-      P.M1 = LM1; P.N1 = LN1; P.ns0 = meta[M_A8]; P.eps = 1e-6f; pool_run(p_ln2, &P);
+-    } else pool_run(p_ln, &P);
++      P.M1 = LM1; P.N1 = LN1; P.ns0 = split > 0 ? split / 32 : meta[M_A8]; P.eps = 1e-6f; g_r0 = split % 32; pool_run(split > 0 ? p_lnns : lnorm ? p_lnn2 : p_ln2, &P);
++    } else pool_run(lnorm ? p_lnn : p_ln, &P);
+     TICK();
+     goto done;
+   }
+   if (meta[M_MODE] == 90) {   /* LTX DiT attention op (any query/key widths; 32 heads): x += gate * to_out(softmax(norm(q) norm(k)^T) v * 2 sigmoid(gate logits)), no mask. Weights pack: Q [I x Dq] K [I x Dk] V [I x Dk] O [Dq x I] GATE [64 x Dq] (int8 without ConvRot),
+        f32 q gain (1/sqrt(hd) folded) [I], k gain [I], fp16 bias vectors bq bk bv bo bg. meta: M_NCB Dq/32, M_NTOK query tokens, M_NVALID key tokens, M_A0 query input (fp16 tiles, un-rotated), M_A1 key input (== M_A0: self attention), M_A2 Dk/32, M_A3 I/32,
+        M_A8 (modes 90-92): slabs [0, M_A8) use the first modulation set/gate, the others the second one that follows it in mod (0 = a single set), M_A4 flags (1 rope q (M_COS/M_SIN tables), 2 rope k (M_A5/M_A6 offsets), 4 gate logits present, 8 keys/values already in the K/V buffers (windowed queries: nk = all keys), 16 only project keys/values into the K/V buffers at slab offset M_A9), M_A7 offset of the rotated key input buffer; mod = residual gate vector [Dq] f32 */
+-    const int Dqt = meta[M_NCB], Dkt = meta[M_A2], It = meta[M_A3], fl = meta[M_A4], nk = meta[M_NVALID], hdt = It / 32, NH = 32, nqs = ns, nks = nk / 32, self = meta[M_A1] == meta[M_A0];
++    const int Dqt = meta[M_NCB], Dkt = meta[M_A2], It = meta[M_A3], fl = meta[M_A4], nk = meta[M_NVALID], nkv = meta[M_KVALID] > 0 ? meta[M_KVALID] : nk, NH = meta[M_HEADS] > 0 ? meta[M_HEADS] : 32, hdt = It / NH, nqs = ns, nks = nk / 32, self = meta[M_A1] == meta[M_A0];
+ #define NBS(K) (128u + (size_t)((K) / 32) * 1024u)
+ #define BVS(n) ((size_t)((n) / 32) * 128u)
+-    const size_t oQ = 0, oK = oQ + (size_t)It * NBS(Dqt * 32), oV = oK + (size_t)It * NBS(Dkt * 32), oO = oV + (size_t)It * NBS(Dkt * 32), oG = oO + (size_t)Dqt * NBS(It * 32), oVec = oG + (size_t)2 * NBS(Dqt * 32);
++    const size_t oQ = 0, oK = oQ + (size_t)It * NBS(Dqt * 32), oV = oK + (size_t)It * NBS(Dkt * 32), oO = oV + (size_t)It * NBS(Dkt * 32), oG = oO + (size_t)Dqt * NBS(It * 32), oVec = oG + ((fl & 4) || !meta[M_HEADS] ? (size_t)2 * NBS(Dqt * 32) : 0);   /* Wan (M_HEADS set) has no head gates: its packs leave them out */
+     const float *qg = (const float *)(wts + oVec), *kg = qg + It * 32; const size_t oB = oVec + 8u * It * 32;
+     const u16 *bq = (const u16 *)(wts + oB), *bk = (const u16 *)(wts + oB + BVS(It * 32)), *bv = (const u16 *)(wts + oB + 2 * BVS(It * 32)), *bo = (const u16 *)(wts + oB + 3 * BVS(It * 32)), *bg = (const u16 *)(wts + oB + 4 * BVS(It * 32));
+     const u16 *qin = (const u16 *)BUF(M_A0), *kin = (const u16 *)BUF(M_A1); u16 *hr = (u16 *)BUF(M_HR), *hr2 = self ? hr : (u16 *)BUF(M_A7), *gl = (u16 *)BUF(M_LQ);
+@@ -531,24 +534,25 @@ static int mega_block_impl(remote_handle64 hd, const int *meta, int nmeta, int w
+       e.bias16 = bv; gemm_run_geo(hr2, nk, Dkt * 32, WB(oV), It * 32, v16, vt, &e, 0); }
+       if (fl & 4) { e.bias16 = bg; gemm_run_geo(qin, ntok, Dqt * 32, WB(oG), 64, gl, vt, &e, 0); } } TICK();
+     { qn1_t a = {q16, qg, cosT, sinT, nqs, It, hdt, fl & 1, tbl}; pool_run(p_qn1, &a); if (!haveKV) { qn1_t b = {k16, kg, ck, sk, nks, It, hdt, (fl >> 1) & 1, tbl}; pool_run(p_qn1, &b); } } TICK();
+-    attn_run(q16, k16, v16, o16, nqs, nk, nk, 0, 0, It, It, 1, vt); TICK();
++    attn_run(q16, k16, v16, o16, nqs, nk, nkv, 0, 0, It, It, 1, vt); TICK();
+     if (fl & 4) { gt_t gt = {o16, gl, nqs, It, hdt, NH}; pool_run(p_gt, &gt); } TICK();
+     rot_run(o16, hr, nqs, It, hnd, vt);
+-    { gemm_epi_t e; memset(&e, 0, sizeof e); e.mode = 1; e.x32 = x; e.gate = mod; if (meta[M_A8] > 0) { e.gate2 = mod + Dqt * 32; e.ns0 = meta[M_A8]; } e.bias16 = bo; gemm_run_geo(hr, ntok, It * 32, WB(oO), Dqt * 32, t16, vt, &e, 0); } TICK();
++    { gemm_epi_t e; memset(&e, 0, sizeof e); e.mode = 1; e.x32 = x; e.gate = mod; if (meta[M_A8] > 0 || meta[M_SPLIT] > 0) { e.gate2 = mod + Dqt * 32; e.ns0 = meta[M_SPLIT] > 0 ? meta[M_SPLIT] / 32 : meta[M_A8]; e.r0 = meta[M_SPLIT] % 32; } e.bias16 = bo; gemm_run_geo(hr, ntok, It * 32, WB(oO), Dqt * 32, t16, vt, &e, 0); } TICK();
+     g_hdt = 4; gemm_set_q8(1);
+     goto done;
+   }
+   if (meta[M_MODE] == 92) {   /* LTX DiT op: feed-forward x += gate * W2 gelu_tanh(W1 h), no biases; h = fp16 tiles at meta[M_A0] (output of the modulated norm op), D = M_NCB*32, ffn = M_A1*32; pack: W1 [ffn x D] W2 [D x ffn]; mod = gate [D] f32 */
+     const int Dt = meta[M_NCB], Ft = meta[M_A1], D = Dt * 32, FFN = Ft * 32;
+ #define NBS(K) (128u + (size_t)((K) / 32) * 1024u)
+-    const size_t oF1 = 0, oF2 = (size_t)Ft * NBS(D);
++    const size_t oF1 = 0, oF2 = (size_t)Ft * NBS(D), oB = oF2 + (size_t)Dt * NBS(FFN);
++    const u16 *bf1 = (meta[M_OPT] & 2) ? (const u16 *)(wts + oB) : 0, *bf2 = bf1 ? bf1 + (size_t)Ft * 64 : 0;   /* fp16, 128 B per 32 columns: b1 [ffn], b2 [D] */
+     const u16 *hnd = (const u16 *)BUF(M_HN), *hin = (const u16 *)BUF(M_A0); u16 *hr = (u16 *)BUF(M_HR); gemm_set_q8(3);
+     rot_run(hin, hr, ns, Dt, hnd, vt); TICK();
+-    { gemm_epi_t e; memset(&e, 0, sizeof e); e.mode = 2; e.t2 = g_t2; e.scr = g_scr; gemm_run_geo(hr, ntok, D, WB(oF1), FFN, mid, vt, &e, 0); } TICK();
++    { gemm_epi_t e; memset(&e, 0, sizeof e); e.mode = 2; e.t2 = g_t2; e.scr = g_scr; e.bias16 = bf1; gemm_run_geo(hr, ntok, D, WB(oF1), FFN, mid, vt, &e, 0); } TICK();
+     rot_run(mid, hr, ns, Ft, hnd, vt);
+     { const gemm_geo_t d0 = {Ft, Ft, 0, 0, 0, 0}, d1 = {Ft, Ft, Ft / 2, 0, 0, 0};
+       gemm_run_geo(hr, ntok, FFN / 2, WB(oF2), D, t16, vt, 0, &d0);
+-      gemm_epi_t e; memset(&e, 0, sizeof e); e.mode = 4; e.x32 = x; e.gate = mod; if (meta[M_A8] > 0) { e.gate2 = mod + D; e.ns0 = meta[M_A8]; } e.prev = t16;
++      gemm_epi_t e; memset(&e, 0, sizeof e); e.mode = 4; e.x32 = x; e.gate = mod; if (meta[M_A8] > 0 || meta[M_SPLIT] > 0) { e.gate2 = mod + D; e.ns0 = meta[M_SPLIT] > 0 ? meta[M_SPLIT] / 32 : meta[M_A8]; e.r0 = meta[M_SPLIT] % 32; } e.prev = t16; e.bias16 = bf2;
+       gemm_run_geo(hr, ntok, FFN / 2, WB(oF2), D, t16, vt, &e, &d1); } TICK();
+     gemm_set_q8(1);
+     goto done;
 diff --git a/flux3/hexagon/mega/blk_meta.h b/flux3/hexagon/mega/blk_meta.h
-index 1f36660..60ece50 100644
+index 1f36660..e80c29a 100644
 --- a/flux3/hexagon/mega/blk_meta.h
 +++ b/flux3/hexagon/mega/blk_meta.h
 @@ -1,7 +1,8 @@
@@ -68,10 +142,48 @@ index 1f36660..60ece50 100644
  enum { M_X = 0, M_COS, M_SIN, M_H, M_Q, M_K, M_V, M_O, M_T, M_MID, M_LQ, M_LO, M_LU, M_LD,
 -       M_NTOK, M_NVALID, M_STOP, M_NW, M_REL, M_FIRST, M_MODE, M_NCB, M_FMT, M_ROWS, M_CS, M_WOFF, M_NPRE, M_CAUS, M_BA, M_BB, M_B2A, M_B2B, M_B3A, M_B3B, M_HR, M_HN, M_NIMG, M_DLT, M_LORA, M_A0, M_A1, M_A2, M_A3, M_A4, M_A5, M_A6, M_A7, M_A8, M_A9, M_A10, M_A11, M_NMETA };   /* M_A0..M_A11: generic per-op parameters of the LTX DiT ops (modes 90-92), see blk.c */   /* M_DLT: LoRA delta buffer fp16 [slab][N/32 tiles]; M_LORA: 1 = the LoRA pack follows the block pack at H3_TOTAL; M_LQ/M_LO/M_LU/M_LD: rank-128 results (12 / 4 / 4 / 4 tiles per slab) */   /* further bidirectional blocks (several condition images), unused ones have A == B */   /* M_CAUS: 1 causal, 2 block-causal with rows [M_BA,M_BB) one bidirectional block */   /* M_WOFF: byte offset of this pack inside the weights buffer */   /* MODE 20: TE delta-net layer, 21: TE full-attention layer (pack = header table + matrices + f32 vectors), M_ROWS: fp32 row scratch, M_CS: rope cos/sin rows [T][64] */   /* M_NCB: hidden/32 (0 = 96); MODE 10: TE ffn test (rms+gate/up q4a swiglu + down q8 + residual) */   /* M_MODE: 0 DiT block, 1 text-refiner block (L buffers pre-filled with the bias tile by the host, LoRA-A GEMMs skipped), 2 text projection (x32 += gate*(text16 * Wp + bias)) */
 +       M_NTOK, M_NVALID, M_STOP, M_NW, M_REL, M_FIRST, M_MODE, M_NCB, M_FMT, M_ROWS, M_CS, M_WOFF, M_NPRE, M_CAUS, M_BA, M_BB, M_B2A, M_B2B, M_B3A, M_B3B, M_HR, M_HN, M_NIMG, M_DLT, M_LORA, M_A0, M_A1, M_A2, M_A3, M_A4, M_A5, M_A6, M_A7, M_A8, M_A9, M_A10, M_A11,
-+       M_HEADS, M_KVALID, M_OPT, M_NMETA };   /* Wan (modes 90-92), 0 = as before: M_HEADS attention heads (0: 32); M_KVALID valid key tokens, the rows after them are padding and get no attention (0: all M_NVALID); M_OPT bits: 1 = mode 91 is a LayerNorm (mean removed), 2 = mode 92 has bias vectors after its two matrices */   /* M_A0..M_A11: generic per-op parameters of the LTX DiT ops (modes 90-92), see blk.c */   /* M_DLT: LoRA delta buffer fp16 [slab][N/32 tiles]; M_LORA: 1 = the LoRA pack follows the block pack at H3_TOTAL; M_LQ/M_LO/M_LU/M_LD: rank-128 results (12 / 4 / 4 / 4 tiles per slab) */   /* further bidirectional blocks (several condition images), unused ones have A == B */   /* M_CAUS: 1 causal, 2 block-causal with rows [M_BA,M_BB) one bidirectional block */   /* M_WOFF: byte offset of this pack inside the weights buffer */   /* MODE 20: TE delta-net layer, 21: TE full-attention layer (pack = header table + matrices + f32 vectors), M_ROWS: fp32 row scratch, M_CS: rope cos/sin rows [T][64] */   /* M_NCB: hidden/32 (0 = 96); MODE 10: TE ffn test (rms+gate/up q4a swiglu + down q8 + residual) */   /* M_MODE: 0 DiT block, 1 text-refiner block (L buffers pre-filled with the bias tile by the host, LoRA-A GEMMs skipped), 2 text projection (x32 += gate*(text16 * Wp + bias)) */
++       M_HEADS, M_KVALID, M_OPT, M_SPLIT, M_NMETA };   /* Wan (modes 90-92), 0 = as before: M_HEADS attention heads (0: 32); M_KVALID valid key tokens, the rows after them are padding and get no attention (0: all M_NVALID); M_OPT bits: 1 = mode 91 is a LayerNorm (mean removed), 2 = mode 92 has bias vectors after its two matrices; M_SPLIT > 0: the first M_SPLIT rows use the first modulation set or gate, the others the second (image to video; any row, where M_A8 counts slabs) */   /* M_A0..M_A11: generic per-op parameters of the LTX DiT ops (modes 90-92), see blk.c */   /* M_DLT: LoRA delta buffer fp16 [slab][N/32 tiles]; M_LORA: 1 = the LoRA pack follows the block pack at H3_TOTAL; M_LQ/M_LO/M_LU/M_LD: rank-128 results (12 / 4 / 4 / 4 tiles per slab) */   /* further bidirectional blocks (several condition images), unused ones have A == B */   /* M_CAUS: 1 causal, 2 block-causal with rows [M_BA,M_BB) one bidirectional block */   /* M_WOFF: byte offset of this pack inside the weights buffer */   /* MODE 20: TE delta-net layer, 21: TE full-attention layer (pack = header table + matrices + f32 vectors), M_ROWS: fp32 row scratch, M_CS: rope cos/sin rows [T][64] */   /* M_NCB: hidden/32 (0 = 96); MODE 10: TE ffn test (rms+gate/up q4a swiglu + down q8 + residual) */   /* M_MODE: 0 DiT block, 1 text-refiner block (L buffers pre-filled with the bias tile by the host, LoRA-A GEMMs skipped), 2 text projection (x32 += gate*(text16 * Wp + bias)) */
  /* byte offsets inside one blkNN.bin (see anima/moss/export_moss.py): q8 tile records 1152 B per 32x32 tile, [nb][kb'] with LoRA-B rows appended (kb' = kb + 4) */
  #define W_Q 0u
  #define W_K 11059200u
+diff --git a/flux3/hexagon/mega/gemm2.c b/flux3/hexagon/mega/gemm2.c
+index a2323c9..b9023f4 100644
+--- a/flux3/hexagon/mega/gemm2.c
++++ b/flux3/hexagon/mega/gemm2.c
+@@ -98,6 +98,7 @@ typedef struct {
+ } job_t;
+ static void add_tile_h(uint16_t *a, const uint16_t *b) { HVX_Vector *x = (HVX_Vector *)a; const HVX_Vector *y = (const HVX_Vector *)b; for (int i = 0; i < 16; i++) x[i] = Q6_Vhf_equals_Vqf16(Q6_Vqf16_vadd_VhfVhf(x[i], y[i])); }
+ static inline const float *egate(const gemm_epi_t *e, size_t slab) { if (e->gate3 && (int)slab >= e->ns2 && (int)slab < e->ns3) return e->gate3; return (e->gate2 && (int)slab >= e->ns0) ? e->gate2 : e->gate; }
++static inline int esplit(const gemm_epi_t *e, size_t slab) { return e->gate2 && e->r0 > 0 && (int)slab == e->ns0; }
+ static void job_fn(void *a, int idx, int n) {
+   job_t *j = (job_t *)a;
+   if (j->in.bytes) split_copy(&j->in, idx, n);
+@@ -108,6 +109,11 @@ static void job_fn(void *a, int idx, int n) {
+     if (e && e->bias16) for (int t = 0; t < 2; t++) { HVX_Vector *x = (HVX_Vector *)(tiles + t * 2048); const HVX_Vector b = *(const HVX_Vector *)(e->bias16 + (size_t)(j->flush_cb0 + t) * 64);
+       for (int p = 0; p < 16; p++) x[p] = Q6_Vhf_equals_Vqf16(Q6_Vqf16_vadd_VhfVhf(x[p], b)); }
+     if (e && e->dlt) for (int t = 0; t < 2; t++) add_tile_h((uint16_t *)(tiles + t * 2048), e->dlt + ((size_t)(j->flush_slab0 + r) * e->dnt + j->flush_cb0 + t) * 1024);
++    if (e && (e->mode == 1 || e->mode == 4) && esplit(e, j->flush_slab0 + r)) {
++      const uint16_t *pv = e->mode == 4 ? (const uint16_t *)j->flush_dst_base + (j->dst_tile0 + (size_t)r * j->dst_stride_tiles) * 1024 : 0;
++      for (int t = 0; t < 2; t++) k_resadd_split(e->x32 + ((j->flush_slab0 + r) * NCB + j->flush_cb0 + t) * 1024, (const uint16_t *)(tiles + t * 2048), pv ? pv + t * 1024 : 0, e->gate + (j->flush_cb0 + t) * 32, e->gate2 + (j->flush_cb0 + t) * 32, e->r0);
++      continue;
++    }
+     if (e && e->mode == 1) {
+       for (int t = 0; t < 2; t++) k_resadd_tile(e->x32 + ((j->flush_slab0 + r) * NCB + j->flush_cb0 + t) * 1024, (const uint16_t *)(tiles + t * 2048), egate(e, j->flush_slab0 + r) + (j->flush_cb0 + t) * 32);
+       continue;
+diff --git a/flux3/hexagon/mega/gemm2.h b/flux3/hexagon/mega/gemm2.h
+index bccb215..7a49a3d 100644
+--- a/flux3/hexagon/mega/gemm2.h
++++ b/flux3/hexagon/mega/gemm2.h
+@@ -13,7 +13,8 @@ typedef struct {   /* optional epilogue run by the pool workers on the finished
+   const uint16_t *prev;                 /* mode 4: residual with a K-split partial: x += gate*(tile + prev tile) */
+   const uint16_t *dlt; int dnt;         /* LoRA delta: fp16 tiles [slab][dnt], added to every output tile before the epilogue (H3) */
+   const float *gate3; int ns2, ns3;     /* H3 reference rows: slabs [ns2, ns3) use gate3 (checked before gate2) */
+-  const float *gate2; int ns0;          /* modes 1, 4: slabs >= ns0 use gate2 instead of gate (H3: image rows then text rows have different modulation) */
++  const float *gate2; int r0;           /* modes 1, 4, with gate2: the first r0 rows of slab ns0 still use gate */
++  int ns0;          /* modes 1, 4: slabs >= ns0 use gate2 instead of gate (H3: image rows then text rows have different modulation) */
+   const uint16_t *bias16;               /* every mode: per-column bias added to each output tile first: one 128 B vector per 32-column tile (64 halfwords, column c twice: lanes 2c, 2c+1), indexed by the tile column */
+   int hdt;                              /* mode 7: head width in tiles (even, <= 16): per-head RMSNorm(+RoPE) like mode 3 for any head_dim = 32*hdt (cos/sin: hdt/2 tiles per slab) */
+   const float *gain, *cosT, *sinT; int rope;   /* mode 3: per-head RMSNorm(+RoPE) on q/k once both panels of a head are written (O = DDR output) */
 diff --git a/flux3/hexagon/mega/hmxv73.c b/flux3/hexagon/mega/hmxv73.c
 new file mode 100644
 index 0000000..a889fc5
@@ -94,3 +206,71 @@ index 0000000..a889fc5
 +#else
 +void hmx_bias_setup(uint8_t *b) { (void)b; }
 +#endif
+diff --git a/flux3/hexagon/mega/kern.c b/flux3/hexagon/mega/kern.c
+index 81b7bd7..9db84bf 100644
+--- a/flux3/hexagon/mega/kern.c
++++ b/flux3/hexagon/mega/kern.c
+@@ -40,7 +40,8 @@ void k_ln_prep(HVX_Vector *M, HVX_Vector *N, const float *shift, const float *sc
+     N[cb] = *(const HVX_Vector *)(shift + cb * 32);
+   }
+ }
+-void k_lnmod_s(const float *x32, uint16_t *h16, int nslab, const HVX_Vector *M, const HVX_Vector *N, float eps) {
++/* rows < r0 of the slab(s) are modulated with Ma/Na, the others with Mb/Nb */
++static inline __attribute__((always_inline)) void lnmod_rows(const float *x32, uint16_t *h16, int nslab, const HVX_Vector *Ma, const HVX_Vector *Na, const HVX_Vector *Mb, const HVX_Vector *Nb, int r0, float eps) {
+   const HVX_Vector vinv = splat_f(1.0f / DIM), veps = splat_f(eps), vone = splat_f(1.0f);
+   for (int s = 0; s < nslab; s++) {
+     const float *xs = x32 + (size_t)s * NCB * 1024;
+@@ -58,16 +59,19 @@ void k_lnmod_s(const float *x32, uint16_t *h16, int nslab, const HVX_Vector *M,
+       HVX_Vector va = QF2SF(Q6_Vqf32_vadd_Vqf32Vsf(Q6_Vqf32_vsub_Vqf32Vqf32(MULSF(ea, vone), MULSF(ma, ma)), veps));
+       HVX_Vector vb = QF2SF(Q6_Vqf32_vadd_Vqf32Vsf(Q6_Vqf32_vsub_Vqf32Vqf32(MULSF(eb, vone), MULSF(mb, mb)), veps));
+       const HVX_Vector ra = rsqrt_sf(va), rb = rsqrt_sf(vb);
++      const HVX_Vector *M0 = 2 * p < r0 ? Ma : Mb, *N0 = 2 * p < r0 ? Na : Nb, *M1 = 2 * p + 1 < r0 ? Ma : Mb, *N1 = 2 * p + 1 < r0 ? Na : Nb;
+       for (int cb = 0; cb < NCB; cb++) {
+         const HVX_Vector a = *(const HVX_Vector *)(xs + cb * 1024 + (2 * p) * 32), b = *(const HVX_Vector *)(xs + cb * 1024 + (2 * p + 1) * 32);
+         const HVX_Vector da = QF2SF(Q6_Vqf32_vsub_VsfVsf(a, ma)), db = QF2SF(Q6_Vqf32_vsub_VsfVsf(b, mb));
+         const HVX_Vector ya = QF2SF(MULSF(da, ra)), yb = QF2SF(MULSF(db, rb));
+-        const HVX_Vector oa = Q6_Vqf32_vadd_Vqf32Vsf(MULSF(ya, M[cb]), N[cb]), ob = Q6_Vqf32_vadd_Vqf32Vsf(MULSF(yb, M[cb]), N[cb]);
++        const HVX_Vector oa = Q6_Vqf32_vadd_Vqf32Vsf(MULSF(ya, M0[cb]), N0[cb]), ob = Q6_Vqf32_vadd_Vqf32Vsf(MULSF(yb, M1[cb]), N1[cb]);
+         hs[cb * 16 + p] = Q6_Vhf_equals_Wqf32(Q6_W_vcombine_VV(ob, oa));
+       }
+     }
+   }
+ }
++void k_lnmod_s(const float *x32, uint16_t *h16, int nslab, const HVX_Vector *M, const HVX_Vector *N, float eps) { lnmod_rows(x32, h16, nslab, M, N, M, N, 32, eps); }
++void k_lnmod_split(const float *x32, uint16_t *h16, const HVX_Vector *Ma, const HVX_Vector *Na, const HVX_Vector *Mb, const HVX_Vector *Nb, int r0, float eps) { lnmod_rows(x32, h16, 1, Ma, Na, Mb, Nb, r0, eps); }
+ 
+ 
+ void k_lnmod(const float *x32, uint16_t *h16, int nslab, const float *shift, const float *scale, float eps) {
+@@ -433,6 +437,18 @@ void k_resadd2_tile(float *xs, const uint16_t *t16, const uint16_t *prev, const
+   }
+ }
+ 
++/* x += gate * (t + prev) with gate a for the rows < r0 of the tile and b for the others; prev may be 0 */
++void k_resadd_split(float *xs, const uint16_t *t16, const uint16_t *prev, const float *ga, const float *gb, int r0) {
++  const HVX_Vector a = *(const HVX_Vector *)ga, b = *(const HVX_Vector *)gb, *ts = (const HVX_Vector *)t16, *pv = (const HVX_Vector *)prev;
++  for (int p = 0; p < 16; p++) {
++    const HVX_VectorPair w = widen_hf(ts[p]); HVX_Vector s0 = QF2SF(Q6_V_lo_W(w)), s1 = QF2SF(Q6_V_hi_W(w));
++    if (pv) { const HVX_VectorPair q = widen_hf(pv[p]); s0 = QF2SF(Q6_Vqf32_vadd_VsfVsf(s0, QF2SF(Q6_V_lo_W(q)))); s1 = QF2SF(Q6_Vqf32_vadd_VsfVsf(s1, QF2SF(Q6_V_hi_W(q)))); }
++    HVX_Vector *x0 = (HVX_Vector *)(xs + (2 * p) * 32), *x1 = (HVX_Vector *)(xs + (2 * p + 1) * 32);
++    *x0 = QF2SF(Q6_Vqf32_vadd_Vqf32Vsf(MULSF(s0, 2 * p < r0 ? a : b), *x0));
++    *x1 = QF2SF(Q6_Vqf32_vadd_Vqf32Vsf(MULSF(s1, 2 * p + 1 < r0 ? a : b), *x1));
++  }
++}
++
+ /* ---------------- MOSS-Image ---------------- */
+ void k_rms_prep(HVX_Vector *M, HVX_Vector *N, const float *w, const float *shift, const float *scale) {
+   const HVX_Vector vone = splat_f(1.0f);
+diff --git a/flux3/hexagon/mega/kern.h b/flux3/hexagon/mega/kern.h
+index 1830045..60081fa 100644
+--- a/flux3/hexagon/mega/kern.h
++++ b/flux3/hexagon/mega/kern.h
+@@ -34,6 +34,9 @@ void k_transpose_tile(const uint16_t *src, uint16_t *dst);
+ void k_resadd_tile(float *x32tile, const uint16_t *t16tile, const float *gate32);   /* x += gate*t for one 32x32 tile */
+ void k_rmsrope_head(uint16_t *x4, const float *gain, const float *cosT, const float *sinT, int rope);   /* one head: 4 contiguous tiles in place */
+ void k_resadd2_tile(float *x32tile, const uint16_t *t16tile, const uint16_t *prev16tile, const float *gate32);
++/* one slab / tile with two modulation sets: the rows < r0 use the first */
++void k_lnmod_split(const float *x32, uint16_t *h16, const HVX_Vector *Ma, const HVX_Vector *Na, const HVX_Vector *Mb, const HVX_Vector *Nb, int r0, float eps);
++void k_resadd_split(float *x32tile, const uint16_t *t16tile, const uint16_t *prev16tile, const float *ga, const float *gb, int r0);
+ 
+ /* MOSS-Image additions */
+ void k_rms_prep(HVX_Vector *M, HVX_Vector *N, const float *w, const float *shift, const float *scale);   /* M = w*(1+scale), N = shift */

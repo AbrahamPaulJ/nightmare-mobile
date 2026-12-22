@@ -80,42 +80,45 @@ same('glue', got, want)
 print('golden wan:', 'FAILED, %d' % bad if bad else f'all of {L} blocks and the glue ok')
 
 # ---- the whole model: wanrun on the stand-in NPU (wan-fake/) against Wan's forward pass written here from the checkpoint's own tensors
-def forward(z, t, ctx, nb, pos=1):                                 # z [C][T][H][W]; wan/modules/model.py in its own order, float
+def forward(z, t, ctx, nb, pos=1, first=None):                                 # z [C][T][H][W]; wan/modules/model.py in its own order, float
     w = lambda n: T[n][3].astype(np.float64); lin = lambda n, x: x @ w(n + '.weight').T + w(n + '.bias')
     gelu = lambda x: 0.5 * x * (1 + np.tanh(np.sqrt(2 / np.pi) * (x + 0.044715 * x ** 3))); silu = lambda x: x / (1 + np.exp(-x))
     _, f, h, wd = z.shape; h //= 2; wd //= 2
     p = z.reshape(C, f, h, 2, wd, 2).transpose(1, 2, 4, 0, 3, 5).reshape(f * h * wd, C * 4)
     x = p @ w('patch_embedding.weight').reshape(D, -1).T + w('patch_embedding.bias')
-    a = t * 10000.0 ** (-np.arange(128) / 128); e = lin('time_embedding.2', silu(lin('time_embedding.0', np.concatenate([np.cos(a), np.sin(a)]))))
-    e0 = lin('time_projection.1', silu(e)).reshape(6, D); c = lin('text_embedding.2', gelu(lin('text_embedding.0', ctx)))
+    ts = np.full(f * h * wd, float(t)); ts[:h * wd] = t if first is None else first      # a timestep a token, as Wan's own code has it
+    a = ts[:, None] * 10000.0 ** (-np.arange(128) / 128); e = lin('time_embedding.2', silu(lin('time_embedding.0', np.concatenate([np.cos(a), np.sin(a)], 1))))
+    e0 = lin('time_projection.1', silu(e)).reshape(-1, 6, D).transpose(1, 0, 2); c = lin('text_embedding.2', gelu(lin('text_embedding.0', ctx)))
     grid = np.stack(np.meshgrid(np.arange(f), np.arange(h), np.arange(wd), indexing='ij'), -1).reshape(-1, 3)
     ang = np.concatenate([np.outer(grid[:, k], 10000.0 ** (-np.arange(0, d, 2) / d)) for k, d in enumerate((44, 42, 42))], 1) * pos
     def att(p, x, y, rope):
         q = {m: w(p + m + '.weight') for m in 'qkvo'}; q.update({'b' + m: w(p + m + '.bias') for m in 'qkvo'}); q['nq'], q['nk'] = w(p + 'norm_q.weight'), w(p + 'norm_k.weight')
         return mk.attn(x, y, q, H, ang if rope else None, len(y))
     for i in range(nb):
-        b = f'blocks.{i}.'; m = w(b + 'modulation').reshape(6, D) + e0
+        b = f'blocks.{i}.'; m = w(b + 'modulation').reshape(6, 1, D) + e0
         y = mk.norm(x, 1 + m[1], m[0]); x = x + att(b + 'self_attn.', y, y, True) * m[2]
         x = x + att(b + 'cross_attn.', mk.norm(x, w(b + 'norm3.weight'), w(b + 'norm3.bias')), c, False)
         x = x + lin(b + 'ffn.2', gelu(lin(b + 'ffn.0', mk.norm(x, 1 + m[4], m[3])))) * m[5]
-    m = w('head.modulation').reshape(2, D) + e; x = lin('head.head', mk.norm(x, 1 + m[1], m[0]))
+    m = w('head.modulation').reshape(2, 1, D) + e; x = lin('head.head', mk.norm(x, 1 + m[1], m[0]))
     return x.reshape(f, h, wd, 2, 2, C).transpose(5, 0, 1, 3, 2, 4).reshape(z.shape)
 
 
 if len(sys.argv) > 4:
-    clips = [((C, 3, 6, 10), 903.0, 40), ((C, 1, 4, 6), 250.0, 64), ((C, 3, 6, 10), 625.0, 40)]    # 45, 6, 45 tokens: padding, a new size, the first again
+    clips = [((C, 3, 6, 10), 903.0, 40, None), ((C, 1, 4, 6), 250.0, 64, None), ((C, 3, 6, 10), 625.0, 40, None), ((C, 3, 6, 10), 833.0, 40, 0.0), ((C, 2, 10, 14), 937.5, 40, 0.0)]
+    # 45, 6, 45 tokens: padding, a new size, the first again; then image to video, the start frame's 15 and 35 rows at timestep 0
     for nb in (0, 1, L):
         q = [f'load {W}/pack']; want = []
-        for k, (shape, t, rows) in enumerate(clips):
-            z, c = (g.standard_normal(s).astype(np.float32) for s in (shape, (rows, X))); z.tofile(f'{W}/z{k}'); c.tofile(f'{W}/c{k}'); want.append(forward(z, t, c, nb))
+        for k, (shape, t, rows, first) in enumerate(clips):
+            z, c = (g.standard_normal(s).astype(np.float32) for s in (shape, (rows, X))); z.tofile(f'{W}/z{k}'); c.tofile(f'{W}/c{k}'); want.append(forward(z, t, c, nb, first=first))
             if nb == L and k == 0: wrong = {'no positions': forward(z, t, c, nb, 0), 'other text': forward(z, t, c[::-1] * -1, nb), 'timestep + 5': forward(z, t + 5, c, nb), 'rows and columns swapped': forward(z.reshape(C, 3, 10, 6), t, c, nb).reshape(z.shape)}
-            q += [f'ctx {W}/c{k} {rows}', f'step {shape[3]} {shape[2]} {shape[1]} {t} {W}/z{k} {W}/o{k}']
+            if nb == L and k == 3: wrong3 = {'start frame at the clip\'s timestep': forward(z, t, c, nb), 'every frame at 0': forward(z, 0.0, c, nb)}
+            q += [f'ctx {W}/c{k} {rows}', f'step {shape[3]} {shape[2]} {shape[1]} {t} {W}/z{k} {W}/o{k}' + ('' if first is None else f' {first}')]
         r = subprocess.run([sys.argv[4]], input='\n'.join(q + ['quit', '']), capture_output=True, text=True, env={**os.environ, 'NM_WAN_BLOCKS': str(nb)})
         if r.returncode or 'error' in r.stdout: print(f'wanrun, {nb} blocks: FAILED', r.returncode, r.stdout, r.stderr[-1500:]); bad += 1; continue
         for k, y in enumerate(want):
             o = np.fromfile(f'{W}/o{k}', np.float32).reshape(y.shape); err = np.linalg.norm(o - y) / np.linalg.norm(y); bad += not err < 0.01
             print(f'wanrun, {nb} blocks, clip {k} {y.shape[3]}x{y.shape[2]}x{y.shape[1]}: rel-err {err:.5f} {"ok" if err < 0.01 else "WRONG"}')
         if nb == L:                                         # the same check on faulty references: each must fail
-            o = np.fromfile(f'{W}/o0', np.float32).reshape(want[0].shape)
-            for n, y in wrong.items(): err = np.linalg.norm(o - y) / np.linalg.norm(y); bad += err < 0.01; print(f'wanrun control, {n}: rel-err {err:.5f} {"NOT CAUGHT" if err < 0.01 else "caught"}')
+            for k, n, y in [(0, *i) for i in wrong.items()] + [(3, *i) for i in wrong3.items()]:
+                o = np.fromfile(f'{W}/o{k}', np.float32).reshape(y.shape); err = np.linalg.norm(o - y) / np.linalg.norm(y); bad += err < 0.01; print(f'wanrun control, {n}: rel-err {err:.5f} {"NOT CAUGHT" if err < 0.01 else "caught"}')
 sys.exit(int(bad > 0))
