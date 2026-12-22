@@ -84,7 +84,7 @@ static int run_s(uint8_t * vtcm, int wtype, int K, int N, int M, bool fwht, bool
     for (uint32_t ct = 0; ct < nct; ++ct) {
         for (uint32_t kt = 0; kt < nkt; ++kt) {
             uint8_t * tile = raw + ((size_t) ct * nkt + kt) * ats;
-            uint16_t * sc = (uint16_t *) (tile + (wtype == HTP_TYPE_Q4_0 ? 512 : 1024));
+            uint16_t * sc = (uint16_t *) (tile + (wtype == HTP_TYPE_Q4_0 || wtype == HTP_TYPE_Q4_1 ? 512 : 1024));
             for (int row = 0; row < 32; ++row) {
                 float v[32], amax = 0;
                 for (int i = 0; i < 32; ++i) {
@@ -111,7 +111,20 @@ static int run_s(uint8_t * vtcm, int wtype, int K, int N, int M, bool fwht, bool
                     }
                     continue;
                 }
-                if (wtype == HTP_TYPE_Q4_0) {
+                if (wtype == HTP_TYPE_Q4_1) {  // dit/211: ggml q4_1, d = (max - min) / 15, m = min; rows off centre, one constant
+                    float lo = 1e30f, hi = -1e30f;
+                    for (int i = 0; i < 32; ++i) {
+                        v[i] = row == 7 ? 0.5f : v[i] + ((row % 4) - 1.5f) * 0.8f;
+                        lo = fminf(lo, v[i]); hi = fmaxf(hi, v[i]);
+                    }
+                    const float d = (hi - lo) / 15.0f, id = d ? 1.0f / d : 0.0f;
+                    sc[2 * row] = f32_to_f16(d); sc[2 * row + 1] = f32_to_f16(lo);
+                    const float dd = f16_to_f32(sc[2 * row]), mm = f16_to_f32(sc[2 * row + 1]);
+                    uint8_t q[32];
+                    for (int i = 0; i < 32; ++i) { int qi = (int) ((v[i] - lo) * id + 0.5f); q[i] = (uint8_t) (qi > 15 ? 15 : qi); }
+                    for (int cp = 0; cp < 16; ++cp) tile[cp * 32 + row] = (uint8_t) (q[2 * cp + 1] << 4 | q[2 * cp]);
+                    for (int i = 0; i < 32; ++i) W[ct * 32 + row][kt * 32 + i] = q[i] * dd + mm;
+                } else if (wtype == HTP_TYPE_Q4_0) {
                     // ggml q4_0: d = max/-8 (signed max), q = round(v/d) + 8 clamped 0..15
                     float maxv = 0; for (int i = 0; i < 32; ++i) if (fabsf(v[i]) > fabsf(maxv)) maxv = v[i];
                     const float d = maxv / -8.0f; const float id = d ? 1.0f / d : 0.0f;
@@ -143,6 +156,7 @@ static int run_s(uint8_t * vtcm, int wtype, int K, int N, int M, bool fwht, bool
     int_weight_rescale_state_t st;
     memset(&st, 0, sizeof(st));
     resolve_int_weight_rescale_fns(wtype, fwht, &st.rescale_2k_fn, &st.rescale_tail_fn);
+    if (!st.rescale_2k_fn) { printf("type %d: rel-err none, this engine has no INT8 weights of it\n", wtype); return 1; }
     st.dst_wt_base = wt; st.dst_bias_base = wt + L.wt_bias_offset; st.dst_scales_base = (float *) (wt + L.wt_scales_offset);
     st.src_raw = raw; st.n_col_tiles = nct; st.n_k_tiles = nkt; st.n_groups = n_groups;
     st.tail_tiles = nkt - (n_groups - 1) * 64; st.aligned_tile_size = ats; st.raw_shift = 0;
@@ -155,7 +169,7 @@ static int run_s(uint8_t * vtcm, int wtype, int K, int N, int M, bool fwht, bool
 #ifdef NOFIX
             continue;
 #endif
-            if (wtype == HTP_TYPE_Q4_0) fix_q4_0(base + t * ats);
+            if (wtype == HTP_TYPE_Q4_0 || wtype == HTP_TYPE_Q4_1) fix_q4_0(base + t * ats);
             else if (wtype == HTP_TYPE_Q8_0) fix_q8_0(base + t * ats);
             else fix_f8(base + t * ats);
         }
@@ -188,7 +202,7 @@ static int run_s(uint8_t * vtcm, int wtype, int K, int N, int M, bool fwht, bool
         e2 += (o - ref) * (o - ref); r2 += ref * ref; o2 += o * o;
     }
     const double rel = sqrt(e2 / (r2 > 1e-30 ? r2 : 1e-30)), ratio = sqrt(o2 / (r2 > 1e-30 ? r2 : 1e-30));
-    printf("%-5s K %4d N %3d M %2d fwht %d bias %d: rel-err %.4f out/ref %.3f %s\n", wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_Q8_0 ? "q8_0" : "f8",
+    printf("%-5s K %4d N %3d M %2d fwht %d bias %d: rel-err %.4f out/ref %.3f %s\n", wtype == HTP_TYPE_Q4_1 ? "q4_1" : wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_Q8_0 ? "q8_0" : "f8",
            K, N, M, (int) fwht, (int) use_bias, rel, ratio, rel < 0.05 ? "ok" : "WRONG");
     return rel < 0.05 ? 0 : 1;
 }
@@ -228,6 +242,15 @@ int main(void) {
 #endif
     uint8_t * vtcm = (uint8_t *) vb + VSHIFT;
     int bad = 0;
+#ifdef ONLY_Q4_1  // dit/211; Q4_0 beside it on the same shapes
+    bad += run(vtcm, HTP_TYPE_Q4_0, 256, 64, 64, false, false);
+    bad += run(vtcm, HTP_TYPE_Q4_1, 256, 64, 64, false, false);
+    bad += run(vtcm, HTP_TYPE_Q4_1, 256, 96, 50, false, true);
+    bad += run(vtcm, HTP_TYPE_Q4_1, 256, 96, 40, true, true);
+    bad += run(vtcm, HTP_TYPE_Q4_1, 2560, 64, 20, false, true);
+    printf("chaintest: %s\n", bad ? "FAIL" : "PASS");
+    return bad;
+#endif
 #ifdef ONLY_REST
     bad += run(vtcm, HTP_TYPE_Q8_0, 2560, 64, 20, false, false);
     bad += run(vtcm, HTP_TYPE_F8_E4M3, 3072, 96, 64, false, false);
