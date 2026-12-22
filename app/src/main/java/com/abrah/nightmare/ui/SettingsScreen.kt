@@ -249,6 +249,8 @@ fun SettingsScreen(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var scanned by remember { mutableStateOf<Long?>(null) }
+    // ⭐ Audit A04-12: the scan found the 8 Gen 1 route's copies too, so the confirm names them.
+    var routeCopies by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     // ⚠⚠⚠ Laid out like [LibraryScreen] minus its `TabRow` — see the class
     // note. `statusBarsPadding().padding(16.dp)`, then `ScreenHeader`; if
@@ -838,6 +840,7 @@ fun SettingsScreen(
                         scope.launch {
                             // ⚠ Off the main thread: it walks the models tree.
                             val bytes = withContext(Dispatchers.IO) {
+                                routeCopies = TempCleaner.takesRouteCopies(ctx, busy = installing)
                                 TempCleaner.scan(ctx, busy = installing)
                             }
                             scanning = false
@@ -868,7 +871,8 @@ fun SettingsScreen(
     scanned?.takeIf { it > 0L }?.let { bytes ->
         ConfirmDelete(
             title = stringResource(R.string.clean_temp_confirm, bytes shr 20),
-            body = stringResource(R.string.clean_temp_confirm_body),
+            body = stringResource(R.string.clean_temp_confirm_body) +
+                if (routeCopies) " " + stringResource(R.string.clean_temp_route_copies) else "",
             onConfirm = {
                 scanned = null
                 onCleanTemp()

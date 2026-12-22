@@ -130,6 +130,27 @@ object HexAnima {
 
     const val MOSS_ID = "moss_image"
 
+    /** ⭐ The route is on for this phone: a chip HexAnima supports and the switch ([wants] without a model). */
+    fun routeOn(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean = (chip(caps) || Prefs.hexAnimaForce) && Prefs.v69Npu
+
+    /** ⭐ Copies in [model] a killed converter left half-made: no use to anything, up to 12 GB. ⚠ None while one is being made. */
+    fun halfMade(model: File): List<File> =
+        if (converter != null) emptyList() else listOfNotNull(
+            File(model, MOSS_PACK).takeIf { it.isDirectory && mossPack(model) == null },
+            File(model, ANIMA_TILES).takeIf { it.isDirectory && animaTiles(model) == null },
+        )
+
+    /**
+     * ⭐ Audit A04-12: the converted copies in [model] that Clean temp files offers: every one while the route is off (12.2 GB
+     * for MOSS, 2.6 to 3.6 GB an Anima; the next Run on the route makes them again), else the half-made ones.
+     * ⚠ Never a pack whose originals gave way to it ([slimMoss]): that pack is the model.
+     */
+    fun unusedCopies(model: File, on: Boolean = routeOn()): List<File> = when {
+        converter != null || mossSlimmed(model) -> emptyList()
+        on -> halfMade(model)
+        else -> listOf(MOSS_PACK, ANIMA_TILES).map { File(model, it) }.filter { it.isDirectory }
+    }
+
     /** The converted MOSS pack, beside the model's own files. */
     const val MOSS_PACK = "v69moss"
 

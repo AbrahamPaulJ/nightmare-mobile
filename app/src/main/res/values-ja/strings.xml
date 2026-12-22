@@ -165,6 +165,7 @@
 <string name="clean_temp_none">クリーンするものはありません。</string>
 <string name="clean_temp_confirm">%1$d MB の一時ファイルを削除しますか？</string>
 <string name="clean_temp_confirm_body">未完了のダウンロードは、再開ではなく最初からやり直しになります。モデル、画像、保存済みフロー、埋め込みには触れません。</string>
+<string name="clean_temp_route_copies">「Anima と MOSS を NPU で実行」がオフのため、NPU 用のコピーも削除します。モデル自体は残ります。</string>
 <!-- A recommended flow this chip cannot run: chip, its HTP arch, the one needed. -->
 <string name="flow_unsupported">%1$s は HTP v%2$d です。このフローには v%3$d（Snapdragon %4$s）が必要です。</string>
 <string name="segmenter_loading">セグメンターを読み込み中です。画像への最初のタップには少し時間がかかります…</string>

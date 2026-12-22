@@ -39,6 +39,8 @@ import java.io.File
  *  - the harness scratch directories — `dit_edit/`, `inpaint/`, `t2i/` and
  *    `aspect_probe.png`. Diagnostics written by ops in `notes/HANDOFF.md` §5,
  *    read once by whoever ran them, and never by the app.
+ *  - the 8 Gen 1 route's converted copies inside a model's folder, once that route is off, and a half-made one always
+ *    ([HexAnima.unusedCopies]). The model's own files beside them stay.
  *  - stray plain FILES directly under `models/`. A model is a directory; a
  *    loose file there is a leftover. ⚠ Directories are left alone even when
  *    unrecognised — a custom import is identified by scanning its contents,
@@ -98,6 +100,7 @@ object TempCleaner {
                 File(root, "models").takeIf { it.isDirectory }?.listFiles()
                     ?.filter { it.isFile }
                     ?.forEach { out += it }
+                out += routeCopies(File(root, "models"))
                 // ⚠ A move interrupted mid-file ([ModelStorage.move]).
                 ModelStorage.SUBDIRS.map { File(root, it) }.filter { it.isDirectory }
                     .flatMap { d -> d.walkTopDown().filter { it.isFile && it.name.endsWith(".moving") }.toList() }
@@ -114,6 +117,15 @@ object TempCleaner {
         context.cacheDir?.listFiles()?.filter { !live || it.name in SAFE_WHILE_BUSY }?.forEach { out += it }
         return out
     }
+
+    private fun routeCopies(models: File): List<File> {
+        val on = HexAnima.routeOn()
+        return models.listFiles().orEmpty().filter { it.isDirectory }.flatMap { HexAnima.unusedCopies(it, on) }
+    }
+
+    /** ⭐ Whether [targets] holds the 8 Gen 1 route's copies: the confirm says so. ⚠ Off the main thread. */
+    fun takesRouteCopies(context: Context, busy: Boolean = false): Boolean =
+        targets(context, busy).any { it.name == HexAnima.MOSS_PACK || it.name == HexAnima.ANIMA_TILES }
 
     /**
      * ⚠⚠ Audit A11-3: what the cache folder may lose while anything runs, by name. ⚠ The list used to name what to KEEP,

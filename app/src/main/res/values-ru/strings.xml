@@ -133,6 +133,7 @@
     <string name="clean_temp_none">Нечего удалять.</string>
     <string name="clean_temp_confirm">Удалить %1$d МБ временных файлов?</string>
     <string name="clean_temp_confirm_body">Незавершённая загрузка начнётся заново, а не продолжится. Модели, картинки, сохранённые схемы и эмбеддинги не затрагиваются.</string>
+    <string name="clean_temp_route_copies">Копии Anima и MOSS для NPU тоже удаляются, так как NPU для Anima и MOSS выключен. Сами модели остаются.</string>
     <string name="flow_unsupported">%1$s: это HTP v%2$d, а этому потоку нужен v%3$d (Snapdragon %4$s).</string>
     <string name="segmenter_loading">Загрузка сегментатора: первое касание по снимку займёт мгновение…</string>
     <string name="battery_allow">Разрешить в фоне</string>

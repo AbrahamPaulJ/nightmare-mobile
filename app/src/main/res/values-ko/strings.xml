@@ -154,6 +154,7 @@
     <string name="clean_temp_none">정리할 것이 없습니다.</string>
     <string name="clean_temp_confirm">임시 파일 %1$d MB를 삭제할까요?</string>
     <string name="clean_temp_confirm_body">끝나지 않은 다운로드는 이어받지 않고 처음부터 다시 받습니다. 모델, 그림, 저장된 플로우, 임베딩은 건드리지 않습니다.</string>
+    <string name="clean_temp_route_copies">\'Anima와 MOSS를 NPU에서 실행\'이 꺼져 있어 NPU용 복사본도 삭제합니다. 모델은 그대로 남습니다.</string>
     <string name="flow_unsupported">%1$s은(는) HTP v%2$d입니다. 이 플로우는 v%3$d가 필요합니다 (Snapdragon %4$s).</string>
     <string name="segmenter_loading">세그멘터를 로드하는 중입니다. 그림을 처음 탭하면 잠시 걸립니다…</string>
     <string name="parser_loading">그림을 읽는 중입니다. 처음 고를 때 잠시 걸립니다…</string>

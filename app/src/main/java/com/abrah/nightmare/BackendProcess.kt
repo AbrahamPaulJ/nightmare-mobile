@@ -1190,6 +1190,8 @@ object BackendProcess {
                     }
                 } else null
                 launchedHexAnima = hexTiles != null
+                // ⭐ Audit A04-12: only the next launch ON the route removed what a killed converter left (up to 12 GB).
+                if (dit && hexTiles == null) HexAnima.halfMade(model).forEach { it.deleteRecursively() }
                 // ⚠ MOSS whose originals gave way to the pack ([HexAnima.slimMoss]) has nothing else to run on.
                 if (dit && hexTiles == null && spec?.family == Family.MOSS && HexAnima.mossSlimmed(model)) return@withContext Start.Failed(
                     "${spec.label} on this phone was converted for the NPU and its original files were removed to save space. " +
