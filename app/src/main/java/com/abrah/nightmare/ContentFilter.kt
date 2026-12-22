@@ -124,11 +124,14 @@ object ContentFilter {
         if (!isInstalled(context)) {
             throw NeedsDownload(NeedsDownload.FILTER, "the content filter is on and needs its model ($LABEL)")
         }
+        // ⚠⚠ CHECK-D: no score is NOT "may be shown". It read so in three places, against the rule above: the
+        // session that would not open (an out of memory mid-render included), a picture no longer in the 12-entry
+        // store, and a clip whose frames could not be read (scored 0, and that 0 cached). Unknown is not shown.
         val score = when (v) {
             is Value.Image -> scoreId(context, images, v.id)
             is Value.Video -> scoreClip(context, images, v)
             else -> null
-        } ?: return null
+        } ?: return COULD_NOT_CHECK
         return if (score > THRESHOLD) "the content filter hid this result (score %.2f)".format(score) else null
     }
 
@@ -137,10 +140,21 @@ object ContentFilter {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>?) = size > 128
     }
 
+    /** ⚠ What [screen] answers when it could not look: the result is not shown, and nothing is cached as clean. */
+    internal const val COULD_NOT_CHECK = "the content filter could not check this result, so it is not shown"
+
+    /** ⚠ Tests only: the model ([score]) and the clip reader ([readFrames]). */
+    internal var scoreFn: (Context, Bitmap) -> Float? = { c, b -> score(c, b) }
+    internal var clipFrames: (String, (Bitmap) -> Boolean) -> Boolean = { path, each -> readFrames(path, each) }
+
+    /** ⚠ Tests only. */
+    internal fun cachedScore(key: String): Float? = synchronized(scores) { scores[key] }
+    internal fun forgetScores() = synchronized(scores) { scores.clear() }
+
     private fun scoreId(context: Context, images: ImageStore, id: String): Float? {
         synchronized(scores) { scores[id] }?.let { return it }
         val bmp = images.get(id) ?: return null
-        val s = score(context, bmp) ?: return null
+        val s = scoreFn(context, bmp) ?: return null
         synchronized(scores) { scores[id] = s }
         return s
     }
@@ -148,25 +162,46 @@ object ContentFilter {
     /** ⭐ The highest of the poster and [VIDEO_FRAMES] frames: one frame over is enough to hide the clip. */
     private fun scoreClip(context: Context, images: ImageStore, v: Value.Video): Float? {
         synchronized(scores) { scores[v.path] }?.let { return it }
+        // ⚠ The poster is one more look, not THE look: gone from the store, the frames still decide.
         var best = scoreId(context, images, v.posterId) ?: 0f
+        if (best <= THRESHOLD) {
+            var looked = 0
+            var blind = false
+            val read = clipFrames(v.path) { f ->
+                val s = scoreFn(context, f)
+                if (s == null) blind = true else { looked++; best = maxOf(best, s) }
+                s != null && best <= THRESHOLD
+            }
+            // ⚠⚠ CHECK-D: a clip nobody could look at has no score. It was 0, cached by path: shown, for good.
+            // One frame over the line still hides it, whatever else failed.
+            if (best <= THRESHOLD && (!read || blind || looked == 0)) return null
+        }
+        synchronized(scores) { scores[v.path] = best }
+        return best
+    }
+
+    /**
+     * [each] for up to [VIDEO_FRAMES] frames spread over the clip, until it answers false. False when the clip could
+     * not be opened or read.
+     */
+    private fun readFrames(path: String, each: (Bitmap) -> Boolean): Boolean {
         val r = android.media.MediaMetadataRetriever()
-        try {
-            r.setDataSource(v.path)
+        return try {
+            r.setDataSource(path)
             val us = (r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L) * 1000L
             for (i in 0 until VIDEO_FRAMES) {
                 val t = if (VIDEO_FRAMES == 1) 0L else us * i / (VIDEO_FRAMES - 1)
                 val f = r.getFrameAtTime(t, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: continue
-                score(context, f)?.let { best = maxOf(best, it) }
-                f.recycle()
-                if (best > THRESHOLD) break
+                val more = try { each(f) } finally { f.recycle() }
+                if (!more) break
             }
+            true
         } catch (e: Exception) {
-            Log.w(TAG, "could not read frames of ${v.path}", e)
+            Log.w(TAG, "could not read frames of $path", e)
+            false
         } finally {
             runCatching { r.release() }
         }
-        synchronized(scores) { scores[v.path] = best }
-        return best
     }
 
     // ---- the session ------------------------------------------------------------
