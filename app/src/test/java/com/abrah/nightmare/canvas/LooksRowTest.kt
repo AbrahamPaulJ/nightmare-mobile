@@ -128,6 +128,7 @@ open class LooksRowTest {
     fun pressingUpscaleMovesNothing() {
         Prefs.setPostOpen(ctx, true)
         var phase by androidx.compose.runtime.mutableIntStateOf(0)
+        var asked by androidx.compose.runtime.mutableIntStateOf(0)
         val run = RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime().coerceAtLeast(1), now = "RealESRGAN x4plus anime 6B")
         rule.setContent {
             NightmareTheme(darkTheme = true) {
@@ -138,7 +139,7 @@ open class LooksRowTest {
                                 nodeId = "out", node = Node("out", MediaOutputNode.name, params = mapOf(MediaOutputNode.UPSCALE to "${phase > 0}")),
                                 type = NODE_TYPES[MediaOutputNode.name],
                                 onSetParam = { _, _, _ -> }, onDelete = {}, nodeActions = false, preview = picture,
-                                looks = LooksNav(if (phase == 2) 1 else 0, if (phase == 2) 2 else 1, upscaling = phase == 1, original = picture),
+                                looks = LooksNav(if (phase == 2) 1 else 0, if (phase == 2) 2 else 1, upscaling = phase == 1, original = picture, asked = asked),
                                 compareWith = if (phase == 2) CompareWith(picture, CropRect(0f, 0f, 1f, 1f)) else null, runFrame = if (phase == 1) run else null,
                                 onSaveImage = {}, onStarImage = {}, onKeepImage = {}, onClearOutput = {}, onUpscale = {}, seed = "1521459070",
                             )
@@ -164,6 +165,10 @@ open class LooksRowTest {
             assertEquals("phase $p: the page", start, where(), 0f)
             assertEquals("phase $p: a row on it", at, row())
         }
+        // ⭐ The switch itself brings the page to the picture, once.
+        asked = 1
+        rule.waitForIdle()
+        assertEquals("at the picture", 0f, where(), 0f)
     }
 
     /** ⭐⭐ Ten taps on the arrows and the page has not moved (the user, 2026-12-22), nor the arrows under the finger. */

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
@@ -165,5 +166,33 @@ class ComparePictureTest {
         handle().performTouchInput { longClick() }
         rule.waitForIdle()
         rule.onNodeWithText(text(com.abrah.nightmare.R.string.compare_with_previous)).assertDoesNotExist()
+    }
+
+    private fun press(rolls: List<androidx.compose.ui.geometry.Offset>, ms: Long = 600) {
+        handle().performTouchInput { down(center); for (r in rolls) { advanceEventTime(ms / rolls.size); moveBy(r) }; advanceEventTime(20); up() }
+        rule.waitForIdle()
+    }
+    private fun asked() = rule.onAllNodesWithText(text(com.abrah.nightmare.R.string.compare_with_previous)).fetchSemanticsNodes().isNotEmpty()
+
+    /** ⭐⭐ A real finger rolls while it holds: past the usual slop it is still a hold, and the line stays. */
+    @Test
+    fun aHoldThatRollsStillAsks() {
+        choices(true)
+        val dp = ctx.resources.displayMetrics.density
+        val was = state()
+        press(listOf(androidx.compose.ui.geometry.Offset(-6 * dp, 2 * dp), androidx.compose.ui.geometry.Offset(-5 * dp, 1 * dp), androidx.compose.ui.geometry.Offset(1 * dp, 0f)))
+        org.junit.Assert.assertTrue("asked", asked())
+        org.junit.Assert.assertEquals(was, state())
+    }
+
+    /** …and a quick pull is a drag: no question, and the line comes along. */
+    @Test
+    fun aPullFromTheHandleIsADrag() {
+        choices(true)
+        val dp = ctx.resources.displayMetrics.density
+        val was = state()
+        press(List(6) { androidx.compose.ui.geometry.Offset(-20 * dp, 0f) }, ms = 200)
+        org.junit.Assert.assertFalse("asked", asked())
+        org.junit.Assert.assertNotEquals(was, state())
     }
 }

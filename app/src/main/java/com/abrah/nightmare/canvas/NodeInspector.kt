@@ -1239,7 +1239,7 @@ internal fun NodeInspectorBody(
             .padding(bottom = 20.dp)
             // ⭐ Fades at an edge with more beyond it ([com.abrah.nightmare.ui.fadingEdges]), not a hard cut.
             .then(if (scrolls) rememberScrollState().let {
-                Modifier.navigationBarsPadding().fadingEdges(it).verticalScrollThatStays(it, nodeId, looks?.let { l -> Triple(l.at, l.count, runFrame != null) })
+                Modifier.navigationBarsPadding().fadingEdges(it).verticalScrollThatStays(it, nodeId, looks?.let { l -> Triple(l.at, l.count, runFrame != null) }, looks?.asked ?: 0)
             } else Modifier),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

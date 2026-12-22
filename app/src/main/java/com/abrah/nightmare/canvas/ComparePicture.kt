@@ -6,8 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -50,12 +47,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -81,6 +82,9 @@ private val EDGE = 24.dp
 
 /** What a finger can grab around the handle in the fullscreen viewer, and its strip's height. */
 private val HANDLE_TOUCH = 48.dp
+
+/** ⭐ How far a held finger may roll before it is a drag. */
+private val HOLD_SLOP = 14.dp
 
 /**
  * ⭐⭐ **Before and after on the output** (a tester's wish, Saved #7180; the user's mock and calls, 2026-10-25): the
@@ -109,6 +113,7 @@ internal fun ComparePicture(
     val aspect = frameOf.width.toFloat() / frameOf.height.coerceAtLeast(1)
     val density = LocalDensity.current
     val roomPx = with(density) { SIDE_ROOM.toPx() }
+    val handlePx = with(density) { HANDLE.toPx() }
     val touchPx = with(density) { HANDLE_TOUCH.toPx() }
     var frame by remember { mutableStateOf(IntSize.Zero) }
     // The line's x within the picture, px. Past its width = at rest, in the room on the right.
@@ -120,15 +125,30 @@ internal fun ComparePicture(
     val restX = frame.width + roomPx / 2f
     val x = lineX.coerceIn(0f, restX)
     val shownBefore = if (frame.width == 0) 0f else (1f - x / frame.width).coerceIn(0f, 1f)
+    val frameNow = rememberUpdatedState(Triple(x, restX, with?.choice == true))
+    val haptic = LocalHapticFeedback.current
 
     Box(box.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(
             Modifier
                 // ⚠ The drag BEFORE the padding: the handle rests in the room, which must be grabbable too.
-                .pointerInput(restX, with == null) {
-                    if (with != null) detectHorizontalDragGestures { change, dx ->
-                        change.consume()
-                        moveLine.value(dx, restX)
+                // ⭐ One detector for the whole frame, so a hold, a drag, a tap and the page's scroll never race each other. It
+                // takes nothing until it knows: a tap is still the picture's, an up or down swipe the page's.
+                .pointerInput(with == null) {
+                    if (with != null) awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val (at, rest, choice) = frameNow.value
+                        val onHandle = kotlin.math.abs(down.position.x - roomPx - at) <= touchPx / 2f &&
+                            kotlin.math.abs(down.position.y - size.height / 2f) <= touchPx / 2f
+                        when (pressOrDrag(down, canHold = onHandle && choice, take = false) { moveLine.value(it, rest) }) {
+                            Press.HELD -> { haptic.performHapticFeedback(HapticFeedbackType.LongPress); asking = true; swallow() }
+                            Press.DRAG -> horizontalDrag(down.id) { change ->
+                                val dx = change.positionChange().x
+                                change.consume()
+                                moveLine.value(dx, rest)
+                            }
+                            Press.OTHER -> {}
+                        }
                     }
                 }
                 .padding(horizontal = SIDE_ROOM)
@@ -157,26 +177,49 @@ internal fun ComparePicture(
                     .fillMaxHeight()
                     .background(MaterialTheme.colorScheme.onSurface),
             )
-            // ⭐ A long press on the handle asks what to compare with. ⚠ Its detector takes the press and never a move, so a
-            // drag from here is still the frame's, and a hold leaves the line where it is.
-            val tap = rememberUpdatedState { if (x < frame.width) onClick() }
-            val hold = if (with.choice) ({ asking = true }) else null
             Box(
                 Modifier
                     .align(Alignment.CenterStart)
-                    .offset { IntOffset((x - touchPx / 2f).roundToInt(), 0) }
-                    .requiredSize(HANDLE_TOUCH)
-                    .then(
-                        if (hold == null) Modifier
-                        else Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { hold() }, onTap = { tap.value() }) },
-                    ),
-                contentAlignment = Alignment.Center,
+                    .offset { IntOffset((x - handlePx / 2f).roundToInt(), 0) },
             ) {
-                CompareHandle(shownBefore, Modifier, hold)
+                CompareHandle(shownBefore, Modifier, if (with.choice) ({ asking = true }) else null)
                 CompareChoice(asking) { asking = false }
             }
         }
     }
+}
+
+/** What a finger that went down on a slider turned out to do ([pressOrDrag]). */
+private enum class Press { HELD, DRAG, OTHER }
+
+/**
+ * ⭐⭐ Hold or drag. A finger held still is never still: it rolls a few px, and at the usual slop that was a drag, so holding
+ * the handle did nothing (the user, 2026-12-22). Where a hold is possible the drag waits for [HOLD_SLOP]; the line then
+ * goes to the finger ([moved] gets the whole way), so nothing is lost of it. [take]: consume from the first move on.
+ */
+private suspend fun AwaitPointerEventScope.pressOrDrag(down: PointerInputChange, canHold: Boolean, take: Boolean, moved: (Float) -> Unit): Press {
+    val slop = viewConfiguration.touchSlop.let { if (canHold) maxOf(it, HOLD_SLOP.toPx()) else it }
+    suspend fun AwaitPointerEventScope.settle(): Press {
+        while (true) {
+            val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return Press.OTHER
+            if (!c.pressed || (c.isConsumed && !take)) return Press.OTHER
+            val by = c.position - down.position
+            if (take) c.consume()
+            if (kotlin.math.abs(by.x) > slop && (take || kotlin.math.abs(by.x) >= kotlin.math.abs(by.y))) {
+                c.consume()
+                moved(by.x)
+                return Press.DRAG
+            }
+            // ⚠ The page may start scrolling on this very move: it is no hold any more.
+            if (!take && kotlin.math.abs(by.y) > slop) return Press.OTHER
+        }
+    }
+    return if (canHold) withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { settle() } ?: Press.HELD else settle()
+}
+
+/** The rest of a held press: nothing under it hears of it. */
+private suspend fun AwaitPointerEventScope.swallow() {
+    do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
 }
 
 /** The part of [before] the sampler framed ([r]), over [dst] at [at]: the inspector and the fullscreen viewer both. */
@@ -364,6 +407,7 @@ internal fun CompareStrip(
     val lineNow = rememberUpdatedState(line)
     val choiceNow = rememberUpdatedState(choice)
     var asking by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val handlePx = with(density) { HANDLE.toPx() }
     val touchPx = with(density) { HANDLE_TOUCH.toPx() }
@@ -409,26 +453,10 @@ internal fun CompareStrip(
                         at = lineFor.value(down.position.x)
                         move(at)
                     } else if (choiceNow.value) {
-                        // ⭐ Held still on the handle: the choice, and the line stays. A move past the slop is the drag.
-                        val dragging = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                            var drag: Boolean? = null
-                            while (drag == null) {
-                                val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
-                                c?.consume()
-                                if (c == null || !c.pressed) drag = false
-                                else if (kotlin.math.abs(c.position.x - down.position.x) > viewConfiguration.touchSlop) {
-                                    at += (c.position.x - down.position.x) * paceNow.value
-                                    move(at)
-                                    drag = true
-                                }
-                            }
-                            drag
-                        }
-                        if (dragging == null) {
-                            asking = true
-                            do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
-                        }
-                        if (dragging != true) return@awaitEachGesture
+                        // ⭐ Held on the handle: the choice, and the line stays.
+                        val what = pressOrDrag(down, canHold = true, take = true) { at += it * paceNow.value; move(at) }
+                        if (what == Press.HELD) { haptic.performHapticFeedback(HapticFeedbackType.LongPress); asking = true; swallow() }
+                        if (what != Press.DRAG) return@awaitEachGesture
                     }
                     horizontalDrag(down.id) { change ->
                         at += change.positionChange().x * paceNow.value

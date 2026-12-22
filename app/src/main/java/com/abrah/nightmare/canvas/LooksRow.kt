@@ -55,6 +55,8 @@ internal class LooksNav(
     val original: ImageBitmap? = null,
     /** ⭐ The longest size among the looks, in letters: the size pill keeps that width, so a step moves nothing. */
     val sizeRoom: Int = 0,
+    /** ⭐ Counts the switches that changed the picture ([PostLooks.asked]): each brings the page to it. */
+    val asked: Int = 0,
 )
 
 internal fun looksNav(looks: PostLooks, nodeId: String, imageFor: (String) -> ImageBitmap?): LooksNav? {
@@ -63,17 +65,23 @@ internal fun looksNav(looks: PostLooks, nodeId: String, imageFor: (String) -> Im
         l.at, l.items.size, { looks.back(nodeId) }, { looks.forward(nodeId) },
         upscaling = looks.upscalingNode == nodeId, original = imageFor(l.original.imageId),
         sizeRoom = if (l.items.size < 2) 0 else l.items.maxOf { "${it.width}x${it.height}".length },
+        asked = looks.asked[nodeId] ?: 0,
     )
 }
 
 /**
- * ⭐⭐ The arrows never move the page (the user, 2026-12-22: "dont force scroll to different point"), nor does pressing
- * Upscale. A page scrolled near its end is pulled when it gets shorter (a look has its own switches) or its window taller
+ * ⭐⭐ The arrows never move the page (the user, 2026-12-22: "dont force scroll to different point"). ⭐ A switch that
+ * changes the picture does ([asked]): the page glides to it, so it is seen to happen. A page scrolled near its end is pulled when it gets shorter (a look has its own switches) or its window taller
  * (the run bar folds its line away while it enlarges). From each [step] on, the page stays as long as what is on the
  * screen needs. ⚠ Decided while measuring, in ONE chain with the scroll: a frame later the pull has happened.
  */
 @Composable
-internal fun Modifier.verticalScrollThatStays(scroll: androidx.compose.foundation.ScrollState, nodeId: String, step: Any?): Modifier {
+internal fun Modifier.verticalScrollThatStays(scroll: androidx.compose.foundation.ScrollState, nodeId: String, step: Any?, asked: Int = 0): Modifier {
+    val seen = remember(nodeId) { intArrayOf(asked) }
+    androidx.compose.runtime.LaunchedEffect(nodeId, asked) {
+        // ⚠ Only a change while the page is open: opening it is not one.
+        if (asked != seen[0]) { seen[0] = asked; scroll.animateScrollTo(0) }
+    }
     val held = remember(nodeId) { HeldPage(step) }
     return layout { measurable, constraints ->
         held.window = if (constraints.hasBoundedHeight) constraints.maxHeight else 0

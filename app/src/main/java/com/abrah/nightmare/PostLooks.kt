@@ -196,6 +196,13 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
     var upscalingNode by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * ⭐ How often a switch or setting changed what each Output shows: its page goes to the picture then, so it is seen to
+     * happen (the user, 2026-12-22). ⚠ [step] never counts here: the arrows move no page.
+     */
+    var asked by mutableStateOf<Map<String, Int>>(emptyMap())
+        private set
+
     private fun sig(p: Map<String, String>) = PostSteps.signature(p, host::model)
 
     private fun output(nodeId: String): Node? =
@@ -264,7 +271,7 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         }
         if (l.current.signature == target) return
         val had = l.indexOf(target)
-        if (had >= 0) { go(nodeId, l.copy(at = had)); return }
+        if (had >= 0) { ask(nodeId); go(nodeId, l.copy(at = had)); return }
         // ⚠ A Run is going: its picture is about to replace this one ([HarnessViewModel] syncs once it has landed).
         if (host.busy && running == null) return
         if (!host.ready(want)) return
@@ -272,11 +279,14 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         val todo = PostSteps.pending(l.original, want, host::model)
         // ⚠ Everything asked for is in the original already, or nothing is asked: there is no new picture to make.
         if (sig(todo).isEmpty()) {
-            if (l.at > 0) l.copy(at = 0).let { looks = looks + (nodeId to it); host.show(nodeId, it); host.changed(nodeId, it) }
+            if (l.at > 0) l.copy(at = 0).let { ask(nodeId); looks = looks + (nodeId to it); host.show(nodeId, it); host.changed(nodeId, it) }
             return
         }
+        ask(nodeId)
         start(nodeId, l, want, hadUpscale = was != null && PostSteps.on(was, MediaOutputNode.UPSCALE))
     }
+
+    private fun ask(nodeId: String) { asked = asked + (nodeId to (asked[nodeId] ?: 0) + 1) }
 
     /** ⚠ Out of [work] at once: the next change must not find a job that is only winding down. */
     private fun replace(nodeId: String, w: Work) {

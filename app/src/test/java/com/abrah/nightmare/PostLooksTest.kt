@@ -135,6 +135,20 @@ class PostLooksTest {
         assertEquals(image("base"), before())
     }
 
+    /** ⭐ The page goes to the picture for a switch, never for an arrow. */
+    @Test
+    fun aSwitchAsksForThePictureAnArrowDoesNot() {
+        phone.ran("a", "base")
+        set("a", auto to "true"); until("two") { count("a") == 2 }
+        assertEquals(1, post.asked["oa"])
+        post.back("oa"); post.forward("oa")
+        assertEquals(1, post.asked["oa"])
+        set("a", auto to "false")
+        assertEquals("base", phone.shown("a"))
+        assertEquals(2, post.asked["oa"])
+        assertNull(post.asked["ob"])
+    }
+
     @Test
     fun backAndForwardMoveThePictureAndItsSettingsTogether() {
         phone.ran("a", "base")
