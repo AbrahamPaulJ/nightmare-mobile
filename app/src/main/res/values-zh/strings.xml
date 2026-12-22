@@ -480,6 +480,7 @@
     <string name="results_cd_filter">筛选这些结果</string>
     <string name="results_cd_clear_filter">清除筛选</string>
     <string name="results_no_favourites">还没有收藏的结果，点击图片上的星标即可在这里找到。</string>
+    <string name="results_no_match">没有符合筛选条件的图片。</string>
     <string name="results_selected">已选择 %1$d 项</string>
     <string name="results_cd_unstar_selected">取消收藏所选项</string>
     <string name="results_cd_star_selected">收藏所选项</string>
