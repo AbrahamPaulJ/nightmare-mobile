@@ -56,8 +56,17 @@ object Int8Gguf {
         family: Family?,
         onProgress: (String, Long, Long) -> Unit,
         isCancelled: () -> Boolean,
+    ): Long = convertStream(scan(open, { done, total -> onProgress("reading int8 scales", done, total) }, isCancelled), open, dst, family, onProgress, isCancelled)
+
+    /** …with the [scan] already made: the import scans first, so what it refuses costs no download. */
+    internal fun convertStream(
+        modules: Map<String, Module>,
+        open: () -> InputStream,
+        dst: java.io.File,
+        family: Family?,
+        onProgress: (String, Long, Long) -> Unit,
+        isCancelled: () -> Boolean,
     ): Long {
-        val modules = scan(open, { done, total -> onProgress("reading int8 scales", done, total) }, isCancelled)
         val what = if (modules.values.any { it.packed }) "converting 4-bit ConvRot to Q4_0" else "converting int8 to Q8_0"
         return SafetensorsGguf.convertStream(open, dst, rule(modules, family), { done, total -> onProgress(what, done, total) }, isCancelled)
     }

@@ -866,6 +866,10 @@ object CustomModels {
         onProgress(ModelInstaller.Progress("checking the file", 0, 0))
         val head = ditHeader(open)
         val variant = checkDit(head, expect = family)
+        // ⚠⚠ …and what only the file's small settings tensors say, before the engine, the parts (Qwen's are 6.6 GB) and the copy: a 4-bit
+        // file whose format its header does not name was refused after all of them.
+        packedTensorProblem(head, open)?.let { throw IOException(it) }
+        val int8Modules = if (Int8Gguf.converts(head)) Int8Gguf.scan(open, isCancelled = isCancelled) else null
         val mark = markOf(variant.family)
 
         val dir = File(ModelCatalog.root(context), name)
@@ -899,7 +903,7 @@ object CustomModels {
             // its first render on a 12 GB phone and needs that much free to copy; ~5 GB as Q8_0, read once, no copy.
             // ⭐⭐ An int8 (ComfyUI `int8_tensorwise`, ConvRot) safetensors becomes a Q8_0 GGUF the same way ([Int8Gguf]):
             // the engine cannot run int8 here (GitHub #71).
-            val int8 = Int8Gguf.converts(head)
+            val int8 = int8Modules != null
             // ⭐ And an mxfp8 one ([MxFp8Gguf]): its per-block scales are something the engine cannot read at all.
             val mx = MxFp8Gguf.converts(head)
             // ⭐ GitHub #146: and a 16-bit Anima, by the rule the catalogue's own Anima downloads use ([AnimaGguf]).
@@ -922,9 +926,9 @@ object CustomModels {
                     { what, done, total -> onProgress(ModelInstaller.Progress(what, done, total)) }, isCancelled,
                 )
                 Log.i(TAG, "converted mxfp8 '$name' to a Q8_0 GGUF: $bytes bytes")
-            } else if (int8) {
+            } else if (int8Modules != null) {
                 val bytes = Int8Gguf.convertStream(
-                    open, part, variant.family,
+                    int8Modules, open, part, variant.family,
                     { what, done, total -> onProgress(ModelInstaller.Progress(what, done, total)) }, isCancelled,
                 )
                 Log.i(TAG, "converted int8 '$name' to a Q8_0 GGUF: $bytes bytes")
@@ -1787,9 +1791,37 @@ object CustomModels {
      */
     internal fun packedQuantProblem(header: String, int8Safetensors: Boolean = false): String? {
         val format = QUANT_FORMAT.findAll(header).map { it.groupValues[1].lowercase() }
-            .firstOrNull { it in PACKED_QUANTS && !(int8Safetensors && it == "convrot_w4a4") } ?: return null
+            // ⚠ By prefix too: `int4_tensorwise_mixed` is not in the list, and the next one will not be either.
+            .firstOrNull { (it in PACKED_QUANTS || it.startsWith("int4")) && !(int8Safetensors && it == "convrot_w4a4") } ?: return null
         return "this file stores its weights as $format, a 4-bit format made for NVIDIA cards that the engine " +
             "cannot read. Import the GGUF or fp8 version of this model instead"
+    }
+
+    /**
+     * ⭐ [packedQuantProblem] for a safetensors that names its format in `<module>.comfy_quant` tensors only: its header says nothing.
+     * ⚠ Those are ~60 bytes each, hundreds of them between gigabytes of weights, and the same but for the format: one of each LENGTH is
+     * read, so a remote file ([CheckpointInstall]) costs a few small requests.
+     */
+    internal fun packedTensorProblem(head: DitHead, open: () -> InputStream): String? {
+        if (head.gguf || ".comfy_quant\"" !in head.json) return null
+        val header = runCatching { org.json.JSONObject(head.json) }.getOrNull() ?: return null
+        val spans = header.keys().asSequence().filter { it.endsWith(".comfy_quant") }
+            .mapNotNull { header.optJSONObject(it)?.optJSONArray("data_offsets") }.map { it.getLong(0) to it.getLong(1) }
+            .filter { (a, b) -> a >= 0 && b - a in 1..4096 }.distinctBy { (a, b) -> b - a }.take(8).sortedBy { it.first }.toList()
+        java.io.DataInputStream(open()).use { input ->
+            var at = -java.lang.Long.reverseBytes(input.readLong())
+            for ((begin, end) in spans) {
+                while (at < begin) {
+                    val n = input.skip(begin - at)
+                    if (n <= 0) throw IOException("the file ended early")
+                    at += n
+                }
+                val settings = ByteArray((end - begin).toInt()).also { input.readFully(it) }
+                at = end
+                packedQuantProblem(String(settings, Charsets.UTF_8), Int8Gguf.converts(head))?.let { return it }
+            }
+        }
+        return null
     }
 
     /**
