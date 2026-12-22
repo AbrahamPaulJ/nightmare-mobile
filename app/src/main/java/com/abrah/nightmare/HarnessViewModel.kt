@@ -7331,17 +7331,33 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun saveDrawing(nodeId: String, layer: android.graphics.Bitmap?) {
         val ctx = getApplication<Application>()
+        // ⚠⚠ Audit A09-4: the NEWEST save of a node wins, not the last to finish encoding. Clear drawing (no encode)
+        // landed before the autosave still writing its PNG, which then put the drawing back; two autosaves could
+        // land in the wrong order the same way.
+        val turn = (drawingSaves[nodeId] ?: 0) + 1
+        drawingSaves[nodeId] = turn
         viewModelScope.launch {
             // ⚠ Audit V2-2: a write that fails (a full disk) is said, and the node keeps the drawing it had.
             val path = if (layer == null) "" else withContext(Dispatchers.IO) {
                 runCatching {
                     drawingFile(java.io.File(ctx.filesDir, "drawings"), nodeId, System.currentTimeMillis())
-                        .also { writePng(it, layer) }.absolutePath
+                        .also { drawingEncoder(it, layer) }.absolutePath
                 }
             }.getOrElse { toast(text(R.string.save_failed, it.message ?: it.javaClass.simpleName)); return@launch }
+            if (drawingSaves[nodeId] != turn) {
+                // A newer save was asked for meanwhile: this file was never named by anything.
+                if (path.isNotEmpty()) withContext(Dispatchers.IO) { java.io.File(path).delete() }
+                return@launch
+            }
             editCanvas { s -> s.setParam(nodeId, LoadImageNode.DRAWING, path) }
         }
     }
+
+    /** ⚠ Main thread only: the number of the newest [saveDrawing] per node. */
+    private val drawingSaves = HashMap<String, Int>()
+
+    /** ⚠ Tests only: the PNG write of [saveDrawing]. */
+    internal var drawingEncoder: (java.io.File, android.graphics.Bitmap) -> Unit = { f, b -> writePng(f, b) }
 
     /** ⭐ "Blank page": a white 1024² picture on an empty image node, to draw on from scratch. */
     fun blankPicture(nodeId: String, then: () -> Unit = {}) {
