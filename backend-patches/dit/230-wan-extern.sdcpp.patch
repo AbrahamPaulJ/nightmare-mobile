@@ -49,7 +49,7 @@ new file mode 100644
 index 0000000..e8c3935
 --- /dev/null
 +++ b/src/pipeline/wan_extern.hpp
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,129 @@
 +#ifndef __SD_PIPELINE_WAN_EXTERN_HPP__
 +#define __SD_PIPELINE_WAN_EXTERN_HPP__
 +
@@ -146,21 +146,34 @@ index 0000000..e8c3935
 +        return out;
 +    }
 +
-+    // The runner's answer against this engine's own.
++    // The runner's answer against this engine's own: the whole clip, then each latent frame (its error, and its share of the
++    // squared error). Both answers stay in NM_WAN_WORK (out.f32, ref.f32) beside in.f32 and ctx.f32, for wan_truth.py.
 +    inline void compare(const sd::Tensor<float>& a, const sd::Tensor<float>& b) {
 +        if (a.numel() != b.numel() || a.numel() == 0) {
 +            LOG_ERROR("wan extern check: nothing to compare");
 +            return;
 +        }
-+        double d = 0, r = 0, ab = 0, aa = 0;
++        const char* work = MossExtern::env("NM_WAN_WORK");
++        if (!work || !put(std::string(work) + "/ref.f32", b.data(), (size_t)b.numel())) LOG_ERROR("wan extern check: ref.f32 not written");
++        const int64_t area = b.shape()[0] * b.shape()[1], frames = b.shape()[2];
++        std::vector<double> d(frames, 0.0), r(frames, 0.0);
++        double ds = 0, rs = 0, ab = 0, aa = 0;
 +        for (int64_t i = 0; i < a.numel(); i++) {
 +            const double u = a.data()[i], v = b.data()[i];
-+            d += (u - v) * (u - v);
-+            r += v * v;
++            const int64_t f = i / area % frames;
++            d[f] += (u - v) * (u - v);
++            r[f] += v * v;
 +            aa += u * u;
 +            ab += u * v;
 +        }
-+        LOG_INFO("wan extern check: rel-err %.4f, cosine %.6f", sqrt(d / r), ab / sqrt(aa * r));
++        for (int64_t f = 0; f < frames; f++) {
++            ds += d[f];
++            rs += r[f];
++        }
++        LOG_INFO("wan extern check: rel-err %.4f, cosine %.6f", sqrt(ds / rs), ab / sqrt(aa * rs));
++        for (int64_t f = 0; f < frames; f++) {
++            LOG_INFO("wan extern check: frame %d rel-err %.4f, rms %.4f, %.0f %% of the error", (int)f, sqrt(d[f] / r[f]), sqrt(r[f] * frames / b.numel()), 100 * d[f] / std::max(ds, 1e-30));
++        }
 +    }
 +
 +}  // namespace WanExtern

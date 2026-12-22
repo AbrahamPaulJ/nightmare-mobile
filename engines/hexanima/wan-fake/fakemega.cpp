@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <thread>
 #include <vector>
 extern "C" {
 #include "rpcmem.h"
@@ -26,6 +27,8 @@ int fastrpc_munmap(int, int fd, void*, size_t) { g_map[fd] = false; return 0; }
 int mega_open(const char*, remote_handle64* h) { *h = 1; return 0; }
 int mega_close(remote_handle64) { return 0; }
 }
+// The rows [0, n) on every core: the real 5B model runs on this too (wan-check.yml).
+template <class Fn> static void rows(int n, Fn f) { const int k = std::max(1, std::min(n, (int)std::thread::hardware_concurrency())); std::vector<std::thread> t; for (int i = 0; i < k; i++) t.emplace_back([=] { for (int r = (int)((long)n * i / k); r < (int)((long)n * (i + 1) / k); r++) f(r); }); for (auto& e : t) e.join(); }
 static float h16(const uint8_t* p, size_t i) { __fp16 h; memcpy(&h, p + 2 * i, 2); return h; }
 static size_t t16(int r, int c, int nc) { return (((size_t)(r / 32) * nc + c / 32) * 1024) + (r % 32 / 2) * 64 + c % 32 * 2 + r % 2; }
 static size_t t32(int r, int c, int nc) { return (((size_t)(r / 32) * nc + c / 32) * 1024) + r % 32 * 32 + c % 32; }
@@ -33,14 +36,14 @@ static V get16(const uint8_t* p, int rows, int cols) { V v((size_t)rows * cols);
 static V rot(const V& x, int rows, int cols, const uint8_t* hn) {
   V y(x.size(), 0.f); std::vector<float> H(65536);
   for (int r = 0; r < 256; r++) for (int c = 0; c < 256; c++) H[r * 256 + c] = h16(hn, ((((size_t)(c / 32) * 8 + r / 32) * 16 + r % 32 / 2) * 32 + c % 32) * 2 + r % 2);
-  for (int t = 0; t < rows; t++) for (int b = 0; b < cols; b += 256) for (int c = 0; c < 256; c++) { float s = 0; for (int r = 0; r < 256; r++) s += x[(size_t)t * cols + b + r] * H[r * 256 + c]; y[(size_t)t * cols + b + c] = s; }
+  ::rows(rows, [&](int t) { for (int b = 0; b < cols; b += 256) for (int r = 0; r < 256; r++) { const float a = x[(size_t)t * cols + b + r]; for (int c = 0; c < 256; c++) y[(size_t)t * cols + b + c] += a * H[r * 256 + c]; } });
   return y;
 }
 // y = x W^T + b; W: panels of 32 outputs, 64 halfwords of scale (each twice), then offset-binary int8 [K/32][16][32][2]
 static V mul(const V& x, int rows, int K, const uint8_t* w, int N, const uint8_t* bias) {
   V y((size_t)rows * N), W((size_t)N * K); const size_t P = 128 + (size_t)K * 32;
-  for (int n = 0; n < N; n++) { const uint8_t* p = w + n / 32 * P; const float s = h16(p, 2 * (n % 32)); for (int k = 0; k < K; k++) W[(size_t)n * K + k] = s * ((int)p[128 + (k / 2) * 64 + n % 32 * 2 + k % 2] - 128); }
-  for (int t = 0; t < rows; t++) for (int n = 0; n < N; n++) { float s = 0; for (int k = 0; k < K; k++) s += x[(size_t)t * K + k] * W[(size_t)n * K + k]; y[(size_t)t * N + n] = s + (bias ? h16(bias, 2 * n) : 0.f); }
+  ::rows(N, [&](int n) { const uint8_t* p = w + n / 32 * P; const float s = h16(p, 2 * (n % 32)); for (int k = 0; k < K; k++) W[(size_t)n * K + k] = s * ((int)p[128 + (k / 2) * 64 + n % 32 * 2 + k % 2] - 128); });
+  ::rows(N, [&](int n) { const float bn = bias ? h16(bias, 2 * n) : 0.f; for (int t = 0; t < rows; t++) { float s = 0; for (int k = 0; k < K; k++) s += x[(size_t)t * K + k] * W[(size_t)n * K + k]; y[(size_t)t * N + n] = s + bn; } });
   return y;
 }
 extern "C" int mega_block(remote_handle64, const int* m, int nmeta, int wfd, int bfd, const uint8_t* mod, int modlen, int*, int, int* rc) {
@@ -64,9 +67,9 @@ extern "C" int mega_block(remote_handle64, const int* m, int nmeta, int wfd, int
     auto norm = [&](V& a, int rows, const float* gain, bool rope, int co, int si) { const float *C = (const float*)(b + co), *Z = (const float*)(b + si);
       for (int r = 0; r < rows; r++) { float* p = &a[(size_t)r * D]; double s = 0; for (int c = 0; c < D; c++) s += (double)p[c] * p[c]; const float u = (float)(1 / std::sqrt(s / D + 1e-6)); for (int c = 0; c < D; c++) p[c] *= u * gain[c];
         if (rope) for (int j = 0; j < H; j++) for (int d = 0; d < hd / 2; d++) { const size_t at = (((size_t)(r / 32) * H + j) * (hd / 64) + d / 32) * 1024 + r % 32 * 32 + d % 32; float &e = p[j * hd + d], &f = p[j * hd + d + hd / 2]; const float e0 = e, f0 = f; e = e0 * C[at] - f0 * Z[at]; f = e0 * Z[at] + f0 * C[at]; } } };
-    norm(q, n, qg, fl & 1, m[M_COS], m[M_SIN]); norm(k, nk, kg, fl & 2, m[M_A5], m[M_A6]); V o((size_t)n * D, 0.f); std::vector<double> s(kv);
-    for (int r = 0; r < n; r++) for (int j = 0; j < H; j++) { double mx = -1e30, z = 0; for (int t = 0; t < kv; t++) { double a = 0; for (int d = 0; d < hd; d++) a += (double)q[(size_t)r * D + j * hd + d] * k[(size_t)t * D + j * hd + d]; s[t] = a; mx = std::max(mx, a); }
-      for (int t = 0; t < kv; t++) { s[t] = std::exp(s[t] - mx); z += s[t]; } for (int t = 0; t < kv; t++) for (int d = 0; d < hd; d++) o[(size_t)r * D + j * hd + d] += (float)(s[t] / z) * v[(size_t)t * D + j * hd + d]; }
+    norm(q, n, qg, fl & 1, m[M_COS], m[M_SIN]); norm(k, nk, kg, fl & 2, m[M_A5], m[M_A6]); V o((size_t)n * D, 0.f);
+    ::rows(n, [&](int r) { std::vector<double> s(kv); for (int j = 0; j < H; j++) { double mx = -1e30, z = 0; for (int t = 0; t < kv; t++) { float a = 0; for (int d = 0; d < hd; d++) a += q[(size_t)r * D + j * hd + d] * k[(size_t)t * D + j * hd + d]; s[t] = a; mx = std::max(mx, a); }
+      for (int t = 0; t < kv; t++) { s[t] = std::exp(s[t] - mx); z += s[t]; } for (int t = 0; t < kv; t++) for (int d = 0; d < hd; d++) o[(size_t)r * D + j * hd + d] += (float)(s[t] / z) * v[(size_t)t * D + j * hd + d]; } });
     out = mul(rot(o, n, D, hn), n, D, w + 3 * S, D, bb + 3 * BV);
   } else if (m[M_MODE] == 92) {
     const int F = m[M_A1] * 32; if (!(m[M_OPT] & 2)) return -3; const size_t o2 = (size_t)(F / 32) * nbs(D), ob = o2 + (size_t)nc * nbs(F);
