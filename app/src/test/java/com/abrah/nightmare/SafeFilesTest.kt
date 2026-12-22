@@ -29,6 +29,23 @@ class SafeFilesTest {
         assertArrayEquals(ByteArray(64) { 7 }, target.readBytes())
     }
 
+    /** ⭐ Audit V1-2: the second import of a flow with a long name ends, under a name that is free and fits. */
+    @Test(timeout = 5_000)
+    fun anImportedFlowsNameIsAlwaysFreeAndFits() {
+        for (len in listOf(5, 38, 39, 40, 60)) {
+            val file = "a".repeat(len) + ".json"
+            val taken = mutableSetOf<String>()
+            repeat(12) {
+                val name = importName(file, taken)
+                assertTrue("$len: $name fits", name.length <= 40)
+                assertTrue("$len: $name is free", taken.add(name))
+            }
+        }
+        assertEquals("imported", importName(null, emptySet()))
+        assertEquals("imported", importName("current.json", emptySet()) { it != "current" })
+        assertEquals("my flow 2", importName("my flow.png", setOf("my flow")))
+    }
+
     @Test
     fun aWholeCopyReplacesTheOldFile() {
         val dir = tmp.newFolder()

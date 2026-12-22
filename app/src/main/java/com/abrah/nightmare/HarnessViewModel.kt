@@ -1270,17 +1270,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     com.abrah.nightmare.canvas.LoadedWorkflow(pictureParamsFlow(r), emptyList(), notes = listOf(pictureParamsLine(r)))
                 }
                     ?: com.abrah.nightmare.canvas.workflowFromJson(text!!)
-                val base = (uriDisplayName(uri) ?: "imported")
-                    .substringBeforeLast('.')
-                    .replace(Regex("[^A-Za-z0-9 _-]"), " ")
-                    .trim()
-                    .ifEmpty { "imported" }
-                    .take(40)
-                var name = base
-                var n = 2
-                while (store.saved().any { it.name == name }) {
-                    name = "$base $n".take(40); n++
-                }
+                val name = importName(uriDisplayName(uri), store.saved().map { it.name }.toSet()) { store.validName(it) == null }
                 store.save(name, loaded.workflow, nodeTypes, loaded.view)
                 name to loaded
             }
