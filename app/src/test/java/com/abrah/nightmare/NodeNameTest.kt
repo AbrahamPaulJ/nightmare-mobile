@@ -16,6 +16,15 @@ import org.junit.Test
  */
 class NodeNameTest {
 
+    /** ⭐ Audit A03-11: it runs per sampler per frame, so it compiles nothing. ⚠ Read from the source: a time would flake. */
+    @Test
+    fun theFrameLoopsIdTestCompilesNoExpression() {
+        val src = java.io.File("src/main/java/com/abrah/nightmare/Graph.kt").readText()
+        val body = src.substringAfter("fun isAutoNodeId(").substringBefore("\nfun ").substringBefore("\n/**")
+        assertTrue(body.length > 100)
+        assertFalse("Regex(" in body || "toRegex" in body)
+    }
+
     private fun flux(id: String, wired: Boolean = true) = Node(
         id, SdSampler.FLUX2.name, emptyMap(),
         if (wired) mapOf("image" to Source("photo")) else emptyMap(),
@@ -42,6 +51,8 @@ class NodeNameTest {
         assertTrue("the _2 suffix freeId adds", isAutoNodeId("sd15_generate_2"))
         assertFalse("a name a person typed", isAutoNodeId("hero shot"))
         assertFalse("a name a person typed", isAutoNodeId("sd15_generate_final"))
+        assertFalse("no number", isAutoNodeId("sd15_generate_"))
+        assertFalse("one suffix, not two", isAutoNodeId("sd15_generate_2_3"))
     }
 
     @Test

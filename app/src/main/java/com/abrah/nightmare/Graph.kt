@@ -585,8 +585,11 @@ data class NodeName(
  * ⚠ The `_2`, `_3`… suffix [Graph.freeId] adds is part of an auto id.
  */
 fun isAutoNodeId(id: String, types: Map<String, NodeType> = NODE_TYPES): Boolean {
-    val bases = types.values.mapNotNull { it.defaultId } + RECIPE_NODE_IDS
-    return bases.any { id == it || Regex(Regex.escape(it) + """_\d+""").matches(id) }
+    // ⚠ Audit A03-11: called for every sampler on every frame of a pan. It compiled a regular expression per type and
+    // per recipe id, 45 to 100 of them; the one suffix [Graph.freeId] adds is cut off here instead.
+    val cut = id.lastIndexOf('_')
+    val base = if (cut in 0 until id.lastIndex && (cut + 1..id.lastIndex).all { id[it] in '0'..'9' }) id.substring(0, cut) else id
+    return id in RECIPE_NODE_IDS || base in RECIPE_NODE_IDS || types.values.any { t -> t.defaultId.let { it != null && (it == id || it == base) } }
 }
 
 /**
