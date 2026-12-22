@@ -62,6 +62,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.foundation.layout.absolutePadding
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -151,7 +153,13 @@ fun PullDownSheet(
         if (closing) return
         closing = true
         scope.launch {
-            offset.animateTo(sheetH.coerceAtLeast(1f), tween(180))
+            // ⚠⚠ Audit A13-2: a drag's own write to [offset] cancels this animation, not this coroutine. Unhandled, it
+            // took [onDismiss] with it, and [closing] kept every other way to close shut: a sheet that could not go.
+            try {
+                offset.animateTo(sheetH.coerceAtLeast(1f), tween(180))
+            } catch (e: CancellationException) {
+                ensureActive()
+            }
             onDismiss()
         }
     }
@@ -254,11 +262,13 @@ fun PullDownSheet(
                         .draggable(
                             orientation = Orientation.Vertical,
                             state = rememberDraggableState { d ->
-                                scope.launch { offset.snapTo((offset.value + d).coerceAtLeast(0f)) }
+                                // ⚠ Once it is going, a finger does not hold it.
+                                if (!closing) scope.launch { offset.snapTo((offset.value + d).coerceAtLeast(0f)) }
                             },
                             onDragStopped = { v ->
                                 // ⚠ A third of the sheet, or a real flick, closes it.
-                                if (offset.value > sheetH / 3f || v > 1800f) close()
+                                if (closing) Unit
+                                else if (offset.value > sheetH / 3f || v > 1800f) close()
                                 else offset.animateTo(0f, tween(160))
                             },
                         ),
