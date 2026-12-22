@@ -21,12 +21,25 @@ model in parts and takes longer.
 - **Hair and face** hold well from picture to picture.
 - **The outfit can change**, in about half of our test pictures. Write the clothes into the prompt to
   keep them.
-- Only **one** reference picture is read.
+- Each character is read from **one** picture.
+
+## Two characters
+
+On the Anima node, set **Characters** to **Two** and pick a second picture: one character in each.
+
+- Say in the prompt who is there and what they do, for example `1girl, 1boy, standing side by side, market`. Leave
+  out `solo`.
+- The order of the pictures does not decide who stands on the left. Say it in the prompt.
+- Small things can slip, such as glasses or a scarf, and outfits can mix. Describe the clothes to keep them.
+- It takes longer and needs more memory than one character.
+- If you downloaded SnapRef before two characters were added, the app offers the download once more the first
+  time you use Two.
 
 ## In your own flows
 
 Every Anima DiT generator has a **reference** input. Wire a picture into it and the render uses
-SnapRef; unwire it and it is ordinary Anima again. LoRAs work as usual. You can also wire a photo into
+SnapRef; unwire it and it is ordinary Anima again. Once it is wired, a **reference_2** input appears for a second
+character. LoRAs work as usual. You can also wire a photo into
 **image** to start from it, with the character still coming from **reference**.
 
 ## Licence

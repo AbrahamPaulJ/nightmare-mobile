@@ -269,14 +269,14 @@ data class ContextKey(
      */
     val plainStart: Boolean = false,
     /**
-     * ⭐ An Anima render that reads a character from its `reference` ([SnapRef]): the engine takes the adapter at launch, so
-     * only a render with a reference has it, and every other Anima launch is exactly what it was.
+     * ⭐ How many characters an Anima render reads, a picture each ([SnapRef.characters]): the engine takes the adapter and its
+     * mode at launch, so only a render with a reference has them, and every other Anima launch is exactly what it was.
      */
-    val snapRef: Boolean = false,
+    val snapRef: Int = 0,
 ) {
     override fun toString() = "$type/$model/${width}x$height" + (memoryBudget?.let { " (budget $it GiB)" } ?: "") +
         (if (npu) " (NPU)" else "") + (flowShift?.let { " (shift $it)" } ?: "") + (if (plainStart) " (image to image)" else "") +
-        (if (snapRef) " (SnapRef)" else "")
+        (when (snapRef) { 0 -> ""; 1 -> " (SnapRef)"; else -> " (SnapRef, $snapRef characters)" })
 }
 
 /**

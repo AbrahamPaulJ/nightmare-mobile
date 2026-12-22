@@ -1879,7 +1879,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val tag = job.getOrNull(0)?.trim().orEmpty().ifEmpty { "run" }
         val seed = job.getOrNull(1)?.trim()?.toLongOrNull() ?: 12345L
         // ⭐ Optional lines before the prompt: `@size=896x1152`, `@steps=6`, `@loras=<name>@1.0,…` ([SdSampler.LORAS]),
-        // `@reference=<file>` (a character on Anima, [SnapRef]).
+        // `@reference=<file>` (a character on Anima, [SnapRef]; `<file>+<file>` for two).
         val opts = job.drop(2).takeWhile { it.startsWith("@") }.associate { it.drop(1).substringBefore('=').trim() to it.substringAfter('=').trim() }
         val size = opts["size"]?.let { Res.fromLabel(it) ?: return say("bench: no size in \"$it\"", bad = true) }
         val prompt = job.drop(2).dropWhile { it.startsWith("@") }.joinToString("\n").trim()
@@ -1892,12 +1892,16 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             java.io.File(dir, "$tag.done").writeText(if (error == null) "ok" else "error")
             say("bench $tag: " + (error ?: "${json.optLong("render_ms")} ms render, ${json.optLong("backend_ms")} ms backend"), bad = error != null)
         }
-        val w0 = if (opts["reference"] == null) com.abrah.nightmare.canvas.defaultWorkflow() else com.abrah.nightmare.canvas.snapRefWorkflow()
+        val refs = opts["reference"]?.split('+').orEmpty()
+        val w0 = if (refs.isEmpty()) com.abrah.nightmare.canvas.defaultWorkflow() else com.abrah.nightmare.canvas.snapRefWorkflow().let { w ->
+            // ⭐ The second character the way the inspector adds it.
+            if (refs.size < 2) w else com.abrah.nightmare.canvas.CanvasState(w).addReference("character", refs[1], types).workflow
+        }
         val g = w0.graph.copy(
                 nodes = w0.graph.nodes.map {
                     when {
                         it.type == "core.prompt" -> it.copy(params = it.params + ("prompt" to prompt))
-                        it.type == "core.image" -> it.copy(params = it.params + ("uri" to opts["reference"].orEmpty()))
+                        it.id == "image" -> it.copy(params = it.params + ("uri" to refs.firstOrNull().orEmpty()))
                         it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES -> it.copy(
                             params = it.params + mapOf(
                                 "seed" to seed.toString(),
@@ -4624,7 +4628,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 SnapRef.install(ctx, onProgress = { p -> if (p.total <= 0) say("  ${p.phase}") })
             }
-            say("  ok   ${SnapRef.bytesOnDisk(ctx)} B at ${SnapRef.dir(ctx).absolutePath}, installed=${SnapRef.isInstalled(ctx)}")
+            say("  ok   ${SnapRef.bytesOnDisk(ctx)} B at ${SnapRef.dir(ctx).absolutePath}, installed=${SnapRef.isInstalled(ctx, 2)}")
         } catch (e: Throwable) {
             say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
         }
@@ -6188,7 +6192,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         when (val r = BackendProcess.start(
             ctx, modelId = modelId, port = Backend.PORT, res = res,
             upscalerOnly = upscalerOnly, memoryBudget = want?.memoryBudget, npu = want?.npu == true,
-            flowShift = want?.flowShift, plainStart = want?.plainStart == true, snapRef = want?.snapRef == true,
+            flowShift = want?.flowShift, plainStart = want?.plainStart == true, snapRef = want?.snapRef ?: 0,
         )) {
             is BackendProcess.Start.Failed -> {
                 say("start failed. ${r.why}", bad = true)

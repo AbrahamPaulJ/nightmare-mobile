@@ -1508,6 +1508,11 @@
     <string name="snapref_about">让 Anima 凭一张图片画出同一角色，无需 LoRA（SnapRef v3，作者 0ppxnhximxr，CircleStone 非商业许可：不可用于商业用途）。</string>
     <string name="models_delete_snapref_body">释放 %1$d MB。重新获取需要下载 %2$d MB。给 Anima 提供角色图片时会再次请求它。</string>
     <string name="snapref_needs_chip">Anima 的角色参考需要 8 Elite 或更新芯片。移除参考图片即可不带参考生成</string>
+    <string name="snapref_characters">角色</string>
+    <string name="snapref_one">一个</string>
+    <string name="snapref_two">两个</string>
+    <string name="snapref_one_hint">两个：再加一张图片，每张一个角色。</string>
+    <string name="snapref_two_hint">每张图片一个角色。在提示词中写明有谁（1girl, 1boy 或 2girls）以及各自的位置，不要写“solo”。服装可能会混淆，请描述清楚。</string>
     <string name="wan_follow_picture">视频采用你的图片的比例；这里设置像素数量（832x480 用于快速尝试，1280x720 让人脸更清晰）。</string>
     <!-- MiniMax H3 (npu/H3Node.kt), video with sound -->
     <string name="video_model_h3">MiniMax H3（带声音）</string>
