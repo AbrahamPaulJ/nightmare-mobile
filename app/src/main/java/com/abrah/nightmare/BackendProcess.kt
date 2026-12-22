@@ -886,18 +886,18 @@ object BackendProcess {
      * ⭐ Pure: the run log's route line, "route: GPU (Auto)", "route: NPU without HMX (Run on: NPU)". The same decisions the
      * launch makes: [gpuRoute] (the GPU and the free RAM), a CPU pick or a chip whose DiTs run on the CPU, else the NPU.
      */
-    internal fun routeLine(spec: ModelSpec, gpuRoute: Boolean, caps: DeviceProbe.Caps): String {
+    internal fun routeLine(spec: ModelSpec, gpuRoute: Boolean, caps: DeviceProbe.Caps, ownEngine: Boolean = false): String {
         val pick = DitRoute.effective(spec, caps)
-        return "route: ${routeWhere(spec, gpuRoute, caps)} (" + (if (pick == RunOn.AUTO) "Auto" else "Run on: ${pick.name}") + ")"
+        return "route: ${routeWhere(spec, gpuRoute, caps, ownEngine)} (" + (if (pick == RunOn.AUTO) "Auto" else "Run on: ${pick.name}") + ")"
     }
 
     /** ⭐ Pure: [routeLine]'s route alone, which both logs name ([RunFacts.modeName]). */
-    internal fun routeWhere(spec: ModelSpec, gpuRoute: Boolean, caps: DeviceProbe.Caps): String =
+    internal fun routeWhere(spec: ModelSpec, gpuRoute: Boolean, caps: DeviceProbe.Caps, ownEngine: Boolean = false): String =
         when {
             gpuRoute -> if (DitGpu.failed) "CPU (this GPU would not start)" else "GPU"
             // ⭐ HexAnima's route first, as the run log and the card's badge ask it (`docs/HEXANIMA-V69.md` §11): the engine's
             // backend is the CPU there while HexAnima's runners put the DiT on the NPU. TG-001: an 8 Gen 1 MOSS report said "CPU (Auto)".
-            HexAnima.wants(spec, caps) -> "NPU (HexAnima's 8 Gen 1 kernels)"
+            !ownEngine && HexAnima.wants(spec, caps) -> "NPU (HexAnima's 8 Gen 1 kernels)"
             DitRoute.cpu(spec, caps) || ditOnCpu(caps) || !caps.qualcomm -> "CPU"
             spec.i8HmxOn(caps) || DitRoute.int8(spec, caps) -> "NPU, INT8 HMX"
             spec.noHmxOn(caps) -> "NPU without HMX"
@@ -1050,6 +1050,8 @@ object BackendProcess {
         plainStart: Boolean = false,
         /** ⭐ [ContextKey.snapRef]: the engine reads [SnapRef]'s adapter. */
         snapRef: Int = 0,
+        /** ⭐ [ContextKey.ownEngine]: not HexAnima's route for this launch, whatever the switch. */
+        ownEngine: Boolean = false,
     ): Start =
         // ⚠⚠ [launchLock] for the whole launch: the API, OpService and the UI all reach here, and two starts at
         // once orphaned one (A won the port; B's monitor cleared `process` and the key for A, so A was never held,
@@ -1137,7 +1139,7 @@ object BackendProcess {
                         "~${"%.1f".format((DitMemoryPlan.gpuNeed(ditReq) ?: 0L) / 1e9)} GB on the GPU; the NPU renders it this time (GitHub #105)",
                 )
                 // ⭐ The run log says which route ran and why (the user, 2026-12-13).
-                if (dit && spec != null) say(routeLine(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps())))
+                if (dit && spec != null) say(routeLine(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps()), ownEngine))
                 val memPlan = if (dit) DitMemoryPlan.launch(
                     keyBudget = budget,
                     req = ditReq.copy(gpu = gpuRoute),
@@ -1164,7 +1166,7 @@ object BackendProcess {
                 // ⭐⭐ GitHub #104: Anima's DiT on HexAnima's v69 kernels ([HexAnima]): the ~1 MB asset and, once per model,
                 // the tiles. A failure here is said and the switch goes off, so the next Run takes the GPU or CPU.
                 // ⭐ MOSS-Image SFT too: its pack (`mossconv`, minutes once) and the decoder context ([HexAnima.prepareMoss]).
-                val hexTiles = if (dit && !diagnosing && DitRoute.hexAnima(spec)) {
+                val hexTiles = if (dit && !diagnosing && !ownEngine && DitRoute.hexAnima(spec)) {
                     try {
                         HexAnima.install(context)
                         if (HexAnima.wantsMossSpec(spec)) HexAnima.prepareMoss(context, model) { Log.i(TAG, "mossconv: $it") }
@@ -1484,7 +1486,7 @@ object BackendProcess {
                 if (!upscalerOnly) lastModelId = modelId
                 launched = if (upscalerOnly || spec == null) null else Launched(
                     modelId,
-                    where = if (dit) launchedMode(routeWhere(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps())), env) else "NPU",
+                    where = if (dit) launchedMode(routeWhere(spec, gpuRoute, hmxCaps(context, DeviceProbe.caps()), ownEngine), env) else "NPU",
                     engine = if (dit) DitEngine.pin + (if (hexTiles != null) " + HexAnima" else "") else QnnPack.SDK,
                     memory = if (dit && memPlan != null) {
                         RunFacts.ditMemory(memPlan, spectrum = "NM_SPECTRUM" in env, keepsRunners = "NM_KEEP_RUNNERS" in env, availBytes = ditDevice.availBytes)
@@ -1515,7 +1517,7 @@ object BackendProcess {
                 // ⚠ Null for an upscale-only process: it holds no checkpoint, so
                 // there is no context key and nothing for the readout to name.
                 launchedKey = if (upscalerOnly) null else ContextKey(
-                    ModelCatalog.backendTypeOf(modelId), modelId, res.width, res.height, memoryBudget, npu, flowShift, plainStart, snapRef,
+                    ModelCatalog.backendTypeOf(modelId), modelId, res.width, res.height, memoryBudget, npu, flowShift, plainStart, snapRef, ownEngine,
                 )
                 upscalerServer = upscalerOnly
                 appContext = context.applicationContext

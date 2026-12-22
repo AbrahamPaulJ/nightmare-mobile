@@ -1332,8 +1332,14 @@ class SdSampler(
             .let { k -> if (H3ImageEdit.isFor(family) && H3ImageEdit.startsFrom(node.copy(params = p))) k.copy(plainStart = true) else k }
             // ⭐ On the NPU whatever "Runs on" says: the adapter was measured nowhere else.
             .let { k -> SnapRef.characters(family, inpaint, node).let { n -> if (n > 0) k.copy(snapRef = n, npu = true) else k } }
+            .let { k -> if (offHexAnima(node, ModelCatalog.byId(key.model))) k.copy(ownEngine = true) else k }
         return if (editOnNpu(family, pictures, ModelCatalog.byId(key.model), DeviceProbe.caps())) withBudget.copy(npu = true) else withBudget
     }
+
+    /** ⭐ A MOSS render that reads a picture, on a phone whose MOSS takes HexAnima's text to image route ([ContextKey.ownEngine]). */
+    private fun offHexAnima(node: Node, spec: ModelSpec?): Boolean =
+        HexAnima.wantsMossSpec(spec) && DitRoute.hexAnima(spec) &&
+            (inpaint || detailWanted(node) || (listOf("image", "reference") + EXTRA_REFS).any { node.inputs[it] != null })
 
     /** ⚠ The size a fixed-canvas family renders, not a stray one the node holds ([canvasOf], GitHub #60). */
     override fun effectiveParams(node: Node): Map<String, String> {
@@ -1407,13 +1413,13 @@ class SdSampler(
         }
         // ⭐ LIST item 33 (a tester waited 96 min for 18 steps of FLUX.3 Klein at 1024²): the whole DiT on the CPU, said
         // before the wait, not after it.
-        ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.takeIf { DitRoute.hexAnima(it) }?.let { spec ->
+        ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.takeIf { DitRoute.hexAnima(it) && !offHexAnima(node, it) }?.let { spec ->
             ctx.say(ctx.text(R.string.run_dit_hexanima,
                 "%1\$s runs on this phone's NPU through HexAnima's 8 Gen 1 kernels.", spec.label))
             // ⚠ Audit A04-1: the MOSS pack is made by the launch, before this node: its warning is said there
             // ([HarnessOps.ensureBackend]). Here the pack always existed, so the warning could never show.
         }
-        ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.takeIf { ditAllOnCpu(it, DeviceProbe.caps()) }?.let { spec ->
+        ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.takeIf { ditAllOnCpu(it, DeviceProbe.caps(), offHexAnima(node, it)) }?.let { spec ->
             ctx.warn(ctx.text(R.string.run_dit_all_cpu,
                 "This phone runs %1\$s on its CPU: its NPU cannot run this model and the GPU route does not take it. Each step can take minutes, a large picture over an hour (a tester's 18 steps at 1024x1024 took 96 min). A smaller canvas or fewer steps finish sooner.",
                 spec.label))
@@ -1442,10 +1448,10 @@ class SdSampler(
      * does not take this model, or the phone's GPU would not start ([DitGpu.failed], GitHub #145). The launch's own rule
      * (`NM_DIT_BACKEND` = `CPU_ALL`), said for the run log.
      */
-    internal fun ditAllOnCpu(spec: ModelSpec, caps: DeviceProbe.Caps): Boolean {
+    internal fun ditAllOnCpu(spec: ModelSpec, caps: DeviceProbe.Caps, ownEngine: Boolean = false): Boolean {
         // ⭐ GitHub #104 Round 2: on the HexAnima route the engine's backend reads "CPU" while `animad` runs the DiT on the
         // NPU; a tester's 8 Gen 1 was told "its NPU cannot run this model" over a 3 s step. [HexAnima.wants] decides.
-        if (!spec.isDit || HexAnima.wants(spec, caps)) return false
+        if (!spec.isDit || (HexAnima.wants(spec, caps) && !ownEngine)) return false
         val gpu = DitGpu.runs(spec, caps)
         return (BackendProcess.ditOnCpu(caps) && !(gpu && !DitGpu.failed)) || (gpu && DitGpu.failed)
     }

@@ -101,4 +101,19 @@ class RouteFailureTest {
         java.io.File(dir, HexAnima.MOSS_PACK).apply { mkdirs() }.resolve("mossconv.ok").writeText("")
         assertFalse(HexAnima.packFirst(moss, dir, onRoute = true))
     }
+
+    /** ⭐ The route's MOSS runner is text to image only: Inpaint and Fix faces ask for our own engine, a plain render does not. */
+    @Test
+    fun aMossRenderThatReadsAPictureStaysOffTheRoute() {
+        Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true)
+        Prefs.hexAnimaForce = true
+        try {
+            val plain = Node("s", "moss.sample", mapOf("model" to HexAnima.MOSS_ID))
+            assertFalse(SdSampler.MOSS.contextKey(plain).ownEngine)
+            assertTrue(SdSampler.MOSS.contextKey(plain.copy(params = plain.params + ("fix_faces" to "true"))).ownEngine)
+            assertTrue(SdSampler.MOSS_INPAINT.contextKey(plain.copy(type = "moss.inpaint")).ownEngine)
+            Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, false)
+            assertFalse("no route, nothing to stay off", SdSampler.MOSS_INPAINT.contextKey(plain.copy(type = "moss.inpaint")).ownEngine)
+        } finally { Prefs.hexAnimaForce = false }
+    }
 }
