@@ -1,6 +1,7 @@
 package com.abrah.nightmare
 
 import android.content.Context
+import android.util.Log
 import java.io.File
 
 /**
@@ -13,6 +14,9 @@ import java.io.File
  * ~16 ms ([ENV]). Without those cuts one dispatch ran 85 ms and the phone lagged until the user stopped it.
  */
 object DitGpu {
+
+    private const val TAG = "DitGpu"
+
 
     /** ⚠ The GPU engine links the vendor's OpenCL driver: a phone without one (Pixels) never takes the route. */
     private val OPENCL = listOf("/vendor/lib64/libOpenCL.so", "/system/vendor/lib64/libOpenCL.so", "/system/lib64/libOpenCL.so")
@@ -175,11 +179,44 @@ object DitGpu {
         else -> null
     }
 
+    /**
+     * ⭐ [int8TinyDecoder] for a launch on [caps], which also fetches the file when it is missing on a chip that decodes with it: the
+     * engine's install only logged a failed fetch and never came back to it, so every later picture took the slow decode.
+     * ⚠ In the background: this launch decodes on the CPU, the next one finds the file. One try per [TAE_RETRY_MS], failed or not.
+     */
+    fun launchTinyDecoder(
+        context: Context, spec: ModelSpec?, caps: DeviceProbe.Caps,
+        now: Long = android.os.SystemClock.elapsedRealtime(),
+        background: (() -> Unit) -> Unit = { kotlin.concurrent.thread(name = "tiny-decoder", isDaemon = true) { it() } },
+        fetch: (Tae) -> Unit = { installInt8Tae(context, it, {}, { false }) },
+    ): String? {
+        int8TinyDecoder(context, spec)?.let { return it }
+        val tae = int8Tae(spec) ?: return null
+        if (!Prefs.ditTaesd || !spec!!.i8HmxOn(caps)) return null
+        synchronized(taeTried) {
+            if (taeTried[tae.file]?.let { now - it < TAE_RETRY_MS } == true) return null
+            taeTried[tae.file] = now
+        }
+        Log.i(TAG, "${tae.file} is missing: fetching it in the background, this launch decodes on the CPU")
+        background {
+            runCatching { fetch(tae) }
+                .onSuccess { Log.i(TAG, "${tae.file} is here: the next launch decodes on the NPU") }
+                .onFailure { Log.w(TAG, "${tae.file}: ${it.message}; next try in ${TAE_RETRY_MS / 60_000} minutes at the earliest") }
+        }
+        return null
+    }
+
+    internal const val TAE_RETRY_MS = 30 * 60_000L
+
+    /** When each tiny decoder was last asked for, this process. */
+    internal val taeTried = HashMap<String, Long>()
+
     /** ⚠ Blocking. [int8TinyDecoder]'s file, once, on a chip that decodes with it. A failure is the caller's to log: the CPU decodes without it. */
     fun installInt8Tae(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
         for (tae in listOf(HexAnima.TAEW21, TAEF1)) installInt8Tae(context, tae, onProgress, isCancelled)
     }
 
+    @Synchronized  // the engine's install and [launchTinyDecoder] write the same `.part`
     private fun installInt8Tae(context: Context, tae: Tae, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
         val dest = taeFile(context, tae)
         if (dest.length() == tae.bytes) return

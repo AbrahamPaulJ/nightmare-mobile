@@ -1291,7 +1291,7 @@ object BackendProcess {
                         // legs: HMX is what they test, and a leg that wants it off says so itself ([BlankDiagnosis]).
                         // ⭐ 1.6.394: INT8 HMX instead where [ModelSpec.i8HmxOn] ([hmxEnv]); its self-test is read by [say].
                         val hc = hmxCaps(context, DeviceProbe.caps())
-                        if (!diagnosing) putAll(hmxEnv(spec, hc, DitGpu.int8TinyDecoder(context, spec)))
+                        if (!diagnosing) putAll(hmxEnv(spec, hc, DitGpu.launchTinyDecoder(context, spec, hc)))
                         launchedI8Hmx = !diagnosing && spec?.i8HmxOn(hc) == true
                         launchedInt8Pick = !diagnosing && DitRoute.int8(spec, hc)
                         // ⭐ The DiT stays loaded between pictures where it fits ([DitMemoryPlan.keepsDit], engine `dit/171`).
@@ -1363,6 +1363,8 @@ object BackendProcess {
                         // would hold the whole picture, any chip ([DitMemoryPlan.launch]).
                         memPlan?.refCapPixels?.let { put("NM_REF_CAP_PIXELS", it.toString()) }
                         memPlan?.vaeTile?.let { put("NM_VAE_TILE_LATENT", it.toString()) }
+                        // ⚠ Not the HexAnima route, whose decode is not this engine's.
+                        if (hexTiles == null && DitMemoryPlan.vaeCpuTiles(spec)) put("NM_VAE_CPU_TILES", "1")
                         // ⭐ FLUX.3 Klein edits (GitHub #72): a `krea2` launch is an editor to the backend only with a
                         // vision tower (Fibo) or this, so without it the Image edit flow's picture went in as img2img at
                         // 1.0 and came back a new picture. With it the engine takes sd.cpp's own reference preset for
