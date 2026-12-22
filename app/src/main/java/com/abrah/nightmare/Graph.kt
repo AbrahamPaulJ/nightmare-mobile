@@ -818,8 +818,24 @@ data class Graph(val nodes: List<Node>) {
             // it over the new one at Run. The view model's Clear and Blank page already empty it; this was the
             // third door, the inspector's picker, that kept it.
             .let { g -> if (g.byId[nodeId]?.params?.get(LoadImageNode.DRAWING).isNullOrEmpty()) g else g.withParam(nodeId, LoadImageNode.DRAWING, "") }
-            .forgettingPictureWork { dependsOn(it, nodeId) }
+            .forgettingPictureWork { readsPictureOf(it, nodeId) }
             .forgettingReferenceCrops(nodeId)
+
+    /**
+     * ⭐⭐ Is [node]'s OWN picture [maybeUpstream]'s, directly or through a chain of `image` wires? ⚠⚠ Audit A03-1:
+     * the reset asked [dependsOn], which follows every port, so a new ControlNet, IP-Adapter, mask or reference
+     * picture wiped the mask painted on the PHOTO, its placed objects and its crop ("nothing masked" at Run). Those
+     * pictures are not what the framing and the painting were made on.
+     */
+    fun readsPictureOf(node: String, maybeUpstream: String): Boolean {
+        val seen = mutableSetOf<String>()
+        var at = byId[node]?.inputs?.get("image")?.node
+        while (at != null && seen.add(at)) {
+            if (at == maybeUpstream) return true
+            at = byId[at]?.inputs?.get("image")?.node
+        }
+        return false
+    }
 
     /** ⭐ …and the part chosen of a REFERENCE goes with its picture, each its own: the other character's crop stays. */
     private fun forgettingReferenceCrops(nodeId: String): Graph = copy(nodes = nodes.map { n ->
@@ -865,7 +881,7 @@ data class Graph(val nodes: List<Node>) {
         // wiring a new source in afterwards would otherwise inherit them.
         val readers = nodes.filter { it.inputs["image"]?.node == nodeId }.map { it.id }.toSet()
         val base = if (readers.isEmpty()) this else forgettingPictureWork { id ->
-            id in readers || readers.any { r -> dependsOn(id, r) }
+            id in readers || readers.any { r -> readsPictureOf(id, r) }
         }
         return base.copy(
             nodes = base.nodes
@@ -903,7 +919,7 @@ data class Graph(val nodes: List<Node>) {
         // ⚠ Only a real change of source: the first wire into an empty port has
         // nothing to forget, and re-dropping the same wire must not wipe a mask.
         if (port != "image" || was == null || was == from) return wired
-        return wired.forgettingPictureWork { it == toNode || wired.dependsOn(it, toNode) }
+        return wired.forgettingPictureWork { it == toNode || wired.readsPictureOf(it, toNode) }
     }
 
     /** Convenience for the common single-output case and for tests. */
@@ -922,7 +938,7 @@ data class Graph(val nodes: List<Node>) {
         val had = byId[toNode]?.inputs?.containsKey(port) == true
         // ⚠ Forgotten BEFORE the wire goes, while "downstream" still means it.
         val base = if (port == "image" && had) {
-            forgettingPictureWork { it == toNode || dependsOn(it, toNode) }
+            forgettingPictureWork { it == toNode || readsPictureOf(it, toNode) }
         } else this
         return base.copy(
             nodes = base.nodes.map { if (it.id == toNode) it.copy(inputs = it.inputs - port) else it }
