@@ -1,4 +1,4 @@
-nightmare (dit/230, in work, not in the series): Wan 2.2 TI2V 5B, text and image to video, on HexAnima's flux3 kernels through wanrun.
+nightmare (dit/230): Wan 2.2 TI2V 5B, text and image to video, on HexAnima's flux3 kernels through wanrun.
 Inert without NM_WAN_EXTERN.
 
 diff --git a/src/model/diffusion/wan.hpp b/src/model/diffusion/wan.hpp
@@ -53,7 +53,7 @@ index 0000000..e8c3935
 +#ifndef __SD_PIPELINE_WAN_EXTERN_HPP__
 +#define __SD_PIPELINE_WAN_EXTERN_HPP__
 +
-+// Nightmare (backend-patches/dit/230, in work): Wan 2.2 TI2V 5B on HexAnima's flux3 kernels (github.com/ayanoby/
++// Nightmare (backend-patches/dit/230): Wan 2.2 TI2V 5B on HexAnima's flux3 kernels (github.com/ayanoby/
 +// hexanima, MIT) through our own runner (nightmare-mobile engines/hexanima/wanrun.cpp). Inert unless NM_WAN_EXTERN names it.
 +// Only the denoiser moves: the text encoder, the sampler, the previews and the decoder stay in this engine, whose own Wan
 +// weights are then never staged. A request the runner does not cover (an end image, control, VACE) uses this engine's Wan.
