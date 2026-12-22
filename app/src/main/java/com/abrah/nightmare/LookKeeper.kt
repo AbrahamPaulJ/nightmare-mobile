@@ -29,6 +29,8 @@ class LookKeeper(
     private val settled: suspend () -> Unit = {},
     private val written: (Result) -> Unit = {},
     private val failed: (Throwable) -> Unit = {},
+    /** ⚠ An item the bin never deletes: one opened FROM Results, which only Results deletes. */
+    private val keeps: (String) -> Boolean = { false },
 ) {
     /** ⭐ A look to keep. ⚠ The pixels, not their id: the canvas may hold another flow by the time it is written. */
     class Pending(
@@ -98,8 +100,8 @@ class LookKeeper(
                                 // ⚠ Asked again: the bin may have deleted the item while the look was being encoded.
                                 ?: if (key in binned) null else p.keepNew()
                         } ?: continue
-                        // ⚠ Binned while its new item was being written: that item goes too.
-                        if (key in binned) store.delete(r.id) else items[key] = r.id
+                        // ⚠ Binned while its item was being written: that item goes too, unless it was opened from Results.
+                        if (key in binned) { if (!keeps(r.id)) store.delete(r.id) } else items[key] = r.id
                         written(r)
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e

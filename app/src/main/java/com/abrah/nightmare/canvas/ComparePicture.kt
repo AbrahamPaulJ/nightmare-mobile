@@ -217,9 +217,12 @@ private suspend fun AwaitPointerEventScope.pressOrDrag(down: PointerInputChange,
     return if (canHold) withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { settle() } ?: Press.HELD else settle()
 }
 
-/** The rest of a held press: nothing under it hears of it. */
+/**
+ * The rest of a held press: nothing under it hears of it. ⚠ On the way DOWN (Initial): the picture is a child of the slider's box
+ * and hears the release first on the way up, so with the handle over it, letting go was a tap that opened it full screen.
+ */
 private suspend fun AwaitPointerEventScope.swallow() {
-    do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
+    do { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
 }
 
 /** The part of [before] the sampler framed ([r]), over [dst] at [at]: the inspector and the fullscreen viewer both. */
@@ -312,7 +315,8 @@ internal fun compareWithFor(
 /**
  * ⭐⭐ What an output's slider shows, on the page and full screen (the user, 2026-12-22: "i want all images to be able to
  * use it"): every look against the one before it, or the untouched original ([CompareChoice]). The original itself has only the
- * flow's input picture, if any.
+ * flow's input picture, if any. ⭐ On a flow that starts from a picture, "Original" IS that picture, for every look: a Run with
+ * Upscale or a colour step on lands on a look, and from 1.6.467 to 1.6.476 the photo could not be compared with it at all.
  */
 internal fun compareFor(
     state: CanvasState,
@@ -323,6 +327,7 @@ internal fun compareFor(
 ): CompareWith? {
     val l = looks?.of(nodeId)
     if (l == null || l.at == 0) return compareWithFor(state, types, nodeId, imageFor)
+    if (com.abrah.nightmare.Prefs.compareOriginal) compareWithFor(state, types, nodeId, imageFor)?.let { return CompareWith(it.before, it.rect, choice = true) }
     // ⚠ The look before may have left memory: the original is always there.
     val before = l.previous?.takeIf { !com.abrah.nightmare.Prefs.compareOriginal }?.let { imageFor(it.imageId) } ?: imageFor(l.original.imageId)
     return before?.let { CompareWith(it, CropRect(0f, 0f, 1f, 1f), choice = true) }

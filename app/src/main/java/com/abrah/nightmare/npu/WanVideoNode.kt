@@ -198,7 +198,7 @@ object WanVideoNode : NodeType {
     /**
      * ⭐ Which of Wan 2.2 A14B's experts a LoRA file is for, from its name, as engine `dit/068` reads the path: a Wan 2.2
      * pair names its halves ("..._high_noise", "HighNoise", "..._H.safetensors"), and anything else is a Wan 2.1 14B
-     * LoRA, one file for both experts (Joachim's, TG #7454, is one).
+     * LoRA, one file for both experts (the one in TG #7454 is).
      */
     enum class Expert(val prefix: String) { HIGH("high:"), LOW(""), BOTH("both:") }
 
@@ -592,7 +592,7 @@ object WanVideoNode : NodeType {
         // ⭐⭐ Motion transfer takes NO LoRAs (the user's call, 2026-10-15): it has no picker, and its
         // prompt's tags are skipped out loud rather than reaching Fun by the back door. Its FastWan
         // speed LoRA is part of the model ([ModelCatalog.FUN_LORA]), not this list.
-        // ⭐ The 14B takes them since 1.6.259 (Joachim, TG #7454): engine `dit/068` binds each to its expert ([expertOf]).
+        // ⭐ The 14B takes them since 1.6.259 (TG #7454): engine `dit/068` binds each to its expert ([expertOf]).
         // ⭐ MiniMax H3 takes them since 1.6.269 (a tester's ask, 2026-10-30): CivitAI's H3 LoRAs bind in both their forms,
         // `lora_A/B` and kohya's `lora_unet_*` (all tensors applied, S25, `docs/MINIMAX-H3.md` §5g).
         val sound = profileOf(node.type).sound

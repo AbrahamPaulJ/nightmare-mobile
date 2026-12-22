@@ -80,6 +80,32 @@ class NoHmxChipTest {
         }
     }
 
+    /**
+     * ⚠⚠ A phone that is not one of the two chips and whose fp16 self-test failed keeps the Wan it had: no INT8 route nobody
+     * timed there, no refusal with INT8 off or failed (1.6.471 to 1.6.475 did both). The picture models still change route.
+     */
+    @Test
+    fun wanKeepsItsRouteOnAnotherChipWhoseSelfTestFailed() {
+        try {
+            DeviceProbe.hmxBadForTest(true)
+            for (i8Bad in listOf(false, true)) for ((arch, soc) in listOf(75 to "SM8650", 79 to "SM8750", 81 to "SM8850")) {
+                DeviceProbe.hmxI8BadForTest(i8Bad)
+                val c = DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc)
+                for (wan in listOf(ModelCatalog.WAN22, ModelCatalog.WAN22_FUN)) {
+                    val what = "${wan.id} on $soc, INT8 failed too: $i8Bad"
+                    assertFalse(what, wan.int8VideoOn(c))
+                    assertFalse(what, wan.chipBlocked(c))
+                    assertTrue(what, wan.buildFor(c) != null)
+                    assertTrue(what, BackendProcess.hmxEnv(wan, c).isEmpty())
+                }
+                assertTrue("the control, $soc", ModelCatalog.byId("z_image_turbo")!!.noHmxOn(c))
+            }
+        } finally {
+            DeviceProbe.hmxBadForTest(false)
+            DeviceProbe.hmxI8BadForTest(false)
+        }
+    }
+
     /** ⭐ The flows follow their model: Text to video, Image to video and Motion transfer open on an 8s, the 14B's and H3's do not. */
     @Test
     fun theWanFlowsOpenOnTheTwoSChips() {
@@ -90,6 +116,19 @@ class NoHmxChipTest {
             assertFalse("${r.id} on an 8 Gen 2", r.runsOnDevice(caps("SM8550")))
             assertEquals("${r.id} asks an 8 Gen 3 what it did", r.minArch, r.floorOn(DeviceProbe.Caps(arch = 75, vtcmMb = 8, measured = true, soc = "SM8650")))
         }
+    }
+
+    /** ⚠ "8 Gen 2+" named the one v73 chip that can run none of these: the 8s chips' own floor has its own words. */
+    @Test
+    fun theBadgeOnAnSChipNeverNamesThe8Gen2() {
+        val s = caps("SM8635")
+        val gen3 = DeviceProbe.Caps(arch = 75, vtcmMb = 8, measured = true, soc = "SM8650")
+        val wan = com.abrah.nightmare.canvas.RECIPES.first { it.id == com.abrah.nightmare.canvas.I2V }
+        assertEquals("8s Gen 3+", com.abrah.nightmare.ui.flowChipLabel(wan, s))
+        assertEquals("8 Gen 3+", com.abrah.nightmare.ui.flowChipLabel(wan, gen3))
+        val moss = ModelCatalog.all.first { it.family == Family.MOSS && it.buildFor(s) != null }
+        assertEquals("8s Gen 3+", com.abrah.nightmare.ui.modelChipLabel(moss, s))
+        assertEquals("8 Gen 3+", com.abrah.nightmare.ui.modelChipLabel(moss, gen3))
     }
 
     /** ⭐ v73 maps less than v75, so a clip streams at 2.0 there, and the size a new flow opens on fits it. */
