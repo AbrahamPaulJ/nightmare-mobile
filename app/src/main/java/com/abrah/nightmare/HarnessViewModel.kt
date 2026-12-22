@@ -3029,6 +3029,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         internal set(value) {
             missingModelState = value
             missingForKnob = null
+            // ⭐ Audit V1-6: a popup about anything else ends the wait of a Results picture for the face model, or its
+            // editor opened later over the canvas, when that other popup was answered.
+            if (value != null && (value as? MissingModel.Tool)?.key != com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT) pendingFaceEdit = null
         }
 
     /**
@@ -3432,6 +3435,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     fun faceEditShown() { faceEditReady = null }
+
+    /**
+     * ⭐ Audit V1-6: the face model landed with its popup hidden: the picture that asked for it opens now. With the
+     * popup still open, its OK opens it ([dismissMissingModel]). Nothing opened it before, until some later popup.
+     */
+    internal fun faceModelLanded() {
+        if ((missingModel as? MissingModel.Tool)?.key == com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT) return
+        pendingFaceEdit?.let { faceEditReady = it }
+        pendingFaceEdit = null
+    }
 
     /**
      * ⭐ Saved #8051 (the user, 2026-11-14: "load, ask to download"): Edit face on a Results picture with the face
@@ -4430,9 +4443,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch {
                     say("installed ${lp.LABEL}")
                     downloadSucceeded(lp.LABEL)
+                    faceModelLanded()
                 }
             } catch (e: ModelInstaller.Cancelled) {
                 viewModelScope.launch {
+                    pendingFaceEdit = null
                     downloadCancelled()
                     say("download cancelled", bad = true)
                 }
