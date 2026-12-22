@@ -307,7 +307,15 @@ object UpscalerCatalog {
         require(ModelCatalog.builtIn.none { it.id == name }) {
             "\"$name\" is a checkpoint's name; pick another"
         }
-        val dir = File(BackendProcess.modelsDir(context), name).apply { mkdirs() }
+        val dir = File(BackendProcess.modelsDir(context), name)
+        // ⚠⚠ Audit A07-2: the folder may already be there, an upscaler imported earlier under this name or another
+        // model's folder. A failed import deleted it whole. ⇒ Only an upscaler's folder is written into, and a
+        // failure takes away what THIS call made: the part file, and the folder only when it was new.
+        val fresh = !dir.exists()
+        require(fresh || (listOf(FILE_NAME) + GGML_FILES).any { File(dir, it).isFile }) {
+            "\"$name\" is the folder of another model; pick another name"
+        }
+        dir.mkdirs()
         val dest = File(dir, fileName)
         val tmp = File(dir, "$fileName.part")
         try {
@@ -316,7 +324,8 @@ object UpscalerCatalog {
             if (dest.exists()) dest.delete()
             if (!tmp.renameTo(dest)) throw IOException("could not finish writing ${dest.name}")
         } catch (e: Exception) {
-            dir.deleteRecursively()
+            tmp.delete()
+            if (fresh) dir.deleteRecursively()
             throw e
         }
         scanCustom(context)
