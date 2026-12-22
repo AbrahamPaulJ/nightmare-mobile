@@ -383,6 +383,10 @@ class DitImportTest {
             """{\"blocks.0.attn.gate\": {\"format\": \"convrot_w4a4\", \"convrot_groupsize\": 256, \"quant_group_size\": 64}}}",""" +
             """"converted_by":"Star Ultimate Model Converter"},"blocks.0.attn.wq.weight":{"dtype":"I8","shape":[6144,3072],"data_offsets":[0,1]}}"""
         assertTrue(CustomModels.packedQuantProblem(int4)!!.contains("convrot_w4a4"))
+        // ⭐ TG-065: that format in a safetensors with I8 weights is converted to Q4_0 ([Int8Gguf]); the others stay refused.
+        assertEquals(null, CustomModels.packedQuantProblem(int4, int8Safetensors = true))
+        assertTrue(CustomModels.packedQuantProblem(int4.replace("convrot_w4a4", "nvfp4"), int8Safetensors = true)!!.contains("nvfp4"))
+        assertTrue(Int8Gguf.converts(CustomModels.DitHead(int4, gguf = false, types = setOf("I8"))))
         val int8 = int4.replace("convrot_w4a4", "int8_tensorwise")
         assertEquals(null, CustomModels.packedQuantProblem(int8))
         assertEquals(null, CustomModels.packedQuantProblem(kleinNames))

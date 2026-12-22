@@ -1738,7 +1738,7 @@ object CustomModels {
         )
         // ⭐ Anima comes in sizes the engine does not run (a tester's "Anima 3.8B" rendered a blur, 2026-10-17).
         if (family == Family.ANIMA_DIT) animaSizeProblem(json)?.let { throw IOException(it) }
-        packedQuantProblem(json)?.let { throw IOException(it) }
+        packedQuantProblem(json, Int8Gguf.converts(head))?.let { throw IOException(it) }
         int8Problem(head)?.let { throw IOException(it) }
         return if (family == Family.FLUX2 && isKlein9b(json)) DitVariant.KLEIN_9B
         else DitVariant.defaultFor(family)
@@ -1771,6 +1771,7 @@ object CustomModels {
     /**
      * ⭐ ComfyUI's 4-bit formats, packed two weights to a byte: the engine reads none of them (GitHub #50).
      * ⚠ Only `int8_tensorwise` (and its ConvRot form) is read; fp8 needs no format entry at all.
+     * ⭐ `convrot_w4a4` in a safetensors with I8 weights is converted to Q4_0 at import ([Int8Gguf], TG-065).
      */
     val PACKED_QUANTS = setOf("convrot_w4a4", "asym_w4a8_int8", "nvfp4", "mxfp4", "nf4", "fp4", "int4")
 
@@ -1784,9 +1785,9 @@ object CustomModels {
      * ⚠ Not a dtype guess (declined 2026-09-21, `docs/DIT.md` §2e): the file names its format in
      * `__metadata__._quantization_metadata`, a JSON string, so its quotes arrive escaped.
      */
-    internal fun packedQuantProblem(header: String): String? {
+    internal fun packedQuantProblem(header: String, int8Safetensors: Boolean = false): String? {
         val format = QUANT_FORMAT.findAll(header).map { it.groupValues[1].lowercase() }
-            .firstOrNull { it in PACKED_QUANTS } ?: return null
+            .firstOrNull { it in PACKED_QUANTS && !(int8Safetensors && it == "convrot_w4a4") } ?: return null
         return "this file stores its weights as $format, a 4-bit format made for NVIDIA cards that the engine " +
             "cannot read. Import the GGUF or fp8 version of this model instead"
     }
