@@ -1,8 +1,9 @@
 # dit/175, the INT8 flash attention, on the Hexagon simulator (backend-patches/dit/sim-fa-i8/).
 name: dit-sim-fa
 on:
+  workflow_dispatch:
   push:
-    branches: ["dit-17*", "dit-185*"]
+    branches: ["dit-17*", "dit-185*", "engine-audit-fixes"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-sim-fa.yml"]
 permissions:
   contents: read
@@ -33,7 +34,7 @@ jobs:
           cd local-dream
           git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
           G=$PWD/app/src/main/cpp/3rdparty/stable-diffusion.cpp/ggml
-          for p in $(tr ' ' '\n' < ../nightmare/backend-patches/dit/series-120.txt | grep '\.ggml\.patch$'); do
+          for p in $(tr -s ' \r' '\n' < ../nightmare/backend-patches/dit/series | grep '^backend-patches/dit/.*\.ggml\.patch$'); do
             git -C "$G" apply "$GITHUB_WORKSPACE/nightmare/$p"
           done
           echo "GGML_TREE=$G" >> "$GITHUB_ENV"
