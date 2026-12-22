@@ -246,7 +246,7 @@ int main(void) {
     bad += run(vtcm, HTP_TYPE_Q4_0, 256, 64, 64, false, false);
     bad += run(vtcm, HTP_TYPE_Q4_1, 256, 64, 64, false, false);
     bad += run(vtcm, HTP_TYPE_Q4_1, 256, 96, 50, false, true);
-    bad += run(vtcm, HTP_TYPE_Q4_1, 256, 96, 40, true, true);
+    bad += run(vtcm, HTP_TYPE_Q4_1, 320, 96, 40, false, true);
     bad += run(vtcm, HTP_TYPE_Q4_1, 2560, 64, 20, false, true);
     printf("chaintest: %s\n", bad ? "FAIL" : "PASS");
     return bad;

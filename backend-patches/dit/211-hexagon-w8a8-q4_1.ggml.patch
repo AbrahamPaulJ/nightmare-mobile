@@ -1,5 +1,5 @@
 diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index 5ee51e9..cf49054 100644
+index 5ee51e9..ed6a9be 100644
 --- a/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/src/ggml-hexagon/ggml-hexagon.cpp
 @@ -5157,6 +5157,11 @@ static bool ggml_hexagon_mul_mat_w8a8_shape_ok(const struct ggml_tensor * src0,
@@ -14,11 +14,20 @@ index 5ee51e9..cf49054 100644
      if (src0->ne[2] * src0->ne[3] != 1 || src1->ne[2] * src1->ne[3] != 1) {
          return false;
      }
+@@ -5198,7 +5203,7 @@ static bool ggml_hexagon_precompute_w8a8_mm_params(
+     // The self-test checks the matrix unit, not the rotation (HVX only): FWHT off there. Its uniform random weights
+     // are the rotation's worst case (full-scale blocks saturate int8 after FWHT-32): rel-err 0.05 against 0.015 off.
+     const bool fwht = nm_w8a8_force.load() == 0 &&
+-                      (opt_w8a8_fwht >= 2 ||
++                      ((opt_w8a8_fwht >= 2 && wtype != GGML_TYPE_Q4_1) ||
+                        (opt_w8a8_fwht == 1 && (wtype == GGML_TYPE_Q8_0 || wtype == GGML_TYPE_F8_E4M3)));
+ 
+     kparams->kernel_type       = HTP_MM_KERNEL_HMX_W8A8_2D;
 diff --git a/src/ggml-hexagon/htp/hmx-mm-w8a8-kernels.h b/src/ggml-hexagon/htp/hmx-mm-w8a8-kernels.h
-index de3b9da..1b2aa9f 100644
+index de3b9da..b3b8f2d 100644
 --- a/src/ggml-hexagon/htp/hmx-mm-w8a8-kernels.h
 +++ b/src/ggml-hexagon/htp/hmx-mm-w8a8-kernels.h
-@@ -720,6 +720,103 @@ static __attribute__((always_inline)) inline void rescale_mxfp4_weight_superbloc
+@@ -720,6 +720,87 @@ static __attribute__((always_inline)) inline void rescale_mxfp4_weight_superbloc
  }
  DEFINE_RESCALE_WEIGHT_SUPERBLOCK_BOTH_ENTRIES(mxfp4)
  
@@ -36,8 +45,7 @@ index de3b9da..1b2aa9f 100644
 +        float * restrict dst_scales,
 +        HVX_Vector * restrict bias_out,
 +        uint32_t tiles_per_group,
-+        size_t dst_tile_stride,
-+        bool use_fwht) {
++        size_t dst_tile_stride) {
 +
 +    const size_t     tile_stride = htp_tensor_get_tile_padded_size(HTP_TYPE_Q4_1);
 +    const HVX_Vector v_one_hf    = hvx_vec_splat_f16(1.0f);
@@ -69,7 +77,6 @@ index de3b9da..1b2aa9f 100644
 +    for (uint32_t kt = 0; kt < tiles_per_group; ++kt) {
 +        const uint8_t * tile_src = src_base + (size_t) kt * tile_stride;
 +        HVX_Vector    * tile_dst = (HVX_Vector *) (dst_wt + (size_t) kt * dst_tile_stride);
-+        HVX_Vector      fwht_lo[8], fwht_hi[8];
 +
 +        const HVX_VectorPair vp_dm = Q6_Wqf32_vmpy_VhfVhf(hvx_vmem(tile_src + 512), v_one_hf);
 +        const HVX_Vector     v_mid = Q6_Vqf32_vadd_Vqf32Vqf32(Q6_Vqf32_vmpy_Vqf32Vqf32(Q6_V_lo_W(vp_dm), v_8_qf), Q6_V_hi_W(vp_dm));
@@ -86,17 +93,6 @@ index de3b9da..1b2aa9f 100644
 +            const HVX_VectorPair vp = Q6_Wh_vmpy_VubVb(v_d, v_q);
 +            HVX_Vector v_lo = Q6_Vh_vadd_VhVh_sat(Q6_V_lo_W(vp), v_o);
 +            HVX_Vector v_hi = Q6_Vh_vadd_VhVh_sat(Q6_V_hi_W(vp), v_o);
-+            if (use_fwht) {
-+                const HVX_Vector v_xe = Q6_V_vsplat_R(hmx_w8a8_fwht32_rs_xor_h_even[i]);
-+                const HVX_Vector v_xo = Q6_V_vsplat_R(hmx_w8a8_fwht32_rs_xor_h_odd[i]);
-+                const HVX_Vector v_r8 = Q6_Vh_vsplat_R(8);
-+                v_lo = Q6_Vh_vasr_VhR(Q6_Vh_vadd_VhVh_sat(v_lo, v_r8), 4);  // 3 fractional bits, as the others
-+                v_hi = Q6_Vh_vasr_VhR(Q6_Vh_vadd_VhVh_sat(v_hi, v_r8), 4);
-+                v_lo = Q6_Vh_vsub_VhVh(Q6_V_vxor_VV(v_lo, v_xe), v_xe);
-+                v_hi = Q6_Vh_vsub_VhVh(Q6_V_vxor_VV(v_hi, v_xo), v_xo);
-+                hmx_w8a8_fwht32_s12_from_i16(v_lo, v_hi, &fwht_lo[i], &fwht_hi[i]);
-+                continue;
-+            }
 +            if (i & 1) {  // ties up and down in turn, as hmx_w8a8_rescale_pair_wb
 +                v_lo = Q6_Vh_vsub_VhVh_sat(v_lo, v_one_h);
 +                v_hi = Q6_Vh_vsub_VhVh_sat(v_hi, v_one_h);
@@ -110,23 +106,23 @@ index de3b9da..1b2aa9f 100644
 +            v_sum_w = Q6_Vw_vrmpyacc_VwVbVb(v_sum_w, v_W, Q6_Vb_vsplat_R(1));
 +            v_l1_w  = Q6_Vw_vrmpyacc_VwVubVb(v_l1_w, Q6_Vb_vabs_Vb(v_W), Q6_Vb_vsplat_R(1));
 +        }
-+        if (use_fwht) {
-+            hmx_w8a8_fwht32_s345_store(fwht_lo, fwht_hi, tile_dst, &v_sum_w, &v_l1_w, 6);
-+        }
 +    }
 +
-+    hmx_w8a8_emit_scales_and_bias(v_max_sf, use_fwht ? (0.25f / 127.0f) : (1.0f / 127.0f), v_sum_w, v_l1_w, dst_scales, bias_out);
++    hmx_w8a8_emit_scales_and_bias(v_max_sf, 1.0f / 127.0f, v_sum_w, v_l1_w, dst_scales, bias_out);
 +}
-+DEFINE_RESCALE_WEIGHT_SUPERBLOCK_BOTH_ENTRIES(q4_1)
++DEFINE_RESCALE_WEIGHT_SUPERBLOCK_ENTRY(q4_1)
 +
  #define RESOLVE_RESCALE_FNS(NAME)                                                      \
      *fn_2k   = use_fwht ? rescale_##NAME##_fwht32_weight_superblock_2k                 \
                              : rescale_##NAME##_weight_superblock_2k;                   \
-@@ -733,6 +830,7 @@ static inline void resolve_int_weight_rescale_fns(
+@@ -733,6 +814,10 @@ static inline void resolve_int_weight_rescale_fns(
          int_rescale_superblock_fn_t * restrict fn_tail) {
      switch (weight_type) {
          case HTP_TYPE_Q4_0:    RESOLVE_RESCALE_FNS(q4_0);    break;
-+        case HTP_TYPE_Q4_1:    RESOLVE_RESCALE_FNS(q4_1);    break;
++        case HTP_TYPE_Q4_1:  // dit/211: no rotated form (the host never asks for one)
++            *fn_2k   = use_fwht ? NULL : rescale_q4_1_weight_superblock_2k;
++            *fn_tail = use_fwht ? NULL : rescale_q4_1_weight_superblock_tail;
++            break;
          case HTP_TYPE_Q8_0:    RESOLVE_RESCALE_FNS(q8_0);    break;
          case HTP_TYPE_F8_E4M3: RESOLVE_RESCALE_FNS(f8_e4m3); break;
          case HTP_TYPE_MXFP4:   RESOLVE_RESCALE_FNS(mxfp4);   break;
