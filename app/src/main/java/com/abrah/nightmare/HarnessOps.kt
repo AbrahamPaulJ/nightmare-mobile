@@ -857,6 +857,11 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             say("  ${outcome.verdict.name.lowercase()} in ${outcome.ms / 1000} s: ${outcome.detail.take(80)}")
             return outcome
         }
+        // ⭐ Audit A04-3: in use and awake for the whole test, as a Run is ([runWorkflow]). Unmarked, the screen going
+        // off released the backend under the leg in flight (it ran again, "after a retry") and the CPU could sleep.
+        // ⚠ On IO and NonCancellable, for the reasons given there: `begin` can wait on a stop, and must not leak.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.NonCancellable) { BackendIdle.begin() }
+        RunWakeLock.begin(ctx)
         try {
             if (!cancelled()) {
                 val first = leg(0, control, npu = !shipped)
@@ -879,6 +884,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             BackendProcess.diagnosing = false
             // ⚠ NonCancellable: a Cancel lands here as a cancellation, which would skip a plain suspend call.
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { stopBackend() }
+            RunWakeLock.end()
+            BackendIdle.end()
         }
         return BlankDiagnosis.Run(out, total, side)
     }
@@ -902,6 +909,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         var times = emptyList<String>()
         fun soFar() = BlankDiagnosis.PictureRun(rows.toList(), times)
         var control: IntArray? = null
+        // ⭐ Audit A04-3: held across the legs too, for the launch gap between two of them.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.NonCancellable) { BackendIdle.begin() }
+        RunWakeLock.begin(ctx)
         try {
             for ((i, leg) in legs.withIndex()) {
                 onLeg(i, legs.size, leg)
@@ -941,6 +951,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             BackendProcess.diagnosticEnv = emptyMap()
             // ⚠ NonCancellable: a Cancel lands here as a cancellation, which would skip a plain suspend call.
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { stopBackend() }
+            RunWakeLock.end()
+            BackendIdle.end()
         }
         return soFar()
     }
