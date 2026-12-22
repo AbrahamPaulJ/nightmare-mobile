@@ -3228,6 +3228,18 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 else "the backend is serving $have but this graph needs $target. Relaunching"
             )
             stopBackend()
+        } else when (whenSilent(BackendProcess.isRunning, BackendProcess.launchedKey, target)) {
+            Silent.LAUNCH -> Unit
+            Silent.REPLACE -> stopBackend()
+            // ⭐ Audit A04-5: the last launch passed its 45 s and is still loading. Every Run after it said "already
+            // running" and failed. ⚠ Waited on, not stopped: a load of 50 s is a slow phone's ordinary one.
+            Silent.WAIT -> {
+                say("the backend is still starting. Waiting for it…")
+                if (awaitServing()) return true
+                // ⚠ Twice the wait and no answer: it hangs. Stopped, so the launch below starts a clean one.
+                if (BackendProcess.isRunning) say("it has not answered. Starting it again", bad = true)
+                stopBackend()
+            }
         }
         val spec = ModelCatalog.byId(target.model)
         if (spec == null || !spec.installed(ctx)) {
@@ -6099,6 +6111,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             }
             return true
         }
+        // ⚠ Audit A04-5: a process that is alive and silent would refuse this launch as "already running".
+        if (BackendProcess.isRunning) stopBackend()
         say("starting an upscale-only backend. This graph needs no checkpoint…")
         return launchBackend(upscalerOnly = true)
     }
@@ -6230,6 +6244,23 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         return launchOnce(want, upscalerOnly)
     }
 
+    /** Up to 45 s for the launched backend to answer; false when it did not, or exited. */
+    private suspend fun awaitServing(): Boolean {
+        for (s in 1..45) {
+            if (Backend.probe("/health").code == 200) {
+                sink.backend(BackendState.UP)
+                say("serving after ~${s}s")
+                return true
+            }
+            // ⚠ A backend that already EXITED will never answer: waiting
+            // out the 45 s only delays its reason (a QNN init failure
+            // exits in ~3 s).
+            if (!BackendProcess.isRunning) return false
+            kotlinx.coroutines.delay(1000)
+        }
+        return false
+    }
+
     private suspend fun launchOnce(
         want: ContextKey?,
         upscalerOnly: Boolean,
@@ -6251,21 +6282,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             }
             BackendProcess.Start.Ok -> {
                 say("launched, waiting for /health…")
-                var up = false
-                var died = false
-                for (s in 1..45) {
-                    if (Backend.probe("/health").code == 200) {
-                        up = true
-                        sink.backend(BackendState.UP)
-                        say("serving after ~${s}s")
-                        break
-                    }
-                    // ⚠ A backend that already EXITED will never answer: waiting
-                    // out the 45 s only delays its reason (a QNN init failure
-                    // exits in ~3 s).
-                    if (!BackendProcess.isRunning) { died = true; break }
-                    kotlinx.coroutines.delay(1000)
-                }
+                val up = awaitServing()
+                val died = !up && !BackendProcess.isRunning
                 if (!up) {
                     // ⚠ Its last lines may still be in the pipe; the reason and
                     // [SpillFill]'s number are in them.
@@ -6303,3 +6321,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         }
     }
 }
+
+/** ⭐ What a Run does about a backend that does not answer /health ([HarnessOps.ensureBackend], audit A04-5). */
+internal enum class Silent { LAUNCH, WAIT, REPLACE }
+
+/** ⚠ Pure: no process, launch one; one still loading what this Run needs, wait for it; one loading something else, stop it. */
+internal fun whenSilent(running: Boolean, have: ContextKey?, want: ContextKey): Silent =
+    if (!running) Silent.LAUNCH else if (have == want) Silent.WAIT else Silent.REPLACE
