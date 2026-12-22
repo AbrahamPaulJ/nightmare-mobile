@@ -41,6 +41,8 @@ class MiniHttp(
     private val onDrop: (String) -> Unit = {},
     /** ⚠ The whole-request deadline of the head, and of a body read with no token asked (audit A07-9). The tests' is short. */
     private val deadlineMs: Long = HEAD_DEADLINE_MS,
+    /** ⚠ The tests' only: a socket whose `accept` fails. */
+    private val listen: () -> ServerSocket = ::ServerSocket,
 ) {
     class Request(
         val method: String,
@@ -121,7 +123,7 @@ class MiniHttp(
     @Synchronized
     fun start() {
         if (server != null) return
-        val s = ServerSocket()
+        val s = listen()
         s.reuseAddress = true
         s.bind(InetSocketAddress(port), 16)
         server = s
@@ -133,7 +135,14 @@ class MiniHttp(
         pool = p
         Thread({
             while (!s.isClosed) {
-                val c = try { s.accept() } catch (e: IOException) { break }
+                // ⚠ Audit A08-3: one failed accept (out of file descriptors, a peer gone before it was taken) ended this
+                // thread, and the notification went on saying the API listens. Only [stop] ends it.
+                val c = try { s.accept() } catch (e: IOException) {
+                    if (s.isClosed) break
+                    onDrop("connection not taken: ${e.javaClass.simpleName} ${e.message}")
+                    Thread.sleep(ACCEPT_RETRY_MS)
+                    continue
+                }
                 if (!allow(c.inetAddress)) {
                     runCatching { c.close() }
                     continue
@@ -257,6 +266,8 @@ class MiniHttp(
         const val MAX_BODY = 64L * 1024 * 1024
         const val READ_TIMEOUT_MS = 30_000
         const val HEAD_DEADLINE_MS = 30_000L
+        /** ⚠ Between two failed accepts, so a condition that lasts does not spin a core. */
+        private const val ACCEPT_RETRY_MS = 100L
         /** ⭐ The most a peer may send before [admit] has seen a token: an A1111 txt2img body with no picture fits. */
         const val OPEN_BODY = 64L * 1024
         /** ⚠ Small: one render runs at a time ([com.abrah.nightmare.RunLock]); the rest are reads. */
