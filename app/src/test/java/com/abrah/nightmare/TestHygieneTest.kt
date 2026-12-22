@@ -34,4 +34,17 @@ class TestHygieneTest {
             emptyList<String>(), composeClasses.filterNot { outer.containsMatchIn(it.readText()) }.map { it.name }.sorted(),
         )
     }
+
+    /**
+     * ⭐ Audit A05: no raw NUL byte in a source file. Four files held one inside a string or char literal (the op/arg
+     * separator, two cache keys), and ripgrep and git then read the whole file as binary: searches missed lines in
+     * `MainActivity.kt` and `HarnessViewModel.kt`. Write the escape, `\\u0000`.
+     */
+    @Test
+    fun noSourceFileHoldsARawNulByte() {
+        val roots = listOf(File("src/main/java"), File("src/test/java"), File("src/main/res/values"))
+        val files = roots.flatMap { r -> r.walk().filter { it.isFile && it.extension in setOf("kt", "java", "xml") }.toList() }
+        assertTrue("found only ${files.size} source files; is the scan broken?", files.size >= 200)
+        assertEquals(emptyList<String>(), files.filter { f -> f.readBytes().any { it == 0.toByte() } }.map { it.name }.sorted())
+    }
 }
