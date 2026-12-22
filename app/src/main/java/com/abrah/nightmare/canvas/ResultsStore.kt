@@ -101,16 +101,7 @@ data class Result(
      * ([com.abrah.nightmare.BackendProcess.launchedMode]). ⚠ Empty for a result kept before this field, and no entry for a cached node.
      */
     val ranOn: Map<String, String> = emptyMap(),
-    /**
-     * ⭐ The picture before its post-processing, stored beside this one ([ResultsStore.originalKey]). Null when they are the
-     * same picture, or the result is from before 1.6.461.
-     */
-    val original: Original? = null,
-    /** ⭐ The original was just brought back, and the look it replaced can still be ([ResultsStore.undoOriginal]). */
-    val canUndo: Boolean = false,
 ) {
-    data class Original(val imageId: String, val width: Int, val height: Int)
-
     val label: String get() = prompt?.take(60)?.ifBlank { null } ?: "no prompt"
 }
 
@@ -144,6 +135,7 @@ class ResultsStore(private val dir: File) {
     private companion object {
         /** ⚠ Process-wide, not per instance: two stores may share one directory. See [keep]. */
         val KEEP_LOCK = Any()
+        val SECOND = Regex("""r\d+(_\d+)?\.(orig|undo)\.png""")
 
         /** ⭐ [keepLog]'s limits: about 2.4 MB at most. */
         const val LOG_KEEP = 200
@@ -157,10 +149,6 @@ class ResultsStore(private val dir: File) {
     private fun mp4(id: String) = File(dir, "$id.mp4")
 
     fun imageFile(id: String): File = png(id)
-
-    /** ⭐ The original of [id] under a name every reader here takes ([full], [thumbnail], [pngFile]). */
-    fun originalKey(id: String) = "$id.orig"
-    private fun undoKey(id: String) = "$id.undo"
 
     // ---- an item whose picture changes ---------------------------------------------------------------
 
@@ -187,11 +175,6 @@ class ResultsStore(private val dir: File) {
         } finally {
             tmp.delete()
         }
-    }
-
-    private fun copy(from: File, to: File) {
-        val tmp = File(dir, to.name + ".tmp")
-        try { from.copyTo(tmp, overwrite = true); move(tmp, to) } finally { tmp.delete() }
     }
 
     /**
@@ -221,16 +204,17 @@ class ResultsStore(private val dir: File) {
         dir.list().orEmpty().filter { it.endsWith(".next") }
             .map { it.removeSuffix(".next").removeSuffix(".json").removeSuffix(".png") }.distinct()
             .forEach { id -> runCatching { finish(id) } }
+        // ⭐ 1.6.461 to 1.6.466 kept a second picture beside an item; Results never asks for it now (the user, 2026-12-22).
+        dir.listFiles().orEmpty().filter { SECOND.matches(it.name) }.forEach { it.delete() }
     }
 
     /**
-     * ⭐⭐ The last look wins: [bitmap] and the settings in [flow] become item [id]'s, its [original] beside them. ⚠ Null,
+     * ⭐⭐ The last look wins: [bitmap] and the settings in [flow] become item [id]'s. ⚠ Null,
      * and nothing touched, when the item is not autosave's to change: gone, starred, kept by hand, a clip, or from before
      * looks existed.
      */
     fun replaceLook(
         id: String, bitmap: Bitmap, imageId: String, flow: Workflow, types: Map<String, NodeType>,
-        original: Bitmap?, originalId: String,
     ): Result? {
         fun mine(j: JSONObject) = j.optBoolean("looks") && j.optBoolean("auto") && !j.optBoolean("favourite") && !mp4(id).isFile
         fun now() = meta(id).takeIf { it.isFile && png(id).isFile }?.let { JSONObject(it.readText()) }?.takeIf(::mine)
@@ -242,77 +226,17 @@ class ResultsStore(private val dir: File) {
             synchronized(KEEP_LOCK) {
                 // ⚠ Asked again: starred while it was being encoded.
                 val j = now() ?: return null
-                val alone = imageId == originalId
-                if (!alone && j.optJSONObject("original")?.optString("imageId") != originalId) {
-                    // ⭐ The item still holds the original itself: its own file is the copy.
-                    if (j.optString("imageId") == originalId) copy(png(id), png(originalKey(id)))
-                    else if (original != null) writePng(original, png(originalKey(id)))
-                }
-                step("original")
-                val had = j.optJSONObject("original")?.takeIf { it.optString("imageId") == originalId }
-                    ?: when {
-                        j.optString("imageId") == originalId -> JSONObject().put("imageId", originalId).put("width", j.optInt("width")).put("height", j.optInt("height"))
-                        original != null -> JSONObject().put("imageId", originalId).put("width", original.width).put("height", original.height)
-                        else -> null
-                    }
                 move(fresh, nextPng(id))
                 step("look")
                 j.put("imageId", imageId).put("width", bitmap.width).put("height", bitmap.height).put("flow", flow.toJson(types))
                 j.remove("undo")
-                if (alone || had == null) j.remove("original") else j.put("original", had)
+                j.remove("original")
                 commit(id, j)
-                png(undoKey(id)).delete()
-                if (alone) png(originalKey(id)).delete()
                 return read(id)
             }
         } finally {
             fresh.delete()
         }
-    }
-
-    /**
-     * ⭐ "Bring back the original": the item becomes its original, with the flow that makes it. The look goes with
-     * [forgetUndo], or comes back with [undoOriginal].
-     */
-    fun bringBackOriginal(id: String, types: Map<String, NodeType>): Result? = synchronized(KEEP_LOCK) {
-        val j = meta(id).takeIf { it.isFile }?.let { JSONObject(it.readText()) } ?: return null
-        val o = j.optJSONObject("original")?.takeIf { png(originalKey(id)).isFile } ?: return null
-        val before = JSONObject(j.toString()).apply { remove("undo") }
-        flow(id)?.workflow?.let { w ->
-            val outs = w.graph.nodes.filter { it.type == com.abrah.nightmare.MediaOutputNode.name }
-            // ⚠ A Run with several outputs labels each item with its output's id.
-            (outs.firstOrNull { it.id == j.optString("batchLabel") } ?: outs.firstOrNull())?.let { n ->
-                j.put("flow", w.copy(graph = w.graph.withParams(n.id, com.abrah.nightmare.PostSteps.SWITCHES.associateWith { "false" })).toJson(types))
-            }
-        }
-        copy(png(id), png(undoKey(id)))
-        copy(png(originalKey(id)), nextPng(id))
-        j.put("imageId", o.optString("imageId")).put("width", o.optInt("width")).put("height", o.optInt("height")).put("undo", before)
-        j.remove("original")
-        commit(id, j)
-        read(id)
-    }
-
-    fun undoOriginal(id: String): Result? = synchronized(KEEP_LOCK) {
-        val before = meta(id).takeIf { it.isFile }?.let { JSONObject(it.readText()) }?.optJSONObject("undo") ?: return null
-        if (!png(undoKey(id)).isFile) return null
-        // ⚠ Starred in between: the star is the person's, not the look's.
-        val now = JSONObject(meta(id).readText())
-        before.put("favourite", now.optBoolean("favourite")).put("auto", now.optBoolean("auto"))
-        copy(png(undoKey(id)), nextPng(id))
-        commit(id, before)
-        png(undoKey(id)).delete()
-        read(id)
-    }
-
-    /** ⭐ He left: the look that was replaced goes, and its room with it. */
-    fun forgetUndo(id: String) = synchronized(KEEP_LOCK) {
-        val j = meta(id).takeIf { it.isFile }?.let { JSONObject(it.readText()) }?.takeIf { it.has("undo") } ?: return@synchronized
-        j.remove("undo")
-        commit(id, j)
-        png(undoKey(id)).delete()
-        png(originalKey(id)).delete()
-        Unit
     }
 
     /** ⚠ `.log.txt`, never `.json`: [all] reads every `*.json` as a result. */
@@ -424,9 +348,6 @@ class ResultsStore(private val dir: File) {
         version: String? = com.abrah.nightmare.BuildConfig.VERSION_NAME,
         /** ⭐ Where each sampler ran. See [Result.ranOn]. */
         ranOn: Map<String, String> = emptyMap(),
-        /** ⭐ The picture before its post-processing, when [bitmap] is not it. See [Result.original]. */
-        original: Bitmap? = null,
-        originalId: String? = null,
     ): Result {
         synchronized(KEEP_LOCK) {
             dir.mkdirs()
@@ -487,10 +408,7 @@ class ResultsStore(private val dir: File) {
                     times = times,
                     version = version,
                     ranOn = ranOn,
-                    original = if (original == null || originalId == null) null
-                    else Result.Original(originalId, original.width, original.height),
                 )
-                if (original != null && r.original != null) writePng(original, png(originalKey(id)))
                 val json = JSONObject()
                     .put("savedAt", r.savedAt)
                     .put("imageId", r.imageId ?: JSONObject.NULL)
@@ -510,7 +428,6 @@ class ResultsStore(private val dir: File) {
                     .put("ranOn", JSONObject(r.ranOn as Map<*, *>))
                     // ⭐ Autosave's own picture, whose look may still change ([replaceLook]).
                     .put("looks", r.auto && r.videoPath == null)
-                    .put("original", r.original?.let { JSONObject().put("imageId", it.imageId).put("width", it.width).put("height", it.height) } ?: JSONObject.NULL)
                     // ⭐ The graph, as the same JSON a saved workflow uses — so
                     // reopening a result is exactly reopening a workflow, with no
                     // second format to keep in step.
@@ -522,7 +439,7 @@ class ResultsStore(private val dir: File) {
                 }
                 return r
             } catch (e: Throwable) {
-                for (f in listOf(tmpPng, tmpMeta, png(id), png(originalKey(id)), mp4(id), meta(id))) f.delete()
+                for (f in listOf(tmpPng, tmpMeta, png(id), mp4(id), meta(id))) f.delete()
                 throw e
             }
         }
@@ -592,9 +509,6 @@ class ResultsStore(private val dir: File) {
                 ranOn = j.optJSONObject("ranOn")?.let { t ->
                     t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() }
                 }.orEmpty(),
-                original = j.optJSONObject("original")?.takeIf { png(originalKey(id)).isFile }
-                    ?.let { Result.Original(it.optString("imageId"), it.optInt("width"), it.optInt("height")) },
-                canUndo = j.has("undo") && png(undoKey(id)).isFile,
             )
         } catch (e: Exception) {
             null
@@ -721,7 +635,7 @@ class ResultsStore(private val dir: File) {
         // on disk with nothing left pointing at it.
         mp4(id).delete()
         log(id).delete()
-        for (f in listOf(png(originalKey(id)), png(undoKey(id)), nextPng(id), nextMeta(id))) f.delete()
+        for (f in listOf(nextPng(id), nextMeta(id))) f.delete()
     }
 
     /** Bytes on disk, for a line that tells the user what this is costing. */

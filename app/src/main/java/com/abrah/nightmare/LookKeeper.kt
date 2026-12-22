@@ -35,7 +35,6 @@ class LookKeeper(
         val imageId: String,
         val bitmap: Bitmap,
         val originalId: String,
-        val original: Bitmap?,
         val flow: Workflow,
         val types: Map<String, NodeType>,
         /** A new item for it, when there is none to rewrite. Called off the main thread. */
@@ -81,7 +80,7 @@ class LookKeeper(
                     val target = items[node]?.takeIf { it.second == p.originalId }?.first
                     try {
                         val r = withContext(Dispatchers.IO) {
-                            target?.let { store.replaceLook(it, p.bitmap, p.imageId, p.flow, p.types, p.original, p.originalId) } ?: p.keepNew()
+                            target?.let { store.replaceLook(it, p.bitmap, p.imageId, p.flow, p.types) } ?: p.keepNew()
                         }
                         items[node] = r.id to p.originalId
                         written(r)

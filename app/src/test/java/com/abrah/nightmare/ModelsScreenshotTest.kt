@@ -123,6 +123,23 @@ open class ModelsScreenshotTest {
         )
     }
 
+    /** ⭐ A search is one list, best match first: the music cards named ACE, each its own hit, no SDXL model. */
+    @Test
+    fun aSearchIsOneList() {
+        shoot("models-search-ace") { Searching() }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun Searching() = ModelsScreen(
+        rows = rows(), busy = false, error = null,
+        onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+        music = com.abrah.nightmare.ui.ToolRow("ACE-Step 1.5", 4_380_940_544L, installed = true, onDisk = 4_380_940_544L),
+        musicXl = com.abrah.nightmare.ui.ToolRow("ACE-Step 1.5 XL", 5_305_828_736L, installed = false),
+        musicYue = com.abrah.nightmare.ui.ToolRow("YuE2 3B", 4_340_729_408L, installed = false),
+        musicFlash = com.abrah.nightmare.ui.ToolRow("ACE-Music V1 Flash", 4_889_678_528L, installed = false),
+        initialQuery = "ace",
+    )
+
     @Test
     fun nothingInstalled() = shoot("models-empty") {
         ModelsScreen(

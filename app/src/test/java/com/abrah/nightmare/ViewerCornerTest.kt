@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import com.abrah.nightmare.canvas.CompareWith
 import com.abrah.nightmare.canvas.CropRect
@@ -45,7 +46,7 @@ class ViewerCornerTest {
     private fun text(id: Int) = androidx.test.core.app.ApplicationProvider
         .getApplicationContext<android.content.Context>().getString(id)
 
-    private fun check(name: String, lock: Boolean, content: @Composable () -> Unit) {
+    private fun check(name: String, lock: Boolean, seed: Boolean = true, content: @Composable () -> Unit) {
         rule.setContent { NightmareTheme(darkTheme = true) { content() } }
         rule.waitForIdle()
         val eye = rule.onNodeWithContentDescription(text(R.string.viewer_hide_buttons)).fetchSemanticsNode()
@@ -59,7 +60,11 @@ class ViewerCornerTest {
         assertEquals("on the eye", emptyList<String>(), hit.map { "${it.config} ${it.boundsInRoot}" })
         // ⚠ The control: the pills' own buttons are among what was looked at, whole and on the screen.
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
-        val wanted = listOf(R.string.inspector_cd_copy_seed) + if (lock) listOf(R.string.inspector_cd_keep_seed) else emptyList()
+        // ⭐ Centred on the SCREEN, not on what the eye leaves of it (the user, 2026-12-22).
+        val pills = rule.onNodeWithTag("viewer-pills", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertEquals("$pills in $root", root.center.x, pills.center.x, 1f)
+        assertTrue("$pills on the eye ${eye.boundsInRoot}", !pills.overlaps(eye.boundsInRoot))
+        val wanted = if (!seed) emptyList() else listOf(R.string.inspector_cd_copy_seed) + if (lock) listOf(R.string.inspector_cd_keep_seed) else emptyList()
         for (id in wanted) {
             val b = rule.onNodeWithContentDescription(text(id)).fetchSemanticsNode().boundsInRoot
             assertTrue("${text(id)} $b", b.width >= 72f && b.right <= root.right && !b.overlaps(eye.boundsInRoot))
@@ -67,14 +72,14 @@ class ViewerCornerTest {
         rule.onRoot().captureRoboImage(goldenPath(this, name))
     }
 
-    private fun canvas(name: String, seed: String) = check(name, lock = true) {
+    private fun canvas(name: String, seed: String?) = check(name, lock = true, seed = seed != null) {
         FullscreenImage(
-            picture, onDismiss = {}, onSave = {}, seed = seed, seedLock = SeedLock("s", false, seed), hasSampler = true,
+            picture, onDismiss = {}, onSave = {}, seed = seed, seedLock = seed?.let { SeedLock("s", false, it) }, hasSampler = true,
             compare = CompareWith(picture, CropRect(0f, 0f, 1f, 1f)),
         )
     }
 
-    private fun results(name: String, seed: String) = check(name, lock = false) {
+    private fun results(name: String, seed: String?) = check(name, lock = false, seed = seed != null) {
         val r = Result(id = "r1", savedAt = 0L, seed = seed, model = "m", prompt = "p", width = 1024, height = 1024)
         ResultViewer(
             items = listOf(r, r.copy(id = "r2")), startIndex = 0, imageFor = { picture }, detailsFor = { emptyList() },
@@ -82,6 +87,10 @@ class ViewerCornerTest {
         )
     }
 
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun canvas411NoSeed() = canvas("viewer-corner-411-noseed", null)
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun results411NoSeed() = results("viewer-corner-results-411-noseed", null)
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun canvas411() = canvas("viewer-corner-411", seed)
+    @Test @Config(qualifiers = "w411dp-h891dp-xhdpi") fun results411() = results("viewer-corner-results-411", seed)
     @Test fun canvas320() = canvas("viewer-corner-320", seed)
     @Test fun canvas320Long() = canvas("viewer-corner-320-long", longest)
     @Test @Config(qualifiers = "w360dp-h780dp-xhdpi") fun canvas360() = canvas("viewer-corner-360", seed)

@@ -86,20 +86,22 @@ private val HANDLE_TOUCH = 48.dp
 @Composable
 internal fun ComparePicture(
     after: ImageBitmap,
-    before: ImageBitmap,
-    beforeRect: CropRect,
+    /** ⭐ Null: nothing to compare. The same picture in the same place, without the line. */
+    with: CompareWith?,
     contentDescription: String,
     box: Modifier,
     onClick: () -> Unit,
+    /** ⭐ The frame's shape: the original's for every look, or an enlargement rounded by a pixel moves the page by one. */
+    frameOf: ImageBitmap = after,
 ) {
     val shape = RoundedCornerShape(12.dp)
-    val aspect = after.width.toFloat() / after.height.coerceAtLeast(1)
+    val aspect = frameOf.width.toFloat() / frameOf.height.coerceAtLeast(1)
     val density = LocalDensity.current
     val roomPx = with(density) { SIDE_ROOM.toPx() }
     val handlePx = with(density) { HANDLE.toPx() }
     var frame by remember { mutableStateOf(IntSize.Zero) }
     // The line's x within the picture, px. Past its width = at rest, in the room on the right.
-    var lineX by remember(after, before) { mutableFloatStateOf(Float.MAX_VALUE) }
+    var lineX by remember(after, with?.before) { mutableFloatStateOf(Float.MAX_VALUE) }
     val restX = frame.width + roomPx / 2f
     val x = lineX.coerceIn(0f, restX)
     val shownBefore = if (frame.width == 0) 0f else (1f - x / frame.width).coerceIn(0f, 1f)
@@ -108,8 +110,8 @@ internal fun ComparePicture(
         Box(
             Modifier
                 // ⚠ The drag BEFORE the padding: the handle rests in the room, which must be grabbable too.
-                .pointerInput(restX) {
-                    detectHorizontalDragGestures { change, dx ->
+                .pointerInput(restX, with == null) {
+                    if (with != null) detectHorizontalDragGestures { change, dx ->
                         change.consume()
                         lineX = (lineX.coerceIn(0f, restX) + dx).coerceIn(0f, restX)
                     }
@@ -128,8 +130,9 @@ internal fun ComparePicture(
             ) {
                 val dst = IntSize(size.width.roundToInt(), size.height.roundToInt())
                 drawImage(after, dstSize = dst)
-                if (x < size.width) clipRect(left = x) { drawBefore(before, beforeRect, IntOffset.Zero, dst) }
+                if (with != null && x < size.width) clipRect(left = x) { drawBefore(with.before, with.rect, IntOffset.Zero, dst) }
             }
+            if (with == null) return@Box
             // The line, over the picture while it divides it, in the room on the right at rest.
             val lineDp = with(density) { x.toDp() }
             Box(
@@ -199,6 +202,22 @@ internal fun compareWithFor(
     val feeder = graph.byId[nodeId]?.takeIf { it.type == "core.output" }?.inputs?.get("media")?.node ?: return null
     val before = state.pictureInto(feeder, types)?.let(imageFor) ?: return null
     return CompareWith(before, graph.byId[feeder]?.let(::cropRectOf) ?: CropRect(0f, 0f, 1f, 1f))
+}
+
+/**
+ * ⭐⭐ What an output's slider shows, on the page and full screen (the user, 2026-12-22: "i want all images to be able to
+ * use it"): every look against the untouched original. The original itself has only the flow's input picture, if any.
+ */
+internal fun compareFor(
+    state: CanvasState,
+    types: Map<String, com.abrah.nightmare.NodeType>,
+    nodeId: String,
+    looks: com.abrah.nightmare.PostLooks?,
+    imageFor: (String) -> ImageBitmap?,
+): CompareWith? {
+    val l = looks?.of(nodeId)
+    if (l == null || l.at == 0) return compareWithFor(state, types, nodeId, imageFor)
+    return imageFor(l.original.imageId)?.let { CompareWith(it, CropRect(0f, 0f, 1f, 1f)) }
 }
 
 /**

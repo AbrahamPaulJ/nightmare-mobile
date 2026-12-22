@@ -36,14 +36,17 @@ class ModelBrowserTest {
     }
 
     @Test
-    fun queryMatchesNameFamilyCapabilityAndPrompt() {
+    fun queryMatchesNameFamilyAndCapabilityNeverThePrompt() {
         assertTrue(matchesQuery(flux, "flux"))
         assertTrue(matchesQuery(absInpaint, "inpaint"))
         assertTrue(matchesQuery(sd15, "  "))
         assertFalse(matchesQuery(sd15, "flux"))
-        // ⭐ "anime" finds an anime checkpoint through its starter prompt.
+        // ⭐ "anime" finds an anime checkpoint by what it is for.
         val anime = specs.first { it.id == "anythingv5" }
         assertTrue(matchesQuery(anime, "anime"))
+        assertTrue(matchesQuery(sd15, "realistic"))
+        // ⚠ "masterpiece" and "grass" are words of starter prompts.
+        assertEquals(emptyList<String>(), specs.filter { matchesQuery(it, "masterpiece") || matchesQuery(it, "grass") }.map { it.id })
     }
 
     /** ⭐ #6288: the search's word rule also finds the video, upscaler and tool cards. */
@@ -53,6 +56,53 @@ class ModelBrowserTest {
         assertTrue(matchesWords("neodragon video text image", "Video"))
         assertFalse(matchesWords("4x UltraSharp upscale", "wan"))
         assertTrue(matchesWords("anything", "  "))
+    }
+
+    // ---- the search's one list, every kind of card (the user, 2026-12-22) --------------------------------------------
+
+    private fun card(name: String, type: String, installed: Boolean = false) = ModelHit(name, type, installed) {}
+
+    /** ⭐ The real names: the catalogue, and the cards beside it as [ModelsScreen] names them. */
+    private val cards = specs.map { card(it.label, typeWords(it)) } +
+        ModelCatalog.video.map { card(it.label, typeWords(it) + " video motion") } +
+        listOf("ACE-Step 1.5", "ACE-Step 1.5 XL", "YuE2 3B", "ACE-Music V1 Flash", "YuE2 cover").map { card(it, "music song audio lyrics sing") } +
+        listOf("UltraSharp 4x", "Remacri 4x", "Anime 4x", "Realistic 4x").map { card(it, "$it upscale upscaler") } +
+        listOf(card("Fix faces", "tool adetailer face hand fix"), card("Smooth motion", "tool ifrnet smooth motion frames fps interpolation video"))
+
+    private fun find(q: String, from: List<ModelHit> = cards) = searchHits(from, q).map { it.name }
+
+    @Test
+    fun realWordsFindWhatTheyName() {
+        // ⚠ "ace" is in "face" and in the prompts of the SDXL models: none of those.
+        assertEquals(listOf("ACE-Step 1.5", "ACE-Step 1.5 XL", "ACE-Music V1 Flash"), find("ace"))
+        assertEquals(listOf("YuE2 3B", "YuE2 cover"), find("yue"))
+        assertEquals(find("yue"), find("yue2"))
+        assertEquals(listOf("Remacri 4x"), find("remacri"))
+        assertEquals("a typo", emptyList<String>(), find("remcari"))
+        for (q in listOf("moss", "klein", "flux 2", "anima", "anime", "wan", "sdxl", "inpaint", "upscale")) assertTrue(q, find(q).isNotEmpty())
+        assertEquals(find("flux 2"), find("flux2"))
+        assertTrue(find("flux2").toString(), find("flux2").all { "FLUX.2" in it || "flux" in it.lowercase() })
+        assertTrue(find("moss").first().startsWith("MOSS"))
+        assertTrue(find("klein").all { "klein" in it.lowercase() })
+        assertTrue(find("anima").first().startsWith("Anima"))
+        assertEquals("its name says it", "Anime 4x", find("anime").first())
+        assertTrue("…and the checkpoints that are for it", find("anime").containsAll(listOf("AnythingV5", "Anime 4x")))
+        assertTrue(find("wan").first().startsWith("Wan"))
+        assertTrue(find("inpaint").contains("AbsoluteReality Inpaint"))
+        assertEquals(4, find("upscale").size)
+        assertTrue(find("video").containsAll(ModelCatalog.video.map { it.label }))
+    }
+
+    @Test
+    fun theNameFirstThenItsTypeAndInstalledFirstWithinEach() {
+        val from = listOf(
+            card("Turbo thing", "flux"), card("My flux mix", ""), card("My flux copy", "", installed = true),
+            card("FLUX.2 9B", ""), card("FLUX.2 4B", "", installed = true), card("Deflux", ""),
+        )
+        assertEquals(listOf("FLUX.2 4B", "FLUX.2 9B", "My flux copy", "My flux mix", "Turbo thing"), find("flux", from))
+        assertEquals("every word", listOf("FLUX.2 9B"), find("9 flux", from))
+        assertEquals("a run-together name", listOf("AbsoluteReality"), find("reality", listOf(card("AbsoluteReality", ""), card("Unreality", ""))))
+        assertEquals(emptyList<String>(), find("%%", from))
     }
 
     @Test

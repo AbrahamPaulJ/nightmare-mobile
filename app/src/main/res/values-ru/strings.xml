@@ -800,6 +800,7 @@
     <string name="hint_sampler">сэмплер; дистиллированной модели обычно нужен опубликованный её автором</string>
     <string name="hint_prompt_cond">что рисовать: сэмплер читает это через провод cond</string>
     <string name="hint_what_draw">что рисовать</string>
+    <string name="prompt_prefix_title">Префикс</string>
     <string name="prompt_prefix_label">Постоянный промпт для %1$s</string>
     <string name="prompt_prefix_hint">Добавляется перед вашим промптом каждый раз, когда рисует эта модель. Хранится на этом телефоне, для каждой модели свой.</string>
     <string name="hint_negative">чего не должно быть на изображении</string>
@@ -958,7 +959,6 @@
     <string name="post_adjust_title">Настройка цвета</string>
     <string name="post_adjust_desc">Яркость, контраст, насыщенность и теплота, после коррекции цвета. Действует на картинку на экране и на каждую новую.</string>
     <string name="post_adjust_now">Применить</string>
-    <string name="results_bring_back">Вернуть оригинал</string>
     <string name="post_failed">Не изменено: %1$s</string>
     <string name="post_no_memory">не хватило памяти телефона</string>
     <string name="cd_look_back">Предыдущий вариант</string>

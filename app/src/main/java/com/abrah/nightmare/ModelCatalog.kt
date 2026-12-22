@@ -756,6 +756,13 @@ object ModelCatalog {
      */
     fun styleWords(spec: ModelSpec): String = if (spec.negative == NEG_ANIME) "anime" else ""
 
+    /** ⭐ What kind of picture a checkpoint is for, as the Models search knows it: "anime", "realistic" or neither. */
+    fun lookWords(spec: ModelSpec): String = when {
+        spec.family == Family.ANIMA || spec.family == Family.ANIMA_DIT -> "anime"
+        spec.negative == NEG_ABSOLUTE || spec.negative == NEG_CHILLOUT || spec.prompt == P_CYBERREALISTIC -> "realistic photo"
+        else -> styleWords(spec)
+    }
+
     private const val NEG_ANIME =
         "lowres, bad anatomy, bad hands, missing fingers, extra fingers, " +
             "bad arms, missing legs, missing arms, poorly drawn face, bad face, " +

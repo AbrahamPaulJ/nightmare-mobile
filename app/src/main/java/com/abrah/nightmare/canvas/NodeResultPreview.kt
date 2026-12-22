@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,7 +37,6 @@ import com.abrah.nightmare.ui.NoteTextStyle
  * S25's (Android 17) did not, and a dev build has no R8. Keep new page sections out of that body, and run
  * `tools/verify_dex.sh` on a release APK (HANDOFF §3b).
  */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun NodeResultPreview(
     node: com.abrah.nightmare.Node,
@@ -49,7 +46,6 @@ internal fun NodeResultPreview(
     beforeImage: ImageBitmap?,
     clip: List<ImageBitmap>?,
     hasClip: Boolean,
-    upscaledFocus: BringIntoViewRequester,
     runFrame: RunLogState?,
     runFrameAspect: Float,
     /** ⭐ [preview] is the picture forming ([isLiveFrame]): drawn inside the run frame. */
@@ -168,25 +164,22 @@ internal fun NodeResultPreview(
         // 2026-09-23: a 1dp outline, 12dp corners, hugging the picture —
         // node view only). ⚠ Every other node keeps the plain picture.
         // ⭐ The output with an input picture behind it: before and after on one divider ([ComparePicture]).
-        if (node.type == "core.output" && clip == null && compareWith != null) {
+        // ⚠ …and any output with several looks: the original has nothing to compare, but keeps the slider's room, or
+        // every step past it would move the picture.
+        if (node.type == "core.output" && clip == null && (compareWith != null || (looks?.count ?: 0) > 1)) {
             ComparePicture(
                 after = shown,
-                before = compareWith.before,
-                beforeRect = compareWith.rect,
+                with = compareWith,
                 contentDescription = stringResource(R.string.inspector_cd_node_image),
-                box = if (beforeImage != null) {
-                    Modifier.height(pictureCap(pair = true)).bringIntoViewRequester(upscaledFocus)
-                } else Modifier.heightIn(max = pictureCap()),
+                box = Modifier.heightIn(max = pictureCap()),
                 onClick = onViewFullscreen,
+                frameOf = looks?.takeIf { it.count > 1 }?.original ?: shown,
             )
         } else if (node.type == "core.image" || node.type == "core.output") {
             FramedPicture(
                 bitmap = shown,
                 contentDescription = stringResource(R.string.inspector_cd_node_image),
-                box = if (beforeImage != null) {
-                    Modifier.height(pictureCap(pair = true))
-                        .bringIntoViewRequester(upscaledFocus)
-                } else Modifier.heightIn(max = pictureCap()),
+                box = Modifier.heightIn(max = pictureCap()),
                 onClick = onViewFullscreen,
             )
         } else Image(

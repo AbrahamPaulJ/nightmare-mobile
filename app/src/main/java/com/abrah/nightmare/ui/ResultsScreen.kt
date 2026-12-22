@@ -60,8 +60,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
@@ -883,8 +881,6 @@ fun ResultViewer(
     onEditFace: ((Result, Map<String, String>) -> Unit)? = null,
     /** ⭐ Saved #8051: true when it asked for the face model (the download popup) instead ([com.abrah.nightmare.HarnessViewModel.askFaceModel]). */
     onEditFaceAsk: ((Result) -> Boolean)? = null,
-    /** ⭐ Back to the picture before its post-processing, or that undone while the viewer is open. Null hides it. */
-    onBringBackOriginal: ((Result) -> Unit)? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // ⭐ The page in view's player, for Save this frame ([saveClipFrame]).
@@ -921,13 +917,7 @@ fun ResultViewer(
     var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     // ⭐ The chrome's real height, measured as the canvas viewer does ([com.abrah.nightmare.canvas.ViewerBands]).
     val bands = rememberViewerBands()
-    // ⭐ A picture with post-processing against its original: the canvas viewer's own line and strip ([CompareStrip]).
-    val shownItem = items.getOrNull(pager.currentPage) ?: items.first()
-    val before = if (shownItem.original == null) null else imageFor(shownItem.id + ".orig")
-    val comparing = before != null && !bands.hidden
-    val compareLine = remember(shownItem.id, before) { com.abrah.nightmare.canvas.CompareLine() }
-    var viewerLeft by remember { mutableStateOf(0f) }
-    val (roomTop, roomBottom) = bands.room(strip = comparing)
+    val (roomTop, roomBottom) = bands.room()
     // ⚠ Swiping to a new picture starts it unzoomed. Carrying a 3x zoom onto
     // the next one shows a corner of something the user has not seen whole.
     LaunchedEffect(pager.currentPage) {
@@ -961,7 +951,6 @@ fun ResultViewer(
         Modifier
             .fillMaxSize()
             .viewerBackdrop(swipe, 0.96f)
-            .onGloballyPositioned { viewerLeft = it.positionInWindow().x }
             .viewerSwipeDown(swipe, { scaleState.value <= 1.01f }, { swipeZone.value }, onDismiss)
             // ⚠⚠ The tap-to-close lives on the PICTURE now, not on this Box:
             // a `clickable` here would swallow the pinch before it reached the
@@ -1023,24 +1012,6 @@ fun ResultViewer(
                 return@HorizontalPager
             }
             (imageFor(item.id) ?: thumbnailFor(item.id))?.let { bmp ->
-                if (before != null && !bands.hidden && page == pager.currentPage) {
-                    com.abrah.nightmare.canvas.CompareInViewer(
-                        after = bmp,
-                        with = com.abrah.nightmare.canvas.CompareWith(before, com.abrah.nightmare.canvas.CropRect(0f, 0f, 1f, 1f)),
-                        line = compareLine,
-                        contentDescription = item.batchLabel.ifBlank { stringResource(R.string.cd_kept_picture) },
-                        drawn = com.abrah.nightmare.canvas.viewerFrame(
-                            bmp.width, bmp.height, box, with(viewerDensity) { com.abrah.nightmare.canvas.VIEWER_SIDE.toPx() },
-                            roomTopPx, roomBottomPx, scale, offset,
-                        ),
-                        top = roomTop, bottom = roomBottom,
-                        modifier = Modifier.onSizeChanged { box = it }.viewerZoom(
-                            key = page, scale = scaleState, offset = offsetState, bounds = { box },
-                            onDismiss = onDismiss, onEdgeTap = edgeTap, centre = { pictureCentre.value },
-                        ),
-                    )
-                    return@HorizontalPager
-                }
                 Image(
                     bitmap = bmp,
                     contentDescription = item.batchLabel.ifBlank { stringResource(R.string.cd_kept_picture) },
@@ -1092,11 +1063,6 @@ fun ResultViewer(
         // ⭐⭐ The seed WITH its copy button, BELOW the picture and centred —
         // the canvas viewer's layout (the user's call, 2026-09-17). It sat in
         // the action row, where it read as one more button.
-        // ⚠ The bottom frame is the slider's, as in the canvas viewer: a finger that misses the strip does not turn the page.
-        if (comparing) Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(roomBottom)
-                .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } },
-        )
         ViewerChromeToggle(bands)
         if (!bands.hidden) androidx.compose.foundation.layout.Column(
             Modifier
@@ -1111,24 +1077,9 @@ fun ResultViewer(
         ) {
             // ⭐ A clip's seek bar first, nearest the picture ([ClipSeekBar], TG-050); the canvas viewer draws the same.
             if (current.videoPath != null) ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-            if (comparing) {
-                val bmp = imageFor(current.id) ?: thumbnailFor(current.id)
-                if (bmp != null) com.abrah.nightmare.canvas.CompareStrip(
-                    compareLine,
-                    com.abrah.nightmare.canvas.viewerFrame(
-                        bmp.width, bmp.height, box, with(viewerDensity) { com.abrah.nightmare.canvas.VIEWER_SIDE.toPx() },
-                        roomTopPx, roomBottomPx, scale, offset,
-                    ),
-                    box, { viewerLeft },
-                )
-            }
-            if (onBringBackOriginal != null && (current.original != null || current.canUndo)) StudioOutlinedButton(
-                onClick = { onBringBackOriginal(current) },
-                colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-            ) { Text(stringResource(if (current.canUndo) R.string.tag_undo else R.string.results_bring_back)) }
             // ⭐⭐ The SIZE first, in its own pill, then the seed in its own —
             // asked for 2026-09-22, and the same pair the canvas viewer draws.
-            com.abrah.nightmare.canvas.ViewerPills {
+            com.abrah.nightmare.canvas.ViewerPills(above = if (items.size > 1) 8.dp else 36.dp) {
                 if (current.width > 0) {
                     com.abrah.nightmare.canvas.SizePill(
                         current.width, current.height,

@@ -89,6 +89,7 @@ import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -515,7 +516,8 @@ internal fun FullscreenImage(
             // ⭐⭐ The SIZE first, in its own pill, then the seed in its own —
             // asked for 2026-09-22. Two facts about different things, so two
             // containers ([SizePill]'s note).
-            ViewerPills {
+            // ⚠ The eye reaches 56 dp up, this column starts at 20.
+            ViewerPills(above = 36.dp) {
                 SizePill(image.width, image.height, tint = Color.White)
                 if (seed != null) {
                     SeedRow(
@@ -685,17 +687,23 @@ internal fun androidx.compose.foundation.layout.BoxScope.ViewerChromeToggle(band
 internal val VIEWER_CORNER = 52.dp
 
 /**
- * ⭐ The size and the seed under a fullscreen picture, both viewers. They stay out of the eye's corner, which lay on the seed's
- * lock (2026-12-22), and go on two lines where one is too narrow.
+ * ⭐ The size and the seed under a fullscreen picture, both viewers: centred on the SCREEN (the user, 2026-12-22). The
+ * bottom corner is the eye's: pills too wide to stay beside it go [above] it, on two lines where one is too narrow.
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun ViewerPills(content: @Composable () -> Unit) {
-    androidx.compose.foundation.layout.FlowRow(
-        Modifier.fillMaxWidth().padding(start = 4.dp, end = VIEWER_CORNER),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) { content() }
+internal fun ViewerPills(above: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(content = {
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.testTag("viewer-pills"),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) { content() }
+    }, modifier = Modifier.fillMaxWidth()) { measurables, c ->
+        val p = measurables.first().measure(c.copy(minWidth = 0, minHeight = 0, maxWidth = c.maxWidth - 8.dp.roundToPx()))
+        val lift = if (p.width + 2 * VIEWER_CORNER.roundToPx() <= c.maxWidth) 0 else above.roundToPx()
+        layout(c.maxWidth, p.height + lift) { p.place((c.maxWidth - p.width) / 2, 0) }
+    }
 }
 
 @Composable

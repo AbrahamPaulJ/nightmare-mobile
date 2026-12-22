@@ -110,35 +110,62 @@ fun matchesSub(spec: ModelSpec, sub: SubKind): Boolean = when (sub) {
     SubKind.IMPORTED -> spec.isCustom
 }
 
-/**
- * ⭐ Every word of [query] must appear in the model's name, id, family or
- * capability words — or its starter prompt, which is what makes "anime" find
- * the anime checkpoints without a tag list nobody maintains.
- */
-fun matchesQuery(spec: ModelSpec, query: String): Boolean = matchesWords(
-    buildString {
-        append(spec.label).append(' ').append(spec.id).append(' ').append(spec.family.label)
-        if (spec.isInpaintModel()) append(" inpaint")
-        if (spec.family.edit) append(" edit")
-        if (spec.family.dit) append(" dit")
-        if (spec.isCustom) append(" imported")
-        if (spec.community) append(" community")
-        append(' ').append(ModelCatalog.styleWords(spec))
-        append(' ').append(spec.prompt)
-    },
-    query,
-)
+/** ⭐ What a checkpoint is, for the search: its family, what it does, whose it is. ⚠ Never its starter prompt ("ace" in "face"). */
+internal fun typeWords(spec: ModelSpec): String = buildString {
+    // ⭐ "SD 1.5" is typed sd15 too.
+    append(spec.id).append(' ').append(spec.family.label).append(' ').append(spec.family.label.replace(".", ""))
+    if (spec.isInpaintModel()) append(" inpaint inpainting")
+    if (spec.family.edit) append(" edit editing")
+    if (spec.family.dit) append(" dit")
+    if (spec.isCustom) append(" imported")
+    if (spec.community) append(" community")
+    append(' ').append(ModelCatalog.lookWords(spec))
+}
+
+fun matchesQuery(spec: ModelSpec, query: String): Boolean = searchRank(spec.label, typeWords(spec), query) != null
+
+private val PARTS = Regex("""\p{L}+|\d+""")
+private val HUMPS = Regex("""\p{Lu}?\p{Ll}+|\p{Lu}+(?!\p{Ll})""")
+
+/** Letters and digits apart: "YuE2" is yue, 2. */
+private fun parts(s: String): List<String> = PARTS.findAll(s).map { it.value.lowercase() }.toList()
+
+/** …and the words inside a run-together name: "AbsoluteReality" has a reality. */
+private fun words(s: String): List<String> =
+    parts(s) + HUMPS.findAll(s).map { it.value.lowercase() }.filter { it.length > 2 }
 
 /**
- * ⭐ The search's one word rule: every word of [query] appears in [hay]. ⚠ Shared by the checkpoints
- * ([matchesQuery]) and the video, upscaler and tool cards the search also finds (#6288: a search on the
- * Models screen did not find the video models).
+ * ⭐⭐ The search's one rule, for every kind of card (the user, 2026-12-22: "If i type ace its not showing ace models at top
+ * but some sdxl models"): each word typed must START a word. 0 when [name] starts with what was typed, 1 when every word is
+ * in the name, 2 when the family or type words ([type]) are needed, null for no match.
  */
-fun matchesWords(hay: String, query: String): Boolean {
-    val words = query.lowercase().split(' ', ',').filter { it.isNotBlank() }
-    val h = hay.lowercase()
-    return words.all { it in h }
+internal fun searchRank(name: String, type: String, query: String): Int? {
+    val typed = parts(query)
+    // ⚠ Only signs typed: nothing to look for is everything when blank, nothing otherwise.
+    if (typed.isEmpty()) return if (query.isBlank()) 0 else null
+    val own = parts(name)
+    if (own.size >= typed.size && typed.indices.all { own[it].startsWith(typed[it]) }) return 0
+    val inName = words(name)
+    if (typed.all { t -> inName.any { it.startsWith(t) } }) return 1
+    val all = inName + words(type)
+    return if (typed.all { t -> all.any { it.startsWith(t) } }) 2 else null
 }
+
+fun matchesWords(hay: String, query: String): Boolean = searchRank(hay, "", query) != null
+
+/** ⭐ One card the search can find: what it is called, what it is, and how its own tab draws it. */
+internal class ModelHit(
+    val name: String,
+    val type: String,
+    val installed: Boolean,
+    val show: androidx.compose.foundation.lazy.LazyListScope.() -> Unit,
+)
+
+/** ⭐ The hits for [query], best first: by [searchRank], then installed, then the order given. */
+internal fun searchHits(cards: List<ModelHit>, query: String): List<ModelHit> =
+    cards.mapNotNull { c -> searchRank(c.name, c.type, query)?.let { it to c } }
+        .sortedWith(compareBy({ it.first }, { !it.second.installed }))
+        .map { it.second }
 
 /** ⭐ What the list shows, in its three sections. */
 data class ModelSections(

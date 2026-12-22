@@ -98,6 +98,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.layout.ContentScale
@@ -1846,11 +1847,18 @@ internal fun FilesButton(onClick: () -> Unit) {
  * ⚠ `512x512`, the app's spelling everywhere (`docs/UI.md` §8.11).
  */
 @Composable
-internal fun SizePill(width: Int, height: Int, tint: Color? = null) {
+internal fun SizePill(
+    width: Int, height: Int, tint: Color? = null,
+    /** ⭐ Room for a size this many letters long, whatever this one is. */
+    room: Int = 0,
+) {
     // ⭐ [com.abrah.nightmare.ui.MetaPill] — the same height, typeface and corners as the seed beside it.
     // A [tint] means it sits over a picture (the fullscreen viewers).
     com.abrah.nightmare.ui.MetaPill(onPicture = tint != null) {
-        Text("${width}x$height", style = com.abrah.nightmare.ui.metaValueStyle(), modifier = Modifier.padding(end = 8.dp))
+        androidx.compose.foundation.layout.Box(Modifier.padding(end = 8.dp), contentAlignment = Alignment.Center) {
+            if (room > 0) Text("0".repeat(room), Modifier.alpha(0f).clearAndSetSemantics {}, style = com.abrah.nightmare.ui.metaValueStyle())
+            Text("${width}x$height", style = com.abrah.nightmare.ui.metaValueStyle())
+        }
     }
 }
 

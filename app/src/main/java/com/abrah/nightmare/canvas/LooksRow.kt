@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -46,6 +47,8 @@ internal class LooksNav(
     /** ⭐ This output's picture is being enlarged: it stays in the frame, under the run's line. */
     val upscaling: Boolean = false,
     val original: ImageBitmap? = null,
+    /** ⭐ The longest size among the looks, in letters: the size pill keeps that width, so a step moves nothing. */
+    val sizeRoom: Int = 0,
 )
 
 internal fun looksNav(looks: PostLooks, nodeId: String, imageFor: (String) -> ImageBitmap?): LooksNav? {
@@ -53,7 +56,27 @@ internal fun looksNav(looks: PostLooks, nodeId: String, imageFor: (String) -> Im
     return LooksNav(
         l.at, l.items.size, { looks.back(nodeId) }, { looks.forward(nodeId) },
         upscaling = looks.upscalingNode == nodeId, original = imageFor(l.original.imageId),
+        sizeRoom = if (l.items.size < 2) 0 else l.items.maxOf { "${it.width}x${it.height}".length },
     )
+}
+
+/**
+ * ⭐⭐ The arrows never move the page (the user, 2026-12-22: "dont force scroll to different point"). A look has its own
+ * switches, so its page can be shorter, and a page scrolled near its end was pulled up by that. From a step on the page
+ * stays at least as long as what is on the screen needs. ⚠ Decided while measuring: a frame later the pull has happened.
+ */
+@Composable
+internal fun Modifier.staysWhileStepping(scroll: androidx.compose.foundation.ScrollState, nodeId: String, at: Int?): Modifier {
+    val held = remember(nodeId) { intArrayOf(at ?: -1, 0) }
+    return layout { measurable, constraints ->
+        val step = at ?: -1
+        if (step != held[0]) {
+            held[1] = if (step < 0) 0 else androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { scroll.value + scroll.viewportSize }
+            held[0] = step
+        }
+        val p = measurable.measure(constraints)
+        layout(p.width, maxOf(p.height, held[1])) { p.place(0, 0) }
+    }
 }
 
 /**

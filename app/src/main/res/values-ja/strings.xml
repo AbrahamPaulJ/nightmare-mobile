@@ -799,6 +799,7 @@
 <string name="hint_sampler">サンプラーです。蒸留モデルでは通常、作者が公開したものが必要です</string>
 <string name="hint_prompt_cond">描く内容です：サンプラーは cond 配線を通じてこれを読みます</string>
 <string name="hint_what_draw">描く内容</string>
+<string name="prompt_prefix_title">プレフィックス</string>
 <string name="prompt_prefix_label">%1$s の固定プロンプト</string>
 <string name="prompt_prefix_hint">このモデルで生成するたびにプロンプトの前に付きます。この端末にモデルごとに保存されます。</string>
 <string name="hint_negative">画像に入れたくないもの</string>
@@ -957,7 +958,6 @@
 <string name="post_adjust_title">色を調整</string>
 <string name="post_adjust_desc">明るさ、コントラスト、彩度、暖かさを、色補正の後に適用します。表示中の画像と、これから作る画像に適用されます。</string>
 <string name="post_adjust_now">調整</string>
-<string name="results_bring_back">元の画像に戻す</string>
 <string name="post_failed">変更できませんでした：%1$s</string>
 <string name="post_no_memory">メモリが足りません</string>
 <string name="cd_look_back">前の仕上がり</string>

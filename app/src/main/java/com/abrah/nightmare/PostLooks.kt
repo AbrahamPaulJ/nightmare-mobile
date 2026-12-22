@@ -77,9 +77,6 @@ data class Looks(val items: List<Look>, val at: Int = 0) {
     val canBack: Boolean get() = at > 0
     val canForward: Boolean get() = at < items.lastIndex
 
-    /** ⭐ Without the look on screen (its bin): the original is shown again, and stays when it is the only one. */
-    fun dropped(): Looks = if (at == 0) this else Looks(items - current)
-
     fun indexOf(signature: String): Int = items.indexOfFirst { it.signature == signature }
 
     /**
@@ -163,8 +160,6 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         fun ready(params: Map<String, String>): Boolean
         /** The settings the run that made [imageId] had on [nodeId]; null when unknown. */
         fun ranWith(imageId: String, nodeId: String): Map<String, String>?
-        /** The original behind a picture that came back from Results, when the sampler's own is gone. */
-        fun originalOf(imageId: String): Look? = null
         /** The picture of [looks]' current look on the node. ⚠ Not its settings ([setSettings]): newer ones may be waiting. */
         fun show(nodeId: String, looks: Looks)
         fun setSettings(nodeId: String, params: Map<String, String>)
@@ -221,13 +216,8 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         fun look(id: String, aspect: Float, p: Map<String, String>) = Look(id, (aspect * 1000).toInt(), 1000, p, sig(p))
         val now = was ?: PostSteps.read(node)
         val from = c.pictureInto(nodeId, host.types, "media")
-        if (from == null) {
-            // ⚠ Its settings are the node's with every step off: with none, going back to it left the switch on (1.6.464).
-            val original = host.originalOf(shown.first)?.copy(params = PostSteps.off(now))
-                ?: return Looks(listOf(look(shown.first, shown.second, host.ranWith(shown.first, nodeId) ?: now)))
-            if (original.imageId == shown.first) return Looks(listOf(original))
-            return Looks(listOf(original, look(shown.first, shown.second, host.ranWith(shown.first, nodeId) ?: now)), 1)
-        }
+        // ⭐ Back from Results the picture stands alone: what is baked into it is the item's ([PostSteps.pending]).
+        if (from == null) return Looks(listOf(look(shown.first, shown.second, host.ranWith(shown.first, nodeId) ?: now)))
         val base = look(from, shown.second, PostSteps.off(now))
         if (from == shown.first) return Looks(listOf(base))
         return Looks(listOf(base, look(shown.first, shown.second, host.ranWith(shown.first, nodeId) ?: now)), 1)
@@ -238,14 +228,6 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         val l = of(nodeId) ?: return
         val i = l.items.indexOfFirst { it.imageId == host.canvas.previews[nodeId]?.first }
         if (i >= 0 && i != l.at) looks = looks + (nodeId to l.copy(at = i))
-    }
-
-    /** ⭐ The bin on an enlarged look: that look goes, the original and its settings come back. False when there is none. */
-    fun drop(nodeId: String): Boolean {
-        val l = of(nodeId)?.takeIf { it.at > 0 } ?: return false
-        work[nodeId]?.let { replace(nodeId, it) }
-        go(nodeId, l.dropped())
-        return true
     }
 
     fun back(nodeId: String) = step(nodeId, -1)

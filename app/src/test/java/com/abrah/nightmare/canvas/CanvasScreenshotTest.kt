@@ -700,10 +700,10 @@ open class CanvasScreenshotTest {
             NodeInspectorBody(
                 nodeId = "output",
                 node = Node(
-                    "output", "core.output",
-                    params = mapOf(com.abrah.nightmare.MediaOutputNode.UPSCALE to "true"),
+                    // ⭐ The retired Upscale node keeps its pair; an Output has one frame (the user, 2026-12-22).
+                    "output", com.abrah.nightmare.UpscaleNode.name,
                 ),
-                type = NODE_TYPES["core.output"],
+                type = NODE_TYPES[com.abrah.nightmare.UpscaleNode.name],
                 onSetParam = { _, _, _ -> },
                 onDelete = {},
                 onReset = {},

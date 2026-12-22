@@ -1032,7 +1032,7 @@ fun CanvasScreen(
                 // The before/after line of the inspector, on the output's own picture only (a tester, Saved #9529).
                 compare = viewedNode
                     ?.takeIf { n -> state.previews[n]?.first.let { it != null && (it == id || it in viewedPages) } }
-                    ?.let { n -> compareWithFor(state, types, n, imageFor) },
+                    ?.let { n -> compareFor(state, types, n, postLooks, imageFor) },
                 comparePage = viewedNode?.let { viewedPages.indexOf(state.previews[it]?.first) } ?: 0,
             )
         }

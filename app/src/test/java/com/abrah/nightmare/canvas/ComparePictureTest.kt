@@ -46,13 +46,12 @@ class ComparePictureTest {
         return b.asImageBitmap()
     }
 
-    private fun show() = rule.setContent {
+    private fun show(compare: Boolean = true) = rule.setContent {
         NightmareTheme(darkTheme = true) {
             Surface {
                 ComparePicture(
                     after = solid(android.graphics.Color.rgb(40, 160, 90)),
-                    before = solid(android.graphics.Color.rgb(40, 90, 200), dot = true),
-                    beforeRect = CropRect(0f, 0f, 1f, 1f),
+                    with = if (compare) CompareWith(solid(android.graphics.Color.rgb(40, 90, 200), dot = true), CropRect(0f, 0f, 1f, 1f)) else null,
                     contentDescription = "output",
                     box = Modifier.padding(12.dp).heightIn(max = 360.dp),
                     onClick = {},
@@ -65,6 +64,15 @@ class ComparePictureTest {
     fun atRestTheOutputShowsWhole() {
         show()
         rule.onRoot().captureRoboImage(goldenPath(this, "compare-rest"))
+    }
+
+    /** ⭐ The original: no line, no handle, and the picture exactly where it is with them. */
+    @Test
+    fun withNothingToCompareThePictureStaysWhereItIs() {
+        show(compare = false)
+        rule.onNodeWithContentDescription("output").performTouchInput { swipeLeft(startX = right - 2f, endX = centerX) }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage(goldenPath(this, "compare-none"))
     }
 
     @Test

@@ -784,6 +784,7 @@
     <string name="hint_sampler">샘플러. 증류 모델은 보통 제작자가 공개한 것을 써야 합니다</string>
     <string name="hint_prompt_cond">무엇을 그릴지: 샘플러가 cond 연결을 통해 읽습니다</string>
     <string name="hint_what_draw">무엇을 그릴지</string>
+    <string name="prompt_prefix_title">접두어</string>
     <string name="prompt_prefix_label">%1$s용 고정 프롬프트</string>
     <string name="prompt_prefix_hint">이 모델이 렌더할 때마다 내 프롬프트 앞에 붙습니다. 이 폰에, 모델별로 보관됩니다.</string>
     <string name="hint_negative">그림에서 빼고 싶은 것</string>
@@ -942,7 +943,6 @@
     <string name="post_adjust_title">색상 조정</string>
     <string name="post_adjust_desc">밝기, 대비, 채도, 따뜻함을 색 보정 뒤에 적용합니다. 화면의 그림과 새로 만드는 그림에 적용됩니다.</string>
     <string name="post_adjust_now">조정</string>
-    <string name="results_bring_back">원본으로 되돌리기</string>
     <string name="post_failed">바꾸지 못함: %1$s</string>
     <string name="post_no_memory">휴대폰 메모리가 부족합니다</string>
     <string name="cd_look_back">이전 모습</string>

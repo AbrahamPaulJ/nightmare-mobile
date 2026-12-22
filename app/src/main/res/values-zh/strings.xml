@@ -785,6 +785,7 @@
     <string name="hint_sampler">采样器；蒸馏模型通常需要作者发布时指定的采样器</string>
     <string name="hint_prompt_cond">要绘制的内容，采样器通过 cond 连线读取</string>
     <string name="hint_what_draw">要绘制的内容</string>
+    <string name="prompt_prefix_title">前缀</string>
     <string name="prompt_prefix_label">%1$s 的固定提示词</string>
     <string name="prompt_prefix_hint">这个模型每次生成时都会加在你的提示词前面。保存在这台手机上，每个模型各自一份。</string>
     <string name="hint_negative">图片中要排除的内容</string>
@@ -943,7 +944,6 @@
     <string name="post_adjust_title">调整颜色</string>
     <string name="post_adjust_desc">亮度、对比度、饱和度和色温，在色彩校正之后应用。对屏幕上的图片和之后每张新图片生效。</string>
     <string name="post_adjust_now">调整</string>
-    <string name="results_bring_back">恢复原图</string>
     <string name="post_failed">未更改：%1$s</string>
     <string name="post_no_memory">手机内存不足</string>
     <string name="cd_look_back">上一个效果</string>

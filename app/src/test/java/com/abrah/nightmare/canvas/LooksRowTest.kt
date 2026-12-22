@@ -2,6 +2,10 @@ package com.abrah.nightmare.canvas
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -19,6 +23,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.*
 import com.abrah.nightmare.ui.NightmareTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.getOrNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -55,6 +64,8 @@ open class LooksRowTest {
                         nodeId = "out", node = Node("out", MediaOutputNode.name, params = params), type = NODE_TYPES[MediaOutputNode.name],
                         onSetParam = { _, k, v -> written += mapOf(k to v) }, onSetParams = { _, m -> written += m },
                         onDelete = {}, nodeActions = false, preview = picture, looks = nav, runFrame = run,
+                        // ⭐ Every look against the untouched original; none on the original itself.
+                        compareWith = if (nav.at > 0) CompareWith(picture, CropRect(0f, 0f, 1f, 1f)) else null,
                         onSaveImage = {}, onStarImage = {}, onKeepImage = {}, onClearOutput = {}, onUpscale = {}, seed = "1521459070",
                     )
                 }
@@ -85,6 +96,83 @@ open class LooksRowTest {
         assertEquals(listOf("back", "forward"), steps)
         capture("looks-several")
     }
+
+    /** ⭐⭐ Ten taps on the arrows and the page has not moved (the user, 2026-12-22), nor the arrows under the finger. */
+    private fun tenTaps(advanced: Boolean, toTheEnd: Boolean) {
+        Prefs.setPostOpen(ctx, true)
+        val big = Bitmap.createScaledBitmap(picture.asAndroidBitmap(), 1023, 1279, true).asImageBitmap()
+        val off = mapOf(MediaOutputNode.UPSCALE to "false", MediaOutputNode.AUTO_COLOR to "false", MediaOutputNode.ADJUST to "false")
+        val each = listOf(off, off + (MediaOutputNode.AUTO_COLOR to "true"), off + (MediaOutputNode.UPSCALE to "true") + (MediaOutputNode.ADJUST to "true"))
+        var at by androidx.compose.runtime.mutableIntStateOf(1)
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Surface(Modifier.fillMaxSize()) {
+                    NodeInspectorBody(
+                        nodeId = "out", node = Node("out", MediaOutputNode.name, params = each[at]), type = NODE_TYPES[MediaOutputNode.name],
+                        onSetParam = { _, _, _ -> }, onDelete = {}, nodeActions = advanced, preview = if (at == 2) big else picture,
+                        looks = LooksNav(at, 3, { at-- }, { at++ }, original = picture, sizeRoom = 9),
+                        compareWith = if (at == 0) null else CompareWith(picture, CropRect(0f, 0f, 1f, 1f)),
+                        onSaveImage = {}, onStarImage = {}, onKeepImage = {}, onClearOutput = {}, onUpscale = {}, seed = "1521459070",
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        val scroller = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("scrolls") {
+            (it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() ?: 0f) > 0f
+        })[0]
+        fun range() = scroller.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange]
+        fun where() = range().value()
+        button(R.string.cd_look_back).performScrollTo()
+        rule.waitForIdle()
+        // ⚠ The arrows only just on the screen, so the page is as far down as it goes with them in reach.
+        if (toTheEnd) {
+            val top = button(R.string.cd_look_back).fetchSemanticsNode().boundsInRoot.top
+            scroller.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, minOf(top - 8f, range().maxValue() - range().value())) }
+            rule.waitForIdle()
+        }
+        val start = where()
+        val row = button(R.string.cd_look_back).fetchSemanticsNode().boundsInRoot
+        assertTrue("the page is scrolled: $start", !toTheEnd || start > 0f)
+        for ((i, step) in listOf(1, -1, -1, 1, 1, -1, -1, 1, 1, -1).withIndex()) {
+            button(if (step > 0) R.string.cd_look_forward else R.string.cd_look_back).performTouchInput { click() }
+            rule.waitForIdle()
+            assertEquals("tap ${i + 1}: the page", start, where(), 0f)
+            assertEquals("tap ${i + 1}: the arrows", row, button(R.string.cd_look_back).fetchSemanticsNode().boundsInRoot)
+        }
+        assertEquals(1, at)
+    }
+
+    /** ⭐ A look whose page is shorter does not pull the page up; ⚠ without the hold it does, or this checks nothing. */
+    @Test
+    fun aShorterLookHoldsThePage() {
+        var at by androidx.compose.runtime.mutableIntStateOf(0)
+        lateinit var held: androidx.compose.foundation.ScrollState
+        lateinit var loose: androidx.compose.foundation.ScrollState
+        rule.setContent {
+            held = androidx.compose.foundation.rememberScrollState(); loose = androidx.compose.foundation.rememberScrollState()
+            androidx.compose.foundation.layout.Row(Modifier.height(400.dp)) {
+                for ((state, holds) in listOf(held to true, loose to false)) androidx.compose.foundation.layout.Column(
+                    Modifier.width(50.dp).verticalScroll(state).then(if (holds) Modifier.staysWhileStepping(state, "out", at) else Modifier),
+                ) { androidx.compose.foundation.layout.Box(Modifier.width(50.dp).height(if (at == 0) 1000.dp else 500.dp)) }
+            }
+        }
+        rule.runOnIdle { held.dispatchRawDelta(9999f); loose.dispatchRawDelta(9999f) }
+        rule.waitForIdle()
+        val start = held.value
+        assertEquals(start, loose.value)
+        repeat(10) { i ->
+            rule.runOnIdle { at = 1 - at }
+            rule.waitForIdle()
+            assertEquals("tap ${i + 1}", start, held.value)
+        }
+        assertTrue("the control moved: ${loose.value}", loose.value < start)
+    }
+
+    @Test @Config(qualifiers = "+h640dp") fun tenTapsInDefaultMoveNothing() = tenTaps(advanced = false, toTheEnd = false)
+    @Test @Config(qualifiers = "+h640dp") fun tenTapsInDefaultFarDownMoveNothing() = tenTaps(advanced = false, toTheEnd = true)
+    @Test @Config(qualifiers = "+h640dp") fun tenTapsInAdvancedMoveNothing() = tenTaps(advanced = true, toTheEnd = false)
+    @Test @Config(qualifiers = "+h640dp") fun tenTapsInAdvancedFarDownMoveNothing() = tenTaps(advanced = true, toTheEnd = true)
 
     @Test
     fun theLastLookHasNothingAhead() {

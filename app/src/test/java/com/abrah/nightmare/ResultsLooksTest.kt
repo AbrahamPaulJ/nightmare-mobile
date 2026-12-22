@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.os.Looper
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
-import com.abrah.nightmare.canvas.Result
 import com.abrah.nightmare.canvas.ResultsStore
 import com.abrah.nightmare.canvas.defaultWorkflow
 import java.io.File
@@ -26,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
 
-/** ⭐ One item in Results per picture, the last look wins, its original beside it (the user, 2026-12-22). */
+/** ⭐ One item in Results per picture, the last look wins (the user, 2026-12-22). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ResultsLooksTest {
@@ -45,47 +44,47 @@ class ResultsLooksTest {
         s.keep(pic(8), "base", flow(), NODE_TYPES, "7", "m", "a cat", auto = auto)
 
     private fun look(s: ResultsStore, id: String, size: Int = 32) = s.replaceLook(
-        id, pic(size), "look$size", flow(MediaOutputNode.UPSCALE to "true"), NODE_TYPES, pic(8), "base",
+        id, pic(size), "look$size", flow(MediaOutputNode.UPSCALE to "true"), NODE_TYPES,
     )
 
     private fun size(s: ResultsStore, key: String) = s.full(key)?.width
 
     @Test
-    fun theLastLookIsTheItemAndTheOriginalStaysWithIt() {
+    fun theLastLookIsTheItem() {
         val r = keep()
         look(store, r.id, 32); look(store, r.id, 16)
         val all = store.all()
         assertEquals("one item per picture", 1, all.size)
         assertEquals("look16", all[0].imageId)
         assertEquals(16, all[0].width); assertEquals(16, size(store, r.id))
-        assertEquals(Result.Original("base", 8, 8), all[0].original)
-        assertEquals(8, size(store, store.originalKey(r.id)))
+        assertEquals("nothing beside it", setOf("${r.id}.png", "${r.id}.json"), dir.list()!!.toSet())
         assertEquals("true", store.flow(r.id)!!.workflow.graph.byId[out]!!.params[MediaOutputNode.UPSCALE])
         assertEquals("the seed and the time are the picture's", "7" to r.savedAt, all[0].seed to all[0].savedAt)
         store.delete(r.id)
         assertEquals(emptyList<String>(), dir.list()!!.toList())
     }
 
+    /** ⭐ 1.6.461 to 1.6.466 kept a second picture beside an item, and one more while its Undo was offered. */
     @Test
-    fun backAtTheOriginalNoCopyIsKept() {
-        val r = keep()
-        look(store, r.id)
-        store.replaceLook(r.id, pic(8), "base", flow(), NODE_TYPES, pic(8), "base")
-        assertNull(store.all().single().original)
-        assertFalse(File(dir, "${r.id}.orig.png").exists())
-    }
-
-    @Test
-    fun aRunWithPostProcessingKeepsItsOriginalToo() {
-        val r = store.keep(pic(32), "look", flow(), NODE_TYPES, "7", "m", "p", auto = true, original = pic(8), originalId = "base")
-        assertEquals("base", store.read(r.id)!!.original!!.imageId)
-        assertEquals(8, size(store, store.originalKey(r.id)))
+    fun anItemWithAnOriginalBesideItKeepsItsLookAndLosesTheExtraFiles() {
+        val r = keep(); look(store, r.id, 32)
+        File(dir, "${r.id}.json").let { f -> f.writeText(org.json.JSONObject(f.readText())
+            .put("original", org.json.JSONObject().put("imageId", "base").put("width", 8).put("height", 8)).put("undo", org.json.JSONObject()).toString()) }
+        val whole = File(dir, "${r.id}.png").readBytes()
+        for (k in listOf("orig", "undo")) File(dir, "${r.id}.$k.png").writeBytes(byteArrayOf(1, 2, 3))
+        val other = File(dir, "${r.id}.log.txt").apply { writeText("log") }
+        val now = ResultsStore(dir).all().single()
+        assertEquals("look32", now.imageId); assertEquals(32, now.width)
+        assertTrue(whole.contentEquals(File(dir, "${r.id}.png").readBytes()))
+        assertEquals(setOf("${r.id}.png", "${r.id}.json", other.name), dir.list()!!.toSet())
+        assertEquals("look16", look(store, r.id, 16)!!.imageId)
+        assertFalse(org.json.JSONObject(File(dir, "${r.id}.json").readText()).has("original"))
     }
 
     /** ⭐⭐ Killed at every step of the change: the old look or the new one, picture and settings of the same one. */
     @Test
     fun anAppKilledInTheMiddleHasTheOldLookOrTheNewNeverHalf() {
-        val steps = listOf("original", "look", "written", "committed", "picture")
+        val steps = listOf("look", "written", "committed", "picture")
         for (at in steps) {
             val d = tmp.newFolder()
             val r = keep(ResultsStore(d))
@@ -98,7 +97,6 @@ class ResultsLooksTest {
             assertEquals(at, "look$want", now.imageId)
             assertEquals(at, want, now.width)
             assertEquals("$at: the pixels are the same look's", want, size(s, r.id))
-            assertEquals(at, 8, size(s, s.originalKey(r.id)))
             assertTrue(at, d.list()!!.none { it.endsWith(".next") })
         }
     }
@@ -112,25 +110,10 @@ class ResultsLooksTest {
         val hand = keep(auto = false)
         assertNull(look(store, hand.id))
         val old = keep()
-        File(dir, "${old.id}.json").let { f -> f.writeText(org.json.JSONObject(f.readText()).apply { remove("looks"); remove("original") }.toString()) }
+        File(dir, "${old.id}.json").let { f -> f.writeText(org.json.JSONObject(f.readText()).apply { remove("looks")}.toString()) }
         assertNull(look(store, old.id))
         assertEquals(3, store.all().size)
-        assertTrue(store.all().all { it.imageId == "base" && it.original == null })
-    }
-
-    @Test
-    fun theOriginalComesBackAndCanBeUndoneUntilHeLeaves() {
-        val r = keep(); look(store, r.id, 32)
-        val back = store.bringBackOriginal(r.id, NODE_TYPES)!!
-        assertEquals("base", back.imageId); assertEquals(8, size(store, r.id)); assertTrue(back.canUndo); assertNull(back.original)
-        assertEquals("false", store.flow(r.id)!!.workflow.graph.byId[out]!!.params[MediaOutputNode.UPSCALE])
-        val undone = store.undoOriginal(r.id)!!
-        assertEquals("look32", undone.imageId); assertEquals(32, size(store, r.id)); assertFalse(undone.canUndo)
-        assertEquals("base", undone.original!!.imageId)
-        store.bringBackOriginal(r.id, NODE_TYPES); store.forgetUndo(r.id)
-        val left = store.read(r.id)!!
-        assertEquals("base", left.imageId); assertFalse(left.canUndo)
-        assertEquals(setOf("${r.id}.png", "${r.id}.json"), dir.list()!!.toSet())
+        assertTrue(store.all().all { it.imageId == "base" })
     }
 
     // ---- when it is written ([LookKeeper]) --------------------------------------------------------
@@ -139,8 +122,8 @@ class ResultsLooksTest {
     @org.junit.After fun stop() = scope.cancel()
 
     private fun pending(id: String, original: String = "base") = LookKeeper.Pending(
-        id, pic(32), original, pic(8), flow(), NODE_TYPES,
-        keepNew = { store.keep(pic(32), id, flow(), NODE_TYPES, "7", "m", "p", auto = true, original = pic(8), originalId = original) },
+        id, pic(32), original, flow(), NODE_TYPES,
+        keepNew = { store.keep(pic(32), id, flow(), NODE_TYPES, "7", "m", "p", auto = true) },
     )
 
     @Test
@@ -162,7 +145,6 @@ class ResultsLooksTest {
         keeper.later("o", pending("b")); keeper.flush().join()
         keeper.later("o", pending("c")); keeper.flush().join()
         assertEquals("the starred one stays, the new item takes the later looks", setOf("a", "c"), store.all().map { it.imageId }.toSet())
-        assertTrue(store.all().all { it.original?.imageId == "base" })
         assertEquals("a", store.all().single { it.favourite }.imageId)
     }
 
@@ -208,7 +190,6 @@ class ResultsLooksTest {
         until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
         until("written") { s.read(id)!!.imageId != "base" }
         assertEquals(vm.canvas.previews[out]!!.first, s.read(id)!!.imageId)
-        assertEquals("base", s.read(id)!!.original!!.imageId)
         assertEquals(1, s.all().size)
         assertEquals("no sampler and no seed", seed, vm.canvas.workflow.graph.byId["generate"]!!.params)
         assertFalse(vm.busy)
@@ -229,7 +210,6 @@ class ResultsLooksTest {
         val kept = s.all().single { it.id != id }
         assertEquals(shown, kept.imageId)
         assertFalse(kept.auto)
-        assertEquals("base", kept.original!!.imageId)
         assertEquals("7", kept.seed)
     }
 }

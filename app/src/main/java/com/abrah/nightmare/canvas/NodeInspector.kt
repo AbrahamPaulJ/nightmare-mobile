@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -629,7 +628,7 @@ fun NodeInspector(
             cropSource = if (node.type in FRAMES) sourceId?.let(imageFor) else null,
             // ⭐ The output's before/after ([ComparePicture]): the picture wired into the node that feeds it, and that
             // node's framing, so both sides show one region. Null on a flow with no input picture (text to image).
-            compareWith = compareWithFor(state, types, nodeId, imageFor),
+            compareWith = compareFor(state, types, nodeId, postLooks, imageFor),
             // ⭐⭐ FLUX.2's reference, resolved through the SAME `pictureInto`
             // the base uses — it takes the port as an argument precisely so a
             // second picture into one node does not need a second rule.
@@ -812,7 +811,7 @@ fun NodeInspector(
             upscaleDisabledReason =
                 if (clipNoUpscale != null || nodeId in clipNodes(state.workflow.graph, state.videos)) {
                     clipNoUpscale ?: stringResource(R.string.output_clip_no_upscale)
-                } else if (com.abrah.nightmare.MediaOutputNode.autoUpscales(node) && beforeId != null) {
+                } else if (com.abrah.nightmare.MediaOutputNode.autoUpscales(node) && node.type == "core.output" && previewId != null) {
                     stringResource(R.string.output_auto_upscale_on)
                 } else null,
             onInfo = detailsOf?.takeIf { previewId != null }?.let { d -> { d(nodeId) } },
@@ -1233,16 +1232,6 @@ internal fun NodeInspectorBody(
     // button is an UNDO while the field still holds exactly that English, and
     // stops being one the moment the text is edited (`docs/TRANSLATE.md`).
     var translated by remember(nodeId) { mutableStateOf<Map<String, Pair<String, String>>>(emptyMap()) }
-    // ⭐⭐ A Default view run that ENLARGED this output ends on the Upscaled picture, not on the
-    // Original above it (the user, 2026-10-11): the new picture was below the fold. ⚠ Only when
-    // a run ends here — opening the page later keeps its top. ⚠ Keyed on the pair too: the
-    // Original can land a frame after the run frame goes.
-    val upscaledFocus = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
-    // ⚠⚠ A function of its own, never inline here: inline, R8 parked this effect's Boolean key in a register the
-    // body later boxes as an int, and ART's verifier rejected the class (`tools/verify_dex.sh` on the 1.6.363
-    // candidate, `[0x121C] register v270 has type Precise Reference: java.lang.Boolean but expected Integer`).
-    FocusUpscaledAfterRun(nodeId, runFrame != null, beforeImage != null, upscaledFocus)
-
     Column(
         Modifier
             .fillMaxWidth()
@@ -1250,7 +1239,7 @@ internal fun NodeInspectorBody(
             .padding(bottom = 20.dp)
             // ⭐ Fades at an edge with more beyond it ([com.abrah.nightmare.ui.fadingEdges]), not a hard cut.
             .then(if (scrolls) rememberScrollState().let {
-                Modifier.navigationBarsPadding().fadingEdges(it).verticalScroll(it)
+                Modifier.navigationBarsPadding().fadingEdges(it).verticalScroll(it).staysWhileStepping(it, nodeId, looks?.at)
             } else Modifier),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -2311,7 +2300,7 @@ internal fun NodeInspectorBody(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SizePill(pic.width, pic.height)
+                SizePill(pic.width, pic.height, room = looks?.sizeRoom ?: 0)
                 if (seed != null) SeedRow(
                     seed,
                     locked = seedLock?.locked == true,
@@ -2415,7 +2404,7 @@ internal fun NodeInspectorBody(
         // ⭐ The picture or clip, its actions, the run in progress and Animate's driver ([NodeResultPreview]).
         NodeResultPreview(
             node = node, preview = preview, cropSource = cropSource, maskSource = maskSource,
-            beforeImage = beforeImage, clip = clip, hasClip = hasClip, upscaledFocus = upscaledFocus,
+            beforeImage = beforeImage, clip = clip, hasClip = hasClip,
             runFrame = runFrame, runFrameAspect = runFrameAspect, previewLive = previewLive, faceNode = faceNode, drivingVideo = drivingVideo,
             onViewFullscreen = onViewFullscreen, onEditFace = { faceEditing = true },
             onSaveImage = onSaveImage, onShareImage = onShareImage, onSendImage = onSendImage,
@@ -3228,25 +3217,6 @@ internal fun NodeInspectorBody(
     }
 }
 
-/** A run that ends on this output with an Upscaled picture scrolls to it ([NodeInspectorBody]'s `upscaledFocus`). */
-@Composable
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun FocusUpscaledAfterRun(
-    nodeId: String,
-    running: Boolean,
-    hasBefore: Boolean,
-    focus: androidx.compose.foundation.relocation.BringIntoViewRequester,
-) {
-    var ranHere by remember(nodeId) { mutableStateOf(false) }
-    LaunchedEffect(running, hasBefore) {
-        if (running) ranHere = true
-        else if (ranHere && hasBefore) {
-            ranHere = false
-            focus.bringIntoView()
-        }
-    }
-}
-
 /** ⭐ Pure: the single picture model prompt node [nodeId] feeds ([com.abrah.nightmare.PromptPrefix] is applied there), or null. */
 internal fun prefixModelFor(graph: com.abrah.nightmare.Graph, nodeId: String): com.abrah.nightmare.ModelSpec? =
     graph.nodes.filter { n ->
@@ -3258,11 +3228,16 @@ internal fun prefixModelFor(graph: com.abrah.nightmare.Graph, nodeId: String): c
  * ⚠ Kept on the phone, not in the flow ([com.abrah.nightmare.PromptPrefix]).
  */
 @Composable
-private fun PromptPrefixRow(spec: com.abrah.nightmare.ModelSpec) {
+internal fun PromptPrefixRow(spec: com.abrah.nightmare.ModelSpec) {
     val context = LocalContext.current.applicationContext
     var text by remember(spec.id) { mutableStateOf(com.abrah.nightmare.PromptPrefix.get(context, spec.id)) }
-    // ⚠ One line, its explanation only while it is being typed in: most people never use it, and a full box with two
-    // lines of hint above every prompt pushed the prompt itself down the page.
+    // ⭐ Folded until a person uses it (the user, 2026-12-22): open when this model has one, closed next time once it is
+    // cleared. ⚠ Never folded WHILE it is being cleared: the field would go from under the keyboard.
+    var open by remember(spec.id) { mutableStateOf(text.isNotBlank()) }
+    MoreOptionsHeader(open, emptyList(), { open = !open }, title = R.string.prompt_prefix_title, minHeight = 48.dp)
+    if (!open) return
+    // ⚠ One line, its explanation only while it is being typed in: a full box with two lines of hint above every prompt
+    // pushed the prompt itself down the page.
     var focused by remember { mutableStateOf(false) }
     OutlinedTextField(
         value = text,

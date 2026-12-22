@@ -813,6 +813,7 @@
     <string name="hint_sampler">the sampler; a distilled model usually needs the one its author published</string>
     <string name="hint_prompt_cond">what to draw: the sampler reads it through the cond wire</string>
     <string name="hint_what_draw">what to draw</string>
+    <string name="prompt_prefix_title">Prefix</string>
     <string name="prompt_prefix_label">Fixed prompt for %1$s</string>
     <string name="prompt_prefix_hint">Goes before your prompt every time this model renders. Kept on this phone, per model.</string>
     <string name="hint_negative">what to keep out of the picture</string>
@@ -971,7 +972,6 @@
     <string name="post_adjust_title">Adjust colours</string>
     <string name="post_adjust_desc">Brightness, contrast, saturation and warmth, after Colour correction. Works on the picture on screen, and on each new one.</string>
     <string name="post_adjust_now">Adjust</string>
-    <string name="results_bring_back">Bring back the original</string>
     <string name="post_failed">Not changed: %1$s</string>
     <string name="post_no_memory">the phone ran out of memory</string>
     <string name="cd_look_back">Previous look</string>
