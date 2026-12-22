@@ -233,7 +233,11 @@ private fun fileParams(n: com.abrah.nightmare.Node): List<String> = when (n.type
     com.abrah.nightmare.npu.LoadVideoNode.name -> listOf("uri")
     com.abrah.nightmare.music.MusicNode.name -> listOf(com.abrah.nightmare.music.MusicNode.COVER)
     else -> emptyList()
-} + listOf(com.abrah.nightmare.AddObjects.PARAM, com.abrah.nightmare.AddObjects.ORIGINAL)
+} + listOf(
+    com.abrah.nightmare.AddObjects.PARAM, com.abrah.nightmare.AddObjects.ORIGINAL,
+    // ⚠ CHECK-B: a sampler's own pictures load a path too, and came back as edges, a subject or a repaint map.
+    "control_image", "ip_image", "mask_image",
+)
 
 /**
  * ⭐⭐ Audit A07-1: a request cannot point a node at a file on the phone. `uri`, `drawing`, a music `cover` and the

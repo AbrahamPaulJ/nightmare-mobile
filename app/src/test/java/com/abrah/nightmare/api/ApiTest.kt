@@ -282,6 +282,13 @@ class ApiTest {
         assertTrue(refusedFile(viaParams, null) != null)
         val video = Graph(listOf(Node("clip", com.abrah.nightmare.npu.LoadVideoNode.name, params = mapOf("uri" to photo))))
         assertTrue(refusedFile(video, null)!!.contains("clip"))
+        // ⭐ CHECK-B: the pictures a sampler loads itself (ControlNet, IP-Adapter, the mask) are files too.
+        for (k in listOf("control_image", "ip_image", "mask_image")) {
+            val sampler = Graph(listOf(Node("swap", "sd15.sample", params = mapOf(k to photo))))
+            assertTrue(k, refusedFile(sampler, null)!!.contains(k))
+            assertEquals(k, null, refusedFile(sampler, sampler))
+            assertEquals(k, null, refusedFile(Graph(listOf(Node("swap", "sd15.sample", params = mapOf(k to "/uploads/r1/m.png")))), null))
+        }
         // What stays allowed: an upload of this request, an empty picture, and what the stored flow already holds.
         assertEquals(null, refusedFile(apply("""{"flow":"x","images":{"image":"AAAA"}}""") { _, _ -> "/uploads/r1/image.bin" }, flow()))
         assertEquals(null, refusedFile(flow(), null))
