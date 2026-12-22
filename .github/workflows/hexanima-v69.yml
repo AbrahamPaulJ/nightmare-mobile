@@ -127,6 +127,27 @@ jobs:
             --notes "HexAnima's v69 route (github.com/ayanoby/hexanima at $HX_REF, MIT, by ayanoby; Anima LoRA folding by GrimmDev-Glitch), built from source by run ${{ github.run_id }}. Downloaded only by Snapdragon 8 Gen 1 / 8+ Gen 1 phones."
 
   # Wan's block ops (patch 006) on the Hexagon simulator against a float reference: engines/hexanima/wan-sim.
+  # The Wan runner without a phone: wanrun on an ARM host with a stand-in NPU in plain float, a small random Wan against numpy.
+  wan-run:
+    if: github.ref_name == 'v69-wan'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Whole-model check
+        run: |
+          set -euo pipefail
+          git clone -q --filter=blob:none https://github.com/ayanoby/hexanima "$RUNNER_TEMP/hx"; cd "$RUNNER_TEMP/hx"
+          git checkout -q 12b51a784b78b97aae9239828a496ba5b4a2e1fa
+          grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/backend-patches/hexanima/series" | while read -r p; do git apply --whitespace=nowarn "$GITHUB_WORKSPACE/backend-patches/hexanima/$p"; done
+          cd "$GITHUB_WORKSPACE/engines/hexanima"; T="$RUNNER_TEMP"
+          python3 -c "import numpy" 2>/dev/null || python3 -m pip install -q numpy --break-system-packages
+          F="-std=c++17 -O3 -march=armv8.2-a+fp16+dotprod -pthread -w"
+          g++ $F wanconv.cpp -o "$T/wanconv"
+          g++ $F -ffast-math -Iwan-fake -I"$T/hx/flux3/hexagon/mega" -c wan-fake/fakemega.cpp -o "$T/fake.o"
+          g++ $F -Iwan-fake -I"$T/hx/flux3/hexagon/mega" -I"$T/hx/flux3/runner" wanrun.cpp "$T/fake.o" -o "$T/wanrun"
+          python3 golden_wan.py "$T/hx" "$T/wanconv" "$T/wangold" "$T/wanrun"
+
   wan-sim:
     runs-on: ubuntu-latest
     timeout-minutes: 60
