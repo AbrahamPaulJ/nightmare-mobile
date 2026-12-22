@@ -126,13 +126,15 @@ class ComparePictureTest {
         }
     }
 
+    private var opened = 0
+
     private fun choices(choice: Boolean) = rule.setContent {
         NightmareTheme(darkTheme = true) {
             Surface {
                 ComparePicture(
                     after = solid(android.graphics.Color.rgb(40, 160, 90)),
                     with = CompareWith(solid(android.graphics.Color.rgb(40, 90, 200)), CropRect(0f, 0f, 1f, 1f), choice),
-                    contentDescription = "output", box = Modifier.padding(12.dp).heightIn(max = 360.dp), onClick = {},
+                    contentDescription = "output", box = Modifier.padding(12.dp).heightIn(max = 360.dp), onClick = { opened++ },
                 )
             }
         }
@@ -157,6 +159,23 @@ class ComparePictureTest {
         rule.waitForIdle()
         org.junit.Assert.assertTrue(com.abrah.nightmare.Prefs.compareOriginal)
         rule.onNodeWithText(previous).assertDoesNotExist()
+    }
+
+    /** ⭐⭐ The handle over the picture: letting go of a hold is no tap on it (the S25, 2026-12-23: it opened full screen behind the choice). */
+    @Test
+    fun lettingGoOfAHoldOverThePictureDoesNotOpenIt() {
+        choices(true)
+        drag(-500f)
+        // ⚠ Quite still: one move, and the press is taken before the release.
+        handle().performTouchInput { down(center); advanceEventTime(700); up() }
+        rule.waitForIdle()
+        org.junit.Assert.assertTrue("it asks", asked())
+        org.junit.Assert.assertEquals("full screen", 0, opened)
+        rule.onNodeWithText(text(com.abrah.nightmare.R.string.compare_with_original)).performClick()
+        rule.waitForIdle()
+        handle().performTouchInput { down(center); advanceEventTime(60); up() }
+        rule.waitForIdle()
+        org.junit.Assert.assertEquals("a tap still opens it", 1, opened)
     }
 
     /** An image to image original against its input: nothing to choose. */
