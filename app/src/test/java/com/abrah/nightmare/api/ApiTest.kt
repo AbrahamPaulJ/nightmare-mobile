@@ -263,6 +263,31 @@ class ApiTest {
         assertEquals(null, shapeOf(0.0, 1.0, 100))
     }
 
+    /** ⭐ Audit A07-1: the token runs flows, it does not read the phone's pictures through a `uri`. */
+    @Test
+    fun aRequestCannotPointANodeAtAFileOnThePhone() {
+        val own = { v: String -> v.startsWith("/uploads/r1/") }
+        fun refusedFile(g: Graph, stored: Graph?): String? = try {
+            refuseForeignFiles(g, stored, own); null
+        } catch (e: ApiError) {
+            assertEquals(400, e.code); e.message
+        }
+        val photo = "/storage/emulated/0/DCIM/Camera/a.jpg"
+        // In `params`, over a stored flow.
+        val viaParams = apply("""{"flow":"x","params":{"image":{"uri":"$photo"}}}""")
+        assertTrue(refusedFile(viaParams, flow())!!.contains("image"))
+        assertTrue(refusedFile(apply("""{"flow":"x","params":{"image":{"drawing":"$photo"}}}"""), flow())!!.contains("drawing"))
+        assertTrue(refusedFile(apply("""{"flow":"x","params":{"image":{"uri":"content://media/external/images/media/12"}}}"""), flow()) != null)
+        // In a `graph` body nothing is stored, so any file it names is refused.
+        assertTrue(refusedFile(viaParams, null) != null)
+        val video = Graph(listOf(Node("clip", com.abrah.nightmare.npu.LoadVideoNode.name, params = mapOf("uri" to photo))))
+        assertTrue(refusedFile(video, null)!!.contains("clip"))
+        // What stays allowed: an upload of this request, an empty picture, and what the stored flow already holds.
+        assertEquals(null, refusedFile(apply("""{"flow":"x","images":{"image":"AAAA"}}""") { _, _ -> "/uploads/r1/image.bin" }, flow()))
+        assertEquals(null, refusedFile(flow(), null))
+        assertEquals(null, refusedFile(viaParams, viaParams))
+    }
+
     @Test
     fun everyMistakeIsNamedBeforeAnythingRuns() {
         assertTrue(refused("""{"flow":"x","params":{"nope":{"seed":"1"}}}""").contains("nope"))

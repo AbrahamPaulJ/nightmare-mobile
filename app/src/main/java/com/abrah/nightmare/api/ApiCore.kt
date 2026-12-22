@@ -167,6 +167,11 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
                 if (n.type != "core.image") throw ApiError(400, "input_images: \"$node\" is not an image node")
                 graph = graph.withParam(node, "uri", resultFileOf(url).absolutePath)
             }
+            // ⭐ Audit A07-1: no param may name a file on the phone, but what the stored flow holds and this request's own.
+            val mine = listOf(File(uploadsDir, runId), resultsDir).map { it.canonicalPath + File.separator }
+            refuseForeignFiles(graph, base.graph.takeIf { req.graph == null }) { v ->
+                !v.startsWith("content://") && runCatching { File(v).canonicalPath }.getOrNull()?.let { p -> mine.any { p.startsWith(it) } } == true
+            }
             graph = frameShaped(graph, types, req) { uri ->
                 val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 android.graphics.BitmapFactory.decodeFile(uri.removePrefix("file://"), o)
