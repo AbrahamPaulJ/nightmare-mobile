@@ -5,6 +5,7 @@ import com.abrah.nightmare.NODE_TYPES
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.SdSampler
 import com.abrah.nightmare.sources
+import kotlinx.coroutines.async
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,6 +24,59 @@ import java.net.URL
  */
 @RunWith(RobolectricTestRunner::class)
 class ApiTest {
+
+    /** ⭐ Audit A07-3: the API switched off mid-render (its worker interrupted) stops the render and waits for its end. */
+    @Test(timeout = 30_000)
+    fun switchingTheApiOffStopsTheRenderBeforeTheLockIsFree() {
+        val core = ApiCore(androidx.test.core.app.ApplicationProvider.getApplicationContext(), com.abrah.nightmare.HarnessOps(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext(),
+            object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} },
+        ), "api")
+        val started = java.util.concurrent.CountDownLatch(1)
+        val ended = java.util.concurrent.atomic.AtomicBoolean()
+        val aborted = java.util.concurrent.atomic.AtomicBoolean()
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async<Any?> {
+            try {
+                started.countDown()
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                // A render takes a moment to stop.
+                Thread.sleep(300)
+                ended.set(true)
+            }
+        }
+        var answer: Any? = null
+        var endedFirst = false
+        val worker = Thread { answer = core.awaitRun(job) { aborted.set(true) }; endedFirst = ended.get() }
+        worker.start()
+        started.await()
+        worker.interrupt()
+        worker.join()
+        assertEquals("cancelled", answer)
+        assertTrue("the open stream is cut", aborted.get())
+        assertTrue("the render had ended when the lock is freed", endedFirst)
+    }
+
+    /** ⭐ …and a first 8 Gen 1 launch's conversion with it, which no open stream and no coroutine cancel reaches. */
+    @Test
+    fun stoppingARenderStopsTheConversionInItsLaunch() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val core = ApiCore(ctx, com.abrah.nightmare.HarnessOps(
+            ctx, object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} },
+        ), "api")
+        val killed = java.util.concurrent.atomic.AtomicBoolean()
+        com.abrah.nightmare.HexAnima.converter = object : Process() {
+            override fun destroy() { killed.set(true) }
+            override fun destroyForcibly(): Process { killed.set(true); return this }
+            override fun exitValue() = 0
+            override fun waitFor() = 0
+            override fun getInputStream() = java.io.ByteArrayInputStream(ByteArray(0))
+            override fun getErrorStream() = java.io.ByteArrayInputStream(ByteArray(0))
+            override fun getOutputStream() = java.io.ByteArrayOutputStream()
+        }
+        try { core.abortRender() } finally { com.abrah.nightmare.HexAnima.converter = null }
+        assertTrue(killed.get())
+    }
 
     // --- the server -------------------------------------------------------------------
 

@@ -251,7 +251,7 @@ object HexAnima {
     /** ⚠ Audit A04-1: Cancel pressed during a conversion ([cancelConversion]). Not the route's failure. */
     class ConversionCancelled : IOException("cancelled")
 
-    @Volatile private var converter: Process? = null
+    @Volatile internal var converter: Process? = null
     @Volatile private var convertCancelled = false
 
     /**

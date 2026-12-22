@@ -132,9 +132,15 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
 
     fun cancel(): JSONObject {
         val job = runJob ?: return JSONObject().put("cancelled", false)
-        com.abrah.nightmare.Backend.abortInFlight()
+        abortRender()
         job.cancel()
         return JSONObject().put("cancelled", true)
+    }
+
+    /** ⚠ Both, as the canvas's Cancel: an 8 Gen 1's first MOSS launch copies 12 GB for minutes with no stream open to cut. */
+    internal fun abortRender() {
+        com.abrah.nightmare.Backend.abortInFlight()
+        com.abrah.nightmare.HexAnima.cancelConversion()
     }
 
     /** A request checked and applied, ready to render — everything that can be a 4xx happened. */
@@ -204,34 +210,32 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
             event("start", JSONObject().put("run", p.runId))
             val warnings = JSONArray()
             val graph = p.workflow.graph
-            val outcome = runBlocking {
-                val job = scope.async {
-                    com.abrah.nightmare.BackendIdle.begin()
-                    try {
-                        if (!ops.ensureBackendFor(graph)) return@async null
-                        ops.runWorkflow(
-                            p.workflow,
-                            onStart = { id, type -> event("node", JSONObject().put("node", id).put("type", type)) },
-                            onNode = { n ->
-                                event("done_node", JSONObject().put("node", n.id).put("outcome", n.outcome.name.lowercase())
-                                    .put("ms", n.ms).put("detail", n.detail))
-                            },
-                            onProgress = { id, step, total ->
-                                event("progress", JSONObject().put("node", id).put("step", step).put("total", total))
-                            },
-                            onLog = { id, text -> event("log", JSONObject().put("node", id).put("text", text)) },
-                            onWarn = { id, text ->
-                                warnings.put(text)
-                                event("warn", JSONObject().put("node", id).put("text", text))
-                            },
-                        )
-                    } finally {
-                        com.abrah.nightmare.BackendIdle.end()
-                    }
+            val job = scope.async {
+                com.abrah.nightmare.BackendIdle.begin()
+                try {
+                    if (!ops.ensureBackendFor(graph)) return@async null
+                    ops.runWorkflow(
+                        p.workflow,
+                        onStart = { id, type -> event("node", JSONObject().put("node", id).put("type", type)) },
+                        onNode = { n ->
+                            event("done_node", JSONObject().put("node", n.id).put("outcome", n.outcome.name.lowercase())
+                                .put("ms", n.ms).put("detail", n.detail))
+                        },
+                        onProgress = { id, step, total ->
+                            event("progress", JSONObject().put("node", id).put("step", step).put("total", total))
+                        },
+                        onLog = { id, text -> event("log", JSONObject().put("node", id).put("text", text)) },
+                        onWarn = { id, text ->
+                            warnings.put(text)
+                            event("warn", JSONObject().put("node", id).put("text", text))
+                        },
+                    )
+                } finally {
+                    com.abrah.nightmare.BackendIdle.end()
                 }
-                runJob = job
-                try { job.await() } catch (e: kotlinx.coroutines.CancellationException) { "cancelled" }
             }
+            runJob = job
+            val outcome = awaitRun(job, ::abortRender)
             val answer = JSONObject().put("run", p.runId)
             var images = emptyList<Pair<String, String>>()
             when (outcome) {
@@ -253,6 +257,20 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
             RunLock.release(holder)
             File(uploadsDir, p.runId).deleteRecursively()
         }
+    }
+
+    /**
+     * ⭐ Audit A07-3: the render's answer, or "cancelled". ⚠ Switching the API off interrupts the thread that waits here
+     * ([MiniHttp.stop]) and the render went on in its own scope, with the run lock free and nothing left to stop it. An
+     * interrupt now stops the render ([abort], cancel) and waits for its end, so the caller's `finally` frees the lock then.
+     */
+    internal fun awaitRun(job: kotlinx.coroutines.Deferred<Any?>, abort: () -> Unit): Any? = try {
+        runBlocking { try { job.await() } catch (e: kotlinx.coroutines.CancellationException) { "cancelled" } }
+    } catch (e: InterruptedException) {
+        abort()
+        job.cancel()
+        runBlocking { job.join() }
+        "cancelled"
     }
 
     /** ⭐ What `HarnessViewModel.modelsPresentOrAsk` checks, said as a sentence. */
