@@ -275,7 +275,16 @@ class SdSampler(
             bases[key]?.takeIf { ctx.images.get(it.id) != null }
         }
 
-        internal fun remember(key: String, img: Value.Image) = synchronized(bases) { bases[key] = img }
+        /**
+         * ⚠ Audit A03-3: not a picture the run said must not be cached ([uncacheable]: not enlarged for want of an
+         * upscaler, Hires fix skipped). It was remembered, so after the upscaler was installed the next Run said
+         * "only the fix runs" and gave the plain picture back, which the executor then cached for good.
+         */
+        internal fun remember(key: String, img: Value.Image, uncacheable: Boolean = false) {
+            if (!uncacheable) synchronized(bases) { bases[key] = img }
+        }
+
+        internal fun remembers(key: String): Boolean = synchronized(bases) { key in bases }
 
         /**
          * ⭐ GitHub #123: Diagnose drops the node cache so each leg renders on the NPU again, and this memo answered
@@ -1423,7 +1432,7 @@ class SdSampler(
         if (family.dit && RunFacts.decodedTwice()) ctx.say(ctx.text(R.string.run_decoded_twice, "the picture came out as static, so it was decoded once more"))
         if (v !is Value.Image) return v
         val big = enlarge(ctx, node, v)
-        if (baseKey != null) remember(baseKey, big)
+        if (baseKey != null) remember(baseKey, big, ctx.uncacheable)
         return detail(ctx, node, inputs, big)
     }
 
