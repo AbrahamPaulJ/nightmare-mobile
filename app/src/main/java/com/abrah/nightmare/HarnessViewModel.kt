@@ -3190,7 +3190,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> livePortraitRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.INTERP -> interpRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> wholeBodyRow?.installed == true
-                com.abrah.nightmare.NeedsDownload.SNAPREF -> snapRefRow?.installed == true
+                com.abrah.nightmare.NeedsDownload.SNAPREF -> snapRefRow?.installed == true && com.abrah.nightmare.SnapRef.installedForTwo
                 com.abrah.nightmare.NeedsDownload.MUSIC -> musicRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> musicXlRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> musicYueRow?.installed == true
@@ -3239,7 +3239,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // ⭐ A character reference on Anima ([com.abrah.nightmare.SnapRef]). ⚠ Not on a chip that cannot run it: the
                 // node refuses there by name, and a download would not help.
-                if (com.abrah.nightmare.SnapRef.asks(t.family, t.inpaint, n, caps, com.abrah.nightmare.SnapRef.isInstalled(ctx))) {
+                if (com.abrah.nightmare.SnapRef.asks(t.family, t.inpaint, n, caps, com.abrah.nightmare.SnapRef.isInstalled(ctx, com.abrah.nightmare.SnapRef.characters(t.family, t.inpaint, n)))) {
                     missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.SNAPREF)
                     return false
                 }

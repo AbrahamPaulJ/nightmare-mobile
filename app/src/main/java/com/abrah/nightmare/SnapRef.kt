@@ -14,7 +14,8 @@ import java.nio.ByteOrder
 /**
  * ⭐⭐ **SnapRef v3: a character from one picture on Anima, no LoRA** (0ppxnhximxr, CircleStone Non-Commercial, GitHub
  * #182, `docs/SNAPREF.md`). The engine (`dit/190`) reads the `reference` picture once and every step attends to it.
- * Character mode at full strength, the only mode the app offers (the user, 2026-12-20: keep it small).
+ * Character mode at full strength, the only mode the app offers (the user, 2026-12-20: keep it small). ⭐ Two pictures are two
+ * characters, one each (`dit/192`, §7): the wires say how many ([characters]), never a setting that could disagree with them.
  *
  * ⚠ Nothing re-hosted: the phone downloads the author's own fp8 file and [convert] rewrites it once into what the engine
  * reads, as [AnimaGguf] does for the model itself. Shaped like [com.abrah.nightmare.pose.WholeBodyPose].
@@ -29,9 +30,16 @@ object SnapRef {
     const val LABEL = "SnapRef v3 (Anima character reference)"
 
     /** ⚠ Bumped whenever the FILE changes ([com.abrah.nightmare.pose.PoseDetector.REVISION]'s rule). */
-    const val REVISION = 1
+    const val REVISION = 2
 
-    const val FILE = "snapref_v3_char.safetensors"
+    const val FILE = "snapref_v3_duo.safetensors"
+
+    /**
+     * ⚠⚠ Revision 1's file (1.6.439 to 1.6.451), without the two-character branches. One character reads the same weights from either, so
+     * a phone that has it is asked for the download again only when a second character is wired.
+     */
+    private const val FILE_ONE = "snapref_v3_char.safetensors"
+    private const val FILE_ONE_BYTES = 381_840_280L
 
     /** ⚠ Pinned to a commit: the sizes below are exact, and an upstream change would stop every install. */
     const val URL = "https://huggingface.co/0ppxnhximxr/snapref-v3/resolve/b956e7786a0fe55ce3f02178dcb75015c2369932/snapref_v3_fp8.safetensors"
@@ -40,13 +48,21 @@ object SnapRef {
     const val BYTES = 391_988_064L
 
     /** [FILE]'s size, as [convert] writes it. */
-    const val FILE_BYTES = 381_840_280L
+    const val FILE_BYTES = 602_174_224L
 
     /** ⚠ Measured on the S25 (v79) only; a forced v75 run is owed before the 8 Gen 3 is let in (`docs/SNAPREF.md`). */
     const val MIN_ARCH = 79
 
     /** ⭐ The env the engine reads the adapter's path from: without it `dit/190` does nothing at all. */
     const val ENV = "NM_SNAPREF"
+
+    /** ⭐ The second character's port, after `reference`. */
+    const val SECOND = "reference_2"
+
+    val PORTS = listOf("reference", SECOND)
+
+    /** The engine's name for two characters (`dit/192`). */
+    private const val TWO = "char_duo"
 
     /** ⭐ Whether this build has it at all. */
     val inBuild: Boolean get() = !BuildConfig.PLAY
@@ -59,30 +75,40 @@ object SnapRef {
     fun runsOn(caps: DeviceProbe.Caps, hexAnima: Boolean = false): Boolean =
         caps.known && caps.qualcomm && caps.arch >= MIN_ARCH && !hexAnima
 
-    /** ⭐ Whether [node] renders with it: an Anima sampler with its `reference` wired. */
-    fun wired(family: Family, inpaint: Boolean, node: Node): Boolean =
-        takes(family, inpaint) && node.inputs["reference"] != null
+    /** ⭐ How many characters [node] reads, a picture each: 0 for every node but an Anima sampler with a reference wired. */
+    fun characters(family: Family, inpaint: Boolean, node: Node): Int =
+        if (takes(family, inpaint)) PORTS.count { node.inputs[it] != null } else 0
+
+    /** ⭐ Whether [node] renders with it. */
+    fun wired(family: Family, inpaint: Boolean, node: Node): Boolean = characters(family, inpaint, node) > 0
 
     /** ⭐ Whether Run stops to offer the download: wired, on a chip that runs it, and not here. */
     fun asks(family: Family, inpaint: Boolean, node: Node, caps: DeviceProbe.Caps, installed: Boolean): Boolean =
         wired(family, inpaint, node) && runsOn(caps) && !installed
 
-    /** ⭐ What a SnapRef launch adds to the engine's environment. ⚠ The backend refuses references without the second. */
-    fun env(context: Context): Map<String, String> =
-        mapOf(ENV to file(context).absolutePath, "NM_DIT_NATIVE_EDIT" to "1")
+    /** ⭐ What a launch for [characters] adds to the engine's environment. ⚠ The backend refuses references without the second. */
+    fun env(context: Context, characters: Int): Map<String, String> =
+        mapOf(ENV to file(context).absolutePath, "NM_DIT_NATIVE_EDIT" to "1") +
+            (if (characters > 1) mapOf("NM_SNAPREF_MODE" to TWO) else emptyMap())
 
     fun dir(context: Context): File = File(BackendProcess.modelsDir(context), ID)
 
-    internal fun file(context: Context) = File(dir(context), FILE)
+    internal fun file(context: Context): File =
+        File(dir(context), FILE).takeIf { complete(context) || !oneOnly(context) } ?: File(dir(context), FILE_ONE)
+
+    private fun complete(context: Context) =
+        File(dir(context), FILE).length() == FILE_BYTES && installedRevision(context) >= REVISION
+
+    private fun oneOnly(context: Context) = File(dir(context), FILE_ONE).length() == FILE_ONE_BYTES
 
     private fun stamp(context: Context) = File(dir(context), ".rev")
 
     private fun installedRevision(context: Context): Int =
         runCatching { stamp(context).readText().trim().toInt() }.getOrDefault(0)
 
-    /** Present AND current. */
-    fun isInstalled(context: Context): Boolean =
-        file(context).length() == FILE_BYTES && installedRevision(context) >= REVISION
+    /** Present, with what [characters] need. */
+    fun isInstalled(context: Context, characters: Int = 1): Boolean =
+        complete(context) || (characters <= 1 && oneOnly(context))
 
     fun bytesOnDisk(context: Context): Long = dir(context).listFiles()?.sumOf { it.length() } ?: 0L
 
@@ -91,8 +117,14 @@ object SnapRef {
     var installed: Boolean = false
         private set
 
+    /** ⭐ …and for two characters: what a download always gives. */
+    @Volatile
+    var installedForTwo: Boolean = false
+        private set
+
     fun refresh(context: Context) {
         installed = isInstalled(context)
+        installedForTwo = isInstalled(context, 2)
     }
 
     /** Fetch and convert it. ⚠ Blocking: off the main thread. */
@@ -113,7 +145,7 @@ object SnapRef {
         try {
             val wrote = convert(source, made, { d, t -> onProgress(ModelInstaller.Progress("converting", d, t)) }, isCancelled)
             if (wrote != FILE_BYTES) throw IOException("$LABEL: converted to $wrote bytes, expected $FILE_BYTES")
-            val target = file(context)
+            val target = File(dir, FILE)
             if (!made.renameTo(target)) {
                 made.copyTo(target, overwrite = true)
                 made.delete()
@@ -124,6 +156,7 @@ object SnapRef {
         }
         source.delete()
         stamp(context).writeText(REVISION.toString())
+        File(dir, FILE_ONE).delete()
         refresh(context)
         Log.i(TAG, "installed $LABEL revision $REVISION (${bytesOnDisk(context)} bytes)")
     }
@@ -135,7 +168,7 @@ object SnapRef {
 
     // ---- the author's fp8 file into the engine's -------------------------
 
-    private const val BRANCH = "anima_ref_kv.branch."
+    private const val UNUSED = "anima_ref_kv.branch.style."
     private const val SCALE = "_scale"
     private const val MAX_HEADER = 16L shl 20
 
@@ -145,8 +178,8 @@ object SnapRef {
     }
 
     /**
-     * ⭐⭐ The author's fp8 `.safetensors` → the same weights in BF16 without the style and duo branches the app never
-     * uses. Each matrix is `F8_E4M3` with a factor per row beside it (`<name>_scale`, [rows, 1]); the value is
+     * ⭐⭐ The author's fp8 `.safetensors` → the same weights in BF16 without the style branch, which the app
+     * never uses. Each matrix is `F8_E4M3` with a factor per row beside it (`<name>_scale`, [rows, 1]); the value is
      * `fp8 * factor` in float32 rounded to BF16, as the author's own node reads it (checked bit for bit, SnapRefTest).
      * ⚠ The header is written by hand: `JSONObject` orders keys one way on a phone and another on a PC, and the file's
      * size is what says it is whole. Returns the bytes written to [dst], counted after a sync ([Converter]).
@@ -164,7 +197,7 @@ object SnapRef {
                 val at = t.getJSONArray("data_offsets")
                 Entry(name, t.getString("dtype"), LongArray(shape.length()) { shape.getLong(it) }, at.getLong(0), at.getLong(1))
             }
-            val keep = all.values.filter { !it.name.startsWith(BRANCH) && !it.name.endsWith(SCALE) }.sortedBy { it.name }
+            val keep = all.values.filter { !it.name.startsWith(UNUSED) && !it.name.endsWith(SCALE) }.sortedBy { it.name }
             if (keep.none { it.name.endsWith("mode_embed") }) throw IOException("not a SnapRef v3 adapter (no mode_embed)")
 
             val head = StringBuilder("{\"__metadata__\":{\"format\":\"anima_ref_kv/1\"}")

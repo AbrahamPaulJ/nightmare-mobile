@@ -1046,10 +1046,10 @@ data class CanvasState(
         wireConfirming = if (wire?.toNode == id || wire?.from?.node == id) false else wireConfirming,
     )
 
-    /** ⭐ A DiT edit's reference ports in order (image 2, 3, 4): `reference` then [com.abrah.nightmare.SdSampler.EXTRA_REFS]. */
+    /** ⭐ A sampler's reference ports in order: `reference`, then Anima's second character or a DiT edit's images 3 and 4. */
     fun referencePorts(samplerId: String, types: Map<String, NodeType>): List<String> {
         val type = workflow.graph.byId[samplerId]?.let { types[it.type] } ?: return emptyList()
-        val all = listOf("reference") + com.abrah.nightmare.SdSampler.EXTRA_REFS
+        val all = com.abrah.nightmare.SnapRef.PORTS + com.abrah.nightmare.SdSampler.EXTRA_REFS
         return all.filter { name -> type.inputs.any { it.name == name } }
     }
 
@@ -1061,7 +1061,7 @@ data class CanvasState(
     fun addReference(samplerId: String, uri: String, types: Map<String, NodeType>): CanvasState {
         val sampler = workflow.graph.byId[samplerId] ?: return this
         val port = referencePorts(samplerId, types).firstOrNull { sampler.inputs[it] == null } ?: return this
-        val id = workflow.graph.freeId("reference")
+        val id = workflow.graph.freeId(if (port == com.abrah.nightmare.SnapRef.SECOND) "image" else "reference")
         val node = com.abrah.nightmare.Node(id, "core.image", params = mapOf("uri" to uri))
         val at = workflow.positions[samplerId]?.let { Pt(it.x - 320f, it.y + 260f + 120f * referencePorts(samplerId, types).indexOf(port)) }
             ?: Pt(0f, 0f)

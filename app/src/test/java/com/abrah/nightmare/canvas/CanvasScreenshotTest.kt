@@ -374,6 +374,17 @@ open class CanvasScreenshotTest {
         }
     }
 
+    /** ⭐ …with Two chosen on it: the second picture's node, wired to the port that showed up. */
+    @Test
+    fun theCharacterFlowWithTwoOnTheCanvas() = shoot("screen-snapref-two") {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+            CanvasScreen(
+                version = GOLDEN_VERSION, state = opened(snapRefWorkflow()).addReference("character", "", NODE_TYPES), types = NODE_TYPES, status = emptyMap(),
+                busy = false, image = null, onGesture = {}, onRun = {}, onBack = {},
+            )
+        }
+    }
+
     @Test
     fun theNodesViewTopToBottom() = shoot("screen-nodes-vertical") {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
@@ -1501,6 +1512,33 @@ open class ReferenceInspectorScreenshotTest {
             }
         }
     }
+
+    /** ⭐ One character or two on the node itself ([com.abrah.nightmare.SnapRef.characters]): the choice and what Two asks of the prompt. */
+    @Test fun animaOneCharacter() = characters("anima-characters-one", "reference" to "image")
+    @Test fun animaTwoCharacters() = characters("anima-characters-two", "reference" to "image", "reference_2" to "image_2")
+
+    private fun characters(name: String, vararg pictures: Pair<String, String>) =
+        captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
+            NightmareTheme(darkTheme = true) {
+                Surface(Modifier.fillMaxSize()) {
+                    NodeInspectorBody(
+                        nodeId = "character",
+                        node = Node(
+                            "character", "animadit.sample",
+                            params = mapOf("model" to "anima_turbo_1_1", "width" to "832", "height" to "1216"),
+                            inputs = sources("prompt" to "prompt", *pictures),
+                        ),
+                        type = NODE_TYPES["animadit.sample"],
+                        onSetParam = { _, _, _ -> },
+                        onDelete = {},
+                        onReset = {},
+                        refSource = stripeSource(200, 320),
+                        onAddReference = {},
+                        onRemoveReference = {},
+                    )
+                }
+            }
+        }
 
     private fun shoot(name: String, tab: Int?) =
         captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {

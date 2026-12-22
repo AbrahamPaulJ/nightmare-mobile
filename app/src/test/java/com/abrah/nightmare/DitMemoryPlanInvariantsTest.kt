@@ -38,7 +38,7 @@ class DitMemoryPlanInvariantsTest {
         }
     } + listOf(
         // ⭐ Anima reading a character ([SnapRef]).
-        ModelCatalog.byId("anima_turbo_1_1")!!.let { s -> Shape("anima snapref", s.family) { DitMemoryPlan.Request(s, width = 1024, height = 1024, pictures = 1, snapRef = true) } },
+        ModelCatalog.byId("anima_turbo_1_1")!!.let { s -> Shape("anima snapref", s.family) { DitMemoryPlan.Request(s, width = 1024, height = 1024, pictures = 1, snapRef = 1) } },
         // ⭐ Z-Image on the GPU route, and three imports: a big fp16 MOSS, a Q8 MOSS, and a Klein 9B the size of ours.
         ModelCatalog.byId("z_image_turbo")!!.let { s -> Shape("z_image_turbo gpu", s.family) { DitMemoryPlan.Request(s, width = 1024, height = 1024, gpuWhole = true) } },
         ModelCatalog.byId("moss_image")!!.copy(isCustom = true).let { s -> Shape("moss import 10.2 GB", s.family) { DitMemoryPlan.Request(s, width = 1024, height = 1024, ditBytes = 10_200_000_000L) } },

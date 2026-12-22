@@ -178,13 +178,14 @@ class SdSampler(
         if (inpaint) Port(MASK_PORT, "IMAGE") else null,
         // ⚠ Not on Fibo's inpaint: Bria allows a mask only with exactly one picture ([FIBO2_INPAINT], GitHub #179).
         if ((family.edit && !(inpaint && family == Family.FIBO2)) || family == Family.SD15_SWAP || family == Family.SDXL_SWAP ||
-            // ⭐ …and on Anima the character SnapRef reads ([SnapRef], GitHub #182): one picture, no EXTRA_REFS.
+            // ⭐ …and on Anima the character SnapRef reads ([SnapRef], GitHub #182), and a second one's below.
             SnapRef.takes(family, inpaint)
         )
             Port("reference", "IMAGE") else null,
         // ⭐ Images 3 and 4 on a DiT edit (the user's call, 2026-10-21: up to 4 in all): sent after `reference`, whole,
         // bounded by [REF_MAX]. ⚠ Shown one at a time in the graph ([inputsFor]): wiring one reveals the next.
         *(if (family.edit && family.dit && !inpaint) EXTRA_REFS.map { Port(it, "IMAGE") }.toTypedArray() else emptyArray()),
+        if (SnapRef.takes(family, inpaint)) Port(SnapRef.SECOND, "IMAGE") else null,
         // ⭐⭐ SD 1.5 Swap's ControlNet picture — OPTIONAL: unwired, the picture
         // picked on the node is used ([CONTROL_IMAGE]). Swap only, for the same
         // reason `reference` is FLUX.2 only: a port that always errors is worse
@@ -194,8 +195,9 @@ class SdSampler(
     )
     override val outputs = listOf(Port("image", "IMAGE"))
 
-    /** ⭐ Growing reference ports: [EXTRA_REFS] each appear once the reference before it is wired (or it is). */
+    /** ⭐ Growing reference ports: [EXTRA_REFS] and a second character's each appear once the reference before is wired (or it is). */
     override fun inputsFor(node: Node): List<Port> = inputs.filter { port ->
+        if (port.name == SnapRef.SECOND) return@filter SnapRef.wired(family, inpaint, node)
         val i = EXTRA_REFS.indexOf(port.name)
         i < 0 || node.inputs[port.name] != null || node.inputs[if (i == 0) "reference" else EXTRA_REFS[i - 1]] != null
     }
@@ -1311,7 +1313,7 @@ class SdSampler(
             .let { k -> if (takesShift(family)) k.copy(flowShift = shiftOf(p)) else k }
             .let { k -> if (H3ImageEdit.isFor(family) && H3ImageEdit.startsFrom(node.copy(params = p))) k.copy(plainStart = true) else k }
             // ⭐ On the NPU whatever "Runs on" says: the adapter was measured nowhere else.
-            .let { k -> if (SnapRef.wired(family, inpaint, node)) k.copy(snapRef = true, npu = true) else k }
+            .let { k -> SnapRef.characters(family, inpaint, node).let { n -> if (n > 0) k.copy(snapRef = n, npu = true) else k } }
         return if (editOnNpu(family, pictures, ModelCatalog.byId(key.model), DeviceProbe.caps())) withBudget.copy(npu = true) else withBudget
     }
 
@@ -1644,13 +1646,13 @@ class SdSampler(
         // path rejoins at [runDitMasked] and returns before any op endpoint is
         // touched. `docs/MODELS.md` §9.
         if (family.dit && !inpaint) {
-            if (SnapRef.takes(family, inpaint) && inputs["reference"] is Value.Image) checkSnapRef(ctx, node, p)
+            if (SnapRef.wired(family, inpaint, node)) checkSnapRef(ctx, node, p)
             return runDit(
                 ctx, node, p, prompt,
                 inputs["image"] as? Value.Image,
                 inputs["reference"] as? Value.Image,
                 w, h,
-                extraRefs = EXTRA_REFS.mapNotNull { inputs[it] as? Value.Image },
+                extraRefs = (listOf(SnapRef.SECOND) + EXTRA_REFS).mapNotNull { inputs[it] as? Value.Image },
             )
         }
         val aspect = nodeAspect(node)
@@ -2524,7 +2526,7 @@ class SdSampler(
         if (!SnapRef.runsOn(DeviceProbe.caps(), DitRoute.hexAnima(ModelCatalog.byId(p["model"].orEmpty())))) {
             throw IllegalStateException(ctx.text(R.string.snapref_needs_chip, "A character reference on Anima needs an 8 Elite or newer. Remove the reference picture to render without it"))
         }
-        if (!SnapRef.isInstalled(app)) {
+        if (!SnapRef.isInstalled(app, SnapRef.characters(family, inpaint, node))) {
             throw NeedsDownload(NeedsDownload.SNAPREF, "node \"${node.id}\": ${SnapRef.LABEL} is not installed (Models, Tools)")
         }
     }
@@ -2538,7 +2540,7 @@ class SdSampler(
         reference: Value.Image?,
         w0: Int,
         h0: Int,
-        /** ⭐ Images 3 and 4 ([EXTRA_REFS]), in order. */
+        /** ⭐ Images 3 and 4 ([EXTRA_REFS]) or a second character ([SnapRef.SECOND]), in order. */
         extraRefs: List<Value.Image> = emptyList(),
     ): Value {
         // ⚠ [ModelCatalog.ditSnap], not a local copy: the size control offers

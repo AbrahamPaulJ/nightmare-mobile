@@ -45,7 +45,7 @@ private fun optionalPicture(type: String, port: String): Boolean = when (port) {
     "reference" -> type in IMAGE_SAMPLER_TYPES || type == com.abrah.nightmare.npu.H3Node.name
     // ⚠ Images 3 and 4 of an edit too: an empty one there failed "no image chosen" where the
     // same node wired into `reference` was skipped with a warning.
-    in SdSampler.EXTRA_REFS -> type in IMAGE_SAMPLER_TYPES
+    in SdSampler.EXTRA_REFS, SnapRef.SECOND -> type in IMAGE_SAMPLER_TYPES
     "image" -> type in IMAGE_SAMPLER_TYPES && type !in INPAINT_TYPES
     else -> false
 }

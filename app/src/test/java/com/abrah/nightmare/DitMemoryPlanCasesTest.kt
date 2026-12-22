@@ -38,7 +38,7 @@ class DitMemoryPlanCasesTest {
         /** ⭐ The launch renders on the GPU route ([DitMemoryPlan.Request.gpu]). */
         val gpu: Boolean = false,
         /** ⭐ Anima reading a character ([DitMemoryPlan.Request.snapRef]). */
-        val snapRef: Boolean = false,
+        val snapRef: Int = 0,
         val expect: String,
         val why: String = "",
     )
@@ -173,14 +173,17 @@ class DitMemoryPlanCasesTest {
             expect = "budget=4 nokeep", why = "a budget evicts as it goes"),
         Case("1.6.420 Krea is not kept", 79, gb16, 12 * gb, "krea2_turbo", 1024, 1024, expect = "whole nokeep", why = "not measured"),
         // ── SnapRef on Anima (S25, 2026-12-20: up to 4.34 GB at 512x768, 4.39 at 1024², `dit/190`) ──
-        Case("GitHub #182 S25 a character at 512x768", 79, gb12, 6_430_000_000L, "anima_turbo_1_1", 512, 768, pictures = 1, snapRef = true,
+        Case("GitHub #182 S25 a character at 512x768", 79, gb12, 6_430_000_000L, "anima_turbo_1_1", 512, 768, pictures = 1, snapRef = 1,
             expect = "whole nodisk", why = "it left 2.50 GB free"),
-        Case("GitHub #182 S25 a character at 512x768, less free", 79, gb12, 5_800_000_000L, "anima_turbo_1_1", 512, 768, pictures = 1, snapRef = true,
+        Case("GitHub #182 S25 a character at 512x768, less free", 79, gb12, 5_800_000_000L, "anima_turbo_1_1", 512, 768, pictures = 1, snapRef = 1,
             expect = "budget=2 disk", why = "whole, it went under 2 GB free and was stopped"),
-        Case("GitHub #182 S25 a character at 1024", 79, gb12, 6_900_000_000L, "anima_turbo_1_1", 1024, 1024, pictures = 1, snapRef = true,
+        Case("GitHub #182 S25 a character at 1024", 79, gb12, 6_900_000_000L, "anima_turbo_1_1", 1024, 1024, pictures = 1, snapRef = 1,
             expect = "whole nodisk", why = "it left 3.12 GB free"),
-        Case("GitHub #182 S25 a character at 1024, less free", 79, gb12, 6_550_000_000L, "anima_turbo_1_1", 1024, 1024, pictures = 1, snapRef = true,
+        Case("GitHub #182 S25 a character at 1024, less free", 79, gb12, 6_550_000_000L, "anima_turbo_1_1", 1024, 1024, pictures = 1, snapRef = 1,
             expect = "budget=2 disk", why = "whole, a run that started here left 2.16 GB, too close to the floor"),
+        Case("two characters at 512x768", 79, gb12, 7_000_000_000L, "anima_turbo_1_1", 512, 768, pictures = 2, snapRef = 2, expect = "whole nodisk"),
+        Case("two characters, where one still loads whole", 79, gb12, 6_600_000_000L, "anima_turbo_1_1", 512, 768, pictures = 2, snapRef = 2,
+            expect = "budget=2 disk", why = "a second picture's K and V and the two branches come on top"),
         Case("GitHub #182 plain Anima is not gated", 79, gb12, 4 * gb, "anima_turbo_1_1", 1024, 1024, expect = "whole nodisk",
             why = "the gate is the reference's alone: plain Anima's launch did not change"),
         // ── GitHub #206: an import of a family with measured costs counts its own size (a 16 GB 8 Elite, 1.6.440) ──

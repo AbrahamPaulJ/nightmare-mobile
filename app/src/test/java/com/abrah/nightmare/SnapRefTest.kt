@@ -52,24 +52,28 @@ class SnapRefTest {
     }
 
     private val down = "anima_ref_kv.ref.blocks.0.mlp.layer1.down"
+    private val duo = "anima_ref_kv.branch.duo_ref.blocks.0.mlp.layer1.down"
     private val mode = Triple("anima_ref_kv.mode_embed", "F32" to listOf(1, 2), floats(1f, 2f))
 
     @Test
-    fun `an fp8 matrix times its row factors is BF16, and the branches go`() {
+    fun `an fp8 matrix times its row factors is BF16, the style branch goes and the two-character ones stay`() {
         val (h, data) = converted(
             safetensors(
                 Triple("anima_ref_kv.branch.style.x.down", "F8_E4M3" to listOf(1, 2), byteArrayOf(1, 2)),
+                Triple(duo, "F8_E4M3" to listOf(1, 1), byteArrayOf(0x38)),
+                Triple(duo + "_scale", "F32" to listOf(1, 1), floats(1f)),
                 // 0x38 is 1.0 in E4M3, 0xB8 is -1.0, 0x40 is 2.0, 0x00 is 0.
                 Triple(down, "F8_E4M3" to listOf(2, 2), byteArrayOf(0x38, 0xB8.toByte(), 0x40, 0)),
                 Triple(down + "_scale", "F32" to listOf(2, 1), floats(0.5f, 3f)),
                 mode,
             ),
         )
-        assertEquals(setOf("__metadata__", down, mode.first), h.keys().asSequence().toSet())
+        assertEquals(setOf("__metadata__", duo, down, mode.first), h.keys().asSequence().toSet())
         assertEquals("BF16", h.getJSONObject(down).getString("dtype"))
-        // Names sorted: mode_embed (8 bytes), then the matrix: 0.5, -0.5, 6.0, 0.
-        assertArrayEquals(mode.third, data.copyOf(8))
-        assertArrayEquals(byteArrayOf(0x00, 0x3F, 0x00, 0xBF.toByte(), 0xC0.toByte(), 0x40, 0, 0), data.copyOfRange(8, 16))
+        // Names sorted: the two-character branch (1.0), mode_embed (8 bytes), then the matrix: 0.5, -0.5, 6.0, 0.
+        assertArrayEquals(byteArrayOf(0x80.toByte(), 0x3F), data.copyOf(2))
+        assertArrayEquals(mode.third, data.copyOfRange(2, 10))
+        assertArrayEquals(byteArrayOf(0x00, 0x3F, 0x00, 0xBF.toByte(), 0xC0.toByte(), 0x40, 0, 0), data.copyOfRange(10, 18))
     }
 
     @Test
@@ -106,16 +110,21 @@ class SnapRefTest {
                 val buf = ByteArray(1 shl 20)
                 while (true) { val n = s.read(buf); if (n < 0) break; sha.update(buf, 0, n) }
             }
-            assertEquals("1f660f28de7497c0827262e0563ccbf63e141f63a37e7a119bc2b6d2728c64cb", sha.digest().joinToString("") { "%02x".format(it) })
+            assertEquals("1deb7efd470530a05586d35378ec2180efad384e8783412e3d9a407680b6e4e1", sha.digest().joinToString("") { "%02x".format(it) })
         } finally {
             dst.delete()
         }
     }
 
     @Test
-    fun `only Anima on the DiT engine takes a character, with one port`() {
+    fun `only Anima on the DiT engine takes a character, and a second beside it`() {
         fun ports(t: SdSampler) = t.inputs.map { it.name }.filter { it.startsWith("reference") }
-        assertEquals(listOf("reference"), ports(SdSampler.ANIMA_DIT))
+        assertEquals(listOf("reference", "reference_2"), ports(SdSampler.ANIMA_DIT))
+        // The second port shows once a first picture is wired: a plain Anima node looks as it always did.
+        val plain = Node("a", SdSampler.ANIMA_DIT.name)
+        fun shown(n: Node) = SdSampler.ANIMA_DIT.inputsFor(n).map { it.name }.filter { it.startsWith("reference") }
+        assertEquals(listOf("reference"), shown(plain))
+        assertEquals(listOf("reference", "reference_2"), shown(plain.copy(inputs = sources("reference" to "pic"))))
         assertTrue(ports(SdSampler.ANIMA).isEmpty())
         assertTrue(ports(SdSampler.ZIMAGE).isEmpty())
         assertFalse("never in the Play build", SnapRef.takes(Family.ANIMA_DIT, inpaint = false, inBuild = false))
@@ -136,8 +145,50 @@ class SnapRefTest {
         val t = SdSampler.ANIMA_DIT
         val plain = Node("a", t.name, params = mapOf("model" to "anima_turbo_1_1", "width" to "832", "height" to "1216"))
         val with = plain.copy(inputs = sources("reference" to "pic"))
-        assertFalse(t.contextKey(plain)!!.snapRef)
-        assertEquals(t.contextKey(plain)!!.copy(snapRef = true, npu = true), t.contextKey(with)!!)
+        assertEquals(0, t.contextKey(plain)!!.snapRef)
+        assertEquals(t.contextKey(plain)!!.copy(snapRef = 1, npu = true), t.contextKey(with)!!)
+        // A second character is another launch: the engine takes its mode there.
+        val two = plain.copy(inputs = sources("reference" to "pic", "reference_2" to "pic_2"))
+        assertEquals(t.contextKey(plain)!!.copy(snapRef = 2, npu = true), t.contextKey(two)!!)
+    }
+
+    @Test
+    fun `the engine is told of two characters, and of one exactly as before`() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        assertEquals(setOf("NM_SNAPREF", "NM_DIT_NATIVE_EDIT"), SnapRef.env(app, 1).keys)
+        assertEquals("char_duo", SnapRef.env(app, 2)["NM_SNAPREF_MODE"])
+    }
+
+    @Test
+    fun `the released one-character file keeps one character, and two ask for the download`() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val dir = SnapRef.dir(app).apply { mkdirs() }
+        try {
+            assertFalse(SnapRef.isInstalled(app))
+            val old = File(dir, "snapref_v3_char.safetensors")
+            java.io.RandomAccessFile(old, "rw").use { it.setLength(381_840_280L) }
+            File(dir, ".rev").writeText("1")
+            assertTrue(SnapRef.isInstalled(app))
+            assertFalse(SnapRef.isInstalled(app, 2))
+            assertEquals(old.absolutePath, SnapRef.env(app, 1)["NM_SNAPREF"])
+            java.io.RandomAccessFile(File(dir, SnapRef.FILE), "rw").use { it.setLength(SnapRef.FILE_BYTES) }
+            File(dir, ".rev").writeText("2")
+            assertTrue(SnapRef.isInstalled(app, 2))
+            assertEquals(File(dir, SnapRef.FILE).absolutePath, SnapRef.env(app, 1)["NM_SNAPREF"])
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `Two adds a second picture on the node, One takes it out again`() {
+        val s = com.abrah.nightmare.canvas.CanvasState(com.abrah.nightmare.canvas.snapRefWorkflow())
+        val two = s.addReference("character", "", NODE_TYPES)
+        val node = two.workflow.graph.byId.getValue("character")
+        assertEquals("image_2", node.inputs["reference_2"]?.node)
+        assertEquals("core.image", two.workflow.graph.byId["image_2"]?.type)
+        assertEquals(2, SnapRef.characters(Family.ANIMA_DIT, false, node))
+        assertEquals(s.workflow.graph, two.removeReference("character", "reference_2", NODE_TYPES).workflow.graph)
     }
 
     @Test

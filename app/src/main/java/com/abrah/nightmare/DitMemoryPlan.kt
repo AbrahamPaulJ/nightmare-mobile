@@ -52,8 +52,8 @@ object DitMemoryPlan {
         val gpuWhole: Boolean = false,
         /** ⭐ This launch renders on the GPU route ([DitGpu.runs], not a render that asked for the NPU). */
         val gpu: Boolean = false,
-        /** ⭐ Anima reading a character ([SnapRef], [ContextKey.snapRef]): its K and V and adapters beside the model. */
-        val snapRef: Boolean = false,
+        /** ⭐ How many characters Anima reads ([SnapRef], [ContextKey.snapRef]): their K and V and adapters beside the model. */
+        val snapRef: Int = 0,
     )
 
     /**
@@ -363,7 +363,7 @@ object DitMemoryPlan {
             // ⭐ MiniMax H3 Image: an 11.6 GB DiT, held by no phone, streams on every one ([H3_IMAGE_BUDGET]).
             Family.H3IMAGE -> Footprint(null, listOf(H3_IMAGE_BUDGET to 0L))
             // ⭐ Anima with a character reference ([snapRefFootprint]); plain Anima keeps the rule it always had, the import one below.
-            Family.ANIMA_DIT -> if (req.snapRef) snapRefFootprint(req) else importFootprint(spec, req.ditBytes)
+            Family.ANIMA_DIT -> if (req.snapRef > 0) snapRefFootprint(req) else importFootprint(spec, req.ditBytes)
             Family.FIBO2 -> Footprint(FIBO_WHOLE + importExtra(req), listOf("4" to 0L))
             Family.FLUX1 -> Footprint(FLUX1_WHOLE + importExtra(req), listOf("4" to 0L))
             // ⚠ Krea 2 keeps its two measured whole costs and the 12 GB tester's 1.5 GB floor ([KREA_WHOLE]).
@@ -420,14 +420,16 @@ object DitMemoryPlan {
      * 2026-12-20, engine `snapref190`, two runs each from a stopped backend): 3.93 and 4.34 GB at 512x768, 4.39 and 3.78 at 1024x1024, against
      * 2.6 to 3.8 for plain Anima. A run that started lower went under 2 GB free, so below the cost plus [FLOOR] it streams at [SNAPREF_BUDGET].
      * Streamed, the same pictures byte for byte: 21.5 s against 18.8 and 47 against 44, at most 2.6 GB taken, 2.6 GB free at the lowest from 5.2.
+     * ⚠ Two characters: one more picture's K and V (352 MB) and the two branches (220 MB) on top, [SNAPREF_SECOND].
      */
     private fun snapRefFootprint(req: Request): Footprint {
         val mp = req.width.toLong() * req.height / 1_000_000.0
-        return Footprint((SNAPREF_BASE + SNAPREF_PER_MP * mp).toLong(), listOf(SNAPREF_BUDGET to 0L))
+        return Footprint((SNAPREF_BASE + SNAPREF_PER_MP * mp + (if (req.snapRef > 1) SNAPREF_SECOND else 0.0)).toLong(), listOf(SNAPREF_BUDGET to 0L))
     }
 
     private const val SNAPREF_BASE = 4_100_000_000.0
     private const val SNAPREF_PER_MP = 500_000_000.0
+    private const val SNAPREF_SECOND = 600_000_000.0
     private const val SNAPREF_BUDGET = "2"
 
     /**
