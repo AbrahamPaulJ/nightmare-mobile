@@ -784,7 +784,16 @@ object BackendProcess {
     internal const val H3_IMAGE_BUDGET = DitMemoryPlan.H3_IMAGE_BUDGET
 
     /** ⭐ FLUX.1's text encoders on the CPU, as measured (`docs/IMPORTS.md`). */
-    private const val FLUX1_BACKEND = "diffusion=HTP0,te=CPU,vae=HTP0"
+    internal const val FLUX1_BACKEND = "diffusion=HTP0,te=CPU,vae=HTP0"
+
+    /**
+     * ⚠⚠ Audit A01-4: FLUX.1's line on top of what the chip's rules already [chosen]. It was put with no condition, so
+     * the whole DiT on the CPU (a real 8 Gen 1 or 888 never returns from a DiT graph on the NPU) and the decode on the
+     * CPU (a chip with no fp16 matrix unit: the 8s Gen 3 and 8s Gen 4) were overwritten with the NPU, while the run log
+     * still said "CPU". Only the text encoders are FLUX.1's to move: `diffusion` and `vae` stay as chosen.
+     */
+    internal fun flux1Backend(chosen: String?): String =
+        chosen?.split(',')?.joinToString(",") { if (it.trim().startsWith("te=")) "te=CPU" else it } ?: FLUX1_BACKEND
 
     /**
      * ⭐ FLUX.1 Fill's distilled guidance (`NM_DIT_GUIDANCE`, engine `dit/114`): BFL's 30, where the backend sends 3.5 for
@@ -1329,7 +1338,7 @@ object BackendProcess {
                         if (spec?.family == Family.FLUX1) {
                             spec.partFile(model, ModelCatalog.FLUX1_CLIP_L)
                                 ?.let { put("NM_DIT_CLIP_L", it.absolutePath) }
-                            put("NM_DIT_BACKEND", FLUX1_BACKEND)
+                            put("NM_DIT_BACKEND", flux1Backend(get("NM_DIT_BACKEND")))
                         }
                         ditGuidance(spec)?.let { put("NM_DIT_GUIDANCE", it) }
                         // ⭐ MiniMax H3 Image ([Family.H3IMAGE]): FastH3's text route, Qwen3-VL-4B through ClipProj (`dit/076`).
