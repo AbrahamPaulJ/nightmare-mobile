@@ -150,6 +150,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         SdSampler.forgetBases()
     }
 
+    /** ⭐ The [RenderSettings.version] this node cache was filled under. */
+    private var cachedUnder = RenderSettings.version
+
     /**
      * Dispatch for an op named by intent, so the whole harness is drivable over
      * adb.
@@ -2999,6 +3002,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         onValue: (String, Value) -> Unit = { _, _ -> },
         onPreview: (String, ByteArray) -> Unit = { _, _ -> },
     ): GraphRun {
+        // ⭐ Audit A03-2: a setting outside the cache key changed since this cache was filled ([RenderSettings]).
+        RenderSettings.version.let { v -> if (v != cachedUnder) { cachedUnder = v; dropNodeCache() } }
         // ⭐ What this run uses, for both logs: Run, a sweep's each run and the headless op all pass here.
         RunFacts.begin(workflow.graph)
         // ⭐⭐ An empty ControlNet / IP-Adapter / image-to-image picture is a
