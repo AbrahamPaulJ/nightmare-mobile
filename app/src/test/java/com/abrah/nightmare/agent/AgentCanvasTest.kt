@@ -129,6 +129,24 @@ class AgentCanvasTest {
         assertTrue("the old mask is gone", vm.canvas.workflow.graph.byId[sampler]!!.params["ops"].isNullOrEmpty())
     }
 
+    /** ⭐ Audit A07-7: a Run that only opened the download popup says so, and is not answered with the picture before it. */
+    @Test
+    fun aRunThatOnlyAskedForADownloadIsAnError() {
+        opened("txt2img")
+        // ⚠ Off the main thread, as the agent is: [VmCanvasHost.run] waits for a job that needs it.
+        val host = VmCanvasHost(vm)
+        var said: String? = null
+        val t = Thread { said = host.run() }.apply { start() }
+        val until = System.currentTimeMillis() + 60_000
+        while (t.isAlive && System.currentTimeMillis() < until) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertFalse("the run ended", t.isAlive)
+        assertTrue("the popup is up", vm.missingModel != null)
+        assertTrue(said.orEmpty(), "not installed" in said.orEmpty())
+    }
+
     @Test
     fun theOneRuleHoldsForCanvasEditsToo() {
         opened("txt2img")
