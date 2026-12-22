@@ -87,6 +87,7 @@
     <string name="stop_run_confirm">중지</string>
     <string name="stop_run_keep">계속 실행</string>
     <string name="importing_model">%1$s 가져오는 중…</string>
+    <string name="import_packed_unnamed">이 파일은 가중치를 1바이트에 두 개씩 담고 있어 엔진이 읽을 수 없습니다. GGUF 또는 fp8 버전을 가져오세요.</string>
     <string name="importing_working">압축 파일을 읽는 중</string>
     <string name="resolution">해상도</string>
     <string name="shape">모양</string>

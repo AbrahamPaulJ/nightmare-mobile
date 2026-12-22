@@ -100,6 +100,7 @@
     <string name="stop_run_confirm">Stop</string>
     <string name="stop_run_keep">Keep running</string>
     <string name="importing_model">Importing %1$s…</string>
+    <string name="import_packed_unnamed">This file packs its weights two to a byte, which the engine cannot read. Import a GGUF or fp8 version instead.</string>
     <string name="importing_working">reading the archive</string>
     <!-- The output shape controls on the model in use. -->
     <string name="resolution">Resolution</string>

@@ -30,7 +30,7 @@ object CheckpointInstall {
         val resolved = LoraSources.resolve(file, key)
         if (!file.name.endsWith(".gguf", ignoreCase = true)) {
             onProgress(ModelInstaller.Progress("checking the file", 0, 0))
-            refusal(resolved, expect)?.let { throw it }
+            refusal(context, resolved, expect)?.let { throw it }
         }
         val scratch = ModelCatalog.downloads(context).apply { mkdirs() }
         // ⚠ Named by the version, so a second try resumes the same part file.
@@ -51,14 +51,15 @@ object CheckpointInstall {
 
     /**
      * ⭐⭐ Why the import would refuse this `.safetensors`, read off its header over the network BEFORE its gigabytes: the import's own checks
-     * ([CustomModels.checkDit], [CustomModels.packedTensorProblem]), so the same words. ⚠ Null when it could not be read (a server
+     * ([CustomModels.checkDit], [CustomModels.packedTensorProblem], [CustomModels.packedUnnamed]), so the same words. ⚠ Null when it could not be read (a server
      * without byte ranges, a dropped line): the download goes on, and the import checks the file as it always did.
      */
-    internal fun refusal(at: LoraSources.Resolved, expect: Family?): IOException? {
+    internal fun refusal(context: Context, at: LoraSources.Resolved, expect: Family?): IOException? {
         val remote = RemoteFile(at)
         val head = runCatching { CustomModels.ditHeader(remote::open) }.getOrNull() ?: return null
         val kind = CustomModels.kindOfHeader(head.json) as? CustomModels.ImportKind.Checkpoint ?: return null
         runCatching { CustomModels.checkDit(head, kind.family ?: expect) }.exceptionOrNull()?.let { return it as? IOException }
+        if (CustomModels.packedUnnamed(head)) return IOException(context.getString(R.string.import_packed_unnamed))
         return runCatching { CustomModels.packedTensorProblem(head, remote::open) }.getOrNull()?.let { IOException(it) }
     }
 

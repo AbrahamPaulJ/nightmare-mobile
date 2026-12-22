@@ -94,6 +94,7 @@
 <string name="stop_run_confirm">停止</string>
 <string name="stop_run_keep">実行を続ける</string>
 <string name="importing_model">%1$s をインポート中…</string>
+<string name="import_packed_unnamed">このファイルは重みを 1 バイトに 2 つずつ詰めており、エンジンでは読めません。GGUF 版か fp8 版をインポートしてください。</string>
 <string name="importing_working">アーカイブを読み取り中</string>
 <!-- The output shape controls on the model in use. -->
 <string name="resolution">解像度</string>

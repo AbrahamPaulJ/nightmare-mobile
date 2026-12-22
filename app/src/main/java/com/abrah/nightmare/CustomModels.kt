@@ -869,6 +869,7 @@ object CustomModels {
         // ⚠⚠ …and what only the file's small settings tensors say, before the engine, the parts (Qwen's are 6.6 GB) and the copy: a 4-bit
         // file whose format its header does not name was refused after all of them.
         packedTensorProblem(head, open)?.let { throw IOException(it) }
+        if (packedUnnamed(head)) throw IOException(context.getString(R.string.import_packed_unnamed))
         val int8Modules = if (Int8Gguf.converts(head)) Int8Gguf.scan(open, isCancelled = isCancelled) else null
         val mark = markOf(variant.family)
 
@@ -1822,6 +1823,21 @@ object CustomModels {
             }
         }
         return null
+    }
+
+    /**
+     * ⭐ A 4-bit safetensors that names no format anywhere (the quantfunc files on CivitAI, read off their headers 2026-12-23): its weights
+     * two to a byte in a 2-D `U8` `.weight` with no `comfy_quant` beside it, or under `.qweight` with no `.weight` at all.
+     * ⚠⚠ These two patterns and no more, each one nothing here reads: the engine skips every `U8` tensor (`safetensors_io.cpp` at its
+     * pinned 35a3d48) and knows no `.qweight`, and no converter takes either. Never a guess from sizes or types alone.
+     */
+    internal fun packedUnnamed(head: DitHead): Boolean {
+        if (head.gguf || ("\"U8\"" !in head.json && ".qweight\"" !in head.json)) return false
+        val h = runCatching { org.json.JSONObject(head.json) }.getOrNull() ?: return false
+        return h.keys().asSequence().any { k ->
+            k.endsWith(".qweight") || k.endsWith(".weight") && !h.has(k.removeSuffix("weight") + "comfy_quant") &&
+                h.optJSONObject(k)?.let { it.optString("dtype") == "U8" && it.optJSONArray("shape")?.length() == 2 } == true
+        }
     }
 
     /**

@@ -126,5 +126,35 @@ class CheckpointRefusalTest {
         assertFalse(DitEngine.isInstalled(ctx))
     }
 
+    /** A real CivitAI file's header, names, types and shapes only (`resources/headers`), and no weights behind it. */
+    private fun header(name: String): ByteArray {
+        val h = java.util.zip.GZIPInputStream(javaClass.getResourceAsStream("/headers/$name.json.gz")!!).readBytes()
+        return ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(h.size.toLong()).array() + h
+    }
+
+    /** ⭐ Two real 4-bit files that name no format (MOSS 3528536, Qwen 2.1 3374771): refused off the header, by link and when picked. */
+    @Test fun aPackedFileThatNamesNoFormatIsRefused() {
+        val says = ctx.getString(R.string.import_packed_unnamed)
+        for (name in listOf("moss_quantfunc_u8", "qwen21_quantfunc_qweight")) {
+            val b = header(name)
+            body = b
+            val at = LoraSources.Resolved("http://127.0.0.1:${server.localPort}/x.safetensors", b.size.toLong())
+            assertEquals(name, says, CheckpointInstall.refusal(ctx, at, null)?.message)
+            assertEquals(name, says, runCatching { CustomModels.importDit(ctx, "mine", null, { ByteArrayInputStream(b) }) }.exceptionOrNull()?.message)
+        }
+    }
+
+    /** ⚠ …and what is read must pass: the real Krea 2 W4A4 (3116427, converted at import), and `U8` that is not a packed weight. */
+    @Test fun whatTheImportReadsIsNotTakenForAPackedFile() {
+        val krea = CustomModels.ditHeader { ByteArrayInputStream(header("krea2_convrot_w4a4")) }
+        assertFalse(CustomModels.packedUnnamed(krea))
+        CustomModels.checkDit(krea, Family.KREA2)
+        fun head(json: String) = CustomModels.DitHead(json, false, emptySet())
+        fun t(dtype: String, shape: String) = """{"dtype":"$dtype","shape":$shape,"data_offsets":[0,0]}"""
+        assertFalse("settings beside it: judged by its format", CustomModels.packedUnnamed(head("""{"a.weight":${t("U8", "[4,4]")},"a.comfy_quant":${t("U8", "[9]")}}""")))
+        assertFalse("mxfp8's scales", CustomModels.packedUnnamed(head("""{"a.weight":${t("F8_E4M3", "[4,4]")},"a.weight_scale":${t("U8", "[4,1]")}}""")))
+        assertFalse("not a matrix", CustomModels.packedUnnamed(head("""{"a.weight":${t("U8", "[4]")}}""")))
+    }
+
     private companion object { const val WEIGHT = 2 shl 20 }
 }
