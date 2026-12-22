@@ -7,7 +7,7 @@ export T=$(ls -d "$HEXAGON_SDK"/tools/HEXAGON_Tools/*/Tools/bin | sort -V | tail
 CASES=${*:-norm norm3 self cross ffn block self5b cross5b ffn5b norm!rms norm3!rms self!heads self!mask cross!heads ffn!bias block!mask}
 M=$HX/flux3/hexagon/mega
 # As the skel is built (build_in_image.sh): everything at v69, on v73+ only the HMX drain at v73.
-for f in blk.c gemm2.c kern.c hmxacc.S hmxv73.c "$D/sim_main.c"; do
+for f in blk.c gemm2.c kern.c hmx8.S hmxacc.S hmxv73.c "$D/sim_main.c"; do
   case $f in /*) ;; *) f=$M/$f;; esac
   a=v69; [ "$ARCH" = v69 ] || case $f in */hmxacc.S|*/hmxv73.c) a=v73;; esac
   "$T/hexagon-clang" -G0 -m$a -mhvx -mhvx-length=128B -mhmx -O2 -w -DSIM_NOFD -DWANSIM_MB=192 -I"$D/stub" -I"$M" -c "$f" -o "$O/$(basename "$f").o"
