@@ -15,7 +15,7 @@ There are five kinds of node. Every flow, ready-made or yours, is built from the
 | [Video with sound](#video-with-sound) (MiniMax H3) | Generate | prompt, image, reference | video, last frame |
 | [Output](#output) | Common | media | - |
 
-Every node's sheet ends with **Reset node** (all settings back to default, and any batch sweep on
+Every node's sheet ends with **Reset node** (all settings back to default, and any batch on
 it released) and **Delete node**.
 Double-tap a node's name in its sheet to rename it.
 
