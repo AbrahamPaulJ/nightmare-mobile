@@ -10797,11 +10797,29 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (!liveRunActive) return@launch
             val targets = outputsFedBy(canvas.workflow.graph, nodeId)
             if (targets.isEmpty()) return@launch
-            val id = ops.images.put(bmp, id = "${com.abrah.nightmare.canvas.LIVE_FRAME_PREFIX}${nodeId}_${System.nanoTime()}")
+            val id = putLiveFrame(nodeId, bmp)
             val entry = id to (bmp.width.toFloat() / bmp.height.coerceAtLeast(1))
             for (o in targets) if (o !in prior) prior[o] = canvas.previews[o]
             canvas = canvas.copy(previews = canvas.previews + targets.associateWith { entry })
         }
+    }
+
+    /**
+     * ⭐ Audit V3-2: ONE live frame per sampler in the picture store. Each step put a new id into a store of twelve, so a
+     * 20-step render pushed out the flow's own pictures (the photo a mask is selected in, a crop's source) until the
+     * next Run decoded them again. The frame before is removed as the next one lands, and the last when the run ends.
+     */
+    private val liveFrames = HashMap<String, String>()
+
+    internal fun putLiveFrame(nodeId: String, bmp: Bitmap): String {
+        liveFrames.remove(nodeId)?.let { ops.images.remove(it) }
+        return ops.images.put(bmp, id = "${com.abrah.nightmare.canvas.LIVE_FRAME_PREFIX}${nodeId}_${System.nanoTime()}")
+            .also { liveFrames[nodeId] = it }
+    }
+
+    private fun dropLiveFrames() {
+        liveFrames.values.forEach { ops.images.remove(it) }
+        liveFrames.clear()
     }
 
     /** ⭐ The Output nodes downstream of [from], through any nodes between (an upscale, a crop). */
@@ -11303,6 +11321,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (!landed) {
                 liveRunActive = false
                 canvas = canvas.copy(previews = com.abrah.nightmare.canvas.restoreLiveFrames(canvas.previews, livePrior))
+                dropLiveFrames()
             }
         }
         // ⚠ `startedAtMs = 0` stops the panel's ticking clock; `totalMs` is what
@@ -11331,6 +11350,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (unfinished.isNotEmpty()) canvas = canvas.copy(
             previews = canvas.previews - unfinished.keys + unfinished.mapNotNull { (k, v) -> v?.let { k to it } },
         )
+        dropLiveFrames()
         // ⭐⭐ …and what EVERY node rendered, shown or not ([CanvasState.rendered]).
         canvas = canvas.copy(rendered = canvas.rendered + renderedBy(r))
         // ⚠⚠ **Re-frame downstream, now that `rendered` just moved.** A
