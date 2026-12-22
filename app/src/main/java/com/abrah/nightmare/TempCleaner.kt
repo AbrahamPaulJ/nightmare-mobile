@@ -112,7 +112,12 @@ object TempCleaner {
         return out
     }
 
-    private val LIVE_CACHE = setOf("video", "api")
+    /**
+     * ⚠ Audit A11-3: every cache folder a run in flight reads or writes, not only the clips. A press during a Music run
+     * deleted the song being made (`music`, `flash-tmp`), during Motion transfer the copied driving clip (`videos_in`),
+     * on an 8 Gen 1 the runner's work folders. They are still cleaned when nothing runs.
+     */
+    private val LIVE_CACHE = setOf("video", "api", "music", "flash-tmp", "videos_in", "hexanima", "hexanima-moss", "rmbg_matte")
 
     private fun sizeOf(f: File): Long =
         if (f.isDirectory) f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
