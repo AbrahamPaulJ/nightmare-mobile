@@ -188,3 +188,4 @@ backend-patches/dit/190-anima-snapref.sdcpp.patch
 backend-patches/dit/200-hexagon-work-queue-once.ggml.patch
 backend-patches/dit/201-hexagon-dma-wide-prefetch-bounds.ggml.patch
 backend-patches/dit/191-moss-extern-preview.sdcpp.patch
+backend-patches/dit/211-hexagon-w8a8-q4_1.ggml.patch
