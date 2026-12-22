@@ -217,13 +217,13 @@ object BatchParams {
             spec.isBlank() -> null
             values.isEmpty() && isRange(param) ->
                 "not a list or a range. Try 1, 2, 3 or 1..20 by 2"
-            values.size == 1 -> "one value is not a sweep. Pick at least $MIN_PER_AXIS"
+            values.size == 1 -> "one value is not a batch. Pick at least $MIN_PER_AXIS"
             values.isEmpty() -> "pick at least $MIN_PER_AXIS"
             values.size > MAX_PER_AXIS ->
                 "${values.size} values. At most $MAX_PER_AXIS per knob" +
                     (if (isRange(param)) ", so widen the step" else "")
             alreadyArmed >= MAX_AXES ->
-                "$MAX_AXES knobs can be swept at once. Release one first"
+                "$MAX_AXES knobs can be batched at once. Release one first"
             else -> null
         }
     }

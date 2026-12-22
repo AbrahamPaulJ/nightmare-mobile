@@ -324,12 +324,12 @@ private fun OutputUpscalerButtons(
 }
 
 /**
- * ⭐⭐ One post-processing step on the Output node, as the user's mock (2026-10-23): an icon tile, the name and what it
- * is set to, then **After every Run** (the switch, [com.abrah.nightmare.ui.SwitchRow]) beside a button.
+ * ⭐⭐ One post-processing step on the Output node: More options' own row ([com.abrah.nightmare.ui.OptionRow], the user
+ * 2026-12-22: no icon, the description behind the (i)), with what it is set to under the name.
  *
- * ⭐ The button: with [settings], a POPUP holding them and the apply ([com.abrah.nightmare.HarnessViewModel.applyPostNow]:
- * no render, no seed locked); without (Colour correction), it applies at once. ⚠ The settings are never drawn on the
- * page: under the cards they took every line of the sheet (the user, 2026-10-23).
+ * ⭐ With [settings], that line opens a POPUP holding them and the apply
+ * ([com.abrah.nightmare.HarnessViewModel.applyPostNow]: no render, no seed locked). ⚠ The settings are never drawn on
+ * the page: under the cards they took every line of the sheet (the user, 2026-10-23).
  */
 @Composable
 internal fun OutputPostCard(
@@ -337,28 +337,26 @@ internal fun OutputPostCard(
     checked: Boolean,
     enabled: Boolean,
     locked: String?,
-    divider: Boolean,
     onChange: (Boolean) -> Unit,
     onNow: (() -> Unit)?,
     busy: Boolean,
     summary: String? = null,
     settings: (@Composable () -> Unit)? = null,
 ) {
-    val (icon, title, desc, button) = when (name) {
-        com.abrah.nightmare.MediaOutputNode.UPSCALE -> listOf(com.abrah.nightmare.ui.UpscaleIcon, R.string.post_upscale_title, R.string.post_upscale_desc, R.string.post_upscale_now)
-        com.abrah.nightmare.MediaOutputNode.AUTO_COLOR -> listOf(com.abrah.nightmare.ui.SparkleIcon, R.string.post_colour_title, R.string.post_colour_desc, R.string.post_colour_now)
-        else -> listOf(com.abrah.nightmare.ui.TuneIcon, R.string.post_adjust_title, R.string.post_adjust_desc, R.string.post_adjust_now)
+    val (title, desc, button) = when (name) {
+        com.abrah.nightmare.MediaOutputNode.UPSCALE -> listOf(R.string.post_upscale_title, R.string.post_upscale_desc, R.string.post_upscale_now)
+        com.abrah.nightmare.MediaOutputNode.AUTO_COLOR -> listOf(R.string.post_colour_title, R.string.post_colour_desc, R.string.post_colour_now)
+        else -> listOf(R.string.post_adjust_title, R.string.post_adjust_desc, R.string.post_adjust_now)
     }
     var open by remember(name) { mutableStateOf(false) }
     if (open && settings != null) androidx.compose.material3.AlertDialog(
         onDismissRequest = { open = false },
-        title = { Text(stringResource(title as Int)) },
+        title = { Text(stringResource(title)) },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(com.abrah.nightmare.ui.Space.m),
             ) {
-                Text(stringResource(desc as Int), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 settings()
             }
         },
@@ -368,45 +366,16 @@ internal fun OutputPostCard(
         },
         confirmButton = {
             if (onNow != null) com.abrah.nightmare.ui.StudioButton(onClick = { open = false; onNow() }, enabled = enabled && !busy) {
-                Text(stringResource(button as Int))
+                Text(stringResource(button))
             } else com.abrah.nightmare.ui.StudioButton(onClick = { open = false }) { Text(stringResource(R.string.crop_done)) }
         },
     )
-    if (divider) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(com.abrah.nightmare.ui.Radius.control))
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon as androidx.compose.ui.graphics.vector.ImageVector, contentDescription = null, tint = MaterialTheme.studio.accentText)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(stringResource(title as Int), style = MaterialTheme.typography.titleMedium)
-                // ⭐ What it is set to, in the accent; what it does when there is nothing to report.
-                if (locked == null && summary != null) Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.studio.accentText)
-                else Text(locked ?: stringResource(desc as Int), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        // ⚠ SpaceBetween, the button at the end: the switch row is WEIGHTED (fill = false), so it is measured after the
-        // button and gives way first. Unweighted it took its full width and broke the button's word at 320dp ("Ups cale").
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            // ⚠ Hugging its label, so the three cards' switches line up whatever their buttons' widths.
-            com.abrah.nightmare.ui.SwitchRow(
-                stringResource(R.string.post_every_run), null, checked, onChange,
-                modifier = Modifier.weight(1f, fill = false).padding(end = 12.dp), enabled = enabled, hug = true,
-            )
-            // ⚠ Opening the settings is allowed mid-run; only the apply inside waits for it.
-            // ⚠ ONE minimum width for the three buttons, so the switches beside them sit at one x on a narrow phone too.
-            val buttonWidth = Modifier.widthIn(min = 128.dp)
-            if (settings != null) com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { open = true }, modifier = buttonWidth, enabled = enabled) {
-                Text(stringResource(button as Int))
-            } else if (onNow != null) com.abrah.nightmare.ui.StudioOutlinedButton(onClick = onNow, modifier = buttonWidth, enabled = enabled && !busy) {
-                Text(stringResource(button as Int))
-            }
-        }
-    }
+    com.abrah.nightmare.ui.OptionRow(
+        stringResource(title), stringResource(desc), checked, onChange, enabled = enabled,
+        // ⚠ A row with settings always has a line to open them by: what they are set to, or the button's own word.
+        value = locked ?: summary ?: if (settings != null) stringResource(button) else null,
+        onOpen = if (settings == null) null else {{ open = true }},
+    )
 }
 
 /**
@@ -1033,6 +1002,8 @@ internal fun SliderRow(
     label: String? = null,
     /** Printed after the value: " °C". */
     unit: String = "",
+    /** ⭐ In a fold: the hint sits behind an (i) after the label ([com.abrah.nightmare.ui.InfoBubble]), not under the track. */
+    compact: Boolean = false,
 ) {
     val min = widget.min!!.toFloat()
     val max = widget.max!!.toFloat()
@@ -1072,11 +1043,11 @@ internal fun SliderRow(
         return min + (max - min) * n * n
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
+        com.abrah.nightmare.ui.NameWithInfo(
             (label ?: widget.name.localizedKnobLabel()) + "   " +
                 (if (isInt) shown.roundToInt().toString()
                 else fixed(shown, decimalsAt(shown))) + unit,
-            style = MaterialTheme.typography.bodyMedium,
+            widget.localizedHint().takeIf { compact }, small = true,
         )
         Slider(
             value = toTrack(shown),
@@ -1102,7 +1073,7 @@ internal fun SliderRow(
             onValueChangeFinished = onCommit ?: {},
             modifier = Modifier.fillMaxWidth(),
         )
-        widget.localizedHint()?.let {
+        if (!compact) widget.localizedHint()?.let {
             Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

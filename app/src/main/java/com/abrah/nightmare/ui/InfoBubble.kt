@@ -1,0 +1,176 @@
+package com.abrah.nightmare.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.abrah.nightmare.R
+
+/**
+ * ⭐⭐ The small (i) beside a setting's name, and the bubble it opens (the user, 2026-12-22: "move the descriptions to an
+ * info btn"; a bubble that stays until a tap anywhere else, his choice over a toast).
+ *
+ * ⚠ The popup is FOCUSABLE: the tap that closes it presses nothing under it, so there is never a second bubble open, and
+ * TalkBack moves into it and reads it under [name].
+ */
+@Composable
+fun InfoBubble(name: String, text: String, modifier: Modifier = Modifier) {
+    var open by remember(name) { mutableStateOf(false) }
+    // ⚠ Laid out 24dp tall so a row keeps its text's height; the button itself stays a 48dp target.
+    Box(modifier.size(width = 40.dp, height = 24.dp), contentAlignment = Alignment.Center) {
+        IconButton(onClick = { open = true }, modifier = Modifier.requiredSize(48.dp)) {
+            Icon(
+                Icons.Outlined.Info, contentDescription = stringResource(R.string.cd_info_about, name),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp),
+            )
+        }
+        if (open) {
+            val margin = with(LocalDensity.current) { Space.m.roundToPx() }
+            Popup(
+                popupPositionProvider = remember(margin) { BesideAnchor(margin) },
+                onDismissRequest = { open = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                val screen = LocalConfiguration.current
+                Surface(
+                    modifier = Modifier
+                        .widthIn(max = minOf(300.dp, screen.screenWidthDp.dp - Space.m * 2))
+                        .heightIn(max = screen.screenHeightDp.dp * 0.5f)
+                        .semantics { paneTitle = name },
+                    shape = RoundedCornerShape(Radius.control),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    shadowElevation = 6.dp,
+                ) {
+                    Text(
+                        text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.verticalScroll(rememberScrollState()).padding(Space.m),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** ⭐ Under the (i), or over it when there is no room under; always whole on the screen. */
+internal class BesideAnchor(private val margin: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val x = (anchorBounds.center.x - popupContentSize.width / 2)
+            .coerceIn(margin, (windowSize.width - popupContentSize.width - margin).coerceAtLeast(margin))
+        val under = anchorBounds.bottom + margin / 2
+        val over = anchorBounds.top - margin / 2 - popupContentSize.height
+        val y = if (under + popupContentSize.height + margin <= windowSize.height || over < margin) under else over
+        return IntOffset(x, y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)))
+    }
+}
+
+/** ⭐ A setting's name with its (i) right after it. The name wraps before it pushes the (i) away. */
+@Composable
+fun NameWithInfo(name: String, info: String?, modifier: Modifier = Modifier, enabled: Boolean = true, small: Boolean = false) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            name, style = if (small) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (info != null) InfoBubble(name, info)
+    }
+}
+
+/**
+ * ⭐⭐ THE row of More options and of Post-processing (the user, 2026-12-22): name, (i), switch, in one line.
+ *
+ * [value] is what it is set to, small in the accent under the name; with [onOpen] it opens the settings behind the row,
+ * and so does the name. ⚠ Without [onOpen] a tap anywhere on the row flips the switch, as [SwitchRow]'s does.
+ */
+@Composable
+fun OptionRow(
+    name: String,
+    info: String?,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    value: String? = null,
+    onOpen: (() -> Unit)? = null,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .then(if (onOpen == null) Modifier.clickable(enabled = enabled, role = Role.Switch) { onChange(!checked) } else Modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            Modifier.weight(1f).heightIn(min = 48.dp)
+                .then(if (onOpen != null) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onOpen) else Modifier),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            NameWithInfo(name, info, enabled = enabled)
+            if (value != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    value, style = NoteTextStyle, modifier = Modifier.weight(1f, fill = false),
+                    color = if (onOpen != null) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (onOpen != null) Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+                    tint = MaterialTheme.studio.accentText, modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(Space.m))
+        StudioSwitch(checked, onChange, enabled)
+    }
+}
+
+/** ⭐ The switch in the app's colours, for [SwitchRow] and [OptionRow]. */
+@Composable
+internal fun StudioSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) = Switch(
+    checked = checked, onCheckedChange = onChange, enabled = enabled,
+    colors = SwitchDefaults.colors(
+        checkedTrackColor = MaterialTheme.colorScheme.primary,
+        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        uncheckedBorderColor = MaterialTheme.colorScheme.outline,
+    ),
+)

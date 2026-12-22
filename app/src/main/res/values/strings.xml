@@ -48,7 +48,7 @@
     <string name="batch_runs">%1$d runs</string>
     <string name="batch_one_run">1 run</string>
     <string name="batch_kept">every run is kept in Results, with the flow that made it</string>
-    <string name="batch_nothing_to_sweep">nothing on this canvas can be swept yet. Add a sample node, or a node with a number you can vary</string>
+    <string name="batch_nothing_to_sweep">nothing on this canvas can be batched yet. Add a sample node, or a node with a number you can vary</string>
     <string name="batch_run_n">Run %1$d</string>
     <string name="batch_progress">batch %1$d of %2$d</string>
     <string name="batch_stop">Stop after this one</string>
@@ -663,12 +663,12 @@
     <string name="inspector_not_installed">%1$s · not installed</string>
     <string name="inspector_cd_choose_tile">choose a picture for %1$s</string>
     <string name="inspector_cd_edit_tile">edit the %1$s</string>
-    <string name="inspector_sweep_title">Sweep %1$s</string>
+    <string name="inspector_sweep_title">Batch %1$s</string>
     <string name="inspector_pick_up_to">pick up to %1$d</string>
     <string name="inspector_from">"from  %1$s"</string>
     <string name="inspector_to">"to  %1$s"</string>
     <string name="inspector_step">"step  %1$s"</string>
-    <string name="inspector_not_sweeping">not sweeping. This knob keeps its value</string>
+    <string name="inspector_not_sweeping">batch off. This knob keeps its value</string>
     <string name="inspector_sweep_runs">%1$d runs · %2$s</string>
     <string name="inspector_release">Release</string>
     <string name="inspector_arm">Arm</string>
@@ -799,9 +799,9 @@
     <string name="save_count_gallery">Saved %1$s to the gallery</string>
     <string name="save_nothing">nothing to save</string>
     <string name="mask_objects_not_found">no %1$s found in this picture. Paint the area to repaint</string>
-    <string name="batch_nothing_to_sweep_values">nothing to sweep. Check the values</string>
+    <string name="batch_nothing_to_sweep_values">nothing to batch. Check the values</string>
     <string name="batch_nothing_to_collect">nothing to collect. This graph makes no final picture</string>
-    <string name="batch_two_endings">two endings (%1$s). A sweep needs one</string>
+    <string name="batch_two_endings">two endings (%1$s). A batch needs one</string>
     <string name="models_named_not_installed">%1$s is not installed</string>
     <string name="models_named_incomplete">%1$s is incomplete: missing %2$s</string>
     <string name="hint_fixed_family_shape">this family renders a fixed %1$s and crops to shape. It costs no reload, but a wider picture is not a bigger one</string>
@@ -993,7 +993,7 @@
         <item quantity="other">Batching %1$d seeds</item>
     </plurals>
     <string name="log_labeled_status">%1$s · %2$s</string>
-    <string name="log_cd_release_seed_sweep">release the seed sweep</string>
+    <string name="log_cd_release_seed_sweep">release the seed batch</string>
     <string name="log_batching_knob">Batching %1$d %2$s</string>
     <string name="log_batching_knob_values">Batching %1$d %2$s: %3$s</string>
     <string name="log_cd_release_knob_batch">release the %1$s batch</string>
@@ -1340,6 +1340,7 @@
     <string name="hint_motion_mode">How the video becomes the motion: Pose reads the whole body, hands and face (DWPose), As is uses a pose or depth video you already have</string>
     <string name="wan_motion_pose">Pose</string>
     <string name="wan_motion_as_is">As is</string>
+    <string name="cd_info_about">About %1$s</string>
     <string name="inspector_cd_choice_info">What each %1$s does</string>
     <string name="motion_info_title">Which mode to use</string>
     <string name="motion_info_pose">For a real video of a person: dancing, walking, waving. The body, hands and face are read from every frame and your picture copies them.</string>
@@ -1467,8 +1468,8 @@
     <string name="inspector_sweep_prompts_note">One prompt per line, up to %1$d. Each picture takes the next one; everything else on the node stays as it is.</string>
     <string name="inspector_sweep_prompts">%1$d runs, one for each prompt</string>
     <string name="output_auto_upscale_on">this output already enlarges every render. Untick auto upscale to choose</string>
-    <string name="inspector_sweep_this">sweep this parameter</string>
-    <string name="inspector_sweeping">sweeping %1$s</string>
+    <string name="inspector_sweep_this">batch this setting</string>
+    <string name="inspector_sweeping">batching %1$s</string>
     <string name="agent_clear_chat_title">Delete this chat?</string>
     <string name="agent_clear_chat_body">The conversation and the pictures attached to it are deleted. Your setup stays.</string>
     <string name="agent_profile_delete_title">Delete the setup %1$s?</string>
@@ -1683,6 +1684,7 @@
     <string name="notification_free_memory">Free memory</string>
     <string name="notification_exit">Exit</string>
     <!-- Music (ACE-Step 1.5) -->
+    <string name="hint_prompt_wan_t2v">Describe the background and the light too, or tap ✨.</string>
     <string name="hint_prompt_music">the style of the song: genre, instruments, voice, mood and tempo. The words go in the Music node</string>
     <string name="hint_negative_music">not used by Music</string>
     <string name="knob_lyrics">Lyrics</string>

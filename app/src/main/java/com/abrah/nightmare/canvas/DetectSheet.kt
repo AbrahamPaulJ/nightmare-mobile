@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -72,17 +73,12 @@ internal fun DetectSettingsRow(
 ) {
     var open by rememberSaveable { mutableStateOf<Int?>(null) }
     Row(
-        Modifier.fillMaxWidth().clickable { open = 0 }.padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = androidx.compose.ui.semantics.Role.Button) { open = 0 },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.detect_settings), style = MaterialTheme.typography.bodyMedium)
-            Text(
-                stringResource(R.string.detect_settings_sub),
-                style = NoteTextStyle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        com.abrah.nightmare.ui.NameWithInfo(
+            stringResource(R.string.detect_settings), stringResource(R.string.detect_settings_sub), Modifier.weight(1f),
+        )
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
     }
     val tab = open ?: return

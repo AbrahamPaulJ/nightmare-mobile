@@ -635,12 +635,12 @@
     <string name="inspector_not_installed">%1$s · 未安装</string>
     <string name="inspector_cd_choose_tile">为%1$s选择图片</string>
     <string name="inspector_cd_edit_tile">编辑%1$s</string>
-    <string name="inspector_sweep_title">扫描%1$s</string>
+    <string name="inspector_sweep_title">批量%1$s</string>
     <string name="inspector_pick_up_to">最多选择 %1$d 项</string>
     <string name="inspector_from">"起始  %1$s"</string>
     <string name="inspector_to">"结束  %1$s"</string>
     <string name="inspector_step">"步长  %1$s"</string>
-    <string name="inspector_not_sweeping">未扫描，此控件保持当前值</string>
+    <string name="inspector_not_sweeping">未开启批量，此控件保持当前值</string>
     <string name="inspector_sweep_runs">%1$d 次运行 · %2$s</string>
     <string name="inspector_release">释放</string>
     <string name="inspector_arm">启用</string>
@@ -771,9 +771,9 @@
     <string name="save_count_gallery">已将 %1$s 保存到图库</string>
     <string name="save_nothing">没有可保存的内容</string>
     <string name="mask_objects_not_found">此图片中未找到%1$s，请绘制要重绘的区域</string>
-    <string name="batch_nothing_to_sweep_values">没有可扫描的内容，请检查取值</string>
+    <string name="batch_nothing_to_sweep_values">没有可批量处理的内容，请检查取值</string>
     <string name="batch_nothing_to_collect">没有可收集的内容，此图不会生成最终图片</string>
-    <string name="batch_two_endings">存在两个结尾（%1$s），扫描只能有一个</string>
+    <string name="batch_two_endings">存在两个结尾（%1$s），批量只能有一个</string>
     <string name="models_named_not_installed">尚未安装 %1$s</string>
     <string name="models_named_incomplete">%1$s 不完整：缺少 %2$s</string>
     <string name="hint_fixed_family_shape">此系列以固定的 %1$s 渲染并裁剪为所选形状，无需重新加载，但更宽的图片并不代表更大的图片</string>
@@ -964,7 +964,7 @@
         <item quantity="other">正在批量处理 %1$d 个种子</item>
     </plurals>
     <string name="log_labeled_status">%1$s · %2$s</string>
-    <string name="log_cd_release_seed_sweep">释放种子扫描</string>
+    <string name="log_cd_release_seed_sweep">释放种子批次</string>
     <string name="log_batching_knob">正在批量处理 %1$d 个%2$s值</string>
     <string name="log_batching_knob_values">正在批量处理 %1$d 个%2$s值：%3$s</string>
     <string name="log_cd_release_knob_batch">释放%1$s批次</string>
@@ -1308,6 +1308,7 @@
     <string name="hint_motion_mode">视频如何决定动作：姿势读取全身、手和脸（DWPose），原样直接使用你已有的姿势或深度视频</string>
     <string name="wan_motion_pose">姿势</string>
     <string name="wan_motion_as_is">原样</string>
+    <string name="cd_info_about">关于%1$s</string>
     <string name="inspector_cd_choice_info">%1$s 的各个选项是什么</string>
     <string name="motion_info_title">该用哪种模式</string>
     <string name="motion_info_pose">用于真人视频：跳舞、走路、挥手。从每一帧读取身体、手和脸，你的图片照着做。</string>
@@ -1435,8 +1436,8 @@
     <string name="inspector_sweep_prompts_note">每行一个提示词，最多 %1$d 个。每张图片依次使用下一个；节点上的其他设置不变。</string>
     <string name="inspector_sweep_prompts">%1$d 次运行，每个提示词一次</string>
     <string name="output_auto_upscale_on">此输出已放大每次渲染。取消勾选自动放大后才能选择</string>
-    <string name="inspector_sweep_this">遍历此参数</string>
-    <string name="inspector_sweeping">正在遍历 %1$s</string>
+    <string name="inspector_sweep_this">批量处理此参数</string>
+    <string name="inspector_sweeping">正在批量处理 %1$s</string>
     <string name="agent_clear_chat_title">删除此对话？</string>
     <string name="agent_clear_chat_body">对话及其附带的图片将被删除。设置会保留。</string>
     <string name="agent_profile_delete_title">删除设置 %1$s？</string>
@@ -1651,6 +1652,7 @@
     <string name="notification_free_memory">释放内存</string>
     <string name="notification_exit">退出</string>
     <!-- Music (ACE-Step 1.5) -->
+    <string name="hint_prompt_wan_t2v">也请描述背景和光线，或点按 ✨。</string>
     <string name="hint_prompt_music">歌曲的风格：曲风、乐器、人声、情绪和节奏。歌词写在“音乐”节点里</string>
     <string name="hint_negative_music">“音乐”不使用此项</string>
     <string name="knob_lyrics">歌词</string>

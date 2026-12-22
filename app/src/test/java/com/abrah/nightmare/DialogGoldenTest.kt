@@ -3,7 +3,9 @@ package com.abrah.nightmare
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -50,6 +52,13 @@ class DialogGoldenTest {
             }
         }
         rule.waitForIdle()
+    }
+
+    /** ⭐ A post-processing row's settings open from its NAME. ⚠ Tapped at its left: the middle of the row is the (i)'s. */
+    private fun openSettings(title: Int) {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        rule.onNode(hasText(ctx.getString(title)) and hasClickAction())
+            .performTouchInput { click(androidx.compose.ui.geometry.Offset(20f, centerY)) }
     }
 
     @OptIn(com.github.takahirom.roborazzi.ExperimentalRoborazziApi::class)
@@ -149,7 +158,7 @@ class DialogGoldenTest {
     fun theUpscaleCardOpensItsSettings() {
         show { outputInspector(upscaleButtons = com.abrah.nightmare.ui.UpscaleButtons(testUpscaleButtonRows()) { _, _ -> }) }
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        rule.onNode(hasText(ctx.getString(R.string.post_upscale_now)) and hasClickAction()).performClick()
+        openSettings(R.string.post_upscale_title)
         rule.waitForIdle()
         capture("dialog-output-upscale")
     }
@@ -185,7 +194,7 @@ class DialogGoldenTest {
                     upscaleButtons = com.abrah.nightmare.ui.UpscaleButtons(testUpscaleButtonRows()) { slot, id -> Prefs.setUpscalerFor(ctx, slot, id) },
                 )
             }
-            rule.onNode(hasText(ctx.getString(R.string.post_upscale_now)) and hasClickAction()).performClick()
+            openSettings(R.string.post_upscale_title)
             rule.waitForIdle()
             val arrows = rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("choose the model for", substring = true))
             org.junit.Assert.assertEquals(2, arrows.fetchSemanticsNodes().size)
@@ -236,7 +245,7 @@ class DialogGoldenTest {
             )
         }
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        rule.onNode(hasText(ctx.getString(R.string.post_adjust_now)) and hasClickAction()).performClick()
+        openSettings(R.string.post_adjust_title)
         rule.waitForIdle()
         capture("dialog-output-adjust")
     }

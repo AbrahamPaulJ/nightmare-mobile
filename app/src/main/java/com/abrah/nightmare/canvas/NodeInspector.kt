@@ -543,7 +543,8 @@ fun NodeInspector(
             // ⭐ …and so is a prompt's hint: a prompt into MiniMax H3 is read in sections ([com.abrah.nightmare.npu.H3Prompt]).
             promptHint = R.string.hint_prompt_h3.takeIf {
                 state.workflow.graph.nodes.any { n -> n.type == com.abrah.nightmare.npu.H3Node.name && n.inputs.values.any { it.node == nodeId } }
-            } ?: R.string.hint_prompt_music.takeIf { feedsMusic(state.workflow.graph, nodeId) },
+            } ?: R.string.hint_prompt_music.takeIf { feedsMusic(state.workflow.graph, nodeId) }
+                ?: R.string.hint_prompt_wan_t2v.takeIf { feedsWanTextToVideo(state.workflow.graph, nodeId) },
             // ⭐ …and a prompt into Music says what it is for: it showed the picture hints (Saved #8751).
             negativeHint = R.string.hint_negative_music.takeIf { feedsMusic(state.workflow.graph, nodeId) },
             // ⭐ The one picture model this prompt feeds: its fixed prompt is edited above the prompt ([PromptPrefixRow]).
@@ -2835,7 +2836,6 @@ internal fun NodeInspectorBody(
                     w.name,
                     checked = (node.params[w.name] ?: w.default).equals("true", ignoreCase = true),
                     enabled = why == null, locked = why,
-                    divider = w.name != com.abrah.nightmare.MediaOutputNode.UPSCALE,
                     onChange = { v -> if (why == null) onSetParam(nodeId, w.name, v.toString()) },
                     onNow = onApplyPostNow?.let { now -> { now(w.name) } },
                     busy = busy,
@@ -2845,6 +2845,16 @@ internal fun NodeInspectorBody(
                             for (s in settingWidgets) OutputPostSetting(s, node.params[s.name] ?: s.default.orEmpty(), { onSetParam(nodeId, s.name, it) }, upscaleButtons)
                         }
                     },
+                )
+                continue
+            }
+            // ⭐ …and the Output's Autosave, the row above them.
+            if (w.type == "bool" && (pass == 2 || isOutput)) {
+                com.abrah.nightmare.ui.OptionRow(
+                    name = w.name.localizedKnobLabel(), info = w.localizedHint(), value = why,
+                    checked = (node.params[w.name] ?: w.default).equals("true", ignoreCase = true),
+                    enabled = why == null,
+                    onChange = { v -> if (why == null) onSetParam(nodeId, w.name, v.toString()) },
                 )
                 continue
             }
@@ -2892,6 +2902,7 @@ internal fun NodeInspectorBody(
                             widget = w,
                             current = node.params[w.name] ?: w.default.orEmpty(),
                             onSet = { onSetParam(nodeId, w.name, it) },
+                            compact = pass == 2,
                         )
                     }
                     if (batchable) {
@@ -3077,7 +3088,8 @@ internal fun NodeInspectorBody(
                 readOnly = why != null,
                 enabled = why == null,
                 label = { ProseLabel(w.name, why, if (isProse) com.abrah.nightmare.PromptTokens.count(if (wanted) seeded.value.text else current, promptBudget) else null) },
-                supportingText = {
+                trailingIcon = if (pass == 2 && why == null) w.localizedHint()?.let { { com.abrah.nightmare.ui.InfoBubble(w.name.localizedKnobLabel(), it) } } else null,
+                supportingText = if (pass == 2 && why == null) null else ({
                     val range = if (w.min != null && w.max != null) {
                         "  ${w.min}..${w.max}"
                     } else ""
@@ -3087,7 +3099,7 @@ internal fun NodeInspectorBody(
                         // ⚠ Not error red: a LOCKED knob is information, not a failure (`docs/UI.md` §8.5).
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                },
+                }),
                 // ⚠ Only Text Encode has these now, and a prompt is the one
                 // field people paste paragraphs into.
                 singleLine = !isProse,
@@ -3270,6 +3282,15 @@ private fun PromptPrefixRow(spec: com.abrah.nightmare.ModelSpec) {
 /** ⭐ Whether prompt node [nodeId] feeds a Music node ([com.abrah.nightmare.music.MusicNode]). */
 private fun feedsMusic(graph: com.abrah.nightmare.Graph, nodeId: String): Boolean =
     graph.nodes.any { n -> n.type == com.abrah.nightmare.music.MusicNode.name && n.inputs.values.any { it.node == nodeId } }
+
+/**
+ * ⭐ GitHub #203: a prompt into Wan 2.2 Turbo with no picture wired says to describe the background and the light too: with
+ * a picture the clip takes both from it, so image to video says nothing.
+ */
+internal fun feedsWanTextToVideo(graph: com.abrah.nightmare.Graph, nodeId: String): Boolean =
+    graph.nodes.any { n ->
+        n.type == com.abrah.nightmare.npu.WanVideoNode.name && n.inputs["image"] == null && n.inputs["prompt"]?.node == nodeId
+    }
 
 /**
  * ⭐ The Default view, top to bottom: when a run ends while the list is scrolled away from its result (the prompt in

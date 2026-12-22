@@ -39,7 +39,7 @@
     <string name="batch_runs">%1$d회 실행</string>
     <string name="batch_one_run">1회 실행</string>
     <string name="batch_kept">모든 실행은 결과에, 그 실행을 만든 플로우와 함께 보관됩니다</string>
-    <string name="batch_nothing_to_sweep">이 캔버스에서 아직 바꿔 볼 것이 없습니다. 샘플 노드나 값을 바꿀 수 있는 숫자가 있는 노드를 추가하세요</string>
+    <string name="batch_nothing_to_sweep">이 캔버스에는 아직 배치로 돌릴 것이 없습니다. 샘플 노드나 값을 바꿀 수 있는 숫자가 있는 노드를 추가하세요</string>
     <string name="batch_run_n">실행 %1$d</string>
     <string name="batch_progress">배치 %1$d/%2$d</string>
     <string name="batch_stop">이번 것까지만 실행</string>
@@ -634,12 +634,12 @@
     <string name="inspector_not_installed">%1$s · 설치 안 됨</string>
     <string name="inspector_cd_choose_tile">%1$s에 쓸 그림 고르기</string>
     <string name="inspector_cd_edit_tile">%1$s 편집</string>
-    <string name="inspector_sweep_title">%1$s 쓸어보기</string>
+    <string name="inspector_sweep_title">%1$s 배치</string>
     <string name="inspector_pick_up_to">최대 %1$d개까지 선택</string>
     <string name="inspector_from">"시작  %1$s"</string>
     <string name="inspector_to">"끝  %1$s"</string>
     <string name="inspector_step">"간격  %1$s"</string>
-    <string name="inspector_not_sweeping">쓸어보지 않습니다. 이 손잡이는 값을 유지합니다</string>
+    <string name="inspector_not_sweeping">배치가 꺼져 있습니다. 이 손잡이는 값을 유지합니다</string>
     <string name="inspector_sweep_runs">%1$d회 실행 · %2$s</string>
     <string name="inspector_release">해제</string>
     <string name="inspector_arm">켜기</string>
@@ -770,9 +770,9 @@
     <string name="save_count_gallery">%1$s을(를) 갤러리에 저장했습니다</string>
     <string name="save_nothing">저장할 것이 없습니다</string>
     <string name="mask_objects_not_found">이 그림에서 %1$s을(를) 찾지 못했습니다. 다시 그릴 영역을 칠하세요</string>
-    <string name="batch_nothing_to_sweep_values">쓸어볼 것이 없습니다. 값을 확인하세요</string>
+    <string name="batch_nothing_to_sweep_values">배치로 돌릴 것이 없습니다. 값을 확인하세요</string>
     <string name="batch_nothing_to_collect">모을 것이 없습니다. 이 그래프는 최종 그림을 만들지 않습니다</string>
-    <string name="batch_two_endings">끝이 두 개입니다(%1$s). 쓸어보려면 하나여야 합니다</string>
+    <string name="batch_two_endings">끝이 두 개입니다(%1$s). 배치에는 하나여야 합니다</string>
     <string name="models_named_not_installed">%1$s이(가) 설치되어 있지 않습니다</string>
     <string name="models_named_incomplete">%1$s이(가) 불완전합니다: %2$s 없음</string>
     <string name="hint_fixed_family_shape">이 계열은 고정된 %1$s로 렌더링하고 모양에 맞춰 자릅니다. 다시 로드할 필요는 없지만, 더 넓은 그림이 더 큰 그림은 아닙니다</string>
@@ -963,7 +963,7 @@
         <item quantity="other">시드 %1$d개 배치 중</item>
     </plurals>
     <string name="log_labeled_status">%1$s · %2$s</string>
-    <string name="log_cd_release_seed_sweep">시드 쓸어보기 해제</string>
+    <string name="log_cd_release_seed_sweep">시드 배치 해제</string>
     <string name="log_batching_knob">%1$d개 %2$s 배치 중</string>
     <string name="log_batching_knob_values">%1$d개 %2$s 배치 중: %3$s</string>
     <string name="log_cd_release_knob_batch">%1$s 배치 해제</string>
@@ -1305,6 +1305,7 @@
     <string name="hint_motion_mode">비디오가 움직임이 되는 방식: 자세는 몸 전체, 손, 얼굴을 읽고(DWPose), 그대로는 이미 가진 자세나 깊이 비디오를 씁니다</string>
     <string name="wan_motion_pose">자세</string>
     <string name="wan_motion_as_is">그대로</string>
+    <string name="cd_info_about">%1$s 설명</string>
     <string name="inspector_cd_choice_info">각 %1$s이(가) 무엇을 하는지</string>
     <string name="motion_info_title">어느 모드를 쓸지</string>
     <string name="motion_info_pose">사람이 나오는 실제 비디오용: 춤, 걷기, 손 흔들기. 몸, 손, 얼굴을 프레임마다 읽어 내 그림이 그것을 따라 합니다.</string>
@@ -1431,8 +1432,8 @@
     <string name="inspector_sweep_prompts_note">한 줄에 프롬프트 하나, 최대 %1$d개. 그림마다 다음 프롬프트를 쓰고, 노드의 나머지는 그대로입니다.</string>
     <string name="inspector_sweep_prompts">%1$d회 실행, 프롬프트마다 하나씩</string>
     <string name="output_auto_upscale_on">이 출력은 이미 모든 렌더를 키웁니다. 고르려면 자동 업스케일을 끄세요</string>
-    <string name="inspector_sweep_this">이 매개변수 쓸어보기</string>
-    <string name="inspector_sweeping">%1$s 쓸어보는 중</string>
+    <string name="inspector_sweep_this">이 설정을 배치로 돌리기</string>
+    <string name="inspector_sweeping">%1$s 배치 중</string>
     <string name="agent_clear_chat_title">이 채팅을 삭제할까요?</string>
     <string name="agent_clear_chat_body">대화와 거기 첨부한 그림이 삭제됩니다. 설정은 남습니다.</string>
     <string name="agent_profile_delete_title">설정 %1$s을(를) 삭제할까요?</string>
@@ -1613,6 +1614,7 @@
     <string name="exit_stop_and_exit">멈추고 종료</string>
     <string name="notification_free_memory">메모리 확보</string>
     <string name="notification_exit">종료</string>
+    <string name="hint_prompt_wan_t2v">배경과 빛도 묘사하거나 ✨를 탭하세요.</string>
     <string name="hint_prompt_music">노래의 스타일: 장르, 악기, 목소리, 분위기, 템포. 가사는 음악 노드에 씁니다</string>
     <string name="hint_negative_music">음악에서는 쓰지 않습니다</string>
     <string name="knob_lyrics">가사</string>

@@ -57,6 +57,27 @@ class LocaleParityTest {
         assertEquals("", problems.joinToString("\n"))
     }
 
+    /**
+     * ⭐ Running a flow over several values is a "batch" on screen, never a "sweep" (the user, 2026-12-22: "I dont think
+     * normal users understand that sweeping is batching"). Every string in every language, and every Kotlin literal.
+     */
+    @Test
+    fun noScreenSaysSweep() {
+        val word = Regex("(?i)\\bsweep|\\bswept|перебор|перебира|пакетн|扫描|遍历|スイープ|쓸어")
+        val problems = mutableListOf<String>()
+        for (folder in locales + "values") for ((k, v) in load(File(res, "$folder/strings.xml")))
+            for (t in v.texts) if (word.containsMatchIn(t)) problems += "$folder/$k: $t"
+        val literal = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")
+        for (f in File("src/main/java").walkTopDown().filter { it.extension == "kt" }) f.useLines { lines ->
+            for (line in lines) {
+                val code = line.trimStart()
+                if (code.startsWith("*") || code.startsWith("/") || "//" in code.substringBefore('"') || " * " in code.substringBefore('"')) continue
+                for (m in literal.findAll(code)) if (word.containsMatchIn(m.value)) problems += "${f.name}: ${m.value}"
+            }
+        }
+        assertEquals("", problems.joinToString("\n"))
+    }
+
     @Test
     fun theAppLanguageListMatchesTheFolders() {
         val listed = Regex("android:name=\"([a-z-]+)\"").findAll(File(res, "xml/locales_config.xml").readText())

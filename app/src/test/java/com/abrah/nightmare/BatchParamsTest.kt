@@ -168,7 +168,7 @@ class BatchParamsTest {
         assertEquals(emptyList<String>(), BatchParams.valuesOf("scheduler", "dpm"))
         val why = BatchParams.refusalFor("cfg", "7.5", alreadyArmed = 0)
         assertNotNull(why)
-        assertTrue(why!!.contains("not a sweep"))
+        assertTrue(why!!.contains("not a batch"))
         // ⚠ …and two still is one.
         assertEquals(2, BatchParams.valuesOf("cfg", "7.5, 8").size)
     }

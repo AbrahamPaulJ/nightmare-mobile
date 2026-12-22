@@ -46,7 +46,7 @@
 <string name="batch_runs">%1$d 回の実行</string>
 <string name="batch_one_run">1 回の実行</string>
 <string name="batch_kept">すべての実行は、生成したフローとともに結果に保持されます</string>
-<string name="batch_nothing_to_sweep">このキャンバスには、まだ変化させられるものがありません。サンプルノード、または数値を変えられるノードを追加してください</string>
+<string name="batch_nothing_to_sweep">このキャンバスには、まだバッチ処理できるものがありません。サンプルノード、または数値を変えられるノードを追加してください</string>
 <string name="batch_run_n">実行 %1$d</string>
 <string name="batch_progress">バッチ %1$d / %2$d</string>
 <string name="batch_stop">この実行で停止</string>
@@ -649,12 +649,12 @@
 <string name="inspector_not_installed">%1$s · 未インストール</string>
 <string name="inspector_cd_choose_tile">%1$s の画像を選択</string>
 <string name="inspector_cd_edit_tile">%1$s を編集</string>
-<string name="inspector_sweep_title">%1$s をスイープ</string>
+<string name="inspector_sweep_title">%1$s のバッチ</string>
 <string name="inspector_pick_up_to">最大 %1$d 個まで選択</string>
 <string name="inspector_from">\"from  %1$s\"</string>
 <string name="inspector_to">\"to  %1$s\"</string>
 <string name="inspector_step">\"step  %1$s\"</string>
-<string name="inspector_not_sweeping">スイープしていません。このつまみは値を保持します</string>
+<string name="inspector_not_sweeping">バッチはオフです。このつまみは値を保持します</string>
 <string name="inspector_sweep_runs">%1$d 回の実行 · %2$s</string>
 <string name="inspector_release">解除</string>
 <string name="inspector_arm">セット</string>
@@ -785,9 +785,9 @@
 <string name="save_count_gallery">%1$s をギャラリーに保存しました</string>
 <string name="save_nothing">保存するものがありません</string>
 <string name="mask_objects_not_found">この画像に %1$s は見つかりませんでした。描き直す範囲を塗ってください</string>
-<string name="batch_nothing_to_sweep_values">スイープするものがありません。値を確認してください</string>
+<string name="batch_nothing_to_sweep_values">バッチ処理するものがありません。値を確認してください</string>
 <string name="batch_nothing_to_collect">集めるものがありません。このグラフは最終画像を作りません</string>
-<string name="batch_two_endings">終端が2つあります（%1$s）。スイープには1つ必要です</string>
+<string name="batch_two_endings">終端が2つあります（%1$s）。バッチには1つ必要です</string>
 <string name="models_named_not_installed">%1$s はインストールされていません</string>
 <string name="models_named_incomplete">%1$s は不完全です：%2$s がありません</string>
 <string name="hint_fixed_family_shape">このファミリーは固定の %1$s でレンダリングし、形に合わせて切り抜きます。再読み込みは不要ですが、横に広い画像が大きな画像になるわけではありません</string>
@@ -978,7 +978,7 @@
         <item quantity="other">%1$d 件のシードをバッチ処理中</item>
     </plurals>
 <string name="log_labeled_status">%1$s · %2$s</string>
-<string name="log_cd_release_seed_sweep">シードスイープを解除</string>
+<string name="log_cd_release_seed_sweep">シードのバッチを解除</string>
 <string name="log_batching_knob">%1$d 件の %2$s をバッチ処理中</string>
 <string name="log_batching_knob_values">%1$d 件の %2$s をバッチ処理中: %3$s</string>
 <string name="log_cd_release_knob_batch">%1$s バッチを解除</string>
@@ -1322,6 +1322,7 @@
 <string name="hint_motion_mode">動画を動きに変える方法：Pose は全身・手・顔を読み取ります（DWPose）。As is は、すでにあるポーズ動画や深度動画を使います</string>
 <string name="wan_motion_pose">Pose</string>
 <string name="wan_motion_as_is">As is</string>
+<string name="cd_info_about">%1$s の説明</string>
 <string name="inspector_cd_choice_info">各 %1$s の役割</string>
 <string name="motion_info_title">どちらのモードを使うか</string>
 <string name="motion_info_pose">人物の実写動画向け：踊る、歩く、手を振るなど。全身・手・顔がすべてのフレームから読み取られ、あなたの画像がそれを再現します。</string>
@@ -1449,8 +1450,8 @@
 <string name="inspector_sweep_prompts_note">1 行に 1 つのプロンプト、最大 %1$d 個。画像ごとに次のプロンプトを使い、ノードのほかの設定はそのままです。</string>
 <string name="inspector_sweep_prompts">%1$d 回の実行、プロンプトごとに 1 回</string>
 <string name="output_auto_upscale_on">この出力はすでにすべての生成結果を拡大します。選択するには自動アップスケールをオフにしてください</string>
-<string name="inspector_sweep_this">このパラメータをスイープ</string>
-<string name="inspector_sweeping">%1$s をスイープ中</string>
+<string name="inspector_sweep_this">この設定をバッチ処理</string>
+<string name="inspector_sweeping">%1$s をバッチ処理中</string>
 <string name="agent_clear_chat_title">このチャットを削除しますか？</string>
 <string name="agent_clear_chat_body">会話と、それに添付された画像が削除されます。セットアップは残ります。</string>
 <string name="agent_profile_delete_title">セットアップ %1$s を削除しますか？</string>
@@ -1672,6 +1673,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="notification_free_memory">メモリを解放</string>
     <string name="notification_exit">終了</string>
     <!-- Music (ACE-Step 1.5) -->
+<string name="hint_prompt_wan_t2v">背景と光も書くか、✨ をタップしてください。</string>
 <string name="hint_prompt_music">曲のスタイル：ジャンル、楽器、声、雰囲気、テンポ。歌詞は「音楽」ノードに書きます</string>
 <string name="hint_negative_music">「音楽」では使われません</string>
     <string name="knob_lyrics">歌詞</string>

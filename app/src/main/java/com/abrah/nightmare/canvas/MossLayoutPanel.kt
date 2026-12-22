@@ -480,7 +480,7 @@ internal fun MossLayoutRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.layout_tab), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.layout_tab), style = MaterialTheme.typography.bodyLarge)
             Text(
                 if (layout.boxes.isEmpty()) stringResource(R.string.layout_none) else stringResource(R.string.layout_count, layout.boxes.size),
                 style = NoteTextStyle,
