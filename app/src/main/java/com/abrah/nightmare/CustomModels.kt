@@ -855,6 +855,8 @@ object CustomModels {
      * the normal state of a phone that holds models, so a wrong file or a Cancel still left nothing. The old folder
      * is always kept aside now; an import that cannot fit beside it fails, the old one comes back, and [Replace.said]
      * says to free space or delete it first.
+     * ⚠⚠ A folder an import never finished ([IMPORTING]; [Replace.done] removes it) is no model to keep: it goes first, as
+     * before CK-B4. Kept aside, a killed 6 GB download could never be retried on a full phone, and it has no row to delete.
      */
     internal fun beginReplace(context: Context, name: String): Replace {
         val root = ModelCatalog.root(context)
@@ -862,9 +864,10 @@ object CustomModels {
         fun begun() = File(dir.apply { mkdirs() }, IMPORTING).writeBytes(ByteArray(0))
         if (!dir.exists()) return Replace(dir, null).also { begun() }
         require(dir.isDirectory && (specFor(dir) != null || File(dir, IMPORTING).isFile)) { "\"$name\" is the folder of something else on this phone; pick another name" }
+        val unfinished = File(dir, IMPORTING).isFile
         val aside = File(root, ASIDE + name).apply { deleteRecursively() }
         replacing.add(name)
-        if (SharedFiles.wouldKeep(root, dir).isEmpty()) {
+        if (!unfinished && SharedFiles.wouldKeep(root, dir).isEmpty()) {
             if (dir.renameTo(aside)) return Replace(dir, aside).also { begun() }
             replacing.remove(name)
             throw IOException("could not set \"$name\" aside to replace it; nothing was changed. Delete it in Models and import again")

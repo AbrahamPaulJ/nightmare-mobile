@@ -497,6 +497,20 @@ class CustomModelsTest {
         assertTrue(spec.installed(ctx))
     }
 
+    /** ⭐ CK-B4: the half-made folder makes room for its own retry; kept aside, a full phone could never finish one. */
+    @Test
+    fun aHalfMadeImportIsNotKeptWhenItsRetryRunsOutOfStorage() {
+        CustomModels.beginReplace(ctx, "dead")
+        val part = File(root(), "dead/dit.safetensors.part").apply { writeBytes(ByteArray(4)) }
+        val swap = CustomModels.beginReplace(ctx, "dead")
+        assertFalse("its bytes are freed before the new copy starts", part.exists())
+        assertEquals(null, swap.aside)
+        val full = java.io.IOException("write failed: ENOSPC (No space left on device)")
+        assertTrue("no advice to delete a model that has no row", swap.said(full) === full)
+        swap.failed()
+        assertEquals(emptyList<String>(), root().list()!!.filter { "dead" in it })
+    }
+
     @Test
     fun namesAreComparedWithoutCase() {
         assertEquals("ponyrealism_v23_2", CustomModels.nameFromFile("ponyrealism_v23.safetensors", setOf("PonyRealism_v23")))
