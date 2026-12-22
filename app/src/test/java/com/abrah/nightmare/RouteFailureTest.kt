@@ -1,0 +1,66 @@
+package com.abrah.nightmare
+
+import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.io.IOException
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * ⭐ Audit A04-2: one failed download (airplane mode, a captive Wi-Fi) is not the 8 Gen 1 NPU route failing. It switched
+ * "NPU for Anima and MOSS" off for good; every later Run was the GPU or CPU.
+ */
+@RunWith(RobolectricTestRunner::class)
+class RouteFailureTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    @After fun reset() { Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true) }
+
+    @Test
+    fun aFailedDownloadOrNoRoomLeavesTheRouteOn() {
+        Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true)
+        val why = BackendProcess.routeFailure(ctx, HexAnima.DownloadFailed("hexanima.zip: timeout")).why
+        assertTrue(Prefs.v69Npu)
+        assertTrue(why, "press Run again" in why && "now off" !in why)
+        BackendProcess.routeFailure(ctx, HexAnima.NoRoom("free 3.1 GB more and press Run again"))
+        assertTrue(Prefs.v69Npu)
+    }
+
+    @Test
+    fun theRouteItselfFailingStillSwitchesItOff() {
+        Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true)
+        val why = BackendProcess.routeFailure(ctx, IOException("animaconv failed (exit 1)")).why
+        assertFalse(Prefs.v69Npu)
+        assertTrue("now off" in why)
+    }
+
+    @Test
+    fun aShortBodyFromTheFirstAddressTriesTheOther() {
+        val part = tmp.newFile("x.bin.part")
+        val asked = mutableListOf<String>()
+        HexAnima.download("https://a.example/x", "https://b.example/x", part, 8, {}, { false }) { url ->
+            asked += url
+            part.writeBytes(ByteArray(if (asked.size == 1) 3 else 8))
+        }
+        assertEquals(2, asked.size)
+        assertEquals("https://b.example/x", asked[1])
+        assertEquals(8L, part.length())
+    }
+
+    @Test
+    fun bothAddressesFailingIsADownloadFailure() {
+        val part = File(tmp.root, "y.bin.part")
+        val e = runCatching {
+            HexAnima.download("https://a.example/y", "https://b.example/y", part, 8, {}, { false }) { throw IOException("no route to host") }
+        }.exceptionOrNull()
+        assertTrue(e is HexAnima.DownloadFailed)
+    }
+}
