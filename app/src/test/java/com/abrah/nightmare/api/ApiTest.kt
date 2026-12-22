@@ -322,6 +322,7 @@ class ApiTest {
                 val out = c.getOutputStream()
                 out.write("POST /run HTTP/1.1\r\nHost: x\r\nContent-Length: 64\r\n\r\n".toByteArray())
                 out.flush()
+                val began = System.nanoTime()
                 val closed = runCatching {
                     repeat(20) {
                         out.write('a'.code)
@@ -331,6 +332,9 @@ class ApiTest {
                     c.getInputStream().read()
                 }
                 assertTrue("the server hung up", closed.isFailure || closed.getOrNull() == -1)
+                // ⚠ Before the client's own 8 s timeout, which is a failure too: without this the old server passed.
+                val ms = (System.nanoTime() - began) / 1_000_000
+                assertTrue("the server hung up, not the client's timeout ($ms ms)", ms < 6000)
             }
             assertEquals(0, handled.get())
         } finally {
