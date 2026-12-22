@@ -1020,7 +1020,7 @@ fun HarnessScreen(
                         controlnets = vm.cnRows,
                         onInstallControlNet = { askToNotify(); vm.installControlNet(it) },
                         onDeleteControlNet = vm::deleteControlNet,
-                        video = vm.videoRow.takeIf { !com.abrah.nightmare.npu.VideoGate.hidden },
+                        video = vm.videoRow?.shown(com.abrah.nightmare.npu.VideoGate.hidden),
                         wans = vm.wanRows,
                         onUseWan = vm::askUseWan,
                         onInstallVideo = { askToNotify(); vm.installVideoModels() },

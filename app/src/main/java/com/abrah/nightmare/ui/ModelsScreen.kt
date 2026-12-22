@@ -156,8 +156,17 @@ data class VideoRow(
     val weightsMissing: List<String>,
     val supported: Boolean? = null,
     val progress: ModelInstaller.Progress? = null,
+    /** ⭐ Audit A12-6: the app hides Neodragon here, and its files are on the phone: the card is their Delete, nothing else. */
+    val deleteOnly: Boolean = false,
 ) {
     val complete: Boolean get() = missing.isEmpty() && weightsMissing.isEmpty()
+
+    /** ⭐ What Models shows of it: all of it, nothing when [hidden], or its Delete alone while it still takes space. */
+    fun shown(hidden: Boolean): VideoRow? = when {
+        !hidden -> this
+        installedBytes > 0 -> copy(supported = false, deleteOnly = true)
+        else -> null
+    }
 }
 
 data class ModelRow(
@@ -1668,7 +1677,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
     /** ⭐ Why a video model is recommended ([AddonCard]'s `why`). */
     why: (@Composable (ModelRow) -> String)? = null,
 ) {
-        if (row != null && showNote) item {
+        if (row != null && showNote && !row.deleteOnly) item {
             Text(
                 stringResource(R.string.video_models_note, gb(row.totalBytes)),
                 style = NoteTextStyle,
@@ -1688,7 +1697,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
                 onCancel = onCancel,
                 onInstall = onInstall.takeIf { row.supported != false },
                 onDelete = onConfirmDelete,
-                onUse = onUse,
+                onUse = onUse.takeIf { !row.deleteOnly },
                 partial = !row.complete && row.installedBytes > 0,
                 unsupportedNote = if (row.supported == false) stringResource(R.string.cannot_run_it) else null,
             )
