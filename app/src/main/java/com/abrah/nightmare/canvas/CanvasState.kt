@@ -1080,7 +1080,14 @@ data class CanvasState(
         val at = workflow.positions[samplerId]?.let { Pt(it.x - 320f, it.y + 260f + 120f * referencePorts(samplerId, types).indexOf(port)) }
             ?: Pt(0f, 0f)
         // ⚠ A picture of its own comes without the crop made on the one before it.
-        val params = if (second && uri.isNotBlank()) sampler.params - com.abrah.nightmare.SnapRef.CROP2.toSet() else sampler.params
+        // ⚠ Audit A08-4: the first port's too. Only the second's was dropped.
+        val firstPort = referencePorts(samplerId, types).firstOrNull()
+        val params = when {
+            uri.isBlank() -> sampler.params
+            second -> sampler.params - com.abrah.nightmare.SnapRef.CROP2.toSet()
+            port == firstPort -> sampler.params - com.abrah.nightmare.SnapRef.cropParams(port).toSet()
+            else -> sampler.params
+        }
         val wired = sampler.copy(inputs = sampler.inputs + (port to com.abrah.nightmare.Source(id)), params = params)
         return copy(
             workflow = workflow.copy(
@@ -1131,7 +1138,19 @@ data class CanvasState(
         val ports = referencePorts(samplerId, types)
         val kept = ports.filter { it != port }.mapNotNull { sampler.inputs[it] }
         val restacked = sampler.inputs - ports.toSet() + ports.zip(kept).toMap()
-        val graph = workflow.graph.copy(nodes = workflow.graph.nodes.map { if (it.id == samplerId) sampler.copy(inputs = restacked) else it })
+        // ⚠⚠ Audit A08-4 + A03-10: a crop is of ONE picture. The restack put another picture on the port and the crop
+        // stayed: the next reference was sent cut where the removed one's face was. The first port's crop goes when
+        // its picture is no longer the one it was; the second's when ANOTHER picture took its place (removed with
+        // nothing after it, its crop waits with the picture set aside, as before). ⚠ Only these two ports have a crop
+        // ([com.abrah.nightmare.SnapRef.cropParams] answers the first port's names for the others): removing image 4
+        // must not touch image 2's.
+        val first = ports.firstOrNull()
+        val second = com.abrah.nightmare.SnapRef.SECOND
+        val stale = buildList {
+            if (first != null && first != second && restacked[first]?.node != sampler.inputs[first]?.node) addAll(com.abrah.nightmare.SnapRef.cropParams(first))
+            if (restacked[second] != null && restacked[second]?.node != sampler.inputs[second]?.node) addAll(com.abrah.nightmare.SnapRef.CROP2)
+        }.toSet()
+        val graph = workflow.graph.copy(nodes = workflow.graph.nodes.map { if (it.id == samplerId) sampler.copy(inputs = restacked, params = sampler.params - stale) else it })
         val orphan = graph.nodes.none { n -> n.inputs.values.any { it.node == src } } && graph.byId[src]?.type == "core.image"
         val next = copy(workflow = workflow.copy(graph = graph), message = null)
         if (!orphan) return next
