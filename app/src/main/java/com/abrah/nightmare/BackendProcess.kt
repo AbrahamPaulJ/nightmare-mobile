@@ -282,6 +282,16 @@ object BackendProcess {
     var lastExit: Exit? = null
         private set
 
+    /**
+     * ⚠ The last process started, never cleared: [stop] clears [process] first and the monitor sets [lastExit] later, so
+     * a reader in between explained the end with an OLDER process's exit.
+     */
+    @Volatile
+    private var newest: Process? = null
+
+    @androidx.annotation.VisibleForTesting
+    internal fun exitForTest(p: Process?, exit: Exit?) { newest = p; lastExit = exit }
+
     /** ⚠ The process [stop] is killing — its exit is ours, not a crash. */
     @Volatile
     private var stopping: Process? = null
@@ -299,7 +309,7 @@ object BackendProcess {
      * drained stdout too, or the reason is still in the pipe.
      */
     fun awaitExit(ms: Long): Boolean {
-        val p = process ?: return true
+        val p = newest ?: return true
         val pid = System.identityHashCode(p)
         val end = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < end) {
@@ -1467,6 +1477,7 @@ object BackendProcess {
                     environment()[TOKEN_ENV] = launchToken
                 }.start()
                 process = p
+                newest = p
                 // ⚠ Recorded from the values actually placed on the command
                 // line, not from `SelectedModel` -- the caller may have passed
                 // a graph's own key, and a launch key read back off a global is

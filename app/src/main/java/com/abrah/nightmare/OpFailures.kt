@@ -178,7 +178,8 @@ internal fun explainOpFailure(code: Int, body: String): String {
     // ⚠⚠ A backend that just died is still "running" for a few ms after its
     // socket closed ([BackendProcess.awaitExit]); deciding at that instant is
     // what showed users the bare EOFException. A live, slow one costs 1.5 s.
-    if (BackendProcess.isRunning && !BackendProcess.awaitExit(1_500)) return body
+    // ⚠ Waited for whether or not it still counts as running: one the app stopped does not, and its exit comes later.
+    if (!BackendProcess.awaitExit(1_500) && BackendProcess.isRunning) return body
     // ⭐ An assert is not memory: no "close other apps" after it.
     BackendProcess.assertReason()?.let { return "the backend stopped: $it [$body]" }
     // ⭐ Nor is SIGILL, and it leads over the log's last `[ ERROR ]` line: on an S21 FE that was a harmless
