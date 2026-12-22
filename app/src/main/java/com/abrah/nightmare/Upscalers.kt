@@ -303,8 +303,10 @@ object UpscalerCatalog {
         val fileName = "upscaler.$ext"
         require(fileName == FILE_NAME || fileName in GGML_FILES) { "an upscaler is a .bin, .pth or .safetensors file" }
         require(isValidName(name)) { "\"$name\" is not a usable name" }
-        require(ALL.none { it.id == name }) { "\"$name\" is a built-in upscaler's name; pick another" }
-        require(ModelCatalog.builtIn.none { it.id == name }) {
+        // ⚠ CK-B5: without case. Shared storage matches folder names that way, so `Upscaler_Anime` WAS the built-in's
+        // folder: the import replaced its file.
+        require(ALL.none { it.id.equals(name, ignoreCase = true) }) { "\"$name\" is a built-in upscaler's name; pick another" }
+        require(ModelCatalog.builtIn.none { it.id.equals(name, ignoreCase = true) }) {
             "\"$name\" is a checkpoint's name; pick another"
         }
         val dir = File(BackendProcess.modelsDir(context), name)

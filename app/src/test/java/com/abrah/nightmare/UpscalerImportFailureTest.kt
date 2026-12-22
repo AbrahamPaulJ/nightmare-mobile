@@ -56,4 +56,13 @@ class UpscalerImportFailureTest {
         fails("fresh-one") { broken() }
         assertFalse(File(root, "fresh-one").exists())
     }
+
+    /** ⭐ CK-B5: a built-in's name in other capitals is the built-in's folder on shared storage: its file was replaced. */
+    @Test
+    fun aBuiltInsNameInOtherCapitalsIsRefused() {
+        val builtIn = UpscalerCatalog.ALL.first().id
+        val e = runCatching { UpscalerCatalog.importCustom(ctx, builtIn.uppercase(), "pth") { ByteArrayInputStream(ByteArray(16) { 1 }) } }
+        assertTrue(e.exceptionOrNull() is IllegalArgumentException)
+        assertFalse(File(root, builtIn.uppercase()).exists())
+    }
 }
