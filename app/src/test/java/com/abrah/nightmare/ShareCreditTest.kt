@@ -48,4 +48,16 @@ class ShareCreditTest {
         assertTrue("text drawn: $light light pixels", light > 50)
         assertEquals("the source is left as it was", 300, src.height)
     }
+
+    /** ⭐ Audit A07-6: a cut-out keeps its transparency above the strip; it was shared on near-black. */
+    @Test
+    fun aCutOutStaysTransparentAboveTheStrip() {
+        val src = Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888)
+        src.setPixel(10, 10, Color.RED)
+        val out = ShareCredit.apply(ctx, src, "")
+        assertEquals(0, Color.alpha(out.getPixel(200, 150)))
+        assertEquals(Color.RED, out.getPixel(10, 10))
+        // The strip itself is opaque.
+        assertEquals(255, Color.alpha(out.getPixel(399, 300 + ShareCredit.bandFor(400, 300) - 1)))
+    }
 }
