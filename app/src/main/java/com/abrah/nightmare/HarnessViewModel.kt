@@ -5398,10 +5398,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⚠ No comma: a node's `loras` param is a comma list ([LoraSpec]).
                 val safeName = java.io.File(displayName).name.replace(',', '_')
                     .ifBlank { "lora_${System.currentTimeMillis()}.safetensors" }
-                val target = java.io.File(dir, safeName)
-                ctx.contentResolver.openInputStream(uri)?.use { input ->
-                    target.outputStream().use { input.copyTo(it) }
-                } ?: throw java.io.IOException("could not read that file")
+                copyWhole(java.io.File(dir, safeName)) { ctx.contentResolver.openInputStream(uri) }
                 safeName
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -5887,10 +5884,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // would write outside [dir] if used as-is.
                 val safeName = java.io.File(displayName).name
                     .ifBlank { "embedding_${System.currentTimeMillis()}.safetensors" }
-                val target = java.io.File(dir, safeName)
-                ctx.contentResolver.openInputStream(uri)?.use { input ->
-                    target.outputStream().use { input.copyTo(it) }
-                } ?: throw java.io.IOException("could not read that file")
+                copyWhole(java.io.File(dir, safeName)) { ctx.contentResolver.openInputStream(uri) }
                 safeName
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
