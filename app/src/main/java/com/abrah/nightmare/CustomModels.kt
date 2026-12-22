@@ -1437,7 +1437,34 @@ object CustomModels {
      * not what either of them looks like, and guessing beats nothing only when
      * being wrong is cheap. Here it costs a 6 GB import.
      */
+    /**
+     * ⭐ Audit A02-4: [json] without its `__metadata__` object, for every match on TENSOR names. A maker's ComfyUI workflow
+     * is kept there, and its text ("my_lora_test.safetensors", a block-merge node's "vector_in.") read as names: a 6 GB
+     * checkpoint was "a LoRA", or another family. ⚠ [packedQuantProblem] and [Int8Gguf] mean to read it: they get it whole.
+     */
+    internal fun tensorTable(json: String): String {
+        val key = json.indexOf("\"__metadata__\"")
+        if (key < 0) return json
+        val open = json.indexOf('{', key)
+        if (open < 0 || json.substring(key + 14, open).trim() != ":") return json
+        var depth = 0
+        var quoted = false
+        var i = open
+        while (i < json.length) {
+            when (json[i]) {
+                '\\' -> if (quoted) i++
+                '"' -> quoted = !quoted
+                '{' -> if (!quoted) depth++
+                '}' -> if (!quoted && --depth == 0) return json.substring(0, open) + "{}" + json.substring(i + 1)
+            }
+            i++
+        }
+        return json
+    }
+
     fun ditFamilyOf(header: String): Family? {
+        @Suppress("NAME_SHADOWING")
+        val header = tensorTable(header)
         // ⚠ Chroma carries FLUX.2's four names and read as Klein 4B (GitHub #201): it is no family here ([isChroma]).
         if (isChroma(header)) return null
         val signatures = mapOf(
@@ -1494,7 +1521,7 @@ object CustomModels {
      * FLUX.1's: read as Klein 4B, it copied gigabytes and died at launch (T5 and a 16-channel VAE it does not get,
      * GitHub #201). Not supported, so refused at the header ([chromaProblem]).
      */
-    fun isChroma(header: String): Boolean = "distilled_guidance_layer." in header
+    fun isChroma(header: String): Boolean = "distilled_guidance_layer." in tensorTable(header)
 
     internal fun chromaProblem(header: String): String? =
         if (!isChroma(header)) null else "this looks like a Chroma checkpoint, which Nightmare cannot run yet"
@@ -1505,7 +1532,8 @@ object CustomModels {
      * would copy gigabytes and fail at the first step. ⚠ Checked before [ditFamilyOf]: its FLUX names read as Klein.
      */
     internal fun oldQwenProblem(header: String): String? {
-        val old = "transformer_blocks." in header && ("txt_mlp." in header || "img_mod." in header)
+        val names = tensorTable(header)
+        val old = "transformer_blocks." in names && ("txt_mlp." in names || "img_mod." in names)
         return if (!old) null else "that is an original Qwen-Image (or Qwen-Image-Edit) checkpoint. The app runs " +
             "Qwen Image 2.1 only, which is a different model. Import a Qwen Image 2.1 fine-tune instead"
     }
@@ -1645,6 +1673,9 @@ object CustomModels {
 
     /** ⚠ Pure — [sniffImport]'s reading of a tensor table. */
     internal fun kindOfHeader(json: String): ImportKind {
+        val whole = json.length
+        @Suppress("NAME_SHADOWING")
+        val json = tensorTable(json)
         val wrong = listOf(
             "conditioner.embedders" to "an SDXL checkpoint",
             "model.diffusion_model.input_blocks" to "an SD 1.5 or SDXL checkpoint",
@@ -1654,7 +1685,7 @@ object CustomModels {
         if (isOtherUpscalerKeys(json)) return ImportKind.OtherUpscaler
         LORA_KEYS.firstOrNull { it in json }?.let { return ImportKind.Lora }
         wrong.firstOrNull { it.first in json }?.let { return ImportKind.NeedsConverting(it.second) }
-        if (EMBEDDING_KEYS.any { "\"$it\"" in json } && json.length < 4096) return ImportKind.Embedding
+        if (EMBEDDING_KEYS.any { "\"$it\"" in json } && whole < 4096) return ImportKind.Embedding
         if (isChroma(json)) return ImportKind.Chroma
         return ImportKind.Checkpoint(ditFamilyOf(json))
     }
@@ -1795,8 +1826,9 @@ object CustomModels {
             "conditioner.embedders" to "an SDXL checkpoint",
             "cond_stage_model.transformer" to "an SD 1.5 checkpoint",
         )
+        val names = tensorTable(json)
         for ((key, what) in wrong) {
-            if (json.contains(key)) {
+            if (names.contains(key)) {
                 throw java.io.IOException(
                     "that looks like $what. Those need converting for the NPU first " +
                         "(npuforge), then import the .zip it makes"
