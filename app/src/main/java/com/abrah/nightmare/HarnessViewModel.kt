@@ -1531,7 +1531,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * installers — the next one added is covered too.
      */
     private var installingState by mutableStateOf<String?>(null)
-    private var installing: String?
+    internal var installing: String?
         get() = installingState
         set(v) {
             val was = installingState
@@ -1603,7 +1603,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // phone, 2026-09-13: *"why does it say importing when i download"*.
         // ⇒ Name the thing that is not an import, rather than inferring it.
         // ⚠ …and a LoRA from the browser is a download too, for the same reason.
-        ?.takeIf { it != VIDEO_INSTALL_ID && !it.startsWith(LORA_INSTALL_PREFIX) && ModelCatalog.byId(it) == null }
+        // ⭐ Audit V1-4: …and inferring it failed again for every tool, upscaler and engine download, each shown as
+        // "Importing pose-tool…". ⇒ An import is what an IMPORT started ([importLatch]), nothing else.
+        ?.takeIf { it == importLatch }
+
+    /** ⭐ The [installing] id of the import in flight; set by the imports only (the + button, music, Mr.J's). */
+    internal var importLatch: String? = null
 
     /** The phase/bytes of [importing], or null. */
     val importProgress: ModelInstaller.Progress? get() = if (importing != null) installProgress else null
@@ -1725,6 +1730,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun downloadLabel(id: String): String = when (id) {
         VIDEO_INSTALL_ID -> "Video models"
         MOVE_ID -> "Moving models"
+        MissingModel.Engine.installId -> com.abrah.nightmare.DitEngine.LABEL
         SEGMENTER_INSTALL_ID -> com.abrah.nightmare.segment.Segmenter.LABEL
         else -> loraLabels[id] ?: ModelCatalog.byId(id)?.label ?: UpscalerCatalog.byId(id)?.label ?: toolLabel(id) ?: id
     }
@@ -2013,6 +2019,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }.getOrNull() ?: "$name.gguf"
             return importMusic(uri, display)
         }
+        importLatch = name
         installing = name
         cancelInstall = false
         modelError = null
@@ -2137,6 +2144,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun importDitModel(uri: android.net.Uri, name: String, family: Family?) {
         if (installing != null) return
         val ctx = getApplication<Application>()
+        importLatch = name
         installing = name
         cancelInstall = false
         modelError = null
@@ -4033,6 +4041,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun installMrj(e: MrjCatalog.Entry) {
         if (installing != null) return
         val ctx = getApplication<Application>()
+        importLatch = e.id
         installing = e.id
         cancelInstall = false
         modelError = null
@@ -4283,6 +4292,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ A music GGUF picked through "+": its own header routes it here ([importModel]). */
     private fun importMusic(uri: android.net.Uri, display: String) {
         val ctx = getApplication<Application>()
+        importLatch = display
         installing = display
         cancelInstall = false
         modelError = null
