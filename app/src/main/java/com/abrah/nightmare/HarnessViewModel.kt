@@ -11168,7 +11168,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ TG-046: the Output pictures a live preview replaced, to put back if the run makes no picture there.
         val livePrior = HashMap<String, Pair<String, Float>?>()
         liveRunActive = true
-        val r = ops.runWorkflow(
+        // ⭐ Audit V3-4: a Cancel leaves `runWorkflow` by exception, so the lines after it never ran and the Output kept
+        // the forming frame as if it were the result. ⇒ In a `finally`, only when the run did not come back.
+        var landed = false
+        val r = try { ops.runWorkflow(
             ran,
             onPreview = { id, bytes -> showLivePreview(id, bytes, livePrior) },
             // ⭐ Named before it runs, so a 24 s sampler is a node with a name
@@ -11219,7 +11222,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ [com.abrah.nightmare.NodeCtx.warn] — already in the panel via
             // onLog; the toast is for the person not looking at it.
             onWarn = { _, text -> toast(text) },
-        )
+        ).also { landed = true } } finally {
+            if (!landed) {
+                liveRunActive = false
+                canvas = canvas.copy(previews = com.abrah.nightmare.canvas.restoreLiveFrames(canvas.previews, livePrior))
+            }
+        }
         // ⚠ `startedAtMs = 0` stops the panel's ticking clock; `totalMs` is what
         // it shows instead, so the cost of the run survives the run.
         runLog = runLog.copy(
