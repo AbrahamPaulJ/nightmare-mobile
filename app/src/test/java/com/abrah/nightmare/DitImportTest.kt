@@ -581,6 +581,14 @@ class DitImportTest {
         assertEquals(false, CustomModels.mossFewStep("moss-image-sft-q8_0"))
     }
 
+    /** ⭐ Audit A02-3: under a typed name the picked file's own name still says it is few-step. */
+    @Test fun aFewStepMossUnderATypedNameIsStillFewStep() {
+        assertTrue(CustomModels.mossFewStepImport("mymoss", "mossImageTurboGGUF8_v10.gguf"))
+        assertTrue(CustomModels.mossFewStepImport("moss_8step_dmd", null))
+        assertEquals(false, CustomModels.mossFewStepImport("mymoss", "moss-image-sft-q8_0.gguf"))
+        assertEquals(false, CustomModels.mossFewStepImport("mymoss", null))
+    }
+
     /**
      * ⭐ FLUX.3 and Qwen Image 2.1 import (1.6.249). Both carry FLUX.2's names too: leejet's FLUX.3 GGUF read as
      * Klein 4B and unsloth's Qwen 2.1 FP8 as Klein 9B (`tools/dit_header.py`, 2026-10-27). Their own names win.

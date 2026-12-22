@@ -935,6 +935,8 @@ object CustomModels {
         open: () -> InputStream,
         onProgress: (ModelInstaller.Progress) -> Unit = {},
         isCancelled: () -> Boolean = { false },
+        /** ⚠ Audit A02-3: the picked file's own name, when the caller knows it ([mossFewStepImport]). */
+        fileName: String? = null,
     ): ModelSpec {
         require(isValidName(name)) { "\"$name\" is not a usable directory name" }
         require(!isReserved(name)) { "\"$name\" is the id of a built-in model; pick another name" }
@@ -1039,7 +1041,7 @@ object CustomModels {
             if (variant == DitVariant.KLEIN_9B) File(dir, KLEIN9B_MARK).writeBytes(ByteArray(0))
             if (variant.family == Family.FLUX1 && isFluxFill(head.json)) File(dir, FLUX_FILL_MARK).writeBytes(ByteArray(0))
             if (variant.family == Family.ANIMA_DIT && animaBlocks(head.json) == 40) File(dir, ANIMA29_MARK).writeBytes(ByteArray(0))
-            if (variant == DitVariant.MOSS && mossFewStep(name)) File(dir, MOSS_FEW_STEP_MARK).writeBytes(ByteArray(0))
+            if (variant == DitVariant.MOSS && mossFewStepImport(name, fileName)) File(dir, MOSS_FEW_STEP_MARK).writeBytes(ByteArray(0))
             // ⭐ The weights are the user's, so their SIZE is not ours to check
             // ([ModelSpec.BRING_YOUR_OWN]).
             File(dir, ModelSpec.BRING_YOUR_OWN).writeBytes(ByteArray(0))
@@ -1903,6 +1905,14 @@ object CustomModels {
 
     /** ⚠ Pure: whether a MOSS import's name says few-step ([MOSS_FEW_STEP_MARK]). */
     internal fun mossFewStep(name: String): Boolean = MOSS_FEW_STEP.containsMatchIn(name)
+
+    /**
+     * ⭐ Audit A02-3: a MOSS import is few-step when its typed name OR the picked file's own name says so. Only the
+     * typed name was read: `mossImageTurboGGUF8_v10.gguf` imported as `mymoss` was taken for a base fine-tune and got
+     * the 8-step LoRA on top of the one baked in (the state of Telegram #9488).
+     */
+    internal fun mossFewStepImport(name: String, fileName: String?): Boolean =
+        mossFewStep(name) || (fileName != null && mossFewStep(fileName))
 
     private val MOSS_FEW_STEP = Regex("(?i)turbo|dmd|lightning|hyper|lcm|fast|(?<![0-9])(4|6|8|10)[-_ ]?steps?")
 
