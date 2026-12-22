@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -309,7 +310,12 @@ internal fun ModelSwapDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.canvas_switch_title, swap.spec.label)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // ⚠ It scrolls (GitHub #215): an imported model's long name wraps in four places, and the last answer, "keep my steps",
+            // was cut off under the buttons with no way to reach it.
+            Column(
+                Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 swap.fromFamily?.let { from ->
                     Text(
                         stringResource(

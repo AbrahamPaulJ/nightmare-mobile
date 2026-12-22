@@ -659,7 +659,7 @@ fun SettingsScreen(
             }
         }
         Page.RESULTS -> Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // ⭐ The content filter (the user's call, 2026-11-29: opt-in here, always on in the Play build).
+            // ⭐ The content filter (the user's call, 2026-11-29: opt-in here, always on in the other build flavour).
             if (contentFilterRow != null) {
                 StudioCard {
                     SectionHeading(stringResource(R.string.filter_title), stringResource(R.string.filter_note))

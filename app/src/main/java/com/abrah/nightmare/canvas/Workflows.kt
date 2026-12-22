@@ -599,7 +599,7 @@ val RECIPES: List<Recipe> = listOf(
         aboutRes = R.string.flow_remove_bg_about,
     ),
     // ⭐⭐ A character from one picture (SnapRef v3 on Anima, GitHub #182): it needs an 8 Elite, so
-    // after the two 8 Gen 3 edits. ⚠ Not in the Play build ([RECIPES] drops it): the adapter is non-commercial.
+    // after the two 8 Gen 3 edits. ⚠ Not in the other build flavour ([RECIPES] drops it): the adapter is non-commercial.
     Recipe(
         SNAPREF, "Character from one picture",
         "Draw the character of your picture in a new scene, with Anima and SnapRef. Hair and face hold; the outfit can " +

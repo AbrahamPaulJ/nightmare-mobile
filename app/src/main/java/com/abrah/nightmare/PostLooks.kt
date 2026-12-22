@@ -305,6 +305,8 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
             // ⭐ The slider's other side, back in memory with it.
             l.previous?.let { host.image(it.imageId) }
             if (looks[nodeId] != l) return@launch
+            // ⚠ Binned, or another picture there by now, while this one was read from disk: it belongs to nothing ([start]).
+            if (of(nodeId)?.original?.imageId != l.original.imageId) return@launch
             if (there) { host.show(nodeId, l); host.changed(nodeId, l) }
             // ⚠ Its file was trimmed or the cache cleared: made again from the original.
             else if (l.at > 0) {

@@ -114,6 +114,8 @@ fun matchesSub(spec: ModelSpec, sub: SubKind): Boolean = when (sub) {
 internal fun typeWords(spec: ModelSpec): String = buildString {
     // ⭐ "SD 1.5" is typed sd15 too.
     append(spec.id).append(' ').append(spec.family.label).append(' ').append(spec.family.label.replace(".", ""))
+    // ⭐ ...and SDXL is typed xl: every one of them, whatever its name.
+    if (spec.family == com.abrah.nightmare.Family.SDXL) append(" xl")
     if (spec.isInpaintModel()) append(" inpaint inpainting")
     if (spec.family.edit) append(" edit editing")
     if (spec.family.dit) append(" dit")
@@ -130,9 +132,15 @@ private val HUMPS = Regex("""\p{Lu}?\p{Ll}+|\p{Lu}+(?!\p{Ll})""")
 /** Letters and digits apart: "YuE2" is yue, 2. */
 private fun parts(s: String): List<String> = PARTS.findAll(s).map { it.value.lowercase() }.toList()
 
-/** …and the words inside a run-together name: "AbsoluteReality" has a reality. */
+/**
+ * …and the words inside a run-together name: "AbsoluteReality" has a reality, "AnimagineXL" an xl, "AnythingV5" a v5. ⚠ A short
+ * one only in capitals, or one capital before a number: two small letters inside a name are not a word.
+ */
 private fun words(s: String): List<String> =
-    parts(s) + HUMPS.findAll(s).map { it.value.lowercase() }.filter { it.length > 2 }
+    parts(s) + HUMPS.findAll(s).filter { m ->
+        val w = m.value
+        w.length > 2 || (w.length == 2 && w.all(Char::isUpperCase)) || (w[0].isUpperCase() && w.length == 1 && s.getOrNull(m.range.last + 1)?.isDigit() == true)
+    }.map { it.value.lowercase() }
 
 /**
  * ⭐⭐ The search's one rule, for every kind of card (the user, 2026-12-22: "If i type ace its not showing ace models at top
@@ -209,6 +217,21 @@ fun archLabel(arch: Int): String = when {
     arch >= 69 -> "8 Gen 1+"
     else -> "888+"
 }
+
+/**
+ * ⭐ What a flow or a model says it needs on an 8s chip that has a floor of its own ([com.abrah.nightmare.Build.noFp16MinArch]).
+ * ⚠ Not [archLabel] of that floor: it is v73, the 8 Gen 2's too, which cannot run what the 8s chips do on INT8.
+ */
+const val S_CHIPS_LABEL = "8s Gen 3+"
+
+/** ⭐ A flow's chip badge on this phone. */
+internal fun flowChipLabel(r: com.abrah.nightmare.canvas.Recipe, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
+    if (r.floorOn(caps) != r.minArch) S_CHIPS_LABEL else archLabel(r.minArch)
+
+/** ⭐ A model's: the LOWEST floor of any build ([StatusLine]). */
+internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
+    if (spec.builds.any { it.noFp16RunsOn(caps) }) S_CHIPS_LABEL
+    else archLabel(spec.builds.minOfOrNull { it.minArch } ?: spec.minHtpArch)
 
 /** ⭐ Which group a family sits in on the Family menu. */
 fun Family.isModern(): Boolean = dit
@@ -659,8 +682,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
     // takes Klein 4B's FP8 (v79) and the card read "8 Elite+" for a model the 8 Gen 3 runs too
     // (the user, 2026-10-10); SD 1.5 read "8 Gen 2+" for models whose `_min` build runs from the 888.
     // ⭐ ...except on an 8s chip that has a floor of its own ([com.abrah.nightmare.Build.noFp16MinArch]): MOSS is not "8 Gen 3+" there.
-    val arch = spec.builds.firstOrNull { it.noFp16RunsOn(com.abrah.nightmare.DeviceProbe.caps()) }?.noFp16MinArch
-        ?: spec.builds.minOfOrNull { it.minArch } ?: spec.minHtpArch
+    val chip = modelChipLabel(spec, com.abrah.nightmare.DeviceProbe.caps())
     val (dot, word) = when {
         row.selected && row.installed -> MaterialTheme.colorScheme.primary to stringResource(R.string.mb_status_in_use)
         row.installed -> Color(0xFF34C38F) to stringResource(R.string.mb_status_installed)
@@ -677,7 +699,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!spec.isCustom) {
-                Text(archLabel(arch), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(chip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(8.dp))
             }
             Box(Modifier.size(7.dp).clip(CircleShape).background(dot))

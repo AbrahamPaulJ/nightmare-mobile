@@ -58,6 +58,17 @@ class ModelBrowserTest {
         assertTrue(matchesWords("anything", "  "))
     }
 
+    /** ⚠ 1.6.467 to 1.6.476 dropped the one and two letter ends of a name: "xl" missed AnimagineXL and the whole SDXL family. */
+    @Test
+    fun theShortEndOfANameIsAWord() {
+        assertEquals(1, searchRank("AnimagineXL", "", "xl"))
+        assertEquals(1, searchRank("AnythingV5", "", "v5"))
+        assertEquals("every SDXL model", specs.filter { it.family == Family.SDXL }.map { it.id }, specs.filter { it.family == Family.SDXL && matchesQuery(it, "xl") }.map { it.id })
+        assertFalse(matchesQuery(sd15, "xl"))
+        // ⚠ The rule itself holds: a word starts there, "ace" is not in a face.
+        assertEquals(null, searchRank("Fix faces", "surface", "ace"))
+    }
+
     // ---- the search's one list, every kind of card (the user, 2026-12-22) --------------------------------------------
 
     private fun card(name: String, type: String, installed: Boolean = false) = ModelHit(name, type, installed) {}

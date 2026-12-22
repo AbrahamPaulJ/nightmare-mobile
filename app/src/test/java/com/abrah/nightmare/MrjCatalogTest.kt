@@ -96,6 +96,9 @@ class MrjCatalogTest {
         )
         fun names(r: List<HarnessViewModel.MrjRow>) = r.map { it.entry.file }
         val all = com.abrah.nightmare.ui.MrjSort.NEWEST
+        // ⭐ The middle of a run-together file name.
+        val real = rows + HarnessViewModel.MrjRow(e("cyberrealistic-Q4_0.gguf", MrjCatalog.Kind.DIT, 3, 5), installed = false, progress = null)
+        assertEquals(listOf("cyberrealistic-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(real, "realistic Q4", null, null, true, all)))
         // ⭐ Fits this phone hides only what is sure not to run.
         assertEquals(listOf("krea2-a-Q4_0.gguf", "moss-b-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(rows, "", null, null, true, all)))
         assertEquals(listOf("krea2-a-Q4_0.gguf", "big_sdxl.zip", "moss-b-Q4_0.gguf"), names(com.abrah.nightmare.ui.mrjFilter(rows, "", null, null, false, all)))
