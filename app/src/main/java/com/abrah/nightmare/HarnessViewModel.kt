@@ -7312,7 +7312,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                done(null)
+                // ⚠⚠ Audit A10-2: NOT null. Null means "the matte is there" and lit Auto with nothing masked, and the
+                // next Run stopped with "the subject mask was made on another picture". A cancel has nothing to say:
+                // the empty note.
+                done("")
                 throw e
             } catch (e: Exception) {
                 say("auto mask failed. ${e.message}", bad = true)
