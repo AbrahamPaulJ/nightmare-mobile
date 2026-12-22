@@ -731,12 +731,23 @@ fun isSampler(type: String): Boolean = type in SAMPLER_TYPES
 val ROLLED_SEED_TYPES: Set<String> = SAMPLER_TYPES + "music.sample"
 
 /**
+ * ⭐⭐ The seed a sampler sends for the text on its node. ⚠⚠ Audit A03-6 + A07-5: read with `toIntOrNull`, a seed of
+ * 2,147,483,648 or more (half of A1111's and CivitAI's, every ComfyUI one, an API client's own) was null, so 0:
+ * every such picture was the seed-0 one, "cached" at the next Run, with the big number still on the node. The
+ * engine reads the seed as unsigned 32 bits (`get<unsigned>`), so the number is folded to those bits and carried in
+ * an Int (4294967295 is -1 here and 4294967295 there). The text on the node and in Results stays what was typed.
+ * Not a number: 0, as before.
+ */
+fun seedOf(text: String?): Int = ((text?.trim()?.toLongOrNull() ?: 0L) and 0xFFFFFFFFL).toInt()
+
+/**
  * ⚠ Pure: the seed a Run gives a node of [type] whose seed is [written] (null: its widget's [default]), or null when it
  * keeps its own. [pinned] (a resumed run's) wins; never 0, or the next run would read it back as "roll again".
  */
 fun seedRoll(type: String, written: String?, default: String?, pinned: String?, rng: java.util.Random): Int? {
     if (type !in ROLLED_SEED_TYPES) return null
-    if ((written ?: default).orEmpty().trim().toIntOrNull() != 0) return null
+    val text = (written ?: default).orEmpty().trim()
+    if (text.toLongOrNull() == null || seedOf(text) != 0) return null
     return pinned?.toIntOrNull()?.takeIf { it > 0 } ?: (rng.nextInt(Int.MAX_VALUE - 1) + 1)
 }
 
