@@ -1,5 +1,5 @@
-# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; CI runs 50864399195 and 50864407662, branch dit-200-gpu). As series, with ggml's OpenCL backend:
-#   gh workflow run dit-engine.yml --ref dit-200-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
+# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; CI runs 50939662692 and 50939698883, branch dit-192-gpu). As series, with ggml's OpenCL backend:
+#   gh workflow run dit-engine.yml --ref dit-192-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
 # and for the v82 one also -f cmake_args="-DCMAKE_C_FLAGS=-march=armv8.2-a+fp16+dotprod -DCMAKE_CXX_FLAGS=-march=armv8.2-a+fp16+dotprod".
 # It has its own 067, 080, 081, 085 and no 098, 100-102, 104-108. 115 and two of 119 are -gpu copies: the same change, other context;
 # so is 110, under its own name on that branch only. These engines load the APK's skels, so every ggml-hexagon HOST change goes in here
