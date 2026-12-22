@@ -34,6 +34,7 @@ class SelectUnderRunTest {
         }
         val graph = vm.canvas.workflow.graph
         vm.busy = true
+        vm.runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = 1L)
         vm.selectModel(other)
         shadowOf(Looper.getMainLooper()).idleFor(600, TimeUnit.MILLISECONDS)
         assertEquals("the flow under the run is untouched", graph, vm.canvas.workflow.graph)
@@ -43,5 +44,31 @@ class SelectUnderRunTest {
         shadowOf(Looper.getMainLooper()).idleFor(600, TimeUnit.MILLISECONDS)
         assertEquals("selected once the run has ended", other.id, SelectedModel.id)
         assertEquals(other.id, sampler().params["model"])
+    }
+
+    /** ⭐ A sweep counts as a run from its launch on: a model landing then retargeted the flow the sweep was about to render. */
+    @Test
+    fun aSweepIsARunWhileItsBackendLaunches() {
+        val graph = Graph(listOf(Node("p", "core.prompt", mapOf("prompt" to "a fox"))))
+        vm.updateCanvas(vm.canvas.copy(workflow = com.abrah.nightmare.canvas.Workflow(graph, mapOf("p" to com.abrah.nightmare.canvas.Pt(0f, 0f)))))
+        vm.runBatch(BatchSpec(listOf(BatchAxis("p", "prompt", listOf("a", "b")))))
+        assertEquals("the launch is under way", true, vm.busy)
+        val other = ModelCatalog.builtIn.first {
+            it.family == SelectedModel.spec.family && it.id != SelectedModel.id && it !in ModelCatalog.video
+        }
+        vm.selectModel(other)
+        assertEquals("the sweep's model stays", first, SelectedModel.id)
+    }
+
+    /** ⭐ FIXREVIEW-1: busy with something that is not a render (a health check), the selection is made at once. */
+    @Test
+    fun aBusyAppWithNoRenderSelectsAtOnce() {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        val other = ModelCatalog.builtIn.first {
+            it.family == SelectedModel.spec.family && it.id != SelectedModel.id && it !in ModelCatalog.video
+        }
+        vm.busy = true
+        vm.selectModel(other)
+        assertEquals(other.id, SelectedModel.id)
     }
 }
