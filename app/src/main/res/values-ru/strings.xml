@@ -1502,6 +1502,9 @@
     <string name="accent_pink">Розовый</string>
     <string name="compare_handle_cd">Сравнение: потяните влево, чтобы увидеть картинку до изменений</string>
     <string name="compare_handle_state">Исходная картинка показана на %1$d%%</string>
+    <string name="compare_with">Сравнить с</string>
+    <string name="compare_with_previous">Предыдущий шаг</string>
+    <string name="compare_with_original">Оригинал</string>
     <string name="sampling_fold">Сэмплер, зерно и CFG</string>
     <string name="sampling_seed_value">зерно %1$s</string>
     <string name="sampling_cfg_value">CFG %1$s</string>

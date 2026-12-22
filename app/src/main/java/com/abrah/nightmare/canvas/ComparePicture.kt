@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -25,8 +27,12 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -51,7 +57,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
@@ -98,10 +109,14 @@ internal fun ComparePicture(
     val aspect = frameOf.width.toFloat() / frameOf.height.coerceAtLeast(1)
     val density = LocalDensity.current
     val roomPx = with(density) { SIDE_ROOM.toPx() }
-    val handlePx = with(density) { HANDLE.toPx() }
+    val touchPx = with(density) { HANDLE_TOUCH.toPx() }
     var frame by remember { mutableStateOf(IntSize.Zero) }
     // The line's x within the picture, px. Past its width = at rest, in the room on the right.
     var lineX by remember(after, with?.before) { mutableFloatStateOf(Float.MAX_VALUE) }
+    // ⚠⚠ The gesture outlives a look: it must move the line that is DRAWN. Holding on to `lineX` itself, it kept the first
+    // picture's, and the slider was dead after the first post-processing (the user, 2026-12-22).
+    val moveLine = rememberUpdatedState { dx: Float, rest: Float -> lineX = (lineX.coerceIn(0f, rest) + dx).coerceIn(0f, rest) }
+    var asking by remember { mutableStateOf(false) }
     val restX = frame.width + roomPx / 2f
     val x = lineX.coerceIn(0f, restX)
     val shownBefore = if (frame.width == 0) 0f else (1f - x / frame.width).coerceIn(0f, 1f)
@@ -113,7 +128,7 @@ internal fun ComparePicture(
                 .pointerInput(restX, with == null) {
                     if (with != null) detectHorizontalDragGestures { change, dx ->
                         change.consume()
-                        lineX = (lineX.coerceIn(0f, restX) + dx).coerceIn(0f, restX)
+                        moveLine.value(dx, restX)
                     }
                 }
                 .padding(horizontal = SIDE_ROOM)
@@ -142,12 +157,24 @@ internal fun ComparePicture(
                     .fillMaxHeight()
                     .background(MaterialTheme.colorScheme.onSurface),
             )
-            CompareHandle(
-                shownBefore,
+            // ⭐ A long press on the handle asks what to compare with. ⚠ Its detector takes the press and never a move, so a
+            // drag from here is still the frame's, and a hold leaves the line where it is.
+            val tap = rememberUpdatedState { if (x < frame.width) onClick() }
+            val hold = if (with.choice) ({ asking = true }) else null
+            Box(
                 Modifier
                     .align(Alignment.CenterStart)
-                    .offset { IntOffset((x - handlePx / 2f).roundToInt(), 0) },
-            )
+                    .offset { IntOffset((x - touchPx / 2f).roundToInt(), 0) }
+                    .requiredSize(HANDLE_TOUCH)
+                    .then(
+                        if (hold == null) Modifier
+                        else Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { hold() }, onTap = { tap.value() }) },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                CompareHandle(shownBefore, Modifier, hold)
+                CompareChoice(asking) { asking = false }
+            }
         }
     }
 }
@@ -163,7 +190,8 @@ private fun DrawScope.drawBefore(before: ImageBitmap, r: CropRect, at: IntOffset
 
 /** The round handle on the line. [shownBefore]: how much of the picture shows the input, 0 to 1, read aloud. */
 @Composable
-private fun CompareHandle(shownBefore: Float, modifier: Modifier) {
+private fun CompareHandle(shownBefore: Float, modifier: Modifier, onHold: (() -> Unit)? = null) {
+    val ask = stringResource(R.string.compare_with)
     val label = stringResource(R.string.compare_handle_cd)
     val state = stringResource(R.string.compare_handle_state, (shownBefore * 100).roundToInt())
     Row(
@@ -175,6 +203,8 @@ private fun CompareHandle(shownBefore: Float, modifier: Modifier) {
             .semantics {
                 this.contentDescription = label
                 stateDescription = state
+                // ⭐ TalkBack's way to the choice.
+                if (onHold != null) onLongClick(ask) { onHold(); true }
             },
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -185,8 +215,40 @@ private fun CompareHandle(shownBefore: Float, modifier: Modifier) {
     }
 }
 
-/** What an output's picture is compared with: the input it started from, and the part of it the sampler framed. */
-internal class CompareWith(val before: ImageBitmap, val rect: CropRect)
+/**
+ * ⭐ What the slider compares with, asked by a long press on its handle (the user, 2026-12-22): the look before, or the
+ * untouched original. One answer for every output, remembered ([com.abrah.nightmare.Prefs.compareOriginal]).
+ */
+@Composable
+private fun CompareChoice(open: Boolean, onClose: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    DropdownMenu(expanded = open, onDismissRequest = onClose) {
+        Text(
+            stringResource(R.string.compare_with),
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        for ((original, label) in listOf(false to R.string.compare_with_previous, true to R.string.compare_with_original)) {
+            val chosen = com.abrah.nightmare.Prefs.compareOriginal == original
+            DropdownMenuItem(
+                text = { Text(stringResource(label)) },
+                leadingIcon = { RadioButton(selected = chosen, onClick = null) },
+                onClick = {
+                    com.abrah.nightmare.Prefs.setCompareOriginal(context, original)
+                    onClose()
+                },
+                modifier = Modifier.semantics { selected = chosen; role = Role.RadioButton },
+            )
+        }
+    }
+}
+
+/**
+ * What an output's picture is compared with, and the part of it the sampler framed. ⭐ [choice]: a look, which can be held
+ * against the one before or the original ([CompareChoice]); the flow's input picture leaves nothing to choose.
+ */
+internal class CompareWith(val before: ImageBitmap, val rect: CropRect, val choice: Boolean = false)
 
 /**
  * The picture wired into the node that feeds this output, with that node's framing, so both sides show one region.
@@ -206,7 +268,8 @@ internal fun compareWithFor(
 
 /**
  * ⭐⭐ What an output's slider shows, on the page and full screen (the user, 2026-12-22: "i want all images to be able to
- * use it"): every look against the untouched original. The original itself has only the flow's input picture, if any.
+ * use it"): every look against the one before it, or the untouched original ([CompareChoice]). The original itself has only the
+ * flow's input picture, if any.
  */
 internal fun compareFor(
     state: CanvasState,
@@ -217,7 +280,9 @@ internal fun compareFor(
 ): CompareWith? {
     val l = looks?.of(nodeId)
     if (l == null || l.at == 0) return compareWithFor(state, types, nodeId, imageFor)
-    return imageFor(l.original.imageId)?.let { CompareWith(it, CropRect(0f, 0f, 1f, 1f)) }
+    // ⚠ The look before may have left memory: the original is always there.
+    val before = l.previous?.takeIf { !com.abrah.nightmare.Prefs.compareOriginal }?.let { imageFor(it.imageId) } ?: imageFor(l.original.imageId)
+    return before?.let { CompareWith(it, CropRect(0f, 0f, 1f, 1f), choice = true) }
 }
 
 /**
@@ -286,7 +351,19 @@ internal fun CompareInViewer(
  * ⚠ [viewerLeft]: the viewer's own left edge in the window; the strip may be inset from it (a side navigation bar).
  */
 @Composable
-internal fun CompareStrip(line: CompareLine, drawn: Rect, viewer: IntSize, viewerLeft: () -> Float, modifier: Modifier = Modifier) {
+internal fun CompareStrip(
+    line: CompareLine,
+    drawn: Rect,
+    viewer: IntSize,
+    viewerLeft: () -> Float,
+    /** ⭐ Whether holding the handle asks what to compare with ([CompareWith.choice]). */
+    choice: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    // ⚠ Another look brings another line ([CompareLine] is remembered per picture): the gesture asks for today's.
+    val lineNow = rememberUpdatedState(line)
+    val choiceNow = rememberUpdatedState(choice)
+    var asking by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val handlePx = with(density) { HANDLE.toPx() }
     val touchPx = with(density) { HANDLE_TOUCH.toPx() }
@@ -325,12 +402,33 @@ internal fun CompareStrip(line: CompareLine, drawn: Rect, viewer: IntSize, viewe
                     down.consume()
                     fun move(to: Float) {
                         val (_, l, r) = now.value
-                        line.x = to.coerceAtLeast(l).takeIf { it < r }
+                        lineNow.value.x = to.coerceAtLeast(l).takeIf { it < r }
                     }
                     var at = now.value.first
                     if (kotlin.math.abs(down.position.x - handleAt.value(at)) > touchPx / 2f) {
                         at = lineFor.value(down.position.x)
                         move(at)
+                    } else if (choiceNow.value) {
+                        // ⭐ Held still on the handle: the choice, and the line stays. A move past the slop is the drag.
+                        val dragging = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                            var drag: Boolean? = null
+                            while (drag == null) {
+                                val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                                c?.consume()
+                                if (c == null || !c.pressed) drag = false
+                                else if (kotlin.math.abs(c.position.x - down.position.x) > viewConfiguration.touchSlop) {
+                                    at += (c.position.x - down.position.x) * paceNow.value
+                                    move(at)
+                                    drag = true
+                                }
+                            }
+                            drag
+                        }
+                        if (dragging == null) {
+                            asking = true
+                            do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
+                        }
+                        if (dragging != true) return@awaitEachGesture
                     }
                     horizontalDrag(down.id) { change ->
                         at += change.positionChange().x * paceNow.value
@@ -344,9 +442,9 @@ internal fun CompareStrip(line: CompareLine, drawn: Rect, viewer: IntSize, viewe
             val y = size.height / 2f
             drawLine(track, Offset(shown(left), y), Offset(shown(right), y), 2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
         }
-        CompareHandle(
-            shownBefore,
-            Modifier.align(Alignment.CenterStart).offset { IntOffset((shown(x) - handlePx / 2f).roundToInt(), 0) },
-        )
+        Box(Modifier.align(Alignment.CenterStart).offset { IntOffset((shown(x) - handlePx / 2f).roundToInt(), 0) }) {
+            CompareHandle(shownBefore, Modifier, if (choice) ({ asking = true }) else null)
+            CompareChoice(asking) { asking = false }
+        }
     }
 }

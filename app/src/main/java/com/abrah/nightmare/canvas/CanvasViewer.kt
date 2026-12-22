@@ -503,7 +503,7 @@ internal fun FullscreenImage(
         ) {
             // ⭐ A clip's seek bar first, nearest the picture ([com.abrah.nightmare.ui.ClipSeekBar], TG-050); Results the same.
             if (videoPath != null) com.abrah.nightmare.ui.ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-            if (comparing) CompareStrip(line, frameOf(if (pages.size > 1) pages[shownPage] else image, scale, offset), box, { viewerLeft })
+            if (comparing) CompareStrip(line, frameOf(if (pages.size > 1) pages[shownPage] else image, scale, offset), box, { viewerLeft }, compare?.choice == true)
             else if (hasStrip) Spacer(Modifier.height(48.dp))
             // ⚠ The lock goes INSIDE the seed's own container, not in the
             // loose row: a lock icon beside save and delete has no visible subject.

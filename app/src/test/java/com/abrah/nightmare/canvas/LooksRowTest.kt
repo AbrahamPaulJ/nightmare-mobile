@@ -122,6 +122,50 @@ open class LooksRowTest {
         assertEquals(before, frame())
     }
 
+    /** ⭐⭐ From the press on Upscale to the result nothing moves, far down the page, the bar under it folding its line meanwhile. */
+    @Test
+    @Config(qualifiers = "+h640dp")
+    fun pressingUpscaleMovesNothing() {
+        Prefs.setPostOpen(ctx, true)
+        var phase by androidx.compose.runtime.mutableIntStateOf(0)
+        val run = RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime().coerceAtLeast(1), now = "RealESRGAN x4plus anime 6B")
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Surface(Modifier.fillMaxSize()) {
+                    androidx.compose.foundation.layout.Column {
+                        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                            NodeInspectorBody(
+                                nodeId = "out", node = Node("out", MediaOutputNode.name, params = mapOf(MediaOutputNode.UPSCALE to "${phase > 0}")),
+                                type = NODE_TYPES[MediaOutputNode.name],
+                                onSetParam = { _, _, _ -> }, onDelete = {}, nodeActions = false, preview = picture,
+                                looks = LooksNav(if (phase == 2) 1 else 0, if (phase == 2) 2 else 1, upscaling = phase == 1, original = picture),
+                                compareWith = if (phase == 2) CompareWith(picture, CropRect(0f, 0f, 1f, 1f)) else null, runFrame = if (phase == 1) run else null,
+                                onSaveImage = {}, onStarImage = {}, onKeepImage = {}, onClearOutput = {}, onUpscale = {}, seed = "1521459070",
+                            )
+                        }
+                        androidx.compose.foundation.layout.Box(Modifier.width(50.dp).height(if (phase == 1) 60.dp else 130.dp))
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val scroller = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("scrolls") {
+            (it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)?.maxValue?.invoke() ?: 0f) > 0f
+        })[0]
+        fun where() = scroller.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].value()
+        scroller.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 99999f) }
+        rule.waitForIdle()
+        fun row() = rule.onNode(hasText(ctx.getString(R.string.post_colour_title))).fetchSemanticsNode().positionInRoot
+        val start = where(); val at = row()
+        assertTrue("scrolled: $start", start > 0f)
+        for (p in listOf(1, 2)) {
+            phase = p
+            rule.waitForIdle()
+            assertEquals("phase $p: the page", start, where(), 0f)
+            assertEquals("phase $p: a row on it", at, row())
+        }
+    }
+
     /** ⭐⭐ Ten taps on the arrows and the page has not moved (the user, 2026-12-22), nor the arrows under the finger. */
     private fun tenTaps(advanced: Boolean, toTheEnd: Boolean) {
         Prefs.setPostOpen(ctx, true)
@@ -178,7 +222,7 @@ open class LooksRowTest {
             held = androidx.compose.foundation.rememberScrollState(); loose = androidx.compose.foundation.rememberScrollState()
             androidx.compose.foundation.layout.Row(Modifier.height(400.dp)) {
                 for ((state, holds) in listOf(held to true, loose to false)) androidx.compose.foundation.layout.Column(
-                    Modifier.width(50.dp).verticalScroll(state).then(if (holds) Modifier.staysWhileStepping(state, "out", at) else Modifier),
+                    Modifier.width(50.dp).then(if (holds) Modifier.verticalScrollThatStays(state, "out", at) else Modifier.verticalScroll(state)),
                 ) { androidx.compose.foundation.layout.Box(Modifier.width(50.dp).height(if (at == 0) 1000.dp else 500.dp)) }
             }
         }

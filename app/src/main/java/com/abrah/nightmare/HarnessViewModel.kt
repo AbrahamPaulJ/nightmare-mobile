@@ -11319,7 +11319,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 beforePreviews = c.beforePreviews - nodeId,
             )
             // ⚠ The others are on disk: a dozen enlarged pictures in memory is 700 MB.
-            for (l in looks.items) if (l.imageId != now.imageId && l.imageId != base.imageId && lookCache.has(l.imageId)) {
+            for (l in looks.items) if (l.imageId != now.imageId && l.imageId != base.imageId && l.imageId != looks.previous?.imageId && lookCache.has(l.imageId)) {
                 ops.images.remove(l.imageId)
                 bitmaps.remove(l.imageId)
             }

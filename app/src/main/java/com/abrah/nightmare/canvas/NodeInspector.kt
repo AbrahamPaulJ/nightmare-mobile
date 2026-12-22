@@ -1239,7 +1239,7 @@ internal fun NodeInspectorBody(
             .padding(bottom = 20.dp)
             // ⭐ Fades at an edge with more beyond it ([com.abrah.nightmare.ui.fadingEdges]), not a hard cut.
             .then(if (scrolls) rememberScrollState().let {
-                Modifier.navigationBarsPadding().fadingEdges(it).verticalScroll(it).staysWhileStepping(it, nodeId, looks?.at)
+                Modifier.navigationBarsPadding().fadingEdges(it).verticalScrollThatStays(it, nodeId, looks?.let { l -> Triple(l.at, l.count, runFrame != null) })
             } else Modifier),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -2436,7 +2436,7 @@ internal fun NodeInspectorBody(
         // (§5.7). An inpaint node carried it too (the user, 2026-09-17).
         // ⚠ Only under a RESULT ([outputSlot]): during a run the picture forming is the 128x128 projection, and its
         // size read as the render's (the user, 1.6.404 walkthrough).
-        if (node.type != "core.output" || outputSlot(runFrame != null, previewLive || looks?.upscaling == true) == OutputSlot.RESULT) {
+        if (node.type != "core.output" || looks?.upscaling == true || outputSlot(runFrame != null, previewLive) == OutputSlot.RESULT) {
             preview?.takeIf { cropSource == null && maskSource == null }?.let { sizeAndSeed(it) }
         }
 

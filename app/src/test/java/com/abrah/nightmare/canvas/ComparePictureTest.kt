@@ -9,7 +9,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.dp
@@ -81,5 +87,83 @@ class ComparePictureTest {
         rule.onNodeWithContentDescription("output").performTouchInput { swipeLeft(startX = right - 2f, endX = centerX) }
         rule.waitForIdle()
         rule.onRoot().captureRoboImage(goldenPath(this, "compare-dragged"))
+    }
+
+    private val ctx get() = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+    private fun text(id: Int, vararg a: Any) = ctx.getString(id, *a)
+    private fun handle() = rule.onNodeWithContentDescription(text(com.abrah.nightmare.R.string.compare_handle_cd))
+    private fun state() = handle().fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription]
+    private fun drag(dx: Float) {
+        handle().performTouchInput { down(center); repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(dx / 10f, 0f)) }; up() }
+        rule.waitForIdle()
+    }
+
+    /** ⭐⭐ The line moves on EVERY look: after a colour, an enlargement, a second change, and after the arrows. */
+    @Test
+    fun theSliderWorksAfterEveryStep() {
+        fun pic(c: Int, n: Int) = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ARGB_8888).also { it.eraseColor(c) }.asImageBitmap()
+        val looks = listOf(pic(-0xff0100, 64), pic(-0xffff01, 64), pic(-0x10000, 256), pic(-0x100, 256))
+        var at by androidx.compose.runtime.mutableIntStateOf(0)
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Surface {
+                    ComparePicture(
+                        after = looks[at], with = if (at == 0) null else CompareWith(looks[at - 1], CropRect(0f, 0f, 1f, 1f), choice = true),
+                        contentDescription = "output", box = Modifier.padding(12.dp).heightIn(max = 360.dp), onClick = {}, frameOf = looks[0],
+                    )
+                }
+            }
+        }
+        val rest = text(com.abrah.nightmare.R.string.compare_handle_state, 0)
+        for (step in listOf(1, 2, 3, 2, 1, 0, 1, 3)) {
+            at = step
+            rule.waitForIdle()
+            if (step == 0) continue
+            org.junit.Assert.assertEquals("look $step at rest", rest, state())
+            drag(-500f)
+            org.junit.Assert.assertNotEquals("look $step dragged", rest, state())
+        }
+    }
+
+    private fun choices(choice: Boolean) = rule.setContent {
+        NightmareTheme(darkTheme = true) {
+            Surface {
+                ComparePicture(
+                    after = solid(android.graphics.Color.rgb(40, 160, 90)),
+                    with = CompareWith(solid(android.graphics.Color.rgb(40, 90, 200)), CropRect(0f, 0f, 1f, 1f), choice),
+                    contentDescription = "output", box = Modifier.padding(12.dp).heightIn(max = 360.dp), onClick = {},
+                )
+            }
+        }
+    }
+
+    @org.junit.After fun forget() = com.abrah.nightmare.Prefs.setCompareOriginal(ctx, false)
+
+    /** ⭐ Held, the handle asks and the line stays; the answer is remembered. Previous step is the default. */
+    @Test
+    fun holdingTheHandleAsksWhatToCompareWith() {
+        choices(true)
+        val previous = text(com.abrah.nightmare.R.string.compare_with_previous)
+        drag(-500f)
+        rule.onNodeWithText(previous).assertDoesNotExist()
+        val was = state()
+        handle().performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNodeWithText(previous).assertIsSelected()
+        org.junit.Assert.assertEquals("the line stays", was, state())
+        com.github.takahirom.roborazzi.captureScreenRoboImage(goldenPath(this, "compare-choice"))
+        rule.onNodeWithText(text(com.abrah.nightmare.R.string.compare_with_original)).performClick()
+        rule.waitForIdle()
+        org.junit.Assert.assertTrue(com.abrah.nightmare.Prefs.compareOriginal)
+        rule.onNodeWithText(previous).assertDoesNotExist()
+    }
+
+    /** An image to image original against its input: nothing to choose. */
+    @Test
+    fun againstTheInputPictureThereIsNoChoice() {
+        choices(false)
+        handle().performTouchInput { longClick() }
+        rule.waitForIdle()
+        rule.onNodeWithText(text(com.abrah.nightmare.R.string.compare_with_previous)).assertDoesNotExist()
     }
 }

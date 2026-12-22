@@ -74,6 +74,8 @@ data class Look(val imageId: String, val width: Int, val height: Int, val params
 data class Looks(val items: List<Look>, val at: Int = 0) {
     val original: Look get() = items.first()
     val current: Look get() = items[at]
+    /** What the slider holds the current look against unless the original is asked for. */
+    val previous: Look? get() = items.getOrNull(at - 1)
     val canBack: Boolean get() = at > 0
     val canForward: Boolean get() = at < items.lastIndex
 
@@ -290,6 +292,8 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         host.setSettings(nodeId, l.current.params)
         scope.launch {
             val there = host.image(l.current.imageId) != null
+            // ⭐ The slider's other side, back in memory with it.
+            l.previous?.let { host.image(it.imageId) }
             if (looks[nodeId] != l) return@launch
             if (there) { host.show(nodeId, l); host.changed(nodeId, l) }
             // ⚠ Its file was trimmed or the cache cleared: made again from the original.
@@ -323,6 +327,7 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
                 val p = w.want
                 val out = withContext(Dispatchers.Default) { MediaOutputNode.coloured(bmp, todo(p)) ?: bmp }
                 val id = host.store(out, l)
+                of(nodeId)?.added(Look(id, out.width, out.height, p, sig(p)))?.previous?.let { host.image(it.imageId) }
                 // ⚠ Another picture is on the node by now (a Run, another flow): this one belongs to nothing.
                 val now = of(nodeId)
                 if (now == null || now.original.imageId != l.original.imageId) return@launch

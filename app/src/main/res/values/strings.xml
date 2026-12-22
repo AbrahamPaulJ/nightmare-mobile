@@ -1507,6 +1507,9 @@
     <string name="accent_pink">Pink</string>
     <string name="compare_handle_cd">Compare: drag left to see the picture before</string>
     <string name="compare_handle_state">%1$d%% of the input shown</string>
+    <string name="compare_with">Compare with</string>
+    <string name="compare_with_previous">Previous step</string>
+    <string name="compare_with_original">Original</string>
     <string name="sampling_fold">Scheduler, seed and CFG</string>
     <string name="sampling_seed_value">seed %1$s</string>
     <string name="sampling_cfg_value">CFG %1$s</string>

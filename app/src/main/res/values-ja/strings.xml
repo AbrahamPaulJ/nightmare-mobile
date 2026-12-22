@@ -1489,6 +1489,9 @@
 <string name="accent_pink">ピンク</string>
 <string name="compare_handle_cd">比較：左へドラッグすると前の画像が見えます</string>
 <string name="compare_handle_state">入力画像を %1$d%% 表示中</string>
+<string name="compare_with">比較する相手</string>
+<string name="compare_with_previous">前のステップ</string>
+<string name="compare_with_original">元の画像</string>
 <string name="sampling_fold">スケジューラ、シード、CFG</string>
 <string name="sampling_seed_value">シード %1$s</string>
 <string name="sampling_cfg_value">CFG %1$s</string>

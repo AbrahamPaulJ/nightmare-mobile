@@ -1,6 +1,7 @@
 package com.abrah.nightmare
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import com.abrah.nightmare.canvas.CanvasState
 import com.abrah.nightmare.canvas.Workflow
 import java.io.File
@@ -110,6 +111,28 @@ class PostLooksTest {
         // No sampler, no seed, no lock.
         assertEquals(sampler, phone.canvas.workflow.graph.byId["sa"])
         assertEquals("true", phone.param("a", up))
+    }
+
+    /** ⭐ The slider's other side: the look before, or the original when that is asked for. The original has none. */
+    @Test
+    fun theSliderComparesWithTheStepBefore() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val seen = HashMap<String, androidx.compose.ui.graphics.ImageBitmap>()
+        fun image(id: String) = phone.pixels[id]?.let { b -> seen.getOrPut(id) { b.asImageBitmap() } }
+        fun before() = com.abrah.nightmare.canvas.compareFor(phone.canvas, phone.types, "oa", post, ::image)?.before
+        phone.ran("a", "base")
+        assertNull(before())
+        set("a", up to "true"); until("two") { count("a") == 2 }
+        val second = phone.shown("a")!!
+        assertEquals(image("base"), before())
+        set("a", auto to "true"); until("three") { count("a") == 3 }
+        assertEquals(image(second), before())
+        try {
+            Prefs.setCompareOriginal(ctx, true)
+            assertEquals(image("base"), before())
+        } finally { Prefs.setCompareOriginal(ctx, false) }
+        post.back("oa")
+        assertEquals(image("base"), before())
     }
 
     @Test

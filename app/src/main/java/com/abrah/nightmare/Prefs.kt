@@ -1,6 +1,8 @@
 package com.abrah.nightmare
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
 /**
  * ⭐ The app's own settings, as opposed to the graph's.
@@ -92,6 +94,7 @@ object Prefs {
         moreOptionsOpen = p.getBoolean(KEY_MORE_OPTIONS, false)
         samplingOpen = p.getBoolean(KEY_SAMPLING_OPEN, false)
         postOpen = p.getBoolean(KEY_POST_OPEN, false)
+        compareOriginal = p.getBoolean(KEY_COMPARE_ORIGINAL, false)
         wanStream = p.getBoolean(KEY_WAN_STREAM, false)
         heatPause = p.getBoolean(KEY_HEAT_PAUSE, false)
         heatPauseAt = p.getInt(KEY_HEAT_PAUSE_AT, HEAT_PAUSE_DEFAULT).takeIf { it in HEAT_PAUSE_STOPS } ?: HEAT_PAUSE_DEFAULT
@@ -179,6 +182,15 @@ object Prefs {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_POST_OPEN, value).apply()
     }
 
+    /** ⭐ The output slider's other side: the look before (false) or the original. Compose state: the picture follows it at once. */
+    var compareOriginal: Boolean by androidx.compose.runtime.mutableStateOf(false)
+        private set
+
+    fun setCompareOriginal(context: Context, value: Boolean) {
+        compareOriginal = value
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_COMPARE_ORIGINAL, value).apply()
+    }
+
     // ---- the three views (the user's design, 2026-10-08) ----------------------
 
     private const val KEY_VIEW = "default_view"
@@ -187,6 +199,7 @@ object Prefs {
     private const val KEY_MORE_OPTIONS = "more_options_open"
     private const val KEY_SAMPLING_OPEN = "sampling_open"
     private const val KEY_POST_OPEN = "post_processing_open"
+    private const val KEY_COMPARE_ORIGINAL = "compare_with_original"
 
     /**
      * ⭐ What the app opens on. NULL until the person has been asked (first launch: Nodes for

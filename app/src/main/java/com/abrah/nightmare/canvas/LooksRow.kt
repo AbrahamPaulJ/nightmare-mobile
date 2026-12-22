@@ -3,10 +3,13 @@ package com.abrah.nightmare.canvas
 import com.abrah.nightmare.ui.HintIconButton
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -23,10 +26,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -61,31 +67,47 @@ internal fun looksNav(looks: PostLooks, nodeId: String, imageFor: (String) -> Im
 }
 
 /**
- * ⭐⭐ The arrows never move the page (the user, 2026-12-22: "dont force scroll to different point"). A look has its own
- * switches, so its page can be shorter, and a page scrolled near its end was pulled up by that. From a step on the page
- * stays at least as long as what is on the screen needs. ⚠ Decided while measuring: a frame later the pull has happened.
+ * ⭐⭐ The arrows never move the page (the user, 2026-12-22: "dont force scroll to different point"), nor does pressing
+ * Upscale. A page scrolled near its end is pulled when it gets shorter (a look has its own switches) or its window taller
+ * (the run bar folds its line away while it enlarges). From each [step] on, the page stays as long as what is on the
+ * screen needs. ⚠ Decided while measuring, in ONE chain with the scroll: a frame later the pull has happened.
  */
 @Composable
-internal fun Modifier.staysWhileStepping(scroll: androidx.compose.foundation.ScrollState, nodeId: String, at: Int?): Modifier {
-    val held = remember(nodeId) { intArrayOf(at ?: -1, 0) }
+internal fun Modifier.verticalScrollThatStays(scroll: androidx.compose.foundation.ScrollState, nodeId: String, step: Any?): Modifier {
+    val held = remember(nodeId) { HeldPage(step) }
     return layout { measurable, constraints ->
-        val step = at ?: -1
-        if (step != held[0]) {
-            held[1] = if (step < 0) 0 else androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { scroll.value + scroll.viewportSize }
-            held[0] = step
+        held.window = if (constraints.hasBoundedHeight) constraints.maxHeight else 0
+        val p = measurable.measure(constraints)
+        layout(p.width, p.height) { p.place(0, 0) }
+    }.verticalScroll(scroll).layout { measurable, constraints ->
+        if (step != held.step) {
+            held.step = step
+            held.at = if (step == null) -1 else androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { scroll.value }
         }
         val p = measurable.measure(constraints)
-        layout(p.width, maxOf(p.height, held[1])) { p.place(0, 0) }
+        layout(p.width, if (held.at < 0) p.height else maxOf(p.height, held.at + held.window)) { p.place(0, 0) }
+    }
+}
+
+private class HeldPage(var step: Any?, var at: Int = -1, var window: Int = 0)
+
+/** ⭐ [content] in its place but not to be used: dimmed, no touches, nothing to read out. While a picture enlarges. */
+@Composable
+internal fun Resting(content: @Composable () -> Unit) {
+    Box {
+        Box(Modifier.alpha(0.38f).clearAndSetSemantics {}) { content() }
+        Box(Modifier.matchParentSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
     }
 }
 
 /**
  * ⭐⭐ Back and forward through the looks tried on this picture (the user, 2026-12-22), centred under it. ⚠ Never ON it: a
- * control over the picture hides pixels being judged. Not drawn until there is a second look.
+ * control over the picture hides pixels being judged. ⭐ Until there is a second look only its room is there: the first one
+ * moves nothing.
  */
 @Composable
 internal fun LooksRow(nav: LooksNav) {
-    if (nav.count < 2) return
+    if (nav.count < 2) { androidx.compose.foundation.layout.Spacer(Modifier.height(48.dp)); return }
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,

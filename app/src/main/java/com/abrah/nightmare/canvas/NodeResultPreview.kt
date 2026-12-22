@@ -74,10 +74,57 @@ internal fun NodeResultPreview(
     compareWith: CompareWith? = null,
     looks: LooksNav? = null,
 ) {
+    // ⭐⭐⭐ **The icons, ABOVE the picture they act on** — the user's
+    // call, 2026-09-22, and the same order the Received half uses.
+    // ⚠ The SAME row the fullscreen viewer draws, in the same order,
+    // with the same confirm on the bin (`docs/UI.md` §8.3).
+    // ⭐ A Face edit node draws it UNDER its picture and without the bin (the user, 2026-10-21): the
+    // picture is the page there, and Run makes it again.
+    val actions: @Composable () -> Unit = { if (onSaveImage != null) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            PictureActions(
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                deleteTint = MaterialTheme.colorScheme.error,
+                isClip = hasClip,
+                // ⭐⭐ With a Received picture above, this drops the
+                // ENLARGEMENT and leaves that one as the node's output.
+                // With no pair, it empties the node as it always did.
+                onDelete = if (faceNode) null else if (beforeImage != null) onDropEnlargement else onClearOutput,
+                deleteTitle = if (beforeImage != null) stringResource(R.string.inspector_drop_upscaled_title) else null,
+                deleteBody = if (beforeImage != null) {
+                    stringResource(R.string.inspector_drop_upscaled_body)
+                } else null,
+                onKeep = onKeepImage,
+                onDownload = { onSaveImage() },
+                onShare = { onShareImage() },
+                onSendTo = { onSendImage() },
+                onStar = onStarImage,
+                kept = kept,
+                favourite = favourite,
+                keepDisabledReason = keepDisabledReason,
+                onDisabledAction = onDisabledAction,
+                starKeptTint = com.abrah.nightmare.ui.StarKept,
+                starIdleTint = com.abrah.nightmare.ui.StarIdle,
+                // ⚠⚠ Disabled while `auto upscale` is on — the user's
+                // call: the node is already enlarging every render, so
+                // a button offering to enlarge it again is offering
+                // nothing.
+                onUpscale = onUpscale,
+                upscaleDisabledReason = upscaleDisabledReason,
+                onInfo = onShowInfo,
+            )
+        }
+    } }
     // ⭐⭐ While a Default view run goes, the output page shows the run where its picture will
     // be — the frame at the render's shape, log inside, no popup ([RunFrame], 2026-10-10).
     // ⭐ With a frame of the picture forming, the frame shows IT under a slim progress line ([OutputSlot.FORMING]).
+    // ⭐ Enlarging: the icons and the arrows keep their places, dimmed, so pressing Upscale moves nothing (the user, 2026-12-22).
+    val enlarging = looks?.upscaling == true && preview != null
     if (runFrame != null && node.type == "core.output") {
+        if (enlarging) Resting(actions)
         RunFrame(
             runFrame,
             // ⭐ Enlarging the picture that is there: it stays in the frame, at its own shape, over the run's line.
@@ -86,6 +133,7 @@ internal fun NodeResultPreview(
             fullLogOnTap = false,
             forming = preview?.takeIf { outputSlot(true, previewLive || looks?.upscaling == true) == OutputSlot.FORMING },
         )
+        if (enlarging) looks?.let { Resting { LooksRow(it) } }
     } else preview?.takeIf { cropSource == null && maskSource == null }?.let { still ->
         // ⭐ Only labelled when there is a "Received" picture above it to
         // read against — every other node with a preview still shows one
@@ -97,50 +145,6 @@ internal fun NodeResultPreview(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        // ⭐⭐⭐ **The icons, ABOVE the picture they act on** — the user's
-        // call, 2026-09-22, and the same order the Received half uses.
-        // ⚠ The SAME row the fullscreen viewer draws, in the same order,
-        // with the same confirm on the bin (`docs/UI.md` §8.3).
-        // ⭐ A Face edit node draws it UNDER its picture and without the bin (the user, 2026-10-21): the
-        // picture is the page there, and Run makes it again.
-        val actions: @Composable () -> Unit = { if (onSaveImage != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                PictureActions(
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    deleteTint = MaterialTheme.colorScheme.error,
-                    isClip = hasClip,
-                    // ⭐⭐ With a Received picture above, this drops the
-                    // ENLARGEMENT and leaves that one as the node's output.
-                    // With no pair, it empties the node as it always did.
-                    onDelete = if (faceNode) null else if (beforeImage != null) onDropEnlargement else onClearOutput,
-                    deleteTitle = if (beforeImage != null) stringResource(R.string.inspector_drop_upscaled_title) else null,
-                    deleteBody = if (beforeImage != null) {
-                        stringResource(R.string.inspector_drop_upscaled_body)
-                    } else null,
-                    onKeep = onKeepImage,
-                    onDownload = { onSaveImage() },
-                    onShare = { onShareImage() },
-                    onSendTo = { onSendImage() },
-                    onStar = onStarImage,
-                    kept = kept,
-                    favourite = favourite,
-                    keepDisabledReason = keepDisabledReason,
-                    onDisabledAction = onDisabledAction,
-                    starKeptTint = com.abrah.nightmare.ui.StarKept,
-                    starIdleTint = com.abrah.nightmare.ui.StarIdle,
-                    // ⚠⚠ Disabled while `auto upscale` is on — the user's
-                    // call: the node is already enlarging every render, so
-                    // a button offering to enlarge it again is offering
-                    // nothing.
-                    onUpscale = onUpscale,
-                    upscaleDisabledReason = upscaleDisabledReason,
-                    onInfo = onShowInfo,
-                )
-            }
-        } }
         if (!faceNode) actions()
         // ⭐⭐ A clip loops here exactly as it does on the node.
         //

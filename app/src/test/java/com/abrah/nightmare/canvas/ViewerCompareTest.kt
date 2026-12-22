@@ -16,6 +16,8 @@ import androidx.compose.ui.test.pinch
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.abrah.nightmare.goldenPath
 import com.abrah.nightmare.ui.NightmareTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -105,6 +107,33 @@ class ViewerCompareTest {
             pinch(center - Offset(40f, 0f), center - Offset(120f, 0f), center + Offset(40f, 0f), center + Offset(120f, 0f))
         }
         rule.waitForIdle()
+    }
+
+    /** ⭐ Full screen the same: another look's line moves too, a hold asks and moves nothing. */
+    @Test
+    fun onEveryLookTheLineMovesAndAHoldAsks() {
+        val after = solid(android.graphics.Color.GREEN, 64, 64)
+        val befores = listOf(solid(android.graphics.Color.BLUE, 64, 64), solid(android.graphics.Color.RED, 64, 64))
+        var at by androidx.compose.runtime.mutableIntStateOf(0)
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Surface { Box(Modifier.testTag("viewer")) { FullscreenImage(after, onDismiss = { closed++ }, onSave = {}, compare = CompareWith(befores[at], CropRect(0f, 0f, 1f, 1f), choice = true)) } }
+            }
+        }
+        val previous = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(com.abrah.nightmare.R.string.compare_with_previous)
+        for (i in listOf(0, 1, 0)) {
+            at = i
+            rule.waitForIdle()
+            assertEquals(percent(0), state())
+            dragHandle(rule.onRoot().fetchSemanticsNode().boundsInRoot.center.x - handleX())
+            assertEquals("look $i", percent(50), state())
+        }
+        val hold = handle().fetchSemanticsNode().boundsInRoot.center
+        rule.onNodeWithTag("viewer").performTouchInput { down(hold); advanceEventTime(1000); move(); up() }
+        rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasText(previous)).assertExists()
+        assertEquals("the line stays", percent(50), state())
+        assertEquals(0, closed)
     }
 
     @Test
