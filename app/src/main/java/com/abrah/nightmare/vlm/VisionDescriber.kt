@@ -336,10 +336,32 @@ object VisionDescriber : DescribeModel {
     private fun freeMemoryFor(ctx: Context) {
         val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-        if (mi.availMem < 5L shl 30 && BackendProcess.launchedKey != null) {
-            Log.i(TAG, "free ${mi.availMem shr 20} MB: unloading the checkpoint first")
-            BackendProcess.stop()
+        val rendering = com.abrah.nightmare.RunLock.heldBy != null || com.abrah.nightmare.Backend.streaming()
+        when (unloadFor(mi.availMem, BackendProcess.launchedKey != null, rendering)) {
+            Unload.NO -> Unit
+            Unload.REFUSE -> throw IOException(RENDERING)
+            Unload.STOP -> {
+                Log.i(TAG, "free ${mi.availMem shr 20} MB: unloading the checkpoint first")
+                BackendProcess.stop()
+            }
         }
+    }
+
+    internal enum class Unload { NO, STOP, REFUSE }
+
+    /** ⚠ What Describe and Enhance say when they would have to stop the backend under a render ([unloadFor]). */
+    internal const val RENDERING = "a picture is rendering and there is no memory for both. Try again when it has finished"
+
+    /**
+     * ⚠⚠ Audit A14-1: whether the checkpoint goes out first. Short of memory with a model [loaded], yes, unless a
+     * job holds the backend ([rendering]: the run lock every backend job takes, or an open stream): Describe or
+     * Enhance tapped during a Run stopped the backend under it and the render was gone. A stream alone is not the
+     * test: a Run that is launching, decoding, upscaling or between two nodes has none.
+     */
+    internal fun unloadFor(availBytes: Long, loaded: Boolean, rendering: Boolean): Unload = when {
+        availBytes >= 5L shl 30 || !loaded -> Unload.NO
+        rendering -> Unload.REFUSE
+        else -> Unload.STOP
     }
 
     /**
