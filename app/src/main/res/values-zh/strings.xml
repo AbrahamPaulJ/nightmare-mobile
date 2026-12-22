@@ -897,7 +897,7 @@
     <string name="knob_allow_padding">允许填充</string>
     <string name="knob_auto_upscale">自动放大</string>
     <string name="knob_match_colours">匹配颜色</string>
-    <string name="knob_auto_colour">自动调色</string>
+    <string name="knob_auto_colour">色彩校正</string>
     <string name="knob_adjust_colours">调整颜色</string>
     <string name="knob_brightness">亮度</string>
     <string name="knob_contrast">对比度</string>
@@ -905,7 +905,7 @@
     <string name="knob_warmth">色温</string>
     <string name="hint_match_colours">保持输入图片的颜色：图生图、局部重绘以及修复面部或手部的结果都沿用它的颜色，不留色差接缝。没有输入图片且不修复时不起作用。</string>
     <string name="hint_auto_colour">修正发灰或偏色的图片：让暗部够暗、亮部够亮，并去除偏色。暖色场景仍保持温暖。</string>
-    <string name="hint_adjust_colours">显示四个滑块（亮度、对比度、饱和度、色温），在自动调色之后手动微调图片。点“立即应用”即可在上一张图片上看到变化，无需重新生成。</string>
+    <string name="hint_adjust_colours">亮度、对比度、饱和度和色温，在色彩校正之后应用。对屏幕上的图片和之后每张新图片生效。</string>
     <string name="hint_warmth">小于 0 更冷（偏蓝），大于 0 更暖（偏橙）。</string>
     <string name="knob_enlarge">放大 ×2</string>
     <string name="knob_fix_seed">修复种子</string>

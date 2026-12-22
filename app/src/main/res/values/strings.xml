@@ -925,7 +925,7 @@
     <string name="knob_allow_padding">Allow padding</string>
     <string name="knob_auto_upscale">Auto upscale</string>
     <string name="knob_match_colours">Match colours</string>
-    <string name="knob_auto_colour">Auto colour</string>
+    <string name="knob_auto_colour">Colour correction</string>
     <string name="knob_adjust_colours">Adjust colours</string>
     <string name="knob_brightness">Brightness</string>
     <string name="knob_contrast">Contrast</string>
@@ -933,7 +933,7 @@
     <string name="knob_warmth">Warmth</string>
     <string name="hint_match_colours">Keeps the colours of the picture going in: image to image, inpaint and Fix faces or hands come back in its colours, with no tinted seam. Does nothing when no picture goes in and nothing is fixed.</string>
     <string name="hint_auto_colour">Fixes a dull or tinted picture: makes the darkest parts dark and the brightest bright, and removes a colour cast. A warm scene stays warm.</string>
-    <string name="hint_adjust_colours">Shows four sliders (brightness, contrast, saturation, warmth) to tune the picture by hand, after Auto colour. Apply now shows the change on the last picture without rendering it again.</string>
+    <string name="hint_adjust_colours">Brightness, contrast, saturation and warmth, after Colour correction. Works on the picture on screen, and on each new one.</string>
     <string name="hint_warmth">Below 0 cooler (bluer), above 0 warmer (more orange).</string>
     <string name="knob_enlarge">Enlarge ×2</string>
     <string name="knob_fix_seed">Fix seed</string>

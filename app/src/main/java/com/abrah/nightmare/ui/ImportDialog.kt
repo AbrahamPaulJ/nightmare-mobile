@@ -45,8 +45,8 @@ import com.abrah.nightmare.R
  * which asks for a zip.
  */
 @Composable
-fun ImportButton(enabled: Boolean, onClick: () -> Unit) {
-    HintIconButton(onClick = onClick, hint = stringResource(R.string.import_add_cd), enabled = enabled) {
+fun ImportButton(enabled: Boolean, @androidx.annotation.StringRes hint: Int = R.string.import_add_cd, onClick: () -> Unit) {
+    HintIconButton(onClick = onClick, hint = stringResource(hint), enabled = enabled) {
         Icon(Icons.Filled.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
     }
 }

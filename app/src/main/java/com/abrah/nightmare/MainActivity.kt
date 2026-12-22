@@ -880,13 +880,13 @@ fun HarnessScreen(
                 // ⚠ `application/octet-stream` alongside the real type: plenty of providers hand a file over as
                 // octet-stream, and filtering on the exact type greys out the file the user came to pick.
                 flowsAction = {
-                    com.abrah.nightmare.ui.ImportButton(enabled = !vm.working) {
+                    com.abrah.nightmare.ui.ImportButton(enabled = !vm.working, hint = R.string.flows_import) {
                         // ⭐ image/png too: a picture Nightmare saved carries its flow (GitHub #106).
                         flowPicker.launch(arrayOf("application/json", "application/octet-stream", "image/png"))
                     }
                 },
                 resultsAction = {
-                    com.abrah.nightmare.ui.ImportButton(enabled = !vm.working) { resultPicker.launch(arrayOf("image/png")) }
+                    com.abrah.nightmare.ui.ImportButton(enabled = !vm.working, hint = R.string.results_import) { resultPicker.launch(arrayOf("image/png")) }
                 },
                 models = {
                     // ⭐⭐ The ONE import picker (the Models "+", 2026-10-14): the file says what it is

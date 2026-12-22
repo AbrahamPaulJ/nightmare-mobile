@@ -896,7 +896,7 @@
     <string name="knob_allow_padding">여백 허용</string>
     <string name="knob_auto_upscale">자동 업스케일</string>
     <string name="knob_match_colours">색상 맞추기</string>
-    <string name="knob_auto_colour">자동 색상</string>
+    <string name="knob_auto_colour">색 보정</string>
     <string name="knob_adjust_colours">색상 조정</string>
     <string name="knob_brightness">밝기</string>
     <string name="knob_contrast">대비</string>
@@ -904,7 +904,7 @@
     <string name="knob_warmth">따뜻함</string>
     <string name="hint_match_colours">들어가는 그림의 색을 유지합니다: 이미지 투 이미지, 인페인트, 얼굴·손 보정이 그 색으로 돌아오고 색이 다른 이음매가 없습니다. 들어가는 그림이 없고 고칠 것도 없으면 아무것도 하지 않습니다.</string>
     <string name="hint_auto_colour">칙칙하거나 색이 쏠린 그림을 고칩니다: 가장 어두운 곳은 어둡게, 가장 밝은 곳은 밝게 하고 색 쏠림을 없앱니다. 따뜻한 장면은 따뜻하게 남습니다.</string>
-    <string name="hint_adjust_colours">자동 색상 뒤에, 네 개의 슬라이더(밝기, 대비, 채도, 따뜻함)로 그림을 손수 조정합니다. 지금 적용은 마지막 그림에 다시 렌더하지 않고 변화를 보여 줍니다.</string>
+    <string name="hint_adjust_colours">밝기, 대비, 채도, 따뜻함을 색 보정 뒤에 적용합니다. 화면의 그림과 새로 만드는 그림에 적용됩니다.</string>
     <string name="hint_warmth">0 아래는 더 차갑게(푸르게), 0 위는 더 따뜻하게(주황으로).</string>
     <string name="knob_enlarge">2배 확대</string>
     <string name="knob_fix_seed">보정 시드 고정</string>

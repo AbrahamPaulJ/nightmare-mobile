@@ -912,7 +912,7 @@
     <string name="knob_allow_padding">Разрешить заполнение</string>
     <string name="knob_auto_upscale">Автоувеличение</string>
     <string name="knob_match_colours">Сохранять цвета</string>
-    <string name="knob_auto_colour">Автоцвет</string>
+    <string name="knob_auto_colour">Коррекция цвета</string>
     <string name="knob_adjust_colours">Настроить цвета</string>
     <string name="knob_brightness">Яркость</string>
     <string name="knob_contrast">Контраст</string>
@@ -920,7 +920,7 @@
     <string name="knob_warmth">Теплота</string>
     <string name="hint_match_colours">Сохраняет цвета входной картинки: изображение в изображение, инпейнт и исправление лиц или рук возвращаются в её цветах, без цветного шва. Ничего не делает, если картинки на входе нет и ничего не исправляется.</string>
     <string name="hint_auto_colour">Исправляет тусклую или с оттенком картинку: тёмное делает тёмным, светлое светлым и убирает цветовой оттенок. Тёплая сцена остаётся тёплой.</string>
-    <string name="hint_adjust_colours">Показывает четыре ползунка (яркость, контраст, насыщенность, теплота), чтобы подстроить картинку вручную после автоцвета. «Применить сейчас» покажет изменение на последней картинке без новой генерации.</string>
+    <string name="hint_adjust_colours">Яркость, контраст, насыщенность и теплота, после коррекции цвета. Действует на картинку на экране и на каждую новую.</string>
     <string name="hint_warmth">Ниже 0 холоднее (синее), выше 0 теплее (оранжевее).</string>
     <string name="knob_enlarge">Увеличить ×2</string>
     <string name="knob_fix_seed">Сид исправления</string>
