@@ -908,6 +908,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         onPicture: (Int, BlankDiagnosis.Leg, String) -> Unit = { _, _, _ -> },
         onRow: (BlankDiagnosis.PictureRun) -> Unit = {},
     ): BlankDiagnosis.PictureRun {
+        @Suppress("NAME_SHADOWING")
+        val workflow = workflow.copy(graph = withSeedsRolled(workflow.graph, types))
         val rows = ArrayList<BlankDiagnosis.PictureRow>()
         var times = emptyList<String>()
         fun soFar() = BlankDiagnosis.PictureRun(rows.toList(), times)
@@ -945,7 +947,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 onPicture(i, leg, img.id)
                 val px = IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
                 val diff = if (i == 0) null else control?.let { BlankDiagnosis.meanDiff(it, px) ?: -1.0 }
-                if (control == null) control = px
+                // ⚠ Only the shipped leg is the control: when it failed, no other leg stands in for it.
+                if (i == 0) control = px
                 say("  ${ms / 1000} s" + (diff?.let { ", %.2f from shipped".format(java.util.Locale.ROOT, it) } ?: ""))
                 rows += BlankDiagnosis.PictureRow(i + 1, leg.what, ms, diff, null)
                 onRow(soFar())
@@ -2990,6 +2993,26 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * ⚠ The user's graph is NOT modified -- a rolled copy is run, so the node
      * still reads 0 and still rolls next time.
      */
+    /** ⭐ A Run gives [n] a new Fix seed: a fix is on and its seed is 0. */
+    private fun rollsFixSeed(n: Node): Boolean =
+        isSampler(n.type) && listOf(com.abrah.nightmare.detail.Detailer.FIX_FACES, com.abrah.nightmare.detail.Detailer.FIX_HANDS)
+            .any { n.params[it].equals("true", ignoreCase = true) } &&
+            (n.params[com.abrah.nightmare.detail.Detailer.FIX_SEED] ?: "0").trim().toIntOrNull() == 0
+
+    /**
+     * ⭐ Audit A04-4: [g] with every seed a Run would roll ([runRolled]) rolled once, for [diagnosePicture]: each leg rolled
+     * its own Fix seed, so every leg of a picture made with Fix faces "differed from shipped".
+     */
+    internal fun withSeedsRolled(g: Graph, types: Map<String, NodeType>): Graph {
+        val rng = java.util.Random()
+        return Graph(g.nodes.map { n ->
+            val fix = if (rollsFixSeed(n)) mapOf(com.abrah.nightmare.detail.Detailer.FIX_SEED to (rng.nextInt(Int.MAX_VALUE - 1) + 1).toString()) else emptyMap()
+            val default = types[n.type]?.widgets?.firstOrNull { it.name == "seed" }?.default
+            val seed = seedRoll(n.type, n.params["seed"], default, null, rng)?.let { mapOf("seed" to it.toString()) }.orEmpty()
+            n.copy(params = n.params + fix + seed)
+        })
+    }
+
     private suspend fun runRolled(
         workflow: com.abrah.nightmare.canvas.Workflow,
         onNode: (NodeRun) -> Unit,
@@ -3033,11 +3056,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val nodes = runnable.nodes.map { n ->
             // ⭐ The Fix seed rolls like the picture's ([com.abrah.nightmare.detail.Detailer.FIX_SEED], 0 = a new face
             // each Run), only while a fix is on: rolling it with no fix would make an unchanged flow full price.
-            val fixOn = isSampler(n.type) && listOf(com.abrah.nightmare.detail.Detailer.FIX_FACES, com.abrah.nightmare.detail.Detailer.FIX_HANDS)
-                .any { n.params[it].equals("true", ignoreCase = true) }
             val pin = pinned[n.id].orEmpty()
             @Suppress("NAME_SHADOWING")
-            val n = if (fixOn && (n.params[com.abrah.nightmare.detail.Detailer.FIX_SEED] ?: "0").trim().toIntOrNull() == 0) {
+            val n = if (rollsFixSeed(n)) {
                 val s = pin[com.abrah.nightmare.detail.Detailer.FIX_SEED]?.toIntOrNull()?.takeIf { it > 0 }
                     ?: (java.util.Random().nextInt(Int.MAX_VALUE - 1) + 1)
                 rolledFix[n.id] = s
