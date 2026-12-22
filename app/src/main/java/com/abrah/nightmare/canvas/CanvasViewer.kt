@@ -219,6 +219,10 @@ internal fun FullscreenImage(
     pages: List<androidx.compose.ui.graphics.ImageBitmap> = emptyList(),
     pageIndex: Int = 0,
     onPage: (Int) -> Unit = {},
+    /** The input behind the output's own picture, on the page [comparePage] ([CompareInViewer]). Null: nothing to compare.
+     *  With the buttons hidden ([ViewerBands.hidden]) the picture stands alone, without the line. */
+    compare: CompareWith? = null,
+    comparePage: Int = 0,
 ) {
     // ⭐ The player behind a clip, for ⋯ Save this frame ([com.abrah.nightmare.ui.saveClipFrame]).
     val clipHandle = com.abrah.nightmare.ui.rememberClipHandle()
@@ -333,7 +337,15 @@ internal fun FullscreenImage(
                 modifier = Modifier.fillMaxSize(),
                 userScrollEnabled = scale <= 1.01f,
             ) { page ->
-                Image(
+                if (compare != null && !bands.hidden && page == comparePage) CompareInViewer(
+                    after = pages[page],
+                    with = compare,
+                    contentDescription = stringResource(R.string.canvas_cd_picture_fullscreen),
+                    scale = if (page == pager.currentPage) scale else 1f,
+                    offset = if (page == pager.currentPage) offset else Offset.Zero,
+                    top = roomTop,
+                    bottom = roomBottom,
+                ) else Image(
                     bitmap = pages[page],
                     contentDescription = stringResource(R.string.canvas_cd_picture_fullscreen),
                     contentScale = ContentScale.Fit,
@@ -350,6 +362,16 @@ internal fun FullscreenImage(
                         ),
                 )
             }
+        } else if (compare != null && !bands.hidden && comparePage == pageIndex) {
+            CompareInViewer(
+                after = image,
+                with = compare,
+                contentDescription = stringResource(R.string.canvas_cd_picture_fullscreen),
+                scale = scale,
+                offset = offset,
+                top = roomTop,
+                bottom = roomBottom,
+            )
         } else {
         Image(
             bitmap = image,

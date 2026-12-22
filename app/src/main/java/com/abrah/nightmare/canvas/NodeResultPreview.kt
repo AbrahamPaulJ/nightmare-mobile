@@ -72,8 +72,7 @@ internal fun NodeResultPreview(
     onUpscale: (() -> Unit)?,
     upscaleDisabledReason: String?,
     onShowInfo: (() -> Unit)?,
-    compareSource: ImageBitmap? = null,
-    compareRect: CropRect? = null,
+    compareWith: CompareWith? = null,
 ) {
     // ⭐⭐ While a Default view run goes, the output page shows the run where its picture will
     // be — the frame at the render's shape, log inside, no popup ([RunFrame], 2026-10-10).
@@ -166,11 +165,11 @@ internal fun NodeResultPreview(
         // 2026-09-23: a 1dp outline, 12dp corners, hugging the picture —
         // node view only). ⚠ Every other node keeps the plain picture.
         // ⭐ The output with an input picture behind it: before and after on one divider ([ComparePicture]).
-        if (node.type == "core.output" && clip == null && compareSource != null) {
+        if (node.type == "core.output" && clip == null && compareWith != null) {
             ComparePicture(
                 after = shown,
-                before = compareSource,
-                beforeRect = compareRect ?: CropRect(0f, 0f, 1f, 1f),
+                before = compareWith.before,
+                beforeRect = compareWith.rect,
                 contentDescription = stringResource(R.string.inspector_cd_node_image),
                 box = if (beforeImage != null) {
                     Modifier.height(pictureCap(pair = true)).bringIntoViewRequester(upscaledFocus)

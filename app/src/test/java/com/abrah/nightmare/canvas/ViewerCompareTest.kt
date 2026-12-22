@@ -1,0 +1,177 @@
+package com.abrah.nightmare.canvas
+
+import androidx.compose.material3.Surface
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
+import com.abrah.nightmare.goldenPath
+import com.abrah.nightmare.ui.NightmareTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * ⭐ The before/after line in the FULLSCREEN viewer (a tester, Saved #9529: it was on the output's page and gone once the
+ * picture was tapped). ⚠ The point of these: the handle moves the line and nothing else, and pinch, pan, the swipe
+ * between pictures and the tap that closes are what they were.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w320dp-h640dp-xhdpi")
+class ViewerCompareTest {
+
+    @get:Rule
+    val fastIdle = com.abrah.nightmare.FastIdle()
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private var closed = 0
+    private var page = 0
+
+    private fun solid(color: Int, w: Int, h: Int): ImageBitmap {
+        val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        b.eraseColor(color)
+        for (x in w / 2 - 4 until w / 2 + 4) for (y in h / 2 - 4 until h / 2 + 4) b.setPixel(x, y, android.graphics.Color.WHITE)
+        return b.asImageBitmap()
+    }
+
+    private fun show(w: Int = 64, h: Int = 64, pages: Boolean = false) {
+        val after = solid(android.graphics.Color.rgb(40, 160, 90), w, h)
+        val before = solid(android.graphics.Color.rgb(40, 90, 200), w, h)
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Surface {
+                    Box(Modifier.testTag("viewer")) {
+                        FullscreenImage(
+                            after,
+                            onDismiss = { closed++ },
+                            onSave = {},
+                            pages = if (pages) listOf(solid(android.graphics.Color.RED, w, h), after) else emptyList(),
+                            pageIndex = if (pages) 1 else 0,
+                            onPage = { page = it },
+                            compare = CompareWith(before, CropRect(0f, 0f, 1f, 1f)),
+                            comparePage = if (pages) 1 else 0,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private val handleName get() = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        .getString(com.abrah.nightmare.R.string.compare_handle_cd)
+
+    private fun handle() = rule.onNodeWithContentDescription(handleName)
+
+    private fun state() = handle().fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+
+    private fun percent(n: Int) = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        .getString(com.abrah.nightmare.R.string.compare_handle_state, n)
+
+    private fun handleX() = handle().fetchSemanticsNode().boundsInRoot.center.x
+
+    /** A drag that starts on the handle, [dx] px. */
+    private fun dragHandle(dx: Float) {
+        val at = handle().fetchSemanticsNode().boundsInRoot.center
+        rule.onNodeWithTag("viewer").performTouchInput {
+            down(at)
+            repeat(10) { moveBy(Offset(dx / 10f, 0f)) }
+            up()
+        }
+        rule.waitForIdle()
+    }
+
+    private fun pinchIn() {
+        rule.onNodeWithTag("viewer").performTouchInput {
+            pinch(center - Offset(40f, 0f), center - Offset(120f, 0f), center + Offset(40f, 0f), center + Offset(120f, 0f))
+        }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun theHandleDividesATallPicture() {
+        show(w = 36, h = 96)
+        assertEquals("at rest the output shows whole", percent(0), state())
+        // From its rest right of the narrow picture to the picture's middle, which is the screen's.
+        dragHandle(rule.onRoot().fetchSemanticsNode().boundsInRoot.center.x - handleX())
+        assertEquals(percent(50), state())
+        rule.onRoot().captureRoboImage(goldenPath(this, "viewer-compare-tall"))
+    }
+
+    @Test
+    fun aWidePictureKeepsRoomForTheHandle() {
+        show(w = 96, h = 54)
+        rule.onRoot().captureRoboImage(goldenPath(this, "viewer-compare-wide-rest"))
+    }
+
+    @Test
+    fun zoomedInTheLineStillMovesAndThePictureStillPans() {
+        show()
+        pinchIn()
+        assertEquals("zooming alone shows nothing of the input", percent(0), state())
+        dragHandle(-150f)
+        val split = state()
+        val x = handleX()
+        assertTrue("the line moved: $split", split != percent(0))
+        // A drag off the handle pans the picture under the line, which stays where it is on the screen.
+        rule.onNodeWithTag("viewer").performTouchInput {
+            down(Offset(center.x - 100f, center.y + 200f))
+            repeat(10) { moveBy(Offset(6f, 0f)) }
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals("the line stays on the screen", x, handleX(), 1f)
+        assertTrue("the picture moved under it: $split", state() != split)
+        assertEquals("nothing closed the viewer", 0, closed)
+    }
+
+    @Test
+    fun theHandleNeitherSwipesThePageNorClosesTheViewer() {
+        show(pages = true)
+        page = 1
+        dragHandle(200f)
+        dragHandle(-200f)
+        assertTrue("the line moved", state() != percent(0))
+        assertEquals("still on the output's page", 1, page)
+        handle().performClick()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        assertEquals(0, closed)
+        // Off the handle the swipe is still the pager's.
+        rule.onNodeWithTag("viewer").performTouchInput {
+            down(Offset(width * 0.2f, height * 0.3f))
+            repeat(10) { moveBy(Offset(width * 0.07f, 0f)) }
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals("a swipe elsewhere turns the page", 0, page)
+    }
+
+    @Test
+    fun aTapOnThePictureStillCloses() {
+        show()
+        rule.onNodeWithTag("viewer").performTouchInput { down(center - Offset(60f, 0f)); up() }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        assertEquals(1, closed)
+    }
+}

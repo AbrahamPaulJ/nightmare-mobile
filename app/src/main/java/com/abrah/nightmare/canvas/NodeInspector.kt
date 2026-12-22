@@ -628,12 +628,7 @@ fun NodeInspector(
             cropSource = if (node.type in FRAMES) sourceId?.let(imageFor) else null,
             // ⭐ The output's before/after ([ComparePicture]): the picture wired into the node that feeds it, and that
             // node's framing, so both sides show one region. Null on a flow with no input picture (text to image).
-            compareSource = if (node.type == "core.output") {
-                node.inputs["media"]?.node?.let { state.pictureInto(it, types) }?.let(imageFor)
-            } else null,
-            compareRect = if (node.type == "core.output") {
-                node.inputs["media"]?.node?.let { state.workflow.graph.byId[it] }?.let(::cropRectOf)
-            } else null,
+            compareWith = compareWithFor(state, types, nodeId, imageFor),
             // ⭐⭐ FLUX.2's reference, resolved through the SAME `pictureInto`
             // the base uses — it takes the port as an argument precisely so a
             // second picture into one node does not need a second rule.
@@ -1034,8 +1029,7 @@ internal fun NodeInspectorBody(
     /** The picture a `crop` node is framing — its upstream image. */
     cropSource: ImageBitmap? = null,
     /** ⭐ The output's "before": the picture its renderer started from, and the renderer's framing of it. */
-    compareSource: ImageBitmap? = null,
-    compareRect: CropRect? = null,
+    compareWith: CompareWith? = null,
     /** ⭐ The picture wired into `reference`, if any. FLUX.2 samplers only. */
     refSource: ImageBitmap? = null,
     /** ⭐ The picture wired into `control`, if any. SD 1.5 Swap samplers only. */
@@ -2415,7 +2409,7 @@ internal fun NodeInspectorBody(
             onClearOutput = onClearOutput, onDropEnlargement = onDropEnlargement,
             onUpscale = onUpscale, upscaleDisabledReason = upscaleDisabledReason,
             onShowInfo = onInfo?.let { { showingInfo = true } },
-            compareSource = compareSource, compareRect = compareRect,
+            compareWith = compareWith,
         )
         // ⭐ Face edit's page: the picture (above, once it has run), what is changed, Edit face ([FaceEditControls]).
         if (faceNode) {
