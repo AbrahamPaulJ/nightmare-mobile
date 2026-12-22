@@ -35,7 +35,7 @@ index 7eeb3a9..6775479 100644
 +                std::all_of(timesteps.values().begin(), timesteps.values().end(), [&](float t) { return t == timesteps.values()[0]; })) {
 +                auto out = WanExtern::denoise(x, timesteps.values()[0], context);
 +                if (!out.empty() && MossExtern::env("NM_WAN_CHECK")) {
-+                    WanExtern::compare(out, GGMLRunner::compute(get_graph, n_threads, false));
++                    WanExtern::compare(out, restore_trailing_singleton_dims(GGMLRunner::compute(get_graph, n_threads, false), x.dim()));
 +                }
 +                return out;
 +            }
