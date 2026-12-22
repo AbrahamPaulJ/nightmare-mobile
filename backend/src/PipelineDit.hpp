@@ -14,6 +14,7 @@
 #include "DitEngine.h"
 #include "DitStepCount.hpp"
 #include "Pipeline.hpp"
+#include "VaeTileBudget.hpp"
 
 // nightmare (backend 028): one text/image to video request for Wan 2.2 TI2V,
 // parsed by /video in main.cpp. Frames leave through a FrameSink as they are
@@ -475,22 +476,18 @@ class PipelineDit : public Pipeline {
       widest = std::max(
           widest, static_cast<long>(reference_widths[i]) * reference_heights[i]);
     }
-    long budget =
-        vae_passes > 1 ? kTileAbovePixelsMultiPass : kTileAbovePixels;
-    // ⚠⚠ …and a third for a phone under [kLowRamBytes], whose VAE may run on
-    // the CPU (an 8 GB 8 Gen 1, SM8450 / v69, 2026-10-23): Anima's Wan VAE
-    // decoding 768x704 full-frame took 3,964 MB of RAM and 602 s, and the app
-    // was reaped at 768x768; 512x512 took 1,922 MB and lived. Tiles above
-    // 512x512 keep every pass at that cost on such a phone.
-    {
-      const long pages = sysconf(_SC_PHYS_PAGES);
-      const long page = sysconf(_SC_PAGE_SIZE);
-      const long long ram = pages > 0 && page > 0
-                                ? static_cast<long long>(pages) * page
-                                : 0;
-      if (ram > 0 && ram < kLowRamBytes)
-        budget = std::min(budget, kTileAbovePixelsLowRam);
-    }
+    // ⚠⚠ …and a smaller limit for a phone under 10 GiB, and for Anima's full
+    // decoder on the CPU of any phone (VaeTileBudget.hpp has the measurements).
+    const long pages = sysconf(_SC_PHYS_PAGES);
+    const long page = sysconf(_SC_PAGE_SIZE);
+    const long long ram =
+        pages > 0 && page > 0 ? static_cast<long long>(pages) * page : 0;
+    static const bool heavy_on_cpu = [] {
+      const char *e = std::getenv("NM_VAE_CPU_TILES");
+      return e != nullptr && *e == '1';
+    }();
+    const long budget = vae_tiles::budget(vae_passes, ram, backend_,
+                                          heavy_on_cpu, !taesd_path_.empty());
     // ⚠⚠ …and a SIDE limit, for Qwen Image 2.1's Wan VAE: a full-frame pass
     // with a 1280 px side aborts the NPU (`dspqueue_read failed 0x2e`, 0.2 s
     // into the decode) at 768x1280 and 1280x768 alike, while 1024x1152 --
@@ -639,16 +636,6 @@ class PipelineDit : public Pipeline {
   // Used by guidance-distilled DiTs; Qwen ignores this field. Qwen's default
   // CFG scale is 1, which keeps sampling conditional-only.
   static constexpr float kDistilledGuidance = 3.5f;
-  // 1536x1536 still decodes whole on the devices this runs on; 2048 does not.
-  static constexpr long kTileAbovePixels = 1536L * 1536L;
-  // ⚠ The multi-pass budget, just above 512x512: that size was reliable all
-  // day at 288 MB a pass, and 1024x1024 at 1536 MB a pass was not. A request
-  // that runs the VAE more than once uses this instead.
-  static constexpr long kTileAbovePixelsMultiPass = 640L * 640L;
-  // ⚠ Below 10 GiB (an 8 GB phone reports ~7.5): tile above 512x512, the
-  // largest full-frame decode measured alive on one (see generate()).
-  static constexpr long long kLowRamBytes = 10LL << 30;
-  static constexpr long kTileAbovePixelsLowRam = 512L * 512L;
   // ⚠ Qwen Image 2.1's Wan VAE, full frame: 1152 measured clean, 1280 aborts
   // the NPU (see the tiling decision in generate()). 1216 untried.
   static constexpr int kMaxFullFrameSideQwen = 1152;

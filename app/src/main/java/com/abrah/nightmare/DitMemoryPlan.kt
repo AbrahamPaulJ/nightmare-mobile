@@ -213,6 +213,13 @@ object DitMemoryPlan {
     private const val V73_MAP_SHORTFALL_GIB = 0.75
 
     /**
+     * ⭐ Anima's full decoder (causal 3D convolutions) goes in 512 px pieces when it runs on the CPU, whatever the RAM (`NM_VAE_CPU_TILES`,
+     * `VaeTileBudget.hpp`): whole at 1024x1024 it left a 12 GB phone 1.3 GB free (S25 on the 8s Gen 3's route, 2026-12-23).
+     * ⚠ The NPU, the tiny decoder and the FLUX decoders are untouched: the backend checks the first two, this names the family.
+     */
+    fun vaeCpuTiles(spec: ModelSpec?): Boolean = spec?.family == Family.ANIMA_DIT
+
+    /**
      * ⭐ The VAE tile (`NM_VAE_TILE_LATENT`, backend 053), in latent px, or null for the backend's own.
      * ⚠⚠ Fibo 2.0 Edit's FLUX.2 VAE is 16x, and the backend's 64 covered a 960x1280 reference as ONE tile: an
      * 1,800 MB encode on the NPU, the 1.78 GB a real 8 Gen 3 failed to map (Saved #7722). The engine encodes at twice
