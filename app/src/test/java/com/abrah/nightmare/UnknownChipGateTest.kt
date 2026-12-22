@@ -92,10 +92,10 @@ class UnknownChipGateTest {
             assertNotNull("$id on an 8s Gen 4 with 8 GB", moss.buildFor(gen4s))
             for (c in listOf(gen2, gen2.copy(soc = "SM7675"), gen2.copy(ramBytes = 7 * gb))) {
                 assertNotNull("$id on ${c.soc}", moss.buildFor(c))
-                assertTrue("$id on ${c.soc} says experimental", moss.mossExperimentalOn(c))
+                assertTrue("$id on ${c.soc} says experimental", moss.v73ExperimentalOn(c))
                 assertNotNull("${c.soc} has a name", DeviceProbe.V73_FP16_SOCS[c.soc])
             }
-            for (c in listOf(gen3s, gen4s, gen2.copy(arch = 75, soc = "SM8650"))) assertFalse("$id on ${c.soc}", moss.mossExperimentalOn(c))
+            for (c in listOf(gen3s, gen4s, gen2.copy(arch = 75, soc = "SM8650"))) assertFalse("$id on ${c.soc}", moss.v73ExperimentalOn(c))
             assertNull("$id: the DiT floor stays v73", moss.builds.firstOrNull { it.runsOn(gen2.copy(arch = 69, soc = "SM8450")) })
             assertNotNull("$id on the 8 Gen 3", moss.buildFor(gen2.copy(arch = 75, soc = "SM8650")))
         }

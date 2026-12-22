@@ -142,6 +142,31 @@ open class RecommendedScreenshotTest {
         }
     }
 
+    /** ⭐ ...and as an 8 Gen 2 shows it: the same two with the plain line, no word of the 8-bit mode. */
+    @Test
+    @Config(qualifiers = "+h1500dp")
+    fun wanOnAn8Gen2SaysItIsExperimental() {
+        val g2 = DeviceProbe.Caps(73, 8, true, "SM8550", ramBytes = 11L shl 30)
+        try {
+            DeviceProbe.measuredForTest(g2)
+            show {
+                LibraryScreen(tab = LibraryTab.MODELS, onTab = {}, flows = {}, models = {
+                    ModelsScreen(
+                        rows = emptyList(), busy = false, error = null,
+                        onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+                        wans = ModelCatalog.video.map { ModelRow(it, it.buildFor(g2), false, false, noHmx = it.noHmxOn(g2)) },
+                        initialKind = ModelKind.VIDEO, caps = g2,
+                    )
+                })
+            }
+            assertEquals(2, count(text(R.string.moss_experimental, "8 Gen 2")))
+            assertEquals(0, count(text(R.string.wan_int8_experimental, "8 Gen 2")))
+            capture("models-video-8gen2")
+        } finally {
+            DeviceProbe.measuredForTest(null)
+        }
+    }
+
     /** ⚠ With the 8-bit mode off the two cards said only "this device cannot run it": the reason was dropped. */
     @Test
     @Config(qualifiers = "+h1500dp")

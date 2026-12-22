@@ -37,7 +37,7 @@ object Recommended {
     internal fun chipOf(caps: DeviceProbe.Caps): Chip = when {
         caps.arch >= ModelCatalog.DIT_GGML_MIN_ARCH -> Chip.GEN3_UP
         caps.noNpuFp16 -> Chip.GEN_8S
-        // ⭐ The 8 Gen 2 and the 7+ Gen 3. ⚠ Offered MOSS, but Z-Image stays the pick until a real one has run it ([ModelSpec.mossExperimentalOn]).
+        // ⭐ The 8 Gen 2 and the 7+ Gen 3. ⚠ Offered MOSS and Wan 2.2, but Z-Image stays the pick until a real one has run it ([ModelSpec.v73ExperimentalOn]).
         caps.arch >= ModelCatalog.DIT_V73_MIN_ARCH -> Chip.GEN2
         // ⚠ Not the 7+ Gen 2 (v69 too): HexAnima's kernels are not for it ([HexAnima.SOCS]).
         HexAnima.chip(caps) -> Chip.GEN1

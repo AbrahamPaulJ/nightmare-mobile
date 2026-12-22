@@ -661,14 +661,19 @@ internal fun recommendedRows(
     rows.firstOrNull { it.spec.id == p.spec.id && !it.installed && it.progress == null && it.build != null }?.let { p to it }
 }
 
+/** ⭐ A model that runs on the 8 Gen 2 and 7+ Gen 3 but has not been on a real one ([com.abrah.nightmare.ModelSpec.v73ExperimentalOn]). */
+@Composable
+private fun v73Note(caps: com.abrah.nightmare.DeviceProbe.Caps): String =
+    stringResource(R.string.moss_experimental, com.abrah.nightmare.DeviceProbe.V73_FP16_SOCS[caps.soc] ?: caps.soc)
+
 /**
- * ⭐ Wan 2.2 on the 8s chips: one plain line, or why it is blocked ([com.abrah.nightmare.ModelSpec.int8VideoBlocked]); null elsewhere.
+ * ⭐ Wan 2.2 on the v73 chips: one plain line, or why it is blocked ([com.abrah.nightmare.ModelSpec.int8VideoBlocked]); null elsewhere.
  * ⚠ Both cards call it: a video model is drawn by [AddonCard], never by [StatusLine], and 1.6.471 had it in the wrong one.
  */
 @Composable
 internal fun int8VideoNote(spec: ModelSpec): String? {
     val caps = com.abrah.nightmare.DeviceProbe.caps()
-    if (!spec.int8VideoOn(caps)) return null
+    if (!spec.int8VideoOn(caps)) return if (spec.v73ExperimentalOn(caps)) v73Note(caps) else null
     return stringResource(
         if (spec.int8VideoBlocked(caps)) R.string.wan_int8_blocked else R.string.wan_int8_experimental,
         com.abrah.nightmare.DeviceProbe.DIT_NO_HMX_SOCS[caps.soc] ?: caps.soc,
@@ -681,7 +686,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
     // ⭐ Which phones can run it — the LOWEST floor of any build, never this phone's build: an S25
     // takes Klein 4B's FP8 (v79) and the card read "8 Elite+" for a model the 8 Gen 3 runs too
     // (the user, 2026-10-10); SD 1.5 read "8 Gen 2+" for models whose `_min` build runs from the 888.
-    // ⭐ ...except on an 8s chip that has a floor of its own ([com.abrah.nightmare.Build.noFp16MinArch]): Wan is not "8 Gen 3+" there.
+    // ⭐ ...except on an 8s chip that has a floor of its own ([com.abrah.nightmare.Build.noFp16MinArch]).
     val chip = modelChipLabel(spec, com.abrah.nightmare.DeviceProbe.caps())
     val (dot, word) = when {
         row.selected && row.installed -> MaterialTheme.colorScheme.primary to stringResource(R.string.mb_status_in_use)
@@ -713,10 +718,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
         // ⚠ The facts the old card said in words, kept where they matter.
         val note = when {
             spec.int8VideoOn(com.abrah.nightmare.DeviceProbe.caps()) -> int8VideoNote(spec)
-            spec.mossExperimentalOn(com.abrah.nightmare.DeviceProbe.caps()) -> stringResource(
-                R.string.moss_experimental,
-                com.abrah.nightmare.DeviceProbe.caps().soc.let { com.abrah.nightmare.DeviceProbe.V73_FP16_SOCS[it] ?: it },
-            )
+            spec.v73ExperimentalOn(com.abrah.nightmare.DeviceProbe.caps()) -> v73Note(com.abrah.nightmare.DeviceProbe.caps())
             row.noHmx -> stringResource(
                 // ⭐ The 8 Gen 1: HVX only by design (`dit/034`), with no ⋮ Test the NPU to offer.
                 if (com.abrah.nightmare.DeviceProbe.caps().arch < com.abrah.nightmare.ModelCatalog.DIT_V73_MIN_ARCH) {

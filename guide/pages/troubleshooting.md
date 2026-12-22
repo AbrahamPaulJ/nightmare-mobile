@@ -21,7 +21,7 @@ phone ran out of memory: close other apps, or pick a smaller canvas or a smaller
 
 It needs a newer chip than your phone has; the card says which (for example *"this flow needs
 v79 (Snapdragon 8 Elite+)"*). Text to video, Image to video and Motion
-transfer need an 8 Gen 3 or newer, or an 8s Gen 3 or 8s Gen 4 (experimental there); Image edit needs an
+transfer need an 8 Gen 2 or newer (experimental below the 8 Gen 3); Image edit needs an
 8 Gen 3 or newer; Character from one picture needs an 8 Elite.
 Nothing can change this. The models are built for that generation of NPU.
 

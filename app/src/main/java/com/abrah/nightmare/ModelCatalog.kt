@@ -1759,7 +1759,7 @@ object ModelCatalog {
         // LoRA on every render ([ModelSpec.ownLora]). Measured on the S25 (v79, `all=disk`, engine `dit/035`): 512² 8
         // steps 50 s, 1024² 163 s. ⭐ v75 (8 Gen 3) ALPHA since 1.6.214: right on the S25 forced to v75, 512² 133 s; a real
         // 8 Gen 3 is owed (`docs/MOSS.md` §3b). ⭐ v73 since R2: the 8s chips on INT8, the 8 Gen 2 and 7+ Gen 3 on Auto's 16-bit
-        // route, experimental ([ModelSpec.mossExperimentalOn]): S25 held to v73 and 2.0 GiB, 1024² 4 steps 62 s, clean. Sizes read off the files 2026-10-17.
+        // route, experimental ([ModelSpec.v73ExperimentalOn]): S25 held to v73 and 2.0 GiB, 1024² 4 steps 62 s, clean. Sizes read off the files 2026-10-17.
         dit(
             "moss_image", "MOSS-Image SFT (8 steps)", Family.MOSS, KREA2, steps = 8,
             ownDitParts = true,
@@ -2075,8 +2075,7 @@ object ModelCatalog {
         "wan22_ti2v_turbo", "Wan 2.2 Turbo", Family.WAN, WAN, steps = 4,
         prompt = "",
         ownDitParts = true,
-        minArch = DIT_GGML_MIN_ARCH,
-        noFp16MinArch = DIT_V73_MIN_ARCH,  // ⭐ the 8s Gen 3 and 8s Gen 4 ([ModelSpec.int8VideoOn]); the 8 Gen 2 stays closed
+        minArch = DIT_V73_MIN_ARCH,  // ⭐ the 8 Gen 2 and 7+ Gen 3 on fp16 ([ModelSpec.v73ExperimentalOn]), the 8s chips on INT8 ([ModelSpec.int8VideoOn])
         files = listOf(
             RemoteFile(HF + "hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF/resolve/main/Wan2_2-TI2V-5B-Turbo-Q4_0.gguf", "dit.gguf", 3_033_897_696L),
             RemoteFile(HF + "city96/umt5-xxl-encoder-gguf/resolve/main/umt5-xxl-encoder-Q4_K_M.gguf", "umt5.gguf", 3_655_145_312L),
@@ -2096,8 +2095,7 @@ object ModelCatalog {
         prompt = "",
         ownDitParts = true,
         partsFrom = "wan22_ti2v_turbo",
-        minArch = DIT_GGML_MIN_ARCH,
-        noFp16MinArch = DIT_V73_MIN_ARCH,
+        minArch = DIT_V73_MIN_ARCH,  // ⭐ as [WAN22]
         files = listOf(
             RemoteFile(HF + "QuantStack/Wan2.2-Fun-5B-Control-GGUF/resolve/main/Wan2.2-Fun-5B-Control-Q4_0.gguf", "dit.gguf", 3_040_004_960L),
             RemoteFile(HF + "Kijai/WanVideo_comfy/resolve/main/FastWan/Wan2_2_5B_FastWanFullAttn_lora_rank_128_bf16.safetensors", FUN_LORA, 660_874_456L),
@@ -2105,6 +2103,9 @@ object ModelCatalog {
             RemoteFile("https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/taehv/taew2_2.safetensors", "tae.safetensors", 22_848_048L, fallbackUrl = "https://raw.githubusercontent.com/madebyollin/taehv/fa579a9a726b0a55951998d73e309bfdf0abd342/safetensors/taew2_2.safetensors"),
         ),
     )
+
+    /** ⭐ The video models with an INT8 route, for the chips without fp16 ([ModelSpec.int8VideoOn]): measured one by one. */
+    val INT8_VIDEO_IDS = setOf("wan22_ti2v_turbo", "wan22_fun5b_control")
 
     /** ⭐ Fun Control's speed LoRA, in its own folder (applied by `npu.WanFunNode`). */
     const val FUN_LORA = "fastwan_lora.safetensors"
