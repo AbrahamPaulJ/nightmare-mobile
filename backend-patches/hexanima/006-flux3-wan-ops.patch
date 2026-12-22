@@ -1,0 +1,92 @@
+diff --git a/flux3/hexagon/mega/blk.c b/flux3/hexagon/mega/blk.c
+index 31d1485..eb08422 100644
+--- a/flux3/hexagon/mega/blk.c
++++ b/flux3/hexagon/mega/blk.c
+@@ -494,19 +494,19 @@ static int mega_block_impl(remote_handle64 hd, const int *meta, int nmeta, int w
+   if (meta[M_MODE] == 91) {   /* LTX DiT op: modulated RMSNorm h = rms(x) * M + N (M = 1 + scale, N = shift; mod = [M (D) | N (D)] f32) written to the fp16 tiles at meta[M_A0] */
+     const int nct = meta[M_NCB];
+     for (int cb = 0; cb < nct; cb++) { LM[cb] = *(const HVX_Vector *)(mod + cb * 32); LN[cb] = *(const HVX_Vector *)(mod + nct * 32 + cb * 32); }
+-    P.h = (u16 *)BUF(M_A0);
++    P.h = (u16 *)BUF(M_A0); const int lnorm = (meta[M_OPT] & 1) != 0;   /* LayerNorm: Wan norm1 / norm2 (M = 1 + scale, N = shift) and its affine norm3 (M = weight, N = bias) */
+     if (meta[M_A8] > 0) {   /* image-to-video: the first M_A8 slabs (latent frame 0, timestep 0) use the first [M|N] set, the others a second set that follows it */
+       static HVX_Vector LM1[MAXNCB] __attribute__((aligned(128))), LN1[MAXNCB] __attribute__((aligned(128)));
+       for (int cb = 0; cb < nct; cb++) { LM1[cb] = *(const HVX_Vector *)(mod + 2 * nct * 32 + cb * 32); LN1[cb] = *(const HVX_Vector *)(mod + 3 * nct * 32 + cb * 32); }
+-      P.M1 = LM1; P.N1 = LN1; P.ns0 = meta[M_A8]; P.eps = 1e-6f; pool_run(p_ln2, &P);
+-    } else pool_run(p_ln, &P);
++      P.M1 = LM1; P.N1 = LN1; P.ns0 = meta[M_A8]; P.eps = 1e-6f; pool_run(lnorm ? p_lnn2 : p_ln2, &P);
++    } else pool_run(lnorm ? p_lnn : p_ln, &P);
+     TICK();
+     goto done;
+   }
+   if (meta[M_MODE] == 90) {   /* LTX DiT attention op (any query/key widths; 32 heads): x += gate * to_out(softmax(norm(q) norm(k)^T) v * 2 sigmoid(gate logits)), no mask. Weights pack: Q [I x Dq] K [I x Dk] V [I x Dk] O [Dq x I] GATE [64 x Dq] (int8 without ConvRot),
+        f32 q gain (1/sqrt(hd) folded) [I], k gain [I], fp16 bias vectors bq bk bv bo bg. meta: M_NCB Dq/32, M_NTOK query tokens, M_NVALID key tokens, M_A0 query input (fp16 tiles, un-rotated), M_A1 key input (== M_A0: self attention), M_A2 Dk/32, M_A3 I/32,
+        M_A8 (modes 90-92): slabs [0, M_A8) use the first modulation set/gate, the others the second one that follows it in mod (0 = a single set), M_A4 flags (1 rope q (M_COS/M_SIN tables), 2 rope k (M_A5/M_A6 offsets), 4 gate logits present, 8 keys/values already in the K/V buffers (windowed queries: nk = all keys), 16 only project keys/values into the K/V buffers at slab offset M_A9), M_A7 offset of the rotated key input buffer; mod = residual gate vector [Dq] f32 */
+-    const int Dqt = meta[M_NCB], Dkt = meta[M_A2], It = meta[M_A3], fl = meta[M_A4], nk = meta[M_NVALID], hdt = It / 32, NH = 32, nqs = ns, nks = nk / 32, self = meta[M_A1] == meta[M_A0];
++    const int Dqt = meta[M_NCB], Dkt = meta[M_A2], It = meta[M_A3], fl = meta[M_A4], nk = meta[M_NVALID], nkv = meta[M_KVALID] > 0 ? meta[M_KVALID] : nk, NH = meta[M_HEADS] > 0 ? meta[M_HEADS] : 32, hdt = It / NH, nqs = ns, nks = nk / 32, self = meta[M_A1] == meta[M_A0];
+ #define NBS(K) (128u + (size_t)((K) / 32) * 1024u)
+ #define BVS(n) ((size_t)((n) / 32) * 128u)
+     const size_t oQ = 0, oK = oQ + (size_t)It * NBS(Dqt * 32), oV = oK + (size_t)It * NBS(Dkt * 32), oO = oV + (size_t)It * NBS(Dkt * 32), oG = oO + (size_t)Dqt * NBS(It * 32), oVec = oG + (size_t)2 * NBS(Dqt * 32);
+@@ -531,7 +531,7 @@ static int mega_block_impl(remote_handle64 hd, const int *meta, int nmeta, int w
+       e.bias16 = bv; gemm_run_geo(hr2, nk, Dkt * 32, WB(oV), It * 32, v16, vt, &e, 0); }
+       if (fl & 4) { e.bias16 = bg; gemm_run_geo(qin, ntok, Dqt * 32, WB(oG), 64, gl, vt, &e, 0); } } TICK();
+     { qn1_t a = {q16, qg, cosT, sinT, nqs, It, hdt, fl & 1, tbl}; pool_run(p_qn1, &a); if (!haveKV) { qn1_t b = {k16, kg, ck, sk, nks, It, hdt, (fl >> 1) & 1, tbl}; pool_run(p_qn1, &b); } } TICK();
+-    attn_run(q16, k16, v16, o16, nqs, nk, nk, 0, 0, It, It, 1, vt); TICK();
++    attn_run(q16, k16, v16, o16, nqs, nk, nkv, 0, 0, It, It, 1, vt); TICK();
+     if (fl & 4) { gt_t gt = {o16, gl, nqs, It, hdt, NH}; pool_run(p_gt, &gt); } TICK();
+     rot_run(o16, hr, nqs, It, hnd, vt);
+     { gemm_epi_t e; memset(&e, 0, sizeof e); e.mode = 1; e.x32 = x; e.gate = mod; if (meta[M_A8] > 0) { e.gate2 = mod + Dqt * 32; e.ns0 = meta[M_A8]; } e.bias16 = bo; gemm_run_geo(hr, ntok, It * 32, WB(oO), Dqt * 32, t16, vt, &e, 0); } TICK();
+@@ -541,14 +541,15 @@ static int mega_block_impl(remote_handle64 hd, const int *meta, int nmeta, int w
+   if (meta[M_MODE] == 92) {   /* LTX DiT op: feed-forward x += gate * W2 gelu_tanh(W1 h), no biases; h = fp16 tiles at meta[M_A0] (output of the modulated norm op), D = M_NCB*32, ffn = M_A1*32; pack: W1 [ffn x D] W2 [D x ffn]; mod = gate [D] f32 */
+     const int Dt = meta[M_NCB], Ft = meta[M_A1], D = Dt * 32, FFN = Ft * 32;
+ #define NBS(K) (128u + (size_t)((K) / 32) * 1024u)
+-    const size_t oF1 = 0, oF2 = (size_t)Ft * NBS(D);
++    const size_t oF1 = 0, oF2 = (size_t)Ft * NBS(D), oB = oF2 + (size_t)Dt * NBS(FFN);
++    const u16 *bf1 = (meta[M_OPT] & 2) ? (const u16 *)(wts + oB) : 0, *bf2 = bf1 ? bf1 + (size_t)Ft * 64 : 0;   /* fp16, 128 B per 32 columns: b1 [ffn], b2 [D] */
+     const u16 *hnd = (const u16 *)BUF(M_HN), *hin = (const u16 *)BUF(M_A0); u16 *hr = (u16 *)BUF(M_HR); gemm_set_q8(3);
+     rot_run(hin, hr, ns, Dt, hnd, vt); TICK();
+-    { gemm_epi_t e; memset(&e, 0, sizeof e); e.mode = 2; e.t2 = g_t2; e.scr = g_scr; gemm_run_geo(hr, ntok, D, WB(oF1), FFN, mid, vt, &e, 0); } TICK();
++    { gemm_epi_t e; memset(&e, 0, sizeof e); e.mode = 2; e.t2 = g_t2; e.scr = g_scr; e.bias16 = bf1; gemm_run_geo(hr, ntok, D, WB(oF1), FFN, mid, vt, &e, 0); } TICK();
+     rot_run(mid, hr, ns, Ft, hnd, vt);
+     { const gemm_geo_t d0 = {Ft, Ft, 0, 0, 0, 0}, d1 = {Ft, Ft, Ft / 2, 0, 0, 0};
+       gemm_run_geo(hr, ntok, FFN / 2, WB(oF2), D, t16, vt, 0, &d0);
+-      gemm_epi_t e; memset(&e, 0, sizeof e); e.mode = 4; e.x32 = x; e.gate = mod; if (meta[M_A8] > 0) { e.gate2 = mod + D; e.ns0 = meta[M_A8]; } e.prev = t16;
++      gemm_epi_t e; memset(&e, 0, sizeof e); e.mode = 4; e.x32 = x; e.gate = mod; if (meta[M_A8] > 0) { e.gate2 = mod + D; e.ns0 = meta[M_A8]; } e.prev = t16; e.bias16 = bf2;
+       gemm_run_geo(hr, ntok, FFN / 2, WB(oF2), D, t16, vt, &e, &d1); } TICK();
+     gemm_set_q8(1);
+     goto done;
+diff --git a/flux3/hexagon/mega/blk_meta.h b/flux3/hexagon/mega/blk_meta.h
+index 1f36660..60ece50 100644
+--- a/flux3/hexagon/mega/blk_meta.h
++++ b/flux3/hexagon/mega/blk_meta.h
+@@ -1,7 +1,8 @@
+ #pragma once
+ /* MOSS-Image block: byte offsets (bytes) into the shared activation blob, passed as int32 meta[] */
+ enum { M_X = 0, M_COS, M_SIN, M_H, M_Q, M_K, M_V, M_O, M_T, M_MID, M_LQ, M_LO, M_LU, M_LD,
+-       M_NTOK, M_NVALID, M_STOP, M_NW, M_REL, M_FIRST, M_MODE, M_NCB, M_FMT, M_ROWS, M_CS, M_WOFF, M_NPRE, M_CAUS, M_BA, M_BB, M_B2A, M_B2B, M_B3A, M_B3B, M_HR, M_HN, M_NIMG, M_DLT, M_LORA, M_A0, M_A1, M_A2, M_A3, M_A4, M_A5, M_A6, M_A7, M_A8, M_A9, M_A10, M_A11, M_NMETA };   /* M_A0..M_A11: generic per-op parameters of the LTX DiT ops (modes 90-92), see blk.c */   /* M_DLT: LoRA delta buffer fp16 [slab][N/32 tiles]; M_LORA: 1 = the LoRA pack follows the block pack at H3_TOTAL; M_LQ/M_LO/M_LU/M_LD: rank-128 results (12 / 4 / 4 / 4 tiles per slab) */   /* further bidirectional blocks (several condition images), unused ones have A == B */   /* M_CAUS: 1 causal, 2 block-causal with rows [M_BA,M_BB) one bidirectional block */   /* M_WOFF: byte offset of this pack inside the weights buffer */   /* MODE 20: TE delta-net layer, 21: TE full-attention layer (pack = header table + matrices + f32 vectors), M_ROWS: fp32 row scratch, M_CS: rope cos/sin rows [T][64] */   /* M_NCB: hidden/32 (0 = 96); MODE 10: TE ffn test (rms+gate/up q4a swiglu + down q8 + residual) */   /* M_MODE: 0 DiT block, 1 text-refiner block (L buffers pre-filled with the bias tile by the host, LoRA-A GEMMs skipped), 2 text projection (x32 += gate*(text16 * Wp + bias)) */
++       M_NTOK, M_NVALID, M_STOP, M_NW, M_REL, M_FIRST, M_MODE, M_NCB, M_FMT, M_ROWS, M_CS, M_WOFF, M_NPRE, M_CAUS, M_BA, M_BB, M_B2A, M_B2B, M_B3A, M_B3B, M_HR, M_HN, M_NIMG, M_DLT, M_LORA, M_A0, M_A1, M_A2, M_A3, M_A4, M_A5, M_A6, M_A7, M_A8, M_A9, M_A10, M_A11,
++       M_HEADS, M_KVALID, M_OPT, M_NMETA };   /* Wan (modes 90-92), 0 = as before: M_HEADS attention heads (0: 32); M_KVALID valid key tokens, the rows after them are padding and get no attention (0: all M_NVALID); M_OPT bits: 1 = mode 91 is a LayerNorm (mean removed), 2 = mode 92 has bias vectors after its two matrices */   /* M_A0..M_A11: generic per-op parameters of the LTX DiT ops (modes 90-92), see blk.c */   /* M_DLT: LoRA delta buffer fp16 [slab][N/32 tiles]; M_LORA: 1 = the LoRA pack follows the block pack at H3_TOTAL; M_LQ/M_LO/M_LU/M_LD: rank-128 results (12 / 4 / 4 / 4 tiles per slab) */   /* further bidirectional blocks (several condition images), unused ones have A == B */   /* M_CAUS: 1 causal, 2 block-causal with rows [M_BA,M_BB) one bidirectional block */   /* M_WOFF: byte offset of this pack inside the weights buffer */   /* MODE 20: TE delta-net layer, 21: TE full-attention layer (pack = header table + matrices + f32 vectors), M_ROWS: fp32 row scratch, M_CS: rope cos/sin rows [T][64] */   /* M_NCB: hidden/32 (0 = 96); MODE 10: TE ffn test (rms+gate/up q4a swiglu + down q8 + residual) */   /* M_MODE: 0 DiT block, 1 text-refiner block (L buffers pre-filled with the bias tile by the host, LoRA-A GEMMs skipped), 2 text projection (x32 += gate*(text16 * Wp + bias)) */
+ /* byte offsets inside one blkNN.bin (see anima/moss/export_moss.py): q8 tile records 1152 B per 32x32 tile, [nb][kb'] with LoRA-B rows appended (kb' = kb + 4) */
+ #define W_Q 0u
+ #define W_K 11059200u
+diff --git a/flux3/hexagon/mega/hmxv73.c b/flux3/hexagon/mega/hmxv73.c
+new file mode 100644
+index 0000000..a889fc5
+--- /dev/null
++++ b/flux3/hexagon/mega/hmxv73.c
+@@ -0,0 +1,16 @@
++/* HMX drain compatibility: on v73+ hmx_store goes through a bias/scale block in VTCM; hmx_bias_setup(vt) must run once after the VTCM is acquired (4 KB at vt) */
++#include <stdint.h>
++#include <string.h>
++#include "pool.h"
++#if __HEXAGON_ARCH__ >= 73
++void hmx_store_cvt(uint8_t *o, uint32_t c, uint8_t *bias);
++static uint8_t *g_hmx_bias;
++void hmx_bias_setup(uint8_t *b) {
++  memset(b, 0, 4096);
++  for (int ch = 0; ch < 32; ch++) ((uint32_t *)b)[ch] = 0x00003C00u;   /* output bias 0, scale 1.0 (fp16); the input-bias half stays 0 */
++  g_hmx_bias = b;
++}
++void hmx_store(uint8_t *o, uint32_t c) { hmx_store_cvt(o, c, g_hmx_bias); }
++#else
++void hmx_bias_setup(uint8_t *b) { (void)b; }
++#endif

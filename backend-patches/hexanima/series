@@ -5,3 +5,4 @@
 003-mossrun-q4_0-embd-and-steps.patch
 004-animaconv-gguf.patch
 005-moss-hmxv73-drain.patch
+006-flux3-wan-ops.patch

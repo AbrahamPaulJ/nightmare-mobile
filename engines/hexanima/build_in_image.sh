@@ -51,6 +51,12 @@ skel moss/hexagon/mega dsp/moss v69
 # The MOSS tree has a v73 drain only once backend-patches/hexanima carries it (docs/HEXANIMA-V69.md §8 Q10).
 if grep -q "__HEXAGON_ARCH__ >= 73\|__HEXAGON_ARCH__ < 73" /hx/moss/hexagon/mega/hmxacc.S; then skel moss/hexagon/mega dsp/moss73 hyb73; fi
 
+# Wan 2.2 (in work, backend-patches/hexanima/006): the flux3 kernels, kept out of the asset (/out/wan-dev is its own artifact).
+if grep -q M_KVALID /hx/flux3/hexagon/mega/blk_meta.h; then
+  skel flux3/hexagon/mega wan-dev/dsp/wan v69
+  skel flux3/hexagon/mega wan-dev/dsp/wan73 hyb73
+fi
+
 # ---- arm64 executables ------------------------------------------------------------------------------------------
 CXX="$A/aarch64-linux-android31-clang++ -std=c++17 -O3 -march=armv8.2-a+fp16+dotprod -static-libstdc++"
 CC="$A/aarch64-linux-android31-clang -O2 -w"
