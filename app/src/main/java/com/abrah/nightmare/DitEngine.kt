@@ -243,7 +243,7 @@ object DitEngine {
     // `GGML_HEXAGON_HMX_I8ONLY` are set: the 8s Gen 3 / 8s Gen 4 route ([BackendProcess.hmxEnv]). CI 49223728850, branch
     // `dit-115-w8a8`, byte-identical to the S25 A/B kit, where with both unset MOSS and Anima rendered the anima113
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
-    // ⭐ Since 1.6.452: queue201 + `dit/192`, SnapRef reads two characters, a picture each (`docs/SNAPREF.md` §7): inert without `NM_SNAPREF`.
+    // ⭐ Since 1.6.453: queue201 + `dit/192`, SnapRef reads two characters, a picture each (`docs/SNAPREF.md` §7): inert without `NM_SNAPREF`.
     // The wrapper only: the skels are queue201's, byte for byte. CI 50935982475, branch `dit-192-duo`; GPU 50939662692 and
     // 50939698883 (v82), branch `dit-192-gpu`. ABI 111.
     // Before it, since 1.6.448: snapref190 + `dit/200` (the NPU's worker threads do their part of every job exactly once: a forced race
