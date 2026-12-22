@@ -26,6 +26,7 @@ class AgentCanvasTest {
     private val vm = HarnessViewModel(app)
     private val asked = mutableListOf<String>()
     private var answer = AgentTools.CANCEL
+    private val attached = mutableMapOf<String, String>()
 
     private val tools = AgentTools(
         app,
@@ -35,6 +36,7 @@ class AgentCanvasTest {
         // ⚠ Identity: the test IS the main thread.
         VmCanvasHost(vm) { it() },
         ask = { q, _ -> asked += q; answer },
+        attachments = { attached },
     )
 
     private fun call(name: String, args: String = "{}") = tools.call(name, JSONObject(args))
@@ -109,6 +111,22 @@ class AgentCanvasTest {
     fun aLoraNotInstalledIsNotDeletedAndNothingIsAsked() {
         assertFalse(call("delete_lora", """{"name":"nope.safetensors"}""").ok)
         assertTrue(asked.isEmpty())
+    }
+
+    /** ⭐ Audit A07-4, CHECK-B: a picture the chat places is the flow's own copy, and comes without the old one's mask. */
+    @Test
+    fun anAttachedPictureOutlivesTheChatAndTakesNoOldMask() {
+        opened("inpaint")
+        val image = vm.canvas.workflow.graph.nodes.first { it.type == "core.image" }.id
+        val sampler = vm.canvas.workflow.graph.nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }.id
+        vm.editCanvas { s -> s.copy(workflow = s.workflow.copy(graph = s.workflow.graph.withParam(sampler, "ops", "a mask"))) }
+        val chat = java.io.File(app.filesDir, "agent/att_1").apply { parentFile!!.mkdirs(); writeText("png") }
+        attached["attachment:1"] = chat.absolutePath
+        val r = call("set_params", """{"input_images":{"$image":"attachment:1"}}""")
+        assertTrue(r.json.toString(), r.ok)
+        chat.delete()
+        assertEquals("png", java.io.File(vm.canvas.workflow.graph.byId[image]!!.params["uri"]!!).readText())
+        assertTrue("the old mask is gone", vm.canvas.workflow.graph.byId[sampler]!!.params["ops"].isNullOrEmpty())
     }
 
     @Test
