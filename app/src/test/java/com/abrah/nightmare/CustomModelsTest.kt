@@ -474,6 +474,60 @@ class CustomModelsTest {
         assertEquals(before, files("tight"))
     }
 
+    private fun <T> onAFullPhone(free: Long, block: () -> T): T {
+        val real = CustomModels.freeBytes
+        CustomModels.freeBytes = { free }
+        try { return block() } finally { CustomModels.freeBytes = real }
+    }
+
+    /** ⭐ CK-B4, second half: no room for both. The new file is read first; the old model goes only for one that is a model. */
+    @Test
+    fun onAFullPhoneTheOldModelGoesOnlyForAFileThatIsAModel() {
+        CustomModels.import(ctx, "tight", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() })
+        val before = files("tight")
+        fun untouched(what: String) {
+            assertEquals(what, before, files("tight"))
+            assertTrue(what, ModelCatalog.byId("tight")!!.installed(ctx))
+        }
+        onAFullPhone(1) {
+            val e = assertThrows(java.io.IOException::class.java) {
+                CustomModels.import(ctx, "tight", { zipOf(listOf("photo.jpg")).inputStream() })
+            }
+            assertTrue(e.message, "not a checkpoint" in e.message!!)
+            untouched("a wrong file")
+            assertThrows(ModelInstaller.Cancelled::class.java) {
+                CustomModels.import(ctx, "tight", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() }, isCancelled = { true })
+            }
+            untouched("a Cancel while it is checked")
+            // One that would not fit even in the old one's place.
+            val big = File.createTempFile("big", ".zip")
+            ZipOutputStream(big.outputStream()).use { z ->
+                for (n in ModelCatalog.SD15_REQUIRED) { z.putNextEntry(ZipEntry(n)); z.write(ByteArray(100)); z.closeEntry() }
+            }
+            val room = assertThrows(java.io.IOException::class.java) { CustomModels.import(ctx, "tight", { big.inputStream() }) }
+            assertTrue(room.message, "not enough storage" in room.message!!)
+            untouched("one that would not fit")
+            // ⭐ A good one: the old folder is gone BEFORE the copy, which is what makes the room.
+            var opened = 0
+            CustomModels.import(ctx, "tight", {
+                if (++opened == 2) {
+                    assertFalse("the old one gave its room", File(root(), ".replaced-tight").exists())
+                    assertFalse(File(root(), "tight/unet.bin").exists())
+                }
+                zipOf(ModelCatalog.SD15_REQUIRED).inputStream()
+            })
+            assertEquals("read once to check, once to unpack", 2, opened)
+            untouched("the new one is whole")
+        }
+        assertFalse(File(ctx.cacheDir, "zip-check").exists())
+    }
+
+    @Test
+    fun aSafetensorsHeaderSaysHowMuchItHolds() {
+        assertEquals(300L, CustomModels.weightBytes("""{"a":{"data_offsets":[0,100]},"b":{"data_offsets": [100, 300]}}"""))
+        assertEquals(0L, CustomModels.weightBytes("{}"))
+    }
+
     @Test
     fun aFolderLeftAsideByAKilledAppComesBackWhenTheImportIsNotWhole() {
         onDisk(".replaced-killed", ModelCatalog.SD15_REQUIRED)

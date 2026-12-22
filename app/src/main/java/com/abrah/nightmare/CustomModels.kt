@@ -855,10 +855,12 @@ object CustomModels {
      * the normal state of a phone that holds models, so a wrong file or a Cancel still left nothing. The old folder
      * is always kept aside now; an import that cannot fit beside it fails, the old one comes back, and [Replace.said]
      * says to free space or delete it first.
+     * ⭐ CK-B4, second half: on a phone without room for both, the old one goes first after all, but only once [accepted]
+     * has read the new file and knows it is a model this app takes. ⚠ [accepted] throws to refuse, with nothing touched yet.
      * ⚠⚠ A folder an import never finished ([IMPORTING]; [Replace.done] removes it) is no model to keep: it goes first, as
      * before CK-B4. Kept aside, a killed 6 GB download could never be retried on a full phone, and it has no row to delete.
      */
-    internal fun beginReplace(context: Context, name: String): Replace {
+    internal fun beginReplace(context: Context, name: String, accepted: ((free: Long) -> Unit)? = null): Replace {
         val root = ModelCatalog.root(context)
         val dir = File(root, name)
         fun begun() = File(dir.apply { mkdirs() }, IMPORTING).writeBytes(ByteArray(0))
@@ -866,8 +868,13 @@ object CustomModels {
         require(dir.isDirectory && (specFor(dir) != null || File(dir, IMPORTING).isFile)) { "\"$name\" is the folder of something else on this phone; pick another name" }
         val unfinished = File(dir, IMPORTING).isFile
         val aside = File(root, ASIDE + name).apply { deleteRecursively() }
+        val alone = !unfinished && SharedFiles.wouldKeep(root, dir).isEmpty()
+        val old = if (alone && accepted != null) dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L
+        val free = if (old > 0) freeBytes(root) else Long.MAX_VALUE
+        val makeRoom = free < old
+        if (makeRoom) accepted?.invoke(free + old)
         replacing.add(name)
-        if (!unfinished && SharedFiles.wouldKeep(root, dir).isEmpty()) {
+        if (alone && !makeRoom) {
             if (dir.renameTo(aside)) return Replace(dir, aside).also { begun() }
             replacing.remove(name)
             throw IOException("could not set \"$name\" aside to replace it; nothing was changed. Delete it in Models and import again")
@@ -875,6 +882,89 @@ object CustomModels {
         SharedFiles.handOver(root, dir)
         dir.deleteRecursively()
         return Replace(dir, null).also { begun() }
+    }
+
+    /** ⚠ A test fills the disk with it. */
+    internal var freeBytes: (File) -> Long = { it.usableSpace }
+
+    private fun requireRoom(name: String, need: Long, free: Long) {
+        if (need > free) throw IOException(
+            "not enough storage: the new \"$name\" takes %.1f GB, and %.1f GB is free even without the old one. Nothing was changed"
+                .format(java.util.Locale.ROOT, need / 1e9, free / 1e9),
+        )
+    }
+
+    /** ⚠ Pure: how many bytes of weights a safetensors header lists; an import writes no more than that. */
+    internal fun weightBytes(header: String): Long =
+        DATA_END.findAll(header).maxOfOrNull { it.groupValues[1].toLongOrNull() ?: 0L } ?: 0L
+
+    private val DATA_END = Regex("\"data_offsets\"\\s*:\\s*\\[\\s*\\d+\\s*,\\s*(\\d+)")
+
+    /**
+     * ⭐ CK-B4: reads a zip through without unpacking it, and throws as [import] would when it is no model for this app or
+     * would not fit. ⚠ The whole file, not its first entry: the names are spread over it, and a zip cut short fails here,
+     * before anything is deleted. Files up to [ZIP_SMALL] are kept, in the cache, for [specFor] to read.
+     */
+    private fun checkZip(
+        context: Context, name: String, open: () -> InputStream, free: Long,
+        onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean,
+    ) {
+        onProgress(ModelInstaller.Progress("checking the file", 0, 0))
+        val scratch = File(context.cacheDir, "zip-check").apply { deleteRecursively() }
+        val dir = File(scratch, name).apply { mkdirs() }
+        var need = 0L
+        try {
+            open().use { raw ->
+                ZipInputStream(raw.buffered(BUFFER)).use { zip ->
+                    val buf = ByteArray(BUFFER)
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        if (skipped(entry)) { zip.closeEntry(); continue }
+                        val head = java.io.ByteArrayOutputStream()
+                        while (true) {
+                            if (isCancelled()) throw ModelInstaller.Cancelled()
+                            val n = zip.read(buf)
+                            if (n < 0) break
+                            need += n
+                            if (head.size() < ZIP_SMALL) head.write(buf, 0, n)
+                        }
+                        File(dir, basename(entry.name)).writeBytes(head.toByteArray())
+                        zip.closeEntry()
+                    }
+                }
+            }
+            refusal(dir)?.let { throw it }
+        } finally {
+            scratch.deleteRecursively()
+        }
+        requireRoom(name, need, free)
+    }
+
+    private const val ZIP_SMALL = 1 shl 20
+
+    /** ⚠ `__MACOSX` and dotfiles: see [import]. */
+    private fun skipped(entry: java.util.zip.ZipEntry): Boolean {
+        val n = basename(entry.name)
+        return entry.isDirectory || n.isEmpty() || n.startsWith(".") || entry.name.startsWith("__MACOSX")
+    }
+
+    /** ⭐ Why the files in [dir] are no model for this app, or null when they are one. */
+    private fun refusal(dir: File): IOException? = when {
+        // ⚠ An SD 1.5 CPU (MNN) model, the rule [localDream] skips by (GitHub #58: Local Dream's `_mnn_int4` zip). It
+        // carries `clip_v2.mnn`, so it classified as SD 1.5 and then read "incomplete: missing unet.bin…" as if
+        // half-made. ⭐ SDXL's MNN package is a model here ([isSdxlMnn], backend 036).
+        isCpuOnly(dir) -> IOException(
+            "an SD 1.5 CPU model (unet.mnn, no unet.bin): this app runs SD 1.5 on the NPU only. " +
+                "Import the NPU version of this checkpoint, the zip holding unet.bin",
+        )
+        // ⚠⚠ Names the discriminator rather than saying "invalid". The likely causes are a zip of something else entirely
+        // and an archive whose CLIP file is nested deeper than one directory, and the user can tell those apart only if
+        // told what was looked for.
+        specFor(dir) == null -> IOException(
+            "not a checkpoint: no $SD15_MARK (SD 1.5), $SDXL_MARK (SDXL) or " +
+                "$ANIMA_MARK (Anima) in the archive",
+        )
+        else -> null
     }
 
     /** ⭐ A folder left aside by an app killed mid-import: put back when the import it made way for is not whole, else deleted. */
@@ -951,7 +1041,8 @@ object CustomModels {
 
         val dir = File(ModelCatalog.root(context), name)
         // ⚠ A retry after a failure starts clean, exactly as [import] does. ⚠ What another model reads here goes to it first.
-        val swap = beginReplace(context, name)
+        // ⭐ The header above already said it is a model ([checkDit]); a GGUF's size is not in it, so only a safetensors' is asked.
+        val swap = beginReplace(context, name) { free -> if (!head.gguf) requireRoom(name, weightBytes(head.json), free) }
         dir.mkdirs()
         try {
             // ⭐⭐⭐ **The engine, then the parts, then the weights** — in
@@ -1972,7 +2063,7 @@ object CustomModels {
         // ⚠ A retry after a failure must start clean, or a stale file from the
         // previous attempt counts toward "complete" and the model reads as
         // installed while missing whatever failed.
-        val swap = beginReplace(context, name)
+        val swap = beginReplace(context, name) { free -> checkZip(context, name, open, free, onProgress, isCancelled) }
         dir.mkdirs()
 
         try {
@@ -1985,11 +2076,7 @@ object CustomModels {
                         // a parallel tree of `._` resource forks with the same
                         // basenames, and flattening puts them on top of the real
                         // files. Upstream skips them; DreamUI does not.
-                        if (entry.isDirectory ||
-                            entryName.isEmpty() ||
-                            entryName.startsWith(".") ||
-                            entry.name.startsWith("__MACOSX")
-                        ) {
+                        if (skipped(entry)) {
                             zip.closeEntry()
                             continue
                         }
@@ -2018,28 +2105,8 @@ object CustomModels {
             throw swap.said(e)
         }
 
-        // ⚠ An SD 1.5 CPU (MNN) model, the rule [localDream] skips by (GitHub #58: Local Dream's `_mnn_int4` zip). It
-        // carries `clip_v2.mnn`, so it classified as SD 1.5 and then read "incomplete: missing unet.bin…" as if
-        // half-made. ⭐ SDXL's MNN package is a model here ([isSdxlMnn], backend 036).
-        if (isCpuOnly(dir)) {
-            swap.failed()
-            throw IOException(
-                "an SD 1.5 CPU model (unet.mnn, no unet.bin): this app runs SD 1.5 on the NPU only. " +
-                    "Import the NPU version of this checkpoint, the zip holding unet.bin",
-            )
-        }
-        val spec = specFor(dir)
-        if (spec == null) {
-            swap.failed()
-            // ⚠⚠ Names the discriminator rather than saying "invalid". The
-            // likely causes are a zip of something else entirely and an archive
-            // whose CLIP file is nested deeper than one directory, and the user
-            // can tell those apart only if told what was looked for.
-            throw IOException(
-                "not a checkpoint: no $SD15_MARK (SD 1.5), $SDXL_MARK (SDXL) or " +
-                    "$ANIMA_MARK (Anima) in the archive",
-            )
-        }
+        refusal(dir)?.let { swap.failed(); throw it }
+        val spec = specFor(dir)!!
         swap.done()
         scan(context)
         // ⚠ Re-read from the scan so the returned spec is the one the catalogue
