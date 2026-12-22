@@ -54,7 +54,6 @@ flow and runs it, with the run shown in the chat as the picture's frame and its 
 | find and download LoRAs | searches CivitAI (or Hugging Face) for your model's family, downloads one and uses it with its trigger words |
 | delete a LoRA | asks you first |
 | rework a result | feeds it into image to image |
-| look at a result | only with a model that can see pictures |
 | find the settings people use with a checkpoint | reads CivitAI: base model, trigger words, sampler, steps, CFG and example prompts from its most-liked pictures |
 
 Its answers are formatted (headings, lists, code); the tools it used fold into one line per
@@ -78,8 +77,8 @@ picture itself stays on the phone.
 ## Privacy
 
 Your messages and the tools' answers (the list of your models and flows, render results) go
-to the provider you chose. That is how it thinks. Pictures stay on the phone unless the agent
-asks to look at one. Nothing else leaves the phone, and without a key nothing is sent at all.
+to the provider you chose. That is how it thinks. Pictures never leave the phone: one you attach is described
+in words there. Nothing else leaves the phone, and without a key nothing is sent at all.
 
 What the agent will write is up to the model, its provider and your instructions. Adult and NSFW
 requests included. Nightmare holds one line itself, whatever the model: no sexual content

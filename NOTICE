@@ -108,7 +108,9 @@ ONNX Runtime
     shipped inside the APK; runs the CPU picture helpers (segmenter, parser,
     pose, depth, IP-Adapter, the describe and tag models).
 
-Real-ESRGAN x4plus anime 6B, 4x UltraSharpV2 Lite
+Real-ESRGAN x4plus anime 6B (the Anime upscaler), 4x UltraSharpV2 Lite (the
+Realistic upscaler)
+    Xintao Wang, BSD-3-Clause; Kim2091, CC BY-NC-SA 4.0 (non-commercial).
     Upscaler weights, converted and published by xororz.
     Downloaded by the app at the user's request; not included here.
 
@@ -165,7 +167,7 @@ DiT engine (libdit_engine.so and its Hexagon skels)
 DiT engine, GPU variant (OpenCL on Adreno)
     The engine above built with ggml's OpenCL backend and its Adreno kernels (Qualcomm,
     happyyzy), plus: Fancy AI's OpenCL patches for older drivers and Mali GPUs
-    (github.com/Mr-J-369/Fancy-Ai, Apache 2.0; backend-patches/dit/067), happyyzy's
+    (Mr.J, Apache 2.0; backend-patches/dit/067), happyyzy's
     QKV preprocessing (llama.cpp pull request 28446, MIT; backend-patches/dit/081), and
     this project's dispatch splitting that keeps the screen responsive (dit/080).
     Both engines also carry Fancy AI's Real-ESRGAN x2/x1 support (pixel-unshuffled input,
@@ -260,7 +262,7 @@ SheetSage2 and MERT-v2-FullSong (YuE2 covers)
     Weights CC BY-NC 4.0; GGUFs by Serveurperso. Downloaded at the user's request; not included here.
 
 Mr.J's phone builds (the Mr.J tab)
-    Mr.J, the author of Fancy AI (github.com/Mr-J-369/Fancy-Ai, Apache 2.0)
+    Mr.J, the author of Fancy AI (Apache 2.0)
     https://huggingface.co/Mr-J-369
     Checkpoints converted for phone NPUs (DiT Q4_0 GGUF, SD 1.5 and SDXL QNN, upscalers),
     each under its base model's licence. Downloaded from his Hugging Face at the user's
@@ -577,7 +579,8 @@ SAM 2.1 (hiera-tiny)
 SegFormer-B2 clothes (ATR human parser)
     mattmdjaga
     https://huggingface.co/mattmdjaga/segformer_b2_clothes
-    MIT licensed. Auto mask by name. Converted to ONNX (int8) and re-hosted at
+    NVIDIA's SegFormer licence, non-commercial (a fine-tune of nvidia/mit-b2).
+    Auto mask by name. Converted to ONNX (int8) and re-hosted at
     huggingface.co/AbrahamPJ/segformer-b2-clothes-onnx; downloaded by the app at
     the user's request; not included here.
 
@@ -691,12 +694,14 @@ IP-Adapter Plus / Plus Face SDXL heads
 ADetailer face and hand detectors (Fix faces, Fix hands)
     Bingsu (face_yolov8n, hand_yolov8n), built on Ultralytics YOLOv8
     https://huggingface.co/Bingsu/adetailer
-    Apache 2.0 as its model card states. Exported to ONNX unchanged and
+    AGPL-3.0 (Ultralytics YOLOv8); the model card itself says Apache 2.0.
+    Exported to ONNX unchanged and
     mirrored at https://huggingface.co/AbrahamPJ/nightmare-adetailer;
     downloaded at the user's request.
 
 LivePortrait (Face edit, Edit face in Results, Animate a portrait)
     Kuaishou Technology, https://github.com/KwaiVGI/LivePortrait, MIT.
+    The YOLOFace detector it uses is GPL-3.0.
     Converted to QNN context binaries per chip (with the YOLOFace detector and
     the 2DFAN4 landmarker it needs) by facefusion-mobile and hosted at
     https://huggingface.co/AbrahamPJ/facefusion-mobile-models; downloaded at
@@ -759,7 +764,8 @@ AbsoluteReality v1.8.1, CuteYukiMix, Anything V5 (the SD 1.5 Swap defaults)
     SD1.5 Swap and re-hosted at
     https://huggingface.co/AbrahamPJ/nightmare-sd15-swap-models. Each
     checkpoint's own licence and its author's permissions apply
-    (CreativeML OpenRAIL-M for SD 1.5 derivatives).
+    (CreativeML OpenRAIL-M for SD 1.5 derivatives; CuteYukiMix's CivitAI page
+    grants no extra permissions).
 
 Illustrious XL v1.0, Juggernaut XL Ragnarok (the SDXL Swap defaults)
     OnomaAI Research; RunDiffusion
@@ -770,10 +776,24 @@ Illustrious XL v1.0, Juggernaut XL Ragnarok (the SDXL Swap defaults)
     their licence). Each licence's use restrictions apply.
 
 Community SDXL and SDXL Swap conversions (the Community tab)
-    Converted with npuforge on an 8 Gen 3 by members of the community and
+    Converted with npuforge on an 8 Gen 3 by JIONing and
     hosted on their own Hugging Face pages. Each checkpoint stays under its
     own author's licence, whose use restrictions apply. Downloaded by the app
     at the user's request, unmodified; not included here.
+
+NSFW Wan 1.3B (shown with Show mature content on)
+    NSFW-API, a fine-tune of Wan 2.1 T2V 1.3B (Wan team, Apache 2.0)
+    https://huggingface.co/NSFW-API/NSFW_Wan_1.3b
+    CreativeML OpenRAIL-M as its model card states. Downloaded from its own
+    repository at the user's request and converted to Q8_0 on the phone. Runs
+    with the CausVid LoRA (Tianwei Yin et al., https://huggingface.co/tianweiy/CausVid,
+    CC BY-NC 4.0) as extracted by Kijai, https://huggingface.co/Kijai/WanVideo_comfy.
+
+CLIP tokenizer (counting SD 1.5 and SDXL prompt tokens)
+    OpenAI, https://github.com/openai/CLIP, MIT.
+
+AndroidX, Jetpack Compose, kotlinx.coroutines
+    Google; JetBrains. Apache 2.0. Libraries inside the APK.
 
 Inter (the app's typeface, bundled in app/src/main/res/font)
     Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)

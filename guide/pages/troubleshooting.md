@@ -20,7 +20,9 @@ phone ran out of memory: close other apps, or pick a smaller canvas or a smaller
 ## A flow is dimmed and will not open
 
 It needs a newer chip than your phone has; the card says which (for example *"this flow needs
-v79 (Snapdragon 8 Elite+)"*). Both video flows need an 8 Elite; image edit needs an 8 Gen 3.
+v79 (Snapdragon 8 Elite+)"*). Text to video, Image to video and Motion
+transfer need an 8 Gen 3 or newer, or an 8s Gen 3 or 8s Gen 4 (experimental there); Image edit needs an
+8 Gen 3 or newer; Character from one picture needs an 8 Elite.
 Nothing can change this. The models are built for that generation of NPU.
 
 ## A model says "this device cannot run it"
@@ -32,7 +34,7 @@ Same reason: the model family needs a newer chip. See the table on the
 
 - Check you are on Wi-Fi and have enough free storage (the row shows the size).
 - If Hugging Face is slow or blocked where you are, switch
-  [Settings → Downloads → Download source](reference/settings.md#download-source) to
+  [Settings → Models → Download source](reference/settings.md#download-source) to
   **hf-mirror.com**. That covers the DiT engine too: if its download says it cannot reach
   github.com, choose the mirror and tap Download again.
 - An interrupted download resumes. A model left **incomplete** shows **Repair**, which
@@ -53,17 +55,17 @@ Android closed it to free memory. In order:
 1. Close other apps and try again.
 2. Try a smaller size.
 3. For SDXL and Anima, make sure **low RAM mode** is on in
-   [Settings → General → Memory](reference/settings.md#memory).
+   [Settings → Performance → Memory](reference/settings.md#memory).
 4. For a **FLUX.2 edit with a reference picture**, use 512 × 512.
 5. On Samsung phones, allow the app to run in the background
-   ([Settings → General](reference/settings.md#keep-rendering-in-the-background)).
+   ([Settings → Performance](reference/settings.md#keep-rendering-in-the-background)).
 
 More in [Memory and speed](reference/memory.md).
 
 ## A render stops when I switch apps
 
 Allow background running:
-[Settings → General → Keep rendering in the background](reference/settings.md#keep-rendering-in-the-background).
+[Settings → Performance → Keep rendering in the background](reference/settings.md#keep-rendering-in-the-background).
 A render you leave running finishes; a model you are not using is let go a minute after you
 leave, which is normal ([why](reference/memory.md#when-you-leave-the-app)). Swiping the app
 away from recent apps closes it, and stops a render.
@@ -108,7 +110,8 @@ little beyond it.
 
 ## Video flows say the models are missing
 
-Install them under **Models → Video** (8.6 GB). They are separate from picture models.
+Install one under **Models → Video**. They are separate from picture models: Wan 2.2 Turbo is 6.25 GB, Neodragon 8.6 GB,
+MiniMax H3 17.5 GB and Wan 2.2 14B about 21 GB.
 
 ## Reporting a problem
 
