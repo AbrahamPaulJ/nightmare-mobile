@@ -309,16 +309,19 @@ object CustomModels {
      * thread at startup; the harness runs it on IO anyway.
      */
     fun scan(context: Context): List<ModelSpec> {
+        runCatching { recoverReplaced(context) }
         val builtIn = ModelCatalog.builtIn.map { it.id }.toSet()
+        // ⚠ Without case, as the storage matches folder names (audit A02-2).
+        val builtInLower = builtIn.mapTo(HashSet()) { it.lowercase() }
         val found = ModelCatalog.root(context).listFiles().orEmpty()
-            .filter { it.isDirectory }
+            .filter { it.isDirectory && !it.name.startsWith(ASIDE) }
             .mapNotNull { dir ->
                 when {
                     // ⚠ A collision would SHADOW a built-in: `byId` returns the
                     // first match, so a directory named `absolutereality` would
                     // answer for the catalogue entry and point its downloads at
                     // someone else's files.
-                    dir.name in builtIn -> {
+                    dir.name.lowercase() in builtInLower -> {
                         Log.w(TAG, "skipping '${dir.name}': id collides with a built-in")
                         null
                     }
@@ -800,14 +803,68 @@ object CustomModels {
             .trimStart('.')
             .trim('_')
             .ifBlank { "imported" }
-        if (base !in taken) return base
+        // ⚠ Audit A02-2: names are compared without case. Shared storage matches folder names that way, so
+        // `ponyrealism_v23` WAS the installed `PonyRealism_v23`, and the import replaced it unasked.
+        val lower = taken.mapTo(HashSet()) { it.lowercase() }
+        if (base.lowercase() !in lower) return base
         var n = 2
-        while ("${base}_$n" in taken) n++
+        while ("${base}_$n".lowercase() in lower) n++
         return "${base}_$n"
     }
 
-    /** Whether [name] would shadow a catalogue entry. */
-    fun isReserved(name: String): Boolean = ModelCatalog.builtIn.any { it.id == name }
+    /** Whether [name] would shadow a catalogue entry (a built-in or a video model; ⚠ without case, audit A02-2). */
+    fun isReserved(name: String): Boolean =
+        (ModelCatalog.builtIn + ModelCatalog.video).any { it.id.equals(name, ignoreCase = true) }
+
+    // ---- replacing a folder that is already there (audit A02-1) ----------------------------------------------
+
+    private const val ASIDE = ".replaced-"
+
+    /** ⚠ In a folder an import is still writing: one left by a killed app is an import's, and the next try may take it. */
+    private const val IMPORTING = ".importing"
+
+    /** ⭐ What [beginReplace] did with the folder an import takes the name of: put back by [failed], dropped by [done]. */
+    internal class Replace(private val dir: File, internal val aside: File?) {
+        fun failed() { dir.deleteRecursively(); if (aside?.isDirectory == true) aside.renameTo(dir); replacing.remove(dir.name) }
+        fun done() { aside?.deleteRecursively(); File(dir, IMPORTING).delete(); replacing.remove(dir.name) }
+    }
+
+    /** ⚠ The names an import is replacing right now: a scan in the middle must not take its half-made folder for a dead one. */
+    private val replacing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * ⭐⭐ Audit A02-1: an import took a name by deleting whatever folder had it, BEFORE the picked file was read: a
+     * tool's or an upscaler's folder (`sam2`, `translate`) became a checkpoint, and a wrong zip or a Cancel over an
+     * earlier import left nothing. ⇒ A folder that is not one of this app's imports is refused. An import's own
+     * folder is moved aside (a rename, free) and comes back if this import fails.
+     * ⚠ Deleted first, as before, when another model reads parts in it ([SharedFiles], whose references are paths)
+     * or when the storage cannot hold both ([free] under the old folder's size): the person asked to replace it.
+     */
+    internal fun beginReplace(context: Context, name: String, free: (File) -> Long = { it.usableSpace }): Replace {
+        val root = ModelCatalog.root(context)
+        val dir = File(root, name)
+        fun begun() = File(dir.apply { mkdirs() }, IMPORTING).writeBytes(ByteArray(0))
+        if (!dir.exists()) return Replace(dir, null).also { begun() }
+        require(dir.isDirectory && (specFor(dir) != null || File(dir, IMPORTING).isFile)) { "\"$name\" is the folder of something else on this phone; pick another name" }
+        val aside = File(root, ASIDE + name).apply { deleteRecursively() }
+        val bytes = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        replacing.add(name)
+        if (SharedFiles.wouldKeep(root, dir).isEmpty() && free(root) >= bytes && dir.renameTo(aside)) return Replace(dir, aside).also { begun() }
+        SharedFiles.handOver(root, dir)
+        dir.deleteRecursively()
+        return Replace(dir, null).also { begun() }
+    }
+
+    /** ⭐ A folder left aside by an app killed mid-import: put back when the import it made way for is not whole, else deleted. */
+    internal fun recoverReplaced(context: Context) {
+        val root = ModelCatalog.root(context)
+        for (aside in root.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith(ASIDE) }) {
+            val dir = File(root, aside.name.removePrefix(ASIDE))
+            if (dir.name in replacing) continue
+            if (specFor(dir)?.missing(context)?.isEmpty() == true) aside.deleteRecursively()
+            else { dir.deleteRecursively(); aside.renameTo(dir) }
+        }
+    }
 
     /**
      * Unpacks a zip of model files into `models/[name]/` and rescans.
@@ -870,8 +927,7 @@ object CustomModels {
 
         val dir = File(ModelCatalog.root(context), name)
         // ⚠ A retry after a failure starts clean, exactly as [import] does. ⚠ What another model reads here goes to it first.
-        if (dir.isDirectory) SharedFiles.handOver(ModelCatalog.root(context), dir)
-        dir.deleteRecursively()
+        val swap = beginReplace(context, name)
         dir.mkdirs()
         try {
             // ⭐⭐⭐ **The engine, then the parts, then the weights** — in
@@ -966,12 +1022,13 @@ object CustomModels {
             // ([ModelSpec.BRING_YOUR_OWN]).
             File(dir, ModelSpec.BRING_YOUR_OWN).writeBytes(ByteArray(0))
         } catch (t: Throwable) {
-            dir.deleteRecursively()
+            swap.failed()
             throw t
         }
         specFor(dir) ?: throw java.io.IOException(
             "imported, but the directory is not a model this app recognises"
         )
+        swap.done()
         // ⚠⚠⚠ **The catalogue has to be re-scanned HERE**, exactly as
         // [import] does it. A [ModelSpec] is not a model until `scan` has put
         // it in [registered]: `ModelCatalog.byId` reads that list and
@@ -1849,8 +1906,7 @@ object CustomModels {
         // ⚠ A retry after a failure must start clean, or a stale file from the
         // previous attempt counts toward "complete" and the model reads as
         // installed while missing whatever failed.
-        if (dir.isDirectory) SharedFiles.handOver(ModelCatalog.root(context), dir)
-        dir.deleteRecursively()
+        val swap = beginReplace(context, name)
         dir.mkdirs()
 
         try {
@@ -1892,7 +1948,7 @@ object CustomModels {
                 }
             }
         } catch (e: Exception) {
-            dir.deleteRecursively()
+            swap.failed()
             throw e
         }
 
@@ -1900,7 +1956,7 @@ object CustomModels {
         // carries `clip_v2.mnn`, so it classified as SD 1.5 and then read "incomplete: missing unet.bin…" as if
         // half-made. ⭐ SDXL's MNN package is a model here ([isSdxlMnn], backend 036).
         if (isCpuOnly(dir)) {
-            dir.deleteRecursively()
+            swap.failed()
             throw IOException(
                 "an SD 1.5 CPU model (unet.mnn, no unet.bin): this app runs SD 1.5 on the NPU only. " +
                     "Import the NPU version of this checkpoint, the zip holding unet.bin",
@@ -1908,7 +1964,7 @@ object CustomModels {
         }
         val spec = specFor(dir)
         if (spec == null) {
-            dir.deleteRecursively()
+            swap.failed()
             // ⚠⚠ Names the discriminator rather than saying "invalid". The
             // likely causes are a zip of something else entirely and an archive
             // whose CLIP file is nested deeper than one directory, and the user
@@ -1918,6 +1974,7 @@ object CustomModels {
                     "$ANIMA_MARK (Anima) in the archive",
             )
         }
+        swap.done()
         scan(context)
         // ⚠ Re-read from the scan so the returned spec is the one the catalogue
         // now holds, rather than an equal-looking copy.
