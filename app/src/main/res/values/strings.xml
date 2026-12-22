@@ -1778,6 +1778,7 @@
     <string name="rec_why">Why is this recommended?</string>
     <string name="rec_what_quality">The most careful and detailed pictures this phone can make.</string>
     <string name="rec_what_edit">Quick pictures, and it edits your photos when you say what to change.</string>
+    <string name="rec_what_quick">Quick pictures from words.</string>
     <string name="rec_what_anime">Made for anime and illustration.</string>
     <string name="rec_what_fastest">The fastest and the smallest: a good way to try ideas.</string>
     <string name="rec_what_sdxl">Sharp, detailed SDXL pictures without a long wait.</string>

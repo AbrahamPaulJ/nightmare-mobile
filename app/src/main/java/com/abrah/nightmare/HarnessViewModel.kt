@@ -7423,7 +7423,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun dropEnlargement(nodeId: String) {
         val before = canvas.beforePreviews[nodeId] ?: return clearOutput(nodeId)
         val made = canvas.previews[nodeId]?.first ?: canvas.rendered[nodeId]
-        val dropped = kept.filter { it.auto && !it.favourite && it.imageId == made }
+        val dropped = kept.filter { it.auto && !it.favourite && it.id !in fromResults && it.imageId == made }
         if (dropped.isNotEmpty()) {
             dropped.forEach { results.delete(it.id) }
             refreshResults()
@@ -7459,6 +7459,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         say("dropped the received picture on $nodeId")
     }
 
+    /**
+     * ⭐ Results items put on the canvas from Results ([showResultOnOutput]): the canvas's bins only clear the canvas for these,
+     * and Results deletes them itself, after asking (the user, 2026-12-23). A picture a Run just made keeps the rule below.
+     */
+    internal val fromResults = mutableSetOf<String>()
+
     fun clearOutput(nodeId: String) {
         val graph = canvas.workflow.graph
         fun downstream(id: String) = id == nodeId || graph.dependsOn(id, nodeId)
@@ -7473,7 +7479,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val original = postLooks.looks[n.id]?.takeIf { l -> l.items.any { it.imageId == shown } }?.original?.imageId ?: shown
             lookKeeper.forget(n.id, original)
         }
-        val dropped = kept.filter { it.auto && !it.favourite && (it.imageId in shownIds || it.id in items) }
+        val dropped = kept.filter { it.auto && !it.favourite && it.id !in fromResults && (it.imageId in shownIds || it.id in items) }
         if (dropped.isNotEmpty()) {
             dropped.forEach { results.delete(it.id) }
             refreshResults()
@@ -8686,6 +8692,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 previews = canvas.previews + (out.id to shown),
                 videos = if (clip != null) canvas.videos + (out.id to clip) else canvas.videos,
             )
+            fromResults += id
             if (clip == null) lookKeeper.bind(out.id, id, shown.first)
         }
     }

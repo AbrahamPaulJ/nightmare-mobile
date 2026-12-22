@@ -1711,6 +1711,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
                 onUse = { onUseWan(wan.spec) }.takeIf { wan.installed },
                 partial = wan.partial,
                 unsupportedNote = if (!wan.installed && wan.build == null) stringResource(R.string.cannot_run_it) else null,
+                note = int8VideoNote(wan.spec),
                 queued = wan.queued,
                 queueable = wan.queueable,
                 why = why?.invoke(wan),

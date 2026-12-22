@@ -1745,6 +1745,7 @@
     <string name="rec_why">为什么推荐它？</string>
     <string name="rec_what_quality">这部手机能画出的最细致、最精良的图片。</string>
     <string name="rec_what_edit">出图快，还能按你的描述修改照片。</string>
+    <string name="rec_what_quick">用文字快速出图。</string>
     <string name="rec_what_anime">专为动漫和插画打造。</string>
     <string name="rec_what_fastest">最快也最小，适合随手尝试想法。</string>
     <string name="rec_what_sdxl">清晰细腻的 SDXL 图片，不用久等。</string>

@@ -620,7 +620,7 @@ private fun WhyRow(text: String) {
 internal fun whyText(pick: com.abrah.nightmare.Recommended.Pick, row: ModelRow, caps: com.abrah.nightmare.DeviceProbe.Caps): String {
     val size = gb2(row.fetchBytes.takeIf { it > 0 } ?: row.build?.bytes ?: 0L).replace(' ', '\u00A0') // never "9.36" on one line and "GB" on the next
     val time = com.abrah.nightmare.Recommended.timeOf(pick.spec, caps)
-    return stringResource(pick.role.what) + " " + when {
+    return stringResource(com.abrah.nightmare.Recommended.whatOf(pick, caps)) + " " + when {
         time == null -> stringResource(R.string.rec_chip, size)
         time.clip -> stringResource(R.string.rec_chip_clip, time.seconds, time.size, size)
         else -> stringResource(R.string.rec_chip_time, time.seconds, time.size, size)
@@ -636,6 +636,20 @@ internal fun recommendedRows(
     rows: List<ModelRow>,
 ): List<Pair<com.abrah.nightmare.Recommended.Pick, ModelRow>> = picks.mapNotNull { p ->
     rows.firstOrNull { it.spec.id == p.spec.id && !it.installed && it.progress == null && it.build != null }?.let { p to it }
+}
+
+/**
+ * ⭐ Wan 2.2 on the 8s chips: one plain line, or why it is blocked ([com.abrah.nightmare.ModelSpec.int8VideoBlocked]); null elsewhere.
+ * ⚠ Both cards call it: a video model is drawn by [AddonCard], never by [StatusLine], and 1.6.471 had it in the wrong one.
+ */
+@Composable
+internal fun int8VideoNote(spec: ModelSpec): String? {
+    val caps = com.abrah.nightmare.DeviceProbe.caps()
+    if (!spec.int8VideoOn(caps)) return null
+    return stringResource(
+        if (spec.int8VideoBlocked(caps)) R.string.wan_int8_blocked else R.string.wan_int8_experimental,
+        com.abrah.nightmare.DeviceProbe.DIT_NO_HMX_SOCS[caps.soc] ?: caps.soc,
+    )
 }
 
 @Composable
@@ -676,11 +690,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
         }
         // ⚠ The facts the old card said in words, kept where they matter.
         val note = when {
-            // ⭐ Wan 2.2 on the 8s chips: one plain line, or why it is blocked ([com.abrah.nightmare.ModelSpec.int8VideoBlocked]).
-            spec.int8VideoOn(com.abrah.nightmare.DeviceProbe.caps()) -> stringResource(
-                if (spec.int8VideoBlocked(com.abrah.nightmare.DeviceProbe.caps())) R.string.wan_int8_blocked else R.string.wan_int8_experimental,
-                com.abrah.nightmare.DeviceProbe.caps().soc.let { com.abrah.nightmare.DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it },
-            )
+            spec.int8VideoOn(com.abrah.nightmare.DeviceProbe.caps()) -> int8VideoNote(spec)
             row.noHmx -> stringResource(
                 // ⭐ The 8 Gen 1: HVX only by design (`dit/034`), with no ⋮ Test the NPU to offer.
                 if (com.abrah.nightmare.DeviceProbe.caps().arch < com.abrah.nightmare.ModelCatalog.DIT_V73_MIN_ARCH) {
@@ -875,6 +885,8 @@ internal fun AddonCard(
     /** Some files present, some not: an "Incomplete" dot and Repair. */
     partial: Boolean = false,
     unsupportedNote: String? = null,
+    /** ⭐ A plain line under the status, on a card that works ([int8VideoNote]). */
+    note: String? = null,
     /** ⭐ [ModelRow.queued] / [ModelRow.queueable], for a model row drawn on this card (Wan). */
     queued: Boolean = false,
     queueable: Boolean = false,
@@ -939,7 +951,7 @@ internal fun AddonCard(
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    unsupportedNote?.let {
+                    (unsupportedNote ?: note)?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

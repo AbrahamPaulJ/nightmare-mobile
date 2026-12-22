@@ -90,6 +90,31 @@ open class RecommendedScreenshotTest {
         assertEquals("not in Available as well", 1, count("DreamShaper XL"))
     }
 
+    /** ⭐ Wan 2.2 as an 8s Gen 3 shows it (1.6.471): Turbo and Fun Control offered with one plain line, the 14B dimmed as before. */
+    @Test
+    @Config(qualifiers = "+h1500dp")
+    fun wanOnAnSChipSaysItIsExperimental() {
+        val s8 = DeviceProbe.Caps(73, 4, true, "SM8635", ramBytes = 11L shl 30)
+        try {
+            DeviceProbe.measuredForTest(s8)
+            show {
+                LibraryScreen(tab = LibraryTab.MODELS, onTab = {}, flows = {}, models = {
+                    ModelsScreen(
+                        rows = emptyList(), busy = false, error = null,
+                        onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+                        wans = ModelCatalog.video.map { ModelRow(it, it.buildFor(s8), false, false, noHmx = it.noHmxOn(s8)) },
+                        initialKind = ModelKind.VIDEO, caps = s8,
+                    )
+                })
+            }
+            assertEquals(2, count(text(R.string.wan_int8_experimental, "8s Gen 3")))
+            assertEquals(0, count(text(R.string.dit_i8_hmx, "8s Gen 3")))
+            capture("models-video-8s")
+        } finally {
+            DeviceProbe.measuredForTest(null)
+        }
+    }
+
     @Test
     fun itIsOnlyInAllWithNoSearch() {
         models(kind = ModelKind.GENERATE)

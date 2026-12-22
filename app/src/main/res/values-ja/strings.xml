@@ -1766,6 +1766,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="rec_why">おすすめの理由</string>
     <string name="rec_what_quality">このスマートフォンで作れる、最も丁寧で細かい画像。</string>
     <string name="rec_what_edit">画像を素早く作れて、変えたい点を書けば写真の編集もできます。</string>
+    <string name="rec_what_quick">言葉から画像を素早く作れます。</string>
     <string name="rec_what_anime">アニメやイラスト向けのモデルです。</string>
     <string name="rec_what_fastest">最も速くて最も小さいモデル。アイデアを試すのに向いています。</string>
     <string name="rec_what_sdxl">くっきりと細かい SDXL の画像を、長く待たずに作れます。</string>

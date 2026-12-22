@@ -1775,6 +1775,7 @@
     <string name="rec_why">Почему мы это рекомендуем?</string>
     <string name="rec_what_quality">Самые проработанные и детальные картинки, на которые способен этот телефон.</string>
     <string name="rec_what_edit">Быстрые картинки, а ещё правит ваши фото: просто напишите, что изменить.</string>
+    <string name="rec_what_quick">Быстрые картинки по описанию.</string>
     <string name="rec_what_anime">Создана для аниме и иллюстраций.</string>
     <string name="rec_what_fastest">Самая быстрая и самая маленькая: удобно пробовать идеи.</string>
     <string name="rec_what_sdxl">Чёткие, детальные картинки SDXL без долгого ожидания.</string>

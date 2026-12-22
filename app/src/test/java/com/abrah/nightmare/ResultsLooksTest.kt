@@ -261,6 +261,8 @@ class ResultsLooksTest {
     /** ⭐ The normal case, unchanged: the picture shown goes with its item, a look tried a moment ago too, and neither comes back. */
     @Test
     fun theBinTakesThePictureItShowsAndALookNotWrittenYet() = onTheCanvas(autosave = true) { vm, s, id ->
+        // ⚠ As if a Run had made it: one opened from Results stays there ([HarnessViewModel.fromResults]).
+        vm.fromResults.clear()
         vm.updateCanvas(vm.canvas.setParam(out, MediaOutputNode.AUTO_COLOR, "true"))
         until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
         assertTrue("shown, not the kept one", vm.canvas.previews[out]!!.first != "base")

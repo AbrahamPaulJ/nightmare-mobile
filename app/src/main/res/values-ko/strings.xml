@@ -1739,6 +1739,7 @@
     <string name="rec_why">왜 추천하나요?</string>
     <string name="rec_what_quality">이 폰으로 만들 수 있는 가장 정교하고 세밀한 그림입니다.</string>
     <string name="rec_what_edit">그림을 빠르게 만들고, 바꿀 점을 적으면 사진도 편집합니다.</string>
+    <string name="rec_what_quick">글로 그림을 빠르게 만듭니다.</string>
     <string name="rec_what_anime">애니메이션과 일러스트에 맞춘 모델입니다.</string>
     <string name="rec_what_fastest">가장 빠르고 가장 작아서 아이디어를 시험해 보기 좋습니다.</string>
     <string name="rec_what_sdxl">선명하고 세밀한 SDXL 그림을 오래 기다리지 않고 만듭니다.</string>
