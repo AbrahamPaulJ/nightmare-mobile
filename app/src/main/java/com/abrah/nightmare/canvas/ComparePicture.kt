@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.R
@@ -222,13 +223,29 @@ private suspend fun AwaitPointerEventScope.swallow() {
     do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
 }
 
+/**
+ * The part of a [srcW] x [srcH] photo inside the frame [r], and where it lies in [dst]; null when they do not meet.
+ * ⚠ Audit A08-10: a frame that hangs off the photo covers only part of the output. The photo was stretched over all of it.
+ */
+internal fun beforePart(r: CropRect, srcW: Int, srcH: Int, dst: IntSize): Pair<IntRect, IntRect>? {
+    val l = r.x.coerceIn(0f, 1f); val t = r.y.coerceIn(0f, 1f)
+    val e = (r.x + r.w).coerceIn(0f, 1f); val b = (r.y + r.h).coerceIn(0f, 1f)
+    if (e <= l || b <= t) return null
+    fun span(from: Float, to: Float, size: Int): Pair<Int, Int> {
+        val a = (from * size).roundToInt().coerceIn(0, size - 1)
+        return a to (to * size).roundToInt().coerceIn(a + 1, size)
+    }
+    val (sl, se) = span(l, e, srcW); val (st, sb) = span(t, b, srcH)
+    val (dl, de) = span((l - r.x) / r.w, (e - r.x) / r.w, dst.width)
+    val (dt, db) = span((t - r.y) / r.h, (b - r.y) / r.h, dst.height)
+    return IntRect(sl, st, se, sb) to IntRect(dl, dt, de, db)
+}
+
 /** The part of [before] the sampler framed ([r]), over [dst] at [at]: the inspector and the fullscreen viewer both. */
 private fun DrawScope.drawBefore(before: ImageBitmap, r: CropRect, at: IntOffset, dst: IntSize) {
-    val sx = (r.x.coerceIn(0f, 1f) * before.width).roundToInt()
-    val sy = (r.y.coerceIn(0f, 1f) * before.height).roundToInt()
-    val sw = (r.w.coerceIn(0f, 1f - r.x.coerceIn(0f, 1f)) * before.width).roundToInt().coerceAtLeast(1)
-    val sh = (r.h.coerceIn(0f, 1f - r.y.coerceIn(0f, 1f)) * before.height).roundToInt().coerceAtLeast(1)
-    drawImage(before, srcOffset = IntOffset(sx, sy), srcSize = IntSize(sw, sh), dstOffset = at, dstSize = dst)
+    if (dst.width < 1 || dst.height < 1) return
+    val (from, to) = beforePart(r, before.width, before.height, dst) ?: return
+    drawImage(before, srcOffset = from.topLeft, srcSize = from.size, dstOffset = at + to.topLeft, dstSize = to.size)
 }
 
 /** The round handle on the line. [shownBefore]: how much of the picture shows the input, 0 to 1, read aloud. */
