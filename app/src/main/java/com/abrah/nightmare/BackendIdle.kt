@@ -147,6 +147,7 @@ object BackendIdle {
         val key = BackendProcess.launchedKey
         if (key == null && !BackendProcess.upscalerServer) {
             Log.i(TAG, "not releasing ($why): nothing resident")
+            exitDone()
             return
         }
         val running = synchronized(this) { users > 0 }
@@ -158,7 +159,18 @@ object BackendIdle {
         Log.i(TAG, "releasing ${key?.model ?: "upscaler"} backend: $why" +
             if (running) ". Abandoning the run in flight" else "")
         BackendProcess.stop()
+        synchronized(this) { exiting = false }
     }
+
+    /**
+     * ⭐ Audit A01-7: an exit asks for ONE release. Only [visible] cleared the flag, so with the API on, every render
+     * after a swipe from recents unloaded the model at its end and the next request loaded it again. Later renders
+     * get the ordinary [GRACE_MS]. ⚠ Kept while a run is in flight: that run's [end] still owes the release.
+     */
+    private fun exitDone() = synchronized(this) { if (users == 0) exiting = false }
+
+    /** ⚠ Tests only: the next [end] would release at once. */
+    internal fun releasesAtOnce(): Boolean = exiting
 
     /**
      * ⭐ The notification's Free memory: the resident model goes now, app in front or not. ⚠ Never under a run (the
@@ -213,7 +225,7 @@ object BackendIdle {
             handler.removeCallbacks(task)
             // ⚠ After [exited], the run that held the release off was the last
             // reason to keep the model: go now, not a grace period later.
-            if (now) handler.post { releaseIfIdle("the app was closed during a run") }
+            if (now) handler.post { releaseIfIdle("the app was closed during a run"); exitDone() }
             else handler.postDelayed(task, GRACE_MS)
         }
     }
