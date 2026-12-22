@@ -195,4 +195,16 @@ class ComparePictureTest {
         org.junit.Assert.assertFalse("asked", asked())
         org.junit.Assert.assertNotEquals(was, state())
     }
+
+    /** ⭐ Audit A08-10: a frame that hangs off the photo shows the photo at its own scale, in its own part of the output. */
+    @Test
+    fun aFrameOffThePhotoIsNotStretched() {
+        val dst = androidx.compose.ui.unit.IntSize(400, 400)
+        fun rect(l: Int, t: Int, r: Int, b: Int) = androidx.compose.ui.unit.IntRect(l, t, r, b)
+        org.junit.Assert.assertEquals(
+            rect(0, 0, 100, 100) to rect(100, 100, 300, 300), beforePart(CropRect(-0.5f, -0.5f, 2f, 2f), 100, 100, dst))
+        org.junit.Assert.assertEquals(
+            "inside the photo, as before", rect(25, 25, 75, 75) to rect(0, 0, 400, 400), beforePart(CropRect(0.25f, 0.25f, 0.5f, 0.5f), 100, 100, dst))
+        org.junit.Assert.assertNull(beforePart(CropRect(1.2f, 0f, 0.5f, 1f), 100, 100, dst))
+    }
 }
