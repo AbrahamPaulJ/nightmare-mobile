@@ -815,7 +815,7 @@
     <string name="hint_loras">이 체크포인트 위에 적용할 어댑터</string>
     <string name="hint_controlnet">canny는 사진의 윤곽을 찾고, depth와 openpose는 미리 만든 깊이 맵이나 자세 스켈레톤을 받습니다</string>
     <string name="hint_ip_adapter">plus는 참조의 피사체와 스타일을 베끼고, face는 얼굴을 따라갑니다</string>
-    <string name="hint_autosave">모든 실행을 결과에 보관</string>
+    <string name="hint_autosave">모든 실행을 결과에 보관합니다. 그림마다 한 항목으로, 마지막 모습과 원본을 함께 남깁니다.</string>
     <string name="hint_auto_upscale">보관하기 전에 결과를 키웁니다. 위 그림은 이전 것으로 남습니다</string>
     <string name="hint_upscale_scale">얼마나 키울지: 4096 px를 넘게 될 그림은 들어가는 가장 큰 크기가 됩니다</string>
     <string name="hint_video_prompt">무엇을 움직일지</string>
@@ -942,6 +942,7 @@
     <string name="post_adjust_title">색상 조정</string>
     <string name="post_adjust_desc">밝기, 대비, 채도, 따뜻함을 색 보정 뒤에 적용합니다. 화면의 그림과 새로 만드는 그림에 적용됩니다.</string>
     <string name="post_adjust_now">조정</string>
+    <string name="results_bring_back">원본으로 되돌리기</string>
     <string name="post_failed">바꾸지 못함: %1$s</string>
     <string name="post_no_memory">휴대폰 메모리가 부족합니다</string>
     <string name="cd_look_back">이전 모습</string>

@@ -831,7 +831,7 @@
     <string name="hint_loras">адаптеры поверх этого чекпойнта</string>
     <string name="hint_controlnet">canny находит края фото; depth и openpose принимают готовую карту глубины или скелет позы</string>
     <string name="hint_ip_adapter">plus копирует объект и стиль референса; face следует за лицом</string>
-    <string name="hint_autosave">сохранять каждый запуск в результатах</string>
+    <string name="hint_autosave">Сохраняет каждый запуск в результатах. Одна запись на картинку: последний вариант и его оригинал.</string>
     <string name="hint_auto_upscale">увеличить результат перед сохранением: изображение выше остаётся версией до увеличения</string>
     <string name="hint_upscale_scale">во сколько раз увеличить: если изображение превысит 4096 пкс, используется наибольший допустимый размер</string>
     <string name="hint_video_prompt">что анимировать</string>
@@ -958,6 +958,7 @@
     <string name="post_adjust_title">Настройка цвета</string>
     <string name="post_adjust_desc">Яркость, контраст, насыщенность и теплота, после коррекции цвета. Действует на картинку на экране и на каждую новую.</string>
     <string name="post_adjust_now">Применить</string>
+    <string name="results_bring_back">Вернуть оригинал</string>
     <string name="post_failed">Не изменено: %1$s</string>
     <string name="post_no_memory">не хватило памяти телефона</string>
     <string name="cd_look_back">Предыдущий вариант</string>

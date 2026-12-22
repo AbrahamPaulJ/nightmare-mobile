@@ -1148,6 +1148,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // node of the same id would make [refreshPreviews] decide the new one is
         // already up to date.
         previewSigs.clear()
+        // ⭐ The look he leaves is the one its item keeps.
+        lookKeeper.flush()
         canvasStatus.clear()
         runError = null
         clearRunLog()
@@ -7391,6 +7393,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * starred by hand stays.
      */
     fun dropEnlargement(nodeId: String) {
+        // ⭐ The look goes, and its settings with it: the switch says what is on this picture. Its item follows ([LookKeeper]).
+        if (postLooks.drop(nodeId)) { say("dropped the enlargement on $nodeId"); return }
         val before = canvas.beforePreviews[nodeId] ?: return clearOutput(nodeId)
         val made = canvas.previews[nodeId]?.first ?: canvas.rendered[nodeId]
         val dropped = kept.filter { it.auto && !it.favourite && it.imageId == made }
@@ -7398,8 +7402,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             dropped.forEach { results.delete(it.id) }
             refreshResults()
         }
-        // ⭐ The look goes, and its settings with it: the switch says what is on this picture.
-        if (postLooks.drop(nodeId)) { say("dropped the enlargement on $nodeId"); return }
         canvas = canvas.copy(
             // ⚠ The received picture IS the node's output now. Nothing else
             // needs to change: `applyBeforeAfterPreviews` refuses to record a
@@ -7438,7 +7440,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // 2026-09-17). ⚠ Only autosaved and not starred: a copy kept or starred
         // by hand stays — see [com.abrah.nightmare.canvas.Result.auto].
         val shownIds = canvas.previews.filterKeys { downstream(it) }.values.map { it.first }.toSet()
-        val dropped = kept.filter { it.auto && !it.favourite && it.imageId in shownIds }
+        // ⚠ By item too: a look not written yet would be written after the picture was cleared.
+        val items = graph.nodes.filter { downstream(it.id) }.mapNotNull { n -> lookKeeper.itemOf(n.id).also { lookKeeper.forget(n.id) } }
+        val dropped = kept.filter { it.auto && !it.favourite && (it.imageId in shownIds || it.id in items) }
         if (dropped.isNotEmpty()) {
             dropped.forEach { results.delete(it.id) }
             refreshResults()
@@ -7836,6 +7840,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
          */
         favourite: Boolean = false,
     ) {
+        // ⚠ The look on screen may not be in its item yet: a star now would find no item and keep a second one.
+        if (lookKeeper.pending) {
+            viewModelScope.launch { lookKeeper.flush().join(); toggleKeepResult(imageId, flow, batchId, batchLabel, favourite) }
+            return
+        }
         val existing = kept.filter { it.imageId == imageId }
         if (existing.isEmpty()) {
             keepResult(imageId, flow, batchId, batchLabel, favourite)
@@ -8429,6 +8438,50 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Synchronous, on Main: [kept] only learns of a keep after the IO write, so a
         // double tap (or autosave plus a tap) stored the same picture twice.
         if (!keeping.add(imageId)) return
+        val item = toKeep(bmp, imageId, flow, batchId, batchLabel, favourite, auto, from, video)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val r = runCatching { item.write() }
+            withContext(kotlinx.coroutines.Dispatchers.Main) {
+                r.fold(
+                    onSuccess = {
+                        say(if (favourite) "favourited, with the flow that made it"
+                            else "kept it, with the flow that made it")
+                        // ⭐ A look tried on this picture rewrites this item ([LookKeeper]).
+                        if (auto && from != null) lookKeeper.bind(from, it.id, it.original?.imageId ?: imageId)
+                    },
+                    onFailure = { say("could not keep it. ${it.message}", bad = true) },
+                )
+                refreshResults()
+                keeping.remove(imageId)
+            }
+        }
+    }
+
+    /** ⭐ Everything a kept picture is filed with, read NOW (on Main); [write] may run later, off it. */
+    private inner class ToKeep(
+        val bmp: Bitmap, val imageId: String, val workflow: com.abrah.nightmare.canvas.Workflow, val types: Map<String, NodeType>,
+        val seed: String?, val model: String, val prompt: String?, val batchId: String?, val batchLabel: String,
+        val clip: java.io.File?, val favourite: Boolean, val auto: Boolean, val times: Map<String, Long>, val ranOn: Map<String, String>,
+        val original: Bitmap?, val originalId: String?, val withLog: Boolean,
+    ) {
+        fun write(): com.abrah.nightmare.canvas.Result {
+            val r = results.keep(
+                bmp, imageId, workflow, types, seed, model, prompt,
+                batchId, batchLabel, video = clip, favourite = favourite, auto = auto, times = times, ranOn = ranOn,
+                original = original, originalId = originalId,
+            )
+            // ⭐ The run's report beside an autosaved result ([ResultsStore.keepLog]): only the run that made it, so only
+            // while it is the latest and kept at the run's end (a star tapped later may find another run's log).
+            if (withLog) runCatching { results.keepLog(r.id, errorReport(null)) }
+                .onFailure { android.util.Log.w("Harness", "could not keep the run log: ${it.message}") }
+            return r
+        }
+    }
+
+    private fun toKeep(
+        bmp: Bitmap, imageId: String, flow: com.abrah.nightmare.canvas.Workflow?, batchId: String?, batchLabel: String,
+        favourite: Boolean, auto: Boolean, from: String?, video: java.io.File?,
+    ): ToKeep {
         // ⭐ GitHub #119: a picture kept by hand after the canvas was edited keeps the flow that MADE it ([ranFlows]).
         // ⭐ GitHub #189: the upscaler MODEL each auto upscale ran as, so Info names it, not its button.
         val kept = (flow ?: ranFlows[imageId] ?: canvas.workflow).let { w ->
@@ -8468,8 +8521,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             ?: graph.nodes.firstOrNull { it.type == "core.prompt" }?.params?.get("prompt")
             ?: graph.nodes.firstOrNull { it.type == "sd.clip_encode" }?.params?.get("prompt")
             ?: graph.nodes.firstOrNull { it.type == "nd.clip_encode" }?.params?.get("prompt")
-        val workflow = kept
-        val types = nodeTypes
         // ⭐⭐ The CLIP behind this poster, when there is one — through
         // [clipForImage], which is the SAME lookup Save and Share use.
         //
@@ -8500,30 +8551,61 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val current = origin != null && (auto || canvas.previews[origin]?.first == imageId || canvas.rendered[origin] == imageId)
         val times = if (!current) emptyMap() else nodeMs.toMap() + listOfNotNull(lastRunMs?.let { TOTAL_MS_KEY to it })
         val ranOn = if (!current) emptyMap() else nodeRanOn.toMap()
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val r = runCatching {
-                results.keep(
-                    bmp, imageId, workflow, types, seed, modelLabel, prompt,
-                    batchId, batchLabel, video = clip, favourite = favourite, auto = auto, times = times, ranOn = ranOn,
-                )
-            }
-            // ⭐ The run's report beside an autosaved result ([ResultsStore.keepLog]): only the run that made it, so only
-            // while it is [current] and kept at the run's end (a star tapped later may find another run's log).
-            if (auto && current) r.getOrNull()?.let { kept ->
-                runCatching { results.keepLog(kept.id, errorReport(null)) }
-                    .onFailure { android.util.Log.w("Harness", "could not keep the run log: ${it.message}") }
-            }
-            withContext(kotlinx.coroutines.Dispatchers.Main) {
-                r.fold(
-                    onSuccess = {
-                        say(if (favourite) "favourited, with the flow that made it"
-                            else "kept it, with the flow that made it")
-                    },
-                    onFailure = { say("could not keep it. ${it.message}", bad = true) },
-                )
-                refreshResults()
-                keeping.remove(imageId)
-            }
+        // ⭐ The untouched original stays with the item (Autosave's and one kept by hand). ⚠ Not for a sweep's pictures.
+        val original = if (batchId != null && !auto) null else origin
+            ?.takeIf { canvas.previews[it]?.first == imageId }?.let { postLooks.of(it)?.original }
+            ?.takeIf { it.imageId != imageId }?.let { o -> ops.images.get(o.imageId)?.let { o.imageId to it } }
+        return ToKeep(
+            bmp, imageId, kept, nodeTypes,
+            // ⚠ A picture opened from Results has no run to ask: its own item knows.
+            seed ?: this.kept.firstOrNull { it.imageId == imageId || it.imageId == original?.first }?.seed,
+            modelLabel, prompt, batchId, batchLabel, clip, favourite, auto, times, ranOn, original?.second, original?.first,
+            withLog = auto && current,
+        )
+    }
+
+    // ---- the looks, in Results ([LookKeeper]) -------------------------------------------------------
+
+    private val lookKeeper by lazy {
+        LookKeeper(
+            viewModelScope, results,
+            settled = { while (keeping.isNotEmpty()) kotlinx.coroutines.delay(20) },
+            written = { r -> forgetLooks(r.id); refreshResults() },
+            failed = { e -> say("the last look was not kept. ${e.message}", bad = true) },
+        )
+    }
+
+    private fun forgetLooks(id: String) { forgetCached(id); forgetCached(results.originalKey(id)) }
+
+    /** ⭐ A look landed on [nodeId] or was stepped to: with Autosave on, its item in Results becomes it. */
+    private fun lookChanged(nodeId: String, looks: Looks) {
+        val now = looks.current
+        val base = ranFlows[looks.original.imageId]?.takeIf { nodeId in it.graph.byId } ?: canvas.workflow
+        val flow = base.copy(graph = MediaOutputNode.stampUpscalerModel(base.graph.withParams(nodeId, now.params)) { UpscalerChoice.resolve(getApplication(), it)?.id })
+        ranFlows[now.imageId] = flow
+        if (!MediaOutputNode.autosaves(canvas.workflow.graph)) return
+        val bmp = ops.images.get(now.imageId) ?: return
+        val item = toKeep(bmp, now.imageId, flow, null, "", favourite = false, auto = true, from = nodeId, video = null)
+        lookKeeper.later(
+            nodeId,
+            LookKeeper.Pending(
+                now.imageId, bmp, looks.original.imageId, ops.images.get(looks.original.imageId),
+                flow, nodeTypes, item::write,
+            ),
+        )
+    }
+
+    /** ⭐ Results' "Bring back the original", and its undo while the picture is still open. */
+    fun bringBackOriginal(r: com.abrah.nightmare.canvas.Result) = changeKept(r.id) {
+        if (r.canUndo) results.undoOriginal(r.id) else results.bringBackOriginal(r.id, nodeTypes)
+    }
+
+    private fun changeKept(id: String, change: () -> Unit) {
+        viewModelScope.launch {
+            withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching(change) }
+                .onFailure { say("that picture could not be changed. ${it.message}", bad = true) }
+            forgetLooks(id)
+            refreshResults()
         }
     }
 
@@ -8579,7 +8661,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val shown = withContext(kotlinx.coroutines.Dispatchers.Default) {
                 runCatching {
-                    results.full(id)?.let { bmp -> ops.images.put(bmp) to bmp.width.toFloat() / bmp.height.coerceAtLeast(1) }
+                    // ⚠ Whole, and under its own id: post-processing, a save and the star act on this picture.
+                    results.full(id, LoadImageNode.MAX_EDGE)?.let { bmp ->
+                        ops.images.put(bmp, id = results.read(id)?.imageId) to bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
+                    }
                 }.getOrNull()
             } ?: return@launch
             if (openedResultName != name) return@launch
@@ -8588,6 +8673,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 previews = canvas.previews + (out.id to shown),
                 videos = if (clip != null) canvas.videos + (out.id to clip) else canvas.videos,
             )
+            if (clip == null) lookKeeper.bind(out.id, id, results.read(id)?.original?.imageId ?: shown.first)
         }
     }
 
@@ -9589,6 +9675,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             "NmViewer",
             "close by " + Throwable().stackTrace.drop(1).take(4).joinToString(" < ") { "${it.fileName}:${it.lineNumber}" },
         )
+        // ⭐ Leaving is what makes "Bring back the original" final.
+        kept.filter { it.canUndo }.forEach { r -> changeKept(r.id) { results.forgetUndo(r.id) } }
         viewingResult = null
         viewingResultImage = null
         viewingResultDetails = emptyList()
@@ -10305,6 +10393,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * process ([AppViewModels]), so [onCleared] is no longer the moment the app closes.
      */
     fun flushAutosave() {
+        lookKeeper.flush()
         val pending = saveJob
         saveJob = null
         if (pending != null && pending.isActive) {
@@ -10964,6 +11053,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun runCanvas(auto: Boolean) = run("canvas", ::canvasModels) {
         autoRetry = auto
+        lookKeeper.flush()
         // ⭐⭐ **Run shows the CANVAS** — the user's call, 2026-09-23: the node
         // sheet closes so the run is watched where it happens, and its errors
         // land where they are already shown. ⚠ `editing` is then the signal
@@ -11147,6 +11237,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⚠ Two outputs wired to ONE picture keep it once. `kept` below
                 // cannot catch that: it is not refreshed until these saves land.
                 .distinctBy { it.second }
+                .onEach { (node, id) ->
+                    kept.firstOrNull { it.imageId == id }?.let { lookKeeper.bind(node, it.id, it.original?.imageId ?: id) }
+                }
                 // ⚠ Not already there: a Run that changed nothing is served from
                 // the cache and would otherwise keep a second copy every press.
                 .filter { (_, id) -> kept.none { it.imageId == id } }
@@ -11246,7 +11339,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         override suspend fun image(id: String): Bitmap? = ops.images.get(id) ?: withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { lookCache.get(id)?.also { ops.images.put(it, id = id) } }.getOrNull()
+            runCatching {
+                val bmp = lookCache.get(id)
+                    // ⭐ The app was closed since: the original beside its item in Results.
+                    ?: kept.firstOrNull { it.original?.imageId == id }?.let { results.full(results.originalKey(it.id), LoadImageNode.MAX_EDGE) }
+                bmp?.also { ops.images.put(it, id = id) }
+            }.getOrNull()
         }
 
         override suspend fun store(bitmap: Bitmap, looks: Looks): String = withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -11267,6 +11365,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             say("post-processing: $reason", bad = true)
             toast(text(R.string.post_failed, reason))
         }
+
+        override fun originalOf(imageId: String): Look? {
+            val o = kept.firstOrNull { it.imageId == imageId && it.original != null }?.original ?: return null
+            return Look(o.imageId, o.width, o.height, emptyMap(), "")
+        }
+
+        override fun changed(nodeId: String, looks: Looks) = lookChanged(nodeId, looks)
     })
 
     /**

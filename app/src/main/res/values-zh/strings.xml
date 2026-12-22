@@ -816,7 +816,7 @@
     <string name="hint_loras">叠加在此检查点上的适配器</string>
     <string name="hint_controlnet">canny 查找照片边缘；depth 和 openpose 接收现成的深度图或姿势骨架</string>
     <string name="hint_ip_adapter">plus 复制参考图的主体和风格；face 跟随人脸</string>
-    <string name="hint_autosave">将每次运行保留到结果</string>
+    <string name="hint_autosave">将每次运行保留到结果。每张图片一个条目：保留最后的效果及其原图。</string>
     <string name="hint_auto_upscale">保留前先放大结果，上方图片仍作为放大前版本</string>
     <string name="hint_upscale_scale">放大倍数：若图片会超过 4096 px，则使用可容纳的最大尺寸</string>
     <string name="hint_video_prompt">要制作动画的内容</string>
@@ -943,6 +943,7 @@
     <string name="post_adjust_title">调整颜色</string>
     <string name="post_adjust_desc">亮度、对比度、饱和度和色温，在色彩校正之后应用。对屏幕上的图片和之后每张新图片生效。</string>
     <string name="post_adjust_now">调整</string>
+    <string name="results_bring_back">恢复原图</string>
     <string name="post_failed">未更改：%1$s</string>
     <string name="post_no_memory">手机内存不足</string>
     <string name="cd_look_back">上一个效果</string>

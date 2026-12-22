@@ -1149,6 +1149,7 @@ fun HarnessScreen(
                         onInstallUpscaler = { askToNotify(); vm.installUpscaler(it) },
                         onChooseUpscaler = vm::chooseUpscaler,
                         onToast = vm::toast,
+                        onBringBackOriginal = vm::bringBackOriginal,
                     ) }
                 }
             }

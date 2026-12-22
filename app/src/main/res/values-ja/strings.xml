@@ -830,7 +830,7 @@
 <string name="hint_loras">このチェックポイントの上に適用されるアダプター</string>
 <string name="hint_controlnet">canny は写真の輪郭を見つけます。depth と openpose は出来合いの深度マップやポーズスケルトンを使います</string>
 <string name="hint_ip_adapter">plus は参照画像の被写体とスタイルをコピーします。face は顔に追従します</string>
-<string name="hint_autosave">実行のたびに結果へ保持します</string>
+<string name="hint_autosave">実行のたびに結果へ保持します。画像ごとに1件、最後の仕上がりと元の画像を残します。</string>
 <string name="hint_auto_upscale">保持する前に結果を拡大します。上の画像は拡大前のままです</string>
 <string name="hint_upscale_scale">どれだけ大きくするか。4096 px を超える画像は、収まる最大のサイズになります</string>
 <string name="hint_video_prompt">何を動かすか</string>
@@ -957,6 +957,7 @@
 <string name="post_adjust_title">色を調整</string>
 <string name="post_adjust_desc">明るさ、コントラスト、彩度、暖かさを、色補正の後に適用します。表示中の画像と、これから作る画像に適用されます。</string>
 <string name="post_adjust_now">調整</string>
+<string name="results_bring_back">元の画像に戻す</string>
 <string name="post_failed">変更できませんでした：%1$s</string>
 <string name="post_no_memory">メモリが足りません</string>
 <string name="cd_look_back">前の仕上がり</string>
