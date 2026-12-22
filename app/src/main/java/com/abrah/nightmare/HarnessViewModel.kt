@@ -838,12 +838,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⚠ On IO: lists the flows that take a picture, then raises the Send to dialog. */
+    /**
+     * ⭐ The starter flows "Send to a flow" offers: those that take a picture AND run on this chip. ⚠ Audit A14-3: the
+     * chip rule ([com.abrah.nightmare.canvas.Recipe.runsOnDevice]) was missing from this one list, so an 8 Gen 2
+     * was offered Edit with FLUX.2 and the picture to video flows, and they opened.
+     */
+    internal fun sendRecipes(caps: DeviceProbe.Caps): List<com.abrah.nightmare.canvas.Recipe> =
+        com.abrah.nightmare.canvas.RECIPES
+            .filter { !com.abrah.nightmare.npu.VideoGate.hidden || it.id !in com.abrah.nightmare.npu.VideoGate.VIDEO_RECIPES }
+            .filter { it.runsOnDevice(caps) }
+            .filter { r -> runCatching { r.build().graph.nodes.any { it.type == "core.image" } }.getOrDefault(false) }
+
     private suspend fun offerFiles(file: java.io.File, more: List<java.io.File>, fromResult: String? = null) {
         run {
             fun takesPicture(g: Graph) = g.nodes.any { it.type == "core.image" }
-            val recipes = com.abrah.nightmare.canvas.RECIPES
-                .filter { !com.abrah.nightmare.npu.VideoGate.hidden || it.id !in com.abrah.nightmare.npu.VideoGate.VIDEO_RECIPES }
-                .filter { r -> runCatching { takesPicture(r.build().graph) }.getOrDefault(false) }
+            val recipes = sendRecipes(DeviceProbe.caps())
             val saved = store.saved().map { it.name }
                 .filter { n -> runCatching { store.load(n)?.workflow?.graph?.let(::takesPicture) }.getOrNull() == true }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
