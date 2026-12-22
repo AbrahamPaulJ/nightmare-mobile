@@ -1,8 +1,8 @@
-nightmare (dit/220, in work, not in the series): Wan 2.2 TI2V 5B text to video on HexAnima's flux3 kernels through wanrun.
+nightmare (dit/230, in work, not in the series): Wan 2.2 TI2V 5B text to video on HexAnima's flux3 kernels through wanrun.
 Inert without NM_WAN_EXTERN.
 
 diff --git a/src/model/diffusion/wan.hpp b/src/model/diffusion/wan.hpp
-index 7eeb3a9..018d82a 100644
+index 7eeb3a9..6775479 100644
 --- a/src/model/diffusion/wan.hpp
 +++ b/src/model/diffusion/wan.hpp
 @@ -15,6 +15,7 @@
@@ -13,11 +13,21 @@ index 7eeb3a9..018d82a 100644
  
  namespace WAN {
  
-@@ -1262,6 +1263,19 @@ namespace WAN {
+@@ -999,7 +1000,8 @@ namespace WAN {
+ 
+             auto x_orig = x;
+ 
+-            for (int i = 0; i < config.num_layers; i++) {
++            const int n_blocks = WanExtern::blocks(config.num_layers);  // nightmare (dit/230): a check of the first blocks only
++            for (int i = 0; i < n_blocks; i++) {
+                 auto block = std::dynamic_pointer_cast<WanAttentionBlock>(blocks["blocks." + std::to_string(i)]);
+ 
+                 x = block->forward(ctx, x, e0, pe, context, context_img_len, e0_rest, frame_tokens);
+@@ -1262,6 +1264,19 @@ namespace WAN {
                  return build_graph(x, timesteps, context, clip_fea, c_concat, time_dim_concat, vace_context, vace_strength);
              };
  
-+            // nightmare (dit/220): text to video on the runner's kernels when NM_WAN_EXTERN is set (wan_extern.hpp).
++            // nightmare (dit/230): text to video on the runner's kernels when NM_WAN_EXTERN is set (wan_extern.hpp).
 +            if (WanExtern::enabled() && config.dim == 3072 && config.in_dim == 48 && config.vace_layers == 0 && x.dim() >= 4 &&
 +                x.shape()[3] == 48 && x.numel() == x.shape()[0] * x.shape()[1] * x.shape()[2] * 48 && clip_fea.empty() && c_concat.empty() &&
 +                time_dim_concat.empty() && vace_context.empty() && !context.empty() && context.dim() >= 2 &&
@@ -35,14 +45,14 @@ index 7eeb3a9..018d82a 100644
  
 diff --git a/src/pipeline/wan_extern.hpp b/src/pipeline/wan_extern.hpp
 new file mode 100644
-index 0000000..1ddc5d6
+index 0000000..e8c3935
 --- /dev/null
 +++ b/src/pipeline/wan_extern.hpp
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,115 @@
 +#ifndef __SD_PIPELINE_WAN_EXTERN_HPP__
 +#define __SD_PIPELINE_WAN_EXTERN_HPP__
 +
-+// Nightmare (backend-patches/dit/220, in work): Wan 2.2 TI2V 5B, text to video, on HexAnima's flux3 kernels (github.com/ayanoby/
++// Nightmare (backend-patches/dit/230, in work): Wan 2.2 TI2V 5B, text to video, on HexAnima's flux3 kernels (github.com/ayanoby/
 +// hexanima, MIT) through our own runner (nightmare-mobile engines/hexanima/wanrun.cpp). Inert unless NM_WAN_EXTERN names it.
 +// Only the denoiser moves: the text encoder, the sampler, the previews and the decoder stay in this engine, whose own Wan
 +// weights are then never staged. A request the runner does not cover (a start image, control, VACE) uses this engine's Wan.
@@ -56,6 +66,13 @@ index 0000000..1ddc5d6
 +namespace WanExtern {
 +
 +    inline bool enabled() { return MossExtern::env("NM_WAN_EXTERN") != nullptr; }
++
++    // NM_WAN_BLOCKS=N: only the first N blocks run, here and in wanrun (which inherits it), so a difference can be traced:
++    // 0 = the embeddings and the head alone, 1 = one whole block.
++    inline int blocks(int all) {
++        const char* n = MossExtern::env("NM_WAN_BLOCKS");
++        return n ? std::max(0, std::min(all, atoi(n))) : all;
++    }
 +
 +    struct State {
 +        std::mutex mu;

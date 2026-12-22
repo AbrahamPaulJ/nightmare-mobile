@@ -8,6 +8,7 @@
 //   step W H T TIMESTEP IN OUT     latent f32 [C][T][H][W], TIMESTEP 0 .. 1000   -> "done <ms>" (OUT: the model's output, same shape)
 //   quit
 // First line out: "ready". A failure: "error <what>". WAN_KEEP=N keeps the first N blocks' pages cached between steps.
+// NM_WAN_BLOCKS=N runs only the first N blocks (dit/230 limits the engine the same way, for a check block by block).
 #include "base.inc"
 
 static int D, F, L, H, C, X; static const int HD = 128, MAXROWS = 6016;   // above it one mapped buffer no longer holds the activations
@@ -80,8 +81,9 @@ static bool step(int W2, int H2, int T, double ts, const std::string& inf, const
   rows_to_x32(x.data(), nt, D, (f32*)(blob.p + lay.meta[M_X]), ns); rows_h16(g_ctx.data(), g_ctxn, D, (uint16_t*)(blob.p + oCtx), cs); sync_clean(blob);
   // blocks
   static const int keep = getenv("WAN_KEEP") ? atoi(getenv("WAN_KEEP")) : 0; const std::vector<f32> ones(D, 1.f); const f32 *mod = g_glue.f("mod"), *n3w = g_glue.f("n3w"), *n3b = g_glue.f("n3b");
+  static const int nb = getenv("NM_WAN_BLOCKS") ? std::max(0, std::min(L, atoi(getenv("NM_WAN_BLOCKS")))) : L; const std::vector<std::string> files(g_blk.begin(), g_blk.begin() + nb);
   g_waitio = 0; const double tb = now();
-  const bool ok = stream_files(g_blk, g_te, [&](int b, Buf& w) {
+  const bool ok = stream_files(files, g_te, [&](int b, Buf& w) {
     int m[M_NMETA]; std::vector<f32> v((size_t)6 * D), mn(2 * D); for (int i = 0; i < 6 * D; i++) v[i] = mod[(size_t)b * 6 * D + i] + e0[i];
     auto base = [&](int mode) { memcpy(m, lay.meta, sizeof m); m[M_MODE] = mode; m[M_NW] = 3; m[M_NCB] = D / 32; m[M_NTOK] = nr; m[M_NVALID] = nr; m[M_A0] = lay.meta[M_H]; };
     auto norm = [&](const f32* scale, const f32* shift, float one, bool first) { base(91); m[M_OPT] = 1; m[M_FIRST] = first; for (int i = 0; i < D; i++) { mn[i] = one + scale[i]; mn[D + i] = shift[i]; } return call(lay, m, w, 0, blob, mn.data(), 2 * D) == 0; };
@@ -89,7 +91,7 @@ static bool step(int W2, int H2, int T, double ts, const std::string& inf, const
       m[M_A5] = lay.meta[M_COS]; m[M_A6] = lay.meta[M_SIN]; m[M_A7] = (int)oKin; return call(lay, m, w, self ? 0 : ATTN, blob, gate, D) == 0; };
     const f32* q = v.data(); const size_t o3 = (size_t)b * D;
     if (!norm(q + D, q, 1.f, b == 0) || !attn(true, q + 2 * D) || !norm(n3w + o3, n3b + o3, 0.f, false) || !attn(false, ones.data()) || !norm(q + 4 * D, q + 3 * D, 1.f, false)) return false;
-    base(92); m[M_A1] = F / 32; m[M_OPT] = 2; m[M_REL] = b == L - 1; return call(lay, m, w, 2 * ATTN, blob, q + 5 * D, D) == 0; }, keep);
+    base(92); m[M_A1] = F / 32; m[M_OPT] = 2; m[M_REL] = b == nb - 1; return call(lay, m, w, 2 * ATTN, blob, q + 5 * D, D) == 0; }, keep);
   const double te = now(); if (!ok) return false; sync_inval(blob); x32_to_rows((const f32*)(blob.p + lay.meta[M_X]), nt, D, x.data());
   // head
   const f32* hm = g_glue.f("head.mod");
