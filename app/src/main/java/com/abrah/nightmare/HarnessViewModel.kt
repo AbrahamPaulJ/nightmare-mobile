@@ -6371,6 +6371,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // rewrites every backend node's size, which is the same kind of event.
         previewSigs.clear()
         retargetCanvas(spec, SelectedModel.res)
+        // ⭐ Audit V1-1: the canvas was retargeted, so its draft is this model's now.
+        rekeyDraft()
         if (backend == BackendState.UP) {
             say("  stopping the backend. It was launched for the previous model")
             stopBackend()
@@ -8205,7 +8207,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         )
         // ⚠ Named, never silent: it replaced a sentence somebody wrote.
         promptId?.let { say("  ${spec.label}'s prompt written to $it") }
+        // ⭐ Audit V1-1: a flow that now names ONE other checkpoint takes the selection with it, as the next cold start
+        // would ([adoptGraphModel]), and its draft moves to that model's key. The key kept the old model, so leaving
+        // the flow dropped every edit ([keepDraft] refused the canvas) and it reopened as the starter flow.
+        // ⚠ Not under a render: adopting clears the run log. ⚠ A flow naming two checkpoints is still unsolved.
+        if (!busy) { adoptGraphModel(canvas.workflow); rekeyDraft() }
         saveWorkflow()
+    }
+
+    /** ⭐ A built-in flow's draft is filed under the selected checkpoint (`recipe:<id>:<model>`): follow a new selection. */
+    private fun rekeyDraft() {
+        val key = draftKey ?: return
+        val id = draftRecipeId(key) ?: return
+        if (':' !in key.removePrefix("recipe:")) return
+        draftKey = "recipe:$id:${SelectedModel.id}"
     }
 
     /**
