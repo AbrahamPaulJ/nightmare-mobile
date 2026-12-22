@@ -28,7 +28,9 @@ jobs:
       - name: ggml for the host
         run: |
           set -euo pipefail
-          cmake -S /tmp/sd/ggml -B /tmp/g -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_BUILD_TESTS=OFF -DGGML_BUILD_EXAMPLES=OFF -DGGML_OPENMP=OFF \
+          # inside another project: the fork has no ggml.pc.in, which a build of ggml alone wants
+          mkdir /tmp/h && printf 'cmake_minimum_required(VERSION 3.14)\nproject(h C CXX)\nadd_subdirectory(/tmp/sd/ggml ggml)\n' > /tmp/h/CMakeLists.txt
+          cmake -S /tmp/h -B /tmp/g -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_BUILD_TESTS=OFF -DGGML_BUILD_EXAMPLES=OFF -DGGML_OPENMP=OFF \
             -DCMAKE_CXX_FLAGS=-DGGML_MAX_NAME=160 -DCMAKE_C_FLAGS=-DGGML_MAX_NAME=160 > /dev/null
           cmake --build /tmp/g -j "$(nproc)" --target ggml ggml-cpu ggml-base | tail -1
       - name: Before the patch it must fail, with it it must pass
