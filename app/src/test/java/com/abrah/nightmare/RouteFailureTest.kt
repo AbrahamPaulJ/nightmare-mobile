@@ -46,13 +46,27 @@ class RouteFailureTest {
     fun aShortBodyFromTheFirstAddressTriesTheOther() {
         val part = tmp.newFile("x.bin.part")
         val asked = mutableListOf<String>()
+        // ⚠ The fake RESUMES, as the real fetch does: it appends what is missing to whatever the part holds.
         HexAnima.download("https://a.example/x", "https://b.example/x", part, 8, {}, { false }) { url ->
             asked += url
-            part.writeBytes(ByteArray(if (asked.size == 1) 3 else 8))
+            if (asked.size == 1) part.writeBytes(ByteArray(3) { 'E'.code.toByte() })
+            else part.appendBytes(ByteArray(8) { 7 }.copyOfRange(part.length().toInt(), 8))
         }
         assertEquals(2, asked.size)
         assertEquals("https://b.example/x", asked[1])
-        assertEquals(8L, part.length())
+        // ⭐ FIXREVIEW-1: the whole file from the second address, not the first one's wrong bytes with the rest after.
+        org.junit.Assert.assertArrayEquals(ByteArray(8) { 7 }, part.readBytes())
+    }
+
+    /** ⭐ FIXREVIEW-1: a short body from BOTH addresses is a failed download, and nothing is left to resume after. */
+    @Test
+    fun aShortBodyFromBothAddressesLeavesNoPart() {
+        val part = tmp.newFile("y.bin.part")
+        val e = runCatching {
+            HexAnima.download("https://a.example/y", "https://b.example/y", part, 8, {}, { false }) { part.appendBytes(ByteArray(3)) }
+        }.exceptionOrNull()
+        assertTrue(e is HexAnima.DownloadFailed)
+        assertFalse(part.exists())
     }
 
     @Test

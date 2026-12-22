@@ -55,6 +55,19 @@ object HexAnima {
         "https://raw.githubusercontent.com/madebyollin/taehv/fa579a9a726b0a55951998d73e309bfdf0abd342/safetensors/taew2_1.safetensors",
     )
 
+    /**
+     * ⚠⚠ FIXREVIEW-1 on A04-2: a body of the wrong length is not the start of the file, so it is DELETED before
+     * anything else is asked. The fetch resumes after what the part holds: the other address appended the real file
+     * from byte 1,500 on to a 1,500 byte error page, the length came out right, and the length is all most callers
+     * check: a corrupt file installed for good. ⚠ A part left by a dropped connection is a true prefix and stays.
+     */
+    private fun wrongLength(part: File, bytes: Long) {
+        if (bytes <= 0 || part.length() == bytes) return
+        val got = part.length()
+        part.delete()
+        throw IOException("$got of $bytes bytes")
+    }
+
     /** ⭐ One download: [url] (through the mirror setting), then [fallback] when it fails for any reason but a cancel. */
     internal fun download(
         url: String,
@@ -69,11 +82,12 @@ object HexAnima {
             try {
                 fetch(Prefs.apply(url))
                 // ⚠ A short body (a captive Wi-Fi's page) is this address's failure: the other one is tried.
-                if (bytes > 0 && part.length() != bytes) throw IOException("${part.length()} of $bytes bytes")
+                wrongLength(part, bytes)
             } catch (e: IOException) {
                 if (fallback == null || isCancelled()) throw e
                 Log.w(TAG, "${part.name}: $url failed (${e.message}); trying $fallback")
                 fetch(fallback)
+                wrongLength(part, bytes)
             }
         } catch (e: ModelInstaller.Cancelled) {
             throw e
@@ -279,7 +293,8 @@ object HexAnima {
             download(f.url, f.fallbackUrl, part, f.bytes, {}, { false })
             if (part.length() != f.bytes || !part.renameTo(dest)) {
                 part.delete()
-                throw IOException("${f.file}: download incomplete")
+                // ⚠ Not the route failing (FIXREVIEW-1): a plain IOException here switched the route off.
+                throw DownloadFailed("${f.file}: download incomplete")
             }
         }
         val out = File(model, MOSS_PACK).apply { deleteRecursively(); mkdirs() }
