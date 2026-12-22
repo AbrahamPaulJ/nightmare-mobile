@@ -5,7 +5,7 @@ supported phone. It is about 1 GB. Use Wi-Fi.
 
 ## 1. Download a model
 
-1. Tap **Models** at the top of the screen.
+1. Tap the model's name at the top of the screen (or ☰, then **Models**).
 2. In **All**, find **AbsoluteReality** under **Recommended** and tap **Download**.
    A progress bar shows the size and how far it has got; **Cancel** stops it.
 3. When it finishes, tap **Use**. The row now says **In use**.
@@ -20,7 +20,7 @@ Every panel in the app closes this way, and so does **Back**.
 
 ## 2. Open the Text to image flow
 
-1. Tap **Flows**. The **Recommended** tab lists the ready-made flows.
+1. Tap ☰, then **Flows** (or the **Flows** card at the top of Models). The **Recommended** tab lists the ready-made flows.
 2. Tap **Text to image**. It opens on the canvas: a **prompt** node, a **Text to image**
    node and an **output** node, already wired.
 
