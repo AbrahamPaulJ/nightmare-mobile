@@ -18,7 +18,16 @@ fun retargetedGraph(graph: Graph, types: Map<String, NodeType>, spec: ModelSpec,
             } else {
                 n.type
             }
-            n.copy(type = newType, params = n.params + p)
+            if (newType == n.type) return@map n.copy(params = n.params + p)
+            // ⭐ Audit A03-4: as a per-node swap does (`applyNodeModel`). A DiT's size is not in its launch key, so
+            // [contextKeyRetarget] left 1024x1024 on an SD 1.5 node, which cannot launch at it; and a wire into a port
+            // the new type has not (`reference`) stayed on the node, undrawn.
+            val to = types[newType]
+            val size = if (to?.widgets?.any { it.name == "width" && it.contextKey } == true) {
+                mapOf("width" to res.width.toString(), "height" to res.height.toString())
+            } else emptyMap()
+            val ports = to?.inputs?.map { it.name }?.toSet()
+            n.copy(type = newType, params = n.params + p + size, inputs = if (ports == null) n.inputs else n.inputs.filterKeys { it in ports })
         },
     )
 }
