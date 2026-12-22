@@ -756,6 +756,7 @@ fun HarnessScreen(
             // `HarnessViewModel.editCanvas` -- it cost the chosen photo and the
             // dragged crop rect, both on sheet dismissal.
             onEdit = vm::editCanvas,
+            onPickedEdit = vm::editAfterRestore,
             onEditMask = vm::editMask,
             onTapMask = vm::tapMask,
             onPickMask = vm::pickMask,

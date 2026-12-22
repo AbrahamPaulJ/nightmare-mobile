@@ -1,6 +1,8 @@
 package com.abrah.nightmare
 
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.cancel
 import com.abrah.nightmare.canvas.Pt
 import com.abrah.nightmare.canvas.Workflow
 import com.abrah.nightmare.canvas.WorkflowStore
@@ -300,5 +302,43 @@ class WorkflowRestoreTest {
         )
         // ⭐ The adult models only with Show mature content on (off here), [ModelSpec.mature].
         assertEquals(ModelCatalog.all.filterNot { it.mature }.map { it.id }, vm.modelRows.map { it.spec.id })
+    }
+
+    /**
+     * ⭐ Audit A08-6: a photo chosen in a picker Android killed the app under. Its result is delivered before the
+     * saved flow is back; set on the starter flow, it was lost when the restore replaced the flow.
+     */
+    @Test
+    fun anEditMadeBeforeTheRestoreLandsIsOnTheRestoredFlow() {
+        seed()
+        val vm = HarnessViewModel(app)
+        vm.editAfterRestore { s -> s.setParam("only_mine", "prompt", "picked") }
+        vm.restoreWorkflow()
+        settle()
+        assertEquals("picked", vm.canvas.workflow.graph.byId["only_mine"]?.params?.get("prompt"))
+        // …and it is what the autosave holds.
+        vm.flushAutosave()
+        settle()
+        assertEquals("picked", store().load("current")?.workflow?.graph?.byId?.get("only_mine")?.params?.get("prompt"))
+        // After the restore the same call is an ordinary edit.
+        vm.editAfterRestore { s -> s.setParam("only_mine", "prompt", "again") }
+        assertEquals("again", vm.canvas.workflow.graph.byId["only_mine"]?.params?.get("prompt"))
+        vm.viewModelScope.cancel()
+    }
+
+    /** ⭐ Audit A08-6: an edit of the starter flow just before the restore does not save the starter flow over the file. */
+    @Test
+    fun anEarlyEditDoesNotSaveTheStarterFlowOverTheSavedOne() {
+        seed()
+        val vm = HarnessViewModel(app)
+        val first = vm.canvas.workflow.graph.nodes.first().id
+        vm.editCanvas { s -> s.setParam(first, "audit_marker", "1") }
+        vm.restoreWorkflow()
+        settle()
+        Thread.sleep(400)
+        settle()
+        assertNotNull("the saved flow was written over", store().load("current")?.workflow?.graph?.byId?.get("only_mine"))
+        assertTrue("only_mine" in vm.canvas.workflow.graph.byId)
+        vm.viewModelScope.cancel()
     }
 }

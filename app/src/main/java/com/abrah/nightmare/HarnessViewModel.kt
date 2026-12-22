@@ -10411,6 +10411,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * editing is not on disk yet; that is why [onCleared] flushes.
      */
     private fun saveWorkflow() {
+        // ⚠⚠ Audit A08-6: not while the restore is reading the file. What the canvas holds then is the starter flow,
+        // and it reached the disk 150 ms later, over the flow the restore had just read.
+        if (restored && !restoreLanded) return
         val snapshot = canvas.workflow
         val view = canvas.savedView
         saveJob?.cancel()
@@ -10462,6 +10465,31 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var restored = false
 
+    /** ⚠ Audit A08-6: the restore's read has come back (with a flow, with none, or unreadable). */
+    private var restoreLanded = false
+
+    /** ⚠ Audit A08-6: edits that must land on the RESTORED flow ([editAfterRestore]). */
+    private val editsForRestored = ArrayList<(CanvasState) -> CanvasState>()
+
+    /**
+     * ⭐ Audit A08-6: an edit that belongs to the flow the person left, made before that flow is back: the photo
+     * chosen in a picker Android killed the app under. Its result is delivered in the first composition, before
+     * [restoreWorkflow]'s read lands, so it was set on the starter flow and the restore then replaced the flow:
+     * the photo was lost. Kept until the restore lands; at once after it.
+     */
+    fun editAfterRestore(change: (CanvasState) -> CanvasState) {
+        if (restoreLanded) editCanvas(change) else editsForRestored += change
+    }
+
+    private fun restoreHasLanded(saveAgain: Boolean) {
+        restoreLanded = true
+        val waiting = editsForRestored.toList()
+        editsForRestored.clear()
+        waiting.forEach { editCanvas(it) }
+        // A save the restore cancelled, on a phone with no flow to restore: the canvas is still what must be kept.
+        if (saveAgain && waiting.isEmpty()) saveWorkflow()
+    }
+
     /**
      * Restore the last graph, ONCE, when the canvas is first shown.
      *
@@ -10491,13 +10519,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun restoreWorkflow() {
         if (restored) return
         restored = true
+        // ⚠⚠ Audit A08-6: an autosave already on its way holds the canvas from BEFORE the restore (the starter flow
+        // with an early edit on it). It must not be written over the file this is about to read.
+        val saveWaiting = saveJob?.isActive == true
+        saveJob?.cancel()
+        saveJob = null
         viewModelScope.launch {
             val loaded = try {
                 withContext(kotlinx.coroutines.Dispatchers.IO) { store.load(CURRENT) }
             } catch (e: Exception) {
                 say("saved workflow unreadable. ${e.message}", bad = true)
+                // ⚠ The file is left alone, as the note above says: nothing is saved again here.
+                restoreHasLanded(saveAgain = false)
                 return@launch
-            } ?: return@launch
+            } ?: run { restoreHasLanded(saveAgain = saveWaiting); return@launch }
 
             // ⚠⚠ The canvas FIRST, the plugin warning after. It was the other
             // way round, and `nodeTypes` builds the QuickJS runtime -- so
@@ -10506,6 +10541,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // warning must not be able to eat the thing it is warning about.
             canvas = canvas.copy(workflow = loaded.workflow, selection = emptySet(), editing = null)
                 .withView(loaded.view)
+            restoreHasLanded(saveAgain = false)
             sayNotes(loaded)
             // ⭐⭐ GitHub #114: the sidebar read "unsaved flow / Unsaved" for a flow the user HAD saved, after the app
             // came back from being killed in the background: the name and the baseline lived only in memory. The

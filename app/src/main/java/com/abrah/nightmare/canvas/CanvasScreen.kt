@@ -295,6 +295,11 @@ fun CanvasScreen(
     onClearImage: (String) -> Unit = {},
     /** ⭐ The Draw window on an image node — `HarnessViewModel.saveDrawing` / `blankPicture`. */
     onSaveDrawing: (String, android.graphics.Bitmap?) -> Unit = { _, _ -> },
+    /**
+     * ⭐ Audit A08-6: the edit a picker's result makes. `HarnessViewModel.editAfterRestore`: after a process death the
+     * result arrives before the saved flow is back. [onEdit] where nothing is restored.
+     */
+    onPickedEdit: (((CanvasState) -> CanvasState) -> Unit)? = null,
     onBlankPicture: (String) -> Unit = {},
     /** ⭐ A video node's model, as its node type: Wan 2.2, Wan 2.2 14B or Neodragon (`HarnessViewModel.setVideoModel`). */
     onSetVideoModel: (String, String) -> Unit = { _, _ -> },
@@ -680,7 +685,8 @@ fun CanvasScreen(
     // ⚠ Saveable: the picker is another activity, and a recreation while it is open dropped the chosen photo.
     val pickTarget = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val launchImagePick = rememberImagePick { uri ->
-        pickTarget.value?.let { id -> onEdit { s -> s.setParam(id, "uri", uri) } }
+        // ⚠ Audit A08-6: on the restored flow ([onPickedEdit]), not on whatever the canvas holds at that moment.
+        pickTarget.value?.let { id -> (onPickedEdit ?: onEdit) { s -> s.setParam(id, "uri", uri) } }
     }
     LaunchedEffect(state.pickImageFor) {
         val id = state.pickImageFor ?: return@LaunchedEffect
