@@ -482,6 +482,7 @@
     <string name="results_cd_filter">фильтровать результаты</string>
     <string name="results_cd_clear_filter">сбросить фильтр</string>
     <string name="results_no_favourites">Пока нет отмеченных результатов: нажмите звёздочку на изображении, чтобы найти его здесь.</string>
+    <string name="results_no_match">Нет изображений, подходящих под фильтр.</string>
     <string name="results_selected">Выбрано: %1$d</string>
     <string name="results_cd_unstar_selected">убрать выбранное из избранного</string>
     <string name="results_cd_star_selected">добавить выбранное в избранное</string>

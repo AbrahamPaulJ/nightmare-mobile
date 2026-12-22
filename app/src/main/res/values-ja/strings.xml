@@ -493,6 +493,7 @@
 <string name="results_cd_filter">これらの結果を絞り込む</string>
 <string name="results_cd_clear_filter">絞り込みを解除</string>
 <string name="results_no_favourites">まだスター付きのものがありません。画像のスターを押すとここに表示されます。</string>
+<string name="results_no_match">フィルターに一致する画像がありません。</string>
 <string name="results_selected">%1$d 件選択中</string>
 <string name="results_cd_unstar_selected">選択したもののスターを外す</string>
 <string name="results_cd_star_selected">選択したものにスターを付ける</string>
