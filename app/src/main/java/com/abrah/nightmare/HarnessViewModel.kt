@@ -12183,16 +12183,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 ) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
                         say("the engine was not responding, so it was stopped. The next Run starts it again")
+                        // ⚠⚠ CK-D4: a Cancel never switches the 8 Gen 1 NPU route off. It did while the route was a
+                        // trial that could hang (GitHub #104); it is the default now, and a first stage that is only
+                        // slow says nothing for as long. The engine is stopped; [learnFromFailure] and
+                        // [BackendProcess.routeFailure] end the route when it really failed, in the run bar's words.
                         BackendProcess.stop()
-                        // ⭐ GitHub #104: the v69 NPU trial hung (an 8 Gen 1 in its first encoder segment), so it ends
-                        // here and the next Run is the GPU or CPU route, said in the run log, not left for Settings.
-                        if (Prefs.v69Npu && BackendProcess.launchedHexAnima) {
-                            Prefs.setLowRam(getApplication(), Prefs.KEY_V69_NPU, false)
-                            // ⚠ GitHub #104 retest: the switch WAS off, but Settings draws [lowRam], which only
-                            // [chooseLowRam] refreshed, so it still showed on ("switch not turn off itself").
-                            lowRam = Prefs.lowRam(getApplication())
-                            say(text(R.string.run_v69_npu_off), bad = true)
-                        }
                     }
                 }
                 throw e
