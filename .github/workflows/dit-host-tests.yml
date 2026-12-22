@@ -56,7 +56,7 @@ jobs:
             L="$(find /tmp/g -name libggml.a) $(find /tmp/g -name libggml-cpu.a) $(find /tmp/g -name libggml-base.a) -lpthread -ldl"
             g++ -std=c++17 -O1 -w -DGGML_MAX_NAME=160 -I$1 -I$1/src -I$1/include -I$1/ggml/include -I$1/ggml/src -I$1/thirdparty "$T/219-cast-block/t.cpp" \
               $1/src/core/ggml_extend.cpp $1/src/core/ggml_extend_backend.cpp $L -no-pie -Wl,--unresolved-symbols=ignore-all -o $1/cast || return 3
-            $1/cast; }
+            GGML_NO_BACKTRACE=1 timeout 120 $1/cast; }
           rank() { "$T/220-lora-rank/run.sh" "$1" "$(find /tmp/g -name libggml-base.a) -lpthread -lm"; }
           both "219 a block type to f32" cast ""
           both "220 the rank of a LoRA" rank ""
