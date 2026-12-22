@@ -1,7 +1,7 @@
 """Cases for Wan's block ops on the Hexagon simulator, and their check.
   mkcase.py make CASE DIR HEXANIMA      writes calls.i32 wts.bin blob.bin mod.bin (kernel input) and ref.npz
   mkcase.py check CASE DIR              compares out.bin with the reference; prints one line, exit 1 when wrong
-A CASE is NAME or NAME!CONTROL. A control turns one of patch 006's parameters off: the check must then FAIL, or it is blind.
+A CASE is NAME or NAME!CONTROL. A control turns one of patch 006's parameters off (or gives half the heads): the check must then FAIL, or it is blind.
 The reference is Wan 2.2's block (wan/modules/model.py) in its own form: complex RoPE on interleaved pairs, weights in the
 checkpoint's order, float32. Only the int8 rounding of the weights is taken over, so what is measured is the kernel's arithmetic.
 """
@@ -155,7 +155,7 @@ def make(name, control, d, hx):
         for k, v in kw.items(): m[meta_id[k]] = v
         b = np.concatenate(mod).astype(np.float32).tobytes(); calls.append((len(mods), len(b), m)); mods += pad(b, 128)
 
-    heads = 0 if control == 'heads' else H; kv = 0 if control == 'mask' else V; ln = 0 if control == 'rms' else 1; fb = 0 if control == 'bias' else 2
+    heads = H // 2 if control == 'heads' else H; kv = 0 if control == 'mask' else V; ln = 0 if control == 'rms' else 1; fb = 0 if control == 'bias' else 2
     y, h = x.astype(np.float64), h0.astype(np.float64)
     for op in ops:
         if op in ('n1', 'n2', 'n3'):

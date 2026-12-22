@@ -1,6 +1,6 @@
 #!/bin/bash
 # HEXAGON_SDK=<sdk root> HX=<HexAnima with backend-patches/hexanima applied> [ARCH=v69] [PART=1/4] bash run.sh [CASE...]
-# One simulator process a case, side by side. Every case must be ok and every control (a parameter of patch 006 turned off) WRONG.
+# One simulator process a case, side by side. Every case must be ok and every control (a parameter of patch 006 off or wrong) WRONG.
 set -euo pipefail
 export D=$(cd "$(dirname "$0")" && pwd) O=$(mktemp -d) ARCH=${ARCH:-v69} HX
 export T=$(ls -d "$HEXAGON_SDK"/tools/HEXAGON_Tools/*/Tools/bin | sort -V | tail -1)
@@ -20,7 +20,7 @@ one() {
   python3 "$D/mkcase.py" make "$1" "$W" "$HX"
   (cd "$W" && timeout 420 "$T/hexagon-sim" -m$ARCH --quiet "$O/wansim" > sim.log 2>&1 || echo "simulator exit $?" >> sim.log) || true
   local r=0; python3 "$D/mkcase.py" check "$1" "$W" > "$W/res" || r=$?
-  echo "$(cat "$W/res") ($((SECONDS - t)) s)"; [ $r != 2 ] || head -5 "$W/sim.log" | cut -c1-200; tail -12 "$W/sim.log" | cut -c1-200
+  echo "$(cat "$W/res") ($((SECONDS - t)) s)"; [ $r != 2 ] || tail -24 "$W/sim.log" | cut -c1-200
   rm -f "$W"/*.bin
 }
 export -f one
