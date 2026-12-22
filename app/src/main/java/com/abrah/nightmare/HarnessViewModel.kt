@@ -162,7 +162,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * the one screen that genuinely means either.
      */
     var busy by mutableStateOf(false)
-        private set
+        internal set
+
+    /** ⭐ The model [selectModel] was last asked for, so one that waited out a run is not selected over a later choice. */
+    private var pendingSelect: String? = null
 
     /** The last decoded image. The first pixels this project puts on screen. */
     var image by mutableStateOf<ImageBitmap?>(null)
@@ -6356,6 +6359,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectModel(spec: ModelSpec) {
         val ctx = getApplication<Application>()
+        // ⭐ Audit V2-4: never under a run. A download or import that ended mid-render selected its model here: the run
+        // panel's timer and lines went, every sampler on the canvas was retargeted under the render, and the backend
+        // it was using was stopped. ⇒ It waits for the run's end; the last model asked for wins.
+        pendingSelect = spec.id
+        if (busy) {
+            say("${spec.label} is selected when this run ends")
+            viewModelScope.launch {
+                while (busy) kotlinx.coroutines.delay(250)
+                if (pendingSelect == spec.id) selectModel(spec)
+            }
+            return
+        }
         if (spec.id == SelectedModel.id) return
         SelectedModel.set(ctx, spec.id)
         say("model set to ${spec.label}")
