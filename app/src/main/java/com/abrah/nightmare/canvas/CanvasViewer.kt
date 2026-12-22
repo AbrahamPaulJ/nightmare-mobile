@@ -84,7 +84,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -258,13 +262,31 @@ internal fun FullscreenImage(
     val offset by offsetState
     var box by remember { mutableStateOf(IntSize.Zero) }
     val bands = rememberViewerBands()
-    val (roomTop, roomBottom) = bands.room()
+    // ⭐ The before/after line ([CompareLine]) and the strip that moves it. ⚠ The strip's room stays on every page of a
+    // node with a comparison, so a swipe between them does not resize the picture; the strip itself only where it acts.
+    var shownPage by remember { mutableStateOf(pageIndex) }
+    val hasStrip = compare != null && videoPath == null && !chromeless && !bands.hidden
+    val comparing = hasStrip && (if (pages.size > 1) shownPage else pageIndex) == comparePage
+    val line = remember(compare?.before) { CompareLine() }
+    val (roomTop, roomBottom) = bands.room(strip = hasStrip)
+    val density = LocalDensity.current
+    val sidePx = with(density) { VIEWER_SIDE.toPx() }
+    val topPx = with(density) { (if (chromeless) VIEWER_SIDE else roomTop).toPx() }
+    val bottomPx = with(density) { (if (chromeless) VIEWER_SIDE else roomBottom).toPx() }
+    fun frameOf(b: ImageBitmap, sc: Float, off: Offset) = viewerFrame(b.width, b.height, box, sidePx, topPx, bottomPx, sc, off)
+    var viewerLeft by remember { mutableStateOf(0f) }
+    val swipe = rememberViewerSwipe()
+    val swipeZone = viewerSwipeZone(bands, frameOf(image, 1f, Offset.Zero).top)
+    // ⚠ Read inside gestures that outlive a composition.
+    val frame = androidx.compose.runtime.rememberUpdatedState(Triple(comparing, topPx, bottomPx))
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.94f))
+            .viewerBackdrop(swipe, 0.94f)
             .onSizeChanged { box = it }
+            .onGloballyPositioned { viewerLeft = it.positionInWindow().x }
+            .viewerSwipeDown(swipe, { scaleState.value <= 1.01f }, { swipeZone.value }, onDismiss)
             // ⚠ A clip's gesture is on its own box ABOVE the player (below), so it is not set here.
             //
             // ⚠⚠⚠ [viewerZoom], not `detectTransformGestures`: the latter
@@ -280,10 +302,13 @@ internal fun FullscreenImage(
                     offset = offsetState,
                     bounds = { box },
                     onDismiss = onDismiss,
+                    centre = { Offset(box.width / 2f, frame.value.second + (box.height - frame.value.second - frame.value.third) / 2f) },
+                    onPicture = { !frame.value.first || it.y < box.height - frame.value.third },
                 ),
             ),
         contentAlignment = Alignment.Center,
     ) {
+        Box(Modifier.fillMaxSize().viewerSwiped(swipe), contentAlignment = Alignment.Center) {
         // ⭐⭐ A clip PLAYS here; a picture is drawn. ⚠ Same box, same padding
         // and the same action row underneath, because it is the same viewer —
         // Save, Share, Keep and the seed all mean what they meant, and a
@@ -325,7 +350,7 @@ internal fun FullscreenImage(
             // ⚠⚠ The swipe MOVES `state.viewing`, so the action row above is
             // rebound to the picture now on screen. Without this, Keep and the
             // bin would go on acting on whichever picture the viewer opened on.
-            LaunchedEffect(pager.currentPage) { onPage(pager.currentPage) }
+            LaunchedEffect(pager.currentPage) { shownPage = pager.currentPage; onPage(pager.currentPage) }
             // ⚠ A new picture starts unzoomed — carrying 3x onto the next one
             // shows a corner of something the user has not seen whole.
             LaunchedEffect(pager.currentPage) {
@@ -340,9 +365,9 @@ internal fun FullscreenImage(
                 if (compare != null && !bands.hidden && page == comparePage) CompareInViewer(
                     after = pages[page],
                     with = compare,
+                    line = line,
                     contentDescription = stringResource(R.string.canvas_cd_picture_fullscreen),
-                    scale = if (page == pager.currentPage) scale else 1f,
-                    offset = if (page == pager.currentPage) offset else Offset.Zero,
+                    drawn = if (page == pager.currentPage) frameOf(pages[page], scale, offset) else frameOf(pages[page], 1f, Offset.Zero),
                     top = roomTop,
                     bottom = roomBottom,
                 ) else Image(
@@ -366,9 +391,9 @@ internal fun FullscreenImage(
             CompareInViewer(
                 after = image,
                 with = compare,
+                line = line,
                 contentDescription = stringResource(R.string.canvas_cd_picture_fullscreen),
-                scale = scale,
-                offset = offset,
+                drawn = frameOf(image, scale, offset),
                 top = roomTop,
                 bottom = roomBottom,
             )
@@ -386,6 +411,7 @@ internal fun FullscreenImage(
                 // and a clip so a ZOOM cannot spend it — [viewerPicture].
                 .viewerPicture(scale, offset, chromeless = chromeless, top = roomTop, bottom = roomBottom),
         )
+        }
         }
         // ⚠⚠ The actions at the TOP, like the Results viewer's — which moved
         // there because the gesture bar and the swipe live along the bottom
@@ -458,18 +484,26 @@ internal fun FullscreenImage(
                 onInfo = onInfo,
             )
         }
+        // ⭐ The bottom frame is the slider's: a finger that misses the strip neither closes the viewer nor turns the page
+        // ([viewerZoom]'s `onPicture` keeps it from panning). ⚠ Under the buttons, which still take theirs.
+        if (comparing) Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(roomBottom)
+                .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } },
+        )
         if (!chromeless) ViewerChromeToggle(bands)
         if (!chromeless && !bands.hidden) Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .viewerBand(bands, top = false)
                 .navigationBarsPadding()
-                .padding(bottom = 20.dp, start = 8.dp, end = 8.dp),
+                .padding(bottom = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // ⭐ A clip's seek bar first, nearest the picture ([com.abrah.nightmare.ui.ClipSeekBar], TG-050); Results the same.
-            if (videoPath != null) com.abrah.nightmare.ui.ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 4.dp))
+            if (videoPath != null) com.abrah.nightmare.ui.ClipSeekBar(clipHandle, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+            if (comparing) CompareStrip(line, frameOf(if (pages.size > 1) pages[shownPage] else image, scale, offset), box, { viewerLeft })
+            else if (hasStrip) Spacer(Modifier.height(48.dp))
             // ⚠ The lock goes INSIDE the seed's own container, not in the
             // loose row: a lock icon beside save and delete has no visible subject.
             // ⚠⚠ Shown whenever a SAMPLER is upstream, not only when a seed is
@@ -482,6 +516,7 @@ internal fun FullscreenImage(
             // asked for 2026-09-22. Two facts about different things, so two
             // containers ([SizePill]'s note).
             Row(
+                Modifier.padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -512,6 +547,106 @@ internal fun FullscreenImage(
  * its picture. ⚠ Shared with `ResultViewer`, so both viewers frame alike.
  */
 internal val VIEWER_CHROME = 96.dp
+
+/** The room left and right of the picture, and above and below it where no chrome is drawn. */
+internal val VIEWER_SIDE = 12.dp
+
+/**
+ * ⭐⭐ Swipe down closes a fullscreen viewer (the user, 2026-12-22): only at 1x, only from ABOVE the picture's top edge
+ * ([viewerSwipeZone]). [drag] is how far the picture has come with the finger, px. Both viewers.
+ */
+@androidx.compose.runtime.Stable
+internal class ViewerSwipe {
+    var drag by androidx.compose.runtime.mutableFloatStateOf(0f)
+    var scope: kotlinx.coroutines.CoroutineScope? = null
+    var settling: kotlinx.coroutines.Job? = null
+}
+
+@Composable
+internal fun rememberViewerSwipe(): ViewerSwipe {
+    val scope = rememberCoroutineScope()
+    return remember { ViewerSwipe() }.also { it.scope = scope }
+}
+
+/** How far down closes it, and how fast a shorter flick must be (dp, dp per second). */
+private val SWIPE_CLOSE = 96.dp
+private val SWIPE_FLICK = 800.dp
+
+/** The picture going with the finger, fading a little. */
+internal fun Modifier.viewerSwiped(swipe: ViewerSwipe): Modifier = graphicsLayer {
+    translationY = swipe.drag
+    alpha = 1f - 0.4f * (swipe.drag / (SWIPE_CLOSE.toPx() * 3f)).coerceIn(0f, 1f)
+}
+
+/** The viewer's black, letting what is behind it through as the picture leaves. */
+internal fun Modifier.viewerBackdrop(swipe: ViewerSwipe, alpha: Float): Modifier = drawBehind {
+    drawRect(Color.Black.copy(alpha = alpha * (1f - 0.5f * (swipe.drag / (SWIPE_CLOSE.toPx() * 3f)).coerceIn(0f, 1f))))
+}
+
+/**
+ * ⭐ Where the swipe may start, px from the top: under the system's own edge (the notification shade's), down to the
+ * picture's top edge at [pictureTop], and never less than the band of the buttons: a portrait leaves nothing above it.
+ */
+@Composable
+internal fun viewerSwipeZone(bands: ViewerBands, pictureTop: Float): androidx.compose.runtime.State<ClosedFloatingPointRange<Float>> {
+    val density = LocalDensity.current
+    val edge = maxOf(WindowInsets.statusBars.getTop(density).toFloat(), with(density) { 24.dp.toPx() })
+    val floor = maxOf(bands.top.toFloat(), edge + with(density) { VIEWER_CHROME.toPx() })
+    return androidx.compose.runtime.rememberUpdatedState(edge..maxOf(floor, pictureTop))
+}
+
+/**
+ * ⭐ The gesture itself, on the viewer's OUTER box. ⚠ It takes the finger only once it has gone DOWN past the slop, more
+ * down than sideways, and nothing else has it: the pager keeps its swipe, the buttons their taps, a second finger its pinch.
+ */
+internal fun Modifier.viewerSwipeDown(
+    swipe: ViewerSwipe,
+    atRest: () -> Boolean,
+    zone: () -> ClosedFloatingPointRange<Float>,
+    onDismiss: () -> Unit,
+): Modifier = composed {
+    val dismiss = androidx.compose.runtime.rememberUpdatedState(onDismiss)
+    val from = androidx.compose.runtime.rememberUpdatedState(zone)
+    pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (!atRest() || down.position.y !in from.value()) return@awaitEachGesture
+            val speed = androidx.compose.ui.input.pointer.util.VelocityTracker()
+            var ours = false
+            var closing = false
+            try {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (event.changes.count { it.pressed } > 1) break
+                    if (!ours && change.isConsumed) break
+                    val gone = change.position - down.position
+                    speed.addPosition(change.uptimeMillis, change.position)
+                    if (!ours) {
+                        val slop = viewConfiguration.touchSlop
+                        if (gone.y < -slop || kotlin.math.abs(gone.x) > maxOf(slop, gone.y)) break
+                        if (gone.y > slop) { ours = true; swipe.settling?.cancel() }
+                    }
+                    if (!change.pressed) {
+                        if (ours) change.consume()
+                        closing = ours && gone.y > 0f &&
+                            (gone.y > SWIPE_CLOSE.toPx() || speed.calculateVelocity().y > SWIPE_FLICK.toPx())
+                        break
+                    }
+                    if (ours) {
+                        change.consume()
+                        swipe.drag = (gone.y - viewConfiguration.touchSlop).coerceAtLeast(0f)
+                    }
+                }
+            } finally {
+                if (closing) dismiss.value()
+                else if (swipe.drag > 0f) swipe.settling = swipe.scope?.launch {
+                    androidx.compose.animation.core.animate(swipe.drag, 0f) { v, _ -> swipe.drag = v }
+                }
+            }
+        }
+    }
+}
 
 /**
  * ⭐⭐ The viewer chrome's REAL height, top row and bottom pills, measured rather than assumed.
@@ -562,11 +697,15 @@ internal fun Modifier.viewerBand(bands: ViewerBands, top: Boolean): Modifier =
  * left a stamp-sized picture between them. There the picture fills the screen and the chrome draws over it.
  */
 @Composable
-internal fun ViewerBands.room(): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp> {
+internal fun ViewerBands.room(
+    /** ⭐ The slider's strip is in the bottom frame ([CompareStrip]): the picture stops above it in landscape too. */
+    strip: Boolean = false,
+): Pair<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp> {
     val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    if (hidden || landscape) return 12.dp to 12.dp
+    if (hidden || (landscape && !strip)) return VIEWER_SIDE to VIEWER_SIDE
     return with(androidx.compose.ui.platform.LocalDensity.current) {
+        if (landscape) return@with VIEWER_SIDE to bottom.toDp() + 8.dp
         maxOf(VIEWER_CHROME, top.toDp() + 8.dp) to maxOf(VIEWER_CHROME, bottom.toDp() + 8.dp)
     }
 }
@@ -623,6 +762,10 @@ internal fun Modifier.viewerZoom(
      * Null: the whole picture is the tap that closes.
      */
     onEdgeTap: ((Int) -> Unit)? = null,
+    /** ⭐ The middle of the picture's room, what [viewerPicture] scales about: the bands above and below are not alike. */
+    centre: () -> Offset = { Offset(bounds().width / 2f, bounds().height / 2f) },
+    /** ⭐ False where a finger is not on the picture's side of the viewer: the slider's frame. */
+    onPicture: (Offset) -> Boolean = { true },
 ): Modifier {
     fun clampOffset(o: Offset, sc: Float): Offset {
         val b = bounds()
@@ -632,14 +775,20 @@ internal fun Modifier.viewerZoom(
             o.y.coerceIn(-b.height * (sc - 1f) / 2f, b.height * (sc - 1f) / 2f),
         )
     }
+    // ⚠⚠ `detectTapGestures` calls a finger that wandered and came up a TAP, so any drag down the picture at 1x closed the
+    // viewer (found with [viewerSwipeDown], 2026-12-22). Set by the first gesture below, read by the second.
+    val wandered = java.util.concurrent.atomic.AtomicBoolean(false)
     return this
         .pointerInput(key) {
             awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
+                val first = awaitFirstDown(requireUnconsumed = false)
+                wandered.set(false)
+                if (!onPicture(first.position)) return@awaitEachGesture
                 val before = scale.value
                 do {
                     val event = awaitPointerEvent()
                     val fingers = event.changes.count { it.pressed }
+                    if (event.changes.any { it.id == first.id && (it.position - first.position).getDistance() > viewConfiguration.touchSlop }) wandered.set(true)
                     if (fingers > 1 || scale.value > 1.01f) {
                         val next = (scale.value * event.calculateZoom()).coerceIn(1f, 8f)
                         val pan = event.calculatePan()
@@ -650,7 +799,7 @@ internal fun Modifier.viewerZoom(
                         // about a centroid means moving the layer by the
                         // difference — without it the picture zooms towards its
                         // middle and the detail being examined slides away.
-                        val v = Offset(centroid.x - b.width / 2f, centroid.y - b.height / 2f)
+                        val v = centroid - centre()
                         val moved =
                             if (next != scale.value && b.width > 0) {
                                 v - (v - offset.value) * (next / scale.value) + pan
@@ -683,9 +832,8 @@ internal fun Modifier.viewerZoom(
                         scale.value = 1f
                         offset.value = Offset.Zero
                     } else {
-                        val b = bounds()
                         scale.value = 3f
-                        val v = Offset(at.x - b.width / 2f, at.y - b.height / 2f)
+                        val v = at - centre()
                         offset.value = clampOffset(v - v * 3f, 3f)
                     }
                 },
@@ -693,7 +841,7 @@ internal fun Modifier.viewerZoom(
                 // end of a pan that moved less than the slop, and closing on it
                 // would throw away the zoom the user just set up — the way out
                 // is back, or double tap out first.
-                onTap = { if (scale.value <= 1.01f) onDismiss() },
+                onTap = { if (scale.value <= 1.01f && !wandered.get()) onDismiss() },
             )
         }
         // ⚠⚠ AFTER the tap detector, so it sees the Main pass first: it consumes the up of an edge tap, which
@@ -731,10 +879,10 @@ internal fun Modifier.viewerPicture(
     bottom: androidx.compose.ui.unit.Dp = VIEWER_CHROME,
 ): Modifier = this
     .padding(
-        start = 12.dp,
-        end = 12.dp,
-        top = if (chromeless) 12.dp else top,
-        bottom = if (chromeless) 12.dp else bottom,
+        start = VIEWER_SIDE,
+        end = VIEWER_SIDE,
+        top = if (chromeless) VIEWER_SIDE else top,
+        bottom = if (chromeless) VIEWER_SIDE else bottom,
     )
     .clipToBounds()
     .graphicsLayer {

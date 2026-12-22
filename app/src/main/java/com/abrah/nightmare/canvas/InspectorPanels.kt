@@ -159,6 +159,8 @@ internal data class EditorTile(
      * the tile is drawn dimmed and its tab shows this sentence instead of [panel].
      */
     val unavailable: String? = null,
+    /** ⭐ What a tap does instead of opening the popup, which then has no tab for it: choosing the first picture. */
+    val onTap: (() -> Unit)? = null,
     val panel: @Composable () -> Unit,
 )
 
@@ -207,6 +209,8 @@ internal fun InpaintEditors(
     ip: EditorTile? = null,
     /** ⭐ An inpaint node's Draw tab, after Mask ([drawTile]). */
     draw: EditorTile? = null,
+    /** ⭐ Anima's two characters, in place of the one Reference tile ([characterTiles]). */
+    pair: List<EditorTile>? = null,
 ) {
     // ⚠⚠ Keyed on the NODE: the inspector can now switch node under this
     // composable ([NodeStrip]), and an unkeyed `remember` would leave the
@@ -331,14 +335,16 @@ internal fun InpaintEditors(
         // ⚠⚠ Not on SD 1.5 Swap: there the `reference` picture is IP-Adapter's,
         // and its tile crops it (the same `ref_*` region) — two tiles showing
         // one picture read as two inputs (reported 2026-10-01).
-        if (refPhoto != null && ip == null) add(EditorTile(stringResource(R.string.inspector_reference), refFramed, panel = refPanel))
+        if (pair != null) addAll(pair)
+        else if (refPhoto != null && ip == null) add(EditorTile(stringResource(R.string.inspector_reference), refFramed, panel = refPanel))
         control?.let { add(it) }
         ip?.let { add(it) }
     }
     if (tiles.isEmpty()) return
-    val labels = tiles.map { it.label }
+    val tabs = tiles.filter { it.onTap == null }
+    val labels = tabs.map { it.label }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        tiles.forEachIndexed { i, tile ->
+        tiles.forEach { tile ->
             Column(
                 // ⚠ Dimmed, never removed (`docs/UI.md` §8.18): still tappable — it opens on the reason.
                 Modifier.weight(1f).then(if (tile.unavailable != null) Modifier.alpha(0.38f) else Modifier),
@@ -363,7 +369,7 @@ internal fun InpaintEditors(
                         .aspectRatio(outAspect)
                         .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { open = i }
+                        .clickable { tile.onTap?.invoke() ?: run { open = tabs.indexOf(tile) } }
                 val thumb = tile.thumb
                 if (thumb == null && tile.empty) {
                     Box(thumbModifier, contentAlignment = Alignment.Center) {
@@ -390,9 +396,10 @@ internal fun InpaintEditors(
     }
     // ⚠ Clamped: the tile list shrinks the moment a wire is pulled, and an
     // index kept across that would open a tab that is no longer there.
-    val tab = (open ?: return).coerceIn(0, tiles.lastIndex)
+    if (tabs.isEmpty()) return
+    val tab = (open ?: return).coerceIn(0, tabs.lastIndex)
     val body: @Composable () -> Unit = {
-        val t = tiles[tab]
+        val t = tabs[tab]
         InpaintPopupBody(tab, labels, onTab = { open = it }, t.unavailable?.let { why -> { UnavailableNotice(why) } } ?: t.panel)
     }
     if (inlineTab != null) {
@@ -406,6 +413,35 @@ internal fun InpaintEditors(
     val dialogH = rememberDialogHeight()
     com.abrah.nightmare.ui.PullDownSheet(onDismiss = { open = null }) {
         Box(Modifier.fillMaxWidth().height(dialogH * 0.92f)) { body() }
+    }
+}
+
+/**
+ * ⭐ Two characters on Anima, first left and second right, each what the one Reference tile is: the part the model reads, and a tap
+ * opens the editor on its own tab. ⚠ A slot with no picture yet has nothing to crop, so its tap picks one.
+ */
+@Composable
+internal fun characterTiles(
+    node: com.abrah.nightmare.Node,
+    slots: List<ReferenceSlot>,
+    onPicked: (sourceNode: String, uri: String) -> Unit,
+    panel: @Composable (slot: ReferenceSlot) -> Unit,
+): List<EditorTile> {
+    // ⚠ Saveable: the picker is another activity, and a recreation while it is open dropped the chosen photo.
+    var picking by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val pick = rememberImagePick { uri -> picking?.let { onPicked(it, uri) }; picking = null }
+    val name = stringResource(R.string.inspector_reference)
+    return slots.mapIndexed { i, s ->
+        val rect = portCropRectOf(node, s.port)
+        val framed = rememberOffMain(node.id, "tile ${s.port}", s.picture, rect, keep = true) {
+            val src = s.picture ?: return@rememberOffMain null
+            CropNode.render(src.asAndroidBitmap(), rect.x, rect.y, rect.w, rect.h, 0, 0, CropNode.PAD_BLACK).first.asImageBitmap()
+        }
+        EditorTile(
+            "$name ${i + 1}", framed.takeIf { s.picture != null }, empty = s.picture == null,
+            onTap = if (s.picture != null) null else ({ if (s.pickable) { picking = s.sourceNode; pick() } }),
+            panel = { panel(s) },
+        )
     }
 }
 

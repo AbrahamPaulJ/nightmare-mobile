@@ -30,9 +30,9 @@ object SnapRef {
     const val LABEL = "SnapRef v3 (Anima character reference)"
 
     /** ⚠ Bumped whenever the FILE changes ([com.abrah.nightmare.pose.PoseDetector.REVISION]'s rule). */
-    const val REVISION = 2
+    const val REVISION = 3
 
-    const val FILE = "snapref_v3_duo.safetensors"
+    const val FILE = "snapref_v3_all.safetensors"
 
     /**
      * ⚠⚠ Revision 1's file (1.6.439 to 1.6.454), without the two-character branches. One character reads the same weights from either, so
@@ -41,6 +41,9 @@ object SnapRef {
     private const val FILE_ONE = "snapref_v3_char.safetensors"
     private const val FILE_ONE_BYTES = 381_840_280L
 
+    /** Revision 2's, in no release: cleared by the next [install]. */
+    private const val FILE_DUO = "snapref_v3_duo.safetensors"
+
     /** ⚠ Pinned to a commit: the sizes below are exact, and an upstream change would stop every install. */
     const val URL = "https://huggingface.co/0ppxnhximxr/snapref-v3/resolve/b956e7786a0fe55ce3f02178dcb75015c2369932/snapref_v3_fp8.safetensors"
 
@@ -48,7 +51,7 @@ object SnapRef {
     const val BYTES = 391_988_064L
 
     /** [FILE]'s size, as [convert] writes it. */
-    const val FILE_BYTES = 602_174_224L
+    const val FILE_BYTES = 763_742_272L
 
     /** ⚠ Measured on the S25 (v79) only; a forced v75 run is owed before the 8 Gen 3 is let in (`docs/SNAPREF.md`). */
     const val MIN_ARCH = 79
@@ -60,6 +63,17 @@ object SnapRef {
     const val SECOND = "reference_2"
 
     val PORTS = listOf("reference", SECOND)
+
+    /**
+     * ⭐ The part of the SECOND picture the engine reads, x y w h normalised, the sibling of [SdSampler.REF_X]'s four: cropping each
+     * picture to its one character is what keeps the two apart. ⚠ No widget declares them, so a node nobody cropped carries none
+     * and its picture is byte for byte what it was; once written they are saved with the flow and hashed like any param.
+     */
+    val CROP2 = listOf("ref2_x", "ref2_y", "ref2_w", "ref2_h")
+
+    /** The first picture's four, then the second's, by port. */
+    fun cropParams(port: String): List<String> =
+        if (port == SECOND) CROP2 else listOf(SdSampler.REF_X, SdSampler.REF_Y, SdSampler.REF_W, SdSampler.REF_H)
 
     /** The engine's name for two characters (`dit/192`): the mode the author trained for it, §7. `char_duo` is the other one. */
     private const val TWO = "duo"
@@ -157,6 +171,7 @@ object SnapRef {
         source.delete()
         stamp(context).writeText(REVISION.toString())
         File(dir, FILE_ONE).delete()
+        File(dir, FILE_DUO).delete()
         refresh(context)
         Log.i(TAG, "installed $LABEL revision $REVISION (${bytesOnDisk(context)} bytes)")
     }
@@ -168,7 +183,6 @@ object SnapRef {
 
     // ---- the author's fp8 file into the engine's -------------------------
 
-    private const val UNUSED = "anima_ref_kv.branch.style."
     private const val SCALE = "_scale"
     private const val MAX_HEADER = 16L shl 20
 
@@ -178,8 +192,8 @@ object SnapRef {
     }
 
     /**
-     * ⭐⭐ The author's fp8 `.safetensors` → the same weights in BF16 without the style branch, which the app
-     * never uses. Each matrix is `F8_E4M3` with a factor per row beside it (`<name>_scale`, [rows, 1]); the value is
+     * ⭐⭐ The author's fp8 `.safetensors` → the same weights in BF16, every branch of them: the engine reads the ones
+     * its mode names and leaves the style branch alone (`dit/192`), and a phone that has the file never needs it twice. Each matrix is `F8_E4M3` with a factor per row beside it (`<name>_scale`, [rows, 1]); the value is
      * `fp8 * factor` in float32 rounded to BF16, as the author's own node reads it (checked bit for bit, SnapRefTest).
      * ⚠ The header is written by hand: `JSONObject` orders keys one way on a phone and another on a PC, and the file's
      * size is what says it is whole. Returns the bytes written to [dst], counted after a sync ([Converter]).
@@ -197,7 +211,7 @@ object SnapRef {
                 val at = t.getJSONArray("data_offsets")
                 Entry(name, t.getString("dtype"), LongArray(shape.length()) { shape.getLong(it) }, at.getLong(0), at.getLong(1))
             }
-            val keep = all.values.filter { !it.name.startsWith(UNUSED) && !it.name.endsWith(SCALE) }.sortedBy { it.name }
+            val keep = all.values.filter { !it.name.endsWith(SCALE) }.sortedBy { it.name }
             if (keep.none { it.name.endsWith("mode_embed") }) throw IOException("not a SnapRef v3 adapter (no mode_embed)")
 
             val head = StringBuilder("{\"__metadata__\":{\"format\":\"anima_ref_kv/1\"}")

@@ -819,6 +819,14 @@ data class Graph(val nodes: List<Node>) {
             // third door, the inspector's picker, that kept it.
             .let { g -> if (g.byId[nodeId]?.params?.get(LoadImageNode.DRAWING).isNullOrEmpty()) g else g.withParam(nodeId, LoadImageNode.DRAWING, "") }
             .forgettingPictureWork { dependsOn(it, nodeId) }
+            .forgettingReferenceCrops(nodeId)
+
+    /** ⭐ …and the part chosen of a REFERENCE goes with its picture, each its own: the other character's crop stays. */
+    private fun forgettingReferenceCrops(nodeId: String): Graph = copy(nodes = nodes.map { n ->
+        val drop = SnapRef.PORTS.filter { port -> n.inputs[port]?.node?.let { it == nodeId || dependsOn(it, nodeId) } == true }
+            .flatMap(SnapRef::cropParams).filter { it in n.params }
+        if (drop.isEmpty()) n else n.copy(params = n.params - drop.toSet())
+    })
 
     /**
      * ⭐⭐ The ONE place a framing and a painting are forgotten — for every node

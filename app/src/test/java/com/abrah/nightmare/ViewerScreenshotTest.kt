@@ -7,6 +7,8 @@ import com.abrah.nightmare.canvas.Result
 import com.abrah.nightmare.ui.NightmareTheme
 import com.abrah.nightmare.ui.ResultViewer
 import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -43,5 +45,40 @@ class ViewerScreenshotTest {
                 }
             }
         }
+    }
+
+    @get:org.junit.Rule(order = FastIdle.OUTER)
+    val fastIdle = FastIdle()
+
+    @get:org.junit.Rule
+    val rule = androidx.compose.ui.test.junit4.createComposeRule()
+
+    /** ⭐ The same swipe down as the canvas viewer's ([com.abrah.nightmare.canvas.viewerSwipeDown]). */
+    @Test
+    fun aSwipeDownFromAboveClosesResultsToo() {
+        val bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+        var closed = 0
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                ResultViewer(
+                    items = listOf(Result(id = "r1", savedAt = 0L, seed = "1", model = "m", prompt = "p", width = 64, height = 64)),
+                    startIndex = 0, imageFor = { bmp }, detailsFor = { emptyList() },
+                    onDismiss = { closed++ }, onOpenFlow = {}, onDelete = {},
+                )
+            }
+        }
+        fun swipe(y: Float) {
+            rule.onRoot().performTouchInput {
+                down(androidx.compose.ui.geometry.Offset(centerX, y))
+                repeat(12) { moveBy(androidx.compose.ui.geometry.Offset(0f, 50f), delayMillis = 30) }
+                up()
+            }
+            rule.mainClock.advanceTimeBy(1_000)
+            rule.waitForIdle()
+        }
+        swipe(1300f)
+        org.junit.Assert.assertEquals("from the picture: nothing", 0, closed)
+        swipe(400f)
+        org.junit.Assert.assertEquals(1, closed)
     }
 }

@@ -118,9 +118,106 @@ class ViewerCompareTest {
     }
 
     @Test
-    fun aWidePictureKeepsRoomForTheHandle() {
+    fun aWidePictureAtRestHasNoLineOnIt() {
         show(w = 96, h = 54)
         rule.onRoot().captureRoboImage(goldenPath(this, "viewer-compare-wide-rest"))
+    }
+
+    @Test
+    fun aSquarePictureHalfAndHalf() {
+        show()
+        dragHandle(rule.onRoot().fetchSemanticsNode().boundsInRoot.center.x - handleX())
+        rule.onRoot().captureRoboImage(goldenPath(this, "viewer-compare-square"))
+    }
+
+    /** ⭐ At any zoom the picture stops above the slider's frame (the user, 2026-12-22). */
+    @Test
+    fun zoomedInThePictureStopsAboveTheStrip() {
+        show(w = 36, h = 96)
+        repeat(2) { pinchIn() }
+        dragHandle(-300f)
+        rule.onRoot().captureRoboImage(goldenPath(this, "viewer-compare-zoomed"))
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h320dp-land-xhdpi")
+    fun inLandscapeThePictureStopsAboveTheStripToo() {
+        show(w = 96, h = 54)
+        dragHandle(rule.onRoot().fetchSemanticsNode().boundsInRoot.center.x - handleX())
+        rule.onRoot().captureRoboImage(goldenPath(this, "viewer-compare-landscape"))
+    }
+
+    /** ⭐ The bottom frame is the slider's alone: a finger beside the strip pans nothing and closes nothing. */
+    @Test
+    fun theBottomFrameTakesOnlyTheSlider() {
+        show()
+        pinchIn()
+        dragHandle(-200f)
+        val split = state()
+        rule.onNodeWithTag("viewer").performTouchInput {
+            down(Offset(20f, height - 30f))
+            repeat(10) { moveBy(Offset(12f, -2f)) }
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals("the picture did not pan", split, state())
+        // A tap on the strip away from the handle brings the line there.
+        val y = handle().fetchSemanticsNode().boundsInRoot.center.y
+        rule.onNodeWithTag("viewer").performTouchInput { down(Offset(width * 0.25f, y)); up() }
+        rule.waitForIdle()
+        assertEquals(rule.onRoot().fetchSemanticsNode().boundsInRoot.width * 0.25f, handleX(), 2f)
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(0, closed)
+    }
+
+    private fun swipe(from: Offset, by: Offset, steps: Int = 12) {
+        rule.onNodeWithTag("viewer").performTouchInput {
+            down(from)
+            repeat(steps) { moveBy(by / steps.toFloat(), delayMillis = 30) }
+            up()
+        }
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+    }
+
+    /** ⭐ Swipe down from above the picture closes (the user, 2026-12-22); from the picture, short, or up it does not. */
+    @Test
+    fun aSwipeDownFromAboveThePictureCloses() {
+        show()
+        val x = rule.onRoot().fetchSemanticsNode().boundsInRoot.center.x
+        swipe(Offset(x, 640f), Offset(0f, 400f))
+        assertEquals("from the picture: nothing", 0, closed)
+        swipe(Offset(x, 10f), Offset(0f, 400f))
+        assertEquals("from the system's own edge: nothing", 0, closed)
+        swipe(Offset(x, 240f), Offset(0f, 90f))
+        assertEquals("a short one springs back", 0, closed)
+        swipe(Offset(x, 240f), Offset(20f, 400f))
+        assertEquals(1, closed)
+    }
+
+    /** ⚠ A portrait leaves nothing above it, so the buttons' band counts, a button under the finger included. */
+    @Test
+    fun onATallPictureTheButtonsBandCounts() {
+        show(w = 36, h = 96)
+        swipe(Offset(rule.onRoot().fetchSemanticsNode().boundsInRoot.center.x, 110f), Offset(0f, 400f))
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun zoomedInASwipeDownPans() {
+        show()
+        pinchIn()
+        swipe(Offset(320f, 200f), Offset(0f, 400f))
+        assertEquals(0, closed)
+    }
+
+    @Test
+    fun aSwipeSidewaysFromTheTopStillTurnsThePage() {
+        show(pages = true)
+        page = 1
+        swipe(Offset(100f, 240f), Offset(450f, 60f))
+        assertEquals("the page turned", 0, page)
+        assertEquals(0, closed)
     }
 
     @Test
@@ -156,7 +253,7 @@ class ViewerCompareTest {
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
         assertEquals(0, closed)
-        // Off the handle the swipe is still the pager's.
+        // On the picture the swipe is still the pager's.
         rule.onNodeWithTag("viewer").performTouchInput {
             down(Offset(width * 0.2f, height * 0.3f))
             repeat(10) { moveBy(Offset(width * 0.07f, 0f)) }

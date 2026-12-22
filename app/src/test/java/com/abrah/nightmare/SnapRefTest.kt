@@ -56,10 +56,11 @@ class SnapRefTest {
     private val mode = Triple("anima_ref_kv.mode_embed", "F32" to listOf(1, 2), floats(1f, 2f))
 
     @Test
-    fun `an fp8 matrix times its row factors is BF16, the style branch goes and the two-character ones stay`() {
+    fun `an fp8 matrix times its row factors is BF16, and the two-character and style branches stay`() {
         val (h, data) = converted(
             safetensors(
-                Triple("anima_ref_kv.branch.style.x.down", "F8_E4M3" to listOf(1, 2), byteArrayOf(1, 2)),
+                Triple("anima_ref_kv.branch.style.x.down", "F8_E4M3" to listOf(1, 2), byteArrayOf(0x40, 0x38)),
+                Triple("anima_ref_kv.branch.style.x.down_scale", "F32" to listOf(1, 1), floats(1f)),
                 Triple(duo, "F8_E4M3" to listOf(1, 1), byteArrayOf(0x38)),
                 Triple(duo + "_scale", "F32" to listOf(1, 1), floats(1f)),
                 // 0x38 is 1.0 in E4M3, 0xB8 is -1.0, 0x40 is 2.0, 0x00 is 0.
@@ -68,12 +69,12 @@ class SnapRefTest {
                 mode,
             ),
         )
-        assertEquals(setOf("__metadata__", duo, down, mode.first), h.keys().asSequence().toSet())
+        assertEquals(setOf("__metadata__", duo, "anima_ref_kv.branch.style.x.down", down, mode.first), h.keys().asSequence().toSet())
         assertEquals("BF16", h.getJSONObject(down).getString("dtype"))
-        // Names sorted: the two-character branch (1.0), mode_embed (8 bytes), then the matrix: 0.5, -0.5, 6.0, 0.
-        assertArrayEquals(byteArrayOf(0x80.toByte(), 0x3F), data.copyOf(2))
-        assertArrayEquals(mode.third, data.copyOfRange(2, 10))
-        assertArrayEquals(byteArrayOf(0x00, 0x3F, 0x00, 0xBF.toByte(), 0xC0.toByte(), 0x40, 0, 0), data.copyOfRange(10, 18))
+        // Names sorted: the two-character branch (1.0), the style one (2.0, 1.0), mode_embed (8 bytes), then the matrix: 0.5, -0.5, 6.0, 0.
+        assertArrayEquals(byteArrayOf(0x80.toByte(), 0x3F, 0x00, 0x40, 0x80.toByte(), 0x3F), data.copyOf(6))
+        assertArrayEquals(mode.third, data.copyOfRange(6, 14))
+        assertArrayEquals(byteArrayOf(0x00, 0x3F, 0x00, 0xBF.toByte(), 0xC0.toByte(), 0x40, 0, 0), data.copyOfRange(14, 22))
     }
 
     @Test
@@ -110,7 +111,7 @@ class SnapRefTest {
                 val buf = ByteArray(1 shl 20)
                 while (true) { val n = s.read(buf); if (n < 0) break; sha.update(buf, 0, n) }
             }
-            assertEquals("1deb7efd470530a05586d35378ec2180efad384e8783412e3d9a407680b6e4e1", sha.digest().joinToString("") { "%02x".format(it) })
+            assertEquals("0755641198543a2337bd5290adc27c3f2933dcd4865eb8c0205accb759a8c759", sha.digest().joinToString("") { "%02x".format(it) })
         } finally {
             dst.delete()
         }
@@ -172,7 +173,7 @@ class SnapRefTest {
             assertFalse(SnapRef.isInstalled(app, 2))
             assertEquals(old.absolutePath, SnapRef.env(app, 1)["NM_SNAPREF"])
             java.io.RandomAccessFile(File(dir, SnapRef.FILE), "rw").use { it.setLength(SnapRef.FILE_BYTES) }
-            File(dir, ".rev").writeText("2")
+            File(dir, ".rev").writeText(SnapRef.REVISION.toString())
             assertTrue(SnapRef.isInstalled(app, 2))
             assertEquals(File(dir, SnapRef.FILE).absolutePath, SnapRef.env(app, 1)["NM_SNAPREF"])
         } finally {

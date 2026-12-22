@@ -1879,7 +1879,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val tag = job.getOrNull(0)?.trim().orEmpty().ifEmpty { "run" }
         val seed = job.getOrNull(1)?.trim()?.toLongOrNull() ?: 12345L
         // ⭐ Optional lines before the prompt: `@size=896x1152`, `@steps=6`, `@loras=<name>@1.0,…` ([SdSampler.LORAS]),
-        // `@reference=<file>` (a character on Anima, [SnapRef]; `<file>+<file>` for two).
+        // `@reference=<file>` (a character on Anima, [SnapRef]; `<file>+<file>` for two), `@crop2=x,y,w,h` (the part of the second).
         val opts = job.drop(2).takeWhile { it.startsWith("@") }.associate { it.drop(1).substringBefore('=').trim() to it.substringAfter('=').trim() }
         val size = opts["size"]?.let { Res.fromLabel(it) ?: return say("bench: no size in \"$it\"", bad = true) }
         val prompt = job.drop(2).dropWhile { it.startsWith("@") }.joinToString("\n").trim()
@@ -1913,7 +1913,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                                 "width" to (size ?: spec.bornAt).width.toString(),
                                 "height" to (size ?: spec.bornAt).height.toString(),
                             ) + listOfNotNull(
-                                opts["steps"]?.let { s -> "steps" to s }, opts["loras"]?.let { l -> com.abrah.nightmare.SdSampler.LORAS to l },
+                                opts["steps"]?.let { s -> "steps" to s },
+                                *SnapRef.CROP2.zip(opts["crop2"]?.split(',').orEmpty()).toTypedArray(), opts["loras"]?.let { l -> com.abrah.nightmare.SdSampler.LORAS to l },
                             ),
                         )
                         else -> it

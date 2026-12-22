@@ -33,7 +33,13 @@ import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.R
 
 /** One reference on the row: its port, the image node holding it, and its picture once loaded. */
-internal data class ReferenceSlot(val port: String, val sourceNode: String, val picture: ImageBitmap?)
+internal data class ReferenceSlot(
+    val port: String,
+    val sourceNode: String,
+    val picture: ImageBitmap?,
+    /** Whether [sourceNode] is an image node, whose picture a tap may change. */
+    val pickable: Boolean = true,
+)
 
 /**
  * ⭐⭐ A DiT edit's References row, the Default view's way to add images 2 to 4 (the user's call, 2026-10-21):

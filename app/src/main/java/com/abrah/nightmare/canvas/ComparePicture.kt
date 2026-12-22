@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,7 +46,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -62,7 +65,7 @@ import kotlin.math.roundToInt
 private val HANDLE = 28.dp
 private val SIDE_ROOM = 32.dp
 
-/** What a finger can grab around the handle in the fullscreen viewer. */
+/** What a finger can grab around the handle in the fullscreen viewer, and its strip's height. */
 private val HANDLE_TOUCH = 48.dp
 
 /**
@@ -196,92 +199,122 @@ internal fun compareWithFor(
 }
 
 /**
- * ⭐ [ComparePicture] for the fullscreen viewer (a tester, Saved #9529: the line was gone once the picture was tapped).
- * It fills its box, and [scale] / [offset] are the viewer's own zoom, so pinch, pan, double tap and the swipe to the
- * next picture stay [viewerZoom]'s. Only a finger that starts ON the handle moves the line.
+ * ⭐ The line of the fullscreen viewer's before and after: where it stands, shared by the picture that draws it
+ * ([CompareInViewer]) and the strip under the picture that moves it ([CompareStrip]). Null = at rest, nothing of the input.
  *
- * ⚠ The line lives on the SCREEN, not in the picture: zoomed in, the picture pans under it and the handle keeps its size
- * and stays in reach. At rest (null) it waits right of the picture, or at the box's edge once the picture fills it,
- * and nothing of the input shows.
+ * ⚠ It lives on the SCREEN, not in the picture: zoomed in, the picture pans under it and the handle stays in reach.
+ */
+@androidx.compose.runtime.Stable
+internal class CompareLine {
+    var x by mutableStateOf<Float?>(null)
+
+    /** The line over a picture drawn at [drawn] in a viewer [width] wide, or null while it is off the picture. */
+    fun over(drawn: Rect, width: Int): Float? =
+        x?.coerceAtLeast(leftOf(drawn))?.takeIf { it < rightOf(drawn, width) }
+}
+
+private fun leftOf(drawn: Rect) = drawn.left.coerceAtLeast(0f)
+private fun rightOf(drawn: Rect, width: Int) = drawn.right.coerceIn(leftOf(drawn), width.toFloat().coerceAtLeast(leftOf(drawn)))
+
+/** ⭐ Where a [w]x[h] picture is in the viewer: fitted between the bands as [viewerPicture] fits it, then zoomed. */
+internal fun viewerFrame(w: Int, h: Int, box: IntSize, side: Float, top: Float, bottom: Float, scale: Float, offset: Offset): Rect {
+    val roomW = (box.width - 2 * side).coerceAtLeast(0f)
+    val roomH = (box.height - top - bottom).coerceAtLeast(0f)
+    val k = minOf(roomW / w.coerceAtLeast(1), roomH / h.coerceAtLeast(1))
+    val size = Size(w * k, h * k) * scale
+    val centre = Offset(box.width / 2f, top + roomH / 2f) + offset
+    return Rect(Offset(centre.x - size.width / 2f, centre.y - size.height / 2f), size)
+}
+
+/**
+ * ⭐ [ComparePicture] for the fullscreen viewer (a tester, Saved #9529: the line was gone once the picture was tapped).
+ * It fills its box and draws at [drawn] ([viewerFrame]), clipped between the bands. ⚠ It takes no touch at all: the
+ * handle has a strip of its own under the picture ([CompareStrip]; the user, 2026-12-22: "hard to control when zoomed in"),
+ * so pinch, pan, double tap and the swipe to the next picture stay [viewerZoom]'s.
  */
 @Composable
 internal fun CompareInViewer(
     after: ImageBitmap,
     with: CompareWith,
+    line: CompareLine,
     contentDescription: String,
-    scale: Float,
-    offset: Offset,
+    drawn: Rect,
     top: Dp,
     bottom: Dp,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-    val roomPx = with(density) { SIDE_ROOM.toPx() }
-    val topPx = with(density) { top.toPx() }
-    val bottomPx = with(density) { bottom.toPx() }
-    val touchPx = with(density) { HANDLE_TOUCH.toPx() }
-    var box by remember { mutableStateOf(IntSize.Zero) }
-    var lineX by remember(after, with.before) { mutableStateOf<Float?>(null) }
-    // The picture at 1x, fitted between the bands with the handle's room on both sides, then as zoomed.
-    val fitted = fitBetween(after, box, roomPx, topPx, bottomPx)
-    val centre = Offset(box.width / 2f, topPx + (box.height - topPx - bottomPx) / 2f)
-    val drawn = Rect(
-        centre + (fitted.topLeft - centre) * scale + offset,
-        fitted.size * scale,
-    )
-    val left = drawn.left.coerceIn(0f, box.width.toFloat())
-    val right = drawn.right.coerceIn(left, box.width.toFloat())
-    val restX = (drawn.right + roomPx / 2f).coerceIn(left, (box.width - roomPx / 2f).coerceAtLeast(left))
-    val line = lineX?.coerceAtLeast(left)?.takeIf { it < minOf(restX, right) }
-    val x = line ?: restX
-    val shownBefore = if (line == null || drawn.width <= 0f) 0f else ((drawn.right - line) / drawn.width).coerceIn(0f, 1f)
-    // ⚠ The drag outlives a composition, so it reads the bounds as they are now.
-    val now = rememberUpdatedState(Triple(x, left, restX))
-    val visibleTop = drawn.top.coerceAtLeast(topPx)
-    val visibleBottom = drawn.bottom.coerceAtMost(box.height - bottomPx).coerceAtLeast(visibleTop)
-
-    Box(modifier.fillMaxSize().onSizeChanged { box = it }) {
-        Canvas(Modifier.fillMaxSize().semantics { this.contentDescription = contentDescription }) {
-            val at = IntOffset(drawn.left.roundToInt(), drawn.top.roundToInt())
-            val dst = IntSize(drawn.width.roundToInt(), drawn.height.roundToInt())
-            if (dst.width <= 0 || dst.height <= 0) return@Canvas
-            // ⚠ The zoom may not leak over the buttons and the seed, as in [viewerPicture].
-            clipRect(top = topPx, bottom = size.height - bottomPx) {
-                drawImage(after, dstOffset = at, dstSize = dst)
-                if (line != null) clipRect(left = line) { drawBefore(with.before, with.rect, at, dst) }
+    Canvas(modifier.fillMaxSize().semantics { this.contentDescription = contentDescription }) {
+        val at = IntOffset(drawn.left.roundToInt(), drawn.top.roundToInt())
+        val dst = IntSize(drawn.width.roundToInt(), drawn.height.roundToInt())
+        if (dst.width <= 0 || dst.height <= 0) return@Canvas
+        // ⚠ The zoom may not leak over the buttons, the strip and the seed, as in [viewerPicture].
+        clipRect(top = top.toPx(), bottom = size.height - bottom.toPx()) {
+            drawImage(after, dstOffset = at, dstSize = dst)
+            line.over(drawn, size.width.roundToInt())?.let { x ->
+                clipRect(left = x) { drawBefore(with.before, with.rect, at, dst) }
+                drawRect(Color.White, Offset(x - 1.dp.toPx(), drawn.top), Size(2.dp.toPx(), drawn.height))
             }
-            drawRect(Color.White, Offset(x - 1.dp.toPx(), visibleTop), Size(2.dp.toPx(), visibleBottom - visibleTop))
         }
-        if (box != IntSize.Zero) Box(
-            Modifier
-                .offset { IntOffset((x - touchPx / 2f).roundToInt(), ((visibleTop + visibleBottom - touchPx) / 2f).roundToInt()) }
-                .size(HANDLE_TOUCH)
-                // ⚠ At rest beside a wide picture it sits where Android's back swipe starts.
-                .systemGestureExclusion()
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        // ⚠ Consumed from the down on: the pager may not take the swipe, nor a tap here close the viewer.
-                        val down = awaitFirstDown()
-                        down.consume()
-                        var at = now.value.first
-                        horizontalDrag(down.id) { change ->
-                            at += change.positionChange().x
-                            change.consume()
-                            val (_, l, rest) = now.value
-                            lineX = at.coerceAtLeast(l).takeIf { it < rest }
-                        }
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) { CompareHandle(shownBefore, Modifier) }
     }
 }
 
-/** [picture] fitted into [box] between the bands, [side] kept free left and right. */
-private fun fitBetween(picture: ImageBitmap, box: IntSize, side: Float, top: Float, bottom: Float): Rect {
-    val w = (box.width - 2 * side).coerceAtLeast(0f)
-    val h = (box.height - top - bottom).coerceAtLeast(0f)
-    val k = minOf(w / picture.width.coerceAtLeast(1), h / picture.height.coerceAtLeast(1))
-    val size = Size(picture.width * k, picture.height * k)
-    return Rect(Offset((box.width - size.width) / 2f, top + (h - size.height) / 2f), size)
+/**
+ * ⭐ The strip in the bottom frame that moves the line: a track as wide as the picture on screen, and the handle under
+ * the line. A finger anywhere on it takes the line: from the handle it drags, elsewhere the line comes to the finger.
+ * ⚠ [viewerLeft]: the viewer's own left edge in the window; the strip may be inset from it (a side navigation bar).
+ */
+@Composable
+internal fun CompareStrip(line: CompareLine, drawn: Rect, viewer: IntSize, viewerLeft: () -> Float, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val handlePx = with(density) { HANDLE.toPx() }
+    val touchPx = with(density) { HANDLE_TOUCH.toPx() }
+    var inset by remember { mutableFloatStateOf(0f) }
+    var width by remember { mutableStateOf(0) }
+    val left = leftOf(drawn)
+    val right = rightOf(drawn, viewer.width)
+    val over = line.over(drawn, viewer.width)
+    val x = over ?: right
+    val shownBefore = if (over == null || drawn.width <= 0f) 0f else ((drawn.right - over) / drawn.width).coerceIn(0f, 1f)
+    // ⚠ The drag outlives a composition, so it reads the bounds as they are now.
+    val now = rememberUpdatedState(Triple(x, left, right))
+    // The handle whole on the screen, also where the line is at its edge.
+    fun shown(at: Float) = (at - inset).coerceIn(handlePx / 2f, (width - handlePx / 2f).coerceAtLeast(handlePx / 2f))
+    val track = Color.White.copy(alpha = 0.35f)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(HANDLE_TOUCH)
+            .onGloballyPositioned { inset = it.positionInWindow().x - viewerLeft(); width = it.size.width }
+            // ⚠ At rest beside a wide picture the handle sits where Android's back swipe starts.
+            .systemGestureExclusion()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    fun move(to: Float) {
+                        val (_, l, r) = now.value
+                        line.x = to.coerceAtLeast(l).takeIf { it < r }
+                    }
+                    var at = now.value.first
+                    if (kotlin.math.abs(down.position.x - shown(at)) > touchPx / 2f) {
+                        at = down.position.x + inset
+                        move(at)
+                    }
+                    horizontalDrag(down.id) { change ->
+                        at += change.positionChange().x
+                        change.consume()
+                        move(at)
+                    }
+                }
+            },
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val y = size.height / 2f
+            drawLine(track, Offset(shown(left), y), Offset(shown(right), y), 2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+        }
+        CompareHandle(
+            shownBefore,
+            Modifier.align(Alignment.CenterStart).offset { IntOffset((shown(x) - handlePx / 2f).roundToInt(), 0) },
+        )
+    }
 }

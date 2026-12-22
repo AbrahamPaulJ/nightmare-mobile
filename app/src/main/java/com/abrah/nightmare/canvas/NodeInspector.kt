@@ -768,6 +768,14 @@ fun NodeInspector(
                 state.referencePorts(nodeId, types).mapNotNull { port ->
                     node.inputs[port]?.let { src -> ReferenceSlot(port, src.node, state.pictureInto(nodeId, types, port)?.let(imageFor)) }
                 },
+            characterSlots = com.abrah.nightmare.SnapRef.PORTS.mapNotNull { port ->
+                node.inputs[port]?.let { src ->
+                    ReferenceSlot(
+                        port, src.node, state.pictureInto(nodeId, types, port)?.let(imageFor),
+                        pickable = state.workflow.graph.byId[src.node]?.type == "core.image",
+                    )
+                }
+            }.takeIf { it.size == com.abrah.nightmare.SnapRef.PORTS.size },
             referenceRoomless = if (!nodeShowsReferences(node, types)) null else {
                 val ctx = LocalContext.current
                 remember(nodeId, node.params["width"], node.params["height"], node.inputs.size) {
@@ -1137,6 +1145,8 @@ internal fun NodeInspectorBody(
     onResetDefaults: ((String) -> Unit)? = null,
     /** ⭐ A DiT edit's References row ([ReferencesRow]); null where the node has none. */
     references: List<ReferenceSlot>? = null,
+    /** ⭐ Anima's two characters, once both are wired ([characterTiles]); null with one. */
+    characterSlots: List<ReferenceSlot>? = null,
     referenceRoomless: String? = null,
     onAddReference: ((String) -> Unit)? = null,
     onRemoveReference: ((String) -> Unit)? = null,
@@ -1753,8 +1763,8 @@ internal fun NodeInspectorBody(
         // and `PadRule.NEVER`. Fitting a reference to the canvas is exactly
         // what FLUX.2's reference-token scheme exists to avoid
         // (`docs/MODELS.md` §9).
-        val refPanel: @Composable () -> Unit = refPanel@{
-            val src = refSource ?: return@refPanel
+        val refPanelOf: @Composable (ImageBitmap?, String) -> Unit = refPanel@{ source, port ->
+            val src = source ?: return@refPanel
             val snapRefNode = (type as? com.abrah.nightmare.SdSampler)?.let { com.abrah.nightmare.SnapRef.takes(it.family, it.inpaint) } == true
             // ⭐⭐⭐ **The reference's OWN size, first** — the slot the Crop tab
             // uses for Shape + Resolution, filled by a control of this picture's
@@ -1825,11 +1835,11 @@ internal fun NodeInspectorBody(
             }
             CropEditor(
                 source = src,
-                rect = refCropRectOf(node),
+                rect = portCropRectOf(node, port),
                 // ⚠ ONE write per gesture, for the reason the crop above says:
                 // four separate writes per pointer event is what crashed the
                 // app mid-drag.
-                onChange = { r -> onSetParams(nodeId, r.asRefParams().toMap()) },
+                onChange = { r -> onSetParams(nodeId, r.asPortParams(port)) },
                 interactive = true,
                 outW = src.width,
                 // ⚠⚠ The REFERENCE's OWN aspect, so the region is a zoom into
@@ -1856,7 +1866,8 @@ internal fun NodeInspectorBody(
             // person choosing the resolution two lines above is the only one who
             // can avoid it, so the warning belongs here and not in a crash report.
             val refCost = framingOutSize(node, type)
-            if (refCost.first.toLong() * refCost.second > 512L * 512L && !isH3ImageNode(node)) {
+            // ⚠ Not on Anima: SnapRef reads every reference at one size of its own, whatever the canvas.
+            if (refCost.first.toLong() * refCost.second > 512L * 512L && !isH3ImageNode(node) && !snapRefNode) {
                 Text(
                     stringResource(
                         R.string.inspector_reference_cost_warning,
@@ -2172,7 +2183,9 @@ internal fun NodeInspectorBody(
                 onRemove = onRemoveReference,
             )
         }
-        if (popup && (cropSource != null || refSource != null || controlTile != null || videoTile != null)) {
+        val pair = characterSlots?.takeIf { popup }?.let { characterTiles(node, it, onPicked = { src, uri -> onSetParam(src, "uri", uri) }) { s -> refPanelOf(s.picture, s.port) } }
+        val refPanel: @Composable () -> Unit = { refPanelOf(refSource, "reference") }
+        if (popup && (cropSource != null || refSource != null || pair != null || controlTile != null || videoTile != null)) {
             InpaintEditors(
                 node = node,
                 type = type,
@@ -2188,6 +2201,7 @@ internal fun NodeInspectorBody(
                 control = controlTile ?: videoTile,
                 ip = ipTile,
                 draw = drawSource?.let { d -> drawTile(d, onSaveDrawingOn) },
+                pair = pair,
             )
         } else {
             cropPanel()

@@ -385,6 +385,26 @@ open class CanvasScreenshotTest {
         }
     }
 
+    /** ⭐ Both characters' pictures, side by side on the node and as two tiles in the Default view (the user, 2026-12-22). */
+    private fun twoPictures(): Pair<CanvasState, (String) -> androidx.compose.ui.graphics.ImageBitmap?> {
+        val st = opened(snapRefWorkflow()).addReference("character", "", NODE_TYPES)
+        val second = st.workflow.graph.byId.getValue("character").inputs.getValue("reference_2").node
+        val pics = mapOf("a" to stripeSource(200, 320), "b" to stripeSource(320, 240))
+        return st.setParam("image", "uri", "/a.png").setParam(second, "uri", "/b.png")
+            .copy(previews = mapOf("image" to ("a" to 200f / 320f), second to ("b" to 320f / 240f))) to { id -> pics[id] }
+    }
+
+    @Test
+    fun bothCharactersOnTheCanvas() = shoot("screen-snapref-two-pictures") {
+        val (st, images) = twoPictures()
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+            CanvasScreen(
+                version = GOLDEN_VERSION, state = st, types = NODE_TYPES, status = emptyMap(),
+                busy = false, image = null, imageFor = images, onGesture = {}, onRun = {}, onBack = {},
+            )
+        }
+    }
+
     @Test
     fun theNodesViewTopToBottom() = shoot("screen-nodes-vertical") {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
@@ -1516,8 +1536,13 @@ open class ReferenceInspectorScreenshotTest {
     /** ⭐ One character or two on the node itself ([com.abrah.nightmare.SnapRef.characters]): the choice and what Two asks of the prompt. */
     @Test fun animaOneCharacter() = characters("anima-characters-one", "reference" to "image")
     @Test fun animaTwoCharacters() = characters("anima-characters-two", "reference" to "image", "reference_2" to "image_2")
+    /** ⚠ …and the second not chosen yet: a + in its place. */
+    @Test fun animaSecondNotChosen() = characters("anima-characters-two-empty", "reference" to "image", "reference_2" to "image_2", second = false)
 
-    private fun characters(name: String, vararg pictures: Pair<String, String>) =
+    /** ⭐ Each has the editor the one reference has, on a tab of its own; the second shows its own crop. */
+    @Test @Config(qualifiers = "w411dp-h1750dp-xhdpi") fun animaSecondReferenceTab() = characters("anima-popup-reference-two", "reference" to "image", "reference_2" to "image_2", tab = 1)
+
+    private fun characters(name: String, vararg pictures: Pair<String, String>, second: Boolean = true, tab: Int? = null) =
         captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 Surface(Modifier.fillMaxSize()) {
@@ -1525,7 +1550,10 @@ open class ReferenceInspectorScreenshotTest {
                         nodeId = "character",
                         node = Node(
                             "character", "animadit.sample",
-                            params = mapOf("model" to "anima_turbo_1_1", "width" to "832", "height" to "1216"),
+                            params = mapOf(
+                                "model" to "anima_turbo_1_1", "width" to "832", "height" to "1216",
+                                "ref2_x" to "0.25", "ref2_y" to "0.25", "ref2_w" to "0.5", "ref2_h" to "0.5",
+                            ),
                             inputs = sources("prompt" to "prompt", *pictures),
                         ),
                         type = NODE_TYPES["animadit.sample"],
@@ -1533,6 +1561,11 @@ open class ReferenceInspectorScreenshotTest {
                         onDelete = {},
                         onReset = {},
                         refSource = stripeSource(200, 320),
+                        characterSlots = listOf(
+                            ReferenceSlot("reference", "image", stripeSource(200, 320)),
+                            ReferenceSlot("reference_2", "image_2", if (second) stripeSource(320, 240) else null),
+                        ).takeIf { pictures.size == 2 },
+                        inlinePopupTab = tab,
                         onAddReference = {},
                         onRemoveReference = {},
                     )

@@ -650,6 +650,14 @@ fun CropRect.asParams(): List<Pair<String, String>> = listOf(
  * the clamping would stop agreeing. `CLAUDE.md`: two surfaces that must agree
  * call the same function.
  */
+fun portCropRectOf(node: com.abrah.nightmare.Node, port: String): CropRect =
+    com.abrah.nightmare.SnapRef.cropParams(port).map { node.params[it]?.toFloatOrNull() }
+        .let { (x, y, w, h) -> CropRect(x ?: 0f, y ?: 0f, w ?: 1f, h ?: 1f).clamped() }
+
+/** [refCropRectOf]'s other half, for the picture on [port]: Anima's second character has four of its own. */
+fun CropRect.asPortParams(port: String): Map<String, String> =
+    com.abrah.nightmare.SnapRef.cropParams(port).zip(listOf(x, y, w, h).map(::round3)).toMap()
+
 fun refCropRectOf(node: com.abrah.nightmare.Node): CropRect = CropRect(
     node.params[com.abrah.nightmare.SdSampler.REF_X]?.toFloatOrNull() ?: 0f,
     node.params[com.abrah.nightmare.SdSampler.REF_Y]?.toFloatOrNull() ?: 0f,

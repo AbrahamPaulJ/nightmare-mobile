@@ -314,11 +314,21 @@ data class NodeBox(
      * already knows. A second state map would be a second thing to clear.
      */
     val refPreview: Preview? = null,
+    /** ⭐ Anima's second character ([com.abrah.nightmare.SnapRef.SECOND]), right of [refPreview] in the same band. */
+    val refSecond: Preview? = null,
     /** ⭐ Text drawn in the body — a prompt node's prompts. Null for every other node. */
     val prose: Prose? = null,
 ) {
     /** The area a preview occupies, and the drag target that resizes it. */
-    data class Preview(val imageId: String, val height: Float)
+    data class Preview(
+        val imageId: String,
+        val height: Float,
+        /** ⭐ Its x inside the body and its width, world units, where it shares its band. Null: the whole width. */
+        val left: Float = 0f,
+        val width: Float? = null,
+        /** ⭐ Nothing chosen yet: the image node a tap picks a picture for. Null: a tap opens the picture full screen. */
+        val pickFor: String? = null,
+    )
 
     /**
      * The text a node shows in its body, as (field name, value) pairs.
@@ -368,8 +378,11 @@ data class NodeBox(
     val beforePreviewTop get() = previewTop - (beforePreview?.height ?: 0f) -
         (if (beforePreview != null) Sizes.BODY_PADDING else 0f)
 
+    /** The references' band: the taller of the two pictures where there are two. */
+    private val refHeight get() = maxOf(refPreview?.height ?: 0f, refSecond?.height ?: 0f)
+
     /** ⭐ [refPreview] sits above both, same padding rule again. */
-    val refPreviewTop get() = beforePreviewTop - (refPreview?.height ?: 0f) -
+    val refPreviewTop get() = beforePreviewTop - refHeight -
         (if (refPreview != null) Sizes.BODY_PADDING else 0f)
 
     /**
@@ -387,8 +400,11 @@ data class NodeBox(
      * [preview] runs to the node's bottom padding, which is what a tap below the
      * picture has always done.
      */
-    fun previewAt(y: Float): Preview? {
-        refPreview?.let { if (y >= refPreviewTop && y < refPreviewTop + it.height) return it }
+    fun previewAt(x: Float, y: Float): Preview? {
+        if (refPreview != null && y >= refPreviewTop && y < refPreviewTop + refHeight) {
+            // ⚠ The gap between two goes to the left one: no tap in the band falls through to the inspector.
+            return refSecond?.takeIf { x >= topLeft.x + Sizes.BODY_PADDING + it.left } ?: refPreview
+        }
         beforePreview?.let {
             if (y >= beforePreviewTop && y < beforePreviewTop + it.height) return it
         }
@@ -696,7 +712,21 @@ fun layout(
         // ⭐ Motion transfer too: its hint is the driving window ([DrivingLoops]), the user's call 2026-10-17.
         val hinted = com.abrah.nightmare.SdSampler.isSwapType(n.type) || n.type == com.abrah.nightmare.npu.WanFunNode.name ||
             n.type == com.abrah.nightmare.portrait.AnimatePortraitNode.name
-        val refPreview = (if (hinted) controlHints[n.id] else n.inputs["reference"]?.node?.let { previews[it] })
+        // ⭐ Two characters: both pictures in one band, each fitted in its half ([NodeBox.refSecond]).
+        val pair = n.inputs["reference"]?.node?.let { a -> n.inputs[com.abrah.nightmare.SnapRef.SECOND]?.node?.let { b -> listOf(a, b) } }
+            ?.takeIf { p -> p.any { previews[it] != null } }
+            ?.let { ids ->
+                val half = (previewWidth - Sizes.BODY_PADDING) / 2f
+                ids.mapIndexed { i, src ->
+                    val shown = previews[src]
+                    NodeBox.Preview(
+                        shown?.first.orEmpty(), half / (shown?.second ?: 1f).coerceAtLeast(0.05f),
+                        left = i * (half + Sizes.BODY_PADDING), width = half,
+                        pickFor = src.takeIf { shown == null && workflow.graph.byId[it]?.type == "core.image" },
+                    )
+                }
+            }
+        val refPreview = pair?.first() ?: (if (hinted) controlHints[n.id] else n.inputs["reference"]?.node?.let { previews[it] })
             ?.let { (id, aspect) ->
                 NodeBox.Preview(id, (previewWidth / aspect.coerceAtLeast(0.05f)))
             }
@@ -778,11 +808,12 @@ fun layout(
                 else Sizes.nodeHeight(nIn, nOut)) +
                 (preview?.let { it.height + Sizes.BODY_PADDING } ?: 0f) +
                 (beforePreview?.let { it.height + Sizes.BODY_PADDING } ?: 0f) +
-                (refPreview?.let { it.height + Sizes.BODY_PADDING } ?: 0f) +
+                (refPreview?.let { maxOf(it.height, pair?.last()?.height ?: 0f) + Sizes.BODY_PADDING } ?: 0f) +
                 (prose?.let { it.height + Sizes.BODY_PADDING } ?: 0f),
             preview = preview,
             beforePreview = beforePreview,
             refPreview = refPreview,
+            refSecond = pair?.last(),
             prose = prose,
         )
     }

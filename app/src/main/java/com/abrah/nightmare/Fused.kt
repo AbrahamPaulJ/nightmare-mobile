@@ -591,6 +591,15 @@ class SdSampler(
             if (inpaint || family.edit) listOf(CropNode.PAD_BLACK, CropNode.PAD_BLUR, CropNode.PAD_GREEN)
             else listOf(CropNode.PAD_BLACK, CropNode.PAD_BLUR)
 
+        /**
+         * The part of a reference its editor chose. ⚠⚠ Target size **0, 0**: the region at its OWN pixels, as an inpaint keeps
+         * the photo's own resolution. A size here would fit the reference to the output canvas, which it must not be.
+         */
+        internal fun referenceRegion(bmp: android.graphics.Bitmap, p: Map<String, String>, port: String): android.graphics.Bitmap {
+            val (x, y, w, h) = SnapRef.cropParams(port).map { p[it]?.toFloatOrNull() }
+            return CropNode.render(bmp, x ?: 0f, y ?: 0f, w ?: 1f, h ?: 1f, 0, 0, CropNode.PAD_BLACK).first
+        }
+
         const val REF_X = "ref_x"
         const val REF_Y = "ref_y"
         const val REF_W = "ref_w"
@@ -2606,16 +2615,7 @@ class SdSampler(
                 ?: throw IllegalStateException(
                     "node \"${node.id}\": reference image ${it.id} is no longer in the store"
                 )
-            // ⚠⚠ Target size **0, 0** — the region at its OWN pixels, the same
-            // way an inpaint keeps the photo's own resolution. Passing `w, h`
-            // here would fit the reference to the output canvas, which is
-            // exactly what a reference must not be.
-            val (region, _) = CropNode.render(
-                bmp,
-                p[REF_X]?.toFloatOrNull() ?: 0f, p[REF_Y]?.toFloatOrNull() ?: 0f,
-                p[REF_W]?.toFloatOrNull() ?: 1f, p[REF_H]?.toFloatOrNull() ?: 1f,
-                0, 0, CropNode.PAD_BLACK,
-            )
+            val region = referenceRegion(bmp, p, "reference")
             // ⭐ …then bounded, if the node asks for it. Default [REF_ORIGINAL]
             // sends the region exactly as it is.
             ImageStore.encodePng(boundReference(region, p[REF_MAX]))
@@ -2656,11 +2656,15 @@ class SdSampler(
                     else "(a reference is encoded at the CANVAS, not at its own size)"
             )
         }
-        val extraPngs = extraRefs.map { r ->
+        val inputs2 = SnapRef.takes(family, inpaint)
+        val extraPngs = extraRefs.mapIndexed { i, r ->
             val bmp = ctx.images.get(r.id)
                 ?: throw IllegalStateException("node \"${node.id}\": reference image ${r.id} is no longer in the store")
-            ImageStore.encodePng(boundReference(bmp, p[REF_MAX]))
+            // ⭐ Anima's second character has a crop of its own ([SnapRef.CROP2]); images 3 and 4 of an edit have none.
+            val part = if (inputs2 && i == 0 && SnapRef.CROP2.any { it in p }) referenceRegion(bmp, p, SnapRef.SECOND) else bmp
+            ImageStore.encodePng(boundReference(part, p[REF_MAX]))
         }
+        if (inputs2) extraPngs.firstOrNull()?.let { RunFacts.engineLine("[ref] second character ${dims(it)}") }
         val references = listOfNotNull(png.takeIf { photoAsRef }, referencePng) + extraPngs
         // ⭐ H3 Image holds the canvas and every picture it reads in one DiT block, so they share the phone's area.
         if (h3Edit) {

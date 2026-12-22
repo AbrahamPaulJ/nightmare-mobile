@@ -95,6 +95,9 @@ import com.abrah.nightmare.canvas.rememberViewerBands
 import com.abrah.nightmare.canvas.ViewerChromeToggle
 import com.abrah.nightmare.canvas.room
 import com.abrah.nightmare.canvas.viewerBand
+import com.abrah.nightmare.canvas.viewerBackdrop
+import com.abrah.nightmare.canvas.viewerSwipeDown
+import com.abrah.nightmare.canvas.viewerSwiped
 import com.abrah.nightmare.canvas.viewerPicture
 import com.abrah.nightmare.canvas.viewerZoom
 import androidx.compose.ui.unit.IntSize
@@ -926,6 +929,21 @@ fun ResultViewer(
         offset = androidx.compose.ui.geometry.Offset.Zero
     }
     val current = items.getOrNull(pager.currentPage) ?: items.first()
+    // ⭐ Swipe down closes, from above the picture ([com.abrah.nightmare.canvas.viewerSwipeDown]), as on the canvas.
+    val swipe = com.abrah.nightmare.canvas.rememberViewerSwipe()
+    val viewerDensity = androidx.compose.ui.platform.LocalDensity.current
+    val roomTopPx = with(viewerDensity) { roomTop.toPx() }
+    val roomBottomPx = with(viewerDensity) { roomBottom.toPx() }
+    val swipeZone = com.abrah.nightmare.canvas.viewerSwipeZone(
+        bands,
+        if (current.width <= 0 || current.height <= 0) 0f else com.abrah.nightmare.canvas.viewerFrame(
+            current.width, current.height, box, with(viewerDensity) { com.abrah.nightmare.canvas.VIEWER_SIDE.toPx() },
+            roomTopPx, roomBottomPx, 1f, androidx.compose.ui.geometry.Offset.Zero,
+        ).top,
+    )
+    val pictureCentre = androidx.compose.runtime.rememberUpdatedState(
+        androidx.compose.ui.geometry.Offset(box.width / 2f, roomTopPx + (box.height - roomTopPx - roomBottomPx) / 2f),
+    )
     // ⭐ A JUMP, not `animateScrollToPage`: the tester asked for no animation (Saved #7314), and a jump cannot be
     // cancelled half way by the next quick tap (the Results grid's lesson, 2026-10-10).
     val edgeTap: (Int) -> Unit = { side ->
@@ -936,7 +954,8 @@ fun ResultViewer(
     Box(
         Modifier
             .fillMaxSize()
-            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.96f))
+            .viewerBackdrop(swipe, 0.96f)
+            .viewerSwipeDown(swipe, { scaleState.value <= 1.01f }, { swipeZone.value }, onDismiss)
             // ⚠⚠ The tap-to-close lives on the PICTURE now, not on this Box:
             // a `clickable` here would swallow the pinch before it reached the
             // image. Tapping the letterboxed margin still closes, because the
@@ -956,7 +975,7 @@ fun ResultViewer(
         // (`CanvasScreen.FullscreenImage`).
         androidx.compose.foundation.pager.HorizontalPager(
             state = pager,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().viewerSwiped(swipe),
             userScrollEnabled = scale <= 1.01f,
         ) { page ->
             val item = viewerItems.getOrNull(page) ?: return@HorizontalPager
@@ -983,7 +1002,7 @@ fun ResultViewer(
                             offset = offsetState,
                             bounds = { box },
                             onDismiss = onDismiss,
-                            onEdgeTap = edgeTap,
+                            onEdgeTap = edgeTap, centre = { pictureCentre.value },
                         ),
                 ) {
                     com.abrah.nightmare.ui.ClipPlayer(
@@ -1022,7 +1041,7 @@ fun ResultViewer(
                             offset = offsetState,
                             bounds = { box },
                             onDismiss = onDismiss,
-                            onEdgeTap = edgeTap,
+                            onEdgeTap = edgeTap, centre = { pictureCentre.value },
                         )
                         // ⚠⚠ Clear of the actions above and the seed below,
                         // and CLIPPED to that band so a zoom cannot draw over

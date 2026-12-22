@@ -328,8 +328,9 @@ private fun DrawScope.drawPreviewImage(
     val bmp = clipFrameFor(box.id) ?: imageFor(p.imageId)
     val pad = Sizes.BODY_PADDING * viewport.scale
     val screenTop = viewport.toScreen(Pt(box.topLeft.x, top))
-    val pw = w - 2 * pad
+    val pw = p.width?.let { it * viewport.scale } ?: (w - 2 * pad)
     val ph = p.height * viewport.scale
+    val left = tl.x + pad + p.left * viewport.scale
     val r = androidx.compose.ui.geometry.CornerRadius(6f * viewport.scale, 6f * viewport.scale)
     if (bmp == null) {
         // ⚠ A placeholder rather than nothing: a node laid out with room for
@@ -337,15 +338,23 @@ private fun DrawScope.drawPreviewImage(
         // fact the graph has simply not been run yet.
         drawRoundRect(
             color = CanvasColors.nodeStroke,
-            topLeft = Offset(tl.x + pad, screenTop.y),
+            topLeft = Offset(left, screenTop.y),
             size = Size(pw, ph),
             cornerRadius = r,
         )
+        // ⭐ The empty half of two characters: a +, as its tile has in the Default view.
+        if (p.pickFor != null) {
+            val c = Offset(left + pw / 2f, screenTop.y + ph / 2f)
+            val k = minOf(pw, ph) * 0.12f
+            val stroke = 2f * viewport.scale
+            drawLine(CanvasColors.label, Offset(c.x - k, c.y), Offset(c.x + k, c.y), stroke)
+            drawLine(CanvasColors.label, Offset(c.x, c.y - k), Offset(c.x, c.y + k), stroke)
+        }
     } else {
         clipPath(androidx.compose.ui.graphics.Path().apply {
             addRoundRect(
                 androidx.compose.ui.geometry.RoundRect(
-                    Rect(tl.x + pad, screenTop.y, tl.x + pad + pw, screenTop.y + ph), r,
+                    Rect(left, screenTop.y, left + pw, screenTop.y + ph), r,
                 )
             )
         }) {
@@ -354,7 +363,7 @@ private fun DrawScope.drawPreviewImage(
                 srcOffset = androidx.compose.ui.unit.IntOffset.Zero,
                 srcSize = androidx.compose.ui.unit.IntSize(bmp.width, bmp.height),
                 dstOffset = androidx.compose.ui.unit.IntOffset(
-                    (tl.x + pad).toInt(), screenTop.y.toInt(),
+                    left.toInt(), screenTop.y.toInt(),
                 ),
                 dstSize = androidx.compose.ui.unit.IntSize(pw.toInt(), ph.toInt()),
             )
@@ -450,6 +459,9 @@ private fun DrawScope.drawNode(
     // and what it made. Same function as the other two, so the three cannot
     // drift apart in how they clip or scale.
     box.refPreview?.let { p ->
+        drawPreviewImage(box, p, box.refPreviewTop, tl, w, viewport, imageFor, controlClipFor)
+    }
+    box.refSecond?.let { p ->
         drawPreviewImage(box, p, box.refPreviewTop, tl, w, viewport, imageFor, controlClipFor)
     }
     box.beforePreview?.let { p ->

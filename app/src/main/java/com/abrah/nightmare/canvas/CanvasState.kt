@@ -158,6 +158,11 @@ data class CanvasState(
      */
     val beforeHidden: Map<String, String> = emptyMap(),
     /**
+     * ⭐ Sampler id -> the second character's picture, put aside by One ([removeReference]) and given back by Two
+     * ([addReference]). ⚠ Without it a look at One and back emptied `image_2`, whose picture had just been rendered.
+     */
+    val setAside: Map<String, String> = emptyMap(),
+    /**
      * ⭐⭐ Node id -> the image id it RENDERED on the last Run — including the
      * nodes that do not SHOW their result ([com.abrah.nightmare.NodeType.showsResult]).
      *
@@ -573,7 +578,7 @@ data class CanvasState(
             // made — so the fullscreen viewer opens the one under the finger.
             // Asked for 2026-09-22, when an auto-upscaling output drew two and
             // answered only to the lower one.
-            val hitPreview = box?.previewAt(world.y)
+            val hitPreview = box?.previewAt(world.x, world.y)
             // ⚠⚠ …UNLESS the node is interactive, and the cropper is why. Its
             // picture is not something to look at, it is the control you frame
             // with -- so a tap on it must open the framing view. Opening a
@@ -581,7 +586,10 @@ data class CanvasState(
             // gesture landing on the wrong surface, and it was reported as
             // exactly that from the phone.
             val tapped = workflow.graph.byId[g.id]
-            return if (hitPreview != null && box!!.type?.interactive != true) {
+            return if (hitPreview?.pickFor != null) {
+                // ⭐ The empty half of two characters asks for its picture, as an empty image node does.
+                copy(gesture = Gesture.Idle, pickImageFor = hitPreview.pickFor)
+            } else if (hitPreview != null && hitPreview.imageId.isNotEmpty() && box!!.type?.interactive != true) {
                 copy(gesture = Gesture.Idle, viewing = hitPreview.imageId, viewingNode = box.id)
             } else if (tapped?.type == "core.image" && tapped.params["uri"].isNullOrBlank()) {
                 copy(gesture = Gesture.Idle, pickImageFor = g.id)
@@ -848,7 +856,9 @@ data class CanvasState(
                         // is a knob setting, and Reset is "put the knobs back".
                         if (it.id == nodeId) it.copy(
                             params = (it.params + defaults - com.abrah.nightmare.AddObjects.PARAM - com.abrah.nightmare.AddObjects.ORIGINAL)
-                                .filterKeys { k -> !k.startsWith(com.abrah.nightmare.BatchParams.PREFIX) },
+                                .filterKeys { k -> !k.startsWith(com.abrah.nightmare.BatchParams.PREFIX) }
+                                // ⭐ The second picture's crop goes when the first's does; no widget declares it.
+                                .filterKeys { k -> k !in com.abrah.nightmare.SnapRef.CROP2 || com.abrah.nightmare.SdSampler.REF_X in keep },
                         ) else it
                     },
                 ),
@@ -1062,15 +1072,20 @@ data class CanvasState(
         val sampler = workflow.graph.byId[samplerId] ?: return this
         val port = referencePorts(samplerId, types).firstOrNull { sampler.inputs[it] == null } ?: return this
         val id = workflow.graph.freeId(if (port == com.abrah.nightmare.SnapRef.SECOND) "image" else "reference")
-        val node = com.abrah.nightmare.Node(id, "core.image", params = mapOf("uri" to uri))
+        val second = port == com.abrah.nightmare.SnapRef.SECOND
+        val picture = uri.ifBlank { setAside[samplerId].takeIf { second }.orEmpty() }
+        val node = com.abrah.nightmare.Node(id, "core.image", params = mapOf("uri" to picture))
         val at = workflow.positions[samplerId]?.let { Pt(it.x - 320f, it.y + 260f + 120f * referencePorts(samplerId, types).indexOf(port)) }
             ?: Pt(0f, 0f)
-        val wired = sampler.copy(inputs = sampler.inputs + (port to com.abrah.nightmare.Source(id)))
+        // ⚠ A picture of its own comes without the crop made on the one before it.
+        val params = if (second && uri.isNotBlank()) sampler.params - com.abrah.nightmare.SnapRef.CROP2.toSet() else sampler.params
+        val wired = sampler.copy(inputs = sampler.inputs + (port to com.abrah.nightmare.Source(id)), params = params)
         return copy(
             workflow = workflow.copy(
                 graph = workflow.graph.copy(nodes = workflow.graph.nodes.map { if (it.id == samplerId) wired else it } + node),
                 positions = workflow.positions + (id to at),
             ),
+            setAside = if (second) setAside - samplerId else setAside,
             message = null,
         )
     }
@@ -1117,7 +1132,10 @@ data class CanvasState(
         val graph = workflow.graph.copy(nodes = workflow.graph.nodes.map { if (it.id == samplerId) sampler.copy(inputs = restacked) else it })
         val orphan = graph.nodes.none { n -> n.inputs.values.any { it.node == src } } && graph.byId[src]?.type == "core.image"
         val next = copy(workflow = workflow.copy(graph = graph), message = null)
-        return if (orphan) next.removeNode(src) else next
+        if (!orphan) return next
+        val picture = graph.byId[src]?.params?.get("uri").orEmpty()
+        val aside = if (port == com.abrah.nightmare.SnapRef.SECOND && picture.isNotBlank()) setAside + (samplerId to picture) else setAside
+        return next.removeNode(src).copy(setAside = aside)
     }
 
     /**
