@@ -21,8 +21,17 @@ object RunResume {
     /** ⚠ A day: a record older than that is from a run nobody is coming back to, and must not word a later crash. */
     private const val KEEP_MS = 24 * 60 * 60 * 1000L
 
-    /** ⭐ Only Motion transfer resumes across a kill today ([WanFunNode]'s parts). */
-    fun resumable(nodes: List<Node>): Boolean = nodes.any { it.type == WanFunNode.name }
+    /**
+     * ⭐ Motion transfer resumes across a kill ([WanFunNode]'s parts), and so does any Wan clip made in parts.
+     * ⚠ Audit A12-4: a clip in parts keeps its finished parts under a key that holds the seed, as Motion transfer
+     * does, but its rolled seed was not kept: after a kill in part 3 the next Run rolled again and part 1 started over.
+     * Only the kill: a Cancel or a failure still clears the seeds, as the rule above says.
+     */
+    fun resumable(nodes: List<Node>): Boolean = nodes.any {
+        it.type == WanFunNode.name || (it.type in WAN_CLIPS && WanParts.countOf(it.params) > 1)
+    }
+
+    private val WAN_CLIPS = setOf(WanVideoNode.name, WanA14Node.name, WanNsfw13Node.name, H3Node.name)
 
     /** ⚠ What the flow IS, unrolled: ids, types, knobs and wires. A changed knob is a different run. */
     fun keyOf(nodes: List<Node>): String =
