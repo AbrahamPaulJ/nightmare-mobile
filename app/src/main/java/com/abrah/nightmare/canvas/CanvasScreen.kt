@@ -986,7 +986,9 @@ fun CanvasScreen(
                         when {
                             isReceived -> onDropReceived?.invoke(viewedNode)
                             hasPair -> onDropEnlargement?.invoke(viewedNode)
-                            else -> onClearImage(viewedNode)
+                            // ⭐ Audit A08-7: the page's own bin. [onClearImage] is an image node's: it wrote a `uri`
+                            // onto the Output and left the autosaved copy in Results.
+                            else -> onClearOutput(viewedNode)
                         }
                         onEdit { s -> s.copy(viewing = null, viewingNode = null) }
                     }
