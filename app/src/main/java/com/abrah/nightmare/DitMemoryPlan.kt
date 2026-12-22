@@ -420,7 +420,8 @@ object DitMemoryPlan {
      * 2026-12-20, engine `snapref190`, two runs each from a stopped backend): 3.93 and 4.34 GB at 512x768, 4.39 and 3.78 at 1024x1024, against
      * 2.6 to 3.8 for plain Anima. A run that started lower went under 2 GB free, so below the cost plus [FLOOR] it streams at [SNAPREF_BUDGET].
      * Streamed, the same pictures byte for byte: 21.5 s against 18.8 and 47 against 44, at most 2.6 GB taken, 2.6 GB free at the lowest from 5.2.
-     * ⚠ Two characters: one more picture's K and V (352 MB) and the two branches (220 MB) on top, [SNAPREF_SECOND].
+     * ⚠ Two characters: one more picture's K and V (352 MB) and the two branches (220 MB) on top, [SNAPREF_SECOND]. In the app on the S25 (2026-12-22, engine `duo192`): 4.72 GB
+     * whole at 512x768 against 4.30 for one that day, 2.7 streamed, one picture byte for byte. ⚠ 1024x1024 with two was stopped by heat, not measured.
      */
     private fun snapRefFootprint(req: Request): Footprint {
         val mp = req.width.toLong() * req.height / 1_000_000.0
