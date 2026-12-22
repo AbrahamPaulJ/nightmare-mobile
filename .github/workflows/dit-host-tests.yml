@@ -55,7 +55,7 @@ jobs:
           both "217 decode check" "$T/217-decode-check/run.sh" ""
           if [ "$LIST" = series ]; then
             for n in 213 214 215; do both "$n dma queue" "$T/213-dma-push/run.sh" /ggml $n; done
-            "$T/201-wide-prefetch/run.sh" /tmp/new/ggml/src/ggml-hexagon/htp/dma-queue.c || { echo "::error::201 fails"; BAD=1; }
+            bash "$T/201-wide-prefetch/run.sh" /tmp/new/ggml/src/ggml-hexagon/htp/dma-queue.c || { echo "::error::201 fails"; BAD=1; }
             "$T/218-npu-dead/run.sh" /tmp/new/ggml || { echo "::error::105's host half fails"; BAD=1; }
           else
             both "218 a dead NPU process" "$T/218-npu-dead/run.sh" /ggml
