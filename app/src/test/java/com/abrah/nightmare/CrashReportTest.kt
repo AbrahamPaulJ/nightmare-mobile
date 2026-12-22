@@ -62,6 +62,7 @@ class CrashReportTest {
         CrashReport.mark(ctx, "rendering")
         CrashReport.backendEvent(ctx, "  6306.4ms [  INFO ] [lowram] SDXL UNET loaded")
         CrashReport.backendEvent(ctx, "  6400.0ms [  INFO ] [dit] flux executing segment 3/34")
+        CrashReport.onWriter().get()
         val deadline = System.currentTimeMillis() + 3_000
         while (lines().none { it.startsWith("lowest ") } && System.currentTimeMillis() < deadline) Thread.sleep(20)
         val lines = crumb.readLines()
@@ -100,6 +101,20 @@ class CrashReportTest {
     }
 
     /** ⚠ A different job replaces it, so the report names the RIGHT thing. */
+    /** ⭐ Audit A01-9: each node's stage was written and synced on the thread that called it, the screen's. */
+    @Test
+    fun aStageIsWrittenOffTheCallersThreadAndNeverAfterTheJobEnded() {
+        CrashReport.mark(ctx, "rendering")
+        val gate = java.util.concurrent.CountDownLatch(1)
+        CrashReport.onWriter { gate.await() }
+        CrashReport.stage(ctx, "generate")
+        assertFalse("not by the caller", "generate" in crumb.readText())
+        CrashReport.clear(ctx)
+        gate.countDown()
+        CrashReport.onWriter().get()
+        assertFalse("a write after the end leaves no false crash card", crumb.exists())
+    }
+
     @Test
     fun aDifferentJobReplacesIt() {
         CrashReport.mark(ctx, "downloading FLUX.2 Klein 4B")
@@ -127,6 +142,7 @@ class CrashReportTest {
     fun aRestartMidJobIsReportedWithItsStages() {
         CrashReport.mark(ctx, "rendering SDXL")
         CrashReport.stage(ctx, "generate")
+        CrashReport.onWriter().get()
         // ⚠ The RAM sampler's first write first: landing after the aging below, it made the crumb new again (the suite
         // on a loaded PC, 2026-10-31). Robolectric's free RAM never changes, so it writes once.
         val deadline = System.currentTimeMillis() + 3_000

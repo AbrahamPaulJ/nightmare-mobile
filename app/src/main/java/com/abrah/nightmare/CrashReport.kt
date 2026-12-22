@@ -177,8 +177,15 @@ object CrashReport {
             stages += "${clock()} $step, ${freeRam(context)}"
             while (stages.size > MAX_STAGES) stages.removeAt(0)
         }
-        write(context)
+        // ⚠ Audit A01-9: every node of every Run synced this file on the screen's thread. The same [write], on one thread
+        // of its own, so the order holds, and one that lands after [clear] finds no job and writes nothing.
+        writer.execute { write(context) }
     }
+
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "crash-stage").apply { isDaemon = true } }
+
+    /** ⚠ Tests only: runs [job] on the stages' writer; an empty one waits until every stage before it is on disk. */
+    internal fun onWriter(job: () -> Unit = {}): java.util.concurrent.Future<*> = writer.submit(job)
 
     /**
      * ⭐ "…and it finished." ⚠ Must be reached on EVERY exit path, including failure.
