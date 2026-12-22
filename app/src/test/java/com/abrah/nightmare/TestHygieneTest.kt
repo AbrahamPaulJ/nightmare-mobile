@@ -27,5 +27,11 @@ class TestHygieneTest {
             "Compose test classes without the FastIdle rule (a leak would cost 60 s per test instead of 5)",
             emptyList<String>(), missing,
         )
+        // ⚠ And OUTSIDE the Compose rule, which waits for idle before the body runs (see [FastIdle]).
+        val outer = Regex("""@get:(org\.junit\.)?Rule\(order = (com\.abrah\.nightmare\.)?FastIdle\.OUTER\)\s+val \w+ = (com\.abrah\.nightmare\.)?FastIdle\(\)""")
+        assertEquals(
+            "FastIdle must be the outer rule: @get:Rule(order = FastIdle.OUTER)",
+            emptyList<String>(), composeClasses.filterNot { outer.containsMatchIn(it.readText()) }.map { it.name }.sorted(),
+        )
     }
 }

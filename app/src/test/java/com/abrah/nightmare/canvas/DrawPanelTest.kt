@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class DrawPanelTest {
-    @get:Rule
+    @get:Rule(order = FastIdle.OUTER)
     val fastIdle = FastIdle()
 
     @get:Rule

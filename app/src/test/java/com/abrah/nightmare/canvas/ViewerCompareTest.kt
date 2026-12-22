@@ -38,7 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w320dp-h640dp-xhdpi")
 class ViewerCompareTest {
 
-    @get:Rule
+    @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
     val fastIdle = com.abrah.nightmare.FastIdle()
 
     @get:Rule

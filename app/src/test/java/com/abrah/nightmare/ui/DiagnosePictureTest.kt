@@ -31,10 +31,10 @@ import org.robolectric.annotation.GraphicsMode
 class DiagnosePictureTest {
 
     /** ⚠ Caps a leaked test's wait at 5 s: `com.abrah.nightmare.FastIdle`. */
-    @get:Rule(order = 0)
+    @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
     val fastIdle = com.abrah.nightmare.FastIdle()
 
-    @get:Rule(order = 1)
+    @get:Rule
     val rule = createComposeRule()
 
     private fun offer(ms: Long? = 41_000, onStart: (Depth) -> Unit = {}) =

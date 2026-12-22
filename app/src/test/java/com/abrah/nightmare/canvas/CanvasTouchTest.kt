@@ -40,7 +40,7 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class CanvasTouchTest {
 
-    @get:Rule
+    @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
     val fastIdle = com.abrah.nightmare.FastIdle()
 
     @get:Rule

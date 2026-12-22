@@ -20,6 +20,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * idle check saw `Snapshot.current.hasPendingChanges()` for ever. 11 to 18 tests of DescribeDialog, PromptToolbar,
  * ErrorDetails, ModelMenu, FaceEditSheet, SwipeTabs failed at 5 s, a different set each run (whichever classes
  * shared that JVM), and each passed alone. Measured by [dump]: pending = true, one apply = false, no writer thread.
+ *
+ * ⚠⚠ It must be the OUTER rule: `@get:Rule(order = FastIdle.OUTER)` (2026-12-22). Under Robolectric the Compose rule waits for
+ * idle BEFORE the test body. With rules of equal order this one ran inside it, so a write a background thread made between two
+ * tests, in a JVM whose applier was dead, was applied by nobody: that first wait sat out 60 s and the body never ran
+ * (WanSheetTest in the 1.6.427 and 1.6.456 suites). `FastIdleOrderTest` holds it, `TestHygieneTest` checks every class.
  */
 class FastIdle : ExternalResource() {
     private var applier: ObserverHandle? = null
@@ -90,6 +95,9 @@ class FastIdle : ExternalResource() {
     }
 
     companion object {
+        /** ⚠ Outside the Compose rule: JUnit runs a lower order further out, and a rule without one has -1. */
+        const val OUTER = -2
+
         const val SECONDS = 5L
 
         /** ⚠ The first test of each class: a cold screen's first composition, not a leak ([before]). */

@@ -73,7 +73,7 @@ class RunBarCardsScreenshotTest {
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class RunBarCardsTest {
 
-    @get:Rule val fastIdle = com.abrah.nightmare.FastIdle()
+    @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER) val fastIdle = com.abrah.nightmare.FastIdle()
     @get:Rule val rule = createComposeRule()
 
     @Test

@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class DialogGoldenTest {
-    @get:org.junit.Rule
+    @get:org.junit.Rule(order = FastIdle.OUTER)
     val fastIdle = FastIdle()
 
     @get:org.junit.Rule

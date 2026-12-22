@@ -39,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NarrowPhoneTest {
 
-    @get:Rule
+    @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
     val fastIdle = com.abrah.nightmare.FastIdle()
 
     @get:Rule

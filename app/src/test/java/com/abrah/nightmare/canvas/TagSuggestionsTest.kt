@@ -25,7 +25,7 @@ import java.io.File
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class TagSuggestionsTest {
 
-    @get:Rule
+    @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
     val fastIdle = com.abrah.nightmare.FastIdle()
 
     @get:Rule

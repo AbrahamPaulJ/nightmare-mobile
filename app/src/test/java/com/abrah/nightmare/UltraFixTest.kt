@@ -47,7 +47,7 @@ class UltraFixTest {
         assertNull(UltraFix.tileFor(Family.SD15_SWAP))
     }
 
-    @get:org.junit.Rule
+    @get:org.junit.Rule(order = FastIdle.OUTER)
     val fastIdle = FastIdle()
 
     @get:org.junit.Rule
