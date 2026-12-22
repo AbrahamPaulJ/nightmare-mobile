@@ -2,9 +2,7 @@
 # without the patch, which must fail.
 name: dit-sim-w8a8
 on:
-  push:
-    branches: ["dit-211*"]
-    paths: ["backend-patches/dit/**", ".github/workflows/dit-sim-w8a8.yml"]
+  workflow_dispatch:  # by hand only: a push must not send a mail
 permissions:
   contents: read
 jobs:
@@ -27,14 +25,14 @@ jobs:
           chmod -R u+rwX "$RUNNER_TEMP/hexsdk"
           MARK=$(find "$RUNNER_TEMP/hexsdk" -maxdepth 3 -name setup_sdk_env.source | sort -V | tail -1)
           echo "HEXAGON_SDK=$(dirname "$MARK")" >> "$GITHUB_ENV"
-      - name: ggml with the series' patches
+      - name: ggml with the series' patches, 211 apart (it may be in the series)
         run: |
           set -euo pipefail
           git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git local-dream
           cd local-dream
           git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
           G=$PWD/app/src/main/cpp/3rdparty/stable-diffusion.cpp/ggml
-          for p in $(tr -s ' \r' '\n' < ../nightmare/backend-patches/dit/series | grep '^backend-patches/dit/.*\.ggml\.patch$'); do
+          for p in $(tr -s ' \r' '\n' < ../nightmare/backend-patches/dit/series | grep '^backend-patches/dit/.*\.ggml\.patch$' | grep -v '/211-'); do
             git -C "$G" apply "$GITHUB_WORKSPACE/nightmare/$p"
           done
           cp -r "$G" "$RUNNER_TEMP/old"; echo "OLD_TREE=$RUNNER_TEMP/old" >> "$GITHUB_ENV"
