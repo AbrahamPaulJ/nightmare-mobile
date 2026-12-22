@@ -820,11 +820,24 @@ object CustomModels {
 
     private const val ASIDE = ".replaced-"
 
+    /** ⚠ CK-B4: whether [t] is the storage running out (a write's ENOSPC, at any depth). */
+    internal fun outOfStorage(t: Throwable): Boolean =
+        generateSequence(t) { it.cause }.take(6).any { "ENOSPC" in it.message.orEmpty() || "No space left" in it.message.orEmpty() }
+
     /** ⚠ In a folder an import is still writing: one left by a killed app is an import's, and the next try may take it. */
     private const val IMPORTING = ".importing"
 
     /** ⭐ What [beginReplace] did with the folder an import takes the name of: put back by [failed], dropped by [done]. */
     internal class Replace(private val dir: File, internal val aside: File?) {
+        /**
+         * ⭐ CK-B4: what to say when the import failed. A copy that ran out of storage with the old model kept beside
+         * it says what to do; the old model is back by then ([failed]). Anything else is said as it came.
+         */
+        fun said(t: Throwable): Throwable =
+            if (aside != null && outOfStorage(t)) IOException(
+                "not enough storage to replace \"${dir.name}\": it is kept until the new one is whole. " +
+                    "Free some space, or delete \"${dir.name}\" in Models and import again"
+            ) else t
         fun failed() { dir.deleteRecursively(); if (aside?.isDirectory == true) aside.renameTo(dir); replacing.remove(dir.name) }
         fun done() { aside?.deleteRecursively(); File(dir, IMPORTING).delete(); replacing.remove(dir.name) }
     }
@@ -837,19 +850,25 @@ object CustomModels {
      * tool's or an upscaler's folder (`sam2`, `translate`) became a checkpoint, and a wrong zip or a Cancel over an
      * earlier import left nothing. ⇒ A folder that is not one of this app's imports is refused. An import's own
      * folder is moved aside (a rename, free) and comes back if this import fails.
-     * ⚠ Deleted first, as before, when another model reads parts in it ([SharedFiles], whose references are paths)
-     * or when the storage cannot hold both ([free] under the old folder's size): the person asked to replace it.
+     * ⚠ Deleted first, as before, only when another model reads parts in it ([SharedFiles], whose references are paths).
+     * ⚠⚠ CK-B4: NOT when the storage is short. It was deleted first whenever free space was under its size, which is
+     * the normal state of a phone that holds models, so a wrong file or a Cancel still left nothing. The old folder
+     * is always kept aside now; an import that cannot fit beside it fails, the old one comes back, and [Replace.said]
+     * says to free space or delete it first.
      */
-    internal fun beginReplace(context: Context, name: String, free: (File) -> Long = { it.usableSpace }): Replace {
+    internal fun beginReplace(context: Context, name: String): Replace {
         val root = ModelCatalog.root(context)
         val dir = File(root, name)
         fun begun() = File(dir.apply { mkdirs() }, IMPORTING).writeBytes(ByteArray(0))
         if (!dir.exists()) return Replace(dir, null).also { begun() }
         require(dir.isDirectory && (specFor(dir) != null || File(dir, IMPORTING).isFile)) { "\"$name\" is the folder of something else on this phone; pick another name" }
         val aside = File(root, ASIDE + name).apply { deleteRecursively() }
-        val bytes = dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
         replacing.add(name)
-        if (SharedFiles.wouldKeep(root, dir).isEmpty() && free(root) >= bytes && dir.renameTo(aside)) return Replace(dir, aside).also { begun() }
+        if (SharedFiles.wouldKeep(root, dir).isEmpty()) {
+            if (dir.renameTo(aside)) return Replace(dir, aside).also { begun() }
+            replacing.remove(name)
+            throw IOException("could not set \"$name\" aside to replace it; nothing was changed. Delete it in Models and import again")
+        }
         SharedFiles.handOver(root, dir)
         dir.deleteRecursively()
         return Replace(dir, null).also { begun() }
@@ -1023,11 +1042,13 @@ object CustomModels {
             File(dir, ModelSpec.BRING_YOUR_OWN).writeBytes(ByteArray(0))
         } catch (t: Throwable) {
             swap.failed()
-            throw t
+            throw swap.said(t)
         }
-        specFor(dir) ?: throw java.io.IOException(
-            "imported, but the directory is not a model this app recognises"
-        )
+        // ⚠ CHECK-B: the old model comes back here too; it stayed aside for the life of the process.
+        specFor(dir) ?: run {
+            swap.failed()
+            throw java.io.IOException("imported, but the directory is not a model this app recognises")
+        }
         swap.done()
         // ⚠⚠⚠ **The catalogue has to be re-scanned HERE**, exactly as
         // [import] does it. A [ModelSpec] is not a model until `scan` has put
@@ -1949,7 +1970,7 @@ object CustomModels {
             }
         } catch (e: Exception) {
             swap.failed()
-            throw e
+            throw swap.said(e)
         }
 
         // ⚠ An SD 1.5 CPU (MNN) model, the rule [localDream] skips by (GitHub #58: Local Dream's `_mnn_int4` zip). It
