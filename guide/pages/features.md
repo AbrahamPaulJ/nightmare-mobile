@@ -41,7 +41,7 @@ Image to image still run there with an imported SDXL MNN or SD 1.5 CPU model, on
   no checkpoint involved; the same Faces download.
 - **Colour**: **Match colours** on the Image node keeps an image to image, inpaint or Fix faces result in the colours of
   the picture going in; **Colour correction** and **Adjust colours** (brightness, contrast, saturation, warmth) on the Output node.
-- **Change a picture after it is made**: an upscale, colour correction or the colour sliders work on the picture that is there, without drawing it again. Step back and forward through what you tried; a line on the picture compares each look with the untouched one, and Results keeps the last look.
+- **Change a picture after it is made**: an upscale, colour correction or the colour sliders work on the picture that is there, without drawing it again. Step back and forward through what you tried; a line on the picture compares each look with the step before, and Results keeps the last look.
 - **Press and hold any icon** to read what it does.
 - **LoRA library**: sort LoRAs by name, newest, most used or size, filter by base model (Anima 2.9B LoRAs apart from Anima 2B's), star favourites, set a LoRA's model by hand when its file is not recognised, and sort them into your own folders.
 - **Draw on a picture**: doodle shapes and colours over the image node's photo (or a blank page) and let image to image make them real; pinch to zoom, pick a colour from the picture or any colour from a picker.
