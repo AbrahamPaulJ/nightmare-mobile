@@ -120,4 +120,15 @@ class HexMossTest {
             f.delete()
         }
     }
+
+    /** ⭐ GitHub #209: this route's events carry no picture, and that is exactly when the file must be read. */
+    @Test
+    fun anEventWithNoPictureReadsTheFile() {
+        val file = byteArrayOf(1, 2, 3)
+        val sent = byteArrayOf(9)
+        assertTrue(file.contentEquals(MossPreview.orSent(null, onRoute = true) { file }))
+        assertTrue("the engine's own picture wins", sent.contentEquals(MossPreview.orSent(sent, onRoute = true) { file }))
+        assertNull("off the route the file is never read", MossPreview.orSent(null, onRoute = false) { error("read") })
+        assertNull("a file that cannot be read is no picture", MossPreview.orSent(null, onRoute = true) { error("half written") })
+    }
 }
