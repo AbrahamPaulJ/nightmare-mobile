@@ -49,6 +49,25 @@ class ResultsLooksTest {
 
     private fun size(s: ResultsStore, key: String) = s.full(key)?.width
 
+    /** ⭐ Audit A11-5: a listing does not wait for a keep's PNG encode (the keep lock): the screen froze for one. */
+    @Test
+    fun aListingDoesNotWaitForAKeepInFlight() {
+        keep()
+        val lock = ResultsStore::class.java.getDeclaredField("KEEP_LOCK").apply { isAccessible = true }.get(null)
+        val held = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val holder = Thread { synchronized(lock) { held.countDown(); release.await() } }.apply { start() }
+        held.await()
+        try {
+            val listing = java.util.concurrent.Executors.newSingleThreadExecutor()
+            val all = listing.submit<Int> { store.all().size }
+            assertEquals(1, all.get(5, java.util.concurrent.TimeUnit.SECONDS))
+            listing.shutdown()
+        } finally {
+            release.countDown(); holder.join()
+        }
+    }
+
     @Test
     fun theLastLookIsTheItem() {
         val r = keep()
