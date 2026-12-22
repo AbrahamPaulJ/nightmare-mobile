@@ -85,6 +85,8 @@
     <!-- Models and upscalers. -->
     <string name="download">Download</string>
     <string name="download_queued">Queued</string>
+    <string name="download_starts_after">%1$s starts when %2$s has finished downloading</string>
+    <string name="download_wait_for">%1$s is downloading. Download this when it has finished</string>
     <string name="download_mb">Download %1$d MB</string>
     <string name="delete">Delete</string>
     <string name="use">Use</string>
