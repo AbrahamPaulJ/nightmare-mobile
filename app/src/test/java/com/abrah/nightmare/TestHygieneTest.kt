@@ -47,4 +47,17 @@ class TestHygieneTest {
         assertTrue("found only ${files.size} source files; is the scan broken?", files.size >= 200)
         assertEquals(emptyList<String>(), files.filter { f -> f.readBytes().any { it == 0.toByte() } }.map { it.name }.sorted())
     }
+
+    /**
+     * ⭐ Audit A03-12: no render writes debug copies of a person's photo to shared storage. A hunt left on did, on
+     * every inpaint with placed objects; and what it left on phones is in Clean temp files' list.
+     */
+    @Test
+    fun noRenderDumpsThePhotoToSharedStorage() {
+        val dumps = File("src/main/java").walk().filter { it.isFile && it.extension == "kt" }
+            .filter { f -> Regex("""getExternalFilesDir\("[a-z-]*debug"\)""").containsMatchIn(f.readText()) }
+            .map { it.name }.toList()
+        assertEquals(emptyList<String>(), dumps)
+        assertTrue("objects-debug" in TempCleaner.SCRATCH_DIRS)
+    }
 }

@@ -51,7 +51,9 @@ object TempCleaner {
     // ⚠⚠ EVERY harness op's output folder ([HarnessOps]), not the four it started with: the rest piled up across
     // test sessions on the S25 (dit_bench, detail_run, swap, ...) beside hand-run leftovers (the user, 2026-10-22:
     // "free up some space, I suspect temp files from older sessions"). Keep in step with HarnessOps' outputs.
-    private val SCRATCH_DIRS = listOf(
+    internal val SCRATCH_DIRS = listOf(
+        // ⚠ Audit A03-12: copies of the photo an inpaint with placed objects wrote until 1.6.474.
+        "objects-debug",
         "dit_edit", "inpaint", "inpaint-debug", "t2i", "detail_run", "dit_bench", "dit_lora", "hires", "lora_node",
         "parse", "segment", "swap", "ultrafix", "zit_ab", "lp",
     )

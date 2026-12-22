@@ -1957,18 +1957,9 @@ class SdSampler(
                 "cut=${cut.mask.width}x${cut.mask.height} canvas=${w}x$h " +
                 "onlyMasked=${flag(MaskCropNode.ONLY_MASKED)}"
         )
-        // ⚠⚠ A HUNT, and it goes when the hunt ends: black artefacts reported
-        // 2026-09-23 on renders with placed objects, at denoise 0.65 AND 1.0.
-        // Written only when objects are placed, to the app's external files
-        // (`adb pull /sdcard/Android/data/com.abrah.nightmare/files/objects-debug`),
-        // so the pixels can be LOOKED at rather than reasoned about.
-        if (objectRender != null) runCatching {
-            val dir = ctx.android?.getExternalFilesDir("objects-debug") ?: return@runCatching
-            java.io.File(dir, "1-photo-with-objects.png").writeBytes(ImageStore.encodePng(photoIn))
-            java.io.File(dir, "2-image-to-model.png").writeBytes(imagePng)
-            java.io.File(dir, "3-mask-to-model.png").writeBytes(maskPng)
-            ctx.say("[objects] debug PNGs in ${dir.absolutePath}")
-        }
+        // ⚠ Audit A03-12: the hunt of 2026-09-23 (black artefacts with placed objects) wrote three PNGs of the photo to
+        // shared storage on every such inpaint, in every build, where no delete in the app reached them. Gone; what
+        // older versions left is removed by Clean temp files ([TempCleaner]).
         // ⭐⭐⭐ **Klein's masked redraw — TRUE inpainting, and neither blend is
         // reachable from here.** The engine takes the mask itself (ABI 3's
         // `mask_image`: white is regenerated, black keeps the init image) with
