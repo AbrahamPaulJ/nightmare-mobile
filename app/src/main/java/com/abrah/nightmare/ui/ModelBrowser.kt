@@ -714,7 +714,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
         val note = when {
             spec.int8VideoOn(com.abrah.nightmare.DeviceProbe.caps()) -> int8VideoNote(spec)
             spec.mossExperimentalOn(com.abrah.nightmare.DeviceProbe.caps()) -> stringResource(
-                R.string.wan_int8_experimental,
+                R.string.moss_experimental,
                 com.abrah.nightmare.DeviceProbe.caps().soc.let { com.abrah.nightmare.DeviceProbe.V73_FP16_SOCS[it] ?: it },
             )
             row.noHmx -> stringResource(

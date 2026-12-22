@@ -90,7 +90,7 @@ open class RecommendedScreenshotTest {
         assertEquals("not in Available as well", 1, count("DreamShaper XL"))
     }
 
-    /** ⭐ Built-in MOSS as an 8 Gen 2 shows it: the four offered, each with the plain line, the 4-step one recommended. */
+    /** ⭐ Built-in MOSS as an 8 Gen 2 shows it: the four offered, each with the plain line, none of them recommended. */
     @Test
     @Config(qualifiers = "+h1500dp")
     fun mossOnAn8Gen2SaysItIsExperimental() {
@@ -109,8 +109,8 @@ open class RecommendedScreenshotTest {
                     )
                 })
             }
-            assertEquals(4, count(text(R.string.wan_int8_experimental, "8 Gen 2")))
-            assertEquals("the 4-step one is the pick", 1, count(text(R.string.rec_why)))
+            assertEquals(4, count(text(R.string.moss_experimental, "8 Gen 2")))
+            assertEquals("Z-Image stays the pick", 0, count(text(R.string.rec_why)))
             capture("models-moss-8gen2")
         } finally {
             DeviceProbe.measuredForTest(null)
