@@ -104,6 +104,12 @@ internal fun draftFits(fresh: Graph, draft: Graph): Boolean {
     return m.isNullOrBlank() || got.params["model"].isNullOrBlank() || got.params["model"] == m
 }
 
+/**
+ * ⚠ Pure: a DiT engine is stuck when a render's stream is OPEN and has said nothing for [quietMs] past the limit. With no
+ * stream there is nothing to be stuck in: the clock of the last one runs on for ever (`Backend.quietForMs`).
+ */
+internal fun engineStuck(streaming: Boolean, quietMs: Long, limitMs: Long = 30_000L): Boolean = streaming && quietMs > limitMs
+
 /** ⚠ Pure: the recipe id in a draft key (`recipe:<id>` or `recipe:<id>:<model>`), or null for any other key. */
 internal fun draftRecipeId(key: String?): String? =
     key?.takeIf { it.startsWith("recipe:") }?.removePrefix("recipe:")?.substringBefore(':')?.takeIf { it.isNotBlank() }
@@ -11986,6 +11992,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelRun() {
         if (!busy) return
         say("cancelling…")
+        // ⚠ Read BEFORE the hang-up: it closes the stream, and the catch in [run] would then see none.
+        stuckAtCancel = engineStuck(Backend.streaming(), Backend.quietForMs())
         Backend.abortInFlight()
         runJob?.cancel()
         confirmCancel = false
@@ -12021,6 +12029,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     /** ⭐ What holds the latch, while [busy]. */
     private var runLabel = ""
+
+    /** ⭐ Whether the engine was stuck when Cancel was pressed ([cancelRun]); read by [run]'s cancel, cleared at its end. */
+    private var stuckAtCancel = false
 
     private fun run(
         label: String,
@@ -12082,7 +12093,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // notices a hang-up between steps, so it would run on, and every later request queued behind it
                 // (two 8 Gen 1 testers: "Run" again after Cancel waited for ever, TG 2026-10-21/22). Stopped here,
                 // before `busy` clears, so a new Run cannot race the stop. A talking engine stops at its next step.
-                if (Backend.quietForMs() > STUCK_QUIET_MS &&
+                // ⚠⚠ CHECK-A, missed 1: decided at the Cancel, with a stream open ([engineStuck]). Asked here, of the
+                // last stream's clock, it was true half a minute after any picture: cancelling an enlargement (no
+                // stream) unloaded the model, and on an 8 Gen 1 switched the NPU route off.
+                if (stuckAtCancel &&
                     BackendProcess.launchedKey?.model?.let { ModelCatalog.byId(it) }?.family?.dit == true
                 ) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
@@ -12115,6 +12129,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 CrashReport.clear(getApplication())
                 RunLock.release(BackendIdle.CANVAS)
                 settleRunLog()
+                stuckAtCancel = false
                 busy = false
                 runJob = null
                 refreshLoad()
