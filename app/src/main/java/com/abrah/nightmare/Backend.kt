@@ -795,7 +795,7 @@ object Ops {
             }
         }
 
-        if (r.code != 200) return Result.Err(r.code, r.body)
+        if (streamFailed(r.code, complete != null)) return Result.Err(r.code, r.body)
         streamError?.let { return Result.Err(200, it) }
         val j = complete
             ?: return Result.Err(200, "stream ended after $nProgress progress frames " +
@@ -968,11 +968,13 @@ object Ops {
                 "progress" -> {
                     // ⚠ A frame without a picture is normal (the first steps, a failed preview decode): no picture this step.
                     val b64 = j.optString("image")
-                    val bytes = if (b64.isNullOrEmpty()) null else runCatching {
+                    val sent = if (b64.isNullOrEmpty()) null else runCatching {
                         android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
                     }.getOrNull()
                     // ⭐ GitHub #209: on MOSS's 8 Gen 1 route the estimate is a file the runner writes ([MossPreview]).
-                        ?: if (mossPreview) runCatching { MossPreview.frame() }.getOrNull() else null
+                    // ⚠ Its own statement: as `else decode ?: frame()` the file was read only after a picture that failed to
+                    // decode, and this route sends none, so no preview ever showed (1.6.445 to 1.6.474).
+                    val bytes = MossPreview.orSent(sent, mossPreview) { MossPreview.frame() }
                     if (bytes != null) { previewFrames++; previewBytes += bytes.size }
                     onProgress(
                         Progress(j.optInt("step"), j.optInt("total_steps"), ev.atMs, bytes, j.optString("format").ifEmpty { "jpeg".takeIf { bytes != null } })
@@ -986,7 +988,7 @@ object Ops {
         }
         // ⭐ TG-046: what the picture forming cost on the wire (a run log reader sees whether this family sends any).
         if (previewFrames > 0) android.util.Log.i("Backend", "generate: $previewFrames preview frames, ${previewBytes / 1024} KB")
-        if (r.code != 200) return Result.Err(r.code, r.body)
+        if (streamFailed(r.code, complete != null)) return Result.Err(r.code, r.body)
         streamError?.let { return Result.Err(200, it) }
         val j = complete ?: return Result.Err(200, "stream ended with no complete event")
         val png = try {
@@ -1127,7 +1129,7 @@ object Ops {
                     ?: "unrecognised frame \"${ev.name}\": ${ev.data.take(120)}"
             }
         }
-        if (r.code != 200) return Result.Err(r.code, r.body)
+        if (streamFailed(r.code, complete != null)) return Result.Err(r.code, r.body)
         streamError?.let { return Result.Err(200, it) }
         val j = complete ?: return Result.Err(200, "stream ended with no complete event")
         return Result.Ok(
@@ -1138,6 +1140,13 @@ object Ops {
             )
         )
     }
+
+    /**
+     * ⚠ Audit A01-1: a stream whose reader failed is a failed call, unless its `complete` event had already arrived.
+     * A backend that dies after the result and before the end of its stream now reads as code -1
+     * ([UnixHttpConnection.ended]); the finished picture or clip is still the answer, as it was.
+     */
+    internal fun streamFailed(code: Int, complete: Boolean): Boolean = code != 200 && !complete
 
     /** ⭐ Backend 051: hold a running `/video` between its steps (the battery-heat pause, [BatteryHeat]). */
     suspend fun pauseVideo(paused: Boolean): Boolean =

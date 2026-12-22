@@ -246,6 +246,7 @@ object DeviceProbe {
     /** ⚠ Tests only. */
     @androidx.annotation.VisibleForTesting
     internal fun hmxI8BadForTest(bad: Boolean) { hmxI8Bad = bad }
+    internal fun hmxBadForTest(bad: Boolean) { hmxBad = bad }
 
     fun loadHmxVerdict(context: Context) {
         val prefs = context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE)

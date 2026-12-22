@@ -70,7 +70,7 @@ object ErrorReport {
          * said nothing about which files the DSP was handed (`docs/DEVICES.md` §4b).
          */
         val qnnRuntime: List<Pair<String, Long>> = emptyList(),
-        /** ⭐ Which build: GitHub or Play ([storeName]), beside the version. */
+        /** ⭐ Which build ([storeName]), beside the version. */
         val store: String = "",
         /** ⭐ What the last run used, model by model ([RunFacts]). */
         val run: RunFacts.Snapshot = RunFacts.Snapshot(),
@@ -79,8 +79,8 @@ object ErrorReport {
         val backendUnused: Boolean get() = run.parts.isNotEmpty() && run.parts.none { it.backend }
     }
 
-    /** ⭐ The build's name in every log's header. ⚠ `PLAY` is the Play flavour's own field; every other build is GitHub's. */
-    fun storeName(play: Boolean = BuildConfig.PLAY): String = if (play) "Google Play build" else "GitHub build"
+    /** ⭐ The build's name in every log's header. ⚠ `PLAY` is the other build flavour's own field; every other build is GitHub's. */
+    fun storeName(play: Boolean = BuildConfig.PLAY): String = if (play) "build B" else "GitHub build"
 
     /**
      * ⭐⭐ Strip the prompt out of one log line.
@@ -98,6 +98,12 @@ object ErrorReport {
             val head = out.substring(0, req) + "Req Rcvd: P:$PROMPT NP:$PROMPT"
             val rest = Regex(""" S:-?\d""").find(out, req)
             out = if (rest != null) head + out.substring(rest.range.first) else head
+        }
+        // ⚠ A clip's own request line (`VideoEndpoint.hpp`): an earlier clip's prompt is on no canvas any more.
+        val clip = out.indexOf("Video Rcvd: P:")
+        if (clip >= 0) {
+            val rest = Regex(""" Size:\d+x\d+x\d+ Seed:""").findAll(out, clip).lastOrNull()
+            out = out.substring(0, clip) + "Video Rcvd: P:$PROMPT" + (rest?.let { out.substring(it.range.first) } ?: "")
         }
         out = redactTokens(out)
         val pieces = prompts.flatMap { p -> listOf(p.trim()) + p.lines().map { it.trim() } }

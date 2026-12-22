@@ -155,6 +155,32 @@ class LoadReadoutTest {
         assertTrue(vm.load?.running != true)
     }
 
+    /** ⚠ An INSTALLED Wan on an 8s chip with the 8-bit mode off: Run says why, translated, before any launch. */
+    @Test
+    fun anInstalledWanWithoutTheEightBitModeSaysWhy() {
+        val s8 = DeviceProbe.Caps(73, 4, true, "SM8635", ramBytes = 11L shl 30)
+        val dir = ModelCatalog.WAN22.ownDir(app).apply { mkdirs() }
+        try {
+            DeviceProbe.measuredForTest(s8)
+            for (f in ModelCatalog.WAN22.files) java.nio.file.Files.newByteChannel(
+                java.io.File(dir, f.name).toPath(), java.nio.file.StandardOpenOption.CREATE_NEW,
+                java.nio.file.StandardOpenOption.WRITE, java.nio.file.StandardOpenOption.SPARSE,
+            ).use { it.position(f.bytes - 1).write(java.nio.ByteBuffer.wrap(byteArrayOf(0))) }
+            assertTrue(ModelCatalog.WAN22.installed(app))
+            DeviceProbe.hmxI8BadForTest(true)
+            assertTrue(ModelCatalog.WAN22.installed(app))
+            val vm = HarnessViewModel(app)
+            vm.openWorkflow(com.abrah.nightmare.canvas.RECIPES.first { it.id == com.abrah.nightmare.canvas.T2V }.build())
+            vm.runCanvas()
+            assertEquals(app.getString(R.string.wan_int8_blocked, "8s Gen 3"), vm.runError)
+            assertEquals(null, vm.missingModel)
+        } finally {
+            DeviceProbe.hmxI8BadForTest(false)
+            DeviceProbe.measuredForTest(null)
+            dir.deleteRecursively()
+        }
+    }
+
     /**
      * ⚠ Every checkpoint a graph names, as empty files of the right names —
      * enough for `ModelSpec.missing()`, which checks EXISTENCE for a QNN family.

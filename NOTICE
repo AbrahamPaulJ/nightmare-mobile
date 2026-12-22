@@ -714,7 +714,7 @@ SnapRef v3 (Anima's character from one picture)
     https://huggingface.co/0ppxnhximxr/snapref-v3
     CircleStone Labs Non-Commercial License (a derivative of CircleStone Labs' Anima).
     Downloaded from its own repository at the user's request and repacked on the phone;
-    not re-hosted.
+    not re-hosted and not part of the app itself.
     The engine's reading of it (backend-patches/dit/190) follows the author's ComfyUI node,
     https://github.com/ArcAnima/SnapRef, Apache 2.0.
 

@@ -1710,7 +1710,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
                 onDelete = { onDeleteWan(wan.spec) },
                 onUse = { onUseWan(wan.spec) }.takeIf { wan.installed },
                 partial = wan.partial,
-                unsupportedNote = if (!wan.installed && wan.build == null) stringResource(R.string.cannot_run_it) else null,
+                // ⚠ Not where the 8-bit mode is what blocks it: [int8VideoNote] says so, and what would open it.
+                unsupportedNote = if (!wan.installed && wan.build == null && !wan.spec.int8VideoBlocked(com.abrah.nightmare.DeviceProbe.caps())) {
+                    stringResource(R.string.cannot_run_it)
+                } else null,
+                note = int8VideoNote(wan.spec),
                 queued = wan.queued,
                 queueable = wan.queueable,
                 why = why?.invoke(wan),
@@ -1829,7 +1833,9 @@ internal fun mrjFilter(
 ): List<com.abrah.nightmare.HarnessViewModel.MrjRow> {
     val kept = rows.filter { r ->
         val e = r.entry
-        matchesWords(e.label + " " + e.file + " " + e.repo, query) &&
+        // ⭐ Anywhere in the name here, as before 1.6.467: his file names are run together ("cyberrealistic").
+        val hay = (e.label + " " + e.file + " " + e.repo).lowercase()
+        query.lowercase().split(' ').all { it in hay } &&
             (kind == null || mrjKindKey(e) == kind) &&
             (installed == null || r.installed == installed) &&
             (!fits || r.installed || e.fit != com.abrah.nightmare.MrjCatalog.Fit.NO)

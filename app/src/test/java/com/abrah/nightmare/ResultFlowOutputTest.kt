@@ -49,6 +49,29 @@ class ResultFlowOutputTest {
         assertNull(vm.canvas.videos[out])
     }
 
+    /** ⭐ The bin only clears the canvas for a picture opened from Results (the user, 2026-12-23); a Run's own autosaved one still goes. */
+    @Test
+    fun theBinThenLeavesTheResultInTheStore() {
+        val r = store.keep(bitmap(), "img_c", defaultWorkflow(), NODE_TYPES, "1", "m", "a cat", auto = true)
+        val clip = File(app.cacheDir, "c.mp4").apply { writeBytes(ByteArray(2048) { 7 }) }
+        val v = store.keep(bitmap(), "img_d", defaultWorkflow(), NODE_TYPES, "1", "m", "a cat", video = clip, auto = true)
+        vm.refreshResults()
+        for (id in listOf(r.id, v.id)) {
+            vm.openResultFlow(id)
+            val out = output().id
+            awaitPreview(out)
+            assertNotNull(vm.canvas.previews[out])
+            vm.clearOutput(out)
+            assertNull("the canvas is cleared", vm.canvas.previews[out])
+            assertNotNull("the result stays", store.read(id))
+        }
+        // ⚠ The control: the same picture as a Run's own goes with the bin.
+        vm.fromResults.clear()
+        vm.openResultFlow(r.id); awaitPreview(output().id); vm.fromResults.clear()
+        vm.clearOutput(output().id)
+        assertNull(store.read(r.id))
+    }
+
     @Test
     fun aClipsFlowShowsItsPosterAndKeepsTheClip() {
         val src = File(app.cacheDir, "clip.mp4").apply { writeBytes(ByteArray(2048) { 7 }) }

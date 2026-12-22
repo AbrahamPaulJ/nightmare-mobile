@@ -124,8 +124,8 @@ internal class UnixHttpConnection(url: URL, private val socketName: String) : Ht
         val te = heads.entries.firstOrNull { it.key.equals("Transfer-Encoding", true) }?.value
         val len = heads.entries.firstOrNull { it.key.equals("Content-Length", true) }?.value?.toLongOrNull()
         stream = when {
-            te?.contains("chunked", true) == true -> Chunked(input)
-            len != null -> Sized(input, len)
+            te?.contains("chunked", true) == true -> Chunked(input) { closed }
+            len != null -> Sized(input, len) { closed }
             else -> input
         }
         statusLine = status
@@ -147,31 +147,34 @@ internal class UnixHttpConnection(url: URL, private val socketName: String) : Ht
         override fun close() = src.close()
     }
 
-    internal class Sized(private val src: InputStream, private var left: Long) : InputStream() {
+    internal class Sized(
+        private val src: InputStream, private var left: Long, private val hungUp: () -> Boolean = { false },
+    ) : InputStream() {
         override fun read(): Int {
             if (left <= 0) return -1
             val b = src.read()
-            if (b >= 0) left-- else left = 0
+            if (b >= 0) left-- else { left = 0; return ended(hungUp) }
             return b
         }
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             if (left <= 0) return -1
             val n = src.read(b, off, minOf(len.toLong(), left).toInt())
-            if (n < 0) left = 0 else left -= n
+            if (n < 0) { left = 0; return ended(hungUp) } else left -= n
             return n
         }
         override fun close() = src.close()
     }
 
     /** `Transfer-Encoding: chunked`, which httplib's content providers send (the SSE streams). */
-    internal class Chunked(private val src: InputStream) : InputStream() {
+    internal class Chunked(private val src: InputStream, private val hungUp: () -> Boolean = { false }) : InputStream() {
         private var left = 0L
         private var done = false
 
         private fun next(): Boolean {
             if (done) return false
             if (left > 0) return true
-            val line = readLine(src) ?: run { done = true; return false }
+            // ⚠ Audit A01-1: an end of file where a chunk size should be is not the end of the body ([ended]).
+            val line = readLine(src) ?: run { done = true; ended(hungUp); return false }
             val size = line.substringBefore(';').trim().toLongOrNull(16)
                 ?: throw ProtocolException("bad chunk size: $line")
             if (size == 0L) {
@@ -190,7 +193,7 @@ internal class UnixHttpConnection(url: URL, private val socketName: String) : Ht
         override fun read(): Int {
             if (!next()) return -1
             val b = src.read()
-            if (b < 0) { done = true; return -1 }
+            if (b < 0) { done = true; return ended(hungUp) }
             left--
             endOfChunk()
             return b
@@ -200,7 +203,7 @@ internal class UnixHttpConnection(url: URL, private val socketName: String) : Ht
             if (len == 0) return 0
             if (!next()) return -1
             val n = src.read(b, off, minOf(len.toLong(), left).toInt())
-            if (n < 0) { done = true; return -1 }
+            if (n < 0) { done = true; return ended(hungUp) }
             left -= n
             endOfChunk()
             return n
@@ -210,6 +213,23 @@ internal class UnixHttpConnection(url: URL, private val socketName: String) : Ht
     }
 
     companion object {
+        /** ⚠ The words a report shows for a backend that died mid-answer ([ended]). */
+        internal const val CUT_SHORT = "the backend closed the stream before its end"
+
+        /**
+         * ⭐⭐ Audit A01-1: the body ended before the backend finished it. The backend always ends what it starts (the
+         * `0` chunk, on success and on an error it caught), so an early end of file means its process went away. A TCP
+         * `HttpURLConnection` throws there; a Unix socket whose peer dies gives a plain end of file, and this reader took
+         * it as the end of the body: since 1.6.345 an engine that died mid-render read as "http 200. stream ended with no
+         * complete event", with no reason, no exit code and no memory advice, and the budget learning never ran.
+         * ⚠⚠ Not when the APP hung up ([hungUp], [disconnect]): that is how Cancel ends the blocked read, and a Cancel
+         * read as a backend death would lower budgets and wait out [BackendProcess.awaitExit] on a live backend.
+         */
+        internal fun ended(hungUp: () -> Boolean): Int {
+            if (hungUp()) return -1
+            throw java.io.EOFException(CUT_SHORT)
+        }
+
         /** One CRLF- or LF-ended line, without its ending; null at EOF before any byte. */
         internal fun readLine(src: InputStream): String? {
             val buf = ByteArrayOutputStream(64)

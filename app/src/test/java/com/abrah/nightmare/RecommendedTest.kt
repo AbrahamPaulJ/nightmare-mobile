@@ -76,6 +76,21 @@ class RecommendedTest {
         }
     }
 
+    /** ⚠⚠ 1.6.469 said "edits your photos" on the 8 Gen 1, 8 Gen 2, 7+ Gen 3 and both 8s chips, whose Image edit flow is dimmed (A06-2). */
+    @Test
+    fun aCardSaysItEditsOnlyWhereTheEditFlowOpens() {
+        val flow = com.abrah.nightmare.canvas.RECIPES.first { it.id == "flux_edit" }
+        val says = DeviceProbe.SOC_TO_ARCH.mapNotNull { (soc, arch) ->
+            val c = caps(soc, arch, 12)
+            Recommended.picks(c).firstOrNull { it.role == Role.EDIT }?.let { p ->
+                assertEquals(soc, flow.runsOnDevice(c), Recommended.whatOf(p, c) == R.string.rec_what_edit)
+                soc to Recommended.whatOf(p, c)
+            }
+        }.toMap()
+        assertEquals(R.string.rec_what_edit, says["SM8750"])
+        for (soc in listOf("SM8550", "SM7675", "SM8635", "SM8735", "SM8450")) assertEquals(soc, R.string.rec_what_quick, says[soc])
+    }
+
     @Test
     fun aRouteThatIsOffTakesItsCardsAway() {
         // The 8 Gen 1 with HexAnima's switch off: MOSS has no build and Anima falls to the CPU.

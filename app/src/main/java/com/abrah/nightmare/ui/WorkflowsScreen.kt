@@ -326,7 +326,7 @@ private fun RecipeCard(
                     Modifier.padding(top = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (r.minArch > 68) Badge(archLabel(r.floorOn(caps)))
+                    if (r.minArch > 68) Badge(flowChipLabel(r, caps))
                     // ⚠ No section badge: the section is the card around this one (its heading).
                 }
                 Text(

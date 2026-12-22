@@ -90,6 +90,57 @@ open class RecommendedScreenshotTest {
         assertEquals("not in Available as well", 1, count("DreamShaper XL"))
     }
 
+    /** ⭐ Wan 2.2 as an 8s Gen 3 shows it (1.6.471): Turbo and Fun Control offered with one plain line, the 14B dimmed as before. */
+    @Test
+    @Config(qualifiers = "+h1500dp")
+    fun wanOnAnSChipSaysItIsExperimental() {
+        val s8 = DeviceProbe.Caps(73, 4, true, "SM8635", ramBytes = 11L shl 30)
+        try {
+            DeviceProbe.measuredForTest(s8)
+            show {
+                LibraryScreen(tab = LibraryTab.MODELS, onTab = {}, flows = {}, models = {
+                    ModelsScreen(
+                        rows = emptyList(), busy = false, error = null,
+                        onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+                        wans = ModelCatalog.video.map { ModelRow(it, it.buildFor(s8), false, false, noHmx = it.noHmxOn(s8)) },
+                        initialKind = ModelKind.VIDEO, caps = s8,
+                    )
+                })
+            }
+            assertEquals(2, count(text(R.string.wan_int8_experimental, "8s Gen 3")))
+            assertEquals(0, count(text(R.string.dit_i8_hmx, "8s Gen 3")))
+            capture("models-video-8s")
+        } finally {
+            DeviceProbe.measuredForTest(null)
+        }
+    }
+
+    /** ⚠ With the 8-bit mode off the two cards said only "this device cannot run it": the reason was dropped. */
+    @Test
+    @Config(qualifiers = "+h1500dp")
+    fun wanWithoutTheEightBitModeSaysWhy() {
+        val s8 = DeviceProbe.Caps(73, 4, true, "SM8635", ramBytes = 11L shl 30)
+        try {
+            DeviceProbe.measuredForTest(s8)
+            DeviceProbe.hmxI8BadForTest(true)
+            show {
+                LibraryScreen(tab = LibraryTab.MODELS, onTab = {}, flows = {}, models = {
+                    ModelsScreen(
+                        rows = emptyList(), busy = false, error = null,
+                        onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+                        wans = listOf(ModelCatalog.WAN22, ModelCatalog.WAN22_FUN, ModelCatalog.WAN22_A14B_I2V).map { ModelRow(it, it.buildFor(s8), false, false) },
+                        initialKind = ModelKind.VIDEO, caps = s8,
+                    )
+                })
+            }
+            assertEquals(2, count(text(R.string.wan_int8_blocked, "8s Gen 3")))
+            assertEquals("the 14B's own refusal stays", 1, count(text(R.string.cannot_run_it)))
+        } finally {
+            DeviceProbe.hmxI8BadForTest(false)
+            DeviceProbe.measuredForTest(null)
+        }
+    }
+
     @Test
     fun itIsOnlyInAllWithNoSearch() {
         models(kind = ModelKind.GENERATE)
