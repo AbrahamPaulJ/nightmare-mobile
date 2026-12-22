@@ -454,13 +454,24 @@ class CustomModelsTest {
     }
 
     @Test
-    fun withNoRoomForBothTheOldFolderIsDeletedFirst() {
-        onDisk("tight", ModelCatalog.SD15_REQUIRED)
-        val swap = CustomModels.beginReplace(ctx, "tight") { 0L }
-        assertEquals(null, swap.aside)
-        assertEquals(emptySet<String>(), files("tight"))
+    fun anImportThatRunsOutOfStorageLeavesTheOldModelAndSaysWhatToDo() {
+        // ⭐ CK-B4: short of storage the old folder was deleted first; a wrong file or a Cancel then left nothing.
+        CustomModels.import(ctx, "tight", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() })
+        val before = files("tight")
+        val full = object : java.io.InputStream() {
+            override fun read(): Int = throw java.io.IOException("write failed: ENOSPC (No space left on device)")
+        }
+        val e = assertThrows(java.io.IOException::class.java) { CustomModels.import(ctx, "tight", { full }) }
+        assertTrue(e.message, "Free some space" in e.message!! && "tight" in e.message!!)
+        assertEquals(before, files("tight"))
+        assertTrue(ModelCatalog.byId("tight")!!.installed(ctx))
+        // Another failure is said as it came.
+        val swap = CustomModels.beginReplace(ctx, "tight")
+        assertNotNull(swap.aside)
+        val other = java.io.IOException("not a zip")
+        assertTrue(swap.said(other) === other)
         swap.failed()
-        assertFalse(File(root(), "tight").exists())
+        assertEquals(before, files("tight"))
     }
 
     @Test
