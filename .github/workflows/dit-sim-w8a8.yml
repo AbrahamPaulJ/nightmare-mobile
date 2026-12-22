@@ -34,7 +34,7 @@ jobs:
           cd local-dream
           git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
           G=$PWD/app/src/main/cpp/3rdparty/stable-diffusion.cpp/ggml
-          for p in $(tr ' ' '\n' < ../nightmare/backend-patches/dit/series | grep '\.ggml\.patch$'); do
+          for p in $(tr -s ' \r' '\n' < ../nightmare/backend-patches/dit/series | grep '^backend-patches/dit/.*\.ggml\.patch$'); do
             git -C "$G" apply "$GITHUB_WORKSPACE/nightmare/$p"
           done
           cp -r "$G" "$RUNNER_TEMP/old"; echo "OLD_TREE=$RUNNER_TEMP/old" >> "$GITHUB_ENV"
