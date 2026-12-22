@@ -5,8 +5,17 @@ Open **Models**. Along the top are chips by what a model does: **All**, **Genera
 (try `anime`, `inpaint`, `flux`) and a **Family** menu that opens one family's own page, with
 its typical size and anything to know before downloading.
 
+A search in **All** is one list, the best match first: a model whose name starts with what you typed, then one with it in
+the name, then its family or kind (`anime`, `video`, `music`, `upscale`). Installed ones come first in each. It finds music
+models, upscalers and tools too.
+
 The list has three parts: **Installed** (the model in use first), **Available**, and, folded
 away at the bottom, **Not for this phone**: models your chip or RAM cannot run.
+
+**All** has two more. **Recommended**, after Installed, is the best model of each kind for your
+phone's chip that you do not have yet: best quality, quick edits, anime, the smallest, SDXL and
+video, where the chip runs them. Tap **Why is this recommended?** on a card for what it is best at
+and its download size. **Music** lists the music models, which the **Family** menu opens too.
 
 ## Reading a card
 

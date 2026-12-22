@@ -1,12 +1,12 @@
 # Your first picture
 
 This walkthrough uses **AbsoluteReality**, a realistic SD 1.5 model that runs on every
-supported phone. It is about 1.2 GB. Use Wi-Fi.
+supported phone. It is about 1 GB. Use Wi-Fi.
 
 ## 1. Download a model
 
 1. Tap **Models** at the top of the screen.
-2. The **SD 1.5** tab is open. Find **AbsoluteReality** and tap **Download**.
+2. In **All**, find **AbsoluteReality** under **Recommended** and tap **Download**.
    A progress bar shows the size and how far it has got; **Cancel** stops it.
 3. When it finishes, tap **Use**. The row now says **In use**.
 

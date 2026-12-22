@@ -213,16 +213,17 @@ It has no **Seconds** (the part of the video sets the length) and takes no LoRAs
 
 ## Output
 
-Where the result lands. It shows the picture or clip; tap it to see it full screen. On a flow that starts from a picture (image to image, an edit, a style change) a **line** with a handle compares the two: drag it to see the picture you started from. It works full screen and zoomed in too. Its finishing steps sit under **Post-processing** at the end of its settings, folded until you open it (closed, its header names the ones switched on). It remembers whether you left it open, apart from a sampler's **More options**. There are three cards, **Upscale**, **Colour correction** and **Adjust colours**, each with:
+Where the result lands. It shows the picture or clip; tap it to see it full screen. On a flow that starts from a picture (image to image, an edit, a style change) a **line** with a handle compares the two: drag it to see the picture you started from. It works full screen and zoomed in too. Its finishing steps sit under **Post-processing** at the end of its settings, folded until you open it (closed, its header names the ones switched on). It remembers whether you left it open, apart from a sampler's **More options**. There are three rows, **Upscale**, **Colour correction** and **Adjust colours**, each with a switch. Press the ⓘ beside a name to read what it does.
 
-- **After every Run**: a switch that applies the step to every new picture.
-- A button. **Correct** applies colour correction to the last picture right now. **Upscale** and **Adjust** open a window with that step's settings (the upscaler and scale, or the four sliders) and a button that applies it to the last picture. Nothing is rendered again and no seed is locked: the flow reruns on that picture's own seeds, so only the Output works.
-- Under the name, what Upscale and Adjust colours are set to (for example *Anime 4x · 4x*), so the settings in the window are never out of sight.
+- They work on the picture that is **there**, at once: nothing is drawn again and the seed stays as it is. The next Run uses the same settings.
+- Under **Upscale** and **Adjust colours** is what they are set to (for example *Anime 4x · 4x*). Tap it for the settings: the upscaler and scale, or the four sliders.
+- An upscale shows its progress, and **Cancel** in place of Run stops it and puts the picture back.
+- **‹ ›** under the picture step back and forward through the looks you tried on it. The first is always the untouched picture; on every other one the line compares it with that first picture, full screen too.
 
 | setting | what it does |
 |---|---|
-| **Autosave** | *On (default):* every Run is kept in Results with the flow that made it |
-| **Upscale** | Enlarge the result before keeping it. The node then shows what it received above what it made. Greyed out on an output wired a video: a clip cannot be upscaled |
+| **Autosave** | *On (default):* every picture is kept in Results with the flow that made it, one item per picture: it holds the look you leave it with. *Off:* the save icon keeps the picture as you see it |
+| **Upscale** | Enlarge the result before keeping it. Greyed out on an output wired a video: a clip cannot be upscaled |
 | **Colour correction** | Fixes a dull or tinted picture: darks darker, brights brighter, a colour cast removed, after any upscale. A warm scene stays warm |
 | **Adjust colours** | **Brightness**, **Contrast**, **Saturation** and **Warmth** sliders (each -1 to 1, 0 unchanged) in its window, after Colour correction |
 | **Upscaler** | In the Upscale window: which upscaler to use. Install them under Models → Upscalers |

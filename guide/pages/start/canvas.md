@@ -29,7 +29,8 @@ controls around it.
 
 All three edit the same flow, and Run is at the bottom of each. The view's page and the Run
 bar (seed, memory, Run, the run log and errors) each sit on their own card. The first time you open the app
-it asks which one to start on; change it in **Settings → Appearance → Views**.
+it asks which one to start on; change it in **Settings → Appearance → Views**. A new install then
+asks which model to start with, the fastest or the highest quality, where your phone runs both.
 
 <figure markdown>
   ![The Default view](../img/screen-nodes.png){ .screen }
@@ -101,6 +102,9 @@ There are only five kinds of node. See [Nodes and their settings](../reference/n
 The two padlocks at the bottom right lock the **zoom** (magnifier) and the **panning**
 (four-way arrow) separately, so a pinch or a stray drag cannot move the view while you work.
 The number beside them is the zoom level; you can zoom out to 0.15x to see a big flow whole.
+
+!!! tip "What does this icon do?"
+    Press and hold any icon and it tells you. A normal tap just presses it.
 
 !!! tip "A wire that would make a loop is refused"
     While you drag a wire, it turns red if connecting it would be refused (for example a wire

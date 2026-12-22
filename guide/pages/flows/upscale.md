@@ -36,8 +36,8 @@ it runs on (about 23 MB) if no DiT model has fetched it yet.
 
 1. **Flows → Upscale a photo.**
 2. Tap the **image** node and choose the picture.
-3. Tap the **output** node and open **Post-processing**: the **Upscale** card's **After every Run**
-   is on. Its **Upscale** button opens the **upscaler** (Realistic or Anime) and the **scale** (2×, 3× or 4×).
+3. Tap the **output** node and open **Post-processing**: **Upscale** is on. Tap the line under its name to choose the
+   **upscaler** (Realistic or Anime) and the **scale** (2×, 3× or 4×).
    The same arrow is joined to each upscaler button there: tap the button to use it, the arrow to change the
    model behind it.
 4. **Run.**
@@ -56,9 +56,8 @@ buttons.
 
 ## Upscaling any flow's result
 
-The **Upscale** card is on every output node, so any flow can enlarge its own result: switch on
-**After every Run** on the output of a Text to image flow and each picture comes out bigger, or
-tap **Upscale** to enlarge only the picture you just made.
+The **Upscale** row is on every output node, so any flow can enlarge its own result: switch it on after a Run and the picture
+that is there is enlarged at once. Left on, every new picture comes out bigger too.
 
 ## Upscaling something you already made
 

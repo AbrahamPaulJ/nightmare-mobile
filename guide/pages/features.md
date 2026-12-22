@@ -40,7 +40,9 @@ Image to image still run there with an imported SDXL MNN or SD 1.5 CPU model, on
   30 seconds at 25 fps. The photo keeps its own pose and follows the video's changes. About 0.2 s a frame on an 8 Elite,
   no checkpoint involved; the same Faces download.
 - **Colour**: **Match colours** on the Image node keeps an image to image, inpaint or Fix faces result in the colours of
-  the picture going in; **Colour correction** and **Adjust colours** (brightness, contrast, saturation, warmth) on the Output node, after every Run or on the last picture at a tap, without rendering it again.
+  the picture going in; **Colour correction** and **Adjust colours** (brightness, contrast, saturation, warmth) on the Output node.
+- **Change a picture after it is made**: an upscale, colour correction or the colour sliders work on the picture that is there, without drawing it again. Step back and forward through what you tried; a line on the picture compares each look with the untouched one, and Results keeps the last look.
+- **Press and hold any icon** to read what it does.
 - **LoRA library**: sort LoRAs by name, newest, most used or size, filter by base model (Anima 2.9B LoRAs apart from Anima 2B's), star favourites, set a LoRA's model by hand when its file is not recognised, and sort them into your own folders.
 - **Draw on a picture**: doodle shapes and colours over the image node's photo (or a blank page) and let image to image make them real; pinch to zoom, pick a colour from the picture or any colour from a picker.
 - **Recipes**: text to image, image to image, inpaint, upscale, edit a face, image edit, text / image to video, motion transfer and two Advanced flows, grouped as Pictures, Faces, Advanced, Edit and Video, each from least to most demanding; one your phone can't run says so. Import someone's flow from the **+** beside Models and Flows.
@@ -56,7 +58,7 @@ Image to image still run there with an imported SDXL MNN or SD 1.5 CPU model, on
 - **53 checkpoints in the catalogue**: SD 1.5, SD 1.5 Swap, SDXL, SDXL Swap, Anima and the DiT family, each downloaded on demand. A **Community** tab under SDXL and SDXL Swap lists models converted by community members on an 8 Gen 3, so they run on the 8 Gen 3 and newer; they are hosted on their converters' own pages.
 - **FLUX.2 Klein 4B / 9B, Z-Image Turbo, NitroFusion 2, Qwen Image 2.1 (and its 8-step Turbo), Krea 2 Turbo, Anima Turbo 1.1 and 1.2b, Anima 2.9B (preview)**: any size from 512 to 2048 in 64 px steps, no reload to change it.
 - **MOSS-Image SFT** (8 steps): OpenMOSS's 5B model (the SFT release) with a 9B text encoder (Qwen3.5) and lodestones' 8-step speed-up applied every time. Careful, detailed pictures: about 35 s at 512x512 and 2 min at 1024x1024 on an 8 Elite. About 10 GB. Text to image and inpaint.
-- **MOSS-Image SFT** (4 steps): the same model with akhaliq's 4-step speed-up: about half the time of 8 steps: about 20 s at 512x512 and 1 min at 1024x1024 on an 8 Elite. It shares the encoder and decoder with the 8-step model when that is installed.
+- **MOSS-Image SFT** (4 steps): the same model with akhaliq's 4-step speed-up: about half the time of 8 steps: about 30 s at 1024x1024 on an 8 Elite. It shares the encoder and decoder with the 8-step model when that is installed.
 - **MOSS-Image Base** (8 steps): the same model before its SFT training, with lodestones' 8-step speed-up for it. It shares
   its text encoder, VAE and tokenizer with MOSS-Image SFT, so with SFT installed it is a 4.4 GB download. Text to image and inpaint.
 - **MOSS-Image Turbo** (8 steps): molbal's GGUF of MOSS-Image SFT with the 8-step speed-up merged in, so nothing is
