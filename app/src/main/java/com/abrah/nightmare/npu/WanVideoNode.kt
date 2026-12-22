@@ -792,6 +792,7 @@ object WanVideoNode : NodeType {
                 motion?.let { m -> "motion=${m.uri}/${m.mode.id}/${m.startMs}/${m.rect?.joinToString(",").orEmpty()}" },
                 // ⚠ The long-video knobs change the frames (rate, crop, start picture) or the file (sound).
                 motion?.let { m -> "motion2=${m.fps}/${m.follow}/${m.align}/${m.keepAudio}" },
+                refKeyPart(inputs[H3Node.REFERENCE]),
             ))
                 .joinToString("\u0000")
         )
@@ -1387,6 +1388,14 @@ object WanVideoNode : NodeType {
     private const val HEADER_BYTES = 20
 
     private const val TAG = "WanVideo"
+
+    /**
+     * ⚠⚠ Audit A12-2: H3's REFERENCE picture is part of what the clip is made from. It was not in the key: with a
+     * typed seed, another reference picture wrote the new clip over the old one's file, and Results kept only the
+     * first. Null with no reference, so every other clip keeps its name.
+     */
+    internal fun refKeyPart(reference: com.abrah.nightmare.Value?): String? =
+        (reference as? com.abrah.nightmare.Value.Image)?.let { "ref=" + it.address() }
 
     private fun sha1(s: String): String =
         MessageDigest.getInstance("SHA-1").digest(s.toByteArray())
