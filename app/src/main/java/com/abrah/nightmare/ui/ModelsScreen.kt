@@ -458,6 +458,8 @@ fun ModelsScreen(
     // without a confirm at all while the checkpoint beside it had one — the
     // inconsistency the phone reported.
     var deletingUpscaler by remember { mutableStateOf<UpscalerSpec?>(null) }
+    // ⚠ Audit A13-1: the one Delete on Models that did not ask.
+    var deletingMrj by remember { mutableStateOf<com.abrah.nightmare.MrjCatalog.Entry?>(null) }
     // ⚠⚠⚠ …and the same for the video models, which is the BIGGEST delete in
     // the app and shipped without one. A checkpoint asks before costing a ~1 GB
     // re-download and an upscaler asks before costing 24 MB; this threw away
@@ -833,7 +835,7 @@ fun ModelsScreen(
                     progress = row.progress,
                     onCancel = onCancel,
                     onInstall = { onInstallMrj(e) },
-                    onDelete = { onDeleteMrj(e) },
+                    onDelete = { deletingMrj = e },
                     onUse = if (e.kind == com.abrah.nightmare.MrjCatalog.Kind.UPSCALER) null else ({ onUseMrj(e) }),
                     // ⭐ Gated only when sure; otherwise a warning and the user's call (the user, 2026-12-09).
                     unsupportedNote = when (e.fit) {
@@ -1194,6 +1196,16 @@ fun ModelsScreen(
     // ⚠ All three kinds of model ask through [ConfirmDelete] — one dialog, one
     // verb, one pair of buttons (`docs/UI.md` §8.2). They shipped as three
     // copies with two dismiss labels and two confirm styles.
+    // ⚠ Audit A13-1: a Mr.J model went on the tap, with nothing said when it was the model in use.
+    deletingMrj?.let { e ->
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, e.label),
+            body = stringResource(R.string.models_delete_downloaded_body, mb(e.bytes), mb(e.bytes)),
+            onConfirm = { onDeleteMrj(e) },
+            onDismiss = { deletingMrj = null },
+        )
+    }
+
     deletingUpscaler?.let { spec ->
         val row = upscalers.firstOrNull { it.spec.id == spec.id }
         val label = spec.labelRes?.let { stringResource(it) } ?: spec.label
