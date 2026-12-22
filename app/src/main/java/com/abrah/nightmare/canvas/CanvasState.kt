@@ -352,7 +352,9 @@ data class CanvasState(
             // not a request to enter multi-select.
             return copy(
                 gesture = Gesture.ResizingNode(
-                    box.id, workflow.widthOf(box.id), world, workflow.proseLinesOf(box.id),
+                    // ⚠ Audit A08-5: the width the node is DRAWN at (its type's default when none is recorded). The
+                    // overload without the type gave 190 for a Prompt or Output drawn at 380: the first drag halved it.
+                    box.id, workflow.widthOf(box.id, types[workflow.graph.byId[box.id]?.type]), world, workflow.proseLinesOf(box.id),
                 ),
                 message = null,
             )
