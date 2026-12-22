@@ -1264,6 +1264,8 @@
     <string name="run_hires_no_upscaler">하이레스 픽스를 건너뛰었습니다: 업스케일러가 설치되어 있지 않습니다. 모델에서 하나 다운로드하세요</string>
     <string name="run_hires_too_large">하이레스 픽스를 건너뛰었습니다: %1$dx%2$d는 두 배로 키우기에 너무 큽니다</string>
     <string name="run_hires_no_square">하이레스 픽스를 건너뛰었습니다: %1$dx%2$d로 모델을 로드하지 못했습니다</string>
+    <string name="run_hires_not_this_model">하이레스 픽스를 건너뛰었습니다: 이 모델은 디테일을 다시 그릴 수 없습니다</string>
+    <string name="run_hires_not_redrawn">하이레스 픽스: 디테일을 다시 그리지 못했습니다. 확대한 이미지는 유지됩니다</string>
     <string name="run_hires_upscaling">하이레스 픽스: 2배 업스케일 중</string>
     <string name="run_enlarging">2배 확대 중</string>
     <string name="run_enlarge_no_upscaler">확대하지 않음: 업스케일러가 설치되어 있지 않습니다. 모델에서 하나 다운로드하세요</string>

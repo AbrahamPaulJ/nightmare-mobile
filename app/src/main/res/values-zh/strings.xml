@@ -1267,6 +1267,8 @@
     <string name="run_hires_no_upscaler">已跳过高清修复：未安装放大模型。请在“模型”中下载</string>
     <string name="run_hires_too_large">已跳过高清修复：%1$dx%2$d 太大，无法放大一倍</string>
     <string name="run_hires_no_square">已跳过高清修复：无法以 %1$dx%2$d 加载模型</string>
+    <string name="run_hires_not_this_model">已跳过高清修复：此模型无法重绘细节</string>
+    <string name="run_hires_not_redrawn">高清修复：无法重绘细节，已保留放大后的图片</string>
     <string name="run_hires_upscaling">高清修复：放大 ×2</string>
     <string name="run_enlarging">正在放大 ×2</string>
     <string name="run_enlarge_no_upscaler">未放大：未安装放大器。请在“模型”中下载</string>

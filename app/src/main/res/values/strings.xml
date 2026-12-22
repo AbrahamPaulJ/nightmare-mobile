@@ -1299,6 +1299,8 @@
     <string name="run_hires_no_upscaler">Hires fix skipped: no upscaler installed. Download one in Models</string>
     <string name="run_hires_too_large">Hires fix skipped: %1$dx%2$d is too large to double</string>
     <string name="run_hires_no_square">Hires fix skipped: could not load the model at %1$dx%2$d for it</string>
+    <string name="run_hires_not_this_model">Hires fix skipped: this model cannot redraw the detail</string>
+    <string name="run_hires_not_redrawn">Hires fix: the detail could not be redrawn. The upscaled picture is kept</string>
     <string name="run_hires_upscaling">hires fix: upscaling ×2</string>
     <string name="run_enlarging">enlarging ×2</string>
     <string name="run_enlarge_no_upscaler">Not enlarged: no upscaler installed. Download one in Models</string>

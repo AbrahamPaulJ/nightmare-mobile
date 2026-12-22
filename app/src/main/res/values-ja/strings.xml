@@ -1281,6 +1281,8 @@
 <string name="run_hires_no_upscaler">ハイレゾ修正をスキップしました：アップスケーラーがインストールされていません。モデルでダウンロードしてください</string>
 <string name="run_hires_too_large">ハイレゾ修正をスキップしました：%1$dx%2$d は 2 倍にするには大きすぎます</string>
 <string name="run_hires_no_square">ハイレゾ修正をスキップしました：そのためのモデルを %1$dx%2$d で読み込めませんでした</string>
+<string name="run_hires_not_this_model">ハイレゾ修正をスキップしました：このモデルはディテールを描き直せません</string>
+<string name="run_hires_not_redrawn">ハイレゾ修正：ディテールを描き直せませんでした。拡大した画像を残します</string>
 <string name="run_hires_upscaling">ハイレゾ修正：×2 にアップスケール中</string>
 <string name="run_enlarging">×2 に拡大中</string>
 <string name="run_enlarge_no_upscaler">拡大しませんでした：アップスケーラーがインストールされていません。モデルでダウンロードしてください</string>
