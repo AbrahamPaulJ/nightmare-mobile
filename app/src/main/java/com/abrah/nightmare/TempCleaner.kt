@@ -83,13 +83,15 @@ object TempCleaner {
      * shows a total, but a bug here is invisible without the names.
      */
     fun targets(context: Context, busy: Boolean = false): List<File> {
+        // ⚠ An API render holds only [RunLock]: asked here, so the size Settings shows and what is deleted agree.
+        val live = busy || RunLock.heldBy != null
         val ext = context.getExternalFilesDir(null)
         val out = mutableListOf<File>()
 
         // ⚠⚠ Only when nothing is installing — see the class note.
         // ⚠ BOTH model places ([ModelStorage]): a move leaves the old one's
         // part-files behind, and they are scratch wherever they sit.
-        if (!busy) {
+        if (!live) {
             for (place in ModelStorage.Place.entries) {
                 val root = ModelStorage.rootFor(context, place)
                 File(root, "downloads").takeIf { it.isDirectory }?.let { out += it }
@@ -109,17 +111,17 @@ object TempCleaner {
             ext.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".logcat") }.forEach { out += it }
         }
         for (d in INTERNAL_SCRATCH_DIRS) File(context.filesDir, d).takeIf { it.isDirectory }?.let { out += it }
-        // ⚠ While busy, not the clips a run is writing or showing, nor the API's uploads.
-        context.cacheDir?.listFiles()?.filter { !busy || it.name !in LIVE_CACHE }?.forEach { out += it }
+        context.cacheDir?.listFiles()?.filter { !live || it.name in SAFE_WHILE_BUSY }?.forEach { out += it }
         return out
     }
 
     /**
-     * ⚠ Audit A11-3: every cache folder a run in flight reads or writes, not only the clips. A press during a Music run
-     * deleted the song being made (`music`, `flash-tmp`), during Motion transfer the copied driving clip (`videos_in`),
-     * on an 8 Gen 1 the runner's work folders. They are still cleaned when nothing runs.
+     * ⚠⚠ Audit A11-3: what the cache folder may lose while anything runs, by name. ⚠ The list used to name what to KEEP,
+     * and every folder a new model added was missing from it: a press during a Music run deleted the song being made,
+     * during Motion transfer the copied driving clip. A name nobody listed is now kept until nothing runs. Only the
+     * harness's own probe pictures belong here: never a folder a node, an engine or the API writes to.
      */
-    private val LIVE_CACHE = setOf("video", "api", "music", "flash-tmp", "videos_in", "hexanima", "hexanima-moss", "rmbg_matte")
+    internal val SAFE_WHILE_BUSY = setOf("aspect_i2i_src.png", "save_upscaled_square.png")
 
     private fun sizeOf(f: File): Long =
         if (f.isDirectory) f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
