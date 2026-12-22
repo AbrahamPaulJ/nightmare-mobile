@@ -186,7 +186,7 @@ class WanA14Test {
     }
     /**
      * ⭐ A 14B LoRA's expert from its file name (engine `dit/068`): a Wan 2.2 pair's halves by name, everything else (a
-     * Wan 2.1 14B LoRA, Joachim's TG #7454) on both. ⚠ "highlights" or "below" are not halves.
+     * Wan 2.1 14B LoRA, TG #7454) on both. ⚠ "highlights" or "below" are not halves.
      */
     @Test
     fun aFourteenBLoraFindsItsExpertByName() {

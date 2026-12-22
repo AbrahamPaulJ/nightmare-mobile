@@ -218,6 +218,21 @@ fun archLabel(arch: Int): String = when {
     else -> "888+"
 }
 
+/**
+ * ⭐ What a flow or a model says it needs on an 8s chip that has a floor of its own ([com.abrah.nightmare.Build.noFp16MinArch]).
+ * ⚠ Not [archLabel] of that floor: it is v73, the 8 Gen 2's too, which cannot run what the 8s chips do on INT8.
+ */
+const val S_CHIPS_LABEL = "8s Gen 3+"
+
+/** ⭐ A flow's chip badge on this phone. */
+internal fun flowChipLabel(r: com.abrah.nightmare.canvas.Recipe, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
+    if (r.floorOn(caps) != r.minArch) S_CHIPS_LABEL else archLabel(r.minArch)
+
+/** ⭐ A model's: the LOWEST floor of any build ([StatusLine]). */
+internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
+    if (spec.builds.any { it.noFp16RunsOn(caps) }) S_CHIPS_LABEL
+    else archLabel(spec.builds.minOfOrNull { it.minArch } ?: spec.minHtpArch)
+
 /** ⭐ Which group a family sits in on the Family menu. */
 fun Family.isModern(): Boolean = dit
 
@@ -667,8 +682,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
     // takes Klein 4B's FP8 (v79) and the card read "8 Elite+" for a model the 8 Gen 3 runs too
     // (the user, 2026-10-10); SD 1.5 read "8 Gen 2+" for models whose `_min` build runs from the 888.
     // ⭐ ...except on an 8s chip that has a floor of its own ([com.abrah.nightmare.Build.noFp16MinArch]): MOSS is not "8 Gen 3+" there.
-    val arch = spec.builds.firstOrNull { it.noFp16RunsOn(com.abrah.nightmare.DeviceProbe.caps()) }?.noFp16MinArch
-        ?: spec.builds.minOfOrNull { it.minArch } ?: spec.minHtpArch
+    val chip = modelChipLabel(spec, com.abrah.nightmare.DeviceProbe.caps())
     val (dot, word) = when {
         row.selected && row.installed -> MaterialTheme.colorScheme.primary to stringResource(R.string.mb_status_in_use)
         row.installed -> Color(0xFF34C38F) to stringResource(R.string.mb_status_installed)
@@ -685,7 +699,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!spec.isCustom) {
-                Text(archLabel(arch), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(chip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(8.dp))
             }
             Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
