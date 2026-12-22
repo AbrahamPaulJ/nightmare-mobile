@@ -22,3 +22,18 @@ internal fun copyWhole(target: File, open: () -> InputStream?) {
         part.delete()
     }
 }
+
+/**
+ * ⭐ Audit V2-2: the file a node's drawing is written to. The node's name went into the file name as typed, and a
+ * node may be named `face/ref`: the write threw in a coroutine with no handler and the app closed at Draw's Done.
+ */
+internal fun drawingFile(dir: File, nodeId: String, stamp: Long): File =
+    File(dir, nodeId.replace(Regex("[^A-Za-z0-9._-]"), "_") + "_$stamp.png")
+
+/** ⚠ Blocking. Throws when the folder cannot be made, the file not written (a full disk) or the picture not encoded. */
+internal fun writePng(f: File, bmp: android.graphics.Bitmap) {
+    f.parentFile?.mkdirs()
+    f.outputStream().use {
+        if (!bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) throw IOException("the picture could not be encoded")
+    }
+}
