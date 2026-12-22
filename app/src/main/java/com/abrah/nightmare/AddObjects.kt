@@ -136,7 +136,15 @@ object AddObjects {
     /** The objects as they were first placed ([ORIGINAL]). */
     fun originalsOf(params: Map<String, String>): List<Placed> = decode(params[ORIGINAL])
 
-    /** ⭐ The object layers in use, in order — contiguous from [FIRST_LAYER]. */
+    /**
+     * ⭐ What keeps a layer in use: its objects, and what Reset would bring back. ⚠⚠ Audit A10-3: only the objects
+     * counted. Remove on the one object of layer 2, with a layer 3 above it, took layer 2's chip away (its Reset and
+     * bin with it) while Add objects still said every layer was taken.
+     */
+    fun holding(params: Map<String, String>): List<Placed> =
+        of(params).let { on -> if (params[ENABLE].equals("true", ignoreCase = true)) on + originalsOf(params) else on }
+
+    /** ⭐ The object layers in use ([holding]), in order — contiguous from [FIRST_LAYER]. */
     fun layers(objects: List<Placed>): List<Int> = objects.map { it.layer }.distinct().sorted()
 
     /** ⭐ Where the next Add object goes, or null when every layer is taken. */

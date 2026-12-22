@@ -92,6 +92,26 @@ class MaskLayersTest {
         assertEquals(null, AddObjects.nextLayer(listOf(obj, obj.copy(layer = 3))))
     }
 
+    /** ⭐⭐ Audit A10-3: Remove on a layer's only object hid that layer, and Add objects still said all were taken. */
+    @Test
+    fun aLayerEmptiedByRemoveStaysForItsReset() {
+        var p: Map<String, String> = mapOf(AddObjects.ENABLE to "true")
+        p = p + AddObjects.added(p, obj)
+        p = p + AddObjects.added(p, obj.copy(layer = 3))
+        p = p + AddObjects.removed(p, 0)
+        assertEquals("layer 2 is still listed", listOf(2, 3), AddObjects.layers(AddObjects.holding(p)))
+        assertEquals("and still taken", null, AddObjects.nextLayer(AddObjects.holding(p)))
+        // Its bin frees it, with no object and no reset point left behind.
+        p = p + AddObjects.layerDeleted(p, 2)
+        assertEquals(listOf(2), AddObjects.layers(AddObjects.holding(p)))
+        assertEquals(3, AddObjects.nextLayer(AddObjects.holding(p)))
+        // Removed on the top layer: a new object never lands on a layer whose Reset holds another.
+        val one = mapOf(AddObjects.ENABLE to "true").let { it + AddObjects.added(it, obj) }
+        val gone = one + AddObjects.removed(one, 0)
+        assertEquals(3, AddObjects.nextLayer(AddObjects.holding(gone)))
+        assertEquals("off: no layers", emptyList<Int>(), AddObjects.layers(AddObjects.holding(gone + (AddObjects.ENABLE to "false"))))
+    }
+
     /** ⭐⭐ Reset puts ONE layer back as ✓ left it — removed objects included. */
     @Test
     fun resetPutsOneLayerBack() {
