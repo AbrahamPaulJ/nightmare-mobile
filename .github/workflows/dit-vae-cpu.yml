@@ -1,0 +1,40 @@
+# Anima's full decoder on the CPU for one picture (backend-patches/dit/tests/224-vae-cpu), on an ARM machine: the same picture with and without a patch, its time and memory.
+name: dit-vae-cpu
+on:
+  workflow_dispatch:
+  push:
+    branches: ["engine-cpu-decode*"]
+    paths: ["backend-patches/dit/**", ".github/workflows/dit-vae-cpu.yml"]
+permissions:
+  contents: read
+jobs:
+  decode:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { patch: 224, side: 64 }
+          - { patch: 224, side: 128 }
+          - { patch: 231, side: 64 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: The engine's tree without the patch, and with it
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          S=/tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          put() { for p in "${@:2}"; do
+            case "$p" in
+              *.ggml.patch) patch -s -p1 -d "$1/ggml" < "$GITHUB_WORKSPACE/$p" ;;
+              *.sdcpp.patch) patch -s -p1 -d "$1" < "$GITHUB_WORKSPACE/$p" ;;
+            esac; done; }
+          ALL=$(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series" | tr -s ' \r' '\n')
+          for n in old new; do mkdir /tmp/$n && cp -r "$S/." /tmp/$n/; done
+          put /tmp/old $(grep -v '/${{ matrix.patch }}-' <<< "$ALL"); put /tmp/new $ALL
+      - name: Decode
+        run: |
+          python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
+          bash backend-patches/dit/tests/224-vae-cpu/run.sh /tmp/old /tmp/new ${{ matrix.side }} | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}

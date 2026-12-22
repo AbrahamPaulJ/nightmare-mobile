@@ -1,0 +1,25 @@
+--- a/src/model/vae/wan_vae.hpp
++++ b/src/model/vae/wan_vae.hpp
+@@ -89,6 +89,22 @@
+                 if (ggml_backend_supports_op(ctx->backend, out)) {
+                     return out;
+                 }
++                // nightmare (dit/224): the CPU has no such op. One frame, so all but the kernel's last time slice meet the zero frames put before
++                // it: that slice alone, as a 2D convolution in its small work buffer, not a kd times larger im2col of the whole picture.
++                if (sd_backend_is_cpu(ctx->backend)) {
++                    const int64_t oc = w->ne[3] / in_channels;
++                    ggml_tensor* k   = w;
++                    if (kd > 1) {
++                        k = ggml_cont(ctx->ggml_ctx, ggml_view_4d(ctx->ggml_ctx, w, w->ne[0], w->ne[1], 1, w->ne[3],
++                                                                  w->nb[1], w->nb[2], w->nb[3], (kd - 1) * w->nb[2]));
++                    }
++                    k   = ggml_reshape_4d(ctx->ggml_ctx, k, w->ne[0], w->ne[1], in_channels, oc);
++                    out = ggml_conv_2d_direct(ctx->ggml_ctx, k, ggml_reshape_4d(ctx->ggml_ctx, x, x->ne[0], x->ne[1], in_channels, 1),
++                                              std::get<2>(stride), std::get<1>(stride), std::get<2>(padding), std::get<1>(padding),
++                                              std::get<2>(dilation), std::get<1>(dilation));
++                    out = ggml_reshape_4d(ctx->ggml_ctx, out, out->ne[0], out->ne[1], 1, oc);
++                    return b == nullptr ? out : ggml_add(ctx->ggml_ctx, out, ggml_reshape_4d(ctx->ggml_ctx, b, 1, 1, 1, oc));
++                }
+             }
+ 
+             if (cache_x != nullptr && lp2 > 0) {
