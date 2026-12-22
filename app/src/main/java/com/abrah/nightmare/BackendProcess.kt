@@ -166,7 +166,12 @@ object BackendProcess {
         // ⭐ GitHub #61/#62/#142 (HONOR, SM8975): the DSP refused QNN's session before any model or arch mattered, and the
         // report quoted `loadRemoteSymbols failed with err 4000`. The DiT engine opens its own session, and ran there.
         if (launch.any { QNN_SESSION_REFUSED in it }) return NPU_SESSION_REFUSED
-        val raw = launch.lastOrNull {
+        // ⚠⚠ Audit A01-8: …and once the launch has taken a render, only THAT render's lines (after its `Req Rcvd`,
+        // as `npuSpaceRefused` and [endWasAbnormal] cut). A render killed for memory prints nothing, and was
+        // explained with an error an earlier render of the same launch had logged. ⚠ Newest-first: the lines after
+        // the last request are the ones BEFORE its index.
+        val mine = launch.indexOfFirst { REQUEST in it }.let { if (it >= 0) launch.take(it) else launch }
+        val raw = mine.lastOrNull {
             (it.contains("[ ERROR ]") || it.trimStart().startsWith("ERROR")) && HARMLESS_ERRORS.none { h -> h in it }
         } ?: return null
         // ⭐ QNN's own words for a phone with no Hexagon NPU (GitHub #85, a MediaTek MT6835), said for a person.
@@ -185,6 +190,9 @@ object BackendProcess {
     val processId: Int? get() = process?.let { System.identityHashCode(it) }
 
     private const val EXEC_PREFIX = "exec: "
+
+    /** ⚠ What the backend prints as it takes a render (`main.cpp`, "Req Rcvd: P:…"). */
+    private const val REQUEST = "Req Rcvd"
 
     internal const val QNN_SESSION_REFUSED = "DspTransport.getHandle failed"
 
@@ -1547,7 +1555,12 @@ object BackendProcess {
             // when a NODE switched checkpoint, because that is the one path
             // where stop and start are milliseconds apart; the Models tab stops
             // the backend seconds before the next Run launches.
+            val byApp = stopping === p
             synchronized(this@BackendProcess) {
+                // ⚠ Audit A01-10: BEFORE `process` is cleared. A reader that finds no process ([awaitExit] returns at
+                // once then) must find THIS exit: it was set after the block, and a death was explained with the
+                // previous exit's code, or with none.
+                lastExit = Exit(code, System.currentTimeMillis(), byApp, System.identityHashCode(p))
                 if (process === p) {
                     process = null
                     launchedKey = null
@@ -1560,11 +1573,9 @@ object BackendProcess {
                     appContext?.let { BackendKeepAliveService.release(it, BackendKeepAliveService.BACKEND) }
                 }
             }
-            val byApp = stopping === p
             // ⭐ A crash leaves the next launch in doubt ([endWasAbnormal]); [stop] marks a stop mid-render itself.
             if (!byApp && endWasAbnormal(byApp = false, streaming = false, lines = newestLaunch())) abnormalEndPending = true
             say("[exited $code]" + if (byApp) " (stopped by the app)" else "")
-            lastExit = Exit(code, System.currentTimeMillis(), byApp, System.identityHashCode(p))
         }.apply { isDaemon = true; name = "backend-monitor" }.start()
     }
 
