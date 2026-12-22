@@ -41,4 +41,32 @@ class DrawingSaveTest {
         assertTrue("the drawing is a file that reads", f.isFile && f.length() > 0)
         assertEquals("…directly in the drawings folder", File(app.filesDir, "drawings"), f.parentFile)
     }
+
+    /**
+     * ⭐ Audit A09-4: Clear drawing pressed while an autosave is still encoding ends with NO drawing. The slow save
+     * landed last and put the drawing back; its file is not left behind either.
+     */
+    @Test
+    fun aClearAfterASlowSaveStaysCleared() {
+        vm.openRecipe(RECIPES.first { it.id == "img2img" })
+        val image = vm.canvas.workflow.graph.nodes.single { it.type == LoadImageNode.name }.id
+        fun drawing() = vm.canvas.workflow.graph.byId[image]!!.params[LoadImageNode.DRAWING].orEmpty()
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val written = java.util.concurrent.CopyOnWriteArrayList<File>()
+        val done = java.util.concurrent.CountDownLatch(1)
+        vm.drawingEncoder = { f, _ ->
+            gate.await(10, TimeUnit.SECONDS)
+            f.parentFile?.mkdirs(); f.writeText("png"); written += f
+            done.countDown()
+        }
+        vm.saveDrawing(image, Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
+        vm.saveDrawing(image, null)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("", drawing())
+        gate.countDown()
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        repeat(40) { shadowOf(Looper.getMainLooper()).idleFor(25, TimeUnit.MILLISECONDS); Thread.sleep(10) }
+        assertEquals("the older save came back", "", drawing())
+        assertTrue("its file was left behind", written.none { it.exists() })
+    }
 }
