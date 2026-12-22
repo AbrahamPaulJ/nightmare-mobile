@@ -80,7 +80,7 @@ same('glue', got, want)
 print('golden wan:', 'FAILED, %d' % bad if bad else f'all of {L} blocks and the glue ok')
 
 # ---- the whole model: wanrun on the stand-in NPU (wan-fake/) against Wan's forward pass written here from the checkpoint's own tensors
-def forward(z, t, ctx, nb):                                 # z [C][T][H][W]; wan/modules/model.py in its own order, float
+def forward(z, t, ctx, nb, pos=1):                                 # z [C][T][H][W]; wan/modules/model.py in its own order, float
     w = lambda n: T[n][3].astype(np.float64); lin = lambda n, x: x @ w(n + '.weight').T + w(n + '.bias')
     gelu = lambda x: 0.5 * x * (1 + np.tanh(np.sqrt(2 / np.pi) * (x + 0.044715 * x ** 3))); silu = lambda x: x / (1 + np.exp(-x))
     _, f, h, wd = z.shape; h //= 2; wd //= 2
@@ -89,7 +89,7 @@ def forward(z, t, ctx, nb):                                 # z [C][T][H][W]; wa
     a = t * 10000.0 ** (-np.arange(128) / 128); e = lin('time_embedding.2', silu(lin('time_embedding.0', np.concatenate([np.cos(a), np.sin(a)]))))
     e0 = lin('time_projection.1', silu(e)).reshape(6, D); c = lin('text_embedding.2', gelu(lin('text_embedding.0', ctx)))
     grid = np.stack(np.meshgrid(np.arange(f), np.arange(h), np.arange(wd), indexing='ij'), -1).reshape(-1, 3)
-    ang = np.concatenate([np.outer(grid[:, k], 10000.0 ** (-np.arange(0, d, 2) / d)) for k, d in enumerate((44, 42, 42))], 1)
+    ang = np.concatenate([np.outer(grid[:, k], 10000.0 ** (-np.arange(0, d, 2) / d)) for k, d in enumerate((44, 42, 42))], 1) * pos
     def att(p, x, y, rope):
         q = {m: w(p + m + '.weight') for m in 'qkvo'}; q.update({'b' + m: w(p + m + '.bias') for m in 'qkvo'}); q['nq'], q['nk'] = w(p + 'norm_q.weight'), w(p + 'norm_k.weight')
         return mk.attn(x, y, q, H, ang if rope else None, len(y))
@@ -108,10 +108,14 @@ if len(sys.argv) > 4:
         q = [f'load {W}/pack']; want = []
         for k, (shape, t, rows) in enumerate(clips):
             z, c = (g.standard_normal(s).astype(np.float32) for s in (shape, (rows, X))); z.tofile(f'{W}/z{k}'); c.tofile(f'{W}/c{k}'); want.append(forward(z, t, c, nb))
+            if nb == L and k == 0: wrong = {'no positions': forward(z, t, c, nb, 0), 'other text': forward(z, t, c[::-1] * -1, nb), 'timestep + 5': forward(z, t + 5, c, nb), 'rows and columns swapped': forward(z.reshape(C, 3, 10, 6), t, c, nb).reshape(z.shape)}
             q += [f'ctx {W}/c{k} {rows}', f'step {shape[3]} {shape[2]} {shape[1]} {t} {W}/z{k} {W}/o{k}']
         r = subprocess.run([sys.argv[4]], input='\n'.join(q + ['quit', '']), capture_output=True, text=True, env={**os.environ, 'NM_WAN_BLOCKS': str(nb)})
         if r.returncode or 'error' in r.stdout: print(f'wanrun, {nb} blocks: FAILED', r.returncode, r.stdout, r.stderr[-1500:]); bad += 1; continue
         for k, y in enumerate(want):
             o = np.fromfile(f'{W}/o{k}', np.float32).reshape(y.shape); err = np.linalg.norm(o - y) / np.linalg.norm(y); bad += not err < 0.02
             print(f'wanrun, {nb} blocks, clip {k} {y.shape[3]}x{y.shape[2]}x{y.shape[1]}: rel-err {err:.5f} {"ok" if err < 0.02 else "WRONG"}')
+        if nb == L:                                         # the same check on faulty references: each must fail
+            o = np.fromfile(f'{W}/o0', np.float32).reshape(want[0].shape)
+            for n, y in wrong.items(): err = np.linalg.norm(o - y) / np.linalg.norm(y); bad += err < 0.02; print(f'wanrun control, {n}: rel-err {err:.5f} {"NOT CAUGHT" if err < 0.02 else "caught"}')
 sys.exit(bad > 0)
