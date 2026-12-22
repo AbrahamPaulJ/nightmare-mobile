@@ -485,7 +485,11 @@ object AddObjects {
     fun band(o: Placed, cut: Bitmap, photoW: Int, photoH: Int, ring: Float = o.ring): MaskOp.Placed {
         val rect = placedRect(o, cut, photoW, photoH)
         // ⚠ Worked small: a hard ring does not need the cut's full resolution.
-        val s = (RING_EDGE.toFloat() / maxOf(cut.width, cut.height)).coerceAtMost(1f)
+        // ⚠⚠ Audit A01-3: and smaller still where the ring is wide beside the object ([ringEdge]): the work bitmap is
+        // the cut PLUS the ring on every side, and a 5 % object with the widest ring asked for 8,068 px a side
+        // (over the heap: the mask window froze, then the app closed).
+        val edge = ringEdge(2f * ring * photoW / rect.width().coerceAtLeast(1f))
+        val s = (edge.toFloat() / maxOf(cut.width, cut.height)).coerceAtMost(1f)
         val cw = (cut.width * s).toInt().coerceAtLeast(1)
         val ch = (cut.height * s).toInt().coerceAtLeast(1)
         // The ring's outer width, photo px -> work px.
@@ -551,6 +555,16 @@ object AddObjects {
 
     /** The longest edge a ring is worked at. */
     private const val RING_EDGE = 384
+
+    /** ⚠ The longest side the ring's padded work bitmap may have ([ringEdge]). */
+    private const val RING_WORK_MAX = 1020
+
+    /**
+     * ⚠ Audit A01-3: the cut's work edge for a ring [grow] times the object's width on each side: [RING_EDGE], less
+     * where the padding would take the work bitmap past [RING_WORK_MAX]. Never under 16 px.
+     */
+    internal fun ringEdge(grow: Float): Int =
+        minOf(RING_EDGE.toFloat(), RING_WORK_MAX / (1f + 2f * grow.coerceAtLeast(0f))).toInt().coerceAtLeast(16)
 
     private data class RingKey(val cut: Bitmap, val cw: Int, val ch: Int, val out4: Int, val in4: Int)
 
