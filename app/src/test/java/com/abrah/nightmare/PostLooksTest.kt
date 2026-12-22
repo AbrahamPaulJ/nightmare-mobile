@@ -62,6 +62,8 @@ class PostLooksTest {
         }
         override fun setSettings(nodeId: String, params: Map<String, String>) { canvas = canvas.setParams(nodeId, params) }
         override suspend fun image(id: String) = pixels[id]
+        var originals = emptyMap<String, Look>()
+        override fun originalOf(imageId: String) = originals[imageId]
         override suspend fun store(bitmap: Bitmap, looks: Looks) = "img${pixels.size}".also { pixels[it] = bitmap }
         override suspend fun upscale(src: Bitmap, original: Look, params: Map<String, String>): Bitmap {
             upscales++
@@ -262,6 +264,22 @@ class PostLooksTest {
         assertEquals("base", phone.shown("a"))
         assertEquals("false", phone.param("a", up))
         assertEquals(1, count("a"))
+    }
+
+    /** ⚠ Reopened from Results the original has no settings of its own: back showed it with the switch still on (1.6.464). */
+    @Test
+    fun aReopenedPictureStepsBackWithItsSwitchOff() {
+        for (id in listOf("orig", "look")) phone.pixels[id] = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        phone.originals = mapOf("look" to Look("orig", 8, 8, emptyMap(), ""))
+        phone.canvas = phone.canvas.setParams("oa", mapOf(auto to "true"))
+        phone.canvas = phone.canvas.copy(previews = phone.canvas.previews + ("oa" to ("look" to 1f)))
+        assertEquals(1, post.of("oa")!!.at)
+        post.back("oa")
+        until("back") { phone.shown("a") == "orig" }
+        assertEquals("false", phone.param("a", auto))
+        post.forward("oa")
+        until("forward") { phone.shown("a") == "look" }
+        assertEquals("true", phone.param("a", auto))
     }
 
     @Test

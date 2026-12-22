@@ -222,7 +222,8 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         val now = was ?: PostSteps.read(node)
         val from = c.pictureInto(nodeId, host.types, "media")
         if (from == null) {
-            val original = host.originalOf(shown.first) 
+            // ⚠ Its settings are the node's with every step off: with none, going back to it left the switch on (1.6.464).
+            val original = host.originalOf(shown.first)?.copy(params = PostSteps.off(now))
                 ?: return Looks(listOf(look(shown.first, shown.second, host.ranWith(shown.first, nodeId) ?: now)))
             if (original.imageId == shown.first) return Looks(listOf(original))
             return Looks(listOf(original, look(shown.first, shown.second, host.ranWith(shown.first, nodeId) ?: now)), 1)
