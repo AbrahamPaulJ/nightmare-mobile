@@ -1173,6 +1173,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // to the autosave. A restore afterwards could only put back what was
         // there before they chose.
         restored = true
+        // ⚠ FIXREVIEW-2 on A08-6: and nothing is waited for. With no restore ever started, the autosave below was dropped
+        // for the life of the process. An edit kept for the restored flow belongs to the flow this one replaced.
+        restoreLanded = true
+        editsForRestored.clear()
         adoptGraphModel(w)
         saveWorkflow()
         refreshPreviews()

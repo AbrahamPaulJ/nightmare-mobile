@@ -341,4 +341,16 @@ class WorkflowRestoreTest {
         assertTrue("only_mine" in vm.canvas.workflow.graph.byId)
         vm.viewModelScope.cancel()
     }
+
+    /** ⭐ FIXREVIEW-2 on A08-6: a flow opened with no restore ever started is still autosaved. */
+    @Test
+    fun aFlowOpenedBeforeAnyRestoreIsStillAutosaved() {
+        val vm = HarnessViewModel(app)
+        vm.openWorkflow(mine())
+        vm.editCanvas { s -> s.setParam("only_mine", "prompt", "kept") }
+        vm.flushAutosave()
+        settle()
+        assertEquals("kept", store().load("current")?.workflow?.graph?.byId?.get("only_mine")?.params?.get("prompt"))
+        vm.viewModelScope.cancel()
+    }
 }
