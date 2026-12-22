@@ -1,0 +1,365 @@
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index cc4fc9d..4295615 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -693,28 +693,32 @@ namespace Anima {
+         struct SnapRefState {
+             std::shared_ptr<WeightAdapter> ref_adapter;
+             std::shared_ptr<WeightAdapter> tgt_adapter;
+-            sd::Tensor<float> mode_embed;  // [hidden_size]
+-            std::string lora_key;          // the adapters' files and strengths: other LoRAs, another reading
+-            std::string cache_key;         // what k and v below were read from
+-            std::vector<std::unique_ptr<sd::CachedTensor>> k, v;
+-            std::vector<AnimaSnapRef::Layout> layout;
++            std::shared_ptr<WeightAdapter> plain_adapter;  // dit/192: a call that reads no picture, without the 2-character branch
++            sd::Tensor<float> mode_embed;                  // [hidden_size]
++            std::string lora_key;                          // the adapters' files and strengths: other LoRAs, another reading
++            struct Reading {
++                std::string key;  // what k and v were read from
++                std::vector<std::unique_ptr<sd::CachedTensor>> k, v;
++                std::vector<AnimaSnapRef::Layout> layout;
++                size_t bytes = 0;
++            };
++            std::vector<Reading> readings;  // one a picture, in their order (dit/192)
+             std::vector<ggml_tensor*> ref_params;  // the reader's own stream: wanted for one pass, then evicted
+         } snapref;
+ 
+         void drop_reading() {
+-            snapref.cache_key.clear();
+-            snapref.k.clear();
+-            snapref.v.clear();
++            snapref.readings.clear();
+             cache_.held = 0;
+         }
+ 
+-        void set_snapref(std::shared_ptr<WeightAdapter> ref, std::shared_ptr<WeightAdapter> tgt, sd::Tensor<float> mode_embed, const std::string& lora_key,
+-                         std::vector<ggml_tensor*> ref_params = {}) {
+-            snapref.ref_params  = std::move(ref_params);
+-            snapref.ref_adapter = std::move(ref);
+-            snapref.tgt_adapter = std::move(tgt);
+-            snapref.mode_embed  = std::move(mode_embed);
+-            snapref.lora_key    = lora_key;
++        void set_snapref(std::shared_ptr<WeightAdapter> ref, std::shared_ptr<WeightAdapter> tgt, std::shared_ptr<WeightAdapter> plain,
++                         sd::Tensor<float> mode_embed, const std::string& lora_key, std::vector<ggml_tensor*> ref_params = {}) {
++            snapref.ref_params    = std::move(ref_params);
++            snapref.ref_adapter   = std::move(ref);
++            snapref.tgt_adapter   = std::move(tgt);
++            snapref.plain_adapter = std::move(plain);
++            snapref.mode_embed    = std::move(mode_embed);
++            snapref.lora_key      = lora_key;
+             if (snapref.ref_adapter == nullptr) {
+                 drop_reading();
+             }
+@@ -829,8 +833,9 @@ namespace Anima {
+                 mode_embed   = make_input(snapref.mode_embed);
+             } else if (taps != nullptr) {
+                 for (size_t i = 0; i < taps->size(); i++) {  // used where they lie: a copy a step was 352 MB more, twice
+-                    (*taps)[i].k = snapref.k[i]->tensor;
+-                    (*taps)[i].v = snapref.v[i]->tensor;
++                    for (const auto& reading : snapref.readings) {
++                        (*taps)[i].kept.push_back({reading.k[i]->tensor, reading.v[i]->tensor});
++                    }
+                 }
+             }
+             int64_t image_pos_len = static_cast<int64_t>(image_pe_vec.size()) / (2 * 2 * (config.head_dim / 2));
+@@ -912,8 +917,8 @@ namespace Anima {
+             return Rope::embed_nd(ids, 1, thetas, config.axes_dim);
+         }
+ 
+-        // The reader pass, once per picture, target size, mode and LoRA set.
+-        bool read_reference(int n_threads, const sd::Tensor<float>& ref, int64_t target_h, int64_t target_w) {
++        // What a reading depends on: the picture, the target size, the mode and the LoRA set.
++        std::string reading_key(const sd::Tensor<float>& ref, int64_t target_h, int64_t target_w) const {
+             uint64_t hash = 1469598103934665603ull;
+             for (int64_t i = 0; i < ref.numel(); i++) {
+                 uint32_t bits;
+@@ -921,14 +926,56 @@ namespace Anima {
+                 hash = (hash ^ bits) * 1099511628211ull;
+             }
+             const auto& rs        = ref.shape();
+-            const std::string key = std::to_string(hash) + "|" + std::to_string(rs[0]) + "x" + std::to_string(rs[1]) + "|" +
++            return std::to_string(hash) + "|" + std::to_string(rs[0]) + "x" + std::to_string(rs[1]) + "|" +
+                                     std::to_string(target_w) + "x" + std::to_string(target_h) + "|" +
+                                     std::to_string(AnimaSnapRef::mode_row()) + "|" + snapref.lora_key;
+-            if (key == snapref.cache_key) {
++        }
++
++        // The pictures this step reads, each read alone (dit/192). One that is still held is not read again, whatever its place.
++        bool read_references(int n_threads, const std::vector<sd::Tensor<float>>& refs, int64_t target_h, int64_t target_w) {
++            const size_t first = AnimaSnapRef::first_reference(refs.size());
++            std::vector<std::string> keys;
++            for (size_t i = first; i < refs.size(); i++) {
++                keys.push_back(reading_key(refs[i], target_h, target_w));
++            }
++            auto& held   = snapref.readings;
++            bool current = held.size() == keys.size();
++            for (size_t i = 0; current && i < keys.size(); i++) {
++                current = held[i].key == keys[i];
++            }
++            if (current) {
+                 return true;
+             }
++            std::vector<SnapRefState::Reading> kept(keys.size());
++            for (size_t i = 0; i < keys.size(); i++) {
++                for (auto& r : held) {
++                    if (r.key == keys[i]) {
++                        kept[i] = std::move(r);
++                        r.key.clear();
++                        break;
++                    }
++                }
++            }
++            held        = std::move(kept);  // the others are freed here, before anything new is read
++            cache_.held = 0;
++            for (const auto& r : held) {
++                cache_.held += r.bytes;
++            }
++            for (size_t i = 0; i < keys.size(); i++) {
++                if (held[i].key != keys[i] && !read_reference(n_threads, refs[first + i], target_h, target_w, held[i], i)) {
++                    drop_reading();
++                    return false;
++                }
++                held[i].key = keys[i];
++            }
++            return true;
++        }
++
++        // The reader pass of one picture into `reading`.
++        bool read_reference(int n_threads, const sd::Tensor<float>& ref, int64_t target_h, int64_t target_w,
++                            SnapRefState::Reading& reading, size_t index) {
++            const auto& rs   = ref.shape();
+             const int64_t t0 = ggml_time_ms();
+-            drop_reading();
+             sd::Tensor<float> t(std::vector<int64_t>{1});
+             sd::Tensor<float> context(std::vector<int64_t>{1024, 1});
+             sd::Tensor<float> t5_weights(std::vector<int64_t>{1});
+@@ -970,23 +1017,23 @@ namespace Anima {
+                 auto v = cache_.take("snapref.v." + std::to_string(i));
+                 if (k == nullptr || v == nullptr) {
+                     LOG_ERROR("snapref: block %d kept no K and V (flash attention off?)", i);
+-                    drop_reading();
+                     return false;
+                 }
+-                AnimaSnapRef::dump("k" + std::to_string(i) + ".bin", k->tensor);
+-                AnimaSnapRef::dump("v" + std::to_string(i) + ".bin", v->tensor);
++                const std::string prefix = index == 0 ? "" : "r" + std::to_string(index) + "_";
++                AnimaSnapRef::dump(prefix + "k" + std::to_string(i) + ".bin", k->tensor);
++                AnimaSnapRef::dump(prefix + "v" + std::to_string(i) + ".bin", v->tensor);
+                 bytes += ggml_nbytes(k->tensor) + ggml_nbytes(v->tensor);
+-                snapref.k.push_back(std::move(k));
+-                snapref.v.push_back(std::move(v));
++                reading.k.push_back(std::move(k));
++                reading.v.push_back(std::move(v));
+             }
+-            snapref.layout.clear();
+             for (const auto& tap : taps) {
+-                snapref.layout.push_back(tap.layout);
++                reading.layout.push_back(tap.layout);
+             }
+-            snapref.cache_key = key;
+-            cache_.held       = bytes;
+-            LOG_INFO("snapref: the reference (%lldx%lld) read in %.2fs, %.0f MB of K and V, layout %d", (long long)rs[0] * 8,
+-                     (long long)rs[1] * 8, (ggml_time_ms() - t0) / 1000.0, bytes / 1e6, (int)snapref.layout[0]);
++            reading.bytes = bytes;
++            cache_.held += bytes;
++            LOG_INFO("snapref: the reference (%lldx%lld) read in %.2fs, %.0f MB of K and V, layout %d%s", (long long)rs[0] * 8,
++                     (long long)rs[1] * 8, (ggml_time_ms() - t0) / 1000.0, bytes / 1e6, (int)reading.layout[0],
++                     !AnimaSnapRef::duo() ? "" : index == 0 ? ", the first of two characters" : ", the second of two characters");
+             return true;
+         }
+ 
+@@ -1002,20 +1049,22 @@ namespace Anima {
+             }
+             const auto& x    = *params.x;
+             const bool reads = extra.snapref == 1;
+-            // the character is the LAST picture: with a photo to start from, the app's backend sends that one first
+             if (reads) {
+                 weight_adapter = snapref.ref_adapter;
+                 if (params.ref_latents == nullptr || params.ref_latents->empty() ||
+-                    !read_reference(n_threads, params.ref_latents->back(), x.shape()[1], x.shape()[0])) {
++                    !read_references(n_threads, *params.ref_latents, x.shape()[1], x.shape()[0])) {
+                     return {};
+                 }
+             }
+-            weight_adapter = snapref.tgt_adapter;
++            weight_adapter = reads ? snapref.tgt_adapter : snapref.plain_adapter;
+             std::vector<AnimaSnapRef::Tap> taps;
+             auto get_graph = [&]() -> ggml_cgraph* {
+                 taps.assign(config.num_layers, {});
+                 for (int i = 0; reads && i < config.num_layers; i++) {
+-                    taps[i].layout = snapref.layout[i];
++                    taps[i].layout = snapref.readings[0].layout[i];
++                    for (const auto& reading : snapref.readings) {
++                        GGML_ASSERT(reading.layout[i] == taps[i].layout && "snapref: two readings order K unlike each other");
++                    }
+                 }
+                 auto gf = build_graph(x, *params.timesteps, tensor_or_empty(params.context), tensor_or_empty(extra.t5_ids),
+                                       tensor_or_empty(extra.t5_weights), {}, reads ? &taps : nullptr);
+diff --git a/src/model/diffusion/anima_snapref.hpp b/src/model/diffusion/anima_snapref.hpp
+index 7b99c0d..f8a004c 100644
+--- a/src/model/diffusion/anima_snapref.hpp
++++ b/src/model/diffusion/anima_snapref.hpp
+@@ -6,7 +6,8 @@
+ // RoPE t = 10) and keeps every block's self-attention K and V. Each sampling step then runs with the "tgt" LoRA and
+ // K = [K_ref; K_t], V = [V_ref; V_t] under one softmax. One picture, trained strength. Inert without NM_SNAPREF.
+ //   NM_SNAPREF        the adapter (snapref_v3.safetensors, bf16)
+-//   NM_SNAPREF_MODE   char (default: the character only) or cs (the character and the picture's style)
++//   NM_SNAPREF_MODE   char (default: the character only) or cs (the character and the picture's style); for two characters,
++//                     a picture each (dit/192), char_duo or duo: the same two with the adapter's 2-character branches on
+ //   NM_SNAPREF_PIXELS the reference is shrunk, never enlarged, to this area (default 512*768; trained up to 1024*1024)
+ //   NM_SNAPREF_DUMP   a folder for the parity test: K, V, and the first call's input and output
+ 
+@@ -17,6 +18,7 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include <string>
++#include <utility>
+ #include <vector>
+ 
+ #include "ggml-backend.h"
+@@ -34,7 +36,17 @@ namespace AnimaSnapRef {
+     // the row of mode_embed: the file lists cs, char, style, duo
+     inline int mode_row() {
+         const char* m = env("NM_SNAPREF_MODE");
+-        return m != nullptr && strcmp(m, "cs") == 0 ? 0 : 1;
++        return m == nullptr ? 1 : strcmp(m, "cs") == 0 ? 0 : strcmp(m, "duo") == 0 ? 3 : 1;
++    }
++    // nightmare (dit/192): two characters. Each picture is read alone; two more LoRAs, one a stream, keep them apart.
++    inline bool duo() {
++        const char* m = env("NM_SNAPREF_MODE");
++        return m != nullptr && (strcmp(m, "duo") == 0 || strcmp(m, "char_duo") == 0);
++    }
++    // the characters are the LAST pictures: with a photo to start from, the app's backend sends that one first
++    inline size_t first_reference(size_t pictures) {
++        const size_t wanted = duo() ? 2 : 1;
++        return pictures > wanted ? pictures - wanted : 0;
+     }
+     inline double max_pixels() {
+         const char* p  = env("NM_SNAPREF_PIXELS");
+@@ -48,16 +60,21 @@ namespace AnimaSnapRef {
+                   QKNORM,
+                   HEADS };
+ 
+-    // One block's K and V, f16 [head_dim, tokens, heads]. `record`: the attention hands its own out; else it reads k and v.
++    // One block's K and V, f16 [head_dim, tokens, heads]. `record`: the attention hands its own out as k and v; else it reads
++    // `kept`, a pair a picture, in the order of the pictures.
+     struct Tap {
+         bool record    = false;
+         ggml_tensor* k = nullptr;
+         ggml_tensor* v = nullptr;
+-        Layout layout  = NONE;
++        std::vector<std::pair<ggml_tensor*, ggml_tensor*>> kept;
++        Layout layout = NONE;
+         bool ok        = false;  // the attention went through here
+ 
+         bool join(ggml_context* ctx, ggml_tensor*& kt, ggml_tensor*& vt, Layout l) {
+-            ok = record || (k != nullptr && l == layout && k->ne[0] == kt->ne[0] && k->ne[2] == kt->ne[2]);
++            ok = record || (!kept.empty() && l == layout);
++            for (const auto& [kr, vr] : kept) {
++                ok = ok && kr->ne[0] == kt->ne[0] && kr->ne[2] == kt->ne[2];
++            }
+             if (!ok) {
+                 return false;
+             }
+@@ -66,8 +83,10 @@ namespace AnimaSnapRef {
+                 v      = vt;
+                 layout = l;
+             } else {
+-                kt = ggml_concat(ctx, k, kt, 1);
+-                vt = ggml_concat(ctx, v, vt, 1);
++                for (size_t i = kept.size(); i-- > 0;) {  // [K_1; K_2; K_t]
++                    kt = ggml_concat(ctx, kept[i].first, kt, 1);
++                    vt = ggml_concat(ctx, kept[i].second, vt, 1);
++                }
+             }
+             return true;
+         }
+diff --git a/src/name_conversion.cpp b/src/name_conversion.cpp
+index 23a8069..cf2d5b3 100644
+--- a/src/name_conversion.cpp
++++ b/src/name_conversion.cpp
+@@ -1424,6 +1424,13 @@ std::string convert_tensor_name(std::string name, SDVersion version) {
+                 return "lora.snapref_" + stream + ".model.diffusion_model.net." +
+                        rest.substr(stream.size() + 1, dot - stream.size() - 1) + ".weight." + rest.substr(dot + 1);
+             }
++            // nightmare (dit/192): the 2-character branch of the same stream; its keys end in .down / .up
++            const std::string branch = "branch.duo_" + stream + ".";
++            if (starts_with(rest, branch) && dot > branch.size()) {
++                const std::string leaf = rest.substr(dot + 1);
++                return "lora.snapref_duo_" + stream + ".model.diffusion_model.net." + rest.substr(branch.size(), dot - branch.size()) +
++                       ".weight." + (leaf == "down" || leaf == "up" ? "lora_" + leaf : leaf);
++            }
+         }
+         return name;
+     }
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index bbab8dd..91410e0 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -1606,8 +1606,8 @@ bool StableDiffusionGGML::apply_snapref(const std::vector<ModelManager::LoraSpec
+     if (anima == nullptr) {
+         return true;
+     }
+-    if (specs.size() != 2) {
+-        anima->set_snapref(nullptr, nullptr, {}, "");
++    if (specs.size() < 2) {
++        anima->set_snapref(nullptr, nullptr, nullptr, {}, "");
+         return true;
+     }
+     bool success    = true;
+@@ -1615,21 +1615,29 @@ bool StableDiffusionGGML::apply_snapref(const std::vector<ModelManager::LoraSpec
+     for (const auto& spec : user) {
+         key += "|" + spec.path + "*" + std::to_string(spec.multiplier);
+     }
+-    std::shared_ptr<WeightAdapter> adapters[2];
++    // specs: ref, tgt and, for two characters (dit/192), the branch of each in the same order
++    std::vector<std::shared_ptr<LoraModel>> streams;
+     std::vector<ggml_tensor*> ref_params;
+-    for (int i = 0; i < 2; i++) {
++    for (size_t i = 0; i < specs.size(); i++) {
+         auto models = load_runtime_loras_for_module({specs[i]}, model_tensor_names, SDBackendModule::DIFFUSION, nullptr, success, next_models);
+         if (!success || models.size() != 1) {
+             LOG_ERROR("snapref: %s holds no %s stream", specs[i].path.c_str(), specs[i].tensor_name_prefix_filter.c_str());
+             return false;
+         }
+         models[0]->rename_prefix(specs[i].tensor_name_prefix_filter, "lora.");
+-        if (i == 0) {
+-            ref_params = models[0]->registered_params;  // not its alphas: those are read while the graph is built
++        if (i % 2 == 0) {  // not its alphas: those are read while the graph is built
++            ref_params.insert(ref_params.end(), models[0]->registered_params.begin(), models[0]->registered_params.end());
+         }
+-        models.insert(models.begin(), user_models.begin(), user_models.end());
+-        adapters[i] = std::make_shared<MultiLoraAdapter>(models);
++        streams.push_back(models[0]);
+     }
++    auto adapter = [&](size_t stream, bool branch) {
++        auto models = user_models;
++        models.push_back(streams[stream]);
++        if (branch && streams.size() > stream + 2) {
++            models.push_back(streams[stream + 2]);
++        }
++        return std::make_shared<MultiLoraAdapter>(models);
++    };
+     const std::string row_name = "lora.snapref_mode_embed";
+     const int64_t width        = anima->config.hidden_size;
+     ggml_context* ctx          = ggml_init({size_t(1) << 20, nullptr, false});
+@@ -1645,7 +1653,7 @@ bool StableDiffusionGGML::apply_snapref(const std::vector<ModelManager::LoraSpec
+     if (success) {
+         sd::Tensor<float> row(std::vector<int64_t>{width});
+         memcpy(row.data(), (const float*)rows->data + AnimaSnapRef::mode_row() * width, width * sizeof(float));
+-        anima->set_snapref(adapters[0], adapters[1], std::move(row), key, std::move(ref_params));
++        anima->set_snapref(adapter(0, true), adapter(1, true), adapter(1, false), std::move(row), key, std::move(ref_params));
+     } else {
+         LOG_ERROR("snapref: %s holds no mode rows for this model", specs[0].path.c_str());
+     }
+@@ -1772,8 +1780,8 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
+     }
+     // nightmare (dit/190): SnapRef's two streams, from one file
+     const bool with_snapref = sd_version_is_anima(version) && AnimaSnapRef::enabled();
+-    for (const char* stream : {"lora.snapref_ref.", "lora.snapref_tgt."}) {
+-        if (with_snapref) {
++    for (const std::string stream : {"lora.snapref_ref.", "lora.snapref_tgt.", "lora.snapref_duo_ref.", "lora.snapref_duo_tgt."}) {
++        if (with_snapref && (AnimaSnapRef::duo() || !starts_with(stream, "lora.snapref_duo_"))) {
+             ModelManager::LoraSpec spec;
+             spec.path                      = AnimaSnapRef::path();
+             spec.tensor_name_prefix_filter = stream;
