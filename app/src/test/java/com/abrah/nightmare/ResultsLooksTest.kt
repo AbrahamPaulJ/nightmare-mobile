@@ -196,6 +196,12 @@ class ResultsLooksTest {
 
     // ---- the whole way, on the app's own view model -----------------------------------------------
 
+    private val keepLock: Any get() = ResultsStore::class.java.getDeclaredField("KEEP_LOCK").apply { isAccessible = true }.get(null)!!
+
+    /** ⚠ A poll reads between writes, never during one: Windows does not replace a file that is open, so the poll itself made the
+     *  look's write fail (one run of the full suite, 2026-12-23; 15 of 30 with a reader beside it). Android does. */
+    private fun stored(s: ResultsStore, id: String) = synchronized(keepLock) { s.read(id) }
+
     private fun until(what: String, ok: () -> Boolean) {
         repeat(400) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)); if (ok()) return; Thread.sleep(10) }
         throw AssertionError("never: $what")
@@ -277,13 +283,13 @@ class ResultsLooksTest {
         val seed = vm.canvas.workflow.graph.byId["generate"]!!.params
         vm.updateCanvas(vm.canvas.setParam(out, MediaOutputNode.AUTO_COLOR, "true"))
         until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
-        until("written") { s.read(id)!!.imageId != "base" }
+        until("written") { stored(s, id)!!.imageId != "base" }
         assertEquals(vm.canvas.previews[out]!!.first, s.read(id)!!.imageId)
         assertEquals(1, s.all().size)
         assertEquals("no sampler and no seed", seed, vm.canvas.workflow.graph.byId["generate"]!!.params)
         assertFalse(vm.busy)
         vm.postLooks.back(out)
-        until("back") { s.read(id)!!.imageId == "base" }
+        until("back") { stored(s, id)!!.imageId == "base" }
         assertEquals("false", vm.canvas.workflow.graph.byId[out]!!.params[MediaOutputNode.AUTO_COLOR])
     }
 
@@ -320,7 +326,7 @@ class ResultsLooksTest {
         val made = s.flow(id)!!.workflow.graph.byId[prompt]!!.params["prompt"]
         vm.updateCanvas(vm.canvas.setParam(prompt, "prompt", "for the next run"))
         colourOn(vm)
-        until("written") { s.read(id)!!.imageId != "base" }
+        until("written") { stored(s, id)!!.imageId != "base" }
         val stored = s.flow(id)!!.workflow.graph
         assertEquals("the prompt that made it", made, stored.byId[prompt]!!.params["prompt"])
         assertEquals("the look's own setting", "true", stored.byId[out]!!.params[MediaOutputNode.AUTO_COLOR])
@@ -343,7 +349,7 @@ class ResultsLooksTest {
         pushOut(vm)
         colourOn(vm)
         until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
-        until("written") { s.read(id)!!.imageId != "base" }
+        until("written") { stored(s, id)!!.imageId != "base" }
     }
 
     /** ⚠ REG-3: with the content filter on, a look was shown and kept unseen by it. Here it cannot look (no model): not shown. */
@@ -377,8 +383,7 @@ class ResultsLooksTest {
 
     /** ⚠ [body] while the new look's file is being written: the write waits at its last step ([ResultsStore.replaceLook]). */
     private fun whileALookIsWritten(vm: HarnessViewModel, body: () -> Unit) {
-        val lock = ResultsStore::class.java.getDeclaredField("KEEP_LOCK").apply { isAccessible = true }.get(null)!!
-        synchronized(lock) {
+        synchronized(keepLock) {
             colourOn(vm)
             until("being written") {
                 Thread.getAllStackTraces().any { (t, at) -> t.state == Thread.State.BLOCKED && at.any { it.methodName == "replaceLook" } }
@@ -424,7 +429,7 @@ class ResultsLooksTest {
         assertEquals("the control", "sampled", vm.postLooks.of(out)!!.original.imageId)
         vm.bindKept(out, "base")
         colourOn(vm)
-        until("written") { s.all().any { it.imageId != "base" } }
+        until("written") { synchronized(keepLock) { s.all() }.any { it.imageId != "base" } }
         assertEquals("one item per picture", listOf(id), s.all().map { it.id })
     }
 }
