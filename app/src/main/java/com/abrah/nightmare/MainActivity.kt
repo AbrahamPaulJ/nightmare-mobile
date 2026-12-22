@@ -584,7 +584,12 @@ fun HarnessScreen(
             com.abrah.nightmare.ui.PullDownSheet(onDismiss = vm::closeLoraBrowser) {
                 LoraBrowserContent(
                     initialTarget = target,
-                    installed = vm.loraRows.map { it.name }.toSet(),
+                    // ⚠ Audit A05-1: by the address each file came from where that is known, not by name alone.
+                    installed = run {
+                        val rows = vm.loraRows
+                        val loraCtx = androidx.compose.ui.platform.LocalContext.current
+                        androidx.compose.runtime.remember(rows) { LoraInstall.hereKeys(rows.map { it.name }, LoraInstall.sources(loraCtx)) }
+                    },
                     fetch = vm.loraFetch,
                     fetchError = vm.loraFetchError,
                     // ⚠ One download at a time, whatever is downloading (§8.1).
