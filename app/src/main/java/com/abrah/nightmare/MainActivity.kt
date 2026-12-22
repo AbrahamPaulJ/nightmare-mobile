@@ -641,7 +641,7 @@ fun HarnessScreen(
             // ⭐⭐ Enlarge what an output made — it opens the SAME upscaler
             // chooser Results uses, then edits the flow and Runs.
             onUpscaleNode = vm::offerUpscaleNode,
-            onApplyPostNow = vm::applyPostNow,
+            postLooks = vm.postLooks,
             upscaleButtons = com.abrah.nightmare.ui.UpscaleButtons(vm.upscaleButtonRows, vm::chooseUpscaler),
             detailsOfNode = vm::detailsOfNode,
             onDropEnlargement = vm::dropEnlargement,

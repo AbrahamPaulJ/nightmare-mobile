@@ -94,3 +94,18 @@ class Narrow320OptionRows : com.abrah.nightmare.canvas.OptionRowsTest()
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w384dp-h832dp-xxhdpi")
 class Narrow384OptionRows : com.abrah.nightmare.canvas.OptionRowsTest()
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w360dp-h780dp-xxhdpi")
+class Narrow360LooksRow : com.abrah.nightmare.canvas.LooksRowTest()
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w320dp-h640dp-xxhdpi")
+class Narrow320LooksRow : com.abrah.nightmare.canvas.LooksRowTest()
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w384dp-h832dp-xxhdpi")
+class Narrow384LooksRow : com.abrah.nightmare.canvas.LooksRowTest()

@@ -672,7 +672,6 @@ open class CanvasScreenshotTest {
                 onSetParam = { _, _, _ -> },
                 onDelete = {},
                 onReset = {},
-                onApplyPostNow = {},
             )
         }
     }

@@ -2356,6 +2356,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         Prefs.setUpscalerFor(getApplication(), slot, id)
         say("${slot.name.lowercase()} upscaler: $id")
         refreshUpscalers()
+        postLooks.syncAll()
     }
 
     /**
@@ -2528,6 +2529,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     installing = null
                     installProgress = null
                     refreshUpscalers()
+                    // ⭐ The switch that offered this download is on: the picture is enlarged now.
+                    postLooks.syncAll()
                 }
             }
         }
@@ -2589,11 +2592,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (!file.isFile) {
             return UpscaleFail("that picture's file is gone", text(R.string.upscale_picture_gone))
         }
-        // ⚠⚠ The PATH, not a `file://` URI — [MediaOutputNode.upscaleGraph].
-        val g = MediaOutputNode.upscaleGraph(file.absolutePath, spec.id, scale)
-        val wf = com.abrah.nightmare.canvas.Workflow(g, emptyMap())
-        if (!ops.ensureBackendFor(g, nodeTypes)) {
-            return UpscaleFail("upscale: no backend", text(R.string.upscale_backend_failed))
+        val (img, fail) = enlarge(file, spec, scale)
+        if (img == null) return fail
+        keepResult(img.id, flow = upscaleFlow(file, spec, scale))
+        return null
+    }
+
+    // ⚠⚠ The PATH, not a `file://` URI — [MediaOutputNode.upscaleGraph].
+    private fun upscaleFlow(file: java.io.File, spec: UpscalerSpec, scale: Int) =
+        com.abrah.nightmare.canvas.Workflow(MediaOutputNode.upscaleGraph(file.absolutePath, spec.id, scale), emptyMap())
+
+    /** ⭐ The picture in [file] enlarged by [spec], or why not. ⚠ Runs INSIDE a [run] latch ([upscaleOne], [upscaleLook]). */
+    private suspend fun enlarge(file: java.io.File, spec: UpscalerSpec, scale: Int): Pair<Value.Image?, UpscaleFail?> {
+        val wf = upscaleFlow(file, spec, scale)
+        if (!ops.ensureBackendFor(wf.graph, nodeTypes)) {
+            return null to UpscaleFail("upscale: no backend", text(R.string.upscale_backend_failed))
         }
         // ⚠⚠ The output node PASSES THROUGH a picture it will not
         // enlarge, and says why through [NodeCtx.warn] — so a warning
@@ -2605,10 +2618,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (r.error != null || img == null) {
             val why = r.error ?: refused
                 ?: r.runs.lastOrNull { it.outcome == Outcome.FAILED }?.detail ?: "no picture"
-            return UpscaleFail("upscale failed. $why", text(R.string.upscale_failed, why))
+            return null to UpscaleFail("upscale failed. $why", text(R.string.upscale_failed, why))
         }
-        keepResult(img.id, flow = wf)
-        return null
+        return img to null
     }
 
     /** ⭐ "3 of 12" while a selection upscales ([upscaleSelectedResults]); null otherwise. */
@@ -2834,22 +2846,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun cancelUpscaleNode() { upscaleNodePick = null }
 
-    /**
-     * ⭐⭐⭐ **Upscale what an output node is showing, by editing the flow.**
-     *
-     * Asked for 2026-09-22: trace the wire behind the output, put an upscale
-     * node in between, pin the seed so the picture is not regenerated, Run.
-     *
-     * ⚠⚠ **The seed pinning is what makes it cheap rather than a second full
-     * render.** Every rolling sampler upstream is pinned to the seed its last
-     * Run rolled — the same walk [lockSeedsFor]-style edits already do — so the
-     * executor serves those nodes from cache and only the new node runs.
-     * ⚠ A graph that has never run pins nothing and simply renders; there is no
-     * previous picture to preserve.
-     *
-     * ⚠ The inserted node STAYS (the user's call): it is an ordinary edit,
-     * deletable, and saved with the flow.
-     */
+    /** ⭐⭐⭐ **Upscale what an output node is showing** (2026-09-22): the chooser's pick, on the picture that is there. */
     fun upscaleFromNode(nodeId: String, upscalerId: String, scale: Int = UpscaleNode.NATIVE_SCALE) {
         upscaleNodePick = null
         val node = canvas.workflow.graph.byId[nodeId] ?: return
@@ -2857,52 +2854,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             toast(text(R.string.upscale_output_checkbox))
             return
         }
-        // ⭐⭐⭐ **It TICKS the checkbox; it does not add a node.**
-        //
-        // ⚠⚠⚠ It used to insert an `image.upscale` between this output and
-        // whatever fed it. That node is deleted now (2026-09-22), and the user
-        // had asked for it to be — a button that answered "upscale this" by
-        // building the very node they wanted gone was the complaint. ⇒ The
-        // output does the enlargement itself, and this sets the two params that
-        // say so.
-        //
-        // ⭐⭐⭐ **The SEED IS PINNED FIRST**, and this is the whole point of
-        // the button.
-        //
-        // ⚠⚠⚠ It was dropped on 2026-09-22 on the reasoning that "nothing
-        // upstream changes, so every node before this one comes back from the
-        // cache". That is false whenever `seed` is 0, which is the default and
-        // what nearly every flow is left on: a new Run ROLLS a new seed, so the
-        // cache key differs, the sampler renders something else, and the user
-        // gets a DIFFERENT picture enlarged. Reported from the phone the same
-        // day: *"u rerun the generate and get different image with its
-        // upscaled"*. ⇒ Enlarge THIS picture means: fix the seed that made it,
-        // then run.
-        //
-        // ⚠⚠ It writes the seed onto the sampler, which is a visible change to
-        // the user's graph — deliberately. The run bar shows the lock and can
-        // release it; a seed pinned invisibly would be worse.
-        val sampler = com.abrah.nightmare.canvas.samplerFor(canvas.workflow.graph, nodeId)
-        val rolled = com.abrah.nightmare.canvas.seedFor(canvas.workflow.graph, nodeId) {
-            canvasStatus[it]?.detail
-        }
-        var next = canvas.setParams(
-            nodeId,
-            mapOf(
-                MediaOutputNode.UPSCALE to "true",
-                MediaOutputNode.UPSCALER to upscalerId,
-                MediaOutputNode.SCALE to "${scale}x",
+        // ⭐⭐⭐ **It turns the node's own Upscale on**, with this upscaler and scale, and that is applied to the picture
+        // that is there ([PostLooks]). ⚠ It used to pin the seed and Run again, because a new Run on a random seed made a
+        // DIFFERENT picture and enlarged that (2026-09-22); nothing upstream runs any more, so no seed is touched.
+        val has = postLooks.of(nodeId) != null
+        updateCanvas(
+            canvas.setParams(
+                nodeId,
+                mapOf(
+                    MediaOutputNode.UPSCALE to "true",
+                    MediaOutputNode.UPSCALER to upscalerId,
+                    MediaOutputNode.SCALE to "${scale}x",
+                ),
             ),
         )
-        // ⚠ Only when it is actually loose. A seed already typed in is the
-        // user's, and overwriting it with the rolled one would be the same bug
-        // pointing the other way.
-        if (sampler != null) {
-            seedToPin(next.workflow.graph.byId[sampler]?.params?.get("seed"), rolled)
-                ?.let { next = next.setParam(sampler, "seed", it) }
-        }
-        updateCanvas(next)
-        runCanvasOrBatch()
+        if (!has) runCanvasOrBatch() else postLooks.sync(nodeId)
     }
 
     /**
@@ -7432,6 +7398,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             dropped.forEach { results.delete(it.id) }
             refreshResults()
         }
+        // ⭐ The look goes, and its settings with it: the switch says what is on this picture.
+        if (postLooks.drop(nodeId)) { say("dropped the enlargement on $nodeId"); return }
         canvas = canvas.copy(
             // ⚠ The received picture IS the node's output now. Nothing else
             // needs to change: `applyBeforeAfterPreviews` refuses to record a
@@ -7686,6 +7654,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // on top of that, so a node DRAG -- which changes the workflow but not a
         // single param -- costs one cancelled coroutine and no graph run.
         if (changed || opened) refreshPreviews()
+        // ⭐ A post-processing switch or setting works on the picture that is there ([PostLooks]).
+        if (changed) for (n in canvas.workflow.graph.nodes) {
+            if (n.type != MediaOutputNode.name) continue
+            val was = prev.workflow.graph.byId[n.id] ?: continue
+            if (was !== n && PostSteps.read(was) != PostSteps.read(n)) postLooks.sync(n.id, PostSteps.read(was))
+        }
     }
 
     private val store by lazy {
@@ -10978,33 +10952,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** ⭐ The seeds [applyPostNow] hands the next [runCanvas], read before that run clears the last one's status. */
-    private var runPinned: Map<String, Map<String, String>> = emptyMap()
-
-    /** ⭐ Params [applyPostNow] switches on for the next [runCanvas] only, by node; never written into the flow. */
-    private var runOverrides: Map<String, Map<String, String>> = emptyMap()
-
-    /**
-     * ⭐⭐ A post-processing card's button on the Output node (Upscale, Correct, Adjust: the user's mock, 2026-10-23,
-     * after "user would have to lock the seed and hit Run again after turning on a post process toggle"). Runs the
-     * flow on the LAST run's seeds, pinned for this run only, with [step] switched on for it, so every node above
-     * the Output comes from the cache and only the Output works. ⚠ Nothing is locked or saved: the seeds stay
-     * random and the switch stays as it was. With nothing run yet it is a plain Run plus the step.
-     */
-    fun applyPostNow(step: String) {
-        runOverrides = canvas.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }
-            .associate { it.id to mapOf(step to "true") }
-        val g = canvas.workflow.graph
-        runPinned = g.nodes.filter { isSampler(it.type) }.associate { n ->
-            n.id to buildMap {
-                com.abrah.nightmare.canvas.seedFor(g, n.id) { canvasStatus[it]?.detail }?.let { put("seed", it) }
-                com.abrah.nightmare.canvas.fixSeedFor(g, n.id) { canvasStatus[it]?.detail }
-                    ?.let { put(com.abrah.nightmare.detail.Detailer.FIX_SEED, it) }
-            }
-        }.filterValues { it.isNotEmpty() }
-        runCanvas()
-    }
-
     /**
      * ⭐ GitHub #154, the user's call (2026-11-29): a Run that failed only because the app just LEARNED something
      * (a budget lifted or lowered, a spill-fill size, op fusions off) runs once more by itself instead of asking for
@@ -11070,20 +11017,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return@run
         }
 
-        val pinned = runPinned.also { runPinned = emptyMap() }
-        val overrides = runOverrides.also { runOverrides = emptyMap() }
         // ⭐⭐ The flow AS IT RAN, which is what its pictures are kept with ([ranFlows]). ⚠ GitHub #119: autosave read the
         // canvas when the render ENDED, so a prompt typed for the next run while this one rendered was filed with this
         // picture ("output A has output B's prompts in the info page").
-        val ran = if (overrides.isEmpty()) canvas.workflow else canvas.workflow.copy(
-            graph = Graph(canvas.workflow.graph.nodes.map { n -> overrides[n.id]?.let { n.copy(params = n.params + it) } ?: n }),
-        )
+        val ran = canvas.workflow
         // ⭐ TG-046: the Output pictures a live preview replaced, to put back if the run makes no picture there.
         val livePrior = HashMap<String, Pair<String, Float>?>()
         liveRunActive = true
         val r = ops.runWorkflow(
             ran,
-            pinned = pinned,
             onPreview = { id, bytes -> showLivePreview(id, bytes, livePrior) },
             // ⭐ Named before it runs, so a 24 s sampler is a node with a name
             // rather than a frozen screen.
@@ -11244,6 +11186,137 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (bad != null) runError = "${bad.id}: ${bad.detail}"
         }
         openOutputAfter(r)
+        syncPostAfter(ran.graph)
+    }
+
+    /**
+     * ⭐ The picture has landed: the looks start from it, and a post-processing change made WHILE it rendered is applied to
+     * it now. ⚠ Only a change: a step the run itself could not take (a picture too large to enlarge) has already said why.
+     */
+    private fun syncPostAfter(ran: Graph) {
+        viewModelScope.launch {
+            while (busy) kotlinx.coroutines.delay(50)
+            for (n in canvas.workflow.graph.nodes) {
+                if (n.type != MediaOutputNode.name) continue
+                postLooks.follow(n.id)
+                val was = ran.byId[n.id] ?: continue
+                if (PostSteps.read(was) != PostSteps.read(n)) postLooks.sync(n.id, PostSteps.read(was))
+            }
+        }
+    }
+
+    // ---- post-processing on the picture that is there -----------------------------------------------
+
+    private val lookCache by lazy { LookCache(java.io.File(getApplication<Application>().cacheDir, "looks")) }
+
+    /** ⭐ An upscale of [postLooks]' own holds the latch, or is letting go of it. */
+    private val postRun get() = busy && runLabel == POST_RUN
+
+    /** ⭐⭐ The looks tried on each Output's picture, and the one place that makes them ([PostLooks]). */
+    val postLooks: PostLooks = PostLooks(viewModelScope, object : PostLooks.Host {
+        override val canvas get() = this@HarnessViewModel.canvas
+        override val types get() = nodeTypes
+        override val busy get() = this@HarnessViewModel.busy && !postRun
+        override fun model(upscaler: String) = UpscalerChoice.resolve(getApplication(), upscaler)?.id ?: upscaler
+        override fun ready(params: Map<String, String>) = !PostSteps.on(params, MediaOutputNode.UPSCALE) ||
+            UpscalerChoice.missing(getApplication(), params[MediaOutputNode.UPSCALER].orEmpty()) == null
+        override fun ranWith(imageId: String, nodeId: String) = ranFlows[imageId]?.graph?.byId?.get(nodeId)?.let(PostSteps::read)
+
+        override fun show(nodeId: String, looks: Looks) {
+            val c = this@HarnessViewModel.canvas
+            val now = looks.current
+            val base = looks.original
+            // ⭐ An enlarged look stands under its original, as after a Run; any other is the one picture.
+            val pair = PostSteps.on(now.params, MediaOutputNode.UPSCALE) && now.imageId != base.imageId && c.beforeHidden[nodeId] != base.imageId
+            this@HarnessViewModel.canvas = c.copy(
+                previews = c.previews + (nodeId to (now.imageId to now.aspect)),
+                rendered = c.rendered + (nodeId to now.imageId),
+                beforePreviews = if (pair) c.beforePreviews + (nodeId to (base.imageId to base.aspect)) else c.beforePreviews - nodeId,
+            )
+            // ⚠ The others are on disk: a dozen enlarged pictures in memory is 700 MB.
+            for (l in looks.items) if (l.imageId != now.imageId && l.imageId != base.imageId && lookCache.has(l.imageId)) {
+                ops.images.remove(l.imageId)
+                bitmaps.remove(l.imageId)
+            }
+        }
+
+        override fun setSettings(nodeId: String, params: Map<String, String>) {
+            this@HarnessViewModel.canvas = this@HarnessViewModel.canvas.setParams(nodeId, params)
+            saveWorkflow()
+        }
+
+        override suspend fun image(id: String): Bitmap? = ops.images.get(id) ?: withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { lookCache.get(id)?.also { ops.images.put(it, id = id) } }.getOrNull()
+        }
+
+        override suspend fun store(bitmap: Bitmap, looks: Looks): String = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val id = ops.images.put(bitmap)
+            val base = looks.original.imageId
+            // ⚠ A full disk loses only the way back to this look, never the look.
+            runCatching {
+                ops.images.get(base)?.let { lookCache.put(base, it, setOf(id)) }
+                lookCache.put(id, bitmap, setOf(base))
+            }.onFailure { android.util.Log.w("Harness", "look not cached: ${it.message}") }
+            id
+        }
+
+        override suspend fun upscale(src: Bitmap, original: Look, params: Map<String, String>) = upscaleLook(src, original, params)
+
+        override fun failed(why: Throwable) {
+            val reason = if (why is OutOfMemoryError) text(R.string.post_no_memory) else why.message ?: why.javaClass.simpleName
+            say("post-processing: $reason", bad = true)
+            toast(text(R.string.post_failed, reason))
+        }
+    })
+
+    /**
+     * ⭐⭐ The enlargement behind a look, through the SAME latch and graph a kept picture's is ([enlarge]), so Cancel, the
+     * run line and the wake lock are the Run's own. ⚠ Kept on disk under its own name: a colour changed after it does not
+     * enlarge again.
+     */
+    private suspend fun upscaleLook(src: Bitmap, original: Look, params: Map<String, String>): Bitmap {
+        val wanted = UpscaleNode.scaleOf(params[MediaOutputNode.SCALE])
+        val scale = UpscaleNode.fittingScale(src.width, src.height, wanted)
+            ?: throw PostLooks.TooLarge(text(R.string.run_not_upscaled_too_large, src.width, src.height, UpscaleNode.MAX_OUT_EDGE))
+        val upscaler = params[MediaOutputNode.UPSCALER].orEmpty()
+        val spec = UpscalerChoice.resolve(getApplication(), upscaler) ?: throw PostLooks.Failed(text(R.string.upscale_no_upscaler, upscaler))
+        val key = "up_" + original.imageId + "_" + spec.id + "_" + scale
+        withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { lookCache.get(key) }.getOrNull() }?.let { return it }
+        if (scale < wanted) toast(text(R.string.run_upscaled_smaller, scale, wanted, UpscaleNode.MAX_OUT_EDGE))
+        // ⚠ One that was just stopped is still letting go of the backend.
+        kotlinx.coroutines.withTimeoutOrNull(10_000) { while (busy) kotlinx.coroutines.delay(50) }
+        val made = kotlinx.coroutines.CompletableDeferred<Bitmap>()
+        val refused = run(POST_RUN) {
+            runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime(), now = spec.label)
+            try {
+                val file = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    lookCache.put(original.imageId, src)
+                    lookCache.file(original.imageId)
+                }
+                val (img, fail) = enlarge(file, spec, scale)
+                val bmp = img?.let { ops.images.get(it.id) }
+                if (bmp == null) made.completeExceptionally(PostLooks.Failed(fail?.toast ?: "no picture"))
+                else {
+                    withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { lookCache.put(key, bmp, setOf(original.imageId)) } }
+                    made.complete(bmp)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                made.completeExceptionally(PostLooks.Cancelled())
+                throw e
+            } catch (e: Throwable) {
+                made.completeExceptionally(e)
+            } finally {
+                runLog = runLog.copy(startedAtMs = 0L, now = null, step = null)
+            }
+        }
+        if (refused != null) throw PostLooks.Failed(refused)
+        try {
+            return made.await()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // ⭐ A newer change took this one's place: the backend is let go of too.
+            if (postRun) cancelRun()
+            throw e
+        }
     }
 
     /**
@@ -11525,6 +11598,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         const val NOTICE_TICK_MS = 1000L
         /** ⭐ Cancel asks first past this ([requestCancelRun]); the tester's number, #7218. */
         const val CONFIRM_CANCEL_MS = 60_000L
+        /** ⭐ [run]'s label for an enlargement of the picture that is there ([upscaleLook]). */
+        private const val POST_RUN = "upscale this picture"
         /** ⭐ The model-swap dialog's last answers ([confirmSwap]). */
         const val SWAP_TAKE_PROMPT = "swap_take_prompt"
 
@@ -11644,6 +11719,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * no run bar in view and must toast this instead, or its button does
      * nothing visible.
      */
+    /** ⭐ What holds the latch, while [busy]. */
+    private var runLabel = ""
+
     private fun run(
         label: String,
         /** ⭐ The catalogue models this run loads, when the caller knows them ([runsBesideDownload]). */
@@ -11675,6 +11753,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return runError
         }
         busy = true
+        runLabel = label
         // ⚠ Both ends, for the same reason [applyNodeModel] does it: the
         // readout must stop saying "idle" the moment Run is pressed, not up to
         // two seconds later.

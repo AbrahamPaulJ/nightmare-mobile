@@ -172,8 +172,8 @@ class DialogGoldenTest {
         node = Node("out", MediaOutputNode.name, params = mapOf(MediaOutputNode.UPSCALE to "true")),
         type = NODE_TYPES[MediaOutputNode.name],
         onSetParam = { _, k, v -> onSet(k, v) },
+        onSetParams = { _, m -> m.forEach { (k, v) -> onSet(k, v) } },
         onDelete = {},
-        onApplyPostNow = {},
         upscaleButtons = upscaleButtons,
     )
 
@@ -211,8 +211,10 @@ class DialogGoldenTest {
             // The arrow never touched the node's own choice ...
             org.junit.Assert.assertTrue(written.toString(), written.none { it.first == MediaOutputNode.UPSCALER })
             // ... the main part does.
-            rule.onNode(hasText("Anime 4x") and hasClickAction()).performClick()
-            org.junit.Assert.assertEquals(listOf(MediaOutputNode.UPSCALER to "upscaler_anime"), written)
+            rule.onNode(hasText("Realistic 4x") and hasClickAction()).performClick()
+            org.junit.Assert.assertTrue("lands when the window closes", written.isEmpty())
+            rule.onNode(hasText(ctx.getString(R.string.crop_done)) and hasClickAction()).performClick()
+            org.junit.Assert.assertEquals(listOf(MediaOutputNode.UPSCALER to UpscaleSlot.REALISTIC.id), written)
         } finally {
             Prefs.setUpscalerForTest(UpscaleSlot.REALISTIC, null)
         }
@@ -241,7 +243,6 @@ class DialogGoldenTest {
                 type = NODE_TYPES[MediaOutputNode.name],
                 onSetParam = { _, _, _ -> },
                 onDelete = {},
-                onApplyPostNow = {},
             )
         }
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()

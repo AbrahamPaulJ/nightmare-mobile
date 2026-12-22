@@ -214,7 +214,7 @@ internal val OUTPUT_POST_CARDS = setOf(com.abrah.nightmare.MediaOutputNode.UPSCA
 
 /**
  * ⭐⭐ Each card's SETTINGS, drawn in its popup and never on the page (the user's call, 2026-10-23: drawn under the cards,
- * the upscaler and the four sliders took the whole sheet). Colour correction has none, so its button applies at once.
+ * the upscaler and the four sliders took the whole sheet). Colour correction has none.
  */
 internal val OUTPUT_POST_SETTINGS = mapOf(
     com.abrah.nightmare.MediaOutputNode.UPSCALE to listOf(com.abrah.nightmare.MediaOutputNode.UPSCALER, com.abrah.nightmare.MediaOutputNode.SCALE),
@@ -327,9 +327,12 @@ private fun OutputUpscalerButtons(
  * ⭐⭐ One post-processing step on the Output node: More options' own row ([com.abrah.nightmare.ui.OptionRow], the user
  * 2026-12-22: no icon, the description behind the (i)), with what it is set to under the name.
  *
- * ⭐ With [settings], that line opens a POPUP holding them and the apply
- * ([com.abrah.nightmare.HarnessViewModel.applyPostNow]: no render, no seed locked). ⚠ The settings are never drawn on
- * the page: under the cards they took every line of the sheet (the user, 2026-10-23).
+ * ⭐ With [settings], that line opens a POPUP holding them. ⚠ The settings are never drawn on the page: under the cards
+ * they took every line of the sheet (the user, 2026-10-23).
+ *
+ * ⭐⭐ The switch works on the picture that is there and on each new one ([com.abrah.nightmare.PostLooks]), so there is no
+ * button to apply with. What is chosen in the popup lands when it closes, as ONE change: one visit is one look, however
+ * many sliders moved. The colours show on a small copy of the picture inside it while they move.
  */
 @Composable
 internal fun OutputPostCard(
@@ -338,43 +341,55 @@ internal fun OutputPostCard(
     enabled: Boolean,
     locked: String?,
     onChange: (Boolean) -> Unit,
-    onNow: (() -> Unit)?,
-    busy: Boolean,
     summary: String? = null,
-    settings: (@Composable () -> Unit)? = null,
+    settings: List<Widget> = emptyList(),
+    params: Map<String, String> = emptyMap(),
+    onSettings: (Map<String, String>) -> Unit = {},
+    upscaleButtons: com.abrah.nightmare.ui.UpscaleButtons? = null,
+    /** ⭐ The picture before any post-processing, for the colours' small copy; null when there is none yet. */
+    original: androidx.compose.ui.graphics.ImageBitmap? = null,
 ) {
-    val (title, desc, button) = when (name) {
-        com.abrah.nightmare.MediaOutputNode.UPSCALE -> listOf(R.string.post_upscale_title, R.string.post_upscale_desc, R.string.post_upscale_now)
-        com.abrah.nightmare.MediaOutputNode.AUTO_COLOR -> listOf(R.string.post_colour_title, R.string.post_colour_desc, R.string.post_colour_now)
-        else -> listOf(R.string.post_adjust_title, R.string.post_adjust_desc, R.string.post_adjust_now)
+    val (title, desc) = when (name) {
+        com.abrah.nightmare.MediaOutputNode.UPSCALE -> R.string.post_upscale_title to R.string.post_upscale_desc
+        com.abrah.nightmare.MediaOutputNode.AUTO_COLOR -> R.string.post_colour_title to R.string.post_colour_desc
+        else -> R.string.post_adjust_title to R.string.post_adjust_desc
     }
     var open by remember(name) { mutableStateOf(false) }
-    if (open && settings != null) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text(stringResource(title)) },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(com.abrah.nightmare.ui.Space.m),
-            ) {
-                settings()
-            }
-        },
-        // ⚠ The settings are written as they move, so Done keeps them; the apply is the one primary.
-        dismissButton = if (onNow == null) null else {
-            { com.abrah.nightmare.ui.StudioOutlinedButton(onClick = { open = false }) { Text(stringResource(R.string.crop_done)) } }
-        },
-        confirmButton = {
-            if (onNow != null) com.abrah.nightmare.ui.StudioButton(onClick = { open = false; onNow() }, enabled = enabled && !busy) {
-                Text(stringResource(button))
-            } else com.abrah.nightmare.ui.StudioButton(onClick = { open = false }) { Text(stringResource(R.string.crop_done)) }
-        },
-    )
+    if (open) {
+        var draft by remember { mutableStateOf(emptyMap<String, String>()) }
+        val close = {
+            open = false
+            val moved = draft.filter { (k, v) -> v != (params[k] ?: settings.firstOrNull { it.name == k }?.default.orEmpty()) }
+            // ⭐ Moving a colour is asking for it: its switch goes on with it.
+            if (moved.isNotEmpty()) onSettings(
+                if (name == com.abrah.nightmare.MediaOutputNode.ADJUST && enabled) moved + (name to "true") else moved,
+            )
+        }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = close,
+            title = { Text(stringResource(title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(com.abrah.nightmare.ui.Space.m)) {
+                    // ⚠ Above the scroll, not in it: on a small phone the last slider is under the fold, and its effect must show.
+                    if (name == com.abrah.nightmare.MediaOutputNode.ADJUST && original != null) ColourPreview(original, params + draft)
+                    Column(
+                        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(com.abrah.nightmare.ui.Space.m),
+                    ) {
+                        for (w in settings) OutputPostSetting(
+                            w, draft[w.name] ?: params[w.name] ?: w.default.orEmpty(), { draft = draft + (w.name to it) }, upscaleButtons,
+                        )
+                    }
+                }
+            },
+            confirmButton = { com.abrah.nightmare.ui.StudioButton(onClick = close) { Text(stringResource(R.string.crop_done)) } },
+        )
+    }
     com.abrah.nightmare.ui.OptionRow(
         stringResource(title), stringResource(desc), checked, onChange, enabled = enabled,
-        // ⚠ A row with settings always has a line to open them by: what they are set to, or the button's own word.
-        value = locked ?: summary ?: if (settings != null) stringResource(button) else null,
-        onOpen = if (settings == null) null else {{ open = true }},
+        // ⚠ A row with settings always has a line to open them by: what they are set to, or the word itself.
+        value = locked ?: summary ?: if (settings.isNotEmpty()) stringResource(R.string.post_adjust_now) else null,
+        onOpen = if (settings.isEmpty()) null else {{ open = true }},
     )
 }
 

@@ -59,7 +59,7 @@ open class OptionRowsTest {
                 Surface(Modifier.fillMaxSize()) {
                     NodeInspectorBody(
                         nodeId = node.id, node = node, type = NODE_TYPES[node.type],
-                        onSetParam = { _, k, v -> onSet(k, v) }, onDelete = {}, onReset = {}, onApplyPostNow = {},
+                        onSetParam = { _, k, v -> onSet(k, v) }, onDelete = {}, onReset = {},
                     )
                 }
             }

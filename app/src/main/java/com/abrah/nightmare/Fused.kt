@@ -3168,18 +3168,23 @@ object MediaOutputNode : NodeType {
      * is cached, so moving a slider re-runs this node alone.
      */
     private fun colour(ctx: NodeCtx, params: Map<String, String>, img: Value.Image): Value.Image {
+        val bmp = ctx.images.get(img.id) ?: return img
+        val done = coloured(bmp, params) ?: return img
+        return Value.Image(ctx.images.put(done), done.width, done.height)
+    }
+
+    /** ⭐ The colour steps on [bmp], or null when none is on. ⚠ One function for a Run and for [PostLooks]. */
+    fun coloured(bmp: android.graphics.Bitmap, params: Map<String, String>): android.graphics.Bitmap? {
         val auto = params[AUTO_COLOR].equals("true", ignoreCase = true)
         val manual = params[ADJUST].equals("true", ignoreCase = true)
-        if (!auto && !manual) return img
-        val bmp = ctx.images.get(img.id) ?: return img
+        if (!auto && !manual) return null
         var px = ColorTools.pixels(bmp)
         if (auto) px = ColorTools.autoColor(px)
         if (manual) {
             fun v(k: String) = params[k]?.toFloatOrNull() ?: 0f
             px = ColorTools.adjust(px, v(BRIGHTNESS), v(CONTRAST), v(SATURATION), v(WARMTH))
         }
-        val done = ColorTools.bitmap(px, bmp.width, bmp.height)
-        return Value.Image(ctx.images.put(done), done.width, done.height)
+        return ColorTools.bitmap(px, bmp.width, bmp.height)
     }
 
     private suspend fun enlarged(ctx: NodeCtx, node: Node, media: Value, params: Map<String, String>): Value {

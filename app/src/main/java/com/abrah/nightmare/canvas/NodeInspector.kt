@@ -325,8 +325,8 @@ fun NodeInspector(
     loraEpoch: Int = 0,
     /** ⭐⭐ Enlarge the node's picture by editing the flow behind it. */
     onUpscale: ((String) -> Unit)? = null,
-    /** ⭐ Apply one post-processing step to the last picture now ([com.abrah.nightmare.HarnessViewModel.applyPostNow]). */
-    onApplyPostNow: ((String) -> Unit)? = null,
+    /** ⭐ The looks tried on an Output's picture ([com.abrah.nightmare.PostLooks]); null in a golden. */
+    postLooks: com.abrah.nightmare.PostLooks? = null,
     /** ⭐ GitHub #189: the two upscale buttons as split buttons in the Output's Upscale settings; null keeps plain chips. */
     upscaleButtons: com.abrah.nightmare.ui.UpscaleButtons? = null,
     /** ⭐⭐⭐ Drop the enlargement, keeping what the node received. */
@@ -804,7 +804,7 @@ fun NodeInspector(
                 ?.takeIf { previewId != null && actsOnItsPicture }
                 ?.let { up -> { up(nodeId) } },
             onDropEnlargement = onDropEnlargement?.let { d -> { d(nodeId) } },
-            onApplyPostNow = onApplyPostNow,
+            looks = if (node.type == "core.output") postLooks?.let { looksNav(it, nodeId, imageFor) } else null,
             upscaleButtons = upscaleButtons,
             // ⚠⚠ Dimmed only while an enlargement is ON the node — the user's
             // call, 2026-09-23: after the Made picture is binned, the Received
@@ -1203,8 +1203,8 @@ internal fun NodeInspectorBody(
     onInstallControlNet: ((String) -> Unit)? = null,
     onDeleteControlNet: ((String) -> Unit)? = null,
     busy: Boolean = false,
-    /** ⭐ A post-processing card's button: apply that step to the last picture now ([com.abrah.nightmare.HarnessViewModel.applyPostNow]). */
-    onApplyPostNow: ((String) -> Unit)? = null,
+    /** ⭐ The Output's looks: back and forward under its picture, and what its settings windows preview on ([LooksNav]). */
+    looks: LooksNav? = null,
     /** ⭐ GitHub #189: the two upscale buttons as split buttons in the Output's Upscale settings; null keeps plain chips. */
     upscaleButtons: com.abrah.nightmare.ui.UpscaleButtons? = null,
     /** ⭐⭐ What made this picture — the rows for [com.abrah.nightmare.ui.ResultInfoDialog]. */
@@ -2425,6 +2425,7 @@ internal fun NodeInspectorBody(
             onUpscale = onUpscale, upscaleDisabledReason = upscaleDisabledReason,
             onShowInfo = onInfo?.let { { showingInfo = true } },
             compareWith = compareWith,
+            looks = looks,
         )
         // ⭐ Face edit's page: the picture (above, once it has run), what is changed, Edit face ([FaceEditControls]).
         if (faceNode) {
@@ -2446,7 +2447,7 @@ internal fun NodeInspectorBody(
         // (§5.7). An inpaint node carried it too (the user, 2026-09-17).
         // ⚠ Only under a RESULT ([outputSlot]): during a run the picture forming is the 128x128 projection, and its
         // size read as the render's (the user, 1.6.404 walkthrough).
-        if (node.type != "core.output" || outputSlot(runFrame != null, previewLive) == OutputSlot.RESULT) {
+        if (node.type != "core.output" || outputSlot(runFrame != null, previewLive || looks?.upscaling == true) == OutputSlot.RESULT) {
             preview?.takeIf { cropSource == null && maskSource == null }?.let { sizeAndSeed(it) }
         }
 
@@ -2837,14 +2838,12 @@ internal fun NodeInspectorBody(
                     checked = (node.params[w.name] ?: w.default).equals("true", ignoreCase = true),
                     enabled = why == null, locked = why,
                     onChange = { v -> if (why == null) onSetParam(nodeId, w.name, v.toString()) },
-                    onNow = onApplyPostNow?.let { now -> { now(w.name) } },
-                    busy = busy,
                     summary = outputPostSummary(w.name, widgets, node.params),
-                    settings = if (settingWidgets.isEmpty()) null else {
-                        {
-                            for (s in settingWidgets) OutputPostSetting(s, node.params[s.name] ?: s.default.orEmpty(), { onSetParam(nodeId, s.name, it) }, upscaleButtons)
-                        }
-                    },
+                    settings = settingWidgets,
+                    params = node.params,
+                    onSettings = { onSetParams(nodeId, it) },
+                    upscaleButtons = upscaleButtons,
+                    original = looks?.original,
                 )
                 continue
             }

@@ -324,7 +324,8 @@ fun CanvasScreen(
      * (`HarnessViewModel.offerUpscaleNode`).
      */
     onUpscaleNode: ((String) -> Unit)? = null,
-    onApplyPostNow: ((String) -> Unit)? = null,
+    /** ⭐ The looks tried on an Output's picture ([com.abrah.nightmare.PostLooks]). */
+    postLooks: com.abrah.nightmare.PostLooks? = null,
     /** ⭐ GitHub #189: the two upscale buttons as split buttons in the Output's Upscale settings; null keeps plain chips. */
     upscaleButtons: com.abrah.nightmare.ui.UpscaleButtons? = null,
     /** ⭐⭐ What made this node's picture, for the ⓘ dialog. */
@@ -693,7 +694,7 @@ fun CanvasScreen(
         state = state,
         types = types,
         onUpscale = onUpscaleNode,
-        onApplyPostNow = onApplyPostNow,
+        postLooks = postLooks,
         upscaleButtons = upscaleButtons,
         detailsOf = detailsOfNode,
         onDropEnlargement = onDropEnlargement,

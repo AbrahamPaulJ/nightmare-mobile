@@ -54,6 +54,9 @@ class ImageStore(private val limit: Int = 12) {
 
     fun get(id: String): Bitmap? = synchronized(entries) { entries[id]?.bitmap }
 
+    /** ⭐ Forget [id]: its pixels are on disk ([LookCache]) and not on screen. */
+    fun remove(id: String) { synchronized(entries) { entries.remove(id) } }
+
     operator fun contains(id: String): Boolean = synchronized(entries) { entries.containsKey(id) }
 
     /**
