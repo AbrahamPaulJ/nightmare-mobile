@@ -13,7 +13,8 @@
 # 200 and 201 change the skels only (the DSP's work and DMA queues); 191 and 192 (SnapRef, two characters) the engine only. Test of 192: tests/192-snapref-duo.
 # Patches named spike-* are diagnostics and never shipped. Tests of 120 up: sim-mm-ex/ (dit-sim.yml); of 175, 178, 182 to 184: sim-fa-i8/ (dit-sim-fa.yml).
 # The GPU engines are built from series-gpu, on branch dit-200-gpu, with -f opencl=true (without it they have no GPU in them).
-# 213 to 217: not in the engine DitEngine.kt pins yet. 213 to 215 change the skels only, 216 and 217 the engine only. Tests: dit-host-tests.yml.
+# 213 to 222 (218 is series-gpu's): not in the engine DitEngine.kt pins yet. 213 to 215 change the skels only, 216, 217 and 219 to 221 the engine only.
+# 222 changes both and is a diagnostic, off unless NM_ACT_GUARD=1; it fits an older skel or engine. Tests: dit-host-tests.yml; of 222: dit-sim-ops.yml.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -198,3 +199,7 @@ backend-patches/dit/214-hexagon-dma-24bit-bound.ggml.patch
 backend-patches/dit/215-hexagon-dma-wide-room-first.ggml.patch
 backend-patches/dit/216-cut-cache-spare-not-charged.sdcpp.patch
 backend-patches/dit/217-decode-check-per-frame.sdcpp.patch
+backend-patches/dit/219-cast-block-types-to-f32.sdcpp.patch
+backend-patches/dit/220-lora-rank-from-up.sdcpp.patch
+backend-patches/dit/221-hexagon-conv-tiles-only-with-hmx.ggml.patch
+backend-patches/dit/222-hexagon-act-guard-diagnostic.ggml.patch
