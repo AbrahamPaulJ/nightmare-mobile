@@ -427,6 +427,72 @@ class CustomModelsTest {
         )
     }
 
+    // ---- audit A02-1, A02-2: what an import does to a folder that is already there -------------------------
+
+    private fun files(name: String) = File(root(), name).list().orEmpty().filter { !it.startsWith(".") }.toSet()
+
+    @Test
+    fun aFailedImportOverAnEarlierOneLeavesTheOldModelWhole() {
+        CustomModels.import(ctx, "mine", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() })
+        val before = files("mine")
+        assertThrows(java.io.IOException::class.java) {
+            CustomModels.import(ctx, "mine", { zipOf(listOf("readme.txt")).inputStream() })
+        }
+        assertEquals(before, files("mine"))
+        assertTrue(ModelCatalog.byId("mine")!!.installed(ctx))
+        assertEquals("nothing is left aside", emptyList<String>(), root().list()!!.filter { it.startsWith(".replaced-") })
+    }
+
+    @Test
+    fun aFolderThatIsNotAnImportIsRefusedAndKept() {
+        val tool = File(root(), "sam2").apply { mkdirs() }.resolve("encoder.bin").apply { writeBytes(ByteArray(8)) }
+        assertThrows(IllegalArgumentException::class.java) {
+            CustomModels.import(ctx, "sam2", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() })
+        }
+        assertTrue("the tool's file is still there", tool.isFile)
+        assertEquals(setOf("encoder.bin"), files("sam2"))
+    }
+
+    @Test
+    fun withNoRoomForBothTheOldFolderIsDeletedFirst() {
+        onDisk("tight", ModelCatalog.SD15_REQUIRED)
+        val swap = CustomModels.beginReplace(ctx, "tight") { 0L }
+        assertEquals(null, swap.aside)
+        assertEquals(emptySet<String>(), files("tight"))
+        swap.failed()
+        assertFalse(File(root(), "tight").exists())
+    }
+
+    @Test
+    fun aFolderLeftAsideByAKilledAppComesBackWhenTheImportIsNotWhole() {
+        onDisk(".replaced-killed", ModelCatalog.SD15_REQUIRED)
+        File(root(), "killed").apply { mkdirs() }.resolve("unet.bin.part").writeBytes(ByteArray(4))
+        CustomModels.scan(ctx)
+        assertEquals(ModelCatalog.SD15_REQUIRED.toSet(), files("killed"))
+        assertFalse(File(root(), ".replaced-killed").exists())
+        // …and is deleted when the import it made way for is whole.
+        onDisk(".replaced-killed", listOf("old.bin"))
+        CustomModels.scan(ctx)
+        assertFalse(File(root(), ".replaced-killed").exists())
+        assertEquals(ModelCatalog.SD15_REQUIRED.toSet(), files("killed"))
+    }
+
+    @Test
+    fun aHalfMadeImportLeftByAKilledAppCanBeImportedAgain() {
+        val swap = CustomModels.beginReplace(ctx, "half")
+        File(root(), "half/unet.bin.part").writeBytes(ByteArray(4))
+        assertEquals(null, swap.aside)
+        val spec = CustomModels.import(ctx, "half", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() })
+        assertTrue(spec.installed(ctx))
+    }
+
+    @Test
+    fun namesAreComparedWithoutCase() {
+        assertEquals("ponyrealism_v23_2", CustomModels.nameFromFile("ponyrealism_v23.safetensors", setOf("PonyRealism_v23")))
+        assertTrue(CustomModels.isReserved(V1_MODEL.uppercase()))
+        assertTrue("a video model's id is not a name to import under", CustomModels.isReserved(ModelCatalog.video.first().id))
+    }
+
     @Test
     fun reservedAndMalformedNamesAreRefused() {
         val zip = zipOf(ModelCatalog.SD15_REQUIRED)
