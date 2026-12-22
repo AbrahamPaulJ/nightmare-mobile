@@ -1103,6 +1103,12 @@ data class ModelSpec(
                     len == it.bytes -> false
                     // ⭐ A part the donor model holds whole ([partsFrom]).
                     borrows(d, it) -> false
+                    // ⚠⚠ Audit A06-1: …but not the model's own DiT in ANOTHER build's size. The header rule has no name
+                    // test, so the NPU's Q8_0 `dit.gguf` passed for the GPU route's Q4_0: no download was offered and
+                    // the Adreno rendered with weights the catalogue measured as wrong there. [missing]'s stand-in
+                    // rule still calls it installed off the GPU route. ⚠ The Q4_0 then downloads OVER `dit.gguf`:
+                    // back on the NPU the Q4_0 stands in, and the Q8_0 is gone until a repair.
+                    it.name == CustomModels.DIT_GGUF && builds.any { b -> b.files.any { o -> o.name == it.name && o.bytes == len } } -> true
                     it.name.endsWith(".gguf", ignoreCase = true) && len > 0L -> !GgufHeader.isComplete(f)
                     else -> true
                 }
