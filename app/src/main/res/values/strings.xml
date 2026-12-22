@@ -93,6 +93,7 @@
     <string name="run_starting">starting…</string>
     <string name="run_forming_cd">The picture forming</string>
     <string name="run_preparing">preparing</string>
+    <string name="run_decoding">decoding</string>
     <string name="cancel_run">Cancel</string>
     <string name="stop_run_title">Stop this run?</string>
     <string name="stop_run_body">It has been running for %1$s. Nodes that already finished keep their results, so Run again carries on from them.</string>

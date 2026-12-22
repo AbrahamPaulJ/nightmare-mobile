@@ -152,7 +152,7 @@ fun RunFrame(
                 }
                 Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)) {
                     Text(
-                        log.stepLabel ?: if (log.preparing) stringResource(R.string.run_preparing) else "…",
+                        log.stepLabel(stringResource(R.string.run_decoding)) ?: if (log.preparing) stringResource(R.string.run_preparing) else "…",
                         fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                     )
                     Spacer(Modifier.weight(1f))
@@ -216,7 +216,7 @@ private fun FormingLine(log: RunLogState, frac: Float?, now: Long, modifier: Mod
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
             Text(
-                listOfNotNull(log.now, log.stepLabel).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) },
+                listOfNotNull(log.now, log.stepLabel(stringResource(R.string.run_decoding))).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) },
                 style = MeasureTextStyle, fontSize = 13.sp, color = Color.White,
                 maxLines = 1, modifier = Modifier.weight(1f),
             )

@@ -22,6 +22,18 @@ class RunStepLabelTest {
     @Test
     fun theQnnPipelineStaysAPercentage() = assertEquals("45%", label(10 to 22, 20))
 
+    /** ⭐ GitHub #212: a long decode stood at "8/8 · 88%" and read as a hang. An edit's count has no steps to name. */
+    @Test
+    fun theDecodeIsNamed() {
+        val dit = RunLogState(now = "generate", step = 8 to 9, askedSteps = 8, lastIsDecode = true)
+        assertEquals("8/8 · decoding", dit.stepLabel("decoding"))
+        assertEquals("an edit, trimmed by its denoise", "decoding", dit.copy(step = 4 to 5, askedSteps = null).stepLabel("decoding"))
+        assertEquals("still drawing", "7/8 · 77%", dit.copy(step = 7 to 9).stepLabel("decoding"))
+        assertEquals("loading, no step yet", "0%", dit.copy(step = 0 to 1, askedSteps = null).stepLabel("decoding"))
+        assertEquals("the QNN pipeline's count says nothing about it", "95%", RunLogState(step = 21 to 22).stepLabel("decoding"))
+        assertEquals("pose 48/49", dit.copy(step = 48 to 49, phase = "pose").stepLabel("decoding"))
+    }
+
     @Test
     fun noAskedStepsIsAPercentage() = assertEquals("33%", label(3 to 9, null))
 

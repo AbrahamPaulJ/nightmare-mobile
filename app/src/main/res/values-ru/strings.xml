@@ -74,6 +74,7 @@
     <string name="run_starting">запуск…</string>
     <string name="run_forming_cd">Изображение формируется</string>
     <string name="run_preparing">подготовка</string>
+    <string name="run_decoding">декодирование</string>
     <string name="cancel_run">Отмена</string>
     <string name="stop_run_title">Остановить запуск?</string>
     <string name="stop_run_body">Он идёт уже %1$s. Готовые узлы сохраняют результаты, и новый запуск продолжит с них.</string>

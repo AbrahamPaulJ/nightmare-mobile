@@ -91,6 +91,29 @@ class RunFrameScreenshotTest {
         }
     }
 
+    /** ⭐ GitHub #212: every step done, the picture being decoded: the line says so instead of a percentage that stands still. */
+    @Test
+    fun midRunDecoding() = captureRoboImage(filePath = goldenPath(this, "run-frame-decoding")) {
+        NightmareTheme(darkTheme = true) {
+            Surface {
+                RunFrame(
+                    RunLogState(
+                        lines = listOf(RunLine("n2", "rendering")),
+                        now = "generate",
+                        step = 4 to 5,
+                        askedSteps = 4,
+                        lastIsDecode = true,
+                        startedAtMs = 1L,
+                    ),
+                    aspect = 1f,
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    fullLogOnTap = false,
+                    forming = projection(),
+                )
+            }
+        }
+    }
+
     /** A blurry 128x128 stand-in for a projection frame: a sky, a sun and a hill. */
     private fun projection(): androidx.compose.ui.graphics.ImageBitmap {
         val b = android.graphics.Bitmap.createBitmap(128, 128, android.graphics.Bitmap.Config.ARGB_8888)

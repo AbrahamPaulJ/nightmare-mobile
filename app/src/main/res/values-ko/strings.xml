@@ -80,6 +80,7 @@
     <string name="run_starting">시작 중…</string>
     <string name="run_forming_cd">만들어지는 중인 그림</string>
     <string name="run_preparing">준비 중</string>
+    <string name="run_decoding">디코딩 중</string>
     <string name="cancel_run">취소</string>
     <string name="stop_run_title">실행을 중지할까요?</string>
     <string name="stop_run_body">%1$s 동안 실행 중입니다. 이미 끝난 노드는 결과를 그대로 가지므로, 다시 실행하면 그 지점부터 이어집니다.</string>

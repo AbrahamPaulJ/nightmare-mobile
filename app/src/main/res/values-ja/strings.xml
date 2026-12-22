@@ -87,6 +87,7 @@
 <string name="run_starting">開始中…</string>
 <string name="run_forming_cd">生成中の画像</string>
 <string name="run_preparing">準備中</string>
+<string name="run_decoding">デコード中</string>
 <string name="cancel_run">キャンセル</string>
 <string name="stop_run_title">この実行を停止しますか？</string>
 <string name="stop_run_body">%1$s の間実行しています。すでに完了したノードの結果は残るため、再実行するとそこから続行できます。</string>

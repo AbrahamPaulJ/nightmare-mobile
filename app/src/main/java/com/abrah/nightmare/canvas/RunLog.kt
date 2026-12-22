@@ -161,6 +161,8 @@ data class RunLogState(
     val progressKey: String? = null,
     /** The node's time from [clockFromMs] to its first step, once that step has come. */
     val prepMs: Long? = null,
+    /** A DiT's count: the backend keeps its last slot for the decode in every mode (`PipelineDit.hpp`), an edit's too. */
+    val lastIsDecode: Boolean = false,
     /** A node with steps has finished in this run: what runs after it (save, output) is the run's last part. */
     val stepsDone: Boolean = false,
 ) {
@@ -168,6 +170,17 @@ data class RunLogState(
 
     /** The clock [fraction] measures from, in `elapsedRealtime`. */
     fun clockOrigin(): Long = if (clockFromMs > 0L) clockFromMs else startedAtMs
+
+    /**
+     * ⭐ Every step is done and the picture is being turned into pixels. Said in words: on a chip that decodes on the CPU it takes
+     * minutes, and "8/8 · 88%" standing still was reported as a hang (GitHub #212).
+     */
+    val decoding: Boolean
+        get() = lastIsDecode && phase == null && step != null && step.first > 0 && step.first == step.second - 1
+
+    /** ⭐ [stepLabel], or the decode by its name ([decoding]): `8/8 · decoding`. What every surface shows. */
+    fun stepLabel(decodingWord: String): String? =
+        if (decoding) askedSteps?.takeIf { it == step?.first }?.let { "$it/$it · $decodingWord" } ?: decodingWord else stepLabel
 
     /** ⭐ Counting nothing yet: a sampler loading its model and reading its prompt. The label says "preparing". */
     val preparing: Boolean
@@ -460,7 +473,7 @@ fun RunLogPanel(
             Text(
                 when {
                     // ⚠ A percentage, not "step n/m" -- see [RunLogState.step].
-                    state.now != null && state.stepLabel != null -> "${state.now}  ${state.stepLabel}"
+                    state.now != null && state.stepLabel != null -> "${state.now}  ${state.stepLabel(stringResource(R.string.run_decoding))}"
                     // ⭐ Item 88: a sampler loading and reading its prompt says so, rather than "0/8 · 0%" for 13 s.
                     state.now != null && state.preparing -> "${state.now}  ${stringResource(R.string.run_preparing)}"
                     state.now != null -> "${state.now}…"

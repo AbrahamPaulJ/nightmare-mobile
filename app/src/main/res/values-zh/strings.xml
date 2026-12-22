@@ -74,6 +74,7 @@
     <string name="run_starting">正在启动…</string>
     <string name="run_forming_cd">正在成形的图片</string>
     <string name="run_preparing">准备中</string>
+    <string name="run_decoding">解码中</string>
     <string name="cancel_run">取消</string>
     <string name="stop_run_title">停止本次运行？</string>
     <string name="stop_run_body">已运行 %1$s。已完成的节点会保留结果，再次运行会从那里继续。</string>

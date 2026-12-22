@@ -10501,7 +10501,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⭐ The run bar's own number (item 88, [com.abrah.nightmare.canvas.RunLogState.fraction]).
                 val frac = log.fraction(ms)
                 val title = log.now?.let { app.getString(R.string.run_notice_title, it) } ?: app.getString(R.string.run_notice_running)
-                val label = log.stepLabel ?: if (log.preparing) app.getString(R.string.run_preparing) else null
+                val label = log.stepLabel(app.getString(R.string.run_decoding)) ?: if (log.preparing) app.getString(R.string.run_preparing) else null
                 RunNotice.progress(app, title, RunNotice.textFor(label, ms), frac)
             }
         }
@@ -10581,7 +10581,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val key = node?.takeIf { isSampler(it.type) }?.let { n ->
             (NODE_TYPES[n.type]?.effectiveParams(n) ?: n.params)["model"]?.takeIf { it.isNotBlank() } ?: n.type
         }
-        runLog = runLog.copy(now = logName(id), step = null, phase = null, progressKey = key, prepMs = null)
+        runLog = runLog.copy(now = logName(id), step = null, phase = null, progressKey = key, prepMs = null,
+            lastIsDecode = key?.let { ModelCatalog.byId(it) }?.isDit == true)
     }
 
     /** ⭐ A node's step count; the first real step fixes how long it prepared (item 88). */
