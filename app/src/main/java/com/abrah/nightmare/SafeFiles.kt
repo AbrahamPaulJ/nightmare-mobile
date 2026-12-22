@@ -37,3 +37,27 @@ internal fun writePng(f: File, bmp: android.graphics.Bitmap) {
         if (!bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) throw IOException("the picture could not be encoded")
     }
 }
+
+/**
+ * ⭐ Audit V1-2, pure: the name an imported flow is saved under, from the picked file's name: at most 40 characters
+ * the store takes, and not one of [taken]. `"$base $n".take(40)` gave a 40-character base back unchanged, so the
+ * second import of such a file looped for ever on one busy thread. ⇒ The number is kept, the base gives way.
+ */
+internal fun importName(displayName: String?, taken: Set<String>, valid: (String) -> Boolean = { true }): String {
+    val base = (displayName ?: "imported")
+        .substringBeforeLast('.')
+        .replace(Regex("[^A-Za-z0-9 _-]"), " ")
+        .trim()
+        .ifEmpty { "imported" }
+        .take(40).trimEnd()
+        // ⚠ A name the store refuses ("current", the canvas autosave's) is not used as it is.
+        .let { if (valid(it)) it else "imported" }
+    if (base !in taken) return base
+    var n = 2
+    while (true) {
+        val tag = " $n"
+        val name = base.take(40 - tag.length).trimEnd() + tag
+        if (name !in taken) return name
+        n++
+    }
+}
