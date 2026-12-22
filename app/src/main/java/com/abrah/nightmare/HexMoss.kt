@@ -122,6 +122,13 @@ object MossPreview {
         seen = -1
     }
 
+    /**
+     * ⭐ The picture for one progress event: the engine's own when it sent one, else this route's file. ⚠ Pure, so a test
+     * holds the case that broke #209: an event with NO picture, which is every event on this route.
+     */
+    internal fun orSent(sent: ByteArray?, onRoute: Boolean, frame: () -> ByteArray?): ByteArray? =
+        sent ?: if (onRoute) runCatching(frame).getOrNull() else null
+
     /** This step's JPEG, or null when nothing new was written. */
     fun frame(): ByteArray? {
         val f = file?.takeIf { it.isFile } ?: return null
