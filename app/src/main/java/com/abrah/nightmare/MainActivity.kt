@@ -678,6 +678,7 @@ fun HarnessScreen(
             busy = vm.busy,
             image = vm.image,
             onGesture = vm::updateCanvas,
+            onGestureStep = vm::gesture,
             onRun = vm::runCanvasOrBatch,
             onBatch = vm::openBatch,
             batchProgress = vm.batchProgress,

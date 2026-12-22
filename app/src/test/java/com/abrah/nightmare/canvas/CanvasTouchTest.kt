@@ -134,6 +134,32 @@ class CanvasTouchTest {
         assertEquals("did not follow the whole drag", 240f + 60f, at.y, 2f)
     }
 
+    /**
+     * ⭐⭐ Audit A08-2: what the owner writes to the flow while a finger is down survives that finger's next movement
+     * and its lift. The loop published its press-time copy at every event, which undid the write, and the lift saved it.
+     */
+    @Test
+    fun aWriteUnderAFingerSurvivesTheGesture() {
+        var state by mutableStateOf(oneNode)
+        rule.setContent {
+            density = LocalDensity.current.density
+            CanvasScreen(
+                state = state, types = types, status = emptyMap(), busy = false, image = null,
+                onGesture = { state = it },
+                onGestureStep = { change -> change(state).also { state = it } },
+                onRun = {}, onBack = {},
+            )
+        }
+        val empty = Offset(300f * density, 600f * density)
+        rule.onRoot().performTouchInput { down(empty); moveTo(empty + Offset(30f, 30f) * density) }
+        // The view model's write, between two pointer events (a new photo's fit, a Run that ended).
+        rule.runOnIdle { state = state.setParam("s", "steps", "33") }
+        rule.onRoot().performTouchInput { moveTo(empty + Offset(60f, 60f) * density); up() }
+        rule.waitForIdle()
+        assertEquals("33", state.workflow.graph.byId.getValue("s").params["steps"])
+        assertNotEquals("the pan was lost", oneNode.viewport, state.viewport)
+    }
+
     /** ⭐ One finger on empty space pans the viewport. */
     @Test
     fun draggingEmptySpacePansTheCanvas() {
