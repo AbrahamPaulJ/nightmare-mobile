@@ -306,4 +306,35 @@ class ApiTest {
         assertTrue(refused("""{"flow":"x","colour":"red"}""").contains("unknown field"))
         assertTrue(refused("""{"prompt":"a"}""").contains("exactly one"))
     }
+
+    /**
+     * ⭐ Audit A07-9: a small body sent a byte at a time held a worker for as long as the sender liked (no token is
+     * asked below 64 KB). It shares the head's deadline now: the connection is closed and the handler never runs.
+     */
+    @Test
+    fun aSlowSmallBodyIsCutOffAtTheDeadline() {
+        val handled = java.util.concurrent.atomic.AtomicInteger()
+        val s = MiniHttp(0, { _, r -> handled.incrementAndGet(); r.json(200, "{}") }, deadlineMs = 300)
+        s.start()
+        try {
+            java.net.Socket("127.0.0.1", s.boundPort).use { c ->
+                c.soTimeout = 8000
+                val out = c.getOutputStream()
+                out.write("POST /run HTTP/1.1\r\nHost: x\r\nContent-Length: 64\r\n\r\n".toByteArray())
+                out.flush()
+                val closed = runCatching {
+                    repeat(20) {
+                        out.write('a'.code)
+                        out.flush()
+                        Thread.sleep(100)
+                    }
+                    c.getInputStream().read()
+                }
+                assertTrue("the server hung up", closed.isFailure || closed.getOrNull() == -1)
+            }
+            assertEquals(0, handled.get())
+        } finally {
+            s.stop()
+        }
+    }
 }
