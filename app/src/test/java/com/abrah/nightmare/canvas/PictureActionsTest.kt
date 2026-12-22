@@ -112,4 +112,35 @@ class PictureActionsTest {
             labels,
         )
     }
+
+    /**
+     * ⭐ Audit A10-5: the bin's sentence is about the picture on screen. Download on one picture, then another
+     * picture under the same row: "You saved it to the gallery" was still said.
+     */
+    @Test
+    fun theSavedSentenceIsAboutThePictureOnScreen() {
+        val key = androidx.compose.runtime.mutableStateOf("original")
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                Row {
+                    PictureActions(
+                        tint = Color.White, deleteTint = Color.Red, isClip = false,
+                        onDelete = {}, onKeep = {}, onDownload = {}, onShare = {}, onStar = {},
+                        kept = false, favourite = false, starKeptTint = Color.Yellow, starIdleTint = Color.Gray,
+                        pictureKey = key.value,
+                    )
+                }
+            }
+        }
+        // ⚠ Past the download cooldown, which counts from 0 on Robolectric's clock.
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(5))
+        rule.onNodeWithContentDescription("save this picture to the gallery").performClick()
+        rule.onNodeWithContentDescription("clear this picture").performClick()
+        rule.onNodeWithText("You saved it to the gallery", substring = true).assertExists()
+        rule.onNodeWithText("Cancel").performClick()
+        key.value = "upscaled"
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("clear this picture").performClick()
+        rule.onNodeWithText("NOT been saved", substring = true).assertExists()
+    }
 }

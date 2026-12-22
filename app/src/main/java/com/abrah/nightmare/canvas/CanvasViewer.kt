@@ -483,6 +483,7 @@ internal fun FullscreenImage(
                     }
                 },
                 onInfo = onInfo,
+                pictureKey = if (pages.size > 1) pages[shownPage] else image,
             )
         }
         // ⭐ The bottom frame is the slider's: a finger that misses the strip neither closes the viewer nor turns the page
