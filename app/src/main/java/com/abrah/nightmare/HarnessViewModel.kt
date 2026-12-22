@@ -10792,6 +10792,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     @Volatile private var cancelBatch = false
 
+    private var batchStartedAtMs = 0L
+
+    /**
+     * ⭐ Audit V3-6: the sweep's row ("batch 3 of 8, Stop") lasts exactly as long as [block]. The run bar's Cancel ends a
+     * sweep by exception, which skipped the line that cleared the row: it stayed for good, across flows.
+     */
+    internal suspend fun sweeping(block: suspend (row: (Int, Int) -> Unit) -> Unit) {
+        batchStartedAtMs = android.os.SystemClock.elapsedRealtime()
+        try {
+            block { i, of -> batchProgress = i to of }
+        } finally {
+            batchProgress = null
+        }
+    }
+
     /**
      * ⚠⚠ **Stops BETWEEN iterations, not during one.** A render in flight is
      * on the NPU and cannot be interrupted without killing the backend; what a
@@ -10878,12 +10893,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val started = android.os.SystemClock.elapsedRealtime()
         var done = 0
         val warned = mutableSetOf<String>()
-        for ((i, overrides) in combos.withIndex()) {
+        sweeping { row -> for ((i, overrides) in combos.withIndex()) {
             if (cancelBatch) {
                 say("batch: stopped after $done of ${combos.size}", bad = true)
                 break
             }
-            batchProgress = (i + 1) to combos.size
+            row(i + 1, combos.size)
             runLog = com.abrah.nightmare.canvas.RunLogState(
                 startedAtMs = android.os.SystemClock.elapsedRealtime()
             )
@@ -10962,8 +10977,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 break
             }
             done++
-        }
-        batchProgress = null
+        } }
         settleBatch(batchId, done, combos.size, started)
     }
 
@@ -11861,7 +11875,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     fun requestCancelRun() {
-        val started = runLog.startedAtMs
+        // ⚠ A sweep's own start: its run log starts again at every run, so a long sweep was cancelled with no question.
+        val started = if (batchProgress != null) batchStartedAtMs else runLog.startedAtMs
         if (busy && started > 0L &&
             android.os.SystemClock.elapsedRealtime() - started > CONFIRM_CANCEL_MS) confirmCancel = true
         else cancelRun()
