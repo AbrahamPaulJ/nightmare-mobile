@@ -5,11 +5,15 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.*
 import com.abrah.nightmare.canvas.Result
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -56,6 +60,10 @@ open class ResultOriginalTest {
     fun aLookHasTheStripAndTheWayBack() {
         show(r.copy(original = Result.Original("base", 768, 1024)))
         rule.onNode(hasContentDescription(ctx.getString(R.string.compare_handle_cd))).assertIsDisplayed()
+        // ⚠ Android's Back starts at the screen's side (2026-12-22): the handle rests clear of it.
+        val screen = rule.onRoot().getBoundsInRoot()
+        val handle = rule.onNode(hasContentDescription(ctx.getString(R.string.compare_handle_cd))).getBoundsInRoot()
+        assertTrue("$handle in $screen", screen.right - handle.right >= 23.5.dp)
         capture("result-original")
         rule.onNode(hasText(ctx.getString(R.string.results_bring_back))).performClick()
         assertEquals(listOf("r1"), asked)
@@ -63,7 +71,7 @@ open class ResultOriginalTest {
 
     @Test
     fun afterItIsBackOnlyUndoIsLeft() {
-        show(r.copy(canUndo = true))
+        show(r.copy(canUndo = true, width = 768, height = 1024))
         rule.onNode(hasContentDescription(ctx.getString(R.string.compare_handle_cd))).assertDoesNotExist()
         rule.onNode(hasText(ctx.getString(R.string.tag_undo))).performClick()
         assertEquals(listOf("r1"), asked)

@@ -65,6 +65,9 @@ import kotlin.math.roundToInt
 private val HANDLE = 28.dp
 private val SIDE_ROOM = 32.dp
 
+/** ⭐ How far from the screen's side the viewer's handle stays: Android's Back swipe starts there. */
+private val EDGE = 24.dp
+
 /** What a finger can grab around the handle in the fullscreen viewer, and its strip's height. */
 private val HANDLE_TOUCH = 48.dp
 
@@ -277,8 +280,18 @@ internal fun CompareStrip(line: CompareLine, drawn: Rect, viewer: IntSize, viewe
     val shownBefore = if (over == null || drawn.width <= 0f) 0f else ((drawn.right - over) / drawn.width).coerceIn(0f, 1f)
     // ⚠ The drag outlives a composition, so it reads the bounds as they are now.
     val now = rememberUpdatedState(Triple(x, left, right))
-    // The handle whole on the screen, also where the line is at its edge.
-    fun shown(at: Float) = (at - inset).coerceIn(handlePx / 2f, (width - handlePx / 2f).coerceAtLeast(handlePx / 2f))
+    // ⭐ The track, in the strip's own px: as wide as the picture, but the whole handle stays [EDGE] clear of the screen's
+    // sides, where a drag is Android's Back (2026-12-22). Beside a picture that wide the handle runs a little ahead of the line.
+    val clear = with(density) { EDGE.toPx() } + handlePx / 2f
+    val from = left.coerceAtLeast(clear)
+    val to = right.coerceAtMost(viewer.width - clear).coerceAtLeast(from + 1f)
+    val pace = ((right - left) / (to - from)).coerceAtLeast(0.01f)
+    fun shown(at: Float) = from + (at.coerceIn(left, right) - left) / pace - inset
+    fun lineAt(finger: Float) = left + (finger + inset - from) * pace
+    // ⚠ Lambdas, not `::shown`: two references to one local function are EQUAL, so the drag kept the first composition's.
+    val lineFor = rememberUpdatedState { finger: Float -> lineAt(finger) }
+    val handleAt = rememberUpdatedState { at: Float -> shown(at) }
+    val paceNow = rememberUpdatedState(pace)
     val track = Color.White.copy(alpha = 0.35f)
     Box(
         modifier
@@ -296,12 +309,12 @@ internal fun CompareStrip(line: CompareLine, drawn: Rect, viewer: IntSize, viewe
                         line.x = to.coerceAtLeast(l).takeIf { it < r }
                     }
                     var at = now.value.first
-                    if (kotlin.math.abs(down.position.x - shown(at)) > touchPx / 2f) {
-                        at = down.position.x + inset
+                    if (kotlin.math.abs(down.position.x - handleAt.value(at)) > touchPx / 2f) {
+                        at = lineFor.value(down.position.x)
                         move(at)
                     }
                     horizontalDrag(down.id) { change ->
-                        at += change.positionChange().x
+                        at += change.positionChange().x * paceNow.value
                         change.consume()
                         move(at)
                     }
