@@ -11,7 +11,7 @@ permissions:
 jobs:
   host:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       LIST: ${{ endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series' }}
     steps:
@@ -71,3 +71,6 @@ jobs:
             both "218 a dead NPU process" "$T/218-npu-dead/run.sh" /ggml
           fi
           exit $BAD
+      - name: 219, what a LoHa does by value
+        if: always()
+        run: backend-patches/dit/tests/219-loha-values/run.sh /tmp/new
