@@ -20,6 +20,7 @@ object PromptPrefix {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(modelId, null).orEmpty()
 
     fun set(context: Context, modelId: String, prefix: String) {
+        if (prefix.trim() != get(context, modelId)) RenderSettings.changed()
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().apply {
             if (prefix.isBlank()) remove(modelId) else putString(modelId, prefix.trim())
         }.apply()
