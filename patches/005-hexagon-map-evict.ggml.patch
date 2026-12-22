@@ -1,0 +1,215 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 03da443..a010472 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -58,6 +58,7 @@
+ #include "htp/htp-ops.h"
+ #include "htp_iface.h"
+ #include "htp-drv.h"
++#include "nm-map-evict.h"
+ #include "htp-repack.h"
+ #include "htp-common.h"
+ #include "htp-kparams.h"
+@@ -374,6 +375,16 @@ struct ggml_hexagon_session {
+     void flush_pending(bool all = true);
+ 
+     ggml_hexagon_shared_buffer * mmap_tensor(const ggml_tensor * t);
++
++    // nightmare: the buffers mmap_tensor mapped, which it may let go again when the next one does not fit
++    std::vector<ggml_hexagon_shared_buffer *> map_list;
++    uint64_t map_op      = 0;  // counts the ops queued
++    uint64_t map_graph   = 0;  // counts the graphs
++    size_t   map_bytes   = 0;  // mapped right now, pinned buffers too
++    uint64_t map_evicted = 0;  // slices let go so far
++    uint64_t map_evicted_bytes = 0;
++    uint64_t map_us      = 0;  // spent waiting, unmapping and mapping because of it
++    bool evict_mapping(size_t need);
+     bool clone_buffer(const ggml_hexagon_shared_buffer*);
+     void release_buffer(const ggml_hexagon_shared_buffer*);
+     void unclone_buffer(const ggml_hexagon_shared_buffer*);
+@@ -463,21 +474,30 @@ struct ggml_hexagon_shared_buffer {
+     bool     pinned;
+     bool     extended;
+ 
++    bool     weights    = false; // nightmare: see nm-map-evict.h
++    uint64_t last_op    = 0;
++    uint64_t last_graph = 0;
++
+     const char * c_name() const { return sess->c_name(); }
+     uint8_t *    base()   const { return mem ? mem->base : nullptr; }
+     size_t       size()   const { return mem ? mem->size : 0;  }
+     int          fd()     const { return mem ? mem->fd   : -1; }
+ 
+-    void mmap(bool extended = false) {
+-        if (!this->mem)   return;
+-        if (this->mapped) return;
++    // may_fail: return false instead of throwing when it does not fit, for a caller that can make room
++    bool mmap(bool extended = false, bool may_fail = false) {
++        if (!this->mem)   return true;
++        if (this->mapped) return true;
+ 
+         GGML_ASSERT(!this->pinned || !extended);
+ 
+         this->extended = extended;
+         fastrpc_map_flags flags = this->pinned ? FASTRPC_MAP_FD : (extended ? FASTRPC_MAP_FD_DELAYED_EXTENDED : FASTRPC_MAP_FD_DELAYED);
+ 
+-        int err = fastrpc_mmap(sess->domain_id, fd(), (void *) base(), 0, size(), flags);
++        // nightmare, tests only: NM_MAP_TOTAL_MB=n refuses what would take the session past n MB, as a chip with a small address space does
++        static const size_t cap_mb = [] { const char * e = getenv("NM_MAP_TOTAL_MB"); return e ? (size_t) atoi(e) : (size_t) 0; }();
++        int err = cap_mb && sess->map_bytes + size() > (cap_mb << 20) ? 0x39
++                : fastrpc_mmap(sess->domain_id, fd(), (void *) base(), 0, size(), flags);
++        if (err != 0 && may_fail) return false;
+         if (err != 0) {
+             GGML_LOG_ERROR("ggml-hex: %s buffer mapping failed : domain_id %d size %zu fd %d error 0x%08x\n", sess->c_name(),
+                     sess->domain_id, size(), fd(), (unsigned) err);
+@@ -491,6 +511,8 @@ struct ggml_hexagon_shared_buffer {
+                 sess->c_name(), (void *) base(), size(), fd(), pinned, extended);
+ 
+         this->mapped = true;
++        sess->map_bytes += size();
++        return true;
+     }
+ 
+     void unmap() {
+@@ -509,6 +531,9 @@ struct ggml_hexagon_shared_buffer {
+                 (void *) base(), size(), fd());
+ 
+         this->mapped = false;
++        sess->map_bytes -= size();
++        auto & list = sess->map_list;
++        list.erase(std::remove(list.begin(), list.end(), this), list.end());
+     }
+ 
+     void alloc(size_t size) {
+@@ -1819,6 +1844,7 @@ void ggml_hexagon_session::flush_batch(size_t min_ops) {
+ }
+ 
+ void ggml_hexagon_session::enqueue_op(const htp_opnode & node) {
++    this->map_op++;
+     auto clone_tensor_buffer = [this](const ggml_tensor * t) {
+         auto sbuf = this->mmap_tensor(t);
+         if (!sbuf) return;
+@@ -1952,11 +1978,55 @@ ggml_hexagon_shared_buffer * ggml_hexagon_session::mmap_tensor(const ggml_tensor
+     if (!sbuf->mapped) {
+         const bool is_weight = ggml_backend_buffer_get_usage(t->buffer) == GGML_BACKEND_BUFFER_USAGE_WEIGHTS;
+         const bool extended  = opt_dma64 && is_weight;
+-        sbuf->mmap(extended);
++        auto * owner = sbuf->sess;
++        while (!sbuf->mmap(extended, /* may_fail = */ true)) {
++            if (!owner->evict_mapping(sbuf->size())) {
++                sbuf->mmap(extended); // nothing left to let go: fail with the log and the exception, as before
++                break;
++            }
++        }
++        sbuf->weights = is_weight;
++        owner->map_list.push_back(sbuf);
+     }
++    sbuf->last_op    = sbuf->sess->map_op;
++    sbuf->last_graph = sbuf->sess->map_graph;
+     return sbuf;
+ }
+ 
++// nightmare (GitHub #185): the NPU's address space is full, so let one buffer go. It stays in shared memory: nothing is
++// copied, and the next op that reads it maps it again. False when nothing may go (or NM_MAP_EVICT=0, the way it was).
++bool ggml_hexagon_session::evict_mapping(size_t need) {
++    static const bool on = [] { const char * e = getenv("NM_MAP_EVICT"); return !e || atoi(e) != 0; }();
++    if (!on) return false;
++
++    std::vector<nm_map_entry> v;
++    v.reserve(map_list.size());
++    for (auto * b : map_list) {
++        const bool keep = b->last_op == map_op || (b->mem && !b->mem->mapped_clones.empty());
++        v.push_back({ b->last_op, b->last_graph, b->weights, keep });
++    }
++    const int i = nm_map_victim(v, map_graph);
++    if (i < 0) return false;
++
++    const int64_t t0 = ggml_time_us();
++    flush_sync(); // queued and running ops may still read it
++
++    auto * b = map_list[i];
++    const size_t size = b->size();
++    b->unmap(); // takes itself off map_list
++    map_us += ggml_time_us() - t0;
++    map_evicted_bytes += size;
++    if (++map_evicted == 1) {
++        GGML_LOG_INFO("ggml-hex: %s address space full at %zu MB (next %zu MB): weights are mapped in turns from here on\n",
++                      c_name(), (map_bytes + size) >> 20, need >> 20);
++    }
++    if ((map_evicted & (map_evicted - 1)) == 0) {
++        GGML_LOG_INFO("ggml-hex: %s let go of %llu slices so far, %llu MB, %llu ms, %llu graphs\n", c_name(), (unsigned long long) map_evicted,
++                      (unsigned long long) (map_evicted_bytes >> 20), (unsigned long long) (map_us / 1000), (unsigned long long) map_graph);
++    }
++    return true;
++}
++
+ bool ggml_hexagon_session::clone_buffer(const ggml_hexagon_shared_buffer * sbuf)
+ {
+     GGML_ASSERT(sbuf && sbuf->mem);
+@@ -2448,6 +2518,7 @@ static ggml_status ggml_backend_hexagon_graph_compute(ggml_backend_t backend, gg
+     }
+ 
+     HEX_VERBOSE("ggml-hex: %s graph-compute n_nodes %d\n", sess->c_name(), graph->n_nodes);
++    sess->map_graph++;
+ 
+     const std::vector<htp_opnode> * nodes_ptr = nullptr;
+     std::vector<htp_opnode> computed_nodes;
+@@ -3511,6 +3582,9 @@ static void ggml_hexagon_init(ggml_backend_reg * reg) {
+     opt_vmem  = opt_arch >= 75 ? HTP_OP_MAX_VMEM_DEFAULT : 3000 * MiB;
+     opt_dma64 = opt_arch > 79 && (!str_dma64 || atoi(str_dma64) != 0);
+ 
++    // nightmare: small slices where the address space is small, so letting one go frees little more than is needed
++    if (opt_arch < 79) opt_mbuf_static = 256 * MiB;
++
+     auto RE_ICASE = std::regex_constants::icase;
+ 
+     opt_opfilter  = str_opfilter ? new std::regex(str_opfilter, RE_ICASE) : NULL;
+diff --git a/src/ggml-hexagon/nm-map-evict.h b/src/ggml-hexagon/nm-map-evict.h
+new file mode 100644
+index 0000000..0ab6542
+--- /dev/null
++++ b/src/ggml-hexagon/nm-map-evict.h
+@@ -0,0 +1,43 @@
++#pragma once
++// nightmare: which mapped buffer to let go when the NPU's address space is full (GitHub #185).
++// Kept free of ggml and of the SDK, so a test on any PC runs the very code the phone runs.
++
++#include <cstddef>
++#include <cstdint>
++#include <vector>
++
++struct nm_map_entry {
++    uint64_t last_op;     // the op that last read it
++    uint64_t last_graph;  // the graph that last read it
++    bool     weights;     // false: a compute or KV buffer, which nearly every op reads
++    bool     keep;        // the op being queued needs it, or another session holds it
++};
++
++// A model reads its slices in the same order on every pass, and for that order "the least recently used" is the worst
++// choice there is: it is always the slice needed soonest, so every slice would be mapped again on every pass. So:
++//   1. weights no graph has read for a while (a model that is done), the oldest first
++//   2. else the weights read last but one: they come round last. Not the very last: two slices often take turns at their seam
++//   3. else that very last one, and only then a compute or KV buffer, the least recently used first
++// Returns an index into v, or -1 when nothing may go.
++static inline int nm_map_victim(const std::vector<nm_map_entry> & v, uint64_t graph, uint64_t stale_graphs = 64) {
++    int stale = -1, last = -1, second = -1, other = -1;
++    for (int i = 0; i < (int) v.size(); i++) {
++        const nm_map_entry & e = v[i];
++        if (e.keep) continue;
++        if (!e.weights) {
++            if (other < 0 || e.last_op < v[other].last_op) other = i;
++            continue;
++        }
++        if (graph - e.last_graph > stale_graphs && (stale < 0 || e.last_op < v[stale].last_op)) stale = i;
++        if (last < 0 || e.last_op > v[last].last_op) {
++            second = last;
++            last   = i;
++        } else if (second < 0 || e.last_op > v[second].last_op) {
++            second = i;
++        }
++    }
++    if (stale >= 0) return stale;
++    if (second >= 0) return second;
++    if (last >= 0) return last;
++    return other;
++}

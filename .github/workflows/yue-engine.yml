@@ -64,12 +64,17 @@ jobs:
           for p in ci/patches/*.patch; do
             [ -e "$p" ] || continue
             echo "--- $p"
-            before=$(git -C yue2.cpp diff | sha256sum)
-            git -C yue2.cpp apply -v "$GITHUB_WORKSPACE/$p"
-            after=$(git -C yue2.cpp diff | sha256sum)
+            # A *.ggml.patch goes to the ggml SUBMODULE, applied from its own root; new files count (add -N)
+            case "$p" in *.ggml.patch) repo=yue2.cpp/ggml ;; *) repo=yue2.cpp ;; esac
+            git -C "$repo" add -A -N
+            before=$(git -C "$repo" diff | sha256sum)
+            git -C "$repo" apply -v "$GITHUB_WORKSPACE/$p"
+            git -C "$repo" add -A -N
+            after=$(git -C "$repo" diff | sha256sum)
             if [ "$before" = "$after" ]; then echo "::error::$p applied nothing"; exit 1; fi
           done
           git -C yue2.cpp diff --stat
+          git -C yue2.cpp/ggml diff --stat
 
       # patch 004 on the runner itself: clean songs keep their scores, a slip costs its beat and not the song
       - name: The score's repairs
@@ -77,6 +82,15 @@ jobs:
           set -euo pipefail
           git -C yue2.cpp show HEAD:src/notation.h > notation-before.h
           bash ci/tests/run.sh notation-before.h yue2.cpp/src
+
+      # The rule that picks the weight slice to let go, on the runner itself; the least-recently-used control must fail
+      - name: Which slice leaves the NPU's address space
+        run: |
+          set -euo pipefail
+          I=yue2.cpp/ggml/src/ggml-hexagon
+          g++ -std=c++17 -I$I ci/tests/map-evict.cpp -o /tmp/ev && /tmp/ev
+          g++ -std=c++17 -DOLD_LRU -I$I ci/tests/map-evict.cpp -o /tmp/ev-old
+          if /tmp/ev-old; then echo "::error::the control passed: the test cannot see the difference"; exit 1; fi
 
       - name: Install NDK
         run: |
