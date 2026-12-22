@@ -104,7 +104,6 @@ def make(name, control, d, hx):
     e = [rnd(D, k=0.2) + (1.0 if i % 3 == 1 else 0) for i in range(6)]     # shift, 1 + scale, gate, twice (Wan's e0..e5)
     w3, b3 = rnd(D, k=0.2) + 1, rnd(D, k=0.2)
     wts, off, ref = b'', {}, {}
-    NBS = lambda K: 128 + K // 32 * 1024
     permH = np.concatenate([h * HD + PERM for h in range(H)])
 
     def pack_attn():
@@ -115,7 +114,6 @@ def make(name, control, d, hx):
             b, W2 = pack(W[permH] if perm else W, Hn); out.append(b)
             if perm: W3 = np.empty_like(W2); W3[permH] = W2; W2 = W3
             p[m] = W2
-        out.append(b'\x80' * (2 * NBS(D)))                    # LTX's head gates: not used by Wan (flag 4 off)
         for m in 'qkvo': p['b' + m] = rnd(D, k=0.3).astype(np.float16).astype(np.float32)
         p['nq'], p['nk'] = rnd(D, k=0.1) + 1, rnd(D, k=0.1) + 1
         out += [(p['nq'][permH] / np.sqrt(HD)).astype(np.float32).tobytes(), p['nk'][permH].astype(np.float32).tobytes()]

@@ -93,3 +93,16 @@ for f in "$OUT"/bin/*; do echo "$(basename "$f"): $("$A/llvm-readelf" -d "$f" | 
 bad=$(for f in "$OUT"/bin/*; do "$A/llvm-readelf" -d "$f" | grep NEEDED | grep -vE '\[(libcdsprpc|liblog|libc|libm|libdl)\.so\]' || true; done)
 if [ -n "$bad" ]; then echo "unexpected NEEDED: $bad"; exit 1; fi
 cd "$OUT" && find . -type f | sort | xargs sha256sum
+
+# Wan (in work): the runner, linked like mossrun, and its converter; beside the wan-dev skels, not in the asset.
+if [ -d "$OUT/wan-dev" ] && [ -f /work/engines/hexanima/wanrun.cpp ]; then
+  WB=$TMP/wan-dev/dsp/wan
+  $CC $FINC -I"$WB" -c "$WB/mega_stub.c" -o "$TMP/wan_stub.o"
+  $CXX -w $FINC -I"$WB" -I/hx/flux3/hexagon/mega -I/hx/flux3/runner -c /work/engines/hexanima/wanrun.cpp -o "$TMP/wanrun.o"
+  mkdir -p "$TMP/wansys"
+  "$A/llvm-nm" -u --format=just-symbols "$TMP/wan_stub.o" "$TMP/wanrun.o" | grep -E '^(remote_|rpcmem_|fastrpc_|dspqueue_)' | sort -u | sed 's/.*/void &(void) {}/' > "$TMP/wan_rpc.c"
+  $CC -shared -fPIC -Wl,-soname,libcdsprpc.so "$TMP/wan_rpc.c" -o "$TMP/wansys/libcdsprpc.so"
+  $CXX "$TMP/wanrun.o" "$TMP/wan_stub.o" -L"$TMP/wansys" -lcdsprpc -llog -o "$OUT/wan-dev/wanrun"
+  $CXX /work/engines/hexanima/wanconv.cpp -o "$OUT/wan-dev/wanconv"
+  ls -la "$OUT/wan-dev"
+fi

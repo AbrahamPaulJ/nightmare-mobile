@@ -734,6 +734,7 @@ static bool picked(const std::string& only, const Unit& u) {   // --only glue,to
   }
   return false;
 }
+#ifndef MOSSCONV_AS_HEADER   // wanconv.cpp takes the readers above
 int main(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   if (argc < 3) { fprintf(stderr, "usage: mossconv check MODELDIR | convert MODELDIR OUTDIR [--strength S] [--threads N] [--resume] [--only LIST]\n"); return 2; }
@@ -787,3 +788,4 @@ int main(int argc, char** argv) {
     printf("error out of memory\n"); return 1;
   }
 }
+#endif

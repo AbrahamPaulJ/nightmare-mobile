@@ -83,6 +83,9 @@ jobs:
           g++ -std=c++17 -O2 -pthread "$RUNNER_TEMP/hx/phone/animaconv.cpp" -o "$H/animaconv"
           g++ -std=c++17 -O2 "$RUNNER_TEMP/hx/moss/mossrun/lorafold.cpp" -o "$H/lorafold"
           if [ -f engines/hexanima/mossconv.cpp ]; then g++ -std=c++17 -O2 -pthread engines/hexanima/mossconv.cpp -o "$H/mossconv"; fi
+          g++ -std=c++17 -O2 -pthread -w engines/hexanima/wanconv.cpp -o "$H/wanconv"
+          python3 -c "import numpy" 2>/dev/null || python3 -m pip install -q numpy --break-system-packages
+          python3 engines/hexanima/golden_wan.py "$RUNNER_TEMP/hx" "$H/wanconv" "$RUNNER_TEMP/wangold"
           if [ -f engines/hexanima/golden.sh ]; then bash engines/hexanima/golden.sh "$RUNNER_TEMP/hx" "$H"; fi
 
       - name: Package

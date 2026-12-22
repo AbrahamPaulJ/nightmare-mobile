@@ -1,8 +1,8 @@
 diff --git a/flux3/hexagon/mega/blk.c b/flux3/hexagon/mega/blk.c
-index 31d1485..eb08422 100644
+index 31d1485..498a472 100644
 --- a/flux3/hexagon/mega/blk.c
 +++ b/flux3/hexagon/mega/blk.c
-@@ -494,19 +494,19 @@ static int mega_block_impl(remote_handle64 hd, const int *meta, int nmeta, int w
+@@ -494,22 +494,22 @@ static int mega_block_impl(remote_handle64 hd, const int *meta, int nmeta, int w
    if (meta[M_MODE] == 91) {   /* LTX DiT op: modulated RMSNorm h = rms(x) * M + N (M = 1 + scale, N = shift; mod = [M (D) | N (D)] f32) written to the fp16 tiles at meta[M_A0] */
      const int nct = meta[M_NCB];
      for (int cb = 0; cb < nct; cb++) { LM[cb] = *(const HVX_Vector *)(mod + cb * 32); LN[cb] = *(const HVX_Vector *)(mod + nct * 32 + cb * 32); }
@@ -25,7 +25,11 @@ index 31d1485..eb08422 100644
 +    const int Dqt = meta[M_NCB], Dkt = meta[M_A2], It = meta[M_A3], fl = meta[M_A4], nk = meta[M_NVALID], nkv = meta[M_KVALID] > 0 ? meta[M_KVALID] : nk, NH = meta[M_HEADS] > 0 ? meta[M_HEADS] : 32, hdt = It / NH, nqs = ns, nks = nk / 32, self = meta[M_A1] == meta[M_A0];
  #define NBS(K) (128u + (size_t)((K) / 32) * 1024u)
  #define BVS(n) ((size_t)((n) / 32) * 128u)
-     const size_t oQ = 0, oK = oQ + (size_t)It * NBS(Dqt * 32), oV = oK + (size_t)It * NBS(Dkt * 32), oO = oV + (size_t)It * NBS(Dkt * 32), oG = oO + (size_t)Dqt * NBS(It * 32), oVec = oG + (size_t)2 * NBS(Dqt * 32);
+-    const size_t oQ = 0, oK = oQ + (size_t)It * NBS(Dqt * 32), oV = oK + (size_t)It * NBS(Dkt * 32), oO = oV + (size_t)It * NBS(Dkt * 32), oG = oO + (size_t)Dqt * NBS(It * 32), oVec = oG + (size_t)2 * NBS(Dqt * 32);
++    const size_t oQ = 0, oK = oQ + (size_t)It * NBS(Dqt * 32), oV = oK + (size_t)It * NBS(Dkt * 32), oO = oV + (size_t)It * NBS(Dkt * 32), oG = oO + (size_t)Dqt * NBS(It * 32), oVec = oG + ((fl & 4) || !meta[M_HEADS] ? (size_t)2 * NBS(Dqt * 32) : 0);   /* Wan (M_HEADS set) has no head gates: its packs leave them out */
+     const float *qg = (const float *)(wts + oVec), *kg = qg + It * 32; const size_t oB = oVec + 8u * It * 32;
+     const u16 *bq = (const u16 *)(wts + oB), *bk = (const u16 *)(wts + oB + BVS(It * 32)), *bv = (const u16 *)(wts + oB + 2 * BVS(It * 32)), *bo = (const u16 *)(wts + oB + 3 * BVS(It * 32)), *bg = (const u16 *)(wts + oB + 4 * BVS(It * 32));
+     const u16 *qin = (const u16 *)BUF(M_A0), *kin = (const u16 *)BUF(M_A1); u16 *hr = (u16 *)BUF(M_HR), *hr2 = self ? hr : (u16 *)BUF(M_A7), *gl = (u16 *)BUF(M_LQ);
 @@ -531,7 +531,7 @@ static int mega_block_impl(remote_handle64 hd, const int *meta, int nmeta, int w
        e.bias16 = bv; gemm_run_geo(hr2, nk, Dkt * 32, WB(oV), It * 32, v16, vt, &e, 0); }
        if (fl & 4) { e.bias16 = bg; gemm_run_geo(qin, ntok, Dqt * 32, WB(oG), 64, gl, vt, &e, 0); } } TICK();
