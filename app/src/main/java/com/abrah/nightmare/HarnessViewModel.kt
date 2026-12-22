@@ -6416,16 +6416,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ Audit V2-4: never under a run. A download or import that ended mid-render selected its model here: the run
         // panel's timer and lines went, every sampler on the canvas was retargeted under the render, and the backend
         // it was using was stopped. ⇒ It waits for the run's end; the last model asked for wins.
+        // ⚠ FIXREVIEW-1: a RENDER's end, not [busy]'s: a health check, a stop or an enlargement holds that too, and Use
+        // and Swap flow build the flow on their next line and need the selection made at once.
         pendingSelect = spec.id
-        if (busy) {
+        if (spec.id == SelectedModel.id) return
+        if (busy && runLog.running) {
             say("${spec.label} is selected when this run ends")
             viewModelScope.launch {
-                while (busy) kotlinx.coroutines.delay(250)
+                while (busy && runLog.running) kotlinx.coroutines.delay(250)
                 if (pendingSelect == spec.id) selectModel(spec)
             }
             return
         }
-        if (spec.id == SelectedModel.id) return
         SelectedModel.set(ctx, spec.id)
         say("model set to ${spec.label}")
         // ⚠ The last run was against the OLD checkpoint, so its timings and its
@@ -10710,7 +10712,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     // measured render. One number, two readers.
 
     var runLog by mutableStateOf(com.abrah.nightmare.canvas.RunLogState())
-        private set
+        internal set
 
     // ⭐ A long run's progress bar in the notification shade ([RunNotice], the user 2026-11-14), like a download's.
     // ⚠ A one-second tick rather than a hook in every place [runLog] changes: the elapsed time moves on its own, and
