@@ -639,7 +639,17 @@ object BackendProcess {
     }
 
     /** ⭐ GitHub #104: the HexAnima route's runner failed in this launch (engine `dit/109`'s error lines). */
-    internal fun hexAnimaFailed(lines: Iterable<String>): Boolean = lines.any { "anima extern:" in it && "ready in" !in it }
+    internal fun hexAnimaFailed(lines: Iterable<String>): Boolean = lines.any { l ->
+        ("anima extern:" in l && "ready in" !in l) || MOSS_ROUTE_FAILED.any { it in l }
+    }
+
+    /**
+     * ⭐ `dit/110`'s lines for a MOSS runner that failed. ⚠ Not every `moss extern:` line: a normal render logs several, and a
+     * size it does not take, full storage or a LoRA it cannot fold is not this chip failing.
+     */
+    private val MOSS_ROUTE_FAILED = listOf(
+        "moss extern: cannot start mossrun", "moss extern: mossrun did not load the pack", "moss extern: the render failed",
+    )
 
     /** ⭐ The newest launch ran Anima's DiT on HexAnima's kernels ([HexAnima]). */
     @Volatile

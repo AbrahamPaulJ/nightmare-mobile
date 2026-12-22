@@ -102,6 +102,23 @@ class RouteFailureTest {
         assertFalse(HexAnima.packFirst(moss, dir, onRoute = true))
     }
 
+    /** ⭐ A MOSS runner that failed ends the route as Anima's does; the lines of a normal or cancelled render do not. */
+    @Test
+    fun aFailedMossRunnerIsTheRouteFailing() {
+        for (bad in listOf(
+            "[ERROR] moss extern: the render failed (dsp error 0x27); mossrun's log: /x/mossrun.log",
+            "[ERROR] moss extern: mossrun did not load the pack (timeout); its log: /x/mossrun.log",
+            "[ERROR] moss extern: cannot start mossrun",
+        )) assertTrue(bad, BackendProcess.hexAnimaFailed(listOf(bad)))
+        assertFalse(BackendProcess.hexAnimaFailed(listOf(
+            "[INFO ] moss extern: the NPU route has no CFG: the negative prompt and the CFG scale are ignored",
+            "[INFO ] moss extern: mossrun loaded in 9.1s",
+            "[INFO ] moss extern: cancelled, mossrun killed (the next render reloads)",
+            "[ERROR] moss extern: 4096x4096 does not fit the NPU route (sides multiples of 16, at most 6,144 patches of 16x16)",
+            "[ERROR] moss extern: the LoRA fold failed (bad rank); its log: /x/lorafold.log",
+        )))
+    }
+
     /** ⭐ The route's MOSS runner is text to image only: Inpaint and Fix faces ask for our own engine, a plain render does not. */
     @Test
     fun aMossRenderThatReadsAPictureStaysOffTheRoute() {
