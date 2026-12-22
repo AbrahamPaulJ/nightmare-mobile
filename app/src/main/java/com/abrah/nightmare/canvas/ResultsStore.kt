@@ -200,13 +200,26 @@ class ResultsStore(private val dir: File) {
     }
 
     /** ⭐ What an app that died mid-change left ([commit]). */
-    private fun recover() = synchronized(KEEP_LOCK) {
-        dir.list().orEmpty().filter { it.endsWith(".next") }
-            .map { it.removeSuffix(".next").removeSuffix(".json").removeSuffix(".png") }.distinct()
-            .forEach { id -> runCatching { finish(id) } }
+    private fun recover() {
+        val names = dir.list().orEmpty()
         // ⭐ 1.6.461 to 1.6.466 kept a second picture beside an item; Results never asks for it now (the user, 2026-12-22).
-        dir.listFiles().orEmpty().filter { SECOND.matches(it.name) }.forEach { it.delete() }
+        // ⚠ Once per store: nothing writes such a file any more.
+        if (!secondCleaned) {
+            secondCleaned = true
+            names.filter { SECOND.matches(it) }.forEach { File(dir, it).delete() }
+        }
+        // ⚠⚠ Audit A11-5: the lock only when there IS something to finish. Every listing took [KEEP_LOCK], which a
+        // [keep] holds for its whole PNG encode: the screen (a refresh is on main) froze for one encode, seconds at
+        // 4096 px. A keep makes no `.next` file, so a listing never waits for one.
+        if (names.none { it.endsWith(".next") }) return
+        synchronized(KEEP_LOCK) {
+            dir.list().orEmpty().filter { it.endsWith(".next") }
+                .map { it.removeSuffix(".next").removeSuffix(".json").removeSuffix(".png") }.distinct()
+                .forEach { id -> runCatching { finish(id) } }
+        }
     }
+
+    @Volatile private var secondCleaned = false
 
     /**
      * ⭐⭐ The last look wins: [bitmap] and the settings in [flow] become item [id]'s. ⚠ Null,
