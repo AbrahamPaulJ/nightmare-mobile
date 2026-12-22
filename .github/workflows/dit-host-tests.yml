@@ -1,0 +1,63 @@
+# The host tests of the engine's patches 213 to 218 (and 201's), each on the series without them, where it must fail, and on the whole series.
+# A branch whose name ends in -gpu tests series-gpu, whose own patch files live on such a branch.
+name: dit-host-tests
+on:
+  workflow_dispatch:
+  push:
+    branches: ["engine-audit-fixes*"]
+    paths: ["backend-patches/dit/**", ".github/workflows/dit-host-tests.yml"]
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LIST: ${{ endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The engine's tree without 213 to 218, and with them
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          S=/tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          put() { for p in "${@:2}"; do
+            case "$p" in
+              *.ggml.patch) patch -s -p1 -d "$1/ggml" < "$GITHUB_WORKSPACE/$p" ;;
+              *.sdcpp.patch) patch -s -p1 -d "$1" < "$GITHUB_WORKSPACE/$p" ;;
+            esac; done; }
+          ALL=$(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST" | tr -s ' \r' '\n')
+          NEW=$(grep -E '/21[3-8]-' <<< "$ALL"); echo "$NEW"
+          mkdir /tmp/old && cp -r "$S/." /tmp/old/
+          put /tmp/old $(grep -vE '/21[3-8]-' <<< "$ALL")
+          cp -r /tmp/old /tmp/new; put /tmp/new $NEW
+      - name: ggml for the host
+        run: |
+          set -euo pipefail
+          mkdir /tmp/h && printf 'cmake_minimum_required(VERSION 3.14)\nproject(h C CXX)\nadd_subdirectory(/tmp/new/ggml ggml)\n' > /tmp/h/CMakeLists.txt
+          cmake -S /tmp/h -B /tmp/g -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_BUILD_TESTS=OFF -DGGML_BUILD_EXAMPLES=OFF -DGGML_OPENMP=OFF \
+            -DCMAKE_CXX_FLAGS=-DGGML_MAX_NAME=160 -DCMAKE_C_FLAGS=-DGGML_MAX_NAME=160 > /dev/null
+          cmake --build /tmp/g -j "$(nproc)" --target ggml ggml-cpu ggml-base | tail -1
+      - name: Without the patches each must fail, with them pass
+        run: |
+          set -uo pipefail
+          T=$GITHUB_WORKSPACE/backend-patches/dit/tests; BAD=0
+          cut() {  # the two files need little of the engine: what the test never calls may stay unresolved
+            L="$(find /tmp/g -name libggml.a) $(find /tmp/g -name libggml-cpu.a) $(find /tmp/g -name libggml-base.a) -lpthread -ldl"
+            g++ -std=c++17 -O1 -w -DGGML_MAX_NAME=160 -I$1 -I$1/src -I$1/include -I$1/ggml/include -I$1/ggml/src -I$1/thirdparty "$T/216-cut-cache-spare/t.cpp" \
+              $1/src/core/runner_cache.cpp $1/src/core/ggml_graph_cut.cpp $1/src/core/util.cpp $L -no-pie -Wl,--unresolved-symbols=ignore-all -o $1/cut || return 3
+            $1/cut; }
+          both() {  # both <name> <function or script> <tree part> [argument]; a test's own exit code 1 is a failure, 3 a test that could not look
+            echo "=== $1, without it"; "$2" "/tmp/old$3" ${4:-}; local a=$?; echo "=== $1, with it"; "$2" "/tmp/new$3" ${4:-}; local b=$?
+            if [ $a = 1 ] && [ $b = 0 ]; then echo "--- $1: fails without it, passes with it"; else echo "::error::$1: exit $a without the patch, $b with it"; BAD=1; fi; }
+          both "216 cut cache" cut ""
+          both "217 decode check" "$T/217-decode-check/run.sh" ""
+          if [ "$LIST" = series ]; then
+            for n in 213 214 215; do both "$n dma queue" "$T/213-dma-push/run.sh" /ggml $n; done
+            "$T/201-wide-prefetch/run.sh" /tmp/new/ggml/src/ggml-hexagon/htp/dma-queue.c || { echo "::error::201 fails"; BAD=1; }
+            "$T/218-npu-dead/run.sh" /tmp/new/ggml || { echo "::error::105's host half fails"; BAD=1; }
+          else
+            both "218 a dead NPU process" "$T/218-npu-dead/run.sh" /ggml
+          fi
+          exit $BAD
