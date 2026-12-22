@@ -1540,7 +1540,7 @@ open class ReferenceInspectorScreenshotTest {
     @Test fun animaSecondNotChosen() = characters("anima-characters-two-empty", "reference" to "image", "reference_2" to "image_2", second = false)
 
     /** ⭐ Each has the editor the one reference has, on a tab of its own; the second shows its own crop. */
-    @Test @Config(qualifiers = "w411dp-h1750dp-xhdpi") fun animaSecondReferenceTab() = characters("anima-popup-reference-two", "reference" to "image", "reference_2" to "image_2", tab = 1)
+    @Test @Config(qualifiers = "+h1750dp") fun animaSecondReferenceTab() = characters("anima-popup-reference-two", "reference" to "image", "reference_2" to "image_2", tab = 1)
 
     private fun characters(name: String, vararg pictures: Pair<String, String>, second: Boolean = true, tab: Int? = null) =
         captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
