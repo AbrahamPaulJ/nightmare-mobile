@@ -306,11 +306,12 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun ExitGuard(vm: HarnessViewModel) {
         var asking by remember { mutableStateOf(false) }
-        BackHandler(enabled = vm.working) { moveTaskToBack(true) }
+        // ⚠ Audit A05-3: an API client's render is work too ([RunLock]); it sets neither `busy` nor `installing`.
+        BackHandler(enabled = vm.working || RunLock.heldBy != null) { moveTaskToBack(true) }
         val request = exitRequest.intValue
         androidx.compose.runtime.LaunchedEffect(request) {
             if (request == 0) return@LaunchedEffect
-            if (vm.working) asking = true else closeApp()
+            if (vm.working || RunLock.heldBy != null) asking = true else closeApp()
         }
         if (asking) androidx.compose.material3.AlertDialog(
             onDismissRequest = { asking = false },
