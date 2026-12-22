@@ -402,8 +402,8 @@ data class Build(
     /**
      * ⭐ A lower arch floor for the chips without fp16 alone ([DeviceProbe.Caps.noNpuFp16]: the 8s Gen 3 and 8s Gen 4); 0 for
      * none. They are v73 like the 8 Gen 2 and take another route (INT8, `dit/174` to `184`), so a model measured on
-     * theirs says nothing about the 8 Gen 2. MOSS since 1.6.430, on every RAM as on the 8 Gen 3 (the user, 2026-12-20);
-     * measured on the S25 running as an 8s chip with 4 and 8 MB of VTCM, not on a real one.
+     * theirs says nothing about the 8 Gen 2. Wan 2.2 Turbo and Fun Control
+     * ([ModelSpec.int8VideoOn]). MOSS had it from 1.6.430 until the 8 Gen 2 was measured too: its own floor is v73 now.
      */
     val noFp16MinArch: Int = 0,
 ) {
@@ -728,6 +728,13 @@ data class ModelSpec(
      */
     fun int8VideoOn(caps: DeviceProbe.Caps): Boolean = family == Family.WAN && caps.noNpuFp16 && caps.ditNoHmx &&
         builds.any { it.noFp16MinArch > 0 && (caps.supportsArch(it.minArch) || it.noFp16RunsOn(caps)) }
+
+    /**
+     * ⭐ Built-in MOSS on the 8 Gen 2 and 7+ Gen 3: offered, and said to be experimental. Measured on the S25 held to v73 with their
+     * 2.0 GiB budget, not on a real one. ⚠ Not the 8s chips (their note is the 8-bit mode's), nor a phone whose fp16 failed.
+     */
+    fun mossExperimentalOn(caps: DeviceProbe.Caps): Boolean =
+        family == Family.MOSS && !isCustom && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && !caps.ditNoHmx
 
     /** ⭐ ...and its INT8 is off or failed its self-test: blocked. HVX alone was never timed, and fp16 is noise there. */
     fun int8VideoBlocked(caps: DeviceProbe.Caps): Boolean = int8VideoOn(caps) && !caps.ditI8Hmx

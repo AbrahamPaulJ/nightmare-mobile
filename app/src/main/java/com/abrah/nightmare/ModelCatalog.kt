@@ -1758,12 +1758,12 @@ object ModelCatalog {
         // the engine reads it via `SD_QWEN35_TOKENIZER`, [BackendProcess]), the FLUX.2 VAE, and lodestones' 8-step
         // LoRA on every render ([ModelSpec.ownLora]). Measured on the S25 (v79, `all=disk`, engine `dit/035`): 512² 8
         // steps 50 s, 1024² 163 s. ⭐ v75 (8 Gen 3) ALPHA since 1.6.214: right on the S25 forced to v75, 512² 133 s; a real
-        // 8 Gen 3 is owed (`docs/MOSS.md` §3b). Sizes read off the files 2026-10-17.
+        // 8 Gen 3 is owed (`docs/MOSS.md` §3b). ⭐ v73 since R2: the 8s chips on INT8, the 8 Gen 2 and 7+ Gen 3 on Auto's 16-bit
+        // route, experimental ([ModelSpec.mossExperimentalOn]): S25 held to v73 and 2.0 GiB, 1024² 4 steps 62 s, clean. Sizes read off the files 2026-10-17.
         dit(
             "moss_image", "MOSS-Image SFT (8 steps)", Family.MOSS, KREA2, steps = 8,
             ownDitParts = true,
-            minArch = DIT_GGML_MIN_ARCH,
-            noFp16MinArch = DIT_V73_MIN_ARCH,
+            minArch = DIT_V73_MIN_ARCH,
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
             ownLora = MOSS_SFT_LORA,
             files = listOf(
@@ -1782,8 +1782,7 @@ object ModelCatalog {
         dit(
             "moss_image_4step", "MOSS-Image SFT (4 steps)", Family.MOSS, KREA2, steps = 4,
             ownDitParts = true,
-            minArch = DIT_GGML_MIN_ARCH,
-            noFp16MinArch = DIT_V73_MIN_ARCH,
+            minArch = DIT_V73_MIN_ARCH,
             partsFrom = "moss_image",
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
             ownLora = MOSS_LORA,
@@ -1803,8 +1802,7 @@ object ModelCatalog {
         dit(
             "moss_image_base", "MOSS-Image Base (8 steps)", Family.MOSS, KREA2, steps = 8,
             ownDitParts = true,
-            minArch = DIT_GGML_MIN_ARCH,
-            noFp16MinArch = DIT_V73_MIN_ARCH,
+            minArch = DIT_V73_MIN_ARCH,
             partsFrom = "moss_image",
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
             ownLora = MOSS_LORA,
@@ -1823,8 +1821,7 @@ object ModelCatalog {
         dit(
             "moss_image_turbo", "MOSS-Image Turbo (8 steps)", Family.MOSS, KREA2, steps = 8,
             ownDitParts = true,
-            minArch = DIT_GGML_MIN_ARCH,
-            noFp16MinArch = DIT_V73_MIN_ARCH,
+            minArch = DIT_V73_MIN_ARCH,
             partsFrom = "moss_image",
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
             files = listOf(

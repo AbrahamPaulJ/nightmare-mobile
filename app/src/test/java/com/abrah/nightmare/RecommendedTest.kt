@@ -47,8 +47,8 @@ class RecommendedTest {
         listOf("SM8650", "SM8750", "SM8850", "SM8845", "SM8975") to
             listOf(moss4, edit, anime, fastest, Role.SDXL to "sdxl_dreamshaper", Role.VIDEO to "wan22_ti2v_turbo"),
         listOf("SM8635", "SM8735") to listOf(moss4, edit, anime, fastest),
-        // ⚠ Built-in MOSS stays not offered here: never run on a real one.
-        listOf("SM8550", "SM7675") to listOf(Role.QUALITY to "z_image_turbo", edit, anime, fastest),
+        // ⭐ MOSS here since R2, experimental: measured on the S25 held to v73.
+        listOf("SM8550", "SM7675") to listOf(moss4, edit, anime, fastest),
         listOf("SM8450", "SM8475") to listOf(Role.QUALITY to "moss_image", edit, anime, fastest),
         listOf("SM8350") to listOf(fastest),
     )
@@ -139,7 +139,7 @@ class RecommendedTest {
     @Test
     fun theStartOffersTwoModelsOrNothing() {
         assertEquals("moss_image_4step", Recommended.start(caps("SM8750", 79, 12))!!.quality.id)
-        assertEquals("z_image_turbo", Recommended.start(caps("SM8550", 73, 8))!!.quality.id)
+        assertEquals("moss_image_4step", Recommended.start(caps("SM8550", 73, 8))!!.quality.id)
         assertEquals(V1_MODEL, Recommended.start(caps("SM8450", 69, 8))!!.fastest.id)
         assertNull("the 888 has no second choice", Recommended.start(caps("SM8350", 68, 8)))
     }

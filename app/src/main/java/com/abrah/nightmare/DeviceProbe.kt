@@ -132,6 +132,11 @@ object DeviceProbe {
      */
     val NO_FP16_SOCS = mapOf("SM8735" to "8s Gen 4", "SM8635" to "8s Gen 3")
 
+    /** ⭐ The v73 chips WITH fp16, to the name a person knows them by ([ModelSpec.mossExperimentalOn]'s line). */
+    val V73_FP16_SOCS = mapOf(
+        "SM8550" to "8 Gen 2", "SM8550P" to "8 Gen 2", "QCS8550" to "8 Gen 2", "QCM8550" to "8 Gen 2", "SM7675" to "7+ Gen 3",
+    )
+
     /**
      * The HTP as far as we know it.
      *

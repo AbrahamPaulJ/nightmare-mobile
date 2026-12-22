@@ -65,7 +65,7 @@ step.
 |---|---|
 | Snapdragon 888 and newer | SD 1.5 models, upscaling |
 | Snapdragon 8 Gen 1, 8+ Gen 1 | + Anima DiT (Turbo 1.1, Turbo 1.2b and 2.9B) and MOSS-Image SFT on the NPU through HexAnima's own kernels (being tested on these phones; with the switch off, Anima runs on the CPU, about 15 to 20 minutes at 512) |
-| Snapdragon 8 Gen 2, 8s Gen 3 and newer | + Z-Image, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima DiT, Iris (on the 8s Gen 4 and 8s Gen 3 with the NPU's matrix unit in its 8-bit mode, checked at every start, or off if that check fails: right pictures, but slower; Iris is not offered there, it gives noise); MOSS-Image on the 8s Gen 4 and 8s Gen 3 |
+| Snapdragon 8 Gen 2, 8s Gen 3 and newer | + Z-Image, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima DiT, Iris (on the 8s Gen 4 and 8s Gen 3 with the NPU's matrix unit in its 8-bit mode, checked at every start, or off if that check fails: right pictures, but slower; Iris is not offered there, it gives noise); MOSS-Image (experimental on these chips) |
 | Snapdragon 8 Gen 3 and newer | + SDXL and Anima, FLUX.2, Qwen Image, Anima DiT, Iris, Z-Image, MOSS-Image, FLUX.3 Klein, Krea 2 and Fibo 2.0 Edit and Dev (12 GB) |
 | Snapdragon 8 Elite and newer | + video; Ideogram 4 and Krea 2 with 12 GB of RAM or more |
 | Snapdragon 8 Elite Gen 6 | the NPU and DiT models above |

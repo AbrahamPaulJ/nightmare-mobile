@@ -681,7 +681,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
     // ⭐ Which phones can run it — the LOWEST floor of any build, never this phone's build: an S25
     // takes Klein 4B's FP8 (v79) and the card read "8 Elite+" for a model the 8 Gen 3 runs too
     // (the user, 2026-10-10); SD 1.5 read "8 Gen 2+" for models whose `_min` build runs from the 888.
-    // ⭐ ...except on an 8s chip that has a floor of its own ([com.abrah.nightmare.Build.noFp16MinArch]): MOSS is not "8 Gen 3+" there.
+    // ⭐ ...except on an 8s chip that has a floor of its own ([com.abrah.nightmare.Build.noFp16MinArch]): Wan is not "8 Gen 3+" there.
     val chip = modelChipLabel(spec, com.abrah.nightmare.DeviceProbe.caps())
     val (dot, word) = when {
         row.selected && row.installed -> MaterialTheme.colorScheme.primary to stringResource(R.string.mb_status_in_use)
@@ -713,6 +713,10 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
         // ⚠ The facts the old card said in words, kept where they matter.
         val note = when {
             spec.int8VideoOn(com.abrah.nightmare.DeviceProbe.caps()) -> int8VideoNote(spec)
+            spec.mossExperimentalOn(com.abrah.nightmare.DeviceProbe.caps()) -> stringResource(
+                R.string.wan_int8_experimental,
+                com.abrah.nightmare.DeviceProbe.caps().soc.let { com.abrah.nightmare.DeviceProbe.V73_FP16_SOCS[it] ?: it },
+            )
             row.noHmx -> stringResource(
                 // ⭐ The 8 Gen 1: HVX only by design (`dit/034`), with no ⋮ Test the NPU to offer.
                 if (com.abrah.nightmare.DeviceProbe.caps().arch < com.abrah.nightmare.ModelCatalog.DIT_V73_MIN_ARCH) {
