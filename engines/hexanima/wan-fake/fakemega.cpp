@@ -68,7 +68,7 @@ extern "C" int mega_block(remote_handle64, const int* m, int nmeta, int wfd, int
       for (int r = 0; r < rows; r++) { float* p = &a[(size_t)r * D]; double s = 0; for (int c = 0; c < D; c++) s += (double)p[c] * p[c]; const float u = (float)(1 / std::sqrt(s / D + 1e-6)); for (int c = 0; c < D; c++) p[c] *= u * gain[c];
         if (rope) for (int j = 0; j < H; j++) for (int d = 0; d < hd / 2; d++) { const size_t at = (((size_t)(r / 32) * H + j) * (hd / 64) + d / 32) * 1024 + r % 32 * 32 + d % 32; float &e = p[j * hd + d], &f = p[j * hd + d + hd / 2]; const float e0 = e, f0 = f; e = e0 * C[at] - f0 * Z[at]; f = e0 * Z[at] + f0 * C[at]; } } };
     norm(q, n, qg, fl & 1, m[M_COS], m[M_SIN]); norm(k, nk, kg, fl & 2, m[M_A5], m[M_A6]); V o((size_t)n * D, 0.f);
-    ::rows(n, [&](int r) { std::vector<double> s(kv); for (int j = 0; j < H; j++) { double mx = -1e30, z = 0; for (int t = 0; t < kv; t++) { float a = 0; for (int d = 0; d < hd; d++) a += q[(size_t)r * D + j * hd + d] * k[(size_t)t * D + j * hd + d]; s[t] = a; mx = std::max(mx, a); }
+    ::rows(n, [&](int r) { std::vector<double> s(kv); for (int j = 0; j < H; j++) { double mx = -1e30, z = 0; for (int t = 0; t < kv; t++) { float a = 0; for (int d = 0; d < hd; d++) a += q[(size_t)r * D + j * hd + d] * k[(size_t)t * D + j * hd + d]; s[t] = a; mx = std::max(mx, (double)a); }
       for (int t = 0; t < kv; t++) { s[t] = std::exp(s[t] - mx); z += s[t]; } for (int t = 0; t < kv; t++) for (int d = 0; d < hd; d++) o[(size_t)r * D + j * hd + d] += (float)(s[t] / z) * v[(size_t)t * D + j * hd + d]; } });
     out = mul(rot(o, n, D, hn), n, D, w + 3 * S, D, bb + 3 * BV);
   } else if (m[M_MODE] == 92) {

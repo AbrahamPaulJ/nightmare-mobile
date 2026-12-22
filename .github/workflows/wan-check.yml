@@ -15,7 +15,24 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: sd-cli and wanrun
+      - name: wanconv and wanrun
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"; W="$GITHUB_WORKSPACE"
+          git clone -q --filter=blob:none https://github.com/ayanoby/hexanima "$T/hx"; cd "$T/hx"; git checkout -q 12b51a784b78b97aae9239828a496ba5b4a2e1fa
+          grep -vE '^\s*(#|$)' "$W/backend-patches/hexanima/series" | while read -r p; do git apply --whitespace=nowarn "$W/backend-patches/hexanima/$p"; done
+          cd "$W/engines/hexanima"; F="-std=c++17 -O3 -march=armv8.2-a+fp16+dotprod -pthread -w"
+          g++ $F wanconv.cpp -o "$T/wanconv"
+          g++ $F -ffast-math -Iwan-fake -I"$T/hx/flux3/hexagon/mega" -c wan-fake/fakemega.cpp -o "$T/fake.o"
+          g++ $F -Iwan-fake -I"$T/hx/flux3/hexagon/mega" -I"$T/hx/flux3/runner" wanrun.cpp "$T/fake.o" -o "$T/wanrun"
+          mkdir -p "$T/bin"; cp "$T/wanconv" "$T/wanrun" "$T/bin/"
+      - uses: actions/cache@v4
+        id: sd
+        with:
+          path: ${{ runner.temp }}/sd-cli
+          key: wan-check-sd-cli-${{ hashFiles('backend-patches/dit/*') }}
+      - name: sd-cli
+        if: steps.sd.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL || true
@@ -31,13 +48,7 @@ jobs:
           cmake -S "$SD" -B "$T/b" -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON > "$T/cmake.log" 2>&1 || { tail -40 "$T/cmake.log"; exit 1; }
           cmake --build "$T/b" --target sd-cli -j "$(nproc)" > "$T/build.log" 2>&1 || { grep -E 'error|Error' -A3 "$T/build.log" | head -60; exit 1; }
           cp "$(find "$T/b" -type f -name sd-cli | head -1)" "$T/sd-cli"
-          git clone -q --filter=blob:none https://github.com/ayanoby/hexanima "$T/hx"; cd "$T/hx"; git checkout -q 12b51a784b78b97aae9239828a496ba5b4a2e1fa
-          grep -vE '^\s*(#|$)' "$W/backend-patches/hexanima/series" | while read -r p; do git apply --whitespace=nowarn "$W/backend-patches/hexanima/$p"; done
-          cd "$W/engines/hexanima"; F="-std=c++17 -O3 -march=armv8.2-a+fp16+dotprod -pthread -w"
-          g++ $F wanconv.cpp -o "$T/wanconv"
-          g++ $F -ffast-math -Iwan-fake -I"$T/hx/flux3/hexagon/mega" -c wan-fake/fakemega.cpp -o "$T/fake.o"
-          g++ $F -Iwan-fake -I"$T/hx/flux3/hexagon/mega" -I"$T/hx/flux3/runner" wanrun.cpp "$T/fake.o" -o "$T/wanrun"
-          mkdir "$T/bin"; cp "$T/sd-cli" "$T/wanconv" "$T/wanrun" "$T/bin/"
+      - run: cp "$RUNNER_TEMP/sd-cli" "$RUNNER_TEMP/bin/"
       - uses: actions/upload-artifact@v4
         with:
           name: wan-check-bin
