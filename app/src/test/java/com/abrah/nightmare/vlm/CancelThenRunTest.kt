@@ -1,0 +1,147 @@
+package com.abrah.nightmare.vlm
+
+import android.content.ComponentName
+import android.content.Context
+import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.BackendProcess
+import com.abrah.nightmare.Graph
+import com.abrah.nightmare.HarnessOps
+import com.abrah.nightmare.Node
+import java.util.concurrent.CancellationException
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowProcess
+
+/**
+ * ⭐ Audit A14-4 and A14-2: the app's real question ([VisionDescriber.rewrite]) and a Run's real start
+ * ([HarnessOps.ensureBackendFor]), with only the `:vlm` process stood in for: a messenger, and what Android lists.
+ */
+@RunWith(RobolectricTestRunner::class)
+class CancelThenRunTest {
+    private val ctx: Context = ApplicationProvider.getApplicationContext()
+    private val got = CopyOnWriteArrayList<Int>()
+    /** Null: still loading, no answer comes. */
+    @Volatile private var answer: String? = null
+    private val thread = HandlerThread("fake-vlm").apply { start() }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val ops = HarnessOps(ctx, object : HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} })
+
+    @Before
+    fun start() {
+        val fake = Messenger(object : Handler(thread.looper) {
+            override fun handleMessage(msg: Message) {
+                got += msg.what
+                val text = answer ?: return
+                if (msg.what == VlmService.MSG_DESCRIBE) {
+                    msg.replyTo.send(Message.obtain(null, VlmService.MSG_DONE).apply { data = Bundle().apply { putString(VlmService.K_TEXT, text) } })
+                }
+            }
+        })
+        shadowOf(ctx as android.app.Application)
+            .setComponentNameAndServiceForBindService(ComponentName(ctx, VlmService::class.java), fake.binder)
+    }
+
+    @After
+    fun stop() {
+        scope.cancel()
+        thread.quitSafely()
+        vlmProcess(ctx, null)
+        VisionDescriber.appContext = null
+        BackendProcess.lastRefusal = null
+    }
+
+    private fun until(what: String, ok: () -> Boolean) {
+        repeat(500) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (ok()) return
+            Thread.sleep(10)
+        }
+        throw AssertionError("never: $what")
+    }
+
+    private fun ask(): () -> Result<String>? {
+        var out: Result<String>? = null
+        Thread { out = runCatching { VisionDescriber.rewrite(ctx, VisionPrompts.Ask("system", "user", maxTokens = 50)) } }.start()
+        return { out }
+    }
+
+    /** [HarnessOps.ensureBackend]'s first line clears the last refusal: that is where the checkpoint's launch begins. */
+    private fun runStarts(): () -> Boolean {
+        BackendProcess.lastRefusal = "not reached"
+        scope.launch { ops.ensureBackendFor(Graph(listOf(Node("p", "core.prompt", mapOf("prompt" to "a fox"))))) }
+        return { BackendProcess.lastRefusal != "not reached" }
+    }
+
+    @Test
+    fun aRunAfterACancelWaitsUntilTheLoadingModelIsGone() {
+        vlmProcess(ctx, 4201)
+        val out = ask()
+        until("asked") { VlmService.MSG_DESCRIBE in got }
+        VisionDescriber.cancel()
+        until("let go") { out() != null }
+        assertTrue("${out()}", out()!!.exceptionOrNull() is CancellationException)
+        until("told to stop") { VlmService.MSG_STOP in got }
+
+        val launched = runStarts()
+        until("the process is ended, although it is still loading") { ShadowProcess.wasKilled(4201) }
+        Thread.sleep(500)
+        assertFalse("the checkpoint loads beside the vision model", launched())
+        vlmProcess(ctx, null)
+        until("the launch goes on") { launched() }
+    }
+
+    /** ⭐ A14-2: the Run after an answer really ends it, and the NEXT question is not the one told to exit. */
+    @Test
+    fun aRunAfterAnAnswerEndsItAndTheNextQuestionIsAnswered() {
+        answer = "a red fox in snow"
+        vlmProcess(ctx, 4202)
+        val first = ask()
+        until("answered") { first() != null }
+        assertEquals("a red fox in snow", first()!!.getOrThrow())
+        val launched = runStarts()
+        until("ended") { ShadowProcess.wasKilled(4202) }
+        vlmProcess(ctx, null)
+        until("launched") { launched() }
+
+        vlmProcess(ctx, 4203)
+        val second = ask()
+        until("answered again") { second() != null }
+        assertEquals("a red fox in snow", second()!!.getOrThrow())
+        assertFalse(VlmService.MSG_EXIT in got)
+        assertFalse(ShadowProcess.wasKilled(4203))
+    }
+
+    @Test
+    fun aQuestionWaitsForAProcessThatIsGoing() {
+        answer = "ok"
+        vlmProcess(ctx, 4204)
+        VisionDescriber.appContext = ctx
+        VisionDescriber.trim()
+        val out = ask()
+        Thread.sleep(300)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("sent into a dying process", VlmService.MSG_DESCRIBE in got)
+        vlmProcess(ctx, null)
+        until("answered") { out() != null }
+        assertEquals("ok", out()!!.getOrThrow())
+    }
+}

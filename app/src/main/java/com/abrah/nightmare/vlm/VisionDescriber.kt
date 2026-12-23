@@ -194,48 +194,63 @@ object VisionDescriber : DescribeModel {
     @Volatile
     internal var appContext: Context? = null
 
-    /** When the last answer came; the `:vlm` process ends itself [VlmService.IDLE_MS] after it. */
-    @Volatile
-    internal var lastUse = 0L
-
     private val answering = java.util.concurrent.atomic.AtomicInteger()
 
     /** ⭐ Audit A05-2: [trim] leaves the process alone while [block] waits for its answer. */
     internal fun <T> whileAnswering(block: () -> T): T {
-        answering.incrementAndGet()
+        synchronized(answering) { answering.incrementAndGet() }
         try { return block() } finally {
-            val owed = synchronized(answering) { answering.decrementAndGet() == 0 && trimOwed.also { if (it) trimOwed = false } }
-            if (owed) end()
+            synchronized(answering) { if (answering.decrementAndGet() == 0 && trimOwed) { trimOwed = false; end() } }
         }
     }
 
     /** ⚠ A [trim] asked under an answer: done when the answer is there, or ~4 GB stayed loaded beside the render for 90 s. */
     private var trimOwed = false
 
-    /** ⚠ A launch waits here for the answer in flight, before its [trim]: a checkpoint and this model do not fit together. */
     suspend fun awaitAnswer() { while (answering.get() > 0) kotlinx.coroutines.delay(100) }
+
+    /**
+     * ⭐⭐ Before a launch: waits for the answer in flight, ends the `:vlm` process and waits until it is GONE. A checkpoint
+     * and this model do not fit together. ⚠ Audit A14-4: a Cancel lets go of the question at once, while the process is
+     * still loading the model or reading the picture, which nothing in it can stop.
+     */
+    suspend fun release(context: Context) {
+        appContext = context.applicationContext
+        awaitAnswer()
+        trim()
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(GONE_S)
+        // ⚠ Bounded: a process that will not go must not hold every Run.
+        while (stillEnding(context) && System.nanoTime() < until) kotlinx.coroutines.delay(50)
+        if (stillEnding(context)) Log.w(TAG, "the vision process is still there after $GONE_S s")
+    }
+
+    private const val GONE_S = 10L
 
     /** ⭐ Ends the `:vlm` process now, if it is up ([com.abrah.nightmare.PictureModels.releaseAll] before a render). */
     // ⚠ Audit A05-2: never under an answer in flight, as every other model's trim. Leaving the app or starting a Run cut
     // the second describe short, and its first words went into the prompt as the whole answer.
-    override fun trim() {
-        val now = synchronized(answering) { (answering.get() == 0).also { if (!it) trimOwed = true } }
-        if (now) end()
-    }
+    override fun trim() = synchronized(answering) { if (answering.get() == 0) end() else { trimOwed = true } }
 
+    /** The `:vlm` processes [end] killed. */
+    @Volatile private var ending: Set<Int> = emptySet()
+
+    private fun stillEnding(ctx: Context): Boolean = ending.isNotEmpty() && processes(ctx).any { it in ending }
+
+    /** This app's `:vlm` process, while Android lists it (an app sees its own processes). */
+    private fun processes(ctx: Context): List<Int> = runCatching {
+        (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).runningAppProcesses.orEmpty()
+            .filter { it.processName == ctx.packageName + ":vlm" }.map { it.pid }
+    }.getOrDefault(emptyList())
+
+    /**
+     * ⚠⚠ Audit A14-2: killed, not asked. Each answer unbinds, so no service instance is left to ask: a binding with flags 0
+     * waits for the next one and told THAT question to exit. An ask also queues behind a model that is still loading. Android
+     * lets an app kill its own processes, and the native memory and the NPU sessions go with it.
+     */
     private fun end() {
         val ctx = appContext ?: return
-        if (System.currentTimeMillis() - lastUse > VlmService.IDLE_MS + 5_000) return
-        lastUse = 0L
-        val conn = object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                runCatching { Messenger(service).send(Message.obtain(null, VlmService.MSG_EXIT)) }
-                runCatching { ctx.unbindService(this) }
-            }
-            override fun onServiceDisconnected(name: ComponentName?) {}
-        }
-        // ⚠ Flags 0: reach a running service, never start one just to end it.
-        runCatching { ctx.bindService(Intent(ctx, VlmService::class.java), conn, 0) }
+        ending = processes(ctx).filter { it > 0 && it != android.os.Process.myPid() }.toSet()
+        ending.forEach { Log.i(TAG, "ending the vision process $it"); android.os.Process.killProcess(it) }
     }
 
     /**
@@ -268,6 +283,9 @@ object VisionDescriber : DescribeModel {
 
     private fun answer(ctx: Context, n: Int, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String {
         appContext = ctx
+        // ⚠ A process [end] killed a moment ago would take this question down with it.
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (stillEnding(ctx) && System.nanoTime() < until) Thread.sleep(50)
         freeMemoryFor(ctx)
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
         val devices = devicesOverride ?: learnedDevices(ctx) ?: caps?.let { devicesFor(it) } ?: "none"
@@ -322,7 +340,6 @@ object VisionDescriber : DescribeModel {
             gone.await(5, TimeUnit.SECONDS)
             runCatching { ctx.unbindService(conn) }
         }
-        lastUse = 0L
     }
 
     private fun runOn(
@@ -361,8 +378,6 @@ object VisionDescriber : DescribeModel {
         } finally {
             // ⚠ Not over a newer question's words; a given-up one leaves none behind.
             if (asks.shows(n) || asks.isCancelled(n)) live.value = ""
-            // ⚠ However it ended: after a Cancel the model is still loaded, and [end] must reach it before a render.
-            lastUse = System.currentTimeMillis()
         }
         // Whole, in pieces under logcat's line limit: a layout that does not repair is read from here.
         if (!com.abrah.nightmare.MinorSafety.refuses(raw)) raw.chunked(900).forEachIndexed { i, part -> Log.i(TAG, "raw answer ${i + 1}: $part") }
