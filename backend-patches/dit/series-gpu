@@ -1,5 +1,5 @@
-# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; release dit-engine-abi111-audit224b-gpu; CI runs 51218899627 and 51218915702, branch engine-audit-fixes-missing-gpu). As series, with ggml's OpenCL backend:
-#   gh workflow run dit-engine.yml --ref engine-audit-fixes-missing-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
+# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; release dit-engine-abi111-audit230-gpu; CI runs 51323029096 and 51323052903, branch engine-pin-audit230). As series, with ggml's OpenCL backend:
+#   gh workflow run dit-engine.yml --ref engine-pin-audit230 -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
 # and for the v82 one also -f cmake_args="-DCMAKE_C_FLAGS=-march=armv8.2-a+fp16+dotprod -DCMAKE_CXX_FLAGS=-march=armv8.2-a+fp16+dotprod".
 # It has its own 067, 080, 081, 085 and no 098, 101, 105, 106 (tests/gpu-list/omitted.txt says why, and check.sh there fails on a patch left out unsaid). 115 and one of 119 are -gpu copies: the same change, other context;
 # 110 is the NPU list's file. These engines load the APK's skels, so every ggml-hexagon HOST change goes in here
