@@ -2918,6 +2918,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             height = bmp?.height ?: 0,
             times = { id -> if (id == TOTAL_MS_KEY) lastRunMs else nodeMs[id] },
             ranOn = nodeRanOn.toMap(),
+            fixed = fixedFor(canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first, canvas.workflow.graph),
         ) { id ->
             com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail }
         }
@@ -8569,9 +8570,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, com.abrah.nightmare.canvas.Workflow>?) = size > 64
     }
 
+    /** ⭐ Audit CK-B1: beside [ranFlows], the fixed prompts that picture rendered with; they may be edited before a later keep. */
+    private val ranFixed = object : LinkedHashMap<String, Map<String, String>>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, String>>?) = size > 64
+    }
+
+    private fun fixedFor(imageId: String?, graph: Graph): Map<String, String> =
+        imageId?.let { ranFixed[it] } ?: PromptPrefix.of(getApplication(), graph)
+
     /** ⭐ Every picture [r] made, poster or output, filed against [ran] for a later keep ([ranFlows]). */
-    private fun rememberRanFlow(r: GraphRun, ran: com.abrah.nightmare.canvas.Workflow) {
-        for (v in r.outputs.values) v.previewImage()?.id?.let { ranFlows[it] = ran }
+    private fun rememberRanFlow(r: GraphRun, ran: com.abrah.nightmare.canvas.Workflow, fixed: Map<String, String> = PromptPrefix.of(getApplication(), ran.graph)) {
+        for (v in r.outputs.values) v.previewImage()?.id?.let { ranFlows[it] = ran; ranFixed[it] = fixed }
     }
 
     /** ⚠ Image ids whose keep is still being written. See [keepResult]. */
@@ -8633,12 +8642,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val seed: String?, val model: String, val prompt: String?, val batchId: String?, val batchLabel: String,
         val clip: java.io.File?, val favourite: Boolean, val auto: Boolean, val times: Map<String, Long>, val ranOn: Map<String, String>,
         /** ⭐ The picture this look was made from, when it is not it: what the item is filed under for [LookKeeper]. */
-        val originalId: String?, val withLog: Boolean,
+        val originalId: String?, val withLog: Boolean, val fixedPrompts: Map<String, String>,
     ) {
         fun write(): com.abrah.nightmare.canvas.Result {
             val r = results.keep(
                 bmp, imageId, workflow, types, seed, model, prompt,
                 batchId, batchLabel, video = clip, favourite = favourite, auto = auto, times = times, ranOn = ranOn,
+                fixedPrompts = fixedPrompts,
             )
             // ⭐ The run's report beside an autosaved result ([ResultsStore.keepLog]): only the run that made it, so only
             // while it is the latest and kept at the run's end (a star tapped later may find another run's log).
@@ -8730,6 +8740,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             seed ?: this.kept.firstOrNull { it.imageId == imageId || it.imageId == originalId || (originalId != null && it.id == item) }?.seed,
             modelLabel, prompt, batchId, batchLabel, clip, favourite, auto, times, ranOn, originalId,
             withLog = auto && current,
+            fixedPrompts = fixedFor(imageId, graph),
         )
     }
 
@@ -8768,6 +8779,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val base = ranFlows[looks.original.imageId]?.takeIf { nodeId in it.graph.byId } ?: canvas.workflow
         val flow = base.copy(graph = MediaOutputNode.stampUpscalerModel(base.graph.withParams(nodeId, now.params)) { UpscalerChoice.resolve(getApplication(), it)?.id })
         ranFlows[now.imageId] = flow
+        ranFixed[looks.original.imageId]?.let { ranFixed[now.imageId] = it }
         if (!MediaOutputNode.autosaves(canvas.workflow.graph)) return
         val bmp = shownPixels(now.imageId) ?: return
         val item = toKeep(bmp, now.imageId, flow, null, "", favourite = false, auto = true, from = nodeId, video = null)
@@ -9418,7 +9430,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun detailsOf(r: com.abrah.nightmare.canvas.Result): List<Pair<String, String>> {
         val g = results.flow(r.id)?.workflow?.graph ?: return emptyList()
         // ⭐ The same Time rows as the canvas's info ([detailsOfNode]), from the run that made it.
-        return detailsOfGraph(g, null, r.width, r.height, times = { id: String -> r.times[id] }.takeIf { r.times.isNotEmpty() }, ranOn = r.ranOn) { r.seed }
+        return detailsOfGraph(g, null, r.width, r.height, times = { id: String -> r.times[id] }.takeIf { r.times.isNotEmpty() }, ranOn = r.ranOn, fixed = r.fixedPrompts) { r.seed }
     }
 
     /**
@@ -9447,6 +9459,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         times: ((String) -> Long?)? = null,
         /** ⭐ [com.abrah.nightmare.canvas.Result.ranOn]. */
         ranOn: Map<String, String> = emptyMap(),
+        /** ⭐ [com.abrah.nightmare.canvas.Result.fixedPrompts]. */
+        fixed: Map<String, String> = emptyMap(),
         rolled: (String) -> String?,
     ): List<Pair<String, String>> {
         val types = typesFor(g)
@@ -9537,6 +9551,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val p = applyDefaults(type?.widgets.orEmpty(), s)
         out += "Node" to (type?.titleFor(s) ?: s.type)
         s.inputs["prompt"]?.node?.let { g.byId[it] }?.params?.let { pp ->
+            // ⭐ A row of its own (audit CK-B1), so the prompt that goes back to a flow is the one that was typed.
+            fixed[s.id]?.let { out += "Fixed prompt" to it }
             pp["prompt"]?.takeIf { it.isNotBlank() }?.let { out += "Prompt" to it }
             pp["negative"]?.takeIf { it.isNotBlank() }?.let { out += "Negative" to it }
         }
@@ -9611,6 +9627,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     savedAt = j.optLong("savedAt").takeIf { it > 0 },
                     version = str("version"),
                     ranOn = j.optJSONObject("ranOn")?.let { t -> t.keys().asSequence().associateWith { k -> t.optString(k) } }.orEmpty(),
+                    fixedPrompts = j.optJSONObject("fixedPrompts")?.let { t -> t.keys().asSequence().associateWith { k -> t.optString(k) } }.orEmpty(),
                 )
                 bmp.recycle()
                 ok++
@@ -9640,6 +9657,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         /** ⭐ The version that MADE the picture (GitHub #180), not the one saving it; null = not known, and left out. */
         version: String?,
         ranOn: Map<String, String> = emptyMap(),
+        fixed: Map<String, String> = emptyMap(),
         rolled: (String) -> String?,
     ): PngInfo.Info? {
         if (!Prefs.pngInfo) return null
@@ -9707,8 +9725,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 .put("batchLabel", batchLabel)
                 .put("times", org.json.JSONObject(times.mapValues { it.value }))
                 .put("ranOn", org.json.JSONObject(ranOn as Map<*, *>))
+                .put("fixedPrompts", org.json.JSONObject(fixed as Map<*, *>))
                 .put("flow", workflow.toJson(nodeTypes, view))
-            PngInfo.Info(PngInfo.a1111(prompt, negative, fields), json.toString())
+            // ⭐ The text every other app reads: what was rendered, the fixed prompt first.
+            PngInfo.Info(PngInfo.a1111(PromptPrefix.join(s?.let { fixed[it.id] }.orEmpty(), prompt), negative, fields), json.toString())
         }.onFailure { android.util.Log.w("PngInfo", "no info for a picture: $it") }.getOrNull()
     }
 
@@ -9718,7 +9738,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val r = kept.firstOrNull { it.id == id } ?: return null
         val loaded = results.flow(id) ?: return null
         return pngInfoOf(loaded.workflow, loaded.view, null, r.width, r.height, r.times, r.savedAt, r.batchLabel,
-            results.madeBy(r), r.ranOn) { r.seed }
+            results.madeBy(r), r.ranOn, r.fixedPrompts) { r.seed }
     }
 
     /** ⭐ [pngInfoOf] for a picture on the canvas, described from the node that shows it. Main thread. */
@@ -9730,7 +9750,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val bmp = ops.images.get(imageId)
         val times = buildMap { nodeMs.forEach { (k, v) -> put(k, v) }; lastRunMs?.let { put(TOTAL_MS_KEY, it) } }
         return pngInfoOf(canvas.workflow, canvas.savedView, nodeId, bmp?.width ?: 0, bmp?.height ?: 0, times,
-            System.currentTimeMillis(), "", BuildConfig.VERSION_NAME, nodeRanOn.toMap()) { id -> com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail } }
+            System.currentTimeMillis(), "", BuildConfig.VERSION_NAME, nodeRanOn.toMap(), fixedFor(imageId, g)) { id -> com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail } }
     }
 
     /** ⭐ The model a sampler runs: its `model` knob, or for a video node the node type itself (Saved #7288). */
@@ -11376,6 +11396,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // canvas when the render ENDED, so a prompt typed for the next run while this one rendered was filed with this
         // picture ("output A has output B's prompts in the info page").
         val ran = canvas.workflow
+        val fixed = PromptPrefix.of(getApplication(), ran.graph)
         // ⭐ TG-046: the Output pictures a live preview replaced, to put back if the run makes no picture there.
         val livePrior = HashMap<String, Pair<String, Float>?>()
         liveRunActive = true
@@ -11440,7 +11461,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 liveRunActive = false
                 canvas = canvas.copy(previews = com.abrah.nightmare.canvas.restoreLiveFrames(canvas.previews, livePrior))
                 dropLiveFrames()
-                keepLanded(outputsDone, ran)
+                keepLanded(outputsDone, ran, fixed)
             }
         }
         // ⚠ `startedAtMs = 0` stops the panel's ticking clock; `totalMs` is what
@@ -11492,7 +11513,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             (v as? Value.Video)?.let { id to it.path }
         }.toMap()
         if (clips.isNotEmpty()) canvas = canvas.copy(videos = canvas.videos + clips)
-        rememberRanFlow(r, ran)
+        rememberRanFlow(r, ran, fixed)
 
         // ⭐⭐⭐ **Autosave**: the output node says every Run is worth keeping,
         // so it is kept here — with the flow, the seed and the prompt, exactly
@@ -11570,10 +11591,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐ Audit CK-V2: a Cancel (or a throw) skips the end of the Run, so a picture that had already landed on an Output, with
      * a video still rendering behind it, was never autosaved. ⚠ Its own node times are kept; the whole flow's is not known.
      */
-    internal fun keepLanded(values: Map<String, Value>, ran: com.abrah.nightmare.canvas.Workflow) {
+    internal fun keepLanded(
+        values: Map<String, Value>, ran: com.abrah.nightmare.canvas.Workflow,
+        fixed: Map<String, String> = PromptPrefix.of(getApplication(), ran.graph),
+    ) {
         if (values.isEmpty()) return
         val made = values.mapNotNull { (id, v) -> v.previewImage()?.let { id to it.id } }.toMap()
-        for (id in made.values) ranFlows[id] = ran
+        for (id in made.values) { ranFlows[id] = ran; ranFixed[id] = fixed }
         canvas = canvas.copy(rendered = canvas.rendered + made)
         if (MediaOutputNode.autosaves(ran.graph)) autosaveOutputs(values, ran, whole = false)
         syncPostAfter(ran.graph)

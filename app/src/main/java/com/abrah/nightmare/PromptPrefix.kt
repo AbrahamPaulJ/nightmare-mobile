@@ -26,6 +26,14 @@ object PromptPrefix {
         }.apply()
     }
 
+    /** ⭐ Audit CK-B1: the fixed prompt each picture sampler of [graph] renders with, by node id, to be filed with its picture. */
+    fun of(context: Context, graph: Graph): Map<String, String> = graph.nodes
+        .filter { it.type in IMAGE_SAMPLER_TYPES && it.inputs["prompt"] != null }
+        .mapNotNull { n ->
+            val model = applyDefaults(NODE_TYPES[n.type]?.widgets.orEmpty(), n)["model"].orEmpty()
+            get(context, model).takeIf { it.isNotBlank() }?.let { n.id to it }
+        }.toMap()
+
     /** ⭐ Pure: [prefix], a comma, then [prompt]; either alone when the other is blank; [prompt] alone when it already starts with it. */
     fun join(prefix: String, prompt: String): String {
         val p = prefix.trim().trimEnd(',', ' ')

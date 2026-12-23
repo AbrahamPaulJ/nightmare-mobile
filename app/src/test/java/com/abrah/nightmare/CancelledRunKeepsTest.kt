@@ -66,6 +66,6 @@ class CancelledRunKeepsTest {
     fun theCancelledEndCallsIt() {
         val src = java.io.File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText().replace("\r\n", "\n")
         val end = src.substringAfter(".also { landed = true } } finally {").substringBefore("\n        }\n")
-        assertTrue("keepLanded(outputsDone, ran)" in end)
+        assertTrue("keepLanded(outputsDone, ran" in end)
     }
 }

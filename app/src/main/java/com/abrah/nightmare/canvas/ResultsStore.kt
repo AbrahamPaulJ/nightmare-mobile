@@ -101,6 +101,8 @@ data class Result(
      * ([com.abrah.nightmare.BackendProcess.launchedMode]). ⚠ Empty for a result kept before this field, and no entry for a cached node.
      */
     val ranOn: Map<String, String> = emptyMap(),
+    /** ⭐ Each sampler's fixed prompt as it rendered ([com.abrah.nightmare.PromptPrefix.of]); [prompt] stays what was typed. */
+    val fixedPrompts: Map<String, String> = emptyMap(),
 ) {
     val label: String get() = prompt?.take(60)?.ifBlank { null } ?: "no prompt"
 }
@@ -361,6 +363,8 @@ class ResultsStore(private val dir: File) {
         version: String? = com.abrah.nightmare.BuildConfig.VERSION_NAME,
         /** ⭐ Where each sampler ran. See [Result.ranOn]. */
         ranOn: Map<String, String> = emptyMap(),
+        /** ⭐ See [Result.fixedPrompts]. */
+        fixedPrompts: Map<String, String> = emptyMap(),
     ): Result {
         synchronized(KEEP_LOCK) {
             dir.mkdirs()
@@ -421,6 +425,7 @@ class ResultsStore(private val dir: File) {
                     times = times,
                     version = version,
                     ranOn = ranOn,
+                    fixedPrompts = fixedPrompts,
                 )
                 val json = JSONObject()
                     .put("savedAt", r.savedAt)
@@ -439,6 +444,7 @@ class ResultsStore(private val dir: File) {
                     .put("times", JSONObject(r.times as Map<*, *>))
                     .put("version", r.version ?: JSONObject.NULL)
                     .put("ranOn", JSONObject(r.ranOn as Map<*, *>))
+                    .put("fixedPrompts", JSONObject(r.fixedPrompts as Map<*, *>))
                     // ⭐ Autosave's own picture, whose look may still change ([replaceLook]).
                     .put("looks", r.auto && r.videoPath == null)
                     // ⭐ The graph, as the same JSON a saved workflow uses — so
@@ -520,6 +526,9 @@ class ResultsStore(private val dir: File) {
                 videoPath = mp4(id).takeIf { it.isFile }?.path,
                 version = j.optString("version").takeIf { !j.isNull("version") && it.isNotBlank() },
                 ranOn = j.optJSONObject("ranOn")?.let { t ->
+                    t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() }
+                }.orEmpty(),
+                fixedPrompts = j.optJSONObject("fixedPrompts")?.let { t ->
                     t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() }
                 }.orEmpty(),
             )
