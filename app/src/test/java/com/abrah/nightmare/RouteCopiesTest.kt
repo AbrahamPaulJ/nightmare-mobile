@@ -61,6 +61,29 @@ class RouteCopiesTest {
         assertEquals(emptyList<File>(), HexAnima.halfMade(model))
     }
 
+    /** ⚠ A half-made copy goes with the route ON too: the confirm must not say it is off. */
+    @Test
+    fun theConfirmBlamesTheSwitchOnlyWhenItIsOff() {
+        moss(done = false)
+        Prefs.hexAnimaForce = true
+        assertFalse(TempCleaner.takesRouteCopies(ctx))
+        Prefs.v69Npu = false
+        assertTrue(TempCleaner.takesRouteCopies(ctx))
+    }
+
+    /** ⭐ CK-D4: the second hang in a row names the switch; a run that worked in between starts the count again. */
+    @Test
+    fun theSecondHangInARowNamesTheSwitch() {
+        val h = RouteHangs()
+        assertFalse(h.hung(onRoute = true))
+        assertTrue(h.hung(onRoute = true))
+        h.worked()
+        assertFalse(h.hung(onRoute = true))
+        assertFalse("another engine's hang", RouteHangs().run { hung(false); hung(false) })
+        val said = ctx.getString(R.string.run_npu_hangs, ctx.getString(R.string.dit_v69_npu))
+        assertTrue(said, ctx.getString(R.string.dit_v69_npu) in said)
+    }
+
     /** ⚠ A pack whose originals gave way to it is the model: never offered. */
     @Test
     fun aPackThatIsTheModelIsNeverOffered() {

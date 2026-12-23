@@ -53,6 +53,21 @@ class FixedPromptKeptTest {
         val png = vm.resultPngInfo(item.id, always = true)!!
         assertTrue(png.parameters.startsWith("90s film photo, a red fox"))
         assertEquals("90s film photo", org.json.JSONObject(png.json).getJSONObject("fixedPrompts").getString(sampler.id))
+        // ⚠ A picture this session did not render (the app was restarted): its own item is asked, not today's setting.
+        val again = HarnessViewModel(app)
+        try {
+            again.refreshResults()
+            again.openResultFlow(item.id)
+            fun shown() = again.canvas.previews.entries.firstOrNull { it.value.first == id }?.key
+            repeat(200) {
+                shadowOf(Looper.getMainLooper()).idleFor(25, TimeUnit.MILLISECONDS)
+                if (shown() == null) Thread.sleep(10)
+            }
+            val node = shown()!!
+            assertEquals("90s film photo", again.detailsOfNode(node).toMap()["Fixed prompt"])
+            again.deleteResult(item.id)
+            assertEquals("nobody knows any more: nothing is said", null, again.detailsOfNode(node).toMap()["Fixed prompt"])
+        } finally { again.viewModelScope.cancel() }
         // The flow itself carries none of it: opened and run again it would be put first twice.
         assertTrue("90s film photo" !in vm.canvas.workflow.graph.toString())
     }

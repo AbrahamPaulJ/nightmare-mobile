@@ -110,6 +110,17 @@ internal fun draftFits(fresh: Graph, draft: Graph): Boolean {
  */
 internal fun engineStuck(streaming: Boolean, quietMs: Long, limitMs: Long = 30_000L): Boolean = streaming && quietMs > limitMs
 
+/**
+ * ⭐ CK-D4: the 8 Gen 1 NPU route stopped answering twice in a row, each ended by a Cancel. The person is told which switch
+ * turns it off; the app does not turn it (a first stage that is only slow looks the same).
+ */
+internal class RouteHangs {
+    private var inARow = 0
+    /** An engine was stopped for not answering. True when it is time to name the switch. */
+    fun hung(onRoute: Boolean): Boolean = onRoute && ++inARow >= 2
+    fun worked() { inARow = 0 }
+}
+
 /** ⚠ Pure: the recipe id in a draft key (`recipe:<id>` or `recipe:<id>:<model>`), or null for any other key. */
 internal fun draftRecipeId(key: String?): String? =
     key?.takeIf { it.startsWith("recipe:") }?.removePrefix("recipe:")?.substringBefore(':')?.takeIf { it.isNotBlank() }
@@ -8575,8 +8586,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, String>>?) = size > 64
     }
 
+    /** ⚠ A picture this session did not render: its item in Results knows, and with none nothing is said. Today's setting is not its own. */
     private fun fixedFor(imageId: String?, graph: Graph): Map<String, String> =
-        imageId?.let { ranFixed[it] } ?: PromptPrefix.of(getApplication(), graph)
+        if (imageId == null) PromptPrefix.of(getApplication(), graph)
+        else ranFixed[imageId] ?: kept.firstOrNull { it.imageId == imageId }?.fixedPrompts.orEmpty()
 
     /** ⭐ Every picture [r] made, poster or output, filed against [ran] for a later keep ([ranFlows]). */
     private fun rememberRanFlow(r: GraphRun, ran: com.abrah.nightmare.canvas.Workflow, fixed: Map<String, String> = PromptPrefix.of(getApplication(), ran.graph)) {
@@ -8734,13 +8747,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val originalId = if (batchId != null && !auto) null else origin
             ?.takeIf { canvas.previews[it]?.first == imageId }?.let { postLooks.of(it)?.original?.imageId }?.takeIf { it != imageId }
         val item = if (origin != null && originalId != null) lookKeeper.itemOf(origin, originalId) else null
+        val known = this.kept.firstOrNull { it.imageId == imageId || it.imageId == originalId || (originalId != null && it.id == item) }
         return ToKeep(
             bmp, imageId, kept, nodeTypes,
             // ⚠ A picture opened from Results has no run to ask: its own item knows.
-            seed ?: this.kept.firstOrNull { it.imageId == imageId || it.imageId == originalId || (originalId != null && it.id == item) }?.seed,
+            seed ?: known?.seed,
             modelLabel, prompt, batchId, batchLabel, clip, favourite, auto, times, ranOn, originalId,
             withLog = auto && current,
-            fixedPrompts = fixedFor(imageId, graph),
+            fixedPrompts = ranFixed[imageId] ?: known?.fixedPrompts.orEmpty(),
         )
     }
 
@@ -11125,8 +11139,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 say("batch: stopped. $runError", bad = true)
                 break
             }
+            // ⚠ As it is when the render starts: an edit made while it runs is the next one's.
+            val fixed = PromptPrefix.of(getApplication(), graph)
             val r = ops.runWorkflow(
                 canvas.workflow.copy(graph = graph),
+                freshNextTime = rolled.axes.any { it.param == "seed" },
                 onStart = { id, _ ->
                     logNodeStart(id)
                     CrashReport.stage(getApplication(), id)
@@ -11157,7 +11174,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // outputs map" — map order is not graph order, and a sweep that
             // collected the crop instead of the render would look like the
             // sampler doing nothing.
-            rememberRanFlow(r, canvas.workflow.copy(graph = graph))
+            rememberRanFlow(r, canvas.workflow.copy(graph = graph), fixed)
             (r.outputs[terminal]?.previewImage())?.let { img ->
                 keepResult(
                     img.id,
@@ -12157,6 +12174,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * no run bar in view and must toast this instead, or its button does
      * nothing visible.
      */
+    private val hangs = RouteHangs()
+
     /** ⭐ What holds the latch, while [busy]. */
     private var runLabel = ""
 
@@ -12210,6 +12229,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         runJob = viewModelScope.launch {
             try {
                 block()
+                // ⚠ Only a run the route served clears its count: a look or an enlargement in between says nothing about it.
+                if (runError == null && BackendProcess.launchedHexAnima) hangs.worked()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 cancelled = true
                 // ⚠⚠ Caught SEPARATELY and rethrown. The broad `Throwable` below
@@ -12231,6 +12252,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 ) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
                         say("the engine was not responding, so it was stopped. The next Run starts it again")
+                        // ⚠ Read before the stop, which forgets the route.
+                        if (hangs.hung(onRoute = Prefs.v69Npu && BackendProcess.launchedHexAnima)) text(R.string.run_npu_hangs, text(R.string.dit_v69_npu)).let {
+                            runError = it
+                            say(it, bad = true)
+                        }
                         // ⚠⚠ CK-D4: a Cancel never switches the 8 Gen 1 NPU route off. It did while the route was a
                         // trial that could hang (GitHub #104); it is the default now, and a first stage that is only
                         // slow says nothing for as long. The engine is stopped; [learnFromFailure] and
