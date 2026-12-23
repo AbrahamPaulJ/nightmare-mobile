@@ -1,9 +1,7 @@
 package com.abrah.nightmare
 
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.abrah.nightmare.canvas.Result
 import com.abrah.nightmare.canvas.ResultGroup
@@ -17,7 +15,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** ⭐ Audit A14-5, V2-10: the filter waits for its background read, and an unread list is not an empty one. */
+/**
+ * ⭐ Audit A14-5: the filter waits for its background read. ⚠ One test in this class: the sheet's first composition needs
+ * [FastIdle]'s cold allowance, and only a class's first test gets it ([ResultsUnreadTest] had taken it, 2026-12-24).
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class ResultsFilterOpensTest {
@@ -53,21 +54,5 @@ class ResultsFilterOpensTest {
         gate.complete(Unit)
         rule.waitForIdle()
         assert(asked >= 4) { "the filter never opened" }
-    }
-
-    @Test
-    fun anUnreadListDoesNotSayNothingIsKept() {
-        val read = mutableStateOf(false)
-        rule.setContent {
-            NightmareTheme {
-                ResultsScreen(
-                    groups = emptyList(), results = emptyList(), thumbnailFor = { null },
-                    onOpenFlow = {}, onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0, read = read.value,
-                )
-            }
-        }
-        rule.onNodeWithText(app.getString(R.string.results_empty)).assertDoesNotExist()
-        rule.runOnUiThread { read.value = true }
-        rule.onNodeWithText(app.getString(R.string.results_empty)).assertExists()
     }
 }
