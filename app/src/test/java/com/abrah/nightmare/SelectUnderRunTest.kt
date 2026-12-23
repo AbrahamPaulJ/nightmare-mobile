@@ -21,6 +21,8 @@ class SelectUnderRunTest {
 
     @org.junit.After fun stop() {
         vm.viewModelScope.cancel()
+        // ⚠ A run started here ends on a main thread nobody turns any more: its lock would stay held for every later class.
+        RunLock.release(BackendIdle.CANVAS)
         SelectedModel.set(app, first)
     }
 

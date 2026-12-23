@@ -28,6 +28,9 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class LoadReadoutTest {
+    /** ⚠ [aRunIsNeverIdle] leaves its run under way, and nobody turns its main thread any more: the lock would stay held for later classes. */
+    @org.junit.After fun giveTheLockBack() = RunLock.release(BackendIdle.CANVAS)
+
 
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
 

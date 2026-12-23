@@ -11,6 +11,9 @@ import org.robolectric.RobolectricTestRunner
 /** ⭐ Audit A11-3: Clean temp files during a run leaves what the run is using (a Music run's song was deleted). */
 @RunWith(RobolectricTestRunner::class)
 class TempCleanerLiveTest {
+    /** ⚠ These tests are about "nothing runs": another class's unfinished run in this JVM is not theirs. */
+    @org.junit.Before fun nothingRuns() { RunLock.heldBy?.let { RunLock.release(it) } }
+
     private val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
 
     @Test
