@@ -3,6 +3,8 @@ package com.abrah.nightmare
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -112,6 +114,39 @@ class LoraSourcesTest {
         assertEquals(LoraSources.Target.SDXL, LoraSources.Target.of(Family.SDXL_SWAP))
         assertNull(LoraSources.Target.of(Family.SDXL))
         assertNull(LoraSources.Target.of(Family.ANIMA))
+    }
+
+    /**
+     * ⭐ Audit A05-1: two Hugging Face repos, one file name (`pytorch_lora_weights.safetensors`, what most trainers
+     * write). The second read "Installed" with a dead button; downloaded, it would have replaced the first.
+     */
+    @Test
+    fun aSecondRepoWithTheSameFileNameIsItsOwnLora() {
+        val dir = tmp.newFolder("_loras2")
+        val name = "pytorch_lora_weights.safetensors"
+        fun file(repo: String) = LoraSources.LoraFile(name, 10, null, "https://huggingface.co/$repo/resolve/main/$name")
+        val v = LoraSources.Version(name, "main", "SDXL 1.0", emptyList(), null)
+        val a = file("alice/cat"); val b = file("bob/dog"); val c = file("carol/fox")
+        // The first is saved under its own name, and only ITS address reads as here.
+        assertEquals(name, LoraInstall.targetName(dir, a, v, 10))
+        java.io.File(dir, name).writeBytes(ByteArray(10))
+        var sources = mapOf(name to a.url)
+        var keys = LoraInstall.hereKeys(listOf(name), sources)
+        assertTrue(LoraInstall.isHere(a, keys))
+        assertFalse("another repo's file of that name is not installed", LoraInstall.isHere(b, keys))
+        // The second, the same length to the byte, gets a name of its own; so does the third.
+        val second = LoraInstall.targetName(dir, b, v, 10, sources)
+        assertNotEquals(name, second)
+        java.io.File(dir, second).writeBytes(ByteArray(10))
+        sources = sources + (second to b.url)
+        val third = LoraInstall.targetName(dir, c, v, 10, sources)
+        assertEquals(3, setOf(name, second, third).size)
+        assertEquals("asked again, the second keeps its name", second, LoraInstall.targetName(dir, b, v, 10, sources))
+        keys = LoraInstall.hereKeys(listOf(name, second), sources)
+        assertTrue(LoraInstall.isHere(b, keys))
+        assertFalse(LoraInstall.isHere(c, keys))
+        // A file with no record (brought by hand, or from before the record) answers for its name, as before.
+        assertTrue(LoraInstall.isHere(c, LoraInstall.hereKeys(listOf(name), emptyMap())))
     }
 
     @Test

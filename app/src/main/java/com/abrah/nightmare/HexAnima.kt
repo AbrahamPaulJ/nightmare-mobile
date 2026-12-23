@@ -60,23 +60,52 @@ object HexAnima {
         "https://raw.githubusercontent.com/madebyollin/taehv/fa579a9a726b0a55951998d73e309bfdf0abd342/safetensors/taew2_1.safetensors",
     )
 
+    /**
+     * ⚠⚠ FIXREVIEW-1 on A04-2: a body of the wrong length is not the start of the file, so it is DELETED before
+     * anything else is asked. The fetch resumes after what the part holds: the other address appended the real file
+     * from byte 1,500 on to a 1,500 byte error page, the length came out right, and the length is all most callers
+     * check: a corrupt file installed for good. ⚠ A part left by a dropped connection is a true prefix and stays.
+     */
+    private fun wrongLength(part: File, bytes: Long) {
+        if (bytes <= 0 || part.length() == bytes) return
+        val got = part.length()
+        part.delete()
+        throw IOException("$got of $bytes bytes")
+    }
+
     /** ⭐ One download: [url] (through the mirror setting), then [fallback] when it fails for any reason but a cancel. */
-    private fun download(
+    internal fun download(
         url: String,
         fallback: String?,
         part: File,
         bytes: Long,
         onProgress: (ModelInstaller.Progress) -> Unit,
         isCancelled: () -> Boolean,
+        fetch: (String) -> Unit = { UpscalerCatalog.download(it, part, bytes, onProgress, isCancelled) },
     ) {
         try {
-            UpscalerCatalog.download(Prefs.apply(url), part, bytes, onProgress, isCancelled)
+            try {
+                fetch(Prefs.apply(url))
+                // ⚠ A short body (a captive Wi-Fi's page) is this address's failure: the other one is tried.
+                wrongLength(part, bytes)
+            } catch (e: IOException) {
+                if (fallback == null || isCancelled()) throw e
+                Log.w(TAG, "${part.name}: $url failed (${e.message}); trying $fallback")
+                fetch(fallback)
+                wrongLength(part, bytes)
+            }
+        } catch (e: ModelInstaller.Cancelled) {
+            throw e
         } catch (e: IOException) {
-            if (fallback == null || isCancelled()) throw e
-            Log.w(TAG, "${part.name}: $url failed (${e.message}); trying $fallback")
-            UpscalerCatalog.download(fallback, part, bytes, onProgress, isCancelled)
+            throw DownloadFailed("${part.name.removeSuffix(".part")}: ${e.message}")
         }
     }
+
+    /**
+     * ⭐ Audit A04-2: a file of the route that could not be FETCHED (no network, a short body). Not the route failing
+     * on this chip: `BackendProcess.start` leaves the switch on, and the next Run with a connection takes the NPU.
+     */
+    class DownloadFailed(message: String) : IOException(message)
 
     fun dir(context: Context): File = File(BackendProcess.runtimeDir(context), "hexanima")
     fun bin(context: Context, name: String): File = File(dir(context), "bin/lib$name.so")
@@ -225,6 +254,30 @@ object HexAnima {
     /** ⭐ Not enough storage for the route's own files: said, and the switch stays on ([BackendProcess]). */
     class NoRoom(message: String) : IOException(message)
 
+    /**
+     * ⭐ Audit A04-1: whether this launch will first make the 12 GB MOSS pack: said BEFORE the launch, which is where the
+     * copy is made. The warning sat in the sampler node, which runs after the launch, so it could never show.
+     */
+    fun packFirst(spec: ModelSpec?, dir: File?, onRoute: Boolean): Boolean =
+        onRoute && wantsMossSpec(spec) && dir != null && mossPack(dir) == null
+
+    /** ⚠ Audit A04-1: Cancel pressed during a conversion ([cancelConversion]). Not the route's failure. */
+    class ConversionCancelled : IOException("cancelled")
+
+    @Volatile internal var converter: Process? = null
+    @Volatile private var convertCancelled = false
+
+    /**
+     * ⭐ Audit A04-1: Cancel reaches the converter. `mossconv` writes 12 GB for minutes inside the launch, where no
+     * stream is open and no coroutine can be cancelled: Cancel did nothing until the copy ended. Its half-made pack
+     * is removed by [prepareMoss] / [prepareAnima] / [prepareWan], which then throw [ConversionCancelled].
+     */
+    fun cancelConversion() {
+        val p = converter ?: return
+        convertCancelled = true
+        runCatching { p.destroyForcibly() }
+    }
+
     fun mossPack(model: File): File? = File(model, MOSS_PACK).takeIf { File(it, "mossconv.ok").isFile }
 
     /**
@@ -253,15 +306,23 @@ object HexAnima {
             download(f.url, f.fallbackUrl, part, f.bytes, {}, { false })
             if (part.length() != f.bytes || !part.renameTo(dest)) {
                 part.delete()
-                throw IOException("${f.file}: download incomplete")
+                // ⚠ Not the route failing (FIXREVIEW-1): a plain IOException here switched the route off.
+                throw DownloadFailed("${f.file}: download incomplete")
             }
         }
         val out = File(model, MOSS_PACK).apply { deleteRecursively(); mkdirs() }
         val lines = mutableListOf<String>()
+        convertCancelled = false
         val p = ProcessBuilder(LINKER, bin(context, "mossconv").absolutePath, "convert", model.absolutePath, out.absolutePath)
             .redirectErrorStream(true).start()
+        converter = p
         p.inputStream.bufferedReader().forEachLine { l -> lines += l; if (lines.size > 40) lines.removeAt(0); onLine(l) }
         val rc = p.waitFor()
+        converter = null
+        if (convertCancelled) {
+            out.deleteRecursively()
+            throw ConversionCancelled()
+        }
         if (rc != 0 || mossPack(model) == null) {
             out.deleteRecursively()
             throw IOException("mossconv failed (exit $rc): ${lines.takeLast(3).joinToString(" / ")}")
@@ -349,7 +410,9 @@ object HexAnima {
      * lines: the process is ended at once and a CancellationException leaves here.
      */
     internal fun convert(cmd: List<String>, cancelled: () -> Boolean, onLine: (String) -> Unit): List<String> {
+        convertCancelled = false
         val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
+        converter = p
         val lines = java.util.Collections.synchronizedList(mutableListOf<String>())
         val reader = kotlin.concurrent.thread(name = "hexanima-convert") {
             runCatching {
@@ -362,10 +425,13 @@ object HexAnima {
         while (!p.waitFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)) {
             if (!cancelled()) continue
             p.destroyForcibly().waitFor()
+            converter = null
             reader.join(2_000)
             throw kotlinx.coroutines.CancellationException("cancelled while the model was being converted")
         }
         reader.join(2_000)
+        converter = null
+        if (convertCancelled) throw ConversionCancelled()
         val last = synchronized(lines) { lines.toList() }
         if (p.exitValue() != 0) throw IOException("the converter failed (exit ${p.exitValue()}): ${last.filter { it.isNotBlank() }.takeLast(3).joinToString(" / ")}")
         return last
@@ -416,7 +482,7 @@ object HexAnima {
             if (zip.length() != BYTES || sha256(zip) != SHA256) {
                 val got = zip.length()
                 zip.delete()
-                throw IOException("$LABEL: downloaded $got bytes that are not the release's ($BYTES)")
+                throw DownloadFailed("$LABEL: downloaded $got bytes that are not the release's ($BYTES)")
             }
             installFrom(context, zip)
             val tae = taeFile(context)
@@ -425,7 +491,7 @@ object HexAnima {
                 download(TAEW21.url, TAEW21.fallbackUrl, part, TAEW21.bytes, onProgress, isCancelled)
                 if (part.length() != TAEW21.bytes || !part.renameTo(tae)) {
                     part.delete()
-                    throw IOException("${TAEW21.file}: download incomplete")
+                    throw DownloadFailed("${TAEW21.file}: download incomplete")
                 }
             }
         }
@@ -508,10 +574,17 @@ object HexAnima {
         val out = File(model, ANIMA_TILES).apply { deleteRecursively(); mkdirs() }
         val stub = File(out, "stub.part")
         val lines = mutableListOf<String>()
+        convertCancelled = false
         val p = ProcessBuilder(LINKER, bin(context, "animaconv").absolutePath, "convert", src.absolutePath, out.absolutePath, stub.absolutePath)
             .redirectErrorStream(true).start()
+        converter = p
         p.inputStream.bufferedReader().forEachLine { l -> lines += l; if (lines.size > 40) lines.removeAt(0); onLine(l) }
         val rc = p.waitFor()
+        converter = null
+        if (convertCancelled) {
+            out.deleteRecursively()
+            throw ConversionCancelled()
+        }
         stub.delete()
         if (rc != 0 || lines.lastOrNull()?.trim() != "done") {
             out.deleteRecursively()

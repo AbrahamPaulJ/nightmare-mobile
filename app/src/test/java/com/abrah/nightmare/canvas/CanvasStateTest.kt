@@ -1273,4 +1273,16 @@ class CanvasStateTest {
         assertNull("no stale clip", recreated.videos[newId])
     }
 
+    /** ⭐ Audit A08-5: a corner resize starts from the width the node is drawn at; a wide type jumped to half. */
+    @Test
+    fun aResizeStartsFromTheDrawnWidth() {
+        val base = types.getValue("core.output")
+        val wide = types + ("core.output" to object : com.abrah.nightmare.NodeType by base {
+            override val defaultWidth: Float? = 380f
+        })
+        val d = layout(state.workflow, wide).first { it.id == "d" }
+        assertEquals(380f, d.width, 0.01f)
+        val g = state.press(Pt(d.right, d.bottom), wide).gesture as Gesture.ResizingNode
+        assertEquals(d.width, g.startWidth, 0.01f)
+    }
 }

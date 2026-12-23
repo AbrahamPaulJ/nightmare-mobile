@@ -1,6 +1,7 @@
 package com.abrah.nightmare
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -288,5 +289,33 @@ class BackendFailureReasonTest {
             "QnnDsp <E> loadRemoteSymbols failed with err 4000",
         ))
         assertEquals(BackendProcess.NPU_SESSION_REFUSED, BackendProcess.failureReason())
+    }
+
+    /** ⭐ The app stops an engine under a render, and that engine's own exit is not in yet: never explained with an older one. */
+    @Test
+    fun aStoppedEngineIsNotExplainedWithAnOlderExit() {
+        val p = ProcessHandleStub()
+        fun exit(code: Int, byApp: Boolean, of: Process?) =
+            BackendProcess.Exit(code, 0L, byApp, if (of == null) 1 else System.identityHashCode(of))
+        try {
+            BackendProcess.exitForTest(p, exit(137, false, null))
+            val late = Thread { Thread.sleep(200); BackendProcess.exitForTest(p, exit(143, true, p)) }.apply { start() }
+            val msg = explainOpFailure(-1, "EOFException: no message")
+            late.join()
+            assertFalse(msg, "SIGKILL" in msg)
+            assertTrue(msg, msg.startsWith("the backend stopped"))
+            // ⚠ The control: this engine's OWN exit is still named.
+            BackendProcess.exitForTest(p, exit(137, false, p))
+            assertTrue("SIGKILL" in explainOpFailure(-1, "EOFException: no message"))
+        } finally { BackendProcess.exitForTest(null, null) }
+    }
+
+    private class ProcessHandleStub : Process() {
+        override fun getOutputStream() = java.io.ByteArrayOutputStream()
+        override fun getInputStream() = java.io.ByteArrayInputStream(ByteArray(0))
+        override fun getErrorStream() = java.io.ByteArrayInputStream(ByteArray(0))
+        override fun waitFor() = 0
+        override fun exitValue() = 0
+        override fun destroy() {}
     }
 }

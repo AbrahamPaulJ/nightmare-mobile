@@ -132,6 +132,17 @@ object BackendIdle {
      * ⚠ The stop runs OUTSIDE the lock: the abandoned run's [end] lands on the
      * main thread while the process is dying, and nothing here needs to wait.
      */
+    /**
+     * ⭐ Does closing the app stop the backend NOW? ⚠⚠ Audit A05-3: not under a render that is not the canvas's own.
+     * A closed app has abandoned ITS render; an API client's ([RunLock] held by anything but the canvas) was never
+     * the app's to abandon, and a swipe from recents or the notification's Exit failed it with a backend error.
+     */
+    internal fun abandons(running: Boolean, lockHolder: String?): Boolean =
+        !(running && lockHolder != null && lockHolder != CANVAS)
+
+    /** ⚠ The name the canvas takes [RunLock] under (`HarnessViewModel.run`). */
+    const val CANVAS = "canvas"
+
     private fun stopNow(why: String) {
         val key = BackendProcess.launchedKey
         if (key == null && !BackendProcess.upscalerServer) {
@@ -139,6 +150,11 @@ object BackendIdle {
             return
         }
         val running = synchronized(this) { users > 0 }
+        if (!abandons(running, RunLock.heldBy)) {
+            // [exiting] is set: the model goes at that run's [end] ("the app was closed during a run").
+            Log.i(TAG, "not releasing yet ($why): ${RunLock.heldBy}'s render is in flight")
+            return
+        }
         Log.i(TAG, "releasing ${key?.model ?: "upscaler"} backend: $why" +
             if (running) ". Abandoning the run in flight" else "")
         BackendProcess.stop()

@@ -839,6 +839,7 @@ object WanVideoNode : NodeType {
                 motion?.let { m -> "motion=${m.uri}/${m.mode.id}/${m.startMs}/${m.rect?.joinToString(",").orEmpty()}" },
                 // ⚠ The long-video knobs change the frames (rate, crop, start picture) or the file (sound).
                 motion?.let { m -> "motion2=${m.fps}/${m.follow}/${m.align}/${m.keepAudio}" },
+                refKeyPart(inputs[H3Node.REFERENCE]),
             ))
                 .joinToString("\u0000")
         )
@@ -1390,6 +1391,8 @@ object WanVideoNode : NodeType {
             var poster: Bitmap? = null
             var last: Bitmap? = null
             val thumbs = ArrayList<Bitmap>()
+            // ⚠ Audit A12-3: a long clip keeps fewer of its frames for the loop ([ClipStore.everyFor]).
+            val loopEvery = com.abrah.nightmare.ClipStore.everyFor(count)
             fun read(k: Int, into: ByteArray) {
                 f.seek(HEADER_BYTES + k.toLong() * into.size)
                 f.readFully(into)
@@ -1423,7 +1426,7 @@ object WanVideoNode : NodeType {
                 if (i == outCount - 1) last = frame.copy(Bitmap.Config.ARGB_8888, false)
                 // ⚠ The loop from the model's frames only: [com.abrah.nightmare.ClipStore.FPS] is paired with its
                 // thinning, so a smoothed clip's loop runs at the same speed as an unsmoothed one.
-                if (!between && k % com.abrah.nightmare.ClipStore.EVERY == 0) thumbs.add(com.abrah.nightmare.ClipStore.thumb(frame))
+                if (!between && k % loopEvery == 0) thumbs.add(com.abrah.nightmare.ClipStore.thumb(frame))
                 frame
             }
             if (doubling) log("  smooth motion: ${count - 1} frames in ${"%.1f".format(midMs / 1000.0)} s")
@@ -1437,6 +1440,14 @@ object WanVideoNode : NodeType {
     private const val HEADER_BYTES = 20
 
     private const val TAG = "WanVideo"
+
+    /**
+     * ⚠⚠ Audit A12-2: H3's REFERENCE picture is part of what the clip is made from. It was not in the key: with a
+     * typed seed, another reference picture wrote the new clip over the old one's file, and Results kept only the
+     * first. Null with no reference, so every other clip keeps its name.
+     */
+    internal fun refKeyPart(reference: com.abrah.nightmare.Value?): String? =
+        (reference as? com.abrah.nightmare.Value.Image)?.let { "ref=" + it.address() }
 
     private fun sha1(s: String): String =
         MessageDigest.getInstance("SHA-1").digest(s.toByteArray())

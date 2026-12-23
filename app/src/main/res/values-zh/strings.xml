@@ -81,6 +81,7 @@
     <string name="stop_run_confirm">停止</string>
     <string name="stop_run_keep">继续运行</string>
     <string name="importing_model">正在导入 %1$s…</string>
+    <string name="import_packed_unnamed">此文件把每两个权重压缩在一个字节里，引擎无法读取。请改为导入 GGUF 或 fp8 版本。</string>
     <string name="importing_working">正在读取压缩包</string>
     <string name="resolution">分辨率</string>
     <string name="shape">比例</string>
@@ -735,6 +736,7 @@
     <string name="dit_chip_blocked">暂不支持 %1$s：在该芯片上的每项测试都只得到噪点。如已安装，删除可释放空间</string>
     <string name="wan_int8_experimental">在 %1$s 上为实验性功能：已在另一台模拟其运行方式的手机上测试，尚未在真机上测试</string>
     <string name="wan_gen1_note">在 %1$s 上为实验性功能：用文字或图片生成最长 %2$s 秒的视频，已在另一台模拟其运行方式的手机上测试，尚未在真机上测试。首个视频会额外生成 5.1 GB 的 NPU 模型副本</string>
+    <string name="moss_experimental">在 %1$s 上为实验性功能：尚未在真机上运行过</string>
     <string name="wan_int8_blocked">在 %1$s 上生成 Wan 视频需要 NPU 的 8 位模式，而此手机上该模式已关闭或未通过检查</string>
     <string name="test_npu">测试NPU</string>
     <string name="diagnose">诊断</string>
@@ -1270,6 +1272,8 @@
     <string name="run_hires_no_upscaler">已跳过高清修复：未安装放大模型。请在“模型”中下载</string>
     <string name="run_hires_too_large">已跳过高清修复：%1$dx%2$d 太大，无法放大一倍</string>
     <string name="run_hires_no_square">已跳过高清修复：无法以 %1$dx%2$d 加载模型</string>
+    <string name="run_hires_not_this_model">已跳过高清修复：此模型无法重绘细节</string>
+    <string name="run_hires_not_redrawn">高清修复：无法重绘细节，已保留放大后的图片</string>
     <string name="run_hires_upscaling">高清修复：放大 ×2</string>
     <string name="run_enlarging">正在放大 ×2</string>
     <string name="run_enlarge_no_upscaler">未放大：未安装放大器。请在“模型”中下载</string>
@@ -1646,6 +1650,7 @@
     <string name="run_on_npu_16bit_detail">骁龙 NPU，16 位模式，比 INT8 慢。</string>
     <string name="run_on_int8">NPU，更快（INT8）</string>
     <string name="run_on_int8_detail">速度更快，同一种子的画面会略有变化。</string>
+    <string name="run_on_int8_video_detail">大尺寸视频更快，同一种子的画面会略有不同。</string>
     <string name="run_on_int8_chip">INT8 模式需要 8 Gen 3、8 Elite 或 8 Elite Gen 5。</string>
     <string name="run_on_int8_weights">此文件为 16 位或 K-quant，INT8 不会更快。需要 fp8、Q8_0 或 Q4_0 权重。</string>
     <string name="run_on_int8_always">这颗芯片的 NPU 始终以 INT8 运行这个模型。</string>

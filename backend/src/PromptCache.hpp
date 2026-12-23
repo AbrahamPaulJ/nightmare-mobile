@@ -1,10 +1,15 @@
 #ifndef PROMPTCACHE_HPP
 #define PROMPTCACHE_HPP
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <string>
+#include <system_error>
+#include <utility>
+#include <vector>
 
 #include "Sha256.hpp"
 
@@ -16,12 +21,18 @@
 namespace prompt_cache {
 
 constexpr char kMagic[4] = {'P', 'C', 'L', 'P'};
-constexpr uint32_t kVersion = 1;
+// 2 (audit CPP-6): on SDXL a prompt weight now sits on its own token, so an
+// encoding saved by version 1 is the old picture's.
+constexpr uint32_t kVersion = 2;
 constexpr uint32_t kModeSd15 = 0;
 constexpr uint32_t kModeSdxl = 1;
 // Anima (Qwen text encoder): 512-token context, no pooled output. Its own mode
 // keeps its files from ever colliding with a 77-token CLIP cache entry.
 constexpr uint32_t kModeAnima = 2;
+// Audit CPP-7: how many prompt files one model keeps. Each new positive and
+// each new negative left a file for good (0.2 to 3.8 MB): 500 prompt edits on
+// an SDXL Swap model were 1.9 GB inside its folder, with nothing to clear it.
+constexpr size_t kKeep = 64;
 
 struct Header {
   char magic[4];
@@ -31,6 +42,35 @@ struct Header {
   uint32_t hidden_dim;
   uint32_t pooled_dim;
 };
+
+inline bool isPromptFile(const std::string &name) {
+  return name.size() > 11 && name.compare(0, 7, "prompt_") == 0 &&
+         name.compare(name.size() - 4, 4, ".bin") == 0;
+}
+
+// Keeps the newest `keep` prompt_*.bin of `cache_dir` by modification time and
+// deletes the rest. Other cache files (aspect_latent_*.bin, the MNN and
+// upscaler caches) are not prompt files and are left alone. Errors are
+// ignored: a file that cannot be listed or removed costs disk, not a render.
+inline void trim(const std::string &cache_dir, size_t keep = kKeep) {
+  if (cache_dir.empty()) return;
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  std::vector<std::pair<fs::file_time_type, fs::path>> files;
+  for (fs::directory_iterator it(cache_dir, ec), end; !ec && it != end;
+       it.increment(ec)) {
+    if (!isPromptFile(it->path().filename().string())) continue;
+    std::error_code tec;
+    auto t = fs::last_write_time(it->path(), tec);
+    if (!tec) files.emplace_back(t, it->path());
+  }
+  if (files.size() <= keep) return;
+  std::sort(files.begin(), files.end());
+  for (size_t i = 0; i + keep < files.size(); i++) {
+    std::error_code rec;
+    fs::remove(files[i].second, rec);
+  }
+}
 
 inline std::string cachePath(const std::string &cache_dir,
                              const std::string &prompt_text) {
@@ -71,6 +111,11 @@ inline bool load(const std::string &cache_dir, const std::string &prompt_text,
     ifs.read(reinterpret_cast<char *>(pooled_dst), pooled_bytes);
     if (!ifs) return false;
   }
+  // A prompt in use is a new file to trim(): the oldest go first.
+  ifs.close();
+  std::error_code ec;
+  std::filesystem::last_write_time(
+      path, std::filesystem::file_time_type::clock::now(), ec);
   return true;
 }
 
@@ -97,6 +142,8 @@ inline void save(const std::string &cache_dir, const std::string &prompt_text,
     ofs.write(reinterpret_cast<const char *>(pooled_src),
               size_t(pooled_dim) * sizeof(float));
   }
+  ofs.close();
+  trim(cache_dir);
 }
 
 }  // namespace prompt_cache

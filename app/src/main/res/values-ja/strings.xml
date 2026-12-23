@@ -94,6 +94,7 @@
 <string name="stop_run_confirm">停止</string>
 <string name="stop_run_keep">実行を続ける</string>
 <string name="importing_model">%1$s をインポート中…</string>
+<string name="import_packed_unnamed">このファイルは重みを 1 バイトに 2 つずつ詰めており、エンジンでは読めません。GGUF 版か fp8 版をインポートしてください。</string>
 <string name="importing_working">アーカイブを読み取り中</string>
 <!-- The output shape controls on the model in use. -->
 <string name="resolution">解像度</string>
@@ -749,6 +750,7 @@
 <string name="dit_chip_blocked">まだ %1$s では動作しません：そこでのテストはどれもノイズになりました。インストールされている場合は、削除すると容量が空きます</string>
 <string name="wan_int8_experimental">%1$s では実験的な対応です：同じ動作に設定した別の端末で確認済みで、実機ではまだ確認していません</string>
 <string name="wan_gen1_note">%1$s では実験的な対応です：テキストまたは画像から最長 %2$s 秒の動画を作ります。同じ動作に設定した別の端末で確認済みで、実機ではまだ確認していません。最初の動画で、NPU 用に 5.1 GB のモデルのコピーが追加されます</string>
+<string name="moss_experimental">%1$s では実験的な対応です：実機ではまだ動かしていません</string>
 <string name="wan_int8_blocked">%1$s での Wan 動画には NPU の 8 ビットモードが必要ですが、この端末ではオフになっているか、チェックに失敗しました</string>
 <string name="test_npu">NPU をテスト</string>
 <string name="diagnose">診断</string>
@@ -1284,6 +1286,8 @@
 <string name="run_hires_no_upscaler">ハイレゾ修正をスキップしました：アップスケーラーがインストールされていません。モデルでダウンロードしてください</string>
 <string name="run_hires_too_large">ハイレゾ修正をスキップしました：%1$dx%2$d は 2 倍にするには大きすぎます</string>
 <string name="run_hires_no_square">ハイレゾ修正をスキップしました：そのためのモデルを %1$dx%2$d で読み込めませんでした</string>
+<string name="run_hires_not_this_model">ハイレゾ修正をスキップしました：このモデルはディテールを描き直せません</string>
+<string name="run_hires_not_redrawn">ハイレゾ修正：ディテールを描き直せませんでした。拡大した画像を残します</string>
 <string name="run_hires_upscaling">ハイレゾ修正：×2 にアップスケール中</string>
 <string name="run_enlarging">×2 に拡大中</string>
 <string name="run_enlarge_no_upscaler">拡大しませんでした：アップスケーラーがインストールされていません。モデルでダウンロードしてください</string>
@@ -1667,6 +1671,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="run_on_npu_16bit_detail">Snapdragon の NPU（16ビット）。INT8 より遅くなります。</string>
     <string name="run_on_int8">NPU、高速 (INT8)</string>
     <string name="run_on_int8_detail">より速くなります。同じシードでも絵が少し変わります。</string>
+    <string name="run_on_int8_video_detail">大きいサイズの動画で速くなります。同じシードでも動画が少し変わります。</string>
     <string name="run_on_int8_chip">INT8 モードには 8 Gen 3、8 Elite、8 Elite Gen 5 のいずれかが必要です。</string>
     <string name="run_on_int8_weights">このファイルは16ビットまたはK-quantのため、INT8でも速くなりません。fp8、Q8_0、Q4_0の重みが必要です。</string>
     <string name="run_on_int8_always">このチップの NPU は、このモデルを常に INT8 で実行します。</string>

@@ -32,6 +32,17 @@ class LivePreviewTest {
         assertTrue("an Output feeds nothing", vm.outputsFedBy(g, outputs.first()).isEmpty())
     }
 
+    /** ⭐ Audit V3-2: a render's live frames never push the flow's own pictures out of the store of twelve. */
+    @Test
+    fun twentyLiveFramesLeaveTheFlowsPhotoInTheStore() {
+        fun pic(c: Int) = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(c) }
+        val photo = vm.ops.images.put(pic(0xFF112233.toInt()))
+        val before = vm.ops.images.size
+        repeat(20) { vm.putLiveFrame("generate", pic(it)) }
+        assertTrue("the photo is still there", vm.ops.images.get(photo) != null)
+        assertEquals("one live frame, whatever the step count", before + 1, vm.ops.images.size)
+    }
+
     @Test
     fun livePreviewIsOnByDefault() {
         assertTrue(Prefs.ditLivePreview)

@@ -81,6 +81,7 @@
     <string name="stop_run_confirm">Остановить</string>
     <string name="stop_run_keep">Продолжить</string>
     <string name="importing_model">Импорт %1$s…</string>
+    <string name="import_packed_unnamed">В этом файле веса упакованы по два в байт, движок такое не читает. Импортируйте версию GGUF или fp8.</string>
     <string name="importing_working">чтение архива</string>
     <string name="resolution">Разрешение</string>
     <string name="shape">Форма</string>
@@ -750,6 +751,7 @@
     <string name="dit_chip_blocked">Пока не работает на %1$s: каждый тест там давал шум. Если модель установлена, удаление освободит место</string>
     <string name="wan_int8_experimental">На %1$s экспериментально: проверено на другом телефоне, настроенном работать как он, но ещё не на настоящем</string>
     <string name="wan_gen1_note">На %1$s экспериментально: ролики из текста или картинки длиной до %2$s с; проверено на другом телефоне, настроенном работать как он, но ещё не на настоящем. Первый ролик добавит копию модели для NPU, 5,1 ГБ</string>
+    <string name="moss_experimental">На %1$s экспериментально: на настоящем ещё не запускалось</string>
     <string name="wan_int8_blocked">Для видео Wan на %1$s нужен 8-битный режим NPU, а он выключен или не прошёл проверку на этом телефоне</string>
     <string name="test_npu">Проверить NPU</string>
     <string name="diagnose">Диагностика</string>
@@ -1297,6 +1299,8 @@
     <string name="run_hires_no_upscaler">Hires fix пропущен: нет установленного апскейлера. Скачайте его в «Моделях»</string>
     <string name="run_hires_too_large">Hires fix пропущен: %1$dx%2$d слишком велико для удвоения</string>
     <string name="run_hires_no_square">Hires fix пропущен: не удалось загрузить модель в %1$dx%2$d</string>
+    <string name="run_hires_not_this_model">Hires fix пропущен: эта модель не может перерисовать детали</string>
+    <string name="run_hires_not_redrawn">Hires fix: детали не удалось перерисовать. Увеличенное изображение сохранено</string>
     <string name="run_hires_upscaling">hires fix: увеличение ×2</string>
     <string name="run_enlarging">увеличение ×2</string>
     <string name="run_enlarge_no_upscaler">Не увеличено: апскейлер не установлен. Скачайте его в разделе «Модели»</string>
@@ -1673,6 +1677,7 @@
     <string name="run_on_npu_16bit_detail">NPU Snapdragon в 16-битном режиме. Медленнее, чем INT8.</string>
     <string name="run_on_int8">NPU, быстрее (INT8)</string>
     <string name="run_on_int8_detail">Быстрее. При том же сиде картинка немного меняется.</string>
+    <string name="run_on_int8_video_detail">Быстрее для больших клипов. При том же сиде клип немного отличается.</string>
     <string name="run_on_int8_chip">Для режима INT8 нужен 8 Gen 3, 8 Elite или 8 Elite Gen 5.</string>
     <string name="run_on_int8_weights">Этот файл 16-битный или K-quant: INT8 его не ускорит. Нужны веса fp8, Q8_0 или Q4_0.</string>
     <string name="run_on_int8_always">NPU этого чипа всегда запускает эту модель в INT8.</string>

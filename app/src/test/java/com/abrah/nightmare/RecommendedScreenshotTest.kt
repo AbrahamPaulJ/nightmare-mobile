@@ -90,6 +90,33 @@ open class RecommendedScreenshotTest {
         assertEquals("not in Available as well", 1, count("DreamShaper XL"))
     }
 
+    /** ⭐ Built-in MOSS as an 8 Gen 2 shows it: the four offered, each with the plain line, none of them recommended. */
+    @Test
+    @Config(qualifiers = "+h1500dp")
+    fun mossOnAn8Gen2SaysItIsExperimental() {
+        val g2 = DeviceProbe.Caps(73, 8, true, "SM8550", ramBytes = 11L shl 30)
+        try {
+            DeviceProbe.measuredForTest(g2)
+            val moss = ModelCatalog.builtIn.filter { it.family == Family.MOSS }
+            assertEquals(4, moss.size)
+            show {
+                LibraryScreen(tab = LibraryTab.MODELS, onTab = {}, flows = {}, models = {
+                    ModelsScreen(
+                        rows = moss.map { ModelRow(it, it.buildFor(g2), false, false, noHmx = it.noHmxOn(g2)) },
+                        busy = false, error = null,
+                        onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+                        recommended = Recommended.picks(g2), caps = g2,
+                    )
+                })
+            }
+            assertEquals(4, count(text(R.string.moss_experimental, "8 Gen 2")))
+            assertEquals("Z-Image stays the pick", 0, count(text(R.string.rec_why)))
+            capture("models-moss-8gen2")
+        } finally {
+            DeviceProbe.measuredForTest(null)
+        }
+    }
+
     /** ⭐ Wan 2.2 as an 8s Gen 3 shows it (1.6.471): Turbo and Fun Control offered with one plain line, the 14B dimmed as before. */
     @Test
     @Config(qualifiers = "+h1500dp")
@@ -110,6 +137,31 @@ open class RecommendedScreenshotTest {
             assertEquals(2, count(text(R.string.wan_int8_experimental, "8s Gen 3")))
             assertEquals(0, count(text(R.string.dit_i8_hmx, "8s Gen 3")))
             capture("models-video-8s")
+        } finally {
+            DeviceProbe.measuredForTest(null)
+        }
+    }
+
+    /** ⭐ ...and as an 8 Gen 2 shows it: the same two with the plain line, no word of the 8-bit mode. */
+    @Test
+    @Config(qualifiers = "+h1500dp")
+    fun wanOnAn8Gen2SaysItIsExperimental() {
+        val g2 = DeviceProbe.Caps(73, 8, true, "SM8550", ramBytes = 11L shl 30)
+        try {
+            DeviceProbe.measuredForTest(g2)
+            show {
+                LibraryScreen(tab = LibraryTab.MODELS, onTab = {}, flows = {}, models = {
+                    ModelsScreen(
+                        rows = emptyList(), busy = false, error = null,
+                        onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+                        wans = ModelCatalog.video.map { ModelRow(it, it.buildFor(g2), false, false, noHmx = it.noHmxOn(g2)) },
+                        initialKind = ModelKind.VIDEO, caps = g2,
+                    )
+                })
+            }
+            assertEquals(2, count(text(R.string.moss_experimental, "8 Gen 2")))
+            assertEquals(0, count(text(R.string.wan_int8_experimental, "8 Gen 2")))
+            capture("models-video-8gen2")
         } finally {
             DeviceProbe.measuredForTest(null)
         }

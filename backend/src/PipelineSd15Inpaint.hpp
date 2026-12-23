@@ -37,6 +37,16 @@ class PipelineSd15Inpaint : public PipelineSd15Npu {
 
   bool isInpaintModel() const override { return true; }
 
+  // Audit CPP-1: no ultrafix on an inpainting checkpoint. The redraw runs the
+  // UNet per TILE, but the two conditioning planes are built once for the whole
+  // picture: buildUnetInput then copied a full-picture mask and masked latent
+  // into a buffer sized for one tile, 196,608 bytes past its end at 1024 with
+  // 512 tiles, and the backend died on the first UNet call (Hires fix on
+  // AbsoluteReality Inpaint). The request is refused with "ultrafix not
+  // supported by this backend" (Pipeline::generate) and the app keeps the
+  // render. PipelineControlNetInpaint inherits this.
+  bool supportsUltrafix() const override { return false; }
+
  protected:
   // Build the two conditioning planes once per request, before the loop.
   void beginDenoise(const GenerationRequest &req) override {
@@ -97,6 +107,14 @@ class PipelineSd15Inpaint : public PipelineSd15Npu {
   // prepareInpaintConditioning, which the Swap v3 template shares (patch 017).
   void buildUnetInput(const float *latent_4ch) {
     const size_t plane = (size_t)sample_width * sample_height;
+    // The belt for CPP-1: planes of another size than the graph's fail the
+    // request instead of writing past unet_in_ (or reading past the planes).
+    if (mask_lat_.size() != plane || masked_lat_.size() != 4 * plane)
+      throw std::runtime_error(
+          "inpaint conditioning is " + std::to_string(mask_lat_.size()) +
+          " + " + std::to_string(masked_lat_.size()) +
+          " values, the graph takes " + std::to_string(plane) + " + " +
+          std::to_string(4 * plane));
     unet_in_.resize(kInpaintUnetInChannels * plane);
     float *p = unet_in_.data();
     std::copy(latent_4ch, latent_4ch + 4 * plane, p);

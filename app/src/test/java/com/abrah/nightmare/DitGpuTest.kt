@@ -195,6 +195,43 @@ class DitGpuTest {
         assertEquals("off the route, a v69 phone gets no Klein build, as before", null, klein.buildFor(caps(69)))
     }
 
+    /**
+     * ⭐ Audit A06-1: the NPU's Q8_0 `dit.gguf`, whole, is not the GPU route's Q4_0. It passed as installed there (a
+     * whole GGUF of another size), so no download was offered and the Adreno rendered with the wrong weights.
+     */
+    @Test
+    fun theNpusQ8FileIsNotInstalledOnTheGpuRoute() {
+        val s8g3 = DeviceProbe.Caps(arch = 75, vtcmMb = 8, measured = true, soc = "SM8650")
+        DeviceProbe.measuredForTest(s8g3)
+        DitGpu.openClForTest = true
+        Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, true)
+        assertTrue(DitGpu.runs(klein))
+        val q4 = klein.active.first { it.name == "dit.gguf" }.bytes
+        val q8 = klein.builds.flatMap { it.files }.filter { it.name == "dit.gguf" }.maxOf { it.bytes }
+        assertTrue("two sizes of dit.gguf in the catalogue", q8 > q4)
+        val dir = klein.ownDir(ctx).apply { mkdirs() }
+        for (f in klein.active) if (f.name != "dit.gguf") sparseFile(File(dir, f.name), f.bytes)
+        // A whole GGUF of the Q8_0's length: the header, one F32 tensor to the end, and a hole for its data.
+        val out = java.io.ByteArrayOutputStream()
+        fun buf(n: Int) = java.nio.ByteBuffer.allocate(n).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        fun str(s: String) { val b = s.toByteArray(); out.write(buf(8).putLong(b.size.toLong()).array()); out.write(b) }
+        out.write(GgufHeader.MAGIC); out.write(buf(4).putInt(3).array())
+        out.write(buf(8).putLong(1).array()); out.write(buf(8).putLong(1).array())
+        str("general.architecture"); out.write(buf(4).putInt(8).array()); str("flux")
+        val start = (out.size() + 8 + 8 + 4 + 8 + 4 + 8 + 31) / 32 * 32L
+        str("a.weight"); out.write(buf(4).putInt(1).array()); out.write(buf(8).putLong((q8 - start) / 4).array())
+        out.write(buf(4).putInt(0).array()); out.write(buf(8).putLong(0).array())
+        val dit = File(dir, "dit.gguf")
+        // ⚠ [sparseFile] first: `setLength` allocates every byte on NTFS, 4.3 GB of the PC's disk.
+        sparseFile(dit, q8)
+        java.io.RandomAccessFile(dit, "rw").use { it.write(out.toByteArray()) }
+        assertTrue("the test's file is a whole GGUF", GgufHeader.isComplete(dit))
+        assertEquals(listOf("dit.gguf"), klein.missing(ctx))
+        // Off the GPU route the NPU runs that file: nothing to download.
+        Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, false)
+        assertFalse("dit.gguf" in klein.missing(ctx))
+    }
+
     /** ⭐ The user's S21 FE (888, v68): the CPU route runs what an 8 Gen 1 runs; the NPU arch gate was refusing it. */
     @Test
     fun anEightEightEightGetsTheVSixtyNineModelsOnTheCpu() {

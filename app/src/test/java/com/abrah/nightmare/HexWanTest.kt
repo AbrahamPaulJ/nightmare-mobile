@@ -50,7 +50,7 @@ class HexWanTest {
         }
         // The controls: v69 without HexAnima's kernels, and chips that run our own engine.
         assertNull("the 7+ Gen 2", wan.buildFor(caps("SM7475", 69)))
-        assertNull("the 8 Gen 2 has neither", wan.buildFor(caps("SM8550", 73)))
+        assertFalse("the 8 Gen 2 runs it on our own engine", HexAnima.wants(wan, caps("SM8550", 73)))
         assertFalse(HexAnima.wants(wan, caps("SM8750", 79)))
         Prefs.v69Npu = false
         assertNull("the switch off: our own engine hangs there", wan.buildFor(gen1))
@@ -63,8 +63,10 @@ class HexWanTest {
         assertTrue(t2v.runsOnDevice(gen1))
         assertEquals(GEN1_LABEL, flowChipLabel(t2v, gen1))
         assertEquals(HexAnima.WAN_I2V, i2v.runsOnDevice(gen1))
-        for (soc in listOf("SM8550" to 73, "SM7475" to 69)) for (f in listOf(t2v, i2v)) assertFalse("${f.id} ${soc.first}", f.runsOnDevice(caps(soc.first, soc.second)))
-        assertEquals("8 Gen 3+", flowChipLabel(t2v, caps("SM8750", 79)))
+        for (f in listOf(t2v, i2v)) assertFalse("${f.id} on the 7+ Gen 2", f.runsOnDevice(caps("SM7475", 69)))
+        // The 8 Gen 2 opens them on our own engine, under its own badge.
+        for (f in listOf(t2v, i2v)) assertTrue("${f.id} on the 8 Gen 2", f.runsOnDevice(caps("SM8550", 73)) && !f.gen1RunsOn(caps("SM8550", 73)))
+        for (soc in listOf("SM8550" to 73, "SM8750" to 79)) assertEquals("8 Gen 2+", flowChipLabel(t2v, caps(soc.first, soc.second)))
         Prefs.v69Npu = false
         assertFalse(t2v.runsOnDevice(gen1))
     }

@@ -30,6 +30,13 @@ fun Modifier.canvasGestures(
     types: () -> Map<String, NodeType>,
     density: Float,
     onGesture: (CanvasState) -> Unit,
+    /**
+     * ⭐⭐ Audit A08-2: apply one step to the owner's LIVE state and hand back what it holds now. With it the loop
+     * carries no copy of its own: a write the view model made between two pointer events (a new photo's fit, the
+     * Output sheet after a Run, a restore) was undone by the next event's press-time copy, then autosaved. Null (the
+     * goldens, the previews): the loop threads its own copy, as before.
+     */
+    live: (((CanvasState) -> CanvasState) -> CanvasState)? = null,
 ): Modifier = pointerInput(density) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
@@ -54,8 +61,14 @@ fun Modifier.canvasGestures(
         //
         // ⇒ Thread it locally and publish each step. Correct by construction and
         // independent of when Compose decides to recompose. Measured 2026-09-08.
-        var current = state().press(world(down.position.x, down.position.y), types())
-        onGesture(current)
+        // ⚠ Audit A08-2: …unless the owner applies each step itself ([live]): its value is written at once, so it is
+        // never a frame behind, and nothing it wrote in between is lost.
+        var current = state()
+        fun step(quietIfSame: Boolean = false, change: (CanvasState) -> CanvasState) {
+            current = live?.invoke(change) ?: change(current).also { if (!quietIfSame || it !== current) onGesture(it) }
+        }
+        val downWorld = world(down.position.x, down.position.y)
+        step { it.press(downWorld, types()) }
         down.consume()
 
         var lastCentroid = down.position
@@ -96,8 +109,7 @@ fun Modifier.canvasGestures(
                 // ⚠ `longPress` is a no-op unless the gesture is a node press
                 // that has not moved, so a held finger on empty space or on a
                 // port stays what it was.
-                val next = current.longPress()
-                if (next !== current) { current = next; onGesture(current) }
+                step(quietIfSame = true) { it.longPress() }
                 continue
             }
             val pressed = event.changes.filter { it.pressed }
@@ -109,24 +121,22 @@ fun Modifier.canvasGestures(
                 // wants to zoom, not to fling the node they were holding.
                 // ⚠⚠ So it stops being a node press, a wire or a resize ([CanvasState.pinched]), and the
                 // long press is disarmed: the release was a TAP and 500 ms of pinch was a multi-select.
-                current = current.pinched()
                 longFired = true
                 slopBroken = true
                 val zoom = event.calculateZoom()
                 val centroid = event.calculateCentroid(useCurrent = true)
-                if (zoom != 1f && zoom > 0f) {
-                    current = current.zoom(Pt(centroid.x, centroid.y), zoom)
-                }
                 val pan = event.calculatePan()
-                if (pan.x != 0f || pan.y != 0f) {
+                step { was ->
+                    var s = was.pinched()
+                    if (zoom != 1f && zoom > 0f) s = s.zoom(Pt(centroid.x, centroid.y), zoom)
                     // ⚠⚠ Through `CanvasState.pan`, not `viewport.panned`. This
                     // line used to move the viewport itself, which is a DECISION
                     // in the one file whose rule is that it makes none -- and the
                     // pan lock would then have applied to one finger and silently
                     // not to two.
-                    current = current.pan(Pt(pan.x, pan.y))
+                    if (pan.x != 0f || pan.y != 0f) s = s.pan(Pt(pan.x, pan.y))
+                    s
                 }
-                onGesture(current)
                 lastCentroid = centroid
             } else {
                 val change = pressed.first()
@@ -141,20 +151,14 @@ fun Modifier.canvasGestures(
                     val delta = change.position - change.previousPosition
                     // ⚠ World coordinates from the CURRENT viewport, not the one
                     // the gesture started with: a pinch mid-gesture moves it.
-                    val vp = current.viewport.forDevice(density)
-                    current = current.drag(
-                        vp.toWorld(Pt(change.position.x, change.position.y)),
-                        Pt(delta.x, delta.y),
-                        types(),
-                    )
-                    onGesture(current)
+                    val at = Pt(change.position.x, change.position.y)
+                    step { it.drag(it.viewport.forDevice(density).toWorld(at), Pt(delta.x, delta.y), types()) }
                     lastCentroid = change.position
                 }
             }
             event.changes.forEach { it.consume() }
         }
 
-        val vp = current.viewport.forDevice(density)
-        onGesture(current.release(vp.toWorld(Pt(lastCentroid.x, lastCentroid.y)), types()))
+        step { it.release(it.viewport.forDevice(density).toWorld(Pt(lastCentroid.x, lastCentroid.y)), types()) }
     }
 }

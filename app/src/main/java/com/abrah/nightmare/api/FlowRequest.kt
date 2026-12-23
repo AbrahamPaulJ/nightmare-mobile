@@ -226,3 +226,35 @@ private fun checked(t: NodeType, id: String, k: String, v: String): String {
     }
     return v
 }
+
+/** The params of [n] that name a file or a `content://` document on the phone. */
+private fun fileParams(n: com.abrah.nightmare.Node): List<String> = when (n.type) {
+    LoadImageNode.name -> listOf("uri", LoadImageNode.DRAWING)
+    com.abrah.nightmare.npu.LoadVideoNode.name -> listOf("uri")
+    com.abrah.nightmare.music.MusicNode.name -> listOf(com.abrah.nightmare.music.MusicNode.COVER)
+    else -> emptyList()
+} + listOf(
+    com.abrah.nightmare.AddObjects.PARAM, com.abrah.nightmare.AddObjects.ORIGINAL,
+    // ⚠ CHECK-B: a sampler's own pictures load a path too, and came back as edges, a subject or a repaint map.
+    "control_image", "ip_image", "mask_image",
+)
+
+/**
+ * ⭐⭐ Audit A07-1: a request cannot point a node at a file on the phone. `uri`, `drawing`, a music `cover` and the
+ * placed objects took any text, in `params` and in a `graph` body, and the Output served the picture or clip back:
+ * the token for running flows read the gallery. ⇒ Such a param must be what the STORED flow holds ([stored]; null
+ * for a `graph` body), or a file of this request ([own]: an upload, a result). Throws a 400 otherwise.
+ */
+fun refuseForeignFiles(graph: Graph, stored: Graph?, own: (String) -> Boolean) {
+    for (n in graph.nodes) for (k in fileParams(n)) {
+        val v = n.params[k].orEmpty()
+        if (v.isBlank()) continue
+        if (stored?.byId?.get(n.id)?.takeIf { it.type == n.type }?.params?.get(k) == v) continue
+        if (own(v)) continue
+        throw ApiError(
+            400,
+            "node \"${n.id}\": \"$k\" cannot name a file on the phone. Send pictures in `images` and clips in `videos`, " +
+                "or a result's url in `input_images`",
+        )
+    }
+}

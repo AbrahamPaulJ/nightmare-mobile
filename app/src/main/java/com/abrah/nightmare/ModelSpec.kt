@@ -402,8 +402,8 @@ data class Build(
     /**
      * ⭐ A lower arch floor for the chips without fp16 alone ([DeviceProbe.Caps.noNpuFp16]: the 8s Gen 3 and 8s Gen 4); 0 for
      * none. They are v73 like the 8 Gen 2 and take another route (INT8, `dit/174` to `184`), so a model measured on
-     * theirs says nothing about the 8 Gen 2. MOSS since 1.6.430, on every RAM as on the 8 Gen 3 (the user, 2026-12-20);
-     * measured on the S25 running as an 8s chip with 4 and 8 MB of VTCM, not on a real one.
+     * theirs says nothing about the 8 Gen 2. ⚠ No model uses it today: MOSS (from 1.6.430) and Wan 2.2 (from 1.6.471)
+     * had it until the 8 Gen 2 was measured too, and their own floor is v73 now.
      */
     val noFp16MinArch: Int = 0,
 ) {
@@ -721,13 +721,20 @@ data class ModelSpec(
 
     /**
      * ⭐ Wan 2.2 Turbo and Fun Control where fp16 HMX is wrong: they run on INT8 HMX alone ([BackendProcess.hmxEnv], engine `dit/211`),
-     * measured on the S25 held to v73 (`docs/ENGINE-PERF.md` §6), no real 8s yet. The two models are the ones with a
-     * [Build.noFp16MinArch]; the 14B, NSFW 1.3B and H3 have none. ⚠ False where the arch refuses the model anyway (8 Gen 1, 8 Gen 2).
+     * measured on the S25 held to v73 (`docs/ENGINE-PERF.md` §6), no real 8s yet. The two models are
+     * [ModelCatalog.INT8_VIDEO_IDS], never the 14B, NSFW 1.3B or H3. ⚠ Never the 8 Gen 2: it is v73 as well, but its fp16 is right.
      * ⚠⚠ The two chips by NAME ([DeviceProbe.Caps.noNpuFp16]), not `ditNoHmx`: that is also any phone whose fp16 self-test failed,
      * where Wan keeps the launch it had, never timed on INT8 there and refused with INT8 off (1.6.471 to 1.6.475).
      */
-    fun int8VideoOn(caps: DeviceProbe.Caps): Boolean = family == Family.WAN && caps.noNpuFp16 && caps.ditNoHmx &&
-        builds.any { it.noFp16MinArch > 0 && (caps.supportsArch(it.minArch) || it.noFp16RunsOn(caps)) }
+    fun int8VideoOn(caps: DeviceProbe.Caps): Boolean = id in ModelCatalog.INT8_VIDEO_IDS && caps.noNpuFp16 && caps.ditNoHmx &&
+        builds.any { caps.supportsArch(it.minArch) }
+
+    /**
+     * ⭐ Built-in MOSS, Wan 2.2 Turbo and Fun Control on the 8 Gen 2 and 7+ Gen 3: offered, and said to be experimental. Measured on
+     * the S25 held to v73 with their 2.0 GiB budget, not on a real one. ⚠ Not the 8s chips (their note is the 8-bit mode's), nor a phone whose fp16 failed.
+     */
+    fun v73ExperimentalOn(caps: DeviceProbe.Caps): Boolean =
+        ((family == Family.MOSS && !isCustom) || id in ModelCatalog.INT8_VIDEO_IDS) && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && !caps.ditNoHmx
 
     /** ⭐ ...and its INT8 is off or failed its self-test: blocked. HVX alone was never timed, and fp16 is noise there. */
     fun int8VideoBlocked(caps: DeviceProbe.Caps): Boolean = int8VideoOn(caps) && !caps.ditI8Hmx
@@ -1104,6 +1111,12 @@ data class ModelSpec(
                     len == it.bytes -> false
                     // ⭐ A part the donor model holds whole ([partsFrom]).
                     borrows(d, it) -> false
+                    // ⚠⚠ Audit A06-1: …but not the model's own DiT in ANOTHER build's size. The header rule has no name
+                    // test, so the NPU's Q8_0 `dit.gguf` passed for the GPU route's Q4_0: no download was offered and
+                    // the Adreno rendered with weights the catalogue measured as wrong there. [missing]'s stand-in
+                    // rule still calls it installed off the GPU route. ⚠ The Q4_0 then downloads OVER `dit.gguf`:
+                    // back on the NPU the Q4_0 stands in, and the Q8_0 is gone until a repair.
+                    it.name == CustomModels.DIT_GGUF && builds.any { b -> b.files.any { o -> o.name == it.name && o.bytes == len } } -> true
                     it.name.endsWith(".gguf", ignoreCase = true) && len > 0L -> !GgufHeader.isComplete(f)
                     else -> true
                 }

@@ -341,4 +341,15 @@ class H3NodeTest {
         assertEquals(p, H3Prompt.build(p, 73))
         assertTrue(H3Prompt.build("a cat on a sofa", 73).startsWith("subject_definitions:"))
     }
+
+    /** ⭐ Audit A12-2: another reference picture is another clip; no reference leaves the clip's name as it was. */
+    @Test
+    fun theReferencePictureIsPartOfTheClipsKey() {
+        val a = WanVideoNode.refKeyPart(com.abrah.nightmare.Value.Image("img_a", 512, 512))
+        val b = WanVideoNode.refKeyPart(com.abrah.nightmare.Value.Image("img_b", 512, 512))
+        org.junit.Assert.assertEquals("ref=img_a", a)
+        org.junit.Assert.assertNotEquals(a, b)
+        org.junit.Assert.assertNull(WanVideoNode.refKeyPart(null))
+        org.junit.Assert.assertNull(WanVideoNode.refKeyPart(com.abrah.nightmare.Value.Prompt("p", "")))
+    }
 }

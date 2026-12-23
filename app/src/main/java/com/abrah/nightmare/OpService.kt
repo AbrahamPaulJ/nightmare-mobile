@@ -110,6 +110,7 @@ class OpService : Service() {
             Log.i("Harness", "run_cancel: ${if (opJob?.isActive == true) "cancelling" else "nothing is running"}")
             cancelId = startId
             Backend.abortInFlight()   // first, as HarnessViewModel.cancelRun: the read is unblocked, the engine stops
+            HexAnima.cancelConversion()
             opJob?.cancel()
             if (!busy.get()) stopSelf(startId)
             return START_NOT_STICKY

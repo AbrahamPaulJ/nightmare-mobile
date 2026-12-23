@@ -51,6 +51,7 @@ object UltraFix {
     }
 
     fun save(c: Context, p: Params) {
+        RenderSettings.changed()
         prefs(c).edit().putInt("steps", p.steps).putInt("denoise_steps", p.denoiseSteps)
             .putBoolean("quality", p.qualityPrompt).apply()
     }

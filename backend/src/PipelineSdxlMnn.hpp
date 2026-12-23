@@ -70,7 +70,8 @@ class PipelineSdxlMnn : public PipelineSdxl {
     QNN_INFO("SDXL MNN: %d-token context (%d chunks)", seq_, chunks);
     const auto empty = text_encoder_.processWeightedPrompt("", 77);
     auto side = [&](const std::vector<float> &e1, const std::vector<float> &e2,
-                    const int *ids, float *out_hidden, float *out_pooled) {
+                    const int *ids, float *out_hidden, float *out_pooled,
+                    size_t first_chunk) {
       std::vector<float> pooled(text_embedding_size_2);
       for (int c = 0; c < chunks; ++c) {
         const bool used = ids[77 * c] == 49406;
@@ -84,17 +85,19 @@ class PipelineSdxlMnn : public PipelineSdxl {
         encodeChunk77(used ? c1 : empty.weighted_embeddings,
                       used ? c2 : empty.weighted_embeddings_2,
                       used ? ids + 77 * c : empty.ids.data(),
-                      out_hidden + (size_t)77 * c * hid, pooled.data());
+                      out_hidden + (size_t)77 * c * hid, pooled.data(),
+                      used ? prompts.eosOf(first_chunk + c) : -1);
         // Upstream's rule: the pooled vector of the LAST chunk holding prompt.
         if (used) std::copy(pooled.begin(), pooled.end(), out_pooled);
       }
     };
     if (need_negative)
       side(prompts.negative_embeddings, prompts.negative_embeddings_2,
-           prompts.ids.data(), cond.negHidden(), cond.negPooled());
+           prompts.ids.data(), cond.negHidden(), cond.negPooled(), 0);
     if (need_positive)
       side(prompts.positive_embeddings, prompts.positive_embeddings_2,
-           prompts.ids.data() + seq_, cond.posHidden(), cond.posPooled());
+           prompts.ids.data() + seq_, cond.posHidden(), cond.posPooled(),
+           (size_t)chunks);
     if (lowram_) releaseClips();
   }
 
