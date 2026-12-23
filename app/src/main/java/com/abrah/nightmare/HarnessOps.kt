@@ -5558,7 +5558,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
 
         fun graph(scale: String) = Graph(
             listOf(
-                textNode(),
+                // ⚠ The current node set (`aspect` says why): the old one was refused before the plugin ran.
+                Node("prompt", "core.prompt", params = mapOf("prompt" to "a lighthouse on a cliff at sunset, photograph", "negative" to "blurry, lowres")),
                 Node(
                     "sample", com.abrah.nightmare.SdSampler.SD15.name,
                     // ⚠ `model` is required since the sampler took one; without it
@@ -5567,23 +5568,18 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                         "model" to SelectedModel.id,
                         "steps" to FIXTURE_STEPS, "cfg" to "7.5", "seed" to "42",
                     ),
-                    inputs = sources("cond" to "text"),
-                ),
-                Node(
-                    "decode", "sd.vae_decode",
-                    params = ctxKey(),
-                    inputs = sources("latent" to "sample"),
+                    inputs = sources("prompt" to "prompt"),
                 ),
                 Node(
                     "small", "com.nightmare.resize-pack:Resize",
                     params = if (scale.isEmpty()) emptyMap() else mapOf("scale" to scale),
-                    inputs = sources("image" to "decode"),
+                    inputs = sources("image" to "sample"),
                 ),
             )
         )
 
         executor.cache.clear()
-        val a = pass("A plugin cold", graph("0.5"), expectRan = 4, expectCached = 0)
+        val a = pass("A plugin cold", graph("0.5"), expectRan = 3, expectCached = 0)
         val small = a.outputs["small"] as? Value.Image
         if (small == null) {
             say("plugin: the node produced no image. Nothing after this means anything",
@@ -5602,9 +5598,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // ⭐ The default. The manifest says scale defaults to 0.5, so a node
         // with NO params must key identically to the explicit 0.5 above -- if
         // it re-runs, `effectiveParams` is not feeding the cache key.
-        pass("B default == explicit", graph(""), expectRan = 0, expectCached = 4)
+        pass("B default == explicit", graph(""), expectRan = 0, expectCached = 3)
 
-        val c = pass("C rescale only", graph("0.25"), expectRan = 1, expectCached = 3)
+        val c = pass("C rescale only", graph("0.25"), expectRan = 1, expectCached = 2)
         (c.outputs["small"] as? Value.Image)?.let {
             if (it.w == 128) say("  ok   rescaled to ${it.w}x${it.h} with the NPU work cached")
             else say("  FAIL rescale produced ${it.w}x${it.h}, expected 128x128", bad = true)
@@ -5623,7 +5619,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         if (nosy != null) {
             val g = Graph(graph("0.25").nodes + Node(
                 "nosy", nosy.nodes.single().qualified(nosy.id),
-                inputs = sources("image" to "decode"),
+                inputs = sources("image" to "sample"),
             ))
             val d = executor.run(g)
             val run = d.runs.firstOrNull { it.id == "nosy" }
