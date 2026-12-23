@@ -2169,31 +2169,37 @@ internal fun NodeInspectorBody(
         }
         val pair = characterSlots?.takeIf { popup }?.let { characterTiles(node, it, onPicked = { src, uri -> onSetParam(src, "uri", uri) }) { s -> refPanelOf(s.picture, s.port) } }
         val refPanel: @Composable () -> Unit = { refPanelOf(refSource, "reference") }
-        if (popup && (cropSource != null || refSource != null || pair != null || controlTile != null || videoTile != null)) {
-            InpaintEditors(
-                node = node,
-                type = type,
-                photo = cropSource,
-                refPhoto = refSource,
-                cropPanel = cropPanel,
-                maskPanel = maskPanel,
-                refPanel = refPanel,
-                inlineTab = inlinePopupTab,
-                paints = node.type in com.abrah.nightmare.INPAINT_TYPES,
-                openCrop = cropRequest?.takeIf { it.first == nodeId }?.second,
-                openTab = cropRequestTab,
-                control = controlTile ?: videoTile,
-                ip = ipTile,
-                draw = drawSource?.let { d -> drawTile(d, onSaveDrawingOn) },
-                pair = pair,
-            )
-        } else {
-            cropPanel()
-            maskPanel()
-            // ⚠ The inline fallback — a node whose sheet draws no popup at all.
-            // Draws itself only when something is wired into `reference`.
-            refPanel()
+        // ⚠⚠ From a composable LAMBDA, as [NodeLoraPicker] and the knob list are: in this body R8 wrote a number over the register
+        // that held `cropPanel` before the else branch called it, and ART's verifier rejected the whole class
+        // (`tools/verify_dex.sh` on a 1.6.483 candidate, `[0x172E] copy1 v1<-v23 type=Imprecise Constant: 127`).
+        val editors: @Composable () -> Unit = {
+            if (popup && (cropSource != null || refSource != null || pair != null || controlTile != null || videoTile != null)) {
+                InpaintEditors(
+                    node = node,
+                    type = type,
+                    photo = cropSource,
+                    refPhoto = refSource,
+                    cropPanel = cropPanel,
+                    maskPanel = maskPanel,
+                    refPanel = refPanel,
+                    inlineTab = inlinePopupTab,
+                    paints = node.type in com.abrah.nightmare.INPAINT_TYPES,
+                    openCrop = cropRequest?.takeIf { it.first == nodeId }?.second,
+                    openTab = cropRequestTab,
+                    control = controlTile ?: videoTile,
+                    ip = ipTile,
+                    draw = drawSource?.let { d -> drawTile(d, onSaveDrawingOn) },
+                    pair = pair,
+                )
+            } else {
+                cropPanel()
+                maskPanel()
+                // ⚠ The inline fallback — a node whose sheet draws no popup at all.
+                // Draws itself only when something is wired into `reference`.
+                refPanel()
+            }
         }
+        editors()
         // ⚠ The sampler frames AND paints, so an empty one would print two
         // notes that say "wire a picture in" — the framing one below covers both.
         if (maskSource == null && node.type in PAINTS && node.type !in com.abrah.nightmare.IMAGE_SAMPLER_TYPES) {
