@@ -84,8 +84,8 @@ index 0000000..c2e8e08
 +    // Runs wanvae on z ([48][T][H][W]) and leaves u8 [4T-3][3][16H][16W] in px.
 +    inline bool run(const float* z, int W, int H, int T, std::vector<uint8_t>& px, std::string& got, std::string& why) {
 +        const std::string work = MossExtern::env("NM_WAN_WORK"), qnn = MossExtern::env("NM_WAN_QNN_DIR"), in = work + "/vae_in.f32", res = work + "/vae_out.u8";
-+        const char *ld = getenv("LD_LIBRARY_PATH"), *adsp = getenv("ADSP_LIBRARY_PATH");
-+        MossExtern::EnvOverrides over = {{"LD_LIBRARY_PATH", qnn + (ld && *ld ? std::string(":") + ld : "")}, {"ADSP_LIBRARY_PATH", qnn + (adsp && *adsp ? std::string(";") + adsp : "")}};
++        const char *ld = getenv("LD_LIBRARY_PATH"), *dsp = getenv("DSP_LIBRARY_PATH"), *adsp = dsp && *dsp ? dsp : getenv("ADSP_LIBRARY_PATH");  // FastRPC reads DSP_LIBRARY_PATH first
++        MossExtern::EnvOverrides over = {{"LD_LIBRARY_PATH", qnn + (ld && *ld ? std::string(":") + ld : "")}, {"DSP_LIBRARY_PATH", qnn + (adsp && *adsp ? std::string(";") + adsp : "")}, {"ADSP_LIBRARY_PATH", qnn + (adsp && *adsp ? std::string(";") + adsp : "")}};
 +        const MossExtern::Hooks none;
 +        MossExtern::Proc p;
 +        setenv("NM_MOSS_WORK", work.c_str(), 0);  // where spawn() puts the log
