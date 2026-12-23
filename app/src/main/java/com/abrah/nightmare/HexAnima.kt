@@ -568,6 +568,7 @@ object HexAnima {
                 throw kotlinx.coroutines.CancellationException("cancelled while Wan's decoder was being downloaded")
             } catch (e: Exception) {
                 part.delete()
+                if (cancelled()) throw kotlinx.coroutines.CancellationException("cancelled while Wan's decoder was being downloaded")
                 Log.w(TAG, "Wan's decoder: ${e.message}; the CPU decodes")
                 return
             }
