@@ -1,0 +1,46 @@
+# Anima's full decoder on the CPU for one picture (backend-patches/dit/tests/224-vae-cpu), on an ARM machine: the same picture with and without a patch, its time and memory.
+name: dit-vae-cpu
+on:
+  workflow_dispatch:
+  push:
+    branches: ["engine-cpu-decode*"]
+    paths: ["backend-patches/dit/**", ".github/workflows/dit-vae-cpu.yml"]
+permissions:
+  contents: read
+jobs:
+  decode:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { patch: 224, cases: "wan21-dec:64:1 wan21-dec:16:5 wan21-enc:32:1 wan21-enc:16:5" }
+          - { patch: 224, cases: "wan22-dec:16:1 wan22-dec:8:5 wan22-enc:16:1 wan22-enc:8:5" }
+          - { patch: 224, cases: "qwen21-dec:16:1 qwen21-enc:16:1" }
+          - { patch: 224, cases: "real:64:1 real:16:5" }
+          - { patch: 224, cases: "wan21-dec:128:1" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: The engine's tree without the patch, and with it
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          S=/tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          put() { for p in "${@:2}"; do
+            case "$p" in
+              *.ggml.patch) patch -s -p1 -d "$1/ggml" < "$GITHUB_WORKSPACE/$p" ;;
+              *.sdcpp.patch) patch -s -p1 -d "$1" < "$GITHUB_WORKSPACE/$p" ;;
+            esac; done; }
+          ALL=$(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series" | tr -s ' \r' '\n')
+          for n in old new; do mkdir /tmp/$n && cp -r "$S/." /tmp/$n/; done
+          put /tmp/old $(grep -v '/${{ matrix.patch }}-' <<< "$ALL"); put /tmp/new $ALL
+      - name: Decode
+        run: |
+          python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
+          if [[ "${{ matrix.cases }}" = real* ]]; then
+            curl -sfL -o /tmp/vae.safetensors https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors
+            export WEIGHTS=/tmp/vae.safetensors
+          fi
+          bash backend-patches/dit/tests/224-vae-cpu/run.sh /tmp/old /tmp/new ${{ matrix.cases }} | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}

@@ -1,0 +1,31 @@
+diff --git a/src/core/runner_cache.cpp b/src/core/runner_cache.cpp
+index e3e148f..bf5c33e 100644
+--- a/src/core/runner_cache.cpp
++++ b/src/core/runner_cache.cpp
+@@ -225,6 +225,9 @@ namespace sd {
+         }
+         const size_t alignment = ggml_backend_buft_get_alignment(buffer_type);
+         size_t total_size      = 0;
++        // nightmare (dit/216): an output that a spare of dit/064 will take (capture asks take_spare first, in this order) needs no new
++        // memory, and the spare is in resident_bytes() already: charging it here too counted one hidden state twice in the budget.
++        std::vector<bool> claimed(spare_.size(), false);
+         for (size_t output_idx = 0; output_idx < segment.output_node_indices.size(); ++output_idx) {
+             ggml_tensor* output = ggml_graph_cut::output_tensor(graph, segment, output_idx);
+             if (output == nullptr || !ggml_graph_cut::is_graph_cut_tensor(output) ||
+@@ -232,6 +235,16 @@ namespace sd {
+                 continue;
+             }
+             ggml_tensor* source      = ggml_graph_cut::cache_source_tensor(output);
++            bool covered             = false;
++            for (size_t i = 0; i < spare_.size() && !covered; ++i) {
++                if (!claimed[i] && spare_[i]->fits(source) &&
++                    ggml_backend_buffer_get_type(spare_[i]->buffer) == buffer_type) {
++                    claimed[i] = covered = true;
++                }
++            }
++            if (covered) {
++                continue;
++            }
+             const size_t tensor_size = GGML_PAD(
+                 ggml_backend_buft_get_alloc_size(buffer_type, source), alignment);
+             total_size = tensor_size > SIZE_MAX - total_size ? SIZE_MAX : total_size + tensor_size;

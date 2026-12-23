@@ -1,0 +1,210 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 77d34d3..0f58fad 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -611,6 +611,28 @@ struct nm_guard_stats {
+ };
+ static nm_guard_stats nm_guard;
+ 
++// nightmare (dit/222), a diagnostic, off unless NM_ACT_GUARD=1: did anything write a matmul's activation tiles while the HMX read them?
++// It only counts and logs (htp-ops.h, NM_ACT_*); a trace profile needs the same words of the reply, so it goes first.
++static bool nm_act_guard_on() {
++    static const bool on = [] { const char * e = getenv("NM_ACT_GUARD"); return e && atoi(e) != 0; }();
++    return on && opt_profile != 3;
++}
++
++static void nm_act_guard_log(const htp_opbatch_rsp & rsp) {
++    static std::atomic<uint64_t> batches{0}, checked{0}, changed{0}, asks{0};
++    const uint32_t * w = rsp.n_traces;
++    checked += w[NM_ACT_CHECKED]; changed += w[NM_ACT_CHANGED]; asks += w[NM_ACT_ASKS];
++    if (w[NM_ACT_CHANGED]) {
++        GGML_LOG_ERROR("ggml-hex: act guard: batch %llu: %u of %u row blocks CHANGED under the HMX, the first in op %u at row %u of %u rows, 32-row stripes 0x%x; "
++                       "%u VTCM release requests\n", (unsigned long long) rsp.seq, w[NM_ACT_CHANGED], w[NM_ACT_CHECKED], w[NM_ACT_OP], w[NM_ACT_ROW], w[NM_ACT_ROWS],
++                       w[NM_ACT_STRIPES], w[NM_ACT_ASKS]);
++    }
++    if (++batches % 100 == 0) {
++        GGML_LOG_ERROR("ggml-hex: act guard: %llu batches, %llu row blocks checked, %llu changed, %llu VTCM release requests\n", (unsigned long long) batches.load(),
++                       (unsigned long long) checked.load(), (unsigned long long) changed.load(), (unsigned long long) asks.load());
++    }
++}
++
+ struct ggml_hexagon_rpcmem_block {
+     uint8_t * base = nullptr;
+     uint32_t  serial = 0;
+@@ -2592,7 +2614,7 @@ struct ggml_hexagon_opbatch {
+         memcpy(o.params,        node.node->op_params, sizeof(node.node->op_params));
+         memcpy(o.kernel_params, node.kernel_params,   sizeof(o.kernel_params));
+         o.opcode = node.opcode;
+-        o.flags  = 0;
++        o.flags  = nm_act_guard_on() ? HTP_OPFLAGS_ACT_GUARD : 0;  // dit/222
+ 
+         ggml_hexagon_dump_op_exec(sess->c_name(), ops[n], o.flags);
+ 
+@@ -3647,6 +3669,8 @@ struct ggml_hexagon_opqueue {
+             }
+         }
+ 
++        if (nm_act_guard_on()) { nm_act_guard_log(rsp); }
++
+         if (rsp.n_ops > 0) {
+             auto & ops = op_cache[slot];
+             GGML_ASSERT(rsp.n_ops <= ops.size());
+diff --git a/src/ggml-hexagon/htp/htp-ctx.h b/src/ggml-hexagon/htp/htp-ctx.h
+index 413760f..6d8479f 100644
+--- a/src/ggml-hexagon/htp/htp-ctx.h
++++ b/src/ggml-hexagon/htp/htp-ctx.h
+@@ -114,6 +114,9 @@ struct htp_context {
+     uint32_t               vtcm_rctx;
+     atomic_bool            vtcm_valid;
+     atomic_bool            vtcm_needs_release;
++    atomic_uint            nm_vtcm_asks; // nightmare dit/222: release requests so far
++    uint32_t               nm_act_op;    // the op of the batch that runs
++    uint32_t               nm_act[NM_ACT_STRIPES + 1];
+ 
+     uint64_t               max_vmem;
+     struct htp_dirty_range dirty_ranges[HTP_MAX_DIRTY_RANGES];
+diff --git a/src/ggml-hexagon/htp/htp-ops.h b/src/ggml-hexagon/htp/htp-ops.h
+index 341e7b6..e08db60 100644
+--- a/src/ggml-hexagon/htp/htp-ops.h
++++ b/src/ggml-hexagon/htp/htp-ops.h
+@@ -170,6 +170,7 @@ struct htp_buf_desc {
+ 
+ enum htp_op_flags {
+     HTP_OPFLAGS_SKIP_COMPUTE  = (1U << 0), // Skip actual computation (used for profiling)
++    HTP_OPFLAGS_ACT_GUARD     = (1U << 1), // nightmare dit/222, a diagnostic: see NM_ACT_* below
+ };
+ 
+ // Op descriptor
+@@ -252,6 +253,19 @@ struct htp_opbatch_req {
+ #define HTP_GUARD_NO_MAGIC 0u           // what the DSP reports when the page holds something else
+ #define HTP_GUARD_WRONG_SIZE 0xffffffffu  // or when its mapping has another size
+ 
++// nightmare (dit/222), a diagnostic that changes no picture: with NM_ACT_GUARD=1 on the host, hmx_mm_2d_f32 sums a row block's
++// activation tiles after they are written and again after the last HMX job that reads them. The reply carries the counts in
++// n_traces, which only a trace profile fills: no struct grows, and a skel or an engine without this patch still fits.
++enum nm_act_word {
++    NM_ACT_CHECKED = 0,  // row blocks summed in this batch
++    NM_ACT_CHANGED = 1,  // of them, those whose tiles were not the same afterwards
++    NM_ACT_ASKS    = 2,  // times the system asked for the VTCM back while the batch ran
++    NM_ACT_OP      = 3,  // the first changed block: the op's place in the batch,
++    NM_ACT_ROW     = 4,  // its first row,
++    NM_ACT_ROWS    = 5,  // its rows,
++    NM_ACT_STRIPES = 6,  // and which stripes of 32 rows changed, a bit each (bit 31: the 32nd and all after it)
++};
++
+ struct htp_opbatch_rsp {
+     uint64_t seq;            // Sequence number
+     uint64_t cycles_start;   // Start cycle counter
+diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
+index 012451e..03f6204 100644
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -308,6 +308,7 @@ static void vtcm_release(struct htp_context * ctx) {
+ static int vtcm_release_callback(unsigned int rctx, void * state) {
+     struct htp_context * ctx = (struct htp_context *) state;
+     ctx->vtcm_needs_release = true;
++    atomic_fetch_add(&ctx->nm_vtcm_asks, 1);  // dit/222
+     return 0;
+ }
+ 
+@@ -1209,6 +1210,9 @@ static void process_opbatch(struct htp_context * ctx, const struct htp_opbatch_r
+     struct profile_data batch_prof;
+     profile_start(HTP_PROF_BASIC, &batch_prof);
+ 
++    memset(ctx->nm_act, 0, sizeof(ctx->nm_act));  // dit/222
++    const uint32_t nm_asks = atomic_load(&ctx->nm_vtcm_asks);
++
+     memset(ctx->trace, 0, sizeof(ctx->trace));
+     if (ctx->profiler == HTP_PROF_TRACE) {
+         struct htp_trace_desc * trace_events = (struct htp_trace_desc *) (m_ptr + p_size);
+@@ -1255,6 +1259,7 @@ static void process_opbatch(struct htp_context * ctx, const struct htp_opbatch_r
+ 
+         profile_start(ctx->profiler, &prof);
+ 
++        ctx->nm_act_op = i;
+         op_status = proc_op_req(octx, bufs, n_bufs, tens, i, &ops[i]);
+ 
+         profile_stop(ctx->profiler, &prof);
+@@ -1313,6 +1318,11 @@ static void process_opbatch(struct htp_context * ctx, const struct htp_opbatch_r
+         for (int t = 0; t <= HTP_MAX_NTHREADS; t++) {
+             rsp.n_traces[t] = ctx->trace[t].count;
+         }
++    } else if (ctx->nm_act[NM_ACT_CHECKED]) {  // dit/222
++        ctx->nm_act[NM_ACT_ASKS] = atomic_load(&ctx->nm_vtcm_asks) - nm_asks;
++        for (int w = 0; w <= NM_ACT_STRIPES; w++) {
++            rsp.n_traces[w] = ctx->nm_act[w];
++        }
+     }
+ 
+     struct dspqueue_buffer write_dbuf = *dbuf;
+diff --git a/src/ggml-hexagon/htp/matmul-ops.c b/src/ggml-hexagon/htp/matmul-ops.c
+index c37d4a8..6bf3207 100644
+--- a/src/ggml-hexagon/htp/matmul-ops.c
++++ b/src/ggml-hexagon/htp/matmul-ops.c
+@@ -2566,6 +2566,40 @@ static inline void hmx_matmul_job_init(hmx_matmul_job_t * job,
+     job->weight_type = weight_type;
+ }
+ 
++// nightmare (dit/222): a sum and a xor of each 32-row stripe of the activation tiles. Nothing in the loop below writes them between
++// the two calls, so a difference means that something else wrote the VTCM.
++#define NM_ACT_SUMS 32
++static void nm_act_sums(uint64_t * sums, const void * act, size_t stripes, size_t stripe_bytes) {
++    memset(sums, 0, NM_ACT_SUMS * sizeof(*sums));
++    const HVX_Vector * v = (const HVX_Vector *) act;
++    for (size_t s = 0; s < stripes; s++) {
++        HVX_Vector a = Q6_V_vzero(), x = Q6_V_vzero();
++        for (size_t i = 0; i < stripe_bytes / sizeof(HVX_Vector); i++, v++) {
++            a = Q6_Vw_vadd_VwVw(a, *v);
++            x = Q6_V_vxor_VV(x, *v);
++        }
++        const uint64_t one = ((uint64_t) (uint32_t) hvx_vec_get_i32(hvx_vec_reduce_sum_i32(a)) << 32) | (uint32_t) hvx_vec_get_i32(hvx_vec_reduce_sum_i32(x));
++        uint64_t * to = &sums[hex_smin(s, NM_ACT_SUMS - 1)];
++        *to = *to * 31 + one;
++    }
++}
++
++static void nm_act_check(struct htp_context * ctx, const uint64_t * before, const void * act, size_t stripes, size_t stripe_bytes, size_t row, size_t rows) {
++    uint64_t after[NM_ACT_SUMS];
++    nm_act_sums(after, act, stripes, stripe_bytes);
++    uint32_t changed = 0;
++    for (int s = 0; s < NM_ACT_SUMS; s++) {
++        changed |= (uint32_t) (after[s] != before[s]) << s;
++    }
++    ctx->nm_act[NM_ACT_CHECKED]++;
++    if (changed && ctx->nm_act[NM_ACT_CHANGED]++ == 0) {
++        ctx->nm_act[NM_ACT_OP]      = ctx->nm_act_op;
++        ctx->nm_act[NM_ACT_ROW]     = (uint32_t) row;
++        ctx->nm_act[NM_ACT_ROWS]    = (uint32_t) rows;
++        ctx->nm_act[NM_ACT_STRIPES] = changed;
++    }
++}
++
+ static int hmx_mm_2d_f32(struct htp_context *ctx,
+                                   float *restrict dst,
+                                   const float *restrict src2,
+@@ -2680,6 +2714,8 @@ static int hmx_mm_2d_f32(struct htp_context *ctx,
+     if (pipeline) {
+         // --- Asynchronous Pipelined Loop ---
+         hmx_matmul_job_t job_slots[2];  // persistent double-buffered job descriptors
++        const bool nm_guard = (ctx->octx.flags & HTP_OPFLAGS_ACT_GUARD) != 0;  // dit/222
++        uint64_t nm_sums[NM_ACT_SUMS];
+ 
+         for (size_t mr = 0; mr < m; mr += m_chunk_n_rows) {
+             const size_t n_rows = hex_smin(m - mr, m_chunk_n_rows);
+@@ -2704,6 +2740,8 @@ static int hmx_mm_2d_f32(struct htp_context *ctx,
+             transfer_matmul_activation_chunk(&act_params,
+                                              activation1 ? activation1 + mr * act_stride1 : NULL,
+                                              k0, act_stride1);
++            const size_t nm_stripes = hmx_ceil_div(n_rows, HTP_MM_HMX_TILE_N_ROWS), nm_stripe_bytes = HTP_MM_HMX_TILE_N_ROWS * vec_dot_size;
++            if (nm_guard) { nm_act_sums(nm_sums, vtcm_f16_act, nm_stripes, nm_stripe_bytes); }
+ 
+             // Prologue: push A0 and optionally A1 (if n_chunk_cnt > 1)
+             const size_t   n_cols_A0 = hex_smin(n - 0 * n_chunk_n_cols, n_chunk_n_cols);
+@@ -2803,6 +2841,7 @@ static int hmx_mm_2d_f32(struct htp_context *ctx,
+             if (chunk_dst_cols > 0) {
+                 transfer_output_chunk_threaded_scaled(ctx, output_chunk, src2_chunk, vtcm_output_bufs[(n_chunk_cnt - 1) % 2], n_rows, n_cols_last, dst_stride, src2_stride, chunk_dst_cols, n_threads, output_scale);
+             }
++            if (nm_guard) { nm_act_check(ctx, nm_sums, vtcm_f16_act, nm_stripes, nm_stripe_bytes, mr, n_rows); }
+         }
+     } else {
+         // --- Synchronous loop (m <= 32 or fallback) ---

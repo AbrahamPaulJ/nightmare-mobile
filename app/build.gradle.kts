@@ -266,7 +266,7 @@ val checkStagedLibs = tasks.register("checkStagedLibs") {
         val msg = buildString {
             if (dit.isNotEmpty()) append("\n$ditlibs does not match DitEngine.SKELS:\n  ${dit.joinToString("\n  ")}\n")
                 .append("Fix: pwsh tools/stage_backend.ps1 (it copies them from LocalDream/dit-engine-<pin>/assets/ditlibs), or bash tools/fetch_prebuilt_assets.sh\n")
-                .append("A NEW engine pin? Update DitEngine.SKELS in the same commit, and upload the six files as ditlibs.zip beside the engine.\n")
+                .append("A NEW engine pin? Update DitEngine.SKELS in the same commit, and upload the six files beside the engine, under the name in DitEngine.SKELS_ZIP.\n")
             if (music.isNotEmpty()) append("\n$jni does not match MusicEngine.FILES / FLASH_FILES:\n  ${music.joinToString("\n  ")}\n")
                 .append("Fix: python tools/stage_music_engine.py. A new music engine? Update FILES / FLASH_FILES in the same commit.\n")
         }

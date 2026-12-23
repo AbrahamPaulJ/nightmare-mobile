@@ -1,8 +1,10 @@
 # The HMX kernels of a dit/ patch on the Hexagon simulator, before any phone (backend-patches/dit/sim-*/).
 name: dit-sim
 on:
+  workflow_call:  # dit-engine.yml, for every engine it builds
+  workflow_dispatch:
   push:
-    branches: ["dit-12*", "dit-176*", "krea-stream", "dit-185*"]
+    branches: ["dit-12*", "dit-176*", "krea-stream", "dit-185*", "engine-audit-fixes", "engine-audit-fixes-pin"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-sim.yml"]
 permissions:
   contents: read
@@ -33,7 +35,7 @@ jobs:
           cd local-dream
           git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
           G=$PWD/app/src/main/cpp/3rdparty/stable-diffusion.cpp/ggml
-          for p in $(tr ' ' '\n' < ../nightmare/backend-patches/dit/series-120.txt | grep '\.ggml\.patch$'); do
+          for p in $(tr -s ' \r' '\n' < ../nightmare/backend-patches/dit/series | grep '^backend-patches/dit/.*\.ggml\.patch$'); do
             git -C "$G" apply "$GITHUB_WORKSPACE/nightmare/$p"
           done
           echo "GGML_TREE=$G" >> "$GITHUB_ENV"
@@ -72,7 +74,7 @@ jobs:
           cd local-dream
           git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
           S=$PWD/app/src/main/cpp/3rdparty/stable-diffusion.cpp
-          for p in $(tr ' ' '\n' < ../nightmare/backend-patches/dit/series-120.txt | grep '\.patch$'); do
+          for p in $(tr -s ' \r' '\n' < ../nightmare/backend-patches/dit/series | grep '^backend-patches/dit/.*\.patch$'); do
             case "$p" in *.ggml.patch) R=$S/ggml ;; *.sdcpp.patch) R=$S ;; *) continue ;; esac
             case "$p" in */176-*) cp -r "$S" "$RUNNER_TEMP/old" ;; esac
             git -C "$R" apply "$GITHUB_WORKSPACE/nightmare/$p"

@@ -1,0 +1,54 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index ed6a9be..77d34d3 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -1671,6 +1671,14 @@ static bool ggml_hexagon_is_conv2d_hmx_weight(const ggml_tensor * tensor) {
+            tensor->ne[2] % 32 == 0;
+ }
+ 
++// nightmare (dit/221): whether this session can run a 2D convolution at all (fp16 HMX, or dit/178's INT8 HMX from v73). Only then are
++// the weights stored as HMX tiles. Without one (HMX off: v69, GGML_HEXAGON_NHMX=0) ggml_conv_2d falls back to IM2COL + MUL_MAT over a
++// view of the weight, which carries no flags: the tiles were read as a plain matrix, and an ESRGAN upscale came out as noise.
++static bool ggml_hexagon_conv2d_can_run(const ggml_hexagon_session * sess) {
++    static const char * i8_env = getenv("NM_CONV_I8");
++    return sess->n_hmx > 0 && !(opt_hmx_i8only && (opt_arch < 73 || (i8_env && atoi(i8_env) == 0)));
++}
++
+ static void repack_conv2d_f16_hmx_data(
+         void * dst_data, const void * data,
+         uint32_t kw, uint32_t kh, uint32_t ic, uint32_t oc) {
+@@ -1823,7 +1831,7 @@ static void ggml_backend_hexagon_buffer_set_tensor(ggml_backend_buffer_t buffer,
+     }
+ 
+     if (ggml_backend_buffer_get_usage(buffer) == GGML_BACKEND_BUFFER_USAGE_WEIGHTS &&
+-        ggml_hexagon_is_conv2d_hmx_weight(tensor)) {
++        ggml_hexagon_is_conv2d_hmx_weight(tensor) && ggml_hexagon_conv2d_can_run(sess)) {
+         GGML_ASSERT(offset == 0 && size == ggml_nbytes(tensor));
+         repack_conv2d_f16_hmx(tensor, data, size);
+         return;
+@@ -1887,7 +1895,7 @@ static void ggml_backend_hexagon_buffer_get_tensor(ggml_backend_buffer_t buffer,
+     }
+ 
+     if (ggml_backend_buffer_get_usage(buffer) == GGML_BACKEND_BUFFER_USAGE_WEIGHTS &&
+-        ggml_hexagon_is_conv2d_hmx_weight(tensor)) {
++        ggml_hexagon_is_conv2d_hmx_weight(tensor) && ggml_hexagon_conv2d_can_run(sess)) {
+         GGML_ASSERT(offset == 0 && size == ggml_nbytes(tensor));
+         unpack_conv2d_f16_hmx(data, tensor, size);
+         return;
+@@ -6630,12 +6638,12 @@ static bool ggml_hexagon_supported_conv2d(const struct ggml_hexagon_session * se
+     const struct ggml_tensor * src = op->src[1];
+     const struct ggml_tensor * bias = op->src[2];
+     const struct ggml_tensor * residual = op->src[3];
+-    // nightmare (dit/178): with INT8 only, the plain convolutions run on the INT8 HMX; NM_CONV_I8=0 leaves them to the CPU, as before
+-    static const char * i8_env = getenv("NM_CONV_I8");
+-    if (opt_hmx_i8only && (opt_arch < 73 || residual || (i8_env && atoi(i8_env) == 0))) {
++    // nightmare (dit/178): with INT8 only, the plain convolutions run on the INT8 HMX; NM_CONV_I8=0 leaves them to the CPU, as before.
++    // dit/221: the session's half of the test is the one the weight's upload asks
++    if (!ggml_hexagon_conv2d_can_run(sess) || (opt_hmx_i8only && residual)) {
+         return false;
+     }
+-    if (sess->n_hmx == 0 || !weight || !src || weight->type != GGML_TYPE_F16 ||
++    if (!weight || !src || weight->type != GGML_TYPE_F16 ||
+         (src->type != GGML_TYPE_F32 && src->type != GGML_TYPE_F16) ||
+         (op->type != GGML_TYPE_F32 && op->type != GGML_TYPE_F16) ||
+         (src->type == GGML_TYPE_F16 && op->type != GGML_TYPE_F16)) {
