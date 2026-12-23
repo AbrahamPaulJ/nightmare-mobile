@@ -423,8 +423,7 @@ object MusicNode : NodeType {
             if (preview != null) { MusicPreview.grew(preview.length()); MusicPreview.end() }
         } catch (e: CancellationException) {
             if (preview != null) MusicPreview.end(cancelled = true)
-            p.destroy()
-            if (!p.waitFor(2, TimeUnit.SECONDS)) p.destroyForcibly()
+            com.abrah.nightmare.BackendProcess.end(p, graceMs = 2_000)
             expect.delete()
             throw e
         }

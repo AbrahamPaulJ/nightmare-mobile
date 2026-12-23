@@ -220,6 +220,45 @@ class RouteFailureTest {
         assertTrue(h.gone())
     }
 
+    /** A process that goes at [goesAt] ("term" or "kill") and writes down what it was sent. */
+    private class Fake(private val goesAt: String, private val name: String = "Process[pid=24389, hasExited=false]") : Process() {
+        val sent = mutableListOf<String>()
+        private fun gone() = goesAt in sent
+        override fun destroy() { sent += "term" }
+        override fun destroyForcibly(): Process { sent += "force"; return this }
+        override fun waitFor(): Int = 0
+        override fun waitFor(timeout: Long, unit: java.util.concurrent.TimeUnit) = gone()
+        override fun isAlive() = !gone()
+        override fun exitValue(): Int = if (gone()) 0 else throw IllegalThreadStateException()
+        override fun getInputStream(): java.io.InputStream = "".byteInputStream()
+        override fun getErrorStream(): java.io.InputStream = "".byteInputStream()
+        override fun getOutputStream(): java.io.OutputStream = java.io.ByteArrayOutputStream()
+        override fun toString() = name
+    }
+
+    /** ⚠ Android's `destroyForcibly()` is a second SIGTERM, so an engine that takes none is killed by its number, if it is still ours. */
+    @Test
+    fun anEngineThatDoesNotGoIsKilledAndOnlyThen() {
+        fun end(f: Fake, ours: Boolean = true) = f.also { p ->
+            BackendProcess.end(p, graceMs = 1, ours = { pid -> assertEquals(24389, pid); ours }, kill = { p.sent += "kill" })
+        }.sent.toList()
+        assertEquals("it went by itself", listOf("term"), end(Fake("term")))
+        assertEquals(listOf("term", "kill"), end(Fake("kill")))
+        assertEquals("the number is another process by now", listOf("term", "force"), end(Fake("kill"), ours = false))
+        assertEquals("no number", listOf("term", "force"), end(Fake("kill", "java.lang.UNIXProcess@1f")))
+        assertEquals("never the whole phone", listOf("term", "force"), end(Fake("kill", "Process[pid=0]")))
+    }
+
+    @Test
+    fun onlyOurOwnChildIsOurs() {
+        val pkg = "com.abrah.nightmare"
+        val status = "Name:\tlibstable_diffu\nPid:\t24389\nPPid:\t19608\nTracerPid:\t0\n"
+        val cmd = "/data/app/~~k7==/$pkg-tT0==/lib/arm64/libstable_diffusion_core.so\u0000--type\u0000sd15npu"
+        assertTrue(BackendProcess.childOf(status, cmd, 19608, pkg))
+        assertFalse("another app's child", BackendProcess.childOf(status, cmd, 19609, pkg))
+        assertFalse("not our binary", BackendProcess.childOf(status, "/system/bin/sh", 19608, pkg))
+    }
+
     /** ⭐ A MOSS runner that failed ends the route as Anima's does; the lines of a normal or cancelled render do not. */
     @Test
     fun aFailedMossRunnerIsTheRouteFailing() {

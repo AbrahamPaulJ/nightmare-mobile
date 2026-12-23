@@ -1667,6 +1667,38 @@ object BackendProcess {
         }.apply { isDaemon = true; name = "backend-monitor" }.start()
     }
 
+    /**
+     * ⭐ Ends [p]: SIGTERM, [graceMs] to go by itself, and SIGKILL only if it is still there and still OUR child.
+     * ⚠⚠ Android's `destroyForcibly()` is `destroy()` again, a second SIGTERM: a backend that did not take the first one outlived a
+     * model switch by 29 s and the next model loaded beside it (the S25, 2026-12-24: 1.7 GB left of 12). `Process.pid()` is not on
+     * Android either; the pid is in `toString()` ("Process[pid=123, …]").
+     */
+    internal fun end(
+        p: Process,
+        graceMs: Long,
+        ours: (Int) -> Boolean = ::isOurChild,
+        kill: (Int) -> Unit = { android.os.Process.killProcess(it) },
+    ) {
+        p.destroy()
+        if (p.waitFor(graceMs, java.util.concurrent.TimeUnit.MILLISECONDS)) return
+        val pid = pidIn(p.toString())
+        if (pid != null && p.isAlive && ours(pid)) runCatching { kill(pid) } else runCatching { p.destroyForcibly() }
+        p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+    }
+
+    internal fun pidIn(text: String): Int? = Regex("""\bpid=(\d+)""").find(text)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 1 }
+
+    /** ⚠ A number can be another process by now: ours has this app as its parent and this app's path in its command. */
+    private fun isOurChild(pid: Int): Boolean = runCatching {
+        childOf(
+            java.io.File("/proc/$pid/status").readText(), java.io.File("/proc/$pid/cmdline").readText(),
+            android.os.Process.myPid(), appContext?.packageName ?: return false,
+        )
+    }.getOrDefault(false)
+
+    internal fun childOf(status: String, cmdline: String, parent: Int, pkg: String): Boolean =
+        Regex("""(?m)^PPid:\s*(\d+)\s*$""").find(status)?.groupValues?.get(1)?.toIntOrNull() == parent && "/$pkg" in cmdline
+
     fun stop(): Unit = launchLock.withLock {
         val p = synchronized(this) {
             val was = process
@@ -1681,15 +1713,11 @@ object BackendProcess {
             // ⭐ Stopped with a render still streaming (the stuck-engine stop): the next launch is in doubt ([endWasAbnormal]).
             if (Backend.streaming()) abnormalEndPending = true
             stopping = it
-            it.destroy()
             // ⚠ Wait for it to be GONE before anyone relaunches: until then it
             // still holds the port, and a `/health` probe could be answered by
             // the process being killed. Bounded, and escalated, so a wedged
             // backend cannot hang the caller.
-            if (!it.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) {
-                it.destroyForcibly()
-                it.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
-            }
+            end(it, graceMs = 3_000)
         }
     }
 

@@ -309,7 +309,8 @@ object HexAnima {
     fun cancelConversion() {
         val p = converter ?: return
         convertCancelled = true
-        runCatching { p.destroyForcibly() }
+        // ⚠ [convert] watches the flag and ends one that does not go: this may be the main thread, which cannot wait for it.
+        p.destroy()
     }
 
     fun mossPack(model: File): File? = File(model, MOSS_PACK).takeIf { File(it, "mossconv.ok").isFile }
@@ -455,8 +456,9 @@ object HexAnima {
             }
         }
         while (!p.waitFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            if (convertCancelled) { BackendProcess.end(p, graceMs = 2_000); continue }
             if (!cancelled()) continue
-            p.destroyForcibly().waitFor()
+            BackendProcess.end(p, graceMs = 2_000)
             converter = null
             reader.join(2_000)
             throw kotlinx.coroutines.CancellationException("cancelled while the model was being converted")
