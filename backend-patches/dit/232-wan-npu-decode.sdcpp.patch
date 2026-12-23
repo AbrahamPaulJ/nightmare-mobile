@@ -1,0 +1,198 @@
+nightmare (dit/232): a Wan 2.2 5B clip's tiny decoder on the NPU through wanvae, on dit/230's route. Any failure, or pictures that differ from
+the CPU's on a phone's first clip, decodes on the CPU. Inert without NM_WAN_VAERUN, NM_WAN_VAE_CTX and NM_WAN_QNN_DIR.
+
+diff --git a/src/model/vae/tae.hpp b/src/model/vae/tae.hpp
+index 7af17e3..77726e1 100644
+--- a/src/model/vae/tae.hpp
++++ b/src/model/vae/tae.hpp
+@@ -8,6 +8,7 @@
+ #include "model.h"
+ #include "model/common/ggml_block.hpp"
+ #include "model/vae/anima_npu_vae.hpp"
++#include "model/vae/wan_npu_vae.hpp"
+ 
+ /*
+     ===================================    TinyAutoEncoder  ===================================
+@@ -862,6 +863,14 @@ struct TinyVideoAutoEncoder : public VAE {
+         if (!decode_video && !silent && taehv.z_channels == AnimaNpuVae::CH && AnimaNpuVae::try_decode(x, npu)) {
+             return npu;
+         }
++        // nightmare 232: a finished Wan 2.2 5B clip on the NPU (wan_npu_vae.hpp).
++        if (decode_video && !silent && taehv.z_channels == WanNpuVae::CH && !circular_x && !circular_y && WanNpuVae::try_decode(x, npu, [&](const sd::Tensor<float>& head) {
++                sd_tiling_params_t whole = tiling_params;
++                whole.enabled = whole.temporal_tiling = false;
++                return VAE::decode(n_threads, head, whole, true);
++            })) {
++            return npu;
++        }
+         return VAE::decode(n_threads, x, tiling_params, decode_video, circular_x, circular_y, silent);
+     }
+ 
+diff --git a/src/model/vae/wan_npu_vae.hpp b/src/model/vae/wan_npu_vae.hpp
+new file mode 100644
+index 0000000..8fbaeaf
+--- /dev/null
++++ b/src/model/vae/wan_npu_vae.hpp
+@@ -0,0 +1,162 @@
++#ifndef __SD_MODEL_VAE_WAN_NPU_VAE_HPP__
++#define __SD_MODEL_VAE_WAN_NPU_VAE_HPP__
++
++// Nightmare (backend-patches/dit/232): a Wan 2.2 5B clip's tiny decoder (TAEHV taew2_2) on the NPU through our runner wanvae
++// (nightmare-mobile engines/hexanima/wanvae.cpp), for the route of dit/230. Inert unless NM_WAN_EXTERN, NM_WAN_VAERUN,
++// NM_WAN_VAE_CTX and NM_WAN_QNN_DIR are all set. wanrun is stopped first, so the two are never in memory together.
++// Any failure decodes on the CPU as before. A context can also run and return wrong pictures (MOSS's v69 one gave zeros on an S25), so
++// the first clip a context decodes on this phone has its first two latent frames (five pictures) decoded by the CPU too: unless they
++// agree the clip is the CPU's, and the verdict is kept in NM_WAN_WORK, by the context's size and date.
++//   NM_WAN_VAERUN   wanvae, run through NM_MOSS_LINKER      NM_WAN_VAE_CTX   the context binary
++//   NM_WAN_QNN_DIR  libQnnHtp.so, libQnnSystem.so and this chip's stub and skel
++
++#include <sys/stat.h>
++
++#include <functional>
++#include "pipeline/wan_extern.hpp"
++
++namespace WanNpuVae {
++
++    constexpr int CH = 48, UP = 16;
++    constexpr double MIN_DB = 32.0;  // tiles and fp16 against the whole frame: 40 dB and more (engines/hexanima/wanvae.cpp)
++
++    inline bool configured() {
++        return WanExtern::enabled() && MossExtern::env("NM_WAN_WORK") && MossExtern::env("NM_WAN_VAERUN") && MossExtern::env("NM_WAN_VAE_CTX") && MossExtern::env("NM_WAN_QNN_DIR");
++    }
++
++    inline bool& off() {  // the NPU decoder failed: the CPU for the rest of this process
++        static bool v = false;
++        return v;
++    }
++
++    // The verdict's file for this context: "ok" or "wrong" once it was compared.
++    inline std::string verdict_path() {
++        struct stat st;
++        if (stat(MossExtern::env("NM_WAN_VAE_CTX"), &st) != 0) return "";
++        return std::string(MossExtern::env("NM_WAN_WORK")) + "/vae-" + std::to_string((long long)st.st_size) + "-" + std::to_string((long long)st.st_mtime) + ".txt";
++    }
++    inline std::string read_text(const std::string& p) {
++        char b[16] = {0};
++        FILE* f    = fopen(p.c_str(), "rb");
++        if (f) {
++            b[fread(b, 1, sizeof b - 1, f)] = 0;
++            fclose(f);
++        }
++        return b;
++    }
++
++    // Runs wanvae on z ([48][T][H][W]) and leaves u8 [4T-3][3][16H][16W] in px.
++    inline bool run(const float* z, int W, int H, int T, std::vector<uint8_t>& px, std::string& got, std::string& why) {
++        const std::string work = MossExtern::env("NM_WAN_WORK"), qnn = MossExtern::env("NM_WAN_QNN_DIR"), in = work + "/vae_in.f32", res = work + "/vae_out.u8";
++        const char *ld = getenv("LD_LIBRARY_PATH"), *adsp = getenv("ADSP_LIBRARY_PATH");
++        MossExtern::EnvOverrides over = {{"LD_LIBRARY_PATH", qnn + (ld && *ld ? std::string(":") + ld : "")}, {"ADSP_LIBRARY_PATH", qnn + (adsp && *adsp ? std::string(";") + adsp : "")}};
++        const MossExtern::Hooks none;
++        MossExtern::Proc p;
++        setenv("NM_MOSS_WORK", work.c_str(), 0);  // where spawn() puts the log
++        unlink(res.c_str());
++        bool ok = WanExtern::put(in, z, (size_t)CH * T * H * W);
++        if (!ok) why = "its input cannot be written";
++        if (ok && !(ok = MossExtern::spawn(p, "wanvae", {MossExtern::env("NM_WAN_VAERUN"), qnn + "/libQnnHtp.so", qnn + "/libQnnSystem.so", MossExtern::env("NM_WAN_VAE_CTX")}, over))) why = "it did not start";
++        ok = ok && MossExtern::expect(p, "ready", got, why, none) == MossExtern::OK;
++        if (ok && !(ok = MossExtern::write_all(p.to, "decode " + std::to_string(W) + " " + std::to_string(H) + " " + std::to_string(T) + " " + in + " " + res + "\n"))) why = "it is gone";
++        ok = ok && MossExtern::expect(p, "done", got, why, none) == MossExtern::OK;
++        if (ok) MossExtern::stop(p);
++        else MossExtern::kill_now(p);
++        if (ok) {
++            px.resize((size_t)(4 * T - 3) * 3 * H * UP * W * UP);
++            FILE* f = fopen(res.c_str(), "rb");
++            ok      = f && fread(px.data(), 1, px.size(), f) == px.size() && fgetc(f) == EOF;
++            if (f) fclose(f);
++            if (!ok) why = "its pictures cannot be read";
++        }
++        unlink(in.c_str());
++        unlink(res.c_str());
++        return ok;
++    }
++
++    // The worst picture of b against the same one of a, in dB; both {W, H, F, 3, ...} in [0, 1], b may be the shorter one.
++    inline double worst_db(const sd::Tensor<float>& a, const sd::Tensor<float>& b) {
++        const int64_t area = a.shape()[0] * a.shape()[1], fa = a.shape()[2], fb = b.shape()[2];
++        double worst = 99;
++        for (int64_t f = 0; f < fb; f++) {
++            double s = 0;
++            for (int64_t c = 0; c < 3; c++) {
++                const float *u = a.data() + (c * fa + f) * area, *v = b.data() + (c * fb + f) * area;
++                for (int64_t i = 0; i < area; i++) {
++                    const double d = u[i] - std::min(1.f, std::max(0.f, v[i]));
++                    s += d * d;
++                }
++            }
++            s = s / (3 * area);
++            if (!(s >= 0)) return 0;  // a NaN
++            worst = std::min(worst, s > 0 ? -10 * log10(s) : 99);
++        }
++        return worst;
++    }
++
++    // z {W, H, T, 48[, 1]} -> out {16W, 16H, 4T-3, 3[, 1]} in [0, 1]; false: the CPU decodes. cpu() is this engine's own decoder.
++    inline bool try_decode(const sd::Tensor<float>& z, sd::Tensor<float>& out, const std::function<sd::Tensor<float>(const sd::Tensor<float>&)>& cpu) {
++        if (!configured() || off()) return false;
++        const auto& s = z.shape();
++        if (s.size() < 4 || s[3] != CH || z.numel() != s[0] * s[1] * s[2] * CH) return false;
++        const std::string mark = verdict_path(), known = mark.empty() ? "" : read_text(mark);
++        if (mark.empty() || known == "wrong") {
++            LOG_WARN("wan npu vae: %s; the CPU decodes", mark.empty() ? "no decoder file" : "this phone's NPU gave wrong pictures before");
++            return false;
++        }
++        {
++            std::lock_guard<std::mutex> lock(WanExtern::state().mu);
++            MossExtern::stop(WanExtern::state().p);  // the next clip starts it again
++        }
++        const int W = (int)s[0], H = (int)s[1], T = (int)s[2], F = 4 * T - 3;
++        const int64_t t0 = ggml_time_ms(), area = (int64_t)W * UP * H * UP;
++        std::vector<uint8_t> px;
++        std::string got, why;
++        if (!run(z.data(), W, H, T, px, got, why)) {
++            LOG_WARN("wan npu vae: failed (%s); the CPU decodes, and keeps decoding for this session", why.c_str());
++            off() = true;
++            return false;
++        }
++        auto shp = s;
++        shp[0] *= UP;
++        shp[1] *= UP;
++        shp[2] = F;
++        shp[3] = 3;
++        sd::Tensor<float> pic(shp);
++        for (int64_t f = 0; f < F; f++) {
++            for (int64_t c = 0; c < 3; c++) {
++                const uint8_t* u = px.data() + (f * 3 + c) * area;
++                float* v         = pic.data() + (c * F + f) * area;
++                for (int64_t i = 0; i < area; i++) v[i] = u[i] / 255.f;
++            }
++        }
++        std::vector<uint8_t>().swap(px);
++        LOG_INFO("wan npu vae: %dx%d, %d pictures in %.2fs (%s ms)", W * UP, H * UP, F, (ggml_time_ms() - t0) / 1000.0, got.c_str());
++        if (known != "ok") {
++            const int64_t n = std::min(T, 2), la = (int64_t)W * H;
++            auto zs         = s;
++            zs[2]           = n;
++            sd::Tensor<float> head(zs);
++            for (int64_t c = 0; c < CH; c++) memcpy(head.data() + c * n * la, z.data() + c * T * la, (size_t)(n * la) * 4);
++            const int64_t t1             = ggml_time_ms();
++            const sd::Tensor<float> want = cpu(head);
++            if (want.empty() || want.shape().size() < 4 || want.shape()[0] != shp[0] || want.shape()[1] != shp[1] || want.shape()[2] != 4 * n - 3) {
++                LOG_WARN("wan npu vae: nothing to compare with; the CPU decodes");
++                return false;
++            }
++            const double db = worst_db(pic, want);
++            const bool good = db >= MIN_DB;
++            LOG_INFO("wan npu vae: checked once against the CPU: %.1f dB, %s (%.2fs)", db, good ? "kept" : "WRONG", (ggml_time_ms() - t1) / 1000.0);
++            if (FILE* f = fopen(mark.c_str(), "wb")) {
++                fputs(good ? "ok" : "wrong", f);
++                fclose(f);
++            }
++            if (!good) return false;
++        }
++        out = std::move(pic);
++        return true;
++    }
++
++}  // namespace WanNpuVae
++
++#endif  // __SD_MODEL_VAE_WAN_NPU_VAE_HPP__
