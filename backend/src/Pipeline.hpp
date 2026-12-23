@@ -760,12 +760,14 @@ class Pipeline {
   // All VAE decoders (SD/SDXL and Anima) emit pixels in [-1,1], so map them
   // back with (x+1)/2 then *255.
   static std::vector<uint8_t> pixelsToBytes(const xt::xarray<float> &pixels) {
-    auto img = xt::view(pixels, 0);
-    auto transp = xt::transpose(img, {1, 2, 0});
+    // (1, C, H, W) to H x W x C
+    const size_t C = pixels.shape(1), H = pixels.shape(2), W = pixels.shape(3);
     std::vector<uint8_t> bytes;
-    bytes.reserve(transp.size());
-    for (auto it = transp.begin(); it != transp.end(); ++it)
-      bytes.push_back(byteFromSigned(*it));
+    bytes.reserve(C * H * W);
+    for (size_t y = 0; y < H; ++y)
+      for (size_t x = 0; x < W; ++x)
+        for (size_t c = 0; c < C; ++c)
+          bytes.push_back(byteFromSigned(pixels(0, c, y, x)));
     return bytes;
   }
 
