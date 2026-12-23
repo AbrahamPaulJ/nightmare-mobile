@@ -1,0 +1,23 @@
+# CI only: the phone's own latents of 2026-12-23 (one Wan step at 832x480, 9 frames, NPU and CPU) against a float32 step. Nothing is published.
+name: wan-truth
+on:
+  push:
+    branches: [wan-truth-phone]
+permissions:
+  contents: read
+jobs:
+  truth:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ["i9 first=0", "c9"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          (python3 -m pip install -q numpy gguf --break-system-packages && python3 -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu --break-system-packages) & PIP=$!
+          T="$RUNNER_TEMP"; curl -fsSL -o "$T/dit.gguf" https://huggingface.co/hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF/resolve/main/Wan2_2-TI2V-5B-Turbo-Q4_0.gguf; wait $PIP
+          tar xJf latents.tar.xz -C "$T"; set -- ${{ matrix.case }}
+          python3 engines/hexanima/wan_truth.py "$T/dit.gguf" "$T/$1" 52 30 3 1000 ${2:-} q8 act8
