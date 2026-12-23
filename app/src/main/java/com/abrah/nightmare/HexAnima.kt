@@ -39,6 +39,8 @@ object HexAnima {
      * `v69-wan`). ⚠ It must be published under this tag before an app that names it ships.
      */
     const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-2/hexanima-v69-2.zip"
+    /** ⭐ The release before Wan's: every other file in it is [URL]'s, so Anima and MOSS go on with it ([isInstalled]). */
+    internal const val URL_BEFORE_WAN = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/hexanima-v69-1.zip"
     /** ⭐ The same archive on Hugging Face (and so hf-mirror.com), tried first; GitHub is the fallback (GitHub #194, China). */
     const val HF_URL = "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/hexanima-v69-2.zip"
     const val BYTES = 2_314_723L
@@ -146,6 +148,9 @@ object HexAnima {
             File(model, WAN_PACK).takeIf { it.isDirectory && wanPack(model) == null },
         )
 
+    /** ⭐ Every folder the route converts a model into: what Clean temp files offers, and what its confirm speaks for. */
+    val COPIES = listOf(MOSS_PACK, ANIMA_TILES, WAN_PACK)
+
     /**
      * ⭐ Audit A04-12: the converted copies in [model] that Clean temp files offers: every one while the route is off (12.2 GB
      * for MOSS, 2.6 to 3.6 GB an Anima, 5.1 GB for Wan; the next Run on the route makes them again), else the half-made ones.
@@ -154,7 +159,7 @@ object HexAnima {
     fun unusedCopies(model: File, on: Boolean = routeOn()): List<File> = when {
         converter != null || mossSlimmed(model) -> emptyList()
         on -> halfMade(model)
-        else -> listOf(MOSS_PACK, ANIMA_TILES, WAN_PACK).map { File(model, it) }.filter { it.isDirectory }
+        else -> COPIES.map { File(model, it) }.filter { it.isDirectory }
     }
 
     /** ⭐ Wan 2.2 Turbo alone: Fun Control and the 14B have other weights and inputs, which `wanconv` refuses. */
@@ -224,19 +229,23 @@ object HexAnima {
     /**
      * ⭐ Fetches this chip's Anima decoder context (16 MB) once, best effort: a failure is logged and the CPU decodes, the
      * route stays on. Apart from [install] so a phone that installed the route before Round 2 gets it too. ⚠ Blocking.
+     * ⚠ A Cancel is no failure to shrug off: it ends the launch.
      */
-    fun ensureAnimaVae(context: Context, caps: DeviceProbe.Caps = DeviceProbe.caps()) {
+    fun ensureAnimaVae(context: Context, caps: DeviceProbe.Caps = DeviceProbe.caps(), cancelled: () -> Boolean = { false }) {
         val t = animaVaeFor(caps) ?: return
         val dest = File(dir(context), t.file)
         if (dest.length() == t.bytes) return
         runCatching {
             val part = File(dest.path + ".part")
-            download(t.url, t.fallbackUrl, part, t.bytes, {}, { false })
+            download(t.url, t.fallbackUrl, part, t.bytes, {}, cancelled)
             if (part.length() != t.bytes || !part.renameTo(dest)) {
                 part.delete()
                 throw IOException("${t.file}: download incomplete")
             }
-        }.onFailure { Log.w(TAG, "anima decoder context: ${it.message}; the CPU decodes") }
+        }.onFailure {
+            if (cancelled()) throw ConversionCancelled()
+            Log.w(TAG, "anima decoder context: ${it.message}; the CPU decodes")
+        }
     }
 
     /**
@@ -313,7 +322,14 @@ object HexAnima {
      */
     fun mossVaeOn(caps: DeviceProbe.Caps): Boolean = chip(caps)
 
-    fun prepareMoss(context: Context, model: File, caps: DeviceProbe.Caps = DeviceProbe.caps(), onLine: (String) -> Unit = {}): File {
+    /**
+     * ⚠ [cancelled] is asked during the 130 MB of downloads too: [cancelConversion] finds no converter then, so a Cancel was
+     * lost and the 12 GB copy ran to its end.
+     */
+    fun prepareMoss(
+        context: Context, model: File, caps: DeviceProbe.Caps = DeviceProbe.caps(),
+        cancelled: () -> Boolean = { false }, onLine: (String) -> Unit = {},
+    ): File {
         mossPack(model)?.let { return it }
         // ⚠ Round 2: the originals stay (the user's rule), so the pack needs its own room: said before minutes of work.
         val free = runCatching { android.os.StatFs(model.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
@@ -325,7 +341,7 @@ object HexAnima {
             val dest = if (f === MOSS_VAE) mossVae(context) else File(model, f.file)
             if (dest.length() == f.bytes) continue
             val part = File(dest.path + ".part")
-            download(f.url, f.fallbackUrl, part, f.bytes, {}, { false })
+            download(f.url, f.fallbackUrl, part, f.bytes, {}, cancelled)
             if (part.length() != f.bytes || !part.renameTo(dest)) {
                 part.delete()
                 // ⚠ Not the route failing (FIXREVIEW-1): a plain IOException here switched the route off.
@@ -333,21 +349,12 @@ object HexAnima {
             }
         }
         val out = File(model, MOSS_PACK).apply { deleteRecursively(); mkdirs() }
-        val lines = mutableListOf<String>()
-        convertCancelled = false
-        val p = ProcessBuilder(LINKER, bin(context, "mossconv").absolutePath, "convert", model.absolutePath, out.absolutePath)
-            .redirectErrorStream(true).start()
-        converter = p
-        p.inputStream.bufferedReader().forEachLine { l -> lines += l; if (lines.size > 40) lines.removeAt(0); onLine(l) }
-        val rc = p.waitFor()
-        converter = null
-        if (convertCancelled) {
+        try {
+            val lines = convert(listOf(LINKER, bin(context, "mossconv").absolutePath, "convert", model.absolutePath, out.absolutePath), cancelled, onLine)
+            if (mossPack(model) == null) throw IOException("mossconv failed: ${lines.takeLast(3).joinToString(" / ")}")
+        } catch (e: Throwable) {
             out.deleteRecursively()
-            throw ConversionCancelled()
-        }
-        if (rc != 0 || mossPack(model) == null) {
-            out.deleteRecursively()
-            throw IOException("mossconv failed (exit $rc): ${lines.takeLast(3).joinToString(" / ")}")
+            throw e
         }
         Log.i(TAG, "converted ${model.name} into ${out.name}")
         return out
@@ -432,6 +439,8 @@ object HexAnima {
      * lines: the process is ended at once and a CancellationException leaves here.
      */
     internal fun convert(cmd: List<String>, cancelled: () -> Boolean, onLine: (String) -> Unit): List<String> {
+        // ⚠ Cancelled during the downloads before it: not even started.
+        if (cancelled()) throw kotlinx.coroutines.CancellationException("cancelled before the model was converted")
         convertCancelled = false
         val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
         converter = p
@@ -463,8 +472,15 @@ object HexAnima {
      * ⭐ The engine's environment for Wan on the route (engine `dit/230`): `wanrun` through the linker on [pack], everything else on
      * the CPU. The kernels are found through the launch's own ADSP_LIBRARY_PATH, which `wanrun` inherits.
      */
+    /**
+     * ⭐ The folder the engine and `wanrun` pass their files through, made again when it is gone. ⚠⚠ Asked before EVERY clip
+     * ([com.abrah.nightmare.npu.WanVideoNode]), not only at the launch: it is in the cache, which Clean temp files and Android empty
+     * while the backend stays up, and then every Run failed with "the text failed ()" until the app was restarted.
+     */
+    fun wanWork(context: Context): File = File(context.cacheDir, "hexanima-wan").apply { mkdirs() }
+
     fun wanEnv(context: Context, pack: File): Map<String, String> {
-        val work = File(context.cacheDir, "hexanima-wan").apply { mkdirs() }
+        val work = wanWork(context)
         return mapOf(
             "NM_WAN_EXTERN" to bin(context, "wanrun").absolutePath,
             "NM_WAN_PACK" to pack.absolutePath,
@@ -476,41 +492,58 @@ object HexAnima {
         )
     }
 
-    /** ⚠ Pure: why the newest Wan clip's runner failed, from the engine's log, or null (engine `dit/230`'s error line). */
+    /**
+     * ⚠ Pure: why the newest Wan clip's runner failed, from the engine's log, or null (engine `dit/230`'s error line). ⚠ Only
+     * the newest request's lines: the engine outlives a failed runner, and an older clip's failure was blamed for a later one.
+     */
     fun wanFailure(lines: Iterable<String>): String? =
-        lines.lastOrNull { "wan extern:" in it && " failed (" in it }?.substringAfter("wan extern: ")?.substringBefore("; its log:")
+        lines.toList().takeLastWhile { "Video Rcvd: P:" !in it }.lastOrNull { "wan extern:" in it && " failed (" in it }?.substringAfter("wan extern: ")?.substringBefore("; its log:")
 
     /** ⭐ Every runner the asset holds: an unpack missing one (an older sideloaded build) is fetched again. */
     val RUNNERS = listOf("animad", "megarun", "animaconv", "mossrun", "lorafold", "mossconv", "vaerun", "vaetile", "wanrun", "wanconv")
 
     // ⚠ Round 2 (the S25, 2026-12-14): a Round 1 sideload stamped with [URL] had no `vaerun`, so the NPU decoder was never
     // offered and the CPU decoded with no word why. Every runner is checked, not just `animad`.
-    fun isInstalled(context: Context): Boolean =
-        runCatching { stamp(context).readText().trim() }.getOrNull() == URL &&
-            RUNNERS.all { bin(context, it).isFile } && taeFile(context).length() == TAEW21.bytes
+    /**
+     * ⭐ Whether a launch has its files: Wan's ([wan]), or Anima's and MOSS's. ⚠ The two ask for different ones: Wan never reads
+     * Anima's decoder ([TAEW21], 22.6 MB), and Anima and MOSS run on the release before Wan's, so an update downloads nothing
+     * they need and a phone that is offline goes on rendering.
+     */
+    fun isInstalled(context: Context, wan: Boolean = false): Boolean =
+        runnersHere(context, wan) && (wan || taeFile(context).length() == TAEW21.bytes)
+
+    private val WAN_RUNNERS = setOf("wanrun", "wanconv")
+
+    private fun runnersHere(context: Context, wan: Boolean): Boolean {
+        val from = runCatching { stamp(context).readText().trim() }.getOrNull()
+        return (from == URL || !wan && from == URL_BEFORE_WAN) && RUNNERS.all { (!wan && it in WAN_RUNNERS) || bin(context, it).isFile }
+    }
 
     fun taeFile(context: Context): File = File(dir(context), TAEW21.file)
 
     private val installLock = Any()
 
-    /** ⚠ Blocking. The asset (~1 MB) and TAEHV (22.6 MB), each through a `.part`, length- and hash-checked. */
-    fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit = {}, isCancelled: () -> Boolean = { false }) =
+    /** ⚠ Blocking. What [isInstalled] misses: the asset (2.3 MB) and, not for [wan], TAEHV (22.6 MB), each through a `.part`, length- and hash-checked. */
+    fun install(context: Context, wan: Boolean = false, onSay: (String) -> Unit = {}, isCancelled: () -> Boolean = { false }) =
         synchronized(installLock) {
-            if (isInstalled(context)) return@synchronized
+            if (isInstalled(context, wan)) return@synchronized
             if (BYTES <= 0) throw IOException("$LABEL: this build names no release asset")
             val d = dir(context).apply { mkdirs() }
-            val zip = File(d, "hexanima.zip.part")
-            download(HF_URL, URL, zip, BYTES, onProgress, isCancelled)
-            if (zip.length() != BYTES || sha256(zip) != SHA256) {
-                val got = zip.length()
-                zip.delete()
-                throw DownloadFailed("$LABEL: downloaded $got bytes that are not the release's ($BYTES)")
+            onSay("downloading this phone's NPU files, once")
+            if (!runnersHere(context, wan)) {
+                val zip = File(d, "hexanima.zip.part")
+                download(HF_URL, URL, zip, BYTES, {}, isCancelled)
+                if (zip.length() != BYTES || sha256(zip) != SHA256) {
+                    val got = zip.length()
+                    zip.delete()
+                    throw DownloadFailed("$LABEL: downloaded $got bytes that are not the release's ($BYTES)")
+                }
+                installFrom(context, zip)
             }
-            installFrom(context, zip)
             val tae = taeFile(context)
-            if (tae.length() != TAEW21.bytes) {
+            if (!wan && tae.length() != TAEW21.bytes) {
                 val part = File(tae.path + ".part")
-                download(TAEW21.url, TAEW21.fallbackUrl, part, TAEW21.bytes, onProgress, isCancelled)
+                download(TAEW21.url, TAEW21.fallbackUrl, part, TAEW21.bytes, {}, isCancelled)
                 if (part.length() != TAEW21.bytes || !part.renameTo(tae)) {
                     part.delete()
                     throw DownloadFailed("${TAEW21.file}: download incomplete")
@@ -589,28 +622,20 @@ object HexAnima {
      * when it has one (BF16/F16/F32), else the model's `dit.gguf` (Q8_0 maps onto the tiles exactly). ⚠ Blocking.
      * Needs 2.6 GB (2B) or 3.6 GB (2.9B) free.
      */
-    fun prepareAnima(context: Context, model: File, onLine: (String) -> Unit = {}): File {
+    fun prepareAnima(context: Context, model: File, cancelled: () -> Boolean = { false }, onLine: (String) -> Unit = {}): File {
         animaTiles(model)?.let { return it }
         val src = listOf("dit.safetensors", "dit.gguf").map { File(model, it) }.firstOrNull { it.isFile }
             ?: throw IOException("no dit.gguf or dit.safetensors in ${model.name}")
         val out = File(model, ANIMA_TILES).apply { deleteRecursively(); mkdirs() }
         val stub = File(out, "stub.part")
-        val lines = mutableListOf<String>()
-        convertCancelled = false
-        val p = ProcessBuilder(LINKER, bin(context, "animaconv").absolutePath, "convert", src.absolutePath, out.absolutePath, stub.absolutePath)
-            .redirectErrorStream(true).start()
-        converter = p
-        p.inputStream.bufferedReader().forEachLine { l -> lines += l; if (lines.size > 40) lines.removeAt(0); onLine(l) }
-        val rc = p.waitFor()
-        converter = null
-        if (convertCancelled) {
+        try {
+            val cmd = listOf(LINKER, bin(context, "animaconv").absolutePath, "convert", src.absolutePath, out.absolutePath, stub.absolutePath)
+            val lines = convert(cmd, cancelled, onLine)
+            stub.delete()
+            if (lines.lastOrNull()?.trim() != "done") throw IOException("animaconv failed: ${lines.takeLast(3).joinToString(" / ")}")
+        } catch (e: Throwable) {
             out.deleteRecursively()
-            throw ConversionCancelled()
-        }
-        stub.delete()
-        if (rc != 0 || lines.lastOrNull()?.trim() != "done") {
-            out.deleteRecursively()
-            throw IOException("animaconv failed (exit $rc): ${lines.takeLast(3).joinToString(" / ")}")
+            throw e
         }
         File(out, ".done").writeText(src.name)
         Log.i(TAG, "converted ${model.name}/${src.name} into ${out.name}")

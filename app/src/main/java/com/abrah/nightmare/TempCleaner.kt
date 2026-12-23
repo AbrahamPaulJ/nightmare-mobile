@@ -126,7 +126,7 @@ object TempCleaner {
     /** ⭐ Whether [targets] holds the 8 Gen 1 route's copies because the route is off: the confirm says so. ⚠ Not with the
      * route on: a half-made copy goes then too, and the sentence gives "off" as the reason. ⚠ Off the main thread. */
     fun takesRouteCopies(context: Context, busy: Boolean = false): Boolean =
-        !HexAnima.routeOn() && targets(context, busy).any { it.name == HexAnima.MOSS_PACK || it.name == HexAnima.ANIMA_TILES }
+        !HexAnima.routeOn() && targets(context, busy).any { it.name in HexAnima.COPIES }
 
     /**
      * ⚠⚠ Audit A11-3: what the cache folder may lose while anything runs, by name. ⚠ The list used to name what to KEEP,

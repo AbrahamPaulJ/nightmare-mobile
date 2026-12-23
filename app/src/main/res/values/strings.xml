@@ -128,6 +128,7 @@
     <string name="video_models_note">One download of %1$s GB, in 21 parts. It resumes, so a dropped connection costs only the file it was on.</string>
     <string name="video_about">Text and image to video on the NPU. No backend, no checkpoint.</string>
     <string name="wan_about">Text and image to video with Wan 2.2: 5 second clips at 832x480 or 1280x704. Slower than Neodragon and much better. 6.25 GB: the Wan 2.2 Turbo DiT, its umT5 text encoder and a small decoder.</string>
+    <string name="wan_about_gen1">Text and image to video with Wan 2.2. 6.25 GB: the Wan 2.2 Turbo DiT, its umT5 text encoder and a small decoder.</string>
     <string name="wan14_i2v_about">Image to video with Wan 2.2 14B: your picture moving, with the motion and detail of the 14B. Open Image to video and choose Wan 2.2 14B as its model, or use the Text to video (14B) flow. About 9 minutes for 2 seconds at 480x832 and 12 minutes for 1 second at 720x1280 on an 8 Elite; faces come out much sharper at the larger size. 8 Elite or newer, 12 GB phones and up. About 21 GB (two 8.6 GB models with the 4-step speed-up built in); with Wan 2.2 Turbo installed its text encoder is shared. Use Wi-Fi.</string>
     <string name="wan13_nsfw_about">Text to video for adult content with NSFW Wan 1.3B, a Wan 2.1 fine-tune made by the community (NSFW-API). Text only, no picture in. Slower than Wan 2.2 Turbo for the same length: about 2 minutes for 2 seconds at 832x480 on an 8 Elite. 8 Elite or newer. A 2.8 GB download, converted to 1.5 GB on the phone, plus a 91 MB speed-up; with Wan 2.2 Turbo installed its 3.7 GB text encoder is shared. Use Wi-Fi.</string>
     <string name="mb_of_total">%1$d of %2$d MB</string>
@@ -174,7 +175,7 @@
     <string name="clean_temp_none">Nothing to clean.</string>
     <string name="clean_temp_confirm">Delete %1$d MB of temp files?</string>
     <string name="clean_temp_confirm_body">An unfinished download starts again from the beginning rather than resuming. Models, pictures, saved flows and embeddings are not touched.</string>
-    <string name="clean_temp_route_copies">The NPU copies of Anima and MOSS go too, since NPU for Anima and MOSS is off. The models stay.</string>
+    <string name="clean_temp_route_copies">The NPU copies of Anima, MOSS and Wan go too, since NPU for Anima, MOSS and Wan is off. The models stay.</string>
     <!-- A recommended flow this chip cannot run: chip, its HTP arch, the one needed. -->
     <string name="flow_unsupported">%1$s is HTP v%2$d. This flow needs v%3$d (Snapdragon %4$s).</string>
     <string name="segmenter_loading">Loading the segmenter. The first tap on a picture takes a moment…</string>
@@ -289,6 +290,8 @@
     <string name="run_wan_npu_warning">%1$s for %2$s s needs about %3$s GB of NPU memory at once, more than this phone\'s NPU takes, so it will probably fail. Trying anyway</string>
     <string name="run_wan_gen1_parts">Wan makes one part a clip on this phone: the first of %1$s is made</string>
     <string name="run_wan_gen1_loras">Wan takes no LoRAs on this phone: %1$s skipped</string>
+    <string name="run_wan_needs_switch">%1$s runs on this phone only through its NPU kernels. Turn on \"%2$s\" in Settings</string>
+    <string name="run_moss_needs_switch">%1$s on this phone was converted for the NPU and its original files were removed to save space. Turn on \"%2$s\" in Settings, or download the model again</string>
     <string name="run_wan_gen1_picture">Wan makes clips from text only on this phone for now. Unwire the picture, or open Text to video</string>
     <string name="run_wan_streams_anyway">This clip streams its model whichever way Video: stream the model is set: it cannot be held whole on this phone\'s NPU.</string>
     <string name="run_sdxl_lowram_anyway">SDXL runs in low RAM mode on this phone whichever way the switch is set: without it SDXL fills a phone under 16 GB and Android closes apps.</string>
@@ -891,6 +894,7 @@
     <string name="flow_snapref_about">Draw the character of your picture in a new scene, with Anima and SnapRef. Hair and face hold; the outfit can change, so describe it in the prompt.</string>
     <string name="flow_t2v_name">Text to video</string>
     <string name="flow_t2v_about">A prompt into a clip. Wan 2.2 Turbo by default (minutes, much better); switch the video node to Neodragon for 2 s in about 30 s.</string>
+    <string name="flow_t2v_about_gen1">A prompt into a short clip with Wan 2.2 Turbo.</string>
     <string name="flow_i2v_name">Image to video</string>
     <string name="flow_t2v14_name">Text to video (14B)</string>
     <string name="flow_h3ref_name">Reference to video</string>
@@ -898,7 +902,9 @@
     <string name="title_i2v14">Image to video (14B)</string>
     <string name="flow_t2v14_about">Your picture model makes the first frame from the prompt, then Wan 2.2 14B animates it: the best motion and detail, and slow. Check the picture first: a new one takes seconds, a new clip minutes.</string>
     <string name="flow_i2v_about">A picture as the first frame of a clip, moving the way the prompt says. Wan 2.2 Turbo by default; Neodragon on the video node for speed.</string>
+    <string name="flow_i2v_about_gen1">A picture as the first frame of a short clip, moving the way the prompt says, with Wan 2.2 Turbo.</string>
     <string name="hint_wan_seconds">Clip length in seconds, 24 frames each; 0 makes one still picture. 5 s at 480p takes about 3 minutes on an 8 Elite.</string>
+    <string name="hint_wan_seconds_gen1">Clip length in seconds, 24 frames each. A shorter clip is done sooner.</string>
     <string name="hint_wan_size">Recommended: 1280x704 or 704x1280, the size Wan 2.2 is made for. 832x480 or 480x832 is about three times faster but can look soft or distorted. Any shape up to 1280x704 worth of pixels; the other side shrinks when you pass it.</string>
     <string name="hint_wan14_size">Recommended: 1280x720 or 720x1280 for faces and fine detail (about 12 minutes for 1 second on an 8 Elite). 832x480 or 480x832 to try an idea first (about 5 minutes for 1 second), but faces come out soft. Any shape up to 1280x720 worth of pixels; the other side shrinks when you pass it.</string>
     <string name="hint_wan13_size">832x480 or 480x832 is its native size and the largest it makes. Smaller is faster. Any shape up to 832x480 worth of pixels; the other side shrinks when you pass it.</string>

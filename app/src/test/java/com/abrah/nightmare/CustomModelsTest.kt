@@ -527,6 +527,69 @@ class CustomModelsTest {
         assertEquals(ModelCatalog.SD15_REQUIRED.toSet(), files("killed"))
     }
 
+    /** ⭐ The new import refers to the old folder's parts (same size, nothing to download): they went with it, gigabytes of them. */
+    @Test
+    fun thePartsANewImportReadsInTheOldFolderMoveToIt() {
+        CustomModels.import(ctx, "mine", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() })
+        File(root(), "mine/vae.safetensors").writeText("the only copy")
+        val swap = CustomModels.beginReplace(ctx, "mine")
+        val dir = File(root(), "mine")
+        SharedFiles.writeRef(dir, "vae.safetensors", File(swap.aside!!, "vae.safetensors"))
+        swap.done()
+        assertFalse(swap.aside!!.exists())
+        assertEquals("the only copy", File(dir, "vae.safetensors").readText())
+        assertFalse(SharedFiles.refFile(dir, "vae.safetensors").exists())
+    }
+
+    /** ⭐ A model whose parts another import reads was deleted before the new file was read: a Cancel left nothing. */
+    @Test
+    fun aFailedImportOverAModelOthersReadBringsItBack() {
+        CustomModels.import(ctx, "lender", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() })
+        File(root(), "lender/vae.safetensors").writeText("shared")
+        val reader = onDisk("reader", ModelCatalog.SD15_REQUIRED)
+        SharedFiles.writeRef(reader, "vae.safetensors", File(root(), "lender/vae.safetensors"))
+        val swap = CustomModels.beginReplace(ctx, "lender")
+        assertNotNull("kept until the new one is whole", swap.aside)
+        assertEquals("shared", File(reader, "vae.safetensors").readText())
+        swap.failed()
+        assertEquals(ModelCatalog.SD15_REQUIRED.toSet(), files("lender"))
+        assertEquals("shared", File(reader, "vae.safetensors").readText())
+    }
+
+    /** ⭐ A new import killed half way: hidden gigabytes, and its name read as taken. One under way is left alone. */
+    @Test
+    fun aHalfMadeFolderGoesUnlessItsImportIsRunning() {
+        onDisk("killed", listOf(".importing", "dit.gguf.part", "vae.safetensors"))
+        val live = CustomModels.beginReplace(ctx, "live")
+        File(root(), "live/dit.gguf.part").writeText("x")
+        CustomModels.scan(ctx)
+        assertFalse(File(root(), "killed").exists())
+        assertTrue(File(root(), "live/dit.gguf.part").isFile)
+        live.failed()
+    }
+
+    /** ⭐ …and one from before the mark existed may be imported again under its own name; another tool's folder may not. */
+    @Test
+    fun anOlderVersionsHalfMadeImportGivesItsNameBack() {
+        onDisk("old", listOf("dit.safetensors.part", "vae.safetensors"))
+        CustomModels.beginReplace(ctx, "old").run { assertEquals(null, aside); failed() }
+        onDisk("tool", listOf("dit.gguf.part", "encoder.onnx"))
+        assertThrows(IllegalArgumentException::class.java) { CustomModels.beginReplace(ctx, "tool") }
+        assertTrue(File(root(), "tool/encoder.onnx").isFile)
+    }
+
+    /** ⭐ …and the same when the app was killed before [CustomModels.Replace.done]. */
+    @Test
+    fun thePartsReadInAFolderLeftAsideMoveToTheWholeImport() {
+        val part = ModelCatalog.SD15_REQUIRED.last()
+        val aside = onDisk(".replaced-whole", ModelCatalog.SD15_REQUIRED)
+        val dir = onDisk("whole", ModelCatalog.SD15_REQUIRED - part)
+        SharedFiles.writeRef(dir, part, File(aside, part))
+        CustomModels.scan(ctx)
+        assertFalse(aside.exists())
+        assertTrue(File(dir, part).isFile)
+    }
+
     @Test
     fun aHalfMadeImportLeftByAKilledAppCanBeImportedAgain() {
         val swap = CustomModels.beginReplace(ctx, "half")

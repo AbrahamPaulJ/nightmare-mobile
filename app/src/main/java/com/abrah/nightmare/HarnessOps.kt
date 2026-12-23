@@ -1829,7 +1829,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         }
         say(
             "hexanima: switch=${Prefs.v69Npu} force=${Prefs.hexAnimaForce} chip=${HexAnima.chip(DeviceProbe.caps())} " +
-                "installed=${HexAnima.isInstalled(ctx)} tae=${HexAnima.taeFile(ctx).length()} launched=${BackendProcess.launchedHexAnima} " +
+                "installed=${HexAnima.isInstalled(ctx)} wan=${HexAnima.isInstalled(ctx, wan = true)} tae=${HexAnima.taeFile(ctx).length()} launched=${BackendProcess.launchedHexAnima} " +
                 "vae=${HexAnima.animaVae(ctx)?.name ?: "none"}${if (HexAnima.animaVaeOff) " (off)" else ""}",
         )
     }

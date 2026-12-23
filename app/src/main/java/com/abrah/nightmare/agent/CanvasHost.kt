@@ -83,8 +83,9 @@ class VmCanvasHost(
             if (refused != null) return refused
             runBlocking { withContext(Dispatchers.Main) { vm.runJobNow() }?.join() }
             // ⭐ Audit A07-7: a Run that only opened the download popup is not a run: it left no error, and the picture of
-            // the run before was handed over as this one's.
-            return main { vm.missingModel }?.takeIf { it !== asked }
+            // the run before was handed over as this one's. ⚠ The run's own word first: a popup still open from the run
+            // before is the same object for the segmenter, the parser and the engine.
+            return main { vm.runAskedFor ?: vm.missingModel?.takeIf { it !== asked } }
                 ?.let { "${it.label} is not installed. The app is asking the person to download it" }
         } finally {
             vm.agentRunning = false

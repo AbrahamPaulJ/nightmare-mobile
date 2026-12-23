@@ -72,8 +72,13 @@ class RouteCopiesTest {
         repeat(30) { File(pack, "blk%02d.bin".format(it)).writeText("x") }
         File(pack, ".done").writeText("dit.gguf ${own.length()}")
         assertEquals(emptyList<File>(), HexAnima.unusedCopies(wan))
+        assertFalse(TempCleaner.takesRouteCopies(ctx))
         Prefs.v69Npu = false
         assertEquals(listOf(pack), HexAnima.unusedCopies(wan))
+        // ⭐ …and the confirm says so with Wan's as the only copy, by the switch's own name.
+        assertTrue(TempCleaner.takesRouteCopies(ctx))
+        assertTrue(ctx.getString(R.string.dit_v69_npu).startsWith("NPU for Anima, MOSS and Wan"))
+        assertTrue("NPU for Anima, MOSS and Wan is off" in ctx.getString(R.string.clean_temp_route_copies))
     }
 
     /** ⚠ A half-made copy goes with the route ON too: the confirm must not say it is off. */

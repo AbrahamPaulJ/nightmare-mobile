@@ -131,7 +131,7 @@
     <string name="clean_temp_none">没有需要清理的文件。</string>
     <string name="clean_temp_confirm">删除 %1$d MB 临时文件？</string>
     <string name="clean_temp_confirm_body">未完成的下载将从头开始，而不是继续。模型、图片、已保存的工作流和嵌入不会受影响。</string>
-    <string name="clean_temp_route_copies">由于“用 NPU 运行 Anima 和 MOSS”已关闭，它们的 NPU 副本也会删除。模型本身会保留。</string>
+    <string name="clean_temp_route_copies">由于“用 NPU 运行 Anima、MOSS 和 Wan”已关闭，它们的 NPU 副本也会删除。模型本身会保留。</string>
     <string name="flow_unsupported">%1$s 的 HTP 为 v%2$d，而此工作流需要 v%3$d（骁龙 %4$s）。</string>
     <string name="segmenter_loading">正在加载分割模型，对一张图片的首次点选需要稍等…</string>
     <string name="battery_allow">允许后台运行</string>
@@ -158,6 +158,7 @@
     <string name="video">视频</string>
     <string name="video_about">在 NPU 上由文字和图片生成视频。无需后端，无需检查点。</string>
     <string name="wan_about">使用 Wan 2.2 由文字和图片生成视频：5 秒视频，832x480 或 1280x704。比 Neodragon 慢，但效果好得多。共 6.25 GB：Wan 2.2 Turbo DiT、umT5 文本编码器和一个小型解码器。</string>
+    <string name="wan_about_gen1">使用 Wan 2.2 由文字和图片生成视频。共 6.25 GB：Wan 2.2 Turbo DiT、umT5 文本编码器和一个小型解码器。</string>
     <string name="wan14_i2v_about">使用 Wan 2.2 14B 由图片生成视频：让你的图片动起来，具有 14B 的动作和细节。打开“图生视频”并选择 Wan 2.2 14B 作为模型，或使用“文本生成视频（14B）”流程。8 Elite 上 480x832 的 2 秒约 9 分钟，720x1280 的 1 秒约 12 分钟；尺寸越大，人脸越清晰。需要 8 Elite 或更新芯片、12 GB 及以上内存。约 21 GB（两个 8.6 GB 模型，内置 4 步加速）；如已安装 Wan 2.2 Turbo，则共用它的文本编码器。请使用 Wi-Fi。</string>
     <string name="wan13_nsfw_about">使用 NSFW Wan 1.3B 由文字生成成人内容视频，这是社区（NSFW-API）基于 Wan 2.1 微调的模型。仅文字输入，不接受图片。相同时长下比 Wan 2.2 Turbo 慢：8 Elite 上 832x480 的 2 秒约 2 分钟。需要 8 Elite 或更新芯片。下载 2.8 GB，在手机上转换为 1.5 GB，另加 91 MB 加速模型；如已安装 Wan 2.2 Turbo，则共用它 3.7 GB 的文本编码器。请使用 Wi-Fi。</string>
     <string name="video_delete_body">将释放 %1$d MB。要找回它们需要下载 %2$d MB。在重新安装之前，所有视频工作流都无法运行。</string>
@@ -266,6 +267,8 @@
     <string name="run_wan_npu_warning">%1$s、%2$s 秒一次需要约 %3$s GB 的 NPU 内存，超出这台手机 NPU 的承受范围，很可能会失败。仍然尝试</string>
     <string name="run_wan_gen1_parts">此手机上的 Wan 每个视频只生成一段：将生成 %1$s 段中的第一段</string>
     <string name="run_wan_gen1_loras">此手机上的 Wan 不支持 LoRA：已跳过 %1$s</string>
+    <string name="run_wan_needs_switch">%1$s 在此手机上只能通过 NPU 内核运行。请在设置中打开“%2$s”</string>
+    <string name="run_moss_needs_switch">此手机上的 %1$s 已转换为 NPU 版本，并删除了原始文件以节省空间。请在设置中打开“%2$s”，或重新下载模型</string>
     <string name="run_wan_gen1_picture">此手机上的 Wan 目前只能用文字生成视频。请断开图片，或打开“文字生成视频”</string>
     <string name="run_wan_streams_anyway">无论流式读取模型开关如何设置，此片段都会流式读取模型：这台手机的 NPU 无法完整容纳它。</string>
     <string name="run_sdxl_lowram_anyway">无论开关如何设置，SDXL 在这台手机上都以低内存模式运行：否则在内存小于 16 GB 的手机上 SDXL 会占满内存，Android 会关闭应用。</string>
@@ -863,6 +866,7 @@
     <string name="flow_snapref_about">用 Anima 和 SnapRef 把你图片中的角色画进新场景。头发和脸保持一致；服装可能会变，请在提示词中描述。</string>
     <string name="flow_t2v_name">文生视频</string>
     <string name="flow_t2v_about">提示词生成视频。默认使用 Wan 2.2 Turbo（需要几分钟，效果好得多）；将视频节点切换为 Neodragon 约 30 秒生成 2 秒。</string>
+    <string name="flow_t2v_about_gen1">使用 Wan 2.2 Turbo 由提示词生成短视频。</string>
     <string name="flow_i2v_name">图生视频</string>
     <string name="flow_t2v14_name">文本生成视频（14B）</string>
     <string name="flow_h3ref_name">参考图生视频</string>
@@ -870,7 +874,9 @@
     <string name="title_i2v14">图生视频（14B）</string>
     <string name="flow_t2v14_about">先用你的图片模型按提示词生成第一帧，再由 Wan 2.2 14B 让它动起来：动作和细节最好，但较慢。先检查图片：重新生成图片只需几秒，重新生成视频要几分钟。</string>
     <string name="flow_i2v_about">以图片为第一帧，按提示词运动。默认使用 Wan 2.2 Turbo；为了速度可在视频节点选择 Neodragon。</string>
+    <string name="flow_i2v_about_gen1">以图片为短视频的第一帧，使用 Wan 2.2 Turbo 按提示词运动。</string>
     <string name="hint_wan_seconds">视频时长（秒），每秒 24 帧；0 生成一张静止图片。在 8 Elite 上，480p 5 秒约需 3 分钟。</string>
+    <string name="hint_wan_seconds_gen1">视频时长（秒），每秒 24 帧。越短完成得越快。</string>
     <string name="hint_wan_size">推荐：1280x704 或 704x1280，Wan 2.2 的设计尺寸。832x480 或 480x832 约快三倍，但可能模糊或变形。任意比例，像素总数不超过 1280x704；超出时另一边会自动缩小。</string>
     <string name="hint_wan14_size">推荐：1280x720 或 720x1280，人脸和细节最清晰（8 Elite 上 1 秒约 12 分钟）。可先用 832x480 或 480x832 试想法（1 秒约 5 分钟），但人脸会偏模糊。任意比例，像素总数不超过 1280x720；超出时另一边会自动缩小。</string>
     <string name="hint_wan13_size">832x480 或 480x832 是它的原生尺寸，也是最大尺寸。尺寸越小越快。任意比例，像素总数不超过 832x480；超出时另一边会自动缩小。</string>
@@ -1568,7 +1574,7 @@
     <string name="gpu_title">GPU</string>
     <string name="gpu_note">适用于 NPU 无法运行 DiT 模型的手机，以及想试用显卡芯片的任何人。</string>
     <string name="dit_v69_npu">用 NPU 运行 Anima、MOSS 和 Wan（HexAnima 内核）</string>
-    <string name="dit_v69_npu_hint">在此芯片上，Anima、MOSS-Image 和 Wan 2.2 Turbo 通过 HexAnima 的内核在 NPU 上运行：首次下载 40 MB，然后每个模型只转换一次权重(Anima 约 2.5 GB；Wan 为 5.1 GB；MOSS-Image 为 12 GB，原始文件会保留)。图像解码也在 NPU 上进行。如果生成失败，应用会关闭此选项，下次运行将使用 GPU 或 CPU。只有打开此选项时，Wan 才能在此芯片上运行。其他 DiT 模型使用 GPU 或 CPU。</string>
+    <string name="dit_v69_npu_hint">在此芯片上，Anima、MOSS-Image 和 Wan 2.2 Turbo 通过 HexAnima 的内核在 NPU 上运行：首次下载 40 MB，然后每个模型只转换一次权重(Anima 约 2.5 GB；Wan 为 5.1 GB；MOSS-Image 为 12 GB，原始文件会保留)。图像解码也在 NPU 上进行。如果图片生成失败，应用会关闭此选项，下次运行将使用 GPU 或 CPU。只有打开此选项时，Wan 才能在此芯片上运行。其他 DiT 模型使用 GPU 或 CPU。</string>
     <string name="dit_gpu">用 GPU 运行 DiT 模型</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B 在图形芯片（Adreno）上生成，而不是 NPU。比 8 Gen 2 更旧的手机无论此开关如何都会对 Klein 4B 使用它：在那里它取代 CPU，CPU 每张图最多要 20 分钟。会下载第二个引擎（23 MB）和 Q4_0 模型。比能用的 NPU 慢；生成时屏幕仍可操作。在 8s Gen 3 和 8s Gen 4 上，FLUX.2 Klein 4B 使用 NPU，除非在该模型的“运行于”里选 GPU。</string>
     <string name="dit_taesd">快速解码器</string>

@@ -249,7 +249,8 @@ fun refuseForeignFiles(graph: Graph, stored: Graph?, own: (String) -> Boolean) {
     for (n in graph.nodes) for (k in fileParams(n)) {
         val v = n.params[k].orEmpty()
         if (v.isBlank()) continue
-        if (stored?.byId?.get(n.id)?.takeIf { it.type == n.type }?.params?.get(k) == v) continue
+        // ⚠ By id alone: a `model` of another family retypes the sampler, whose mask and pictures are still the stored flow's.
+        if (stored?.byId?.get(n.id)?.params?.get(k) == v) continue
         if (own(v)) continue
         throw ApiError(
             400,

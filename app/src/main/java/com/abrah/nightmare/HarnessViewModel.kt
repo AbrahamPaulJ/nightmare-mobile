@@ -3214,6 +3214,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
+    /** ⭐ What the last Run asked the person to download instead of rendering, or null. ⚠ Not [missingModel]: that may be an older popup, still open. */
+    internal var runAskedFor: MissingModel? = null
+        private set
+
     /**
      * True when every model the canvas needs is here. Otherwise sets
      * [missingModel] for the FIRST that is not, and returns false.
@@ -3222,13 +3226,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * directory fails seconds later naming a path.
      */
     private fun modelsPresentOrAsk(): Boolean {
+        runAskedFor = null
         if (firstMissingOrAsk()) return true
         // ⭐ What is missing is DOWNLOADING (a run beside a download, GitHub #68): say so, never offer it again.
         val m = missingModel
         if (m != null && m.installId == installing) {
             missingModel = null
             runError = "${m.label} is downloading. Run once it has finished"
-        }
+        } else runAskedFor = m
         return false
     }
 
@@ -5474,6 +5479,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 val was = LoraLibrary.held(ctx, dest)
                 copyWhole(dest) { ctx.contentResolver.openInputStream(uri) }
                 LoraLibrary.landed(ctx, dest, was)
+                LoraInstall.forget(ctx, safeName)
                 safeName
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -5989,7 +5995,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteLora(name: String) {
         val f = java.io.File(BackendProcess.lorasDir(getApplication()), java.io.File(name).name)
         LoraLibrary.leaving(getApplication(), f)
-        if (f.delete()) say("deleted LoRA $name")
+        if (f.delete()) {
+            LoraInstall.forget(getApplication(), f.name)
+            say("deleted LoRA $name")
+        }
         refreshLoras()
         // ⚠ …and on the way out too: a node still naming it must now REFUSE,
         // not serve the picture it made while the file was there.
@@ -6434,7 +6443,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun selectModel(spec: ModelSpec) {
+    fun selectModel(spec: ModelSpec) = selectModel(spec, afterRun = false)
+
+    private fun selectModel(spec: ModelSpec, afterRun: Boolean) {
         val ctx = getApplication<Application>()
         // ⭐ Audit V2-4: never under a run. A download or import that ended mid-render selected its model here: the run
         // panel's timer and lines went, every sampler on the canvas was retargeted under the render, and the backend
@@ -6447,7 +6458,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             say("${spec.label} is selected when this run ends")
             viewModelScope.launch {
                 while (busy && runLog.running) kotlinx.coroutines.delay(250)
-                if (pendingSelect == spec.id) selectModel(spec)
+                if (pendingSelect == spec.id) selectModel(spec, afterRun = true)
             }
             return
         }
@@ -6455,7 +6466,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         say("model set to ${spec.label}")
         // ⚠ The last run was against the OLD checkpoint, so its timings and its
         // "done" no longer describe this canvas.
-        clearRunLog()
+        // ⚠ …but a selection that waited for a run lands a moment after it: the run's lines, its time and a sweep's "in
+        // Results" went before anyone read them. ⇒ Kept until the next Run, with a line saying which model came after it.
+        if (!afterRun) clearRunLog()
+        else if (runLog.lines.isNotEmpty()) runLog = runLog.copy(
+            lines = runLog.lines + com.abrah.nightmare.canvas.RunLine("model", "${spec.label} was selected after this run"),
+        )
         // ⚠⚠ Every derived PICTURE is stale too, not just the params. A model
         // switch changes the render size, so a `crop` that already has a 512
         // picture must remake it at 1024 — and a signature is only rechecked
@@ -11372,6 +11388,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         fitChainedImageToImage()
         canvasStatus.clear()
         runError = null
+        runAskedFor = null
         // ⚠ `elapsedRealtime`, not `currentTimeMillis`: a clock correction
         // mid-render must not make the timer jump or go backwards.
         runLog = com.abrah.nightmare.canvas.RunLogState(

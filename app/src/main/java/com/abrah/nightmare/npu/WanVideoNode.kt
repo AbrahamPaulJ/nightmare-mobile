@@ -97,7 +97,7 @@ object WanVideoNode : NodeType {
         Widget("seed", "int", "0", hintRes = R.string.hint_seed_clip),
         // ⭐ 0 = ONE frame, a still picture (a tester's wish, 2026-10-19: "1 frame Wan 2.2, basically a txt to img").
         // ⭐ The 8 Gen 1's few lengths are chips, as MiniMax H3's ([gen1Lengths]).
-        if (onGen1()) Widget("seconds", "string", GEN1_DEFAULT, options = gen1Lengths().keys.toList(), hintRes = R.string.hint_wan_seconds)
+        if (onGen1()) Widget("seconds", "string", GEN1_DEFAULT, options = gen1Lengths().keys.toList(), hintRes = R.string.hint_wan_seconds_gen1)
         else Widget("seconds", "int", "5", 0.0, MAX_SECONDS.toDouble(), hintRes = R.string.hint_wan_seconds),
         // ⭐ Twice the frames, a new one between every pair ([FrameInterp], the user's call 2026-10-26). Every Wan node.
         Widget(SMOOTH, "bool", "false", hintRes = R.string.hint_wan_smooth),
@@ -274,8 +274,31 @@ object WanVideoNode : NodeType {
         else if (node.type == H3Node.name) H3Node.framesOf(p)
         else if (node.type == name && onGen1()) gen1Frames(p["seconds"])
         else profileOf(node.type).let { prof ->
-            framesFor((p["seconds"]?.toIntOrNull() ?: prof.maxSeconds).coerceAtMost(prof.maxSeconds), prof)
+            framesFor((wholeSeconds(p["seconds"]) ?: prof.maxSeconds).coerceAtMost(prof.maxSeconds), prof)
         }
+
+    /**
+     * ⚠ Pure: Seconds as whole seconds, rounded UP; null when it is no number. ⚠ A flow made on an 8 Gen 1 can hold "0.4" ([gen1Lengths]):
+     * read as an int it was nothing, and the clip became the longest one. Not down: 0 is one still picture.
+     */
+    internal fun wholeSeconds(seconds: String?): Int? =
+        seconds?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { kotlin.math.ceil(it).toInt().coerceAtLeast(0) }
+
+    /** ⚠ Before every request on the 8 Gen 1's route ([com.abrah.nightmare.HexAnima.wanWork]). */
+    private fun readyRoute(ctx: NodeCtx, spec: com.abrah.nightmare.ModelSpec) {
+        if (spec == ModelCatalog.WAN22 && onGen1()) ctx.android?.let { com.abrah.nightmare.HexAnima.wanWork(it) }
+    }
+
+    /** ⚠ Pure: a pixel limit by a size a person knows: "1280x312" is not one. */
+    internal fun areaName(area: Long): String = if (area == 832L * 480) "832x480" else "1280x${area / 1280}"
+
+    /**
+     * ⭐ Whether every clip, and every part of one, needs a backend of its own: below the 8 Elite on our engine. ⚠ Not on the 8 Gen 1's
+     * route: a single clip never relaunched there, and each relaunch loads the text encoder again and meets the 3 GB
+     * free-memory check halfway through a clip.
+     */
+    internal fun freshBackendPerClip(arch: Int, spec: com.abrah.nightmare.ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps = com.abrah.nightmare.DeviceProbe.caps()): Boolean =
+        arch in 1..78 && !(spec == ModelCatalog.WAN22 && onGen1(caps))
 
     /**
      * ⭐ The frames ONE pass of the engine holds: the clip's, or for Motion transfer its longest part
@@ -708,7 +731,7 @@ object WanVideoNode : NodeType {
         // ⚠ The sliders cannot get here ([fitArea]); a hand-edited or plugin-written graph can.
         if (w.toLong() * h > sizeProf.maxArea) {
             throw IllegalArgumentException(
-                "node \"${node.id}\": ${w}x$h is larger than this Wan's limit of 1280x${sizeProf.maxArea / 1280} worth of pixels. Make it smaller"
+                "node \"${node.id}\": ${w}x$h is larger than this Wan's limit of ${areaName(sizeProf.maxArea.toLong())} worth of pixels. Make it smaller"
             )
         }
         val frames = framesOf(node, p)
@@ -747,7 +770,8 @@ object WanVideoNode : NodeType {
                 "${w}x$h", if (sound) H3Node.label(pass) else (pass / fps).toString(), gb(need)))
         }
         // ⭐ Why the switch seems to do nothing on this clip: it is off, and the clip streams anyway.
-        if (!com.abrah.nightmare.Prefs.wanStream && streamsAnyway(pinnedBytes(w, h, pass, prof), ram, arch, prof)) {
+        // ⚠ Not on the 8 Gen 1's route: `wanrun` runs from its own copy, and that switch does nothing there.
+        if (!gen1 && !com.abrah.nightmare.Prefs.wanStream && streamsAnyway(pinnedBytes(w, h, pass, prof), ram, arch, prof)) {
             ctx.say(ctx.text(R.string.run_wan_streams_anyway,
                 "This clip streams its model whichever way Video: stream the model is set: it cannot be held whole on this phone's NPU."))
         }
@@ -896,7 +920,7 @@ object WanVideoNode : NodeType {
         val allParts = if (motion != null && plan != null) WanFun.partsOf(plan.frames, WanFun.partFramesFor(w, h)).size else partCount
         fun allMade() = ClipFrames.resume(marker, raw, allParts, w * h * 3L, HEADER_BYTES)?.first == allParts
         val madeBefore = allMade()
-        if (!madeBefore && arch in 1..78 && !gen1 && com.abrah.nightmare.BackendProcess.processId.let { it != null && it == servedBy }) {
+        if (!madeBefore && freshBackendPerClip(arch, spec) && com.abrah.nightmare.BackendProcess.processId.let { it != null && it == servedBy }) {
             ctx.say("  a fresh backend for this clip")
             com.abrah.nightmare.BackendProcess.stop()
             if (ctx.switchKey?.invoke(keyFor(node, spec)) != true) {
@@ -945,7 +969,7 @@ object WanVideoNode : NodeType {
             Ops.Clip(raw.absolutePath, made, w, h, fps, 0L, audioPath = rawSound.takeIf { it.isFile }?.absolutePath)
         } ?: unwrap(
             // ⚠ A marker of other frames must not vouch for the ones about to be written.
-            ctx.host.also { marker.delete() }.video(
+            ctx.host.also { marker.delete(); readyRoute(ctx, spec) }.video(
                 prompt = promptText, negative = neg.text, width = w, height = h, frames = clipFrames, fps = fps,
                 // ⚠ No tiling args = no temporal tiling: H3's VAE decodes in its own chunks ([WanProfile.sound]).
                 seed = used, steps = prof.steps, sampleMethod = prof.sampler, sigmas = prof.sigmas, tilingArgs = if (sound) "" else TILING,
@@ -1228,8 +1252,8 @@ object WanVideoNode : NodeType {
                     all.readFully(buf)
                     start = pngOfRgb(buf, w, h)
                     // ⭐ 8 Gen 3: every clip from a fresh backend, and a part is a clip (the rule in [runClip]).
-                    if (arch in 1..78) {
-                        ctx.say("  a fresh backend for part ${pi + 1} (8 Gen 3)")
+                    if (freshBackendPerClip(arch, spec)) {
+                        ctx.say("  a fresh backend for part ${pi + 1}")
                         com.abrah.nightmare.BackendProcess.stop()
                         if (ctx.switchKey?.invoke(keyFor(node, spec)) != true) {
                             throw IllegalStateException("node \"${node.id}\": the backend did not restart for part ${pi + 1}")
@@ -1239,6 +1263,7 @@ object WanVideoNode : NodeType {
                 }
                 ctx.say("  part ${pi + 1} of $n" + if (pi > 0 && prompts[pi] != prompts[pi - 1]) ": ${prompts[pi].take(60)}" else "")
                 val partRaw = File(dir, "wan_${key}_p$pi.nmv")
+                readyRoute(ctx, spec)
                 try {
                     val c = unwrap(
                         ctx.host.video(

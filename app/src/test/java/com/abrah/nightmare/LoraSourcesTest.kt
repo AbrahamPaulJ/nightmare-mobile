@@ -131,7 +131,7 @@ class LoraSourcesTest {
         assertEquals(name, LoraInstall.targetName(dir, a, v, 10))
         java.io.File(dir, name).writeBytes(ByteArray(10))
         var sources = mapOf(name to a.url)
-        var keys = LoraInstall.hereKeys(listOf(name), sources)
+        var keys = LoraInstall.hereKeys(mapOf(name to 10L), sources)
         assertTrue(LoraInstall.isHere(a, keys))
         assertFalse("another repo's file of that name is not installed", LoraInstall.isHere(b, keys))
         // The second, the same length to the byte, gets a name of its own; so does the third.
@@ -142,11 +142,26 @@ class LoraSourcesTest {
         val third = LoraInstall.targetName(dir, c, v, 10, sources)
         assertEquals(3, setOf(name, second, third).size)
         assertEquals("asked again, the second keeps its name", second, LoraInstall.targetName(dir, b, v, 10, sources))
-        keys = LoraInstall.hereKeys(listOf(name, second), sources)
+        keys = LoraInstall.hereKeys(mapOf(name to 10L, second to 10L), sources)
         assertTrue(LoraInstall.isHere(b, keys))
         assertFalse(LoraInstall.isHere(c, keys))
-        // A file with no record (brought by hand, or from before the record) answers for its name, as before.
-        assertTrue(LoraInstall.isHere(c, LoraInstall.hereKeys(listOf(name), emptyMap())))
+        // A file with no record (brought by hand, or from before the record) answers for its name and its size.
+        assertTrue(LoraInstall.isHere(c, LoraInstall.hereKeys(mapOf(name to 10L), emptyMap())))
+        assertFalse("another repo's, of another size", LoraInstall.isHere(c, LoraInstall.hereKeys(mapOf(name to 9_000L), emptyMap())))
+        assertTrue("a site that gives no size", LoraInstall.isHere(c.copy(bytes = 0), LoraInstall.hereKeys(mapOf(name to 9_000L), emptyMap())))
+    }
+
+    /** ⭐ …and a download of the same name and length whose bytes are others' never lands on it. */
+    @Test
+    fun aFileWithNoRecordIsNotReplacedByOneOfItsLength() {
+        val dir = tmp.newFolder("_loras3")
+        val name = "pytorch_lora_weights.safetensors"
+        java.io.File(dir, name).writeBytes(ByteArray(10))
+        val v = LoraSources.Version(name, "main", "SDXL 1.0", emptyList(), null)
+        fun of(sha: String) = LoraSources.LoraFile(name, 10, sha, "https://huggingface.co/a/b/resolve/main/$name")
+        assertNotEquals(name, LoraInstall.targetName(dir, of("00"), v, 10))
+        val its = LoraInstall.sha256(java.io.File(dir, name)) { false }
+        assertEquals("the same bytes are the same file", name, LoraInstall.targetName(dir, of(its), v, 10))
     }
 
     @Test

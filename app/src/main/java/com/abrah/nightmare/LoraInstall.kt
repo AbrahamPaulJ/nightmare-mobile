@@ -84,19 +84,32 @@ object LoraInstall {
         context.getSharedPreferences(SOURCES, Context.MODE_PRIVATE).edit().putString(name, file.url).apply()
     }
 
+    /** ⭐ [name] is no longer the downloaded file: another one was imported over it, or it was deleted. */
+    fun forget(context: Context, name: String) {
+        context.getSharedPreferences(SOURCES, Context.MODE_PRIVATE).edit().remove(name).apply()
+    }
+
     private const val SOURCES = "lora_sources"
 
     /**
      * ⭐ What the browser asks [isHere] with: a file whose address is known answers for that address only; one with
-     * no record (brought by hand, or downloaded before the record existed) answers for its name, as before.
+     * no record (brought by hand, or downloaded before the record existed) answers for its name AND its size: by name alone it
+     * blocked every other repo's file of that name. ⚠ [files] is name to length. No hash here: this is asked for a whole list.
      */
-    fun hereKeys(names: Collection<String>, sources: Map<String, String>): Set<String> =
-        names.mapTo(HashSet()) { n -> sources[n]?.let { "$FROM$it" } ?: n }
+    fun hereKeys(files: Map<String, Long>, sources: Map<String, String>): Set<String> =
+        files.entries.mapTo(HashSet()) { (n, bytes) -> sources[n]?.let { "$FROM$it" } ?: if (bytes > 0) "$SIZE$n:${kb(bytes)}" else n }
 
-    fun isHere(file: LoraSources.LoraFile?, keys: Set<String>): Boolean =
-        file != null && ("$FROM${file.url}" in keys || file.name in keys)
+    /** ⚠ Within 1 KB: CivitAI gives a size in KB, not to the byte. A site that gives none leaves the name to answer. */
+    fun isHere(file: LoraSources.LoraFile?, keys: Set<String>): Boolean {
+        if (file == null) return false
+        if ("$FROM${file.url}" in keys || file.name in keys) return true
+        if (file.bytes <= 0) return keys.any { it.startsWith("$SIZE${file.name}:") }
+        return (-1..1).any { "$SIZE${file.name}:${kb(file.bytes) + it}" in keys }
+    }
 
+    private fun kb(bytes: Long) = bytes / 1024
     private const val FROM = "from:"
+    private const val SIZE = "size:"
 
     /**
      * ⭐ The file's own name — what a flow's `loras` param and the picker key
@@ -110,10 +123,11 @@ object LoraInstall {
         // ⚠ No comma: a node's `loras` param is a comma list ([LoraSpec]), so `a,b.safetensors` read back as two.
         val base = File(file.name).name.replace(',', '_').ifBlank { "lora_${version.id}.safetensors" }
         // ⚠ Audit A05-1: the SAME file is the one from this address; with no record, the one of this length (two
-        // rank-16 LoRAs saved by diffusers are the same length to the byte, so length alone renamed one over the other).
+        // rank-16 LoRAs saved by diffusers are the same length to the byte, so length alone renamed one over the other)
+        // and, where the site gives a SHA-256, of these bytes.
         fun same(name: String): Boolean {
             val f = File(dir, name)
-            return !f.exists() || sources[name]?.let { it == file.url } ?: (f.length() == bytes)
+            return !f.exists() || sources[name]?.let { it == file.url } ?: (f.length() == bytes && matches(f, file.sha256))
         }
         if (same(base)) return base
         val stem = base.removeSuffix(".safetensors")

@@ -325,6 +325,8 @@ object UpscalerCatalog {
             if (tmp.length() == 0L) throw IOException("that file was empty")
             if (dest.exists()) dest.delete()
             if (!tmp.renameTo(dest)) throw IOException("could not finish writing ${dest.name}")
+            // ⚠ The one it replaces may have another extension, and [scanCustom] takes the first it finds: the old file ran on.
+            (listOf(FILE_NAME) + GGML_FILES).filter { it != fileName }.forEach { File(dir, it).delete() }
         } catch (e: Exception) {
             tmp.delete()
             if (fresh) dir.deleteRecursively()

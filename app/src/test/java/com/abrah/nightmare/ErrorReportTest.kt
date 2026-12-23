@@ -113,6 +113,34 @@ class ErrorReportTest {
         assertTrue(text, "S:8 CFG:1" in text)
     }
 
+    /** ⭐ The tokenizer writes the whole prompt again: an older one with line breaks stayed in the report through it. */
+    @Test
+    fun anOlderPromptIsRemovedFromTheTokenizersEchoToo() {
+        val head = "12.0ms [ DEBUG ] [dit] bpe_tokenizer.cpp:208 - split prompt"
+        val split = ErrorReport.redactLog(
+            listOf("Req Rcvd: P:x NP: S:8 CFG:1", "$head \"private one", "private [two]", "private three\" to 89 tokens [\"private\", \"four\"]", "after"), emptyList(),
+        )
+        assertEquals(listOf("$head [prompt removed] [***]", "[prompt removed] to 89 tokens [***]", "after"), split.drop(1))
+        val info = "6103.4ms [ INFO ] [dit] conditioner.hpp:1742 - parse"
+        val parse = ErrorReport.redactLog(
+            listOf("Req Rcvd: P:x NP: S:8 CFG:1", "$info 'private one", "private two' to [['private one", "private [two]", "private three', 1], ]", engine, "after"), emptyList(),
+        )
+        assertEquals(listOf("$info [prompt removed] [***]", "[prompt removed] to [***]", engine, "after"), parse.drop(1))
+        // One that never reached its end (a crash in the tokenizer) does not swallow the exit.
+        assertEquals(
+            listOf("$head [prompt removed] [***]", "[exited 134]"),
+            ErrorReport.redactLog(listOf("$head \"private one", "private two", "[exited 134]"), emptyList()),
+        )
+        // On one line, what follows stays.
+        assertEquals("after", ErrorReport.redactLog(listOf("$head \"private\" to 2 tokens [\"private\"]", "after"), emptyList()).last())
+        assertEquals("after", ErrorReport.redactLog(listOf("$info 'private' to [['private', 1], ]", "after"), emptyList()).last())
+        // A log cut inside the echo.
+        assertEquals(
+            listOf("[prompt removed] to 89 tokens [***]", "after"),
+            ErrorReport.redactLog(listOf("private two", "private three\" to 89 tokens [\"private\"]", "after"), emptyList()),
+        )
+    }
+
     /** ⚠ The log holds 400 lines: it can start in the middle of a prompt. One that ends in a prompt keeps the exit after it. */
     @Test
     fun aLogCutInsideAPromptShowsNoneOfIt() {

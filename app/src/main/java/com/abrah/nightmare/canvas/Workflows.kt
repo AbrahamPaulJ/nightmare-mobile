@@ -393,7 +393,13 @@ data class Recipe(
      * [minArch], while Settings' switch is on; null for none.
      */
     val gen1Model: String? = null,
+    /** ⭐ [aboutRes] there: what it says of other phones' models and lengths is not true on one. */
+    @androidx.annotation.StringRes val gen1AboutRes: Int? = null,
 ) {
+
+    /** ⭐ What this flow says of itself on this phone. */
+    fun aboutOn(caps: com.abrah.nightmare.DeviceProbe.Caps = com.abrah.nightmare.DeviceProbe.caps()): Int? =
+        gen1AboutRes?.takeIf { gen1RunsOn(caps) } ?: aboutRes
 
     /** ⭐ Open here through [gen1Model] alone. */
     fun gen1RunsOn(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
@@ -635,6 +641,7 @@ val RECIPES: List<Recipe> = listOf(
         gen1Model = com.abrah.nightmare.HexAnima.WAN_ID,
         labelRes = R.string.flow_t2v_name,
         aboutRes = R.string.flow_t2v_about,
+        gen1AboutRes = R.string.flow_t2v_about_gen1,
     ),
     Recipe(
         I2V, "Image to video",
@@ -648,6 +655,7 @@ val RECIPES: List<Recipe> = listOf(
         gen1Model = com.abrah.nightmare.HexAnima.WAN_ID.takeIf { com.abrah.nightmare.HexAnima.WAN_I2V },
         labelRes = R.string.flow_i2v_name,
         aboutRes = R.string.flow_i2v_about,
+        gen1AboutRes = R.string.flow_i2v_about_gen1,
     ),
     // ⭐⭐ Reference to video (GitHub #82): a picture's subject in a new scene, with sound, on MiniMax H3 Reference. Its
     // picture wires to the H3 node's `reference`, not `image` (that is the first frame). After the 5B's flows: the 8 Gen 3

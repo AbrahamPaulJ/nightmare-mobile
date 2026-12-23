@@ -439,7 +439,7 @@ fun ModelsScreen(
                             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                 Text(r.labelRes?.let { stringResource(it) } ?: r.label, fontWeight = FontWeight.Medium)
                                 Text(
-                                    r.aboutRes?.let { stringResource(it) } ?: r.about,
+                                    r.aboutOn()?.let { stringResource(it) } ?: r.about,
                                     style = NoteTextStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1717,7 +1717,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
                         com.abrah.nightmare.ModelCatalog.WAN21_NSFW13 -> R.string.wan13_nsfw_about
                         com.abrah.nightmare.ModelCatalog.MINIMAX_H3 -> R.string.h3_about
                         com.abrah.nightmare.ModelCatalog.MINIMAX_H3_REF -> R.string.h3_ref_about
-                        else -> R.string.wan_about
+                        else -> if (com.abrah.nightmare.HexAnima.wants(wan.spec)) R.string.wan_about_gen1 else R.string.wan_about
                     },
                 ),
                 // ⭐ The checkpoint rows' "Community" badge ([ModelSpec.community]): who made it, on a video card too.

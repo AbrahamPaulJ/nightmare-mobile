@@ -844,7 +844,17 @@ object CustomModels {
                     "Free some space, or delete \"${dir.name}\" in Models and import again"
             ) else t
         fun failed() { dir.deleteRecursively(); if (aside?.isDirectory == true) aside.renameTo(dir); replacing.remove(dir.name) }
-        fun done() { aside?.deleteRecursively(); File(dir, IMPORTING).delete(); replacing.remove(dir.name) }
+        fun done() { aside?.let { dropAside(dir.parentFile!!, it) }; File(dir, IMPORTING).delete(); replacing.remove(dir.name) }
+    }
+
+    /**
+     * ⭐ Deletes a folder set aside, after giving away what is still read in it. ⚠⚠ The new import's parts are often the OLD
+     * folder's (same size, so [ownPartsPlan] and [ditPartsPlan] refer to them instead of downloading): deleted with it, the new
+     * model had no encoder or VAE and Repair fetched gigabytes again. ⚠ A part that cannot be moved keeps the folder: the next
+     * [recoverReplaced] tries again.
+     */
+    private fun dropAside(root: File, aside: File) {
+        if (runCatching { SharedFiles.handOver(root, aside) }.isSuccess) aside.deleteRecursively()
     }
 
     /** ⚠ Rounded UP to a tenth: a number a person frees and still falls short of is worse than none. */
@@ -887,7 +897,8 @@ object CustomModels {
      * tool's or an upscaler's folder (`sam2`, `translate`) became a checkpoint, and a wrong zip or a Cancel over an
      * earlier import left nothing. ⇒ A folder that is not one of this app's imports is refused. An import's own
      * folder is moved aside (a rename, free) and comes back if this import fails.
-     * ⚠ Deleted first, as before, only when another model reads parts in it ([SharedFiles], whose references are paths).
+     * ⚠ What another model reads in it goes to that model first ([SharedFiles.handOver]: references are paths); an old folder
+     * that comes back finds those parts there at the next scan ([relinkLost]).
      * ⚠⚠ CK-B4: NOT when the storage is short. It was deleted first whenever free space was under its size, which is
      * the normal state of a phone that holds models, so a wrong file or a Cancel still left nothing. The old folder
      * is always kept aside now; an import that cannot fit beside it fails, the old one comes back, and [Replace.said]
@@ -899,29 +910,51 @@ object CustomModels {
         val root = ModelCatalog.root(context)
         val dir = File(root, name)
         fun begun() = File(dir.apply { mkdirs() }, IMPORTING).writeBytes(ByteArray(0))
-        if (!dir.exists()) return Replace(dir, null).also { begun() }
-        require(dir.isDirectory && (specFor(dir) != null || File(dir, IMPORTING).isFile)) { "\"$name\" is the folder of something else on this phone; pick another name" }
-        val unfinished = File(dir, IMPORTING).isFile
-        val aside = File(root, ASIDE + name).apply { deleteRecursively() }
+        // ⚠ A new name too: [recoverReplaced] removes the half-made folders of names that are not here.
+        if (!dir.exists()) return Replace(dir, null).also { replacing.add(name); begun() }
+        val unfinished = File(dir, IMPORTING).isFile || (dir.isDirectory && specFor(dir) == null && leftover(dir))
+        require(dir.isDirectory && (unfinished || specFor(dir) != null)) { "\"$name\" is the folder of something else on this phone; pick another name" }
+        val aside = File(root, ASIDE + name).also { if (it.exists()) dropAside(root, it) }
         replacing.add(name)
-        if (!unfinished && SharedFiles.wouldKeep(root, dir).isEmpty()) {
+        try {
+            SharedFiles.handOver(root, dir)
+        } catch (t: Throwable) {
+            replacing.remove(name)
+            throw t
+        }
+        if (!unfinished) {
             if (dir.renameTo(aside)) return Replace(dir, aside).also { begun() }
             replacing.remove(name)
             throw IOException("could not set \"$name\" aside to replace it; nothing was changed. Delete it in Models and import again")
         }
-        SharedFiles.handOver(root, dir)
         dir.deleteRecursively()
         return Replace(dir, null).also { begun() }
     }
 
-    /** ⭐ A folder left aside by an app killed mid-import: put back when the import it made way for is not whole, else deleted. */
+    /**
+     * ⭐ What an import killed before [IMPORTING] existed (1.6.479 and older) left: weights still in their `.part`, beside nothing
+     * but parts. Its own name was refused as "the folder of something else". ⚠ Every file is asked, so no tool's folder passes.
+     */
+    private fun leftover(dir: File): Boolean {
+        val all = dir.listFiles().orEmpty()
+        return all.any { it.name == "$DIT_GGUF.part" || it.name == "${ModelSpec.DIT_WEIGHTS}.part" } &&
+            all.all { f -> f.isFile && f.name.removeSuffix(SharedFiles.REF).removeSuffix(".part").let { it == DIT_GGUF || it == ModelSpec.DIT_WEIGHTS || SharedFiles.isPart(it) } }
+    }
+
+    /**
+     * ⭐ A folder left aside by an app killed mid-import: put back when the import it made way for is not whole, else deleted.
+     * ⭐ …and a NEW import killed half way goes: no row in Models could delete it, and its name was counted as taken.
+     */
     internal fun recoverReplaced(context: Context) {
         val root = ModelCatalog.root(context)
         for (aside in root.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith(ASIDE) }) {
             val dir = File(root, aside.name.removePrefix(ASIDE))
             if (dir.name in replacing) continue
-            if (specFor(dir)?.missing(context)?.isEmpty() == true) aside.deleteRecursively()
+            if (specFor(dir)?.missing(context)?.isEmpty() == true) dropAside(root, aside)
             else { dir.deleteRecursively(); aside.renameTo(dir) }
+        }
+        for (dir in root.listFiles().orEmpty().filter { File(it, IMPORTING).isFile && it.name !in replacing && !it.name.startsWith(ASIDE) }) {
+            if (specFor(dir) == null) dropAside(root, dir)
         }
     }
 

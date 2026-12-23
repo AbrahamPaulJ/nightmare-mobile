@@ -107,10 +107,14 @@ class CrashReportTest {
         CrashReport.mark(ctx, "rendering")
         val gate = java.util.concurrent.CountDownLatch(1)
         CrashReport.onWriter { gate.await() }
-        CrashReport.stage(ctx, "generate")
-        assertFalse("not by the caller", "generate" in crumb.readText())
-        CrashReport.clear(ctx)
-        gate.countDown()
+        // ⚠ Released whatever happens: held, it blocks the writer every later test waits for, and a red test became a hung suite.
+        try {
+            CrashReport.stage(ctx, "generate")
+            assertFalse("not by the caller", "generate" in crumb.readText())
+            CrashReport.clear(ctx)
+        } finally {
+            gate.countDown()
+        }
         CrashReport.onWriter().get()
         assertFalse("a write after the end leaves no false crash card", crumb.exists())
     }

@@ -122,11 +122,13 @@ object ErrorReport {
      * onto lines with no marker: only the canvas's own prompts were found there, so an older one stayed in the report.
      * Between a request's first line and the line its settings are on, only what the engine, the launch or the exit wrote
      * is kept; the settings join the first line. ⚠ A log cut in the middle of a prompt starts with its later lines.
+     * ⚠⚠ The tokenizer writes the prompt out again, line breaks and all ([TOKENIZER_LINE]): the same rule, up to its token list.
      */
     internal fun redactLog(lines: List<String>, prompts: Collection<String>): List<String> {
         val out = mutableListOf<String>()
         var open = -1
         var seen = false
+        var echo = Echo.NONE
         for (line in lines) {
             val end = REQUEST_END.findAll(line).lastOrNull()?.range?.first
             when {
@@ -134,12 +136,29 @@ object ErrorReport {
                     out += redact(line, prompts)
                     open = if (end == null) out.lastIndex else -1
                     seen = true
+                    echo = Echo.NONE
+                }
+                TOKENIZER_LINE.containsMatchIn(line) -> {
+                    out += redact(line, prompts)
+                    echo = echoAfter(line)
                 }
                 OWN_LINE.containsMatchIn(line) -> {
                     out += redact(line, prompts)
+                    echo = Echo.NONE
                     if (!ENGINE_LINE.containsMatchIn(line)) { open = -1; seen = true }
                 }
                 open >= 0 -> if (end != null) { out[open] += line.substring(end); open = -1 }
+                echo == Echo.PROMPT -> TOKEN_SPILL.find(line)?.let { m ->
+                    out += PROMPT + redactTokens(line.substring(m.range.first))
+                    echo = echoAfter(line)
+                }
+                echo == Echo.LIST -> {}
+                !seen && TOKEN_SPILL.containsMatchIn(line) -> {
+                    out.retainAll { OWN_LINE.containsMatchIn(it) }
+                    out += PROMPT + redactTokens(line.substring(TOKEN_SPILL.find(line)!!.range.first))
+                    seen = true
+                    echo = echoAfter(line)
+                }
                 !seen && end != null -> {
                     out.retainAll { OWN_LINE.containsMatchIn(it) }
                     out += PROMPT + line.substring(end)
@@ -150,6 +169,18 @@ object ErrorReport {
         }
         return out
     }
+
+    /** What a tokenizer's echo still owes after a line: the rest of the prompt, or of the token list, which holds it again. */
+    private enum class Echo { NONE, PROMPT, LIST }
+
+    /** ⚠ A list cut by a line break ends only at the next line of the engine's own: a prompt's line can end in `]` too. */
+    private fun echoAfter(line: String): Echo = when {
+        !TOKEN_SPILL.containsMatchIn(line) -> Echo.PROMPT
+        LIST_END.containsMatchIn(line) -> Echo.NONE
+        else -> Echo.LIST
+    }
+
+    private val LIST_END = Regex("""(,\s*|"|\[)\]\s*$""")
 
     private val REQUEST_START = Regex("(Req|Video) Rcvd: P:")
 
@@ -297,8 +328,9 @@ object ErrorReport {
             }
             if (f.run.engineLog.isNotEmpty()) {
                 appendLine()
-                appendLine("engine log (oldest first, ${f.run.engineLog.size} lines):")
-                f.run.engineLog.forEach { appendLine(redact(it, prompts)) }
+                val kept = redactLog(f.run.engineLog, prompts)
+                appendLine("engine log (oldest first, ${kept.size} lines):")
+                kept.forEach { appendLine(it) }
             }
             if (f.backendTail.isNotEmpty() && !f.backendUnused) {
                 val said = f.backendTail.filterNot(::routine)

@@ -1678,7 +1678,7 @@ internal fun SwapFlowDialog(
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                r.aboutRes?.let { stringResource(it) } ?: r.about,
+                                r.aboutOn()?.let { stringResource(it) } ?: r.about,
                                 style = NoteTextStyle,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

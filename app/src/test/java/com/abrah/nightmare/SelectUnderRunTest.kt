@@ -46,6 +46,30 @@ class SelectUnderRunTest {
         assertEquals(other.id, sampler().params["model"])
     }
 
+    /** ⭐ The selection lands a moment after the run ends: it must not take the run's lines and time with it. */
+    @Test
+    fun theFinishedRunsLogOutlivesTheSelectionThatWaitedForIt() {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        val other = ModelCatalog.builtIn.first {
+            it.family == SelectedModel.spec.family && it.id != SelectedModel.id && it !in ModelCatalog.video
+        }
+        vm.busy = true
+        vm.runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = 1L)
+        vm.selectModel(other)
+        val line = com.abrah.nightmare.canvas.RunLine("gen", "4.2 s")
+        vm.runLog = com.abrah.nightmare.canvas.RunLogState(lines = listOf(line), totalMs = 4_200L, keptCount = 3)
+        vm.busy = false
+        shadowOf(Looper.getMainLooper()).idleFor(600, TimeUnit.MILLISECONDS)
+        assertEquals(other.id, SelectedModel.id)
+        assertEquals(4_200L, vm.runLog.totalMs)
+        assertEquals(3, vm.runLog.keptCount)
+        assertEquals(line, vm.runLog.lines.first())
+        assertEquals("the log says the model came after it", true, other.label in vm.runLog.lines.last().text)
+        // A pick by hand still starts clean.
+        vm.selectModel(ModelCatalog.byId(first)!!)
+        assertEquals(emptyList<Any>(), vm.runLog.lines)
+    }
+
     /** ⭐ A sweep counts as a run from its launch on: a model landing then retargeted the flow the sweep was about to render. */
     @Test
     fun aSweepIsARunWhileItsBackendLaunches() {

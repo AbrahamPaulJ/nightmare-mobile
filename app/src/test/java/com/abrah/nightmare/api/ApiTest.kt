@@ -355,6 +355,12 @@ class ApiTest {
             assertEquals(k, null, refusedFile(sampler, sampler))
             assertEquals(k, null, refusedFile(Graph(listOf(Node("swap", "sd15.sample", params = mapOf(k to "/uploads/r1/m.png")))), null))
         }
+        // ⭐ A `model` of another family retypes the sampler: its own pictures are still the stored flow's; another file is not.
+        for (k in listOf("control_image", "ip_image", "mask_image", com.abrah.nightmare.AddObjects.PARAM)) {
+            val was = Graph(listOf(Node("swap", "sd15.sample", params = mapOf(k to photo))))
+            assertEquals(k, null, refusedFile(Graph(listOf(Node("swap", "sdxl.sample", params = mapOf(k to photo)))), was))
+            assertTrue(k, refusedFile(Graph(listOf(Node("swap", "sdxl.sample", params = mapOf(k to "$photo.png")))), was) != null)
+        }
         // What stays allowed: an upload of this request, an empty picture, and what the stored flow already holds.
         assertEquals(null, refusedFile(apply("""{"flow":"x","images":{"image":"AAAA"}}""") { _, _ -> "/uploads/r1/image.bin" }, flow()))
         assertEquals(null, refusedFile(flow(), null))

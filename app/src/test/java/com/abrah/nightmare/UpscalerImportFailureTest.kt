@@ -42,6 +42,16 @@ class UpscalerImportFailureTest {
         assertTrue(UpscalerCatalog.byId("4x-AnimeSharp") != null)
     }
 
+    /** ⭐ The same name with another extension replaces it too: the old file was the one that ran. */
+    @Test
+    fun anImportWithAnotherExtensionReplacesTheOldFile() {
+        UpscalerCatalog.importCustom(ctx, "x4plus", "bin") { ByteArrayInputStream(ByteArray(32) { 3 }) }
+        UpscalerCatalog.importCustom(ctx, "x4plus", "pth") { ByteArrayInputStream(ByteArray(16) { 4 }) }
+        assertEquals(listOf("upscaler.pth"), File(root, "x4plus").list()!!.toList())
+        fails("x4plus") { broken() }
+        assertEquals("a failed one takes nothing", listOf("upscaler.pth"), File(root, "x4plus").list()!!.toList())
+    }
+
     @Test
     fun aFolderThatIsNotAnUpscalerIsRefusedAndKept() {
         val lora = File(root, "_loras").apply { mkdirs() }.resolve("style.safetensors").apply { writeBytes(ByteArray(8) { 5 }) }

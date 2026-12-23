@@ -114,6 +114,7 @@
     <string name="video_models_note">%1$s GB를 21개 조각으로 한 번에 받습니다. 이어받기가 되므로 연결이 끊겨도 그때 받던 파일만 다시 받으면 됩니다.</string>
     <string name="video_about">NPU에서 텍스트와 이미지를 비디오로. 백엔드도, 체크포인트도 필요 없습니다.</string>
     <string name="wan_about">Wan 2.2로 텍스트와 이미지를 비디오로: 832x480 또는 1280x704로 5초 클립. Neodragon보다 느리고 훨씬 좋습니다. 6.25 GB: Wan 2.2 Turbo DiT, umT5 텍스트 인코더, 소형 디코더.</string>
+    <string name="wan_about_gen1">Wan 2.2로 텍스트와 이미지를 비디오로. 6.25 GB: Wan 2.2 Turbo DiT, umT5 텍스트 인코더, 소형 디코더.</string>
     <string name="wan14_i2v_about">Wan 2.2 14B로 이미지를 비디오로: 14B의 움직임과 디테일로 내 사진이 움직입니다. 이미지 투 비디오를 열고 모델로 Wan 2.2 14B를 고르거나, 텍스트 투 비디오 (14B) 플로우를 쓰세요. 8 Elite에서 480x832 2초에 약 9분, 720x1280 1초에 약 12분; 큰 크기에서 얼굴이 훨씬 선명합니다. 8 Elite 이상, 12 GB 폰 이상. 약 21 GB(4스텝 가속이 내장된 8.6 GB 모델 두 개); Wan 2.2 Turbo가 설치돼 있으면 텍스트 인코더를 공유합니다. Wi-Fi를 쓰세요.</string>
     <string name="wan13_nsfw_about">Wan 1.3B NSFW로 성인 콘텐츠용 텍스트 투 비디오. 커뮤니티(NSFW-API)가 만든 Wan 2.1 파인튜닝입니다. 텍스트만, 이미지는 넣지 않습니다. 같은 길이라면 Wan 2.2 Turbo보다 느립니다: 8 Elite에서 832x480 2초에 약 2분. 8 Elite 이상. 2.8 GB 다운로드, 폰에서 1.5 GB로 변환, 91 MB 가속 추가; Wan 2.2 Turbo가 설치돼 있으면 3.7 GB 텍스트 인코더를 공유합니다. Wi-Fi를 쓰세요.</string>
     <string name="mb_of_total">%1$d / %2$d MB</string>
@@ -155,7 +156,7 @@
     <string name="clean_temp_none">정리할 것이 없습니다.</string>
     <string name="clean_temp_confirm">임시 파일 %1$d MB를 삭제할까요?</string>
     <string name="clean_temp_confirm_body">끝나지 않은 다운로드는 이어받지 않고 처음부터 다시 받습니다. 모델, 그림, 저장된 플로우, 임베딩은 건드리지 않습니다.</string>
-    <string name="clean_temp_route_copies">\'Anima와 MOSS를 NPU에서 실행\'이 꺼져 있어 NPU용 복사본도 삭제합니다. 모델은 그대로 남습니다.</string>
+    <string name="clean_temp_route_copies">\'Anima, MOSS, Wan을 NPU에서 실행\'이 꺼져 있어 NPU용 복사본도 삭제합니다. 모델은 그대로 남습니다.</string>
     <string name="flow_unsupported">%1$s은(는) HTP v%2$d입니다. 이 플로우는 v%3$d가 필요합니다 (Snapdragon %4$s).</string>
     <string name="segmenter_loading">세그멘터를 로드하는 중입니다. 그림을 처음 탭하면 잠시 걸립니다…</string>
     <string name="parser_loading">그림을 읽는 중입니다. 처음 고를 때 잠시 걸립니다…</string>
@@ -269,6 +270,8 @@
     <string name="run_wan_npu_warning">%2$s초짜리 %1$s은(는) 한 번에 NPU 메모리 약 %3$s GB가 필요해 이 폰의 NPU가 감당하지 못하므로 아마 실패합니다. 그래도 시도합니다</string>
     <string name="run_wan_gen1_parts">이 휴대폰의 Wan은 영상 하나에 파트 하나만 만듭니다: %1$s개 중 첫 번째를 만듭니다</string>
     <string name="run_wan_gen1_loras">이 휴대폰의 Wan은 LoRA를 쓸 수 없습니다: %1$s 건너뜀</string>
+    <string name="run_wan_needs_switch">이 휴대폰에서 %1$s은(는) NPU 커널로만 실행됩니다. 설정에서 \'%2$s\'을(를) 켜세요</string>
+    <string name="run_moss_needs_switch">이 휴대폰의 %1$s은(는) NPU용으로 변환되었고 공간을 아끼려고 원본 파일이 삭제되었습니다. 설정에서 \'%2$s\'을(를) 켜거나 모델을 다시 내려받으세요</string>
     <string name="run_wan_gen1_picture">이 휴대폰의 Wan은 지금은 텍스트로만 영상을 만듭니다. 사진 연결을 끊거나 텍스트로 영상 만들기를 여세요</string>
     <string name="run_wan_streams_anyway">이 클립은 “비디오: 모델 스트리밍” 설정과 상관없이 모델을 스트리밍합니다: 이 폰의 NPU에 통째로 올릴 수 없습니다.</string>
     <string name="run_sdxl_lowram_anyway">이 폰에서 SDXL은 스위치 설정과 상관없이 저용량 RAM 모드로 실행됩니다: 없으면 SDXL이 16 GB 미만 폰을 가득 채워 Android가 앱을 닫습니다.</string>
@@ -862,6 +865,7 @@
     <string name="flow_snapref_about">내 그림의 캐릭터를 새 장면에 그립니다. Anima와 SnapRef를 사용합니다. 머리와 얼굴은 유지되지만 옷은 바뀔 수 있으니 프롬프트에 적어 주세요.</string>
     <string name="flow_t2v_name">텍스트 투 비디오</string>
     <string name="flow_t2v_about">프롬프트로 클립 만들기. 기본은 Wan 2.2 Turbo(몇 분, 훨씬 좋음); 비디오 노드를 Neodragon으로 바꾸면 2초를 약 30초에.</string>
+    <string name="flow_t2v_about_gen1">프롬프트로 Wan 2.2 Turbo의 짧은 클립을 만듭니다.</string>
     <string name="flow_i2v_name">이미지 투 비디오</string>
     <string name="flow_t2v14_name">텍스트 투 비디오 (14B)</string>
     <string name="flow_h3ref_name">참조 투 비디오</string>
@@ -869,7 +873,9 @@
     <string name="title_i2v14">이미지 투 비디오 (14B)</string>
     <string name="flow_t2v14_about">내 그림 모델이 프롬프트로 첫 프레임을 만들고, Wan 2.2 14B가 움직입니다: 최고의 움직임과 디테일, 그리고 느림. 그림을 먼저 확인하세요: 새 그림은 몇 초, 새 클립은 몇 분.</string>
     <string name="flow_i2v_about">그림을 클립의 첫 프레임으로, 프롬프트가 말하는 대로 움직입니다. 기본은 Wan 2.2 Turbo; 속도가 필요하면 비디오 노드에서 Neodragon.</string>
+    <string name="flow_i2v_about_gen1">그림을 짧은 클립의 첫 프레임으로, Wan 2.2 Turbo가 프롬프트가 말하는 대로 움직입니다.</string>
     <string name="hint_wan_seconds">클립 길이(초), 각 24프레임; 0이면 정지 그림 한 장. 8 Elite에서 480p 5초에 약 3분.</string>
+    <string name="hint_wan_seconds_gen1">클립 길이(초), 각 24프레임. 짧을수록 빨리 끝납니다.</string>
     <string name="hint_wan_size">권장: 1280x704 또는 704x1280, Wan 2.2가 만들어진 크기입니다. 832x480 또는 480x832는 약 세 배 빠르지만 흐리거나 왜곡될 수 있습니다. 1280x704만큼의 픽셀까지 아무 모양이나; 넘으면 다른 변이 줄어듭니다.</string>
     <string name="hint_wan14_size">권장: 얼굴과 미세 디테일에는 1280x720 또는 720x1280(8 Elite에서 1초에 약 12분). 아이디어를 먼저 볼 때는 832x480 또는 480x832(1초에 약 5분)이지만 얼굴이 흐려집니다. 1280x720만큼의 픽셀까지 아무 모양이나; 넘으면 다른 변이 줄어듭니다.</string>
     <string name="hint_wan13_size">832x480 또는 480x832가 원래 크기이며 만들 수 있는 최대입니다. 작으면 빠릅니다. 832x480만큼의 픽셀까지 아무 모양이나; 넘으면 다른 변이 줄어듭니다.</string>
@@ -1562,7 +1568,7 @@
     <string name="gpu_title">GPU</string>
     <string name="gpu_note">NPU가 DiT 모델을 돌릴 수 없는 폰과, 그래픽 칩을 시험해 보고 싶은 사람을 위한 것.</string>
     <string name="dit_v69_npu">Anima, MOSS, Wan을 NPU에서 실행 (HexAnima 커널)</string>
-    <string name="dit_v69_npu_hint">이 칩에서는 Anima, MOSS-Image, Wan 2.2 Turbo가 HexAnima의 커널로 NPU에서 실행됩니다. 처음에 40 MB를 내려받고, 모델마다 한 번 변환된 가중치를 만듭니다(Anima 약 2.5 GB, Wan 5.1 GB, MOSS-Image 12 GB이며 원본 파일도 유지됩니다). 이미지 디코딩도 NPU에서 합니다. 생성에 실패하면 앱이 이 설정을 끄고, 다음 실행은 GPU 또는 CPU를 사용합니다. Wan은 이 설정이 켜져 있을 때만 이 칩에서 실행됩니다. 다른 DiT 모델은 GPU 또는 CPU를 사용합니다.</string>
+    <string name="dit_v69_npu_hint">이 칩에서는 Anima, MOSS-Image, Wan 2.2 Turbo가 HexAnima의 커널로 NPU에서 실행됩니다. 처음에 40 MB를 내려받고, 모델마다 한 번 변환된 가중치를 만듭니다(Anima 약 2.5 GB, Wan 5.1 GB, MOSS-Image 12 GB이며 원본 파일도 유지됩니다). 이미지 디코딩도 NPU에서 합니다. 이미지 생성에 실패하면 앱이 이 설정을 끄고, 다음 실행은 GPU 또는 CPU를 사용합니다. Wan은 이 설정이 켜져 있을 때만 이 칩에서 실행됩니다. 다른 DiT 모델은 GPU 또는 CPU를 사용합니다.</string>
     <string name="dit_gpu">DiT 모델에 GPU 사용</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B를 NPU 대신 그래픽 칩(Adreno)에서 렌더합니다. 8 Gen 2보다 오래된 폰은 이 설정과 상관없이 Klein 4B에 이것을 씁니다: 거기서는 그림 한 장에 최대 20분 걸리던 CPU를 대신합니다. 두 번째 엔진(23 MB)과 Q4_0 모델 다운로드가 필요합니다. 작동하는 NPU보다 느리지만, 렌더하는 동안 화면이 계속 반응합니다. 8s Gen 3와 8s Gen 4에서 FLUX.2 Klein 4B은 모델의 \"실행 위치\"에서 GPU를 고르지 않으면 NPU를 씁니다.</string>
     <string name="dit_taesd">빠른 디코더</string>

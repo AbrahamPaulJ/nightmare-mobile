@@ -89,6 +89,24 @@ class HexWanTest {
         assertEquals("elsewhere nothing changes", WanVideoNode.TURBO, WanVideoNode.turboHere(caps("SM8750", 79)))
     }
 
+    /** ⭐ A clip in parts restarted the backend before every part here, and met the 3 GB free-memory check each time. */
+    @Test
+    fun aClipInPartsKeepsItsBackendOnTheGen1() {
+        assertFalse(WanVideoNode.freshBackendPerClip(69, wan, gen1))
+        assertTrue("8 Gen 2", WanVideoNode.freshBackendPerClip(73, wan, caps("SM8550", 73)))
+        assertTrue("8 Gen 3", WanVideoNode.freshBackendPerClip(75, wan, caps("SM8650", 75)))
+        assertFalse("8 Elite", WanVideoNode.freshBackendPerClip(79, wan, caps("SM8750", 79)))
+    }
+
+    /** ⭐ A flow made here with the 0.4 s length became a 5 s clip on every other phone. */
+    @Test
+    fun aShortClipFromAGen1StaysShortElsewhere() {
+        for ((asked, frames) in listOf("0.4" to 25, "1" to 25, "2" to 49, "9" to 121, "0" to 1, "x" to 121)) {
+            val p = mapOf("seconds" to asked)
+            assertEquals("$asked s", frames, WanVideoNode.framesOf(Node("v", WanVideoNode.name, p), p))
+        }
+    }
+
     @Test
     fun anEightGigabytePhoneDecodesInTiles() {
         assertEquals(0, WanVideoNode.vaeTileFor(832, 480, WanVideoNode.turboHere(gen1)))
@@ -121,7 +139,9 @@ class HexWanTest {
     /** ⭐ Cancel ends the converter at once, not at its next line (the program here says nothing for a minute). */
     @Test
     fun cancelEndsASilentConverter() {
-        val quiet = if (File("/bin/sleep").exists()) listOf("sleep", "60") else listOf("ping", "-n", "60", "-w", "1000", "127.0.0.1")
+        val quiet = if (File("/bin/sleep").exists()) listOf("sleep", "60") 
+            // ⚠ Not `ping`: it prints a line every second, and a Cancel read only between lines passed.
+            else listOf("powershell", "-NoProfile", "-Command", "Start-Sleep 60")
         val t0 = System.currentTimeMillis()
         try {
             HexAnima.convert(quiet, cancelled = { System.currentTimeMillis() - t0 > 300 }) {}
@@ -155,6 +175,63 @@ class HexWanTest {
         )
         // ⚠ Its failure is not Anima's or MOSS's: their switch stays on.
         assertFalse(BackendProcess.hexAnimaFailed(log + "wan extern: a step failed (x); its log: y"))
+    }
+
+    /** ⭐ The engine lives on after a runner failed: an older clip's failure is not this one's. */
+    @Test
+    fun onlyTheNewestClipsFailureIsRead() {
+        val failed = "[ ERROR ] [dit] wan extern: a step failed (silent); its log: x"
+        assertEquals("a step failed (silent)", HexAnima.wanFailure(listOf("Video Rcvd: P:a", failed)))
+        assertNull(HexAnima.wanFailure(listOf("Video Rcvd: P:a", failed, "Video Rcvd: P:b", "generate_video failed")))
+    }
+
+    /** ⭐ An update must not make Anima and MOSS download again, and Wan never waits for Anima's decoder. */
+    @Test
+    fun eachModelAsksOnlyForItsOwnFiles() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val dir = HexAnima.dir(ctx)
+        try {
+            for (r in HexAnima.RUNNERS - setOf("wanrun", "wanconv")) HexAnima.bin(ctx, r).apply { parentFile!!.mkdirs(); writeText("x") }
+            val stamp = File(dir, ".hexanima").apply { writeText(HexAnima.URL_BEFORE_WAN) }
+            assertFalse("Anima's decoder is missing", HexAnima.isInstalled(ctx))
+            java.io.RandomAccessFile(HexAnima.taeFile(ctx), "rw").use { it.setLength(HexAnima.TAEW21.bytes) }
+            assertTrue("the release before Wan's", HexAnima.isInstalled(ctx))
+            assertFalse(HexAnima.isInstalled(ctx, wan = true))
+            for (r in listOf("wanrun", "wanconv")) HexAnima.bin(ctx, r).writeText("x")
+            assertFalse("the stamp is the older one", HexAnima.isInstalled(ctx, wan = true))
+            stamp.writeText(HexAnima.URL)
+            HexAnima.taeFile(ctx).delete()
+            assertTrue(HexAnima.isInstalled(ctx, wan = true))
+            HexAnima.bin(ctx, "vaerun").delete()
+            java.io.RandomAccessFile(HexAnima.taeFile(ctx), "rw").use { it.setLength(HexAnima.TAEW21.bytes) }
+            assertFalse("a runner short", HexAnima.isInstalled(ctx))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    /** ⭐ Cancel during the downloads: no converter runs yet to be stopped, and the copy of minutes followed. */
+    @Test
+    fun aCancelDuringTheDownloadsStartsNoConversion() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val moss = tmp.newFolder("moss")
+        org.robolectric.shadows.ShadowStatFs.registerStats(moss.path, 1 shl 23, 1 shl 23, 1 shl 23)
+        for (f in HexAnima.MOSS_EXTRA) java.io.RandomAccessFile(File(moss, f.file), "rw").use { it.setLength(f.bytes) }
+        // ⚠ No download is left on a chip without the NPU decoder, so what is asked here is the converter's own start.
+        val quiet = caps("SM8750", 79)
+        try {
+            HexAnima.prepareMoss(ctx, moss, quiet, cancelled = { true })
+            fail("it went on")
+        } catch (e: CancellationException) {
+            assertNull("nothing half-made stays", File(moss, HexAnima.MOSS_PACK).takeIf { it.exists() })
+        }
+        assertEquals("cancelled", BackendProcess.routeFailure(ctx, ModelInstaller.Cancelled()).why)
+    }
+
+    @Test
+    fun freeMemoryIsNeverRoundedUpToWhatIsNeeded() {
+        assertEquals("2.9", BackendProcess.freeGb(2_999_999_999L))
+        assertEquals("1.0", BackendProcess.freeGb(1_000_000_000L))
     }
 
     @Test

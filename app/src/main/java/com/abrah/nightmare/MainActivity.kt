@@ -588,7 +588,7 @@ fun HarnessScreen(
                     installed = run {
                         val rows = vm.loraRows
                         val loraCtx = androidx.compose.ui.platform.LocalContext.current
-                        androidx.compose.runtime.remember(rows) { LoraInstall.hereKeys(rows.map { it.name }, LoraInstall.sources(loraCtx)) }
+                        androidx.compose.runtime.remember(rows) { LoraInstall.hereKeys(rows.associate { it.name to it.bytes }, LoraInstall.sources(loraCtx)) }
                     },
                     fetch = vm.loraFetch,
                     fetchError = vm.loraFetchError,

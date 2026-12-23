@@ -25,6 +25,10 @@ transfer need an 8 Gen 2 or newer (experimental below the 8 Gen 3); Image edit n
 8 Gen 3 or newer; Character from one picture needs an 8 Elite.
 Nothing can change this. The models are built for that generation of NPU.
 
+One exception: on an 8 Gen 1 or 8+ Gen 1, Text to video and Image to video open while
+[NPU for Anima, MOSS and Wan](reference/settings.md#npu-for-anima-moss-and-wan-hexanima-kernels) is on in
+Settings (experimental).
+
 ## A model says "this device cannot run it"
 
 Same reason: the model family needs a newer chip. See the table on the

@@ -997,6 +997,9 @@ object BackendProcess {
      */
     fun lorasDir(context: Context): File = File(modelsDir(context), "_loras")
 
+    /** ⚠ Rounded DOWN: "needs 3 GB and 3.0 GB is free" reads as a bug. */
+    internal fun freeGb(bytes: Long): String = "%.1f".format(java.util.Locale.ROOT, kotlin.math.floor(bytes / 1e8) / 10.0)
+
     /**
      * ⭐ Why the 8 Gen 1 NPU route did not start, and whether that ends the trial. ⚠ Audit A04-2: only the route itself
      * failing switches it off. No room and a failed DOWNLOAD (airplane mode, a captive Wi-Fi) are not the route's
@@ -1005,8 +1008,8 @@ object BackendProcess {
     internal fun routeFailure(context: Context, e: Exception, wan: ModelSpec? = null): Start.Failed = when (e) {
         is HexAnima.NoRoom -> Start.Failed(e.message ?: "not enough storage")
         // ⚠ Audit A04-1: a Cancel during the conversion is not the route failing.
-        is HexAnima.ConversionCancelled -> Start.Failed("cancelled")
-        is HexAnima.DownloadFailed, is ModelInstaller.Cancelled -> Start.Failed(
+        is HexAnima.ConversionCancelled, is ModelInstaller.Cancelled -> Start.Failed("cancelled")
+        is HexAnima.DownloadFailed -> Start.Failed(
             "the 8 Gen 1 NPU route could not download its files (${e.message}). Check the connection and press Run again"
         )
         // ⚠ [wan]: it has no other route on this chip, and Anima and MOSS did nothing wrong: their switch stays on.
@@ -1194,15 +1197,17 @@ object BackendProcess {
                 val hexTiles = if (dit && !diagnosing && !ownEngine && DitRoute.hexAnima(spec)) {
                     // ⚠ Before minutes of work, and on every launch: short of this Android closes the app mid clip.
                     if (hexWan && ditDevice.availBytes in 1 until HexAnima.WAN_MIN_FREE_RAM) return@withContext Start.Failed(
-                        "${spec?.label} needs 3 GB of free memory on this phone and ${"%.1f".format(java.util.Locale.ROOT, ditDevice.availBytes / 1e9)} GB is free. " +
+                        "${spec?.label} needs 3 GB of free memory on this phone and ${freeGb(ditDevice.availBytes)} GB is free. " +
                             "Close other apps and press Run again"
                     )
                     try {
-                        HexAnima.install(context)
-                        if (hexWan) HexAnima.prepareWan(context, model, cancelled = { job?.isActive == false }) { say(it.trim()); onPrepare(it) }
-                        else if (HexAnima.wantsMossSpec(spec)) HexAnima.prepareMoss(context, model) { Log.i(TAG, "mossconv: $it") }
-                        else HexAnima.prepareAnima(context, model) { Log.i(TAG, "animaconv: $it") }
-                            .also { HexAnima.ensureAnimaVae(context) }
+                        // ⚠ Asked in every wait below, the downloads' too: a Cancel there was lost, and a copy of minutes followed.
+                        val cancelled = { job?.isActive == false }
+                        HexAnima.install(context, wan = hexWan, onSay = { say(it); onPrepare(it) }, isCancelled = cancelled)
+                        if (hexWan) HexAnima.prepareWan(context, model, cancelled = cancelled) { say(it.trim()); onPrepare(it) }
+                        else if (HexAnima.wantsMossSpec(spec)) HexAnima.prepareMoss(context, model, cancelled = cancelled) { Log.i(TAG, "mossconv: $it") }
+                        else HexAnima.prepareAnima(context, model, cancelled = cancelled) { Log.i(TAG, "animaconv: $it") }
+                            .also { HexAnima.ensureAnimaVae(context, cancelled = cancelled) }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -1214,12 +1219,11 @@ object BackendProcess {
                 if (dit && hexTiles == null) HexAnima.halfMade(model).forEach { it.deleteRecursively() }
                 // ⚠ The switch is off: our own engine hangs on this chip's NPU, and its CPU would take hours a clip.
                 if (dit && hexTiles == null && hexWan && !diagnosing && ditOnCpu(DeviceProbe.caps())) return@withContext Start.Failed(
-                    "${spec?.label} runs on this phone only through its NPU kernels. Turn on NPU for Anima, MOSS and Wan in Settings"
+                    context.getString(R.string.run_wan_needs_switch, spec?.label, context.getString(R.string.dit_v69_npu))
                 )
                 // ⚠ MOSS whose originals gave way to the pack ([HexAnima.slimMoss]) has nothing else to run on.
                 if (dit && hexTiles == null && spec?.family == Family.MOSS && HexAnima.mossSlimmed(model)) return@withContext Start.Failed(
-                    "${spec.label} on this phone was converted for the NPU and its original files were removed to save space. " +
-                        "Turn on NPU for Anima, MOSS and Wan in Settings, or download the model again"
+                    context.getString(R.string.run_moss_needs_switch, spec.label, context.getString(R.string.dit_v69_npu))
                 )
 
                 // ⚠⚠ **A missing patch is FATAL here, and that is a deliberate

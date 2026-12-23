@@ -120,6 +120,27 @@ class ClipRunTest {
         assertTrue(promised())
     }
 
+    /** ⭐ Clean temp files, or Android, empties the cache while the backend stays up: every later clip failed on an 8 Gen 1. */
+    @Test
+    fun aClipOnTheGen1FindsItsWorkFolderAfterTheCacheWasCleaned() {
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 69, vtcmMb = 8, measured = true, soc = "SM8450", ramBytes = 12L shl 30))
+        val work = File(ctx.cacheDir, "hexanima-wan")
+        val there = mutableListOf<Boolean>()
+        // Gone again after every request: each part needs it too.
+        onVideo = { there += work.isDirectory; work.deleteRecursively() }
+        work.deleteRecursively()
+        run()
+        run(flow(params = mapOf(WanParts.PARTS to "2", "seed" to "5")))
+        assertEquals(listOf(true, true, true), there)
+    }
+
+    @Test
+    fun aSizeTooLargeForTheGen1NamesOneAPersonKnows() {
+        DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 69, vtcmMb = 8, measured = true, soc = "SM8450", ramBytes = 12L shl 30))
+        val r = run(flow(params = mapOf("width" to "1280", "height" to "704")))
+        assertTrue(r.error, "limit of 832x480 worth of pixels" in r.error.orEmpty())
+    }
+
     @Test
     fun aBatchOverSeedsPromisesNothingAndKeepsNoFrames() {
         run(flow(params = mapOf("seed" to "77")), fresh = true)

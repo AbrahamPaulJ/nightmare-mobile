@@ -134,6 +134,8 @@ object SharedFiles {
     }
 
     /** ⚠ Every part name the catalogue's DiT models list, less the weights and their own LoRAs. */
+    internal fun isPart(name: String): Boolean = name in partNames
+
     private val partNames: Set<String> by lazy {
         val dits = (ModelCatalog.builtIn + ModelCatalog.video).filter { it.isDit }
         val loras = dits.mapNotNull { it.ownLora }.toSet() +

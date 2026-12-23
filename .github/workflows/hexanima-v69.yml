@@ -109,12 +109,26 @@ jobs:
             ${{ env.ZIP }}
             ${{ runner.temp }}/SHA256SUMS
 
+  # Only after the kernel checks. ⚠ wan-run is skipped off its branch, and a skipped job in `needs` skips this one, hence the condition.
+  publish:
+    needs: [build, wan-sim, wan-run]
+    if: ${{ always() && inputs.release_tag && needs.build.result == 'success' && needs.wan-sim.result == 'success' && (needs.wan-run.result == 'success' || needs.wan-run.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HX_REF: ${{ inputs.hexanima_ref || '12b51a784b78b97aae9239828a496ba5b4a2e1fa' }}
+      REL_TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.release_tag }}
+          path: out
       - name: Publish the engine pre-release
-        if: env.REL_TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          ZIP=$(find out -name "$REL_TAG.zip"); test -f "$ZIP"
           gh release create "$REL_TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --prerelease \
             --target "$GITHUB_SHA" --title "$REL_TAG" \
             --notes "HexAnima's v69 route (github.com/ayanoby/hexanima at $HX_REF, MIT, by ayanoby; Anima LoRA folding by GrimmDev-Glitch), built from source by run ${{ github.run_id }}. Downloaded only by Snapdragon 8 Gen 1 / 8+ Gen 1 phones."
