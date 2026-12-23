@@ -10320,7 +10320,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⚠ Photos being parsed right now, by content key — one pass each. */
-    private val parsing = mutableSetOf<Long>()
+    private val photosRead = PhotosRead()
 
     /** Samplers auto-framed with auto mask on, waiting to learn if it found anything. */
     private val autoMaskCheck = mutableSetOf<String>()
@@ -10352,16 +10352,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 continue
             }
             val key = par.photoKey(photo)
-            if (!parsing.add(key)) continue
+            if (!photosRead.start(key)) continue
             android.util.Log.i("AutoMask", "${n.id}: reading the photo for ${mask.ops.filterIsInstance<com.abrah.nightmare.MaskOp.Pick>().map { it.target }}")
             val ctx = getApplication<Application>()
             viewModelScope.launch {
                 val read = withContext(kotlinx.coroutines.Dispatchers.Default) {
                     runCatching { par.map(ctx, photo) }
-                }.onFailure { say("auto mask: could not read the picture. ${it.message}", bad = true) }
-                parsing.remove(key)
-                // ⚠ Redraws the previews, and comes back here with the cache warm.
-                applyFramedPreviews()
+                }.onFailure { say("auto mask: could not read the picture. ${it.message}", bad = true) }.getOrNull() != null
+                photosRead.done(key, read)
+                // ⚠ Redraws the previews, and comes back here with the cache warm. Only then (audit V3-10): with nothing
+                // read it came back cold and read the same photo again, for as long as the flow was open.
+                if (read) applyFramedPreviews() else autoMaskCheck.remove(n.id)
             }
         }
     }
@@ -12408,3 +12409,17 @@ internal fun seedToPin(live: String?, rolled: String?): String? {
 
 /** ⚠ One models move per PROCESS ([HarnessViewModel.startMove]). */
 private val moveInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
+/** ⭐ Audit V3-10: the photos auto mask is reading, and the ones it could not read, which are not tried again. ⚠ Main thread only. */
+internal class PhotosRead {
+    private val reading = mutableSetOf<Long>()
+    private val failed = mutableSetOf<Long>()
+
+    /** False when [key] is being read already, or did not read. */
+    fun start(key: Long): Boolean = key !in failed && reading.add(key)
+
+    fun done(key: Long, read: Boolean) {
+        reading.remove(key)
+        if (!read) failed.add(key)
+    }
+}
