@@ -95,6 +95,7 @@ object BackendProcess {
     internal fun hmxEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String? = null): Map<String, String> = when {
         spec == null -> emptyMap()
         DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1")  // Auto's or the person's pick: INT8 products, fp16 HMX for the rest
+        spec.v73VideoInt8(caps) -> mapOf(W8A8_KEY to "1", W8A8_Q4_1_KEY to "1")  // Wan on the 8 Gen 2: the same, its Q4_1 weights too
         !spec.noHmxOn(caps) -> emptyMap()
         spec.i8HmxOn(caps) -> buildMap {
             put(W8A8_KEY, "1")
@@ -890,7 +891,7 @@ object BackendProcess {
             // backend is the CPU there while HexAnima's runners put the DiT on the NPU. TG-001: an 8 Gen 1 MOSS report said "CPU (Auto)".
             HexAnima.wants(spec, caps) -> "NPU (HexAnima's 8 Gen 1 kernels)"
             DitRoute.cpu(spec, caps) || ditOnCpu(caps) || !caps.qualcomm -> "CPU"
-            spec.i8HmxOn(caps) || DitRoute.int8(spec, caps) -> "NPU, INT8 HMX"
+            spec.i8HmxOn(caps) || spec.v73VideoInt8(caps) || DitRoute.int8(spec, caps) -> "NPU, INT8 HMX"
             spec.noHmxOn(caps) -> "NPU without HMX"
             else -> "NPU"
         }

@@ -736,6 +736,13 @@ data class ModelSpec(
     fun v73ExperimentalOn(caps: DeviceProbe.Caps): Boolean =
         ((family == Family.MOSS && !isCustom) || id in ModelCatalog.INT8_VIDEO_IDS) && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && !caps.ditNoHmx
 
+    /**
+     * ⭐ Wan on the 8 Gen 2 and 7+ Gen 3 runs its products in INT8 beside a right fp16 HMX, until this phone's int8 self-test fails:
+     * then fp16. S25 held to v73, 832x480 2 s: 42.8 s of sampling against 50.0 (`docs/ENGINE-PERF.md` §6). ⚠ Not v75 and up.
+     */
+    fun v73VideoInt8(caps: DeviceProbe.Caps): Boolean =
+        id in ModelCatalog.INT8_VIDEO_IDS && v73ExperimentalOn(caps) && !DeviceProbe.hmxI8Bad
+
     /** ⭐ ...and its INT8 is off or failed its self-test: blocked. HVX alone was never timed, and fp16 is noise there. */
     fun int8VideoBlocked(caps: DeviceProbe.Caps): Boolean = int8VideoOn(caps) && !caps.ditI8Hmx
 
