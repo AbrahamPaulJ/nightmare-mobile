@@ -37,6 +37,10 @@ class ResultFlowOutputTest {
         }
     }
 
+    private fun until(tries: Int = 200, ok: () -> Boolean) {
+        repeat(tries) { shadowOf(Looper.getMainLooper()).idle(); if (ok()) return; Thread.sleep(25) }
+    }
+
     @Test
     fun aPictureShowsOnTheOutputWithNoClip() {
         val r = store.keep(bitmap(), "img_a", defaultWorkflow(), NODE_TYPES, "1", "m", "a cat")
@@ -55,7 +59,7 @@ class ResultFlowOutputTest {
         val r = store.keep(bitmap(), "img_c", defaultWorkflow(), NODE_TYPES, "1", "m", "a cat", auto = true)
         val clip = File(app.cacheDir, "c.mp4").apply { writeBytes(ByteArray(2048) { 7 }) }
         val v = store.keep(bitmap(), "img_d", defaultWorkflow(), NODE_TYPES, "1", "m", "a cat", video = clip, auto = true)
-        vm.refreshResults()
+        vm.refreshResults(); until { vm.resultsRead }
         for (id in listOf(r.id, v.id)) {
             vm.openResultFlow(id)
             val out = output().id
@@ -63,12 +67,15 @@ class ResultFlowOutputTest {
             assertNotNull(vm.canvas.previews[out])
             vm.clearOutput(out)
             assertNull("the canvas is cleared", vm.canvas.previews[out])
+            // ⚠ Files go on IO: asked at once, a result about to be deleted would still be there.
+            until(tries = 20) { store.read(id) == null }
             assertNotNull("the result stays", store.read(id))
         }
         // ⚠ The control: the same picture as a Run's own goes with the bin.
         vm.fromResults.clear()
         vm.openResultFlow(r.id); awaitPreview(output().id); vm.fromResults.clear()
         vm.clearOutput(output().id)
+        until { store.read(r.id) == null }
         assertNull(store.read(r.id))
     }
 
@@ -90,7 +97,7 @@ class ResultFlowOutputTest {
         val stored = kept("v_a", "1.6.389")
         val reported = kept("v_b", null).also { store.keepLog(it.id, "Nightmare full log\n\napp: 1.6.369 (676)\n") }
         val neither = kept("v_c", null)
-        vm.refreshResults()
+        vm.refreshResults(); until { vm.resultsRead }
         repeat(200) {
             shadowOf(Looper.getMainLooper()).idle()
             if (vm.resultPngInfo(neither.id, always = true) != null) return@repeat

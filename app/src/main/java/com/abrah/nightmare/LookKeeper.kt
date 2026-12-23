@@ -27,7 +27,7 @@ class LookKeeper(
     private val waitMs: Long = 1_000,
     /** Waits for the Run's own item, which is bound here when it lands. */
     private val settled: suspend () -> Unit = {},
-    private val written: (Result) -> Unit = {},
+    private val written: suspend (Result) -> Unit = {},
     private val failed: (Throwable) -> Unit = {},
     /** ⚠ An item the bin never deletes: one opened FROM Results, which only Results deletes. */
     private val keeps: (String) -> Boolean = { false },

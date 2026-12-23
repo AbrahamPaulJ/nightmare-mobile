@@ -1,0 +1,97 @@
+package com.abrah.nightmare
+
+import android.graphics.Bitmap
+import android.os.Looper
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.canvas.ResultsStore
+import com.abrah.nightmare.canvas.defaultWorkflow
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/** ⭐ Audit V2-10, V2-11: Results is read, and files are deleted, off the main thread. */
+@RunWith(RobolectricTestRunner::class)
+class ResultsReadTest {
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val vm = HarnessViewModel(app)
+    private val store = ResultsStore(File(app.filesDir, "results"))
+
+    @After fun stop() { vm.viewModelScope.cancel() }
+
+    private fun keep(id: String) = store.keep(
+        Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888), id, defaultWorkflow(), NODE_TYPES, "1", "m", "a cat",
+    ).id
+
+    private fun until(what: String, ok: () -> Boolean) {
+        repeat(400) {
+            shadowOf(Looper.getMainLooper()).idleFor(25, TimeUnit.MILLISECONDS)
+            if (ok()) return
+            Thread.sleep(10)
+        }
+        throw AssertionError("never: $what")
+    }
+
+    @Test
+    fun aRefreshReadsNothingOnTheMainThread() {
+        val id = keep("a")
+        vm.refreshResults()
+        // ⚠ Nothing ran the looper since: a list here was read on this thread.
+        assertTrue("read while the screen waited", vm.kept.isEmpty())
+        assertFalse(vm.resultsRead)
+        // ⚠ The screen is still held: the folder is read meanwhile, so what was there then is what is shown.
+        Thread.sleep(1000)
+        store.delete(id)
+        until("shown") { vm.resultsRead }
+        assertEquals("read before the screen was free", listOf(id), vm.kept.map { it.id })
+        assertTrue(vm.resultsRead)
+        assertEquals(1, vm.keptGroups.size)
+    }
+
+    /** ⭐ A delete leaves the screen at once, and a listing that began before it does not bring it back. */
+    @Test
+    fun aDeletedResultGoesAtOnceAndStaysGone() {
+        val a = keep("a")
+        val b = keep("b")
+        vm.refreshResults()
+        until("both") { vm.kept.size == 2 }
+        vm.refreshResults()
+        // ⚠ That listing is read by now and waits to be shown, with the picture still in it.
+        Thread.sleep(1000)
+        vm.deleteResult(a)
+        assertEquals(listOf(b), vm.kept.map { it.id })
+        val seen = mutableSetOf<List<String>>()
+        until("the files gone") { seen += vm.kept.map { it.id }; store.read(a) == null }
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(25, TimeUnit.MILLISECONDS); seen += vm.kept.map { it.id }; Thread.sleep(5) }
+        assertEquals("it came back", setOf(listOf(b)), seen)
+    }
+
+    @Test
+    fun aModelsFilesAreDeletedOffTheMainThread() {
+        val main = Thread.currentThread()
+        var removedOn: Thread? = null
+        var refreshedOn: Thread? = null
+        vm.removing("deleted it", { refreshedOn = Thread.currentThread() }) { removedOn = Thread.currentThread() }
+        until("refreshed") { refreshedOn != null }
+        assertTrue("deleted on the main thread", removedOn != null && removedOn !== main)
+        assertEquals(main, refreshedOn)
+    }
+
+    /** ⚠ A delete that fails says so and still reads the row again. */
+    @Test
+    fun aFailedDeleteIsSaid() {
+        var refreshed = false
+        vm.removing("deleted it", { refreshed = true }) { throw java.io.IOException("no") }
+        until("refreshed") { refreshed }
+        assertTrue(vm.log.any { it.bad && "could not delete" in it.text })
+        assertTrue(vm.log.none { it.text == "deleted it" })
+    }
+}

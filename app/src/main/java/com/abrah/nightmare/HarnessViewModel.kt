@@ -7496,8 +7496,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val made = canvas.previews[nodeId]?.first ?: canvas.rendered[nodeId]
         val dropped = kept.filter { it.auto && !it.favourite && it.id !in fromResults && it.imageId == made }
         if (dropped.isNotEmpty()) {
-            dropped.forEach { results.delete(it.id) }
-            refreshResults()
+            dropResults(dropped.map { it.id })
         }
         canvas = canvas.copy(
             // ⚠ The received picture IS the node's output now. Nothing else
@@ -7552,8 +7551,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         val dropped = kept.filter { it.auto && !it.favourite && it.id !in fromResults && (it.imageId in shownIds || it.id in items) }
         if (dropped.isNotEmpty()) {
-            dropped.forEach { results.delete(it.id) }
-            refreshResults()
+            dropResults(dropped.map { it.id })
         }
         canvas = canvas.copy(
             previews = canvas.previews.filterKeys { !downstream(it) },
@@ -7896,10 +7894,53 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshResults() {
+        viewModelScope.launch { refreshResultsNow() }
+    }
+
+    /**
+     * ⭐ Audit V2-10: the folder is read on IO (one JSON per result, on every star, keep and delete) and shown on Main.
+     * Returns with [kept] at least as new as this call: a caller that reads [kept] next waits here.
+     */
+    internal suspend fun refreshResultsNow() {
+        val turn = ++resultsAsked
         // ⚠ ONE listing: `grouped()` used to list and parse every result's JSON a second time.
-        kept = results.all()
-        keptGroups = results.grouped(kept)
-        keptBytes = results.bytes()
+        val (all, bytes) = withContext(Dispatchers.IO) { results.all() to results.bytes() }
+        // ⚠ An older read landing late must not undo a newer one. Not "only the newest", as [refreshModels]: a caller
+        // waiting for its own item would then return before anything showed it.
+        if (turn < resultsShown) return
+        resultsShown = turn
+        showResults(all.filter { it.id !in goingResults })
+        keptBytes = bytes
+        resultsRead = true
+    }
+
+    private var resultsAsked = 0
+    private var resultsShown = 0
+
+    /** False until the first listing landed: the tab must not say "nothing kept yet" while it reads. */
+    var resultsRead by mutableStateOf(false)
+        private set
+
+    /** ⚠ Main thread only: results whose files are being deleted, which a listing under way may still hold. */
+    private val goingResults = mutableSetOf<String>()
+
+    /** ⭐ Results leave the screen NOW; their files go on IO. */
+    private fun dropResults(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val gone = ids.toSet()
+        goingResults += gone
+        gone.forEach(::forgetCached)
+        showResults(kept.filter { it.id !in gone })
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { gone.forEach { runCatching { results.delete(it) } } }
+            goingResults -= gone
+            refreshResultsNow()
+        }
+    }
+
+    private fun showResults(all: List<com.abrah.nightmare.canvas.Result>) {
+        kept = all
+        keptGroups = results.grouped(all)
         // ⚠⚠ The viewer swipes a COPY taken when it opened, so it must follow the
         // refresh: its star read the stale `favourite` (a second tap re-sent
         // `!false`, never un-starring) and a picture deleted after a swipe stayed
@@ -8614,7 +8655,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         toast(text(R.string.save_failed, it.message ?: it.javaClass.simpleName))
                     },
                 )
-                refreshResults()
+                refreshResultsNow()
                 keeping.remove(imageId)
             }
         }
@@ -8735,7 +8776,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         LookKeeper(
             viewModelScope, results,
             settled = { while (keeping.isNotEmpty()) kotlinx.coroutines.delay(20) },
-            written = { r -> forgetCached(r.id); refreshResults() },
+            written = { r -> forgetCached(r.id); refreshResultsNow() },
             failed = { e -> say("the last look was not kept. ${e.message}", bad = true) },
             keeps = { it in fromResults },
         )
@@ -8914,12 +8955,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * reaches it names the count.
      */
     fun deleteResultGroup(g: com.abrah.nightmare.canvas.ResultGroup) {
-        g.items.forEach { results.delete(it.id); forgetCached(it.id) }
+        dropResults(g.items.map { it.id })
         // ⚠ The selection may have held the group's cover; drop it or the bar
         // would keep counting a picture that no longer exists.
         selectedResults = selectedResults - g.items.map { it.id }.toSet()
         say("forgot a batch of " + g.size)
-        refreshResults()
     }
 
     /**
@@ -8947,10 +8987,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteSelectedResults() {
         val ids = expandSelection(selectedResults)
-        ids.forEach { results.delete(it); forgetCached(it) }
+        dropResults(ids)
         selectedResults = emptySet()
         say("forgot " + ids.size + " picture" + (if (ids.size == 1) "" else "s"))
-        refreshResults()
     }
 
     /** ⭐ The pictures [com.abrah.nightmare.ui.ReviewSheet] is going through (GitHub #101); null when it is closed. */
@@ -8972,10 +9011,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⚠ After the review's own confirm. The selection loses whatever went, as a group delete's does. */
     fun deleteReviewed(ids: List<String>) {
-        ids.forEach { results.delete(it); forgetCached(it) }
+        dropResults(ids)
         selectedResults = selectedResults - ids.toSet()
         say("review: forgot " + ids.size + " picture" + (if (ids.size == 1) "" else "s"))
-        refreshResults()
     }
 
     /**
@@ -9861,12 +9899,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteResult(id: String) {
-        // ⚠ No close here: [refreshResults] drops the id from the viewer's set and
+        // ⚠ No close here: [showResults] drops the id from the viewer's set and
         // closes it only when nothing is left (it used to close only for the picture
         // the viewer OPENED on, so a swiped-to picture stayed up after its delete).
-        results.delete(id)
-        forgetCached(id)
-        refreshResults()
+        dropResults(listOf(id))
         say("forgot that one")
     }
 
@@ -10315,7 +10351,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             android.util.Log.i("AutoMask", "${n.id}: reading the photo for ${mask.ops.filterIsInstance<com.abrah.nightmare.MaskOp.Pick>().map { it.target }}")
             val ctx = getApplication<Application>()
             viewModelScope.launch {
-                withContext(kotlinx.coroutines.Dispatchers.Default) {
+                val read = withContext(kotlinx.coroutines.Dispatchers.Default) {
                     runCatching { par.map(ctx, photo) }
                 }.onFailure { say("auto mask: could not read the picture. ${it.message}", bad = true) }
                 parsing.remove(key)
@@ -11188,7 +11224,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     internal suspend fun settleBatch(batchId: String, done: Int, total: Int, started: Long) {
         while (keeping.isNotEmpty()) kotlinx.coroutines.delay(20)
-        refreshResults()
+        refreshResultsNow()
         val items = kept.filter { it.batchId == batchId }.sortedBy { it.savedAt }.map { it.id }
         runLog = runLog.copy(
             startedAtMs = 0L, now = null, step = null,
@@ -11943,7 +11979,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 onPicture = { i, leg, id -> keepResult(id, flow = kept, batchId = batchId, batchLabel = "${i + 1}. ${leg.what}", from = terminal) },
                 onRow = { keepDiagnosis(it, spec.label, setup, legs.size) },
             )
-            refreshResults()
+            refreshResultsNow()
             keepDiagnosis(done, spec.label, setup, legs.size)
             diagnosis = Diagnosis(legs.size, legs.size, "", report = errorReport(null))
         }
