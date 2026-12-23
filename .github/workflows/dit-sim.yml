@@ -1,6 +1,7 @@
 # The HMX kernels of a dit/ patch on the Hexagon simulator, before any phone (backend-patches/dit/sim-*/).
 name: dit-sim
 on:
+  workflow_call:  # dit-engine.yml, for every engine it builds
   workflow_dispatch:
   push:
     branches: ["dit-12*", "dit-176*", "krea-stream", "dit-185*", "engine-audit-fixes", "engine-audit-fixes-pin"]

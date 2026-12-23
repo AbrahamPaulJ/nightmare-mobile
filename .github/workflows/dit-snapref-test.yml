@@ -1,6 +1,8 @@
 # dit/192 (SnapRef, two characters) on the host, before and after the patch. The old code must fail, or the test is blind.
 name: dit-snapref-test
 on:
+  workflow_call:  # dit-engine.yml, for every engine it builds
+  workflow_dispatch:
   push:
     branches: ["dit-19*"]
     paths: ["backend-patches/dit/19*", "backend-patches/dit/tests/192-*/**", ".github/workflows/dit-snapref-test.yml"]

@@ -1,6 +1,7 @@
 # Tests of single DSP patches on the Hexagon simulator (backend-patches/dit/sim-ops/), each on the series and on the series without its patch, which must fail.
 name: dit-sim-ops
 on:
+  workflow_call:  # dit-engine.yml, for every engine it builds
   workflow_dispatch:
   push:
     branches: ["engine-audit-fixes", "engine-audit-fixes-pin", "engine-gelu-*"]

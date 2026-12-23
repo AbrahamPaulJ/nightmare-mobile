@@ -2,6 +2,9 @@
 # A branch whose name ends in -gpu tests series-gpu, whose own patch files live on such a branch.
 name: dit-host-tests
 on:
+  workflow_call:  # dit-engine.yml, for every engine it builds
+    inputs:
+      list: { type: string, default: "" }
   workflow_dispatch:
   push:
     branches: ["engine-audit-fixes*"]
@@ -13,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      LIST: ${{ endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series' }}
+      LIST: ${{ inputs.list || (endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series') }}
     steps:
       - uses: actions/checkout@v4
       - name: The engine's tree without 213 to 221, and with them
@@ -51,6 +54,7 @@ jobs:
           both() {  # both <name> <function or script> <tree part> [argument]; a test's own exit code 1 is a failure, 3 a test that could not look
             echo "=== $1, without it"; "$2" "/tmp/old$3" ${4:-}; local a=$?; echo "=== $1, with it"; "$2" "/tmp/new$3" ${4:-}; local b=$?
             if [ $a = 1 ] && [ $b = 0 ]; then echo "--- $1: fails without it, passes with it"; else echo "::error::$1: exit $a without the patch, $b with it"; BAD=1; fi; }
+          python3 "$T/may-it-be-published-test.py" || BAD=1
           both "216 cut cache" cut ""
           "$T/060-cut-use-counts/run.sh" /tmp/new $(find /tmp/g -name libggml.a) $(find /tmp/g -name libggml-cpu.a) $(find /tmp/g -name libggml-base.a) -lpthread -ldl || { echo "::error::060 fails"; BAD=1; }
           g++ -std=c++17 -O1 -w -I/tmp/new/src "$T/119-te-cache-test.cpp" -o /tmp/te && /tmp/te | tail -1 || { echo "::error::119, the text encoder's cache, fails"; BAD=1; }
@@ -74,7 +78,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
-      LIST: ${{ endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series' }}
+      LIST: ${{ inputs.list || (endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series') }}
     steps:
       - uses: actions/checkout@v4
       - name: The engine's tree without 231, and with it

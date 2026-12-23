@@ -1,6 +1,7 @@
 # dit/175, the INT8 flash attention, on the Hexagon simulator (backend-patches/dit/sim-fa-i8/).
 name: dit-sim-fa
 on:
+  workflow_call:  # dit-engine.yml, for every engine it builds
   workflow_dispatch:
   push:
     branches: ["dit-17*", "dit-185*", "engine-audit-fixes", "engine-audit-fixes-pin"]
