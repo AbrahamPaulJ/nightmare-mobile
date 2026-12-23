@@ -9351,7 +9351,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
 
-    private val resultTagCache = mutableMapOf<String, ResultTags>()
+    private val resultTagCache = java.util.concurrent.ConcurrentHashMap<String, ResultTags>()
+
+    /** ⭐ Audit A14-5: the stored flows of [all], read on IO before the filter opens; it parsed every one of them while drawing. */
+    suspend fun readResultTags(all: List<com.abrah.nightmare.canvas.Result>) {
+        withContext(Dispatchers.IO) { all.forEach { runCatching { resultTags(it) } } }
+    }
 
     // ---- a kept picture's parts onto the open flow (GitHub #33) -------------
 
