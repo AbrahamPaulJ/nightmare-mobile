@@ -1,0 +1,571 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -5,6 +5,12 @@
+ #include <string.h>
+ #include <time.h>
+ 
++#include <array>
++#include <map>
++#include <string>
++#include <vector>
++#include <mutex>
++#include <set>
+ #include <atomic>
+ #include <memory>
+ #include <chrono>
+@@ -633,6 +639,53 @@
+     }
+ }
+ 
++// nightmare (spike-mm-verify), a diagnostic for TG-067, never shipped: NM_MM_VERIFY=1 computes each row block of a matmul twice on the NPU,
++// NM_MM_HVX_COPY=1 copies its weights without the DMA, NM_MM_CACHED_WEIGHTS=1 lets the DMA read them through the cache, NM_VTCM_CAP_MB=6 plans with less VTCM (the row blocks get another length).
++static uint32_t nm_mmv_flags() {
++    static const uint32_t f = [] {
++        const char * v = getenv("NM_MM_VERIFY"), * c = getenv("NM_MM_HVX_COPY"), * d = getenv("NM_MM_CACHED_WEIGHTS");
++        return (v && atoi(v) ? HTP_OPFLAGS_MM_VERIFY : 0u) | (c && atoi(c) ? HTP_OPFLAGS_MM_HVX_COPY : 0u) | (d && atoi(d) ? HTP_OPFLAGS_MM_CACHED : 0u);
++    }();
++    return f;
++}
++
++// The app keeps the last 400 lines of a run: the summary comes every 20 batches and says the first three bad lines again.
++static void nm_mmv_log(const htp_opbatch_rsp & rsp, const char * op, const char * weight) {
++    static std::mutex mu; std::lock_guard<std::mutex> hold(mu);
++    static uint64_t batches, checked, bad, left, skipped, asks, asked_bad, stamps, canary, what_n[5];
++    static uint32_t hmx = 0xffff, worker = 0xffff, main_free = NM_MMV_CALLBACKS;
++    static std::map<uint32_t, uint64_t> shapes; static std::vector<std::string> first;
++    const uint32_t * w = rsp.nm_mmv;
++    checked += w[NM_MMV_CHECKED]; bad += w[NM_MMV_BAD]; left += w[NM_MMV_LEFT]; skipped += w[NM_MMV_SKIPPED]; asks += w[NM_MMV_ASKS]; stamps += w[NM_MMV_STAMPS]; canary |= w[NM_MMV_CANARY];
++    if (w[NM_MMV_CHECKED]) { hmx = std::min(hmx, w[NM_MMV_STACK] >> 16); worker = std::min(worker, w[NM_MMV_STACK] & 0xffff); main_free = std::min(main_free, w[NM_MMV_MAIN]); }
++    if (w[NM_MMV_CHECKED] && batches == 0) { GGML_LOG_ERROR("ggml-hex: mm verify: the DSP queue runs on %s\n", w[NM_MMV_MAIN] == NM_MMV_CALLBACKS ? "callbacks" : "its own thread"); }
++    if (w[NM_MMV_BAD]) {
++        static const char * const names[5] = { " activation", " weights-copied", " weight-tiles", " output", " weights-at-done" };
++        std::string what;
++        for (int i = 0; i < 5; i++) { if (w[NM_MMV_WHAT] >> i & 1) { what += names[i]; what_n[i]++; } }
++        shapes[w[NM_MMV_SHAPE]]++; if (w[NM_MMV_ASKS]) { asked_bad++; }
++        char line[640];
++        int n = snprintf(line, sizeof(line), "batch %llu: %u of %u row blocks DIFFERED when computed again, %u never agreed; the first in %s (%s) at row %u:%s, %u column blocks from %u, "
++                         "%u rows and %u columns a block; %u VTCM asks, %u jobs not run, canary %x", (unsigned long long) rsp.seq, w[NM_MMV_BAD], w[NM_MMV_CHECKED], w[NM_MMV_LEFT], op, weight,
++                         w[NM_MMV_ROW], what.c_str(), w[NM_MMV_COL] >> 16, w[NM_MMV_COL] & 0xffff, w[NM_MMV_SHAPE] >> 16, w[NM_MMV_SHAPE] & 0xffff, w[NM_MMV_ASKS], w[NM_MMV_STAMPS], w[NM_MMV_CANARY]);
++        if (w[NM_MMV_VALUES] && n > 0 && n < (int) sizeof(line)) {
++            snprintf(line + n, sizeof(line) - n, "; output alone: zeros %u then %u, over 60000 %u then %u, of %u", w[NM_MMV_ZERO0], w[NM_MMV_ZERO1], w[NM_MMV_SAT0], w[NM_MMV_SAT1], w[NM_MMV_VALUES]);
++        }
++        if (first.size() < 3) { first.push_back(line); }
++        GGML_LOG_ERROR("ggml-hex: mm verify: %s\n", line);
++    }
++    if (++batches % 20 == 0) {
++        std::string by;
++        for (const auto & s : shapes) { by += " " + std::to_string(s.first >> 16) + "x" + std::to_string(s.first & 0xffff) + ":" + std::to_string(s.second); }
++        GGML_LOG_ERROR("ggml-hex: mm verify: total %llu batches, %llu row blocks twice, %llu differed, %llu never agreed, %llu not checked; bad batches by first part: activation %llu, copied %llu, "
++                       "tiles %llu, output %llu, at-done %llu; by rows x columns:%s; VTCM asks %llu (%llu bad batches with one), jobs not run %llu, canary %llx; stack never used: main %d, HMX %u, workers %u bytes\n",
++                       (unsigned long long) batches, (unsigned long long) checked, (unsigned long long) bad, (unsigned long long) left, (unsigned long long) skipped, (unsigned long long) what_n[0],
++                       (unsigned long long) what_n[1], (unsigned long long) what_n[2], (unsigned long long) what_n[3], (unsigned long long) what_n[4], by.empty() ? " none" : by.c_str(),
++                       (unsigned long long) asks, (unsigned long long) asked_bad, (unsigned long long) stamps, (unsigned long long) canary, (int) main_free, hmx, worker);
++        for (size_t i = 0; i < first.size(); i++) { GGML_LOG_ERROR("ggml-hex: mm verify: bad %zu again: %s\n", i + 1, first[i].c_str()); }
++    }
++}
++
+ struct ggml_hexagon_rpcmem_block {
+     uint8_t * base = nullptr;
+     uint32_t  serial = 0;
+@@ -2614,7 +2667,7 @@
+         memcpy(o.params,        node.node->op_params, sizeof(node.node->op_params));
+         memcpy(o.kernel_params, node.kernel_params,   sizeof(o.kernel_params));
+         o.opcode = node.opcode;
+-        o.flags  = nm_act_guard_on() ? HTP_OPFLAGS_ACT_GUARD : 0;  // dit/222
++        o.flags  = (nm_act_guard_on() ? HTP_OPFLAGS_ACT_GUARD : 0) | nm_mmv_flags();  // dit/222, spike-mm-verify
+ 
+         ggml_hexagon_dump_op_exec(sess->c_name(), ops[n], o.flags);
+ 
+@@ -3669,7 +3722,12 @@
+             }
+         }
+ 
+-        if (nm_act_guard_on()) { nm_act_guard_log(rsp); }
++        if ((nm_mmv_flags() & HTP_OPFLAGS_MM_VERIFY) && opt_profile != 3) {  // it takes the act guard's words
++            const auto & sent = op_cache[slot];
++            const uint32_t at = rsp.nm_mmv[NM_MMV_OP];
++            const ggml_tensor * t = at < sent.size() ? sent[at].node : nullptr;
++            nm_mmv_log(rsp, t ? t->name : "?", t && t->src[0] ? t->src[0]->name : "?");
++        } else if (nm_act_guard_on()) { nm_act_guard_log(rsp); }
+ 
+         if (rsp.n_ops > 0) {
+             auto & ops = op_cache[slot];
+@@ -4340,6 +4398,10 @@
+             this->n_hmx     = (opt_nhmx != 0) ? 1 : 0;
+             this->vtcm_size = 8 * 1024 * 1024;
+         }
++        if (const char * cap = getenv("NM_VTCM_CAP_MB")) {  // spike-mm-verify
++            const uint64_t mb = strtoull(cap, nullptr, 10);
++            if (mb >= 2 && (mb << 20) < this->vtcm_size) { this->vtcm_size = mb << 20; GGML_LOG_ERROR("ggml-hex: VTCM capped at %llu MB\n", (unsigned long long) mb); }
++        }
+     }
+ 
+     // Enable FastRPC QoS mode
+@@ -4966,6 +5028,12 @@
+     kparams->n_hmx = 1;
+     kparams->pipeline = pipeline ? 1 : 0;
+     kparams->m_chunk = m_chunk;
++    if (nm_mmv_flags() & HTP_OPFLAGS_MM_VERIFY) {  // each shape once
++        static std::mutex mu; static std::set<std::array<size_t, 4>> seen; std::lock_guard<std::mutex> hold(mu);
++        if (seen.insert({(size_t) ne00_padded, (size_t) ne01_padded, m_chunk, n_chunk}).second) {
++            GGML_LOG_ERROR("ggml-hex: mm verify: %zu to %zu: %zu rows and %zu columns a block\n", (size_t) ne00_padded, (size_t) ne01_padded, m_chunk, n_chunk);
++        }
++    }
+     kparams->n_chunk = n_chunk;
+     kparams->n_threads = n_threads;
+     kparams->n_act_threads = act_threads_selected;
+diff --git a/src/ggml-hexagon/htp/hmx-queue.c b/src/ggml-hexagon/htp/hmx-queue.c
+--- a/src/ggml-hexagon/htp/hmx-queue.c
++++ b/src/ggml-hexagon/htp/hmx-queue.c
+@@ -122,10 +122,11 @@
+     q->external_mem = true;
+ 
+     q->desc = (struct hmx_queue_desc *) block; block += size_desc;
+-    memset(q->desc, 0, capacity * sizeof(struct hmx_queue_desc));
++    memset(q->desc, 0, size_desc);  // spike-mm-verify: the padding after them too
+ 
+     q->stack = block;
+-    memset(q->stack, 0, stack_size);
++    memset(q->stack, 0xa5, stack_size);  // spike-mm-verify: what is never used stays so
++    q->stack_size = stack_size;
+ 
+     q->trace = trace;
+ 
+@@ -156,6 +157,13 @@
+     return q;
+ }
+ 
++// spike-mm-verify: the padding between the last job and the stack's low end, or-ed
++uint32_t nm_hmx_queue_canary(hmx_queue_t q) {
++    uint32_t any = 0;
++    for (const uint8_t * p = (const uint8_t *) (q->desc + q->capacity); p < (const uint8_t *) q->stack; p++) { any |= *(volatile const uint8_t *) p; }
++    return any;
++}
++
+ void hmx_queue_free(hmx_queue_t q) {
+     if (!q) {
+         return;
+diff --git a/src/ggml-hexagon/htp/hmx-queue.h b/src/ggml-hexagon/htp/hmx-queue.h
+--- a/src/ggml-hexagon/htp/hmx-queue.h
++++ b/src/ggml-hexagon/htp/hmx-queue.h
+@@ -50,6 +50,7 @@
+     atomic_uint      seqn;      // incremented for all pushes, used with futex
+     qurt_thread_t    thread;
+     void *           stack;
++    uint32_t         stack_size;  // spike-mm-verify
+     uint32_t         hap_rctx;
+     bool             hmx_locked;
+     int              lock_err;   // nightmare dit/105: HAP_compute_res_hmx_lock's last failure, 0 = none
+@@ -63,6 +64,7 @@
+ size_t      hmx_queue_alignof(void);
+ hmx_queue_t hmx_queue_init(void * ptr, size_t capacity, uint32_t stack_size, uint32_t hap_rctx, struct htp_thread_trace * trace);
+ void        hmx_queue_free(hmx_queue_t q);
++uint32_t    nm_hmx_queue_canary(hmx_queue_t q);  // spike-mm-verify
+ 
+ static inline struct hmx_queue_desc hmx_queue_make_desc(hmx_queue_func func, void * data) {
+     struct hmx_queue_desc d = { func, data };
+diff --git a/src/ggml-hexagon/htp/htp-ctx.h b/src/ggml-hexagon/htp/htp-ctx.h
+--- a/src/ggml-hexagon/htp/htp-ctx.h
++++ b/src/ggml-hexagon/htp/htp-ctx.h
+@@ -117,6 +117,7 @@
+     atomic_uint            nm_vtcm_asks; // nightmare dit/222: release requests so far
+     uint32_t               nm_act_op;    // the op of the batch that runs
+     uint32_t               nm_act[NM_ACT_STRIPES + 1];
++    uint32_t               nm_mmv[NM_MMV_WORDS];  // spike-mm-verify
+ 
+     uint64_t               max_vmem;
+     struct htp_dirty_range dirty_ranges[HTP_MAX_DIRTY_RANGES];
+diff --git a/src/ggml-hexagon/htp/htp-ops.h b/src/ggml-hexagon/htp/htp-ops.h
+--- a/src/ggml-hexagon/htp/htp-ops.h
++++ b/src/ggml-hexagon/htp/htp-ops.h
+@@ -172,6 +172,9 @@
+ enum htp_op_flags {
+     HTP_OPFLAGS_SKIP_COMPUTE  = (1U << 0), // Skip actual computation (used for profiling)
+     HTP_OPFLAGS_ACT_GUARD     = (1U << 1), // nightmare dit/222, a diagnostic: see NM_ACT_* below
++    HTP_OPFLAGS_MM_VERIFY     = (1U << 2), // nightmare spike-mm-verify: every row block computed twice, see NM_MMV_* below
++    HTP_OPFLAGS_MM_HVX_COPY   = (1U << 3), // nightmare spike-mm-verify: a matmul's weights copied by HVX, not by DMA
++    HTP_OPFLAGS_MM_CACHED     = (1U << 4), // nightmare spike-mm-verify: a matmul's weights read through the cache, not past it (H3)
+ };
+ 
+ // Op descriptor
+@@ -267,6 +270,43 @@
+     NM_ACT_STRIPES = 6,  // and which stripes of 32 rows changed, a bit each (bit 31: the 32nd and all after it)
+ };
+ 
++// nightmare (spike-mm-verify), a diagnostic (TG-067): with NM_MM_VERIFY=1 the pipelined loop of hmx_mm_2d_f32 computes each row block
++// twice and compares sums, part by part. When the two differ it goes on until two in a row agree, at most NM_MMV_PASSES times, and keeps
++// the last. The words travel as the act guard's do and take its place.
++#define NM_MMV_PASSES 6
++enum nm_mmv_word {
++    NM_MMV_CHECKED = 0,  // row blocks computed twice
++    NM_MMV_BAD     = 1,  // of them, those whose two results differed
++    NM_MMV_LEFT    = 2,  // of those, the ones that never agreed
++    NM_MMV_OP      = 3,  // the first bad block: the op's place in the batch,
++    NM_MMV_ROW     = 4,  // its first row,
++    NM_MMV_COL     = 5,  // the first column block that differed (0xffff: none, the activation alone) | how many << 16,
++    NM_MMV_WHAT    = 6,  // what differed: NM_MMV_ACT ...
++    NM_MMV_SHAPE   = 7,  // and its rows a block << 16 | columns a block
++    NM_MMV_STACK   = 8,  // bytes never used of the HMX thread's stack << 16 | of the fullest worker's, a stack is 16 KB
++    NM_MMV_SKIPPED = 9,  // row blocks not computed twice: the output is also an input
++    NM_MMV_ASKS    = 10, // VTCM release requests during the batch (L3)
++    NM_MMV_MAIN    = 11, // bytes never used of the main thread's stack (WP-2); NM_MMV_CALLBACKS: the queue runs on callbacks, it has none
++    NM_MMV_CANARY  = 12, // the never written bytes between the HMX queue's jobs and its stack, or-ed: not 0 = the stack ran over (Q1)
++    NM_MMV_STAMPS  = 13, // HMX jobs reported done that had not run (Q1)
++    NM_MMV_ZERO0   = 14, // the first block of the batch that differed in its output alone (L2): exact zeros in its first bad column block, first pass
++    NM_MMV_ZERO1   = 15, // the same, second pass
++    NM_MMV_SAT0    = 16, // values over 60000 or not finite, first pass
++    NM_MMV_SAT1    = 17, // second pass
++    NM_MMV_VALUES  = 18, // of so many values, 0: no such block
++    NM_MMV_PAD     = 19,
++    NM_MMV_WORDS   = 20, // even: the response stays a multiple of 8 bytes
++};
++enum nm_mmv_what {
++    NM_MMV_ACT    = 1,  // the activation tiles
++    NM_MMV_RAW    = 2,  // the weights as the DMA left them
++    NM_MMV_TILES  = 4,  // the weight tiles made from them
++    NM_MMV_OUT    = 8,  // the output
++    NM_MMV_RAW0   = 16, // the weights right after the DMA said done, before they are unpacked (M2)
++};
++
++#define NM_MMV_CALLBACKS 0xffffffffu
++
+ struct htp_opbatch_rsp {
+     uint64_t seq;            // Sequence number
+     uint64_t cycles_start;   // Start cycle counter
+@@ -279,6 +319,7 @@
+     uint32_t n_traces[HTP_MAX_NTHREADS + 1];
+     uint32_t n_unmap_err;    // dit/157: failed HAP_munmaps so far
+     uint32_t last_unmap_err; // and the last one's code
++    uint32_t nm_mmv[NM_MMV_WORDS]; // spike-mm-verify: engine and DSP libraries of one build only
+     // struct htp_prof_desc profs[];  -- dspqueue buf 0
+ };
+ 
+diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -621,6 +621,7 @@
+     if (!use_callbacks) {
+         // Start main compute thread
+         ctx->main_stack = (void *) ((uintptr_t) block + offset_main_stack);
++        memset(ctx->main_stack, 0xa5, size_main_stack);  // spike-mm-verify
+ 
+         qurt_thread_attr_t attr;
+         qurt_thread_attr_init(&attr);
+@@ -1212,6 +1213,7 @@
+     profile_start(HTP_PROF_BASIC, &batch_prof);
+ 
+     memset(ctx->nm_act, 0, sizeof(ctx->nm_act));  // dit/222
++    memset(ctx->nm_mmv, 0, sizeof(ctx->nm_mmv));  // spike-mm-verify
+     const uint32_t nm_asks = atomic_load(&ctx->nm_vtcm_asks);
+ 
+     memset(ctx->trace, 0, sizeof(ctx->trace));
+@@ -1319,6 +1321,13 @@
+         for (int t = 0; t <= HTP_MAX_NTHREADS; t++) {
+             rsp.n_traces[t] = ctx->trace[t].count;
+         }
++    } else if (ctx->nm_mmv[NM_MMV_CHECKED] || ctx->nm_mmv[NM_MMV_SKIPPED]) {  // spike-mm-verify
++        const uint32_t hmx = ctx->hmx_queue ? nm_stack_unused(ctx->hmx_queue->stack, ctx->hmx_queue->stack_size) : 0;
++        ctx->nm_mmv[NM_MMV_STACK] = (hex_smin(hmx, 0xffffu) << 16) | hex_smin(work_queue_stack_unused(ctx->work_queue), 0xffffu);
++        ctx->nm_mmv[NM_MMV_ASKS]   = atomic_load(&ctx->nm_vtcm_asks) - nm_asks;
++        ctx->nm_mmv[NM_MMV_MAIN]   = ctx->main_stack ? nm_stack_unused(ctx->main_stack, MAIN_THREAD_STACK_SIZE) : NM_MMV_CALLBACKS;
++        ctx->nm_mmv[NM_MMV_CANARY] = ctx->hmx_queue ? nm_hmx_queue_canary(ctx->hmx_queue) : 0;
++        memcpy(rsp.nm_mmv, ctx->nm_mmv, sizeof(rsp.nm_mmv));
+     } else if (ctx->nm_act[NM_ACT_CHECKED]) {  // dit/222
+         ctx->nm_act[NM_ACT_ASKS] = atomic_load(&ctx->nm_vtcm_asks) - nm_asks;
+         for (int w = 0; w <= NM_ACT_STRIPES; w++) {
+diff --git a/src/ggml-hexagon/htp/matmul-ops.c b/src/ggml-hexagon/htp/matmul-ops.c
+--- a/src/ggml-hexagon/htp/matmul-ops.c
++++ b/src/ggml-hexagon/htp/matmul-ops.c
+@@ -2531,6 +2531,8 @@
+     uint32_t       n_col_tiles;
+     uint32_t       n_dot_tiles;
+     uint32_t       weight_type;
++    uint32_t          nm_seq;  // spike-mm-verify: set by the one who pushes the job,
++    volatile uint32_t nm_ran;  // and by the HMX thread after the job's last store
+ } hmx_matmul_job_t;
+ 
+ static void hmx_matmul_worker_fn(void * data) {
+@@ -2543,6 +2545,12 @@
+     } else {
+         core_dot_chunk_fp16(job->output, job->activation, job->weight, job->scales, job->n_row_tiles, job->n_col_tiles, job->n_dot_tiles);
+     }
++    job->nm_ran = job->nm_seq;  // spike-mm-verify
++}
++
++// spike-mm-verify: after the queue said that this job is done
++static inline void nm_job_check(struct htp_context * ctx, const hmx_matmul_job_t * job) {
++    if (job->nm_ran != job->nm_seq) { ctx->nm_mmv[NM_MMV_STAMPS]++; }
+ }
+ 
+ static inline void hmx_matmul_job_init(hmx_matmul_job_t * job,
+@@ -2564,6 +2572,9 @@
+     job->n_col_tiles = n_col_tiles;
+     job->n_dot_tiles = n_dot_tiles;
+     job->weight_type = weight_type;
++    static uint32_t nm_n;  // spike-mm-verify; the main thread alone makes jobs
++    job->nm_seq = ++nm_n;
++    job->nm_ran = 0;
+ }
+ 
+ // nightmare (dit/222): a sum and a xor of each 32-row stripe of the activation tiles. Nothing in the loop below writes them between
+@@ -2600,6 +2611,85 @@
+     }
+ }
+ 
++// nightmare (spike-mm-verify): the sums of one pass over a row block, a column block each (from the 128th on they share).
++enum { NM_MMV_S_RAW, NM_MMV_S_TILES, NM_MMV_S_OUT, NM_MMV_S_SPARE, NM_MMV_S_RAW0, NM_MMV_S_N, NM_MMV_COLS = 128 };  // in the order of nm_mmv_what's bits
++static struct { uint64_t part[NM_MMV_S_N][NM_MMV_COLS]; uint64_t act[NM_ACT_SUMS]; uint32_t zero[NM_MMV_COLS], sat[NM_MMV_COLS], n[NM_MMV_COLS]; } nm_mmv_now, nm_mmv_prev;
++
++static void nm_mmv_add(int part, int col, const void * p, size_t rows, size_t stride, size_t bytes) {
++    HVX_Vector a = Q6_V_vzero(), x = Q6_V_vzero();
++    uint32_t tail = 0;
++    for (size_t r = 0; r < rows; r++) {
++        const uint8_t * b = (const uint8_t *) p + r * stride;
++        size_t i = 0;
++        for (; i + 128 <= bytes; i += 128) {
++            const HVX_Vector v = *(const HVX_UVector *) (b + i);
++            a = Q6_Vw_vadd_VwVw(Q6_V_valign_VVR(a, a, 4), v);  // turned a word a step, so that a place counts too
++            x = Q6_V_vxor_VV(x, v);
++        }
++        for (; i < bytes; i++) { tail = tail * 31 + b[i]; }
++    }
++    uint64_t * to = &nm_mmv_now.part[part][col % NM_MMV_COLS];
++    *to = *to * 31 + tail + (((uint64_t) (uint32_t) hvx_vec_get_i32(hvx_vec_reduce_sum_i32(a)) << 32) | (uint32_t) hvx_vec_get_i32(hvx_vec_reduce_sum_i32(x)));
++}
++
++// How many values of an output are exact zeros, and how many are over 60000 or not finite: what a job without its scale leaves.
++static void nm_mmv_count(int col, const float * out, size_t rows, size_t cols, size_t stride) {
++    const HVX_Vector one = Q6_V_vsplat_R(1), top = Q6_V_vsplat_R(0x476a6000), abs_mask = Q6_V_vsplat_R(0x7fffffff);  // 60000.0f, as an integer
++    HVX_Vector z = Q6_V_vzero(), s = Q6_V_vzero();
++    uint32_t zt = 0, st = 0;
++    for (size_t r = 0; r < rows; r++) {
++        const uint8_t * b = (const uint8_t *) (out + r * stride);
++        size_t c = 0;
++        for (; c + 32 <= cols; c += 32) {
++            const HVX_Vector v = Q6_V_vand_VV(*(const HVX_UVector *) (b + c * 4), abs_mask);
++            z = Q6_Vw_condacc_QVwVw(Q6_Q_vcmp_eq_VwVw(v, Q6_V_vzero()), z, one);
++            s = Q6_Vw_condacc_QVwVw(Q6_Q_vcmp_gt_VwVw(v, top), s, one);
++        }
++        for (; c < cols; c++) { uint32_t u; memcpy(&u, b + c * 4, 4); u &= 0x7fffffff; zt += u == 0; st += u > 0x476a6000u; }
++    }
++    nm_mmv_now.zero[col % NM_MMV_COLS] += zt + (uint32_t) hvx_vec_get_i32(hvx_vec_reduce_sum_i32(z));
++    nm_mmv_now.sat[col % NM_MMV_COLS]  += st + (uint32_t) hvx_vec_get_i32(hvx_vec_reduce_sum_i32(s));
++    nm_mmv_now.n[col % NM_MMV_COLS]    += (uint32_t) (rows * cols);
++}
++
++// A finished column block: its weight tiles as the HMX job left them, and its output where it was copied to.
++static void nm_mmv_done(int col, const void * tiles, size_t tile_bytes, const float * out, size_t rows, size_t cols, size_t stride) {
++    if (tile_bytes) { nm_mmv_add(NM_MMV_S_TILES, col, tiles, 1, 0, tile_bytes); }
++    if (cols) { nm_mmv_add(NM_MMV_S_OUT, col, out, rows, stride * sizeof(float), cols * sizeof(float)); nm_mmv_count(col, out, rows, cols, stride); }
++}
++
++// After pass `pass`: true when the block must be computed again.
++static bool nm_mmv_again(struct htp_context * ctx, int pass, size_t row, size_t mc, size_t nc) {
++    bool again = pass == 0;
++    if (pass > 0) {
++        uint32_t what = memcmp(nm_mmv_now.act, nm_mmv_prev.act, sizeof(nm_mmv_now.act)) ? NM_MMV_ACT : 0, cols = 0, first = 0xffff;
++        for (int c = 0; c < NM_MMV_COLS; c++) {
++            uint32_t w = 0;
++            for (int p = 0; p < NM_MMV_S_N; p++) { if (nm_mmv_now.part[p][c] != nm_mmv_prev.part[p][c]) { w |= NM_MMV_RAW << p; } }
++            if (w) { what |= w; cols++; first = hex_smin(first, (uint32_t) c); }
++        }
++        uint32_t * v = ctx->nm_mmv;
++        if (pass == 1) { v[NM_MMV_CHECKED]++; }
++        if (what && pass == 1 && v[NM_MMV_BAD]++ == 0) {
++            v[NM_MMV_OP] = ctx->nm_act_op; v[NM_MMV_ROW] = (uint32_t) row; v[NM_MMV_COL] = (cols << 16) | first;
++            v[NM_MMV_WHAT] = what; v[NM_MMV_SHAPE] = (uint32_t) (mc << 16 | nc);
++        }
++        if (what == NM_MMV_OUT && pass == 1 && v[NM_MMV_VALUES] == 0) {
++            const uint32_t c = first;
++            v[NM_MMV_ZERO0] = nm_mmv_prev.zero[c]; v[NM_MMV_ZERO1] = nm_mmv_now.zero[c]; v[NM_MMV_SAT0] = nm_mmv_prev.sat[c]; v[NM_MMV_SAT1] = nm_mmv_now.sat[c];
++            v[NM_MMV_VALUES] = nm_mmv_now.n[c];
++        }
++        again = what != 0 && pass + 1 < NM_MMV_PASSES;
++        if (what && !again) { v[NM_MMV_LEFT]++; }
++    }
++    nm_mmv_prev = nm_mmv_now;
++    memset(&nm_mmv_now, 0, sizeof(nm_mmv_now));
++    return again;
++}
++
++// spike-mm-verify: the weights' copy, by DMA or by HVX (a finished entry in the queue either way)
++#define NM_WEIGHT_PUSH(q, p, ds, ss, rs, nr) (nm_hvx_copy ? dma_queue_push_wide((q), (p), (ds), (ss), (rs), (nr)) : dma_queue_push((q), (p), (ds), (ss), (rs), (nr)))
++
+ static int hmx_mm_2d_f32(struct htp_context *ctx,
+                                   float *restrict dst,
+                                   const float *restrict src2,
+@@ -2716,9 +2806,19 @@
+         hmx_matmul_job_t job_slots[2];  // persistent double-buffered job descriptors
+         const bool nm_guard = (ctx->octx.flags & HTP_OPFLAGS_ACT_GUARD) != 0;  // dit/222
+         uint64_t nm_sums[NM_ACT_SUMS];
++        const bool nm_hvx_copy = (ctx->octx.flags & HTP_OPFLAGS_MM_HVX_COPY) != 0;  // spike-mm-verify
++        const float * nm_end = dst + (size_t) (m - 1) * dst_stride + dst_cols;
++        const bool nm_alias = src2 != NULL || (activation < nm_end && dst < activation + (size_t) m * act_stride) ||
++                              (activation1 && activation1 < nm_end && dst < activation1 + (size_t) m * act_stride1);
++        const bool nm_verify = (ctx->octx.flags & HTP_OPFLAGS_MM_VERIFY) != 0 && !nm_alias;
++        const dma_queue_t nm_wq = (ctx->octx.flags & HTP_OPFLAGS_MM_CACHED) != 0 ? ctx->dma_cached[0] : ctx->dma[0];  // one ring: the pops stay
++        int nm_pass = 0;
++        if (nm_verify) { memset(&nm_mmv_now, 0, sizeof(nm_mmv_now)); }
+ 
+         for (size_t mr = 0; mr < m; mr += m_chunk_n_rows) {
+             const size_t n_rows = hex_smin(m - mr, m_chunk_n_rows);
++            if ((ctx->octx.flags & HTP_OPFLAGS_MM_VERIFY) && nm_alias) { ctx->nm_mmv[NM_MMV_SKIPPED]++; }
++        nm_row_block_again:;
+ 
+             void *vtcm_weight_bufs[2] = { vtcm_scratch0, vtcm_scratch1 };
+             void *vtcm_output_bufs[2] = { vtcm_output,   vtcm_scratch2 };
+@@ -2742,6 +2842,7 @@
+                                              k0, act_stride1);
+             const size_t nm_stripes = hmx_ceil_div(n_rows, HTP_MM_HMX_TILE_N_ROWS), nm_stripe_bytes = HTP_MM_HMX_TILE_N_ROWS * vec_dot_size;
+             if (nm_guard) { nm_act_sums(nm_sums, vtcm_f16_act, nm_stripes, nm_stripe_bytes); }
++            if (nm_verify) { nm_act_sums(nm_mmv_now.act, vtcm_f16_act, nm_stripes, nm_stripe_bytes); }
+ 
+             // Prologue: push A0 and optionally A1 (if n_chunk_cnt > 1)
+             const size_t   n_cols_A0 = hex_smin(n - 0 * n_chunk_n_cols, n_chunk_n_cols);
+@@ -2750,7 +2851,7 @@
+             if (pad_f16) {
+                 hvx_splat_u8_a(vtcm_weight_raw[0], 0, (uint32_t) (n_cols_A0 * row_stride));
+             }
+-            dma_queue_push(ctx->dma[0], dma_make_ptr(vtcm_weight_raw[0], weight),
++            NM_WEIGHT_PUSH(nm_wq, dma_make_ptr(vtcm_weight_raw[0], weight),
+                            dma_dst_stride, dma_src_stride, dma_width_bytes, height_A0);
+ 
+             if (1 < n_chunk_cnt) {
+@@ -2764,7 +2865,7 @@
+                 if (pad_f16) {
+                     hvx_splat_u8_a(vtcm_weight_raw[1], 0, (uint32_t) (n_cols_A1 * row_stride));
+                 }
+-                dma_queue_push(ctx->dma[0], dma_make_ptr(vtcm_weight_raw[1], weight + n_chunk_n_cols * weight_stride),
++                NM_WEIGHT_PUSH(nm_wq, dma_make_ptr(vtcm_weight_raw[1], weight + n_chunk_n_cols * weight_stride),
+                                dma_dst_stride, dma_src_stride, dma_width_bytes, height_A1);
+             }
+ 
+@@ -2778,12 +2879,19 @@
+ 
+                 // 1. pop A_i
+                 void * curr_raw = dma_queue_pop(ctx->dma[0]).dst;
++                if (nm_verify) {  // M2: as it is the moment the DMA says done
++                    nm_mmv_add(NM_MMV_S_RAW0, i, curr_raw, is_quant ? (n_cols / 32) * n_k_tiles : n_cols, dma_dst_stride, dma_width_bytes);
++                }
+ 
+                 // 2. dequantize A_i
+                 if (!direct_f8) {
+                     dequantize_tiled_weight_chunk_to_fp16_tiles(ctx, vtcm_weight_bufs[i % 2], curr_raw, n_cols, k, row_stride, weight_type, n_k_tiles, n_k_tiles_div, dequant_worker_fn, n_threads);
+                 }
+ 
++                if (nm_verify) {  // before this buffer is filled again
++                    nm_mmv_add(NM_MMV_S_RAW, i, curr_raw, is_quant ? (n_cols / 32) * n_k_tiles : n_cols, dma_dst_stride, dma_width_bytes);
++                }
++
+                 // 3. push A_{i+2} (if i+2 < n_chunk_cnt)
+                 if (!direct_f8 && i + 2 < n_chunk_cnt) {
+                     const size_t n_valid_p2 = pad_f16 ?
+@@ -2794,7 +2902,7 @@
+                     if (pad_f16) {
+                         hvx_splat_u8_a(curr_raw, 0, (uint32_t) (n_cols_p2 * row_stride));
+                     }
+-                    dma_queue_push(ctx->dma[0], dma_make_ptr(curr_raw, weight + nc_p2 * weight_stride),
++                    NM_WEIGHT_PUSH(nm_wq, dma_make_ptr(curr_raw, weight + nc_p2 * weight_stride),
+                                    dma_dst_stride, dma_src_stride, dma_width_bytes, height_p2);
+                 }
+ 
+@@ -2814,11 +2922,12 @@
+                 // 5. wait C_{i-1} and store D_{i-1} (multi-thread HVX, parallel with C_i)
+                 if (i > 0) {
+                     hmx_queue_pop(ctx->hmx_queue);
++                    if (nm_verify) { nm_job_check(ctx, &job_slots[(i - 1) % 2]); }
+                     if (direct_f8 && i + 1 < n_chunk_cnt) {
+                         const size_t nc_next = (i + 1) * n_chunk_n_cols;
+                         const size_t n_cols_next = hex_smin(n - nc_next, n_chunk_n_cols);
+                         const uint32_t height_next = (n_cols_next / 32) * n_k_tiles;
+-                        dma_queue_push(ctx->dma[0], dma_make_ptr(vtcm_weight_raw[(i - 1) % 2], weight + nc_next * weight_stride), dma_dst_stride, dma_src_stride, dma_width_bytes, height_next);
++                        NM_WEIGHT_PUSH(nm_wq, dma_make_ptr(vtcm_weight_raw[(i - 1) % 2], weight + nc_next * weight_stride), dma_dst_stride, dma_src_stride, dma_width_bytes, height_next);
+                     }
+                     const size_t nc_prev = (i - 1) * n_chunk_n_cols;
+                     const size_t n_cols_prev = hex_smin(n - nc_prev, n_chunk_n_cols);
+@@ -2828,11 +2937,13 @@
+                     if (chunk_dst_cols > 0) {
+                         transfer_output_chunk_threaded_scaled(ctx, output_chunk, src2_chunk, vtcm_output_bufs[(i - 1) % 2], n_rows, n_cols_prev, dst_stride, src2_stride, chunk_dst_cols, n_threads, output_scale);
+                     }
++                    if (nm_verify) { nm_mmv_done(i - 1, vtcm_weight_bufs[(i - 1) % 2], direct_f8 ? 0 : n_cols_prev * vec_dot_size, output_chunk, n_rows, hex_smin((size_t) hex_smax(chunk_dst_cols, 0), n_cols_prev), dst_stride); }
+                 }
+             }
+ 
+             // Epilogue: wait C_{last} and store D_{last}
+             hmx_queue_pop(ctx->hmx_queue);
++            if (nm_verify) { nm_job_check(ctx, &job_slots[(n_chunk_cnt - 1) % 2]); }
+             const size_t nc_last = (n_chunk_cnt - 1) * n_chunk_n_cols;
+             const size_t n_cols_last = hex_smin(n - nc_last, n_chunk_n_cols);
+             float *output_chunk = dst + (mr * dst_stride + nc_last);
+@@ -2841,6 +2952,11 @@
+             if (chunk_dst_cols > 0) {
+                 transfer_output_chunk_threaded_scaled(ctx, output_chunk, src2_chunk, vtcm_output_bufs[(n_chunk_cnt - 1) % 2], n_rows, n_cols_last, dst_stride, src2_stride, chunk_dst_cols, n_threads, output_scale);
+             }
++            if (nm_verify) {
++                nm_mmv_done(n_chunk_cnt - 1, vtcm_weight_bufs[(n_chunk_cnt - 1) % 2], direct_f8 ? 0 : n_cols_last * vec_dot_size, output_chunk, n_rows, hex_smin((size_t) hex_smax(chunk_dst_cols, 0), n_cols_last), dst_stride);
++                if (nm_mmv_again(ctx, nm_pass, mr, m_chunk_n_rows, n_chunk_n_cols)) { nm_pass++; goto nm_row_block_again; }
++                nm_pass = 0;
++            }
+             if (nm_guard) { nm_act_check(ctx, nm_sums, vtcm_f16_act, nm_stripes, nm_stripe_bytes, mr, n_rows); }
+         }
+     } else {
+diff --git a/src/ggml-hexagon/htp/work-queue.c b/src/ggml-hexagon/htp/work-queue.c
+--- a/src/ggml-hexagon/htp/work-queue.c
++++ b/src/ggml-hexagon/htp/work-queue.c
+@@ -40,6 +40,7 @@
+     void *             stack[WORK_QUEUE_MAX_N_THREADS];    // thread stack pointers
+     unsigned int       n_threads;                          // total threads (workers + main)
+     unsigned int       n_workers;                          // number of active threads (just workers)
++    uint32_t           stack_size;                         // spike-mm-verify
+ 
+     atomic_uint        active;                             // workers are polling/active
+     atomic_bool        killed;                             // threads need to exit
+@@ -156,11 +157,13 @@
+ 
+     q->n_threads = n_threads;
+     q->n_workers = n_workers;
++    q->stack_size = stack_size;
+     q->external_mem = true;
+     q->capacity = capacity;
+ 
+     for (unsigned int i = 0; i < n_workers; i++) {
+         q->stack[i]  = mem_blob; mem_blob += stack_size;
++        memset(q->stack[i], 0xa5, stack_size);  // spike-mm-verify
+         q->thread[i] = 0;
+         q->context[i].id    = i + 1;
+         q->context[i].queue = q;
+@@ -236,6 +239,20 @@
+     }
+ }
+ 
++// spike-mm-verify: the bytes at the low end of a stack that were never written
++uint32_t nm_stack_unused(const void * stack, uint32_t size) {
++    const uint8_t * p = (const uint8_t *) stack;
++    uint32_t n = 0;
++    while (n < size && p[n] == 0xa5) { n++; }
++    return n;
++}
++
++uint32_t work_queue_stack_unused(work_queue_t q) {
++    uint32_t least = q->stack_size;
++    for (unsigned int i = 0; i < q->n_workers; i++) { least = hex_smin(least, nm_stack_unused(q->stack[i], q->stack_size)); }
++    return least;
++}
++
+ void work_queue_suspend(work_queue_t q) {
+     atomic_store_explicit(&q->active, 0, memory_order_release);
+ }
+diff --git a/src/ggml-hexagon/htp/work-queue.h b/src/ggml-hexagon/htp/work-queue.h
+--- a/src/ggml-hexagon/htp/work-queue.h
++++ b/src/ggml-hexagon/htp/work-queue.h
+@@ -17,6 +17,9 @@
+ work_queue_t work_queue_init(void * ptr, uint32_t n_threads, uint32_t capacity, uint32_t stack_size);
+ void         work_queue_free(work_queue_t q);
+ 
++uint32_t nm_stack_unused(const void * stack, uint32_t size);  // spike-mm-verify
++uint32_t work_queue_stack_unused(work_queue_t q);
++
+ void work_queue_wakeup(work_queue_t q);
+ void work_queue_suspend(work_queue_t q);
+ 

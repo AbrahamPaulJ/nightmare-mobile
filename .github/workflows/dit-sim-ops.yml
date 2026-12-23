@@ -4,7 +4,7 @@ on:
   workflow_call:  # dit-engine.yml, for every engine it builds
   workflow_dispatch:
   push:
-    branches: ["engine-audit-fixes", "engine-audit-fixes-pin", "engine-gelu-*"]
+    branches: ["engine-audit-fixes", "engine-audit-fixes-pin", "engine-gelu-*", "mm-verify*"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-sim-ops.yml"]
 permissions:
   contents: read
@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [v73, v75, v79]
-        test: [guardtest 222, gelutest 223]
+        test: [guardtest 222, gelutest 223, verifytest spike-mm-verify]
     timeout-minutes: 30
     env:
       TEST: ${{ matrix.test }}
@@ -38,11 +38,11 @@ jobs:
           cd local-dream
           git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
           G=$PWD/app/src/main/cpp/3rdparty/stable-diffusion.cpp/ggml
-          for p in $(tr -s ' \r' '\n' < ../nightmare/backend-patches/dit/series | grep '^backend-patches/dit/.*\.ggml\.patch$' | grep -v "/${TEST#* }-"); do
+          for p in $(tr -s ' \r' '\n' < ../nightmare/backend-patches/dit/series | grep '^backend-patches/dit/.*\.ggml\.patch$' | grep -v "/${TEST#* }[-.]"); do
             git -C "$G" apply "$GITHUB_WORKSPACE/nightmare/$p"
           done
           cp -r "$G" "$RUNNER_TEMP/old"; echo "OLD_TREE=$RUNNER_TEMP/old" >> "$GITHUB_ENV"
-          git -C "$G" apply "$(ls "$GITHUB_WORKSPACE"/nightmare/backend-patches/dit/${TEST#* }-*.ggml.patch)"
+          git -C "$G" apply "$(ls "$GITHUB_WORKSPACE"/nightmare/backend-patches/dit/${TEST#* }*.ggml.patch)"
           echo "GGML_TREE=$G" >> "$GITHUB_ENV"
       - name: Simulate
         run: |
