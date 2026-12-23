@@ -280,6 +280,7 @@
     <string name="run_moss_off_npu">%1$s 在这台手机的 NPU 上只支持文字生成。修复脸部、修复手部，或输入图片、蒙版时会改用 CPU，每一步可能要几分钟。不使用这些时在 NPU 上生成。</string>
     <string name="run_dit_cpu_quant">此模型的权重为 %1$s，NPU 无法运行：它们在 CPU 上运行，慢十倍或更多。同一模型的 Q4_0 或 Q8_0 版本可在 NPU 上运行。</string>
     <string name="run_v69_npu_off">此芯片上的 NPU 路线已停止，因此设置中的“用 NPU 运行 Anima、MOSS 和 Wan（HexAnima 内核）”已关闭。下次运行改用 GPU 或 CPU。</string>
+    <string name="models_not_deleted">部分文件无法删除。请重试，或重启应用后再试。</string>
     <string name="run_npu_hangs">NPU 已连续两次停止响应。如果反复出现，请在设置中关闭“%1$s”，下次运行将改用 GPU 或 CPU。</string>
     <string name="run_ref_fit_warning">%1$s 使用参考图：%2$s 对这台手机可能太大，可能会失败。%3$s 可以。仍然尝试</string>
     <string name="run_h3_edit_raised">MiniMax H3 Image 编辑这么小的图片会模糊：改用 %1$s 渲染，而不是 %2$s</string>
@@ -351,6 +352,7 @@
     <string name="lb_open_page">打开页面</string>
     <string name="lb_trigger">触发词：%1$s</string>
     <string name="lb_no_file">此版本没有 .safetensors 文件</string>
+    <string name="lb_none_importable">此模型没有可在此导入的文件</string>
     <string name="lb_too_large">文件过大，不是 LoRA</string>
     <string name="lb_early_access">抢先体验，暂不可下载</string>
     <string name="lb_early_access_until">抢先体验至 %1$s</string>

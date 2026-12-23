@@ -303,6 +303,7 @@
     <string name="run_moss_off_npu">%1$s runs on this phone\'s NPU from text only. Fix faces, Fix hands or a picture or mask going in moves it to the CPU, where each step can take minutes. Without them it renders on the NPU.</string>
     <string name="run_dit_cpu_quant">The weights of this model are %1$s, which the NPU cannot run: they run on the CPU, ten times slower or more. A Q4_0 or Q8_0 version of the same model runs on the NPU.</string>
     <string name="run_v69_npu_off">The NPU route stopped on this chip, so NPU for Anima, MOSS and Wan (HexAnima kernels) is now off in Settings. The next Run uses the GPU or CPU.</string>
+    <string name="models_not_deleted">Some files could not be removed. Try again, or restart the app and try again.</string>
     <string name="run_npu_hangs">The NPU stopped answering twice in a row. If it keeps happening, turn off “%1$s” in Settings: the next Run then uses the GPU or CPU.</string>
     <string name="run_ref_fit_warning">%1$s with a reference: %2$s is probably too big for this phone and may fail. %3$s fits. Trying anyway</string>
     <string name="run_h3_edit_raised">MiniMax H3 Image smears an edit this small: rendering at %1$s instead of %2$s</string>
@@ -374,6 +375,7 @@
     <string name="lb_open_page">Open page</string>
     <string name="lb_trigger">Trigger: %1$s</string>
     <string name="lb_no_file">No .safetensors file in this version</string>
+    <string name="lb_none_importable">None of this model\'s files can be imported here</string>
     <string name="lb_too_large">Too large to be a LoRA</string>
     <string name="lb_early_access">Early access. Not downloadable yet</string>
     <string name="lb_early_access_until">Early access until %1$s</string>

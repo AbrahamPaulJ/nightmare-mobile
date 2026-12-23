@@ -283,6 +283,7 @@
     <string name="run_moss_off_npu">На NPU этого телефона %1$s работает только по тексту. Исправление лиц или рук, картинка или маска на входе переносят её на процессор, где каждый шаг может занять минуты. Без них она работает на NPU.</string>
     <string name="run_dit_cpu_quant">Веса этой модели в формате %1$s, который NPU не выполняет: они считаются на CPU, в десять и более раз медленнее. Версия той же модели в Q4_0 или Q8_0 работает на NPU.</string>
     <string name="run_v69_npu_off">Маршрут NPU на этом чипе остановился, поэтому параметр «NPU для Anima, MOSS и Wan (ядра HexAnima)» в настройках выключен. Следующий запуск пойдёт на GPU или CPU.</string>
+    <string name="models_not_deleted">Не удалось удалить некоторые файлы. Повторите попытку или перезапустите приложение и попробуйте снова.</string>
     <string name="run_npu_hangs">NPU перестал отвечать два раза подряд. Если это повторяется, выключите в настройках «%1$s»: следующий запуск пойдёт на GPU или CPU.</string>
     <string name="run_ref_fit_warning">%1$s с референсом: %2$s, скорее всего, слишком много для этого телефона и может не получиться. Подойдёт %3$s. Пробуем</string>
     <string name="run_h3_edit_raised">MiniMax H3 Image смазывает такое маленькое редактирование: рендерим %1$s вместо %2$s</string>
@@ -354,6 +355,7 @@
     <string name="lb_open_page">Открыть страницу</string>
     <string name="lb_trigger">Триггер: %1$s</string>
     <string name="lb_no_file">В этой версии нет файла .safetensors</string>
+    <string name="lb_none_importable">Ни один файл этой модели нельзя импортировать сюда</string>
     <string name="lb_too_large">Слишком большой для LoRA</string>
     <string name="lb_early_access">Ранний доступ: скачать пока нельзя</string>
     <string name="lb_early_access_until">Ранний доступ до %1$s</string>

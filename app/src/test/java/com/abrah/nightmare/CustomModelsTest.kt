@@ -492,6 +492,7 @@ class CustomModelsTest {
         assertEquals(before, files("tight"))
         assertTrue(ModelCatalog.byId("tight")!!.installed(ctx))
         val picked = CustomModels.Picked { zip.inputStream() }
+        assertEquals("full while the parts download, before the file is opened: the weights alone would be too low", null, picked.missing(5))
         picked.open().use { it.read(ByteArray(10), 0, 10) }
         assertEquals("the rest, at the size what was read became", (zip.length() - 10) / 2, picked.missing(5)!!)
         assertEquals("a streamed file has no size", null, CustomModels.Picked { zip.readBytes().inputStream() }.apply { open().read() }.missing(5))

@@ -1032,6 +1032,8 @@ fun HarnessScreen(
                     com.abrah.nightmare.ui.ResultsScreen(
                         // ⭐⭐ What the filter beside Favourites reads.
                         tagsOf = vm::resultTags,
+                        readTags = vm::readResultTags,
+                        read = vm.resultsRead,
                         groups = vm.keptGroups,
                         results = vm.kept,
                         favouritesOnly = vm.favouritesOnly,

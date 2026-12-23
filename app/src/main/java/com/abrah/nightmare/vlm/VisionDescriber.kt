@@ -186,51 +186,75 @@ object VisionDescriber : DescribeModel {
      */
     val live = kotlinx.coroutines.flow.MutableStateFlow("")
 
+    private val asks = Asks()
+
+    /** ⭐ Audit A14-4: the dialog's Cancel. The model stops at its next word, and what it was asked is not answered. */
+    fun cancel() = asks.cancel()
+
     @Volatile
     internal var appContext: Context? = null
-
-    /** When the last answer came; the `:vlm` process ends itself [VlmService.IDLE_MS] after it. */
-    @Volatile
-    internal var lastUse = 0L
 
     private val answering = java.util.concurrent.atomic.AtomicInteger()
 
     /** ⭐ Audit A05-2: [trim] leaves the process alone while [block] waits for its answer. */
     internal fun <T> whileAnswering(block: () -> T): T {
-        answering.incrementAndGet()
+        synchronized(answering) { answering.incrementAndGet() }
         try { return block() } finally {
-            val owed = synchronized(answering) { answering.decrementAndGet() == 0 && trimOwed.also { if (it) trimOwed = false } }
-            if (owed) end()
+            synchronized(answering) { if (answering.decrementAndGet() == 0 && trimOwed) { trimOwed = false; end() } }
         }
     }
 
     /** ⚠ A [trim] asked under an answer: done when the answer is there, or ~4 GB stayed loaded beside the render for 90 s. */
     private var trimOwed = false
 
-    /** ⚠ A launch waits here for the answer in flight, before its [trim]: a checkpoint and this model do not fit together. */
     suspend fun awaitAnswer() { while (answering.get() > 0) kotlinx.coroutines.delay(100) }
+
+    /**
+     * ⭐⭐ Before a launch: waits for the answer in flight, ends the `:vlm` process and waits until it is GONE. A checkpoint
+     * and this model do not fit together. ⚠ Audit A14-4: a Cancel lets go of the question at once, while the process is
+     * still loading the model or reading the picture, which nothing in it can stop.
+     */
+    suspend fun release(context: Context) {
+        appContext = context.applicationContext
+        awaitAnswer()
+        trim()
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(GONE_S)
+        // ⚠ Bounded: a process that will not go must not hold every Run.
+        while (stillEnding(context) && System.nanoTime() < until) kotlinx.coroutines.delay(50)
+        if (stillEnding(context)) Log.w(TAG, "the vision process is still there after $GONE_S s")
+    }
+
+    private const val GONE_S = 10L
 
     /** ⭐ Ends the `:vlm` process now, if it is up ([com.abrah.nightmare.PictureModels.releaseAll] before a render). */
     // ⚠ Audit A05-2: never under an answer in flight, as every other model's trim. Leaving the app or starting a Run cut
     // the second describe short, and its first words went into the prompt as the whole answer.
-    override fun trim() {
-        val now = synchronized(answering) { (answering.get() == 0).also { if (!it) trimOwed = true } }
-        if (now) end()
+    override fun trim() = synchronized(answering) { if (answering.get() == 0) end() else { trimOwed = true } }
+
+    /** The `:vlm` processes [end] killed, until Android no longer lists them ([stillEnding]). */
+    @Volatile private var ending: Set<Int> = emptySet()
+
+    /** ⚠ Forgets them once they are gone: Android reuses pids, and a new process with an old number held every question 5 s. */
+    private fun stillEnding(ctx: Context): Boolean = synchronized(answering) {
+        if (ending.isNotEmpty() && processes(ctx).none { it in ending }) ending = emptySet()
+        ending.isNotEmpty()
     }
 
-    private fun end() {
-        val ctx = appContext ?: return
-        if (System.currentTimeMillis() - lastUse > VlmService.IDLE_MS + 5_000) return
-        lastUse = 0L
-        val conn = object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                runCatching { Messenger(service).send(Message.obtain(null, VlmService.MSG_EXIT)) }
-                runCatching { ctx.unbindService(this) }
-            }
-            override fun onServiceDisconnected(name: ComponentName?) {}
-        }
-        // ⚠ Flags 0: reach a running service, never start one just to end it.
-        runCatching { ctx.bindService(Intent(ctx, VlmService::class.java), conn, 0) }
+    /** This app's `:vlm` process, while Android lists it (an app sees its own processes). */
+    private fun processes(ctx: Context): List<Int> = runCatching {
+        (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).runningAppProcesses.orEmpty()
+            .filter { it.processName == ctx.packageName + ":vlm" }.map { it.pid }
+    }.getOrDefault(emptyList())
+
+    /**
+     * ⚠⚠ Audit A14-2: killed, not asked. Each answer unbinds, so no service instance is left to ask: a binding with flags 0
+     * waits for the next one and told THAT question to exit. An ask also queues behind a model that is still loading. Android
+     * lets an app kill its own processes, and the native memory and the NPU sessions go with it.
+     */
+    private fun end() = synchronized(answering) {
+        val ctx = appContext ?: return@synchronized
+        ending = processes(ctx).filter { it > 0 && it != android.os.Process.myPid() }.toSet()
+        ending.forEach { Log.i(TAG, "ending the vision process $it"); android.os.Process.killProcess(it) }
     }
 
     /**
@@ -239,10 +263,12 @@ object VisionDescriber : DescribeModel {
      */
     fun describe(context: Context, photo: Bitmap, style: VisionPrompts.Style, onPart: (String) -> Unit = {}): String? {
         val ctx = context.applicationContext
-        val rgbFile = File(ctx.cacheDir, "vlm-in.rgb")
+        val ask = asks.next()
+        // ⚠ A file per question: a second describe overwrote the pixels a cancelled one had not read yet.
+        val rgbFile = File(ctx.cacheDir, "vlm-in-$ask.rgb")
         val (w, h) = writeRgb(photo, rgbFile)
         val raw = try {
-            run(ctx, VisionPrompts.ask(style), rgbFile, w, h, onPart)
+            run(ctx, ask, VisionPrompts.ask(style), rgbFile, w, h, onPart)
         } finally {
             rgbFile.delete()
         }
@@ -254,13 +280,16 @@ object VisionDescriber : DescribeModel {
      * NPU sessions as [describe], with no picture. Blocking. ⚠ Needs engine 3: engine 2 always tokenized a picture.
      */
     fun rewrite(context: Context, ask: VisionPrompts.Ask, onPart: (String) -> Unit = {}): String =
-        run(context.applicationContext, ask, null, 0, 0, onPart)
+        run(context.applicationContext, asks.next(), ask, null, 0, 0, onPart)
 
-    private fun run(ctx: Context, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String =
-        whileAnswering { answer(ctx, ask, rgbFile, w, h, onPart) }
+    private fun run(ctx: Context, n: Int, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String =
+        whileAnswering { answer(ctx, n, ask, rgbFile, w, h, onPart) }
 
-    private fun answer(ctx: Context, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String {
+    private fun answer(ctx: Context, n: Int, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String {
         appContext = ctx
+        // ⚠ A process [end] killed a moment ago would take this question down with it.
+        val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (stillEnding(ctx) && System.nanoTime() < until) Thread.sleep(50)
         freeMemoryFor(ctx)
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
         val devices = devicesOverride ?: learnedDevices(ctx) ?: caps?.let { devicesFor(it) } ?: "none"
@@ -273,7 +302,7 @@ object VisionDescriber : DescribeModel {
         val picture = rgbFile != null && w > 0 && h > 0
         while (true) {
             try {
-                val answer = runOn(ctx, route, ask, rgbFile, w, h, onPart)
+                val answer = runOn(ctx, n, route, ask, rgbFile, w, h, onPart)
                 // ⭐ Remembered only once it has LOADED (and read the picture) there.
                 val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 if (route.devices != first.devices) prefs.putString(KEY_DEVICES, route.devices)
@@ -315,11 +344,10 @@ object VisionDescriber : DescribeModel {
             gone.await(5, TimeUnit.SECONDS)
             runCatching { ctx.unbindService(conn) }
         }
-        lastUse = 0L
     }
 
     private fun runOn(
-        ctx: Context, route: Route, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit,
+        ctx: Context, n: Int, route: Route, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit,
     ): String {
         val devices = route.devices
         if (failNpuPicture && route.visionNpu && rgbFile != null) throw IOException("$PICTURE_FAILED (1) [harness: failnpu]")
@@ -342,17 +370,19 @@ object VisionDescriber : DescribeModel {
             putFloat(VlmService.K_TEMP, ask.temp)
             putInt(VlmService.K_SEED, ask.seed)
         }
-        live.value = ""
-        // ⚠ Before the answer too: one that fails leaves the model loaded, and [end] took the process for gone.
-        lastUse = System.currentTimeMillis()
+        if (asks.shows(n)) live.value = ""
         val raw = try {
             // ⚠ What a dialog shows is screened at every piece: a refused answer is never readable while it is written.
             val soFar = StringBuilder()
-            call(ctx, req) { part -> live.value = com.abrah.nightmare.MinorSafety.shown(soFar.append(part).toString()); onPart(part) }
+            call(ctx, n, req) { part ->
+                val text = com.abrah.nightmare.MinorSafety.shown(soFar.append(part).toString())
+                if (asks.shows(n)) live.value = text
+                onPart(part)
+            }
         } finally {
-            live.value = ""
+            // ⚠ Not over a newer question's words; a given-up one leaves none behind.
+            if (asks.shows(n) || asks.isCancelled(n)) live.value = ""
         }
-        lastUse = System.currentTimeMillis()
         // Whole, in pieces under logcat's line limit: a layout that does not repair is read from here.
         if (!com.abrah.nightmare.MinorSafety.refuses(raw)) raw.chunked(900).forEachIndexed { i, part -> Log.i(TAG, "raw answer ${i + 1}: $part") }
         return raw
@@ -426,7 +456,7 @@ object VisionDescriber : DescribeModel {
     }
     private const val MAX_SIDE = 1536
 
-    private fun call(ctx: Context, req: Bundle, onPart: (String) -> Unit): String {
+    private fun call(ctx: Context, n: Int, req: Bundle, onPart: (String) -> Unit): String {
         val thread = HandlerThread("vlm-client").apply { start() }
         val done = CountDownLatch(1)
         var result: String? = null
@@ -441,9 +471,12 @@ object VisionDescriber : DescribeModel {
                 }
             }
         })
+        val engine = java.util.concurrent.atomic.AtomicReference<Messenger?>()
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                if (asks.isCancelled(n)) return
                 runCatching {
+                    engine.set(Messenger(service))
                     Messenger(service).send(Message.obtain(null, VlmService.MSG_DESCRIBE).apply { data = req; replyTo = replies })
                 }.onFailure { error = it.message; done.countDown() }
             }
@@ -457,7 +490,14 @@ object VisionDescriber : DescribeModel {
             if (!ctx.bindService(Intent(ctx, VlmService::class.java), conn, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)) {
                 throw IOException("cannot start the vision model's process")
             }
-            if (!done.await(10, TimeUnit.MINUTES)) throw IOException("the vision model did not answer in 10 minutes")
+            val until = System.nanoTime() + TimeUnit.MINUTES.toNanos(10)
+            while (!done.await(100, TimeUnit.MILLISECONDS)) {
+                if (asks.isCancelled(n)) {
+                    engine.get()?.let { runCatching { it.send(Message.obtain(null, VlmService.MSG_STOP)) } }
+                    throw java.util.concurrent.CancellationException("cancelled")
+                }
+                if (System.nanoTime() > until) throw IOException("the vision model did not answer in 10 minutes")
+            }
         } finally {
             runCatching { ctx.unbindService(conn) }
             thread.quitSafely()

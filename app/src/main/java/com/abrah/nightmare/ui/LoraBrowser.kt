@@ -152,6 +152,8 @@ fun LoraBrowserContent(
     var next by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Throwable?>(null) }
+    /** ⚠ A "Load more" that failed, apart from [error]: the hits already shown stay good. */
+    var moreError by remember { mutableStateOf<Throwable?>(null) }
     var selected by remember { mutableStateOf<Hit?>(null) }
     // ⭐ Checkpoints: the description is folded until asked for.
     var aboutOpen by remember { mutableStateOf(false) }
@@ -176,6 +178,7 @@ fun LoraBrowserContent(
         listState.scrollToItem(0)
         loading = true
         error = null
+        moreError = null
         val key = "$kind|$source|$target|$sort|$q|$mature|${civitaiKey.isNotBlank()}"
         val result = runCatching {
             cache[key] ?: run {
@@ -322,16 +325,25 @@ fun LoraBrowserContent(
         }
         val cursor = next
         if (cursor != null && hits.isNotEmpty()) {
+            // ⭐ Audit A13-5: said here, where the person is. As the list's first item it was off screen, and stayed there
+            // over the results of the next try that worked.
+            moreError?.let { e ->
+                item { ErrorNotice(failureText(e), Modifier.fillMaxWidth(), reportable = e !is LoraSources.Failure) }
+            }
             item {
                 StudioTextButton(
                     enabled = !loading,
                     onClick = {
                         loading = true
+                        moreError = null
                         more[0] = scope.launch {
                             runCatching { search(source, target, query.trim(), sort, cursor) }
                                 .also { r -> r.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it } }
                                 .onSuccess { p -> hits = (hits + p.hits).distinctBy { it.id }; next = p.next }
-                                .onFailure { error = it }
+                                .onFailure {
+                                    moreError = it
+                                    if (it !is LoraSources.Failure) com.abrah.nightmare.ErrorReport.record(it)
+                                }
                             loading = false
                         }
                     },
@@ -506,6 +518,8 @@ private fun ColumnScope.LoraDetail(
             result.isFailure -> result.exceptionOrNull()!!.let { e ->
                 item { ErrorNotice(failureText(e), Modifier.fillMaxWidth(), reportable = e !is LoraSources.Failure) }
             }
+            // ⭐ Audit A13-7: none of its files is one the app reads; the page was empty and said nothing.
+            result.getOrThrow().versions.isEmpty() -> item { Status(stringResource(R.string.lb_none_importable)) }
             else -> items(result.getOrThrow().versions, key = { it.id }) { v ->
                 VersionCard(hit, v, installed, fetch, fetchError, busy, civitaiKey, onSaveKey, onDownload, onCancel, sizeCap)
             }

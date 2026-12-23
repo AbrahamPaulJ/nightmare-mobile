@@ -3291,7 +3291,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // ⚠⚠ The prompt's describe models hold up to ~2 GB at their peak and their
         // idle window is a minute, and "describe, then Run" is the flow they exist
         // for — a checkpoint load must not meet them (`PictureModels`' lmkd note).
-        com.abrah.nightmare.vlm.VisionDescriber.awaitAnswer()
+        com.abrah.nightmare.vlm.VisionDescriber.release(ctx)
         DescribeMode.models.forEach { it.trim() }
         val namesNoKey = runCatching { contextKeyModels(graph, types).isEmpty() }.getOrDefault(false)
         if (namesNoKey) return ensureBackend(noModel = true)

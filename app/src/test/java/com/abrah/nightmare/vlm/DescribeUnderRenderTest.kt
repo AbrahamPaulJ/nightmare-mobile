@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowProcess
 
 /** ⭐ Audit A14-1: Describe or Enhance during a render refuses; it stopped the backend under the render. */
 @RunWith(RobolectricTestRunner::class)
@@ -34,26 +35,31 @@ class DescribeUnderRenderTest {
     /** ⭐ Audit A05-2: leaving the app, or a Run starting, does not end the process under an answer. */
     @Test
     fun trimLeavesAnAnswerInFlightAlone() {
-        var binds = 0
-        val ctx = object : android.content.ContextWrapper(androidx.test.core.app.ApplicationProvider.getApplicationContext()) {
-            override fun bindService(i: android.content.Intent, c: android.content.ServiceConnection, flags: Int): Boolean { binds++; return false }
-        }
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         VisionDescriber.appContext = ctx
-        VisionDescriber.lastUse = System.currentTimeMillis()
         try {
+            vlmProcess(ctx, 4101)
             VisionDescriber.whileAnswering {
                 VisionDescriber.trim()
-                assertEquals("nothing is told to end under the answer", 0, binds)
+                assertEquals("not ended under the answer", false, ShadowProcess.wasKilled(4101))
             }
-            assertEquals("the trim that was asked is done once the answer is there", 1, binds)
-            VisionDescriber.lastUse = System.currentTimeMillis()
+            assertEquals("the trim that was asked is done once the answer is there", true, ShadowProcess.wasKilled(4101))
+            vlmProcess(ctx, 4102)
             VisionDescriber.whileAnswering { }
-            assertEquals("an answer nobody asked to trim keeps the model for the next", 1, binds)
+            assertEquals("an answer nobody asked to trim keeps the model for the next", false, ShadowProcess.wasKilled(4102))
             VisionDescriber.trim()
-            assertEquals("idle, it ends", 2, binds)
+            assertEquals("idle, it ends", true, ShadowProcess.wasKilled(4102))
         } finally {
+            vlmProcess(ctx, null)
             VisionDescriber.appContext = null
-            VisionDescriber.lastUse = 0L
         }
     }
+}
+
+/** What Android lists for this app: the vision model's process [pid], or none. */
+internal fun vlmProcess(ctx: android.content.Context, pid: Int?) {
+    val am = ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+    org.robolectric.Shadows.shadowOf(am).setProcesses(
+        listOfNotNull(pid).map { android.app.ActivityManager.RunningAppProcessInfo(ctx.packageName + ":vlm", it, arrayOf(ctx.packageName)) },
+    )
 }
