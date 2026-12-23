@@ -231,10 +231,14 @@ object VisionDescriber : DescribeModel {
     // the second describe short, and its first words went into the prompt as the whole answer.
     override fun trim() = synchronized(answering) { if (answering.get() == 0) end() else { trimOwed = true } }
 
-    /** The `:vlm` processes [end] killed. */
+    /** The `:vlm` processes [end] killed, until Android no longer lists them ([stillEnding]). */
     @Volatile private var ending: Set<Int> = emptySet()
 
-    private fun stillEnding(ctx: Context): Boolean = ending.isNotEmpty() && processes(ctx).any { it in ending }
+    /** ⚠ Forgets them once they are gone: Android reuses pids, and a new process with an old number held every question 5 s. */
+    private fun stillEnding(ctx: Context): Boolean = synchronized(answering) {
+        if (ending.isNotEmpty() && processes(ctx).none { it in ending }) ending = emptySet()
+        ending.isNotEmpty()
+    }
 
     /** This app's `:vlm` process, while Android lists it (an app sees its own processes). */
     private fun processes(ctx: Context): List<Int> = runCatching {
@@ -247,8 +251,8 @@ object VisionDescriber : DescribeModel {
      * waits for the next one and told THAT question to exit. An ask also queues behind a model that is still loading. Android
      * lets an app kill its own processes, and the native memory and the NPU sessions go with it.
      */
-    private fun end() {
-        val ctx = appContext ?: return
+    private fun end() = synchronized(answering) {
+        val ctx = appContext ?: return@synchronized
         ending = processes(ctx).filter { it > 0 && it != android.os.Process.myPid() }.toSet()
         ending.forEach { Log.i(TAG, "ending the vision process $it"); android.os.Process.killProcess(it) }
     }

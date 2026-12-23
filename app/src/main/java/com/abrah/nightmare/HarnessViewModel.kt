@@ -4155,7 +4155,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteMrj(e: MrjCatalog.Entry) {
         val ctx = getApplication<Application>()
         if (e.kind == MrjCatalog.Kind.UPSCALER) {
-            removing("deleted ${e.id}", { refreshUpscalers(); refreshMrj() }, { UpscalerCatalog.byId(e.id)?.installed(ctx) == true }) { UpscalerCatalog.deleteCustom(ctx, e.id) }
+            removing("deleted ${e.id}", { refreshUpscalers(); refreshMrj() }, { UpscalerCatalog.byId(e.id)?.ownInstalled(ctx) == true }) { UpscalerCatalog.deleteCustom(ctx, e.id) }
         } else {
             ModelCatalog.byId(e.id)?.let(::deleteModel)
         }
@@ -5997,7 +5997,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             modelError = ctx.getString(R.string.ld_delete_refused, spec.label)
             return
         }
-        removing("deleted ${spec.label}", { refreshUpscalers() }, { spec.installed(ctx) }) { UpscalerCatalog.delete(ctx, spec) }
+        removing("deleted ${spec.label}", { refreshUpscalers() }, { spec.ownInstalled(ctx) }) { UpscalerCatalog.delete(ctx, spec) }
     }
 
     /**

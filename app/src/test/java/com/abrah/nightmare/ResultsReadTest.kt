@@ -104,4 +104,26 @@ class ResultsReadTest {
         assertTrue(vm.log.none { it.text == "deleted it" })
         assertEquals(app.getString(R.string.models_not_deleted), vm.modelError)
     }
+
+    /** ⚠ Local Dream's copy of the same upscaler is still "installed" after ours is gone: that is not a failed delete. */
+    @Test
+    fun deletingAnUpscalerLocalDreamAlsoHasIsNotAFailure() {
+        val spec = UpscalerCatalog.allSpecs().first { !it.ggml }
+        val ld = kotlin.io.path.createTempDirectory("ld").toFile()
+        LocalDreamModels.rootOverride = ld
+        try {
+            val theirs = File(ld, "${spec.id}/${UpscalerCatalog.FILE_NAME}").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
+            val ours = File(spec.ownDir(app), spec.fileName).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1)) }
+            vm.deleteUpscaler(spec)
+            until("said") { vm.log.any { it.text == "deleted ${spec.label}" || "could not delete" in it.text } }
+            assertEquals(null, vm.modelError)
+            assertTrue(vm.log.any { it.text == "deleted ${spec.label}" })
+            assertFalse(ours.exists())
+            assertTrue("Local Dream's own file", theirs.isFile)
+        } finally {
+            LocalDreamModels.rootOverride = null
+            ld.deleteRecursively()
+            spec.ownDir(app).deleteRecursively()
+        }
+    }
 }

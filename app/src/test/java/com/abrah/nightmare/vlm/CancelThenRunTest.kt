@@ -130,6 +130,26 @@ class CancelThenRunTest {
         assertFalse(ShadowProcess.wasKilled(4203))
     }
 
+    /** ⚠ Android reuses pids: a new process with a killed one's number is not one that is going. */
+    @Test
+    fun aNewProcessWithAKilledOnesNumberIsAnsweredAtOnce() {
+        answer = "ok"
+        vlmProcess(ctx, 4205)
+        val launched = runStarts()
+        until("ended") { ShadowProcess.wasKilled(4205) }
+        vlmProcess(ctx, null)
+        until("launched") { launched() }
+
+        vlmProcess(ctx, 4205)
+        val from = System.nanoTime()
+        val out = ask()
+        until("asked") { VlmService.MSG_DESCRIBE in got }
+        val ms = (System.nanoTime() - from) / 1_000_000
+        assertTrue("waited $ms ms for a process that is well", ms < 4000)
+        until("answered") { out() != null }
+        assertEquals("ok", out()!!.getOrThrow())
+    }
+
     @Test
     fun aQuestionWaitsForAProcessThatIsGoing() {
         answer = "ok"

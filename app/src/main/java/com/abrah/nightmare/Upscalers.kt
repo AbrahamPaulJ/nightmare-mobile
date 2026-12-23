@@ -95,7 +95,7 @@ data class UpscalerSpec(
 
     fun dir(context: Context): File {
         val own = ownDir(context)
-        if (File(own, fileName).let { it.isFile && it.length() > 0 }) return own
+        if (ownInstalled(context)) return own
         // ⭐ Local Dream keeps the same `upscaler_<kind>/upscaler.bin` ([LocalDreamModels]).
         val ld = LocalDreamModels.dirFor(id) ?: return own
         return if (File(ld, UpscalerCatalog.FILE_NAME).let { it.isFile && it.length() > 0 }) ld else own
@@ -103,6 +103,9 @@ data class UpscalerSpec(
 
     /** ⚠ Where an install writes and a delete removes — never Local Dream's folder. */
     fun ownDir(context: Context): File = File(BackendProcess.modelsDir(context), id)
+
+    /** ⚠ Our own copy is there: what a delete is judged by. [installed] is also true for Local Dream's. */
+    fun ownInstalled(context: Context): Boolean = File(ownDir(context), fileName).let { it.isFile && it.length() > 0 }
 
     /**
      * ⚠⚠ The file the BACKEND is told to open, by absolute device path. The
