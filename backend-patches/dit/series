@@ -193,3 +193,4 @@ backend-patches/dit/192-anima-snapref-duo.sdcpp.patch
 backend-patches/dit/211-hexagon-w8a8-q4_1.ggml.patch
 backend-patches/dit/212-wan-text-embedded-once.sdcpp.patch
 backend-patches/dit/240-qwen21-fused-blocks.sdcpp.patch
+backend-patches/dit/241-model-sigmas-env.sdcpp.patch

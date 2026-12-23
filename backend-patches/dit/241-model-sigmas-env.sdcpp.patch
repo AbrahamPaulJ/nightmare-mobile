@@ -1,0 +1,69 @@
+diff --git a/src/pipeline/request.cpp b/src/pipeline/request.cpp
+index 0a4473e..e1c6444 100644
+--- a/src/pipeline/request.cpp
++++ b/src/pipeline/request.cpp
+@@ -364,6 +364,38 @@ namespace sd::pipeline {
+         resolve(sd, &request, &sd_vid_gen_params->sample_params);
+     }
+ 
++    // nightmare (dit/241): NM_DIT_SIGMAS, a distilled model's own noise levels for its own step count, high to low, the last 0 left
++    // out or not ("1.0,0.978453,..."). Another step count walks the same curve. Empty = unset or not a falling list in (0, 1].
++    static std::vector<float> model_sigmas(int steps) {
++        std::vector<float> own;
++        const char* e = std::getenv("NM_DIT_SIGMAS");
++        while (e != nullptr && *e != 0) {
++            char* end     = nullptr;
++            const float v = std::strtof(e, &end);
++            if (end == e || !(v >= 0.f && v <= 1.f) || (!own.empty() && v >= own.back())) {
++                LOG_WARN("NM_DIT_SIGMAS is not a falling list of numbers in 0 to 1: ignored");
++                return {};
++            }
++            own.push_back(v);
++            e = *end == ',' ? end + 1 : end;
++        }
++        if (own.empty() || own[0] <= 0.f || steps < 1) {
++            return {};
++        }
++        if (own.back() != 0.f) {
++            own.push_back(0.f);
++        }
++        const int n = static_cast<int>(own.size()) - 1;
++        std::vector<float> out;
++        for (int i = 0; i < steps; ++i) {
++            const float at = static_cast<float>(i) * n / steps;
++            const int k    = std::min(static_cast<int>(at), n - 1);
++            out.push_back(own[k] + (own[k + 1] - own[k]) * (at - k));
++        }
++        out.push_back(0.f);
++        return out;
++    }
++
+     void SamplePlan::resolve(StableDiffusionGGML* sd,
+                              const GenerationRequest* request,
+                              const sd_sample_params_t* sample_params) {
+@@ -395,11 +427,20 @@ namespace sd::pipeline {
+             } else if (sd_version_is_minimax_h3(sd->version) && request->frames > 0) {
+                 sample_seq_len *= sd->video_frames_to_latent_frames(request->frames);
+             }
+-            sigmas = sd->denoiser->get_sigmas(total_steps,
+-                                              sample_seq_len,
+-                                              scheduler,
+-                                              sd->version,
+-                                              sample_params->extra_sample_args);
++            // nightmare (dit/241): the model's own levels, unless the request names another schedule or a flow shift (sd-cli fills
++            // in the default schedule before this, so that one counts as unnamed)
++            if (scheduler == resolve_scheduler(sd, SCHEDULER_COUNT, sample_method) && !std::isfinite(sample_params->flow_shift)) {
++                sigmas = model_sigmas(total_steps);
++            }
++            if (sigmas.empty()) {
++                sigmas = sd->denoiser->get_sigmas(total_steps,
++                                                  sample_seq_len,
++                                                  scheduler,
++                                                  sd->version,
++                                                  sample_params->extra_sample_args);
++            } else {
++                LOG_INFO("the model's own %d sigmas (NM_DIT_SIGMAS)", total_steps);
++            }
+         }
+ 
+         eta = resolve_eta(sd, eta, sample_method);
