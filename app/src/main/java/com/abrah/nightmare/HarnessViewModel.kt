@@ -4929,6 +4929,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     com.abrah.nightmare.MinorSafety.require(text ?: throw java.io.IOException(mode.model.label))
                 }
             }
+            // ⚠ Cancelled from its own dialog ([com.abrah.nightmare.vlm.VisionDescriber.cancel]): nothing to say.
+            (out.exceptionOrNull() as? kotlinx.coroutines.CancellationException)?.let { throw it }
             if (refusedText(out.exceptionOrNull())) return@launch done(null)
             out.onSuccess { done(it) }.onFailure { e ->
                 ErrorReport.record(e)

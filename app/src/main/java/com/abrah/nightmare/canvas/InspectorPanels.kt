@@ -740,7 +740,11 @@ internal fun DescribeToggle(
         }
     }
     val pick = rememberImagePick { uri -> start(uri) }
-    val close: () -> Unit = { open = false; working = false; offer = null; ticket += 1 }
+    val close: () -> Unit = {
+        // ⚠ Audit A14-4: the model stops too, or the next describe waited for this answer to its end.
+        if (working) com.abrah.nightmare.vlm.VisionDescriber.cancel()
+        open = false; working = false; offer = null; ticket += 1
+    }
 
     Surface(
         color = androidx.compose.material3.BottomSheetDefaults.ContainerColor,
@@ -957,7 +961,10 @@ internal fun EnhanceToggle(prompt: String, onEnhance: (seed: Int, done: (String?
             if (text.isNullOrBlank()) open = false else { offer = text; open = true }
         }
     }
-    val close: () -> Unit = { open = false; offer = null; ticket += 1 }
+    val close: () -> Unit = {
+        if (offer == null) com.abrah.nightmare.vlm.VisionDescriber.cancel()
+        open = false; offer = null; ticket += 1
+    }
     val undoing = undo?.takeIf { it.second == prompt }
     Surface(
         color = androidx.compose.material3.BottomSheetDefaults.ContainerColor,

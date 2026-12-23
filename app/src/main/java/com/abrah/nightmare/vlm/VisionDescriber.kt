@@ -186,6 +186,11 @@ object VisionDescriber : DescribeModel {
      */
     val live = kotlinx.coroutines.flow.MutableStateFlow("")
 
+    private val asks = Asks()
+
+    /** ⭐ Audit A14-4: the dialog's Cancel. The model stops at its next word, and what it was asked is not answered. */
+    fun cancel() = asks.cancel()
+
     @Volatile
     internal var appContext: Context? = null
 
@@ -239,10 +244,12 @@ object VisionDescriber : DescribeModel {
      */
     fun describe(context: Context, photo: Bitmap, style: VisionPrompts.Style, onPart: (String) -> Unit = {}): String? {
         val ctx = context.applicationContext
-        val rgbFile = File(ctx.cacheDir, "vlm-in.rgb")
+        val ask = asks.next()
+        // ⚠ A file per question: a second describe overwrote the pixels a cancelled one had not read yet.
+        val rgbFile = File(ctx.cacheDir, "vlm-in-$ask.rgb")
         val (w, h) = writeRgb(photo, rgbFile)
         val raw = try {
-            run(ctx, VisionPrompts.ask(style), rgbFile, w, h, onPart)
+            run(ctx, ask, VisionPrompts.ask(style), rgbFile, w, h, onPart)
         } finally {
             rgbFile.delete()
         }
@@ -254,12 +261,12 @@ object VisionDescriber : DescribeModel {
      * NPU sessions as [describe], with no picture. Blocking. ⚠ Needs engine 3: engine 2 always tokenized a picture.
      */
     fun rewrite(context: Context, ask: VisionPrompts.Ask, onPart: (String) -> Unit = {}): String =
-        run(context.applicationContext, ask, null, 0, 0, onPart)
+        run(context.applicationContext, asks.next(), ask, null, 0, 0, onPart)
 
-    private fun run(ctx: Context, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String =
-        whileAnswering { answer(ctx, ask, rgbFile, w, h, onPart) }
+    private fun run(ctx: Context, n: Int, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String =
+        whileAnswering { answer(ctx, n, ask, rgbFile, w, h, onPart) }
 
-    private fun answer(ctx: Context, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String {
+    private fun answer(ctx: Context, n: Int, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String {
         appContext = ctx
         freeMemoryFor(ctx)
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
@@ -273,7 +280,7 @@ object VisionDescriber : DescribeModel {
         val picture = rgbFile != null && w > 0 && h > 0
         while (true) {
             try {
-                val answer = runOn(ctx, route, ask, rgbFile, w, h, onPart)
+                val answer = runOn(ctx, n, route, ask, rgbFile, w, h, onPart)
                 // ⭐ Remembered only once it has LOADED (and read the picture) there.
                 val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 if (route.devices != first.devices) prefs.putString(KEY_DEVICES, route.devices)
@@ -319,7 +326,7 @@ object VisionDescriber : DescribeModel {
     }
 
     private fun runOn(
-        ctx: Context, route: Route, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit,
+        ctx: Context, n: Int, route: Route, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit,
     ): String {
         val devices = route.devices
         if (failNpuPicture && route.visionNpu && rgbFile != null) throw IOException("$PICTURE_FAILED (1) [harness: failnpu]")
@@ -342,15 +349,21 @@ object VisionDescriber : DescribeModel {
             putFloat(VlmService.K_TEMP, ask.temp)
             putInt(VlmService.K_SEED, ask.seed)
         }
-        live.value = ""
+        if (asks.shows(n)) live.value = ""
         val raw = try {
             // ⚠ What a dialog shows is screened at every piece: a refused answer is never readable while it is written.
             val soFar = StringBuilder()
-            call(ctx, req) { part -> live.value = com.abrah.nightmare.MinorSafety.shown(soFar.append(part).toString()); onPart(part) }
+            call(ctx, n, req) { part ->
+                val text = com.abrah.nightmare.MinorSafety.shown(soFar.append(part).toString())
+                if (asks.shows(n)) live.value = text
+                onPart(part)
+            }
         } finally {
-            live.value = ""
+            // ⚠ Not over a newer question's words; a given-up one leaves none behind.
+            if (asks.shows(n) || asks.isCancelled(n)) live.value = ""
+            // ⚠ However it ended: after a Cancel the model is still loaded, and [end] must reach it before a render.
+            lastUse = System.currentTimeMillis()
         }
-        lastUse = System.currentTimeMillis()
         // Whole, in pieces under logcat's line limit: a layout that does not repair is read from here.
         if (!com.abrah.nightmare.MinorSafety.refuses(raw)) raw.chunked(900).forEachIndexed { i, part -> Log.i(TAG, "raw answer ${i + 1}: $part") }
         return raw
@@ -424,7 +437,7 @@ object VisionDescriber : DescribeModel {
     }
     private const val MAX_SIDE = 1536
 
-    private fun call(ctx: Context, req: Bundle, onPart: (String) -> Unit): String {
+    private fun call(ctx: Context, n: Int, req: Bundle, onPart: (String) -> Unit): String {
         val thread = HandlerThread("vlm-client").apply { start() }
         val done = CountDownLatch(1)
         var result: String? = null
@@ -439,9 +452,12 @@ object VisionDescriber : DescribeModel {
                 }
             }
         })
+        val engine = java.util.concurrent.atomic.AtomicReference<Messenger?>()
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                if (asks.isCancelled(n)) return
                 runCatching {
+                    engine.set(Messenger(service))
                     Messenger(service).send(Message.obtain(null, VlmService.MSG_DESCRIBE).apply { data = req; replyTo = replies })
                 }.onFailure { error = it.message; done.countDown() }
             }
@@ -455,7 +471,14 @@ object VisionDescriber : DescribeModel {
             if (!ctx.bindService(Intent(ctx, VlmService::class.java), conn, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)) {
                 throw IOException("cannot start the vision model's process")
             }
-            if (!done.await(10, TimeUnit.MINUTES)) throw IOException("the vision model did not answer in 10 minutes")
+            val until = System.nanoTime() + TimeUnit.MINUTES.toNanos(10)
+            while (!done.await(100, TimeUnit.MILLISECONDS)) {
+                if (asks.isCancelled(n)) {
+                    engine.get()?.let { runCatching { it.send(Message.obtain(null, VlmService.MSG_STOP)) } }
+                    throw java.util.concurrent.CancellationException("cancelled")
+                }
+                if (System.nanoTime() > until) throw IOException("the vision model did not answer in 10 minutes")
+            }
         } finally {
             runCatching { ctx.unbindService(conn) }
             thread.quitSafely()

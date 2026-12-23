@@ -13,7 +13,6 @@ import android.os.Process
 import android.util.Log
 import java.io.File
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * ⭐⭐ The vision model's own process (`android:process=":vlm"`, GitHub #120). The app sends a picture and an
@@ -40,15 +39,15 @@ class VlmService : Service() {
                 when (msg.what) {
                     MSG_DESCRIBE -> {
                         main.removeCallbacks(idleExit)
-                        stop.set(false)
+                        val ask = asks.next()
                         val data = Bundle(msg.data)
                         val reply = msg.replyTo
-                        worker.execute { describe(data, reply) }
+                        worker.execute { describe(ask, data, reply) }
                     }
-                    MSG_STOP -> stop.set(true)
+                    MSG_STOP -> asks.cancel()
                     MSG_EXIT -> {
                         exiting = true
-                        stop.set(true)
+                        asks.cancel()
                         worker.execute { exitNow() }
                     }
                 }
@@ -95,7 +94,7 @@ class VlmService : Service() {
         // the ~4 GB model would load a second time beside the first.
         private val worker = Executors.newSingleThreadExecutor { Thread(it, "vlm").apply { priority = Thread.MAX_PRIORITY } }
         private val main = Handler(Looper.getMainLooper())
-        private val stop = AtomicBoolean(false)
+        private val asks = Asks()
 
         /** ⭐ [MSG_EXIT] arrived: this process ends, so whatever is being written is not a whole answer. */
         @Volatile private var exiting = false
@@ -108,10 +107,12 @@ class VlmService : Service() {
             worker.execute { exitNow() }
         }
 
-        private fun describe(d: Bundle, reply: Messenger?) {
+        private fun describe(ask: Int, d: Bundle, reply: Messenger?) {
             val t0 = System.nanoTime()
             val since = System.currentTimeMillis()
             try {
+                // ⚠ Given up while it waited its turn: the model is not loaded for it.
+                if (asks.isCancelled(ask)) return send(reply, MSG_FAIL, "cancelled")
                 val engine = d.getString(K_ENGINE_DIR)!!
                 if (!inited) {
                     VlmNative.load(File(engine, VlmEngine.MAIN).path)
@@ -132,6 +133,7 @@ class VlmService : Service() {
                     loadedKey = key
                     Log.i(TAG, "loaded in ${(System.nanoTime() - t0) / 1_000_000} ms")
                 }
+                if (asks.isCancelled(ask)) return send(reply, MSG_FAIL, "cancelled")
                 val w = d.getInt(K_W)
                 val h = d.getInt(K_H)
                 // ⭐ No picture (w or h 0): a text-only turn, the prompt enhancer ([VisionDescriber.rewrite]).
@@ -143,7 +145,7 @@ class VlmService : Service() {
                     d.getInt(K_MAX_TOKENS, 300), d.getFloat(K_TEMP, 0.3f), 40, 0.9f, d.getInt(K_SEED, 42),
                 ) { bytes ->
                     send(reply, MSG_PART, String(bytes, Charsets.UTF_8))
-                    !stop.get()
+                    !asks.isCancelled(ask)
                 } ?: throw IllegalStateException(withDetail(VlmNative.nativeLastError(), since))
                 val text = String(out, Charsets.UTF_8)
                 Log.i(TAG, "described in ${(System.nanoTime() - t1) / 1_000_000} ms, ${text.length} chars")
