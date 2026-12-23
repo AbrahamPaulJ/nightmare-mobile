@@ -15,9 +15,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { patch: 224, side: 64 }
-          - { patch: 224, side: 128 }
-          - { patch: 231, side: 64 }
+          - { patch: 224, cases: "wan21-dec:64:1 wan21-dec:16:5 wan21-enc:32:1 wan21-enc:16:5" }
+          - { patch: 224, cases: "wan22-dec:16:1 wan22-dec:8:5 wan22-enc:16:1 wan22-enc:8:5" }
+          - { patch: 224, cases: "qwen21-dec:16:1 qwen21-enc:16:1" }
+          - { patch: 224, cases: "real:64:1 real:16:5" }
+          - { patch: 224, cases: "wan21-dec:128:1" }
     steps:
       - uses: actions/checkout@v4
       - name: The engine's tree without the patch, and with it
@@ -37,4 +39,8 @@ jobs:
       - name: Decode
         run: |
           python3 -c 'import numpy' 2>/dev/null || pip install -q --break-system-packages numpy
-          bash backend-patches/dit/tests/224-vae-cpu/run.sh /tmp/old /tmp/new ${{ matrix.side }} | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
+          if [[ "${{ matrix.cases }}" = real* ]]; then
+            curl -sfL -o /tmp/vae.safetensors https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors
+            export WEIGHTS=/tmp/vae.safetensors
+          fi
+          bash backend-patches/dit/tests/224-vae-cpu/run.sh /tmp/old /tmp/new ${{ matrix.cases }} | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}

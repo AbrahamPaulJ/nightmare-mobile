@@ -1,7 +1,9 @@
 #!/bin/bash
-# run.sh <sd.cpp tree without the patch> <with it> <latent side ...>: the same picture both ways: the difference, the time and the memory. ARM only, needs numpy.
+# run.sh <sd.cpp tree without the patch> <with it> <case ...>: the same values both ways: the difference, the time and the memory. ARM only, needs numpy.
+# A case: <what>:<latent side>:<latent frames>, as t.cpp has it. One frame: the patch's own path. More: it must keep off every frame after the first,
+# whose padding is the frame before; a copy that forgets that is built too and must be seen. WEIGHTS=<file> for "real".
 set -e
-H=$(cd "$(dirname "$0")" && pwd); B=${B:-/tmp/vae224}; mkdir -p $B
+H=$(cd "$(dirname "$0")" && pwd); B=$(mktemp -d)
 one() {  # one <name> <tree> <ARM arch>: its own ggml, so a ggml patch can be the difference too
   mkdir -p $B/$1.top; printf 'cmake_minimum_required(VERSION 3.14)\nproject(h C CXX)\nadd_subdirectory(%s ggml)\n' "$2/ggml" > $B/$1.top/CMakeLists.txt
   cmake -S $B/$1.top -B $B/$1.g -DCMAKE_C_FLAGS=-DGGML_MAX_NAME=160 -DCMAKE_CXX_FLAGS=-DGGML_MAX_NAME=160 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
@@ -14,15 +16,14 @@ F=armv8.2-a+fp16+dotprod
 one old "$1" $F; one new "$2" $F
 # The reference: the tree without the patch, on a build that adds up in f32. With fp16 (every phone here) both ways round their sums, in another order.
 one ref "$1" armv8.2-a+dotprod
+cp -r "$2" $B/bad.src; sed -i 's/cache_x == nullptr && x->ne\[2\] == 1 &&/x->ne[2] == 1 \&\&/' $B/bad.src/src/model/vae/wan_vae.hpp
+if cmp -s "$2/src/model/vae/wan_vae.hpp" $B/bad.src/src/model/vae/wan_vae.hpp; then echo "the fault went nowhere"; exit 3; fi
+one bad $B/bad.src $F
 T=${THREADS:-$(nproc)}
-for s in "${@:3}"; do
-  for n in old new ref; do if [ $n = ref ] && [ $s -gt 64 ]; then continue; fi; rm -f $B/$n.bin; echo "$n:"; $B/$n $B/$n.bin $s $T; done
-  python3 -c "
-import numpy as np, os
-r=lambda n: np.fromfile(f'$B/{n}.bin',np.float32)
-e=lambda a,b: float(np.sqrt(((a-b)**2).mean()/(b**2).mean()))
-a,b=r('old'),r('new'); assert np.isfinite(b).all() and b.std()>0
-print(f'with against without: {e(b,a):.1e}'); assert e(b,a)<2e-2
-if $s<=64:
-    f=r('ref'); print(f'error against f32 sums: without {e(a,f):.1e}, with {e(b,f):.1e}'); assert e(b,f)<=1.1*e(a,f)"
+for c in "${@:3}"; do
+  IFS=: read -r what side frames <<< "$c"; N="old new"
+  if [ $side -le 64 ]; then N="$N ref"; fi
+  if [ $frames -gt 1 ]; then N="$N bad"; fi
+  O=$(mktemp -d); for n in $N; do echo "$n:"; $B/$n $O/$n.bin $what $side $frames $T $WEIGHTS; done
+  python3 "$H/compare.py" $O $what $N
 done
