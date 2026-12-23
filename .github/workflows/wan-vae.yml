@@ -57,7 +57,7 @@ jobs:
           python -m pip install -q --upgrade pip
           python "$QAIRT_ROOT/bin/check-python-dependency" | tail -5
           pip install -q torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q onnx==1.16.1 onnxruntime==1.17.1 "numpy==1.26.4" safetensors
+          pip install -q onnx==1.16.1 onnxruntime==1.17.1 "numpy==1.26.4" safetensors==0.4.5 tqdm==4.67.1
           sudo apt-get update -q
           sudo apt-get install -y -q libc++1 libc++abi1 libtinfo5 2>&1 | tail -1 || true
 
@@ -67,7 +67,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/taehv"; cd "$RUNNER_TEMP/taehv"
           curl -fsSL --retry 5 -O "$TAEHV/taehv.py"; curl -fsSL --retry 5 -O "$TAEHV/safetensors/taew2_2.safetensors"
           [ "$(stat -c %s taew2_2.safetensors)" = 22848048 ] || { echo "::error::taew2_2 size"; exit 1; }
-          . ~/venv/bin/activate; pip install -q tqdm
+          . ~/venv/bin/activate
       - name: Export, convert, build the contexts
         run: |
           set -euo pipefail
@@ -84,11 +84,12 @@ jobs:
           qairt-converter --onnx_no_simplification --input_network $O --output_path fp32.dlc > fp32.log 2>&1 || { tail -30 fp32.log; exit 1; }
           for t in 0 1 2; do l=""; for n in z s0 s1 s2 s3 s4 s5 s6 s7 s8; do l="$l $n:=$PWD/$O.in/$t.$n.bin"; done; echo "${l# }"; done > inputs.txt
           qnn-net-run --backend "$LIB/libQnnCpu.so" --model "$LIB/libQnnModelDlc.so" --dlc_path fp32.dlc --input_list inputs.txt --output_dir cpu_out --log_level warn
-          ls cpu_out/Result_0; for t in 0 1 2; do for n in img n0 n4 n8; do echo -n "frame $t $n: "; python -I "$GITHUB_WORKSPACE/engines/hexanima/compare_raw.py" cpu_out/Result_$t/$n.raw $O.ref/$t.$n.bin | tail -1; done; done
+          ls cpu_out/Result_0; for t in 0 1 2; do for n in img n0 n4 n8; do echo -n "frame $t $n: "; python -I "$GITHUB_WORKSPACE/engines/hexanima/compare_raw.py" cpu_out/Result_$t/$n.raw $O.ref/$t.$n.bin --min-psnr 80 | tail -1; done; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: wan-vae
+          # A failed run keeps what it built (did v69 compile?), under a name nobody takes for a checked context.
+          name: ${{ job.status == 'success' && 'wan-vae' || 'wan-vae-failed' }}
           path: |
             ${{ runner.temp }}/wctx/*.bin
             ${{ runner.temp }}/wctx/*.info.json
