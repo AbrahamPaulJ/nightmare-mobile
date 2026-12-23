@@ -246,7 +246,15 @@ object WanVideoNode : NodeType {
      * would refuse H3's 768x1344 0.9 s at v75, which rendered), else by [fitsChip].
      */
     fun fitsNpu(w: Int, h: Int, frames: Int, need: Long, arch: Int, budget: String?, prof: WanProfile = TURBO): Boolean =
-        if (prof.maxTokens > 0) fitsTokens(w, h, frames, arch, prof) else fitsChip(need, arch, budget)
+        if (prof.maxTokens > 0) fitsTokens(w, h, frames, arch, prof)
+        else fitsChip(if (arch == 73 && budget != null) need + V73_HELD_BYTES else need, arch, budget)
+
+    /**
+     * ⭐ What the engine keeps in a v73 phone's 2.0 GiB beside the block (its tiny decoder and two cached tensors, ~265 MB), less what
+     * [peakBytes] counts too much. A real 8s Gen 4 refused 704x1024 for 3 s (13,376 tokens: 1848 MB asked, 1783 left) that this said would
+     * fit (TG-068); 832x480 for 5 s (12,090) runs. ⚠ Between those two nothing is measured.
+     */
+    private const val V73_HELD_BYTES = 150L shl 20
 
     /** ⚠ The backend launch that served the last Wan clip ([com.abrah.nightmare.BackendProcess.processId]). */
     @Volatile private var servedBy: Int? = null
@@ -522,8 +530,18 @@ object WanVideoNode : NodeType {
         WanA14Node.name -> if (arch in 1 until com.abrah.nightmare.ModelCatalog.DIT_MIN_ARCH) A14B_LOW_ARCH else A14B
         WanNsfw13Node.name -> NSFW13
         H3Node.name -> H3
-        else -> TURBO
+        else -> turboOn(com.abrah.nightmare.DeviceProbe.caps())
     }
+
+    /**
+     * ⭐ Turbo and Fun Control on the 8 Gen 2 and 7+ Gen 3 ([com.abrah.nightmare.ModelSpec.v73ExperimentalOn]): up to 832x480. The S25
+     * held to v73 made a clean 1280x704 clip of 2 s and went down to 2.8 GB free from 6.1, under the 3 GB we leave Android.
+     */
+    val TURBO_V73 = TURBO.copy(maxArea = 832 * 480)
+
+    /** ⚠ Pure: Turbo's limits on a phone. The 8s chips are v73 too and keep the full size ([com.abrah.nightmare.ModelSpec.int8VideoOn]). */
+    fun turboOn(caps: com.abrah.nightmare.DeviceProbe.Caps): WanProfile =
+        if (caps.known && com.abrah.nightmare.ModelCatalog.WAN22.v73ExperimentalOn(caps)) TURBO_V73 else TURBO
 
     /** ⭐ This phone's arch for [profileOf] and [memoryBudget], 0 when the chip table does not know it. */
     fun deviceArch(): Int = com.abrah.nightmare.DeviceProbe.caps().let { if (it.known) it.arch else 0 }
@@ -822,7 +840,7 @@ object WanVideoNode : NodeType {
         // With `all=disk` the weights reload for every clip anyway, so a relaunch costs ~3 s. ⚠ Only when
         // THIS process already served a clip: the first after a launch goes straight through.
         if (arch in 1..78 && com.abrah.nightmare.BackendProcess.processId.let { it != null && it == servedBy }) {
-            ctx.say("  a fresh backend for this clip (8 Gen 3)")
+            ctx.say("  a fresh backend for this clip")
             com.abrah.nightmare.BackendProcess.stop()
             if (ctx.switchKey?.invoke(keyFor(node, spec)) != true) {
                 throw IllegalStateException("node \"${node.id}\": the backend did not restart for this clip")
