@@ -63,6 +63,9 @@ jobs:
             "$T/218-npu-dead/run.sh" /tmp/new/ggml || { echo "::error::105's host half fails"; BAD=1; }
           else
             both "218 a dead NPU process" "$T/218-npu-dead/run.sh" /ggml
+            "$T/100-h3-image-known/run.sh" /tmp/new || { echo "::error::H3 Image is unknown to this engine"; BAD=1; }
+            git fetch -q --depth 1 origin engine-audit-fixes-pin && git show FETCH_HEAD:backend-patches/dit/series > /tmp/npu.series
+            bash "$T/gpu-list/check.sh" /tmp/npu.series "backend-patches/dit/series-gpu" || { echo "::error::the GPU list misses a patch"; BAD=1; }
           fi
           exit $BAD
   arm:
