@@ -387,7 +387,7 @@ class ModelCatalogTest {
         assertEquals("CONV_2D_UPSCALE|CONCAT", BackendProcess.lowArchOpFilter(75))
         assertEquals("CONV_2D_UPSCALE|CONCAT|SWIGLU|SITU", BackendProcess.lowArchOpFilter(73))
         // ⭐ An INT8-only launch (8s Gen 3 / 8s Gen 4) keeps back neither the fused upsample nor SITU (engine dit/177, 178, 182).
-        assertEquals("CONCAT|SWIGLU", BackendProcess.lowArchOpFilter(73, int8Only = true))
+        assertEquals("CONCAT", BackendProcess.lowArchOpFilter(73, int8Only = true))
         assertEquals("CONCAT", BackendProcess.lowArchOpFilter(75, int8Only = true))
     }
 

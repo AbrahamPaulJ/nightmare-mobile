@@ -592,7 +592,7 @@ object BackendProcess {
      * ⭐ `SITU` (MOSS-Image, engine `dit/118`, in 1.6.411) shares that loop and faults the same way: every MOSS import on
      * a v73 chip stopped the NPU in its first block (a tester's 8s Gen 4, Saved #9376; the S25 forced to v73). Filtered, the
      * engine builds the separate steps it ran before. A new op in `act-ops.c`'s GLU loop must be listed here too.
-     * ⭐ On an INT8-only launch ([ModelSpec.i8HmxOn]) neither `CONV_2D_UPSCALE` nor `SITU` is kept back: engine `dit/178` does the
+     * ⭐ On an INT8-only launch ([ModelSpec.i8HmxOn]) none of `CONV_2D_UPSCALE`, `SWIGLU` and `SITU` is kept back: engine `dit/178` does the
      * first on INT8 HMX, `dit/182` mended the 16-bit group norm that its filter had hidden (sums added as f32, read as qf32, below
      * v79), and `dit/177` copies rows past 64 KB without the fault. ⚠ The 8 Gen 2 and the 8 Gen 3 keep their filter: not proven there.
      */
@@ -760,7 +760,7 @@ object BackendProcess {
         spec?.family == Family.QWEN21 && caps.known && caps.arch in 73 until 75
 
     internal fun lowArchOpFilter(arch: Int, int8Only: Boolean = false): String = when {
-        int8Only -> if (arch < 75) "CONCAT|SWIGLU" else "CONCAT"
+        int8Only -> "CONCAT"
         arch < 75 -> "CONV_2D_UPSCALE|CONCAT|SWIGLU|SITU"
         else -> "CONV_2D_UPSCALE|CONCAT"
     }
