@@ -51,7 +51,7 @@ class CancelledRunKeepsTest {
         val item = vm.kept.firstOrNull { it.imageId == id }
         assertNotNull("in Results", item)
         assertTrue(item!!.auto)
-        assertFalse("no other run's total", TOTAL_MS_KEY in item.times)
+        assertFalse("no other run's total", com.abrah.nightmare.ui.ResultFilter.TOTAL_MS_KEY in item.times)
     }
 
     @Test
