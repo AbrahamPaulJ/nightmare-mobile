@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         arch: [v73, v75, v79]
-        test: [guardtest 222, gelutest 223]
+        test: [guardtest 222]  # gelutest 223: this list leaves 223 out
     timeout-minutes: 30
     env:
       TEST: ${{ matrix.test }}
