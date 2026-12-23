@@ -8591,6 +8591,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         from: String? = null,
         /** ⭐ The clip to keep with [imageId], when it is not the one its node shows (a chain's part). */
         video: java.io.File? = null,
+        /** ⚠ False when its Run was cancelled: the last total is another run's ([keepLanded]). */
+        whole: Boolean = true,
     ) {
         val bmp = ops.images.get(imageId)
         // ⚠ A keep that fails SAYS so where a person looks (audit V3-3): both failures only reached the harness log,
@@ -8603,7 +8605,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Synchronous, on Main: [kept] only learns of a keep after the IO write, so a
         // double tap (or autosave plus a tap) stored the same picture twice.
         if (!keeping.add(imageId)) return
-        val item = toKeep(bmp, imageId, flow, batchId, batchLabel, favourite, auto, from, video)
+        val item = toKeep(bmp, imageId, flow, batchId, batchLabel, favourite, auto, from, video, whole)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val r = runCatching { item.write() }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -8648,7 +8650,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun toKeep(
         bmp: Bitmap, imageId: String, flow: com.abrah.nightmare.canvas.Workflow?, batchId: String?, batchLabel: String,
-        favourite: Boolean, auto: Boolean, from: String?, video: java.io.File?,
+        favourite: Boolean, auto: Boolean, from: String?, video: java.io.File?, whole: Boolean = true,
     ): ToKeep {
         // ⭐ GitHub #119: a picture kept by hand after the canvas was edited keeps the flow that MADE it ([ranFlows]).
         // ⭐ GitHub #189: the upscaler MODEL each auto upscale ran as, so Info names it, not its button.
@@ -8717,7 +8719,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ The run's times go with it (Telegram #6293: the Results info showed none), but only while
         // this picture is still its node's latest output, or the times would be another run's.
         val current = origin != null && (auto || canvas.previews[origin]?.first == imageId || canvas.rendered[origin] == imageId)
-        val times = if (!current) emptyMap() else nodeMs.toMap() + listOfNotNull(lastRunMs?.let { TOTAL_MS_KEY to it })
+        val times = if (!current) emptyMap() else nodeMs.toMap() + listOfNotNull(lastRunMs?.takeIf { whole }?.let { TOTAL_MS_KEY to it })
         val ranOn = if (!current) emptyMap() else nodeRanOn.toMap()
         val originalId = if (batchId != null && !auto) null else origin
             ?.takeIf { canvas.previews[it]?.first == imageId }?.let { postLooks.of(it)?.original?.imageId }?.takeIf { it != imageId }
@@ -11380,6 +11382,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ Audit V3-4: a Cancel leaves `runWorkflow` by exception, so the lines after it never ran and the Output kept
         // the forming frame as if it were the result. ⇒ In a `finally`, only when the run did not come back.
         var landed = false
+        val outputsDone = LinkedHashMap<String, Value>()
         val r = try { ops.runWorkflow(
             ran,
             onPreview = { id, bytes -> showLivePreview(id, bytes, livePrior) },
@@ -11394,6 +11397,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ An Output's picture as soon as it lands (#7221), not after the video behind it.
             // ⚠ Outputs only: a sampler's own preview is still drawn once, after the run.
             onValue = { id, v ->
+                if (ran.graph.byId[id]?.type == MediaOutputNode.name) outputsDone[id] = v
                 if (canvas.workflow.graph.byId[id]?.type == MediaOutputNode.name) {
                     shownPreview(id, v)?.let { canvas = canvas.copy(previews = canvas.previews + it) }
                 }
@@ -11436,6 +11440,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 liveRunActive = false
                 canvas = canvas.copy(previews = com.abrah.nightmare.canvas.restoreLiveFrames(canvas.previews, livePrior))
                 dropLiveFrames()
+                keepLanded(outputsDone, ran)
             }
         }
         // ⚠ `startedAtMs = 0` stops the panel's ticking clock; `totalMs` is what
@@ -11504,28 +11509,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // came from. The user's call, 2026-09-19. ⚠ A single output keeps no
         // batch, so an ordinary Run reads exactly as it always did.
         if (MediaOutputNode.autosaves(ran.graph)) {
-            val outs = ran.graph.nodes
-                .filter { it.type == MediaOutputNode.name }
-                .mapNotNull { n -> r.outputs[n.id]?.previewImage()?.id?.let { n.id to it } }
-                // ⚠ Two outputs wired to ONE picture keep it once. `kept` below
-                // cannot catch that: it is not refreshed until these saves land.
-                .distinctBy { it.second }
-                .onEach { (node, id) ->
-                    bindKept(node, id)
-                }
-                // ⚠ Not already there: a Run that changed nothing is served from
-                // the cache and would otherwise keep a second copy every press.
-                .filter { (_, id) -> kept.none { it.imageId == id } }
-            val batchId = if (outs.size > 1) "b" + System.currentTimeMillis() else null
-            outs.forEach { (node, id) ->
-                keepResult(
-                    id, ran,
-                    batchId = batchId,
-                    batchLabel = if (batchId != null) node else "",
-                    auto = true,
-                    from = node,
-                )
-            }
+            autosaveOutputs(r.outputs, ran)
             keepChainParts(r, ran)
         }
 
@@ -11552,6 +11536,46 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (bad != null) runError = "${bad.id}: ${bad.detail}"
         }
         openOutputAfter(r)
+        syncPostAfter(ran.graph)
+    }
+
+    /** ⭐ Autosave for the Outputs of [ran] that hold a picture in [values]: a Run's end, or what a Cancel had already made. */
+    private fun autosaveOutputs(values: Map<String, Value>, ran: com.abrah.nightmare.canvas.Workflow, whole: Boolean = true) {
+        val outs = ran.graph.nodes
+            .filter { it.type == MediaOutputNode.name }
+            .mapNotNull { n -> values[n.id]?.previewImage()?.id?.let { n.id to it } }
+            // ⚠ Two outputs wired to ONE picture keep it once. `kept` below
+            // cannot catch that: it is not refreshed until these saves land.
+            .distinctBy { it.second }
+            .onEach { (node, id) ->
+                bindKept(node, id)
+            }
+            // ⚠ Not already there: a Run that changed nothing is served from
+            // the cache and would otherwise keep a second copy every press.
+            .filter { (_, id) -> kept.none { it.imageId == id } }
+        val batchId = if (outs.size > 1) "b" + System.currentTimeMillis() else null
+        outs.forEach { (node, id) ->
+            keepResult(
+                id, ran,
+                batchId = batchId,
+                batchLabel = if (batchId != null) node else "",
+                auto = true,
+                from = node,
+                whole = whole,
+            )
+        }
+    }
+
+    /**
+     * ⭐ Audit CK-V2: a Cancel (or a throw) skips the end of the Run, so a picture that had already landed on an Output, with
+     * a video still rendering behind it, was never autosaved. ⚠ Its own node times are kept; the whole flow's is not known.
+     */
+    internal fun keepLanded(values: Map<String, Value>, ran: com.abrah.nightmare.canvas.Workflow) {
+        if (values.isEmpty()) return
+        val made = values.mapNotNull { (id, v) -> v.previewImage()?.let { id to it.id } }.toMap()
+        for (id in made.values) ranFlows[id] = ran
+        canvas = canvas.copy(rendered = canvas.rendered + made)
+        if (MediaOutputNode.autosaves(ran.graph)) autosaveOutputs(values, ran, whole = false)
         syncPostAfter(ran.graph)
     }
 
