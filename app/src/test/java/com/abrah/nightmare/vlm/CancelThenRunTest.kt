@@ -135,10 +135,15 @@ class CancelThenRunTest {
     fun aNewProcessWithAKilledOnesNumberIsAnsweredAtOnce() {
         answer = "ok"
         vlmProcess(ctx, 4205)
-        val launched = runStarts()
-        until("ended") { ShadowProcess.wasKilled(4205) }
+        // ⚠ [VisionDescriber.trim], as when the app is left. A Run trims twice, and the second one forgot the number by itself.
+        VisionDescriber.appContext = ctx
+        VisionDescriber.trim()
+        assertTrue(ShadowProcess.wasKilled(4205))
         vlmProcess(ctx, null)
-        until("launched") { launched() }
+        val first = ask()
+        until("answered after it went") { first() != null }
+        assertEquals("ok", first()!!.getOrThrow())
+        got.clear()
 
         vlmProcess(ctx, 4205)
         val from = System.nanoTime()
