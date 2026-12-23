@@ -314,7 +314,7 @@ diff --git a/src/ggml-hexagon/htp/matmul-ops.c b/src/ggml-hexagon/htp/matmul-ops
  }
  
 +// nightmare (spike-mm-verify): the sums of one pass over a row block, a column block each (from the 128th on they share).
-+enum { NM_MMV_S_RAW, NM_MMV_S_TILES, NM_MMV_S_OUT, NM_MMV_S_SPARE, NM_MMV_S_RAW0, NM_MMV_S_N, NM_MMV_COLS = 128 };  // in the order of nm_mmv_what's bits
++enum { NM_MMV_S_RAW, NM_MMV_S_TILES, NM_MMV_S_OUT, NM_MMV_S_RAW0, NM_MMV_S_N, NM_MMV_COLS = 128 };  // in the order of nm_mmv_what's bits
 +static struct { uint64_t part[NM_MMV_S_N][NM_MMV_COLS]; uint64_t act[NM_ACT_SUMS]; uint32_t zero[NM_MMV_COLS], sat[NM_MMV_COLS], n[NM_MMV_COLS]; } nm_mmv_now, nm_mmv_prev;
 +
 +static void nm_mmv_add(int part, int col, const void * p, size_t rows, size_t stride, size_t bytes) {

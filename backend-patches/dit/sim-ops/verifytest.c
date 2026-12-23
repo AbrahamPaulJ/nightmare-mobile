@@ -14,7 +14,7 @@
 #include "hvx-utils.h"
 #include "htp-ctx.h"
 
-static int late_at, pops;  // the pop after which the data is not there yet: it comes when the next threaded step is over
+static const void * late_src; static int late_nth;  // the nth copy from here is not there yet when it is popped: it comes when the next threaded step is over
 static uint8_t late_real[128]; static uint8_t * late_dst;
 static int sim_run(worker_callback_t f, void * d, unsigned int n) {
     for (unsigned int i = 0; i < n; i++) f(n, i, d);
@@ -39,7 +39,7 @@ static bool sim_push_wide(dma_ptr p, size_t ds, size_t ss, size_t rs, size_t nr)
 static int cached, two_queues[2];  // pushes on the second, the cached queue
 static dma_ptr sim_pop(void) {
     dma_ptr p = sim_q[sim_r++ & 63];
-    if (++pops == late_at) { late_dst = (uint8_t *) p.dst; memcpy(late_real, late_dst, 128); for (int i = 0; i < 64; i++) ((volatile uint16_t *) late_dst)[i] = 0x5400; }
+    if (p.src == late_src && --late_nth == 0) { late_dst = (uint8_t *) p.dst; memcpy(late_real, late_dst, 128); for (int i = 0; i < 64; i++) ((volatile uint16_t *) late_dst)[i] = 0x5400; }
     return p;
 }
 static int skip_at, fill_at; static uint16_t fill_with;
@@ -85,7 +85,7 @@ static int product(float * dst, const float * x, const uint8_t * w, int flags, i
     htp_mm_hmx_vtcm_layout_build(&L, HTP_MM_KERNEL_HMX_2D, HTP_TYPE_F16, K, MC, NC, 1, false, true, 1, 0);
     memset(ctx.vtcm_base, 0x5a, ctx.vtcm_size);
     memset(dst, 0, M * N * 4);
-    sim_w = sim_r = 0; jobs = wide = pops = cached = 0; late_dst = NULL; late_at = where == AT_LATE ? spoil_job : 0; skip_at = where == AT_SKIP ? spoil_job : 0;
+    sim_w = sim_r = 0; jobs = wide = cached = 0; late_dst = NULL; late_src = spoil_job && where == AT_LATE ? (const void *) (w + NC * K * 2) : NULL; late_nth = (spoil_job + 1) / 3; skip_at = where == AT_SKIP ? spoil_job : 0;
     fill_at = where == AT_ZERO || where == AT_BIG ? spoil_job : 0; fill_with = where == AT_BIG ? 0x7bff : 0; spoil_at = where >= AT_COPY ? 0 : spoil_job;
     // The second row block's first pass, as job 5 or 8: its weights' second block is copied then for the 2nd or 3rd time, its first rows for the first.
     bad_src = !spoil_job ? NULL : where == AT_COPY ? (const void *) (w + NC * K * 2) : where == AT_ACT_COPY ? (const void *) (x + MC * K) : NULL;
