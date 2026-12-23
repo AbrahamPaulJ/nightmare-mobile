@@ -277,11 +277,11 @@ object HexAnima {
     const val WAN_PACK_BYTES = 5_108_000_000L
     private const val WAN_BLOCKS = 30
 
-    /** ...and 1 GB to spare, for the clip and whatever else the phone writes meanwhile. */
-    const val WAN_PACK_ROOM = WAN_PACK_BYTES + 1_000_000_000L
+    /** ...and 1 GB to spare, for the clip and whatever else the phone writes meanwhile. ⚠ A var for the harness only (`hexanima limits`). */
+    @Volatile var WAN_PACK_ROOM = WAN_PACK_BYTES + 1_000_000_000L
 
     /** ⚠ Below this a clip is refused, not tried: it used up to 2.1 GB on the S25, and Android closes the app when it runs out. */
-    const val WAN_MIN_FREE_RAM = 3_000_000_000L
+    @Volatile var WAN_MIN_FREE_RAM = 3_000_000_000L
 
     /** ⚠ Seconds a runner may say nothing before it is ended. A step took 5 to 8 s on the S25; a DSP that restarts never answers. */
     private const val WAN_SILENCE_S = 90
