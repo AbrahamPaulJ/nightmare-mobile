@@ -187,5 +187,20 @@ class AddObjectsTest {
         assertEquals("outside the object: the photo, not a white box", Color.BLACK, out.getPixel(5, 5))
         assertEquals("the object itself", Color.WHITE, out.getPixel(50, 50))
     }
-}
 
+    /**
+     * ⭐ Audit A01-3: a small object with the widest ring. The work bitmap is the cut plus the ring on every side:
+     * it asked for 8,068 px a side (65 M pixels, several arrays each) and the app closed.
+     */
+    @Test
+    fun aWideRingOnASmallObjectStaysSmall() {
+        val cut = Bitmap.createBitmap(384, 384, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFFFFFFF.toInt()) }
+        val band = AddObjects.band(obj.copy(x = 0.4f, y = 0.4f, w = 0.05f), cut, 4000, 4000, ring = 0.25f)
+        assertTrue("${band.alpha.width} x ${band.alpha.height}", band.alpha.width < 1100 && band.alpha.height < 1100)
+        // The ring still reaches as far: a quarter of the photo on each side of a 5 % object.
+        assertEquals(0.05f + 2 * 0.5f, band.w, 0.02f)
+        // An ordinary ring is worked at the size it was.
+        assertEquals(384, AddObjects.ringEdge(0.67f))
+        assertEquals(16, AddObjects.ringEdge(1000f))
+    }
+}

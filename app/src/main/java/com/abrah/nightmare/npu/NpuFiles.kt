@@ -64,6 +64,10 @@ object NpuFiles {
         ctxDir(ctx).listFiles()
             ?.filter { it.isFile && it.length() > 0 && it.name.startsWith(name) }
             ?.filter { it.name == "$name.bin" || it.name.startsWith("${name}_v") }
+            // ⚠⚠ Audit A12-1: a GRAPH, not a download in progress. `clipg_v79.bin.mt` (and its `.mt.ranges`) is given
+            // its full size before its bytes arrive and is the newest `clipg_v*` file after a kill: it counted as
+            // installed, the next Download skipped it, and Run said "load clipg_v79.bin.mt failed" for good.
+            ?.filter { it.name.endsWith(".bin") }
             ?.maxByOrNull { it.lastModified() }
 
     fun isReady(ctx: Context, name: String): Boolean = contextFile(ctx, name) != null

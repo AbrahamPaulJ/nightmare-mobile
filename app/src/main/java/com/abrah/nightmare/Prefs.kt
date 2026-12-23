@@ -125,6 +125,7 @@ object Prefs {
 
     /** ⭐ Choosing the built-in REMOVES the key, so the default stays "whatever ships" rather than a stored copy. */
     fun setUpscalerFor(context: Context, slot: UpscaleSlot, id: String) {
+        RenderSettings.changed()
         val key = KEY_UPSCALER_FOR + slot.name.lowercase()
         val e = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
         upscalerFor = if (id == slot.id) {

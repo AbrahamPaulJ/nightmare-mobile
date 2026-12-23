@@ -78,4 +78,15 @@ class Flux1FamilyTest {
         assertFalse(BackendProcess.belowDitNpu(elite))
         assertFalse(BackendProcess.ditOnCpu(elite))
     }
+
+    /**
+     * ⭐ Audit A01-4: FLUX.1 moves its text encoders to the CPU and nothing else. It replaced the chip's own rule: the
+     * whole DiT on the CPU (8 Gen 1, 888) and the decode on the CPU (8s Gen 3, 8s Gen 4) went back to the NPU.
+     */
+    @Test
+    fun flux1KeepsTheChipsCpuRule() {
+        assertEquals(BackendProcess.FLUX1_BACKEND, BackendProcess.flux1Backend(null))
+        assertEquals(BlankDiagnosis.CPU_ALL, BackendProcess.flux1Backend(BlankDiagnosis.CPU_ALL))
+        assertEquals("diffusion=HTP0,te=CPU,vae=CPU", BackendProcess.flux1Backend(BlankDiagnosis.CPU_VAE))
+    }
 }

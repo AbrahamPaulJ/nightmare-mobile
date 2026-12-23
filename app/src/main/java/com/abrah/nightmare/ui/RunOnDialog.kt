@@ -50,6 +50,19 @@ internal fun runOnWhyNot(no: DitRoute.No): String = stringResource(
     },
 )
 
+/** ⭐ ⋮ → Run on, with the pick in force: a picture model's menu and a video model's ([AddonCard]) both show this row. */
+@Composable
+internal fun RunOnMenuItem(spec: ModelSpec, enabled: Boolean, onClick: () -> Unit) {
+    val pick = DitRoute.choice(spec.id)
+    androidx.compose.material3.DropdownMenuItem(
+        text = {
+            Text(stringResource(R.string.run_on_menu, if (pick == RunOn.AUTO) runOnLabel(pick) + " (" + routeOf(spec, DeviceProbe.caps()) + ")" else runOnLabel(pick)))
+        },
+        enabled = enabled,
+        onClick = onClick,
+    )
+}
+
 /**
  * ⭐⭐ **Run on** for one DiT model (the user, 2026-12-13; TG-028, TG-037): Auto, NPU, GPU or CPU, from the model's ⋮.
  * `docs/UI.md` §8.10's *alternatives* shape: tapping a row IS the choice, one Cancel. Auto says what it picks on this
@@ -92,7 +105,7 @@ internal fun RunOnContent(
             val detail = no?.let { runOnWhyNot(it) } ?: when (on) {
                 RunOn.AUTO -> stringResource(if (autoInt8) R.string.run_on_auto_int8_detail else R.string.run_on_auto_detail, autoRoute)
                 RunOn.NPU -> stringResource(if (autoInt8) R.string.run_on_npu_16bit_detail else R.string.run_on_npu_detail)
-                RunOn.NPU_INT8 -> stringResource(R.string.run_on_int8_detail)
+                RunOn.NPU_INT8 -> stringResource(if (spec.family == com.abrah.nightmare.Family.WAN) R.string.run_on_int8_video_detail else R.string.run_on_int8_detail)
                 RunOn.GPU -> stringResource(R.string.run_on_gpu_detail)
                 RunOn.CPU -> stringResource(R.string.run_on_cpu_detail)
             }

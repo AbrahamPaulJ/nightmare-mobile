@@ -173,7 +173,7 @@ object VisionDescriber : DescribeModel {
     }
 
     override fun delete(context: Context) {
-        trim()
+        end()
         forgetDevices(context)
         FILES.dir(context).deleteRecursively()
         VlmEngine.delete(context)
@@ -187,14 +187,38 @@ object VisionDescriber : DescribeModel {
     val live = kotlinx.coroutines.flow.MutableStateFlow("")
 
     @Volatile
-    private var appContext: Context? = null
+    internal var appContext: Context? = null
 
     /** When the last answer came; the `:vlm` process ends itself [VlmService.IDLE_MS] after it. */
     @Volatile
-    private var lastUse = 0L
+    internal var lastUse = 0L
+
+    private val answering = java.util.concurrent.atomic.AtomicInteger()
+
+    /** ⭐ Audit A05-2: [trim] leaves the process alone while [block] waits for its answer. */
+    internal fun <T> whileAnswering(block: () -> T): T {
+        answering.incrementAndGet()
+        try { return block() } finally {
+            val owed = synchronized(answering) { answering.decrementAndGet() == 0 && trimOwed.also { if (it) trimOwed = false } }
+            if (owed) end()
+        }
+    }
+
+    /** ⚠ A [trim] asked under an answer: done when the answer is there, or ~4 GB stayed loaded beside the render for 90 s. */
+    private var trimOwed = false
+
+    /** ⚠ A launch waits here for the answer in flight, before its [trim]: a checkpoint and this model do not fit together. */
+    suspend fun awaitAnswer() { while (answering.get() > 0) kotlinx.coroutines.delay(100) }
 
     /** ⭐ Ends the `:vlm` process now, if it is up ([com.abrah.nightmare.PictureModels.releaseAll] before a render). */
+    // ⚠ Audit A05-2: never under an answer in flight, as every other model's trim. Leaving the app or starting a Run cut
+    // the second describe short, and its first words went into the prompt as the whole answer.
     override fun trim() {
+        val now = synchronized(answering) { (answering.get() == 0).also { if (!it) trimOwed = true } }
+        if (now) end()
+    }
+
+    private fun end() {
         val ctx = appContext ?: return
         if (System.currentTimeMillis() - lastUse > VlmService.IDLE_MS + 5_000) return
         lastUse = 0L
@@ -232,7 +256,10 @@ object VisionDescriber : DescribeModel {
     fun rewrite(context: Context, ask: VisionPrompts.Ask, onPart: (String) -> Unit = {}): String =
         run(context.applicationContext, ask, null, 0, 0, onPart)
 
-    private fun run(ctx: Context, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String {
+    private fun run(ctx: Context, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String =
+        whileAnswering { answer(ctx, ask, rgbFile, w, h, onPart) }
+
+    private fun answer(ctx: Context, ask: VisionPrompts.Ask, rgbFile: File?, w: Int, h: Int, onPart: (String) -> Unit): String {
         appContext = ctx
         freeMemoryFor(ctx)
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
@@ -336,10 +363,32 @@ object VisionDescriber : DescribeModel {
     private fun freeMemoryFor(ctx: Context) {
         val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
-        if (mi.availMem < 5L shl 30 && BackendProcess.launchedKey != null) {
-            Log.i(TAG, "free ${mi.availMem shr 20} MB: unloading the checkpoint first")
-            BackendProcess.stop()
+        val rendering = com.abrah.nightmare.RunLock.heldBy != null || com.abrah.nightmare.Backend.streaming()
+        when (unloadFor(mi.availMem, BackendProcess.launchedKey != null, rendering)) {
+            Unload.NO -> Unit
+            Unload.REFUSE -> throw IOException(RENDERING)
+            Unload.STOP -> {
+                Log.i(TAG, "free ${mi.availMem shr 20} MB: unloading the checkpoint first")
+                BackendProcess.stop()
+            }
         }
+    }
+
+    internal enum class Unload { NO, STOP, REFUSE }
+
+    /** ⚠ What Describe and Enhance say when they would have to stop the backend under a render ([unloadFor]). */
+    internal const val RENDERING = "a picture is rendering and there is no memory for both. Try again when it has finished"
+
+    /**
+     * ⚠⚠ Audit A14-1: whether the checkpoint goes out first. Short of memory with a model [loaded], yes, unless a
+     * job holds the backend ([rendering]: the run lock every backend job takes, or an open stream): Describe or
+     * Enhance tapped during a Run stopped the backend under it and the render was gone. A stream alone is not the
+     * test: a Run that is launching, decoding, upscaling or between two nodes has none.
+     */
+    internal fun unloadFor(availBytes: Long, loaded: Boolean, rendering: Boolean): Unload = when {
+        availBytes >= 5L shl 30 || !loaded -> Unload.NO
+        rendering -> Unload.REFUSE
+        else -> Unload.STOP
     }
 
     /**

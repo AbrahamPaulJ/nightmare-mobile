@@ -23,7 +23,7 @@ on:
         default: ""
   # A push to the work branch builds too: a workflow_dispatch workflow is only dispatchable once it is on main.
   push:
-    branches: [hexanima-v69]
+    branches: [hexanima-v69, v69-wan]
     paths: [".github/workflows/hexanima-v69.yml", "engines/hexanima/**", "backend-patches/hexanima/**"]
 
 permissions:
@@ -83,6 +83,9 @@ jobs:
           g++ -std=c++17 -O2 -pthread "$RUNNER_TEMP/hx/phone/animaconv.cpp" -o "$H/animaconv"
           g++ -std=c++17 -O2 "$RUNNER_TEMP/hx/moss/mossrun/lorafold.cpp" -o "$H/lorafold"
           if [ -f engines/hexanima/mossconv.cpp ]; then g++ -std=c++17 -O2 -pthread engines/hexanima/mossconv.cpp -o "$H/mossconv"; fi
+          g++ -std=c++17 -O2 -pthread -w engines/hexanima/wanconv.cpp -o "$H/wanconv"
+          python3 -c "import numpy" 2>/dev/null || python3 -m pip install -q numpy --break-system-packages
+          python3 engines/hexanima/golden_wan.py "$RUNNER_TEMP/hx" "$H/wanconv" "$RUNNER_TEMP/wangold"
           if [ -f engines/hexanima/golden.sh ]; then bash engines/hexanima/golden.sh "$RUNNER_TEMP/hx" "$H"; fi
 
       - name: Package
@@ -115,3 +118,65 @@ jobs:
           gh release create "$REL_TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --prerelease \
             --target "$GITHUB_SHA" --title "$REL_TAG" \
             --notes "HexAnima's v69 route (github.com/ayanoby/hexanima at $HX_REF, MIT, by ayanoby; Anima LoRA folding by GrimmDev-Glitch), built from source by run ${{ github.run_id }}. Downloaded only by Snapdragon 8 Gen 1 / 8+ Gen 1 phones."
+
+  # Wan's block ops (patch 006) on the Hexagon simulator against a float reference: engines/hexanima/wan-sim.
+  # The Wan runner without a phone: wanrun on an ARM host with a stand-in NPU in plain float, a small random Wan against numpy.
+  wan-run:
+    if: github.ref_name == 'v69-wan'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Whole-model check
+        run: |
+          set -euo pipefail
+          git clone -q --filter=blob:none https://github.com/ayanoby/hexanima "$RUNNER_TEMP/hx"; cd "$RUNNER_TEMP/hx"
+          git checkout -q 12b51a784b78b97aae9239828a496ba5b4a2e1fa
+          grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/backend-patches/hexanima/series" | while read -r p; do git apply --whitespace=nowarn "$GITHUB_WORKSPACE/backend-patches/hexanima/$p"; done
+          cd "$GITHUB_WORKSPACE/engines/hexanima"; T="$RUNNER_TEMP"
+          python3 -c "import numpy" 2>/dev/null || python3 -m pip install -q numpy --break-system-packages
+          F="-std=c++17 -O3 -march=armv8.2-a+fp16+dotprod -pthread -w"
+          g++ $F wanconv.cpp -o "$T/wanconv"
+          g++ $F -ffast-math -Iwan-fake -I"$T/hx/flux3/hexagon/mega" -c wan-fake/fakemega.cpp -o "$T/fake.o"
+          g++ $F -Iwan-fake -I"$T/hx/flux3/hexagon/mega" -I"$T/hx/flux3/runner" wanrun.cpp "$T/fake.o" -o "$T/wanrun"
+          python3 golden_wan.py "$T/hx" "$T/wanconv" "$T/wangold" "$T/wanrun"
+
+  wan-sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [v69, v73]
+        part: [1, 2, 3, 4]
+    env:
+      HX_REF: ${{ inputs.hexanima_ref || '12b51a784b78b97aae9239828a496ba5b4a2e1fa' }}
+      HX_TAG: ${{ inputs.hexagon_tag || 'v0.8' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The Hexagon SDK
+        run: |
+          set -euo pipefail
+          docker create --name hexsdk "ghcr.io/snapdragon-toolchain/arm64-android:$HX_TAG" >/dev/null
+          mkdir -p "$RUNNER_TEMP/hexsdk"
+          docker cp hexsdk:/opt/hexagon - | tar -x -C "$RUNNER_TEMP/hexsdk" --no-same-permissions --no-same-owner
+          chmod -R u+rwX "$RUNNER_TEMP/hexsdk"
+          echo "HEXAGON_SDK=$(ls -d "$RUNNER_TEMP"/hexsdk/hexagon/[0-9]* | sort -V | tail -1)" >> "$GITHUB_ENV"
+      - name: HexAnima with our patches
+        run: |
+          set -euo pipefail
+          git clone -q --filter=blob:none https://github.com/ayanoby/hexanima "$RUNNER_TEMP/hx"
+          cd "$RUNNER_TEMP/hx"; git checkout -q "$HX_REF"
+          grep -vE '^\s*(#|$)' "$GITHUB_WORKSPACE/backend-patches/hexanima/series" | while read -r p; do git apply --whitespace=nowarn "$GITHUB_WORKSPACE/backend-patches/hexanima/$p"; done
+      - name: Simulate
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lib"
+          for l in ncurses tinfo; do
+            N=$(ldconfig -p | grep -o "/.*lib$l\.so\.6" | head -1 || true)
+            if [ -z "$N" ]; then sudo apt-get install -y -q libncurses6 >/dev/null; N=$(ldconfig -p | grep -o "/.*lib$l\.so\.6" | head -1); fi
+            ln -sf "$N" "$RUNNER_TEMP/lib/lib$l.so.5"
+          done
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/lib:${LD_LIBRARY_PATH:-}"
+          python3 -c 'import numpy' 2>/dev/null || pip install -q numpy
+          HX="$RUNNER_TEMP/hx" ARCH=${{ matrix.arch }} PART=${{ matrix.part }}/4 bash engines/hexanima/wan-sim/run.sh

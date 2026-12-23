@@ -427,6 +427,97 @@ class CustomModelsTest {
         )
     }
 
+    // ---- audit A02-1, A02-2: what an import does to a folder that is already there -------------------------
+
+    private fun files(name: String) = File(root(), name).list().orEmpty().filter { !it.startsWith(".") }.toSet()
+
+    @Test
+    fun aFailedImportOverAnEarlierOneLeavesTheOldModelWhole() {
+        CustomModels.import(ctx, "mine", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() })
+        val before = files("mine")
+        assertThrows(java.io.IOException::class.java) {
+            CustomModels.import(ctx, "mine", { zipOf(listOf("readme.txt")).inputStream() })
+        }
+        assertEquals(before, files("mine"))
+        assertTrue(ModelCatalog.byId("mine")!!.installed(ctx))
+        assertEquals("nothing is left aside", emptyList<String>(), root().list()!!.filter { it.startsWith(".replaced-") })
+    }
+
+    @Test
+    fun aFolderThatIsNotAnImportIsRefusedAndKept() {
+        val tool = File(root(), "sam2").apply { mkdirs() }.resolve("encoder.bin").apply { writeBytes(ByteArray(8)) }
+        assertThrows(IllegalArgumentException::class.java) {
+            CustomModels.import(ctx, "sam2", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() })
+        }
+        assertTrue("the tool's file is still there", tool.isFile)
+        assertEquals(setOf("encoder.bin"), files("sam2"))
+    }
+
+    @Test
+    fun anImportThatRunsOutOfStorageLeavesTheOldModelAndSaysWhatToDo() {
+        // ⭐ CK-B4: short of storage the old folder was deleted first; a wrong file or a Cancel then left nothing.
+        CustomModels.import(ctx, "tight", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() })
+        val before = files("tight")
+        val full = object : java.io.InputStream() {
+            override fun read(): Int = throw java.io.IOException("write failed: ENOSPC (No space left on device)")
+        }
+        val e = assertThrows(java.io.IOException::class.java) { CustomModels.import(ctx, "tight", { full }) }
+        assertTrue(e.message, "Free some space" in e.message!! && "tight" in e.message!!)
+        assertEquals(before, files("tight"))
+        assertTrue(ModelCatalog.byId("tight")!!.installed(ctx))
+        // Another failure is said as it came.
+        val swap = CustomModels.beginReplace(ctx, "tight")
+        assertNotNull(swap.aside)
+        val other = java.io.IOException("not a zip")
+        assertTrue(swap.said(other) === other)
+        swap.failed()
+        assertEquals(before, files("tight"))
+    }
+
+    @Test
+    fun aFolderLeftAsideByAKilledAppComesBackWhenTheImportIsNotWhole() {
+        onDisk(".replaced-killed", ModelCatalog.SD15_REQUIRED)
+        File(root(), "killed").apply { mkdirs() }.resolve("unet.bin.part").writeBytes(ByteArray(4))
+        CustomModels.scan(ctx)
+        assertEquals(ModelCatalog.SD15_REQUIRED.toSet(), files("killed"))
+        assertFalse(File(root(), ".replaced-killed").exists())
+        // …and is deleted when the import it made way for is whole.
+        onDisk(".replaced-killed", listOf("old.bin"))
+        CustomModels.scan(ctx)
+        assertFalse(File(root(), ".replaced-killed").exists())
+        assertEquals(ModelCatalog.SD15_REQUIRED.toSet(), files("killed"))
+    }
+
+    @Test
+    fun aHalfMadeImportLeftByAKilledAppCanBeImportedAgain() {
+        val swap = CustomModels.beginReplace(ctx, "half")
+        File(root(), "half/unet.bin.part").writeBytes(ByteArray(4))
+        assertEquals(null, swap.aside)
+        val spec = CustomModels.import(ctx, "half", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() })
+        assertTrue(spec.installed(ctx))
+    }
+
+    /** ⭐ CK-B4: the half-made folder makes room for its own retry; kept aside, a full phone could never finish one. */
+    @Test
+    fun aHalfMadeImportIsNotKeptWhenItsRetryRunsOutOfStorage() {
+        CustomModels.beginReplace(ctx, "dead")
+        val part = File(root(), "dead/dit.safetensors.part").apply { writeBytes(ByteArray(4)) }
+        val swap = CustomModels.beginReplace(ctx, "dead")
+        assertFalse("its bytes are freed before the new copy starts", part.exists())
+        assertEquals(null, swap.aside)
+        val full = java.io.IOException("write failed: ENOSPC (No space left on device)")
+        assertTrue("no advice to delete a model that has no row", swap.said(full) === full)
+        swap.failed()
+        assertEquals(emptyList<String>(), root().list()!!.filter { "dead" in it })
+    }
+
+    @Test
+    fun namesAreComparedWithoutCase() {
+        assertEquals("ponyrealism_v23_2", CustomModels.nameFromFile("ponyrealism_v23.safetensors", setOf("PonyRealism_v23")))
+        assertTrue(CustomModels.isReserved(V1_MODEL.uppercase()))
+        assertTrue("a video model's id is not a name to import under", CustomModels.isReserved(ModelCatalog.video.first().id))
+    }
+
     @Test
     fun reservedAndMalformedNamesAreRefused() {
         val zip = zipOf(ModelCatalog.SD15_REQUIRED)

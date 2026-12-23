@@ -93,6 +93,42 @@ class ErrorReportTest {
         assertTrue(out[1], out[1].contains("S:8"))
     }
 
+    private val engine = "   900.0ms [ ERROR ] [dit] ggml.c:123  - GGML_ASSERT failed"
+
+    /** ⚠ An OLDER prompt with line breaks is on no canvas: its later lines stayed in the report, a picture's and a clip's. */
+    @Test
+    fun anOlderPromptsLaterLinesAreRemovedToo() {
+        val picture = ErrorReport.redactLog(
+            listOf("exec: core", "Req Rcvd: P:a private first line", "", "a private S:5 second", engine, "third NP:private", "too S:8 CFG:1 Seed:7 Size:768x1344", "after", "[exited 134]"),
+            listOf("what the canvas says now"),
+        )
+        assertEquals(
+            listOf("exec: core", "Req Rcvd: P:[prompt removed] NP:[prompt removed] S:8 CFG:1 Seed:7 Size:768x1344", engine, "after", "[exited 134]"),
+            picture,
+        )
+        val clip = ErrorReport.redactLog(listOf("Video Rcvd: P:private one", "private two Size:832x480x49 Seed:7 I2V:1", "after"), emptyList())
+        assertEquals(listOf("Video Rcvd: P:[prompt removed] Size:832x480x49 Seed:7 I2V:1", "after"), clip)
+        val text = ErrorReport.render(facts(listOf("Req Rcvd: P:private one", "private two NP: S:8 CFG:1")), emptyList())
+        assertFalse(text, "private" in text)
+        assertTrue(text, "S:8 CFG:1" in text)
+    }
+
+    /** ⚠ The log holds 400 lines: it can start in the middle of a prompt. One that ends in a prompt keeps the exit after it. */
+    @Test
+    fun aLogCutInsideAPromptShowsNoneOfIt() {
+        assertEquals(
+            listOf(engine, "[prompt removed] S:8 CFG:1 Seed:7", "after"),
+            ErrorReport.redactLog(listOf("private two", engine, "private three NP: S:8 CFG:1 Seed:7", "after"), emptyList()),
+        )
+        assertEquals(
+            listOf("Req Rcvd: P:[prompt removed] NP:[prompt removed]", "[exited 137]", "exec: core", "ready"),
+            ErrorReport.redactLog(listOf("Req Rcvd: P:private one", "private two", "[exited 137]", "exec: core", "ready"), emptyList()),
+        )
+        // ⚠ The control: a log with no request in it is left alone.
+        val plain = listOf("loading", engine, "ready")
+        assertEquals(plain, ErrorReport.redactLog(plain, emptyList()))
+    }
+
     /** ⭐ The user, 2026-12-19: a run that did not fail has a full log, never an "error:" line. */
     @Test
     fun aRunThatDidNotFailHasNoErrorLine() {

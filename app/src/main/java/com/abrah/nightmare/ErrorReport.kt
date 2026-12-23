@@ -96,7 +96,8 @@ object ErrorReport {
         val req = out.indexOf("Req Rcvd: P:")
         if (req >= 0) {
             val head = out.substring(0, req) + "Req Rcvd: P:$PROMPT NP:$PROMPT"
-            val rest = Regex(""" S:-?\d""").find(out, req)
+            // ⚠ The LAST one: a prompt may say " S:5" itself.
+            val rest = Regex(""" S:-?\d""").findAll(out, req).lastOrNull()
             out = if (rest != null) head + out.substring(rest.range.first) else head
         }
         // ⚠ A clip's own request line (`VideoEndpoint.hpp`): an earlier clip's prompt is on no canvas any more.
@@ -115,6 +116,49 @@ object ErrorReport {
         }
         return out
     }
+
+    /**
+     * ⭐⭐ The backend's log, oldest first, without a prompt. ⚠ [redact] sees one line, and a prompt with line breaks spills
+     * onto lines with no marker: only the canvas's own prompts were found there, so an older one stayed in the report.
+     * Between a request's first line and the line its settings are on, only what the engine, the launch or the exit wrote
+     * is kept; the settings join the first line. ⚠ A log cut in the middle of a prompt starts with its later lines.
+     */
+    internal fun redactLog(lines: List<String>, prompts: Collection<String>): List<String> {
+        val out = mutableListOf<String>()
+        var open = -1
+        var seen = false
+        for (line in lines) {
+            val end = REQUEST_END.findAll(line).lastOrNull()?.range?.first
+            when {
+                REQUEST_START.containsMatchIn(line) -> {
+                    out += redact(line, prompts)
+                    open = if (end == null) out.lastIndex else -1
+                    seen = true
+                }
+                OWN_LINE.containsMatchIn(line) -> {
+                    out += redact(line, prompts)
+                    if (!ENGINE_LINE.containsMatchIn(line)) { open = -1; seen = true }
+                }
+                open >= 0 -> if (end != null) { out[open] += line.substring(end); open = -1 }
+                !seen && end != null -> {
+                    out.retainAll { OWN_LINE.containsMatchIn(it) }
+                    out += PROMPT + line.substring(end)
+                    seen = true
+                }
+                else -> out += redact(line, prompts)
+            }
+        }
+        return out
+    }
+
+    private val REQUEST_START = Regex("(Req|Video) Rcvd: P:")
+
+    /** ⚠ What follows the prompt in `main.cpp`'s and `VideoEndpoint.hpp`'s request lines. */
+    private val REQUEST_END = Regex(""" S:-?\d+ CFG:| Size:\d+x\d+x\d+ Seed:""")
+
+    private val ENGINE_LINE = Regex("""^\s*\d+(\.\d+)?ms\s*\[""")
+
+    private val OWN_LINE = Regex("""^\s*\d+(\.\d+)?ms\s*\[|^exec: |^\[exited """)
 
     /**
      * ⭐⭐ The engine's tokenizer lines (GitHub #88): `split prompt "…" to 89 tokens ["1", "Ġgirl", …]`, the T5 form with
@@ -257,14 +301,15 @@ object ErrorReport {
                 f.run.engineLog.forEach { appendLine(redact(it, prompts)) }
             }
             if (f.backendTail.isNotEmpty() && !f.backendUnused) {
-                val kept = f.backendTail.filterNot(::routine)
+                val said = f.backendTail.filterNot(::routine)
+                val kept = redactLog(said, prompts)
                 appendLine()
                 appendLine(
                     "backend log (oldest first, ${kept.size} lines" +
-                        (f.backendTail.size - kept.size).let { if (it > 0) "; $it routine QNN lines left out" else "" } +
+                        (f.backendTail.size - said.size).let { if (it > 0) "; $it routine QNN lines left out" else "" } +
                         "):",
                 )
-                kept.forEach { appendLine(redact(it, prompts)) }
+                kept.forEach { appendLine(it) }
             }
             if (f.appLog.isNotEmpty()) {
                 appendLine()

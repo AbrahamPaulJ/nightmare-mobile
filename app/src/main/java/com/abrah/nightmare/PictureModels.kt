@@ -32,5 +32,7 @@ object PictureModels {
         DescribeMode.models.forEach { it.trim() }
         // ⚠ On the NPU, not the CPU, and the one this list missed from 1.6.205 to 1.6.216 ([LivePortrait]'s idle note).
         com.abrah.nightmare.portrait.LivePortrait.trim()
+        // ⭐ Audit A09-2: the inspector's kept tiles, up to 32 MiB of pictures nothing on screen may need.
+        com.abrah.nightmare.canvas.releaseKeptTiles()
     }
 }

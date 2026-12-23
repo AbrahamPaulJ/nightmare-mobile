@@ -309,16 +309,19 @@ object CustomModels {
      * thread at startup; the harness runs it on IO anyway.
      */
     fun scan(context: Context): List<ModelSpec> {
+        runCatching { recoverReplaced(context) }
         val builtIn = ModelCatalog.builtIn.map { it.id }.toSet()
+        // ⚠ Without case, as the storage matches folder names (audit A02-2).
+        val builtInLower = builtIn.mapTo(HashSet()) { it.lowercase() }
         val found = ModelCatalog.root(context).listFiles().orEmpty()
-            .filter { it.isDirectory }
+            .filter { it.isDirectory && !it.name.startsWith(ASIDE) }
             .mapNotNull { dir ->
                 when {
                     // ⚠ A collision would SHADOW a built-in: `byId` returns the
                     // first match, so a directory named `absolutereality` would
                     // answer for the catalogue entry and point its downloads at
                     // someone else's files.
-                    dir.name in builtIn -> {
+                    dir.name.lowercase() in builtInLower -> {
                         Log.w(TAG, "skipping '${dir.name}': id collides with a built-in")
                         null
                     }
@@ -800,14 +803,90 @@ object CustomModels {
             .trimStart('.')
             .trim('_')
             .ifBlank { "imported" }
-        if (base !in taken) return base
+        // ⚠ Audit A02-2: names are compared without case. Shared storage matches folder names that way, so
+        // `ponyrealism_v23` WAS the installed `PonyRealism_v23`, and the import replaced it unasked.
+        val lower = taken.mapTo(HashSet()) { it.lowercase() }
+        if (base.lowercase() !in lower) return base
         var n = 2
-        while ("${base}_$n" in taken) n++
+        while ("${base}_$n".lowercase() in lower) n++
         return "${base}_$n"
     }
 
-    /** Whether [name] would shadow a catalogue entry. */
-    fun isReserved(name: String): Boolean = ModelCatalog.builtIn.any { it.id == name }
+    /** Whether [name] would shadow a catalogue entry (a built-in or a video model; ⚠ without case, audit A02-2). */
+    fun isReserved(name: String): Boolean =
+        (ModelCatalog.builtIn + ModelCatalog.video).any { it.id.equals(name, ignoreCase = true) }
+
+    // ---- replacing a folder that is already there (audit A02-1) ----------------------------------------------
+
+    private const val ASIDE = ".replaced-"
+
+    /** ⚠ CK-B4: whether [t] is the storage running out (a write's ENOSPC, at any depth). */
+    internal fun outOfStorage(t: Throwable): Boolean =
+        generateSequence(t) { it.cause }.take(6).any { "ENOSPC" in it.message.orEmpty() || "No space left" in it.message.orEmpty() }
+
+    /** ⚠ In a folder an import is still writing: one left by a killed app is an import's, and the next try may take it. */
+    private const val IMPORTING = ".importing"
+
+    /** ⭐ What [beginReplace] did with the folder an import takes the name of: put back by [failed], dropped by [done]. */
+    internal class Replace(private val dir: File, internal val aside: File?) {
+        /**
+         * ⭐ CK-B4: what to say when the import failed. A copy that ran out of storage with the old model kept beside
+         * it says what to do; the old model is back by then ([failed]). Anything else is said as it came.
+         */
+        fun said(t: Throwable): Throwable =
+            if (aside != null && outOfStorage(t)) IOException(
+                "not enough storage to replace \"${dir.name}\": it is kept until the new one is whole. " +
+                    "Free some space, or delete \"${dir.name}\" in Models and import again"
+            ) else t
+        fun failed() { dir.deleteRecursively(); if (aside?.isDirectory == true) aside.renameTo(dir); replacing.remove(dir.name) }
+        fun done() { aside?.deleteRecursively(); File(dir, IMPORTING).delete(); replacing.remove(dir.name) }
+    }
+
+    /** ⚠ The names an import is replacing right now: a scan in the middle must not take its half-made folder for a dead one. */
+    private val replacing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * ⭐⭐ Audit A02-1: an import took a name by deleting whatever folder had it, BEFORE the picked file was read: a
+     * tool's or an upscaler's folder (`sam2`, `translate`) became a checkpoint, and a wrong zip or a Cancel over an
+     * earlier import left nothing. ⇒ A folder that is not one of this app's imports is refused. An import's own
+     * folder is moved aside (a rename, free) and comes back if this import fails.
+     * ⚠ Deleted first, as before, only when another model reads parts in it ([SharedFiles], whose references are paths).
+     * ⚠⚠ CK-B4: NOT when the storage is short. It was deleted first whenever free space was under its size, which is
+     * the normal state of a phone that holds models, so a wrong file or a Cancel still left nothing. The old folder
+     * is always kept aside now; an import that cannot fit beside it fails, the old one comes back, and [Replace.said]
+     * says to free space or delete it first.
+     * ⚠⚠ A folder an import never finished ([IMPORTING]; [Replace.done] removes it) is no model to keep: it goes first, as
+     * before CK-B4. Kept aside, a killed 6 GB download could never be retried on a full phone, and it has no row to delete.
+     */
+    internal fun beginReplace(context: Context, name: String): Replace {
+        val root = ModelCatalog.root(context)
+        val dir = File(root, name)
+        fun begun() = File(dir.apply { mkdirs() }, IMPORTING).writeBytes(ByteArray(0))
+        if (!dir.exists()) return Replace(dir, null).also { begun() }
+        require(dir.isDirectory && (specFor(dir) != null || File(dir, IMPORTING).isFile)) { "\"$name\" is the folder of something else on this phone; pick another name" }
+        val unfinished = File(dir, IMPORTING).isFile
+        val aside = File(root, ASIDE + name).apply { deleteRecursively() }
+        replacing.add(name)
+        if (!unfinished && SharedFiles.wouldKeep(root, dir).isEmpty()) {
+            if (dir.renameTo(aside)) return Replace(dir, aside).also { begun() }
+            replacing.remove(name)
+            throw IOException("could not set \"$name\" aside to replace it; nothing was changed. Delete it in Models and import again")
+        }
+        SharedFiles.handOver(root, dir)
+        dir.deleteRecursively()
+        return Replace(dir, null).also { begun() }
+    }
+
+    /** ⭐ A folder left aside by an app killed mid-import: put back when the import it made way for is not whole, else deleted. */
+    internal fun recoverReplaced(context: Context) {
+        val root = ModelCatalog.root(context)
+        for (aside in root.listFiles().orEmpty().filter { it.isDirectory && it.name.startsWith(ASIDE) }) {
+            val dir = File(root, aside.name.removePrefix(ASIDE))
+            if (dir.name in replacing) continue
+            if (specFor(dir)?.missing(context)?.isEmpty() == true) aside.deleteRecursively()
+            else { dir.deleteRecursively(); aside.renameTo(dir) }
+        }
+    }
 
     /**
      * Unpacks a zip of model files into `models/[name]/` and rescans.
@@ -866,12 +945,16 @@ object CustomModels {
         onProgress(ModelInstaller.Progress("checking the file", 0, 0))
         val head = ditHeader(open)
         val variant = checkDit(head, expect = family)
+        // ⚠⚠ …and what only the file's small settings tensors say, before the engine, the parts (Qwen's are 6.6 GB) and the copy: a 4-bit
+        // file whose format its header does not name was refused after all of them.
+        packedTensorProblem(head, open)?.let { throw IOException(it) }
+        if (packedUnnamed(head)) throw IOException(context.getString(R.string.import_packed_unnamed))
+        val int8Modules = if (Int8Gguf.converts(head)) Int8Gguf.scan(open, isCancelled = isCancelled) else null
         val mark = markOf(variant.family)
 
         val dir = File(ModelCatalog.root(context), name)
         // ⚠ A retry after a failure starts clean, exactly as [import] does. ⚠ What another model reads here goes to it first.
-        if (dir.isDirectory) SharedFiles.handOver(ModelCatalog.root(context), dir)
-        dir.deleteRecursively()
+        val swap = beginReplace(context, name)
         dir.mkdirs()
         try {
             // ⭐⭐⭐ **The engine, then the parts, then the weights** — in
@@ -899,7 +982,7 @@ object CustomModels {
             // its first render on a 12 GB phone and needs that much free to copy; ~5 GB as Q8_0, read once, no copy.
             // ⭐⭐ An int8 (ComfyUI `int8_tensorwise`, ConvRot) safetensors becomes a Q8_0 GGUF the same way ([Int8Gguf]):
             // the engine cannot run int8 here (GitHub #71).
-            val int8 = Int8Gguf.converts(head)
+            val int8 = int8Modules != null
             // ⭐ And an mxfp8 one ([MxFp8Gguf]): its per-block scales are something the engine cannot read at all.
             val mx = MxFp8Gguf.converts(head)
             // ⭐ GitHub #146: and a 16-bit Anima, by the rule the catalogue's own Anima downloads use ([AnimaGguf]).
@@ -922,9 +1005,9 @@ object CustomModels {
                     { what, done, total -> onProgress(ModelInstaller.Progress(what, done, total)) }, isCancelled,
                 )
                 Log.i(TAG, "converted mxfp8 '$name' to a Q8_0 GGUF: $bytes bytes")
-            } else if (int8) {
+            } else if (int8Modules != null) {
                 val bytes = Int8Gguf.convertStream(
-                    open, part, variant.family,
+                    int8Modules, open, part, variant.family,
                     { what, done, total -> onProgress(ModelInstaller.Progress(what, done, total)) }, isCancelled,
                 )
                 Log.i(TAG, "converted int8 '$name' to a Q8_0 GGUF: $bytes bytes")
@@ -966,12 +1049,15 @@ object CustomModels {
             // ([ModelSpec.BRING_YOUR_OWN]).
             File(dir, ModelSpec.BRING_YOUR_OWN).writeBytes(ByteArray(0))
         } catch (t: Throwable) {
-            dir.deleteRecursively()
-            throw t
+            swap.failed()
+            throw swap.said(t)
         }
-        specFor(dir) ?: throw java.io.IOException(
-            "imported, but the directory is not a model this app recognises"
-        )
+        // ⚠ CHECK-B: the old model comes back here too; it stayed aside for the life of the process.
+        specFor(dir) ?: run {
+            swap.failed()
+            throw java.io.IOException("imported, but the directory is not a model this app recognises")
+        }
+        swap.done()
         // ⚠⚠⚠ **The catalogue has to be re-scanned HERE**, exactly as
         // [import] does it. A [ModelSpec] is not a model until `scan` has put
         // it in [registered]: `ModelCatalog.byId` reads that list and
@@ -1738,7 +1824,7 @@ object CustomModels {
         )
         // ⭐ Anima comes in sizes the engine does not run (a tester's "Anima 3.8B" rendered a blur, 2026-10-17).
         if (family == Family.ANIMA_DIT) animaSizeProblem(json)?.let { throw IOException(it) }
-        packedQuantProblem(json)?.let { throw IOException(it) }
+        packedQuantProblem(json, Int8Gguf.converts(head))?.let { throw IOException(it) }
         int8Problem(head)?.let { throw IOException(it) }
         return if (family == Family.FLUX2 && isKlein9b(json)) DitVariant.KLEIN_9B
         else DitVariant.defaultFor(family)
@@ -1771,6 +1857,7 @@ object CustomModels {
     /**
      * ⭐ ComfyUI's 4-bit formats, packed two weights to a byte: the engine reads none of them (GitHub #50).
      * ⚠ Only `int8_tensorwise` (and its ConvRot form) is read; fp8 needs no format entry at all.
+     * ⭐ `convrot_w4a4` in a safetensors with I8 weights is converted to Q4_0 at import ([Int8Gguf], TG-065).
      */
     val PACKED_QUANTS = setOf("convrot_w4a4", "asym_w4a8_int8", "nvfp4", "mxfp4", "nf4", "fp4", "int4")
 
@@ -1784,11 +1871,54 @@ object CustomModels {
      * ⚠ Not a dtype guess (declined 2026-09-21, `docs/DIT.md` §2e): the file names its format in
      * `__metadata__._quantization_metadata`, a JSON string, so its quotes arrive escaped.
      */
-    internal fun packedQuantProblem(header: String): String? {
+    internal fun packedQuantProblem(header: String, int8Safetensors: Boolean = false): String? {
         val format = QUANT_FORMAT.findAll(header).map { it.groupValues[1].lowercase() }
-            .firstOrNull { it in PACKED_QUANTS } ?: return null
+            // ⚠ By prefix too: `int4_tensorwise_mixed` is not in the list, and the next one will not be either.
+            .firstOrNull { (it in PACKED_QUANTS || it.startsWith("int4")) && !(int8Safetensors && it == "convrot_w4a4") } ?: return null
         return "this file stores its weights as $format, a 4-bit format made for NVIDIA cards that the engine " +
             "cannot read. Import the GGUF or fp8 version of this model instead"
+    }
+
+    /**
+     * ⭐ [packedQuantProblem] for a safetensors that names its format in `<module>.comfy_quant` tensors only: its header says nothing.
+     * ⚠ Those are ~60 bytes each, hundreds of them between gigabytes of weights, and the same but for the format: one of each LENGTH is
+     * read, so a remote file ([CheckpointInstall]) costs a few small requests.
+     */
+    internal fun packedTensorProblem(head: DitHead, open: () -> InputStream): String? {
+        if (head.gguf || ".comfy_quant\"" !in head.json) return null
+        val header = runCatching { org.json.JSONObject(head.json) }.getOrNull() ?: return null
+        val spans = header.keys().asSequence().filter { it.endsWith(".comfy_quant") }
+            .mapNotNull { header.optJSONObject(it)?.optJSONArray("data_offsets") }.map { it.getLong(0) to it.getLong(1) }
+            .filter { (a, b) -> a >= 0 && b - a in 1..4096 }.distinctBy { (a, b) -> b - a }.take(8).sortedBy { it.first }.toList()
+        java.io.DataInputStream(open()).use { input ->
+            var at = -java.lang.Long.reverseBytes(input.readLong())
+            for ((begin, end) in spans) {
+                while (at < begin) {
+                    val n = input.skip(begin - at)
+                    if (n <= 0) throw IOException("the file ended early")
+                    at += n
+                }
+                val settings = ByteArray((end - begin).toInt()).also { input.readFully(it) }
+                at = end
+                packedQuantProblem(String(settings, Charsets.UTF_8), Int8Gguf.converts(head))?.let { return it }
+            }
+        }
+        return null
+    }
+
+    /**
+     * ⭐ A 4-bit safetensors that names no format anywhere (the quantfunc files on CivitAI, read off their headers 2026-12-23): its weights
+     * two to a byte in a 2-D `U8` `.weight` with no `comfy_quant` beside it, or under `.qweight` with no `.weight` at all.
+     * ⚠⚠ These two patterns and no more, each one nothing here reads: the engine skips every `U8` tensor (`safetensors_io.cpp` at its
+     * pinned 35a3d48) and knows no `.qweight`, and no converter takes either. Never a guess from sizes or types alone.
+     */
+    internal fun packedUnnamed(head: DitHead): Boolean {
+        if (head.gguf || ("\"U8\"" !in head.json && ".qweight\"" !in head.json)) return false
+        val h = runCatching { org.json.JSONObject(head.json) }.getOrNull() ?: return false
+        return h.keys().asSequence().any { k ->
+            k.endsWith(".qweight") || k.endsWith(".weight") && !h.has(k.removeSuffix("weight") + "comfy_quant") &&
+                h.optJSONObject(k)?.let { it.optString("dtype") == "U8" && it.optJSONArray("shape")?.length() == 2 } == true
+        }
     }
 
     /**
@@ -1849,8 +1979,7 @@ object CustomModels {
         // ⚠ A retry after a failure must start clean, or a stale file from the
         // previous attempt counts toward "complete" and the model reads as
         // installed while missing whatever failed.
-        if (dir.isDirectory) SharedFiles.handOver(ModelCatalog.root(context), dir)
-        dir.deleteRecursively()
+        val swap = beginReplace(context, name)
         dir.mkdirs()
 
         try {
@@ -1892,15 +2021,15 @@ object CustomModels {
                 }
             }
         } catch (e: Exception) {
-            dir.deleteRecursively()
-            throw e
+            swap.failed()
+            throw swap.said(e)
         }
 
         // ⚠ An SD 1.5 CPU (MNN) model, the rule [localDream] skips by (GitHub #58: Local Dream's `_mnn_int4` zip). It
         // carries `clip_v2.mnn`, so it classified as SD 1.5 and then read "incomplete: missing unet.bin…" as if
         // half-made. ⭐ SDXL's MNN package is a model here ([isSdxlMnn], backend 036).
         if (isCpuOnly(dir)) {
-            dir.deleteRecursively()
+            swap.failed()
             throw IOException(
                 "an SD 1.5 CPU model (unet.mnn, no unet.bin): this app runs SD 1.5 on the NPU only. " +
                     "Import the NPU version of this checkpoint, the zip holding unet.bin",
@@ -1908,7 +2037,7 @@ object CustomModels {
         }
         val spec = specFor(dir)
         if (spec == null) {
-            dir.deleteRecursively()
+            swap.failed()
             // ⚠⚠ Names the discriminator rather than saying "invalid". The
             // likely causes are a zip of something else entirely and an archive
             // whose CLIP file is nested deeper than one directory, and the user
@@ -1918,6 +2047,7 @@ object CustomModels {
                     "$ANIMA_MARK (Anima) in the archive",
             )
         }
+        swap.done()
         scan(context)
         // ⚠ Re-read from the scan so the returned spec is the one the catalogue
         // now holds, rather than an equal-looking copy.

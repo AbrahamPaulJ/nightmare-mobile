@@ -71,13 +71,21 @@ class VmCanvasHost(
         n
     }
 
+    /** What each Output showed before the last [run]: [lastRun] must not hand it back as that run's picture. */
+    @Volatile private var before: Map<String, String> = emptyMap()
+
     override fun run(): String? {
         vm.agentRunning = true
         try {
+            before = main { vm.canvas.previews.mapValues { it.value.first } }
+            val asked = main { vm.missingModel }
             val refused = main { vm.runCanvas() }
             if (refused != null) return refused
             runBlocking { withContext(Dispatchers.Main) { vm.runJobNow() }?.join() }
-            return null
+            // ⭐ Audit A07-7: a Run that only opened the download popup is not a run: it left no error, and the picture of
+            // the run before was handed over as this one's.
+            return main { vm.missingModel }?.takeIf { it !== asked }
+                ?.let { "${it.label} is not installed. The app is asking the person to download it" }
         } finally {
             vm.agentRunning = false
         }
@@ -98,7 +106,10 @@ class VmCanvasHost(
 
     override fun lastRun() = main {
         val g = vm.canvas.workflow.graph
+        // ⚠ After an error only what this run made; a run that ended well may rightly show the same picture, cached.
+        val failed = vm.runError != null
         val pictures = g.nodes.filter { it.type == com.abrah.nightmare.MediaOutputNode.name }
+            .filter { n -> !failed || vm.canvas.previews[n.id]?.first != before[n.id] }
             .mapNotNull { n -> vm.canvas.previews[n.id]?.first?.let { id -> vm.imageOf(id)?.let { n.id to it } } }
             .toMap()
         Triple(vm.runError, vm.runLog.lines.map { (if (it.bad) "⚠ " else "") + "${it.id}: ${it.text}" }, pictures)

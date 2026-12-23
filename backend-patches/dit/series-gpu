@@ -173,6 +173,7 @@ backend-patches/dit/191-moss-extern-preview.sdcpp.patch
 backend-patches/dit/192-anima-snapref-duo.sdcpp.patch
 backend-patches/dit/211-hexagon-w8a8-q4_1.ggml.patch
 backend-patches/dit/212-wan-text-embedded-once.sdcpp.patch
+backend-patches/dit/230-wan-extern.sdcpp.patch
 backend-patches/dit/216-cut-cache-spare-not-charged.sdcpp.patch
 backend-patches/dit/217-decode-check-per-frame.sdcpp.patch
 backend-patches/dit/218-hexagon-npu-failures-host-gpu.ggml.patch

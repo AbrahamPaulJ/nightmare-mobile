@@ -306,11 +306,12 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun ExitGuard(vm: HarnessViewModel) {
         var asking by remember { mutableStateOf(false) }
-        BackHandler(enabled = vm.working) { moveTaskToBack(true) }
+        // ⚠ Audit A05-3: an API client's render is work too ([RunLock]); it sets neither `busy` nor `installing`.
+        BackHandler(enabled = vm.working || RunLock.heldBy != null) { moveTaskToBack(true) }
         val request = exitRequest.intValue
         androidx.compose.runtime.LaunchedEffect(request) {
             if (request == 0) return@LaunchedEffect
-            if (vm.working) asking = true else closeApp()
+            if (vm.working || RunLock.heldBy != null) asking = true else closeApp()
         }
         if (asking) androidx.compose.material3.AlertDialog(
             onDismissRequest = { asking = false },
@@ -365,7 +366,7 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(EXTRA_OP)
         // ⚠ The `arg` extra too, as `OpService` reads it — it was dropped here,
         // so a foreground `dit_bench t2i,20` arrived with no arguments (2026-10-06).
-        pending = op + (intent.getStringExtra(OpService.EXTRA_ARG)?.let { " $it" } ?: "")
+        pending = op + (intent.getStringExtra(OpService.EXTRA_ARG)?.let { "\u0000$it" } ?: "")
         pendingNonce++
     }
 
@@ -583,7 +584,12 @@ fun HarnessScreen(
             com.abrah.nightmare.ui.PullDownSheet(onDismiss = vm::closeLoraBrowser) {
                 LoraBrowserContent(
                     initialTarget = target,
-                    installed = vm.loraRows.map { it.name }.toSet(),
+                    // ⚠ Audit A05-1: by the address each file came from where that is known, not by name alone.
+                    installed = run {
+                        val rows = vm.loraRows
+                        val loraCtx = androidx.compose.ui.platform.LocalContext.current
+                        androidx.compose.runtime.remember(rows) { LoraInstall.hereKeys(rows.map { it.name }, LoraInstall.sources(loraCtx)) }
+                    },
                     fetch = vm.loraFetch,
                     fetchError = vm.loraFetchError,
                     // ⚠ One download at a time, whatever is downloading (§8.1).
@@ -678,6 +684,7 @@ fun HarnessScreen(
             busy = vm.busy,
             image = vm.image,
             onGesture = vm::updateCanvas,
+            onGestureStep = vm::gesture,
             onRun = vm::runCanvasOrBatch,
             onBatch = vm::openBatch,
             batchProgress = vm.batchProgress,
@@ -750,6 +757,7 @@ fun HarnessScreen(
             // `HarnessViewModel.editCanvas` -- it cost the chosen photo and the
             // dragged crop rect, both on sheet dismissal.
             onEdit = vm::editCanvas,
+            onPickedEdit = vm::editAfterRestore,
             onEditMask = vm::editMask,
             onTapMask = vm::tapMask,
             onPickMask = vm::pickMask,

@@ -47,6 +47,7 @@ class VlmService : Service() {
                     }
                     MSG_STOP -> stop.set(true)
                     MSG_EXIT -> {
+                        exiting = true
                         stop.set(true)
                         worker.execute { exitNow() }
                     }
@@ -95,6 +96,9 @@ class VlmService : Service() {
         private val worker = Executors.newSingleThreadExecutor { Thread(it, "vlm").apply { priority = Thread.MAX_PRIORITY } }
         private val main = Handler(Looper.getMainLooper())
         private val stop = AtomicBoolean(false)
+
+        /** ⭐ [MSG_EXIT] arrived: this process ends, so whatever is being written is not a whole answer. */
+        @Volatile private var exiting = false
         @Volatile private var handle = 0L
         @Volatile private var loadedKey: String? = null
         @Volatile private var inited = false
@@ -143,7 +147,9 @@ class VlmService : Service() {
                 } ?: throw IllegalStateException(withDetail(VlmNative.nativeLastError(), since))
                 val text = String(out, Charsets.UTF_8)
                 Log.i(TAG, "described in ${(System.nanoTime() - t1) / 1_000_000} ms, ${text.length} chars")
-                send(reply, MSG_DONE, text)
+                // ⚠ Audit A05-2: cut short by an exit, it is not an answer.
+                if (exiting) send(reply, MSG_FAIL, "the vision model was closed before it finished. Try again")
+                else send(reply, MSG_DONE, text)
             } catch (e: Throwable) {
                 Log.w(TAG, "describe failed", e)
                 send(reply, MSG_FAIL, e.message ?: e.javaClass.simpleName)

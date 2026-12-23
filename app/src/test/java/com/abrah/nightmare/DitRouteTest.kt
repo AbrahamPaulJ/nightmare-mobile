@@ -210,7 +210,40 @@ class DitRouteTest {
         assertEquals(DitRoute.No.NO_NPU, DitRoute.whyNot(gguf, RunOn.NPU, s25.copy(qualcomm = false)))
         assertNull("the CPU runs anything", DitRoute.whyNot(gguf, RunOn.CPU, v69))
         assertNull(DitRoute.whyNot(gguf, RunOn.GPU, s25))
-        assertFalse("video is not offered", DitRoute.offered(ModelCatalog.WAN22))
+        assertFalse("nothing to pick on an unknown chip", DitRoute.offered(ModelCatalog.WAN22, s25.copy(arch = 68, soc = "", measured = false)))
+    }
+
+    /**
+     * ⭐ Wan's INT8 on the 8 Elite is a pick and never Auto's: Auto launches as it always did. ⚠ On every other chip, and for the
+     * other video models, there is no menu, and a pick stored there is not applied.
+     */
+    @Test
+    fun wanOnAn8EliteHasInt8AsAPickAndAutoStays16Bit() {
+        val int8 = mapOf(BackendProcess.W8A8_KEY to "1", BackendProcess.W8A8_Q4_1_KEY to "1")
+        val two = listOf(ModelCatalog.WAN22, ModelCatalog.WAN22_FUN)
+        for (wan in two) {
+            assertTrue(wan.id, DitRoute.offered(wan, s25))
+            assertEquals(wan.id, listOf(RunOn.AUTO, RunOn.NPU_INT8), DitRoute.rows(wan))
+            DitRoute.setForTest(emptyMap())
+            assertFalse(wan.id, DitRoute.autoInt8(wan, s25))
+            assertTrue(wan.id, BackendProcess.hmxEnv(wan, s25).isEmpty())
+            assertEquals("NPU", com.abrah.nightmare.ui.routeOf(wan, s25))
+            DitRoute.setForTest(mapOf(wan.id to RunOn.NPU_INT8))
+            assertEquals(wan.id, int8, BackendProcess.hmxEnv(wan, s25))
+            assertEquals("NPU INT8", com.abrah.nightmare.ui.routeOf(wan, s25))
+            for ((arch, soc) in listOf(75 to "SM8650", 73 to "SM8550", 81 to "SM8850")) {
+                val c = s25.copy(arch = arch, soc = soc)
+                assertFalse("${wan.id} on $soc", DitRoute.offered(wan, c))
+                assertFalse("${wan.id} on $soc", DitRoute.int8(wan, c))
+            }
+            try {
+                DeviceProbe.hmxI8BadForTest(true)
+                assertTrue("a failed self-test takes the pick away", BackendProcess.hmxEnv(wan, s25).isEmpty())
+            } finally {
+                DeviceProbe.hmxI8BadForTest(false)
+            }
+        }
+        for (other in ModelCatalog.video - two.toSet()) assertFalse(other.id, DitRoute.offered(other, s25))
     }
 
     /** ⭐ The pick survives a restart (its own preferences file, read at load). */

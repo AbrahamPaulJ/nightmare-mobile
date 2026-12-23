@@ -195,6 +195,7 @@ backend-patches/dit/191-moss-extern-preview.sdcpp.patch
 backend-patches/dit/192-anima-snapref-duo.sdcpp.patch
 backend-patches/dit/211-hexagon-w8a8-q4_1.ggml.patch
 backend-patches/dit/212-wan-text-embedded-once.sdcpp.patch
+backend-patches/dit/230-wan-extern.sdcpp.patch
 backend-patches/dit/213-hexagon-dma-1d-size-bound.ggml.patch
 backend-patches/dit/214-hexagon-dma-24bit-bound.ggml.patch
 backend-patches/dit/215-hexagon-dma-wide-room-first.ggml.patch

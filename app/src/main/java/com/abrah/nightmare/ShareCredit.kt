@@ -52,8 +52,10 @@ object ShareCredit {
         val band = bandFor(w, h)
         val out = Bitmap.createBitmap(w, h + band, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
-        c.drawColor(BAND)
+        // ⚠ Audit A07-6: only the strip is painted. The whole bitmap was, so every transparent pixel of a cut-out
+        // (background removed) was shared as near-black.
         c.drawBitmap(src, 0f, 0f, null)
+        c.drawRect(0f, h.toFloat(), w.toFloat(), (h + band).toFloat(), Paint().apply { color = BAND })
         val pad = band * 0.3f
         val iconSize = Math.round(band * 0.62f)
         ContextCompat.getDrawable(context, R.mipmap.ic_launcher)?.let { icon ->

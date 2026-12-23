@@ -104,6 +104,12 @@ internal fun draftFits(fresh: Graph, draft: Graph): Boolean {
     return m.isNullOrBlank() || got.params["model"].isNullOrBlank() || got.params["model"] == m
 }
 
+/**
+ * ⚠ Pure: a DiT engine is stuck when a render's stream is OPEN and has said nothing for [quietMs] past the limit. With no
+ * stream there is nothing to be stuck in: the clock of the last one runs on for ever (`Backend.quietForMs`).
+ */
+internal fun engineStuck(streaming: Boolean, quietMs: Long, limitMs: Long = 30_000L): Boolean = streaming && quietMs > limitMs
+
 /** ⚠ Pure: the recipe id in a draft key (`recipe:<id>` or `recipe:<id>:<model>`), or null for any other key. */
 internal fun draftRecipeId(key: String?): String? =
     key?.takeIf { it.startsWith("recipe:") }?.removePrefix("recipe:")?.substringBefore(':')?.takeIf { it.isNotBlank() }
@@ -162,7 +168,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * the one screen that genuinely means either.
      */
     var busy by mutableStateOf(false)
-        private set
+        internal set
+
+    /** ⭐ The model [selectModel] was last asked for, so one that waited out a run is not selected over a later choice. */
+    private var pendingSelect: String? = null
 
     /** The last decoded image. The first pixels this project puts on screen. */
     var image by mutableStateOf<ImageBitmap?>(null)
@@ -829,12 +838,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ⚠ On IO: lists the flows that take a picture, then raises the Send to dialog. */
+    /**
+     * ⭐ The starter flows "Send to a flow" offers: those that take a picture AND run on this chip. ⚠ Audit A14-3: the
+     * chip rule ([com.abrah.nightmare.canvas.Recipe.runsOnDevice]) was missing from this one list, so an 8 Gen 2
+     * was offered Edit with FLUX.2 and the picture to video flows, and they opened.
+     */
+    internal fun sendRecipes(caps: DeviceProbe.Caps): List<com.abrah.nightmare.canvas.Recipe> =
+        com.abrah.nightmare.canvas.RECIPES
+            .filter { !com.abrah.nightmare.npu.VideoGate.hidden || it.id !in com.abrah.nightmare.npu.VideoGate.VIDEO_RECIPES }
+            .filter { it.runsOnDevice(caps) }
+            .filter { r -> runCatching { r.build().graph.nodes.any { it.type == "core.image" } }.getOrDefault(false) }
+
     private suspend fun offerFiles(file: java.io.File, more: List<java.io.File>, fromResult: String? = null) {
         run {
             fun takesPicture(g: Graph) = g.nodes.any { it.type == "core.image" }
-            val recipes = com.abrah.nightmare.canvas.RECIPES
-                .filter { !com.abrah.nightmare.npu.VideoGate.hidden || it.id !in com.abrah.nightmare.npu.VideoGate.VIDEO_RECIPES }
-                .filter { r -> runCatching { takesPicture(r.build().graph) }.getOrDefault(false) }
+            val recipes = sendRecipes(DeviceProbe.caps())
             val saved = store.saved().map { it.name }
                 .filter { n -> runCatching { store.load(n)?.workflow?.graph?.let(::takesPicture) }.getOrNull() == true }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -1165,6 +1183,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // to the autosave. A restore afterwards could only put back what was
         // there before they chose.
         restored = true
+        // ⚠ FIXREVIEW-2 on A08-6: and nothing is waited for. With no restore ever started, the autosave below was dropped
+        // for the life of the process. An edit kept for the restored flow belongs to the flow this one replaced.
+        restoreLanded = true
+        editsForRestored.clear()
         adoptGraphModel(w)
         saveWorkflow()
         refreshPreviews()
@@ -1271,17 +1293,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     com.abrah.nightmare.canvas.LoadedWorkflow(pictureParamsFlow(r), emptyList(), notes = listOf(pictureParamsLine(r)))
                 }
                     ?: com.abrah.nightmare.canvas.workflowFromJson(text!!)
-                val base = (uriDisplayName(uri) ?: "imported")
-                    .substringBeforeLast('.')
-                    .replace(Regex("[^A-Za-z0-9 _-]"), " ")
-                    .trim()
-                    .ifEmpty { "imported" }
-                    .take(40)
-                var name = base
-                var n = 2
-                while (store.saved().any { it.name == name }) {
-                    name = "$base $n".take(40); n++
-                }
+                val name = importName(uriDisplayName(uri), store.saved().map { it.name }.toSet()) { store.validName(it) == null }
                 store.save(name, loaded.workflow, nodeTypes, loaded.view)
                 name to loaded
             }
@@ -1370,7 +1382,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val graph = canvas.workflow.graph
             val ordered = (topoSort(graph) as? Order.Ok)?.nodes ?: graph.nodes
             return runCatching { contextKeyModels(Graph(ordered), typesFor(graph)) }.getOrNull().orEmpty()
-                .firstNotNullOfOrNull { id -> ModelCatalog.byId(id)?.takeIf(DitRoute::offered) }
+                .firstNotNullOfOrNull { id -> ModelCatalog.byId(id)?.takeIf { DitRoute.offered(it) } }
         }
 
     private fun labelOf(spec: com.abrah.nightmare.ModelSpec): String {
@@ -1934,6 +1946,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // `probeVideoSupport` is NOT called here: it starts the QNN
                 // backend, which is seconds, and this runs on every open.
                 refreshVideoModels(video)
+                // ⭐ Audit V2-8: Mr.J's rows read the same disk. A delete only starts here ([deleteModel]) and its own
+                // refresh ran before the files were gone, so the row kept Use and Delete after every delete.
+                if (mrjEntries.isNotEmpty()) refreshMrj()
             }
         }
         if (offMain) {
@@ -3989,13 +4004,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     data class MrjRow(val entry: MrjCatalog.Entry, val installed: Boolean, val progress: ModelInstaller.Progress?)
 
     var mrjRows by mutableStateOf<List<MrjRow>>(emptyList())
-        private set
+        internal set
 
     /** Null when the list is shown; "loading" or the error otherwise. */
     var mrjStatus by mutableStateOf<String?>(null)
         private set
 
-    private var mrjEntries: List<MrjCatalog.Entry> = emptyList()
+    internal var mrjEntries: List<MrjCatalog.Entry> = emptyList()
 
     private fun mrjRowsOf(entries: List<MrjCatalog.Entry>): List<MrjRow> {
         val ctx = getApplication<Application>()
@@ -5403,10 +5418,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⚠ No comma: a node's `loras` param is a comma list ([LoraSpec]).
                 val safeName = java.io.File(displayName).name.replace(',', '_')
                     .ifBlank { "lora_${System.currentTimeMillis()}.safetensors" }
-                val target = java.io.File(dir, safeName)
-                ctx.contentResolver.openInputStream(uri)?.use { input ->
-                    target.outputStream().use { input.copyTo(it) }
-                } ?: throw java.io.IOException("could not read that file")
+                copyWhole(java.io.File(dir, safeName)) { ctx.contentResolver.openInputStream(uri) }
                 safeName
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -5534,7 +5546,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             var downloaded: java.io.File? = null
             try {
                 val f = CheckpointInstall.download(
-                    ctx, version, Prefs.civitaiKey.ifBlank { null },
+                    ctx, version, Prefs.civitaiKey.ifBlank { null }, CheckpointInstall.familyOf(target),
                     onProgress = { p -> viewModelScope.launch { tickProgress(p) } },
                     isCancelled = { cancelInstall },
                 ).also { downloaded = it }
@@ -5892,10 +5904,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // would write outside [dir] if used as-is.
                 val safeName = java.io.File(displayName).name
                     .ifBlank { "embedding_${System.currentTimeMillis()}.safetensors" }
-                val target = java.io.File(dir, safeName)
-                ctx.contentResolver.openInputStream(uri)?.use { input ->
-                    target.outputStream().use { input.copyTo(it) }
-                } ?: throw java.io.IOException("could not read that file")
+                copyWhole(java.io.File(dir, safeName)) { ctx.contentResolver.openInputStream(uri) }
                 safeName
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -6228,7 +6237,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⭐ H3 from a prompt or a first frame; H3 Reference only in its own flow (a picture on `reference`).
                 ModelCatalog.MINIMAX_H3 -> com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
                 ModelCatalog.MINIMAX_H3_REF -> com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.H3REF)
-                else -> com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
+                // ⚠ With [HexAnima.WAN_I2V] off the 8 Gen 1 makes clips from text only: one flow, so it opens at once.
+                else -> if (HexAnima.wants(spec) && !HexAnima.WAN_I2V) com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V)
+                    else com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
             },
             unsavedFlow = unsavedFlow(),
             videoType = when (spec) {
@@ -6369,7 +6380,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectModel(spec: ModelSpec) {
         val ctx = getApplication<Application>()
+        // ⭐ Audit V2-4: never under a run. A download or import that ended mid-render selected its model here: the run
+        // panel's timer and lines went, every sampler on the canvas was retargeted under the render, and the backend
+        // it was using was stopped. ⇒ It waits for the run's end; the last model asked for wins.
+        // ⚠ FIXREVIEW-1: a RENDER's end, not [busy]'s: a health check, a stop or an enlargement holds that too, and Use
+        // and Swap flow build the flow on their next line and need the selection made at once.
+        pendingSelect = spec.id
         if (spec.id == SelectedModel.id) return
+        if (busy && runLog.running) {
+            say("${spec.label} is selected when this run ends")
+            viewModelScope.launch {
+                while (busy && runLog.running) kotlinx.coroutines.delay(250)
+                if (pendingSelect == spec.id) selectModel(spec)
+            }
+            return
+        }
         SelectedModel.set(ctx, spec.id)
         say("model set to ${spec.label}")
         // ⚠ The last run was against the OLD checkpoint, so its timings and its
@@ -6384,6 +6409,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // rewrites every backend node's size, which is the same kind of event.
         previewSigs.clear()
         retargetCanvas(spec, SelectedModel.res)
+        // ⭐ Audit V1-1: the canvas was retargeted, so its draft is this model's now.
+        rekeyDraft()
         if (backend == BackendState.UP) {
             say("  stopping the backend. It was launched for the previous model")
             stopBackend()
@@ -7302,7 +7329,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
-                done(null)
+                // ⚠⚠ Audit A10-2: NOT null. Null means "the matte is there" and lit Auto with nothing masked, and the
+                // next Run stopped with "the subject mask was made on another picture". A cancel has nothing to say:
+                // the empty note.
+                done("")
                 throw e
             } catch (e: Exception) {
                 say("auto mask failed. ${e.message}", bad = true)
@@ -7348,32 +7378,47 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun saveDrawing(nodeId: String, layer: android.graphics.Bitmap?) {
         val ctx = getApplication<Application>()
+        // ⚠⚠ Audit A09-4: the NEWEST save of a node wins, not the last to finish encoding. Clear drawing (no encode)
+        // landed before the autosave still writing its PNG, which then put the drawing back; two autosaves could
+        // land in the wrong order the same way.
+        val turn = (drawingSaves[nodeId] ?: 0) + 1
+        drawingSaves[nodeId] = turn
         viewModelScope.launch {
-            val path = layer?.let { bmp ->
-                withContext(Dispatchers.IO) {
-                    val dir = java.io.File(ctx.filesDir, "drawings").apply { mkdirs() }
-                    val f = java.io.File(dir, "${nodeId}_${System.currentTimeMillis()}.png")
-                    f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                    f.absolutePath
+            // ⚠ Audit V2-2: a write that fails (a full disk) is said, and the node keeps the drawing it had.
+            val path = if (layer == null) "" else withContext(Dispatchers.IO) {
+                runCatching {
+                    drawingFile(java.io.File(ctx.filesDir, "drawings"), nodeId, System.currentTimeMillis())
+                        .also { drawingEncoder(it, layer) }.absolutePath
                 }
-            }.orEmpty()
+            }.getOrElse { toast(text(R.string.save_failed, it.message ?: it.javaClass.simpleName)); return@launch }
+            if (drawingSaves[nodeId] != turn) {
+                // A newer save was asked for meanwhile: this file was never named by anything.
+                if (path.isNotEmpty()) withContext(Dispatchers.IO) { java.io.File(path).delete() }
+                return@launch
+            }
             editCanvas { s -> s.setParam(nodeId, LoadImageNode.DRAWING, path) }
         }
     }
+
+    /** ⚠ Main thread only: the number of the newest [saveDrawing] per node. */
+    private val drawingSaves = HashMap<String, Int>()
+
+    /** ⚠ Tests only: the PNG write of [saveDrawing]. */
+    internal var drawingEncoder: (java.io.File, android.graphics.Bitmap) -> Unit = { f, b -> writePng(f, b) }
 
     /** ⭐ "Blank page": a white 1024² picture on an empty image node, to draw on from scratch. */
     fun blankPicture(nodeId: String, then: () -> Unit = {}) {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
             val path = withContext(Dispatchers.IO) {
-                val dir = java.io.File(ctx.filesDir, "drawings").apply { mkdirs() }
-                val f = java.io.File(dir, "blank_${System.currentTimeMillis()}.png")
-                val bmp = android.graphics.Bitmap.createBitmap(1024, 1024, android.graphics.Bitmap.Config.ARGB_8888)
-                bmp.eraseColor(android.graphics.Color.WHITE)
-                f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                bmp.recycle()
-                f.absolutePath
-            }
+                runCatching {
+                    val f = java.io.File(java.io.File(ctx.filesDir, "drawings"), "blank_${System.currentTimeMillis()}.png")
+                    val bmp = android.graphics.Bitmap.createBitmap(1024, 1024, android.graphics.Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(android.graphics.Color.WHITE)
+                    try { writePng(f, bmp) } finally { bmp.recycle() }
+                    f.absolutePath
+                }
+            }.getOrElse { toast(text(R.string.save_failed, it.message ?: it.javaClass.simpleName)); return@launch }
             blankImages += nodeId
             editCanvas { s -> s.setParam(nodeId, "uri", path).setParam(nodeId, LoadImageNode.DRAWING, "") }
             then()
@@ -7551,7 +7596,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * `cacheDir/video/` and Android clears that whenever it likes, so the path
      * outliving the file is the ordinary case rather than the odd one.
      */
-    private fun clipForImage(imageId: String): java.io.File? {
+    internal fun clipForImage(imageId: String): java.io.File? {
         // ⚠⚠ The join is [com.abrah.nightmare.canvas.clipOwner]'s, not this
         // function's — it has been hand-rolled wrongly twice and the reasoning
         // lives with it. Save, Share and every keep come through here.
@@ -7638,6 +7683,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun typesFor(graph: Graph): Map<String, NodeType> =
         if (graph.nodes.any { ':' in it.type }) nodeTypes else NODE_TYPES
+
+    /**
+     * ⭐⭐ Audit A08-2: one step of a finger on the canvas, applied to the canvas AS IT IS NOW, and what it is after.
+     * The gesture loop handed back whole states derived from its press-time copy, so whatever this class wrote
+     * while a finger was down (a new photo's fit and its Crop window, the Output sheet after a Run, a restored
+     * flow) was undone by the next pointer event and that state was autosaved on the lift.
+     */
+    fun gesture(change: (CanvasState) -> CanvasState): CanvasState {
+        val next = change(canvas)
+        if (next !== canvas) updateCanvas(next)
+        return canvas
+    }
 
     fun updateCanvas(incoming: CanvasState) {
         val next = incoming
@@ -7769,13 +7826,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * the frame budget is exactly the "something stupidly inefficient" this
      * was asked to find.
      */
+    internal var thumbnailOf: (String) -> Bitmap? = { results.thumbnail(it) }
+
     fun thumbnailFor(id: String): ImageBitmap? {
         thumbs[id]?.let { return it }
         if (thumbLoading.add(id)) {
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                val bmp = results.thumbnail(id)?.asImageBitmap()
+                // ⚠ Audit V2-13: a result deleted under its decode throws (the file is checked, then opened), and this
+                // scope has no handler: the app closed. A throw is not "unreadable": the next ask tries again.
+                val got = runCatching { thumbnailOf(id)?.asImageBitmap() }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     thumbLoading.remove(id)
+                    val bmp = got.getOrElse { return@withContext }
                     if (bmp != null) {
                         // ⚠ Bounded like [fullImages]: unbounded, a long scroll of a
                         // big library pinned hundreds of MB the model needed.
@@ -8198,7 +8260,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         )
         // ⚠ Named, never silent: it replaced a sentence somebody wrote.
         promptId?.let { say("  ${spec.label}'s prompt written to $it") }
+        // ⭐ Audit V1-1: a flow that now names ONE other checkpoint takes the selection with it, as the next cold start
+        // would ([adoptGraphModel]), and its draft moves to that model's key. The key kept the old model, so leaving
+        // the flow dropped every edit ([keepDraft] refused the canvas) and it reopened as the starter flow.
+        // ⚠ Not under a render: adopting clears the run log. ⚠ A flow naming two checkpoints is still unsolved.
+        if (!busy) { adoptGraphModel(canvas.workflow); rekeyDraft() }
         saveWorkflow()
+    }
+
+    /** ⭐ A built-in flow's draft is filed under the selected checkpoint (`recipe:<id>:<model>`): follow a new selection. */
+    private fun rekeyDraft() {
+        val key = draftKey ?: return
+        val id = draftRecipeId(key) ?: return
+        if (':' !in key.removePrefix("recipe:")) return
+        draftKey = "recipe:$id:${SelectedModel.id}"
     }
 
     /**
@@ -8480,8 +8555,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         video: java.io.File? = null,
     ) {
         val bmp = ops.images.get(imageId)
+        // ⚠ A keep that fails SAYS so where a person looks (audit V3-3): both failures only reached the harness log,
+        // so a full disk lost every picture of a run with nothing on screen.
         if (bmp == null) {
             say("that picture is no longer in memory", bad = true)
+            toast(text(R.string.save_failed, "that picture is no longer in memory"))
             return
         }
         // ⚠ Synchronous, on Main: [kept] only learns of a keep after the IO write, so a
@@ -8498,7 +8576,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         // ⭐ A look tried on this picture rewrites this item ([LookKeeper]).
                         if (auto && from != null) lookKeeper.bind(from, it.id, item.originalId ?: imageId)
                     },
-                    onFailure = { say("could not keep it. ${it.message}", bad = true) },
+                    onFailure = {
+                        say("could not keep it. ${it.message}", bad = true)
+                        toast(text(R.string.save_failed, it.message ?: it.javaClass.simpleName))
+                    },
                 )
                 refreshResults()
                 keeping.remove(imageId)
@@ -9109,9 +9190,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (fullImageLoading.add(id)) {
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                val bmp = results.full(id)?.asImageBitmap()
+                val got = runCatching { results.full(id)?.asImageBitmap() }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     fullImageLoading.remove(id)
+                    val bmp = got.getOrElse { return@withContext }
                     if (bmp != null) {
                         // ⚠⚠ Evict the SINGLE oldest entry, not the whole map.
                         // `clear()` here used to wipe every cached bitmap the
@@ -9709,8 +9791,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // and parses the stored workflow JSON, both file I/O, both used to run
         // synchronously on the tap that opens this viewer.
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val bmp = results.full(r.id)?.asImageBitmap()
-            val details = results.details(r.id)
+            val bmp = runCatching { results.full(r.id)?.asImageBitmap() }.getOrNull()
+            val details = runCatching { results.details(r.id) }.getOrDefault(emptyList())
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 // ⚠ Only if still looking at the same result — a fast tap
                 // through several pictures must not let a slow earlier decode
@@ -10401,6 +10483,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * editing is not on disk yet; that is why [onCleared] flushes.
      */
     private fun saveWorkflow() {
+        // ⚠⚠ Audit A08-6: not while the restore is reading the file. What the canvas holds then is the starter flow,
+        // and it reached the disk 150 ms later, over the flow the restore had just read.
+        if (restored && !restoreLanded) return
         val snapshot = canvas.workflow
         val view = canvas.savedView
         saveJob?.cancel()
@@ -10452,6 +10537,31 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var restored = false
 
+    /** ⚠ Audit A08-6: the restore's read has come back (with a flow, with none, or unreadable). */
+    private var restoreLanded = false
+
+    /** ⚠ Audit A08-6: edits that must land on the RESTORED flow ([editAfterRestore]). */
+    private val editsForRestored = ArrayList<(CanvasState) -> CanvasState>()
+
+    /**
+     * ⭐ Audit A08-6: an edit that belongs to the flow the person left, made before that flow is back: the photo
+     * chosen in a picker Android killed the app under. Its result is delivered in the first composition, before
+     * [restoreWorkflow]'s read lands, so it was set on the starter flow and the restore then replaced the flow:
+     * the photo was lost. Kept until the restore lands; at once after it.
+     */
+    fun editAfterRestore(change: (CanvasState) -> CanvasState) {
+        if (restoreLanded) editCanvas(change) else editsForRestored += change
+    }
+
+    private fun restoreHasLanded(saveAgain: Boolean) {
+        restoreLanded = true
+        val waiting = editsForRestored.toList()
+        editsForRestored.clear()
+        waiting.forEach { editCanvas(it) }
+        // A save the restore cancelled, on a phone with no flow to restore: the canvas is still what must be kept.
+        if (saveAgain && waiting.isEmpty()) saveWorkflow()
+    }
+
     /**
      * Restore the last graph, ONCE, when the canvas is first shown.
      *
@@ -10481,13 +10591,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun restoreWorkflow() {
         if (restored) return
         restored = true
+        // ⚠⚠ Audit A08-6: an autosave already on its way holds the canvas from BEFORE the restore (the starter flow
+        // with an early edit on it). It must not be written over the file this is about to read.
+        val saveWaiting = saveJob?.isActive == true
+        saveJob?.cancel()
+        saveJob = null
         viewModelScope.launch {
             val loaded = try {
                 withContext(kotlinx.coroutines.Dispatchers.IO) { store.load(CURRENT) }
             } catch (e: Exception) {
                 say("saved workflow unreadable. ${e.message}", bad = true)
+                // ⚠ The file is left alone, as the note above says: nothing is saved again here.
+                restoreHasLanded(saveAgain = false)
                 return@launch
-            } ?: return@launch
+            } ?: run { restoreHasLanded(saveAgain = saveWaiting); return@launch }
 
             // ⚠⚠ The canvas FIRST, the plugin warning after. It was the other
             // way round, and `nodeTypes` builds the QuickJS runtime -- so
@@ -10496,6 +10613,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // warning must not be able to eat the thing it is warning about.
             canvas = canvas.copy(workflow = loaded.workflow, selection = emptySet(), editing = null)
                 .withView(loaded.view)
+            restoreHasLanded(saveAgain = false)
             sayNotes(loaded)
             // ⭐⭐ GitHub #114: the sidebar read "unsaved flow / Unsaved" for a flow the user HAD saved, after the app
             // came back from being killed in the background: the name and the baseline lived only in memory. The
@@ -10589,7 +10707,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     // measured render. One number, two readers.
 
     var runLog by mutableStateOf(com.abrah.nightmare.canvas.RunLogState())
-        private set
+        internal set
 
     // ⭐ A long run's progress bar in the notification shade ([RunNotice], the user 2026-11-14), like a download's.
     // ⚠ A one-second tick rather than a hook in every place [runLog] changes: the elapsed time moves on its own, and
@@ -10732,11 +10850,29 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (!liveRunActive) return@launch
             val targets = outputsFedBy(canvas.workflow.graph, nodeId)
             if (targets.isEmpty()) return@launch
-            val id = ops.images.put(bmp, id = "${com.abrah.nightmare.canvas.LIVE_FRAME_PREFIX}${nodeId}_${System.nanoTime()}")
+            val id = putLiveFrame(nodeId, bmp)
             val entry = id to (bmp.width.toFloat() / bmp.height.coerceAtLeast(1))
             for (o in targets) if (o !in prior) prior[o] = canvas.previews[o]
             canvas = canvas.copy(previews = canvas.previews + targets.associateWith { entry })
         }
+    }
+
+    /**
+     * ⭐ Audit V3-2: ONE live frame per sampler in the picture store. Each step put a new id into a store of twelve, so a
+     * 20-step render pushed out the flow's own pictures (the photo a mask is selected in, a crop's source) until the
+     * next Run decoded them again. The frame before is removed as the next one lands, and the last when the run ends.
+     */
+    private val liveFrames = HashMap<String, String>()
+
+    internal fun putLiveFrame(nodeId: String, bmp: Bitmap): String {
+        liveFrames.remove(nodeId)?.let { ops.images.remove(it) }
+        return ops.images.put(bmp, id = "${com.abrah.nightmare.canvas.LIVE_FRAME_PREFIX}${nodeId}_${System.nanoTime()}")
+            .also { liveFrames[nodeId] = it }
+    }
+
+    private fun dropLiveFrames() {
+        liveFrames.values.forEach { ops.images.remove(it) }
+        liveFrames.clear()
     }
 
     /** ⭐ The Output nodes downstream of [from], through any nodes between (an upscale, a crop). */
@@ -10803,6 +10939,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     @Volatile private var cancelBatch = false
 
+    private var batchStartedAtMs = 0L
+
+    /**
+     * ⭐ Audit V3-6: the sweep's row ("batch 3 of 8, Stop") lasts exactly as long as [block]. The run bar's Cancel ends a
+     * sweep by exception, which skipped the line that cleared the row: it stayed for good, across flows.
+     */
+    internal suspend fun sweeping(block: suspend (row: (Int, Int) -> Unit) -> Unit) {
+        batchStartedAtMs = android.os.SystemClock.elapsedRealtime()
+        try {
+            block { i, of -> batchProgress = i to of }
+        } finally {
+            batchProgress = null
+        }
+    }
+
     /**
      * ⚠⚠ **Stops BETWEEN iterations, not during one.** A render in flight is
      * on the NPU and cannot be interrupted without killing the backend; what a
@@ -10811,6 +10962,28 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * than a nicety.
      */
     fun cancelBatchRun() { cancelBatch = true }
+
+    /**
+     * ⭐ One run of a sweep landed: the canvas shows it.
+     *
+     * ⚠ Previews follow the LAST run, so the canvas shows where the sweep got to rather than freezing on the first
+     * picture. ⚠ The clips too, as [runCanvas] writes them: without them a video sweep kept each run as a still, or
+     * with the clip of an older Run ([clipForImage] reads `canvas.videos`).
+     */
+    internal fun landBatchRun(r: GraphRun) {
+        val shown = r.outputs.mapNotNull { (id, v) ->
+            (v.previewImage())?.let { img ->
+                id to (img.id to (img.w.toFloat() / img.h.coerceAtLeast(1)))
+            }
+        }.toMap()
+        if (shown.isNotEmpty()) canvas = canvas.copy(previews = canvas.previews + shown)
+        canvas = canvas.copy(rendered = canvas.rendered + renderedBy(r))
+        val clips = r.outputs.mapNotNull { (id, v) -> (v as? Value.Video)?.let { id to it.path } }.toMap()
+        if (clips.isNotEmpty()) canvas = canvas.copy(videos = canvas.videos + clips)
+        // ⚠ Same reason as the ordinary Run path: a FRAMING node fed by a sampler in this sweep needs its canvas-box
+        // preview re-drawn now that `rendered` moved, or it stays stale until an unrelated edit.
+        applyFramedPreviews()
+    }
 
     /**
      * ⭐⭐ Run the canvas graph once per combination in [spec].
@@ -10836,6 +11009,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             runError = text(R.string.batch_nothing_to_sweep_values)
             return@run
         }
+        // ⚠ Before the launch, as [runCanvas]: [selectModel] waits while the log runs, and a model that landed during a
+        // sweep's launch retargeted the flow under it: a sweep of A rendered B.
+        runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime())
         if (!modelsPresentOrAsk()) return@run
         if (!ops.ensureBackendFor(canvas.workflow.graph, typesFor(canvas.workflow.graph))) {
             runError = backendRefusal(namesNoKey = false)
@@ -10867,12 +11043,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val started = android.os.SystemClock.elapsedRealtime()
         var done = 0
         val warned = mutableSetOf<String>()
-        for ((i, overrides) in combos.withIndex()) {
+        sweeping { row -> for ((i, overrides) in combos.withIndex()) {
             if (cancelBatch) {
                 say("batch: stopped after $done of ${combos.size}", bad = true)
                 break
             }
-            batchProgress = (i + 1) to combos.size
+            row(i + 1, combos.size)
             runLog = com.abrah.nightmare.canvas.RunLogState(
                 startedAtMs = android.os.SystemClock.elapsedRealtime()
             )
@@ -10912,19 +11088,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // and the ⓘ dialog both read. A whole sweep's elapsed time here
             // would tell the estimator that one render takes eight renders.
             lastRunMs = r.totalMs
-            // ⚠ Previews follow the LAST run, so the canvas shows where the
-            // sweep got to rather than freezing on the first picture.
-            val shown = r.outputs.mapNotNull { (id, v) ->
-                (v.previewImage())?.let { img ->
-                    id to (img.id to (img.w.toFloat() / img.h.coerceAtLeast(1)))
-                }
-            }.toMap()
-            if (shown.isNotEmpty()) canvas = canvas.copy(previews = canvas.previews + shown)
-            canvas = canvas.copy(rendered = canvas.rendered + renderedBy(r))
-            // ⚠ Same reason as the ordinary Run path: a FRAMING node fed by a
-            // sampler in this sweep needs its canvas-box preview re-drawn now
-            // that `rendered` moved, or it stays stale until an unrelated edit.
-            applyFramedPreviews()
+            landBatchRun(r)
 
             // ⭐⭐ Every run is KEPT, with what made it different in the label.
             // A sweep whose outputs were not collected would be eight renders
@@ -10963,19 +11127,32 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 break
             }
             done++
-        }
-        batchProgress = null
+        } }
+        settleBatch(batchId, done, combos.size, started)
+    }
+
+    /**
+     * ⭐ The end of a sweep: what it KEPT, counted from Results.
+     *
+     * ⚠⚠ Audit V3-3 and V3-7: the count was the number of renders, so a sweep whose keeps all failed (a full disk)
+     * still said "All 4 are in Results"; and the keeps are written on IO, so the last picture was often not in
+     * Results yet when the review was offered. ⇒ Wait for the writes, then count this sweep's items.
+     */
+    internal suspend fun settleBatch(batchId: String, done: Int, total: Int, started: Long) {
+        while (keeping.isNotEmpty()) kotlinx.coroutines.delay(20)
+        refreshResults()
+        val items = kept.filter { it.batchId == batchId }.sortedBy { it.savedAt }.map { it.id }
         runLog = runLog.copy(
             startedAtMs = 0L, now = null, step = null,
             totalMs = android.os.SystemClock.elapsedRealtime() - started,
             // ⭐⭐ Every run was kept, and the canvas shows only the LAST one —
             // so say where the other seven went and offer to open it.
-            keptCount = done,
+            keptCount = items.size,
         )
-        say("batch: $done of ${combos.size} done. All $done are in Results")
-        refreshResults()
+        say("batch: $done of $total done. ${items.size} are in Results")
+        if (items.size < done && runError == null) runError = text(R.string.save_failed, "${done - items.size} / $done")
         // ⭐ GitHub #101: a popup when a batch is complete, to go through it and keep or delete each picture.
-        if (done >= 2) reviewOffer = kept.filter { it.batchId == batchId }.sortedBy { it.savedAt }.map { it.id }.takeIf { it.size >= 2 }
+        if (done >= 2) reviewOffer = items.takeIf { it.size >= 2 }
     }
 
     /**
@@ -11045,6 +11222,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             ModelCatalog.byId(SelectedModel.id)?.installed(getApplication()) != true
         ) {
             return "no model installed. Open Models and download one"
+        }
+        // ⭐ CHECK-A, missed 2: a start that REFUSED said why, for a person ([BackendProcess.lastRefusal]); the child's
+        // output below is an older launch's then. ⚠ Settings draws [lowRam]: a route switched off by the refusal shows off.
+        BackendProcess.lastRefusal?.let {
+            lowRam = Prefs.lowRam(getApplication())
+            return it
         }
         // ⚠ The backend's own words, trimmed to the root cause. A checkpoint the
         // engine cannot load says so by name ("parsing ComfyUI quantization
@@ -11156,7 +11339,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ TG-046: the Output pictures a live preview replaced, to put back if the run makes no picture there.
         val livePrior = HashMap<String, Pair<String, Float>?>()
         liveRunActive = true
-        val r = ops.runWorkflow(
+        // ⭐ Audit V3-4: a Cancel leaves `runWorkflow` by exception, so the lines after it never ran and the Output kept
+        // the forming frame as if it were the result. ⇒ In a `finally`, only when the run did not come back.
+        var landed = false
+        val r = try { ops.runWorkflow(
             ran,
             onPreview = { id, bytes -> showLivePreview(id, bytes, livePrior) },
             // ⭐ Named before it runs, so a 24 s sampler is a node with a name
@@ -11207,7 +11393,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ [com.abrah.nightmare.NodeCtx.warn] — already in the panel via
             // onLog; the toast is for the person not looking at it.
             onWarn = { _, text -> toast(text) },
-        )
+        ).also { landed = true } } finally {
+            if (!landed) {
+                liveRunActive = false
+                canvas = canvas.copy(previews = com.abrah.nightmare.canvas.restoreLiveFrames(canvas.previews, livePrior))
+                dropLiveFrames()
+            }
+        }
         // ⚠ `startedAtMs = 0` stops the panel's ticking clock; `totalMs` is what
         // it shows instead, so the cost of the run survives the run.
         runLog = runLog.copy(
@@ -11234,6 +11426,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (unfinished.isNotEmpty()) canvas = canvas.copy(
             previews = canvas.previews - unfinished.keys + unfinished.mapNotNull { (k, v) -> v?.let { k to it } },
         )
+        dropLiveFrames()
         // ⭐⭐ …and what EVERY node rendered, shown or not ([CanvasState.rendered]).
         canvas = canvas.copy(rendered = canvas.rendered + renderedBy(r))
         // ⚠⚠ **Re-frame downstream, now that `rendered` just moved.** A
@@ -11493,7 +11686,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
 
 
-    private val ops = HarnessOps(app, object : HarnessOps.Sink {
+    internal val ops = HarnessOps(app, object : HarnessOps.Sink {
         override fun say(text: String, bad: Boolean) = this@HarnessViewModel.say(text, bad)
         override fun image(bitmap: Bitmap) { this@HarnessViewModel.image = bitmap.asImageBitmap() }
         override fun progress(stepOfTotal: Pair<Int, Int>?) {
@@ -11539,7 +11732,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // used to wait for ever until Cancel, which ended the trial). It ends here the same way, and "Run again"
         // starts the Run once more on the GPU or CPU by itself.
         // ⭐ Since 1.6.370 the switch is the HexAnima route ([HexAnima]): its runner's failure ends it the same way.
-        if (Prefs.v69Npu && BackendProcess.launchedHexAnima && BackendProcess.newestLaunch().let {
+        if (Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan && BackendProcess.newestLaunch().let {
                 BackendProcess.npuProcessFailed(it) || BackendProcess.hexAnimaFailed(it)
             }
         ) {
@@ -11732,10 +11925,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Dispatch for an op named by intent (MainActivity.EXTRA_OP). */
     fun runOp(op: String) {
-        // ⚠ `op arg` from MainActivity.takeOp: one string, so the pending
+        // ⚠ `op\u0000arg` from MainActivity.takeOp: one string, so the pending
         // state stays a single value.
-        val name = op.substringBefore(' ')
-        val arg = op.substringAfter(' ', "").takeIf { it.isNotEmpty() }
+        val name = op.substringBefore('\u0000')
+        val arg = op.substringAfter('\u0000', "").takeIf { it.isNotEmpty() }
         run(name) { ops.run(name, arg) }
     }
 
@@ -11840,7 +12033,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun cancelRun() {
         if (!busy) return
         say("cancelling…")
+        // ⚠ Read BEFORE the hang-up: it closes the stream, and the catch in [run] would then see none.
+        // ⚠ FIXREVIEW-1: a second Cancel finds the stream already closed; it must not write false over a true.
+        stuckAtCancel = stuckAtCancel || engineStuck(Backend.streaming(), Backend.quietForMs())
         Backend.abortInFlight()
+        // ⚠ Audit A04-1: the 8 Gen 1 route's converter, minutes inside the launch with nothing else to cancel.
+        HexAnima.cancelConversion()
         runJob?.cancel()
         confirmCancel = false
     }
@@ -11854,7 +12052,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     fun requestCancelRun() {
-        val started = runLog.startedAtMs
+        // ⚠ A sweep's own start: its run log starts again at every run, so a long sweep was cancelled with no question.
+        val started = if (batchProgress != null) batchStartedAtMs else runLog.startedAtMs
         if (busy && started > 0L &&
             android.os.SystemClock.elapsedRealtime() - started > CONFIRM_CANCEL_MS) confirmCancel = true
         else cancelRun()
@@ -11874,6 +12073,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     /** ⭐ What holds the latch, while [busy]. */
     private var runLabel = ""
+
+    /** ⭐ Whether the engine was stuck when Cancel was pressed ([cancelRun]); read by [run]'s cancel, cleared at its end. */
+    private var stuckAtCancel = false
 
     private fun run(
         label: String,
@@ -11900,7 +12102,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return "something is already running. Try again when it finishes"
         }
         // ⭐ The API may be rendering on the same backend ([RunLock]).
-        if (!RunLock.tryAcquire("canvas", reentrant = true)) {
+        if (!RunLock.tryAcquire(BackendIdle.CANVAS, reentrant = true)) {
             say("$label ignored. The API is rendering", bad = true)
             runError = text(R.string.api_busy_rendering)
             return runError
@@ -11935,7 +12137,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // notices a hang-up between steps, so it would run on, and every later request queued behind it
                 // (two 8 Gen 1 testers: "Run" again after Cancel waited for ever, TG 2026-10-21/22). Stopped here,
                 // before `busy` clears, so a new Run cannot race the stop. A talking engine stops at its next step.
-                if (Backend.quietForMs() > STUCK_QUIET_MS &&
+                // ⚠⚠ CHECK-A, missed 1: decided at the Cancel, with a stream open ([engineStuck]). Asked here, of the
+                // last stream's clock, it was true half a minute after any picture: cancelling an enlargement (no
+                // stream) unloaded the model, and on an 8 Gen 1 switched the NPU route off.
+                if (stuckAtCancel &&
                     BackendProcess.launchedKey?.model?.let { ModelCatalog.byId(it) }?.family?.dit == true
                 ) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
@@ -11943,7 +12148,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         BackendProcess.stop()
                         // ⭐ GitHub #104: the v69 NPU trial hung (an 8 Gen 1 in its first encoder segment), so it ends
                         // here and the next Run is the GPU or CPU route, said in the run log, not left for Settings.
-                        if (Prefs.v69Npu && BackendProcess.launchedHexAnima) {
+                        // ⚠ Not Wan's: its steps are quiet for seconds, so a Cancel says nothing about the chip.
+                        if (Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan) {
                             Prefs.setLowRam(getApplication(), Prefs.KEY_V69_NPU, false)
                             // ⚠ GitHub #104 retest: the switch WAS off, but Settings draws [lowRam], which only
                             // [chooseLowRam] refreshed, so it still showed on ("switch not turn off itself").
@@ -11966,8 +12172,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // breadcrumb left behind turns the next routine reclaim into a
                 // false crash report — the one thing this was asked not to do.
                 CrashReport.clear(getApplication())
-                RunLock.release("canvas")
+                RunLock.release(BackendIdle.CANVAS)
                 settleRunLog()
+                stuckAtCancel = false
                 busy = false
                 runJob = null
                 refreshLoad()
