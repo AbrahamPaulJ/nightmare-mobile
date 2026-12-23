@@ -1,16 +1,16 @@
 diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
-index a0b36b5..24e63fb 100644
+index c702469..3a1fd2a 100644
 --- a/src/pipeline/image.cpp
 +++ b/src/pipeline/image.cpp
-@@ -7,6 +7,7 @@
- 
+@@ -8,6 +8,7 @@
  #include "core/rng.hpp"
+ #include "core/rng_mt19937.hpp"
  #include "diffusion_engine.h"
 +#include "moss_extern.hpp"
  #include "model/vae/vae.hpp"
  #include "request.h"
  #include "runtime/denoiser.hpp"
-@@ -769,6 +770,110 @@ namespace sd::pipeline {
+@@ -812,6 +813,110 @@ namespace sd::pipeline {
          return {};
      }
  
@@ -121,7 +121,7 @@ index a0b36b5..24e63fb 100644
      bool generate_image(StableDiffusionGGML* sd,
                          const sd_img_gen_params_t* sd_img_gen_params,
                          sd_image_t** images_out,
-@@ -801,6 +906,9 @@ namespace sd::pipeline {
+@@ -844,6 +949,9 @@ namespace sd::pipeline {
          sd->vae_tiling_params = sd_img_gen_params->vae_tiling_params;
          GenerationRequest request(sd, sd_img_gen_params);
          LOG_INFO("generate_image %dx%d", request.width, request.height);

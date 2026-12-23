@@ -2,7 +2,7 @@
 #   gh workflow run dit-engine.yml --ref dit-200-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
 # and for the v82 one also -f cmake_args="-DCMAKE_C_FLAGS=-march=armv8.2-a+fp16+dotprod -DCMAKE_CXX_FLAGS=-march=armv8.2-a+fp16+dotprod".
 # It has its own 067, 080, 081, 085 and no 098, 101, 105, 106 (tests/gpu-list/omitted.txt says why, and check.sh there fails on a patch left out unsaid). 115 and one of 119 are -gpu copies: the same change, other context;
-# so is 110, under its own name on that branch only. These engines load the APK's skels, so every ggml-hexagon HOST change goes in here
+# 110 is the NPU list's file. These engines load the APK's skels, so every ggml-hexagon HOST change goes in here
 # too: 157 as -host (its DSP half is in the skels), 152, 169, 184, 185, 200 and 201 not (DSP only). 150, 151, 153, 154's sd.cpp half, 155 and 156 (streaming, Krea 2) are the NPU engine's alone.
 # 213 to 215 are DSP only and 222, a diagnostic, is the NPU engine's alone; 219 waits. 218 is 105's host half. 223 (ggml's GELU, changes pictures) is in
 # both lists: its host half sends the new opcode, its DSP half is in the skels of `series`. Tests: dit-host-tests.yml, on a branch named *-gpu.
