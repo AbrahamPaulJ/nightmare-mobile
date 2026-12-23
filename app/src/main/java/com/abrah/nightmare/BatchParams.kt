@@ -86,7 +86,8 @@ object BatchParams {
             // 7.5, so halves are not fine enough to land on a model's own value.
             "cfg" -> Sweep(1.0, 20.0, 0.1, false)
             // ⚠ Whole steps only. "12.5 steps" is not a thing the sampler can do.
-            "steps" -> Sweep(1.0, STEPS_MAX.toDouble(), 1.0, true)
+            // ⚠ Never past the widget's own end (MOSS on the 8 Gen 1 stops at 8, [HexMossKnobs]).
+            "steps" -> Sweep(1.0, minOf(STEPS_MAX.toDouble(), widgetMax ?: STEPS_MAX.toDouble()), 1.0, true)
             // ⚠ 0.05 across 0..1: twentieths. Finer than that is below what a
             // denoise visibly changes, and 0..1 by 0.01 is 101 renders.
             "denoise" -> Sweep(0.0, 1.0, 0.05, false)
@@ -177,10 +178,12 @@ object BatchParams {
     fun axesOf(graph: Graph): List<BatchAxis> =
         graph.nodes.flatMap { n ->
             n.params.entries
-                .filter { it.key.startsWith(PREFIX) && it.value.isNotBlank() && isBatchable(n.type, it.key.removePrefix(PREFIX)) }
+                .filter { it.key.startsWith(PREFIX) && it.value.isNotBlank() && isBatchable(n.type, it.key.removePrefix(PREFIX)) &&
+                    // ⚠ The same trap on one route: MOSS on the 8 Gen 1 draws no CFG or sampler ([HexMossKnobs]).
+                    !HexMossKnobs.unread(n, it.key.removePrefix(PREFIX)) }
                 .mapNotNull { (k, v) ->
                     val param = k.removePrefix(PREFIX)
-                    val values = valuesOf(param, v)
+                    val values = valuesOf(param, v, n)
                     if (values.isEmpty()) null else BatchAxis(n.id, param, values)
                 }
         }
@@ -198,6 +201,10 @@ object BatchParams {
         // than refusing and saying why.
         return if (out.size !in MIN_PER_AXIS..MAX_PER_AXIS) emptyList() else out
     }
+
+    /** ⭐ ...as [node] renders them, for the run, its count and the armed row alike ([HexMossKnobs.swept]). */
+    fun valuesOf(param: String, spec: String, node: Node): List<String> =
+        HexMossKnobs.swept(node, param, valuesOf(param, spec)).let { if (it.size < MIN_PER_AXIS) emptyList() else it }
 
     /**
      * ⭐⭐ Why this spec will not do, or null — the validation the popup shows

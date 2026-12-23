@@ -457,6 +457,8 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
             node.params[com.abrah.nightmare.music.MusicNode.MODEL] ?: com.abrah.nightmare.music.MusicNode.TURBO,
         )
     ) return true
+    // ⭐ MOSS on the 8 Gen 1's NPU: its runner reads no sampler, CFG or shift ([com.abrah.nightmare.HexMossKnobs]).
+    if (com.abrah.nightmare.HexMossKnobs.unread(node, name)) return true
     // ⚠ The framing rectangle and the mask ops belong to their EDITOR, on every
     // node that draws one — asked first, because the checks below are about the
     // sampler's own conditional knobs.

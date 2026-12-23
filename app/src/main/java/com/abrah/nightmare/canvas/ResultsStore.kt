@@ -619,11 +619,14 @@ class ResultsStore(private val dir: File) {
     fun details(id: String): List<Pair<String, String>> {
         val g = flow(id)?.workflow?.graph ?: return emptyList()
         val out = mutableListOf<Pair<String, String>>()
-        g.nodes.firstOrNull { it.type == "sd.clip_encode" }?.params?.let { p ->
+        val sampler = g.nodes.firstOrNull { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }
+        val runner = sampler != null && com.abrah.nightmare.HexMossKnobs.marked(read(id)?.ranOn.orEmpty(), sampler.id)
+        fun told(p: Map<String, String>) = com.abrah.nightmare.HexMossKnobs.told(p, runner)
+        g.nodes.firstOrNull { it.type == "sd.clip_encode" }?.params?.let(::told)?.let { p ->
             p["prompt"]?.takeIf { it.isNotBlank() }?.let { out += "prompt" to it }
             p["negative"]?.takeIf { it.isNotBlank() }?.let { out += "negative" to it }
         }
-        g.nodes.firstOrNull { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }?.params?.let { p ->
+        sampler?.params?.let(::told)?.let { p ->
             p["model"]?.let { out += "model" to it }
             val size = listOfNotNull(p["width"], p["height"]).joinToString("x")
             if (size.isNotBlank()) out += "size" to size

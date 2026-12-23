@@ -7,6 +7,7 @@ import com.abrah.nightmare.DitEngine
 import com.abrah.nightmare.Graph
 import com.abrah.nightmare.GraphRun
 import com.abrah.nightmare.HarnessOps
+import com.abrah.nightmare.HexMossKnobs
 import com.abrah.nightmare.ImageStore
 import com.abrah.nightmare.MediaOutputNode
 import com.abrah.nightmare.ModelCatalog
@@ -116,8 +117,10 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
                     .put("id", n.id)
                     .put("type", n.type)
                     .put("inputs", JSONObject(n.inputs.mapValues { it.value.node }))
-                    .put("params", JSONObject(t?.let { applyDefaults(it.widgets, n) } ?: n.params))
-                    .put("widgets", JSONArray(t?.widgets.orEmpty().map { w ->
+                    // ⭐ Never a knob nothing reads (MOSS on the 8 Gen 1, [HexMossKnobs]): the caller would set it and trust it.
+                    .put("params", JSONObject(HexMossKnobs.told(t?.let { applyDefaults(it.widgets, n) } ?: n.params,
+                        HexMossKnobs.on(n) || HexMossKnobs.negativeUnread(wf.graph, n.id))))
+                    .put("widgets", JSONArray(HexMossKnobs.offered(wf.graph, n, t?.widgets.orEmpty()).map { w ->
                         // ⚠ The range the API takes, so a frame's says it may hang off the photo (an outpaint).
                         val (lo, hi) = apiRange(t!!, w)
                         JSONObject().put("name", w.name).put("type", w.type)
