@@ -6293,7 +6293,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⭐ H3 from a prompt or a first frame; H3 Reference only in its own flow (a picture on `reference`).
                 ModelCatalog.MINIMAX_H3 -> com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
                 ModelCatalog.MINIMAX_H3_REF -> com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.H3REF)
-                else -> com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
+                // ⚠ With [HexAnima.WAN_I2V] off the 8 Gen 1 makes clips from text only: one flow, so it opens at once.
+                else -> if (HexAnima.wants(spec) && !HexAnima.WAN_I2V) com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V)
+                    else com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
             },
             unsavedFlow = unsavedFlow(),
             videoType = when (spec) {
@@ -11839,7 +11841,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // used to wait for ever until Cancel, which ended the trial). It ends here the same way, and "Run again"
         // starts the Run once more on the GPU or CPU by itself.
         // ⭐ Since 1.6.370 the switch is the HexAnima route ([HexAnima]): its runner's failure ends it the same way.
-        if (Prefs.v69Npu && BackendProcess.launchedHexAnima && BackendProcess.newestLaunch().let {
+        if (Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan && BackendProcess.newestLaunch().let {
                 BackendProcess.npuProcessFailed(it) || BackendProcess.hexAnimaFailed(it)
             }
         ) {
@@ -12257,7 +12259,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
                         say("the engine was not responding, so it was stopped. The next Run starts it again")
                         // ⚠ Read before the stop, which forgets the route.
-                        if (hangs.hung(onRoute = Prefs.v69Npu && BackendProcess.launchedHexAnima)) text(R.string.run_npu_hangs, text(R.string.dit_v69_npu)).let {
+                        // ⚠ Not Wan's: its steps are quiet for seconds, so a Cancel says nothing about the chip.
+                        if (hangs.hung(onRoute = Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan)) text(R.string.run_npu_hangs, text(R.string.dit_v69_npu)).let {
                             runError = it
                             say(it, bad = true)
                         }

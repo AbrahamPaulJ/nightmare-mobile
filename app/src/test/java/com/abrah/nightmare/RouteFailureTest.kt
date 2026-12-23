@@ -87,6 +87,17 @@ class RouteFailureTest {
         assertTrue(why, "now off" !in why)
     }
 
+    /** ⭐ Wan has no other route on an 8 Gen 1: its failure is said, and Anima and MOSS keep theirs. */
+    @Test
+    fun wansFailureLeavesTheRouteOnForTheOthers() {
+        Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true)
+        val why = BackendProcess.routeFailure(ctx, IOException("wanconv failed"), ModelCatalog.WAN22).why
+        assertTrue(Prefs.v69Npu)
+        assertTrue(why, "wanconv failed" in why && "now off" !in why)
+        BackendProcess.routeFailure(ctx, IOException("animaconv failed"))
+        assertFalse(Prefs.v69Npu)
+    }
+
     /**
      * ⭐ Audit A04-1: the 12 GB copy is announced by the step that makes it (the launch): a MOSS model on the route
      * with no pack yet. Not once the pack exists, not off the route, not for another model.

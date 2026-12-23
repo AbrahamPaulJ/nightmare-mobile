@@ -287,6 +287,9 @@
     <string name="run_lora_motion_skipped">Motion transfer takes no LoRAs: "%1$s" from the prompt was skipped</string>
     <string name="run_wan_ram_warning">%1$s for %2$s s needs about %3$s GB on the NPU, more than this phone\'s %4$s GB of RAM comfortably holds. It may stop or restart the app. 480p or fewer seconds is safer</string>
     <string name="run_wan_npu_warning">%1$s for %2$s s needs about %3$s GB of NPU memory at once, more than this phone\'s NPU takes, so it will probably fail. Trying anyway</string>
+    <string name="run_wan_gen1_parts">Wan makes one part a clip on this phone: the first of %1$s is made</string>
+    <string name="run_wan_gen1_loras">Wan takes no LoRAs on this phone: %1$s skipped</string>
+    <string name="run_wan_gen1_picture">Wan makes clips from text only on this phone for now. Unwire the picture, or open Text to video</string>
     <string name="run_wan_streams_anyway">This clip streams its model whichever way Video: stream the model is set: it cannot be held whole on this phone\'s NPU.</string>
     <string name="run_sdxl_lowram_anyway">SDXL runs in low RAM mode on this phone whichever way the switch is set: without it SDXL fills a phone under 16 GB and Android closes apps.</string>
     <string name="run_moss_few_steps">This MOSS model is made for %1$d steps: with fewer, dark and flat areas come out in blocks. The 4-step model is the one for 4 steps.</string>
@@ -295,7 +298,7 @@
     <string name="run_dit_hexanima">%1$s runs on this phone\'s NPU through HexAnima\'s 8 Gen 1 kernels.</string>
     <string name="run_dit_all_cpu">This phone runs %1$s on its CPU: its NPU cannot run this model and the GPU route does not take it. Each step can take minutes, a large picture over an hour (a tester\'s 18 steps at 1024x1024 took 96 min). A smaller canvas or fewer steps finish sooner.</string>
     <string name="run_dit_cpu_quant">The weights of this model are %1$s, which the NPU cannot run: they run on the CPU, ten times slower or more. A Q4_0 or Q8_0 version of the same model runs on the NPU.</string>
-    <string name="run_v69_npu_off">The NPU route stopped on this chip, so NPU for Anima and MOSS (HexAnima kernels) is now off in Settings. The next Run uses the GPU or CPU.</string>
+    <string name="run_v69_npu_off">The NPU route stopped on this chip, so NPU for Anima, MOSS and Wan (HexAnima kernels) is now off in Settings. The next Run uses the GPU or CPU.</string>
     <string name="run_npu_hangs">The NPU stopped answering twice in a row. If it keeps happening, turn off “%1$s” in Settings: the next Run then uses the GPU or CPU.</string>
     <string name="run_ref_fit_warning">%1$s with a reference: %2$s is probably too big for this phone and may fail. %3$s fits. Trying anyway</string>
     <string name="run_h3_edit_raised">MiniMax H3 Image smears an edit this small: rendering at %1$s instead of %2$s</string>
@@ -765,6 +768,7 @@
     <string name="dit_hvx_only">On the %1$s the DiT models run on the CPU: the NPU there never finishes their first step. Slow: a 512x512 picture takes about 15 to 20 minutes</string>
     <string name="dit_chip_blocked">Does not run on the %1$s yet: every test there gave noise. If it is installed, deleting it frees the space</string>
     <string name="wan_int8_experimental">Experimental on the %1$s: tested on another phone set up to run like it, not on a real one yet</string>
+    <string name="wan_gen1_note">Experimental on the %1$s: clips from text or a picture, up to %2$s s long, tested on another phone set up to run like it, not on a real one yet. The first clip adds a 5.1 GB copy of the model for the NPU</string>
     <string name="moss_experimental">Experimental on the %1$s: not run on a real one yet</string>
     <string name="wan_int8_blocked">Wan video on the %1$s needs the NPU\'s 8-bit mode, which is switched off or failed its check on this phone</string>
     <string name="test_npu">Test the NPU</string>
@@ -1595,8 +1599,8 @@
     <string name="heat_pause_at_hint">40 °C is kindest to the battery and pauses most; 50 °C pauses least, and above 45 °C a battery wears faster.</string>
     <string name="gpu_title">GPU</string>
     <string name="gpu_note">For phones whose NPU cannot run the DiT models, and for anyone who wants to try the graphics chip.</string>
-    <string name="dit_v69_npu">NPU for Anima and MOSS (HexAnima kernels)</string>
-    <string name="dit_v69_npu_hint">On this chip Anima and MOSS-Image run on the NPU through HexAnima\'s kernels: a 40 MB download the first time, then converted weights made once per model (about 2.5 GB for Anima; 12 GB for MOSS-Image, kept beside its original files). Pictures are decoded on the NPU too. If a render fails, the app turns this off and the next Run uses the GPU or CPU. Other DiT models use the GPU or CPU.</string>
+    <string name="dit_v69_npu">NPU for Anima, MOSS and Wan (HexAnima kernels)</string>
+    <string name="dit_v69_npu_hint">On this chip Anima, MOSS-Image and Wan 2.2 Turbo run on the NPU through HexAnima\'s kernels: a 40 MB download the first time, then converted weights made once per model (about 2.5 GB for Anima, 5.1 GB for Wan, 12 GB for MOSS-Image, kept beside its original files). Pictures are decoded on the NPU too. If a picture fails, the app turns this off and the next Run uses the GPU or CPU. Wan runs on this chip only while this is on. Other DiT models use the GPU or CPU.</string>
     <string name="dit_gpu">Use the GPU for DiT models</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B renders on the graphics chip (Adreno) instead of the NPU. Phones older than the 8 Gen 2 use it for Klein 4B whatever this says: there it replaces the CPU, which took up to 20 minutes a picture. A second engine (23 MB) and the Q4_0 model download. Slower than a working NPU; the screen keeps responding while it renders. On the 8s Gen 3 and 8s Gen 4, FLUX.2 Klein 4B uses the NPU unless you pick the GPU in its Run on menu.</string>
     <string name="dit_taesd">Fast decoder</string>

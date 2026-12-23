@@ -210,7 +210,7 @@ to the pause temperature (45 °C unless you move it). Keep the phone off the cha
 
 Any run that takes longer than 10 seconds also shows a progress bar in the notification shade, like a download: what is running, its step and the time so far. It goes when the run ends. The phone's notification settings for Nightmare (Generation progress) can hide it.
 
-### NPU for Anima and MOSS (HexAnima kernels)
+### NPU for Anima, MOSS and Wan (HexAnima kernels)
 
 Only on the 8 Gen 1 and 8+ Gen 1, and on by default. Our own NPU engine hangs there, so Anima (Turbo 1.1, Turbo 1.2b, 2.9B,
 imports, with LoRAs) and MOSS-Image SFT run on the NPU through [HexAnima](https://github.com/ayanoby/hexanima)'s
@@ -220,6 +220,11 @@ in a few minutes, into a 12 GB copy kept beside its original files. With the swi
 on these phones (it is otherwise for the 8 Gen 3 and newer). MOSS on this route has no
 negative prompt or CFG and takes one LoRA. If a render fails, the app turns the switch off, says so, and the next Run
 uses the GPU or CPU. Being tested on these phones.
+
+Wan 2.2 Turbo is experimental here: tested on another phone set up to run like these, not on a real one yet.
+It makes clips from text or a picture, up to 832 x 480 and 2 seconds (1 second with less than 10 GB of RAM); longer ones
+are made in parts. It takes no LoRAs. The first clip adds a 5.1 GB copy of the model, removed with the model, and a clip needs
+3 GB of free memory. With the switch off, Wan does not run on these phones; a clip that fails leaves the switch on.
 
 ### GPU
 

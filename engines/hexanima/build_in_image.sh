@@ -4,10 +4,11 @@
 # /out = where the files land. Called by .github/workflows/hexanima-v69.yml; docs/HEXANIMA-V69.md §3 is the design.
 #
 # Output layout (the release asset's layout, read by app/.../HexAnima.kt):
-#   bin/lib{animad,megarun,animaconv,mossrun,lorafold,mossconv}.so   arm64 PIE executables (HexAnima's names), run through
+#   bin/lib{animad,megarun,animaconv,mossrun,lorafold,mossconv,wanrun,wanconv}.so   arm64 PIE executables (HexAnima's names), run through
 #   /system/bin/linker64 because Android forbids exec() from app data (animad: ANIMAD_LINKER, backend-patches/hexanima/002)
 #   dsp/anima/libmega_skel.so      Anima kernels, v69          dsp/anima73/libmega_skel.so  same, v73+ HMX drain (S25 tests)
 #   dsp/moss/libmega_skel.so       MOSS kernels, v69           dsp/moss73/libmega_skel.so   same, v73+ drain (if the tree has it)
+#   dsp/wan, dsp/wan73             Wan 2.2 5B: the FLUX.3 kernels with backend-patches/hexanima/006, the same two ways
 set -euo pipefail
 S=$(ls -d /opt/hexagon/[0-9]* | sort -V | tail -1)
 T=$(ls -d "$S"/tools/HEXAGON_Tools/*/Tools | sort -V | tail -1)
@@ -51,6 +52,11 @@ skel moss/hexagon/mega dsp/moss v69
 # The MOSS tree has a v73 drain only once backend-patches/hexanima carries it (docs/HEXANIMA-V69.md §8 Q10).
 if grep -q "__HEXAGON_ARCH__ >= 73\|__HEXAGON_ARCH__ < 73" /hx/moss/hexagon/mega/hmxacc.S; then skel moss/hexagon/mega dsp/moss73 hyb73; fi
 
+# Wan 2.2 (backend-patches/hexanima/006): the flux3 kernels.
+grep -q M_KVALID /hx/flux3/hexagon/mega/blk_meta.h || { echo "patch 006 is not applied"; exit 1; }
+skel flux3/hexagon/mega dsp/wan v69
+skel flux3/hexagon/mega dsp/wan73 hyb73
+
 # ---- arm64 executables ------------------------------------------------------------------------------------------
 CXX="$A/aarch64-linux-android31-clang++ -std=c++17 -O3 -march=armv8.2-a+fp16+dotprod -static-libstdc++"
 CC="$A/aarch64-linux-android31-clang -O2 -w"
@@ -60,12 +66,14 @@ $CC $FINC -I"$TMP/dsp/anima" -c "$TMP/dsp/anima/mega_stub.c" -o "$TMP/anima_stub
 $CC $FINC -I"$TMP/dsp/moss" -c "$TMP/dsp/moss/mega_stub.c" -o "$TMP/moss_stub.o"
 $CXX -w $FINC -I"$TMP/dsp/anima" -I/hx/hexagon/mega -c /hx/hexagon/mega/megarun.cpp -o "$TMP/megarun.o"
 $CXX -w $FINC -I"$TMP/dsp/moss" -I/hx/moss/hexagon/mega -c /hx/moss/mossrun/mossrun.cpp -o "$TMP/mossrun.o"
+$CC $FINC -I"$TMP/dsp/wan" -c "$TMP/dsp/wan/mega_stub.c" -o "$TMP/wan_stub.o"
+$CXX -w $FINC -I"$TMP/dsp/wan" -I/hx/flux3/hexagon/mega -I/hx/flux3/runner -c /work/engines/hexanima/wanrun.cpp -o "$TMP/wanrun.o"
 
 # libcdsprpc.so is a phone library HexAnima links against a copy "pulled from the phone". The SDK's copy lacks
 # rpcmem_init (CI run 49067753067), so: a link stub made of exactly the symbols the runners import, resolved at run
 # time from /vendor/lib64 as their app does. The stub never ships: only DT_NEEDED libcdsprpc.so is in the executables.
 SYS=$TMP/syslib; mkdir -p "$SYS"
-"$A/llvm-nm" -u --format=just-symbols "$TMP"/anima_stub.o "$TMP"/moss_stub.o "$TMP"/megarun.o "$TMP"/mossrun.o \
+"$A/llvm-nm" -u --format=just-symbols "$TMP"/anima_stub.o "$TMP"/moss_stub.o "$TMP"/megarun.o "$TMP"/mossrun.o "$TMP"/wan_stub.o "$TMP"/wanrun.o \
   | grep -E '^(remote_|rpcmem_|fastrpc_|dspqueue_)' | sort -u > "$TMP/rpc_syms.txt"
 echo "libcdsprpc.so link stub with $(wc -l < "$TMP/rpc_syms.txt") symbols:"; cat "$TMP/rpc_syms.txt"
 sed 's/.*/void &(void) {}/' "$TMP/rpc_syms.txt" > "$TMP/cdsprpc_stub.c"
@@ -73,6 +81,8 @@ $CC -shared -fPIC -Wl,-soname,libcdsprpc.so "$TMP/cdsprpc_stub.c" -o "$SYS/libcd
 
 $CXX "$TMP/megarun.o" "$TMP/anima_stub.o" -L"$SYS" -lcdsprpc -llog -o "$OUT/bin/libmegarun.so"
 $CXX "$TMP/mossrun.o" "$TMP/moss_stub.o" -L"$SYS" -lcdsprpc -llog -o "$OUT/bin/libmossrun.so"
+$CXX "$TMP/wanrun.o" "$TMP/wan_stub.o" -L"$SYS" -lcdsprpc -llog -o "$OUT/bin/libwanrun.so"
+$CXX /work/engines/hexanima/wanconv.cpp -o "$OUT/bin/libwanconv.so"
 $CXX -I/hx/hexagon/mega /hx/phone/animad.cpp -llog -o "$OUT/bin/libanimad.so"
 $CXX -pthread /hx/phone/animaconv.cpp -o "$OUT/bin/libanimaconv.so"
 $CXX -ffast-math /hx/moss/mossrun/lorafold.cpp -o "$OUT/bin/liblorafold.so"

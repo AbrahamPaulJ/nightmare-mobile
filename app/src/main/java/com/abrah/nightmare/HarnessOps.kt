@@ -1806,6 +1806,12 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             a == "vae_cpu" || a == "vae_npu" -> { HexAnima.animaVaeOff = a == "vae_cpu"; BackendProcess.stop() }
             // ⭐ The route switch itself (Settings, Performance), as a failure turns it off: `--es arg switch_on|switch_off`.
             a == "switch_on" || a == "switch_off" -> { Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, a == "switch_on"); BackendProcess.stop() }
+            // ⭐ Wan's two refusals without filling the phone, until the app restarts: `--es arg limits:<free RAM GB>,<free space GB>`.
+            a.startsWith("limits:") -> a.substringAfter(':').split(',').mapNotNull { it.trim().toDoubleOrNull() }.let { l ->
+                if (l.size == 2) { HexAnima.WAN_MIN_FREE_RAM = (l[0] * 1e9).toLong(); HexAnima.WAN_PACK_ROOM = (l[1] * 1e9).toLong() }
+                BackendProcess.stop()
+                say("hexanima limits: ${HexAnima.WAN_MIN_FREE_RAM} B of memory, ${HexAnima.WAN_PACK_ROOM} B of space")
+            }
             // ⭐ The runners' own logs, which live in the app's private cache: `--es arg log`.
             a == "log" -> HexAnima.runnerLogs(ctx).forEach { say(it) }
             a.startsWith("sideload") -> {
@@ -2601,9 +2607,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         say("installing ${spec.label} ${build.tier} (${build.bytes shr 20} MB)")
         val t0 = System.nanoTime()
         var lastPct = -1
+        val job = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
         try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                ModelInstaller.install(ctx, spec, build, onProgress = { p ->
+                ModelInstaller.install(ctx, spec, build, isCancelled = { job?.isActive == false }, onProgress = { p ->
                     // ⚠ Logged per 10%, not per megabyte: logcat drops lines
                     // under flood, and the dropped ones are the interesting end.
                     val pct = (p.fraction * 100).toInt() / 10 * 10
@@ -6287,6 +6294,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             ctx, modelId = modelId, port = Backend.PORT, res = res,
             upscalerOnly = upscalerOnly, memoryBudget = want?.memoryBudget, npu = want?.npu == true,
             flowShift = want?.flowShift, plainStart = want?.plainStart == true, snapRef = want?.snapRef ?: 0,
+            onPrepare = { say(it) },
             ownEngine = want?.ownEngine == true,
         )) {
             is BackendProcess.Start.Failed -> {

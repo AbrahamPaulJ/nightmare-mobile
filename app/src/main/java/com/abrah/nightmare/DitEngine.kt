@@ -243,7 +243,10 @@ object DitEngine {
     // `GGML_HEXAGON_HMX_I8ONLY` are set: the 8s Gen 3 / 8s Gen 4 route ([BackendProcess.hmxEnv]). CI 49223728850, branch
     // `dit-115-w8a8`, byte-identical to the S25 A/B kit, where with both unset MOSS and Anima rendered the anima113
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
-    // ⭐ Since 1.6.471: duo192 + `dit/211` (Q4_1 weights in the INT8 kernel, off without `GGML_HEXAGON_W8A8_Q4_1`, which only Wan on an
+    // ⭐ wan231: wan212 + `dit/230` (Wan 2.2 Turbo's steps through HexAnima's kernels on an 8 Gen 1, inert without `NM_WAN_EXTERN`) +
+    // `dit/231` (a faster 3x3 copy in the CPU's convolution: Wan's decode there). The skels are wan212's, byte for byte. CI 51199414767,
+    // branch `v69-wan`; GPU 51201088032, branch `dit-230-gpu`. ABI 111. The v82 GPU build, for chips off that route, stays wan212.
+    // Before it, since 1.6.471: duo192 + `dit/211` (Q4_1 weights in the INT8 kernel, off without `GGML_HEXAGON_W8A8_Q4_1`, which only Wan on an
     // INT8-only chip sets: [BackendProcess.hmxEnv]) + `dit/212` (Wan embeds the text once a step when it streams, always on, latents
     // byte-identical): Wan 2.2 on the 8s Gen 3 and 8s Gen 4 (`docs/ENGINE-PERF.md` §6). NEW skels v73-v85; v69's is the same file. CI
     // 51062321356, branch `dit-211-engine`; GPU 51062353560 and 51062361526 (v82), branch `dit-211-gpu`; v85 51062328651. ABI 111.
@@ -259,7 +262,7 @@ object DitEngine {
     // wrapper only: the skels are 1.6.431's, byte for byte. CI 50613999498, branch `dit-190-snapref`; GPU 50614011240 and
     // 50614021137 (v82), branch `dit-190-gpu`. ABI 111.
     private const val NPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-wan212/dit-engine-abi111-wan212.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-wan231/dit-engine-abi111-wan231.zip"
 
     /**
      * ⭐⭐ The Hexagon skels that go with [NPU_URL] and both GPU engines, by sha256: the files `assets/ditlibs` must hold. A dev or
@@ -289,7 +292,7 @@ object DitEngine {
      * Still ABI 110. Its own tag and file name, so the stamp tells the two apart and a switch re-fetches.
      */
     private const val GPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-wan212-gpu/dit-engine-abi111-wan212-gpu.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-wan231-gpu/dit-engine-abi111-wan231-gpu.zip"
 
     /**
      * ⭐ The GPU variant built `-march=armv8.2-a+fp16+dotprod` (GitHub #147): the same patches, for cores without the int8
@@ -350,13 +353,13 @@ object DitEngine {
 
     /** ⚠ The ARCHIVE's size, measured off the file that was uploaded. */
     val BYTES: Long get() = current().bytes
-    private const val NPU_BYTES = 23_473_093L
-    private const val NPU_SHA256 = "00ecdfb6f8d57be5de63a63e04707844079ec0007a0aae26c3901e7c9baf8355"
+    private const val NPU_BYTES = 23_481_297L
+    private const val NPU_SHA256 = "c1a17d1f38761237e41ef205ba143567423263d2b52bfa154f125f1b6831d9e5"
 
     /** The unpacked `.so`, checked after extraction. */
     /** ⚠ Public so a test can build an engine fixture without the network. */
     val FILE_BYTES: Long get() = if (v82) GPU_V82_FILE_BYTES else if (gpu) GPU_FILE_BYTES else NPU_FILE_BYTES
-    private const val NPU_FILE_BYTES = 56_531_400L
+    private const val NPU_FILE_BYTES = 56_542_848L
 
     /**
      * ⭐ The GPU variant: CI 41781422175 (branch `gpu-110`), the NPU list + 067 + 080 + 081 + `085`, `opencl=true`.
@@ -378,9 +381,9 @@ object DitEngine {
     // (`dit/025`). The plain Adreno Q4_0 GEMM accumulates in half8, so every Z-Image-family model (NitroFusion 2) came out
     // a flat green frame on any GPU without the dense DP4A kernel (item 84, an 8s Gen 4; the S25 with it off).
     // CI 44389663044, branch `dit-099-engine`. Still ABI 111, the wrapper only; the NPU engine is unchanged.
-    private const val GPU_BYTES = 24_138_681L
-    private const val GPU_FILE_BYTES = 59_334_600L
-    private const val GPU_SHA256 = "285321523037075c878867c8db335bafb4ec64f6b683f302c13b817f65b5dcc3"
+    private const val GPU_BYTES = 24_145_769L
+    private const val GPU_FILE_BYTES = 59_346_032L
+    private const val GPU_SHA256 = "33df9c99c5f515af82fd02b62656e06e9b550076783b4c9caae6b6a58f215d8f"
 
     /**
      * ⚠ A deviation from [com.abrah.nightmare.segment.Segmenter], which checks

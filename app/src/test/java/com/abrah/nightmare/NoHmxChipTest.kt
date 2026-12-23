@@ -36,7 +36,7 @@ class NoHmxChipTest {
 
     /**
      * ⭐ Wan 2.2 Turbo and Fun Control on the 8s chips since 1.6.471 (engine `wan212`): INT8 alone, decode on the NPU. The controls
-     * stay as they were: the 8 Gen 1 closed, the 8 Gen 3 on fp16, the other video models not offered on an 8s.
+     * stay as they were: the 8 Gen 1 has its own runner for Turbo alone ([HexWanTest]), the 8 Gen 3 on fp16, the other video models not offered on an 8s.
      */
     @Test
     fun wanRunsOnTheTwoSChipsOnInt8Alone() {
@@ -49,9 +49,9 @@ class NoHmxChipTest {
             assertEquals(what, "NPU, INT8 HMX", BackendProcess.routeWhere(wan, false, caps(soc)))
         }
         fun chip(arch: Int, soc: String) = DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc)
+        assertNull("Fun Control has no runner there", ModelCatalog.WAN22_FUN.buildFor(chip(69, "SM8450")))
         for ((arch, soc) in listOf(69 to "SM8450")) {
-            assertNull(soc, ModelCatalog.WAN22.buildFor(chip(arch, soc)))
-            assertFalse("$soc says its arch, not that a check failed", ModelCatalog.WAN22.chipBlocked(chip(arch, soc)))
+            assertFalse("$soc says its arch, not that a check failed", ModelCatalog.WAN22_FUN.chipBlocked(chip(arch, soc)))
             assertFalse(soc, ModelCatalog.WAN22.noHmxOn(chip(arch, soc)))
         }
         for ((arch, soc) in listOf(75 to "SM8650", 79 to "SM8750")) {
@@ -65,8 +65,8 @@ class NoHmxChipTest {
     }
 
     /**
-     * ⭐ The 8 Gen 2 and 7+ Gen 3 share v73 with the 8s chips and nothing else: Wan 2.2 Turbo and Fun Control on fp16, no 8-bit
-     * switch, no block when the INT8 self-test failed, their own plain line. ⚠ The 14B, NSFW 1.3B and H3 stay closed on all four.
+     * ⭐ The 8 Gen 2 and 7+ Gen 3 share v73 with the 8s chips, but their fp16 is right: Wan 2.2 Turbo and Fun Control run INT8
+     * products beside it, and plain fp16 (no block) when the INT8 self-test failed, with their own plain line. ⚠ The 14B, NSFW 1.3B and H3 stay closed on all four.
      */
     @Test
     fun wanRunsOnThe8Gen2AsOnThe8Gen3AndNotAsOnAnSChip() {
@@ -83,7 +83,9 @@ class NoHmxChipTest {
                         assertFalse(what, wan.int8VideoOn(c))
                         assertFalse(what, wan.chipBlocked(c))
                         assertFalse(what, wan.noHmxOn(c))
-                        assertTrue(what, BackendProcess.hmxEnv(wan, c).isEmpty())
+                        val int8 = mapOf(BackendProcess.W8A8_KEY to "1", BackendProcess.W8A8_Q4_1_KEY to "1")
+                        assertEquals(what, if (i8Bad) emptyMap() else int8, BackendProcess.hmxEnv(wan, c))
+                        assertEquals(what, if (i8Bad) "NPU" else "NPU, INT8 HMX", BackendProcess.routeWhere(wan, false, c))
                     }
                     for (other in ModelCatalog.video - two.toSet()) {
                         assertNull("${other.id} on $soc", other.buildFor(c))
@@ -150,9 +152,11 @@ class NoHmxChipTest {
     fun theWanFlowsOpenOnEveryV73Chip() {
         val open = setOf(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V, com.abrah.nightmare.canvas.MOTION)
         val closed = setOf(com.abrah.nightmare.canvas.H3REF, com.abrah.nightmare.canvas.T2V14)
+        // ⭐ Its own runner makes Wan 2.2 Turbo's clips alone ([HexWanTest]).
+        val gen1 = setOf(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
         for (r in com.abrah.nightmare.canvas.RECIPES.filter { it.id in open + closed }) {
             for (soc in listOf("SM8635", "SM8735", "SM8550", "SM7675")) assertEquals("${r.id} on $soc", r.id in open, r.runsOnDevice(caps(soc)))
-            assertFalse("${r.id} on an 8 Gen 1", r.runsOnDevice(DeviceProbe.Caps(arch = 69, vtcmMb = 8, measured = true, soc = "SM8450")))
+            assertEquals("${r.id} on an 8 Gen 1", r.id in gen1, r.runsOnDevice(DeviceProbe.Caps(arch = 69, vtcmMb = 8, measured = true, soc = "SM8450")))
             assertEquals("${r.id} asks an 8 Gen 3 what it did", r.minArch, r.floorOn(DeviceProbe.Caps(arch = 75, vtcmMb = 8, measured = true, soc = "SM8650")))
         }
     }
