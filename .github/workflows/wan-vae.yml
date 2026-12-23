@@ -109,7 +109,7 @@ jobs:
             echo "== $1 $2: $(($3 * 16))x$(($4 * 16)), $5 latent frames"; O=$RUNNER_TEMP/p.u8; rm -f "$O"
             printf 'decode %s %s %s %s %s\nquit\n' $3 $4 $5 "$RUNNER_TEMP/$2.f32" "$O" | timeout 900 "$RUNNER_TEMP/wanvae" "$LIB/libQnnHtp.so" "$LIB/libQnnSystem.so" "$RUNNER_TEMP/wctx/wan_vae_32x32_$1.bin" 2>&1 | grep -v LIBNATIVE | tail -20
             [ -s "$O" ] && python $C compare "$RUNNER_TEMP/taehv" "$RUNNER_TEMP/$2.f32" $4 $3 "$O" $6 || { echo "::error::$1 $2"; bad=1; }; }
-          look v69 wide 52 30 3 40; look v69 tall 30 52 2 40; look v69 small 30 20 2 32; look v79 wide 52 30 3 40
+          look v69 wide 52 30 3 40; look v69 tall 30 52 2 40; look v69 small 30 20 2 35; look v79 wide 52 30 3 40
           exit $bad
       - uses: actions/upload-artifact@v4
         if: always()
