@@ -65,8 +65,8 @@ class NoHmxChipTest {
     }
 
     /**
-     * ⭐ The 8 Gen 2 and 7+ Gen 3 share v73 with the 8s chips and nothing else: Wan 2.2 Turbo and Fun Control on fp16, no 8-bit
-     * switch, no block when the INT8 self-test failed, their own plain line. ⚠ The 14B, NSFW 1.3B and H3 stay closed on all four.
+     * ⭐ The 8 Gen 2 and 7+ Gen 3 share v73 with the 8s chips, but their fp16 is right: Wan 2.2 Turbo and Fun Control run INT8
+     * products beside it, and plain fp16 (no block) when the INT8 self-test failed, with their own plain line. ⚠ The 14B, NSFW 1.3B and H3 stay closed on all four.
      */
     @Test
     fun wanRunsOnThe8Gen2AsOnThe8Gen3AndNotAsOnAnSChip() {
@@ -83,7 +83,9 @@ class NoHmxChipTest {
                         assertFalse(what, wan.int8VideoOn(c))
                         assertFalse(what, wan.chipBlocked(c))
                         assertFalse(what, wan.noHmxOn(c))
-                        assertTrue(what, BackendProcess.hmxEnv(wan, c).isEmpty())
+                        val int8 = mapOf(BackendProcess.W8A8_KEY to "1", BackendProcess.W8A8_Q4_1_KEY to "1")
+                        assertEquals(what, if (i8Bad) emptyMap() else int8, BackendProcess.hmxEnv(wan, c))
+                        assertEquals(what, if (i8Bad) "NPU" else "NPU, INT8 HMX", BackendProcess.routeWhere(wan, false, c))
                     }
                     for (other in ModelCatalog.video - two.toSet()) {
                         assertNull("${other.id} on $soc", other.buildFor(c))
