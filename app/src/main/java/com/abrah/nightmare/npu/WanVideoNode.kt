@@ -623,7 +623,7 @@ object WanVideoNode : NodeType {
         // ⭐ Integer tensors made float and F32 matrices BF16, once, in place ([LoraClean]): the image nodes' rule, and
         // an F32 LoRA ran H3 7x slower than the same LoRA in BF16.
         (picked + tagged).map { File(it.first) }.distinct().forEach { f ->
-            if (runCatching { com.abrah.nightmare.LoraClean.ensure(f, bf16 = true) }.getOrDefault(false)) {
+            if (runCatching { com.abrah.nightmare.LoraLibrary.rewriting(android, f) { com.abrah.nightmare.LoraClean.ensure(f, bf16 = true) } }.getOrDefault(false)) {
                 ctx.say("  ${f.name}: rewritten for the engine (BF16), once")
             }
         }
@@ -827,14 +827,26 @@ object WanVideoNode : NodeType {
         // #29's five-clip chain: clips 1-2 clean, 3+ noise); never reproduced on the S25 (VIDEO-GGML §6).
         // With `all=disk` the weights reload for every clip anyway, so a relaunch costs ~3 s. ⚠ Only when
         // THIS process already served a clip: the first after a launch goes straight through.
-        if (arch in 1..78 && com.abrah.nightmare.BackendProcess.processId.let { it != null && it == servedBy }) {
+        // ⚠ Not for a clip whose frames are all made: only the encode is left, and a restart that failed cost it its seeds.
+        val allParts = if (motion != null && plan != null) WanFun.partsOf(plan.frames, WanFun.partFramesFor(w, h)).size else partCount
+        fun allMade() = ClipFrames.resume(marker, raw, allParts, w * h * 3L, HEADER_BYTES)?.first == allParts
+        val madeBefore = allMade()
+        if (!madeBefore && arch in 1..78 && com.abrah.nightmare.BackendProcess.processId.let { it != null && it == servedBy }) {
             ctx.say("  a fresh backend for this clip (8 Gen 3)")
             com.abrah.nightmare.BackendProcess.stop()
             if (ctx.switchKey?.invoke(keyFor(node, spec)) != true) {
                 throw IllegalStateException("node \"${node.id}\": the backend did not restart for this clip")
             }
         }
-        servedBy = com.abrah.nightmare.BackendProcess.processId
+        if (!madeBefore) servedBy = com.abrah.nightmare.BackendProcess.processId
+        // ⭐ Audit A12-5: the frames are all there and the clip is not: said, and its seeds kept ([RunResume]). ⚠ Only when
+        // the next Run can find them: the marker is really on the disk, and the seeds come back ([RunResume.carriesOn]).
+        fun keepFrames(cancelled: Boolean): Boolean {
+            if (!ClipFrames.keep(done = false, cancelled = cancelled) || !RunResume.carriesOn || !allMade()) return false
+            RunResume.framesKept(node.id)
+            ctx.warn(ctx.text(R.string.run_frames_kept, "The clip is rendered and its frames are kept until you make another clip. Press Run again to finish it without rendering"))
+            return true
+        }
         fun unwrap(r: Ops.Result<Ops.Clip>, file: File): Ops.Clip = when (r) {
             is Ops.Result.Ok -> r.value
             is Ops.Result.Err -> {
@@ -856,7 +868,7 @@ object WanVideoNode : NodeType {
         }
         // ⭐ The battery's heat around the whole clip, every part ([com.abrah.nightmare.BatteryHeat]): a warning when it is
         // warm, and with Settings' pause on, the render waits between steps while it is hot.
-        val clip = com.abrah.nightmare.BatteryHeat.watch(android, com.abrah.nightmare.Prefs.heatPause, ctx, { Ops.pauseVideo(it) }) {
+        val clip = try { com.abrah.nightmare.BatteryHeat.watch(android, com.abrah.nightmare.Prefs.heatPause, ctx, { Ops.pauseVideo(it) }) {
         if ((motion == null || plan == null) && partCount > 1) runParts(
             ctx, node, spec, arch, partCount, partPrompts, keepColours, neg.text, used, w, h, clipFrames, fps, prof,
             startPng, clipLoras, vaeTile, dir, key, raw, ::unwrap,
@@ -999,6 +1011,11 @@ object WanVideoNode : NodeType {
             Ops.Clip(raw.absolutePath, total, w, h, fps, ms)
         }
         }
+        } catch (e: Exception) {
+            // ⚠ After the last part, before the encode: joining the parts' sound can fill the disk.
+            keepFrames(cancelled = e is kotlinx.coroutines.CancellationException || coroutineContext[kotlinx.coroutines.Job]?.isActive == false)
+            throw e
+        }
         ctx.say("${clip.frames} frames in ${"%.1f".format(clip.serverMs / 1000.0)} s. Encoding")
         val job = coroutineContext[kotlinx.coroutines.Job]
         // ⚠ A failure to smooth is not a failure of the clip: it stays at its own rate, said on the node.
@@ -1085,11 +1102,9 @@ object WanVideoNode : NodeType {
             ).also { done = true }
         } finally {
             runCatching { session?.close() }
-            if (ClipFrames.keep(done, cancelled = job?.isActive == false) && marker.isFile) {
-                // ⚠ The rolled seed is part of the clip's key: kept too, or the next Run would never find the frames.
-                RunResume.framesKept = true
-                ctx.warn(ctx.text(R.string.run_frames_kept, "The clip is rendered and its frames are kept. Press Run again to finish it without rendering"))
-            } else {
+            // ⚠ The rolled seed is part of the clip's key: kept too, or the next Run would never find the frames.
+            if (done || !keepFrames(cancelled = job?.isActive == false)) {
+                RunResume.framesGone(node.id)
                 raw.delete()
                 marker.delete()
                 clip.audioPath?.let { File(it).delete() }

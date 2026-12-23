@@ -421,6 +421,9 @@ object BackendProcess {
         return spec.ownLoraFile(spec.dir(ctx))?.absolutePath
     }
 
+    /** ⭐ [LoraLibrary.rewriting], for a caller with no context of its own. */
+    fun <T> rewritingLora(f: java.io.File, block: () -> T): T = LoraLibrary.rewriting(appContext, f, block)
+
     /** ⭐ The running DiT model's weights file ([LoraKohya.ditFileOf]), or null when none is up. */
     fun launchedDitFile(): java.io.File? {
         val key = launchedKey ?: return null

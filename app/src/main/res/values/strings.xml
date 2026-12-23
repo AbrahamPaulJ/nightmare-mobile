@@ -295,6 +295,7 @@
     <string name="run_dit_all_cpu">This phone runs %1$s on its CPU: its NPU cannot run this model and the GPU route does not take it. Each step can take minutes, a large picture over an hour (a tester\'s 18 steps at 1024x1024 took 96 min). A smaller canvas or fewer steps finish sooner.</string>
     <string name="run_dit_cpu_quant">The weights of this model are %1$s, which the NPU cannot run: they run on the CPU, ten times slower or more. A Q4_0 or Q8_0 version of the same model runs on the NPU.</string>
     <string name="run_v69_npu_off">The NPU route stopped on this chip, so NPU for Anima and MOSS (HexAnima kernels) is now off in Settings. The next Run uses the GPU or CPU.</string>
+    <string name="run_npu_hangs">The NPU stopped answering twice in a row. If it keeps happening, turn off “%1$s” in Settings: the next Run then uses the GPU or CPU.</string>
     <string name="run_ref_fit_warning">%1$s with a reference: %2$s is probably too big for this phone and may fail. %3$s fits. Trying anyway</string>
     <string name="run_h3_edit_raised">MiniMax H3 Image smears an edit this small: rendering at %1$s instead of %2$s</string>
     <string name="feature_missing_convert">This conversion has no %1$s. Convert it again in npuforge with %1$s ticked.</string>
@@ -1553,7 +1554,7 @@
     <string name="run_smooth_chip">Smooth motion needs a Snapdragon 8 Gen 3 or newer. The clip stays at %1$s fps</string>
     <string name="run_smooth_size">Smooth motion works up to 1280x736 or 736x1280; %1$s is larger. The clip stays at %2$s fps</string>
     <string name="run_smooth_failed">Smooth motion failed (%1$s). The clip stays at %2$s fps</string>
-    <string name="run_frames_kept">The clip is rendered and its frames are kept. Press Run again to finish it without rendering</string>
+    <string name="run_frames_kept">The clip is rendered and its frames are kept until you make another clip. Press Run again to finish it without rendering</string>
     <string name="interp_about">Doubles a Wan clip\'s frame rate with a new frame between every pair, for the Smooth motion switch on the video nodes (IFRNet, MIT).</string>
     <string name="models_delete_interp_body">Frees %1$d MB. Getting it back is a %2$d MB download. A video node with Smooth motion on will ask for it again.</string>
     <string name="whole_body_about">Reads a person\'s body, hands and face from every frame for Motion transfer\'s Pose mode (DWPose, Apache 2.0).</string>

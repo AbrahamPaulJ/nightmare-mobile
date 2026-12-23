@@ -106,6 +106,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * executor -- and building it eagerly would construct the JS runtime at app
      * start through that reference.
      */
+    /** ⚠ A test stands in for the engine with these two, set before the first run. */
+    internal var host: OpHost = BackendHost
+    internal var relaunch: suspend (ContextKey) -> Boolean = { ensureBackend(it) }
+
     private val executor by lazy {
         // ⚠ The Context is for OutputNode, which writes to MediaStore. Nothing
         // else in the executor touches the platform, and the parameter is
@@ -113,7 +117,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         Executor(
             // ⚠ A live view of [nodeTypes], not `plugins.types`: the held types ([withHeld], Fibo's inpaint, #179) must
             // reach the executor while a harness A/B runs. Given the plain map it refused `unknown type "fibo2.inpaint"`.
-            images = images, android = ctx,
+            host = host, images = images, android = ctx,
             types = object : AbstractMap<String, NodeType>() {
                 override val entries get() = nodeTypes().entries
                 override fun get(key: String) = nodeTypes()[key]
@@ -122,7 +126,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // ⭐⭐ The relaunch, mid-graph. The executor decides WHEN a different
             // checkpoint is needed; this is the layer that already knows how to
             // start one and wait for /health.
-            switchKey = { key -> ensureBackend(key) },
+            switchKey = { key -> relaunch(key) },
             loadedKey = { BackendProcess.launchedKey },
             // ⭐ The NSFW output filter: a no-op while it is off ([ContentFilter.screen]).
             screen = { v -> ContentFilter.screen(ctx, images, v) },
@@ -2909,6 +2913,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
          * locks still find them; never written into the flow.
          */
         pinned: Map<String, Map<String, String>> = emptyMap(),
+        /** ⚠ A batch over seeds: the next Run rolls new ones, so nothing it leaves can be carried on ([com.abrah.nightmare.npu.RunResume]). */
+        freshNextTime: Boolean = false,
     ): GraphRun {
         // ⭐ In use for the whole run, so an out-of-sight release waits for it
         // ([BackendIdle]) — and `finally`, so a failed run still ends the use.
@@ -2919,7 +2925,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.NonCancellable) { BackendIdle.begin() }
         RunWakeLock.begin(ctx)
         try {
-            return runRolled(workflow, onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview)
+            return runRolled(workflow, onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview, freshNextTime)
         } finally {
             try { releaseBackendIfTooBig() } finally { BackendIdle.end(); RunWakeLock.end() }
         }
@@ -3024,6 +3030,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         pinned: Map<String, Map<String, String>> = emptyMap(),
         onValue: (String, Value) -> Unit = { _, _ -> },
         onPreview: (String, ByteArray) -> Unit = { _, _ -> },
+        freshNextTime: Boolean = false,
     ): GraphRun {
         // ⭐ Audit A03-2: a setting outside the cache key changed since this cache was filled ([RenderSettings]).
         RenderSettings.version.let { v -> if (v != cachedUnder) { cachedUnder = v; dropNodeCache() } }
@@ -3078,8 +3085,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         if (rolled.isNotEmpty()) {
             say("rolled seed: " + rolled.entries.joinToString { "${it.key}=${it.value}" })
         }
-        com.abrah.nightmare.npu.RunResume.framesKept = false
-        if (resumable) com.abrah.nightmare.npu.RunResume.save(ctx, resumeKey, rolled)
+        com.abrah.nightmare.npu.RunResume.begun(ctx, resumeKey, rolled, rolledFix, carriesOn = !freshNextTime, resumable = resumable)
         try {
         return executor.run(
             Graph(nodes),
@@ -3160,7 +3166,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         }
         } finally {
             // ⚠ However it ended (done, failed, cancelled): only a killed process, or finished frames, keeps the seeds.
-            if (hasClip) com.abrah.nightmare.npu.RunResume.ended(ctx, resumeKey, rolled)
+            if (hasClip) com.abrah.nightmare.npu.RunResume.ended(ctx, resumeKey, rolled, rolledFix)
         }
     }
 
@@ -3220,13 +3226,11 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // by hand during development. It cannot be verified, so it is
             // replaced rather than trusted.
             // ⭐ The INT8 HMX choice is bound at launch but is not in the key: a changed one relaunches too.
-            val i8Stale = have == target && BackendProcess.i8HmxStale(ctx, ModelCatalog.byId(target.model))
-            if (have == target && !i8Stale) return true
-            if (i8Stale) say("the INT8 HMX setting changed since this backend launched. Relaunching") else
-            say(
+            val unfit = if (have == target) unfitToServe(target) else
                 if (have == null) "the running backend was not started by this app. Relaunching"
                 else "the backend is serving $have but this graph needs $target. Relaunching"
-            )
+            if (unfit == null) return true
+            say(unfit)
             stopBackend()
         } else when (whenSilent(BackendProcess.isRunning, BackendProcess.launchedKey, target)) {
             Silent.LAUNCH -> Unit
@@ -3235,9 +3239,13 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // running" and failed. ⚠ Waited on, not stopped: a load of 50 s is a slow phone's ordinary one.
             Silent.WAIT -> {
                 say("the backend is still starting. Waiting for it…")
-                if (awaitServing()) return true
+                if (awaitServing()) {
+                    // ⚠ Asked as a launch asks: this one's own launch gave up before its self-test's answer was read.
+                    val unfit = unfitToServe(target) ?: return true
+                    say(unfit)
+                }
                 // ⚠ Twice the wait and no answer: it hangs. Stopped, so the launch below starts a clean one.
-                if (BackendProcess.isRunning) say("it has not answered. Starting it again", bad = true)
+                else if (BackendProcess.isRunning) say("it has not answered. Starting it again", bad = true)
                 stopBackend()
             }
         }
@@ -6244,6 +6252,12 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         return launchOnce(want, upscalerOnly)
     }
 
+    /** ⭐ Why the backend serving [target] must be started again all the same, in words for the log; null when it is fit. */
+    private fun unfitToServe(target: ContextKey): String? = unfit(
+        hmxFailed = BackendProcess.takeHmxFailure(),
+        i8Stale = BackendProcess.i8HmxStale(ctx, ModelCatalog.byId(target.model)),
+    )
+
     /** Up to 45 s for the launched backend to answer; false when it did not, or exited. */
     private suspend fun awaitServing(): Boolean {
         for (s in 1..45) {
@@ -6324,6 +6338,13 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
 
 /** ⭐ What a Run does about a backend that does not answer /health ([HarnessOps.ensureBackend], audit A04-5). */
 internal enum class Silent { LAUNCH, WAIT, REPLACE }
+
+/** ⚠ Pure: a serving backend that would render wrong, or as Settings no longer say: started again ([HarnessOps.ensureBackend]). */
+internal fun unfit(hmxFailed: Boolean, i8Stale: Boolean): String? = when {
+    hmxFailed -> "this phone's NPU matrix unit (HMX) failed its self-test. Starting again without it: slower, but right"
+    i8Stale -> "the INT8 HMX setting changed since this backend launched. Relaunching"
+    else -> null
+}
 
 /** ⚠ Pure: no process, launch one; one still loading what this Run needs, wait for it; one loading something else, stop it. */
 internal fun whenSilent(running: Boolean, have: ContextKey?, want: ContextKey): Silent =

@@ -2357,12 +2357,12 @@ class SdSampler(
             ?: throw IllegalStateException("LoRAs need an Android context on this host")
         return parseLoras(BackendProcess.lorasDir(android), text).onEach { (path, _) ->
             // ⭐ Integer tensors abort the DiT engine ([LoraClean]); made float once, here.
-            if (runCatching { LoraClean.ensure(java.io.File(path)) }.getOrDefault(false)) {
+            if (runCatching { LoraLibrary.rewriting(android, java.io.File(path)) { LoraClean.ensure(java.io.File(path)) } }.getOrDefault(false)) {
                 ctx.say("  ${java.io.File(path).name}: integer tensors made float for the engine")
             }
             // ⭐ kohya's `lora_unet_*` names renamed to the engine's, against this model's own tensors ([LoraKohya]).
             if (model?.family?.dit == true) {
-                val n = runCatching { LoraKohya.ensure(java.io.File(path), LoraKohya.ditFileOf(android, model)) }.getOrDefault(0)
+                val n = runCatching { LoraLibrary.rewriting(android, java.io.File(path)) { LoraKohya.ensure(java.io.File(path), LoraKohya.ditFileOf(android, model)) } }.getOrDefault(0)
                 if (n > 0) ctx.say("  ${java.io.File(path).name}: $n kohya names renamed for the engine")
             }
         }

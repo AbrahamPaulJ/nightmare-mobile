@@ -17,6 +17,16 @@ class SilentBackendTest {
         assertEquals("an upscale-only server", Silent.REPLACE, whenSilent(running = true, have = null, want = a))
     }
 
+    /** ⭐ A backend that answers late is asked what a launch asks: its self-test, and the INT8 setting. */
+    @Test
+    fun aBackendWaitedForIsStillAskedWhetherItIsFit() {
+        assertEquals(null, unfit(hmxFailed = false, i8Stale = false))
+        assertTrue("HMX" in unfit(hmxFailed = true, i8Stale = false)!!)
+        assertTrue("INT8" in unfit(hmxFailed = false, i8Stale = true)!!)
+        val src = java.io.File("src/main/java/com/abrah/nightmare/HarnessOps.kt").readText()
+        assertEquals("the one that answers and the one waited for", 2, Regex("[^n] unfitToServe\\(target\\)").findAll(src).count())
+    }
+
     /** ⚠ The loop itself needs a live process; that it asks is read from the source. */
     @Test
     fun theLaunchAsksIt() {

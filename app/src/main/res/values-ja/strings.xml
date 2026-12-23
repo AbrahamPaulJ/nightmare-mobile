@@ -287,6 +287,7 @@
     <string name="run_dit_all_cpu">この端末では %1$s を CPU で実行します。NPU ではこのモデルを実行できず、GPU ルートも対応していません。1 ステップに数分、大きな画像では 1 時間以上かかることがあります（テスターの 1024x1024・18 ステップで 96 分）。キャンバスを小さくするかステップを減らすと早く終わります。</string>
 <string name="run_dit_cpu_quant">このモデルの重みは %1$s で、NPU では実行できません。CPU で実行されるため、10 倍以上遅くなります。同じモデルの Q4_0 または Q8_0 版は NPU で実行できます。</string>
 <string name="run_v69_npu_off">このチップで NPU ルートが停止したため、設定の「Anima と MOSS を NPU で実行 (HexAnima カーネル)」をオフにしました。次回の実行では GPU または CPU を使用します。</string>
+<string name="run_npu_hangs">NPU が 2 回続けて応答しなくなりました。繰り返す場合は、設定の「%1$s」をオフにしてください。次回の実行から GPU または CPU を使います。</string>
 <string name="run_ref_fit_warning">参照ありの %1$s：%2$s はこのスマートフォンには大きすぎる可能性があり、失敗するかもしれません。%3$s なら収まります。それでも実行します</string>
 <string name="run_h3_edit_raised">MiniMax H3 Image はこの小ささの編集ではぼやけます：%2$s ではなく %1$s でレンダリングします</string>
 <string name="feature_missing_convert">この変換には %1$s が含まれていません。npuforge で %1$s にチェックを入れて再変換してください。</string>
@@ -1535,7 +1536,7 @@
 <string name="run_smooth_chip">スムーズモーションには Snapdragon 8 Gen 3 以降が必要です。クリップは %1$s fps のままです</string>
 <string name="run_smooth_size">スムーズモーションは最大 1280x736 または 736x1280 まで対応します；%1$s はそれより大きいです。クリップは %2$s fps のままです</string>
 <string name="run_smooth_failed">スムーズモーションに失敗しました（%1$s）。クリップは %2$s fps のままです</string>
-<string name="run_frames_kept">クリップの生成は終わっており、フレームは保存されています。もう一度「実行」を押すと、生成し直さずに仕上げます</string>
+<string name="run_frames_kept">クリップの生成は終わっており、フレームは次に別のクリップを作るまで保存されます。もう一度「実行」を押すと、生成し直さずに仕上げます</string>
 <string name="interp_about">各ペアの間に新しいフレームを生成して Wan クリップのフレームレートを2倍にします。動画ノードのスムーズモーションスイッチ用です (IFRNet, MIT)。</string>
 <string name="models_delete_interp_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。スムーズモーションがオンの動画ノードは再度要求します。</string>
 <string name="whole_body_about">Motion transfer の Pose モードのために、全フレームから人物の体・手・顔を読み取ります (DWPose, Apache 2.0)。</string>

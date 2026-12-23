@@ -52,19 +52,29 @@ class ClipFramesTest {
     @Test
     fun theSeedsOfKeptFramesComeBackAndWordNoCrash() {
         val key = RunResume.keyOf(clip)
-        RunResume.framesKept = true
-        RunResume.ended(ctx, key, mapOf("v" to 42))
-        assertEquals(mapOf("v" to mapOf("seed" to "42")), RunResume.pinsFor(ctx, key))
+        fun begin() = RunResume.begun(ctx, key, mapOf("v" to 42), mapOf("s" to 9), carriesOn = true, resumable = false)
+        begin()
+        RunResume.framesKept("v")
+        RunResume.ended(ctx, key, mapOf("v" to 42), mapOf("s" to 9))
+        // ⚠ The Fix seed too: a new face is a new start picture, so a new clip.
+        val pins = mapOf("v" to mapOf("seed" to "42"), "s" to mapOf("fix_seed" to "9"))
+        assertEquals(pins, RunResume.pinsFor(ctx, key))
         assertFalse(RunResume.pending(ctx))
+        // A run that stops before the clip changes nothing.
+        begin()
+        RunResume.ended(ctx, key, mapOf("v" to 42), mapOf("s" to 9))
+        assertEquals(pins, RunResume.pinsFor(ctx, key))
         // The next run finishes the clip: the one after rolls fresh.
-        RunResume.ended(ctx, key, mapOf("v" to 42))
+        begin()
+        RunResume.framesGone("v")
+        RunResume.ended(ctx, key, mapOf("v" to 42), mapOf("s" to 9))
         assertNull(RunResume.pinsFor(ctx, key))
     }
 
     @Test
     fun aKilledRunStillWordsTheNoticeAndAnotherFlowLeavesItsRecord() {
         val key = RunResume.keyOf(clip)
-        RunResume.save(ctx, key, mapOf("v" to 7))
+        RunResume.begun(ctx, key, mapOf("v" to 7), emptyMap(), carriesOn = true, resumable = true)
         assertTrue(RunResume.pending(ctx))
         RunResume.ended(ctx, "another", mapOf("v" to 1))
         assertEquals(mapOf("v" to mapOf("seed" to "7")), RunResume.pinsFor(ctx, key))
