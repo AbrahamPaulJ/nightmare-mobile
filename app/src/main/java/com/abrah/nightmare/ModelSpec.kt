@@ -805,7 +805,8 @@ data class ModelSpec(
         // ⭐ GitHub #104 Round 2: MOSS-Image SFT on an 8 Gen 1 with the HexAnima route on ([HexAnima.wants]): the pack is
         // made from exactly these files on the phone, whatever arch the ggml builds ask. A tester's 8 Gen 1 "cannot
         // download it" (2026-12-13). Streamed by `mossrun`, so no RAM floor beyond the build's own.
-        if (family == Family.MOSS && DitRoute.hexAnima(this, caps)) builds.firstOrNull { it.ramOk(caps) }?.let { return it }
+        // ⭐ Wan 2.2 Turbo the same: its pack is made from this very `dit.gguf` ([HexAnima.prepareWan]).
+        if ((family == Family.MOSS || family == Family.WAN) && DitRoute.hexAnima(this, caps)) builds.firstOrNull { it.ramOk(caps) }?.let { return it }
         // ⭐⭐ The CPU route ([BackendProcess.ditOnCpu]): a Snapdragon below v73 renders a DiT on the CPU, so the NPU's
         // arch says nothing about it. The 888 (v68) was refused Anima Turbo and 2.9B as "needs v69" while the 8 Gen 1
         // ran them on the same CPU route (the user's S21 FE, 2026-11-21). The v69-tier builds, on RAM alone.

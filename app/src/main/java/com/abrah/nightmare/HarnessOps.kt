@@ -6194,6 +6194,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             ctx, modelId = modelId, port = Backend.PORT, res = res,
             upscalerOnly = upscalerOnly, memoryBudget = want?.memoryBudget, npu = want?.npu == true,
             flowShift = want?.flowShift, plainStart = want?.plainStart == true, snapRef = want?.snapRef ?: 0,
+            onPrepare = { say(it) },
         )) {
             is BackendProcess.Start.Failed -> {
                 say("start failed. ${r.why}", bad = true)

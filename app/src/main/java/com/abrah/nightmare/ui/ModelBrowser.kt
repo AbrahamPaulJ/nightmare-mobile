@@ -224,9 +224,12 @@ fun archLabel(arch: Int): String = when {
  */
 const val S_CHIPS_LABEL = "8s Gen 3+"
 
+/** ⭐ ...and a flow only its 8 Gen 1 route opens ([com.abrah.nightmare.canvas.Recipe.gen1Model]). ⚠ Not "8 Gen 1+": the 8 Gen 2 has no such route. */
+const val GEN1_LABEL = "8 Gen 1"
+
 /** ⭐ A flow's chip badge on this phone. */
 internal fun flowChipLabel(r: com.abrah.nightmare.canvas.Recipe, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
-    if (r.floorOn(caps) != r.minArch) S_CHIPS_LABEL else archLabel(r.minArch)
+    if (r.gen1RunsOn(caps)) GEN1_LABEL else if (r.floorOn(caps) != r.minArch) S_CHIPS_LABEL else archLabel(r.minArch)
 
 /** ⭐ A model's: the LOWEST floor of any build ([StatusLine]). */
 internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
@@ -662,12 +665,16 @@ internal fun recommendedRows(
 }
 
 /**
- * ⭐ Wan 2.2 on the 8s chips: one plain line, or why it is blocked ([com.abrah.nightmare.ModelSpec.int8VideoBlocked]); null elsewhere.
+ * ⭐ Wan 2.2 on the 8 Gen 1 ([com.abrah.nightmare.HexAnima]): what it makes there and the copy it adds.
+ * ⭐ On the 8s chips: one plain line, or why it is blocked ([com.abrah.nightmare.ModelSpec.int8VideoBlocked]); null elsewhere.
  * ⚠ Both cards call it: a video model is drawn by [AddonCard], never by [StatusLine], and 1.6.471 had it in the wrong one.
  */
 @Composable
 internal fun int8VideoNote(spec: ModelSpec): String? {
     val caps = com.abrah.nightmare.DeviceProbe.caps()
+    if (com.abrah.nightmare.HexAnima.wantsWan(spec) && com.abrah.nightmare.HexAnima.wants(spec, caps)) return stringResource(
+        R.string.wan_gen1_note, com.abrah.nightmare.DeviceProbe.DIT_NO_HMX_SOCS[caps.soc] ?: caps.soc,
+    )
     if (!spec.int8VideoOn(caps)) return null
     return stringResource(
         if (spec.int8VideoBlocked(caps)) R.string.wan_int8_blocked else R.string.wan_int8_experimental,

@@ -6228,7 +6228,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⭐ H3 from a prompt or a first frame; H3 Reference only in its own flow (a picture on `reference`).
                 ModelCatalog.MINIMAX_H3 -> com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
                 ModelCatalog.MINIMAX_H3_REF -> com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.H3REF)
-                else -> com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
+                // ⭐ The 8 Gen 1 makes clips from text only ([HexAnima.WAN_I2V]): one flow, so it opens at once.
+                else -> if (HexAnima.wants(spec) && !HexAnima.WAN_I2V) com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V)
+                    else com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
             },
             unsavedFlow = unsavedFlow(),
             videoType = when (spec) {
@@ -11539,7 +11541,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // used to wait for ever until Cancel, which ended the trial). It ends here the same way, and "Run again"
         // starts the Run once more on the GPU or CPU by itself.
         // ⭐ Since 1.6.370 the switch is the HexAnima route ([HexAnima]): its runner's failure ends it the same way.
-        if (Prefs.v69Npu && BackendProcess.launchedHexAnima && BackendProcess.newestLaunch().let {
+        if (Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan && BackendProcess.newestLaunch().let {
                 BackendProcess.npuProcessFailed(it) || BackendProcess.hexAnimaFailed(it)
             }
         ) {
@@ -11943,7 +11945,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         BackendProcess.stop()
                         // ⭐ GitHub #104: the v69 NPU trial hung (an 8 Gen 1 in its first encoder segment), so it ends
                         // here and the next Run is the GPU or CPU route, said in the run log, not left for Settings.
-                        if (Prefs.v69Npu && BackendProcess.launchedHexAnima) {
+                        // ⚠ Not Wan's: its steps are quiet for seconds, so a Cancel says nothing about the chip.
+                        if (Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan) {
                             Prefs.setLowRam(getApplication(), Prefs.KEY_V69_NPU, false)
                             // ⚠ GitHub #104 retest: the switch WAS off, but Settings draws [lowRam], which only
                             // [chooseLowRam] refreshed, so it still showed on ("switch not turn off itself").

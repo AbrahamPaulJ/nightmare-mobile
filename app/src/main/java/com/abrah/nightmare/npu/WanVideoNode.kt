@@ -96,7 +96,9 @@ object WanVideoNode : NodeType {
         Widget(com.abrah.nightmare.SdSampler.LORAS, "string", ""),
         Widget("seed", "int", "0", hintRes = R.string.hint_seed_clip),
         // ⭐ 0 = ONE frame, a still picture (a tester's wish, 2026-10-19: "1 frame Wan 2.2, basically a txt to img").
-        Widget("seconds", "int", "5", 0.0, MAX_SECONDS.toDouble(), hintRes = R.string.hint_wan_seconds),
+        // ⭐ The 8 Gen 1's few lengths are chips, as MiniMax H3's ([gen1Lengths]).
+        if (onGen1()) Widget("seconds", "string", GEN1_DEFAULT, options = gen1Lengths().keys.toList(), hintRes = R.string.hint_wan_seconds)
+        else Widget("seconds", "int", "5", 0.0, MAX_SECONDS.toDouble(), hintRes = R.string.hint_wan_seconds),
         // ⭐ Twice the frames, a new one between every pair ([FrameInterp], the user's call 2026-10-26). Every Wan node.
         Widget(SMOOTH, "bool", "false", hintRes = R.string.hint_wan_smooth),
         // ⭐ Up to 10 parts, each starting on the last frame of the one before ([WanParts], the user's call 2026-10-27).
@@ -262,6 +264,7 @@ object WanVideoNode : NodeType {
         if (node.type == WanFunNode.name) WanFun.windowOf(p).let { (s, e) -> WanFun.framesForGap(e - s, WanFun.fpsOf(p)) }
         // ⭐ MiniMax H3: its length chips ([H3Node.LENGTHS]), not whole seconds.
         else if (node.type == H3Node.name) H3Node.framesOf(p)
+        else if (node.type == name && onGen1()) gen1Frames(p["seconds"])
         else profileOf(node.type).let { prof ->
             framesFor((p["seconds"]?.toIntOrNull() ?: prof.maxSeconds).coerceAtMost(prof.maxSeconds), prof)
         }
@@ -398,6 +401,7 @@ object WanVideoNode : NodeType {
 
     /** ⭐ The seconds a new Wan flow opens on: [MAX_SECONDS], or 2 on an 8 Gen 3 ([fitsNpuMap]). */
     fun openingSeconds(): Int {
+        if (onGen1()) return GEN1_DEFAULT.toInt()
         val caps = com.abrah.nightmare.DeviceProbe.caps()
         return if (caps.known && caps.arch in 1..78) V75_SECONDS else MAX_SECONDS
     }
@@ -522,8 +526,37 @@ object WanVideoNode : NodeType {
         WanA14Node.name -> if (arch in 1 until com.abrah.nightmare.ModelCatalog.DIT_MIN_ARCH) A14B_LOW_ARCH else A14B
         WanNsfw13Node.name -> NSFW13
         H3Node.name -> H3
+        name -> turboHere()
         else -> TURBO
     }
+
+    /**
+     * ⭐ Wan 2.2 Turbo on an 8 Gen 1 ([com.abrah.nightmare.HexAnima]): up to 832x480, where 2 s is 5,070 tokens; `wanrun` refuses
+     * more than 6,016. ⚠ With less than [GEN1_WHOLE_DECODE_RAM] of RAM it stops at 1 s, and the decode, the largest buffer (1.6 GB
+     * on the S25), goes in tiles.
+     */
+    val GEN1 = TURBO.copy(maxArea = 832 * 480, maxSeconds = 2)
+    val GEN1_LOW_RAM = GEN1.copy(maxSeconds = 1, decodeWholeArea = 0L)
+
+    /** ⭐ The lengths offered there, by their chip: 9 frames is a first look, in about half the time of 1 s. */
+    fun gen1Lengths(caps: com.abrah.nightmare.DeviceProbe.Caps = com.abrah.nightmare.DeviceProbe.caps()): Map<String, Int> =
+        linkedMapOf("0.4" to 9, "1" to 25, "2" to 49).filterValues { it <= turboHere(caps).maxSeconds * FPS + 1 }
+    private const val GEN1_DEFAULT = "1"
+
+    /** ⚠ Pure: the nearest of [gen1Lengths] to a node's Seconds, which a flow from another phone may hold at 5. */
+    fun gen1Frames(seconds: String?, caps: com.abrah.nightmare.DeviceProbe.Caps = com.abrah.nightmare.DeviceProbe.caps()): Int {
+        val want = (seconds?.toDoubleOrNull() ?: GEN1_DEFAULT.toDouble()) * FPS + 1
+        return gen1Lengths(caps).values.minBy { kotlin.math.abs(it - want) }
+    }
+
+    private const val GEN1_WHOLE_DECODE_RAM = 10L shl 30
+
+    /** ⭐ This node's own model on this phone. */
+    fun turboHere(caps: com.abrah.nightmare.DeviceProbe.Caps = com.abrah.nightmare.DeviceProbe.caps()): WanProfile =
+        if (!onGen1(caps)) TURBO else if (caps.ramBytes in 1 until GEN1_WHOLE_DECODE_RAM) GEN1_LOW_RAM else GEN1
+
+    private fun onGen1(caps: com.abrah.nightmare.DeviceProbe.Caps = com.abrah.nightmare.DeviceProbe.caps()): Boolean =
+        com.abrah.nightmare.HexAnima.wants(ModelCatalog.WAN22, caps)
 
     /** ⭐ This phone's arch for [profileOf] and [memoryBudget], 0 when the chip table does not know it. */
     fun deviceArch(): Int = com.abrah.nightmare.DeviceProbe.caps().let { if (it.known) it.arch else 0 }
@@ -582,6 +615,11 @@ object WanVideoNode : NodeType {
                 "node \"${node.id}\": nothing is wired into \"prompt\". " +
                     "drag a Prompt node out of the palette and connect it"
             )
+        // ⭐ The 8 Gen 1's own kernels: text to video, one part, no LoRA (their weights are a copy made without any).
+        val gen1 = spec == ModelCatalog.WAN22 && onGen1()
+        if (gen1 && !com.abrah.nightmare.HexAnima.WAN_I2V && inputs["image"] != null) throw IllegalArgumentException(
+            ctx.text(R.string.run_wan_gen1_picture, "Wan makes clips from text only on this phone for now. Unwire the picture, or open Text to video")
+        )
         // ⭐ `<lora:name:0.8>` tags become Wan LoRAs (a tester's ask, 2026-10-14): the image nodes'
         // lookup ([PromptLoras.resolve] in the LoRA folder), sent with the request. ⚠ A LoRA fits its own model: a 5B
         // one on the 5B, a 14B one (Wan 2.1 or 2.2) on the 14B (the engine logs what it bound).
@@ -596,8 +634,11 @@ object WanVideoNode : NodeType {
         // ⭐ MiniMax H3 takes them since 1.6.269 (a tester's ask, 2026-10-30): CivitAI's H3 LoRAs bind in both their forms,
         // `lora_A/B` and kohya's `lora_unet_*` (all tensors applied, S25, `docs/MINIMAX-H3.md` §5g).
         val sound = profileOf(node.type).sound
-        val takesLoras = driving == null
-        if (!takesLoras) {
+        val takesLoras = driving == null && !gen1
+        if (gen1) {
+            val named = (com.abrah.nightmare.LoraSpec.parse(effectiveParams(node)[com.abrah.nightmare.SdSampler.LORAS]).map { it.name } + (pos.tags + neg.tags).map { it.name }).distinct()
+            if (named.isNotEmpty()) ctx.warn(ctx.text(R.string.run_wan_gen1_loras, "Wan takes no LoRAs on this phone: %1\$s skipped", named.joinToString()))
+        } else if (!takesLoras) {
             (pos.tags + neg.tags).forEach { t ->
                 ctx.warn(ctx.text(R.string.run_lora_motion_skipped, "Motion transfer takes no LoRAs: \"%1\$s\" from the prompt was skipped", t.name))
             }
@@ -758,7 +799,13 @@ object WanVideoNode : NodeType {
         }
 
         // ⭐⭐ Parts ([WanParts]): not Motion transfer (its own parts), not a one-frame still.
-        val partCount = if (driving == null && frames > 1) WanParts.countOf(p) else 1
+        val partCount = if (driving == null && frames > 1) WanParts.countOf(p).let { n ->
+            // ⚠ A later part starts on a picture, the last frame of the one before.
+            if (n > 1 && gen1 && !com.abrah.nightmare.HexAnima.WAN_I2V) {
+                ctx.warn(ctx.text(R.string.run_wan_gen1_parts, "Wan makes one part a clip on this phone: the first of %1\$s is made", n.toString()))
+                1
+            } else n
+        } else 1
         // ⚠ A later part starts on the last frame of the one before: a first frame, which sd.cpp refuses beside a reference.
         if (partCount > 1 && h3Ref != null) throw IllegalArgumentException(
             "node \"${node.id}\": a reference clip is one part. Set Parts to 1, or continue it from its last frame without the reference"
@@ -820,7 +867,7 @@ object WanVideoNode : NodeType {
         // #29's five-clip chain: clips 1-2 clean, 3+ noise); never reproduced on the S25 (VIDEO-GGML §6).
         // With `all=disk` the weights reload for every clip anyway, so a relaunch costs ~3 s. ⚠ Only when
         // THIS process already served a clip: the first after a launch goes straight through.
-        if (arch in 1..78 && com.abrah.nightmare.BackendProcess.processId.let { it != null && it == servedBy }) {
+        if (arch in 1..78 && !gen1 && com.abrah.nightmare.BackendProcess.processId.let { it != null && it == servedBy }) {
             ctx.say("  a fresh backend for this clip (8 Gen 3)")
             com.abrah.nightmare.BackendProcess.stop()
             if (ctx.switchKey?.invoke(keyFor(node, spec)) != true) {
@@ -835,6 +882,9 @@ object WanVideoNode : NodeType {
                 // ⭐ An NPU that could not map the clip's working buffer, said as such: the engine
                 // crashes right after (SIGSEGV), and testers saw only "EOFException" (GitHub #20).
                 val log = com.abrah.nightmare.BackendProcess.newestLaunch()
+                if (gen1) com.abrah.nightmare.HexAnima.wanFailure(log)?.let { why ->
+                    throw IllegalStateException("node \"${node.id}\": Wan stopped on this phone's NPU ($why). Press Run to try again")
+                }
                 // ⚠ The engine can also refuse and LIVE: `cannot make enough memory available … need 4847 MB
                 // device / 2816 MB budget`, then a 200 stream error "generate_video failed" (a tester's
                 // 928x928, 121 frames on an 8 Gen 3, 2026-10-16), which the -1 test missed.

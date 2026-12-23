@@ -36,7 +36,7 @@ class NoHmxChipTest {
 
     /**
      * ⭐ Wan 2.2 Turbo and Fun Control on the 8s chips since 1.6.471 (engine `wan212`): INT8 alone, decode on the NPU. The controls
-     * stay as they were: the 8 Gen 2 and 8 Gen 1 closed, the 8 Gen 3 on fp16, the other video models not offered on an 8s.
+     * stay as they were: the 8 Gen 2 closed (the 8 Gen 1 has its own runner, [HexWanTest]), the 8 Gen 3 on fp16, the other video models not offered on an 8s.
      */
     @Test
     fun wanRunsOnTheTwoSChipsOnInt8Alone() {
@@ -49,7 +49,8 @@ class NoHmxChipTest {
             assertEquals(what, "NPU, INT8 HMX", BackendProcess.routeWhere(wan, false, caps(soc)))
         }
         fun chip(arch: Int, soc: String) = DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc)
-        for ((arch, soc) in listOf(73 to "SM8550", 69 to "SM8450")) {
+        assertNull("Fun Control has no runner there", ModelCatalog.WAN22_FUN.buildFor(chip(69, "SM8450")))
+        for ((arch, soc) in listOf(73 to "SM8550")) {
             assertNull(soc, ModelCatalog.WAN22.buildFor(chip(arch, soc)))
             assertFalse("$soc says its arch, not that a check failed", ModelCatalog.WAN22.chipBlocked(chip(arch, soc)))
             assertFalse(soc, ModelCatalog.WAN22.noHmxOn(chip(arch, soc)))
