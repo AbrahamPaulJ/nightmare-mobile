@@ -106,4 +106,13 @@ class RunFactsTest {
             "      context 12288 floats", "      encoder_hidden_states [1,77,2048]  pooled [1,1280]", "",
         )) assertNull(raw, RunFacts.videoLine(raw))
     }
+
+    /** TG-067's diagnostic engine: a fault of step 1 is still in the full log after thousands of backend lines. */
+    @Test
+    fun theMatmulChecksLinesOutliveTheBackendLog() {
+        RunFacts.begin(Graph(emptyList()))
+        RunFacts.backendLine("12.0ms [ ERROR ] [dit] ggml-hex: mm verify: batch 3: 1 of 30 row blocks DIFFERED")
+        repeat(5000) { RunFacts.backendLine("1ms [  INFO ] [dit] streamed step $it") }
+        assertEquals(listOf("mm verify: batch 3: 1 of 30 row blocks DIFFERED"), RunFacts.snapshot().engineLog)
+    }
 }

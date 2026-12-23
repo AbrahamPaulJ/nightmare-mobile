@@ -118,9 +118,13 @@ object RunFacts {
     fun backendLine(line: String) {
         val at = line.indexOf(DECODE_CHECK)
         if (at >= 0) decode = line.substring(at + DECODE_CHECK.length).trim()
+        // The diagnostic engine of TG-067 alone prints these: kept for the whole run, the backend log holds only its last 400 lines.
+        val mm = line.indexOf(MM_VERIFY)
+        if (mm >= 0) engineLine(line.substring(mm))
     }
 
     private const val DECODE_CHECK = "decode check: "
+    private const val MM_VERIFY = "mm verify: "
 
     /** ⭐ This run's decode was static and done once more. ⚠ Not when both passes agreed: then the picture is meant to be so. */
     @Synchronized
