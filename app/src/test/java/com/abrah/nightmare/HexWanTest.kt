@@ -92,6 +92,10 @@ class HexWanTest {
     @Test
     fun anEightGigabytePhoneDecodesInTiles() {
         assertEquals(0, WanVideoNode.vaeTileFor(832, 480, WanVideoNode.turboHere(gen1)))
+        // The CPU decode there: 1 s (7 latent frames) in one tile in time; a phone with less RAM, and every other route, keep tiles of 6.
+        assertTrue("temporal_tile_frames=8," in WanVideoNode.turboHere(gen1).tiling)
+        assertEquals(WanVideoNode.TILING, WanVideoNode.turboHere(caps("SM8450", 69, 8 * gb)).tiling)
+        assertEquals(WanVideoNode.TILING, WanVideoNode.TURBO.tiling)
         assertTrue(WanVideoNode.vaeTileFor(832, 480, WanVideoNode.turboHere(caps("SM8450", 69, 8 * gb))) > 0)
         assertTrue(WanVideoNode.vaeTileFor(832, 480, WanVideoNode.turboHere(caps("SM8450", 69, 7_600L shl 20))) > 0)
     }

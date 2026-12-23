@@ -452,6 +452,8 @@ object WanVideoNode : NodeType {
         val sigmas: List<Double> = SIGMAS,
         /** ⚠ The most pixels a frame decodes WHOLE; above it [vaeTileFor] tiles. Its decoder's cost decides it. */
         val decodeWholeArea: Long = SPATIAL_FROM,
+        /** ⭐ The decode's TEMPORAL tiles ([TILING]). */
+        val tiling: String = TILING,
         /** ⭐ Its steps: [sigmas]' count, or the engine's own schedule's when it sends none (MiniMax H3). */
         val steps: Int = sigmas.size - 1,
         /** ⭐ The size sliders' range. */
@@ -535,8 +537,8 @@ object WanVideoNode : NodeType {
      * more than 6,016. ⚠ With less than [GEN1_WHOLE_DECODE_RAM] of RAM it stops at 1 s, and the decode, the largest buffer (1.6 GB
      * on the S25), goes in tiles.
      */
-    val GEN1 = TURBO.copy(maxArea = 832 * 480, maxSeconds = 2)
-    val GEN1_LOW_RAM = GEN1.copy(maxSeconds = 1, decodeWholeArea = 0L)
+    val GEN1 = TURBO.copy(maxArea = 832 * 480, maxSeconds = 2, tiling = TILING_8)
+    val GEN1_LOW_RAM = GEN1.copy(maxSeconds = 1, decodeWholeArea = 0L, tiling = TILING)
 
     /** ⭐ The lengths offered there, by their chip: 9 frames is a first look, in about half the time of 1 s. */
     fun gen1Lengths(caps: com.abrah.nightmare.DeviceProbe.Caps = com.abrah.nightmare.DeviceProbe.caps()): Map<String, Int> =
@@ -571,6 +573,13 @@ object WanVideoNode : NodeType {
      * Same tile size, so the same decode memory. `docs/VIDEO-GGML.md` §3.
      */
     const val TILING = "temporal_tile_frames=6,temporal_tile_overlap=3,temporal_tile_cut=1"
+
+    /**
+     * ⭐ The 8 Gen 1 route's, whose decode is on the CPU and its longest stage: tiles of 8. The overlap is decoded twice, so with
+     * tiles of 6 a 1 s clip (7 latent frames) costs 10 and 2 s (13) costs 22; with 8 they cost 7 and 16. S25, 4 threads, 1 s:
+     * 20.3 s in one tile against 29.1 s, for a buffer of 1.88 GB against 1.61 GB (2026-12-23). Phones under 10 GB keep [TILING].
+     */
+    private const val TILING_8 = "temporal_tile_frames=8,temporal_tile_overlap=3,temporal_tile_cut=1"
 
     /**
      * ⚠ Pure: the decode's SPATIAL tile, in latent px (16 image px each), or 0 for the whole frame.
@@ -908,7 +917,7 @@ object WanVideoNode : NodeType {
             ctx.host.video(
                 prompt = promptText, negative = neg.text, width = w, height = h, frames = clipFrames, fps = fps,
                 // ⚠ No tiling args = no temporal tiling: H3's VAE decodes in its own chunks ([WanProfile.sound]).
-                seed = used, steps = prof.steps, sampleMethod = prof.sampler, sigmas = prof.sigmas, tilingArgs = if (sound) "" else TILING,
+                seed = used, steps = prof.steps, sampleMethod = prof.sampler, sigmas = prof.sigmas, tilingArgs = if (sound) "" else prof.tiling,
                 out = raw.absolutePath, startPng = startPng, loras = clipLoras,
                 onProgress = { pr -> ctx.onProgress(pr) },
                 vaeTileSize = vaeTile,
@@ -1171,7 +1180,7 @@ object WanVideoNode : NodeType {
                         ctx.host.video(
                             prompt = prompts[pi], negative = negative, width = w, height = h, frames = frames, fps = fps,
                             seed = used + pi, steps = prof.steps, sampleMethod = prof.sampler, sigmas = prof.sigmas,
-                            tilingArgs = if (prof.sound) "" else TILING, out = partRaw.absolutePath, startPng = start, loras = loras,
+                            tilingArgs = if (prof.sound) "" else prof.tiling, out = partRaw.absolutePath, startPng = start, loras = loras,
                             onProgress = { pr -> ctx.onProgress(pr) },
                             vaeTileSize = vaeTile,
                         ),
