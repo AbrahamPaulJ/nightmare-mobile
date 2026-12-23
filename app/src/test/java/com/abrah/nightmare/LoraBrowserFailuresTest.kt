@@ -1,0 +1,77 @@
+package com.abrah.nightmare
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import com.abrah.nightmare.ui.LoraBrowserContent
+import com.abrah.nightmare.ui.NightmareTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** ⭐ Audit A13-5, A13-7: what Get LoRAs says when a page does not load, and when a model has no file for it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
+class LoraBrowserFailuresTest {
+
+    @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
+    val fastIdle = com.abrah.nightmare.FastIdle()
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+    private fun hit(i: Int) = LoraSources.Hit(LoraSources.Source.CIVITAI, "$i", "Model $i", null, null, 1, false, emptyList(), "https://example.com")
+
+    private fun show(search: (String?) -> LoraSources.Page) = rule.setContent {
+        NightmareTheme {
+            Column {
+                LoraBrowserContent(
+                    kind = LoraSources.Kind.LORA, initialTarget = LoraSources.Target.SD15, installed = emptySet(), fetch = null,
+                    fetchError = null, busy = false, civitaiKey = "k", mature = false, onSaveKey = {}, onDownload = { _, _ -> },
+                    onCancel = {}, search = { _, _, _, _, cursor -> search(cursor) }, details = { h, _ -> h },
+                )
+            }
+        }
+    }
+
+    @Test
+    fun aFailedLoadMoreIsSaidAtTheButtonAndGoesWhenItWorks() {
+        var fail = true
+        show { cursor ->
+            if (cursor == null) LoraSources.Page(List(20) { hit(it) }, "next")
+            else if (fail) throw LoraSources.Failure.Http(503)
+            else LoraSources.Page(listOf(hit(99)), "more")
+        }
+        val more = app.getString(R.string.lb_load_more)
+        val said = hasText("503", substring = true)
+        rule.waitForIdle()
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(more))
+        rule.onNodeWithText(more).performClick()
+        rule.waitForIdle()
+        rule.onNode(said).assertIsDisplayed()
+        fail = false
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(more))
+        rule.onNodeWithText(more).performClick()
+        rule.waitForIdle()
+        rule.onNode(said).assertDoesNotExist()
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Model 0"))
+        rule.onNode(said).assertDoesNotExist()
+    }
+
+    @Test
+    fun aModelWithNoUsableFileSaysSo() {
+        show { LoraSources.Page(listOf(hit(1)), null) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Model 1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.lb_none_importable)).assertIsDisplayed()
+    }
+}

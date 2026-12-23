@@ -343,6 +343,7 @@
     <string name="lb_open_page">打开页面</string>
     <string name="lb_trigger">触发词：%1$s</string>
     <string name="lb_no_file">此版本没有 .safetensors 文件</string>
+    <string name="lb_none_importable">此模型没有可在此导入的文件</string>
     <string name="lb_too_large">文件过大，不是 LoRA</string>
     <string name="lb_early_access">抢先体验，暂不可下载</string>
     <string name="lb_early_access_until">抢先体验至 %1$s</string>

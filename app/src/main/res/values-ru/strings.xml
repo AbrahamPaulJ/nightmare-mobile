@@ -346,6 +346,7 @@
     <string name="lb_open_page">Открыть страницу</string>
     <string name="lb_trigger">Триггер: %1$s</string>
     <string name="lb_no_file">В этой версии нет файла .safetensors</string>
+    <string name="lb_none_importable">Ни один файл этой модели нельзя импортировать сюда</string>
     <string name="lb_too_large">Слишком большой для LoRA</string>
     <string name="lb_early_access">Ранний доступ: скачать пока нельзя</string>
     <string name="lb_early_access_until">Ранний доступ до %1$s</string>
