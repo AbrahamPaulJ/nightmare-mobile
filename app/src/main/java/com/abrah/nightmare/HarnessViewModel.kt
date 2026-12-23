@@ -2517,11 +2517,22 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * ⭐ Audit V2-11: a Delete's files go on IO, then [said] and [refresh] on Main. Gigabytes on the shared-storage mount
+     * held the screen for seconds ([deleteModel]: 4.9 s for 3 GB). ⚠ A failure is said, and the row is read again either way.
+     */
+    internal fun removing(said: String, refresh: () -> Unit, remove: () -> Unit) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { runCatching(remove) }
+                .onSuccess { say(said) }
+                .onFailure { say("could not delete. ${it.message}", bad = true) }
+            refresh()
+        }
+    }
+
     /** ⭐ Graphs and host-side weights both — the download brings both back ([VideoInstaller.deleteAll]). */
     fun deleteVideoModels() {
-        val n = com.abrah.nightmare.npu.VideoInstaller.deleteAll(getApplication())
-        say("deleted $n video file(s)")
-        refreshVideoModels()
+        removing("deleted the video files", { refreshVideoModels() }) { com.abrah.nightmare.npu.VideoInstaller.deleteAll(getApplication()) }
     }
 
     fun installUpscaler(spec: UpscalerSpec) {
@@ -3639,9 +3650,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteParser() {
-        com.abrah.nightmare.segment.Parser.delete(getApplication())
-        say("deleted ${com.abrah.nightmare.segment.Parser.LABEL}")
-        refreshParser()
+        removing("deleted ${com.abrah.nightmare.segment.Parser.LABEL}", { refreshParser() }) { com.abrah.nightmare.segment.Parser.delete(getApplication()) }
     }
 
     // ---- the pose detector (SD 1.5 Swap's openpose) -------------------------
@@ -3710,9 +3719,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deletePose() {
-        com.abrah.nightmare.pose.PoseDetector.delete(getApplication())
-        say("deleted ${com.abrah.nightmare.pose.PoseDetector.LABEL}")
-        refreshPose()
+        removing("deleted ${com.abrah.nightmare.pose.PoseDetector.LABEL}", { refreshPose() }) { com.abrah.nightmare.pose.PoseDetector.delete(getApplication()) }
     }
 
     // ---- Smooth motion, the Wan nodes' 2x frames ([com.abrah.nightmare.npu.FrameInterp]) ------------------
@@ -3775,9 +3782,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteInterp() {
-        com.abrah.nightmare.npu.FrameInterp.delete(getApplication())
-        say("deleted ${com.abrah.nightmare.npu.FrameInterp.LABEL}")
-        refreshInterp()
+        removing("deleted ${com.abrah.nightmare.npu.FrameInterp.LABEL}", { refreshInterp() }) { com.abrah.nightmare.npu.FrameInterp.delete(getApplication()) }
     }
 
     // ---- Whole-body pose, Motion transfer's skeletons ([com.abrah.nightmare.pose.WholeBodyPose]) ------------
@@ -3840,9 +3845,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteWholeBody() {
-        com.abrah.nightmare.pose.WholeBodyPose.delete(getApplication())
-        say("deleted ${com.abrah.nightmare.pose.WholeBodyPose.LABEL}")
-        refreshWholeBody()
+        removing("deleted ${com.abrah.nightmare.pose.WholeBodyPose.LABEL}", { refreshWholeBody() }) { com.abrah.nightmare.pose.WholeBodyPose.delete(getApplication()) }
     }
 
     // ---- SnapRef, Anima's character from one picture ([com.abrah.nightmare.SnapRef]) ----------------------
@@ -3906,9 +3909,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteSnapRef() {
-        com.abrah.nightmare.SnapRef.delete(getApplication())
-        say("deleted ${com.abrah.nightmare.SnapRef.LABEL}")
-        refreshSnapRef()
+        removing("deleted ${com.abrah.nightmare.SnapRef.LABEL}", { refreshSnapRef() }) { com.abrah.nightmare.SnapRef.delete(getApplication()) }
     }
 
     // ---- Music's ACE-Step 1.5 ([com.abrah.nightmare.music.MusicModel]) ----------------
@@ -3974,10 +3975,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteMusic() {
-        com.abrah.nightmare.music.MusicModel.delete(getApplication())
-        say("deleted ${com.abrah.nightmare.music.MusicModel.LABEL}")
-        refreshMusic()
-        refreshMusicXl()
+        removing("deleted ${com.abrah.nightmare.music.MusicModel.LABEL}", { refreshMusic(); refreshMusicXl() }) { com.abrah.nightmare.music.MusicModel.delete(getApplication()) }
     }
 
     // ---- Music XL ([com.abrah.nightmare.music.MusicModel.XL_DIT]), an add-on with its own card ----------------
@@ -4150,12 +4148,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteMrj(e: MrjCatalog.Entry) {
         val ctx = getApplication<Application>()
         if (e.kind == MrjCatalog.Kind.UPSCALER) {
-            UpscalerCatalog.deleteCustom(ctx, e.id)
-            refreshUpscalers()
+            removing("deleted ${e.id}", { refreshUpscalers(); refreshMrj() }) { UpscalerCatalog.deleteCustom(ctx, e.id) }
         } else {
             ModelCatalog.byId(e.id)?.let(::deleteModel)
         }
-        refreshMrj()
     }
 
     /** ⭐ [askUse], as on every other model's card: it only selected the model, so the tap seemed to do nothing. */
@@ -4225,9 +4221,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteMusicYue() {
-        com.abrah.nightmare.music.MusicModel.deleteYue(getApplication())
-        say("deleted ${com.abrah.nightmare.music.MusicModel.YUE_LABEL}")
-        refreshMusicYue()
+        removing("deleted ${com.abrah.nightmare.music.MusicModel.YUE_LABEL}", { refreshMusicYue() }) { com.abrah.nightmare.music.MusicModel.deleteYue(getApplication()) }
     }
 
     // ---- Music's ACE-Music V1 Flash ([com.abrah.nightmare.music.MusicModel.FLASH_FILES]), its own card -------------
@@ -4292,9 +4286,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteMusicFlash() {
-        com.abrah.nightmare.music.MusicModel.deleteFlash(getApplication())
-        say("deleted ${com.abrah.nightmare.music.MusicModel.FLASH_LABEL}")
-        refreshMusicFlash()
+        removing("deleted ${com.abrah.nightmare.music.MusicModel.FLASH_LABEL}", { refreshMusicFlash() }) { com.abrah.nightmare.music.MusicModel.deleteFlash(getApplication()) }
     }
 
     // ---- Music models imported through "+" ([com.abrah.nightmare.music.MusicImports], P3) ------------------------
@@ -4324,9 +4316,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteMusicImport(name: String) {
-        com.abrah.nightmare.music.MusicImports.delete(getApplication(), name)
-        say("deleted $name")
-        refreshMusicImports()
+        removing("deleted $name", { refreshMusicImports() }) { com.abrah.nightmare.music.MusicImports.delete(getApplication(), name) }
     }
 
     /** ⭐ A music GGUF picked through "+": its own header routes it here ([importModel]). */
@@ -4429,15 +4419,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteMusicCover() {
-        com.abrah.nightmare.music.MusicModel.deleteCover(getApplication())
-        say("deleted ${com.abrah.nightmare.music.MusicModel.COVER_LABEL}")
-        refreshMusicCover()
+        removing("deleted ${com.abrah.nightmare.music.MusicModel.COVER_LABEL}", { refreshMusicCover() }) { com.abrah.nightmare.music.MusicModel.deleteCover(getApplication()) }
     }
 
     fun deleteMusicXl() {
-        com.abrah.nightmare.music.MusicModel.deleteXl(getApplication())
-        say("deleted ${com.abrah.nightmare.music.MusicModel.XL_LABEL}")
-        refreshMusicXl()
+        removing("deleted ${com.abrah.nightmare.music.MusicModel.XL_LABEL}", { refreshMusicXl() }) { com.abrah.nightmare.music.MusicModel.deleteXl(getApplication()) }
     }
 
     // ---- LivePortrait, Face edit's models ([com.abrah.nightmare.portrait.LivePortrait]) ----------------
@@ -4502,9 +4488,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteLivePortrait() {
-        com.abrah.nightmare.portrait.LivePortrait.delete(getApplication())
-        say("deleted ${com.abrah.nightmare.portrait.LivePortrait.LABEL}")
-        refreshLivePortrait()
+        removing("deleted ${com.abrah.nightmare.portrait.LivePortrait.LABEL}", { refreshLivePortrait() }) { com.abrah.nightmare.portrait.LivePortrait.delete(getApplication()) }
     }
 
     // ---- the face and hand detector (Fix faces / Fix hands) -----------------
@@ -4571,9 +4555,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteDetailer() {
-        com.abrah.nightmare.detail.PartDetector.delete(getApplication())
-        say("deleted ${com.abrah.nightmare.detail.PartDetector.LABEL}")
-        refreshDetailer()
+        removing("deleted ${com.abrah.nightmare.detail.PartDetector.LABEL}", { refreshDetailer() }) { com.abrah.nightmare.detail.PartDetector.delete(getApplication()) }
     }
 
     // ---- the content filter (docs/ALPHA.md §3) ---------------------------------
@@ -4656,9 +4638,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteFilter() {
-        com.abrah.nightmare.ContentFilter.delete(getApplication())
-        say("deleted ${com.abrah.nightmare.ContentFilter.LABEL}")
-        refreshFilter()
+        removing("deleted ${com.abrah.nightmare.ContentFilter.LABEL}", { refreshFilter() }) { com.abrah.nightmare.ContentFilter.delete(getApplication()) }
     }
 
     // ---- the depth estimator (SD 1.5 Swap's depth) -------------------------
@@ -4822,19 +4802,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteControlNet(type: String) {
         if (type.startsWith(IpAdapter.ROW_PREFIX)) {
             val a = type.removePrefix(IpAdapter.ROW_PREFIX)
-            IpAdapter.delete(getApplication(), a)
-            say("deleted ${IpAdapter.label(a)}")
+            removing("deleted ${IpAdapter.label(a)}", { refreshControlNets() }) { IpAdapter.delete(getApplication(), a) }
         } else {
-            ControlNetCatalog.delete(getApplication(), type)
-            say("deleted ${ControlNetCatalog.entry(type)?.label ?: type}")
+            removing("deleted ${ControlNetCatalog.entry(type)?.label ?: type}", { refreshControlNets() }) {
+                ControlNetCatalog.delete(getApplication(), type)
+            }
         }
-        refreshControlNets()
     }
 
     fun deleteDepth() {
-        com.abrah.nightmare.pose.DepthEstimator.delete(getApplication())
-        say("deleted ${com.abrah.nightmare.pose.DepthEstimator.LABEL}")
-        refreshDepth()
+        removing("deleted ${com.abrah.nightmare.pose.DepthEstimator.LABEL}", { refreshDepth() }) { com.abrah.nightmare.pose.DepthEstimator.delete(getApplication()) }
     }
 
     // ---- the prompt's describe button (docs/FLORENCE.md) -------------------
@@ -4923,9 +4900,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteDescribe(model: com.abrah.nightmare.DescribeModel) {
-        model.delete(getApplication())
-        say(text(R.string.models_deleted_named, describeLabel(model)))
-        refreshDescribe()
+        removing(text(R.string.models_deleted_named, describeLabel(model)), { refreshDescribe() }) { model.delete(getApplication()) }
     }
 
     /**
@@ -5387,9 +5362,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteSegmenter() {
-        com.abrah.nightmare.segment.Segmenter.delete(getApplication())
-        say("deleted ${com.abrah.nightmare.segment.Segmenter.LABEL}")
-        refreshSegmenter()
+        removing("deleted ${com.abrah.nightmare.segment.Segmenter.LABEL}", { refreshSegmenter() }) { com.abrah.nightmare.segment.Segmenter.delete(getApplication()) }
     }
 
     // ---- embeddings (textual inversion) -------------------------------------
@@ -6015,9 +5988,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             modelError = ctx.getString(R.string.ld_delete_refused, spec.label)
             return
         }
-        UpscalerCatalog.delete(ctx, spec)
-        say("deleted ${spec.label}")
-        refreshUpscalers()
+        removing("deleted ${spec.label}", { refreshUpscalers() }) { UpscalerCatalog.delete(ctx, spec) }
     }
 
     /**
