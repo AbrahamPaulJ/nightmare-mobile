@@ -32,6 +32,7 @@
 #include "Logger.hpp"
 #include "MemUtils.hpp"
 #include "MnnUtils.hpp"
+#include "PixelBytes.hpp"
 #include "PromptCache.hpp"
 #include "SDUtils.hpp"
 #include "Scheduler.hpp"
@@ -761,10 +762,11 @@ class Pipeline {
   static std::vector<uint8_t> pixelsToBytes(const xt::xarray<float> &pixels) {
     auto img = xt::view(pixels, 0);
     auto transp = xt::transpose(img, {1, 2, 0});
-    xt::xarray<double> scaled = (transp + 1.0) / 2.0 * 255.0;
-    auto norm = xt::clip(scaled, 0.0, 255.0);
-    xt::xarray<uint8_t> u8_img = xt::cast<uint8_t>(norm);
-    return std::vector<uint8_t>(u8_img.begin(), u8_img.end());
+    std::vector<uint8_t> bytes;
+    bytes.reserve(transp.size());
+    for (auto it = transp.begin(); it != transp.end(); ++it)
+      bytes.push_back(byteFromSigned(*it));
+    return bytes;
   }
 
   // Crops the centered crop_w x crop_h region out of a w x h RGB byte image.

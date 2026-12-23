@@ -14,6 +14,7 @@
 #include "DitEngine.h"
 #include "DitStepCount.hpp"
 #include "Pipeline.hpp"
+#include "PixelBytes.hpp"
 
 // nightmare (backend 028): one text/image to video request for Wan 2.2 TI2V,
 // parsed by /video in main.cpp. Frames leave through a FrameSink as they are
@@ -766,8 +767,7 @@ class PipelineDit : public Pipeline {
     std::vector<uint8_t> rgb(plane * 3);
     for (size_t i = 0; i < plane; ++i) {
       for (int c = 0; c < 3; ++c) {
-        const float v = (planar[c * plane + i] + 1.0f) / 2.0f * 255.0f;
-        rgb[i * 3 + c] = static_cast<uint8_t>(std::clamp(v, 0.0f, 255.0f));
+        rgb[i * 3 + c] = byteFromSigned(planar[c * plane + i]);
       }
     }
     return rgb;
@@ -821,9 +821,7 @@ class PipelineDit : public Pipeline {
       const int y = static_cast<int>(i / width);
       const int x = static_cast<int>(i % width);
       for (int c = 0; c < 3; ++c) {
-        const float v = (blended(c, y, x) + 1.0f) * 127.5f;
-        pixels[i * channels + c] =
-            static_cast<uint8_t>(std::clamp(v, 0.0f, 255.0f));
+        pixels[i * channels + c] = byteFromSigned(blended(c, y, x));
       }
       // Outside the mask the original shows through, so it is opaque there.
       if (channels == 4) {
@@ -831,8 +829,7 @@ class PipelineDit : public Pipeline {
             std::clamp(req.mask_data_full[i], 0.0f, 1.0f);
         const float alpha = mask_value * pixels[i * 4 + 3] +
                             (1.0f - mask_value) * 255.0f;
-        pixels[i * 4 + 3] =
-            static_cast<uint8_t>(std::clamp(alpha, 0.0f, 255.0f));
+        pixels[i * 4 + 3] = byteFrom255(alpha);
       }
     }
   }

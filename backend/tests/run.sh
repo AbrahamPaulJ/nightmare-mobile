@@ -21,5 +21,10 @@ TP="${NM_3RDPARTY_DIR:-$HERE/../3rdparty}"
 
 "${CXX:-c++}" -std=c++17 -O2 -Wall -Wno-unused-variable -Wno-sign-compare \
     -I"$TP/xtensor/include" -I"$TP/xtl/include" \
+    "$HERE/pixel_bytes_test.cpp" -o "$OUT/pixel_bytes_test"
+"$OUT/pixel_bytes_test"
+
+"${CXX:-c++}" -std=c++17 -O2 -Wall -Wno-unused-variable -Wno-sign-compare \
+    -I"$TP/xtensor/include" -I"$TP/xtl/include" \
     "$HERE/scheduler_timesteps_test.cpp" -o "$OUT/scheduler_timesteps_test"
 "$OUT/scheduler_timesteps_test"
