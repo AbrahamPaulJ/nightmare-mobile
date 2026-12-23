@@ -109,9 +109,9 @@ int main(void) {
         printf("verifytest: no fault, weights by %s: %u checked, %u differed, %d jobs, %d copies by HVX, outputs %s\n", copy ? "HVX" : "DMA", word(0), word(1), jobs, wide, same ? "the same" : "DIFFER");
         bad += !same || word(0) != 3 || word(1) != 0 || jobs != 18 || wide != (copy ? 18 : 0);
     }
-    // Job 8 with the check: the second row block's first pass, its second column block. Without it: the third row block's second.
+    // Job 8 with the check: the second row block's first pass, its second column block. The same place without it is job 5.
     for (int where = AT_ACT; where <= AT_WEIGHT; where++) {
-        bad += product(c, x, (uint8_t *) w, 0, 8, where) != 0;
+        bad += product(c, x, (uint8_t *) w, 0, 5, where) != 0;
         if (!memcmp(a, c, M * N * 4)) { printf("verifytest: BENCH BROKEN, the fault changed nothing\n"); return 2; }
         bad += product(b, x, (uint8_t *) w, FLAG_VERIFY, 8, where) != 0;
         const int same = !memcmp(a, b, M * N * 4);
