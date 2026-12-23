@@ -36,7 +36,7 @@ static bool sim_push(dma_ptr p, size_t ds, size_t ss, size_t rs, size_t nr) {
 }
 static int wide;  // copies by HVX
 static bool sim_push_wide(dma_ptr p, size_t ds, size_t ss, size_t rs, size_t nr) { wide++; return sim_push(p, ds, ss, rs, nr); }
-static int cached;  // pushes on the cached queue
+static int cached, two_queues[2];  // pushes on the second, the cached queue
 static dma_ptr sim_pop(void) {
     dma_ptr p = sim_q[sim_r++ & 63];
     if (++pops == late_at) { late_dst = (uint8_t *) p.dst; memcpy(late_real, late_dst, 128); for (int i = 0; i < 64; i++) ((volatile uint16_t *) late_dst)[i] = 0x5400; }
@@ -54,8 +54,8 @@ static bool sim_hmx(struct hmx_queue_desc d) {
 }
 #undef worker_pool_run_func
 #define worker_pool_run_func(p, f, d, n) sim_run((f), (d), (n))
-#define dma_queue_push(q, p, ds, ss, rs, nr) (cached += (q) == ctx->dma_cached[0], sim_push)((p), (ds), (ss), (rs), (nr))
-#define dma_queue_push_wide(q, p, ds, ss, rs, nr) (cached += (q) == ctx->dma_cached[0], sim_push_wide)((p), (ds), (ss), (rs), (nr))
+#define dma_queue_push(q, p, ds, ss, rs, nr) (cached += (const void *) (q) == &two_queues[1], sim_push)((p), (ds), (ss), (rs), (nr))
+#define dma_queue_push_wide(q, p, ds, ss, rs, nr) (cached += (const void *) (q) == &two_queues[1], sim_push_wide)((p), (ds), (ss), (rs), (nr))
 #define dma_queue_pop(q) sim_pop()
 #define dma_queue_flush(q) ((void) 0)
 #define hmx_queue_push(q, d) sim_hmx(d)
@@ -116,7 +116,7 @@ int main(void) {
     const uint32_t vb = __rdcfg(__vtcm_base) << 16;
     for (uint32_t off = 0; off < (8u << 20); off += (1u << 20)) add_translation((void *) (vb + off), (void *) (vb + off), 0);
     ctx.n_threads = 3; ctx.n_threads_div = init_fastdiv_values(3); ctx.vtcm_base = (uint8_t *) vb; ctx.vtcm_size = 1u << 20; ctx.mdev.count = 1;
-    static int two[2]; ctx.dma[0] = (dma_queue_t) &two[0]; ctx.dma_cached[0] = (dma_queue_t) &two[1];
+    ctx.dma[0] = (dma_queue_t) &two_queues[0]; ctx.dma_cached[0] = (dma_queue_t) &two_queues[1];
 
     float * x = memalign(128, M * K * 4), * a = memalign(128, M * N * 4), * b = memalign(128, M * N * 4), * c = memalign(128, M * N * 4);
     __fp16 * w = memalign(128, K * N * 2);
