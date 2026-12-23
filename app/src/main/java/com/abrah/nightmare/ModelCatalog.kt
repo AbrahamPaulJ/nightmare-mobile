@@ -2032,8 +2032,8 @@ object ModelCatalog {
         // 14.5 min (`docs/DIT.md` §9b). One Q4_0 build for every phone (no Turbo FP8 is published).
         // ⚠ Its own directory, like the base: the backend reads Qwen's parts from the model's dir only, so a
         // phone with both holds the 6.6 GB of parts twice (FUSE has no links; [CustomModels.ditPartsPlan]).
-        // ⚠ Turbo was distilled on its own 8 sigmas; the engine sends sd.cpp's shift 3, which looked the same
-        // on the S25 (one prompt). The exact schedule needs an ABI 107 engine.
+        // ⭐ Turbo was distilled on its own 8 sigmas; the engine runs sd.cpp's default Qwen curve (Flux, mu 1.15 at 1024²).
+        // Kept on purpose: Turbo's own left a fine woven grid, in the official pipeline too (2026-12-24, `docs/DIT.md` §9b).
         dit(
             "qwen_image_2_1_turbo", "Qwen Image 2.1 Turbo", Family.QWEN21, QWEN21, steps = 8,
             prompt = "a lovely cat holding a sign that says 'Qwen Image 2.1',",
