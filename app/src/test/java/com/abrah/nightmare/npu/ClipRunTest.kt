@@ -173,6 +173,8 @@ class ClipRunTest {
         LoraLibrary.leaving(ctx, f); f.delete()
         land(file(1))
         assertEquals("after a Delete too", "my trigger", LoraNotes.read(dir)[f.name])
+        // ⚠ After a render rewrote it once more: what the rewrite carries over is what tells the two apart.
+        run(flow(params = mapOf(com.abrah.nightmare.SdSampler.LORAS to "style.safetensors@0.8", "seconds" to "3")))
         land(file(2))
         assertEquals("another file starts clean", null, LoraNotes.read(dir)[f.name])
     }
