@@ -3,7 +3,7 @@
 // (github.com/ayanoby/hexanima, MIT, Copyright (c) 2026 ayanoby).
 //
 // The context (export_vae_wan.py) decodes one latent frame of S x S and its 9 states: in z, s0..s8; out img (4 pictures), n0..n8. A frame larger
-// than S is cut into tiles that overlap by OV latents, each with its own states; a smaller one is mirrored out to S and cropped. One latent frame
+// than S is cut into tiles that overlap by OV latents, each with its own states; a smaller one has its last row and column repeated out to S and is cropped. One latent frame
 // is held at a time, so memory does not grow with the clip.
 //   usage: wanvae BACKEND.so SYSTEM.so CONTEXT.bin          first line out: "ready S"
 //   decode W H T IN OUT   IN: latent f32 [48][T][H][W]; OUT: u8 [4T-3][3][16H][16W], round(255 v)   -> "done <ms> in <tiles> tiles"
@@ -107,7 +107,7 @@ static bool finite(const Half& v) { uint32_t bad = 0; const uint16_t* p = (const
 
 static std::string decode(int W, int H, int T, const std::string& in, const std::string& out, int& tiles) {
   std::vector<float> z; if (W < 1 || H < 1 || T < 1 || !read_file(in, z) || z.size() != (size_t)CH * T * H * W) return "the latent file";
-  auto mir = [](int i, int L) { if (i >= L) i = 2 * L - 2 - i; return std::min(std::max(i, 0), L - 1); };
+  auto edge = [](int i, int L) { return std::min(i, L - 1); };   // 36.5 dB in the last 16 pixels' picture; mirrored 33.7
   const std::vector<int> ys = starts(std::max(H, S)), xs = starts(std::max(W, S)); tiles = (int)(ys.size() * xs.size());
   const int PW = W * UP, PH = H * UP, P = S * UP; Half img(elems(tout[at_img])), tz(elems(tin[at_z])), next[NST]; std::vector<std::vector<Half>> st(tiles, std::vector<Half>(NST));
   for (int i = 0; i < NST; i++) { next[i].resize(elems(tin[at_s[i]])); for (auto& t : st) t[i].assign(next[i].size(), (f16)0.f); }
@@ -118,7 +118,7 @@ static std::string decode(int W, int H, int T, const std::string& in, const std:
     acc.assign((size_t)12 * PW * PH, 0.f);
     for (int k = 0; k < tiles && bad.empty(); k++) {
       const size_t a = k / xs.size(), b = k % xs.size(); const int y0 = ys[a], x0 = xs[b];
-      for (int c = 0; c < CH; c++) for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) tz[((size_t)c * S + y) * S + x] = (f16)z[(((size_t)c * T + t) * H + mir(y0 + y, H)) * W + mir(x0 + x, W)];
+      for (int c = 0; c < CH; c++) for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) tz[((size_t)c * S + y) * S + x] = (f16)z[(((size_t)c * T + t) * H + edge(y0 + y, H)) * W + edge(x0 + x, W)];
       bind(tin[at_z], tz); bind(tout[at_img], img); for (int i = 0; i < NST; i++) { bind(tin[at_s[i]], st[k][i]); bind(tout[at_n[i]], next[i]); }
       if (!check(qi.graphExecute(graph, tin.data(), tin.size(), tout.data(), tout.size(), nullptr, nullptr), "graphExecute")) { bad = "the NPU"; break; }
       bool fine = finite(img); for (int i = 0; i < NST; i++) { fine = fine && finite(next[i]); st[k][i].swap(next[i]); } if (!fine) { bad = "a value that is not a number"; break; }

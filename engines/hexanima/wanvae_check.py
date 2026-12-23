@@ -1,5 +1,5 @@
 """What wanvae.cpp must return, from TAEHV itself (github.com/madebyollin/taehv, MIT).
-  wanvae_check.py tile LATENTS.f32 H W S OUT.f32               the first S x S tile, mirrored where the frame is smaller (for export_vae_wan.py)
+  wanvae_check.py tile LATENTS.f32 H W S OUT.f32               the first S x S tile, its edge repeated where the frame is smaller (for export_vae_wan.py)
   wanvae_check.py cut LATENTS.f32 H W T OUT.f32 [turn]         the first T latent frames, turned to portrait with "turn"
   wanvae_check.py compare TAEHV_DIR LATENTS.f32 H W PICTURES.u8 MIN_DB   the runner's pictures against a decode of the whole frame
 LATENTS: float32 [48,T,H,W]. PICTURES: u8 [4T-3][3][16H][16W]."""
@@ -9,8 +9,8 @@ import numpy as np
 mode, a = sys.argv[1], sys.argv[2:]
 if mode == "tile":
     H, W, S = map(int, a[1:4]); z = np.fromfile(a[0], np.float32).reshape(48, -1, H, W)
-    mir = lambda L: [min(max(2 * L - 2 - i if i >= L else i, 0), L - 1) for i in range(S)]
-    z[:, :, mir(H)][:, :, :, mir(W)].astype(np.float32).tofile(a[4])
+    edge = lambda L: [min(i, L - 1) for i in range(S)]
+    z[:, :, edge(H)][:, :, :, edge(W)].astype(np.float32).tofile(a[4])
 elif mode == "cut":
     H, W, T = map(int, a[1:4]); z = np.fromfile(a[0], np.float32).reshape(48, -1, H, W)[:, :T]
     (z.transpose(0, 1, 3, 2) if a[5:] == ["turn"] else z).astype(np.float32).copy(order="C").tofile(a[4])
