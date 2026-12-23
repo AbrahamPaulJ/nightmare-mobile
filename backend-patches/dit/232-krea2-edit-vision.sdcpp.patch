@@ -1,0 +1,37 @@
+diff --git a/src/conditioning/conditioner.hpp b/src/conditioning/conditioner.hpp
+--- a/src/conditioning/conditioner.hpp
++++ b/src/conditioning/conditioner.hpp
+@@ -2852,15 +2852,28 @@
+ 
+                     LOG_VERBOSE("resize conditioner ref image %d from %dx%d to %dx%d", i, height, width, h_bar, w_bar);
+ 
+-                    auto resized_image = clip_preprocess(image, w_bar, h_bar);
+-                    auto image_embed   = llm->encode_image(n_threads, resized_image, false);
+-                    GGML_ASSERT(!image_embed.empty());
++                    // nightmare (dit/232): the picture as Qwen3-VL takes it, after stable-diffusion.cpp #2621: values from -1 to 1 (CLIP's
++                    // mean and scale before), the vision tower's three side outputs (dropped before) and the picture's place in rows and
++                    // columns (a plain run of text before). LONGEST_SIDE is the krea2_edit preset, whose LoRA had no "Picture 1:" label.
++                    const std::string label = resize_mode == RefImageResizeMode::LONGEST_SIDE ? "" : "Picture " + std::to_string(i + 1) + ": ";
++                    auto resized_image      = sd::ops::interpolate(image, std::vector<int64_t>{w_bar, h_bar, image.shape()[2], image.shape()[3]}, sd::ops::InterpolateMode::Bicubic, false, true);
++                    for (int64_t p = 0; p < resized_image.numel(); ++p) {
++                        resized_image[p] = std::clamp(resized_image[p], 0.f, 1.f) * 2.f - 1.f;
++                    }
++                    auto outputs = llm->encode_image_outputs(n_threads, resized_image, false);
++                    GGML_ASSERT(!outputs.empty());
++                    auto image_embed = std::move(outputs[0]);
+ 
+-                    std::string image_prefix = prompt + img_prompt + "Picture " + std::to_string(i + 1) + ": <|vision_start|>";
++                    std::string image_prefix = prompt + img_prompt + label + "<|vision_start|>";
+                     int image_embed_idx      = static_cast<int>(tokenizer->encode(image_prefix, nullptr).size());
+                     image_embeds.emplace_back(image_embed_idx, image_embed);
++                    deepstack_image_embeds.resize(outputs.size() - 1);
++                    for (size_t layer = 1; layer < outputs.size(); ++layer) {
++                        deepstack_image_embeds[layer - 1].emplace_back(image_embed_idx, std::move(outputs[layer]));
++                    }
++                    image_grids.push_back({image_embed_idx, static_cast<int>(image_embed.shape()[1]), h_bar / llm->config.vision.patch_size, w_bar / llm->config.vision.patch_size});
+ 
+-                    img_prompt += "Picture " + std::to_string(i + 1) + ": <|vision_start|>";
++                    img_prompt += label + "<|vision_start|>";
+                     int64_t num_image_tokens = image_embed.shape()[1];
+                     img_prompt.reserve(img_prompt.size() + static_cast<size_t>(num_image_tokens) * placeholder.size() + 32);
+                     for (int j = 0; j < num_image_tokens; j++) {
