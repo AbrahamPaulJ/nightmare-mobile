@@ -55,8 +55,8 @@ android {
         // a minor bump per push, which is what the rule exists to stop. The
         // minor moves only when a release is called a release. âš  versionCode
         // stays a plain incrementing integer; Android requires that.
-        versionCode = 789
-        versionName = "1.6.482"
+        versionCode = 790
+        versionName = "1.6.483"
         // ⭐ Which build the logs name ([com.abrah.nightmare.ErrorReport.storeName]). ⚠ The other build flavour sets its own over this one.
         buildConfigField("boolean", "PLAY", "false")
         ndk { abiFilters += "arm64-v8a" }

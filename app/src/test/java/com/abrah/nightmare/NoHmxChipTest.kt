@@ -105,6 +105,28 @@ class NoHmxChipTest {
         for (wan in two) assertFalse("not experimental by this line on the 8 Gen 3", wan.v73ExperimentalOn(gen3))
     }
 
+    /** ⭐ 1280x704 left under 3 GB free on the S25 held to v73: 832x480 is the most there. ⚠ The 8s chips and the 8 Gen 3 keep the full size. */
+    @Test
+    fun wanStopsAt832x480OnThe8Gen2() {
+        val node = com.abrah.nightmare.npu.WanVideoNode
+        fun most(arch: Int, soc: String) = node.turboOn(DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc)).maxArea
+        for (soc in listOf("SM8550", "SM7675")) assertEquals(soc, 832 * 480, most(73, soc))
+        for ((arch, soc) in listOf(73 to "SM8635", 73 to "SM8735", 75 to "SM8650", 79 to "SM8750")) assertEquals(soc, node.TURBO.maxArea, most(arch, soc))
+        assertEquals("an unknown chip keeps the full size", node.TURBO, node.turboOn(DeviceProbe.Caps(arch = 0, vtcmMb = 0, measured = false, soc = "")))
+        assertEquals(832 to 480, node.fitArea(832, 704, widthMoved = true, node.TURBO_V73))
+        assertEquals(480 to 832, node.fitArea(704, 832, widthMoved = false, node.TURBO_V73))
+    }
+
+    /** ⭐ TG-068: the hint's length is one the engine takes on v73. Both ends measured: 704x1024 3 s was refused, 832x480 5 s ran. */
+    @Test
+    fun theLengthHintHoldsOnAV73Phone() {
+        val node = com.abrah.nightmare.npu.WanVideoNode
+        val gb16 = 15_960_000_000L
+        assertFalse(node.fitsPhone(704, 1024, node.framesFor(3), 0, gb16, 73))
+        assertEquals(2, node.secondsThatFit(704, 1024, 0, gb16, 73))
+        for (ram in listOf(gb16, 11_379_968L * 1024)) assertTrue(node.fitsPhone(832, 480, node.framesFor(5), 0, ram, 73))
+    }
+
     /** ⭐ No INT8 (a failed self-test), no Wan there: fp16 is noise and HVX alone was never timed. Z-Image still runs without it. */
     @Test
     fun wanIsBlockedOnAnSChipWhoseInt8SelfTestFailed() {

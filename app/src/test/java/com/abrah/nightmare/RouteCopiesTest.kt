@@ -61,6 +61,21 @@ class RouteCopiesTest {
         assertEquals(emptyList<File>(), HexAnima.halfMade(model))
     }
 
+    /** ⭐ Wan's 5.1 GB copy follows the same two rules: half-made always goes, a finished one once the route is off. */
+    @Test
+    fun wansCopyGoesLikeTheOthers() {
+        val wan = File(ModelCatalog.root(ctx), HexAnima.WAN_ID).apply { mkdirs() }
+        val own = File(wan, "dit.gguf").apply { writeText("x") }
+        val pack = File(wan, HexAnima.WAN_PACK).apply { mkdirs(); File(this, "glue.bin").writeText("x") }
+        Prefs.hexAnimaForce = true
+        assertEquals(listOf(pack), HexAnima.halfMade(wan))
+        repeat(30) { File(pack, "blk%02d.bin".format(it)).writeText("x") }
+        File(pack, ".done").writeText("dit.gguf ${own.length()}")
+        assertEquals(emptyList<File>(), HexAnima.unusedCopies(wan))
+        Prefs.v69Npu = false
+        assertEquals(listOf(pack), HexAnima.unusedCopies(wan))
+    }
+
     /** ⚠ A half-made copy goes with the route ON too: the confirm must not say it is off. */
     @Test
     fun theConfirmBlamesTheSwitchOnlyWhenItIsOff() {
