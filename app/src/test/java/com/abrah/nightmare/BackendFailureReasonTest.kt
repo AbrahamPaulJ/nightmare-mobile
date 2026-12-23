@@ -251,4 +251,40 @@ class BackendFailureReasonTest {
         ))
         assertEquals(BackendProcess.NPU_SESSION_REFUSED, BackendProcess.failureReason())
     }
+
+    private val encodeStart = listOf(
+        "exec: /data/app/x/libstable_diffusion_core.so --type dit",
+        "  9000.0ms [  INFO ] Req Rcvd",
+        "  9100.1ms [ DEBUG ] [dit] ggml_runner.cpp:920  - qwen3 executing segment 3/37 - llm.layers.2",
+    )
+
+    /** ⭐ Engine `dit/233`: a text encode that found no memory ends the render, and the app says memory. */
+    @Test
+    fun aFailedEncodeSaysMemoryOnlyWhenTheEngineDid() {
+        val body = "DiT generation failed: generate_image failed"
+        val end = "  9200.3ms [ ERROR ] [dit] image.cpp:660  - text encode failed: the text encoder returned nothing (hidden_states)"
+        feed(encodeStart + "  9200.1ms [ ERROR ] [dit] compute_workspace.cpp:90  - qwen3: failed to allocate the compute buffer" + end)
+        val memory = explainOpFailure(500, body)
+        assertTrue(memory, memory.startsWith("the phone ran out of memory while reading the prompt. Close other apps and press Run again"))
+        feed(encodeStart + "  9200.1ms [ ERROR ] [dit] ggml_runner.cpp:772  - qwen3 compute failed: GGML_STATUS_FAILED" + end)
+        val other = explainOpFailure(500, body)
+        assertTrue(other, other.startsWith("the model could not read the prompt (qwen3 compute failed: GGML_STATUS_FAILED). Press Run again"))
+        // an earlier render's failure is not this one's
+        feed(encodeStart + end + "  9900.0ms [  INFO ] Req Rcvd")
+        assertEquals(body, explainOpFailure(500, body))
+    }
+
+    /** ⭐ Engine `dit/105`'s words for a dead NPU process, which the app did not know; and where it stopped. */
+    @Test
+    fun aStoppedNpuProcessIsNamedAlsoWhileReadingThePrompt() {
+        val dead = listOf(
+            "/x/ggml-hexagon.cpp:3748: ggml-hex: HTP0 the NPU process stopped (dspqueue error 0x0000002e): no reply will come",
+            "[exited 134]",
+        )
+        feed(encodeStart + dead)
+        val msg = explainOpFailure(-1, "EOFException: no message")
+        assertTrue(msg, "the NPU stopped responding while reading the prompt" in msg)
+        feed(encodeStart + "  9500.0ms [  INFO ] [dit] image.cpp:643  - get_learned_condition completed, taking 0.50s" + dead)
+        assertTrue(BackendProcess.assertReason()!!.contains("while sampling"))
+    }
 }

@@ -113,6 +113,23 @@ internal fun fp16Refused(body: String, log: Iterable<String>): String? {
         "Run without it [${body.take(80)}]"
 }
 
+/**
+ * ⭐ The text encoder computed nothing (engine `dit/233`; before it an assert that ended the backend, "an internal check:
+ * !hidden_states.empty()"). Said as memory only when the engine's own lines in THIS render say memory.
+ */
+internal fun encodeFailed(body: String, log: Iterable<String>): String? {
+    if ("generation failed" !in body) return null
+    val lines = log.toList()
+    val mine = lines.subList(lines.indexOfLast { it.contains("Req Rcvd") }.coerceAtLeast(0), lines.size)
+    val at = mine.indexOfLast { "text encode failed:" in it }
+    if (at < 0) return null
+    val errors = mine.subList(0, at).filter { "[ ERROR ]" in it }
+    val memory = errors.any { l -> listOf("enough memory", "failed to allocate", "alloc", "out of memory", "bad_alloc").any { it in l } } || "bad_alloc" in mine[at]
+    if (memory) return "the phone ran out of memory while reading the prompt. Close other apps and press Run again [${body.take(80)}]"
+    val why = errors.firstOrNull()?.substringAfter("[ ERROR ]")?.substringAfter(" - ")?.trim()
+    return "the model could not read the prompt" + (why?.let { " (${it.take(90)})" } ?: "") + ". Press Run again [${body.take(80)}]"
+}
+
 /** QNN's size for a context it found no PD for (GitHub #184: 2948582656). */
 private val PD_ESTIMATE = Regex("""Failed to find available PD for contextId \d+ .*context size estimate (\d+)""")
 
@@ -174,6 +191,7 @@ internal fun explainOpFailure(code: Int, body: String): String {
         learn = BackendProcess::learnDitMapLimit, strike = BackendProcess::workingBufferStrike,
         afterAbnormalEnd = BackendProcess::restartCleanInstead,
     )?.let { return it }
+    encodeFailed(body, BackendProcess.newestLaunch())?.let { return it }
     if (code != -1) return body
     // ⚠⚠ A backend that just died is still "running" for a few ms after its
     // socket closed ([BackendProcess.awaitExit]); deciding at that instant is

@@ -1,0 +1,372 @@
+nightmare (dit/233): a text encode that computed nothing ends the render with "text encode failed" in the log. It was an assert, which ended the
+process. Both engines. Test: tests/233-encode-failed.
+
+diff --git a/src/conditioning/conditioner.hpp b/src/conditioning/conditioner.hpp
+index f516dee..d5a1940 100644
+--- a/src/conditioning/conditioner.hpp
++++ b/src/conditioning/conditioner.hpp
+@@ -7,6 +7,7 @@
+ #include <limits>
+ #include <optional>
+ #include <sstream>
++#include <stdexcept>
+ #include "core/ggml_tensor_utils.h"
+ 
+ #include "core/tensor_ggml.hpp"
+@@ -82,6 +83,29 @@ struct SDCondition {
+     }
+ };
+ 
++// nightmare dit/233: an encoder that computed nothing (no memory for its weights or buffers, a refused graph). It was a GGML_ASSERT, which
++// ends the whole process: the person got a broken stream and the next render loaded everything again. Thrown, it ends this render only,
++// nothing of it reaches the encoder cache, and prepare_*_generation_embeds says so in the log.
++struct NmEncodeFailed : public std::runtime_error {
++    using std::runtime_error::runtime_error;
++};
++
++template <typename T>
++static inline void nm_encoded(const T& output, const char* what) {
++    if (output.empty()) {
++        throw NmEncodeFailed(std::string("the text encoder returned nothing (") + what + ")");
++    }
++}
++
++// Some encoders return an empty condition instead (a reference picture that could not be encoded): the DiT would run on no prompt at all.
++static inline SDCondition nm_encoded_condition(SDCondition condition) {
++    if (condition.c_crossattn.empty() && condition.c_vector.empty() && condition.c_t5_ids.empty() &&
++        condition.c_input_ids.empty() && condition.extra_c_crossattns.empty()) {
++        throw NmEncodeFailed("the text encoder returned an empty condition");
++    }
++    return condition;
++}
++
+ enum class MiniMaxH3PresentationKind {
+     IMAGE,
+     VIDEO,
+@@ -480,7 +504,7 @@ struct FrozenCLIPEmbedderWithCustomWords : public Conditioner {
+                                                                false,
+                                                                clip_skip,
+                                                                false);
+-                GGML_ASSERT(!chunk_hidden_states.empty());
++                nm_encoded(chunk_hidden_states, "chunk_hidden_states");
+                 if (sd_version_is_sdxl(version)) {
+                     auto chunk_hidden_states2 = text_model2->compute(n_threads,
+                                                                      input_ids2,
+@@ -490,7 +514,7 @@ struct FrozenCLIPEmbedderWithCustomWords : public Conditioner {
+                                                                      false,
+                                                                      clip_skip,
+                                                                      false);
+-                    GGML_ASSERT(!chunk_hidden_states2.empty());
++                    nm_encoded(chunk_hidden_states2, "chunk_hidden_states2");
+                     chunk_hidden_states = sd::ops::concat(chunk_hidden_states, chunk_hidden_states2, 0);
+ 
+                     if (chunk_idx == 0) {
+@@ -502,7 +526,7 @@ struct FrozenCLIPEmbedderWithCustomWords : public Conditioner {
+                                                       true,
+                                                       clip_skip,
+                                                       false);
+-                        GGML_ASSERT(!pooled.empty());
++                        nm_encoded(pooled, "pooled");
+                     }
+                 }
+                 int64_t t1 = ggml_time_ms();
+@@ -525,7 +549,7 @@ struct FrozenCLIPEmbedderWithCustomWords : public Conditioner {
+         if (sd_version_is_sdxl(version)) {
+             int out_dim         = 256;
+             int adm_in_channels = 2816;
+-            GGML_ASSERT(!pooled.empty());
++            nm_encoded(pooled, "pooled");
+             vec = sd::Tensor<float>({adm_in_channels});
+             vec.fill_(0.0f);
+             size_t offset = 0;
+@@ -882,7 +906,7 @@ struct SD3CLIPEmbedder : public Conditioner {
+                                                         false,
+                                                         clip_skip,
+                                                         false);
+-                GGML_ASSERT(!chunk_hidden_states_l.empty());
++                nm_encoded(chunk_hidden_states_l, "chunk_hidden_states_l");
+                 chunk_hidden_states_l = ::apply_token_weights(std::move(chunk_hidden_states_l), chunk_weights);
+ 
+                 if (chunk_idx == 0) {
+@@ -896,7 +920,7 @@ struct SD3CLIPEmbedder : public Conditioner {
+                                                     true,
+                                                     clip_skip,
+                                                     false);
+-                    GGML_ASSERT(!pooled_l.empty());
++                    nm_encoded(pooled_l, "pooled_l");
+                 }
+             } else {
+                 chunk_hidden_states_l = sd::Tensor<float>::zeros({768, static_cast<int64_t>(chunk_len), 1});
+@@ -925,7 +949,7 @@ struct SD3CLIPEmbedder : public Conditioner {
+                                                         false,
+                                                         clip_skip,
+                                                         false);
+-                GGML_ASSERT(!chunk_hidden_states_g.empty());
++                nm_encoded(chunk_hidden_states_g, "chunk_hidden_states_g");
+                 chunk_hidden_states_g = ::apply_token_weights(std::move(chunk_hidden_states_g), chunk_weights);
+ 
+                 if (chunk_idx == 0) {
+@@ -939,7 +963,7 @@ struct SD3CLIPEmbedder : public Conditioner {
+                                                     true,
+                                                     clip_skip,
+                                                     false);
+-                    GGML_ASSERT(!pooled_g.empty());
++                    nm_encoded(pooled_g, "pooled_g");
+                 }
+             } else {
+                 chunk_hidden_states_g = sd::Tensor<float>::zeros({1280, static_cast<int64_t>(chunk_len), 1});
+@@ -962,7 +986,7 @@ struct SD3CLIPEmbedder : public Conditioner {
+                                                      input_ids,
+                                                      sd::Tensor<float>(),
+                                                      false);
+-                GGML_ASSERT(!chunk_hidden_states_t5.empty());
++                nm_encoded(chunk_hidden_states_t5, "chunk_hidden_states_t5");
+                 chunk_hidden_states_t5 = ::apply_token_weights(std::move(chunk_hidden_states_t5), chunk_weights);
+             } else {
+                 chunk_hidden_states_t5 = sd::Tensor<float>::zeros({4096, static_cast<int64_t>(chunk_len), 1});
+@@ -1229,7 +1253,7 @@ struct FluxCLIPEmbedder : public Conditioner {
+                                              true,
+                                              clip_skip,
+                                              false);
+-                    GGML_ASSERT(!pooled.empty());
++                    nm_encoded(pooled, "pooled");
+                 } else {
+                     pooled = sd::Tensor<float>::zeros({768});
+                 }
+@@ -1248,7 +1272,7 @@ struct FluxCLIPEmbedder : public Conditioner {
+                                                   input_ids,
+                                                   sd::Tensor<float>(),
+                                                   false);
+-                GGML_ASSERT(!chunk_hidden_states.empty());
++                nm_encoded(chunk_hidden_states, "chunk_hidden_states");
+                 chunk_hidden_states = ::apply_token_weights(std::move(chunk_hidden_states), chunk_weights);
+                 if (zero_out_masked) {
+                     chunk_hidden_states.fill_(0.0f);
+@@ -1480,7 +1504,7 @@ struct T5CLIPEmbedder : public Conditioner {
+                                                    input_ids,
+                                                    t5_attn_mask_chunk,
+                                                    false);
+-            GGML_ASSERT(!chunk_hidden_states.empty());
++            nm_encoded(chunk_hidden_states, "chunk_hidden_states");
+             chunk_hidden_states = apply_token_weights(std::move(chunk_hidden_states), chunk_weights);
+ 
+             if (zero_out_masked) {
+@@ -1546,7 +1570,7 @@ struct T5CLIPEmbedder : public Conditioner {
+         std::vector<float> w(weights.begin(), weights.begin() + n);
+         sd::Tensor<int32_t> input_ids({static_cast<int64_t>(n)}, ids);
+         auto hidden = t5->compute(n_threads, input_ids, sd::Tensor<float>(), false);
+-        GGML_ASSERT(!hidden.empty());
++        nm_encoded(hidden, "hidden");
+         hidden         = apply_token_weights(std::move(hidden), w);
+         auto pad_shape = hidden.shape();
+         pad_shape[1]   = static_cast<int64_t>(chunk_len - n);
+@@ -1665,7 +1689,7 @@ struct MiniT2IConditioner : public Conditioner {
+                                                       input_ids,
+                                                       sd::Tensor<float>::from_vector(t5_mask),
+                                                       false);
+-        GGML_ASSERT(!hidden_states.empty());
++        nm_encoded(hidden_states, "hidden_states");
+         result.c_crossattn = std::move(hidden_states);
+         result.c_vector    = sd::Tensor<float>::from_vector(mask);
+         return result;
+@@ -1789,7 +1813,7 @@ struct AnimaConditioner : public Conditioner {
+                                           {},
+                                           false,
+                                           false);
+-        GGML_ASSERT(!hidden_states.empty());
++        nm_encoded(hidden_states, "hidden_states");
+         hidden_states         = apply_token_weights(std::move(hidden_states), qwen_weights);
+         auto t5_ids_tensor    = sd::Tensor<int32_t>::from_vector(t5_tokens);
+         auto t5_weight_tensor = sd::Tensor<float>::from_vector(t5_weights);
+@@ -2231,7 +2255,7 @@ struct LLMEmbedder : public Conditioner {
+                                           deepstack_image_embeds,
+                                           image_grids,
+                                           position_ids);
+-        GGML_ASSERT(!hidden_states.empty());
++        nm_encoded(hidden_states, "hidden_states");
+         hidden_states = apply_token_weights(std::move(hidden_states), weights);
+         GGML_ASSERT(hidden_states.shape()[1] > prompt_template_encode_start_idx);
+ 
+@@ -2589,7 +2613,7 @@ struct LLMEmbedder : public Conditioner {
+                     LOG_VERBOSE("resize LingBotVideo ref image %d from %dx%d to %dx%d", i, height, width, h_bar, w_bar);
+                     auto resized_image = clip_preprocess(image, w_bar, h_bar);
+                     auto image_embed   = llm->encode_image(n_threads, resized_image, false);
+-                    GGML_ASSERT(!image_embed.empty());
++                    nm_encoded(image_embed, "image_embed");
+ 
+                     std::string image_prefix = prompt + img_prompt + "<|vision_start|>";
+                     int image_embed_idx      = static_cast<int>(tokenizer->encode(image_prefix, nullptr).size());
+@@ -2703,7 +2727,7 @@ struct LLMEmbedder : public Conditioner {
+                     auto resized_image = clip_preprocess(image, w_bar, h_bar);
+ 
+                     auto image_embed = llm->encode_image(n_threads, resized_image, false);
+-                    GGML_ASSERT(!image_embed.empty());
++                    nm_encoded(image_embed, "image_embed");
+                     image_embeds.emplace_back(image_embed_idx, image_embed);
+                     image_embed_idx += 1 + static_cast<int>(image_embed.shape()[1]) + 6;
+ 
+@@ -2786,7 +2810,7 @@ struct LLMEmbedder : public Conditioner {
+ 
+                     auto resized_image = clip_preprocess(image, w_bar, h_bar);
+                     auto image_embed   = llm->encode_image(n_threads, resized_image, false);
+-                    GGML_ASSERT(!image_embed.empty());
++                    nm_encoded(image_embed, "image_embed");
+ 
+                     std::string image_prefix = prompt_prefix + img_prompt + "<|vision_start|>";
+                     int image_embed_idx      = static_cast<int>(tokenizer->encode(image_prefix, nullptr).size());
+@@ -2854,7 +2878,7 @@ struct LLMEmbedder : public Conditioner {
+ 
+                     auto resized_image = clip_preprocess(image, w_bar, h_bar);
+                     auto image_embed   = llm->encode_image(n_threads, resized_image, false);
+-                    GGML_ASSERT(!image_embed.empty());
++                    nm_encoded(image_embed, "image_embed");
+ 
+                     std::string image_prefix = prompt + img_prompt + "Picture " + std::to_string(i + 1) + ": <|vision_start|>";
+                     int image_embed_idx      = static_cast<int>(tokenizer->encode(image_prefix, nullptr).size());
+@@ -2917,7 +2941,7 @@ struct LLMEmbedder : public Conditioner {
+ 
+                     auto resized_image = clip_preprocess(image, w_bar, h_bar);
+                     auto image_embed   = llm->encode_image(n_threads, resized_image, false);
+-                    GGML_ASSERT(!image_embed.empty());
++                    nm_encoded(image_embed, "image_embed");
+                     image_embeds.emplace_back(image_embed_idx, image_embed);
+                     image_embed_idx += 1 + static_cast<int>(image_embed.shape()[1]) + 6;
+ 
+@@ -3090,7 +3114,7 @@ struct LLMEmbedder : public Conditioner {
+                                                0,
+                                                false,
+                                                max_length);
+-            GGML_ASSERT(!hidden_states.empty());
++            nm_encoded(hidden_states, "hidden_states");
+ 
+             if (hidden_states.shape()[1] > pixeldit_max_length) {
+                 auto bos      = sd::ops::slice(hidden_states, 1, 0, 1);
+@@ -3182,7 +3206,7 @@ struct LLMEmbedder : public Conditioner {
+                                                         input_ids,
+                                                         sd::Tensor<float>(),
+                                                         false);
+-                GGML_ASSERT(!byt5_hidden_states.empty());
++                nm_encoded(byt5_hidden_states, "byt5_hidden_states");
+                 extra_hidden_states_vec.push_back(std::move(byt5_hidden_states));
+             }
+         }
+@@ -3466,7 +3490,7 @@ struct LTXAVEmbedder : public Conditioner {
+                                           {},
+                                           true,
+                                           false);
+-        GGML_ASSERT(!hidden_states.empty());
++        nm_encoded(hidden_states, "hidden_states");
+         hidden_states = apply_token_weights(std::move(hidden_states), weights);
+ 
+         int64_t valid_tokens = 0;
+@@ -3538,7 +3562,7 @@ struct LTXAVEmbedder : public Conditioner {
+         prompt_attn_range.second = static_cast<int>(prompt.size());
+ 
+         auto hidden_states = encode_prompt(n_threads, prompt, prompt_attn_range);
+-        GGML_ASSERT(!hidden_states.empty());
++        nm_encoded(hidden_states, "hidden_states");
+ 
+         int64_t t1 = ggml_time_ms();
+         LOG_VERBOSE("computing LTXAV condition graph completed, taking %" PRId64 " ms", t1 - t0);
+diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
+index 0278da4..7cf0371 100644
+--- a/src/pipeline/image.cpp
++++ b/src/pipeline/image.cpp
+@@ -535,7 +535,7 @@ namespace sd::pipeline {
+             cfg, cacheable ? nm::cond_key(static_cast<int>(sd->version), cp.text, cp.clip_skip, cp.width, cp.height,
+                                          cp.zero_out_masked, nm_encoder_loras(sd, p))
+                       : std::string(), cacheable,
+-            [&]() { return sd->cond_stage_model->get_learned_condition(sd->n_threads, cp); },
++            [&]() { return nm_encoded_condition(sd->cond_stage_model->get_learned_condition(sd->n_threads, cp)); },
+             nm_condition_bytes, &result);
+         LOG_INFO("te cache: %s (%zu entries, %.1f MB)",
+                  result == nm::CondCache<SDCondition>::Result::HIT    ? "hit, encoder skipped"
+@@ -550,7 +550,7 @@ namespace sd::pipeline {
+                                                                                 GenerationRequest* request,
+                                                                                 SamplePlan* plan,
+                                                                                 ImageGenerationLatents* latents,
+-                                                                                const RefImageParams& ref_image_params) {
++                                                                                const RefImageParams& ref_image_params) try {
+         ConditionerRunnerEndOnExit conditioner_runner_end{sd->cond_stage_model.get()};
+ 
+         ConditionerParams condition_params;
+@@ -648,6 +648,9 @@ namespace sd::pipeline {
+         embeds.uncond     = std::move(uncond);
+ 
+         return embeds;
++    } catch (const std::exception& e) {  // nightmare dit/233: this render ends, the engine stays
++        LOG_ERROR("text encode failed: %s", e.what());
++        return std::nullopt;
+     }
+ 
+     static sd_image_t* decode_image_outputs(StableDiffusionGGML* sd,
+diff --git a/src/pipeline/video.cpp b/src/pipeline/video.cpp
+index b7fe9db..0a0b218 100644
+--- a/src/pipeline/video.cpp
++++ b/src/pipeline/video.cpp
+@@ -1109,10 +1109,10 @@ namespace sd::pipeline {
+         return latents;
+     }
+ 
+-    static ImageGenerationEmbeds prepare_video_generation_embeds(StableDiffusionGGML* sd,
+-                                                                 const sd_vid_gen_params_t* sd_vid_gen_params,
+-                                                                 const GenerationRequest& request,
+-                                                                 const ImageGenerationLatents& latents) {
++    static std::optional<ImageGenerationEmbeds> prepare_video_generation_embeds(StableDiffusionGGML* sd,
++                                                                                const sd_vid_gen_params_t* sd_vid_gen_params,
++                                                                                const GenerationRequest& request,
++                                                                                const ImageGenerationLatents& latents) try {
+         ConditionerRunnerEndOnExit conditioner_runner_end{sd->cond_stage_model.get()};
+ 
+         ImageGenerationEmbeds embeds;
+@@ -1127,8 +1127,8 @@ namespace sd::pipeline {
+         }
+ 
+         int64_t prepare_start_ms = ggml_time_ms();
+-        embeds.cond              = sd->cond_stage_model->get_learned_condition(sd->n_threads,
+-                                                                               condition_params);
++        embeds.cond              = nm_encoded_condition(sd->cond_stage_model->get_learned_condition(sd->n_threads,
++                                                                                                    condition_params));
+         embeds.cond.c_concat     = latents.concat_latent;
+         embeds.cond.c_vector     = latents.clip_vision_output;
+         if (sd_version_is_minimax_h3(sd->version)) {
+@@ -1143,8 +1143,8 @@ namespace sd::pipeline {
+         }
+         if (request.use_uncond) {
+             condition_params.text  = request.negative_prompt;
+-            embeds.uncond          = sd->cond_stage_model->get_learned_condition(sd->n_threads,
+-                                                                                 condition_params);
++            embeds.uncond          = nm_encoded_condition(sd->cond_stage_model->get_learned_condition(sd->n_threads,
++                                                                                                      condition_params));
+             embeds.uncond.c_concat = latents.concat_latent;
+             embeds.uncond.c_vector = latents.clip_vision_output;
+             if (sd_version_is_minimax_h3(sd->version)) {
+@@ -1159,6 +1159,9 @@ namespace sd::pipeline {
+         LOG_INFO("get_learned_condition completed, taking %.2fs", (t1 - prepare_start_ms) * 1.0f / 1000);
+ 
+         return embeds;
++    } catch (const std::exception& e) {  // nightmare dit/233: this render ends, the engine stays
++        LOG_ERROR("text encode failed: %s", e.what());
++        return std::nullopt;
+     }
+ 
+     static sd_image_t* decode_video_outputs(StableDiffusionGGML* sd,
+@@ -1530,10 +1533,14 @@ namespace sd::pipeline {
+         }
+         ImageGenerationLatents latents = std::move(*latent_inputs_opt);
+ 
+-        ImageGenerationEmbeds embeds = prepare_video_generation_embeds(sd,
+-                                                                       sd_vid_gen_params,
+-                                                                       request,
+-                                                                       latents);
++        auto embeds_opt = prepare_video_generation_embeds(sd,
++                                                          sd_vid_gen_params,
++                                                          request,
++                                                          latents);
++        if (!embeds_opt.has_value()) {
++            return false;
++        }
++        ImageGenerationEmbeds embeds = std::move(*embeds_opt);
+         if (latent_upscale_enabled) {
+             LOG_INFO("generate_video %dx%dx%d -> LTX latent spatial upscale",
+                      request.width,

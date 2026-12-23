@@ -247,11 +247,14 @@ object BackendProcess {
      * decode after all 36 DiT segments (2026-10-17), and Klein's 1024² in #25.
      */
     private fun npuCrash(log: List<String>): String? {
-        if (log.none { "dspqueue_read failed" in it || "dspqueue_write failed" in it }) return null
+        // ⭐ Engine `dit/105` says it as "the NPU process stopped (dspqueue error …)": the old words alone missed every such end.
+        if (log.none { "dspqueue_read failed" in it || "dspqueue_write failed" in it || "the NPU process stopped" in it }) return null
         val stage = log.lastOrNull { "executing segment" in it }?.substringAfter("] [dit] ")?.substringAfter(" - ")?.trim()
         val doing = when {
             stage == null -> null
             stage.startsWith("vae ") -> "while decoding the picture"
+            // The engine's own line at the end of the text encode; a log without its request line says nothing about it.
+            log.indexOfLast { "Req Rcvd" in it }.let { at -> at >= 0 && log.drop(at).none { "get_learned_condition completed" in it } } -> "while reading the prompt"
             else -> "while sampling"
         }
         return "the NPU stopped responding" + (doing?.let { " $it" } ?: "") + ". Try a smaller size"
