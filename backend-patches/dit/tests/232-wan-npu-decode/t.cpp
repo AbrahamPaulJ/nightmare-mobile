@@ -12,6 +12,9 @@ static uint8_t pixel(float z, int f) { return (uint8_t)(std::min(1.f, std::max(0
 static int fake(const char* how) {
     const std::string h = how;
     if (h == "refuse") return 1;
+    // the DSP finds its library by these; with only ADSP_LIBRARY_PATH set the chip could not be opened (S25, 2026-12-24)
+    for (const char* v : {"DSP_LIBRARY_PATH", "ADSP_LIBRARY_PATH", "LD_LIBRARY_PATH"})
+        if (!getenv(v) || strncmp(getenv(v), "/nowhere", 8)) return 4;
     printf("ready 32\n");
     fflush(stdout);
     char line[2048], in[900], out[900];
@@ -56,6 +59,7 @@ int main(int argc, char** argv) {
     setenv("NM_WAN_VAERUN", self, 1);
     setenv("NM_WAN_QNN_DIR", "/nowhere", 1);
     setenv("NM_MOSS_TIMEOUT", "2", 1);
+    setenv("DSP_LIBRARY_PATH", "/elsewhere", 1);
     const int W = 5, H = 3, T = 4, F = 4 * T - 3;
     sd::Tensor<float> z({W, H, T, 48, 1});
     for (int64_t i = 0; i < z.numel(); i++) z.data()[i] = (float)((i * 7919) % 97) / 16.f - 3.f;
