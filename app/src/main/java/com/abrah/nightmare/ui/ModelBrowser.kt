@@ -1135,3 +1135,6 @@ internal fun subLabel(s: SubKind): String = stringResource(
         SubKind.IMPORTED -> R.string.mb_sub_imported
     },
 )
+
+/** ⭐ Audit A13-9: the chip that filters: [chosen] while its kind still has a model here ([offered]), else All. */
+internal fun subShown(chosen: SubKind, offered: List<SubKind>): SubKind = if (chosen in offered) chosen else SubKind.ALL

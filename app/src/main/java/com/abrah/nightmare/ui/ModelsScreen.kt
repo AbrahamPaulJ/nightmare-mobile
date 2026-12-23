@@ -986,6 +986,11 @@ fun ModelsScreen(
                     musicCards().forEach { it.show(this) }
                 }
                 else -> {
+                    val subs = SubKind.entries.filter { s ->
+                        s == SubKind.ALL || rows.any { it.spec.family.page() == fp && matchesSub(it.spec, s) }
+                    }
+                    // ⚠ The last model of the chosen kind may just have been deleted, and its chip with it (audit A13-9).
+                    val subNow = subShown(sub, subs)
                     if (fp == null) {
                         item { SearchBox(query, { query = it }) }
                         item {
@@ -999,10 +1004,7 @@ fun ModelsScreen(
                             FamilyHeader(fp, pageCount(fp), familyNote(fp)) { familyPage = null }
                         }
                         // ⚠ Sub-chips only when there is a choice to make.
-                        val subs = SubKind.entries.filter { s ->
-                            s == SubKind.ALL || rows.any { it.spec.family.page() == fp && matchesSub(it.spec, s) }
-                        }
-                        if (subs.size > 2) item { PillRow(subs, sub, { subLabel(it) }) { sub = it } }
+                        if (subs.size > 2) item { PillRow(subs, subNow, { subLabel(it) }) { sub = it } }
                     }
                     // ⭐ The Wan page: the video tab's cards for the Wan models, each with its own Use.
                     if (fp == Family.WAN) {
@@ -1094,7 +1096,7 @@ fun ModelsScreen(
                         if (fp == null) kind else ModelKind.ALL,
                         "",
                         fp,
-                        if (fp == null) SubKind.ALL else sub,
+                        if (fp == null) SubKind.ALL else subNow,
                     )
                     if (heading != null) {
                         item(key = "g_$gi") {
