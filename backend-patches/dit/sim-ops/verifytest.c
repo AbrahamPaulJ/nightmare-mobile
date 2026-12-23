@@ -1,5 +1,5 @@
 // spike-mm-verify on the Hexagon simulator: hmx_mm_2d_f32 itself, as in guardtest.c. 160 rows in blocks of 64, 192 columns in blocks of 64: three jobs a
-// pass. A fault comes once, just before one HMX job: into the activation tiles, or into the weight tiles that job reads. The check must find it, name the
+// pass. A fault comes once, just before one HMX job: into the activation tiles or the weight tiles that job reads, or into the copy of its weights. The check must find it, name the
 // block, the column block and the part, and leave the output a run without a fault gives. Without a fault it must be silent and change nothing.
 #include <stdio.h>
 #include <stdint.h>
@@ -15,8 +15,10 @@
 static int sim_run(worker_callback_t f, void * d, unsigned int n) { for (unsigned int i = 0; i < n; i++) f(n, i, d); return 1; }
 static dma_ptr   sim_q[64];
 static unsigned  sim_w, sim_r;
+static int       copies, spoil_copy;  // the copy that goes wrong, 0: none
 static bool sim_push(dma_ptr p, size_t ds, size_t ss, size_t rs, size_t nr) {
     for (size_t i = 0; i < nr; i++) memcpy((uint8_t *) p.dst + i * ds, (const uint8_t *) p.src + i * ss, rs);
+    if (++copies == spoil_copy) { for (int i = 0; i < 64; i++) ((volatile uint16_t *) p.dst)[2048 + i] = 0x5400; }
     sim_q[sim_w++ & 63] = p;
     return true;
 }
@@ -51,15 +53,15 @@ static struct htp_context ctx;
 static uint32_t seed = 7;
 static float frnd(void) { seed = seed * 1664525u + 1013904223u; return (float) ((seed >> 8) & 0xffff) / 32768.0f - 1.0f; }
 
-enum { FLAG_VERIFY = 1, FLAG_HVX_COPY = 2, AT_ACT = 0, AT_WEIGHT = 1 };
+enum { FLAG_VERIFY = 1, FLAG_HVX_COPY = 2, AT_ACT = 0, AT_WEIGHT = 1, AT_COPY = 2 };
 static int product(float * dst, const float * x, const uint8_t * w, int flags, int spoil_job, int where) {
     const struct fastdiv_values one = init_fastdiv_values(1), k_div = init_fastdiv_values(K);
     struct htp_mm_hmx_vtcm_layout L;
     htp_mm_hmx_vtcm_layout_build(&L, HTP_MM_KERNEL_HMX_2D, HTP_TYPE_F16, K, MC, NC, 1, false, true, 1, 0);
     memset(ctx.vtcm_base, 0x5a, ctx.vtcm_size);
     memset(dst, 0, M * N * 4);
-    sim_w = sim_r = 0; jobs = wide = 0; spoil_at = spoil_job;
-    spoil = ctx.vtcm_base + (where == AT_WEIGHT ? L.off_weight[((spoil_job - 1) % 3) % 2] : L.off_act + 32 * K * 2) + 4096;
+    sim_w = sim_r = 0; jobs = wide = copies = 0; spoil_at = where == AT_COPY ? 0 : spoil_job; spoil_copy = where == AT_COPY ? spoil_job : 0;
+    spoil = ctx.vtcm_base + (where == AT_WEIGHT ? L.off_scratch[((spoil_job - 1) % 3) % 2] : L.off_act + 32 * K * 2) + 4096;
 #ifdef HAS_VERIFY
     memset(ctx.nm_mmv, 0, sizeof(ctx.nm_mmv));
     ctx.nm_act_op = 9;
@@ -110,15 +112,15 @@ int main(void) {
         bad += !same || word(0) != 3 || word(1) != 0 || jobs != 18 || wide != (copy ? 18 : 0);
     }
     // Job 8 with the check: the second row block's first pass, its second column block. The same place without it is job 5.
-    for (int where = AT_ACT; where <= AT_WEIGHT; where++) {
+    for (int where = AT_ACT; where <= AT_COPY; where++) {
         bad += product(c, x, (uint8_t *) w, 0, 5, where) != 0;
         if (!memcmp(a, c, M * N * 4)) { printf("verifytest: BENCH BROKEN, the fault changed nothing\n"); return 2; }
         bad += product(b, x, (uint8_t *) w, FLAG_VERIFY, 8, where) != 0;
         const int same = !memcmp(a, b, M * N * 4);
         const unsigned col = word(5) & 0xffff, what = word(6);
-        printf("verifytest: a fault in the %s: %u checked, %u differed, %u never agreed, op %u row %u, column block %u of %u bad, what 0x%x, %d jobs; output %s\n", where ? "weight tiles" : "activation tiles",
+        printf("verifytest: a fault in the %s: %u checked, %u differed, %u never agreed, op %u row %u, column block %u of %u bad, what 0x%x, %d jobs; output %s\n", where == AT_COPY ? "copied weights" : where ? "weight tiles" : "activation tiles",
                word(0), word(1), word(2), word(3), word(4), col, word(5) >> 16, what, jobs, same ? "repaired" : "STILL WRONG");
-        bad += !same || word(0) != 3 || word(1) != 1 || word(2) != 0 || word(3) != 9 || word(4) != 64 || col != 1 || !(what & 8) || (where == AT_WEIGHT && !(what & 4)) || jobs != 21;
+        bad += !same || word(0) != 3 || word(1) != 1 || word(2) != 0 || word(3) != 9 || word(4) != 64 || col != 1 || what != (where == AT_COPY ? 14u : where == AT_WEIGHT ? 12u : 8u) || (where != AT_ACT && word(5) >> 16 != 1) || jobs != 21;
     }
     printf("verifytest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
