@@ -1,0 +1,29 @@
+# MOSS-Image SFT's transformer as Q8_0 from OpenMOSS's own weights (engines/moss/make_q8.py): makes it, prints its sha256 and compares it
+# with the community Q8_0 the 8 Gen 1 route was tried with. It uploads nothing: the file goes to Hugging Face from the same script.
+name: moss-q8
+on:
+  workflow_dispatch:
+  push:
+    branches: [moss-q8-choice]
+    paths: ["engines/moss/make_q8.py", ".github/workflows/moss-q8.yml"]
+permissions:
+  contents: read
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q numpy gguf && df -h . | tail -1
+      - run: python engines/moss/make_q8.py write /tmp/q8.gguf | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The gguf library's own quantizer gives the same bytes
+        run: |
+          python - <<'P'
+          import sys; sys.path.insert(0, "engines/moss")
+          import numpy as np, make_q8
+          from gguf import quants, GGMLQuantizationType as T, GGUFReader
+          x = np.random.default_rng(1).normal(0, .02, (64, 3072)).astype("f4"); x[0, :32] = 0
+          assert make_q8.q8_0(x) == quants.quantize(x, T.Q8_0).tobytes()
+          r = GGUFReader("/tmp/q8.gguf"); print(len(r.tensors), "tensors read by the gguf library")
+          P
+      - run: python engines/moss/make_q8.py compare /tmp/q8.gguf https://huggingface.co/realrebelai/MOSS-Image_GGUFs/resolve/main/MOSS-Image-SFT-Q8_0.gguf | tee -a "$GITHUB_STEP_SUMMARY"
