@@ -242,9 +242,14 @@ class AgentTools(
             }
             // ⭐ Audit A07-4: a copy of the flow's own, beside Send to a flow's. The chat's files go with the chat, and the
             // node then named a file that was gone.
-            val own = File(File(ctx.filesDir, "sent").apply { mkdirs() }, "agent_${System.currentTimeMillis()}_${copies.size}.png")
-            copies += own
-            File(path).copyTo(own, overwrite = true)
+            // ⚠ Named by its content: a chat that sends the same picture again wrote one more copy each time, and none is deleted
+            // (a saved flow may name it).
+            val sha = com.abrah.nightmare.LoraInstall.sha256(File(path)) { false }.take(24)
+            val own = File(File(ctx.filesDir, "sent").apply { mkdirs() }, "agent_$sha.png")
+            if (own.length() != File(path).length() || !own.isFile) {
+                copies += own
+                File(path).copyTo(own, overwrite = true)
+            }
             // ⭐ CHECK-B: [Graph.withNewPicture], as every other picker: the old picture's mask and crop sat on this one.
             g = g.withNewPicture(node, own.absolutePath)
         }

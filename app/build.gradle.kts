@@ -72,7 +72,11 @@ android {
         // STL is linked into libnmqnn.so and no `libc++_shared.so` has to be
         // packaged -- libnmjs.so is C and links none of it either way.
         externalNativeBuild {
-            cmake { arguments += "-DANDROID_STL=c++_static" }
+            cmake {
+                arguments += "-DANDROID_STL=c++_static"
+                // 16 KB page size support.
+                arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
+            }
         }
     }
 

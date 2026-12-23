@@ -91,7 +91,7 @@ class ClipRunTest {
         ops.runWorkflow(w, onWarn = { _, t -> warned += t }, freshNextTime = fresh)
     }
 
-    private fun promised() = warned.any { "frames are kept until you make another clip" in it }
+    private fun promised() = warned.any { "frames are kept for a day" in it }
 
     @Test
     fun aRunThatStopsBeforeTheClipLeavesItsFramesToTheNext() {

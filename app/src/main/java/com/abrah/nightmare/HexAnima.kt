@@ -334,8 +334,7 @@ object HexAnima {
         // ⚠ Round 2: the originals stay (the user's rule), so the pack needs its own room: said before minutes of work.
         val free = runCatching { android.os.StatFs(model.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
         if (free < MOSS_PACK_ROOM) throw NoRoom(
-            "MOSS on the 8 Gen 1 NPU first makes a 12.2 GB copy of the model: free %.1f GB more and press Run again"
-                .format(java.util.Locale.ROOT, (MOSS_PACK_ROOM - free) / 1e9),
+            "MOSS on the 8 Gen 1 NPU first makes a 12.2 GB copy of the model: free ${CustomModels.gbUp(MOSS_PACK_ROOM - free)} GB more and press Run again",
         )
         for (f in MOSS_EXTRA + listOfNotNull(MOSS_VAE.takeIf { mossVaeOn(caps) })) {
             val dest = if (f === MOSS_VAE) mossVae(context) else File(model, f.file)
@@ -411,8 +410,7 @@ object HexAnima {
         val dit = SharedFiles.resolve(model, "dit.gguf") ?: throw IOException("no dit.gguf in ${model.name}")
         val free = runCatching { android.os.StatFs(model.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
         if (free < WAN_PACK_ROOM) throw NoRoom(
-            "Wan on the 8 Gen 1 NPU first makes a 5.1 GB copy of the model: free %.1f GB more and press Run again"
-                .format(java.util.Locale.ROOT, (WAN_PACK_ROOM - free) / 1e9),
+            "Wan on the 8 Gen 1 NPU first makes a 5.1 GB copy of the model: free ${CustomModels.gbUp(WAN_PACK_ROOM - free)} GB more and press Run again",
         )
         onSay("making a 5.1 GB copy of Wan for this phone's NPU, once; it is removed with the model")
         out.mkdirs()

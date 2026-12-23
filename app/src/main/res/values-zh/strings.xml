@@ -277,6 +277,7 @@
     <string name="run_moss_pack_first">首次运行会为 NPU 生成 12 GB 的 MOSS-Image 副本，需要几分钟。在此期间 Android 可能会关闭后台运行的应用：请先保存其中打开的内容。</string>
     <string name="run_dit_hexanima">%1$s 通过 HexAnima 的 8 Gen 1 内核在本机 NPU 上运行。</string>
     <string name="run_dit_all_cpu">这台手机用 CPU 运行 %1$s：它的 NPU 无法运行这个模型，GPU 路线也不支持它。每一步可能要几分钟，大图可能超过一小时（一位测试者在 1024x1024 下 18 步用了 96 分钟）。更小的画布或更少的步数会更快完成。</string>
+    <string name="run_moss_off_npu">%1$s 在这台手机的 NPU 上只支持文字生成。修复脸部、修复手部，或输入图片、蒙版时会改用 CPU，每一步可能要几分钟。不使用这些时在 NPU 上生成。</string>
     <string name="run_dit_cpu_quant">此模型的权重为 %1$s，NPU 无法运行：它们在 CPU 上运行，慢十倍或更多。同一模型的 Q4_0 或 Q8_0 版本可在 NPU 上运行。</string>
     <string name="run_v69_npu_off">此芯片上的 NPU 路线已停止，因此设置中的“用 NPU 运行 Anima、MOSS 和 Wan（HexAnima 内核）”已关闭。下次运行改用 GPU 或 CPU。</string>
     <string name="run_npu_hangs">NPU 已连续两次停止响应。如果反复出现，请在设置中关闭“%1$s”，下次运行将改用 GPU 或 CPU。</string>
@@ -1534,7 +1535,7 @@
     <string name="run_smooth_chip">平滑运动需要骁龙 8 Gen 3 或更新的芯片。视频保持 %1$s fps</string>
     <string name="run_smooth_size">平滑运动最大支持 1280x736 或 736x1280；%1$s 超出。视频保持 %2$s fps</string>
     <string name="run_smooth_failed">平滑运动失败（%1$s）。视频保持 %2$s fps</string>
-    <string name="run_frames_kept">视频已生成，帧会保留到您制作另一个视频为止。再次点按“运行”即可直接完成，无需重新生成</string>
+    <string name="run_frames_kept">视频已生成，帧会保留一天，或保留到您清理临时文件为止。再次点按“运行”即可直接完成，无需重新生成</string>
     <string name="interp_about">在每两帧之间插入一帧，使 Wan 视频的帧率翻倍，供视频节点上的“平滑运动”开关使用（IFRNet，MIT）。</string>
     <string name="models_delete_interp_body">释放 %1$d MB。重新获取需要下载 %2$d MB。开启平滑运动的视频节点会再次请求它。</string>
     <string name="whole_body_about">为动作迁移的姿势模式从每一帧读取人物的身体、手和脸（DWPose，Apache 2.0）。</string>

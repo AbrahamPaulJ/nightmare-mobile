@@ -335,6 +335,10 @@ class FusedSamplerTest {
         assertEquals(42, seedOf(" 42 "))
         // A ComfyUI seed (15 digits) is its low 32 bits, and text that is no number is 0 as before.
         assertEquals((123456789012345L and 0xFFFFFFFFL).toInt(), seedOf("123456789012345"))
+        // ⭐ 2^64 - 1, ComfyUI's largest, and 2^32, whose low bits are 0: neither is 0, and neither rolls.
+        assertEquals(-1, seedOf("18446744073709551615"))
+        assertEquals(1, seedOf("4294967296"))
+        assertNull(seedRoll(SdSampler.SD15.name, "4294967296", "0", null, java.util.Random(1)))
         assertEquals(0, seedOf("abc"))
         assertNull(seedRoll(SdSampler.SD15.name, "abc", "0", null, java.util.Random(1)))
     }

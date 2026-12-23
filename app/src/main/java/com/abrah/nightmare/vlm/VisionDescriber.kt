@@ -343,6 +343,8 @@ object VisionDescriber : DescribeModel {
             putInt(VlmService.K_SEED, ask.seed)
         }
         live.value = ""
+        // ⚠ Before the answer too: one that fails leaves the model loaded, and [end] took the process for gone.
+        lastUse = System.currentTimeMillis()
         val raw = try {
             // ⚠ What a dialog shows is screened at every piece: a refused answer is never readable while it is written.
             val soFar = StringBuilder()

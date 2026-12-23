@@ -656,17 +656,18 @@ object BackendProcess {
     /** ⭐ GitHub #104: the HexAnima route's runner failed in this launch (engine `dit/109`'s error lines). */
     internal fun hexAnimaFailed(lines: Iterable<String>): Boolean = lines.any { l ->
         ("anima extern:" in l && "ready in" !in l) ||
-            (MOSS_ROUTE_FAILED.any { it in l } && "the render failed (mossrun exited)" !in l && "the render failed (mossrun is gone)" !in l)
+            (MOSS_ROUTE_FAILED.any { it in l } && "(mossrun exited)" !in l && "(mossrun is gone)" !in l)
     }
 
     /**
      * ⭐ `dit/110`'s lines for a MOSS runner that failed. ⚠ Not every `moss extern:` line: a normal render logs several, and a
      * size it does not take, full storage or a LoRA it cannot fold is not this chip failing.
-     * ⚠ Nor a runner that was simply gone mid-render ("exited", "is gone"): Android ending it for memory reads the same, and
-     * the route went off until the person found the switch.
+     * ⚠ Nor a runner that was simply gone ("exited", "is gone"), mid-render or while it loads its 12 GB pack, which it does for
+     * every picture: Android ending it for memory reads the same, and the route went off, Wan's too, until the person found
+     * the switch. ⚠ Nor one that could not be started: that is a full process table, not this chip.
      */
     private val MOSS_ROUTE_FAILED = listOf(
-        "moss extern: cannot start mossrun", "moss extern: mossrun did not load the pack", "moss extern: the render failed",
+        "moss extern: mossrun did not load the pack", "moss extern: the render failed",
     )
 
     /** ⭐ The newest launch ran Anima's DiT on HexAnima's kernels ([HexAnima]). */

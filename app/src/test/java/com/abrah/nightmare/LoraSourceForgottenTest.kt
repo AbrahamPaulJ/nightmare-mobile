@@ -60,7 +60,9 @@ class LoraSourceForgottenTest {
             override fun delete(u: Uri, s: String?, a: Array<String>?) = 0
             override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
         })
-        vm.importLora(Uri.parse("content://picked/1"))
+        val uri = Uri.parse("content://picked/1")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { mine.inputStream() }
+        vm.importLora(uri)
         val until = System.currentTimeMillis() + 10_000
         while (LoraInstall.sources(app).isNotEmpty() && System.currentTimeMillis() < until) {
             shadowOf(Looper.getMainLooper()).idle()

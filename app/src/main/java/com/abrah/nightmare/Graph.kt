@@ -745,9 +745,13 @@ val ROLLED_SEED_TYPES: Set<String> = SAMPLER_TYPES + "music.sample"
  * every such picture was the seed-0 one, "cached" at the next Run, with the big number still on the node. The
  * engine reads the seed as unsigned 32 bits (`get<unsigned>`), so the number is folded to those bits and carried in
  * an Int (4294967295 is -1 here and 4294967295 there). The text on the node and in Results stays what was typed.
- * Not a number: 0, as before.
+ * Not a number: 0, as before. ⚠ ComfyUI's go to 2^64, past a Long. ⚠ One whose low bits are all 0 (4294967296) is 1: 0 is
+ * "roll again", and every Run drew another picture under a number that never changed.
  */
-fun seedOf(text: String?): Int = ((text?.trim()?.toLongOrNull() ?: 0L) and 0xFFFFFFFFL).toInt()
+fun seedOf(text: String?): Int {
+    val n = text?.trim()?.toBigIntegerOrNull() ?: return 0
+    return n.toInt().let { if (it == 0 && n.signum() != 0) 1 else it }
+}
 
 /**
  * ⚠ Pure: the seed a Run gives a node of [type] whose seed is [written] (null: its widget's [default]), or null when it
@@ -756,7 +760,7 @@ fun seedOf(text: String?): Int = ((text?.trim()?.toLongOrNull() ?: 0L) and 0xFFF
 fun seedRoll(type: String, written: String?, default: String?, pinned: String?, rng: java.util.Random): Int? {
     if (type !in ROLLED_SEED_TYPES) return null
     val text = (written ?: default).orEmpty().trim()
-    if (text.toLongOrNull() == null || seedOf(text) != 0) return null
+    if (text.toBigIntegerOrNull()?.signum() != 0) return null
     return pinned?.toIntOrNull()?.takeIf { it > 0 } ?: (rng.nextInt(Int.MAX_VALUE - 1) + 1)
 }
 

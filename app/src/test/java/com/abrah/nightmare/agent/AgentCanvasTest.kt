@@ -124,6 +124,11 @@ class AgentCanvasTest {
         attached["attachment:1"] = chat.absolutePath
         val r = call("set_params", """{"input_images":{"$image":"attachment:1"}}""")
         assertTrue(r.json.toString(), r.ok)
+        // ⭐ The same picture sent again is the same file.
+        val sent = java.io.File(app.filesDir, "sent")
+        val held = sent.list()!!.size
+        assertTrue(call("set_params", """{"input_images":{"$image":"attachment:1"}}""").ok)
+        assertEquals(held, sent.list()!!.size)
         chat.delete()
         assertEquals("png", java.io.File(vm.canvas.workflow.graph.byId[image]!!.params["uri"]!!).readText())
         assertTrue("the old mask is gone", vm.canvas.workflow.graph.byId[sampler]!!.params["ops"].isNullOrEmpty())

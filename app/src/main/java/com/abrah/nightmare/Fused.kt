@@ -1337,7 +1337,7 @@ class SdSampler(
     }
 
     /** ⭐ A MOSS render that reads a picture, on a phone whose MOSS takes HexAnima's text to image route ([ContextKey.ownEngine]). */
-    private fun offHexAnima(node: Node, spec: ModelSpec?): Boolean =
+    internal fun offHexAnima(node: Node, spec: ModelSpec?): Boolean =
         HexAnima.wantsMossSpec(spec) && DitRoute.hexAnima(spec) &&
             (inpaint || detailWanted(node) || (listOf("image", "reference") + EXTRA_REFS).any { node.inputs[it] != null })
 
@@ -1427,7 +1427,11 @@ class SdSampler(
             // ([HarnessOps.ensureBackend]). Here the pack always existed, so the warning could never show.
         }
         ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.takeIf { ditAllOnCpu(it, DeviceProbe.caps(), offHexAnima(node, it)) }?.let { spec ->
-            ctx.warn(ctx.text(R.string.run_dit_all_cpu,
+            // ⚠ The NPU does run MOSS here, from text alone: what moved this picture off it is said, so it can be turned off.
+            if (offHexAnima(node, spec)) ctx.warn(ctx.text(R.string.run_moss_off_npu,
+                "%1\$s runs on this phone's NPU from text only. Fix faces, Fix hands or a picture or mask going in moves it to the CPU, where each step can take minutes. Without them it renders on the NPU.",
+                spec.label))
+            else ctx.warn(ctx.text(R.string.run_dit_all_cpu,
                 "This phone runs %1\$s on its CPU: its NPU cannot run this model and the GPU route does not take it. Each step can take minutes, a large picture over an hour (a tester's 18 steps at 1024x1024 took 96 min). A smaller canvas or fewer steps finish sooner.",
                 spec.label))
         }

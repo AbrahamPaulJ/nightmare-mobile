@@ -552,6 +552,9 @@ object WanVideoNode : NodeType {
         sound = true,
     )
 
+    /** The nodes whose clip key names their model. ⚠ A getter: those nodes read this one while they load. */
+    internal val OWN_MODEL_KEY get() = setOf(WanA14Node.name, WanNsfw13Node.name, H3Node.name)
+
     /** ⭐ The profile a node type renders with on a chip of [arch] (0 = unknown, the full profile; pure for tests). */
     fun profileOf(type: String, arch: Int = 0): WanProfile = when (type) {
         WanA14Node.name -> if (arch in 1 until com.abrah.nightmare.ModelCatalog.DIT_MIN_ARCH) A14B_LOW_ARCH else A14B
@@ -869,7 +872,8 @@ object WanVideoNode : NodeType {
             ) + listOfNotNull(
                 // ⚠ The MODEL, for the 14B: a 5B 2 s clip and a 14B 3 s clip are both 49 frames, so the same prompt,
                 // seed and size named one file. Turbo's and Fun's keys stay as they were (their cached clips).
-                spec.id.takeIf { profileOf(node.type) != TURBO }?.let { "model=$it" },
+                // ⚠ By the node, not by [profileOf]: Turbo's on an 8 Gen 2 or 8 Gen 1 is another profile of the same model.
+                spec.id.takeIf { node.type in OWN_MODEL_KEY }?.let { "model=$it" },
                 vaeTile.takeIf { it > 0 }?.let { "vae_tile=$it" },
                 "smooth=2x".takeIf { smooth },
                 // ⭐ Parts: their count, prompts and colour lock make different frames.
@@ -933,7 +937,7 @@ object WanVideoNode : NodeType {
         fun keepFrames(cancelled: Boolean): Boolean {
             if (!ClipFrames.keep(done = false, cancelled = cancelled) || !RunResume.carriesOn || !allMade()) return false
             RunResume.framesKept(node.id)
-            ctx.warn(ctx.text(R.string.run_frames_kept, "The clip is rendered and its frames are kept until you make another clip. Press Run again to finish it without rendering"))
+            ctx.warn(ctx.text(R.string.run_frames_kept, "The clip is rendered and its frames are kept for a day, or until you clean temp files. Press Run again to finish it without rendering"))
             return true
         }
         fun unwrap(r: Ops.Result<Ops.Clip>, file: File): Ops.Clip = when (r) {

@@ -113,13 +113,53 @@ class RouteFailureTest {
         assertFalse(HexAnima.packFirst(moss, dir, onRoute = true))
     }
 
+    /** ⭐ An update must not make Anima and MOSS download again, and Wan never waits for Anima's decoder. */
+    @Test
+    fun eachModelAsksOnlyForItsOwnFiles() {
+        val dir = HexAnima.dir(ctx)
+        try {
+            for (r in HexAnima.RUNNERS - setOf("wanrun", "wanconv")) HexAnima.bin(ctx, r).apply { parentFile!!.mkdirs(); writeText("x") }
+            val stamp = File(dir, ".hexanima").apply { writeText(HexAnima.URL_BEFORE_WAN) }
+            assertFalse("Anima's decoder is missing", HexAnima.isInstalled(ctx))
+            java.io.RandomAccessFile(HexAnima.taeFile(ctx), "rw").use { it.setLength(HexAnima.TAEW21.bytes) }
+            assertTrue("the release before Wan's", HexAnima.isInstalled(ctx))
+            assertFalse(HexAnima.isInstalled(ctx, wan = true))
+            for (r in listOf("wanrun", "wanconv")) HexAnima.bin(ctx, r).writeText("x")
+            assertFalse("the stamp is the older one", HexAnima.isInstalled(ctx, wan = true))
+            stamp.writeText(HexAnima.URL)
+            HexAnima.taeFile(ctx).delete()
+            assertTrue(HexAnima.isInstalled(ctx, wan = true))
+            HexAnima.bin(ctx, "vaerun").delete()
+            java.io.RandomAccessFile(HexAnima.taeFile(ctx), "rw").use { it.setLength(HexAnima.TAEW21.bytes) }
+            assertFalse("a runner short", HexAnima.isInstalled(ctx))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    /** ⭐ Cancel during the downloads: no converter runs yet to be stopped, and the copy of minutes followed. */
+    @Test
+    fun aCancelDuringTheDownloadsStartsNoConversion() {
+        val moss = tmp.newFolder("moss")
+        org.robolectric.shadows.ShadowStatFs.registerStats(moss.path, 1 shl 23, 1 shl 23, 1 shl 23)
+        for (f in HexAnima.MOSS_EXTRA) java.io.RandomAccessFile(File(moss, f.file), "rw").use { it.setLength(f.bytes) }
+        // ⚠ No download is left on a chip without the NPU decoder, so what is asked here is the converter's own start.
+        val quiet = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = false, soc = "SM8750", ramBytes = 12L shl 30)
+        try {
+            HexAnima.prepareMoss(ctx, moss, quiet, cancelled = { true })
+            org.junit.Assert.fail("it went on")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            org.junit.Assert.assertNull("nothing half-made stays", File(moss, HexAnima.MOSS_PACK).takeIf { it.exists() })
+        }
+        assertEquals("cancelled", BackendProcess.routeFailure(ctx, ModelInstaller.Cancelled()).why)
+    }
+
     /** ⭐ A MOSS runner that failed ends the route as Anima's does; the lines of a normal or cancelled render do not. */
     @Test
     fun aFailedMossRunnerIsTheRouteFailing() {
         for (bad in listOf(
             "[ERROR] moss extern: the render failed (dsp error 0x27); mossrun's log: /x/mossrun.log",
-            "[ERROR] moss extern: mossrun did not load the pack (timeout); its log: /x/mossrun.log",
-            "[ERROR] moss extern: cannot start mossrun",
+            "[ERROR] moss extern: mossrun did not load the pack (mossrun was silent for 600 s (NM_MOSS_TIMEOUT)); its log: /x/mossrun.log",
         )) assertTrue(bad, BackendProcess.hexAnimaFailed(listOf(bad)))
         assertFalse(BackendProcess.hexAnimaFailed(listOf(
             "[INFO ] moss extern: the NPU route has no CFG: the negative prompt and the CFG scale are ignored",
@@ -130,6 +170,9 @@ class RouteFailureTest {
             // ⚠ What a runner ended by Android for memory leaves.
             "[ERROR] moss extern: the render failed (mossrun exited); mossrun's log: /x/mossrun.log",
             "[ERROR] moss extern: the render failed (mossrun is gone); mossrun's log: /x/mossrun.log",
+            "[ERROR] moss extern: mossrun did not load the pack (mossrun exited); its log: /x/mossrun.log",
+            "[ERROR] moss extern: mossrun did not load the pack (mossrun is gone); its log: /x/mossrun.log",
+            "[ERROR] moss extern: cannot start mossrun",
         )))
     }
 
@@ -143,6 +186,9 @@ class RouteFailureTest {
             assertFalse(SdSampler.MOSS.contextKey(plain).ownEngine)
             assertTrue(SdSampler.MOSS.contextKey(plain.copy(params = plain.params + ("fix_faces" to "true"))).ownEngine)
             assertTrue(SdSampler.MOSS_INPAINT.contextKey(plain.copy(type = "moss.inpaint")).ownEngine)
+            // ⭐ …and the warning says that, not that the NPU cannot run the model.
+            assertTrue(SdSampler.MOSS.offHexAnima(plain.copy(params = plain.params + ("fix_faces" to "true")), ModelCatalog.byId(HexAnima.MOSS_ID)))
+            assertFalse(SdSampler.MOSS.offHexAnima(plain, ModelCatalog.byId(HexAnima.MOSS_ID)))
             Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, false)
             assertFalse("no route, nothing to stay off", SdSampler.MOSS_INPAINT.contextKey(plain.copy(type = "moss.inpaint")).ownEngine)
         } finally { Prefs.hexAnimaForce = false }
