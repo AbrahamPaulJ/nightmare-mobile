@@ -243,7 +243,15 @@ object DitEngine {
     // `GGML_HEXAGON_HMX_I8ONLY` are set: the 8s Gen 3 / 8s Gen 4 route ([BackendProcess.hmxEnv]). CI 49223728850, branch
     // `dit-115-w8a8`, byte-identical to the S25 A/B kit, where with both unset MOSS and Anima rendered the anima113
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
-    // ⭐ Since 1.6.471: duo192 + `dit/211` (Q4_1 weights in the INT8 kernel, off without `GGML_HEXAGON_W8A8_Q4_1`, which only Wan on an
+    // ⭐ Current, since 1.6.481: wan212 + `dit/213` to `dit/218`, `dit/220` to `dit/224` and `dit/231` (`backend-patches/dit/series`; 219 waits).
+    // The audit's fixes: DMA sizes past 64 KB and 16 MB (213 to 215), the cut cache's spare no longer charged (216), a clip's decode checked
+    // frame by frame (217), an NPU failure ends the run on the GPU engines too (218), a LoRA's rank read from its up half (220), INT8 tiles
+    // only with the matrix unit (221). 222 is a diagnostic, off without `NM_ACT_GUARD`. ⚠ `dit/223`: the NPU's GELU is ggml's own (the
+    // shortcut was 1 % off), so the seeds of Wan, Qwen Image 2.1, Krea 2 and FLUX.1 change slightly ONCE. `dit/224` and `dit/231`: a
+    // picture decoded on the CPU by the Wan-family decoder takes a third of the time and a sixth of the memory. NEW skels v69 to v85.
+    // CI 51204672744, branch `engine-audit-fixes-pin`; GPU 51204678346 and 51204685145 (v82), branch `engine-audit-fixes-pin-gpu`;
+    // v85 51201850555. ABI 111.
+    // Before it, since 1.6.471: duo192 + `dit/211` (Q4_1 weights in the INT8 kernel, off without `GGML_HEXAGON_W8A8_Q4_1`, which only Wan on an
     // INT8-only chip sets: [BackendProcess.hmxEnv]) + `dit/212` (Wan embeds the text once a step when it streams, always on, latents
     // byte-identical): Wan 2.2 on the 8s Gen 3 and 8s Gen 4 (`docs/ENGINE-PERF.md` §6). NEW skels v73-v85; v69's is the same file. CI
     // 51062321356, branch `dit-211-engine`; GPU 51062353560 and 51062361526 (v82), branch `dit-211-gpu`; v85 51062328651. ABI 111.
@@ -259,7 +267,7 @@ object DitEngine {
     // wrapper only: the skels are 1.6.431's, byte for byte. CI 50613999498, branch `dit-190-snapref`; GPU 50614011240 and
     // 50614021137 (v82), branch `dit-190-gpu`. ABI 111.
     private const val NPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-wan212/dit-engine-abi111-wan212.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-audit224/dit-engine-abi111-audit224.zip"
 
     /**
      * ⭐⭐ The Hexagon skels that go with [NPU_URL] and both GPU engines, by sha256: the files `assets/ditlibs` must hold. A dev or
@@ -268,19 +276,19 @@ object DitEngine {
      * `tools/fetch_prebuilt_assets.sh` finds it. The script and the build read this list: keep one entry a line.
      */
     internal val SKELS: Map<String, String> = mapOf(
-        "libggml-htp-v69.so" to "4c20a7cf93d2cb181afdedc9437c3ee15388fd0fb19ac4e2b41945384d53af66",
-        "libggml-htp-v73.so" to "0a0fa737e4b4ec76e5ddbeba49f4d8f7c01a686173647c254786c0c425255330",
-        "libggml-htp-v75.so" to "b360426ca6a0e8feff1566b4dcad3da26e45d2ed72769c3e98e64716637e0ff3",
-        "libggml-htp-v79.so" to "d0501bc60aa8f20dca491e64bf51ae7cdef10aea47eeeb111c10c003b19566c9",
-        "libggml-htp-v81.so" to "a775bb85bf6fe9fbb415beea3b562e8ba0ea99dca9ab936b5dfd5f6ef33f936f",
-        "libggml-htp-v85.so" to "2a49788717aec748436bf8189b52ab737bb72b3cc05851294b28f9391117f3d8",
+        "libggml-htp-v69.so" to "54ddd85129f15389bcafb46f8c306e130375d196e2f2f43390b55b981be9f7a3",
+        "libggml-htp-v73.so" to "9735f553f6b155aa000a4f91568ae67b11a7246cee56b6a6843056d1f28c57d9",
+        "libggml-htp-v75.so" to "584dd201cadea1222722eb84324245fbf73fe11c2beaa4d99be5eb1961de046b",
+        "libggml-htp-v79.so" to "cf9083a794c7d765d6715c9d6584945e8481e774bb939bfb8ebbd11d03c9a632",
+        "libggml-htp-v81.so" to "4fb9e6ecda8cc34488dc3e3193cc81f015685a24ce5476cd5819eceb750cb109",
+        "libggml-htp-v85.so" to "589ca1c488ffee629fca343200e0114af3e301e173317514a2606484a74a4b67",
     )
 
     /**
      * ⭐ The archive of [SKELS] on the engine's GitHub release, read by `tools/fetch_prebuilt_assets.sh`. ⚠ Skels that change while the
      * engine does not go up under a NEW name, never over the old file: every tag fetches the name it carries (v1.6.430: `ditlibs.zip`).
      */
-    internal const val SKELS_ZIP = "ditlibs-211.zip"
+    internal const val SKELS_ZIP = "ditlibs-223.zip"
 
     /**
      * ⭐⭐ The GPU variant ([DitGpu]): the same patch line + ggml's OpenCL backend with the Adreno kernels and `dit/067`
@@ -289,7 +297,7 @@ object DitEngine {
      * Still ABI 110. Its own tag and file name, so the stamp tells the two apart and a switch re-fetches.
      */
     private const val GPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-wan212-gpu/dit-engine-abi111-wan212-gpu.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-audit224-gpu/dit-engine-abi111-audit224-gpu.zip"
 
     /**
      * ⭐ The GPU variant built `-march=armv8.2-a+fp16+dotprod` (GitHub #147): the same patches, for cores without the int8
@@ -298,10 +306,10 @@ object DitEngine {
      * [GPU_URL]: a new GPU engine is built twice, the second time with that `cmake_args`.
      */
     private const val GPU_V82_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-wan212-gpu-v82/dit-engine-abi111-wan212-gpu-v82.zip"
-    private const val GPU_V82_BYTES = 24_136_519L
-    private const val GPU_V82_FILE_BYTES = 59_332_488L
-    private const val GPU_V82_SHA256 = "220369ed91fc089b20e070c715e37e0ebbde63f54fb66e48e76a1c2fd8533965"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-audit224-gpu-v82/dit-engine-abi111-audit224-gpu-v82.zip"
+    private const val GPU_V82_BYTES = 24_139_839L
+    private const val GPU_V82_FILE_BYTES = 59_336_488L
+    private const val GPU_V82_SHA256 = "022fbc9a27bb09bb4946b45b099b7136c85d44b15cf4f2cfa6bff2c311dfb8b4"
 
     /** ⭐ Which of the two this phone runs: the GPU's wherever [DitGpu.wanted]. */
     private val gpu: Boolean get() = DitGpu.wanted()
@@ -350,13 +358,13 @@ object DitEngine {
 
     /** ⚠ The ARCHIVE's size, measured off the file that was uploaded. */
     val BYTES: Long get() = current().bytes
-    private const val NPU_BYTES = 23_473_093L
-    private const val NPU_SHA256 = "00ecdfb6f8d57be5de63a63e04707844079ec0007a0aae26c3901e7c9baf8355"
+    private const val NPU_BYTES = 23_474_949L
+    private const val NPU_SHA256 = "5473547bd5015563342b69716d433cc75605219c09371004e3014e538f766203"
 
     /** The unpacked `.so`, checked after extraction. */
     /** ⚠ Public so a test can build an engine fixture without the network. */
     val FILE_BYTES: Long get() = if (v82) GPU_V82_FILE_BYTES else if (gpu) GPU_FILE_BYTES else NPU_FILE_BYTES
-    private const val NPU_FILE_BYTES = 56_531_400L
+    private const val NPU_FILE_BYTES = 56_534_040L
 
     /**
      * ⭐ The GPU variant: CI 41781422175 (branch `gpu-110`), the NPU list + 067 + 080 + 081 + `085`, `opencl=true`.
@@ -378,9 +386,9 @@ object DitEngine {
     // (`dit/025`). The plain Adreno Q4_0 GEMM accumulates in half8, so every Z-Image-family model (NitroFusion 2) came out
     // a flat green frame on any GPU without the dense DP4A kernel (item 84, an 8s Gen 4; the S25 with it off).
     // CI 44389663044, branch `dit-099-engine`. Still ABI 111, the wrapper only; the NPU engine is unchanged.
-    private const val GPU_BYTES = 24_138_681L
-    private const val GPU_FILE_BYTES = 59_334_600L
-    private const val GPU_SHA256 = "285321523037075c878867c8db335bafb4ec64f6b683f302c13b817f65b5dcc3"
+    private const val GPU_BYTES = 24_140_716L
+    private const val GPU_FILE_BYTES = 59_338_568L
+    private const val GPU_SHA256 = "23e00373d0dd4e8af041f92df682dc9be3b274cc907a0944f4510a363fc91d82"
 
     /**
      * ⚠ A deviation from [com.abrah.nightmare.segment.Segmenter], which checks
