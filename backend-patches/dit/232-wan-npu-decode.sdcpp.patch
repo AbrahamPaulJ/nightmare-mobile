@@ -30,10 +30,10 @@ index 7af17e3..77726e1 100644
  
 diff --git a/src/model/vae/wan_npu_vae.hpp b/src/model/vae/wan_npu_vae.hpp
 new file mode 100644
-index 0000000..8fbaeaf
+index 0000000..c2e8e08
 --- /dev/null
 +++ b/src/model/vae/wan_npu_vae.hpp
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,166 @@
 +#ifndef __SD_MODEL_VAE_WAN_NPU_VAE_HPP__
 +#define __SD_MODEL_VAE_WAN_NPU_VAE_HPP__
 +
@@ -110,20 +110,24 @@ index 0000000..8fbaeaf
 +        return ok;
 +    }
 +
-+    // The worst picture of b against the same one of a, in dB; both {W, H, F, 3, ...} in [0, 1], b may be the shorter one.
++    // The worst picture of b against the same one of a, in dB; both {W, H, F, 3, ...} in [0, 1], b may be the shorter one. A side under
++    // the decoder's own 512 pixels is filled out, which changes its last 16: 32 there are left out, or a small clip would look wrong.
 +    inline double worst_db(const sd::Tensor<float>& a, const sd::Tensor<float>& b) {
 +        const int64_t area = a.shape()[0] * a.shape()[1], fa = a.shape()[2], fb = b.shape()[2];
++        const int64_t w = a.shape()[0], cols = w < 512 ? w - 32 : w, rows = a.shape()[1] < 512 ? a.shape()[1] - 32 : a.shape()[1];
 +        double worst = 99;
 +        for (int64_t f = 0; f < fb; f++) {
 +            double s = 0;
 +            for (int64_t c = 0; c < 3; c++) {
 +                const float *u = a.data() + (c * fa + f) * area, *v = b.data() + (c * fb + f) * area;
-+                for (int64_t i = 0; i < area; i++) {
-+                    const double d = u[i] - std::min(1.f, std::max(0.f, v[i]));
-+                    s += d * d;
++                for (int64_t y = 0; y < rows; y++) {
++                    for (int64_t i = y * w; i < y * w + cols; i++) {
++                        const double d = u[i] - std::min(1.f, std::max(0.f, v[i]));
++                        s += d * d;
++                    }
 +                }
 +            }
-+            s = s / (3 * area);
++            s = s / (3 * std::max<int64_t>(1, rows * cols));
 +            if (!(s >= 0)) return 0;  // a NaN
 +            worst = std::min(worst, s > 0 ? -10 * log10(s) : 99);
 +        }
