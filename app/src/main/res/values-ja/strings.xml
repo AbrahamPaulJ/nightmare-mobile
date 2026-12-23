@@ -271,6 +271,7 @@
 <string name="run_lora_tags_unused">プロンプト内の LoRA タグは除外されました。このモデルは LoRA を使用しません</string>
 <string name="run_lora_tags_negative">ネガティブプロンプト内の LoRA タグは除外されました。使用するにはプロンプトに入れてください</string>
 <string name="run_lora_partial">LoRA "%1$s" はこのモデルに部分的にしか適合しません。%3$d 個中 %2$d 個のテンソルが使用されました</string>
+<string name="run_loha_too_big">LoRA "%1$s" はランク %2$d の LoHa です。このモデルで使える LoHa はランク %3$d までです</string>
 <string name="run_lora_tag_missing">プロンプトの LoRA "%1$s" はインストールされていません。スキップしました</string>
 <string name="run_lora_motion_skipped">モーション転送は LoRA を使用しません。プロンプトの "%1$s" はスキップされました</string>
 <string name="run_wan_ram_warning">%2$s 秒の %1$s には NPU 上で約 %3$s GB が必要で、このスマホの RAM %4$s GB に余裕をもって収まる量を超えています。アプリが停止したり再起動したりする場合があります。480p 以下、または秒数を短くするほうが安全です</string>

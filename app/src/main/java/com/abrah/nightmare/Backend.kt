@@ -927,6 +927,9 @@ object Ops {
                     for ((path, _) in loras) {
                         val n = runCatching { LoraKohya.ensure(java.io.File(path), dit) }.getOrDefault(0)
                         if (n > 0) android.util.Log.i("Backend", "${java.io.File(path).name}: $n kohya names renamed for ${dit.parentFile?.name}")
+                        // ⭐ A LoHa as the plain LoRA it equals; the nodes did this already, `dit_lora` and the API did not.
+                        val loha = runCatching { LoraLoha.ensure(java.io.File(path)) }.getOrDefault(LoraLoha.Result.None)
+                        if (loha is LoraLoha.Result.TooBig) throw IllegalStateException(LoraLoha.tooBig(java.io.File(path), loha.rank))
                     }
                 }
                 // ⭐ The running model's own LoRA first, on every render ([BackendProcess.launchedOwnLora]).

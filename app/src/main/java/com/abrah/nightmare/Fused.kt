@@ -2363,6 +2363,7 @@ class SdSampler(
             if (model?.family?.dit == true) {
                 val n = runCatching { LoraKohya.ensure(java.io.File(path), LoraKohya.ditFileOf(android, model)) }.getOrDefault(0)
                 if (n > 0) ctx.say("  ${java.io.File(path).name}: $n kohya names renamed for the engine")
+                LoraLoha.forNode(ctx, java.io.File(path))
             }
         }
     }

@@ -626,6 +626,7 @@ object WanVideoNode : NodeType {
             if (runCatching { com.abrah.nightmare.LoraClean.ensure(f, bf16 = true) }.getOrDefault(false)) {
                 ctx.say("  ${f.name}: rewritten for the engine (BF16), once")
             }
+            com.abrah.nightmare.LoraLoha.forNode(ctx, f)
         }
         // ⭐ The NSFW 1.3B's CausVid LoRA rides on every clip ([ModelCatalog.CAUSVID_LORA]): part of the model, as Fun's
         // FastWan is, so it is sent and counted but never shown or advised against as the user's.
