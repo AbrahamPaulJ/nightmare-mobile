@@ -1,6 +1,6 @@
 # Wan 2.2's tiny decoder (TAEHV taew2_2, MIT) for the 8 Gen 1 NPU: a QNN fp16 context that decodes ONE latent frame of 512x512 and hands its
 # 9 states back (engines/hexanima/export_vae_wan.py); wanvae (wanvae.cpp) makes a clip of any size from it in overlapping tiles. This checks the converted graph on
-# the SDK's x86 CPU backend, on real latents of the S25. The HTP context itself cannot run on a runner. Artifact only, nothing is published.
+# the SDK's x86 CPU backend, on real latents of the S25. The contexts themselves then run on the emulated DSP (below). Artifact only, nothing is published.
 name: wan-vae
 on:
   workflow_dispatch:
