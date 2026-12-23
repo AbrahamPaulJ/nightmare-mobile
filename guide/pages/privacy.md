@@ -1,13 +1,13 @@
 # Privacy policy
 
 Nightmare Mobile is made by AbrahamPaulJ. This page says what the app
-collects and where your data goes. Last updated 2 December 2026.
+collects and where your data goes. Last updated 23 December 2026.
 
 ## The short version
 
 Everything happens on your phone. The app has no account, no analytics, no advertising and no
-tracking, and the developer receives none of your data unless you send a report: not your
-prompts, not your pictures or videos, not your usage.
+tracking, and the app sends the developer nothing: not your prompts, not your pictures or
+videos, not your usage.
 
 ## What stays on the phone
 
@@ -29,16 +29,13 @@ The app connects to the internet only for things you ask for:
 - **Chat**, only if you turn it on and enter a key for a provider you choose (for example OpenAI,
   DeepSeek, xAI, Groq or OpenRouter). Your messages, and the app's answers to the assistant's
   questions (such as the list of your models and flows), go to that provider under its privacy
-  policy. A picture is sent only when the assistant asks to look at one. Without a key nothing is
-  sent.
+  policy. No picture is ever sent: a picture you attach is described in words on the phone, and
+  those words go to the provider. Without a key nothing is sent.
 
 ## Reports
 
-If you report a result or a Chat reply from inside the app, the report is sent to the developer:
-the reason you pick, your note, the app version, and the result's model and settings. Your prompt
-goes only if you switch that on, and the picture never does. Reports are kept in the developer's
-Google Forms account and used only to review what was reported. No account, email or device ID is
-sent with them.
+The app sends the developer nothing. An error report is a text the app shows you: you copy it or
+share it yourself, and your prompt is left out.
 
 ## The local API
 
@@ -51,7 +48,7 @@ answers them directly.
 
 - **Storage and photos**: to read the pictures you pick and to keep models and results.
 - **Notifications and a foreground service**: to show progress while a render runs.
-- **Internet**: for the downloads, Chat and reports above.
+- **Internet**: for the downloads and Chat above.
 - **Nearby devices** (Android 17 and newer): asked only if you turn on the local API, or use a chat model or
   a download address on your own Wi-Fi.
 
@@ -63,8 +60,7 @@ The app is not directed at children under 13 and does not knowingly collect data
 
 Uninstalling the app deletes everything it stored in its private storage. Models and results
 saved to shared folders can be deleted from the app's Models and Results screens or with a file
-manager. The developer holds no copy of your data apart from reports you chose to send. To have
-one deleted, open an issue with the report's date.
+manager. The developer holds no copy of your data.
 
 ## Changes and contact
 

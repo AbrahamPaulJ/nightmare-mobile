@@ -22,7 +22,7 @@ level is set from what has been heard so far, so the finished song can be a litt
 
 | setting | what it does |
 |---|---|
-| **Model** | **ACE-Step 1.5** is the default. **ACE-Step 1.5 XL**: fuller songs, slower, a separate 5.3 GB download; on an 8 Gen 2 or 8 Gen 3 it needs about 6.6 GB of free memory (close other apps first). **YuE2 3B**: another voice and style, slower still, a separate 4.3 GB download; it needs about 4.5 GB of free memory for a 10 s song and 5.5 GB for 3 minutes. **ACE-Music V1 Flash** (below): it plans each song itself, a separate 4.9 GB download, on an 8 Elite or newer. Music models you imported are listed here too (below) |
+| **Model** | **ACE-Step 1.5** is the default. **ACE-Step 1.5 XL**: fuller songs, slower, a separate 5.3 GB download; on an 8 Gen 2 or 8 Gen 3 it needs about 6.6 GB of free memory (close other apps first). **YuE2 3B**: another voice and style, slower still, a separate 4.3 GB download; it needs about 4.5 GB of free memory for a 10 s song and 5.5 GB for 3 minutes. **ACE-Music V1 Flash** (below): it plans each song itself, a separate 4.9 GB download, on an 8 Elite, 8 Elite Gen 5 or 8 Gen 5 (not yet on the 8 Elite Gen 6). Music models you imported are listed here too (below) |
 | **LoRAs** | Under the model, the same picker as the picture nodes'. ACE-Step 1.5 takes one LoRA made for the 2B model (not XL); YuE2 takes several; ACE-Music V1 Flash takes none (the row hides). Add a `.safetensors` file with the picker's Add button. A LoRA trained with a `lora_alpha` twice its rank (ACE-Music's own are) wants strength 2 here |
 | **Lyrics** | The words to sing. Empty makes an instrumental |
 | **Seconds** | The song's length, 10 s to 3 min, with every model. YuE2 may end a song a little early on its own |
@@ -38,7 +38,7 @@ level is set from what has been heard so far, so the finished song can be a litt
 
 Made with [ACE Music](https://acemusic.ai). A newer model by TimeDomain: its planner writes the song's tempo, key and
 structure and then the music itself, and it sings in many languages. On the phone it runs
-on the NPU and never on the CPU alone, so it is offered only on an 8 Elite or newer; 30 s of song takes about 2 minutes
+on the NPU and never on the CPU alone, so it is offered only on an 8 Elite, 8 Elite Gen 5 or 8 Gen 5 (not yet on the 8 Elite Gen 6); 30 s of song takes about 2 minutes
 on an S25 Ultra.
 Download it in **Models → Music → ACE-Music V1 Flash** (4.9 GB). Using it means accepting the
 [ACE Music v1 Flash Community License](https://huggingface.co/audio-cpp/ACE-Music-V1-Flash-GGUF/blob/b31947a2f4ed738e25ec3f6afc50578bbbfb1cf8/LICENSE)

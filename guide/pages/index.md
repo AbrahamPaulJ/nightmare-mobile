@@ -50,8 +50,7 @@ step.
 | Paste an object from another photo, blended in | Inpaint + Add Objects | [Add Objects](flows/add-objects.md) |
 | Make a photo bigger and sharper | Upscale a photo | [Upscale](flows/upscale.md) |
 | Change a photo by instruction ("make it winter") | Image edit | [Image edit](flows/image-edit.md) |
-| A two-second clip from text or a photo | Text / Image to video | [Video](flows/video.md) |
-| A better clip of up to 5 seconds | Text / Image to video, Wan 2.2 | [Video](flows/video.md#text-to-video) |
+| A clip of up to 5 seconds from text or a photo | Text / Image to video | [Video](flows/video.md) |
 | Try many seeds or settings at once | any flow + Batch | [Batching](flows/batch.md) |
 
 ## What your phone needs
@@ -65,13 +64,13 @@ step.
 |---|---|
 | Snapdragon 888 and newer | SD 1.5 models, upscaling |
 | Snapdragon 8 Gen 1, 8+ Gen 1 | + Anima DiT (Turbo 1.1, Turbo 1.2b and 2.9B) and MOSS-Image SFT on the NPU through HexAnima's own kernels (being tested on these phones; with the switch off, Anima runs on the CPU, about 15 to 20 minutes at 512) |
-| Snapdragon 8 Gen 2, 8s Gen 3 and newer | + Z-Image, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima DiT, Iris (on the 8s Gen 4 and 8s Gen 3 with the NPU's matrix unit in its 8-bit mode, checked at every start, or off if that check fails: right pictures, but slower; Iris is not offered there, it gives noise); MOSS-Image on the 8s Gen 4 and 8s Gen 3 |
-| Snapdragon 8 Gen 3 and newer | + SDXL and Anima, FLUX.2, Qwen Image, Anima DiT, Iris, Z-Image, MOSS-Image, FLUX.3 Klein, Krea 2 and Fibo 2.0 Edit and Dev (12 GB) |
-| Snapdragon 8 Elite and newer | + video; Ideogram 4 and Krea 2 with 12 GB of RAM or more |
+| Snapdragon 8 Gen 2, 8s Gen 3 and newer | + Z-Image, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima DiT, Iris (on the 8s Gen 4 and 8s Gen 3 with the NPU's matrix unit in its 8-bit mode, checked at every start, or off if that check fails: right pictures, but slower; Iris is not offered there, it gives noise); MOSS-Image, and Wan 2.2 video (experimental), on the 8s Gen 4 and 8s Gen 3 |
+| Snapdragon 8 Gen 3 and newer | + SDXL, Anima (12 GB), Qwen Image, MOSS-Image, FLUX.3 Klein, Image edit, Wan 2.2 video and Motion transfer; with 12 GB also Krea 2, Fibo 2.0, MiniMax H3 (video with sound), MiniMax H3 Image and Wan 2.2 14B |
+| Snapdragon 8 Elite and newer | + Neodragon video, Character from one picture, the SD 1.5 Swap and SDXL Swap defaults; with 12 GB also Ideogram 4 and FLUX.1 dev and Fill |
 | Snapdragon 8 Elite Gen 6 | the NPU and DiT models above |
 
 - **Storage**: models are downloaded separately, from about 1 GB (an SD 1.5 model) to
-  13.8 GB (Qwen Image on a 16 GB phone). The app tells you each size before you download.
+  about 21 GB (Wan 2.2 14B). Most picture models are 6 to 11 GB. The app tells you each size before you download.
 - **Memory**: 8 GB of RAM runs the SD 1.5 models; 12 GB runs everything, some of it slowly
   (FLUX.2 Klein 9B starts at 768 to stay inside it; Krea 2 renders in parts, about 3.5 to 4
   minutes at 1024 × 1024).
