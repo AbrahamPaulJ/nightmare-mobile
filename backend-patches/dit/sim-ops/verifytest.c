@@ -20,6 +20,8 @@ static bool sim_push(dma_ptr p, size_t ds, size_t ss, size_t rs, size_t nr) {
     sim_q[sim_w++ & 63] = p;
     return true;
 }
+static int wide;  // copies by HVX
+static bool sim_push_wide(dma_ptr p, size_t ds, size_t ss, size_t rs, size_t nr) { wide++; return sim_push(p, ds, ss, rs, nr); }
 static dma_ptr sim_pop(void) { return sim_q[sim_r++ & 63]; }
 static int       jobs, spoil_at;  // the job before which the fault comes, 0: never
 static uint8_t * spoil;
@@ -31,6 +33,7 @@ static bool sim_hmx(struct hmx_queue_desc d) {
 #undef worker_pool_run_func
 #define worker_pool_run_func(p, f, d, n) sim_run((f), (d), (n))
 #define dma_queue_push(q, p, ds, ss, rs, nr) sim_push((p), (ds), (ss), (rs), (nr))
+#define dma_queue_push_wide(q, p, ds, ss, rs, nr) sim_push_wide((p), (ds), (ss), (rs), (nr))
 #define dma_queue_pop(q) sim_pop()
 #define dma_queue_flush(q) ((void) 0)
 #define hmx_queue_push(q, d) sim_hmx(d)
@@ -55,7 +58,7 @@ static int product(float * dst, const float * x, const uint8_t * w, int flags, i
     htp_mm_hmx_vtcm_layout_build(&L, HTP_MM_KERNEL_HMX_2D, HTP_TYPE_F16, K, MC, NC, 1, false, true, 1, 0);
     memset(ctx.vtcm_base, 0x5a, ctx.vtcm_size);
     memset(dst, 0, M * N * 4);
-    sim_w = sim_r = 0; jobs = 0; spoil_at = spoil_job;
+    sim_w = sim_r = 0; jobs = wide = 0; spoil_at = spoil_job;
     spoil = ctx.vtcm_base + (where == AT_WEIGHT ? L.off_weight[((spoil_job - 1) % 3) % 2] : L.off_act + 32 * K * 2) + 4096;
 #ifdef HAS_VERIFY
     memset(ctx.nm_mmv, 0, sizeof(ctx.nm_mmv));
@@ -103,8 +106,8 @@ int main(void) {
     for (int copy = 0; copy < 2; copy++) {
         bad += product(b, x, (uint8_t *) w, FLAG_VERIFY | (copy ? FLAG_HVX_COPY : 0), 0, 0) != 0;
         const int same = !memcmp(a, b, M * N * 4);
-        printf("verifytest: no fault, weights by %s: %u checked, %u differed, %d jobs, outputs %s\n", copy ? "HVX" : "DMA", word(0), word(1), jobs, same ? "the same" : "DIFFER");
-        bad += !same || word(0) != 3 || word(1) != 0 || jobs != 18;
+        printf("verifytest: no fault, weights by %s: %u checked, %u differed, %d jobs, %d copies by HVX, outputs %s\n", copy ? "HVX" : "DMA", word(0), word(1), jobs, wide, same ? "the same" : "DIFFER");
+        bad += !same || word(0) != 3 || word(1) != 0 || jobs != 18 || wide != (copy ? 18 : 0);
     }
     // Job 8 with the check: the second row block's first pass, its second column block. Without it: the third row block's second.
     for (int where = AT_ACT; where <= AT_WEIGHT; where++) {
