@@ -137,9 +137,12 @@ class CancelThenRunTest {
         VisionDescriber.appContext = ctx
         VisionDescriber.trim()
         val out = ask()
-        Thread.sleep(300)
-        shadowOf(Looper.getMainLooper()).idle()
-        assertFalse("sent into a dying process", VlmService.MSG_DESCRIBE in got)
+        // The bind and the send each take a turn of the main thread: one look right after one turn saw nothing yet.
+        repeat(100) {
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("sent into a dying process", VlmService.MSG_DESCRIBE in got)
+            Thread.sleep(10)
+        }
         vlmProcess(ctx, null)
         until("answered") { out() != null }
         assertEquals("ok", out()!!.getOrThrow())
