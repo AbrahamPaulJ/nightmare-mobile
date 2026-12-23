@@ -57,6 +57,21 @@ class MrjCatalogTest {
         assertEquals("hyperspire_v50_qnn2.28_min.zip", MrjCatalog.qnnEntry("Mr-J-369/HyperSpire-V5-SD1.5-qnn2.28", tree, 66)!!.file)
     }
 
+    /** ⭐ Audit A06-4: a chip known not to be a Snapdragon has no NPU for a QNN file: none is offered as fitting. */
+    @Test
+    fun aPhoneWithNoSnapdragonIsOfferedNoQnnFile() {
+        val tree = """[{"type":"file","path":"hyperspire_v50_qnn2.28_min.zip","size":1244200929}]"""
+        val sd15 = MrjCatalog.qnnEntry("Mr-J-369/HyperSpire-V5-SD1.5-qnn2.28", tree, 68)!!
+        val up = MrjCatalog.qnnEntry("Mr-J-369/4x-UltraSharp", """[{"type":"file","path":"upscaler_realistic_qnn2.28_min.zip","size":19144622}]""", 68)!!
+        assertEquals(MrjCatalog.Fit.OK, sd15.fit)
+        val mediatek = DeviceProbe.Caps(arch = 68, vtcmMb = 2, measured = false, soc = "MT6989", qualcomm = false)
+        assertEquals(MrjCatalog.Fit.NO, MrjCatalog.fitFor(sd15, mediatek))
+        assertEquals(MrjCatalog.Fit.NO, MrjCatalog.fitFor(up, mediatek))
+        // A Snapdragon of the same tier keeps the offer.
+        val snapdragon = DeviceProbe.Caps(arch = 68, vtcmMb = 2, measured = true, soc = "SM8350")
+        assertEquals(MrjCatalog.Fit.OK, MrjCatalog.fitFor(sd15, snapdragon))
+    }
+
     @Test
     fun sdxlNeedsAnEightGenThreeAndUpscalersAreKnown() {
         val sdxl = """[{"type":"file","path":"IntoRealism_Ultra_V11_qnn2.28_8gen3.zip","size":3789403504}]"""

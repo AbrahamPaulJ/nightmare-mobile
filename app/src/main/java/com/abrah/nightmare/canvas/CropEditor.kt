@@ -601,11 +601,15 @@ fun refitToSize(r: CropRect, srcW: Int, srcH: Int, aspect: Float, rule: com.abra
     val pads = rule == com.abrah.nightmare.PadRule.OUTPAINT || rule == com.abrah.nightmare.PadRule.PAD
     val h = when {
         // The whole photo in view, or further out. ⚠ Where the photo has the frame's own shape both marks are one: the rule says which.
-        r.h >= w0 * (1 - eps) && (pads || w0 > c0 * (1 + eps)) -> w1 * maxOf(1f, r.h / w0)
+        // ⚠⚠ Audit A08-1: …and a frame PAST them is this branch whatever the rule. It fell to the last one, which
+        // divides by ln(w0 / c0) = ln(1) = 0: the frame came out infinite and was stored as 64 times the photo.
+        r.h >= w0 * (1 - eps) && (pads || w0 > c0 * (1 + eps) || r.h > c0 * (1 + eps)) -> w1 * maxOf(1f, r.h / w0)
         r.h <= c0 * (1 + eps) -> c1 * minOf(1f, r.h / c0)
         // Between the two: as far along the way.
         else -> c1 * Math.pow((w1 / c1).toDouble(), Math.log((r.h / c0).toDouble()) / Math.log((w0 / c0).toDouble())).toFloat()
     }
+    // ⚠ A frame left alone is better than one thrown away, whatever shape reaches the arithmetic next.
+    if (!h.isFinite() || h <= 0f) return r
     val w = h * srcH * aspect / srcW
     // ⚠ Kept over the photo as [CropView.clampOffset] keeps it, so the editor has nothing left to correct.
     fun at(centre: Float, span: Float) = (centre - span / 2f).coerceIn(minOf(0f, 1f - span), maxOf(0f, 1f - span))

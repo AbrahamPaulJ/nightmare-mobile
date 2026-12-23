@@ -124,6 +124,16 @@ class SegmentModel private constructor(
     fun isReady(key: Long): Boolean = embedding != null && embeddedFor == key
 
     /**
+     * ⭐ Audit A12-7: a tap on [image], its trunk run first when another picture's is held. ⚠ One lock for both: apart, a
+     * Run and the mask editor on two photos at once could decode a tap against the other photo, and that mask was cached.
+     */
+    @Synchronized
+    fun segment(image: Bitmap, key: Long, x: Float, y: Float): Segmentation? {
+        encode(image, key)
+        return segment(x, y)
+    }
+
+    /**
      * The candidates for a tap at ([x], [y]), normalised over the PHOTO. Null
      * when nothing contains the tap — a miss the caller reports, never a mask
      * of some other object.

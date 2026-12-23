@@ -151,6 +151,8 @@ fun CanvasScreen(
      * rect away on sheet dismissal. `HarnessViewModel.editCanvas` has the log.
      */
     onGesture: (CanvasState) -> Unit,
+    /** ⭐ Audit A08-2: each step of a finger on the canvas, applied to the owner's live state ([canvasGestures]). */
+    onGestureStep: (((CanvasState) -> CanvasState) -> CanvasState)? = null,
     onRun: () -> Unit,
     /** ⭐ Stop the run in flight. Null hides the affordance (previews, goldens). */
     onCancelRun: (() -> Unit)? = null,
@@ -407,6 +409,7 @@ fun CanvasScreen(
     val liveState = rememberUpdatedState(state)
     val liveTypes = rememberUpdatedState(types)
     val liveOnState = rememberUpdatedState(onGesture)
+    val liveOnStep = rememberUpdatedState(onGestureStep)
     // ⚠ Needed so a node from the palette lands where the user is LOOKING.
     // Placing at the world origin would drop it off screen as soon as the
     // canvas had been panned once.
@@ -540,6 +543,7 @@ fun CanvasScreen(
                     types = { liveTypes.value },
                     density = density,
                     onGesture = { liveOnState.value(it) },
+                    live = if (onGestureStep == null) null else { change -> liveOnStep.value?.invoke(change) ?: change(liveState.value) },
                 ),
         )
 

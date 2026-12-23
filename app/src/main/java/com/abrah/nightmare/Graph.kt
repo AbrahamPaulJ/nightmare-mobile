@@ -273,10 +273,16 @@ data class ContextKey(
      * mode at launch, so only a render with a reference has them, and every other Anima launch is exactly what it was.
      */
     val snapRef: Int = 0,
+    /**
+     * ⭐ This render stays off HexAnima's 8 Gen 1 route ([HexAnima]): its MOSS runner is text to image only, so MOSS Inpaint
+     * and Fix faces ended in its refusal. Launch-bound like [npu]: such a node gets our own engine, the next plain one the route.
+     */
+    val ownEngine: Boolean = false,
 ) {
     override fun toString() = "$type/$model/${width}x$height" + (memoryBudget?.let { " (budget $it GiB)" } ?: "") +
         (if (npu) " (NPU)" else "") + (flowShift?.let { " (shift $it)" } ?: "") + (if (plainStart) " (image to image)" else "") +
-        (when (snapRef) { 0 -> ""; 1 -> " (SnapRef)"; else -> " (SnapRef, $snapRef characters)" })
+        (when (snapRef) { 0 -> ""; 1 -> " (SnapRef)"; else -> " (SnapRef, $snapRef characters)" }) +
+        (if (ownEngine) " (own engine)" else "")
 }
 
 /**
@@ -731,12 +737,23 @@ fun isSampler(type: String): Boolean = type in SAMPLER_TYPES
 val ROLLED_SEED_TYPES: Set<String> = SAMPLER_TYPES + "music.sample"
 
 /**
+ * ⭐⭐ The seed a sampler sends for the text on its node. ⚠⚠ Audit A03-6 + A07-5: read with `toIntOrNull`, a seed of
+ * 2,147,483,648 or more (half of A1111's and CivitAI's, every ComfyUI one, an API client's own) was null, so 0:
+ * every such picture was the seed-0 one, "cached" at the next Run, with the big number still on the node. The
+ * engine reads the seed as unsigned 32 bits (`get<unsigned>`), so the number is folded to those bits and carried in
+ * an Int (4294967295 is -1 here and 4294967295 there). The text on the node and in Results stays what was typed.
+ * Not a number: 0, as before.
+ */
+fun seedOf(text: String?): Int = ((text?.trim()?.toLongOrNull() ?: 0L) and 0xFFFFFFFFL).toInt()
+
+/**
  * ⚠ Pure: the seed a Run gives a node of [type] whose seed is [written] (null: its widget's [default]), or null when it
  * keeps its own. [pinned] (a resumed run's) wins; never 0, or the next run would read it back as "roll again".
  */
 fun seedRoll(type: String, written: String?, default: String?, pinned: String?, rng: java.util.Random): Int? {
     if (type !in ROLLED_SEED_TYPES) return null
-    if ((written ?: default).orEmpty().trim().toIntOrNull() != 0) return null
+    val text = (written ?: default).orEmpty().trim()
+    if (text.toLongOrNull() == null || seedOf(text) != 0) return null
     return pinned?.toIntOrNull()?.takeIf { it > 0 } ?: (rng.nextInt(Int.MAX_VALUE - 1) + 1)
 }
 
@@ -818,8 +835,24 @@ data class Graph(val nodes: List<Node>) {
             // it over the new one at Run. The view model's Clear and Blank page already empty it; this was the
             // third door, the inspector's picker, that kept it.
             .let { g -> if (g.byId[nodeId]?.params?.get(LoadImageNode.DRAWING).isNullOrEmpty()) g else g.withParam(nodeId, LoadImageNode.DRAWING, "") }
-            .forgettingPictureWork { dependsOn(it, nodeId) }
+            .forgettingPictureWork { readsPictureOf(it, nodeId) }
             .forgettingReferenceCrops(nodeId)
+
+    /**
+     * ⭐⭐ Is [node]'s OWN picture [maybeUpstream]'s, directly or through a chain of `image` wires? ⚠⚠ Audit A03-1:
+     * the reset asked [dependsOn], which follows every port, so a new ControlNet, IP-Adapter, mask or reference
+     * picture wiped the mask painted on the PHOTO, its placed objects and its crop ("nothing masked" at Run). Those
+     * pictures are not what the framing and the painting were made on.
+     */
+    fun readsPictureOf(node: String, maybeUpstream: String): Boolean {
+        val seen = mutableSetOf<String>()
+        var at = byId[node]?.inputs?.get("image")?.node
+        while (at != null && seen.add(at)) {
+            if (at == maybeUpstream) return true
+            at = byId[at]?.inputs?.get("image")?.node
+        }
+        return false
+    }
 
     /** ⭐ …and the part chosen of a REFERENCE goes with its picture, each its own: the other character's crop stays. */
     private fun forgettingReferenceCrops(nodeId: String): Graph = copy(nodes = nodes.map { n ->
@@ -865,7 +898,7 @@ data class Graph(val nodes: List<Node>) {
         // wiring a new source in afterwards would otherwise inherit them.
         val readers = nodes.filter { it.inputs["image"]?.node == nodeId }.map { it.id }.toSet()
         val base = if (readers.isEmpty()) this else forgettingPictureWork { id ->
-            id in readers || readers.any { r -> dependsOn(id, r) }
+            id in readers || readers.any { r -> readsPictureOf(id, r) }
         }
         return base.copy(
             nodes = base.nodes
@@ -903,7 +936,7 @@ data class Graph(val nodes: List<Node>) {
         // ⚠ Only a real change of source: the first wire into an empty port has
         // nothing to forget, and re-dropping the same wire must not wipe a mask.
         if (port != "image" || was == null || was == from) return wired
-        return wired.forgettingPictureWork { it == toNode || wired.dependsOn(it, toNode) }
+        return wired.forgettingPictureWork { it == toNode || wired.readsPictureOf(it, toNode) }
     }
 
     /** Convenience for the common single-output case and for tests. */
@@ -922,7 +955,7 @@ data class Graph(val nodes: List<Node>) {
         val had = byId[toNode]?.inputs?.containsKey(port) == true
         // ⚠ Forgotten BEFORE the wire goes, while "downstream" still means it.
         val base = if (port == "image" && had) {
-            forgettingPictureWork { it == toNode || dependsOn(it, toNode) }
+            forgettingPictureWork { it == toNode || readsPictureOf(it, toNode) }
         } else this
         return base.copy(
             nodes = base.nodes.map { if (it.id == toNode) it.copy(inputs = it.inputs - port) else it }

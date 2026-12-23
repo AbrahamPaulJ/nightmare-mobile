@@ -1,0 +1,139 @@
+package com.abrah.nightmare
+
+import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.io.IOException
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * ⭐ Audit A04-2: one failed download (airplane mode, a captive Wi-Fi) is not the 8 Gen 1 NPU route failing. It switched
+ * "NPU for Anima and MOSS" off for good; every later Run was the GPU or CPU.
+ */
+@RunWith(RobolectricTestRunner::class)
+class RouteFailureTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    @After fun reset() { Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true) }
+
+    @Test
+    fun aFailedDownloadOrNoRoomLeavesTheRouteOn() {
+        Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true)
+        val why = BackendProcess.routeFailure(ctx, HexAnima.DownloadFailed("hexanima.zip: timeout")).why
+        assertTrue(Prefs.v69Npu)
+        assertTrue(why, "press Run again" in why && "now off" !in why)
+        BackendProcess.routeFailure(ctx, HexAnima.NoRoom("free 3.1 GB more and press Run again"))
+        assertTrue(Prefs.v69Npu)
+    }
+
+    @Test
+    fun theRouteItselfFailingStillSwitchesItOff() {
+        Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true)
+        val why = BackendProcess.routeFailure(ctx, IOException("animaconv failed (exit 1)")).why
+        assertFalse(Prefs.v69Npu)
+        assertTrue("now off" in why)
+    }
+
+    @Test
+    fun aShortBodyFromTheFirstAddressTriesTheOther() {
+        val part = tmp.newFile("x.bin.part")
+        val asked = mutableListOf<String>()
+        // ⚠ The fake RESUMES, as the real fetch does: it appends what is missing to whatever the part holds.
+        HexAnima.download("https://a.example/x", "https://b.example/x", part, 8, {}, { false }) { url ->
+            asked += url
+            if (asked.size == 1) part.writeBytes(ByteArray(3) { 'E'.code.toByte() })
+            else part.appendBytes(ByteArray(8) { 7 }.copyOfRange(part.length().toInt(), 8))
+        }
+        assertEquals(2, asked.size)
+        assertEquals("https://b.example/x", asked[1])
+        // ⭐ FIXREVIEW-1: the whole file from the second address, not the first one's wrong bytes with the rest after.
+        org.junit.Assert.assertArrayEquals(ByteArray(8) { 7 }, part.readBytes())
+    }
+
+    /** ⭐ FIXREVIEW-1: a short body from BOTH addresses is a failed download, and nothing is left to resume after. */
+    @Test
+    fun aShortBodyFromBothAddressesLeavesNoPart() {
+        val part = tmp.newFile("y.bin.part")
+        val e = runCatching {
+            HexAnima.download("https://a.example/y", "https://b.example/y", part, 8, {}, { false }) { part.appendBytes(ByteArray(3)) }
+        }.exceptionOrNull()
+        assertTrue(e is HexAnima.DownloadFailed)
+        assertFalse(part.exists())
+    }
+
+    @Test
+    fun bothAddressesFailingIsADownloadFailure() {
+        val part = File(tmp.root, "y.bin.part")
+        val e = runCatching {
+            HexAnima.download("https://a.example/y", "https://b.example/y", part, 8, {}, { false }) { throw IOException("no route to host") }
+        }.exceptionOrNull()
+        assertTrue(e is HexAnima.DownloadFailed)
+    }
+
+    /** ⭐ Audit A04-1: Cancel during the 12 GB conversion is not the route failing: the switch stays on. */
+    @Test
+    fun aCancelledConversionLeavesTheRouteOn() {
+        Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true)
+        val why = BackendProcess.routeFailure(ctx, HexAnima.ConversionCancelled()).why
+        assertTrue(Prefs.v69Npu)
+        assertTrue(why, "now off" !in why)
+    }
+
+    /**
+     * ⭐ Audit A04-1: the 12 GB copy is announced by the step that makes it (the launch): a MOSS model on the route
+     * with no pack yet. Not once the pack exists, not off the route, not for another model.
+     */
+    @Test
+    fun theFirstMossLaunchSaysItMakesTheCopy() {
+        val moss = ModelCatalog.byId(HexAnima.MOSS_ID)!!
+        val dir = tmp.newFolder("moss")
+        assertTrue(HexAnima.packFirst(moss, dir, onRoute = true))
+        assertFalse(HexAnima.packFirst(moss, dir, onRoute = false))
+        assertFalse(HexAnima.packFirst(ModelCatalog.all.first { it.family != Family.MOSS }, dir, onRoute = true))
+        java.io.File(dir, HexAnima.MOSS_PACK).apply { mkdirs() }.resolve("mossconv.ok").writeText("")
+        assertFalse(HexAnima.packFirst(moss, dir, onRoute = true))
+    }
+
+    /** ⭐ A MOSS runner that failed ends the route as Anima's does; the lines of a normal or cancelled render do not. */
+    @Test
+    fun aFailedMossRunnerIsTheRouteFailing() {
+        for (bad in listOf(
+            "[ERROR] moss extern: the render failed (dsp error 0x27); mossrun's log: /x/mossrun.log",
+            "[ERROR] moss extern: mossrun did not load the pack (timeout); its log: /x/mossrun.log",
+            "[ERROR] moss extern: cannot start mossrun",
+        )) assertTrue(bad, BackendProcess.hexAnimaFailed(listOf(bad)))
+        assertFalse(BackendProcess.hexAnimaFailed(listOf(
+            "[INFO ] moss extern: the NPU route has no CFG: the negative prompt and the CFG scale are ignored",
+            "[INFO ] moss extern: mossrun loaded in 9.1s",
+            "[INFO ] moss extern: cancelled, mossrun killed (the next render reloads)",
+            "[ERROR] moss extern: 4096x4096 does not fit the NPU route (sides multiples of 16, at most 6,144 patches of 16x16)",
+            "[ERROR] moss extern: the LoRA fold failed (bad rank); its log: /x/lorafold.log",
+            // ⚠ What a runner ended by Android for memory leaves.
+            "[ERROR] moss extern: the render failed (mossrun exited); mossrun's log: /x/mossrun.log",
+            "[ERROR] moss extern: the render failed (mossrun is gone); mossrun's log: /x/mossrun.log",
+        )))
+    }
+
+    /** ⭐ The route's MOSS runner is text to image only: Inpaint and Fix faces ask for our own engine, a plain render does not. */
+    @Test
+    fun aMossRenderThatReadsAPictureStaysOffTheRoute() {
+        Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true)
+        Prefs.hexAnimaForce = true
+        try {
+            val plain = Node("s", "moss.sample", mapOf("model" to HexAnima.MOSS_ID))
+            assertFalse(SdSampler.MOSS.contextKey(plain).ownEngine)
+            assertTrue(SdSampler.MOSS.contextKey(plain.copy(params = plain.params + ("fix_faces" to "true"))).ownEngine)
+            assertTrue(SdSampler.MOSS_INPAINT.contextKey(plain.copy(type = "moss.inpaint")).ownEngine)
+            Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, false)
+            assertFalse("no route, nothing to stay off", SdSampler.MOSS_INPAINT.contextKey(plain.copy(type = "moss.inpaint")).ownEngine)
+        } finally { Prefs.hexAnimaForce = false }
+    }
+}

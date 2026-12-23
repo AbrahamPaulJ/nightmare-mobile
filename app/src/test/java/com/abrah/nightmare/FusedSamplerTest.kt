@@ -320,6 +320,26 @@ class FusedSamplerTest {
     }
 
     /**
+     * ⭐ Audit A03-6 + A07-5: a seed of 2^31 or more reaches the engine as that number's 32 bits (it reads the seed
+     * unsigned), never as 0. Half of A1111's seeds and every ComfyUI one rendered the seed-0 picture.
+     */
+    @Test
+    fun aLargeSeedIsSentNotZero() = runBlocking {
+        for (typed in listOf(2147483648L, 4294967295L)) {
+            val host = RecordingHost()
+            exec(host).run(graph(params = mapOf("seed" to typed.toString())))
+            assertEquals("$typed", typed, host.lastSeed!!.toLong() and 0xFFFFFFFFL)
+            // Not "0, roll again" either: the number typed stays on the node.
+            assertNull(seedRoll(SdSampler.SD15.name, typed.toString(), "0", null, java.util.Random(1)))
+        }
+        assertEquals(42, seedOf(" 42 "))
+        // A ComfyUI seed (15 digits) is its low 32 bits, and text that is no number is 0 as before.
+        assertEquals((123456789012345L and 0xFFFFFFFFL).toInt(), seedOf("123456789012345"))
+        assertEquals(0, seedOf("abc"))
+        assertNull(seedRoll(SdSampler.SD15.name, "abc", "0", null, java.util.Random(1)))
+    }
+
+    /**
      * ⚠ Two samplers on one prompt encode the text TWICE, and that is the cost
      * §5.7 accepts: a conditioning belongs to the checkpoint that made it, so
      * the wire carries text instead. The backend content-addresses the result,

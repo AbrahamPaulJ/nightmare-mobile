@@ -320,6 +320,25 @@ class CropRectTest {
         assertTrue(refitToSize(refitToSize(far, sw, sh, 1.5f, out), sw, sh, 1f, out).near(far))
     }
 
+    /**
+     * ⭐ Audit A08-1: image to image (it zooms, it does not pad), a photo of the frame's own shape, zoomed out a
+     * little: a new size keeps the framing. It divided by ln(1) and the frame became 64 times the photo.
+     */
+    @Test
+    fun aZoomedOutFrameOnAPhotoOfItsOwnShapeSurvivesANewSize() {
+        val zoom = com.abrah.nightmare.PadRule.ZOOM
+        val (sw, sh) = 1024 to 1024
+        val far = CropRect(-0.1f, -0.1f, 1.2f, 1.2f)
+        // The same shape at another size (512x512 to 1024x1024): the same frame.
+        val same = refitToSize(far, sw, sh, 1f, zoom)
+        assertTrue("$same", same.near(far))
+        // Another shape and back.
+        val wide = refitToSize(far, sw, sh, 1.5f, zoom)
+        for (v in listOf(wide.x, wide.y, wide.w, wide.h)) assertTrue("$wide", v.isFinite() && kotlin.math.abs(v) < 4f)
+        val back = refitToSize(wide, sw, sh, 1f, zoom)
+        assertTrue("$back", back.near(far))
+    }
+
     /** ⚠ Half way between filling and the whole photo: still half way, and back. */
     @Test
     fun aPartlyPaddedFrameComesBack() {

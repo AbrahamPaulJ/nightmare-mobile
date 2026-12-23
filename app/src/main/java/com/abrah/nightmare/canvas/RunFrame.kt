@@ -278,3 +278,16 @@ fun runAspect(graph: com.abrah.nightmare.Graph, types: Map<String, com.abrah.nig
         val h = p["height"]?.toIntOrNull()
         if (w != null && h != null && w > 0 && h > 0) w.toFloat() / h else null
     } ?: 1f
+
+/**
+ * ⚠ Pure: [previews] with every live frame a run left behind replaced by what its node showed before ([prior], null =
+ * nothing). Audit V3-4: a cancelled run skipped this, so the Output kept the blurry forming frame with Save, Share and
+ * the star live. ⚠ Only a node STILL showing a live frame: a real picture that landed before the cancel stays.
+ */
+internal fun restoreLiveFrames(
+    previews: Map<String, Pair<String, Float>>,
+    prior: Map<String, Pair<String, Float>?>,
+): Map<String, Pair<String, Float>> {
+    val live = prior.filterKeys { isLiveFrame(previews[it]?.first) }
+    return previews - live.keys + live.mapNotNull { (k, v) -> v?.let { k to it } }
+}

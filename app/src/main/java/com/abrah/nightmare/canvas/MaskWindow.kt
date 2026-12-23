@@ -823,8 +823,12 @@ internal fun MaskToolbar(
                                 autoBusy = true
                                 onAutoSubject?.invoke(nodeId) { note ->
                                     autoBusy = false
-                                    autoNote = note
-                                    if (note == null) onEditMask(nodeId) { it.plus(com.abrah.nightmare.MaskOp.Subject) }
+                                    autoNote = note?.takeIf { it.isNotBlank() }
+                                    // ⚠ Audit A10-2: only with the matte in hand, whatever the note says.
+                                    val there = com.abrah.nightmare.segment.SubjectMatte.cached(context, photoBmp) != null
+                                    if (com.abrah.nightmare.segment.SubjectMatte.autoAdds(note, there)) {
+                                        onEditMask(nodeId) { it.plus(com.abrah.nightmare.MaskOp.Subject) }
+                                    }
                                 }
                             }
                         },
