@@ -1382,7 +1382,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val graph = canvas.workflow.graph
             val ordered = (topoSort(graph) as? Order.Ok)?.nodes ?: graph.nodes
             return runCatching { contextKeyModels(Graph(ordered), typesFor(graph)) }.getOrNull().orEmpty()
-                .firstNotNullOfOrNull { id -> ModelCatalog.byId(id)?.takeIf(DitRoute::offered) }
+                .firstNotNullOfOrNull { id -> ModelCatalog.byId(id)?.takeIf { DitRoute.offered(it) } }
         }
 
     private fun labelOf(spec: com.abrah.nightmare.ModelSpec): String {

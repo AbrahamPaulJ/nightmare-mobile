@@ -94,7 +94,8 @@ object BackendProcess {
      */
     internal fun hmxEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String? = null): Map<String, String> = when {
         spec == null -> emptyMap()
-        DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1")  // Auto's or the person's pick: INT8 products, fp16 HMX for the rest
+        // Auto's or the person's pick: INT8 products, fp16 HMX for the rest. ⭐ Wan's Q4_1 weights go with them.
+        DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1") + (if (spec.family == Family.WAN) mapOf(W8A8_Q4_1_KEY to "1") else emptyMap())
         !spec.noHmxOn(caps) -> emptyMap()
         spec.i8HmxOn(caps) -> buildMap {
             put(W8A8_KEY, "1")

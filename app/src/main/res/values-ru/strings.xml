@@ -1673,6 +1673,7 @@
     <string name="run_on_npu_16bit_detail">NPU Snapdragon в 16-битном режиме. Медленнее, чем INT8.</string>
     <string name="run_on_int8">NPU, быстрее (INT8)</string>
     <string name="run_on_int8_detail">Быстрее. При том же сиде картинка немного меняется.</string>
+    <string name="run_on_int8_video_detail">Быстрее для больших клипов. При том же сиде клип немного отличается.</string>
     <string name="run_on_int8_chip">Для режима INT8 нужен 8 Gen 3, 8 Elite или 8 Elite Gen 5.</string>
     <string name="run_on_int8_weights">Этот файл 16-битный или K-quant: INT8 его не ускорит. Нужны веса fp8, Q8_0 или Q4_0.</string>
     <string name="run_on_int8_always">NPU этого чипа всегда запускает эту модель в INT8.</string>

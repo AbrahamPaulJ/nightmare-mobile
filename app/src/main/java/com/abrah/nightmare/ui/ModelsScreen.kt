@@ -591,6 +591,7 @@ fun ModelsScreen(
                 onInstallWan = onInstall,
                 onDeleteWan = { deleting = it },
                 onUseWan = onUseWan,
+                onRunOnWan = { runOnFor = it },
             )
         } else {
         // ⭐ The Tools, Upscale and Video cards as item blocks, so their tabs and the search (#6288)
@@ -999,7 +1000,7 @@ fun ModelsScreen(
                     if (fp == Family.WAN) {
                         videoModelItems(
                             null, busy, {}, onCancel, {}, {},
-                            wanOnly, onInstall, { deleting = it }, onUseWan, showNote = false,
+                            wanOnly, onInstall, { deleting = it }, onUseWan, showNote = false, onRunOnWan = { runOnFor = it },
                         )
                         return@LazyColumn
                     }
@@ -1007,7 +1008,7 @@ fun ModelsScreen(
                     if (fp == Family.H3IMAGE && h3Videos.isNotEmpty()) {
                         videoModelItems(
                             null, busy, {}, onCancel, {}, {},
-                            h3Videos, onInstall, { deleting = it }, onUseWan, showNote = false,
+                            h3Videos, onInstall, { deleting = it }, onUseWan, showNote = false, onRunOnWan = { runOnFor = it },
                         )
                     }
                     // ⭐ The Anima page in two parts, DiT first (the user, 2026-10-14).
@@ -1027,7 +1028,7 @@ fun ModelsScreen(
                             item(key = "s_" + row.spec.id) { card(row) }
                         }
                         fun wan(row: ModelRow) = ModelHit(row.spec.label, typeWords(row.spec) + " video motion", row.installed) {
-                            videoModelItems(null, busy, {}, onCancel, {}, {}, listOf(row), onInstall, { deleting = it }, onUseWan, showNote = false)
+                            videoModelItems(null, busy, {}, onCancel, {}, {}, listOf(row), onInstall, { deleting = it }, onUseWan, showNote = false, onRunOnWan = { runOnFor = it })
                         }
                         val all = kind == ModelKind.ALL
                         val mine = rows.filter { matchesKind(it.spec, kind) }
@@ -1039,7 +1040,7 @@ fun ModelsScreen(
                             if (video != null) add(ModelHit("Neodragon", "video text image", video.complete) {
                                 videoModelItems(
                                     video, busy, onInstallVideo, onCancel, onConfirmDelete = { deletingVideo = true }, onUse = onUseVideo,
-                                    wans = emptyList(), onInstallWan = onInstall, onDeleteWan = { deleting = it }, onUseWan = onUseWan, showNote = false,
+                                    wans = emptyList(), onInstallWan = onInstall, onDeleteWan = { deleting = it }, onUseWan = onUseWan, showNote = false, onRunOnWan = { runOnFor = it },
                                 )
                             })
                             addAll(musicCards())
@@ -1116,7 +1117,7 @@ fun ModelsScreen(
                         if (n != null || w.isNotEmpty()) videoModelItems(
                             n, busy, onInstallVideo, onCancel,
                             onConfirmDelete = { deletingVideo = true }, onUse = onUseVideo,
-                            wans = w, onInstallWan = onInstall, onDeleteWan = { deleting = it }, onUseWan = onUseWan,
+                            wans = w, onInstallWan = onInstall, onDeleteWan = { deleting = it }, onUseWan = onUseWan, onRunOnWan = { runOnFor = it },
                             showNote = false, why = why,
                         )
                     }
@@ -1640,6 +1641,7 @@ private fun VideoModelsTab(
     onInstallWan: (ModelSpec) -> Unit = {},
     onDeleteWan: (ModelSpec) -> Unit = {},
     onUseWan: (ModelSpec) -> Unit = {},
+    onRunOnWan: (ModelSpec) -> Unit = {},
 ) {
     // ⚠ Once, when the tab is first composed. [HarnessViewModel.probeVideoSupport]
     // is itself idempotent, so a pager pre-composing this page costs one call.
@@ -1648,7 +1650,7 @@ private fun VideoModelsTab(
         Modifier.fillMaxWidth().padding(top = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        videoModelItems(row, busy, onInstall, onCancel, onConfirmDelete, onUse, wans, onInstallWan, onDeleteWan, onUseWan)
+        videoModelItems(row, busy, onInstall, onCancel, onConfirmDelete, onUse, wans, onInstallWan, onDeleteWan, onUseWan, onRunOnWan = onRunOnWan)
     }
 }
 
@@ -1667,6 +1669,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
     showNote: Boolean = true,
     /** ⭐ Why a video model is recommended ([AddonCard]'s `why`). */
     why: (@Composable (ModelRow) -> String)? = null,
+    /** ⭐ Run on for a video model that has the choice ([com.abrah.nightmare.DitRoute.videoInt8]). */
+    onRunOnWan: (ModelSpec) -> Unit = {},
 ) {
         if (row != null && showNote) item {
             Text(
@@ -1730,6 +1734,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
                 queued = wan.queued,
                 queueable = wan.queueable,
                 why = why?.invoke(wan),
+                runOn = wan.spec.takeIf { com.abrah.nightmare.DitRoute.offered(it) },
+                onRunOn = onRunOnWan,
             )
         }
 }

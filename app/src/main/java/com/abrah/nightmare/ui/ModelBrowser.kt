@@ -844,18 +844,7 @@ private fun ModelMenu(
                     onClick = { open = false; onToggleSpeed(row.spec) },
                 )
             }
-            if (canRunOn) {
-                val pick = com.abrah.nightmare.DitRoute.choice(row.spec.id)
-                DropdownMenuItem(
-                    text = {
-                        Text(stringResource(R.string.run_on_menu, if (pick == com.abrah.nightmare.RunOn.AUTO) {
-                            runOnLabel(pick) + " (" + routeOf(row.spec, com.abrah.nightmare.DeviceProbe.caps()) + ")"
-                        } else runOnLabel(pick)))
-                    },
-                    enabled = !busy,
-                    onClick = { open = false; onRunOn(row.spec) },
-                )
-            }
+            if (canRunOn) RunOnMenuItem(row.spec, enabled = !busy) { open = false; onRunOn(row.spec) }
             if (canTestNpu) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.test_npu)) },
@@ -920,6 +909,9 @@ internal fun AddonCard(
     queueable: Boolean = false,
     /** ⭐ [ModelCardV2]'s, for a video model in the Recommended section. */
     why: String? = null,
+    /** ⭐ A video model with a Run on choice ([com.abrah.nightmare.DitRoute.offered]): its row in ⋮. */
+    runOn: ModelSpec? = null,
+    onRunOn: (ModelSpec) -> Unit = {},
 ) {
     Card(
         Modifier.fillMaxWidth(),
@@ -954,6 +946,7 @@ internal fun AddonCard(
                             Icon(Icons.Filled.MoreVert, contentDescription = null)
                         }
                         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                            if (runOn != null) RunOnMenuItem(runOn, enabled = !busy) { open = false; onRunOn(runOn) }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.delete)) },
                                 enabled = !busy,

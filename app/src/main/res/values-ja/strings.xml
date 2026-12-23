@@ -1667,6 +1667,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="run_on_npu_16bit_detail">Snapdragon の NPU（16ビット）。INT8 より遅くなります。</string>
     <string name="run_on_int8">NPU、高速 (INT8)</string>
     <string name="run_on_int8_detail">より速くなります。同じシードでも絵が少し変わります。</string>
+    <string name="run_on_int8_video_detail">大きいサイズの動画で速くなります。同じシードでも動画が少し変わります。</string>
     <string name="run_on_int8_chip">INT8 モードには 8 Gen 3、8 Elite、8 Elite Gen 5 のいずれかが必要です。</string>
     <string name="run_on_int8_weights">このファイルは16ビットまたはK-quantのため、INT8でも速くなりません。fp8、Q8_0、Q4_0の重みが必要です。</string>
     <string name="run_on_int8_always">このチップの NPU は、このモデルを常に INT8 で実行します。</string>
