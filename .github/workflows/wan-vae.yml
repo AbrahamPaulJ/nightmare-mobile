@@ -95,21 +95,21 @@ jobs:
           if "$NDK/llvm-readelf" -d "$RUNNER_TEMP/wctx/bin/libwanvae.so" | grep NEEDED | grep -vE '\[(liblog|libc|libm|libdl)\.so\]'; then echo "::error::not only system libraries"; exit 1; fi
           sudo apt-get install -y -q g++-12 2>&1 | tail -1
           g++-12 -std=c++17 -O2 -w -I"$QAIRT_ROOT/include/QNN" engines/hexanima/wanvae.cpp -o "$RUNNER_TEMP/wanvae" -ldl
-      # Qualcomm's x86 build of the HTP backend emulates the DSP. Whether it takes these fp16 contexts is what this step finds out.
+      # Qualcomm's x86 build of the HTP backend emulates the DSP and takes these fp16 contexts, v69's too (run 51404581951): about 28 s a tile.
       - name: The phone's own contexts on the emulated DSP, through the runner
-        continue-on-error: true
         timeout-minutes: 40
         run: |
           set -uo pipefail
           . ~/venv/bin/activate
           set +u; source "$QAIRT_ROOT/bin/envsetup.sh" >/dev/null; set -u
           LIB=$QAIRT_ROOT/lib/x86_64-linux-clang; C=engines/hexanima/wanvae_check.py; cd "$GITHUB_WORKSPACE"; bad=0
-          python $C cut "$RUNNER_TEMP/lat.f32" 30 52 2 "$RUNNER_TEMP/l2.f32"
-          for a in v79 v69; do
-            echo "== $a"; O=$RUNNER_TEMP/p_$a.u8
-            printf 'decode 52 30 2 %s %s\nquit\n' "$RUNNER_TEMP/l2.f32" "$O" | timeout 1100 "$RUNNER_TEMP/wanvae" "$LIB/libQnnHtp.so" "$LIB/libQnnSystem.so" "$RUNNER_TEMP/wctx/wan_vae_32x32_$a.bin" 2>&1 | tail -20
-            [ -s "$O" ] && python $C compare "$RUNNER_TEMP/taehv" "$RUNNER_TEMP/l2.f32" 30 52 "$O" 40 || bad=1
-          done
+          python $C cut "$RUNNER_TEMP/lat.f32" 30 52 3 "$RUNNER_TEMP/wide.f32"; python $C cut "$RUNNER_TEMP/lat.f32" 30 52 2 "$RUNNER_TEMP/tall.f32" turn
+          python -c "import numpy as np,sys; np.fromfile(sys.argv[1],np.float32).reshape(48,-1,30,52)[:,:2,:20,:30].copy().tofile(sys.argv[2])" "$RUNNER_TEMP/lat.f32" "$RUNNER_TEMP/small.f32"
+          look() {  # look ARCH NAME W H T MIN_DB
+            echo "== $1 $2: $(($3 * 16))x$(($4 * 16)), $5 latent frames"; O=$RUNNER_TEMP/p.u8; rm -f "$O"
+            printf 'decode %s %s %s %s %s\nquit\n' $3 $4 $5 "$RUNNER_TEMP/$2.f32" "$O" | timeout 900 "$RUNNER_TEMP/wanvae" "$LIB/libQnnHtp.so" "$LIB/libQnnSystem.so" "$RUNNER_TEMP/wctx/wan_vae_32x32_$1.bin" 2>&1 | grep -v LIBNATIVE | tail -20
+            [ -s "$O" ] && python $C compare "$RUNNER_TEMP/taehv" "$RUNNER_TEMP/$2.f32" $4 $3 "$O" $6 || { echo "::error::$1 $2"; bad=1; }; }
+          look v69 wide 52 30 3 40; look v69 tall 30 52 2 40; look v69 small 30 20 2 32; look v79 wide 52 30 3 40
           exit $bad
       - uses: actions/upload-artifact@v4
         if: always()
