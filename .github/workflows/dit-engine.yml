@@ -48,11 +48,58 @@ on:
       skels:
         description: "Extra Hexagon skels to build beside v79/v81, space-separated, e.g. 'v73 v75' (blank = none). The skel depends only on ggml, never on a *.sdcpp.patch"
         default: ""
+      opencl:
+        description: "Also build ggml's OpenCL backend with the Adreno kernels (DiT on the GPU, docs/GPU-ROUTES.md)"
+        default: "false"
 
 permissions:
   contents: read
 
 jobs:
+  # Which of the two lists this build is, so its tests run on the same patches. A test starts by branch name only when somebody pushes to
+  # the right one: engines were built with no test at all, and nothing said so (2026-12-23).
+  which:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      list: ${{ steps.w.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: w
+        env:
+          PATCH: ${{ inputs.patch }}
+          OTHER: ${{ inputs.sdcpp_ref }}${{ inputs.local_dream_ref != 'v3.0.0-alpha.4' && inputs.local_dream_ref || '' }}
+        run: |
+          norm() { tr -s ' \r\n\t' '\n' | grep . || true; }
+          L=none
+          for f in series series-gpu; do
+            [ -f backend-patches/dit/$f ] || continue
+            if [ -n "${PATCH// /}" ] && [ "$(norm <<< "$PATCH")" = "$(grep -v '^#' backend-patches/dit/$f | norm)" ]; then L=$f; fi
+          done
+          if [ -n "$OTHER" ]; then L=none; fi
+          echo "list=$L" >> "$GITHUB_OUTPUT"; echo "this build is: $L"
+  t-host:
+    needs: which
+    if: needs.which.outputs.list != 'none'
+    uses: ./.github/workflows/dit-host-tests.yml
+    with: { list: "${{ needs.which.outputs.list }}" }
+  # The simulators test the DSP libraries, which are built from `series` alone: both engines load those.
+  t-sim: { needs: which, if: "needs.which.outputs.list == 'series'", uses: ./.github/workflows/dit-sim.yml }
+  t-fa: { needs: which, if: "needs.which.outputs.list == 'series'", uses: ./.github/workflows/dit-sim-fa.yml }
+  t-w8a8: { needs: which, if: "needs.which.outputs.list == 'series'", uses: ./.github/workflows/dit-sim-w8a8.yml }
+  t-ops: { needs: which, if: "needs.which.outputs.list == 'series'", uses: ./.github/workflows/dit-sim-ops.yml }
+  t-snapref: { needs: which, if: "needs.which.outputs.list == 'series'", uses: ./.github/workflows/dit-snapref-test.yml }
+  # ⚠ The run is green only when this is: publish nothing from a red run (dit-vae-cpu, 224's time and memory, stays by hand).
+  may-it-be-published:
+    needs: [which, build, t-host, t-sim, t-fa, t-w8a8, t-ops, t-snapref]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: python3 backend-patches/dit/tests/may-it-be-published.py | tee -a "$GITHUB_STEP_SUMMARY"; exit ${PIPESTATUS[0]}
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -225,10 +272,29 @@ jobs:
           echo "ABI_VERSION=$V" >> "$GITHUB_ENV"
           echo "DIT_ENGINE_ABI_VERSION=$V"
 
+      # The Adreno GPU path (docs/GPU-ROUTES.md). The NDK has no OpenCL and ggml-opencl is
+      # `find_package(OpenCL REQUIRED)`, so the Khronos headers + ICD loader are built here to
+      # LINK against; on the phone `/vendor/lib64/libOpenCL.so` answers that soname.
+      - name: OpenCL headers and ICD loader for Android
+        if: inputs.opencl == 'true'
+        run: |
+          set -euo pipefail
+          CL="$RUNNER_TEMP/opencl"
+          git clone --depth 1 https://github.com/KhronosGroup/OpenCL-Headers "$RUNNER_TEMP/ocl-h"
+          git clone --depth 1 https://github.com/KhronosGroup/OpenCL-ICD-Loader "$RUNNER_TEMP/ocl-icd"
+          cmake -S "$RUNNER_TEMP/ocl-h" -B "$RUNNER_TEMP/ocl-h/b" -DCMAKE_INSTALL_PREFIX="$CL"
+          cmake --install "$RUNNER_TEMP/ocl-h/b"
+          cmake -S "$RUNNER_TEMP/ocl-icd" -B "$RUNNER_TEMP/ocl-icd/b" -G Ninja             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake"             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DCMAKE_BUILD_TYPE=Release             -DOPENCL_ICD_LOADER_HEADERS_DIR="$CL/include" -DBUILD_TESTING=OFF
+          cmake --build "$RUNNER_TEMP/ocl-icd/b"
+          mkdir -p "$CL/lib" && cp "$RUNNER_TEMP/ocl-icd/b/libOpenCL.so" "$CL/lib/"
+          echo "OPENCL_ARGS=-DGGML_OPENCL=ON -DGGML_OPENCL_USE_ADRENO_KERNELS=ON -DGGML_OPENCL_EMBED_KERNELS=ON -DOpenCL_INCLUDE_DIR=$CL/include -DOpenCL_LIBRARY=$CL/lib/libOpenCL.so" >> "$GITHUB_ENV"
+
       - name: Build
         run: |
           cd local-dream/app/src/main/cpp
-          bash dit/build.sh ${{ inputs.cmake_args }}
+          bash dit/build.sh ${{ inputs.cmake_args }} ${OPENCL_ARGS:-}
+          # ⚠ An OpenCL build NEEDS libOpenCL.so: a phone without it cannot load the engine at all.
+          "$ANDROID_NDK_ROOT"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf -d dit/build/android/lib/arm64-v8a/libdit_engine.so 2>/dev/null | grep NEEDED || true
           if [ -n "${{ inputs.extra_target }}" ]; then
             cmake --build dit/build/android --target "${{ inputs.extra_target }}" -j "$(nproc)"
             BIN=$(find dit/build/android -type f -name "${{ inputs.extra_target }}" | head -1)
