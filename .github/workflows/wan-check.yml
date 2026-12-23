@@ -1,5 +1,4 @@
-# Wan 2.2 5B's runner against our engine with the REAL weights and no phone: sd-cli built for an ARM host with the shipped patch
-# series + dit/230, wanrun on the stand-in NPU in plain float (engines/hexanima/wan-fake), then a float32 step as the judge
+# Wan 2.2 5B's runner against our engine with the REAL weights and no phone: sd-cli built for an ARM host with the patch series, wanrun on the stand-in NPU in plain float (engines/hexanima/wan-fake), then a float32 step as the judge
 # (engines/hexanima/wan_truth.py). It answers what of a difference is rounding and what is a fault. Nothing is published.
 name: wan-check
 on:
@@ -40,7 +39,7 @@ jobs:
           git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git "$T/ld"; cd "$T/ld"
           git submodule update -q --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
           SD="$T/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp"
-          { grep -vE '^\s*(#|$)' "$W/backend-patches/dit/series"; echo backend-patches/dit/230-wan-extern.sdcpp.patch; echo backend-patches/dit/231-cpu-conv3x3-copy.ggml.patch; } | while read -r p; do
+          grep -vE '^\s*(#|$)' "$W/backend-patches/dit/series" | while read -r p; do
             case $p in *.ggml.patch) r="$SD/ggml";; *.sdcpp.patch) r="$SD";; *) continue;; esac
             git -C "$r" add -A -N; a=$(git -C "$r" diff | sha256sum); git -C "$r" apply --whitespace=nowarn "$W/$p"
             [ "$a" != "$(git -C "$r" diff | sha256sum)" ] || { echo "::error::$p changed nothing"; exit 1; }
