@@ -32,6 +32,7 @@
 #include "Logger.hpp"
 #include "MemUtils.hpp"
 #include "MnnUtils.hpp"
+#include "PixelBytes.hpp"
 #include "PromptCache.hpp"
 #include "SDUtils.hpp"
 #include "Scheduler.hpp"
@@ -759,12 +760,15 @@ class Pipeline {
   // All VAE decoders (SD/SDXL and Anima) emit pixels in [-1,1], so map them
   // back with (x+1)/2 then *255.
   static std::vector<uint8_t> pixelsToBytes(const xt::xarray<float> &pixels) {
-    auto img = xt::view(pixels, 0);
-    auto transp = xt::transpose(img, {1, 2, 0});
-    xt::xarray<double> scaled = (transp + 1.0) / 2.0 * 255.0;
-    auto norm = xt::clip(scaled, 0.0, 255.0);
-    xt::xarray<uint8_t> u8_img = xt::cast<uint8_t>(norm);
-    return std::vector<uint8_t>(u8_img.begin(), u8_img.end());
+    // (1, C, H, W) to H x W x C
+    const size_t C = pixels.shape(1), H = pixels.shape(2), W = pixels.shape(3);
+    std::vector<uint8_t> bytes;
+    bytes.reserve(C * H * W);
+    for (size_t y = 0; y < H; ++y)
+      for (size_t x = 0; x < W; ++x)
+        for (size_t c = 0; c < C; ++c)
+          bytes.push_back(byteFromSigned(pixels(0, c, y, x)));
+    return bytes;
   }
 
   // Crops the centered crop_w x crop_h region out of a w x h RGB byte image.

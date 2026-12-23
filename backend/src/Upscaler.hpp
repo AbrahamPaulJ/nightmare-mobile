@@ -116,7 +116,7 @@ inline xt::xarray<uint8_t> upscaleTiled(
 
   auto output_hwc = xt::transpose(normalized_output, {0, 2, 3, 1});
   auto output_clamped = xt::clip(output_hwc, 0.0f, 1.0f);
-  auto output_normalized = output_clamped * 255.0f;
+  auto output_normalized = output_clamped * 255.0f + 0.5f;  // rounded, not cut (PixelBytes.hpp)
   xt::xarray<uint8_t> output_uint8 = xt::cast<uint8_t>(output_normalized);
 
   return output_uint8;
