@@ -245,7 +245,7 @@ object DitEngine {
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
     // ⭐ wan231: wan212 + `dit/230` (Wan 2.2 Turbo's steps through HexAnima's kernels on an 8 Gen 1, inert without `NM_WAN_EXTERN`) +
     // `dit/231` (a faster 3x3 copy in the CPU's convolution: Wan's decode there). The skels are wan212's, byte for byte. CI 51199414767,
-    // branch `v69-wan`; GPU 51201088032, branch `dit-230-gpu`. ABI 111. ⚠ Not published yet; the v82 GPU build, for chips off that route, stays wan212.
+    // branch `v69-wan`; GPU 51201088032, branch `dit-230-gpu`. ABI 111. The v82 GPU build, for chips off that route, stays wan212.
     // Before it, since 1.6.471: duo192 + `dit/211` (Q4_1 weights in the INT8 kernel, off without `GGML_HEXAGON_W8A8_Q4_1`, which only Wan on an
     // INT8-only chip sets: [BackendProcess.hmxEnv]) + `dit/212` (Wan embeds the text once a step when it streams, always on, latents
     // byte-identical): Wan 2.2 on the 8s Gen 3 and 8s Gen 4 (`docs/ENGINE-PERF.md` §6). NEW skels v73-v85; v69's is the same file. CI
