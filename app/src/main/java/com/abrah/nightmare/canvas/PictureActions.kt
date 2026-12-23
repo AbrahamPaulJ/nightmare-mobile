@@ -140,6 +140,12 @@ fun PictureActions(
      */
     deleteTitle: String? = null,
     deleteBody: String? = null,
+    /**
+     * ⚠⚠ Audit A10-5: WHICH picture the row acts on, where one row stays while its picture changes (the viewer's
+     * swipe between the original and the enlargement, the Output page's looks). "You saved it to the gallery" was
+     * remembered for the row, so it was said about a picture that was never saved.
+     */
+    pictureKey: Any? = null,
 ) {
     // ⭐⭐⭐ **32dp buttons, not the 48dp default**, and this is a bug fix.
     //
@@ -154,10 +160,10 @@ fun PictureActions(
     // reason and this row did not, which is the N−1-of-N shape again
     // (`docs/ARCHITECTURE.md` §5.6). Eight fit on a 360dp screen at this size.
     val small = Modifier.size(32.dp)
-    var downloaded by remember { mutableStateOf(false) }
+    var downloaded by remember(pictureKey) { mutableStateOf(false) }
     // ⚠ Survives recomposition, resets with the surface — which is right: a new
     // viewer on a new picture is a new download.
-    var lastDownload by remember { mutableStateOf(0L) }
+    var lastDownload by remember(pictureKey) { mutableStateOf(0L) }
     var confirming by remember { mutableStateOf(false) }
     // ⚠⚠ **CLEAR, not delete** (the user's call, 2026-09-17): on a node this
     // empties the node; the picture is gone only if nothing else holds it. An

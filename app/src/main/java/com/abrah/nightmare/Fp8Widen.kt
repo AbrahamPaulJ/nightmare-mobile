@@ -142,6 +142,10 @@ object Fp8Widen {
                 read += n
                 onBytes(read)
             }
+            // ⭐ Audit A02-5: a download cut short imported as "ready to use" and failed at the first Run. ⚠ Only when every
+            // entry says where it lies: a table that does not is copied as it is.
+            val ends = entries.map { (_, t) -> t.optJSONArray("data_offsets")?.takeIf { it.length() == 2 }?.optLong(1, -1L) ?: -1L }
+            if (ends.isNotEmpty() && ends.none { it < 0 } && read < 8L + headerLen + ends.max()) throw EOFException("the file ends inside its data")
             return 0
         }
 

@@ -32,6 +32,16 @@ class ReferencePortsTest {
         assertTrue("reference_4" in shown(state("reference", "reference_3")))
     }
 
+    /** ⭐ Audit A10-1: only a reference that comes from an image node takes a new photo at a tap. */
+    @Test
+    fun aReferenceFromAnotherNodeIsNotPickable() {
+        val st = state("reference", "reference_3")
+        val g = st.workflow.graph
+        val mixed = st.copy(workflow = st.workflow.copy(graph = Graph(g.nodes.map { if (it.id == "p_reference_3") it.copy(type = "core.crop") else it })))
+        val slots = referenceSlots(mixed, "edit", mixed.referencePorts("edit", NODE_TYPES), NODE_TYPES) { null }
+        assertEquals(listOf("reference" to true, "reference_3" to false), slots.map { it.port to it.pickable })
+    }
+
     @Test
     fun addWiresTheFirstFreePortWithAnImageNode() {
         val st = state("reference").addReference("edit", "/new.png", NODE_TYPES)
@@ -70,5 +80,36 @@ class ReferencePortsTest {
         assertEquals("p_reference_4", ins["reference_3"]?.node)
         assertNull(ins["reference_4"])
         assertNull(st.workflow.graph.byId["p_reference"])
+    }
+
+    private fun cropped(st: CanvasState) = st.copy(workflow = st.workflow.copy(graph = st.workflow.graph.copy(
+        nodes = st.workflow.graph.nodes.map { n ->
+            if (n.id == "edit") n.copy(params = n.params + com.abrah.nightmare.SnapRef.cropParams("reference").associateWith { "0.25" }) else n
+        },
+    )))
+
+    private fun crop(st: CanvasState) =
+        st.workflow.graph.byId.getValue("edit").params.keys.filter { it in com.abrah.nightmare.SnapRef.cropParams("reference") }
+
+    /** ⭐ Audit A08-4 + A03-10: the crop made on a reference does not pass to the picture that takes its place. */
+    @Test
+    fun removingACroppedReferenceTakesItsCropWithIt() {
+        val st = cropped(state("reference", "reference_3")).removeReference("edit", "reference", NODE_TYPES)
+        assertEquals("p_reference_3", st.workflow.graph.byId.getValue("edit").inputs["reference"]?.node)
+        assertEquals(emptyList<String>(), crop(st))
+    }
+
+    /** ⚠ The control the checker asked for: removing a LATER picture keeps the first one's crop. */
+    @Test
+    fun removingALaterReferenceKeepsTheFirstOnesCrop() {
+        val st = cropped(state("reference", "reference_3", "reference_4")).removeReference("edit", "reference_4", NODE_TYPES)
+        assertEquals(4, crop(st).size)
+    }
+
+    /** ⭐ A picture added on the emptied first port comes without the old crop. */
+    @Test
+    fun aPictureAddedOnTheFirstPortComesWithoutTheOldCrop() {
+        val st = cropped(state()).addReference("edit", "/new.png", NODE_TYPES)
+        assertEquals(emptyList<String>(), crop(st))
     }
 }

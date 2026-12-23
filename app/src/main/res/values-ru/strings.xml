@@ -66,6 +66,8 @@
 
     <string name="download">Скачать</string>
     <string name="download_queued">В очереди</string>
+    <string name="download_starts_after">%1$s начнёт загружаться, когда загрузится %2$s</string>
+    <string name="download_wait_for">%1$s загружается. Загрузите это, когда загрузка закончится</string>
     <string name="download_mb">Скачать %1$d МБ</string>
     <string name="delete">Удалить</string>
     <string name="use">Выбрать</string>
@@ -482,6 +484,7 @@
     <string name="results_cd_filter">фильтровать результаты</string>
     <string name="results_cd_clear_filter">сбросить фильтр</string>
     <string name="results_no_favourites">Пока нет отмеченных результатов: нажмите звёздочку на изображении, чтобы найти его здесь.</string>
+    <string name="results_no_match">Нет изображений, подходящих под фильтр.</string>
     <string name="results_selected">Выбрано: %1$d</string>
     <string name="results_cd_unstar_selected">убрать выбранное из избранного</string>
     <string name="results_cd_star_selected">добавить выбранное в избранное</string>

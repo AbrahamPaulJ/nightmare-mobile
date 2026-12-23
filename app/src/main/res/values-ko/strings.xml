@@ -72,6 +72,8 @@
 
     <string name="download">다운로드</string>
     <string name="download_queued">대기열에 있음</string>
+    <string name="download_starts_after">%2$s 다운로드가 끝나면 %1$s 다운로드가 시작됩니다</string>
+    <string name="download_wait_for">%1$s 다운로드 중입니다. 끝난 뒤에 이것을 다운로드하세요</string>
     <string name="download_mb">%1$d MB 다운로드</string>
     <string name="delete">삭제</string>
     <string name="use">사용</string>
@@ -478,6 +480,7 @@
     <string name="results_cd_filter">이 결과 필터링</string>
     <string name="results_cd_clear_filter">필터 지우기</string>
     <string name="results_no_favourites">아직 별표한 것이 없습니다. 그림의 별표를 눌러 여기서 찾으세요.</string>
+    <string name="results_no_match">필터에 맞는 그림이 없습니다.</string>
     <string name="results_selected">%1$d개 선택됨</string>
     <string name="results_cd_unstar_selected">선택한 것 별표 해제</string>
     <string name="results_cd_star_selected">선택한 것 별표</string>

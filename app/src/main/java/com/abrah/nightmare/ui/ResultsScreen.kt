@@ -367,7 +367,7 @@ fun ResultsScreen(
         }
         if (items.isEmpty()) {
             Text(
-                stringResource(R.string.results_no_favourites),
+                stringResource(emptyResultsText(filtered = filter.active)),
                 style = NoteTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 16.dp),
@@ -1865,3 +1865,10 @@ internal fun FaceEditFor(
         onCancel = onClose,
     )
 }
+
+/**
+ * ⭐ What an empty list says. ⚠ Audit A14-7: a filter that matches nothing said "Nothing starred yet" on the All tab,
+ * to a person with hundreds of pictures. The filter is named when it is what emptied the list.
+ */
+internal fun emptyResultsText(filtered: Boolean): Int =
+    if (filtered) R.string.results_no_match else R.string.results_no_favourites

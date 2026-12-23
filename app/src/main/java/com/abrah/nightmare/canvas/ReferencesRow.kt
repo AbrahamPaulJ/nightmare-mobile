@@ -45,6 +45,25 @@ internal data class ReferenceSlot(
 )
 
 /**
+ * ⭐ The wired references of [nodeId] among [ports]. ⚠ Audit A10-1: [ReferenceSlot.pickable] is set HERE, for the row and the
+ * character tiles alike: the row left it out, and a photo picked on a reference that comes from an Upscale or a Crop was
+ * written onto that node, where it changes nothing.
+ */
+internal fun referenceSlots(
+    state: CanvasState, nodeId: String, ports: List<String>, types: Map<String, com.abrah.nightmare.NodeType>, imageFor: (String) -> ImageBitmap?,
+): List<ReferenceSlot> {
+    val g = state.workflow.graph
+    return ports.mapNotNull { port ->
+        g.byId[nodeId]?.inputs?.get(port)?.let { src ->
+            ReferenceSlot(
+                port, src.node, state.pictureInto(nodeId, types, port)?.let(imageFor),
+                pickable = g.byId[src.node]?.type == "core.image",
+            )
+        }
+    }
+}
+
+/**
  * ⭐⭐ A DiT edit's References row, the Default view's way to add images 2 to 4 (the user's call, 2026-10-21):
  * numbered thumbnails, tap one to replace its picture, x to remove it, and a + tile for the next. Advanced shows the
  * same pictures as image nodes on growing `reference` ports ([com.abrah.nightmare.SdSampler.inputsFor]).
@@ -81,7 +100,7 @@ internal fun ReferencesRow(
                 Box(
                     Modifier.size(64.dp).clip(RoundedCornerShape(10.dp))
                         .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(10.dp))
-                        .clickable { replacing = s.sourceNode; pickReplace() },
+                        .clickable(enabled = s.pickable) { replacing = s.sourceNode; pickReplace() },
                 ) {
                     s.picture?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp)) }
                     // ⭐ The number the prompt uses: the base picture is image 1.

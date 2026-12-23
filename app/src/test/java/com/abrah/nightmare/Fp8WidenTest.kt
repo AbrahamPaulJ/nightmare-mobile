@@ -100,6 +100,15 @@ class Fp8WidenTest {
         assertArrayEquals(src, out)
     }
 
+    /** ⭐ Audit A02-5: a file with nothing to widen that ends early (a broken download) is refused, not "ready to use". */
+    @Test
+    fun aPlainFileCutShortIsRefused() {
+        val whole = file(listOf(T("a.weight", "BF16", listOf(64, 32), ByteArray(64 * 32 * 2))))
+        assertEquals(0, copy(whole).first)
+        val e = runCatching { copy(whole.copyOf(whole.size - 1)) }.exceptionOrNull()
+        assertTrue("$e", e is java.io.EOFException)
+    }
+
     @Test
     fun onlyMatmulShapesStayFp8() {
         assertFalse(Fp8Widen.widens("a.weight", "F8_E4M3", listOf(6144L, 6144L)))

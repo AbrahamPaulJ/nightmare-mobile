@@ -66,6 +66,8 @@
 
     <string name="download">下载</string>
     <string name="download_queued">已排队</string>
+    <string name="download_starts_after">%2$s 下载完成后开始下载 %1$s</string>
+    <string name="download_wait_for">%1$s 正在下载。完成后再下载此项</string>
     <string name="download_mb">下载 %1$d MB</string>
     <string name="delete">删除</string>
     <string name="use">使用</string>
@@ -479,6 +481,7 @@
     <string name="results_cd_filter">筛选这些结果</string>
     <string name="results_cd_clear_filter">清除筛选</string>
     <string name="results_no_favourites">还没有收藏的结果，点击图片上的星标即可在这里找到。</string>
+    <string name="results_no_match">没有符合筛选条件的图片。</string>
     <string name="results_selected">已选择 %1$d 项</string>
     <string name="results_cd_unstar_selected">取消收藏所选项</string>
     <string name="results_cd_star_selected">收藏所选项</string>

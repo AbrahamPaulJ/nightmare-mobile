@@ -1497,7 +1497,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * among the checkpoints ([modelRows]). Built by the same [refreshModels] read.
      */
     var wanRows by mutableStateOf<List<com.abrah.nightmare.ui.ModelRow>>(emptyList())
-        private set
+        internal set
 
     var modelError by mutableStateOf<String?>(null)
         private set
@@ -1531,7 +1531,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * installers — the next one added is covered too.
      */
     private var installingState by mutableStateOf<String?>(null)
-    private var installing: String?
+    internal var installing: String?
         get() = installingState
         set(v) {
             val was = installingState
@@ -1603,7 +1603,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // phone, 2026-09-13: *"why does it say importing when i download"*.
         // ⇒ Name the thing that is not an import, rather than inferring it.
         // ⚠ …and a LoRA from the browser is a download too, for the same reason.
-        ?.takeIf { it != VIDEO_INSTALL_ID && !it.startsWith(LORA_INSTALL_PREFIX) && ModelCatalog.byId(it) == null }
+        // ⭐ Audit V1-4: …and inferring it failed again for every tool, upscaler and engine download, each shown as
+        // "Importing pose-tool…". ⇒ An import is what an IMPORT started ([importLatch]), nothing else.
+        ?.takeIf { it == importLatch }
+
+    /** ⭐ The [installing] id of the import in flight; set by the imports only (the + button, music, Mr.J's). */
+    internal var importLatch: String? = null
 
     /** The phase/bytes of [importing], or null. */
     val importProgress: ModelInstaller.Progress? get() = if (importing != null) installProgress else null
@@ -1725,6 +1730,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun downloadLabel(id: String): String = when (id) {
         VIDEO_INSTALL_ID -> "Video models"
         MOVE_ID -> "Moving models"
+        MissingModel.Engine.installId -> com.abrah.nightmare.DitEngine.LABEL
         SEGMENTER_INSTALL_ID -> com.abrah.nightmare.segment.Segmenter.LABEL
         else -> loraLabels[id] ?: ModelCatalog.byId(id)?.label ?: UpscalerCatalog.byId(id)?.label ?: toolLabel(id) ?: id
     }
@@ -2013,6 +2019,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }.getOrNull() ?: "$name.gguf"
             return importMusic(uri, display)
         }
+        importLatch = name
         installing = name
         cancelInstall = false
         modelError = null
@@ -2137,6 +2144,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun importDitModel(uri: android.net.Uri, name: String, family: Family?) {
         if (installing != null) return
         val ctx = getApplication<Application>()
+        importLatch = name
         installing = name
         cancelInstall = false
         modelError = null
@@ -2152,6 +2160,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     },
                     onProgress = { p -> viewModelScope.launch { tickProgress(p) } },
                     isCancelled = { cancelInstall },
+                    fileName = displayNameOf(uri),
                 )
                 val missing = spec.missing(ctx)
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -3038,9 +3047,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ The download popup's model. ⚠ Every assignment forgets [missingForKnob]: only [offerSwitchedOn] sets it. */
     var missingModel: MissingModel?
         get() = missingModelState
-        private set(value) {
+        internal set(value) {
             missingModelState = value
             missingForKnob = null
+            // ⭐ Audit V1-6: a popup about anything else ends the wait of a Results picture for the face model, or its
+            // editor opened later over the canvas, when that other popup was answered.
+            if (value != null && (value as? MissingModel.Tool)?.key != com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT) pendingFaceEdit = null
         }
 
     /**
@@ -3162,7 +3174,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     val missingInstalled: Boolean
         get() = when (val m = missingModel) {
             null -> false
-            is MissingModel.Checkpoint -> modelRows.any { it.spec.id == m.offer.id && it.installed }
+            // ⭐ Audit V1-3: a video model's row is in [wanRows], and a hidden model has no row at all: the popup went
+            // back to Download (0 MB) when either had landed. No row: the disk answers.
+            is MissingModel.Checkpoint -> (modelRows + wanRows).firstOrNull { it.spec.id == m.offer.id }?.installed
+                ?: m.offer.installed(getApplication())
             MissingModel.Segment -> segmenterRow?.installed == true
             MissingModel.Parse -> parserRow?.installed == true
             is MissingModel.Upscale -> upscalerRows.any { it.spec.id == m.spec.id && it.installed }
@@ -3389,6 +3404,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ Accept the popup: point the flow at a substitute if needed, and fetch. */
     fun downloadMissingModel() {
+        // ⭐ Audit V1-5: during ANOTHER download the button did nothing for a tool (the installers return at once) and
+        // toggled a checkpoint in and out of the queue with no sign. ⇒ A tool says what to wait for; a checkpoint is
+        // only ever ADDED to the queue, and says what it starts after.
+        val other = installing?.takeIf { it != missingModel?.installId }
+        if (other != null && missingModel != null && missingModel !is MissingModel.Checkpoint) {
+            toast(text(R.string.download_wait_for, downloadLabel(other)))
+            return
+        }
         when (val m = missingModel ?: return) {
             is MissingModel.Checkpoint -> {
                 if (m.substitute) {
@@ -3399,7 +3422,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                             .fold(s) { acc, n -> acc.setParam(n.id, "model", m.offer.id) }
                     }
                 }
-                installModel(m.offer)
+                if (other == null || m.offer.id !in downloadQueue) installModel(m.offer)
+                if (other != null && m.offer.id in downloadQueue) {
+                    toast(text(R.string.download_starts_after, m.offer.label, downloadLabel(other)))
+                }
             }
             MissingModel.Segment -> installSegmenter()
             MissingModel.Parse -> installParser()
@@ -3434,6 +3460,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     fun faceEditShown() { faceEditReady = null }
+
+    /**
+     * ⭐ Audit V1-6: the face model landed with its popup hidden: the picture that asked for it opens now. With the
+     * popup still open, its OK opens it ([dismissMissingModel]). Nothing opened it before, until some later popup.
+     */
+    internal fun faceModelLanded() {
+        if ((missingModel as? MissingModel.Tool)?.key == com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT) return
+        pendingFaceEdit?.let { faceEditReady = it }
+        pendingFaceEdit = null
+    }
 
     /**
      * ⭐ Saved #8051 (the user, 2026-11-14: "load, ask to download"): Edit face on a Results picture with the face
@@ -4037,6 +4073,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun installMrj(e: MrjCatalog.Entry) {
         if (installing != null) return
         val ctx = getApplication<Application>()
+        importLatch = e.id
         installing = e.id
         cancelInstall = false
         modelError = null
@@ -4287,6 +4324,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ A music GGUF picked through "+": its own header routes it here ([importModel]). */
     private fun importMusic(uri: android.net.Uri, display: String) {
         val ctx = getApplication<Application>()
+        importLatch = display
         installing = display
         cancelInstall = false
         modelError = null
@@ -4430,9 +4468,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch {
                     say("installed ${lp.LABEL}")
                     downloadSucceeded(lp.LABEL)
+                    faceModelLanded()
                 }
             } catch (e: ModelInstaller.Cancelled) {
                 viewModelScope.launch {
+                    pendingFaceEdit = null
                     downloadCancelled()
                     say("download cancelled", bad = true)
                 }

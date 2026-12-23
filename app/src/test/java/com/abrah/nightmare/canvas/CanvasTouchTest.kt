@@ -8,8 +8,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -103,6 +107,27 @@ class CanvasTouchTest {
         // ⚠ These taps aim at fixed coordinates: the first-open framing would move the node.
         framePending = false,
     )
+
+    /** ⭐ Audit A08-7: the fullscreen viewer's bin on an Output clears the Output, as the bin on its page does. */
+    @Test
+    fun theViewersBinClearsTheOutput() {
+        val cleared = mutableListOf<String>()
+        val state = CanvasState(
+            Workflow(com.abrah.nightmare.Graph(listOf(Node("out", com.abrah.nightmare.MediaOutputNode.name))), mapOf("out" to Pt(40f, 240f))),
+            framePending = false, previews = mapOf("out" to ("img1" to 1f)), viewing = "img1", viewingNode = "out",
+        )
+        val picture = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+        rule.setContent {
+            CanvasScreen(
+                state = state, types = types, status = emptyMap(), busy = false, image = null, imageFor = { picture },
+                onGesture = {}, onRun = {}, onBack = {},
+                onClearImage = { cleared += "image $it" }, onClearOutput = { cleared += "output $it" },
+            )
+        }
+        rule.onNodeWithContentDescription("clear this picture").performClick()
+        rule.onNodeWithText("Clear").performClick()
+        rule.runOnIdle { assertEquals(listOf("output out"), cleared) }
+    }
 
     /**
      * ⭐ Drag a node and it MOVES, and keeps moving for the whole gesture.

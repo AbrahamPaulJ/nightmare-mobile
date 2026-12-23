@@ -935,6 +935,8 @@ object CustomModels {
         open: () -> InputStream,
         onProgress: (ModelInstaller.Progress) -> Unit = {},
         isCancelled: () -> Boolean = { false },
+        /** ⚠ Audit A02-3: the picked file's own name, when the caller knows it ([mossFewStepImport]). */
+        fileName: String? = null,
     ): ModelSpec {
         require(isValidName(name)) { "\"$name\" is not a usable directory name" }
         require(!isReserved(name)) { "\"$name\" is the id of a built-in model; pick another name" }
@@ -1044,7 +1046,7 @@ object CustomModels {
             if (variant == DitVariant.KLEIN_9B) File(dir, KLEIN9B_MARK).writeBytes(ByteArray(0))
             if (variant.family == Family.FLUX1 && isFluxFill(head.json)) File(dir, FLUX_FILL_MARK).writeBytes(ByteArray(0))
             if (variant.family == Family.ANIMA_DIT && animaBlocks(head.json) == 40) File(dir, ANIMA29_MARK).writeBytes(ByteArray(0))
-            if (variant == DitVariant.MOSS && mossFewStep(name)) File(dir, MOSS_FEW_STEP_MARK).writeBytes(ByteArray(0))
+            if (variant == DitVariant.MOSS && mossFewStepImport(name, fileName)) File(dir, MOSS_FEW_STEP_MARK).writeBytes(ByteArray(0))
             // ⭐ The weights are the user's, so their SIZE is not ours to check
             // ([ModelSpec.BRING_YOUR_OWN]).
             File(dir, ModelSpec.BRING_YOUR_OWN).writeBytes(ByteArray(0))
@@ -1440,7 +1442,34 @@ object CustomModels {
      * not what either of them looks like, and guessing beats nothing only when
      * being wrong is cheap. Here it costs a 6 GB import.
      */
+    /**
+     * ⭐ Audit A02-4: [json] without its `__metadata__` object, for every match on TENSOR names. A maker's ComfyUI workflow
+     * is kept there, and its text ("my_lora_test.safetensors", a block-merge node's "vector_in.") read as names: a 6 GB
+     * checkpoint was "a LoRA", or another family. ⚠ [packedQuantProblem] and [Int8Gguf] mean to read it: they get it whole.
+     */
+    internal fun tensorTable(json: String): String {
+        val key = json.indexOf("\"__metadata__\"")
+        if (key < 0) return json
+        val open = json.indexOf('{', key)
+        if (open < 0 || json.substring(key + 14, open).trim() != ":") return json
+        var depth = 0
+        var quoted = false
+        var i = open
+        while (i < json.length) {
+            when (json[i]) {
+                '\\' -> if (quoted) i++
+                '"' -> quoted = !quoted
+                '{' -> if (!quoted) depth++
+                '}' -> if (!quoted && --depth == 0) return json.substring(0, open) + "{}" + json.substring(i + 1)
+            }
+            i++
+        }
+        return json
+    }
+
     fun ditFamilyOf(header: String): Family? {
+        @Suppress("NAME_SHADOWING")
+        val header = tensorTable(header)
         // ⚠ Chroma carries FLUX.2's four names and read as Klein 4B (GitHub #201): it is no family here ([isChroma]).
         if (isChroma(header)) return null
         val signatures = mapOf(
@@ -1497,7 +1526,7 @@ object CustomModels {
      * FLUX.1's: read as Klein 4B, it copied gigabytes and died at launch (T5 and a 16-channel VAE it does not get,
      * GitHub #201). Not supported, so refused at the header ([chromaProblem]).
      */
-    fun isChroma(header: String): Boolean = "distilled_guidance_layer." in header
+    fun isChroma(header: String): Boolean = "distilled_guidance_layer." in tensorTable(header)
 
     internal fun chromaProblem(header: String): String? =
         if (!isChroma(header)) null else "this looks like a Chroma checkpoint, which Nightmare cannot run yet"
@@ -1508,7 +1537,8 @@ object CustomModels {
      * would copy gigabytes and fail at the first step. ⚠ Checked before [ditFamilyOf]: its FLUX names read as Klein.
      */
     internal fun oldQwenProblem(header: String): String? {
-        val old = "transformer_blocks." in header && ("txt_mlp." in header || "img_mod." in header)
+        val names = tensorTable(header)
+        val old = "transformer_blocks." in names && ("txt_mlp." in names || "img_mod." in names)
         return if (!old) null else "that is an original Qwen-Image (or Qwen-Image-Edit) checkpoint. The app runs " +
             "Qwen Image 2.1 only, which is a different model. Import a Qwen Image 2.1 fine-tune instead"
     }
@@ -1648,6 +1678,9 @@ object CustomModels {
 
     /** ⚠ Pure — [sniffImport]'s reading of a tensor table. */
     internal fun kindOfHeader(json: String): ImportKind {
+        val whole = json.length
+        @Suppress("NAME_SHADOWING")
+        val json = tensorTable(json)
         val wrong = listOf(
             "conditioner.embedders" to "an SDXL checkpoint",
             "model.diffusion_model.input_blocks" to "an SD 1.5 or SDXL checkpoint",
@@ -1657,7 +1690,7 @@ object CustomModels {
         if (isOtherUpscalerKeys(json)) return ImportKind.OtherUpscaler
         LORA_KEYS.firstOrNull { it in json }?.let { return ImportKind.Lora }
         wrong.firstOrNull { it.first in json }?.let { return ImportKind.NeedsConverting(it.second) }
-        if (EMBEDDING_KEYS.any { "\"$it\"" in json } && json.length < 4096) return ImportKind.Embedding
+        if (EMBEDDING_KEYS.any { "\"$it\"" in json } && whole < 4096) return ImportKind.Embedding
         if (isChroma(json)) return ImportKind.Chroma
         return ImportKind.Checkpoint(ditFamilyOf(json))
     }
@@ -1798,8 +1831,9 @@ object CustomModels {
             "conditioner.embedders" to "an SDXL checkpoint",
             "cond_stage_model.transformer" to "an SD 1.5 checkpoint",
         )
+        val names = tensorTable(json)
         for ((key, what) in wrong) {
-            if (json.contains(key)) {
+            if (names.contains(key)) {
                 throw java.io.IOException(
                     "that looks like $what. Those need converting for the NPU first " +
                         "(npuforge), then import the .zip it makes"
@@ -1952,6 +1986,14 @@ object CustomModels {
 
     /** ⚠ Pure: whether a MOSS import's name says few-step ([MOSS_FEW_STEP_MARK]). */
     internal fun mossFewStep(name: String): Boolean = MOSS_FEW_STEP.containsMatchIn(name)
+
+    /**
+     * ⭐ Audit A02-3: a MOSS import is few-step when its typed name OR the picked file's own name says so. Only the
+     * typed name was read: `mossImageTurboGGUF8_v10.gguf` imported as `mymoss` was taken for a base fine-tune and got
+     * the 8-step LoRA on top of the one baked in (the state of Telegram #9488).
+     */
+    internal fun mossFewStepImport(name: String, fileName: String?): Boolean =
+        mossFewStep(name) || (fileName != null && mossFewStep(fileName))
 
     private val MOSS_FEW_STEP = Regex("(?i)turbo|dmd|lightning|hyper|lcm|fast|(?<![0-9])(4|6|8|10)[-_ ]?steps?")
 

@@ -85,6 +85,8 @@
     <!-- Models and upscalers. -->
     <string name="download">Download</string>
     <string name="download_queued">Queued</string>
+    <string name="download_starts_after">%1$s starts when %2$s has finished downloading</string>
+    <string name="download_wait_for">%1$s is downloading. Download this when it has finished</string>
     <string name="download_mb">Download %1$d MB</string>
     <string name="delete">Delete</string>
     <string name="use">Use</string>
@@ -503,6 +505,7 @@
     <string name="results_cd_filter">filter these results</string>
     <string name="results_cd_clear_filter">clear the filter</string>
     <string name="results_no_favourites">Nothing starred yet. Press the star on a picture to find it here.</string>
+    <string name="results_no_match">No picture matches the filter.</string>
     <string name="results_selected">%1$d selected</string>
     <string name="results_cd_unstar_selected">unstar the selected</string>
     <string name="results_cd_star_selected">star the selected</string>
