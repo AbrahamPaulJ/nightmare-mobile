@@ -463,6 +463,7 @@ class CustomModelsTest {
         }
         val e = assertThrows(java.io.IOException::class.java) { CustomModels.import(ctx, "tight", { full }) }
         assertTrue(e.message, "Free some space" in e.message!! && "tight" in e.message!!)
+        assertFalse("a streamed file has no size, so no number is claimed", "GB more" in e.message!!)
         assertEquals(before, files("tight"))
         assertTrue(ModelCatalog.byId("tight")!!.installed(ctx))
         // Another failure is said as it came.
@@ -474,52 +475,27 @@ class CustomModelsTest {
         assertEquals(before, files("tight"))
     }
 
-    private fun <T> onAFullPhone(free: Long, block: () -> T): T {
-        val real = CustomModels.freeBytes
-        CustomModels.freeBytes = { free }
-        try { return block() } finally { CustomModels.freeBytes = real }
-    }
-
-    /** ⭐ CK-B4, second half: no room for both. The new file is read first; the old model goes only for one that is a model. */
+    /** ⭐ CK-B4: the old model stays, and the sentence says how much space is missing. A file whose size is known, as the picker's is. */
     @Test
-    fun onAFullPhoneTheOldModelGoesOnlyForAFileThatIsAModel() {
+    fun aReplacementThatDoesNotFitSaysHowMuchSpaceIsMissing() {
         CustomModels.import(ctx, "tight", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() })
         val before = files("tight")
-        fun untouched(what: String) {
-            assertEquals(what, before, files("tight"))
-            assertTrue(what, ModelCatalog.byId("tight")!!.installed(ctx))
-        }
-        onAFullPhone(1) {
-            val e = assertThrows(java.io.IOException::class.java) {
-                CustomModels.import(ctx, "tight", { zipOf(listOf("photo.jpg")).inputStream() })
-            }
-            assertTrue(e.message, "not a checkpoint" in e.message!!)
-            untouched("a wrong file")
-            assertThrows(ModelInstaller.Cancelled::class.java) {
-                CustomModels.import(ctx, "tight", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() }, isCancelled = { true })
-            }
-            untouched("a Cancel while it is checked")
-            // One that would not fit even in the old one's place.
-            val big = File.createTempFile("big", ".zip")
-            ZipOutputStream(big.outputStream()).use { z ->
-                for (n in ModelCatalog.SD15_REQUIRED) { z.putNextEntry(ZipEntry(n)); z.write(ByteArray(100)); z.closeEntry() }
-            }
-            val room = assertThrows(java.io.IOException::class.java) { CustomModels.import(ctx, "tight", { big.inputStream() }) }
-            assertTrue(room.message, "not enough storage" in room.message!!)
-            untouched("one that would not fit")
-            // ⭐ A good one: the old folder is gone BEFORE the copy, which is what makes the room.
-            var opened = 0
+        val zip = zipOf(ModelCatalog.SD15_REQUIRED)
+        val e = assertThrows(java.io.IOException::class.java) {
             CustomModels.import(ctx, "tight", {
-                if (++opened == 2) {
-                    assertFalse("the old one gave its room", File(root(), ".replaced-tight").exists())
-                    assertFalse(File(root(), "tight/unet.bin").exists())
+                object : java.io.FileInputStream(zip) {
+                    override fun read(b: ByteArray, off: Int, len: Int): Int = throw java.io.IOException("write failed: ENOSPC (No space left on device)")
                 }
-                zipOf(ModelCatalog.SD15_REQUIRED).inputStream()
             })
-            assertEquals("read once to check, once to unpack", 2, opened)
-            untouched("the new one is whole")
         }
-        assertFalse(File(ctx.cacheDir, "zip-check").exists())
+        assertTrue(e.message, "About 0.1 GB more is needed. Free some space" in e.message!!)
+        assertEquals(before, files("tight"))
+        assertTrue(ModelCatalog.byId("tight")!!.installed(ctx))
+        val picked = CustomModels.Picked { zip.inputStream() }
+        picked.open().use { it.read(ByteArray(10), 0, 10) }
+        assertEquals("the rest, at the size what was read became", (zip.length() - 10) / 2, picked.missing(5)!!)
+        assertEquals("a streamed file has no size", null, CustomModels.Picked { zip.readBytes().inputStream() }.apply { open().read() }.missing(5))
+        assertEquals("rounded up", "2.1", CustomModels.gbUp(2_010_000_000L))
     }
 
     /** ⭐ Audit A02-6: every refresh of the model list read 8 MB of each installed video model. */
@@ -535,12 +511,6 @@ class CustomModelsTest {
         File(dir, "dit.safetensors").writeText("another file")
         CustomModels.scan(ctx)
         assertEquals("a changed one is asked again", before + 2, CustomModels.detectReads)
-    }
-
-    @Test
-    fun aSafetensorsHeaderSaysHowMuchItHolds() {
-        assertEquals(300L, CustomModels.weightBytes("""{"a":{"data_offsets":[0,100]},"b":{"data_offsets": [100, 300]}}"""))
-        assertEquals(0L, CustomModels.weightBytes("{}"))
     }
 
     @Test
