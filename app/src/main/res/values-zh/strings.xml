@@ -81,6 +81,7 @@
     <string name="stop_run_confirm">停止</string>
     <string name="stop_run_keep">继续运行</string>
     <string name="importing_model">正在导入 %1$s…</string>
+    <string name="import_packed_unnamed">此文件把每两个权重压缩在一个字节里，引擎无法读取。请改为导入 GGUF 或 fp8 版本。</string>
     <string name="importing_working">正在读取压缩包</string>
     <string name="resolution">分辨率</string>
     <string name="shape">比例</string>

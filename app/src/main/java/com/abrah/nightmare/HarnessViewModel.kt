@@ -5546,7 +5546,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             var downloaded: java.io.File? = null
             try {
                 val f = CheckpointInstall.download(
-                    ctx, version, Prefs.civitaiKey.ifBlank { null },
+                    ctx, version, Prefs.civitaiKey.ifBlank { null }, CheckpointInstall.familyOf(target),
                     onProgress = { p -> viewModelScope.launch { tickProgress(p) } },
                     isCancelled = { cancelInstall },
                 ).also { downloaded = it }

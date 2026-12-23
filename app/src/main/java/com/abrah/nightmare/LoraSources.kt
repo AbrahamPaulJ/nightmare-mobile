@@ -500,6 +500,19 @@ object LoraSources {
 
     // ---- http --------------------------------------------------------------
 
+    /** ⭐ Bytes [from] until [until] of a [resolve]d URL. Throws when the server does not answer with exactly those. */
+    internal fun range(url: String, from: Long, until: Long): ByteArray {
+        val conn = open(url, null).apply { setRequestProperty("Range", "bytes=$from-${until - 1}"); setRequestProperty("Accept-Encoding", "identity") }
+        try {
+            if (conn.responseCode != HttpURLConnection.HTTP_PARTIAL) throw Failure.Http(conn.responseCode)
+            val b = ByteArray((until - from).toInt())
+            conn.inputStream.use { java.io.DataInputStream(it).readFully(b) }
+            return b
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private fun open(url: String, key: String?): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000

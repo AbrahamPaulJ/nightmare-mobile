@@ -81,6 +81,7 @@
     <string name="stop_run_confirm">Остановить</string>
     <string name="stop_run_keep">Продолжить</string>
     <string name="importing_model">Импорт %1$s…</string>
+    <string name="import_packed_unnamed">В этом файле веса упакованы по два в байт, движок такое не читает. Импортируйте версию GGUF или fp8.</string>
     <string name="importing_working">чтение архива</string>
     <string name="resolution">Разрешение</string>
     <string name="shape">Форма</string>
