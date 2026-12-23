@@ -3,6 +3,9 @@
 // every plain product run as f32 loops here: fused and separate graphs then differ by rounding alone, and by anything wired wrong.
 //   mosstest <layout: split|qkv> <weight: q4_0|q8_0|fp8|fp8row> <n_lora 0..4> <lora keys: parts|whole|q8|lokr> <refs 0|1> <out.bin>
 // Prints one line of op counts and, with DUMP=1, the graph. BAD=scale|part|slice breaks the fused op on purpose.
+#include <csignal>
+#include <sys/prctl.h>
+#include <unistd.h>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -49,6 +52,13 @@ static std::vector<float> rows_of(const ggml_tensor* x) {
 }
 
 struct Saved { ggml_tensor t; };
+// ggml's GELU on the CPU is a table over f16
+static float gelu_as_ggml(float x) {
+    if (x <= -10.f) return 0.f;
+    if (x >= 10.f) return x;
+    x = ggml_fp16_to_fp32(ggml_fp32_to_fp16(x));
+    return ggml_fp16_to_fp32(ggml_fp32_to_fp16(0.5f * x * (1.f + tanhf(0.79788456080286535587989211986876f * x * (1.f + 0.044715f * x * x)))));
+}
 static void run_plain(ggml_tensor* dst, int ith, int, void*) {
     if (ith) return;
     auto y = product(dst->src[0], rows_of(dst->src[1]), dst->src[1]->ne[1]);
@@ -79,6 +89,16 @@ static void run_ex(ggml_tensor* dst, int ith, int, void* u) {
     if (act == GGML_MUL_MAT_EX_NONE) {
         if (o.src[2]) for (int64_t i = 0; i < m * N; i++) y[i] += ((float*)o.src[2]->data)[i % N];
         memcpy(dst->data, y.data(), y.size() * 4);
+    } else if (act == GGML_MUL_MAT_EX_GELU) {
+        for (int64_t i = 0; i < m * N; i++) ((float*)dst->data)[i] = gelu_as_ggml(y[i]);
+    } else if (act == GGML_MUL_MAT_EX_SWIGLU) {  // y is the up product; the gate's is src 9's, with its own scale
+        auto g = product(o.src[9], x, m);
+        const float gs = o.op_params[7] ? ((float*)o.src[4 + 2 * n_lora]->data)[0] : 1.f;
+        for (int64_t i = 0; i < m * N; i++) {
+            float a = y[i], b = g[i] * gs;
+            if (!strcmp(bad(), "gate")) std::swap(a, b);
+            ((float*)dst->data)[i] = a * b / (1 + expf(-b));
+        }
     } else if (act == GGML_MUL_MAT_EX_SITU) {
         const int64_t H = N / 2;
         for (int64_t i = 0; i < m; i++) for (int64_t j = 0; j < H; j++) {
@@ -103,7 +123,11 @@ static void run_ex(ggml_tensor* dst, int ith, int, void* u) {
                     out[2 * j]     = a * t[4 * j] - b * t[4 * j + 2];
                     out[2 * j + 1] = a * t[4 * j + 2] + b * t[4 * j];
                 }
-            } else memcpy(out, in, D * 4);
+            } else {
+                float vs; memcpy(&vs, &o.op_params[6], 4);  // dit/164: V times a scale, to fit f16
+                if (vs == 0 || !strcmp(bad(), "vscale")) vs = 1;
+                for (int j = 0; j < D; j++) out[j] = in[j] * vs;
+            }
             char* p = (char*)dst->data + h * dst->nb[2] + i * dst->nb[1];
             if (dst->type == GGML_TYPE_F16) ggml_fp32_to_fp16_row(out, (ggml_fp16_t*)p, D);
             else memcpy(p, out, D * 4);
@@ -127,9 +151,14 @@ static bool supports(ggml_backend_dev_t, const ggml_tensor* op) {
     const bool f8 = w->type == GGML_TYPE_F8_E4M3, qk = act == 3 || act == 7, heads = act == 2 || qk;
     if (w->type != GGML_TYPE_Q4_0 && w->type != GGML_TYPE_Q8_0 && w->type != GGML_TYPE_F16 && w->type != GGML_TYPE_MXFP4 && !f8) return false;
     if (act != 0) {
-        if (op->op_params[7]) {
-            const ggml_tensor* t = op->src[3 + 2 * n_lora];
+        if (op->op_params[7]) for (int s = 0; s < (act == 6 ? 2 : 1); s++) {
+            const ggml_tensor* t = op->src[3 + 2 * n_lora + s];
             if (!f8 || !t || t->type != GGML_TYPE_F32 || ggml_nelements(t) != 1) return false;
+        }
+        if ((act == 4 || act == 5 || act == 6) && op->src[2]) return false;
+        if (act == 6) {
+            const ggml_tensor* g = op->src[9];
+            if (n_lora || !g || g->type != w->type || !ggml_are_same_shape(g, w) || (g->view_src && !is_slice(g))) return false;
         }
     } else if (op->src[9] && ggml_nelements(op->src[9]) != 1 && (!f8 || ggml_nelements(op->src[9]) != w->ne[1])) return false;
     if (x->type != GGML_TYPE_F32 || w->ne[0] % 32 || w->ne[1] % 32 || x->ne[1] <= 32 || x->ne[2] != 1 || (w->view_src && !is_slice(w))) return false;
@@ -160,7 +189,55 @@ static void fill(ggml_tensor* t, float s, const ggml_tensor* scale) {  // rows o
     }
 }
 
+static void compute_and_report(ggml_context* c, ggml_tensor* y, std::vector<std::shared_ptr<LoraModel>>& loras, const char* out) {
+    ggml_cgraph* g = ggml_new_graph_custom(c, 8192, false);
+    ggml_build_forward_expand(g, y);
+    std::map<const ggml_tensor*, int> at;
+    std::map<std::string, int> count;
+    std::vector<std::unique_ptr<Saved>> saved;
+    for (int i = 0; i < g->n_nodes; i++) {
+        ggml_tensor* t = g->nodes[i];
+        at[t] = i;
+        std::string op = ggml_op_name(t->op);
+        if (t->op == GGML_OP_MUL_MAT_EX) op += ":" + std::to_string(t->op_params[4]) + (t->op_params[7] || (!t->op_params[4] && t->src[9]) ? "s" : "") + "+" + std::to_string(t->op_params[0]);
+        if (t->op == GGML_OP_GLU || t->op == GGML_OP_UNARY) op = ggml_op_desc(t);
+        if (t->op != GGML_OP_RESHAPE && t->op != GGML_OP_VIEW && t->op != GGML_OP_PERMUTE) count[op]++;
+        if (getenv("DUMP")) {
+            printf("%d %s %s [%ld %ld %ld %ld] off %zu p", i, op.c_str(), ggml_type_name(t->type), (long)t->ne[0], (long)t->ne[1], (long)t->ne[2], (long)t->ne[3], t->view_offs);
+            for (int k = 0; k < GGML_MAX_OP_PARAMS / 4; k++) printf(" %x", t->op_params[k]);
+            for (int k = 0; k < GGML_MAX_SRC; k++) if (t->src[k]) { auto f = at.find(t->src[k]); if (f != at.end()) printf(" #%d", f->second); else printf(" %s[%ld,%ld]%s", t->src[k]->name, (long)t->src[k]->ne[0], (long)t->src[k]->ne[1], ggml_type_name(t->src[k]->type)); } else printf(" -");
+            printf("\n");
+        }
+    }
+    for (int i = 0; i < g->n_nodes; i++) {
+        ggml_tensor* t = g->nodes[i];
+        const bool ex = t->op == GGML_OP_MUL_MAT_EX, mm = t->op == GGML_OP_MUL_MAT && t->src[1]->ne[2] == 1 && t->src[1]->type == GGML_TYPE_F32;
+        if (!ex && !mm) continue;
+        saved.emplace_back(new Saved{*t});
+        ggml_custom_op_params p = {ex ? run_ex : run_plain, 1, saved.back().get()};
+        t->op = GGML_OP_CUSTOM;
+        memset(t->op_params, 0, sizeof(t->op_params));
+        memcpy(t->op_params, &p, sizeof(p));
+    }
+    ggml_graph_compute_with_ctx(c, g, 4);
+    FILE* f = fopen(out, "wb");
+    fwrite(y->data, 4, ggml_nelements(y), f);
+    fclose(f);
+    size_t applied = 0, all = 0;
+    for (auto& l : loras) { applied += l->applied_lora_tensors.size(); all += l->lora_tensors.size(); }
+    for (auto& [n, k] : count) printf("%s=%d ", n.c_str(), k);
+    printf("| lora %zu/%zu\n", applied, all);
+    loras.clear();
+}
+
+// A crash leaves with its number, never with a memory dump (WSL writes those to C: whatever ulimit says, 9.5 GB on 2026-12-23).
+static void no_dumps() {
+    prctl(PR_SET_DUMPABLE, 0);
+    for (int s : {SIGABRT, SIGSEGV, SIGBUS, SIGFPE, SIGILL}) signal(s, [](int n) { _exit(128 + n); });
+}
+
 int main(int argc, char** argv) {
+    no_dumps();
     GGML_ASSERT(argc == 7);
     const bool split = !strcmp(argv[1], "split"), rowscale = !strcmp(argv[2], "fp8row"), fp8 = !strncmp(argv[2], "fp8", 3), refs = atoi(argv[5]);
     const ggml_type wt = fp8 ? GGML_TYPE_F8_E4M3 : !strcmp(argv[2], "q8_0") ? GGML_TYPE_Q8_0 : GGML_TYPE_Q4_0;
@@ -250,43 +327,6 @@ int main(int argc, char** argv) {
     auto y = refs ? block.forward(&ctx, x, pe, mod, nullptr, nullptr, &rk, &rv) : nullptr;
     y = block.forward(&ctx, refs ? y : x, pe, mod, rk, rv);
 
-    ggml_cgraph* g = ggml_new_graph_custom(c, 8192, false);
-    ggml_build_forward_expand(g, y);
-    std::map<const ggml_tensor*, int> at;
-    std::map<std::string, int> count;
-    std::vector<std::unique_ptr<Saved>> saved;
-    for (int i = 0; i < g->n_nodes; i++) {
-        ggml_tensor* t = g->nodes[i];
-        at[t] = i;
-        std::string op = ggml_op_name(t->op);
-        if (t->op == GGML_OP_MUL_MAT_EX) op += ":" + std::to_string(t->op_params[4]) + (t->op_params[7] || (!t->op_params[4] && t->src[9]) ? "s" : "") + "+" + std::to_string(t->op_params[0]);
-        if (t->op == GGML_OP_GLU || t->op == GGML_OP_UNARY) op = ggml_op_desc(t);
-        if (t->op != GGML_OP_RESHAPE && t->op != GGML_OP_VIEW && t->op != GGML_OP_PERMUTE) count[op]++;
-        if (getenv("DUMP")) {
-            printf("%d %s %s [%ld %ld %ld %ld] off %zu p", i, op.c_str(), ggml_type_name(t->type), (long)t->ne[0], (long)t->ne[1], (long)t->ne[2], (long)t->ne[3], t->view_offs);
-            for (int k = 0; k < GGML_MAX_OP_PARAMS / 4; k++) printf(" %x", t->op_params[k]);
-            for (int k = 0; k < GGML_MAX_SRC; k++) if (t->src[k]) { auto f = at.find(t->src[k]); if (f != at.end()) printf(" #%d", f->second); else printf(" %s[%ld,%ld]%s", t->src[k]->name, (long)t->src[k]->ne[0], (long)t->src[k]->ne[1], ggml_type_name(t->src[k]->type)); } else printf(" -");
-            printf("\n");
-        }
-    }
-    for (int i = 0; i < g->n_nodes; i++) {
-        ggml_tensor* t = g->nodes[i];
-        const bool ex = t->op == GGML_OP_MUL_MAT_EX, mm = t->op == GGML_OP_MUL_MAT && t->src[1]->ne[2] == 1 && t->src[1]->type == GGML_TYPE_F32;
-        if (!ex && !mm) continue;
-        saved.emplace_back(new Saved{*t});
-        ggml_custom_op_params p = {ex ? run_ex : run_plain, 1, saved.back().get()};
-        t->op = GGML_OP_CUSTOM;
-        memset(t->op_params, 0, sizeof(t->op_params));
-        memcpy(t->op_params, &p, sizeof(p));
-    }
-    ggml_graph_compute_with_ctx(c, g, 4);
-    FILE* f = fopen(argv[6], "wb");
-    fwrite(y->data, 4, ggml_nelements(y), f);
-    fclose(f);
-    size_t applied = 0, all = 0;
-    for (auto& l : loras) { applied += l->applied_lora_tensors.size(); all += l->lora_tensors.size(); }
-    for (auto& [n, k] : count) printf("%s=%d ", n.c_str(), k);
-    printf("| lora %zu/%zu\n", applied, all);
-    loras.clear();
+    compute_and_report(c, y, loras, argv[6]);
     return 0;
 }

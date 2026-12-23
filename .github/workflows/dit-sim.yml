@@ -87,3 +87,5 @@ jobs:
           cmake --build "$SD_BUILD" --target stable-diffusion | tail -2
       - name: Fused against separate
         run: bash nightmare/backend-patches/dit/moss-cpu/run.sh
+      - name: The same for the FLUX, Z-Image, Anima and Krea blocks, with and without LoRAs
+        run: bash nightmare/backend-patches/dit/blocks-cpu/run.sh
