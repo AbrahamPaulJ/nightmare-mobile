@@ -2092,8 +2092,12 @@ int main(int argc, char **argv) {
   if (opts.upscaler_mode) {
     QNN_INFO("Upscaler mode - skipping MNN and QNN model initialization");
     // QNN upscalers need --lib_dir; MNN-only upscaling runs without it.
+    // nightmare: not fatal, as for an MNN or DiT pipeline below. A phone with no
+    // Hexagon NPU gets no QNN runtime, and its upscalers run in the DiT engine,
+    // which is found through the same --lib_dir. A QNN upscaler asked for here
+    // still fails by name in /upscale ("this backend has no QNN runtime").
     if (!opts.lib_dir.empty() && !qnn_runtime::init(opts.lib_dir))
-      showHelpAndExit("Failed get QNN system func ptrs.");
+      QNN_WARN("QNN runtime unavailable; only the engine's upscalers will work");
   } else {
     text_encoder = std::make_unique<TextEncoder>(opts.isSdxl(), opts.isAnima());
     try {

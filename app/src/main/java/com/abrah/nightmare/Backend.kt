@@ -1330,6 +1330,14 @@ object Ops {
     )
 
     /**
+     * ⭐ Pure: where an engine upscaler runs. The backend asks for the NPU ("HTP0") by itself in an upscale-only or DiT
+     * process, and the engine refuses a device that is not there, so a phone with no Snapdragon names its CPU.
+     * ⚠ Nothing on a Snapdragon: the backend's own choice stands.
+     */
+    internal fun upscalerDevice(caps: DeviceProbe.Caps): Map<String, String> =
+        if (caps.qualcomm) emptyMap() else mapOf("X-Upscaler-Device" to "CPU")
+
+    /**
      * ⭐⭐ 4x a picture on the NPU, through the upscaler at [upscalerPath].
      *
      * ⚠⚠ **This op does NOT join the context key, and that is the whole reason
@@ -1372,7 +1380,7 @@ object Ops {
                 "X-Image-Width" to width.toString(),
                 "X-Image-Height" to height.toString(),
                 "X-Upscaler-Path" to upscalerPath,
-            ),
+            ) + upscalerDevice(DeviceProbe.caps()),
             readTimeoutMs = UPSCALE_TIMEOUT_MS,
         )
         if (r.code != 200) return Result.Err(r.code, r.text)
