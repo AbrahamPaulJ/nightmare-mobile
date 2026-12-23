@@ -670,6 +670,9 @@ object BackendProcess {
     var launchedHexAnima: Boolean = false
         private set
 
+    /** ⭐ ...and it was Wan's, whose failure must not end the route for Anima and MOSS ([Prefs.v69Npu]): it has no other. */
+    val launchedHexWan: Boolean get() = launchedHexAnima && launchedDitModel == HexAnima.WAN_ID
+
     /** ⭐ A chip whose NPU has only ever hung on a DiT; [Prefs.v69Npu] is the trial that asks again. */
     internal fun belowDitNpu(caps: DeviceProbe.Caps): Boolean = caps.known && caps.arch < ModelCatalog.DIT_V73_MIN_ARCH
 
@@ -995,14 +998,15 @@ object BackendProcess {
      * failing switches it off. No room and a failed DOWNLOAD (airplane mode, a captive Wi-Fi) are not the route's
      * failure: one of them switched "NPU for Anima and MOSS" off for good, with Settings still drawing it on.
      */
-    internal fun routeFailure(context: Context, e: Exception): Start.Failed = when (e) {
+    internal fun routeFailure(context: Context, e: Exception, wan: ModelSpec? = null): Start.Failed = when (e) {
         is HexAnima.NoRoom -> Start.Failed(e.message ?: "not enough storage")
         // ⚠ Audit A04-1: a Cancel during the conversion is not the route failing.
         is HexAnima.ConversionCancelled -> Start.Failed("cancelled")
         is HexAnima.DownloadFailed, is ModelInstaller.Cancelled -> Start.Failed(
             "the 8 Gen 1 NPU route could not download its files (${e.message}). Check the connection and press Run again"
         )
-        else -> {
+        // ⚠ [wan]: it has no other route on this chip, and Anima and MOSS did nothing wrong: their switch stays on.
+        else -> if (wan != null) Start.Failed("${wan.label} could not start on this phone's NPU (${e.message}). Press Run to try again") else {
             Prefs.setLowRam(context, Prefs.KEY_V69_NPU, false)
             Start.Failed("the 8 Gen 1 NPU route could not start (${e.message}). It is now off: press Run again for the GPU or CPU")
         }
@@ -1064,13 +1068,15 @@ object BackendProcess {
         plainStart: Boolean = false,
         /** ⭐ [ContextKey.snapRef]: the engine reads [SnapRef]'s adapter. */
         snapRef: Int = 0,
+        /** ⭐ What a long preparation says in the run log while it works ([HexAnima.prepareWan]). */
+        onPrepare: (String) -> Unit = {},
         /** ⭐ [ContextKey.ownEngine]: not HexAnima's route for this launch, whatever the switch. */
         ownEngine: Boolean = false,
     ): Start =
         // ⚠⚠ [launchLock] for the whole launch: the API, OpService and the UI all reach here, and two starts at
         // once orphaned one (A won the port; B's monitor cleared `process` and the key for A, so A was never held,
         // stopped or recognised again). A [stop] in progress also holds it, so nothing launches beside a dying one.
-        withContext(Dispatchers.IO) { launchLock.withLock {
+        withContext(Dispatchers.IO) { val job = coroutineContext[kotlinx.coroutines.Job]; launchLock.withLock {
             if (isRunning) return@withContext Start.Failed("already running")
             // ⚠ A self-test line from a previous launch must not relaunch this one.
             hmxFailedThisLaunch = false
@@ -1180,21 +1186,34 @@ object BackendProcess {
                 // ⭐⭐ GitHub #104: Anima's DiT on HexAnima's v69 kernels ([HexAnima]): the ~1 MB asset and, once per model,
                 // the tiles. A failure here is said and the switch goes off, so the next Run takes the GPU or CPU.
                 // ⭐ MOSS-Image SFT too: its pack (`mossconv`, minutes once) and the decoder context ([HexAnima.prepareMoss]).
+                val hexWan = HexAnima.wantsWan(spec)
                 val hexTiles = if (dit && !diagnosing && !ownEngine && DitRoute.hexAnima(spec)) {
+                    // ⚠ Before minutes of work, and on every launch: short of this Android closes the app mid clip.
+                    if (hexWan && ditDevice.availBytes in 1 until HexAnima.WAN_MIN_FREE_RAM) return@withContext Start.Failed(
+                        "${spec?.label} needs 3 GB of free memory on this phone and ${"%.1f".format(java.util.Locale.ROOT, ditDevice.availBytes / 1e9)} GB is free. " +
+                            "Close other apps and press Run again"
+                    )
                     try {
                         HexAnima.install(context)
-                        if (HexAnima.wantsMossSpec(spec)) HexAnima.prepareMoss(context, model) { Log.i(TAG, "mossconv: $it") }
+                        if (hexWan) HexAnima.prepareWan(context, model, cancelled = { job?.isActive == false }) { say(it.trim()); onPrepare(it) }
+                        else if (HexAnima.wantsMossSpec(spec)) HexAnima.prepareMoss(context, model) { Log.i(TAG, "mossconv: $it") }
                         else HexAnima.prepareAnima(context, model) { Log.i(TAG, "animaconv: $it") }
                             .also { HexAnima.ensureAnimaVae(context) }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (e: Exception) {
-                        return@withContext routeFailure(context, e)
+                        return@withContext routeFailure(context, e, spec.takeIf { hexWan })
                     }
                 } else null
                 launchedHexAnima = hexTiles != null
+                // ⚠ The switch is off: our own engine hangs on this chip's NPU, and its CPU would take hours a clip.
+                if (dit && hexTiles == null && hexWan && !diagnosing && ditOnCpu(DeviceProbe.caps())) return@withContext Start.Failed(
+                    "${spec?.label} runs on this phone only through its NPU kernels. Turn on NPU for Anima, MOSS and Wan in Settings"
+                )
                 // ⚠ MOSS whose originals gave way to the pack ([HexAnima.slimMoss]) has nothing else to run on.
                 if (dit && hexTiles == null && spec?.family == Family.MOSS && HexAnima.mossSlimmed(model)) return@withContext Start.Failed(
                     "${spec.label} on this phone was converted for the NPU and its original files were removed to save space. " +
-                        "Turn on NPU for Anima and MOSS in Settings, or download the model again"
+                        "Turn on NPU for Anima, MOSS and Wan in Settings, or download the model again"
                 )
 
                 // ⚠⚠ **A missing patch is FATAL here, and that is a deliberate
@@ -1452,14 +1471,14 @@ object BackendProcess {
                         putAll(v69MapEnv(DeviceProbe.caps()))
                         // ⭐ GitHub #104: the route's runners, tiles, skel path and CPU text encoder and decoder ([HexAnima.animaEnv]).
                         hexTiles?.let {
-                            putAll(if (HexAnima.wantsMossSpec(spec)) HexAnima.mossEnv(context, model, it) else HexAnima.animaEnv(context, model, it))
+                            putAll(if (hexWan) HexAnima.wanEnv(context, it) else if (HexAnima.wantsMossSpec(spec)) HexAnima.mossEnv(context, model, it) else HexAnima.animaEnv(context, model, it))
                         }
                         putAll(readDitEnvOverride(context))
                         // ⭐ Last, so a Diagnose leg wins over everything above ([BlankDiagnosis]).
                         putAll(diagnosticEnv - BlankDiagnosis.OPFILTER_ADD)
                         // ⭐ GitHub #104: the HexAnima skel's folder first on the route. ⚠ FastRPC reads DSP_LIBRARY_PATH before
                         // ADSP_LIBRARY_PATH, and the runners inherit it: without it `mega_open` failed 0x80000406 (S25, 1.6.372).
-                        val dsp = (listOfNotNull(hexTiles?.let { HexAnima.skelDir(context, if (HexAnima.wantsMossSpec(spec)) "moss" else "anima", DeviceProbe.caps()).absolutePath }) + listOf(
+                        val dsp = (listOfNotNull(hexTiles?.let { HexAnima.skelDir(context, HexAnima.skelFamily(spec), DeviceProbe.caps()).absolutePath }) + listOf(
                             runtime.absolutePath, "/vendor/lib/rfsa/adsp", "/vendor/dsp/cdsp", "/dsp",
                         )).joinToString(";")
                         put("ADSP_LIBRARY_PATH", dsp)

@@ -74,6 +74,10 @@ class OpService : Service() {
      */
     private val busy = AtomicBoolean(false)
 
+    /** The op in flight, for `run_cancel`, and that command's own start id: the op's end stops the service for both. */
+    @Volatile private var opJob: kotlinx.coroutines.Job? = null
+    @Volatile private var cancelId = 0
+
     private val ops = HarnessOps(this, object : HarnessOps.Sink {
         override fun say(text: String, bad: Boolean) {
             // ⚠ Same tag as the view model's, on purpose: a headless run and a
@@ -101,6 +105,16 @@ class OpService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        // ⭐ Cancel for the op in flight, as the app's button does it: its job is cancelled, whatever it is doing. ⚠ Before [busy].
+        if (op == "run_cancel") {
+            Log.i("Harness", "run_cancel: ${if (opJob?.isActive == true) "cancelling" else "nothing is running"}")
+            cancelId = startId
+            Backend.abortInFlight()   // first, as HarnessViewModel.cancelRun: the read is unblocked, the engine stops
+            HexAnima.cancelConversion()
+            opJob?.cancel()
+            if (!busy.get()) stopSelf(startId)
+            return START_NOT_STICKY
+        }
         if (!busy.compareAndSet(false, true)) {
             Log.w(TAG, "op $op ignored. Already running")
             // ⚠ Does NOT stopSelf here: the op already in flight owns the
@@ -108,7 +122,7 @@ class OpService : Service() {
             // it mid-render.
             return START_NOT_STICKY
         }
-        scope.launch {
+        opJob = scope.launch {
             // ⭐ A whole op is one use: `t2i` renders five pictures, and an
             // out-of-sight release between them would fail the next ([BackendIdle]).
             BackendIdle.begin()
@@ -122,7 +136,7 @@ class OpService : Service() {
                 // ⚠ stopSelf(startId), not stopSelf(): the id form is a no-op
                 // if another command has arrived since, which is what keeps a
                 // queued op from being killed by the previous one finishing.
-                stopSelf(startId)
+                stopSelf(maxOf(startId, cancelId))
             }
         }
         // ⚠ NOT_STICKY: a re-delivered op after a process death would re-render
