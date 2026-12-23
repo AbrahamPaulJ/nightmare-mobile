@@ -1,0 +1,90 @@
+diff --git a/src/model/diffusion/qwen_image_2_1.hpp b/src/model/diffusion/qwen_image_2_1.hpp
+index 4937930..197b252 100644
+--- a/src/model/diffusion/qwen_image_2_1.hpp
++++ b/src/model/diffusion/qwen_image_2_1.hpp
+@@ -5,6 +5,12 @@
+ 
+ namespace Qwen {
+ 
++    // nightmare (dit/240): NM_QWEN21_FUSED=0 builds every block from separate ops as before
++    inline bool qwen21_fused_enabled() {
++        static const bool on = [] { const char* e = getenv("NM_QWEN21_FUSED"); return e == nullptr || strcmp(e, "0") != 0; }();
++        return on;
++    }
++
+     struct QwenImage21Config {
+         int64_t in_channels       = 64;
+         int64_t out_channels      = 64;
+@@ -160,6 +166,48 @@ namespace Qwen {
+             }
+         }
+ 
++        // nightmare (dit/240): the attention without the f32 q, k and v, their casts and copies, or nullptr where an op is not taken
++        ggml_tensor* forward_fused(GGMLRunnerContext* ctx,
++                                   ggml_tensor* x,
++                                   ggml_tensor* pe,
++                                   const std::vector<QwenImage21Segment>& segments,
++                                   const std::vector<ggml_tensor*>& masks) {
++            if (!qwen21_fused_enabled() || !ctx->flash_attn_enabled || ctx->backend == nullptr || pe == nullptr ||
++                pe->type != GGML_TYPE_F32 || !ggml_is_contiguous(pe) || x->ne[2] != 1 || x->ne[3] != 1) {
++                return nullptr;
++            }
++            const int64_t dim = x->ne[0];
++            auto q_norm       = std::dynamic_pointer_cast<RMSNorm>(blocks["norm_q"]);
++            auto k_norm       = std::dynamic_pointer_cast<RMSNorm>(blocks["norm_k"]);
++            auto heads_of     = [&](const char* name, RMSNorm* norm, ggml_type type) {
++                return std::dynamic_pointer_cast<Linear>(blocks[name])->forward_heads_rows(
++                    ctx, x, 0, dim, dim_head, norm ? norm->rope_weight(ctx) : nullptr, norm ? pe : nullptr, norm ? norm->epsilon() : 0.f, type);
++            };
++            ggml_tensor* q = heads_of("to_q", q_norm.get(), GGML_TYPE_F32);
++            ggml_tensor* k = q ? heads_of("to_k", k_norm.get(), GGML_TYPE_F16) : nullptr;
++            ggml_tensor* v = k ? heads_of("to_v", nullptr, GGML_TYPE_F16) : nullptr;
++            if (v == nullptr) {
++                return nullptr;
++            }
++            auto tokens = [&](ggml_tensor* t, int64_t start, int64_t end) {  // all of them is no copy
++                return start == 0 && end == t->ne[1] ? t : ggml_ext_slice(ctx->ggml_ctx, t, 1, start, end);
++            };
++            ggml_tensor* result = nullptr;
++            for (size_t i = 0; i < segments.size(); ++i) {
++                const auto& segment = segments[i];
++                ggml_tensor* mask   = masks[i] != nullptr ? ggml_cast(ctx->ggml_ctx, masks[i], GGML_TYPE_F16) : nullptr;
++                ggml_tensor* out    = ggml_flash_attn_ext(ctx->ggml_ctx, tokens(q, segment.start, segment.end), tokens(k, 0, segment.end),
++                                                          tokens(v, 0, segment.end), mask, 1.f / sqrtf((float)dim_head), 0, 0);
++                if (!ggml_backend_supports_op(ctx->backend, out)) {
++                    return nullptr;
++                }
++                ggml_flash_attn_ext_set_prec(out, GGML_PREC_F32);
++                out    = ggml_reshape_3d(ctx->ggml_ctx, out, dim, segment.end - segment.start, 1);
++                result = result == nullptr ? out : ggml_concat(ctx->ggml_ctx, result, out, 1);
++            }
++            return std::dynamic_pointer_cast<Linear>(blocks["to_out.0"])->forward(ctx, result);
++        }
++
+         ggml_tensor* forward(GGMLRunnerContext* ctx,
+                              ggml_tensor* x,
+                              ggml_tensor* pe,
+@@ -167,6 +215,10 @@ namespace Qwen {
+                              const std::vector<QwenImage21Segment>& segments,
+                              const std::vector<ggml_tensor*>& masks) {
+             int64_t heads = x->ne[0] / dim_head;
++            // nightmare (dit/240): q, k and v straight from their weights in flash attention's layout, as Z-Image's (dit/164)
++            if (ggml_tensor* fused = forward_fused(ctx, x, pe, segments, masks)) {
++                return fused;
++            }
+             auto project  = [&](const char* name) {
+                 auto h = std::dynamic_pointer_cast<Linear>(blocks[name])->forward(ctx, x);
+                 return ggml_reshape_4d(ctx->ggml_ctx, h, dim_head, heads, x->ne[1], x->ne[2]);
+@@ -303,6 +355,12 @@ namespace Qwen {
+             h         = modulate(ctx, h, modulation[2], token_indices, layout.prefix_length, zero_shift);
+             ggml_tensor* gate;
+             auto fused = blocks.find("img_mlp.gate_up");
++            if (fused != blocks.end() && qwen21_fused_enabled()) {  // nightmare (dit/240): up, gate, silu and their product as one op
++                auto out = std::dynamic_pointer_cast<Linear>(blocks["img_mlp.out"]);
++                if (ggml_tensor* up = std::dynamic_pointer_cast<Linear>(fused->second)->forward_swiglu_rows(ctx, h, 0, out->in_dim(), true)) {
++                    return gated_residual(ctx, x, out->forward(ctx, up), modulation[3], token_indices, layout.prefix_length);
++                }
++            }
+             if (fused != blocks.end()) {
+                 auto gate_up = std::dynamic_pointer_cast<Linear>(fused->second)->forward(ctx, h);
+                 auto parts   = ggml_ext_chunk(ctx->ggml_ctx, gate_up, 2, 0);
