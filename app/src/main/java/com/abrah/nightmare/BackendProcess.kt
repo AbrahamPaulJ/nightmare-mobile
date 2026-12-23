@@ -1200,6 +1200,7 @@ object BackendProcess {
                     try {
                         HexAnima.install(context)
                         if (hexWan) HexAnima.prepareWan(context, model, cancelled = { job?.isActive == false }) { say(it.trim()); onPrepare(it) }
+                            .also { HexAnima.ensureWanVae(context, cancelled = { job?.isActive == false }) { l -> say(l); onPrepare(l) } }
                         else if (HexAnima.wantsMossSpec(spec)) HexAnima.prepareMoss(context, model) { Log.i(TAG, "mossconv: $it") }
                         else HexAnima.prepareAnima(context, model) { Log.i(TAG, "animaconv: $it") }
                             .also { HexAnima.ensureAnimaVae(context) }
