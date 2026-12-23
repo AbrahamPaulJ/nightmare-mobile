@@ -68,7 +68,7 @@ class LoraSourceForgottenTest {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(10)
         }
-        assertEquals("my own", file.readText())
+        assertEquals("import error: ${vm.modelError}", "my own", file.readText())
         assertTrue(LoraInstall.sources(app).isEmpty())
     }
 }
