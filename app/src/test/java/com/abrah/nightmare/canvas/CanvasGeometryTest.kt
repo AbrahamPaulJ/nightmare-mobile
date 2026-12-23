@@ -301,4 +301,12 @@ class CanvasGeometryTest {
         assertEquals("1.0x", zoomLabel(1f))
         assertEquals("2.3x", zoomLabel(2.3f))
     }
+
+    /** ⭐ Audit A08-9: ten short typed lines are ten lines, not the five their characters would fill. */
+    @Test
+    fun typedLineBreaksCountAsLines() {
+        assertEquals(11, wrappedLines(List(10) { "x".repeat(20) }.joinToString("\n"), 45))
+        assertEquals("one paragraph is counted as before", 6, wrappedLines("x".repeat(200), 45))
+        assertEquals("an empty line is a line", 4, wrappedLines("a\n\nb", 45))
+    }
 }

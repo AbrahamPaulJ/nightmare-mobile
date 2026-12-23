@@ -199,7 +199,7 @@ class LoopingClipView(
     val durationMs: Int get() = if (prepared) runCatching { player?.duration }.getOrNull()?.coerceAtLeast(0) ?: 0 else 0
 
     fun seekTo(ms: Int) {
-        if (prepared) runCatching { player?.seekTo(ms) }
+        if (prepared) runCatching { player?.let { seekClip(it, ms) } }
     }
 
     fun play(path: String) {
@@ -306,3 +306,10 @@ fun ClipPlayer(
         )
     }
 }
+
+/**
+ * ⭐ Audit A13-8: the frame AT [ms]. ⚠ `seekTo(int)` lands on the key frame before it, up to a second early in the app's
+ * own clips (`VideoWriter`: one a second), so the thumb jumped back and "save this frame" saved another frame.
+ */
+internal fun seekClip(player: android.media.MediaPlayer, ms: Int) =
+    player.seekTo(ms.toLong(), android.media.MediaPlayer.SEEK_CLOSEST)

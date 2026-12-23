@@ -1,6 +1,7 @@
 package com.abrah.nightmare.ui
 
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -48,7 +49,7 @@ class VideoDeleteConfirmTest {
 
     private var deletes = 0
 
-    private fun screen() {
+    private fun screen(row: VideoRow = installed) {
         deletes = 0
         rule.setContent {
             NightmareTheme(darkTheme = true) {
@@ -57,7 +58,7 @@ class VideoDeleteConfirmTest {
                     // page 0 and is what renders.
                     rows = emptyList(), busy = false, error = null,
                     onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
-                    video = installed,
+                    video = row,
                     onDeleteVideo = { deletes++ },
                 )
             }
@@ -76,6 +77,18 @@ class VideoDeleteConfirmTest {
         // …and it must say what the tap would cost, or the dialog is ceremony.
         rule.onNodeWithText("Delete the video models?").assertExists()
         rule.onNodeWithText("8198 MB download", substring = true).assertExists()
+    }
+
+    /** ⭐ Audit A12-6: on a phone the app hides Neodragon from, the card frees the space and offers nothing else. */
+    @Test
+    fun aHiddenModelsCardOnlyDeletes() {
+        screen(installed.shown(hidden = true)!!)
+        rule.onNodeWithText("Video").performClick()
+        rule.onAllNodesWithText("Use").assertCountEquals(0)
+        rule.onNodeWithContentDescription("More").performClick()
+        rule.onNodeWithText("Delete").performClick()
+        rule.onAllNodesWithText("Delete")[0].performClick()
+        assertEquals(1, deletes)
     }
 
     @Test

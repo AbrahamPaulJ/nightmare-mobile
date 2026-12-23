@@ -47,6 +47,30 @@ class NewPictureResetTest {
         assertEquals(framed, g.byId.getValue("other").params)
     }
 
+    /** ⭐ Audit A03-1: a new ControlNet or reference picture is not a new PHOTO: the mask, the objects and the crop stay. */
+    @Test fun aNewSidePictureKeepsTheMaskAndTheCrop() {
+        val painted = framed + (MaskNode.OPS to "s0.3:0.5,0.5~0,0.02")
+        fun flow(port: String) = CanvasState(Workflow(Graph(listOf(
+            Node("photo", "core.image", mapOf("uri" to "content://a")),
+            Node("side", "core.image", mapOf("uri" to "content://b")),
+            Node("inpaint", "sd15.inpaint", painted, sources("image" to "photo", port to "side")),
+            // …and a sampler behind it that only takes the result as its control picture keeps its own work.
+            Node("after", "sd15.inpaint", painted, sources("image" to "photo", "control" to "inpaint")),
+        )), positions = emptyMap()))
+        for (port in listOf("control", "reference", "mask")) {
+            val g = flow(port).setParam("side", "uri", "content://c").setParam("side", "uri", "content://d").workflow.graph
+            assertEquals(port, painted, g.byId.getValue("inpaint").params)
+            assertEquals(port, painted, g.byId.getValue("after").params)
+            // The same rule for a wire: a different control picture wired in forgets nothing.
+            val rewired = flow(port).workflow.graph.connected("inpaint", port, "photo").disconnected("inpaint", port)
+            assertEquals(port, painted, rewired.byId.getValue("after").params)
+        }
+        // ⚠ The photo itself still resets both.
+        val g = flow("control").setParam("photo", "uri", "content://e").workflow.graph
+        assertFalse(MaskNode.OPS in g.byId.getValue("inpaint").params)
+        assertFalse(MaskNode.OPS in g.byId.getValue("after").params)
+    }
+
     @Test fun theSamePictureAgainResetsNothing() {
         val g = state().setParam("photo", "uri", "content://old").workflow.graph
         assertEquals("0.2", g.byId.getValue("i2i").params["x"])

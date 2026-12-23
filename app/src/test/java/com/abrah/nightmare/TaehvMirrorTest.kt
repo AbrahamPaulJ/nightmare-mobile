@@ -31,8 +31,10 @@ class TaehvMirrorTest {
     fun hexAnimaAssetsAreOnHuggingFaceFirstWithTheReleaseAsFallback() {
         val hf = "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/"
         val gh = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/"
-        assertEquals(hf + "hexanima-v69-1.zip", HexAnima.HF_URL)
-        assertEquals(gh + "hexanima-v69-1.zip", HexAnima.URL)
+        // ⭐ The runners moved on with Wan; the decoders beside them stayed on the first release.
+        assertEquals(hf + "hexanima-v69-2.zip", HexAnima.HF_URL)
+        assertEquals(gh.replace("v69-1", "v69-2") + "hexanima-v69-2.zip", HexAnima.URL)
+        assertEquals(gh + "hexanima-v69-1.zip", HexAnima.URL_BEFORE_WAN)
         for (t in listOf(HexAnima.MOSS_VAE, HexAnima.ANIMA_VAE, HexAnima.ANIMA_VAE_V79)) {
             assertEquals(hf + t.file, t.url)
             assertEquals(gh + t.file, t.fallbackUrl)

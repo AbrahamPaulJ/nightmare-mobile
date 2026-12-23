@@ -130,6 +130,10 @@ fun ResultsScreen(
     tagsOf: (Result) -> com.abrah.nightmare.ResultTags = {
         com.abrah.nightmare.ResultTags(emptySet(), "")
     },
+    /** ⭐ Reads what [tagsOf] needs off the main thread; the filter opens when it returns. */
+    readTags: suspend (List<Result>) -> Unit = {},
+    /** ⚠ False while the first listing is still being read: an empty list is then not "nothing kept". */
+    read: Boolean = true,
     /**
      * ⭐⭐ Ids the user has long-pressed into a selection. Empty means normal
      * browsing — the mode is the SET being non-empty rather than a flag, so
@@ -234,6 +238,7 @@ fun ResultsScreen(
 
     Column(modifier.fillMaxSize()) {
         if (results.isEmpty()) {
+            if (!read) return@Column
             // ⚠⚠ Says HOW to fill it.
             Text(
                 stringResource(R.string.results_empty),
@@ -247,6 +252,9 @@ fun ResultsScreen(
         // ⭐⭐⭐ **The filter, beside Favourites**, asked for 2026-09-22; every field since GitHub #117 ([ResultFilter]).
         var filter by remember { mutableStateOf(ResultFilter()) }
         var filtering by remember { mutableStateOf(false) }
+        // ⚠ The FIRST opening waits for the read. A picture kept later is one small flow, read where it is asked for.
+        var tagsRead by remember { mutableStateOf(false) }
+        if (filtering && !tagsRead) LaunchedEffect(Unit) { readTags(all); tagsRead = true }
         val items = all
             .filter { !favouritesOnly || it.favourite }
             // ⭐ GitHub #117: every filter in one [ResultFilter]; its rules and their reasons live there.
@@ -355,7 +363,7 @@ fun ResultsScreen(
         } }
         // ⚠ Sideways the row moves into the right pane, unless no picture passed the filter: it holds the way out.
         if (!sideways || items.isEmpty()) filterRow()
-        if (filtering) {
+        if (filtering && tagsRead) {
             ResultFilterSheet(
                 filter = filter,
                 options = remember(all) { ResultFilterOptions.of(all, tagsOf) },
@@ -367,7 +375,7 @@ fun ResultsScreen(
         }
         if (items.isEmpty()) {
             Text(
-                stringResource(R.string.results_no_favourites),
+                stringResource(emptyResultsText(filtered = filter.active)),
                 style = NoteTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 16.dp),
@@ -1865,3 +1873,10 @@ internal fun FaceEditFor(
         onCancel = onClose,
     )
 }
+
+/**
+ * ⭐ What an empty list says. ⚠ Audit A14-7: a filter that matches nothing said "Nothing starred yet" on the All tab,
+ * to a person with hundreds of pictures. The filter is named when it is what emptied the list.
+ */
+internal fun emptyResultsText(filtered: Boolean): Int =
+    if (filtered) R.string.results_no_match else R.string.results_no_favourites

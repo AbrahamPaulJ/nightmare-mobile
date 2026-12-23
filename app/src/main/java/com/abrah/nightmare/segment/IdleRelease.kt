@@ -1,7 +1,7 @@
 package com.abrah.nightmare.segment
 
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
 
 /**
  * ⭐⭐ **A held model is let go once it sits unused** — the segmenter's and the
@@ -23,7 +23,7 @@ internal class IdleRelease(private val idleMs: Long, private val release: () -> 
     // ⚠ LAZY: built at first use, not when Segmenter or Parser loads. Built
     // eagerly it needed Android's main looper to exist just to name a target,
     // and every plain-JVM test of the parser's tables failed to load the class.
-    private val handler by lazy { Handler(Looper.getMainLooper()) }
+    private val handler get() = shared
     private var users = 0
     private val task = Runnable { releaseNow() }
 
@@ -49,5 +49,11 @@ internal class IdleRelease(private val idleMs: Long, private val release: () -> 
     companion object {
         /** ⚠ Long enough for a run of taps on one photo; short beside a render. */
         const val IDLE_MS = 60_000L
+
+        /**
+         * ⚠ Audit A12-9: a thread of its own, not the main looper. Closing a model waits for the runner's one lock, which a
+         * render's step may hold, and the screen stood still for it. ⚠ [releaseNow] from a render stays on its caller.
+         */
+        private val shared by lazy { Handler(HandlerThread("idle-release").apply { start() }.looper) }
     }
 }

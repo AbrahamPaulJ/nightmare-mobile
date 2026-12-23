@@ -1,5 +1,5 @@
-# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; release dit-engine-abi111-wan212-gpu; CI runs 51062353560 and 51062361526, branch dit-211-gpu). As series, with ggml's OpenCL backend:
-#   gh workflow run dit-engine.yml --ref dit-211-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
+# The GPU engines' list (DitEngine.kt GPU_URL, GPU_V82_URL; release dit-engine-abi111-wan231-gpu, CI run 51201088032, branch dit-230-gpu; the v82 one is still dit-engine-abi111-wan212-gpu-v82, CI run 51062361526, this list without 230 and 231). As series, with ggml's OpenCL backend:
+#   gh workflow run dit-engine.yml --ref dit-230-gpu -f opencl=true -f patch="$(grep -v '^#' backend-patches/dit/series-gpu | tr '\n' ' ')"
 # and for the v82 one also -f cmake_args="-DCMAKE_C_FLAGS=-march=armv8.2-a+fp16+dotprod -DCMAKE_CXX_FLAGS=-march=armv8.2-a+fp16+dotprod".
 # It has its own 067, 080, 081, 085 and no 098, 100-102, 104-108. 115 and two of 119 are -gpu copies: the same change, other context;
 # so is 110, under its own name on that branch only. These engines load the APK's skels, so every ggml-hexagon HOST change goes in here
@@ -166,4 +166,6 @@ backend-patches/dit/191-moss-extern-preview.sdcpp.patch
 backend-patches/dit/192-anima-snapref-duo.sdcpp.patch
 backend-patches/dit/211-hexagon-w8a8-q4_1.ggml.patch
 backend-patches/dit/212-wan-text-embedded-once.sdcpp.patch
+backend-patches/dit/230-wan-extern.sdcpp.patch
+backend-patches/dit/231-cpu-conv3x3-copy.ggml.patch
 backend-patches/dit/240-qwen21-fused-blocks.sdcpp.patch

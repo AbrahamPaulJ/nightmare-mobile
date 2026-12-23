@@ -132,17 +132,45 @@ object BackendIdle {
      * ⚠ The stop runs OUTSIDE the lock: the abandoned run's [end] lands on the
      * main thread while the process is dying, and nothing here needs to wait.
      */
+    /**
+     * ⭐ Does closing the app stop the backend NOW? ⚠⚠ Audit A05-3: not under a render that is not the canvas's own.
+     * A closed app has abandoned ITS render; an API client's ([RunLock] held by anything but the canvas) was never
+     * the app's to abandon, and a swipe from recents or the notification's Exit failed it with a backend error.
+     */
+    internal fun abandons(running: Boolean, lockHolder: String?): Boolean =
+        !(running && lockHolder != null && lockHolder != CANVAS)
+
+    /** ⚠ The name the canvas takes [RunLock] under (`HarnessViewModel.run`). */
+    const val CANVAS = "canvas"
+
     private fun stopNow(why: String) {
         val key = BackendProcess.launchedKey
         if (key == null && !BackendProcess.upscalerServer) {
             Log.i(TAG, "not releasing ($why): nothing resident")
+            exitDone()
             return
         }
         val running = synchronized(this) { users > 0 }
+        if (!abandons(running, RunLock.heldBy)) {
+            // [exiting] is set: the model goes at that run's [end] ("the app was closed during a run").
+            Log.i(TAG, "not releasing yet ($why): ${RunLock.heldBy}'s render is in flight")
+            return
+        }
         Log.i(TAG, "releasing ${key?.model ?: "upscaler"} backend: $why" +
             if (running) ". Abandoning the run in flight" else "")
         BackendProcess.stop()
+        synchronized(this) { exiting = false }
     }
+
+    /**
+     * ⭐ Audit A01-7: an exit asks for ONE release. Only [visible] cleared the flag, so with the API on, every render
+     * after a swipe from recents unloaded the model at its end and the next request loaded it again. Later renders
+     * get the ordinary [GRACE_MS]. ⚠ Kept while a run is in flight: that run's [end] still owes the release.
+     */
+    private fun exitDone() = synchronized(this) { if (users == 0) exiting = false }
+
+    /** ⚠ Tests only: the next [end] would release at once. */
+    internal fun releasesAtOnce(): Boolean = exiting
 
     /**
      * ⭐ The notification's Free memory: the resident model goes now, app in front or not. ⚠ Never under a run (the
@@ -197,7 +225,7 @@ object BackendIdle {
             handler.removeCallbacks(task)
             // ⚠ After [exited], the run that held the release off was the last
             // reason to keep the model: go now, not a grace period later.
-            if (now) handler.post { releaseIfIdle("the app was closed during a run") }
+            if (now) handler.post { releaseIfIdle("the app was closed during a run"); exitDone() }
             else handler.postDelayed(task, GRACE_MS)
         }
     }

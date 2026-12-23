@@ -546,6 +546,7 @@ fun NodeInspector(
                 ?: R.string.hint_prompt_wan_t2v.takeIf { feedsWanTextToVideo(state.workflow.graph, nodeId) },
             // ⭐ …and a prompt into Music says what it is for: it showed the picture hints (Saved #8751).
             negativeHint = R.string.hint_negative_music.takeIf { feedsMusic(state.workflow.graph, nodeId) },
+            negativeUnread = com.abrah.nightmare.HexMossKnobs.negativeUnread(state.workflow.graph, nodeId),
             // ⭐ The one picture model this prompt feeds: its fixed prompt is edited above the prompt ([PromptPrefixRow]).
             prefixModel = prefixModelFor(state.workflow.graph, nodeId),
             // ⭐ …and so are the LoRAs its chips offer first ([com.abrah.nightmare.PromptLoras.hintFor]).
@@ -765,17 +766,8 @@ fun NodeInspector(
             onReset = onReset,
             onResetDefaults = onResetDefaults,
             references = if (onAddReference == null || !nodeShowsReferences(node, types)) null else
-                state.referencePorts(nodeId, types).mapNotNull { port ->
-                    node.inputs[port]?.let { src -> ReferenceSlot(port, src.node, state.pictureInto(nodeId, types, port)?.let(imageFor)) }
-                },
-            characterSlots = com.abrah.nightmare.SnapRef.PORTS.mapNotNull { port ->
-                node.inputs[port]?.let { src ->
-                    ReferenceSlot(
-                        port, src.node, state.pictureInto(nodeId, types, port)?.let(imageFor),
-                        pickable = state.workflow.graph.byId[src.node]?.type == "core.image",
-                    )
-                }
-            }.takeIf { it.size == com.abrah.nightmare.SnapRef.PORTS.size },
+                referenceSlots(state, nodeId, state.referencePorts(nodeId, types), types, imageFor),
+            characterSlots = referenceSlots(state, nodeId, com.abrah.nightmare.SnapRef.PORTS, types, imageFor).takeIf { it.size == com.abrah.nightmare.SnapRef.PORTS.size },
             referenceRoomless = if (!nodeShowsReferences(node, types)) null else {
                 val ctx = LocalContext.current
                 remember(nodeId, node.params["width"], node.params["height"], node.inputs.size) {
@@ -997,6 +989,8 @@ internal fun NodeInspectorBody(
     prefixModel: com.abrah.nightmare.ModelSpec? = null,
     /** ⭐ The negative box's hint when what it feeds reads none (Music), else the widget's. */
     negativeHint: Int? = null,
+    /** ⭐ No negative box at all: what this prompt feeds cannot read one ([com.abrah.nightmare.HexMossKnobs]). */
+    negativeUnread: Boolean = false,
     /** ⭐ The wired Prompt node's text, part 1 in [PartPromptsNote]. */
     partMainPrompt: String = "",
     /** ⭐ What `<lora:` autocomplete offers first ([LoraSuggestions]). */
@@ -2242,7 +2236,8 @@ internal fun NodeInspectorBody(
         // ⚠ Null when not renaming. Keyed on the node so opening another
         // node's sheet cannot leave a half-typed name from the last one.
 
-        val widgets = type?.widgets.orEmpty()
+        val widgets = com.abrah.nightmare.HexMossKnobs.capped(node, type?.widgets.orEmpty())
+            .filterNot { negativeUnread && it.name == "negative" }
         // ⚠ Only when there is a frame to explain: on a `crop` with no input
         // picture the chooser is a knob for bars that cannot appear yet.
         val padWidget = if (cropSource != null) {
@@ -2563,7 +2558,8 @@ internal fun NodeInspectorBody(
                     samplingOpen = !samplingOpen
                     com.abrah.nightmare.Prefs.setSamplingOpen(prefsContext, samplingOpen)
                 },
-                title = R.string.sampling_fold,
+                // ⚠ The seed alone (MOSS on the 8 Gen 1) is not "Scheduler, seed and CFG".
+                title = if (samplingWidgets.all { it.name == "seed" || hiddenKnob(node, it.name) }) R.string.knob_seed else R.string.sampling_fold,
                 summary = samplingSummary,
             )
             if (!samplingOpen) continue
@@ -2878,8 +2874,9 @@ internal fun NodeInspectorBody(
             // "Batching 4 cfg" is two answers to "what will this run with", and
             // the slider is the wrong one. Asked for from the phone,
             // 2026-09-10.
-            if (armedSpec != null) {
-                val vals = com.abrah.nightmare.BatchParams.valuesOf(w.name, armedSpec)
+            // ⚠ A sweep whose values all end at the same number is one ordinary run: the slider says which ([Widget.cutsPastMax]).
+            val vals = armedSpec?.let { com.abrah.nightmare.BatchParams.valuesOf(w.name, it, node) }.orEmpty()
+            if (armedSpec != null && (vals.isNotEmpty() || !w.cutsPastMax)) {
                 ArmedSweepRow(w.name.localizedKnobLabel(), vals, armedSpec, com.abrah.nightmare.BatchParams.joined(w.name, vals)) { batching = w }
                 continue
             }

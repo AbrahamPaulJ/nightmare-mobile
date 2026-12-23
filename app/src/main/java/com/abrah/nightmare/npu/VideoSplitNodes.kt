@@ -242,7 +242,7 @@ object VideoFirstFrameNode : VideoNode() {
                 ?: throw IllegalStateException(
                     "node \"${node.id}\": that conditioning has been evicted. Run again"
                 )
-            val seed = node.params["seed"]?.toLongOrNull() ?: 0L
+            val seed = com.abrah.nightmare.clipSeedOf(node.params["seed"])
             val used = if (seed == 0L) System.currentTimeMillis() else seed
             ctx.say("first frame, seed $used")
             val bmp: Bitmap = FirstFrame(a, runner(ctx, node), com.abrah.nightmare.RunFacts.videoSink("ndFirstFrame", ctx.say)).render(
@@ -287,7 +287,7 @@ object VideoVaeEncodeNode : VideoNode() {
                 ?: throw IllegalStateException(
                     "node \"${node.id}\": image ${img.id} is no longer in the store"
                 )
-            val seed = node.params["seed"]?.toLongOrNull() ?: 0L
+            val seed = com.abrah.nightmare.clipSeedOf(node.params["seed"])
             val used = if (seed == 0L) System.currentTimeMillis() else seed
             val v = Video(a, runner(ctx, node), log = com.abrah.nightmare.RunFacts.videoSink("ndVaeEncode", ctx.say))
             ctx.say("encoding the first frame")
@@ -340,7 +340,7 @@ object VideoSampleSplitNode : VideoNode() {
             val lb = TensorStore.get(lh.id) ?: throw IllegalStateException(
                 "node \"${node.id}\": that latent has been evicted. Run again"
             )
-            val seed = node.params["seed"]?.toLongOrNull() ?: 0L
+            val seed = com.abrah.nightmare.clipSeedOf(node.params["seed"])
             val used = if (seed == 0L) System.currentTimeMillis() else seed
             val r = runner(ctx, node)
             val v = Video(a, r, log = com.abrah.nightmare.RunFacts.videoSink("ndSample", ctx.say))

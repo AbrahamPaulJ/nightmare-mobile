@@ -66,6 +66,8 @@
 
     <string name="download">Скачать</string>
     <string name="download_queued">В очереди</string>
+    <string name="download_starts_after">%1$s начнёт загружаться, когда загрузится %2$s</string>
+    <string name="download_wait_for">%1$s загружается. Загрузите это, когда загрузка закончится</string>
     <string name="download_mb">Скачать %1$d МБ</string>
     <string name="delete">Удалить</string>
     <string name="use">Выбрать</string>
@@ -81,6 +83,7 @@
     <string name="stop_run_confirm">Остановить</string>
     <string name="stop_run_keep">Продолжить</string>
     <string name="importing_model">Импорт %1$s…</string>
+    <string name="import_packed_unnamed">В этом файле веса упакованы по два в байт, движок такое не читает. Импортируйте версию GGUF или fp8.</string>
     <string name="importing_working">чтение архива</string>
     <string name="resolution">Разрешение</string>
     <string name="shape">Форма</string>
@@ -131,6 +134,7 @@
     <string name="clean_temp_none">Нечего удалять.</string>
     <string name="clean_temp_confirm">Удалить %1$d МБ временных файлов?</string>
     <string name="clean_temp_confirm_body">Незавершённая загрузка начнётся заново, а не продолжится. Модели, картинки, сохранённые схемы и эмбеддинги не затрагиваются.</string>
+    <string name="clean_temp_route_copies">Копии Anima, MOSS и Wan для NPU тоже удаляются, так как NPU для Anima, MOSS и Wan выключен. Сами модели остаются.</string>
     <string name="flow_unsupported">%1$s: это HTP v%2$d, а этому потоку нужен v%3$d (Snapdragon %4$s).</string>
     <string name="segmenter_loading">Загрузка сегментатора: первое касание по снимку займёт мгновение…</string>
     <string name="battery_allow">Разрешить в фоне</string>
@@ -157,6 +161,7 @@
     <string name="video">Видео</string>
     <string name="video_about">Видео из текста и изображения на NPU. Без бэкенда, без чекпойнта.</string>
     <string name="wan_about">Видео из текста и изображения с Wan 2.2: клипы по 5 секунд 832x480 или 1280x704. Медленнее Neodragon и намного лучше. 6,25 ГБ: DiT Wan 2.2 Turbo, текстовый кодировщик umT5 и небольшой декодер.</string>
+    <string name="wan_about_gen1">Видео из текста и изображения с Wan 2.2. 6,25 ГБ: DiT Wan 2.2 Turbo, текстовый кодировщик umT5 и небольшой декодер.</string>
     <string name="wan14_i2v_about">Видео из картинки с Wan 2.2 14B: ваша картинка оживает с движением и деталями 14B. Откройте «Изображение в видео» и выберите в нём модель Wan 2.2 14B или используйте поток «Видео из текста (14B)». Около 9 минут на 2 секунды 480x832 и 12 минут на 1 секунду 720x1280 на 8 Elite; при большем размере лица намного чётче. 8 Elite или новее, телефоны с 12 ГБ и больше. Около 21 ГБ (две модели по 8,6 ГБ со встроенным 4-шаговым ускорением); если установлена Wan 2.2 Turbo, её текстовый кодировщик используется совместно. Используйте Wi-Fi.</string>
     <string name="wan13_nsfw_about">Видео из текста для взрослого контента с NSFW Wan 1.3B, дообученной сообществом (NSFW-API) моделью Wan 2.1. Только текст, без картинки на входе. Медленнее Wan 2.2 Turbo при той же длине: около 2 минут на 2 секунды 832x480 на 8 Elite. 8 Elite или новее. Загрузка 2,8 ГБ, на телефоне преобразуется в 1,5 ГБ, плюс ускоритель 91 МБ; если установлена Wan 2.2 Turbo, её текстовый кодировщик 3,7 ГБ используется совместно. Используйте Wi-Fi.</string>
     <string name="video_delete_body">Освободит %1$d МБ. Чтобы вернуть их, придётся скачать %2$d МБ. Пока вы не установите их снова, ни один видеопоток не запустится.</string>
@@ -263,6 +268,11 @@
     <string name="run_lora_motion_skipped">Перенос движения не принимает LoRA: «%1$s» из промпта пропущена</string>
     <string name="run_wan_ram_warning">%1$s на %2$s с требует около %3$s ГБ на NPU, больше, чем спокойно вмещают %4$s ГБ памяти этого телефона. Приложение может остановиться или перезапуститься. 480p или меньше секунд надёжнее</string>
     <string name="run_wan_npu_warning">%1$s на %2$s с требует около %3$s ГБ памяти NPU за раз, больше, чем берёт NPU этого телефона, так что скорее всего не получится. Пробуем всё равно</string>
+    <string name="run_wan_gen1_parts">На этом телефоне Wan делает ролик из одной части: будет создана первая из %1$s</string>
+    <string name="run_wan_gen1_loras">На этом телефоне Wan не поддерживает LoRA: %1$s пропущено</string>
+    <string name="run_wan_needs_switch">%1$s работает на этом телефоне только через ядра для NPU. Включите «%2$s» в настройках</string>
+    <string name="run_moss_needs_switch">%1$s на этом телефоне преобразована для NPU, а исходные файлы удалены для экономии места. Включите «%2$s» в настройках или загрузите модель ещё раз</string>
+    <string name="run_wan_gen1_picture">На этом телефоне Wan пока делает ролики только из текста. Отсоедините картинку или откройте «Текст в видео»</string>
     <string name="run_wan_streams_anyway">Этот клип читает модель из памяти устройства при любом положении переключателя потоковой модели: NPU этого телефона не может удержать её целиком.</string>
     <string name="run_sdxl_lowram_anyway">SDXL на этом телефоне работает в режиме экономии памяти при любом положении переключателя: без него SDXL заполняет память телефона с объёмом меньше 16 ГБ, и Android закрывает приложения.</string>
     <string name="run_moss_few_steps">Эта модель MOSS рассчитана на %1$d шагов: при меньшем числе тёмные и ровные области получаются блоками. Для 4 шагов есть 4-шаговая модель.</string>
@@ -270,8 +280,11 @@
     <string name="run_moss_pack_first">При этом первом запуске для NPU создаётся копия MOSS-Image на 12 ГБ, это займёт несколько минут. Тем временем Android может закрыть приложения в фоне: сначала сохраните в них всё открытое.</string>
     <string name="run_dit_hexanima">%1$s работает на NPU этого телефона через ядра HexAnima для 8 Gen 1.</string>
     <string name="run_dit_all_cpu">На этом телефоне %1$s работает на процессоре: NPU не может запустить эту модель, а маршрут через GPU её не берёт. Каждый шаг может занять минуты, большая картинка больше часа (у тестировщика 18 шагов при 1024x1024 заняли 96 мин). Меньший холст или меньше шагов закончатся быстрее.</string>
+    <string name="run_moss_off_npu">На NPU этого телефона %1$s работает только по тексту. Исправление лиц или рук, картинка или маска на входе переносят её на процессор, где каждый шаг может занять минуты. Без них она работает на NPU.</string>
     <string name="run_dit_cpu_quant">Веса этой модели в формате %1$s, который NPU не выполняет: они считаются на CPU, в десять и более раз медленнее. Версия той же модели в Q4_0 или Q8_0 работает на NPU.</string>
-    <string name="run_v69_npu_off">Маршрут NPU на этом чипе остановился, поэтому параметр «NPU для Anima и MOSS (ядра HexAnima)» в настройках выключен. Следующий запуск пойдёт на GPU или CPU.</string>
+    <string name="run_v69_npu_off">Маршрут NPU на этом чипе остановился, поэтому параметр «NPU для Anima, MOSS и Wan (ядра HexAnima)» в настройках выключен. Следующий запуск пойдёт на GPU или CPU.</string>
+    <string name="models_not_deleted">Не удалось удалить некоторые файлы. Повторите попытку или перезапустите приложение и попробуйте снова.</string>
+    <string name="run_npu_hangs">NPU перестал отвечать два раза подряд. Если это повторяется, выключите в настройках «%1$s»: следующий запуск пойдёт на GPU или CPU.</string>
     <string name="run_ref_fit_warning">%1$s с референсом: %2$s, скорее всего, слишком много для этого телефона и может не получиться. Подойдёт %3$s. Пробуем</string>
     <string name="run_h3_edit_raised">MiniMax H3 Image смазывает такое маленькое редактирование: рендерим %1$s вместо %2$s</string>
     <string name="feature_missing_convert">В этой конвертации нет %1$s. Сконвертируйте снова в npuforge, отметив %1$s.</string>
@@ -342,6 +355,7 @@
     <string name="lb_open_page">Открыть страницу</string>
     <string name="lb_trigger">Триггер: %1$s</string>
     <string name="lb_no_file">В этой версии нет файла .safetensors</string>
+    <string name="lb_none_importable">Ни один файл этой модели нельзя импортировать сюда</string>
     <string name="lb_too_large">Слишком большой для LoRA</string>
     <string name="lb_early_access">Ранний доступ: скачать пока нельзя</string>
     <string name="lb_early_access_until">Ранний доступ до %1$s</string>
@@ -481,6 +495,7 @@
     <string name="results_cd_filter">фильтровать результаты</string>
     <string name="results_cd_clear_filter">сбросить фильтр</string>
     <string name="results_no_favourites">Пока нет отмеченных результатов: нажмите звёздочку на изображении, чтобы найти его здесь.</string>
+    <string name="results_no_match">Нет изображений, подходящих под фильтр.</string>
     <string name="results_selected">Выбрано: %1$d</string>
     <string name="results_cd_unstar_selected">убрать выбранное из избранного</string>
     <string name="results_cd_star_selected">добавить выбранное в избранное</string>
@@ -746,6 +761,8 @@
     <string name="dit_hvx_only">На %1$s DiT-модели работают на CPU: NPU там не завершает даже первый шаг. Медленно: картинка 512x512 занимает примерно 15–20 минут</string>
     <string name="dit_chip_blocked">Пока не работает на %1$s: каждый тест там давал шум. Если модель установлена, удаление освободит место</string>
     <string name="wan_int8_experimental">На %1$s экспериментально: проверено на другом телефоне, настроенном работать как он, но ещё не на настоящем</string>
+    <string name="wan_gen1_note">На %1$s экспериментально: ролики из текста или картинки длиной до %2$s с; проверено на другом телефоне, настроенном работать как он, но ещё не на настоящем. Первый ролик добавит копию модели для NPU, 5,1 ГБ</string>
+    <string name="moss_experimental">На %1$s экспериментально: на настоящем ещё не запускалось</string>
     <string name="wan_int8_blocked">Для видео Wan на %1$s нужен 8-битный режим NPU, а он выключен или не прошёл проверку на этом телефоне</string>
     <string name="test_npu">Проверить NPU</string>
     <string name="diagnose">Диагностика</string>
@@ -867,6 +884,7 @@
     <string name="flow_snapref_about">Персонаж с вашей картинки в новой сцене, с помощью Anima и SnapRef. Волосы и лицо сохраняются; одежда может измениться, поэтому опишите её в промпте.</string>
     <string name="flow_t2v_name">Текст в видео</string>
     <string name="flow_t2v_about">Описание в ролик. По умолчанию Wan 2.2 Turbo (минуты, намного лучше); переключите узел видео на Neodragon для 2 с примерно за 30 с.</string>
+    <string name="flow_t2v_about_gen1">Описание в короткий ролик с Wan 2.2 Turbo.</string>
     <string name="flow_i2v_name">Изображение в видео</string>
     <string name="flow_t2v14_name">Видео из текста (14B)</string>
     <string name="flow_h3ref_name">Референс в видео</string>
@@ -874,7 +892,9 @@
     <string name="title_i2v14">Изображение в видео (14B)</string>
     <string name="flow_t2v14_about">Ваша модель картинок делает первый кадр по запросу, затем Wan 2.2 14B его оживляет: лучшее движение и детали, но медленно. Сначала проверьте картинку: новая занимает секунды, новый клип минуты.</string>
     <string name="flow_i2v_about">Картинка как первый кадр ролика, движущегося по описанию. По умолчанию Wan 2.2 Turbo; Neodragon на узле видео для скорости.</string>
+    <string name="flow_i2v_about_gen1">Картинка как первый кадр короткого ролика, движущегося по описанию, с Wan 2.2 Turbo.</string>
     <string name="hint_wan_seconds">Длина клипа в секундах, 24 кадра в секунду; 0 даёт одну неподвижную картинку. 5 с при 480p занимают около 3 мин на 8 Elite.</string>
+    <string name="hint_wan_seconds_gen1">Длина клипа в секундах, 24 кадра в секунду. Чем короче клип, тем быстрее он готов.</string>
     <string name="hint_wan_size">Рекомендуется 1280x704 или 704x1280, размер, на который рассчитан Wan 2.2. 832x480 или 480x832 примерно втрое быстрее, но может выглядеть размыто или с искажениями. Любая форма до 1280x704 пикселей; другая сторона уменьшается, если превысить предел.</string>
     <string name="hint_wan14_size">Рекомендуется 1280x720 или 720x1280 для лиц и мелких деталей (около 12 минут на 1 секунду на 8 Elite). 832x480 или 480x832, чтобы сначала проверить идею (около 5 минут на 1 секунду), но лица выходят размытыми. Любая форма до 1280x720 пикселей; другая сторона уменьшается, если превысить предел.</string>
     <string name="hint_wan13_size">832x480 или 480x832: её родной и самый большой размер. Меньше значит быстрее. Любая форма до 832x480 пикселей; другая сторона уменьшается, если превысить предел.</string>
@@ -1293,6 +1313,8 @@
     <string name="run_hires_no_upscaler">Hires fix пропущен: нет установленного апскейлера. Скачайте его в «Моделях»</string>
     <string name="run_hires_too_large">Hires fix пропущен: %1$dx%2$d слишком велико для удвоения</string>
     <string name="run_hires_no_square">Hires fix пропущен: не удалось загрузить модель в %1$dx%2$d</string>
+    <string name="run_hires_not_this_model">Hires fix пропущен: эта модель не может перерисовать детали</string>
+    <string name="run_hires_not_redrawn">Hires fix: детали не удалось перерисовать. Увеличенное изображение сохранено</string>
     <string name="run_hires_upscaling">hires fix: увеличение ×2</string>
     <string name="run_enlarging">увеличение ×2</string>
     <string name="run_enlarge_no_upscaler">Не увеличено: апскейлер не установлен. Скачайте его в разделе «Модели»</string>
@@ -1541,6 +1563,8 @@
     <string name="hint_wan_keep_colours">Держит все части в цветах первого кадра, чтобы длинный клип не темнел и не краснел постепенно. Выключите для клипа, где свет должен меняться.</string>
     <string name="run_smooth_chip">Плавному движению нужен Snapdragon 8 Gen 3 или новее. Клип остаётся %1$s кадров/с</string>
     <string name="run_smooth_size">Плавное движение работает до 1280x736 или 736x1280; %1$s больше. Клип остаётся %2$s кадров/с</string>
+    <string name="run_smooth_failed">Плавное движение не удалось (%1$s). Клип остаётся %2$s кадров/с</string>
+    <string name="run_frames_kept">Клип отрендерен, его кадры хранятся сутки или до очистки временных файлов. Нажмите «Запуск» ещё раз, чтобы закончить его без нового рендера</string>
     <string name="interp_about">Удваивает частоту кадров клипа Wan, добавляя новый кадр между каждой парой, для переключателя «Плавное движение» на видеоузлах (IFRNet, MIT).</string>
     <string name="models_delete_interp_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Видеоузел с включённым плавным движением снова попросит её.</string>
     <string name="whole_body_about">Считывает тело, руки и лицо человека с каждого кадра для режима Поза в Переносе движения (DWPose, Apache 2.0).</string>
@@ -1579,8 +1603,8 @@
     <string name="heat_pause_at_hint">40 °C бережнее всего к аккумулятору, но пауз больше; при 50 °C пауз меньше всего, а выше 45 °C аккумулятор изнашивается быстрее.</string>
     <string name="gpu_title">GPU</string>
     <string name="gpu_note">Для телефонов, чей NPU не запускает модели DiT, и для всех, кто хочет попробовать графический чип.</string>
-    <string name="dit_v69_npu">NPU для Anima и MOSS (ядра HexAnima)</string>
-    <string name="dit_v69_npu_hint">На этом чипе Anima и MOSS-Image работают на NPU через ядра HexAnima: при первом запуске загружается 40 МБ, затем для каждой модели один раз создаются преобразованные веса (около 2,5 ГБ для Anima; 12 ГБ для MOSS-Image, исходные файлы сохраняются). Изображения тоже декодируются на NPU. Если генерация не удалась, приложение выключит этот параметр, и следующий запуск пойдёт на GPU или CPU. Другие модели DiT используют GPU или CPU.</string>
+    <string name="dit_v69_npu">NPU для Anima, MOSS и Wan (ядра HexAnima)</string>
+    <string name="dit_v69_npu_hint">На этом чипе Anima, MOSS-Image и Wan 2.2 Turbo работают на NPU через ядра HexAnima: при первом запуске загружается 40 МБ, затем для каждой модели один раз создаются преобразованные веса (около 2,5 ГБ для Anima, 5,1 ГБ для Wan, 12 ГБ для MOSS-Image, исходные файлы сохраняются). Изображения тоже декодируются на NPU. Если не удалось создать изображение, приложение выключит этот параметр, и следующий запуск пойдёт на GPU или CPU. Wan работает на этом чипе, только пока параметр включён. Другие модели DiT используют GPU или CPU.</string>
     <string name="dit_gpu">GPU для моделей DiT</string>
     <string name="dit_gpu_hint">FLUX.2 Klein 4B рисует на графическом чипе (Adreno) вместо NPU. Телефоны старше 8 Gen 2 используют его для Klein 4B независимо от переключателя: там он заменяет CPU, которому требовалось до 20 минут на картинку. Скачиваются второй движок (23 МБ) и модель Q4_0. Медленнее рабочего NPU; экран во время работы отвечает. На 8s Gen 3 и 8s Gen 4 FLUX.2 Klein 4B работает на NPU, если не выбрать GPU в меню модели «Где запускать».</string>
     <string name="dit_taesd">Быстрый декодер</string>
@@ -1669,6 +1693,7 @@
     <string name="run_on_npu_16bit_detail">NPU Snapdragon в 16-битном режиме. Медленнее, чем INT8.</string>
     <string name="run_on_int8">NPU, быстрее (INT8)</string>
     <string name="run_on_int8_detail">Быстрее. При том же сиде картинка немного меняется.</string>
+    <string name="run_on_int8_video_detail">Быстрее для больших клипов. При том же сиде клип немного отличается.</string>
     <string name="run_on_int8_chip">Для режима INT8 нужен 8 Gen 3, 8 Elite или 8 Elite Gen 5.</string>
     <string name="run_on_int8_weights">Этот файл 16-битный или K-quant: INT8 его не ускорит. Нужны веса fp8, Q8_0 или Q4_0.</string>
     <string name="run_on_int8_always">NPU этого чипа всегда запускает эту модель в INT8.</string>

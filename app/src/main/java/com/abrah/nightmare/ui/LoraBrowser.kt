@@ -152,6 +152,8 @@ fun LoraBrowserContent(
     var next by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Throwable?>(null) }
+    /** ⚠ A "Load more" that failed, apart from [error]: the hits already shown stay good. */
+    var moreError by remember { mutableStateOf<Throwable?>(null) }
     var selected by remember { mutableStateOf<Hit?>(null) }
     // ⭐ Checkpoints: the description is folded until asked for.
     var aboutOpen by remember { mutableStateOf(false) }
@@ -176,6 +178,7 @@ fun LoraBrowserContent(
         listState.scrollToItem(0)
         loading = true
         error = null
+        moreError = null
         val key = "$kind|$source|$target|$sort|$q|$mature|${civitaiKey.isNotBlank()}"
         val result = runCatching {
             cache[key] ?: run {
@@ -322,16 +325,25 @@ fun LoraBrowserContent(
         }
         val cursor = next
         if (cursor != null && hits.isNotEmpty()) {
+            // ⭐ Audit A13-5: said here, where the person is. As the list's first item it was off screen, and stayed there
+            // over the results of the next try that worked.
+            moreError?.let { e ->
+                item { ErrorNotice(failureText(e), Modifier.fillMaxWidth(), reportable = e !is LoraSources.Failure) }
+            }
             item {
                 StudioTextButton(
                     enabled = !loading,
                     onClick = {
                         loading = true
+                        moreError = null
                         more[0] = scope.launch {
                             runCatching { search(source, target, query.trim(), sort, cursor) }
                                 .also { r -> r.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it } }
                                 .onSuccess { p -> hits = (hits + p.hits).distinctBy { it.id }; next = p.next }
-                                .onFailure { error = it }
+                                .onFailure {
+                                    moreError = it
+                                    if (it !is LoraSources.Failure) com.abrah.nightmare.ErrorReport.record(it)
+                                }
                             loading = false
                         }
                     },
@@ -409,7 +421,7 @@ internal fun compactCount(n: Long): String = when {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoraHitCard(hit: Hit, target: Target, installed: Set<String>, onOpen: () -> Unit) {
-    val added = hit.versions.any { v -> v.file?.name?.let { it in installed } == true }
+    val added = hit.versions.any { v -> com.abrah.nightmare.LoraInstall.isHere(v.file, installed) }
     Card(
         Modifier.fillMaxWidth().clickable(onClick = onOpen),
         shape = RoundedCornerShape(20.dp),
@@ -506,6 +518,8 @@ private fun ColumnScope.LoraDetail(
             result.isFailure -> result.exceptionOrNull()!!.let { e ->
                 item { ErrorNotice(failureText(e), Modifier.fillMaxWidth(), reportable = e !is LoraSources.Failure) }
             }
+            // ⭐ Audit A13-7: none of its files is one the app reads; the page was empty and said nothing.
+            result.getOrThrow().versions.isEmpty() -> item { Status(stringResource(R.string.lb_none_importable)) }
             else -> items(result.getOrThrow().versions, key = { it.id }) { v ->
                 VersionCard(hit, v, installed, fetch, fetchError, busy, civitaiKey, onSaveKey, onDownload, onCancel, sizeCap)
             }
@@ -529,7 +543,7 @@ private fun VersionCard(
     sizeCap: Long = LoraSources.MAX_LORA_BYTES,
 ) {
     val file = v.file
-    val here = file?.name?.let { it in installed } == true
+    val here = com.abrah.nightmare.LoraInstall.isHere(file, installed)
     val progress = fetch?.takeIf { it.first == v.id }?.second
     val tooLarge = file != null && file.bytes > sizeCap
     val size = file?.let { "${it.bytes shr 20} MB" }
@@ -621,6 +635,26 @@ internal fun RemoteThumb(url: String?, modifier: Modifier) {
     }
 }
 
+/**
+ * ⭐ Audit A13-10: what a result's small picture may fetch. A Hugging Face repo has no thumbnail, only its own sample file,
+ * which can be a clip or a picture of tens of MB: anything but a picture up to [THUMB_MAX] is left out, unread.
+ * ⚠ A server may give no length, so the read is bounded as well.
+ */
+internal fun thumbBytes(type: String?, length: Long, input: java.io.InputStream): ByteArray? {
+    if (type?.startsWith("image/", ignoreCase = true) == false && !type.startsWith("application/octet-stream", ignoreCase = true)) return null
+    if (length > THUMB_MAX) return null
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(16 shl 10)
+    while (true) {
+        val n = input.read(buf)
+        if (n < 0) return out.toByteArray()
+        if (out.size() + n > THUMB_MAX) return null
+        out.write(buf, 0, n)
+    }
+}
+
+internal const val THUMB_MAX = 3 shl 20
+
 private object ThumbCache {
     private val cache = android.util.LruCache<String, ImageBitmap>(60)
 
@@ -638,7 +672,7 @@ private object ThumbCache {
         }
         try {
             if (conn.responseCode !in 200..299) return@runCatching null
-            val bytes = conn.inputStream.use { it.readBytes() }
+            val bytes = conn.inputStream.use { thumbBytes(conn.contentType, conn.contentLengthLong, it) } ?: return@runCatching null
             decoder.decode(bytes, 256)?.asImageBitmap()
         } finally {
             conn.disconnect()

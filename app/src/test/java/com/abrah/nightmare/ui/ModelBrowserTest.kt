@@ -160,4 +160,11 @@ class ModelBrowserTest {
         assertEquals("8 Gen 3+", archLabel(75))
         assertEquals("8 Gen 2+", archLabel(73))
     }
+
+    /** ⭐ Audit A13-9: the last import deleted under its own chip left "nothing matches" and no chip to change it. */
+    @Test
+    fun aKindWithNothingLeftFallsBackToAll() {
+        assertEquals(SubKind.IMPORTED, subShown(SubKind.IMPORTED, listOf(SubKind.ALL, SubKind.BASE, SubKind.IMPORTED)))
+        assertEquals(SubKind.ALL, subShown(SubKind.IMPORTED, listOf(SubKind.ALL, SubKind.BASE)))
+    }
 }

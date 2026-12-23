@@ -177,8 +177,15 @@ object CrashReport {
             stages += "${clock()} $step, ${freeRam(context)}"
             while (stages.size > MAX_STAGES) stages.removeAt(0)
         }
-        write(context)
+        // ⚠ Audit A01-9: every node of every Run synced this file on the screen's thread. The same [write], on one thread
+        // of its own, so the order holds, and one that lands after [clear] finds no job and writes nothing.
+        writer.execute { write(context) }
     }
+
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "crash-stage").apply { isDaemon = true } }
+
+    /** ⚠ Tests only: runs [job] on the stages' writer; an empty one waits until every stage before it is on disk. */
+    internal fun onWriter(job: () -> Unit = {}): java.util.concurrent.Future<*> = writer.submit(job)
 
     /**
      * ⭐ "…and it finished." ⚠ Must be reached on EVERY exit path, including failure.
@@ -292,7 +299,9 @@ object CrashReport {
             am.getHistoricalProcessExitReasons(context.packageName, 0, 8)
         }.getOrNull().orEmpty()
         // ⚠ Newest first, which is the order Android documents.
-        val exit = exits.firstOrNull { it.timestamp > lastShown && worthReporting(it, doing) }
+        val exit = exits.firstOrNull {
+            it.timestamp > lastShown && worthReporting(it.reason, it.description, it.timestamp, doing, crumbAt)
+        }
         // ⭐⭐ The PHONE restarted mid-job: no exit record, but the breadcrumb is older
         // than this boot. ⚠ Only with a breadcrumb, so an ordinary reboot says nothing.
         if (exit == null) {
@@ -345,16 +354,22 @@ object CrashReport {
         lines.drop(1).joinToString("\n").takeIf { at in (atMs - 60_000L)..(atMs + 5_000L) && it.isNotBlank() }
     }.getOrNull()
 
-    private fun worthReporting(exit: ApplicationExitInfo, doing: String?): Boolean = when (exit.reason) {
+    /**
+     * ⚠⚠ Audit A01-5: a kill is the job's only when it is not OLDER than the job's breadcrumb ([crumbAt], its last
+     * write). `LAST_SHOWN` moves only when something is reported, so every idle reclaim since then is still "new": after
+     * a force stop, an update or a phone restart in the middle of a job, last week's routine reclaim was picked and the
+     * card said "Android closed the app to free memory" over this job's breadcrumb (and the restart was never named).
+     */
+    internal fun worthReporting(reason: Int, description: String?, at: Long, doing: String?, crumbAt: Long): Boolean = when (reason) {
         in REAL_CRASH -> true
         // ⚠⚠ The clause the whole design turns on. No breadcrumb means the app
         // was idle when the system took it, which is Android working normally.
-        in KILLED -> doing != null
+        in KILLED -> doing != null && at >= crumbAt - REBOOT_MARGIN_MS
         // ⚠ Android 17's per-app memory limit (S#7764): first the app's pages go to zRAM, then the kill, filed as
         // REASON_OTHER with "MemoryLimiter:AnonSwap" in the description (the Android Developers blog, 2026-08), and from
         // Android 17 QPR2 (37.2) under its own reason, [REASON_MEMORY_LIMITER]. Mid-job
         // it is the render's memory, and the person must hear it, not a silent restart.
-        else -> doing != null && memoryLimited(exit.reason, exit.description)
+        else -> doing != null && at >= crumbAt - REBOOT_MARGIN_MS && memoryLimited(reason, description)
     }
 
     /** `ApplicationExitInfo.REASON_MEMORY_LIMITER`, a literal: it exists only from SDK 37.2. */

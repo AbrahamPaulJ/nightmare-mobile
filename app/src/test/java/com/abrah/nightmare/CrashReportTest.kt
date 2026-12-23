@@ -3,6 +3,7 @@ package com.abrah.nightmare
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -61,6 +62,7 @@ class CrashReportTest {
         CrashReport.mark(ctx, "rendering")
         CrashReport.backendEvent(ctx, "  6306.4ms [  INFO ] [lowram] SDXL UNET loaded")
         CrashReport.backendEvent(ctx, "  6400.0ms [  INFO ] [dit] flux executing segment 3/34")
+        CrashReport.onWriter().get()
         val deadline = System.currentTimeMillis() + 3_000
         while (lines().none { it.startsWith("lowest ") } && System.currentTimeMillis() < deadline) Thread.sleep(20)
         val lines = crumb.readLines()
@@ -99,6 +101,24 @@ class CrashReportTest {
     }
 
     /** ⚠ A different job replaces it, so the report names the RIGHT thing. */
+    /** ⭐ Audit A01-9: each node's stage was written and synced on the thread that called it, the screen's. */
+    @Test
+    fun aStageIsWrittenOffTheCallersThreadAndNeverAfterTheJobEnded() {
+        CrashReport.mark(ctx, "rendering")
+        val gate = java.util.concurrent.CountDownLatch(1)
+        CrashReport.onWriter { gate.await() }
+        // ⚠ Released whatever happens: held, it blocks the writer every later test waits for, and a red test became a hung suite.
+        try {
+            CrashReport.stage(ctx, "generate")
+            assertFalse("not by the caller", "generate" in crumb.readText())
+            CrashReport.clear(ctx)
+        } finally {
+            gate.countDown()
+        }
+        CrashReport.onWriter().get()
+        assertFalse("a write after the end leaves no false crash card", crumb.exists())
+    }
+
     @Test
     fun aDifferentJobReplacesIt() {
         CrashReport.mark(ctx, "downloading FLUX.2 Klein 4B")
@@ -126,6 +146,7 @@ class CrashReportTest {
     fun aRestartMidJobIsReportedWithItsStages() {
         CrashReport.mark(ctx, "rendering SDXL")
         CrashReport.stage(ctx, "generate")
+        CrashReport.onWriter().get()
         // ⚠ The RAM sampler's first write first: landing after the aging below, it made the crumb new again (the suite
         // on a loaded PC, 2026-10-31). Robolectric's free RAM never changes, so it writes once.
         val deadline = System.currentTimeMillis() + 3_000
@@ -168,5 +189,56 @@ class CrashReportTest {
         assertTrue(!CrashReport.memoryLimited(other, "user requested"))
         assertTrue(!CrashReport.memoryLimited(other, null))
         assertTrue(!CrashReport.memoryLimited(android.app.ApplicationExitInfo.REASON_LOW_MEMORY, "MemoryLimiter:AnonSwap"))
+    }
+
+    private fun exitAt(reason: Int, at: Long) {
+        val am = ctx.getSystemService(android.app.ActivityManager::class.java)
+        org.robolectric.Shadows.shadowOf(am).addApplicationExitInfo(
+            org.robolectric.shadows.ShadowActivityManager.ApplicationExitInfoBuilder.newBuilder()
+                .setProcessName(ctx.packageName).setReason(reason).setTimestamp(at).build(),
+        )
+    }
+
+    /**
+     * ⭐ Audit A01-5: a routine reclaim from BEFORE the job began is not the job's death. It was picked (nothing had
+     * been reported since, so it was still "new") and the card blamed memory after a force stop or an update.
+     */
+    @Test
+    fun anIdleReclaimOlderThanTheBreadcrumbIsNotReported() {
+        val now = System.currentTimeMillis()
+        CrashReport.mark(ctx, "downloading a model")
+        exitAt(android.app.ApplicationExitInfo.REASON_LOW_MEMORY, now - 86_400_000L)
+        assertNull(CrashReport.pending(ctx))
+        // The control: the same reclaim AFTER the breadcrumb's last write is the job's.
+        CrashReport.mark(ctx, "downloading a model")
+        exitAt(android.app.ApplicationExitInfo.REASON_LOW_MEMORY, System.currentTimeMillis() + 60_000L)
+        assertEquals("downloading a model", CrashReport.pending(ctx)?.doing)
+    }
+
+    /** ⭐ …and a phone restart mid-job is still named a restart with such a reclaim in the history. */
+    @Test
+    fun aRestartWithAnOldReclaimInTheHistoryIsStillARestart() {
+        val bootAt = System.currentTimeMillis() - android.os.SystemClock.elapsedRealtime()
+        CrashReport.mark(ctx, "rendering SDXL")
+        // ⚠ The RAM sampler's first write first, as in [aRestartMidJobIsReportedWithItsStages]: it makes the crumb new.
+        val deadline = System.currentTimeMillis() + 3_000
+        while (lines().none { it.startsWith("lowest ") } && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        crumb.setLastModified(bootAt - 60_000L)
+        exitAt(android.app.ApplicationExitInfo.REASON_LOW_MEMORY, bootAt - 86_400_000L)
+        val r = CrashReport.pending(ctx)
+        assertEquals("rendering SDXL", r?.doing)
+        assertEquals(ctx.getString(R.string.crash_reboot), r?.headline)
+    }
+
+    /** The rule alone: real crashes keep theirs, kills and the memory limiter need the breadcrumb's time. */
+    @Test
+    fun aKillIsTheJobsOnlyWhenItIsNotOlderThanTheBreadcrumb() {
+        val low = android.app.ApplicationExitInfo.REASON_LOW_MEMORY
+        assertFalse(CrashReport.worthReporting(low, null, 1_000L, "rendering", 100_000L))
+        assertTrue(CrashReport.worthReporting(low, null, 100_500L, "rendering", 100_000L))
+        assertFalse(CrashReport.worthReporting(low, null, 100_500L, null, 0L))
+        assertFalse(CrashReport.worthReporting(CrashReport.REASON_MEMORY_LIMITER, null, 1_000L, "rendering", 100_000L))
+        assertTrue(CrashReport.worthReporting(CrashReport.REASON_MEMORY_LIMITER, null, 100_500L, "rendering", 100_000L))
+        assertTrue(CrashReport.worthReporting(android.app.ApplicationExitInfo.REASON_CRASH, null, 1_000L, null, 100_000L))
     }
 }

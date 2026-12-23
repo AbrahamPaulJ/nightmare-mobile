@@ -28,6 +28,9 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class LoadReadoutTest {
+    /** ⚠ [aRunIsNeverIdle] leaves its run under way, and nobody turns its main thread any more: the lock would stay held for later classes. */
+    @org.junit.After fun giveTheLockBack() = RunLock.release(BackendIdle.CANVAS)
+
 
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
 
@@ -207,7 +210,9 @@ class LoadReadoutTest {
      * ⇒ This asserts the TAP, which is using it.
      */
     @Test
-    fun aTappedMaskAsksForTheSegmenter() {
+    fun aTappedMaskAsksForTheSegmenter() = aTappedMaskAsksForTheSegmenter {}
+
+    private fun aTappedMaskAsksForTheSegmenter(then: (HarnessViewModel) -> Unit) {
         val vm = HarnessViewModel(app)
         val inpaint = com.abrah.nightmare.SdSampler.ALL.first { it.inpaint }
         // ⚠⚠ The CHECKPOINT check runs before the segmenter one, so without a
@@ -238,6 +243,24 @@ class LoadReadoutTest {
         vm.runCanvas()
         val m = vm.missingModel
         assertTrue("got $m", m is HarnessViewModel.MissingModel.Segment)
+        then(vm)
+    }
+
+    /** ⭐ The agent runs again with the first popup still open: the same object, so it read as a run that worked. */
+    @Test
+    fun aSecondAgentRunIntoTheSamePopupIsAnErrorToo() {
+        aTappedMaskAsksForTheSegmenter { vm ->
+            val host = com.abrah.nightmare.agent.VmCanvasHost(vm)
+            assertTrue("the first popup is still open", vm.missingModel is HarnessViewModel.MissingModel.Segment)
+            var said: String? = null
+            val t = Thread { said = host.run() }.apply { start() }
+            val until = System.currentTimeMillis() + 60_000
+            while (t.isAlive && System.currentTimeMillis() < until) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+            assertTrue(said.orEmpty(), "not installed" in said.orEmpty())
+        }
     }
 
     /** ⚠ …and an inpaint node with the checkbox ON but no taps does NOT. */

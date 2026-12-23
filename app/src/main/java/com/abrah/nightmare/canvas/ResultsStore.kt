@@ -101,6 +101,8 @@ data class Result(
      * ([com.abrah.nightmare.BackendProcess.launchedMode]). ⚠ Empty for a result kept before this field, and no entry for a cached node.
      */
     val ranOn: Map<String, String> = emptyMap(),
+    /** ⭐ Each sampler's fixed prompt as it rendered ([com.abrah.nightmare.PromptPrefix.of]); [prompt] stays what was typed. */
+    val fixedPrompts: Map<String, String> = emptyMap(),
 ) {
     val label: String get() = prompt?.take(60)?.ifBlank { null } ?: "no prompt"
 }
@@ -200,13 +202,26 @@ class ResultsStore(private val dir: File) {
     }
 
     /** ⭐ What an app that died mid-change left ([commit]). */
-    private fun recover() = synchronized(KEEP_LOCK) {
-        dir.list().orEmpty().filter { it.endsWith(".next") }
-            .map { it.removeSuffix(".next").removeSuffix(".json").removeSuffix(".png") }.distinct()
-            .forEach { id -> runCatching { finish(id) } }
+    private fun recover() {
+        val names = dir.list().orEmpty()
         // ⭐ 1.6.461 to 1.6.466 kept a second picture beside an item; Results never asks for it now (the user, 2026-12-22).
-        dir.listFiles().orEmpty().filter { SECOND.matches(it.name) }.forEach { it.delete() }
+        // ⚠ Once per store: nothing writes such a file any more.
+        if (!secondCleaned) {
+            secondCleaned = true
+            names.filter { SECOND.matches(it) }.forEach { File(dir, it).delete() }
+        }
+        // ⚠⚠ Audit A11-5: the lock only when there IS something to finish. Every listing took [KEEP_LOCK], which a
+        // [keep] holds for its whole PNG encode: the screen (a refresh is on main) froze for one encode, seconds at
+        // 4096 px. A keep makes no `.next` file, so a listing never waits for one.
+        if (names.none { it.endsWith(".next") }) return
+        synchronized(KEEP_LOCK) {
+            dir.list().orEmpty().filter { it.endsWith(".next") }
+                .map { it.removeSuffix(".next").removeSuffix(".json").removeSuffix(".png") }.distinct()
+                .forEach { id -> runCatching { finish(id) } }
+        }
     }
+
+    @Volatile private var secondCleaned = false
 
     /**
      * ⭐⭐ The last look wins: [bitmap] and the settings in [flow] become item [id]'s. ⚠ Null,
@@ -348,6 +363,8 @@ class ResultsStore(private val dir: File) {
         version: String? = com.abrah.nightmare.BuildConfig.VERSION_NAME,
         /** ⭐ Where each sampler ran. See [Result.ranOn]. */
         ranOn: Map<String, String> = emptyMap(),
+        /** ⭐ See [Result.fixedPrompts]. */
+        fixedPrompts: Map<String, String> = emptyMap(),
     ): Result {
         synchronized(KEEP_LOCK) {
             dir.mkdirs()
@@ -408,6 +425,7 @@ class ResultsStore(private val dir: File) {
                     times = times,
                     version = version,
                     ranOn = ranOn,
+                    fixedPrompts = fixedPrompts,
                 )
                 val json = JSONObject()
                     .put("savedAt", r.savedAt)
@@ -426,6 +444,7 @@ class ResultsStore(private val dir: File) {
                     .put("times", JSONObject(r.times as Map<*, *>))
                     .put("version", r.version ?: JSONObject.NULL)
                     .put("ranOn", JSONObject(r.ranOn as Map<*, *>))
+                    .put("fixedPrompts", JSONObject(r.fixedPrompts as Map<*, *>))
                     // ⭐ Autosave's own picture, whose look may still change ([replaceLook]).
                     .put("looks", r.auto && r.videoPath == null)
                     // ⭐ The graph, as the same JSON a saved workflow uses — so
@@ -507,6 +526,9 @@ class ResultsStore(private val dir: File) {
                 videoPath = mp4(id).takeIf { it.isFile }?.path,
                 version = j.optString("version").takeIf { !j.isNull("version") && it.isNotBlank() },
                 ranOn = j.optJSONObject("ranOn")?.let { t ->
+                    t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() }
+                }.orEmpty(),
+                fixedPrompts = j.optJSONObject("fixedPrompts")?.let { t ->
                     t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() }
                 }.orEmpty(),
             )
@@ -597,11 +619,14 @@ class ResultsStore(private val dir: File) {
     fun details(id: String): List<Pair<String, String>> {
         val g = flow(id)?.workflow?.graph ?: return emptyList()
         val out = mutableListOf<Pair<String, String>>()
-        g.nodes.firstOrNull { it.type == "sd.clip_encode" }?.params?.let { p ->
+        val sampler = g.nodes.firstOrNull { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }
+        val runner = sampler != null && com.abrah.nightmare.HexMossKnobs.marked(read(id)?.ranOn.orEmpty(), sampler.id)
+        fun told(p: Map<String, String>) = com.abrah.nightmare.HexMossKnobs.told(p, runner)
+        g.nodes.firstOrNull { it.type == "sd.clip_encode" }?.params?.let(::told)?.let { p ->
             p["prompt"]?.takeIf { it.isNotBlank() }?.let { out += "prompt" to it }
             p["negative"]?.takeIf { it.isNotBlank() }?.let { out += "negative" to it }
         }
-        g.nodes.firstOrNull { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }?.params?.let { p ->
+        sampler?.params?.let(::told)?.let { p ->
             p["model"]?.let { out += "model" to it }
             val size = listOfNotNull(p["width"], p["height"]).joinToString("x")
             if (size.isNotBlank()) out += "size" to size

@@ -99,6 +99,7 @@ internal fun NodeResultPreview(
                 } else null,
                 onKeep = onKeepImage,
                 onDownload = { onSaveImage() },
+                pictureKey = preview,
                 onShare = { onShareImage() },
                 onSendTo = { onSendImage() },
                 onStar = onStarImage,

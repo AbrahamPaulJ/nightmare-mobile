@@ -355,8 +355,10 @@ internal fun MaskToolbar(
     // objects are selected, moved, resized, turned, flipped and removed —
     // never painted; the ring round each is drawn for it.
     // ⚠ Hidden while placing: the ✓ has not put anything on a layer yet.
-    val objectLayers = com.abrah.nightmare.AddObjects.layers(objects)
-    val layersShown = objectsOn && objects.isNotEmpty() && placing == null
+    // ⭐ A layer whose objects were all removed stays, for its Reset and its bin ([com.abrah.nightmare.AddObjects.holding]).
+    val held = com.abrah.nightmare.AddObjects.holding(nodeParams)
+    val objectLayers = com.abrah.nightmare.AddObjects.layers(held)
+    val layersShown = objectsOn && held.isNotEmpty() && placing == null
     var layer by remember(nodeId) { mutableIntStateOf(com.abrah.nightmare.AddObjects.IMAGE_LAYER) }
     val active = if (layersShown && layer in objectLayers) layer else com.abrah.nightmare.AddObjects.IMAGE_LAYER
     val onObjects = active != com.abrah.nightmare.AddObjects.IMAGE_LAYER
@@ -708,7 +710,7 @@ internal fun MaskToolbar(
             // not hidden, once every layer is taken — and it says so when
             // tapped (`docs/UI.md` §8.18; the user's call, 2026-09-26).
             if (objectsOn) {
-                val next = com.abrah.nightmare.AddObjects.nextLayer(objects)
+                val next = com.abrah.nightmare.AddObjects.nextLayer(held)
                 val full = stringResource(R.string.objects_max_layers, com.abrah.nightmare.AddObjects.MAX_LAYERS)
                 LayerTool(
                     icon = com.abrah.nightmare.ui.AddObjectIcon,
@@ -823,8 +825,12 @@ internal fun MaskToolbar(
                                 autoBusy = true
                                 onAutoSubject?.invoke(nodeId) { note ->
                                     autoBusy = false
-                                    autoNote = note
-                                    if (note == null) onEditMask(nodeId) { it.plus(com.abrah.nightmare.MaskOp.Subject) }
+                                    autoNote = note?.takeIf { it.isNotBlank() }
+                                    // ⚠ Audit A10-2: only with the matte in hand, whatever the note says.
+                                    val there = com.abrah.nightmare.segment.SubjectMatte.cached(context, photoBmp) != null
+                                    if (com.abrah.nightmare.segment.SubjectMatte.autoAdds(note, there)) {
+                                        onEditMask(nodeId) { it.plus(com.abrah.nightmare.MaskOp.Subject) }
+                                    }
                                 }
                             }
                         },

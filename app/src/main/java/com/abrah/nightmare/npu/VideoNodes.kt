@@ -206,7 +206,7 @@ object VideoSampleNode : NodeType {
         // ⚠⚠ Checked BEFORE anything expensive, and by NAME. A missing binary
         // otherwise surfaces 20 s in as "Create From Binary failure", which
         // names neither the file nor the fact that it was never downloaded.
-        val seed = node.params["seed"]?.toLongOrNull() ?: 0L
+        val seed = com.abrah.nightmare.clipSeedOf(node.params["seed"])
         val prompt = (inputs["prompt"] as? Value.Prompt)?.positive
             ?: throw IllegalArgumentException(
                 "node \"${node.id}\": nothing is wired into \"prompt\". " +

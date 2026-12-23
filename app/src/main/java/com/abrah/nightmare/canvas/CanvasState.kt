@@ -38,7 +38,11 @@ sealed interface Gesture {
      *   must not. Without it, every attempt to move a node would also open a
      *   sheet over the graph the user was rearranging.
      */
-    data class DraggingNode(val id: String, val grab: Pt, val moved: Boolean = false) : Gesture
+    data class DraggingNode(
+        val id: String, val grab: Pt, val moved: Boolean = false,
+        /** ⚠ Held past the long-press time on a node already chosen: lifting it is no tap, which would drop the node. */
+        val held: Boolean = false,
+    ) : Gesture
 
     /** @param error non-null once the wire is over somewhere it cannot land. */
     data class DraggingWire(val from: PortRef, val to: Pt, val error: String? = null) : Gesture
@@ -352,7 +356,9 @@ data class CanvasState(
             // not a request to enter multi-select.
             return copy(
                 gesture = Gesture.ResizingNode(
-                    box.id, workflow.widthOf(box.id), world, workflow.proseLinesOf(box.id),
+                    // ⚠ Audit A08-5: the width the node is DRAWN at (its type's default when none is recorded). The
+                    // overload without the type gave 190 for a Prompt or Output drawn at 380: the first drag halved it.
+                    box.id, workflow.widthOf(box.id, types[workflow.graph.byId[box.id]?.type]), world, workflow.proseLinesOf(box.id),
                 ),
                 message = null,
             )
@@ -534,7 +540,7 @@ data class CanvasState(
         // inspector. Editing a prompt by dragging it a pixel would be absurd,
         // and opening a sheet every time a node is rearranged would be worse.
         if (g is Gesture.DraggingNode) {
-            if (g.moved) return copy(gesture = Gesture.Idle)
+            if (g.moved || g.held) return copy(gesture = Gesture.Idle)
             // ⭐⭐ In multi-select a tap TOGGLES membership and opens nothing.
             // Building a selection is the task; a sheet appearing over it on
             // every second tap would make the mode unusable.
@@ -599,7 +605,8 @@ data class CanvasState(
         }
         // ⭐⭐ A long press starts multi-select on the node under the finger.
         if (g is Gesture.LongPressed) {
-            return copy(gesture = Gesture.Idle, multiSelect = true, selection = setOf(g.id))
+            // ⚠ The selection is [longPress]'s: set here again, it dropped every node chosen before this one.
+            return copy(gesture = Gesture.Idle)
         }
         // ⚠ A resize never opens the inspector, however short it was.
         if (g is Gesture.ResizingNode) return copy(gesture = Gesture.Idle)
@@ -743,8 +750,14 @@ data class CanvasState(
      * not then also read as a tap that opens the inspector.
      */
     fun longPress(): CanvasState = when (val g = gesture) {
+        // ⭐ Audit A08-8: already choosing, a finger that rests before it drags must not throw the choice away: on a chosen
+        // node the press stays a drag (of the group), on another it adds that node.
         is Gesture.DraggingNode ->
-            copy(gesture = Gesture.LongPressed(g.id), multiSelect = true, selection = setOf(g.id))
+            if (multiSelect && g.id in selection) copy(gesture = g.copy(held = true))
+            else copy(
+                gesture = Gesture.LongPressed(g.id), multiSelect = true,
+                selection = if (multiSelect) selection + g.id else setOf(g.id),
+            )
         else -> this
     }
 
@@ -1078,7 +1091,14 @@ data class CanvasState(
         val at = workflow.positions[samplerId]?.let { Pt(it.x - 320f, it.y + 260f + 120f * referencePorts(samplerId, types).indexOf(port)) }
             ?: Pt(0f, 0f)
         // ⚠ A picture of its own comes without the crop made on the one before it.
-        val params = if (second && uri.isNotBlank()) sampler.params - com.abrah.nightmare.SnapRef.CROP2.toSet() else sampler.params
+        // ⚠ Audit A08-4: the first port's too. Only the second's was dropped.
+        val firstPort = referencePorts(samplerId, types).firstOrNull()
+        val params = when {
+            uri.isBlank() -> sampler.params
+            second -> sampler.params - com.abrah.nightmare.SnapRef.CROP2.toSet()
+            port == firstPort -> sampler.params - com.abrah.nightmare.SnapRef.cropParams(port).toSet()
+            else -> sampler.params
+        }
         val wired = sampler.copy(inputs = sampler.inputs + (port to com.abrah.nightmare.Source(id)), params = params)
         return copy(
             workflow = workflow.copy(
@@ -1129,7 +1149,19 @@ data class CanvasState(
         val ports = referencePorts(samplerId, types)
         val kept = ports.filter { it != port }.mapNotNull { sampler.inputs[it] }
         val restacked = sampler.inputs - ports.toSet() + ports.zip(kept).toMap()
-        val graph = workflow.graph.copy(nodes = workflow.graph.nodes.map { if (it.id == samplerId) sampler.copy(inputs = restacked) else it })
+        // ⚠⚠ Audit A08-4 + A03-10: a crop is of ONE picture. The restack put another picture on the port and the crop
+        // stayed: the next reference was sent cut where the removed one's face was. The first port's crop goes when
+        // its picture is no longer the one it was; the second's when ANOTHER picture took its place (removed with
+        // nothing after it, its crop waits with the picture set aside, as before). ⚠ Only these two ports have a crop
+        // ([com.abrah.nightmare.SnapRef.cropParams] answers the first port's names for the others): removing image 4
+        // must not touch image 2's.
+        val first = ports.firstOrNull()
+        val second = com.abrah.nightmare.SnapRef.SECOND
+        val stale = buildList {
+            if (first != null && first != second && restacked[first]?.node != sampler.inputs[first]?.node) addAll(com.abrah.nightmare.SnapRef.cropParams(first))
+            if (restacked[second] != null && restacked[second]?.node != sampler.inputs[second]?.node) addAll(com.abrah.nightmare.SnapRef.CROP2)
+        }.toSet()
+        val graph = workflow.graph.copy(nodes = workflow.graph.nodes.map { if (it.id == samplerId) sampler.copy(inputs = restacked, params = sampler.params - stale) else it })
         val orphan = graph.nodes.none { n -> n.inputs.values.any { it.node == src } } && graph.byId[src]?.type == "core.image"
         val next = copy(workflow = workflow.copy(graph = graph), message = null)
         if (!orphan) return next

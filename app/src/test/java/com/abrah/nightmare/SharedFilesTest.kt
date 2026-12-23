@@ -107,6 +107,27 @@ class SharedFilesTest {
         assertEquals(view, SharedFiles.launchDir(views, b))
     }
 
+    /** ⭐ Audit A07-8: after the models folder moved, the launch folder's `_dit_shared` names the new place, and the old one is whole. */
+    @Test
+    fun theSharedLinkFollowsAMovedModelsFolder() {
+        val views = tmp.newFolder("views")
+        fun place(name: String): Pair<File, File> {
+            val at = File(tmp.root, name)
+            val shared = File(at, CustomModels.DIT_SHARED).apply { mkdirs() }
+            File(shared, "vae.safetensors").writeText(name)
+            val model = File(at, "moss_b").apply { mkdirs() }
+            part(model, "dit.gguf")
+            SharedFiles.writeRef(model, "llm.gguf", part(File(at, "moss_a").apply { mkdirs() }, "llm.gguf"))
+            return model to shared
+        }
+        val (old, oldShared) = place("old")
+        val (new, _) = place("new")
+        assumeTrue("no symlinks on this host", runCatching { SharedFiles.launchDir(views, old) }.isSuccess)
+        SharedFiles.launchDir(views, new)
+        assertEquals("new", File(views, CustomModels.DIT_SHARED + "/vae.safetensors").readText())
+        assertTrue("the old folder is not emptied", File(oldShared, "vae.safetensors").isFile)
+    }
+
     /** ⭐ Size, ends, then the whole file: the last byte decides. */
     @Test
     fun identicalReadsTheWholeFile() {

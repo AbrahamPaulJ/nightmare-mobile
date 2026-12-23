@@ -227,7 +227,10 @@ class AgentTools(
             ModelCatalog.byId(m)?.takeIf { it.installed(ctx) }
                 ?: throw ApiError(409, "model \"$m\" is not installed. List_models lists what is")
         }
-        var g = applyOverrides(host.graph(), host.types, req, spec) { _, _ -> throw ApiError(400, "send pictures with input_images") }
+        // ⚠ The pictures first: a new one forgets the crop and the mask made on the old, never what this call sets.
+        var g = host.graph()
+        val copies = mutableListOf<File>()
+        try {
         inputs?.keys()?.forEach { node ->
             val n = g.byId[node] ?: throw ApiError(400, "input_images: no node \"$node\"")
             if (n.type != "core.image") throw ApiError(400, "input_images: \"$node\" is not an image node")
@@ -237,7 +240,23 @@ class AgentTools(
             } else {
                 core.resultFileOf(ref).absolutePath
             }
-            g = g.withParam(node, "uri", path)
+            // ⭐ Audit A07-4: a copy of the flow's own, beside Send to a flow's. The chat's files go with the chat, and the
+            // node then named a file that was gone.
+            // ⚠ Named by its content: a chat that sends the same picture again wrote one more copy each time, and none is deleted
+            // (a saved flow may name it).
+            val sha = com.abrah.nightmare.LoraInstall.sha256(File(path)) { false }.take(24)
+            val own = File(File(ctx.filesDir, "sent").apply { mkdirs() }, "agent_$sha.png")
+            if (own.length() != File(path).length() || !own.isFile) {
+                copies += own
+                File(path).copyTo(own, overwrite = true)
+            }
+            // ⭐ CHECK-B: [Graph.withNewPicture], as every other picker: the old picture's mask and crop sat on this one.
+            g = g.withNewPicture(node, own.absolutePath)
+        }
+        g = applyOverrides(g, host.types, req, spec) { _, _ -> throw ApiError(400, "send pictures with input_images") }
+        } catch (e: Exception) {
+            copies.forEach { it.delete() }
+            throw e
         }
         val swapEdits = req.params.flatMap { (id, p) -> p.map { (k, v) -> Triple(id, k, v) } }
             .filter { (id, _, _) -> g.byId[id]?.type?.let { SdSampler.isSwapType(it) } == true }

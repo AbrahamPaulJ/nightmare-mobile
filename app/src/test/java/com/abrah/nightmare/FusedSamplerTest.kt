@@ -320,6 +320,38 @@ class FusedSamplerTest {
     }
 
     /**
+     * ⭐ Audit A03-6 + A07-5: a seed of 2^31 or more reaches the engine as that number's 32 bits (it reads the seed
+     * unsigned), never as 0. Half of A1111's seeds and every ComfyUI one rendered the seed-0 picture.
+     */
+    @Test
+    fun aLargeSeedIsSentNotZero() = runBlocking {
+        for (typed in listOf(2147483648L, 4294967295L)) {
+            val host = RecordingHost()
+            exec(host).run(graph(params = mapOf("seed" to typed.toString())))
+            assertEquals("$typed", typed, host.lastSeed!!.toLong() and 0xFFFFFFFFL)
+            // Not "0, roll again" either: the number typed stays on the node.
+            assertNull(seedRoll(SdSampler.SD15.name, typed.toString(), "0", null, java.util.Random(1)))
+        }
+        assertEquals(42, seedOf(" 42 "))
+        // A ComfyUI seed (15 digits) is its low 32 bits, and text that is no number is 0 as before.
+        assertEquals((123456789012345L and 0xFFFFFFFFL).toInt(), seedOf("123456789012345"))
+        // ⭐ 2^64 - 1, ComfyUI's largest, and 2^32, whose low bits are 0: neither is 0, and neither rolls.
+        assertEquals(-1, seedOf("18446744073709551615"))
+        assertEquals(1, seedOf("4294967296"))
+        assertNull(seedRoll(SdSampler.SD15.name, "4294967296", "0", null, java.util.Random(1)))
+        assertEquals(0, seedOf("abc"))
+        // ⭐ A clip's and a song's: 63 bits, and never the 0 that means "roll again".
+        assertEquals(42L, clipSeedOf(" 42 "))
+        assertEquals(Long.MAX_VALUE, clipSeedOf(Long.MAX_VALUE.toString()))
+        assertEquals(1L, clipSeedOf("9223372036854775808"))
+        assertEquals(Long.MAX_VALUE, clipSeedOf("18446744073709551615"))
+        assertTrue(clipSeedOf("-5") > 0L)
+        assertEquals(0L, clipSeedOf("0"))
+        assertEquals(0L, clipSeedOf(null))
+        assertNull(seedRoll(SdSampler.SD15.name, "abc", "0", null, java.util.Random(1)))
+    }
+
+    /**
      * ⚠ Two samplers on one prompt encode the text TWICE, and that is the cost
      * §5.7 accepts: a conditioning belongs to the checkpoint that made it, so
      * the wire carries text instead. The backend content-addresses the result,
@@ -598,6 +630,39 @@ class FusedSamplerTest {
         assertEquals(1, host.ultrafixes)
     }
 
+    /**
+     * ⭐ CHECK-C: a redraw the backend refuses or fails keeps the picture (the upscaled one) and says so. It threw,
+     * and the finished render went with the node.
+     */
+    @Test
+    fun hiresFixThatTheBackendRefusesKeepsThePicture() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        installUpscaler(ctx)
+        val host = RecordingHost().apply { ultrafixRefuses = true }
+        val warned = mutableListOf<String>()
+        val r = Executor(host, android = ctx, switchKey = { true }).run(hiresGraph(64, 96), onWarn = { _, t -> warned += t })
+        assertNull(r.error)
+        assertEquals(1, host.ultrafixes)
+        assertTrue(warned.joinToString(), warned.any { it.startsWith("Hires fix: the detail could not be redrawn") })
+        assertEquals("the upscaled picture, not nothing", 128, r.outputs["sample"]?.previewImage()?.w)
+    }
+
+    /** ⭐ CHECK-C, CPP-1: an inpainting checkpoint has no tiled redraw (it killed the backend): skipped before the upscale. */
+    @Test
+    fun hiresFixIsSkippedOnAnInpaintingCheckpoint() = runBlocking {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        installUpscaler(ctx)
+        val host = RecordingHost()
+        val warned = mutableListOf<String>()
+        val g = hiresGraph(64, 96)
+        val inpaint = Graph(g.nodes.map { if (it.id == "sample") it.copy(params = it.params + ("model" to "absreality_inpaint")) else it })
+        val r = Executor(host, android = ctx, switchKey = { true }).run(inpaint, onWarn = { _, t -> warned += t })
+        assertNull(r.error)
+        assertEquals(0, host.ultrafixes)
+        assertTrue(warned.joinToString(), warned.any { it.startsWith("Hires fix skipped: this model cannot redraw") })
+        assertEquals("the plain render", 64, r.outputs["sample"]?.previewImage()?.w)
+    }
+
     /** ⚠ No way to switch: the render is kept and the person is told — never a crash. */
     @Test
     fun hiresFixThatCannotSwitchKeepsTheRender() = runBlocking {
@@ -749,6 +814,7 @@ private class RecordingHost : OpHost {
     }
 
     var ultrafixes = 0
+    var ultrafixRefuses = false
 
     override suspend fun ultrafix(
         png: ByteArray, width: Int, height: Int,
@@ -757,6 +823,7 @@ private class RecordingHost : OpHost {
         onProgress: (Ops.Progress) -> Unit,
     ): Ops.Result<Ops.Decoded> {
         ultrafixes++
+        if (ultrafixRefuses) return Ops.Result.Err(400, "ultrafix not supported by this backend")
         return Ops.Result.Ok(Ops.Decoded(solidPng(width, height, 0xFF00FF00.toInt()), "rgb_uf", 1L, 2L))
     }
 }

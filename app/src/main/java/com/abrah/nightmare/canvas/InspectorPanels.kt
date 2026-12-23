@@ -309,16 +309,18 @@ internal fun InpaintEditors(
     val framed = tiles2?.first
     val masked = tiles2?.second
     // ⭐⭐ The REFERENCE tile, drawn by the same [CropNode.render] its editor
-    // moves. ⚠ Target size **0, 0** — the region at its own pixels, so the
-    // thumbnail keeps the shape the model is handed and cannot imply a crop to
-    // the canvas ([SdSampler.runDit]).
+    // moves. ⚠ The region's own SHAPE, so the thumbnail keeps the shape the model
+    // is handed and cannot imply a crop to the canvas ([SdSampler.runDit]).
+    // ⚠⚠ Audit A09-2: at thumbnail size ([thumbSize]), as its sibling above. It was the
+    // region at its own pixels, kept ([rememberOffMain]'s cache): 46 MiB for each camera photo picked.
     val refRect = refCropRectOf(node)
     val refFramed = rememberOffMain(node.id, "tile reference", refPhoto, refRect, keep = true) {
         val src = refPhoto ?: return@rememberOffMain null
+        val (tw, th) = thumbSize(refRect.w * src.width, refRect.h * src.height)
         CropNode.render(
             src.asAndroidBitmap(),
             refRect.x, refRect.y, refRect.w, refRect.h,
-            0, 0, CropNode.PAD_BLACK,
+            tw, th, CropNode.PAD_BLACK,
         ).first.asImageBitmap()
     }
     // ⭐⭐⭐ The tiles, in the order they are drawn AND tabbed. ONE list, so
@@ -440,7 +442,9 @@ internal fun characterTiles(
         val rect = portCropRectOf(node, s.port)
         val framed = rememberOffMain(node.id, "tile ${s.port}", s.picture, rect, keep = true) {
             val src = s.picture ?: return@rememberOffMain null
-            CropNode.render(src.asAndroidBitmap(), rect.x, rect.y, rect.w, rect.h, 0, 0, CropNode.PAD_BLACK).first.asImageBitmap()
+            // ⚠ Audit A09-2: a thumbnail, not the region at its own pixels ([thumbSize]).
+            val (tw, th) = thumbSize(rect.w * src.width, rect.h * src.height)
+            CropNode.render(src.asAndroidBitmap(), rect.x, rect.y, rect.w, rect.h, tw, th, CropNode.PAD_BLACK).first.asImageBitmap()
         }
         EditorTile(
             "$name ${i + 1}", framed.takeIf { s.picture != null }, empty = s.picture == null,
@@ -736,7 +740,11 @@ internal fun DescribeToggle(
         }
     }
     val pick = rememberImagePick { uri -> start(uri) }
-    val close: () -> Unit = { open = false; working = false; offer = null; ticket += 1 }
+    val close: () -> Unit = {
+        // ⚠ Audit A14-4: the model stops too, or the next describe waited for this answer to its end.
+        if (working) com.abrah.nightmare.vlm.VisionDescriber.cancel()
+        open = false; working = false; offer = null; ticket += 1
+    }
 
     Surface(
         color = androidx.compose.material3.BottomSheetDefaults.ContainerColor,
@@ -953,7 +961,10 @@ internal fun EnhanceToggle(prompt: String, onEnhance: (seed: Int, done: (String?
             if (text.isNullOrBlank()) open = false else { offer = text; open = true }
         }
     }
-    val close: () -> Unit = { open = false; offer = null; ticket += 1 }
+    val close: () -> Unit = {
+        if (offer == null) com.abrah.nightmare.vlm.VisionDescriber.cancel()
+        open = false; offer = null; ticket += 1
+    }
     val undoing = undo?.takeIf { it.second == prompt }
     Surface(
         color = androidx.compose.material3.BottomSheetDefaults.ContainerColor,
@@ -1062,10 +1073,10 @@ internal fun BatchDialog(
     // where it is instead of resetting it.
     val parsed = remember(stored) { com.abrah.nightmare.BatchValues.parse(stored) }
     var from by remember {
-        mutableStateOf(parsed.firstOrNull()?.toFloatOrNull() ?: sweep.min.toFloat())
+        mutableStateOf((parsed.firstOrNull()?.toFloatOrNull() ?: sweep.min.toFloat()).let { if (widget.cutsPastMax) it.coerceIn(sweep.min.toFloat(), sweep.max.toFloat()) else it })
     }
     var to by remember {
-        mutableStateOf(parsed.lastOrNull()?.toFloatOrNull() ?: sweep.max.toFloat())
+        mutableStateOf((parsed.lastOrNull()?.toFloatOrNull() ?: sweep.max.toFloat()).let { if (widget.cutsPastMax) it.coerceIn(sweep.min.toFloat(), sweep.max.toFloat()) else it })
     }
     // How many of the knob's natural increments one sweep step is.
     var mult by remember {
@@ -1140,7 +1151,7 @@ internal fun BatchDialog(
     val others = alreadyArmed -
         (if (com.abrah.nightmare.BatchParams.armed(node, widget.name) != null) 1 else 0)
     val why = com.abrah.nightmare.BatchParams.refusalFor(widget.name, spec, others)
-    val armedValues = com.abrah.nightmare.BatchParams.valuesOf(widget.name, spec)
+    val armedValues = com.abrah.nightmare.BatchParams.valuesOf(widget.name, spec, node)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1345,10 +1356,10 @@ internal fun <T : Any> rememberOffMain(
     val cacheKey = if (caching) listOf(owner, label) + keys.map(::offMainKey) else null
     val held = remember(owner) {
         @Suppress("UNCHECKED_CAST")
-        mutableStateOf(cacheKey?.let { k -> synchronized(offMainCache) { offMainCache[k] } } as T?)
+        mutableStateOf(cacheKey?.let { k -> offMainCache[k] } as T?)
     }
     LaunchedEffect(owner, *keys) {
-        cacheKey?.let { k -> synchronized(offMainCache) { offMainCache[k] } }?.let {
+        cacheKey?.let { k -> offMainCache[k] }?.let {
             @Suppress("UNCHECKED_CAST")
             held.value = it as T
             return@LaunchedEffect
@@ -1380,7 +1391,7 @@ internal fun <T : Any> rememberOffMain(
                 com.abrah.nightmare.Perf.TAG,
                 "$label: ${(System.nanoTime() - t0) / 1_000_000} ms (off main)",
             )
-            if (v != null && cacheKey != null) synchronized(offMainCache) { offMainCache[cacheKey] = v }
+            if (v != null && cacheKey != null) offMainCache.put(cacheKey, v)
             held.value = v
         }
     }
@@ -1400,9 +1411,61 @@ private const val OFF_MAIN_SETTLE_MS = 150L
 /** ⚠ One lock per owner + label: a tile's runs queue rather than pile up. */
 private val offMainLocks = HashMap<Pair<Any?, String>, kotlinx.coroutines.sync.Mutex>()
 
-/** ⚠ The last results across opens, by owner + label + keys. Small: thumbnails, not photos. */
-private val offMainCache = object : LinkedHashMap<List<Any?>, Any>(32, 0.75f, true) {
-    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any?>, Any>?) = size > 24
+/** ⚠ The last results across opens, by owner + label + keys. Small: thumbnails, not photos ([KeptPictures]). */
+private val offMainCache = KeptPictures<List<Any?>>(24, OFF_MAIN_CACHE_BYTES, ::keptBytes)
+
+/** ⚠ Audit A09-2: what [rememberOffMain]'s cache may hold in all. A 2048 px mask source is 16 MiB; two fit. */
+private const val OFF_MAIN_CACHE_BYTES = 32L * 1024 * 1024
+
+/** The pixels a kept result pins: a picture, or a pair or list holding some. */
+private fun keptBytes(v: Any?): Long = when (v) {
+    is android.graphics.Bitmap -> if (v.isRecycled) 0L else v.allocationByteCount.toLong()
+    is ImageBitmap -> runCatching { keptBytes(v.asAndroidBitmap()) }.getOrDefault(4L * v.width * v.height)
+    is Pair<*, *> -> keptBytes(v.first) + keptBytes(v.second)
+    is Triple<*, *, *> -> keptBytes(v.first) + keptBytes(v.second) + keptBytes(v.third)
+    is Collection<*> -> v.sumOf { keptBytes(it) }
+    else -> 0L
+}
+
+/** ⭐ Audit A09-2: lets the kept tiles go with the picture models ([com.abrah.nightmare.PictureModels.releaseAll]). */
+internal fun releaseKeptTiles() = offMainCache.clear()
+
+/**
+ * ⚠⚠ Audit A09-2: the size a thumbnail tile is drawn at: the region's own shape ([regionW] x [regionH] source pixels),
+ * its long edge at most [maxEdge], never enlarged.
+ */
+internal fun thumbSize(regionW: Float, regionH: Float, maxEdge: Int = THUMB_MAX_EDGE): Pair<Int, Int> {
+    val w = regionW.coerceAtLeast(1f)
+    val h = regionH.coerceAtLeast(1f)
+    val scale = (maxEdge / maxOf(w, h)).coerceAtMost(1f)
+    return Math.round(w * scale).coerceAtLeast(1) to Math.round(h * scale).coerceAtLeast(1)
+}
+
+/**
+ * ⚠⚠ Audit A09-2: a least-recently-used cache bounded by BYTES as well as entries. It was 24 entries of any size,
+ * process-wide and never cleared: 24 full-size reference photos is 1.1 GiB of native memory. ⚠ The newest entry
+ * always stays, whatever its size: it is on screen.
+ */
+internal class KeptPictures<K>(private val maxEntries: Int, private val maxBytes: Long, private val sizeOf: (Any?) -> Long) {
+    private val map = LinkedHashMap<K, Any>(32, 0.75f, true)
+
+    @Synchronized operator fun get(key: K): Any? = map[key]
+
+    @Synchronized fun put(key: K, value: Any) {
+        map[key] = value
+        val eldestFirst = map.entries.iterator()
+        var bytes = map.values.sumOf(sizeOf)
+        while (map.size > 1 && (map.size > maxEntries || bytes > maxBytes) && eldestFirst.hasNext()) {
+            val e = eldestFirst.next()
+            if (e.key == key) continue
+            bytes -= sizeOf(e.value)
+            eldestFirst.remove()
+        }
+    }
+
+    @Synchronized fun clear() = map.clear()
+
+    @get:Synchronized val size: Int get() = map.size
 }
 @Composable
 internal fun Widget.localizedHint(): String? =

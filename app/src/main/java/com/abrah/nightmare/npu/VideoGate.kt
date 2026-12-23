@@ -54,6 +54,11 @@ object VideoGate {
         caps.known && !caps.supportsArch(com.abrah.nightmare.ModelCatalog.DIT_MIN_ARCH)
 
     private fun key(versionCode: Int) = "video_gate_$versionCode"
+    private const val RETRIED = "video_probe_again_"
+
+    /** ⭐ Pure: an EARLIER version's probe passed on this phone, so its runtime is known to load here. */
+    private fun passedBefore(prefs: android.content.SharedPreferences, versionCode: Int): Boolean =
+        prefs.all.any { (k, v) -> k.startsWith("video_gate_") && k != key(versionCode) && v == "yes" }
 
     fun load(context: Context, versionCode: Int) {
         floorNo = runCatching { belowFloor(com.abrah.nightmare.DeviceProbe.caps()) }.getOrDefault(false)
@@ -63,8 +68,15 @@ object VideoGate {
             "no" -> false
             PROBING -> {
                 // The last launch died inside the probe — see the class note.
-                prefs.edit().putString(key(versionCode), "no").apply()
-                false
+                // ⚠ Audit A12-6: or was only swiped away in the seconds after an update, and Neodragon was gone until
+                // the next one. A phone that passed before is asked once more; a second death is the "no".
+                if (passedBefore(prefs, versionCode) && !prefs.getBoolean(RETRIED + versionCode, false)) {
+                    prefs.edit().putBoolean(RETRIED + versionCode, true).commit()
+                    null
+                } else {
+                    prefs.edit().putString(key(versionCode), "no").apply()
+                    false
+                }
             }
             else -> null
         }

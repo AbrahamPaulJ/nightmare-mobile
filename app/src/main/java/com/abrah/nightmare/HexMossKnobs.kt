@@ -1,0 +1,58 @@
+package com.abrah.nightmare
+
+/**
+ * ⭐ GitHub #217: what a MOSS picture on HexAnima's 8 Gen 1 route reads. `mossrun` takes the prompt, the size, the seed and the
+ * steps, nothing else (`dit/110`: `gen IDS H W SEED STEPS OUT`): its sampler is fixed, it has no CFG and so no negative
+ * prompt, and its pack holds the codes of [STEPS] steps. A control that does nothing is not shown (the user), so the page
+ * hides those and ends the steps there.
+ *
+ * ⚠ Per NODE, not per model: the same MOSS on the same phone reads all of them once it takes our own engine: a picture or a
+ * mask going in, Fix faces, a GPU or CPU pick, the route switched off ([SdSampler.onHexMoss]). The values stay in the flow,
+ * so they are back when the route is not taken.
+ */
+internal object HexMossKnobs {
+
+    /** The steps the pack is made for (lodestones' DMD): the runner cuts a higher number to it. */
+    const val STEPS = 8
+
+    private val UNREAD = setOf("scheduler", "cfg", SdSampler.SHIFT)
+
+    fun on(node: Node): Boolean = (NODE_TYPES[node.type] as? SdSampler)?.onHexMoss(node) == true
+
+    fun unread(node: Node, name: String): Boolean = name in UNREAD && on(node)
+
+    /** [widgets] with the steps ending at [STEPS] on the route: the slider, and the sweep dialog made from it. */
+    fun capped(node: Node, widgets: List<Widget>): List<Widget> =
+        if (!on(node)) widgets else widgets.map { if (it.name == "steps") it.copy(max = STEPS.toDouble(), cutsPastMax = true) else it }
+
+    /** ⭐ What the API and the agent are told [node] takes: [capped], without the knobs nothing reads. */
+    fun offered(graph: Graph, node: Node, widgets: List<Widget>): List<Widget> =
+        capped(node, widgets).filterNot { unread(node, it.name) || (it.name == "negative" && negativeUnread(graph, node.id)) }
+
+    /** ⭐ Everything prompt node [promptId] feeds is a MOSS on the route ([made]), so nobody reads its negative prompt. */
+    fun negativeUnread(graph: Graph, promptId: String, made: (Node) -> Boolean = ::on): Boolean =
+        graph.nodes.filter { n -> n.inputs.values.any { it.node == promptId } }.let { fed -> fed.isNotEmpty() && fed.all(made) }
+
+    /** ⚠ Pure: a steps sweep as the runner makes it: past [STEPS] it draws the [STEPS] picture again, so once is enough. */
+    fun swept(node: Node, param: String, values: List<String>): List<String> =
+        if (param != "steps" || !on(node)) values
+        else values.map { v -> if ((v.toDoubleOrNull() ?: 0.0) > STEPS) STEPS.toString() else v }.distinct()
+
+    // ---- what a picture's own records say ---------------------------------------------------------------------------
+
+    /** ⭐ The process that is running makes [modelId]'s pictures with the runner: what was LAUNCHED, not what was picked. */
+    fun ran(modelId: String): Boolean = BackendProcess.launchedHexMoss && BackendProcess.launched?.modelId == modelId
+
+    /**
+     * ⭐ The mark a run leaves beside where sampler [id] ran ([com.abrah.nightmare.canvas.Result.ranOn]), kept with the picture
+     * and in its PNG. ⚠ Never [on] for a kept picture: that asks THIS phone, and the picture may be from another one.
+     */
+    fun mark(id: String): String = "$id#hexmoss"
+
+    fun marked(ranOn: Map<String, String>, id: String): Boolean = mark(id) in ranOn
+
+    /** ⚠ Pure: a sampler's or prompt's [params] as its records may name them: what the runner did not read is left out. */
+    fun told(params: Map<String, String>, runner: Boolean): Map<String, String> =
+        if (!runner) params else params.filterKeys { it !in UNREAD && it != "negative" }
+            .mapValues { (k, v) -> if (k == "steps" && (v.toIntOrNull() ?: 0) > STEPS) STEPS.toString() else v }
+}

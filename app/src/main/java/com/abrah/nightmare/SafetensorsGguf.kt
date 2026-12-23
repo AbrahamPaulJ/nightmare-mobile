@@ -20,6 +20,7 @@ import java.nio.ByteOrder
 object SafetensorsGguf {
     const val F32 = 0
     const val F16 = 1
+    const val Q4_0 = 2
     const val Q8_0 = 8
     const val BF16 = 30
 
@@ -55,11 +56,12 @@ object SafetensorsGguf {
         open fun sourceShape(name: String, shape: LongArray): LongArray = shape
         /** The output shape (torch order) — [shape] unless the model pads it. */
         open fun outShape(name: String, shape: LongArray): LongArray = shape
-        /** [F32], [F16], [BF16] or [Q8_0]; [Q8_0] only for a row (last dim) that is a multiple of 32. */
+        /** [F32], [F16], [BF16], [Q8_0] or [Q4_0]; the last two only for a row (last dim) that is a multiple of 32. */
         abstract fun type(name: String, outShape: LongArray, dtype: String): Int
         /**
          * ⭐ The decoded values of [rows] source rows of [name] (rows [firstRow]..), each [rowLen] long at a stride of
-         * [stride] in [x], before [F32] or [Q8_0] encodes them: [Int8Gguf] scales its I8 rows and undoes ConvRot here.
+         * [stride] in [x], before [F32], [Q8_0] or [Q4_0] encodes them: [Int8Gguf] scales its I8 rows and undoes ConvRot here
+         * (and unpacks a 4-bit row, [rowLen] bytes, into the [stride] values [outShape] promised).
          */
         open fun decoded(name: String, firstRow: Long, x: FloatArray, rows: Int, rowLen: Int, stride: Int) {}
     }
@@ -70,6 +72,7 @@ object SafetensorsGguf {
         val outBytes: Long = when (type) {
             F32 -> outElements * 4
             BF16, F16 -> outElements * 2
+            Q4_0 -> outElements / 32 * 18
             else -> outElements / 32 * 34
         }
     }
@@ -114,7 +117,7 @@ object SafetensorsGguf {
             } catch (e: RuntimeException) {
                 throw IOException("$name (${dtype}, ${shape.joinToString("x")}): ${e.message ?: e.javaClass.simpleName}", e)
             }
-            if (type == Q8_0 && (out.size < 2 || out.last() % 32 != 0L)) throw IOException("$name: Q8_0 needs rows of 32")
+            if ((type == Q8_0 || type == Q4_0) && (out.size < 2 || out.last() % 32 != 0L)) throw IOException("$name: ${if (type == Q4_0) "Q4_0" else "Q8_0"} needs rows of 32")
             if (type == BF16 && dtype != "BF16") throw IOException("$name: BF16 out needs a BF16 source")
             if (type == F16 && dtype != "F16") throw IOException("$name: F16 out needs an F16 source")
             Tensor(name, shape, out, dtype, off.getLong(0), off.getLong(1), type)
@@ -273,7 +276,7 @@ object SafetensorsGguf {
             }
         }
         rule.decoded(t.name, firstRow, x, real, rowIn, rowOut)
-        return if (t.type == F32) f32Bytes(x) else q8_0(x)
+        return when (t.type) { F32 -> f32Bytes(x); Q4_0 -> q4_0(x); else -> q8_0(x) }
     }
 
     private fun pad(n: Long) = (n + ALIGN - 1) / ALIGN * ALIGN
@@ -297,6 +300,34 @@ object SafetensorsGguf {
             out.putShort(Half.toHalf(d))
             for (i in 0 until 32) {
                 out.put(Math.rint((x[o + i] * inv).toDouble()).coerceIn(-127.0, 127.0).toInt().toByte())
+            }
+        }
+        return out.array()
+    }
+
+    /**
+     * ggml's block_q4_0 as `quantize_row_q4_0_ref` writes it: an fp16 scale `d = m / -8`, `m` the value of largest
+     * magnitude with its sign, then 16 bytes, value `j` in the low half of byte `j` and value `j + 16` in the high half,
+     * each `min(15, trunc(x / d + 8.5))`; the engine reads `(q - 8) * d`.
+     */
+    internal fun q4_0(x: FloatArray): ByteArray {
+        val blocks = x.size / 32
+        val out = ByteBuffer.allocate(blocks * 18).order(ByteOrder.LITTLE_ENDIAN)
+        for (b in 0 until blocks) {
+            val o = b * 32
+            var amax = 0f
+            var max = 0f
+            for (i in 0 until 32) {
+                val v = x[o + i]
+                if (amax < kotlin.math.abs(v)) { amax = kotlin.math.abs(v); max = v }
+            }
+            val d = max / -8f
+            val inv = if (d != 0f) 1.0f / d else 0f
+            out.putShort(Half.toHalf(d))
+            for (j in 0 until 16) {
+                val lo = minOf(15, (x[o + j] * inv + 8.5f).toInt())
+                val hi = minOf(15, (x[o + 16 + j] * inv + 8.5f).toInt())
+                out.put((lo or (hi shl 4)).toByte())
             }
         }
         return out.array()

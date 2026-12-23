@@ -234,12 +234,10 @@ object Segmenter {
         val m = model(context) ?: return null
         val t0 = System.nanoTime()
         val primed = m.isReady(pk)
-        if (!primed) m.encode(photo, pk)
-        val t1 = System.nanoTime()
-        val result = m.segment(x, y) ?: return null
+        val result = m.segment(photo, pk, x, y) ?: return null
         Log.i(
-            TAG, "segment ${q(x)},${q(y)}: trunk ${if (primed) "cached" else "${(t1 - t0) / 1_000_000} ms"}, " +
-                "decode ${(System.nanoTime() - t1) / 1_000_000} ms, ${result.candidates.size} candidates",
+            TAG, "segment ${q(x)},${q(y)}: ${(System.nanoTime() - t0) / 1_000_000} ms, " +
+                "trunk ${if (primed) "cached" else "run"}, ${result.candidates.size} candidates",
         )
         synchronized(this) { cache[key] = result }
         epoch++

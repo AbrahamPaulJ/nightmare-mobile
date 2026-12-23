@@ -187,10 +187,13 @@ object Parser {
      * ⚠ Bounded at FOUR: a map is the probabilities now, 18 × 128² floats
      * ≈ 1.2 MB, where the argmax it replaced was 16 KB.
      */
-    private val cache = object : LinkedHashMap<Long, ParseModel.Labels>(4, 0.75f, true) {
+    private val cache = object : LinkedHashMap<Long, ParseModel.Labels>(KEPT, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ParseModel.Labels>) =
-            size > 4
+            size > KEPT
     }
+
+    /** How many photos' maps stay in memory. */
+    const val KEPT = 4
 
     /**
      * ⭐⭐ Bumped each time a photo's map lands in the cache. Compose state, so

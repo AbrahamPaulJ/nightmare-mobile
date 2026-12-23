@@ -8,8 +8,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -104,6 +108,27 @@ class CanvasTouchTest {
         framePending = false,
     )
 
+    /** ⭐ Audit A08-7: the fullscreen viewer's bin on an Output clears the Output, as the bin on its page does. */
+    @Test
+    fun theViewersBinClearsTheOutput() {
+        val cleared = mutableListOf<String>()
+        val state = CanvasState(
+            Workflow(com.abrah.nightmare.Graph(listOf(Node("out", com.abrah.nightmare.MediaOutputNode.name))), mapOf("out" to Pt(40f, 240f))),
+            framePending = false, previews = mapOf("out" to ("img1" to 1f)), viewing = "img1", viewingNode = "out",
+        )
+        val picture = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+        rule.setContent {
+            CanvasScreen(
+                state = state, types = types, status = emptyMap(), busy = false, image = null, imageFor = { picture },
+                onGesture = {}, onRun = {}, onBack = {},
+                onClearImage = { cleared += "image $it" }, onClearOutput = { cleared += "output $it" },
+            )
+        }
+        rule.onNodeWithContentDescription("clear this picture").performClick()
+        rule.onNodeWithText("Clear").performClick()
+        rule.runOnIdle { assertEquals(listOf("output out"), cleared) }
+    }
+
     /**
      * ⭐ Drag a node and it MOVES, and keeps moving for the whole gesture.
      *
@@ -132,6 +157,32 @@ class CanvasTouchTest {
         // The drag was 60x60 DEVICE px, which is 60/density world units.
         assertEquals("did not follow the whole drag", 40f + 60f, at.x, 2f)
         assertEquals("did not follow the whole drag", 240f + 60f, at.y, 2f)
+    }
+
+    /**
+     * ⭐⭐ Audit A08-2: what the owner writes to the flow while a finger is down survives that finger's next movement
+     * and its lift. The loop published its press-time copy at every event, which undid the write, and the lift saved it.
+     */
+    @Test
+    fun aWriteUnderAFingerSurvivesTheGesture() {
+        var state by mutableStateOf(oneNode)
+        rule.setContent {
+            density = LocalDensity.current.density
+            CanvasScreen(
+                state = state, types = types, status = emptyMap(), busy = false, image = null,
+                onGesture = { state = it },
+                onGestureStep = { change -> change(state).also { state = it } },
+                onRun = {}, onBack = {},
+            )
+        }
+        val empty = Offset(300f * density, 600f * density)
+        rule.onRoot().performTouchInput { down(empty); moveTo(empty + Offset(30f, 30f) * density) }
+        // The view model's write, between two pointer events (a new photo's fit, a Run that ended).
+        rule.runOnIdle { state = state.setParam("s", "steps", "33") }
+        rule.onRoot().performTouchInput { moveTo(empty + Offset(60f, 60f) * density); up() }
+        rule.waitForIdle()
+        assertEquals("33", state.workflow.graph.byId.getValue("s").params["steps"])
+        assertNotEquals("the pan was lost", oneNode.viewport, state.viewport)
     }
 
     /** ⭐ One finger on empty space pans the viewport. */

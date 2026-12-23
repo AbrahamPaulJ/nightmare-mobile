@@ -76,7 +76,9 @@ object DitRoute {
 
     /** ⭐ The Run on rows a model shows: [RunOn.NPU_INT8] only where it is approved. */
     fun rows(spec: ModelSpec): List<RunOn> =
-        RunOn.entries.filter { it != RunOn.NPU_INT8 || spec.family in (int8ForTest ?: INT8_FAMILIES) }
+        // ⭐ Video: Auto is the 16-bit NPU, and the GPU and CPU were never an option, so two rows that differ.
+        if (spec.family == Family.WAN) listOf(RunOn.AUTO, RunOn.NPU_INT8)
+        else RunOn.entries.filter { it != RunOn.NPU_INT8 || spec.family in (int8ForTest ?: INT8_FAMILIES) }
 
     /** ⭐ INT8 in force, picked or Auto's ([autoInt8]): the launch sets `GGML_HEXAGON_W8A8` ([BackendProcess.hmxEnv]). */
     fun int8(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn? = null): Boolean =
@@ -91,7 +93,7 @@ object DitRoute {
      * 16-bit or K-quant import stays 16-bit, and only where Auto is on the NPU at all.
      */
     fun autoInt8(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        offered(spec) && !gpu(spec, caps, RunOn.AUTO) && whyNot(spec, RunOn.NPU_INT8, caps) == null
+        spec.family != Family.WAN && offered(spec, caps) && !gpu(spec, caps, RunOn.AUTO) && whyNot(spec, RunOn.NPU_INT8, caps) == null
 
     fun gpuFamily(f: Family): Boolean = f in GPU_FAMILIES || f in trialFamilies
 
@@ -133,12 +135,21 @@ object DitRoute {
         }
     }
 
-    /** ⭐ The Run on menu offers it: DiT picture models, not video (Wan and H3 video run their own routes). */
-    fun offered(spec: ModelSpec): Boolean = spec.isDit && spec.family != Family.WAN && !spec.matte
+    /** ⭐ The Run on menu offers it: DiT picture models, and the video models with an INT8 mode to pick ([videoInt8]). */
+    fun offered(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
+        spec.isDit && !spec.matte && (spec.family != Family.WAN || videoInt8(spec, caps))
+
+    /**
+     * ⭐ Wan 2.2 Turbo and Fun Control on the 8 Elite: INT8 is a pick, never Auto's (the user, 2026-12-23). 21 % faster measured at
+     * 1280x704; at 832x480 it was 3 to 14 % (`docs/ENGINE-PERF.md` §6), and the clip is a slightly different take. ⚠ v79 alone: the
+     * other chips were not asked for or have a route of their own ([ModelSpec.int8VideoOn]). Gone once the int8 self-test fails.
+     */
+    fun videoInt8(spec: ModelSpec, caps: DeviceProbe.Caps): Boolean =
+        spec.id in ModelCatalog.INT8_VIDEO_IDS && caps.known && caps.qualcomm && caps.arch == 79 && !caps.ditNoHmx && !DeviceProbe.hmxI8Bad
 
     /** ⭐ The pick in force: the person's when this phone can do it, else Auto. */
     fun effective(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn = choice(spec.id)): RunOn {
-        if (!offered(spec)) return RunOn.AUTO
+        if (!offered(spec, caps)) return RunOn.AUTO
         return if (whyNot(spec, pick, caps) == null) pick else RunOn.AUTO
     }
 

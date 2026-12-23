@@ -24,10 +24,10 @@ The list is ordered by **what the flow asks of your phone**, lightest first:
 | [Image edit](image-edit.md) | A photo changed to follow an instruction | FLUX.2 or Qwen Image, 8 Gen 3 |
 | [Remove background](remove-background.md) | A photo with a transparent background, soft edges kept | RMBG 3.0, 8 Gen 3, 12 GB |
 | [Character from one picture](character.md) | Your picture's character in a new scene, no LoRA | an Anima DiT model and SnapRef (373 MB), 8 Elite |
-| [Text to video](video.md#text-to-video) | A prompt into a clip of up to 5 seconds | Wan 2.2 Turbo, 8 Gen 3 or newer (experimental on 8s Gen 3 and 8s Gen 4) |
-| [Image to video](video.md#image-to-video) | A photo as the first frame of a clip | Wan 2.2 Turbo, 8 Gen 3 or newer (experimental on 8s Gen 3 and 8s Gen 4) |
+| [Text to video](video.md#text-to-video) | A prompt into a clip of up to 5 seconds | Wan 2.2 Turbo, 8 Gen 2 or newer (experimental on 8 Gen 2, 7+ Gen 3, 8s Gen 3 and 8s Gen 4; also 8 Gen 1 and 8+ Gen 1, up to 832 × 480 and 2 seconds, experimental) |
+| [Image to video](video.md#image-to-video) | A photo as the first frame of a clip | Wan 2.2 Turbo, 8 Gen 2 or newer (experimental on 8 Gen 2, 7+ Gen 3, 8s Gen 3 and 8s Gen 4; also 8 Gen 1 and 8+ Gen 1, up to 832 × 480 and 2 seconds, experimental) |
 | [Text to video (14B)](video.md) | A picture from your prompt, then a clip that starts on it | Wan 2.2 14B, 8 Gen 3, 12 GB |
-| [Motion transfer](video.md) | Your picture's subject moving like the person in a video | Wan 2.2 Fun Control, 8 Gen 3 or newer (experimental on 8s Gen 3 and 8s Gen 4) |
+| [Motion transfer](video.md) | Your picture's subject moving like the person in a video | Wan 2.2 Fun Control, 8 Gen 2 or newer (experimental on 8 Gen 2, 7+ Gen 3, 8s Gen 3 and 8s Gen 4) |
 | [Music](music.md) | A song from a description and your lyrics | ACE-Step 1.5 (4.4 GB) |
 | [Reference to video](video.md#text-to-video-with-sound-minimax-h3) | Your photo's subject in a new scene, with sound | MiniMax H3 Reference, 8 Gen 3, 12 GB |
 

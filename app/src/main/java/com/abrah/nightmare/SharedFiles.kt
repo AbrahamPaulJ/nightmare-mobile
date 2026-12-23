@@ -134,6 +134,8 @@ object SharedFiles {
     }
 
     /** ⚠ Every part name the catalogue's DiT models list, less the weights and their own LoRAs. */
+    internal fun isPart(name: String): Boolean = name in partNames
+
     private val partNames: Set<String> by lazy {
         val dits = (ModelCatalog.builtIn + ModelCatalog.video).filter { it.isDit }
         val loras = dits.mapNotNull { it.ownLora }.toSet() +
@@ -334,8 +336,11 @@ object SharedFiles {
         for ((name, target) in refs) if (!File(dir, name).exists()) link(target, File(view, name))
         val shared = File(dir.parentFile, CustomModels.DIT_SHARED)
         val sharedLink = File(viewsRoot, CustomModels.DIT_SHARED)
-        if (shared.isDirectory && !java.nio.file.Files.isSymbolicLink(sharedLink.toPath())) {
-            sharedLink.deleteRecursively()
+        // ⭐ Audit A07-8: also when the link names another place: after the models folder was moved it still named the old one.
+        val linked = runCatching { java.nio.file.Files.readSymbolicLink(sharedLink.toPath()) }.getOrNull()
+        if (shared.isDirectory && linked != shared.toPath().toAbsolutePath()) {
+            // ⚠ A link is deleted as a link: `deleteRecursively` would empty the folder it names.
+            if (linked != null) sharedLink.delete() else sharedLink.deleteRecursively()
             link(shared, sharedLink)
         }
         return view

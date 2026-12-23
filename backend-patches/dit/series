@@ -1,12 +1,12 @@
-# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-wan212, ABI 111)
+# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-wan231, ABI 111)
 # is xororz/local-dream v3.0.0-alpha.4 with these patches applied in this order by
-# .github/workflows/dit-engine.yml (CI run 51062321356, branch dit-211-engine, hexagon_tag v0.7, NDK 29.0.14206865, skels "v69 v73 v75").
+# .github/workflows/dit-engine.yml (CI run 51199414767, branch v69-wan, hexagon_tag v0.7, NDK 29.0.14206865, skels "v69 v73 v75").
 # Pass them as the workflow's `patch` input:
 #
 #   gh workflow run dit-engine.yml -f local_dream_ref=v3.0.0-alpha.4 -f skels="v69 v73 v75" \
 #     -f patch="$(grep -v '^#' backend-patches/dit/series | tr '\n' ' ')"
 #
-# The skels in the APK (assets/ditlibs) are v69-v81 from that run and v85 from CI 51062328651: this list + 033b-hexagon-v85-skel-only.ggml.patch
+# The skels in the APK (assets/ditlibs) are v69-v81 from CI 51062321356 (this list without 230 and 231, which change the engine only) and v85 from CI 51062328651: this list + 033b-hexagon-v85-skel-only.ggml.patch
 # with hexagon_tag v0.8 (Hexagon SDK 6.7) and skels "v85". They move together: an older skel does not fit a newer engine.
 # tools/fetch_prebuilt_assets.sh fetches them from the engine's release, under the name in DitEngine.SKELS_ZIP (1.6.430 and before: ditlibs.zip).
 # Skels: ditlibs-211.zip; 211 changes v73 to v85 (v69 is queue201's file, byte for byte), 212 the engine only. 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 and 192 change the engine only.
@@ -192,5 +192,7 @@ backend-patches/dit/191-moss-extern-preview.sdcpp.patch
 backend-patches/dit/192-anima-snapref-duo.sdcpp.patch
 backend-patches/dit/211-hexagon-w8a8-q4_1.ggml.patch
 backend-patches/dit/212-wan-text-embedded-once.sdcpp.patch
+backend-patches/dit/230-wan-extern.sdcpp.patch
+backend-patches/dit/231-cpu-conv3x3-copy.ggml.patch
 backend-patches/dit/240-qwen21-fused-blocks.sdcpp.patch
 # 241-model-sigmas-env is in the repo but NOT built: Qwen Turbo's own noise levels left a fine grid the default schedule does not (2026-12-24).

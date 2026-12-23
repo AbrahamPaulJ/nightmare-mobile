@@ -5,6 +5,7 @@ import com.abrah.nightmare.NODE_TYPES
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.SdSampler
 import com.abrah.nightmare.sources
+import kotlinx.coroutines.async
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,6 +24,59 @@ import java.net.URL
  */
 @RunWith(RobolectricTestRunner::class)
 class ApiTest {
+
+    /** ⭐ Audit A07-3: the API switched off mid-render (its worker interrupted) stops the render and waits for its end. */
+    @Test(timeout = 30_000)
+    fun switchingTheApiOffStopsTheRenderBeforeTheLockIsFree() {
+        val core = ApiCore(androidx.test.core.app.ApplicationProvider.getApplicationContext(), com.abrah.nightmare.HarnessOps(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext(),
+            object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} },
+        ), "api")
+        val started = java.util.concurrent.CountDownLatch(1)
+        val ended = java.util.concurrent.atomic.AtomicBoolean()
+        val aborted = java.util.concurrent.atomic.AtomicBoolean()
+        val job = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).async<Any?> {
+            try {
+                started.countDown()
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                // A render takes a moment to stop.
+                Thread.sleep(300)
+                ended.set(true)
+            }
+        }
+        var answer: Any? = null
+        var endedFirst = false
+        val worker = Thread { answer = core.awaitRun(job) { aborted.set(true) }; endedFirst = ended.get() }
+        worker.start()
+        started.await()
+        worker.interrupt()
+        worker.join()
+        assertEquals("cancelled", answer)
+        assertTrue("the open stream is cut", aborted.get())
+        assertTrue("the render had ended when the lock is freed", endedFirst)
+    }
+
+    /** ⭐ …and a first 8 Gen 1 launch's conversion with it, which no open stream and no coroutine cancel reaches. */
+    @Test
+    fun stoppingARenderStopsTheConversionInItsLaunch() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val core = ApiCore(ctx, com.abrah.nightmare.HarnessOps(
+            ctx, object : com.abrah.nightmare.HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} },
+        ), "api")
+        val killed = java.util.concurrent.atomic.AtomicBoolean()
+        com.abrah.nightmare.HexAnima.converter = object : Process() {
+            override fun destroy() { killed.set(true) }
+            override fun destroyForcibly(): Process { killed.set(true); return this }
+            override fun exitValue() = 0
+            override fun waitFor() = 0
+            override fun getInputStream() = java.io.ByteArrayInputStream(ByteArray(0))
+            override fun getErrorStream() = java.io.ByteArrayInputStream(ByteArray(0))
+            override fun getOutputStream() = java.io.ByteArrayOutputStream()
+        }
+        try { core.abortRender() } finally { com.abrah.nightmare.HexAnima.converter = null }
+        assertTrue(killed.get())
+    }
 
     // --- the server -------------------------------------------------------------------
 
@@ -263,6 +317,58 @@ class ApiTest {
         assertEquals(null, shapeOf(0.0, 1.0, 100))
     }
 
+    /** ⭐ Audit A07-5: an A1111 client's own 32-bit seed is taken whole and is the seed the sampler sends. */
+    @Test
+    fun aLargeSeedFromAClientIsTheSeedThatRuns() {
+        for (seed in listOf(2147483648L, 4294967295L)) {
+            val g = apply("""{"flow":"x","seed":$seed}""")
+            val written = g.byId.getValue("generate").params["seed"]
+            assertEquals(seed.toString(), written)
+            assertEquals(seed, com.abrah.nightmare.seedOf(written).toLong() and 0xFFFFFFFFL)
+        }
+        assertEquals("1125899906842624123", apply("""{"flow":"x","seed":1125899906842624123}""").byId.getValue("generate").params["seed"])
+        assertEquals("18446744073709551615", apply("""{"flow":"x","seed":"18446744073709551615"}""").byId.getValue("generate").params["seed"])
+        assertTrue(refused("""{"flow":"x","seed":"lucky"}""").contains("number"))
+    }
+
+    /** ⭐ Audit A07-1: the token runs flows, it does not read the phone's pictures through a `uri`. */
+    @Test
+    fun aRequestCannotPointANodeAtAFileOnThePhone() {
+        val own = { v: String -> v.startsWith("/uploads/r1/") }
+        fun refusedFile(g: Graph, stored: Graph?): String? = try {
+            refuseForeignFiles(g, stored, own); null
+        } catch (e: ApiError) {
+            assertEquals(400, e.code); e.message
+        }
+        val photo = "/storage/emulated/0/DCIM/Camera/a.jpg"
+        // In `params`, over a stored flow.
+        val viaParams = apply("""{"flow":"x","params":{"image":{"uri":"$photo"}}}""")
+        assertTrue(refusedFile(viaParams, flow())!!.contains("image"))
+        assertTrue(refusedFile(apply("""{"flow":"x","params":{"image":{"drawing":"$photo"}}}"""), flow())!!.contains("drawing"))
+        assertTrue(refusedFile(apply("""{"flow":"x","params":{"image":{"uri":"content://media/external/images/media/12"}}}"""), flow()) != null)
+        // In a `graph` body nothing is stored, so any file it names is refused.
+        assertTrue(refusedFile(viaParams, null) != null)
+        val video = Graph(listOf(Node("clip", com.abrah.nightmare.npu.LoadVideoNode.name, params = mapOf("uri" to photo))))
+        assertTrue(refusedFile(video, null)!!.contains("clip"))
+        // ⭐ CHECK-B: the pictures a sampler loads itself (ControlNet, IP-Adapter, the mask) are files too.
+        for (k in listOf("control_image", "ip_image", "mask_image")) {
+            val sampler = Graph(listOf(Node("swap", "sd15.sample", params = mapOf(k to photo))))
+            assertTrue(k, refusedFile(sampler, null)!!.contains(k))
+            assertEquals(k, null, refusedFile(sampler, sampler))
+            assertEquals(k, null, refusedFile(Graph(listOf(Node("swap", "sd15.sample", params = mapOf(k to "/uploads/r1/m.png")))), null))
+        }
+        // ⭐ A `model` of another family retypes the sampler: its own pictures are still the stored flow's; another file is not.
+        for (k in listOf("control_image", "ip_image", "mask_image", com.abrah.nightmare.AddObjects.PARAM)) {
+            val was = Graph(listOf(Node("swap", "sd15.sample", params = mapOf(k to photo))))
+            assertEquals(k, null, refusedFile(Graph(listOf(Node("swap", "sdxl.sample", params = mapOf(k to photo)))), was))
+            assertTrue(k, refusedFile(Graph(listOf(Node("swap", "sdxl.sample", params = mapOf(k to "$photo.png")))), was) != null)
+        }
+        // What stays allowed: an upload of this request, an empty picture, and what the stored flow already holds.
+        assertEquals(null, refusedFile(apply("""{"flow":"x","images":{"image":"AAAA"}}""") { _, _ -> "/uploads/r1/image.bin" }, flow()))
+        assertEquals(null, refusedFile(flow(), null))
+        assertEquals(null, refusedFile(viaParams, viaParams))
+    }
+
     @Test
     fun everyMistakeIsNamedBeforeAnythingRuns() {
         assertTrue(refused("""{"flow":"x","params":{"nope":{"seed":"1"}}}""").contains("nope"))
@@ -273,5 +379,40 @@ class ApiTest {
         assertTrue(refused("""{"flow":"x","images":{"generate":"AAAA"}}""").contains("not an image node"))
         assertTrue(refused("""{"flow":"x","colour":"red"}""").contains("unknown field"))
         assertTrue(refused("""{"prompt":"a"}""").contains("exactly one"))
+    }
+
+    /**
+     * ⭐ Audit A07-9: a small body sent a byte at a time held a worker for as long as the sender liked (no token is
+     * asked below 64 KB). It shares the head's deadline now: the connection is closed and the handler never runs.
+     */
+    @Test
+    fun aSlowSmallBodyIsCutOffAtTheDeadline() {
+        val handled = java.util.concurrent.atomic.AtomicInteger()
+        val s = MiniHttp(0, { _, r -> handled.incrementAndGet(); r.json(200, "{}") }, deadlineMs = 300)
+        s.start()
+        try {
+            java.net.Socket("127.0.0.1", s.boundPort).use { c ->
+                c.soTimeout = 8000
+                val out = c.getOutputStream()
+                out.write("POST /run HTTP/1.1\r\nHost: x\r\nContent-Length: 64\r\n\r\n".toByteArray())
+                out.flush()
+                val began = System.nanoTime()
+                val closed = runCatching {
+                    repeat(20) {
+                        out.write('a'.code)
+                        out.flush()
+                        Thread.sleep(100)
+                    }
+                    c.getInputStream().read()
+                }
+                assertTrue("the server hung up", closed.isFailure || closed.getOrNull() == -1)
+                // ⚠ Before the client's own 8 s timeout, which is a failure too: without this the old server passed.
+                val ms = (System.nanoTime() - began) / 1_000_000
+                assertTrue("the server hung up, not the client's timeout ($ms ms)", ms < 6000)
+            }
+            assertEquals(0, handled.get())
+        } finally {
+            s.stop()
+        }
     }
 }

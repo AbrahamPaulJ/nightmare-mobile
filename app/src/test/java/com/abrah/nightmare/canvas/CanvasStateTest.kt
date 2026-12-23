@@ -1035,6 +1035,24 @@ class CanvasStateTest {
         assertEquals(setOf("s"), after.selection)
     }
 
+    /** ⭐ Audit A08-8: resting a finger on a chosen node keeps the group and its drag; on another node it adds that one. */
+    @Test
+    fun aLongPressInsideAMultiSelectionKeepsIt() {
+        val s = box("s")
+        val at = Pt(s.topLeft.x + 90f, s.topLeft.y + 20f)
+        // ⚠ To the LIFT: the selection was right under the finger and thrown away when it left.
+        val held = state.copy(multiSelect = true, selection = setOf("s", "x")).press(at, types).longPress()
+        assertEquals(setOf("s", "x"), held.release(at, types).selection)
+        val moved = held.drag(Pt(at.x + 60f, at.y), Pt(60f, 0f), types)
+        assertTrue("the drag still moves it", moved.workflow.positions["s"]!!.x > state.workflow.positions["s"]!!.x)
+        assertEquals(setOf("s", "x"), moved.release(Pt(at.x + 60f, at.y), types).selection)
+        val only = state.copy(multiSelect = true, selection = setOf("s")).press(at, types).longPress().release(at, types)
+        assertTrue("the only chosen node keeps the mode on", only.multiSelect)
+        val other = state.copy(multiSelect = true, selection = setOf("x")).press(at, types).longPress().release(at, types)
+        assertEquals(setOf("s", "x"), other.selection)
+        assertTrue(other.multiSelect)
+    }
+
     /** ⚠ A long press on empty space is not a selection of nothing. */
     @Test
     fun aLongPressOnTheBackgroundDoesNothing() {
@@ -1273,4 +1291,16 @@ class CanvasStateTest {
         assertNull("no stale clip", recreated.videos[newId])
     }
 
+    /** ⭐ Audit A08-5: a corner resize starts from the width the node is drawn at; a wide type jumped to half. */
+    @Test
+    fun aResizeStartsFromTheDrawnWidth() {
+        val base = types.getValue("core.output")
+        val wide = types + ("core.output" to object : com.abrah.nightmare.NodeType by base {
+            override val defaultWidth: Float? = 380f
+        })
+        val d = layout(state.workflow, wide).first { it.id == "d" }
+        assertEquals(380f, d.width, 0.01f)
+        val g = state.press(Pt(d.right, d.bottom), wide).gesture as Gesture.ResizingNode
+        assertEquals(d.width, g.startWidth, 0.01f)
+    }
 }

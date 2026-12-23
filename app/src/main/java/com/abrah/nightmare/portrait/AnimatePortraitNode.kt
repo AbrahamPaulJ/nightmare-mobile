@@ -138,7 +138,11 @@ object AnimatePortraitNode : NodeType {
                         ?: throw IllegalStateException("node \"${node.id}\": ${NativePortrait.lastError()}")
                     val bmp = Bitmap.createBitmap(moved, w, h, Bitmap.Config.ARGB_8888)
                     if (i == 0) first = bmp
-                    loop += Bitmap.createScaledBitmap(bmp, (w * loopScale).toInt().coerceAtLeast(2), (h * loopScale).toInt().coerceAtLeast(2), true)
+                    // ⚠ Audit A12-3: [ClipStore.put] keeps one of every [ClipStore.EVERY] of these; a long clip hands over
+                    // fewer, so its loop stays within [ClipStore.MAX_FILM] and nothing past that is made.
+                    if (i % (com.abrah.nightmare.ClipStore.everyFor(count) / com.abrah.nightmare.ClipStore.EVERY).coerceAtLeast(1) == 0) {
+                        loop += Bitmap.createScaledBitmap(bmp, (w * loopScale).toInt().coerceAtLeast(2), (h * loopScale).toInt().coerceAtLeast(2), true)
+                    }
                     ctx.onProgress(com.abrah.nightmare.Ops.Progress(((i + 1) * 100 / count).coerceIn(0, 100), 100, 0L))
                     prev = bmp
                     bmp

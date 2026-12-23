@@ -79,6 +79,8 @@
 <!-- Models and upscalers. -->
 <string name="download">ダウンロード</string>
 <string name="download_queued">キュー待ち</string>
+<string name="download_starts_after">%2$s のダウンロードが終わると %1$s が始まります</string>
+<string name="download_wait_for">%1$s をダウンロード中です。終わってからこれをダウンロードしてください</string>
 <string name="download_mb">%1$d MB をダウンロード</string>
 <string name="delete">削除</string>
 <string name="use">使う</string>
@@ -94,6 +96,7 @@
 <string name="stop_run_confirm">停止</string>
 <string name="stop_run_keep">実行を続ける</string>
 <string name="importing_model">%1$s をインポート中…</string>
+<string name="import_packed_unnamed">このファイルは重みを 1 バイトに 2 つずつ詰めており、エンジンでは読めません。GGUF 版か fp8 版をインポートしてください。</string>
 <string name="importing_working">アーカイブを読み取り中</string>
 <!-- The output shape controls on the model in use. -->
 <string name="resolution">解像度</string>
@@ -119,6 +122,7 @@
 <string name="video_models_note">%1$s GB を21個のパートに分けてダウンロードします。中断しても再開できるため、接続が切れてもそのファイル分だけの損失で済みます。</string>
 <string name="video_about">NPU 上でのテキストから動画と画像から動画です。バックエンドもチェックポイントもありません。</string>
 <string name="wan_about">Wan 2.2 によるテキストから動画と画像から動画です。832x480 または 1280x704 で5秒のクリップを生成します。Neodragon より遅いですが、品質ははるかに上です。6.25 GB の内訳は、Wan 2.2 Turbo DiT、その umT5 テキストエンコーダ、小さなデコーダです。</string>
+<string name="wan_about_gen1">Wan 2.2 によるテキストから動画と画像から動画です。6.25 GB の内訳は、Wan 2.2 Turbo DiT、その umT5 テキストエンコーダ、小さなデコーダです。</string>
 <string name="wan14_i2v_about">Wan 2.2 14B による画像から動画です。あなたの画像が、14B の動きと精細さで動き出します。画像から動画を開いてモデルに Wan 2.2 14B を選ぶか、テキストから動画（14B）フローを使ってください。8 Elite では 480x832 で2秒に約9分、720x1280 で1秒に約12分かかります。大きいサイズのほうが顔はずっとシャープに出ます。8 Elite 以降、RAM 12 GB 以上のスマホが必要です。約 21 GB（4ステップ高速化を組み込んだ 8.6 GB のモデル2つ）で、Wan 2.2 Turbo がインストール済みならテキストエンコーダを共有します。Wi-Fi のご利用をおすすめします。</string>
 <string name="wan13_nsfw_about">NSFW Wan 1.3B（コミュニティによる Wan 2.1 のファインチューン、NSFW-API）による、アダルトコンテンツ向けのテキストから動画です。テキストのみで、画像の入力はできません。同じ長さでは Wan 2.2 Turbo より遅く、8 Elite では 832x480 で2秒に約2分かかります。8 Elite 以降が必要です。ダウンロードは 2.8 GB で、スマホ上で 1.5 GB に変換され、さらに 91 MB の高速化が加わります。Wan 2.2 Turbo がインストール済みなら、その 3.7 GB のテキストエンコーダを共有します。Wi-Fi のご利用をおすすめします。</string>
 <string name="mb_of_total">%1$d / %2$d MB</string>
@@ -163,6 +167,7 @@
 <string name="clean_temp_none">クリーンするものはありません。</string>
 <string name="clean_temp_confirm">%1$d MB の一時ファイルを削除しますか？</string>
 <string name="clean_temp_confirm_body">未完了のダウンロードは、再開ではなく最初からやり直しになります。モデル、画像、保存済みフロー、埋め込みには触れません。</string>
+<string name="clean_temp_route_copies">「Anima、MOSS、Wan を NPU で実行」がオフのため、NPU 用のコピーも削除します。モデル自体は残ります。</string>
 <!-- A recommended flow this chip cannot run: chip, its HTP arch, the one needed. -->
 <string name="flow_unsupported">%1$s は HTP v%2$d です。このフローには v%3$d（Snapdragon %4$s）が必要です。</string>
 <string name="segmenter_loading">セグメンターを読み込み中です。画像への最初のタップには少し時間がかかります…</string>
@@ -275,6 +280,11 @@
 <string name="run_lora_motion_skipped">モーション転送は LoRA を使用しません。プロンプトの "%1$s" はスキップされました</string>
 <string name="run_wan_ram_warning">%2$s 秒の %1$s には NPU 上で約 %3$s GB が必要で、このスマホの RAM %4$s GB に余裕をもって収まる量を超えています。アプリが停止したり再起動したりする場合があります。480p 以下、または秒数を短くするほうが安全です</string>
 <string name="run_wan_npu_warning">%1$s を %2$s 秒間実行するには約 %3$s GB の NPU メモリが一度に必要ですが、このスマートフォンの NPU の上限を超えているため、おそらく失敗します。それでも実行します</string>
+<string name="run_wan_gen1_parts">このスマートフォンの Wan は 1 本の動画につき 1 パートだけ作ります：%1$s 個のうち最初のパートを作ります</string>
+<string name="run_wan_gen1_loras">このスマートフォンの Wan は LoRA を使えません：%1$s をスキップしました</string>
+<string name="run_wan_needs_switch">%1$s は、このスマートフォンでは NPU 用カーネルでのみ動作します。設定で「%2$s」をオンにしてください</string>
+<string name="run_moss_needs_switch">このスマートフォンの %1$s は NPU 用に変換済みで、容量を節約するため元のファイルは削除されています。設定で「%2$s」をオンにするか、モデルをもう一度ダウンロードしてください</string>
+<string name="run_wan_gen1_picture">このスマートフォンの Wan は、今のところテキストからのみ動画を作ります。画像の接続を外すか、「テキストから動画」を開いてください</string>
 <string name="run_wan_streams_anyway">このクリップは「動画：モデルをストリーミング」の設定にかかわらずモデルをストリーミングします。このスマートフォンの NPU では全体を保持できません。</string>
 <string name="run_sdxl_lowram_anyway">このスマートフォンでは、スイッチの設定にかかわらず SDXL は低 RAM モードで実行されます。そうしないと、16 GB 未満のスマートフォンでは SDXL がメモリを使い切り、Android がアプリを終了させてしまいます。</string>
 <string name="run_moss_few_steps">この MOSS モデルは %1$d ステップ用に作られています。それより少ないと、暗く平坦な部分がブロック状になります。4 ステップには 4 ステップ用モデルをお使いください。</string>
@@ -282,8 +292,11 @@
 <string name="run_moss_pack_first">この最初の実行では、NPU 用に MOSS-Image の 12 GB のコピーを作るため数分かかります。その間、Android がバックグラウンドのアプリを閉じることがあります。開いている内容は先に保存してください。</string>
 <string name="run_dit_hexanima">%1$s はこのスマートフォンの NPU で、HexAnima の 8 Gen 1 用カーネルを使って実行されます。</string>
     <string name="run_dit_all_cpu">この端末では %1$s を CPU で実行します。NPU ではこのモデルを実行できず、GPU ルートも対応していません。1 ステップに数分、大きな画像では 1 時間以上かかることがあります（テスターの 1024x1024・18 ステップで 96 分）。キャンバスを小さくするかステップを減らすと早く終わります。</string>
+    <string name="run_moss_off_npu">%1$s は、この端末の NPU ではテキストからの生成のみ対応しています。「顔を修正」「手を修正」、または入力画像やマスクを使うと CPU での実行になり、1 ステップに数分かかることがあります。使わなければ NPU で生成します。</string>
 <string name="run_dit_cpu_quant">このモデルの重みは %1$s で、NPU では実行できません。CPU で実行されるため、10 倍以上遅くなります。同じモデルの Q4_0 または Q8_0 版は NPU で実行できます。</string>
-<string name="run_v69_npu_off">このチップで NPU ルートが停止したため、設定の「Anima と MOSS を NPU で実行 (HexAnima カーネル)」をオフにしました。次回の実行では GPU または CPU を使用します。</string>
+<string name="run_v69_npu_off">このチップで NPU ルートが停止したため、設定の「Anima、MOSS、Wan を NPU で実行 (HexAnima カーネル)」をオフにしました。次回の実行では GPU または CPU を使用します。</string>
+<string name="models_not_deleted">一部のファイルを削除できませんでした。もう一度お試しいただくか、アプリを再起動してからお試しください。</string>
+<string name="run_npu_hangs">NPU が 2 回続けて応答しなくなりました。繰り返す場合は、設定の「%1$s」をオフにしてください。次回の実行から GPU または CPU を使います。</string>
 <string name="run_ref_fit_warning">参照ありの %1$s：%2$s はこのスマートフォンには大きすぎる可能性があり、失敗するかもしれません。%3$s なら収まります。それでも実行します</string>
 <string name="run_h3_edit_raised">MiniMax H3 Image はこの小ささの編集ではぼやけます：%2$s ではなく %1$s でレンダリングします</string>
 <string name="feature_missing_convert">この変換には %1$s が含まれていません。npuforge で %1$s にチェックを入れて再変換してください。</string>
@@ -354,6 +367,7 @@
 <string name="lb_open_page">ページを開く</string>
 <string name="lb_trigger">トリガー：%1$s</string>
 <string name="lb_no_file">このバージョンには .safetensors ファイルがありません</string>
+<string name="lb_none_importable">このモデルには、ここにインポートできるファイルがありません</string>
 <string name="lb_too_large">LoRA としては大きすぎます</string>
 <string name="lb_early_access">早期アクセス。まだダウンロードできません</string>
 <string name="lb_early_access_until">%1$s まで早期アクセス</string>
@@ -492,6 +506,7 @@
 <string name="results_cd_filter">これらの結果を絞り込む</string>
 <string name="results_cd_clear_filter">絞り込みを解除</string>
 <string name="results_no_favourites">まだスター付きのものがありません。画像のスターを押すとここに表示されます。</string>
+<string name="results_no_match">フィルターに一致する画像がありません。</string>
 <string name="results_selected">%1$d 件選択中</string>
 <string name="results_cd_unstar_selected">選択したもののスターを外す</string>
 <string name="results_cd_star_selected">選択したものにスターを付ける</string>
@@ -745,6 +760,8 @@
 <string name="dit_hvx_only">%1$s では DiT モデルは CPU で動作します：そこの NPU は最初のステップを終えられません。低速です：512x512 の画像に約 15〜20 分かかります</string>
 <string name="dit_chip_blocked">まだ %1$s では動作しません：そこでのテストはどれもノイズになりました。インストールされている場合は、削除すると容量が空きます</string>
 <string name="wan_int8_experimental">%1$s では実験的な対応です：同じ動作に設定した別の端末で確認済みで、実機ではまだ確認していません</string>
+<string name="wan_gen1_note">%1$s では実験的な対応です：テキストまたは画像から最長 %2$s 秒の動画を作ります。同じ動作に設定した別の端末で確認済みで、実機ではまだ確認していません。最初の動画で、NPU 用に 5.1 GB のモデルのコピーが追加されます</string>
+<string name="moss_experimental">%1$s では実験的な対応です：実機ではまだ動かしていません</string>
 <string name="wan_int8_blocked">%1$s での Wan 動画には NPU の 8 ビットモードが必要ですが、この端末ではオフになっているか、チェックに失敗しました</string>
 <string name="test_npu">NPU をテスト</string>
 <string name="diagnose">診断</string>
@@ -866,6 +883,7 @@
 <string name="flow_snapref_about">画像のキャラクターを新しいシーンに描きます。Anima と SnapRef を使用します。髪と顔は保たれますが、服装は変わることがあるため、プロンプトに書いてください。</string>
 <string name="flow_t2v_name">テキストから動画</string>
 <string name="flow_t2v_about">プロンプトからクリップを作ります。デフォルトは Wan 2.2 Turbo（数分かかりますが格段に高品質）です。約30秒で2秒のクリップにするなら、動画ノードを Neodragon に切り替えてください。</string>
+<string name="flow_t2v_about_gen1">プロンプトから Wan 2.2 Turbo で短いクリップを作ります。</string>
 <string name="flow_i2v_name">画像から動画</string>
 <string name="flow_t2v14_name">テキストから動画 (14B)</string>
 <string name="flow_h3ref_name">参照から動画</string>
@@ -873,7 +891,9 @@
 <string name="title_i2v14">画像から動画 (14B)</string>
 <string name="flow_t2v14_about">画像モデルがプロンプトから最初のフレームを作り、Wan 2.2 14B がそれを動かします。動きと細部は最良ですが、低速です。先に画像を確認してください。新しい画像は数秒、新しいクリップは数分かかります。</string>
 <string name="flow_i2v_about">画像をクリップの最初のフレームにして、プロンプトの指定どおりに動かします。デフォルトは Wan 2.2 Turbo です。速さを求めるなら動画ノードで Neodragon を選んでください。</string>
+<string name="flow_i2v_about_gen1">画像を短いクリップの最初のフレームにして、プロンプトの指定どおりに Wan 2.2 Turbo で動かします。</string>
 <string name="hint_wan_seconds">クリップの長さ（秒）で、各秒24フレームです。0 にすると静止画1枚になります。480p で5秒だと、8 Elite で約3分かかります。</string>
+<string name="hint_wan_seconds_gen1">クリップの長さ（秒）で、各秒24フレームです。短いほど早く終わります。</string>
 <string name="hint_wan_size">推奨: 1280x704 または 704x1280。Wan 2.2 が想定しているサイズです。832x480 または 480x832 は約3倍速いですが、柔らかく見えたり歪んだりすることがあります。1280x704 分のピクセル数までの任意の形が使え、超えるともう一方の辺が縮みます。</string>
 <string name="hint_wan14_size">推奨: 顔や細部には 1280x720 または 720x1280（8 Elite で1秒に約12分）。まず試すなら 832x480 または 480x832（1秒に約5分）ですが、顔は柔らかくなります。1280x720 分のピクセル数までの任意の形が使え、超えるともう一方の辺が縮みます。</string>
 <string name="hint_wan13_size">832x480 または 480x832 がネイティブサイズで、作れる最大です。小さいほど速くなります。832x480 分のピクセル数までの任意の形が使え、超えるともう一方の辺が縮みます。</string>
@@ -1280,6 +1300,8 @@
 <string name="run_hires_no_upscaler">ハイレゾ修正をスキップしました：アップスケーラーがインストールされていません。モデルでダウンロードしてください</string>
 <string name="run_hires_too_large">ハイレゾ修正をスキップしました：%1$dx%2$d は 2 倍にするには大きすぎます</string>
 <string name="run_hires_no_square">ハイレゾ修正をスキップしました：そのためのモデルを %1$dx%2$d で読み込めませんでした</string>
+<string name="run_hires_not_this_model">ハイレゾ修正をスキップしました：このモデルはディテールを描き直せません</string>
+<string name="run_hires_not_redrawn">ハイレゾ修正：ディテールを描き直せませんでした。拡大した画像を残します</string>
 <string name="run_hires_upscaling">ハイレゾ修正：×2 にアップスケール中</string>
 <string name="run_enlarging">×2 に拡大中</string>
 <string name="run_enlarge_no_upscaler">拡大しませんでした：アップスケーラーがインストールされていません。モデルでダウンロードしてください</string>
@@ -1528,6 +1550,8 @@
 <string name="hint_wan_keep_colours">すべてのパートを最初のフレームの色に合わせるため、長いクリップが徐々に暗くなったり赤くなったりしません。明るさが変化する想定のクリップではオフにしてください。</string>
 <string name="run_smooth_chip">スムーズモーションには Snapdragon 8 Gen 3 以降が必要です。クリップは %1$s fps のままです</string>
 <string name="run_smooth_size">スムーズモーションは最大 1280x736 または 736x1280 まで対応します；%1$s はそれより大きいです。クリップは %2$s fps のままです</string>
+<string name="run_smooth_failed">スムーズモーションに失敗しました（%1$s）。クリップは %2$s fps のままです</string>
+<string name="run_frames_kept">クリップの生成は終わっており、フレームは1日間、または一時ファイルを消去するまで保存されます。もう一度「実行」を押すと、生成し直さずに仕上げます</string>
 <string name="interp_about">各ペアの間に新しいフレームを生成して Wan クリップのフレームレートを2倍にします。動画ノードのスムーズモーションスイッチ用です (IFRNet, MIT)。</string>
 <string name="models_delete_interp_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。スムーズモーションがオンの動画ノードは再度要求します。</string>
 <string name="whole_body_about">Motion transfer の Pose モードのために、全フレームから人物の体・手・顔を読み取ります (DWPose, Apache 2.0)。</string>
@@ -1573,8 +1597,8 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
 <string name="heat_pause_at_hint">40 °C はバッテリーに最も優しく、停止は最も多くなります。50 °C は停止が最も少なく、45 °C を超えるとバッテリーの劣化が早まります。</string>
 <string name="gpu_title">GPU</string>
 <string name="gpu_note">NPU で DiT モデルを実行できない端末向け、およびグラフィックスチップを試したい方向けです。</string>
-<string name="dit_v69_npu">Anima と MOSS を NPU で実行 (HexAnima カーネル)</string>
-<string name="dit_v69_npu_hint">このチップでは Anima と MOSS-Image を HexAnima のカーネルで NPU 実行します。初回に 40 MB をダウンロードし、モデルごとに一度だけ変換済み重みを作成します(Anima は約 2.5 GB、MOSS-Image は 12 GB で元のファイルも残ります)。画像のデコードも NPU で行います。生成に失敗した場合、アプリはこの設定をオフにし、次回の実行では GPU または CPU を使います。他の DiT モデルは GPU または CPU で実行されます。</string>
+<string name="dit_v69_npu">Anima、MOSS、Wan を NPU で実行 (HexAnima カーネル)</string>
+<string name="dit_v69_npu_hint">このチップでは Anima、MOSS-Image、Wan 2.2 Turbo を HexAnima のカーネルで NPU 実行します。初回に 40 MB をダウンロードし、モデルごとに一度だけ変換済み重みを作成します(Anima は約 2.5 GB、Wan は 5.1 GB、MOSS-Image は 12 GB で元のファイルも残ります)。画像のデコードも NPU で行います。画像の生成に失敗した場合、アプリはこの設定をオフにし、次回の実行では GPU または CPU を使います。Wan はこの設定がオンのときだけ、このチップで動作します。他の DiT モデルは GPU または CPU で実行されます。</string>
 <string name="dit_gpu">DiT モデルで GPU を使用</string>
 <string name="dit_gpu_hint">FLUX.2 Klein 4B を、NPU の代わりにグラフィックスチップ (Adreno) で生成します。8 Gen 2 より古い端末では、この設定にかかわらず Klein 4B に GPU を使います：そこでは CPU の代わりとなり、CPU では1枚に最大20分かかりました。2つ目のエンジン (23 MB) と Q4_0 モデルのダウンロードが必要です。動作する NPU よりは遅いですが、生成中も画面は応答し続けます。8s Gen 3 と 8s Gen 4 では、FLUX.2 Klein 4B はモデルの「実行先」で GPU を選ばない限り NPU を使います。</string>
 <string name="dit_taesd">高速デコーダ</string>
@@ -1663,6 +1687,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="run_on_npu_16bit_detail">Snapdragon の NPU（16ビット）。INT8 より遅くなります。</string>
     <string name="run_on_int8">NPU、高速 (INT8)</string>
     <string name="run_on_int8_detail">より速くなります。同じシードでも絵が少し変わります。</string>
+    <string name="run_on_int8_video_detail">大きいサイズの動画で速くなります。同じシードでも動画が少し変わります。</string>
     <string name="run_on_int8_chip">INT8 モードには 8 Gen 3、8 Elite、8 Elite Gen 5 のいずれかが必要です。</string>
     <string name="run_on_int8_weights">このファイルは16ビットまたはK-quantのため、INT8でも速くなりません。fp8、Q8_0、Q4_0の重みが必要です。</string>
     <string name="run_on_int8_always">このチップの NPU は、このモデルを常に INT8 で実行します。</string>

@@ -169,7 +169,7 @@ object MusicNode : NodeType {
         lyrics = p[LYRICS].orEmpty(),
         seconds = (p[SECONDS]?.toDoubleOrNull()?.toInt() ?: DEFAULT_SECONDS.toInt())
             .coerceIn(5, LENGTHS.last().toInt()),
-        seed = p["seed"]?.toLongOrNull() ?: 0L,
+        seed = com.abrah.nightmare.clipSeedOf(p["seed"]),
         bpm = p[BPM]?.toIntOrNull()?.takeIf { it in 30..300 } ?: 0,
         key = MusicAudio.keyOf(p[KEY]),
         planner = p[PLANNER] != "false",
@@ -423,8 +423,7 @@ object MusicNode : NodeType {
             if (preview != null) { MusicPreview.grew(preview.length()); MusicPreview.end() }
         } catch (e: CancellationException) {
             if (preview != null) MusicPreview.end(cancelled = true)
-            p.destroy()
-            if (!p.waitFor(2, TimeUnit.SECONDS)) p.destroyForcibly()
+            com.abrah.nightmare.BackendProcess.end(p, graceMs = 2_000)
             expect.delete()
             throw e
         }

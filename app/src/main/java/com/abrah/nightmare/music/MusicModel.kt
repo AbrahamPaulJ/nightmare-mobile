@@ -57,8 +57,11 @@ object MusicModel {
     /** ⭐ What an XL song takes of the phone's free RAM: 4.2 to 4.4 GiB in six guarded S25 runs (`docs/MUSIC.md` §12). */
     const val XL_RAM = 4_600_000_000L
 
-    /** ⚠ Pure: whether XL's launch checks [XL_RAM]: on the v73 and v75 it is newly offered on; a v79 and newer run as before. */
-    fun xlChecksRam(arch: Int): Boolean = arch in 73..78
+    /**
+     * ⚠ Pure: whether XL's launch checks [XL_RAM]: on every chip below v79; a v79 and newer run as before. ⚠ Audit A11-7: it
+     * began at v73, so an 8 Gen 1, which runs all of XL on the CPU, was the one phone that loaded 5.3 GB unasked.
+     */
+    fun xlChecksRam(arch: Int): Boolean = arch < 79
 
     /**
      * ⚠ Pure: YuE2's RAM: its LM half (2.3 GB of the shipped 3.8 GB file, so an import by its own size), 0.6 GB beside it and
@@ -194,15 +197,18 @@ object MusicModel {
         FLASH_FILES.dir(context).deleteRecursively()
     }
 
-    fun yueOnDisk(context: Context): Long = YUE_FILES.bytesOnDisk(context)
+    /** ⚠ Audit V2-1: YuE2's own two files. The folder holds the covers' as well ([COVER_FILES]), a card and a Delete of their own. */
+    fun yueOnDisk(context: Context): Long = YUE_FILES.files.sumOf { (p, _) -> YUE_FILES.file(context, p).length() }
 
     fun yueFile(context: Context, name: String): File = YUE_FILES.file(context, name)
 
     fun installYue(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
         YUE_FILES.install(context, YUE_LABEL, onProgress, isCancelled)
 
+    /** ⚠ Audit V2-1: never the folder: it took the covers' 1.0 GB with it, and their card went on saying Installed. */
     fun deleteYue(context: Context) {
-        YUE_FILES.dir(context).deleteRecursively()
+        YUE_FILES.files.forEach { (p, _) -> ModelInstaller.discard(YUE_FILES.file(context, p)) }
+        YUE_FILES.dir(context).let { d -> if (d.list().isNullOrEmpty()) d.delete() }
     }
 
     fun deleteXl(context: Context) {

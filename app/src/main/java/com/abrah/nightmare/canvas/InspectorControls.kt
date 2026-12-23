@@ -457,6 +457,8 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
             node.params[com.abrah.nightmare.music.MusicNode.MODEL] ?: com.abrah.nightmare.music.MusicNode.TURBO,
         )
     ) return true
+    // ⭐ MOSS on the 8 Gen 1's NPU: its runner reads no sampler, CFG or shift ([com.abrah.nightmare.HexMossKnobs]).
+    if (com.abrah.nightmare.HexMossKnobs.unread(node, name)) return true
     // ⚠ The framing rectangle and the mask ops belong to their EDITOR, on every
     // node that draws one — asked first, because the checks below are about the
     // sampler's own conditional knobs.
@@ -1043,6 +1045,10 @@ internal fun SliderRow(
         ?: widget.default?.toFloatOrNull()
         ?: min
     val shown = value.coerceIn(min, max)
+    // ⭐ Audit A10-6: a value past the track's end (100 steps read from an imported picture) is what the Run uses, so it is
+    // the number shown, with the thumb at the end. ⚠ Not clamped: that would change the picture's recipe.
+    // ⚠ Except where the run itself cuts it there ([Widget.cutsPastMax]): then the end IS what runs.
+    val told = if (value > max && !widget.cutsPastMax) value else shown
     // ⭐⭐ A [Widget.fine] slider is NOT linear in its value: the track position
     // is the square root of the normalised value, so the bottom of the range
     // gets far more travel. On cfg 1..20 that turns the 1.0-2.0 band from 5% of
@@ -1064,8 +1070,8 @@ internal fun SliderRow(
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         com.abrah.nightmare.ui.NameWithInfo(
             (label ?: widget.name.localizedKnobLabel()) + "   " +
-                (if (isInt) shown.roundToInt().toString()
-                else fixed(shown, decimalsAt(shown))) + unit,
+                (if (isInt) told.roundToInt().toString()
+                else fixed(told, decimalsAt(told))) + unit,
             widget.localizedHint().takeIf { compact }, small = true,
         )
         Slider(
@@ -1675,7 +1681,7 @@ internal fun SwapFlowDialog(
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                r.aboutRes?.let { stringResource(it) } ?: r.about,
+                                r.aboutOn()?.let { stringResource(it) } ?: r.about,
                                 style = NoteTextStyle,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

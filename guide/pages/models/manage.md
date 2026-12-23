@@ -58,6 +58,10 @@ models). The choice is kept per model, across app updates, and the run log says 
 included, or on the GPU if that mode fails its check on your phone. Klein 9B renders on the GPU when enough memory is
 free as it starts.
 
+On an 8 Elite, Wan 2.2 Turbo and Fun Control have it too, with two rows: **Auto**, and the NPU's faster 8-bit mode. It
+pays off for large clips (about a fifth less time in our test at 1280 × 704), and the clip differs slightly at the same
+seed. Auto stays 16-bit.
+
 ## Delete
 
 **⋮ → Delete** asks first, and tells you how many MB it frees and how much it would cost to

@@ -258,7 +258,7 @@ struct GG {
       if (k == "general.alignment" && ty == 4) align = rd<uint32_t>(); else skipv(ty);
     }
     for (uint64_t i = 0; i < nt; i++) {
-      GTensor g; g.name = rs(); uint32_t nd = rd<uint32_t>(); if (nd < 1 || nd > 4) fail("bad tensor rank in " + p);
+      GTensor g; g.name = rs(); uint32_t nd = rd<uint32_t>(); if (nd < 1 || nd > 5) fail("bad tensor rank in " + p);
       for (uint32_t d = 0; d < nd; d++) g.ne.push_back((int64_t)rd<uint64_t>());
       g.type = (int)rd<uint32_t>(); g.off = rd<uint64_t>(); t[g.name] = g;
     }
@@ -734,6 +734,7 @@ static bool picked(const std::string& only, const Unit& u) {   // --only glue,to
   }
   return false;
 }
+#ifndef MOSSCONV_AS_HEADER   // wanconv.cpp takes the readers above
 int main(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   if (argc < 3) { fprintf(stderr, "usage: mossconv check MODELDIR | convert MODELDIR OUTDIR [--strength S] [--threads N] [--resume] [--only LIST]\n"); return 2; }
@@ -787,3 +788,4 @@ int main(int argc, char** argv) {
     printf("error out of memory\n"); return 1;
   }
 }
+#endif

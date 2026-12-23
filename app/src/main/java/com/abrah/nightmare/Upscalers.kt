@@ -95,7 +95,7 @@ data class UpscalerSpec(
 
     fun dir(context: Context): File {
         val own = ownDir(context)
-        if (File(own, fileName).let { it.isFile && it.length() > 0 }) return own
+        if (ownInstalled(context)) return own
         // ⭐ Local Dream keeps the same `upscaler_<kind>/upscaler.bin` ([LocalDreamModels]).
         val ld = LocalDreamModels.dirFor(id) ?: return own
         return if (File(ld, UpscalerCatalog.FILE_NAME).let { it.isFile && it.length() > 0 }) ld else own
@@ -103,6 +103,9 @@ data class UpscalerSpec(
 
     /** ⚠ Where an install writes and a delete removes — never Local Dream's folder. */
     fun ownDir(context: Context): File = File(BackendProcess.modelsDir(context), id)
+
+    /** ⚠ Our own copy is there: what a delete is judged by. [installed] is also true for Local Dream's. */
+    fun ownInstalled(context: Context): Boolean = File(ownDir(context), fileName).let { it.isFile && it.length() > 0 }
 
     /**
      * ⚠⚠ The file the BACKEND is told to open, by absolute device path. The
@@ -303,11 +306,21 @@ object UpscalerCatalog {
         val fileName = "upscaler.$ext"
         require(fileName == FILE_NAME || fileName in GGML_FILES) { "an upscaler is a .bin, .pth or .safetensors file" }
         require(isValidName(name)) { "\"$name\" is not a usable name" }
-        require(ALL.none { it.id == name }) { "\"$name\" is a built-in upscaler's name; pick another" }
-        require(ModelCatalog.builtIn.none { it.id == name }) {
+        // ⚠ CK-B5: without case. Shared storage matches folder names that way, so `Upscaler_Anime` WAS the built-in's
+        // folder: the import replaced its file.
+        require(ALL.none { it.id.equals(name, ignoreCase = true) }) { "\"$name\" is a built-in upscaler's name; pick another" }
+        require(ModelCatalog.builtIn.none { it.id.equals(name, ignoreCase = true) }) {
             "\"$name\" is a checkpoint's name; pick another"
         }
-        val dir = File(BackendProcess.modelsDir(context), name).apply { mkdirs() }
+        val dir = File(BackendProcess.modelsDir(context), name)
+        // ⚠⚠ Audit A07-2: the folder may already be there, an upscaler imported earlier under this name or another
+        // model's folder. A failed import deleted it whole. ⇒ Only an upscaler's folder is written into, and a
+        // failure takes away what THIS call made: the part file, and the folder only when it was new.
+        val fresh = !dir.exists()
+        require(fresh || (listOf(FILE_NAME) + GGML_FILES).any { File(dir, it).isFile }) {
+            "\"$name\" is the folder of another model; pick another name"
+        }
+        dir.mkdirs()
         val dest = File(dir, fileName)
         val tmp = File(dir, "$fileName.part")
         try {
@@ -315,8 +328,11 @@ object UpscalerCatalog {
             if (tmp.length() == 0L) throw IOException("that file was empty")
             if (dest.exists()) dest.delete()
             if (!tmp.renameTo(dest)) throw IOException("could not finish writing ${dest.name}")
+            // ⚠ The one it replaces may have another extension, and [scanCustom] takes the first it finds: the old file ran on.
+            (listOf(FILE_NAME) + GGML_FILES).filter { it != fileName }.forEach { File(dir, it).delete() }
         } catch (e: Exception) {
-            dir.deleteRecursively()
+            tmp.delete()
+            if (fresh) dir.deleteRecursively()
             throw e
         }
         scanCustom(context)

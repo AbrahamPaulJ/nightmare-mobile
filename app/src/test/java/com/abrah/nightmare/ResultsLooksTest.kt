@@ -49,6 +49,25 @@ class ResultsLooksTest {
 
     private fun size(s: ResultsStore, key: String) = s.full(key)?.width
 
+    /** ⭐ Audit A11-5: a listing does not wait for a keep's PNG encode (the keep lock): the screen froze for one. */
+    @Test
+    fun aListingDoesNotWaitForAKeepInFlight() {
+        keep()
+        val lock = ResultsStore::class.java.getDeclaredField("KEEP_LOCK").apply { isAccessible = true }.get(null)
+        val held = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val holder = Thread { synchronized(lock) { held.countDown(); release.await() } }.apply { start() }
+        held.await()
+        try {
+            val listing = java.util.concurrent.Executors.newSingleThreadExecutor()
+            val all = listing.submit<Int> { store.all().size }
+            assertEquals(1, all.get(5, java.util.concurrent.TimeUnit.SECONDS))
+            listing.shutdown()
+        } finally {
+            release.countDown(); holder.join()
+        }
+    }
+
     @Test
     fun theLastLookIsTheItem() {
         val r = keep()
@@ -207,6 +226,9 @@ class ResultsLooksTest {
         throw AssertionError("never: $what")
     }
 
+    /** ⚠ A result's files go on IO (audit V2-10): "it stays" asked at once would pass for one about to be deleted. */
+    private fun filesSettle() = repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)); Thread.sleep(10) }
+
     private fun onTheCanvas(autosave: Boolean, body: (HarnessViewModel, ResultsStore, String) -> Unit) {
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         val s = ResultsStore(File(app.filesDir, "results"))
@@ -217,6 +239,7 @@ class ResultsLooksTest {
             }
             val r = s.keep(dull, "base", flow(MediaOutputNode.AUTOSAVE to "$autosave"), NODE_TYPES, "7", "m", "p", auto = true)
             vm.refreshResults()
+            until("read") { vm.kept.isNotEmpty() }
             vm.openResultFlow(r.id)
             until("shown") { vm.canvas.previews[out] != null }
             body(vm, s, r.id)
@@ -243,7 +266,7 @@ class ResultsLooksTest {
     @Test
     fun theBinLeavesAnOlderPictureInResultsAfterABatch() = onTheCanvas(autosave = true) { vm, s, id ->
         shows(vm, "batch_last")
-        vm.clearOutput(out)
+        vm.clearOutput(out); filesSettle()
         assertNull(vm.canvas.previews[out])
         assertNotNull("the older autosaved picture stays", s.read(id))
     }
@@ -252,7 +275,7 @@ class ResultsLooksTest {
     fun theBinLeavesAnOlderPictureInResultsAfterARunWithAutosaveOff() = onTheCanvas(autosave = true) { vm, s, id ->
         vm.updateCanvas(vm.canvas.setParam(out, MediaOutputNode.AUTOSAVE, "false"))
         shows(vm, "not_kept")
-        vm.clearOutput(out)
+        vm.clearOutput(out); filesSettle()
         assertNotNull(s.read(id))
     }
 
@@ -260,7 +283,7 @@ class ResultsLooksTest {
     fun theBinLeavesAnotherFlowsPictureInResults() = onTheCanvas(autosave = true) { vm, s, id ->
         vm.openWorkflow(flow(MediaOutputNode.AUTOSAVE to "true"))
         shows(vm, "other_flow")
-        vm.clearOutput(out)
+        vm.clearOutput(out); filesSettle()
         assertNotNull(s.read(id))
     }
 

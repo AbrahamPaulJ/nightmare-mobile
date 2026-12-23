@@ -150,6 +150,69 @@ object LoraLibrary {
         (if (weight == LoraSpec.FULL) e.remove(WEIGHT + name) else e.putString(WEIGHT + name, LoraSpec.number(weight))).apply()
     }
 
+    /**
+     * ⭐⭐ Audit A05-4: everything here and in [LoraNotes] is keyed by FILE NAME, so a deleted LoRA's note, trigger words,
+     * star, weight, family and folder passed to the next file of that name. ⚠ Kept on Delete all the same: the same LoRA
+     * downloaded again gets its note back. [leaving] remembers which file it was, and [landed] forgets the settings only
+     * when the file that lands under the name is a different one.
+     * ⚠⚠ The mark is the file's as it LANDED: a first render may rewrite it in place ([LoraClean], [LoraKohya]), and the
+     * same download no longer looked the same, so a note was lost instead of kept. [rewriting] carries it over.
+     */
+    fun leaving(context: Context, f: File) {
+        val mark = landedMark(context, f)
+        prefs(context).edit().apply { if (mark == null) remove(GONE + f.name) else putString(GONE + f.name, mark) }.remove(LANDED + f.name).apply()
+    }
+
+    /**
+     * ⭐ The mark [f] had when it landed, or null when nobody knows: it was here before the app kept one, or something
+     * outside the app changed it. ⚠ Null forgets nothing: a note that stays too long is better than one that is lost.
+     */
+    private fun landedMark(context: Context, f: File): String? {
+        val (first, now) = prefs(context).getString(LANDED + f.name, null)?.split('|')?.takeIf { it.size == 2 } ?: return null
+        return first.takeIf { markOf(f) == now }
+    }
+
+    /** ⭐ Runs [block], which may rewrite the LoRA [f] in place, and keeps the mark it landed with. ⚠ Every in-place rewrite goes through here. */
+    fun <T> rewriting(context: Context?, f: File, block: () -> T): T {
+        val first = context?.let { landedMark(it, f) }
+        return try { block() } finally {
+            if (context != null && first != null) markOf(f)?.let { prefs(context).edit().putString(LANDED + f.name, "$first|$it").apply() }
+        }
+    }
+
+    /** ⭐ Asked BEFORE a file lands on [dest]: which file the settings under that name belong to. Null = nobody knows. */
+    fun held(context: Context, dest: File): String? =
+        if (dest.isFile) landedMark(context, dest) else prefs(context).getString(GONE + dest.name, null)
+
+    /** ⭐ A file has landed on [dest]; [was] is what [held] said before it. ⚠ Before a new note is saved for it. */
+    fun landed(context: Context, dest: File, was: String?) {
+        val now = markOf(dest)
+        if (was != null && was != now) forget(context, dest)
+        prefs(context).edit().remove(GONE + dest.name).apply { if (now == null) remove(LANDED + dest.name) else putString(LANDED + dest.name, "$now|$now") }.apply()
+    }
+
+    private fun forget(context: Context, f: File) {
+        if (LoraNotes.read(f.parentFile ?: return).containsKey(f.name)) LoraNotes.write(f.parentFile!!, f.name, "")
+        setFavourite(context, f.name, false)
+        prefs(context).edit().apply { listOf(WEIGHT, USE, BASE, FOLDER).forEach { remove(it + f.name) } }.apply()
+    }
+
+    /** ⚠ Its length and its two ends, not all of it: a LoRA is hundreds of MB, and trained weights differ everywhere. */
+    private fun markOf(f: File): String? = runCatching {
+        if (!f.isFile) return null
+        RandomAccessFile(f, "r").use { r ->
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            val end = minOf(r.length(), MARK_BYTES)
+            val buf = ByteArray(end.toInt())
+            r.readFully(buf); md.update(buf)
+            r.seek(r.length() - end); r.readFully(buf); md.update(buf)
+            "${r.length()}:" + md.digest().joinToString("") { "%02x".format(it) }
+        }
+    }.getOrNull()
+
+    private const val MARK_BYTES = 1L shl 20
+    private const val GONE = "gone:"
+    private const val LANDED = "landed:"
     private const val WEIGHT = "weight:"
     private const val USE = "used:"
     private const val BASE = "base:"

@@ -107,8 +107,8 @@ class MusicGatesTest {
         assertNull("not read", MusicModel.ramRefusal("X", need, 0L))
         val said = MusicModel.ramRefusal(MusicModel.XL_LABEL, need, 5_200_000_000L)!!
         assertEquals("ACE-Step 1.5 XL needs 6.6 GB of free memory and this phone has 5.2 GB now: close other apps and run it again", said)
-        // XL is checked only where it is newly offered; a v79 runs it as before.
-        assertEquals(listOf(73, 75), listOf(69, 73, 75, 79, 81).filter { MusicModel.xlChecksRam(it) })
+        // XL is checked on every chip below v79, the CPU-only ones too (audit A11-7); a v79 runs it as before.
+        assertEquals(listOf(69, 73, 75), listOf(69, 73, 75, 79, 81).filter { MusicModel.xlChecksRam(it) })
         // YuE2 by its own file and this song's cache, not the 24576 tokens it used to reserve (2.8 GB).
         assertEquals(2_900_000_000L + 7L, MusicModel.yueRam(3_810_232_064L, 7L))
         assertEquals("an import half the size", 1_750_000_000L, MusicModel.yueRam(1_905_116_032L, 0L))

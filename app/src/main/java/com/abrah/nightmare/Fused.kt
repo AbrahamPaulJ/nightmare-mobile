@@ -275,7 +275,16 @@ class SdSampler(
             bases[key]?.takeIf { ctx.images.get(it.id) != null }
         }
 
-        internal fun remember(key: String, img: Value.Image) = synchronized(bases) { bases[key] = img }
+        /**
+         * ⚠ Audit A03-3: not a picture the run said must not be cached ([uncacheable]: not enlarged for want of an
+         * upscaler, Hires fix skipped). It was remembered, so after the upscaler was installed the next Run said
+         * "only the fix runs" and gave the plain picture back, which the executor then cached for good.
+         */
+        internal fun remember(key: String, img: Value.Image, uncacheable: Boolean = false) {
+            if (!uncacheable) synchronized(bases) { bases[key] = img }
+        }
+
+        internal fun remembers(key: String): Boolean = synchronized(bases) { key in bases }
 
         /**
          * ⭐ GitHub #123: Diagnose drops the node cache so each leg renders on the NPU again, and this memo answered
@@ -1323,7 +1332,20 @@ class SdSampler(
             .let { k -> if (H3ImageEdit.isFor(family) && H3ImageEdit.startsFrom(node.copy(params = p))) k.copy(plainStart = true) else k }
             // ⭐ On the NPU whatever "Runs on" says: the adapter was measured nowhere else.
             .let { k -> SnapRef.characters(family, inpaint, node).let { n -> if (n > 0) k.copy(snapRef = n, npu = true) else k } }
+            .let { k -> if (offHexAnima(node, ModelCatalog.byId(key.model))) k.copy(ownEngine = true) else k }
         return if (editOnNpu(family, pictures, ModelCatalog.byId(key.model), DeviceProbe.caps())) withBudget.copy(npu = true) else withBudget
+    }
+
+    /** ⭐ A MOSS render that reads a picture, on a phone whose MOSS takes HexAnima's text to image route ([ContextKey.ownEngine]). */
+    internal fun offHexAnima(node: Node, spec: ModelSpec?): Boolean =
+        HexAnima.wantsMossSpec(spec) && DitRoute.hexAnima(spec) &&
+            (inpaint || detailWanted(node) || (listOf("image", "reference") + EXTRA_REFS).any { node.inputs[it] != null })
+
+    /** ⭐ [node]'s picture is made by HexAnima's MOSS runner, which reads fewer knobs than our engine ([HexMossKnobs]). */
+    internal fun onHexMoss(node: Node): Boolean {
+        if (family != Family.MOSS) return false
+        val spec = ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())
+        return HexAnima.wantsMossSpec(spec) && DitRoute.hexAnima(spec) && !offHexAnima(node, spec)
     }
 
     /** ⚠ The size a fixed-canvas family renders, not a stray one the node holds ([canvasOf], GitHub #60). */
@@ -1398,22 +1420,21 @@ class SdSampler(
         }
         // ⭐ LIST item 33 (a tester waited 96 min for 18 steps of FLUX.3 Klein at 1024²): the whole DiT on the CPU, said
         // before the wait, not after it.
-        ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.takeIf { DitRoute.hexAnima(it) }?.let { spec ->
+        ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.takeIf { DitRoute.hexAnima(it) && !offHexAnima(node, it) }?.let { spec ->
             ctx.say(ctx.text(R.string.run_dit_hexanima,
                 "%1\$s runs on this phone's NPU through HexAnima's 8 Gen 1 kernels.", spec.label))
-            // ⚠ Round 2: making the MOSS pack (12.2 GB written) reaped every background app on a 12 GB S25, WhatsApp too
-            // (2026-12-14); an 8 GB phone has less room. Said before the first run, while it can still be put off.
-            val dir = ctx.android?.let { spec.dir(it) }
-            if (HexAnima.wantsMossSpec(spec) && dir != null && HexAnima.mossPack(dir) == null) {
-                ctx.warn(ctx.text(R.string.run_moss_pack_first,
-                    "This first run makes a 12 GB copy of MOSS-Image for the NPU, which takes a few minutes. Meanwhile Android may close apps running in the background: save anything open in them first."))
-            }
+            // ⚠ Audit A04-1: the MOSS pack is made by the launch, before this node: its warning is said there
+            // ([HarnessOps.ensureBackend]). Here the pack always existed, so the warning could never show.
         }
-        ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.takeIf { ditAllOnCpu(it, DeviceProbe.caps()) }?.let { spec ->
-            ctx.warn(ctx.text(R.string.run_dit_all_cpu,
+        ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.let { spec -> when (cpuWords(node, spec, DeviceProbe.caps())) {
+            // ⚠ The NPU does run MOSS here, from text alone: what moved this picture off it is said, so it can be turned off.
+            R.string.run_moss_off_npu -> ctx.warn(ctx.text(R.string.run_moss_off_npu,
+                "%1\$s runs on this phone's NPU from text only. Fix faces, Fix hands or a picture or mask going in moves it to the CPU, where each step can take minutes. Without them it renders on the NPU.",
+                spec.label))
+            R.string.run_dit_all_cpu -> ctx.warn(ctx.text(R.string.run_dit_all_cpu,
                 "This phone runs %1\$s on its CPU: its NPU cannot run this model and the GPU route does not take it. Each step can take minutes, a large picture over an hour (a tester's 18 steps at 1024x1024 took 96 min). A smaller canvas or fewer steps finish sooner.",
                 spec.label))
-        }
+        } }
         // ⭐⭐ The picture under the fix, remembered without the fix's own params ([com.abrah.nightmare.detail.Detailer.PARAMS]): Fix faces
         // switched on, or a new Fix strength or Fix seed, redraws the faces on the picture already made (Saved #7072,
         // "it reruns the full diffusion sampling"). ⚠ Safe because Run rolls seed 0 into a real seed first
@@ -1428,8 +1449,15 @@ class SdSampler(
         if (family.dit && RunFacts.decodedTwice()) ctx.say(ctx.text(R.string.run_decoded_twice, "the picture came out as static, so it was decoded once more"))
         if (v !is Value.Image) return v
         val big = enlarge(ctx, node, v)
-        if (baseKey != null) remember(baseKey, big)
+        if (baseKey != null) remember(baseKey, big, ctx.uncacheable)
         return detail(ctx, node, inputs, big)
+    }
+
+    /** ⚠ Pure: which words a render on the CPU is told ([ditAllOnCpu]), or null when it is not on it. */
+    internal fun cpuWords(node: Node, spec: ModelSpec, caps: DeviceProbe.Caps): Int? = when {
+        !ditAllOnCpu(spec, caps, offHexAnima(node, spec)) -> null
+        offHexAnima(node, spec) -> R.string.run_moss_off_npu
+        else -> R.string.run_dit_all_cpu
     }
 
     /** ⭐ The CPU-only weight types of this node's DiT GGUF ([GgufHeader.cpuMatmulTypes]), joined, or null. */
@@ -1438,10 +1466,10 @@ class SdSampler(
      * does not take this model, or the phone's GPU would not start ([DitGpu.failed], GitHub #145). The launch's own rule
      * (`NM_DIT_BACKEND` = `CPU_ALL`), said for the run log.
      */
-    internal fun ditAllOnCpu(spec: ModelSpec, caps: DeviceProbe.Caps): Boolean {
+    internal fun ditAllOnCpu(spec: ModelSpec, caps: DeviceProbe.Caps, ownEngine: Boolean = false): Boolean {
         // ⭐ GitHub #104 Round 2: on the HexAnima route the engine's backend reads "CPU" while `animad` runs the DiT on the
         // NPU; a tester's 8 Gen 1 was told "its NPU cannot run this model" over a 3 s step. [HexAnima.wants] decides.
-        if (!spec.isDit || HexAnima.wants(spec, caps)) return false
+        if (!spec.isDit || (HexAnima.wants(spec, caps) && !ownEngine)) return false
         val gpu = DitGpu.runs(spec, caps)
         return (BackendProcess.ditOnCpu(caps) && !(gpu && !DitGpu.failed)) || (gpu && DitGpu.failed)
     }
@@ -1962,18 +1990,9 @@ class SdSampler(
                 "cut=${cut.mask.width}x${cut.mask.height} canvas=${w}x$h " +
                 "onlyMasked=${flag(MaskCropNode.ONLY_MASKED)}"
         )
-        // ⚠⚠ A HUNT, and it goes when the hunt ends: black artefacts reported
-        // 2026-09-23 on renders with placed objects, at denoise 0.65 AND 1.0.
-        // Written only when objects are placed, to the app's external files
-        // (`adb pull /sdcard/Android/data/com.abrah.nightmare/files/objects-debug`),
-        // so the pixels can be LOOKED at rather than reasoned about.
-        if (objectRender != null) runCatching {
-            val dir = ctx.android?.getExternalFilesDir("objects-debug") ?: return@runCatching
-            java.io.File(dir, "1-photo-with-objects.png").writeBytes(ImageStore.encodePng(photoIn))
-            java.io.File(dir, "2-image-to-model.png").writeBytes(imagePng)
-            java.io.File(dir, "3-mask-to-model.png").writeBytes(maskPng)
-            ctx.say("[objects] debug PNGs in ${dir.absolutePath}")
-        }
+        // ⚠ Audit A03-12: the hunt of 2026-09-23 (black artefacts with placed objects) wrote three PNGs of the photo to
+        // shared storage on every such inpaint, in every build, where no delete in the app reached them. Gone; what
+        // older versions left is removed by Clean temp files ([TempCleaner]).
         // ⭐⭐⭐ **Klein's masked redraw — TRUE inpainting, and neither blend is
         // reachable from here.** The engine takes the mask itself (ABI 3's
         // `mask_image`: white is regenerated, black keeps the init image) with
@@ -2225,7 +2244,7 @@ class SdSampler(
             negative = prompt.negative,
             steps = p["steps"]?.toIntOrNull() ?: 4,
             cfg = p["cfg"]?.toDoubleOrNull() ?: 1.0,
-            seed = p["seed"]?.toIntOrNull() ?: 0,
+            seed = seedOf(p["seed"]),
             width = w,
             height = h,
             imagePng = imagePng,
@@ -2299,7 +2318,7 @@ class SdSampler(
             negative = prompt.negative,
             steps = p["steps"]?.toIntOrNull() ?: 4,
             cfg = p["cfg"]?.toDoubleOrNull() ?: 1.0,
-            seed = p["seed"]?.toIntOrNull() ?: 0,
+            seed = seedOf(p["seed"]),
             width = w,
             height = h,
             imagePng = imagePng,
@@ -2356,12 +2375,12 @@ class SdSampler(
             ?: throw IllegalStateException("LoRAs need an Android context on this host")
         return parseLoras(BackendProcess.lorasDir(android), text).onEach { (path, _) ->
             // ⭐ Integer tensors abort the DiT engine ([LoraClean]); made float once, here.
-            if (runCatching { LoraClean.ensure(java.io.File(path)) }.getOrDefault(false)) {
+            if (runCatching { LoraLibrary.rewriting(android, java.io.File(path)) { LoraClean.ensure(java.io.File(path)) } }.getOrDefault(false)) {
                 ctx.say("  ${java.io.File(path).name}: integer tensors made float for the engine")
             }
             // ⭐ kohya's `lora_unet_*` names renamed to the engine's, against this model's own tensors ([LoraKohya]).
             if (model?.family?.dit == true) {
-                val n = runCatching { LoraKohya.ensure(java.io.File(path), LoraKohya.ditFileOf(android, model)) }.getOrDefault(0)
+                val n = runCatching { LoraLibrary.rewriting(android, java.io.File(path)) { LoraKohya.ensure(java.io.File(path), LoraKohya.ditFileOf(android, model)) } }.getOrDefault(0)
                 if (n > 0) ctx.say("  ${java.io.File(path).name}: $n kohya names renamed for the engine")
             }
         }
@@ -2520,14 +2539,21 @@ class SdSampler(
         ctx.say(RunFacts.add(RunFacts.Part(
             model = spec?.label ?: id.ifBlank { family.label },
             where = launch?.where,
-            params = RunFacts.picture(
-                size.width, size.height, p["steps"], p["cfg"], p["scheduler"], p["seed"],
-                denoise = p["denoise"].takeIf { wiredPicture }, loras = p[LORAS],
-            ),
+            params = pictureFacts(p, size, wiredPicture, HexMossKnobs.ran(id)),
+            hexMoss = HexMossKnobs.ran(id),
             modelId = id.takeIf { spec != null },
             engine = launch?.engine, memory = launch?.memory.orEmpty(), backend = true, dit = family.dit,
         )))
     }
+
+    /** ⚠ Pure: the run log's words for [p]. [hexMoss]: only what that runner read. */
+    internal fun pictureFacts(p: Map<String, String>, size: Res, wiredPicture: Boolean, hexMoss: Boolean): List<String> =
+        HexMossKnobs.told(p, hexMoss).let { t ->
+            RunFacts.picture(
+                size.width, size.height, t["steps"], t["cfg"], t["scheduler"], t["seed"],
+                denoise = t["denoise"].takeIf { wiredPicture }, loras = t[LORAS],
+            )
+        }
 
     /** ⭐ A reference on Anima: refused by name on a chip that cannot run it, the download offered where it is missing ([SnapRef]). */
     private fun checkSnapRef(ctx: NodeCtx, node: Node, p: Map<String, String>) {
@@ -2714,7 +2740,7 @@ class SdSampler(
             negative = if (matte) "" else prompt.negative,
             steps = p["steps"]?.toIntOrNull() ?: 4,
             cfg = p["cfg"]?.toDoubleOrNull() ?: 1.0,
-            seed = p["seed"]?.toIntOrNull() ?: 0,
+            seed = seedOf(p["seed"]),
             width = rw,
             height = rh,
             imagePng = png.takeUnless { photoAsRef },
@@ -2793,9 +2819,16 @@ class SdSampler(
             ctx.warn(ctx.text(R.string.run_hires_too_large, "Hires fix skipped: %1\$dx%2\$d is too large to double", img.w, img.h))
             return img
         }
+        val spec = ModelCatalog.byId(p["model"].orEmpty()) ?: defaultSpec()
+        // ⚠⚠ CHECK-C: a model whose engine has no tiled redraw is known BEFORE the upscale: an inpainting checkpoint
+        // (its UNet takes 9 channels; the redraw wrote past a buffer and the backend died) and a CPU (MNN) one
+        // ("ultrafix not supported by this backend", after the whole CPU render). The switch is the node type's.
+        if (spec.isInpaint || spec.runtime == Runtime.CPU) {
+            ctx.warn(ctx.text(R.string.run_hires_not_this_model, "Hires fix skipped: this model cannot redraw the detail"))
+            return img
+        }
         ctx.say(ctx.text(R.string.run_hires_upscaling, "hires fix: upscaling ×2"))
         val big = UpscaleNode.upscaleTo(ctx, node.id, img, upscaler, 2)
-        val spec = ModelCatalog.byId(p["model"].orEmpty()) ?: defaultSpec()
         val native = spec.native
         val square = ContextKey(ModelCatalog.backendTypeOf(spec.id), spec.id, native.width, native.height)
         if (backendContextKey(node) != square && ctx.switchKey?.invoke(square) != true) {
@@ -2814,7 +2847,7 @@ class SdSampler(
             negative = prompt.negative,
             steps = u.steps,
             cfg = p["cfg"]?.toDoubleOrNull() ?: defaultSpec().cfg,
-            seed = p["seed"]?.toIntOrNull()?.takeIf { it != 0 } ?: kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
+            seed = seedOf(p["seed"]).takeIf { it != 0 } ?: kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
             denoise = UltraFix.strength(u.denoiseSteps, u.steps),
             tileSize = tile,
             scheduler = p["scheduler"]?.takeIf { it.isNotBlank() } ?: defaultSpec().scheduler,
@@ -2822,7 +2855,16 @@ class SdSampler(
         )
         val out = when (r) {
             is Ops.Result.Ok -> r.value
-            is Ops.Result.Err -> throw OpFailure("ultrafix", r.code, r.body)
+            is Ops.Result.Err -> {
+                // ⚠⚠ CHECK-C: "a picture is never lost to it" held for every way but this one: any refusal or
+                // failure of the redraw threw, and the finished render and its upscale went with the node.
+                // ⚠ A Cancel is not a failure to report: it ends the run as it always did.
+                kotlinx.coroutines.yield()
+                ctx.dontCache()
+                ctx.warn(ctx.text(R.string.run_hires_not_redrawn, "Hires fix: the detail could not be redrawn. The upscaled picture is kept"))
+                ctx.say("hires fix: ${OpFailure("ultrafix", r.code, r.body).message}")
+                return big
+            }
         }
         val fixed = android.graphics.BitmapFactory.decodeByteArray(out.png, 0, out.png.size)
             ?: throw IllegalStateException("node \"${node.id}\": the hires picture would not decode")
@@ -2935,7 +2977,7 @@ class SdSampler(
         val r = ctx.host.sample(
             steps = p["steps"]?.toIntOrNull() ?: 20,
             cfg = p["cfg"]?.toDoubleOrNull() ?: 7.5,
-            seed = p["seed"]?.toIntOrNull() ?: 0,
+            seed = seedOf(p["seed"]),
             width = w,
             height = h,
             latentHandle = latent,

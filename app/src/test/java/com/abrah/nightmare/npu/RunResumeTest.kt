@@ -32,4 +32,16 @@ class RunResumeTest {
         assertTrue(RunResume.resumable(listOf(other, motion)))
         assertTrue(!RunResume.resumable(listOf(other)))
     }
+
+    /** ⭐ Audit A12-4: a Wan clip made in parts keeps its rolled seed across a kill; a one-part clip does not need to. */
+    @Test
+    fun aClipInPartsIsResumable() {
+        fun wan(params: Map<String, String>) = listOf(com.abrah.nightmare.Node("v", WanVideoNode.name, params))
+        org.junit.Assert.assertTrue(RunResume.resumable(wan(mapOf(WanParts.PARTS to "3"))))
+        org.junit.Assert.assertFalse(RunResume.resumable(wan(emptyMap())))
+        org.junit.Assert.assertFalse(RunResume.resumable(wan(mapOf(WanParts.PARTS to "1"))))
+        org.junit.Assert.assertTrue(RunResume.resumable(listOf(com.abrah.nightmare.Node("m", WanFunNode.name))))
+        // Another node's knob of that name is not a clip in parts.
+        org.junit.Assert.assertFalse(RunResume.resumable(listOf(com.abrah.nightmare.Node("x", "text.prompt", mapOf(WanParts.PARTS to "3")))))
+    }
 }

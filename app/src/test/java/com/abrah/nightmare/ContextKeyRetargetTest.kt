@@ -43,6 +43,21 @@ class ContextKeyRetargetTest {
         )
     )
 
+    /** ⭐ Audit A03-4: a DiT node pointed at an SD 1.5 model takes that model's size, and loses the port it has not. */
+    @Test
+    fun aDitNodePointedAtSd15TakesItsSize() {
+        val sd15 = ModelCatalog.byId(V1_MODEL)!!
+        val g = Graph(listOf(
+            Node("text", "core.prompt"), Node("ref", "core.image"),
+            Node("sample", "flux2.sample", mapOf("model" to "some_dit", "width" to "1024", "height" to "1024"),
+                sources("prompt" to "text", "reference" to "ref")),
+        ))
+        val n = retargetedGraph(g, types, sd15).byId.getValue("sample")
+        assertEquals("sd15.sample", n.type)
+        assertEquals("${sd15.native.width}x${sd15.native.height}", "${n.params["width"]}x${n.params["height"]}")
+        assertEquals(setOf("prompt"), n.inputs.keys)
+    }
+
     /** ⭐ Every backend node moves, and the size comes from the model. */
     @Test
     fun everyBackendNodeIsRetargetedIncludingItsResolution() {

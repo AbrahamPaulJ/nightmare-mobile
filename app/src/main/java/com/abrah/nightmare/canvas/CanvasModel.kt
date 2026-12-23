@@ -687,7 +687,7 @@ fun layout(
             if (text.isBlank()) Sizes.PROSE_MIN_LINES
             else maxOf(
                 workflow.proseLinesOf(n.id),
-                (text.length + charsPerLine - 1) / charsPerLine + 1,
+                wrappedLines(text, charsPerLine),
             )
         val perFieldLines = (type?.prose.orEmpty())
             .maxOfOrNull { linesFor(n.params[it].orEmpty()) }
@@ -754,6 +754,8 @@ fun layout(
         // was no way to see that the other exists without opening the
         // inspector. Both captions always show; an empty box reads as empty.
         val prose = type?.prose
+            // ⚠ …unless nothing it feeds can read one ([com.abrah.nightmare.HexMossKnobs]): the page has no such box either.
+            ?.filterNot { it == "negative" && com.abrah.nightmare.HexMossKnobs.negativeUnread(workflow.graph, n.id) }
             ?.takeIf { it.isNotEmpty() }
             ?.map { field -> field to n.params[field].orEmpty() }
             ?.let { fields ->
@@ -1349,3 +1351,7 @@ fun localizedNodeName(
 fun String.knobWord(context: android.content.Context): String = knobLabel(context).let {
     if (it == it.uppercase()) it else it.lowercase()
 }
+
+/** ⭐ The lines [text] needs at [perLine] characters, plus one for the word wrap. ⚠ Audit A08-9: a typed line break starts a line. */
+internal fun wrappedLines(text: String, perLine: Int): Int =
+    text.split('\n').sumOf { maxOf(1, (it.length + perLine - 1) / perLine) } + 1

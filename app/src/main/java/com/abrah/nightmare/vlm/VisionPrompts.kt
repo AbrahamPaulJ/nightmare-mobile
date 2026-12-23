@@ -76,23 +76,30 @@ object VisionPrompts {
 
     /** One paragraph: no preamble ("Prompt:"), no wrapping quotes, no markdown, whitespace collapsed. */
     internal fun prose(raw: String): String? {
+        return stripped(raw).replace(Regex("\\s+"), " ").takeIf { it.isNotBlank() }
+    }
+
+    /** What is not the answer itself: fences, bold marks, a preamble, the quotes around it. ⚠ Its lines are kept. */
+    private fun stripped(raw: String): String {
         var s = raw.replace(Regex("```[a-z]*"), "").replace("**", "").trim()
         s = s.replace(Regex("^(here is|here's)[^:\\n]*:\\s*", RegexOption.IGNORE_CASE), "")
         s = s.replace(Regex("^(prompt|description)\\s*:\\s*", RegexOption.IGNORE_CASE), "")
-        s = s.trim().removeSurrounding("\"").trim()
-        s = s.replace(Regex("\\s+"), " ")
-        return s.takeIf { it.isNotBlank() }
+        return s.trim().removeSurrounding("\"").trim()
     }
 
     /** Comma-separated, lower case, spaces for underscores, no repeats, no numbering or bullets. */
     internal fun tags(raw: String): String? {
         val seen = LinkedHashSet<String>()
-        prose(raw)?.split(',', '\n')?.forEach { t ->
+        // ⚠ Audit A14-8: split BEFORE the lines are joined, or a list with one tag a line became one run-on tag, bullets
+        // and numbers included.
+        stripped(raw).split(',', '\n').forEach { t ->
             val tag = t.trim().trimStart('-', '*', '•').replace(Regex("^\\d+[.)]\\s*"), "")
                 .replace('_', ' ').lowercase().replace(Regex("\\s+"), " ").trim().trimEnd('.')
             // "no objects", "no character": the model tags what is absent; Danbooru's own "no humans" stays.
             val absent = tag.startsWith("no ") && tag != "no humans"
-            if (tag.isNotEmpty() && tag.length <= 60 && !absent) seen += tag
+            // "tags:", "here are the tags:"; Danbooru's own "d:" is a face.
+            val heading = tag.endsWith(':') && tag.length > 2
+            if (tag.isNotEmpty() && tag.length <= 60 && !absent && !heading) seen += tag
         }
         // ⚠ No commas at all (the 4B model at Q4_0 once wrote its tags space-separated): keep the words as written
         // rather than lose the answer to the length cap.

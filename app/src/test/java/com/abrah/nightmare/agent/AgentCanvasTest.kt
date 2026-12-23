@@ -26,6 +26,7 @@ class AgentCanvasTest {
     private val vm = HarnessViewModel(app)
     private val asked = mutableListOf<String>()
     private var answer = AgentTools.CANCEL
+    private val attached = mutableMapOf<String, String>()
 
     private val tools = AgentTools(
         app,
@@ -35,6 +36,7 @@ class AgentCanvasTest {
         // ⚠ Identity: the test IS the main thread.
         VmCanvasHost(vm) { it() },
         ask = { q, _ -> asked += q; answer },
+        attachments = { attached },
     )
 
     private fun call(name: String, args: String = "{}") = tools.call(name, JSONObject(args))
@@ -109,6 +111,45 @@ class AgentCanvasTest {
     fun aLoraNotInstalledIsNotDeletedAndNothingIsAsked() {
         assertFalse(call("delete_lora", """{"name":"nope.safetensors"}""").ok)
         assertTrue(asked.isEmpty())
+    }
+
+    /** ⭐ Audit A07-4, CHECK-B: a picture the chat places is the flow's own copy, and comes without the old one's mask. */
+    @Test
+    fun anAttachedPictureOutlivesTheChatAndTakesNoOldMask() {
+        opened("inpaint")
+        val image = vm.canvas.workflow.graph.nodes.first { it.type == "core.image" }.id
+        val sampler = vm.canvas.workflow.graph.nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }.id
+        vm.editCanvas { s -> s.copy(workflow = s.workflow.copy(graph = s.workflow.graph.withParam(sampler, "ops", "a mask"))) }
+        val chat = java.io.File(app.filesDir, "agent/att_1").apply { parentFile!!.mkdirs(); writeText("png") }
+        attached["attachment:1"] = chat.absolutePath
+        val r = call("set_params", """{"input_images":{"$image":"attachment:1"}}""")
+        assertTrue(r.json.toString(), r.ok)
+        // ⭐ The same picture sent again is the same file.
+        val sent = java.io.File(app.filesDir, "sent")
+        val held = sent.list()!!.size
+        assertTrue(call("set_params", """{"input_images":{"$image":"attachment:1"}}""").ok)
+        assertEquals(held, sent.list()!!.size)
+        chat.delete()
+        assertEquals("png", java.io.File(vm.canvas.workflow.graph.byId[image]!!.params["uri"]!!).readText())
+        assertTrue("the old mask is gone", vm.canvas.workflow.graph.byId[sampler]!!.params["ops"].isNullOrEmpty())
+    }
+
+    /** ⭐ Audit A07-7: a Run that only opened the download popup says so, and is not answered with the picture before it. */
+    @Test
+    fun aRunThatOnlyAskedForADownloadIsAnError() {
+        opened("txt2img")
+        // ⚠ Off the main thread, as the agent is: [VmCanvasHost.run] waits for a job that needs it.
+        val host = VmCanvasHost(vm)
+        var said: String? = null
+        val t = Thread { said = host.run() }.apply { start() }
+        val until = System.currentTimeMillis() + 60_000
+        while (t.isAlive && System.currentTimeMillis() < until) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertFalse("the run ended", t.isAlive)
+        assertTrue("the popup is up", vm.missingModel != null)
+        assertTrue(said.orEmpty(), "not installed" in said.orEmpty())
     }
 
     @Test

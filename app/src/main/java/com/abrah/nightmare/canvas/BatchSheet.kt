@@ -74,7 +74,8 @@ fun BatchSheet(
                     w.numeric &&
                         w.options == null &&
                         w.locked == null &&
-                        BatchSpec.refusalFor(w.name) == null
+                        BatchSpec.refusalFor(w.name) == null &&
+                        !com.abrah.nightmare.HexMossKnobs.unread(n, w.name)
                 }
                 .map { w -> n.id to w.name }
         }
@@ -89,7 +90,7 @@ fun BatchSheet(
     var picked by remember(choices) { mutableStateOf(choices.firstOrNull()) }
     var text by remember { mutableStateOf("") }
 
-    val values = BatchValues.parse(text)
+    val values = typedValues(graph, picked, text)
     val spec = picked?.let { (node, param) ->
         BatchSpec(listOf(BatchAxis(node, param, values)))
     } ?: BatchSpec()
@@ -188,6 +189,13 @@ fun BatchSheet(
         },
         dismissButton = { StudioOutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** ⚠ Pure: the typed [text] as the values [picked] (node id to knob) will render: the count and the labels are of these. */
+internal fun typedValues(graph: Graph, picked: Pair<String, String>?, text: String): List<String> {
+    val v = BatchValues.parse(text)
+    val node = picked?.let { graph.byId[it.first] } ?: return v
+    return com.abrah.nightmare.HexMossKnobs.swept(node, picked.second, v)
 }
 
 /**
