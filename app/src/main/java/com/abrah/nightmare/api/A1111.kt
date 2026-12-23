@@ -96,6 +96,7 @@ class A1111(private val core: ApiCore) {
         val images = JSONArray()
         val seeds = JSONArray()
         var ran = knobs
+        var runner = false
         for (i in 0 until count) {
             val seed = seed0 + i
             val req = RunRequest(
@@ -124,10 +125,11 @@ class A1111(private val core: ApiCore) {
                 seeds.put(seed)
             }
             ran = knobs + ("seed" to seed.toString())
+            runner = com.abrah.nightmare.HexMossKnobs.ran(spec.id)
         }
         val info = JSONObject().put("sd_model_name", spec.id).put("seed", seed0).put("all_seeds", seeds)
-            .put("prompt", o.optString("prompt", "")).put("negative_prompt", o.optString("negative_prompt", ""))
-            .put("used", JSONObject(ran))
+            .put("prompt", o.optString("prompt", "")).put("negative_prompt", negativeUsed(o.optString("negative_prompt", ""), runner))
+            .put("used", used(ran, runner))
         return JSONObject().put("images", images).put("parameters", o).put("info", info.toString())
     }
 
@@ -163,6 +165,11 @@ class A1111(private val core: ApiCore) {
     }
 
     companion object {
+        /** ⚠ Pure: what the picture was made with. [runner]: HexAnima's MOSS one, which reads fewer ([HexMossKnobs.told]). */
+        internal fun used(ran: Map<String, String>, runner: Boolean) = JSONObject(com.abrah.nightmare.HexMossKnobs.told(ran, runner))
+
+        internal fun negativeUsed(asked: String, runner: Boolean): String = if (runner) "" else asked
+
         /** ⚠ One request cannot hold the phone for an hour: batch_size x n_iter is capped. */
         const val MAX_IMAGES = 4
 

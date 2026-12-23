@@ -30,6 +30,8 @@ object RunFacts {
         val backend: Boolean = false,
         /** A DiT: the engine checks its decode for static ([decodeCheck]). */
         val dit: Boolean = false,
+        /** ⭐ HexAnima's MOSS runner made it, which reads fewer knobs ([HexMossKnobs.told]). */
+        val hexMoss: Boolean = false,
     ) {
         /** ⭐ The live log's line. */
         val line: String get() = (listOfNotNull(model, where) + params).filter { it.isNotBlank() }.joinToString(" · ")

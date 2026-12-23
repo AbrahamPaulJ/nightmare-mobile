@@ -1341,6 +1341,13 @@ class SdSampler(
         HexAnima.wantsMossSpec(spec) && DitRoute.hexAnima(spec) &&
             (inpaint || detailWanted(node) || (listOf("image", "reference") + EXTRA_REFS).any { node.inputs[it] != null })
 
+    /** ⭐ [node]'s picture is made by HexAnima's MOSS runner, which reads fewer knobs than our engine ([HexMossKnobs]). */
+    internal fun onHexMoss(node: Node): Boolean {
+        if (family != Family.MOSS) return false
+        val spec = ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())
+        return HexAnima.wantsMossSpec(spec) && DitRoute.hexAnima(spec) && !offHexAnima(node, spec)
+    }
+
     /** ⚠ The size a fixed-canvas family renders, not a stray one the node holds ([canvasOf], GitHub #60). */
     override fun effectiveParams(node: Node): Map<String, String> {
         val p = super.effectiveParams(node)
@@ -2521,14 +2528,21 @@ class SdSampler(
         ctx.say(RunFacts.add(RunFacts.Part(
             model = spec?.label ?: id.ifBlank { family.label },
             where = launch?.where,
-            params = RunFacts.picture(
-                size.width, size.height, p["steps"], p["cfg"], p["scheduler"], p["seed"],
-                denoise = p["denoise"].takeIf { wiredPicture }, loras = p[LORAS],
-            ),
+            params = pictureFacts(p, size, wiredPicture, HexMossKnobs.ran(id)),
+            hexMoss = HexMossKnobs.ran(id),
             modelId = id.takeIf { spec != null },
             engine = launch?.engine, memory = launch?.memory.orEmpty(), backend = true, dit = family.dit,
         )))
     }
+
+    /** ⚠ Pure: the run log's words for [p]. [hexMoss]: only what that runner read. */
+    internal fun pictureFacts(p: Map<String, String>, size: Res, wiredPicture: Boolean, hexMoss: Boolean): List<String> =
+        HexMossKnobs.told(p, hexMoss).let { t ->
+            RunFacts.picture(
+                size.width, size.height, t["steps"], t["cfg"], t["scheduler"], t["seed"],
+                denoise = t["denoise"].takeIf { wiredPicture }, loras = t[LORAS],
+            )
+        }
 
     /** ⭐ A reference on Anima: refused by name on a chip that cannot run it, the download offered where it is missing ([SnapRef]). */
     private fun checkSnapRef(ctx: NodeCtx, node: Node, p: Map<String, String>) {

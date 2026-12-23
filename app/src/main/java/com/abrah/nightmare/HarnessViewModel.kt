@@ -6132,7 +6132,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun askedStepsOf(id: String): Int? = canvas.workflow.graph.byId[id]
         ?.takeIf { isSampler(it.type) && "image" !in it.inputs }
-        ?.let { n -> (NODE_TYPES[n.type]?.effectiveParams(n) ?: n.params)["steps"] }?.trim()?.toIntOrNull()
+        ?.let { n -> (NODE_TYPES[n.type]?.effectiveParams(n) ?: n.params)["steps"]?.trim()?.toIntOrNull()
+            ?.let { if (HexMossKnobs.on(n)) it.coerceAtMost(HexMossKnobs.STEPS) else it } }
 
     fun deleteModel(spec: ModelSpec) {
         val ctx = getApplication<Application>()
@@ -9321,13 +9322,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ [modelOf], not the `model` knob alone: a video node IS its model and has no knob, so every clip was
             // missing from the filter's model list (GitHub #117).
             val models = samplers.mapNotNull { modelOf(it, types) }.toSet()
-            val params = samplers.map { applyDefaults(types[it.type]?.widgets.orEmpty(), it) }
+            // ⭐ A filter on CFG or a sampler must not find a picture that was made without one.
+            val runner = { n: Node -> HexMossKnobs.marked(r.ranOn, n.id) }
+            val params = samplers.map { HexMossKnobs.told(applyDefaults(types[it.type]?.widgets.orEmpty(), it), runner(it)) }
             val split = params.mapNotNull { it["scheduler"]?.takeIf { v -> v.isNotBlank() } }.map { ModelCatalog.splitScheduler(it) }
             val prompt = StringBuilder()
             val negative = StringBuilder()
             for (n in g.nodes) {
                 n.params["prompt"]?.let { prompt.append(it).append(' ') }
-                n.params["negative"]?.let { negative.append(it).append(' ') }
+                n.params["negative"]?.takeUnless { HexMossKnobs.negativeUnread(g, n.id, runner) }?.let { negative.append(it).append(' ') }
             }
             val on = setOf(SdSampler.HIRES, SdSampler.ENLARGE, MediaOutputNode.UPSCALE)
             ResultTags(
@@ -9568,9 +9571,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             return out
         }
         val type = types[s.type]
-        val p = applyDefaults(type?.widgets.orEmpty(), s)
+        val runner = HexMossKnobs.marked(ranOn, s.id)
+        val p = HexMossKnobs.told(applyDefaults(type?.widgets.orEmpty(), s), runner)
         out += "Node" to (type?.titleFor(s) ?: s.type)
-        s.inputs["prompt"]?.node?.let { g.byId[it] }?.params?.let { pp ->
+        s.inputs["prompt"]?.node?.let { g.byId[it] }?.params?.let { HexMossKnobs.told(it, runner) }?.let { pp ->
             // ⭐ A row of its own (audit CK-B1), so the prompt that goes back to a flow is the one that was typed.
             fixed[s.id]?.let { out += "Fixed prompt" to it }
             pp["prompt"]?.takeIf { it.isNotBlank() }?.let { out += "Prompt" to it }
@@ -9697,10 +9701,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             val s = order.lastOrNull { isSampler(it.type) && (reach == null || it.id in reach) }
             val type = s?.let { types[it.type] }
-            val p = s?.let { applyDefaults(type?.widgets.orEmpty(), it) }.orEmpty()
+            val runner = s != null && HexMossKnobs.marked(ranOn, s.id)
+            val p = HexMossKnobs.told(s?.let { applyDefaults(type?.widgets.orEmpty(), it) }.orEmpty(), runner)
             val promptNode = s?.inputs?.get("prompt")?.node?.let { g.byId[it] }
             val prompt = promptNode?.params?.get("prompt").orEmpty()
-            val negative = promptNode?.params?.get("negative").orEmpty()
+            val negative = if (runner) "" else promptNode?.params?.get("negative").orEmpty()
             val seed = s?.let { n -> p["seed"]?.takeIf { it != "0" && it.isNotBlank() } ?: rolled(n.id) }
             val model = s?.let { modelOf(it, types) }
             val fields = mutableListOf<Pair<String, String>>()
@@ -10851,13 +10856,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun humanized(text: String): String =
         com.abrah.nightmare.humanizeNodeIds(text, canvas.workflow.graph, typesFor(canvas.workflow.graph))
 
-    private fun noteNodeRun(n: NodeRun) {
+    internal fun noteNodeRun(n: NodeRun) {
         canvasStatus[n.id] = NodeStatus(outcome = n.outcome, detail = n.detail)
         if (n.outcome == Outcome.RAN) {
             nodeMs[n.id] = n.ms
             // ⭐ …and where: the run log's newest model part is this sampler's ([RunFacts.add] is called as it starts).
             val sampler = canvas.workflow.graph.byId[n.id]?.let { isSampler(it.type) } == true
-            RunFacts.snapshot().parts.lastOrNull()?.where?.takeIf { sampler }?.let { nodeRanOn[n.id] = it } ?: nodeRanOn.remove(n.id)
+            val part = RunFacts.snapshot().parts.lastOrNull()?.takeIf { sampler }
+            part?.where?.let { nodeRanOn[n.id] = it } ?: nodeRanOn.remove(n.id)
+            if (part?.hexMoss == true) nodeRanOn[HexMossKnobs.mark(n.id)] = "true" else nodeRanOn.remove(HexMossKnobs.mark(n.id))
         }
         // ⭐ Item 88: a node that counted steps teaches [RunProgress] its split, and the next node's clock starts now.
         val log = runLog

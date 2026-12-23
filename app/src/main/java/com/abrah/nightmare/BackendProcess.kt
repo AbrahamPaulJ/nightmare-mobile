@@ -677,6 +677,9 @@ object BackendProcess {
     /** ⭐ ...and it was Wan's, whose failure must not end the route for Anima and MOSS ([Prefs.v69Npu]): it has no other. */
     val launchedHexWan: Boolean get() = launchedHexAnima && launchedDitModel == HexAnima.WAN_ID
 
+    /** ⭐ ...or MOSS's, whose runner reads fewer knobs than our engine ([HexMossKnobs]). */
+    val launchedHexMoss: Boolean get() = launchedHexAnima && HexAnima.wantsMossSpec(launchedDitModel?.let { ModelCatalog.byId(it) })
+
     /** ⭐ A chip whose NPU has only ever hung on a DiT; [Prefs.v69Npu] is the trial that asks again. */
     internal fun belowDitNpu(caps: DeviceProbe.Caps): Boolean = caps.known && caps.arch < ModelCatalog.DIT_V73_MIN_ARCH
 
