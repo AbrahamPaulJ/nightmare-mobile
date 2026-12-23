@@ -2,7 +2,7 @@
 
 Beyond the catalogue, you can use models you converted or downloaded yourself.
 
-**Mr.J's models:** the **Mr.J** tab in Models lists the checkpoints Mr.J (the author of [Fancy AI](https://github.com/Mr-J-369/Fancy-Ai)) publishes for phone
+**Mr.J's models:** the **Mr.J** tab in Models lists the checkpoints Mr.J (the author of Fancy AI) publishes for phone
 NPUs on [his Hugging Face](https://huggingface.co/Mr-J-369): DiT models as Q4_0 GGUF (FLUX.2 Klein, Krea 2, Z-Image,
 MOSS-Image, Anima, FLUX.1), SD 1.5 and SDXL builds and upscalers. The list is read from his account once and kept;
 **Refresh** fetches it again, and his new uploads then sort to the top of **Newest**. Search by name, pick a kind
@@ -99,9 +99,13 @@ Anima file from CivitAI), then the ones converted for the NPU (zip).
     directly: as fp8 its first block did not fit in the NPU's memory on an 8 Gen 3. A Krea 2 imported before 1.6.303
     on such a phone needs importing again.
 
-!!! warning "4-bit files"
-    Files made for NVIDIA cards in ComfyUI's 4-bit formats (int4, nf4, nvfp4) and int8 `.gguf` files
-    are refused on import with a message: the engine cannot run them. Pick the `.gguf` (Q4_0 or Q8_0),
+!!! note "INT4 ConvRot files"
+    A `.safetensors` in the INT4 ConvRot format is converted to Q4_0 while it imports. We tried it with Anima Turbo 1.2:
+    clean pictures from a 1.3 GB file, but weaker on lettering and fine texture than the larger versions.
+
+!!! warning "Other 4-bit files"
+    Files made for NVIDIA cards in other 4-bit formats (nf4, nvfp4, other int4 ones) and int8 `.gguf` files
+    are refused with a message before they download: the engine cannot run them. Pick the `.gguf` (Q4_0 or Q8_0),
     fp8 or int8 `.safetensors` version of the same model.
 
 ## A folder copied onto the phone

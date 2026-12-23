@@ -1396,7 +1396,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                     val now = System.currentTimeMillis()
                     if (now - last > 15_000) { last = now; say("  ${p.phase} ${p.done shr 20}/${p.total shr 20} MB") }
                 }
-                val f = CheckpointInstall.download(ctx, v, key, progress) { false }
+                val f = CheckpointInstall.download(ctx, v, key, CheckpointInstall.familyOf(target), progress) { false }
                 say("ckpt_get: downloaded ${f.length() shr 20} MB in ${(System.currentTimeMillis() - t0) / 1000} s")
                 val kind = CustomModels.sniffImport(v.file?.name) { java.io.FileInputStream(f) }
                 if (kind !is CustomModels.ImportKind.Checkpoint) throw java.io.IOException("not a checkpoint: ${CustomModels.importKindName(kind)}")

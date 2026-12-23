@@ -62,7 +62,8 @@ class PostLooksTest {
             canvas = canvas.copy(previews = canvas.previews + (nodeId to (looks.current.imageId to looks.current.aspect)))
         }
         override fun setSettings(nodeId: String, params: Map<String, String>) { canvas = canvas.setParams(nodeId, params) }
-        override suspend fun image(id: String) = pixels[id]
+        var reading: CompletableDeferred<Unit>? = null
+        override suspend fun image(id: String): Bitmap? { reading?.await(); return pixels[id] }
         override suspend fun store(bitmap: Bitmap, looks: Looks) = "img${pixels.size}".also { pixels[it] = bitmap }
         override suspend fun upscale(src: Bitmap, original: Look, params: Map<String, String>): Bitmap {
             upscales++
@@ -192,6 +193,31 @@ class PostLooksTest {
         assertEquals(last, phone.shown("a"))
         assertEquals("true", phone.param("a", auto))
         assertEquals("stepping makes nothing", 3, count("a"))
+    }
+
+    /** ⚠ An older look read from disk after the bin, or after a Run's new picture, came back onto the node and into Results. */
+    @Test
+    fun aLookReadBackAfterTheBinDoesNotComeBack() {
+        for (then in listOf<String?>(null, "next")) {
+            phone.ran("a", "base of $then")
+            set("a", auto to "true"); until("two") { count("a") == 2 }
+            val kept = phone.kept.size
+            val disk = CompletableDeferred<Unit>().also { phone.reading = it }
+            post.back("oa")
+            phone.canvas = phone.canvas.copy(previews = phone.canvas.previews - "oa")
+            then?.let { phone.ran("a", it) }
+            disk.complete(Unit); phone.reading = null
+            Thread.sleep(50)
+            assertEquals(then, phone.shown("a"))
+            assertEquals("nothing goes to Results", kept, phone.kept.size)
+            phone.canvas = phone.canvas.copy(previews = emptyMap()).setParams("oa", mapOf(auto to "false"))
+        }
+        // ⚠ The control: with no bin, the look arrives when it has been read.
+        phone.ran("a", "last")
+        set("a", auto to "true"); until("two") { count("a") == 2 }
+        val disk = CompletableDeferred<Unit>().also { phone.reading = it }
+        post.back("oa"); disk.complete(Unit); phone.reading = null
+        until("back") { phone.shown("a") == "last" }
     }
 
     @Test

@@ -34,7 +34,7 @@ import com.abrah.nightmare.ui.studio
  *
  * ⚠ The rule, one for every model type: **a card on the run bar opens something**. The NPU is the phone's, so its card is
  * on every flow. The mode card is there only where Run on exists ([com.abrah.nightmare.DitRoute.offered], the DiT picture
- * models): SD 1.5, SDXL, video and music have one route and nothing to choose, so they show none.
+ * models, and Wan on an 8 Elite): SD 1.5, SDXL, other video and music have one route and nothing to choose, so they show none.
  */
 data class RunCards(
     val caps: DeviceProbe.Caps,

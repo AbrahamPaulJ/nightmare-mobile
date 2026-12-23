@@ -2,7 +2,7 @@
 
 ## Get the app
 
-Nightmare is not on the Play Store. It is installed from its GitHub releases page:
+Nightmare is installed from its GitHub releases page:
 
 1. On your phone, open **[the latest release](https://github.com/AbrahamPaulJ/nightmare-mobile/releases/latest)**.
 2. Under **Assets**, tap `nightmare-<version>.apk` to download it.

@@ -94,7 +94,8 @@ object BackendProcess {
      */
     internal fun hmxEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String? = null): Map<String, String> = when {
         spec == null -> emptyMap()
-        DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1")  // Auto's or the person's pick: INT8 products, fp16 HMX for the rest
+        // Auto's or the person's pick: INT8 products, fp16 HMX for the rest. ⭐ Wan's Q4_1 weights go with them.
+        DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1") + (if (spec.family == Family.WAN) mapOf(W8A8_Q4_1_KEY to "1") else emptyMap())
         !spec.noHmxOn(caps) -> emptyMap()
         spec.i8HmxOn(caps) -> buildMap {
             put(W8A8_KEY, "1")
@@ -1341,7 +1342,7 @@ object BackendProcess {
                         // legs: HMX is what they test, and a leg that wants it off says so itself ([BlankDiagnosis]).
                         // ⭐ 1.6.394: INT8 HMX instead where [ModelSpec.i8HmxOn] ([hmxEnv]); its self-test is read by [say].
                         val hc = hmxCaps(context, DeviceProbe.caps())
-                        if (!diagnosing) putAll(hmxEnv(spec, hc, DitGpu.int8TinyDecoder(context, spec)))
+                        if (!diagnosing) putAll(hmxEnv(spec, hc, DitGpu.launchTinyDecoder(context, spec, hc)))
                         launchedI8Hmx = !diagnosing && spec?.i8HmxOn(hc) == true
                         launchedInt8Pick = !diagnosing && DitRoute.int8(spec, hc)
                         // ⭐ The DiT stays loaded between pictures where it fits ([DitMemoryPlan.keepsDit], engine `dit/171`).

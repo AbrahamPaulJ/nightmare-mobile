@@ -102,6 +102,7 @@
     <string name="stop_run_confirm">Stop</string>
     <string name="stop_run_keep">Keep running</string>
     <string name="importing_model">Importing %1$s…</string>
+    <string name="import_packed_unnamed">This file packs its weights two to a byte, which the engine cannot read. Import a GGUF or fp8 version instead.</string>
     <string name="importing_working">reading the archive</string>
     <!-- The output shape controls on the model in use. -->
     <string name="resolution">Resolution</string>
@@ -710,7 +711,7 @@
     <string name="models_family_krea">About 9.5 GB. 12 GB phones and up, 8 Gen 3 or newer. On a 12 GB phone it renders in parts: about 3.5 to 4 minutes at 1024x1024. Text to image only; it does not edit. Use Wi-Fi.</string>
     <string name="models_family_animadit">About 3.2 GB. Downloads Anima\'s official 4.2 GB file and converts it on the phone, so it needs ~7.5 GB free while it installs. About 1 minute a picture at 1024², any size from 512. 8 Gen 1 or newer (on the 8 Gen 1 several minutes a picture). Not an edit model. Use Wi-Fi.</string>
     <string name="models_family_iris">About 5.8 GB. Downloads the official 6 GB file from speridlabs and converts it on the phone, so it needs ~10 GB free while it installs. About 2.5 minutes a picture at 1024x1024 on an 8 Elite. No VAE. Only the sizes it was trained at (about 1 MP each). 8 Gen 2 or newer. Text to image only. Use Wi-Fi.</string>
-    <string name="models_family_moss">About 10 GB. 8 Gen 3 or newer. A careful, detailed picture model with an 8-step speed-up applied every time. About 35 seconds at 512x512 and 2 minutes at 1024x1024; the 4-step one about 20 seconds and 1 minute on an 8 Elite. Text to image only. On an 8 Gen 1 or 8+ Gen 1, MOSS-Image SFT runs on the NPU through HexAnima\'s kernels: the first Run makes a 12 GB copy of the model for them (a few minutes, once; about 22 GB in all) and streams it, so 8 GB phones can run it. Use Wi-Fi.</string>
+    <string name="models_family_moss">About 10 GB. 8 Gen 3 or newer. A careful, detailed picture model with an 8-step speed-up applied every time. The 4-step one takes about 30 seconds at 1024x1024 on an 8 Elite. Text to image only. On an 8 Gen 1 or 8+ Gen 1, MOSS-Image SFT runs on the NPU through HexAnima\'s kernels: the first Run makes a 12 GB copy of the model for them (a few minutes, once; about 22 GB in all) and streams it, so 8 GB phones can run it. Use Wi-Fi.</string>
     <string name="models_family_ideogram">About 11.6 GB. 12 GB phones and up, 8 Elite or newer. Best at readable text in a picture: signs, posters, labels. An 8-step speed-up applied every time. About 5.5 minutes at 768x768 on an 8 Elite. Text to image only. Non-commercial use only (Ideogram\'s licence). Use Wi-Fi.</string>
     <string name="models_family_flux3">About 6.2 GB. 8 Gen 3 or newer. The newest picture model from Black Forest Labs: sharp detail and good prompt following, 16 steps. About 45 seconds at 512x512 and 2 minutes at 1024x1024 on an 8 Elite. Text to image only. Under the FLUX Kommunity License. Use Wi-Fi.</string>
     <string name="models_family_flux1">About 10.8 GB. 12 GB phones and up, 8 Elite or newer. Black Forest Labs\' FLUX.1 dev: about 4 minutes at 512x512 and 6 minutes at 1024x1024, 20 steps. Text to image and inpaint. FLUX.1 Fill dev is BFL\'s inpainting model, 6.8 GB more beside dev: it sees the hole it fills, so new parts match their surroundings (Inpaint only). Non-commercial use only.</string>
@@ -764,6 +765,7 @@
     <string name="dit_hvx_only">On the %1$s the DiT models run on the CPU: the NPU there never finishes their first step. Slow: a 512x512 picture takes about 15 to 20 minutes</string>
     <string name="dit_chip_blocked">Does not run on the %1$s yet: every test there gave noise. If it is installed, deleting it frees the space</string>
     <string name="wan_int8_experimental">Experimental on the %1$s: tested on another phone set up to run like it, not on a real one yet</string>
+    <string name="moss_experimental">Experimental on the %1$s: not run on a real one yet</string>
     <string name="wan_int8_blocked">Wan video on the %1$s needs the NPU\'s 8-bit mode, which is switched off or failed its check on this phone</string>
     <string name="test_npu">Test the NPU</string>
     <string name="diagnose">Diagnose</string>
@@ -1683,6 +1685,7 @@
     <string name="run_on_npu_16bit_detail">The Snapdragon NPU in 16-bit. Slower than INT8.</string>
     <string name="run_on_int8">NPU, faster (INT8)</string>
     <string name="run_on_int8_detail">Faster. The picture changes a little at the same seed.</string>
+    <string name="run_on_int8_video_detail">Faster for large clips. The clip differs slightly at the same seed.</string>
     <string name="run_on_int8_chip">INT8 mode needs an 8 Gen 3, an 8 Elite or an 8 Elite Gen 5.</string>
     <string name="run_on_int8_weights">This file is 16-bit or a K-quant: INT8 would not make it faster. It needs fp8, Q8_0 or Q4_0 weights.</string>
     <string name="run_on_int8_always">This chip\'s NPU always runs this model in INT8.</string>

@@ -1393,7 +1393,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val graph = canvas.workflow.graph
             val ordered = (topoSort(graph) as? Order.Ok)?.nodes ?: graph.nodes
             return runCatching { contextKeyModels(Graph(ordered), typesFor(graph)) }.getOrNull().orEmpty()
-                .firstNotNullOfOrNull { id -> ModelCatalog.byId(id)?.takeIf(DitRoute::offered) }
+                .firstNotNullOfOrNull { id -> ModelCatalog.byId(id)?.takeIf { DitRoute.offered(it) } }
         }
 
     private fun labelOf(spec: com.abrah.nightmare.ModelSpec): String {
@@ -3274,10 +3274,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ Wan video names no `model` param: its one model is [ModelCatalog.WAN22], and the
         // same popup offers it — then the engine, which ABI 106 brings for every DiT model.
         for (wan in graph.nodes.mapNotNull { com.abrah.nightmare.npu.WanVideoNode.specOf(it) }.distinct()) {
+            // ⚠ Installed or not: past here the launch refuses it in English, and the run bar did not even show that.
+            if (wan.int8VideoBlocked(caps)) {
+                runError = text(R.string.wan_int8_blocked, caps.soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it })
+                return false
+            }
             if (!wan.installed(ctx)) {
                 if (wan.buildFor(caps) == null) {
-                    runError = if (wan.int8VideoBlocked(caps)) text(R.string.wan_int8_blocked, caps.soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it })
-                    else text(R.string.models_needs_arch, wan.label, wan.builds.minOf { it.minArch }, caps.arch)
+                    runError = text(R.string.models_needs_arch, wan.label, wan.builds.minOf { it.minArch }, caps.arch)
                     return false
                 }
                 missingModel = MissingModel.Checkpoint(wan.id, wan, substitute = false)
@@ -5597,7 +5601,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             var downloaded: java.io.File? = null
             try {
                 val f = CheckpointInstall.download(
-                    ctx, version, Prefs.civitaiKey.ifBlank { null },
+                    ctx, version, Prefs.civitaiKey.ifBlank { null }, CheckpointInstall.familyOf(target),
                     onProgress = { p -> viewModelScope.launch { tickProgress(p) } },
                     isCancelled = { cancelInstall },
                 ).also { downloaded = it }

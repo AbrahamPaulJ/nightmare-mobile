@@ -218,9 +218,12 @@ private suspend fun AwaitPointerEventScope.pressOrDrag(down: PointerInputChange,
     return if (canHold) withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { settle() } ?: Press.HELD else settle()
 }
 
-/** The rest of a held press: nothing under it hears of it. */
+/**
+ * The rest of a held press: nothing under it hears of it. ⚠ On the way DOWN (Initial): the picture is a child of the slider's box
+ * and hears the release first on the way up, so with the handle over it, letting go was a tap that opened it full screen.
+ */
 private suspend fun AwaitPointerEventScope.swallow() {
-    do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
+    do { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed })
 }
 
 /**

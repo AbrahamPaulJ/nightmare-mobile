@@ -77,11 +77,11 @@ class UnknownChipGateTest {
     }
 
     /**
-     * ⭐ Built-in MOSS on the 8s Gen 3 and 8s Gen 4, 8 GB phones too, as on the 8 Gen 3 (2026-12-20). ⚠ Not on the 8 Gen 2,
-     * the same v73 by another route, and nothing else of v75 comes with it.
+     * ⭐ Built-in MOSS on every v73 chip, 8 GB phones too, as on the 8 Gen 3; on the 8 Gen 2 and 7+ Gen 3 its card says it is
+     * experimental. ⚠ Not on the 8 Gen 1 by this floor, and nothing else of v75 comes with it.
      */
     @Test
-    fun the8sChipsGetBuiltInMossAndThe8Gen2DoesNot() {
+    fun everyV73ChipGetsBuiltInMossAndOnlyTheTwoWithFp16SayExperimental() {
         val gb = 1L shl 30
         val gen3s = DeviceProbe.Caps(arch = 73, vtcmMb = 4, measured = false, soc = "SM8635", ramBytes = 11 * gb)
         val gen4s = DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = false, soc = "SM8735", ramBytes = 7 * gb)
@@ -90,7 +90,13 @@ class UnknownChipGateTest {
             val moss = ModelCatalog.byId(id)!!
             assertNotNull("$id on the 8s Gen 3", moss.buildFor(gen3s))
             assertNotNull("$id on an 8s Gen 4 with 8 GB", moss.buildFor(gen4s))
-            assertNull("$id on the 8 Gen 2", moss.buildFor(gen2))
+            for (c in listOf(gen2, gen2.copy(soc = "SM7675"), gen2.copy(ramBytes = 7 * gb))) {
+                assertNotNull("$id on ${c.soc}", moss.buildFor(c))
+                assertTrue("$id on ${c.soc} says experimental", moss.v73ExperimentalOn(c))
+                assertNotNull("${c.soc} has a name", DeviceProbe.V73_FP16_SOCS[c.soc])
+            }
+            for (c in listOf(gen3s, gen4s, gen2.copy(arch = 75, soc = "SM8650"))) assertFalse("$id on ${c.soc}", moss.v73ExperimentalOn(c))
+            assertNull("$id: the DiT floor stays v73", moss.builds.firstOrNull { it.runsOn(gen2.copy(arch = 69, soc = "SM8450")) })
             assertNotNull("$id on the 8 Gen 3", moss.buildFor(gen2.copy(arch = 75, soc = "SM8650")))
         }
         assertNull("Qwen Image 2.1 stays v75", ModelCatalog.byId("qwen_image_2_1")!!.buildFor(gen4s))

@@ -132,6 +132,11 @@ object DeviceProbe {
      */
     val NO_FP16_SOCS = mapOf("SM8735" to "8s Gen 4", "SM8635" to "8s Gen 3")
 
+    /** ⭐ The v73 chips WITH fp16, to the name a person knows them by ([ModelSpec.v73ExperimentalOn]'s line). */
+    val V73_FP16_SOCS = mapOf(
+        "SM8550" to "8 Gen 2", "SM8550P" to "8 Gen 2", "QCS8550" to "8 Gen 2", "QCM8550" to "8 Gen 2", "SM7675" to "7+ Gen 3",
+    )
+
     /**
      * The HTP as far as we know it.
      *
@@ -699,7 +704,7 @@ object DeviceProbe {
      * by a measurement. An unknown chip is exactly the case where assuming is
      * worst, and `--device_info` reads the arch and VTCM off the hardware.
      */
-    fun needsMeasuring(): Boolean = measured == null && soc() !in SOC_TO_ARCH
+    fun needsMeasuring(): Boolean = measured == null && soc() !in SOC_TO_ARCH && caps().qualcomm
 
     /** v68 / 2 MB — what `_min` is built for, and the safe answer for an unknown chip. */
     const val FLOOR_ARCH = 68
@@ -712,8 +717,12 @@ object DeviceProbe {
      * and [BackendProcess] re-copies it on every start. ⚠⚠ An unrecognised SoC
      * gets **every** arch — QNN then picks, which is slower to unpack and
      * always correct, where a guessed arch is fast and sometimes fatal.
+     *
+     * ⚠ NONE on a chip known not to be a Snapdragon ([Caps.qualcomm]): it has no Hexagon, so all 23 files, 204 MB, came
+     * down before its first model for nothing, and offline its CPU and GPU models could not start at all.
      */
     fun runtimeLibs(all: List<String>): List<String> {
+        if (!caps().qualcomm) return emptyList()
         // ⭐ [all] is every runtime file ([QnnPack.FILES]); a pack arch (v85) is guessed from its part number.
         val arch = SOC_TO_ARCH[soc()] ?: measured?.arch ?: packFallback ?: archFromPartNumber(soc())?.takeIf { it in PACK_ARCHES } ?: return all
         val token = "V$arch"
@@ -745,6 +754,8 @@ object DeviceProbe {
     private const val PROBE_TIMEOUT_S = 20L
 
     suspend fun measure(context: Context): Caps? = withContext(Dispatchers.IO) {
+        // ⚠ No Hexagon to ask, and no runtime to ask it with ([runtimeLibs]).
+        if (!caps().qualcomm) return@withContext null
         try {
             val exe = File(context.applicationInfo.nativeLibraryDir, BackendProcess.EXECUTABLE)
             if (!exe.exists()) return@withContext null

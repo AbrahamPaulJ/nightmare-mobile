@@ -9,6 +9,7 @@ import java.nio.ByteOrder
 
 /**
  * ⭐⭐ A ComfyUI int8 DiT `.safetensors` (`int8_tensorwise` / `int8_rowwise`, with or without ConvRot) → a Q8_0 GGUF,
+ * and a 4-bit one (`convrot_w4a4`) → a Q4_0 GGUF (below),
  * on the phone, as it is imported ([CustomModels.importDit] with [SafetensorsGguf.convertStream]). GitHub #71; MOSS,
  * Krea 2, Fibo and Qwen 2.1 uploads come int8-only (MatlowAI's DeBand, toxicdog's MOSS Turbo, NidAll's Fibo).
  *
@@ -25,10 +26,20 @@ import java.nio.ByteOrder
  *
  * ⚠ The scales can sit before or after their weight in the file (both seen), and a stream reads once, so [scan]
  * reads them in a first pass that skips everything else.
+ *
+ * ⭐⭐ `convrot_w4a4` ("INT4 ConvRot", TG-065) becomes a Q4_0 GGUF by the same road. Its layout, read off CloverTech's
+ * two Anima Turbo 1.2 files and Winnougan's Krea 2 Turbo and checked against the BF16 originals (2026-12-23): the
+ * I8 tensor is `[rows, inputs / 2]`, two values a byte, the EVEN input in the low half, each a two's complement
+ * 4-bit number (-7..7 seen, never -8); one F32 scale a row; the rotation is int8 ConvRot's, on the input side, group
+ * `convrot_groupsize` (256), named by the format alone (no `"convrot": true`). The name's "a4" is how the maker's
+ * runtime rounds ACTIVATIONS; nothing in the file is about it. `quant_group_size` (Krea 2: 64) changes nothing here.
+ * ⚠ Q4_0 rounds a second time: file against original 11 to 16 %, the Q4_0 of it 12 to 18 % (6 Anima layers);
+ * Q8_0 would add under 1 % and double the file, which is what the people who pick a 4-bit file do not want.
  */
 object Int8Gguf {
     /** One int8 module: its scales (one per output row, or one for all) and its ConvRot group, 0 for none. */
-    internal class Module(val scale: FloatArray, val group: Int)
+    /** [packed]: `convrot_w4a4`, two 4-bit values a byte, so the weight is twice as wide as its tensor says. */
+    internal class Module(val scale: FloatArray, val group: Int, val packed: Boolean = false)
 
     // ⚠ `[^{}]*`: `dtype` need not come first in a tensor's entry. A writer that sorts its keys, or puts `data_offsets` first,
     // read as "not int8", so the file stayed a safetensors and the engine aborted at its first render (a 14 GB int8 Krea 2,
@@ -45,9 +56,19 @@ object Int8Gguf {
         family: Family?,
         onProgress: (String, Long, Long) -> Unit,
         isCancelled: () -> Boolean,
+    ): Long = convertStream(scan(open, { done, total -> onProgress("reading int8 scales", done, total) }, isCancelled), open, dst, family, onProgress, isCancelled)
+
+    /** …with the [scan] already made: the import scans first, so what it refuses costs no download. */
+    internal fun convertStream(
+        modules: Map<String, Module>,
+        open: () -> InputStream,
+        dst: java.io.File,
+        family: Family?,
+        onProgress: (String, Long, Long) -> Unit,
+        isCancelled: () -> Boolean,
     ): Long {
-        val modules = scan(open, { done, total -> onProgress("reading int8 scales", done, total) }, isCancelled)
-        return SafetensorsGguf.convertStream(open, dst, rule(modules, family), { done, total -> onProgress("converting int8 to Q8_0", done, total) }, isCancelled)
+        val what = if (modules.values.any { it.packed }) "converting 4-bit ConvRot to Q4_0" else "converting int8 to Q8_0"
+        return SafetensorsGguf.convertStream(open, dst, rule(modules, family), { done, total -> onProgress(what, done, total) }, isCancelled)
     }
 
     private class Entry(val name: String, val dtype: String, val shape: LongArray, val begin: Long, val end: Long)
@@ -95,9 +116,12 @@ object Int8Gguf {
             ?: layers?.let { l -> PREFIXES.firstNotNullOfOrNull { p -> if (m.startsWith(p)) l.optJSONObject(m.removePrefix(p)) else null } ?: l.optJSONObject(m) }
         val format = config?.optString("format").orEmpty()
         if (format.isNotEmpty() && format !in FORMATS) throw IOException("$m is stored as $format, which the import does not convert")
-        val group = if (config?.optBoolean("convrot") == true) config.optInt("convrot_groupsize", 0) else 0
-        if (config?.optBoolean("convrot") == true && (!powerOfFour(group) || weight.shape[1] % group != 0L)) {
-            throw IOException("$m has a ConvRot group of $group, which does not fit its ${weight.shape[1]} inputs")
+        val packed = format == W4
+        val rotated = packed || config?.optBoolean("convrot") == true
+        val inputs = weight.shape[1] * if (packed) 2 else 1
+        val group = if (rotated) config?.optInt("convrot_groupsize", 0) ?: 0 else 0
+        if (rotated && (!powerOfFour(group) || inputs % group != 0L)) {
+            throw IOException("$m has a ConvRot group of $group, which does not fit its $inputs inputs")
         }
         val s = entries["$m.weight_scale"] ?: throw IOException("$m.weight is int8 with no weight_scale")
         val raw = bytes.getValue(s.name)
@@ -109,10 +133,11 @@ object Int8Gguf {
             else -> throw IOException("${s.name} is ${s.dtype}")
         }
         if (scale.size != 1 && scale.size.toLong() != weight.shape[0]) throw IOException("${s.name} has ${scale.size} scales for ${weight.shape[0]} rows")
-        return Module(scale, group)
+        return Module(scale, group, packed)
     }
 
-    private val FORMATS = setOf("int8_tensorwise", "int8_rowwise")
+    private const val W4 = "convrot_w4a4"
+    private val FORMATS = setOf("int8_tensorwise", "int8_rowwise", W4)
     private val PREFIXES = listOf("model.diffusion_model.", "diffusion_model.")
 
     private fun powerOfFour(g: Int): Boolean {
@@ -123,19 +148,27 @@ object Int8Gguf {
     }
 
     /**
-     * ⭐ The writer's rule: int8 weights to Q8_0 (F32 where [GgufWiden] says the engine reads them off the matmul path,
+     * ⭐ The writer's rule: int8 weights to Q8_0 and packed 4-bit ones to Q4_0 (F32 where [GgufWiden] says the engine reads them off the matmul path,
      * or a row is not a multiple of 32), BF16 / F16 / F32 kept, and the scales and settings dropped: a `weight_scale`
      * left in would be multiplied in again (`Linear` in `ggml_block.hpp` applies one to any weight type).
      */
     internal fun rule(modules: Map<String, Module>, family: Family?) = object : SafetensorsGguf.Rule() {
-        override val kvU32 = listOf("general.quantization_version" to 2, "general.file_type" to 7)
+        // ⚠ llama.cpp's file types: 7 is "mostly Q8_0", 2 "mostly Q4_0".
+        override val kvU32 = listOf("general.quantization_version" to 2, "general.file_type" to if (modules.values.any { it.packed }) 2 else 7)
+        /** ⭐ A packed weight is twice as wide as its tensor: the writer pads each row, and [decoded] fills it. */
+        override fun outShape(name: String, shape: LongArray): LongArray {
+            val m = if (name.endsWith(".weight")) modules[name.removeSuffix(".weight")] else null
+            return if (m?.packed == true && shape.size == 2) longArrayOf(shape[0], shape[1] * 2) else shape
+        }
         override fun check(names: List<String>) {}
         override fun keep(name: String): Boolean = DROPPED.none { d -> name.endsWith(d) && owned(name.removeSuffix(d), modules) }
         override fun type(name: String, outShape: LongArray, dtype: String): Int = when (dtype) {
             "I8" -> {
-                if (name.removeSuffix(".weight") !in modules) throw IOException("$name is int8 with no scale")
-                if (outShape.size == 2 && outShape.last() % 32 == 0L && !GgufWiden.widens(family, name, "Q8_0", outShape.reversedArray())) SafetensorsGguf.Q8_0
-                else SafetensorsGguf.F32
+                val m = modules[name.removeSuffix(".weight")] ?: throw IOException("$name is int8 with no scale")
+                val q = if (m.packed) "Q4_0" else "Q8_0"
+                if (outShape.size == 2 && outShape.last() % 32 == 0L && !GgufWiden.widens(family, name, q, outShape.reversedArray())) {
+                    if (m.packed) SafetensorsGguf.Q4_0 else SafetensorsGguf.Q8_0
+                } else SafetensorsGguf.F32
             }
             "BF16" -> SafetensorsGguf.BF16
             "F16" -> SafetensorsGguf.F16
@@ -145,11 +178,18 @@ object Int8Gguf {
         override fun decoded(name: String, firstRow: Long, x: FloatArray, rows: Int, rowLen: Int, stride: Int) {
             if (!name.endsWith(".weight")) return
             val m = modules[name.removeSuffix(".weight")] ?: return
+            val n = if (m.packed) rowLen * 2 else rowLen
             for (i in 0 until rows) {
                 val off = i * stride
-                if (m.group > 0) for (g in 0 until rowLen step m.group) hadamard(x, off + g, m.group)
+                // ⚠ From the row's end: byte j becomes values 2j and 2j + 1, which lie at or past j.
+                if (m.packed) for (j in rowLen - 1 downTo 0) {
+                    val b = x[off + j].toInt()
+                    x[off + 2 * j + 1] = (b shl 24 shr 28).toFloat()
+                    x[off + 2 * j] = (b shl 28 shr 28).toFloat()
+                }
+                if (m.group > 0) for (g in 0 until n step m.group) hadamard(x, off + g, m.group)
                 val s = if (m.scale.size == 1) m.scale[0] else m.scale[(firstRow + i).toInt()]
-                for (j in off until off + rowLen) x[j] *= s
+                for (j in off until off + n) x[j] *= s
             }
         }
     }

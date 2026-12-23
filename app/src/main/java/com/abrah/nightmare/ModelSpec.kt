@@ -402,8 +402,8 @@ data class Build(
     /**
      * ⭐ A lower arch floor for the chips without fp16 alone ([DeviceProbe.Caps.noNpuFp16]: the 8s Gen 3 and 8s Gen 4); 0 for
      * none. They are v73 like the 8 Gen 2 and take another route (INT8, `dit/174` to `184`), so a model measured on
-     * theirs says nothing about the 8 Gen 2. MOSS since 1.6.430, on every RAM as on the 8 Gen 3 (the user, 2026-12-20);
-     * measured on the S25 running as an 8s chip with 4 and 8 MB of VTCM, not on a real one.
+     * theirs says nothing about the 8 Gen 2. ⚠ No model uses it today: MOSS (from 1.6.430) and Wan 2.2 (from 1.6.471)
+     * had it until the 8 Gen 2 was measured too, and their own floor is v73 now.
      */
     val noFp16MinArch: Int = 0,
 ) {
@@ -721,13 +721,20 @@ data class ModelSpec(
 
     /**
      * ⭐ Wan 2.2 Turbo and Fun Control where fp16 HMX is wrong: they run on INT8 HMX alone ([BackendProcess.hmxEnv], engine `dit/211`),
-     * measured on the S25 held to v73 (`docs/ENGINE-PERF.md` §6), no real 8s yet. The two models are the ones with a
-     * [Build.noFp16MinArch]; the 14B, NSFW 1.3B and H3 have none. ⚠ False where the arch refuses the model anyway (8 Gen 1, 8 Gen 2).
+     * measured on the S25 held to v73 (`docs/ENGINE-PERF.md` §6), no real 8s yet. The two models are
+     * [ModelCatalog.INT8_VIDEO_IDS], never the 14B, NSFW 1.3B or H3. ⚠ Never the 8 Gen 2: it is v73 as well, but its fp16 is right.
      * ⚠⚠ The two chips by NAME ([DeviceProbe.Caps.noNpuFp16]), not `ditNoHmx`: that is also any phone whose fp16 self-test failed,
      * where Wan keeps the launch it had, never timed on INT8 there and refused with INT8 off (1.6.471 to 1.6.475).
      */
-    fun int8VideoOn(caps: DeviceProbe.Caps): Boolean = family == Family.WAN && caps.noNpuFp16 && caps.ditNoHmx &&
-        builds.any { it.noFp16MinArch > 0 && (caps.supportsArch(it.minArch) || it.noFp16RunsOn(caps)) }
+    fun int8VideoOn(caps: DeviceProbe.Caps): Boolean = id in ModelCatalog.INT8_VIDEO_IDS && caps.noNpuFp16 && caps.ditNoHmx &&
+        builds.any { caps.supportsArch(it.minArch) }
+
+    /**
+     * ⭐ Built-in MOSS, Wan 2.2 Turbo and Fun Control on the 8 Gen 2 and 7+ Gen 3: offered, and said to be experimental. Measured on
+     * the S25 held to v73 with their 2.0 GiB budget, not on a real one. ⚠ Not the 8s chips (their note is the 8-bit mode's), nor a phone whose fp16 failed.
+     */
+    fun v73ExperimentalOn(caps: DeviceProbe.Caps): Boolean =
+        ((family == Family.MOSS && !isCustom) || id in ModelCatalog.INT8_VIDEO_IDS) && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && !caps.ditNoHmx
 
     /** ⭐ ...and its INT8 is off or failed its self-test: blocked. HVX alone was never timed, and fp16 is noise there. */
     fun int8VideoBlocked(caps: DeviceProbe.Caps): Boolean = int8VideoOn(caps) && !caps.ditI8Hmx
@@ -804,7 +811,7 @@ data class ModelSpec(
         if (DitRoute.gpu(this, caps)) gpuBuild()?.takeIf { it.ramOk(caps) }?.let { return it }
         // ⭐ GitHub #104 Round 2: MOSS-Image SFT on an 8 Gen 1 with the HexAnima route on ([HexAnima.wants]): the pack is
         // made from exactly these files on the phone, whatever arch the ggml builds ask. A tester's 8 Gen 1 "cannot
-        // download it" (Nnddttqw, 2026-12-13). Streamed by `mossrun`, so no RAM floor beyond the build's own.
+        // download it" (2026-12-13). Streamed by `mossrun`, so no RAM floor beyond the build's own.
         if (family == Family.MOSS && DitRoute.hexAnima(this, caps)) builds.firstOrNull { it.ramOk(caps) }?.let { return it }
         // ⭐⭐ The CPU route ([BackendProcess.ditOnCpu]): a Snapdragon below v73 renders a DiT on the CPU, so the NPU's
         // arch says nothing about it. The 888 (v68) was refused Anima Turbo and 2.9B as "needs v69" while the 8 Gen 1

@@ -218,6 +218,21 @@ fun archLabel(arch: Int): String = when {
     else -> "888+"
 }
 
+/**
+ * ⭐ What a flow or a model says it needs on an 8s chip that has a floor of its own ([com.abrah.nightmare.Build.noFp16MinArch]).
+ * ⚠ Not [archLabel] of that floor: it is v73, the 8 Gen 2's too, which cannot run what the 8s chips do on INT8.
+ */
+const val S_CHIPS_LABEL = "8s Gen 3+"
+
+/** ⭐ A flow's chip badge on this phone. */
+internal fun flowChipLabel(r: com.abrah.nightmare.canvas.Recipe, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
+    if (r.floorOn(caps) != r.minArch) S_CHIPS_LABEL else archLabel(r.minArch)
+
+/** ⭐ A model's: the LOWEST floor of any build ([StatusLine]). */
+internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
+    if (spec.builds.any { it.noFp16RunsOn(caps) }) S_CHIPS_LABEL
+    else archLabel(spec.builds.minOfOrNull { it.minArch } ?: spec.minHtpArch)
+
 /** ⭐ Which group a family sits in on the Family menu. */
 fun Family.isModern(): Boolean = dit
 
@@ -646,14 +661,19 @@ internal fun recommendedRows(
     rows.firstOrNull { it.spec.id == p.spec.id && !it.installed && it.progress == null && it.build != null }?.let { p to it }
 }
 
+/** ⭐ A model that runs on the 8 Gen 2 and 7+ Gen 3 but has not been on a real one ([com.abrah.nightmare.ModelSpec.v73ExperimentalOn]). */
+@Composable
+private fun v73Note(caps: com.abrah.nightmare.DeviceProbe.Caps): String =
+    stringResource(R.string.moss_experimental, com.abrah.nightmare.DeviceProbe.V73_FP16_SOCS[caps.soc] ?: caps.soc)
+
 /**
- * ⭐ Wan 2.2 on the 8s chips: one plain line, or why it is blocked ([com.abrah.nightmare.ModelSpec.int8VideoBlocked]); null elsewhere.
+ * ⭐ Wan 2.2 on the v73 chips: one plain line, or why it is blocked ([com.abrah.nightmare.ModelSpec.int8VideoBlocked]); null elsewhere.
  * ⚠ Both cards call it: a video model is drawn by [AddonCard], never by [StatusLine], and 1.6.471 had it in the wrong one.
  */
 @Composable
 internal fun int8VideoNote(spec: ModelSpec): String? {
     val caps = com.abrah.nightmare.DeviceProbe.caps()
-    if (!spec.int8VideoOn(caps)) return null
+    if (!spec.int8VideoOn(caps)) return if (spec.v73ExperimentalOn(caps)) v73Note(caps) else null
     return stringResource(
         if (spec.int8VideoBlocked(caps)) R.string.wan_int8_blocked else R.string.wan_int8_experimental,
         com.abrah.nightmare.DeviceProbe.DIT_NO_HMX_SOCS[caps.soc] ?: caps.soc,
@@ -666,9 +686,8 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
     // ⭐ Which phones can run it — the LOWEST floor of any build, never this phone's build: an S25
     // takes Klein 4B's FP8 (v79) and the card read "8 Elite+" for a model the 8 Gen 3 runs too
     // (the user, 2026-10-10); SD 1.5 read "8 Gen 2+" for models whose `_min` build runs from the 888.
-    // ⭐ ...except on an 8s chip that has a floor of its own ([com.abrah.nightmare.Build.noFp16MinArch]): MOSS is not "8 Gen 3+" there.
-    val arch = spec.builds.firstOrNull { it.noFp16RunsOn(com.abrah.nightmare.DeviceProbe.caps()) }?.noFp16MinArch
-        ?: spec.builds.minOfOrNull { it.minArch } ?: spec.minHtpArch
+    // ⭐ ...except on an 8s chip that has a floor of its own ([com.abrah.nightmare.Build.noFp16MinArch]).
+    val chip = modelChipLabel(spec, com.abrah.nightmare.DeviceProbe.caps())
     val (dot, word) = when {
         row.selected && row.installed -> MaterialTheme.colorScheme.primary to stringResource(R.string.mb_status_in_use)
         row.installed -> Color(0xFF34C38F) to stringResource(R.string.mb_status_installed)
@@ -685,7 +704,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (!spec.isCustom) {
-                Text(archLabel(arch), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(chip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(8.dp))
             }
             Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
@@ -699,6 +718,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
         // ⚠ The facts the old card said in words, kept where they matter.
         val note = when {
             spec.int8VideoOn(com.abrah.nightmare.DeviceProbe.caps()) -> int8VideoNote(spec)
+            spec.v73ExperimentalOn(com.abrah.nightmare.DeviceProbe.caps()) -> v73Note(com.abrah.nightmare.DeviceProbe.caps())
             row.noHmx -> stringResource(
                 // ⭐ The 8 Gen 1: HVX only by design (`dit/034`), with no ⋮ Test the NPU to offer.
                 if (com.abrah.nightmare.DeviceProbe.caps().arch < com.abrah.nightmare.ModelCatalog.DIT_V73_MIN_ARCH) {
@@ -824,18 +844,7 @@ private fun ModelMenu(
                     onClick = { open = false; onToggleSpeed(row.spec) },
                 )
             }
-            if (canRunOn) {
-                val pick = com.abrah.nightmare.DitRoute.choice(row.spec.id)
-                DropdownMenuItem(
-                    text = {
-                        Text(stringResource(R.string.run_on_menu, if (pick == com.abrah.nightmare.RunOn.AUTO) {
-                            runOnLabel(pick) + " (" + routeOf(row.spec, com.abrah.nightmare.DeviceProbe.caps()) + ")"
-                        } else runOnLabel(pick)))
-                    },
-                    enabled = !busy,
-                    onClick = { open = false; onRunOn(row.spec) },
-                )
-            }
+            if (canRunOn) RunOnMenuItem(row.spec, enabled = !busy) { open = false; onRunOn(row.spec) }
             if (canTestNpu) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.test_npu)) },
@@ -900,6 +909,9 @@ internal fun AddonCard(
     queueable: Boolean = false,
     /** ⭐ [ModelCardV2]'s, for a video model in the Recommended section. */
     why: String? = null,
+    /** ⭐ A video model with a Run on choice ([com.abrah.nightmare.DitRoute.offered]): its row in ⋮. */
+    runOn: ModelSpec? = null,
+    onRunOn: (ModelSpec) -> Unit = {},
 ) {
     Card(
         Modifier.fillMaxWidth(),
@@ -934,6 +946,7 @@ internal fun AddonCard(
                             Icon(Icons.Filled.MoreVert, contentDescription = null)
                         }
                         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                            if (runOn != null) RunOnMenuItem(runOn, enabled = !busy) { open = false; onRunOn(runOn) }
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.delete)) },
                                 enabled = !busy,

@@ -55,6 +55,13 @@ class RunOnScreenshotTest {
         shoot("run-on-int8", ModelCatalog.byId("moss_image_4step")!!, RunOn.AUTO, elite)
     }
 
+    /** ⭐ Wan on an 8 Elite: Auto and the faster mode, nothing that does not differ. */
+    @Test
+    fun wanHasTwoRowsOnAn8Elite() = shoot(
+        "run-on-wan", ModelCatalog.WAN22, RunOn.AUTO,
+        DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11L shl 30),
+    )
+
     /** ⭐ A 16-bit Klein import on an 8 Elite: the INT8 row is dimmed and says what it needs. */
     @Test
     fun int8IsDimmedForA16BitFile() = shoot(
