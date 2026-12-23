@@ -1,0 +1,48 @@
+diff --git a/src/pipeline/decode_check.hpp b/src/pipeline/decode_check.hpp
+index b7eb7f6..084d783 100644
+--- a/src/pipeline/decode_check.hpp
++++ b/src/pipeline/decode_check.hpp
+@@ -37,4 +37,19 @@ static inline size_t nm_static_cells(const float* f, int64_t W, int64_t H, int64
+ 
+ static const size_t NM_STATIC_CELLS = 12;  // over the three colour planes: 4 cells of a picture
+ 
++// nightmare (dit/217): a clip is judged one frame at a time by the picture's rule. Counted over the whole clip, 12 cells were 9 (25
++// frames) to 19 times (49) easier to reach than in a 1024x1024 picture, and the price is a second decode of the clip.
++// Clip planes are [W, H, frames, channels]: plane p is frame p % frames. Returns the count of the worst frame.
++static inline size_t nm_static_cells_worst_frame(const float* f, int64_t W, int64_t H, int64_t frames, int64_t channels) {
++    size_t worst = 0;
++    for (int64_t t = 0; t < frames; ++t) {
++        size_t n = 0;
++        for (int64_t c = 0; c < channels; ++c) {
++            n += nm_static_cells(f + (c * frames + t) * W * H, W, H, 1);
++        }
++        worst = n > worst ? n : worst;
++    }
++    return worst;
++}
++
+ #endif
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 91410e0..bdb90cf 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -2925,7 +2925,9 @@ sd::Tensor<float> StableDiffusionGGML::decode_first_stage(const sd::Tensor<float
+                 }
+             }
+         }
+-        const size_t bad = nm_static_cells(decoded.data(), W, H, planes);
++        // nightmare (dit/217): a clip frame by frame, a picture as before (one frame)
++        const int64_t frames = decode_video && decoded.dim() >= 4 ? decoded.shape()[2] : 1;
++        const size_t bad     = nm_static_cells_worst_frame(decoded.data(), W, H, frames, planes / frames);
+         if (bad >= NM_STATIC_CELLS) {
+             // once only, and one line when it is decided. A picture that is meant to be static decodes to the same values again: kept, quietly.
+             const char* family = model_version_to_str[version];
+@@ -2935,7 +2937,7 @@ sd::Tensor<float> StableDiffusionGGML::decode_first_stage(const sd::Tensor<float
+             } else if (memcmp(again.data(), decoded.data(), (size_t)decoded.numel() * sizeof(float)) == 0) {
+                 LOG_INFO("decode check: %s %dx%d: looks like static in %zu cells, but both passes agree, first pass kept", family, (int)W, (int)H, bad);
+             } else {
+-                const size_t left = nm_static_cells(again.data(), W, H, planes);
++                const size_t left = nm_static_cells_worst_frame(again.data(), W, H, frames, planes / frames);
+                 LOG_WARN("decode check: %s %dx%d: static in %zu cells, %zu in the second pass, %s pass kept", family, (int)W, (int)H, bad, left,
+                          left < bad ? "second" : "first");
+                 if (left < bad) {
