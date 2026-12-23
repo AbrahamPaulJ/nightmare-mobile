@@ -1,18 +1,20 @@
-# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-wan231, ABI 111)
+# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-audit230-no223, ABI 111)
 # is xororz/local-dream v3.0.0-alpha.4 with these patches applied in this order by
-# .github/workflows/dit-engine.yml (CI run 51199414767, branch v69-wan, hexagon_tag v0.7, NDK 29.0.14206865, skels "v69 v73 v75").
+# .github/workflows/dit-engine.yml (CI run 51395242628, branch engine-pin-audit230-no223, hexagon_tag v0.7, NDK 29.0.14206865, skels "v69 v73 v75").
 # Pass them as the workflow's `patch` input:
 #
 #   gh workflow run dit-engine.yml -f local_dream_ref=v3.0.0-alpha.4 -f skels="v69 v73 v75" \
 #     -f patch="$(grep -v '^#' backend-patches/dit/series | tr '\n' ' ')"
 #
-# The skels in the APK (assets/ditlibs) are v69-v81 from CI 51062321356 (this list without 230 and 231, which change the engine only) and v85 from CI 51062328651: this list + 033b-hexagon-v85-skel-only.ggml.patch
+# The skels in the APK (assets/ditlibs) are v69-v81 from that run and v85 from CI 51201850555: this list + 033b-hexagon-v85-skel-only.ggml.patch
 # with hexagon_tag v0.8 (Hexagon SDK 6.7) and skels "v85". They move together: an older skel does not fit a newer engine.
 # tools/fetch_prebuilt_assets.sh fetches them from the engine's release, under the name in DitEngine.SKELS_ZIP (1.6.430 and before: ditlibs.zip).
-# Skels: ditlibs-211.zip; 211 changes v73 to v85 (v69 is queue201's file, byte for byte), 212 the engine only. 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 and 192 change the engine only.
+# Skels: ditlibs-no223.zip, all six new (213, 214, 215, 222; the v85 one has 223 in it, which no engine asks a v85 phone for); 224, 230 and 231 change the engine only. 211 changes v73 to v85 (v69 is queue201's file, byte for byte), 212 the engine only. 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 and 192 change the engine only.
 # 200 and 201 change the skels only (the DSP's work and DMA queues); 191 and 192 (SnapRef, two characters) the engine only. Test of 192: tests/192-snapref-duo.
 # Patches named spike-* are diagnostics and never shipped. Tests of 120 up: sim-mm-ex/ (dit-sim.yml); of 175, 178, 182 to 184: sim-fa-i8/ (dit-sim-fa.yml).
-# The GPU engines are built from series-gpu, on branch dit-200-gpu, with -f opencl=true (without it they have no GPU in them).
+# The GPU engines are built from series-gpu, on the same branch, with -f opencl=true (without it they have no GPU in them).
+# 213 to 222, 224 and 231 (218 is series-gpu's; 219, a LoHa on a quantized model, waits): 213 to 215 change the skels only, 216, 217, 220 and 221 the
+# engine only, 231 the CPU convolution, 224 the CPU decode of one picture by a Wan-family decoder (Anima, Qwen Image, Wan): a third of the time, a sixth of the memory. 222 changes both and is a diagnostic, off unless NM_ACT_GUARD=1. 223 is LEFT OUT of this list: it changes pictures (branch engine-pin-audit230 has it). Tests: dit-host-tests.yml; of 222: dit-sim-ops.yml; of 224: dit-vae-cpu.yml.
 backend-patches/dit/003-lora-on-alpha3-abi105.patch
 backend-patches/dit/006-max-vram-env.patch
 backend-patches/dit/007-qwen21-graph-cut.sdcpp.patch
@@ -193,4 +195,13 @@ backend-patches/dit/192-anima-snapref-duo.sdcpp.patch
 backend-patches/dit/211-hexagon-w8a8-q4_1.ggml.patch
 backend-patches/dit/212-wan-text-embedded-once.sdcpp.patch
 backend-patches/dit/230-wan-extern.sdcpp.patch
+backend-patches/dit/213-hexagon-dma-1d-size-bound.ggml.patch
+backend-patches/dit/214-hexagon-dma-24bit-bound.ggml.patch
+backend-patches/dit/215-hexagon-dma-wide-room-first.ggml.patch
+backend-patches/dit/216-cut-cache-spare-not-charged.sdcpp.patch
+backend-patches/dit/217-decode-check-per-frame.sdcpp.patch
+backend-patches/dit/220-lora-rank-from-up.sdcpp.patch
+backend-patches/dit/221-hexagon-conv-tiles-only-with-hmx.ggml.patch
+backend-patches/dit/222-hexagon-act-guard-diagnostic.ggml.patch
 backend-patches/dit/231-cpu-conv3x3-copy.ggml.patch
+backend-patches/dit/224-wan-vae-one-frame-cpu.sdcpp.patch

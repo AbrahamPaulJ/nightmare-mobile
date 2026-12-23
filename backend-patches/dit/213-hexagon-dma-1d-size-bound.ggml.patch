@@ -1,0 +1,20 @@
+diff --git a/src/ggml-hexagon/htp/dma-queue.h b/src/ggml-hexagon/htp/dma-queue.h
+index 50dae23..8af51ee 100644
+--- a/src/ggml-hexagon/htp/dma-queue.h
++++ b/src/ggml-hexagon/htp/dma-queue.h
+@@ -317,10 +317,13 @@ static inline bool dma_queue_push(dma_queue *q, dma_ptr dptr, size_t dst_stride,
+     // Use 1d DMA mode which supports sizes up to 24-bits (16MB)
+     if (nrows == 1 || (row_size == src_stride && row_size == dst_stride)) {
+         size_t total = row_size * nrows;
+-        return dma_queue_push_single_1d(q, dptr, total);
++        // nightmare (dit/213): the 1d size is 24 bits, so 16 MB or more was cut to its remainder. That goes to the HVX copy below.
++        if (total < ((size_t) 1 << 24)) {
++            return dma_queue_push_single_1d(q, dptr, total);
++        }
+     }
+ 
+-    // nightmare (dit/177): a stride of 65,536 or more over several rows
++    // nightmare (dit/177): a stride of 65,536 or more over several rows (or, dit/213, 16 MB or more in one piece)
+     return dma_queue_push_wide(q, dptr, dst_stride, src_stride, row_size, nrows);
+ }
+ 
