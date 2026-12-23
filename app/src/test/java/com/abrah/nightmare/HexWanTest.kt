@@ -57,13 +57,13 @@ class HexWanTest {
     }
 
     @Test
-    fun textToVideoOpensAndImageToVideoStaysClosed() {
+    fun itsTwoFlowsOpenThereAndNowhereNew() {
         val t2v = RECIPES.first { it.id == T2V }
         val i2v = RECIPES.first { it.id == I2V }
         assertTrue(t2v.runsOnDevice(gen1))
         assertEquals(GEN1_LABEL, flowChipLabel(t2v, gen1))
         assertEquals(HexAnima.WAN_I2V, i2v.runsOnDevice(gen1))
-        for (soc in listOf("SM8550" to 73, "SM7475" to 69)) assertFalse(soc.first, t2v.runsOnDevice(caps(soc.first, soc.second)))
+        for (soc in listOf("SM8550" to 73, "SM7475" to 69)) for (f in listOf(t2v, i2v)) assertFalse("${f.id} ${soc.first}", f.runsOnDevice(caps(soc.first, soc.second)))
         assertEquals("8 Gen 3+", flowChipLabel(t2v, caps("SM8750", 79)))
         Prefs.v69Npu = false
         assertFalse(t2v.runsOnDevice(gen1))

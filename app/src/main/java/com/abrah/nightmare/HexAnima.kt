@@ -287,10 +287,11 @@ object HexAnima {
     private const val WAN_SILENCE_S = 90
 
     /**
-     * ⚠ OFF: a start picture on this route. The clips are clean, but one step differs from our engine by 3.36 % at 832x480
-     * where text to video differs by 1.23 %, and that is not explained yet (`docs/ENGINE-PERF.md` §2k).
+     * ⭐ A start picture on this route, and parts, which start on one. One step differs from our engine by 3.36 % where text to video
+     * differs by 1.23 %: rounding on both sides of a harder clip, not a fault. The same clip in CI with the real weights gives 3.16 %
+     * and 1.20 %; against float32 the runner is 2.55 % off and our own engine 1.83 % (wan-check 51209455673, `docs/ENGINE-PERF.md` §2k).
      */
-    const val WAN_I2V = false
+    const val WAN_I2V = true
 
     /** Pure: the text of the finished mark, so a replaced `dit.gguf` makes a new pack. */
     private fun wanMark(dit: File) = "dit.gguf ${dit.length()}"

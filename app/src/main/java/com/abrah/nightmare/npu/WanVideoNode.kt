@@ -615,7 +615,7 @@ object WanVideoNode : NodeType {
                 "node \"${node.id}\": nothing is wired into \"prompt\". " +
                     "drag a Prompt node out of the palette and connect it"
             )
-        // ⭐ The 8 Gen 1's own kernels: text to video, one part, no LoRA (their weights are a copy made without any).
+        // ⭐ The 8 Gen 1's own kernels: no LoRA (their weights are a copy made without any); a picture and parts by [com.abrah.nightmare.HexAnima.WAN_I2V].
         val gen1 = spec == ModelCatalog.WAN22 && onGen1()
         if (gen1 && !com.abrah.nightmare.HexAnima.WAN_I2V && inputs["image"] != null) throw IllegalArgumentException(
             ctx.text(R.string.run_wan_gen1_picture, "Wan makes clips from text only on this phone for now. Unwire the picture, or open Text to video")

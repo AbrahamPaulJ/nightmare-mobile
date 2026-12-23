@@ -6228,7 +6228,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⭐ H3 from a prompt or a first frame; H3 Reference only in its own flow (a picture on `reference`).
                 ModelCatalog.MINIMAX_H3 -> com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
                 ModelCatalog.MINIMAX_H3_REF -> com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.H3REF)
-                // ⭐ The 8 Gen 1 makes clips from text only ([HexAnima.WAN_I2V]): one flow, so it opens at once.
+                // ⚠ With [HexAnima.WAN_I2V] off the 8 Gen 1 makes clips from text only: one flow, so it opens at once.
                 else -> if (HexAnima.wants(spec) && !HexAnima.WAN_I2V) com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V)
                     else com.abrah.nightmare.canvas.recipesWithId(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
             },

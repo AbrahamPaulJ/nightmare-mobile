@@ -674,6 +674,7 @@ internal fun int8VideoNote(spec: ModelSpec): String? {
     val caps = com.abrah.nightmare.DeviceProbe.caps()
     if (com.abrah.nightmare.HexAnima.wantsWan(spec) && com.abrah.nightmare.HexAnima.wants(spec, caps)) return stringResource(
         R.string.wan_gen1_note, com.abrah.nightmare.DeviceProbe.DIT_NO_HMX_SOCS[caps.soc] ?: caps.soc,
+        com.abrah.nightmare.npu.WanVideoNode.turboHere(caps).maxSeconds.toString(),
     )
     if (!spec.int8VideoOn(caps)) return null
     return stringResource(

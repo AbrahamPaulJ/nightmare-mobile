@@ -645,6 +645,7 @@ val RECIPES: List<Recipe> = listOf(
         minArch = com.abrah.nightmare.ModelCatalog.WAN22.builds.minOf { it.minArch },
         noFp16MinArch = com.abrah.nightmare.ModelCatalog.WAN22.builds.maxOf { it.noFp16MinArch },
         section = VIDEO,
+        gen1Model = com.abrah.nightmare.HexAnima.WAN_ID.takeIf { com.abrah.nightmare.HexAnima.WAN_I2V },
         labelRes = R.string.flow_i2v_name,
         aboutRes = R.string.flow_i2v_about,
     ),
