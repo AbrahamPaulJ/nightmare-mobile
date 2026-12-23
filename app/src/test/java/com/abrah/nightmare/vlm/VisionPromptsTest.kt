@@ -110,4 +110,11 @@ class VisionPromptsTest {
             VisionPrompts.finish(VisionPrompts.Style.FLAWS, "Blurry, extra_fingers,\n- watermark, blurry, worst quality."),
         )
     }
+
+    /** ⭐ Audit A14-8: one tag a line became one run-on tag, bullets and numbers included. */
+    @Test
+    fun aListOfTagsIsReadLineByLine() {
+        for (raw in listOf("- 1girl\n- solo\n- long hair", "1. 1girl\n2. solo\n3. long_hair", "Here are the tags:\n* 1girl\n* solo\n* long hair"))
+            assertEquals(raw, "1girl, solo, long hair", VisionPrompts.finish(VisionPrompts.Style.TAGS, raw))
+    }
 }
