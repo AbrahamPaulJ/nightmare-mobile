@@ -129,7 +129,7 @@ object ErrorReport {
         var open = -1
         var seen = false
         var echo = Echo.NONE
-        for (line in lines) {
+        for ((at, line) in lines.withIndex()) {
             val end = REQUEST_END.findAll(line).lastOrNull()?.range?.first
             when {
                 REQUEST_START.containsMatchIn(line) -> {
@@ -159,6 +159,13 @@ object ErrorReport {
                     seen = true
                     echo = echoAfter(line)
                 }
+                // ⚠ …or inside its token list, which holds the prompt again: `', 1], ]`, or the T5 form's `"]` before the engine's next line.
+                !seen && (PARSE_END.containsMatchIn(line) ||
+                    (SPLIT_END.containsMatchIn(line) && lines.getOrNull(at + 1)?.let { ENGINE_LINE.containsMatchIn(it) } == true)) -> {
+                    out.retainAll { OWN_LINE.containsMatchIn(it) }
+                    out += PROMPT
+                    seen = true
+                }
                 !seen && end != null -> {
                     out.retainAll { OWN_LINE.containsMatchIn(it) }
                     out += PROMPT + line.substring(end)
@@ -181,6 +188,10 @@ object ErrorReport {
     }
 
     private val LIST_END = Regex("""(,\s*|"|\[)\]\s*$""")
+
+    private val PARSE_END = Regex("""', -?\d+(\.\d+)?\], \]\s*$""")
+
+    private val SPLIT_END = Regex(""""\]\s*$""")
 
     private val REQUEST_START = Regex("(Req|Video) Rcvd: P:")
 

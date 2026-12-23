@@ -222,7 +222,8 @@ private fun checked(t: NodeType, id: String, k: String, v: String): String {
         if (!d.isFinite() || (lo != null && d < lo) || (hi != null && d > hi)) {
             throw ApiError(400, "\"$k\" on \"$id\" must be within ${lo ?: "…"}..${hi ?: "…"}")
         }
-        return if (w.type == "int") d.toLong().toString() else v
+        // ⚠ Not through the Double: it holds 53 bits, and a client's seed can have 64.
+        return if (w.type == "int") runCatching { java.math.BigDecimal(v.trim()).toBigInteger().toString() }.getOrElse { d.toLong().toString() } else v
     }
     return v
 }

@@ -192,10 +192,17 @@ class HexWanTest {
     /** ⭐ Turbo's clips keep their names on every chip; the models that shared a length with it are named. */
     @Test
     fun turbosClipKeyNamesNoModel() {
-        val own = com.abrah.nightmare.npu.WanVideoNode.OWN_MODEL_KEY
-        assertFalse(com.abrah.nightmare.npu.WanVideoNode.name in own)
-        assertFalse("wanfun.sample" in own)
-        assertEquals(setOf("wan14.sample", "wan13.sample", "h3.sample"), own)
+        val wan = com.abrah.nightmare.npu.WanVideoNode
+        for (t in listOf(wan.name, "wanfun.sample")) assertEquals(t, null, wan.modelInKey(t, "wan22_ti2v_turbo"))
+        for (t in listOf("wan14.sample", "wan13.sample", "h3.sample")) assertEquals("model=x", wan.modelInKey(t, "x"))
+    }
+
+    /** ⭐ A flow's card says what is true on this phone: no Neodragon where it is not offered. */
+    @Test
+    fun theFlowsSayWhatThisPhoneRuns() {
+        // ⚠ Every screen asks [aboutOn]: the Flows tab read `aboutRes` and kept the other phones' advice.
+        val ui = java.io.File("src/main/java/com/abrah/nightmare/ui/WorkflowsScreen.kt").readText()
+        assertTrue("aboutOn(caps)" in ui && ".aboutRes" !in ui)
     }
 
     @Test

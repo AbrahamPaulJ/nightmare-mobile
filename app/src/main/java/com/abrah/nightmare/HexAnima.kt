@@ -75,6 +75,9 @@ object HexAnima {
         throw IOException("$got of $bytes bytes")
     }
 
+    /** ⚠ What fetches one address; a test puts its own here, to see that a Cancel reaches it. */
+    internal var fetcher: (String, File, Long, (ModelInstaller.Progress) -> Unit, () -> Boolean) -> Unit = UpscalerCatalog::download
+
     /** ⭐ One download: [url] (through the mirror setting), then [fallback] when it fails for any reason but a cancel. */
     internal fun download(
         url: String,
@@ -83,7 +86,7 @@ object HexAnima {
         bytes: Long,
         onProgress: (ModelInstaller.Progress) -> Unit,
         isCancelled: () -> Boolean,
-        fetch: (String) -> Unit = { UpscalerCatalog.download(it, part, bytes, onProgress, isCancelled) },
+        fetch: (String) -> Unit = { fetcher(it, part, bytes, onProgress, isCancelled) },
     ) {
         try {
             try {

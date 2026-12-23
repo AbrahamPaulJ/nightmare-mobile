@@ -655,19 +655,30 @@ object BackendProcess {
 
     /** ⭐ GitHub #104: the HexAnima route's runner failed in this launch (engine `dit/109`'s error lines). */
     internal fun hexAnimaFailed(lines: Iterable<String>): Boolean = lines.any { l ->
-        ("anima extern:" in l && "ready in" !in l) ||
-            (MOSS_ROUTE_FAILED.any { it in l } && "(mossrun exited)" !in l && "(mossrun is gone)" !in l)
+        ROUTE_FAILED.any { it in l } && RUNNER_GONE.none { it in l }
     }
 
     /**
-     * ⭐ `dit/110`'s lines for a MOSS runner that failed. ⚠ Not every `moss extern:` line: a normal render logs several, and a
-     * size it does not take, full storage or a LoRA it cannot fold is not this chip failing.
-     * ⚠ Nor a runner that was simply gone ("exited", "is gone"), mid-render or while it loads its 12 GB pack, which it does for
-     * every picture: Android ending it for memory reads the same, and the route went off, Wan's too, until the person found
-     * the switch. ⚠ Nor one that could not be started: that is a full process table, not this chip.
+     * ⭐ …or its runner was simply gone. Android ending it for memory reads the same as a runner that cannot run at all, so one
+     * says nothing about the chip; [RouteHangs] counts them and names the switch at the second in a row. ⚠ The newest request's
+     * lines only: the runner is started again for the next picture, and the old line is still in the log.
      */
-    private val MOSS_ROUTE_FAILED = listOf(
+    internal fun hexRunnerGone(lines: Iterable<String>): Boolean =
+        lines.toList().takeLastWhile { "Req Rcvd: P:" !in it }.any { l -> "extern:" in l && RUNNER_GONE.any { it in l } }
+
+    /**
+     * ⭐ `dit/109`'s and `dit/110`'s lines for a runner that failed. ⚠ Not every `extern:` line: a normal render logs several
+     * (a size padded for the tiles), and a size it does not take, full storage or a LoRA it cannot fold is not this chip failing.
+     */
+    private val ROUTE_FAILED = listOf(
+        "anima extern: animad did not start", "anima extern: the DiT call failed", "anima extern: short velocity",
         "moss extern: mossrun did not load the pack", "moss extern: the render failed",
+    )
+
+    /** ⚠ What a runner that ended by itself leaves (Android taking its memory, or one that cannot run): the route stays on. */
+    private val RUNNER_GONE = listOf(
+        "(mossrun exited)", "(mossrun is gone)", "cannot start mossrun",
+        "animad did not start ()", "animad is gone", "animad died or timed out",
     )
 
     /** ⭐ The newest launch ran Anima's DiT on HexAnima's kernels ([HexAnima]). */

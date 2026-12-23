@@ -123,6 +123,8 @@ internal class RouteHangs {
         lastHang = launch
         return ++inARow >= 2
     }
+    /** ⭐ …and for a runner that was gone ([BackendProcess.hexRunnerGone]). ⚠ The same launch starts it again, so its next picture clears it. */
+    fun gone(): Boolean { lastHang = -1; return ++inARow >= 2 }
     /** ⚠ Only a launch AFTER the hang clears it: a Face edit with the engine still stopped says nothing about the route. */
     fun worked(launch: Int) { if (launch != lastHang) inARow = 0 }
 }
@@ -9674,7 +9676,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     // ([pictureParamsFlow], the Flows import's own), so Reopen opens it with them.
                     val r = com.abrah.nightmare.canvas.PictureParams.of(chunks) ?: return@runCatching
                     val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching
-                    results.keep(bmp, null, pictureParamsFlow(r), nodeTypes, seed = r.seed?.toString(), model = r.model, prompt = r.prompt)
+                    results.keep(bmp, null, pictureParamsFlow(r), nodeTypes, seed = r.seed, model = r.model, prompt = r.prompt)
                     bmp.recycle()
                     ok++
                     return@runCatching
@@ -11902,6 +11904,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             say(text(R.string.run_v69_npu_off), bad = true)
             return "$error. The NPU stopped on this chip, so the app now uses the GPU or CPU: press Run again"
         }
+        // ⭐ Its runner was gone: once is Android's memory, twice in a row names the switch, for Anima and MOSS alike.
+        if (Prefs.v69Npu && BackendProcess.launchedHexAnima && !BackendProcess.launchedHexWan &&
+            BackendProcess.hexRunnerGone(BackendProcess.newestLaunch()) && hangs.gone()
+        ) return "$error. " + text(R.string.run_npu_hangs, text(R.string.dit_v69_npu)).also { say(it, bad = true) }
         // ⭐ A DiT kernel short of VTCM: this phone runs unfused from now on ([HexFallback]).
         if (HexFallback.learn(getApplication(), BackendProcess.newestLaunch())) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }

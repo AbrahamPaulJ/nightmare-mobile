@@ -1426,15 +1426,15 @@ class SdSampler(
             // ⚠ Audit A04-1: the MOSS pack is made by the launch, before this node: its warning is said there
             // ([HarnessOps.ensureBackend]). Here the pack always existed, so the warning could never show.
         }
-        ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.takeIf { ditAllOnCpu(it, DeviceProbe.caps(), offHexAnima(node, it)) }?.let { spec ->
+        ModelCatalog.byId(effectiveParams(node)["model"].orEmpty())?.let { spec -> when (cpuWords(node, spec, DeviceProbe.caps())) {
             // ⚠ The NPU does run MOSS here, from text alone: what moved this picture off it is said, so it can be turned off.
-            if (offHexAnima(node, spec)) ctx.warn(ctx.text(R.string.run_moss_off_npu,
+            R.string.run_moss_off_npu -> ctx.warn(ctx.text(R.string.run_moss_off_npu,
                 "%1\$s runs on this phone's NPU from text only. Fix faces, Fix hands or a picture or mask going in moves it to the CPU, where each step can take minutes. Without them it renders on the NPU.",
                 spec.label))
-            else ctx.warn(ctx.text(R.string.run_dit_all_cpu,
+            R.string.run_dit_all_cpu -> ctx.warn(ctx.text(R.string.run_dit_all_cpu,
                 "This phone runs %1\$s on its CPU: its NPU cannot run this model and the GPU route does not take it. Each step can take minutes, a large picture over an hour (a tester's 18 steps at 1024x1024 took 96 min). A smaller canvas or fewer steps finish sooner.",
                 spec.label))
-        }
+        } }
         // ⭐⭐ The picture under the fix, remembered without the fix's own params ([com.abrah.nightmare.detail.Detailer.PARAMS]): Fix faces
         // switched on, or a new Fix strength or Fix seed, redraws the faces on the picture already made (Saved #7072,
         // "it reruns the full diffusion sampling"). ⚠ Safe because Run rolls seed 0 into a real seed first
@@ -1451,6 +1451,13 @@ class SdSampler(
         val big = enlarge(ctx, node, v)
         if (baseKey != null) remember(baseKey, big, ctx.uncacheable)
         return detail(ctx, node, inputs, big)
+    }
+
+    /** ⚠ Pure: which words a render on the CPU is told ([ditAllOnCpu]), or null when it is not on it. */
+    internal fun cpuWords(node: Node, spec: ModelSpec, caps: DeviceProbe.Caps): Int? = when {
+        !ditAllOnCpu(spec, caps, offHexAnima(node, spec)) -> null
+        offHexAnima(node, spec) -> R.string.run_moss_off_npu
+        else -> R.string.run_dit_all_cpu
     }
 
     /** ⭐ The CPU-only weight types of this node's DiT GGUF ([GgufHeader.cpuMatmulTypes]), joined, or null. */

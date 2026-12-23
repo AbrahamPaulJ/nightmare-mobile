@@ -340,6 +340,14 @@ class FusedSamplerTest {
         assertEquals(1, seedOf("4294967296"))
         assertNull(seedRoll(SdSampler.SD15.name, "4294967296", "0", null, java.util.Random(1)))
         assertEquals(0, seedOf("abc"))
+        // ⭐ A clip's and a song's: 63 bits, and never the 0 that means "roll again".
+        assertEquals(42L, clipSeedOf(" 42 "))
+        assertEquals(Long.MAX_VALUE, clipSeedOf(Long.MAX_VALUE.toString()))
+        assertEquals(1L, clipSeedOf("9223372036854775808"))
+        assertEquals(Long.MAX_VALUE, clipSeedOf("18446744073709551615"))
+        assertTrue(clipSeedOf("-5") > 0L)
+        assertEquals(0L, clipSeedOf("0"))
+        assertEquals(0L, clipSeedOf(null))
         assertNull(seedRoll(SdSampler.SD15.name, "abc", "0", null, java.util.Random(1)))
     }
 

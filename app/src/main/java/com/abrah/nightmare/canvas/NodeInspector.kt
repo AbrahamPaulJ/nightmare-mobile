@@ -2874,8 +2874,9 @@ internal fun NodeInspectorBody(
             // "Batching 4 cfg" is two answers to "what will this run with", and
             // the slider is the wrong one. Asked for from the phone,
             // 2026-09-10.
-            if (armedSpec != null) {
-                val vals = com.abrah.nightmare.BatchParams.valuesOf(w.name, armedSpec, node)
+            // ⚠ A sweep whose values all end at the same number is one ordinary run: the slider says which ([Widget.cutsPastMax]).
+            val vals = armedSpec?.let { com.abrah.nightmare.BatchParams.valuesOf(w.name, it, node) }.orEmpty()
+            if (armedSpec != null && (vals.isNotEmpty() || !w.cutsPastMax)) {
                 ArmedSweepRow(w.name.localizedKnobLabel(), vals, armedSpec, com.abrah.nightmare.BatchParams.joined(w.name, vals)) { batching = w }
                 continue
             }

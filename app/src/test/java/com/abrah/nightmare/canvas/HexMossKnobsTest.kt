@@ -160,6 +160,39 @@ class HexMossKnobsTest {
         assertTrue("so do the steps", rule.onAllNodesWithText("Steps", substring = true).fetchSemanticsNodes().isNotEmpty())
     }
 
+    /** ⭐ A flow from another phone keeps its 20 steps; the page names the 8 that run. ⚠ Off the route the 20 is what runs. */
+    @Test
+    fun thePageNamesTheStepsThatRun() {
+        page(moss("steps" to "20"), SdSampler.MOSS)
+        rule.onAllNodesWithText("Steps   8").assertCountEquals(1)
+        rule.onAllNodesWithText("Steps   20").assertCountEquals(0)
+    }
+
+    @Test
+    fun offTheRouteThePageNamesItsOwnSteps() {
+        Prefs.v69Npu = false
+        page(moss("steps" to "100"), SdSampler.MOSS)
+        rule.onAllNodesWithText("Steps   100").assertCountEquals(1)
+    }
+
+    /** ⭐ A sweep whose values all end at 8 is one run: the page shows the slider, never "Batching 0 values". */
+    @Test
+    fun aSweepThatIsOneRunShowsTheSlider() {
+        page(moss("steps" to "20", BatchParams.keyFor("steps") to "10, 20"), SdSampler.MOSS)
+        rule.onAllNodesWithText("Steps   8").assertCountEquals(1)
+        rule.onAllNodesWithText("Batching", substring = true).assertCountEquals(0)
+    }
+
+    /** ⭐ The sweep dialog counts what runs, as the armed row does. */
+    @Test
+    fun theSweepDialogCountsWhatRuns() {
+        val n = moss(BatchParams.keyFor("steps") to "4..12 by 2")
+        val w = HexMossKnobs.capped(n, SdSampler.MOSS.widgets).first { it.name == "steps" }
+        rule.setContent { MaterialTheme { BatchDialog(n, w, alreadyArmed = 1, onDismiss = {}, onSet = {}) } }
+        assertTrue(rule.onAllNodesWithText("4, 6, 8", substring = true).fetchSemanticsNodes().isNotEmpty())
+        rule.onAllNodesWithText("4, 6, 8, 10", substring = true).assertCountEquals(0)
+    }
+
     @Test
     fun thePageOffTheRoute() {
         Prefs.v69Npu = false

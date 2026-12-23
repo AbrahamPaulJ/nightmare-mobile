@@ -574,9 +574,26 @@ class CustomModelsTest {
     fun anOlderVersionsHalfMadeImportGivesItsNameBack() {
         onDisk("old", listOf("dit.safetensors.part", "vae.safetensors"))
         CustomModels.beginReplace(ctx, "old").run { assertEquals(null, aside); failed() }
+        onDisk("borrows", listOf("dit.gguf.part", CustomModels.PARTS_FROM_FILE))
+        CustomModels.beginReplace(ctx, "borrows").run { assertEquals(null, aside); failed() }
+        // ⚠ With no weights begun, a folder is anybody's.
+        onDisk("bare", listOf(CustomModels.PARTS_FROM_FILE))
+        assertThrows(IllegalArgumentException::class.java) { CustomModels.beginReplace(ctx, "bare") }
         onDisk("tool", listOf("dit.gguf.part", "encoder.onnx"))
         assertThrows(IllegalArgumentException::class.java) { CustomModels.beginReplace(ctx, "tool") }
         assertTrue(File(root(), "tool/encoder.onnx").isFile)
+    }
+
+    /** ⭐ Killed after the last file and before the mark went: the model is whole, and its next replace keeps it until then. */
+    @Test
+    fun aWholeModelLosesTheUnfinishedMark() {
+        val dir = onDisk("kept", ModelCatalog.SD15_REQUIRED + ".importing")
+        CustomModels.scan(ctx)
+        assertFalse(File(dir, ".importing").exists())
+        val swap = CustomModels.beginReplace(ctx, "kept")
+        assertTrue("set aside, not deleted", swap.aside?.isDirectory == true)
+        swap.failed()
+        assertTrue(File(dir, ModelCatalog.SD15_REQUIRED.first()).isFile)
     }
 
     /** ⭐ …and the same when the app was killed before [CustomModels.Replace.done]. */

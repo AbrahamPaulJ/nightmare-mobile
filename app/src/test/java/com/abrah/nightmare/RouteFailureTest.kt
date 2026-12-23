@@ -154,6 +154,72 @@ class RouteFailureTest {
         assertEquals("cancelled", BackendProcess.routeFailure(ctx, ModelInstaller.Cancelled()).why)
     }
 
+    /** ⭐ …and it reaches the download itself: a file still missing, and the fetch is asked to stop. */
+    @Test
+    fun aCancelReachesTheRoutesDownloads() {
+        val moss = tmp.newFolder("mossdl")
+        org.robolectric.shadows.ShadowStatFs.registerStats(moss.path, 1 shl 23, 1 shl 23, 1 shl 23)
+        val quiet = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = false, soc = "SM8750", ramBytes = 12L shl 30)
+        var cancel = false
+        var asked = 0
+        val was = HexAnima.fetcher
+        HexAnima.fetcher = { _, _, _, _, cancelled ->
+            asked++
+            assertFalse(cancelled())
+            cancel = true
+            if (cancelled()) throw ModelInstaller.Cancelled()
+            throw AssertionError("the download does not hear a Cancel")
+        }
+        try {
+            try {
+                HexAnima.prepareMoss(ctx, moss, quiet, cancelled = { cancel })
+                org.junit.Assert.fail("it went on")
+            } catch (e: ModelInstaller.Cancelled) {
+                assertEquals("the other address is not tried after a Cancel", 1, asked)
+                assertFalse(File(moss, HexAnima.MOSS_PACK).exists())
+            }
+        } finally { HexAnima.fetcher = was }
+    }
+
+    /**
+     * ⭐ Anima's runner and MOSS's are judged alike: one that said why it failed ends the route; one that was simply gone (Android's
+     * memory, or a runner that cannot run) does not, and the second in a row names the switch.
+     */
+    @Test
+    fun aRunnerThatIsGoneIsCountedAndOneThatFailedEndsTheRoute() {
+        val gone = listOf(
+            "[ERROR] anima extern: animad did not start (); its log: /x/animad.log",
+            "[ERROR] anima extern: animad is gone",
+            "[ERROR] anima extern: the DiT call failed (no answer: animad died or timed out); animad's log: /x/animad.log",
+            "[ERROR] moss extern: mossrun did not load the pack (mossrun exited); its log: /x/mossrun.log",
+            "[ERROR] moss extern: the render failed (mossrun is gone); mossrun's log: /x/mossrun.log",
+            "[ERROR] moss extern: cannot start mossrun",
+        )
+        for (l in gone) {
+            assertFalse(l, BackendProcess.hexAnimaFailed(listOf(l)))
+            assertTrue(l, BackendProcess.hexRunnerGone(listOf("Req Rcvd: P:a", l)))
+        }
+        assertFalse("an older picture's", BackendProcess.hexRunnerGone(listOf("Req Rcvd: P:a", gone[1], "Req Rcvd: P:b", "bad size")))
+        for (l in listOf(
+            "[ERROR] anima extern: animad did not start (error: dsp open 0x80000406); its log: /x/animad.log",
+            "[ERROR] anima extern: the DiT call failed (error: graph 3); animad's log: /x/animad.log",
+        )) {
+            assertTrue(l, BackendProcess.hexAnimaFailed(listOf(l)))
+            assertFalse(l, BackendProcess.hexRunnerGone(listOf(l)))
+        }
+        // ⚠ Lines of a render that is fine, or of a full disk.
+        for (l in listOf(
+            "[INFO ] anima extern: latent 128x90 padded to 128x96 for the NPU tiles",
+            "[INFO ] anima extern: animad ready in 3.1s",
+            "[ERROR] anima extern: cannot write the inputs to /x (storage full?)",
+        )) assertFalse(l, BackendProcess.hexAnimaFailed(listOf(l)) || BackendProcess.hexRunnerGone(listOf(l)))
+        val h = RouteHangs()
+        assertFalse(h.gone())
+        h.worked(launch = 1)
+        assertFalse("a picture in between, from the same launch", h.gone())
+        assertTrue(h.gone())
+    }
+
     /** ⭐ A MOSS runner that failed ends the route as Anima's does; the lines of a normal or cancelled render do not. */
     @Test
     fun aFailedMossRunnerIsTheRouteFailing() {
@@ -189,6 +255,11 @@ class RouteFailureTest {
             // ⭐ …and the warning says that, not that the NPU cannot run the model.
             assertTrue(SdSampler.MOSS.offHexAnima(plain.copy(params = plain.params + ("fix_faces" to "true")), ModelCatalog.byId(HexAnima.MOSS_ID)))
             assertFalse(SdSampler.MOSS.offHexAnima(plain, ModelCatalog.byId(HexAnima.MOSS_ID)))
+            val gen1 = DeviceProbe.Caps(arch = 69, vtcmMb = 8, measured = false, soc = "SM8450", ramBytes = 12L shl 30)
+            val moss = ModelCatalog.byId(HexAnima.MOSS_ID)!!
+            val faces = plain.copy(params = plain.params + ("fix_faces" to "true"))
+            assertEquals(R.string.run_moss_off_npu, SdSampler.MOSS.cpuWords(faces, moss, gen1))
+            assertEquals(null, SdSampler.MOSS.cpuWords(plain, moss, gen1))
             Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, false)
             assertFalse("no route, nothing to stay off", SdSampler.MOSS_INPAINT.contextKey(plain.copy(type = "moss.inpaint")).ownEngine)
         } finally { Prefs.hexAnimaForce = false }

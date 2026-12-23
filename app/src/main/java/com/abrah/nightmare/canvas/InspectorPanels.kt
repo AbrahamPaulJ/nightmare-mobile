@@ -1073,10 +1073,10 @@ internal fun BatchDialog(
     // where it is instead of resetting it.
     val parsed = remember(stored) { com.abrah.nightmare.BatchValues.parse(stored) }
     var from by remember {
-        mutableStateOf(parsed.firstOrNull()?.toFloatOrNull() ?: sweep.min.toFloat())
+        mutableStateOf((parsed.firstOrNull()?.toFloatOrNull() ?: sweep.min.toFloat()).let { if (widget.cutsPastMax) it.coerceIn(sweep.min.toFloat(), sweep.max.toFloat()) else it })
     }
     var to by remember {
-        mutableStateOf(parsed.lastOrNull()?.toFloatOrNull() ?: sweep.max.toFloat())
+        mutableStateOf((parsed.lastOrNull()?.toFloatOrNull() ?: sweep.max.toFloat()).let { if (widget.cutsPastMax) it.coerceIn(sweep.min.toFloat(), sweep.max.toFloat()) else it })
     }
     // How many of the knob's natural increments one sweep step is.
     var mult by remember {
@@ -1151,7 +1151,7 @@ internal fun BatchDialog(
     val others = alreadyArmed -
         (if (com.abrah.nightmare.BatchParams.armed(node, widget.name) != null) 1 else 0)
     val why = com.abrah.nightmare.BatchParams.refusalFor(widget.name, spec, others)
-    val armedValues = com.abrah.nightmare.BatchParams.valuesOf(widget.name, spec)
+    val armedValues = com.abrah.nightmare.BatchParams.valuesOf(widget.name, spec, node)
 
     AlertDialog(
         onDismissRequest = onDismiss,

@@ -169,7 +169,7 @@ object MusicNode : NodeType {
         lyrics = p[LYRICS].orEmpty(),
         seconds = (p[SECONDS]?.toDoubleOrNull()?.toInt() ?: DEFAULT_SECONDS.toInt())
             .coerceIn(5, LENGTHS.last().toInt()),
-        seed = p["seed"]?.toLongOrNull() ?: 0L,
+        seed = com.abrah.nightmare.clipSeedOf(p["seed"]),
         bpm = p[BPM]?.toIntOrNull()?.takeIf { it in 30..300 } ?: 0,
         key = MusicAudio.keyOf(p[KEY]),
         planner = p[PLANNER] != "false",

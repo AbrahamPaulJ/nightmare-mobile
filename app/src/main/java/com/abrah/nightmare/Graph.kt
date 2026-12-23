@@ -342,6 +342,8 @@ data class Widget(
      * not be the last: a plugin manifest can declare one too.
      */
     val options: List<String>? = null,
+    /** ⭐ A number past [max] is CUT to it by the run ([HexMossKnobs.capped]), so the slider shows [max], not the number kept. */
+    val cutsPastMax: Boolean = false,
     /**
      * ⭐⭐ This knob is one third of the [ContextKey] — it is bound at BACKEND
      * LAUNCH, not sent with a request.
@@ -751,6 +753,15 @@ val ROLLED_SEED_TYPES: Set<String> = SAMPLER_TYPES + "music.sample"
 fun seedOf(text: String?): Int {
     val n = text?.trim()?.toBigIntegerOrNull() ?: return 0
     return n.toInt().let { if (it == 0 && n.signum() != 0) 1 else it }
+}
+
+/**
+ * ⭐ [seedOf] for a clip or a song, whose engines read 63 bits: a number inside them is itself, a longer one (ComfyUI's go to
+ * 2^64) or a negative one is folded into them. ⚠ Read as a Long it was 0, "roll again", and every Run made another clip.
+ */
+fun clipSeedOf(text: String?): Long {
+    val n = text?.trim()?.toBigIntegerOrNull() ?: return 0L
+    return (n.toLong() and Long.MAX_VALUE).let { if (it == 0L && n.signum() != 0) 1L else it }
 }
 
 /**

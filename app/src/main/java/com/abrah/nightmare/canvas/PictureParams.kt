@@ -18,7 +18,8 @@ object PictureParams {
     data class Read(
         val prompt: String? = null,
         val negative: String? = null,
-        val seed: Long? = null,
+        /** ⚠ As written: ComfyUI's go to 2^64, past a Long, and a Double keeps 53 bits of one. */
+        val seed: String? = null,
         val steps: Int? = null,
         val cfg: Double? = null,
         val width: Int? = null,
@@ -69,6 +70,17 @@ object PictureParams {
                     .firstNotNullOfOrNull { k -> if (i.has(k)) number(i.get(k), depth + 1) else null }
             }
         }
+        // ⚠ The seed's own digits. Past a Long the JSON reader has made a Double of it: its first 16 digits are what is left.
+        fun whole(v: Any?, depth: Int = 0): String? = when {
+            v is Number -> runCatching { java.math.BigDecimal(v.toString()).toBigInteger().toString() }.getOrNull()
+            v is String -> v.trim().toBigIntegerOrNull()?.toString()
+            depth > 6 -> null
+            else -> linked(v)?.let { n ->
+                val i = inputs(n)
+                listOf("value", "seed", "noise_seed", "int", "number")
+                    .firstNotNullOfOrNull { k -> if (i.has(k)) whole(i.get(k), depth + 1) else null }
+            }
+        }
         // A conditioning wire back to its text, through guidance and other conditioning nodes on the way.
         fun condText(v: Any?, depth: Int = 0): String? {
             val n = linked(v) ?: return null
@@ -86,9 +98,9 @@ object PictureParams {
         val positive = condText(si.opt("positive")) ?: guider?.let { condText(it.opt("positive")) ?: condText(it.opt("conditioning")) }
             ?: anyOf("CLIPTextEncode", "CLIPTextEncodeFlux", "CLIPTextEncodeSDXL").firstNotNullOfOrNull { n -> text(inputs(n).opt("text")) }
         val negative = condText(si.opt("negative")) ?: guider?.let { condText(it.opt("negative")) }
-        val seed = number(si.opt("seed")) ?: number(si.opt("noise_seed"))
-            ?: linked(si.opt("noise"))?.let { number(inputs(it).opt("noise_seed")) }
-            ?: anyOf("RandomNoise").firstNotNullOfOrNull { number(inputs(it).opt("noise_seed")) }
+        val seed = whole(si.opt("seed")) ?: whole(si.opt("noise_seed"))
+            ?: linked(si.opt("noise"))?.let { whole(inputs(it).opt("noise_seed")) }
+            ?: anyOf("RandomNoise").firstNotNullOfOrNull { whole(inputs(it).opt("noise_seed")) }
         val steps = number(si.opt("steps"))
             ?: linked(si.opt("sigmas"))?.let { number(inputs(it).opt("steps")) }
             ?: anyOf("BasicScheduler", "Flux2Scheduler").firstNotNullOfOrNull { number(inputs(it).opt("steps")) }
@@ -106,7 +118,7 @@ object PictureParams {
         return Read(
             prompt = positive?.trim()?.takeIf { it.isNotEmpty() },
             negative = negative?.trim(),
-            seed = seed?.toLong(),
+            seed = seed,
             steps = steps?.toInt(),
             cfg = cfg,
             width = li?.let { number(it.opt("width")) }?.toInt(),
@@ -157,7 +169,7 @@ object PictureParams {
         return Read(
             prompt = LORA_TAG.replace(promptText, "").replace(Regex("""\s*,\s*,"""), ",").trim().trim(',').trim().takeIf { it.isNotEmpty() },
             negative = negative,
-            seed = fields["Seed"]?.toLongOrNull(),
+            seed = fields["Seed"]?.trim()?.toBigIntegerOrNull()?.toString(),
             steps = fields["Steps"]?.toIntOrNull(),
             cfg = fields["CFG scale"]?.toDoubleOrNull(),
             width = size?.getOrNull(0),
@@ -204,7 +216,7 @@ object PictureParams {
                     r.negative?.let { "negative" to it },
                 ))
                 "generate" -> n.copy(params = n.params + listOfNotNull(
-                    r.seed?.let { "seed" to it.toString() },
+                    r.seed?.let { "seed" to it },
                     r.steps?.let { "steps" to it.toString() },
                     r.cfg?.let { "cfg" to LoraSpec.number(it) },
                     gridded?.let { f -> r.width?.let { "width" to f(it).toString() } },

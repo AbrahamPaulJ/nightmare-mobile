@@ -139,6 +139,15 @@ class ErrorReportTest {
             listOf("[prompt removed] to 89 tokens [***]", "after"),
             ErrorReport.redactLog(listOf("private two", "private three\" to 89 tokens [\"private\"]", "after"), emptyList()),
         )
+        // …and inside its token list, which holds the prompt again: `parse`'s, and the T5 form's.
+        assertEquals(
+            listOf("[prompt removed]", engine, "after"),
+            ErrorReport.redactLog(listOf("private [two]", "private three', 1], ]", engine, "after"), emptyList()),
+        )
+        assertEquals(
+            listOf("[prompt removed]", engine, "after"),
+            ErrorReport.redactLog(listOf("private two", "\"private\", \"three\"]", engine, "after"), emptyList()),
+        )
     }
 
     /** ⚠ The log holds 400 lines: it can start in the middle of a prompt. One that ends in a prompt keeps the exit after it. */

@@ -844,7 +844,8 @@ object CustomModels {
                     "Free some space, or delete \"${dir.name}\" in Models and import again"
             ) else t
         fun failed() { dir.deleteRecursively(); if (aside?.isDirectory == true) aside.renameTo(dir); replacing.remove(dir.name) }
-        fun done() { aside?.let { dropAside(dir.parentFile!!, it) }; File(dir, IMPORTING).delete(); replacing.remove(dir.name) }
+        // ⚠ The mark first: deleting gigabytes takes seconds, and killed in them the whole model stayed "unfinished" for good.
+        fun done() { File(dir, IMPORTING).delete(); aside?.let { dropAside(dir.parentFile!!, it) }; replacing.remove(dir.name) }
     }
 
     /**
@@ -938,12 +939,13 @@ object CustomModels {
     private fun leftover(dir: File): Boolean {
         val all = dir.listFiles().orEmpty()
         return all.any { it.name == "$DIT_GGUF.part" || it.name == "${ModelSpec.DIT_WEIGHTS}.part" } &&
-            all.all { f -> f.isFile && f.name.removeSuffix(SharedFiles.REF).removeSuffix(".part").let { it == DIT_GGUF || it == ModelSpec.DIT_WEIGHTS || SharedFiles.isPart(it) } }
+            all.all { f -> f.isFile && f.name.removeSuffix(SharedFiles.REF).removeSuffix(".part").let { it == DIT_GGUF || it == ModelSpec.DIT_WEIGHTS || it == PARTS_FROM_FILE || SharedFiles.isPart(it) } }
     }
 
     /**
      * ⭐ A folder left aside by an app killed mid-import: put back when the import it made way for is not whole, else deleted.
      * ⭐ …and a NEW import killed half way goes: no row in Models could delete it, and its name was counted as taken.
+     * ⚠ A whole model loses the mark: with it, its next replace deleted it before the new file was read.
      */
     internal fun recoverReplaced(context: Context) {
         val root = ModelCatalog.root(context)
@@ -954,7 +956,8 @@ object CustomModels {
             else { dir.deleteRecursively(); aside.renameTo(dir) }
         }
         for (dir in root.listFiles().orEmpty().filter { File(it, IMPORTING).isFile && it.name !in replacing && !it.name.startsWith(ASIDE) }) {
-            if (specFor(dir) == null) dropAside(root, dir)
+            val spec = specFor(dir)
+            if (spec == null) dropAside(root, dir) else if (spec.missing(context).isEmpty()) File(dir, IMPORTING).delete()
         }
     }
 

@@ -555,7 +555,10 @@ object WanVideoNode : NodeType {
     )
 
     /** The nodes whose clip key names their model. ⚠ A getter: those nodes read this one while they load. */
-    internal val OWN_MODEL_KEY get() = setOf(WanA14Node.name, WanNsfw13Node.name, H3Node.name)
+    private val OWN_MODEL_KEY get() = setOf(WanA14Node.name, WanNsfw13Node.name, H3Node.name)
+
+    /** ⚠ Pure: what a clip's name says of its model, or null where it never did. */
+    internal fun modelInKey(type: String, specId: String): String? = specId.takeIf { type in OWN_MODEL_KEY }?.let { "model=$it" }
 
     /** ⭐ The profile a node type renders with on a chip of [arch] (0 = unknown, the full profile; pure for tests). */
     fun profileOf(type: String, arch: Int = 0): WanProfile = when (type) {
@@ -749,7 +752,7 @@ object WanVideoNode : NodeType {
         val frames = framesOf(node, p)
         // ⭐ MiniMax H3 reads a STRUCTURED prompt: its stated length set to the clip's, a plain one wrapped ([H3Prompt]).
         val promptText = if (!sound) pos.text else H3Prompt.build(pos.text, frames, H3.fps, reference = inputs[H3Node.REFERENCE] != null)
-        val seed = p["seed"]?.toLongOrNull() ?: 0L
+        val seed = com.abrah.nightmare.clipSeedOf(p["seed"])
         // ⚠ A fallback, not the roll: `HarnessOps.runRolled` rolls a 0 before the graph runs
         // ([com.abrah.nightmare.SAMPLER_TYPES]), for the reason [VideoSampleNode] gives.
         val used = if (seed == 0L) System.currentTimeMillis() and 0x7fffffffL else seed
@@ -882,7 +885,7 @@ object WanVideoNode : NodeType {
                 // ⚠ The MODEL, for the 14B: a 5B 2 s clip and a 14B 3 s clip are both 49 frames, so the same prompt,
                 // seed and size named one file. Turbo's and Fun's keys stay as they were (their cached clips).
                 // ⚠ By the node, not by [profileOf]: Turbo's on an 8 Gen 2 or 8 Gen 1 is another profile of the same model.
-                spec.id.takeIf { node.type in OWN_MODEL_KEY }?.let { "model=$it" },
+                modelInKey(node.type, spec.id),
                 vaeTile.takeIf { it > 0 }?.let { "vae_tile=$it" },
                 "smooth=2x".takeIf { smooth },
                 // ⭐ Parts: their count, prompts and colour lock make different frames.

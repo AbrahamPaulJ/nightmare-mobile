@@ -33,7 +33,10 @@ class PictureParamsTest {
         assertEquals("ComfyUI", r.from)
         assertEquals("a lighthouse at dusk", r.prompt)
         assertEquals("blurry, lowres", r.negative)
-        assertEquals(8566257L, r.seed)
+        assertEquals("8566257", r.seed)
+        // ⭐ Every digit of a longer one: as a Double it was another number past 2^53.
+        fun long(seed: String) = PictureParams.of(mapOf("prompt" to comfy.replace("8566257", seed)))!!.seed
+        assertEquals("1125899906842624123", long("1125899906842624123"))
         assertEquals(20, r.steps)
         assertEquals(8.0, r.cfg!!, 1e-9)
         assertEquals(832 to 1216, r.width to r.height)
@@ -54,7 +57,7 @@ class PictureParamsTest {
         assertEquals("blurry", r.negative)
         assertEquals(28, r.steps)
         assertEquals(6.5, r.cfg!!, 1e-9)
-        assertEquals(42L, r.seed)
+        assertEquals("42", r.seed)
         assertEquals(768 to 1024, r.width to r.height)
         assertEquals("dream", r.model)
         assertEquals(listOf(LoraSpec.Entry("ink.safetensors", 0.8)), r.loras)

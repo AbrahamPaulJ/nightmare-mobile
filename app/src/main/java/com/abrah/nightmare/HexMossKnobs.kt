@@ -23,7 +23,7 @@ internal object HexMossKnobs {
 
     /** [widgets] with the steps ending at [STEPS] on the route: the slider, and the sweep dialog made from it. */
     fun capped(node: Node, widgets: List<Widget>): List<Widget> =
-        if (!on(node)) widgets else widgets.map { if (it.name == "steps") it.copy(max = STEPS.toDouble()) else it }
+        if (!on(node)) widgets else widgets.map { if (it.name == "steps") it.copy(max = STEPS.toDouble(), cutsPastMax = true) else it }
 
     /** ⭐ What the API and the agent are told [node] takes: [capped], without the knobs nothing reads. */
     fun offered(graph: Graph, node: Node, widgets: List<Widget>): List<Widget> =

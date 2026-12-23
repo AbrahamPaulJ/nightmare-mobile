@@ -326,6 +326,8 @@ class ApiTest {
             assertEquals(seed.toString(), written)
             assertEquals(seed, com.abrah.nightmare.seedOf(written).toLong() and 0xFFFFFFFFL)
         }
+        assertEquals("1125899906842624123", apply("""{"flow":"x","seed":1125899906842624123}""").byId.getValue("generate").params["seed"])
+        assertEquals("18446744073709551615", apply("""{"flow":"x","seed":"18446744073709551615"}""").byId.getValue("generate").params["seed"])
         assertTrue(refused("""{"flow":"x","seed":"lucky"}""").contains("number"))
     }
 

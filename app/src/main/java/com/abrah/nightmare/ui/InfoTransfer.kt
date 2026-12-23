@@ -59,7 +59,7 @@ const val NEW_IMAGE_NODE = "\u0000new"
 fun transferItemOf(key: String, value: String): TransferItem? = when (key) {
     "Prompt" -> TransferItem.Prompt(value)
     "Negative" -> TransferItem.Negative(value)
-    "Seed" -> value.trim().takeIf { s -> s.toLongOrNull()?.let { it != 0L } == true }?.let { TransferItem.Seed(it) }
+    "Seed" -> value.trim().takeIf { s -> s.toBigIntegerOrNull()?.let { it.signum() != 0 } == true }?.let { TransferItem.Seed(it) }
     else -> null
 }
 
