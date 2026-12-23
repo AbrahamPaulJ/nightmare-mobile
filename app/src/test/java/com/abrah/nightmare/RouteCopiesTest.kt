@@ -75,11 +75,12 @@ class RouteCopiesTest {
     @Test
     fun theSecondHangInARowNamesTheSwitch() {
         val h = RouteHangs()
-        assertFalse(h.hung(onRoute = true))
-        assertTrue(h.hung(onRoute = true))
-        h.worked()
-        assertFalse(h.hung(onRoute = true))
-        assertFalse("another engine's hang", RouteHangs().run { hung(false); hung(false) })
+        assertFalse(h.hung(onRoute = true, launch = 1))
+        h.worked(launch = 1)
+        assertTrue("a job with the engine still stopped cleared nothing", h.hung(onRoute = true, launch = 2))
+        h.worked(launch = 3)
+        assertFalse(h.hung(onRoute = true, launch = 4))
+        assertFalse("another engine's hang", RouteHangs().run { hung(false, 1); hung(false, 2) })
         val said = ctx.getString(R.string.run_npu_hangs, ctx.getString(R.string.dit_v69_npu))
         assertTrue(said, ctx.getString(R.string.dit_v69_npu) in said)
     }

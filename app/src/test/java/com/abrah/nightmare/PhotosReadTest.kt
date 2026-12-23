@@ -16,4 +16,14 @@ class PhotosReadTest {
         p.done(2, read = true)
         assertTrue("one that fell out of the cache is read again", p.start(2))
     }
+
+    /** ⭐ More photos than the parser keeps: each success redrew, came back, and read the one pushed out, in a circle. */
+    @Test
+    fun morePhotosThanAreKeptAreEachReadOnce() {
+        val p = PhotosRead()
+        val five = (1L..5L).toSet()
+        five.forEach { assertTrue(p.start(it, five)); p.done(it, read = true) }
+        assertFalse(five.any { p.start(it, five) })
+        assertTrue("other photos start again", p.start(1, setOf(1L, 6L)))
+    }
 }

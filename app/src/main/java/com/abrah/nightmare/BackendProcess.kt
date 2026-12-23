@@ -672,6 +672,11 @@ object BackendProcess {
     var launchedHexAnima: Boolean = false
         private set
 
+    /** ⭐ How many launches this app has tried: [launchedHexAnima] outlives a [stop], so "since then" is asked of this. */
+    @Volatile
+    var launches: Int = 0
+        private set
+
     /** ⭐ A chip whose NPU has only ever hung on a DiT; [Prefs.v69Npu] is the trial that asks again. */
     internal fun belowDitNpu(caps: DeviceProbe.Caps): Boolean = caps.known && caps.arch < ModelCatalog.DIT_V73_MIN_ARCH
 
@@ -1075,6 +1080,7 @@ object BackendProcess {
         withContext(Dispatchers.IO) { launchLock.withLock {
             if (isRunning) return@withContext Start.Failed("already running")
             // ⚠ A self-test line from a previous launch must not relaunch this one.
+            launches++
             hmxFailedThisLaunch = false
             launchedI8Hmx = false
             launchedDitBudget = null

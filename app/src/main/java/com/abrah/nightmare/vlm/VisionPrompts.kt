@@ -97,7 +97,9 @@ object VisionPrompts {
                 .replace('_', ' ').lowercase().replace(Regex("\\s+"), " ").trim().trimEnd('.')
             // "no objects", "no character": the model tags what is absent; Danbooru's own "no humans" stays.
             val absent = tag.startsWith("no ") && tag != "no humans"
-            if (tag.isNotEmpty() && tag.length <= 60 && !absent && !tag.endsWith(':')) seen += tag
+            // "tags:", "here are the tags:"; Danbooru's own "d:" is a face.
+            val heading = tag.endsWith(':') && tag.length > 2
+            if (tag.isNotEmpty() && tag.length <= 60 && !absent && !heading) seen += tag
         }
         // ⚠ No commas at all (the 4B model at Q4_0 once wrote its tags space-separated): keep the words as written
         // rather than lose the answer to the length cap.

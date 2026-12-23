@@ -79,7 +79,7 @@ class ResultsReadTest {
         val main = Thread.currentThread()
         var removedOn: Thread? = null
         var refreshedOn: Thread? = null
-        vm.removing("deleted it", { refreshedOn = Thread.currentThread() }) { removedOn = Thread.currentThread() }
+        vm.removing("deleted it", { refreshedOn = Thread.currentThread() }, { false }) { removedOn = Thread.currentThread() }
         until("refreshed") { refreshedOn != null }
         assertTrue("deleted on the main thread", removedOn != null && removedOn !== main)
         assertEquals(main, refreshedOn)
@@ -89,9 +89,19 @@ class ResultsReadTest {
     @Test
     fun aFailedDeleteIsSaid() {
         var refreshed = false
-        vm.removing("deleted it", { refreshed = true }) { throw java.io.IOException("no") }
+        vm.removing("deleted it", { refreshed = true }, { false }) { throw java.io.IOException("no") }
         until("refreshed") { refreshed }
         assertTrue(vm.log.any { it.bad && "could not delete" in it.text })
         assertTrue(vm.log.none { it.text == "deleted it" })
+    }
+
+    /** ⭐ A tool's delete returns false for a file that will not go: it said "deleted" and the row still read installed. */
+    @Test
+    fun aDeleteThatLeavesTheFilesIsSaid() {
+        var refreshed = false
+        vm.removing("deleted it", { refreshed = true }, { true }) { }
+        until("refreshed") { refreshed }
+        assertTrue(vm.log.none { it.text == "deleted it" })
+        assertEquals(app.getString(R.string.models_not_deleted), vm.modelError)
     }
 }

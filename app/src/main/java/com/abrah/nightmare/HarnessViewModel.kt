@@ -116,9 +116,15 @@ internal fun engineStuck(streaming: Boolean, quietMs: Long, limitMs: Long = 30_0
  */
 internal class RouteHangs {
     private var inARow = 0
+    private var lastHang = -1
     /** An engine was stopped for not answering. True when it is time to name the switch. */
-    fun hung(onRoute: Boolean): Boolean = onRoute && ++inARow >= 2
-    fun worked() { inARow = 0 }
+    fun hung(onRoute: Boolean, launch: Int): Boolean {
+        if (!onRoute) return false
+        lastHang = launch
+        return ++inARow >= 2
+    }
+    /** ⚠ Only a launch AFTER the hang clears it: a Face edit with the engine still stopped says nothing about the route. */
+    fun worked(launch: Int) { if (launch != lastHang) inARow = 0 }
 }
 
 /** ⚠ Pure: the recipe id in a draft key (`recipe:<id>` or `recipe:<id>:<model>`), or null for any other key. */
@@ -2521,18 +2527,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐ Audit V2-11: a Delete's files go on IO, then [said] and [refresh] on Main. Gigabytes on the shared-storage mount
      * held the screen for seconds ([deleteModel]: 4.9 s for 3 GB). ⚠ A failure is said, and the row is read again either way.
      */
-    internal fun removing(said: String, refresh: () -> Unit, remove: () -> Unit) {
+    internal fun removing(said: String, refresh: () -> Unit, stays: () -> Boolean, remove: () -> Unit) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { runCatching(remove) }
+            // ⚠ [stays] afterwards: a tool's delete returns false for a file that will not go, and throws nothing.
+            withContext(Dispatchers.IO) { runCatching { remove(); if (stays()) throw java.io.IOException(text(R.string.models_not_deleted)) } }
                 .onSuccess { say(said) }
-                .onFailure { say("could not delete. ${it.message}", bad = true) }
+                .onFailure { modelError = it.message; say("could not delete. ${it.message}", bad = true) }
             refresh()
         }
     }
 
     /** ⭐ Graphs and host-side weights both — the download brings both back ([VideoInstaller.deleteAll]). */
     fun deleteVideoModels() {
-        removing("deleted the video files", { refreshVideoModels() }) { com.abrah.nightmare.npu.VideoInstaller.deleteAll(getApplication()) }
+        removing("deleted the video files", { refreshVideoModels() }, { com.abrah.nightmare.npu.VideoInstaller.isComplete(getApplication()) }) { com.abrah.nightmare.npu.VideoInstaller.deleteAll(getApplication()) }
     }
 
     fun installUpscaler(spec: UpscalerSpec) {
@@ -3650,7 +3657,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteParser() {
-        removing("deleted ${com.abrah.nightmare.segment.Parser.LABEL}", { refreshParser() }) { com.abrah.nightmare.segment.Parser.delete(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.segment.Parser.LABEL}", { refreshParser() }, { com.abrah.nightmare.segment.Parser.isInstalled(getApplication()) }) { com.abrah.nightmare.segment.Parser.delete(getApplication()) }
     }
 
     // ---- the pose detector (SD 1.5 Swap's openpose) -------------------------
@@ -3719,7 +3726,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deletePose() {
-        removing("deleted ${com.abrah.nightmare.pose.PoseDetector.LABEL}", { refreshPose() }) { com.abrah.nightmare.pose.PoseDetector.delete(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.pose.PoseDetector.LABEL}", { refreshPose() }, { com.abrah.nightmare.pose.PoseDetector.isInstalled(getApplication()) }) { com.abrah.nightmare.pose.PoseDetector.delete(getApplication()) }
     }
 
     // ---- Smooth motion, the Wan nodes' 2x frames ([com.abrah.nightmare.npu.FrameInterp]) ------------------
@@ -3782,7 +3789,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteInterp() {
-        removing("deleted ${com.abrah.nightmare.npu.FrameInterp.LABEL}", { refreshInterp() }) { com.abrah.nightmare.npu.FrameInterp.delete(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.npu.FrameInterp.LABEL}", { refreshInterp() }, { com.abrah.nightmare.npu.FrameInterp.isInstalled(getApplication()) }) { com.abrah.nightmare.npu.FrameInterp.delete(getApplication()) }
     }
 
     // ---- Whole-body pose, Motion transfer's skeletons ([com.abrah.nightmare.pose.WholeBodyPose]) ------------
@@ -3845,7 +3852,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteWholeBody() {
-        removing("deleted ${com.abrah.nightmare.pose.WholeBodyPose.LABEL}", { refreshWholeBody() }) { com.abrah.nightmare.pose.WholeBodyPose.delete(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.pose.WholeBodyPose.LABEL}", { refreshWholeBody() }, { com.abrah.nightmare.pose.WholeBodyPose.isInstalled(getApplication()) }) { com.abrah.nightmare.pose.WholeBodyPose.delete(getApplication()) }
     }
 
     // ---- SnapRef, Anima's character from one picture ([com.abrah.nightmare.SnapRef]) ----------------------
@@ -3909,7 +3916,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteSnapRef() {
-        removing("deleted ${com.abrah.nightmare.SnapRef.LABEL}", { refreshSnapRef() }) { com.abrah.nightmare.SnapRef.delete(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.SnapRef.LABEL}", { refreshSnapRef() }, { com.abrah.nightmare.SnapRef.isInstalled(getApplication()) }) { com.abrah.nightmare.SnapRef.delete(getApplication()) }
     }
 
     // ---- Music's ACE-Step 1.5 ([com.abrah.nightmare.music.MusicModel]) ----------------
@@ -3975,7 +3982,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteMusic() {
-        removing("deleted ${com.abrah.nightmare.music.MusicModel.LABEL}", { refreshMusic(); refreshMusicXl() }) { com.abrah.nightmare.music.MusicModel.delete(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.music.MusicModel.LABEL}", { refreshMusic(); refreshMusicXl() }, { com.abrah.nightmare.music.MusicModel.isInstalled(getApplication()) }) { com.abrah.nightmare.music.MusicModel.delete(getApplication()) }
     }
 
     // ---- Music XL ([com.abrah.nightmare.music.MusicModel.XL_DIT]), an add-on with its own card ----------------
@@ -4148,7 +4155,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteMrj(e: MrjCatalog.Entry) {
         val ctx = getApplication<Application>()
         if (e.kind == MrjCatalog.Kind.UPSCALER) {
-            removing("deleted ${e.id}", { refreshUpscalers(); refreshMrj() }) { UpscalerCatalog.deleteCustom(ctx, e.id) }
+            removing("deleted ${e.id}", { refreshUpscalers(); refreshMrj() }, { UpscalerCatalog.byId(e.id)?.installed(ctx) == true }) { UpscalerCatalog.deleteCustom(ctx, e.id) }
         } else {
             ModelCatalog.byId(e.id)?.let(::deleteModel)
         }
@@ -4221,7 +4228,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteMusicYue() {
-        removing("deleted ${com.abrah.nightmare.music.MusicModel.YUE_LABEL}", { refreshMusicYue() }) { com.abrah.nightmare.music.MusicModel.deleteYue(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.music.MusicModel.YUE_LABEL}", { refreshMusicYue() }, { com.abrah.nightmare.music.MusicModel.isYueInstalled(getApplication()) }) { com.abrah.nightmare.music.MusicModel.deleteYue(getApplication()) }
     }
 
     // ---- Music's ACE-Music V1 Flash ([com.abrah.nightmare.music.MusicModel.FLASH_FILES]), its own card -------------
@@ -4286,7 +4293,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteMusicFlash() {
-        removing("deleted ${com.abrah.nightmare.music.MusicModel.FLASH_LABEL}", { refreshMusicFlash() }) { com.abrah.nightmare.music.MusicModel.deleteFlash(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.music.MusicModel.FLASH_LABEL}", { refreshMusicFlash() }, { com.abrah.nightmare.music.MusicModel.isFlashInstalled(getApplication()) }) { com.abrah.nightmare.music.MusicModel.deleteFlash(getApplication()) }
     }
 
     // ---- Music models imported through "+" ([com.abrah.nightmare.music.MusicImports], P3) ------------------------
@@ -4316,7 +4323,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteMusicImport(name: String) {
-        removing("deleted $name", { refreshMusicImports() }) { com.abrah.nightmare.music.MusicImports.delete(getApplication(), name) }
+        removing("deleted $name", { refreshMusicImports() }, { name in com.abrah.nightmare.music.MusicImports.sizes(getApplication()) }) { com.abrah.nightmare.music.MusicImports.delete(getApplication(), name) }
     }
 
     /** ⭐ A music GGUF picked through "+": its own header routes it here ([importModel]). */
@@ -4419,11 +4426,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteMusicCover() {
-        removing("deleted ${com.abrah.nightmare.music.MusicModel.COVER_LABEL}", { refreshMusicCover() }) { com.abrah.nightmare.music.MusicModel.deleteCover(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.music.MusicModel.COVER_LABEL}", { refreshMusicCover() }, { com.abrah.nightmare.music.MusicModel.isCoverInstalled(getApplication()) }) { com.abrah.nightmare.music.MusicModel.deleteCover(getApplication()) }
     }
 
     fun deleteMusicXl() {
-        removing("deleted ${com.abrah.nightmare.music.MusicModel.XL_LABEL}", { refreshMusicXl() }) { com.abrah.nightmare.music.MusicModel.deleteXl(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.music.MusicModel.XL_LABEL}", { refreshMusicXl() }, { com.abrah.nightmare.music.MusicModel.isXlInstalled(getApplication()) }) { com.abrah.nightmare.music.MusicModel.deleteXl(getApplication()) }
     }
 
     // ---- LivePortrait, Face edit's models ([com.abrah.nightmare.portrait.LivePortrait]) ----------------
@@ -4488,7 +4495,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteLivePortrait() {
-        removing("deleted ${com.abrah.nightmare.portrait.LivePortrait.LABEL}", { refreshLivePortrait() }) { com.abrah.nightmare.portrait.LivePortrait.delete(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.portrait.LivePortrait.LABEL}", { refreshLivePortrait() }, { com.abrah.nightmare.portrait.LivePortrait.isInstalled(getApplication()) }) { com.abrah.nightmare.portrait.LivePortrait.delete(getApplication()) }
     }
 
     // ---- the face and hand detector (Fix faces / Fix hands) -----------------
@@ -4555,7 +4562,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteDetailer() {
-        removing("deleted ${com.abrah.nightmare.detail.PartDetector.LABEL}", { refreshDetailer() }) { com.abrah.nightmare.detail.PartDetector.delete(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.detail.PartDetector.LABEL}", { refreshDetailer() }, { com.abrah.nightmare.detail.PartDetector.isInstalled(getApplication()) }) { com.abrah.nightmare.detail.PartDetector.delete(getApplication()) }
     }
 
     // ---- the content filter (docs/ALPHA.md §3) ---------------------------------
@@ -4638,7 +4645,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteFilter() {
-        removing("deleted ${com.abrah.nightmare.ContentFilter.LABEL}", { refreshFilter() }) { com.abrah.nightmare.ContentFilter.delete(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.ContentFilter.LABEL}", { refreshFilter() }, { com.abrah.nightmare.ContentFilter.isInstalled(getApplication()) }) { com.abrah.nightmare.ContentFilter.delete(getApplication()) }
     }
 
     // ---- the depth estimator (SD 1.5 Swap's depth) -------------------------
@@ -4802,16 +4809,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteControlNet(type: String) {
         if (type.startsWith(IpAdapter.ROW_PREFIX)) {
             val a = type.removePrefix(IpAdapter.ROW_PREFIX)
-            removing("deleted ${IpAdapter.label(a)}", { refreshControlNets() }) { IpAdapter.delete(getApplication(), a) }
+            removing("deleted ${IpAdapter.label(a)}", { refreshControlNets() }, { IpAdapter.isInstalled(getApplication(), a) }) { IpAdapter.delete(getApplication(), a) }
         } else {
-            removing("deleted ${ControlNetCatalog.entry(type)?.label ?: type}", { refreshControlNets() }) {
+            removing("deleted ${ControlNetCatalog.entry(type)?.label ?: type}", { refreshControlNets() }, { ControlNetCatalog.isInstalled(getApplication(), type) }) {
                 ControlNetCatalog.delete(getApplication(), type)
             }
         }
     }
 
     fun deleteDepth() {
-        removing("deleted ${com.abrah.nightmare.pose.DepthEstimator.LABEL}", { refreshDepth() }) { com.abrah.nightmare.pose.DepthEstimator.delete(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.pose.DepthEstimator.LABEL}", { refreshDepth() }, { com.abrah.nightmare.pose.DepthEstimator.isInstalled(getApplication()) }) { com.abrah.nightmare.pose.DepthEstimator.delete(getApplication()) }
     }
 
     // ---- the prompt's describe button (docs/FLORENCE.md) -------------------
@@ -4900,7 +4907,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteDescribe(model: com.abrah.nightmare.DescribeModel) {
-        removing(text(R.string.models_deleted_named, describeLabel(model)), { refreshDescribe() }) { model.delete(getApplication()) }
+        removing(text(R.string.models_deleted_named, describeLabel(model)), { refreshDescribe() }, { model.isInstalled(getApplication()) }) { model.delete(getApplication()) }
     }
 
     /**
@@ -5364,7 +5371,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteSegmenter() {
-        removing("deleted ${com.abrah.nightmare.segment.Segmenter.LABEL}", { refreshSegmenter() }) { com.abrah.nightmare.segment.Segmenter.delete(getApplication()) }
+        removing("deleted ${com.abrah.nightmare.segment.Segmenter.LABEL}", { refreshSegmenter() }, { com.abrah.nightmare.segment.Segmenter.isInstalled(getApplication()) }) { com.abrah.nightmare.segment.Segmenter.delete(getApplication()) }
     }
 
     // ---- embeddings (textual inversion) -------------------------------------
@@ -5990,7 +5997,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             modelError = ctx.getString(R.string.ld_delete_refused, spec.label)
             return
         }
-        removing("deleted ${spec.label}", { refreshUpscalers() }) { UpscalerCatalog.delete(ctx, spec) }
+        removing("deleted ${spec.label}", { refreshUpscalers() }, { spec.installed(ctx) }) { UpscalerCatalog.delete(ctx, spec) }
     }
 
     /**
@@ -10342,19 +10349,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun warmPicks(graph: com.abrah.nightmare.Graph) {
         val par = com.abrah.nightmare.segment.Parser
         if (!par.installed) return
-        for (n in graph.nodes) {
-            if (n.type !in com.abrah.nightmare.INPAINT_TYPES) continue
+        val picked = graph.nodes.mapNotNull { n ->
+            if (n.type !in com.abrah.nightmare.INPAINT_TYPES) return@mapNotNull null
             val mask = com.abrah.nightmare.MaskState.decode(
                 com.abrah.nightmare.MaskNode.opsOf(n.type, n.params),
             )
-            if (!com.abrah.nightmare.MaskTaps.hasPicks(mask)) continue
-            val photo = canvas.pictureInto(n.id, nodeTypes)?.let { ops.images.get(it) } ?: continue
+            if (!com.abrah.nightmare.MaskTaps.hasPicks(mask)) return@mapNotNull null
+            val photo = canvas.pictureInto(n.id, nodeTypes)?.let { ops.images.get(it) } ?: return@mapNotNull null
+            Triple(n, mask, photo)
+        }
+        val all = picked.map { par.photoKey(it.third) }.toSet()
+        for ((n, mask, photo) in picked) {
             if (par.isWarm(photo)) {
                 if (autoMaskCheck.remove(n.id)) reportEmptyPicks(n.id, mask, photo)
                 continue
             }
             val key = par.photoKey(photo)
-            if (!photosRead.start(key)) continue
+            if (!photosRead.start(key, all)) continue
             android.util.Log.i("AutoMask", "${n.id}: reading the photo for ${mask.ops.filterIsInstance<com.abrah.nightmare.MaskOp.Pick>().map { it.target }}")
             val ctx = getApplication<Application>()
             viewModelScope.launch {
@@ -12244,8 +12255,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         runJob = viewModelScope.launch {
             try {
                 block()
-                // ⚠ Only a run the route served clears its count: a look or an enlargement in between says nothing about it.
-                if (runError == null && BackendProcess.launchedHexAnima) hangs.worked()
+                if (runError == null && BackendProcess.launchedHexAnima) hangs.worked(BackendProcess.launches)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 cancelled = true
                 // ⚠⚠ Caught SEPARATELY and rethrown. The broad `Throwable` below
@@ -12267,8 +12277,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 ) {
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
                         say("the engine was not responding, so it was stopped. The next Run starts it again")
-                        // ⚠ Read before the stop, which forgets the route.
-                        if (hangs.hung(onRoute = Prefs.v69Npu && BackendProcess.launchedHexAnima)) text(R.string.run_npu_hangs, text(R.string.dit_v69_npu)).let {
+                        if (hangs.hung(Prefs.v69Npu && BackendProcess.launchedHexAnima, BackendProcess.launches)) text(R.string.run_npu_hangs, text(R.string.dit_v69_npu)).let {
                             runError = it
                             say(it, bad = true)
                         }
@@ -12412,16 +12421,26 @@ internal fun seedToPin(live: String?, rolled: String?): String? {
 /** ⚠ One models move per PROCESS ([HarnessViewModel.startMove]). */
 private val moveInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
 
-/** ⭐ Audit V3-10: the photos auto mask is reading, and the ones it could not read, which are not tried again. ⚠ Main thread only. */
+/**
+ * ⭐ Audit V3-10: the photos auto mask is reading, and the ones not to read again: any that failed, and with more photos than
+ * the parser keeps ([com.abrah.nightmare.segment.Parser.KEPT]) each one that was read. They pushed each other out and were
+ * read in a circle for as long as the flow was open. ⚠ Main thread only.
+ */
 internal class PhotosRead {
     private val reading = mutableSetOf<Long>()
     private val failed = mutableSetOf<Long>()
+    private val read = mutableSetOf<Long>()
+    private var wanted: Set<Long> = emptySet()
 
-    /** False when [key] is being read already, or did not read. */
-    fun start(key: Long): Boolean = key !in failed && reading.add(key)
+    /** False when [key] is being read already, did not read, or had its turn among [all] the photos the flow needs now. */
+    fun start(key: Long, all: Set<Long> = setOf(key)): Boolean {
+        if (all != wanted) { wanted = all; read.clear() }
+        if (key in failed || (key in read && all.size > com.abrah.nightmare.segment.Parser.KEPT)) return false
+        return reading.add(key)
+    }
 
     fun done(key: Long, read: Boolean) {
         reading.remove(key)
-        if (!read) failed.add(key)
+        if (read) this.read.add(key) else failed.add(key)
     }
 }

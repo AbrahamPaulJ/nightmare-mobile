@@ -295,6 +295,7 @@
     <string name="run_dit_all_cpu">This phone runs %1$s on its CPU: its NPU cannot run this model and the GPU route does not take it. Each step can take minutes, a large picture over an hour (a tester\'s 18 steps at 1024x1024 took 96 min). A smaller canvas or fewer steps finish sooner.</string>
     <string name="run_dit_cpu_quant">The weights of this model are %1$s, which the NPU cannot run: they run on the CPU, ten times slower or more. A Q4_0 or Q8_0 version of the same model runs on the NPU.</string>
     <string name="run_v69_npu_off">The NPU route stopped on this chip, so NPU for Anima and MOSS (HexAnima kernels) is now off in Settings. The next Run uses the GPU or CPU.</string>
+    <string name="models_not_deleted">Some files could not be removed. Try again, or restart the app and try again.</string>
     <string name="run_npu_hangs">The NPU stopped answering twice in a row. If it keeps happening, turn off “%1$s” in Settings: the next Run then uses the GPU or CPU.</string>
     <string name="run_ref_fit_warning">%1$s with a reference: %2$s is probably too big for this phone and may fail. %3$s fits. Trying anyway</string>
     <string name="run_h3_edit_raised">MiniMax H3 Image smears an edit this small: rendering at %1$s instead of %2$s</string>

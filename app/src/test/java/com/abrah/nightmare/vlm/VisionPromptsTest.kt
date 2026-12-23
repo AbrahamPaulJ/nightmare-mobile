@@ -116,5 +116,6 @@ class VisionPromptsTest {
     fun aListOfTagsIsReadLineByLine() {
         for (raw in listOf("- 1girl\n- solo\n- long hair", "1. 1girl\n2. solo\n3. long_hair", "Here are the tags:\n* 1girl\n* solo\n* long hair"))
             assertEquals(raw, "1girl, solo, long hair", VisionPrompts.finish(VisionPrompts.Style.TAGS, raw))
+        assertEquals("d: is a face, tags: is a heading", "1girl, d:", VisionPrompts.finish(VisionPrompts.Style.TAGS, "Tags:\n1girl, d:"))
     }
 }

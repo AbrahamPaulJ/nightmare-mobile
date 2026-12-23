@@ -287,7 +287,8 @@
     <string name="run_dit_all_cpu">この端末では %1$s を CPU で実行します。NPU ではこのモデルを実行できず、GPU ルートも対応していません。1 ステップに数分、大きな画像では 1 時間以上かかることがあります（テスターの 1024x1024・18 ステップで 96 分）。キャンバスを小さくするかステップを減らすと早く終わります。</string>
 <string name="run_dit_cpu_quant">このモデルの重みは %1$s で、NPU では実行できません。CPU で実行されるため、10 倍以上遅くなります。同じモデルの Q4_0 または Q8_0 版は NPU で実行できます。</string>
 <string name="run_v69_npu_off">このチップで NPU ルートが停止したため、設定の「Anima と MOSS を NPU で実行 (HexAnima カーネル)」をオフにしました。次回の実行では GPU または CPU を使用します。</string>
-<string name="run_npu_hangs">NPU が 2 回続けて応答しなくなりました。繰り返す場合は、設定の「%1$s」をオフにしてください。次回の実行から GPU または CPU を使います。</string>
+<string name="models_not_deleted">一部のファイルを削除できませんでした。もう一度お試しいただくか、アプリを再起動してからお試しください。</string>
+    <string name="run_npu_hangs">NPU が 2 回続けて応答しなくなりました。繰り返す場合は、設定の「%1$s」をオフにしてください。次回の実行から GPU または CPU を使います。</string>
 <string name="run_ref_fit_warning">参照ありの %1$s：%2$s はこのスマートフォンには大きすぎる可能性があり、失敗するかもしれません。%3$s なら収まります。それでも実行します</string>
 <string name="run_h3_edit_raised">MiniMax H3 Image はこの小ささの編集ではぼやけます：%2$s ではなく %1$s でレンダリングします</string>
 <string name="feature_missing_convert">この変換には %1$s が含まれていません。npuforge で %1$s にチェックを入れて再変換してください。</string>
