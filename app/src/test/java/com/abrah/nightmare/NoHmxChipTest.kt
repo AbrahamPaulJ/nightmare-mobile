@@ -150,9 +150,11 @@ class NoHmxChipTest {
     fun theWanFlowsOpenOnEveryV73Chip() {
         val open = setOf(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V, com.abrah.nightmare.canvas.MOTION)
         val closed = setOf(com.abrah.nightmare.canvas.H3REF, com.abrah.nightmare.canvas.T2V14)
+        // ⭐ Its own runner makes Wan 2.2 Turbo's clips alone ([HexWanTest]).
+        val gen1 = setOf(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
         for (r in com.abrah.nightmare.canvas.RECIPES.filter { it.id in open + closed }) {
             for (soc in listOf("SM8635", "SM8735", "SM8550", "SM7675")) assertEquals("${r.id} on $soc", r.id in open, r.runsOnDevice(caps(soc)))
-            assertFalse("${r.id} on an 8 Gen 1", r.runsOnDevice(DeviceProbe.Caps(arch = 69, vtcmMb = 8, measured = true, soc = "SM8450")))
+            assertEquals("${r.id} on an 8 Gen 1", r.id in gen1, r.runsOnDevice(DeviceProbe.Caps(arch = 69, vtcmMb = 8, measured = true, soc = "SM8450")))
             assertEquals("${r.id} asks an 8 Gen 3 what it did", r.minArch, r.floorOn(DeviceProbe.Caps(arch = 75, vtcmMb = 8, measured = true, soc = "SM8650")))
         }
     }
