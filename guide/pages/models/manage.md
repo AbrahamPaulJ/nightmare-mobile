@@ -56,7 +56,7 @@ driver, a model family not tested on the GPU yet, weights that are not a GGUF, a
 models). The choice is kept per model, across app updates, and the run log says which one ran. On the
 8s Gen 4 and 8s Gen 3, Auto runs FLUX.2 Klein 4B on the NPU in its 8-bit mode, imported and Mr.J's 4B models
 included, or on the GPU if that mode fails its check on your phone. Klein 9B renders on the GPU when enough memory is
-free as it starts.
+free as it starts. The 7 Gen 4 uses the same 8-bit mode, and Auto stays on the NPU there.
 
 On an 8 Elite, Wan 2.2 Turbo and Fun Control have it too, with two rows: **Auto**, and the NPU's faster 8-bit mode. It
 pays off for large clips (about a fifth less time in our test at 1280 × 704), and the clip differs slightly at the same
