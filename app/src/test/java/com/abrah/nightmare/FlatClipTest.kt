@@ -68,7 +68,7 @@ class FlatClipTest {
         assertNull("a black sky with one star", FlatClip.check(nmv(List(25) { star })))
         assertNull("one black frame among pictures", FlatClip.check(nmv(listOf(frame(0, 0, 0)) + List(24) { gradient() })))
         assertNull("a last frame of another colour", FlatClip.check(nmv(List(24) { frame(10, 10, 10) } + listOf(frame(10, 10, 13)))))
-        assertNull("not a frame file", FlatClip.check(File.createTempFile("x", ".nmv").also { it.writeText("hello"); it.deleteOnExit() }))
+        assertNull("not a frame file", FlatClip.check(File.createTempFile("flat", ".nmv").also { it.writeText("hello"); it.deleteOnExit() }))
         assertNull("no file", FlatClip.check(File("does-not-exist.nmv")))
     }
 
