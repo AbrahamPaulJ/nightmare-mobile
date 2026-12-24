@@ -892,11 +892,17 @@ object BackendProcess {
 
     /**
      * ⭐ FLUX.1 Fill's distilled guidance (`NM_DIT_GUIDANCE`, engine `dit/114`): BFL's 30, where the backend sends 3.5 for
-     * every guidance-distilled model. S25 A/B (`docs/IMPORTS.md`): same time, 30 draws what the prompt says. Null for
-     * every other model. ⚠ An engine without 114 ignores it and renders at 3.5.
+     * every guidance-distilled model. S25 A/B (`docs/IMPORTS.md`): same time, 30 draws what the prompt says. FLUX.1 Krea
+     * dev has its own ([KREA1_GUIDANCE], GitHub #223). Null for every other model. ⚠ An engine without 114 ignores it and renders at 3.5.
      */
-    internal fun ditGuidance(spec: ModelSpec?): String? = if (spec?.fill == true) FILL_GUIDANCE else null
+    internal fun ditGuidance(spec: ModelSpec?): String? = when {
+        spec?.fill == true -> FILL_GUIDANCE
+        spec?.id == ModelCatalog.FLUX1_KREA -> KREA1_GUIDANCE
+        else -> null
+    }
     internal const val FILL_GUIDANCE = "30"
+    /** ⭐ FLUX.1 Krea dev's, from its model card. ⚠ An import of it runs at 3.5: its tensors are FLUX.1 dev's, name for name. */
+    internal const val KREA1_GUIDANCE = "4.5"
 
     /** ⚠ Moved to [DitMemoryPlan.importBudget] (the reasons live there); kept for its callers. */
     internal fun importBudget(spec: ModelSpec?, ditBytes: Long, ramBytes: Long, availBytes: Long): String? =
