@@ -47,7 +47,7 @@ Image to image still run there with an imported SDXL MNN or SD 1.5 CPU model, on
 - **Draw on a picture**: doodle shapes and colours over the image node's photo (or a blank page) and let image to image make them real; pinch to zoom, pick a colour from the picture or any colour from a picker.
 - **Recipes**: text to image, image to image, inpaint, upscale, edit a face, image edit, text / image to video, motion transfer and two Advanced flows, grouped as Pictures, Faces, Advanced, Edit and Video, each from least to most demanding; one your phone can't run says so. Import someone's flow from the **+** beside Models and Flows.
 - **Watch the picture form**: while a DiT model (Anima, MOSS, FLUX.2, Z-Image, Krea 2) renders, the Output shows the picture building up, at no measurable cost. Settings, Results, **Show the picture forming** turns it off; it stays off while the nudity filter is on.
-- **Each flow keeps its edits**: leave a flow and come back to it as you left it; a saved flow opens as it was saved. Settings, Views, **Keep the edits of each flow** turns this off.
+- **Each flow keeps its edits**: leave a flow and come back to it as you left it; a saved flow opens as it was saved. Settings → Appearance → Views, **Keep the edits of each flow**, turns this off.
 - **Several checkpoints in one graph**: each generate node has its own model; the run loads each once and tells you the cost first.
 - **Variation seed**: a second seed and a strength on SD 1.5, SDXL and Anima: small changes around a picture you like, keeping its composition.
 - **Batching**: vary seed, steps, CFG, denoise or scheduler, or give each picture its own prompt (one per line); two at once makes a grid. Every result keeps the graph that made it.
@@ -128,7 +128,7 @@ Image to image still run there with an imported SDXL MNN or SD 1.5 CPU model, on
 - **Translate**: a Russian or Chinese prompt to English, offline (Firefox Translations), keeping weights like `(long hair:1.2)`.
 
 ## Your phone, your files
-- **English, Chinese, Russian, Japanese and Korean**: the app follows your phone's language, or pick one in **Settings → Language**.
+- **English, Chinese, Russian, Japanese and Korean**: the app follows your phone's language, or, on Android 13 and newer, pick one in **Settings → Appearance → Language**.
 - **Themes**: follow the system, Dark, Black (AMOLED, true-black backgrounds) or Light, with a violet, blue, teal, orange or pink accent, or your wallpaper's colours on Android 12 and up.
 - **Models where you can see them**: optionally in `Download/Nightmare`, surviving an uninstall.
 - **Download from a mirror**: hf-mirror.com or any address, for every model the app fetches and the DiT engine (which falls back from GitHub to Hugging Face by itself); large files come over four connections at once. Tap Download on a second model while one downloads and it waits its turn. Runs carry on during a download with any model but the one downloading.
