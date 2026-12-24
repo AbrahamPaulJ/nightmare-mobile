@@ -57,4 +57,21 @@ class RunThrewTest {
         until { ErrorReport.last?.trace.orEmpty().contains("run-threw-test health") }
         assertNull("nobody pressed Run", vm.runError)
     }
+
+    /**
+     * ⭐ Review four: the same check beside an API client's render. Turning the phone or opening the app fires it, and the
+     * run bar then said in red to run again when the API finishes, to a person who had run nothing.
+     */
+    @Test
+    fun theHealthCheckBesideAnApiRenderStaysOffTheRunBar() {
+        assertTrue(RunLock.tryAcquire("api"))
+        try {
+            assertNotNull("it does not start", vm.run("health") {})
+            assertNull("nobody pressed Run", vm.runError)
+            assertEquals(app.getString(R.string.api_busy_rendering), vm.run("canvas") {})
+            assertEquals("a Run that was pressed is told", app.getString(R.string.api_busy_rendering), vm.runError)
+        } finally {
+            RunLock.release("api")
+        }
+    }
 }
