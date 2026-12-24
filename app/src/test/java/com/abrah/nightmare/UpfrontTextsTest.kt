@@ -46,4 +46,13 @@ class UpfrontTextsTest {
             }
         }
     }
+
+    /** ⭐ strings-4: every language's H3 Seconds hint names the 10.1 s clip ([com.abrah.nightmare.npu.H3Node.LONG_MAX_AREA]); ja left it out. */
+    @Test
+    fun h3SecondsHintNamesTheLongClipInEveryLanguage() {
+        for (dir in dirs) {
+            val text = line(dir, "hint_h3_seconds")
+            assertTrue("$dir: $text", "10.1" in text || "10,1" in text)
+        }
+    }
 }

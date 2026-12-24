@@ -1587,7 +1587,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
 <string name="licence_read">ライセンス全文を読む</string>
 <string name="licence_accept">同意してダウンロード</string>
 <string name="hint_h3_size">384x384 が最速です。最大で 768x1344 相当のピクセル数まで；サイズが大きいほど収まる秒数は少なくなります（下の注記に条件が書かれています）。384 未満にはしないでください：小さいクリップは色が失われます。</string>
-<string name="hint_h3_seconds">クリップの長さ（秒）で、H3 独自の刻みです：0.9〜5.2秒（24 fps で22〜124フレーム）。384x384 で3.0秒の生成には 8 Elite で約6分かかります；サイズが大きいほど、最長のクリップは短くなります。</string>
+<string name="hint_h3_seconds">クリップの長さ（秒）で、H3 独自の刻みです：0.9〜5.2秒（24 fps で22〜124フレーム）。8 Elite 以降では 384x384 以下で 10.1 秒も選べます。384x384 で3.0秒の生成には 8 Elite で約6分かかります；サイズが大きいほど、最長のクリップは短くなります。</string>
 <string name="hint_prompt_h3">MiniMax H3 は、例のようにプロンプトをセクションで読み取ります：subject_definitions（画面に映る人物とその声：S1 is a woman in her thirties with a calm, low voice）、detailed_description（シーン、カメラ、長さ、そして発話される言葉を &lt;d&gt;[English] Hello there.&lt;/d&gt; のように記述。言語は問いません）、overall_soundscape（音：rain on the window）、non_diegetic_music（BGM。無しの場合は N/A）。セクションを省略するには N/A と書きます。1行だけのシンプルなプロンプトでも機能しますが、その場合はセリフも音楽もありません。</string>
 <!-- Heat on a video render (BatteryHeat.kt) -->
 <string name="heat_title">発熱</string>
