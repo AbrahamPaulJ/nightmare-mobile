@@ -45,8 +45,10 @@ class AgentSession(
     var attached by mutableStateOf<String?>(null)
         private set
 
-    /** ⭐ Each provider's model ids, fetched once per session for the search box. */
+    /** ⭐ Each provider's model ids, fetched once per address and key ([loadedFor]) for the search box. */
     val models = mutableStateMapOf<Provider, List<String>>()
+    /** ⚠ What each of [models] was fetched for ([listFor]): another address or key fetches again. */
+    private val loadedFor = HashMap<Provider, String>()
     var modelsLoading by mutableStateOf(false)
         private set
     var modelsError by mutableStateOf<String?>(null)
@@ -242,15 +244,23 @@ class AgentSession(
         // ⚠ A new provider, model or instructions starts a new conversation: the old one's tool
         // calls were made in another model's format, under other instructions.
         agent = null
+        // ⚠ The saved key may be another one now: each list is fetched again at its next focus.
+        loadedFor.clear()
     }
 
     /**
-     * ⭐ The provider's model list for the search box — fetched ONCE per provider per session,
-     * when the box first takes focus, then filtered locally as the person types (no request
-     * per keystroke). [typedKey] is a key typed but not yet saved.
+     * ⭐ The provider's model list for the search box — fetched ONCE per provider, address and key
+     * ([listFor]), when the box first takes focus, then filtered locally as the person types (no
+     * request per keystroke). [typedKey] is a key typed but not yet saved.
+     * ⚠ Review round 2, network-clients-5: kept per provider alone, a changed Other address still
+     * offered the old server's models, and a new OpenRouter key the old key's chat-only filter.
      */
     fun loadModels(provider: Provider, baseUrl: String, typedKey: String?) {
-        if (models.containsKey(provider) || modelsLoading) return
+        if (modelsLoading) return
+        val wanted = listFor(if (provider == Provider.CUSTOM) baseUrl else provider.baseUrl, typedKey)
+        if (models.containsKey(provider) && loadedFor[provider] == wanted) return
+        models.remove(provider)
+        loadedFor.remove(provider)
         modelsError = null
         modelsLoading = true
         scope.launch {
@@ -264,7 +274,7 @@ class AgentSession(
                 }
             }
             modelsLoading = false
-            r.onSuccess { models[provider] = it }.onFailure { modelsError = it.message }
+            r.onSuccess { models[provider] = it; loadedFor[provider] = wanted }.onFailure { modelsError = it.message }
         }
     }
 
@@ -292,4 +302,13 @@ class AgentSession(
         if (com.abrah.nightmare.LocalNetwork.blocked(ctx, url)) ctx.getString(com.abrah.nightmare.R.string.lan_blocked) else null
 
     private fun language() = ctx.resources.configuration.locales[0].displayLanguage
+
+    companion object {
+        /**
+         * ⚠ Pure: what a model list is fetched for, the address and the key typed (only its hash is kept; "saved" for the
+         * stored key, which changes only through a save, and a save clears [loadedFor]).
+         */
+        internal fun listFor(url: String, typedKey: String?): String =
+            url.trim().trimEnd('/') + "|" + (typedKey?.takeIf { it.isNotBlank() }?.hashCode()?.toString() ?: "saved")
+    }
 }
