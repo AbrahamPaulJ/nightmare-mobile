@@ -4260,9 +4260,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     var mrjStatus by mutableStateOf<String?>(null)
         private set
 
-    /** ⭐ The last Refresh failed and [mrjRows] is the list from before it: one sentence on his tab, until the next read. */
+    /**
+     * ⭐ The last Refresh failed and [mrjRows] is the list from before it: one sentence on his tab, until a Refresh reads the
+     * list or the person leaves the tab ([leftMrjTab]). ⚠ Not "until the next read" (review round 3, second reading): the
+     * tab reads its kept list again each time its header scrolls back into view, and that read took the sentence away.
+     */
     var mrjStale by mutableStateOf(false)
         private set
+
+    /** ⭐ His tab left the screen (another tab, a page, Models closed): the sentence was about the Refresh pressed there. */
+    fun leftMrjTab() {
+        mrjStale = false
+    }
 
     internal var mrjEntries: List<MrjCatalog.Entry> = emptyList()
 
@@ -4277,12 +4286,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun loadMrj(force: Boolean = false) {
         val ctx = getApplication<Application>()
         if (mrjEntries.isEmpty()) mrjStatus = "loading"
-        mrjStale = false
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             var stale = false
             val got = runCatching { MrjCatalog.load(ctx, force) { stale = true } }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
-                got.onSuccess { mrjEntries = it; mrjStatus = null; mrjRows = mrjRowsOf(it); mrjStale = stale }
+                // ⚠ [mrjStale] changes only with a Refresh, or a read that says the network failed. The kept list read again
+                // ([force] false) knows nothing newer, and a Refresh under way has not read the list yet: neither clears it.
+                got.onSuccess { mrjEntries = it; mrjStatus = null; mrjRows = mrjRowsOf(it); if (force || stale) mrjStale = stale }
                     .onFailure { mrjStatus = it.message ?: it.javaClass.simpleName }
             }
         }
@@ -6121,6 +6131,24 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ The CivitAI versions downloaded and not imported yet ([CheckpointInstall.keptKeys]): Repair on their cards. */
     var checkpointsKept by mutableStateOf<Set<String>>(emptySet())
         private set
+
+    /**
+     * ⭐ Delete in the ⋮ of a kept checkpoint's card, after its confirm (review round 3, second reading): the download of an
+     * import that keeps failing, or that a full phone cannot take, went only with Settings, Clean temp files.
+     * ⚠ Not under a download: a Repair may be reading this file. ⚠ The failure under the card was this file's import, so it
+     * goes with it. The files go on IO and what stays is said, as every Delete on Models ([removing]).
+     */
+    fun deleteKeptCheckpoint(label: String, version: LoraSources.Version) {
+        if (installing != null) return
+        val ctx = getApplication<Application>()
+        val key = CheckpointInstall.keyOf(version)
+        if (loraFetchError?.first == version.id) loraFetchError = null
+        removing(
+            "deleted the download of $label",
+            refresh = { checkpointsKept = CheckpointInstall.keptKeys(ctx) },
+            stays = { key in CheckpointInstall.keptKeys(ctx) },
+        ) { CheckpointInstall.deleteKept(ctx, version) }
+    }
 
     /** ⭐ [loraFetch] with the LoRA's NAME — what the chat's download card shows. */
     val loraDownload: Pair<String, ModelInstaller.Progress>?

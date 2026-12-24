@@ -124,7 +124,10 @@ class AgentTest {
 
     private fun nothing() = JSONObject().put("role", "assistant").put("content", JSONObject.NULL)
 
-    /** ⭐ Review round 3: an empty answer showed nothing, and its null message made the provider refuse every later turn. */
+    /**
+     * ⭐ Review round 3: an empty answer showed nothing, and its null message made the provider refuse every later turn.
+     * ⚠ Second reading: left out with nothing in its place, it put two user turns in a row. A note with words stands there.
+     */
     @Test
     fun anEmptyAnswerIsSaidAndKeptOutOfTheConversation() {
         val model = Script(nothing(), words("Hello."))
@@ -133,8 +136,9 @@ class AgentTest {
         agent.send("hi", { shown += it })
         assertEquals(listOf(ChatItem.Error(Agent.EMPTY_ANSWER)), shown)
         agent.send("hi again", {})
-        val sent = model.seen[1]
-        assertEquals(listOf("system", "user", "user"), (0 until sent.length()).map { sent.getJSONObject(it).getString("role") })
+        val sent = model.seen[1].let { all -> (0 until all.length()).map { all.getJSONObject(it) } }
+        assertEquals(listOf("system", "user", "assistant", "user"), sent.map { it.getString("role") })
+        assertEquals("the empty message itself stays out: what is there has words", Agent.NOTE_NO_ANSWER, sent[2].getString("content"))
     }
 
     /** ⚠ Some models end a turn that used a tool with an empty answer: the picture is there, and no error is shown. */
@@ -176,5 +180,98 @@ class AgentTest {
         val shown = mutableListOf<ChatItem>()
         Agent(model, Tools(), "sys").send("x", { shown += it }, cancelled = { stop })
         assertTrue(shown.isEmpty())
+    }
+
+    private fun messages(sent: JSONArray) = (0 until sent.length()).map { sent.getJSONObject(it) }
+
+    /**
+     * ⚠ What a chat template that wants user and assistant in turn checks, as the one Mistral publishes does: the system
+     * message, the tools' answers and the calls to them aside, the rest goes user, assistant, user.
+     */
+    private fun takesTurns(sent: JSONArray): Boolean = messages(sent)
+        .filterNot { it.getString("role") == "system" || it.getString("role") == "tool" || it.has("tool_calls") }
+        .map { it.getString("role") }
+        .let { roles -> roles.indices.all { roles[it] == if (it % 2 == 0) "user" else "assistant" } }
+
+    /**
+     * ⭐ Review round 3, second reading: a Stop while the model wrote left the person's message last, and the next one made
+     * two user turns in a row. A server with such a template refuses that, and every later message, until Clear chat.
+     */
+    @Test
+    fun aMessageAfterAStopIsNotASecondUserTurnInARow() {
+        var stop = false
+        val seen = mutableListOf<JSONArray>()
+        val model = ChatModel { history, _ ->
+            seen += JSONArray(history.toString())
+            if (seen.size == 1) {
+                stop = true
+                throw LlmError(LlmClient.STOPPED)
+            }
+            words("A wolf it is.")
+        }
+        val agent = Agent(model, Tools(), "sys")
+        val shown = mutableListOf<ChatItem>()
+        agent.send("a fox", { shown += it }, cancelled = { stop })
+        stop = false
+        agent.send("no, a wolf", { shown += it }, cancelled = { stop })
+        val sent = messages(seen[1])
+        assertEquals(listOf("system", "user", "assistant", "user"), sent.map { it.getString("role") })
+        assertEquals(Agent.NOTE_STOPPED, sent[2].getString("content"))
+        // ⭐ Each message as it was typed, and once: the two are not joined into one.
+        assertEquals(listOf("a fox", "no, a wolf"), sent.filter { it.getString("role") == "user" }.map { it.getString("content") })
+        // ⭐ The note is for the model only: the chat shows no answer the model never gave.
+        assertEquals(listOf<ChatItem>(ChatItem.Assistant("A wolf it is.")), shown)
+    }
+
+    /** ⚠ Cut after a tool's answer, there is no message of the person's to close, and such a template skips the tool's: still closed. */
+    @Test
+    fun aTurnStoppedAfterAToolIsClosedToo() {
+        var stop = false
+        val tools = object : ToolBox {
+            override val specs = JSONArray()
+            override fun call(name: String, args: JSONObject): ToolResult {
+                stop = true
+                return ToolResult(JSONObject().put("ok", true))
+            }
+        }
+        val model = Script(toolCall("c1", "run_flow", "{}"), words("A wolf it is."))
+        val agent = Agent(model, tools, "sys")
+        agent.send("a fox", {}, cancelled = { stop })
+        assertEquals("the model is not asked again after the Stop", 1, model.seen.size)
+        stop = false
+        agent.send("no, a wolf", {})
+        val sent = messages(model.seen[1])
+        assertEquals(listOf("system", "user", "assistant", "tool", "assistant", "user"), sent.map { it.getString("role") })
+        assertEquals(Agent.NOTE_STOPPED, sent[4].getString("content"))
+        assertTrue(takesTurns(model.seen[1]))
+    }
+
+    /** ⭐ However a turn ends, the next message's request takes turns: a failed request, an empty answer, out of steps, an answer. */
+    @Test
+    fun noEndingLeavesTwoUserTurnsInARow() {
+        val fails = JSONObject()
+        val endings = mapOf(
+            "a failed request" to listOf(fails),
+            "an empty answer" to listOf(nothing()),
+            "a failed request after a tool" to listOf(toolCall("c1", "run_flow", "{}"), fails),
+            "an empty answer after a tool" to listOf(toolCall("c1", "run_flow", "{}"), nothing()),
+            "out of steps" to List(Agent.MAX_STEPS) { toolCall("c$it", "list_flows", "{}") },
+            "an answer" to listOf(words("Here.")),
+            "an answer after a tool" to listOf(toolCall("c1", "run_flow", "{}"), words("Here.")),
+        )
+        for ((ending, replies) in endings) {
+            val left = ArrayDeque(replies + words("Then."))
+            val seen = mutableListOf<JSONArray>()
+            val model = ChatModel { history, _ ->
+                seen += JSONArray(history.toString())
+                left.removeFirst().also { if (it === fails) throw LlmError("HTTP 500") }
+            }
+            val agent = Agent(model, Tools(), "sys")
+            agent.send("a fox", {})
+            assertEquals("$ending: the first turn is over", replies.size, seen.size)
+            agent.send("and a wolf", {})
+            assertTrue("$ending: ${seen.last()}", takesTurns(seen.last()))
+            assertEquals(ending, "and a wolf", messages(seen.last()).last().getString("content"))
+        }
     }
 }

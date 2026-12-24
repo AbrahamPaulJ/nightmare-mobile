@@ -33,9 +33,29 @@ object CheckpointInstall {
     internal fun kept(context: Context, version: LoraSources.Version): File? =
         keptFile(context, version).takeIf { it.isFile && it.length() > 0 }
 
-    /** ⭐ The versions ([keyOf]) whose download waits for its import: their cards offer Repair. */
+    /** ⭐ The versions ([keyOf]) whose download waits for its import: their cards offer Repair, and Delete in ⋮. */
     fun keptKeys(context: Context): Set<String> = ModelCatalog.downloads(context).listFiles().orEmpty()
         .filter { it.isFile && it.length() > 0 }.mapNotNull { KEPT.matchEntire(it.name)?.groupValues?.get(1) }.toSet()
+
+    /**
+     * ⚠ By the key, as [keptKeys] names it, not by [keptFile]: the site may list another file for the version by now (or
+     * none), and the card says Incomplete for as long as any file of that key is here.
+     */
+    private fun keptFiles(context: Context, version: LoraSources.Version): List<File> = keyOf(version).let { key ->
+        ModelCatalog.downloads(context).listFiles().orEmpty()
+            .filter { it.isFile && KEPT.matchEntire(it.name)?.groupValues?.get(1) == key }
+    }
+
+    /** ⭐ What [deleteKept] frees, for the confirm of a version the site lists no file for any more. */
+    fun keptBytes(context: Context, version: LoraSources.Version): Long = keptFiles(context, version).sumOf { it.length() }
+
+    /**
+     * ⭐ Delete on a kept version's card (review round 3, second reading): gigabytes whose import kept failing, or that a
+     * full phone could not import, went only with Settings, Clean temp files. ⚠ Blocking; the caller checks what stays.
+     */
+    fun deleteKept(context: Context, version: LoraSources.Version) {
+        keptFiles(context, version).forEach { it.delete() }
+    }
 
     /** @return the downloaded file, whole and checked, in the downloads scratch dir ([ModelCatalog.downloads]). */
     fun download(

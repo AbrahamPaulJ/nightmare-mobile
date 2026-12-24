@@ -902,6 +902,29 @@ private fun ModelMenu(
 }
 
 /**
+ * ⭐ The ⋮ of a card whose files can go: the card's own rows ([rows], handed what closes the menu), then Delete.
+ * ONE function for [AddonCard] (a tool, a stopped download) and the browser's kept checkpoint (`LoraBrowser.kt`), so the
+ * two cannot drift. ⚠ [onDelete] only ASKS: each caller owns its [ConfirmDelete].
+ */
+@Composable
+internal fun DeleteMenu(busy: Boolean, onDelete: () -> Unit, rows: @Composable (close: () -> Unit) -> Unit = {}) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        HintIconButton(onClick = { open = true }, hint = stringResource(R.string.mb_more), modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Filled.MoreVert, contentDescription = null)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            rows({ open = false })
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.delete)) },
+                enabled = !busy,
+                onClick = { open = false; onDelete() },
+            )
+        }
+    }
+}
+
+/**
  * ⭐⭐⭐ **An add-on's card** — a video model, an upscaler, a tool (segmenter, parser, pose, depth,
  * describe, ControlNet, IP-Adapter): [ModelCardV2]'s shape, so the Video, Upscalers and Tools tabs
  * match the checkpoint tabs (the user, 2026-10-09: "still legacy"). Name, what it is for and ⋮ on
@@ -965,19 +988,8 @@ internal fun AddonCard(
                     }
                 }
                 if ((installed || partial) && progress == null) {
-                    var open by remember { mutableStateOf(false) }
-                    Box {
-                        HintIconButton(onClick = { open = true }, hint = stringResource(R.string.mb_more), modifier = Modifier.size(40.dp)) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = null)
-                        }
-                        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                            if (runOn != null) RunOnMenuItem(runOn, enabled = !busy) { open = false; onRunOn(runOn) }
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.delete)) },
-                                enabled = !busy,
-                                onClick = { open = false; onDelete() },
-                            )
-                        }
+                    DeleteMenu(busy = busy, onDelete = onDelete) { close ->
+                        if (runOn != null) RunOnMenuItem(runOn, enabled = !busy) { close(); onRunOn(runOn) }
                     }
                 } else Spacer(Modifier.size(40.dp))
             }
