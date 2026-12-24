@@ -381,7 +381,16 @@ private fun failureText(e: Throwable): String = when (e) {
     is LoraSources.Failure.EarlyAccess ->
         e.until?.let { stringResource(R.string.lb_early_access_until, it.substringBefore('T')) }
             ?: stringResource(R.string.lb_early_access)
-    else -> stringResource(R.string.lb_err_network, e.message ?: e.javaClass.simpleName)
+    // ⚠ Review round 2, network-clients-1: only a connection that never answered is "Could not reach the site". A full
+    // phone, a damaged download, a refused import or an HTTP code came from a site that WAS reached: their own sentence.
+    else -> if (neverAnswered(e)) stringResource(R.string.lb_err_network, e.message ?: e.javaClass.simpleName)
+    else e.message ?: e.javaClass.simpleName
+}
+
+/** ⭐ Pure: whether [e] (or what it wraps) is a connection that never got an answer: no address, refused, timed out, TLS. */
+internal fun neverAnswered(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(6).any {
+    it is java.net.UnknownHostException || it is java.net.ConnectException || it is java.net.SocketTimeoutException ||
+        it is java.net.NoRouteToHostException || it is javax.net.ssl.SSLException
 }
 
 /** Searching, or nothing found — grey prose (`docs/UI.md` §8.5). A failure is an [ErrorNotice]. */
