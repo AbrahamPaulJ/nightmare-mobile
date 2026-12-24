@@ -1722,6 +1722,7 @@ object CustomModels {
         is ImportKind.OtherUpscaler -> "an upscaler the engine cannot read"
         is ImportKind.NeedsConverting -> "${kind.what}, which needs converting first"
         is ImportKind.Chroma -> "a Chroma checkpoint, which the app cannot run"
+        is ImportKind.Music -> "a music model"
         is ImportKind.Unknown -> "a file of an unknown kind"
     }
 
@@ -1743,6 +1744,8 @@ object CustomModels {
         data class NeedsConverting(val what: String) : ImportKind
         /** ⭐ A Chroma checkpoint ([isChroma]): refused at once, GitHub #201. */
         object Chroma : ImportKind
+        /** ⭐ A music GGUF (an ACE-Step DiT or YuE2, by its own header): the Music tab's ([com.abrah.nightmare.music.MusicImports]). */
+        object Music : ImportKind
         object Unknown : ImportKind
     }
 
@@ -1774,6 +1777,13 @@ object CustomModels {
         }
         val gguf = n >= 4 && magic.copyOf(4).contentEquals(GgufHeader.MAGIC)
         val safetensors = n == 9 && magic[8] == '{'.code.toByte()
+        // ⚠ Review round 3: before the tensor names, which name no picture family. The popup promises music models, and one
+        // picked there was asked which picture family it was: the check sat in the zip import, which no GGUF reaches.
+        if (gguf) {
+            val head = runCatching { open().use { com.abrah.nightmare.music.MusicImports.head(it, 1 shl 20) } }.getOrNull()
+            val arch = head?.let { com.abrah.nightmare.music.MusicImports.architecture(it) }
+            if (com.abrah.nightmare.music.MusicImports.kindOf(arch) != null) return ImportKind.Music
+        }
         if (gguf || safetensors) {
             val json = runCatching { ditHeader(open).json }.getOrNull() ?: return ImportKind.Unknown
             return kindOfHeader(json)

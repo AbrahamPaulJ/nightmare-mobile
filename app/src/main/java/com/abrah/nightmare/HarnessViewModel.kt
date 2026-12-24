@@ -2152,19 +2152,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun importModel(uri: android.net.Uri, name: String) {
         if (installing != null) return
         val ctx = getApplication<Application>()
-        // ⭐ A music GGUF (ACE-Step DiT, YuE2) by its own header: the Music tab's, not a picture model (P3).
-        val arch = runCatching {
-            ctx.contentResolver.openInputStream(uri)?.use {
-                com.abrah.nightmare.music.MusicImports.architecture(com.abrah.nightmare.music.MusicImports.head(it, 1 shl 20))
-            }
-        }.getOrNull()
-        if (com.abrah.nightmare.music.MusicImports.kindOf(arch) != null) {
-            val display = runCatching {
-                ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-            }.getOrNull() ?: "$name.gguf"
-            return importMusic(uri, display)
-        }
         importLatch = name
         installing = name
         cancelInstall = false
@@ -2232,7 +2219,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * ⭐⭐ **The one import** (the user, 2026-10-14): the file says what it is
      * ([CustomModels.sniffImport]) — a zip goes to [importModel], a DiT checkpoint to
-     * [importDitModel] with its family read off its weights, a `.bin` to [importUpscaler]. A LoRA,
+     * [importDitModel] with its family read off its weights, a `.bin` to [importUpscaler], a music GGUF to [importMusic]. A LoRA,
      * an embedding or an SD checkpoint is named and refused with where it belongs instead.
      */
     fun importAny(uri: android.net.Uri, name: String) {
@@ -2240,18 +2227,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         importOpen = false
         modelError = null
         viewModelScope.launch {
-            val display = importNameFor(uri)
-            val kind = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    CustomModels.sniffImport(displayNameOf(uri)) {
+            // ⚠ The provider's name too, off the main thread: a cloud drive can take seconds to answer.
+            val (shown, display, kind) = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val shown = displayNameOf(uri)
+                Triple(shown, importNameFor(uri), runCatching {
+                    CustomModels.sniffImport(shown) {
                         ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("cannot read the picked file")
                     }
-                }.getOrElse { CustomModels.ImportKind.Unknown }
+                }.getOrElse { CustomModels.ImportKind.Unknown })
             }
             val n = name.ifEmpty { display }
-            say("import: ${displayNameOf(uri)} is ${CustomModels.importKindName(kind)}")
+            say("import: $shown is ${CustomModels.importKindName(kind)}")
             when (kind) {
                 CustomModels.ImportKind.Zip -> importModel(uri, n)
+                CustomModels.ImportKind.Music -> importMusic(uri, shown ?: "$n.gguf")
                 is CustomModels.ImportKind.Checkpoint ->
                     if (kind.family != null) importDitModel(uri, n, kind.family) else familyAsk = uri to n
                 CustomModels.ImportKind.Upscaler -> importUpscaler(uri)
@@ -4604,8 +4593,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         removing("deleted $name", { refreshMusicImports() }, { name in com.abrah.nightmare.music.MusicImports.sizes(getApplication()) }) { com.abrah.nightmare.music.MusicImports.delete(getApplication(), name) }
     }
 
-    /** ⭐ A music GGUF picked through "+": its own header routes it here ([importModel]). */
+    /** ⭐ A music GGUF picked through "+": its own header routes it here ([importAny]). */
     private fun importMusic(uri: android.net.Uri, display: String) {
+        if (installing != null) return
         val ctx = getApplication<Application>()
         importLatch = display
         installing = display
