@@ -1,12 +1,12 @@
-# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-audit230-no223, ABI 111)
+# The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-comb250, ABI 111)
 # is xororz/local-dream v3.0.0-alpha.4 with these patches applied in this order by
-# .github/workflows/dit-engine.yml (CI run 51395242628, branch engine-pin-audit230-no223, hexagon_tag v0.7, NDK 29.0.14206865, skels "v69 v73 v75").
+# .github/workflows/dit-engine.yml (CI run 51556847804, branch engine-combined, hexagon_tag v0.7, NDK 29.0.14206865, skels "v69 v73 v75").
 # Pass them as the workflow's `patch` input:
 #
 #   gh workflow run dit-engine.yml -f local_dream_ref=v3.0.0-alpha.4 -f skels="v69 v73 v75" \
 #     -f patch="$(grep -v '^#' backend-patches/dit/series | tr '\n' ' ')"
 #
-# The skels in the APK (assets/ditlibs) are v69-v81 from that run and v85 from CI 51201850555: this list + 033b-hexagon-v85-skel-only.ggml.patch
+# The skels in the APK (assets/ditlibs) are v69-v81 from CI 51395242628 (that run builds the same bytes) and v85 from CI 51201850555: this list + 033b-hexagon-v85-skel-only.ggml.patch
 # with hexagon_tag v0.8 (Hexagon SDK 6.7) and skels "v85". They move together: an older skel does not fit a newer engine.
 # tools/fetch_prebuilt_assets.sh fetches them from the engine's release, under the name in DitEngine.SKELS_ZIP (1.6.430 and before: ditlibs.zip).
 # Skels: ditlibs-no223.zip, all six new (213, 214, 215, 222; the v85 one has 223 in it, which no engine asks a v85 phone for); 224, 230 and 231 change the engine only. 211 changes v73 to v85 (v69 is queue201's file, byte for byte), 212 the engine only. 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 and 192 change the engine only.

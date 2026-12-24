@@ -243,7 +243,11 @@ object DitEngine {
     // `GGML_HEXAGON_HMX_I8ONLY` are set: the 8s Gen 3 / 8s Gen 4 route ([BackendProcess.hmxEnv]). CI 49223728850, branch
     // `dit-115-w8a8`, byte-identical to the S25 A/B kit, where with both unset MOSS and Anima rendered the anima113
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
-    // ⭐ Current: wan231 (wan212 + `dit/230`, Wan 2.2 Turbo's steps through HexAnima's kernels on an 8 Gen 1, inert without `NM_WAN_EXTERN`, +
+    // ⭐ Current: comb250 = audit230-no223 + `dit/193` (SnapRef on Anima takes a strength and a Style mode), `dit/232` (a Wan 2.2 5B clip decodes on
+    // the NPU where the app gives it a decoder, with the CPU behind it), `dit/240` (Qwen Image 2.1's blocks fused, on unless `NM_QWEN21_FUSED=0`; only its 8-bit mode
+    // was checked) and `dit/250` (a decode of one flat colour is said in the log with the word FLAT, GitHub #219). The wrapper only: the skels are no223's, byte for byte. CI 51556847804, branch
+    // `engine-combined` (a6922238); GPU 51556878963 and 51556906344 (v82), the same branch. ABI 111.
+    // Before it, since 1.6.485: wan231 (wan212 + `dit/230`, Wan 2.2 Turbo's steps through HexAnima's kernels on an 8 Gen 1, inert without `NM_WAN_EXTERN`, +
     // `dit/231`, a faster 3x3 copy in the CPU's convolution) + `dit/213` to `dit/218` and `dit/220` to `dit/224` (`backend-patches/dit/series`; 219 waits).
     // The audit's fixes: DMA sizes the descriptor cannot hold, 16 MB or 65,536 rows and more, copied by HVX instead of cut short (213 to 215), the cut cache's spare no longer charged (216), a clip's decode checked
     // frame by frame (217), an NPU failure ends the run on the GPU engines too (218), a LoRA's rank read from its up half (220), convolution weights as HMX tiles
@@ -269,7 +273,7 @@ object DitEngine {
     // wrapper only: the skels are 1.6.431's, byte for byte. CI 50613999498, branch `dit-190-snapref`; GPU 50614011240 and
     // 50614021137 (v82), branch `dit-190-gpu`. ABI 111.
     private const val NPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-audit230-no223/dit-engine-abi111-audit230-no223.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-comb250/dit-engine-abi111-comb250.zip"
 
     /**
      * ⭐⭐ The Hexagon skels that go with [NPU_URL] and both GPU engines, by sha256: the files `assets/ditlibs` must hold. A dev or
@@ -299,7 +303,7 @@ object DitEngine {
      * Still ABI 110. Its own tag and file name, so the stamp tells the two apart and a switch re-fetches.
      */
     private const val GPU_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-audit230-no223-gpu/dit-engine-abi111-audit230-no223-gpu.zip"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-comb250-gpu/dit-engine-abi111-comb250-gpu.zip"
 
     /**
      * ⭐ The GPU variant built `-march=armv8.2-a+fp16+dotprod` (GitHub #147): the same patches, for cores without the int8
@@ -308,10 +312,10 @@ object DitEngine {
      * [GPU_URL]: a new GPU engine is built twice, the second time with that `cmake_args`.
      */
     private const val GPU_V82_URL =
-        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-audit230-no223-gpu-v82/dit-engine-abi111-audit230-no223-gpu-v82.zip"
-    private const val GPU_V82_BYTES = 24_159_590L
-    private const val GPU_V82_FILE_BYTES = 59_375_576L
-    private const val GPU_V82_SHA256 = "4e8cef326597e9397aa6694c2ce0ef114983d9b5ee83b8ad53ee725d32e59050"
+        "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/dit-engine-abi111-comb250-gpu-v82/dit-engine-abi111-comb250-gpu-v82.zip"
+    private const val GPU_V82_BYTES = 24_174_427L
+    private const val GPU_V82_FILE_BYTES = 59_402_760L
+    private const val GPU_V82_SHA256 = "66362d9ac9ea78177fe1cd0d728ac5cabedd9e147f84fa099bb643be7397d0e4"
 
     /** ⭐ Which of the two this phone runs: the GPU's wherever [DitGpu.wanted]. */
     private val gpu: Boolean get() = DitGpu.wanted()
@@ -360,13 +364,13 @@ object DitEngine {
 
     /** ⚠ The ARCHIVE's size, measured off the file that was uploaded. */
     val BYTES: Long get() = current().bytes
-    private const val NPU_BYTES = 23_481_825L
-    private const val NPU_SHA256 = "29797bac02403076ad3f18ebecad6ce49d6cd736a39537f54ad5a33787c73f45"
+    private const val NPU_BYTES = 23_492_341L
+    private const val NPU_SHA256 = "69a564fc93fde6cd0b2ed33eeed728f4bd096ef281e9c637c88435b298fffbdb"
 
     /** The unpacked `.so`, checked after extraction. */
     /** ⚠ Public so a test can build an engine fixture without the network. */
     val FILE_BYTES: Long get() = if (v82) GPU_V82_FILE_BYTES else if (gpu) GPU_FILE_BYTES else NPU_FILE_BYTES
-    private const val NPU_FILE_BYTES = 56_544_928L
+    private const val NPU_FILE_BYTES = 56_572_096L
 
     /**
      * ⭐ The GPU variant: CI 41781422175 (branch `gpu-110`), the NPU list + 067 + 080 + 081 + `085`, `opencl=true`.
@@ -388,9 +392,9 @@ object DitEngine {
     // (`dit/025`). The plain Adreno Q4_0 GEMM accumulates in half8, so every Z-Image-family model (NitroFusion 2) came out
     // a flat green frame on any GPU without the dense DP4A kernel (item 84, an 8s Gen 4; the S25 with it off).
     // CI 44389663044, branch `dit-099-engine`. Still ABI 111, the wrapper only; the NPU engine is unchanged.
-    private const val GPU_BYTES = 24_157_359L
-    private const val GPU_FILE_BYTES = 59_377_688L
-    private const val GPU_SHA256 = "0746ff604e1442101792169dfe4c409c96f0ba4508cfc2006621051990457ecf"
+    private const val GPU_BYTES = 24_176_106L
+    private const val GPU_FILE_BYTES = 59_404_872L
+    private const val GPU_SHA256 = "9a8fef3a5a14709d979ec5524e98a045ebbf5a253b43c613aaa0fc2068083f22"
 
     /**
      * ⚠ A deviation from [com.abrah.nightmare.segment.Segmenter], which checks
