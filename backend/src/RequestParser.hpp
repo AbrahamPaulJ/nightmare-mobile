@@ -40,7 +40,7 @@ inline GenerationRequest parseGenerationRequest(const nlohmann::json &json,
   req.seed = json.value(
       "seed", (unsigned)hashSeed(
                   std::chrono::system_clock::now().time_since_epoch().count()));
-  // nightmare (037): A1111's variation seed (Pipeline::slerpNoise).
+  // nightmare (037): A1111's variation seed (StartNoise.hpp).
   req.subseed = json.value("subseed", 0u);
   req.subseed_strength = json.value("subseed_strength", 0.0f);
   req.width = json.value("width", 512);

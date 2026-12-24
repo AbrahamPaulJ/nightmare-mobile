@@ -19,6 +19,7 @@
 #include "DataUtil.hpp"
 #include "Logger.hpp"
 #include "SDUtils.hpp"
+#include "UpscalerFit.hpp"
 
 using namespace qnn::tools::sample_app;
 
@@ -1394,11 +1395,70 @@ class QnnModel : public QnnSampleApp {
     return StatusCode::SUCCESS;
   }
 
-  StatusCode executeUpscalerGraphs(float *input_image, float *output_image) {
+  // nightmare (native review 3): one tensor of an upscaler file, as
+  // UpscalerFit.hpp reads it.
+  static upscaler_fit::Tensor upscalerTensor(const Qnn_Tensor_t &t) {
+    upscaler_fit::Tensor out;
+    switch (QNN_TENSOR_GET_DATA_TYPE(t)) {
+    case QNN_DATATYPE_FLOAT_32:
+      out.float32 = true;
+      out.type = "float";
+      break;
+    case QNN_DATATYPE_FLOAT_16:
+      out.type = "16-bit float";
+      break;
+    case QNN_DATATYPE_UFIXED_POINT_8:
+    case QNN_DATATYPE_SFIXED_POINT_8:
+    case QNN_DATATYPE_UINT_8:
+    case QNN_DATATYPE_INT_8:
+      out.type = "8-bit";
+      break;
+    case QNN_DATATYPE_UFIXED_POINT_16:
+    case QNN_DATATYPE_SFIXED_POINT_16:
+    case QNN_DATATYPE_UINT_16:
+    case QNN_DATATYPE_INT_16:
+      out.type = "16-bit";
+      break;
+    default:
+      break;
+    }
+    const uint32_t rank = QNN_TENSOR_GET_RANK(t);
+    const uint32_t *dims = QNN_TENSOR_GET_DIMENSIONS(t);
+    for (uint32_t i = 0; dims && i < rank; ++i) out.dims.push_back(dims[i]);
+    return out;
+  }
+
+  // One 192x192 tile in, one 768x768 tile out, as floats. ⚠ A file that holds
+  // anything else is refused before anything is copied or run (native review
+  // 3): `why`, when given, gets the sentence for the person.
+  StatusCode executeUpscalerGraphs(float *input_image, float *output_image,
+                                   std::string *why = nullptr) {
     auto returnStatus = StatusCode::SUCCESS;
 
     size_t graphIdx = 0;
     QNN_DEBUG("Starting upscaler execution for graphIdx: %d", graphIdx);
+    auto graphInfo = (*m_graphsInfo)[graphIdx];
+
+    // nightmare (native review 3): the two copies below are one 192 px tile of
+    // floats in and one 768 px tile out whatever the file holds. An imported
+    // upscaler of another tile, factor or number type was run all the same:
+    // the engine crashed, or the picture was noise. ⚠ Read from the file's own
+    // list of tensors, before their buffers are made: the SDK's setup below
+    // knows no 16-bit float and no signed fixed point, so a file with one
+    // would stop there with no reason given.
+    {
+      std::vector<upscaler_fit::Tensor> ins, outs;
+      for (uint32_t i = 0; i < graphInfo.numInputTensors; ++i)
+        ins.push_back(upscalerTensor(graphInfo.inputTensors[i]));
+      for (uint32_t i = 0; i < graphInfo.numOutputTensors; ++i)
+        outs.push_back(upscalerTensor(graphInfo.outputTensors[i]));
+      const std::string misfit = upscaler_fit::misfit(ins, outs);
+      if (!misfit.empty()) {
+        QNN_ERROR("%s", misfit.c_str());
+        if (why) *why = misfit;
+        return StatusCode::FAILURE;
+      }
+    }
 
     // set input/output tensor
     if (inputs == nullptr || outputs == nullptr) {
@@ -1412,13 +1472,6 @@ class QnnModel : public QnnSampleApp {
         return returnStatus;
       }
     }
-    auto graphInfo = (*m_graphsInfo)[graphIdx];
-
-    if (graphInfo.numInputTensors != 1) {
-      QNN_ERROR("Expecting 1 input tensors, got %d", graphInfo.numInputTensors);
-      returnStatus = StatusCode::FAILURE;
-      return returnStatus;
-    }
 
     // input_image (quantized to uint8, 1x3x192x192)
     {
@@ -1431,7 +1484,7 @@ class QnnModel : public QnnSampleApp {
       //     inputs[0].v1.quantizeParams.scaleOffsetEncoding.scale,
       //     elementCount);
       memcpy(static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(inputs[0]).data),
-             input_image, 1 * 3 * 192 * 192 * sizeof(float));
+             input_image, upscaler_fit::kInputFloats * sizeof(float));
     }
 
     // execute graph
@@ -1467,7 +1520,7 @@ class QnnModel : public QnnSampleApp {
     // }
     memcpy(output_image,
            static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(outputs[0]).data),
-           1 * 3 * 768 * 768 * sizeof(float));
+           upscaler_fit::kOutputFloats * sizeof(float));
     return returnStatus;
   }
 

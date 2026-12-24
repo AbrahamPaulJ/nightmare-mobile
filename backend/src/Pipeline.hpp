@@ -36,6 +36,7 @@
 #include "PromptCache.hpp"
 #include "SDUtils.hpp"
 #include "Scheduler.hpp"
+#include "StartNoise.hpp"
 #include "TextEncoder.hpp"
 #include "Tiling.hpp"
 
@@ -509,23 +510,6 @@ class Pipeline {
     xt::xarray<float> noise = xt::random::randn<float>(lat_shape);
     xt::xarray<float> lat = xt::eval(m + sd * noise);
     return std::vector<float>(lat.begin(), lat.end());
-  }
-
-  // nightmare (037): A1111's `slerp` (modules/processing.py) between two noises.
-  static xt::xarray<float> slerpNoise(float val, const xt::xarray<float> &low,
-                                      const xt::xarray<float> &high) {
-    double nl = 0.0, nh = 0.0, dot = 0.0;
-    for (size_t i = 0; i < low.size(); ++i) {
-      nl += (double)low.data()[i] * low.data()[i];
-      nh += (double)high.data()[i] * high.data()[i];
-      dot += (double)low.data()[i] * high.data()[i];
-    }
-    dot /= std::sqrt(nl) * std::sqrt(nh);
-    if (std::abs(dot) > 0.9995) return xt::eval((1.0f - val) * low + val * high);
-    const double omega = std::acos(dot), so = std::sin(omega);
-    const float a = (float)(std::sin((1.0 - val) * omega) / so);
-    const float b = (float)(std::sin(val * omega) / so);
-    return xt::eval(a * low + b * high);
   }
 
   int opTextSeqLen() const { return textSeqLen(); }
@@ -1469,19 +1453,15 @@ inline GenerationResult Pipeline::generate(
     std::vector<int> shape = {1, latent_ch, sample_height, sample_width};
     std::vector<int> shape_batch2 = {batch_size, latent_ch, sample_height,
                                      sample_width};
-    xt::random::seed(req.seed);
-    xt::xarray<float> latents = xt::random::randn<float>(shape);
-    // nightmare (037): the variation seed, A1111's slerp. ⚠ The seed's stream is
-    // restored after, so every later draw (latents_noise, the detail injection)
-    // is the one the plain seed makes: strength 0 is bit-identical to before.
-    if (req.subseed_strength > 0.0f) {
-      xt::random::seed(req.subseed);
-      xt::xarray<float> sub = xt::random::randn<float>(shape);
-      latents = slerpNoise(std::min(req.subseed_strength, 1.0f), latents, sub);
-      xt::random::seed(req.seed);
-      (void)xt::random::randn<float>(shape);
-    }
-    xt::xarray<float> latents_noise = xt::random::randn<float>(shape);
+    // nightmare (037): the seed's first two noise blocks, each bent toward the
+    // variation seed's by its strength (StartNoise.hpp). Text to image starts
+    // from `latents`, img2img and inpaint from `latents_noise`. Every later
+    // draw (a sampler's noise at each step, the detail injection) is the one
+    // the plain seed makes, at any strength.
+    start_noise::Pair start_blocks = start_noise::draw(
+        shape, req.seed, req.subseed, req.subseed_strength);
+    xt::xarray<float> latents = std::move(start_blocks.latents);
+    xt::xarray<float> latents_noise = std::move(start_blocks.noise);
 
     // Scale initial latents by init_noise_sigma (required for Euler
     // schedulers).

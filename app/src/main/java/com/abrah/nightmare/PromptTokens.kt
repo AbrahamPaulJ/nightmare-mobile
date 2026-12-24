@@ -21,7 +21,7 @@ import java.io.File
  * family. A count that appears only after the first Run is not a count.
  *
  * ⚠ So this has to agree with `TextEncoder::tokenizeInfo` by construction:
- * - the SAME parse — [PromptSyntax] is `PromptProcessor.hpp` line for line, so
+ * - the SAME parse: [PromptSyntax] is `PromptSyntax.hpp` line for line, so
  *   `(word:1.2)` spends the tokens of `word`, not of the brackets;
  * - the SAME vocabulary — every CLIP `tokenizer.json` a checkpoint ships and the
  *   video assets' vocab/merges were checked equal entry for entry, 2026-09-16;
@@ -270,8 +270,8 @@ object PromptTokens {
 }
 
 /**
- * ⚠⚠ `PromptProcessor.hpp`'s parse, ported LINE FOR LINE — the text segments
- * the backend hands its tokenizer one at a time.
+ * ⚠⚠ `PromptSyntax.hpp`'s parse (`PromptProcessor.hpp`'s until 2026-12-24), ported LINE FOR LINE:
+ * the text segments the backend hands its tokenizer one at a time.
  *
  * ⚠ Only the segment TEXT is kept: a weight changes an embedding's scale, never
  * how many tokens it spends. Pure, so it is JVM-tested against the C++ by hand.
@@ -319,7 +319,7 @@ object PromptSyntax {
                     if (cur.isNotEmpty()) {
                         val colon = cur.lastIndexOf(":")
                         val weighted = colon >= 0 && stack.size > 1 &&
-                            leadingFloat(cur.substring(colon + 1).trim(' ', '\t', '\r', '\n'))
+                            isWeight(cur.substring(colon + 1).trim(' ', '\t', '\r', '\n'))
                         if (weighted) {
                             emit(cur.substring(0, colon)); cur.setLength(0)
                         } else flush()
@@ -348,8 +348,13 @@ object PromptSyntax {
         return out
     }
 
-    /** ⚠ `std::stof` succeeds on a leading number and ignores what follows it. */
-    private fun leadingFloat(s: String) =
-        Regex("""^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?""").containsMatchIn(s) ||
-            Regex("""^[+-]?(inf|nan)""", RegexOption.IGNORE_CASE).containsMatchIn(s)
+    /**
+     * `readWeight` in `PromptSyntax.hpp`: a sign, digits and dots, all of it one finite number (`1.3`,
+     * `.5`, `-1`), the forms A1111 reads. ⚠ `50mm lens`, `nancy` and `1e2` are text: until 2026-12-24
+     * the C++ took any LEADING number for a weight (`std::stof`), with "nan" and "inf" for numbers.
+     * ⚠ `[0-9]`, not `\d`: on Android `\d` is every Unicode digit, and `toFloat` reads ASCII ones only.
+     */
+    private fun isWeight(s: String) = WEIGHT.matches(s) && s.toFloatOrNull()?.isFinite() == true
+
+    private val WEIGHT = Regex("""[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)""")
 }
