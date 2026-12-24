@@ -1,0 +1,50 @@
+diff --git a/app/cli/main.cpp b/app/cli/main.cpp
+index 343523f..8c50f98 100644
+--- a/app/cli/main.cpp
++++ b/app/cli/main.cpp
+@@ -28,6 +28,7 @@
+ #include <cmath>
+ #include <cstddef>
+ #include <cstdio>
++#include <cstdlib>
+ #include <fstream>
+ #include <filesystem>
+ #include <iostream>
+@@ -1169,6 +1170,24 @@ int wmain(int argc, wchar_t ** wargv) {
+     }
+ }
+ #else
++// flash-ci 010: the CLI leaves through _exit, after every output is written and every session object is destroyed.
++// ggml-hexagon never closes its NPU session (the registry that owns it is never freed), so a plain return from main ran
++// the static destructors with that session live, the dlclose of libcdsprpc.so among them: the same teardown that ends
++// acestep.cpp's ace-synth with exit 139 on a v81 phone after its song is written. The kernel's FastRPC driver cleans the
++// DSP side at process death, as it does after every kill. GGML_HEXAGON_PROFILE keeps the plain return: 006 prints its
++// table from a static destructor.
++static int fast_exit(int status) {
++    const char * profile = getenv("GGML_HEXAGON_PROFILE");
++    if (profile && atoi(profile) != 0) {
++        return status;
++    }
++    std::cout.flush();
++    std::cerr.flush();
++    fflush(stdout);
++    fflush(stderr);
++    _exit(status);
++}
++
+ int main(int argc, char ** argv) {
+     try {
+         auto expanded_args = minitts::cli::expand_cli_args(argc, argv);
+@@ -1183,10 +1202,10 @@ int main(int argc, char ** argv) {
+         if (status == 0 && !minitts::cli::has_arg(expanded_argc, expanded_argv.data(), "--version")) {
+             minitts::cli::warn_ignored_args(expanded_argc, expanded_argv.data());
+         }
+-        return status;
++        return fast_exit(status);
+     } catch (const std::exception & ex) {
+         std::cerr << "audiocpp_cli failed: " << ex.what() << "\n";
+-        return 1;
++        return fast_exit(1);
+     }
+ }
+ #endif
