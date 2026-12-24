@@ -259,7 +259,7 @@ class AgentSession(
                     // ⚠ The stored key only for the provider and address it was saved for ([AgentConfig.keyFor]).
                     val key = typedKey?.takeIf { it.isNotBlank() } ?: AgentConfig.keyFor(ctx, provider, baseUrl)
                     val url = if (provider == Provider.CUSTOM) baseUrl else provider.baseUrl
-                    LlmClient(url, key, "", refusal = lanRefusal(url))
+                    LlmClient(url, key, "", refusal = { lanRefusal(url) })
                         .models(chatOnly = provider == Provider.OPENROUTER)
                 }
             }
@@ -280,11 +280,13 @@ class AgentSession(
         return ChatItem.Error(ctx.getString(com.abrah.nightmare.R.string.agent_openrouter_credits) + "\n\n" + item.text)
     }
 
-    private fun client() =
-        LlmClient(
-            config.baseUrl, AgentConfig.key(ctx), config.model, capReply = config.provider == Provider.OPENROUTER,
-            refusal = lanRefusal(config.baseUrl),
+    private fun client(): LlmClient {
+        val url = config.baseUrl
+        return LlmClient(
+            url, AgentConfig.key(ctx), config.model, capReply = config.provider == Provider.OPENROUTER,
+            refusal = { lanRefusal(url) },
         )
+    }
 
     private fun lanRefusal(url: String): String? =
         if (com.abrah.nightmare.LocalNetwork.blocked(ctx, url)) ctx.getString(com.abrah.nightmare.R.string.lan_blocked) else null

@@ -49,8 +49,12 @@ class LlmClient(
      * ⚠ Not sent elsewhere: OpenAI's newer models refuse `max_tokens` (`max_completion_tokens`).
      */
     private val capReply: Boolean = false,
-    /** ⭐ Why the address cannot be reached yet ([com.abrah.nightmare.LocalNetwork]), said at once: the call itself would time out. */
-    private val refusal: String? = null,
+    /**
+     * ⭐ Why the address cannot be reached yet ([com.abrah.nightmare.LocalNetwork]), said at once: the call itself would time out.
+     * ⚠ Asked again at every request (review round 2, network-clients-2): the chat keeps its client, and a value read once
+     * kept refusing after the person allowed Nearby devices in Settings.
+     */
+    private val refusal: () -> String? = { null },
 ) : ChatModel {
 
     override fun complete(messages: JSONArray, tools: JSONArray): JSONObject {
@@ -121,7 +125,7 @@ class LlmClient(
     }
 
     private fun request(method: String, path: String, body: String?): String {
-        refusal?.let { throw LlmError(it) }
+        refusal()?.let { throw LlmError(it) }
         val c = try {
             (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection)
         } catch (e: Exception) {
