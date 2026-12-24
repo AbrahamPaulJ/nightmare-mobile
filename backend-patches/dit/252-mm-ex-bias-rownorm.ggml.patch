@@ -95,7 +95,7 @@ index 0f58fad..19c7833 100644
          }
      } else if (act != GGML_MUL_MAT_EX_NONE && act != GGML_MUL_MAT_EX_SITU && act != GGML_MUL_MAT_EX_GELU_QUICK && act != GGML_MUL_MAT_EX_GELU &&
 diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
-index 8b4ebe6..faf1fb1 100644
+index 8b4ebe6..5c59909 100644
 --- a/src/ggml-hexagon/htp/hmx-mm-ex.h
 +++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
 @@ -461,7 +461,8 @@ typedef struct {
@@ -195,7 +195,7 @@ index 8b4ebe6..faf1fb1 100644
 +    for (uint32_t b = first; b < last; ++b) {
 +        const uint32_t r0 = b * BLOCK, r1 = hex_smin(r0 + BLOCK, st->n_rows);
 +        const float *  th[BLOCK];
-+        HVX_Vector     acc[BLOCK];
++        HVX_Vector     acc[BLOCK];  // plain floats: a qf32 sum kept over this loop came back as 1e37 on v79
 +        if (st->theta) {
 +            hex_l2fetch(st->theta + (size_t) r1 * 2 * d, 2 * d * sizeof(float), 2 * d * sizeof(float), b + 1 < last ? BLOCK : 0);
 +        }
@@ -221,8 +221,8 @@ index 8b4ebe6..faf1fb1 100644
 +                const HVX_VectorPair wp = Q6_W_vdeal_VVR(hvx_vec_mul_f32_f32(hvx_vmemu(w + 32), gain), hvx_vec_mul_f32_f32(hvx_vmemu(w), gain), -4);
 +                #pragma unroll
 +                for (uint32_t s = 0; s < BLOCK; ++s) {
-+                    acc[s] = Q6_Vqf32_vadd_Vqf32Vqf32(acc[s], Q6_Vqf32_vmpy_VsfVsf(x[0][s], x[0][s]));
-+                    acc[s] = Q6_Vqf32_vadd_Vqf32Vqf32(acc[s], Q6_Vqf32_vmpy_VsfVsf(x[1][s], x[1][s]));
++                    acc[s] = hvx_vec_add_f32_f32(acc[s], hvx_vec_mul_f32_f32(x[0][s], x[0][s]));
++                    acc[s] = hvx_vec_add_f32_f32(acc[s], hvx_vec_mul_f32_f32(x[1][s], x[1][s]));
 +                    const float *        t       = th[s] + (size_t) c * 64;
 +                    const HVX_Vector     t0      = Q6_V_lo_W(Q6_W_vdeal_VVR(hvx_vmemu(t + 32), hvx_vmemu(t), -4));
 +                    const HVX_Vector     t1      = Q6_V_lo_W(Q6_W_vdeal_VVR(hvx_vmemu(t + 96), hvx_vmemu(t + 64), -4));
@@ -249,7 +249,7 @@ index 8b4ebe6..faf1fb1 100644
 +            }
 +        }
 +        for (uint32_t s = 0; r0 + s < r1; ++s) {
-+            st->sums[r0 + s] += hvx_vec_get_f32(hvx_vec_reduce_sum_f32(Q6_Vsf_equals_Vqf32(acc[s])));
++            st->sums[r0 + s] += hvx_vec_get_f32(hvx_vec_reduce_sum_f32(acc[s]));
 +        }
 +    }
 +    htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
