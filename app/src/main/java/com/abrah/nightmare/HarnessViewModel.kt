@@ -12244,7 +12244,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ Whether the engine was stuck when Cancel was pressed ([cancelRun]); read by [run]'s cancel, cleared at its end. */
     private var stuckAtCancel = false
 
-    private fun run(
+    @androidx.annotation.VisibleForTesting
+    internal fun run(
         label: String,
         /** ⭐ The catalogue models this run loads, when the caller knows them ([runsBesideDownload]). */
         uses: (() -> List<String>)? = null,
@@ -12289,7 +12290,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val startedAt = android.os.SystemClock.elapsedRealtime()
         var cancelled = false
         runJob = viewModelScope.launch {
+            // ⭐ Review concurrency-1: the whole run uses the backend and keeps the CPU awake, not only a graph's
+            // [HarnessOps.runWorkflow]. UltraFix, auto mask and the canvas's own launch before its graph called the
+            // backend unmarked, so a minute out of sight (or the notification's Free memory) stopped it under them.
+            // ⚠ Set inside the NonCancellable hop: a cancel can land as it returns, and the finally must still end it.
+            var marked = false
             try {
+                withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                    BackendIdle.begin()
+                    RunWakeLock.begin(getApplication())
+                    marked = true
+                }
                 block()
                 if (runError == null && BackendProcess.launchedHexAnima) hangs.worked(BackendProcess.launches)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -12341,6 +12352,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // false crash report — the one thing this was asked not to do.
                 CrashReport.clear(getApplication())
                 RunLock.release(BackendIdle.CANVAS)
+                if (marked) {
+                    runCatching { BackendIdle.end() }
+                    runCatching { RunWakeLock.end() }
+                }
                 settleRunLog()
                 stuckAtCancel = false
                 busy = false
