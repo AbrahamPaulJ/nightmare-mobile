@@ -90,6 +90,15 @@ class LoraBrowserFailuresTest {
         org.junit.Assert.assertFalse(com.abrah.nightmare.ui.neverAnswered(java.io.IOException("the download is damaged (SHA-256 does not match)")))
     }
 
+    /** ⭐ Review round 2, network-clients-7: "Check it below" has a key field below it in the results list too. */
+    @Test
+    fun aRefusedKeyGetsItsFieldUnderTheNotice() {
+        show { throw LoraSources.Failure.BadKey() }
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.lb_err_bad_key)).assertIsDisplayed()
+        rule.onNodeWithText(app.getString(R.string.lb_key_label)).assertIsDisplayed()
+    }
+
     @Test
     fun aModelWithNoUsableFileSaysSo() {
         show { LoraSources.Page(listOf(hit(1)), null) }

@@ -314,8 +314,11 @@ fun LoraBrowserContent(
         }
         // ⭐ The app's one failure look (`docs/UI.md` §8.5); reportable only when
         // it is a fault, not a site saying no (region, key, early access).
+        // ⚠ Review round 2, network-clients-7: a key refused (or needed) gets its field here, where the notice says
+        // "below", unless the header's key card already shows one.
+        val keyCardShown = !checkpoints && source == Source.CIVITAI && civitaiKey.isBlank()
         error?.let { e ->
-            item { ErrorNotice(failureText(e), Modifier.fillMaxWidth(), reportable = e !is LoraSources.Failure) }
+            item { ListFailure(e, civitaiKey.takeUnless { keyCardShown }, onSaveKey) }
         }
         if (!loading && error == null && hits.isEmpty()) {
             item { Status(stringResource(R.string.lb_no_results)) }
@@ -328,7 +331,7 @@ fun LoraBrowserContent(
             // ⭐ Audit A13-5: said here, where the person is. As the list's first item it was off screen, and stayed there
             // over the results of the next try that worked.
             moreError?.let { e ->
-                item { ErrorNotice(failureText(e), Modifier.fillMaxWidth(), reportable = e !is LoraSources.Failure) }
+                item { ListFailure(e, civitaiKey.takeUnless { keyCardShown }, onSaveKey) }
             }
             item {
                 StudioTextButton(
@@ -371,6 +374,15 @@ private fun sortLabel(s: Sort): String = stringResource(
         Sort.NEWEST -> R.string.lb_sort_newest
     },
 )
+
+/** ⭐ A failed search or Load more; a CivitAI key refused or needed gets the key field under it, when [key] is not null. */
+@Composable
+private fun ListFailure(e: Throwable, key: String?, onSaveKey: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ErrorNotice(failureText(e), Modifier.fillMaxWidth(), reportable = e !is LoraSources.Failure)
+        if (key != null && (e is LoraSources.Failure.NeedsKey || e is LoraSources.Failure.BadKey)) CivitaiKeyField(key, onSaveKey)
+    }
+}
 
 /** ⭐ The sentence a person can act on, for every failure [LoraSources] names. */
 @Composable
