@@ -3142,7 +3142,10 @@ object MediaOutputNode : NodeType {
             )
         )
 
-    override val widgets = listOf(
+    // ⚠⚠ A getter, as [UpscaleNode]'s: the upscaler's default is whichever one is installed NOW. As a plain value it
+    // was read once, when the app started: with none installed then, an Output kept the first button for the whole
+    // session, so after downloading only the other one its sheet still named the first and Run asked to download it.
+    override val widgets get() = listOf(
         // ⭐ ON by default: placing this node IS the statement that this is the
         // result you want back, and Results is private to the app.
         Widget(AUTOSAVE, "bool", "true", hintRes = R.string.hint_autosave),
