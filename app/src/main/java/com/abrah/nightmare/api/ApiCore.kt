@@ -110,7 +110,8 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
     /** ⭐ A flow's nodes with every widget's schema — `/flows/<id>` and the agent's `get_canvas`. */
     fun schemaOf(id: String, wf: Workflow, types: Map<String, NodeType>): JSONObject {
         val nodes = JSONArray()
-        for (n in wf.graph.nodes) {
+        // ⭐ As a run takes it: a kept 7 steps is told as the 8 that run (GitHub #222).
+        for (n in HexMossKnobs.settled(wf.graph).nodes) {
             val t = types[n.type]
             nodes.put(
                 JSONObject()
