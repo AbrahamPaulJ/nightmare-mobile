@@ -1014,12 +1014,16 @@ object BackendProcess {
      * Without All files access the backend, running as this app's uid, cannot
      * open a file another uid owns in `Download/`: the engine says so by name,
      * `cannot register LoRA source '/sdcard/Download/…'` (measured without the
-     * access, `docs/DIT-LORA.md`). So a picked LoRA is COPIED here before it
-     * can be named in a request (`docs/ROADMAP.md` §2f). A pick of a file
-     * already here is always left alone ([HarnessViewModel.importLora],
-     * [LoraImport]), and the original of a copy is kept. With models in
-     * Download/Nightmare and that access, a LoRA can also be put straight into
-     * `Download/Nightmare/models/_loras` with a file manager, no import.
+     * access, `docs/DIT-LORA.md`). So a picked LoRA is brought here before it
+     * can be named in a request (`docs/ROADMAP.md` §2f), and an import is a
+     * MOVE (TG-029, [HarnessViewModel.importLora], [LoraImport]): the LoRA
+     * then exists once, here. With models in Download/Nightmare and All files
+     * access a local pick is renamed in, no second copy; otherwise it is copied
+     * and the original deleted through its provider when that is a local one
+     * that allows it (a cloud pick is kept). A pick of a file already here is
+     * always left alone, and a model's own part is never moved out of its model.
+     * With models in Download/Nightmare and that access, a LoRA can also be put
+     * straight into `Download/Nightmare/models/_loras` with a file manager.
      *
      * ⚠ Beside the model directories rather than inside one: an adapter is not
      * a checkpoint, and the same file is usable by every checkpoint of its

@@ -53,6 +53,8 @@ Krea 2 (scroll them sideways). Opened from a node, the sheet starts on that node
 
 **Settings → Models → LoRAs → Import**, and pick the `.safetensors` file. It is listed with
 its size; the bin deletes it. The folder button in a node's LoRA list does the same.
+The file is moved into the app's LoRA folder, so it is not kept twice on the phone; one picked from a cloud
+drive is copied, and the original stays there.
 
 ### Use
 
