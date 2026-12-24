@@ -198,12 +198,22 @@ class AgentSession(
         asks[id] = f
         scope.launch(Dispatchers.Main) { items += ChatItem.Ask(id, question, options) }
         if (stopping) f.complete(AgentTools.CANCEL)
-        return try { f.get() } finally { asks.remove(id) }
+        // ⚠ A question answered by [stop] is answered in the chat too: its buttons stayed live, and a tap on Delete or Save
+        // first read "→ Delete" with nothing done. ⚠ Posted after the item itself, so it is there to settle.
+        return try {
+            f.get().also { said -> scope.launch(Dispatchers.Main) { settle(id, said) } }
+        } finally {
+            asks.remove(id)
+        }
+    }
+
+    private fun settle(id: Int, option: String) {
+        val i = items.indexOfFirst { it is ChatItem.Ask && it.id == id && it.answer == null }
+        if (i >= 0) items[i] = (items[i] as ChatItem.Ask).copy(answer = option)
     }
 
     fun answer(id: Int, option: String) {
-        val i = items.indexOfFirst { it is ChatItem.Ask && it.id == id }
-        if (i >= 0) items[i] = (items[i] as ChatItem.Ask).copy(answer = option)
+        settle(id, option)
         asks[id]?.complete(option)
     }
 
