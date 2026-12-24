@@ -499,6 +499,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             c.controlHints.values.forEach { add(it.first) }
             addAll(c.rendered.values)
             c.viewing?.let { add(it) }
+            // ⚠ Each Output's original and the look before the one shown: [PostLooks.Host.show] keeps them in the
+            // store on purpose, and the looks row and Compare read them only from here, never from [LookCache].
+            for (n in c.workflow.graph.nodes) if (n.type == MediaOutputNode.name) postLooks.of(n.id)?.let { l ->
+                add(l.original.imageId)
+                l.previous?.let { add(it.imageId) }
+            }
         }
     }
 
