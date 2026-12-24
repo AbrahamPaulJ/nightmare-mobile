@@ -15,7 +15,7 @@ build() {  # source arch case [control]
 one() {  # source arch case [control]
   local SRC=$1 X=$O/$1-$2-$3${4:-} OK=1; build "$@" || OK=0; shift
   [ $OK = 0 ] || (cd "$O" && timeout 600 "$T/hexagon-sim" -m${RUNON:-$1} --quiet "$X" >> "$X.log" 2>&1) || true
-  local L; L=$(grep -E "simtest (q4_0|f16|mxfp4|fp8|softmax|quantizer)|case too|solve FAILED|FARF|^kept|^FARF|xception|CRASH|error:" "$X.log" | tail -5 | paste -sd' ' || true)
+  local L; L=$(grep -E "simtest (q4_0|f16|mxfp4|fp8|softmax|quantizer)|case too|solve FAILED|FARF|^kept|^dma:|^FARF|xception|CRASH|error:" "$X.log" | tail -5 | paste -sd' ' || true)
   echo "$SRC $1 case $2 ${3:-}: ${L:-no result: $(tail -2 "$X.log" | tr '\n' ' ')}"
 }
 # dit/276: the v73 build on the v73 simulator against the reference, and on the v75 simulator bit for bit against the v75 build: the same code.
@@ -50,7 +50,7 @@ awk -v i="$I" -v m="$M" "NR % m == i % m" "$O/list" > "$O/part"; X=$(grep -vc co
 xargs -a "$O/part" -P "$(nproc)" -L 1 bash -c 'line "$@"' _ | tee "$O/all.txt"
 # a worker thread has a 16 KB stack and the simulator one large one, so no test above sees an overflow: the frames are read instead
 [ "$I" = 1 ] || B="stack: 1 frames, read in part 1: none"
-[ "$I" != 1 ] || B=$(for f in simtest-v79-37 simtest-v79-1 simtest-v79-70 simfa-v79-1 simfa-v75-1; do IFS=- read -r s a c <<< "$f"; [ -f "$O/$f" ] || build "$s" "$a" "$c"; "$T/hexagon-llvm-objdump" -d --mcpu=hexagon$a --mattr=+hvx$a,+hvx-length128b "$O/$f"; done | python3 -c '
+[ "$I" != 1 ] || B=$(for f in simtest-v79-37 simtest-v79-1 simtest-v79-70 simtest-v73-37 simtest-v73-1 simtest-v73-70 simfa-v79-1 simfa-v75-1; do IFS=- read -r s a c <<< "$f"; [ -f "$O/$f" ] || build "$s" "$a" "$c"; "$T/hexagon-llvm-objdump" -d --mcpu=hexagon$a --mattr=+hvx$a,+hvx-length128b "$O/$f"; done | python3 -c '
 import re, sys
 f = ""; n = 0; bad = {}
 for l in sys.stdin:

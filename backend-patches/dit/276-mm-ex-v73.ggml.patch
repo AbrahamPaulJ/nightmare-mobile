@@ -1,5 +1,5 @@
 diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index 4645151..21c15ec 100644
+index 4645151..2909037 100644
 --- a/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/src/ggml-hexagon/ggml-hexagon.cpp
 @@ -99,6 +99,7 @@ static int    opt_profile = 0; // profiling mode (0-disabled, 1-basic, 2-pmu)
@@ -16,10 +16,10 @@ index 4645151..21c15ec 100644
      // The skels built with the op are v69-v81; below v75 a runtime LoRA has its own HMX limits (dit/107).
 -    if (opt_arch < 75 || opt_arch > 81 || sess->n_hmx == 0 || opt_nhmx == 0 || opt_mm_select < 3 || sess->mdev.count > 1 ||
 +    // nightmare (dit/276): v73 on request (GGML_HEXAGON_MM_EX_V73=1). Nothing in the kernel needs v75, and rows its DMA cannot hold are
-+    // copied by dit/177 since. No LoRA there, neither in this op nor, over rows that wide, in the render: dit/107's stop was never explained.
++    // copied by dit/177 since. Not in a render with a LoRA, whichever linear it sits on: dit/107's stop was never explained.
 +    if (opt_arch == 73 && opt_mm_ex_v73) {
 +        const char * lora_active = getenv("GGML_HEXAGON_LORA_ACTIVE");
-+        if (ggml_get_op_params_i32(op, 0) != 0 || (lora_active && lora_active[0] == '1' && x->nb[1] > 65535)) {
++        if (ggml_get_op_params_i32(op, 0) != 0 || (lora_active && lora_active[0] == '1')) {
 +            return false;
 +        }
 +    } else if (opt_arch < 75) {

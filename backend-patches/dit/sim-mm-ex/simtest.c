@@ -18,7 +18,11 @@ static dma_ptr   sim_q[64];
 static unsigned  sim_w, sim_r;
 static const uint8_t * room_lo, * room_hi;  // dit/261's scratch: how often it is read
 static unsigned  room_reads;
+static unsigned  wide;  // dit/276: transfers a 2d descriptor below v75 cannot hold (16 bits a field); the real queue copies those by HVX, which is not tested here
 static bool sim_push(dma_ptr p, size_t ds, size_t ss, size_t rs, size_t nr) {
+#if __HVX_ARCH__ < 75
+    wide += ds > 65535 || ss > 65535 || rs > 65535 || nr > 65535;
+#endif
     if ((const uint8_t *) p.src >= room_lo && (const uint8_t *) p.src < room_hi) {
         room_reads++;
 #ifdef CONTROL
@@ -35,7 +39,7 @@ static bool sim_hmx(struct hmx_queue_desc d) { d.func(d.data); return true; }
 #define worker_pool_run_func(p, f, d, n) sim_run((f), (d), (n))
 #define dma_queue_push(q, p, ds, ss, rs, nr) sim_push((p), (ds), (ss), (rs), (nr))
 #define dma_queue_pop(q) sim_pop()
-#define dma_queue_flush(q) ((void) 0)
+#define dma_queue_flush(q) ((void) (sim_r = sim_w))
 #define hmx_queue_push(q, d) sim_hmx(d)
 #define hmx_queue_pop(q) ((void) 0)
 #undef work_queue_run
@@ -508,7 +512,9 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         bits = (bits ^ v) * 16777619u;
     }
     const float rel = sqrtf(e2 / r2);
-    const int bad = keep_bad || rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? (swiglu || (situ && WS) ? 0.015f : 0.012f) : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0 && !((rownorm || b) && dmax < 8e-3f * sqrtf(r2 / (ND * M)))  /* dit/252: a bias added in fp16, a norm after the store: one fp16 step of a value 8 times the rms */ && !(WS && !I8) && !(act == 7 && dmax < (f16_out ? 1e-3f : 4e-6f) * sqrtf(r2 / (ND * M))))  /* dit/161: last bits alone */  /* dit/160: fp8's scale is in the HMX's output, not a product after it: the same error, other roundings */;
+    const bool dma_bad = sim_w != sim_r || wide;  // every push popped once
+    if (dma_bad) printf("dma: %u pushed, %u popped, %u too wide\n", sim_w, sim_r, wide);
+    const int bad = keep_bad || dma_bad || rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? (swiglu || (situ && WS) ? 0.015f : 0.012f) : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0 && !((rownorm || b) && dmax < 8e-3f * sqrtf(r2 / (ND * M)))  /* dit/252: a bias added in fp16, a norm after the store: one fp16 step of a value 8 times the rms */ && !(WS && !I8) && !(act == 7 && dmax < (f16_out ? 1e-3f : 4e-6f) * sqrtf(r2 / (ND * M))))  /* dit/161: last bits alone */  /* dit/160: fp8's scale is in the HMX's output, not a product after it: the same error, other roundings */;
     printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ, at most %.1e of the rms separate=%08x bits=%08x %s\n",
            wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : wtype == HTP_TYPE_F8_E4M3 ? "fp8" : "f16 ", I8 == 2 ? " int8 rotated" : I8 ? " int8" : "", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
            (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, dmax / sqrtf(r2 / (ND * M)), (unsigned) plain, (unsigned) bits, bad ? "WRONG" : "ok");
