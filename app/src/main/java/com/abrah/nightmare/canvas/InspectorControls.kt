@@ -643,12 +643,12 @@ internal fun videoModelChoices(
     val nd = com.abrah.nightmare.npu.VideoGate.VIDEO_TYPE
     // ⭐ Wan 2.2 14B: image to video only, so offered with a picture wired (text to video on the 14B is its own flow, `T2V14`).
     val a14Ok = hasImage &&
-        (!caps.known || caps.arch >= com.abrah.nightmare.ModelCatalog.WAN22_A14B_I2V.builds.minOf { it.minArch })
+        (!caps.known || caps.supportsArch(com.abrah.nightmare.ModelCatalog.WAN22_A14B_I2V.builds.minOf { it.minArch }))
     // ⭐ NSFW Wan 1.3B: text to video only, so offered with NO picture wired.
     val nsfw13Ok = !hasImage && mature &&
-        (!caps.known || caps.arch >= com.abrah.nightmare.ModelCatalog.WAN21_NSFW13.builds.minOf { it.minArch })
+        (!caps.known || caps.supportsArch(com.abrah.nightmare.ModelCatalog.WAN21_NSFW13.builds.minOf { it.minArch }))
     // ⭐ MiniMax H3: text or image to video with sound, on the 8 Gen 3 and up.
-    val h3Ok = !caps.known || caps.arch >= com.abrah.nightmare.ModelCatalog.MINIMAX_H3.builds.minOf { it.minArch }
+    val h3Ok = !caps.known || caps.supportsArch(com.abrah.nightmare.ModelCatalog.MINIMAX_H3.builds.minOf { it.minArch })
     return listOfNotNull(
         com.abrah.nightmare.npu.WanVideoNode.name,
         a14.takeIf { a14Ok || nodeType == it },

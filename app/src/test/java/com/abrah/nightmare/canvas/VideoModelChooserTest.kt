@@ -82,6 +82,28 @@ class VideoModelChooserTest {
         )
     }
 
+    /**
+     * ⭐ A measured chip newer than every NPU arch this APK has runtime files for runs none of the NPU video models
+     * ([DeviceProbe.Caps.supportsArch]), so the node offers only Turbo: a choice of one, no chooser. A raw arch
+     * comparison offered it the 14B, NSFW 1.3B and H3 there.
+     */
+    @Test
+    fun aChipNewerThanEveryStagedArchHasOnlyTurbo() {
+        val tooNew = caps(89, "SM9999")
+        assertTrue("known", tooNew.known)
+        assertTrue("no runtime here", !tooNew.staged)
+        assertEquals(
+            "a picture wired",
+            listOf(WanVideoNode.name),
+            videoModelChoices(WanVideoNode.name, hasImage = true, mature = true, caps = tooNew, neodragonHidden = true),
+        )
+        assertEquals(
+            "no picture",
+            listOf(WanVideoNode.name),
+            videoModelChoices(WanVideoNode.name, hasImage = false, mature = true, caps = tooNew, neodragonHidden = true),
+        )
+    }
+
     /** ⭐ The node sheet itself, on an 8 Gen 3: the chooser is drawn, and its hint does not name Neodragon. */
     @Test
     fun theSheetOfAnEightGen3ShowsTheChooser() {
