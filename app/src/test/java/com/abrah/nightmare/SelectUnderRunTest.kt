@@ -77,8 +77,11 @@ class SelectUnderRunTest {
     fun aSweepIsARunWhileItsBackendLaunches() {
         val graph = Graph(listOf(Node("p", "core.prompt", mapOf("prompt" to "a fox"))))
         vm.updateCanvas(vm.canvas.copy(workflow = com.abrah.nightmare.canvas.Workflow(graph, mapOf("p" to com.abrah.nightmare.canvas.Pt(0f, 0f)))))
-        vm.runBatch(BatchSpec(listOf(BatchAxis("p", "prompt", listOf("a", "b")))))
-        assertEquals("the launch is under way", true, vm.busy)
+        // ⚠ Held: with no backend the launch fails at once, and the sweep could be over before the line below looked.
+        withIoHeld {
+            vm.runBatch(BatchSpec(listOf(BatchAxis("p", "prompt", listOf("a", "b")))))
+            assertEquals("the launch is under way", true, vm.busy)
+        }
         val other = ModelCatalog.builtIn.first {
             it.family == SelectedModel.spec.family && it.id != SelectedModel.id && it !in ModelCatalog.video
         }
