@@ -398,10 +398,22 @@ object ModelInstaller {
             instanceFollowRedirects = true
             if (from > 0) setRequestProperty("Range", "bytes=$from-")
         }
+        // ⚠ A part is the head of the file only when it came from a 206 or from a 200 that named the full size.
+        var prefix = false
+        var untrusted = false
         try {
             val code = conn.responseCode
+            // ⚠⚠ downloads-1/2: the size the server gives for the WHOLE file must be ours. A mirror's error page
+            // (a 200 of 1.5 KB) kept as the part was resumed by the next try or the fallback into a file of the
+            // right length with HTML at its head; a file re-uploaded at another size came out truncated or never.
+            val total = serverTotal(conn, code)
+            if (total >= 0 && total != bytes && (code in 200..299 || code == HTTP_RANGE_NOT_SATISFIABLE)) {
+                part.delete()
+                throw WrongFile(dest.name, total, bytes)
+            }
             if (code !in 200..299) throw IOException("HTTP $code for $url")
             val append = from > 0 && code == HttpURLConnection.HTTP_PARTIAL
+            prefix = code == HttpURLConnection.HTTP_PARTIAL || total == bytes
             // ⚠⚠ A 206 from the WRONG offset (a mirror that rounds ranges, or ignores the start) appended at ours
             // gives the right length of the wrong bytes, and the size is the only integrity check there is.
             if (append && rangeStart(conn).let { it >= 0 && it != from }) {
@@ -410,6 +422,7 @@ object ModelInstaller {
             }
             if (!append) from = 0L
 
+            untrusted = !prefix
             conn.inputStream.use { input ->
                 java.io.FileOutputStream(part, append).use { output ->
                     val buf = ByteArray(BUFFER)
@@ -438,13 +451,24 @@ object ModelInstaller {
                     onProgress(Progress(label, written, bytes))
                 }
             }
+            untrusted = false
         } finally {
             conn.disconnect()
+            // ⚠ A body that did not name its size, cut off by an error, a stall or a cancel, is not the head of the file.
+            if (untrusted) part.delete()
         }
 
         if (part.length() == bytes) {
             if (!part.renameTo(dest)) throw IOException("could not move ${part.name} into place")
             return
+        }
+        if (!prefix && part.length() < bytes) {
+            val got = part.length()
+            part.delete()
+            throw IOException(
+                "the download stopped short. ${got shr 20} of ${bytes shr 20} MB " +
+                    "arrived (${dest.name}). Download again. That file starts over."
+            )
         }
         // ⚠ Said for a PERSON — it reaches the Models screen verbatim. It
         // printed `size mismatch for X.zip: 913410048 != 1056615116` until the
@@ -465,6 +489,22 @@ object ModelInstaller {
 
     /** ⚠ [fetchOnce]'s single-stream partial. */
     private fun partOf(dest: File) = File(dest.path + ".part")
+
+    /** The whole file's size a 206 or a 416 names (the 1000 of `bytes 100-199/1000`); -1 when it does not say. */
+    private fun rangeTotal(conn: HttpURLConnection): Long =
+        conn.getHeaderField("Content-Range")?.substringAfterLast('/', "")?.trim()?.toLongOrNull() ?: -1L
+
+    /** ⚠ What the server says the WHOLE file is: the total of a 206 or a 416, the length of anything else; -1 when unknown. */
+    private fun serverTotal(conn: HttpURLConnection, code: Int): Long =
+        if (code == HttpURLConnection.HTTP_PARTIAL || code == HTTP_RANGE_NOT_SATISFIABLE) rangeTotal(conn) else conn.contentLengthLong
+
+    private const val HTTP_RANGE_NOT_SATISFIABLE = 416
+
+    /** ⚠ The server sends a file of another size than this version expects: an error page, or a file changed upstream. */
+    private class WrongFile(name: String, total: Long, bytes: Long) : IOException(
+        "the server sent another file for $name (${total shr 20} MB, this version expects ${bytes shr 20} MB). " +
+            "Try again later or update the app."
+    )
 
     /** The first byte a 206 carries (`Content-Range: bytes 100-199/1000`); -1 when it does not say. */
     private fun rangeStart(conn: HttpURLConnection): Long =
@@ -575,6 +615,10 @@ object ModelInstaller {
                     if (stop.get()) break
                     val code = conn.responseCode
                     if (code == HttpURLConnection.HTTP_OK) throw RangesRefused()
+                    // ⚠ downloads-2: a total other than ours is another file; its ranges would be cut at our length.
+                    if (code == HttpURLConnection.HTTP_PARTIAL || code == HTTP_RANGE_NOT_SATISFIABLE) {
+                        rangeTotal(conn).let { if (it >= 0 && it != bytes) throw WrongFile(dest.name, it, bytes) }
+                    }
                     if (code != HttpURLConnection.HTTP_PARTIAL) throw IOException("HTTP $code for $url")
                     // ⚠ A 206 for another offset would be written at ours (see [fetchOnce]).
                     if (rangeStart(conn).let { it >= 0 && it != pos }) throw RangesRefused()
@@ -605,6 +649,8 @@ object ModelInstaller {
                         synced.set(i, done.get(i))
                     }
                 } catch (e: RangesRefused) {
+                    throw e
+                } catch (e: WrongFile) {
                     throw e
                 } catch (e: IOException) {
                     if (stop.get() || ++tries >= RANGE_TRIES) throw e
@@ -646,6 +692,12 @@ object ModelInstaller {
         onProgress(Progress(label, got, bytes))
         if (isCancelled()) throw Cancelled()
         failure.get()?.let { t ->
+            // ⚠ Not this file: nothing of it is kept, and one connection would only be told the same.
+            if (t is WrongFile) {
+                mt.delete()
+                side.delete()
+                throw t
+            }
             // ⚠ Nothing gained: let one connection try instead (a host that refuses ranges,
             // or limits connections). Something gained: fail now, resume next time.
             if (t is RangesRefused || got == startedWith && startedWith == 0L) {
