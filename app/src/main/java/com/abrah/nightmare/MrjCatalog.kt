@@ -271,6 +271,18 @@ object MrjCatalog {
         bytes > 0L && free >= bytes - have.coerceIn(0L, bytes) + bytes + fetched.coerceAtLeast(0L) + SAVE_SPARE
 
     /**
+     * ⚠ Pure, downloads-6: whether a saved file is kept after its import failed with [x], so the next Download imports it
+     * again with no download. Deleted only when the import [refused] the file itself (a DiT's header checks, or a finished
+     * import that is not a model this app recognises; any failure of a zip or upscaler import): the same bytes would be
+     * refused again. Kept when the failure is the phone's or the network's: a DiT's engine or parts, or the storage
+     * running out, at any kind. ⚠ [CustomModels.Replace.said] words a full storage again, with no cause, so its words count.
+     */
+    internal fun keepsSaved(x: Throwable, refused: Boolean): Boolean =
+        !refused || CustomModels.outOfStorage(x) || generateSequence(x) { it.cause }.take(6).any { t ->
+            t.message.orEmpty().let { "not enough free space" in it || "not enough storage" in it }
+        }
+
+    /**
      * ⭐ Where [e] is saved first: in the downloads folder, so Settings, Clean temp files counts it as every other
      * download's part file, named by its id so the next Download resumes the same file ([CheckpointInstall]'s way).
      */

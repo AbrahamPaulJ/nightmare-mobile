@@ -4115,6 +4115,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         refreshMrj()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             var saved: java.io.File? = null
+            // ⚠ Until a DiT import says its file passed its checks, a failure is the file's ([MrjCatalog.keepsSaved]).
+            var refused = true
             try {
                 // ⭐ The bar counts the bytes read from the network, for every kind.
                 var read = 0L
@@ -4144,7 +4146,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⚠ The import's own steps on the bar only after a saved download: a stream's bar is its network bytes.
                 val importing: (ModelInstaller.Progress) -> Unit = { p -> if (file != null) viewModelScope.launch { tickProgress(p) } }
                 val label = when (e.kind) {
-                    MrjCatalog.Kind.DIT -> CustomModels.importDit(ctx, e.id, null, open = { source() }, onProgress = importing, isCancelled = { cancelInstall }).label
+                    MrjCatalog.Kind.DIT -> CustomModels.importDit(
+                        ctx, e.id, null, open = { source() }, onProgress = importing, isCancelled = { cancelInstall },
+                        onVerdict = { ok -> refused = !ok },
+                    ).label
                     MrjCatalog.Kind.SD15, MrjCatalog.Kind.SDXL ->
                         CustomModels.import(ctx, e.id, open = { source() }, onProgress = importing, isCancelled = { cancelInstall }).label
                     MrjCatalog.Kind.UPSCALER -> UpscalerCatalog.importCustom(ctx, e.id, "bin") {
@@ -4169,8 +4174,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (x: Throwable) {
                 if (x is kotlinx.coroutines.CancellationException) throw x
                 // ⚠ A drop mid-download keeps its part file, to resume. A whole file the import refused is deleted, as
-                // [downloadCheckpoint] does: the next try downloads it again rather than failing on the same copy.
-                saved?.let { ModelInstaller.discard(it) }
+                // [downloadCheckpoint] does. ⚠ downloads-6: one whose import failed on the engine, the parts or the storage
+                // is kept, so the next try does not download the 2 to 7 GB again ([MrjCatalog.keepsSaved]).
+                saved?.takeUnless { MrjCatalog.keepsSaved(x, refused) }?.let { ModelInstaller.discard(it) }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     ErrorReport.record(x)
                     modelError = text(R.string.models_import_failed, x.message.toString())

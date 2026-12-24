@@ -100,6 +100,17 @@ class MrjSaveFirstTest {
         assertTrue("room for both copies and the parts", MrjCatalog.savesFirst(5 * gb, 0, 10 * gb + parts + spare, parts))
     }
 
+    @Test fun aSavedFileIsDeletedOnlyWhenTheImportRefusedIt() {
+        val header = java.io.IOException("this is an SD 1.5 checkpoint, not a DiT")
+        assertFalse("its header refused: the same bytes would be refused again", MrjCatalog.keepsSaved(header, refused = true))
+        val parts = java.net.SocketTimeoutException("Read timed out")
+        assertTrue("past its checks, the parts' download dropped", MrjCatalog.keepsSaved(parts, refused = false))
+        val full = java.io.IOException("write failed", java.io.IOException("write failed: ENOSPC (No space left on device)"))
+        assertTrue("a zip that filled the storage", MrjCatalog.keepsSaved(full, refused = true))
+        val room = java.io.IOException("not enough free space: need ~6600 MB, have 2000 MB")
+        assertTrue("the parts' own space check", MrjCatalog.keepsSaved(room, refused = true))
+    }
+
     @Test fun aDitWhosePartsDoNotFitBesideBothCopiesStreams() {
         // ⚠ Room for the file, its copy and the spare, but not for the engine and parts no test phone has installed.
         room(2 * body.size + (64L shl 20) + MrjCatalog.SAVE_SPARE)

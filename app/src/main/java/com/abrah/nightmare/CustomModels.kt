@@ -1010,6 +1010,11 @@ object CustomModels {
         isCancelled: () -> Boolean = { false },
         /** ⚠ Audit A02-3: the picked file's own name, when the caller knows it ([mossFewStepImport]). */
         fileName: String? = null,
+        /**
+         * ⚠ downloads-6: true once the file's own checks pass (before the engine, the parts and the copy), false when the
+         * finished import is not a model this app recognises. A failure with no true before it refused the file itself.
+         */
+        onVerdict: (accepted: Boolean) -> Unit = {},
     ): ModelSpec {
         require(isValidName(name)) { "\"$name\" is not a usable directory name" }
         require(!isReserved(name)) { "\"$name\" is the id of a built-in model; pick another name" }
@@ -1025,6 +1030,7 @@ object CustomModels {
         packedTensorProblem(head, open)?.let { throw IOException(it) }
         if (packedUnnamed(head)) throw IOException(context.getString(R.string.import_packed_unnamed))
         val int8Modules = if (Int8Gguf.converts(head)) Int8Gguf.scan(open, isCancelled = isCancelled) else null
+        onVerdict(true)
         val mark = markOf(variant.family)
 
         val dir = File(ModelCatalog.root(context), name)
@@ -1135,6 +1141,7 @@ object CustomModels {
         // ⚠ CHECK-B: the old model comes back here too; it stayed aside for the life of the process.
         specFor(dir) ?: run {
             swap.failed()
+            onVerdict(false)
             throw java.io.IOException("imported, but the directory is not a model this app recognises")
         }
         swap.done()
