@@ -786,7 +786,7 @@ object MaskRaster {
     }
 
     /**
-     * What fraction of the frame is masked. ⚠ Sampled, not exact — it is a readout.
+     * What fraction of the frame is masked. ⚠ Sampled, not exact: it is a readout.
      * ⚠ Sampled at the FRAME's shape ([sampleH] for its height): a dab is sized by the width on both axes, so a square
      * sample read a portrait frame's strokes up to h/w too high (review canvas-and-mask-5).
      */

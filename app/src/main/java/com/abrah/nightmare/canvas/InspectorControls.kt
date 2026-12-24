@@ -555,7 +555,7 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
         com.abrah.nightmare.MaskCropNode.ONLY_MASKED,
         com.abrah.nightmare.PasteNode.STITCH,
         -> !hasMask
-        // ⚠ …but grow and feather only act on painting: the picture is exact.
+        // ⚠ …but grow and feather only act on painting: the picture is exact. (On an inpaint node the Mask tab rule above hides them first.)
         "grow", "feather",
         -> !painted
         else -> false
