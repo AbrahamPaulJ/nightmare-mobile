@@ -29,4 +29,33 @@ class RenderSettingsTest {
         Prefs.setUpscalerFor(ctx, UpscaleSlot.entries.first(), UpscaleSlot.entries.first().id)
         assertEquals(Outcome.RAN, outcome())
     }
+
+    /**
+     * ⭐ Review graph-runner-2: a DiT model's Run on, and the Settings switches that change a DiT's picture or route,
+     * are in no node's cache key. With a locked seed the next Run relaunched on the new route and then served the
+     * old route's picture as "cached". ⚠ Only a real change counts: the same pick again keeps the cache.
+     */
+    @Test(timeout = 120_000)
+    fun aChangedDitRouteIsNotServedFromTheCache() {
+        val spectrum = Prefs.ditSpectrum
+        try {
+            assertEquals(Outcome.RAN, outcome())
+            assertEquals(Outcome.CACHED, outcome())
+            DitRoute.set(ctx, "some_dit", RunOn.GPU)
+            assertEquals("a new Run on", Outcome.RAN, outcome())
+            DitRoute.set(ctx, "some_dit", RunOn.GPU)
+            assertEquals("the same Run on again", Outcome.CACHED, outcome())
+            Prefs.setLowRam(ctx, Prefs.KEY_DIT_SPECTRUM, !spectrum)
+            assertEquals("Spectrum flipped", Outcome.RAN, outcome())
+            Prefs.setLowRam(ctx, Prefs.KEY_DIT_SPECTRUM, !spectrum)
+            assertEquals("Spectrum written unchanged", Outcome.CACHED, outcome())
+            DeviceProbe.hmxI8BadForTest(false)
+            DeviceProbe.recordHmxI8SelfTest(ctx, "HMX int8 self-test FAILED")
+            assertEquals("INT8 HMX learned bad", Outcome.RAN, outcome())
+        } finally {
+            DitRoute.set(ctx, "some_dit", RunOn.AUTO)
+            Prefs.setLowRam(ctx, Prefs.KEY_DIT_SPECTRUM, spectrum)
+            DeviceProbe.hmxI8BadForTest(false)
+        }
+    }
 }

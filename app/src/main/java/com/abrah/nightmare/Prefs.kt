@@ -695,6 +695,17 @@ object Prefs {
     }
 
     fun setLowRam(context: Context, key: String, on: Boolean) {
+        // ⚠ These change a DiT picture or its route at launch and are in no node's cache key: a change makes the
+        // next Run render again ([RenderSettings]), or a locked seed served the old picture as "cached".
+        val was = when (key) {
+            KEY_DIT_INT8_HMX -> ditInt8Hmx
+            KEY_DIT_SPECTRUM -> ditSpectrum
+            KEY_DIT_TAESD -> ditTaesd
+            KEY_DIT_GPU -> ditGpu
+            KEY_V69_NPU -> v69Npu
+            else -> on
+        }
+        if (was != on) RenderSettings.changed()
         if (key == KEY_WAN_STREAM) wanStream = on
         if (key == KEY_HEAT_PAUSE) heatPause = on
         if (key == KEY_RUN_SOUND) runSound = on
