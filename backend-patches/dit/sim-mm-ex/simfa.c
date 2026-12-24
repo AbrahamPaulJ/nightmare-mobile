@@ -93,8 +93,8 @@ static int run(uint8_t * vtcm, int n_rows, int kv0, int kv1, float amp, int n_bi
     return bad;
 }
 
-// dit/273: the 2^x that carries a row's sum and output from one key block to the next, over the whole fraction. Its last constant was read
-// as 36 on v79: 53 % too much just below a half. It shows only when a later block's maximum is higher, as in case 6.
+// The 2^x that carries a row's sum and output from one key block to the next, over the whole fraction. The v79 SIMULATOR gives up to 53 % too
+// much in some builds, the chip does not: v79-simulator-exp2.ggml.patch is in the tests' tree for that, and in no engine.
 static int carry(void) {
     static float in[64] __attribute__((aligned(128)));
     static __fp16 out[64] __attribute__((aligned(128)));

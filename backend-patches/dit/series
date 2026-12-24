@@ -209,4 +209,3 @@ backend-patches/dit/224-wan-vae-one-frame-cpu.sdcpp.patch
 backend-patches/dit/270-fa-key-bias.ggml.patch
 backend-patches/dit/271-hexagon-fa-key-bias.ggml.patch
 backend-patches/dit/272-anima-snapref-strength-no-mask.sdcpp.patch
-backend-patches/dit/273-hexagon-exp2-f16-v79.ggml.patch

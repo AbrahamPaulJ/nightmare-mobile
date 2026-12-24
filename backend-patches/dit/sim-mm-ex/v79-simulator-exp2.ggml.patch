@@ -7,8 +7,8 @@ index 7c652be..f6d9207 100644
  
      // Horner: y = ((((E5*x + E4)*x + E3)*x + E2)*x + E1)*x + E0
 -    HVX_Vector y = Q6_Vqf16_vmpy_Vqf16Vqf16(Q6_Vh_vsplat_R(0x5082), x_qf16); // E5*x
-+    // nightmare (dit/273): E5 was given as raw qf16 bits, 0x5082. From v79 on those bits are read as an fp16, 36.06 in the place of 0.000154:
-+    // up to 53 % too much at a fraction near a half. An fp16 operand is the same on every arch.
++    // nightmare, simulator tests only: E5 as an fp16, not as raw qf16 bits, which the v79 simulator misreads in some builds.
++    // The S25's own v79 has no fault there: same bits for every input, same clip byte for byte (2026-12-24).
 +    HVX_Vector y = Q6_Vqf16_vmpy_Vqf16Vhf(x_qf16, Q6_Vh_vsplat_R(0x090c));   // E5*x
      y            = Q6_Vqf16_vadd_Vqf16Vhf(y, Q6_Vh_vsplat_R(0x157d));        // + E4
      y            = Q6_Vqf16_vmpy_Vqf16Vqf16(y, x_qf16);

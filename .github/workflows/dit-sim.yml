@@ -38,6 +38,8 @@ jobs:
           for p in $(tr -s ' \r' '\n' < ../nightmare/backend-patches/dit/series | grep '^backend-patches/dit/.*\.ggml\.patch$'); do
             git -C "$G" apply "$GITHUB_WORKSPACE/nightmare/$p"
           done
+          # the simulator's own fault, not the chip's: in no engine
+          git -C "$G" apply "$GITHUB_WORKSPACE/nightmare/backend-patches/dit/sim-mm-ex/v79-simulator-exp2.ggml.patch"
           echo "GGML_TREE=$G" >> "$GITHUB_ENV"
       - name: The CPU reference against the separate ops
         if: matrix.part == 1
