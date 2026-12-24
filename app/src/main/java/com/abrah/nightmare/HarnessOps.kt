@@ -1309,6 +1309,12 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             kv["posephoto"]?.let {
                 add(Triple("pose_photo", knight, mapOf(SdSampler.CONTROLNET to "openpose", SdSampler.CONTROL_IMAGE to it)))
             }
+            // ⭐ The same photo read by DWPose (`posewhole`): body, hands and face (#214).
+            kv["posewhole"]?.let {
+                add(Triple("pose_whole", knight, mapOf(
+                    SdSampler.CONTROLNET to "openpose", SdSampler.CONTROL_IMAGE to it, SdSampler.POSE_DETECTOR to SwapInputs.POSE_WHOLE,
+                )))
+            }
             // ⭐ depth: a ready-made map as it is, and a photo through the estimator.
             kv["depth"]?.let {
                 add(Triple("depth_map", knight, mapOf(SdSampler.CONTROLNET to "depth", SdSampler.CONTROL_IMAGE to it)))
