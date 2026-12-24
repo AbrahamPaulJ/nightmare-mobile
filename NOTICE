@@ -737,7 +737,8 @@ SnapRef v3 (Anima's character from one picture)
     The engine's reading of it (backend-patches/dit/190) follows the author's ComfyUI node,
     https://github.com/ArcAnima/SnapRef, Apache 2.0.
 
-DWPose (RTMPose-L wholebody, Motion transfer's whole-body pose)
+DWPose (RTMPose-L wholebody: the body, hands and face for the openpose
+ControlNet and for Motion transfer)
     IDEA Research (Yang et al.)
     https://huggingface.co/yzd-v/DWPose
     Apache 2.0. Downloaded from its own repository at the user's request, unmodified.
@@ -748,6 +749,12 @@ IFRNet-S (Smooth motion)
     https://huggingface.co/AbrahamPJ/nightmare-ifrnet
     MIT. Its GoPro weights, converted by this project to NPU context binaries;
     downloaded at the user's request, not included here.
+
+YOLOX (finds the people DWPose reads for the openpose ControlNet)
+    Megvii Inc.
+    https://github.com/Megvii-BaseDetection/YOLOX
+    Apache 2.0. Downloaded from its own releases at the user's request,
+    unmodified.
 
 MoveNet MultiPose Lightning (the openpose detector)
     Google; ONNX export by Xenova

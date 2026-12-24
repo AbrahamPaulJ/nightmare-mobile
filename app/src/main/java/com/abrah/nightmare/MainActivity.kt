@@ -669,6 +669,7 @@ fun HarnessScreen(
             poseRow = vm.poseRow,
             onInstallPose = vm::installPose,
             onDeletePose = vm::deletePose,
+            wholeBody = com.abrah.nightmare.canvas.ToolHandle(vm.wholeBodyRow, vm::installWholeBody, vm::deleteWholeBody),
             depthRow = vm.depthRow,
             onInstallDepth = vm::installDepth,
             onDeleteDepth = vm::deleteDepth,

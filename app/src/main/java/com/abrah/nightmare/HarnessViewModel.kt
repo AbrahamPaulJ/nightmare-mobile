@@ -3035,7 +3035,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.DETAILER -> "detailer-tool"
                 com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> "liveportrait-tool"
                 com.abrah.nightmare.NeedsDownload.INTERP -> "interp-tool"
-                com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> "wholebody-tool"
+                com.abrah.nightmare.NeedsDownload.WHOLE_BODY, com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> "wholebody-tool"
                 com.abrah.nightmare.NeedsDownload.SNAPREF -> "snapref-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC -> "music-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> "music-xl-tool"
@@ -3057,7 +3057,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.DETAILER -> com.abrah.nightmare.detail.PartDetector.LABEL
             com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> com.abrah.nightmare.portrait.LivePortrait.LABEL
             com.abrah.nightmare.NeedsDownload.INTERP -> com.abrah.nightmare.npu.FrameInterp.LABEL
-            com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> com.abrah.nightmare.pose.WholeBodyPose.LABEL
+            com.abrah.nightmare.NeedsDownload.WHOLE_BODY, com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> com.abrah.nightmare.pose.WholeBodyPose.LABEL
             com.abrah.nightmare.NeedsDownload.SNAPREF -> com.abrah.nightmare.SnapRef.LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC -> text(R.string.music_tool_label)
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.XL_LABEL
@@ -3175,7 +3175,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.DETAILER -> com.abrah.nightmare.detail.PartDetector.BYTES
             com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> com.abrah.nightmare.portrait.LivePortrait.BYTES
             com.abrah.nightmare.NeedsDownload.INTERP -> com.abrah.nightmare.npu.FrameInterp.BYTES
-            com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> com.abrah.nightmare.pose.WholeBodyPose.BYTES
+            com.abrah.nightmare.NeedsDownload.WHOLE_BODY, com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> com.abrah.nightmare.pose.WholeBodyPose.missingBytes(getApplication())
             com.abrah.nightmare.NeedsDownload.SNAPREF -> com.abrah.nightmare.SnapRef.BYTES
             com.abrah.nightmare.NeedsDownload.MUSIC -> com.abrah.nightmare.music.MusicModel.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.xlBytesNeeded(getApplication())
@@ -3222,7 +3222,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.DETAILER -> detailerRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> livePortraitRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.INTERP -> interpRow?.installed == true
-                com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> wholeBodyRow?.installed == true
+                // ⭐ Motion transfer runs without the finder, so its popup does not wait for it. ⚠ The row is read so the popup redraws.
+                com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> wholeBodyRow != null && com.abrah.nightmare.pose.WholeBodyPose.installed
+                com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> wholeBodyRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.SNAPREF -> snapRefRow?.installed == true && com.abrah.nightmare.SnapRef.installedForTwo
                 com.abrah.nightmare.NeedsDownload.MUSIC -> musicRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> musicXlRow?.installed == true
@@ -3476,7 +3478,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.DETAILER -> installDetailer()
                 com.abrah.nightmare.NeedsDownload.LIVEPORTRAIT -> installLivePortrait()
                 com.abrah.nightmare.NeedsDownload.INTERP -> installInterp()
-                com.abrah.nightmare.NeedsDownload.WHOLE_BODY -> installWholeBody()
+                com.abrah.nightmare.NeedsDownload.WHOLE_BODY, com.abrah.nightmare.NeedsDownload.WHOLE_BODY_PICTURE -> installWholeBody()
                 com.abrah.nightmare.NeedsDownload.SNAPREF -> installSnapRef()
                 com.abrah.nightmare.NeedsDownload.MUSIC -> installMusic()
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> installMusicXl()
@@ -3817,9 +3819,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         wb.refresh(ctx)
         wholeBodyRow = com.abrah.nightmare.ui.ToolRow(
             label = wb.LABEL,
-            bytes = wb.BYTES,
-            installed = wb.installed,
-            onDisk = if (wb.installed) wb.bytesOnDisk(ctx) else 0L,
+            // ⭐ DWPose without its finder (fetched for Motion transfer before 1.6.484) offers the finder's 20 MB here.
+            bytes = if (wb.pictures) wb.BYTES + wb.FINDER_BYTES else wb.missingBytes(ctx),
+            installed = wb.pictures,
+            onDisk = if (wb.pictures) wb.bytesOnDisk(ctx) else 0L,
             progress = if (installing == WHOLE_BODY_INSTALL_ID) installProgress else null,
         )
     }
@@ -3831,7 +3834,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         installing = WHOLE_BODY_INSTALL_ID
         cancelInstall = false
         modelError = null
-        installProgress = ModelInstaller.Progress("starting", 0, wb.BYTES)
+        installProgress = ModelInstaller.Progress("starting", 0, wb.missingBytes(ctx))
         refreshWholeBody()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
@@ -10162,7 +10165,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (wiredId == null && photoId == null) continue
             live += n.id
             val sig = listOf(
-                wiredId, photoId, cn, com.abrah.nightmare.SdSampler.controlIsPhoto(n),
+                wiredId, photoId, cn, p[com.abrah.nightmare.SdSampler.POSE_DETECTOR], com.abrah.nightmare.pose.WholeBodyPose.pictures,
+                com.abrah.nightmare.SdSampler.controlIsPhoto(n),
                 p["x"], p["y"], p["w"], p["h"], p[com.abrah.nightmare.CropNode.PAD],
                 p[com.abrah.nightmare.SdSampler.CTL_X], p[com.abrah.nightmare.SdSampler.CTL_Y],
                 p[com.abrah.nightmare.SdSampler.CTL_W], p[com.abrah.nightmare.SdSampler.CTL_H],

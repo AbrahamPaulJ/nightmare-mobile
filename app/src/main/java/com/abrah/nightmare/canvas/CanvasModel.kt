@@ -1214,6 +1214,7 @@ internal val KNOB_RESOURCES = mapOf(
     "grow" to com.abrah.nightmare.R.string.knob_grow,
     "feather" to com.abrah.nightmare.R.string.knob_feather,
     "controlnet" to com.abrah.nightmare.R.string.knob_controlnet,
+    "pose_detector" to com.abrah.nightmare.R.string.cn_pose_from_photo,
     "upscaler" to com.abrah.nightmare.R.string.knob_upscaler,
     "scale" to com.abrah.nightmare.R.string.knob_scale,
     "name" to com.abrah.nightmare.R.string.knob_name,

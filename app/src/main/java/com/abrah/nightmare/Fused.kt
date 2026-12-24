@@ -398,6 +398,8 @@ class SdSampler(
         const val CONTROLNET = "controlnet"
         const val CONTROL_STRENGTH = "control_strength"
         const val CONTROL_IMAGE = "control_image"
+        /** ⭐ What reads the pose out of a photo ([SwapInputs.POSE_DETECTORS]); only openpose looks at it. */
+        const val POSE_DETECTOR = "pose_detector"
 
         /**
          * ⭐ The ControlNet picture's OWN crop, when it is not the node's photo
@@ -437,7 +439,10 @@ class SdSampler(
             // ⚠⚠ At the RUN's size ([SwapInputs.sizeFor] the node's family): the default 512 showed
             // SDXL Swap a sparser canny than the 1024 pass its ControlNet is actually given.
             val size = ModelCatalog.byId(p["model"].orEmpty())?.family?.let(SwapInputs::sizeFor) ?: SwapInputs.SIZE
-            return SwapInputs.hint(context, raw, cn, controlFrame(node, p, photo != null), size, swapAspect(node, p))
+            return SwapInputs.hint(
+                context, raw, cn, controlFrame(node, p, photo != null), size, swapAspect(node, p),
+                p[POSE_DETECTOR].orEmpty().ifBlank { SwapInputs.POSE_BODY },
+            )
         }
 
         /**
@@ -1297,6 +1302,7 @@ class SdSampler(
         ),
         Widget(CONTROL_STRENGTH, "float", "1.0", 0.0, 2.0),
         Widget(CONTROL_IMAGE, "string", ""),
+        Widget(POSE_DETECTOR, "string", SwapInputs.POSE_BODY, options = SwapInputs.POSE_DETECTORS),
         Widget(CTL_X, "float", "0"), Widget(CTL_Y, "float", "0"),
         Widget(CTL_W, "float", "1"), Widget(CTL_H, "float", "1"),
     )
@@ -2521,6 +2527,7 @@ class SdSampler(
                 // ⭐ The family's head for the node's choice ([IpAdapter.adapterFor]).
                 ipAdapter = IpAdapter.adapterFor(family, p[IP_ADAPTER].orEmpty().ifBlank { IpAdapter.PLUS }),
                 ipScale = p[IP_SCALE]?.toDoubleOrNull() ?: SwapInputs.IP_SCALE_DEFAULT,
+                poseDetector = p[POSE_DETECTOR].orEmpty().ifBlank { SwapInputs.POSE_BODY },
             )
         }
     }

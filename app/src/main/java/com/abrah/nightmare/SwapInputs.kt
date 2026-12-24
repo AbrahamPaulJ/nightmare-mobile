@@ -40,6 +40,14 @@ object SwapInputs {
      */
     val TYPES = listOf(NONE, CANNY, DEPTH, OPENPOSE)
 
+    /**
+     * ⭐ What reads the pose out of a photo (GitHub #214): [POSE_BODY] is MoveNet, the body's joints; [POSE_WHOLE] is DWPose,
+     * body, hands and face, with a people finder of its own ([com.abrah.nightmare.pose.WholeBodyPose.skeleton]).
+     */
+    const val POSE_BODY = "body"
+    const val POSE_WHOLE = "whole body"
+    val POSE_DETECTORS = listOf(POSE_BODY, POSE_WHOLE)
+
     /** ⭐ Canny is always computed; openpose and depth are estimated unless the picture already is one. */
     fun computes(type: String): Boolean = type == CANNY || type == OPENPOSE || type == DEPTH
 
@@ -48,7 +56,7 @@ object SwapInputs {
 
     /**
      * What [hint] made. [bitmap] null with [missing] set: a photo whose kind
-     * needs an estimator that is not installed ([OPENPOSE] or [DEPTH]) — the
+     * needs an estimator that is not installed ([OPENPOSE], [POSE_WHOLE] or [DEPTH]) — the
      * caller offers that download.
      */
     class Hint(val bitmap: Bitmap?, val missing: String? = null)
@@ -90,13 +98,18 @@ object SwapInputs {
      * - canny: white edges ([Canny], OpenCV's 100/200 — what the AI Hub branch
      *   was built against).
      * - openpose: a skeleton picture as it is ([PoseDetector.looksLikeSkeleton],
-     *   judged on the WHOLE source); a photo through [PoseDetector.skeleton].
+     *   judged on the WHOLE source); a photo through [poseDetector]'s skeleton.
      * - depth: a depth map as it is ([DepthEstimator.looksLikeDepthMap]); a
      *   photo through [DepthEstimator.depth].
      *
      * ⚠ Blocking (the estimators); off the main thread. [context] null = none.
      */
-    fun hint(context: Context?, src: Bitmap, type: String, frame: Frame?, size: Int = SIZE, aspect: Float = 1f): Hint {
+    fun hint(
+        context: Context?, src: Bitmap, type: String, frame: Frame?, size: Int = SIZE, aspect: Float = 1f,
+        /** ⭐ Which detector reads a photo's pose ([POSE_DETECTORS]); only openpose looks at it. */
+        poseDetector: String = POSE_BODY,
+    ): Hint {
+        val whole = type == OPENPOSE && poseDetector == POSE_WHOLE
         val ready = when (type) {
             OPENPOSE -> com.abrah.nightmare.pose.PoseDetector.looksLikeSkeleton(src)
             DEPTH -> com.abrah.nightmare.pose.DepthEstimator.looksLikeDepthMap(src)
@@ -107,6 +120,7 @@ object SwapInputs {
             type == CANNY -> cannyOf(b)
             ready -> b
             context == null -> null
+            whole -> com.abrah.nightmare.pose.WholeBodyPose.skeleton(context, b)
             type == OPENPOSE -> com.abrah.nightmare.pose.PoseDetector.skeleton(context, b)
             type == DEPTH -> com.abrah.nightmare.pose.DepthEstimator.depth(context, b)
             else -> b
@@ -122,7 +136,7 @@ object SwapInputs {
         } else {
             transform(CropNode.render(src, p.part.x, p.part.y, p.part.w, p.part.h, p.w, p.h, null).first)
         }
-        if (piece == null || missing) return Hint(null, missing = type)
+        if (piece == null || missing) return Hint(null, missing = if (whole) POSE_WHOLE else type)
         android.graphics.Canvas(out).drawBitmap(piece, p.left.toFloat(), p.top.toFloat(), null)
         return Hint(out)
     }
@@ -273,6 +287,7 @@ object SwapInputs {
         reference: Bitmap? = null,
         ipAdapter: String = IpAdapter.PLUS,
         ipScale: Double = IP_SCALE_DEFAULT,
+        poseDetector: String = POSE_BODY,
     ): Ops.TemplateInputs {
         val modelDir = spec.dir(context)
         val (loraDir, loraStrength) = if (loras.isEmpty()) null to 1.0 else {
@@ -324,10 +339,17 @@ object SwapInputs {
                 else -> "reading the $type hint"
             },
         )
-        val made = hint(context, control, type, frame, sizeFor(spec.family), aspect)
+        val made = hint(context, control, type, frame, sizeFor(spec.family), aspect, poseDetector)
         val bitmap = made.bitmap ?: throw NeedsDownload(
-            if (made.missing == DEPTH) NeedsDownload.DEPTH else NeedsDownload.POSE,
-            if (made.missing == DEPTH) {
+            when (made.missing) {
+                DEPTH -> NeedsDownload.DEPTH
+                POSE_WHOLE -> NeedsDownload.WHOLE_BODY_PICTURE
+                else -> NeedsDownload.POSE
+            },
+            if (made.missing == POSE_WHOLE) {
+                "openpose needs ${com.abrah.nightmare.pose.WholeBodyPose.LABEL} to read the hands and face in a photo. " +
+                    "download it on the ControlNet tab or in Models, Tools (a ready-made skeleton needs nothing)"
+            } else if (made.missing == DEPTH) {
                 "depth needs the ${com.abrah.nightmare.pose.DepthEstimator.LABEL} to read a photo. " +
                     "download it on the ControlNet tab or in Models, Tools (a ready-made depth map needs nothing)"
             } else {

@@ -384,6 +384,7 @@ fun NodeInspector(
     poseRow: com.abrah.nightmare.ui.ToolRow? = null,
     onInstallPose: (() -> Unit)? = null,
     onDeletePose: (() -> Unit)? = null,
+    wholeBody: ToolHandle? = null,
     depthRow: com.abrah.nightmare.ui.ToolRow? = null,
     onInstallDepth: (() -> Unit)? = null,
     onDeleteDepth: (() -> Unit)? = null,
@@ -756,6 +757,7 @@ fun NodeInspector(
             poseRow = poseRow,
             onInstallPose = onInstallPose,
             onDeletePose = onDeletePose,
+            wholeBody = wholeBody,
             depthRow = depthRow,
             onInstallDepth = onInstallDepth,
             onDeleteDepth = onDeleteDepth,
@@ -1189,6 +1191,7 @@ internal fun NodeInspectorBody(
     poseRow: com.abrah.nightmare.ui.ToolRow? = null,
     onInstallPose: (() -> Unit)? = null,
     onDeletePose: (() -> Unit)? = null,
+    wholeBody: ToolHandle? = null,
     depthRow: com.abrah.nightmare.ui.ToolRow? = null,
     onInstallDepth: (() -> Unit)? = null,
     onDeleteDepth: (() -> Unit)? = null,
@@ -2087,6 +2090,7 @@ internal fun NodeInspectorBody(
             rememberControlHint(
                 node, type, controlSource, cropSource,
                 poseRow?.installed == true, depthRow?.installed == true,
+                wholeBody?.row?.installed == true,
             )
         } else null
         // ⭐ "Empty" = switched off or no picture to read: a + rather than grey.
@@ -2109,6 +2113,7 @@ internal fun NodeInspectorBody(
                 node, type, controlSource, cropSource, controlHint,
                 poseRow = poseRow, busy = busy,
                 onInstallPose = onInstallPose, onCancelPose = onCancelParser, onDeletePose = onDeletePose,
+                wholeBody = wholeBody,
                 depthRow = depthRow, onInstallDepth = onInstallDepth, onDeleteDepth = onDeleteDepth,
                 cnRows = cnRows, onInstallControlNet = onInstallControlNet, onDeleteControlNet = onDeleteControlNet,
                 onSetParams = { onSetParams(nodeId, it) },

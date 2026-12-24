@@ -92,6 +92,12 @@ internal fun PictureCrop(
 internal fun pictureRegion(rect: CropRect, srcW: Int, srcH: Int, aspect: Float): CropRect =
     if (rect == CropRect.WHOLE) wholePhotoFraming(srcW, srcH, aspect, com.abrah.nightmare.PadRule.PAD) else rect
 
+/**
+ * ⭐ A Models, Tools download as a panel offers it. ⚠ One object, not three parameters: every parameter of the node page's body
+ * costs registers, and R8 wrote code older Android refuses once it had too many (1.6.483).
+ */
+class ToolHandle(val row: com.abrah.nightmare.ui.ToolRow?, val onInstall: () -> Unit, val onDelete: () -> Unit)
+
 /** What the ControlNet tile shows: the hint, or which estimator it is waiting for. */
 internal class ControlHint(val bitmap: ImageBitmap?, val missing: String?)
 
@@ -114,22 +120,24 @@ internal fun rememberControlHint(
     photo: ImageBitmap?,
     poseInstalled: Boolean,
     depthInstalled: Boolean,
+    wholeBodyReady: Boolean = false,
 ): ControlHint? {
     val ctx = LocalContext.current
     val live = com.abrah.nightmare.applyDefaults(type?.widgets.orEmpty(), node)
     val cn = live[SdSampler.CONTROLNET].orEmpty().ifBlank { SwapInputs.NONE }
     val uri = live[SdSampler.CONTROL_IMAGE].orEmpty()
+    val detector = live[SdSampler.POSE_DETECTOR].orEmpty()
     // ⚠ The run's own rule ([SdSampler.controlIsPhoto]): the photo follows the
     // node's frame, any other picture its own crop ([SdSampler.CTL_X]).
     val fromPhoto = SdSampler.controlIsPhoto(node)
     val frame = if (photo != null && fromPhoto) SdSampler.swapFrame(node.type, live) else null
     val region = listOf(SdSampler.CTL_X, SdSampler.CTL_Y, SdSampler.CTL_W, SdSampler.CTL_H).map { live[it] }
     val aspect = SdSampler.swapAspect(node, live)
-    return rememberOffMain(node.id, "control hint", cn, uri, wired, photo, frame, region, aspect, poseInstalled, depthInstalled, keep = true, settleMs = 500,
+    return rememberOffMain(node.id, "control hint", cn, uri, wired, photo, frame, region, aspect, poseInstalled, depthInstalled, detector, wholeBodyReady, keep = true, settleMs = 500,
         // ⭐ A tester, 2026-10-13: the estimate started the moment a photo was added, and a drag
         // released then regrabbed waited behind it. Now it waits for the crop too, and a moved
         // crop stops the running estimate ([com.abrah.nightmare.pose.DepthEstimator.cancel]).
-        settleFirst = true, onCancel = com.abrah.nightmare.pose.DepthEstimator::cancel) {
+        settleFirst = true, onCancel = { t -> com.abrah.nightmare.pose.DepthEstimator.cancel(t); com.abrah.nightmare.pose.WholeBodyPose.cancel(t) }) {
         if (cn == SwapInputs.NONE) return@rememberOffMain null
         val picked = if (wired == null) uri.takeIf { it.isNotBlank() }?.let { AddObjects.load(ctx, it) } else null
         val made = SdSampler.controlHintFor(ctx, node, live, wired?.asAndroidBitmap(), photo?.asAndroidBitmap(), picked)
@@ -163,6 +171,8 @@ internal fun ControlNetPanel(
     onInstallPose: (() -> Unit)? = null,
     onCancelPose: (() -> Unit)? = null,
     onDeletePose: (() -> Unit)? = null,
+    /** ⭐ DWPose, for the hands and face ([SwapInputs.POSE_WHOLE]). */
+    wholeBody: ToolHandle? = null,
     depthRow: com.abrah.nightmare.ui.ToolRow? = null,
     onInstallDepth: (() -> Unit)? = null,
     onDeleteDepth: (() -> Unit)? = null,
@@ -221,6 +231,19 @@ internal fun ControlNetPanel(
                 onDelete = { onDeleteControlNet?.invoke(cnId) },
             )
         }
+        // ⭐ What reads the pose out of a photo (GitHub #214): the labels say what each one reads.
+        val whole = cn == SwapInputs.OPENPOSE && live[SdSampler.POSE_DETECTOR] == SwapInputs.POSE_WHOLE
+        if (cn == SwapInputs.OPENPOSE && type?.widgets?.any { it.name == SdSampler.POSE_DETECTOR } == true) {
+            val body = stringResource(R.string.cn_pose_body)
+            val wholeLabel = stringResource(R.string.cn_pose_whole)
+            Chooser(
+                label = stringResource(R.string.cn_pose_from_photo),
+                hint = stringResource(R.string.cn_pose_hint),
+                options = listOf(body, wholeLabel),
+                current = if (whole) wholeLabel else body,
+                onPick = { onSetParam(SdSampler.POSE_DETECTOR, if (it == wholeLabel) SwapInputs.POSE_WHOLE else SwapInputs.POSE_BODY) },
+            )
+        }
         type?.widgets?.firstOrNull { it.name == SdSampler.CONTROL_STRENGTH }?.let { w ->
             SliderRow(
                 widget = w,
@@ -274,19 +297,23 @@ internal fun ControlNetPanel(
         // openpose, the depth estimator for depth. Also while one downloads, so
         // the progress stays in view.
         val depthKind = cn == SwapInputs.DEPTH
-        val toolRow = if (depthKind) depthRow else poseRow
+        val toolRow = when {
+            depthKind -> depthRow
+            whole -> wholeBody?.row
+            else -> poseRow
+        }
         if ((cn == SwapInputs.OPENPOSE || depthKind) &&
-            (hint?.missing == cn || toolRow?.progress != null)
+            (hint?.missing == (if (whole) SwapInputs.POSE_WHOLE else cn) || toolRow?.progress != null)
         ) {
-            ErrorNotice(stringResource(if (depthKind) R.string.cn_depth_missing else R.string.cn_pose_missing))
+            ErrorNotice(stringResource(if (depthKind) R.string.cn_depth_missing else if (whole) R.string.cn_whole_missing else R.string.cn_pose_missing))
             toolRow?.let { row ->
                 com.abrah.nightmare.ui.ToolCard(
                     row = row,
                     busy = busy,
-                    onInstall = { (if (depthKind) onInstallDepth else onInstallPose)?.invoke() },
+                    onInstall = { (if (depthKind) onInstallDepth else if (whole) wholeBody?.onInstall else onInstallPose)?.invoke() },
                     onCancel = { onCancelPose?.invoke() },
-                    detail = stringResource(if (depthKind) R.string.depth_about else R.string.pose_about),
-                    onDelete = { (if (depthKind) onDeleteDepth else onDeletePose)?.invoke() },
+                    detail = stringResource(if (depthKind) R.string.depth_about else if (whole) R.string.whole_body_about else R.string.pose_about),
+                    onDelete = { (if (depthKind) onDeleteDepth else if (whole) wholeBody?.onDelete else onDeletePose)?.invoke() },
                 )
             }
         }
