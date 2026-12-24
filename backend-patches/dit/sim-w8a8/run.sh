@@ -7,7 +7,7 @@
 # flags go to the compiler: -DFULL adds K 2560-4096 and odd column-tile cases (minutes each), -DGAUSS uses roughly
 # Gaussian weights (uniform full-scale blocks are FWHT's worst case), -DAB runs FWHT off/on on the same data,
 # -DNOFIX skips the layout fix (the control: every case must then fail). ARCHS="v73 v79" by default.
-# -DONLY_Q8_4096 / -DONLY_REST run single big cases; -DNOMAP keeps the simulator's own VTCM mapping and -DVSHIFT=<bytes>
+# -DCYC with SIMFLAGS=--timing prints the cycles of each step a value. -DONLY_Q8_4096 / -DONLY_REST run single big cases; -DNOMAP keeps the simulator's own VTCM mapping and -DVSHIFT=<bytes>
 # moves the layout. hexagon-sim needs libncurses.so.5 (a symlink to .so.6 in LD_LIBRARY_PATH works); HMX is enabled
 # by SSR bit 26 (chaintest.c sets it).
 # ⚠ The simulator maps VTCM in 1 MB pages and faults an HMX range that crosses one ("Coprocessor VMEM address error",
@@ -26,5 +26,5 @@ for A in ${ARCHS:-v73 v79}; do
   $T/hexagon-sim -m$A /tmp/w8a8-fix-$A | grep fixtest
   $T/hexagon-clang -m$A -mhvx -mhvx-length=128B -mhmx -O2 "$@" -I$HEXAGON_SDK/incs -I$HEXAGON_SDK/incs/stddef \
     -I$H -I$H/.. -I$H/../.. -I$GGML_TREE/include -I$Q/qurt -I$Q/posix -I$Q "$D/chaintest.c" -o /tmp/w8a8-chain-$A -lhexagon
-  $T/hexagon-sim -m$A /tmp/w8a8-chain-$A | grep -E "rel-err|chaintest|CRASH|exception"
+  $T/hexagon-sim -m$A ${SIMFLAGS:-} /tmp/w8a8-chain-$A | grep -E "rel-err|chaintest|CRASH|exception"
 done
