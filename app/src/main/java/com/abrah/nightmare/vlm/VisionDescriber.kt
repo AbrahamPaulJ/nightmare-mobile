@@ -542,9 +542,10 @@ object VisionDescriber : DescribeModel {
         val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         val rendering = com.abrah.nightmare.RunLock.heldBy != null || com.abrah.nightmare.Backend.streaming()
-        when (unloadFor(mi.availMem, BackendProcess.launchedKey != null, rendering, needBytes)) {
+        val song = com.abrah.nightmare.music.MusicNode.generating
+        when (unloadFor(mi.availMem, BackendProcess.launchedKey != null, rendering, needBytes, song)) {
             Unload.NO -> Unit
-            Unload.REFUSE -> throw IOException(RENDERING)
+            Unload.REFUSE -> throw IOException(if (song) ctx.getString(com.abrah.nightmare.R.string.vlm_song_running) else RENDERING)
             Unload.STOP -> {
                 Log.i(TAG, "free ${mi.availMem shr 20} MB: unloading the checkpoint first")
                 BackendProcess.stop()
@@ -563,9 +564,15 @@ object VisionDescriber : DescribeModel {
      * Enhance tapped during a Run stopped the backend under it and the render was gone. A stream alone is not the
      * test: a Run that is launching, decoding, upscaling or between two nodes has none. [needBytes]: what the chosen
      * model needs free ([PromptSources.needFree], TG-009: 5 GiB for the shipped 4B, more for an 8B or 9B).
+     * ⭐ A [song] being made refuses too (the owner, 2026-12-24): its engine is not a model [loaded] here, so the question went ahead
+     * and Android could end the song.
      */
-    internal fun unloadFor(availBytes: Long, loaded: Boolean, rendering: Boolean, needBytes: Long = PromptSources.MIN_FREE): Unload = when {
-        availBytes >= needBytes || !loaded -> Unload.NO
+    internal fun unloadFor(
+        availBytes: Long, loaded: Boolean, rendering: Boolean, needBytes: Long = PromptSources.MIN_FREE, song: Boolean = false,
+    ): Unload = when {
+        availBytes >= needBytes -> Unload.NO
+        song -> Unload.REFUSE
+        !loaded -> Unload.NO
         rendering -> Unload.REFUSE
         else -> Unload.STOP
     }

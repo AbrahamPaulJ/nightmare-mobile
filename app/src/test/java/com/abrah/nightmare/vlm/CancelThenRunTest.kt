@@ -156,6 +156,31 @@ class CancelThenRunTest {
         }
     }
 
+    /** ⭐ A song's engine is a process of its own: with nothing loaded here the question went ahead, and Android could end the song. */
+    @Test
+    fun aQuestionDuringASongIsRefusedWhenMemoryIsShort() {
+        answer = "ok"
+        val music = com.abrah.nightmare.music.MusicNode
+        val song = scope.launch { music.making { kotlinx.coroutines.awaitCancellation() } }
+        until("the song runs") { music.generating }
+        free(4)
+        val short = ask()
+        until("refused") { short() != null }
+        assertEquals(ctx.getString(com.abrah.nightmare.R.string.vlm_song_running), short()!!.exceptionOrNull()?.message)
+        assertFalse("the vision model was not started", VlmService.MSG_DESCRIBE in got)
+        // Room for both: answered beside the song.
+        free(6)
+        val roomy = ask()
+        until("answered beside it") { roomy() != null }
+        assertEquals("ok", roomy()!!.getOrThrow())
+        song.cancel()
+        until("the song is over") { !music.generating }
+        free(4)
+        val after = ask()
+        until("answered after it") { after() != null }
+        assertEquals("ok", after()!!.getOrThrow())
+    }
+
     /** ⭐ A14-2: the Run after an answer really ends it, and the NEXT question is not the one told to exit. */
     @Test
     fun aRunAfterAnAnswerEndsItAndTheNextQuestionIsAnswered() {

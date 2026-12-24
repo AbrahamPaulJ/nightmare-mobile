@@ -208,6 +208,7 @@
     <string name="enhance_use">사용</string>
     <string name="enhance_again">다시 시도</string>
     <string name="enhance_failed">프롬프트를 확장하지 못했습니다: %1$s</string>
+    <string name="vlm_song_running">노래를 만드는 중이라 둘 다 돌릴 메모리가 부족하니, 끝난 뒤 다시 시도하세요</string>
     <string name="enhance_unusable">답이 쓸 수 있는 프롬프트가 아니었습니다</string>
     <string name="minor_refused">이 앱은 미성년자가 포함된 성적인 내용을 쓰지 않습니다. 입력한 글은 그대로입니다.</string>
     <string name="translate_about">Mozilla의 Firefox Translations 모델을 이 폰에서 오프라인으로 실행합니다.</string>

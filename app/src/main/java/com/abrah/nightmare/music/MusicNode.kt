@@ -550,6 +550,25 @@ object MusicNode : NodeType {
         images: ImageStore,
         say: (String) -> Unit,
         onProgress: (Ops.Progress) -> Unit,
+    ): Value.Video = making { renderSong(context, r, images, say, onProgress) }
+
+    private val songs = java.util.concurrent.atomic.AtomicInteger()
+
+    /** ⭐ A song is being made. ⚠ Its engine is a process of its own, so [BackendProcess.launchedKey] says nothing is loaded. */
+    internal val generating: Boolean get() = songs.get() > 0
+
+    /** [generating] for as long as [block] runs, a failed or cancelled one too. */
+    internal suspend fun <T> making(block: suspend () -> T): T {
+        songs.incrementAndGet()
+        try { return block() } finally { songs.decrementAndGet() }
+    }
+
+    private suspend fun renderSong(
+        context: Context,
+        r: MusicAudio.Request,
+        images: ImageStore,
+        say: (String) -> Unit,
+        onProgress: (Ops.Progress) -> Unit,
     ): Value.Video = withContext(Dispatchers.IO) {
         if (!MusicEngine.inThisBuild) throw IllegalStateException("Music is not in this build")
         if (!MusicEngine.isInstalled(context)) throw IllegalStateException("the music engine is missing from this build")

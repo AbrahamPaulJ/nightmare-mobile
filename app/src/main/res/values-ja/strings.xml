@@ -220,6 +220,7 @@
 <string name="enhance_use">使う</string>
 <string name="enhance_again">もう一度</string>
 <string name="enhance_failed">プロンプトを強化できませんでした：%1$s</string>
+<string name="vlm_song_running">曲を生成中で、両方を動かすにはメモリが足りないため、終わってからもう一度お試しください</string>
 <string name="enhance_unusable">使えるプロンプトが返りませんでした</string>
     <string name="minor_refused">このアプリは未成年者に関わる性的な内容を書きません。入力した文章はそのままです。</string>
 <string name="translate_about">Mozilla の Firefox Translations モデルを、このスマホ上でオフラインで実行します。</string>
