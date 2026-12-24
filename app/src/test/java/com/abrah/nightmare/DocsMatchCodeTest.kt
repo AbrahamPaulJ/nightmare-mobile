@@ -35,4 +35,14 @@ class DocsMatchCodeTest {
         val off = totals.filterValues { it < lo - 1 || it > hi + 1 }
         assertEquals("the guide says $lo to $hi MB", emptyMap<Int, Double>(), off)
     }
+
+    /** ⭐ NOTICE's HexAnima entry names every runner its download holds ([HexAnima.RUNNERS]) and the Wan 2.2 route. */
+    @Test
+    fun noticeNamesEveryHexAnimaRunner() {
+        val notice = File("../NOTICE").readText().replace("\r\n", "\n")
+        val start = notice.indexOf("\nHexAnima (")
+        val entry = notice.substring(start, notice.indexOf("\n\n", start + 1).takeIf { it > 0 } ?: notice.length)
+        val missing = HexAnima.RUNNERS.filter { Regex("\\b$it\\b") !in entry } + listOf("Wan 2.2").filter { it !in entry }
+        assertEquals("NOTICE's HexAnima entry leaves out", emptyList<String>(), missing)
+    }
 }
