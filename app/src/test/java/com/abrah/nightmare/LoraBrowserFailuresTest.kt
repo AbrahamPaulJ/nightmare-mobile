@@ -99,6 +99,14 @@ class LoraBrowserFailuresTest {
         rule.onNodeWithText(app.getString(R.string.lb_key_label)).assertIsDisplayed()
     }
 
+    /** ⭐ Review round 2, network-clients-8: a gated repo is one sentence, not a reportable HTTP 401. */
+    @Test
+    fun aGatedRepoSaysSoInOneSentence() {
+        show { throw LoraSources.Failure.Gated() }
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.lb_err_gated)).assertIsDisplayed()
+    }
+
     @Test
     fun aModelWithNoUsableFileSaysSo() {
         show { LoraSources.Page(listOf(hit(1)), null) }

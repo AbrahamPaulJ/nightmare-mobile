@@ -360,6 +360,7 @@
     <string name="lb_err_key">此 LoRA 需要你的 CivitAI API 密钥。</string>
     <string name="lb_err_bad_key">CivitAI 拒绝了 API 密钥。请在下方或 设置 → 下载 中检查。</string>
     <string name="lb_err_network">无法连接到网站：%1$s</string>
+    <string name="lb_err_gated">此 Hugging Face 仓库需要申请访问权限：本应用只下载公开仓库。</string>
     <string name="lb_key_banner">大多数 CivitAI 的 LoRA 需要你的免费 API 密钥才能下载：civitai.com → Account settings → API Keys。</string>
     <string name="lb_key_link_checkpoints">部分模型需要 CivitAI 密钥：在设置中添加</string>
     <string name="lb_key_label">CivitAI API 密钥</string>

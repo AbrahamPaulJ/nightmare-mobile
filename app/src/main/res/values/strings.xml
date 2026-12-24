@@ -383,6 +383,7 @@
     <string name="lb_err_key">This LoRA needs your CivitAI API key.</string>
     <string name="lb_err_bad_key">CivitAI refused the API key. Check it below or in Settings → Downloads.</string>
     <string name="lb_err_network">Could not reach the site: %1$s</string>
+    <string name="lb_err_gated">This Hugging Face repo is gated: the app downloads only open repos.</string>
     <string name="lb_key_banner">Most CivitAI LoRAs download only with your free API key: civitai.com → Account settings → API Keys.</string>
     <string name="lb_key_link_checkpoints">Some checkpoints need a CivitAI key: add it in Settings</string>
     <string name="lb_key_label">CivitAI API key</string>

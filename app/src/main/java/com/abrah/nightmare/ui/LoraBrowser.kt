@@ -390,6 +390,7 @@ private fun failureText(e: Throwable): String = when (e) {
     is LoraSources.Failure.RegionBlocked -> stringResource(R.string.lb_err_region)
     is LoraSources.Failure.NeedsKey -> stringResource(R.string.lb_err_key)
     is LoraSources.Failure.BadKey -> stringResource(R.string.lb_err_bad_key)
+    is LoraSources.Failure.Gated -> stringResource(R.string.lb_err_gated)
     is LoraSources.Failure.EarlyAccess ->
         e.until?.let { stringResource(R.string.lb_early_access_until, it.substringBefore('T')) }
             ?: stringResource(R.string.lb_early_access)
