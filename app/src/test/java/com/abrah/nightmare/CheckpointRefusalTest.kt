@@ -126,6 +126,21 @@ class CheckpointRefusalTest {
         assertFalse(DitEngine.isInstalled(ctx))
     }
 
+    /**
+     * ⭐ downloads-3: a download stopped 1,000 bytes short resumes on a phone with room for the rest and the import's
+     * copy. The check read the scratch name, while the bytes sit in its `.part`, and asked for the whole file twice.
+     */
+    @Test fun aNearlyFinishedDownloadResumesOnANearlyFullPhone() {
+        val b = anima("F16", null)
+        val scratch = ModelCatalog.downloads(ctx).apply { mkdirs() }
+        val name = "ckpt_${"v${b.contentHashCode()}".filter { it.isLetterOrDigit() }.take(16)}.safetensors.part"
+        File(scratch, "$name.part").writeBytes(b.copyOf(b.size - 1_000))
+        // Room for one and a half files, in blocks of 4 KB: the whole file twice does not fit.
+        val blocks = (b.size * 3L / 2 / 4096).toInt()
+        org.robolectric.shadows.ShadowStatFs.registerStats(scratch.absolutePath, blocks, blocks, blocks)
+        assertArrayEquals(b, download(b).getOrThrow().also { it.deleteOnExit() }.readBytes())
+    }
+
     /** A real CivitAI file's header, names, types and shapes only (`resources/headers`), and no weights behind it. */
     private fun header(name: String): ByteArray {
         val h = java.util.zip.GZIPInputStream(javaClass.getResourceAsStream("/headers/$name.json.gz")!!).readBytes()

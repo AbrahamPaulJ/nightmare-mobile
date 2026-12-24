@@ -48,7 +48,7 @@ object LoraInstall {
         // ⚠ Audit A05-1: keyed by the file's own address. A Hugging Face version id is the path in the repo, the same
         // for every repo, so a cancelled download of one repo's file was resumed with another repo's bytes.
         val part = File(scratch, "lora_${file.url.hashCode().toUInt()}_$name.part")
-        ModelInstaller.requireFreeSpace(scratch, resolved.bytes - part.length().coerceAtMost(resolved.bytes))
+        ModelInstaller.requireFreeSpace(scratch, resolved.bytes - ModelInstaller.partialBytes(part).coerceAtMost(resolved.bytes))
         ModelInstaller.fetch(resolved.url, part, resolved.bytes, "downloading", onProgress, isCancelled)
 
         if (file.sha256 != null) {

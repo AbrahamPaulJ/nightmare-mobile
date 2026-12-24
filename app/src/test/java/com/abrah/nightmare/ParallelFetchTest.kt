@@ -182,4 +182,19 @@ class ParallelFetchTest {
         assertFalse(d.exists())
         assertFalse("nothing written", File(d.path + ".part").exists())
     }
+
+    /** ⭐ downloads-3: the bytes already downloaded, whichever partial holds them. */
+    @Test
+    fun partialBytesCountsEveryKindOfPartial() {
+        val d = dest()
+        assertEquals(0L, ModelInstaller.partialBytes(d))
+        File(d.path + ".part").writeBytes(ByteArray(700))
+        assertEquals(700L, ModelInstaller.partialBytes(d))
+        File(d.path + ".part").delete()
+        java.io.RandomAccessFile(File(d.path + ".mt"), "rw").use { it.setLength(4_000) }
+        File(d.path + ".mt.ranges").writeText("100 200 300 400")
+        assertEquals(1_000L, ModelInstaller.partialBytes(d))
+        d.writeBytes(ByteArray(4_000))
+        assertEquals(4_000L, ModelInstaller.partialBytes(d))
+    }
 }

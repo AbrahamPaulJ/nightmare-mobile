@@ -142,12 +142,12 @@ object ModelInstaller {
         if (spec.active.isNotEmpty()) {
             val need = fetchList.filter(wanted).sumOf { f ->
                 val out = File(modelDir, f.name)
-                val have = out.takeIf { it.isFile }?.length() ?: 0L
                 when {
-                    f.convert == null -> (f.bytes - have).coerceAtLeast(0L)
-                    have == f.bytes -> 0L
+                    // ⚠ downloads-3: what a `.part` or `.mt` already holds is not asked for again.
+                    f.convert == null -> (f.bytes - partialBytes(out)).coerceAtLeast(0L)
+                    out.isFile && out.length() == f.bytes -> 0L
                     // ⚠ A conversion holds its source and its output at once.
-                    else -> f.sourceBytes - (sourceOf(out).takeIf { it.isFile }?.length() ?: 0L) + f.bytes
+                    else -> f.sourceBytes - partialBytes(sourceOf(out)).coerceAtMost(f.sourceBytes) + f.bytes
                 }
             }
             requireFreeSpace(modelDir, need)
@@ -214,9 +214,9 @@ object ModelInstaller {
         // three quarters of the way through and leaving both behind.
         // ⚠⚠ For SDXL that is ~7.5 GB free for a 3.7 GB model, and this check
         // is the only thing that says so before an hour of downloading.
-        requireFreeSpace(cache, (build.bytes + build.extras.sumOf { it.second }) * 2)
-
         val zip = File(cache, build.archive)
+        requireFreeSpace(cache, (build.bytes + build.extras.sumOf { it.second }) * 2 - partialBytes(zip).coerceAtMost(build.bytes))
+
         download(spec, build, zip, onProgress, isCancelled)
         extract(spec, zip, modelDir, onProgress, isCancelled)
         // ⚠ Deleted on success only. A failed extract keeps the archive so a
@@ -276,6 +276,22 @@ object ModelInstaller {
             for ((name, _) in b.extras) discard(File(ModelCatalog.downloads(context), name))
         }
         return kept
+    }
+
+    /**
+     * ⭐ downloads-3: the bytes of [dest] already on the phone: [dest] itself, its single-stream `.part`, or what
+     * `.mt.ranges` says the parallel `.mt` holds (sized up front, but only the written ranges take space).
+     * ⚠ A free-space check that read [dest] alone saw 0 for every partial: a 7.1 GB download stopped at 6.5 GB asked
+     * for 6.8 GB more.
+     */
+    internal fun partialBytes(dest: File): Long {
+        if (dest.isFile) return dest.length()
+        val part = partOf(dest)
+        if (part.isFile) return part.length()
+        if (!File(dest.path + ".mt").isFile) return 0L
+        return runCatching {
+            File(dest.path + ".mt.ranges").readText().trim().split(' ').sumOf { it.toLong() }
+        }.getOrDefault(0L)
     }
 
     /** ⚠ A download, its single-stream partial (`.part`) and its parallel one ([fetchParallel]'s `.mt` + `.mt.ranges`). */
