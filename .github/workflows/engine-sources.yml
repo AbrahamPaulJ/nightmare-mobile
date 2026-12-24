@@ -1,0 +1,17 @@
+# Both hosts hold the engines DitEngine.kt pins (tools/check_engine_sources.py): a pin whose Hugging Face copy was forgotten is red here.
+name: engine-sources
+on:
+  workflow_dispatch:
+  push:
+    paths: ["app/src/main/java/com/abrah/nightmare/DitEngine.kt", "tools/check_engine_sources.py", ".github/workflows/engine-sources.yml"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/check_engine_sources.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
