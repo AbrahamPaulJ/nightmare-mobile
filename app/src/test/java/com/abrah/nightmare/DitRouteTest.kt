@@ -175,6 +175,9 @@ class DitRouteTest {
         assertEquals("every approved family, and Qwen Turbo", DitRoute.INT8_FAMILIES + Family.QWEN21, int8.map { it.family }.toSet())
         DitRoute.setForTest(int8.drop(1).associate { it.id to RunOn.NPU_INT8 })  // the first stays on Auto
         assertTrue("before: INT8, by Auto and by hand", int8.all { DitRoute.int8(it, s25) })
+        // A phone that passed the test (or has not run it): no reason on any row, so the popup says nothing of a test.
+        for (m in ModelCatalog.all) for (on in RunOn.entries) assertFalse("${m.id} ${on.name}: no word of the test", DitRoute.whyNot(m, on, s25) == DitRoute.No.INT8_FAILED)
+        for (m in int8) assertEquals("${m.id}: the row can be picked", null, DitRoute.whyNot(m, RunOn.NPU_INT8, s25))
         DeviceProbe.hmxI8BadForTest(true)
         for (m in int8) {
             assertEquals(m.id, DitRoute.No.INT8_FAILED, DitRoute.whyNot(m, RunOn.NPU_INT8, s25))
