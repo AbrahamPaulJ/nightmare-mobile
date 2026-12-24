@@ -2973,6 +2973,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             times = { id -> if (id == TOTAL_MS_KEY) lastRunMs else lookMs?.takeIf { id == nodeId } ?: nodeMs[id] },
             ranOn = nodeRanOn.toMap(),
             fixed = fixedFor(canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first, canvas.workflow.graph),
+            clip = canvas.videos[nodeId]?.let(::clipLengthOf),
         ) { id ->
             com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail }
         }
@@ -7961,7 +7962,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal suspend fun refreshResultsNow() {
         val turn = ++resultsAsked
         // ⚠ ONE listing: `grouped()` used to list and parse every result's JSON a second time.
-        val (all, bytes) = withContext(Dispatchers.IO) { results.all() to results.bytes() }
+        // ⭐ A clip kept before its length was stored gets it here, once, off the main thread ([ResultsStore.withClipLengths]).
+        val (all, bytes) = withContext(Dispatchers.IO) { results.withClipLengths(results.all()) to results.bytes() }
         // ⚠ An older read landing late must not undo a newer one. Not "only the newest", as [refreshModels]: a caller
         // waiting for its own item would then return before anything showed it.
         if (turn < resultsShown) return
@@ -9103,7 +9105,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // one lives in `files/results/` and does not evaporate — keeping it
         // there is the whole reason `ResultsStore` copies it ([Result.videoPath]).
         keptClip(id)?.let { clip ->
-            Share.video(getApplication(), clip, "nightmare-" + id)
+            // ⭐ With its Info as the message, as a picture's is: the clip's length included.
+            Share.video(getApplication(), clip, "nightmare-" + id, shareTextFor(id))
             return@shareOffMain null
         }
         val png = results.fullBytes(id) ?: return@shareOffMain text(R.string.share_picture_missing)
@@ -9525,7 +9528,26 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun detailsOf(r: com.abrah.nightmare.canvas.Result): List<Pair<String, String>> {
         val g = results.flow(r.id)?.workflow?.graph ?: return emptyList()
         // ⭐ The same Time rows as the canvas's info ([detailsOfNode]), from the run that made it.
-        return detailsOfGraph(g, null, r.width, r.height, times = { id: String -> r.times[id] }.takeIf { r.times.isNotEmpty() }, ranOn = r.ranOn, fixed = r.fixedPrompts) { r.seed }
+        return detailsOfGraph(
+            g, null, r.width, r.height, times = { id: String -> r.times[id] }.takeIf { r.times.isNotEmpty() }, ranOn = r.ranOn,
+            fixed = r.fixedPrompts, clip = r.clipLength ?: r.videoPath?.let(::clipLengthOf),
+        ) { r.seed }
+    }
+
+    /** ⭐ Clip lengths read for Info and the viewer, by file path ([clipLengthOf]). Compose state: a read lands on screen. */
+    private val clipLengths = androidx.compose.runtime.mutableStateMapOf<String, com.abrah.nightmare.canvas.ClipLength>()
+    private val clipLengthAsked = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * ⭐ The length of the clip at [path], or null until it is read: the file is opened once, on IO, never on Main (Info
+     * is drawn there). ⚠ On Main.
+     */
+    internal fun clipLengthOf(path: String): com.abrah.nightmare.canvas.ClipLength? {
+        clipLengths[path]?.let { return it }
+        if (clipLengthAsked.add(path)) viewModelScope.launch {
+            withContext(Dispatchers.IO) { com.abrah.nightmare.canvas.ClipLength.reader(java.io.File(path)) }?.let { clipLengths[path] = it }
+        }
+        return null
     }
 
     /**
@@ -9556,6 +9578,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         ranOn: Map<String, String> = emptyMap(),
         /** ⭐ [com.abrah.nightmare.canvas.Result.fixedPrompts]. */
         fixed: Map<String, String> = emptyMap(),
+        /** ⭐ The clip's length, when this is a clip or a song ([com.abrah.nightmare.canvas.Result.clipMs]). */
+        clip: com.abrah.nightmare.canvas.ClipLength? = null,
         rolled: (String) -> String?,
     ): List<Pair<String, String>> {
         val types = typesFor(g)
@@ -9643,9 +9667,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             p[MediaOutputNode.SCALE]?.takeIf { it.isNotBlank() }?.let { out += "Upscale" to it }
         }
 
+        /**
+         * ⭐ How long the clip or song is, beside its size (the owner, 2026-12-24: "for video its shows output res but not
+         * output duration"). ⚠ A song's frames are its cover's, so it says seconds only.
+         */
+        fun appendLength() {
+            val c = clip ?: return
+            val song = g.nodes.any { it.type == com.abrah.nightmare.music.MusicNode.name }
+            out += text(R.string.info_length) to com.abrah.nightmare.canvas.clipLengthText(getApplication(), c, framesToo = !song)
+        }
+
         val s = samplers.lastOrNull()
         if (s == null) {
             if (width > 0) out += "Size" to "${width}x$height"
+            appendLength()
             out += "Nodes" to g.nodes.size.toString()
             appendUpscaler()
             appendTimes()
@@ -9690,6 +9725,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ A video node has no `model` knob (the node IS the model), so the loop above never named it.
         if (samplers.size == 1 && type?.widgets.orEmpty().none { it.name == "model" }) modelOf(s, types)?.let { out += "Model" to it }
         if (width > 0) out += "Output" to "${width}x$height"
+        appendLength()
         appendUpscaler()
         appendTimes()
         if (samplers.size > 1) out += "Samplers in the chain" to samplers.size.toString()
@@ -9939,7 +9975,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     else -> "*/*"
                 }
                 // ⭐ The pictures' Info as the message ([shareTextFor]); several are told apart by a blank line.
-                val text = list.filter { keptClip(it) == null }.mapNotNull { shareTextFor(it) }
+                val text = list.mapNotNull { shareTextFor(it) }
                     .joinToString("\n\n").ifBlank { null }
                 com.abrah.nightmare.Share.many(ctx, entries, mime, "Share", text)
             }

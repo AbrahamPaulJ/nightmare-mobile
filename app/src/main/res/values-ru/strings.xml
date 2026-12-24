@@ -788,6 +788,9 @@
     <string name="upscale_kept">Увеличено: сохранено как новый результат</string>
     <string name="info_time_upscale">Время · увеличение</string>
     <string name="info_time_ultrafix">Время · UltraFix</string>
+    <string name="info_length">Длительность</string>
+    <string name="info_length_frames">%1$s с, кадров: %2$d, %3$d к/с</string>
+    <string name="info_length_seconds">%1$s с</string>
     <string name="upscale_not_done">Не увеличено: %1$s</string>
     <string name="upscale_output_checkbox">Увеличение включается флажком на выходном узле</string>
     <string name="upscale_already_running">Уже увеличивается с помощью %1$s</string>

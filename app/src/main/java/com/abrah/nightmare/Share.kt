@@ -84,10 +84,10 @@ object Share {
      * covers, and a kept one lives in app-private `files/results/`, which no
      * provider path covers either.
      */
-    fun video(context: Context, file: File, name: String) {
+    fun video(context: Context, file: File, name: String, text: String? = null) {
         val f = File(staging(context), sanitise(name) + ".mp4")
         file.copyTo(f, overwrite = true)
-        send(context, uriFor(context, f), "video/mp4", "Share clip")
+        send(context, uriFor(context, f), "video/mp4", "Share clip", text)
     }
 
     /**
