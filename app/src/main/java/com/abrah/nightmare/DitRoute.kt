@@ -84,10 +84,10 @@ object DitRoute {
     /**
      * ⭐ Where Auto runs an [INT8_MODELS] model in INT8: v79, the S25's class, with a measured pair (2026-12-25, 1024², 8 steps:
      * 98 s of sampling in fp16, 48 in INT8, both clean); and v75, the S25 held to it with the chip's own 2.75 GiB and `all=disk`, no real
-     * 8 Gen 3 yet. ⚠ v81 keeps fp16 in Auto and INT8 as a pick: its
+     * 8 Gen 3 yet; and v73 the same way at 2.0 GiB, experimental ([ModelSpec.v73ExperimentalOn]). ⚠ v81 keeps fp16 in Auto and INT8 as a pick: its
      * skel packs the 8-bit numbers with code of its own (`dit/115`, `__HVX_ARCH__ >= 81`), and no Gen 5 phone has made the pair.
      */
-    private val INT8_MODEL_AUTO_ARCHES = setOf(75, 79)
+    private val INT8_MODEL_AUTO_ARCHES = setOf(73, 75, 79)
 
     /** ⚠ A test's families in place of [INT8_FAMILIES]. */
     @androidx.annotation.VisibleForTesting
@@ -147,7 +147,8 @@ object DitRoute {
         RunOn.NPU_INT8 -> whyNot(spec, RunOn.NPU, caps) ?: when {
             RunOn.NPU_INT8 !in rows(spec) -> No.UNTESTED  // (no row shows this one)
             spec.i8HmxOn(caps) -> No.INT8_ALWAYS
-            caps.arch !in 75..81 || spec.noHmxOn(caps) -> No.INT8_CHIP
+            // ⭐ v73 with a right fp16 unit (8 Gen 2, 7+ Gen 3) for [INT8_MODELS] alone, as Wan runs there ([ModelSpec.v73VideoInt8]).
+            (caps.arch !in 75..81 && !(caps.arch == 73 && spec.id in INT8_MODELS)) || spec.noHmxOn(caps) -> No.INT8_CHIP
             // ⭐ The engine tests its INT8 products at every INT8 launch. Until 2026-12-24 a failure was remembered and Auto chose INT8 again.
             DeviceProbe.hmxI8Bad -> No.INT8_FAILED
             !spec.int8Helps -> No.INT8_WEIGHTS

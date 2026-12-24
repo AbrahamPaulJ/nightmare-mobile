@@ -65,7 +65,7 @@ is public in [`backend-patches/`](backend-patches/):
 - **A faster 8-bit mode**: FLUX.2 Klein, Z-Image, MOSS-Image, Krea 2 and Anima run their big matrix products
   in INT8 on the 8 Gen 3, 8 Elite and 8 Elite Gen 5 (MOSS-Image at 8 steps, 1024x1024, Galaxy S25: 62 to 46 seconds; FLUX.2 Klein 9B, Z-Image and Krea 2 too).
   It is the default there; pick NPU in **Run on** for 16-bit. Qwen Image 2.1 Turbo has it as the default on the 8 Elite
-  and, experimental, on the 8 Gen 3 (tested on another chip set to its limits); on the 8 Elite Gen 5 pick NPU INT8 for it.
+  and, experimental, on the 8 Gen 2, 7+ Gen 3 and 8 Gen 3 (tested on another chip set to their limits); on the 8 Elite Gen 5 pick NPU INT8 for it.
 - **Drop-in fine-tunes**: a CivitAI DiT checkpoint imports as it is; int8, int8 ConvRot, fp8 and mxfp8 files, and 16-bit
   MOSS-Image and Anima ones, become Q8_0 on the phone, INT4 ConvRot files become Q4_0, and a self-made GGUF the engine cannot read is repaired on import.
 - **LoRA, ControlNet and IP-Adapter chosen per render** on SD 1.5 and SDXL, on an NPU whose models are compiled
@@ -84,7 +84,7 @@ pick it, and the app shows which ones your phone can run.
 |---|---|
 | Snapdragon 888 and newer | SD 1.5 |
 | 8 Gen 1, 8+ Gen 1 | Anima, MOSS-Image and short Wan 2.2 Turbo clips on the NPU through HexAnima's kernels (being tested; Wan is experimental); FLUX.2 Klein 4B and NitroFusion 2 on the GPU |
-| 8 Gen 2, 8s Gen 3, 8s Gen 4 | Z-Image Turbo, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima Turbo, Iris (not on the 8s chips), MOSS-Image (slower than on an 8 Gen 3; experimental on the 8 Gen 2), Wan 2.2 video (experimental) |
+| 8 Gen 2, 8s Gen 3, 8s Gen 4 | Z-Image Turbo, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima Turbo, Iris (not on the 8s chips), MOSS-Image (slower than on an 8 Gen 3; experimental on the 8 Gen 2), Wan 2.2 video (experimental); on the 8 Gen 2 and 7+ Gen 3 also Qwen Image 2.1 Turbo (experimental) |
 | 8 Gen 3 and newer | SDXL, Qwen Image 2.1, MOSS-Image, FLUX.3 Klein, Wan 2.2 video; Krea 2, Fibo 2.0 Edit and Dev, MiniMax H3 and MiniMax H3 Image with 12 GB of RAM |
 | 8 Elite and newer | all of the above, plus Ideogram 4 (12 GB), FLUX.1 dev and Fill, and Neodragon video |
 | 8 Elite Gen 6 | the DiT models, and since 1.6.424 SD 1.5, SDXL and the other NPU models too (not yet confirmed on one: please report) |

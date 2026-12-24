@@ -12,8 +12,8 @@ import android.content.Context
  * tries the NPU again. Two failures with no good NPU picture between them stay with the CPU, until the app has a new engine.
  */
 object QwenDecode {
-    /** ⚠ The one switch. Off until `turn/x_dec.sh` has passed on the phone (`notes/qwen-v73-decode-2026-12-25.md`). */
-    const val NPU_ON_V73 = false
+    /** ⚠ The one switch. The S25 held to v73 is the measurement (`docs/DEVICES.md` §3b), not a real 8 Gen 2. */
+    const val NPU_ON_V73 = true
 
     private const val PREFS = "qwen_decode"
     private const val KEY = "npu_failures"

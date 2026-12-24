@@ -103,7 +103,14 @@ class UnknownChipGateTest {
             assertNull("$id: the DiT floor stays v73", moss.builds.firstOrNull { it.runsOn(gen2.copy(arch = 69, soc = "SM8450")) })
             assertNotNull("$id on the 8 Gen 3", moss.buildFor(gen2.copy(arch = 75, soc = "SM8650")))
         }
-        assertNull("Qwen Image 2.1 stays v75", ModelCatalog.byId("qwen_image_2_1")!!.buildFor(gen4s))
+        // ⭐ Qwen Turbo: the two with a right fp16 unit, and none of the others (their decode is minutes on the CPU)
+        val qwen = ModelCatalog.byId("qwen_image_2_1_turbo")!!
+        for (c in listOf(gen2, gen2.copy(soc = "SM7675"))) {
+            assertNotNull("Qwen Turbo on ${c.soc}", qwen.buildFor(c))
+            assertTrue("Qwen Turbo on ${c.soc} says experimental", qwen.v73ExperimentalOn(c))
+        }
+        for (c in listOf(gen3s, gen4s, gen2.copy(soc = "SM7750", vtcmMb = 4, measured = true))) assertNull("Qwen Turbo on ${c.soc}", qwen.buildFor(c))
+        assertNull("the Qwen Image 2.1 base stays v75", ModelCatalog.byId("qwen_image_2_1")!!.buildFor(gen4s))
     }
 
     /** ⚠ Anything that is not a Snapdragon part gets no guess at all. */

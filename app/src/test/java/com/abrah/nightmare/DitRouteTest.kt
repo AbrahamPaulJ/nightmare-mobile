@@ -174,7 +174,8 @@ class DitRouteTest {
                 Case("Wan, no Run on", ModelCatalog.WAN22, s25, false),
                 Case("Qwen Turbo on an 8 Gen 3", qwenTurbo, g3, true),
                 Case("Qwen Turbo on an 8 Elite Gen 5, not measured: a pick only", qwenTurbo, g5, false),
-                Case("Qwen Turbo on an 8 Gen 2", qwenTurbo, s25.copy(arch = 73, soc = "SM8550"), false),
+                Case("Qwen Turbo on an 8 Gen 2", qwenTurbo, s25.copy(arch = 73, soc = "SM8550"), true),
+                Case("Qwen Turbo on a 7+ Gen 3", qwenTurbo, s25.copy(arch = 73, soc = "SM7675"), true),
                 Case("Qwen Turbo on an 8s Gen 4", qwenTurbo, s8g4, false),
                 Case("the Qwen base model, not measured", ModelCatalog.byId("qwen_image_2_1")!!, s25, false),
                 Case("a Qwen import, not measured", import(CustomModels.DIT_GGUF, Family.QWEN21), s25, false),
@@ -237,7 +238,7 @@ class DitRouteTest {
 
     /**
      * ⭐ Qwen's fused blocks (engine `dit/240`) run with INT8 alone. Everywhere else the launch turns them off, so the 16-bit pick
-     * draws the picture 1.6.483 drew at that seed, and a chip below v75 gets the graph it was tested with.
+     * draws the picture 1.6.483 drew at that seed, and the 8s chips get the graph they were tested with.
      */
     @Test
     fun qwenKeepsItsOldGraphOutsideInt8() {
@@ -249,7 +250,11 @@ class DitRouteTest {
             assertEquals("picked ${on.name}: 16-bit, the old graph", mapOf(off), BackendProcess.hmxEnv(qwenTurbo, s25))
         }
         DitRoute.setForTest(emptyMap())
-        assertEquals("an 8 Gen 2", mapOf(off), BackendProcess.hmxEnv(qwenTurbo, s25.copy(arch = 73, soc = "SM8550")))
+        val gen2 = s25.copy(arch = 73, soc = "SM8550")
+        assertEquals("an 8 Gen 2: INT8, fused", mapOf(BackendProcess.W8A8_KEY to "1"), BackendProcess.hmxEnv(qwenTurbo, gen2))
+        DitRoute.setForTest(mapOf(qwenTurbo.id to RunOn.NPU))
+        assertEquals("...and 16-bit by hand", mapOf(off), BackendProcess.hmxEnv(qwenTurbo, gen2))
+        DitRoute.setForTest(emptyMap())
         val s8 = BackendProcess.hmxEnv(qwenTurbo, s8g4)
         assertEquals("an 8s Gen 4: its own INT8 route", "1", s8[BackendProcess.W8A8_KEY])
         assertEquals("...on the old graph", "0", s8[BackendProcess.QWEN21_FUSED_KEY])

@@ -744,12 +744,12 @@ data class ModelSpec(
         builds.any { caps.supportsArch(it.minArch) }
 
     /**
-     * ⭐ Built-in MOSS, Wan 2.2 Turbo and Fun Control on the 8 Gen 2 and 7+ Gen 3: offered, and said to be experimental. Measured on
+     * ⭐ Built-in MOSS, Qwen Image 2.1 Turbo, Wan 2.2 Turbo and Fun Control on the 8 Gen 2 and 7+ Gen 3: offered, and said to be experimental. Measured on
      * the S25 held to v73 with their 2.0 GiB budget, not on a real one. ⚠ Not the 8s chips and the 7 Gen 4 (their note is the 8-bit mode's), nor a phone whose fp16 failed:
      * that one takes the 8s chips' route ([int8VideoOn]), with their note and their full size (`WanVideoNode.turboOn`).
      */
     fun v73ExperimentalOn(caps: DeviceProbe.Caps): Boolean =
-        ((family == Family.MOSS && !isCustom) || id in ModelCatalog.INT8_VIDEO_IDS) && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && !caps.ditNoHmx
+        ((family == Family.MOSS && !isCustom) || id in ModelCatalog.INT8_VIDEO_IDS || id in DitRoute.INT8_MODELS) && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && !caps.ditNoHmx
 
     /**
      * ⭐ Wan on the 8 Gen 2 and 7+ Gen 3 runs its products in INT8 beside a right fp16 HMX, until this phone's int8 self-test fails:
@@ -839,6 +839,9 @@ data class ModelSpec(
      */
     fun buildFor(caps: DeviceProbe.Caps): Build? {
         if (hexOnly && !DitRoute.hexAnima(this, caps)) return null
+        // ⚠ Qwen Turbo on v73 is for a right fp16 unit (8 Gen 2, 7+ Gen 3). The 8s chips and the 7 Gen 4 decode it on the CPU, minutes
+        // a picture: not offered there. An import still runs, as before.
+        if (id in DitRoute.INT8_MODELS && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && caps.ditNoHmx) return null
         // ⭐ The GPU route ([DitGpu]): the GGUF Q4_0 build whatever the NPU's arch, the format the Adreno kernels run
         // (no FP8 there), and the one a v69 phone, which no DiT build here targets, can render at all.
         // ⭐ [DitRoute.gpu]: Auto's rule or the person's Run on pick.

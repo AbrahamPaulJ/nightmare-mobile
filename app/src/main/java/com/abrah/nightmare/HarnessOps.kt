@@ -1488,7 +1488,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         ) } finally { BackendIdle.end(); RunWakeLock.end() }
         val ms = System.currentTimeMillis() - t0
         when (r) {
-            is Ops.Result.Err -> say("dit_bench ${spec.id} $mode,$steps FAILED after $ms ms. Http ${r.code} ${r.body.take(200)}", bad = true)
+            is Ops.Result.Err -> say("dit_bench ${spec.id} $mode,$steps FAILED after $ms ms. Http ${r.code} ${explainOpFailure(r.code, r.body).take(200)}", bad = true)
             is Ops.Result.Ok -> {
                 java.io.File(dir, "${spec.id}_${mode}_$steps.png").writeBytes(r.value.png)
                 say("dit_bench ${spec.id} $mode,$steps ${res.width}x${res.height}  $ms ms")

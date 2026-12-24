@@ -374,9 +374,10 @@ class ModelCatalogTest {
         assertEquals(16, BackendProcess.vaeTile(klein9))
         // ⭐ GitHub #167: MOSS (the FLUX.2 VAE) died the same way, image to image at 640x832 on an S25 Ultra.
         assertEquals(16, BackendProcess.vaeTile(ModelCatalog.byId("moss_image")))
-        // ⭐ GitHub #143: Qwen decodes on the CPU on a known v73 chip only.
+        // ⭐ GitHub #143: Qwen decodes on the CPU on a known v73 chip without a right fp16 unit ([QwenDecode]).
         val qwen = ModelCatalog.byId("qwen_image_2_1_turbo")
-        assertEquals(true, BackendProcess.v73CpuVae(qwen, DeviceProbe.Caps(73, 8, measured = true, soc = "SM8550")))
+        assertEquals(true, BackendProcess.v73CpuVae(qwen, DeviceProbe.Caps(73, 8, measured = true, soc = "SM8635")))
+        assertEquals(false, BackendProcess.v73CpuVae(qwen, DeviceProbe.Caps(73, 8, measured = true, soc = "SM8550")))
         assertEquals(false, BackendProcess.v73CpuVae(qwen, DeviceProbe.Caps(75, 8, measured = true, soc = "SM8650")))
         assertEquals(false, BackendProcess.v73CpuVae(krea, DeviceProbe.Caps(73, 8, measured = true, soc = "SM8550")))
         assertEquals("2.75", BackendProcess.lowArchDitBudget(ModelCatalog.byId("flux2_klein_4b"), 75))
@@ -589,7 +590,7 @@ class ModelCatalogTest {
         val onV69 = ModelCatalog.all.filter { it.isDit && it.buildFor(v69) != null }.map { it.id }.toSet()
         assertEquals(setOf("anima_turbo_1_1", "anima_turbo_1_2b", "anima_29b_preview"), onV69)
         // ⚠ Not run right at v73: they keep the v75 floor.
-        for (id in listOf("qwen_image_2_1", "qwen_image_2_1_turbo", "krea2_turbo")) {
+        for (id in listOf("qwen_image_2_1", "krea2_turbo")) {
             assertEquals("$id must not open on v73", null, ModelCatalog.byId(id)!!.buildFor(v73))
         }
         assertEquals(75, ModelCatalog.DIT_GGML_MIN_ARCH)
@@ -621,7 +622,7 @@ class ModelCatalogTest {
 
     /**
      * ⭐ Qwen Image 2.1 Turbo: a second entry beside the base (2026-10-14), 8 steps, one Q4_0 build for
-     * every phone from v75, the base's parts in its OWN directory (the backend reads no other).
+     * every phone from v73, the base's parts in its OWN directory (the backend reads no other).
      */
     @Test
     fun qwenTurboIsASecondEntryWithTheBasesParts() {
@@ -629,7 +630,7 @@ class ModelCatalogTest {
         assertEquals(Family.QWEN21, turbo.family)
         assertEquals(8, turbo.steps)
         assertTrue(turbo.ownDitParts)
-        for (ram in listOf(11_379_968L * 1024, 15L shl 30, 0L)) for (arch in listOf(75, 79)) {
+        for (ram in listOf(11_379_968L * 1024, 15L shl 30, 0L)) for (arch in listOf(73, 75, 79)) {
             val files = turbo.buildFor(caps(arch, 8, ram))!!.files.ifEmpty { turbo.files }
             assertEquals(ModelCatalog.QWEN21_TURBO_Q4, files.first { it.name.startsWith("dit.") })
         }
