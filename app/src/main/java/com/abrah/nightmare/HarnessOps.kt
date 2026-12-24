@@ -191,7 +191,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 val token = com.abrah.nightmare.api.ApiSettings.token(ctx)
                 android.util.Log.i("Harness", "api token $token")
                 say("api: ${if (arg != "off") "on" else "off"} " +
-                    com.abrah.nightmare.api.ApiService.addresses().joinToString { "$it:${com.abrah.nightmare.api.ApiSettings.PORT}" } +
+                    com.abrah.nightmare.api.ApiService.addresses(ctx).joinToString { "$it:${com.abrah.nightmare.api.ApiSettings.PORT}" } +
                     " token …${token.takeLast(4)}")
             }
             "workflow_io" -> workflowRoundTrip()

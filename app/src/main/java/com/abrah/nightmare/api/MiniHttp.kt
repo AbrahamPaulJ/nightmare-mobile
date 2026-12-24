@@ -24,7 +24,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * ⚠ [allow] is asked about every peer BEFORE a byte is read: the server binds every
  * interface (a phone on Wi-Fi has no other way to be reached), and "LAN only" is
- * enforced here ([isLocalPeer]), not by the bind.
+ * enforced here ([isLocalPeer]), not by the bind. [arrived] is asked too, about the connection's own end: on the
+ * phone it refuses one that came in over mobile data ([ApiNetwork], local-api-2).
  * ⚠ Bounded: headers 16 KB in [HEAD_DEADLINE_MS], body [MAX_BODY] (base64 pictures), 30 s per read.
  * ⚠ A body over [OPEN_BODY] is read only when [admit] passes on the headers alone: a peer with no
  * token cannot make the phone allocate 64 MB per connection (pre-auth memory DoS).
@@ -33,6 +34,8 @@ class MiniHttp(
     private val port: Int,
     private val handler: (Request, Response) -> Unit,
     private val allow: (InetAddress) -> Boolean = ::isLocalPeer,
+    /** ⭐ Asked with the connection's LOCAL address, after [allow]: false closes it unanswered, as [allow] does. */
+    private val arrived: (InetAddress) -> Boolean = { true },
     /** Asked with the body still EMPTY. Null = every body is read (the tests' plain servers). */
     private val admit: ((Request) -> Boolean)? = null,
     /**
@@ -201,6 +204,12 @@ class MiniHttp(
                     continue
                 }
                 if (!allow(c.inetAddress)) {
+                    runCatching { c.close() }
+                    continue
+                }
+                // ⚠ local-api-2: a lookup that throws must not end this thread (A08-3); it serves, as before.
+                if (!runCatching { arrived(c.localAddress) }.getOrDefault(true)) {
+                    onDrop("${c.inetAddress} came in on a network the API refuses (mobile data): connection closed")
                     runCatching { c.close() }
                     continue
                 }

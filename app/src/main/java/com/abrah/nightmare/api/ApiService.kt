@@ -16,8 +16,6 @@ import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.Prefs
 import com.abrah.nightmare.R
 import com.abrah.nightmare.SelectedModel
-import java.net.Inet4Address
-import java.net.NetworkInterface
 
 /**
  * ⭐⭐ Holds the API's server ([MiniHttp] → [NightmareApi]) while Settings → API is on.
@@ -32,7 +30,7 @@ class ApiService : Service() {
     private var server: MiniHttp? = null
 
     /** ⚠ The tests' only: what [addresses] would say. */
-    internal var listAddresses: () -> List<String> = { addresses() }
+    internal var listAddresses: () -> List<String> = { addresses(this) }
 
     /**
      * ⚠⚠ local-api-6: the notification's address was written once, at start. After a move to other Wi-Fi, or a
@@ -74,6 +72,7 @@ class ApiService : Service() {
             val api = NightmareApi(applicationContext)
             server = MiniHttp(
                 ApiSettings.PORT, api::handle, admit = api::authorized,
+                arrived = { local -> ApiNetwork.mayArriveAt(applicationContext, local) },
                 onDrop = { why -> android.util.Log.w("NmApi", "dropped: $why") },
             ).also {
                 try {
@@ -147,15 +146,10 @@ class ApiService : Service() {
             }
         }
 
-        /** ⭐ The addresses a client on the LAN / tailnet would use — what Settings and the notification show. */
-        fun addresses(): List<String> = runCatching {
-            NetworkInterface.getNetworkInterfaces().toList()
-                .filter { it.isUp && !it.isLoopback }
-                .flatMap { it.inetAddresses.toList() }
-                .filterIsInstance<Inet4Address>()
-                .filter { MiniHttp.isLocalPeer(it) }
-                .map { it.hostAddress.orEmpty() }
-                .distinct()
-        }.getOrDefault(emptyList())
+        /**
+         * ⭐ The addresses a client on the LAN / tailnet would use: what Settings and the notification show.
+         * ⚠ local-api-2: not those on mobile data, which the API refuses ([ApiNetwork]).
+         */
+        fun addresses(ctx: Context): List<String> = ApiNetwork.addresses(ctx)
     }
 }
