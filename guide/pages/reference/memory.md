@@ -20,7 +20,7 @@ Some models take so much of the phone's memory that a second render in a row wou
 For those, the model is **let go after each Run**, and the next Run loads it again (a few
 seconds, since the phone keeps the files cached). The run log says so when it happens.
 
-On a 12 GB phone this applies to models of about 7.5 GB and more: **Z-Image Turbo**, **NitroFusion 2**, **FLUX.2 Klein 9B**, **Qwen Image 2.1**, **Krea 2**, **Ideogram 4**, **FLUX.1**, **Fibo 2.0** and **MiniMax H3 Image**. A 16 GB phone keeps most of them loaded, but not Qwen Image 2.1, Ideogram 4 or MiniMax H3 Image. Any model is also let go when a Run leaves the phone about 1 GB of free memory or less.
+On a 12 GB phone this applies to **Z-Image Turbo**, **NitroFusion 2**, **FLUX.2 Klein 9B**, **Qwen Image 2.1**, **Krea 2**, **Ideogram 4**, **FLUX.1**, **Fibo 2.0** and **MiniMax H3 Image**. A 16 GB phone keeps most of them loaded, but not Qwen Image 2.1, Ideogram 4 or MiniMax H3 Image. Any model is also let go when a Run leaves the phone about 1 GB of free memory or less.
 
 **Qwen Image 2.1** also loads its parts **one at a time**: the text encoder, then the image
 model, then the decoder, giving each back before the next. That is why it fits on a 12 GB

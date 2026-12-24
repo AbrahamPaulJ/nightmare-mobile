@@ -25,7 +25,7 @@ The app connects to the internet only for things you ask for:
 - **Downloading a model or LoRA** from Hugging Face, GitHub or CivitAI. Those sites receive an
   ordinary download request (your IP address and the file asked for), under their own privacy
   policies. A CivitAI search sends your search words to CivitAI, with your CivitAI key if you
-  entered one. A LoRA search on Hugging Face sends your search words to Hugging Face.
+  entered one. A LoRA search on Hugging Face sends your search words to Hugging Face, or to the mirror if you chose one under Download source.
 - **Chat**, only if you turn it on and enter a key for a provider you choose (for example OpenAI,
   DeepSeek, xAI, Groq or OpenRouter). Your messages, and the app's answers to the assistant's
   questions (such as the list of your models and flows), go to that provider under its privacy

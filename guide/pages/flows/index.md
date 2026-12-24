@@ -15,7 +15,7 @@ The list is ordered by **what the flow asks of your phone**, lightest first:
 | flow | what it does | needs |
 |---|---|---|
 | [Text to image](text-to-image.md) | A prompt in, a picture out | any model |
-| [Image to image](image-to-image.md) | A photo re-imagined at the strength you choose | any picture model except the edit ones (FLUX.2, FLUX.3 Klein, Qwen Image, Fibo 2.0) |
+| [Image to image](image-to-image.md) | A photo re-imagined at the strength you choose | most picture models (not the edit ones: FLUX.2, FLUX.3 Klein, Qwen Image, Fibo 2.0) |
 | [Inpaint](inpaint.md) | Redo only the area you paint | most picture models (not Iris, Ideogram, FLUX.3 Klein or MiniMax H3 Image) |
 | [Upscale a photo](upscale.md) | A picture enlarged up to 4× | an upscaler (8–64 MB) |
 | [Edit a face](face-edit.md) | Smile, eyes, gaze, mouth and head turn, by sliders | the Face editor (180 MB) |

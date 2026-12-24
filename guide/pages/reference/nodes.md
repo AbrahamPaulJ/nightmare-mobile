@@ -140,7 +140,7 @@ The **bars icon** beside Seed, Steps, CFG, Denoise and Scheduler arms that setti
 
 ## Inpaint generator
 
-Everything the image generator has, plus the mask. Families: **SD 1.5**, **SD 1.5 Swap** (with its LoRAs and ControlNet; a blend inpaint, so a big fill can leave a soft seam), **SDXL**, **SDXL Swap** (with its LoRAs, ControlNet and IP-Adapter; a real inpainting model when converted with *Inpaint*), **Anima**, **Z-Image**, **Qwen Image**, **Krea 2**, **Anima DiT**, **MOSS-Image** and **FLUX.1** (the area is redrawn at the Denoise strength and blended back along the mask. Best at 0.5–0.8), and **FLUX.2** and **Fibo 2.0** (the area is edited as in Image edit, at Denoise 1.0, and only what is inside the mask is kept).
+Everything the image generator has, plus the mask. Families: **SD 1.5**, **SD 1.5 Swap** (with its LoRAs and ControlNet; a blend inpaint, so a big fill can leave a soft seam), **SDXL**, **SDXL Swap** (with its LoRAs, ControlNet and IP-Adapter; a real inpainting model when converted with *Inpaint*), **Anima**, **Z-Image**, **Qwen Image**, **Krea 2**, **Anima DiT**, **MOSS-Image** and **FLUX.1** (the area is redrawn at the Denoise strength and blended back along the mask. Best at 0.5–0.8; FLUX.1 Fill at 1.0), and **FLUX.2** and **Fibo 2.0** (the area is edited as in Image edit, at Denoise 1.0, and only the part inside the mask is pasted back into your picture).
 
 | setting | what it does |
 |---|---|

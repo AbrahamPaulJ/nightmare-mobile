@@ -13,7 +13,7 @@ It works inside the [Inpaint](inpaint.md) flow.
 
 1. Open **Flows → Inpaint** and choose the photo you want to add to on the **image** node.
 2. Tap the **Inpaint** node and open its **Mask** window.
-3. Under the picture, switch on **Enable Add Objects**. An **Add** button appears: tap it and choose the photo that
+3. Under the picture, switch on **Enable Add Objects**. An add icon appears (hold it to read **Add objects from another photo**): tap it and choose the photo that
    contains the object.
 4. **Choose the object**: paint over it in that photo (tap to select and auto mask work here
    too), then confirm.
