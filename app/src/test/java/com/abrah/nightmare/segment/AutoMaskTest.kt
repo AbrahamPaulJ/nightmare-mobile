@@ -3,9 +3,12 @@ package com.abrah.nightmare.segment
 import com.abrah.nightmare.MaskNode
 import com.abrah.nightmare.MaskOp
 import com.abrah.nightmare.MaskState
+import com.abrah.nightmare.Node
 import com.abrah.nightmare.SdSampler
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -56,6 +59,18 @@ class AutoMaskTest {
     @Test
     fun deselectingEveryChipLeavesOnlyThePainting() {
         assertNull(MaskNode.opsOf(inpaint, on + (SdSampler.PICK_TARGETS to "")))
+    }
+
+    /**
+     * ⭐ What decides, on a new photo, whether the Mask tab opens for painting: with every chip off (Clear in the mask
+     * window, 2026-12-24) auto mask finds nothing, and the photo was taken for one it masks, with no window opened.
+     */
+    @Test
+    fun autoMaskWithEveryChipOffLeavesThePainting() {
+        fun node(params: Map<String, String>) = Node("n", inpaint, params)
+        assertTrue(MaskNode.masksItself(node(on)))
+        assertFalse(MaskNode.masksItself(node(on + (SdSampler.PICK_TARGETS to ""))))
+        assertFalse(MaskNode.masksItself(node(emptyMap())))
     }
 
     @Test

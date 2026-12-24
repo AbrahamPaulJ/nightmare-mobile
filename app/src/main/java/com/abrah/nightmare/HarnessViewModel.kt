@@ -7140,8 +7140,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             //   neither            → the crop tab, as before
             val autoCrop = s.params[com.abrah.nightmare.SdSampler.AUTO_CROP].equals("true", ignoreCase = true)
             val inpaint = s.type in com.abrah.nightmare.INPAINT_TYPES
-            val autoMask = inpaint &&
-                s.params[com.abrah.nightmare.SdSampler.PICK_SELECT].equals("true", ignoreCase = true)
+            // ⚠ Ticked with every chip off (Clear empties them, review canvas-and-mask-6) masks nothing: painting is left.
+            val autoMask = inpaint && com.abrah.nightmare.MaskNode.masksItself(s)
             canvas = canvas.setParams(sid, params)
             val quiet = quietFrames.remove(sid)
             when {
