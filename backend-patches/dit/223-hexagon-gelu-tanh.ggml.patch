@@ -1,0 +1,126 @@
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 0f58fad..485847f 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -7072,7 +7072,9 @@ static htp_op_code op_remap_to_htp(const ggml_tensor * t) {
+         case GGML_OP_UNARY:
+             switch (ggml_get_unary_op(t)) {
+                 case GGML_UNARY_OP_SILU:       return HTP_OP_UNARY_SILU;
+-                case GGML_UNARY_OP_GELU:       return HTP_OP_UNARY_GELU;
++                // nightmare (dit/223): GELU is the tanh form; the quick kernel is GELU_QUICK's. Only the skels built with it have the
++                // new one (v69 to v81, as dit/118); v85 keeps the quick form.
++                case GGML_UNARY_OP_GELU:       return opt_arch <= 81 ? HTP_OP_UNARY_GELU_TANH : HTP_OP_UNARY_GELU;
+                 case GGML_UNARY_OP_GELU_QUICK: return HTP_OP_UNARY_GELU;
+                 case GGML_UNARY_OP_SIGMOID:    return HTP_OP_UNARY_SIGMOID;
+                 case GGML_UNARY_OP_NEG:        return HTP_OP_UNARY_NEG;
+diff --git a/src/ggml-hexagon/htp/htp-ops.h b/src/ggml-hexagon/htp/htp-ops.h
+index e08db60..369ef49 100644
+--- a/src/ggml-hexagon/htp/htp-ops.h
++++ b/src/ggml-hexagon/htp/htp-ops.h
+@@ -120,6 +120,7 @@ enum htp_op_code {
+     HTP_OP_GLU_SITU,  // nightmare dit/118; appended, so an older skel's numbering is unchanged
+     HTP_OP_QKNORM_ROPE_HALF,  // nightmare dit/119; appended (split-half pairs, qknorm-rope-ops.c)
+     HTP_OP_MUL_MAT_EX,        // nightmare dit/120; appended (a linear with its LoRAs, hmx-mm-ex.h)
++    HTP_OP_UNARY_GELU_TANH,   // nightmare dit/223; appended: ggml's GELU. HTP_OP_UNARY_GELU stays GELU_QUICK's kernel
+ 
+     HTP_OP_INVALID
+ };
+diff --git a/src/ggml-hexagon/htp/main.c b/src/ggml-hexagon/htp/main.c
+index 03f6204..667898a 100644
+--- a/src/ggml-hexagon/htp/main.c
++++ b/src/ggml-hexagon/htp/main.c
+@@ -882,6 +882,7 @@ static int execute_op(struct htp_ops_context * octx) {
+         case HTP_OP_UNARY_SIGMOID:
+         case HTP_OP_UNARY_SILU:
+         case HTP_OP_UNARY_GELU:
++        case HTP_OP_UNARY_GELU_TANH:  // nightmare dit/223
+         case HTP_OP_UNARY_NEG:
+         case HTP_OP_UNARY_EXP:
+         case HTP_OP_UNARY_TANH:
+diff --git a/src/ggml-hexagon/htp/unary-ops.c b/src/ggml-hexagon/htp/unary-ops.c
+index cb82bfa..20c6a4a 100644
+--- a/src/ggml-hexagon/htp/unary-ops.c
++++ b/src/ggml-hexagon/htp/unary-ops.c
+@@ -449,6 +449,30 @@ static void silu_f32(const float * restrict src,
+     }
+ }
+ 
++// nightmare (dit/223): ggml's GELU, x (1 + tanh(sqrt(2/pi) (x + 0.044715 x^3))) / 2 = x sigmoid(2 sqrt(2/pi) (x + 0.044715 x^3)), the form of
++// the CPU's ggml_gelu_f32. The quick form below is up to 0.021 away from it (x = -2.3). Whole vectors are read, `n` floats are written.
++static inline void hvx_gelu_tanh_f32_aa(uint8_t * restrict dst, const uint8_t * restrict src, uint32_t n) {
++    const HVX_Vector * restrict vs = (const HVX_Vector *) src;
++    HVX_Vector * restrict       vd = (HVX_Vector *) dst;
++    const HVX_Vector c1  = hvx_vec_splat_f32(1.59576912160573f);
++    const HVX_Vector c3  = hvx_vec_splat_f32(1.59576912160573f * 0.044715f);
++    const HVX_Vector one = hvx_vec_splat_f32(1.0f), hi = hvx_vec_splat_f32(87.0f), lo = hvx_vec_splat_f32(-87.0f);
++    for (uint32_t i = 0; i < n; i += 32, vs++, vd++) {
++        const HVX_Vector x = *vs;
++        HVX_Vector       y = hvx_vec_mul_f32_f32(hvx_vec_mul_f32_f32(x, x), c3);
++        y                  = hvx_vec_mul_f32_f32(hvx_vec_add_f32_f32(y, c1), x);
++        y                  = hvx_vec_mul_f32_f32(x, hvx_vec_fast_sigmoid_f32_guard(y, one, hi, lo));
++        if (n - i >= 32) { *vd = y; } else { hvx_vec_store_a((void *) vd, (n - i) * sizeof(float), y); }
++    }
++}
++
++static void gelu_tanh_f32(const float * restrict src, float * restrict dst, const uint32_t num_rows, const struct htp_unary_context * uctx) {
++    htp_unary_op_preamble;
++    for (uint32_t ir = 0; ir < num_rows; ir++) {
++        hvx_gelu_tanh_f32_aa((uint8_t *) dst + ir * dst_row_size_aligned, (const uint8_t *) src + ir * src0_row_size_aligned, ne0);
++    }
++}
++
+ // gelu(x) = x * sigmoid(1.702 * x)  (quick/sigmoid approximation, matches CPU GELU_QUICK reference)
+ static void gelu_f32(const float * restrict src,
+                      float * restrict dst,
+@@ -813,6 +837,7 @@ DEFINE_UNARY_TASK(unary_exp,      false, false, exp_f32(src0_vtcm, dst_vtcm, blo
+ DEFINE_UNARY_TASK(unary_sigmoid,  false, false, sigmoid_f32(src0_vtcm, dst_vtcm, block_size, uctx))
+ DEFINE_UNARY_TASK(unary_silu,     false, false, silu_f32(src0_vtcm, dst_vtcm, block_size, uctx))
+ DEFINE_UNARY_TASK(unary_gelu,     false, false, gelu_f32(src0_vtcm, dst_vtcm, block_size, uctx))
++DEFINE_UNARY_TASK(unary_gelu_tanh, false, false, gelu_tanh_f32(src0_vtcm, dst_vtcm, block_size, uctx))  // nightmare dit/223
+ DEFINE_UNARY_TASK(unary_softplus, false, false, softplus_f32(src0_vtcm, dst_vtcm, block_size, uctx))
+ DEFINE_UNARY_TASK(unary_tanh,     false, false, tanh_f32(src0_vtcm, dst_vtcm, block_size, uctx))
+ DEFINE_UNARY_TASK(unary_abs,      false, false, abs_f32(src0_vtcm, dst_vtcm, block_size, uctx))
+@@ -1084,6 +1109,7 @@ DEFINE_UNARY_TILED_TASK(unary_exp,      false, hvx_exp_f32(dst_vtcm, src_vtcm, t
+ DEFINE_UNARY_TILED_TASK(unary_sigmoid,  false, hvx_sigmoid_f32_aa(dst_vtcm, src_vtcm, tw))
+ DEFINE_UNARY_TILED_TASK(unary_silu,     false, tile_silu_f32(dst_vtcm, src_vtcm, tw))
+ DEFINE_UNARY_TILED_TASK(unary_gelu,     false, tile_gelu_f32(dst_vtcm, src_vtcm, tw))
++DEFINE_UNARY_TILED_TASK(unary_gelu_tanh, false, hvx_gelu_tanh_f32_aa(dst_vtcm, src_vtcm, tw))  // nightmare dit/223
+ DEFINE_UNARY_TILED_TASK(unary_softplus, false, tile_unary_softplus_f32(dst_vtcm, src_vtcm, tw))
+ DEFINE_UNARY_TILED_TASK(unary_tanh,     false, hvx_tanh_f32_aa(dst_vtcm, src_vtcm, tw))
+ DEFINE_UNARY_TILED_TASK(unary_abs,      false, hvx_abs_f32_aa(dst_vtcm, src_vtcm, tw))
+@@ -1115,6 +1141,7 @@ static int execute_op_unary(struct htp_ops_context * octx) {
+         case HTP_OP_UNARY_SIGMOID:   op_type = "sigmoid-f32";                                break;
+         case HTP_OP_UNARY_SILU:      op_type = "silu-f32";                                   break;
+         case HTP_OP_UNARY_GELU:      op_type = "gelu-f32";                                   break;
++        case HTP_OP_UNARY_GELU_TANH: op_type = "gelu-tanh-f32";                              break;
+         case HTP_OP_UNARY_SOFTPLUS:  op_type = "softplus-f32";                               break;
+         case HTP_OP_UNARY_TANH:      op_type = "tanh-f32";                                   break;
+         case HTP_OP_UNARY_ABS:       op_type = is_f16 ? "abs-f16"      : "abs-f32";          break;
+@@ -1261,6 +1288,7 @@ static int execute_op_unary(struct htp_ops_context * octx) {
+                 case HTP_OP_UNARY_SIGMOID:   task_func = unary_task_f32_tiled_unary_sigmoid;  break;
+                 case HTP_OP_UNARY_SILU:      task_func = unary_task_f32_tiled_unary_silu;     break;
+                 case HTP_OP_UNARY_GELU:      task_func = unary_task_f32_tiled_unary_gelu;     break;
++                case HTP_OP_UNARY_GELU_TANH: task_func = unary_task_f32_tiled_unary_gelu_tanh; break;
+                 case HTP_OP_UNARY_SOFTPLUS:  task_func = unary_task_f32_tiled_unary_softplus; break;
+                 case HTP_OP_UNARY_TANH:      task_func = unary_task_f32_tiled_unary_tanh;     break;
+                 case HTP_OP_UNARY_ABS:       task_func = unary_task_f32_tiled_unary_abs;      break;
+@@ -1297,6 +1325,7 @@ static int execute_op_unary(struct htp_ops_context * octx) {
+                 case HTP_OP_UNARY_SIGMOID:   task_func = unary_task_f32_unary_sigmoid;        break;
+                 case HTP_OP_UNARY_SILU:      task_func = unary_task_f32_unary_silu;           break;
+                 case HTP_OP_UNARY_GELU:      task_func = unary_task_f32_unary_gelu;           break;
++                case HTP_OP_UNARY_GELU_TANH: task_func = unary_task_f32_unary_gelu_tanh;      break;
+                 case HTP_OP_UNARY_SOFTPLUS:  task_func = unary_task_f32_unary_softplus;       break;
+                 case HTP_OP_UNARY_TANH:      task_func = unary_task_f32_unary_tanh;           break;
+                 case HTP_OP_UNARY_ABS:       task_func = unary_task_f32_unary_abs;            break;
+diff --git a/src/ggml-hexagon/htp/unary-ops.h b/src/ggml-hexagon/htp/unary-ops.h
+index e410d7f..61f145b 100644
+--- a/src/ggml-hexagon/htp/unary-ops.h
++++ b/src/ggml-hexagon/htp/unary-ops.h
+@@ -54,6 +54,7 @@ static inline bool htp_op_is_unary(uint32_t opcode) {
+         case HTP_OP_UNARY_SIGMOID:
+         case HTP_OP_UNARY_SILU:
+         case HTP_OP_UNARY_GELU:
++        case HTP_OP_UNARY_GELU_TANH:  // nightmare dit/223
+         case HTP_OP_UNARY_SOFTPLUS:
+         case HTP_OP_UNARY_TANH:
+         case HTP_OP_UNARY_ABS:

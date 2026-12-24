@@ -1,0 +1,20 @@
+098-hexagon-v69-stacks DSP only: in the APK's skels
+101-attn-v-cast-strided speed on the NPU, not measured on OpenCL
+105-hexagon-npu-failures its host half is 218-hexagon-npu-failures-host-gpu, its DSP half in the skels
+106-hexagon-cpy-dma-row-stride DSP only
+150-streamed-step-timing a log line, goes with 151
+151-stream-evict-before-run speed: the race it closed is also closed by 152's lock, which is in the skels
+152-hexagon-mmap-table-lock DSP only
+153-krea-text-once speed, Krea 2 on the NPU
+154-krea-ffn-fused speed, Krea 2 on the NPU
+155-krea-text-npu speed, Krea 2 on the NPU
+156-evict-unread-first speed, Krea 2 streamed
+169-fa-softmax-fewer-steps DSP only
+184-hexagon-group-norm-f32-whole-vectors DSP only
+185-hexagon-fa-softmax-v73-v75 DSP only
+200-hexagon-work-queue-once DSP only
+201-hexagon-dma-wide-prefetch-bounds DSP only
+213-hexagon-dma-1d-size-bound DSP only
+214-hexagon-dma-24bit-bound DSP only
+215-hexagon-dma-wide-room-first DSP only
+222-hexagon-act-guard-diagnostic a diagnostic
