@@ -850,15 +850,17 @@ object MusicNode : NodeType {
         val pcm = (if (fromEngine) MusicAudio.decode(wav) else MusicAudio.readWav(wav.readBytes()))
             ?: throw IllegalStateException("the music engine wrote no readable sound")
         // ⭐ The MP3 goes to the phone's Music folder as it is, beside the clip in Results (Saved #8754).
-        if (r.mp3) {
+        // ⭐ Review error-paths-3: also with MP3 off when the clip below fails, so minutes of song are not lost to it.
+        fun toMusic(): Boolean {
             val mp3 = if (fromEngine) wav else File(dir, wav.nameWithoutExtension + ".mp3")
             if (!fromEngine) onProgress(Ops.Progress(0, 0, 0L, phase = "writing the song"))
-            runCatching {
+            return runCatching {
                 if (!fromEngine) mp3.writeBytes(Mp3Encoder.encode(pcm) ?: error("${pcm.rate} Hz, ${pcm.channels} ch"))
                 MusicAudio.publishMp3(context, mp3, "song_${key.take(12)}.mp3", say)
             }.onFailure { say("  the MP3 could not be saved: ${it.message}") }
-            mp3.delete()
+                .also { mp3.delete() }.isSuccess
         }
+        val inMusic = r.mp3 && toMusic()
         wav.delete()
         ensureActive()
         onProgress(Ops.Progress(0, 0, 0L, phase = "making the clip"))
@@ -870,15 +872,22 @@ object MusicNode : NodeType {
         val poster = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888).also { drawCover(it, peaks, 0f, title, 0, total.toInt()) }
         val tmp = File(dir, "music_$key.part.mp4")
         val tc = System.currentTimeMillis()
-        VideoWriter.encode(n, SIDE, SIDE, FPS, tmp, {}, { !isActive }) { i ->
-            val at = i.toDouble() / FPS
-            drawCover(bmp, peaks, (at / total).toFloat(), title, at.toInt(), total.toInt())
-            bmp
-        }
-        val ta = System.currentTimeMillis()
-        if (!AudioMux.muxPcm(tmp, pcm, say)) {
+        val ta = try {
+            VideoWriter.encode(n, SIDE, SIDE, FPS, tmp, {}, { !isActive }) { i ->
+                val at = i.toDouble() / FPS
+                drawCover(bmp, peaks, (at / total).toFloat(), title, at.toInt(), total.toInt())
+                bmp
+            }
+            System.currentTimeMillis().also {
+                if (!AudioMux.muxPcm(tmp, pcm, say)) throw IllegalStateException("the sound would not mux")
+            }
+        } catch (e: CancellationException) {
             tmp.delete()
-            throw IllegalStateException("the song could not be put into the clip")
+            throw e
+        } catch (e: Exception) {
+            tmp.delete()
+            say("  the clip failed: ${e.message}")
+            throw IllegalStateException(clipFailed(if (r.mp3) inMusic else toMusic()), e)
         }
         say("cover $n frames in ${(ta - tc) / 1000.0} s, sound in ${(System.currentTimeMillis() - ta) / 1000.0} s")
         if (!tmp.renameTo(out)) { tmp.copyTo(out, overwrite = true); tmp.delete() }
@@ -887,6 +896,11 @@ object MusicNode : NodeType {
     }
 
     private const val BARS = 96
+
+    /** ⭐ The node's failure when the clip could not be made: where the song is, when it was kept ([clipOf]). */
+    internal fun clipFailed(inMusic: Boolean): String =
+        if (inMusic) "the song could not be put into the clip. The song is saved in Music/Nightmare"
+        else "the song could not be put into the clip"
 
     /**
      * ⭐ One frame of the cover: the caption at the top, the song's waveform across the middle with what has played
