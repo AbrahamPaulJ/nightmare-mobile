@@ -305,7 +305,7 @@ object BackendHost : OpHost {
         prompt = prompt, negative = negative, steps = steps, cfg = cfg, seed = seed,
         width = width, height = height, imagePng = imagePng, denoise = denoise,
         maskPng = maskPng, referencePngs = referencePngs, loras = loras,
-        onProgress = onProgress, scheduler = scheduler,
+        onProgress = onProgress, scheduler = scheduler, pixels = true,
     )
 
     override suspend fun ultrafix(

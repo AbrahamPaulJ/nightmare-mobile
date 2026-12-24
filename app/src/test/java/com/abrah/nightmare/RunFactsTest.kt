@@ -110,7 +110,7 @@ class RunFactsTest {
         RunFacts.pictureShown(121_000_000)
         RunFacts.backendLine("Image send time: 38ms, size: 2463420 bytes")
         assertEquals(
-            "1024x768: packed as PNG 480 ms, sent 38 ms, unpacked 30 ms, checked 8 ms, decoded 40 ms, stored 12 ms, on the canvas, from its arrival 120 ms",
+            "1024x768: packed 480 ms, sent 38 ms, unpacked 30 ms, checked 8 ms, decoded 40 ms, stored 12 ms, on the canvas, from its arrival 120 ms",
             RunFacts.snapshot().pictureTimes.single(),
         )
         assertNull("a second Output showing it does not count again", RunFacts.pictureShown(999_000_000))

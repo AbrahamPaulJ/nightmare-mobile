@@ -9,7 +9,7 @@ package com.abrah.nightmare
 class PictureTimes {
     var width = 0
     var height = 0
-    /** The PNG and its base64, in the backend. */
+    /** The PNG (none for plain pixels, [RawPicture]) and its base64, in the backend. */
     var packMs: Long? = null
     /** The answer written to the socket. */
     var sendMs: Long? = null
@@ -19,6 +19,7 @@ class PictureTimes {
     var unpackMs: Long? = null
     /** The small decode that looks for a picture of one colour. */
     var checkMs: Long? = null
+    /** The PNG, or the plain pixels, made a bitmap. */
     var decodeMs: Long? = null
     /** The family's own clean-up of the pixels and the picture store. */
     var storeMs: Long? = null
@@ -28,7 +29,7 @@ class PictureTimes {
     fun words(): String? {
         if (arrivedNanos == 0L) return null
         val steps = listOf(
-            "packed as PNG" to packMs, "sent" to sendMs, "unpacked" to unpackMs, "checked" to checkMs,
+            "packed" to packMs, "sent" to sendMs, "unpacked" to unpackMs, "checked" to checkMs,
             "decoded" to decodeMs, "stored" to storeMs, "on the canvas, from its arrival" to shownMs,
         ).mapNotNull { (name, ms) -> ms?.let { "$name $it ms" } }
         val size = if (width > 0) "${width}x$height: " else ""
