@@ -106,6 +106,7 @@ object Recommended {
      * | chip, model | first | second | steps | app, date |
      * |---|---|---|---|---|
      * | 8 Elite, MOSS-Image SFT (4 steps), INT8 | 28.8 s | 20.4 s | 4 | 1.6.458, 2026-12-22 |
+     * | 8 Elite, MOSS-Image SFT Fast (4 steps), INT8 | 25.3 s | 21.0 s | 4 | 797 build, 2026-12-25, mean of 2 at 43 to 44 C, the 4 steps between them 28.4 s and 22.8 s |
      * | 8 Elite, FLUX.2 Klein 4B, INT8 | 18.6 s | not measured | 4 | 1.6.456 dev, 2026-12-22 |
      * | 8 Elite, Anima Turbo 1.2b, INT8 | 28.6 s | 27.3 s | 10 | 1.6.458, 2026-12-22 |
      * | 8 Elite, AbsoluteReality | 3.3 s | 3.2 s | 20 | 1.6.458, 2026-12-22 |
@@ -114,6 +115,7 @@ object Recommended {
      */
     private val TIMES: Map<Pair<String, String>, Time> = mapOf(
         ("SM8750" to MOSS4) to Time(29, "1024x1024"),
+        ("SM8750" to MOSS4_FAST) to Time(25, "1024x1024"),
         ("SM8750" to "flux2_klein_4b") to Time(19, "1024x1024"),
         ("SM8750" to "anima_turbo_1_2b") to Time(29, "1024x1024"),
         ("SM8750" to V1_MODEL) to Time(3, "512x512"),
