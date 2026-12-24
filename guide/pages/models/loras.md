@@ -11,14 +11,14 @@ makes each render about a third slower),
 **SDXL Swap** (an SDXL checkpoint converted in npuforge 1.0.10 or newer as *SDXL Swap*, with
 LoRA ticked; 1.0.11 offers LoRA as SDXL Swap's only feature).
 
-!!! note "FLUX.2, Z-Image, Qwen Image and Krea 2"
-    These models take LoRAs too. A LoRA on them can make a render noticeably slower, and the LoRA
+!!! note "FLUX.2, Z-Image, Qwen Image, Krea 2, MOSS-Image and other DiT models"
+    These models take LoRAs too, and so do FLUX.1, FLUX.3 and MiniMax H3 Image. A LoRA on them can make a render noticeably slower, and the LoRA
     list says so on these models. A LoRA made for FLUX.2 Klein 9B does not work on Klein 4B, and the
     other way round.
 
 ### Download from CivitAI or Hugging Face
 
-On an **SD 1.5 Swap** or **SDXL Swap** generator node, open **LoRAs** and tap **Search
+On an SD 1.5 Swap, SDXL Swap, Anima DiT, FLUX.2, Z-Image, Qwen Image, Krea 2 or MOSS-Image generator node, open **LoRAs** and tap **Search
 online**. The **Get LoRAs** sheet opens on the most popular LoRAs for that node's family.
 
 <figure markdown>
@@ -46,8 +46,8 @@ searches civitai.red, which includes NSFW LoRAs.
     a CivitAI model link still works, and downloads still work with your key. You can also use
     Hugging Face or a VPN.
 
-The pills at the top choose the family: SD 1.5, SDXL, Anima, FLUX.2 Klein, Z-Image, Qwen 2.1 and
-Krea 2 (scroll them sideways). Opened from a node, the sheet starts on that node's family.
+The pills at the top choose the family: SD 1.5, SDXL, Anima, FLUX.2 Klein, Z-Image, Qwen 2.1,
+Krea 2 and MOSS (scroll them sideways). Opened from a node, the sheet starts on that node's family.
 
 ### Import
 
@@ -59,7 +59,7 @@ is saved as `name_2` (then `name_3`), and the one you had keeps its notes, star,
 
 ### Use
 
-1. Tap a FLUX.2, Z-Image, SD 1.5 Swap or SDXL Swap generator node.
+1. Tap the generator node of a model that takes LoRAs: any DiT model (Anima DiT, FLUX.2, Z-Image, Qwen Image, Krea 2, MOSS-Image), SD 1.5 Swap or SDXL Swap.
 2. Under **LoRAs**, tick the ones you want. A checkbox per installed file.
 3. Set each one's **strength** with its slider (1.0 is the adapter's full effect), or tap the number beside it
    to type one, such as 0.35 or 1.25. On the DiT models (FLUX.2, Z-Image, Qwen Image, Krea 2, Anima) and Wan the

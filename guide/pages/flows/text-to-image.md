@@ -54,7 +54,7 @@ Tap the **Text to image** node:
 | **Steps** | How many refinement passes | More is slower; each model opens on the number its author recommends |
 | **CFG** | How strictly the prompt is followed | Too high burns colours; turbo/distilled models want ~1–2 |
 | **Seed** | The starting noise | `0` = a new picture every Run. Type a seed shown on a node to get that picture back |
-| **Scheduler** | The sampling method. SD 1.5 and SDXL: DPM++ 2M, DPM++ 2M SDE, DPM++ 3M, DPM++ 3M SDE, DPM++ SDE (two model runs a step, so twice as slow), Euler, Euler A, LCM. FLUX.2, Z-Image, Qwen Image, Krea 2, Iris and Anima DiT: Euler, Euler A, Heun, DPM++ 2M, DPM++ 2M SDE, ER-SDE, Res Multistep, iPNDM, LCM. MiniMax H3 Image also: Euler Spectral (the fine-detail noise re-drawn on the middle steps) | Use what the model's author recommends; turbo models usually want Euler (DiT) or LCM |
+| **Scheduler** | The sampling method. SD 1.5 and SDXL: DPM++ 2M, DPM++ 2M SDE, DPM++ 3M, DPM++ 3M SDE, DPM++ SDE (two model runs a step, so twice as slow), Euler, Euler A, LCM, LCM Trailing (DMD2) (for DMD2 models). Anima: Euler, Euler A. FLUX.2, Z-Image, Qwen Image, Krea 2, Iris and Anima DiT: Euler, Euler A, Heun, DPM++ 2M, DPM++ 2M SDE, ER-SDE, Res Multistep, iPNDM, LCM. MiniMax H3 Image also: Euler Spectral (the fine-detail noise re-drawn on the middle steps) | Use what the model's author recommends; turbo models usually want Euler (DiT) or LCM |
 | **Schedule** | How the noise steps are spaced: **Normal**, **Karras** or **Exponential** (SD 1.5, SDXL and the DiT models but Wan and Iris; not with LCM), and on the DiT models also **SGM Uniform**, **Bong Tangent**, **Simple**, **Beta**, **Beta57**, **Linear Quadratic** and **Radiance Shift**. Linear Quadratic spends half its steps near full noise, so it wants 20 steps or more. Normal is each model's own. On a 4- or 8-step DiT model Karras and Exponential come out murky at those steps: give them about 12 | Many turbo and hyper SDXL models recommend Exponential |
 | **Resolution** / **Aspect** / **Width, Height** | The picture's size | Depends on the family. Below |
 
@@ -82,7 +82,7 @@ Roughly, on a Snapdragon 8 Elite:
 |---|---|
 | SD 1.5 (512) | a few seconds |
 | SDXL, Anima | tens of seconds to over a minute |
-| Anima DiT | about a minute at 1024, a quarter of that at 512 |
+| Anima DiT (Turbo, 8 steps) | a little over half a minute at 1024 |
 | FLUX.2 Klein 4B (4 steps) | under a minute |
 | FLUX.2 Klein 9B (4 steps, 768²) | about a minute |
 | Qwen Image 2.1 (20 steps, 1024²) | about 4 minutes |

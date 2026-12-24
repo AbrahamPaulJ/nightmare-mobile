@@ -50,7 +50,7 @@ Same reason: the model family needs a newer chip. See the table on the
 - Check the generator node has a **Checkpoint** chosen, and that the model is installed
   (**Models**). A flow opened with a model you have since deleted needs a new one picked.
 - The first Run after choosing a model loads it; watch the run log above Run.
-- The first Run of FLUX.2, Z-Image or Qwen Image also downloads the 23 MB engine they share.
+- The DiT models (FLUX.2, Z-Image, Qwen Image, Anima DiT and the others) share a 23 MB engine that comes with the first one you download. After an app update a new one may still be downloading when you tap Run: a window shows its progress.
 
 ## The app closes (or restarts) during a render
 
@@ -114,7 +114,7 @@ little beyond it.
 
 ## Video flows say the models are missing
 
-Install one under **Models → Video**. They are separate from picture models: Wan 2.2 Turbo is 6.25 GB, Neodragon 8.6 GB,
+Install one under **Models → Video**. They are separate from picture models: Wan 2.2 Turbo is 6.7 GB, Neodragon 8.6 GB,
 MiniMax H3 17.5 GB and Wan 2.2 14B about 21 GB.
 
 ## Reporting a problem

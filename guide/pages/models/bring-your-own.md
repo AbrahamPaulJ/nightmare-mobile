@@ -14,8 +14,9 @@ models lists each one. **Download** installs one as an import, and it then shows
 
 **To import anything:** tap **+** next to the **Models** title, optionally type a name, tap
 **Choose a file** and pick it. The app reads the file and works out what it is: a converted
-`.zip`, a checkpoint `.safetensors` or `.gguf` (and which model it is for), an upscaler `.bin`, or an
-ESRGAN upscaler `.pth` or `.safetensors` (it lands under Upscalers).
+`.zip`, a checkpoint `.safetensors` or `.gguf` (and which model it is for), an upscaler `.bin`, an
+ESRGAN upscaler `.pth` or `.safetensors` (it lands under Upscalers), or a music model (an ACE-Step 1.5 or YuE2 `.gguf`, it lands under Music).
+**Find a model on CivitAI** in the same window searches for Anima, FLUX.2 Klein, Z-Image and Krea 2 checkpoints, then downloads and imports the one you pick.
 It asks only when a checkpoint does not say which model it was made for. A LoRA or an embedding
 picked by mistake is named, with where to add it instead.
 
@@ -50,7 +51,7 @@ These build their model at load time from ordinary weights, so **a fine-tune fro
 Hugging Face imports as-is**. No conversion, no PC. Both `.safetensors` and `.gguf` work.
 
 Import the file with **+** (above). The app reads the file's tensor names to tell Anima, FLUX.2
-Klein (4B or 9B), FLUX.3 Klein, Z-Image, Qwen Image 2.1, Krea 2 and MOSS-Image apart, so an Anima file from CivitAI lands on the **Anima**
+Klein (4B or 9B), FLUX.3 Klein, FLUX.1, Z-Image, Qwen Image 2.1, Krea 2, MOSS-Image, Fibo 2.0 and MiniMax H3 Image apart, so an Anima file from CivitAI lands on the **Anima**
 page without you choosing anything.
 
 On **Family ▾ → Anima**, both kinds of Anima are listed: first the ones on the DiT engine (any
@@ -60,9 +61,9 @@ Anima file from CivitAI), then the ones converted for the NPU (zip).
   an import costs only its own weights (plus up to 2.6 GB once, if you have neither family).
 - **Klein 9B and Krea 2** get their own copy of their text encoder (4.8 GB and 2.6 GB), copied
   from the built-in model if you have it, downloaded if not.
-- **Anima** takes its text encoder and VAE (0.9 GB) from Anima Turbo 1.1 the same way. Anima 2B and 2.9B (40 blocks) both import; a 2.9B starts at 28 steps and CFG 4, as a base model wants; another size is refused. An
-  imported `.safetensors` runs as it is: about 20% slower than the built-in, which the app
-  converts to Q8_0. A Q8_0 `.gguf` runs at the built-in's speed.
+- **Anima** takes its text encoder and VAE (0.9 GB) from Anima Turbo 1.1 the same way. Anima 2B and 2.9B (40 blocks) both import; a 2.9B starts at 28 steps and CFG 4, as a base model wants; another size is refused. A 16-bit
+  `.safetensors` is converted to Q8_0 while it imports, the same format as the built-in, so it is about half the size and
+  runs faster. A Q8_0 `.gguf` is used as it is.
 - **MOSS-Image** uses the text encoder, VAE and tokenizer of the MOSS-Image you have installed, so
   an import costs only its own weights (without one, it downloads its own 5.6 GB). An import gets
   the built-in's **8-step speed-up** too (the same LoRA, read from the installed MOSS-Image, 8 steps
@@ -70,9 +71,9 @@ Anima file from CivitAI), then the ones converted for the NPU (zip).
   for a fine-tune that wants its own steps: it then starts at 25 steps and CFG 3. A "Turbo" or
   "8 step" file has the speed-up built in, so it never takes it twice (the app reads that from the
   file's name) and starts at 8 steps and CFG 1. A 16-bit file that stops importing part way says
-  how much of it arrived: it is usually still downloading. A Q4_0 `.gguf` such as molbal's *MOSS Image Turbo GGUF* is the
-  fastest MOSS-Image: about 40 s at 512x512 and 2.5 min at 1024x1024 on an 8 Elite (it is also in the
-  catalogue as **MOSS-Image Turbo**).
+  how much of it arrived: it is usually still downloading. A Q4_0 `.gguf` such as molbal's *MOSS Image Turbo GGUF* has the 8-step speed-up
+  merged in, so nothing is added at run time (it is also in the
+  catalogue as **MOSS-Image Turbo**). For the shortest renders use the built-in 4-step MOSS-Image.
 - **FLUX.3 Klein** uses the text encoder, VAE and tokenizer of the FLUX.3 Klein you have installed when it holds
   all three; otherwise it copies them from your other models or downloads them (2.7 GB). It starts at 16 steps
   and CFG 1, as the distilled Klein does.
@@ -95,7 +96,7 @@ Anima file from CivitAI), then the ones converted for the NPU (zip).
 !!! note "int8, ConvRot and mxfp8 files"
     A `.safetensors` in ComfyUI's int8 format (int8, ConvRot) or in mxfp8 is converted to Q8_0 while it imports,
     which the NPU runs. The result is about the same size and needs the same free space.
-    A Krea 2 fp8 `.safetensors` is converted the same way on phones before the 8 Elite, whose NPU cannot run fp8
+    A Krea 2 or MOSS-Image fp8 `.safetensors` is converted the same way on phones before the 8 Elite, whose NPU cannot run fp8
     directly: as fp8 its first block did not fit in the NPU's memory on an 8 Gen 3. A Krea 2 imported before 1.6.303
     on such a phone needs importing again.
 
@@ -116,7 +117,7 @@ The app finds it the next time you open Models:
 
 - A folder with LocalDream's marker file (`SDXL`, `ANIMA`, `KLEIN`, `ZIMAGE`,
   `QWEN_IMAGE_2_1`, `npucustom` or `finished`) is taken at its word.
-- A FLUX.2 or Z-Image folder with no marker is recognised from its weights.
+- A DiT model's folder with no marker (FLUX.2, Z-Image, Krea 2, Anima DiT, MOSS-Image and the others) is recognised from its weights.
 
 A model's folder may also contain a `config.json` with its preferred prompt, steps, CFG and
 scheduler, as LocalDream uses; the app reads it.

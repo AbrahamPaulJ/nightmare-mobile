@@ -15,13 +15,13 @@ The list is ordered by **what the flow asks of your phone**, lightest first:
 | flow | what it does | needs |
 |---|---|---|
 | [Text to image](text-to-image.md) | A prompt in, a picture out | any model |
-| [Image to image](image-to-image.md) | A photo re-imagined at the strength you choose | any SD 1.5 / SDXL / Anima / Z-Image model |
-| [Inpaint](inpaint.md) | Redo only the area you paint | SD 1.5, SDXL or Anima |
-| [Upscale a photo](upscale.md) | A picture enlarged up to 4× | an upscaler (8–24 MB) |
+| [Image to image](image-to-image.md) | A photo re-imagined at the strength you choose | any picture model except the edit ones (FLUX.2, FLUX.3 Klein, Qwen Image, Fibo 2.0) |
+| [Inpaint](inpaint.md) | Redo only the area you paint | most picture models (not Iris, Ideogram, FLUX.3 Klein or MiniMax H3 Image) |
+| [Upscale a photo](upscale.md) | A picture enlarged up to 4× | an upscaler (8–64 MB) |
 | [Edit a face](face-edit.md) | Smile, eyes, gaze, mouth and head turn, by sliders | the Face editor (180 MB) |
 | [Animate a portrait](face-edit.md#animate-a-portrait) | A photo's face moving like the face in a video | the Face editor (180 MB) |
 | **Advanced**: [Text to image / Image to image with LoRA, ControlNet, IP-Adapter](advanced.md) | The same two jobs, steered by LoRAs, a ControlNet and a reference picture | a Swap model (SD 1.5 or SDXL) |
-| [Image edit](image-edit.md) | A photo changed to follow an instruction | FLUX.2 or Qwen Image, 8 Gen 3 |
+| [Image edit](image-edit.md) | A photo changed to follow an instruction | FLUX.2 Klein, FLUX.3 Klein, Qwen Image, Fibo 2.0 Edit or MiniMax H3 Image, 8 Gen 3 |
 | [Remove background](remove-background.md) | A photo with a transparent background, soft edges kept | RMBG 3.0, 8 Gen 3, 12 GB |
 | [Character from one picture](character.md) | Your picture's character in a new scene, no LoRA | an Anima DiT model and SnapRef (373 MB), 8 Elite |
 | [Text to video](video.md#text-to-video) | A prompt into a clip of up to 5 seconds | Wan 2.2 Turbo, 8 Gen 2 or newer (experimental on 8 Gen 2, 7+ Gen 3, 8s Gen 3, 8s Gen 4 and 7 Gen 4; also 8 Gen 1 and 8+ Gen 1, up to 832 × 480 and 2 seconds, experimental) |
@@ -60,5 +60,4 @@ to switch.
 
 ## Batching
 
-Any flow can be run many times with a setting varied each time. Every seed from 1 to 8, or a
-grid of steps × CFG. See [Batching](batch.md).
+Any flow can be run many times with a setting varied each time. Eight pictures with eight new seeds, or a grid of steps × CFG. See [Batching](batch.md).

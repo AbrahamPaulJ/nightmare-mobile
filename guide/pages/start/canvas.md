@@ -41,7 +41,7 @@ Above Run, right of the seed, are two small cards and how much memory the phone 
 - **HTP: v79** is your phone's NPU (`N/A` when there is no Snapdragon NPU). Tap it for the **Device** page.
 - **NPU INT8**, **NPU**, **GPU** or **CPU** is where this flow's model runs. Tap it to change that (**Run on**, the same
   choice as in the model's ⋮ menu). Only the models that have the choice show it: FLUX, Z-Image, MOSS-Image, Krea 2,
-  Anima DiT and the other DiT picture models.
+Anima DiT and the other DiT picture models, and on an 8 Elite Wan 2.2 Turbo and Motion transfer.
 
 ## The sidebar
 
@@ -74,7 +74,7 @@ short summary. Dots on the left edge are **inputs**, dots on the right are **out
 **wire** carries a result from an output to an input. The dot colour tells you what kind of
 thing travels on it (a prompt, a picture, a video).
 
-There are only five kinds of node. See [Nodes and their settings](../reference/nodes.md):
+These are the main kinds of node. See [Nodes and their settings](../reference/nodes.md):
 
 - **Prompt**: the text.
 - **Image**: a photo from your gallery. Pick several at once: the first goes on this node, the
@@ -84,6 +84,7 @@ There are only five kinds of node. See [Nodes and their settings](../reference/n
   is wired into it: *Text to image*, *Image to image*, *Image edit* or *Inpaint*.
 - **Video**: the video generator.
 - **Output**: where the result lands, is kept and (optionally) enlarged.
+- **Music**, **Face edit**, **Animate portrait** and a **Video** you load: for the flows of those names and Motion transfer.
 
 ## Gestures
 
@@ -123,8 +124,9 @@ At the bottom of each sheet, **Reset node** puts every setting back to its defau
 
 **+ Node** opens the palette in three tabs:
 
-- **Common**: Image, Prompt, Output.
-- **Generate**: the **Image** generator (with a chip per model family) and **Video**.
+- **Common**: Image, Video (a clip you load), Prompt, Output, Face edit and Animate portrait.
+- **Generate**: the **Image** generator (with a chip per model family), one card for each video model (Wan 2.2 Turbo,
+  Wan 2.2 14B, Wan 2.2 Fun Control, MiniMax H3, Neodragon) and **Music**.
 - **Inpaint**: the Inpaint generator, per family.
 
 The new node appears in the middle of the screen. Wire it in, set it up, and Run.
@@ -145,7 +147,7 @@ Run are **not** run again. Change the prompt, and only the generator and what fo
 
 While it runs, the **Default view** turns to the output page, where the picture's frame, shaped
 like what it is making, carries the log along its bottom edge: the node running now and its
-progress as a percentage, then the latest lines. The other steps are still a swipe away. When it
+progress as a percentage, then the latest lines. The other steps are above it (or a swipe away, with **Default view top to bottom** off). When it
 is done the picture takes the frame's place, and the full log is in the panel above Run. In the
 Advanced view the **run log** above the button shows, as it runs:
 
@@ -155,8 +157,7 @@ Advanced view the **run log** above the button shows, as it runs:
 - each finished node and how long it took;
 - the total time once it is done.
 
-The ✕ hides the log (it does not stop the run). The copy button copies the whole log. Paste it
-into a bug report. The share button opens the **full log**: the app build, the phone, what each model ran on, and the
+When the run is over, three buttons appear on the log. The ✕ hides it. The copy button copies the whole log. Paste it into a bug report. The share button opens the **full log**: the app build, the phone, what each model ran on, and the
 engine's own lines, with your prompts, lyrics and scores removed. To **stop** a render, tap **Cancel** on the Run button. After a minute it asks first, so a stray tap cannot throw the work away; nodes that already finished keep their results.
 
 The small arrow at the top of the run bar **folds** the log away for more canvas: the seed, **+ Node**, the run's

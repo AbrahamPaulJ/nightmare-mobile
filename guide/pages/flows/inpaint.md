@@ -76,8 +76,7 @@ white = redo, black = keep, and its clear part is kept.
 
 ### Tap to select
 
-Switch on **Enable tap to select** in the Inpaint sheet (the first time, it offers an 87 MB
-download). In the mask editor, tap an object and the mask follows its outline. Tap it again
+In the **Mask** window, **Enable tap to select** is under the picture. The Inpaint flow opens with it on; the first time, download the model there (87 MB). Then choose the **Select an object** tool and tap an object: the mask follows its outline. Tap it again
 to take more of it, and once more to let it go. This is Segment Anything 2.1, running on the
 phone's CPU.
 
@@ -107,11 +106,10 @@ edge.
 
 ### Layout boxes (MOSS-Image)
 
-With a **MOSS-Image** model, the Inpaint node has a **Layout** tab. Draw a box on your photo where
+With a **MOSS-Image** model, the Inpaint node has a **Layout** row: choose the photo, then open **More options** and tap **Layout**. Draw a box on your photo where
 each new thing should go and say what it is (an object, a character, or text with its exact words).
 Every box is repainted, so the boxes are the mask: you do not have to paint anything. Describe the
-whole edited picture in the prompt. The first box sets **Denoise** to 1 and a light **Feather**,
-which give the cleanest edits. Boxes can overlap what is already there: a title box placed over a
+whole edited picture in the prompt. The first box adds a light **Feather**. Set **Denoise** to 1 yourself: together they give the cleanest edits. Boxes can overlap what is already there: a title box placed over a
 tree comes out woven through its branches.
 
 ## Only masked, and Stitch to original image

@@ -1,7 +1,7 @@
 # Download, switch and delete
 
-Open **Models**. Along the top are chips by what a model does: **All**, **Generate**, **Edit**,
-**Inpaint**, then **Video**, **Upscalers**, **Faces** and **Tools**, with a search box under them
+Open **Models**. Along the top are chips by what a model does: **All**, **Mr.J**, **Generate**, **Edit**,
+**Inpaint**, then **Video**, **Upscalers**, **Faces**, **Music** and **Tools**. Under All, Generate, Edit and Inpaint there is a search box
 (try `anime`, `inpaint`, `flux`) and a **Family** menu that opens one family's own page, with
 its typical size and anything to know before downloading.
 
@@ -28,7 +28,7 @@ word, and the size.
 | ● **In use** · 1.21 GB | Installed and selected | **Use** (opens a flow with it) |
 | ● **Installed** · 1.21 GB | Installed, not selected | **Use** |
 | ● **Not installed** · 1.15 GB | Available to download | **Download** |
-| ● **Incomplete** | A file is gone (deleted, or a download broke) | **Repair** (in ⋮) |
+| ● **Incomplete** | A file is gone (deleted, or a download broke) | **Repair** (also in ⋮) |
 
 **⋮** holds **Delete**, **Repair** and, on a DiT model, **Run on**.
 
@@ -51,7 +51,9 @@ node and pick under **Checkpoint**.
 ## Run on
 
 **⋮ → Run on** picks where a DiT model renders: **Auto** (the app decides, and says what it picks on your
-phone), **NPU**, **GPU** or **CPU**. A choice your phone cannot do is greyed out with the reason (no OpenCL
+phone), **NPU**, **GPU** or **CPU**. FLUX.2, Z-Image, MOSS-Image, Krea 2 and Anima DiT also have **NPU, faster (INT8)**: on an
+8 Gen 3, 8 Elite or 8 Elite Gen 5, Auto uses it for fp8, Q8_0 and Q4_0 files, and **NPU** is the slower 16-bit mode, with a slightly
+different picture at the same seed. A choice your phone cannot do is greyed out with the reason (no OpenCL
 driver, a model family not tested on the GPU yet, weights that are not a GGUF, an NPU that hangs on these
 models). The choice is kept per model, across app updates, and the run log says which one ran. On the
 8s Gen 4 and 8s Gen 3, Auto runs FLUX.2 Klein 4B on the NPU in its 8-bit mode, imported and Mr.J's 4B models
@@ -73,7 +75,7 @@ encoder two imports share, say) is kept and handed to that model, and the questi
 
 Two models often use the very same text encoder, VAE or tokenizer. An import (and a Mr.J download) now
 points at a copy already on the phone instead of copying it: two MOSS imports hold one 5 GB encoder, not
-two. **Free space**, under Installed on the **All** list (and in Settings, Advanced), finds the second copies
+two. **Free space**, in **Settings → Advanced**, finds the second copies
 already there, by their content, lists each file and what it frees, and replaces them after asking. Every
 model keeps working and renders the same picture. A shared file still loads into memory once per model
 that uses it.
