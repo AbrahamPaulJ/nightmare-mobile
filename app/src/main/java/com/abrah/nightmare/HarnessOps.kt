@@ -4748,12 +4748,12 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
 
     private suspend fun wholeBodyInstall() {
         val wb = com.abrah.nightmare.pose.WholeBodyPose
-        say("wholebody_install: ${wb.LABEL}, ${wb.BYTES} B")
+        say("wholebody_install: ${wb.LABEL}, ${wb.missingBytes(ctx)} B")
         try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 wb.install(ctx, onProgress = { p -> if (p.total <= 0) say("  ${p.phase}") })
             }
-            say("  ok   ${wb.bytesOnDisk(ctx)} B at ${wb.dir(ctx).absolutePath}, installed=${wb.isInstalled(ctx)}")
+            say("  ok   ${wb.bytesOnDisk(ctx)} B at ${wb.dir(ctx).absolutePath}, installed=${wb.isInstalled(ctx)}, pictures=${wb.readsPictures(ctx)}")
         } catch (e: Throwable) {
             say("  FAIL ${e.javaClass.simpleName}: ${e.message}", bad = true)
         }

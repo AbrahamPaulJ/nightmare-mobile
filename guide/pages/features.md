@@ -113,7 +113,7 @@ Image to image still run there with an imported SDXL MNN or SD 1.5 CPU model, on
 ## LoRA, ControlNet and IP-Adapter
 - **LoRAs per render**: on Anima and the Swap models, and on FLUX.2, Z-Image, Qwen Image and Krea 2 (where a LoRA can make a render noticeably slower): tick, set strength (slid from -2 to 2 on the DiT models, or typed from -10 to 10 there), no reload. A note per LoRA keeps its trigger words.
 - **Get LoRAs in the app**: search CivitAI and Hugging Face filtered to the model's family (SD 1.5, SDXL, Anima, FLUX.2 Klein, Z-Image, Qwen 2.1, Krea 2), or paste a link; hash-checked downloads.
-- **SD 1.5 Swap and SDXL Swap**: npuforge conversions whose LoRA, **ControlNet** (canny, depth, openpose) and **IP-Adapter** (Plus, Face) are chosen per render; pose and depth are found from a photo on the phone.
+- **SD 1.5 Swap and SDXL Swap**: npuforge conversions whose LoRA, **ControlNet** (canny, depth, openpose) and **IP-Adapter** (Plus, Face) are chosen per render; pose and depth are found from a photo on the phone. The pose can be the body alone or, with DWPose, body, hands and face.
 - **ControlNet on the Snapdragon 8s Gen 4**: SD 1.5 Swap has its own canny, depth and openpose builds for this chip. They are new and not yet confirmed on one. SDXL Swap has none there, and the 8s Gen 3 and 7 Gen 4 have none yet.
 - **Embeddings**: import a textual inversion and name it in a prompt.
 

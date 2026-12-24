@@ -44,9 +44,20 @@ object WholeBodyPose {
     /** ⚠ Exact: an upstream change fails loudly. */
     const val BYTES = 134_399_116L
 
+    /**
+     * ⭐ The people finder beside it ([PersonFinder]), for the openpose ControlNet, where a picture may hold several people.
+     * ⚠ Motion transfer does not read it, so a phone that already has DWPose keeps it as installed ([isInstalled]) and fetches
+     * only this file when the ControlNet asks ([missingBytes]). Linked from YOLOX's own release, not re-hosted.
+     */
+    const val FINDER_FILE = "yolox_s.onnx"
+    const val FINDER_URL = "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx"
+    const val FINDER_BYTES = 35_858_002L
+
     fun dir(context: Context): File = File(BackendProcess.modelsDir(context), ID)
 
     internal fun file(context: Context) = File(dir(context), FILE)
+
+    internal fun finderFile(context: Context) = File(dir(context), FINDER_FILE)
 
     private fun stamp(context: Context) = File(dir(context), ".rev")
 
@@ -57,6 +68,15 @@ object WholeBodyPose {
     fun isInstalled(context: Context): Boolean =
         file(context).length() == BYTES && installedRevision(context) >= REVISION
 
+    private fun hasFinder(context: Context): Boolean = finderFile(context).length() == FINDER_BYTES
+
+    /** ⭐ Can it read a PICTURE: DWPose and the people finder. */
+    fun readsPictures(context: Context): Boolean = isInstalled(context) && hasFinder(context)
+
+    /** ⭐ What [install] would fetch now. */
+    fun missingBytes(context: Context): Long =
+        (if (isInstalled(context)) 0L else BYTES) + (if (hasFinder(context)) 0L else FINDER_BYTES)
+
     fun bytesOnDisk(context: Context): Long = dir(context).listFiles()?.sumOf { it.length() } ?: 0L
 
     /** ⭐ The cheap answer for a preview. Refreshed by [install], [delete] and app start. */
@@ -64,30 +84,46 @@ object WholeBodyPose {
     var installed: Boolean = false
         private set
 
+    /** ⭐ [readsPictures], as cheap as [installed]. */
+    @Volatile
+    var pictures: Boolean = false
+        private set
+
     fun refresh(context: Context) {
         installed = isInstalled(context)
+        pictures = readsPictures(context)
     }
 
-    /** Fetch it. ⚠ Blocking: off the main thread. */
+    /** Fetch what is missing. ⚠ Blocking: off the main thread. Progress runs over both files as one total. */
     fun install(
         context: Context,
         onProgress: (ModelInstaller.Progress) -> Unit,
         isCancelled: () -> Boolean = { false },
     ) {
         val dir = dir(context).apply { mkdirs() }
-        val part = File(dir, "$FILE.part")
-        UpscalerCatalog.download(URL, part, BYTES, onProgress, isCancelled)
-        if (part.length() != BYTES) {
-            val got = part.length()
-            part.delete()
-            throw IOException("$LABEL: downloaded $got bytes, expected $BYTES from $URL")
+        val total = missingBytes(context)
+        var before = 0L
+        fun fetch(url: String, target: File, bytes: Long) {
+            val part = File(dir, "${target.name}.part")
+            UpscalerCatalog.download(url, part, bytes, { p ->
+                onProgress(ModelInstaller.Progress(p.phase, before + p.done, total))
+            }, isCancelled)
+            if (part.length() != bytes) {
+                val got = part.length()
+                part.delete()
+                throw IOException("$LABEL: downloaded $got bytes, expected $bytes from $url")
+            }
+            if (!part.renameTo(target)) {
+                part.copyTo(target, overwrite = true)
+                part.delete()
+            }
+            before += bytes
         }
-        val target = file(context)
-        if (!part.renameTo(target)) {
-            part.copyTo(target, overwrite = true)
-            part.delete()
+        if (!isInstalled(context)) {
+            fetch(URL, file(context), BYTES)
+            stamp(context).writeText(REVISION.toString())
         }
-        stamp(context).writeText(REVISION.toString())
+        if (!hasFinder(context)) fetch(FINDER_URL, finderFile(context), FINDER_BYTES)
         refresh(context)
         Log.i(TAG, "installed $LABEL revision $REVISION (${bytesOnDisk(context)} bytes)")
     }
@@ -102,25 +138,38 @@ object WholeBodyPose {
 
     private var session: OrtSession? = null
 
+    /** ⭐ The people finder's; only a ControlNet picture opens it. */
+    private var finder: OrtSession? = null
+
     @Synchronized
     private fun session(context: Context): OrtSession? {
         session?.let { return it }
         if (!isInstalled(context)) return null
-        return try {
-            val env = OrtEnvironment.getEnvironment(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR, "nightmare-dwpose")
-            env.createSession(file(context).absolutePath, OrtSession.SessionOptions().apply { setIntraOpNumThreads(THREADS) })
-                .also { session = it }
-        } catch (t: Throwable) {
-            Log.e(TAG, "failed to open $LABEL", t)
-            null
-        }
+        return open(file(context)).also { session = it }
+    }
+
+    @Synchronized
+    private fun finder(context: Context): OrtSession? {
+        finder?.let { return it }
+        if (!hasFinder(context)) return null
+        return open(finderFile(context)).also { finder = it }
+    }
+
+    private fun open(f: File): OrtSession? = try {
+        val env = OrtEnvironment.getEnvironment(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR, "nightmare-dwpose")
+        env.createSession(f.absolutePath, OrtSession.SessionOptions().apply { setIntraOpNumThreads(THREADS) })
+    } catch (t: Throwable) {
+        Log.e(TAG, "failed to open ${f.name}", t)
+        null
     }
 
     @Synchronized
     private fun releaseModel() {
-        if (session == null) return
+        if (session == null && finder == null) return
         runCatching { session?.close() }
+        runCatching { finder?.close() }
         session = null
+        finder = null
         Log.i(TAG, "model released (idle or low memory)")
     }
 
@@ -132,7 +181,65 @@ object WholeBodyPose {
     @Synchronized
     fun close() {
         runCatching { session?.close() }
+        runCatching { finder?.close() }
         session = null
+        finder = null
+    }
+
+    /** ⚠ The most people read in one picture, the largest first: each is one more pass, and a crowd's far heads are a few pixels. */
+    const val MAX_PEOPLE = 12
+
+    /**
+     * ⭐⭐ [picture]'s people as DWPose's skeleton (body, hands and face), the same size, on black, or null when the models are
+     * not installed ([readsPictures]) or [cancel] stopped it. Nobody found is a black picture, the ControlNet's "no pose", as
+     * [PoseDetector.skeleton] answers. ⚠ Blocking: one finder pass, then one DWPose pass a person.
+     */
+    fun skeleton(context: Context, picture: Bitmap): Bitmap? {
+        idle.begin()
+        val me = Thread.currentThread()
+        val stop = java.util.concurrent.atomic.AtomicBoolean().also { stops[me] = it }
+        try {
+            val started = System.currentTimeMillis()
+            val f = finder(context) ?: return null
+            if (session(context) == null) return null
+            val found = PersonFinder.find(f, picture)
+            val read = largest(found)
+            var people = read.map {
+                if (stop.get()) return null
+                points(context, picture, it.box) ?: return null
+            }
+            if (people.isEmpty() && !stop.get()) {
+                // ⭐ DWPose's own code reads the whole picture when its finder sees nobody: a close-up, a cut-off figure.
+                val all = floatArrayOf(0f, 0f, picture.width.toFloat(), picture.height.toFloat())
+                people = listOfNotNull(points(context, picture, all)?.takeIf { isSomebody(it) })
+            }
+            Log.i(TAG, "${found.size} people found, ${read.size} read in ${System.currentTimeMillis() - started} ms")
+            return OpenPoseRender.renderReference(people, picture.width, picture.height)
+        } finally {
+            stops.remove(me, stop)
+            idle.end()
+        }
+    }
+
+    /** The skeleton each thread is reading, so [cancel] stops the right one. */
+    private val stops = java.util.concurrent.ConcurrentHashMap<Thread, java.util.concurrent.atomic.AtomicBoolean>()
+
+    /** ⭐ Stops the skeleton being read on [thread] before its next person: the crop moved again ([DepthEstimator.cancel]'s job). */
+    fun cancel(thread: Thread) {
+        stops[thread]?.set(true)
+    }
+
+    /**
+     * ⚠ Pure: is there a person in points read from a whole picture? At least 8 of the 17 body joints. Measured 2026-12-24: two
+     * people the finder missed gave 9 and 14, ten pictures with nobody in them 0 to 4.
+     */
+    internal fun isSomebody(p: FloatArray): Boolean = (0 until 17).count { p[it * 3 + 2] >= OpenPoseRender.WHOLE_BODY_THRESHOLD } >= 8
+
+    /** ⚠ Pure: at most [MAX_PEOPLE], by size. ⚠ Not one under 10 px: [Crop.of] reads the whole picture for it, another person's pose. */
+    internal fun largest(all: List<PersonFinder.Person>): List<PersonFinder.Person> {
+        val found = all.filter { it.box[2] - it.box[0] >= 10f && it.box[3] - it.box[1] >= 10f }
+        return if (found.size <= MAX_PEOPLE) found
+        else found.sortedByDescending { (it.box[2] - it.box[0]) * (it.box[3] - it.box[1]) }.take(MAX_PEOPLE)
     }
 
     /**

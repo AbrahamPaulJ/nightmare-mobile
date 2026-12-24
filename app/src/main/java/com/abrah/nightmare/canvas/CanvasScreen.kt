@@ -380,6 +380,8 @@ fun CanvasScreen(
     poseRow: com.abrah.nightmare.ui.ToolRow? = null,
     onInstallPose: (() -> Unit)? = null,
     onDeletePose: (() -> Unit)? = null,
+    /** ⭐ DWPose, for openpose's hands and face ([ControlNetPanel]). */
+    wholeBody: ToolHandle? = null,
     depthRow: com.abrah.nightmare.ui.ToolRow? = null,
     onInstallDepth: (() -> Unit)? = null,
     onDeleteDepth: (() -> Unit)? = null,
@@ -744,6 +746,7 @@ fun CanvasScreen(
         poseRow = poseRow,
         onInstallPose = onInstallPose,
         onDeletePose = onDeletePose,
+        wholeBody = wholeBody,
         depthRow = depthRow,
         onInstallDepth = onInstallDepth,
         onDeleteDepth = onDeleteDepth,

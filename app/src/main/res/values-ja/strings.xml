@@ -263,7 +263,12 @@
 <string name="detailer_about">画像ノードの「顔を修正」と「手を修正」のために、完成した画像から顔と手を検出します（ADetailer、Bingsu による YOLOv8 モデル）。</string>
 <string name="pose_about">人物を検出します。SD 1.5 Swap の ControlNet 用に写真の openpose スケルトンを作り、モーション転送が追従する人物を捉えます。既成のスケルトンには何も必要ありません。</string>
 <string name="cn_from_photo">ノード自身の写真を、その切り取りウィンドウで切り取って使用しています。別の写真を使う場合は画像を選択してください。</string>
+<string name="cn_pose_from_photo">写真からのポーズ</string>
+<string name="cn_pose_body">体</string>
+<string name="cn_pose_whole">体・手・顔</string>
+<string name="cn_pose_hint">体: 体の関節だけを読み取ります。体・手・顔: DWPose を使い、より多くの人物とより細かい部分を検出しますが、時間がかかります。</string>
 <string name="cn_pose_missing">この画像は写真です。ポーズを検出するにはポーズ検出器が必要です。</string>
+<string name="cn_whole_missing">この画像は写真です。手と顔を読み取るには DWPose が必要です。</string>
 <string name="cn_no_picture_pose">まだ画像がありません。人物の写真、既成のスケルトン、または control への画像の接続のいずれかを行ってください。</string>
 <string name="depth_about">写真を深度マップに変換し、SD 1.5 Swap の depth ControlNet に使います。既成の深度マップには何も必要ありません。</string>
 <string name="cn_depth_missing">この画像は写真です。深度マップを作るには深度推定器が必要です。</string>
@@ -1587,8 +1592,8 @@
 <string name="run_frames_kept">クリップの生成は終わっており、フレームは1日間、または一時ファイルを消去するまで保存されます。もう一度「実行」を押すと、生成し直さずに仕上げます</string>
 <string name="interp_about">各ペアの間に新しいフレームを生成して Wan クリップのフレームレートを2倍にします。動画ノードのスムーズモーションスイッチ用です (IFRNet, MIT)。</string>
 <string name="models_delete_interp_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。スムーズモーションがオンの動画ノードは再度要求します。</string>
-<string name="whole_body_about">Motion transfer の Pose モードのために、全フレームから人物の体・手・顔を読み取ります (DWPose, Apache 2.0)。</string>
-<string name="models_delete_whole_body_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。Pose モードの Motion transfer は再度要求します。</string>
+<string name="whole_body_about">人物の体・手・顔を読み取ります (DWPose, Apache 2.0)。Swap モデルの openpose と、モーション転送の Pose モードの全フレームで使います。</string>
+<string name="models_delete_whole_body_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。Pose モードのモーション転送と、手と顔も読み取る openpose は再度要求します。</string>
 <string name="snapref_about">LoRA なしで、1枚の画像から Anima に同じキャラクターを描かせます (SnapRef v3、作者 0ppxnhximxr、CircleStone 非商用ライセンス: 商用利用不可)。</string>
 <string name="models_delete_snapref_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。Anima にキャラクターの画像を渡すと再度要求されます。</string>
 <string name="snapref_needs_chip">Anima のキャラクター参照には 8 Elite 以降が必要です。参照画像を外すと、参照なしで生成できます</string>

@@ -73,6 +73,13 @@ if (-not (Test-Path $exe)) { throw "backend not built: $exe" }
 Copy-Item $exe (Join-Path $jni "libstable_diffusion_core.so") -Force
 Write-Output ("exe    {0,10:N0} bytes  sha256 {1}" -f (Get-Item $exe).Length, (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())
 Write-Output "       from $origin"
+if ($FromCI) {
+    # The pin the build checks (app/build.gradle.kts, checkStagedLibs). LF, no BOM.
+    $pin = Join-Path $root "app\backend-core.txt"
+    $head = "# The C++ backend the APK carries: git tree of backend/, sha256 of libstable_diffusion_core.so. Written by tools/stage_backend.ps1 -FromCI."
+    [IO.File]::WriteAllText($pin, "$head`n$tree $((Get-FileHash $exe -Algorithm SHA256).Hash.ToLower())`n")
+    Write-Output "       pinned in app/backend-core.txt: commit it"
+}
 
 # ⭐⭐ The DiT engine (FLUX.2 Klein / Z-Image). Taken from local-dream
 # v3.0.0-alpha.2's APK, where upstream builds it from stable-diffusion.cpp with

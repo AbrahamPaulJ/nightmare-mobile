@@ -184,7 +184,8 @@ every component. In short:
 
 **Since 1.6.384, the APK's `libstable_diffusion_core.so` is the `backend.yml` artifact**,
 staged with `pwsh tools/stage_backend.ps1 -FromCI` (it takes the newest green run whose commit has the
-same `backend/` tree as the checkout, and refuses if there is none). The run's summary prints the file's
+same `backend/` tree as the checkout, and refuses if there is none). It writes the tree and the file's SHA-256 to
+`app/backend-core.txt`, and a signed build stops when either no longer matches (`-PlocalBackend` skips that for a test). The run's summary prints the file's
 SHA-256, so anyone can check a release:
 
 ```sh

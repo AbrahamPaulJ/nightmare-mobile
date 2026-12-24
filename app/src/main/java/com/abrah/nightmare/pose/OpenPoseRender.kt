@@ -172,16 +172,7 @@ object OpenPoseRender {
         val px = IntArray(width * height) { BLACK }
         for (p in people) {
             fun ok(i: Int) = p[i * 3 + 2] >= threshold
-            val body = Pose()
-            for (op in 0 until JOINTS) {
-                val k = OPENPOSE_FROM_WHOLE[op]
-                if (k < 0) {
-                    if (ok(5) && ok(6)) body.set(op, (p[15] + p[18]) / 2f / width, (p[16] + p[19]) / 2f / height)
-                } else if (ok(k)) {
-                    body.set(op, p[k * 3] / width, p[k * 3 + 1] / height)
-                }
-            }
-            draw(px, width, height, body)
+            draw(px, width, height, bodyOf(p, width, height, threshold))
             for (base in intArrayOf(LEFT_HAND, RIGHT_HAND)) {
                 for ((e, edge) in HAND_EDGES.withIndex()) {
                     val a = base + edge[0]
@@ -198,6 +189,85 @@ object OpenPoseRender {
             }
         }
         return Bitmap.createBitmap(px, width, height, Bitmap.Config.ARGB_8888)
+    }
+
+    /**
+     * ⭐⭐ [people] as DWPose's own `draw_pose` paints them, for the openpose ControlNet (GitHub #214): what [renderWholeBody]
+     * draws, with the reference's order and shapes. Every limb of everyone, then every joint, then the hands, then the faces, so
+     * people who overlap come out as in training.
+     *
+     * ⚠ Measured against its cv2 code (2026-12-24): [renderWholeBody]'s limbs are a pixel thinner (15 % of a limb's pixels
+     * missing) and its hand lines differ by a third; these shapes differ by 3 % and 8 %. It is a second function because Motion
+     * transfer's clips were tuned on the first, and must not change at the same seed.
+     */
+    fun renderReference(people: List<FloatArray>, width: Int, height: Int, threshold: Float = WHOLE_BODY_THRESHOLD): Bitmap {
+        val px = IntArray(width * height) { BLACK }
+        val bodies = people.map { bodyOf(it, width, height, threshold) }
+        for (i in LIMBS.indices) for (b in bodies) referenceLimb(px, width, height, b, i)
+        for (i in 0 until JOINTS) for (b in bodies) {
+            if (b.present[i]) fillCircle(px, width, height, (b.x[i] * width).toInt(), (b.y[i] * height).toInt(), JOINT_RADIUS, opaque(COLORS[i]))
+        }
+        // ⚠ The reference leaves out a hand or face point at 0 or less in either direction, whatever its score.
+        fun seen(p: FloatArray, i: Int) = p[i * 3 + 2] >= threshold && p[i * 3].toInt() > 0 && p[i * 3 + 1].toInt() > 0
+        for (base in intArrayOf(LEFT_HAND, RIGHT_HAND)) for (p in people) {
+            for ((e, edge) in HAND_EDGES.withIndex()) {
+                val a = base + edge[0]
+                val b = base + edge[1]
+                if (seen(p, a) && seen(p, b)) referenceLine(
+                    px, width, height, p[a * 3].toInt(), p[a * 3 + 1].toInt(), p[b * 3].toInt(), p[b * 3 + 1].toInt(),
+                    hue(e.toFloat() / HAND_EDGES.size),
+                )
+            }
+            for (k in base until base + 21) {
+                if (seen(p, k)) fillCircle(px, width, height, p[k * 3].toInt(), p[k * 3 + 1].toInt(), JOINT_RADIUS, BLACK or 0x0000FF)
+            }
+        }
+        for (p in people) for (k in FACE until FACE_END) {
+            if (seen(p, k)) fillCircle(px, width, height, p[k * 3].toInt(), p[k * 3 + 1].toInt(), FACE_RADIUS, BLACK or 0xFFFFFF)
+        }
+        return Bitmap.createBitmap(px, width, height, Bitmap.Config.ARGB_8888)
+    }
+
+    /** ⭐ One person's 133 points as the 18 joints [render] draws. */
+    private fun bodyOf(p: FloatArray, width: Int, height: Int, threshold: Float): Pose {
+        fun ok(i: Int) = p[i * 3 + 2] >= threshold
+        val body = Pose()
+        for (op in 0 until JOINTS) {
+            val k = OPENPOSE_FROM_WHOLE[op]
+            if (k < 0) {
+                if (ok(5) && ok(6)) body.set(op, (p[15] + p[18]) / 2f / width, (p[16] + p[19]) / 2f / height)
+            } else if (ok(k)) {
+                body.set(op, p[k * 3] / width, p[k * 3 + 1] / height)
+            }
+        }
+        return body
+    }
+
+    /** ⚠ `cv2.ellipse2Poly` + `fillConvexPoly`: the angle in WHOLE degrees, and the outline's own pixels filled too. */
+    private fun referenceLimb(px: IntArray, w: Int, h: Int, pose: Pose, i: Int) {
+        val (j1, j2) = LIMBS[i].let { it[0] to it[1] }
+        if (!pose.present[j1] || !pose.present[j2]) return
+        val x1 = pose.x[j1] * w; val y1 = pose.y[j1] * h
+        val x2 = pose.x[j2] * w; val y2 = pose.y[j2] * h
+        val length = hypot((x2 - x1).toDouble(), (y2 - y1).toDouble())
+        val angle = Math.toRadians(Math.toDegrees(kotlin.math.atan2((y1 - y2).toDouble(), (x1 - x2).toDouble())).toInt().toDouble())
+        fillEllipse(
+            px, w, h, ((x1 + x2) / 2).toInt(), ((y1 + y2) / 2).toInt(),
+            max((length / 2).toInt(), 1) + 0.5, STICKWIDTH + 0.6, kotlin.math.cos(angle), kotlin.math.sin(angle), darken(COLORS[i]),
+        )
+    }
+
+    /** ⚠ `cv2.line` at thickness 2, as every pixel within 1.4 of the segment. */
+    private fun referenceLine(px: IntArray, w: Int, h: Int, x1: Int, y1: Int, x2: Int, y2: Int, color: Int) {
+        val dx = (x2 - x1).toDouble()
+        val dy = (y2 - y1).toDouble()
+        val len = max(dx * dx + dy * dy, 1.0)
+        for (y in max(0, min(y1, y2) - 2)..min(h - 1, max(y1, y2) + 2)) for (x in max(0, min(x1, x2) - 2)..min(w - 1, max(x1, x2) + 2)) {
+            val t = (((x - x1) * dx + (y - y1) * dy) / len).coerceIn(0.0, 1.0)
+            val ox = x - x1 - t * dx
+            val oy = y - y1 - t * dy
+            if (ox * ox + oy * oy <= 1.96) px[y * w + x] = color
+        }
     }
 
     private const val FACE_RADIUS = 3
@@ -292,16 +362,19 @@ object OpenPoseRender {
     ) {
         // A zero-length semi-major axis is a degenerate ellipse that fills
         // nothing; the Python widens it to 1 rather than dropping the limb.
-        val ax = if (a <= 0) 1 else a
-        val r = ceil(max(ax, b).toDouble()).toInt() + 1
+        fillEllipse(px, w, h, cx, cy, (if (a <= 0) 1 else a).toDouble(), b.toDouble(), ex, ey, color)
+    }
+
+    private fun fillEllipse(px: IntArray, w: Int, h: Int, cx: Int, cy: Int, ax: Double, b: Double, ex: Double, ey: Double, color: Int) {
+        val r = ceil(max(ax, b)).toInt() + 1
         val x0 = max(0, cx - r)
         val x1 = min(w - 1, cx + r)
         val y0 = max(0, cy - r)
         val y1 = min(h - 1, cy + r)
         if (x1 < x0 || y1 < y0) return
 
-        val aa = (ax.toDouble() * ax)
-        val bb = (b.toDouble() * b)
+        val aa = ax * ax
+        val bb = b * b
         for (y in y0..y1) {
             val dy = (y - cy).toDouble()
             val row = y * w

@@ -1626,6 +1626,8 @@ open class SwapInspectorScreenshotTest {
      * tab says why there is no hint and offers the download ([ToolCard]).
      */
     @Test fun popupOpenposeNeedsTheDetector() = shoot("swap-popup-openpose-download", 1, pose = true)
+    /** ⭐ The same photo read by DWPose (GitHub #214): the choice says what it reads, and offers its own download. */
+    @Test fun popupOpenposeWholeBody() = shoot("swap-popup-openpose-whole-body", 1, pose = true, whole = true)
     /**
      * ⚠ The Swap INPAINT node has the tile too — it had none until 2026-09-30
      * (a type-name check), and its `control` wire was silently ignored.
@@ -1647,7 +1649,7 @@ open class SwapInspectorScreenshotTest {
     /** ⭐ …and the dimmed tile opens on its reason, not on controls that would do nothing. */
     @Test fun sdxlDimmedTileSaysWhy() = shoot("sdxlswap-popup-no-controlnet", 1, sdxl = true)
 
-    private fun shoot(name: String, tab: Int?, pose: Boolean = false, inpaint: Boolean = false, sdxl: Boolean = false) =
+    private fun shoot(name: String, tab: Int?, pose: Boolean = false, inpaint: Boolean = false, sdxl: Boolean = false, whole: Boolean = false) =
         captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 Surface(Modifier.fillMaxSize()) {
@@ -1662,6 +1664,7 @@ open class SwapInspectorScreenshotTest {
                                 "x" to "0.1", "y" to "0.1", "w" to "0.8", "h" to "0.8",
                                 SdSampler.CONTROLNET to if (pose) "openpose" else "canny",
                                 SdSampler.CONTROL_STRENGTH to "0.8",
+                                SdSampler.POSE_DETECTOR to if (whole) com.abrah.nightmare.SwapInputs.POSE_WHOLE else com.abrah.nightmare.SwapInputs.POSE_BODY,
                             ),
                             inputs = if (pose) sources("image" to "photo", "prompt" to "prompt")
                             else sources(
@@ -1679,6 +1682,13 @@ open class SwapInspectorScreenshotTest {
                             label = com.abrah.nightmare.pose.PoseDetector.LABEL,
                             bytes = com.abrah.nightmare.pose.PoseDetector.BYTES,
                             installed = false,
+                        ) else null,
+                        wholeBody = if (whole) ToolHandle(
+                            com.abrah.nightmare.ui.ToolRow(
+                                label = com.abrah.nightmare.pose.WholeBodyPose.LABEL,
+                                bytes = com.abrah.nightmare.pose.WholeBodyPose.BYTES,
+                                installed = false,
+                            ), {}, {},
                         ) else null,
                         inlinePopupTab = tab,
                     )

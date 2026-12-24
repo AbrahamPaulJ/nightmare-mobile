@@ -1,0 +1,2 @@
+# The C++ backend the APK carries: git tree of backend/, sha256 of libstable_diffusion_core.so. Written by tools/stage_backend.ps1 -FromCI.
+0c4b4b23a69d5f49074a6a5f2b64ed80aaf83309 3ee3a44d50643c0cfd9207140770bf765bd489095623202a875a90974ff8588f

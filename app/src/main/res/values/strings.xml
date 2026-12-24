@@ -271,7 +271,12 @@
     <string name="detailer_about">Finds faces and hands in a finished picture for Fix faces and Fix hands on the image node (ADetailer, YOLOv8 models by Bingsu).</string>
     <string name="pose_about">Finds people: a photo\'s openpose skeleton for SD 1.5 Swap\'s ControlNet, and the person Motion transfer follows. A ready-made skeleton needs nothing.</string>
     <string name="cn_from_photo">Using the node\'s own photo, cut by its crop window. Choose a picture to use another one.</string>
+    <string name="cn_pose_from_photo">Pose from a photo</string>
+    <string name="cn_pose_body">Body</string>
+    <string name="cn_pose_whole">Body, hands and face</string>
+    <string name="cn_pose_hint">Body reads the joints only. Body, hands and face uses DWPose: it finds more people and more joints, and takes longer.</string>
     <string name="cn_pose_missing">This picture is a photo: finding the pose in it needs the pose detector.</string>
+    <string name="cn_whole_missing">This picture is a photo: reading its hands and face needs DWPose.</string>
     <string name="cn_no_picture_pose">No picture yet: choose a photo of a person, or a ready-made skeleton, or wire one into control.</string>
     <string name="depth_about">Turns a photo into a depth map for SD 1.5 Swap\'s depth ControlNet. A ready-made depth map needs nothing.</string>
     <string name="cn_depth_missing">This picture is a photo: making a depth map from it needs the depth estimator.</string>
@@ -1606,8 +1611,8 @@
     <string name="run_frames_kept">The clip is rendered and its frames are kept for a day, or until you clean temp files. Press Run again to finish it without rendering</string>
     <string name="interp_about">Doubles a Wan clip\'s frame rate with a new frame between every pair, for the Smooth motion switch on the video nodes (IFRNet, MIT).</string>
     <string name="models_delete_interp_body">Frees %1$d MB. Getting it back is a %2$d MB download. A video node with Smooth motion on will ask for it again.</string>
-    <string name="whole_body_about">Reads a person\'s body, hands and face from every frame for Motion transfer\'s Pose mode (DWPose, Apache 2.0).</string>
-    <string name="models_delete_whole_body_body">Frees %1$d MB. Getting it back is a %2$d MB download. Motion transfer in Pose mode will ask for it again.</string>
+    <string name="whole_body_about">Reads people\'s body, hands and face (DWPose, Apache 2.0): for openpose on a Swap model, and in every frame for Motion transfer\'s Pose mode.</string>
+    <string name="models_delete_whole_body_body">Frees %1$d MB. Getting it back is a %2$d MB download. Motion transfer in Pose mode and openpose with hands and face will ask for it again.</string>
     <string name="snapref_about">Lets Anima draw a character from one picture, with no LoRA (SnapRef v3 by 0ppxnhximxr, CircleStone Non-Commercial License: not for commercial use).</string>
     <string name="models_delete_snapref_body">Frees %1$d MB. Getting it back is a %2$d MB download. Anima will ask for it again when you give it a character picture.</string>
     <string name="snapref_needs_chip">A character reference on Anima needs an 8 Elite or newer. Remove the reference picture to render without it</string>

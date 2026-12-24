@@ -251,7 +251,12 @@
     <string name="detailer_about">완성된 그림에서 얼굴과 손을 찾아 이미지 노드의 얼굴 보정과 손 보정에 씁니다 (ADetailer, Bingsu의 YOLOv8 모델).</string>
     <string name="pose_about">사람을 찾습니다: SD 1.5 Swap의 ControlNet용 사진 openpose 스켈레톤, 그리고 모션 트랜스퍼가 따라갈 사람. 미리 만든 스켈레톤은 아무것도 필요 없습니다.</string>
     <string name="cn_from_photo">노드 자체의 사진을 크롭 창으로 잘라 사용합니다. 다른 그림을 쓰려면 그림을 고르세요.</string>
+    <string name="cn_pose_from_photo">사진에서 자세 읽기</string>
+    <string name="cn_pose_body">몸</string>
+    <string name="cn_pose_whole">몸, 손, 얼굴</string>
+    <string name="cn_pose_hint">몸: 몸의 관절만 읽습니다. 몸, 손, 얼굴: DWPose로 더 많은 사람과 더 많은 부분을 찾지만 더 오래 걸립니다.</string>
     <string name="cn_pose_missing">이 그림은 사진입니다: 자세를 찾으려면 자세 검출기가 필요합니다.</string>
+    <string name="cn_whole_missing">이 그림은 사진입니다: 손과 얼굴을 읽으려면 DWPose가 필요합니다.</string>
     <string name="cn_no_picture_pose">아직 그림이 없습니다: 사람 사진이나 미리 만든 스켈레톤을 고르거나 컨트롤에 연결하세요.</string>
     <string name="depth_about">사진을 SD 1.5 Swap의 depth ControlNet용 깊이 맵으로 바꿉니다. 미리 만든 깊이 맵은 아무것도 필요 없습니다.</string>
     <string name="cn_depth_missing">이 그림은 사진입니다: 깊이 맵을 만들려면 깊이 추정기가 필요합니다.</string>
@@ -1569,8 +1574,8 @@
     <string name="run_frames_kept">클립 렌더링은 끝났고 프레임은 하루 동안, 또는 임시 파일을 정리할 때까지 보관됩니다. 실행을 다시 누르면 다시 렌더링하지 않고 마무리합니다</string>
     <string name="interp_about">매 쌍 사이에 새 프레임을 넣어 Wan 클립의 프레임 레이트를 두 배로 만듭니다, 비디오 노드의 부드러운 모션 스위치용 (IFRNet, MIT).</string>
     <string name="models_delete_interp_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. 부드러운 모션이 켜진 비디오 노드가 그것을 다시 요청합니다.</string>
-    <string name="whole_body_about">모션 트랜스퍼의 자세 모드에서 프레임마다 사람의 몸, 손, 얼굴을 읽습니다 (DWPose, Apache 2.0).</string>
-    <string name="models_delete_whole_body_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. 자세 모드의 모션 트랜스퍼가 그것을 다시 요청합니다.</string>
+    <string name="whole_body_about">사람의 몸, 손, 얼굴을 읽습니다 (DWPose, Apache 2.0): Swap 모델의 openpose와 모션 트랜스퍼 자세 모드의 모든 프레임에 사용합니다.</string>
+    <string name="models_delete_whole_body_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. 자세 모드의 모션 트랜스퍼와 손, 얼굴까지 읽는 openpose가 다시 요청합니다.</string>
     <string name="snapref_about">LoRA 없이 그림 한 장으로 Anima가 같은 캐릭터를 그리게 합니다 (SnapRef v3, 제작 0ppxnhximxr, CircleStone 비상업 라이선스: 상업적 사용 불가).</string>
     <string name="models_delete_snapref_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. Anima에 캐릭터 그림을 주면 다시 요청합니다.</string>
     <string name="snapref_needs_chip">Anima의 캐릭터 참조에는 8 Elite 이상이 필요합니다. 참조 그림을 빼면 참조 없이 만들 수 있습니다</string>

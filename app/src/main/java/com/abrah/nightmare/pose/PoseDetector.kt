@@ -161,12 +161,17 @@ object PoseDetector {
      * saturated colours: DreamUI's test (at least half the samples dark) plus a
      * second one of ours — most of what is NOT dark must be strongly coloured,
      * because a night photo is dark too, but its lit parts are not pure hues.
+     * ⭐ DWPose's face is 68 pure WHITE dots: they count for neither side, as long as the coloured limbs are not lost among them. A close-up
+     * skeleton made on a PC was read as a photo for them, and lost its pose. ⚠ The dots' smoothed edges are grey, and more of a
+     * resized skeleton is edge than dot: that grey goes with the white, up to [RIM_PER_WHITE] times it.
      */
     fun looksLikeSkeleton(source: Bitmap): Boolean {
         val step = (maxOf(source.width, source.height) / SAMPLES).coerceAtLeast(1)
         var dark = 0
         var lit = 0
         var vivid = 0
+        var white = 0
+        var grey = 0
         var y = 0
         while (y < source.height) {
             var x = 0
@@ -175,16 +180,19 @@ object PoseDetector {
                 val r = p shr 16 and 0xFF
                 val g = p shr 8 and 0xFF
                 val b = p and 0xFF
-                if (r < DARK && g < DARK && b < DARK) dark++ else {
+                if (r < DARK && g < DARK && b < DARK) dark++ else if (minOf(r, g, b) >= WHITE) white++ else {
                     lit++
-                    if (maxOf(r, g, b) - minOf(r, g, b) >= VIVID) vivid++
+                    val spread = maxOf(r, g, b) - minOf(r, g, b)
+                    if (spread >= VIVID) vivid++ else if (spread < GREY) grey++
                 }
                 x += step
             }
             y += step
         }
-        val seen = dark + lit
-        return seen > 0 && dark >= seen * DARK_FRACTION && (lit == 0 || vivid >= lit * VIVID_FRACTION)
+        val seen = dark + lit + white
+        if (seen == 0 || dark < seen * DARK_FRACTION) return false
+        val rim = minOf(grey, white * RIM_PER_WHITE)
+        return vivid * WHITE_PER_VIVID >= white + rim && vivid >= (lit - rim) * VIVID_FRACTION
     }
 
     private const val SAMPLES = 128
@@ -193,4 +201,10 @@ object PoseDetector {
     /** Joint and limb colours differ from their darkest channel by ≥ 150 (0.6× limbs ≥ 90). */
     private const val VIVID = 80
     private const val VIVID_FRACTION = 0.7f
+    private const val WHITE = 240
+    /** A pixel whose channels differ by less than this has no colour. */
+    private const val GREY = 24
+    private const val RIM_PER_WHITE = 4
+    /** ⚠ White text with a small coloured logo is not a pose; a face in close-up has its neck and shoulders beside it. */
+    private const val WHITE_PER_VIVID = 6
 }

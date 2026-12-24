@@ -634,7 +634,7 @@ fun ModelsScreen(
                             ) { deletingInterp = true }
                         }
                     })
-                    if (wholeBody != null) add(ModelHit(wholeBody.label, "tool dwpose whole body pose hands face skeleton motion transfer dance", wholeBody.installed) {
+                    if (wholeBody != null) add(ModelHit(wholeBody.label, "tool dwpose openpose controlnet whole body pose hands face skeleton motion transfer dance", wholeBody.installed) {
                         item {
                             ToolCard(
                                 wholeBody, busy, onInstallWholeBody, onCancel,

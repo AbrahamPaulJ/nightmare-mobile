@@ -248,7 +248,12 @@
     <string name="detailer_about">在生成好的图片中找出面部和手部，供图像节点的 修复面部 和 修复手部 使用（ADetailer，Bingsu 的 YOLOv8 模型）。</string>
     <string name="pose_about">查找人物：为 SD 1.5 Swap 的 ControlNet 从照片生成 openpose 骨架，并找到动作迁移要跟随的人。现成的骨架无需此模型。</string>
     <string name="cn_from_photo">使用节点自己的照片，按其裁剪框裁剪。选择另一张图片即可替换。</string>
+    <string name="cn_pose_from_photo">从照片读取姿势</string>
+    <string name="cn_pose_body">身体</string>
+    <string name="cn_pose_whole">身体、手和脸</string>
+    <string name="cn_pose_hint">身体：只有身体关节。身体、手和脸：DWPose，能找到更多人和更多细节，但耗时更长。</string>
     <string name="cn_pose_missing">这是一张照片：要从中找出姿势，需要姿势检测器。</string>
+    <string name="cn_whole_missing">这是一张照片：要读取手和脸，需要 DWPose。</string>
     <string name="cn_no_picture_pose">还没有图片：选择一张人物照片或现成的骨架，或将图片连接到 control。</string>
     <string name="depth_about">为 SD 1.5 Swap 的 depth ControlNet 将照片转换为深度图。现成的深度图无需此模型。</string>
     <string name="cn_depth_missing">这是一张照片：要从中生成深度图，需要深度估计器。</string>
@@ -1573,8 +1578,8 @@
     <string name="run_frames_kept">视频已生成，帧会保留一天，或保留到您清理临时文件为止。再次点按“运行”即可直接完成，无需重新生成</string>
     <string name="interp_about">在每两帧之间插入一帧，使 Wan 视频的帧率翻倍，供视频节点上的“平滑运动”开关使用（IFRNet，MIT）。</string>
     <string name="models_delete_interp_body">释放 %1$d MB。重新获取需要下载 %2$d MB。开启平滑运动的视频节点会再次请求它。</string>
-    <string name="whole_body_about">为动作迁移的姿势模式从每一帧读取人物的身体、手和脸（DWPose，Apache 2.0）。</string>
-    <string name="models_delete_whole_body_body">释放 %1$d MB。重新获取需要下载 %2$d MB。姿势模式的动作迁移会再次请求它。</string>
+    <string name="whole_body_about">读取人物的身体、手和脸（DWPose，Apache 2.0）：用于 Swap 模型的 openpose，以及动作迁移姿势模式的每一帧。</string>
+    <string name="models_delete_whole_body_body">释放 %1$d MB。重新获取需要下载 %2$d MB。姿势模式的动作迁移以及读取手和脸的 openpose 会再次请求它。</string>
     <string name="snapref_about">让 Anima 凭一张图片画出同一角色，无需 LoRA（SnapRef v3，作者 0ppxnhximxr，CircleStone 非商业许可：不可用于商业用途）。</string>
     <string name="models_delete_snapref_body">释放 %1$d MB。重新获取需要下载 %2$d MB。给 Anima 提供角色图片时会再次请求它。</string>
     <string name="snapref_needs_chip">Anima 的角色参考需要 8 Elite 或更新芯片。移除参考图片即可不带参考生成</string>

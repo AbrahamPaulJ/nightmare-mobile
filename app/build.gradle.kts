@@ -262,7 +262,18 @@ val checkStagedLibs = tasks.register("checkStagedLibs") {
     val ditlibs = file("src/main/assets/ditlibs")
     val jni = file("src/main/jniLibs/arm64-v8a")
     val ours = android.signingConfigs.findByName("release") != null
+    val corePin = file("backend-core.txt")
+    val root = rootDir
+    // A backend built here for a test: -PlocalBackend. A release ignores it.
+    val localBackend = project.hasProperty("localBackend") && gradle.startParameter.taskNames.none { it.contains("Release", true) || it.contains("bundle", true) }
     doLast {
+        // Only our own builds: a clone builds its own backend, or none (docs/BUILDING.md).
+        val tree = runCatching {
+            val p = ProcessBuilder("git", "rev-parse", "HEAD:backend").directory(root).redirectErrorStream(true).start()
+            p.inputStream.bufferedReader().readText().trim().takeIf { p.waitFor() == 0 && it.length == 40 }
+        }.getOrNull()
+        val core = if (!ours || localBackend) emptyList()
+            else nightmare.StagedLibs.coreProblems(corePin.readText(), tree, File(jni, "libstable_diffusion_core.so"))
         val dit = nightmare.StagedLibs.ditProblems(File(kt, "DitEngine.kt").readText(), ditlibs, ours)
         val music = nightmare.StagedLibs.musicProblems(File(kt, "music/MusicEngine.kt").readText(), jni, ours)
         val msg = buildString {
@@ -271,6 +282,9 @@ val checkStagedLibs = tasks.register("checkStagedLibs") {
                 .append("A NEW engine pin? Update DitEngine.SKELS in the same commit, and upload the six files beside the engine, under the name in DitEngine.SKELS_ZIP.\n")
             if (music.isNotEmpty()) append("\n$jni does not match MusicEngine.FILES / FLASH_FILES:\n  ${music.joinToString("\n  ")}\n")
                 .append("Fix: python tools/stage_music_engine.py. A new music engine? Update FILES / FLASH_FILES in the same commit.\n")
+            if (core.isNotEmpty()) append("\nThe C++ backend is not the pinned one:\n  ${core.joinToString("\n  ")}\n")
+                .append("Fix: pwsh tools/stage_backend.ps1 -FromCI (it stages the CI build of this backend/ and writes app/backend-core.txt; commit that file).\n")
+                .append("Testing a backend built here? Add -PlocalBackend.\n")
         }
         if (msg.isNotEmpty()) throw GradleException(msg)
     }

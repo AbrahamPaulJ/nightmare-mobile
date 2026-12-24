@@ -251,7 +251,12 @@
     <string name="detailer_about">Находит лица и руки на готовой картинке для «Исправить лица» и «Исправить руки» на узле изображения (ADetailer, модели YOLOv8 от Bingsu).</string>
     <string name="pose_about">Находит людей: скелет openpose из фото для ControlNet в SD 1.5 Swap и человека, за которым следует Перенос движения. Готовому скелету ничего не нужно.</string>
     <string name="cn_from_photo">Используется фото самого узла, обрезанное его рамкой. Выберите изображение, чтобы взять другое.</string>
+    <string name="cn_pose_from_photo">Поза из фото</string>
+    <string name="cn_pose_body">Тело</string>
+    <string name="cn_pose_whole">Тело, руки и лицо</string>
+    <string name="cn_pose_hint">Тело: только суставы тела. Тело, руки и лицо: DWPose, находит больше людей и больше деталей, но работает дольше.</string>
     <string name="cn_pose_missing">Это фото: чтобы найти в нём позу, нужен детектор поз.</string>
+    <string name="cn_whole_missing">Это фото: чтобы прочитать руки и лицо, нужна DWPose.</string>
     <string name="cn_no_picture_pose">Изображения ещё нет: выберите фото человека или готовый скелет, либо подключите его к control.</string>
     <string name="depth_about">Превращает фото в карту глубины для ControlNet depth в SD 1.5 Swap. Готовой карте глубины ничего не нужно.</string>
     <string name="cn_depth_missing">Это фото: чтобы построить по нему карту глубины, нужен оценщик глубины.</string>
@@ -1603,8 +1608,8 @@
     <string name="run_frames_kept">Клип отрендерен, его кадры хранятся сутки или до очистки временных файлов. Нажмите «Запуск» ещё раз, чтобы закончить его без нового рендера</string>
     <string name="interp_about">Удваивает частоту кадров клипа Wan, добавляя новый кадр между каждой парой, для переключателя «Плавное движение» на видеоузлах (IFRNet, MIT).</string>
     <string name="models_delete_interp_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Видеоузел с включённым плавным движением снова попросит её.</string>
-    <string name="whole_body_about">Считывает тело, руки и лицо человека с каждого кадра для режима Поза в Переносе движения (DWPose, Apache 2.0).</string>
-    <string name="models_delete_whole_body_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Перенос движения в режиме Поза снова попросит её.</string>
+    <string name="whole_body_about">Считывает тело, руки и лицо людей (DWPose, Apache 2.0): для openpose в Swap-моделях и с каждого кадра для режима Поза в Переносе движения.</string>
+    <string name="models_delete_whole_body_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Перенос движения в режиме Поза и openpose с руками и лицом снова попросят её.</string>
     <string name="snapref_about">Позволяет Anima нарисовать персонажа по одной картинке, без LoRA (SnapRef v3 от 0ppxnhximxr, лицензия CircleStone Non-Commercial: не для коммерческого использования).</string>
     <string name="models_delete_snapref_body">Освободится %1$d МБ. Повторная загрузка займёт %2$d МБ. Anima запросит его снова, когда вы дадите ей картинку персонажа.</string>
     <string name="snapref_needs_chip">Референс персонажа в Anima требует 8 Elite или новее. Уберите картинку-референс, чтобы создать изображение без неё</string>

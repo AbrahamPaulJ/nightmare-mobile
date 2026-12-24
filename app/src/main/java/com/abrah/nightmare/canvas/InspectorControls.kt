@@ -498,7 +498,7 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
     // its IP-Adapter knobs in the IP-Adapter tile ([IpAdapterPanel]).
     if (name in setOf(
             com.abrah.nightmare.SdSampler.CONTROLNET, com.abrah.nightmare.SdSampler.CONTROL_STRENGTH,
-            com.abrah.nightmare.SdSampler.CONTROL_IMAGE,
+            com.abrah.nightmare.SdSampler.CONTROL_IMAGE, com.abrah.nightmare.SdSampler.POSE_DETECTOR,
             com.abrah.nightmare.SdSampler.IP_ADAPTER, com.abrah.nightmare.SdSampler.IP_SCALE,
             com.abrah.nightmare.SdSampler.IP_IMAGE,
             com.abrah.nightmare.SdSampler.CTL_X, com.abrah.nightmare.SdSampler.CTL_Y,
