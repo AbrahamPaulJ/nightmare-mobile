@@ -13013,6 +13013,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ For [RunAlert]: how long the run took, and whether a person stopped it.
         val startedAt = android.os.SystemClock.elapsedRealtime()
         var cancelled = false
+        // ⭐ What THIS run ended on, for [alertFailure]: [runError] may be an older run's.
+        var threw: String? = null
         runJob = viewModelScope.launch {
             // ⭐ Review concurrency-1: the whole run uses the backend and keeps the CPU awake, not only a graph's
             // [HarnessOps.runWorkflow]. UltraFix, auto mask and the canvas's own launch before its graph called the
@@ -13085,7 +13087,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // the Run with no red line, no report and the "done" chime ([RunAlert] reads [runError] below).
                 // ⚠ Errors only on the run bar: an Exception that gets here may follow a [runError] the block wrote.
                 ErrorReport.record(e)
-                if (e is Error && label != "health") runError = thrownMessage(e)
+                if (e is Error && label != "health") thrownMessage(e).let { runError = it; threw = it }
             } finally {
                 // ⚠ FIRST in the finally: every other line here can throw, and a
                 // breadcrumb left behind turns the next routine reclaim into a
@@ -13115,7 +13117,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⭐ GitHub #79: a sound (and a notification out of sight) when a Run or a sweep ends.
                 else if (label == "canvas" || label == "batch" || label == "upscale-batch") RunAlert.ended(
                     getApplication(), android.os.SystemClock.elapsedRealtime() - startedAt,
-                    failure = runError, cancelled = cancelled || (label == "batch" && cancelBatch),
+                    failure = alertFailure(label, runError, threw), cancelled = cancelled || (label == "batch" && cancelBatch),
                 )
             }
         }
@@ -13218,6 +13220,15 @@ internal fun seedToPin(live: String?, rolled: String?): String? {
     val current = live?.trim().orEmpty()
     return if (current.isEmpty() || current == "0") rolled else null
 }
+
+/**
+ * ⭐ Pure: the failure a run's end alert names ([RunAlert.ended]), null when it worked. A Run and a sweep clear the run bar
+ * when they start, so what it says at their end is theirs. ⚠ Review four: an upscale of pictures picked in Results never
+ * writes the run bar, so the line still there from an EARLIER failed Run was read as its own: a clean upscale played the
+ * failed sound and its notification gave the old Run's reason. Only what it [threw] itself is its failure.
+ */
+internal fun alertFailure(label: String, runError: String?, threw: String?): String? =
+    if (label == "upscale-batch") threw else runError
 
 /** ⚠ One models move per PROCESS ([HarnessViewModel.startMove]). */
 private val moveInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
