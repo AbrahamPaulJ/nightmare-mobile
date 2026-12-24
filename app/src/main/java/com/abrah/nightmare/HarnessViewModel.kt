@@ -1767,7 +1767,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * and the other three installers did not — the rule was honoured in one
      * place of four. ⇒ All four call this now.
      */
-    private fun tickProgress(p: ModelInstaller.Progress) {
+    @androidx.annotation.VisibleForTesting
+    internal fun tickProgress(p: ModelInstaller.Progress) {
         installProgress = p
         val id = installing ?: return
         when {
@@ -1783,7 +1784,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             id == MUSIC_YUE_INSTALL_ID -> musicYueRow = musicYueRow?.copy(progress = p)
             id == MUSIC_FLASH_INSTALL_ID -> musicFlashRow = musicFlashRow?.copy(progress = p)
             id == MUSIC_COVER_INSTALL_ID -> musicCoverRow = musicCoverRow?.copy(progress = p)
-            id.startsWith("mrj_") -> refreshMrj()
+            // ⚠ Review round 3: a refresh here read every row's folder on the main thread, per tick of a 2 to 7 GB download.
+            // ⚠ …and one repaired from its own card ([installModel]) is a models row too: that bar never moved.
+            id.startsWith("mrj_") -> {
+                mrjRows = mrjRows.map { if (it.entry.id == id) it.copy(progress = p) else it }
+                if (modelRows.any { it.spec.id == id }) modelRows = modelRows.map { if (it.spec.id == id) it.copy(progress = p) else it }
+            }
             id == DEPTH_INSTALL_ID -> depthRow = depthRow?.copy(progress = p)
             id == DETAILER_INSTALL_ID -> detailerRow = detailerRow?.copy(progress = p)
             id == LIVEPORTRAIT_INSTALL_ID -> livePortraitRow = livePortraitRow?.copy(progress = p)
@@ -2146,19 +2152,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun importModel(uri: android.net.Uri, name: String) {
         if (installing != null) return
         val ctx = getApplication<Application>()
-        // ⭐ A music GGUF (ACE-Step DiT, YuE2) by its own header: the Music tab's, not a picture model (P3).
-        val arch = runCatching {
-            ctx.contentResolver.openInputStream(uri)?.use {
-                com.abrah.nightmare.music.MusicImports.architecture(com.abrah.nightmare.music.MusicImports.head(it, 1 shl 20))
-            }
-        }.getOrNull()
-        if (com.abrah.nightmare.music.MusicImports.kindOf(arch) != null) {
-            val display = runCatching {
-                ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-            }.getOrNull() ?: "$name.gguf"
-            return importMusic(uri, display)
-        }
         importLatch = name
         installing = name
         cancelInstall = false
@@ -2226,7 +2219,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * ⭐⭐ **The one import** (the user, 2026-10-14): the file says what it is
      * ([CustomModels.sniffImport]) — a zip goes to [importModel], a DiT checkpoint to
-     * [importDitModel] with its family read off its weights, a `.bin` to [importUpscaler]. A LoRA,
+     * [importDitModel] with its family read off its weights, a `.bin` to [importUpscaler], a music GGUF to [importMusic]. A LoRA,
      * an embedding or an SD checkpoint is named and refused with where it belongs instead.
      */
     fun importAny(uri: android.net.Uri, name: String) {
@@ -2234,18 +2227,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         importOpen = false
         modelError = null
         viewModelScope.launch {
-            val display = importNameFor(uri)
-            val kind = withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    CustomModels.sniffImport(displayNameOf(uri)) {
+            // ⚠ The provider's name too, off the main thread: a cloud drive can take seconds to answer.
+            val (shown, display, kind) = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val shown = displayNameOf(uri)
+                Triple(shown, importNameFor(uri), runCatching {
+                    CustomModels.sniffImport(shown) {
                         ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("cannot read the picked file")
                     }
-                }.getOrElse { CustomModels.ImportKind.Unknown }
+                }.getOrElse { CustomModels.ImportKind.Unknown })
             }
             val n = name.ifEmpty { display }
-            say("import: ${displayNameOf(uri)} is ${CustomModels.importKindName(kind)}")
+            say("import: $shown is ${CustomModels.importKindName(kind)}")
             when (kind) {
                 CustomModels.ImportKind.Zip -> importModel(uri, n)
+                CustomModels.ImportKind.Music -> importMusic(uri, shown ?: "$n.gguf")
                 is CustomModels.ImportKind.Checkpoint ->
                     if (kind.family != null) importDitModel(uri, n, kind.family) else familyAsk = uri to n
                 CustomModels.ImportKind.Upscaler -> importUpscaler(uri)
@@ -4250,7 +4245,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Mr.J's models ([MrjCatalog]), their own Models tab (the user, 2026-12-09) ----------------------------
 
     /** ⭐ One row of the Mr.J tab. */
-    data class MrjRow(val entry: MrjCatalog.Entry, val installed: Boolean, val progress: ModelInstaller.Progress?)
+    data class MrjRow(
+        val entry: MrjCatalog.Entry, val installed: Boolean, val progress: ModelInstaller.Progress?,
+        /** [MrjCatalog.isPartial]. */
+        val partial: Boolean = false,
+    )
 
     var mrjRows by mutableStateOf<List<MrjRow>>(emptyList())
         internal set
@@ -4259,12 +4258,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     var mrjStatus by mutableStateOf<String?>(null)
         private set
 
+    /** ⭐ The last Refresh failed and [mrjRows] is the list from before it: one sentence on his tab, until the next read. */
+    var mrjStale by mutableStateOf(false)
+        private set
+
     internal var mrjEntries: List<MrjCatalog.Entry> = emptyList()
 
     private fun mrjRowsOf(entries: List<MrjCatalog.Entry>): List<MrjRow> {
         val ctx = getApplication<Application>()
         return entries.filter { Prefs.matureContent || !it.mature }.map { e ->
-            MrjRow(e, MrjCatalog.isInstalled(ctx, e), installProgress.takeIf { installing == e.id })
+            MrjRow(e, MrjCatalog.isInstalled(ctx, e), installProgress.takeIf { installing == e.id }, MrjCatalog.isPartial(ctx, e))
         }
     }
 
@@ -4272,10 +4275,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun loadMrj(force: Boolean = false) {
         val ctx = getApplication<Application>()
         if (mrjEntries.isEmpty()) mrjStatus = "loading"
+        mrjStale = false
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val got = runCatching { MrjCatalog.load(ctx, force) }
+            var stale = false
+            val got = runCatching { MrjCatalog.load(ctx, force) { stale = true } }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
-                got.onSuccess { mrjEntries = it; mrjStatus = null; mrjRows = mrjRowsOf(it) }
+                got.onSuccess { mrjEntries = it; mrjStatus = null; mrjRows = mrjRowsOf(it); mrjStale = stale }
                     .onFailure { mrjStatus = it.message ?: it.javaClass.simpleName }
             }
         }
@@ -4283,8 +4288,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refreshMrj() { mrjRows = mrjRowsOf(mrjEntries) }
 
+    /** ⭐ [e]'s model when only parts we can fetch are missing: Repair brings those, not its own weights again. */
+    internal fun mrjRepair(e: MrjCatalog.Entry): ModelSpec? {
+        val ctx = getApplication<Application>()
+        if (!MrjCatalog.isPartial(ctx, e)) return null
+        return ModelCatalog.byId(e.id)?.takeIf { CustomModels.repairBytes(ctx, it) != null }
+    }
+
     fun installMrj(e: MrjCatalog.Entry) {
         if (installing != null) return
+        mrjRepair(e)?.let { return installModel(it) }
         val ctx = getApplication<Application>()
         importLatch = e.id
         installing = e.id
@@ -4324,13 +4337,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 saved = file
                 // ⚠ The import's own steps on the bar only after a saved download: a stream's bar is its network bytes.
                 val importing: (ModelInstaller.Progress) -> Unit = { p -> if (file != null) viewModelScope.launch { tickProgress(p) } }
+                // ⚠ Review round 3: a package without one of its files was announced as installed, and Use failed. It is said,
+                // as [importModel] and [importDitModel] say it.
+                var missing = emptyList<String>()
                 val label = when (e.kind) {
                     MrjCatalog.Kind.DIT -> CustomModels.importDit(
                         ctx, e.id, null, open = { source() }, onProgress = importing, isCancelled = { cancelInstall },
                         onVerdict = { ok -> refused = !ok },
-                    ).label
+                    ).also { missing = it.missing(ctx) }.label
                     MrjCatalog.Kind.SD15, MrjCatalog.Kind.SDXL ->
-                        CustomModels.import(ctx, e.id, open = { source() }, onProgress = importing, isCancelled = { cancelInstall }).label
+                        CustomModels.import(ctx, e.id, open = { source() }, onProgress = importing, isCancelled = { cancelInstall })
+                            .also { missing = it.missing(ctx) }.label
                     MrjCatalog.Kind.UPSCALER -> UpscalerCatalog.importCustom(ctx, e.id, "bin") {
                         // ⭐ His upscaler zips hold one `upscaler.bin`.
                         val z = java.util.zip.ZipInputStream(source())
@@ -4344,8 +4361,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⭐ A good import: the saved copy goes, so the model lives in one place only.
                 file?.let { ModelInstaller.discard(it) }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    downloadSucceeded(label)
-                    say("installed $label from Mr.J")
+                    if (missing.isEmpty()) {
+                        downloadSucceeded(label)
+                        say("installed $label from Mr.J")
+                    } else {
+                        modelError = text(R.string.models_import_incomplete, label, missing.joinToString())
+                        downloadFailed(label, modelError!!)
+                    }
                 }
             } catch (x: ModelInstaller.Cancelled) {
                 // ⚠ The part file stays: the next Download resumes it.
@@ -4593,8 +4615,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         removing("deleted $name", { refreshMusicImports() }, { name in com.abrah.nightmare.music.MusicImports.sizes(getApplication()) }) { com.abrah.nightmare.music.MusicImports.delete(getApplication(), name) }
     }
 
-    /** ⭐ A music GGUF picked through "+": its own header routes it here ([importModel]). */
+    /** ⭐ A music GGUF picked through "+": its own header routes it here ([importAny]). */
     private fun importMusic(uri: android.net.Uri, display: String) {
+        if (installing != null) return
         val ctx = getApplication<Application>()
         importLatch = display
         installing = display
@@ -4625,7 +4648,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     ErrorReport.record(e)
-                    modelError = text(R.string.models_import_failed, e.message.toString())
+                    modelError = text(R.string.models_import_failed, CustomModels.storageSaid(ctx, display, e).message.toString())
                     downloadFailed(display, modelError!!)
                 }
             } finally {
@@ -6006,7 +6029,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐⭐ TG-049: download one CivitAI checkpoint ([CheckpointInstall]) and import it as the Models "+" import does
      * ([CustomModels.importDit], the family read off its weights, else the browser's), then delete the download.
      * ⚠ The SAME one-download latch, progress and shade notice as [downloadLora]; the browser shows it on the version's
-     * card ([loraFetch]). A failure after the download deletes the file (it is in the way of the next try's disk check).
+     * card ([loraFetch]). ⭐ A failure after the download keeps the file and its card offers Repair ([checkpointsKept]), as
+     * Mr.J's; only a file the import refused itself is deleted ([MrjCatalog.keepsSaved]; the user's choice, 2026-12-24).
      */
     fun downloadCheckpoint(label: String, version: LoraSources.Version, target: LoraSources.Target) {
         if (installing != null) return
@@ -6022,6 +6046,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         loraFetch = version.id to start
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             var downloaded: java.io.File? = null
+            // ⚠ Until the import says the file passed its checks, a failure is the file's, as in [installMrj].
+            var refused = true
             try {
                 val f = CheckpointInstall.download(
                     ctx, version, Prefs.civitaiKey.ifBlank { null }, CheckpointInstall.familyOf(target),
@@ -6039,6 +6065,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     open = { java.io.FileInputStream(f) },
                     onProgress = { p -> viewModelScope.launch { tickProgress(p) } },
                     isCancelled = { cancelInstall },
+                    onVerdict = { ok -> refused = !ok },
                 )
                 f.delete()
                 val missing = spec.missing(ctx)
@@ -6061,7 +6088,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                if (downloaded?.isFile == true) downloaded?.delete()
+                downloaded?.takeUnless { MrjCatalog.keepsSaved(e, refused) }?.delete()
                 viewModelScope.launch {
                     if (e !is LoraSources.Failure) ErrorReport.record(e)
                     loraFetchError = version.id to e
@@ -6071,6 +6098,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } finally {
                 viewModelScope.launch {
+                    checkpointsKept = CheckpointInstall.keptKeys(ctx)
                     installing = null
                     installProgress = null
                     loraFetch = null
@@ -6078,6 +6106,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /** ⭐ The CivitAI versions downloaded and not imported yet ([CheckpointInstall.keptKeys]): Repair on their cards. */
+    var checkpointsKept by mutableStateOf<Set<String>>(emptySet())
+        private set
 
     /** ⭐ [loraFetch] with the LoRA's NAME — what the chat's download card shows. */
     val loraDownload: Pair<String, ModelInstaller.Progress>?
@@ -6102,6 +6134,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun openCheckpointBrowser() {
         importOpen = false
         loraFetchError = null
+        checkpointsKept = CheckpointInstall.keptKeys(getApplication())
         loraBrowserKind = LoraSources.Kind.CHECKPOINT
         loraBrowser = LoraSources.CHECKPOINT_TARGETS.first()
     }
@@ -6485,6 +6518,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun importUpscaler(uri: android.net.Uri, ext: String = "bin") {
         val ctx = getApplication<Application>()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val shown = uriDisplayName(uri).orEmpty()
             val result = runCatching {
                 // ⚠ Validated by extension, same reasoning and the same fix
                 // as [importEmbedding] — there is no upstream reference for a
@@ -6492,7 +6526,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // SAME rule for the same reason: a picked file with the wrong
                 // extension should be refused, not silently accepted under a
                 // name that implies it is something it is not.
-                val displayName = uriDisplayName(uri).orEmpty()
+                val displayName = shown
                 require(displayName.endsWith(".$ext", ignoreCase = true)) {
                     "only .bin, .pth and .safetensors files are supported"
                 }
@@ -6517,7 +6551,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         refreshUpscalers()
                     },
                     onFailure = {
-                        modelError = "could not import that upscaler. ${it.message}"
+                        modelError = "could not import that upscaler. ${CustomModels.storageSaid(ctx, shown, it).message}"
                     },
                 )
             }

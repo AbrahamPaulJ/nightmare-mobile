@@ -753,6 +753,11 @@
     <string name="model_download_failed">%1$s 실패. %2$s</string>
     <string name="models_import_incomplete">%1$s을(를) 가져왔지만 불완전합니다: %2$s 없음</string>
     <string name="models_import_failed">가져오기 실패: %1$s</string>
+    <string name="import_kept_incomplete">“%1$s”은(는) 그대로 두었습니다: 새 파일이 불완전합니다(%2$s 없음)</string>
+    <string name="import_full_new">“%1$s”을(를) 위한 저장 공간이 부족합니다. 공간을 확보한 뒤 다시 가져오세요</string>
+    <string name="import_full_new_gb">“%1$s”을(를) 위한 저장 공간이 부족합니다. 약 %2$s GB가 더 필요합니다. 공간을 확보한 뒤 다시 가져오세요</string>
+    <string name="import_full_replace">“%1$s”을(를) 바꿀 저장 공간이 부족합니다: 새 모델이 완전해질 때까지 그대로 둡니다. 공간을 확보하거나 모델에서 “%1$s”을(를) 삭제한 뒤 다시 가져오세요</string>
+    <string name="import_full_replace_gb">“%1$s”을(를) 바꿀 저장 공간이 부족합니다: 새 모델이 완전해질 때까지 그대로 둡니다. 약 %2$s GB가 더 필요합니다. 공간을 확보하거나 모델에서 “%1$s”을(를) 삭제한 뒤 다시 가져오세요</string>
     <string name="models_needs_ram">%1$s에는 RAM %3$d GB인 폰이 필요합니다; 이 폰은 %2$d GB입니다</string>
     <string name="models_needs_arch">%1$s에는 HTP 아키텍처 %2$d 이상이 필요합니다; 이 기기는 %3$d을(를) 보고합니다</string>
     <string name="models_not_on_chip">%1$s은(는) %2$s에서 아직 돌지 않습니다: 거기서 돌리는 모든 방법이 노이즈를 냅니다</string>
@@ -1726,6 +1731,7 @@
     <string name="mrj_note">Mr.J(Fancy AI)가 폰 NPU용으로 만든 체크포인트: Q4_0 GGUF 형식의 DiT 모델, SD 1.5와 SDXL 빌드, 업스케일러를 그의 Hugging Face에서 실시간으로 읽습니다. 각각 가져오기로 설치되고 자기 계열과 함께 나타납니다.</string>
     <string name="mrj_loading">Mr.J의 목록을 불러오는 중…</string>
     <string name="mrj_failed">목록을 불러오지 못했습니다: %1$s</string>
+    <string name="mrj_stale">목록을 새로 고치지 못해 마지막으로 불러온 목록을 보여 줍니다.</string>
     <string name="mrj_refresh">새로 고침</string>
     <string name="mrj_detail">%1$s · Mr.J 제작</string>
     <string name="mrj_kind_upscaler">업스케일러</string>

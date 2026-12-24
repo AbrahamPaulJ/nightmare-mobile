@@ -804,8 +804,9 @@ object CustomModels {
             }
             .map { if (it == '/' || it == '\\' || it == ':' || it.isWhitespace()) '_' else it }
             .joinToString("")
-            .trimStart('.')
-            .trim('_')
+            // ⚠ Both at once: `_.name` lost its `_` last and kept the dot, a name [isValidName] refuses.
+            .trimStart('.', '_')
+            .trimEnd('_')
             .ifBlank { "imported" }
         // ⚠ Audit A02-2: names are compared without case. Shared storage matches folder names that way, so
         // `ponyrealism_v23` WAS the installed `PonyRealism_v23`, and the import replaced it unasked.
@@ -828,21 +829,34 @@ object CustomModels {
     internal fun outOfStorage(t: Throwable): Boolean =
         generateSequence(t) { it.cause }.take(6).any { "ENOSPC" in it.message.orEmpty() || "No space left" in it.message.orEmpty() }
 
+    /**
+     * ⭐ What an import of [name] says when it failed with [t]: that the storage is full when it is, with how much more it
+     * needs when that is known ([missing]), else [t] as it came. ⚠ [t] stays its cause: [outOfStorage] asks the causes, so
+     * [MrjCatalog.keepsSaved] still knows it in every language.
+     */
+    internal fun storageSaid(context: Context, name: String, t: Throwable, missing: Long? = null, replaces: Boolean = false): Throwable {
+        if (!outOfStorage(t)) return t
+        val words = if (missing == null) context.getString(if (replaces) R.string.import_full_replace else R.string.import_full_new, name)
+        else context.getString(if (replaces) R.string.import_full_replace_gb else R.string.import_full_new_gb, name, gbUp(missing))
+        return IOException(words, t)
+    }
+
     /** ⚠ In a folder an import is still writing: one left by a killed app is an import's, and the next try may take it. */
     private const val IMPORTING = ".importing"
 
     /** ⭐ What [beginReplace] did with the folder an import takes the name of: put back by [failed], dropped by [done]. */
-    internal class Replace(private val dir: File, internal val aside: File?) {
+    internal class Replace(
+        private val context: Context, private val dir: File, internal val aside: File?,
+        /** ⭐ The label of the model set aside when every file of it was here; null when it already missed some, or there was none. */
+        internal val whole: String? = null,
+    ) {
         /**
          * ⭐ CK-B4: what to say when the import failed. A copy that ran out of storage with the old model kept beside
          * it says what to do; the old model is back by then ([failed]). Anything else is said as it came.
+         * ⭐ With no old model the same sentence without it ([storageSaid]): the first import of a name showed "write failed:
+         * ENOSPC (No space left on device)" (the user's choice, 2026-12-24).
          */
-        fun said(t: Throwable, missing: Long? = null): Throwable =
-            if (aside != null && outOfStorage(t)) IOException(
-                "not enough storage to replace \"${dir.name}\": it is kept until the new one is whole. " +
-                    (missing?.let { "About ${gbUp(it)} GB more is needed. " } ?: "") +
-                    "Free some space, or delete \"${dir.name}\" in Models and import again"
-            ) else t
+        fun said(t: Throwable, missing: Long? = null): Throwable = storageSaid(context, dir.name, t, missing, replaces = aside != null)
         fun failed() { dir.deleteRecursively(); if (aside?.isDirectory == true) aside.renameTo(dir); replacing.remove(dir.name) }
         // ⚠ The mark first: deleting gigabytes takes seconds, and killed in them the whole model stayed "unfinished" for good.
         fun done() { File(dir, IMPORTING).delete(); aside?.let { dropAside(dir.parentFile!!, it) }; replacing.remove(dir.name) }
@@ -912,9 +926,11 @@ object CustomModels {
         val dir = File(root, name)
         fun begun() = File(dir.apply { mkdirs() }, IMPORTING).writeBytes(ByteArray(0))
         // ⚠ A new name too: [recoverReplaced] removes the half-made folders of names that are not here.
-        if (!dir.exists()) return Replace(dir, null).also { replacing.add(name); begun() }
+        if (!dir.exists()) return Replace(context, dir, null).also { replacing.add(name); begun() }
         val unfinished = File(dir, IMPORTING).isFile || (dir.isDirectory && specFor(dir) == null && leftover(dir))
         require(dir.isDirectory && (unfinished || specFor(dir) != null)) { "\"$name\" is the folder of something else on this phone; pick another name" }
+        // ⚠ Asked before the hand-over: what another model reads in it moves out on the next lines.
+        val whole = if (unfinished) null else specFor(dir)?.takeIf { it.missing(context).isEmpty() }?.label
         val aside = File(root, ASIDE + name).also { if (it.exists()) dropAside(root, it) }
         replacing.add(name)
         try {
@@ -924,12 +940,12 @@ object CustomModels {
             throw t
         }
         if (!unfinished) {
-            if (dir.renameTo(aside)) return Replace(dir, aside).also { begun() }
+            if (dir.renameTo(aside)) return Replace(context, dir, aside, whole).also { begun() }
             replacing.remove(name)
             throw IOException("could not set \"$name\" aside to replace it; nothing was changed. Delete it in Models and import again")
         }
         dir.deleteRecursively()
-        return Replace(dir, null).also { begun() }
+        return Replace(context, dir, null).also { begun() }
     }
 
     /**
@@ -1366,7 +1382,9 @@ object CustomModels {
         // this way before 2026-09-21 — this check exists for the gigabytes this
         // change newly makes possible, and widening it would be a second
         // behaviour change hiding inside the first.
-        ModelInstaller.requireFreeSpace(modelDir, plan.filter { it.from == null }.sumOf { it.file.bytes })
+        // ⚠ Review round 3: less what a stopped download of each already holds (downloads-3's rule, [ModelInstaller.toFetch]):
+        // Qwen's 6.6 GB of parts dropped at 6 GB asked for 6.6 GB again, and Repair was refused with 5 GB free.
+        ModelInstaller.requireFreeSpace(modelDir, plan.filter { it.from == null }.sumOf { ModelInstaller.toFetch(it.file, it.dest) })
 
         val total = plan.sumOf { it.file.bytes }
         var before = 0L
@@ -1722,6 +1740,7 @@ object CustomModels {
         is ImportKind.OtherUpscaler -> "an upscaler the engine cannot read"
         is ImportKind.NeedsConverting -> "${kind.what}, which needs converting first"
         is ImportKind.Chroma -> "a Chroma checkpoint, which the app cannot run"
+        is ImportKind.Music -> "a music model"
         is ImportKind.Unknown -> "a file of an unknown kind"
     }
 
@@ -1743,6 +1762,8 @@ object CustomModels {
         data class NeedsConverting(val what: String) : ImportKind
         /** ⭐ A Chroma checkpoint ([isChroma]): refused at once, GitHub #201. */
         object Chroma : ImportKind
+        /** ⭐ A music GGUF (an ACE-Step DiT or YuE2, by its own header): the Music tab's ([com.abrah.nightmare.music.MusicImports]). */
+        object Music : ImportKind
         object Unknown : ImportKind
     }
 
@@ -1774,6 +1795,13 @@ object CustomModels {
         }
         val gguf = n >= 4 && magic.copyOf(4).contentEquals(GgufHeader.MAGIC)
         val safetensors = n == 9 && magic[8] == '{'.code.toByte()
+        // ⚠ Review round 3: before the tensor names, which name no picture family. The popup promises music models, and one
+        // picked there was asked which picture family it was: the check sat in the zip import, which no GGUF reaches.
+        if (gguf) {
+            val head = runCatching { open().use { com.abrah.nightmare.music.MusicImports.head(it, 1 shl 20) } }.getOrNull()
+            val arch = head?.let { com.abrah.nightmare.music.MusicImports.architecture(it) }
+            if (com.abrah.nightmare.music.MusicImports.kindOf(arch) != null) return ImportKind.Music
+        }
         if (gguf || safetensors) {
             val json = runCatching { ditHeader(open).json }.getOrNull() ?: return ImportKind.Unknown
             return kindOfHeader(json)
@@ -2200,6 +2228,14 @@ object CustomModels {
                 "not a checkpoint: no $SD15_MARK (SD 1.5), $SDXL_MARK (SDXL) or " +
                     "$ANIMA_MARK (Anima) in the archive",
             )
+        }
+        // ⭐ The user's choice (2026-12-24, "Keep the old model"): a zip without one of its files over a model that has them
+        // all is refused, and that model stays. It was deleted, and the name then held one that could not run. ⚠ With no
+        // whole model there, the incomplete one is still kept: its card names what is absent.
+        val lacks = spec.missing(context)
+        if (swap.whole != null && lacks.isNotEmpty()) {
+            swap.failed()
+            throw IOException(context.getString(R.string.import_kept_incomplete, swap.whole, lacks.joinToString()))
         }
         swap.done()
         scan(context)

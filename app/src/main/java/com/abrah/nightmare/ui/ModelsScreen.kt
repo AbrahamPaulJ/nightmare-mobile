@@ -364,6 +364,8 @@ fun ModelsScreen(
     /** ⭐ Mr.J's models ([com.abrah.nightmare.MrjCatalog]): their own tab, read live from his Hugging Face. */
     mrjRows: List<com.abrah.nightmare.HarnessViewModel.MrjRow>? = null,
     mrjStatus: String? = null,
+    /** ⭐ [com.abrah.nightmare.HarnessViewModel.mrjStale]. */
+    mrjStale: Boolean = false,
     onLoadMrj: (Boolean) -> Unit = {},
     onInstallMrj: (com.abrah.nightmare.MrjCatalog.Entry) -> Unit = {},
     onDeleteMrj: (com.abrah.nightmare.MrjCatalog.Entry) -> Unit = {},
@@ -851,6 +853,7 @@ fun ModelsScreen(
                     title = e.label,
                     detail = stringResource(R.string.mrj_detail, mrjKindLabel(mrjKindKey(e))),
                     installed = row.installed,
+                    partial = row.partial,
                     sizeBytes = e.bytes,
                     busy = busy,
                     progress = row.progress,
@@ -935,6 +938,8 @@ fun ModelsScreen(
                                     style = NoteTextStyle,
                                 )
                             }
+                            // ⭐ After a Refresh that failed, never before: the list looked refreshed (the user, 2026-12-24).
+                            else if (mrjStale) Text(stringResource(R.string.mrj_stale), style = NoteTextStyle)
                             StudioTextButton(onClick = { onLoadMrj(true) }) { Text(stringResource(R.string.mrj_refresh)) }
                         }
                     }
@@ -1073,7 +1078,7 @@ fun ModelsScreen(
                             addAll(toolCards())
                             // ⚠ One already here is an import or an upscaler above: listed once. As on his tab, none this chip cannot run.
                             val have = rows.map { it.spec.id }.toSet() + upscalers.map { it.spec.id }
-                            mrjRows.orEmpty().filter { it.entry.id !in have && (it.installed || it.entry.fit != com.abrah.nightmare.MrjCatalog.Fit.NO) }.mapTo(this) { r ->
+                            mrjRows.orEmpty().filter { it.entry.id !in have && (it.installed || it.partial || it.entry.fit != com.abrah.nightmare.MrjCatalog.Fit.NO) }.mapTo(this) { r ->
                                 val e = r.entry
                                 val up = e.kind == com.abrah.nightmare.MrjCatalog.Kind.UPSCALER
                                 ModelHit(e.label, "mr.j mrj " + e.file + (if (up) " upscale upscaler" else " " + mrjKindKey(e)), r.installed) { mrjItem(r) }
@@ -1880,7 +1885,7 @@ internal fun mrjFilter(
         query.lowercase().split(' ').all { it in hay } &&
             (kind == null || mrjKindKey(e) == kind) &&
             (installed == null || r.installed == installed) &&
-            (!fits || r.installed || e.fit != com.abrah.nightmare.MrjCatalog.Fit.NO)
+            (!fits || r.installed || r.partial || e.fit != com.abrah.nightmare.MrjCatalog.Fit.NO)
     }
     val byName = compareBy<com.abrah.nightmare.HarnessViewModel.MrjRow> { it.entry.label.lowercase() }
     return when (sort) {

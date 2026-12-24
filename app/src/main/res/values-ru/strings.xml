@@ -769,6 +769,11 @@
     <string name="model_download_failed">%1$s: ошибка: %2$s</string>
     <string name="models_import_incomplete">%1$s импортирована не полностью: отсутствует %2$s</string>
     <string name="models_import_failed">ошибка импорта: %1$s</string>
+    <string name="import_kept_incomplete">«%1$s» оставлена: новый файл неполный, отсутствует %2$s</string>
+    <string name="import_full_new">недостаточно места для «%1$s». Освободите место и импортируйте снова</string>
+    <string name="import_full_new_gb">недостаточно места для «%1$s». Нужно ещё около %2$s ГБ. Освободите место и импортируйте снова</string>
+    <string name="import_full_replace">недостаточно места, чтобы заменить «%1$s»: старая остаётся, пока новая не будет целой. Освободите место или удалите «%1$s» в «Моделях» и импортируйте снова</string>
+    <string name="import_full_replace_gb">недостаточно места, чтобы заменить «%1$s»: старая остаётся, пока новая не будет целой. Нужно ещё около %2$s ГБ. Освободите место или удалите «%1$s» в «Моделях» и импортируйте снова</string>
     <string name="models_needs_ram">Для %1$s нужен телефон с %3$d ГБ ОЗУ; на этом %2$d ГБ</string>
     <string name="models_needs_arch">Для %1$s нужна архитектура HTP v%2$d или новее; это устройство сообщает v%3$d</string>
     <string name="models_not_on_chip">%1$s пока не работает на %2$s: любой способ запуска там даёт шум</string>
@@ -1795,6 +1800,7 @@
     <string name="mrj_note">Модели от Mr.J (Fancy AI) для NPU телефона: DiT в Q4_0 GGUF, сборки SD 1.5 и SDXL и апскейлеры, список берётся прямо с его Hugging Face. Каждая ставится как импорт и появляется в своём семействе.</string>
     <string name="mrj_loading">Загрузка списка Mr.J…</string>
     <string name="mrj_failed">Не удалось загрузить список: %1$s</string>
+    <string name="mrj_stale">Не удалось обновить список, показан загруженный в прошлый раз.</string>
     <string name="mrj_refresh">Обновить</string>
     <string name="mrj_detail">%1$s · от Mr.J</string>
     <string name="mrj_kind_upscaler">Апскейлер</string>

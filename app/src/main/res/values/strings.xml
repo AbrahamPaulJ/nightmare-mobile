@@ -782,6 +782,11 @@
     <string name="model_download_failed">%1$s failed. %2$s</string>
     <string name="models_import_incomplete">%1$s imported but is incomplete: missing %2$s</string>
     <string name="models_import_failed">import failed: %1$s</string>
+    <string name="import_kept_incomplete">\"%1$s\" is kept: the new file is incomplete, missing %2$s</string>
+    <string name="import_full_new">not enough storage for \"%1$s\". Free some space and import again</string>
+    <string name="import_full_new_gb">not enough storage for \"%1$s\". About %2$s GB more is needed. Free some space and import again</string>
+    <string name="import_full_replace">not enough storage to replace \"%1$s\": it is kept until the new one is whole. Free some space, or delete \"%1$s\" in Models and import again</string>
+    <string name="import_full_replace_gb">not enough storage to replace \"%1$s\": it is kept until the new one is whole. About %2$s GB more is needed. Free some space, or delete \"%1$s\" in Models and import again</string>
     <string name="models_needs_ram">%1$s needs a phone with %3$d GB of RAM; this one has %2$d GB</string>
     <string name="models_needs_arch">%1$s needs an HTP arch of %2$d or newer; this device reports %3$d</string>
     <string name="models_not_on_chip">%1$s does not run on the %2$s yet: every way of running it there gives noise</string>
@@ -1798,6 +1803,7 @@
     <string name="mrj_note">Checkpoints made by Mr.J (Fancy AI) for phone NPUs: DiT models as Q4_0 GGUF, SD 1.5 and SDXL builds and upscalers, read live from his Hugging Face. Each installs as an import and appears with its family.</string>
     <string name="mrj_loading">Loading Mr.J\'s list…</string>
     <string name="mrj_failed">Could not load the list: %1$s</string>
+    <string name="mrj_stale">Could not refresh the list, so this is the one loaded last.</string>
     <string name="mrj_refresh">Refresh</string>
     <string name="mrj_detail">%1$s · by Mr.J</string>
     <string name="mrj_kind_upscaler">Upscaler</string>

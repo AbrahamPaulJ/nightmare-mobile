@@ -110,6 +110,36 @@ class LoraBrowserFailuresTest {
         rule.onNodeWithText(app.getString(R.string.lb_err_gated)).assertIsDisplayed()
     }
 
+    /** ⭐ A checkpoint downloaded whose import failed after it: its version offers Repair, the others Download. */
+    @Test
+    fun aKeptCheckpointOffersRepair() {
+        fun version(id: String) = LoraSources.Version(
+            id, "version $id", "Anima", emptyList(), LoraSources.LoraFile("$id.safetensors", 3L shl 30, null, "https://example.com/$id"),
+        )
+        val asked = mutableListOf<String>()
+        rule.setContent {
+            NightmareTheme {
+                Column {
+                    LoraBrowserContent(
+                        kind = LoraSources.Kind.CHECKPOINT, initialTarget = LoraSources.Target.ANIMA, installed = emptySet(), fetch = null,
+                        fetchError = null, busy = false, civitaiKey = "k", mature = false, onSaveKey = {}, onDownload = { _, _ -> },
+                        onDownloadCheckpoint = { _, v, _ -> asked += v.id }, kept = setOf("42"),
+                        onCancel = {}, details = { h, _ -> h },
+                        search = { _, _, _, _, _ -> LoraSources.Page(listOf(hit(1).copy(versions = listOf(version("42"), version("43")))), null) },
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Model 1"))
+        rule.onNodeWithText("Model 1").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.mb_status_incomplete), substring = true).assertIsDisplayed()
+        rule.onNodeWithText(app.getString(R.string.download)).assertIsDisplayed()
+        rule.onNodeWithText(app.getString(R.string.repair)).performClick()
+        org.junit.Assert.assertEquals(listOf("42"), asked)
+    }
+
     @Test
     fun aModelWithNoUsableFileSaysSo() {
         show { LoraSources.Page(listOf(hit(1)), null) }
