@@ -5438,23 +5438,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐⭐ Bring a picked adapter into [BackendProcess.lorasDir], with no second
      * copy where one can be avoided (TG-029, [LoraImport]).
      *
-     * ⚠⚠ Without All files access (always so in the store build) the COPY is
-     * the point, not tidiness: the engine cannot open a file left in
-     * `Download/` at all ("cannot register LoRA source"), because the backend
-     * runs as this app's uid and scoped storage does not reach another app's
-     * file there. That was measured without the access (`docs/DIT-LORA.md`).
+     * ⚠⚠ Without All files access the COPY is the point, not tidiness: the
+     * engine cannot open a file left in `Download/` at all ("cannot register
+     * LoRA source"), because the backend runs as this app's uid and scoped
+     * storage does not reach another app's file there. That was measured
+     * without the access (`docs/DIT-LORA.md`).
      *
      * In order:
      * 1. ⚠⚠ Same file, ALWAYS checked, with or without All files access: a
      *    pick that resolves to a file directly in `_loras` is not copied onto
      *    itself and is never deleted (it is the only copy). The library is
      *    just read again.
-     * 2. With All files access, a local file is renamed into `_loras`: no
-     *    copy, no extra space. It works when `_loras` is on the same volume
-     *    (models in Download/Nightmare); any failure (EXDEV under Place.APP,
-     *    a file the rename cannot reach) falls through to 3.
-     * 3. Copy, as before. ⚠ The original is kept: whether an import deletes
-     *    it is the owner's call (Q-029, [LoraImport.shouldDeleteSource]).
+     * 2. Copy, as before. ⚠ The original is kept and never renamed in: a
+     *    rename takes the file out of Download, so it is a move, and whether
+     *    an import moves is the owner's call (Q-029,
+     *    [LoraImport.shouldDeleteSource] says how to add it then).
      *
      * ⚠ Same validation as [importEmbedding], for the same reason — refuse a
      * file whose name does not end `.safetensors` rather than renaming it, and
@@ -5486,13 +5484,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     .ifBlank { "lora_${System.currentTimeMillis()}.safetensors" }
                 val dest = java.io.File(dir, safeName)
                 val was = LoraLibrary.held(ctx, dest)
-                val src = real?.let { java.io.File(it) }
-                val renamed = src != null && ModelStorage.hasAccess() &&
-                    runCatching { src.isFile && src.renameTo(dest) && dest.isFile }.getOrDefault(false)
-                if (!renamed) copyWhole(dest) { ctx.contentResolver.openInputStream(uri) }
+                copyWhole(dest) { ctx.contentResolver.openInputStream(uri) }
                 LoraLibrary.landed(ctx, dest, was)
                 LoraInstall.forget(ctx, safeName)
-                safeName to (if (renamed) LoraWay.MOVED else LoraWay.COPIED)
+                safeName to LoraWay.COPIED
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result.fold(
@@ -5501,10 +5496,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                             LoraWay.ALREADY_THERE -> {
                                 say("LoRA $name is already in the LoRA folder")
                                 refreshLoras()
-                            }
-                            LoraWay.MOVED -> {
-                                say("imported LoRA $name (moved, no second copy)")
-                                loraAdded()
                             }
                             LoraWay.COPIED -> {
                                 say("imported LoRA $name")
@@ -5522,7 +5513,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** How [importLora] brought a LoRA in. */
-    private enum class LoraWay { ALREADY_THERE, MOVED, COPIED }
+    private enum class LoraWay { ALREADY_THERE, COPIED }
 
     /**
      * ⭐ After a LoRA lands in `_loras` — by import or by the browser. ONE

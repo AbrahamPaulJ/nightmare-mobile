@@ -4,10 +4,10 @@ package com.abrah.nightmare
  * ⭐ TG-029, pure: what a LoRA import may do with the document the user picked, without a phone.
  *
  * The backend reads a LoRA by its path in `_loras` ([BackendProcess.lorasDir]), so a picked file is copied there.
- * Two cases need no second copy, and this object decides them from the picker's document id alone:
- * - the picked file IS a file of `_loras` already: nothing is copied (a copy onto itself would be a no-op at
- *   best), and it is never deleted, since it is the only copy;
- * - with All files access, a local file can be renamed into `_loras` (same volume: models in Download/Nightmare).
+ * One case needs no second copy, and this object decides it from the picker's document id alone: the picked file
+ * IS a file of `_loras` already. Then nothing is copied (a copy onto itself would be a no-op at best), and it is
+ * never deleted, since it is the only copy. Every other pick is copied and its original kept, until the owner
+ * answers Q-029 ([shouldDeleteSource]).
  *
  * ⚠ The same-file check needs no All files access: [ModelStorage.place] keeps Place.DOWNLOAD after the access is
  * revoked, and the app can still pick the files it created there.
@@ -68,6 +68,12 @@ internal object LoraImport {
      * runCatching, and only when [authority] is a local provider ([EXTERNAL_STORAGE], [DOWNLOADS] or the media
      * documents), [flags] hold `Document.FLAG_SUPPORTS_DELETE`, and [copiedBytes] equals [srcBytes] (a known size).
      * ⚠ Never for a picked file that [isInDir] `_loras`: that pick never reaches the copy, and it is the only copy.
+     *
+     * A rename into `_loras` (no copy at all, with All files access) is a move too, so it waits for the same answer.
+     * When it comes, rename only when [ModelStorage.hasAccess], [ModelStorage.place] is Place.DOWNLOAD (a rename
+     * into Android/data would put the user's only copy where uninstall or Clear storage deletes it), and the real
+     * path is NOT under [ModelStorage.root] (a mis-pick of a model's own part, such as its `vae.safetensors`, must
+     * not leave that model broken); copy otherwise.
      */
     @Suppress("UNUSED_PARAMETER")
     fun shouldDeleteSource(authority: String?, flags: Int, srcBytes: Long, copiedBytes: Long): Boolean = false
