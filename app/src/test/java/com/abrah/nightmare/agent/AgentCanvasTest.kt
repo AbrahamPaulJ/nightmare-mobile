@@ -469,4 +469,20 @@ class AgentCanvasTest {
             assertTrue("the agent's own run stops", own.isCancelled)
         }
     }
+
+    /** ⭐ Review round 3: every other way to open a flow waits for the render; the agent swapped the canvas under it. */
+    @Test
+    fun aFlowIsNotOpenedOverARender() {
+        opened("txt2img")
+        val flow = vm.canvas.workflow.graph
+        whileRendering {
+            val r = call("new_flow", """{"flow":"img2img"}""")
+            assertFalse(r.ok)
+            assertEquals(AgentTools.RENDERING, r.json.getString("error"))
+            val direct = runCatching { VmCanvasHost(vm) { it() }.replace(RECIPES.first { it.id == "img2img" }.build(), "img2img") }
+            assertTrue("a Run pressed while the question waited", direct.isFailure)
+            assertEquals("the run's flow stays", flow, vm.canvas.workflow.graph)
+        }
+        assertTrue(call("new_flow", """{"flow":"img2img"}""").ok)
+    }
 }

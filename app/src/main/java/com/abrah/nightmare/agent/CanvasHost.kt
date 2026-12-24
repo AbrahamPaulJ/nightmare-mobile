@@ -23,7 +23,9 @@ interface CanvasHost {
     fun workflow(): Workflow
     /** The flow's saved name (null = never saved) and whether it has unsaved edits. */
     fun flowState(): Pair<String?, Boolean>
-    /** ⚠ Unguarded — the agent asked the person first ([AgentTools] `new_flow`). */
+    /** Whether a render has the canvas: it is then not replaced. */
+    fun rendering(): Boolean
+    /** ⚠ Asks nothing: the agent asked the person first ([AgentTools] `new_flow`). Refused while [rendering]. */
     fun replace(w: Workflow, recipeId: String?)
     /** A transform on the LIVE canvas (`HarnessViewModel.editCanvas`'s rule). */
     fun edit(change: (CanvasState) -> CanvasState)
@@ -62,7 +64,12 @@ class VmCanvasHost(
     override val types get() = vm.nodeTypes
     override fun workflow() = main { vm.canvas.workflow }
     override fun flowState() = main { vm.activeFlow.let { it.name to it.dirty } }
-    override fun replace(w: Workflow, recipeId: String?) = main { vm.openForAgent(w, recipeId) }
+    override fun rendering() = main { vm.renderingNow }
+    override fun replace(w: Workflow, recipeId: String?) = main {
+        // ⚠ Again here: a Run can be pressed while the question about unsaved edits waits.
+        check(!vm.renderingNow) { AgentTools.RENDERING }
+        vm.openForAgent(w, recipeId)
+    }
     override fun edit(change: (CanvasState) -> CanvasState) = main { vm.editCanvas(change) }
 
     override fun save(name: String?): String = main {

@@ -228,6 +228,9 @@ class AgentTools(
         // ⚠ Before the question and the replacing: a model that is not installed used to fail after both, the old canvas gone
         // under an answer that said it had not worked.
         val model = args.optString("model").takeIf { it.isNotBlank() }?.also { installedModel(it) }
+        // ⚠⚠ The rule of every other way to open a flow: a render writes its previews by node id, so with the canvas swapped
+        // under it they landed on the new flow's nodes.
+        if (host.rendering()) return ToolResult(JSONObject().put("error", RENDERING))
         val (flowName, dirty) = host.flowState()
         if (dirty) {
             val what = flowName?.let { "“$it”" } ?: "The flow on the canvas"
@@ -567,6 +570,8 @@ class AgentTools(
         const val REPLACE = "Replace"
         const val DOWNLOAD = "Download"
         const val CANCEL = "Cancel"
+
+        const val RENDERING = "the flow on the canvas is still rendering. Open another one when it has finished"
 
         /** What the model hears of a call the person's Stop kept from starting. */
         const val STOPPED = "the person stopped it"
