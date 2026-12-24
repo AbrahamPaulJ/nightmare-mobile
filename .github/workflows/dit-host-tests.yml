@@ -64,7 +64,7 @@ jobs:
           both "221 convolution weights" "$T/221-conv-tiles/run.sh" /ggml
           both "217 decode check" "$T/217-decode-check/run.sh" ""
           bash "$T/232-wan-npu-decode/run.sh" /tmp/new || { echo "::error::232, the Wan decoder's fall-back, fails"; BAD=1; }
-          if grep -q '/250-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then "$T/250-decode-flat/run.sh" /tmp/new || { echo "::error::250, a flat decode, fails"; BAD=1; }; fi
+          if grep -q '/250-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/250-decode-flat/run.sh" /tmp/new || { echo "::error::250, a flat decode, fails"; BAD=1; }; fi
           if [ "$LIST" = series ]; then
             for n in 213 214 215; do both "$n dma queue" "$T/213-dma-push/run.sh" /ggml $n; done
             Q=/tmp/new/ggml/src/ggml-hexagon/htp; bash "$T/200-work-queue/run.sh" $Q/work-queue.c $Q/work-queue.h || { echo "::error::200 fails"; BAD=1; }
