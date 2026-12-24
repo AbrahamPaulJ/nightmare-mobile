@@ -539,7 +539,7 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
         OutlinedTextField(
             value = key, onValueChange = { key = it.trim() }, singleLine = true,
             label = { Text(stringResource(R.string.agent_key)) },
-            placeholder = { if (config.hasKey && provider == config.provider) Text(stringResource(R.string.agent_key_saved)) },
+            placeholder = { if (config.keySavedFor(provider, base)) Text(stringResource(R.string.agent_key_saved)) },
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -603,12 +603,12 @@ private fun AgentSetup(ui: AgentUi, act: AgentActions, onSave: (SetupInput) -> U
 }
 
 /**
- * ⭐ Whether the setup can be saved. ⚠ Audit A13-3: a saved key counts only for the provider it was saved for. It
+ * ⭐ Whether the setup can be saved. ⚠ Audit A13-3: a saved key counts only for the provider (and address) it was saved for. It
  * counted for any, so Save on another cloud provider with the key box empty was live; saving a new provider with no
  * key removes the stored one (a rule that is right), and the working key was gone. Some providers show a key once.
  */
 internal fun canSaveSetup(provider: Provider, base: String, model: String, key: String, saved: AgentConfig): Boolean =
     model.isNotBlank() && (provider != Provider.CUSTOM || base.isNotBlank()) &&
-        (provider == Provider.CUSTOM || key.isNotBlank() || (saved.hasKey && provider == saved.provider))
+        (provider == Provider.CUSTOM || key.isNotBlank() || saved.keySavedFor(provider, base))
 
 private const val MAX_SUGGESTIONS = 40

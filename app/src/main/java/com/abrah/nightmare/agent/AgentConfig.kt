@@ -24,9 +24,19 @@ data class AgentConfig(
     val hasKey: Boolean,
     /** ⭐ Added to the agent's own instructions — style, language, what to allow. */
     val instructions: String = "",
+    /** ⚠ The provider and address the stored key was saved for ([KEY_FOR]); null with [hasKey] is this setup's own. */
+    internal val keyBinding: String? = null,
 ) {
     /** ⚠ A local server may take no key; a cloud provider always does. */
     val ready get() = baseUrl.isNotBlank() && model.isNotBlank() && (hasKey || provider == Provider.CUSTOM)
+
+    /**
+     * ⭐ The stored key would be kept and sent for [provider] at [baseUrl] ([keyFor]'s rule, read without decrypting).
+     * ⚠ The key box said "saved" for any Custom address, but Save at a new address deletes the key ([save]).
+     */
+    fun keySavedFor(provider: Provider, baseUrl: String): Boolean =
+        hasKey && (keyBinding ?: binding(this.provider, this.baseUrl)) ==
+            binding(provider, if (provider == Provider.CUSTOM) baseUrl.trim() else provider.baseUrl)
 
     companion object {
         private const val FILE = "nightmare_agent"
@@ -42,6 +52,7 @@ data class AgentConfig(
                 p.getString("model", "").orEmpty(),
                 p.contains("key"),
                 p.getString("instructions", "").orEmpty(),
+                boundTo(p),
             )
         }
 
