@@ -2772,11 +2772,17 @@ class SdSampler(
             is Ops.Result.Ok -> r.value
             is Ops.Result.Err -> throw OpFailure("generate", r.code, r.body)
         }
-        val bmp = android.graphics.BitmapFactory.decodeByteArray(out.png, 0, out.png.size)
+        val t0 = System.nanoTime()
+        val decoded = android.graphics.BitmapFactory.decodeByteArray(out.png, 0, out.png.size)
+        val t1 = System.nanoTime()
+        val bmp = decoded
             ?.let { if (MossGrid.appliesTo(family)) MossGrid.clean(it) else it }
             ?: throw IllegalStateException("node \"${node.id}\": the engine's picture would not decode")
         if (matte) return matteCut(ctx, node, p, bmp, framed!!, source!!)
-        val made = matched(ctx, p, Value.Image(ctx.images.put(bmp), bmp.width, bmp.height), framed)
+        val id = ctx.images.put(bmp)
+        val t2 = System.nanoTime()
+        RunFacts.pictureTime { decodeMs = (t1 - t0) / 1_000_000; storeMs = (t2 - t1) / 1_000_000 }
+        val made = matched(ctx, p, Value.Image(id, bmp.width, bmp.height), framed)
         return if (png == null) made else keepPhotoOnly(ctx, node, p, made)
     }
 

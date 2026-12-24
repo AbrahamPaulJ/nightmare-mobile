@@ -979,7 +979,10 @@ object Ops {
         var previewBytes = 0L
         val mossPreview = BackendProcess.launchedHexAnima && MossPreview.file != null && Prefs.ditLivePreview && !Prefs.contentFilter
         if (mossPreview) MossPreview.begin()
+        RunFacts.pictureAsked()
+        var arrived = 0L
         val r = Backend.postSse("/generate?stream=1", body, readTimeoutMs = Backend.DIT_SSE_READ_TIMEOUT_MS) { ev ->
+            val cameAt = System.nanoTime()
             val j = try { JSONObject(ev.data) } catch (e: Exception) { null }
             when (j?.optString("type")) {
                 "progress" -> {
@@ -997,7 +1000,7 @@ object Ops {
                         Progress(j.optInt("step"), j.optInt("total_steps"), ev.atMs, bytes, j.optString("format").ifEmpty { "jpeg".takeIf { bytes != null } })
                     )
                 }
-                "complete" -> complete = j
+                "complete" -> { complete = j; arrived = cameAt }
                 "error" -> streamError = j.optString("message")
                 else -> streamError = streamError
                     ?: "unrecognised frame \"${ev.name}\": ${ev.data.take(120)}"
@@ -1013,7 +1016,15 @@ object Ops {
         } catch (e: Exception) {
             return Result.Err(200, "complete event carried no readable image: ${e.message}")
         }
-        blankPicture(png)?.let { return Result.Err(200, it) }
+        val unpacked = System.nanoTime()
+        val blank = blankPicture(png)
+        RunFacts.pictureTime {
+            this.width = width; this.height = height
+            arrivedNanos = arrived
+            unpackMs = (unpacked - arrived) / 1_000_000
+            checkMs = (System.nanoTime() - unpacked) / 1_000_000
+        }
+        blank?.let { return Result.Err(200, it) }
         // ⭐ GitHub #154 on 1.6.369: the budget this ran at renders, and the doubt after a Cancel is over.
         BackendProcess.renderSucceeded()
         return Result.Ok(Decoded(png, "", j.optLong("generation_time_ms"), r.millis))

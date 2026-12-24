@@ -12452,7 +12452,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onValue = { id, v ->
                 if (ran.graph.byId[id]?.type == MediaOutputNode.name) outputsDone[id] = v
                 if (canvas.workflow.graph.byId[id]?.type == MediaOutputNode.name) {
-                    shownPreview(id, v)?.let { canvas = canvas.copy(previews = canvas.previews + it) }
+                    shownPreview(id, v)?.let {
+                        canvas = canvas.copy(previews = canvas.previews + it)
+                        // ⭐ The full log's times ([PictureTimes]); logcat for a phone run read from the PC.
+                        RunFacts.pictureShown()?.let { t -> android.util.Log.i("PictureTimes", t) }
+                    }
                 }
                 // ⭐ A video as it lands, finished or so far ([NodeCtx.onClipSoFar]: parts, a chain's film), on its
                 // node and on the Output it feeds, so a long clip is watched as it grows (the user's ask, 2026-10-31).
