@@ -783,7 +783,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ The ONE "still rendering" refusal every path that replaces or retargets the canvas calls. */
     private fun refuseWhileRendering(label: String): Boolean {
-        if (!runLog.running) return false
+        if (!runLog.running && !renderStarting) return false
         say("\"$label\" not opened. This flow is still rendering", bad = true)
         workflowError = "Still rendering. Wait for it to finish, or close the run."
         return true
@@ -6493,10 +6493,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // and Swap flow build the flow on their next line and need the selection made at once.
         pendingSelect = spec.id
         if (spec.id == SelectedModel.id) return
-        if (busy && runLog.running) {
+        if (busy && (runLog.running || renderStarting)) {
             say("${spec.label} is selected when this run ends")
             viewModelScope.launch {
-                while (busy && runLog.running) kotlinx.coroutines.delay(250)
+                while (busy && (runLog.running || renderStarting)) kotlinx.coroutines.delay(250)
                 if (pendingSelect == spec.id) selectModel(spec, afterRun = true)
             }
             return
@@ -12305,6 +12305,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ What holds the latch, while [busy]. */
     private var runLabel = ""
 
+    /**
+     * ⭐ A Run, a sweep or an enlargement has the latch, and its first lines, which start [runLog], have not run yet:
+     * [run] first waits for [BackendIdle.begin], up to 5 s behind a stop in progress. ⚠ It is a render already: a model
+     * selected or a flow opened in that wait retargeted or replaced the flow it was about to render.
+     * ⚠ Not for the other labels: they never start a run log, and Use must select at once beside a health check.
+     */
+    private var renderStarting = false
+
     /** ⭐ Whether the engine was stuck when Cancel was pressed ([cancelRun]); read by [run]'s cancel, cleared at its end. */
     private var stuckAtCancel = false
 
@@ -12344,6 +12352,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         busy = true
         runLabel = label
+        renderStarting = label == "canvas" || label == "batch" || label == POST_RUN
         // ⚠ Both ends, for the same reason [applyNodeModel] does it: the
         // readout must stop saying "idle" the moment Run is pressed, not up to
         // two seconds later.
@@ -12368,6 +12377,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     RunWakeLock.begin(getApplication())
                     marked = true
                 }
+                // ⚠ No suspension from here to the block's `runLog =`, so no moment in between reads as idle.
+                renderStarting = false
                 block()
                 if (runError == null && BackendProcess.launchedHexAnima) hangs.worked(BackendProcess.launches)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -12435,6 +12446,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 settleRunLog()
                 stuckAtCancel = false
                 upscaleAtCancel = false
+                renderStarting = false
                 busy = false
                 runJob = null
                 refreshLoad()
