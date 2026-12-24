@@ -767,6 +767,10 @@
 <string name="models_import_incomplete">%1$s はインポートされましたが不完全です：%2$s がありません</string>
 <string name="models_import_failed">インポートに失敗しました：%1$s</string>
 <string name="import_kept_incomplete">「%1$s」はそのまま残しました：新しいファイルは不完全で、%2$s がありません</string>
+<string name="import_full_new">「%1$s」のための空き容量が足りません。空き容量を増やしてからもう一度インポートしてください</string>
+<string name="import_full_new_gb">「%1$s」のための空き容量が足りません。あと約 %2$s GB 必要です。空き容量を増やしてからもう一度インポートしてください</string>
+<string name="import_full_replace">「%1$s」を置き換えるための空き容量が足りません。新しいものが揃うまで元のモデルを残します。空き容量を増やすか、「モデル」で「%1$s」を削除してからもう一度インポートしてください</string>
+<string name="import_full_replace_gb">「%1$s」を置き換えるための空き容量が足りません。新しいものが揃うまで元のモデルを残します。あと約 %2$s GB 必要です。空き容量を増やすか、「モデル」で「%1$s」を削除してからもう一度インポートしてください</string>
 <string name="models_needs_ram">%1$s には RAM %3$d GB の端末が必要です。この端末は %2$d GB です</string>
 <string name="models_needs_arch">%1$s には HTP アーキテクチャ %2$d 以降が必要です。この端末は %3$d と報告しています</string>
 <string name="models_not_on_chip">%1$s はまだ %2$s では動作しません：そこでの実行方法はどれもノイズになります</string>

@@ -623,6 +623,28 @@ class CustomModelsTest {
         assertTrue(File(dir, part).isFile)
     }
 
+    /** ⭐ The user's choice (2026-12-24): the first import of a name said "write failed: ENOSPC (No space left on device)". */
+    @Test
+    fun aNewImportThatFillsTheStorageSaysSoInPlainWords() {
+        val zip = zipOf(ModelCatalog.SD15_REQUIRED)
+        val raw = java.io.IOException("write failed: ENOSPC (No space left on device)")
+        val sized = assertThrows(java.io.IOException::class.java) {
+            CustomModels.import(ctx, "fresh", {
+                object : java.io.FileInputStream(zip) {
+                    override fun read(b: ByteArray, off: Int, len: Int): Int = throw raw
+                }
+            })
+        }
+        assertEquals("not enough storage for \"fresh\". About 0.1 GB more is needed. Free some space and import again", sized.message)
+        assertFalse(File(root(), "fresh").exists())
+        val streamed = object : java.io.InputStream() { override fun read(): Int = throw raw }
+        val e = assertThrows(java.io.IOException::class.java) { CustomModels.import(ctx, "fresh", { streamed }) }
+        assertEquals("not enough storage for \"fresh\". Free some space and import again", e.message)
+        // ⚠ Known by its cause, whatever language it is said in: a saved Mr.J download is kept on it.
+        assertTrue(CustomModels.outOfStorage(java.io.IOException("ストレージ", e)))
+        assertTrue(e.cause === raw)
+    }
+
     @Test
     fun aHalfMadeImportLeftByAKilledAppCanBeImportedAgain() {
         val swap = CustomModels.beginReplace(ctx, "half")
@@ -641,7 +663,7 @@ class CustomModelsTest {
         assertFalse("its bytes are freed before the new copy starts", part.exists())
         assertEquals(null, swap.aside)
         val full = java.io.IOException("write failed: ENOSPC (No space left on device)")
-        assertTrue("no advice to delete a model that has no row", swap.said(full) === full)
+        assertEquals("no advice to delete a model that has no row", ctx.getString(R.string.import_full_new, "dead"), swap.said(full).message)
         swap.failed()
         assertEquals(emptyList<String>(), root().list()!!.filter { "dead" in it })
     }

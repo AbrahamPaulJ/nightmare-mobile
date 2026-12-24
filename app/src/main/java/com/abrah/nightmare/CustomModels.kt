@@ -829,25 +829,34 @@ object CustomModels {
     internal fun outOfStorage(t: Throwable): Boolean =
         generateSequence(t) { it.cause }.take(6).any { "ENOSPC" in it.message.orEmpty() || "No space left" in it.message.orEmpty() }
 
+    /**
+     * ⭐ What an import of [name] says when it failed with [t]: that the storage is full when it is, with how much more it
+     * needs when that is known ([missing]), else [t] as it came. ⚠ [t] stays its cause: [outOfStorage] asks the causes, so
+     * [MrjCatalog.keepsSaved] still knows it in every language.
+     */
+    internal fun storageSaid(context: Context, name: String, t: Throwable, missing: Long? = null, replaces: Boolean = false): Throwable {
+        if (!outOfStorage(t)) return t
+        val words = if (missing == null) context.getString(if (replaces) R.string.import_full_replace else R.string.import_full_new, name)
+        else context.getString(if (replaces) R.string.import_full_replace_gb else R.string.import_full_new_gb, name, gbUp(missing))
+        return IOException(words, t)
+    }
+
     /** ⚠ In a folder an import is still writing: one left by a killed app is an import's, and the next try may take it. */
     private const val IMPORTING = ".importing"
 
     /** ⭐ What [beginReplace] did with the folder an import takes the name of: put back by [failed], dropped by [done]. */
     internal class Replace(
-        private val dir: File, internal val aside: File?,
+        private val context: Context, private val dir: File, internal val aside: File?,
         /** ⭐ The label of the model set aside when every file of it was here; null when it already missed some, or there was none. */
         internal val whole: String? = null,
     ) {
         /**
          * ⭐ CK-B4: what to say when the import failed. A copy that ran out of storage with the old model kept beside
          * it says what to do; the old model is back by then ([failed]). Anything else is said as it came.
+         * ⭐ With no old model the same sentence without it ([storageSaid]): the first import of a name showed "write failed:
+         * ENOSPC (No space left on device)" (the user's choice, 2026-12-24).
          */
-        fun said(t: Throwable, missing: Long? = null): Throwable =
-            if (aside != null && outOfStorage(t)) IOException(
-                "not enough storage to replace \"${dir.name}\": it is kept until the new one is whole. " +
-                    (missing?.let { "About ${gbUp(it)} GB more is needed. " } ?: "") +
-                    "Free some space, or delete \"${dir.name}\" in Models and import again"
-            ) else t
+        fun said(t: Throwable, missing: Long? = null): Throwable = storageSaid(context, dir.name, t, missing, replaces = aside != null)
         fun failed() { dir.deleteRecursively(); if (aside?.isDirectory == true) aside.renameTo(dir); replacing.remove(dir.name) }
         // ⚠ The mark first: deleting gigabytes takes seconds, and killed in them the whole model stayed "unfinished" for good.
         fun done() { File(dir, IMPORTING).delete(); aside?.let { dropAside(dir.parentFile!!, it) }; replacing.remove(dir.name) }
@@ -917,7 +926,7 @@ object CustomModels {
         val dir = File(root, name)
         fun begun() = File(dir.apply { mkdirs() }, IMPORTING).writeBytes(ByteArray(0))
         // ⚠ A new name too: [recoverReplaced] removes the half-made folders of names that are not here.
-        if (!dir.exists()) return Replace(dir, null).also { replacing.add(name); begun() }
+        if (!dir.exists()) return Replace(context, dir, null).also { replacing.add(name); begun() }
         val unfinished = File(dir, IMPORTING).isFile || (dir.isDirectory && specFor(dir) == null && leftover(dir))
         require(dir.isDirectory && (unfinished || specFor(dir) != null)) { "\"$name\" is the folder of something else on this phone; pick another name" }
         // ⚠ Asked before the hand-over: what another model reads in it moves out on the next lines.
@@ -931,12 +940,12 @@ object CustomModels {
             throw t
         }
         if (!unfinished) {
-            if (dir.renameTo(aside)) return Replace(dir, aside, whole).also { begun() }
+            if (dir.renameTo(aside)) return Replace(context, dir, aside, whole).also { begun() }
             replacing.remove(name)
             throw IOException("could not set \"$name\" aside to replace it; nothing was changed. Delete it in Models and import again")
         }
         dir.deleteRecursively()
-        return Replace(dir, null).also { begun() }
+        return Replace(context, dir, null).also { begun() }
     }
 
     /**

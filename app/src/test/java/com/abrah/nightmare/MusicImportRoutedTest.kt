@@ -58,7 +58,7 @@ class MusicImportRoutedTest {
         return b.array().copyOf(b.position()) + ByteArray(64)
     }
 
-    private fun pick(name: String, bytes: ByteArray): Uri {
+    private fun pick(name: String, bytes: ByteArray, open: () -> java.io.InputStream = { picked.inputStream() }): Uri {
         picked.writeBytes(bytes)
         ShadowContentResolver.registerProviderInternal("picked-music", object : ContentProvider() {
             override fun onCreate() = true
@@ -71,7 +71,7 @@ class MusicImportRoutedTest {
             override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
         })
         val uri = Uri.parse("content://picked-music/1")
-        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { picked.inputStream() }
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { open() }
         return uri
     }
 
@@ -86,6 +86,35 @@ class MusicImportRoutedTest {
         assertNull("not asked for a picture family", vm.familyAsk)
         assertNull(vm.modelError)
         assertEquals(mapOf("my-song.gguf" to MusicImports.Kind.ACE_DIT), MusicImports.kinds)
+    }
+
+    /** ⭐ The user's choice (2026-12-24): a music import that fills the storage says so, not "ENOSPC". */
+    @Test
+    fun aMusicImportThatFillsTheStorageSaysSo() {
+        val head = gguf("yue2")
+        // ⚠ Whole for the header's 16 MB, then the write that finds the storage full.
+        val filling = {
+            object : java.io.InputStream() {
+                private var at = 0L
+                override fun read(): Int = ByteArray(1).let { if (read(it, 0, 1) < 0) -1 else it[0].toInt() and 0xFF }
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (at >= (17L shl 20)) throw java.io.IOException("write failed: ENOSPC (No space left on device)")
+                    for (i in 0 until len) b[off + i] = if (at + i < head.size) head[(at + i).toInt()] else 0
+                    at += len
+                    return len
+                }
+            }
+        }
+        vm.importAny(pick("my-song.gguf", head, filling), "")
+        val until = System.currentTimeMillis() + 20_000
+        while (vm.modelError == null && System.currentTimeMillis() < until) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals(
+            app.getString(R.string.models_import_failed, app.getString(R.string.import_full_new, "my-song.gguf")), vm.modelError,
+        )
+        assertEquals("nothing is left of it", emptyMap<String, MusicImports.Kind>(), MusicImports.kinds)
     }
 
     @Test

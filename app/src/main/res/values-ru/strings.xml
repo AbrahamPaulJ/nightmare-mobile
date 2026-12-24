@@ -768,6 +768,10 @@
     <string name="models_import_incomplete">%1$s импортирована не полностью: отсутствует %2$s</string>
     <string name="models_import_failed">ошибка импорта: %1$s</string>
     <string name="import_kept_incomplete">«%1$s» оставлена: новый файл неполный, отсутствует %2$s</string>
+    <string name="import_full_new">недостаточно места для «%1$s». Освободите место и импортируйте снова</string>
+    <string name="import_full_new_gb">недостаточно места для «%1$s». Нужно ещё около %2$s ГБ. Освободите место и импортируйте снова</string>
+    <string name="import_full_replace">недостаточно места, чтобы заменить «%1$s»: старая остаётся, пока новая не будет целой. Освободите место или удалите «%1$s» в «Моделях» и импортируйте снова</string>
+    <string name="import_full_replace_gb">недостаточно места, чтобы заменить «%1$s»: старая остаётся, пока новая не будет целой. Нужно ещё около %2$s ГБ. Освободите место или удалите «%1$s» в «Моделях» и импортируйте снова</string>
     <string name="models_needs_ram">Для %1$s нужен телефон с %3$d ГБ ОЗУ; на этом %2$d ГБ</string>
     <string name="models_needs_arch">Для %1$s нужна архитектура HTP v%2$d или новее; это устройство сообщает v%3$d</string>
     <string name="models_not_on_chip">%1$s пока не работает на %2$s: любой способ запуска там даёт шум</string>

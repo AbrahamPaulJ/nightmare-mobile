@@ -4626,7 +4626,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     ErrorReport.record(e)
-                    modelError = text(R.string.models_import_failed, e.message.toString())
+                    modelError = text(R.string.models_import_failed, CustomModels.storageSaid(ctx, display, e).message.toString())
                     downloadFailed(display, modelError!!)
                 }
             } finally {
@@ -6482,6 +6482,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun importUpscaler(uri: android.net.Uri, ext: String = "bin") {
         val ctx = getApplication<Application>()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val shown = uriDisplayName(uri).orEmpty()
             val result = runCatching {
                 // ⚠ Validated by extension, same reasoning and the same fix
                 // as [importEmbedding] — there is no upstream reference for a
@@ -6489,7 +6490,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // SAME rule for the same reason: a picked file with the wrong
                 // extension should be refused, not silently accepted under a
                 // name that implies it is something it is not.
-                val displayName = uriDisplayName(uri).orEmpty()
+                val displayName = shown
                 require(displayName.endsWith(".$ext", ignoreCase = true)) {
                     "only .bin, .pth and .safetensors files are supported"
                 }
@@ -6514,7 +6515,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         refreshUpscalers()
                     },
                     onFailure = {
-                        modelError = "could not import that upscaler. ${it.message}"
+                        modelError = "could not import that upscaler. ${CustomModels.storageSaid(ctx, shown, it).message}"
                     },
                 )
             }
