@@ -764,6 +764,7 @@
 <string name="moss_experimental">%1$s では実験的な対応です：実機ではまだ動かしていません</string>
 <string name="wan_int8_blocked">%1$s での Wan 動画には NPU の 8 ビットモードが必要ですが、この端末ではオフになっているか、チェックに失敗しました</string>
 <string name="video_fp16_blocked">%1$s には NPU の 16 ビットモードが必要ですが、この端末ではチェックに失敗しました</string>
+<string name="run_hmx_wrong_stop">この端末では NPU の行列ユニットがチェックに失敗し、%1$s にはほかの実行方法がありません</string>
 <string name="test_npu">NPU をテスト</string>
 <string name="diagnose">診断</string>
 <string name="diagnose_note">この画像は単色で戻ってきました。診断では小さい画像を最大 %1$d 回レンダリングし、その都度一部を NPU から外して、きれいに戻ったものをこのレポートに加えます。約 10〜25 分かかります。</string>

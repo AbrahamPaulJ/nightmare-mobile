@@ -778,6 +778,7 @@
     <string name="moss_experimental">Experimental on the %1$s: not run on a real one yet</string>
     <string name="wan_int8_blocked">Wan video on the %1$s needs the NPU\'s 8-bit mode, which is switched off or failed its check on this phone</string>
     <string name="video_fp16_blocked">%1$s needs the NPU\'s 16-bit mode, which failed its check on this phone</string>
+    <string name="run_hmx_wrong_stop">This phone\'s NPU matrix unit failed its check, and %1$s has no other way to run on it</string>
     <string name="test_npu">Test the NPU</string>
     <string name="diagnose">Diagnose</string>
     <string name="diagnose_note">This picture came back one flat colour. Diagnose renders a small picture up to %1$d times, each with one part moved off the NPU, and adds which ones come back clean to this report. About 10 to 25 minutes.</string>

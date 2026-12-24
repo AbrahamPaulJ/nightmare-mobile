@@ -750,6 +750,7 @@
     <string name="moss_experimental">在 %1$s 上为实验性功能：尚未在真机上运行过</string>
     <string name="wan_int8_blocked">在 %1$s 上生成 Wan 视频需要 NPU 的 8 位模式，而此手机上该模式已关闭或未通过检查</string>
     <string name="video_fp16_blocked">%1$s 需要 NPU 的 16 位模式，而此手机上该模式未通过检查</string>
+    <string name="run_hmx_wrong_stop">此手机上 NPU 的矩阵单元未通过检查，而 %1$s 没有其他运行方式</string>
     <string name="test_npu">测试NPU</string>
     <string name="diagnose">诊断</string>
     <string name="diagnose_note">这张图只有一种颜色。诊断会把一张小图最多生成%1$d次，每次把一个部分从NPU移开，并把哪些能正常出图写进这份报告。大约10到25分钟。</string>

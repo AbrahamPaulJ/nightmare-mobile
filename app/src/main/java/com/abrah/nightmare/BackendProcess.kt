@@ -1108,6 +1108,8 @@ object BackendProcess {
             // ⚠ A self-test line from a previous launch must not relaunch this one.
             launches++
             hmxFailedThisLaunch = false
+            fp16WrongThisLaunch = false
+            launchedHmxRoute = null
             launchedI8Hmx = false
             launchedDitBudget = null
             launchedDitCeiling = null
@@ -1392,6 +1394,8 @@ object BackendProcess {
                         if (!diagnosing) putAll(hmxEnv(spec, hc, DitGpu.launchTinyDecoder(context, spec, hc)))
                         launchedI8Hmx = !diagnosing && spec?.i8HmxOn(hc) == true
                         launchedInt8Pick = !diagnosing && DitRoute.int8(spec, hc)
+                        // ⭐ GitHub #219: what a relaunch after a failed self-test is compared with ([hmxRoute]).
+                        launchedHmxRoute = if (diagnosing) null else hmxRoute(spec, hc, gpuRoute)
                         // ⭐ The DiT stays loaded between pictures where it fits ([DitMemoryPlan.keepsDit], engine `dit/171`).
                         if (memPlan?.keepDit == true) put("NM_KEEP_DIT", "1")
                         // ⚠⚠ A REAL v69 (8 Gen 1, 8+ Gen 1) never returns from a DiT graph on the NPU: two testers'
@@ -1762,6 +1766,49 @@ object BackendProcess {
 
     fun takeHmxFailure(): Boolean = hmxFailedThisLaunch.also { hmxFailedThisLaunch = false }
 
+    /**
+     * ⭐ GitHub #219 (fix c): this launch's fp16 self-test said WRONG or FAILED, whether [DeviceProbe.hmxBad] was new or already
+     * known. The self-test runs only where fp16 HMX is on, so this launch computes on HMX that returns wrong numbers: its render
+     * must not go on as it is ([HarnessOps.launchBackend]). ⚠ Not under Diagnose, whose legs run HMX on a bad phone on purpose.
+     */
+    @Volatile
+    private var fp16WrongThisLaunch = false
+
+    fun takeFp16Wrong(): Boolean = fp16WrongThisLaunch.also { fp16WrongThisLaunch = false }
+
+    /** ⭐ The matrix-unit route of the newest DiT launch ([hmxRoute]); null for any other launch, and under Diagnose. */
+    @Volatile
+    var launchedHmxRoute: String? = null
+        private set
+
+    /** ⭐ [hmxRoute]'s words for a launch on the GPU, and for a model this phone refuses ([ModelSpec.chipBlocked]). */
+    const val ROUTE_GPU = "GPU"
+    const val ROUTE_BLOCKED = "blocked"
+
+    /**
+     * ⚠ Pure: what a DiT launch of [spec] runs its matrix unit on, as one comparable string: [hmxEnv]'s keys in order (empty =
+     * plain fp16 HMX), [ROUTE_GPU], or [ROUTE_BLOCKED] where the launch is refused. GitHub #219 (fix d): a relaunch after a failed
+     * self-test happens only when this differs from the launch's own ([launchedHmxRoute]), so "Starting again without it" is true.
+     * ⚠ The tiny decoder is left out on both sides: it moves the decode, not the matrix unit.
+     */
+    internal fun hmxRoute(spec: ModelSpec?, caps: DeviceProbe.Caps, gpu: Boolean): String? = when {
+        spec == null || !spec.isDit -> null
+        spec.chipBlocked(caps) -> ROUTE_BLOCKED
+        gpu -> ROUTE_GPU
+        else -> hmxEnv(spec, caps).toSortedMap().entries.joinToString(",") { "${it.key}=${it.value}" }
+    }
+
+    /** ⭐ [hmxRoute] for [modelId] as the next launch would read it now; null for an upscaler-only or non-DiT launch. */
+    fun hmxRouteNow(context: Context, modelId: String, upscalerOnly: Boolean, npu: Boolean): String? {
+        if (upscalerOnly) return null
+        val spec = ModelCatalog.byId(modelId) ?: return null
+        return hmxRoute(spec, hmxCaps(context, DeviceProbe.caps()), gpu = !npu && DitGpu.runs(spec))
+    }
+
+    /** ⚠ Pure: [kv] ([engineNpuLine]) is a WRONG or FAILED fp16 self-test of an ordinary launch ([fp16WrongThisLaunch]). */
+    internal fun fp16Wrong(kv: Pair<String, String>, diagnosing: Boolean): Boolean =
+        !diagnosing && kv.first == "hmx" && DeviceProbe.hmxSelfTestFailed(kv.second)
+
     /** ⭐ This launch asked for INT8 HMX ([hmxEnv]): its fp16 self-test must then say "skipped" ([i8Ignored]). */
     @Volatile
     private var launchedI8Hmx = false
@@ -1918,6 +1965,8 @@ object BackendProcess {
             engineNpu = engineNpu + kv
             val ctx = appContext
             if (kv.first == "hmx" && ctx != null && DeviceProbe.recordHmxSelfTest(ctx, kv.second)) hmxFailedThisLaunch = true
+            // ⭐ GitHub #219 (fix c): learned now or long ago, a WRONG fp16 test means THIS launch computes on that HMX.
+            if (fp16Wrong(kv, diagnosing)) fp16WrongThisLaunch = true
             // ⭐ dit/115: a failed int8 self-test is learned the same way ([DeviceProbe.hmxI8Bad]) and relaunches with HMX off.
             if (kv.first == "hmx8" && ctx != null && DeviceProbe.recordHmxI8SelfTest(ctx, kv.second)) hmxFailedThisLaunch = true
             if (i8Ignored(launchedI8Hmx, kv) && ctx != null &&
