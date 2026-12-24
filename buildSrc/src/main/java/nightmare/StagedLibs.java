@@ -94,6 +94,28 @@ public final class StagedLibs {
         return problems(musicPins(musicEngineKt), jniLibs, MUSIC_LIB, required);
     }
 
+    private static final Pattern CORE_PIN = Pattern.compile("(?m)^([0-9a-f]{40}) ([0-9a-f]{64})\\s*$");
+
+    /**
+     * `libstable_diffusion_core.so` against `app/backend-core.txt`: the file itself, and that the pin was made from the
+     * backend/ this checkout has ([tree], null outside git). Why: on 2026-12-24 a checkout still held the backend from before a
+     * fix, and an APK from it would have lost that fix without a word.
+     */
+    public static List<String> coreProblems(String pinText, String tree, File so) throws IOException {
+        List<String> bad = new ArrayList<>();
+        Matcher m = CORE_PIN.matcher(pinText);
+        if (!m.find()) {
+            bad.add("app/backend-core.txt has no pin: the check itself is broken");
+            return bad;
+        }
+        if (tree != null && !tree.equals(m.group(1)))
+            bad.add("backend/ is " + tree.substring(0, 12) + ", the pinned library was built from " + m.group(1).substring(0, 12));
+        if (!so.isFile()) bad.add(so.getName() + " is missing");
+        else if (!sha256(so).equals(m.group(2)))
+            bad.add(so.getName() + " is " + sha256(so).substring(0, 12) + ", the app pins " + m.group(2).substring(0, 12));
+        return bad;
+    }
+
     public static String sha256(File f) throws IOException {
         try {
             StringBuilder s = new StringBuilder();

@@ -54,6 +54,22 @@ class StagedLibsTest {
         assertEquals(1, StagedLibs.ditProblems("", tmp.newFolder(), false).size)
     }
 
+    /** ⭐ 2026-12-24: a checkout held the backend from before a fix, and nothing said so. */
+    @Test fun anotherBackendFails() {
+        val so = File(tmp.newFolder(), "libstable_diffusion_core.so").apply { writeText("core 2") }
+        val tree = "a".repeat(40)
+        val pin = "# a comment\r\n$tree ${StagedLibs.sha256(so)}\r\n"
+        assertEquals(emptyList<String>(), StagedLibs.coreProblems(pin, tree, so))
+        assertEquals(emptyList<String>(), StagedLibs.coreProblems(pin, null, so))
+        // The source moved on and nobody staged a new library.
+        assertEquals(1, StagedLibs.coreProblems(pin, "b".repeat(40), so).size)
+        so.writeText("core 1")   // the same size, as the real one nearly was
+        assertTrue("so is " in StagedLibs.coreProblems(pin, tree, so).single())
+        so.delete()
+        assertEquals(listOf("libstable_diffusion_core.so is missing"), StagedLibs.coreProblems(pin, tree, so))
+        assertEquals(1, StagedLibs.coreProblems("", tree, so).size)
+    }
+
     @Test fun readsTheAppsOwnPins() {
         assertEquals(DitEngine.SKELS, StagedLibs.ditPins(source("DitEngine.kt")))
         val music = com.abrah.nightmare.music.MusicEngine
