@@ -770,7 +770,7 @@ fun NodeInspector(
             characterSlots = referenceSlots(state, nodeId, com.abrah.nightmare.SnapRef.PORTS, types, imageFor).takeIf { it.size == com.abrah.nightmare.SnapRef.PORTS.size },
             referenceRoomless = if (!nodeShowsReferences(node, types)) null else {
                 val ctx = LocalContext.current
-                remember(nodeId, node.params["width"], node.params["height"], node.inputs.size) {
+                remember(nodeId, node.params["width"], node.params["height"], node.inputs.size, node.params["model"]) {
                     referenceRoomless(
                         ctx,
                         node.params["width"]?.toIntOrNull() ?: 1024, node.params["height"]?.toIntOrNull() ?: 1024,
