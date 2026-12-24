@@ -67,6 +67,9 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -228,7 +231,8 @@ internal fun DropdownSlider(choices: List<SliderChoice>, chooseDescription: Stri
             onValueChange = c.onChange,
             valueRange = c.range,
             onValueChangeFinished = { c.onDone?.invoke() },
-            modifier = Modifier.weight(1f),
+            // ⭐ Review accessibility-and-small-screens-2: TalkBack hears the parameter and its readout, not a percent.
+            modifier = Modifier.weight(1f).semantics { contentDescription = c.label; stateDescription = c.shown },
         )
         Text(
             c.shown,

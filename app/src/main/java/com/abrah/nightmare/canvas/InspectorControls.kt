@@ -1067,11 +1067,13 @@ internal fun SliderRow(
         val n = ((t - min) / (max - min)).coerceIn(0f, 1f)
         return min + (max - min) * n * n
     }
+    // ⭐ Review accessibility-and-small-screens-2: the name and the readout are built once, for the label and for TalkBack,
+    // which otherwise reads only a percent of the track (of a square-root track on a fine knob).
+    val name = label ?: widget.name.localizedKnobLabel()
+    val readout = (if (isInt) told.roundToInt().toString() else fixed(told, decimalsAt(told))) + unit
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         com.abrah.nightmare.ui.NameWithInfo(
-            (label ?: widget.name.localizedKnobLabel()) + "   " +
-                (if (isInt) told.roundToInt().toString()
-                else fixed(told, decimalsAt(told))) + unit,
+            "$name   $readout",
             widget.localizedHint().takeIf { compact }, small = true,
         )
         Slider(
@@ -1096,7 +1098,7 @@ internal fun SliderRow(
             // none of that.
             steps = 0,
             onValueChangeFinished = onCommit ?: {},
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = name; stateDescription = readout },
         )
         if (!compact) widget.localizedHint()?.let {
             Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
