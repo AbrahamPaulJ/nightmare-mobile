@@ -1292,9 +1292,9 @@ object BackendProcess {
                 // of noise. ⚠ Not under Diagnose: ⋮ Test the NPU is how a fix for it would be found.
                 if (!upscalerOnly && !diagnosing && spec?.chipBlocked(DeviceProbe.caps()) == true) return@withContext Start.Failed(
                     if (spec.int8VideoBlocked(DeviceProbe.caps())) "${spec.label} needs the NPU's 8-bit mode here, which is switched off or failed its check on this phone"
-                    // ⭐ GitHub #219: a video model with no 8-bit route, on a phone whose fp16 self-test failed.
-                    else if (spec.videoFp16Blocked(DeviceProbe.caps())) context.getString(R.string.video_fp16_blocked, spec.label)
-                    else "${spec.label} does not run on the ${DeviceProbe.caps().soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it }} yet: " +
+                    // ⭐ GitHub #219: a model with no 8-bit route, on a phone whose fp16 is wrong ([ModelSpec.fp16Refused]).
+                    else if (spec.fp16Refused(DeviceProbe.caps())) context.getString(R.string.video_fp16_blocked, spec.label)
+                    else "${spec.label} does not run on the ${DeviceProbe.chipName(DeviceProbe.caps().soc)} yet: " +
                         "every way of running it there gives noise"
                 )
                 if (!upscalerOnly) spec?.ownLora?.let { name ->

@@ -518,7 +518,10 @@ object Prefs {
      */
     fun ditGpuDefault(soc: String = DeviceProbe.soc()): Boolean = soc.uppercase().substringBefore(' ') in GPU_FIRST_SOCS
 
-    /** The 8s Gen 4 and 8s Gen 3 ([DeviceProbe.DIT_NO_HMX_SOCS], less the v69 chips, which take the GPU anyway). */
+    /**
+     * The 8s Gen 4 and 8s Gen 3, whose GPU testers compared. ⚠ Not every chip without fp16 ([DeviceProbe.NO_FP16_SOCS]): nobody has
+     * timed the 7-series ones' GPUs. They keep the rule any phone with a broken fp16 unit has ([DitGpu.noHmxDefault]).
+     */
     internal val GPU_FIRST_SOCS = setOf("SM8735", "SM8635")
 
     /** ⚠ [KEY_DIT_GPU] held in memory: [DitGpu.wanted] is read with no Context. Loaded by [load], set by [setLowRam]. */

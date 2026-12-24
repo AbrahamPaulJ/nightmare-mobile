@@ -60,6 +60,20 @@ class ControlNetLabelTest {
         }
     }
 
+    /**
+     * ⭐ 2026-12-24: the 7s Gen 3, 7+ Gen 3 and 7 Gen 4 have no fp16 either. They were handed the 8 Gen 2's 370 MB file, which cannot
+     * load there. ⚠ Their memory decides the rest: none below 8 MB (the 7 Gen 4s seen read 4), and before the NPU is measured.
+     */
+    @Test
+    fun theSevenSeriesChipsWithoutFp16AreNeverHandedAnFp16Build() {
+        for (soc in listOf("SM7635", "SM7675", "SM7750")) for (type in SwapInputs.TYPES.filter { it != SwapInputs.NONE }) {
+            for (vtcm in listOf(2, 4)) assertNull("$type on $soc, $vtcm MB", ControlNetCatalog.buildFor(type, DeviceProbe.Caps(73, vtcm, true, soc)))
+            assertNull("$type on $soc, not measured", ControlNetCatalog.buildFor(type, DeviceProbe.Caps(68, 2, false, soc)))
+            assertEquals("$type on $soc, 8 MB measured", ControlNetCatalog.entry(type)!!.noFp16, ControlNetCatalog.buildFor(type, caps(73, soc)))
+            assertNull("sdxl $type on $soc", ControlNetCatalog.buildFor(ControlNetCatalog.idFor(Family.SDXL_SWAP, type), caps(73, soc)))
+        }
+    }
+
     @Test
     fun theOtherChipsKeepTheCommonBuild() {
         // The same arch and VTCM on an 8 Gen 2, and the neighbours, still get their builds.

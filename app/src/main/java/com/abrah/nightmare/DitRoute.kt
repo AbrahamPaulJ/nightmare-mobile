@@ -167,7 +167,7 @@ object DitRoute {
     }
 
     /**
-     * ⭐ FLUX.2 Klein 4B, imports too, on the 8s Gen 3 and 8s Gen 4 (the user, 2026-12-22): the NPU's INT8 matrix unit, not the GPU those chips
+     * ⭐ FLUX.2 Klein 4B, imports too, on the 8s Gen 3 and 8s Gen 4 (the user, 2026-12-22; the 7 Gen 4 follows, unmeasured): the NPU's INT8 matrix unit, not the GPU those chips
      * default to (`docs/ENGINE-PERF.md` §5d). ⚠ Only while INT8 works there ([ModelSpec.i8HmxOn]): without it the NPU is far
      * slower than the GPU. ⚠ Not Klein 9B ([ModelSpec.ownDitParts]): not measured there on INT8, so it keeps the GPU (GitHub #105). The Settings switch set by hand decides, as before; so does a Run on pick.
      */

@@ -264,6 +264,9 @@ internal const val GP_SDXL_NEG =
         "fewer digits, cropped, worst quality, low quality, normal quality, " +
         "jpeg artifacts, signature, watermark, username, blurry,"
 
+/** ⭐ The chips where Iris was run and every leg gave noise ([ModelSpec.fp16Refused]). */
+private val IRIS_NOISE_SOCS = setOf("SM8735", "SM8635")
+
 /**
  * Where a model runs.
  *
@@ -400,7 +403,7 @@ data class Build(
      */
     val files: List<RemoteFile> = emptyList(),
     /**
-     * ⭐ A lower arch floor for the chips without fp16 alone ([DeviceProbe.Caps.noNpuFp16]: the 8s Gen 3 and 8s Gen 4); 0 for
+     * ⭐ A lower arch floor for the chips without fp16 alone ([DeviceProbe.Caps.noNpuFp16]: the 8s Gen 3, 8s Gen 4 and three of the 7 series); 0 for
      * none. They are v73 like the 8 Gen 2 and take another route (INT8, `dit/174` to `184`), so a model measured on
      * theirs says nothing about the 8 Gen 2. MOSS (from 1.6.430) and Wan 2.2 (from 1.6.471) had it until the
      * 8 Gen 2 was measured too, and their own floor is v73 now. The SD 1.5 Swap models' 8s Gen 4 builds use it.
@@ -726,19 +729,19 @@ data class ModelSpec(
      * ⭐ Wan 2.2 Turbo and Fun Control where fp16 HMX is wrong: they run on INT8 HMX alone ([BackendProcess.hmxEnv], engine `dit/211`),
      * measured on the S25 held to v73 (`docs/ENGINE-PERF.md` §6), no real 8s yet. The two models are
      * [ModelCatalog.INT8_VIDEO_IDS], never the 14B, NSFW 1.3B or H3 ([videoFp16Blocked]). ⚠ Never an 8 Gen 2 whose fp16 is right.
-     * ⭐⭐ GitHub #219 (2026-12-24, the owner's call): the two chips by NAME ([DeviceProbe.Caps.noNpuFp16]), AND any v73-v81 phone
+     * ⭐⭐ GitHub #219 (2026-12-24, the owner's call): the chips by NAME ([DeviceProbe.Caps.ditFp16Wrong]: the 8s chips and that 7 Gen 4), AND any v73-v81 phone
      * whose fp16 self-test failed ([DeviceProbe.hmxBad]), on the arches whose skel has the INT8 kernel ([DeviceProbe.I8_HMX_ARCHES]).
      * ⚠ What it replaced (REG-4, 1.6.476 to 1.6.484): the names alone, so a failed phone "kept the launch it had", which is fp16 HMX
      * it knows returns zeros. A Snapdragon 7 Gen 4 (SM7750, v73 measured, fp16 WRONG) got one flat colour for every frame (#219).
      * Where its int8 self-test fails too, or the person turned INT8 off, Wan is refused ([int8VideoBlocked]) in one sentence.
      */
     fun int8VideoOn(caps: DeviceProbe.Caps): Boolean = id in ModelCatalog.INT8_VIDEO_IDS && caps.ditNoHmx &&
-        (caps.noNpuFp16 || (DeviceProbe.hmxBad && caps.qualcomm && caps.arch in DeviceProbe.I8_HMX_ARCHES)) &&
+        (caps.ditFp16Wrong || (DeviceProbe.hmxBad && caps.qualcomm && caps.arch in DeviceProbe.I8_HMX_ARCHES)) &&
         builds.any { caps.supportsArch(it.minArch) }
 
     /**
      * ⭐ Built-in MOSS, Wan 2.2 Turbo and Fun Control on the 8 Gen 2 and 7+ Gen 3: offered, and said to be experimental. Measured on
-     * the S25 held to v73 with their 2.0 GiB budget, not on a real one. ⚠ Not the 8s chips (their note is the 8-bit mode's), nor a phone whose fp16 failed:
+     * the S25 held to v73 with their 2.0 GiB budget, not on a real one. ⚠ Not the 8s chips and the 7 Gen 4 (their note is the 8-bit mode's), nor a phone whose fp16 failed:
      * that one takes the 8s chips' route ([int8VideoOn]), with their note and their full size (`WanVideoNode.turboOn`).
      */
     fun v73ExperimentalOn(caps: DeviceProbe.Caps): Boolean =
@@ -854,7 +857,8 @@ data class ModelSpec(
         builds.filter { b -> b.files.any { it.name == "dit.gguf" } }.minByOrNull { it.bytes }
 
     /**
-     * ⭐ This chip cannot run this model in any way we have: Iris 3B Turbo on a [DeviceProbe.DIT_NO_HMX_SOCS] chip.
+     * ⭐ This chip cannot run this model in any way we have: Iris 3B Turbo on a [DeviceProbe.DIT_NO_HMX_SOCS] chip. ⚠ Iris is a DiT on our
+     * engine, not a QNN context, so [DeviceProbe.NO_FP16_SOCS] says nothing about it: a 7+ Gen 3 is offered it until its self-test fails.
      * ⚠⚠ Why (an 8s Gen 4's ⋮ Test the NPU, 1.6.195, 2026-10-18, `docs/DEVICES.md` §3b): noise in every leg, and with
      * HMX off it aborts (its BF16 rows, [noHmxOn]); made to run, HVX alone would be ~an hour a picture. So [buildFor]
      * offers no build (dimmed, install refused), an installed copy is told so, and its launch is refused
@@ -862,6 +866,14 @@ data class ModelSpec(
      */
     fun chipBlocked(caps: DeviceProbe.Caps): Boolean =
         (family == Family.IRIS && caps.ditNoHmx) || int8VideoBlocked(caps) || videoFp16Blocked(caps) || noEngineFor(caps)
+
+    /**
+     * ⭐ [chipBlocked] because the model needs the 16-bit mode this phone gets wrong, and nobody has run it there: the sentence says that
+     * and not "every test there gave noise", which was measured for Iris on the 8s chips alone ([IRIS_NOISE_SOCS]). The video models
+     * ([videoFp16Blocked]), and Iris on a 7 Gen 4 or a phone whose self-test failed. ⚠ Not v69 to v72: no matrix unit there by design.
+     */
+    fun fp16Refused(caps: DeviceProbe.Caps): Boolean = videoFp16Blocked(caps) ||
+        (family == Family.IRIS && caps.ditNoHmx && caps.arch !in 69 until ModelCatalog.DIT_V73_MIN_ARCH && caps.soc.uppercase() !in IRIS_NOISE_SOCS)
 
     /**
      * ⭐ A DiT model on an NPU the engine has no skel for. ⚠ v85 (the 8 Elite Gen 6) was the case (Hexagon SDK 6.6

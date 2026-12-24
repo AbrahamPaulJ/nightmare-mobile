@@ -11,7 +11,8 @@ import org.junit.Test
  * ⭐⭐ GitHub #219 (2026-12-24): a Snapdragon 7 Gen 4 (SM7750, HTP v73 measured, 4 MB of VTCM) whose fp16 HMX self-test says
  * WRONG ([DeviceProbe.hmxBad]) made Wan 2.2 Turbo clips of one flat colour on 1.6.483: Wan launched on the fp16 HMX the app
  * knew was broken (`notes/gh219-7gen4-black-video-2026-12-24.md` §3). The owner's call: the 8s chips' 8-bit route, refused in
- * one sentence when the 8-bit self-test fails too. ⚠ Every other chip's environment stays as it was: pinned here row by row.
+ * one sentence when the 8-bit self-test fails too. ⭐ Since 2026-12-24 that chip is known by name ([DeviceProbe.DIT_FP16_WRONG_SOCS]) and
+ * takes the route from its first launch; the learned verdict stays for a chip no list names. ⚠ Every other chip's environment stays as it was: pinned here row by row.
  */
 class Gh219WanRouteTest {
 
@@ -74,22 +75,38 @@ class Gh219WanRouteTest {
     }
 
     /**
-     * ⭐ A fresh install on an SM7750: before the probe measures it, the v68 floor (no Wan); measured, before the first DiT launch
-     * has learned the verdict, the 8 Gen 2's experimental route (W8A8 beside fp16, 832x480). That launch's WRONG self-test then
-     * moves it to the INT8 route above ([HarnessOps.launchBackend] relaunches, because the environment differs).
+     * ⭐ A fresh install on an SM7750: before the probe measures it, the v68 floor (no Wan); measured, the INT8 route at once, with
+     * no verdict learned. ⚠ Until 2026-12-24 this pinned the 8 Gen 2's route (W8A8 beside fp16, 832x480) for the first launch,
+     * which had to fail its self-test first; two real phones read WRONG (#58, #219), so there is nothing to try.
      */
     @Test
-    fun aFreshSnapdragon7Gen4StartsOnTheV73RouteAndMovesOnTheVerdict() {
+    fun aFreshSnapdragon7Gen4StartsOnTheInt8Route() {
         val floor = DeviceProbe.Caps(arch = DeviceProbe.FLOOR_ARCH, vtcmMb = DeviceProbe.FLOOR_VTCM_MB, measured = false, soc = "SM7750", ramBytes = gib8)
         for (wan in two) assertNull("${wan.id} before the measurement", wan.buildFor(floor))
         for (wan in two) {
-            assertTrue(wan.id, wan.v73ExperimentalOn(sm7750))
-            assertEquals(wan.id, v73Wan, BackendProcess.hmxEnv(wan, sm7750))
+            assertFalse(wan.id, wan.v73ExperimentalOn(sm7750))
+            assertTrue(wan.id, wan.int8VideoOn(sm7750))
+            assertTrue(wan.id, wan.buildFor(sm7750) != null)
+            assertEquals(wan.id, i8Wan, BackendProcess.hmxEnv(wan, sm7750))
         }
-        assertEquals(com.abrah.nightmare.npu.WanVideoNode.TURBO_V73, com.abrah.nightmare.npu.WanVideoNode.turboOn(sm7750))
-        val before = BackendProcess.hmxEnv(ModelCatalog.WAN22, sm7750)
+        assertEquals(com.abrah.nightmare.npu.WanVideoNode.TURBO, com.abrah.nightmare.npu.WanVideoNode.turboOn(sm7750))
+        // ⭐ A verdict learned by an older version changes nothing: the same launch.
         DeviceProbe.hmxBadForTest(true)
-        val after = BackendProcess.hmxEnv(ModelCatalog.WAN22, sm7750)
+        assertEquals(i8Wan, BackendProcess.hmxEnv(ModelCatalog.WAN22, sm7750))
+    }
+
+    /** ⭐ A v73 chip NO list names still starts on the 8 Gen 2's route and is moved by its own WRONG self-test (SM7999 is made up). */
+    @Test
+    fun anUnlistedV73ChipStartsOnTheV73RouteAndMovesOnTheVerdict() {
+        val unlisted = sm7750.copy(soc = "SM7999")
+        for (wan in two) {
+            assertTrue(wan.id, wan.v73ExperimentalOn(unlisted))
+            assertEquals(wan.id, v73Wan, BackendProcess.hmxEnv(wan, unlisted))
+        }
+        assertEquals(com.abrah.nightmare.npu.WanVideoNode.TURBO_V73, com.abrah.nightmare.npu.WanVideoNode.turboOn(unlisted))
+        val before = BackendProcess.hmxEnv(ModelCatalog.WAN22, unlisted)
+        DeviceProbe.hmxBadForTest(true)
+        val after = BackendProcess.hmxEnv(ModelCatalog.WAN22, unlisted)
         assertEquals(i8Wan, after)
         assertTrue("the relaunch changes the route", before != after)
     }
@@ -132,7 +149,9 @@ class Gh219WanRouteTest {
             Row("8s Gen 4, fp16 learned WRONG", chip(73, "SM8735"), true, false, i8Wan, "NPU, INT8 HMX"),
             Row("8 Gen 2, fp16 right", chip(73, "SM8550"), false, false, v73Wan, "NPU, INT8 HMX"),
             Row("8 Gen 2, fp16 right, INT8 failed", chip(73, "SM8550"), false, true, emptyMap(), "NPU"),
-            Row("7+ Gen 3, fp16 right, 2 MB", chip(73, "SM7675", 2), false, false, v73Wan, "NPU, INT8 HMX"),
+            // ⚠ In [DeviceProbe.NO_FP16_SOCS] since 2026-12-24, for QNN contexts: its Wan launch is its self-test's to change.
+            Row("7+ Gen 3, no verdict, 2 MB", chip(73, "SM7675", 2), false, false, v73Wan, "NPU, INT8 HMX"),
+            Row("7+ Gen 3, fp16 learned WRONG", chip(73, "SM7675", 2), true, false, i8Wan, "NPU, INT8 HMX"),
             Row("8 Gen 3, fp16 right", chip(75, "SM8650"), false, false, emptyMap(), "NPU"),
             Row("8 Elite, fp16 right", chip(79, "SM8750"), false, false, emptyMap(), "NPU"),
         )
@@ -181,7 +200,7 @@ class Gh219WanRouteTest {
         // ⚠ The 5B keeps its 8-bit route there ([aSnapdragon7Gen4WhoseFp16FailedRunsWanOnTheInt8Route]): not this block.
         for (wan in two) for (c in listOf(sm7750, gen3, elite, gen5)) assertFalse("${wan.id} on ${c.soc}", wan.videoFp16Blocked(c))
         // ⚠ The 8s chips are untouched (none of these is offered on v73), and so is the 8 Gen 1's HexAnima Wan (v69).
-        for (soc in listOf("SM8635", "SM8735")) for (spec in bigger + two) {
+        for (soc in listOf("SM8635", "SM8735", "SM7635", "SM7675", "SM7750")) for (spec in bigger + two) {
             assertFalse("${spec.id} on $soc", spec.videoFp16Blocked(DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = true, soc = soc)))
         }
         val gen1 = DeviceProbe.Caps(arch = 69, vtcmMb = 8, measured = true, soc = "SM8450", ramBytes = 12L shl 30)

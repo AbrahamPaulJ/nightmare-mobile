@@ -105,6 +105,12 @@ class RecommendedTest {
     fun otherChips() {
         assertEquals("a 7+ Gen 2 has no HexAnima", listOf(fastest), ids(caps("SM7475", 69, 12)))
         assertEquals("an unknown chip", listOf(fastest), ids(caps("SM9999", 68, 12, measured = false)))
+        // ⭐ A 7 Gen 4 and a 7s Gen 3 are in no arch table: one card until measured, then the 8 Gen 2's row. ⚠ The 7 Gen 4 not the 8s
+        // chips' row, though it shares their 8-bit route: that MOSS is good there is a finding about the 8s chips.
+        for (soc in listOf("SM7750", "SM7635")) {
+            assertEquals("$soc, not measured", listOf(fastest), ids(caps(soc, 68, 12, measured = false)))
+            assertEquals("$soc, v73 measured", listOf(Role.QUALITY to "z_image_turbo", edit, anime, fastest), ids(caps(soc, 73, 12)))
+        }
         assertEquals("not a Snapdragon", emptyList<Any>(), ids(caps("MT6989", 68, 12).copy(qualcomm = false)))
     }
 

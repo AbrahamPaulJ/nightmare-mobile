@@ -33,11 +33,17 @@ object Recommended {
 
     internal enum class Chip { GEN3_UP, GEN_8S, GEN2, GEN1, OLDER }
 
+    /**
+     * ⚠ By name, not [DeviceProbe.Caps.noNpuFp16]: MOSS is the pick where the 8-bit unit is known to work on real phones. The 7-series
+     * chips without fp16 keep the picks they had until a real one has run it.
+     */
+    private val S_CHIPS = setOf("SM8735", "SM8635")
+
     /** ⚠ An unknown chip reads as the v68 floor and so as [Chip.OLDER]: one card, until the NPU has been measured. */
     internal fun chipOf(caps: DeviceProbe.Caps): Chip = when {
         caps.arch >= ModelCatalog.DIT_GGML_MIN_ARCH -> Chip.GEN3_UP
-        caps.noNpuFp16 -> Chip.GEN_8S
-        // ⭐ The 8 Gen 2 and the 7+ Gen 3. ⚠ Offered MOSS and Wan 2.2, but Z-Image stays the pick until a real one has run it ([ModelSpec.v73ExperimentalOn]).
+        caps.soc.uppercase() in S_CHIPS -> Chip.GEN_8S
+        // ⭐ The 8 Gen 2, and the 7+ Gen 3 and 7 Gen 4. ⚠ Offered MOSS and Wan 2.2, but Z-Image stays the pick until a real one has run it ([ModelSpec.v73ExperimentalOn]).
         caps.arch >= ModelCatalog.DIT_V73_MIN_ARCH -> Chip.GEN2
         // ⚠ Not the 7+ Gen 2 (v69 too): HexAnima's kernels are not for it ([HexAnima.SOCS]).
         HexAnima.chip(caps) -> Chip.GEN1

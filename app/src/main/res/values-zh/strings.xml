@@ -750,7 +750,7 @@
     <string name="wan_gen1_note">在 %1$s 上为实验性功能：用文字或图片生成最长 %2$s 秒的视频，已在另一台模拟其运行方式的手机上测试，尚未在真机上测试。首个视频会额外生成 5.1 GB 的 NPU 模型副本</string>
     <string name="moss_experimental">在 %1$s 上为实验性功能：尚未在真机上运行过</string>
     <string name="wan_int8_blocked">在 %1$s 上生成 Wan 视频需要 NPU 的 8 位模式，而此手机上该模式已关闭或未通过检查</string>
-    <string name="video_fp16_blocked">%1$s 需要 NPU 的 16 位模式，而此手机上该模式未通过检查</string>
+    <string name="video_fp16_blocked">%1$s 需要 NPU 的 16 位模式，而此手机上该模式会给出错误结果</string>
     <string name="run_hmx_wrong_stop">此手机上 NPU 的矩阵单元未通过检查，而 %1$s 没有其他运行方式</string>
     <string name="test_npu">测试NPU</string>
     <string name="diagnose">诊断</string>
@@ -1597,9 +1597,9 @@
     <string name="dit_v69_npu">用 NPU 运行 Anima、MOSS 和 Wan（HexAnima 内核）</string>
     <string name="dit_v69_npu_hint">在此芯片上，Anima、MOSS-Image 和 Wan 2.2 Turbo 通过 HexAnima 的内核在 NPU 上运行：首次下载 40 MB，然后每个模型只转换一次权重(Anima 约 2.5 GB；Wan 为 5.1 GB；MOSS-Image 为 12 GB，原始文件会保留)。图像解码也在 NPU 上进行。如果图片生成失败，应用会关闭此选项，下次运行将使用 GPU 或 CPU。只有打开此选项时，Wan 才能在此芯片上运行。其他 DiT 模型使用 GPU 或 CPU。</string>
     <string name="dit_gpu">用 GPU 运行 DiT 模型</string>
-    <string name="dit_gpu_hint">FLUX.2 Klein 4B 在图形芯片（Adreno）上生成，而不是 NPU。比 8 Gen 2 更旧的手机无论此开关如何都会对 Klein 4B 使用它：在那里它取代 CPU，CPU 每张图最多要 20 分钟。会下载第二个引擎（23 MB）和 Q4_0 模型。比能用的 NPU 慢；生成时屏幕仍可操作。在 8s Gen 3 和 8s Gen 4 上，FLUX.2 Klein 4B 使用 NPU，除非在该模型的“运行于”里选 GPU。</string>
+    <string name="dit_gpu_hint">FLUX.2 Klein 4B 在图形芯片（Adreno）上生成，而不是 NPU。比 8 Gen 2 更旧的手机无论此开关如何都会对 Klein 4B 使用它：在那里它取代 CPU，CPU 每张图最多要 20 分钟。会下载第二个引擎（23 MB）和 Q4_0 模型。比能用的 NPU 慢；生成时屏幕仍可操作。在 8s Gen 3、8s Gen 4 和 7 Gen 4 上，FLUX.2 Klein 4B 使用 NPU，除非在该模型的“运行于”里选 GPU。</string>
     <string name="dit_taesd">快速解码器</string>
-    <string name="dit_taesd_hint">用一个很小的解码器把完成的图片转成像素，1024x1024 约 15 秒，接近完整解码器。用于在 GPU 上运行的模型，以及 8s Gen 3 和 8s Gen 4 上的 Z-Image 和 Anima。关闭则使用模型的完整解码器，在那里需要几分钟。</string>
+    <string name="dit_taesd_hint">用一个很小的解码器把完成的图片转成像素，1024x1024 约 15 秒，接近完整解码器。用于在 GPU 上运行的模型，以及 8s Gen 3、8s Gen 4 和 7 Gen 4 上的 Z-Image 和 Anima。关闭则使用模型的完整解码器，在那里需要几分钟。</string>
     <string name="speed_title">速度</string>
     <string name="speed_note">用少许细节换取更短的生成时间。</string>
     <string name="dit_spectrum">预测部分步骤（Anima、MOSS-Image，8 步及以上）</string>

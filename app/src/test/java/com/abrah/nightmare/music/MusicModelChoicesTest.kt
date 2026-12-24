@@ -32,6 +32,10 @@ class MusicModelChoicesTest {
     fun anEightSGen3IsOfferedOnlyAceStep() {
         // ⚠ Its fp16 NPU makes songs wrong (MusicModel.npuWrong): XL, YuE2 and Flash are all refused there.
         assertEquals(listOf(MusicNode.TURBO), MusicNode.modelsOffered(all, MusicNode.TURBO, caps(73, "SM8635")))
+        // ⚠ ...and on the 7-series chips without fp16 (DeviceProbe.Caps.musicNpuWrong).
+        for (soc in listOf("SM7635", "SM7675", "SM7750")) {
+            assertEquals(soc, listOf(MusicNode.TURBO), MusicNode.modelsOffered(all, MusicNode.TURBO, caps(73, soc)))
+        }
     }
 
     @Test

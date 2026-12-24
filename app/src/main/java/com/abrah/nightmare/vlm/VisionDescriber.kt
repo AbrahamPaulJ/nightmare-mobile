@@ -68,7 +68,12 @@ object VisionDescriber : DescribeModel {
     }
     private const val MIN_RAM = 10_000_000_000L
 
-    /** ⭐ The NPU sessions: two on v75 and newer (each its own 3.5 GB window), one on v73, none below or off Snapdragon. */
+    /**
+     * ⭐ The NPU sessions: two on v75 and newer (each its own 3.5 GB window), one on v73, none below or off Snapdragon.
+     * ⚠ Open question (2026-12-24): a chip whose fp16 is wrong ([DeviceProbe.Caps.ditNoHmx]) gets its NPU here too, and this engine has no
+     * self-test and no 8-bit switch, so it may write nonsense there. Nobody has reported it, and the CPU costs over a minute a picture
+     * and memory (S25), so it stays. To settle it: a report, or a tester's answer from a chip without fp16.
+     */
     internal fun devicesFor(caps: DeviceProbe.Caps): String = when {
         caps.supportsArch(75) -> TWO_SESSIONS
         caps.supportsArch(73) -> "HTP0"

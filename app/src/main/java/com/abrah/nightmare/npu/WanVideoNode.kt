@@ -612,7 +612,7 @@ object WanVideoNode : NodeType {
      */
     val TURBO_V73 = TURBO.copy(maxArea = 832 * 480)
 
-    /** ⚠ Pure: Turbo's limits on a phone. The 8s chips are v73 too and keep the full size ([com.abrah.nightmare.ModelSpec.int8VideoOn]). */
+    /** ⚠ Pure: Turbo's limits on a phone. The chips on the INT8 route are v73 too and keep the full size ([com.abrah.nightmare.ModelSpec.int8VideoOn]). */
     fun turboOn(caps: com.abrah.nightmare.DeviceProbe.Caps): WanProfile =
         if (caps.known && com.abrah.nightmare.ModelCatalog.WAN22.v73ExperimentalOn(caps)) TURBO_V73 else TURBO
 

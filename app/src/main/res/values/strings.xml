@@ -778,7 +778,7 @@
     <string name="wan_gen1_note">Experimental on the %1$s: clips from text or a picture, up to %2$s s long, tested on another phone set up to run like it, not on a real one yet. The first clip adds a 5.1 GB copy of the model for the NPU</string>
     <string name="moss_experimental">Experimental on the %1$s: not run on a real one yet</string>
     <string name="wan_int8_blocked">Wan video on the %1$s needs the NPU\'s 8-bit mode, which is switched off or failed its check on this phone</string>
-    <string name="video_fp16_blocked">%1$s needs the NPU\'s 16-bit mode, which failed its check on this phone</string>
+    <string name="video_fp16_blocked">%1$s needs the NPU\'s 16-bit mode, which gives wrong results on this phone</string>
     <string name="run_hmx_wrong_stop">This phone\'s NPU matrix unit failed its check, and %1$s has no other way to run on it</string>
     <string name="test_npu">Test the NPU</string>
     <string name="diagnose">Diagnose</string>
@@ -1629,9 +1629,9 @@
     <string name="dit_v69_npu">NPU for Anima, MOSS and Wan (HexAnima kernels)</string>
     <string name="dit_v69_npu_hint">On this chip Anima, MOSS-Image and Wan 2.2 Turbo run on the NPU through HexAnima\'s kernels: a 40 MB download the first time, then converted weights made once per model (about 2.5 GB for Anima, 5.1 GB for Wan, 12 GB for MOSS-Image, kept beside its original files). Pictures are decoded on the NPU too. If a picture fails, the app turns this off and the next Run uses the GPU or CPU. Wan runs on this chip only while this is on. Other DiT models use the GPU or CPU.</string>
     <string name="dit_gpu">Use the GPU for DiT models</string>
-    <string name="dit_gpu_hint">FLUX.2 Klein 4B renders on the graphics chip (Adreno) instead of the NPU. Phones older than the 8 Gen 2 use it for Klein 4B whatever this says: there it replaces the CPU, which took up to 20 minutes a picture. A second engine (23 MB) and the Q4_0 model download. Slower than a working NPU; the screen keeps responding while it renders. On the 8s Gen 3 and 8s Gen 4, FLUX.2 Klein 4B uses the NPU unless you pick the GPU in its Run on menu.</string>
+    <string name="dit_gpu_hint">FLUX.2 Klein 4B renders on the graphics chip (Adreno) instead of the NPU. Phones older than the 8 Gen 2 use it for Klein 4B whatever this says: there it replaces the CPU, which took up to 20 minutes a picture. A second engine (23 MB) and the Q4_0 model download. Slower than a working NPU; the screen keeps responding while it renders. On the 8s Gen 3, 8s Gen 4 and 7 Gen 4, FLUX.2 Klein 4B uses the NPU unless you pick the GPU in its Run on menu.</string>
     <string name="dit_taesd">Fast decoder</string>
-    <string name="dit_taesd_hint">Turns the finished picture into pixels with a tiny decoder in about 15 seconds at 1024x1024, close to the full one. For models on the GPU, and Z-Image and Anima on the 8s Gen 3 and 8s Gen 4. Off uses the full decoder of the model, which takes minutes there.</string>
+    <string name="dit_taesd_hint">Turns the finished picture into pixels with a tiny decoder in about 15 seconds at 1024x1024, close to the full one. For models on the GPU, and Z-Image and Anima on the 8s Gen 3, 8s Gen 4 and 7 Gen 4. Off uses the full decoder of the model, which takes minutes there.</string>
     <string name="speed_title">Speed</string>
     <string name="speed_note">Shorter renders for a little detail.</string>
     <string name="dit_spectrum">Predict some steps (Anima, MOSS-Image, 8 steps or more)</string>

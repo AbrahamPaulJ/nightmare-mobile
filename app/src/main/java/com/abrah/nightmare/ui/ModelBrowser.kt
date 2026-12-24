@@ -675,7 +675,7 @@ internal fun recommendedRows(
 /** ⭐ A model that runs on the 8 Gen 2 and 7+ Gen 3 but has not been on a real one ([com.abrah.nightmare.ModelSpec.v73ExperimentalOn]). */
 @Composable
 private fun v73Note(caps: com.abrah.nightmare.DeviceProbe.Caps): String =
-    stringResource(R.string.moss_experimental, com.abrah.nightmare.DeviceProbe.V73_FP16_SOCS[caps.soc] ?: caps.soc)
+    stringResource(R.string.moss_experimental, com.abrah.nightmare.DeviceProbe.chipName(caps.soc))
 
 /**
  * ⭐ Wan 2.2 on the 8 Gen 1 ([com.abrah.nightmare.HexAnima]): what it makes there and the copy it adds.
@@ -686,7 +686,7 @@ private fun v73Note(caps: com.abrah.nightmare.DeviceProbe.Caps): String =
 internal fun int8VideoNote(spec: ModelSpec): String? {
     val caps = com.abrah.nightmare.DeviceProbe.caps()
     if (com.abrah.nightmare.HexAnima.wantsWan(spec) && com.abrah.nightmare.HexAnima.wants(spec, caps)) return stringResource(
-        R.string.wan_gen1_note, com.abrah.nightmare.DeviceProbe.DIT_NO_HMX_SOCS[caps.soc] ?: caps.soc,
+        R.string.wan_gen1_note, com.abrah.nightmare.DeviceProbe.chipName(caps.soc),
         com.abrah.nightmare.npu.WanVideoNode.turboHere(caps).maxSeconds.toString(),
     )
     // ⭐ GitHub #219: no 8-bit route for this model, and this phone's fp16 failed its self-test ([com.abrah.nightmare.ModelSpec.videoFp16Blocked]).
@@ -694,7 +694,7 @@ internal fun int8VideoNote(spec: ModelSpec): String? {
     if (!spec.int8VideoOn(caps)) return if (spec.v73ExperimentalOn(caps)) v73Note(caps) else null
     return stringResource(
         if (spec.int8VideoBlocked(caps)) R.string.wan_int8_blocked else R.string.wan_int8_experimental,
-        com.abrah.nightmare.DeviceProbe.DIT_NO_HMX_SOCS[caps.soc] ?: caps.soc,
+        com.abrah.nightmare.DeviceProbe.chipName(caps.soc),
     )
 }
 
@@ -737,7 +737,8 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
         val note = when {
             spec.int8VideoOn(com.abrah.nightmare.DeviceProbe.caps()) -> int8VideoNote(spec)
             spec.v73ExperimentalOn(com.abrah.nightmare.DeviceProbe.caps()) -> v73Note(com.abrah.nightmare.DeviceProbe.caps())
-            row.noHmx -> stringResource(
+            // ⚠ Not before the NPU has been measured: a 7 Gen 4 reads as the v68 floor until then, and the line for phones below v73 is not true of it.
+            row.noHmx && com.abrah.nightmare.DeviceProbe.caps().known -> stringResource(
                 // ⭐ The 8 Gen 1: HVX only by design (`dit/034`), with no ⋮ Test the NPU to offer.
                 if (com.abrah.nightmare.DeviceProbe.caps().arch < com.abrah.nightmare.ModelCatalog.DIT_V73_MIN_ARCH) {
                     R.string.dit_hvx_only
@@ -747,16 +748,18 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
                 } else {
                     R.string.dit_no_hmx
                 },
-                com.abrah.nightmare.DeviceProbe.caps().soc.let { com.abrah.nightmare.DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it },
+                com.abrah.nightmare.DeviceProbe.chipName(com.abrah.nightmare.DeviceProbe.caps().soc),
             )
             // ⭐ A DiT model on v85: its engine is not built for that NPU yet ([com.abrah.nightmare.ModelSpec.noEngineFor]).
             spec.noEngineFor(com.abrah.nightmare.DeviceProbe.caps()) -> stringResource(
                 R.string.dit_no_engine_arch, com.abrah.nightmare.DeviceProbe.caps().arch,
             )
+            // ⭐ ...and Iris where nobody has run it: what it lacks, not "every test there gave noise" ([com.abrah.nightmare.ModelSpec.fp16Refused]).
+            spec.fp16Refused(com.abrah.nightmare.DeviceProbe.caps()) -> stringResource(R.string.video_fp16_blocked, spec.label)
             // ⭐ Installed or not ([com.abrah.nightmare.ModelSpec.chipBlocked]): Iris on an 8s Gen 3/4.
             spec.chipBlocked(com.abrah.nightmare.DeviceProbe.caps()) -> stringResource(
                 R.string.dit_chip_blocked,
-                com.abrah.nightmare.DeviceProbe.caps().soc.let { com.abrah.nightmare.DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it },
+                com.abrah.nightmare.DeviceProbe.chipName(com.abrah.nightmare.DeviceProbe.caps().soc),
             )
             row.ramTight -> stringResource(R.string.ram_tight).trim().removePrefix("·").trim()
             spec.isCustom && row.missing.isNotEmpty() -> stringResource(R.string.incomplete_missing, row.missing.joinToString())

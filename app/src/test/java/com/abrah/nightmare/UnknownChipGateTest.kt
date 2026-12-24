@@ -95,7 +95,11 @@ class UnknownChipGateTest {
                 assertTrue("$id on ${c.soc} says experimental", moss.v73ExperimentalOn(c))
                 assertNotNull("${c.soc} has a name", DeviceProbe.V73_FP16_SOCS[c.soc])
             }
-            for (c in listOf(gen3s, gen4s, gen2.copy(arch = 75, soc = "SM8650"))) assertFalse("$id on ${c.soc}", moss.v73ExperimentalOn(c))
+            // ⭐ The 7 Gen 4 (2026-12-24): offered on the 8-bit unit, with that mode's note, as the 8s chips.
+            val gen4of7 = gen2.copy(soc = "SM7750", vtcmMb = 4, measured = true)
+            assertNotNull("$id on a 7 Gen 4", moss.buildFor(gen4of7))
+            assertTrue("$id on a 7 Gen 4", moss.i8HmxOn(gen4of7))
+            for (c in listOf(gen3s, gen4s, gen4of7, gen2.copy(arch = 75, soc = "SM8650"))) assertFalse("$id on ${c.soc}", moss.v73ExperimentalOn(c))
             assertNull("$id: the DiT floor stays v73", moss.builds.firstOrNull { it.runsOn(gen2.copy(arch = 69, soc = "SM8450")) })
             assertNotNull("$id on the 8 Gen 3", moss.buildFor(gen2.copy(arch = 75, soc = "SM8650")))
         }
