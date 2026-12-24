@@ -113,6 +113,8 @@ class MainActivity : ComponentActivity() {
             // ⭐ The Results pictures too: caches of files on disk, decoded again on demand. ⚠ Real pressure
             // only, not UI_HIDDEN: a trip to the share sheet must not blank the viewer for a decode on return.
             runCatching { harnessViewModel().trimPictureCaches() }
+            // ⭐ The executor's pictures past their budget, when nothing is running (the canvas keeps its own).
+            runCatching { harnessViewModel().trimImagesForMemory() }
         }
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
@@ -120,8 +122,6 @@ class MainActivity : ComponentActivity() {
         ) {
             // ⭐ All five, IP-Adapter included — it was missing here ([PictureModels]).
             PictureModels.releaseAll()
-            // ⭐ The executor's pictures past their budget, when nothing is running (the canvas keeps its own).
-            runCatching { harnessViewModel().trimImagesForMemory() }
         }
     }
 

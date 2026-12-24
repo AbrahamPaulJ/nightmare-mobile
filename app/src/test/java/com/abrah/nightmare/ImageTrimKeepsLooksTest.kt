@@ -1,5 +1,6 @@
 package com.abrah.nightmare
 
+import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
@@ -9,6 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 
@@ -68,6 +70,30 @@ class ImageTrimKeepsLooksTest {
             assertKept(vm)
         } finally {
             vm.viewModelScope.cancel()
+        }
+    }
+
+    /**
+     * ⚠ Leaving the screen (the photo picker, the share sheet) is not memory pressure: the store is trimmed only at
+     * MODERATE or higher, RUNNING_LOW and RUNNING_CRITICAL.
+     */
+    @Test
+    fun leavingTheScreenDoesNotTrimTheStore() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).get()
+        val vm = androidx.lifecycle.ViewModelProvider(
+            AppViewModels, androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(app),
+        )[HarnessViewModel::class.java]
+        try {
+            noBudget(vm)
+            threeLooks(vm)
+            for (level in listOf(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)) {
+                activity.onTrimMemory(level)
+                assertTrue("level $level", "loose" in vm.ops.images)
+            }
+            activity.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+            assertKept(vm)
+        } finally {
+            AppViewModels.viewModelStore.clear()
         }
     }
 }
