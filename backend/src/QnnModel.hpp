@@ -400,7 +400,7 @@ class QnnModel : public QnnSampleApp {
   static bool vaeCountsMatch(const Qnn_Tensor_t &t, size_t want, const char *what) {
     const size_t have = tensorElementCount(t);
     if (have == want) return true;
-    QNN_ERROR("%s: the graph holds %zu elements, the request %zu (a size this VAE was not built for)",
+    QNN_ERROR("%s: the graph holds %zu elements, the request %zu (a size this model was not built for)",
               what, have, want);
     return false;
   }
@@ -1051,7 +1051,7 @@ class QnnModel : public QnnSampleApp {
 
   // ---- Anima (split DiT + 16-ch Wan VAE) -----------------------------------
   // Anima graphs are converted with --preserve_io_datatype, so every IO tensor
-  // is fp32 (direct memcpy, like the SDXL path). The split DiT crosses only TWO
+  // is fp32 (direct memcpy, by count, with no type check). The split DiT crosses only TWO
   // named intermediates between part-1 and part-2 (hidden, emb); part-2
   // recomputes adaln + rope internally from `timestamp` (and the static grid),
   // and the app re-supplies `context`. Passing adaln/rope as flat graph inputs
