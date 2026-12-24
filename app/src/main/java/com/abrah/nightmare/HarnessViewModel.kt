@@ -1767,7 +1767,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * and the other three installers did not — the rule was honoured in one
      * place of four. ⇒ All four call this now.
      */
-    private fun tickProgress(p: ModelInstaller.Progress) {
+    @androidx.annotation.VisibleForTesting
+    internal fun tickProgress(p: ModelInstaller.Progress) {
         installProgress = p
         val id = installing ?: return
         when {
@@ -1783,7 +1784,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             id == MUSIC_YUE_INSTALL_ID -> musicYueRow = musicYueRow?.copy(progress = p)
             id == MUSIC_FLASH_INSTALL_ID -> musicFlashRow = musicFlashRow?.copy(progress = p)
             id == MUSIC_COVER_INSTALL_ID -> musicCoverRow = musicCoverRow?.copy(progress = p)
-            id.startsWith("mrj_") -> refreshMrj()
+            // ⚠ Review round 3: a refresh here read every row's folder on the main thread, per tick of a 2 to 7 GB download.
+            // ⚠ …and one repaired from its own card ([installModel]) is a models row too: that bar never moved.
+            id.startsWith("mrj_") -> {
+                mrjRows = mrjRows.map { if (it.entry.id == id) it.copy(progress = p) else it }
+                if (modelRows.any { it.spec.id == id }) modelRows = modelRows.map { if (it.spec.id == id) it.copy(progress = p) else it }
+            }
             id == DEPTH_INSTALL_ID -> depthRow = depthRow?.copy(progress = p)
             id == DETAILER_INSTALL_ID -> detailerRow = detailerRow?.copy(progress = p)
             id == LIVEPORTRAIT_INSTALL_ID -> livePortraitRow = livePortraitRow?.copy(progress = p)

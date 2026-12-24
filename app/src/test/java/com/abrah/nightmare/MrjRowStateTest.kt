@@ -89,6 +89,45 @@ class MrjRowStateTest {
         assertNull(vm.mrjRepair(e))
     }
 
+    /** ⭐ A progress tick only moves the bar: it re-read every row's folder on the main thread, hundreds of times a download. */
+    @Test
+    fun aProgressTickReadsNoFolder() {
+        val a = entry("mrj_a", "a.zip", MrjCatalog.Kind.SD15)
+        val b = entry("mrj_b", "b.zip", MrjCatalog.Kind.SD15)
+        vm.mrjEntries = listOf(a, b)
+        // ⚠ b has no folder, so a row read again from the disk would say not installed.
+        vm.mrjRows = listOf(
+            HarnessViewModel.MrjRow(a, installed = false, progress = null),
+            HarnessViewModel.MrjRow(b, installed = true, progress = null),
+        )
+        vm.installing = a.id
+        try {
+            val p = ModelInstaller.Progress("downloading", 5, 10)
+            vm.tickProgress(p)
+            assertEquals(listOf(p, null), vm.mrjRows.map { it.progress })
+            assertEquals(listOf(false, true), vm.mrjRows.map { it.installed })
+        } finally {
+            vm.installing = null
+        }
+    }
+
+    /** ⭐ Repair pressed on the import's own card in Models: that card's bar moves too. */
+    @Test
+    fun aRepairsTickReachesTheModelsOwnCard() {
+        val e = entry("mrj_krea", "krea2-a-Q4_0.gguf", MrjCatalog.Kind.DIT)
+        kreaImport(e, listOf("llm.gguf", "vae.safetensors"))
+        rowOf(e)
+        vm.installing = e.id
+        try {
+            val p = ModelInstaller.Progress("downloading", 5, 10)
+            vm.tickProgress(p)
+            assertEquals(p, vm.modelRows.single { it.spec.id == e.id }.progress)
+            assertEquals(p, vm.mrjRows.single().progress)
+        } finally {
+            vm.installing = null
+        }
+    }
+
     @Test
     fun aModelNeverDownloadedIsNeither() {
         val row = rowOf(entry("mrj_none", "m.zip", MrjCatalog.Kind.SD15))
