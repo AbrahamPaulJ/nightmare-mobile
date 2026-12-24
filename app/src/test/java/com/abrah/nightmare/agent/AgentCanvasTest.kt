@@ -406,4 +406,18 @@ class AgentCanvasTest {
         assertTrue(call("add_node", """{"type":"core.prompt","params":{"prompt":"a fox"}}""").ok)
         assertEquals(before.size + 1, vm.canvas.workflow.graph.nodes.size)
     }
+
+    /** ⭐ Review round 3: a flow asked for with a model that is not here replaced the canvas, then said it had failed. */
+    @Test
+    fun aFlowWithAModelThatIsNotInstalledLeavesTheCanvas() {
+        opened("txt2img")
+        call("set_params", """{"prompt":"a lighthouse"}""")
+        answer = AgentTools.DISCARD
+        val before = vm.canvas.workflow.graph
+        val r = call("new_flow", """{"flow":"img2img","model":"no-such-model"}""")
+        assertFalse(r.ok)
+        assertTrue(r.json.toString(), "not installed" in r.json.getString("error"))
+        assertTrue("nothing to ask about", asked.isEmpty())
+        assertEquals(before, vm.canvas.workflow.graph)
+    }
 }

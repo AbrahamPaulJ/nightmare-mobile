@@ -225,6 +225,9 @@ class AgentTools(
     private fun newFlow(args: JSONObject): ToolResult {
         val id = args.getString("flow")
         val wf = core.workflowFor(id)
+        // ⚠ Before the question and the replacing: a model that is not installed used to fail after both, the old canvas gone
+        // under an answer that said it had not worked.
+        val model = args.optString("model").takeIf { it.isNotBlank() }?.also { installedModel(it) }
         val (flowName, dirty) = host.flowState()
         if (dirty) {
             val what = flowName?.let { "“$it”" } ?: "The flow on the canvas"
@@ -235,11 +238,14 @@ class AgentTools(
             }
         }
         host.replace(wf, id.takeUnless { it.startsWith("saved:") || it == "current" })
-        args.optString("model").takeIf { it.isNotBlank() }?.let { m ->
+        model?.let { m ->
             setParams(JSONObject().put("model", m)).takeIf { !it.ok }?.let { return it }
         }
         return ToolResult(brief().put("opened", id))
     }
+
+    private fun installedModel(id: String) = ModelCatalog.byId(id)?.takeIf { it.installed(ctx) }
+        ?: throw ApiError(409, "model \"$id\" is not installed. List_models lists what is")
 
     private fun setParams(args: JSONObject): ToolResult {
         refusal(args)?.let { return ToolResult(JSONObject().put("error", it)) }
@@ -251,10 +257,7 @@ class AgentTools(
             body.put("params", PickedForAgent.keepingPicked(p, host.graph(), inputs?.keys()?.asSequence()?.toSet().orEmpty()))
         }
         val req = RunRequest.parse(body.toString())
-        val spec = req.model?.let { m ->
-            ModelCatalog.byId(m)?.takeIf { it.installed(ctx) }
-                ?: throw ApiError(409, "model \"$m\" is not installed. List_models lists what is")
-        }
+        val spec = req.model?.let { installedModel(it) }
         // ⚠ The pictures first: a new one forgets the crop and the mask made on the old, never what this call sets.
         var g = host.graph()
         val copies = mutableListOf<File>()
