@@ -274,8 +274,16 @@ object GgufHeader {
         b.position(b.position() + n.toInt())
     }
 
-    /** Value sizes by GGUF value type; 8 = string, 9 = array. */
-    internal fun skipValue(b: ByteBuffer, type: Int) {
+    /** ⚠ How deep arrays may hold arrays. No model nests them at all: llama.cpp's own reader refuses the first. */
+    private const val MAX_NESTING = 4
+
+    /**
+     * Value sizes by GGUF value type; 8 = string, 9 = array.
+     * ⚠⚠ [depth] (security review, 2026-12-24): an array of arrays of arrays, 12 bytes a level, was followed one call
+     * a level, and a header of some hundred KB of them overflowed the stack. That is an Error, which [parse]'s catch
+     * and an import's `catch (e: Exception)` do not see: the file ended the app instead of being refused.
+     */
+    internal fun skipValue(b: ByteBuffer, type: Int, depth: Int = 0) {
         when (type) {
             0, 1, 7 -> b.position(b.position() + 1)
             2, 3 -> b.position(b.position() + 2)
@@ -285,8 +293,8 @@ object GgufHeader {
             9 -> {
                 val inner = b.int
                 val n = b.long
-                if (n < 0) throw IOException("this GGUF's header is not readable")
-                for (k in 0 until n) skipValue(b, inner)
+                if (n < 0 || depth >= MAX_NESTING) throw IOException("this GGUF's header is not readable")
+                for (k in 0 until n) skipValue(b, inner, depth + 1)
             }
             else -> throw IOException("this GGUF's header has an unknown value type $type")
         }
