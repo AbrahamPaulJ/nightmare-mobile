@@ -52,6 +52,8 @@ object Recommended {
 
     private const val ZIMAGE = "z_image_turbo"
     private const val MOSS4 = "moss_image_4step"
+    /** ⭐ Before [MOSS4] wherever it is offered ([ModelSpec.fasterOf]): [picks] takes the first that fits the chip. */
+    private const val MOSS4_FAST = ModelCatalog.MOSS_FAST
     private val EDIT = Role.EDIT to listOf("flux2_klein_4b")
     private val ANIME = Role.ANIME to listOf("anima_turbo_1_2b", "anima_turbo_1_1")
     private val FASTEST = Role.FASTEST to listOf(V1_MODEL)
@@ -59,7 +61,7 @@ object Recommended {
     /** ⭐ Per role, best first. */
     private val TABLE: Map<Chip, List<Pair<Role, List<String>>>> = mapOf(
         Chip.GEN3_UP to listOf(
-            Role.QUALITY to listOf(MOSS4, ZIMAGE), EDIT, ANIME, FASTEST,
+            Role.QUALITY to listOf(MOSS4_FAST, MOSS4, ZIMAGE), EDIT, ANIME, FASTEST,
             Role.SDXL to listOf("sdxl_dreamshaper"),
             Role.VIDEO to listOf("wan22_ti2v_turbo"),
         ),
@@ -79,7 +81,7 @@ object Recommended {
 
     fun picks(caps: DeviceProbe.Caps = DeviceProbe.caps()): List<Pick> =
         TABLE.getValue(chipOf(caps)).mapNotNull { (role, ids) ->
-            ids.mapNotNull { catalogue[it] }.firstOrNull { fits(it, caps) }?.let { Pick(role, it) }
+            ids.mapNotNull { catalogue[it] }.firstOrNull { fits(it, caps) && (it.fasterOf == null || ModelCatalog.offersFaster(it, caps)) }?.let { Pick(role, it) }
         }
 
     /** ⭐ The two models a fresh install chooses between, or null where there is no second one (the 888). */
@@ -104,6 +106,7 @@ object Recommended {
      * | chip, model | first | second | steps | app, date |
      * |---|---|---|---|---|
      * | 8 Elite, MOSS-Image SFT (4 steps), INT8 | 28.8 s | 20.4 s | 4 | 1.6.458, 2026-12-22 |
+     * | 8 Elite, MOSS-Image SFT Fast (4 steps), INT8 | 25.3 s | 21.0 s | 4 | 797 build, 2026-12-25, mean of 2 at 43 to 44 C, the 4 steps between them 28.4 s and 22.8 s |
      * | 8 Elite, FLUX.2 Klein 4B, INT8 | 18.6 s | not measured | 4 | 1.6.456 dev, 2026-12-22 |
      * | 8 Elite, Anima Turbo 1.2b, INT8 | 28.6 s | 27.3 s | 10 | 1.6.458, 2026-12-22 |
      * | 8 Elite, AbsoluteReality | 3.3 s | 3.2 s | 20 | 1.6.458, 2026-12-22 |
@@ -112,6 +115,7 @@ object Recommended {
      */
     private val TIMES: Map<Pair<String, String>, Time> = mapOf(
         ("SM8750" to MOSS4) to Time(29, "1024x1024"),
+        ("SM8750" to MOSS4_FAST) to Time(25, "1024x1024"),
         ("SM8750" to "flux2_klein_4b") to Time(19, "1024x1024"),
         ("SM8750" to "anima_turbo_1_2b") to Time(29, "1024x1024"),
         ("SM8750" to V1_MODEL) to Time(3, "512x512"),

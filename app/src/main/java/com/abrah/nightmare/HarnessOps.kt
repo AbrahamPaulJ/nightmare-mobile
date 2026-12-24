@@ -2648,6 +2648,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             }
             val secs = (System.nanoTime() - t0) / 1_000_000_000
             say("  ok   ${spec.id} installed in ${secs}s, ${spec.bytesOnDisk(ctx) shr 20} MB on disk")
+        } catch (e: ModelInstaller.NotOnServer) {
+            val older = ModelCatalog.olderInstead(spec)
+            say("  install FAILED. ${e.message}" + (older?.let { ". Install ${it.id} instead" } ?: ""), bad = true)
         } catch (e: Exception) {
             say("  install FAILED. ${e.message}", bad = true)
         } finally {

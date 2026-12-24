@@ -672,6 +672,8 @@ internal fun recommendedRows(
     picks: List<com.abrah.nightmare.Recommended.Pick>,
     rows: List<ModelRow>,
 ): List<Pair<com.abrah.nightmare.Recommended.Pick, ModelRow>> = picks.mapNotNull { p ->
+    // ⭐ Not to someone who has the model it is a faster file of: its own card says so, once ([ModelSpec.fasterOf]).
+    if (p.spec.fasterOf != null && rows.any { it.spec.id == p.spec.fasterOf && it.installed }) return@mapNotNull null
     rows.firstOrNull { it.spec.id == p.spec.id && !it.installed && it.progress == null && it.build != null }?.let { p to it }
 }
 
@@ -736,9 +738,15 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        // ⭐ The faster file of a model that is here ([com.abrah.nightmare.ModelSpec.fasterOf]): what changing to it gives and costs.
+        val changeTo = androidx.compose.runtime.remember(row) {
+            spec.fasterOf != null && !row.installed && com.abrah.nightmare.ModelCatalog.byId(spec.fasterOf)?.installed(ctx) == true
+        }
         // ⚠ The facts the old card said in words, kept where they matter.
         val note = when {
             spec.id == com.abrah.nightmare.HexAnima.MOSS_Q8_ID -> stringResource(R.string.moss_q8_note)
+            changeTo -> stringResource(R.string.moss_fast_note)
             spec.int8VideoOn(com.abrah.nightmare.DeviceProbe.caps()) -> int8VideoNote(spec)
             spec.v73ExperimentalOn(com.abrah.nightmare.DeviceProbe.caps()) -> v73Note(com.abrah.nightmare.DeviceProbe.caps())
             // ⚠ Not before the NPU has been measured: a 7 Gen 4 reads as the v68 floor until then, and the line for phones below v73 is not true of it.

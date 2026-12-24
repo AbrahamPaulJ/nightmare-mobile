@@ -773,6 +773,7 @@
     <string name="dit_chip_blocked">暂不支持 %1$s：在该芯片上的每项测试都只得到噪点。如已安装，删除可释放空间</string>
     <string name="wan_int8_experimental">在 %1$s 上为实验性功能：已在另一台模拟其运行方式的手机上测试，尚未在真机上测试</string>
     <string name="moss_q8_note">细节比标准 SFT 更干净。下载 5.7 GB（标准版 3.2 GB），首次运行还会生成 12.2 GB 的副本。尚未在真正的 8 Gen 1 上测试</string>
+    <string name="moss_fast_note">每张图比你现有的 4 步模型最多快 3 秒，体积小 1.2 GB。需下载 3.2 GB。相同种子的细节会略有不同。下载后可以删除 4 步模型</string>
     <string name="wan_gen1_note">在 %1$s 上为实验性功能：用文字或图片生成最长 %2$s 秒的视频，已在另一台模拟其运行方式的手机上测试，尚未在真机上测试。首个视频会额外生成 5.1 GB 的 NPU 模型副本</string>
     <string name="moss_experimental">在 %1$s 上为实验性功能：尚未在真机上运行过</string>
     <string name="wan_int8_blocked">在 %1$s 上生成 Wan 视频需要 NPU 的 8 位模式，而此手机上该模式已关闭或未通过检查</string>

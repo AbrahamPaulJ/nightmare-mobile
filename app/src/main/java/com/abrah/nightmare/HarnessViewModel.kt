@@ -2522,7 +2522,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     say("download cancelled", bad = true)
                 }
             } catch (e: Exception) {
+                // ⭐ The faster file is not on the server: the model it replaces is downloaded instead, first in the queue.
+                val older = if (e is ModelInstaller.NotOnServer) ModelCatalog.olderInstead(spec) else null
                 viewModelScope.launch {
+                    if (older != null) {
+                        say("${spec.label} is not on the server. Downloading ${older.label}", bad = true)
+                        (missingModel as? MissingModel.Checkpoint)?.takeIf { it.offer.id == spec.id }?.let { missingModel = it.copy(offer = older) }
+                        if (!older.installed(ctx)) downloadQueue = listOf(older.id) + (downloadQueue - older.id)
+                        return@launch
+                    }
                     ErrorReport.record(e)
                     modelError = whyFailed(e)
                     downloadFailed(spec.label, modelError!!)
@@ -3545,6 +3553,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** The checks behind [modelsPresentOrAsk]: sets [missingModel] for the first model not here. */
     private fun firstMissingOrAsk(): Boolean {
         val ctx = getApplication<Application>()
+        // ⭐ A flow naming the one of a pair that is not here runs on the other ([ModelCatalog.hereInstead]), with nothing asked.
+        canvas.workflow.graph.nodes.forEach { n ->
+            n.params["model"]?.let { ModelCatalog.hereInstead(ctx, it) }?.let { here -> editCanvas { it.setParam(n.id, "model", here) } }
+        }
         val graph = canvas.workflow.graph
         val types = typesFor(graph)
         val caps = DeviceProbe.caps()
@@ -3575,6 +3587,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 return false
             }
             // ⭐ An import that lost a part is offered its own repair, not another model ([CustomModels.repair]).
+            // ⭐ Of a pair, the one this phone downloads; the flow follows it on the next Run (above), so it is no substitute.
+            val pair = spec?.takeIf { !it.isCustom && !it.partial(ctx) }?.let { ModelCatalog.toDownload(it, caps) }?.takeIf { it !== spec && it.buildFor(caps) != null }
+            if (pair != null) {
+                missingModel = MissingModel.Checkpoint(id, pair, substitute = false)
+                return false
+            }
             val offer = spec?.takeIf { if (it.isCustom) CustomModels.repairBytes(ctx, it) != null else it.buildFor(caps) != null }
                 ?: ModelCatalog.all.firstOrNull { it.family == t.family && !it.isCustom && it.buildFor(caps) != null }
                 ?: continue
