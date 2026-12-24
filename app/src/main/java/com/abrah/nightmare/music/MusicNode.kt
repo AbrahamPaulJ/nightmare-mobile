@@ -377,7 +377,7 @@ object MusicNode : NodeType {
         // ⭐ The live log's lines for this engine: one per stage as it ends, and the plan's tempo and key ([MusicLog]).
         val clock = MusicLog.StageClock(say = say)
         val planLines = HashSet<String>()
-        // ⭐ The engine said it finished: `[Ace-Synth] All done` after the WAV, `[Ace-LM] Total` after the plan.
+        // ⭐ The engine said it finished ([finishedLine]).
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         val reader = Thread {
             try {
@@ -387,9 +387,7 @@ object MusicNode : NodeType {
                     // ⭐ Every engine line goes to the full log, none of them to the live one ([MusicLog]).
                     RunFacts.engineLine(line)
                     onLine(line)
-                    if (line.startsWith("[Ace-Synth] All done") || line.startsWith("[Ace-LM] Total") ||
-                        line.startsWith("[Synth] Done")
-                    ) finished.set(true)
+                    if (finishedLine(exeName, line)) finished.set(true)
                     val stage = MusicAudio.stageOf(line)
                     if (stage != null) clock.on(stage)
                     MusicLog.planLine(line)?.let { if (planLines.add(it)) say(it) }
@@ -434,9 +432,12 @@ object MusicNode : NodeType {
         Log.i(TAG, ram)
         RunFacts.engineLine(ram)
         if (exit == 0 || finished.get()) clock.end()
-        // ⚠⚠ A crash AFTER the work (Saved #8746-8751, an 8 Elite Gen 5, SM8845, 1.6.359.p3): `ace-synth` wrote the
-        // WAV, logged "All done", then exited 139 while closing, every time, at 30 s and 3 min alike, and the app threw
-        // the finished song away. Its output is whole once that line is out, so it is kept; the exit is logged.
+        // ⚠⚠ A crash AFTER the work (Saved #8746-8751, a tester on an 8 Elite Gen 5 class phone, v81, 1.6.359.p3): `ace-synth`
+        // wrote the WAV, logged "All done", then exited 139 while closing, every time, at 30 s and 3 min alike, and the app
+        // threw the finished song away. The cause (TG-017, `docs/MUSIC.md` §0c): returning from main ran the static
+        // destructors with ggml-hexagon's NPU session still open, the dlclose of libcdsprpc.so among them. Since ace-ci 012,
+        // flash-ci 010 and yue-ci 006 every engine leaves through _exit(0) once its output is closed, so a non-zero exit
+        // after the finish line is something new. The output is whole once that line is out, so it is still kept; the exit is logged.
         if (exit != 0 && finished.get() && expect.isFile && expect.length() > 0) {
             Log.w(TAG, "$exeName exit $exit after it finished; its output is kept")
             say("  the engine exited $exit while closing, after it had finished; the result is kept")
@@ -464,6 +465,15 @@ object MusicNode : NodeType {
      */
     internal fun flashLmRetry(message: String, pastLm: Boolean): Boolean =
         !pastLm && "exit 137" !in message && message != FLASH_CPU_REFUSED
+
+    /**
+     * ⚠ Pure: whether [line] from [exeName] says its work is done and its output whole: `[Ace-Synth] All done` after the
+     * song, `[Ace-LM] Total` after the plan, `[Synth] Done` after a YuE2 song, and Flash's `audio_out=` once its WAV is
+     * renamed into place (flash-ci 010 flushes that line at once; before it, the line came out only at exit).
+     */
+    internal fun finishedLine(exeName: String, line: String): Boolean =
+        line.startsWith("[Ace-Synth] All done") || line.startsWith("[Ace-LM] Total") || line.startsWith("[Synth] Done") ||
+            (exeName == MusicEngine.FLASH && line.startsWith("audio_out="))
 
     /** ⭐ Said when YuE2 is chosen where the NPU gets its sound wrong ([MusicModel.yueRuns]), before any download. */
     internal const val YUE_NOT_HERE = "YuE2 does not run on this phone: this chip's NPU gets the sound wrong, and YuE2 is " +
