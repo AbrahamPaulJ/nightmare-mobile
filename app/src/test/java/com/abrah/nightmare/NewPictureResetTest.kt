@@ -71,6 +71,28 @@ class NewPictureResetTest {
         assertFalse(MaskNode.OPS in g.byId.getValue("after").params)
     }
 
+    /** ⭐ Review canvas-and-mask-2: the ControlNet picture's own crop goes with its picture, on a Replace and on a rewire. */
+    @Test fun aNewControlPictureForgetsItsOwnCrop() {
+        val ctl = mapOf(SdSampler.CTL_X to "0.5", SdSampler.CTL_Y to "0.5", SdSampler.CTL_W to "0.5", SdSampler.CTL_H to "0.5")
+        val ref = SnapRef.cropParams("reference").associateWith { "0.25" }
+        fun flow() = CanvasState(Workflow(Graph(listOf(
+            Node("photo", "core.image", mapOf("uri" to "content://a")),
+            Node("pose", "core.image", mapOf("uri" to "content://b")),
+            Node("char", "core.image", mapOf("uri" to "content://c")),
+            Node("other", "core.image", mapOf("uri" to "content://d")),
+            Node("swap", "sd15.inpaint", framed + ctl + ref, sources("image" to "photo", "control" to "pose", "reference" to "char")),
+        )), positions = emptyMap()))
+        // Replace: a new picture on the control node.
+        val replaced = flow().setParam("pose", "uri", "content://e").workflow.graph.byId.getValue("swap").params
+        assertEquals(framed + ref, replaced)
+        // Rewire: a different node wired into each port forgets only that port's crop.
+        val g = flow().workflow.graph
+        assertEquals(framed + ref, g.connected("swap", "control", "other").byId.getValue("swap").params)
+        assertEquals(framed + ctl, g.connected("swap", "reference", "other").byId.getValue("swap").params)
+        // ⚠ Re-dropping the same wire keeps it.
+        assertEquals(framed + ctl + ref, g.connected("swap", "control", "pose").byId.getValue("swap").params)
+    }
+
     @Test fun theSamePictureAgainResetsNothing() {
         val g = state().setParam("photo", "uri", "content://old").workflow.graph
         assertEquals("0.2", g.byId.getValue("i2i").params["x"])
