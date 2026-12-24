@@ -53,9 +53,9 @@ class SongInfoTest {
     }
 
     /** The Music flow with [params] on its node, kept as a 30 s song that took 1m12s to make (1m15s in all). */
-    private fun song(params: Map<String, String> = emptyMap()): Result {
+    private fun song(params: Map<String, String> = emptyMap(), prompt: Map<String, String> = emptyMap()): Result {
         val w = musicWorkflow()
-        val flow = w.copy(graph = w.graph.withParams("music", params))
+        val flow = w.copy(graph = w.graph.withParams("music", params).withParams("prompt", prompt))
         ClipLength.reader = { ClipLength(30_000, 120) }
         val clip = File(app.cacheDir, "song-${System.nanoTime()}.mp4").apply { writeBytes(ByteArray(16)) }
         val id = vm.ops.images.put(Bitmap.createBitmap(MusicNode.SIDE, MusicNode.SIDE, Bitmap.Config.ARGB_8888))
@@ -142,6 +142,23 @@ class SongInfoTest {
         vm.updateCanvas(vm.canvas.copy(workflow = musicWorkflow()))
         assertEquals(listOf("music"), vm.transferTargets(TransferItem.Seed("1234")).map { it.nodeId })
         assertEquals(listOf("prompt"), vm.transferTargets(TransferItem.Prompt(MUSIC_PROMPT)).map { it.nodeId })
+    }
+
+    /**
+     * ⚠ Music reads no negative ("not used by Music" on its box): a song's Info lists none, so Use cannot offer it. ⭐ YuE2's
+     * Cover is named as its page names it, in the person's language, and shown by its file name.
+     */
+    @Test
+    fun aSongListsNoNegativeAndNamesItsCover() {
+        val rows = vm.detailsOf(
+            song(
+                mapOf(MusicNode.MODEL to MusicNode.YUE, MusicNode.COVER to "content://downloads/my/Song%20one.mp3"),
+                prompt = mapOf("negative" to "noise"),
+            ),
+        ).toMap()
+        assertFalse("Negative" in rows)
+        assertEquals("Song one.mp3", rows[app.getString(R.string.music_cover_title)])
+        assertFalse("Cover" in rows)
     }
 
     /** ⚠ A picture is described as before: its sampler, and its size as "Output". */
