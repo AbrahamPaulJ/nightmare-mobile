@@ -1,15 +1,16 @@
-// dit/262: a Linear with an input scale, as one product that carries it against SCALE, product, SCALE. usage: t <out.bin>, then
+// dit/262: a Linear with an input scale, as one product that carries it against SCALE, product, SCALE. usage: t <out.bin> [no: neither linear allows it], then
 // the graph's op counts on stdout. The environment says which way.
 #include <cstdio>
 #include <random>
 #include "ggml-cpu.h"
 #include "model/common/ggml_block.hpp"
 
-int main(int, char** argv) {
+int main(int argc, char** argv) {
     ggml_backend_t cpu = ggml_backend_cpu_init();
     ggml_context* pc = ggml_init({16 << 20, nullptr, true});
     ggml_context* gc = ggml_init({16 << 20, nullptr, true});
     Linear plain(256, 512, false, false, false, 1.f / 32.f), biased(512, 128, true, false, false, 1.f / 128.f), unscaled(128, 64, false);
+    if (argc < 3) { plain.allow_scale_in_op(); biased.allow_scale_in_op(); }
     plain.init(pc); biased.init(pc); unscaled.init(pc);
     auto x = ggml_new_tensor_3d(pc, GGML_TYPE_F32, 256, 70, 1);
     ggml_backend_alloc_ctx_tensors(pc, cpu);

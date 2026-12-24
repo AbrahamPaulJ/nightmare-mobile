@@ -15,6 +15,7 @@ mkdir -p p262/model/common; sed 's/return linear_bias != nullptr ? ggml_add_inpl
 link() { g++ -std=c++17 -O1 -g -w -DGGML_MAX_NAME=160 -I"$1" -Isrc -Isrc/core -Iinclude -Iggml/include -Ithirdparty "$here/t.cpp" -o "$2" -Wl,--start-group $libs -Wl,--end-group -fopenmp -lpthread -ldl; }
 link src t262; link p262 b262
 a=$(./t262 a.bin | tail -1); b=$(NM_LINEAR_SCALE_IN_OP=1 ./t262 b.bin | tail -1); c=$(NM_LINEAR_SCALE_IN_OP=1 ./b262 c.bin | tail -1)
+[ "$(NM_LINEAR_SCALE_IN_OP=1 ./t262 d.bin no | tail -1)" = "$a" ]  # a linear that was not asked keeps its own scaling
 echo "off: $a"; echo "on: $b"; echo "no bias: $c"
 [ "$a" = "scale 4 ex 0 mul_mat 3 add 1" ]; [ "$b" = "scale 0 ex 2 mul_mat 1 add 1" ]
 python3 - <<'P'

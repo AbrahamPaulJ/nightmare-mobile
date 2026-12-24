@@ -18,7 +18,7 @@ index db1f338..9c11950 100644
          void graph_end(bool success);
          void clear();
 diff --git a/src/model/diffusion/qwen_image_2_1.hpp b/src/model/diffusion/qwen_image_2_1.hpp
-index 341e6f9..b5c4f9c 100644
+index 341e6f9..a864749 100644
 --- a/src/model/diffusion/qwen_image_2_1.hpp
 +++ b/src/model/diffusion/qwen_image_2_1.hpp
 @@ -63,6 +63,27 @@ namespace Qwen {
@@ -268,15 +268,17 @@ index 341e6f9..b5c4f9c 100644
              joint      = std::dynamic_pointer_cast<LayerNorm>(blocks["norm_out.norm"])->forward(ctx, joint);
              joint      = ggml_mul(ctx->ggml_ctx, joint, ggml_scale_bias(ctx->ggml_ctx, scale, 1.f, 1.f));
              joint      = std::dynamic_pointer_cast<Linear>(blocks["proj_out"])->forward(ctx, joint);
-@@ -464,6 +581,7 @@ namespace Qwen {
+@@ -464,6 +581,9 @@ namespace Qwen {
          std::vector<float> pe_data;
          std::vector<int32_t> token_indices_data;
          std::vector<sd::Tensor<float>> mask_data;
 +        std::map<std::string, int> prefixes_;  // dit/260: this run's prefixes and how many blocks' K and V each has in the runner's cache
++        bool prefix_off_     = false;  // no more of it in this run: a step failed beside them
++        size_t refused_rows_ = 0;      // the shortest sequence that failed so: the next run does not try one as long again
  
          QwenImage21Runner(ggml_backend_t backend, const String2TensorStorage& weights, const std::string& prefix, std::shared_ptr<RunnerWeightManager> weight_manager = nullptr)
              : DiffusionModelRunner(backend, prefix, weight_manager),
-@@ -524,26 +642,196 @@ namespace Qwen {
+@@ -524,26 +644,215 @@ namespace Qwen {
                  }
                  mask_data.push_back(std::move(mask));
              }
@@ -325,9 +327,14 @@ index 341e6f9..b5c4f9c 100644
              };
 -            return restore_trailing_singleton_dims(GGMLRunner::compute(build, n_threads, false), x.dim());
 +            auto result = GGMLRunner::compute([&] { return build(n_kept); }, n_threads, false);
-+            if (n_kept > 0 && !result.has_value()) {  // most likely no room beside K and V: a render that worked without them still does
-+                LOG_WARN("qwen_image_2_1: the step failed with the kept prefix, it runs whole");
-+                drop_prefix(key, n_kept);
++            if (!result.has_value() && !prefix_off_ && std::any_of(prefixes_.begin(), prefixes_.end(), [](const auto& p) { return p.second > 0; })) {
++                // most likely no room beside K and V, this prompt's or the other one's: a render that worked without them still does
++                LOG_WARN("qwen_image_2_1: the step failed with a kept prefix, the run goes on without");
++                for (const auto& [name, blocks] : std::map<std::string, int>(prefixes_)) {
++                    drop_prefix(name, blocks);
++                }
++                prefix_off_ = true;
++                refuse(layout);
 +                result = GGMLRunner::compute([&] { return build(0); }, n_threads, false);
 +            }
 +            return restore_trailing_singleton_dims(std::move(result), x.dim());
@@ -418,6 +425,11 @@ index 341e6f9..b5c4f9c 100644
 +
 +        size_t block_bytes(int64_t tokens) const { return 2 * sizeof(ggml_fp16_t) * config.hidden_size * tokens; }
 +
++        void refuse(const QwenImage21Layout& layout) {
++            const size_t rows = layout.positions.size();
++            refused_rows_     = refused_rows_ == 0 ? rows : std::min(refused_rows_, rows);
++        }
++
 +        // Frees them, and the run does not try this prefix again.
 +        void drop_prefix(const std::string& key, int blocks) {
 +            for (int i = 0; i < blocks; ++i) {
@@ -438,10 +450,11 @@ index 341e6f9..b5c4f9c 100644
 +                        const std::vector<sd::Tensor<float>>& refs) {
 +            if (!runner_started()) {
 +                prefixes_.clear();  // the cache went with the last run
++                prefix_off_ = false;
 +            }
 +            const int64_t tokens = layout.prefix_length;
 +            const size_t budget  = qwen21_prefix_budget();
-+            if (budget == 0 || tokens < qwen21_prefix_min()) {
++            if (budget == 0 || tokens < qwen21_prefix_min() || prefix_off_ || (refused_rows_ != 0 && layout.positions.size() >= refused_rows_)) {
 +                return 0;
 +            }
 +            if (auto known = prefixes_.find(key);
@@ -466,7 +479,12 @@ index 341e6f9..b5c4f9c 100644
 +            prefix.segments.assign(layout.segments.begin(), layout.segments.end() - 1);
 +            sd::Tensor<float> zero(std::vector<int64_t>{1});
 +            zero.data()[0] = 0.f;
-+            auto build     = [&] { return build_prefix_graph(key, prefix, tokens, blocks, zero, context, refs); };
++            bool built     = false;
++            auto build     = [&] {
++                auto graph = build_prefix_graph(key, prefix, tokens, blocks, zero, context, refs);
++                built      = graph != nullptr;
++                return graph;
++            };
 +            always_segment_ = true;  // block by block, so K and V leave the compute buffer as they are made (as dit/190)
 +            const bool read = GGMLRunner::compute(build, n_threads, false, true).has_value();
 +            always_segment_ = false;
@@ -478,6 +496,9 @@ index 341e6f9..b5c4f9c 100644
 +            if (!whole) {
 +                LOG_WARN("qwen_image_2_1: the prefix could not be read by itself, the steps run whole");
 +                drop_prefix(key, blocks);
++                if (built) {
++                    refuse(layout);
++                }
 +                return 0;
 +            }
 +            LOG_INFO("qwen_image_2_1: the prefix (%" PRId64 " tokens) read in %.2fs, K and V of %d of %d blocks kept, %.0f MB", tokens,

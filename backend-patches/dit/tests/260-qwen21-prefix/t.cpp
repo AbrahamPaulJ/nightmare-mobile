@@ -133,16 +133,28 @@ int main() {
     check(ran && apart(step(1, 0, 0), whole[1]) < 1e-3 && runner.held() >= blocks * block, "a short prompt first, then a prefix of the run before");
     runner.runner_end();
 
-    // a step that fails beside K and V (no room, on a phone) runs whole, and the run goes on that way
-    step(0, 0, 0);
-    ggml_backend_cpu_set_abort_callback(cpu, give_up, nullptr);
-    abort_at = 40;
-    const bool same = apart(step(1, 0, 0), whole[1]) < 1e-3;
-    check(same && abort_at == 0 && runner.held() == 0 && apart(step(2, 0, 0), whole[2]) < 1e-3, "a failed step runs whole");
-    ggml_backend_cpu_set_abort_callback(cpu, nullptr, nullptr);
-    runner.runner_end();
     runner.set_flash_attention_enabled(false);
     run("100", "1", 0, 1e-2, "without flash attention the steps run whole");
+    runner.set_flash_attention_enabled(true);
+
+    // a step that fails beside K and V (no room, on a phone) runs whole and frees the other prompt's too; the run goes on that way, and
+    // so does the next run, but not for a shorter sequence
+    setenv("NM_QWEN21_PREFIX_CACHE", "1", 1); setenv("NM_QWEN21_PREFIX_MIN", "1", 1);
+    step(0, 0, 0); step(0, 1, 0); step(0, 0, 1);  // 1 MB: the third prefix has no room, its step runs whole beside the others
+    const size_t before = runner.held();
+    ggml_backend_cpu_set_abort_callback(cpu, give_up, nullptr);
+    abort_at = 40;
+    const bool same = apart(step(1, 0, 1), whole[4]) < 1e-3;
+    check(before > blocks * block && same && abort_at == 0 && runner.held() == 0 && apart(step(2, 0, 0), whole[2]) < 1e-3 && runner.held() == 0,
+          "a failed step runs whole, with nothing of any prompt left");
+    ggml_backend_cpu_set_abort_callback(cpu, nullptr, nullptr);
+    runner.runner_end();
+    check(apart(step(2, 0, 0), whole[2]) < 1e-3 && runner.held() == 0, "the next run does not try it again");
+    const F full = x[2];
+    x[2] = random_tensor({8, 12, 64, 1});
+    check(!step(2, 0, 0).empty() && runner.held() >= blocks * block, "but a smaller picture does");
+    x[2] = full;
+    runner.runner_end();
     if (bad) printf("%d failed\n", bad);
     return bad != 0;
 }
