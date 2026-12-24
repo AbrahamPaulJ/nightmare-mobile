@@ -9467,7 +9467,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             is com.abrah.nightmare.ui.TransferItem.Seed ->
-                g.nodes.filter { n -> com.abrah.nightmare.isSampler(n.type) && types[n.type]?.widgets?.any { it.name == "seed" } == true }
+                // ⭐ Music too ([ROLLED_SEED_TYPES]): a song's fixed seed, now in its Info, goes back to a Music node.
+                g.nodes.filter { n -> n.type in com.abrah.nightmare.ROLLED_SEED_TYPES && types[n.type]?.widgets?.any { it.name == "seed" } == true }
                     .map { n ->
                         val seed = n.params["seed"]?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
                         com.abrah.nightmare.ui.TransferTarget(n.id, name(n.id), seed ?: "random")
@@ -9607,7 +9608,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             acc
         }
-        val samplers = order.filter { isSampler(it.type) && (reach == null || it.id in reach) }
+        // ⭐ Music is described as a sampler is, HERE only (the owner, 2026-12-24: a song's Info shows its settings like a
+        // picture's): its knobs, Model and "Time · music". ⚠⚠ Not in [SAMPLER_TYPES]: [isSampler] also picks the inpaint
+        // ancestor, the picture a run describes and the seed a transfer takes.
+        fun described(type: String) = isSampler(type) || type == com.abrah.nightmare.music.MusicNode.name
+        val samplers = order.filter { described(it.type) && (reach == null || it.id in reach) }
+        /** ⭐ A song: what is described is the Music node, and its picture is only the 512x512 waveform cover. */
+        val song = samplers.lastOrNull()?.type == com.abrah.nightmare.music.MusicNode.name
         val out = mutableListOf<Pair<String, String>>()
 
         /**
@@ -9643,7 +9650,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             // ⭐ Work no sampler did, named by the work (the owner, 2026-12-24: "the info shown in results dont show time
             // for upscale"): an Output that enlarged its picture, and UltraFix. ⚠ The node asked about keeps its own row below.
-            val work = order.filter { (reach == null || it.id in reach) && it.id != upTo && !isSampler(it.type) }
+            val work = order.filter { (reach == null || it.id in reach) && it.id != upTo && !described(it.type) }
                 .mapNotNull { n -> times(n.id)?.let { ms -> infoWorkOf(n, g, ms)?.let { Triple(n, it, ms) } } }
             for ((n, label, ms) in work) {
                 val named = if (work.size > 1) label + " · " + com.abrah.nightmare.logNameOf(n.id, g, nodeTypes) else label
@@ -9688,7 +9695,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
          */
         fun appendLength() {
             val c = clip ?: return
-            val song = g.nodes.any { it.type == com.abrah.nightmare.music.MusicNode.name }
             // ⚠ A one-frame clip (Wan's Seconds 0) is a still: "Length: 0.0 s" says nothing true.
             if (!song && c.still) return
             out += text(R.string.info_length) to com.abrah.nightmare.canvas.clipLengthText(getApplication(), c, framesToo = !song)
@@ -9724,11 +9730,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val skip = setOf("x", "y", "w", "h", CropNode.LOCKED) + unwired
         for (w in type?.widgets.orEmpty()) {
             if (w.name in skip) continue
+            // ⭐ A song lists only what its page shows for its model ([com.abrah.nightmare.music.MusicNode.unusedKnobs]):
+            // no Tempo or Key for YuE2, no Planner or LoRAs for ACE-Music V1 Flash, a Score and Cover for YuE2 only.
+            if (song && com.abrah.nightmare.canvas.hiddenKnob(s, w.name)) continue
             val v = p[w.name] ?: continue
             when (w.name) {
-                "model" -> if (samplers.size == 1) out += "Model" to (ModelCatalog.byId(v)?.label ?: v)
-                // ⚠ The ROLLED seed: the param is 0 ("new every Run") on most flows.
-                "seed" -> out += "Seed" to (if (v == "0") rolled(s.id) ?: v else v)
+                // ⚠ Music's `model` is turbo / xl / yue2 / flash, not a catalogue id: [modelOf] names the model.
+                "model" -> if (samplers.size == 1) out += "Model" to (if (song) modelOf(s, types) ?: v else ModelCatalog.byId(v)?.label ?: v)
+                // ⚠ The ROLLED seed: the param is 0 ("new every Run") on most flows. ⚠ A song's rolled seed is not kept, and
+                // "Seed: 0" would be a number that never made it: no row.
+                "seed" -> (if (v == "0") rolled(s.id) ?: v.takeIf { !song } else v)?.let { out += "Seed" to it }
                 MaskNode.OPS -> {
                     val m = MaskState.decode(v)
                     if (!m.isEmpty) {
@@ -9736,17 +9747,37 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         out += "Mask" to "${m.ops.size - taps} strokes, $taps tapped"
                     }
                 }
-                else -> if (v.isNotBlank()) out += w.name.knobLabel(getApplication()) to v
+                else -> (if (song) musicKnobValue(w.name, v, p) else v).takeIf { it.isNotBlank() }
+                    ?.let { out += w.name.knobLabel(getApplication()) to it }
             }
         }
         // ⚠ A video node has no `model` knob (the node IS the model), so the loop above never named it.
         if (samplers.size == 1 && type?.widgets.orEmpty().none { it.name == "model" }) modelOf(s, types)?.let { out += "Model" to it }
-        if (width > 0) out += "Output" to "${width}x$height"
+        // ⚠ A song's picture is its 512x512 waveform cover: a size that says nothing about the song. Its Length does.
+        if (width > 0 && !song) out += "Output" to "${width}x$height"
         appendLength()
         appendUpscaler()
         appendTimes()
         if (samplers.size > 1) out += "Samplers in the chain" to samplers.size.toString()
         return out
+    }
+
+    /**
+     * ⭐ How a song's Info writes its knob [name]'s value [v] ([p]: the node's params with defaults): the steps that RAN
+     * when 0 asks for the model's own ([com.abrah.nightmare.music.MusicAudio.stepsFor]), the Cover song's file name, not
+     * its content URI. Every other value as the page holds it.
+     */
+    private fun musicKnobValue(name: String, v: String, p: Map<String, String>): String {
+        val m = com.abrah.nightmare.music.MusicNode
+        return when (name) {
+            m.STEPS -> com.abrah.nightmare.music.MusicAudio.stepsFor(
+                v.toDoubleOrNull()?.toInt(), m.isYue(p[m.MODEL]), m.isFlash(p[m.MODEL]),
+            ).toString()
+            m.COVER -> v.takeIf { it.isNotBlank() }?.let {
+                runCatching { android.net.Uri.parse(it).lastPathSegment }.getOrNull()?.substringAfterLast('/')?.ifBlank { null } ?: it
+            }.orEmpty()
+            else -> v
+        }
     }
 
     /**
