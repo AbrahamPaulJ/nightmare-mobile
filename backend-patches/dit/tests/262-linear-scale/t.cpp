@@ -2,6 +2,7 @@
 // the graph's op counts on stdout. The environment says which way.
 #include <cstdio>
 #include <random>
+#include "ggml-cpu.h"
 #include "model/common/ggml_block.hpp"
 
 int main(int, char** argv) {
