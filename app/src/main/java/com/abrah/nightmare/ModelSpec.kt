@@ -653,6 +653,11 @@ data class ModelSpec(
     /** ⭐ For HexAnima's 8 Gen 1 route: no other phone, and no other Run on, is offered it ([buildFor], [hiddenHere]). */
     val hexOnly: Boolean = false,
     /**
+     * ⭐ The model this one is a faster file of (MOSS-Image SFT Fast: the 4-step entry with its LoRA merged in): offered in its
+     * place where it was measured ([mergedFileOn]), and a flow that names either runs on the one that is here ([ModelCatalog.hereInstead]).
+     */
+    val fasterOf: String? = null,
+    /**
      * ⭐ [partsFrom]'s own donor lends too: H3 Reference takes FastH3's parts, and FastH3 leaves `llm.gguf` in Krea 2's
      * folder when Krea 2 is installed (GitHub #93: `File not found: minimax_h3_fast/llm.gguf`, cured by copying it).
      * ⚠ Only where the backend walks the list (`--wan_parts a:b`, backend 056, the H3 block); every other family's
@@ -839,6 +844,7 @@ data class ModelSpec(
      */
     fun buildFor(caps: DeviceProbe.Caps): Build? {
         if (hexOnly && !DitRoute.hexAnima(this, caps)) return null
+        if (fasterOf != null && !mergedFileOn(caps)) return null
         // ⚠ Qwen Turbo on v73 is for a right fp16 unit (8 Gen 2, 7+ Gen 3). The 8s chips and the 7 Gen 4 decode it on the CPU, minutes
         // a picture: not offered there. An import still runs, as before.
         if (id in DitRoute.INT8_MODELS && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && caps.ditNoHmx) return null
@@ -865,7 +871,13 @@ data class ModelSpec(
         builds.filter { b -> b.files.any { it.name == "dit.gguf" } }.minByOrNull { it.bytes }
 
     /** ⭐ Not even listed as "cannot run it": a [hexOnly] model on a phone without the route, unless some of it is on the phone. */
-    fun hiddenHere(caps: DeviceProbe.Caps, here: Boolean): Boolean = hexOnly && !here && !HexAnima.wants(this, caps)
+    fun hiddenHere(caps: DeviceProbe.Caps, here: Boolean): Boolean = !here &&
+        (hexOnly && !HexAnima.wants(this, caps) || fasterOf != null && !ModelCatalog.offersFaster(this, caps) ||
+            // ⭐ …and the model a faster file replaces for a new download; an installed one keeps its card.
+            ModelCatalog.fasterFileOf(id)?.let { ModelCatalog.offersFaster(it, caps) } == true)
+
+    /** ⭐ Where a [fasterOf] file was timed and its pictures compared: the 8 Elite's NPU (S25, 2026-12-25). ⚠ Another chip only once it was, too. */
+    private fun mergedFileOn(caps: DeviceProbe.Caps): Boolean = caps.qualcomm && caps.arch == 79 && !caps.ditNoHmx
 
     /**
      * ⭐ This chip cannot run this model in any way we have: Iris 3B Turbo on a [DeviceProbe.DIT_NO_HMX_SOCS] chip. ⚠ Iris is a DiT on our

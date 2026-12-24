@@ -724,7 +724,10 @@ object ModelInstaller {
      * ⚠ A failure another connection cannot mend: the server's definite answer (401, 403, 404, another file, a Range
      * request it ignored) or the phone's own storage. No [Patience] is spent on it: it ends the download at once.
      */
-    private open class NoRetry(message: String?, cause: Throwable? = null) : IOException(message, cause)
+    internal open class NoRetry(message: String?, cause: Throwable? = null) : IOException(message, cause)
+
+    /** ⭐ The server has no such file for us (Hugging Face answers 401 for a repo that is gone, 404 for a file): [ModelCatalog.olderInstead]. */
+    internal class NotOnServer(message: String) : NoRetry(message)
 
     /** ⚠ The phone's own storage failing (full, the folder gone): no other connection mends that, and no other address ([toTell]). */
     private class Storage(cause: IOException) : NoRetry(cause.message, cause)
@@ -877,7 +880,9 @@ object ModelInstaller {
      * (401, 403, 404, 416, a redirect not followed) is its answer, and asking again changes nothing.
      */
     private fun refused(code: Int, url: String): IOException =
-        if (code == 408 || code == 429 || code >= 500) Busy(code, url) else NoRetry("HTTP $code for ${shown(url)}")
+        if (code == 408 || code == 429 || code >= 500) Busy(code, url)
+        else if (code == 401 || code == 404 || code == 410) NotOnServer("HTTP $code for ${shown(url)}")
+        else NoRetry("HTTP $code for ${shown(url)}")
 
     /**
      * ⭐⭐ When a download gives up: after [TRIES] failed tries IN A ROW that brought nothing. The one rule, held by the

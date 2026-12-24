@@ -1367,6 +1367,8 @@ object ModelCatalog {
         partsFrom: String? = null,
         /** ⚠ See [ModelSpec.hexOnly]. */
         hexOnly: Boolean = false,
+        /** ⚠ See [ModelSpec.fasterOf]. */
+        fasterOf: String? = null,
         /** ⭐ Its ONLY sizes, first = native ([ModelSpec.fixedSizes]); null = the free 64-px grid. */
         sizes: List<Res>? = null,
         /** ⭐ 1 for every turbo here; a base model (Anima 2.9B) wants its own. */
@@ -1398,6 +1400,7 @@ object ModelCatalog {
         ownDitParts = ownDitParts,
         partsFrom = partsFrom,
         hexOnly = hexOnly,
+        fasterOf = fasterOf,
         id = id,
         label = label,
         builds = builds ?: listOf(Build(TIER_DIT, "", files.sumOf { it.bytes }, minArch, ditVtcmFloor(minArch), minRamBytes = minRamBytes, noFp16MinArch = noFp16MinArch)),
@@ -1815,6 +1818,25 @@ object ModelCatalog {
                 RemoteFile(HF + "akhaliq/MOSS-Image-SFT-4-steps/resolve/main/moss_image_sft_4step_v2.0.safetensors", MOSS_LORA, 1_189_176_752L),
             ),
         ),
+        // ⭐ The 4-step model with its LoRA merged into the weights BEFORE quantizing (ours, `LocalDream/moss-fast-1225`): no run-time
+        // LoRA. S25, test program, mean of 4: 512² 10.0 s against 12.3, 1024² 26.0 against 28.8, and 1.19 GB less on the phone. The same
+        // seed draws other details, by eye as good on six pairs. ⚠ An entry of its OWN: its DiT has the 4-step's name AND its exact
+        // size, so in that folder nothing could tell the two apart, and the 4-step's may be SFT's very file. ⚠ On the 8 Elite alone
+        // ([ModelSpec.fasterOf]); everyone else keeps the 4-step entry, and so does whoever has it. The sha256 is checked for the same reason.
+        dit(
+            MOSS_FAST, "MOSS-Image SFT Fast (4 steps)", Family.MOSS, KREA2, steps = 4,
+            ownDitParts = true,
+            minArch = DIT_V73_MIN_ARCH,
+            partsFrom = "moss_image",
+            fasterOf = "moss_image_4step",
+            prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
+            files = listOf(
+                RemoteFile(HF + "AbrahamPJ/nightmare-moss-image/resolve/main/moss-image-sft-4step-merged-q4_0.gguf", "dit.gguf", 3_217_359_072L, sha256 = "9922b403074b346ab8cdb8d1ef57c0c07d0aca5dd4326286e92a8a00ec50df93"),
+                RemoteFile(HF + "unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf", "llm.gguf", 5_379_417_312L),
+                RemoteFile(HF + "realrebelai/MOSS-Image_GGUFs/resolve/main/MOSS-VAE.safetensors", "vae.safetensors", 249_521_372L),
+                RemoteFile(HF + "OpenMOSS-Team/MOSS-Image-Base/resolve/main/tokenizer/tokenizer.json", "tokenizer.json", 19_989_325L),
+            ),
+        ),
         // ⭐ MOSS-Image BASE (#6960, a tester's wish): the pre-SFT model, as Q4_0 (ours, from realrebelai's Base Q8_0,
         // 2026-10-21; the same 3,217,359,072 bytes as SFT's, the same layout), with lodestones' Base 8-step DMD LoRA
         // (CFG 1, 4-8 steps, its card). ⭐ SFT's encoder, VAE and tokenizer are BORROWED when SFT is installed
@@ -2085,6 +2107,39 @@ object ModelCatalog {
      * the video row need [video]; a checkpoint list must keep reading [all].
      */
     fun byId(id: String): ModelSpec? = all.firstOrNull { it.id == id } ?: video.firstOrNull { it.id == id }
+
+    /** ⭐ MOSS-Image SFT at 4 steps with its LoRA merged in ([ModelSpec.fasterOf]). */
+    const val MOSS_FAST = "moss_image_4step_fast"
+
+    /** ⭐ The faster file of [id] ([ModelSpec.fasterOf]), or null. */
+    fun fasterFileOf(id: String): ModelSpec? = builtIn.firstOrNull { it.fasterOf == id }
+
+    /** ⚠ The faster files the server did not have when asked since the app started: their older model is offered again meanwhile. */
+    private val notOnServer: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** ⭐ Whether [spec] (a [ModelSpec.fasterOf]) is what a new download gets on this phone. */
+    fun offersFaster(spec: ModelSpec, caps: DeviceProbe.Caps): Boolean = spec.id !in notOnServer && spec.buildFor(caps) != null
+
+    /** ⭐ [spec]'s download was refused because the file is not there: the model to download in its place, or null for any other model. */
+    fun olderInstead(spec: ModelSpec): ModelSpec? = spec.fasterOf?.let { byId(it) }?.also { notOnServer += spec.id }
+
+    internal fun forgetNotOnServer() = notOnServer.clear()
+
+    /** ⭐ The other of the two a [ModelSpec.fasterOf] makes a pair, or null. */
+    private fun otherOf(id: String): ModelSpec? = byId(id)?.let { s -> s.fasterOf?.let { byId(it) } ?: fasterFileOf(id) }
+
+    /** ⭐ The id to run in place of [id]: its pair's other model, when [id] is not on the phone and that one is. Null = [id] as it is. */
+    fun hereInstead(context: Context, id: String): String? {
+        val other = otherOf(id) ?: return null
+        return other.id.takeIf { byId(id)?.installed(context) != true && other.installed(context) }
+    }
+
+    /** ⭐ Of a pair, the one a new download gets on this phone; any other model is itself. */
+    fun toDownload(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps()): ModelSpec {
+        val other = otherOf(spec.id) ?: return spec
+        val fast = if (spec.fasterOf != null) spec else other
+        return if (offersFaster(fast, caps)) fast else if (fast === spec) other else spec
+    }
 
     /** ⭐ The catalogue models listing [f] (same url, name, size) in any build: [ModelSpec.lentBy]'s candidates. */
     fun listers(f: RemoteFile): List<ModelSpec> = byFile[Triple(f.url, f.name, f.bytes)].orEmpty()

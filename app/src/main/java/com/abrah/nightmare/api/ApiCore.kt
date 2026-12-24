@@ -163,7 +163,7 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
                 throw ApiError(400, "graph: ${e.message}")
             }
         } else workflowFor(req.flow!!)
-        val spec = req.model?.let { id ->
+        val spec = req.model?.let { ModelCatalog.hereInstead(ctx, it) ?: it }?.let { id ->
             ModelCatalog.byId(id)?.takeIf { it.installed(ctx) }
                 ?: throw ApiError(409, "model \"$id\" is not installed. List_models / GET /models lists what is")
         }
@@ -186,6 +186,8 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
                 android.graphics.BitmapFactory.decodeFile(uri.removePrefix("file://"), o)
                 (o.outWidth to o.outHeight).takeIf { o.outWidth > 0 && o.outHeight > 0 }
             }
+            // ⭐ As the canvas does before a Run ([ModelCatalog.hereInstead]).
+            for (n in graph.nodes) n.params["model"]?.let { ModelCatalog.hereInstead(ctx, it) }?.let { graph = graph.withParam(n.id, "model", it) }
             modelsMissing(graph, types)?.let { throw ApiError(409, it) }
             return Prepared(runId, base.copy(graph = graph))
         } catch (e: Throwable) {

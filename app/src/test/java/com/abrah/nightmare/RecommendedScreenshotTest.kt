@@ -250,7 +250,7 @@ open class RecommendedScreenshotTest {
         capture("dialog-start-model")
         assertEquals(1, count(text(R.string.start_model_picture_time, "512x512", 3)))
         rule.onNode(hasText(text(R.string.start_model_quality)) and hasClickAction()).performClick()
-        assertEquals("moss_image_4step", picked)
+        assertEquals(ModelCatalog.MOSS_FAST, picked)
     }
 }
 

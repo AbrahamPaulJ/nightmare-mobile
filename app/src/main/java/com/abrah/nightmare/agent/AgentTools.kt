@@ -247,7 +247,7 @@ class AgentTools(
         return ToolResult(brief().put("opened", id))
     }
 
-    private fun installedModel(id: String) = ModelCatalog.byId(id)?.takeIf { it.installed(ctx) }
+    private fun installedModel(id: String) = ModelCatalog.byId(ModelCatalog.hereInstead(ctx, id) ?: id)?.takeIf { it.installed(ctx) }
         ?: throw ApiError(409, "model \"$id\" is not installed. List_models lists what is")
 
     private fun setParams(args: JSONObject): ToolResult {
