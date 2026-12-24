@@ -1113,7 +1113,8 @@ internal fun MaskToolbar(
                 } else {
                     stringResource(
                         R.string.mask_covered,
-                        (MaskRaster.coverageFraction(shown) * 100).roundToInt(),
+                        // ⚠ At the framed cut's shape: [shown] is in its terms.
+                        (MaskRaster.frameCoverage(shown, source.width, source.height) * 100).roundToInt(),
                     )
                 }
             },
