@@ -127,7 +127,7 @@ class OpService : LanguageService() {
             BackendIdle.begin()
             try {
                 ops.run(op, intent.getStringExtra(EXTRA_ARG))
-            } catch (e: Exception) {
+            } catch (e: Throwable) { // ⚠ an OutOfMemoryError too: it is no Exception, and ended the app
                 Log.w(TAG, "$op threw ${e.javaClass.simpleName}: ${e.message}")
             } finally {
                 BackendIdle.end()
