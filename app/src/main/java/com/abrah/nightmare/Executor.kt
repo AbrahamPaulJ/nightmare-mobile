@@ -847,6 +847,12 @@ class Executor(
      */
     private val loadedKey: () -> ContextKey? = { null },
     /**
+     * ⭐ Why the last [switchKey] that failed did, in words for a person, or null. Review graph-runner-3: with the
+     * loaded key kept before a Run, the first model's launch can be the executor's switch, and its refusal (not
+     * enough memory, a missing file) said only "could not load ContextKey(...)". Null in every JVM test.
+     */
+    private val switchRefusal: () -> String? = { null },
+    /**
      * ⭐ Why a value a node made may not be shown, or null ([ContentFilter.screen], `docs/ALPHA.md` §3). Called on
      * every port of every node that RAN and of every cache hit, before the value is cached or reaches [onValue].
      * Null (the default, and every JVM test) screens nothing.
@@ -1130,7 +1136,7 @@ class Executor(
                         if (!ok) {
                             return GraphRun(
                                 runs, values.mapValues { (id, byPort) -> byPort.getValue(outName(id)) },
-                                sinceMs(), stopped ?: "could not load $want",
+                                sinceMs(), stopped ?: switchRefusal() ?: "could not load $want",
                                 prunedHandles = pruned, waiting = waiting, missing = missingTool,
                             )
                         }

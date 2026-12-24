@@ -393,6 +393,20 @@ class ExecutorTest {
         assertEquals("generate: out of memory", r.error)
     }
 
+    /**
+     * ⭐ Review graph-runner-3: a model load the executor's switch could not make says the launch's own reason, as
+     * a failed pre-run launch does, and not "could not load ContextKey(...)".
+     */
+    @Test
+    fun aFailedSwitchSaysTheLaunchsOwnReason() = runBlocking {
+        val g = Graph(listOf(text(), sampler("sample_a", 42), decoder("decode_a", "sample_a")))
+        val r = Executor(
+            FakeHost(), types = EXECUTOR_TEST_TYPES, switchKey = { false },
+            switchRefusal = { "not enough free memory for this model" },
+        ).run(g)
+        assertEquals("not enough free memory for this model", r.error)
+    }
+
     /** ⚠ …and with no way to switch, it refuses before running anything. */
     @Test
     fun twoContextsWithNoSwitcherAreRefused() = runBlocking {

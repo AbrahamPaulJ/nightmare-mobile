@@ -128,6 +128,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // start one and wait for /health.
             switchKey = { key -> relaunch(key) },
             loadedKey = { BackendProcess.launchedKey },
+            // ⭐ A failed switch says the launch's own refusal, as a failed pre-run launch does.
+            switchRefusal = { BackendProcess.lastRefusal },
             // ⭐ The NSFW output filter: a no-op while it is off ([ContentFilter.screen]).
             screen = { v -> ContentFilter.screen(ctx, images, v) },
         )
