@@ -49,6 +49,8 @@ class AgentSession(
     val models = mutableStateMapOf<Provider, List<String>>()
     /** ⚠ What each of [models] was fetched for ([listFor]): another address or key fetches again. */
     private val loadedFor = HashMap<Provider, String>()
+    /** ⚠ The fetch running now, provider and [listFor] tag: only the newest request's list is kept. */
+    private var loading: Pair<Provider, String>? = null
     var modelsLoading by mutableStateOf(false)
         private set
     var modelsError by mutableStateOf<String?>(null)
@@ -244,8 +246,11 @@ class AgentSession(
         // ⚠ A new provider, model or instructions starts a new conversation: the old one's tool
         // calls were made in another model's format, under other instructions.
         agent = null
-        // ⚠ The saved key may be another one now: each list is fetched again at its next focus.
+        // ⚠ The saved key may be another one now: each list is fetched again at its next focus, and a
+        // fetch still running for the old key is dropped when it lands.
         loadedFor.clear()
+        loading = null
+        modelsLoading = false
     }
 
     /**
@@ -256,11 +261,15 @@ class AgentSession(
      * offered the old server's models, and a new OpenRouter key the old key's chat-only filter.
      */
     fun loadModels(provider: Provider, baseUrl: String, typedKey: String?) {
-        if (modelsLoading) return
         val wanted = listFor(if (provider == Provider.CUSTOM) baseUrl else provider.baseUrl, typedKey)
-        if (models.containsKey(provider) && loadedFor[provider] == wanted) return
+        val running = loading?.takeIf { it.first == provider }?.second
+        if (!needsFetch(models.containsKey(provider), loadedFor[provider], running, wanted)) return
         models.remove(provider)
         loadedFor.remove(provider)
+        // ⚠ A slow fetch for another address (a LAN host's connect timeout) no longer blocks this one:
+        // it runs on, and its list is dropped when it lands ([loading] is this request then).
+        val request = provider to wanted
+        loading = request
         modelsError = null
         modelsLoading = true
         scope.launch {
@@ -273,6 +282,8 @@ class AgentSession(
                         .models(chatOnly = provider == Provider.OPENROUTER)
                 }
             }
+            if (loading !== request) return@launch
+            loading = null
             modelsLoading = false
             r.onSuccess { models[provider] = it; loadedFor[provider] = wanted }.onFailure { modelsError = it.message }
         }
@@ -310,5 +321,12 @@ class AgentSession(
          */
         internal fun listFor(url: String, typedKey: String?): String =
             url.trim().trimEnd('/') + "|" + (typedKey?.takeIf { it.isNotBlank() }?.hashCode()?.toString() ?: "saved")
+
+        /**
+         * ⚠ Pure: whether a focus fetches the list tagged [wanted]. Not when that list is shown ([have], fetched for
+         * [loadedFor]) or is the fetch running now ([running]); another address, key or a cleared [loadedFor] fetches.
+         */
+        internal fun needsFetch(have: Boolean, loadedFor: String?, running: String?, wanted: String): Boolean =
+            wanted != running && !(have && loadedFor == wanted)
     }
 }
