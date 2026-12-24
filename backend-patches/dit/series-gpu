@@ -185,3 +185,4 @@ backend-patches/dit/224-wan-vae-one-frame-cpu.sdcpp.patch
 backend-patches/dit/232-wan-npu-decode.sdcpp.patch
 backend-patches/dit/240-qwen21-fused-blocks.sdcpp.patch
 backend-patches/dit/250-decode-check-flat.sdcpp.patch
+backend-patches/dit/251-philox-stack.sdcpp.patch

@@ -7,7 +7,7 @@ on:
       list: { type: string, default: "" }
   workflow_dispatch:
   push:
-    branches: ["engine-audit-fixes*", "v69-wan-npu-engine"]
+    branches: ["engine-audit-fixes*", "v69-wan-npu-engine", "engine-speed-1*"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-host-tests.yml"]
 permissions:
   contents: read
@@ -31,9 +31,9 @@ jobs:
               *.sdcpp.patch) patch -s -F0 -p1 -d "$1" < "$GITHUB_WORKSPACE/$p" ;;
             esac; done; }
           ALL=$(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST" | tr -s ' \r' '\n')
-          NEW=$(grep -E '/2(1[3-9]|2[01]|50)-' <<< "$ALL"); echo "$NEW"
+          NEW=$(grep -E '/2(1[3-9]|2[01]|5[01])-' <<< "$ALL"); echo "$NEW"
           mkdir /tmp/old && cp -r "$S/." /tmp/old/
-          put /tmp/old $(grep -vE '/2(1[3-9]|2[01]|50)-' <<< "$ALL")
+          put /tmp/old $(grep -vE '/2(1[3-9]|2[01]|5[01])-' <<< "$ALL")
           cp -r /tmp/old /tmp/new; put /tmp/new $NEW
       - name: ggml for the host
         run: |
@@ -65,6 +65,7 @@ jobs:
           both "217 decode check" "$T/217-decode-check/run.sh" ""
           bash "$T/232-wan-npu-decode/run.sh" /tmp/new || { echo "::error::232, the Wan decoder's fall-back, fails"; BAD=1; }
           if grep -q '/250-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/250-decode-flat/run.sh" /tmp/new || { echo "::error::250, a flat decode, fails"; BAD=1; }; fi
+          if grep -q '/251-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/251-philox/run.sh" /tmp/old /tmp/new || { echo "::error::251, the noise, fails"; BAD=1; }; fi
           if [ "$LIST" = series ]; then
             for n in 213 214 215; do both "$n dma queue" "$T/213-dma-push/run.sh" /ggml $n; done
             Q=/tmp/new/ggml/src/ggml-hexagon/htp; bash "$T/200-work-queue/run.sh" $Q/work-queue.c $Q/work-queue.h || { echo "::error::200 fails"; BAD=1; }
@@ -122,6 +123,10 @@ jobs:
           mkdir /tmp/old && cp -r "$S/." /tmp/old/
           put /tmp/old $(grep -vE '/231-' <<< "$ALL")
           cp -r /tmp/old /tmp/new; put /tmp/new $NEW
+      - name: 251, the same noise bytes on ARM, with and without it
+        run: |
+          git clone -q /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp /tmp/plain
+          if grep -q '/251-' "backend-patches/dit/$LIST"; then bash backend-patches/dit/tests/251-philox/run.sh /tmp/plain /tmp/new; fi
       - name: 231, the same convolution bytes with and without it
         run: bash backend-patches/dit/tests/231-conv3x3/run.sh /tmp/old/ggml /tmp/new/ggml
       - name: 061 and 147, every weight type repacked with NEON and threads against the plain loops
