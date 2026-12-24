@@ -520,6 +520,12 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
         !isOn(node.params[com.abrah.nightmare.detail.Detailer.FIX_FACES]) &&
         !isOn(node.params[com.abrah.nightmare.detail.Detailer.FIX_HANDS])
     ) return true
+    // ⭐ Match colours only where a picture goes in or a fix is on (review knob-parity-7): text to image has nothing to match.
+    if (name == com.abrah.nightmare.SdSampler.MATCH_COLORS && node.inputs["image"] == null &&
+        node.type !in com.abrah.nightmare.INPAINT_TYPES &&
+        !isOn(node.params[com.abrah.nightmare.detail.Detailer.FIX_FACES]) &&
+        !isOn(node.params[com.abrah.nightmare.detail.Detailer.FIX_HANDS])
+    ) return true
     // ⭐ An inpaint node's grow and feather are drawn IN the Mask tab of its
     // popup, under the picture they change — never loose in the knob list
     // (the user's call, 2026-09-17).

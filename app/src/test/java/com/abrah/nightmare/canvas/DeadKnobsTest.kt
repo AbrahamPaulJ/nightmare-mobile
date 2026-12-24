@@ -1,9 +1,12 @@
 package com.abrah.nightmare.canvas
 
 import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.INPAINT_TYPES
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.Prefs
 import com.abrah.nightmare.SdSampler
+import com.abrah.nightmare.Source
+import com.abrah.nightmare.detail.Detailer
 import com.abrah.nightmare.npu.H3Node
 import com.abrah.nightmare.npu.WanA14Node
 import com.abrah.nightmare.npu.WanParts
@@ -70,6 +73,20 @@ class DeadKnobsTest {
             Prefs.v69Npu = true
         }
         assertFalse("another phone", hiddenKnob(wan(), SdSampler.LORAS))
+    }
+
+    /** knob-parity-7: Match colours matches the render to a picture going in, or a fixed face or hand to the render. */
+    @Test
+    fun matchColoursOnlyWhereThereIsSomethingToMatch() {
+        val m = SdSampler.MATCH_COLORS
+        assertTrue("an SD 1.5 knob", SdSampler.SD15.widgets.any { it.name == m })
+        fun sd(vararg params: Pair<String, String>, inputs: Map<String, Source> = emptyMap()) =
+            Node("s", SdSampler.SD15.name, params = mapOf(m to "true", *params), inputs = inputs)
+        assertTrue("text to image", hiddenKnob(sd(), m))
+        assertFalse("a picture going in", hiddenKnob(sd(inputs = mapOf("image" to Source("photo"))), m))
+        assertFalse("Fix faces", hiddenKnob(sd(Detailer.FIX_FACES to "true"), m))
+        assertFalse("Fix hands", hiddenKnob(sd(Detailer.FIX_HANDS to "true"), m))
+        assertFalse("inpaint", hiddenKnob(Node("i", INPAINT_TYPES.first(), params = mapOf(m to "true")), m))
     }
 
     /** ⚠ MiniMax H3's shortest length is 22 frames, never a still: its switch stays. */
