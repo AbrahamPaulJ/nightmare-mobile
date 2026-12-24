@@ -1,15 +1,22 @@
-# dit/192 (SnapRef, two characters) on the host, before and after the patch. The old code must fail, or the test is blind.
+# SnapRef's later patches on the host, each before and after itself: dit/192 (two characters), dit/193 (strength and style).
+# The old code must fail, or the test is blind.
 name: dit-snapref-test
 on:
   push:
     branches: ["dit-19*"]
-    paths: ["backend-patches/dit/19*", "backend-patches/dit/tests/192-*/**", ".github/workflows/dit-snapref-test.yml"]
+    paths: ["backend-patches/dit/19*", "backend-patches/dit/tests/19*/**", ".github/workflows/dit-snapref-test.yml"]
 permissions:
   contents: read
 jobs:
   snapref:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { patch: 192-anima-snapref-duo, tests: 192-snapref-duo, second: join }
+          - { patch: 193-anima-snapref-strength-style, tests: 193-snapref-strength-style, second: mask }
     steps:
       - uses: actions/checkout@v4
       - name: The engine's tree up to the patch before
@@ -18,9 +25,10 @@ jobs:
           git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
           cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
           ln -s /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp /tmp/sd
+          grep -q "${{ matrix.patch }}" "$GITHUB_WORKSPACE/backend-patches/dit/series"
           for p in $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series"); do
             case "$p" in
-              *192-*) ;;
+              *${{ matrix.patch }}*) break ;;
               *.ggml.patch) git -C /tmp/sd/ggml apply --whitespace=nowarn "$GITHUB_WORKSPACE/$p" ;;
               *.sdcpp.patch) git -C /tmp/sd apply --whitespace=nowarn "$GITHUB_WORKSPACE/$p" ;;
             esac
@@ -36,13 +44,13 @@ jobs:
       - name: Before the patch it must fail, with it it must pass
         run: |
           set -euo pipefail
-          T="$GITHUB_WORKSPACE/backend-patches/dit/tests/192-snapref-duo"
+          T="$GITHUB_WORKSPACE/backend-patches/dit/tests/${{ matrix.tests }}"
           C="g++ -std=c++17 -O1 -w -DGGML_MAX_NAME=160 -I/tmp/sd/src -I/tmp/sd/include -I/tmp/sd/ggml/include -I/tmp/sd/ggml/src -I/tmp/sd/thirdparty"
           L="$(find /tmp/g -name libggml.a) $(find /tmp/g -name libggml-cpu.a) $(find /tmp/g -name libggml-base.a) -lpthread -ldl"
           # the two files need little of the engine: what the test never calls may stay unresolved
-          names() { $C "$T/names.cpp" /tmp/sd/src/name_conversion.cpp /tmp/sd/src/core/util.cpp $L -no-pie -Wl,--unresolved-symbols=ignore-all -o "$1"; }
-          names /tmp/old
+          names() { $C $2 "$T/names.cpp" /tmp/sd/src/name_conversion.cpp /tmp/sd/src/core/util.cpp $L -no-pie -Wl,--unresolved-symbols=ignore-all -o "$1"; }
+          names /tmp/old ""
           if /tmp/old; then echo "the old code passed: the test is blind"; exit 1; fi
-          git -C /tmp/sd apply "$GITHUB_WORKSPACE/backend-patches/dit/192-anima-snapref-duo.sdcpp.patch"
-          names /tmp/new && /tmp/new
-          $C "$T/join.cpp" $L -o /tmp/join && /tmp/join
+          git -C /tmp/sd apply "$GITHUB_WORKSPACE/backend-patches/dit/${{ matrix.patch }}.sdcpp.patch"
+          names /tmp/new -DAFTER && /tmp/new
+          $C "$T/${{ matrix.second }}.cpp" $L -o /tmp/second && /tmp/second
