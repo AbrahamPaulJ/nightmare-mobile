@@ -460,8 +460,11 @@ class WorkflowStore(private val dir: File) {
         return workflowFromJson(f.readText())
     }
 
+    /** ⚠ The bytes a file that holds nothing is made of: zero, tab, line feed, carriage return, space ([keepUnreadable]). */
+    private val NOTHING = byteArrayOf(0, 9, 10, 13, 32)
+
     /** ⭐ Where [keepUnreadable] puts [name]'s copy. ⚠ Not `.json` at its end, which is what [saved] lists a flow by. */
-    fun unreadableCopy(name: String) = File(dir, "$name.json.unreadable")
+    private fun unreadableCopy(name: String) = File(dir, "$name.json.unreadable")
 
     /**
      * ⭐ Review four, the owner's call (2026-12-24): [name]'s file, when it will not read ([load] threw), copied ONCE
@@ -472,7 +475,8 @@ class WorkflowStore(private val dir: File) {
      * ⚠ Once: a copy that is there stays, whatever the file holds now. A later unreadable file may be the emptier of the
      * two (a save cut short by a full disk), and it would replace the copy that holds a flow; and the same file met
      * again at the next start is not written a second time.
-     * ⚠ An empty file is not kept: it holds nothing, and it would be the one copy.
+     * ⚠ An empty file is not kept, nor one of nothing but zero bytes and blanks, which is what a save cut off by a power
+     * loss can leave: it holds nothing, and it would be the one copy.
      * ⚠ Written beside and moved, as [save] does: a copy cut short under its final name would count as the one copy.
      * ⚠ Never a flow: [saved] lists `.json` at the END of a name, and [validName] refuses a name with a dot in it, so
      * no list, open, rename or delete reaches it. `PickedFiles.sweep` does read it (any name with `.json` in it), as
@@ -481,10 +485,13 @@ class WorkflowStore(private val dir: File) {
     fun keepUnreadable(name: String): File? {
         val src = file(name)
         val copy = unreadableCopy(name)
-        if (!src.isFile || src.length() == 0L || copy.exists()) return null
+        if (!src.isFile || copy.exists()) return null
+        // ⚠ Read once: what is judged here is what is written below.
+        val held = src.readBytes()
+        if (held.all { it in NOTHING }) return null
         val tmp = File(dir, "${copy.name}.${System.nanoTime()}.tmp")
         try {
-            src.copyTo(tmp, overwrite = true)
+            tmp.writeBytes(held)
             java.nio.file.Files.move(tmp.toPath(), copy.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
         } finally {
             tmp.delete()

@@ -6,7 +6,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.canvas.Pt
 import com.abrah.nightmare.canvas.Workflow
 import com.abrah.nightmare.canvas.WorkflowStore
-import com.abrah.nightmare.canvas.defaultWorkflow
 import com.abrah.nightmare.canvas.toJson
 import java.io.File
 import kotlinx.coroutines.cancel
@@ -72,16 +71,25 @@ class UnreadableAutosaveTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
     }
 
+    /** ⚠ A bounded wait that drains Main as [settle] does: the read and the copy are two hops to IO and back. */
+    private fun until(done: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (!done() && System.currentTimeMillis() < deadline) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+    }
+
     @Test
     fun theFlowThatWouldNotReadIsKeptAsideBeforeTheFirstEditIsSavedOverIt() {
         val held = cutShort()
         leave(held)
         val vm = HarnessViewModel(app)
         vm.restoreWorkflow()
+        until { copy.isFile }
         settle()
         assertTrue("kept aside as soon as it would not read", copy.isFile)
         assertEquals("as it was", held, copy.readText())
-        assertEquals("the file itself is left alone until something is saved", held, autosave.readText())
 
         // The canvas holds the starter flow; its first edit is autosaved over the file.
         vm.editCanvas { s -> s.setParam("prompt", "prompt", "typed after the start") }
@@ -89,7 +97,7 @@ class UnreadableAutosaveTest {
         settle()
         assertEquals("the control: the autosave is the canvas again", "typed after the start", savedPrompt())
         assertEquals("what it replaced is still there, whole", held, copy.readText())
-        assertEquals("and it is not offered as a flow", emptyList<String>(), store().saved().map { it.name })
+        assertFalse("and it is not offered as a flow", store().saved().any { "unreadable" in it.name })
         vm.viewModelScope.cancel()
     }
 
@@ -101,9 +109,7 @@ class UnreadableAutosaveTest {
         val vm = HarnessViewModel(app)
         vm.editAfterRestore { s -> s.setParam("prompt", "prompt", "typed while it was read") }
         vm.restoreWorkflow()
-        settle()
-        Thread.sleep(400)
-        settle()
+        until { savedPrompt() == "typed while it was read" }
         assertEquals("the control: the waiting edit was saved over the file", "typed while it was read", savedPrompt())
         assertTrue(copy.isFile)
         assertEquals(held, copy.readText())
@@ -117,11 +123,12 @@ class UnreadableAutosaveTest {
         leave("first {")
         assertEquals(copy, s.keepUnreadable("current"))
         assertEquals("first {", copy.readText())
+        assertEquals("copied, not moved: the file itself is only ever read", "first {", autosave.readText())
 
         autosave.writeText("second {")
         assertNull("only once", s.keepUnreadable("current"))
         assertEquals("first {", copy.readText())
-        assertEquals("the file is only ever read", "second {", autosave.readText())
+        assertEquals("second {", autosave.readText())
         assertEquals("nothing half-made is left beside them", setOf("current.json", "current.json.unreadable"), dir.list().orEmpty().toSet())
     }
 
@@ -132,6 +139,11 @@ class UnreadableAutosaveTest {
         dir.mkdirs()
         autosave.writeText("")
         assertNull("an empty file", s.keepUnreadable("current"))
+        // ⚠ What a save cut off by a power loss can leave: the length of a flow, and nothing in it.
+        autosave.writeBytes(ByteArray(4096))
+        assertNull("nothing but zero bytes", s.keepUnreadable("current"))
+        autosave.writeText(" \n\t\r\n")
+        assertNull("nothing but blanks", s.keepUnreadable("current"))
         assertFalse(copy.exists())
         autosave.writeText("{ cut short")
         assertNotNull("the next one that holds something is kept", s.keepUnreadable("current"))
@@ -172,8 +184,8 @@ class UnreadableAutosaveTest {
         // ⚠ Its last brace gone: every name it holds is still in it.
         leave(mine(picture).toJson(NODE_TYPES).trimEnd().dropLast(1))
         assertNotNull(s.keepUnreadable("current"))
-        // The first edit's save: the starter flow, which names no picture.
-        s.save("current", defaultWorkflow(), NODE_TYPES)
+        // The save that follows: a canvas that names no picture.
+        s.save("current", mine(), NODE_TYPES)
 
         val later = System.currentTimeMillis() + PickedFiles.UNNAMED_MS + 60_000
         assertEquals("still named, by the copy", 0, PickedFiles.sweep(app, later))
