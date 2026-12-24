@@ -388,19 +388,12 @@ internal fun MaskToolbar(
     var maskPicture by remember(maskUri) { mutableStateOf<android.graphics.Bitmap?>(null) }
     if (maskUri.isNotBlank()) {
         androidx.compose.runtime.LaunchedEffect(maskUri) {
-            maskPicture = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                runCatching { com.abrah.nightmare.AddObjects.load(context, maskUri)?.let { com.abrah.nightmare.InpaintPixels.lumaAlpha(it) } }
-                    .getOrNull()
-            }
+            maskPicture = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { maskPictureAlpha(context, maskUri) }
         }
     }
     val pickMaskPicture = rememberImagePick { uri -> onSetParam(com.abrah.nightmare.SdSampler.MASK_IMAGE, uri) }
     fun framed(resolved: com.abrah.nightmare.MaskState) =
-        com.abrah.nightmare.MaskFraming.toFrame(
-            maskPicture?.let { resolved.plus(com.abrah.nightmare.MaskOp.Layer(listOf(com.abrah.nightmare.MaskOp.Placed(it, exact = true)))) }
-                ?: resolved,
-            frame.x, frame.y, frame.w, frame.h,
-        )
+        com.abrah.nightmare.MaskFraming.toFrame(resolved.withMaskPicture(maskPicture), frame.x, frame.y, frame.w, frame.h)
     val par = com.abrah.nightmare.segment.Parser
     // ⭐⭐ The objects' rings are ops on THIS layer ([com.abrah.nightmare.MaskOp.ObjectRing]),
     // drawn round where each object sits now — the sampler's own rule
@@ -1365,3 +1358,18 @@ private fun RowScope.LayerTool(
  * with the new crop, so a stroke made before the cut landed was stored off by the crop (review canvas-and-mask-7).
  */
 internal fun <T> maskViewOf(raw: T, cut: Pair<T, CropRect>?): Pair<T, CropRect> = cut ?: (raw to CropRect.WHOLE)
+
+/**
+ * ⭐ The mask PICTURE ([com.abrah.nightmare.SdSampler.MASK_IMAGE]) as the sampler reads it: white = repaint, as an
+ * alpha mask ([com.abrah.nightmare.InpaintPixels.lumaAlpha]). Null when there is none, it cannot be read, or it masks
+ * nothing. ⚠ Blocking: off the main thread. Shared by the mask window and the inspector's Mask tile, which did not draw
+ * the picture at all (review canvas-and-mask-1).
+ */
+internal fun maskPictureAlpha(context: android.content.Context, uri: String): android.graphics.Bitmap? =
+    if (uri.isBlank()) null
+    else runCatching { com.abrah.nightmare.AddObjects.load(context, uri)?.let { com.abrah.nightmare.InpaintPixels.lumaAlpha(it) } }
+        .getOrNull()
+
+/** ⚠ Pure: [this] mask with the mask picture's [alpha] over it as a layer of its own, drawn exactly, as the sampler adds it. */
+internal fun com.abrah.nightmare.MaskState.withMaskPicture(alpha: android.graphics.Bitmap?): com.abrah.nightmare.MaskState =
+    alpha?.let { plus(com.abrah.nightmare.MaskOp.Layer(listOf(com.abrah.nightmare.MaskOp.Placed(it, exact = true)))) } ?: this

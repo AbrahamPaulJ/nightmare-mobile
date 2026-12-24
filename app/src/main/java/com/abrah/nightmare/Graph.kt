@@ -905,7 +905,10 @@ data class Graph(val nodes: List<Node>) {
                 if (n.type in FRAMES_PICTURE_TYPES) drop = drop + framing
                 // ⚠ …and the placed OBJECTS: they sat on the old picture
                 // (reported 2026-09-23 — a new photo kept the old objects).
-                if (n.type in PAINTS_PICTURE_TYPES) drop = drop + MaskNode.OPS + MaskNode.PAINTED_ON + AddObjects.PARAM + AddObjects.ORIGINAL
+                // ⚠ Review canvas-and-mask-1: the mask PICTURE too (GitHub #179): it was picked for the old photo, and Run
+                // stretched it over the new one with nothing on the Mask tile to say so (the owner's call, 2026-12-24).
+                if (n.type in PAINTS_PICTURE_TYPES) drop = drop + MaskNode.OPS + MaskNode.PAINTED_ON + AddObjects.PARAM + AddObjects.ORIGINAL +
+                    SdSampler.MASK_IMAGE
                 if (drop.isEmpty()) n else n.copy(params = n.params - drop)
             }
         })

@@ -252,6 +252,10 @@ internal fun InpaintEditors(
     // ⚠ Read so these redraw when a parse or a tap lands in its cache.
     val parsed = com.abrah.nightmare.segment.Parser.epoch
     val tapped = com.abrah.nightmare.segment.Segmenter.epoch
+    // ⭐ Review canvas-and-mask-1: the mask PICTURE, drawn as the mask window draws it. The tile left it out, so a mask
+    // picture looked like no mask at all. Loaded in the tile's own pass, off the main thread.
+    val maskUri = node.params[com.abrah.nightmare.SdSampler.MASK_IMAGE].orEmpty()
+    val tileContext = LocalContext.current.applicationContext
     // ⚠⚠⚠ **Rendered at THUMBNAIL size, and OFF the main thread.** These
     // tiles are a third of a phone wide, and they were built on the main thread
     // in the frame that opens the sheet: the objects composited onto the full
@@ -266,10 +270,11 @@ internal fun InpaintEditors(
         val stored = if (photoBmp == null) stored0 else com.abrah.nightmare.AddObjects.resolveRings(
             stored0, com.abrah.nightmare.AddObjects.of(live), objectCuts, photoBmp.width, photoBmp.height,
         )
-        if (stored.isEmpty && padding == null) return base.asImageBitmap()
+        val picture = maskPictureAlpha(tileContext, maskUri)
+        if (stored.isEmpty && picture == null && padding == null) return base.asImageBitmap()
         val out = base.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
         val canvas = android.graphics.Canvas(out)
-        if (!stored.isEmpty) {
+        if (!stored.isEmpty || picture != null) {
             val state = com.abrah.nightmare.MaskFraming.toFrame(
                 // ⚠⚠⚠ `pick =` too — it was missing HERE once, and an auto mask
                 // drew as nothing on this thumbnail (2026-09-23). Cache only.
@@ -279,7 +284,7 @@ internal fun InpaintEditors(
                     subject = { photoBmp?.let { com.abrah.nightmare.segment.SubjectMatte.cached(null, it) } },
                 ) { x, y ->
                     photoBmp?.let { com.abrah.nightmare.segment.Segmenter.cached(it, x, y)?.candidates }
-                },
+                }.withMaskPicture(picture),
                 rect.x, rect.y, rect.w, rect.h,
             )
             val overlay = com.abrah.nightmare.MaskRaster.overlay(state, out.width, out.height, com.abrah.nightmare.MaskRaster.OVERLAY_RGB)
@@ -296,7 +301,7 @@ internal fun InpaintEditors(
     // passes chained through state landed a frame apart.
     val tiles2 = rememberOffMain(
         node.id, "tiles", photo, objectCuts, rect, outW0, outH0, pad,
-        ops, grow, feather, parsed, tapped, objectsRaw,
+        ops, grow, feather, parsed, tapped, objectsRaw, maskUri,
     ) {
         val src = photo?.asAndroidBitmap() ?: return@rememberOffMain null
         val shown = if (objectCuts.isEmpty()) src else com.abrah.nightmare.AddObjects.composite(src, objectCuts)
