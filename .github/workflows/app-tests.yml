@@ -92,7 +92,7 @@ jobs:
         run: |
           if grep -q 'create("github")' app/build.gradle.kts; then echo "name=GithubDebug" >> "$GITHUB_OUTPUT"; else echo "name=Debug" >> "$GITHUB_OUTPUT"; fi
       - name: Compile main and unit-test Kotlin (${{ steps.v.outputs.name }})
-        run: bash ./gradlew --console=plain compile${{ steps.v.outputs.name }}Kotlin compile${{ steps.v.outputs.name }}UnitTestKotlin
+        run: bash .github/ci/gradle.sh compile${{ steps.v.outputs.name }}Kotlin compile${{ steps.v.outputs.name }}UnitTestKotlin
 
   tests:
     name: ${{ matrix.label }}
@@ -154,9 +154,9 @@ jobs:
         run: |
           mapfile -t ARGS < "$RUNNER_TEMP/gradle-args"
           echo "./gradlew ${ARGS[*]}"
-          set +e -o pipefail
-          bash ./gradlew --console=plain --continue "${ARGS[@]}" 2>&1 | tee "$RUNNER_TEMP/gradle.log"
-          code=${PIPESTATUS[0]}
+          set +e
+          bash .github/ci/gradle.sh "${ARGS[@]}"
+          code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"
           # A test task whose inputs match an earlier run is restored from Gradle's build cache, not run again.
           if grep -qE 'Task :app:test[A-Za-z]* FROM-CACHE' "$RUNNER_TEMP/gradle.log"; then
