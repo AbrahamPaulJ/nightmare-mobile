@@ -1160,22 +1160,14 @@ internal fun BatchDialog(
     val maxMult = maxStepMultiple(sweep)
     val fitted = remember(from, to, mult, sweep) {
         var m = mult.coerceIn(1, maxMult)
-        val span0 = (to - from).coerceAtLeast(0f)
         // Coarsen while the count is over the ceiling.
-        while (m < maxMult &&
-            (span0 / (sweep.step * m).toFloat()).toInt() + 1 >
-            com.abrah.nightmare.BatchParams.MAX_PER_AXIS
-        ) m++
+        while (m < maxMult && sweepCount(from, to, sweep.step, m) > com.abrah.nightmare.BatchParams.MAX_PER_AXIS) m++
         // …then fine down while the count is under the floor.
-        while (m > 1 &&
-            (span0 / (sweep.step * m).toFloat()).toInt() + 1 <
-            com.abrah.nightmare.BatchParams.MIN_PER_AXIS
-        ) m--
+        while (m > 1 && sweepCount(from, to, sweep.step, m) < com.abrah.nightmare.BatchParams.MIN_PER_AXIS) m--
         m
     }
     val step = (sweep.step * fitted).toFloat()
-    val span = (to - from).coerceAtLeast(0f)
-    val n = if (step <= 0f) 0 else (span / step).toInt() + 1
+    val n = sweepCount(from, to, sweep.step, fitted)
     val snappedTo = from + step * (n - 1).coerceAtLeast(0)
     val dp = if (sweep.int) 0 else if (sweep.step < 0.1) 2 else 1
     val values = if (n <= 0) emptyList() else (0 until n).map { i ->
@@ -1327,8 +1319,21 @@ internal fun BatchDialog(
     )
 }
 
+/**
+ * ⚠⚠ Pure: how many values a sweep [from]..[to] holds when one step is [mult] of the knob's own increments
+ * ([knobStep]). Counted in WHOLE increments. It was `(span / step).toInt() + 1` on the sliders' Floats, and a quotient
+ * of two of those lands a hair under a whole number as often as on it (0.35 - 0.05 over 0.05 is 5.9999995): about
+ * one range in four lost its last value, "To" read one step short of where the slider stood, and a sweep of two
+ * neighbouring values was refused as not a batch. [com.abrah.nightmare.BatchValues.parse] guards the same sum.
+ */
+internal fun sweepCount(from: Float, to: Float, knobStep: Double, mult: Int): Int {
+    if (knobStep <= 0.0 || mult <= 0) return 0
+    val increments = Math.round((to - from).coerceAtLeast(0f) / knobStep).toInt()
+    return increments / mult + 1
+}
+
 /** ⚠ Snap to the knob's own increment, so a slider cannot land between values. */
-private fun snapToStep(v: Float, sweep: com.abrah.nightmare.BatchParams.Sweep): Float {
+internal fun snapToStep(v: Float, sweep: com.abrah.nightmare.BatchParams.Sweep): Float {
     val s = sweep.step.toFloat()
     if (s <= 0f) return v
     return ((v / s).roundToInt() * s).coerceIn(sweep.min.toFloat(), sweep.max.toFloat())
