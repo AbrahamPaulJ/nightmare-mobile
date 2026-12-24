@@ -76,6 +76,25 @@ internal fun upscaleRunTimes(r: GraphRun, node: String = "upscale"): Map<String,
     TOTAL_MS_KEY to r.totalMs,
 )
 
+/**
+ * ⭐ The times of the picture Output [node] shows, from its Run's own: [run] (each node's ms) and [total] (the whole run's,
+ * null when not known). When it shows a look enlarged after the Run ([upscaled]), that upscale is the node's time, and
+ * the whole flow is the Run's total with the node's own step swapped for it (the owner, 2026-12-24: "Add the upscale to
+ * the total", so the rows add up). ⚠⚠ Derived from the Run's numbers every time, never from a total already shown: the
+ * same look again, a cache hit, a look switched off and on, or another upscaler counts its upscale once, and a look
+ * that is not enlarged has the Run's total. ⚠ [upscaleMs] not known (read from another session's cache): no upscale time,
+ * and the Run's total as it was.
+ */
+internal fun shownTimes(
+    run: Map<String, Long>, total: Long?, node: String?, upscaled: Boolean, upscaleMs: Long?,
+): Map<String, Long> {
+    fun withTotal(m: Map<String, Long>, t: Long?) = if (t == null) m else m + (TOTAL_MS_KEY to t)
+    if (node == null || !upscaled) return withTotal(run, total)
+    val rest = run - node
+    if (upscaleMs == null) return withTotal(rest, total)
+    return withTotal(rest + (node to upscaleMs), total?.let { (it - (run[node] ?: 0L)).coerceAtLeast(0L) + upscaleMs })
+}
+
 /** ⭐ Which flow the canvas holds, for its draft ([HarnessViewModel.keepDraft]); survives a cold start. */
 private const val DRAFT_KEY_PREF = "flow_draft_key"
 
@@ -2969,18 +2988,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val bmp = shown?.let { imageFor(it) }
         // ⭐ A look enlarged after the Run: this node's time is that upscale's ([upscaleLook]), not the Run's pass-through.
         // ⚠ None when it is not known (read from the cache): the pass-through's few ms are not the upscale's.
-        val look = postLooks.of(nodeId)?.items?.firstOrNull { it.imageId == shown }?.takeIf { it.upscaled }
+        // ⭐ …and the whole flow is the Run's plus that upscale, once ([shownTimes]).
+        val look = upscaledLook(nodeId, shown)
+        val t = shownTimes(nodeMs.toMap(), lastRunMs, nodeId, look != null, look?.upscaleMs)
         return detailsOfGraph(
             g, nodeId,
             width = bmp?.width ?: 0,
             height = bmp?.height ?: 0,
-            times = { id ->
-                when {
-                    id == TOTAL_MS_KEY -> lastRunMs
-                    look != null && id == nodeId -> look.upscaleMs
-                    else -> nodeMs[id]
-                }
-            },
+            times = { id -> t[id] },
             ranOn = nodeRanOn.toMap(),
             fixed = fixedFor(canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first, canvas.workflow.graph),
             clip = canvas.videos[nodeId]?.let(::clipLengthOf),
@@ -2988,6 +3003,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail }
         }
     }
+
+    /** ⭐ The look [imageId] on Output [nodeId] when it was enlarged after the Run ([Look.upscaled]), or null. */
+    private fun upscaledLook(nodeId: String?, imageId: String?): Look? =
+        if (nodeId == null || imageId == null) null
+        else postLooks.of(nodeId)?.items?.firstOrNull { it.imageId == imageId }?.takeIf { it.upscaled }
 
 
     // ---- a flow naming a model that is not here -----------------------------
@@ -8828,9 +8848,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val current = origin != null && (auto || canvas.previews[origin]?.first == imageId || canvas.rendered[origin] == imageId)
         // ⭐ A look enlarged after the Run ([upscaleLook]): its Output's time is that upscale's, not the Run's pass-through.
         // ⚠ Not known (read from the cache): no time for it, or Info said "Time · upscale: 12ms".
-        val look = origin?.let { o -> postLooks.of(o)?.items?.firstOrNull { it.imageId == imageId }?.takeIf { it.upscaled }?.let { o to it.upscaleMs } }
-        val times = given ?: if (!current) emptyMap() else (look?.let { nodeMs.toMap() - it.first } ?: nodeMs.toMap()) +
-            listOfNotNull(lastRunMs?.takeIf { whole }?.let { TOTAL_MS_KEY to it }, look?.let { (o, ms) -> ms?.let { o to it } })
+        // ⭐ The whole flow is the Run's plus that upscale, derived from the Run's own total each time ([shownTimes]):
+        // [replaceLook] writes it over the item's, so a second look never adds to the first's.
+        val look = upscaledLook(origin, imageId)
+        val times = given ?: if (!current) emptyMap()
+            else shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { whole }, origin, look != null, look?.upscaleMs)
         val ranOn = if (!current) emptyMap() else nodeRanOn.toMap()
         val originalId = if (batchId != null && !auto) null else origin
             ?.takeIf { canvas.previews[it]?.first == imageId }?.let { postLooks.of(it)?.original?.imageId }?.takeIf { it != imageId }
@@ -9953,7 +9975,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val nodeId = canvas.rendered.entries.firstOrNull { it.value == imageId }?.key
             ?: canvas.previews.entries.firstOrNull { it.value.first == imageId }?.key
         val bmp = ops.images.get(imageId)
-        val times = buildMap { nodeMs.forEach { (k, v) -> put(k, v) }; lastRunMs?.let { put(TOTAL_MS_KEY, it) } }
+        // ⭐ "Time taken" is Info's whole flow: with an upscale tried after the Run, once ([shownTimes]).
+        val look = upscaledLook(nodeId, imageId)
+        val times = shownTimes(nodeMs.toMap(), lastRunMs, nodeId, look != null, look?.upscaleMs)
         return pngInfoOf(canvas.workflow, canvas.savedView, nodeId, bmp?.width ?: 0, bmp?.height ?: 0, times,
             System.currentTimeMillis(), "", BuildConfig.VERSION_NAME, nodeRanOn.toMap(), fixedFor(imageId, g)) { id -> com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail } }
     }
