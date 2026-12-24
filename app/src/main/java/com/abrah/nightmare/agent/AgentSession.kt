@@ -249,7 +249,7 @@ class AgentSession(
     }
 
     /**
-     * ⭐ The provider's model list for the search box — fetched ONCE per provider, address and key
+     * ⭐ The provider's model list for the search box, fetched ONCE per provider, address and key
      * ([listFor]), when the box first takes focus, then filtered locally as the person types (no
      * request per keystroke). [typedKey] is a key typed but not yet saved.
      * ⚠ Review round 2, network-clients-5: kept per provider alone, a changed Other address still
