@@ -405,7 +405,7 @@
     <string name="describe_replace">Replace your prompt</string>
     <string name="describe_failed">Could not describe the picture: %1$s</string>
     <string name="describe_unreadable">the picture can no longer be read</string>
-    <string name="describe_empty">the model wrote nothing for this picture. Try another picture or another style</string>
+    <string name="describe_empty">the model wrote nothing for this picture. Try another picture, or another choice under Write</string>
     <string name="describe_needs_title">Describing needs a model</string>
     <string name="describe_needs_body">%1$s writes a prompt from a picture, on this phone, offline. Download it (%2$s)? The picture is described as soon as it lands.</string>
     <string name="describe_about">Writes a prompt from a picture: the picture button on a prompt. Florence-2 PromptGen (Microsoft, MiaoshouAI), run offline on the CPU.</string>
