@@ -1875,10 +1875,12 @@ internal fun SizePill(
 @Composable
 internal fun LengthPill(path: String, known: ClipLength? = null, tint: Color? = null) {
     val ctx = LocalContext.current
-    val length by androidx.compose.runtime.produceState(known, path, known) {
-        if (value == null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ClipLength.reader(java.io.File(path)) }
+    // ⚠ Fresh for each clip: the Results viewer swipes [path] under one pill, and a kept state showed the last clip's length.
+    val length = remember(path, known) { mutableStateOf(known) }
+    LaunchedEffect(path, known) {
+        if (length.value == null) length.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ClipLength.reader(java.io.File(path)) }
     }
-    val c = length ?: return
+    val c = length.value?.takeIf { !it.still } ?: return
     com.abrah.nightmare.ui.MetaPill(onPicture = tint != null) {
         Text(clipLengthText(ctx, c, framesToo = false), Modifier.padding(end = 8.dp), style = com.abrah.nightmare.ui.metaValueStyle())
     }

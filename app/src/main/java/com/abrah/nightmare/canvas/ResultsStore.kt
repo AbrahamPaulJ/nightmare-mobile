@@ -120,6 +120,9 @@ data class Result(
 data class ClipLength(val ms: Long, val frames: Int? = null) {
     val fps: Int? get() = frames?.takeIf { it > 1 && ms > 0 }?.let { Math.round(it * 1000.0 / ms).toInt() }
 
+    /** ⚠ One frame, or under a tenth of a second (Wan's Seconds 0): a still picture, with no length worth a row or a pill. */
+    val still: Boolean get() = frames == 1 || ms < 100
+
     companion object {
         /** ⚠ Opens the file: never on the main thread. Null when it is not there or names no duration. */
         fun of(f: File): ClipLength? = if (!f.isFile) null else runCatching {

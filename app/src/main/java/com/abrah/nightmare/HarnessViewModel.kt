@@ -63,6 +63,9 @@ private const val TOTAL_MS_KEY = com.abrah.nightmare.ui.ResultFilter.TOTAL_MS_KE
 /** ⭐ The one node of UltraFix's kept flow ([HarnessViewModel.ultrafixResult]): Info names its time "Time · UltraFix". */
 internal const val ULTRAFIX_NODE = "ultrafix"
 
+/** ⚠ Below this an Output's "upscale" only passed its picture on: an enlargement through the backend takes far longer. */
+private const val PASS_THROUGH_MS = 100L
+
 /**
  * ⭐ What an upscale run outside a canvas Run cost, as [com.abrah.nightmare.canvas.Result.times] keeps it: the enlarging
  * node's own time and the whole run's (the owner, 2026-12-24: "the info shown in results dont show time for upscale").
@@ -2965,12 +2968,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val shown = canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first
         val bmp = shown?.let { imageFor(it) }
         // ⭐ A look enlarged after the Run: this node's time is that upscale's ([upscaleLook]), not the Run's pass-through.
-        val lookMs = postLooks.of(nodeId)?.items?.firstOrNull { it.imageId == shown }?.upscaleMs
+        // ⚠ None when it is not known (read from the cache): the pass-through's few ms are not the upscale's.
+        val look = postLooks.of(nodeId)?.items?.firstOrNull { it.imageId == shown }?.takeIf { it.upscaled }
         return detailsOfGraph(
             g, nodeId,
             width = bmp?.width ?: 0,
             height = bmp?.height ?: 0,
-            times = { id -> if (id == TOTAL_MS_KEY) lastRunMs else lookMs?.takeIf { id == nodeId } ?: nodeMs[id] },
+            times = { id ->
+                when {
+                    id == TOTAL_MS_KEY -> lastRunMs
+                    look != null && id == nodeId -> look.upscaleMs
+                    else -> nodeMs[id]
+                }
+            },
             ranOn = nodeRanOn.toMap(),
             fixed = fixedFor(canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first, canvas.workflow.graph),
             clip = canvas.videos[nodeId]?.let(::clipLengthOf),
@@ -8817,9 +8827,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // this picture is still its node's latest output, or the times would be another run's.
         val current = origin != null && (auto || canvas.previews[origin]?.first == imageId || canvas.rendered[origin] == imageId)
         // ⭐ A look enlarged after the Run ([upscaleLook]): its Output's time is that upscale's, not the Run's pass-through.
-        val lookMs = origin?.let { o -> postLooks.of(o)?.items?.firstOrNull { it.imageId == imageId }?.upscaleMs?.let { o to it } }
-        val times = given ?: if (!current) emptyMap() else nodeMs.toMap() +
-            listOfNotNull(lastRunMs?.takeIf { whole }?.let { TOTAL_MS_KEY to it }, lookMs)
+        // ⚠ Not known (read from the cache): no time for it, or Info said "Time · upscale: 12ms".
+        val look = origin?.let { o -> postLooks.of(o)?.items?.firstOrNull { it.imageId == imageId }?.takeIf { it.upscaled }?.let { o to it.upscaleMs } }
+        val times = given ?: if (!current) emptyMap() else (look?.let { nodeMs.toMap() - it.first } ?: nodeMs.toMap()) +
+            listOfNotNull(lastRunMs?.takeIf { whole }?.let { TOTAL_MS_KEY to it }, look?.let { (o, ms) -> ms?.let { o to it } })
         val ranOn = if (!current) emptyMap() else nodeRanOn.toMap()
         val originalId = if (batchId != null && !auto) null else origin
             ?.takeIf { canvas.previews[it]?.first == imageId }?.let { postLooks.of(it)?.original?.imageId }?.takeIf { it != imageId }
@@ -9633,17 +9644,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ Work no sampler did, named by the work (the owner, 2026-12-24: "the info shown in results dont show time
             // for upscale"): an Output that enlarged its picture, and UltraFix. ⚠ The node asked about keeps its own row below.
             val work = order.filter { (reach == null || it.id in reach) && it.id != upTo && !isSampler(it.type) }
-                .mapNotNull { n -> infoWorkOf(n, g)?.let { n to it } }
-                .mapNotNull { (n, label) -> times(n.id)?.let { Triple(n, label, it) } }
+                .mapNotNull { n -> times(n.id)?.let { ms -> infoWorkOf(n, g, ms)?.let { Triple(n, it, ms) } } }
             for ((n, label, ms) in work) {
                 val named = if (work.size > 1) label + " · " + com.abrah.nightmare.logNameOf(n.id, g, nodeTypes) else label
                 out += named to com.abrah.nightmare.canvas.formatMs(ms)
             }
             // ⚠ The node being asked about, when it is not one of those — an
             // auto-upscaling output, or any node that ran work of its own.
-            if (upTo != null && samplers.none { it.id == upTo }) {
-                times(upTo)?.let {
-                    out += ("Time · " + com.abrah.nightmare.logNameOf(upTo, g, nodeTypes)) to com.abrah.nightmare.canvas.formatMs(it)
+            // ⭐ Named by its work, as the rows above. ⚠⚠ An Output that enlarged nothing has no row: it only passed its
+            // picture on, and "Time · output: 12ms" read as the time the output took (the owner, 2026-12-24: "time. output
+            // is misleading as its usually a few ms"). The time it took is "Time · whole flow".
+            val asked = upTo?.let { g.byId[it] }
+            if (asked != null && samplers.none { it.id == asked.id }) times(asked.id)?.let { ms ->
+                val label = infoWorkOf(asked, g, ms)
+                if (label != null || asked.type != MediaOutputNode.name) {
+                    out += (label ?: ("Time · " + com.abrah.nightmare.logNameOf(asked.id, g, nodeTypes))) to com.abrah.nightmare.canvas.formatMs(ms)
                 }
             }
             times(TOTAL_MS_KEY)?.let {
@@ -9674,6 +9689,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         fun appendLength() {
             val c = clip ?: return
             val song = g.nodes.any { it.type == com.abrah.nightmare.music.MusicNode.name }
+            // ⚠ A one-frame clip (Wan's Seconds 0) is a still: "Length: 0.0 s" says nothing true.
+            if (!song && c.still) return
             out += text(R.string.info_length) to com.abrah.nightmare.canvas.clipLengthText(getApplication(), c, framesToo = !song)
         }
 
@@ -9732,9 +9749,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         return out
     }
 
-    /** ⭐ The Info label of the work [n] did that no sampler did, or null: "Time · upscale", "Time · UltraFix". */
-    private fun infoWorkOf(n: Node, g: Graph): String? = when {
-        MediaOutputNode.autoUpscales(n) -> text(R.string.info_time_upscale)
+    /**
+     * ⭐ The Info label of the work [n] did that no sampler did, in [ms], or null: "Time · upscale", "Time · UltraFix".
+     * ⚠ An upscale under [PASS_THROUGH_MS] enlarged nothing: the picture was passed on (too large, refused), or the item
+     * was kept before 2026-12-24, when an upscale tried after the Run left the Run's few ms of pass-through as its time.
+     */
+    private fun infoWorkOf(n: Node, g: Graph, ms: Long): String? = when {
+        // ⚠ A clip is passed through untouched, its Upscale box dimmed, whatever the box says ([MediaOutputNode.UPSCALE]).
+        MediaOutputNode.autoUpscales(n) && !MediaOutputNode.takesVideo(g, n, nodeTypes) ->
+            text(R.string.info_time_upscale).takeIf { ms >= PASS_THROUGH_MS }
+        // ⭐ The retired Upscale node, in a flow kept before the Output enlarged: the same work.
+        n.type == UpscaleNode.name -> text(R.string.info_time_upscale).takeIf { ms >= PASS_THROUGH_MS }
         n.id == ULTRAFIX_NODE && n.type == "core.image" && g.nodes.size == 1 -> text(R.string.info_time_ultrafix)
         else -> null
     }

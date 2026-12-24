@@ -73,6 +73,13 @@ class ClipLengthInfoTest {
         assertEquals("30.0 s", vm.detailsOf(r).toMap()[length])
     }
 
+    /** ⚠ Wan's Seconds 0 is one frame, a still: no "Length: 0.0 s". */
+    @Test
+    fun aOneFrameClipHasNoLength() {
+        val r = kept(Graph(listOf(Node("wan", WanVideoNode.name), out("wan"))), ClipLength(41, 1))
+        assertEquals(null, vm.detailsOf(r).toMap()[length])
+    }
+
     /** ⚠ A clip kept before the length was stored: read once off the main thread, then shown. */
     @Test
     fun anOlderClipIsReadOnce() {

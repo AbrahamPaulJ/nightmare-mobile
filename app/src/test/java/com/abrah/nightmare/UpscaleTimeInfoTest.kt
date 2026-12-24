@@ -76,6 +76,20 @@ class UpscaleTimeInfoTest {
         assertEquals("4x", info["Upscale"])
     }
 
+    /**
+     * ⚠ A few ms under an upscaling Output is a pass-through, not an upscale: a picture too large to enlarge, or an item
+     * kept before 2026-12-24 whose look was enlarged after the Run while its times stayed the Run's.
+     */
+    @Test
+    fun aPassThroughIsNotAnUpscaleTime() {
+        val id = picture()
+        val flow = Workflow(MediaOutputNode.upscaleGraph("/somewhere/r1.png", "realesrgan_x4", 4), emptyMap())
+        vm.keepResult(id, flow = flow, times = mapOf("upscale" to 12L, "@@total" to 30_000L))
+        val info = vm.detailsOf(keptAs(id)).toMap()
+        assertFalse(upscale in info)
+        assertEquals("30.0s", info["Time · whole flow"])
+    }
+
     @Test
     fun ultraFixSaysWhatItTook() {
         val id = picture()
@@ -113,6 +127,24 @@ class UpscaleTimeInfoTest {
         val id = picture()
         vm.keepLanded(mapOf(out to Value.Image(id, 8, 8)), w)
         assertFalse(upscale in vm.detailsOf(keptAs(id)).toMap())
+    }
+
+    /**
+     * ⭐ The owner, 2026-12-24: "time. output is misleading as its usually a few ms". The canvas Info of an Output that
+     * enlarged nothing has no time row of its own (the whole flow's says what it took); one that enlarged names the work.
+     */
+    @Test
+    fun theCanvasInfoOfAnOutputNamesItsWork() {
+        vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+        val g = vm.canvas.workflow.graph
+        val out = g.nodes.first { it.type == MediaOutputNode.name }.id
+        vm.noteNodeRun(NodeRun(out, MediaOutputNode.name, Outcome.RAN, 12, ""))
+        assertFalse("no pass-through time", vm.detailsOfNode(out).any { it.second == "12ms" })
+        vm.updateCanvas(vm.canvas.copy(workflow = vm.canvas.workflow.copy(graph = g.withParams(out, mapOf(MediaOutputNode.UPSCALE to "true")))))
+        vm.noteNodeRun(NodeRun(out, MediaOutputNode.name, Outcome.RAN, 8_200, ""))
+        val info = vm.detailsOfNode(out)
+        assertEquals("8.2s", info.toMap()[upscale])
+        assertFalse(info.any { it.first.endsWith("· output") })
     }
 
     /** ⭐ An upscale tried after the Run rewrites autosave's item: its times follow the look it now shows. */
