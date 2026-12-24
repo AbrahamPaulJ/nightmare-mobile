@@ -257,8 +257,14 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 // ⚠ `full=1` runs every leg past a clean control: proves no leg aborts, on a phone that renders clean.
                 val full = fault["full"] == "1"
                 val env = fault - "full"
-                if (env.isNotEmpty()) say("diagnose: injected on every leg: $env")
-                say(diagnoseBlank(model, inject = env, stopWhenClean = !full).report(ModelCatalog.byId(model)?.label ?: model))
+                // ⚠ A switch only, never the loader's variables or a file ([injectable]).
+                val refused = env.filterNot { (k, v) -> injectable(k, v) }.keys
+                if (refused.isNotEmpty()) {
+                    say("diagnose: $refused cannot be injected: a fault is a switch (a number or a word), not a file", bad = true)
+                } else {
+                    if (env.isNotEmpty()) say("diagnose: injected on every leg: $env")
+                    say(diagnoseBlank(model, inject = env, stopWhenClean = !full).report(ModelCatalog.byId(model)?.label ?: model))
+                }
             }
             // ⭐ Diagnose one kept picture headless (`--es arg <result id>`): its flow per leg, pictures to
             // `files/diagnose_picture/<n>.png`, the report to the log. What a picture's ⓘ → Diagnose runs.
@@ -6435,6 +6441,20 @@ internal enum class Silent { LAUNCH, WAIT, REPLACE }
 
 /** ⭐ What a launch does once its self-tests are read ([afterSelfTest], [HarnessOps.launchBackend]). */
 internal enum class AfterSelfTest { KEEP, RELAUNCH, REFUSED, STOP }
+
+/**
+ * ⭐ Pure: whether `dit_diagnose` may add [name]=[value] to the engine's launch. A fault for a control is a switch: a
+ * number or a word. ⚠⚠ Refused: the loader's own variables (`LD_PRELOAD`, `LD_LIBRARY_PATH`) and every value with a
+ * path in it, which is what names a program the engine starts (`NM_ANIMA_EXTERN`, `NM_MOSS_EXTERN`, `NM_WAN_EXTERN`),
+ * a folder it loads libraries from, or a file it writes. The op's argument comes from whoever may start the harness,
+ * any app the phone's owner gave the DUMP permission included, and the engine runs as this app: such an app could
+ * have had its own library loaded into it (security review, 2026-12-24). ⚠ `nightmare-dit-env.txt` is not narrowed:
+ * it is read from the app's own folder, which takes files from this app and the shell only.
+ */
+internal fun injectable(name: String, value: String): Boolean =
+    SWITCH_NAME.matches(name) && !name.startsWith("LD_") && '/' !in value
+
+private val SWITCH_NAME = Regex("[A-Z][A-Z0-9_]*")
 
 /**
  * ⭐ Pure: the file a sideload op installs from, by name: [arg], or [fallback] when it names none. Null when [arg] has a
