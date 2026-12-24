@@ -120,21 +120,29 @@ Nothing before the first section or after the last one. This is an example of th
         }
     }
 
+    /** Where one speaker's definition begins: "S2 is ..." at the start of a sentence or a line. */
+    private val SPEAKER = Regex("(?:^|[.!?]\\s+|\\n)[\\s*-]*(S[1-9])\\b")
+
     private val VOICE = Regex("voice|speaks|sounds|tone|accent", RegexOption.IGNORE_CASE)
 
     /**
      * ⚠ The person is the picture's, so the prompt must not describe them: on the S25 one answer in two still gave them
      * "long dark hair, a black blazer" (seed 1001), which fights the picture. S1's definition becomes [identity] plus only
-     * the model's sentences about the voice.
+     * the model's sentences about the voice. ⚠ S1's alone: a second speaker is nobody the ask forbids describing, and theirs was cut
+     * too, their voice handed to S1, so the prompt had an S2 talking whom nothing defined.
      */
     internal fun pictured(prompt: String, identity: String): String {
         val head = H3_SECTIONS[0]
         val end = prompt.indexOf(H3_SECTIONS[1]).takeIf { it > 0 } ?: return prompt
         val body = prompt.substring(head.length, end)
-        val voice = body.split(Regex("(?<=[.!?])\\s+")).map { it.trim() }.filter { it.isNotEmpty() && VOICE.containsMatchIn(it) }
+        val starts = SPEAKER.findAll(body).map { it.groups[1]!! }.toList()
+        val parts = starts.mapIndexed { i, s -> s.value to body.substring(s.range.first, starts.getOrNull(i + 1)?.range?.first ?: body.length) }
+        val mine = body.substring(0, starts.firstOrNull()?.range?.first ?: body.length) + parts.filter { it.first == "S1" }.joinToString(" ") { it.second }
+        val others = parts.filter { it.first != "S1" }.map { it.second.trim().trimEnd('-', '*').trim() }
+        val voice = mine.split(Regex("(?<=[.!?])\\s+")).map { it.trim() }.filter { it.isNotEmpty() && VOICE.containsMatchIn(it) }
             .joinToString(" ") { it.replace(Regex("^S1 is [^.]*?\\.\\s*"), "").replace(Regex("^(She|He|They) (has|have) "), "They have ") }
         val s1 = listOf(identity, voice.ifEmpty { "They have a clear, natural voice." }).joinToString(" ")
-        return head + "\n" + s1 + "\n\n" + prompt.substring(end)
+        return head + "\n" + (listOf(s1) + others).joinToString("\n") + "\n\n" + prompt.substring(end)
     }
 
     internal fun h3(raw: String): String? {

@@ -93,6 +93,21 @@ N/A
             PromptEnhance.finish(PromptEnhance.Target.H3_REFERENCE, bare)!!)
     }
 
+    /** ⭐ Two people talk: the pictured one keeps only their voice, the other their whole definition. */
+    @Test
+    fun aSecondSpeakerKeepsTheirDefinition() {
+        for (gap in listOf(" ", "\n", "\n- ")) {
+            val raw = "subject_definitions:\nS1 is a woman in a black blazer. Her voice is calm." + gap +
+                "S2 is a man of sixty in a grey coat, facing S1. His voice is deep and hoarse.\n\nsummary:\nThey talk.\n\nretention_analysis:\nkeep\n\n" +
+                "detailed_description:\n[Shot 1] They talk.\n\noverall_soundscape:\nRoom tone.\n\nnon_diegetic_music:\nN/A"
+            val out = PromptEnhance.finish(PromptEnhance.Target.H3_FIRST_FRAME, raw)!!
+            assertTrue(out, out.startsWith(
+                "subject_definitions:\nS1 is the main person in the first frame, exactly as they appear there. Her voice is calm.\n" +
+                    "S2 is a man of sixty in a grey coat, facing S1. His voice is deep and hoarse.\n\nsummary:",
+            ))
+        }
+    }
+
     @Test
     fun aCutOffH3AnswerIsNotOffered() {
         assertNull(PromptEnhance.finish(PromptEnhance.Target.H3_TEXT, "subject_definitions:\nS1 is a man.\n\nsummary:\nHe"))
