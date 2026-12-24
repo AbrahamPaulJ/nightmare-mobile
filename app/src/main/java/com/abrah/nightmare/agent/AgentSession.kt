@@ -57,6 +57,8 @@ class AgentSession(
         private set
 
     private var agent: Agent? = null
+    /** The client of the chat's newest [Agent], for [stop]. */
+    @Volatile private var llm: LlmClient? = null
     private var job: Job? = null
     @Volatile private var stopping = false
     private val asks = ConcurrentHashMap<Int, CompletableFuture<String>>()
@@ -103,7 +105,7 @@ class AgentSession(
                         t.ifEmpty { null },
                     ).joinToString("\n")
                     val a = agent ?: Agent(
-                        client(),
+                        client().also { llm = it },
                         AgentTools(ctx, core, host, ::ask) { attachments.toMap() },
                         AgentTools.systemPrompt(language(), config.instructions),
                     ).also { agent = it }
@@ -205,10 +207,11 @@ class AgentSession(
         asks[id]?.complete(option)
     }
 
-    /** ⭐ Stops after the step in flight; a question waiting is answered Cancel, a render cancelled. */
+    /** ⭐ Stops now: the model's answer is not waited for, a question waiting is answered Cancel, a render cancelled. */
     fun stop() {
         stopping = true
         asks.values.forEach { it.complete(AgentTools.CANCEL) }
+        llm?.let { c -> scope.launch(Dispatchers.IO) { c.abort() } }
         runCatching { host.cancelRun() }
     }
 
@@ -306,6 +309,7 @@ class AgentSession(
         return LlmClient(
             url, AgentConfig.key(ctx), config.model, capReply = config.provider == Provider.OPENROUTER,
             refusal = { lanRefusal(url) },
+            stopped = { stopping },
         )
     }
 

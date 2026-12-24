@@ -62,7 +62,8 @@ class Agent(private val model: ChatModel, private val tools: ToolBox, system: St
             val msg = try {
                 model.complete(history, tools.specs)
             } catch (e: LlmError) {
-                emit(ChatItem.Error(e.message.orEmpty()))
+                // ⚠ A request the person's Stop cut is no failure.
+                if (!cancelled()) emit(ChatItem.Error(e.message.orEmpty()))
                 return
             }
             val content = msg.optString("content").takeIf { !msg.isNull("content") && it.isNotBlank() }

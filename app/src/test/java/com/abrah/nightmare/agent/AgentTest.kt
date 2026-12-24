@@ -167,4 +167,14 @@ class AgentTest {
         assertEquals(1, kept.length())
         assertEquals("""{"a":1}""", kept.getJSONObject(0).getJSONObject("function").getString("arguments"))
     }
+
+    /** ⭐ Review round 3: the request a Stop cut is not a red line in the chat. */
+    @Test
+    fun aRequestTheStopCutIsNoError() {
+        var stop = false
+        val model = ChatModel { _, _ -> stop = true; throw LlmError(LlmClient.STOPPED) }
+        val shown = mutableListOf<ChatItem>()
+        Agent(model, Tools(), "sys").send("x", { shown += it }, cancelled = { stop })
+        assertTrue(shown.isEmpty())
+    }
 }

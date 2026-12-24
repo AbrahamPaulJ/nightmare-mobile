@@ -55,7 +55,21 @@ class LlmClient(
      * kept refusing after the person allowed Nearby devices in Settings.
      */
     private val refusal: () -> String? = { null },
+    /** ⭐ The chat was stopped: a request about to go does not, and one [abort] cut ends quietly. */
+    private val stopped: () -> Boolean = { false },
 ) : ChatModel {
+
+    /** The request under way, for [abort]. */
+    @Volatile private var open: HttpURLConnection? = null
+
+    /**
+     * ⭐⭐ Ends the request under way: its blocked read returns at once. ⚠ The chat's Stop only set a flag read between steps,
+     * so with a slow model it did nothing for up to the 180 s read timeout, the chat busy and Clear dimmed.
+     * ⚠ Off the main thread: closing a TLS socket writes to it.
+     */
+    fun abort() {
+        open?.let { runCatching { it.disconnect() } }
+    }
 
     override fun complete(messages: JSONArray, tools: JSONArray): JSONObject {
         if (!capReply) return send(messages, tools, null)
@@ -138,7 +152,9 @@ class LlmClient(
         } catch (e: Exception) {
             throw LlmError("bad provider address: $baseUrl")
         }
+        open = c
         try {
+            if (stopped()) throw LlmError(STOPPED)
             c.requestMethod = method
             c.connectTimeout = 20_000
             c.readTimeout = readMs
@@ -158,9 +174,15 @@ class LlmClient(
             val text = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
             if (code >= 400) throw LlmError("${providerSays(text) ?: "HTTP $code"} (HTTP $code)")
             return text
-        } catch (e: IOException) {
-            throw LlmError("could not reach $baseUrl: ${e.message}")
+        } catch (e: LlmError) {
+            throw e
+        } catch (e: Exception) {
+            // ⚠ Any kind: a connection cut under its reader does not always fail with an IOException.
+            if (stopped()) throw LlmError(STOPPED)
+            if (e is IOException) throw LlmError("could not reach $baseUrl: ${e.message}")
+            throw e
         } finally {
+            open = null
             c.disconnect()
         }
     }
@@ -172,6 +194,9 @@ class LlmClient(
          * was printed in the chat, and a CivitAI one went to the provider in a tool's answer.
          */
         internal fun keyReads(key: String): Boolean = key.all { it in ' '..'~' }
+
+        /** What a request cut by [abort] throws; [Agent] shows nothing for it. */
+        const val STOPPED = "stopped"
 
         const val BAD_KEY = "the API key has a character no key has (a line break or …). Copy the whole key again from the provider's page"
 
