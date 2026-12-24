@@ -107,6 +107,18 @@ class GgufWidenTest {
         assertArrayEquals(plain, same)
     }
 
+    /** ⭐ Review round 3: a half-downloaded file with nothing to widen was copied and listed as ready, and failed at Run. */
+    @Test
+    fun aFileCutShortIsRefusedNotCopiedAsReady() {
+        val plain = gguf(tensors.filter { it.name.startsWith("double_blocks.0.img_attn.qkv") || it.name == "img_in.bias" })
+        for (cut in listOf(1, 20)) {
+            val e = runCatching { widen(plain.copyOf(plain.size - cut), Family.FLUX2) }.exceptionOrNull()
+            assertTrue("$cut bytes short: $e", e is java.io.EOFException)
+        }
+        // ⚠ Longer than its data (an aligned end) is whole.
+        assertEquals(0, widen(plain + ByteArray(20), Family.FLUX2).second.widened)
+    }
+
     @Test
     fun aKQuantThereIsLeftAndNamed() {
         val k = T("txt_in.weight", 12, longArrayOf(256, 1), ByteArray(144))
