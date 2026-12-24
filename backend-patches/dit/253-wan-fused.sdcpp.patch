@@ -1,0 +1,174 @@
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+index 99064cb..33529cd 100644
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -342,6 +342,29 @@ public:
+         return out != nullptr && ggml_backend_supports_op(ctx->backend, out) ? out : nullptr;
+     }
+ 
++    // nightmare (dit/253): forward_fused for a linear with a bias: build gets it too (or nullptr), with what a LoRA adds to it
++    using FusedBias = std::function<ggml_tensor*(ggml_tensor* w, ggml_tensor* b, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale)>;
++    ggml_tensor* forward_fused_bias(GGMLRunnerContext* ctx, ggml_tensor* x, const FusedBias& build) {
++        ggml_tensor* w = params["weight"];
++        if (ctx->backend == nullptr || has_weight_scale || force_prec_f32 || scale != 1.f || x->type != GGML_TYPE_F32 ||
++            x->ne[2] != 1 || x->ne[3] != 1 || ggml_n_dims(w) > 2 || x->ne[0] != w->ne[0]) {
++            return nullptr;
++        }
++        ggml_tensor* b = bias ? params["bias"] : nullptr;
++        if (b != nullptr && ctx->weight_adapter) {
++            b = ctx->weight_adapter->patch_weight(ctx->ggml_ctx, ctx->backend, b, prefix + "bias");
++        }
++        if (b != nullptr && (b->type != GGML_TYPE_F32 || !ggml_is_contiguous(b) || ggml_nelements(b) != w->ne[1])) {
++            return nullptr;
++        }
++        auto with_bias = [&](ggml_tensor* pw, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* sc) { return build(pw, b, n_lora, down, up, sc); };
++        if (ctx->weight_adapter) {
++            return ctx->weight_adapter->linear_fused(ctx->ggml_ctx, ctx->backend, x, w, prefix, with_bias);
++        }
++        ggml_tensor* out = with_bias(w, 0, nullptr, nullptr, nullptr);
++        return out != nullptr && ggml_backend_supports_op(ctx->backend, out) ? out : nullptr;
++    }
++
+     int64_t in_dim() const { return in_features; }
+ 
+     ggml_tensor* weight_scale() {
+diff --git a/src/model/diffusion/wan.hpp b/src/model/diffusion/wan.hpp
+index d11b124..cbc6a1a 100644
+--- a/src/model/diffusion/wan.hpp
++++ b/src/model/diffusion/wan.hpp
+@@ -131,6 +131,31 @@ namespace WAN {
+         return ggml_view_4d(ctx, pe, pe->ne[0], pe->ne[1], pe->ne[2], len, pe->nb[1], pe->nb[2], pe->nb[3], start * pe->nb[3]);
+     }
+ 
++    // nightmare (dit/253): Wan's linears with what follows them as one op each (dit/252): q and k biased, normed over the whole row and
++    // roped into heads, k and v in f16, and GELU on ffn.0's output. NM_WAN_FUSED=0 builds them apart, 1 fuses them wherever the backend
++    // can; unset, they stay apart where the app turns the backend's op fusions off (8 Gen 3 and older: Wan 14B came out as noise there).
++    inline bool wan_fused() {
++        static const bool on = [] {
++            const char* e = getenv("NM_WAN_FUSED");
++            const char* f = getenv("GGML_HEXAGON_OPFUSION");
++            return e != nullptr ? atoi(e) != 0 : f == nullptr || atoi(f) != 0;
++        }();
++        return on;
++    }
++
++    // ffn.0 and its GELU: in the NPU's quick form, as its own GELU op is. NM_WAN_GELU_EXACT=1: ggml's, which the model was trained with
++    // (Anima's steps came closer to the CPU's with it, dit/135).
++    inline ggml_tensor* wan_ffn_up(GGMLRunnerContext* ctx, Linear& ffn_0, ggml_tensor* y) {
++        static const bool exact = [] {
++            const char* e = getenv("NM_WAN_GELU_EXACT");
++            return e != nullptr && atoi(e) != 0;
++        }();
++        ggml_tensor* h = !wan_fused() ? nullptr : ffn_0.forward_fused_bias(ctx, y, [&](ggml_tensor* w, ggml_tensor* b, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) {
++            return ggml_mul_mat_ex(ctx->ggml_ctx, w, y, b, n_lora, down, up, scale, exact ? GGML_MUL_MAT_EX_GELU : GGML_MUL_MAT_EX_GELU_QUICK);
++        });
++        return h != nullptr ? h : ggml_ext_gelu(ctx->ggml_ctx, ffn_0.forward(ctx, y), true);
++    }
++
+     class WanSelfAttention : public GGMLBlock {
+     public:
+         int64_t num_heads;
+@@ -157,6 +182,38 @@ namespace WAN {
+             }
+         }
+ 
++        // nightmare (dit/253): one projection as flash attention takes it, [head_dim, tokens, heads], normed and roped where asked, or nullptr
++        ggml_tensor* project(GGMLRunnerContext* ctx, const char* proj, const char* norm, ggml_tensor* x, ggml_tensor* pe, ggml_type type) {
++            if (!wan_fused() || ctx->backend == nullptr || !ctx->flash_attn_enabled || x->ne[2] != 1 ||
++                (pe != nullptr && (pe->type != GGML_TYPE_F32 || !ggml_is_contiguous(pe)))) {
++                return nullptr;
++            }
++            ggml_tensor* nw = nullptr;
++            float eps       = 0.f;
++            if (norm != nullptr) {
++                auto rms = std::dynamic_pointer_cast<RMSNorm>(blocks[norm]);
++                if (rms == nullptr) {
++                    return nullptr;
++                }
++                nw  = rms->rope_weight(ctx);
++                eps = rms->epsilon();
++            }
++            return std::dynamic_pointer_cast<Linear>(blocks[proj])->forward_fused_bias(ctx, x, [&](ggml_tensor* w, ggml_tensor* b, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) -> ggml_tensor* {
++                if (nw != nullptr && n_lora > 2) {
++                    return nullptr;
++                }
++                return ggml_mul_mat_ex_heads_bias(ctx->ggml_ctx, w, x, b, n_lora, down, up, scale, head_dim, nw, pe, eps, type);
++            });
++        }
++
++        // the whole attention up to its output projection; pe nullptr: no rope (the cross-attention)
++        ggml_tensor* attend_fused(GGMLRunnerContext* ctx, ggml_tensor* x_q, ggml_tensor* x_kv, ggml_tensor* pe) {
++            ggml_tensor* q = project(ctx, "q", "norm_q", x_q, pe, GGML_TYPE_F32);
++            ggml_tensor* k = q != nullptr ? project(ctx, "k", "norm_k", x_kv, pe, GGML_TYPE_F16) : nullptr;
++            ggml_tensor* v = k != nullptr ? project(ctx, "v", nullptr, x_kv, nullptr, GGML_TYPE_F16) : nullptr;
++            return v != nullptr ? attend_heads(ctx, q, k, v, head_dim, head_dim * num_heads) : nullptr;
++        }
++
+         virtual ggml_tensor* forward(GGMLRunnerContext* ctx,
+                                      ggml_tensor* x,
+                                      ggml_tensor* pe,
+@@ -174,6 +231,9 @@ namespace WAN {
+             auto norm_q = std::dynamic_pointer_cast<UnaryBlock>(blocks["norm_q"]);
+             auto norm_k = std::dynamic_pointer_cast<UnaryBlock>(blocks["norm_k"]);
+ 
++            if (ggml_tensor* fused = mask == nullptr && pe != nullptr ? attend_fused(ctx, x, x, pe) : nullptr) {
++                return o_proj->forward(ctx, fused);
++            }
+             auto q = q_proj->forward(ctx, x);
+             q      = norm_q->forward(ctx, q);
+             auto k = k_proj->forward(ctx, x);
+@@ -204,6 +264,11 @@ namespace WAN {
+         std::pair<ggml_tensor*, ggml_tensor*> kv_chunk(GGMLRunnerContext* ctx, ggml_tensor* y, ggml_tensor* pc) {
+             auto gc     = ctx->ggml_ctx;
+             int64_t len = y->ne[1];
++            if (ggml_tensor* kf = project(ctx, "k", "norm_k", y, pc, GGML_TYPE_F16)) {
++                if (ggml_tensor* vf = project(ctx, "v", nullptr, y, nullptr, GGML_TYPE_F16)) {
++                    return {kf, vf};
++                }
++            }
+             auto k_proj = std::dynamic_pointer_cast<Linear>(blocks["k"]);
+             auto v_proj = std::dynamic_pointer_cast<Linear>(blocks["v"]);
+             auto norm_k = std::dynamic_pointer_cast<UnaryBlock>(blocks["norm_k"]);
+@@ -225,8 +290,10 @@ namespace WAN {
+             auto q_proj = std::dynamic_pointer_cast<Linear>(blocks["q"]);
+             auto o_proj = std::dynamic_pointer_cast<Linear>(blocks["o"]);
+             auto norm_q = std::dynamic_pointer_cast<UnaryBlock>(blocks["norm_q"]);
+-            auto q      = ggml_reshape_4d(gc, norm_q->forward(ctx, q_proj->forward(ctx, y)), head_dim, num_heads, len, 1);
+-            auto qr     = try_rope_only(ctx, q, pc);
++            auto qr     = project(ctx, "q", "norm_q", y, pc, GGML_TYPE_F32);
++            if (qr == nullptr) {
++                qr = try_rope_only(ctx, ggml_reshape_4d(gc, norm_q->forward(ctx, q_proj->forward(ctx, y)), head_dim, num_heads, len, 1), pc);
++            }
+             if (qr == nullptr) {
+                 return nullptr;
+             }
+@@ -293,6 +360,9 @@ namespace WAN {
+             auto norm_q = std::dynamic_pointer_cast<UnaryBlock>(blocks["norm_q"]);
+             auto norm_k = std::dynamic_pointer_cast<UnaryBlock>(blocks["norm_k"]);
+ 
++            if (ggml_tensor* fused = attend_fused(ctx, x, context, nullptr)) {
++                return o_proj->forward(ctx, fused);
++            }
+             auto q = q_proj->forward(ctx, x);
+             q      = norm_q->forward(ctx, q);
+             auto k = k_proj->forward(ctx, context);  // [N, n_context, dim]
+@@ -555,9 +625,7 @@ namespace WAN {
+             y = norm2->forward(ctx, x);
+             y = modulate_split(ctx, y, es[3], es[4], split, rs[3], rs[4]);
+ 
+-            y = ffn_0->forward(ctx, y);
+-            y = ggml_ext_gelu(ctx->ggml_ctx, y, true);
+-            y = ffn_2->forward(ctx, y);
++            y = ffn_2->forward(ctx, wan_ffn_up(ctx, *ffn_0, y));
+ 
+             x = gated_residual_split(ctx, x, y, es[5], split, rs[5]);
+ 
+@@ -603,7 +671,7 @@ namespace WAN {
+             xc = gated_residual_fused(ctx, xc, y, es[2]);
+             xc = ggml_add(gc, xc, cross_attn->forward(ctx, norm3->forward(ctx, xc), context, context_img_len));
+             y  = modulate_fused(ctx, norm2->forward(ctx, xc), es[3], es[4]);
+-            y  = ffn_2->forward(ctx, ggml_ext_gelu(gc, ffn_0->forward(ctx, y), true));
++            y  = ffn_2->forward(ctx, wan_ffn_up(ctx, *ffn_0, y));
+             xc = gated_residual_fused(ctx, xc, y, es[5]);
+             out = out ? ggml_concat(gc, out, xc, 1) : xc;
+         }
