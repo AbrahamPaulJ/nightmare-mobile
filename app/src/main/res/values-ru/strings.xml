@@ -73,6 +73,7 @@
     <string name="use">Выбрать</string>
     <string name="in_use">Используется</string>
     <string name="rename_node">Имя узла</string>
+    <string name="rename_node_bad">Имя узла не может содержать / \\ или : и не может быть «.» или «..»</string>
     <string name="run_starting">запуск…</string>
     <string name="run_forming_cd">Изображение формируется</string>
     <string name="run_preparing">подготовка</string>

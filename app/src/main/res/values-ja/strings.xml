@@ -86,6 +86,7 @@
 <string name="use">使う</string>
 <string name="in_use">使用中</string>
 <string name="rename_node">ノード名</string>
+<string name="rename_node_bad">ノード名に / \\ : は使えず、「.」や「..」だけの名前にもできません</string>
 <string name="run_starting">開始中…</string>
 <string name="run_forming_cd">生成中の画像</string>
 <string name="run_preparing">準備中</string>

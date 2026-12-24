@@ -73,6 +73,7 @@
     <string name="use">使用</string>
     <string name="in_use">使用中</string>
     <string name="rename_node">节点名称</string>
+    <string name="rename_node_bad">节点名称不能包含 / \\ 或 :，也不能是“.”或“..”</string>
     <string name="run_starting">正在启动…</string>
     <string name="run_forming_cd">正在成形的图片</string>
     <string name="run_preparing">准备中</string>

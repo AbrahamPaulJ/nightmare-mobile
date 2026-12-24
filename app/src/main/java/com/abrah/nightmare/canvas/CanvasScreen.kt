@@ -424,6 +424,7 @@ fun CanvasScreen(
     var topBarPx by remember { mutableIntStateOf(0) }
     var runBarPx by remember { mutableIntStateOf(0) }
     val clipNoUpscaleText = stringResource(R.string.output_clip_no_upscale)
+    val renameBadText = stringResource(R.string.rename_node_bad)
     // ⭐ The Run bar folded to its one row (+ Node, Run, the time, the locks): more canvas on a
     // big graph (the user, 2026-10-15). ⚠ Hoisted here, not in [RunBar]: the bar leaves the
     // composition in the library destinations and would come back unfolded.
@@ -808,7 +809,7 @@ fun CanvasScreen(
         onSetAspect = onSetAspect,
         // ⚠ A pure state edit, like every other canvas change: renameNode
         // rewires the graph and moves every id-keyed map with it.
-        onRename = { from, to -> onEdit { s -> s.renameNode(from, to) } },
+        onRename = { from, to -> onEdit { s -> s.renameNode(from, to, renameBadText) } },
         onDelete = { id -> onEdit { s -> s.removeNode(id) } },
         onDismiss = { onEdit { s -> s.closeInspector() } },
     )
