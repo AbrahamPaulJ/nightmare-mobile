@@ -543,8 +543,19 @@ object LoraSources {
             readTimeout = 30_000
             setRequestProperty("User-Agent", "NightmareMobile")
             setRequestProperty("Accept", "application/json")
-            if (!key.isNullOrBlank() && url.contains("civitai.")) setRequestProperty("Authorization", "Bearer ${key.trim()}")
+            if (!key.isNullOrBlank() && url.contains("civitai.")) setRequestProperty("Authorization", bearer(key))
         }
+
+    /**
+     * ⭐ The header the CivitAI [key] goes in. ⚠⚠ One with a character a header cannot carry is a [Failure.BadKey] here: the
+     * connection's own error quotes the key, and that error went into the error report and, from the chat's tools, to the
+     * chat's provider.
+     */
+    internal fun bearer(key: String): String {
+        val k = key.trim()
+        if (!com.abrah.nightmare.agent.LlmClient.keyReads(k)) throw Failure.BadKey()
+        return "Bearer $k"
+    }
 
     private fun get(url: String, key: String?): String {
         val conn = open(url, key)

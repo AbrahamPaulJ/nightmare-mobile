@@ -338,4 +338,21 @@ class AgentCanvasTest {
             assertEquals(s, PickedForAgent.withoutAddresses(s, emptyList()))
         }
     }
+
+    /** ⭐⭐ Review round 3: a CivitAI key no header can carry was quoted by the connection's error, and that went to the provider. */
+    @Test
+    fun aCivitaiKeyNeverGoesToTheProvider() {
+        com.abrah.nightmare.Prefs.setCivitaiKey(app, "civit-secret\nrest")
+        try {
+            val r = call("civitai_settings", """{"query":"Illustrious XL"}""")
+            assertFalse(r.ok)
+            assertEquals("the CivitAI API key was refused", r.json.getString("error"))
+            val e = runCatching {
+                com.abrah.nightmare.LoraSources.civitaiModel("1", com.abrah.nightmare.LoraSources.Target.SDXL, false, "civit-secret\nrest")
+            }.exceptionOrNull()
+            assertTrue("$e", e is com.abrah.nightmare.LoraSources.Failure.BadKey)
+        } finally {
+            com.abrah.nightmare.Prefs.setCivitaiKey(app, "")
+        }
+    }
 }

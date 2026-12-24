@@ -509,11 +509,13 @@ class AgentTools(
         try {
             c.connectTimeout = 15_000
             c.readTimeout = 30_000
-            key?.let { c.setRequestProperty("Authorization", "Bearer $it") }
+            key?.let { c.setRequestProperty("Authorization", LoraSources.bearer(it)) }
             val code = c.responseCode
             if (code == 451) throw ApiError(451, "CivitAI does not serve this region (HTTP 451)")
             if (code >= 400) throw ApiError(502, "CivitAI answered HTTP $code")
             return c.inputStream.bufferedReader().readText()
+        } catch (e: LoraSources.Failure) {
+            throw ApiError(401, e.message.orEmpty())
         } catch (e: java.io.IOException) {
             throw ApiError(502, "could not reach CivitAI: ${e.message}")
         } finally {
