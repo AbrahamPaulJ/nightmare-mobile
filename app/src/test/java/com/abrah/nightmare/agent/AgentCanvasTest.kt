@@ -99,6 +99,33 @@ class AgentCanvasTest {
         assertNull(vm.canvas.workflow.graph.byId[sampler]!!.inputs["image"])
     }
 
+    /**
+     * ⭐ Review graph-runner-4: a wire from a video node names its output (a bare one never runs: Wan has video and
+     * last_frame), and the canvas's drop rules hold: no loop, no prompt into a picture port, no output it lacks.
+     */
+    @Test
+    fun aVideoNodeIsWiredByItsOutputAndTheCanvasRulesHold() {
+        opened("txt2img")
+        val g0 = vm.canvas.workflow.graph
+        val sampler = g0.nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }.id
+        val prompt = g0.nodes.first { it.type == "core.prompt" }.id
+        val output = g0.nodes.first { it.type == "core.output" }.id
+        val wan = call("add_node", """{"type":"wan.sample"}""").json.getString("id")
+        val first = call("connect", """{"from":"$sampler","to":"$wan","port":"image"}""")
+        assertTrue(first.json.toString(), first.ok)
+        // ⭐ No output named: the first that fits, so a clip into the Output is its video.
+        assertTrue(call("connect", """{"from":"$wan","to":"$output","port":"media"}""").ok)
+        assertEquals(com.abrah.nightmare.Source(wan, "video"), vm.canvas.workflow.graph.byId[output]!!.inputs["media"])
+        // ⭐ …and one named is taken as named.
+        assertTrue(call("connect", """{"from":"$wan:last_frame","to":"$output","port":"media"}""").ok)
+        assertEquals(com.abrah.nightmare.Source(wan, "last_frame"), vm.canvas.workflow.graph.byId[output]!!.inputs["media"])
+        val before = vm.canvas.workflow.graph
+        assertFalse("a loop", call("connect", """{"from":"$wan","to":"$sampler","port":"image"}""").ok)
+        assertFalse("a prompt into a picture port", call("connect", """{"from":"$prompt","to":"$sampler","port":"image"}""").ok)
+        assertFalse("an output the node has not got", call("connect", """{"from":"$wan:nope","to":"$output","port":"media"}""").ok)
+        assertEquals("a refused wire changed the graph", before, vm.canvas.workflow.graph)
+    }
+
     @Test
     fun theCanvasReadsBackWithItsSchema() {
         opened("txt2img")
