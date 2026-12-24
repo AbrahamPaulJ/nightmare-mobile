@@ -149,8 +149,43 @@ internal fun layoutColor(label: String): Color = when (label) {
     else -> Color(0xFF4A9EFF)
 }
 
-/** ⚠ The smallest box a drag makes or a resize leaves, as a fraction of the picture's side. */
-private const val MIN_SIDE = 0.04
+/**
+ * ⚠ Pure: what a finger or a typed number does to one box. Each edit leaves the box inside the picture and never asks
+ * for an edge beyond it: a box drawn down the right or bottom edge was kept NARROWER than [MIN_SIDE] (its far edge was
+ * cut at 1), and the next resize or typed width asked `coerceIn` for a range from 1.02 to 1, which throws. The editor
+ * closed the app on it. A layout read from a shared flow can hold any numbers, so none of these trusts the box it is given.
+ */
+internal object LayoutEdit {
+    /** ⚠ The smallest box a drag makes or a resize leaves, as a fraction of the picture's side. */
+    const val MIN_SIDE = 0.04
+
+    /** The far edge (right or bottom) asked at [want], for a box whose near edge is [near]. */
+    fun far(near: Double, want: Double): Double = want.coerceIn(minOf(near + MIN_SIDE, 1.0), 1.0)
+
+    /** The near edge (left or top) asked at [want], for a box whose far edge is [far]. */
+    fun near(far: Double, want: Double): Double = want.coerceIn(0.0, maxOf(far - MIN_SIDE, 0.0))
+
+    /** Where a box [size] long starts when asked to start at [want]: whole inside the picture. */
+    fun start(want: Double, size: Double): Double = want.coerceIn(0.0, maxOf(1.0 - size, 0.0))
+
+    /** [b] with one corner dragged to ([ex], [ey]); [right] and [lower] name the corner. */
+    fun resized(b: MossLayout.Box, right: Boolean, lower: Boolean, ex: Double, ey: Double): MossLayout.Box = b.copy(
+        x1 = if (right) b.x1 else near(b.x2, ex),
+        x2 = if (right) far(b.x1, ex) else b.x2,
+        y1 = if (lower) b.y1 else near(b.y2, ey),
+        y2 = if (lower) far(b.y1, ey) else b.y2,
+    )
+
+    /**
+     * The box a drag from ([x0], [y0]) to ([x], [y]) draws. ⚠ Beside the right or bottom edge its START moves in, so it
+     * is [MIN_SIDE] wide and tall there too.
+     */
+    fun drawn(x0: Double, y0: Double, x: Double, y: Double): MossLayout.Box {
+        val left = start(minOf(x0, x), MIN_SIDE)
+        val top = start(minOf(y0, y), MIN_SIDE)
+        return MossLayout.Box(x1 = left, y1 = top, x2 = far(left, maxOf(x0, x)), y2 = far(top, maxOf(y0, y)))
+    }
+}
 
 private enum class Drag { NONE, MOVE, RESIZE, DRAW }
 
@@ -261,8 +296,8 @@ private fun LayoutCanvas(
                                     var ny = b.y1 + dy
                                     val (sx, lx) = LayoutSnap.snap(listOf(nx, nx + bw / 2, nx + bw), LayoutSnap.lines(boxes, target, true), tolX)
                                     val (sy, ly) = LayoutSnap.snap(listOf(ny, ny + bh / 2, ny + bh), LayoutSnap.lines(boxes, target, false), tolY)
-                                    nx = (nx + sx).coerceIn(0.0, 1.0 - bw)
-                                    ny = (ny + sy).coerceIn(0.0, 1.0 - bh)
+                                    nx = LayoutEdit.start(nx + sx, bw)
+                                    ny = LayoutEdit.start(ny + sy, bh)
                                     snapped = listOfNotNull(lx?.let { true to it }, ly?.let { false to it })
                                     latest.copy(boxes = boxes.toMutableList().also { it[target] = b.copy(x1 = nx, y1 = ny, x2 = nx + bw, y2 = ny + bh) })
                                 }
@@ -274,22 +309,13 @@ private fun LayoutCanvas(
                                     val (sx, lx) = LayoutSnap.snap(listOf(ex), LayoutSnap.lines(boxes, target, true), tolX)
                                     val (sy, ly) = LayoutSnap.snap(listOf(ey), LayoutSnap.lines(boxes, target, false), tolY)
                                     snapped = listOfNotNull(lx?.let { true to it }, ly?.let { false to it })
-                                    val nb = b.copy(
-                                        x1 = if (right) b.x1 else (ex + sx).coerceIn(0.0, b.x2 - MIN_SIDE),
-                                        x2 = if (right) (ex + sx).coerceIn(b.x1 + MIN_SIDE, 1.0) else b.x2,
-                                        y1 = if (lower) b.y1 else (ey + sy).coerceIn(0.0, b.y2 - MIN_SIDE),
-                                        y2 = if (lower) (ey + sy).coerceIn(b.y1 + MIN_SIDE, 1.0) else b.y2,
-                                    )
+                                    val nb = LayoutEdit.resized(b, right, lower, ex + sx, ey + sy)
                                     latest.copy(boxes = boxes.toMutableList().also { it[target] = nb })
                                 }
                                 Drag.DRAW -> {
                                     val fx = (fx0 + dx).coerceIn(0.0, 1.0)
                                     val fy = (fy0 + dy).coerceIn(0.0, 1.0)
-                                    val nb = MossLayout.Box(
-                                        x1 = minOf(fx0, fx), y1 = minOf(fy0, fy),
-                                        x2 = maxOf(maxOf(fx0, fx), minOf(fx0, fx) + MIN_SIDE).coerceAtMost(1.0),
-                                        y2 = maxOf(maxOf(fy0, fy), minOf(fy0, fy) + MIN_SIDE).coerceAtMost(1.0),
-                                    )
+                                    val nb = LayoutEdit.drawn(fx0, fy0, fx, fy)
                                     if (drawing < 0) drawing = boxes.size
                                     latest.copy(boxes = boxes + nb)
                                 }
@@ -397,19 +423,19 @@ private fun BoxCard(
             val ph = h.coerceAtLeast(1)
             PxField("X", (b.x1 * pw).toInt(), Modifier.weight(1f)) { v ->
                 val bw = b.x2 - b.x1
-                val nx = (v.toDouble() / pw).coerceIn(0.0, 1.0 - bw)
+                val nx = LayoutEdit.start(v.toDouble() / pw, bw)
                 onChange(b.copy(x1 = nx, x2 = nx + bw))
             }
             PxField("Y", (b.y1 * ph).toInt(), Modifier.weight(1f)) { v ->
                 val bh = b.y2 - b.y1
-                val ny = (v.toDouble() / ph).coerceIn(0.0, 1.0 - bh)
+                val ny = LayoutEdit.start(v.toDouble() / ph, bh)
                 onChange(b.copy(y1 = ny, y2 = ny + bh))
             }
             PxField("W", ((b.x2 - b.x1) * pw).toInt(), Modifier.weight(1f)) { v ->
-                onChange(b.copy(x2 = (b.x1 + v.toDouble() / pw).coerceIn(b.x1 + MIN_SIDE, 1.0)))
+                onChange(b.copy(x2 = LayoutEdit.far(b.x1, b.x1 + v.toDouble() / pw)))
             }
             PxField("H", ((b.y2 - b.y1) * ph).toInt(), Modifier.weight(1f)) { v ->
-                onChange(b.copy(y2 = (b.y1 + v.toDouble() / ph).coerceIn(b.y1 + MIN_SIDE, 1.0)))
+                onChange(b.copy(y2 = LayoutEdit.far(b.y1, b.y1 + v.toDouble() / ph)))
             }
         }
         if (b.label == "text") {
