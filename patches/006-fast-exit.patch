@@ -1,0 +1,68 @@
+diff --git a/tools/yue-synth.cpp b/tools/yue-synth.cpp
+index 27ab67b..ebc5d2b 100644
+--- a/tools/yue-synth.cpp
++++ b/tools/yue-synth.cpp
+@@ -12,6 +12,7 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include <string>
++#include <unistd.h>
+ #include <vector>
+ 
+ // song.mp3 -> song12.mp3 for song 1, variation 2
+@@ -64,7 +65,21 @@ static void print_usage(const char * prog) {
+             prog);
+ }
+ 
++// Nightmare patch 006: the tool leaves through _exit, after main's work has returned and its locals are gone. ggml-hexagon
++// never closes its NPU session (the registry that owns it is never freed), so a plain return ran the static destructors
++// with that session live, the dlclose of libcdsprpc.so among them: the teardown that ends acestep.cpp's ace-synth with
++// exit 139 on a v81 phone after its song is written. Every output file is fclose'd before yue_synth_main returns; the kernel's
++// FastRPC driver cleans the DSP side at process death, as it does after every kill.
++static int yue_synth_main(int argc, char ** argv);
++
+ int main(int argc, char ** argv) {
++    const int status = yue_synth_main(argc, argv);
++    fflush(stdout);
++    fflush(stderr);
++    _exit(status);
++}
++
++static int yue_synth_main(int argc, char ** argv) {
+     if (argc < 2) {
+         print_usage(argv[0]);
+         return 1;
+diff --git a/tools/yue-transcribe.cpp b/tools/yue-transcribe.cpp
+index 1f9efa4..573749d 100644
+--- a/tools/yue-transcribe.cpp
++++ b/tools/yue-transcribe.cpp
+@@ -12,6 +12,7 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include <string>
++#include <unistd.h>
+ #include <vector>
+ 
+ static void print_usage(const char * prog) {
+@@ -35,7 +36,21 @@ static void print_usage(const char * prog) {
+             prog);
+ }
+ 
++// Nightmare patch 006: the tool leaves through _exit, after main's work has returned and its locals are gone. ggml-hexagon
++// never closes its NPU session (the registry that owns it is never freed), so a plain return ran the static destructors
++// with that session live, the dlclose of libcdsprpc.so among them: the teardown that ends acestep.cpp's ace-synth with
++// exit 139 on a v81 phone after its song is written. Every output file is fclose'd before yue_transcribe_main returns; the kernel's
++// FastRPC driver cleans the DSP side at process death, as it does after every kill.
++static int yue_transcribe_main(int argc, char ** argv);
++
+ int main(int argc, char ** argv) {
++    const int status = yue_transcribe_main(argc, argv);
++    fflush(stdout);
++    fflush(stderr);
++    _exit(status);
++}
++
++static int yue_transcribe_main(int argc, char ** argv) {
+     if (argc < 2) {
+         print_usage(argv[0]);
+         return 1;
