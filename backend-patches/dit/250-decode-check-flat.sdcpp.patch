@@ -1,0 +1,59 @@
+diff --git a/src/pipeline/decode_check.hpp b/src/pipeline/decode_check.hpp
+index 084d783..e2eda4b 100644
+--- a/src/pipeline/decode_check.hpp
++++ b/src/pipeline/decode_check.hpp
+@@ -52,4 +52,33 @@ static inline size_t nm_static_cells_worst_frame(const float* f, int64_t W, int6
+     return worst;
+ }
+ 
++// nightmare (dit/250): GitHub #219, a 7 Gen 4 whose fp16 matrix unit returns zeros gave a clip of one flat colour, and nothing said so.
++// Flat = in every channel the whole decode, all frames together, stays within 2 of 255 levels: no detail AND no change from frame to frame.
++// A dark scene has more than that in some channel of some frame. A value that is no number counts as no detail.
++// Reported only: the latent is already empty, so a second decode gives the same.
++static const float NM_FLAT_SPREAD = 2.f / 255.f;
++
++// f: planes of [W x H], the planes of one channel next to each other (a clip [W, H, frames, channels], a picture has one frame).
++// Returns the widest spread of any channel; stops early, with a spread over the limit, once the decode cannot be flat.
++static inline float nm_flat_spread(const float* f, int64_t W, int64_t H, int64_t frames, int64_t channels) {
++    float widest    = 0.f;
++    const int64_t n = W * H * frames;
++    for (int64_t c = 0; c < channels; ++c) {
++        float lo = INFINITY, hi = -INFINITY;
++        for (int64_t i = 0; i < n; ++i) {
++            const float v = f[c * n + i];
++            if (!std::isfinite(v)) {
++                continue;
++            }
++            lo = v < lo ? v : lo;
++            hi = v > hi ? v : hi;
++            if (hi - lo > NM_FLAT_SPREAD) {
++                return hi - lo;
++            }
++        }
++        widest = hi - lo > widest ? hi - lo : widest;
++    }
++    return widest;
++}
++
+ #endif
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index bdb90cf..167ac1f 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -2946,6 +2946,16 @@ sd::Tensor<float> StableDiffusionGGML::decode_first_stage(const sd::Tensor<float
+             }
+         }
+     }
++    // nightmare (dit/250): a decode of one flat colour is said, never redone (decode_check.hpp). The app reads the word FLAT.
++    if (!decoded.empty() && decoded.dim() >= 3) {
++        const auto& size          = decoded.shape();
++        const int64_t flat_frames = decode_video && decoded.dim() >= 4 ? size[2] : 1;
++        const float spread        = nm_flat_spread(decoded.data(), size[0], size[1], flat_frames, decoded.numel() / (size[0] * size[1] * flat_frames));
++        if (spread <= NM_FLAT_SPREAD) {
++            LOG_WARN("decode check: %s %dx%d: FLAT, %d frame(s) of one colour, spread %.5f", model_version_to_str[version], (int)size[0], (int)size[1],
++                     (int)flat_frames, spread);
++        }
++    }
+     if (sd_version_is_minimax_h3_image(version) && !decoded.empty() && decoded.dim() == 5) {
+         decoded = decoded.squeeze(2);
+     }
