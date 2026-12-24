@@ -106,4 +106,13 @@ class RunFactsTest {
             "      context 12288 floats", "      encoder_hidden_states [1,77,2048]  pooled [1,1280]", "",
         )) assertNull(raw, RunFacts.videoLine(raw))
     }
+
+    /** GitHub #207's diagnostic engine: a result of step 2 is still in the full log after thousands of backend lines. */
+    @Test
+    fun theRepeatChecksLinesOutliveTheBackendLog() {
+        RunFacts.begin(Graph(emptyList()))
+        RunFacts.backendLine("12.0ms [WARNING] [dit] repeat check: one step: RESULT 1 of 41 runs differ, 900 s")
+        repeat(5000) { RunFacts.backendLine("1ms [  INFO ] [dit] streamed step $it") }
+        assertEquals(listOf("repeat check: one step: RESULT 1 of 41 runs differ, 900 s"), RunFacts.snapshot().engineLog)
+    }
 }

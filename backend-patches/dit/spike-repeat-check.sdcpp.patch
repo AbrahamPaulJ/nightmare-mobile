@@ -1,0 +1,191 @@
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index bdb90cf..9cf1bd7 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -1,6 +1,7 @@
+ #include "model/diffusion/anima.hpp"
+ #include "diffusion_engine.h"
+ #include "pipeline/decode_check.hpp"
++#include "pipeline/repeat_check.hpp"
+ 
+ #include <algorithm>
+ #include <cinttypes>
+@@ -2522,6 +2523,25 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+                 return sd::Tensor<float>();
+             }
+ 
++            // nightmare (spike-repeat-check): step 2 of the first picture, on the same input
++            static const int repeat_step = nm_repeat_env("NM_REPEAT_STEP", 40);
++            static bool repeat_step_done = false;
++            if (repeat_step > 0 && !repeat_step_done && version == VERSION_QWEN_IMAGE_2_1 && step == std::min(2, (int)steps)) {
++                repeat_step_done = true;
++                nm_repeat_check(
++                    "one step", output_opt.data(), (size_t)output_opt.numel(), output_opt.shape()[0], output_opt.shape()[1], repeat_step,
++                    nm_repeat_env("NM_REPEAT_MINUTES", 25), nm_repeat_env("NM_REPEAT_SPOIL", 0),
++                    [&](std::vector<float>& out) {
++                        if (get_cancel_flag() == SD_CANCEL_ALL) {
++                            return false;
++                        }
++                        auto t = work_diffusion_model->compute(n_threads, diffusion_params);
++                        out.assign(t.data(), t.data() + t.numel());
++                        return !t.empty();
++                    },
++                    [](const std::string& l) { LOG_WARN("%s", l.c_str()); });
++            }
++
+             step_cache.after_condition(&condition, noised_input, output_opt);
+             return output_opt;
+         };
+@@ -2911,6 +2931,24 @@ sd::Tensor<float> StableDiffusionGGML::decode_first_stage(const sd::Tensor<float
+            sd::backend_fit::prepare_vae_decode_retry_tiling(vae_tiling_params, prefer_temporal_tiling, latents.shape()[1] >= latents.shape()[0])) {
+         decoded = first_stage_model->decode(n_threads, latents, vae_tiling_params, decode_video, circular_x, circular_y);
+     }
++    // nightmare (spike-repeat-check): the first picture's decode, on the same latent
++    static const int repeat_decode = nm_repeat_env("NM_REPEAT_DECODE", 40);
++    static bool repeat_decode_done = false;
++    if (repeat_decode > 0 && !repeat_decode_done && version == VERSION_QWEN_IMAGE_2_1 && !decode_video && !decoded.empty() && decoded.dim() >= 3) {
++        repeat_decode_done = true;
++        nm_repeat_check(
++            "decode", decoded.data(), (size_t)decoded.numel(), decoded.shape()[0], decoded.shape()[1], repeat_decode,
++            nm_repeat_env("NM_REPEAT_MINUTES", 25), nm_repeat_env("NM_REPEAT_SPOIL", 0),
++            [&](std::vector<float>& out) {
++                if (get_cancel_flag() == SD_CANCEL_ALL) {
++                    return false;
++                }
++                auto t = first_stage_model->decode(n_threads, latents, vae_tiling_params, decode_video, circular_x, circular_y);
++                out.assign(t.data(), t.data() + t.numel());
++                return !t.empty();
++            },
++            [](const std::string& l) { LOG_WARN("%s", l.c_str()); });
++    }
+     // nightmare (dit/159): a decode that is static (decode_check.hpp) is done once more, about 3.5 s at 1024x1024. Not a fix, a second line.
+     // NM_DECODE_RETRY=0 switches it off; =2 spoils the first decode on purpose, to see the net work.
+     static const int decode_retry = [] { const char* e = std::getenv("NM_DECODE_RETRY"); return e ? atoi(e) : 1; }();
+diff --git a/src/pipeline/repeat_check.hpp b/src/pipeline/repeat_check.hpp
+new file mode 100644
+index 0000000..5395d30
+--- /dev/null
++++ b/src/pipeline/repeat_check.hpp
+@@ -0,0 +1,122 @@
++#ifndef __SD_PIPELINE_REPEAT_CHECK_HPP__
++#define __SD_PIPELINE_REPEAT_CHECK_HPP__
++
++// nightmare (spike-repeat-check), a diagnostic for GitHub #207, never shipped: the same calculation again and again on the same input, compared
++// byte for byte. It says WHICH half of a picture is unsteady on a phone (one diffusion step, or the decode), how often, and where.
++// NM_REPEAT_STEP and NM_REPEAT_DECODE: how many repeats (40 each; 0 = off). NM_REPEAT_MINUTES: the most minutes for each half (25).
++// NM_REPEAT_SPOIL=k changes one value of repeat k on purpose, to see that the check works.
++
++#include <chrono>
++#include <cmath>
++#include <cstdarg>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <string>
++#include <vector>
++
++static inline int nm_repeat_env(const char* name, int fallback) {
++    const char* e = std::getenv(name);
++    return e != nullptr && *e != '\0' ? std::atoi(e) : fallback;
++}
++
++struct NmRepeatResult {
++    std::vector<float> values;
++    std::vector<int> runs;  // 0 = the picture's own calculation, 1.. = the repeats
++};
++
++// first: the picture's own result, planes of [W x H]. again(out): one more calculation; false = it failed or was cancelled. say(line): the log.
++// Returns how many runs differ from the most frequent result.
++template <typename Again, typename Say>
++static inline int nm_repeat_check(const char* what, const float* first, size_t n, int64_t W, int64_t H, int repeats, int minutes, int spoil, Again again, Say say) {
++    if (repeats <= 0 || n == 0 || W <= 0 || H <= 0) {
++        return 0;
++    }
++    const auto line = [&](const char* fmt, ...) {
++        char b[512];
++        va_list a;
++        va_start(a, fmt);
++        vsnprintf(b, sizeof(b), fmt, a);
++        va_end(a);
++        say(std::string("repeat check: ") + what + ": " + b);
++    };
++    const size_t keep = 4;  // results held in memory; further different ones are only counted
++    std::vector<NmRepeatResult> seen(1);
++    seen[0].values.assign(first, first + n);
++    seen[0].runs.push_back(0);
++    int others = 0, done = 0;
++    const char* why = "";
++    const auto t0   = std::chrono::steady_clock::now();
++    const auto secs = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
++    line("%dx%d, up to %d repeats or %d min", (int)W, (int)H, repeats, minutes);
++    std::vector<float> v;
++    for (int k = 1; k <= repeats; ++k) {
++        if (secs() > minutes * 60.0) {
++            why = ", stopped by the time limit";
++            break;
++        }
++        v.clear();
++        if (!again(v) || v.size() != n) {
++            why = ", stopped: a repeat failed or was cancelled";
++            break;
++        }
++        if (k == spoil) {
++            v[n / 2] += 1.f;
++        }
++        ++done;
++        size_t s = 0;
++        while (s < seen.size() && std::memcmp(seen[s].values.data(), v.data(), n * sizeof(float)) != 0) {
++            ++s;
++        }
++        if (s < seen.size()) {
++            seen[s].runs.push_back(k);
++        } else if (seen.size() < keep) {
++            seen.push_back({v, {k}});
++        } else {
++            ++others;
++        }
++        if (k % 5 == 0) {
++            line("%d repeats, %s so far, %.0f s", k, seen.size() == 1 ? "all equal" : "NOT all equal", secs());
++        }
++    }
++    size_t best = 0;
++    for (size_t s = 1; s < seen.size(); ++s) {
++        if (seen[s].runs.size() > seen[best].runs.size()) {
++            best = s;
++        }
++    }
++    const int bad = done + 1 - (int)seen[best].runs.size();
++    for (size_t s = 0; s < seen.size(); ++s) {
++        if (s == best) {
++            continue;
++        }
++        int64_t x0 = W, x1 = -1, y0 = H, y1 = -1;
++        size_t diff = 0, broken = 0;
++        float worst = 0.f;
++        for (size_t i = 0; i < n; ++i) {
++            const float a = seen[best].values[i], b = seen[s].values[i];
++            if (std::memcmp(&a, &b, sizeof(float)) == 0) {
++                continue;
++            }
++            ++diff;
++            if (!std::isfinite(b)) {
++                ++broken;
++            } else if (std::fabs(a - b) > worst) {
++                worst = std::fabs(a - b);
++            }
++            const int64_t x = (int64_t)(i % W), y = (int64_t)(i / W) % H;
++            x0 = x < x0 ? x : x0, x1 = x > x1 ? x : x1, y0 = y < y0 ? y : y0, y1 = y > y1 ? y : y1;
++        }
++        std::string runs;
++        for (size_t r = 0; r < seen[s].runs.size() && r < 8; ++r) {
++            runs += (r ? "," : "") + std::to_string(seen[s].runs[r]);
++        }
++        line("DIFFERENT in run %s: %zu of %zu values, x %d to %d, y %d to %d, largest difference %.4g, not a number %zu", runs.c_str(), diff, n,
++             (int)x0, (int)x1, (int)y0, (int)y1, worst, broken);
++    }
++    line("RESULT %d of %d runs differ%s, %.0f s", bad, done + 1, why, secs());
++    return bad;
++}
++
++#endif
