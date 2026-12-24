@@ -461,8 +461,8 @@ object MusicNode : NodeType {
     }
 
     /**
-     * ⚠ Pure: whether the engine's run is kept, as the checks after [runEngine]'s wait decide: it exited 0 or said it
-     * finished, and its output ([outBytes]) is there. Anything else throws, so the live preview must not call it done.
+     * ⚠ Pure: whether the live preview calls the engine's run done: it exited 0 or said it finished, and wrote some sound
+     * ([outBytes]). An empty output is not called done even where [runEngine] returns; every other run here throws.
      */
     internal fun previewDone(exit: Int, finished: Boolean, outBytes: Long): Boolean = outBytes > 0 && (exit == 0 || finished)
 
@@ -783,7 +783,7 @@ object MusicNode : NodeType {
             return abc.readText().also { RunFacts.keepPrivate(it) }
         }
         // ⚠ `yue-transcribe` reads WAV only ("Not a valid WAV buffer" on a tester's MP3s, 1.6.409): any other song is
-        // decoded to a 16-bit WAV here first, with the clip's own decoder ([MusicAudio.decode]).
+        // streamed into a 16-bit WAV file here first ([MusicAudio.decodeToWav]).
         val audio = File(dir, "cover_$key.wav")
         val head = runCatching {
             context.contentResolver.openInputStream(parsed)?.use { s ->
