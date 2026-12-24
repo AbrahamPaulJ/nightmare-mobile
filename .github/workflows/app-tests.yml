@@ -109,12 +109,23 @@ jobs:
           - os: ubuntu-latest
             label: unit tests (Linux, goldens not compared)
             goldens: no-goldens
-            note: "Screenshot goldens are NOT compared on this job (Linux draws text a few pixels differently): the Windows job verifies them."
-          # The PC's own check: verifyRoborazzi, every test with every golden verified.
+            shard: "1/1"
+            part: linux
+            note: "Screenshot goldens are NOT compared on this job (Linux draws text a few pixels differently): the Windows jobs verify them."
+          # The PC's own check: verifyRoborazzi, every test with every golden verified. In two halves (.github/ci/shard.py):
+          # the whole suite on one Windows runner took 9.6 min warm (run 51505392302), the Linux job 3.7.
           - os: windows-latest
-            label: unit tests and goldens (Windows)
+            label: unit tests and goldens (Windows, half 1 of 2)
             goldens: goldens
-            note: "Every test, with the screenshot goldens verified (verifyRoborazzi), as on the PC before a release."
+            shard: "1/2"
+            part: windows-1of2
+            note: "Every test with the screenshot goldens verified (verifyRoborazzi), as on the PC before a release: this half and the other Windows job together."
+          - os: windows-latest
+            label: unit tests and goldens (Windows, half 2 of 2)
+            goldens: goldens
+            shard: "2/2"
+            part: windows-2of2
+            note: "Every test with the screenshot goldens verified (verifyRoborazzi), as on the PC before a release: this half and the other Windows job together."
     defaults:
       run:
         shell: bash
@@ -148,9 +159,10 @@ jobs:
         id: pick
         env:
           TESTS: ${{ inputs.tests }}
-        run: bash .github/ci/pick_tests.sh "${{ steps.v.outputs.name }}" "$RUNNER_TEMP/gradle-args" ${{ matrix.goldens }}
+        run: bash .github/ci/pick_tests.sh "${{ steps.v.outputs.name }}" "$RUNNER_TEMP/gradle-args" ${{ matrix.goldens }} ${{ matrix.shard }}
       - name: Run the tests
         id: run
+        if: steps.pick.outputs.mode != 'skip'
         run: |
           mapfile -t ARGS < "$RUNNER_TEMP/gradle-args"
           echo "./gradlew ${ARGS[*]}"
@@ -164,7 +176,7 @@ jobs:
           fi
           exit $code
       - name: Failures summary
-        if: always()
+        if: always() && steps.pick.outputs.mode != 'skip'
         env:
           TITLE: "${{ matrix.label }}, ${{ steps.pick.outputs.mode }} run"
           NOTE: ${{ matrix.note }}
@@ -173,9 +185,9 @@ jobs:
         run: |
           python .github/ci/test_summary.py failures.md "$TITLE" "$NOTE" "Gradle exit code: $CODE" "$CACHED"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.pick.outputs.mode != 'skip'
         with:
-          name: test-reports-${{ runner.os }}
+          name: test-reports-${{ matrix.part }}
           path: |
             failures.md
             app/build/test-results/

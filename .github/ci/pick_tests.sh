@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Which Gradle tasks and --tests filters this app-tests run passes (.github/workflows/app-tests.yml).
 #
-#   bash .github/ci/pick_tests.sh <variant> <out-file> goldens|no-goldens
+#   bash .github/ci/pick_tests.sh <variant> <out-file> goldens|no-goldens <k>/<n>
 #
 # The filters come from the workflow_dispatch input TESTS (spaces or commas between them) or else from the
 # branch's .ci/tests.txt (one Gradle --tests filter per line, # for comments). Neither: the whole suite, the way
@@ -10,7 +10,10 @@
 # test<variant>UnitTest, where Roborazzi compares nothing: for Linux, whose text rendering differs from the
 # Windows PC the goldens were recorded on.
 #
-# Writes one Gradle argument per line to <out-file>, and mode=full|filtered plus filters=<count> to GITHUB_OUTPUT.
+# <k>/<n>: this job is shard k of n. The whole suite is split by .github/ci/shard.py (it compiles the tests first
+# to list their classes); a filtered run is not split: shard 1 runs every filter and the others run nothing.
+#
+# Writes one Gradle argument per line to <out-file>, and mode=full|filtered|skip plus filters=<count> to GITHUB_OUTPUT.
 set -euo pipefail
 set -f  # filters like *FooTest are patterns for Gradle, never file globs
 variant="$1"
@@ -20,6 +23,8 @@ case "$3" in
     no-goldens) task="test${variant}UnitTest" ;;
     *) echo "goldens or no-goldens, not $3" >&2; exit 2 ;;
 esac
+k="${4%/*}"
+n="${4#*/}"
 
 filters=()
 if [ -n "${TESTS:-}" ]; then
@@ -37,8 +42,25 @@ fi
 if [ ${#filters[@]} -eq 0 ]; then
     echo "$task" >> "$out"
     echo "mode=full" >> "$GITHUB_OUTPUT"
-    echo "filters=0" >> "$GITHUB_OUTPUT"
-    echo "The whole suite: $task"
+    if [ "$n" -gt 1 ]; then
+        bash .github/ci/gradle.sh "compile${variant}UnitTestKotlin"
+        vdir="$(printf '%s' "${variant:0:1}" | tr '[:upper:]' '[:lower:]')${variant:1}"
+        mine="$(python .github/ci/shard.py "app/build/tmp/kotlin-classes/${vdir}UnitTest" app/src/test/lanes.txt "$k" "$n")"
+        while IFS= read -r c; do printf -- '--tests\n%s\n' "$c" >> "$out"; done <<< "$mine"
+        # ResultsFullscreenTest's own task runs in the first shard only.
+        [ "$k" = 1 ] || printf -- '-x\ntestResultsFullscreen\n' >> "$out"
+        echo "filters=$(grep -c . <<< "$mine")" >> "$GITHUB_OUTPUT"
+        echo "The whole suite, shard $k of $n: $task with $(grep -c . <<< "$mine") class filters"
+    else
+        echo "filters=0" >> "$GITHUB_OUTPUT"
+        echo "The whole suite: $task"
+    fi
+    exit 0
+fi
+if [ "$k" != 1 ]; then
+    echo "mode=skip" >> "$GITHUB_OUTPUT"
+    echo "filters=${#filters[@]}" >> "$GITHUB_OUTPUT"
+    echo "A filtered run is not split: shard 1 runs all ${#filters[@]} filters, this shard runs nothing."
     exit 0
 fi
 
