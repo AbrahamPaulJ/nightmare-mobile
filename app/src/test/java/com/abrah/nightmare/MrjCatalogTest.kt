@@ -223,4 +223,26 @@ class MrjCatalogTest {
             org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "SOC_MODEL", "")
         }
     }
+
+    /** ⭐ Review round 2, network-clients-4: the list follows the download mirror, and falls back to huggingface.co. */
+    @Test
+    fun theListIsReadThroughTheMirrorThenHuggingFace() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertEquals(listOf("https://huggingface.co/api"), MrjCatalog.apiOrigins())
+        try {
+            Prefs.setDownloadBase(ctx, Prefs.HF_MIRROR)
+            assertEquals(listOf("https://hf-mirror.com/api", "https://huggingface.co/api"), MrjCatalog.apiOrigins())
+        } finally {
+            Prefs.setDownloadBase(ctx, Prefs.HF_ORIGIN)
+        }
+        val asked = mutableListOf<String>()
+        val got = MrjCatalog.firstThatAnswers(listOf("https://files.lan/api", "https://huggingface.co/api")) { o ->
+            asked += o
+            if ("files.lan" in o) throw java.io.IOException("404 from $o") else "list"
+        }
+        assertEquals("list", got)
+        assertEquals(listOf("https://files.lan/api", "https://huggingface.co/api"), asked)
+        val e = runCatching { MrjCatalog.firstThatAnswers<String>(listOf("a", "b")) { o -> throw java.io.IOException("down $o") } }.exceptionOrNull()
+        assertEquals("down a", e?.message)
+    }
 }
