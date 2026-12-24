@@ -798,10 +798,10 @@ object MusicNode : NodeType {
             context.contentResolver.openInputStream(parsed)?.use { input -> audio.outputStream().use { input.copyTo(it) } }
         } else {
             onProgress(Ops.Progress(0, 0, 0L, phase = "decoding the cover song"))
-            val pcm = MusicAudio.decode(context, parsed)
+            // ⚠ Review music-7: streamed into the WAV, never held: a long video's sound ran out of memory here.
+            val got = MusicAudio.decodeToWav(context, parsed, audio)
                 ?: throw IllegalStateException(context.getString(com.abrah.nightmare.R.string.music_cover_unreadable, coverFormat(context, parsed)))
-            audio.writeBytes(MusicAudio.wavBytes(pcm))
-            say("the cover song decoded to WAV (${pcm.rate} Hz, ${pcm.channels} ch, ${"%.1f".format(java.util.Locale.ROOT, pcm.seconds)} s)")
+            say("the cover song decoded to WAV (${got.rate} Hz, ${got.channels} ch, ${"%.1f".format(java.util.Locale.ROOT, got.seconds)} s)")
         }
         onProgress(Ops.Progress(0, 0, 0L, phase = "reading the cover's melody"))
         val t0 = System.currentTimeMillis()

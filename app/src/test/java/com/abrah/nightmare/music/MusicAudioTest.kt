@@ -276,6 +276,37 @@ class MusicAudioTest {
         assertEquals(12, b.getInt(40))
     }
 
+    /**
+     * ⭐ Review music-7: a Cover song is streamed into its WAV buffer by buffer, never held whole (a long video's sound ran
+     * out of memory and was called an unreadable format). The file is byte for byte the WAV [MusicAudio.wavBytes] makes.
+     */
+    @Test
+    fun `a cover song streamed into its wav, buffer by buffer, is the same wav as one made in memory`() {
+        val f = java.io.File.createTempFile("cover", ".wav")
+        try {
+            fun le(vararg s: Short): ByteArray = ByteBuffer.allocate(s.size * 2).order(ByteOrder.LITTLE_ENDIAN).apply { s.forEach { putShort(it) } }.array()
+            val stereo = shortArrayOf(1, -2, 300, -400, 32767, -32768)
+            MusicAudio.WavSink(f).apply {
+                write(le(*stereo.copyOfRange(0, 2)), 2)
+                write(le(*stereo.copyOfRange(2, 6)), 2)
+                finish(44_100, 2)
+            }
+            assertEquals(MusicAudio.wavBytes(com.abrah.nightmare.npu.AudioMux.Pcm(44_100, 2, stereo)).toList(), f.readBytes().toList())
+            // A video's 5.1 in two buffers: L and R of each frame are kept, as in memory.
+            val six = ShortArray(18) { it.toShort() }
+            MusicAudio.WavSink(f).apply {
+                write(le(*six.copyOfRange(0, 6)), 6)
+                write(le(*six.copyOfRange(6, 18)), 6)
+                finish(48_000, 6)
+            }
+            assertEquals(MusicAudio.wavBytes(com.abrah.nightmare.npu.AudioMux.Pcm(48_000, 6, six)).toList(), f.readBytes().toList())
+            val back = MusicAudio.readWav(f.readBytes())!!
+            assertEquals(listOf<Short>(0, 1, 6, 7, 12, 13), back.samples.toList())
+        } finally {
+            f.delete()
+        }
+    }
+
     @Test
     fun `only a RIFF WAVE song goes to the transcriber as it is, an mp3 or m4a is decoded first`() {
         assertTrue(MusicAudio.isWav(wav(48_000, 2, shortArrayOf(1, 2)).copyOf(12)))
