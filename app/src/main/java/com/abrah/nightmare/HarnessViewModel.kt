@@ -10915,9 +10915,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val clock = android.os.SystemClock.elapsedRealtime()
         val stepped = log.prepMs != null
         if (stepped && n.outcome == Outcome.RAN) {
-            // ⭐ TG-019: a DiT that reached its decode also teaches how long the decode took (last step to node end).
-            val decodeMs = if (log.decoding && log.decodeFromMs > 0L) clock - log.decodeFromMs else 0L
-            com.abrah.nightmare.canvas.RunProgress.record(log.progressKey, log.prepMs!!, clock - log.clockOrigin(), decodeMs)
+            // ⭐ TG-019: a DiT that reached its decode also teaches how long the decode took (last step to node end, or
+            // to a video's first frame).
+            com.abrah.nightmare.canvas.RunProgress.record(log.progressKey, log.prepMs!!, clock - log.clockOrigin(),
+                log.decodeMsAt(clock))
         }
         runLog = log.copy(
             lines = log.lines +
@@ -10929,6 +10930,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             clockFromMs = if (stepped) clock else log.clockFromMs,
             stepsDone = log.stepsDone || stepped,
             decodeFromMs = 0L,
+            decodedMs = 0L,
         )
     }
 
@@ -10955,7 +10957,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             else -> clock
         }
         runLog = log.copy(now = logName(id), step = step to total, askedSteps = askedStepsOf(id), prepMs = prep,
-            decodeFromMs = decodeFrom)
+            decodeFromMs = decodeFrom, decodedMs = log.decodedAfter(step, total, clock))
     }
 
     /** ⭐ A node's own line into the live log: Run and a sweep both. ⚠ Trimmed: the log sets its own indent. */

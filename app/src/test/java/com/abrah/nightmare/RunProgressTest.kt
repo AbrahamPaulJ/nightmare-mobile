@@ -103,6 +103,22 @@ class RunProgressTest {
     }
 
     @Test
+    fun aVideoLearnsItsDecodeAtItsFirstFrame() {
+        // A video's count goes to 9/9 at its first frame, before the node ends: the decode is measured there.
+        val decoding = RunLogState(now = "video", startedAtMs = 1_000, progressKey = "wan", prepMs = 5_000,
+            step = 8 to 9, askedSteps = 8, lastIsDecode = true, decodeFromMs = 30_000)
+        assertEquals(12_000L, decoding.decodedAfter(9, 9, 42_000))
+        val framed = decoding.copy(step = 9 to 9, decodeFromMs = 0L, decodedMs = 12_000)
+        assertTrue(!framed.decoding)
+        assertEquals("a repeat of the end keeps it", 12_000L, framed.decodedAfter(9, 9, 50_000))
+        assertEquals("the node's end teaches it", 12_000L, framed.decodeMsAt(90_000))
+        // An image still decoding at its end measures to the end; a count that is not the end clears it.
+        assertEquals(15_000L, decoding.decodeMsAt(45_000))
+        assertEquals(0L, framed.decodedAfter(3, 9, 50_000))
+        assertEquals("no decode start, nothing learned", 0L, decoding.copy(decodeFromMs = 0L).decodedAfter(9, 9, 42_000))
+    }
+
+    @Test
     fun aPrefSavedBeforeTheDecodeWasLearnedStillParses() {
         assertEquals(RunProgress.Learned(5, 9, 0), RunProgress.parse("5,9"))
         assertEquals(RunProgress.Learned(5, 9, 3), RunProgress.parse("5,9,3"))
