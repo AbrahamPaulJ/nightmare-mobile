@@ -9,12 +9,12 @@
 #include <vector>
 
 // The weighting syntax of an SD 1.5, SDXL or NPU Anima prompt: "(text)" counts
-// 1.1, "[text]" 0.9, "(text:1.3)" carries a number, and a backslash makes a
-// bracket, comma or colon plain text. Pure (no tokenizer, no embeddings, no
-// logging), so the host tests can check it:
-// backend/tests/prompt_syntax_test.cpp. PromptProcessor turns the pieces into
-// tokens. ⚠ The app's token counter carries the same parse (PromptSyntax in
-// PromptTokens.kt): a change here is a change there.
+// 1.1, "[text]" 0.9, "(text:1.3)" counts 1.3 in place of the 1.1, brackets
+// inside brackets multiply, and a backslash makes a bracket, comma or colon
+// plain text. Pure (no tokenizer, no embeddings, no logging), so the host
+// tests can check it: backend/tests/prompt_syntax_test.cpp. PromptProcessor
+// turns the pieces into tokens. ⚠ The app's token counter carries the same
+// parse (PromptSyntax in PromptTokens.kt): a change here is a change there.
 namespace prompt_syntax {
 
 // One run of text and the weight its brackets give it, in prompt order. A
@@ -157,7 +157,15 @@ inline Node parseTree(const std::string &prompt) {
             node_stack.top()->is_group) {
           float weight = 1.0f;
           if (readWeight(trim(current_text.substr(colon_pos + 1)), &weight)) {
-            emit_text(0, colon_pos, weight);
+            // The number is the weight of the whole bracket, as in A1111: it
+            // takes the place of the bracket's own 1.1, so it also reaches the
+            // text before the bracket's last comma and the brackets inside it.
+            // ⚠ It used to go on the last run of text only, on top of the 1.1:
+            // "(hat:1.3)" was 1.43, "(red hair, blue eyes:1.4)" left "red hair"
+            // at 1.1, and "((a) (b):1.3)", the form the app's weight buttons
+            // write, lost its number (there is no text after the last bracket).
+            emit_text(0, colon_pos, 1.0f);
+            node_stack.top()->weight = weight;
             has_weight = true;
             current_text.clear();
             current_src.clear();
