@@ -125,6 +125,44 @@ class CheckpointKeptTest {
         assertEquals(setOf("4242"), vm.checkpointsKept)
     }
 
+    /**
+     * ⭐ Review round 3, second reading: a kept download had no Delete of its own. With an import that keeps failing, or a
+     * full phone, its gigabytes stayed until Settings, Clean temp files. Delete on its card takes the file, and the failure
+     * that was said under the card with it.
+     */
+    @Test
+    fun deleteOnAKeptDownloadTakesTheFileAndItsCardSaysDownloadAgain() {
+        body = anima
+        val v = version("4242")
+        press(v)
+        assertEquals(setOf("4242"), vm.checkpointsKept)
+        assertEquals("what the question says it frees", anima.size.toLong(), CheckpointInstall.keptBytes(app, v))
+        vm.deleteKeptCheckpoint("Mix", v)
+        val until = System.currentTimeMillis() + 20_000
+        while (vm.checkpointsKept.isNotEmpty() && System.currentTimeMillis() < until) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        assertEquals("its card offers Download again", emptySet<String>(), vm.checkpointsKept)
+        assertNull(CheckpointInstall.kept(app, v))
+        assertEquals(emptyList<String>(), ModelCatalog.downloads(app).list().orEmpty().toList())
+        assertNull("the failure under the card was that file's import", vm.loraFetchError)
+    }
+
+    /** ⚠ By the version's key, as its card finds it kept: either ending goes, and another version's download stays. */
+    @Test
+    fun deleteGoesByTheVersionsKey() {
+        val dir = ModelCatalog.downloads(app).apply { mkdirs() }
+        File(dir, "ckpt_4242.safetensors").writeBytes(ByteArray(5))
+        File(dir, "ckpt_4242.gguf").writeBytes(ByteArray(10))
+        File(dir, "ckpt_77.safetensors").writeBytes(ByteArray(7))
+        val v = version("42-42")
+        assertEquals(15L, CheckpointInstall.keptBytes(app, v))
+        CheckpointInstall.deleteKept(app, v)
+        assertEquals(listOf("ckpt_77.safetensors"), dir.list().orEmpty().toList())
+        assertEquals(setOf("77"), CheckpointInstall.keptKeys(app))
+    }
+
     /** ⚠ A file that is no checkpoint would be refused again: it goes, and its card says Download. */
     @Test
     fun aFileTheImportRefusesIsNotKept() {

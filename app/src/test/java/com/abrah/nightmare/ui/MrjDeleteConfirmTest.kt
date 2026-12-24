@@ -71,6 +71,31 @@ class MrjDeleteConfirmTest {
         rule.onNodeWithText(said).assertExists()
     }
 
+    /**
+     * ⭐ Review round 3, second reading: that sentence stays until a Refresh works or his tab is left. The tab says it is
+     * left when another one opens, once, and not while it is on the screen (its header scrolling away is not leaving).
+     */
+    @Test
+    fun leavingHisTabIsToldOnce() {
+        var left = 0
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                ModelsScreen(
+                    rows = emptyList(), busy = false, error = null,
+                    onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+                    mrjRows = listOf(HarnessViewModel.MrjRow(entry, installed = true, progress = null)),
+                    mrjStale = true, onLeaveMrj = { left++ },
+                )
+            }
+        }
+        rule.onNodeWithText("Mr.J").performClick()
+        rule.onNodeWithText("Could not refresh the list, so this is the one loaded last.").assertExists()
+        assertEquals("still on his tab", 0, left)
+        rule.onNodeWithText("Generate").performClick()
+        rule.waitForIdle()
+        assertEquals(1, left)
+    }
+
     @Test
     fun deleteAsksRatherThanDeleting() {
         screen()

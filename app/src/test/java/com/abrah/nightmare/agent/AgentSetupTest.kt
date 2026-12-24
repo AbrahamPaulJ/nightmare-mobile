@@ -95,12 +95,20 @@ class AgentSetupTest {
         assertTrue("named and picked", "a red fox" in say("now green"))
     }
 
+    /**
+     * ⚠ Second reading: with only the two changes this passed when EVERY save forgot the chat, the fault itself. Each change
+     * now follows a save of the same setup that must keep the chat, so what is forgotten is the change's doing.
+     */
     @Test
     fun aChangedSetupStartsAFreshConversation() {
         setup()
         say("a red fox")
+        setup()
+        assertTrue("a save alone forgets nothing", "a red fox" in say("in the snow"))
         setup(model = "m2")
         assertFalse("another model", "a red fox" in say("a grey owl"))
+        setup(model = "m2")
+        assertTrue("the same model saved again", "a grey owl" in say("at night"))
         setup(model = "m2", instructions = "Answer in rhyme")
         assertFalse("other instructions", "a grey owl" in say("a black cat"))
     }
