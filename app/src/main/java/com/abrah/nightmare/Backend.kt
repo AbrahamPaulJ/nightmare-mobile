@@ -910,7 +910,7 @@ object Ops {
         pixels: Boolean = false,
         onProgress: (Progress) -> Unit = {},
     ): Result<Decoded> {
-        val format = RawPicture.format(pixels, width, height, if (pixels) BackendProcess.pictureRoute() else null)
+        val format = RawPicture.format(pixels, width, height)
         val body = JSONObject()
             .put("prompt", prompt)
             .put("negative_prompt", negative)

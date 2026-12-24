@@ -21,12 +21,9 @@ object RawPicture {
      */
     const val MAX_PIXELS = 1536 * 1536
 
-    /** ⚠ Diagnostic: "png" in this file (`BackendProcess.readDiagnosticFile`'s folder) asks for the PNG again. */
-    const val SWITCH_FILE = "nightmare-picture-route.txt"
-
-    /** ⚠ Pure: the `output_format` to ask for. [wanted] is the caller's, [switch] the diagnostic file's text. */
-    fun format(wanted: Boolean, width: Int, height: Int, switch: String?): String =
-        if (wanted && width.toLong() * height <= MAX_PIXELS && !switch?.trim().equals("png", ignoreCase = true)) "raw" else "png"
+    /** ⚠ Pure: the `output_format` to ask for. [wanted] is the caller's. */
+    fun format(wanted: Boolean, width: Int, height: Int): String =
+        if (wanted && width.toLong() * height <= MAX_PIXELS) "raw" else "png"
 
     /** The picture in [px], [channels] bytes a pixel, or null when the size does not fit the bytes. */
     fun bitmap(px: ByteArray, width: Int, height: Int, channels: Int): Bitmap? {

@@ -610,9 +610,6 @@ object BackendProcess {
     private fun readDitBackendOverride(context: Context): String? =
         readDiagnosticFile(context, "nightmare-dit-backend.txt")?.takeIf { it.isNotEmpty() }
 
-    /** ⚠ Diagnostic: what [RawPicture.SWITCH_FILE] says; "png" asks the backend for a PNG again. Read at each picture. */
-    fun pictureRoute(): String? = appContext?.let { readDiagnosticFile(it, RawPicture.SWITCH_FILE) }
-
     /** ⚠ DIAGNOSTIC, same shape: `nightmare-dit-params.txt` → `--dit_params_backend`. */
     private fun readDitParamsOverride(context: Context): String? =
         readDiagnosticFile(context, "nightmare-dit-params.txt")?.takeIf { it.isNotEmpty() }

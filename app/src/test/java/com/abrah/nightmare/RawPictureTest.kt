@@ -87,12 +87,11 @@ class RawPictureTest {
 
     @Test
     fun pixelsAreAskedForOnlyWhereTheyAreTaken() {
-        assertEquals("raw", RawPicture.format(true, 1024, 1024, null))
-        assertEquals("raw", RawPicture.format(true, 1536, 1536, "anything"))
-        assertEquals("a caller that reads the PNG", "png", RawPicture.format(false, 1024, 1024, null))
-        assertEquals("too much for one line of text", "png", RawPicture.format(true, 2048, 2048, null))
-        assertEquals("switched off", "png", RawPicture.format(true, 1024, 1024, " PNG\n"))
-        assertFalse(RawPicture.format(true, 65536, 65536, null) == "raw")
+        assertEquals("raw", RawPicture.format(true, 1024, 1024))
+        assertEquals("raw", RawPicture.format(true, 1536, 1536))
+        assertEquals("a caller that reads the PNG", "png", RawPicture.format(false, 1024, 1024))
+        assertEquals("too much for one line of text", "png", RawPicture.format(true, 2048, 2048))
+        assertFalse(RawPicture.format(true, 65536, 65536) == "raw")
     }
 
     private companion object {
