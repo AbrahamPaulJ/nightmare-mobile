@@ -3088,13 +3088,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ None when it is not known (read from the cache): the pass-through's few ms are not the upscale's.
         // ⭐ …and the whole flow is the Run's plus that upscale, once ([shownTimes]).
         val look = upscaledLook(nodeId, shown)
-        val t = shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { ranWhole(nodeId, shown) }, nodeId, look != null, look?.upscaleMs)
+        val took = tookOf(nodeId, shown)
+        val t = lookTimes(took.times, nodeId, look)
         return detailsOfGraph(
             g, nodeId,
             width = bmp?.width ?: 0,
             height = bmp?.height ?: 0,
             times = { id -> t[id] },
-            ranOn = nodeRanOn.toMap(),
+            ranOn = took.ranOn,
             fixed = fixedFor(canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first, canvas.workflow.graph),
             clip = canvas.videos[nodeId]?.let(::clipLengthOf),
             leaving = leaving,
@@ -3102,6 +3103,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail }
         }
     }
+
+    /** ⭐ What a picture took (each node's ms, the whole flow's under [TOTAL_MS_KEY]) and where its samplers ran. */
+    private class Took(val times: Map<String, Long>, val ranOn: Map<String, String>)
+
+    /** ⭐ A picture opened from Results ([showResultOnOutput]) to its item's own [Took], until a Run makes that picture here. */
+    private val openedTook = HashMap<String, Took>()
+
+    /**
+     * ⭐⭐ What the picture [imageId] on [nodeId] took, before a look on it is counted ([lookTimes]). ⚠⚠ The session's last Run only
+     * when that Run made it: Info on the canvas, and the info inside a picture saved from it, gave a picture opened from
+     * Results the times of whatever ran last (1.6.485 and before).
+     */
+    private fun tookOf(nodeId: String?, imageId: String?): Took =
+        openedTook[nodeId?.let { postLooks.of(it) }?.takeIf { l -> l.items.any { it.imageId == imageId } }?.original?.imageId ?: imageId]
+            ?: Took(shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { ranWhole(nodeId, imageId) }, null, false, null), nodeRanOn.toMap())
 
     /** ⭐ The look [imageId] on Output [nodeId] when it was enlarged after the Run ([Look.upscaled]), or null. */
     private fun upscaledLook(nodeId: String?, imageId: String?): Look? =
@@ -9086,7 +9102,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ Every picture [r] made, poster or output, filed against [ran] for a later keep ([ranFlows]). */
     private fun rememberRanFlow(r: GraphRun, ran: com.abrah.nightmare.canvas.Workflow, fixed: Map<String, String> = PromptPrefix.of(getApplication(), ran.graph)) {
-        for (v in r.outputs.values) v.previewImage()?.id?.let { ranFlows[it] = ran; ranFixed[it] = fixed }
+        for (v in r.outputs.values) v.previewImage()?.id?.let { ranFlows[it] = ran; ranFixed[it] = fixed; openedTook.remove(it) }
     }
 
     /** ⚠ Image ids whose keep is still being written. See [keepResult]. */
@@ -9248,11 +9264,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val item = if (origin != null && originalId != null) lookKeeper.itemOf(origin, originalId) else null
         val known = this.kept.firstOrNull { it.imageId == imageId || it.imageId == originalId || (originalId != null && it.id == item) }
         // ⚠⚠ A look on a picture Results has: that item's own times and route. The session's last Run may be another flow's, or none.
-        val made = originalId?.let { known?.timesOf(it) }
+        val opened = openedTook[originalId ?: imageId]
+        val made = originalId?.let { known?.timesOf(it) } ?: opened?.times
         fun run(l: Look?): Map<String, Long> = if (made != null) lookTimes(made, origin, l) else if (!current) emptyMap()
             else shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { whole && ranWhole(origin, imageId) }, origin, l != null, l?.upscaleMs)
         val times = given ?: run(look)
-        val ranOn = if (made != null) known?.ranOn.orEmpty() else if (!current) emptyMap() else nodeRanOn.toMap()
+        val ranOn = if (made != null) (known?.ranOn ?: opened?.ranOn).orEmpty() else if (!current) emptyMap() else nodeRanOn.toMap()
         return ToKeep(
             bmp, imageId, kept, nodeTypes,
             // ⚠ A picture opened from Results has no run to ask: its own item knows.
@@ -9364,11 +9381,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun showResultOnOutput(id: String, name: String, madeBy: com.abrah.nightmare.canvas.Workflow) {
         val out = canvas.workflow.graph.nodes.firstOrNull { it.type == MediaOutputNode.name } ?: return
         viewModelScope.launch {
+            var took = Took(emptyMap(), emptyMap())
             val shown = withContext(kotlinx.coroutines.Dispatchers.Default) {
                 runCatching {
                     // ⚠ Whole, and under its own id: post-processing, a save and the star act on this picture.
                     results.full(id, LoadImageNode.MAX_EDGE)?.let { bmp ->
-                        ops.images.put(bmp, id = results.read(id)?.imageId) to bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
+                        val item = results.read(id)
+                        if (item != null) took = Took(item.times, item.ranOn)
+                        ops.images.put(bmp, id = item?.imageId) to bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
                     }
                 }.getOrNull()
             } ?: return@launch
@@ -9376,6 +9396,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠⚠ The flow that MADE it, for [lookChanged]: without it a look rewrote the item with the canvas as edited since,
             // so its Info and Open flow showed settings the picture was never made with (1.6.461 to 1.6.475).
             ranFlows[shown.first] = madeBy
+            openedTook[shown.first] = took
             val clip = results.clipFile(id)?.path
             canvas = canvas.copy(
                 previews = canvas.previews + (out.id to shown),
@@ -10413,9 +10434,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val bmp = ops.images.get(imageId)
         // ⭐ "Time taken" is Info's whole flow: with an upscale tried after the Run, once ([shownTimes]).
         val look = upscaledLook(nodeId, imageId)
-        val times = shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { ranWhole(nodeId, imageId) }, nodeId, look != null, look?.upscaleMs)
+        val took = tookOf(nodeId, imageId)
+        val times = lookTimes(took.times, nodeId, look)
         return pngInfoOf(canvas.workflow, canvas.savedView, nodeId, bmp?.width ?: 0, bmp?.height ?: 0, times,
-            System.currentTimeMillis(), "", BuildConfig.VERSION_NAME, nodeRanOn.toMap(), fixedFor(imageId, g)) { id -> com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail } }
+            System.currentTimeMillis(), "", BuildConfig.VERSION_NAME, took.ranOn, fixedFor(imageId, g)) { id -> com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail } }
     }
 
     /** ⭐ The model a sampler runs: its `model` knob, or for a video node the node type itself (Saved #7288). */
@@ -12333,7 +12355,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         if (values.isEmpty()) return
         val made = values.mapNotNull { (id, v) -> v.previewImage()?.let { id to it.id } }.toMap()
-        for (id in made.values) { ranFlows[id] = ran; ranFixed[id] = fixed }
+        for (id in made.values) { ranFlows[id] = ran; ranFixed[id] = fixed; openedTook.remove(id) }
         partialRun = partialRun + made.values
         canvas = canvas.copy(rendered = canvas.rendered + made)
         if (MediaOutputNode.autosaves(ran.graph)) autosaveOutputs(values, ran, whole = false)
