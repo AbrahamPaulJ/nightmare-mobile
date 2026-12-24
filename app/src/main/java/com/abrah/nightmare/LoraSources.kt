@@ -389,13 +389,62 @@ object LoraSources {
         )
     }
 
+    /**
+     * ⭐ A repo's own sample picture, only from Hugging Face's own hosts ([isHuggingFace], the owner's call, 2026-12-24). ⚠ The card is
+     * written by the repo's author: an address anywhere else told that site of every person whose search listed the repo.
+     */
     private fun hfThumb(repo: String, card: JSONObject?): String? {
         val w = card?.optJSONArray("widget") ?: return null
         for (i in 0 until w.length()) {
             val url = w.optJSONObject(i)?.optJSONObject("output")?.optString("url")?.takeIf { it.isNotBlank() } ?: continue
-            return if (url.startsWith("http")) url else "${Prefs.HF_ORIGIN}$repo/resolve/main/${url.trimStart('/')}"
+            val at = if (url.startsWith("http")) url else "${Prefs.HF_ORIGIN}$repo/resolve/main/${url.trimStart('/')}"
+            if (isHuggingFace(at)) return at
         }
         return null
+    }
+
+    /**
+     * ⭐ Hugging Face's own hosts. A file's `resolve` address redirects to its storage: `us.aws.cdn.hf.co` for all 45 previews
+     * asked on 2026-12-24, other names under these two for other regions and older files. ⚠ Not `hf.space`: anyone's pages.
+     */
+    private val HUGGING_FACE_SITES = listOf("huggingface.co", "hf.co")
+
+    /**
+     * ⚠ The host read from the text, not from [URL]: only a plain host right after `https://` counts. Android's connection reads an
+     * address again in its own way (a backslash ends the host there, not in [URL]), so one with a user name, a port or any
+     * other character before the first slash is refused, not interpreted.
+     */
+    private val PLAIN_HTTPS = Regex("^https://([a-z0-9.-]+)/", RegexOption.IGNORE_CASE)
+
+    /** ⭐ Whether [url] is a secure address ON Hugging Face: its host, not its text, as [isCivitai]. */
+    internal fun isHuggingFace(url: String): Boolean {
+        val host = PLAIN_HTTPS.find(url)?.groupValues?.get(1)?.lowercase() ?: return false
+        return HUGGING_FACE_SITES.any { host == it || host.endsWith(".$it") }
+    }
+
+    private const val THUMB_HOPS = 5
+
+    /**
+     * ⭐ The connection a result's small picture is read from, its answer waiting; null when a Hugging Face one leads off their hosts:
+     * its redirects are followed here, each address checked. CivitAI's pictures are CivitAI's own answer and open as before.
+     */
+    internal fun openThumb(url: String, connect: (String) -> HttpURLConnection = { thumbConnection(it) }): HttpURLConnection? {
+        if (!isHuggingFace(url)) return connect(url).apply { instanceFollowRedirects = true }
+        var at = url
+        repeat(THUMB_HOPS) {
+            val conn = connect(at).apply { instanceFollowRedirects = false }
+            if (conn.responseCode !in 300..399) return conn
+            val next = conn.getHeaderField("Location")
+            conn.disconnect()
+            at = next?.let { runCatching { URL(URL(at), it).toString() }.getOrNull() }?.takeIf { isHuggingFace(it) } ?: return null
+        }
+        return null
+    }
+
+    private fun thumbConnection(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 10_000
+        readTimeout = 15_000
+        setRequestProperty("User-Agent", "NightmareMobile")
     }
 
     // ---- one model ---------------------------------------------------------
