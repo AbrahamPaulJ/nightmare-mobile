@@ -30,6 +30,8 @@ data class RemoteFile(
      * mirror from China, GitHub #194) and on madebyollin's GitHub as the fallback. Same bytes, same [bytes] check.
      */
     val fallbackUrl: String? = null,
+    /** ⭐ The file's sha256, for one of our own uploads: checked once, after its download ([ModelInstaller]). Null = the size alone. */
+    val sha256: String? = null,
 )
 
 /**
@@ -642,6 +644,8 @@ data class ModelSpec(
      * exact size; the installer skips it ([toFetch]); this model's own copy wins when it has one.
      */
     val partsFrom: String? = null,
+    /** ⭐ Runs on HexAnima's 8 Gen 1 route and nowhere else: no other phone is offered it ([buildFor], [hiddenHere]). */
+    val hexOnly: Boolean = false,
     /**
      * ⭐ [partsFrom]'s own donor lends too: H3 Reference takes FastH3's parts, and FastH3 leaves `llm.gguf` in Krea 2's
      * folder when Krea 2 is installed (GitHub #93: `File not found: minimax_h3_fast/llm.gguf`, cured by copying it).
@@ -812,6 +816,7 @@ data class ModelSpec(
      * is how a user spends 3.5 GB on a file their chip rejects at load.
      */
     fun buildFor(caps: DeviceProbe.Caps): Build? {
+        if (hexOnly && !DitRoute.hexAnima(this, caps)) return null
         // ⭐ The GPU route ([DitGpu]): the GGUF Q4_0 build whatever the NPU's arch, the format the Adreno kernels run
         // (no FP8 there), and the one a v69 phone, which no DiT build here targets, can render at all.
         // ⭐ [DitRoute.gpu]: Auto's rule or the person's Run on pick.
@@ -833,6 +838,9 @@ data class ModelSpec(
     /** ⚠ The smallest build whose DiT is a GGUF (`dit.gguf`): Q4_0 for Klein 4B and Z-Image. */
     private fun gpuBuild(): Build? =
         builds.filter { b -> b.files.any { it.name == "dit.gguf" } }.minByOrNull { it.bytes }
+
+    /** ⭐ Not even listed as "cannot run it": a [hexOnly] model on a phone without the route, unless some of it is on the phone. */
+    fun hiddenHere(caps: DeviceProbe.Caps, here: Boolean): Boolean = hexOnly && !here && !HexAnima.wants(this, caps)
 
     /**
      * ⭐ This chip cannot run this model in any way we have: Iris 3B Turbo on a [DeviceProbe.DIT_NO_HMX_SOCS] chip.

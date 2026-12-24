@@ -113,6 +113,7 @@ object DitRoute {
         RunOn.GPU -> when {
             !DitGpu.hasOpenCl -> No.NO_OPENCL
             DitGpu.failed -> No.GPU_FAILED
+            spec.hexOnly -> No.UNTESTED
             !spec.gpu && !spec.gpuNoHmx && !gpuFamily(spec.family) -> No.UNTESTED
             !gpuFile(spec) -> No.NOT_GGUF
             else -> null

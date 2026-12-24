@@ -130,15 +130,21 @@ object HexAnima {
         (spec?.family == Family.ANIMA_DIT || wantsMossSpec(spec) || wantsWan(spec)) && (chip(caps) || Prefs.hexAnimaForce) && Prefs.v69Npu
 
     /**
-     * ⭐ MOSS-Image SFT (8 steps) only: its pack is made from exactly these downloads with lodestones' DMD in the base slot
+     * ⭐ MOSS-Image SFT (8 steps) only, from its Q4_0 or its Q8_0 ([MOSS_Q8_ID]): its pack is made from exactly these downloads with lodestones' DMD in the base slot
      * (`docs/HEXANIMA-V69.md` §9). The 4-step and Base entries and MOSS imports stay on the GPU or CPU.
      */
     fun wantsMossSpec(spec: ModelSpec?): Boolean =
-        spec?.family == Family.MOSS && (spec.id == MOSS_ID || (Prefs.hexAnimaForce && spec.id == "moss_image_4step"))
+        spec?.family == Family.MOSS && (spec.id == MOSS_ID || spec.id == MOSS_Q8_ID || (Prefs.hexAnimaForce && spec.id == "moss_image_4step"))
     // ⚠ The 4-step entry only under the harness's force_on: it holds the same SFT files, so the S25 can test MOSS on the
     // route without a second 10 GB install; its own LoRA (akhaliq's) is skipped like lodestones' ([mossEnv]).
 
     const val MOSS_ID = "moss_image"
+
+    /**
+     * ⭐ GitHub #217 (the user, 2026-12-24: "Offer Q8_0 as a choice"): the same model with its picture part as Q8_0, for this route
+     * alone. Its pack is as big as the Q4_0's and as fast; the download is 2.5 GB more. [MOSS_ID] stays the default.
+     */
+    const val MOSS_Q8_ID = "moss_image_q8"
 
     /** ⭐ The route is on for this phone: a chip HexAnima supports and the switch ([wants] without a model). */
     fun routeOn(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean = (chip(caps) || Prefs.hexAnimaForce) && Prefs.v69Npu
@@ -353,7 +359,7 @@ object HexAnima {
         }
         val out = File(model, MOSS_PACK).apply { deleteRecursively(); mkdirs() }
         try {
-            val lines = convert(listOf(LINKER, bin(context, "mossconv").absolutePath, "convert", model.absolutePath, out.absolutePath), cancelled, onLine)
+            val lines = convert(listOf(LINKER, bin(context, "mossconv").absolutePath, "convert", mossSource(model, File(context.filesDir, "hexanima-src")).absolutePath, out.absolutePath), cancelled, onLine)
             if (mossPack(model) == null) throw IOException("mossconv failed: ${lines.takeLast(3).joinToString(" / ")}")
         } catch (e: Throwable) {
             out.deleteRecursively()
@@ -361,6 +367,25 @@ object HexAnima {
         }
         Log.i(TAG, "converted ${model.name} into ${out.name}")
         return out
+    }
+
+    /**
+     * ⭐ The one folder `mossconv` reads every file from: [model] itself, or, when it borrows some ([ModelSpec.partsFrom]), [links]
+     * filled with symbolic links to them all. ⚠ App-private: `/sdcard` makes no links.
+     */
+    internal fun mossSource(
+        model: File, links: File,
+        link: (File, File) -> Unit = { to, at -> android.system.Os.symlink(to.absolutePath, at.absolutePath) },
+    ): File {
+        val spec = ModelCatalog.byId(model.name) ?: return model
+        val at = spec.files.associate { f -> f.name to (File(model, f.name).takeIf { it.isFile } ?: SharedFiles.resolve(model, f.name) ?: spec.lenderOf(model, f)) }
+        if (at.all { (name, src) -> src == File(model, name) }) return model
+        at.entries.firstOrNull { it.value == null }?.let { throw IOException("${it.key} is missing: press Repair on ${spec.label}") }
+        links.deleteRecursively()
+        links.mkdirs()
+        for ((name, src) in at) link(src!!, File(links, name))
+        for (f in MOSS_EXTRA) link(File(model, f.file), File(links, f.file))
+        return links
     }
 
     /** The converted Wan pack, beside the model's own files and removed with them. */
@@ -704,7 +729,7 @@ object HexAnima {
             }
         }
 
-    private fun sha256(f: File): String {
+    internal fun sha256(f: File): String {
         val md = MessageDigest.getInstance("SHA-256")
         f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
         return md.digest().joinToString("") { "%02x".format(it) }

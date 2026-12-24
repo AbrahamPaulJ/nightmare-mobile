@@ -167,6 +167,7 @@ object ModelInstaller {
                     fetchWithFallback(f.url, f.fallbackUrl, out, f.bytes, "downloading", { p ->
                         onProgress(Progress(p.phase, before + p.done, total))
                     }, isCancelled)
+                    checkSha(f, out)
                 } else if (!(out.isFile && out.length() == f.bytes)) {
                     // ⭐ Download the source beside the output (resumable, size-checked like
                     // any file), convert into a `.part`, check the EXACT size, then rename:
@@ -303,6 +304,14 @@ object ModelInstaller {
         onProgress: (Progress) -> Unit,
         isCancelled: () -> Boolean,
     ) = fetch(spec.url(build), dest, build.bytes, "downloading", onProgress, isCancelled)
+
+    /** ⭐ [RemoteFile.sha256], after its download. */
+    internal fun checkSha(f: RemoteFile, out: File) {
+        if (f.sha256 == null || HexAnima.sha256(out) == f.sha256) return
+        // ⚠ Deleted: the right size alone would pass for installed from then on.
+        out.delete()
+        throw IOException("${f.name}: the download is damaged, try again")
+    }
 
     /**
      * ⭐⭐ One resumable, size-checked GET — the only downloader in the app.

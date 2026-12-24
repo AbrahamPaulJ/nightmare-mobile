@@ -287,6 +287,18 @@ open class ModelsScreenshotTest {
      * ⭐ Wan 2.2 on the Video tab, below Neodragon's card: a catalogue model drawn with the video
      * row's card, never among the checkpoints. Not installed, so Download and its 6.3 GB.
      */
+    /** ⭐ GitHub #217: the 8 Gen 1's two MOSS-Image SFT, the Q8_0 one saying what differs and what it costs before Download. */
+    @Test
+    fun mossQ8Card() = shoot("models-moss-q8") {
+        ModelsScreen(
+            rows = listOf(HexAnima.MOSS_ID, HexAnima.MOSS_Q8_ID).map { id ->
+                ModelCatalog.byId(id)!!.let { ModelRow(spec = it, build = it.builds.first(), installed = id == HexAnima.MOSS_ID, selected = false, onDisk = 22_300_000_000L) }
+            },
+            busy = false, error = null,
+            onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+        )
+    }
+
     @Test
     fun videoTabWithWan() = shoot("models-video-wan") {
         val wan = ModelCatalog.WAN22
