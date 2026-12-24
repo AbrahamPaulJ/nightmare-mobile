@@ -285,6 +285,7 @@
     <string name="run_wan_streams_anyway">이 클립은 “비디오: 모델 스트리밍” 설정과 상관없이 모델을 스트리밍합니다: 이 폰의 NPU에 통째로 올릴 수 없습니다.</string>
     <string name="run_sdxl_lowram_anyway">이 폰에서 SDXL은 스위치 설정과 상관없이 저용량 RAM 모드로 실행됩니다: 없으면 SDXL이 16 GB 미만 폰을 가득 채워 Android가 앱을 닫습니다.</string>
     <string name="run_moss_few_steps">이 MOSS 모델은 %1$d 스텝용입니다: 더 적으면 어둡고 평평한 영역이 블록으로 나옵니다. 4 스텝에는 4스텝 모델을 쓰세요.</string>
+    <string name="run_moss_few_steps_trained">이 MOSS 모델은 최대 %1$d 스텝용입니다. 이 칩에서는 더 적은 스텝으로도 작동합니다: 이미지가 더 빨리 나오고 모습이 조금 달라집니다.</string>
     <string name="run_flux1_few_steps">FLUX.1 dev는 20 스텝 이상용입니다: 더 적으면 털, 피부, 미세 디테일이 미완성으로 나옵니다.</string>
     <string name="run_dit_all_cpu">이 폰은 %1$s을(를) CPU에서 실행합니다: 이 폰의 NPU는 이 모델을 돌릴 수 없고 GPU 경로도 받지 않습니다. 스텝마다 몇 분씩, 큰 그림은 한 시간이 넘게 걸릴 수 있습니다(한 테스터의 1024x1024 18스텝은 96분 걸렸습니다). 캔버스를 줄이거나 스텝을 줄이면 더 빨리 끝납니다.</string>
     <string name="run_moss_off_npu">이 폰의 NPU에서 %1$s은(는) 텍스트로만 실행됩니다. 얼굴 보정, 손 보정, 또는 입력 그림이나 마스크를 쓰면 CPU에서 실행되어 스텝마다 몇 분씩 걸릴 수 있습니다. 쓰지 않으면 NPU에서 렌더합니다.</string>
