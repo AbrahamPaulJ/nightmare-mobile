@@ -71,7 +71,8 @@ masked part is pasted back. Describe what goes there (`a small red wooden shed o
 The line under the tools says how much of the picture is covered. In the Advanced view every Inpaint node also has a
 **mask** input: wire any picture into it (white = redo, black = keep), for example a mask made by another node.
 A picture with see-through parts, such as a Remove background result, is read by them instead: its solid part is
-redone and its clear part is kept, whatever its colours.
+redone and its clear part is kept, whatever its colours. A black-and-white picture with see-through parts still reads
+white = redo, black = keep, and its clear part is kept.
 
 ### Tap to select
 

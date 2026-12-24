@@ -77,6 +77,31 @@ class MaskPictureTest {
     }
 
     /**
+     * ⚠⚠ A black-and-white mask with clear parts (white and black strokes on a transparent layer, a mask padded in an
+     * editor) stays white = repaint, black = keep, byte for byte: read by its alpha its black would be repainted. Its
+     * grey edge between black and white does not flip it. A wholly black shape on clear has no white: its alpha.
+     */
+    @Test
+    fun aBlackAndWhiteMaskWithClearPartsIsItsBrightness() {
+        val pic = blank(20, 20)
+        fill(pic, 0, 0, 20, 10, 0xFF000000.toInt())
+        fill(pic, 4, 2, 10, 8, 0xFFFFFFFF.toInt())
+        fill(pic, 3, 2, 4, 8, 0xFF808080.toInt())
+        val px = argb(pic)
+        assertFalse(InpaintPixels.readsByAlpha(px))
+        val out = values(InpaintPixels.lumaAlpha(pic)!!)
+        assertEquals("white is repainted", 255, out[5 * 20 + 6])
+        assertEquals("black is kept", 0, out[5 * 20 + 15])
+        assertEquals("clear is kept", 0, out[15 * 20 + 5])
+        assertTrue("unchanged from the old formula", out.contentEquals(px.map(::luma).toIntArray()))
+
+        val shape = blank(20, 20)
+        fill(shape, 5, 5, 15, 15, 0xFF000000.toInt())
+        assertTrue("black on clear is a silhouette", InpaintPixels.readsByAlpha(argb(shape)))
+        assertEquals(255, values(InpaintPixels.lumaAlpha(shape)!!)[10 * 20 + 10])
+    }
+
+    /**
      * ⚠⚠ (c) The fault: a colour cut-out whose subject is dark. Its solid part is the mask, whatever its colours. Under
      * luma times alpha the near-black jacket read 20 of 255 (8 %, a hole), the mid-tone 128 (half a repaint) and the
      * black 0 (kept). ⚠ A black shape on clear is therefore repainted now: the one change of behaviour.
@@ -88,6 +113,8 @@ class MaskPictureTest {
         fill(pic, 5, 5, 15, 7, 0xFF808080.toInt())
         fill(pic, 5, 13, 15, 15, 0xFF000000.toInt())
         fill(pic, 5, 9, 15, 11, 0xFFE03020.toInt())
+        fill(pic, 5, 14, 15, 15, 0xFFFFFFFF.toInt()) // a white collar: black and white are 20 % of it, not a mask
+        assertTrue(InpaintPixels.readsByAlpha(argb(pic)))
         val out = values(InpaintPixels.lumaAlpha(pic)!!)
         for (y in 5 until 15) for (x in 5 until 15) assertEquals("solid at ($x, $y)", 255, out[y * 20 + x])
         assertEquals("the clear background is kept", 0, out[0])
