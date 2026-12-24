@@ -9727,7 +9727,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val skip = setOf("x", "y", "w", "h", CropNode.LOCKED) + unwired
         for (w in type?.widgets.orEmpty()) {
             // ⚠ Nor a picked file's address: Info is also a share's message text ([shareTextFor]).
-            if (w.name in skip || w.name in com.abrah.nightmare.canvas.SOURCE_PARAMS) continue
+            if (w.name in skip || w.name in com.abrah.nightmare.canvas.sourceParams(s)) continue
             val v = p[w.name] ?: continue
             when (w.name) {
                 "model" -> if (samplers.size == 1) out += "Model" to (ModelCatalog.byId(v)?.label ?: v)
@@ -9861,8 +9861,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ Every other knob the person changed (Fix faces and its strength, Hires fix...), in the inspector's words.
             val said = setOf("steps", "scheduler", "cfg", "seed", "model", "denoise", SdSampler.LORAS, "x", "y", "w", "h",
                 "width", "height", MaskNode.OPS, CropNode.LOCKED)
+            val files = s?.let { com.abrah.nightmare.canvas.sourceParams(it) }.orEmpty()
             for (w in type?.widgets.orEmpty()) {
-                if (w.name in said || w.name.startsWith("ref_") || w.name in com.abrah.nightmare.canvas.SOURCE_PARAMS) continue
+                if (w.name in said || w.name.startsWith("ref_") || w.name in files) continue
                 val v = p[w.name]?.takeIf { it.isNotBlank() && it != w.default && it.length <= 200 } ?: continue
                 fields += w.name.knobLabel(getApplication()) to v
             }

@@ -83,14 +83,17 @@ class SharedFlowSourcesTest {
                 graph = Graph(g.nodes.map { if (it.id == gen) it.copy(type = swap) else it })
                     .withParam(photo, "uri", address).withParam(gen, SdSampler.CONTROL_IMAGE, address),
             )
-            val id = vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
-            vm.keepLanded(mapOf(out to Value.Image(id, 8, 8)), ran, emptyMap())
-            for (i in 0 until 200) {
-                shadowOf(Looper.getMainLooper()).idleFor(25, TimeUnit.MILLISECONDS)
-                if (vm.kept.any { it.imageId == id }) break
-                Thread.sleep(10)
+            fun kept(flow: Workflow): com.abrah.nightmare.canvas.Result {
+                val id = vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
+                vm.keepLanded(mapOf(out to Value.Image(id, 8, 8)), flow, emptyMap())
+                for (i in 0 until 200) {
+                    shadowOf(Looper.getMainLooper()).idleFor(25, TimeUnit.MILLISECONDS)
+                    if (vm.kept.any { it.imageId == id }) break
+                    Thread.sleep(10)
+                }
+                return vm.kept.first { it.imageId == id }
             }
-            val item = vm.kept.first { it.imageId == id }
+            val item = kept(ran)
             val info = vm.resultPngInfo(item.id, always = true)!!
             assertFalse("the picture's chunk: ${info.json}", "beach" in info.json)
             assertFalse("the text other apps read: ${info.parameters}", "beach" in info.parameters)
@@ -98,6 +101,20 @@ class SharedFlowSourcesTest {
             assertFalse("the share's message: $rows", "beach" in rows)
             val here = com.abrah.nightmare.canvas.ResultsStore(java.io.File(app.filesDir, "results")).flow(item.id)!!.workflow.graph
             assertEquals("on this phone the result still knows its picture", address, here.byId.getValue(photo).params["uri"])
+            // ⭐ Music's Cover, a row of a song's Info.
+            val song = kept(
+                ran.copy(
+                    graph = Graph(
+                        ran.graph.nodes.map {
+                            if (it.id == gen) it.copy(type = MusicNode.name, params = mapOf(MusicNode.MODEL to MusicNode.YUE, MusicNode.COVER to address))
+                            else it
+                        },
+                    ),
+                ),
+            )
+            assertFalse("a song's message", "beach" in com.abrah.nightmare.ui.infoText(vm.detailsOf(song)))
+            val songInfo = vm.resultPngInfo(song.id, always = true)!!
+            assertFalse("a song's text", "beach" in songInfo.parameters || "beach" in songInfo.json)
         } finally { vm.viewModelScope.cancel() }
     }
 }
