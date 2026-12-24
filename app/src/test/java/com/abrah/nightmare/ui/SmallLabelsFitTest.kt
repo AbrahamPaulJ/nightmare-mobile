@@ -30,7 +30,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w360dp-h800dp-xxhdpi")
+@Config(qualifiers = "w360dp-h800dp-xxhdpi")
 class SmallLabelsFitTest {
 
     @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
@@ -39,6 +39,11 @@ class SmallLabelsFitTest {
     @get:Rule
     val rule = createComposeRule()
 
+    /**
+     * ⚠ Not `hasVisualOverflow` / `didOverflowHeight` on what this returns. For a plain String the semantics action lays the
+     * text out AGAIN, as wide as the parent allows, but reports the size on screen: a label narrower than its room always
+     * "overflows" in width. And `didOverflowHeight` is also true for every line that ends in an ellipsis.
+     */
     private fun layoutOf(text: String): TextLayoutResult {
         val layouts = mutableListOf<TextLayoutResult>()
         rule.onNodeWithText(text).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -57,7 +62,9 @@ class SmallLabelsFitTest {
         val name = layoutOf("Models")
         assertEquals(1, name.lineCount)
         assertTrue("cut with an ellipsis", name.isLineEllipsized(0))
-        assertFalse("no second line broken off", name.didOverflowHeight)
+        // ⚠ A word broken mid-letter ends its line at the break; an ellipsized line still ends at the end of the text.
+        assertEquals("no second line broken off", "Models".length, name.getLineEnd(0))
+        assertTrue("the line's full height shows", name.size.height >= name.multiParagraph.height)
     }
 
     @Test
@@ -69,6 +76,9 @@ class SmallLabelsFitTest {
         }
         val readout = layoutOf("256 пикс.")
         assertEquals(1, readout.lineCount)
-        assertFalse("the whole readout shows", readout.hasVisualOverflow)
+        assertFalse("the unit is not wrapped away", readout.multiParagraph.didExceedMaxLines)
+        val needs = readout.multiParagraph.maxIntrinsicWidth
+        assertTrue("the whole readout shows: needs $needs px, has ${readout.size.width}", readout.size.width >= needs)
+        assertTrue("the line's full height shows", readout.size.height >= readout.multiParagraph.height)
     }
 }

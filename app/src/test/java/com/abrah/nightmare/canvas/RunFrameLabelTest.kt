@@ -2,7 +2,9 @@ package com.abrah.nightmare.canvas
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.abrah.nightmare.ui.NightmareTheme
 import org.junit.Assert.assertEquals
@@ -29,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "ru-w411dp-h891dp-xxhdpi")
+@Config(qualifiers = "ru-w411dp-h891dp-xxhdpi")
 class RunFrameLabelTest {
 
     @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
@@ -48,30 +51,39 @@ class RunFrameLabelTest {
     }
 
     @Test
-    fun theDecodeLabelKeepsOneLineAndTheClockKeepsItsWidth() {
+    fun theDecodeLabelKeepsOneLineAndTheClockKeepsItsWidth() = labelAndClockFit(fontScale = 1f)
+
+    @Test
+    fun theDecodeLabelAndTheClockFitAtALargeFont() = labelAndClockFit(fontScale = 1.5f)
+
+    private fun labelAndClockFit(fontScale: Float) {
         rule.setContent {
-            NightmareTheme(darkTheme = true) {
-                Surface {
-                    RunFrame(
-                        RunLogState(
-                            lines = listOf(RunLine("n2", "rendering")),
-                            now = "generate",
-                            step = 28 to 29,
-                            askedSteps = 28,
-                            lastIsDecode = true,
-                            startedAtMs = 1L,
-                        ),
-                        aspect = 2f / 3f,
-                        modifier = Modifier.width(320.dp),
-                        fullLogOnTap = false,
-                    )
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                NightmareTheme(darkTheme = true) {
+                    Surface {
+                        RunFrame(
+                            RunLogState(
+                                lines = listOf(RunLine("n2", "rendering")),
+                                now = "generate",
+                                step = 28 to 29,
+                                askedSteps = 28,
+                                lastIsDecode = true,
+                                startedAtMs = 1L,
+                            ),
+                            aspect = 2f / 3f,
+                            modifier = Modifier.width(320.dp),
+                            fullLogOnTap = false,
+                        )
+                    }
                 }
             }
         }
         val layouts = mutableListOf<TextLayoutResult>()
         rule.onNodeWithText("28/28", substring = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertEquals("one line", 1, layouts.single().lineCount)
-        assertFalse("the decode word is not cut", layouts.single().hasVisualOverflow)
+        val label = layouts.single()
+        val measured = "needs ${label.multiParagraph.maxIntrinsicWidth} px, has ${label.size.width} of ${label.layoutInput.constraints.maxWidth}"
+        assertEquals("one line", 1, label.lineCount)
+        assertFalse("the decode word is not cut: $measured", label.hasVisualOverflow)
 
         val clock = Regex("""^-?\d+(ms|[.,]\d+s|m\d\ds)$""")
         val clocks = rule.onAllNodes(
