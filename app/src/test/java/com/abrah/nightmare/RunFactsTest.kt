@@ -95,6 +95,29 @@ class RunFactsTest {
         RunFacts.begin(flow())
     }
 
+    /** ⭐ The full log's times of a finished picture; the backend's two lines count whenever they land. */
+    @Test
+    fun aPicturesWayToTheCanvasIsTimedOnce() {
+        RunFacts.begin(flow())
+        RunFacts.backendLine("Enc time: 9ms")
+        assertNull("nothing was asked for", RunFacts.pictureShown(5_000_000))
+        RunFacts.pictureAsked()
+        assertNull("asked for, not here yet", RunFacts.pictureShown(5_000_000))
+        assertTrue(RunFacts.snapshot().pictureTimes.isEmpty())
+        RunFacts.backendLine("Enc time: 480ms")
+        RunFacts.pictureTime { width = 1024; height = 768; arrivedNanos = 1_000_000; unpackMs = 30; checkMs = 8 }
+        RunFacts.pictureTime { decodeMs = 40; storeMs = 12 }
+        RunFacts.pictureShown(121_000_000)
+        RunFacts.backendLine("Image send time: 38ms, size: 2463420 bytes")
+        assertEquals(
+            "1024x768: packed 480 ms, sent 38 ms, unpacked 30 ms, checked 8 ms, decoded 40 ms, stored 12 ms, on the canvas, from its arrival 120 ms",
+            RunFacts.snapshot().pictureTimes.single(),
+        )
+        assertNull("a second Output showing it does not count again", RunFacts.pictureShown(999_000_000))
+        RunFacts.begin(flow())
+        assertTrue(RunFacts.snapshot().pictureTimes.isEmpty())
+    }
+
     /** ⚠ A picture that is meant to be static decodes the same twice: the full log keeps the line, the live one says nothing. */
     @Test
     fun twoPassesThatAgreeAreNotSaid() {

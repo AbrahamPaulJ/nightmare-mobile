@@ -906,8 +906,11 @@ object Ops {
         ultrafix: Boolean = false,
         tileSize: Int = 512,
         scheduler: String? = null,
+        /** ⭐ The caller takes [Decoded.bitmap]: the picture may come as plain pixels ([RawPicture]), and [Decoded.png] is then empty. */
+        pixels: Boolean = false,
         onProgress: (Progress) -> Unit = {},
     ): Result<Decoded> {
+        val format = RawPicture.format(pixels, width, height, if (pixels) BackendProcess.pictureRoute() else null)
         val body = JSONObject()
             .put("prompt", prompt)
             .put("negative_prompt", negative)
@@ -916,7 +919,7 @@ object Ops {
             .put("seed", seed)
             .put("width", width)
             .put("height", height)
-            .put("output_format", "png")
+            .put("output_format", format)
             .apply {
                 if (imagePng != null) {
                     put("image", android.util.Base64.encodeToString(imagePng, android.util.Base64.NO_WRAP))
@@ -979,7 +982,10 @@ object Ops {
         var previewBytes = 0L
         val mossPreview = BackendProcess.launchedHexAnima && MossPreview.file != null && Prefs.ditLivePreview && !Prefs.contentFilter
         if (mossPreview) MossPreview.begin()
+        RunFacts.pictureAsked()
+        var arrived = 0L
         val r = Backend.postSse("/generate?stream=1", body, readTimeoutMs = Backend.DIT_SSE_READ_TIMEOUT_MS) { ev ->
+            val cameAt = System.nanoTime()
             val j = try { JSONObject(ev.data) } catch (e: Exception) { null }
             when (j?.optString("type")) {
                 "progress" -> {
@@ -997,7 +1003,7 @@ object Ops {
                         Progress(j.optInt("step"), j.optInt("total_steps"), ev.atMs, bytes, j.optString("format").ifEmpty { "jpeg".takeIf { bytes != null } })
                     )
                 }
-                "complete" -> complete = j
+                "complete" -> { complete = j; arrived = cameAt }
                 "error" -> streamError = j.optString("message")
                 else -> streamError = streamError
                     ?: "unrecognised frame \"${ev.name}\": ${ev.data.take(120)}"
@@ -1008,15 +1014,42 @@ object Ops {
         if (streamFailed(r.code, complete != null)) return Result.Err(r.code, r.body)
         streamError?.let { return Result.Err(200, it) }
         val j = complete ?: return Result.Err(200, "stream ended with no complete event")
-        val png = try {
+        val out = readPicture(j, r.millis, width, height, arrived)
+        // ⭐ GitHub #154 on 1.6.369: the budget this ran at renders, and the doubt after a Cancel is over.
+        if (out is Result.Ok) BackendProcess.renderSucceeded()
+        return out
+    }
+
+    /** ⭐ The picture in a `complete` event [j], as plain pixels or a PNG; its times go to the full log ([PictureTimes]). */
+    internal fun readPicture(j: JSONObject, wireMs: Long, width: Int, height: Int, arrived: Long): Result<Decoded> = try {
+        unpackPicture(j, wireMs, width, height, arrived)
+    } catch (e: OutOfMemoryError) {
+        // ⚠ An Error, not an Exception: uncaught it ended the app with a finished picture in hand.
+        Result.Err(200, "not enough app memory to read the finished ${width}x$height picture")
+    }
+
+    private fun unpackPicture(j: JSONObject, wireMs: Long, width: Int, height: Int, arrived: Long): Result<Decoded> {
+        val sent = try {
             android.util.Base64.decode(j.getString("image"), android.util.Base64.DEFAULT)
         } catch (e: Exception) {
             return Result.Err(200, "complete event carried no readable image: ${e.message}")
         }
-        blankPicture(png)?.let { return Result.Err(200, it) }
-        // ⭐ GitHub #154 on 1.6.369: the budget this ran at renders, and the doubt after a Cancel is over.
-        BackendProcess.renderSucceeded()
-        return Result.Ok(Decoded(png, "", j.optLong("generation_time_ms"), r.millis))
+        val unpacked = System.nanoTime()
+        // ⭐ Read by what the answer SAYS it is, never by what was asked: a backend that sends a PNG anyway is decoded as one.
+        val raw = j.optString("format") == "raw"
+        val bitmap = if (!raw) null else RawPicture.bitmap(sent, j.optInt("width"), j.optInt("height"), j.optInt("channels", 3))
+            ?: return Result.Err(200, "complete event's pixels do not fit its size: ${sent.size} bytes for ${j.optInt("width")}x${j.optInt("height")}")
+        val built = System.nanoTime()
+        val blank = if (bitmap != null) blankPixels(bitmap) else blankPicture(sent)
+        RunFacts.pictureTime {
+            this.width = width; this.height = height
+            arrivedNanos = arrived
+            unpackMs = (unpacked - arrived) / 1_000_000
+            if (raw) decodeMs = (built - unpacked) / 1_000_000
+            checkMs = (System.nanoTime() - built) / 1_000_000
+        }
+        blank?.let { return Result.Err(200, it) }
+        return Result.Ok(Decoded(if (raw) ByteArray(0) else sent, "", j.optLong("generation_time_ms"), wireMs, bitmap))
     }
 
     /**
@@ -1033,6 +1066,21 @@ object Ops {
         val px = IntArray(bmp.width * bmp.height)
         bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
         bmp.recycle()
+        return blankWords(px)
+    }
+
+    /** ⭐ [blankPicture] for plain pixels: every 8th of every 8th row, as the decoder's `inSampleSize` reads a PNG. */
+    private fun blankPixels(bmp: android.graphics.Bitmap): String? {
+        val row = IntArray(bmp.width)
+        val px = ArrayList<Int>()
+        for (y in minOf(4, bmp.height - 1) until bmp.height step 8) {
+            bmp.getPixels(row, 0, bmp.width, 0, y, bmp.width, 1)
+            for (x in minOf(4, bmp.width - 1) until bmp.width step 8) px += row[x]
+        }
+        return blankWords(px.toIntArray())
+    }
+
+    private fun blankWords(px: IntArray): String? {
         val c = uniformColour(px) ?: return null
         return "the engine returned a blank picture (every pixel #%06X). The render failed without an error; please share this report".format(c and 0xFFFFFF)
     }
@@ -1294,7 +1342,14 @@ object Ops {
         }
     }
 
-    data class Decoded(val png: ByteArray, val rgbSha: String, val serverMs: Long, val wireMs: Long)
+    /** ⚠ [bitmap] is set only for a caller that asked for pixels and got them; [png] is empty then ([picture] reads either). */
+    data class Decoded(
+        val png: ByteArray, val rgbSha: String, val serverMs: Long, val wireMs: Long,
+        val bitmap: android.graphics.Bitmap? = null,
+    ) {
+        /** ⭐ The picture, whichever way it came; null when a PNG would not decode. */
+        fun picture(): android.graphics.Bitmap? = bitmap ?: android.graphics.BitmapFactory.decodeByteArray(png, 0, png.size)
+    }
 
     /**
      * ⭐ Uses `?binary=1`, so the PNG arrives as `image/png` rather than base64.
