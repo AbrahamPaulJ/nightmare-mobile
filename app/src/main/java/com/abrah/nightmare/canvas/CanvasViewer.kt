@@ -520,6 +520,7 @@ internal fun FullscreenImage(
             // ⚠ The eye reaches 56 dp up, this column starts at 20.
             ViewerPills(above = 36.dp) {
                 SizePill(image.width, image.height, tint = Color.White)
+                if (videoPath != null) LengthPill(videoPath, tint = Color.White)
                 if (seed != null) {
                     SeedRow(
                         seed, tint = Color.White,

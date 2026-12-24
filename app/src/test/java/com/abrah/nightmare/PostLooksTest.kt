@@ -71,6 +71,8 @@ class PostLooksTest {
             fail?.let { throw it }
             return Bitmap.createBitmap(src.width * 2, src.height * 2, Bitmap.Config.ARGB_8888)
         }
+        var took: Long? = null
+        override fun upscaleMs(original: Look) = took
         override fun failed(why: Throwable) { failures += why }
         override fun changed(nodeId: String, looks: Looks) { kept += nodeId to looks.current.imageId }
 
@@ -112,6 +114,30 @@ class PostLooksTest {
         // No sampler, no seed, no lock.
         assertEquals(sampler, phone.canvas.workflow.graph.byId["sa"])
         assertEquals("true", phone.param("a", up))
+    }
+
+    /** ⭐ The owner, 2026-12-24: an upscale tried on the picture says what it took (its Info's "Time · upscale"). */
+    @Test
+    fun anUpscaledLookCarriesWhatItsUpscaleTook() {
+        phone.took = 8_200
+        phone.ran("a", "base")
+        set("a", up to "true")
+        until("enlarged") { count("a") == 2 }
+        assertEquals(8_200L, post.of("oa")!!.current.upscaleMs)
+        assertTrue(post.of("oa")!!.current.upscaled)
+        assertNull("the original was not enlarged", post.of("oa")!!.original.upscaleMs)
+        assertFalse(post.of("oa")!!.original.upscaled)
+    }
+
+    /** ⚠ Enlarged, the time not known (from the cache another session made): the look says so, so Info shows no time. */
+    @Test
+    fun anUpscaledLookWhoseTimeIsNotKnownSaysSo() {
+        phone.took = null
+        phone.ran("a", "base")
+        set("a", up to "true")
+        until("enlarged") { count("a") == 2 }
+        assertTrue(post.of("oa")!!.current.upscaled)
+        assertNull(post.of("oa")!!.current.upscaleMs)
     }
 
     /** ⭐ The slider's other side: the look before, or the original when that is asked for. The original has none. */

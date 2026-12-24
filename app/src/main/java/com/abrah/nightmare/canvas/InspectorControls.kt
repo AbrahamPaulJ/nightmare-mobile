@@ -1869,6 +1869,24 @@ internal fun SizePill(
 }
 
 /**
+ * ⭐ A clip's length beside its size, "5.1 s" (the owner, 2026-12-24: the clip's resolution was shown, not its duration).
+ * [known] when it is stored ([Result.clipLength]); else the file at [path] is read once, on IO. Nothing until it is known.
+ */
+@Composable
+internal fun LengthPill(path: String, known: ClipLength? = null, tint: Color? = null) {
+    val ctx = LocalContext.current
+    // ⚠ Fresh for each clip: the Results viewer swipes [path] under one pill, and a kept state showed the last clip's length.
+    val length = remember(path, known) { mutableStateOf(known) }
+    LaunchedEffect(path, known) {
+        if (length.value == null) length.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ClipLength.reader(java.io.File(path)) }
+    }
+    val c = length.value?.takeIf { !it.still } ?: return
+    com.abrah.nightmare.ui.MetaPill(onPicture = tint != null) {
+        Text(clipLengthText(ctx, c, framesToo = false), Modifier.padding(end = 8.dp), style = com.abrah.nightmare.ui.metaValueStyle())
+    }
+}
+
+/**
  * `seed 1234567` and a copy button.
  *
  * ⚠ The clipboard write is the whole point, and there is no confirmation of our

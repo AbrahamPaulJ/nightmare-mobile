@@ -54,6 +54,19 @@ class CancelledRunKeepsTest {
         assertFalse("no other run's total", com.abrah.nightmare.ui.ResultFilter.TOTAL_MS_KEY in item.times)
     }
 
+    /**
+     * ⚠ The last total is another run's for a cancelled Run's picture: its Info shows none, and a look tried on it later
+     * (an upscale after the Run) writes none into its item either ([HarnessViewModel.ranWhole]).
+     */
+    @Test
+    fun aCancelledRunsPictureTakesNoOtherRunsTotal() {
+        val id = landed(autosave = false)
+        val out = vm.canvas.workflow.graph.nodes.first { it.type == MediaOutputNode.name }.id
+        assertFalse(vm.ranWhole(out, id))
+        assertFalse(vm.detailsOfNode(out).any { it.first == "Time · whole flow" })
+        assertTrue("a picture of a Run that ended whole", vm.ranWhole(null, "another"))
+    }
+
     @Test
     fun withAutosaveOffNothingIsKept() {
         val id = landed(autosave = false)

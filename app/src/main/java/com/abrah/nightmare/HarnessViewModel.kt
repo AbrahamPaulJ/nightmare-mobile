@@ -61,6 +61,41 @@ data class LogLine(val stamp: String, val text: String, val bad: Boolean = false
  */
 private const val TOTAL_MS_KEY = com.abrah.nightmare.ui.ResultFilter.TOTAL_MS_KEY
 
+/** ⭐ The one node of UltraFix's kept flow ([HarnessViewModel.ultrafixResult]): Info names its time "Time · UltraFix". */
+internal const val ULTRAFIX_NODE = "ultrafix"
+
+/** ⚠ Below this an Output's "upscale" only passed its picture on: an enlargement through the backend takes far longer. */
+private const val PASS_THROUGH_MS = 100L
+
+/**
+ * ⭐ What an upscale run outside a canvas Run cost, as [com.abrah.nightmare.canvas.Result.times] keeps it: the enlarging
+ * node's own time and the whole run's (the owner, 2026-12-24: "the info shown in results dont show time for upscale").
+ * ⚠ A node that came back cached has no time of its own, so the run's total stands for it.
+ */
+internal fun upscaleRunTimes(r: GraphRun, node: String = "upscale"): Map<String, Long> = mapOf(
+    node to (r.runs.lastOrNull { it.id == node && it.outcome == Outcome.RAN }?.ms ?: r.totalMs),
+    TOTAL_MS_KEY to r.totalMs,
+)
+
+/**
+ * ⭐ The times of the picture Output [node] shows, from its Run's own: [run] (each node's ms) and [total] (the whole run's,
+ * null when not known). When it shows a look enlarged after the Run ([upscaled]), that upscale is the node's time, and
+ * the whole flow is the Run's total with the node's own step swapped for it (the owner, 2026-12-24: "Add the upscale to
+ * the total", so the rows add up). ⚠⚠ Derived from the Run's numbers every time, never from a total already shown: the
+ * same look again, a cache hit, a look switched off and on, or another upscaler counts its upscale once, and a look
+ * that is not enlarged has the Run's total. ⚠ [upscaleMs] not known (read from another session's cache): no upscale time,
+ * and the Run's total as it was.
+ */
+internal fun shownTimes(
+    run: Map<String, Long>, total: Long?, node: String?, upscaled: Boolean, upscaleMs: Long?,
+): Map<String, Long> {
+    fun withTotal(m: Map<String, Long>, t: Long?) = if (t == null) m else m + (TOTAL_MS_KEY to t)
+    if (node == null || !upscaled) return withTotal(run, total)
+    val rest = run - node
+    if (upscaleMs == null) return withTotal(rest, total)
+    return withTotal(rest + (node to upscaleMs), total?.let { (it - (run[node] ?: 0L)).coerceAtLeast(0L) + upscaleMs })
+}
+
 /** ⭐ Which flow the canvas holds, for its draft ([HarnessViewModel.keepDraft]); survives a cold start. */
 private const val DRAFT_KEY_PREF = "flow_draft_key"
 
@@ -2665,9 +2700,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (!file.isFile) {
             return UpscaleFail("that picture's file is gone", text(R.string.upscale_picture_gone))
         }
-        val (img, fail) = enlarge(file, spec, scale)
+        val (img, fail, took) = enlarge(file, spec, scale)
         if (img == null) return fail
-        keepResult(img.id, flow = upscaleFlow(file, spec, scale))
+        // ⭐ The time it took goes with it: a picture not on the canvas has no run there to borrow one from.
+        keepResult(img.id, flow = upscaleFlow(file, spec, scale), times = took)
         return null
     }
 
@@ -2675,11 +2711,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun upscaleFlow(file: java.io.File, spec: UpscalerSpec, scale: Int) =
         com.abrah.nightmare.canvas.Workflow(MediaOutputNode.upscaleGraph(file.absolutePath, spec.id, scale), emptyMap())
 
+    /** ⭐ [enlarge]'s answer: the picture or why not, and what the run cost ([upscaleRunTimes]). */
+    private data class Enlarged(val img: Value.Image?, val fail: UpscaleFail?, val times: Map<String, Long> = emptyMap())
+
     /** ⭐ The picture in [file] enlarged by [spec], or why not. ⚠ Runs INSIDE a [run] latch ([upscaleOne], [upscaleLook]). */
-    private suspend fun enlarge(file: java.io.File, spec: UpscalerSpec, scale: Int): Pair<Value.Image?, UpscaleFail?> {
+    private suspend fun enlarge(file: java.io.File, spec: UpscalerSpec, scale: Int): Enlarged {
         val wf = upscaleFlow(file, spec, scale)
         if (!ops.ensureBackendFor(wf.graph, nodeTypes)) {
-            return null to UpscaleFail("upscale: no backend", text(R.string.upscale_backend_failed))
+            return Enlarged(null, UpscaleFail("upscale: no backend", text(R.string.upscale_backend_failed)))
         }
         // ⚠⚠ The output node PASSES THROUGH a picture it will not
         // enlarge, and says why through [NodeCtx.warn] — so a warning
@@ -2691,9 +2730,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (r.error != null || img == null) {
             val why = r.error ?: refused
                 ?: r.runs.lastOrNull { it.outcome == Outcome.FAILED }?.detail ?: "no picture"
-            return null to UpscaleFail("upscale failed. $why", text(R.string.upscale_failed, why))
+            return Enlarged(null, UpscaleFail("upscale failed. $why", text(R.string.upscale_failed, why)))
         }
-        return img to null
+        return Enlarged(img, null, upscaleRunTimes(r))
     }
 
     /** ⭐ "3 of 12" while a selection upscales ([upscaleSelectedResults]); null otherwise. */
@@ -2840,6 +2879,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val prompt = if (p.qualityPrompt) UltraFix.QUALITY_PROMPT else r.prompt.orEmpty().ifBlank { UltraFix.QUALITY_PROMPT }
                 say("ultrafix: ${spec.id} ${input.second}x${input.third}, tile $tile, ${p.denoiseSteps}/${p.steps} steps")
+                val t0 = android.os.SystemClock.elapsedRealtime()
                 when (val out = Ops.generate(
                     prompt = prompt, negative = spec.negative, steps = p.steps, cfg = spec.cfg,
                     seed = kotlin.random.Random.nextInt(1, Int.MAX_VALUE),
@@ -2860,13 +2900,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                             return@run
                         }
                         val id = ops.images.put(bmp)
+                        // ⭐ How long the render took, for its Info ("Time · UltraFix"), the decode included.
+                        val ms = android.os.SystemClock.elapsedRealtime() - t0
                         // ⚠ A one-node flow naming the source, so the kept picture says where it came from.
                         keepResult(
                             id,
                             flow = com.abrah.nightmare.canvas.Workflow(
-                                Graph(listOf(Node("ultrafix", "core.image", params = mapOf("uri" to file.absolutePath)))),
+                                Graph(listOf(Node(ULTRAFIX_NODE, "core.image", params = mapOf("uri" to file.absolutePath)))),
                                 emptyMap(),
                             ),
+                            times = mapOf(ULTRAFIX_NODE to ms, TOTAL_MS_KEY to ms),
                         )
                         toast(text(R.string.ultrafix_kept))
                     }
@@ -2956,17 +2999,28 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // holds the id and its aspect, and the store knows the pixels.
         val shown = canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first
         val bmp = shown?.let { imageFor(it) }
+        // ⭐ A look enlarged after the Run: this node's time is that upscale's ([upscaleLook]), not the Run's pass-through.
+        // ⚠ None when it is not known (read from the cache): the pass-through's few ms are not the upscale's.
+        // ⭐ …and the whole flow is the Run's plus that upscale, once ([shownTimes]).
+        val look = upscaledLook(nodeId, shown)
+        val t = shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { ranWhole(nodeId, shown) }, nodeId, look != null, look?.upscaleMs)
         return detailsOfGraph(
             g, nodeId,
             width = bmp?.width ?: 0,
             height = bmp?.height ?: 0,
-            times = { id -> if (id == TOTAL_MS_KEY) lastRunMs else nodeMs[id] },
+            times = { id -> t[id] },
             ranOn = nodeRanOn.toMap(),
             fixed = fixedFor(canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first, canvas.workflow.graph),
+            clip = canvas.videos[nodeId]?.let(::clipLengthOf),
         ) { id ->
             com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail }
         }
     }
+
+    /** ⭐ The look [imageId] on Output [nodeId] when it was enlarged after the Run ([Look.upscaled]), or null. */
+    private fun upscaledLook(nodeId: String?, imageId: String?): Look? =
+        if (nodeId == null || imageId == null) null
+        else postLooks.of(nodeId)?.items?.firstOrNull { it.imageId == imageId }?.takeIf { it.upscaled }
 
 
     // ---- a flow naming a model that is not here -----------------------------
@@ -8177,7 +8231,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     internal suspend fun refreshResultsNow() {
         val turn = ++resultsAsked
         // ⚠ ONE listing: `grouped()` used to list and parse every result's JSON a second time.
-        val (all, bytes) = withContext(Dispatchers.IO) { results.all() to results.bytes() }
+        // ⭐ A clip kept before its length was stored gets it here, once, off the main thread ([ResultsStore.withClipLengths]).
+        val (all, bytes) = withContext(Dispatchers.IO) { results.withClipLengths(results.all()) to results.bytes() }
         // ⚠ An older read landing late must not undo a newer one. Not "only the newest", as [refreshModels]: a caller
         // waiting for its own item would then return before anything showed it.
         if (turn < resultsShown) return
@@ -8900,6 +8955,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         video: java.io.File? = null,
         /** ⚠ False when its Run was cancelled: the last total is another run's ([keepLanded]). */
         whole: Boolean = true,
+        /** ⭐ What it cost, for a picture made outside a canvas Run (an upscale or UltraFix from Results); null = the Run's. */
+        times: Map<String, Long>? = null,
     ) {
         val bmp = ops.images.get(imageId)
         // ⚠ A keep that fails SAYS so where a person looks (audit V3-3): both failures only reached the harness log,
@@ -8912,7 +8969,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Synchronous, on Main: [kept] only learns of a keep after the IO write, so a
         // double tap (or autosave plus a tap) stored the same picture twice.
         if (!keeping.add(imageId)) return
-        val item = toKeep(bmp, imageId, flow, batchId, batchLabel, favourite, auto, from, video, whole)
+        val item = toKeep(bmp, imageId, flow, batchId, batchLabel, favourite, auto, from, video, whole, times)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val r = runCatching { item.write() }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -8959,6 +9016,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun toKeep(
         bmp: Bitmap, imageId: String, flow: com.abrah.nightmare.canvas.Workflow?, batchId: String?, batchLabel: String,
         favourite: Boolean, auto: Boolean, from: String?, video: java.io.File?, whole: Boolean = true,
+        given: Map<String, Long>? = null,
     ): ToKeep {
         // ⭐ GitHub #119: a picture kept by hand after the canvas was edited keeps the flow that MADE it ([ranFlows]).
         // ⭐ GitHub #189: the upscaler MODEL each auto upscale ran as, so Info names it, not its button.
@@ -9027,7 +9085,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ The run's times go with it (Telegram #6293: the Results info showed none), but only while
         // this picture is still its node's latest output, or the times would be another run's.
         val current = origin != null && (auto || canvas.previews[origin]?.first == imageId || canvas.rendered[origin] == imageId)
-        val times = if (!current) emptyMap() else nodeMs.toMap() + listOfNotNull(lastRunMs?.takeIf { whole }?.let { TOTAL_MS_KEY to it })
+        // ⭐ A look enlarged after the Run ([upscaleLook]): its Output's time is that upscale's, not the Run's pass-through.
+        // ⚠ Not known (read from the cache): no time for it, or Info said "Time · upscale: 12ms".
+        // ⭐ The whole flow is the Run's plus that upscale, derived from the Run's own total each time ([shownTimes]):
+        // [replaceLook] writes it over the item's, so a second look never adds to the first's.
+        val look = upscaledLook(origin, imageId)
+        val times = given ?: if (!current) emptyMap()
+            else shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { whole && ranWhole(origin, imageId) }, origin, look != null, look?.upscaleMs)
         val ranOn = if (!current) emptyMap() else nodeRanOn.toMap()
         val originalId = if (batchId != null && !auto) null else origin
             ?.takeIf { canvas.previews[it]?.first == imageId }?.let { postLooks.of(it)?.original?.imageId }?.takeIf { it != imageId }
@@ -9086,6 +9150,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             nodeId,
             LookKeeper.Pending(
                 now.imageId, bmp, looks.original.imageId, flow, nodeTypes, item::write,
+                // ⭐ The item's Info follows the look it now shows: an upscale after the Run says what it took.
+                times = item.times,
             ),
         )
     }
@@ -9311,7 +9377,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // one lives in `files/results/` and does not evaporate — keeping it
         // there is the whole reason `ResultsStore` copies it ([Result.videoPath]).
         keptClip(id)?.let { clip ->
-            Share.video(getApplication(), clip, "nightmare-" + id)
+            // ⭐ With its Info as the message, as a picture's is: the clip's length included.
+            Share.video(getApplication(), clip, "nightmare-" + id, shareTextFor(id))
             return@shareOffMain null
         }
         val png = results.fullBytes(id) ?: return@shareOffMain text(R.string.share_picture_missing)
@@ -9661,7 +9728,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             is com.abrah.nightmare.ui.TransferItem.Seed ->
-                g.nodes.filter { n -> com.abrah.nightmare.isSampler(n.type) && types[n.type]?.widgets?.any { it.name == "seed" } == true }
+                // ⭐ Music too ([ROLLED_SEED_TYPES]): a song's fixed seed, now in its Info, goes back to a Music node.
+                g.nodes.filter { n -> n.type in com.abrah.nightmare.ROLLED_SEED_TYPES && types[n.type]?.widgets?.any { it.name == "seed" } == true }
                     .map { n ->
                         val seed = n.params["seed"]?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
                         com.abrah.nightmare.ui.TransferTarget(n.id, name(n.id), seed ?: "random")
@@ -9733,7 +9801,26 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun detailsOf(r: com.abrah.nightmare.canvas.Result): List<Pair<String, String>> {
         val g = results.flow(r.id)?.workflow?.graph ?: return emptyList()
         // ⭐ The same Time rows as the canvas's info ([detailsOfNode]), from the run that made it.
-        return detailsOfGraph(g, null, r.width, r.height, times = { id: String -> r.times[id] }.takeIf { r.times.isNotEmpty() }, ranOn = r.ranOn, fixed = r.fixedPrompts) { r.seed }
+        return detailsOfGraph(
+            g, null, r.width, r.height, times = { id: String -> r.times[id] }.takeIf { r.times.isNotEmpty() }, ranOn = r.ranOn,
+            fixed = r.fixedPrompts, clip = r.clipLength ?: r.videoPath?.let(::clipLengthOf),
+        ) { r.seed }
+    }
+
+    /** ⭐ Clip lengths read for Info and the viewer, by file path ([clipLengthOf]). Compose state: a read lands on screen. */
+    private val clipLengths = androidx.compose.runtime.mutableStateMapOf<String, com.abrah.nightmare.canvas.ClipLength>()
+    private val clipLengthAsked = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * ⭐ The length of the clip at [path], or null until it is read: the file is opened once, on IO, never on Main (Info
+     * is drawn there). ⚠ On Main.
+     */
+    internal fun clipLengthOf(path: String): com.abrah.nightmare.canvas.ClipLength? {
+        clipLengths[path]?.let { return it }
+        if (clipLengthAsked.add(path)) viewModelScope.launch {
+            withContext(Dispatchers.IO) { com.abrah.nightmare.canvas.ClipLength.reader(java.io.File(path)) }?.let { clipLengths[path] = it }
+        }
+        return null
     }
 
     /**
@@ -9764,6 +9851,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         ranOn: Map<String, String> = emptyMap(),
         /** ⭐ [com.abrah.nightmare.canvas.Result.fixedPrompts]. */
         fixed: Map<String, String> = emptyMap(),
+        /** ⭐ The clip's length, when this is a clip or a song ([com.abrah.nightmare.canvas.Result.clipMs]). */
+        clip: com.abrah.nightmare.canvas.ClipLength? = null,
         rolled: (String) -> String?,
     ): List<Pair<String, String>> {
         val types = typesFor(g)
@@ -9780,7 +9869,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             acc
         }
-        val samplers = order.filter { isSampler(it.type) && (reach == null || it.id in reach) }
+        // ⭐ Music is described as a sampler is, HERE only (the owner, 2026-12-24: a song's Info shows its settings like a
+        // picture's): its knobs, Model and "Time · music". ⚠⚠ Not in [SAMPLER_TYPES]: [isSampler] also picks the inpaint
+        // ancestor, the picture a run describes and the seed a transfer takes.
+        fun described(type: String) = isSampler(type) || type == com.abrah.nightmare.music.MusicNode.name
+        val samplers = order.filter { described(it.type) && (reach == null || it.id in reach) }
+        /** ⭐ A song: what is described is the Music node, and its picture is only the 512x512 waveform cover. */
+        val song = samplers.lastOrNull()?.type == com.abrah.nightmare.music.MusicNode.name
         val out = mutableListOf<Pair<String, String>>()
 
         /**
@@ -9814,11 +9909,24 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 out += ("Time · " + com.abrah.nightmare.logNameOf(sampler.id, g, nodeTypes)) to
                     (ms?.let { com.abrah.nightmare.canvas.formatMs(it) } ?: "cached")
             }
+            // ⭐ Work no sampler did, named by the work (the owner, 2026-12-24: "the info shown in results dont show time
+            // for upscale"): an Output that enlarged its picture, and UltraFix. ⚠ The node asked about keeps its own row below.
+            val work = order.filter { (reach == null || it.id in reach) && it.id != upTo && !described(it.type) }
+                .mapNotNull { n -> times(n.id)?.let { ms -> infoWorkOf(n, g, ms)?.let { Triple(n, it, ms) } } }
+            for ((n, label, ms) in work) {
+                val named = if (work.size > 1) label + " · " + com.abrah.nightmare.logNameOf(n.id, g, nodeTypes) else label
+                out += named to com.abrah.nightmare.canvas.formatMs(ms)
+            }
             // ⚠ The node being asked about, when it is not one of those — an
             // auto-upscaling output, or any node that ran work of its own.
-            if (upTo != null && samplers.none { it.id == upTo }) {
-                times(upTo)?.let {
-                    out += ("Time · " + com.abrah.nightmare.logNameOf(upTo, g, nodeTypes)) to com.abrah.nightmare.canvas.formatMs(it)
+            // ⭐ Named by its work, as the rows above. ⚠⚠ An Output that enlarged nothing has no row: it only passed its
+            // picture on, and "Time · output: 12ms" read as the time the output took (the owner, 2026-12-24: "time. output
+            // is misleading as its usually a few ms"). The time it took is "Time · whole flow".
+            val asked = upTo?.let { g.byId[it] }
+            if (asked != null && samplers.none { it.id == asked.id }) times(asked.id)?.let { ms ->
+                val label = infoWorkOf(asked, g, ms)
+                if (label != null || asked.type != MediaOutputNode.name) {
+                    out += (label ?: ("Time · " + com.abrah.nightmare.logNameOf(asked.id, g, nodeTypes))) to com.abrah.nightmare.canvas.formatMs(ms)
                 }
             }
             times(TOTAL_MS_KEY)?.let {
@@ -9842,9 +9950,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             p[MediaOutputNode.SCALE]?.takeIf { it.isNotBlank() }?.let { out += "Upscale" to it }
         }
 
+        /**
+         * ⭐ How long the clip or song is, beside its size (the owner, 2026-12-24: "for video its shows output res but not
+         * output duration"). ⚠ A song's frames are its cover's, so it says seconds only.
+         */
+        fun appendLength() {
+            val c = clip ?: return
+            // ⚠ A one-frame clip (Wan's Seconds 0) is a still: "Length: 0.0 s" says nothing true.
+            if (!song && c.still) return
+            out += text(R.string.info_length) to com.abrah.nightmare.canvas.clipLengthText(getApplication(), c, framesToo = !song)
+        }
+
         val s = samplers.lastOrNull()
         if (s == null) {
             if (width > 0) out += "Size" to "${width}x$height"
+            appendLength()
             out += "Nodes" to g.nodes.size.toString()
             appendUpscaler()
             appendTimes()
@@ -9858,24 +9978,50 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ A row of its own (audit CK-B1), so the prompt that goes back to a flow is the one that was typed.
             fixed[s.id]?.let { out += "Fixed prompt" to it }
             pp["prompt"]?.takeIf { it.isNotBlank() }?.let { out += "Prompt" to it }
-            pp["negative"]?.takeIf { it.isNotBlank() }?.let { out += "Negative" to it }
+            // ⚠ Music reads no negative (its box says "not used by Music"): a song lists none, nor offers it to Use.
+            if (!song) pp["negative"]?.takeIf { it.isNotBlank() }?.let { out += "Negative" to it }
         }
-        // ⭐ A knob for a picture that is not wired did nothing, so it is not listed (a tester, 2026-10-22: "Denoise:
-        // 0.65" on every Text to image, "why is this fixed and unadjustable?"; its knob is hidden, rightly).
-        val unwired = buildSet {
-            if (s.inputs["image"] == null) addAll(listOf("denoise", SdSampler.AUTO_CROP, SdSampler.ALLOW_PAD, CropNode.PAD))
-            if (s.inputs["reference"] == null) addAll(
-                listOf(SdSampler.REF_X, SdSampler.REF_Y, SdSampler.REF_W, SdSampler.REF_H, SdSampler.REF_MAX),
-            )
-        }
-        val skip = setOf("x", "y", "w", "h", CropNode.LOCKED) + unwired
+        // ⭐⭐ Which knobs are listed and how they read: [InfoKnobs] (the owner, 2026-12-24: a setting that was not applied
+        // is left out, not shown as "false"). ⚠ A knob for a picture that is not wired did nothing, so it is not listed
+        // either (a tester, 2026-10-22: "Denoise: 0.65" on every Text to image, "why is this fixed and unadjustable?").
+        // ⚠ The frame past the photo: an inpaint's outpaint, an edit's padding.
+        val padded = CropGeometry.photoInFrame(
+            p["x"]?.toFloatOrNull() ?: 0f, p["y"]?.toFloatOrNull() ?: 0f,
+            p["w"]?.toFloatOrNull() ?: 1f, p["h"]?.toFloatOrNull() ?: 1f,
+        ) != null
+        val facts = InfoKnobs.Facts(
+            image = s.inputs["image"] != null,
+            reference = s.inputs["reference"] != null,
+            // ⚠⚠ Every way the inpaint run masks ([SdSampler]'s "nothing masked" check), not only painting: an outpaint
+            // with nothing painted lost its Only masked, Stitch, Grow and Feather rows. ⚠ A cleared mask is "~0.02,0",
+            // not blank, so it is decoded: an empty one is no mask.
+            mask = s.type in INPAINT_TYPES && (
+                s.inputs[SdSampler.MASK_PORT] != null ||
+                    !p[SdSampler.MASK_IMAGE].isNullOrBlank() ||
+                    MaskNode.opsOf(s.type, s.params)?.let { !MaskState.decode(it).isEmpty } == true ||
+                    AddObjects.of(p).isNotEmpty() ||
+                    MossLayout.read(p[MossLayout.PARAM]).boxes.isNotEmpty() ||
+                    padded
+                ),
+            objects = AddObjects.decode(p[AddObjects.PARAM]).isNotEmpty(),
+            padHidden = padRuleOf(s).hidesPadChoice,
+            padded = padded,
+            // ⚠ A feature the Swap model's conversion dropped is ignored by the render ([SdSampler]'s swapInputs).
+            features = (type as? SdSampler)?.takeIf { it.family == Family.SD15_SWAP || it.family == Family.SDXL_SWAP }
+                ?.let { t -> ModelCatalog.byId(p["model"].orEmpty())?.featureSet ?: ModelFeatures.defaultFor(t.family) },
+        )
         for (w in type?.widgets.orEmpty()) {
-            if (w.name in skip) continue
+            if (w.name in InfoKnobs.NEVER) continue
+            // ⭐ A song lists only what its page shows for its model ([com.abrah.nightmare.music.MusicNode.unusedKnobs]):
+            // no Tempo or Key for YuE2, no Planner or LoRAs for ACE-Music V1 Flash, a Score and Cover for YuE2 only.
+            if (song && com.abrah.nightmare.canvas.hiddenKnob(s, w.name)) continue
             val v = p[w.name] ?: continue
             when (w.name) {
-                "model" -> if (samplers.size == 1) out += "Model" to (ModelCatalog.byId(v)?.label ?: v)
-                // ⚠ The ROLLED seed: the param is 0 ("new every Run") on most flows.
-                "seed" -> out += "Seed" to (if (v == "0") rolled(s.id) ?: v else v)
+                // ⚠ Music's `model` is turbo / xl / yue2 / flash, not a catalogue id: [modelOf] names the model.
+                "model" -> if (samplers.size == 1) out += "Model" to (if (song) modelOf(s, types) ?: v else ModelCatalog.byId(v)?.label ?: v)
+                // ⚠ The ROLLED seed: the param is 0 ("new every Run") on most flows. ⚠ A song's rolled seed is not kept, and
+                // "Seed: 0" would be a number that never made it: no row.
+                "seed" -> (if (v == "0") rolled(s.id) ?: v.takeIf { !song } else v)?.let { out += "Seed" to it }
                 MaskNode.OPS -> {
                     val m = MaskState.decode(v)
                     if (!m.isEmpty) {
@@ -9883,16 +10029,62 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         out += "Mask" to "${m.ops.size - taps} strokes, $taps tapped"
                     }
                 }
-                else -> if (v.isNotBlank()) out += w.name.knobLabel(getApplication()) to v
+                else -> when (val r = InfoKnobs.row(w, v, p, facts)) {
+                    InfoKnobs.Row.Omit -> null
+                    // ⭐ A switch in words, in the person's language: never "true" or "false".
+                    is InfoKnobs.Row.Switch -> text(if (r.on) R.string.info_on else R.string.info_off)
+                    is InfoKnobs.Row.Value -> if (song) musicKnobValue(w.name, r.text, p) else r.text
+                }?.takeIf { it.isNotBlank() }?.let {
+                    // ⚠ The Cover has no knob label (the page draws it as its song picker, titled "Cover (YuE2)"): that title,
+                    // in the person's language, not the English fallback "Cover".
+                    val label = if (song && w.name == com.abrah.nightmare.music.MusicNode.COVER) text(R.string.music_cover_title)
+                        else w.name.knobLabel(getApplication())
+                    out += label to it
+                }
             }
         }
         // ⚠ A video node has no `model` knob (the node IS the model), so the loop above never named it.
         if (samplers.size == 1 && type?.widgets.orEmpty().none { it.name == "model" }) modelOf(s, types)?.let { out += "Model" to it }
-        if (width > 0) out += "Output" to "${width}x$height"
+        // ⚠ A song's picture is its 512x512 waveform cover: a size that says nothing about the song. Its Length does.
+        if (width > 0 && !song) out += "Output" to "${width}x$height"
+        appendLength()
         appendUpscaler()
         appendTimes()
         if (samplers.size > 1) out += "Samplers in the chain" to samplers.size.toString()
         return out
+    }
+
+    /**
+     * ⭐ How a song's Info writes its knob [name]'s value [v] ([p]: the node's params with defaults): the steps that RAN
+     * when 0 asks for the model's own ([com.abrah.nightmare.music.MusicAudio.stepsFor]), the Cover song's file name, not
+     * its content URI. Every other value as the page holds it.
+     */
+    private fun musicKnobValue(name: String, v: String, p: Map<String, String>): String {
+        val m = com.abrah.nightmare.music.MusicNode
+        return when (name) {
+            m.STEPS -> com.abrah.nightmare.music.MusicAudio.stepsFor(
+                v.toDoubleOrNull()?.toInt(), m.isYue(p[m.MODEL]), m.isFlash(p[m.MODEL]),
+            ).toString()
+            m.COVER -> v.takeIf { it.isNotBlank() }?.let {
+                runCatching { android.net.Uri.parse(it).lastPathSegment }.getOrNull()?.substringAfterLast('/')?.ifBlank { null } ?: it
+            }.orEmpty()
+            else -> v
+        }
+    }
+
+    /**
+     * ⭐ The Info label of the work [n] did that no sampler did, in [ms], or null: "Time · upscale", "Time · UltraFix".
+     * ⚠ An upscale under [PASS_THROUGH_MS] enlarged nothing: the picture was passed on (too large, refused), or the item
+     * was kept before 2026-12-24, when an upscale tried after the Run left the Run's few ms of pass-through as its time.
+     */
+    private fun infoWorkOf(n: Node, g: Graph, ms: Long): String? = when {
+        // ⚠ A clip is passed through untouched, its Upscale box dimmed, whatever the box says ([MediaOutputNode.UPSCALE]).
+        MediaOutputNode.autoUpscales(n) && !MediaOutputNode.takesVideo(g, n, nodeTypes) ->
+            text(R.string.info_time_upscale).takeIf { ms >= PASS_THROUGH_MS }
+        // ⭐ The retired Upscale node, in a flow kept before the Output enlarged: the same work.
+        n.type == UpscaleNode.name -> text(R.string.info_time_upscale).takeIf { ms >= PASS_THROUGH_MS }
+        n.id == ULTRAFIX_NODE && n.type == "core.image" && g.nodes.size == 1 -> text(R.string.info_time_ultrafix)
+        else -> null
     }
 
     // ---- what made a picture, written into it (GitHub #106) -----------------
@@ -10053,7 +10245,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val nodeId = canvas.rendered.entries.firstOrNull { it.value == imageId }?.key
             ?: canvas.previews.entries.firstOrNull { it.value.first == imageId }?.key
         val bmp = ops.images.get(imageId)
-        val times = buildMap { nodeMs.forEach { (k, v) -> put(k, v) }; lastRunMs?.let { put(TOTAL_MS_KEY, it) } }
+        // ⭐ "Time taken" is Info's whole flow: with an upscale tried after the Run, once ([shownTimes]).
+        val look = upscaledLook(nodeId, imageId)
+        val times = shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { ranWhole(nodeId, imageId) }, nodeId, look != null, look?.upscaleMs)
         return pngInfoOf(canvas.workflow, canvas.savedView, nodeId, bmp?.width ?: 0, bmp?.height ?: 0, times,
             System.currentTimeMillis(), "", BuildConfig.VERSION_NAME, nodeRanOn.toMap(), fixedFor(imageId, g)) { id -> com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail } }
     }
@@ -10131,7 +10325,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     else -> "*/*"
                 }
                 // ⭐ The pictures' Info as the message ([shareTextFor]); several are told apart by a blank line.
-                val text = list.filter { keptClip(it) == null }.mapNotNull { shareTextFor(it) }
+                val text = list.mapNotNull { shareTextFor(it) }
                     .joinToString("\n\n").ifBlank { null }
                 com.abrah.nightmare.Share.many(ctx, entries, mime, "Share", text)
             }
@@ -11501,6 +11695,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // and the ⓘ dialog both read. A whole sweep's elapsed time here
             // would tell the estimator that one render takes eight renders.
             lastRunMs = r.totalMs
+            partialRun = emptySet()
             landBatchRun(r)
 
             // ⭐⭐ Every run is KEPT, with what made it different in the label.
@@ -11606,6 +11801,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     var lastRunMs by mutableStateOf<Long?>(null)
         private set
+
+    /**
+     * ⚠ Pictures a cancelled Run had already landed ([keepLanded]): [lastRunMs] is another run's total for them, so they
+     * show none and keep none, a look tried on them after it included. Emptied when a Run ends whole.
+     */
+    private var partialRun: Set<String> = emptySet()
+
+    /**
+     * ⭐ Whether [lastRunMs] is the total of the Run that made [imageId] on [nodeId], or of the original a look on it was
+     * made from ([PostLooks]). ⚠ False for a cancelled Run's picture: the last total is another run's.
+     */
+    internal fun ranWhole(nodeId: String?, imageId: String?): Boolean =
+        imageId !in partialRun && nodeId?.let { postLooks.of(it)?.original?.imageId }.let { it == null || it !in partialRun }
 
     fun batchEstimate(): BatchEstimate =
         estimateBatch(BatchParams.runCount(canvas.workflow.graph), lastRunMs, lastResultBytes)
@@ -11833,6 +12041,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Remembered so a sweep can say "about 21 minutes" from a MEASURED
         // render rather than from a constant — `estimateBatch`.
         lastRunMs = r.totalMs
+        partialRun = emptySet()
         // ⭐ Every image the graph produced, attached to the node that made it.
         // ⚠ Aspect ratio included: the canvas lays a node out around the
         // picture's own shape so the preview is never stretched.
@@ -11956,6 +12165,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (values.isEmpty()) return
         val made = values.mapNotNull { (id, v) -> v.previewImage()?.let { id to it.id } }.toMap()
         for (id in made.values) { ranFlows[id] = ran; ranFixed[id] = fixed }
+        partialRun = partialRun + made.values
         canvas = canvas.copy(rendered = canvas.rendered + made)
         if (MediaOutputNode.autosaves(ran.graph)) autosaveOutputs(values, ran, whole = false)
         syncPostAfter(ran.graph)
@@ -12049,6 +12259,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         override suspend fun upscale(src: Bitmap, original: Look, params: Map<String, String>) = upscaleLook(src, original, params)
+        override fun upscaleMs(original: Look): Long? = lastLookUpscaleMs[original.imageId]
 
         override fun failed(why: Throwable) {
             val reason = if (why is OutOfMemoryError) text(R.string.post_no_memory) else why.message ?: why.javaClass.simpleName
@@ -12058,6 +12269,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
         override fun changed(nodeId: String, looks: Looks) = lookChanged(nodeId, looks)
     })
+
+    /** ⭐ What each enlargement [upscaleLook] made took, by its cache key; and the last one asked for, by original picture. */
+    private val lookUpscaleMs = HashMap<String, Long>()
+    private val lastLookUpscaleMs = HashMap<String, Long>()
 
     /**
      * ⭐⭐ The enlargement behind a look, through the SAME latch and graph a kept picture's is ([enlarge]), so Cancel, the
@@ -12071,7 +12286,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val upscaler = params[MediaOutputNode.UPSCALER].orEmpty()
         val spec = UpscalerChoice.resolve(getApplication(), upscaler) ?: throw PostLooks.Failed(text(R.string.upscale_no_upscaler, upscaler))
         val key = "up_" + original.imageId + "_" + spec.id + "_" + scale
-        withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { lookCache.get(key) }.getOrNull() }?.let { return it }
+        withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { lookCache.get(key) }.getOrNull() }?.let {
+            // ⭐ From the cache: the time is the one this enlargement first took, when this session made it.
+            lookUpscaleMs[key]?.let { ms -> lastLookUpscaleMs[original.imageId] = ms } ?: lastLookUpscaleMs.remove(original.imageId)
+            return it
+        }
         if (scale < wanted) toast(text(R.string.run_upscaled_smaller, scale, wanted, UpscaleNode.MAX_OUT_EDGE))
         // ⚠ One that was just stopped is still letting go of the backend.
         kotlinx.coroutines.withTimeoutOrNull(10_000) { while (busy) kotlinx.coroutines.delay(50) }
@@ -12083,10 +12302,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     lookCache.put(original.imageId, src)
                     lookCache.file(original.imageId)
                 }
-                val (img, fail) = enlarge(file, spec, scale)
+                val (img, fail, took) = enlarge(file, spec, scale)
                 val bmp = img?.let { ops.images.get(it.id) }
                 if (bmp == null) made.completeExceptionally(PostLooks.Failed(fail?.toast ?: "no picture"))
                 else {
+                    took["upscale"]?.let { ms -> lookUpscaleMs[key] = ms; lastLookUpscaleMs[original.imageId] = ms }
                     withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { lookCache.put(key, bmp, setOf(original.imageId)) } }
                     made.complete(bmp)
                 }

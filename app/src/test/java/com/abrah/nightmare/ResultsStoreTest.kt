@@ -151,6 +151,37 @@ class ResultsStoreTest {
         assertTrue(s.all().single { it.id == none.id }.times.isEmpty())
     }
 
+    /** ⭐ The owner, 2026-12-24: a clip's Info showed its size, not its length. It is read once, when the clip is kept. */
+    @Test
+    fun aKeptClipKeepsItsLength() {
+        val dir = tmp.newFolder()
+        val s = ResultsStore(dir, clipLength = { com.abrah.nightmare.canvas.ClipLength(5_063, 81) })
+        val clip = java.io.File(tmp.newFolder(), "c.mp4").apply { writeBytes(ByteArray(16)) }
+        val r = s.keep(bitmap(), "img_c", defaultWorkflow(), NODE_TYPES, "1", "m", "a cat", video = clip)
+        val back = ResultsStore(dir).all().single { it.id == r.id }
+        assertEquals(5_063L, back.clipMs)
+        assertEquals(81, back.clipFrames)
+        assertEquals(16, back.clipLength!!.fps)
+        val pic = s.keep(bitmap(), "img_p", defaultWorkflow(), NODE_TYPES, "2", "m", "a dog")
+        assertNull("a picture has no length", ResultsStore(dir).all().single { it.id == pic.id }.clipLength)
+    }
+
+    /** ⭐ A clip kept before its length was stored gets it from its file once, and keeps it. */
+    @Test
+    fun anOlderClipGetsItsLengthOnce() {
+        val dir = tmp.newFolder()
+        val clip = java.io.File(tmp.newFolder(), "c.mp4").apply { writeBytes(ByteArray(16)) }
+        val r = ResultsStore(dir, clipLength = { null }).keep(bitmap(), "img_c", defaultWorkflow(), NODE_TYPES, "1", "m", "a cat", video = clip)
+        var reads = 0
+        val s = ResultsStore(dir, clipLength = { reads++; com.abrah.nightmare.canvas.ClipLength(30_000, 1) })
+        assertNull(s.all().single().clipMs)
+        assertEquals(30_000L, s.withClipLengths(s.all()).single().clipMs)
+        assertEquals("written into the item", 30_000L, ResultsStore(dir, clipLength = { null }).read(r.id)!!.clipMs)
+        s.withClipLengths(s.all())
+        assertEquals(1, reads)
+        assertNull("one frame, no rate", s.read(r.id)!!.clipLength!!.fps)
+    }
+
     @Test
     fun aKeptClipCopiesItsMp4AndForgetsItOnDelete() {
         val dir = tmp.newFolder()

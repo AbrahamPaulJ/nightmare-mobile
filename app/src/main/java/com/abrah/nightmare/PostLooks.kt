@@ -65,8 +65,17 @@ object PostSteps {
     ).joinToString("|")
 }
 
-/** ⭐ One version of a picture: the pixels, and the post-processing that made them out of the original. */
-data class Look(val imageId: String, val width: Int, val height: Int, val params: Map<String, String>, val signature: String) {
+/**
+ * ⭐ One version of a picture: the pixels, and the post-processing that made them out of the original. [upscaled]: it was
+ * enlarged after the Run; [upscaleMs] what that took, when it is known (Info's "Time · upscale"), null otherwise.
+ * ⚠ [upscaled] with no [upscaleMs] (an enlargement read from the cache another session made) says no time at all: the
+ * Run's Output time is a pass-through of a few ms, not this upscale's.
+ */
+data class Look(
+    val imageId: String, val width: Int, val height: Int, val params: Map<String, String>, val signature: String,
+    val upscaleMs: Long? = null,
+    val upscaled: Boolean = false,
+) {
     val aspect: Float get() = width.toFloat() / height.coerceAtLeast(1)
 }
 
@@ -169,6 +178,8 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         suspend fun store(bitmap: Bitmap, looks: Looks): String
         /** [src] enlarged. Throws [Cancelled] when the person stopped it, [Failed] with the reason when it did not work. */
         suspend fun upscale(src: Bitmap, original: Look, params: Map<String, String>): Bitmap
+        /** What the last [upscale] of [original] took, in ms, or null when it is not known. */
+        fun upscaleMs(original: Look): Long? = null
         fun failed(why: Throwable)
         /** A look landed or was stepped to: what Results keeps ([nodeId]'s item). */
         fun changed(nodeId: String, looks: Looks) {}
@@ -324,11 +335,13 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
             try {
                 val src = host.image(l.original.imageId) ?: throw Failed("the original picture is gone")
                 var bmp = src
+                var upMs: Long? = null
+                var upscaled = false
                 if (w.upscale != null) {
                     w.upscaling = true
                     upscalingNode = nodeId
                     bmp = try {
-                        host.upscale(src, l.original, want)
+                        host.upscale(src, l.original, want).also { upMs = host.upscaleMs(l.original); upscaled = true }
                     } catch (e: TooLarge) {
                         // ⭐ It was on already and the Run could not take it either: a colour change still applies.
                         if (hadUpscale) src else throw e
@@ -339,11 +352,11 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
                 val p = w.want
                 val out = withContext(Dispatchers.Default) { MediaOutputNode.coloured(bmp, todo(p)) ?: bmp }
                 val id = host.store(out, l)
-                of(nodeId)?.added(Look(id, out.width, out.height, p, sig(p)))?.previous?.let { host.image(it.imageId) }
+                of(nodeId)?.added(Look(id, out.width, out.height, p, sig(p), upMs, upscaled))?.previous?.let { host.image(it.imageId) }
                 // ⚠ Another picture is on the node by now (a Run, another flow): this one belongs to nothing.
                 val now = of(nodeId)
                 if (now == null || now.original.imageId != l.original.imageId) return@launch
-                val next = now.added(Look(id, out.width, out.height, p, sig(p)))
+                val next = now.added(Look(id, out.width, out.height, p, sig(p), upMs, upscaled))
                 looks = looks + (nodeId to next)
                 host.show(nodeId, next)
                 host.changed(nodeId, next)
