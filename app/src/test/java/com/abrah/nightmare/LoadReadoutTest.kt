@@ -134,11 +134,14 @@ class LoadReadoutTest {
         assertNotNull(vm.load)
         assertTrue("nothing has started yet", vm.load?.running == false)
 
-        vm.runCanvas()
-        assertTrue(
-            "the readout must know a run started, without waiting for the 2s poll",
-            vm.load?.running == true,
-        )
+        // ⚠ Held: with no backend the run fails at once, and it could be over before the line below looked.
+        withIoHeld {
+            vm.runCanvas()
+            assertTrue(
+                "the readout must know a run started, without waiting for the 2s poll",
+                vm.load?.running == true,
+            )
+        }
     }
 
     /**

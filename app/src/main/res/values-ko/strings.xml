@@ -748,6 +748,8 @@
     <string name="wan_gen1_note">%1$s에서는 실험적입니다: 텍스트나 사진으로 최대 %2$s초짜리 영상을 만들며, 같은 방식으로 돌도록 설정한 다른 폰에서 테스트했고, 실제 기기에서는 아직입니다. 첫 영상을 만들 때 NPU용 모델 사본 5.1 GB가 추가됩니다</string>
     <string name="moss_experimental">%1$s에서는 실험적입니다: 실제 기기에서는 아직 실행해 보지 않았습니다</string>
     <string name="wan_int8_blocked">%1$s에서 Wan 비디오에는 NPU의 8비트 모드가 필요한데, 이 폰에서는 꺼져 있거나 검사에 실패했습니다</string>
+    <string name="video_fp16_blocked">%1$s에는 NPU의 16비트 모드가 필요한데, 이 폰에서는 검사에 실패했습니다</string>
+    <string name="run_hmx_wrong_stop">이 폰에서는 NPU의 행렬 장치가 검사에 실패했고, %1$s은(는) 달리 실행할 방법이 없습니다</string>
     <string name="test_npu">NPU 테스트</string>
     <string name="diagnose">진단</string>
     <string name="diagnose_note">이 그림이 한 가지 색으로 돌아왔습니다. 진단은 작은 그림을 최대 %1$d번 렌더하며 매번 한 부분을 NPU 밖으로 옮기고, 깨끗하게 나온 것을 이 보고서에 추가합니다. 약 10~25분.</string>
@@ -1604,6 +1606,7 @@
     <string name="run_end_failed">%1$s 후 실행 실패</string>
     <string name="run_moss_layout">레이아웃으로 렌더하는 중</string>
     <string name="run_decoded_twice">그림이 노이즈로 나와 한 번 더 디코딩했습니다</string>
+    <string name="run_clip_flat">이 클립이 한 가지 색으로 나왔습니다(RGB %1$s)</string>
     <string name="run_auto_retry">앱이 이 폰에 맞춰 조정했습니다. 한 번 더 실행합니다</string>
     <string name="run_layout_outside">레이아웃 상자가 그림 밖에 있습니다. 그림 위로 옮기세요</string>
     <string name="layout_tab">레이아웃</string>

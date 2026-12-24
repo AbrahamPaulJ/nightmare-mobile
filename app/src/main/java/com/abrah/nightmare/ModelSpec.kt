@@ -726,16 +726,21 @@ data class ModelSpec(
     /**
      * ⭐ Wan 2.2 Turbo and Fun Control where fp16 HMX is wrong: they run on INT8 HMX alone ([BackendProcess.hmxEnv], engine `dit/211`),
      * measured on the S25 held to v73 (`docs/ENGINE-PERF.md` §6), no real 8s yet. The two models are
-     * [ModelCatalog.INT8_VIDEO_IDS], never the 14B, NSFW 1.3B or H3. ⚠ Never the 8 Gen 2: it is v73 as well, but its fp16 is right.
-     * ⚠⚠ The two chips by NAME ([DeviceProbe.Caps.noNpuFp16]), not `ditNoHmx`: that is also any phone whose fp16 self-test failed,
-     * where Wan keeps the launch it had, never timed on INT8 there and refused with INT8 off (1.6.471 to 1.6.475).
+     * [ModelCatalog.INT8_VIDEO_IDS], never the 14B, NSFW 1.3B or H3 ([videoFp16Blocked]). ⚠ Never an 8 Gen 2 whose fp16 is right.
+     * ⭐⭐ GitHub #219 (2026-12-24, the owner's call): the two chips by NAME ([DeviceProbe.Caps.noNpuFp16]), AND any v73-v81 phone
+     * whose fp16 self-test failed ([DeviceProbe.hmxBad]), on the arches whose skel has the INT8 kernel ([DeviceProbe.I8_HMX_ARCHES]).
+     * ⚠ What it replaced (REG-4, 1.6.476 to 1.6.484): the names alone, so a failed phone "kept the launch it had", which is fp16 HMX
+     * it knows returns zeros. A Snapdragon 7 Gen 4 (SM7750, v73 measured, fp16 WRONG) got one flat colour for every frame (#219).
+     * Where its int8 self-test fails too, or the person turned INT8 off, Wan is refused ([int8VideoBlocked]) in one sentence.
      */
-    fun int8VideoOn(caps: DeviceProbe.Caps): Boolean = id in ModelCatalog.INT8_VIDEO_IDS && caps.noNpuFp16 && caps.ditNoHmx &&
+    fun int8VideoOn(caps: DeviceProbe.Caps): Boolean = id in ModelCatalog.INT8_VIDEO_IDS && caps.ditNoHmx &&
+        (caps.noNpuFp16 || (DeviceProbe.hmxBad && caps.qualcomm && caps.arch in DeviceProbe.I8_HMX_ARCHES)) &&
         builds.any { caps.supportsArch(it.minArch) }
 
     /**
      * ⭐ Built-in MOSS, Wan 2.2 Turbo and Fun Control on the 8 Gen 2 and 7+ Gen 3: offered, and said to be experimental. Measured on
-     * the S25 held to v73 with their 2.0 GiB budget, not on a real one. ⚠ Not the 8s chips (their note is the 8-bit mode's), nor a phone whose fp16 failed.
+     * the S25 held to v73 with their 2.0 GiB budget, not on a real one. ⚠ Not the 8s chips (their note is the 8-bit mode's), nor a phone whose fp16 failed:
+     * that one takes the 8s chips' route ([int8VideoOn]), with their note and their full size (`WanVideoNode.turboOn`).
      */
     fun v73ExperimentalOn(caps: DeviceProbe.Caps): Boolean =
         ((family == Family.MOSS && !isCustom) || id in ModelCatalog.INT8_VIDEO_IDS) && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && !caps.ditNoHmx
@@ -749,6 +754,17 @@ data class ModelSpec(
 
     /** ⭐ ...and its INT8 is off or failed its self-test: blocked. HVX alone was never timed, and fp16 is noise there. */
     fun int8VideoBlocked(caps: DeviceProbe.Caps): Boolean = int8VideoOn(caps) && !caps.ditI8Hmx
+
+    /**
+     * ⭐ GitHub #219 (the owner's call, 2026-12-24): a video model with no 8-bit route here ([int8VideoOn]) on a phone whose fp16 HMX
+     * is wrong is refused in one sentence, not launched into a clip of one flat colour. Wan 2.2 14B (both), NSFW Wan 1.3B, MiniMax H3
+     * and H3 Reference: none has an INT8 route proven on the 8s chips (all are v75 and up, so never offered there), so all four are
+     * refused; Turbo and Fun Control too where their INT8 kernel is missing (v85). ⚠ Only where the arch would run it otherwise, and
+     * from v73: below, HMX is off by design and the 8 Gen 1 has HexAnima's own route. ⚠ The 8s chips never reach it.
+     */
+    fun videoFp16Blocked(caps: DeviceProbe.Caps): Boolean =
+        family == Family.WAN && caps.qualcomm && caps.arch >= ModelCatalog.DIT_V73_MIN_ARCH && caps.ditNoHmx && !int8VideoOn(caps) &&
+            builds.any { caps.supportsArch(it.minArch) }
 
     /**
      * ⭐ ...where that launch keeps the INT8 matrix unit ([DeviceProbe.Caps.ditI8Hmx], `dit/115`): the 8s Gen 3 / 8s Gen 4
@@ -849,7 +865,8 @@ data class ModelSpec(
      * offers no build (dimmed, install refused), an installed copy is told so, and its launch is refused
      * ([BackendProcess]) except under Diagnose. Lift it if an engine makes HMX right there (the HMX self-test).
      */
-    fun chipBlocked(caps: DeviceProbe.Caps): Boolean = (family == Family.IRIS && caps.ditNoHmx) || int8VideoBlocked(caps) || noEngineFor(caps)
+    fun chipBlocked(caps: DeviceProbe.Caps): Boolean =
+        (family == Family.IRIS && caps.ditNoHmx) || int8VideoBlocked(caps) || videoFp16Blocked(caps) || noEngineFor(caps)
 
     /**
      * ⭐ A DiT model on an NPU the engine has no skel for. ⚠ v85 (the 8 Elite Gen 6) was the case (Hexagon SDK 6.6

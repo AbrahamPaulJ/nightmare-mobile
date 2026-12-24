@@ -124,7 +124,7 @@ object PictureParams {
             width = li?.let { number(it.opt("width")) }?.toInt(),
             height = li?.let { number(it.opt("height")) }?.toInt(),
             sampler = samplerName,
-            model = model?.let { java.io.File(it).name },
+            model = model?.let { java.io.File(it.replace('\\', '/')).name },
             loras = loras,
             from = "ComfyUI",
         )

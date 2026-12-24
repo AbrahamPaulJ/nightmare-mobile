@@ -308,7 +308,10 @@ object ErrorReport {
                 appendLine()
                 appendLine("last run:")
                 f.run.parts.forEach { p -> p.full.forEach { appendLine("  " + redact(it, prompts)) } }
-                if (f.run.parts.any { it.dit }) appendLine("  decode check: ${f.run.decodeCheck ?: "nothing to redo"}")
+                // ⭐ GitHub #219: a video of one flat colour is said here, in place of "nothing to redo" (the engine's check cannot see it).
+                if (f.run.parts.any { it.dit }) appendLine(
+                    "  decode check: " + listOfNotNull(f.run.decodeCheck, f.run.flatClip).joinToString("; ").ifEmpty { "nothing to redo" },
+                )
                 appendLine()
             }
             appendLine("model: ${f.model ?: "none"}")

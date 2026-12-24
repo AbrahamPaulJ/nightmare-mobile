@@ -682,6 +682,8 @@ internal fun int8VideoNote(spec: ModelSpec): String? {
         R.string.wan_gen1_note, com.abrah.nightmare.DeviceProbe.DIT_NO_HMX_SOCS[caps.soc] ?: caps.soc,
         com.abrah.nightmare.npu.WanVideoNode.turboHere(caps).maxSeconds.toString(),
     )
+    // ⭐ GitHub #219: no 8-bit route for this model, and this phone's fp16 failed its self-test ([com.abrah.nightmare.ModelSpec.videoFp16Blocked]).
+    if (spec.videoFp16Blocked(caps)) return stringResource(R.string.video_fp16_blocked, spec.label)
     if (!spec.int8VideoOn(caps)) return if (spec.v73ExperimentalOn(caps)) v73Note(caps) else null
     return stringResource(
         if (spec.int8VideoBlocked(caps)) R.string.wan_int8_blocked else R.string.wan_int8_experimental,

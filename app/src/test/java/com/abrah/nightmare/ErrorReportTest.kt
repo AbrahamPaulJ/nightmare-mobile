@@ -245,6 +245,20 @@ class ErrorReportTest {
         assertTrue(again, again.contains("decode check: krea2 1024x1024: static in 60 cells"))
     }
 
+    /** ⭐ GitHub #219: a video of one flat colour says what was seen in place of "nothing to redo", beside the engine's own words. */
+    @Test
+    fun aFlatClipIsSaidInTheDecodeCheckLine() {
+        val wan = RunFacts.Part("Wan 2.2 Turbo", "NPU INT8", listOf("320x320", "25 frames"), modelId = "wan22_ti2v_turbo", backend = true, dit = true)
+        val flat = "every frame checked came out as one colour (RGB 0, 0, 0; 5 of 25 frames read)"
+        val text = ErrorReport.render(facts(emptyList()).copy(run = RunFacts.Snapshot(listOf(wan), flatClip = flat)), emptyList())
+        assertTrue(text, text.contains("decode check: $flat\n"))
+        assertTrue(text, !text.contains("nothing to redo"))
+        val both = ErrorReport.render(
+            facts(emptyList()).copy(run = RunFacts.Snapshot(listOf(wan), decodeCheck = "wan 320x320: static in 3 cells", flatClip = flat)), emptyList(),
+        )
+        assertTrue(both, both.contains("decode check: wan 320x320: static in 3 cells; $flat"))
+    }
+
     /** ⚠ A song's report named the last PICTURE model and carried that model's backend log, with nothing of the music engine's. */
     @Test
     fun aSongsReportCarriesTheMusicEngineAndNotThePictureModels() {
