@@ -35,6 +35,7 @@ class DeadKnobsTest {
     /** knob-parity-2: Seconds 0 is one still picture, with nothing to smooth and no second part. */
     @Test
     fun aStillHasNoSmoothMotionOrParts() {
+        DeviceProbe.measuredForTest(caps(79, "SM8750"))
         val still = wan("seconds" to "0", WanVideoNode.SMOOTH to "true", WanParts.PARTS to "3")
         for (knob in listOf(WanVideoNode.SMOOTH, WanParts.PARTS, WanParts.PART_PROMPTS, WanParts.KEEP_COLOURS))
             assertTrue("$knob on a still", hiddenKnob(still, knob))
