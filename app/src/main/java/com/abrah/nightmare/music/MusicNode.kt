@@ -136,6 +136,22 @@ object MusicNode : NodeType {
         ids.filter { id -> id == current || runsOn(id, caps) }
 
     /**
+     * ⚠ Pure: whether [model]'s card in Models says "it does not run on this phone: this chip's NPU gets the sound wrong"
+     * (`music_not_here`). Only for a model this chip does not run ([runsOn]), and only where that NPU is the whole reason:
+     * - YuE2, its covers and an imported YuE2 wherever they do not run, [installed] or not ([MusicModel.yueRuns]).
+     * - XL once it is installed (review round four): its card has no Use there and said nothing. Not installed, it keeps
+     *   "this device cannot run it" alone. [MusicModel.xlRuns] refuses a known chip for that NPU and nothing else.
+     * ⚠ Never Flash: it is also refused below v79 and on a chip nobody knows ([MusicModel.flashRuns]), where the sentence
+     * would not be true. ACE-Step 1.5 and an imported one run everywhere.
+     */
+    fun saysNotHere(model: String?, caps: DeviceProbe.Caps, installed: Boolean): Boolean = when {
+        runsOn(model, caps) -> false
+        isYue(model) -> true
+        model == XL -> installed
+        else -> false
+    }
+
+    /**
      * ⚠ Pure: YuE2's download, or null: the shipped model needs both its files ([yue]), an import only the VAE ([yueVae]),
      * since it is the backbone itself (review music-4: an import asked for the 3.8 GB YuE2 3B it never reads).
      */

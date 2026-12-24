@@ -76,7 +76,10 @@ data class ToolRow(
     val supported: Boolean = true,
     /** ⭐ A music model that runs on the processor here because this NPU gets its sound wrong: the card says so. */
     val onCpu: Boolean = false,
-    /** ⭐ ...and one that does not run there at all (YuE2, its covers), also said when it is installed. */
+    /**
+     * ⭐ ...and one that does not run there at all (YuE2, its covers), also said when it is installed; XL says it once it
+     * is installed ([com.abrah.nightmare.music.MusicNode.saysNotHere] is the rule).
+     */
     val npuWrong: Boolean = false,
     /**
      * ⭐ downloads-5: a stopped download's bytes are here ([com.abrah.nightmare.ModelFiles.partial]): the card says
@@ -86,14 +89,25 @@ data class ToolRow(
     val partial: Boolean = false,
 )
 
-/** A music card's text, with the line that says it runs on the processor here ([ToolRow.onCpu]) or not at all ([ToolRow.npuWrong]). */
+/**
+ * ⚠ Pure: the line a music card adds to its text, or null: it runs on the processor here ([ToolRow.onCpu]), or not at
+ * all because this chip's NPU gets its sound wrong ([ToolRow.npuWrong]).
+ */
+internal fun musicNoteRes(onCpu: Boolean, npuWrong: Boolean): Int? = when {
+    onCpu -> R.string.music_on_cpu
+    npuWrong -> R.string.music_not_here
+    else -> null
+}
+
+/** A music card's text, with that line ([musicNoteRes]). */
 @Composable
 internal fun musicDetail(@androidx.annotation.StringRes about: Int, row: ToolRow): String =
-    stringResource(about) + when {
-        row.onCpu -> " " + stringResource(R.string.music_on_cpu)
-        row.npuWrong -> " " + stringResource(R.string.music_not_here)
-        else -> ""
-    }
+    musicDetail(stringResource(about), row.onCpu, row.npuWrong)
+
+/** ...and for a card whose text is not one string by itself: an import's names its kind. */
+@Composable
+internal fun musicDetail(about: String, onCpu: Boolean, npuWrong: Boolean): String =
+    about + (musicNoteRes(onCpu, npuWrong)?.let { " " + stringResource(it) } ?: "")
 
 /**
  * ⭐ What a music model's card offers besides Delete: the Download (or Repair) button, Use, or the line that says this
@@ -795,7 +809,8 @@ fun ModelsScreen(
                     if (musicXl != null) add(ModelHit(musicXl.label, MUSIC_WORDS, musicXl.installed) {
                         item {
                             MusicModelCard(
-                                musicXl, stringResource(R.string.music_xl_about), busy, onCancel,
+                                // ⭐ [musicDetail]: installed where this chip's NPU gets it wrong, it says so as YuE2's card does.
+                                musicXl, musicDetail(R.string.music_xl_about, musicXl), busy, onCancel,
                                 onInstall = onInstallMusicXl,
                                 onDelete = { deletingMusicXl = true },
                                 onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.XL) },
@@ -838,7 +853,7 @@ fun ModelsScreen(
                         item(key = "music_import_" + row.name) {
                             AddonCard(
                                 title = row.name.removeSuffix(".gguf"),
-                                detail = stringResource(R.string.music_import_about, row.kindLabel),
+                                detail = musicDetail(stringResource(R.string.music_import_about, row.kindLabel), onCpu = false, npuWrong = row.npuWrong),
                                 installed = true,
                                 sizeBytes = row.bytes,
                                 busy = busy,
