@@ -1,0 +1,5 @@
+#include "AEEStdDef.idl"
+#include "remote.idl"
+interface exp2t : remote_handle64 {
+    AEEResult sweep(in sequence<octet> x, rout sequence<octet> before, rout sequence<octet> after, rout sequence<octet> format);
+};

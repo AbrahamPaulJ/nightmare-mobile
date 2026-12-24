@@ -1,0 +1,32 @@
+# dit/273 on a real chip: a FastRPC module that runs only hvx_vec_exp2_f16, and the published v79 skel with and without the patch. Artifact only.
+name: exp2-phone
+on:
+  push:
+    branches: [engine-exp2-v79]
+    paths: ["backend-patches/dit/tests/273-exp2-phone/**", ".github/workflows/exp2-phone.yml"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: ggml as the published engine has it, and the same with dit/273
+        run: |
+          set -euo pipefail
+          git fetch -q --depth 1 origin main && git show FETCH_HEAD:backend-patches/dit/series > /tmp/series
+          docker pull -q ghcr.io/snapdragon-toolchain/arm64-android:v0.7 > /tmp/pull.log &
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          mkdir -p /tmp/src && cp -r app/src/main/cpp/3rdparty/stable-diffusion.cpp/ggml /tmp/src/before && cd /tmp/src/before
+          for p in $(grep '\.ggml\.patch$' /tmp/series | grep -v '^#'); do patch -s -p1 < "$GITHUB_WORKSPACE/$p"; done
+          cp -r /tmp/src/before /tmp/src/after && cd /tmp/src/after && patch -p1 < "$GITHUB_WORKSPACE/backend-patches/dit/273-hexagon-exp2-f16-v79.ggml.patch"
+          diff -r /tmp/src/before /tmp/src/after || true
+          wait
+      - run: |
+          set -euo pipefail
+          mkdir -p out && docker run --rm --user root -v /tmp/src:/src -v "$PWD/backend-patches/dit/tests/273-exp2-phone:/t:ro" -v "$PWD/out:/out" ghcr.io/snapdragon-toolchain/arm64-android:v0.7 bash /t/build_in_image.sh
+          find out -type f | xargs md5sum
+      - uses: actions/upload-artifact@v4
+        with: { name: exp2-phone, path: out, retention-days: 7 }
