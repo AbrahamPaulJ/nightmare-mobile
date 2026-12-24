@@ -4,20 +4,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.api.ApiCore
 import com.abrah.nightmare.canvas.Workflow
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,8 +19,8 @@ import org.robolectric.RobolectricTestRunner
  * shown because [RunLock] is held, and says it stops the render, but [HarnessViewModel.stopAll] only reached
  * [HarnessViewModel.cancelRun], which returns at once with the canvas not busy: the client's render went on.
  *
- * ⚠ The API's request is stood in for by one blocking backend request ([Backend.postBytes]) on a bare [ServerSocket]
- * that never answers, as in [UpscaleCancelTest]: [Backend.abortInFlight] cuts it the same way it cuts the API's stream.
+ * ⚠ The API's request is stood in for by one blocking backend request ([Backend.postBytes]) to a [HungBackend],
+ * which never answers, as in [UpscaleCancelTest]: [Backend.abortInFlight] cuts it the same way it cuts the API's stream.
  */
 @RunWith(RobolectricTestRunner::class)
 class StopAllUnderApiRenderTest {
@@ -36,29 +28,11 @@ class StopAllUnderApiRenderTest {
 
     @Test(timeout = 60_000)
     fun stopAndExitEndsTheApiClientsRender() {
-        Assume.assumeTrue("the app talks to its own launch over a socket here", BackendProcess.socketName == null)
-        val server = runCatching { ServerSocket(Backend.PORT, 8, InetAddress.getLoopbackAddress()) }.getOrNull()
-        Assume.assumeTrue("something already listens on the backend's port", server != null)
-        server!!
-        val held = CopyOnWriteArrayList<Socket>()
-        val asked = CountDownLatch(1)
-        Thread {
-            while (!server.isClosed) {
-                val s = runCatching { server.accept() }.getOrNull() ?: break
-                val line = runCatching { s.getInputStream().bufferedReader().readLine() }.getOrNull().orEmpty()
-                if ("/upscale" in line) { held += s; asked.countDown() } else runCatching { s.close() }
-            }
-        }.apply { isDaemon = true; start() }
+        val backend = HungBackend()
         val vm = HarnessViewModel(app)
         assertTrue(RunLock.tryAcquire("api"))
         try {
-            val reply = CompletableFuture.supplyAsync {
-                runBlocking {
-                    Backend.postBytes("/upscale", ByteArray(12), mapOf("X-Image-Width" to "2", "X-Image-Height" to "2"),
-                        readTimeoutMs = 300_000)
-                }
-            }
-            assertTrue("the request reached the backend", asked.await(20, TimeUnit.SECONDS))
+            val reply = backend.upscaleBeingAwaited()
             assertFalse("the canvas is not rendering", vm.busy)
             vm.stopAll()
             // Without the fix nothing cuts it, and this waits out its 10 s and fails.
@@ -67,8 +41,7 @@ class StopAllUnderApiRenderTest {
         } finally {
             RunLock.release("api")
             vm.viewModelScope.cancel()
-            server.close()
-            held.forEach { runCatching { it.close() } }
+            backend.close()
             Backend.abortInFlight()
         }
     }
