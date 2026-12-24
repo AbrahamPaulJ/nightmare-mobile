@@ -4199,7 +4199,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onDisk = if (ok) m.xlOnDisk(ctx) else m.XL_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_XL_INSTALL_ID) installProgress else null,
             partial = m.isXlPartial(ctx),
-            supported = DeviceProbe.caps().let { m.xlRuns(it.arch, it.known, it.musicNpuWrong) },
+            supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.XL, DeviceProbe.caps()),
+            // ⭐ Installed where this chip's NPU gets it wrong: the card says so, as YuE2's ([com.abrah.nightmare.music.MusicNode.saysNotHere]).
+            npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(com.abrah.nightmare.music.MusicNode.XL, DeviceProbe.caps(), ok),
         )
     }
 
@@ -4429,8 +4431,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onDisk = if (ok) m.yueOnDisk(ctx) else m.YUE_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_YUE_INSTALL_ID) installProgress else null,
             partial = m.YUE_FILES.partial(ctx),
-            supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.musicNpuWrong) },
-            npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.musicNpuWrong) },
+            supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
+            npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps(), ok),
         )
     }
 
@@ -4539,7 +4541,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             progress = if (installing == MUSIC_FLASH_INSTALL_ID) installProgress else null,
             partial = m.FLASH_FILES.partial(ctx),
             // ⚠⚠ Never offered where it would run on the CPU ([com.abrah.nightmare.music.MusicModel.flashRuns]).
-            supported = DeviceProbe.caps().let { m.flashRuns(it.arch, it.known, it.musicNpuWrong) },
+            supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.FLASH, DeviceProbe.caps()),
         )
     }
 
@@ -4587,8 +4589,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Music models imported through "+" ([com.abrah.nightmare.music.MusicImports], P3) ------------------------
 
-    /** ⭐ One imported music GGUF on the Music tab. */
-    data class MusicImportRow(val name: String, val bytes: Long, val kindLabel: String)
+    /**
+     * ⭐ One imported music GGUF on the Music tab. [runs] is false for a YuE2 where YuE2 does not run: its card has no Use,
+     * and says why as the shipped YuE2's card does ([npuWrong], [com.abrah.nightmare.ui.ToolRow.npuWrong]).
+     */
+    data class MusicImportRow(
+        val name: String, val bytes: Long, val kindLabel: String, val runs: Boolean = true, val npuWrong: Boolean = false,
+    )
 
     var musicImportRows by mutableStateOf<List<MusicImportRow>>(emptyList())
         private set
@@ -4605,6 +4612,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     name, f.length(),
                     if (kind == com.abrah.nightmare.music.MusicImports.Kind.YUE) com.abrah.nightmare.music.MusicModel.YUE_LABEL
                     else com.abrah.nightmare.music.MusicModel.LABEL,
+                    runs = com.abrah.nightmare.music.MusicNode.runsOn(mi.idOf(name), DeviceProbe.caps()),
+                    npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(mi.idOf(name), DeviceProbe.caps(), installed = true),
                 )
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) { musicImportRows = rows }
@@ -4680,8 +4689,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onDisk = if (ok) m.coverOnDisk(ctx) else m.COVER_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_COVER_INSTALL_ID) installProgress else null,
             partial = m.COVER_FILES.partial(ctx),
-            supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.musicNpuWrong) },
-            npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.musicNpuWrong) },
+            supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
+            npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps(), ok),
         )
     }
 
@@ -5640,7 +5649,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val need = runCatching {
-                !com.abrah.nightmare.DitEngine.isInstalled(ctx) && ModelCatalog.all.any { it.isDit && it.installed(ctx) }
+                // ⚠ ...or an upscaler it runs ([UpscalerCatalog.wantsEngine]): Remacri 4x alone needs it as a DiT model does.
+                !com.abrah.nightmare.DitEngine.isInstalled(ctx) &&
+                    (ModelCatalog.all.any { it.isDit && it.installed(ctx) } || UpscalerCatalog.wantsEngine(ctx))
             }.getOrDefault(false)
             if (need) withContext(kotlinx.coroutines.Dispatchers.Main) { installDitEngine(quiet = true) }
         }
@@ -6534,15 +6545,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 val name = java.io.File(proposed).name.let {
                     if (UpscalerCatalog.isValidName(it)) it else "upscaler_${System.currentTimeMillis()}"
                 }
-                val spec = UpscalerCatalog.importCustom(ctx, name, ext) {
+                // ⭐ An ESRGAN runs on the DiT engine (backend 054): a phone with no DiT model has none yet (23 MB).
+                // ⚠ Fetched after the import's own checks and before its copy ([UpscalerCatalog.importWithEngine]).
+                UpscalerCatalog.importWithEngine(ctx, name, ext) {
                     ctx.contentResolver.openInputStream(uri)
                         ?: throw java.io.IOException("could not read that file")
                 }
-                // ⭐ An ESRGAN runs on the DiT engine (backend 054): a phone with no DiT model has none yet (23 MB).
-                if (spec.ggml && !com.abrah.nightmare.DitEngine.isInstalled(ctx)) {
-                    com.abrah.nightmare.DitEngine.install(ctx, onProgress = {})
-                }
-                spec
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result.fold(
