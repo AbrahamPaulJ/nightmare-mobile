@@ -295,6 +295,12 @@ tasks.withType<Test>().configureEach {
     // through its own loader, and each is verified) 102 s to 93 s.
     jvmArgs("-XX:TieredStopAtLevel=1", "-Xverify:none")
     if (project.hasProperty("testOrder")) testLogging { events("started") }
+    // ⭐ What the tests open by path instead of from the class path. Undeclared, a change to only these (a re-recorded
+    // golden, a string, an engine patch) left the task "unchanged": Gradle restored the old verdict from its build cache.
+    for ((name, dir) in mapOf(
+        "goldens" to "src/test/screenshots", "testSources" to "src/test/java", "mainSources" to "src/main/java",
+        "resources" to "src/main/res", "enginePatches" to "../backend-patches/dit",
+    )) inputs.dir(dir).withPropertyName("read.$name").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // ⭐⭐ `ResultsFullscreenTest` runs in its OWN JVM, after the main unit tests. It
