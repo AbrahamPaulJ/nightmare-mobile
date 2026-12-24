@@ -520,6 +520,10 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
         !isOn(node.params[com.abrah.nightmare.detail.Detailer.FIX_FACES]) &&
         !isOn(node.params[com.abrah.nightmare.detail.Detailer.FIX_HANDS])
     ) return true
+    // ⭐ The variation seed only once Variation strength is above 0 (review knob-parity-10): at 0 the run never reads it.
+    if (name == com.abrah.nightmare.SdSampler.SUBSEED &&
+        (node.params[com.abrah.nightmare.SdSampler.SUBSEED_STRENGTH]?.toDoubleOrNull() ?: 0.0) <= 0.0
+    ) return true
     // ⭐ Match colours only where a picture goes in or a fix is on (review knob-parity-7): text to image has nothing to match.
     if (name == com.abrah.nightmare.SdSampler.MATCH_COLORS && node.inputs["image"] == null &&
         node.type !in com.abrah.nightmare.INPAINT_TYPES &&

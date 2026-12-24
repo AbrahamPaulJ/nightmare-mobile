@@ -89,6 +89,18 @@ class DeadKnobsTest {
         assertFalse("inpaint", hiddenKnob(Node("i", INPAINT_TYPES.first(), params = mapOf(m to "true")), m))
     }
 
+    /** knob-parity-10: at Variation strength 0 the picture is the seed alone, so the variation seed is not drawn. */
+    @Test
+    fun theVariationSeedWaitsForItsStrength() {
+        val s = SdSampler.SUBSEED
+        assertTrue("an SD 1.5 knob", SdSampler.SD15.widgets.any { it.name == s })
+        fun sd(vararg params: Pair<String, String>) = Node("s", SdSampler.SD15.name, params = mapOf(s to "1234", *params))
+        assertTrue("strength unset", hiddenKnob(sd(), s))
+        assertTrue("strength 0", hiddenKnob(sd(SdSampler.SUBSEED_STRENGTH to "0.0"), s))
+        assertFalse("strength 0.3", hiddenKnob(sd(SdSampler.SUBSEED_STRENGTH to "0.3"), s))
+        assertFalse("the strength itself stays", hiddenKnob(sd(), SdSampler.SUBSEED_STRENGTH))
+    }
+
     /** ⚠ MiniMax H3's shortest length is 22 frames, never a still: its switch stays. */
     @Test
     fun h3AtItsShortestKeepsSmoothMotion() {
