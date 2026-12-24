@@ -1362,6 +1362,7 @@
 <string name="video_in_first">最初のフレーム</string>
 <string name="video_in_last">最後のフレーム</string>
 <string name="video_in_length">%1$.1f 秒</string>
+<string name="pick_copying">ファイルをアプリにコピー中</string>
 <string name="video_in_choose">動画を選ぶ</string>
 <string name="video_in_clear">動画を外す</string>
 <string name="hint_motion_mode">動画を動きに変える方法：Pose は全身・手・顔を読み取ります（DWPose）。As is は、すでにあるポーズ動画や深度動画を使います</string>

@@ -14,7 +14,7 @@ import java.io.File
  * something the app can rebuild.** Everything a person would grieve is
  * enumerated as kept, not merely omitted, because the failure mode here is
  * silent and total. ⇒ `filesDir/results` (kept pictures), `filesDir/workflows`
- * (saved flows), `filesDir/sent`, `filesDir/qnnruntime` (the QNN libraries and
+ * (saved flows), `filesDir/sent`, `filesDir/picked` ([PickedFiles] deletes its own), `filesDir/qnnruntime` (the QNN libraries and
  * the DiT engine), and under the external files dir `models/` (31 GB of
  * checkpoints), `npu/` (8 GB of video weights), `embeddings/`, `segment/` and
  * `plugins/` are NEVER touched.

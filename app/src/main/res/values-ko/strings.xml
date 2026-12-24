@@ -1345,6 +1345,7 @@
     <string name="video_in_first">첫 프레임</string>
     <string name="video_in_last">마지막 프레임</string>
     <string name="video_in_length">%1$.1f초</string>
+    <string name="pick_copying">파일을 앱으로 복사 중</string>
     <string name="video_in_choose">비디오 고르기</string>
     <string name="video_in_clear">비디오 제거</string>
     <string name="hint_motion_mode">비디오가 움직임이 되는 방식: 자세는 몸 전체, 손, 얼굴을 읽고(DWPose), 그대로는 이미 가진 자세나 깊이 비디오를 씁니다</string>

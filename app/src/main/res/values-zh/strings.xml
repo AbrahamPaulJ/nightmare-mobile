@@ -1348,6 +1348,7 @@
     <string name="video_in_first">第一帧</string>
     <string name="video_in_last">最后一帧</string>
     <string name="video_in_length">%1$.1f 秒</string>
+    <string name="pick_copying">正在将文件复制到应用中</string>
     <string name="video_in_choose">选择视频</string>
     <string name="video_in_clear">移除视频</string>
     <string name="hint_motion_mode">视频如何决定动作：姿势读取全身、手和脸（DWPose），原样直接使用你已有的姿势或深度视频</string>

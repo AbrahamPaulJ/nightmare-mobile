@@ -1378,6 +1378,7 @@
     <string name="video_in_first">Первый кадр</string>
     <string name="video_in_last">Последний кадр</string>
     <string name="video_in_length">%1$.1f с</string>
+    <string name="pick_copying">Файл копируется в приложение</string>
     <string name="video_in_choose">Выбрать видео</string>
     <string name="video_in_clear">Убрать видео</string>
     <string name="hint_motion_mode">Как видео задаёт движение: Поза считывает всё тело, руки и лицо (DWPose), Как есть берёт уже готовое видео позы или глубины</string>

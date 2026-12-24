@@ -1247,17 +1247,15 @@ internal fun NodeLoraPicker(
 }
 
 /**
- * Choose an image, and keep the right to read it.
+ * Choose an image, and keep it.
  *
- * ⚠⚠ `takePersistableUriPermission` is the load-bearing line. Without it the
- * grant dies with the process, so a workflow saved today fails tomorrow with a
- * SecurityException — which `LoadImageNode` reports as "pick the image again",
- * a message that should be rare rather than routine.
+ * ⚠⚠ The picked file is COPIED into the app ([PickCopy], [com.abrah.nightmare.PickedFiles]): a picked address stops
+ * opening when its grant goes, with the process or at Android's 512-grant cap, and a workflow saved today then fails
+ * with "pick the image again".
  *
- * ⚠ `OpenDocument`, not `GetContent`: only the former's URIs can be persisted.
- * `GetContent` hands back a one-shot grant that looks identical until it stops
- * working. ⭐ The PHOTO PICKER's URIs persist too (`PickVisualMedia`, Android's
- * "persist media file access"), which is what lets it be the default.
+ * ⚠ `OpenDocument`, not `GetContent`: a file too large to copy keeps its address, and only the former's (and the PHOTO
+ * PICKER's, `PickVisualMedia`) can be persisted. `GetContent` hands back a one-shot grant that looks identical until it
+ * stops working.
  */
 /**
  * ⭐⭐ The two ways to choose a picture: [photos] (the system photo picker, the
@@ -1299,31 +1297,17 @@ internal fun rememberImagePick(
     // photo into a node the user has since navigated away from.
     val current = rememberUpdatedState(onPicked)
     val currentMany = rememberUpdatedState(onPickedMany)
-    fun persist(uri: android.net.Uri) {
-        try {
-            ctx.contentResolver.takePersistableUriPermission(
-                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            )
-        } catch (e: SecurityException) {
-            // ⚠ Not fatal: the URI still works for this session. Losing the
-            // persist is a tomorrow problem, and refusing the pick outright
-            // would be a today one.
-        }
-    }
+    val copy = rememberPickCopy()
     val onResult: (android.net.Uri?) -> Unit = { uri ->
         if (uri != null) {
-            persist(uri)
-            current.value(uri.toString())
+            val land = current.value
+            copy.bring(listOf(uri)) { land(it.first()) }
         }
     }
     val onResults: (List<android.net.Uri>) -> Unit = { uris ->
-        uris.forEach { persist(it) }
+        val one = current.value
         val many = currentMany.value
-        when {
-            uris.isEmpty() -> Unit
-            many != null && uris.size > 1 -> many(uris.map { it.toString() })
-            else -> current.value(uris.first().toString())
-        }
+        copy.bring(uris) { held -> if (many != null && held.size > 1) many(held) else one(held.first()) }
     }
     // ⚠ All registered unconditionally, for the reason in the note above.
     val media = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), onResult)
@@ -1346,9 +1330,9 @@ internal fun rememberImagePick(
         }
     }
     // ⚠⚠ Asked BEFORE the Gallery opens, and the Gallery opens whatever the answer:
-    // its URI cannot be persisted (`takePersistableUriPermission` throws), so only
-    // "Photos and videos" keeps a flow's picture readable after a restart. A
-    // denied permission answers at once with no dialog, so this never nags.
+    // its URI cannot be persisted (`takePersistableUriPermission` throws), so a picture
+    // that could not be copied is readable after a restart only with "Photos and videos".
+    // A denied permission answers at once with no dialog, so this never nags.
     val askPhotos = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { openGallery() }
     return remember(media, docs, gallery, askPhotos, mediaMany, docsMany, many) {
         ImagePick(
@@ -1410,21 +1394,17 @@ internal fun VideoPicker(current: String, onPicked: (String) -> Unit, onClear: (
 }
 
 /**
- * ⭐ The Music node's Cover (P4, YuE2): Choose a song (the document picker on any audio or a video, [com.abrah.nightmare.music.MusicAudio.COVER_MIMES], the grant persisted as for a video,
- * since a saved flow names the URI), its name, and ✕ to clear it. [VideoPicker]'s shape.
+ * ⭐ The Music node's Cover (P4, YuE2): Choose a song (the document picker on any audio or a video, [com.abrah.nightmare.music.MusicAudio.COVER_MIMES], copied into the app as
+ * a video is, [PickCopy]), its name, and ✕ to clear it. [VideoPicker]'s shape.
  */
 @Composable
 internal fun SongPicker(current: String, onPicked: (String) -> Unit, onClear: () -> Unit) {
-    val ctx = LocalContext.current
     val picked = rememberUpdatedState(onPicked)
+    val copy = rememberPickCopy()
     val docs = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            try {
-                ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (e: SecurityException) {
-                // ⚠ Not fatal: the URI works for this session ([rememberImagePick]'s note).
-            }
-            picked.value(uri.toString())
+            val land = picked.value
+            copy.bring(listOf(uri)) { land(it.first()) }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1446,21 +1426,18 @@ internal fun SongPicker(current: String, onPicked: (String) -> Unit, onClear: ()
 }
 
 /**
- * ⭐ [rememberImagePick] for a VIDEO: the system picker on videos, or the document picker, the grant
- * persisted for the same reason (a saved flow names the URI). ⚠ Registered unconditionally, as there.
+ * ⭐ [rememberImagePick] for a VIDEO: the system picker on videos, or the document picker, the file copied into the app
+ * as there. ⚠ Registered unconditionally, as there.
  */
 @Composable
 internal fun rememberVideoPick(onPicked: (String) -> Unit): ImagePick {
     val ctx = LocalContext.current
     val current = rememberUpdatedState(onPicked)
+    val copy = rememberPickCopy()
     val onResult: (android.net.Uri?) -> Unit = { uri ->
         if (uri != null) {
-            try {
-                ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (e: SecurityException) {
-                // ⚠ Not fatal: the URI works for this session ([rememberImagePick]'s note).
-            }
-            current.value(uri.toString())
+            val land = current.value
+            copy.bring(listOf(uri)) { land(it.first()) }
         }
     }
     val media = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), onResult)

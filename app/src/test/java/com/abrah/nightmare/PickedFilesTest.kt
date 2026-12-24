@@ -1,0 +1,179 @@
+package com.abrah.nightmare
+
+import android.app.Application
+import android.net.Uri
+import android.os.Looper
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.canvas.ResultsStore
+import com.abrah.nightmare.canvas.SongPicker
+import com.abrah.nightmare.canvas.Workflow
+import com.abrah.nightmare.canvas.WorkflowStore
+import com.abrah.nightmare.ui.NightmareTheme
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/**
+ * ⭐ Review untrusted-files-2: every picked picture, video and song held a read grant for ever, and past Android's 512 the
+ * oldest flows lost theirs. A pick is a file of the app's own now ([PickedFiles]), deleted when nothing names it.
+ */
+@RunWith(RobolectricTestRunner::class)
+class PickedFilesTest {
+
+    @get:Rule(order = FastIdle.OUTER)
+    val fastIdle = FastIdle()
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val grants get() = app.contentResolver.persistedUriPermissions.map { it.uri }
+    private val day = 24 * 3_600_000L
+
+    private fun document(name: String, bytes: ByteArray): Uri {
+        val uri = Uri.parse("content://picked/$name")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { bytes.inputStream() }
+        return uri
+    }
+
+    private fun bytes(n: Int, seed: Int = 1) = ByteArray(n) { (it * 7 + seed).toByte() }
+
+    private fun flow(uri: String) = Workflow(Graph(listOf(Node("image", LoadImageNode.name, params = mapOf("uri" to uri)))), emptyMap())
+
+    @Test
+    fun aPickIsCopiedAndHoldsNoGrant() {
+        val b = bytes(70_000)
+        val held = PickedFiles.bring(app, document("beach.jpg", b))
+        val f = File(held)
+        assertTrue("in the app's own storage: $held", f.canonicalPath.startsWith(PickedFiles.dir(app).canonicalPath))
+        assertArrayEquals(b, f.readBytes())
+        assertEquals("it keeps its name", "beach.jpg", f.name)
+        assertEquals("no grant is taken", emptyList<Uri>(), grants)
+        assertEquals("the same picture again is the same file", held, PickedFiles.bring(app, document("again.jpg", b)))
+        val other = PickedFiles.bring(app, document("beach.jpg", bytes(70_000, 2)))
+        assertNotEquals("another picture of the same name is another file", held, other)
+        assertFalse("no half copy is left", PickedFiles.dir(app).walk().any { it.name.endsWith(".part") })
+    }
+
+    @Test
+    fun aFileOverTheLimitKeepsItsAddressAndItsGrantUntilTheGrantsRunOut() {
+        val big = document("film.mp4", bytes(5_000))
+        assertEquals(big.toString(), PickedFiles.bring(app, big, limit = 1_000))
+        assertEquals("its grant is kept, as before", listOf(big), grants)
+        assertTrue("nothing of it is left", PickedFiles.dir(app).walk().none { it.isFile })
+        // ⚠ With the grants used up another one would push the oldest out: the file is copied whatever its size.
+        val next = document("film2.mp4", bytes(6_000))
+        assertTrue(File(PickedFiles.bring(app, next, limit = 1_000, grantsFull = 1)).isFile)
+        assertEquals(listOf(big), grants)
+    }
+
+    @Test
+    fun aFileThatCannotBeCopiedIsKeptAsALinkAndACancelledOneIsNotKept() {
+        val broken = Uri.parse("content://picked/broken.jpg")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(broken) {
+            object : java.io.InputStream() { override fun read(): Int = throw java.io.IOException("the drive went away") }
+        }
+        assertEquals("a pick is never lost", broken.toString(), PickedFiles.bring(app, broken))
+        val stopped = runCatching { PickedFiles.bring(app, document("slow.jpg", bytes(10)), stopped = { true }) }.exceptionOrNull()
+        assertTrue("$stopped", stopped is CancellationException)
+        assertTrue(PickedFiles.dir(app).walk().none { it.isFile })
+    }
+
+    /** ⭐⭐ The rule: a copy goes when no saved flow, draft, canvas or result names it, and not in its first day. */
+    @Test
+    fun aCopyIsDeletedOnlyWhenNothingNamesItAnyMore() {
+        fun pick(i: Int) = PickedFiles.bring(app, document("p$i.jpg", bytes(100, i)))
+        val saved = pick(1)
+        val draft = pick(2)
+        val canvas = pick(3)
+        val result = pick(4)
+        val placed = pick(5)
+        val loose = pick(6)
+        val flows = WorkflowStore(File(app.filesDir, "workflows"))
+        flows.save("mine", flow(saved), NODE_TYPES)
+        flows.save("current", flow(canvas), NODE_TYPES)
+        WorkflowStore(File(app.filesDir, "drafts")).save("txt2img", flow(draft), NODE_TYPES)
+        val results = ResultsStore(File(app.filesDir, "results"))
+        val bmp = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
+        val kept = results.keep(bmp, null, flow(result), NODE_TYPES, "1", null, "p")
+        val objects = AddObjects.encode(listOf(AddObjects.Placed(placed, "", 0f, 0f, 1f, 1f, 0f, 0f, 1f)))
+        flows.save("objects", Workflow(Graph(listOf(Node("x", "core.prompt", params = mapOf(AddObjects.PARAM to objects)))), emptyMap()), NODE_TYPES)
+
+        assertEquals("nothing in its first day", 0, PickedFiles.sweep(app))
+        val later = System.currentTimeMillis() + day + 60_000
+        assertEquals(1, PickedFiles.sweep(app, later))
+        assertFalse("nothing named it", File(loose).exists())
+        for (p in listOf(saved, draft, canvas, result, placed)) assertTrue("$p is still named", File(p).isFile)
+
+        results.delete(kept.id)
+        assertEquals("its result was deleted", 1, PickedFiles.sweep(app, later))
+        assertFalse(File(result).exists())
+        flows.delete("mine")
+        assertEquals("its flow was deleted", 1, PickedFiles.sweep(app, later))
+        assertFalse(File(saved).exists())
+        assertTrue("the canvas's own stays", File(canvas).isFile)
+    }
+
+    @Test
+    fun aPicksNameAndHash() {
+        assertEquals("my photo (1).jpg".replace("(", "_").replace(")", "_"), PickedFiles.safeName("DCIM/my photo (1).jpg"))
+        assertEquals("猫の絵.png", PickedFiles.safeName("猫の絵.png"))
+        assertEquals("file", PickedFiles.safeName(".."))
+        assertEquals("the extension is kept", 60, PickedFiles.safeName("a".repeat(300) + ".mp4").also { assertTrue(it.endsWith(".mp4")) }.length)
+        val a = PickedFiles.bring(app, document("video.mp4", bytes(50, 1)))
+        val b = PickedFiles.bring(app, document("video.mp4", bytes(50, 2)))
+        fun address(p: String) = Value.Video(p, 1, 8, 8, "poster").address()
+        assertNotEquals("two clips of one name are two clips to a render's cache", address(a), address(b))
+        assertEquals("a render's own clip is still its file name", "wan_1.mp4", address("/cache/video/wan_1.mp4"))
+        assertNull(PickedFiles.hashIn("/cache/video/wan_1.mp4"))
+        assertEquals("a song's path opens as a file", "file", PickedFiles.uriOf("/data/picked/my song.mp3").scheme)
+        assertEquals("an older flow's address as it is", "content", PickedFiles.uriOf("content://picked/a").scheme)
+    }
+
+    /** ⭐ Through a real picker: what lands on the node is the copy, not the address. */
+    @Test
+    fun aPickerLandsTheCopy() {
+        val b = bytes(3_000)
+        val uri = document("song.mp3", b)
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                    dispatchResult(requestCode, uri)
+                }
+            }
+        }
+        var landed: String? = null
+        rule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                NightmareTheme { SongPicker(current = "", onPicked = { landed = it }, onClear = {}) }
+            }
+        }
+        rule.onNodeWithText(app.getString(R.string.music_cover_choose)).performClick()
+        for (i in 0 until 300) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (landed != null) break
+            Thread.sleep(10)
+        }
+        assertArrayEquals("landed $landed", b, File(landed!!).readBytes())
+        assertEquals("no grant is held", emptyList<Uri>(), grants)
+    }
+}

@@ -12502,6 +12502,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ …and a models move the last process died in the middle of.
         resumeMove()
         updateDitEngineQuietly()
+        // ⭐ Copies of picked files no flow or result names any more ([PickedFiles.sweep]). ⚠ At open: there is no Undo yet
+        // that could bring one back.
+        viewModelScope.launch(Dispatchers.IO) { runCatching { PickedFiles.sweep(app) } }
     }
 }
 

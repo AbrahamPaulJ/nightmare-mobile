@@ -93,7 +93,7 @@ object LoadImageNode : NodeType {
     override val category = "source"
     override val cacheable = false
     override val widgets = listOf(
-        // A content:// URI from the picker, or an absolute path.
+        // The picked picture's own copy, or its content:// address ([PickedFiles]).
         Widget("uri", "string", ""),
         // ⭐ A doodle over it: a transparent PNG (`files/drawings/`), stretched to the picture.
         Widget(DRAWING, "string", ""),

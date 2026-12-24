@@ -1381,6 +1381,7 @@
     <string name="video_in_first">First frame</string>
     <string name="video_in_last">Last frame</string>
     <string name="video_in_length">%1$.1f s</string>
+    <string name="pick_copying">Copying the file into the app</string>
     <string name="video_in_choose">Choose a video</string>
     <string name="video_in_clear">Remove the video</string>
     <string name="hint_motion_mode">How the video becomes the motion: Pose reads the whole body, hands and face (DWPose), As is uses a pose or depth video you already have</string>

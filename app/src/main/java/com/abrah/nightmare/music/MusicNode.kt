@@ -774,7 +774,8 @@ object MusicNode : NodeType {
             )
         }
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
-        val parsed = android.net.Uri.parse(uri)
+        // ⚠ A picked song is a file of the app's own now ([com.abrah.nightmare.PickedFiles]); an older flow still holds its address.
+        val parsed = com.abrah.nightmare.PickedFiles.uriOf(uri)
         val size = runCatching {
             context.contentResolver.openAssetFileDescriptor(parsed, "r")?.use { it.length }
         }.getOrNull() ?: -1L
