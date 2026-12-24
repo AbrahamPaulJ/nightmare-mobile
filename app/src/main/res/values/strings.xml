@@ -802,6 +802,8 @@
     <string name="info_time_upscale">Time · upscale</string>
     <string name="info_time_ultrafix">Time · UltraFix</string>
     <string name="info_length">Length</string>
+    <string name="info_on">on</string>
+    <string name="info_off">off</string>
     <string name="info_length_frames">%1$s s, %2$d frames at %3$d fps</string>
     <string name="info_length_seconds">%1$s s</string>
     <string name="upscale_not_done">Not upscaled: %1$s</string>

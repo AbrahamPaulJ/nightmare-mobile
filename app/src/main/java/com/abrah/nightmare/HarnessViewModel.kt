@@ -9742,17 +9742,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ Music reads no negative (its box says "not used by Music"): a song lists none, nor offers it to Use.
             if (!song) pp["negative"]?.takeIf { it.isNotBlank() }?.let { out += "Negative" to it }
         }
-        // ⭐ A knob for a picture that is not wired did nothing, so it is not listed (a tester, 2026-10-22: "Denoise:
-        // 0.65" on every Text to image, "why is this fixed and unadjustable?"; its knob is hidden, rightly).
-        val unwired = buildSet {
-            if (s.inputs["image"] == null) addAll(listOf("denoise", SdSampler.AUTO_CROP, SdSampler.ALLOW_PAD, CropNode.PAD))
-            if (s.inputs["reference"] == null) addAll(
-                listOf(SdSampler.REF_X, SdSampler.REF_Y, SdSampler.REF_W, SdSampler.REF_H, SdSampler.REF_MAX),
-            )
-        }
-        val skip = setOf("x", "y", "w", "h", CropNode.LOCKED) + unwired
+        // ⭐⭐ Which knobs are listed and how they read: [InfoKnobs] (the owner, 2026-12-24: a setting that was not applied
+        // is left out, not shown as "false"). ⚠ A knob for a picture that is not wired did nothing, so it is not listed
+        // either (a tester, 2026-10-22: "Denoise: 0.65" on every Text to image, "why is this fixed and unadjustable?").
+        val facts = InfoKnobs.Facts(
+            image = s.inputs["image"] != null,
+            reference = s.inputs["reference"] != null,
+            mask = s.inputs["mask"] != null || !MaskNode.opsOf(s.type, s.params).isNullOrBlank(),
+            objects = AddObjects.decode(p[AddObjects.PARAM]).isNotEmpty(),
+            padHidden = padRuleOf(s).hidesPadChoice,
+            // ⚠ A feature the Swap model's conversion dropped is ignored by the render ([SdSampler]'s swapInputs).
+            features = (type as? SdSampler)?.takeIf { it.family == Family.SD15_SWAP || it.family == Family.SDXL_SWAP }
+                ?.let { t -> ModelCatalog.byId(p["model"].orEmpty())?.featureSet ?: ModelFeatures.defaultFor(t.family) },
+        )
         for (w in type?.widgets.orEmpty()) {
-            if (w.name in skip) continue
+            if (w.name in InfoKnobs.NEVER) continue
             // ⭐ A song lists only what its page shows for its model ([com.abrah.nightmare.music.MusicNode.unusedKnobs]):
             // no Tempo or Key for YuE2, no Planner or LoRAs for ACE-Music V1 Flash, a Score and Cover for YuE2 only.
             if (song && com.abrah.nightmare.canvas.hiddenKnob(s, w.name)) continue
@@ -9770,7 +9774,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         out += "Mask" to "${m.ops.size - taps} strokes, $taps tapped"
                     }
                 }
-                else -> (if (song) musicKnobValue(w.name, v, p) else v).takeIf { it.isNotBlank() }?.let {
+                else -> when (val r = InfoKnobs.row(w, v, p, facts)) {
+                    InfoKnobs.Row.Omit -> null
+                    // ⭐ A switch in words, in the person's language: never "true" or "false".
+                    is InfoKnobs.Row.Switch -> text(if (r.on) R.string.info_on else R.string.info_off)
+                    is InfoKnobs.Row.Value -> if (song) musicKnobValue(w.name, r.text, p) else r.text
+                }?.takeIf { it.isNotBlank() }?.let {
                     // ⚠ The Cover has no knob label (the page draws it as its song picker, titled "Cover (YuE2)"): that title,
                     // in the person's language, not the English fallback "Cover".
                     val label = if (song && w.name == com.abrah.nightmare.music.MusicNode.COVER) text(R.string.music_cover_title)

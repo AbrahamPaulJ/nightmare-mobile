@@ -73,11 +73,13 @@ class SongInfoTest {
         assertEquals(MusicModel.LABEL, rows["Model"])
         assertEquals(MUSIC_LYRICS, rows[label(MusicNode.LYRICS)])
         assertEquals("30", rows[label(MusicNode.SECONDS)])
-        assertEquals("0", rows[label(MusicNode.BPM)])
-        assertEquals("auto", rows[label(MusicNode.KEY)])
-        assertEquals("true", rows[label(MusicNode.PLANNER)])
+        // ⭐ Tempo 0 and Key auto are the model's own choice, and the MP3 copy was off: not applied, so no row.
+        assertFalse(label(MusicNode.BPM) in rows)
+        assertFalse(label(MusicNode.KEY) in rows)
+        assertFalse(label(MusicNode.MP3) in rows)
+        // ⭐ A switch in words, never "true".
+        assertEquals(app.getString(R.string.info_on), rows[label(MusicNode.PLANNER)])
         assertEquals("the steps that ran, not the 0 that asks for them", "8", rows[label(MusicNode.STEPS)])
-        assertEquals("false", rows[label(MusicNode.MP3)])
         assertEquals("1m12s", rows["Time · music"])
         assertEquals("1m15s", rows["Time · whole flow"])
         assertEquals("30.0 s", rows[app.getString(R.string.info_length)])
@@ -94,6 +96,22 @@ class SongInfoTest {
         val text = com.abrah.nightmare.ui.infoText(info)
         assertTrue(text.contains("Model: ${MusicModel.LABEL}"))
         assertTrue(text.contains("${label(MusicNode.LYRICS)}: [Verse]\n"))
+    }
+
+    /**
+     * ⭐ The owner, 2026-12-24 ("no need to show in info as False, just omit"): the Planner turned off keeps its row, as
+     * "off", because the song depended on it; the MP3 copy turned on reads "on"; a tempo and key that were set are shown.
+     */
+    @Test
+    fun aSwitchReadsOnOrOffAndSetValuesShow() {
+        val rows = vm.detailsOf(
+            song(mapOf(MusicNode.PLANNER to "false", MusicNode.MP3 to "true", MusicNode.BPM to "120", MusicNode.KEY to "C major")),
+        ).toMap()
+        assertEquals(app.getString(R.string.info_off), rows[label(MusicNode.PLANNER)])
+        assertEquals(app.getString(R.string.info_on), rows[label(MusicNode.MP3)])
+        assertEquals("120", rows[label(MusicNode.BPM)])
+        assertEquals("C major", rows[label(MusicNode.KEY)])
+        assertFalse(rows.values.any { it == "true" || it == "false" })
     }
 
     /** ⭐ YuE2 reads no tempo or key: its page hides them, so its Info does too. */
@@ -126,7 +144,7 @@ class SongInfoTest {
         val rows = vm.detailsOf(song(mapOf(MusicNode.MODEL to MusicNode.XL, SdSampler.LORAS to "mine:0.8"))).toMap()
         assertEquals(MusicModel.XL_LABEL, rows["Model"])
         assertEquals("mine:0.8", rows[label(SdSampler.LORAS)])
-        assertEquals("0", rows[label(MusicNode.BPM)])
+        assertFalse("Tempo 0 is the model's own", label(MusicNode.BPM) in rows)
     }
 
     /**
