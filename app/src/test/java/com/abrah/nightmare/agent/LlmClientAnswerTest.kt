@@ -82,4 +82,37 @@ class LlmClientAnswerTest {
         reply = { _, _ -> ok("""{"data":[{"id":"b"},{"id":"a"}]}""") }
         assertEquals(listOf("a", "b"), LlmClient(base, "", "m").models())
     }
+
+    private fun listed(id: String, completion: String, maxOut: Int, reasoning: Boolean = false) = org.json.JSONObject()
+        .put("id", id).put("context_length", 262_144)
+        .put("pricing", org.json.JSONObject().put("prompt", "0.000001").put("completion", completion))
+        .put("top_provider", org.json.JSONObject().put("max_completion_tokens", maxOut))
+        .put("supported_parameters", JSONArray().put("tools").put("max_tokens").apply { if (reasoning) put("reasoning") })
+
+    /**
+     * ⭐ Review round 2, network-clients-6: OpenRouter's budget probe asks the cheapest model that a key with no credits
+     * still cannot afford, one that does not reason, not the first (newest) in the list.
+     */
+    @Test fun theBudgetProbeAsksTheCheapestModelThatIsStillRefused() {
+        val data = JSONArray()
+            .put(listed("frontier/pro-thinking", "0.00006", 128_000, reasoning = true))
+            .put(listed("tiny/cheap", "0.0000001", 32_768))
+            .put(listed("mid/chat-thinking", "0.000010", 64_000, reasoning = true))
+            .put(listed("mid/chat", "0.000015", 64_000))
+        reply = { path, _ ->
+            if (path.endsWith("/models")) ok(org.json.JSONObject().put("data", data).toString())
+            else {
+                val err = """{"error":{"message":"This request requires more credits, or fewer max_tokens. You requested up to 64000 tokens, but can only afford 1373."}}"""
+                "402 Payment Required\r\nContent-Type: application/json\r\nContent-Length: ${err.length}\r\nConnection: close\r\n\r\n$err"
+            }
+        }
+        LlmClient(base, "k", "", capReply = true).models(chatOnly = true)
+        val probe = seen.single { it.startsWith("POST ") }
+        // ⚠ Parsed: org.json writes a slash as "\/".
+        assertEquals(probe, "mid/chat", org.json.JSONObject(probe.substringAfter(' ').substringAfter(' ')).getString("model"))
+    }
+
+    @Test fun noModelThatIsStillRefusedMeansNoProbe() {
+        assertEquals(null, LlmClient.probeModel(listOf(listed("tiny/cheap", "0.0000001", 32_768), listed("short/out", "0.00006", 8_000))))
+    }
 }

@@ -107,17 +107,13 @@ class LlmClient(
      * probe that says nothing usable.
      */
     private fun perRequestBudget(all: List<JSONObject>): Double? {
-        val probe = all.firstOrNull { m ->
-            val cp = m.optJSONObject("pricing")?.optString("completion")?.toDoubleOrNull() ?: 0.0
-            cp > 0 && !m.optString("id").endsWith(":batch") &&
-                (m.optJSONObject("top_provider")?.optInt("max_completion_tokens", 0) ?: 0) >= 32_000
-        } ?: return null
+        val probe = probeModel(all) ?: return null
         val cp = probe.getJSONObject("pricing").getString("completion").toDouble()
         val maxOut = probe.getJSONObject("top_provider").getInt("max_completion_tokens")
         val body = JSONObject().put("model", probe.getString("id")).put("max_tokens", maxOut)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Reply with OK.")))
         return try {
-            request("POST", "/chat/completions", body.toString())
+            request("POST", "/chat/completions", body.toString(), PROBE_READ_MS)
             null
         } catch (e: LlmError) {
             affordable(e.message.orEmpty())?.let { it * cp }
@@ -134,7 +130,7 @@ class LlmClient(
         throw LlmError("the address did not answer as an OpenAI-compatible API: ${text.take(120)}")
     }
 
-    private fun request(method: String, path: String, body: String?): String {
+    private fun request(method: String, path: String, body: String?, readMs: Int = 180_000): String {
         refusal()?.let { throw LlmError(it) }
         val c = try {
             (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection)
@@ -144,7 +140,7 @@ class LlmClient(
         try {
             c.requestMethod = method
             c.connectTimeout = 20_000
-            c.readTimeout = 180_000
+            c.readTimeout = readMs
             if (key.isNotBlank()) c.setRequestProperty("Authorization", "Bearer $key")
             c.setRequestProperty("Accept", "application/json")
             // ⭐ OpenRouter's attribution headers; every other provider ignores them.
@@ -185,6 +181,31 @@ class LlmClient(
         const val TURN_PROMPT_TOKENS = 8_000
 
         private val AFFORD = Regex("can only afford (\\d+)")
+
+        /**
+         * ⚠ The least a probe's whole output limit may cost: far above the measured per-request leeway ($0.0206), so a key
+         * with no credits is still refused and the refusal still gives N.
+         */
+        const val PROBE_MIN_DOLLARS = 0.50
+
+        /** ⚠ The probe waits this long, not the chat's 180 s: the suggestions wait on it. */
+        const val PROBE_READ_MS = 30_000
+
+        /**
+         * ⭐ Pure, review round 2, network-clients-6: the model the budget probe asks. A key with credits is not refused, so
+         * the probe runs and is billed: the cheapest per token of the paid models whose whole output limit (32k or more)
+         * costs at least [PROBE_MIN_DOLLARS], one that does not reason first. It took the first in OpenRouter's list, the
+         * newest model, often a frontier reasoning one. Null: none fits, no price check.
+         */
+        fun probeModel(all: List<JSONObject>): JSONObject? {
+            fun cp(m: JSONObject) = m.optJSONObject("pricing")?.optString("completion")?.toDoubleOrNull() ?: 0.0
+            fun maxOut(m: JSONObject) = m.optJSONObject("top_provider")?.optInt("max_completion_tokens", 0) ?: 0
+            fun reasons(m: JSONObject) = m.optJSONArray("supported_parameters")
+                ?.let { p -> (0 until p.length()).any { p.optString(it) == "reasoning" } } == true
+            return all.filter { m ->
+                cp(m) > 0 && !m.optString("id").endsWith(":batch") && maxOut(m) >= 32_000 && cp(m) * maxOut(m) >= PROBE_MIN_DOLLARS
+            }.minWithOrNull(compareBy<JSONObject>({ reasons(it) }, { cp(it) }))
+        }
 
         /** ⭐ The N in OpenRouter's "can only afford N" refusal, or null. */
         fun affordable(error: String): Int? = AFFORD.find(error)?.groupValues?.get(1)?.toIntOrNull()
