@@ -4348,13 +4348,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         installProgress = ModelInstaller.Progress("importing", 0, 0)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
-                val kind = com.abrah.nightmare.music.MusicImports.import(
+                // ⚠ Never over an earlier import: a taken name gives name_2 (MusicImports.importInto).
+                val got = com.abrah.nightmare.music.MusicImports.import(
                     ctx, display,
                     open = { ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("cannot read the picked file") },
                     isCancelled = { cancelInstall },
+                    pickMark = { pickedMark(uri) },
                 )
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    say("imported $display as ${kind.name}")
+                    say(
+                        if (got.copied) "imported ${got.name} as ${got.kind.name}"
+                        else "${got.name} is already imported, as ${got.kind.name}",
+                    )
                     downloadSucceeded(display)
                 }
             } catch (e: ModelInstaller.Cancelled) {

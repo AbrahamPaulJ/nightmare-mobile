@@ -4389,10 +4389,14 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         if (!f.isFile) return say("music_import: no ${f.absolutePath}", bad = true)
         val t0 = System.currentTimeMillis()
         try {
-            val kind = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.abrah.nightmare.music.MusicImports.import(ctx, f.name, open = { f.inputStream() })
+            val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.abrah.nightmare.music.MusicImports.import(
+                    ctx, f.name, open = { f.inputStream() }, pickMark = { com.abrah.nightmare.LoraLibrary.markOf(f) },
+                )
             }
-            say("music_import: ${f.name} is $kind, ${f.length() shr 20} MB in ${(System.currentTimeMillis() - t0) / 1000.0} s, " +
+            val kind = got.kind
+            say("music_import: ${f.name} is $kind, kept as ${got.name}${if (got.copied) "" else " (already there, not copied)"}, " +
+                "${f.length() shr 20} MB in ${(System.currentTimeMillis() - t0) / 1000.0} s, " +
                 "weight types ${com.abrah.nightmare.GgufHeader.cpuMatmulTypes(f).sorted().joinToString().ifEmpty { "Q8_0/Q4_0/float" }}")
             say("  Model ids: ${com.abrah.nightmare.music.MusicImports.ids.joinToString()}")
         } catch (e: Throwable) {
