@@ -4242,8 +4242,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             label = m.YUE_LABEL,
             bytes = m.YUE_FILES.bytes,
             installed = ok,
-            onDisk = if (ok) m.yueOnDisk(ctx) else 0L,
+            // ⭐ Review music-4: the VAE alone an imported YuE2 downloads ([installMusicYueVae]) is shown and can be deleted.
+            onDisk = m.yueOnDisk(ctx),
             progress = if (installing == MUSIC_YUE_INSTALL_ID) installProgress else null,
+            partial = !ok && m.yueOnDisk(ctx) > 0L,
             supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.ditNoHmx) },
             npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.ditNoHmx) },
         )

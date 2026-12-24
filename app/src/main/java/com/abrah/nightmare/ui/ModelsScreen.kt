@@ -78,6 +78,12 @@ data class ToolRow(
     val onCpu: Boolean = false,
     /** ⭐ ...and one that does not run there at all (YuE2, its covers), also said when it is installed. */
     val npuWrong: Boolean = false,
+    /**
+     * ⭐ downloads-5: a stopped download's bytes are here ([com.abrah.nightmare.ModelFiles.partial]): the card says
+     * "Incomplete", its button Repair, and ⋮ has Delete, as a half-present catalogue model ([ModelRow.partial]).
+     * [onDisk] is then what those bytes take.
+     */
+    val partial: Boolean = false,
 )
 
 /** A music card's text, with the line that says it runs on the processor here ([ToolRow.onCpu]) or not at all ([ToolRow.npuWrong]). */
@@ -763,6 +769,7 @@ fun ModelsScreen(
                                 sizeBytes = if (musicYue.installed) musicYue.onDisk else musicYue.bytes,
                                 busy = busy,
                                 progress = musicYue.progress,
+                                partial = musicYue.partial,
                                 onCancel = onCancel,
                                 onInstall = onInstallMusicYue.takeIf { musicYue.supported || musicYue.installed },
                                 onDelete = { deletingMusicYue = true },
