@@ -31,7 +31,7 @@ class FastIdleOrderTest {
     @get:Rule(order = FastIdle.OUTER - 1)
     val leftOver = TestRule { base, _ ->
         object : org.junit.runners.model.Statement() {
-            override fun evaluate() = withDeadApplier {
+            override fun evaluate() = ComposeMain.whileDead {
                 val state = mutableStateOf(0)
                 // ⚠ A state's first snapshot does not count its writes as changes: move past it, or nothing is pending.
                 Snapshot.takeMutableSnapshot().apply { enter { state.value++ }; apply() }
@@ -47,17 +47,5 @@ class FastIdleOrderTest {
     fun aWriteLeftBetweenTestsDoesNotHangTheNextOne() {
         rule.setContent { Text("drawn") }
         rule.onAllNodesWithText("drawn").assertCountEquals(1)
-    }
-
-    /** `AndroidUiDispatcher.Main` as it is once a looper reset dropped its message: "already scheduled". Put back after. */
-    private fun withDeadApplier(block: () -> Unit) {
-        val type = Class.forName("androidx.compose.ui.platform.AndroidUiDispatcher")
-        val companion = type.getDeclaredField("Companion").apply { isAccessible = true }.get(null)
-        val main = companion.javaClass.getMethod("getMain").invoke(companion) as kotlin.coroutines.CoroutineContext
-        val dispatcher = main[kotlin.coroutines.ContinuationInterceptor]!!
-        val flags = listOf("scheduledTrampolineDispatch", "scheduledFrameDispatch").map { type.getDeclaredField(it).apply { isAccessible = true } }
-        val was = flags.map { it.getBoolean(dispatcher) }
-        flags.forEach { it.setBoolean(dispatcher, true) }
-        try { block() } finally { flags.zip(was).forEach { (f, v) -> f.setBoolean(dispatcher, v) } }
     }
 }

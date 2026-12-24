@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
  * `screenshots/narrow/<name>-w<dp>.png` instead of over the 411dp original.
  */
 fun goldenPath(test: Any, name: String): String {
+    ComposeMain.repost()
     if (!test.javaClass.simpleName.startsWith("Narrow")) return "src/test/screenshots/$name.png"
     val w = ApplicationProvider.getApplicationContext<Context>().resources.configuration.screenWidthDp
     return "src/test/screenshots/narrow/$name-w$w.png"

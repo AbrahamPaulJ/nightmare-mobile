@@ -39,7 +39,7 @@ class HarnessScreenshotTest {
         // an agent quietly drifting spacing or color on an unrelated change --
         // which is the entire reason docs/UI.md §3 asks for them.
         // Re-record with :app:recordRoborazziDebug, check with verifyRoborazziDebug.
-        captureRoboImage(filePath = "src/test/screenshots/$name.png") {
+        captureRoboImage(filePath = goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) { body() }
         }
     }
