@@ -4,7 +4,8 @@ One picture of a character in, the same character in a **new scene** out, with n
 find. It runs on **Anima** with **SnapRef v3**, an add-on that lets the model look at your picture
 while it draws.
 
-It needs an **8 Elite or newer**. On an 8 Elite a 512x768 picture takes about 19 seconds, roughly
+It needs an **8 Gen 2 or newer**. On the 8 Gen 3 and 8 Gen 2 it is new: we tested it on an 8 Elite running in those
+chips' modes, not yet on a phone that has one. On an 8 Elite a 512x768 picture takes about 19 seconds, roughly
 7 seconds more than without the reference. It also needs more memory: with little free, the app loads the
 model in parts and takes longer.
 
@@ -40,14 +41,15 @@ On the Anima node, set **Characters** to **Two** and pick a second picture: one 
 Set **Take from the picture** to **Art style** to borrow how the picture is drawn and nothing else.
 
 - Say in the prompt who is in the new picture and where: nobody is taken from the reference.
-- One picture at a time, and one with a clear style works best.
+- One picture at a time. A picture of a **character** works best: line weight, colours, shading and proportions carry
+  over. In our tests a landscape gave little, and an ink drawing gave harder shadows, not an ink drawing.
 - If you downloaded SnapRef before two characters were added, the app offers the download once more the first
   time you use it.
 
 ## Reference strength
 
 **Reference strength** says how much the picture counts. **1** is what SnapRef was trained at. Lower leaves
-more to the prompt, higher holds closer to the picture. A change reloads the model, a few seconds.
+more to the prompt: at 0.5 mostly the hair and face stay. Higher holds closer to the picture, clothes included. A change reloads the model, a few seconds.
 
 ## In your own flows
 

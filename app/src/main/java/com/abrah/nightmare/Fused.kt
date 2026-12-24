@@ -2569,7 +2569,7 @@ class SdSampler(
     private fun checkSnapRef(ctx: NodeCtx, node: Node, p: Map<String, String>) {
         val app = ctx.android ?: return
         if (!SnapRef.runsOn(DeviceProbe.caps(), DitRoute.hexAnima(ModelCatalog.byId(p["model"].orEmpty())))) {
-            throw IllegalStateException(ctx.text(R.string.snapref_needs_chip, "A character reference on Anima needs an 8 Elite or newer. Remove the reference picture to render without it"))
+            throw IllegalStateException(ctx.text(R.string.snapref_needs_chip, "A character reference on Anima needs an 8 Gen 2 or newer. Remove the reference picture to render without it"))
         }
         if (!SnapRef.isInstalledFor(app, family, inpaint, node)) {
             throw NeedsDownload(NeedsDownload.SNAPREF, "node \"${node.id}\": ${SnapRef.LABEL} is not installed (Models, Tools)")

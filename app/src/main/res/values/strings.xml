@@ -1576,12 +1576,12 @@
     <string name="models_delete_whole_body_body">Frees %1$d MB. Getting it back is a %2$d MB download. Motion transfer in Pose mode will ask for it again.</string>
     <string name="snapref_about">Lets Anima draw a character from one picture, with no LoRA (SnapRef v3 by 0ppxnhximxr, CircleStone Non-Commercial License: not for commercial use).</string>
     <string name="models_delete_snapref_body">Frees %1$d MB. Getting it back is a %2$d MB download. Anima will ask for it again when you give it a character picture.</string>
-    <string name="snapref_needs_chip">A character reference on Anima needs an 8 Elite or newer. Remove the reference picture to render without it</string>
+    <string name="snapref_needs_chip">A character reference on Anima needs an 8 Gen 2 or newer. Remove the reference picture to render without it</string>
     <string name="snapref_takes">Take from the picture</string>
     <string name="snapref_takes_character">Character</string>
     <string name="snapref_takes_style">Art style</string>
     <string name="snapref_character_hint">The character, in the scene your prompt describes. Art style: only how it is drawn.</string>
-    <string name="snapref_style_hint">Only how the picture is drawn. In the prompt, say who is in the new picture and where. A picture of one clear style works best.</string>
+    <string name="snapref_style_hint">Only how the picture is drawn. In the prompt, say who is in the new picture and where. A picture with a character in it works best.</string>
     <string name="knob_ref_strength">Reference strength</string>
     <string name="hint_ref_strength">How much the reference picture counts. 1 is as trained, lower leaves more to the prompt. A change reloads the model, a few seconds</string>
     <string name="snapref_characters">Characters</string>

@@ -1558,12 +1558,12 @@
 <string name="models_delete_whole_body_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。Pose モードの Motion transfer は再度要求します。</string>
 <string name="snapref_about">LoRA なしで、1枚の画像から Anima に同じキャラクターを描かせます (SnapRef v3、作者 0ppxnhximxr、CircleStone 非商用ライセンス: 商用利用不可)。</string>
 <string name="models_delete_snapref_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。Anima にキャラクターの画像を渡すと再度要求されます。</string>
-<string name="snapref_needs_chip">Anima のキャラクター参照には 8 Elite 以降が必要です。参照画像を外すと、参照なしで生成できます</string>
+<string name="snapref_needs_chip">Anima のキャラクター参照には 8 Gen 2 以降が必要です。参照画像を外すと、参照なしで生成できます</string>
 <string name="snapref_takes">画像から取り入れるもの</string>
 <string name="snapref_takes_character">キャラクター</string>
 <string name="snapref_takes_style">画風</string>
 <string name="snapref_character_hint">プロンプトのシーンに、画像のキャラクターを描きます。画風: 描き方だけを取り入れます。</string>
-<string name="snapref_style_hint">画像の描き方だけを取り入れます。誰をどこに描くかはプロンプトに書いてください。画風のはっきりした画像が向いています。</string>
+<string name="snapref_style_hint">画像の描き方だけを取り入れます。誰をどこに描くかはプロンプトに書いてください。キャラクターが描かれた画像が向いています。</string>
 <string name="knob_ref_strength">参照の強さ</string>
 <string name="hint_ref_strength">参照画像をどれだけ反映するか。1 が学習時の値で、低いほどプロンプトを優先します。変更するとモデルを再読み込みします（数秒）</string>
 <string name="snapref_characters">キャラクター</string>

@@ -6251,7 +6251,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             title = text(R.string.models_use_named, spec.label),
             // ⚠⚠ Only the flows this CHECKPOINT can run. `usesCheckpoint`
             // alone offered Inpaint on Z-Image ([Recipe.runsOn]).
-            // ⚠ …and that this phone runs: Anima runs on an 8 Gen 2, its character flow from the 8 Elite ([SnapRef]).
+            // ⚠ …and that this phone runs: Anima runs on an 8 Gen 1, its character flow from the 8 Gen 2 ([SnapRef]).
             offer = com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(spec) && it.runsOnDevice(DeviceProbe.caps()) },
             unsavedFlow = unsavedFlow(),
         ))

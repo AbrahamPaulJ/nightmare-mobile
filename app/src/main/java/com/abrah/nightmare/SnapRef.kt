@@ -53,8 +53,12 @@ object SnapRef {
     /** [FILE]'s size, as [convert] writes it. */
     const val FILE_BYTES = 763_742_272L
 
-    /** ⚠ Measured on the S25 (v79) only; a forced v75 run is owed before the 8 Gen 3 is let in (`docs/SNAPREF.md`). */
-    const val MIN_ARCH = 79
+    /**
+     * ⭐ An 8 Gen 2. Measured on the S25 forced to v75 and to v73 in the app (2026-12-24, `docs/SNAPREF.md` §9): one character and
+     * two, up to 1024², at the chip's own budget (2.75 and 2 GiB), 2,860 and 2,138 MB mapped at once with K and V inside.
+     * ⚠ Not yet confirmed on a real 8 Gen 3 or 8 Gen 2, whose maps end near 3.1 and 2.5 GB; the S25 has no such end.
+     */
+    const val MIN_ARCH = ModelCatalog.DIT_V73_MIN_ARCH
 
     /** ⭐ The env the engine reads the adapter's path from: without it `dit/190` does nothing at all. */
     const val ENV = "NM_SNAPREF"
@@ -99,7 +103,7 @@ object SnapRef {
     fun takes(family: Family, inpaint: Boolean, inBuild: Boolean = this.inBuild): Boolean =
         inBuild && family == Family.ANIMA_DIT && !inpaint
 
-    /** ⭐ Whether this phone runs it: an 8 Elite or newer, and not HexAnima's own runners ([HexAnima.wants]). */
+    /** ⭐ Whether this phone runs it: an 8 Gen 2 or newer, and not HexAnima's own runners ([HexAnima.wants]). */
     fun runsOn(caps: DeviceProbe.Caps, hexAnima: Boolean = false): Boolean =
         caps.known && caps.qualcomm && caps.arch >= MIN_ARCH && !hexAnima
 

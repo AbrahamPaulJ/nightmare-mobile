@@ -133,10 +133,11 @@ class SnapRefTest {
     }
 
     @Test
-    fun `an 8 Elite or newer, and never HexAnima's route`() {
+    fun `an 8 Gen 2 or newer, and never HexAnima's route`() {
         fun caps(arch: Int, soc: String = "SM8750") = DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc)
         assertTrue(SnapRef.runsOn(caps(79)) && SnapRef.runsOn(caps(81)))
-        assertFalse(SnapRef.runsOn(caps(75)))
+        assertTrue("an 8 Gen 3 and an 8 Gen 2", SnapRef.runsOn(caps(75, "SM8650")) && SnapRef.runsOn(caps(73, "SM8550")))
+        assertFalse("an 8 Gen 1", SnapRef.runsOn(caps(69, "SM8450")))
         assertFalse("not a Snapdragon", SnapRef.runsOn(caps(79).copy(qualcomm = false)))
         assertFalse(SnapRef.runsOn(caps(79), hexAnima = true))
     }
@@ -283,7 +284,8 @@ class SnapRefTest {
         assertTrue(asks())
         assertFalse(asks(installed = true))
         assertFalse(asks(node = n.copy(inputs = n.inputs - "reference")))
-        assertFalse("an 8 Gen 3 is told why instead", asks(caps = elite.copy(arch = 75, soc = "SM8650")))
+        assertTrue("an 8 Gen 2 is asked too", asks(caps = elite.copy(arch = 73, soc = "SM8550")))
+        assertFalse("an 8 Gen 1 is told why instead", asks(caps = elite.copy(arch = 69, soc = "SM8450")))
         // The popup's own row: its name, its size and the download it starts.
         val tool = HarnessViewModel.MissingModel.Tool(NeedsDownload.SNAPREF, SnapRef.LABEL)
         assertEquals("snapref-tool", tool.installId)
@@ -291,13 +293,13 @@ class SnapRefTest {
     }
 
     @Test
-    fun `its flow comes after the 8 Gen 3 edits, refuses an older chip and wires the picture as the reference`() {
+    fun `its flow comes after the edits, refuses an 8 Gen 1 and wires the picture as the reference`() {
         val ids = RECIPES.map { it.id }
         assertTrue(ids.indexOf(SNAPREF) > maxOf(ids.indexOf("flux_edit"), ids.indexOf("remove_bg")))
         val r = RECIPES.single { it.id == SNAPREF }
-        val gen3 = DeviceProbe.Caps(arch = 75, vtcmMb = 8, measured = true, soc = "SM8650")
-        assertFalse("an 8 Gen 3 sees it dimmed", r.runsOnDevice(gen3))
-        assertTrue(r.runsOnDevice(gen3.copy(arch = 79, soc = "SM8750")))
+        val gen2 = DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = true, soc = "SM8550")
+        assertFalse("an 8 Gen 1 sees it dimmed", r.runsOnDevice(gen2.copy(arch = 69, soc = "SM8450")))
+        assertTrue(r.runsOnDevice(gen2) && r.runsOnDevice(gen2.copy(arch = 75, soc = "SM8650")) && r.runsOnDevice(gen2.copy(arch = 79, soc = "SM8750")))
         val s = r.build().graph.nodes.single { NODE_TYPES[it.type] is SdSampler }
         assertEquals(SdSampler.ANIMA_DIT.name, s.type)
         assertNotNull(s.inputs["reference"])
