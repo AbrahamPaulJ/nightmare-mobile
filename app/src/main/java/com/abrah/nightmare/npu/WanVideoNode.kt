@@ -318,9 +318,51 @@ object WanVideoNode : NodeType {
             if (node.type == WanFunNode.name) sizeOf(p).let { (w, h) -> minOf(f, WanFun.partFramesFor(w, h)) } else f
         }
 
-    /** ⚠ Pure: the frame size the params ask for, on [prof]'s grid (32 px; the 14B's 16). */
+    /**
+     * ⚠ Pure: the frame size the params ask for, on [prof]'s grid (32 px; the 14B's 16). ⭐ One with fewer pixels than
+     * [WanProfile.minArea] (a flow saved before there was one) is raised to it: the sheet, the crop and the Run all ask here.
+     */
     fun sizeOf(p: Map<String, String>, prof: WanProfile = TURBO): Pair<Int, Int> =
+        askedSize(p, prof).let { (w, h) -> if (w.toLong() * h < prof.minArea) raisedShape(w.toDouble() / h, prof) else w to h }
+
+    private fun askedSize(p: Map<String, String>, prof: WanProfile): Pair<Int, Int> =
         snap(p["width"]?.toIntOrNull() ?: DEFAULT_W, prof) to snap(p["height"]?.toIntOrNull() ?: DEFAULT_H, prof)
+
+    /**
+     * ⚠ Pure: the smallest size of [prof] ([WanProfile.minArea]) in the shape [a] (width over height): of the grid sizes
+     * around it, the one nearest that shape. 320x320 is 480x480, 640x352 is 672x384.
+     */
+    private fun raisedShape(a: Double, prof: WanProfile): Pair<Int, Int> {
+        val w = kotlin.math.sqrt(prof.minArea * a)
+        fun around(v: Double) = listOf(kotlin.math.floor(v / prof.grid), kotlin.math.ceil(v / prof.grid))
+            .map { (it * prof.grid).toInt().coerceIn(prof.minSide, prof.maxSide) }.distinct()
+        return around(w).flatMap { x -> around(w / a).map { y -> x to y } }
+            .filter { (x, y) -> x * y in prof.minArea..prof.maxArea }
+            .minWithOrNull(compareBy({ (x, y) -> kotlin.math.abs(kotlin.math.ln(x.toDouble() / y / a)) }, { (x, y) -> x * y }))
+            // ⚠ A shape no side can hold: at its longest side, the other grows.
+            ?: if (a >= 1) prof.maxSide to growSide(prof.maxSide, prof) else growSide(prof.maxSide, prof) to prof.maxSide
+    }
+
+    /**
+     * ⭐ Pure: a node's params as the Run reads them: a size under the smallest is raised ([sizeOf]), and its picture's crop,
+     * cut for the old shape, is trimmed to the new one around the same centre. ⚠ [com.abrah.nightmare.CropNode.render] scales
+     * x and y apart, so a crop left at 320x576 would come out stretched at 384x672. A driving video's follows by itself ([WanFun.fitRect]).
+     * [p] itself when nothing is raised.
+     */
+    internal fun atRunSize(p: Map<String, String>, prof: WanProfile): Map<String, String> {
+        val (aw, ah) = askedSize(p, prof)
+        val (w, h) = sizeOf(p, prof)
+        if (aw == w && ah == h) return p
+        // Above 1 the new shape is wider: the crop gives way in height, else in width.
+        val wider = (w.toDouble() / h) / (aw.toDouble() / ah)
+        val fx = minOf(1.0, wider)
+        val fy = minOf(1.0, 1 / wider)
+        fun f(k: String, d: Double) = p[k]?.toDoubleOrNull() ?: d
+        val cw = f("w", 1.0)
+        val ch = f("h", 1.0)
+        val crop = mapOf("x" to f("x", 0.0) + cw * (1 - fx) / 2, "y" to f("y", 0.0) + ch * (1 - fy) / 2, "w" to cw * fx, "h" to ch * fy)
+        return p + mapOf("width" to "$w", "height" to "$h") + crop.mapValues { (_, v) -> v.toFloat().toString() }
+    }
 
     private fun snap(v: Int, prof: WanProfile): Int =
         (Math.round(v / prof.grid.toDouble()) * prof.grid).toInt().coerceIn(prof.minSide, prof.maxSide)
@@ -328,10 +370,14 @@ object WanVideoNode : NodeType {
     /**
      * ⚠ Pure: [w] x [h] with the side that did NOT move ([widthMoved] says which did) shrunk until
      * the pair is within [prof]'s area. Dragging width to 1280 at a height of 1280 gives 1280x704 (the 14B: 1280x720).
+     * ⭐ The other way too ([WanProfile.minArea]): it grows until the pair has the fewest pixels allowed, so width dragged to
+     * 320 at a height of 480 gives 320x736. ⚠ The side under the finger keeps its value there, and a pair this gave is given
+     * back as it is, so a drag that repeats a value moves nothing.
      */
     fun fitArea(w: Int, h: Int, widthMoved: Boolean, prof: WanProfile = TURBO): Pair<Int, Int> {
         val sw = snap(w, prof)
         val sh = snap(h, prof)
+        if (sw.toLong() * sh < prof.minArea) return if (widthMoved) sw to growSide(sw, prof) else growSide(sh, prof) to sh
         if (sw.toLong() * sh <= prof.maxArea) return sw to sh
         // ⚠ The side that moved gives way too, once the other is at its shortest: within 832x480's pixels a 1280 wide
         // clip has 312 px of height left, under the 320 the slider starts at, and 1280x320 is OVER the area. The slider
@@ -353,7 +399,9 @@ object WanVideoNode : NodeType {
         if (w > MAX_SIDE) { w = MAX_SIDE.toDouble(); h = w / a }
         if (h > MAX_SIDE) { h = MAX_SIDE.toDouble(); w = h * a }
         fun down(v: Double) = ((v / prof.grid).toInt() * prof.grid).coerceIn(MIN_SIDE, MAX_SIDE)
-        return down(w) to down(h)
+        val fit = down(w) to down(h)
+        // ⚠ Asked for the fewest pixels allowed, rounding down lands under them.
+        return if (fit.first * fit.second < prof.minArea) raisedShape(a, prof) else fit
     }
 
     /** ⚠ Pure: whether a picture's shape is more than ~4% off the clip's (a 32 px grid step is ~4% at 832). */
@@ -381,7 +429,8 @@ object WanVideoNode : NodeType {
         val w = (ua * k).toInt()
         val h = (ub * k).toInt()
         // ⚠ Only when it is close to the asked pixels: a shape whose grid step is coarse would drop far below them.
-        if (w < MIN_SIDE || h < MIN_SIDE || w > MAX_SIDE || h > MAX_SIDE || w.toLong() * h < area * 85L / 100) return null
+        // ⚠ Nor one under the fewest pixels this Wan takes.
+        if (w < MIN_SIDE || h < MIN_SIDE || w > MAX_SIDE || h > MAX_SIDE || w.toLong() * h < maxOf(area * 85L / 100, prof.minArea.toLong())) return null
         return w to h
     }
 
@@ -399,6 +448,12 @@ object WanVideoNode : NodeType {
     /** The largest grid side that keeps `other x it` within [prof]'s area. */
     private fun fitSide(other: Int, prof: WanProfile): Int =
         (prof.maxArea / other / prof.grid * prof.grid).coerceIn(prof.minSide, prof.maxSide)
+
+    /** The smallest grid side that gives `other x it` [prof]'s fewest pixels. */
+    private fun growSide(other: Int, prof: WanProfile): Int {
+        val cell = other * prof.grid
+        return ((prof.minArea + cell - 1) / cell * prof.grid).coerceIn(prof.minSide, prof.maxSide)
+    }
 
     /** ⚠ Pure: `24·s + 1` frames for [seconds], clamped to 0..[MAX_SECONDS]: 0 is one frame, a still. */
     fun framesFor(seconds: Int, fps: Int = FPS): Int = seconds.coerceIn(0, MAX_SECONDS) * fps + 1
@@ -491,6 +546,8 @@ object WanVideoNode : NodeType {
         /** ⭐ The size grid (px) and the most pixels a clip may have: the size picker, Match picture and the run. */
         val grid: Int = GRID,
         val maxArea: Int = MAX_AREA,
+        /** ⭐ The fewest pixels a clip may have, whatever its shape ([fitArea], [sizeOf]); 0 leaves it to [minSide]. */
+        val minArea: Int = 0,
         /** ⭐ The longest clip it offers, in seconds. */
         val maxSeconds: Int = MAX_SECONDS,
         /** ⭐ Its sampling schedule ([SIGMAS] is Turbo's and the 14B's 4 steps). */
@@ -514,8 +571,11 @@ object WanVideoNode : NodeType {
         val sound: Boolean = false,
     )
 
-    /** ⭐ Wan 2.2 Turbo 5B (and Fun Control): `docs/VIDEO-GGML.md` §1-4. */
-    val TURBO = WanProfile(FPS, "lcm", 32, DIT_BYTES, BYTES_PER_TOKEN, 300L shl 20, alwaysStream = false)
+    /**
+     * ⭐ Wan 2.2 Turbo 5B (and Fun Control): `docs/VIDEO-GGML.md` §1-4. ⭐ At least 480x480 worth of pixels (the user's call,
+     * 2026-12-24); its copies for other chips keep that.
+     */
+    val TURBO = WanProfile(FPS, "lcm", 32, DIT_BYTES, BYTES_PER_TOKEN, 300L shl 20, alwaysStream = false, minArea = 480 * 480)
 
     /**
      * ⭐ Wan 2.2 A14B with Lightning (`docs/VIDEO-GGML.md` §8): 16 fps, euler (lightx2v's workflow), Wan 2.1's
@@ -746,8 +806,8 @@ object WanVideoNode : NodeType {
             // ([com.abrah.nightmare.BackendProcess.launchedOwnLora]): H3 Reference's 4-step turbo.
             spec.ownLoraFile(spec.dir(android))?.takeUnless { H3Node.probeNoOwnLora }?.let { it.absolutePath to 1.0 },
         )
-        val p = effectiveParams(node)
         val sizeProf = profileOf(node.type, deviceArch())
+        val p = atRunSize(effectiveParams(node), sizeProf)
         // ⭐⭐ [FOLLOW_PICTURE] (Text to video (14B)): the clip takes the wired picture's SHAPE at the pixel count the size
         // asks for, uncropped. A picture model makes its own shape (AbsoluteReality 512x768), and cropping it to the
         // default 832x480 kept a strip (the user, 2026-10-25). 512x768 at 832x480 worth is 512x768; at 720p, 768x1168.

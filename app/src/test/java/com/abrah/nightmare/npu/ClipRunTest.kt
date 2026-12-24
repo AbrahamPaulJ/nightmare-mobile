@@ -41,6 +41,7 @@ class ClipRunTest {
     private val video = File(ctx.cacheDir, "video")
     private val warned = mutableListOf<String>()
     private val seeds = mutableListOf<Long>()
+    private val sizes = mutableListOf<Pair<Int, Int>>()
     private var reachable = true
     private var relaunches = 0
     private var onVideo: (raw: File) -> Unit = {}
@@ -56,6 +57,7 @@ class ClipRunTest {
                 onProgress: (Ops.Progress) -> Unit, vaeTileSize: Int, controlVideo: String?, refPng: ByteArray?,
             ): Ops.Result<Ops.Clip> {
                 seeds += seed
+                sizes += width to height
                 RandomAccessFile(out, "rw").use { it.setLength(20L + frames * width * height * 3L) }
                 File(out).let { raw -> File(raw.parentFile, "clip_" + raw.name.replace(".nmv", ".mp4")).mkdirs() }
                 val pcm = File("$out.pcm").takeIf { sampleMethod == "euler" }?.apply {
@@ -139,6 +141,15 @@ class ClipRunTest {
         DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 69, vtcmMb = 8, measured = true, soc = "SM8450", ramBytes = 12L shl 30))
         val r = run(flow(params = mapOf("width" to "1280", "height" to "704")))
         assertTrue(r.error, "limit of 832x480 worth of pixels" in r.error.orEmpty())
+    }
+
+    /** ⭐ A saved flow may hold a size from before Turbo had a lowest one: Run raises it, in its shape. */
+    @Test
+    fun aClipSavedAtASmallerSizeIsRaisedAtRun() {
+        run(flow(params = mapOf("width" to "320", "height" to "320")))
+        run(flow(params = mapOf("width" to "640", "height" to "352")))
+        run(flow(params = mapOf("width" to "832", "height" to "480")))
+        assertEquals(listOf(480 to 480, 672 to 384, 832 to 480), sizes)
     }
 
     @Test

@@ -10870,7 +10870,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (n.type !in com.abrah.nightmare.FRAMING_TYPES) continue
             val srcId = canvas.pictureInto(n.id, nodeTypes) ?: continue
             val src = ops.images.get(srcId) ?: continue
-            val p = com.abrah.nightmare.applyDefaults(nodeTypes[n.type]?.widgets.orEmpty(), n)
+            val p = com.abrah.nightmare.applyDefaults(nodeTypes[n.type]?.widgets.orEmpty(), n).let {
+                // ⚠ A clip size under the smallest is raised at Run, its crop with it: the node shows that one.
+                val wan = com.abrah.nightmare.npu.WanVideoNode
+                if (n.type in com.abrah.nightmare.WAN_TYPES) wan.atRunSize(it, wan.profileOf(n.type, wan.deviceArch())) else it
+            }
             // ⚠⚠ `framingOutSize` — the SAME function the crop editor, the mask
             // editor and the sampler's own cut ask. This read width/height
             // directly, so on SDXL with a 2:3 aspect the node (and its
