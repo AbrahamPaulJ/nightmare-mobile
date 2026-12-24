@@ -12,8 +12,8 @@ import org.junit.Test
 /**
  * ⭐ Security review, 2026-12-24: a GGUF's key-value table may hold arrays of arrays, and the reader followed them one
  * call a level. A file somebody sends, with some hundred KB of them (12 bytes a level), overflowed the stack: an Error,
- * which an import's `catch (e: Exception)` does not see, so the file ended the app instead of being refused. No model
- * nests arrays at all; past a few levels the header is refused ([GgufHeader.skipValue]).
+ * not an exception, so the reader's own catch did not see it and only a caller that catches everything refused the
+ * file. No model nests arrays at all; past a few levels the header is refused as unreadable ([GgufHeader.skipValue]).
  */
 class GgufNestedArraysTest {
 

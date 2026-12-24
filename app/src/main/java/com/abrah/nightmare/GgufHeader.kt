@@ -280,8 +280,9 @@ object GgufHeader {
     /**
      * Value sizes by GGUF value type; 8 = string, 9 = array.
      * ⚠⚠ [depth] (security review, 2026-12-24): an array of arrays of arrays, 12 bytes a level, was followed one call
-     * a level, and a header of some hundred KB of them overflowed the stack. That is an Error, which [parse]'s catch
-     * and an import's `catch (e: Exception)` do not see: the file ended the app instead of being refused.
+     * a level, and a header of some hundred KB of them overflowed the stack. That is an Error, not an exception:
+     * [parse]'s own catch does not see it, and a caller that catches exceptions only would let it end the app. The
+     * imports catch everything, so there the file was refused with the Error's words in place of a reason.
      */
     internal fun skipValue(b: ByteBuffer, type: Int, depth: Int = 0) {
         when (type) {
