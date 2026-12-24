@@ -47,7 +47,7 @@ class Gh219SelfTestTest {
      * ⭐ A v73 chip no list names: its first Wan launch is the 8 Gen 2's (W8A8 beside fp16), its self-test says WRONG, and the next launch is
      * the 8s chips' INT8 route: a relaunch, said as such. If the int8 test fails there too, the next launch is refused in its own
      * sentence. ⚠ Never the flat clip: neither step can carry on with the launch that read WRONG. ⚠ This was the SM7750's own path
-     * until 2026-12-24, when it got its name in [DeviceProbe.NO_FP16_SOCS] ([aFreshSnapdragon7Gen4NeedsNoRelaunch]).
+     * until 2026-12-24, when it got its name in [DeviceProbe.DIT_FP16_WRONG_SOCS] ([aFreshSnapdragon7Gen4NeedsNoRelaunch]).
      */
     @Test
     fun aFreshUnlistedV73ChipRelaunchesOnInt8ThenIsRefusedIfThatFailsToo() {

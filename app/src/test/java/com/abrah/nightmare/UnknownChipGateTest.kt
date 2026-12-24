@@ -77,11 +77,11 @@ class UnknownChipGateTest {
     }
 
     /**
-     * ⭐ Built-in MOSS on every v73 chip, 8 GB phones too, as on the 8 Gen 3; on the 8 Gen 2 its card says it is
-     * experimental. ⚠ The 7+ Gen 3 said so too until 2026-12-24: it has no fp16, so its card says the 8-bit mode's line. ⚠ Not on the 8 Gen 1 by this floor, and nothing else of v75 comes with it.
+     * ⭐ Built-in MOSS on every v73 chip, 8 GB phones too, as on the 8 Gen 3; on the 8 Gen 2 and 7+ Gen 3 its card says it is
+     * experimental. ⚠ Not on the 8 Gen 1 by this floor, and nothing else of v75 comes with it.
      */
     @Test
-    fun everyV73ChipGetsBuiltInMossAndOnlyTheOneWithFp16SaysExperimental() {
+    fun everyV73ChipGetsBuiltInMossAndOnlyTheTwoWithFp16SayExperimental() {
         val gb = 1L shl 30
         val gen3s = DeviceProbe.Caps(arch = 73, vtcmMb = 4, measured = false, soc = "SM8635", ramBytes = 11 * gb)
         val gen4s = DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = false, soc = "SM8735", ramBytes = 7 * gb)
@@ -90,19 +90,16 @@ class UnknownChipGateTest {
             val moss = ModelCatalog.byId(id)!!
             assertNotNull("$id on the 8s Gen 3", moss.buildFor(gen3s))
             assertNotNull("$id on an 8s Gen 4 with 8 GB", moss.buildFor(gen4s))
-            for (soc in listOf("SM7635", "SM7675", "SM7750")) {
-                val c = gen2.copy(soc = soc, vtcmMb = DeviceProbe.FLOOR_VTCM_MB, measured = true)
-                assertNotNull("$id on $soc", moss.buildFor(c))
-                assertTrue("$id on $soc runs on the 8-bit unit", moss.i8HmxOn(c))
-                assertFalse("$id on $soc", moss.v73ExperimentalOn(c))
-                assertNull("$soc is not a chip with fp16", DeviceProbe.V73_FP16_SOCS[soc])
-            }
-            for (c in listOf(gen2, gen2.copy(ramBytes = 7 * gb))) {
+            for (c in listOf(gen2, gen2.copy(soc = "SM7675"), gen2.copy(ramBytes = 7 * gb))) {
                 assertNotNull("$id on ${c.soc}", moss.buildFor(c))
                 assertTrue("$id on ${c.soc} says experimental", moss.v73ExperimentalOn(c))
                 assertNotNull("${c.soc} has a name", DeviceProbe.V73_FP16_SOCS[c.soc])
             }
-            for (c in listOf(gen3s, gen4s, gen2.copy(arch = 75, soc = "SM8650"))) assertFalse("$id on ${c.soc}", moss.v73ExperimentalOn(c))
+            // ⭐ The 7 Gen 4 (2026-12-24): offered on the 8-bit unit, with that mode's note, as the 8s chips.
+            val gen4of7 = gen2.copy(soc = "SM7750", vtcmMb = 4, measured = true)
+            assertNotNull("$id on a 7 Gen 4", moss.buildFor(gen4of7))
+            assertTrue("$id on a 7 Gen 4", moss.i8HmxOn(gen4of7))
+            for (c in listOf(gen3s, gen4s, gen4of7, gen2.copy(arch = 75, soc = "SM8650"))) assertFalse("$id on ${c.soc}", moss.v73ExperimentalOn(c))
             assertNull("$id: the DiT floor stays v73", moss.builds.firstOrNull { it.runsOn(gen2.copy(arch = 69, soc = "SM8450")) })
             assertNotNull("$id on the 8 Gen 3", moss.buildFor(gen2.copy(arch = 75, soc = "SM8650")))
         }

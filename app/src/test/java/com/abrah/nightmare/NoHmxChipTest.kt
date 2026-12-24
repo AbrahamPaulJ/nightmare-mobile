@@ -18,8 +18,17 @@ class NoHmxChipTest {
     fun theTwoSChipsRunWithHmxOffAndThe8Gen2DoesNot() {
         assertTrue(caps("SM8735").ditNoHmx)
         assertTrue(caps("SM8635").ditNoHmx)
-        // ⭐ 2026-12-24: the three 7-series chips Qualcomm's compiler refuses fp16 for, known by name ([DeviceProbe.NO_FP16_SOCS]).
-        for (soc in listOf("SM7635", "SM7675", "SM7750")) assertTrue(soc, caps(soc).ditNoHmx)
+        // ⭐ 2026-12-24: the 7 Gen 4, whose fp16 HMX read WRONG on two real phones (GitHub #58, #219).
+        assertTrue(caps("SM7750").ditNoHmx)
+        // ⚠ Two lists: Qualcomm's compiler refuses QNN fp16 for these two as well, but no self-test of ours has said WRONG on one.
+        for (soc in listOf("SM7635", "SM7675")) {
+            assertTrue(soc, caps(soc).noNpuFp16)
+            assertFalse("$soc: its own self-test decides", caps(soc).ditNoHmx)
+        }
+        assertTrue("one route per chip", DeviceProbe.V73_FP16_SOCS.keys.none { it in DeviceProbe.DIT_NO_HMX_SOCS })
+        assertTrue("wrong in the DiT engine is never right in a context", DeviceProbe.NO_FP16_SOCS.keys.containsAll(DeviceProbe.DIT_FP16_WRONG_SOCS.keys))
+        for ((soc, name) in listOf("SM7635" to "7s Gen 3", "SM7675" to "7+ Gen 3", "SM7750" to "7 Gen 4", "SM8450" to "8 Gen 1", "SM7999" to "SM7999"))
+            assertEquals(name, DeviceProbe.chipName(soc))
         // ⚠ The control: the 8 Gen 2 runs the same v73 skel clean.
         assertFalse(caps("SM8550").ditNoHmx)
         val zit = ModelCatalog.byId("z_image_turbo")!!
@@ -67,9 +76,9 @@ class NoHmxChipTest {
     }
 
     /**
-     * ⭐ The 8 Gen 2 shares v73 with the 8s chips, but its fp16 is right: Wan 2.2 Turbo and Fun Control run INT8
+     * ⭐ The 8 Gen 2 and 7+ Gen 3 share v73 with the 8s chips, but no self-test has called their fp16 wrong: Wan 2.2 Turbo and Fun Control run INT8
      * products beside it, and plain fp16 (no block) when the INT8 self-test failed, with their own plain line. ⚠ The 14B, NSFW 1.3B and H3 stay closed on all of them.
-     * ⚠ The 7+ Gen 3 was in the first list until 2026-12-24: the compiler says it has no fp16, so it is in the second.
+     * ⚠ The 7 Gen 4 is with the 8s chips since 2026-12-24 ([DeviceProbe.DIT_FP16_WRONG_SOCS]).
      */
     @Test
     fun wanRunsOnThe8Gen2AsOnThe8Gen3AndNotAsOnAnSChip() {
@@ -77,7 +86,7 @@ class NoHmxChipTest {
         try {
             for (i8Bad in listOf(false, true)) {
                 DeviceProbe.hmxI8BadForTest(i8Bad)
-                for (soc in listOf("SM8550", "SM8550P", "QCS8550", "QCM8550")) for (vtcm in listOf(8, ModelCatalog.DIT_V73_MIN_VTCM_MB)) {
+                for (soc in listOf("SM8550", "SM8550P", "QCS8550", "QCM8550", "SM7675")) for (vtcm in listOf(8, ModelCatalog.DIT_V73_MIN_VTCM_MB)) {
                     val c = DeviceProbe.Caps(arch = 73, vtcmMb = vtcm, measured = true, soc = soc)
                     for (wan in two) {
                         val what = "${wan.id} on $soc, $vtcm MB, INT8 failed: $i8Bad"
@@ -95,8 +104,8 @@ class NoHmxChipTest {
                         assertFalse("${other.id} on $soc", other.v73ExperimentalOn(c))
                     }
                 }
-                // ⚠ The control: the same failed self-test does block the chips without fp16.
-                for (soc in listOf("SM8635", "SM8735", "SM7635", "SM7675", "SM7750")) for (wan in two) {
+                // ⚠ The control: the same failed self-test does block the chips whose fp16 is wrong.
+                for (soc in listOf("SM8635", "SM8735", "SM7750")) for (wan in two) {
                     assertEquals("${wan.id} on $soc", i8Bad, wan.chipBlocked(caps(soc)))
                     assertFalse("${wan.id} on $soc", wan.v73ExperimentalOn(caps(soc)))
                 }
@@ -113,9 +122,8 @@ class NoHmxChipTest {
     fun wanStopsAt832x480OnThe8Gen2() {
         val node = com.abrah.nightmare.npu.WanVideoNode
         fun most(arch: Int, soc: String) = node.turboOn(DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc)).maxArea
-        assertEquals("SM8550", 832 * 480, most(73, "SM8550"))
-        // ⚠ The 7+ Gen 3 was capped as an 8 Gen 2 until 2026-12-24; it takes the INT8 route now, whose size is the full one (#219).
-        for ((arch, soc) in listOf(73 to "SM8635", 73 to "SM8735", 73 to "SM7675", 73 to "SM7750", 75 to "SM8650", 79 to "SM8750")) assertEquals(soc, node.TURBO.maxArea, most(arch, soc))
+        for (soc in listOf("SM8550", "SM7675")) assertEquals(soc, 832 * 480, most(73, soc))
+        for ((arch, soc) in listOf(73 to "SM8635", 73 to "SM8735", 73 to "SM7750", 75 to "SM8650", 79 to "SM8750")) assertEquals(soc, node.TURBO.maxArea, most(arch, soc))
         assertEquals("an unknown chip keeps the full size", node.TURBO, node.turboOn(DeviceProbe.Caps(arch = 0, vtcmMb = 0, measured = false, soc = "")))
         assertEquals(832 to 480, node.fitArea(832, 704, widthMoved = true, node.TURBO_V73))
         assertEquals(480 to 832, node.fitArea(704, 832, widthMoved = false, node.TURBO_V73))
@@ -204,8 +212,19 @@ class NoHmxChipTest {
         assertTrue(iris.chipBlocked(caps("SM8735")))
         assertTrue(iris.chipBlocked(caps("SM8635")))
         assertNull(iris.buildFor(caps("SM8735")))
-        // ⭐ The same missing fp16, the same rule. It was offered on the 7+ Gen 3 until 2026-12-24, and on a 7 Gen 4 until its first failure.
-        for (soc in listOf("SM7635", "SM7675", "SM7750")) assertNull(soc, iris.buildFor(caps(soc)))
+        // ⭐ The 7 Gen 4's fp16 is wrong too: refused, but nobody has run Iris there, so it says what is missing and not "every test gave noise".
+        assertNull(iris.buildFor(caps("SM7750")))
+        assertTrue(iris.fp16Refused(caps("SM7750")))
+        for (soc in listOf("SM8735", "SM8635", "SM8550", "SM7675")) assertFalse(soc, iris.fp16Refused(caps(soc)))
+        // ⚠ Iris is no QNN context: a 7+ Gen 3 is offered it as before, until its own self-test fails.
+        assertTrue(iris.buildFor(caps("SM7675")) != null)
+        try {
+            DeviceProbe.hmxBadForTest(true)
+            assertNull(iris.buildFor(caps("SM7675")))
+            assertTrue(iris.fp16Refused(caps("SM7675")))
+        } finally {
+            DeviceProbe.hmxBadForTest(false)
+        }
         // ⚠ The controls: the 8 Gen 2 keeps it, and the other DiT models stay offered on the two chips.
         assertFalse(iris.chipBlocked(caps("SM8550")))
         assertTrue(iris.buildFor(caps("SM8550")) != null)
@@ -352,10 +371,13 @@ class NoHmxChipTest {
             Case("Wan on an 8s Gen 4", ModelCatalog.WAN22, caps("SM8735"), false, i8All + (BackendProcess.W8A8_Q4_1_KEY to "1")),
             Case("Wan 14B on an 8s Gen 4 (not offered)", ModelCatalog.WAN22_A14B_I2V, caps("SM8735"), false, emptyMap()),
             Case("Iris on an 8s Gen 4 (blocked)", ModelCatalog.byId("iris_3b_turbo")!!, caps("SM8735"), false, emptyMap()),
-            // ⭐ 2026-12-24: no fp16 by the compiler's chip table, so INT8 from the first launch; HMX off if its self-test fails.
-            Case("7+ Gen 3, Anima", anima, caps("SM7675"), false, i8),
+            // ⭐ 2026-12-24: fp16 WRONG on two real phones, so INT8 from the first launch; HMX off if its int8 self-test fails.
             Case("7 Gen 4, MOSS", moss, caps("SM7750"), false, i8All),
-            Case("7s Gen 3, Z-Image", zit, caps("SM7635"), false, i8),
+            Case("7 Gen 4, Z-Image", zit, caps("SM7750"), false, i8),
+            Case("Wan on a 7 Gen 4", ModelCatalog.WAN22, caps("SM7750"), false, i8All + (BackendProcess.W8A8_Q4_1_KEY to "1")),
+            // ⚠ Not these two: the compiler's table alone changes no launch of the DiT engine.
+            Case("7+ Gen 3, Anima", anima, caps("SM7675"), false, emptyMap()),
+            Case("7s Gen 3, Z-Image (were it v73)", zit, caps("SM7635"), false, emptyMap()),
             Case("7 Gen 4 after a failed int8 self-test", moss, caps("SM7750"), true, off),
         )
         try {
@@ -363,6 +385,8 @@ class NoHmxChipTest {
                 DeviceProbe.hmxI8BadForTest(c.i8Bad)
                 assertEquals(c.what, c.env, BackendProcess.hmxEnv(c.spec, c.caps))
                 assertEquals(c.what, BackendProcess.I8ONLY_KEY in c.env, c.spec.i8HmxOn(c.caps))
+                // ⚠ Never on the 8-bit route: it brings back a convolution that is noise there (engine 221).
+                assertFalse(c.what, "NM_DIT_VAE_DIRECT" in BackendProcess.hmxEnv(c.spec, c.caps))
                 assertEquals(c.what, c.env - BackendProcess.W8A8_Q4_1_KEY == i8All, BackendProcess.int8Decode(c.spec, c.caps))
             }
         } finally {

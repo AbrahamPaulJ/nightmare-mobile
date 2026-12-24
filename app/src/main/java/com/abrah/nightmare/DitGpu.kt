@@ -42,12 +42,12 @@ object DitGpu {
     /**
      * ⭐ TG-028: on by default where the HMX self-test failed (v73+) too, not only on the two chips [Prefs.ditGpuDefault]
      * names; turned off by hand in Settings, it stays off ([Prefs.ditGpuSetByHand]).
-     * ⚠ ...or where fp16 is known to be missing ([DeviceProbe.Caps.noNpuFp16]): a 7 Gen 4 took this default once its first launch had
+     * ⚠ ...or where it is known to fail ([DeviceProbe.Caps.ditFp16Wrong]): a 7 Gen 4 took this default once its first launch had
      * failed, and one that starts on INT8 skips the fp16 test, so the verdict never comes. The same phone, the same default, as
-     * before. ⚠ Not a finding about those chips' GPUs (none was measured), so [Prefs.GPU_FIRST_SOCS] stays the 8s chips'.
+     * before. ⚠ Not a finding about that chip's GPU (not measured), so [Prefs.GPU_FIRST_SOCS] stays the 8s chips'.
      */
     internal fun noHmxDefault(caps: DeviceProbe.Caps): Boolean =
-        !Prefs.ditGpuSetByHand && (DeviceProbe.hmxBad || caps.noNpuFp16) && caps.arch >= ModelCatalog.DIT_V73_MIN_ARCH
+        !Prefs.ditGpuSetByHand && (DeviceProbe.hmxBad || caps.ditFp16Wrong) && caps.arch >= ModelCatalog.DIT_V73_MIN_ARCH
 
     /**
      * ⭐ Whether [spec] renders on the GPU: [wanted] and a model measured there on this chip ([ModelSpec.gpuOn]).

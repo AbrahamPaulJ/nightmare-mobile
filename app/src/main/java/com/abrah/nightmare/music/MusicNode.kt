@@ -225,14 +225,14 @@ object MusicNode : NodeType {
 
     /** This phone's [deviceFor]: the CPU when the chip is not known. */
     internal fun chipDevice(caps: DeviceProbe.Caps?): String =
-        if (caps == null || !caps.known) "CPU" else deviceFor(caps.arch, caps.ditNoHmx)
+        if (caps == null || !caps.known) "CPU" else deviceFor(caps.arch, caps.musicNpuWrong)
 
     /**
      * ⚠ Pure: what a kept song's or score's key gets besides its request. Only a phone whose NPU makes songs wrong has any: its
      * noise from before 1.6.438 is kept under the plain key, and the same request would play it again.
      */
     internal fun routeKey(caps: DeviceProbe.Caps?): String =
-        if (caps != null && caps.known && MusicModel.npuWrong(caps.arch, caps.ditNoHmx)) "\u0000cpu" else ""
+        if (caps != null && caps.known && MusicModel.npuWrong(caps.arch, caps.musicNpuWrong)) "\u0000cpu" else ""
 
     /**
      * ⚠ Pure: the most threads an engine run may take. 8, as ever, but [CPU_THREADS] where a whole song runs on the CPU because the
@@ -506,7 +506,7 @@ object MusicNode : NodeType {
         if (r.flash) return@withContext renderFlash(context, r, images, say, onProgress)
         val caps = chipCaps(context)
         if (r.xl) {
-            if (caps != null && !MusicModel.xlRuns(caps.arch, caps.known, caps.ditNoHmx)) throw IllegalStateException(XL_NOT_HERE)
+            if (caps != null && !MusicModel.xlRuns(caps.arch, caps.known, caps.musicNpuWrong)) throw IllegalStateException(XL_NOT_HERE)
         }
         if (!MusicModel.isInstalled(context)) {
             throw com.abrah.nightmare.NeedsDownload(
@@ -608,7 +608,7 @@ object MusicNode : NodeType {
         onProgress: (Ops.Progress) -> Unit,
     ): Value.Video = withContext(Dispatchers.IO) {
         val caps = chipCaps(context)
-        if (caps == null || !MusicModel.flashRuns(caps.arch, caps.known, caps.ditNoHmx)) throw IllegalStateException(FLASH_NEEDS_NPU)
+        if (caps == null || !MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong)) throw IllegalStateException(FLASH_NEEDS_NPU)
         if (!MusicEngine.isFlashInstalled(context)) throw IllegalStateException("ACE-Music V1 Flash's engine is missing from this build")
         if (!MusicModel.isFlashInstalled(context)) {
             throw com.abrah.nightmare.NeedsDownload(
@@ -674,7 +674,7 @@ object MusicNode : NodeType {
     ): Value.Video = withContext(Dispatchers.IO) {
         val caps = chipCaps(context)
         // ⚠ The harness's device override still runs it, for measuring.
-        if (deviceOverride == null && caps != null && !MusicModel.yueRuns(caps.arch, caps.ditNoHmx)) throw IllegalStateException(YUE_NOT_HERE)
+        if (deviceOverride == null && caps != null && !MusicModel.yueRuns(caps.arch, caps.musicNpuWrong)) throw IllegalStateException(YUE_NOT_HERE)
         if (!MusicModel.isYueInstalled(context)) {
             throw com.abrah.nightmare.NeedsDownload(
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE,

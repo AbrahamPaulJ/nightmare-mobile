@@ -22,7 +22,7 @@ class MeasuredCapsTest {
     @After
     fun reset() {
         DeviceProbe.measuredForTest(null)
-        // ⚠ The chip name decides routes by itself now ([DeviceProbe.NO_FP16_SOCS]): never left to the next test class.
+        // ⚠ The chip name decides routes by itself now ([DeviceProbe.DIT_FP16_WRONG_SOCS]): never left to the next test class.
         ReflectionHelpers.setStaticField(Build::class.java, "SOC_MODEL", "")
         ctx.getSharedPreferences("device_probe", Context.MODE_PRIVATE).edit().clear().commit()
     }
@@ -65,7 +65,7 @@ class MeasuredCapsTest {
             assertTrue(soc, DeviceProbe.needsMeasuring())
             val c = DeviceProbe.caps()
             assertTrue(soc, c.noNpuFp16)
-            assertEquals(name, DeviceProbe.DIT_NO_HMX_SOCS[soc])
+            assertEquals(name, DeviceProbe.chipName(soc))
             assertFalse("$soc is not judged before that", c.known)
             assertEquals(DeviceProbe.FLOOR_ARCH, c.arch)
             assertEquals(DeviceProbe.FLOOR_VTCM_MB, c.vtcmMb)

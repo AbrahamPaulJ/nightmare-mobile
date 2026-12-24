@@ -102,7 +102,9 @@ internal fun RunOnContent(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         for (on in DitRoute.rows(spec)) {
             val no = DitRoute.whyNot(spec, on, caps)
-            val detail = no?.let { runOnWhyNot(it) } ?: when (on) {
+            val detail = no?.let {
+                if (it == DitRoute.No.CHIP_BLOCKED && spec.fp16Refused(caps)) stringResource(R.string.video_fp16_blocked, spec.label) else runOnWhyNot(it)
+            } ?: when (on) {
                 RunOn.AUTO -> stringResource(if (autoInt8) R.string.run_on_auto_int8_detail else R.string.run_on_auto_detail, autoRoute)
                 RunOn.NPU -> stringResource(if (autoInt8) R.string.run_on_npu_16bit_detail else R.string.run_on_npu_detail)
                 RunOn.NPU_INT8 -> stringResource(if (spec.family == com.abrah.nightmare.Family.WAN) R.string.run_on_int8_video_detail else R.string.run_on_int8_detail)

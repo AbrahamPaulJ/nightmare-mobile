@@ -598,7 +598,7 @@ object WanVideoNode : NodeType {
         com.abrah.nightmare.HexAnima.wants(ModelCatalog.WAN22, caps)
 
     /**
-     * ⭐ Turbo and Fun Control on the 8 Gen 2 ([com.abrah.nightmare.ModelSpec.v73ExperimentalOn]): up to 832x480. The S25
+     * ⭐ Turbo and Fun Control on the 8 Gen 2 and 7+ Gen 3 ([com.abrah.nightmare.ModelSpec.v73ExperimentalOn]): up to 832x480. The S25
      * held to v73 made a clean 1280x704 clip of 2 s and went down to 2.8 GB free from 6.1, under the 3 GB we leave Android.
      */
     val TURBO_V73 = TURBO.copy(maxArea = 832 * 480)

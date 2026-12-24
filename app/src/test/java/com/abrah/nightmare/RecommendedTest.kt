@@ -47,8 +47,7 @@ class RecommendedTest {
         listOf("SM8650", "SM8750", "SM8850", "SM8845", "SM8975") to
             listOf(moss4, edit, anime, fastest, Role.SDXL to "sdxl_dreamshaper", Role.VIDEO to "wan22_ti2v_turbo"),
         listOf("SM8635", "SM8735") to listOf(moss4, edit, anime, fastest),
-        // ⚠ MOSS is offered here and never the pick before a real one has run it. ⚠ The 7+ Gen 3 has no fp16 as the 8s chips
-        // (2026-12-24) and still keeps this row: that MOSS is good on their 8-bit unit is a finding about the 8s chips.
+        // ⚠ MOSS is offered here, experimental, and never the pick before a real one has run it.
         listOf("SM8550", "SM7675") to listOf(Role.QUALITY to "z_image_turbo", edit, anime, fastest),
         listOf("SM8450", "SM8475") to listOf(Role.QUALITY to "moss_image", edit, anime, fastest),
         listOf("SM8350") to listOf(fastest),
@@ -106,7 +105,8 @@ class RecommendedTest {
     fun otherChips() {
         assertEquals("a 7+ Gen 2 has no HexAnima", listOf(fastest), ids(caps("SM7475", 69, 12)))
         assertEquals("an unknown chip", listOf(fastest), ids(caps("SM9999", 68, 12, measured = false)))
-        // ⭐ A 7 Gen 4 and a 7s Gen 3 are in no arch table: one card until measured, then the 8 Gen 2's row.
+        // ⭐ A 7 Gen 4 and a 7s Gen 3 are in no arch table: one card until measured, then the 8 Gen 2's row. ⚠ The 7 Gen 4 not the 8s
+        // chips' row, though it shares their 8-bit route: that MOSS is good there is a finding about the 8s chips.
         for (soc in listOf("SM7750", "SM7635")) {
             assertEquals("$soc, not measured", listOf(fastest), ids(caps(soc, 68, 12, measured = false)))
             assertEquals("$soc, v73 measured", listOf(Role.QUALITY to "z_image_turbo", edit, anime, fastest), ids(caps(soc, 73, 12)))

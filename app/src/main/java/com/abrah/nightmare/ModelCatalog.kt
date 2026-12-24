@@ -1758,7 +1758,7 @@ object ModelCatalog {
         // the engine reads it via `SD_QWEN35_TOKENIZER`, [BackendProcess]), the FLUX.2 VAE, and lodestones' 8-step
         // LoRA on every render ([ModelSpec.ownLora]). Measured on the S25 (v79, `all=disk`, engine `dit/035`): 512² 8
         // steps 50 s, 1024² 163 s. ⭐ v75 (8 Gen 3) ALPHA since 1.6.214: right on the S25 forced to v75, 512² 133 s; a real
-        // 8 Gen 3 is owed (`docs/MOSS.md` §3b). ⭐ v73 since R2: the chips without fp16 on INT8, the 8 Gen 2 on Auto's 16-bit
+        // 8 Gen 3 is owed (`docs/MOSS.md` §3b). ⭐ v73 since R2: the 8s chips on INT8, the 8 Gen 2 and 7+ Gen 3 on Auto's 16-bit
         // route, experimental ([ModelSpec.v73ExperimentalOn]): S25 held to v73 and 2.0 GiB, 1024² 4 steps 62 s, clean. Sizes read off the files 2026-10-17.
         dit(
             "moss_image", "MOSS-Image SFT (8 steps)", Family.MOSS, KREA2, steps = 8,
@@ -2075,7 +2075,7 @@ object ModelCatalog {
         "wan22_ti2v_turbo", "Wan 2.2 Turbo", Family.WAN, WAN, steps = 4,
         prompt = "",
         ownDitParts = true,
-        minArch = DIT_V73_MIN_ARCH,  // ⭐ the 8 Gen 2 on fp16 ([ModelSpec.v73ExperimentalOn]), the chips without fp16 on INT8 ([ModelSpec.int8VideoOn])
+        minArch = DIT_V73_MIN_ARCH,  // ⭐ the 8 Gen 2 and 7+ Gen 3 on fp16 ([ModelSpec.v73ExperimentalOn]), the 8s chips on INT8 ([ModelSpec.int8VideoOn])
         files = listOf(
             RemoteFile(HF + "hum-ma/Wan2.2-TI2V-5B-Turbo-GGUF/resolve/main/Wan2_2-TI2V-5B-Turbo-Q4_0.gguf", "dit.gguf", 3_033_897_696L),
             RemoteFile(HF + "city96/umt5-xxl-encoder-gguf/resolve/main/umt5-xxl-encoder-Q4_K_M.gguf", "umt5.gguf", 3_655_145_312L),

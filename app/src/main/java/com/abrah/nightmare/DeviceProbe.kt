@@ -63,7 +63,7 @@ object DeviceProbe {
         // `_min`; the v73 DiT builds take it as alpha ([ModelCatalog.DIT_V73_MIN_VTCM_MB], 2026-10-17).
         "SM8635" to 73,                     // 8s Gen 3
         // ⭐ A tester's 7+ Gen 3 (2026-11-19): v73. Its VTCM is not known, so not in [SOC_HAS_8MB_VTCM]: the DiT kernels read
-        // it off the hardware. ⚠ No fp16 ([NO_FP16_SOCS], 2026-12-24), so no longer offered all an 8 Gen 2 runs.
+        // it off the hardware, and an HMX that fails the self-test is learned off ([recordHmxSelfTest]). ⚠ QNN contexts: [NO_FP16_SOCS].
         "SM7675" to 73,                     // 7+ Gen 3
         // ⚠⚠ Left out on purpose: the 7s Gen 3 (SM7635), whose arch nobody has read off a phone, and the 7 Gen 4 (SM7750), which
         // reads v73 where it was measured. A chip named here is never measured ([needsMeasuring]), and its VTCM then stays at the
@@ -117,10 +117,11 @@ object DeviceProbe {
      *
      * - The 8s Gen 4 (SM8735) and 8s Gen 3 (SM8635): refused on real phones.
      * - ⭐ The 7s Gen 3 (SM7635), 7+ Gen 3 (SM7675) and 7 Gen 4 (SM7750), 2026-12-24: Qualcomm's compiler (QAIRT 2.50) refuses an
-     *   fp16 graph for each, "The SocModel doesn't support FP16", as it does for the SM8735, and compiles it for the SM8550. The
-     *   7 Gen 4 agrees in the field (GitHub #58, #219: fp16 self-test WRONG, a clip of one flat colour). ⚠ We have run none of
-     *   the three ourselves.
+     *   fp16 graph for each, "The SocModel doesn't support FP16", as it does for the SM8735, and compiles it for the SM8550.
+     *   ⚠ We have run none of the three ourselves.
      *
+     * ⚠⚠ This is about QNN CONTEXTS, what that compiler makes. The DiT engine's fp16 matrix unit is our own code, judged by its own
+     * self-test at every start: which chips skip that is [DIT_FP16_WRONG_SOCS], a shorter list.
      * ⚠⚠ The set says "no fp16" and nothing else. What was measured on the 8s chips alone is NOT these three's: their VTCM
      * ([SOC_HAS_4MB_VTCM]), their GPU ([Prefs.GPU_FIRST_SOCS]), their Recommended picks ([Recommended.chipOf]), any time.
      */
@@ -128,6 +129,16 @@ object DeviceProbe {
         "SM8735" to "8s Gen 4", "SM8635" to "8s Gen 3",
         "SM7635" to "7s Gen 3", "SM7675" to "7+ Gen 3", "SM7750" to "7 Gen 4",
     )
+
+    /**
+     * ⭐⭐ The v73 chips whose fp16 matrix unit read WRONG on REAL phones in the DiT engine's own self-test or pictures: their DiTs start
+     * on the 8-bit unit ([Caps.ditI8Hmx]), with no fp16 try first. The two 8s chips, and the 7 Gen 4 (GitHub #58 and #219, two phones).
+     * ⚠⚠ Not the 7+ Gen 3 (SM7675) and 7s Gen 3 (SM7635), though [NO_FP16_SOCS] has them: a tester's 7+ Gen 3 ran the NPU route
+     * (2026-11-19), and a compiler's table alone must not take a working fp16 route away; the 7s Gen 3's arch is not even known. They
+     * keep the learned route: a WRONG self-test stops the run before any output and relaunches on the 8-bit unit ([hmxBad]).
+     * To move one here: "HMX self-test: WRONG" in a log from a real phone.
+     */
+    val DIT_FP16_WRONG_SOCS = mapOf("SM8735" to "8s Gen 4", "SM8635" to "8s Gen 3", "SM7750" to "7 Gen 4")
 
     /**
      * ⭐⭐ Chips whose DiT models run with the NPU's matrix unit OFF (`GGML_HEXAGON_NHMX=0`), to the name a person
@@ -138,20 +149,26 @@ object DeviceProbe {
      * Cost at 256x256, 2 steps: Anima 55 s for 29, Z-Image 113 s for 25, Klein 9B 323 s for 34.
      * ⭐ The 8 Gen 1 / 8+ Gen 1 (v69) for another reason: HMX is off by default below v73 (`dit/034`; HexAnima runs fp16 HMX there, untested here), so its skel
      * (`dit/034`) runs HVX only, and the same launch (HMX off, decode on the CPU) is what it gets.
-     * ⭐ Every chip without fp16 is here ([NO_FP16_SOCS]), so none has to make a broken picture or clip first to be moved to the
-     * 8-bit unit ([Caps.ditI8Hmx]). ⚠ That unit has not run on a real 7-series chip: its int8 self-test decides, at every start.
+     * ⭐ [DIT_FP16_WRONG_SOCS] have the 8-bit unit instead ([Caps.ditI8Hmx]). ⚠ That unit has not run on a real 7 Gen 4: its int8
+     * self-test decides, at every start.
      */
-    val DIT_NO_HMX_SOCS = NO_FP16_SOCS + mapOf(
+    val DIT_NO_HMX_SOCS = DIT_FP16_WRONG_SOCS + mapOf(
         "SM8450" to "8 Gen 1", "SM8475" to "8+ Gen 1",
         // ⭐ v69 with 4 MB of VTCM, measured (Saved #8058). VTCM is read off the hardware by the skel and the host
         // (`HAP_compute_res_query_VTCM`, `htp_iface_hwinfo`), and every kernel sizes its tiles to it, so 4 MB needs no gate.
         "SM7475" to "7+ Gen 2",
     )
 
-    /** ⭐ The v73 chips WITH fp16, to the name a person knows them by ([ModelSpec.v73ExperimentalOn]'s line). ⚠ The 7+ Gen 3 left it: [NO_FP16_SOCS]. */
+    /**
+     * ⭐ The v73 chips whose DiTs start on the fp16 matrix unit, to the name a person knows them by ([ModelSpec.v73ExperimentalOn]'s line).
+     * ⚠ Never one of [DIT_FP16_WRONG_SOCS]. ⚠ The 7+ Gen 3 is here until a self-test on a real one says WRONG, whatever [NO_FP16_SOCS] says of its contexts.
+     */
     val V73_FP16_SOCS = mapOf(
-        "SM8550" to "8 Gen 2", "SM8550P" to "8 Gen 2", "QCS8550" to "8 Gen 2", "QCM8550" to "8 Gen 2",
+        "SM8550" to "8 Gen 2", "SM8550P" to "8 Gen 2", "QCS8550" to "8 Gen 2", "QCM8550" to "8 Gen 2", "SM7675" to "7+ Gen 3",
     )
+
+    /** ⭐ The name a person knows a chip by, from whichever list has it; else its part number. */
+    fun chipName(soc: String): String = DIT_NO_HMX_SOCS[soc] ?: NO_FP16_SOCS[soc] ?: V73_FP16_SOCS[soc] ?: soc
 
     /**
      * The HTP as far as we know it.
@@ -185,6 +202,15 @@ object DeviceProbe {
         /** ⭐ No fp16 on this NPU ([NO_FP16_SOCS]): a QAIRT 2.49+ context (stamped fp16) cannot load here. */
         val noNpuFp16: Boolean get() = soc.uppercase() in NO_FP16_SOCS
 
+        /** ⭐ The DiT engine's fp16 matrix unit is wrong here, known by name ([DIT_FP16_WRONG_SOCS]); a phone's own verdict is [hmxBad]. */
+        val ditFp16Wrong: Boolean get() = soc.uppercase() in DIT_FP16_WRONG_SOCS
+
+        /**
+         * ⭐ Music stays off this NPU: [ditNoHmx], and every chip of [NO_FP16_SOCS]. ⚠ The music engines are not QNN contexts, they run fp16 on
+         * the matrix unit; but unlike the DiT engine they have no self-test to learn from and no 8-bit route, and a wrong one is loud noise.
+         */
+        val musicNpuWrong: Boolean get() = ditNoHmx || noNpuFp16
+
         /** ⚠ The APK has to carry this arch's Skel, or NPU init fails whatever the model. */
         val staged: Boolean get() = arch in STAGED_ARCHES || arch in PACK_ARCHES
 
@@ -198,7 +224,7 @@ object DeviceProbe {
 
         /**
          * ⭐⭐ ...and of those, the chips whose DiTs run on the INT8 matrix unit instead of none (engine `dit/115`,
-         * `GGML_HEXAGON_HMX_I8ONLY`): the chips of [NO_FP16_SOCS] (on the 8s Gen 3 and 8s Gen 4 fp16 HMX is wrong and int8 HMX is
+         * `GGML_HEXAGON_HMX_I8ONLY`): the chips of [DIT_FP16_WRONG_SOCS] (on the 8s Gen 3 and 8s Gen 4 int8 HMX is
          * what Kroma uses, TG-037), or any v73-v81 chip whose fp16 self-test failed. Only an arch whose skel carries the INT8
          * kernel ([I8_HMX_ARCHES]), and only until this phone's int8 self-test fails ([hmxI8Bad]) or the person turns it
          * off ([Prefs.ditInt8Hmx]); then HMX off as before. S25 forced to v73, Anima 512²: 62 s of sampling against ~355 s.

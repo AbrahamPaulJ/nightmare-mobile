@@ -88,28 +88,32 @@ class DitRouteTest {
     }
 
     /**
-     * ⭐ 2026-12-24: the 7-series chips without fp16 keep the default a failed fp16 self-test gave them ([DitGpu.noHmxDefault]), without
-     * the failed launch: Klein 9B and NitroFusion 2 on the GPU, Klein 4B on the NPU's INT8 unit. ⚠ They are not GPU-first by name
-     * ([Prefs.GPU_FIRST_SOCS]): nobody has timed their GPUs. The switch turned off by hand still decides.
+     * ⭐ 2026-12-24: the 7 Gen 4 keeps the default a failed fp16 self-test gave it ([DitGpu.noHmxDefault]), without the failed launch:
+     * Klein 9B and NitroFusion 2 on the GPU, Klein 4B on the NPU's INT8 unit. ⚠ It is not GPU-first by name ([Prefs.GPU_FIRST_SOCS]):
+     * nobody has timed its GPU. The switch turned off by hand still decides. ⚠ The 7+ Gen 3 takes it only once its self-test failed.
      */
     @Test
-    fun theSevenSeriesChipsWithoutFp16TakeTheFailedSelfTestsDefault() {
+    fun aSnapdragon7Gen4TakesTheFailedSelfTestsDefaultAtOnce() {
         DitGpu.openClForTest = true
         val k9 = ModelCatalog.byId("flux2_klein_9b")!!
         val nitro = ModelCatalog.byId("nitrofusion2")!!
-        for (soc in listOf("SM7635", "SM7675", "SM7750")) {
-            assertFalse(soc, Prefs.ditGpuDefault(soc))
-            val c = s8g4.copy(soc = soc, vtcmMb = 4)
-            Prefs.ditGpuForTest(on = false, byHand = false)
-            for (m in listOf(k9, nitro)) assertTrue("${m.id} on $soc", DitGpu.runs(m, c))
-            assertFalse("Klein 4B on $soc", DitGpu.runs(klein4, c))
-            assertEquals(soc, "NPU INT8", com.abrah.nightmare.ui.autoRouteOf(klein4, c))
-            // ⚠ Not the 7+ Gen 3: the arch table names it, so it is never at the unmeasured floor.
-            if (soc !in DeviceProbe.SOC_TO_ARCH) {
-                assertFalse("$soc, not measured yet: no route of its own", DitGpu.autoWanted(c.copy(arch = 68, vtcmMb = 2, measured = false)))
+        val gen3 = s8g4.copy(soc = "SM7675", vtcmMb = 2)
+        Prefs.ditGpuForTest(on = false, byHand = false)
+        for (m in listOf(k9, nitro, klein4)) assertFalse("${m.id} on a 7+ Gen 3, no verdict", DitGpu.runs(m, gen3))
+        try {
+            for ((soc, learned) in listOf("SM7750" to false, "SM7750" to true, "SM7675" to true)) {
+                DeviceProbe.hmxBadForTest(learned)
+                assertFalse(soc, Prefs.ditGpuDefault(soc))
+                val c = s8g4.copy(soc = soc, vtcmMb = 4)
+                Prefs.ditGpuForTest(on = false, byHand = false)
+                for (m in listOf(k9, nitro)) assertTrue("${m.id} on $soc", DitGpu.runs(m, c))
+                assertFalse("Klein 4B on $soc", DitGpu.runs(klein4, c))
+                assertEquals(soc, "NPU INT8", com.abrah.nightmare.ui.autoRouteOf(klein4, c))
+                Prefs.ditGpuForTest(on = false, byHand = true)
+                assertFalse("the switch turned off by hand on $soc", DitGpu.runs(k9, c))
             }
-            Prefs.ditGpuForTest(on = false, byHand = true)
-            assertFalse("the switch turned off by hand on $soc", DitGpu.runs(k9, c))
+        } finally {
+            DeviceProbe.hmxBadForTest(false)
         }
         Prefs.ditGpuForTest(on = false, byHand = false)
         assertFalse("the control: an 8 Gen 2 stays on the NPU", DitGpu.runs(k9, s8g4.copy(soc = "SM8550")))

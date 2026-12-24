@@ -2262,12 +2262,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             else if (spec.noEngineFor(DeviceProbe.caps()))
                 text(R.string.models_no_engine_arch, spec.label, DeviceProbe.caps().arch)
             else if (spec.int8VideoBlocked(DeviceProbe.caps()))
-                text(R.string.wan_int8_blocked, DeviceProbe.caps().soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it })
-            // ⭐ GitHub #219: a video model with no 8-bit route, on a phone whose fp16 self-test failed.
-            else if (spec.videoFp16Blocked(DeviceProbe.caps()))
+                text(R.string.wan_int8_blocked, DeviceProbe.chipName(DeviceProbe.caps().soc))
+            // ⭐ GitHub #219: a model with no 8-bit route, on a phone whose fp16 is wrong ([ModelSpec.fp16Refused]).
+            else if (spec.fp16Refused(DeviceProbe.caps()))
                 text(R.string.video_fp16_blocked, spec.label)
             else if (spec.chipBlocked(DeviceProbe.caps()))
-                text(R.string.models_not_on_chip, spec.label, DeviceProbe.caps().soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it })
+                text(R.string.models_not_on_chip, spec.label, DeviceProbe.chipName(DeviceProbe.caps().soc))
             else if (spec.ramNeeded(DeviceProbe.caps()) > 0)
                 text(R.string.models_needs_ram, spec.label, DeviceProbe.caps().ramBytes shr 30, Prefs.ramClassGb(spec.ramNeeded(DeviceProbe.caps())))
             else text(
@@ -3304,7 +3304,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         for (wan in graph.nodes.mapNotNull { com.abrah.nightmare.npu.WanVideoNode.specOf(it) }.distinct()) {
             // ⚠ Installed or not: past here the launch refuses it in English, and the run bar did not even show that.
             if (wan.int8VideoBlocked(caps)) {
-                runError = text(R.string.wan_int8_blocked, caps.soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it })
+                runError = text(R.string.wan_int8_blocked, DeviceProbe.chipName(caps.soc))
                 return false
             }
             // ⭐ GitHub #219: no 8-bit route for this one, and this phone's fp16 failed its self-test. Installed or not, as above.
@@ -3361,8 +3361,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val need = musicNodes.firstNotNullOfOrNull { n ->
                 com.abrah.nightmare.music.MusicNode.downloadFor(
                     com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL],
-                    ace, xl, yue, m.xlRuns(caps.arch, caps.known, caps.ditNoHmx), flash, m.flashRuns(caps.arch, caps.known, caps.ditNoHmx),
-                    m.yueRuns(caps.arch, caps.ditNoHmx),
+                    ace, xl, yue, m.xlRuns(caps.arch, caps.known, caps.musicNpuWrong), flash, m.flashRuns(caps.arch, caps.known, caps.musicNpuWrong),
+                    m.yueRuns(caps.arch, caps.musicNpuWrong),
                 )
             }
             if (need != null) {
@@ -3957,7 +3957,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             installed = ok,
             onDisk = if (ok) m.bytesOnDisk(ctx) else 0L,
             progress = if (installing == MUSIC_INSTALL_ID) installProgress else null,
-            onCpu = DeviceProbe.caps().let { it.known && m.npuWrong(it.arch, it.ditNoHmx) },
+            onCpu = DeviceProbe.caps().let { it.known && m.npuWrong(it.arch, it.musicNpuWrong) },
         )
     }
 
@@ -4023,7 +4023,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             installed = ok,
             onDisk = if (ok) m.xlOnDisk(ctx) else 0L,
             progress = if (installing == MUSIC_XL_INSTALL_ID) installProgress else null,
-            supported = DeviceProbe.caps().let { m.xlRuns(it.arch, it.known, it.ditNoHmx) },
+            supported = DeviceProbe.caps().let { m.xlRuns(it.arch, it.known, it.musicNpuWrong) },
         )
     }
 
@@ -4203,8 +4203,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             installed = ok,
             onDisk = if (ok) m.yueOnDisk(ctx) else 0L,
             progress = if (installing == MUSIC_YUE_INSTALL_ID) installProgress else null,
-            supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.ditNoHmx) },
-            npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.ditNoHmx) },
+            supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.musicNpuWrong) },
+            npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.musicNpuWrong) },
         )
     }
 
@@ -4269,7 +4269,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onDisk = if (ok) m.flashOnDisk(ctx) else 0L,
             progress = if (installing == MUSIC_FLASH_INSTALL_ID) installProgress else null,
             // ⚠⚠ Never offered where it would run on the CPU ([com.abrah.nightmare.music.MusicModel.flashRuns]).
-            supported = DeviceProbe.caps().let { m.flashRuns(it.arch, it.known, it.ditNoHmx) },
+            supported = DeviceProbe.caps().let { m.flashRuns(it.arch, it.known, it.musicNpuWrong) },
         )
     }
 
@@ -4401,8 +4401,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             installed = ok,
             onDisk = if (ok) m.coverOnDisk(ctx) else 0L,
             progress = if (installing == MUSIC_COVER_INSTALL_ID) installProgress else null,
-            supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.ditNoHmx) },
-            npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.ditNoHmx) },
+            supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.musicNpuWrong) },
+            npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.musicNpuWrong) },
         )
     }
 
