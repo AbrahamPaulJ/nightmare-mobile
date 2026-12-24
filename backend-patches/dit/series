@@ -1,3 +1,4 @@
+# THIS BRANCH ONLY (diag-207-repeat): dit-engine-abi111-diag207, the list below with spike-repeat-check last, a diagnostic for GitHub #207. CI 51494960712.
 # The DiT engine the app downloads (DitEngine.kt NPU_URL, release dit-engine-abi111-audit230-no223, ABI 111)
 # is xororz/local-dream v3.0.0-alpha.4 with these patches applied in this order by
 # .github/workflows/dit-engine.yml (CI run 51395242628, branch engine-pin-audit230-no223, hexagon_tag v0.7, NDK 29.0.14206865, skels "v69 v73 v75").
