@@ -234,9 +234,12 @@ internal fun flowChipLabel(r: com.abrah.nightmare.canvas.Recipe, caps: com.abrah
 /**
  * ⭐ A model's: the LOWEST floor of any build ([StatusLine]). ⭐ ...or [GEN1_LABEL] where only its 8 Gen 1 route runs it
  * ([com.abrah.nightmare.HexAnima.wants]), as [flowChipLabel] says: MOSS-Image SFT read "8 Gen 2+" on the 8 Gen 1 that ran it.
+ * ⭐ Null where this phone runs it off the NPU: the GPU or CPU pill beside it says how, and the badge would name a chip
+ * above the phone's own (the user, 2026-12-24).
  */
-internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
-    if (spec.builds.none { caps.supportsArch(it.minArch) } && com.abrah.nightmare.HexAnima.wants(spec, caps)) GEN1_LABEL
+internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps): String? =
+    if (spec.buildFor(caps) != null && !routeOf(spec, caps).startsWith("NPU")) null
+    else if (spec.builds.none { caps.supportsArch(it.minArch) } && com.abrah.nightmare.HexAnima.wants(spec, caps)) GEN1_LABEL
     else if (spec.builds.any { it.noFp16RunsOn(caps) }) S_CHIPS_LABEL
     else archLabel(spec.builds.minOfOrNull { it.minArch } ?: spec.minHtpArch)
 
@@ -715,7 +718,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
     }
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!spec.isCustom) {
+            if (!spec.isCustom && chip != null) {
                 Text(chip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.width(8.dp))
             }

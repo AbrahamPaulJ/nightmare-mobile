@@ -219,6 +219,29 @@ class HexWanTest {
         assertTrue("an asset without them is fetched again", HexAnima.RUNNERS.containsAll(listOf("wanrun", "wanconv")))
     }
 
+    /** ⭐ Off the NPU the GPU or CPU pill says how it runs: no badge naming a chip above this one. */
+    @Test
+    fun aModelThatRunsOffTheNpuHasNoChipBadge() {
+        val klein = ModelCatalog.byId("flux2_klein_4b")!!
+        val anima = ModelCatalog.byId("anima_turbo_1_1")!!
+        DitGpu.openClForTest = true
+        try {
+            val s888 = caps("SM8350", 68)
+            for (spec in listOf(klein, anima)) {
+                assertNotNull(spec.id, spec.buildFor(s888))
+                assertTrue(com.abrah.nightmare.ui.routeOf(spec, s888) in listOf("GPU", "CPU"))
+                org.junit.Assert.assertNull(spec.id, modelChipLabel(spec, s888))
+            }
+            // On the NPU, and where it cannot run at all, the badge stays: it says which phones can.
+            assertEquals("8 Gen 2+", modelChipLabel(klein, caps("SM8750", 79)))
+            val i2v14 = ModelCatalog.WAN22_A14B_I2V
+            org.junit.Assert.assertNull(i2v14.buildFor(s888))
+            assertNotNull(modelChipLabel(i2v14, s888))
+        } finally {
+            DitGpu.openClForTest = null
+        }
+    }
+
     /**
      * ⭐ A model row's chip badge says "8 Gen 1" where only that route runs it, like its flow's ([flowChipLabel]):
      * MOSS-Image SFT and Wan Turbo read "8 Gen 2+" on the 8 Gen 1 that ran them.
