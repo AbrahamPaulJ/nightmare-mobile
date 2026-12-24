@@ -18,3 +18,4 @@
 214-hexagon-dma-24bit-bound DSP only
 215-hexagon-dma-wide-room-first DSP only
 222-hexagon-act-guard-diagnostic a diagnostic
+261-hexagon-w8a8-rows-keep DSP only
