@@ -1287,18 +1287,29 @@ internal fun NodeInspectorBody(
                 // composed does nothing, and the user gets a selected field with
                 // no keyboard.
                 LaunchedEffect(Unit) { focus.requestFocus() }
+                // ⚠⚠ A name [CanvasState.renameNode] refuses keeps the field open with the reason under it:
+                // the sheet covers the Run bar, so a refusal sent only there went unseen while the old
+                // name came back. Set on Done, cleared by the next keystroke.
+                var badName by remember(nodeId) { mutableStateOf(false) }
                 OutlinedTextField(
                     value = editingName,
-                    onValueChange = { renaming = it },
+                    onValueChange = { renaming = it; badName = false },
                     singleLine = true,
                     label = { Text(stringResource(R.string.rename_node)) },
+                    isError = badName,
+                    supportingText = if (badName) ({ Text(stringResource(R.string.rename_node_bad)) }) else null,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     // ⚠⚠ Commit through [onRename], never as a param write: the
                     // id is what every wire points at, so renaming the node
                     // alone would disconnect the graph.
                     keyboardActions = KeyboardActions(onDone = {
-                        onRename(nodeId, editingName.text)
-                        renaming = null
+                        val name = editingName.text.trim()
+                        if (com.abrah.nightmare.Source.SEP in name || badNodeId(name)) {
+                            badName = true
+                        } else {
+                            onRename(nodeId, editingName.text)
+                            renaming = null
+                        }
                     }),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
