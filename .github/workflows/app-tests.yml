@@ -92,7 +92,7 @@ jobs:
         run: |
           if grep -q 'create("github")' app/build.gradle.kts; then echo "name=GithubDebug" >> "$GITHUB_OUTPUT"; else echo "name=Debug" >> "$GITHUB_OUTPUT"; fi
       - name: Compile main and unit-test Kotlin (${{ steps.v.outputs.name }})
-        run: ./gradlew --console=plain compile${{ steps.v.outputs.name }}Kotlin compile${{ steps.v.outputs.name }}UnitTestKotlin
+        run: bash ./gradlew --console=plain compile${{ steps.v.outputs.name }}Kotlin compile${{ steps.v.outputs.name }}UnitTestKotlin
 
   tests:
     name: unit tests
@@ -130,11 +130,13 @@ jobs:
       - name: Run the tests
         id: run
         run: |
-          set +e
           mapfile -t ARGS < "$RUNNER_TEMP/gradle-args"
           echo "./gradlew ${ARGS[*]}"
-          ./gradlew --console=plain --continue "${ARGS[@]}"
-          echo "code=$?" >> "$GITHUB_OUTPUT"
+          set +e
+          bash ./gradlew --console=plain --continue "${ARGS[@]}"
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit $code
       - name: Failures summary
         if: always()
         run: |
@@ -151,8 +153,3 @@ jobs:
             app/build/outputs/roborazzi/
           retention-days: 7
           if-no-files-found: warn
-      - name: Gradle result
-        if: steps.run.outputs.code != '0'
-        run: |
-          echo "::error::Gradle exited ${{ steps.run.outputs.code }}"
-          exit 1
