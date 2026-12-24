@@ -7859,7 +7859,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⚠ Every per-result cache, on every delete path (only one used to clear any). */
     private fun forgetCached(id: String) {
         thumbs.remove(id); thumbOrder.remove(id)
-        fullImages.remove(id); fullImageOrder.remove(id)
+        fullImages.remove(id); fullBudget.remove(id)
         unreadable.remove(id)
         resultTagCache.remove(id)
     }
@@ -9282,8 +9282,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * app is slow" rather than as a missing cache.
      */
     private val fullImages = mutableStateMapOf<String, ImageBitmap>()
-    /** ⚠ Recency order for [fullImages] — oldest first. See [resultImage]. */
-    private val fullImageOrder = ArrayDeque<String>()
+    /** ⚠ Recency order and bytes for [fullImages], oldest first. See [resultImage]. */
+    private val fullBudget = CacheBudget(FULL_IMAGE_CACHE, FULL_IMAGE_BYTES)
     /** ⚠ Same purpose as [thumbLoading] — one decode in flight per id. */
     private val fullImageLoading = mutableSetOf<String>()
 
@@ -9300,33 +9300,38 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ Touch: this id is the most recently used now, not whenever it
             // first decoded — otherwise swiping back and forth across exactly
             // [FULL_IMAGE_CACHE] pictures evicts the one still on screen.
-            fullImageOrder.remove(id)
-            fullImageOrder.addLast(id)
+            fullBudget.touch(id)
             return it
         }
         if (fullImageLoading.add(id)) {
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                val got = runCatching { results.full(id)?.asImageBitmap() }
+                val got = runCatching { results.full(id)?.let { it.allocationByteCount.toLong() to it.asImageBitmap() } }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     fullImageLoading.remove(id)
-                    val bmp = got.getOrElse { return@withContext }
-                    if (bmp != null) {
-                        // ⚠⚠ Evict the SINGLE oldest entry, not the whole map.
+                    val decoded = got.getOrElse { return@withContext }
+                    if (decoded != null) {
+                        // ⚠⚠ Evict the OLDEST entries, not the whole map.
                         // `clear()` here used to wipe every cached bitmap the
                         // moment a 13th distinct result was viewed, so paging
                         // through more than a dozen kept pictures (or a batch)
                         // re-decoded on almost every swipe.
-                        fullImageOrder.addLast(id)
-                        while (fullImages.size >= FULL_IMAGE_CACHE) {
-                            val oldest = fullImageOrder.removeFirstOrNull() ?: break
-                            fullImages.remove(oldest)
-                        }
-                        fullImages[id] = bmp
+                        // ⚠ By bytes too: an upscaled result decodes at 2048² (16.8 MB), not 1024².
+                        for (oldest in fullBudget.add(id, decoded.first)) fullImages.remove(oldest)
+                        fullImages[id] = decoded.second
                     } else markUnreadable(id, "full-size")
                 }
             }
         }
         return null
+    }
+
+    /**
+     * ⭐ Memory pressure, or a Run started away from Results: the Results
+     * pictures go. Both maps are only caches of the files on disk, so the cost is a decode.
+     */
+    fun trimPictureCaches() {
+        fullImages.clear(); fullBudget.clear()
+        thumbs.clear(); thumbOrder.clear()
     }
 
     /** ⚠ Read per picture as it is swiped to, from that result's stored flow. */
@@ -11420,6 +11425,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun runCanvas(auto: Boolean) = run("canvas", ::canvasModels) {
         autoRetry = auto
         lookKeeper.flush()
+        // ⭐ The Results pictures give their memory to the render, unless Results is on screen.
+        if (!showWorkflows && viewingResult == null) trimPictureCaches()
         // ⭐⭐ **Run shows the CANVAS** — the user's call, 2026-09-23: the node
         // sheet closes so the run is watched where it happens, and its errors
         // land where they are already shown. ⚠ `editing` is then the signal
@@ -12142,7 +12149,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         /** ⭐ A DiT stream silent this long at Cancel is a stuck engine, not a slow step (see `run`'s cancel). */
         const val STUCK_QUIET_MS = 30_000L
 
-        /** ⚠ Ten 1024² bitmaps is ~40 MB — past this the map is dropped whole. */
+        /** ⚠ Twelve 1024² bitmaps is ~50 MB; the oldest goes first ([CacheBudget]). */
         const val FULL_IMAGE_CACHE = 12
 
         /** ⚠ Its own tag so `logcat -s NmPreview` is the whole story, with no Run noise. */
