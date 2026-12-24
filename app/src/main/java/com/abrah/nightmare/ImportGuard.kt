@@ -10,6 +10,8 @@ internal object ImportGuard {
         data class TooLarge(val mb: Long) : Refusal
         /** [what] is [CustomModels.ImportKind.NeedsConverting.what]: the Models import refuses it too, so the sentence is its own. */
         data class Checkpoint(val what: String) : Refusal
+        /** ⭐ A text encoder ([CustomModels.isTextEncoder]): `clip_l` is 246 MB, under the cap. */
+        object TextEncoder : Refusal
     }
 
     /**
@@ -17,13 +19,17 @@ internal object ImportGuard {
      * CivitAI download ([LoraSources.MAX_LORA_BYTES]). [kind] reads the header ([CustomModels.sniffImport]), null when
      * it cannot; it is asked only when the size passes, so a 6 GB file is refused without a read.
      *
-     * ⚠⚠ Only an SD 1.5 or SDXL checkpoint's own tensors refuse by kind ([CustomModels.ImportKind.NeedsConverting];
-     * LoRA tensors are looked for first). [CustomModels.kindOfHeader] calls any table it does not know a DiT
+     * ⚠⚠ Only an SD 1.5 or SDXL checkpoint's own tensors ([CustomModels.ImportKind.NeedsConverting]) and a text
+     * encoder's refuse by kind (LoRA tensors are looked for first). [CustomModels.kindOfHeader] calls any table it does not know a DiT
      * checkpoint, and a LoRA in a layout it does not know must still import. An SD 1.5 checkpoint in fp16 is
      * 1.99 GiB, under the cap, which is why the header is read at all.
      */
     fun refusal(bytes: Long, kind: () -> CustomModels.ImportKind?): Refusal? {
         if (bytes > LoraSources.MAX_LORA_BYTES) return Refusal.TooLarge(bytes shr 20)
-        return (kind() as? CustomModels.ImportKind.NeedsConverting)?.let { Refusal.Checkpoint(it.what) }
+        return when (val k = kind()) {
+            is CustomModels.ImportKind.NeedsConverting -> Refusal.Checkpoint(k.what)
+            CustomModels.ImportKind.TextEncoder -> Refusal.TextEncoder
+            else -> null
+        }
     }
 }

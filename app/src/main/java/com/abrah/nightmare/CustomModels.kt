@@ -1040,6 +1040,7 @@ object CustomModels {
         // spent to learn something the first kilobyte could have said.
         onProgress(ModelInstaller.Progress("checking the file", 0, 0))
         val head = ditHeader(open)
+        if (isTextEncoder(head.json)) throw IOException(context.getString(R.string.import_is_text_encoder))
         val variant = checkDit(head, expect = family)
         // ⚠⚠ …and what only the file's small settings tensors say, before the engine, the parts (Qwen's are 6.6 GB) and the copy: a 4-bit
         // file whose format its header does not name was refused after all of them.
@@ -1647,6 +1648,28 @@ object CustomModels {
      */
     fun isChroma(header: String): Boolean = "distilled_guidance_layer." in tensorTable(header)
 
+    /**
+     * ⭐ A text encoder alone (Qwen, T5, CLIP) or its vision reader (`mmproj`), by its layers' own names (Saved #9849: a
+     * Qwen3 4B sold as "Z-Image-AbliteratedV1.Q8_0.gguf" copied 4 GB, asked which family it was, and died at Run).
+     * ⚠ Never a file with a picture model in it: one that also carries its encoder ([ditFamilyOf], or ComfyUI's
+     * `diffusion_model.`). ⚠ The bare layer weights only: a LoRA for an encoder has more behind the same names.
+     */
+    fun isTextEncoder(header: String): Boolean {
+        val names = tensorTable(header)
+        return ENCODER_LAYER.containsMatchIn(names) && "diffusion_model." !in names && ditFamilyOf(names) == null
+    }
+
+    private val ENCODER_LAYER = Regex(
+        "\"(?:" +
+            // A GGUF: Qwen's `blk.0.attn_q`, Qwen3.5's `attn_qkv`, T5's `enc.blk.0`, mmproj's `v.blk.0`.
+            "(?:enc\\.|v\\.)?blk\\.\\d+\\.attn_(?:q|qkv)|" +
+            // A safetensors, whatever its prefix: Qwen, CLIP, a vision reader, T5.
+            "(?:[A-Za-z0-9_]+\\.)*layers\\.\\d+\\.self_attn\\.q_proj|" +
+            "(?:[A-Za-z0-9_]+\\.)*visual\\.blocks\\.\\d+\\.attn\\.qkv|" +
+            "(?:[A-Za-z0-9_]+\\.)*block\\.\\d+\\.layer\\.0\\.SelfAttention\\.q" +
+            ")\\.weight\"",
+    )
+
     internal fun chromaProblem(header: String): String? =
         if (!isChroma(header)) null else "this looks like a Chroma checkpoint, which Nightmare cannot run yet"
 
@@ -1709,6 +1732,12 @@ object CustomModels {
     /** ⚠ Tests only: how many headers [detectDit] has read. */
     @Volatile internal var detectReads = 0
 
+    /** ⭐ True when [dir]'s weights are a text encoder ([isTextEncoder]). A header that cannot be read is the engine's to report. */
+    internal fun importedEncoder(dir: File): Boolean = runCatching {
+        val f = listOf(File(dir, DIT_GGUF), File(dir, ModelSpec.DIT_WEIGHTS)).firstOrNull { it.isFile && it.length() > 0L }
+        f != null && isTextEncoder(ditHeader { f.inputStream() }.json)
+    }.getOrDefault(false)
+
     private fun detectDit(dir: File): Family? {
         val weights = listOf(File(dir, DIT_GGUF), File(dir, ModelSpec.DIT_WEIGHTS))
             .firstOrNull { it.isFile && it.length() > 0L } ?: return null
@@ -1740,6 +1769,7 @@ object CustomModels {
         is ImportKind.OtherUpscaler -> "an upscaler the engine cannot read"
         is ImportKind.NeedsConverting -> "${kind.what}, which needs converting first"
         is ImportKind.Chroma -> "a Chroma checkpoint, which the app cannot run"
+        is ImportKind.TextEncoder -> "a text encoder, not a picture model"
         is ImportKind.Music -> "a music model"
         is ImportKind.Unknown -> "a file of an unknown kind"
     }
@@ -1762,6 +1792,8 @@ object CustomModels {
         data class NeedsConverting(val what: String) : ImportKind
         /** ⭐ A Chroma checkpoint ([isChroma]): refused at once, GitHub #201. */
         object Chroma : ImportKind
+        /** ⭐ A text encoder, or its vision reader ([isTextEncoder]): refused at once. */
+        object TextEncoder : ImportKind
         /** ⭐ A music GGUF (an ACE-Step DiT or YuE2, by its own header): the Music tab's ([com.abrah.nightmare.music.MusicImports]). */
         object Music : ImportKind
         object Unknown : ImportKind
@@ -1830,6 +1862,7 @@ object CustomModels {
         wrong.firstOrNull { it.first in json }?.let { return ImportKind.NeedsConverting(it.second) }
         if (EMBEDDING_KEYS.any { "\"$it\"" in json } && whole < 4096) return ImportKind.Embedding
         if (isChroma(json)) return ImportKind.Chroma
+        if (isTextEncoder(json)) return ImportKind.TextEncoder
         return ImportKind.Checkpoint(ditFamilyOf(json))
     }
 

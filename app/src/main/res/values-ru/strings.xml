@@ -1466,6 +1466,7 @@
     <string name="import_is_embedding">Это эмбеддинг, а не модель. Добавьте его в Настройки → Промпты → Эмбеддинги.</string>
     <string name="import_needs_converting">Похоже, это %1$s. Такие модели сначала нужно преобразовать для NPU (npuforge), затем импортировать полученный zip.</string>
     <string name="import_is_chroma">Похоже, это чекпойнт Chroma. Nightmare пока не может его запускать.</string>
+    <string name="import_is_text_encoder">Этот файл это текстовый кодировщик или его часть: он читает промпт и не создаёт изображений. Выберите файл самой модели.</string>
     <string name="import_unknown">Не удалось понять, что это за файл. Приложение импортирует преобразованный zip, чекпойнт .safetensors или .gguf или апскейлер (.pth, .safetensors или .bin).</string>
     <string name="models_section_anima_dit">На движке DiT: любой файл Anima с CivitAI</string>
     <string name="models_section_anima_qnn">Преобразованные для NPU (zip)</string>
