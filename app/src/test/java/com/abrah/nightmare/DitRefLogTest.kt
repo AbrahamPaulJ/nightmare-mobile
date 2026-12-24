@@ -330,6 +330,31 @@ class FiboInpaintTest {
         }
     }
 
+    /** ⚠ An all-white mask picture inverted leaves nothing to redo: said before the engine is asked, like nothing painted. */
+    @Test
+    fun anAllWhiteMaskPictureInvertedMasksNothing() = runBlocking {
+        val photo = tmp.newFile().apply { writeBytes(ditSolidPng(64, 64, 0xFF3366AA.toInt())) }
+        val white = tmp.newFile().apply { writeBytes(ditSolidPng(64, 64, 0xFFFFFFFF.toInt())) }
+        suspend fun run(ops: String, host: WholeRenderHost) =
+            Executor(host, android = ApplicationProvider.getApplicationContext(), types = HELD_TYPES).run(Graph(listOf(
+                Node("prompt", "core.prompt", mapOf("prompt" to "a red square", "negative" to "")),
+                Node("photo", "core.image", mapOf("uri" to photo.absolutePath)),
+                Node("mask", "core.image", mapOf("uri" to white.absolutePath)),
+                Node("s", SdSampler.FIBO2_INPAINT.name, mapOf(
+                    "model" to "fibo2_edit_turbo", "width" to "512", "height" to "512", "steps" to "4", "seed" to "1",
+                    MaskNode.OPS to ops,
+                ), sources("prompt" to "prompt", "image" to "photo", SdSampler.MASK_PORT to "mask")),
+            )))
+        val host = WholeRenderHost()
+        val r = run("i~0,0", host)
+        assertEquals("s", r.waiting?.first)
+        assertTrue(r.waiting!!.second, r.waiting!!.second.contains("nothing masked"))
+        assertEquals("nothing was rendered", null, host.image)
+        val control = WholeRenderHost()
+        assertEquals("not inverted, it is the whole frame and runs", null, run("", control).error)
+        assertTrue(control.image != null)
+    }
+
     /** ⭐ GitHub #183: FLUX.1 inpaint is the masked render, so Fill gets the picture AND the mask (`VERSION_FLUX_FILL`). */
     @Test
     fun fluxFillGetsThePictureAndTheMask() = runBlocking {

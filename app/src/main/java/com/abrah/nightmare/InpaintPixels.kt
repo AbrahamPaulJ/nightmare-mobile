@@ -115,7 +115,7 @@ object InpaintPixels {
             val a = (c ushr 24) and 0xFF
             val y = if (byAlpha) a
             else ((((c shr 16) and 0xFF) * 299 + ((c shr 8) and 0xFF) * 587 + (c and 0xFF) * 114) / 1000) * a / 255
-            if (y >= 16) any = true
+            if (y >= MASKS_FROM) any = true
             luma[i] = y.toByte()
         }
         if (!any) return null
@@ -129,6 +129,22 @@ object InpaintPixels {
         buf.rewind()
         bmp.copyPixelsFromBuffer(buf)
         return bmp
+    }
+
+    /** ⚠ A mask value under this is near-black: it masks nothing ([lumaAlpha], [masksNothing]). */
+    private const val MASKS_FROM = 16
+
+    /**
+     * ⭐ Whether the white-on-black [mask] masks nothing at all, by [lumaAlpha]'s own line. Read row by row, so a mask
+     * with anything in it is answered early and a full-size one costs no second copy.
+     */
+    fun masksNothing(mask: Bitmap): Boolean {
+        val row = IntArray(mask.width)
+        for (y in 0 until mask.height) {
+            mask.getPixels(row, 0, mask.width, 0, y, mask.width, 1)
+            for (c in row) if ((c and 0xFF) >= MASKS_FROM) return false
+        }
+        return true
     }
 
     /** ⭐ [lumaAlpha]'s long side: the editor's own mask raster cap is the same order. */

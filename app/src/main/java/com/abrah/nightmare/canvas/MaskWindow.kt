@@ -1190,7 +1190,10 @@ internal fun MaskToolbar(
                                                 pick = { t -> par.pick(context, photoBmp, t) },
                                                 subject = { com.abrah.nightmare.segment.SubjectMatte.cached(context, photoBmp) },
                                             ) { x, y -> seg.segment(context, photoBmp, x, y)?.candidates }
-                                            val mask = com.abrah.nightmare.MaskRaster.rasterise(resolved, photoBmp.width, photoBmp.height)
+                                            // ⚠ The mask picture too: after an Invert the cut-out was the whole photo, unlike what is shown.
+                                            val mask = com.abrah.nightmare.MaskRaster.rasterise(
+                                                resolved.withMaskPicture(maskPicture), photoBmp.width, photoBmp.height,
+                                            )
                                             val cut = com.abrah.nightmare.MaskCutout.cut(photoBmp, mask)
                                             if (cut == null) cutEmpty
                                             else {

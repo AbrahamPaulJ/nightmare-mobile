@@ -99,6 +99,26 @@ class MaskPictureInvertTest {
         }
     }
 
+    /** ⭐ Painting and rubbing out in turn after the Invert: each lands where it was made, the picture stays kept. */
+    @Test
+    fun tidyingUpAfterTheInvertKeepsTheOrder() {
+        for (f in feathers) {
+            val m = MaskState(
+                listOf(
+                    MaskOp.Invert, rub(0.2f, 0.2f, 0.08f), dab(0.2f, 0.2f, 0.02f),
+                    rub(0.2f, 0.8f, 0.08f), dab(0.7f, 0.3f, 0.02f), rub(0.7f, 0.3f, 0.04f),
+                ),
+                featherFrac = f,
+            )
+            val v = values(m.withMaskPicture(picture()))
+            assertEquals("painted back over the rub, feather $f", 255, v.at(20, 20))
+            assertEquals("rubbed out", 0, v.at(20, 80))
+            assertEquals("painted inside the picture, then rubbed out", 0, v.at(70, 30))
+            assertEquals("the picture is still kept", 0, v.at(62, 38))
+            assertEquals("the rest is repainted", 255, v.at(50, 60))
+        }
+    }
+
     /** ⭐ The picture's place comes from the ops, so when it was loaded, swapped or re-wired changes nothing. */
     @Test
     fun thePictureStandsBeforeTheFirstInvertWheneverItCame() {

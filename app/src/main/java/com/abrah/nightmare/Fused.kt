@@ -1951,6 +1951,11 @@ class SdSampler(
         ).first
         // ⭐⭐ …and the padding forced white on top, so no eraser reaches it.
         padding?.let { MaskRaster.forcePadding(maskBmp, it) }
+        // ⚠ With a mask picture, an Invert can leave nothing to redo (an all-white picture inverted, or a frame wholly
+        // inside its white): the same words as nothing painted, not minutes for the same photo back.
+        if (maskPicture != null && padding == null && InpaintPixels.masksNothing(maskBmp)) {
+            throw NeedsInput(ctx.text(R.string.run_nothing_masked, "nothing masked. Paint an area, then Run again"))
+        }
 
         // ⭐⭐ "Only masked" — the render window is a crop around the painting,
         // so the detail lands where the finger was.

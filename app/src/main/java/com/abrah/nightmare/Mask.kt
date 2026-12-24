@@ -535,29 +535,28 @@ object MaskRaster {
      * ⭐ [rasterise] for a feathered mask whose picture is inverted: the ops up to an Invert are drawn and feathered as
      * they are without one, and the Invert is then the exact complement of that, so a second gives the same bytes back.
      * ⚠⚠ The other way ([looseOps] feathered, then laid under the whole) cannot do it: without the picture, "nothing,
-     * inverted" is the whole frame, and it covered the picture. An Erase after the Invert rubs out what is there.
+     * inverted" is the whole frame, and it covered the picture. After the Invert strokes are feathered on their own and
+     * added, and an Erase rubs out what is there. ⚠ One feather pass per Invert, never one per stroke: the mask editor
+     * draws this on the main thread.
      */
     private fun featheredByRuns(state: MaskState, w: Int, h: Int): Bitmap {
+        val growPx = state.growFrac * w
         var acc: Bitmap? = null
         val run = mutableListOf<MaskOp>()
 
         fun flush() {
             if (run.isEmpty()) return
-            val top = rasterise(state.copy(ops = run.toList()), w, h)
-            acc = acc?.let { union(it, top) } ?: top
+            val combined = composite(run, growPx, w, h, acc)
+            val loose = dilate(composite(looseOps(run), growPx, w, h), 0f, state.featherFrac * w)
+            acc = union(combined, loose)
             run.clear()
         }
 
         state.ops.forEach { op ->
-            when {
-                op is MaskOp.Invert -> {
+            when (op) {
+                is MaskOp.Invert -> {
                     flush()
                     acc = invert(acc, w, h)
-                }
-                // ⚠ Before the first Invert an Erase stays in its run: it never reaches the picture.
-                op is MaskOp.Erase && acc != null -> {
-                    flush()
-                    acc?.let { subtract(it, op.stroke, w, h) }
                 }
                 else -> run += op
             }
@@ -594,9 +593,11 @@ object MaskRaster {
      * mask: rubbing something out and then painting it back has to leave it
      * painted, which a single subtractive pass at the end could not express. So
      * the ops are walked in sequence and split into runs at each erase.
+     *
+     * [start] is a mask already drawn that [ops] go on from ([featheredByRuns]); it is consumed.
      */
-    private fun composite(ops: List<MaskOp>, growPx: Float, w: Int, h: Int): Bitmap {
-        var acc: Bitmap? = null
+    private fun composite(ops: List<MaskOp>, growPx: Float, w: Int, h: Int, start: Bitmap? = null): Bitmap {
+        var acc: Bitmap? = start
         val run = mutableListOf<MaskOp>()
 
         fun flush() {
