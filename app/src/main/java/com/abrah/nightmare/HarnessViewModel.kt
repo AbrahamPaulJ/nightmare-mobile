@@ -12473,6 +12473,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         override fun changed(nodeId: String, looks: Looks) = lookChanged(nodeId, looks)
     })
 
+    /**
+     * ⭐ [run], for a caller that waits on [made] for its [block]'s answer. ⚠ Review four: a Cancel can end the run BEFORE
+     * its block starts ([run] first marks the backend in use, behind a stop in progress for up to 5 s), and then nothing
+     * ever answered: the look's page showed its enlargement in progress for good, with a Cancel that had nothing left to
+     * stop. However the run ends, an answer nobody gave is "stopped".
+     */
+    @androidx.annotation.VisibleForTesting
+    internal fun <T> runAnswering(label: String, made: kotlinx.coroutines.CompletableDeferred<T>, block: suspend () -> Unit): String? {
+        val refused = run(label, block = block)
+        // ⚠ Does nothing to an answer already given.
+        if (refused == null) runJob?.invokeOnCompletion { made.completeExceptionally(PostLooks.Cancelled()) }
+        return refused
+    }
+
     /** ⭐ What each enlargement [upscaleLook] made took, by its cache key; and the last one asked for, by original picture. */
     private val lookUpscaleMs = HashMap<String, Long>()
     private val lastLookUpscaleMs = HashMap<String, Long>()
@@ -12498,7 +12512,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ One that was just stopped is still letting go of the backend.
         kotlinx.coroutines.withTimeoutOrNull(10_000) { while (busy) kotlinx.coroutines.delay(50) }
         val made = kotlinx.coroutines.CompletableDeferred<Bitmap>()
-        val refused = run(POST_RUN) {
+        val refused = runAnswering(POST_RUN, made) {
             runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime(), now = spec.label)
             try {
                 val file = withContext(kotlinx.coroutines.Dispatchers.IO) {
