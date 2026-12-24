@@ -291,7 +291,7 @@ object BlankDiagnosis {
     enum class Depth { SPEED, QUICK, FULL }
 
     /** ⭐ Where the shipped launch is INT8 by choice: does the fault go away in 16-bit? ⚠ Never on an INT8-only chip, whose 16-bit is wrong. */
-    val BITS16 = Leg("bits16", "16-bit instead of INT8", mapOf(BackendProcess.W8A8_KEY to "0"))
+    val BITS16 = Leg("bits16", "16-bit instead of INT8", mapOf(BackendProcess.W8A8_KEY to "0", BackendProcess.QWEN21_FUSED_KEY to "0"))
 
     /** ⭐ The cheap, telling legs. ⚠ Not `dit_cpu`, `no_hmx` or `hvx_matmul`: at 1024x1024 each takes many minutes. */
     private val QUICK_LEGS = setOf("te_cpu", "vae_cpu", "no_fusion")
