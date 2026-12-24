@@ -8,7 +8,8 @@ sed '/^static void fa_phase_softmax_and_build_d/,$d' "$H/flash-attn-ops.c" > "$O
 build() {  # source arch case [control]
   local SRC=$1; shift
   local Q=$HEXAGON_SDK/rtos/qurt/compute$1/include X=$O/$SRC-$1-$2${3:-}
-  "$T/hexagon-clang" -m$1 -mhvx -mhvx-length=128B -mhmx -O2 -DNDEBUG -DCASE=$2 ${3:+-DCONTROL} -w -I"$HEXAGON_SDK/incs" -I"$HEXAGON_SDK/incs/stddef" \
+  # -disable-handle-qfp: the pass for spilled qfloat values breaks hvx_vec_exp2_f16 from v79 on in a build without -flto; the engine has -flto
+  "$T/hexagon-clang" -m$1 -mhvx -mhvx-length=128B -mhmx -O2 -mllvm -disable-handle-qfp -DNDEBUG -DCASE=$2 ${3:+-DCONTROL} -w -I"$HEXAGON_SDK/incs" -I"$HEXAGON_SDK/incs/stddef" \
     -I"$H" -I"$H/.." -I"$H/../.." -I"$GGML_TREE/include" -I"$Q/qurt" -I"$Q/posix" -I"$Q" -I"$O" "$D/$SRC.c" -o "$X" -lhexagon > "$X.log" 2>&1
 }
 one() {  # source arch case [control]

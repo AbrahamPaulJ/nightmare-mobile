@@ -93,8 +93,8 @@ static int run(uint8_t * vtcm, int n_rows, int kv0, int kv1, float amp, int n_bi
     return bad;
 }
 
-// The 2^x that carries a row's sum and output from one key block to the next, over the whole fraction. The v79 SIMULATOR gives up to 53 % too
-// much in some builds, the chip does not: v79-simulator-exp2.ggml.patch is in the tests' tree for that, and in no engine.
+// The 2^x that carries a row's sum and output from one key block to the next, over the whole fraction. From v79 on the compiler's pass for spilled
+// qfloat values reloads its constant as an fp16, up to 79 % too much, in an ordinary build; the engine's -flto objects do not show it (run.sh's flag).
 static int carry(void) {
     static float in[64] __attribute__((aligned(128)));
     static __fp16 out[64] __attribute__((aligned(128)));
