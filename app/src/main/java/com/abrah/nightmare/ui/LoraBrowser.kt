@@ -119,6 +119,8 @@ fun LoraBrowserContent(
     onDownloadCheckpoint: (label: String, version: Version, target: Target) -> Unit = { _, _, _ -> },
     /** ⭐ Checkpoints downloaded whose import failed after it ([com.abrah.nightmare.CheckpointInstall.keptKeys]): Repair imports them. */
     kept: Set<String> = emptySet(),
+    /** ⭐ Delete in the ⋮ of a [kept] version's card, after its confirm: the download goes. */
+    onDeleteKept: (label: String, version: Version) -> Unit = { _, _ -> },
     /** ⭐ Checkpoints: the key link opens Settings on its CivitAI key ([SettingsFocus.CIVITAI_KEY]). */
     onOpenKeySettings: () -> Unit = {},
     search: suspend (Source, Target, String, Sort, String?) -> Page = { src, t, q, s, c ->
@@ -214,6 +216,7 @@ fun LoraBrowserContent(
         LoraDetail(
             shown, target, shownInstalled, fetch, fetchError, busy, civitaiKey, onSaveKey, download, onCancel,
             details = details, onBack = { selected = null }, sizeCap = sizeCap, kept = if (checkpoints) kept else emptySet(),
+            onDeleteKept = onDeleteKept,
         )
         return@Column
     }
@@ -506,6 +509,7 @@ private fun ColumnScope.LoraDetail(
     onBack: () -> Unit,
     sizeCap: Long = LoraSources.MAX_LORA_BYTES,
     kept: Set<String> = emptySet(),
+    onDeleteKept: (String, Version) -> Unit = { _, _ -> },
 ) {
     val uri = LocalUriHandler.current
     val full by produceState<Result<Hit>?>(initialValue = if (hit.versions.isNotEmpty()) Result.success(hit) else null, hit) {
@@ -550,7 +554,7 @@ private fun ColumnScope.LoraDetail(
             // ⭐ Audit A13-7: none of its files is one the app reads; the page was empty and said nothing.
             result.getOrThrow().versions.isEmpty() -> item { Status(stringResource(R.string.lb_none_importable)) }
             else -> items(result.getOrThrow().versions, key = { it.id }) { v ->
-                VersionCard(hit, v, installed, fetch, fetchError, busy, civitaiKey, onSaveKey, onDownload, onCancel, sizeCap, kept)
+                VersionCard(hit, v, installed, fetch, fetchError, busy, civitaiKey, onSaveKey, onDownload, onCancel, sizeCap, kept, onDeleteKept)
             }
         }
     }
@@ -571,6 +575,7 @@ private fun VersionCard(
     onCancel: () -> Unit,
     sizeCap: Long = LoraSources.MAX_LORA_BYTES,
     kept: Set<String> = emptySet(),
+    onDeleteKept: (String, Version) -> Unit = { _, _ -> },
 ) {
     val file = v.file
     val here = com.abrah.nightmare.LoraInstall.isHere(file, installed)
@@ -591,6 +596,8 @@ private fun VersionCard(
         v.baseModel.takeIf { it.isNotBlank() },
         v.trigger.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.lb_trigger, it.joinToString(", ")) },
     ).joinToString(" · ")
+    // ⭐ Delete on a kept download ASKS first, as every Delete on Models (`docs/UI.md` §8.2).
+    var deleting by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         DownloadCard(
             title = v.name,
@@ -602,10 +609,16 @@ private fun VersionCard(
             when {
                 progress != null -> StudioOutlinedButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
                 here -> StudioOutlinedButton(onClick = {}, enabled = false) { Text(stringResource(R.string.lb_added)) }
-                else -> StudioButton(
-                    onClick = { onDownload(hit.name, v) },
-                    enabled = !busy && file != null && !tooLarge && !v.earlyAccess,
-                ) { Text(stringResource(if (waiting) R.string.repair else R.string.download)) }
+                // ⚠ ONE Row: the card lays its action out as a single child.
+                else -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    // ⭐ A kept download: the ⋮ with Delete of a stopped download's row ([AddonCard], [DeleteMenu]), then
+                    // Repair where Download is on its siblings. It went only with Settings, Clean temp files.
+                    if (waiting) DeleteMenu(busy = busy, onDelete = { deleting = true })
+                    StudioButton(
+                        onClick = { onDownload(hit.name, v) },
+                        enabled = !busy && file != null && !tooLarge && !v.earlyAccess,
+                    ) { Text(stringResource(if (waiting) R.string.repair else R.string.download)) }
+                }
             }
         }
         val err = fetchError?.takeIf { it.first == v.id }?.second
@@ -616,6 +629,18 @@ private fun VersionCard(
                 CivitaiKeyField(civitaiKey, onSaveKey)
             }
         }
+    }
+    if (deleting) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        // ⚠ The site's figure, as the card's status line has it; the file's own when the site lists none for the version now.
+        val mb = remember(v.id) { (file?.bytes ?: com.abrah.nightmare.CheckpointInstall.keptBytes(ctx, v)) shr 20 }
+        // ⭐ The title and the body of Mr.J's Delete (a download the phone holds whole): what it frees, what getting it back costs.
+        ConfirmDelete(
+            title = stringResource(R.string.models_delete_title, hit.name + " " + v.name),
+            body = stringResource(R.string.models_delete_downloaded_body, mb, mb),
+            onConfirm = { onDeleteKept(hit.name, v) },
+            onDismiss = { deleting = false },
+        )
     }
 }
 
