@@ -13,15 +13,15 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * ⭐ downloads-4: Music and Describe ([ModelFiles]) check free space before the first byte, as every other big
- * download does, and count what a stopped download already left. ⚠ No server: the address refuses, so a check that
- * is missing shows up as a connection error instead of the refusal. ⚠ On Windows a refused loopback connect is retried
- * by the OS, so [aStoppedDownloadAsksOnlyForWhatIsLeft], the one case that reaches the connect, takes about 2 s there.
+ * download does, and count what a stopped download already left. ⚠ No server: the address cannot be read, so a check
+ * that is missing shows up as that error instead of the refusal. ⚠ Not an address that refuses the connection: the
+ * downloader tries one of those again ([ModelInstaller.TRIES]), and on Windows every refused try takes about 2 s.
  */
 @RunWith(RobolectricTestRunner::class)
 class ModelFilesSpaceTest {
     private val ctx get() = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val size = 1L shl 20
-    private val files = ModelFiles("spacetest", "http://127.0.0.1:1/", listOf("a.bin" to size))
+    private val files = ModelFiles("spacetest", "http://127.0.0.1:none/", listOf("a.bin" to size))
 
     @After fun down() {
         files.dir(ctx).deleteRecursively()

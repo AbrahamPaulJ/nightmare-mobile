@@ -498,7 +498,7 @@ object DitEngine {
         partOf.writeText(v.url)
         // ⭐ One archive, two hosts: a partial from one resumes from the other (the bytes are the same),
         // and a failure on the first is only logged unless the second fails too.
-        val failures = mutableListOf<String>()
+        val failures = mutableListOf<Pair<String, IOException>>()
         for (src in sources(Prefs.downloadBase, v)) {
             try {
                 val fake = downloadForTest
@@ -520,11 +520,12 @@ object DitEngine {
             } catch (e: ModelInstaller.Cancelled) {
                 throw e
             } catch (e: IOException) {
-                Log.w(TAG, "$LABEL from ${java.net.URL(src).host} failed: ${e.message}")
-                failures += "${java.net.URL(src).host}: ${e.message}"
+                val host = java.net.URL(Prefs.apply(src)).host
+                Log.w(TAG, "$LABEL from $host failed: ${e.message}")
+                failures += host to e
             }
         }
-        if (failures.isNotEmpty()) throw IOException("$LABEL: no source answered. ${failures.joinToString("; ")}")
+        if (failures.isNotEmpty()) throw ModelInstaller.noSource(LABEL, failures)
         unpack(context, zip, v, onProgress, isCancelled)
         partOf.delete()
         // ⭐ The GPU variant's tiny decoders come with it (~20 MB), so a model on the GPU never launches without one.

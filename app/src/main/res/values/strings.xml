@@ -780,6 +780,7 @@
     <string name="run_picture_unreadable">That picture could not be read</string>
     <string name="model_downloaded_named">%1$s downloaded</string>
     <string name="model_download_failed">%1$s failed. %2$s</string>
+    <string name="download_hf_no_answer">Hugging Face did not answer: if it is slow or blocked where you are, choose hf-mirror.com in Settings → Models → Download source.</string>
     <string name="models_import_incomplete">%1$s imported but is incomplete: missing %2$s</string>
     <string name="models_import_failed">import failed: %1$s</string>
     <string name="import_kept_incomplete">\"%1$s\" is kept: the new file is incomplete, missing %2$s</string>

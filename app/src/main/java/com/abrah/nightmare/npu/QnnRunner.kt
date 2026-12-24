@@ -4,8 +4,10 @@ import android.content.Context
 import android.util.Log
 import com.abrah.nightmare.BackendProcess
 import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.ModelInstaller
 import com.abrah.nightmare.R
 import java.io.File
+import java.io.IOException
 
 /**
  * ⭐⭐ A cache of loaded NPU graphs — the thing that makes running a context
@@ -58,7 +60,12 @@ class QnnRunner(private val context: Context) {
             check(caps.qualcomm) { context.getString(R.string.flow_no_snapdragon, caps.soc.ifEmpty { context.getString(R.string.flow_this_chip) }) }
         }
         NativeQnn.ensureLoaded()
-        val runtime = BackendProcess.prepareRuntime(context)
+        val runtime = try {
+            BackendProcess.prepareRuntime(context)
+        } catch (e: IOException) {
+            // ⚠ Fetched here on a phone that has a tool and no model yet, and the Run shows this message.
+            throw IOException(ModelInstaller.whyFailed(context, e), e)
+        }
         val ok = NativeQnn.init(
             File(runtime, "libQnnHtp.so").absolutePath,
             File(runtime, "libQnnSystem.so").absolutePath,

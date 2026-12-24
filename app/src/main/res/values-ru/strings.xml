@@ -767,6 +767,7 @@
     <string name="run_picture_unreadable">Не удалось прочитать изображение</string>
     <string name="model_downloaded_named">%1$s загружена</string>
     <string name="model_download_failed">%1$s: ошибка: %2$s</string>
+    <string name="download_hf_no_answer">Hugging Face не ответил: если он работает медленно или недоступен, выберите hf-mirror.com в Настройки → Модели → Источник загрузки.</string>
     <string name="models_import_incomplete">%1$s импортирована не полностью: отсутствует %2$s</string>
     <string name="models_import_failed">ошибка импорта: %1$s</string>
     <string name="import_kept_incomplete">«%1$s» оставлена: новый файл неполный, отсутствует %2$s</string>

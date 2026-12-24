@@ -751,6 +751,7 @@
     <string name="run_picture_unreadable">그 그림을 읽을 수 없습니다</string>
     <string name="model_downloaded_named">%1$s 다운로드됨</string>
     <string name="model_download_failed">%1$s 실패. %2$s</string>
+    <string name="download_hf_no_answer">Hugging Face가 응답하지 않았습니다: 느리거나 차단된 곳이라면 설정 → 모델 → 다운로드 소스에서 hf-mirror.com을 고르세요.</string>
     <string name="models_import_incomplete">%1$s을(를) 가져왔지만 불완전합니다: %2$s 없음</string>
     <string name="models_import_failed">가져오기 실패: %1$s</string>
     <string name="import_kept_incomplete">“%1$s”은(는) 그대로 두었습니다: 새 파일이 불완전합니다(%2$s 없음)</string>
