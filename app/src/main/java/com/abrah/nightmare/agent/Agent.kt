@@ -50,20 +50,28 @@ interface ToolBox {
  * as `tool` messages, and a picture the model asked to SEE as a `user` message with an
  * `image_url` part (an OpenAI tool message carries no image).
  * ⚠ Blocking — the model and the tools both are. [cancelled] is checked between steps.
+ * ⚠⚠ What is SENT never has two user turns in a row ([closeOpenTurn]): a turn that got no answer is closed with a note.
  */
 class Agent(private val model: ChatModel, private val tools: ToolBox, system: String) {
 
     val history = JSONArray().put(JSONObject().put("role", "system").put("content", system))
 
+    /** The turn that just ended was cut by the person's Stop: which note [closeOpenTurn] writes. */
+    private var stopped = false
+
     fun send(text: String, emit: (ChatItem) -> Unit, cancelled: () -> Boolean = { false }) {
+        closeOpenTurn()
         history.put(JSONObject().put("role", "user").put("content", text))
         repeat(MAX_STEPS) { step ->
-            if (cancelled()) return
+            if (cancelled()) {
+                stopped = true
+                return
+            }
             val msg = try {
                 model.complete(history, tools.specs)
             } catch (e: LlmError) {
                 // ⚠ A request the person's Stop cut is no failure.
-                if (!cancelled()) emit(ChatItem.Error(e.message.orEmpty()))
+                if (cancelled()) stopped = true else emit(ChatItem.Error(e.message.orEmpty()))
                 return
             }
             val content = msg.optString("content").takeIf { !msg.isNull("content") && it.isNotBlank() }
@@ -111,6 +119,26 @@ class Agent(private val model: ChatModel, private val tools: ToolBox, system: St
         emit(ChatItem.Error("stopped after $MAX_STEPS steps. Say \"go on\" to let it continue"))
     }
 
+    /**
+     * ⚠⚠ Review round 3, second reading: a turn that ended with no answer (the person's Stop, a failed request, an empty
+     * answer, out of steps) leaves the person's message, or a tool's answer, last in [history]. The next message then made
+     * two user turns in a row, and a chat template that wants user and assistant in turn refuses that request and every
+     * later one, until Clear chat. ⚠ A projection from the templates Mistral and Gemma publish, not measured on a server:
+     * both raise on it, and Mistral's skips the tool messages when it checks, so a turn cut after a tool's answer counts.
+     * So such a turn is closed, in what is SENT only, with a one-line assistant note that says what happened.
+     * ⭐ Why a note and not the two messages joined into one: the person's messages reach the model as typed and each once
+     * (one sent again after "send your message again" would arrive doubled), the model is told that the turn was stopped
+     * or got no answer, and a turn cut after a tool's answer is covered, where there is no message to join.
+     * ⚠ Nothing is emitted: the chat shows what the person asked, and no answer the model never gave.
+     * ⚠ Here, before the next message, not where a turn ends: every way out is covered, an exception thrown through [send] too.
+     */
+    private fun closeOpenTurn() {
+        val note = if (stopped) NOTE_STOPPED else NOTE_NO_ANSWER
+        stopped = false
+        val last = history.optJSONObject(history.length() - 1)?.optString("role")
+        if (last == "user" || last == "tool") history.put(JSONObject().put("role", "assistant").put("content", note))
+    }
+
     companion object {
         /** The calls that name a function: any other can be neither run nor answered. */
         private fun functionsIn(calls: JSONArray): List<JSONObject> =
@@ -134,5 +162,9 @@ class Agent(private val model: ChatModel, private val tools: ToolBox, system: St
 
         const val MAX_STEPS = 12
         const val EMPTY_ANSWER = "the model sent an empty answer. Send your message again, or choose another model in the setup"
+
+        /** ⭐ [closeOpenTurn]'s notes, for the model only. In brackets, as the app's other words to it are (an attached picture's). */
+        const val NOTE_STOPPED = "[The person stopped this turn before it was answered.]"
+        const val NOTE_NO_ANSWER = "[This turn ended without an answer.]"
     }
 }

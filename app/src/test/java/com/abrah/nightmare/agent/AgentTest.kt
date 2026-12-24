@@ -124,7 +124,10 @@ class AgentTest {
 
     private fun nothing() = JSONObject().put("role", "assistant").put("content", JSONObject.NULL)
 
-    /** ⭐ Review round 3: an empty answer showed nothing, and its null message made the provider refuse every later turn. */
+    /**
+     * ⭐ Review round 3: an empty answer showed nothing, and its null message made the provider refuse every later turn.
+     * ⚠ Second reading: left out with nothing in its place, it put two user turns in a row. A note with words stands there.
+     */
     @Test
     fun anEmptyAnswerIsSaidAndKeptOutOfTheConversation() {
         val model = Script(nothing(), words("Hello."))
@@ -133,8 +136,9 @@ class AgentTest {
         agent.send("hi", { shown += it })
         assertEquals(listOf(ChatItem.Error(Agent.EMPTY_ANSWER)), shown)
         agent.send("hi again", {})
-        val sent = model.seen[1]
-        assertEquals(listOf("system", "user", "user"), (0 until sent.length()).map { sent.getJSONObject(it).getString("role") })
+        val sent = model.seen[1].let { all -> (0 until all.length()).map { all.getJSONObject(it) } }
+        assertEquals(listOf("system", "user", "assistant", "user"), sent.map { it.getString("role") })
+        assertEquals("the empty message itself stays out: what is there has words", Agent.NOTE_NO_ANSWER, sent[2].getString("content"))
     }
 
     /** ⚠ Some models end a turn that used a tool with an empty answer: the picture is there, and no error is shown. */
