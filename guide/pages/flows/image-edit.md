@@ -14,14 +14,12 @@ changes. *Make it winter*, *turn the car red*, *put a hat on the dog*.
 ## Steps
 
 1. Install **FLUX.2 Klein**, **FLUX.3 Klein**, **Qwen Image 2.1**, **Fibo 2.0 Edit** or **MiniMax H3 Image** under Models (see below for which).
-2. **Flows → Image edit.** With Qwen selected in Models, it opens as a Qwen edit; otherwise as
-   FLUX.2.
+2. **Flows → Image edit.** It opens on the edit model selected in Models; if the selected model is not an edit model, it opens as FLUX.2.
 3. Tap the **image** node and choose the photo.
 4. Write the instruction in the **prompt**: `make it a snowy winter evening`.
 5. **Run.**
 
-To change only one part of the picture with FLUX.2, open the **Image** node's page (Default view) and choose **Swap flow →
-Inpaint**: the same picture opens with a **Mask** to paint. Klein then edits around the mask and only the
+To change only one part of the picture with FLUX.2, open the **edit** node's page (Default view), tap the **Swap flow** icon and choose **Inpaint**: the same picture opens with a **Mask** to paint. Klein then edits around the mask and only the
 masked part is pasted back, so the rest stays exactly as it was ([Inpaint](inpaint.md)).
 
 ## FLUX.2 or Qwen?
@@ -64,8 +62,7 @@ this picture*.
     is new. Please report how it goes.
 
     On a Snapdragon 8 Gen 3, a reference is read at about half a megapixel (around 724 × 724)
-    whatever the output size, so a 1024 × 1024 output fits; the output keeps its size. Where a
-    size was measured not to fit (Klein 9B, Qwen 2.1), the run log says so before rendering and
+    whatever the output size, so a 1024 × 1024 output fits; the output keeps its size. Where a size was measured not to fit (Klein 9B, Qwen Image 2.1 Turbo), the run log says so before rendering and
     names a size that does.
 
 ## MiniMax H3 Image: large edits

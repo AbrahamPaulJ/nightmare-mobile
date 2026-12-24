@@ -7,8 +7,8 @@
 Use it to restyle a photo (a painting of it, an anime version), or to take a rough picture
 and let the model redraw it with more detail.
 
-!!! note "FLUX.2 and Qwen Image use Image edit instead"
-    These two are edit models: give them a photo and they re-render it to follow an
+!!! note "FLUX.2, FLUX.3 Klein, Qwen Image and Fibo 2.0 use Image edit instead"
+    These are edit models: give them a photo and they re-render it to follow an
     instruction. That is its own flow. See [Image edit](image-edit.md). MiniMax H3 Image is in both.
 
 ## Steps

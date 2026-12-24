@@ -12,8 +12,8 @@ It works inside the [Inpaint](inpaint.md) flow.
 ## Steps
 
 1. Open **Flows → Inpaint** and choose the photo you want to add to on the **image** node.
-2. Tap the **Inpaint** node and switch on **Enable Add Objects**.
-3. Open the **Mask** window. An **Add** button appears: tap it and choose the photo that
+2. Tap the **Inpaint** node and open its **Mask** window.
+3. Under the picture, switch on **Enable Add Objects**. An add icon appears (hold it to read **Add objects from another photo**): tap it and choose the photo that
    contains the object.
 4. **Choose the object**: paint over it in that photo (tap to select and auto mask work here
    too), then confirm.
@@ -38,5 +38,4 @@ photo in the same Run.
 - Objects blend best at **denoise below 1.0**: about **0.7** is a good start.
 - Choose the object generously but cleanly: a tight mask leaves less edge for the model to
   blend; a sloppy one carries the old background along.
-- A cut takes the object's whole bounding box from the chosen mask, so if you masked two
-  separate things in the source photo, both come across together.
+- If you mask two separate things in the source photo, each becomes its own object, and you place them one after the other. To bring them across as one, paint them as one joined area.

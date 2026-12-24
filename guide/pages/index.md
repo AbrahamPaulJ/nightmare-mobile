@@ -57,23 +57,22 @@ step.
 
 - **Android 12 or newer**, and a **Snapdragon** processor. Other chips (Exynos, Tensor,
   MediaTek) have no supported NPU: on one, the app says so and offers no downloads. Text to image and
-  Image to image still run there with an imported SDXL MNN or SD 1.5 CPU model, on the GPU or CPU.
+  Image to image still run there with an imported SDXL MNN model, on the GPU or CPU.
 - Which models you can use depends on the chip:
 
 | chip | can run |
 |---|---|
 | Snapdragon 888 and newer | SD 1.5 models, upscaling |
 | Snapdragon 8 Gen 1, 8+ Gen 1 | + Anima DiT (Turbo 1.1, Turbo 1.2b and 2.9B) and MOSS-Image SFT on the NPU through HexAnima's own kernels (being tested on these phones; with the switch off, Anima runs on the CPU, about 15 to 20 minutes at 512), and short Wan 2.2 Turbo clips (experimental) |
-| Snapdragon 8 Gen 2, 8s Gen 3 and newer | + Z-Image, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima DiT, Iris (on the 8s Gen 4, 8s Gen 3 and 7 Gen 4 with the NPU's matrix unit in its 8-bit mode, checked at every start, or off if that check fails: right pictures, but slower; Iris is not offered there); MOSS-Image and Wan 2.2 video (both experimental on these chips) |
+| Snapdragon 8 Gen 2, 8s Gen 3 and newer | + Z-Image, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima DiT, SD 1.5 Swap (not on the 8s Gen 3, 7 Gen 4 or 7+ Gen 3), Iris (on the 8s Gen 4, 8s Gen 3 and 7 Gen 4 with the NPU's matrix unit in its 8-bit mode, checked at every start, or off if that check fails: right pictures, but slower; Iris is not offered there); MOSS-Image and Wan 2.2 video (both experimental on these chips) |
 | Snapdragon 8 Gen 3 and newer | + SDXL, Anima (12 GB), Qwen Image, MOSS-Image, FLUX.3 Klein, Image edit, Wan 2.2 video and Motion transfer; with 12 GB also Krea 2, Fibo 2.0, MiniMax H3 (video with sound), MiniMax H3 Image and Wan 2.2 14B |
-| Snapdragon 8 Elite and newer | + Neodragon video, Character from one picture, the SD 1.5 Swap and SDXL Swap defaults; with 12 GB also Ideogram 4 and FLUX.1 dev and Fill |
+| Snapdragon 8 Elite and newer | + Neodragon video, Character from one picture, the SDXL Swap defaults; with 12 GB also Ideogram 4 and FLUX.1 dev and Fill |
 | Snapdragon 8 Elite Gen 6 | the NPU and DiT models above |
 
 - **Storage**: models are downloaded separately, from about 1 GB (an SD 1.5 model) to
-  about 21 GB (Wan 2.2 14B). Most picture models are 6 to 11 GB. The app tells you each size before you download.
+  about 21 GB (Wan 2.2 14B). SDXL and Anima models are about 3 to 5 GB, and most of the newer ones (FLUX.2, Z-Image, Krea 2, MOSS-Image) 5 to 11 GB. The app tells you each size before you download.
 - **Memory**: 8 GB of RAM runs the SD 1.5 models; 12 GB runs everything, some of it slowly
-  (FLUX.2 Klein 9B starts at 768 to stay inside it; Krea 2 renders in parts, about 3.5 to 4
-  minutes at 1024 × 1024).
+  (FLUX.2 Klein 9B starts at 768 to stay inside it; Krea 2 renders in parts).
 
 The app checks your chip itself and says plainly when a model or flow cannot run on it.
 

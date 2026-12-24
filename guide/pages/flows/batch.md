@@ -9,18 +9,19 @@ side by side.
 
 1. Open the flow and tap the generator node.
 2. Beside **Seed**, **Steps**, **CFG**, **Denoise** or **Scheduler** there is a small
-   **bars icon**. Tap it: the **Batch** dialog opens with that setting chosen under
-   **what varies**.
-3. Type the values to try under **values**:
+   **bars icon** (Seed, CFG and Scheduler are under **Scheduler, seed and CFG**: tap it to open it).
+   Tap the icon: a **Batch** window opens for that setting.
+3. Choose what to try, from 2 to 10 values:
 
-    | you type | runs |
+    | setting | what you choose |
     |---|---|
-    | `1, 2, 3` | exactly those |
-    | `1..8` | 1 to 8 |
-    | `1..10 by 3` | 1, 4, 7, 10 |
+    | **Seed** | how many pictures; each gets a new random seed |
+    | **Steps**, **CFG**, **Denoise** | sliders for **from**, **to** and **step** |
+    | **Scheduler** | tap the ones to compare |
 
-    Underneath, the dialog shows how many runs that makes and the values it read.
-4. Tap **Run N** (N is the number of runs). The setting's icon turns violet while it is armed.
+    Underneath, the window shows how many runs that makes.
+4. Tap **Arm**, then **Run** as usual. The setting's icon turns violet while it is armed. To stop batching it, tap the
+   icon again and choose **Release**.
 
 ## A different prompt for each picture
 

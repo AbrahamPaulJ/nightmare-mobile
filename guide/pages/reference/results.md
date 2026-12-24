@@ -35,12 +35,13 @@ always get back to exactly how it was made.
 | ★ **Favourite** | Stars it; starred pictures appear under **Favourites** |
 | ⬇ **Save to gallery** | Writes a copy to your phone's gallery, with how it was made inside (see below) |
 | **Share** | Shares the picture with another app, with the same info, and a thin credit strip under it (Settings, Results, Sharing: on by default, your name optional; its Info can go with it as the message text) |
-| **Send to a flow** | Offers the flows that take a photo: Image to image, Inpaint, Image edit, Upscale, Image to video, and opens the one you pick with this picture in it. A built-in flow also takes the picture's prompt, negative and LoRAs (the LoRAs only when the flow's model is the same kind as the one that made it) |
+| **Send to a flow** | Offers the image nodes of the flow you have open, the built-in flows that take a photo and run on your phone (Image to image, Inpaint, Image edit, Upscale, Image to video and others) and your saved flows, and opens the one you pick with this picture in it. A built-in flow also takes the picture's prompt, negative and LoRAs (the LoRAs only when the flow's model is the same kind as the one that made it) |
 | **Upscale** | Enlarges it with an upscaler; the bigger copy is kept as a new item, and its info names the upscaler. The same window offers **UltraFix**: see below. To enlarge many at once: [Upscale the selection](#upscale-the-selection) |
+| **Edit face** | Smile, eyes, gaze and head turn on the faces in the picture, kept as a new item ([Edit a face](../flows/face-edit.md#from-results)) |
 | ⓘ **What made this** | The prompt, model, seed and settings, and a way to use them on the open flow; **Full log**, the report of the run that made it, to share when a result looks wrong or took too long (kept 30 days); on a DiT picture, **Diagnose**: see below |
 | **Open flow** / share the flow | Reopens the flow that made it on the canvas, or shares that flow as a file |
 
-A clip plays on its card; tap it to play it full screen, where a seek bar under it shows the time and jumps to any point (a song from the Music flow too). A [chain of clips](../flows/video.md#longer-clips-one-film)
+A clip plays on its card; tap it to play it full screen, where a seek bar under it shows the time and jumps to any point (a song from the Music flow too); a button there saves the frame you are on to the gallery. A [chain of clips](../flows/video.md#longer-clips-one-film)
 is kept as the whole film plus every part, each with the picture it started from, in one group.
 
 ## How it was made, inside the picture
@@ -67,7 +68,7 @@ In **ⓘ What made this**, the rows you can reuse are tinted: the **picture**, i
 
 ## Diagnose a picture that came out wrong
 
-On a picture from a DiT model (FLUX.2, Z-Image, Qwen, Krea 2, Anima, Iris, MOSS, Ideogram),
+On a picture from a DiT model that is still installed (FLUX.2, Z-Image, Qwen, Krea 2, Anima DiT, Iris, MOSS, Ideogram, FLUX.3, FLUX.1, Fibo 2.0, MiniMax H3 Image),
 **ⓘ What made this** also offers **Diagnose**. Use it when a model makes broken pictures on your
 phone (blown colours, grain, stripes) that it does not make elsewhere, or when a picture took much
 longer than it should.

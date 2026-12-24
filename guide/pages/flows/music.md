@@ -14,8 +14,7 @@
 4. **Run.** The song lands on the output node and in Results as a clip: a waveform cover with the song
    as its sound, so it plays, shares and saves like any clip.
 
-**Listen before it is finished.** Once the first part of the song is made, a **Listen** button appears above
-Run (and in the Default view and Chat): it plays the song so far and keeps playing as the rest is made. Its
+**Listen before it is finished** (every model but ACE-Music V1 Flash). Once the first part of the song is made, a **Listen** button appears above Run (and in the Default view and Chat): it plays the song so far and keeps playing as the rest is made. Its
 level is set from what has been heard so far, so the finished song can be a little louder or quieter.
 
 ## The Music node's settings
@@ -59,8 +58,7 @@ copied twice.
 On the Snapdragon 8s Gen 3, 8s Gen 4 and 7 Gen 4 the NPU gets music wrong, so ACE-Step 1.5 runs on the processor there and
 takes several times longer. The other music models do not run on those chips yet.
 
-On a Snapdragon 8 Elite (S25 Ultra), ACE-Step 1.5: a sung 30 s song in about a minute, 3 minutes in about
-6 minutes. If a phone has too little free memory for YuE2 (or, on an 8 Gen 2 or 8 Gen 3, for ACE-Step 1.5 XL), the run says so before it starts and names
+On a Snapdragon 8 Elite (S25 Ultra), ACE-Step 1.5: a sung 30 s song in about a minute, 3 minutes in about 4 minutes. If a phone has too little free memory for YuE2 (or, on an 8 Gen 2 or 8 Gen 3, for ACE-Step 1.5 XL), the run says so before it starts and names
 how much it needs.
 
 On a Snapdragon 8 Gen 2 or 8 Gen 3, ACE-Step 1.5 XL and YuE2 are new and we have not run them on a real one. With an S25 Ultra

@@ -14,12 +14,12 @@ Image, Krea 2 and Iris. They read full sentences and draw any size from 512 to 2
 Iris, which draws only the sizes it was trained at.
 
 **Edit model**: a model that takes a photo as a clean reference and changes it to follow an
-instruction: FLUX.2 Klein and Qwen Image 2.1.
+instruction: FLUX.2 Klein, FLUX.3 Klein, Qwen Image 2.1, Fibo 2.0 Edit and MiniMax H3 Image.
 
 **Embedding**: a tiny file holding one trained concept, used by writing its name in a prompt.
 
-**Family**: a group of models that work the same way: SD 1.5, SDXL, Anima, FLUX.2, Z-Image,
-Qwen Image, Krea 2, Iris, Anima DiT.
+**Family**: a group of models that work the same way, such as SD 1.5, SDXL, Anima, FLUX.2, Z-Image,
+Qwen Image, Krea 2, MOSS-Image or Iris.
 
 **Flow**: a set of nodes wired together for one job. The app ships ready-made ones; you can
 save your own.

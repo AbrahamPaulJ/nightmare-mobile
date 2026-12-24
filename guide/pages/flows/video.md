@@ -8,7 +8,7 @@ There are four video models. Install any of them:
 |---|---|---|
 | **Wan 2.2 Turbo** (6.25 GB) | up to 5 seconds, any shape up to 1280 × 704 (832 × 480 worth on the 8 Gen 2 and 7+ Gen 3). The better clips; minutes per clip | Snapdragon 8 Gen 2 or newer (alpha on 8 Gen 3, experimental on 8 Gen 2, 7+ Gen 3, 8s Gen 3, 8s Gen 4 and 7 Gen 4: tell us if it runs). Also 8 Gen 1 and 8+ Gen 1, experimental: up to 832 × 480 worth and 2 seconds, with [NPU for Anima, MOSS and Wan](../reference/settings.md#npu-for-anima-moss-and-wan-hexanima-kernels) on |
 | **Wan 2.2 14B** (about 21 GB; 3.7 GB less beside Wan 2.2 Turbo) | your picture moving, or text to video through a picture first (**Text to video (14B)** below). The best motion and detail, and slow: about 9 minutes for 2 seconds at 480 × 832, 12 minutes for 1 second at 720 × 1280 (faces come out much sharper at the larger size) | Snapdragon 8 Gen 3 or newer, 12 GB of RAM (on an 8 Gen 3, up to 832 × 480) |
-| **MiniMax H3** (17.5 GB; 2.4 GB less beside Krea 2) | a clip **with sound**: speech, sound effects and music made with the picture. Up to 5.2 seconds at 384 × 384, 3 seconds at 832 × 480. About 6 minutes for 3 seconds at 384 × 384 (**Text to video with sound** below) | Snapdragon 8 Gen 3 or newer, 12 GB of RAM. Not licensed for the EU, the UK, South Korea or the US |
+| **MiniMax H3** (17.5 GB; 2.4 GB less beside Krea 2) | a clip **with sound**: speech, sound effects and music made with the picture. On an 8 Elite, up to 10.1 seconds at 384 × 384 and 3 seconds at 832 × 480 (5.2 and 2.3 on an 8 Gen 3). About 6 minutes for 3 seconds at 384 × 384 (**Text to video with sound** below) | Snapdragon 8 Gen 3 or newer, 12 GB of RAM. Not licensed for the EU, the UK, South Korea or the US |
 | **Neodragon** (about 8.6 GB) | 2 seconds at 1024 × 640 in about 25 seconds | Snapdragon 8 Elite or 8 Elite Gen 5 |
 
 Video has its own models; only **Text to video (14B)** also uses your picture model, for its first frame. **Models → Video** lists them all, and **Wan**
@@ -37,8 +37,7 @@ The video node's **Model** dropdown switches between **Wan 2.2 Turbo** (the defa
 2. Write one prompt for the scene and its motion: it makes the picture and drives the clip.
 3. **Run.** The picture appears on its node first, in seconds, then the clip takes minutes. Not the picture you wanted? Stop the run and Run again. Happy with it? Lock its seed (the seed chip lists each node's seed): the next Run keeps that picture and only makes a new clip.
 
-The clip **loops on the node** that made it; tap it to play it full screen. With **Save** on
-(the default), an MP4 is also written to `Movies/Nightmare`.
+The clip **loops on the node** that made it; tap it to play it full screen. With **Autosave** on (the default), it is kept in **Results**. To put an MP4 in `Movies/Nightmare`, tap the **save** button under the clip.
 
 ## Image to video
 
@@ -75,7 +74,7 @@ MiniMax H3 was trained on prompts in this shape, so the sections matter: one lin
 | setting | what it does |
 |---|---|
 | **Width**, **Height** | 384 to 1344 in 32 px steps, up to 768 × 1344 worth of pixels. 384 × 384 is the quickest. Nothing under 384: smaller clips lose their colours |
-| **Seconds** | H3's own lengths: 0.9, 1.6, 2.3, 3.0, 3.8, 4.5 or 5.2, at 24 frames a second. A larger size fits fewer: on an 8 Elite about 5.2 s at 384 × 384, 3.0 s at 832 × 480 or 640 × 640, 2.3 s at 960 × 544, 1.6 s at 1152 × 640, 0.9 s at 768 × 1344; on an 8 Gen 3, 5.2 s at 384 × 384, 2.3 s at 832 × 480, 1.6 s at 640 × 640 or 544 × 960, 0.9 s at 768 × 1344. A new node opens on 832 × 480 for 2.3 s, which fits both. The node says when a size and length are too much |
+| **Seconds** | H3's own lengths: 0.9, 1.6, 2.3, 3.0, 3.8, 4.5 or 5.2, at 24 frames a second, and 10.1 at 384 × 384 on an 8 Elite or newer. A larger size fits fewer: on an 8 Elite about 3.0 s at 832 × 480 or 640 × 640, 2.3 s at 960 × 544, 1.6 s at 1152 × 640, 0.9 s at 768 × 1344; on an 8 Gen 3, 5.2 s at 384 × 384, 2.3 s at 832 × 480, 2.3 s at 640 × 640, 1.6 s at 544 × 960, 0.9 s at 768 × 1344. A new node opens on 832 × 480 for 2.3 s, which fits both. The node says when a size and length are too much |
 | **Smooth motion** | twice the frames, as on the Wan nodes; the sound stays in sync |
 | **Parts** | up to 10 parts, each starting on the last frame of the one before, as on the Wan nodes; the sound of each part joins with it. A plain line in **Part prompts** replaces only the scene, so the speaker's voice, the sounds and the music carry through |
 | **Seed** | 0 picks a new one each run |
@@ -93,7 +92,7 @@ Long renders heat the phone: see [Heat](../reference/settings.md#heat). MiniMax 
 | **Parts** | 1 to 10. More than 1 makes a longer clip in parts, each as long as **Seconds** and starting on the last frame of the part before, joined into one video. Each part takes as long as one clip. While it runs, the node plays the clip so far after every part (silent until the end) |
 | **Part prompts** | With 2 or more parts: what happens in part 2 onwards, one line each. A blank or missing line repeats the part before; part 1 uses the Prompt node |
 | **Keep colours** | With 2 or more parts, on by default: holds every part to the first frame's colours. Without it a long clip tends to turn darker and redder part by part (the model drifts a little each part and the next starts from there). Turn it off for a clip meant to change its light |
-| **LoRAs** | A LoRA made for the model you use: Wan 2.2 Turbo (TI2V-5B) LoRAs on Turbo; Wan 14B LoRAs on Wan 2.2 14B. A single-file Wan 2.1 14B LoRA works on both of its halves; a Wan 2.2 high/low pair is told apart by its file names (`high_noise`, `low_noise`). See [LoRAs](../models/loras.md) |
+| **LoRAs** | Not on an 8 Gen 1 or 8+ Gen 1, where they are skipped. A LoRA made for the model you use: Wan 2.2 Turbo (TI2V-5B) LoRAs on Turbo; Wan 14B LoRAs on Wan 2.2 14B. A single-file Wan 2.1 14B LoRA works on both of its halves; a Wan 2.2 high/low pair is told apart by its file names (`high_noise`, `low_noise`). See [LoRAs](../models/loras.md) |
 
 Neodragon has **Seed** and **Upscale** (on: 2× to 1024 × 640; off: 512 × 320, a little faster).
 
@@ -135,12 +134,12 @@ encoder and decoder), 7.3 GB without. **Models → Video → Wan 2.2 Fun Control
 4. On the Motion transfer node, tap the **Video** preview and drag either end of **Part of the
    video**: the part you choose is the clip's length, up to 30 seconds. A long part is made in
    pieces, each starting a few frames before the one before ends and joined where the two match best.
-5. Pick a **Mode** (the ⓘ beside it says which to use) and **Run**.
+5. Pick a **Motion mode** (the ⓘ beside it says which to use) and **Run**.
 
 | Mode | for |
 |---|---|
 | **Pose** | a real video of a person. The body, hands and face are read from every frame and your picture copies them. Needs the Pose Detector and Whole-body pose (Models, Tools) |
-| **As is** | a video that already is a control video: a pose skeleton or a depth map made elsewhere. An ordinary video here will not work well |
+| **As is** | a video that already is a control video: a pose skeleton or a depth map made elsewhere. An ordinary video here will not work well. Needs the Pose Detector while **Follow the person** or **Line up my picture** is on |
 
 | Setting | what it does |
 |---|---|

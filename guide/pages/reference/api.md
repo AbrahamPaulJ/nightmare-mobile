@@ -76,8 +76,7 @@ What you can set:
   shares (Flows → Saved → share).
 - **`model`**: every generate node switches to it, with its steps, CFG and scheduler.
 - **`prompt`**, **`negative`**: every prompt node.
-- **`seed`**, **`steps`**, **`cfg`**, **`denoise`**, **`scheduler`**, **`width`**, **`height`**,
-  **`aspect`**, **`loras`**: every generate node that has the setting.
+- **`seed`**, **`subseed`**, **`subseed_strength`**, **`steps`**, **`cfg`**, **`denoise`**, **`scheduler`**, **`width`**, **`height`**, **`aspect`**, **`loras`**: every image or inpaint node that has the setting. For a video or music node use `params`, as in `{"video": {"seed": "42"}}` (`GET /flows/<id>` gives the node's name).
 - **`params`**: any setting of any node: `{"generate": {"controlnet": "canny"}}`. A frame is `x`, `y`, `w`, `h`
   as fractions of the picture, and may hang off it: `{"inpaint": {"x": "-0.2", "y": "-0.2", "w": "1.4", "h": "1.4"}}`
   outpaints a border all round (the editor stops at about 1.41 times the picture per side). On the DiT models

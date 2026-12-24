@@ -78,7 +78,7 @@ picture itself stays on the phone.
 
 Your messages and the tools' answers (the list of your models and flows, render results) go
 to the provider you chose. That is how it thinks. Pictures never leave the phone: one you attach is described
-in words there. Nothing else leaves the phone, and without a key nothing is sent at all.
+in words there. When it searches for a LoRA or a checkpoint's settings, the search words go to CivitAI or Hugging Face. Nothing else leaves the phone, and without a key nothing is sent at all.
 
 What the agent will write is up to the model, its provider and your instructions. Adult and NSFW
 requests included. Nightmare holds one line itself, whatever the model: no sexual content
