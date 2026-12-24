@@ -64,7 +64,8 @@ is public in [`backend-patches/`](backend-patches/):
   those chips use its 8-bit mode instead; it is checked at every start, and if that is wrong too they run with it off.
 - **A faster 8-bit mode**: FLUX.2 Klein, Z-Image, MOSS-Image, Krea 2 and Anima run their big matrix products
   in INT8 on the 8 Gen 3, 8 Elite and 8 Elite Gen 5 (MOSS-Image at 8 steps, 1024x1024, Galaxy S25: 62 to 46 seconds; FLUX.2 Klein 9B, Z-Image and Krea 2 too).
-  Qwen Image 2.1 Turbo does so on the 8 Elite, and can be set to it on the 8 Gen 3 and 8 Elite Gen 5. It is the default there; pick NPU in **Run on** for 16-bit.
+  It is the default there; pick NPU in **Run on** for 16-bit. Qwen Image 2.1 Turbo has it as the default on the 8 Elite;
+  on the 8 Gen 3 and 8 Elite Gen 5 pick NPU INT8 for it.
 - **Drop-in fine-tunes**: a CivitAI DiT checkpoint imports as it is; int8, int8 ConvRot, fp8 and mxfp8 files, and 16-bit
   MOSS-Image and Anima ones, become Q8_0 on the phone, INT4 ConvRot files become Q4_0, and a self-made GGUF the engine cannot read is repaired on import.
 - **LoRA, ControlNet and IP-Adapter chosen per render** on SD 1.5 and SDXL, on an NPU whose models are compiled
