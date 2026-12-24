@@ -2,6 +2,7 @@ package com.abrah.nightmare.music
 
 import android.content.ContentValues
 import android.content.Context
+import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -484,6 +485,36 @@ object MusicAudio {
     }.getOrNull()
 
     /**
+     * ⚠ Pure: one decoder buffer in [encoding] ([AudioFormat]'s ENCODING_PCM_*) as little-endian 16-bit PCM. Android hands high-resolution
+     * sound on as it is, a .mov's 24-bit track or a 32-bit float one among it: read as 16-bit it was noise, and twice as long for
+     * float. ⚠ An encoding this does not know throws, so the song is refused and never read as noise.
+     */
+    internal fun to16Bit(pcm: ByteArray, encoding: Int): ByteArray {
+        if (encoding == AudioFormat.ENCODING_PCM_16BIT) return pcm
+        val width = when (encoding) {
+            AudioFormat.ENCODING_PCM_8BIT -> 1
+            AudioFormat.ENCODING_PCM_24BIT_PACKED -> 3
+            AudioFormat.ENCODING_PCM_32BIT, AudioFormat.ENCODING_PCM_FLOAT -> 4
+            else -> throw IllegalArgumentException("sound in an encoding this app cannot read ($encoding)")
+        }
+        val n = pcm.size / width
+        val src = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+        val out = ByteBuffer.allocate(n * 2).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until n) {
+            val at = i * width
+            val v = when (encoding) {
+                // Unsigned, silence at 128.
+                AudioFormat.ENCODING_PCM_8BIT -> ((pcm[at].toInt() and 0xFF) - 128) shl 8
+                AudioFormat.ENCODING_PCM_24BIT_PACKED -> src.getShort(at + 1).toInt()
+                AudioFormat.ENCODING_PCM_32BIT -> src.getInt(at) shr 16
+                else -> (src.getFloat(at).coerceIn(-1f, 1f) * 32767f).toInt()
+            }
+            out.putShort(v.toShort())
+        }
+        return out.array()
+    }
+
+    /**
      * Android's decoder over [source]'s first audio track: [onPcm] gets each output buffer's 16-bit PCM and the channel
      * count it is in. Returns the last sample rate and channel count. ⚠ Throws on failure.
      */
@@ -502,6 +533,10 @@ object MusicAudio {
                 codec.start()
                 val info = MediaCodec.BufferInfo()
                 var inDone = false
+                // ⚠ The decoder's own format says how its samples are written; no key means 16-bit ([to16Bit]).
+                fun encodingOf(f: MediaFormat) =
+                    if (f.containsKey(MediaFormat.KEY_PCM_ENCODING)) f.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
+                var encoding = AudioFormat.ENCODING_PCM_16BIT
                 while (true) {
                     if (!inDone) {
                         val ii = codec.dequeueInputBuffer(10_000)
@@ -519,12 +554,12 @@ object MusicAudio {
                     }
                     val oi = codec.dequeueOutputBuffer(info, 10_000)
                     if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        codec.outputFormat.let { rate = it.getInteger(MediaFormat.KEY_SAMPLE_RATE); channels = it.getInteger(MediaFormat.KEY_CHANNEL_COUNT) }
+                        codec.outputFormat.let { rate = it.getInteger(MediaFormat.KEY_SAMPLE_RATE); channels = it.getInteger(MediaFormat.KEY_CHANNEL_COUNT); encoding = encodingOf(it) }
                     } else if (oi >= 0) {
                         val buf = codec.getOutputBuffer(oi)!!
                         val bytes = ByteArray(info.size)
                         buf.position(info.offset); buf.get(bytes)
-                        onPcm(bytes, channels)
+                        onPcm(to16Bit(bytes, encoding), channels)
                         codec.releaseOutputBuffer(oi, false)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                     }

@@ -309,6 +309,26 @@ class MusicAudioTest {
         }
     }
 
+    /** ⭐ Android decodes high-resolution sound to 24-bit, 32-bit or float: read as 16-bit it was noise, a float song twice as long. */
+    @Test
+    fun `sound decoded in any encoding becomes the same 16-bit samples`() {
+        fun le(bytes: Int, fill: ByteBuffer.() -> Unit) = ByteBuffer.allocate(bytes).order(ByteOrder.LITTLE_ENDIAN).apply(fill).array()
+        fun read(pcm: ByteArray, encoding: Int): List<Int> {
+            val b = ByteBuffer.wrap(MusicAudio.to16Bit(pcm, encoding)).order(ByteOrder.LITTLE_ENDIAN)
+            return List(b.remaining() / 2) { b.getShort().toInt() }
+        }
+        val f = android.media.AudioFormat.ENCODING_PCM_FLOAT
+        assertEquals(listOf(0, 16383, -16383, 32767, -32767), read(le(20) { listOf(0f, 0.5f, -0.5f, 1.5f, -1f).forEach { putFloat(it) } }, f))
+        // 24-bit: 0x123456, then -0x123456 (0xEDCBAA); the low byte goes.
+        val packed = byteArrayOf(0x56, 0x34, 0x12, 0xAA.toByte(), 0xCB.toByte(), 0xED.toByte())
+        assertEquals(listOf(0x1234, 0xEDCB.toShort().toInt()), read(packed, android.media.AudioFormat.ENCODING_PCM_24BIT_PACKED))
+        assertEquals(listOf(0x1234, -2), read(le(8) { putInt(0x12345678); putInt(-0x18000) }, android.media.AudioFormat.ENCODING_PCM_32BIT))
+        assertEquals(listOf(0, -32768, 32512), read(byteArrayOf(-128, 0, -1), android.media.AudioFormat.ENCODING_PCM_8BIT))
+        val same = byteArrayOf(1, 2, 3, 4)
+        assertTrue(same === MusicAudio.to16Bit(same, android.media.AudioFormat.ENCODING_PCM_16BIT))
+        assertTrue(runCatching { MusicAudio.to16Bit(same, android.media.AudioFormat.ENCODING_AC3) }.isFailure)
+    }
+
     @Test
     fun `only a RIFF WAVE song goes to the transcriber as it is, an mp3 or m4a is decoded first`() {
         assertTrue(MusicAudio.isWav(wav(48_000, 2, shortArrayOf(1, 2)).copyOf(12)))
