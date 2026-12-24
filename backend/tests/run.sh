@@ -23,6 +23,14 @@ mkdir -p "$OUT"
 "${CXX:-c++}" -std=c++17 -O2 -Wall "$HERE/prompt_layout_test.cpp" -o "$OUT/prompt_layout_test"
 "$OUT/prompt_layout_test"
 
+# PromptSyntax (native review 1 and 7): no dependencies.
+"${CXX:-c++}" -std=c++17 -O2 -Wall "$HERE/prompt_syntax_test.cpp" -o "$OUT/prompt_syntax_test"
+"$OUT/prompt_syntax_test"
+
+# UpscalerFit (native review 3): no dependencies.
+"${CXX:-c++}" -std=c++17 -O2 -Wall "$HERE/upscaler_fit_test.cpp" -o "$OUT/upscaler_fit_test"
+"$OUT/upscaler_fit_test"
+
 TP="${NM_3RDPARTY_DIR:-$HERE/../3rdparty}"
 [ -d "$TP/xtensor/include" ] && [ -d "$TP/xtl/include" ] \
     || { echo "!! $TP has no xtensor/xtl: run bash backend/fetch_deps.sh first" >&2; exit 1; }
@@ -36,3 +44,9 @@ TP="${NM_3RDPARTY_DIR:-$HERE/../3rdparty}"
     -I"$TP/xtensor/include" -I"$TP/xtl/include" \
     "$HERE/scheduler_timesteps_test.cpp" -o "$OUT/scheduler_timesteps_test"
 "$OUT/scheduler_timesteps_test"
+
+# StartNoise (native review 2): the seed's noise blocks and the variation seed.
+"${CXX:-c++}" -std=c++17 -O2 -Wall -Wno-unused-variable -Wno-sign-compare \
+    -I"$TP/xtensor/include" -I"$TP/xtl/include" \
+    "$HERE/start_noise_test.cpp" -o "$OUT/start_noise_test"
+"$OUT/start_noise_test"

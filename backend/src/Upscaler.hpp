@@ -19,6 +19,7 @@
 #include "MnnUtils.hpp"
 #include "QnnModel.hpp"
 #include "Tiling.hpp"
+#include "UpscalerFit.hpp"
 
 namespace upscaler {
 
@@ -26,6 +27,11 @@ constexpr int kTileSize = 192;
 constexpr int kOutputTileSize = 768;
 constexpr int kMinOverlap = 12;
 constexpr int kScaleFactor = 4;
+// QnnModel::executeUpscalerGraphs copies a tile of exactly this size in and
+// out, and refuses a file that holds another (UpscalerFit.hpp).
+static_assert(kTileSize == upscaler_fit::kTile &&
+                  kOutputTileSize == upscaler_fit::kOutputTile,
+              "the tile loop and UpscalerFit.hpp must agree on the tile");
 
 // Shared 4x tiled upscale driver. `run_tile` receives one CHW float tile
 // (1,3,192,192) and must fill the (1,3,768,768) output tile.
@@ -135,10 +141,14 @@ inline xt::xarray<uint8_t> upscaleWithQnn(
   return upscaleTiled(
       input_image, width, height,
       [&](const std::vector<float> &in, std::vector<float> &out) {
+        // A file that is not a 192 to 768 float upscaler is refused at its
+        // first tile, with a sentence for the person (native review 3).
+        std::string why;
         if (StatusCode::SUCCESS !=
             upscaler_model->executeUpscalerGraphs(
-                const_cast<float *>(in.data()), out.data())) {
-          throw std::runtime_error("Upscaler execution failed for tile");
+                const_cast<float *>(in.data()), out.data(), &why)) {
+          throw std::runtime_error(
+              why.empty() ? "Upscaler execution failed for tile" : why);
         }
       });
 }
