@@ -4,7 +4,6 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -13,6 +12,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import com.abrah.nightmare.DeviceProbe
+import com.abrah.nightmare.LanguageService
 import com.abrah.nightmare.Prefs
 import com.abrah.nightmare.R
 import com.abrah.nightmare.SelectedModel
@@ -25,7 +25,7 @@ import com.abrah.nightmare.SelectedModel
  * (`docs/AGENT-API.md` §5). Started by the Settings switch and, when it was left on, at app
  * start ([syncWith]).
  */
-class ApiService : Service() {
+class ApiService : LanguageService() {
 
     private var server: MiniHttp? = null
 

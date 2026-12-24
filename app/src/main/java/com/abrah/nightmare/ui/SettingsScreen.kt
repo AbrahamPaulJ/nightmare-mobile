@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.dp
+import com.abrah.nightmare.AppLanguage
 import com.abrah.nightmare.Prefs
 
 /**
@@ -1223,11 +1224,6 @@ private fun TagDictionaryCard(
  * its NAME is written under the row, so colour is never the only signal. Wallpaper only on Android 12+.
  */
 /**
- * ⭐ The app's own language (Android 13+, `LocaleManager`, which keeps it across launches and recreates the screen):
- * the phone's, or one of the five the app is written in, each named in itself. Hidden below Android 13, where there
- * is no per-app language to set. `res/xml/locales_config.xml` lists the same five for the system's App languages.
- */
-/**
  * ⭐ What [slot]'s chooser offers, in Settings and in the upscale picker's dropdown (GitHub #189): every upscaler that
  * fits it. ⚠ Rows this phone has no build of are left out: choosing one would fall back on every run.
  */
@@ -1277,18 +1273,28 @@ internal fun UpscalerChoiceSection(
     }
 }
 
+/**
+ * ⭐ The app's own language: the phone's, or one of the five the app is written in, each named in itself.
+ * `res/xml/locales_config.xml` lists the same five for the phone's App languages page.
+ *
+ * ⚠ Kept and applied by the app ([AppLanguage]), not by Android alone: a phone was found that keeps the per-app
+ * language and hands a restarted screen its own language all the same. A pick is stored, written to the phone's
+ * page, and the screen restarts once in it.
+ * ⚠ Still hidden below Android 13, where the phone has no App languages page. The app's own store would work there
+ * too; showing the card there is a decision of its own, not made here.
+ */
 @Composable
 private fun AppLanguageCard() {
     if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return
     val context = LocalContext.current
-    val manager = remember { context.getSystemService(android.app.LocaleManager::class.java) } ?: return
-    val current = remember { manager.applicationLocales.toLanguageTags().substringBefore('-') }
+    // ⚠ Asked once per screen ([AppLanguage.current] calls the system); a pick moves the dot at once, before the restart.
+    var current by remember { mutableStateOf(AppLanguage.current(context)) }
     StudioCard {
         SectionHeading(stringResource(R.string.language_title))
         for ((tag, name) in APP_LANGUAGES) {
             val pick = {
-                manager.applicationLocales =
-                    if (tag.isEmpty()) android.os.LocaleList.getEmptyLocaleList() else android.os.LocaleList.forLanguageTags(tag)
+                current = tag
+                AppLanguage.choose(context, tag)
             }
             Row(Modifier.fillMaxWidth().clickable(onClick = pick), verticalAlignment = Alignment.CenterVertically) {
                 RadioButton(selected = current == tag, onClick = pick)
