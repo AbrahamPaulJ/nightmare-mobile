@@ -148,8 +148,9 @@ object MusicModel {
     fun installCover(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
         COVER_FILES.install(context, COVER_LABEL, onProgress, isCancelled)
 
+    /** ⚠ downloads-5: [ModelInstaller.discard], as [deleteYue]: a plain delete left a stopped download's `.part` / `.mt` beside it. */
     fun deleteCover(context: Context) {
-        COVER_FILES.files.forEach { (p, _) -> COVER_FILES.file(context, p).delete() }
+        COVER_FILES.files.forEach { (p, _) -> ModelInstaller.discard(COVER_FILES.file(context, p)) }
     }
 
     /**
@@ -211,8 +212,9 @@ object MusicModel {
         YUE_FILES.dir(context).let { d -> if (d.list().isNullOrEmpty()) d.delete() }
     }
 
+    /** ⚠ downloads-5: [ModelInstaller.discard], as [deleteYue]: a plain delete left a stopped download's `.part` / `.mt` beside it. */
     fun deleteXl(context: Context) {
-        XL_FILES.file(context, XL_DIT).delete()
+        ModelInstaller.discard(XL_FILES.file(context, XL_DIT))
     }
 
     fun dir(context: Context): File = FILES.dir(context)
