@@ -1,4 +1,6 @@
-﻿import java.util.Properties
+﻿import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -343,7 +345,7 @@ afterEvaluate {
             val xmls = xmlDir.get().asFile.listFiles().orEmpty().filter { it.name.startsWith("TEST-") && it.name.endsWith(".xml") }
             if (xmls.size >= 200) {
                 val root = keptTimes.get().asFile
-                val into = File(root, java.text.SimpleDateFormat("yyyyMMdd-HHmmss").format(java.util.Date()))
+                val into = File(root, SimpleDateFormat("yyyyMMdd-HHmmss").format(Date()))
                 into.mkdirs()
                 xmls.forEach { it.copyTo(File(into, it.name), overwrite = true) }
                 root.listFiles().orEmpty().filter { it.isDirectory }.sortedByDescending { it.name }.drop(3).forEach { it.deleteRecursively() }
