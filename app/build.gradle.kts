@@ -296,7 +296,8 @@ tasks.matching { it.name == "preDevBuild" || it.name == "preReleaseBuild" }.conf
 androidComponents.onVariants { v ->
     val cap = v.name.replaceFirstChar { it.uppercase() }
     val merged = v.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
-    val check = tasks.register("check${cap}Manifest") {
+    // ⚠ Not "check…Manifest": the Android plugin has a task of that name, and the whole build then fails to configure.
+    val check = tasks.register("refuseLibraryStartupIn$cap") {
         inputs.file(merged)
         doLast {
             val text = merged.get().asFile.readText()
