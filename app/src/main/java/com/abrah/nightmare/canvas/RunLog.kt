@@ -165,6 +165,11 @@ data class RunLogState(
     val lastIsDecode: Boolean = false,
     /** A node with steps has finished in this run: what runs after it (save, output) is the run's last part. */
     val stepsDone: Boolean = false,
+    /**
+     * ⭐ When this node's last step landed (`elapsedRealtime`), so its decode slot can fill by time (TG-019); 0 when it
+     * has not, or the node keeps no slot for a decode.
+     */
+    val decodeFromMs: Long = 0L,
 ) {
     val running: Boolean get() = startedAtMs > 0L
 
@@ -193,7 +198,8 @@ data class RunLogState(
     fun fraction(elapsedMs: Long): Float {
         if (stepsDone && progressKey == null && step == null) return 1f
         val origin = if (clockFromMs > 0L) clockFromMs - startedAtMs else 0L
-        return RunProgress.fraction(step, elapsedMs - origin, RunProgress.of(progressKey))
+        val decodingFor = if (decoding && decodeFromMs > 0L) elapsedMs - (decodeFromMs - startedAtMs) else null
+        return RunProgress.fraction(step, elapsedMs - origin, RunProgress.of(progressKey), decodingFor)
     }
     val idle: Boolean get() = !running && lines.isEmpty() && totalMs == null
 

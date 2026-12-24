@@ -60,4 +60,75 @@ class RunProgressTest {
         // After the sampler, the output node is the run's end, not a fresh empty bar.
         assertEquals(1f, RunLogState(now = "output", startedAtMs = 1_000, stepsDone = true).fraction(30_000), 1e-4f)
     }
+
+    /** ⭐ TG-019: "8/8 · 88%" stood still for the whole decode. The decode slot fills by its learned time, never to the end. */
+    @Test
+    fun theDecodeSlotFillsByTimeAndStopsShortOfThePicture() {
+        val moss = RunProgress.Learned(prepMs = 13_000, totalMs = 16_000, decodeMs = 4_000)
+        val share = 0.8125f
+        val atLastStep = share + (1 - share) * 8f / 9
+        val slot = (1 - share) / 9
+        assertEquals(atLastStep, RunProgress.fraction(8 to 9, 20_000, moss, decodingForMs = 0), 1e-4f)
+        assertEquals(atLastStep + slot * 0.5f, RunProgress.fraction(8 to 9, 22_000, moss, decodingForMs = 2_000), 1e-4f)
+        // A decode far slower than learned (the CPU route) waits at the cap, below 100 %.
+        val late = RunProgress.fraction(8 to 9, 600_000, moss, decodingForMs = 580_000)
+        assertEquals(atLastStep + slot * 0.95f, late, 1e-4f)
+        assertTrue(late < 1f)
+        // Never decoded here: the default time.
+        val fresh = RunProgress.fraction(8 to 9, 0, null, decodingForMs = RunProgress.DEFAULT_DECODE_MS / 2)
+        val freshStep = RunProgress.DEFAULT_SHARE + (1 - RunProgress.DEFAULT_SHARE) * 8f / 9
+        assertEquals(freshStep + (1 - RunProgress.DEFAULT_SHARE) / 9 * 0.5f, fresh, 1e-4f)
+    }
+
+    @Test
+    fun theBarNeverGoesBackFromTheLastStepIntoTheDecode() {
+        RunProgress.record("moss", 13_000, 16_000, 4_000)
+        val start = 1_000L
+        val stepping = RunLogState(now = "generate", startedAtMs = start, progressKey = "moss", prepMs = 13_000,
+            step = 7 to 9, askedSteps = 8, lastIsDecode = true)
+        val before = stepping.fraction(20_000)
+        val decoding = stepping.copy(step = 8 to 9, decodeFromMs = start + 21_000)
+        assertTrue(decoding.decoding)
+        var last = before
+        for (ms in listOf(21_000L, 21_500L, 23_000L, 25_000L, 60_000L, 600_000L)) {
+            val f = decoding.fraction(ms)
+            assertTrue("$ms: $f after $last", f >= last)
+            assertTrue("$ms: $f must stay below 100 %", f < 1f)
+            last = f
+        }
+        assertTrue("it moved during the decode", last > decoding.fraction(21_000))
+        // No decode start known (a screenshot, a state made by hand): the old still bar.
+        assertEquals(RunProgress.fraction(8 to 9, 60_000, RunProgress.of("moss")),
+            decoding.copy(decodeFromMs = 0L).fraction(60_000), 1e-4f)
+    }
+
+    @Test
+    fun aPrefSavedBeforeTheDecodeWasLearnedStillParses() {
+        assertEquals(RunProgress.Learned(5, 9, 0), RunProgress.parse("5,9"))
+        assertEquals(RunProgress.Learned(5, 9, 3), RunProgress.parse("5,9,3"))
+        assertEquals("a bad decode field keeps the split", RunProgress.Learned(5, 9, 0), RunProgress.parse("5,9,x"))
+        assertNull(RunProgress.parse("x,9,3"))
+        // A run that measured no decode keeps the decode learned before; one that did averages it.
+        RunProgress.record("moss", 12_000, 16_000, 4_000)
+        RunProgress.record("moss", 14_000, 16_000)
+        assertEquals(RunProgress.Learned(13_000, 16_000, 4_000), RunProgress.of("moss"))
+        RunProgress.record("moss", 13_000, 16_000, 6_000)
+        assertEquals(RunProgress.Learned(13_000, 16_000, 5_000), RunProgress.of("moss"))
+    }
+
+    @Test
+    fun aNodeWithoutADecodeSlotIsUnchanged() {
+        RunProgress.record("sd15", 1_000, 20_000, 4_000)
+        // Not a DiT: its last count is a step like any other, even with a decode start set.
+        val sd = RunLogState(now = "sample", startedAtMs = 1_000, progressKey = "sd15", prepMs = 1_000,
+            step = 21 to 22, decodeFromMs = 5_000)
+        assertTrue(!sd.decoding)
+        val still = RunProgress.fraction(21 to 22, 10_000, RunProgress.of("sd15"))
+        assertEquals(still, sd.fraction(10_000), 1e-4f)
+        assertEquals(still, sd.fraction(100_000), 1e-4f)
+        // A DiT before its last step is not decoding either.
+        val dit = sd.copy(progressKey = "moss", step = 6 to 9, lastIsDecode = true)
+        assertTrue(!dit.decoding)
+        assertEquals(RunProgress.fraction(6 to 9, 0, null), dit.fraction(50_000), 1e-4f)
+    }
 }

@@ -10915,7 +10915,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val clock = android.os.SystemClock.elapsedRealtime()
         val stepped = log.prepMs != null
         if (stepped && n.outcome == Outcome.RAN) {
-            com.abrah.nightmare.canvas.RunProgress.record(log.progressKey, log.prepMs!!, clock - log.clockOrigin())
+            // ⭐ TG-019: a DiT that reached its decode also teaches how long the decode took (last step to node end).
+            val decodeMs = if (log.decoding && log.decodeFromMs > 0L) clock - log.decodeFromMs else 0L
+            com.abrah.nightmare.canvas.RunProgress.record(log.progressKey, log.prepMs!!, clock - log.clockOrigin(), decodeMs)
         }
         runLog = log.copy(
             lines = log.lines +
@@ -10926,6 +10928,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             prepMs = null,
             clockFromMs = if (stepped) clock else log.clockFromMs,
             stepsDone = log.stepsDone || stepped,
+            decodeFromMs = 0L,
         )
     }
 
@@ -10942,10 +10945,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ A node's step count; the first real step fixes how long it prepared (item 88). */
     private fun logProgress(id: String, step: Int, total: Int) {
         val log = runLog
-        val prep = log.prepMs ?: if (step >= 1 && log.progressKey != null) {
-            android.os.SystemClock.elapsedRealtime() - log.clockOrigin()
-        } else null
-        runLog = log.copy(now = logName(id), step = step to total, askedSteps = askedStepsOf(id), prepMs = prep)
+        val clock = android.os.SystemClock.elapsedRealtime()
+        val prep = log.prepMs ?: if (step >= 1 && log.progressKey != null) clock - log.clockOrigin() else null
+        // ⭐ TG-019: a DiT's last step landed, so its decode starts now and the bar's last slot fills by time from here.
+        // A repeat of the same count keeps the first time; any other count is not the decode.
+        val decodeFrom = when {
+            !(log.lastIsDecode && step >= 1 && step == total - 1) -> 0L
+            log.decodeFromMs > 0L && log.step == (step to total) -> log.decodeFromMs
+            else -> clock
+        }
+        runLog = log.copy(now = logName(id), step = step to total, askedSteps = askedStepsOf(id), prepMs = prep,
+            decodeFromMs = decodeFrom)
     }
 
     /** ⭐ A node's own line into the live log: Run and a sweep both. ⚠ Trimmed: the log sets its own indent. */
