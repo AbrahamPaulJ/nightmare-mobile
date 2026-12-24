@@ -13,8 +13,9 @@ import org.robolectric.RobolectricTestRunner
 
 /**
  * ⭐ downloads-4: Music and Describe ([ModelFiles]) check free space before the first byte, as every other big
- * download does, and count what a stopped download already left. ⚠ No server: the address refuses at once, so a
- * check that is missing shows up as a connection error instead of the refusal.
+ * download does, and count what a stopped download already left. ⚠ No server: the address refuses, so a check that
+ * is missing shows up as a connection error instead of the refusal. ⚠ On Windows a refused loopback connect is retried
+ * by the OS, so [aStoppedDownloadAsksOnlyForWhatIsLeft], the one case that reaches the connect, takes about 2 s there.
  */
 @RunWith(RobolectricTestRunner::class)
 class ModelFilesSpaceTest {
