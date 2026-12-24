@@ -126,7 +126,7 @@ class LlmClientAnswerTest {
 
     /** ⭐ Review round 3: a key a header cannot carry is said as such, before anything is sent, and never quoted. */
     @Test fun aKeyAHeaderCannotCarryIsNeverQuoted() {
-        for (key in listOf("sk-secret\nrest", "sk-secret…rest", "sk-secret rest")) {
+        for (key in listOf("sk-secret\nrest", "sk-secret…rest")) {
             val client = LlmClient(base, key, "m")
             for (call in listOf<() -> Any>({ client.models() }, { client.complete(JSONArray(), JSONArray()) })) {
                 val e = runCatching { call() }.exceptionOrNull()
@@ -135,6 +135,6 @@ class LlmClientAnswerTest {
             }
         }
         assertTrue("nothing was sent", seen.isEmpty())
-        assertTrue(LlmClient.keyReads("sk-or-v1-0a_B.c") && LlmClient.keyReads(""))
+        assertTrue(LlmClient.keyReads("sk-or-v1-0a_B.c") && LlmClient.keyReads("my own server's key") && LlmClient.keyReads(""))
     }
 }
