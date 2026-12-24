@@ -6111,6 +6111,24 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     var checkpointsKept by mutableStateOf<Set<String>>(emptySet())
         private set
 
+    /**
+     * ⭐ Delete in the ⋮ of a kept checkpoint's card, after its confirm (review round 3, second reading): the download of an
+     * import that keeps failing, or that a full phone cannot take, went only with Settings, Clean temp files.
+     * ⚠ Not under a download: a Repair may be reading this file. ⚠ The failure under the card was this file's import, so it
+     * goes with it. The files go on IO and what stays is said, as every Delete on Models ([removing]).
+     */
+    fun deleteKeptCheckpoint(label: String, version: LoraSources.Version) {
+        if (installing != null) return
+        val ctx = getApplication<Application>()
+        val key = CheckpointInstall.keyOf(version)
+        if (loraFetchError?.first == version.id) loraFetchError = null
+        removing(
+            "deleted the download of $label",
+            refresh = { checkpointsKept = CheckpointInstall.keptKeys(ctx) },
+            stays = { key in CheckpointInstall.keptKeys(ctx) },
+        ) { CheckpointInstall.deleteKept(ctx, version) }
+    }
+
     /** ⭐ [loraFetch] with the LoRA's NAME — what the chat's download card shows. */
     val loraDownload: Pair<String, ModelInstaller.Progress>?
         get() = loraFetch?.let { (v, p) -> (loraLabels[LORA_INSTALL_PREFIX + v] ?: v) to p }

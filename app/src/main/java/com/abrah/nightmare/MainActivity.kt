@@ -625,6 +625,7 @@ fun HarnessScreen(
                     kind = vm.loraBrowserKind,
                     onDownloadCheckpoint = vm::downloadCheckpoint,
                     kept = vm.checkpointsKept,
+                    onDeleteKept = vm::deleteKeptCheckpoint,
                     onOpenKeySettings = { vm.openSettingsAt(com.abrah.nightmare.ui.SettingsFocus.CIVITAI_KEY) },
                 )
             }
