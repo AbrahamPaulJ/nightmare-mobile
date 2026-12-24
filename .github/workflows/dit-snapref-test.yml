@@ -56,3 +56,38 @@ jobs:
           git -C /tmp/sd apply "$GITHUB_WORKSPACE/backend-patches/dit/${{ matrix.patch }}.sdcpp.patch"
           names /tmp/new -DAFTER && /tmp/new
           $C "$T/${{ matrix.second }}.cpp" $L -o /tmp/second && /tmp/second
+
+  # dit/270 and 272: the strength without a mask gives the masked attention's bytes on the CPU backend. The NPU's half: dit-sim, dit-sim-fa.
+  key-bias:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: The engine's tree with the whole series
+        run: |
+          set -euo pipefail
+          if ! grep -q "272-anima-snapref-strength-no-mask" backend-patches/dit/series; then echo "SKIP=1" >> "$GITHUB_ENV"; exit 0; fi
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          ln -s /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp /tmp/sd
+          for p in $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series"); do
+            case "$p" in
+              *.ggml.patch) git -C /tmp/sd/ggml apply --whitespace=nowarn "$GITHUB_WORKSPACE/$p" ;;
+              *.sdcpp.patch) git -C /tmp/sd apply --whitespace=nowarn "$GITHUB_WORKSPACE/$p" ;;
+            esac
+          done
+      - name: The same bytes as with the mask, and a control that must be seen
+        if: env.SKIP != '1'
+        run: |
+          set -euo pipefail
+          mkdir /tmp/h && printf 'cmake_minimum_required(VERSION 3.14)\nproject(h C CXX)\nadd_subdirectory(/tmp/sd/ggml ggml)\n' > /tmp/h/CMakeLists.txt
+          cmake -S /tmp/h -B /tmp/g -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_BUILD_TESTS=OFF -DGGML_BUILD_EXAMPLES=OFF -DGGML_OPENMP=OFF \
+            -DCMAKE_CXX_FLAGS=-DGGML_MAX_NAME=160 -DCMAKE_C_FLAGS=-DGGML_MAX_NAME=160 > /dev/null
+          cmake --build /tmp/g -j "$(nproc)" --target ggml ggml-cpu ggml-base | tail -1
+          C="g++ -std=c++17 -O1 -w -DGGML_MAX_NAME=160 -I/tmp/sd/src -I/tmp/sd/include -I/tmp/sd/ggml/include -I/tmp/sd/ggml/src -I/tmp/sd/thirdparty"
+          L="$(find /tmp/g -name libggml.a) $(find /tmp/g -name libggml-cpu.a) $(find /tmp/g -name libggml-base.a) -lpthread -ldl"
+          T="$GITHUB_WORKSPACE/backend-patches/dit/tests/272-snapref-strength-no-mask/keybias.cpp"
+          $C "$T" $L -o /tmp/key && /tmp/key
+          $C -DCONTROL "$T" $L -o /tmp/control
+          if /tmp/control > /tmp/c.txt; then echo "the control passed: the test is blind"; exit 1; fi
+          grep -c '^FAIL' /tmp/c.txt

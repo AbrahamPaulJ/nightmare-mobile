@@ -1,0 +1,181 @@
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+index 99064cb..d24cb53 100644
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -467,10 +467,14 @@ public:
+     }
+ };
+ 
++// nightmare (dit/272): builds the flash attention of (q, k, v, scale) in the place of the plain one
++using FlashAttention = std::function<ggml_tensor*(ggml_tensor*, ggml_tensor*, ggml_tensor*, float)>;
++
+ // nightmare (dit/176, out of dit/129): flash attention on q, k and v as the fused projections give them, or nullptr
+ inline ggml_tensor* attend_heads(GGMLRunnerContext* ctx, ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, int64_t head_dim, int64_t dim,
+-                                 ggml_tensor* mask = nullptr) {
+-    ggml_tensor* out = ggml_flash_attn_ext(ctx->ggml_ctx, q, k, v, mask, 1.f / sqrtf((float)head_dim), 0, 0);
++                                 const FlashAttention& flash = nullptr) {
++    const float scale = 1.f / sqrtf((float)head_dim);
++    ggml_tensor* out  = flash ? flash(q, k, v, scale) : ggml_flash_attn_ext(ctx->ggml_ctx, q, k, v, nullptr, scale, 0, 0);
+     if (!ggml_backend_supports_op(ctx->backend, out)) {
+         return nullptr;
+     }
+@@ -485,7 +489,7 @@ inline ggml_tensor* split_half_attention_fused(GGMLRunnerContext* ctx, Linear& q
+                                                ggml_tensor* x_q, ggml_tensor* x_kv, ggml_tensor* q_norm, ggml_tensor* k_norm, float eps,
+                                                ggml_tensor* pe_q, ggml_tensor* pe_k, int64_t head_dim, int64_t dim,
+                                                const std::function<bool(ggml_tensor*&, ggml_tensor*&)>& join = nullptr,
+-                                               ggml_tensor* mask = nullptr) {
++                                               const FlashAttention& flash = nullptr) {
+     if (!ctx->flash_attn_enabled || ctx->backend == nullptr || pe_q == nullptr || pe_k == nullptr ||
+         pe_q->type != GGML_TYPE_F32 || pe_k->type != GGML_TYPE_F32) {
+         return nullptr;
+@@ -502,7 +506,7 @@ inline ggml_tensor* split_half_attention_fused(GGMLRunnerContext* ctx, Linear& q
+     if (v == nullptr || (join && !join(k, v))) {  // join: nightmare (dit/190)
+         return nullptr;
+     }
+-    return attend_heads(ctx, q, k, v, head_dim, dim, mask);
++    return attend_heads(ctx, q, k, v, head_dim, dim, flash);
+ }
+ 
+ __STATIC_INLINE__ bool support_get_rows(ggml_type wtype) {
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index 53ee82e..92a16fa 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -286,7 +286,10 @@ namespace Anima {
+                                                                                : [&](ggml_tensor*& k, ggml_tensor*& v) {
+                                                                                      return tap->join(ctx->ggml_ctx, k, v, AnimaSnapRef::HEADS);
+                                                                                  },
+-                                                                tap == nullptr ? nullptr : tap->mask);
++                                                                tap == nullptr ? FlashAttention()
++                                                                               : [&](ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, float scale) {
++                                                                                     return tap->attend(ctx->ggml_ctx, ctx->backend, q, k, v, scale);
++                                                                                 });
+                 if (fused != nullptr) {
+                     return out_proj->forward(ctx, fused);
+                 }
+@@ -327,7 +330,7 @@ namespace Anima {
+                     auto k16 = ggml_cast(c, k_rope, GGML_TYPE_F16);
+                     auto v16 = ggml_cast(c, ggml_permute(c, v4, 0, 2, 1, 3), GGML_TYPE_F16);
+                     if (tap->join(c, k16, v16, qknorm ? AnimaSnapRef::QKNORM : AnimaSnapRef::COMPOSED)) {
+-                        auto joined = ggml_flash_attn_ext(c, q_rope, k16, v16, tap->mask, 1.f / sqrtf((float)head_dim), 0, 0);
++                        auto joined = tap->attend(c, ctx->backend, q_rope, k16, v16, 1.f / sqrtf((float)head_dim));
+                         ggml_flash_attn_ext_set_prec(joined, GGML_PREC_F32);
+                         return out_proj->forward(ctx, ggml_reshape_3d(c, joined, head_dim * num_heads, L_q, 1));
+                     }
+@@ -689,6 +692,7 @@ namespace Anima {
+         std::vector<float> image_pe_vec;
+         std::vector<ggml_fp16_t> snapref_mask_vec;  // nightmare (dit/193)
+         std::string snapref_mask_key;
++        AnimaSnapRef::Strength snapref_strength;  // nightmare (dit/272)
+         std::vector<float> adapter_q_pe_vec;
+         std::vector<float> adapter_k_pe_vec;
+ 
+@@ -845,21 +849,27 @@ namespace Anima {
+             auto image_pe         = ggml_new_tensor_4d(compute_ctx, GGML_TYPE_F32, 2, 2, config.head_dim / 2, image_pos_len);
+             set_backend_tensor_data(image_pe, image_pe_vec.data());
+             const float key_bias = reader_pe == nullptr && taps != nullptr ? AnimaSnapRef::key_bias() : 0.f;
+-            if (key_bias != 0.f) {  // nightmare (dit/193): one mask for every block; the target's queries are its image tokens
++            if (key_bias != 0.f) {  // nightmare (dit/193): for every block; the target's queries are its image tokens
+                 int64_t refs = 0;
+                 for (const auto& kept : (*taps)[0].kept) {
+                     refs += kept.first->ne[1];
+                 }
+-                const std::string key = std::to_string(refs) + "|" + std::to_string(image_pos_len) + "|" + std::to_string(key_bias);
+-                if (key != snapref_mask_key) {
+-                    AnimaSnapRef::fill_key_mask(snapref_mask_vec, refs, image_pos_len, key_bias);
+-                    snapref_mask_key = key;
+-                    LOG_INFO("snapref: %+.3f on the logits of %lld reference keys", key_bias, (long long)refs);
+-                }
+-                auto mask = ggml_new_tensor_2d(compute_ctx, GGML_TYPE_F16, refs + image_pos_len, image_pos_len);
+-                set_backend_tensor_data(mask, snapref_mask_vec.data());
++                snapref_strength.refs      = refs;
++                snapref_strength.bias      = key_bias;
++                snapref_strength.mask      = nullptr;  // the last graph's
++                snapref_strength.make_mask = [this, refs, image_pos_len, key_bias] {
++                    const std::string key = std::to_string(refs) + "|" + std::to_string(image_pos_len) + "|" + std::to_string(key_bias);
++                    if (key != snapref_mask_key) {
++                        AnimaSnapRef::fill_key_mask(snapref_mask_vec, refs, image_pos_len, key_bias);
++                        snapref_mask_key = key;
++                        LOG_INFO("snapref: %+.3f on the logits of %lld reference keys, by a mask", key_bias, (long long)refs);
++                    }
++                    auto mask = ggml_new_tensor_2d(compute_ctx, GGML_TYPE_F16, refs + image_pos_len, image_pos_len);
++                    set_backend_tensor_data(mask, snapref_mask_vec.data());
++                    return mask;
++                };
+                 for (auto& tap : *taps) {
+-                    tap.mask = mask;
++                    tap.strength = &snapref_strength;
+                 }
+             }
+ 
+diff --git a/src/model/diffusion/anima_snapref.hpp b/src/model/diffusion/anima_snapref.hpp
+index 4268790..2bb8672 100644
+--- a/src/model/diffusion/anima_snapref.hpp
++++ b/src/model/diffusion/anima_snapref.hpp
+@@ -10,7 +10,9 @@
+ //                     a picture each (dit/192), char_duo or duo: the same two with the adapter's 2-character branches on
+ //                     style (dit/193): the picture's art style only, with the adapter's style branch on the reader pass
+ //   NM_SNAPREF_STRENGTH how much the pictures count, linear as the author's simple node: 1 (default) as trained, 0.05 to 2.
+-//                     log(strength) is added to the logits of every reference key (dit/193); at 1 no mask is built at all
++//                     log(strength) is added to the logits of every reference key (dit/193): as the attention's bias on its
++//                     first keys (dit/272), or by a mask where the backend refuses that; at 1 neither
++//   NM_SNAPREF_MASK   1: always by the mask, to compare the two
+ //   NM_SNAPREF_PIXELS the reference is shrunk, never enlarged, to this area (default 512*768; trained up to 1024*1024)
+ //   NM_SNAPREF_DUMP   a folder for the parity test: K, V, and the first call's input and output
+ 
+@@ -20,6 +22,7 @@
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
++#include <functional>
+ #include <string>
+ #include <utility>
+ #include <vector>
+@@ -55,6 +58,30 @@ namespace AnimaSnapRef {
+         }
+         return (float)std::log(std::min(std::max(s, 0.05), 2.0));
+     }
++    // nightmare (dit/272): what the steps' attentions share at a strength that is not the trained one. The mask is made by the first
++    // that needs it, and by none on the HMX: a mask there costs the fast softmax and the kept K and V (dit/123, 130), and 46 MB.
++    struct Strength {
++        int64_t refs = 0;  // the reference's keys, which come first
++        float bias   = 0.f;
++        std::function<ggml_tensor*()> make_mask;
++        ggml_tensor* mask = nullptr;
++
++        ggml_tensor* attend(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, float scale) {
++            static const bool masked = env("NM_SNAPREF_MASK") != nullptr && atoi(env("NM_SNAPREF_MASK")) != 0;
++            if (backend != nullptr && !masked) {
++                ggml_tensor* out = ggml_flash_attn_ext(ctx, q, k, v, nullptr, scale, 0, 0);
++                // the mask is f16: the same number
++                ggml_flash_attn_ext_set_key_bias(out, (int32_t)refs, ggml_fp16_to_fp32(ggml_fp32_to_fp16(bias)));
++                if (ggml_backend_supports_op(backend, out)) {
++                    return out;
++                }
++            }
++            if (mask == nullptr) {
++                mask = make_mask();
++            }
++            return ggml_flash_attn_ext(ctx, q, k, v, mask, scale, 0, 0);
++        }
++    };
+     // Flash attention's mask, f16 [refs + target keys, target queries]: `bias` on the reference's keys, 0 on the target's.
+     inline void fill_key_mask(std::vector<ggml_fp16_t>& mask, int64_t refs, int64_t target, float bias) {
+         mask.assign((refs + target) * target, ggml_fp32_to_fp16(0.f));
+@@ -92,10 +119,15 @@ namespace AnimaSnapRef {
+         ggml_tensor* k = nullptr;
+         ggml_tensor* v = nullptr;
+         std::vector<std::pair<ggml_tensor*, ggml_tensor*>> kept;
+-        ggml_tensor* mask = nullptr;  // dit/193: fill_key_mask's, for a strength that is not the trained one
++        Strength* strength = nullptr;  // dit/272: for a strength that is not the trained one
+         Layout layout = NONE;
+         bool ok        = false;  // the attention went through here
+ 
++        ggml_tensor* attend(ggml_context* ctx, ggml_backend_t backend, ggml_tensor* q, ggml_tensor* k16, ggml_tensor* v16, float scale) const {
++            return strength != nullptr ? strength->attend(ctx, backend, q, k16, v16, scale)
++                                       : ggml_flash_attn_ext(ctx, q, k16, v16, nullptr, scale, 0, 0);
++        }
++
+         bool join(ggml_context* ctx, ggml_tensor*& kt, ggml_tensor*& vt, Layout l) {
+             ok = record || (!kept.empty() && l == layout);
+             for (const auto& [kr, vr] : kept) {

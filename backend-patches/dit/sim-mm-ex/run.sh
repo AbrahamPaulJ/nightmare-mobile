@@ -26,8 +26,8 @@ X=$((2 * N - $(grep -c "CASE == .*F8_E4M3" "$D/simtest.c") + 3 * F + 2 * Q + $(w
 { for c in $(seq 1 "$N"); do echo "simtest v79 $c"; grep -q "CASE == $c).*F8_E4M3" "$D/simtest.c" || echo "simtest v75 $c"; done; for c in $(seq 1 "$F"); do echo "simfa v79 $c"; echo "simfa v75 $c"; echo "simfa v73 $c"; done  # dit/185: below v79 too
   for c in $(seq 1 "$Q"); do echo "simq v79 $c"; echo "simq v75 $c"; done
   for c in $V81; do echo "simtest v81 $c"; done; echo "simtest v81 61 control"
-  echo "simtest v79 2 control"; echo "simtest v79 6 control"; echo "simtest v79 33 control"; echo "simtest v79 35 control"; echo "simtest v79 39 control"; echo "simtest v79 41 control"; echo "simtest v79 44 control"; echo "simtest v79 47 control"; echo "simtest v79 53 control"; echo "simtest v79 56 control"; echo "simtest v79 61 control"; echo "simfa v79 1 control"; echo "simfa v75 1 control"; echo "simq v79 1 control"; } > "$O/list"
-[ "$(grep -vc control "$O/list")" = $X ] && [ "$(grep -c control "$O/list")" = 15 ] || { echo "the list is not $X cases and 15 controls"; exit 1; }
+  echo "simtest v79 2 control"; echo "simtest v79 6 control"; echo "simtest v79 33 control"; echo "simtest v79 35 control"; echo "simtest v79 39 control"; echo "simtest v79 41 control"; echo "simtest v79 44 control"; echo "simtest v79 47 control"; echo "simtest v79 53 control"; echo "simtest v79 56 control"; echo "simtest v79 61 control"; echo "simfa v79 1 control"; echo "simfa v75 1 control"; echo "simfa v79 5 control"; echo "simq v79 1 control"; } > "$O/list"
+[ "$(grep -vc control "$O/list")" = $X ] && [ "$(grep -c control "$O/list")" = 16 ] || { echo "the list is not $X cases and 16 controls"; exit 1; }
 # PART=<i>/<n>: every n-th line of the list from the i-th (CI runs the parts side by side); the whole list is counted first
 PART=${PART:-1/1}; I=${PART%/*} M=${PART#*/}
 awk -v i="$I" -v m="$M" "NR % m == i % m" "$O/list" > "$O/part"; X=$(grep -vc control "$O/part" || true) K=$(grep -c control "$O/part" || true)
