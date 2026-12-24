@@ -815,19 +815,19 @@ object MusicNode : NodeType {
             say("the cover's score, transcribed before")
             return abc.readText().also { RunFacts.keepPrivate(it) }
         }
-        // ⚠ `yue-transcribe` reads WAV only ("Not a valid WAV buffer" on a tester's MP3s, 1.6.409): any other song is
+        // ⚠ `yue-transcribe` reads WAV only ("Not a valid WAV buffer" on a tester's MP3s, 1.6.409), and not every WAV: any other song is
         // streamed into a 16-bit WAV file here first ([MusicAudio.decodeToWav]).
         val audio = File(dir, "cover_$key.wav")
         val head = runCatching {
             context.contentResolver.openInputStream(parsed)?.use { s ->
                 // ⚠ Not readNBytes: that is API 33, minSdk is 31.
-                val b = ByteArray(12)
+                val b = ByteArray(MusicAudio.WAV_HEAD)
                 var n = 0
                 while (n < b.size) { val r = s.read(b, n, b.size - n); if (r < 0) break; n += r }
                 b.copyOf(n)
             }
         }.getOrNull() ?: throw IllegalStateException("the Cover song cannot be read: choose it again")
-        if (MusicAudio.isWav(head)) {
+        if (MusicAudio.engineReadsWav(head)) {
             context.contentResolver.openInputStream(parsed)?.use { input -> audio.outputStream().use { input.copyTo(it) } }
         } else {
             onProgress(Ops.Progress(0, 0, 0L, phase = "decoding the cover song"))

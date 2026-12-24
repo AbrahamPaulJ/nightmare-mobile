@@ -454,12 +454,39 @@ object MusicAudio {
     val COVER_MIMES = arrayOf("audio/*", "video/*", "application/ogg")
 
     /**
-     * ⚠ Pure: whether a song whose first bytes are [head] goes to `yue-transcribe` as it is. The engine's reader
-     * (`wav.h`, `read_wav_buf`) takes RIFF/WAVE only (PCM16, PCM24 or float32, any rate), so everything else (MP3,
-     * AAC, Ogg, FLAC, a video) is decoded to a WAV first: the tester's MP3s failed with "Not a valid WAV buffer".
+     * ⚠ Pure: whether a song whose first bytes are [head] is a WAV. The engine's reader (`wav.h`, `read_wav_buf`) takes
+     * RIFF/WAVE only, and only some kinds of it ([engineReadsWav]), so everything else (MP3, AAC, Ogg, FLAC, a video) is
+     * decoded to a WAV first: the tester's MP3s failed with "Not a valid WAV buffer".
      */
     fun isWav(head: ByteArray): Boolean =
         head.size >= 12 && String(head, 0, 4, Charsets.US_ASCII) == "RIFF" && String(head, 8, 4, Charsets.US_ASCII) == "WAVE"
+
+    /** How much of a song [engineReadsWav] looks at: past the `bext` and `JUNK` chunks a recorder writes before `fmt `. */
+    const val WAV_HEAD = 4096
+
+    /**
+     * ⚠ Pure: whether the engine's reader takes the WAV that starts with [head] ([WAV_HEAD] bytes): PCM16, PCM24 or float32, plain or
+     * extensible (`wav.h`). An 8-bit, 32-bit integer or ADPCM one was sent as it is and refused ("Unsupported: format=..."), though
+     * Android decodes it like any other song. ⚠ True when `fmt ` is not in [head]: the engine then looks for itself.
+     */
+    fun engineReadsWav(head: ByteArray): Boolean {
+        if (!isWav(head)) return false
+        val b = ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN)
+        var pos = 12L
+        while (pos + 24 <= head.size) {
+            val at = pos.toInt()
+            val len = b.getInt(at + 4).toLong() and 0xffffffffL
+            if (String(head, at, 4, Charsets.US_ASCII) == "fmt ") {
+                var format = b.getShort(at + 8).toInt() and 0xffff
+                val bits = b.getShort(at + 22).toInt() and 0xffff
+                // Extensible: the real format is the first two bytes of its GUID.
+                if (format == 0xfffe && len >= 40 && at + 34 <= head.size) format = b.getShort(at + 32).toInt() and 0xffff
+                return (format == 1 && (bits == 16 || bits == 24)) || (format == 3 && bits == 32)
+            }
+            pos += 8 + len + (len and 1L)
+        }
+        return true
+    }
 
     /**
      * ⚠ Pure: [pcm] as a 16-bit PCM WAV for the engines. ⚠ More than two channels (a video's 5.1) keeps the first two:

@@ -339,6 +339,31 @@ class MusicAudioTest {
         assertFalse(MusicAudio.isWav(ByteArray(0)))
     }
 
+    /** ⭐ The engine refuses an 8-bit, 32-bit integer or ADPCM WAV, which Android decodes as it does an MP3. */
+    @Test
+    fun `a wav the transcriber cannot read is decoded first`() {
+        fun head(format: Int, bits: Int, sub: Int? = null, before: Int = 0): ByteArray {
+            val fmt = if (sub == null) 16 else 40
+            val b = ByteBuffer.allocate(12 + (if (before > 0) 8 + before else 0) + 8 + fmt + 8).order(ByteOrder.LITTLE_ENDIAN)
+            b.put("RIFF".toByteArray()).putInt(1000).put("WAVE".toByteArray())
+            if (before > 0) b.put("bext".toByteArray()).putInt(before).put(ByteArray(before))
+            b.put("fmt ".toByteArray()).putInt(fmt).putShort(format.toShort()).putShort(2).putInt(48_000)
+                .putInt(48_000 * 2 * bits / 8).putShort((2 * bits / 8).toShort()).putShort(bits.toShort())
+            if (sub != null) b.putShort(22).putShort(bits.toShort()).putInt(3).putShort(sub.toShort()).put(ByteArray(14))
+            b.put("data".toByteArray()).putInt(100)
+            return b.array()
+        }
+        for (ok in listOf(head(1, 16), head(1, 24), head(3, 32), head(0xfffe, 24, sub = 1), head(1, 16, before = 602))) {
+            assertTrue(MusicAudio.engineReadsWav(ok))
+        }
+        for (no in listOf(head(1, 8), head(1, 32), head(3, 64), head(2, 4), head(0xfffe, 32, sub = 1), head(1, 32, before = 602))) {
+            assertFalse(MusicAudio.engineReadsWav(no))
+        }
+        // Not seen in what was read: the engine looks for itself. And an MP3 is no WAV at all.
+        assertTrue(MusicAudio.engineReadsWav(head(1, 32, before = 602).copyOf(100)))
+        assertFalse(MusicAudio.engineReadsWav("ID3 and much more of an mp3 file".toByteArray()))
+    }
+
     @Test
     fun `the cover picker offers every audio file and a video's sound`() {
         val m = MusicAudio.COVER_MIMES.toList()
