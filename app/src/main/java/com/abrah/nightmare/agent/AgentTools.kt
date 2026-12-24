@@ -284,7 +284,13 @@ class AgentTools(
             // ⭐ CHECK-B: [Graph.withNewPicture], as every other picker: the old picture's mask and crop sat on this one.
             g = g.withNewPicture(node, own.absolutePath)
         }
+        val placed = g
         g = applyOverrides(g, host.types, req, spec) { _, _ -> throw ApiError(400, "send pictures with input_images") }
+        // ⚠⚠ The Local API's rule (audit A07-1) held in every door but this one. A model that wrote a result's url or
+        // "attachment:1" straight into a picture node's `uri` replaced the person's picked photo with a path that opens nothing.
+        com.abrah.nightmare.api.foreignFile(g, placed) { false }?.let { (id, k) ->
+            throw ApiError(400, "\"$k\" on \"$id\" cannot be set to a file. Place a picture with input_images, or ask the person to pick the file")
+        }
         } catch (e: Exception) {
             copies.forEach { it.delete() }
             throw e

@@ -420,4 +420,21 @@ class AgentCanvasTest {
         assertTrue("nothing to ask about", asked.isEmpty())
         assertEquals(before, vm.canvas.workflow.graph)
     }
+
+    /** ⭐ Review round 3: only input_images places a picture; a path or url written into the node replaced the picked photo. */
+    @Test
+    fun aPathWrittenIntoAPictureNodeIsRefused() {
+        val (photo, gen) = withPickedFiles()
+        val before = vm.canvas.workflow.graph
+        for (uri in listOf("/results/r1/image.png", "attachment:1", "/data/user/0/com.abrah.nightmare/files/results/a.png", "content://media/external/images/media/12")) {
+            val r = call("set_params", JSONObject().put("params", JSONObject().put(photo, JSONObject().put("uri", uri))).toString())
+            assertFalse(uri, r.ok)
+            assertTrue(r.json.toString(), "input_images" in r.json.getString("error"))
+        }
+        assertFalse(call("set_params", """{"params":{"$gen":{"control_image":"/results/r1/image.png"}}}""").ok)
+        assertEquals(before, vm.canvas.workflow.graph)
+        // ⭐ Taking a picture out is still an edit.
+        assertTrue(call("set_params", """{"params":{"$photo":{"uri":""}}}""").ok)
+        assertEquals("", vm.canvas.workflow.graph.byId[photo]!!.params["uri"])
+    }
 }
