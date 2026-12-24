@@ -1366,10 +1366,12 @@ class SdSampler(
      * ⚠ The render size, and only when no paste is coming. With a mask painted
      * the output is the FRAME at its own resolution — the patch goes back where
      * it was cut from — and that size is not knowable from the params alone.
+     * ⚠ A mask PICTURE, wired or picked, is a mask too (review canvas-and-mask-3).
      */
     override fun outputSize(node: Node): Pair<Int, Int>? {
         val p = effectiveParams(node)
-        if (inpaint && (MaskNode.opsOf(node.type, p).orEmpty().isNotBlank() || paddingOf(p) != null)) return null
+        val maskPicture = node.inputs[MASK_PORT] != null || !p[MASK_IMAGE].isNullOrBlank()
+        if (inpaint && (MaskNode.opsOf(node.type, p).orEmpty().isNotBlank() || maskPicture || paddingOf(p) != null)) return null
         return (p["width"]?.toIntOrNull() ?: 0) to (p["height"]?.toIntOrNull() ?: 0)
     }
 
