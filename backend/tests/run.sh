@@ -23,6 +23,10 @@ mkdir -p "$OUT"
 "${CXX:-c++}" -std=c++17 -O2 -Wall "$HERE/prompt_layout_test.cpp" -o "$OUT/prompt_layout_test"
 "$OUT/prompt_layout_test"
 
+# TensorIo (integer SDXL IO on soc 85): no dependencies.
+"${CXX:-c++}" -std=c++17 -O2 -Wall "$HERE/tensor_io_test.cpp" -o "$OUT/tensor_io_test"
+"$OUT/tensor_io_test"
+
 TP="${NM_3RDPARTY_DIR:-$HERE/../3rdparty}"
 [ -d "$TP/xtensor/include" ] && [ -d "$TP/xtl/include" ] \
     || { echo "!! $TP has no xtensor/xtl: run bash backend/fetch_deps.sh first" >&2; exit 1; }
