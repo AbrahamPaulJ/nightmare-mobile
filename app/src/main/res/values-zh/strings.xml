@@ -382,6 +382,7 @@
     <string name="describe_replace">替换提示词</string>
     <string name="describe_failed">无法描述图片：%1$s</string>
     <string name="describe_unreadable">图片已无法读取</string>
+    <string name="describe_empty">模型没有为这张图片写出任何内容。请换一张图片，或在“生成”中换一个选项</string>
     <string name="describe_needs_title">描述图片需要下载模型</string>
     <string name="describe_needs_body">%1$s 根据图片写提示词，在手机上离线运行。下载（%2$s）？下载完成后图片会立即被描述。</string>
     <string name="describe_about">根据图片写提示词：提示词上的图片按钮。Florence-2 PromptGen（微软、MiaoshouAI），在 CPU 上离线运行。</string>
@@ -971,6 +972,8 @@
     <string name="post_adjust_now">调整</string>
     <string name="post_failed">未更改：%1$s</string>
     <string name="post_no_memory">手机内存不足</string>
+    <string name="run_no_memory">手机内存不足。请调小尺寸或关闭其他应用，然后重新运行。</string>
+    <string name="run_threw">运行因错误而停止（%1$s）。请重新运行，或分享报告。</string>
     <string name="cd_look_back">上一个效果</string>
     <string name="cd_look_forward">下一个效果</string>
     <string name="post_processing">后期处理</string>

@@ -154,6 +154,9 @@ object VisionDescriber : DescribeModel {
 
     override fun bytesOnDisk(context: Context): Long = FILES.bytesOnDisk(context) + VlmEngine.bytesOnDisk(context)
 
+    /** ⚠ The engine too: it is fetched first and goes with this model's Delete, so a download stopped after it left it. */
+    override fun leftBytes(context: Context): Long = FILES.leftBytes(context) + VlmEngine.bytesOnDisk(context)
+
     @Volatile
     override var installed: Boolean = false
         private set

@@ -33,6 +33,8 @@ interface DescribeModel {
     fun refresh(context: Context)
     fun isInstalled(context: Context): Boolean
     fun bytesOnDisk(context: Context): Long
+    /** ⭐ downloads-5: what a stopped download left of it ([ModelFiles.leftBytes]): its card's "Incomplete" and Delete. */
+    fun leftBytes(context: Context): Long
     fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false })
     fun delete(context: Context)
     fun trim()
@@ -50,8 +52,32 @@ internal class ModelFiles(val dirName: String, val base: String, val files: List
 
     fun bytesOnDisk(context: Context): Long = dir(context).listFiles()?.sumOf { it.length() } ?: 0L
 
+    /**
+     * ⭐ downloads-5: the bytes of these files on the phone, a stopped download's included: a whole file, its `.part`, or
+     * what its `.mt` holds ([ModelInstaller.partialBytes]). 0 when nothing of it is here.
+     */
+    fun leftBytes(context: Context): Long = files.sumOf { (p, _) -> ModelInstaller.partialBytes(file(context, p)) }
+
+    /** ⭐ downloads-5: some of it is here but not all: the card says "Incomplete" and offers Repair and Delete ([incomplete]). */
+    fun partial(context: Context): Boolean = incomplete(isInstalled(context), leftBytes(context))
+
+    companion object {
+        /**
+         * ⚠ Pure, downloads-5: a card's "Incomplete": not installed, and some of its bytes are here (a cancelled or killed
+         * download's `.part` or `.mt`, or some of its files). The same state a half-present catalogue model shows
+         * ([ModelSpec.partial]), so its leftover gigabytes have a Delete. ⚠ Unlike that rule, a `.part` counts here: these
+         * cards had no other way to free a stopped 5 GB download.
+         */
+        fun incomplete(installed: Boolean, leftBytes: Long): Boolean = !installed && leftBytes > 0L
+    }
+
     fun install(context: Context, label: String, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
         dir(context).mkdirs()
+        // ⚠ downloads-4: Music's 4-5 GB and Describe's 2.8 GB ran /data down to 0 bytes before a raw ENOSPC (the
+        // parallel `.mt` is sparse, so nothing fails early). What is already here, partials included, is not asked for.
+        ModelInstaller.requireFreeSpace(dir(context), files.sumOf { (p, size) ->
+            (size - ModelInstaller.partialBytes(file(context, p))).coerceAtLeast(0L)
+        })
         var before = 0L
         for ((path, size) in files) {
             val target = file(context, path)
@@ -125,6 +151,8 @@ object ImageCaption : DescribeModel {
     override fun isInstalled(context: Context): Boolean = FILES.isInstalled(context)
 
     override fun bytesOnDisk(context: Context): Long = FILES.bytesOnDisk(context)
+
+    override fun leftBytes(context: Context): Long = FILES.leftBytes(context)
 
     @Volatile
     override var installed: Boolean = false
@@ -383,6 +411,8 @@ object ImageTagger : DescribeModel {
     override fun isInstalled(context: Context): Boolean = FILES.isInstalled(context)
 
     override fun bytesOnDisk(context: Context): Long = FILES.bytesOnDisk(context)
+
+    override fun leftBytes(context: Context): Long = FILES.leftBytes(context)
 
     @Volatile
     override var installed: Boolean = false

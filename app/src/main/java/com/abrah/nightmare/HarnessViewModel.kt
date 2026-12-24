@@ -77,6 +77,13 @@ private const val SHARE_MAX_PICTURES = 8
 internal fun keepsDraft(key: String?, keep: Boolean): Boolean = keep && key != null && !key.startsWith("saved:")
 
 /**
+ * ⭐ Review error-paths-5: a describe that came back empty (a preamble-only answer, or the model's files gone) says
+ * what happened and what to try. It said "Could not describe the picture: Qwen3-VL 4B", the model's name as the reason.
+ */
+internal fun describedNothing(context: Context): java.io.IOException =
+    java.io.IOException(context.getString(R.string.describe_empty))
+
+/**
  * ⚠ Pure: whether [draft] can be the draft of the flow [fresh] builds: what feeds its Output is the same node, of the
  * same kind (a video node or not). Saved #8046 (a nubia Z80 Ultra, 1.6.284, a screen recording): Use on MiniMax H3,
  * Text to video, and the canvas stayed on the SD 1.5 Text to image flow. The Text to video draft HELD that flow (a
@@ -3955,8 +3962,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             label = text(R.string.music_tool_label),
             bytes = m.bytes,
             installed = ok,
-            onDisk = if (ok) m.bytesOnDisk(ctx) else 0L,
+            // ⭐ downloads-5: a stopped download's bytes: "Incomplete", Repair, and a Delete that says what it frees.
+            onDisk = if (ok) m.bytesOnDisk(ctx) else m.FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_INSTALL_ID) installProgress else null,
+            partial = m.FILES.partial(ctx),
             onCpu = DeviceProbe.caps().let { it.known && m.npuWrong(it.arch, it.ditNoHmx) },
         )
     }
@@ -4021,8 +4030,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             label = m.XL_LABEL,
             bytes = m.XL_FILES.bytes,
             installed = ok,
-            onDisk = if (ok) m.xlOnDisk(ctx) else 0L,
+            onDisk = if (ok) m.xlOnDisk(ctx) else m.XL_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_XL_INSTALL_ID) installProgress else null,
+            partial = m.isXlPartial(ctx),
             supported = DeviceProbe.caps().let { m.xlRuns(it.arch, it.known, it.ditNoHmx) },
         )
     }
@@ -4112,6 +4122,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         installProgress = ModelInstaller.Progress("downloading", 0, e.bytes)
         refreshMrj()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            var saved: java.io.File? = null
+            // ⚠ Until a DiT import says its file passed its checks, a failure is the file's ([MrjCatalog.keepsSaved]).
+            var refused = true
             try {
                 // ⭐ The bar counts the bytes read from the network, for every kind.
                 var read = 0L
@@ -4132,13 +4145,24 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         return n
                     }
                 }
+                // ⭐⭐ downloads-6 (the user's choice, 2026-12-24): saved to a resumable part file first and imported from it
+                // when the phone has room for both copies, so a drop or a kill resumes on the next Download; streamed
+                // straight into the import as before when it has not ([MrjCatalog.saveFirst]).
+                val file = MrjCatalog.saveFirst(ctx, e, { p -> viewModelScope.launch { tickProgress(p) } }, { cancelInstall })
+                fun source(): java.io.InputStream = file?.let { java.io.FileInputStream(it) } ?: run { read = 0L; counted() }
+                saved = file
+                // ⚠ The import's own steps on the bar only after a saved download: a stream's bar is its network bytes.
+                val importing: (ModelInstaller.Progress) -> Unit = { p -> if (file != null) viewModelScope.launch { tickProgress(p) } }
                 val label = when (e.kind) {
-                    MrjCatalog.Kind.DIT -> CustomModels.importDit(ctx, e.id, null, open = { read = 0L; counted() }, isCancelled = { cancelInstall }).label
+                    MrjCatalog.Kind.DIT -> CustomModels.importDit(
+                        ctx, e.id, null, open = { source() }, onProgress = importing, isCancelled = { cancelInstall },
+                        onVerdict = { ok -> refused = !ok },
+                    ).label
                     MrjCatalog.Kind.SD15, MrjCatalog.Kind.SDXL ->
-                        CustomModels.import(ctx, e.id, open = { read = 0L; counted() }, isCancelled = { cancelInstall }).label
+                        CustomModels.import(ctx, e.id, open = { source() }, onProgress = importing, isCancelled = { cancelInstall }).label
                     MrjCatalog.Kind.UPSCALER -> UpscalerCatalog.importCustom(ctx, e.id, "bin") {
                         // ⭐ His upscaler zips hold one `upscaler.bin`.
-                        val z = java.util.zip.ZipInputStream(counted())
+                        val z = java.util.zip.ZipInputStream(source())
                         while (true) {
                             val entry = z.nextEntry ?: throw java.io.IOException("${e.file} has no .bin inside")
                             if (entry.name.endsWith(".bin", ignoreCase = true)) break
@@ -4146,14 +4170,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         z
                     }.label
                 }
+                // ⭐ A good import: the saved copy goes, so the model lives in one place only.
+                file?.let { ModelInstaller.discard(it) }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     downloadSucceeded(label)
                     say("installed $label from Mr.J")
                 }
             } catch (x: ModelInstaller.Cancelled) {
+                // ⚠ The part file stays: the next Download resumes it.
                 withContext(kotlinx.coroutines.Dispatchers.Main) { downloadCancelled() }
             } catch (x: Throwable) {
                 if (x is kotlinx.coroutines.CancellationException) throw x
+                // ⚠ A drop mid-download keeps its part file, to resume. A whole file the import refused is deleted, as
+                // [downloadCheckpoint] does. ⚠ downloads-6: one whose import failed on the engine, the parts or the storage
+                // is kept, so the next try does not download the 2 to 7 GB again ([MrjCatalog.keepsSaved]).
+                saved?.takeUnless { MrjCatalog.keepsSaved(x, refused) }?.let { ModelInstaller.discard(it) }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     ErrorReport.record(x)
                     modelError = text(R.string.models_import_failed, x.message.toString())
@@ -4201,8 +4232,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             label = m.YUE_LABEL,
             bytes = m.YUE_FILES.bytes,
             installed = ok,
-            onDisk = if (ok) m.yueOnDisk(ctx) else 0L,
+            onDisk = if (ok) m.yueOnDisk(ctx) else m.YUE_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_YUE_INSTALL_ID) installProgress else null,
+            partial = m.YUE_FILES.partial(ctx),
             supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.ditNoHmx) },
             npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.ditNoHmx) },
         )
@@ -4266,8 +4298,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             label = m.FLASH_LABEL,
             bytes = m.FLASH_FILES.bytes,
             installed = ok,
-            onDisk = if (ok) m.flashOnDisk(ctx) else 0L,
+            onDisk = if (ok) m.flashOnDisk(ctx) else m.FLASH_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_FLASH_INSTALL_ID) installProgress else null,
+            partial = m.FLASH_FILES.partial(ctx),
             // ⚠⚠ Never offered where it would run on the CPU ([com.abrah.nightmare.music.MusicModel.flashRuns]).
             supported = DeviceProbe.caps().let { m.flashRuns(it.arch, it.known, it.ditNoHmx) },
         )
@@ -4399,8 +4432,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             label = m.COVER_LABEL,
             bytes = m.COVER_FILES.bytes,
             installed = ok,
-            onDisk = if (ok) m.coverOnDisk(ctx) else 0L,
+            onDisk = if (ok) m.coverOnDisk(ctx) else m.COVER_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_COVER_INSTALL_ID) installProgress else null,
+            partial = m.COVER_FILES.partial(ctx),
             supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.ditNoHmx) },
             npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.ditNoHmx) },
         )
@@ -4856,12 +4890,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         describeRows = com.abrah.nightmare.DescribeMode.models.associateWith { m ->
             m.refresh(ctx)
+            // ⭐ downloads-5: a stopped download's bytes: "Incomplete", Repair, and a Delete that says what it frees.
+            val left = if (m.installed) 0L else m.leftBytes(ctx)
             com.abrah.nightmare.ui.ToolRow(
                 label = describeLabel(m),
                 bytes = m.bytes,
                 installed = m.installed,
-                onDisk = if (m.installed) m.bytesOnDisk(ctx) else 0L,
+                onDisk = if (m.installed) m.bytesOnDisk(ctx) else left,
                 progress = if (installing == m.installId) installProgress else null,
+                partial = com.abrah.nightmare.ModelFiles.incomplete(m.installed, left),
             )
         }
     }
@@ -4952,7 +4989,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     val photo = ops.images.get(picture) ?: com.abrah.nightmare.AddObjects.load(ctx, picture)
                         ?: throw java.io.IOException(ctx.getString(com.abrah.nightmare.R.string.describe_unreadable))
                     val text = mode.describe(ctx, photo)
-                    com.abrah.nightmare.MinorSafety.require(text ?: throw java.io.IOException(mode.model.label))
+                    com.abrah.nightmare.MinorSafety.require(text ?: throw describedNothing(ctx))
                 }
             }
             // ⚠ Cancelled from its own dialog ([com.abrah.nightmare.vlm.VisionDescriber.cancel]): nothing to say.
@@ -11153,7 +11190,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime())
         if (!modelsPresentOrAsk()) return@run
         if (!ops.ensureBackendFor(canvas.workflow.graph, typesFor(canvas.workflow.graph))) {
-            runError = backendRefusal(namesNoKey = false)
+            // ⚠ Review error-paths-2: `false` here told a person with only a song model "no model installed".
+            runError = backendRefusal(graphNamesNoKey(canvas.workflow.graph))
             return@run
         }
         // ⚠⚠ **Refused, not guessed.** A graph with two unconsumed image nodes
@@ -11200,7 +11238,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // `releaseBackendIfTooBig`, so a model over the RAM gate (MOSS on 12 GB) is gone when run 2 starts, and
             // `runWorkflow` cannot start one from nothing: `GET /handles unreachable`, 1 of 10 done.
             if (i > 0 && !ops.ensureBackendFor(graph, typesFor(graph))) {
-                runError = backendRefusal(namesNoKey = false)
+                runError = backendRefusal(graphNamesNoKey(graph))
                 say("batch: stopped. $runError", bad = true)
                 break
             }
@@ -11340,6 +11378,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         estimateBatch(BatchParams.runCount(canvas.workflow.graph), lastRunMs, lastResultBytes)
 
     private var lastResultBytes: Long? = null
+
+    /** ⭐ [graph] names no context key: [backendRefusal]'s question, asked as [runCanvas] asks it. */
+    private fun graphNamesNoKey(graph: Graph): Boolean =
+        runCatching { contextKeyModels(graph, typesFor(graph)).isEmpty() }.getOrDefault(false)
 
     /**
      * ⭐ Why Run could not even start — ONE sentence for Run and for a sweep.
@@ -12252,7 +12294,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ Whether the engine was stuck when Cancel was pressed ([cancelRun]); read by [run]'s cancel, cleared at its end. */
     private var stuckAtCancel = false
 
-    private fun run(
+    /** ⭐ What the run bar says when a run ends on a [Throwable] that is not a failure the run reported itself. */
+    private fun thrownMessage(e: Throwable): String =
+        if (e is OutOfMemoryError) text(R.string.run_no_memory)
+        else text(R.string.run_threw, listOfNotNull(e.javaClass.simpleName, e.message).joinToString(": "))
+
+    @androidx.annotation.VisibleForTesting
+    internal fun run(
         label: String,
         /** ⭐ The catalogue models this run loads, when the caller knows them ([runsBesideDownload]). */
         uses: (() -> List<String>)? = null,
@@ -12343,6 +12391,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // project has already lost a session to an op that failed in
                 // silence (`notes/HANDOFF.md` §5).
                 say("$label threw ${e.javaClass.simpleName}: ${e.message}", bad = true)
+                // ⚠⚠ Review error-paths-1: a log line only, and an OutOfMemoryError or a missing native library ended
+                // the Run with no red line, no report and the "done" chime ([RunAlert] reads [runError] below).
+                // ⚠ Errors only on the run bar: an Exception that gets here may follow a [runError] the block wrote.
+                ErrorReport.record(e)
+                if (e is Error && label != "health") runError = thrownMessage(e)
             } finally {
                 // ⚠ FIRST in the finally: every other line here can throw, and a
                 // breadcrumb left behind turns the next routine reclaim into a

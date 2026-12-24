@@ -37,7 +37,7 @@ object CheckpointInstall {
         val ext = if (file.name.endsWith(".gguf", ignoreCase = true)) "gguf" else "safetensors"
         val part = File(scratch, "ckpt_${version.id.filter { it.isLetterOrDigit() }.take(16)}.$ext.part")
         // ⚠ Room for the download AND the import's own copy (a 16-bit file is converted, others are copied in).
-        ModelInstaller.requireFreeSpace(scratch, 2 * resolved.bytes - part.length().coerceAtMost(resolved.bytes))
+        ModelInstaller.requireFreeSpace(scratch, 2 * resolved.bytes - ModelInstaller.partialBytes(part).coerceAtMost(resolved.bytes))
         ModelInstaller.fetch(resolved.url, part, resolved.bytes, "downloading", onProgress, isCancelled)
         if (file.sha256 != null) {
             onProgress(ModelInstaller.Progress("verifying", resolved.bytes, resolved.bytes))

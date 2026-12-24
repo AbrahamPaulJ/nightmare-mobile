@@ -385,6 +385,7 @@
     <string name="describe_replace">Заменить промпт</string>
     <string name="describe_failed">Не удалось описать картинку: %1$s</string>
     <string name="describe_unreadable">картинку больше нельзя прочитать</string>
+    <string name="describe_empty">модель ничего не написала об этой картинке. Попробуйте другую картинку или другой вариант в «Писать»</string>
     <string name="describe_needs_title">Для описания нужна модель</string>
     <string name="describe_needs_body">%1$s пишет промпт по картинке, на телефоне без интернета. Скачать (%2$s)? Картинка опишется, как только загрузка закончится.</string>
     <string name="describe_about">Пишет промпт по картинке: кнопка с картинкой у промпта. Florence-2 PromptGen (Microsoft, MiaoshouAI), без интернета, на процессоре.</string>
@@ -986,6 +987,8 @@
     <string name="post_adjust_now">Применить</string>
     <string name="post_failed">Не изменено: %1$s</string>
     <string name="post_no_memory">не хватило памяти телефона</string>
+    <string name="run_no_memory">Не хватило памяти телефона. Уменьшите размер или закройте другие приложения и запустите снова.</string>
+    <string name="run_threw">Запуск остановился из-за ошибки (%1$s). Запустите снова или поделитесь отчётом.</string>
     <string name="cd_look_back">Предыдущий вариант</string>
     <string name="cd_look_forward">Следующий вариант</string>
     <string name="post_processing">Постобработка</string>
