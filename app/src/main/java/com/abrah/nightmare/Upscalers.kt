@@ -295,6 +295,41 @@ object UpscalerCatalog {
         name.isNotBlank() && name.none { it == '/' || it == '\\' || it == ':' } && !name.startsWith(".")
 
     /**
+     * ⚠ What an import refuses before a byte is copied: the file type, then a name it cannot take. Throws as `require`
+     * does. On its own so that the picker's import ([importWithEngine]) refuses before it downloads anything.
+     */
+    fun checkImport(context: Context, name: String, ext: String) {
+        val fileName = "upscaler.$ext"
+        require(fileName == FILE_NAME || fileName in GGML_FILES) { "an upscaler is a .bin, .pth or .safetensors file" }
+        require(isValidName(name)) { "\"$name\" is not a usable name" }
+        // ⚠ CK-B5: without case. Shared storage matches folder names that way, so `Upscaler_Anime` WAS the built-in's
+        // folder: the import replaced its file.
+        require(ALL.none { it.id.equals(name, ignoreCase = true) }) { "\"$name\" is a built-in upscaler's name; pick another" }
+        require(ModelCatalog.builtIn.none { it.id.equals(name, ignoreCase = true) }) {
+            "\"$name\" is a checkpoint's name; pick another"
+        }
+        // ⚠⚠ Audit A07-2: the folder may already be there, an upscaler imported earlier under this name or another
+        // model's folder. ⇒ Only an upscaler's folder is written into.
+        val dir = File(BackendProcess.modelsDir(context), name)
+        require(!dir.exists() || (listOf(FILE_NAME) + GGML_FILES).any { File(dir, it).isFile }) {
+            "\"$name\" is the folder of another model; pick another name"
+        }
+    }
+
+    /**
+     * ⭐ The picker's import, whole: what the import refuses is refused first ([checkImport]), then the DiT engine an
+     * ESRGAN runs on is fetched when the phone has none (23 MB, backend 054), then the copy ([importCustom]).
+     * ⚠ The engine before the copy ([install]'s order): fetched after it, a failed engine download said "could not
+     * import" of an upscaler that was imported, listed only at the next refresh. ⚠ ...and after the checks: a name the
+     * import refuses is answered at once, not after 23 MB. ⚠ Blocking, network.
+     */
+    fun importWithEngine(context: Context, name: String, ext: String, open: () -> InputStream): UpscalerSpec {
+        checkImport(context, name, ext)
+        if ("upscaler.$ext" != FILE_NAME && !DitEngine.isInstalled(context)) DitEngine.install(context, onProgress = {})
+        return importCustom(context, name, ext, open)
+    }
+
+    /**
      * Copies [open]'s bytes to `modelsDir/[name]/upscaler.bin` and rescans.
      *
      * ⚠ Blocking — call it off the main thread, same as [install].
@@ -307,22 +342,12 @@ object UpscalerCatalog {
         open: () -> InputStream,
     ): UpscalerSpec {
         val fileName = "upscaler.$ext"
-        require(fileName == FILE_NAME || fileName in GGML_FILES) { "an upscaler is a .bin, .pth or .safetensors file" }
-        require(isValidName(name)) { "\"$name\" is not a usable name" }
-        // ⚠ CK-B5: without case. Shared storage matches folder names that way, so `Upscaler_Anime` WAS the built-in's
-        // folder: the import replaced its file.
-        require(ALL.none { it.id.equals(name, ignoreCase = true) }) { "\"$name\" is a built-in upscaler's name; pick another" }
-        require(ModelCatalog.builtIn.none { it.id.equals(name, ignoreCase = true) }) {
-            "\"$name\" is a checkpoint's name; pick another"
-        }
+        checkImport(context, name, ext)
         val dir = File(BackendProcess.modelsDir(context), name)
-        // ⚠⚠ Audit A07-2: the folder may already be there, an upscaler imported earlier under this name or another
-        // model's folder. A failed import deleted it whole. ⇒ Only an upscaler's folder is written into, and a
-        // failure takes away what THIS call made: the part file, and the folder only when it was new.
+        // ⚠⚠ Audit A07-2: the folder may already be there, an upscaler imported earlier under this name ([checkImport]
+        // let no other model's folder through). A failed import deleted it whole. ⇒ A failure takes away what THIS
+        // call made: the part file, and the folder only when it was new.
         val fresh = !dir.exists()
-        require(fresh || (listOf(FILE_NAME) + GGML_FILES).any { File(dir, it).isFile }) {
-            "\"$name\" is the folder of another model; pick another name"
-        }
         dir.mkdirs()
         val dest = File(dir, fileName)
         val tmp = File(dir, "$fileName.part")
