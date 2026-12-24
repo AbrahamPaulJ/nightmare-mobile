@@ -1302,6 +1302,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // node of the same id would make [refreshPreviews] decide the new one is
         // already up to date.
         previewSigs.clear()
+        // ⚠ And with a fit still waiting for its photo ([markNewPictures]): it is the REPLACED flow's. Starter flows
+        // share their node ids, so it landed on this flow's `generate` the moment a picture showed there: a saved flow
+        // opened with its size and crop fitted to the whole photo again, and the crop window over it.
+        pendingAutoFrame.clear()
+        quietFrames.clear()
+        blankImages.clear()
+        autoMaskCheck.clear()
         // ⭐ The look he leaves is the one its item keeps.
         lookKeeper.flush()
         canvasStatus.clear()
