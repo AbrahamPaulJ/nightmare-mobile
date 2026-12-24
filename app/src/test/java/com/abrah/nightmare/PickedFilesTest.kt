@@ -8,23 +8,29 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.canvas.PickCopy
 import com.abrah.nightmare.canvas.ResultsStore
 import com.abrah.nightmare.canvas.SongPicker
 import com.abrah.nightmare.canvas.Workflow
 import com.abrah.nightmare.canvas.WorkflowStore
+import com.abrah.nightmare.canvas.rememberPickCopy
 import com.abrah.nightmare.ui.NightmareTheme
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -127,7 +133,13 @@ class PickedFilesTest {
         results.delete(kept.id)
         assertEquals("its result was deleted", 1, PickedFiles.sweep(app, later))
         assertFalse(File(result).exists())
+        // ⚠ A folder that is there and cannot be listed may name anything: nothing goes.
+        val drafts = File(app.filesDir, "drafts")
+        val aside = File(app.filesDir, "drafts_aside")
         flows.delete("mine")
+        assertTrue(drafts.renameTo(aside) && drafts.createNewFile())
+        assertEquals("a folder that will not list", 0, PickedFiles.sweep(app, later))
+        assertTrue(drafts.delete() && aside.renameTo(drafts))
         assertEquals("its flow was deleted", 1, PickedFiles.sweep(app, later))
         assertFalse(File(saved).exists())
         assertTrue("the canvas's own stays", File(canvas).isFile)
@@ -175,5 +187,74 @@ class PickedFilesTest {
         }
         assertArrayEquals("landed $landed", b, File(landed!!).readBytes())
         assertEquals("no grant is held", emptyList<Uri>(), grants)
+    }
+
+    /** A document whose bytes come only once [gate] opens, as a cloud drive's do. */
+    private fun waiting(name: String, bytes: ByteArray, gate: CountDownLatch): Uri {
+        val uri = Uri.parse("content://picked/$name")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) {
+            gate.await(20, TimeUnit.SECONDS)
+            bytes.inputStream()
+        }
+        return uri
+    }
+
+    private fun until(what: String, done: () -> Boolean) {
+        for (i in 0 until 500) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (done()) return
+            Thread.sleep(10)
+        }
+        throw AssertionError("never: $what")
+    }
+
+    /** ⚠ A cancelled pick ends only when its drive answers: it must not land, nor hide the next pick's dialog. */
+    @Test
+    fun aCancelledPickNeitherLandsNorHidesTheNextOnesDialog() {
+        val first = CountDownLatch(1)
+        val second = CountDownLatch(1)
+        val landed = mutableListOf<String>()
+        val copy = PickCopy(app, "a")
+        try {
+            copy.bring(listOf(waiting("one.jpg", bytes(100, 1), first))) { landed += it }
+            shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
+            assertTrue("a slow copy shows", copy.showing)
+            copy.cancel()
+            assertFalse(copy.showing)
+            copy.bring(listOf(waiting("two.jpg", bytes(100, 2), second))) { landed += it }
+            shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
+            assertTrue("the next one shows", copy.showing)
+            first.countDown()
+            for (i in 0 until 30) {
+                shadowOf(Looper.getMainLooper()).idle()
+                assertTrue("the cancelled one hid it", copy.showing)
+                Thread.sleep(10)
+            }
+            second.countDown()
+            until("the second lands") { landed.isNotEmpty() }
+            assertEquals("two.jpg", File(landed.single()).name)
+            until("its dialog goes") { !copy.showing }
+        } finally {
+            first.countDown()
+            second.countDown()
+        }
+    }
+
+    /** ⚠ Turning the phone makes the page anew: the copy under way keeps its dialog and its Cancel. */
+    @Test
+    fun aCopyUnderWayIsFoundAgainWhenThePageIsMadeAnew() {
+        val gate = CountDownLatch(1)
+        val tester = StateRestorationTester(rule)
+        var copy: PickCopy? = null
+        var landed: String? = null
+        tester.setContent { NightmareTheme { copy = rememberPickCopy() } }
+        try {
+            rule.runOnIdle { copy!!.bring(listOf(waiting("clip.mp4", bytes(100), gate))) { landed = it.first() } }
+            val before = copy
+            tester.emulateSavedInstanceStateRestore()
+            rule.runOnIdle { assertSame(before, copy) }
+        } finally { gate.countDown() }
+        until("it lands") { landed != null }
+        assertEquals("clip.mp4", File(landed!!).name)
     }
 }

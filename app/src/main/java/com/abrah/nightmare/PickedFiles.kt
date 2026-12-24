@@ -163,7 +163,14 @@ object PickedFiles {
         val named = HashSet<String>()
         // ⚠ The canvas's own autosave is one of the workflows. Every `.json` name, one half written included.
         for (place in listOf("workflows", "drafts", "results")) {
-            for (f in File(context.filesDir, place).listFiles().orEmpty()) {
+            val folder = File(context.filesDir, place)
+            val files = folder.listFiles()
+            if (files == null) {
+                // ⚠ Not there yet names nothing; there and not listed (an I/O error) may name anything.
+                if (folder.exists()) return 0
+                continue
+            }
+            for (f in files) {
                 if (!f.isFile || ".json" !in f.name) continue
                 val text = try { f.readText() } catch (e: Exception) {
                     android.util.Log.w(TAG, "nothing deleted, ${f.name} could not be read: $e")

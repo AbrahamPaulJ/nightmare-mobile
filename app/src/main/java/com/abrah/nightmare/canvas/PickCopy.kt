@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -36,10 +37,16 @@ import kotlinx.coroutines.withContext
 private val pickScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 /**
+ * ⚠ Main thread only: the copiers with a copy under way, by [PickCopy.id]. Turning the phone makes the page anew; without
+ * this its dialog and Cancel went while the copy ran on, and another flow could be opened before the picture landed.
+ */
+private val running = HashMap<String, PickCopy>()
+
+/**
  * ⭐ A picked file on its way into the app ([PickedFiles]), then to the node: every picker lands through [bring], so none
  * can keep an address of its own.
  */
-internal class PickCopy(context: Context) {
+internal class PickCopy(context: Context, private val id: String) {
     private val app = context.applicationContext
 
     /** 0..1 of the file being copied, null while its size is not known. */
@@ -52,25 +59,34 @@ internal class PickCopy(context: Context) {
 
     private var job: Job? = null
 
+    /** ⚠ The newest pick's number: a cancelled one still waiting on its file must not hide the next one's dialog. */
+    @Volatile private var newest = 0
+
     /**
      * ⚠⚠ [land] is taken when the picker answers, and runs once with what the node keeps for each of [uris], unless the copy
      * is cancelled. The dialog keeps the page as it is meanwhile, so the picture cannot land on another node.
      */
     fun bring(uris: List<Uri>, land: (List<String>) -> Unit) {
         if (uris.isEmpty()) return
+        val turn = ++newest
+        share = null
+        running[id] = this
         job = pickScope.launch {
-            val slow = launch { delay(SHOW_AFTER_MS); showing = true }
+            val slow = launch { delay(SHOW_AFTER_MS); if (turn == newest) showing = true }
             try {
                 val held = withContext(Dispatchers.IO) {
-                    uris.map { uri -> PickedFiles.bring(app, uri, stopped = { !isActive }) { share = it } }
+                    uris.map { uri -> PickedFiles.bring(app, uri, stopped = { !isActive }) { if (turn == newest) share = it } }
                 }
                 // ⚠ The dialog goes first: what lands may open a sheet of its own.
                 slow.cancel()
-                showing = false
+                if (turn == newest) showing = false
                 land(held)
             } finally {
-                showing = false
-                share = null
+                if (turn == newest) {
+                    showing = false
+                    share = null
+                    running.remove(id)
+                }
             }
         }
     }
@@ -90,7 +106,8 @@ internal class PickCopy(context: Context) {
 @Composable
 internal fun rememberPickCopy(): PickCopy {
     val ctx = LocalContext.current
-    val copy = remember(ctx) { PickCopy(ctx) }
+    val id = rememberSaveable { java.util.UUID.randomUUID().toString() }
+    val copy = remember(id) { running[id] ?: PickCopy(ctx, id) }
     if (copy.showing) {
         AlertDialog(
             // ⚠ Not by a tap outside: that would drop the pick. Cancel says so.
