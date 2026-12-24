@@ -186,3 +186,4 @@ backend-patches/dit/232-wan-npu-decode.sdcpp.patch
 backend-patches/dit/240-qwen21-fused-blocks.sdcpp.patch
 backend-patches/dit/250-decode-check-flat.sdcpp.patch
 backend-patches/dit/251-philox-stack.sdcpp.patch
+backend-patches/dit/252-mm-ex-bias-rownorm.ggml.patch
