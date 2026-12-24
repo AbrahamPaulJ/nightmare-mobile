@@ -31,6 +31,7 @@ interface CanvasHost {
     fun save(name: String?): String
     /** ⭐ Presses Run and waits. Null = started and finished; else why it did not start. */
     fun run(): String?
+    /** Stops what the AGENT started: its Run, its LoRA download. */
     fun cancelRun()
     /** What the last Run left: its error (null = none), the run log, and each output node's picture. */
     fun lastRun(): Triple<String?, List<String>, Map<String, Bitmap>>
@@ -97,7 +98,8 @@ class VmCanvasHost(
     @Volatile private var stopped = false
 
     override fun cancelRun() {
-        main { vm.cancelRun() }
+        // ⚠⚠ Only a Run the chat started: the person's own, going on the canvas while they talk, was cancelled with it.
+        if (vm.agentRunning) main { vm.cancelRun() }
         // ⚠ Stop used to leave the agent's LoRA download running, the chat busy until the file finished.
         if (downloading) {
             stopped = true

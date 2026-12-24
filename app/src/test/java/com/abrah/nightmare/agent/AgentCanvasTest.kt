@@ -437,4 +437,36 @@ class AgentCanvasTest {
         assertTrue(call("set_params", """{"params":{"$photo":{"uri":""}}}""").ok)
         assertEquals("", vm.canvas.workflow.graph.byId[photo]!!.params["uri"])
     }
+
+    /** A render that goes on until it is cancelled, held by the paused main looper at its very start. */
+    private fun whileRendering(block: () -> Unit) {
+        assertNull(vm.run("canvas") { kotlinx.coroutines.awaitCancellation() })
+        try {
+            block()
+        } finally {
+            vm.agentRunning = false
+            vm.cancelRun()
+            val until = System.currentTimeMillis() + 20_000
+            while (vm.busy && System.currentTimeMillis() < until) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(5)
+            }
+        }
+        assertFalse(vm.busy)
+    }
+
+    /** ⭐ Review round 3: Stop in the chat cancelled a render the person had started on the canvas. */
+    @Test
+    fun theChatsStopLeavesThePersonsOwnRunAlone() {
+        opened("txt2img")
+        whileRendering {
+            val host = VmCanvasHost(vm) { it() }
+            val own = vm.runJobNow()!!
+            host.cancelRun()
+            assertFalse("the person's run goes on", own.isCancelled)
+            vm.agentRunning = true
+            host.cancelRun()
+            assertTrue("the agent's own run stops", own.isCancelled)
+        }
+    }
 }
