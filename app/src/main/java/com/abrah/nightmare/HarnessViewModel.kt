@@ -6480,15 +6480,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 val name = java.io.File(proposed).name.let {
                     if (UpscalerCatalog.isValidName(it)) it else "upscaler_${System.currentTimeMillis()}"
                 }
-                val spec = UpscalerCatalog.importCustom(ctx, name, ext) {
+                // ⭐ An ESRGAN runs on the DiT engine (backend 054): a phone with no DiT model has none yet (23 MB).
+                // ⚠ Before the copy ([UpscalerCatalog.install]'s order): fetched after it, a failed engine download said
+                // "could not import" of an upscaler that was imported, listed only at the next refresh, and never ran.
+                if (ext != "bin" && !com.abrah.nightmare.DitEngine.isInstalled(ctx)) {
+                    com.abrah.nightmare.DitEngine.install(ctx, onProgress = {})
+                }
+                UpscalerCatalog.importCustom(ctx, name, ext) {
                     ctx.contentResolver.openInputStream(uri)
                         ?: throw java.io.IOException("could not read that file")
                 }
-                // ⭐ An ESRGAN runs on the DiT engine (backend 054): a phone with no DiT model has none yet (23 MB).
-                if (spec.ggml && !com.abrah.nightmare.DitEngine.isInstalled(ctx)) {
-                    com.abrah.nightmare.DitEngine.install(ctx, onProgress = {})
-                }
-                spec
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result.fold(

@@ -430,11 +430,14 @@ object UpscalerCatalog {
                 throw IOException("${spec.label}: sha256 is $got, expected $want from $url. The download is corrupt")
             }
         }
+        // ⭐ An ESRGAN runs on the DiT engine (backend 054): a phone with no DiT model has none yet (the import's rule).
+        // ⚠⚠ BEFORE the file takes its final name: fetched after it, an engine download that failed or was cancelled
+        // left a card that read Installed with no Download to press again, and an upscale that could never run. The
+        // checked `.part` stays, so the next Download fetches the engine alone.
+        if (spec.ggml && !DitEngine.isInstalled(context)) DitEngine.install(context, onProgress, isCancelled)
         if (dest.exists()) dest.delete()
         if (!part.renameTo(dest)) throw IOException("could not finish writing ${dest.name}")
         Log.i(TAG, "installed ${spec.id} tier ${build.tier} (${dest.length()} bytes)")
-        // ⭐ An ESRGAN runs on the DiT engine (backend 054): a phone with no DiT model has none yet (the import's rule).
-        if (spec.ggml && !DitEngine.isInstalled(context)) DitEngine.install(context, onProgress, isCancelled)
     }
 
     private fun sha256(f: File): String {
