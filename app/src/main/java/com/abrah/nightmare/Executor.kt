@@ -1035,31 +1035,6 @@ class Executor(
         var loaded: ContextKey? = null
         try {
             for (node in scheduled) {
-                // ⭐⭐ The relaunch. ⚠ Before the node runs and after everything the
-                // previous key needed is done — which is what [scheduleByKey]
-                // guarantees, and why the switch can be this simple.
-                val want = try {
-                    nodeTypes.getValue(node.id).contextKey(node)
-                } catch (e: IllegalArgumentException) {
-                    null
-                }
-                if (want != null && want != loaded) {
-                    // ⚠⚠ A failed switch stops the graph. Carrying on would run the
-                    // rest against whatever is still loaded and produce plausible
-                    // pictures from the wrong checkpoint — the silent failure this
-                    // whole key mechanism exists to prevent.
-                    if (loaded != null || switchKey != null) {
-                        val ok = switchKey?.invoke(want) ?: false
-                        if (!ok) {
-                            return GraphRun(
-                                runs, values.mapValues { (id, byPort) -> byPort.getValue(outName(id)) },
-                                sinceMs(), "could not load $want",
-                                prunedHandles = pruned, waiting = waiting, missing = missingTool,
-                            )
-                        }
-                    }
-                    loaded = want
-                }
                 val type = nodeTypes.getValue(node.id)
                 onStart(node.id, node.type)
 
@@ -1132,6 +1107,35 @@ class Executor(
                     val r = NodeRun(node.id, node.type, Outcome.CACHED, 0, shown.describe())
                     runs += r; onNode(r); onValue(node.id, shown)
                     continue
+                }
+
+                // ⭐⭐ The relaunch. ⚠ Before the node runs and after everything the
+                // previous key needed is done, which is what [scheduleByKey]
+                // guarantees, and why the switch can be this simple.
+                // ⚠⚠ Only HERE, after the BLOCKED check and a cache miss (review graph-runner-3): before
+                // them, a cached or blocked node paid a whole relaunch (the 14B, in Text to video 14B),
+                // and a failed one replaced the upstream's real error with "could not load".
+                val want = try {
+                    type.contextKey(node)
+                } catch (e: IllegalArgumentException) {
+                    null
+                }
+                if (want != null && want != loaded) {
+                    // ⚠⚠ A failed switch stops the graph. Carrying on would run the
+                    // rest against whatever is still loaded and produce plausible
+                    // pictures from the wrong checkpoint: the silent failure this
+                    // whole key mechanism exists to prevent.
+                    if (loaded != null || switchKey != null) {
+                        val ok = switchKey?.invoke(want) ?: false
+                        if (!ok) {
+                            return GraphRun(
+                                runs, values.mapValues { (id, byPort) -> byPort.getValue(outName(id)) },
+                                sinceMs(), stopped ?: "could not load $want",
+                                prunedHandles = pruned, waiting = waiting, missing = missingTool,
+                            )
+                        }
+                    }
+                    loaded = want
                 }
 
                 val n0 = wallNanos()

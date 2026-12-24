@@ -446,6 +446,22 @@ fun launchKeyFor(graph: Graph, types: Map<String, NodeType>, loaded: ContextKey?
 }
 
 /**
+ * ⭐ The key a Run's pre-run launch asks for: [launchKeyFor]'s, unless the backend already holds ANOTHER key this graph
+ * names, which is then kept. The executor switches only for a node that missed the cache, so keeping it costs nothing
+ * when the first node misses (the switch moves to the executor) and saves a launch when it hits.
+ * ⚠⚠ Review graph-runner-3: in Text to video (14B) with the picture's seed locked, Run killed the loaded 14B to load
+ * the picture model, served the picture from the cache, then loaded the 14B again.
+ */
+fun preRunKeyFor(graph: Graph, types: Map<String, NodeType>, loaded: ContextKey?): ContextKey? {
+    val first = launchKeyFor(graph, types, loaded) ?: return null
+    if (loaded == null || first == loaded) return first
+    val named = graph.nodes.any { n ->
+        try { types[n.type]?.contextKey(n) == loaded } catch (e: IllegalArgumentException) { false }
+    }
+    return if (named) loaded else first
+}
+
+/**
  * ⭐ How many backend relaunches [order] will cost, for the run bar to say so
  * BEFORE the button is pressed.
  *

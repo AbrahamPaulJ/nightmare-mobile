@@ -341,6 +341,58 @@ class ExecutorTest {
         assertEquals(5, r.ran)
     }
 
+    /**
+     * ⭐ Review graph-runner-3: a node served from the cache switches nothing. The switch ran before the cache
+     * lookup, so a two-checkpoint graph run again unchanged paid both loads again for nothing.
+     */
+    @Test
+    fun aCachedNodeLoadsNoCheckpoint() = runBlocking {
+        val g = Graph(
+            listOf(
+                text(),
+                sampler("sample_a", 42), decoder("decode_a", "sample_a"),
+                sampler("sample_b", 7, model = "absolutereality"),
+                decoder("decode_b", "sample_b", model = "absolutereality"),
+            )
+        )
+        val loads = mutableListOf<ContextKey>()
+        val ex = Executor(FakeHost(), types = EXECUTOR_TEST_TYPES, switchKey = { k -> loads += k; true })
+        ex.run(g)
+        loads.clear()
+        val r = ex.run(g)
+        assertEquals(5, r.cached)
+        assertEquals("a cached node loaded a checkpoint", emptyList<ContextKey>(), loads)
+    }
+
+    /**
+     * ⭐ Review graph-runner-3: a node whose upstream failed is BLOCKED without loading its own checkpoint, and
+     * the run's error is the upstream's reason. It loaded first, and a failed load said "could not load" instead.
+     */
+    @Test
+    fun aBlockedNodeLoadsNothingAndKeepsTheRealError() = runBlocking {
+        val a = ContextKey("t", "picture", 512, 512)
+        val b = ContextKey("t", "video", 512, 512)
+        fun keyed(typeName: String, key: ContextKey, ins: List<Port>, fail: Boolean) = object : NodeType {
+            override val name = typeName
+            override val version = "1"
+            override val category = "image"
+            override val inputs = ins
+            override val outputs = listOf(Port("image", "IMAGE"))
+            override fun contextKey(node: Node) = key
+            override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value =
+                if (fail) throw IllegalStateException("out of memory") else inputs.getValue("image")
+        }
+        val types = EXECUTOR_TEST_TYPES +
+            ("pic" to keyed("pic", a, emptyList(), fail = true)) +
+            ("vid" to keyed("vid", b, listOf(Port("image", "IMAGE")), fail = false))
+        val g = Graph(listOf(Node("generate", "pic"), Node("video", "vid", inputs = sources("image" to "generate"))))
+        val loads = mutableListOf<ContextKey>()
+        val r = Executor(FakeHost(), types = types, switchKey = { k -> loads += k; k == a }).run(g)
+        assertEquals(listOf(a), loads)
+        assertEquals(Outcome.BLOCKED, r.runs.single { it.id == "video" }.outcome)
+        assertEquals("generate: out of memory", r.error)
+    }
+
     /** ⚠ …and with no way to switch, it refuses before running anything. */
     @Test
     fun twoContextsWithNoSwitcherAreRefused() = runBlocking {

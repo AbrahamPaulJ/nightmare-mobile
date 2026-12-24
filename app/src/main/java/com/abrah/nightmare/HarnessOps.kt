@@ -3295,7 +3295,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         DescribeMode.models.forEach { it.trim() }
         val namesNoKey = runCatching { contextKeyModels(graph, types).isEmpty() }.getOrDefault(false)
         if (namesNoKey) return ensureBackend(noModel = true)
-        return ensureBackend(launchKeyFor(graph, types, BackendProcess.launchedKey))
+        return ensureBackend(preRunKeyFor(graph, types, BackendProcess.launchedKey))
     }
 
     suspend fun canvasRun() {
