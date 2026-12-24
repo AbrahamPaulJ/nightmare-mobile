@@ -830,7 +830,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ The ONE "still rendering" refusal every path that replaces or retargets the canvas calls. */
     private fun refuseWhileRendering(label: String): Boolean {
-        if (!runLog.running && !renderStarting) return false
+        if (!renderingNow) return false
         say("\"$label\" not opened. This flow is still rendering", bad = true)
         workflowError = "Still rendering. Wait for it to finish, or close the run."
         return true
@@ -6259,6 +6259,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     // ⭐ The agent's handle on the canvas (`agent/CanvasHost.kt`) — thin, so the rules stay here.
     internal val installingNow: Boolean get() = installing != null
+    /** ⚠ The newest install was cancelled: the next one's start clears it. */
+    internal val installCancelled: Boolean get() = cancelInstall
+    /** ⭐ A render has the canvas: no other flow replaces it ([refuseWhileRendering]). */
+    internal val renderingNow: Boolean get() = runLog.running || renderStarting
     internal fun openForAgent(w: Workflow, recipeId: String?) {
         openWorkflow(w)
         openedRecipeId = recipeId

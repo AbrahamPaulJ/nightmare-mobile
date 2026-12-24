@@ -495,6 +495,7 @@ fun NodeInspector(
             runFrame = runFrame,
             runFrameAspect = runFrameAspect,
             onRename = onRename,
+            takenNames = state.workflow.graph.byId.keys,
             onTapMask = onTapMask,
             scrolls = scrolls,
             // ⭐ The Nodes view keeps a node's page to its settings: Reset / Delete live in Graph
@@ -918,6 +919,52 @@ internal fun Modifier.renameOnDoubleTap(key: Any, label: String, onRename: () ->
         .semantics { onClick(label = label) { onRename(); true } }
 
 /**
+ * ⭐ The node name's field, open after a double tap on the name. ⚠ Outside [NodeInspectorBody], as [renameOnDoubleTap] is.
+ * ⚠⚠ A name [CanvasState.renameNode] refuses keeps the field open with the reason under it: the sheet covers the Run bar, so
+ * a refusal sent only there went unseen while the old name came back. ⭐ One another node has ([taken]) too: it closed the
+ * field and nothing said why. Said on Done, cleared when the text changes.
+ */
+@Composable
+private fun RenameField(
+    nodeId: String,
+    value: TextFieldValue,
+    taken: Set<String>,
+    onEdit: (TextFieldValue) -> Unit,
+    onDone: (String) -> Unit,
+) {
+    val focus = remember { FocusRequester() }
+    // ⚠ Requested once the field EXISTS. Asking before it is composed does nothing, and the user gets a selected field
+    // with no keyboard.
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    var refused by remember(nodeId) { mutableStateOf<Int?>(null) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = {
+            // ⚠ The text's change, not the cursor's: a tap in the field to fix the name keeps the reason in view.
+            if (it.text != value.text) refused = null
+            onEdit(it)
+        },
+        singleLine = true,
+        label = { Text(stringResource(R.string.rename_node)) },
+        isError = refused != null,
+        supportingText = refused?.let { why -> { Text(stringResource(why)) } },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        // ⚠⚠ Commit through [onDone], never as a param write: the id is what every wire points at, so renaming the node
+        // alone would disconnect the graph.
+        keyboardActions = KeyboardActions(onDone = {
+            val name = value.text.trim()
+            refused = when {
+                com.abrah.nightmare.Source.SEP in name || badNodeId(name) -> R.string.rename_node_bad
+                name != nodeId && name in taken -> R.string.rename_node_taken
+                else -> null
+            }
+            if (refused == null) onDone(value.text)
+        }),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+    )
+}
+
+/**
  * What the sheet contains — everything except the sheet.
  *
  * ⚠ Split out to be SEEN. A `ModalBottomSheet` renders into its own window, so
@@ -948,6 +995,8 @@ internal fun NodeInspectorBody(
      * every wire, position, size and preview with it.
      */
     onRename: (from: String, to: String) -> Unit = { _, _ -> },
+    /** ⭐ Every node's name on this canvas: a rename to one of them is refused in [RenameField]. */
+    takenNames: Set<String> = emptySet(),
     /**
      * ⭐ A tap with the mask editor's Tap tool, in the PHOTO's coordinates —
      * `HarnessViewModel.tapMask`. The last argument reports back: null, or a
@@ -1301,36 +1350,10 @@ internal fun NodeInspectorBody(
                     modifier = Modifier.align(Alignment.Bottom),
                 )
             } else {
-                val focus = remember { FocusRequester() }
-                // ⚠ Requested once the field EXISTS. Asking before it is
-                // composed does nothing, and the user gets a selected field with
-                // no keyboard.
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                // ⚠⚠ A name [CanvasState.renameNode] refuses keeps the field open with the reason under it:
-                // the sheet covers the Run bar, so a refusal sent only there went unseen while the old
-                // name came back. Set on Done, cleared by the next keystroke.
-                var badName by remember(nodeId) { mutableStateOf(false) }
-                OutlinedTextField(
-                    value = editingName,
-                    onValueChange = { renaming = it; badName = false },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.rename_node)) },
-                    isError = badName,
-                    supportingText = if (badName) ({ Text(stringResource(R.string.rename_node_bad)) }) else null,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    // ⚠⚠ Commit through [onRename], never as a param write: the
-                    // id is what every wire points at, so renaming the node
-                    // alone would disconnect the graph.
-                    keyboardActions = KeyboardActions(onDone = {
-                        val name = editingName.text.trim()
-                        if (com.abrah.nightmare.Source.SEP in name || badNodeId(name)) {
-                            badName = true
-                        } else {
-                            onRename(nodeId, editingName.text)
-                            renaming = null
-                        }
-                    }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                RenameField(
+                    nodeId, editingName, takenNames,
+                    onEdit = { renaming = it },
+                    onDone = { onRename(nodeId, it); renaming = null },
                 )
             }
             // ⭐⭐ Swap flow and Remove input (the user's ask, 2026-10-11): the Default view only

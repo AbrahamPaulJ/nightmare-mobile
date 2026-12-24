@@ -49,6 +49,8 @@ class AgentTools(
     private val ask: (question: String, options: List<String>) -> String = { _, o -> o.first() },
     /** ⭐ Pictures the person attached in the chat, `attachment:N` → file (`AgentSession.describe`). */
     private val attachments: () -> Map<String, String> = { emptyMap() },
+    /** ⭐ The person pressed the chat's Stop: a download or a Run about to start does not. */
+    private val stopped: () -> Boolean = { false },
 ) : ToolBox {
 
     override val specs: JSONArray = JSONArray()
@@ -223,6 +225,12 @@ class AgentTools(
     private fun newFlow(args: JSONObject): ToolResult {
         val id = args.getString("flow")
         val wf = core.workflowFor(id)
+        // ⚠ Before the question and the replacing: a model that is not installed used to fail after both, the old canvas gone
+        // under an answer that said it had not worked.
+        val model = args.optString("model").takeIf { it.isNotBlank() }?.also { installedModel(it) }
+        // ⚠⚠ The rule of every other way to open a flow: a render writes its previews by node id, so with the canvas swapped
+        // under it they landed on the new flow's nodes.
+        if (host.rendering()) return ToolResult(JSONObject().put("error", RENDERING))
         val (flowName, dirty) = host.flowState()
         if (dirty) {
             val what = flowName?.let { "“$it”" } ?: "The flow on the canvas"
@@ -233,11 +241,14 @@ class AgentTools(
             }
         }
         host.replace(wf, id.takeUnless { it.startsWith("saved:") || it == "current" })
-        args.optString("model").takeIf { it.isNotBlank() }?.let { m ->
+        model?.let { m ->
             setParams(JSONObject().put("model", m)).takeIf { !it.ok }?.let { return it }
         }
         return ToolResult(brief().put("opened", id))
     }
+
+    private fun installedModel(id: String) = ModelCatalog.byId(id)?.takeIf { it.installed(ctx) }
+        ?: throw ApiError(409, "model \"$id\" is not installed. List_models lists what is")
 
     private fun setParams(args: JSONObject): ToolResult {
         refusal(args)?.let { return ToolResult(JSONObject().put("error", it)) }
@@ -249,10 +260,7 @@ class AgentTools(
             body.put("params", PickedForAgent.keepingPicked(p, host.graph(), inputs?.keys()?.asSequence()?.toSet().orEmpty()))
         }
         val req = RunRequest.parse(body.toString())
-        val spec = req.model?.let { m ->
-            ModelCatalog.byId(m)?.takeIf { it.installed(ctx) }
-                ?: throw ApiError(409, "model \"$m\" is not installed. List_models lists what is")
-        }
+        val spec = req.model?.let { installedModel(it) }
         // ⚠ The pictures first: a new one forgets the crop and the mask made on the old, never what this call sets.
         var g = host.graph()
         val copies = mutableListOf<File>()
@@ -279,7 +287,13 @@ class AgentTools(
             // ⭐ CHECK-B: [Graph.withNewPicture], as every other picker: the old picture's mask and crop sat on this one.
             g = g.withNewPicture(node, own.absolutePath)
         }
+        val placed = g
         g = applyOverrides(g, host.types, req, spec) { _, _ -> throw ApiError(400, "send pictures with input_images") }
+        // ⚠⚠ The Local API's rule (audit A07-1) held in every door but this one. A model that wrote a result's url or
+        // "attachment:1" straight into a picture node's `uri` replaced the person's picked photo with a path that opens nothing.
+        com.abrah.nightmare.api.foreignFile(g, placed) { false }?.let { (id, k) ->
+            throw ApiError(400, "\"$k\" on \"$id\" cannot be set to a file. Place a picture with input_images, or ask the person to pick the file")
+        }
         } catch (e: Exception) {
             copies.forEach { it.delete() }
             throw e
@@ -306,7 +320,19 @@ class AgentTools(
             added.copy(editing = s.editing)
         }
         args.optJSONObject("params")?.let { p ->
-            setParams(JSONObject().put("params", JSONObject().put(id, p))).takeIf { !it.ok }?.let { return it }
+            // ⚠⚠ Refused params take the node back out: it stayed on the canvas under an error that named no id, and each
+            // retry of the model added one more.
+            fun undo() = host.edit { s -> s.removeNode(id) }
+            val set = try {
+                setParams(JSONObject().put("params", JSONObject().put(id, p)))
+            } catch (e: Exception) {
+                undo()
+                throw e
+            }
+            if (!set.ok) {
+                undo()
+                return set
+            }
         }
         return ToolResult(JSONObject().put("id", id))
     }
@@ -365,6 +391,7 @@ class AgentTools(
 
     /** ⭐ Presses Run, waits, and hands back what the output nodes hold — and the chat shows the pictures. */
     private fun run(): ToolResult {
+        if (stopped()) return ToolResult(JSONObject().put("error", STOPPED))
         host.run()?.let { return ToolResult(JSONObject().put("error", it)) }
         val (error, log, pictures) = host.lastRun()
         val runId = "r" + System.currentTimeMillis().toString(36)
@@ -444,15 +471,22 @@ class AgentTools(
         val want = args.optString("version").takeIf { it.isNotBlank() }
         val version = hit.versions.firstOrNull { (want == null || it.id == want) && it.file != null }
             ?: throw ApiError(404, "no downloadable .safetensors in ${hit.name}" + (want?.let { " (version $it)" } ?: ""))
+        return installLora(hit.name, version)
+    }
+
+    /** ⭐ [version], found by [downloadLora], onto the phone. Apart from the lookup, which needs the network. */
+    internal fun installLora(name: String, version: LoraSources.Version): ToolResult {
         // ⚠ A big file asks first: the request (and its size) can come from text the model read online.
         val mb = (version.file?.bytes ?: 0L) / (1L shl 20)
         if (mb >= ASK_ABOVE_MB &&
-            ask("Download “${hit.name}” ($mb MB) onto the phone?", listOf(DOWNLOAD, CANCEL)) != DOWNLOAD
+            ask("Download “$name” ($mb MB) onto the phone?", listOf(DOWNLOAD, CANCEL)) != DOWNLOAD
         ) {
             return ToolResult(JSONObject().put("error", "the person did not download it"))
         }
+        // ⚠⚠ A Stop pressed during the lookup above (seconds on a slow site) found nothing to cancel, and the file then came anyway.
+        if (stopped()) return ToolResult(JSONObject().put("error", STOPPED))
         val before = host.loras().toSet()
-        host.downloadLora(hit.name, version)?.let { return ToolResult(JSONObject().put("error", it)) }
+        host.downloadLora(name, version)?.let { return ToolResult(JSONObject().put("error", it)) }
         val added = host.loras().filterNot { it in before }
         val notes = com.abrah.nightmare.LoraNotes.read(com.abrah.nightmare.BackendProcess.lorasDir(ctx))
         return ToolResult(
@@ -509,11 +543,13 @@ class AgentTools(
         try {
             c.connectTimeout = 15_000
             c.readTimeout = 30_000
-            key?.let { c.setRequestProperty("Authorization", "Bearer $it") }
+            key?.let { c.setRequestProperty("Authorization", LoraSources.bearer(it)) }
             val code = c.responseCode
             if (code == 451) throw ApiError(451, "CivitAI does not serve this region (HTTP 451)")
             if (code >= 400) throw ApiError(502, "CivitAI answered HTTP $code")
             return c.inputStream.bufferedReader().readText()
+        } catch (e: LoraSources.Failure) {
+            throw ApiError(401, e.message.orEmpty())
         } catch (e: java.io.IOException) {
             throw ApiError(502, "could not reach CivitAI: ${e.message}")
         } finally {
@@ -534,6 +570,11 @@ class AgentTools(
         const val REPLACE = "Replace"
         const val DOWNLOAD = "Download"
         const val CANCEL = "Cancel"
+
+        const val RENDERING = "the flow on the canvas is still rendering. Open another one when it has finished"
+
+        /** What the model hears of a call the person's Stop kept from starting. */
+        const val STOPPED = "the person stopped it"
 
         /** ⭐ A LoRA download at least this big asks first; most LoRAs are 10 to 300 MB. */
         const val ASK_ABOVE_MB = 512L

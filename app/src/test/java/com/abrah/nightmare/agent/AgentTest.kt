@@ -121,4 +121,60 @@ class AgentTest {
         // ⚠ Read in params too, not only the prompt.
         assertNotNull(AgentTools.refusal(JSONObject().put("params", JSONObject().put("prompt", JSONObject().put("prompt", "underage, explicit")))))
     }
+
+    private fun nothing() = JSONObject().put("role", "assistant").put("content", JSONObject.NULL)
+
+    /** ⭐ Review round 3: an empty answer showed nothing, and its null message made the provider refuse every later turn. */
+    @Test
+    fun anEmptyAnswerIsSaidAndKeptOutOfTheConversation() {
+        val model = Script(nothing(), words("Hello."))
+        val agent = Agent(model, Tools(), "sys")
+        val shown = mutableListOf<ChatItem>()
+        agent.send("hi", { shown += it })
+        assertEquals(listOf(ChatItem.Error(Agent.EMPTY_ANSWER)), shown)
+        agent.send("hi again", {})
+        val sent = model.seen[1]
+        assertEquals(listOf("system", "user", "user"), (0 until sent.length()).map { sent.getJSONObject(it).getString("role") })
+    }
+
+    /** ⚠ Some models end a turn that used a tool with an empty answer: the picture is there, and no error is shown. */
+    @Test
+    fun anEmptyAnswerAfterAToolIsNoError() {
+        val shown = mutableListOf<ChatItem>()
+        Agent(Script(toolCall("c1", "run_flow", "{}"), nothing()), Tools(), "sys").send("a fox", { shown += it })
+        assertTrue(shown.none { it is ChatItem.Error })
+    }
+
+    /** ⭐ Review round 3: arguments cut off mid-word went back as they were, and a provider that parses the history refused every later turn. */
+    @Test
+    fun argumentsThatAreNotJsonDoNotGoBack() {
+        val model = Script(toolCall("c1", "run_flow", """{"prompt":"a fo"""), words("Sorry."))
+        val tools = Tools()
+        Agent(model, tools, "sys").send("a fox", {})
+        assertTrue("it did not run", tools.calls.isEmpty())
+        val sent = model.seen[1]
+        val back = (0 until sent.length()).map { sent.getJSONObject(it) }.first { it.has("tool_calls") }.getJSONArray("tool_calls").getJSONObject(0)
+        assertEquals("c1", back.getString("id"))
+        assertEquals("{}", back.getJSONObject("function").getString("arguments"))
+        assertTrue(sent.getJSONObject(sent.length() - 1).getString("content").contains("not JSON"))
+    }
+
+    /** ⚠ A call that names no function is dropped: left in, it has no answer, which providers refuse as well. */
+    @Test
+    fun aCallThatNamesNoFunctionIsDropped() {
+        val calls = JSONArray().put(JSONObject().put("id", "x")).put(toolCall("c1", "run_flow", """{"a":1}""").getJSONArray("tool_calls").getJSONObject(0))
+        val kept = Agent.sendable(calls)
+        assertEquals(1, kept.length())
+        assertEquals("""{"a":1}""", kept.getJSONObject(0).getJSONObject("function").getString("arguments"))
+    }
+
+    /** ⭐ Review round 3: the request a Stop cut is not a red line in the chat. */
+    @Test
+    fun aRequestTheStopCutIsNoError() {
+        var stop = false
+        val model = ChatModel { _, _ -> stop = true; throw LlmError(LlmClient.STOPPED) }
+        val shown = mutableListOf<ChatItem>()
+        Agent(model, Tools(), "sys").send("x", { shown += it }, cancelled = { stop })
+        assertTrue(shown.isEmpty())
+    }
 }

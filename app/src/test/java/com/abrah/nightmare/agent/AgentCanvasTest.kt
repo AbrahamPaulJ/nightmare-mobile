@@ -338,4 +338,151 @@ class AgentCanvasTest {
             assertEquals(s, PickedForAgent.withoutAddresses(s, emptyList()))
         }
     }
+
+    /** ⭐⭐ Review round 3: a CivitAI key no header can carry was quoted by the connection's error, and that went to the provider. */
+    @Test
+    fun aCivitaiKeyNeverGoesToTheProvider() {
+        com.abrah.nightmare.Prefs.setCivitaiKey(app, "civit-secret\nrest")
+        try {
+            val r = call("civitai_settings", """{"query":"Illustrious XL"}""")
+            assertFalse(r.ok)
+            assertEquals("the CivitAI API key was refused", r.json.getString("error"))
+            val e = runCatching {
+                com.abrah.nightmare.LoraSources.civitaiModel("1", com.abrah.nightmare.LoraSources.Target.SDXL, false, "civit-secret\nrest")
+            }.exceptionOrNull()
+            assertTrue("$e", e is com.abrah.nightmare.LoraSources.Failure.BadKey)
+        } finally {
+            com.abrah.nightmare.Prefs.setCivitaiKey(app, "")
+        }
+    }
+
+    private fun version(mb: Long) = com.abrah.nightmare.LoraSources.Version(
+        "v1", "v1", "SDXL 1.0", emptyList(),
+        com.abrah.nightmare.LoraSources.LoraFile("x.safetensors", mb shl 20, null, "https://example.com/x.safetensors"),
+    )
+
+    /** ⭐ Review round 3: a Stop pressed while the site was asked about the LoRA did not stop its download, nor a Run about to start. */
+    @Test
+    fun nothingStartsAfterTheStop() {
+        val started = mutableListOf<String>()
+        val own = VmCanvasHost(vm) { it() }
+        val host = object : CanvasHost by own {
+            override fun loras() = emptyList<String>()
+            override fun downloadLora(label: String, version: com.abrah.nightmare.LoraSources.Version): String? { started += label; return null }
+            override fun run(): String? { started += "run"; return null }
+        }
+        var stop = true
+        val t = AgentTools(app, core, host, stopped = { stop })
+        assertFalse(t.installLora("A fox", version(100)).ok)
+        assertFalse(t.call("run", JSONObject()).ok)
+        assertTrue("$started", started.isEmpty())
+        stop = false
+        assertTrue(t.installLora("A fox", version(100)).ok)
+        assertEquals(listOf("A fox"), started)
+    }
+
+    /** ⭐ Review round 3: Cancel on the chat's download card left no error, and the model said the LoRA was installed. */
+    @Test
+    fun aCancelledDownloadIsNotADownloadedLora() {
+        val gone = "the person stopped the download"
+        assertEquals(gone, VmCanvasHost.downloadSaid(stopped = false, cancelled = true, landed = false, error = null))
+        assertEquals(gone, VmCanvasHost.downloadSaid(stopped = true, cancelled = true, landed = false, error = null))
+        assertNull("it had landed", VmCanvasHost.downloadSaid(stopped = false, cancelled = true, landed = true, error = null))
+        assertNull(VmCanvasHost.downloadSaid(stopped = false, cancelled = false, landed = true, error = null))
+        assertEquals("HTTP 404", VmCanvasHost.downloadSaid(stopped = false, cancelled = false, landed = false, error = java.io.IOException("HTTP 404")))
+        assertFalse(vm.installCancelled)
+        vm.cancelModelInstall()
+        assertTrue(vm.installCancelled)
+    }
+
+    /** ⭐ Review round 3: a node whose params were refused stayed on the canvas, one more at every retry. */
+    @Test
+    fun aNodeWithRefusedParamsIsNotLeftOnTheCanvas() {
+        opened("txt2img")
+        val before = vm.canvas.workflow.graph.nodes.map { it.id }
+        assertFalse(call("add_node", """{"type":"core.prompt","params":{"colour":"red"}}""").ok)
+        assertFalse(call("add_node", """{"type":"core.prompt","params":{"prompt":"nude loli"}}""").ok)
+        assertEquals(before, vm.canvas.workflow.graph.nodes.map { it.id })
+        assertTrue(call("add_node", """{"type":"core.prompt","params":{"prompt":"a fox"}}""").ok)
+        assertEquals(before.size + 1, vm.canvas.workflow.graph.nodes.size)
+    }
+
+    /** ⭐ Review round 3: a flow asked for with a model that is not here replaced the canvas, then said it had failed. */
+    @Test
+    fun aFlowWithAModelThatIsNotInstalledLeavesTheCanvas() {
+        opened("txt2img")
+        call("set_params", """{"prompt":"a lighthouse"}""")
+        answer = AgentTools.DISCARD
+        val before = vm.canvas.workflow.graph
+        val r = call("new_flow", """{"flow":"img2img","model":"no-such-model"}""")
+        assertFalse(r.ok)
+        assertTrue(r.json.toString(), "not installed" in r.json.getString("error"))
+        assertTrue("nothing to ask about", asked.isEmpty())
+        assertEquals(before, vm.canvas.workflow.graph)
+    }
+
+    /** ⭐ Review round 3: only input_images places a picture; a path or url written into the node replaced the picked photo. */
+    @Test
+    fun aPathWrittenIntoAPictureNodeIsRefused() {
+        val (photo, gen) = withPickedFiles()
+        val before = vm.canvas.workflow.graph
+        for (uri in listOf("/results/r1/image.png", "attachment:1", "/data/user/0/com.abrah.nightmare/files/results/a.png", "content://media/external/images/media/12")) {
+            val r = call("set_params", JSONObject().put("params", JSONObject().put(photo, JSONObject().put("uri", uri))).toString())
+            assertFalse(uri, r.ok)
+            assertTrue(r.json.toString(), "input_images" in r.json.getString("error"))
+        }
+        assertFalse(call("set_params", """{"params":{"$gen":{"control_image":"/results/r1/image.png"}}}""").ok)
+        assertEquals(before, vm.canvas.workflow.graph)
+        // ⭐ Taking a picture out is still an edit.
+        assertTrue(call("set_params", """{"params":{"$photo":{"uri":""}}}""").ok)
+        assertEquals("", vm.canvas.workflow.graph.byId[photo]!!.params["uri"])
+    }
+
+    /** A render that goes on until it is cancelled, held by the paused main looper at its very start. */
+    private fun whileRendering(block: () -> Unit) {
+        assertNull(vm.run("canvas") { kotlinx.coroutines.awaitCancellation() })
+        try {
+            block()
+        } finally {
+            vm.agentRunning = false
+            vm.cancelRun()
+            val until = System.currentTimeMillis() + 20_000
+            while (vm.busy && System.currentTimeMillis() < until) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(5)
+            }
+        }
+        assertFalse(vm.busy)
+    }
+
+    /** ⭐ Review round 3: Stop in the chat cancelled a render the person had started on the canvas. */
+    @Test
+    fun theChatsStopLeavesThePersonsOwnRunAlone() {
+        opened("txt2img")
+        whileRendering {
+            val host = VmCanvasHost(vm) { it() }
+            val own = vm.runJobNow()!!
+            host.cancelRun()
+            assertFalse("the person's run goes on", own.isCancelled)
+            vm.agentRunning = true
+            host.cancelRun()
+            assertTrue("the agent's own run stops", own.isCancelled)
+        }
+    }
+
+    /** ⭐ Review round 3: every other way to open a flow waits for the render; the agent swapped the canvas under it. */
+    @Test
+    fun aFlowIsNotOpenedOverARender() {
+        opened("txt2img")
+        val flow = vm.canvas.workflow.graph
+        whileRendering {
+            val r = call("new_flow", """{"flow":"img2img"}""")
+            assertFalse(r.ok)
+            assertEquals(AgentTools.RENDERING, r.json.getString("error"))
+            val direct = runCatching { VmCanvasHost(vm) { it() }.replace(RECIPES.first { it.id == "img2img" }.build(), "img2img") }
+            assertTrue("a Run pressed while the question waited", direct.isFailure)
+            assertEquals("the run's flow stays", flow, vm.canvas.workflow.graph)
+        }
+        assertTrue(call("new_flow", """{"flow":"img2img"}""").ok)
+    }
 }

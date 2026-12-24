@@ -93,6 +93,7 @@
     <string name="in_use">In use</string>
     <string name="rename_node">Node name</string>
     <string name="rename_node_bad">A node name cannot contain / \\ or : and cannot be \".\" or \"..\"</string>
+    <string name="rename_node_taken">Another node already has this name.</string>
     <string name="rename_node_action">rename</string>
     <string name="run_starting">starting…</string>
     <string name="run_forming_cd">The picture forming</string>

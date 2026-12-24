@@ -123,4 +123,58 @@ class LlmClientAnswerTest {
     @Test fun noModelThatIsStillRefusedMeansNoProbe() {
         assertEquals(null, LlmClient.probeModel(listOf(listed("tiny/cheap", "0.0000001", 32_768), listed("short/out", "0.00006", 8_000))))
     }
+
+    /** ⭐ Review round 3: a key a header cannot carry is said as such, before anything is sent, and never quoted. */
+    @Test fun aKeyAHeaderCannotCarryIsNeverQuoted() {
+        for (key in listOf("sk-secret\nrest", "sk-secret…rest")) {
+            val client = LlmClient(base, key, "m")
+            for (call in listOf<() -> Any>({ client.models() }, { client.complete(JSONArray(), JSONArray()) })) {
+                val e = runCatching { call() }.exceptionOrNull()
+                assertTrue("$e", e is LlmError)
+                assertEquals(LlmClient.BAD_KEY, e?.message)
+            }
+        }
+        assertTrue("nothing was sent", seen.isEmpty())
+        assertTrue(LlmClient.keyReads("sk-or-v1-0a_B.c") && LlmClient.keyReads("my own server's key") && LlmClient.keyReads(""))
+    }
+
+    /**
+     * ⭐ Review round 3: Stop ends a request the model has not answered; it was waited for up to 180 s.
+     * ⚠ The JDK's connection may ask once more when it is cut before the reply is read (`HungBackend`), so every
+     * connection after the first is closed at once.
+     */
+    @Test(timeout = 60_000) fun aStopEndsARequestThatHasNoAnswerYet() {
+        val held = CopyOnWriteArrayList<java.net.Socket>()
+        val asked = java.util.concurrent.CountDownLatch(1)
+        ServerSocket(0, 16, java.net.InetAddress.getLoopbackAddress()).use { silent ->
+            Thread {
+                while (true) {
+                    val s = runCatching { silent.accept() }.getOrNull() ?: break
+                    if (held.isNotEmpty()) { s.close(); continue }
+                    held += s
+                    runCatching { s.getInputStream().read() }
+                    asked.countDown()
+                }
+            }.apply { isDaemon = true }.start()
+            var stop = false
+            val client = LlmClient("http://127.0.0.1:${silent.localPort}/v1", "", "m", stopped = { stop })
+            val ended = java.util.concurrent.CompletableFuture<Throwable?>()
+            Thread { ended.complete(runCatching { client.complete(JSONArray(), JSONArray()) }.exceptionOrNull()) }
+                .apply { isDaemon = true }.start()
+            assertTrue(asked.await(20, java.util.concurrent.TimeUnit.SECONDS))
+            Thread.sleep(200)
+            stop = true
+            client.abort()
+            val e = ended.get(20, java.util.concurrent.TimeUnit.SECONDS)
+            assertTrue("$e", e is LlmError)
+            assertEquals(LlmClient.STOPPED, e?.message)
+        }
+        held.forEach { runCatching { it.close() } }
+    }
+
+    @Test fun aStoppedChatSendsNothingMore() {
+        val e = runCatching { LlmClient(base, "", "m", stopped = { true }).complete(JSONArray(), JSONArray()) }.exceptionOrNull()
+        assertEquals(LlmClient.STOPPED, e?.message)
+        assertTrue(seen.isEmpty())
+    }
 }

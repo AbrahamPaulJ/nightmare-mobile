@@ -57,6 +57,8 @@ class AgentSession(
         private set
 
     private var agent: Agent? = null
+    /** The client of the chat's newest [Agent], for [stop]. */
+    @Volatile private var llm: LlmClient? = null
     private var job: Job? = null
     @Volatile private var stopping = false
     private val asks = ConcurrentHashMap<Int, CompletableFuture<String>>()
@@ -103,8 +105,8 @@ class AgentSession(
                         t.ifEmpty { null },
                     ).joinToString("\n")
                     val a = agent ?: Agent(
-                        client(),
-                        AgentTools(ctx, core, host, ::ask) { attachments.toMap() },
+                        client().also { llm = it },
+                        AgentTools(ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }),
                         AgentTools.systemPrompt(language(), config.instructions),
                     ).also { agent = it }
                     a.send(sent, emit = { item -> scope.launch(Dispatchers.Main) { items += explained(item) } }, cancelled = { stopping })
@@ -196,19 +198,30 @@ class AgentSession(
         asks[id] = f
         scope.launch(Dispatchers.Main) { items += ChatItem.Ask(id, question, options) }
         if (stopping) f.complete(AgentTools.CANCEL)
-        return try { f.get() } finally { asks.remove(id) }
+        // ⚠ A question answered by [stop] is answered in the chat too: its buttons stayed live, and a tap on Delete or Save
+        // first read "→ Delete" with nothing done. ⚠ Posted after the item itself, so it is there to settle.
+        return try {
+            f.get().also { said -> scope.launch(Dispatchers.Main) { settle(id, said) } }
+        } finally {
+            asks.remove(id)
+        }
+    }
+
+    private fun settle(id: Int, option: String) {
+        val i = items.indexOfFirst { it is ChatItem.Ask && it.id == id && it.answer == null }
+        if (i >= 0) items[i] = (items[i] as ChatItem.Ask).copy(answer = option)
     }
 
     fun answer(id: Int, option: String) {
-        val i = items.indexOfFirst { it is ChatItem.Ask && it.id == id }
-        if (i >= 0) items[i] = (items[i] as ChatItem.Ask).copy(answer = option)
+        settle(id, option)
         asks[id]?.complete(option)
     }
 
-    /** ⭐ Stops after the step in flight; a question waiting is answered Cancel, a render cancelled. */
+    /** ⭐ Stops now: the model's answer is not waited for, a question waiting is answered Cancel, a render cancelled. */
     fun stop() {
         stopping = true
         asks.values.forEach { it.complete(AgentTools.CANCEL) }
+        llm?.let { c -> scope.launch(Dispatchers.IO) { c.abort() } }
         runCatching { host.cancelRun() }
     }
 
@@ -224,15 +237,22 @@ class AgentSession(
         cleanup = scope.launch(Dispatchers.IO) { clearFiles() }
     }
 
-    fun saveConfig(input: SetupInput) {
+    fun saveConfig(input: SetupInput) = changing {
         AgentConfig.save(ctx, input.provider, input.baseUrl, input.model, input.key, input.instructions)
         input.profileName?.trim()?.takeIf { it.isNotEmpty() }?.let { AgentConfig.saveProfile(ctx, it) }
-        reload()
     }
 
-    fun useProfile(name: String) {
-        AgentConfig.useProfile(ctx, name)
-        reload()
+    fun useProfile(name: String) = changing { AgentConfig.useProfile(ctx, name) }
+
+    /**
+     * ⚠ [write] a setup, then start a new conversation only when it is another one: Save with nothing changed, or to give
+     * the setup a name, made the model forget the chat still on the screen. ⚠ The key by its value: the same one typed again
+     * is sealed to other bytes.
+     */
+    private fun changing(write: () -> Unit) {
+        val before = AgentConfig.load(ctx) to AgentConfig.key(ctx)
+        write()
+        reload(sameSetup = before == (AgentConfig.load(ctx) to AgentConfig.key(ctx)))
     }
 
     fun deleteProfile(name: String) {
@@ -240,12 +260,12 @@ class AgentSession(
         profiles = AgentConfig.profiles(ctx)
     }
 
-    private fun reload() {
+    private fun reload(sameSetup: Boolean) {
         config = AgentConfig.load(ctx)
         profiles = AgentConfig.profiles(ctx)
         // ⚠ A new provider, model or instructions starts a new conversation: the old one's tool
         // calls were made in another model's format, under other instructions.
-        agent = null
+        if (!sameSetup) agent = null
         // ⚠ The saved key may be another one now: each list is fetched again at its next focus, and a
         // fetch still running for the old key is dropped when it lands.
         loadedFor.clear()
@@ -306,6 +326,7 @@ class AgentSession(
         return LlmClient(
             url, AgentConfig.key(ctx), config.model, capReply = config.provider == Provider.OPENROUTER,
             refusal = { lanRefusal(url) },
+            stopped = { stopping },
         )
     }
 

@@ -23,7 +23,9 @@ interface CanvasHost {
     fun workflow(): Workflow
     /** The flow's saved name (null = never saved) and whether it has unsaved edits. */
     fun flowState(): Pair<String?, Boolean>
-    /** ⚠ Unguarded — the agent asked the person first ([AgentTools] `new_flow`). */
+    /** Whether a render has the canvas: it is then not replaced. */
+    fun rendering(): Boolean
+    /** ⚠ Asks nothing: the agent asked the person first ([AgentTools] `new_flow`). Refused while [rendering]. */
     fun replace(w: Workflow, recipeId: String?)
     /** A transform on the LIVE canvas (`HarnessViewModel.editCanvas`'s rule). */
     fun edit(change: (CanvasState) -> CanvasState)
@@ -31,6 +33,7 @@ interface CanvasHost {
     fun save(name: String?): String
     /** ⭐ Presses Run and waits. Null = started and finished; else why it did not start. */
     fun run(): String?
+    /** Stops what the AGENT started: its Run, its LoRA download. */
     fun cancelRun()
     /** What the last Run left: its error (null = none), the run log, and each output node's picture. */
     fun lastRun(): Triple<String?, List<String>, Map<String, Bitmap>>
@@ -61,7 +64,12 @@ class VmCanvasHost(
     override val types get() = vm.nodeTypes
     override fun workflow() = main { vm.canvas.workflow }
     override fun flowState() = main { vm.activeFlow.let { it.name to it.dirty } }
-    override fun replace(w: Workflow, recipeId: String?) = main { vm.openForAgent(w, recipeId) }
+    override fun rendering() = main { vm.renderingNow }
+    override fun replace(w: Workflow, recipeId: String?) = main {
+        // ⚠ Again here: a Run can be pressed while the question about unsaved edits waits.
+        check(!vm.renderingNow) { AgentTools.RENDERING }
+        vm.openForAgent(w, recipeId)
+    }
     override fun edit(change: (CanvasState) -> CanvasState) = main { vm.editCanvas(change) }
 
     override fun save(name: String?): String = main {
@@ -97,7 +105,8 @@ class VmCanvasHost(
     @Volatile private var stopped = false
 
     override fun cancelRun() {
-        main { vm.cancelRun() }
+        // ⚠⚠ Only a Run the chat started: the person's own, going on the canvas while they talk, was cancelled with it.
+        if (vm.agentRunning) main { vm.cancelRun() }
         // ⚠ Stop used to leave the agent's LoRA download running, the chat busy until the file finished.
         if (downloading) {
             stopped = true
@@ -122,17 +131,30 @@ class VmCanvasHost(
         if (main { vm.installingNow }) return "another download is running. Try again when it finishes"
         stopped = false
         downloading = true
+        val had = main { vm.loraRows.map { it.name } }
         try {
             main { vm.downloadLora(label, version) }
             while (main { vm.installingNow }) Thread.sleep(500)
         } finally {
             downloading = false
         }
-        if (stopped) return "the person stopped the download"
-        return main { vm.loraFetchError?.let { it.second.message ?: "the download failed" } }
+        return main { downloadSaid(stopped, vm.installCancelled, vm.loraRows.map { it.name } != had, vm.loraFetchError?.second) }
     }
 
     override fun deleteLora(name: String) = main { vm.deleteLora(name) }
+
+    companion object {
+        /**
+         * ⚠ Pure: why a LoRA download did not end well, or null. [stopped] is the chat's Stop. ⭐ [cancelled] is any other
+         * Cancel (the download card's, the shade's): it leaves no error, so the model was told the LoRA was installed. One
+         * pressed as the last byte landed ([landed]: the list of LoRAs changed) stopped nothing.
+         */
+        internal fun downloadSaid(stopped: Boolean, cancelled: Boolean, landed: Boolean, error: Throwable?): String? = when {
+            stopped || (cancelled && !landed) -> "the person stopped the download"
+            error != null -> error.message ?: "the download failed"
+            else -> null
+        }
+    }
 }
 
 /** The graph a canvas edit produced — for a tool that edits and then reads back. */
