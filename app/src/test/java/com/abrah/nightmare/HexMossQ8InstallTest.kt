@@ -111,4 +111,15 @@ class HexMossQ8InstallTest {
         assertFalse(File(s.ownDir(ctx), "dit.gguf").exists())
         assertFalse(s.installed(ctx))
     }
+
+    /** ⚠ Its partial is `dit.gguf.unchecked.part`: a stop at 5 GB asked for all 5.7 GB of free space again. */
+    @Test
+    fun aStoppedDownloadIsNotAskedForTwice() {
+        val f = q8.files.first()
+        val out = File(q8.ownDir(ctx).apply { mkdirs() }, f.name)
+        assertEquals(f.bytes, ModelInstaller.toFetch(f, out))
+        File(ModelInstaller.unchecked(out).path + ".part").writeBytes(body.copyOf(100_000))
+        assertEquals(f.bytes - 100_000, ModelInstaller.toFetch(f, out))
+        assertEquals("a file with no check never lands there", f.bytes, ModelInstaller.toFetch(f.copy(sha256 = null), out))
+    }
 }

@@ -140,10 +140,13 @@ class SongInfoTest {
     }
 
     @Test
-    fun xlShowsItsLora() {
+    fun xlTakesNoLoraAndListsNone() {
         val rows = vm.detailsOf(song(mapOf(MusicNode.MODEL to MusicNode.XL, SdSampler.LORAS to "mine:0.8"))).toMap()
         assertEquals(MusicModel.XL_LABEL, rows["Model"])
-        assertEquals("mine:0.8", rows[label(SdSampler.LORAS)])
+        // ⭐ XL sends no LoRA ([MusicNode.unusedKnobs]), so a kept one is not listed as used; the 2B's is.
+        assertFalse("a LoRA XL never got", label(SdSampler.LORAS) in rows)
+        val small = vm.detailsOf(song(mapOf(MusicNode.MODEL to MusicNode.TURBO, SdSampler.LORAS to "mine:0.8"))).toMap()
+        assertEquals("mine:0.8", small[label(SdSampler.LORAS)])
         assertFalse("Tempo 0 is the model's own", label(MusicNode.BPM) in rows)
     }
 

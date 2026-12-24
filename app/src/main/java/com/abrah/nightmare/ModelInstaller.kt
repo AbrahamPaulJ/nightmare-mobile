@@ -144,7 +144,7 @@ object ModelInstaller {
                 val out = File(modelDir, f.name)
                 when {
                     // ⚠ downloads-3: what a `.part` or `.mt` already holds is not asked for again.
-                    f.convert == null -> (f.bytes - partialBytes(out)).coerceAtLeast(0L)
+                    f.convert == null -> toFetch(f, out)
                     out.isFile && out.length() == f.bytes -> 0L
                     // ⚠ A conversion holds its source and its output at once.
                     else -> f.sourceBytes - partialBytes(sourceOf(out)).coerceAtMost(f.sourceBytes) + f.bytes
@@ -322,6 +322,13 @@ object ModelInstaller {
         isCancelled: () -> Boolean,
     ) = fetch(spec.url(build), dest, build.bytes, "downloading", onProgress, isCancelled)
 
+    /** Where [checked] downloads a file that has a [RemoteFile.sha256]. */
+    internal fun unchecked(out: File) = File(out.path + ".unchecked")
+
+    /** What [f] still needs on the disk: its size without what a stopped download of it holds, under either name. */
+    internal fun toFetch(f: RemoteFile, out: File): Long =
+        (f.bytes - maxOf(partialBytes(out), if (f.sha256 != null) partialBytes(unchecked(out)) else 0L)).coerceAtLeast(0L)
+
     /**
      * ⭐ [fetch]es [f] into [out], through its [RemoteFile.sha256] when it has one. ⚠ Under another name until the check has passed: the
      * right size and name count as installed, so an app killed during the check would have kept an unchecked file for good.
@@ -329,7 +336,7 @@ object ModelInstaller {
     internal fun checked(f: RemoteFile, out: File, isCancelled: () -> Boolean = { false }, fetch: (File) -> Unit) {
         val sha = f.sha256
         if (sha == null || out.length() == f.bytes) return fetch(out)
-        val raw = File(out.path + ".unchecked")
+        val raw = unchecked(out)
         fetch(raw)
         if (SharedFiles.sha256(raw, isCancelled) != sha) {
             raw.delete()
