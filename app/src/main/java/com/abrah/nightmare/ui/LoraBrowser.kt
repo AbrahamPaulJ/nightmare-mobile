@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -396,6 +397,11 @@ private fun failureText(e: Throwable): String = when (e) {
     is LoraSources.Failure.EarlyAccess ->
         e.until?.let { stringResource(R.string.lb_early_access_until, it.substringBefore('T')) }
             ?: stringResource(R.string.lb_early_access)
+    // ⚠ Before [neverAnswered], which asks the causes: a download that dropped at 800 MB read "Could not reach the site".
+    is ModelInstaller.GaveUp -> {
+        val context = LocalContext.current
+        remember(e, context) { ModelInstaller.whyFailed(context, e) }
+    }
     // ⚠ Review round 2, network-clients-1: only a connection that never answered is "Could not reach the site". A full
     // phone, a damaged download, a refused import or an HTTP code came from a site that WAS reached: their own sentence.
     else -> if (neverAnswered(e)) stringResource(R.string.lb_err_network, e.message ?: e.javaClass.simpleName)

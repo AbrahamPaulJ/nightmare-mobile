@@ -66,7 +66,7 @@ object VlmEngine {
         if (isInstalled(context)) return@synchronized
         val dir = dir(context).apply { mkdirs() }
         val zip = File(dir, "vlm-engine.zip.part")
-        val failures = mutableListOf<String>()
+        val failures = mutableListOf<Pair<String, IOException>>()
         for (src in sources(Prefs.downloadBase)) {
             try {
                 UpscalerCatalog.download(src, zip, BYTES, onProgress, isCancelled)
@@ -86,11 +86,12 @@ object VlmEngine {
             } catch (e: ModelInstaller.Cancelled) {
                 throw e
             } catch (e: IOException) {
-                Log.w(TAG, "from ${java.net.URL(src).host} failed: ${e.message}")
-                failures += "${java.net.URL(src).host}: ${e.message}"
+                val host = java.net.URL(Prefs.apply(src)).host
+                Log.w(TAG, "from $host failed: ${e.message}")
+                failures += host to e
             }
         }
-        if (failures.isNotEmpty()) throw IOException("picture-to-prompt engine: no source answered. ${failures.joinToString("; ")}")
+        if (failures.isNotEmpty()) throw ModelInstaller.noSource("picture-to-prompt engine", failures)
         unpack(context, zip, onProgress, isCancelled)
     }
 

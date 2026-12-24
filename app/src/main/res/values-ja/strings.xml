@@ -766,6 +766,7 @@
 <string name="run_picture_unreadable">その画像は読み取れませんでした</string>
 <string name="model_downloaded_named">%1$s をダウンロードしました</string>
 <string name="model_download_failed">%1$s が失敗しました。%2$s</string>
+<string name="download_hf_no_answer">Hugging Face が応答しませんでした：お住まいの地域で遅い、またはブロックされている場合は、設定 → モデル → ダウンロード元で hf-mirror.com を選んでください。</string>
 <string name="models_import_incomplete">%1$s はインポートされましたが不完全です：%2$s がありません</string>
 <string name="models_import_failed">インポートに失敗しました：%1$s</string>
 <string name="import_kept_incomplete">「%1$s」はそのまま残しました：新しいファイルは不完全で、%2$s がありません</string>

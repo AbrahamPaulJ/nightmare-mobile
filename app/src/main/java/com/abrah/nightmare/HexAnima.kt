@@ -96,13 +96,19 @@ object HexAnima {
             } catch (e: IOException) {
                 if (fallback == null || isCancelled()) throw e
                 Log.w(TAG, "${part.name}: $url failed (${e.message}); trying $fallback")
-                fetch(fallback)
-                wrongLength(part, bytes)
+                try {
+                    fetch(fallback)
+                    wrongLength(part, bytes)
+                } catch (x: ModelInstaller.Cancelled) {
+                    throw x
+                } catch (x: IOException) {
+                    throw ModelInstaller.toTell(listOf(e, x))
+                }
             }
         } catch (e: ModelInstaller.Cancelled) {
             throw e
         } catch (e: IOException) {
-            throw DownloadFailed("${part.name.removeSuffix(".part")}: ${e.message}")
+            throw DownloadFailed(ModelInstaller.clause(part.name.removeSuffix(".part"), e), e)
         }
     }
 
@@ -110,7 +116,7 @@ object HexAnima {
      * ⭐ Audit A04-2: a file of the route that could not be FETCHED (no network, a short body). Not the route failing
      * on this chip: `BackendProcess.start` leaves the switch on, and the next Run with a connection takes the NPU.
      */
-    class DownloadFailed(message: String) : IOException(message)
+    class DownloadFailed(message: String, cause: Throwable? = null) : IOException(message, cause)
 
     fun dir(context: Context): File = File(BackendProcess.runtimeDir(context), "hexanima")
     fun bin(context: Context, name: String): File = File(dir(context), "bin/lib$name.so")

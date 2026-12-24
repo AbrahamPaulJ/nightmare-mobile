@@ -515,11 +515,15 @@ object BackendProcess {
         runtimeArch = null
     }
 
-    /** A per-arch QNN library (`libQnnHtpV85Stub.so`), as opposed to the shared pair. */
-    private val QNN_ARCH_FILE = Regex("""libQnnHtpV\d{2}(Skel|Stub)?\.so""")
+    /** A per-arch QNN library (`libQnnHtpV85Stub.so`) or the part of one, as opposed to the shared pair. */
+    private val QNN_ARCH_FILE = Regex("""libQnnHtpV\d{2}(Skel|Stub)?\.so(\.part)?""")
 
     @Synchronized
-    fun prepareRuntime(context: Context, onProgress: (ModelInstaller.Progress) -> Unit = {}): File {
+    fun prepareRuntime(
+        context: Context,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (ModelInstaller.Progress) -> Unit = {},
+    ): File {
         // ⚠⚠ Keyed on the arch, not "done once per process": the probe runs ON this runtime and can change the arch
         // under it. A v85 phone that had learned the v81 fallback (#61/#62) unpacked 2.50 + V81, then measured v85,
         // and the backend's 2.50 `libQnnHtp` asked for the V85 stub and found a 2.51 one left by an earlier overlay:
@@ -537,10 +541,10 @@ object BackendProcess {
         // dispatches to is the DEVICE's, so a stale stub of another SDK beside the wrong shared pair is the failure
         // above. Unlinking a mapped file is safe (the inode lives on for whoever has it open).
         dir.listFiles().orEmpty()
-            .filter { f -> QNN_ARCH_FILE.matches(f.name) && f.name !in names }
+            .filter { f -> QNN_ARCH_FILE.matches(f.name) && f.name.removeSuffix(".part") !in names }
             .forEach { f -> if (f.delete()) Log.i(TAG, "removed stale ${f.name}") }
         QnnPack.legacyDir(context).takeIf { it.exists() }?.deleteRecursively()
-        QnnPack.ensure(dir, names, onProgress)
+        QnnPack.ensure(dir, names, isCancelled, onProgress)
         // ⭐ The DiT engine's Hexagon skels (`libggml-htp-v79/v81.so`), beside
         // the QNN ones on the DSP search path — upstream's `ditlibs`. FastRPC
         // hands them to the DSP by bare name; nothing on the CPU loads them.
@@ -1056,9 +1060,9 @@ object BackendProcess {
         is HexAnima.NoRoom -> Start.Failed(e.message ?: "not enough storage")
         // ⚠ Audit A04-1: a Cancel during the conversion is not the route failing.
         is HexAnima.ConversionCancelled, is ModelInstaller.Cancelled -> Start.Failed("cancelled")
-        is HexAnima.DownloadFailed -> Start.Failed(
-            "the 8 Gen 1 NPU route could not download its files (${e.message}). Check the connection and press Run again"
-        )
+        is HexAnima.DownloadFailed -> Start.Failed(ModelInstaller.whyFailed(
+            context, e, "the 8 Gen 1 NPU route could not download its files (${e.message}). Check the connection and press Run again",
+        ))
         // ⚠ [wan]: it has no other route on this chip, and Anima and MOSS did nothing wrong: their switch stays on.
         else -> if (wan != null) Start.Failed("${wan.label} could not start on this phone's NPU (${e.message}). Press Run to try again") else {
             Prefs.setLowRam(context, Prefs.KEY_V69_NPU, false)
@@ -1171,7 +1175,7 @@ object BackendProcess {
                     )
                 }
 
-                val runtime = prepareRuntime(context)
+                val runtime = prepareRuntime(context, { job?.isActive == false })
                 // ⚠⚠ The `--type` comes from the CATALOGUE, through the same
                 // function every node's `contextKey()` reads
                 // (`backendContextKey`). It was a literal here and in three node
@@ -1627,7 +1631,7 @@ object BackendProcess {
                 Start.Ok
             } catch (e: Exception) {
                 Log.e(TAG, "start failed", e)
-                Start.Failed("${e.javaClass.simpleName}: ${e.message}")
+                Start.Failed(ModelInstaller.whyFailed(context, e, "${e.javaClass.simpleName}: ${e.message}"))
             }
         } }.also { lastRefusal = (it as? Start.Failed)?.why }
 
