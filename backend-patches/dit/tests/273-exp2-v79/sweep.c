@@ -7,7 +7,7 @@
 #include "hvx-utils.h"
 #include "hvx-exp.h"
 
-static __fp16 h0(HVX_Vector v) { __fp16 a[64] __attribute__((aligned(128))); *(HVX_Vector *) a = v; return a[0]; }
+static float h0(HVX_Vector v) { __fp16 a[64] __attribute__((aligned(128))); *(HVX_Vector *) a = v; return a[0]; }
 static unsigned u0(HVX_Vector v) { uint16_t a[64] __attribute__((aligned(128))); *(HVX_Vector *) a = v; return a[0]; }
 
 int main(void) {
