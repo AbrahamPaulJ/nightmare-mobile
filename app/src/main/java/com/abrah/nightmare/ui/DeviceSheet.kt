@@ -94,7 +94,7 @@ fun DeviceSheet(caps: DeviceProbe.Caps, onDismiss: () -> Unit) {
                 val runnable = ModelCatalog.builtIn.count { it.buildFor(caps) != null }
                 Field(
                     stringResource(R.string.device_models_runnable),
-                    stringResource(R.string.device_of_total, runnable, ModelCatalog.builtIn.size),
+                    stringResource(R.string.device_of_total, runnable, ModelCatalog.builtIn.count { !it.hiddenHere(caps, here = false) }),
                 )
                 val tiers = ModelCatalog.sd15Models.firstOrNull()?.buildFor(caps)?.tier
                 if (tiers != null) Field(stringResource(R.string.device_sd15_build), tiers.removePrefix("_"))

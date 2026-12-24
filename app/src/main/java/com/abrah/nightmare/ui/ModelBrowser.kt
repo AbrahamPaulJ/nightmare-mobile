@@ -238,7 +238,8 @@ internal fun flowChipLabel(r: com.abrah.nightmare.canvas.Recipe, caps: com.abrah
  * above the phone's own (the user, 2026-12-24).
  */
 internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps): String? =
-    if (spec.buildFor(caps) != null && !routeOf(spec, caps).startsWith("NPU")) null
+    if (spec.hexOnly) GEN1_LABEL
+    else if (spec.buildFor(caps) != null && !routeOf(spec, caps).startsWith("NPU")) null
     else if (spec.builds.none { caps.supportsArch(it.minArch) } && com.abrah.nightmare.HexAnima.wants(spec, caps)) GEN1_LABEL
     // ⚠ "8s Gen 3+" only when no build opens v73 to every chip: SD 1.5 Swap has one, and its 8s build is not for the 8s Gen 3.
     else if (spec.builds.any { it.noFp16RunsOn(caps) } && spec.builds.none { it.minArch <= ModelCatalog.DIT_V73_MIN_ARCH }) S_CHIPS_LABEL
@@ -737,6 +738,7 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
         }
         // ⚠ The facts the old card said in words, kept where they matter.
         val note = when {
+            spec.id == com.abrah.nightmare.HexAnima.MOSS_Q8_ID -> stringResource(R.string.moss_q8_note)
             spec.int8VideoOn(com.abrah.nightmare.DeviceProbe.caps()) -> int8VideoNote(spec)
             spec.v73ExperimentalOn(com.abrah.nightmare.DeviceProbe.caps()) -> v73Note(com.abrah.nightmare.DeviceProbe.caps())
             // ⚠ Not before the NPU has been measured: a 7 Gen 4 reads as the v68 floor until then, and the line for phones below v73 is not true of it.

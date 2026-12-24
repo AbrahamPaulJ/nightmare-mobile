@@ -308,7 +308,7 @@ class WorkflowRestoreTest {
             vm.modelRows.isNotEmpty(),
         )
         // ⭐ The adult models only with Show mature content on (off here), [ModelSpec.mature].
-        assertEquals(ModelCatalog.all.filterNot { it.mature }.map { it.id }, vm.modelRows.map { it.spec.id })
+        assertEquals(ModelCatalog.all.filterNot { it.mature || it.hiddenHere(DeviceProbe.caps(), here = false) }.map { it.id }, vm.modelRows.map { it.spec.id })
     }
 
     /**

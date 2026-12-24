@@ -202,7 +202,9 @@ class LoraSourcesTest {
         assertEquals(LoraSources.Target.ANIMA, LoraSources.Target.of(Family.ANIMA_DIT))
         assertEquals(LoraSources.Target.KREA, LoraSources.Target.of(Family.KREA2))
         assertTrue(!LoraSources.Target.experimental(Family.ANIMA_DIT))
-        for (f in listOf(Family.FLUX2, Family.ZIMAGE, Family.QWEN21, Family.KREA2)) {
+        assertEquals(LoraSources.Target.MOSS, LoraSources.Target.of(Family.MOSS))
+        assertEquals("CivitAI's own names, 2026-12-24", listOf("MOSS Image", "MOSS Image Turbo"), LoraSources.Target.MOSS.civitai)
+        for (f in listOf(Family.FLUX2, Family.ZIMAGE, Family.QWEN21, Family.KREA2, Family.MOSS)) {
             assertTrue("$f should be experimental", LoraSources.Target.experimental(f))
         }
         assertNull(LoraSources.Target.of(Family.SD15))

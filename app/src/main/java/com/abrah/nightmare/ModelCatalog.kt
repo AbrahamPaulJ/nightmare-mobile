@@ -1365,6 +1365,8 @@ object ModelCatalog {
         noFp16MinArch: Int = 0,
         /** ⚠ See [ModelSpec.partsFrom]. */
         partsFrom: String? = null,
+        /** ⚠ See [ModelSpec.hexOnly]. */
+        hexOnly: Boolean = false,
         /** ⭐ Its ONLY sizes, first = native ([ModelSpec.fixedSizes]); null = the free 64-px grid. */
         sizes: List<Res>? = null,
         /** ⭐ 1 for every turbo here; a base model (Anima 2.9B) wants its own. */
@@ -1395,6 +1397,7 @@ object ModelCatalog {
         lowram = lowram,
         ownDitParts = ownDitParts,
         partsFrom = partsFrom,
+        hexOnly = hexOnly,
         id = id,
         label = label,
         builds = builds ?: listOf(Build(TIER_DIT, "", files.sumOf { it.bytes }, minArch, ditVtcmFloor(minArch), minRamBytes = minRamBytes, noFp16MinArch = noFp16MinArch)),
@@ -1847,6 +1850,25 @@ object ModelCatalog {
                 RemoteFile(HF + "unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf", "llm.gguf", 5_379_417_312L),
                 RemoteFile(HF + "realrebelai/MOSS-Image_GGUFs/resolve/main/MOSS-VAE.safetensors", "vae.safetensors", 249_521_372L),
                 RemoteFile(HF + "OpenMOSS-Team/MOSS-Image-Base/resolve/main/tokenizer/tokenizer.json", "tokenizer.json", 19_989_325L),
+            ),
+        ),
+        // ⭐ MOSS-Image SFT from Q8_0, on the 8 Gen 1's route alone ([HexAnima.MOSS_Q8_ID], GitHub #217): every other phone runs the
+        // Q4_0 its NPU or GPU has kernels for. Ours, from OpenMOSS's own weights (`engines/moss/make_q8.py`). ⚠ AFTER the others:
+        // the first MOSS here is a new flow's model. SFT's encoder, VAE, tokenizer and LoRA BORROWED as Base does.
+        dit(
+            HexAnima.MOSS_Q8_ID, "MOSS-Image SFT Q8_0 (8 steps, cleaner detail)", Family.MOSS, KREA2, steps = 8,
+            ownDitParts = true,
+            minArch = DIT_V73_MIN_ARCH,
+            partsFrom = "moss_image",
+            hexOnly = true,
+            prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
+            ownLora = MOSS_SFT_LORA,
+            files = listOf(
+                RemoteFile(HF + "AbrahamPJ/nightmare-moss-image/resolve/main/moss-image-sft-q8_0.gguf", "dit.gguf", 5_705_576_736L, sha256 = "fdaf1f43abbe342a96f4e6c85458a3cd36a40e014009f5dc35d6d8995a1724a7"),
+                RemoteFile(HF + "unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf", "llm.gguf", 5_379_417_312L),
+                RemoteFile(HF + "realrebelai/MOSS-Image_GGUFs/resolve/main/MOSS-VAE.safetensors", "vae.safetensors", 249_521_372L),
+                RemoteFile(HF + "OpenMOSS-Team/MOSS-Image-Base/resolve/main/tokenizer/tokenizer.json", "tokenizer.json", 19_989_325L),
+                RemoteFile(HF + "lodestones/MOSS-Image-SFT-8-steps-dmd/resolve/f95df83b5e90ae91ea412434b3f9b7f1c8c6314f/lora_latest.safetensors", MOSS_SFT_LORA, MOSS_OLD_LORA_BYTES),
             ),
         ),
         // ⭐⭐ FLUX.3 Image Klein (Black Forest Labs, 5.6B, FLUX Kommunity License; `NOTICE`): leejet's Q4_0 DiT (every

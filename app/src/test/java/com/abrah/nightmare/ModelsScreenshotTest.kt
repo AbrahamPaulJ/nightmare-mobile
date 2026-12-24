@@ -60,7 +60,7 @@ open class ModelsScreenshotTest {
         selected: String? = null,
         downloading: String? = null,
         fraction: Float = 0f,
-    ) = ModelCatalog.all.map { spec ->
+    ) = ModelCatalog.all.filterNot { it.hexOnly }.map { spec ->
         // ⚠ The fixture pins an 8 Elite (v79, 8 MB), which is the device the
         // goldens were recorded on. A row's size and its tier chip both depend
         // on the DEVICE now, so the golden has to name one -- otherwise it
@@ -280,6 +280,18 @@ open class ModelsScreenshotTest {
                 weightsMissing = emptyList(),
                 supported = true,
             ),
+        )
+    }
+
+    /** ⭐ GitHub #217: the 8 Gen 1's two MOSS-Image SFT, the Q8_0 one saying what differs and what it costs before Download. */
+    @Test
+    fun mossQ8Card() = shoot("models-moss-q8") {
+        ModelsScreen(
+            rows = listOf(HexAnima.MOSS_ID, HexAnima.MOSS_Q8_ID).map { id ->
+                ModelCatalog.byId(id)!!.let { ModelRow(spec = it, build = it.builds.first(), installed = id == HexAnima.MOSS_ID, selected = false, onDisk = 22_300_000_000L) }
+            },
+            busy = false, error = null,
+            onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
         )
     }
 

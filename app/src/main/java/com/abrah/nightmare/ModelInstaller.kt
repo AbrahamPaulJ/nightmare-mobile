@@ -164,9 +164,11 @@ object ModelInstaller {
                 if (!wanted(f)) {
                     Log.i(TAG, "kept ${f.name} (${out.length()} bytes): the spec accepts it as it is")
                 } else if (convert == null) {
-                    fetchWithFallback(f.url, f.fallbackUrl, out, f.bytes, "downloading", { p ->
-                        onProgress(Progress(p.phase, before + p.done, total))
-                    }, isCancelled)
+                    checked(f, out, isCancelled) { to ->
+                        fetchWithFallback(f.url, f.fallbackUrl, to, f.bytes, "downloading", { p ->
+                            onProgress(Progress(p.phase, before + p.done, total))
+                        }, isCancelled)
+                    }
                 } else if (!(out.isFile && out.length() == f.bytes)) {
                     // ⭐ Download the source beside the output (resumable, size-checked like
                     // any file), convert into a `.part`, check the EXACT size, then rename:
@@ -319,6 +321,22 @@ object ModelInstaller {
         onProgress: (Progress) -> Unit,
         isCancelled: () -> Boolean,
     ) = fetch(spec.url(build), dest, build.bytes, "downloading", onProgress, isCancelled)
+
+    /**
+     * ⭐ [fetch]es [f] into [out], through its [RemoteFile.sha256] when it has one. ⚠ Under another name until the check has passed: the
+     * right size and name count as installed, so an app killed during the check would have kept an unchecked file for good.
+     */
+    internal fun checked(f: RemoteFile, out: File, isCancelled: () -> Boolean = { false }, fetch: (File) -> Unit) {
+        val sha = f.sha256
+        if (sha == null || out.length() == f.bytes) return fetch(out)
+        val raw = File(out.path + ".unchecked")
+        fetch(raw)
+        if (SharedFiles.sha256(raw, isCancelled) != sha) {
+            raw.delete()
+            throw IOException("${f.name}: the download is damaged, try again")
+        }
+        if (!raw.renameTo(out)) throw IOException("could not move ${raw.name} into place")
+    }
 
     /**
      * ⭐⭐ One resumable, size-checked GET — the only downloader in the app.

@@ -61,7 +61,7 @@ open class RecommendedScreenshotTest {
     private fun models(installed: Set<String> = setOf(V1_MODEL), kind: ModelKind? = null) = show {
         LibraryScreen(tab = LibraryTab.MODELS, onTab = {}, flows = {}, models = {
             ModelsScreen(
-                rows = ModelCatalog.builtIn.map { row(it, installed) }, busy = false, error = null,
+                rows = ModelCatalog.builtIn.filterNot { it.hexOnly }.map { row(it, installed) }, busy = false, error = null,
                 onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
                 wans = ModelCatalog.video.map { row(it, installed) },
                 music = ToolRow("ACE-Step 1.5", 4_380_940_544L, installed = false),
@@ -97,7 +97,7 @@ open class RecommendedScreenshotTest {
         val g2 = DeviceProbe.Caps(73, 8, true, "SM8550", ramBytes = 11L shl 30)
         try {
             DeviceProbe.measuredForTest(g2)
-            val moss = ModelCatalog.builtIn.filter { it.family == Family.MOSS }
+            val moss = ModelCatalog.builtIn.filter { it.family == Family.MOSS && !it.hiddenHere(g2, here = false) }
             assertEquals(4, moss.size)
             show {
                 LibraryScreen(tab = LibraryTab.MODELS, onTab = {}, flows = {}, models = {

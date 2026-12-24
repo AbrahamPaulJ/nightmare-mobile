@@ -2080,6 +2080,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // ⭐ Adult models only with Show mature content on ([ModelSpec.mature]).
                 val shown = withProgress.filter { !it.spec.mature || Prefs.matureContent }
+                    .filter { !it.spec.hiddenHere(caps, it.installed || it.partial) }
                 modelRows = shown.filter { it.spec !in ModelCatalog.video }
                 wanRows = shown.filter { it.spec in ModelCatalog.video }
                 ModelCatalog.installedIds = ids

@@ -776,6 +776,7 @@
 <string name="dit_hvx_only">%1$s では DiT モデルは CPU で動作します：そこの NPU は最初のステップを終えられません。低速です：512x512 の画像に約 15〜20 分かかります</string>
 <string name="dit_chip_blocked">まだ %1$s では動作しません：そこでのテストはどれもノイズになりました。インストールされている場合は、削除すると容量が空きます</string>
 <string name="wan_int8_experimental">%1$s では実験的な対応です：同じ動作に設定した別の端末で確認済みで、実機ではまだ確認していません</string>
+<string name="moss_q8_note">標準の SFT より細部がきれいです。ダウンロードは 3.2 GB ではなく 5.7 GB で、最初の実行で 12.2 GB のコピーも作ります。実際の 8 Gen 1 ではまだ確認していません</string>
 <string name="wan_gen1_note">%1$s では実験的な対応です：テキストまたは画像から最長 %2$s 秒の動画を作ります。同じ動作に設定した別の端末で確認済みで、実機ではまだ確認していません。最初の動画で、NPU 用に 5.1 GB のモデルのコピーが追加されます</string>
 <string name="moss_experimental">%1$s では実験的な対応です：実機ではまだ動かしていません</string>
 <string name="wan_int8_blocked">%1$s での Wan 動画には NPU の 8 ビットモードが必要ですが、この端末ではオフになっているか、チェックに失敗しました</string>

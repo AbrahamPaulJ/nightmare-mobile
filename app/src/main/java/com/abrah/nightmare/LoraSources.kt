@@ -76,7 +76,15 @@ object LoraSources {
             experimental = true,
         ),
         QWEN("Qwen 2.1", listOf("Qwen 2.1"), listOf("Qwen/Qwen-Image-2.1"), experimental = true),
-        KREA("Krea 2", listOf("Krea 2"), listOf("krea/Krea-2-Turbo"), experimental = true);
+        KREA("Krea 2", listOf("Krea 2"), listOf("krea/Krea-2-Turbo"), experimental = true),
+
+        /** ⭐ Measured 2026-12-24: CivitAI lists 20+ LoRAs as `MOSS Image` and has a `MOSS Image Turbo` base (none yet); Hugging Face 121 on SFT, 132 on Base. */
+        MOSS(
+            "MOSS",
+            listOf("MOSS Image", "MOSS Image Turbo"),
+            listOf("OpenMOSS-Team/MOSS-Image-SFT", "OpenMOSS-Team/MOSS-Image-Base"),
+            experimental = true,
+        );
 
         companion object {
             /** The target a model's LoRAs come from, or null when it cannot take one. */
@@ -88,6 +96,7 @@ object LoraSources {
                 Family.ZIMAGE -> ZIMAGE
                 Family.QWEN21 -> QWEN
                 Family.KREA2 -> KREA
+                Family.MOSS -> MOSS
                 else -> null
             }
 
