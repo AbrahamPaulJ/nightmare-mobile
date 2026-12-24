@@ -60,7 +60,7 @@ open class ModelsScreenshotTest {
         selected: String? = null,
         downloading: String? = null,
         fraction: Float = 0f,
-    ) = ModelCatalog.all.map { spec ->
+    ) = ModelCatalog.all.filterNot { it.hexOnly }.map { spec ->
         // ⚠ The fixture pins an 8 Elite (v79, 8 MB), which is the device the
         // goldens were recorded on. A row's size and its tier chip both depend
         // on the DEVICE now, so the golden has to name one -- otherwise it
@@ -283,10 +283,6 @@ open class ModelsScreenshotTest {
         )
     }
 
-    /**
-     * ⭐ Wan 2.2 on the Video tab, below Neodragon's card: a catalogue model drawn with the video
-     * row's card, never among the checkpoints. Not installed, so Download and its 6.3 GB.
-     */
     /** ⭐ GitHub #217: the 8 Gen 1's two MOSS-Image SFT, the Q8_0 one saying what differs and what it costs before Download. */
     @Test
     fun mossQ8Card() = shoot("models-moss-q8") {
@@ -299,6 +295,10 @@ open class ModelsScreenshotTest {
         )
     }
 
+    /**
+     * ⭐ Wan 2.2 on the Video tab, below Neodragon's card: a catalogue model drawn with the video
+     * row's card, never among the checkpoints. Not installed, so Download and its 6.3 GB.
+     */
     @Test
     fun videoTabWithWan() = shoot("models-video-wan") {
         val wan = ModelCatalog.WAN22

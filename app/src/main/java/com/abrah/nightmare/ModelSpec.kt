@@ -644,7 +644,7 @@ data class ModelSpec(
      * exact size; the installer skips it ([toFetch]); this model's own copy wins when it has one.
      */
     val partsFrom: String? = null,
-    /** ⭐ Runs on HexAnima's 8 Gen 1 route and nowhere else: no other phone is offered it ([buildFor], [hiddenHere]). */
+    /** ⭐ For HexAnima's 8 Gen 1 route: no other phone, and no other Run on, is offered it ([buildFor], [hiddenHere]). */
     val hexOnly: Boolean = false,
     /**
      * ⭐ [partsFrom]'s own donor lends too: H3 Reference takes FastH3's parts, and FastH3 leaves `llm.gguf` in Krea 2's

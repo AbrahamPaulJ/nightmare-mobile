@@ -622,9 +622,12 @@ object DitMemoryPlan {
         return Footprint(ditBytes + IMPORT_OVERHEAD, listOf("4" to 0L))
     }
 
-    /** ⚠ The largest DiT file a built-in of [family] ships, in any build; 0 for a family with none. */
+    /**
+     * ⚠ The largest DiT file a built-in of [family] ships, in any build; 0 for a family with none. ⚠ Not a [ModelSpec.hexOnly]
+     * one: it never ran whole in this engine, and MOSS's 5.7 GB Q8_0 let every Q8 import load whole (Saved #7339 restarted a phone).
+     */
     fun builtInDitBytes(family: Family): Long =
-        ModelCatalog.builtIn.filter { it.family == family && !it.isCustom }
+        ModelCatalog.builtIn.filter { it.family == family && !it.isCustom && !it.hexOnly }
             .flatMap { s -> s.files + s.builds.flatMap { it.files } }
             .filter { it.name.startsWith("dit.") }
             .maxOfOrNull { it.bytes } ?: 0L

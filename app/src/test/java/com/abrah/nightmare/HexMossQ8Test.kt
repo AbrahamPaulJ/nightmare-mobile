@@ -49,11 +49,20 @@ class HexMossQ8Test {
         assertFalse("the others are listed everywhere", q4.hiddenHere(caps("SM8350", 68), here = false))
     }
 
+    /** ⚠ A CPU pick took its build away, and with it the Download button and the menu that undoes the pick. */
     @Test
-    fun itsGpuIsNotOffered() {
-        DitRoute.setForTest(mapOf(q8.id to RunOn.GPU))
-        assertNotNull(DitRoute.whyNot(q8, RunOn.GPU, gen1))
-        assertTrue("a GPU pick kept from elsewhere: still the route", DitRoute.hexAnima(q8, gen1))
+    fun aCpuPickDoesNotTakeItAway() {
+        DitRoute.setForTest(mapOf(q8.id to RunOn.CPU))
+        assertNotNull(DitRoute.whyNot(q8, RunOn.CPU, gen1))
+        assertTrue(DitRoute.hexAnima(q8, gen1))
+        assertNotNull(q8.buildFor(gen1))
+        assertNull("the others keep it", DitRoute.whyNot(q4, RunOn.CPU, gen1))
+    }
+
+    /** ⚠ Saved #7339: a Q8 import no bigger than the largest built-in loads whole, and restarted a 12 GB phone. */
+    @Test
+    fun itsSizeSaysNothingAboutImports() {
+        assertTrue(DitMemoryPlan.builtInDitBytes(Family.MOSS) < 4_000_000_000L)
     }
 
     @Test
@@ -90,14 +99,19 @@ class HexMossQ8Test {
     }
 
     @Test
-    fun aDamagedDownloadIsNotKept() {
-        val f = tmp.newFile("dit.gguf").apply { writeText("abc") }
-        val sha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        ModelInstaller.checkSha(RemoteFile("u", f.name, 3), f)
-        ModelInstaller.checkSha(RemoteFile("u", f.name, 3, sha256 = sha), f)
-        assertTrue(f.isFile)
-        f.writeText("abd")
-        assertThrows(IOException::class.java) { ModelInstaller.checkSha(RemoteFile("u", f.name, 3, sha256 = sha), f) }
-        assertFalse("the right size alone would pass for installed", f.exists())
+    fun aDownloadIsInstalledOnlyOnceChecked() {
+        val out = File(tmp.root, "dit.gguf")
+        val f = RemoteFile("u", out.name, 3, sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        assertThrows(IOException::class.java) { ModelInstaller.checked(f, out) { it.writeText("abd") } }
+        assertTrue("a damaged one is gone", tmp.root.listFiles()!!.isEmpty())
+        // Stopped during the check: the bytes stay for the next try, under a name nothing counts as installed.
+        assertThrows(ModelInstaller.Cancelled::class.java) { ModelInstaller.checked(f, out, { true }) { it.writeText("abc") } }
+        assertFalse(out.exists())
+        ModelInstaller.checked(f, out) { assertEquals("abc", it.readText()) }
+        assertEquals("abc", out.readText())
+        assertEquals(listOf(out.name), tmp.root.list()!!.toList())
+        // No sha256: straight into place, as every other file.
+        val other = File(tmp.root, "llm.gguf")
+        ModelInstaller.checked(RemoteFile("u", other.name, 3), other) { assertEquals(other, it) }
     }
 }

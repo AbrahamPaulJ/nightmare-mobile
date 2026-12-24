@@ -109,7 +109,9 @@ object DitRoute {
     enum class No { NO_OPENCL, GPU_FAILED, UNTESTED, NOT_GGUF, NO_NPU, NPU_HANGS, CHIP_BLOCKED, INT8_CHIP, INT8_WEIGHTS, INT8_ALWAYS }
 
     fun whyNot(spec: ModelSpec, on: RunOn, caps: DeviceProbe.Caps = DeviceProbe.caps()): No? = when (on) {
-        RunOn.AUTO, RunOn.CPU -> null
+        RunOn.AUTO -> null
+        // ⚠ A CPU pick took a [ModelSpec.hexOnly] model's build away, and with it the menu that undoes the pick.
+        RunOn.CPU -> if (spec.hexOnly) No.UNTESTED else null
         RunOn.GPU -> when {
             !DitGpu.hasOpenCl -> No.NO_OPENCL
             DitGpu.failed -> No.GPU_FAILED
