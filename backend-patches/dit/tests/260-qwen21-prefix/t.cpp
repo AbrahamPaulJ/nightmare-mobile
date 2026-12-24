@@ -29,8 +29,10 @@ struct Runner : public Qwen::QwenImage21Runner {
         for (auto& [name, w] : all) {
             std::vector<float> v(ggml_nelements(w));
             const bool qk = name.find("norm_q") != std::string::npos || name.find("norm_k") != std::string::npos;
-            noise(v.data(), v.size(), qk || w->ne[1] == 1 ? 0.1f : 1.f / sqrtf((float)w->ne[0]), qk ? 1.f : 0.f);
             GGML_ASSERT(w->type == GGML_TYPE_F32);
+            // open gates and strong attention, or random blocks pass the picture on and the prefix hardly shows in it
+            const float gain = name.find("modulation") != std::string::npos ? 6.f : name.find("to_") != std::string::npos ? 3.f : 1.f;
+            noise(v.data(), v.size(), qk || w->ne[1] == 1 ? 0.1f : gain / sqrtf((float)w->ne[0]), qk ? 1.f : 0.f);
             ggml_backend_tensor_set(w, v.data(), 0, ggml_nbytes(w));
         }
         alloc_params_ctx();  // no weight manager here, which registered weights need: these are plain tensors with their data
@@ -83,6 +85,7 @@ int main() {
     std::vector<F> whole;
     unsetenv("NM_QWEN21_PREFIX_CACHE");
     for (auto& k : cases) whole.push_back(step(k.i, k.c, k.r));
+    printf("      another prompt moves a step by %.3f, another reference by %.3f\n", apart(whole[3], whole[1]), apart(whole[4], whole[1]));
     check(runner.held() == 0 && !whole[0].empty() && apart(whole[1], whole[3]) > .02 && apart(whole[1], whole[4]) > .02,
           "off by default; the prompt and the reference both change the picture");
     runner.runner_end();
