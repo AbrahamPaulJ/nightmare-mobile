@@ -38,7 +38,7 @@ class VlmService : Service() {
             override fun handleMessage(msg: Message) {
                 when (msg.what) {
                     MSG_DESCRIBE -> {
-                        main.removeCallbacks(idleExit)
+                        idle.asked()
                         val ask = asks.next()
                         val data = Bundle(msg.data)
                         val reply = msg.replyTo
@@ -102,9 +102,9 @@ class VlmService : Service() {
         @Volatile private var loadedKey: String? = null
         @Volatile private var inited = false
 
-        private val idleExit = Runnable {
+        private val idle = IdleExit({ main.postDelayed(it, IDLE_MS) }, { main.removeCallbacks(it) }, worker) {
             Log.i(TAG, "idle, ending the process")
-            worker.execute { exitNow() }
+            exitNow()
         }
 
         private fun describe(ask: Int, d: Bundle, reply: Messenger?) {
@@ -156,7 +156,7 @@ class VlmService : Service() {
                 Log.w(TAG, "describe failed", e)
                 send(reply, MSG_FAIL, e.message ?: e.javaClass.simpleName)
             } finally {
-                main.postDelayed(idleExit, IDLE_MS)
+                idle.answered()
             }
         }
 

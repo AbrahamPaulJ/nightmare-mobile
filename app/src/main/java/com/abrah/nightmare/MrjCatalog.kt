@@ -162,17 +162,19 @@ object MrjCatalog {
      * after its files, except the one the old code picked, which keeps the repo's id so an install of it still reads as
      * installed. A model with no zip for this chip is still listed, [Fit.NO], offering its newest zip ("Fits this phone"
      * hides it).
+     * ⚠⚠ [owner] is the model that keeps the repo's id ([ownersAfter]); null picks it from this listing, right only for
+     * a listing never seen before.
      */
-    fun qnnEntries(repo: String, tree: String, arch: Int, vtcmMb: Int = 8, created: Long = 0L): List<Entry> {
-        val a = JSONArray(tree)
-        val files = (0 until a.length()).map { a.getJSONObject(it) }
-            .filter { it.optString("type") == "file" && it.optString("path").endsWith(".zip", ignoreCase = true) }
+    fun qnnEntries(
+        repo: String, tree: String, arch: Int, vtcmMb: Int = 8, created: Long = 0L, owner: String? = null,
+    ): List<Entry> {
+        val files = zipsIn(tree)
         if (files.isEmpty()) return emptyList()
         val paths = files.map { it.getString("path") }
         val name = repo.substringAfter('/')
         val groups = paths.groupBy { modelStem(it).lowercase() }
-        val legacy = legacyPick(paths, arch)
-        return groups.values.map { zips ->
+        val keeps = owner ?: ownerOf(tree, arch)
+        return groups.map { (model, zips) ->
             val tier = tierFile(zips, arch, vtcmMb)
             val file = tier ?: zips.max()
             val size = files.first { it.getString("path") == file }.optLong("size")
@@ -188,10 +190,36 @@ object MrjCatalog {
                 .replace('_', ' ').replace('-', ' ').replace(Regex("\\s+"), " ").trim()
             // ⚠ [idOf] drops a file extension, so a stem goes in as a file name (`animagine-xl-3.1` keeps its `.1`). The
             // repo name goes in bare, as it always has: the ids already installed (`mrj_HyperSpire-V5-SD1.5-qnn2`) stay.
-            val id = if (own && legacy !in zips) idOf("$stem.zip") else idOf(name)
+            val id = if (own && model != keeps) idOf("$stem.zip") else idOf(name)
             Entry(repo, file, size, kind, null, id, label, isMature("$name $file"), created, if (tier == null) Fit.NO else Fit.OK)
         }.sortedBy { it.label.lowercase() }
     }
+
+    /** The zips a QNN repo's tree listing names. */
+    private fun zipsIn(tree: String): List<org.json.JSONObject> {
+        val a = JSONArray(tree)
+        return (0 until a.length()).map { a.getJSONObject(it) }
+            .filter { it.optString("type") == "file" && it.optString("path").endsWith(".zip", ignoreCase = true) }
+    }
+
+    /** ⚠ Pure: the model (its lowercase [modelStem]) that takes the repo's id in a listing nobody saw before. */
+    private fun ownerOf(tree: String, arch: Int): String? =
+        legacyPick(zipsIn(tree).map { it.getString("path") }, arch)?.let { modelStem(it).lowercase() }
+
+    /**
+     * ⚠ Pure, review round 3: which model of each repo in [new] (repo to tree listing) keeps the repo's id after a
+     * Refresh: the one that had it ([stored]), else the one the [old] listing gave it to, else this listing's pick.
+     * ⚠⚠ It was picked from the newest listing each time, his alphabetically last zip: a model he added after it took
+     * the id over, so the new one read installed, Use on it opened the other model, and the model really on the phone
+     * read not installed. A model whose zip he removed keeps its claim: no other may read as it. ⚠ A repo's only
+     * model has the repo's id whatever came before ([qnnEntries]), so it is the one that keeps it from then on.
+     */
+    internal fun ownersAfter(
+        stored: Map<String, String>, old: Map<String, String>, new: Map<String, String>, arch: Int,
+    ): Map<String, String> = new.mapNotNull { (repo, tree) ->
+        val only = zipsIn(tree).map { modelStem(it.getString("path")).lowercase() }.distinct().singleOrNull()
+        (only ?: stored[repo] ?: old[repo]?.let { ownerOf(it, arch) } ?: ownerOf(tree, arch))?.let { repo to it }
+    }.toMap()
 
     /** ⚠ Pure: the first of [qnnEntries] (a one-model repo's only entry), or null when the repo holds no zip. */
     fun qnnEntry(repo: String, tree: String, arch: Int, created: Long = 0L, vtcmMb: Int = 8): Entry? =
@@ -285,9 +313,23 @@ object MrjCatalog {
     /**
      * ⭐ Where [e] is saved first: in the downloads folder, so Settings, Clean temp files counts it as every other
      * download's part file, named by its id so the next Download resumes the same file ([CheckpointInstall]'s way).
+     * ⚠⚠ Review round 3: and by its size. A repo's id outlives the zip in it, so what an older version's download left
+     * was taken for the start of the new one: the right length, the wrong bytes, and no hash to say so.
      */
     fun savedFile(context: Context, e: Entry): File =
-        File(ModelCatalog.downloads(context), "${e.id}.${e.file.substringAfterLast('.', "bin").lowercase()}.part")
+        File(ModelCatalog.downloads(context), "${e.id}.${e.bytes}.${extOf(e)}.part")
+
+    private fun extOf(e: Entry): String = e.file.substringAfterLast('.', "bin").lowercase()
+
+    /** What downloads of other versions of [e] left ([savedFile]), and the names without a size from before that rule. */
+    private fun dropOtherVersions(context: Context, e: Entry) {
+        val keep = savedFile(context, e).name
+        // ⚠ Five digits or more is a size: `mrj_x-3` must not take `mrj_x-3.1`'s file for its own.
+        val mine = Regex(Regex.escape(e.id) + "\\.(\\d{5,}\\.)?" + Regex.escape(extOf(e)) + "\\.part")
+        ModelCatalog.downloads(context).listFiles().orEmpty()
+            .mapNotNull { f -> mine.matchAt(f.name, 0)?.value }.distinct().filter { it != keep }
+            .forEach { ModelInstaller.discard(File(ModelCatalog.downloads(context), it)) }
+    }
 
     /**
      * ⭐⭐ downloads-6: [e] fetched whole into [savedFile] with the app's one resumable downloader ([ModelInstaller.fetch]),
@@ -305,6 +347,7 @@ object MrjCatalog {
     ): File? {
         val scratch = ModelCatalog.downloads(context).apply { mkdirs() }
         val saved = savedFile(context, e)
+        dropOtherVersions(context, e)
         // ⚠ A DiT whose import downloads cannot be known (no plan for any variant) streams.
         val fetched = if (e.kind == Kind.DIT) CustomModels.ditFetchBytes(context, e.family, File(ModelCatalog.root(context), e.id)) else 0L
         if (fetched == null || !savesFirst(e.bytes, ModelInstaller.partialBytes(saved), ModelInstaller.freeBytes(scratch), fetched)) {
@@ -336,7 +379,8 @@ object MrjCatalog {
         }
     }
 
-    fun load(context: Context, force: Boolean = false): List<Entry> {
+    /** @param onStale the network failed and what is returned is the list kept from before: his tab says so (the user, 2026-12-24). */
+    fun load(context: Context, force: Boolean = false, onStale: () -> Unit = {}): List<Entry> {
         val cache = File(context.filesDir, CACHE)
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
         val known = caps?.known == true
@@ -345,11 +389,16 @@ object MrjCatalog {
         fun seenOf(root: org.json.JSONObject): Map<String, Long>? = root.optJSONObject("seen")?.let { o ->
             o.keys().asSequence().associateWith { o.getLong(it) }
         }
+        // ⭐ "qnn" (repo to its tree) or "owners" (repo to the model that keeps its id, [ownersAfter]).
+        fun textsOf(root: org.json.JSONObject?, name: String): Map<String, String> = root?.optJSONObject(name)?.let { o ->
+            o.keys().asSequence().associateWith { o.getString(it) }
+        }.orEmpty()
         fun raw(root: org.json.JSONObject): List<Entry> {
             val out = ditEntries(root.getString("dit")).toMutableList()
             val q = root.getJSONObject("qnn")
             val created = root.optJSONObject("created")
-            for (repo in q.keys()) out += qnnEntries(repo, q.getString(repo), arch, vtcm, epochOf(created?.optString(repo)))
+            val owners = textsOf(root, "owners")
+            for (repo in q.keys()) out += qnnEntries(repo, q.getString(repo), arch, vtcm, epochOf(created?.optString(repo)), owners[repo])
             return out
         }
         fun parse(text: String): List<Entry> {
@@ -357,7 +406,8 @@ object MrjCatalog {
             val seen = seenOf(root).orEmpty()
             return raw(root).map { e -> dated(e, seen).copy(fit = fitFor(e, caps)) }
         }
-        val oldSeen = runCatching { seenOf(org.json.JSONObject(cache.readText())) }.getOrNull()
+        val oldRoot = runCatching { org.json.JSONObject(cache.readText()) }.getOrNull()
+        val oldSeen = runCatching { oldRoot?.let(::seenOf) }.getOrNull()
         // ⭐ The list is fetched once and kept until Refresh (the user, 2026-12-09: "cache the list after first refresh"):
         // the first read is one call per repo of his, many seconds; it expired after 6 h before.
         if (!force && cache.isFile) {
@@ -381,21 +431,27 @@ object MrjCatalog {
                 }
                 org.json.JSONObject().put("dit", dit).put("qnn", qnn).put("created", created)
             }
+            val owners = ownersAfter(textsOf(oldRoot, "owners"), textsOf(oldRoot, "qnn"), textsOf(root, "qnn"), arch)
+            root.put("owners", org.json.JSONObject(owners))
             val seen = seenAfter(oldSeen, raw(root).map { it.key }, System.currentTimeMillis())
             val text = root.put("seen", org.json.JSONObject(seen)).toString()
             cache.writeText(text)
             parse(text)
         } catch (e: Exception) {
-            if (cache.isFile) parse(cache.readText()) else throw e
+            if (cache.isFile) parse(cache.readText()).also { onStale() } else throw e
         }
     }
+
+    /** ⚠ Tests only: huggingface.co is always the last origin, so an offline phone cannot be played without this. */
+    @androidx.annotation.VisibleForTesting
+    @Volatile internal var originsForTest: List<String>? = null
 
     /**
      * ⭐ Review round 2, network-clients-4: where the list is read from, in order. The chosen mirror first, as every
      * download is ([Prefs.apply], as [LoraSources] reads its Hugging Face lists), then huggingface.co itself: a mirror may
      * be a plain file server with no `/api`, so it is never the only way.
      */
-    internal fun apiOrigins(): List<String> = listOf(Prefs.apply("${Prefs.HF_ORIGIN}api"), "${Prefs.HF_ORIGIN}api").distinct()
+    internal fun apiOrigins(): List<String> = originsForTest ?: listOf(Prefs.apply("${Prefs.HF_ORIGIN}api"), "${Prefs.HF_ORIGIN}api").distinct()
 
     /** ⚠ Pure: [fetch] from each origin in turn until one answers; all failing throws the first failure. */
     internal fun <T> firstThatAnswers(origins: List<String>, fetch: (String) -> T): T {
@@ -410,9 +466,18 @@ object MrjCatalog {
         throw first ?: IOException("no address to read the list from")
     }
 
-    /** Whether [e] is on the phone: a model folder or an upscaler with its id. */
+    /**
+     * Whether [e] is on the phone: a model folder or an upscaler with its id. ⚠ Review round 3: a folder that lost a file
+     * said installed here and Use ran it into an error, while the model's own card said Incomplete ([isPartial]).
+     */
     fun isInstalled(context: Context, e: Entry): Boolean = when (e.kind) {
         Kind.UPSCALER -> UpscalerCatalog.byId(e.id) != null
-        else -> File(ModelCatalog.root(context), e.id).isDirectory && ModelCatalog.byId(e.id) != null
+        else -> folderModel(context, e)?.installed(context) == true
     }
+
+    /** ⭐ [e]'s folder is here with files missing: its row says Incomplete and offers Repair and Delete. */
+    fun isPartial(context: Context, e: Entry): Boolean = folderModel(context, e)?.partial(context) == true
+
+    private fun folderModel(context: Context, e: Entry): ModelSpec? =
+        if (e.kind != Kind.UPSCALER && File(ModelCatalog.root(context), e.id).isDirectory) ModelCatalog.byId(e.id) else null
 }

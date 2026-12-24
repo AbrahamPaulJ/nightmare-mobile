@@ -138,6 +138,11 @@ object GgufWiden {
                 read += r
                 onBytes(read)
             }
+            // ⭐ Review round 3: a file cut short (a stopped browser download) was copied, listed as ready and failed at
+            // Run. Its own header says where its data ends, as [Fp8Widen.copy] asks of a safetensors. ⚠ A type whose
+            // size is unknown says nothing: that file is copied as it is.
+            val end = GgufHeader.dataEnd(head)?.first
+            if (end != null && read < end) throw EOFException("the file ends inside its data")
             return Result(0, left)
         }
 

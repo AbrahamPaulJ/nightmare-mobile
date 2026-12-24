@@ -209,6 +209,7 @@
     <string name="enhance_use">Использовать</string>
     <string name="enhance_again">Ещё вариант</string>
     <string name="enhance_failed">Не удалось улучшить промпт: %1$s</string>
+    <string name="vlm_song_running">сейчас создаётся песня, и памяти на обе задачи не хватает, поэтому повторите, когда она будет готова</string>
     <string name="enhance_unusable">ответ не подходит как промпт</string>
     <string name="minor_refused">Приложение не пишет сексуальный контент с участием несовершеннолетних. Ваш текст не изменён.</string>
     <string name="translate_about">Модель Firefox Translations от Mozilla, работает на телефоне без интернета.</string>
@@ -768,6 +769,11 @@
     <string name="model_download_failed">%1$s: ошибка: %2$s</string>
     <string name="models_import_incomplete">%1$s импортирована не полностью: отсутствует %2$s</string>
     <string name="models_import_failed">ошибка импорта: %1$s</string>
+    <string name="import_kept_incomplete">«%1$s» оставлена: новый файл неполный, отсутствует %2$s</string>
+    <string name="import_full_new">недостаточно места для «%1$s». Освободите место и импортируйте снова</string>
+    <string name="import_full_new_gb">недостаточно места для «%1$s». Нужно ещё около %2$s ГБ. Освободите место и импортируйте снова</string>
+    <string name="import_full_replace">недостаточно места, чтобы заменить «%1$s»: старая остаётся, пока новая не будет целой. Освободите место или удалите «%1$s» в «Моделях» и импортируйте снова</string>
+    <string name="import_full_replace_gb">недостаточно места, чтобы заменить «%1$s»: старая остаётся, пока новая не будет целой. Нужно ещё около %2$s ГБ. Освободите место или удалите «%1$s» в «Моделях» и импортируйте снова</string>
     <string name="models_needs_ram">Для %1$s нужен телефон с %3$d ГБ ОЗУ; на этом %2$d ГБ</string>
     <string name="models_needs_arch">Для %1$s нужна архитектура HTP v%2$d или новее; это устройство сообщает v%3$d</string>
     <string name="models_not_on_chip">%1$s пока не работает на %2$s: любой способ запуска там даёт шум</string>
@@ -1020,6 +1026,7 @@
     <string name="post_no_memory">не хватило памяти телефона</string>
     <string name="run_no_memory">Не хватило памяти телефона. Уменьшите размер или закройте другие приложения и запустите снова.</string>
     <string name="run_threw">Запуск остановился из-за ошибки (%1$s). Запустите снова или поделитесь отчётом.</string>
+    <string name="run_cancelled">отменено</string>
     <string name="cd_look_back">Предыдущий вариант</string>
     <string name="cd_look_forward">Следующий вариант</string>
     <string name="post_processing">Постобработка</string>
@@ -1794,6 +1801,7 @@
     <string name="mrj_note">Модели от Mr.J (Fancy AI) для NPU телефона: DiT в Q4_0 GGUF, сборки SD 1.5 и SDXL и апскейлеры, список берётся прямо с его Hugging Face. Каждая ставится как импорт и появляется в своём семействе.</string>
     <string name="mrj_loading">Загрузка списка Mr.J…</string>
     <string name="mrj_failed">Не удалось загрузить список: %1$s</string>
+    <string name="mrj_stale">Не удалось обновить список, показан загруженный в прошлый раз.</string>
     <string name="mrj_refresh">Обновить</string>
     <string name="mrj_detail">%1$s · от Mr.J</string>
     <string name="mrj_kind_upscaler">Апскейлер</string>
@@ -1822,6 +1830,7 @@
     <string name="music_cover_none">Песни нет. YuE2 пишет свою мелодию; выберите песню, чтобы спеть ваши слова на её мелодию.</string>
     <string name="music_cover_clear">Убрать песню для кавера</string>
     <string name="music_cover_unreadable">Не удалось прочитать этот аудиофайл: %1$s. Попробуйте MP3, M4A, OGG, FLAC или WAV.</string>
+    <string name="music_cover_no_space">На телефоне не хватает свободного места, чтобы прочитать эту песню.</string>
     <string name="music_cover_no_score">Не удалось проследить ритм этой песни, поэтому мелодии для пения нет. Попробуйте другой её фрагмент или другую версию песни.</string>
     <string name="results_cd_upscale_selected">увеличить выбранные изображения</string>
     <string name="upscale_batch_notice">Увеличиваю %1$d из %2$d с помощью %3$s… каждый результат появится здесь.</string>

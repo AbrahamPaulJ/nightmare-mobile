@@ -149,6 +149,18 @@ object HexAnima {
     /** ⭐ The route is on for this phone: a chip HexAnima supports and the switch ([wants] without a model). */
     fun routeOn(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean = (chip(caps) || Prefs.hexAnimaForce) && Prefs.v69Npu
 
+    /**
+     * ⭐ Whether Settings shows the route's switch ("NPU for Anima, MOSS and Wan"): only on a chip that has the route.
+     * ⚠ It was shown on every known chip below v73 ([BackendProcess.belowDitNpu]): an 888, a 7+ Gen 2 and a phone known
+     * not to be a Snapdragon got a switch that did nothing, under a line that said the three models run on the NPU "on this
+     * chip". A control that does nothing is not shown.
+     * ⚠ Nothing changes for a phone that loses it, whatever it had stored: every read of [Prefs.v69Npu] is behind [chip]
+     * or the harness's force ([wants], [routeOn]), or behind a launch that took the route
+     * ([BackendProcess.launchedHexAnima]), and both places that turn it off are reached from such a launch only
+     * (`HexAnimaSwitchTest` keeps that true).
+     */
+    fun switchShown(caps: DeviceProbe.Caps): Boolean = chip(caps)
+
     /** ⭐ Copies in [model] a killed converter left half-made: no use to anything, up to 12 GB. ⚠ None while one is being made. */
     fun halfMade(model: File): List<File> =
         if (converter != null) emptyList() else listOfNotNull(

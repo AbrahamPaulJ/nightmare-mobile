@@ -227,18 +227,20 @@ object ContentFilter {
     }
 
     @Synchronized
-    fun close() {
+    private fun releaseModel() {
+        if (session == null) return
         runCatching { session?.close() }
         session = null
-    }
-
-    private val idle = IdleRelease(IdleRelease.IDLE_MS) {
-        close()
         Log.i(TAG, "session released (idle or low memory)")
     }
 
+    private val idle = IdleRelease(IdleRelease.IDLE_MS) { releaseModel() }
+
     /** ⭐ Let the session go now if nothing is using it — low memory. */
     fun trim() = idle.releaseNow()
+
+    /** ⚠ Never under a read in progress ([IdleRelease]): a Delete while another app's render was being checked closed the model it was reading with. */
+    fun close() = idle.releaseNow()
 
     /** ⭐ The NSFW probability of [image], 0..1; null when the model is not installed or failed to open. ⚠ Blocking. */
     fun score(context: Context, image: Bitmap): Float? {

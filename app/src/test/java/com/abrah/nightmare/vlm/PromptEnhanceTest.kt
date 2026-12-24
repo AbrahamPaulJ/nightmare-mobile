@@ -93,6 +93,21 @@ N/A
             PromptEnhance.finish(PromptEnhance.Target.H3_REFERENCE, bare)!!)
     }
 
+    /** ⭐ Two people talk: the pictured one keeps only their voice, the other their whole definition. */
+    @Test
+    fun aSecondSpeakerKeepsTheirDefinition() {
+        for (gap in listOf(" ", "\n", "\n- ")) {
+            val raw = "subject_definitions:\nS1 is a woman in a black blazer. Her voice is calm." + gap +
+                "S2 is a man of sixty in a grey coat, facing S1. His voice is deep and hoarse.\n\nsummary:\nThey talk.\n\nretention_analysis:\nkeep\n\n" +
+                "detailed_description:\n[Shot 1] They talk.\n\noverall_soundscape:\nRoom tone.\n\nnon_diegetic_music:\nN/A"
+            val out = PromptEnhance.finish(PromptEnhance.Target.H3_FIRST_FRAME, raw)!!
+            assertTrue(out, out.startsWith(
+                "subject_definitions:\nS1 is the main person in the first frame, exactly as they appear there. Her voice is calm.\n" +
+                    "S2 is a man of sixty in a grey coat, facing S1. His voice is deep and hoarse.\n\nsummary:",
+            ))
+        }
+    }
+
     @Test
     fun aCutOffH3AnswerIsNotOffered() {
         assertNull(PromptEnhance.finish(PromptEnhance.Target.H3_TEXT, "subject_definitions:\nS1 is a man.\n\nsummary:\nHe"))
@@ -123,6 +138,14 @@ N/A
             val target = if (answer.startsWith("A ")) PromptEnhance.Target.PROSE else PromptEnhance.Target.TAGS
             assertEquals(PromptEnhance.finish(target, answer), PromptEnhance.write(target, idea, 1) { answer })
         }
+    }
+
+    /** ⭐ "no shoes" in the idea is the person's own tag, not the model naming what is absent: Enhance keeps it. */
+    @Test
+    fun theIdeasOwnNoTagsAreKept() {
+        val answer = "1girl, solo, no shoes, no hat, long_hair"
+        assertEquals("1girl, solo, no shoes, long hair", PromptEnhance.write(PromptEnhance.Target.TAGS, "1girl, No_Shoes", 1) { answer })
+        assertEquals("1girl, solo, long hair", PromptEnhance.write(PromptEnhance.Target.TAGS, "1girl", 1) { answer })
     }
 
     /** ⚠ Tags are spelled with underscores and hyphens: the same words, so the same answer either way. */

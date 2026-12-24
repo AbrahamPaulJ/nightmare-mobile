@@ -29,6 +29,7 @@ import com.abrah.nightmare.npu.VideoWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -114,17 +115,40 @@ object MusicNode : NodeType {
     }
 
     /**
-     * ⚠ Pure: the Model choices this chip runs, by the run's own gates ([MusicModel.flashRuns], [MusicModel.xlRuns],
-     * [MusicModel.yueRuns]) and the Models tab's. The node's [current] value always stays, as the video Model chooser
-     * keeps its node's type (review knob-parity-1: an 8 Gen 3 was offered Flash, and the run refused it).
+     * ⚠ Pure: whether this chip runs [model] (a Model value: a shipped one or an import's id), by the run's own gates
+     * ([MusicModel.flashRuns], [MusicModel.xlRuns], [MusicModel.yueRuns]). ACE-Step 1.5 and an imported one run everywhere.
+     * ⭐ The one answer the node's Model list ([modelsOffered]) and the model's card in Models
+     * ([com.abrah.nightmare.ui.musicCardOffer]) both show.
      */
-    fun modelsOffered(ids: List<String>, current: String?, caps: DeviceProbe.Caps): List<String> = ids.filter { id ->
-        id == current || when {
-            isFlash(id) -> MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong)
-            isYue(id) -> MusicModel.yueRuns(caps.arch, caps.musicNpuWrong)
-            id == XL -> MusicModel.xlRuns(caps.arch, caps.known, caps.musicNpuWrong)
-            else -> true
-        }
+    fun runsOn(model: String?, caps: DeviceProbe.Caps): Boolean = when {
+        isFlash(model) -> MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong)
+        isYue(model) -> MusicModel.yueRuns(caps.arch, caps.musicNpuWrong)
+        model == XL -> MusicModel.xlRuns(caps.arch, caps.known, caps.musicNpuWrong)
+        else -> true
+    }
+
+    /**
+     * ⚠ Pure: the Model choices this chip runs ([runsOn]), as the Models tab shows them. The node's [current] value always
+     * stays, as the video Model chooser keeps its node's type (review knob-parity-1: an 8 Gen 3 was offered Flash, and the
+     * run refused it).
+     */
+    fun modelsOffered(ids: List<String>, current: String?, caps: DeviceProbe.Caps): List<String> =
+        ids.filter { id -> id == current || runsOn(id, caps) }
+
+    /**
+     * ⚠ Pure: whether [model]'s card in Models says "it does not run on this phone: this chip's NPU gets the sound wrong"
+     * (`music_not_here`). Only for a model this chip does not run ([runsOn]), and only where that NPU is the whole reason:
+     * - YuE2, its covers and an imported YuE2 wherever they do not run, [installed] or not ([MusicModel.yueRuns]).
+     * - XL once it is installed (review round four): its card has no Use there and said nothing. Not installed, it keeps
+     *   "this device cannot run it" alone. [MusicModel.xlRuns] refuses a known chip for that NPU and nothing else.
+     * ⚠ Never Flash: it is also refused below v79 and on a chip nobody knows ([MusicModel.flashRuns]), where the sentence
+     * would not be true. ACE-Step 1.5 and an imported one run everywhere.
+     */
+    fun saysNotHere(model: String?, caps: DeviceProbe.Caps, installed: Boolean): Boolean = when {
+        runsOn(model, caps) -> false
+        isYue(model) -> true
+        model == XL -> installed
+        else -> false
     }
 
     /**
@@ -549,6 +573,25 @@ object MusicNode : NodeType {
         images: ImageStore,
         say: (String) -> Unit,
         onProgress: (Ops.Progress) -> Unit,
+    ): Value.Video = making { renderSong(context, r, images, say, onProgress) }
+
+    private val songs = java.util.concurrent.atomic.AtomicInteger()
+
+    /** ⭐ A song is being made. ⚠ Its engine is a process of its own, so [BackendProcess.launchedKey] says nothing is loaded. */
+    internal val generating: Boolean get() = songs.get() > 0
+
+    /** [generating] for as long as [block] runs, a failed or cancelled one too. */
+    internal suspend fun <T> making(block: suspend () -> T): T {
+        songs.incrementAndGet()
+        try { return block() } finally { songs.decrementAndGet() }
+    }
+
+    private suspend fun renderSong(
+        context: Context,
+        r: MusicAudio.Request,
+        images: ImageStore,
+        say: (String) -> Unit,
+        onProgress: (Ops.Progress) -> Unit,
     ): Value.Video = withContext(Dispatchers.IO) {
         if (!MusicEngine.inThisBuild) throw IllegalStateException("Music is not in this build")
         if (!MusicEngine.isInstalled(context)) throw IllegalStateException("the music engine is missing from this build")
@@ -815,26 +858,33 @@ object MusicNode : NodeType {
             say("the cover's score, transcribed before")
             return abc.readText().also { RunFacts.keepPrivate(it) }
         }
-        // ⚠ `yue-transcribe` reads WAV only ("Not a valid WAV buffer" on a tester's MP3s, 1.6.409): any other song is
+        // ⚠ `yue-transcribe` reads WAV only ("Not a valid WAV buffer" on a tester's MP3s, 1.6.409), and not every WAV: any other song is
         // streamed into a 16-bit WAV file here first ([MusicAudio.decodeToWav]).
         val audio = File(dir, "cover_$key.wav")
         val head = runCatching {
             context.contentResolver.openInputStream(parsed)?.use { s ->
                 // ⚠ Not readNBytes: that is API 33, minSdk is 31.
-                val b = ByteArray(12)
+                val b = ByteArray(MusicAudio.WAV_HEAD)
                 var n = 0
                 while (n < b.size) { val r = s.read(b, n, b.size - n); if (r < 0) break; n += r }
                 b.copyOf(n)
             }
         }.getOrNull() ?: throw IllegalStateException("the Cover song cannot be read: choose it again")
-        if (MusicAudio.isWav(head)) {
-            context.contentResolver.openInputStream(parsed)?.use { input -> audio.outputStream().use { input.copyTo(it) } }
-        } else {
-            onProgress(Ops.Progress(0, 0, 0L, phase = "decoding the cover song"))
-            // ⚠ Review music-7: streamed into the WAV, never held: a long video's sound ran out of memory here.
-            val got = MusicAudio.decodeToWav(context, parsed, audio)
-                ?: throw IllegalStateException(context.getString(com.abrah.nightmare.R.string.music_cover_unreadable, coverFormat(context, parsed)))
-            say("the cover song decoded to WAV (${got.rate} Hz, ${got.channels} ch, ${"%.1f".format(java.util.Locale.ROOT, got.seconds)} s)")
+        try {
+            if (MusicAudio.engineReadsWav(head)) {
+                context.contentResolver.openInputStream(parsed)?.use { input -> audio.outputStream().use { input.copyTo(it) } }
+            } else {
+                onProgress(Ops.Progress(0, 0, 0L, phase = "decoding the cover song"))
+                // ⚠ Review music-7: streamed into the WAV, never held: a long video's sound ran out of memory here.
+                val run = currentCoroutineContext()
+                val got = MusicAudio.decodeToWav(context, parsed, audio) { !run.isActive }
+                    ?: throw IllegalStateException(context.getString(com.abrah.nightmare.R.string.music_cover_unreadable, coverFormat(context, parsed)))
+                say("the cover song decoded to WAV (${got.rate} Hz, ${got.channels} ch, ${"%.1f".format(java.util.Locale.ROOT, got.seconds)} s)")
+            }
+        } catch (e: Exception) {
+            // ⚠ A half-copied song is not left behind, and a full phone is not a song that cannot be read.
+            audio.delete()
+            throw if (com.abrah.nightmare.CustomModels.outOfStorage(e)) IllegalStateException(context.getString(R.string.music_cover_no_space), e) else e
         }
         onProgress(Ops.Progress(0, 0, 0L, phase = "reading the cover's melody"))
         val t0 = System.currentTimeMillis()

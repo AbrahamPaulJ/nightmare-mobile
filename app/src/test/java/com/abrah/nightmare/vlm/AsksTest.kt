@@ -1,5 +1,6 @@
 package com.abrah.nightmare.vlm
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,6 +24,37 @@ class AsksTest {
         val first = asks.next()
         val second = asks.next()
         assertFalse(asks.shows(first)); assertFalse(asks.isCancelled(first)); assertTrue(asks.shows(second))
+    }
+
+    /** ⭐ A question cancelled while the next one waits: the process does not end behind that next one, under the one after it. */
+    @Test
+    fun theProcessEndsOnlyWhenNoQuestionIsLeft() {
+        val timers = LinkedHashSet<Runnable>()
+        val worker = ArrayDeque<Runnable>()
+        var ended = 0
+        val idle = IdleExit({ timers += it }, { timers -= it }, { worker += it }) { ended++ }
+        fun ninetySeconds() { val due = timers.toList(); timers.clear(); due.forEach { it.run() } }
+        fun work() { while (worker.isNotEmpty()) worker.removeFirst().run() }
+
+        idle.asked()
+        idle.asked()
+        // The first is given up; the second is written for over 90 s, and a third is asked before it ends.
+        idle.answered()
+        ninetySeconds()
+        idle.asked()
+        idle.answered()
+        work()
+        assertEquals("ended under a question", 0, ended)
+        idle.answered()
+        // One more asked just as the time is up is still answered.
+        ninetySeconds()
+        idle.asked()
+        work()
+        assertEquals(0, ended)
+        idle.answered()
+        ninetySeconds()
+        work()
+        assertEquals("idle, it ends", 1, ended)
     }
 
     @Test

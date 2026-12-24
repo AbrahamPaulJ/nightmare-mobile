@@ -120,11 +120,8 @@ object PoseDetector {
     /** ⭐ Let the model go now if nothing is using it — low memory. */
     fun trim() = idle.releaseNow()
 
-    @Synchronized
-    fun close() {
-        model?.close()
-        model = null
-    }
+    /** ⚠ Never under a read in progress ([IdleRelease]): a Delete during a render from another app closed the model it was reading with. */
+    fun close() = idle.releaseNow()
 
     /**
      * ⭐⭐ [square]'s people as an OpenPose skeleton the same size, on black —

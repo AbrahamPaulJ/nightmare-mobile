@@ -117,6 +117,8 @@ fun LoraBrowserContent(
      */
     kind: LoraSources.Kind = LoraSources.Kind.LORA,
     onDownloadCheckpoint: (label: String, version: Version, target: Target) -> Unit = { _, _, _ -> },
+    /** ⭐ Checkpoints downloaded whose import failed after it ([com.abrah.nightmare.CheckpointInstall.keptKeys]): Repair imports them. */
+    kept: Set<String> = emptySet(),
     /** ⭐ Checkpoints: the key link opens Settings on its CivitAI key ([SettingsFocus.CIVITAI_KEY]). */
     onOpenKeySettings: () -> Unit = {},
     search: suspend (Source, Target, String, Sort, String?) -> Page = { src, t, q, s, c ->
@@ -211,7 +213,7 @@ fun LoraBrowserContent(
         BackHandler { selected = null }
         LoraDetail(
             shown, target, shownInstalled, fetch, fetchError, busy, civitaiKey, onSaveKey, download, onCancel,
-            details = details, onBack = { selected = null }, sizeCap = sizeCap,
+            details = details, onBack = { selected = null }, sizeCap = sizeCap, kept = if (checkpoints) kept else emptySet(),
         )
         return@Column
     }
@@ -503,6 +505,7 @@ private fun ColumnScope.LoraDetail(
     details: suspend (Hit, Target) -> Hit,
     onBack: () -> Unit,
     sizeCap: Long = LoraSources.MAX_LORA_BYTES,
+    kept: Set<String> = emptySet(),
 ) {
     val uri = LocalUriHandler.current
     val full by produceState<Result<Hit>?>(initialValue = if (hit.versions.isNotEmpty()) Result.success(hit) else null, hit) {
@@ -547,7 +550,7 @@ private fun ColumnScope.LoraDetail(
             // ⭐ Audit A13-7: none of its files is one the app reads; the page was empty and said nothing.
             result.getOrThrow().versions.isEmpty() -> item { Status(stringResource(R.string.lb_none_importable)) }
             else -> items(result.getOrThrow().versions, key = { it.id }) { v ->
-                VersionCard(hit, v, installed, fetch, fetchError, busy, civitaiKey, onSaveKey, onDownload, onCancel, sizeCap)
+                VersionCard(hit, v, installed, fetch, fetchError, busy, civitaiKey, onSaveKey, onDownload, onCancel, sizeCap, kept)
             }
         }
     }
@@ -567,6 +570,7 @@ private fun VersionCard(
     onDownload: (String, Version) -> Unit,
     onCancel: () -> Unit,
     sizeCap: Long = LoraSources.MAX_LORA_BYTES,
+    kept: Set<String> = emptySet(),
 ) {
     val file = v.file
     val here = com.abrah.nightmare.LoraInstall.isHere(file, installed)
@@ -574,7 +578,10 @@ private fun VersionCard(
     val progress = fetch?.takeIf { it.first == v.fetchKey }?.second
     val tooLarge = file != null && file.bytes > sizeCap
     val size = file?.let { "${it.bytes shr 20} MB" }
+    val waiting = com.abrah.nightmare.CheckpointInstall.keyOf(v) in kept
     val status = when {
+        // ⚠ Not while it is at work: a repair under way is not "Incomplete" ([AddonCard]).
+        waiting && progress == null -> listOfNotNull(stringResource(R.string.mb_status_incomplete), size)
         here -> listOfNotNull(stringResource(R.string.mb_status_installed), size)
         file == null -> listOf(stringResource(R.string.lb_no_file))
         v.earlyAccess -> listOf(stringResource(R.string.lb_early_access))
@@ -599,7 +606,7 @@ private fun VersionCard(
                 else -> StudioButton(
                     onClick = { onDownload(hit.name, v) },
                     enabled = !busy && file != null && !tooLarge && !v.earlyAccess,
-                ) { Text(stringResource(R.string.download)) }
+                ) { Text(stringResource(if (waiting) R.string.repair else R.string.download)) }
             }
         }
         val err = fetchError?.takeIf { it.first == v.fetchKey }?.second

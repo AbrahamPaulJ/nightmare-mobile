@@ -250,8 +250,8 @@ object IpAdapter {
 
     fun trim() = idle.releaseNow()
 
-    @Synchronized
-    fun close() = releaseModels()
+    /** ⚠ Never under a read in progress ([IdleRelease]): a Delete while another app's render read its reference picture closed the model it was reading with. */
+    fun close() = idle.releaseNow()
 
     /**
      * ⭐ CLIPImageProcessor, the part that matters: shortest edge to 224, centre

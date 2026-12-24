@@ -9,11 +9,33 @@ import java.io.IOException
  * Checkpoints). The sibling of [LoraInstall]: the URL resolved per attempt ([LoraSources.resolve], the key never sent to
  * the storage host), the app's one downloader with its resume and size rules ([ModelInstaller.fetch]), the SHA-256 the
  * site publishes checked. What it does not do is keep the file: the view model hands it to `CustomModels.importDit`
- * (the Models "+" import) and deletes it after, so a model lives in one place only.
+ * (the Models "+" import) and deletes it after, so a model lives in one place only. ⭐ When the import fails on the engine,
+ * the parts or the storage, the file stays ([kept]) and the next try imports it with no download, as Mr.J's
+ * ([MrjCatalog.keepsSaved]; the user's choice, 2026-12-24).
  *
  * ⚠ Blocking. Call from `Dispatchers.IO`.
  */
 object CheckpointInstall {
+
+    /** ⭐ What [keptKeys] names a version by. */
+    fun keyOf(version: LoraSources.Version): String = version.id.filter { it.isLetterOrDigit() }.take(16)
+
+    private val KEPT = Regex("ckpt_([A-Za-z0-9]+)\\.(gguf|safetensors)")
+
+    private fun extOf(version: LoraSources.Version): String =
+        if (version.file?.name.orEmpty().endsWith(".gguf", ignoreCase = true)) "gguf" else "safetensors"
+
+    /** ⚠ Only a file that is whole and checked has this name; until then it is [download]'s `.part`. */
+    private fun keptFile(context: Context, version: LoraSources.Version): File =
+        File(ModelCatalog.downloads(context), "ckpt_${keyOf(version)}.${extOf(version)}")
+
+    /** ⭐ [version]'s download from an import that failed after it, or null. */
+    internal fun kept(context: Context, version: LoraSources.Version): File? =
+        keptFile(context, version).takeIf { it.isFile && it.length() > 0 }
+
+    /** ⭐ The versions ([keyOf]) whose download waits for its import: their cards offer Repair. */
+    fun keptKeys(context: Context): Set<String> = ModelCatalog.downloads(context).listFiles().orEmpty()
+        .filter { it.isFile && it.length() > 0 }.mapNotNull { KEPT.matchEntire(it.name)?.groupValues?.get(1) }.toSet()
 
     /** @return the downloaded file, whole and checked, in the downloads scratch dir ([ModelCatalog.downloads]). */
     fun download(
@@ -26,6 +48,11 @@ object CheckpointInstall {
         isCancelled: () -> Boolean,
     ): File {
         val file = version.file ?: throw IOException("this version has no model file")
+        // ⭐ Here from last time: no network at all, only room for the import's copy.
+        kept(context, version)?.let {
+            ModelInstaller.requireFreeSpace(it.parentFile!!, it.length())
+            return it
+        }
         onProgress(ModelInstaller.Progress("connecting", 0, 0))
         val resolved = LoraSources.resolve(file, key)
         if (!file.name.endsWith(".gguf", ignoreCase = true)) {
@@ -34,8 +61,8 @@ object CheckpointInstall {
         }
         val scratch = ModelCatalog.downloads(context).apply { mkdirs() }
         // ⚠ Named by the version, so a second try resumes the same part file.
-        val ext = if (file.name.endsWith(".gguf", ignoreCase = true)) "gguf" else "safetensors"
-        val part = File(scratch, "ckpt_${version.id.filter { it.isLetterOrDigit() }.take(16)}.$ext.part")
+        val whole = keptFile(context, version)
+        val part = File(scratch, whole.name + ".part")
         // ⚠ Room for the download AND the import's own copy (a 16-bit file is converted, others are copied in).
         ModelInstaller.requireFreeSpace(scratch, 2 * resolved.bytes - ModelInstaller.partialBytes(part).coerceAtMost(resolved.bytes))
         ModelInstaller.fetch(resolved.url, part, resolved.bytes, "downloading", onProgress, isCancelled)
@@ -46,7 +73,7 @@ object CheckpointInstall {
                 throw IOException("the download is damaged (SHA-256 does not match). Download again.")
             }
         }
-        return part
+        return if (part.renameTo(whole)) whole else part
     }
 
     /**

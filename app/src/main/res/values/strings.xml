@@ -229,6 +229,7 @@
     <string name="enhance_use">Use it</string>
     <string name="enhance_again">Try again</string>
     <string name="enhance_failed">Could not enhance the prompt: %1$s</string>
+    <string name="vlm_song_running">a song is being made and there is no memory for both, so try again when it has finished</string>
     <string name="enhance_unusable">the answer was not a usable prompt</string>
     <string name="minor_refused">The app does not write sexual content involving minors. Your text is unchanged.</string>
     <string name="translate_about">Mozilla\'s Firefox Translations model, run offline on this phone.</string>
@@ -781,6 +782,11 @@
     <string name="model_download_failed">%1$s failed. %2$s</string>
     <string name="models_import_incomplete">%1$s imported but is incomplete: missing %2$s</string>
     <string name="models_import_failed">import failed: %1$s</string>
+    <string name="import_kept_incomplete">\"%1$s\" is kept: the new file is incomplete, missing %2$s</string>
+    <string name="import_full_new">not enough storage for \"%1$s\". Free some space and import again</string>
+    <string name="import_full_new_gb">not enough storage for \"%1$s\". About %2$s GB more is needed. Free some space and import again</string>
+    <string name="import_full_replace">not enough storage to replace \"%1$s\": it is kept until the new one is whole. Free some space, or delete \"%1$s\" in Models and import again</string>
+    <string name="import_full_replace_gb">not enough storage to replace \"%1$s\": it is kept until the new one is whole. About %2$s GB more is needed. Free some space, or delete \"%1$s\" in Models and import again</string>
     <string name="models_needs_ram">%1$s needs a phone with %3$d GB of RAM; this one has %2$d GB</string>
     <string name="models_needs_arch">%1$s needs an HTP arch of %2$d or newer; this device reports %3$d</string>
     <string name="models_not_on_chip">%1$s does not run on the %2$s yet: every way of running it there gives noise</string>
@@ -1031,6 +1037,7 @@
     <string name="post_no_memory">the phone ran out of memory</string>
     <string name="run_no_memory">The phone ran out of memory. Lower the size or close other apps, then run again.</string>
     <string name="run_threw">The run stopped on an error (%1$s). Run again, or share the report.</string>
+    <string name="run_cancelled">cancelled</string>
     <string name="cd_look_back">Previous look</string>
     <string name="cd_look_forward">Next look</string>
     <string name="post_processing">Post-processing</string>
@@ -1797,6 +1804,7 @@
     <string name="mrj_note">Checkpoints made by Mr.J (Fancy AI) for phone NPUs: DiT models as Q4_0 GGUF, SD 1.5 and SDXL builds and upscalers, read live from his Hugging Face. Each installs as an import and appears with its family.</string>
     <string name="mrj_loading">Loading Mr.J\'s list…</string>
     <string name="mrj_failed">Could not load the list: %1$s</string>
+    <string name="mrj_stale">Could not refresh the list, so this is the one loaded last.</string>
     <string name="mrj_refresh">Refresh</string>
     <string name="mrj_detail">%1$s · by Mr.J</string>
     <string name="mrj_kind_upscaler">Upscaler</string>
@@ -1825,6 +1833,7 @@
     <string name="music_cover_none">No song. YuE2 writes its own melody; pick a song to sing your words to its melody instead.</string>
     <string name="music_cover_clear">Clear the Cover song</string>
     <string name="music_cover_unreadable">This audio file could not be read: %1$s. Try an MP3, M4A, OGG, FLAC or WAV.</string>
+    <string name="music_cover_no_space">The phone does not have enough free space to read this song.</string>
     <string name="music_cover_no_score">This song\'s beat could not be followed, so there is no melody to sing to. Try another part of it, or another version of the song.</string>
     <string name="results_cd_upscale_selected">upscale the selected pictures</string>
     <string name="upscale_batch_notice">Upscaling %1$d of %2$d with %3$s… each appears here as a new result.</string>

@@ -869,8 +869,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // ⭐ Audit A04-3: in use and awake for the whole test, as a Run is ([runWorkflow]). Unmarked, the screen going
         // off released the backend under the leg in flight (it ran again, "after a retry") and the CPU could sleep.
         // ⚠ On IO and NonCancellable, for the reasons given there: `begin` can wait on a stop, and must not leak.
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.NonCancellable) { BackendIdle.begin() }
-        RunWakeLock.begin(ctx)
+        beginUse()
         try {
             if (!cancelled()) {
                 val first = leg(0, control, npu = !shipped)
@@ -921,8 +920,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         fun soFar() = BlankDiagnosis.PictureRun(rows.toList(), times)
         var control: IntArray? = null
         // ⭐ Audit A04-3: held across the legs too, for the launch gap between two of them.
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.NonCancellable) { BackendIdle.begin() }
-        RunWakeLock.begin(ctx)
+        beginUse()
         try {
             for ((i, leg) in legs.withIndex()) {
                 onLeg(i, legs.size, leg)
@@ -2929,14 +2927,34 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // ([BackendIdle]) — and `finally`, so a failed run still ends the use.
         // ⚠ Off Main: `begin` waits on a release that may be mid-stop (up to 5 s), and this
         // is called from viewModelScope.
-        // ⚠ NonCancellable: a cancel landing as `withContext` returns would throw AFTER
-        // `begin` and before the `try`, leaking the use (no `end`).
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.NonCancellable) { BackendIdle.begin() }
-        RunWakeLock.begin(ctx)
+        // ⚠ [beginUse]: a cancel landing as that hop returns must not leak the use (no `end`).
+        beginUse()
         try {
             return runRolled(workflow, onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview, freshNextTime)
         } finally {
             try { releaseBackendIfTooBig() } finally { BackendIdle.end(); RunWakeLock.end() }
+        }
+    }
+
+    /**
+     * ⭐ The backend in use and the CPU awake, for a caller whose `finally` ends both. ⚠ Off Main and NonCancellable:
+     * [BackendIdle.begin] waits on a release that may be mid-stop (up to 5 s), and must run whole.
+     * ⚠⚠ Review four: NonCancellable does not stop the cancel from landing as the hop RETURNS to a cancelled caller: the
+     * result is dropped and the hop throws, after `begin` and before the caller's `try`. The use was never ended, so
+     * after one Cancel at that moment no model was let go out of sight again and Free memory said a run was using it.
+     * ⇒ Either this returns with both begun, or it throws with neither.
+     */
+    internal suspend fun beginUse() {
+        var begun = false
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                BackendIdle.begin()
+                RunWakeLock.begin(ctx)
+                begun = true
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            if (begun) { BackendIdle.end(); RunWakeLock.end() }
+            throw e
         }
     }
 

@@ -114,6 +114,18 @@ object BackendProcess {
     }
 
     /**
+     * ⭐ Pure: the same half for a launch with NO model ([start]'s `upscalerOnly`), where an ESRGAN (Remacri, UltraSharp, an import) opens
+     * the DiT engine on the NPU by itself. ⚠ It got nothing until GitHub #220 was read (2026-12-24): on a chip whose fp16 matrix unit
+     * returns zeros ([DeviceProbe.Caps.ditFp16Wrong], [DeviceProbe.hmxBad]) its convolutions ran on that unit. Now the INT8 one, as in a
+     * DiT's process there, else none (`dit/221` then stores the weights plain). ⚠ Nothing below v73: the engine leaves HMX off there by itself.
+     */
+    internal fun upscalerHmxEnv(caps: DeviceProbe.Caps): Map<String, String> = when {
+        !caps.qualcomm || !caps.ditNoHmx || caps.arch < ModelCatalog.DIT_V73_MIN_ARCH -> emptyMap()
+        caps.ditI8Hmx -> mapOf(W8A8_KEY to "1", I8ONLY_KEY to "1")
+        else -> mapOf(NO_HMX_KEY to "0")
+    }
+
+    /**
      * ⭐ Pure: on an INT8-only chip this model's own decoder runs on the NPU too (engine `dit/178`, the INT8 2D convolution).
      * The FLUX.2 decoder (MOSS-Image, FLUX.2 Klein): S25 forced to v73, 896x1152, in one piece: 4.8 s against 112 s on the
      * CPU, 55.6 dB between the two, and 852 MB. ⭐ Wan 2.2's tiny TAEHV too: 7.6 s for 25 frames, 16.5 s for 49.
@@ -1394,6 +1406,7 @@ object BackendProcess {
                         ).joinToString(":"),
                     )
                     put("DSP_LIBRARY_PATH", runtime.absolutePath)
+                    if (upscalerOnly) putAll(upscalerHmxEnv(hmxCaps(context, DeviceProbe.caps())))
                     // ⭐⭐ ggml-hexagon asks FastRPC for its skel by bare name, so
                     // the runtime dir holding the skels AND the platform
                     // defaults must both be on the DSP search path — dropping

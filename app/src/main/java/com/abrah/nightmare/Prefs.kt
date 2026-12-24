@@ -102,7 +102,12 @@ object Prefs {
         chipTemps = p.getBoolean(KEY_CHIP_TEMPS, false)
         ditGpu = p.getBoolean(KEY_DIT_GPU, ditGpuDefault())
         ditGpuSetByHand = p.contains(KEY_DIT_GPU)
-        if (p.contains(OLD_KEY_V69_TRIAL)) p.edit().remove(OLD_KEY_V69_TRIAL).apply()
+        if (p.contains(OLD_KEY_V69_TRIAL)) {
+            // ⭐ The two meanings of a stored false, told apart: the route's files are downloaded only while its switch is on, so
+            // with them here the false came after, from this route's own switch or failure, and stays.
+            val routes = !p.getBoolean(OLD_KEY_V69_TRIAL, true) && !p.contains(KEY_V69_NPU) && HexAnima.dir(context).isDirectory
+            p.edit().remove(OLD_KEY_V69_TRIAL).apply { if (routes) putBoolean(KEY_V69_NPU, false) }.apply()
+        }
         v69Npu = p.getBoolean(KEY_V69_NPU, true)
         ditTaesd = p.getBoolean(KEY_DIT_TAESD, true)
         ditSpectrum = p.getBoolean(KEY_DIT_SPECTRUM, false)
@@ -540,11 +545,12 @@ object Prefs {
      * ⭐ GitHub #104: an 8 Gen 1's NPU for Anima through HexAnima's kernels ([HexAnima]), on by default; a failure on
      * the route turns it off and the next Run takes the GPU or CPU. Shown only on such a chip. ⚠ A key of its own: until
      * 1.6.370 [OLD_KEY_V69_TRIAL] was the ggml-hexagon trial (off by default, and the app wrote false when it hung),
-     * and that stored false must not turn this route off after an upgrade.
+     * and that stored false must not turn this route off after an upgrade. ⚠ 1.6.371 to 1.6.483 kept THIS switch under that key
+     * too: [load] tells the two apart.
      */
     const val KEY_V69_NPU = "dit_v69_hexanima"
 
-    /** ⚠ The old trial's key, removed once at [load]; never read. */
+    /** ⚠ The old trial's key, read and removed once at [load]. */
     internal const val OLD_KEY_V69_TRIAL = "dit_v69_npu"
 
     /** ⚠ [KEY_V69_NPU] held in memory, as [ditGpu]. */

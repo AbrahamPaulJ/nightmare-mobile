@@ -1,6 +1,7 @@
 package com.abrah.nightmare
 
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 // The built-in node objects (decode, load image, output, crop, mask, paste, upscale) and their picture helpers.
@@ -694,6 +695,16 @@ object UpscaleNode : NodeType {
                     (spec?.label ?: id) +
                     "\" is not installed. Open Models and download it"
             )
+        // ⭐ An ESRGAN with no engine at all fetches it here ([UpscalerCatalog.ensureEngine]); the failure is a sentence.
+        val job = currentCoroutineContext()[kotlinx.coroutines.Job]
+        try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                UpscalerCatalog.ensureEngine(android, spec) { job?.isActive == false }
+            }
+        } catch (e: java.io.IOException) {
+            currentCoroutineContext().ensureActive()
+            throw IllegalStateException("node \"$nodeId\": ${e.message}")
+        }
         // ⚠ RAW RGB, not a PNG: /upscale takes 3*w*h uncompressed bytes.
         val rgb = rgbBytes(src)
         ctx.say(RunFacts.add(RunFacts.Part(

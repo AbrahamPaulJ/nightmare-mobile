@@ -438,9 +438,25 @@ class AgentCanvasTest {
         assertEquals("", vm.canvas.workflow.graph.byId[photo]!!.params["uri"])
     }
 
-    /** A render that goes on until it is cancelled, held by the paused main looper at its very start. */
+    /** The stand-in render's own lines have begun ([whileRendering]). */
+    private var renderBegun = false
+
+    /**
+     * A render that goes on until it is cancelled. ⚠ Its block starts the run log first, as every real one does: the
+     * launch's hop to IO may return without suspending, so the block can have begun already when [run] returns, and
+     * then only the log says a render is on. Without it a fast machine saw no render here (CI, Linux, 2026-12-24).
+     */
     private fun whileRendering(block: () -> Unit) {
-        assertNull(vm.run("canvas") { kotlinx.coroutines.awaitCancellation() })
+        renderBegun = false
+        assertNull(vm.run("canvas") {
+            vm.runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = 1L)
+            renderBegun = true
+            try {
+                kotlinx.coroutines.awaitCancellation()
+            } finally {
+                vm.runLog = com.abrah.nightmare.canvas.RunLogState()
+            }
+        })
         try {
             block()
         } finally {
@@ -476,12 +492,23 @@ class AgentCanvasTest {
         opened("txt2img")
         val flow = vm.canvas.workflow.graph
         whileRendering {
-            val r = call("new_flow", """{"flow":"img2img"}""")
-            assertFalse(r.ok)
-            assertEquals(AgentTools.RENDERING, r.json.getString("error"))
-            val direct = runCatching { VmCanvasHost(vm) { it() }.replace(RECIPES.first { it.id == "img2img" }.build(), "img2img") }
-            assertTrue("a Run pressed while the question waited", direct.isFailure)
-            assertEquals("the run's flow stays", flow, vm.canvas.workflow.graph)
+            // ⭐ Both moments: as Run is pressed, and once the render's own lines run.
+            for (moment in listOf("pressed", "begun")) {
+                if (moment == "begun") {
+                    val until = System.currentTimeMillis() + 20_000
+                    while (!renderBegun && System.currentTimeMillis() < until) {
+                        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                        Thread.sleep(5)
+                    }
+                    assertTrue("the render began", renderBegun)
+                }
+                val r = call("new_flow", """{"flow":"img2img"}""")
+                assertFalse(moment, r.ok)
+                assertEquals(AgentTools.RENDERING, r.json.getString("error"))
+                val direct = runCatching { VmCanvasHost(vm) { it() }.replace(RECIPES.first { it.id == "img2img" }.build(), "img2img") }
+                assertTrue("a Run pressed while the question waited", direct.isFailure)
+                assertEquals("the run's flow stays", flow, vm.canvas.workflow.graph)
+            }
         }
         assertTrue(call("new_flow", """{"flow":"img2img"}""").ok)
     }

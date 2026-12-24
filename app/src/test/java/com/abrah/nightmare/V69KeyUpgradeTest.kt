@@ -42,6 +42,26 @@ class V69KeyUpgradeTest {
         assertFalse(prefs.contains("dit_v69_npu"))
     }
 
+    /** ⚠ 1.6.371 to 1.6.483 stored the ROUTE's switch under the same key; its files are here only if it was on once. */
+    @Test
+    fun theRoutesOwnOffFromAnOlderVersionStaysOff() {
+        val files = HexAnima.dir(ctx).apply { mkdirs() }
+        try {
+            prefs.edit().putBoolean("dit_v69_npu", false).commit()
+            Prefs.load(ctx)
+            assertFalse(Prefs.v69Npu)
+            assertFalse(prefs.contains("dit_v69_npu"))
+            Prefs.load(ctx)
+            assertFalse("and at the next start", Prefs.v69Npu)
+            // ⚠ Turned on again by hand since: nothing old overrules it.
+            Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true)
+            Prefs.load(ctx)
+            assertTrue(Prefs.v69Npu)
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
     @Test
     fun theRouteTurnedOffStaysOffAfterARestart() {
         Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, false)

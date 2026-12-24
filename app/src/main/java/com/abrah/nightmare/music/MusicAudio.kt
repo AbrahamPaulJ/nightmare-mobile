@@ -2,6 +2,7 @@ package com.abrah.nightmare.music
 
 import android.content.ContentValues
 import android.content.Context
+import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -385,18 +386,28 @@ object MusicAudio {
      * the transcriber reads ([WavSink]). Null when Android cannot decode it. ⚠⚠ Review music-7: it was decoded into memory
      * first, three or four copies of it, so a 20 min video's sound (230 MB of PCM) ran out of memory and was then reported
      * as an unreadable format. Now nothing of the song is held, and an OutOfMemoryError is not taken for a bad file.
+     * ⚠ [stopped] (the run's Cancel) ends it with a CancellationException, the half-written file deleted. A full phone throws too
+     * ([com.abrah.nightmare.CustomModels.outOfStorage]): it was told as an unreadable format, "try an MP3", about an MP3.
      */
-    fun decodeToWav(context: Context, uri: android.net.Uri, wav: File): Decoded? {
+    fun decodeToWav(context: Context, uri: android.net.Uri, wav: File, stopped: () -> Boolean = { false }): Decoded? =
+        intoWav(wav, stopped) { onPcm -> decodeStream({ it.setDataSource(context, uri, null) }, onPcm) }
+
+    /** ⭐ No Android in it (tested on the JVM): [decodeToWav] over any [decode], which hands on its PCM and returns the rate and channels. */
+    internal fun intoWav(wav: File, stopped: () -> Boolean, decode: ((ByteArray, Int) -> Unit) -> Pair<Int, Int>): Decoded? {
         var sink: WavSink? = null
         var kept = false
         try {
-            val s = WavSink(wav).also { sink = it }
-            val (rate, channels) = decodeStream({ it.setDataSource(context, uri, null) }) { b, ch -> s.write(b, ch) }
+            val s = WavSink(wav, stopped).also { sink = it }
+            val (rate, channels) = decode { b, ch -> s.write(b, ch) }
             s.finish(rate, channels)
             if (s.dataBytes <= 0) return null
             kept = true
             return Decoded(rate, channels, s.dataBytes.toDouble() / (2 * channels.coerceIn(1, 2)) / rate.coerceAtLeast(1))
+        } catch (e: java.util.concurrent.CancellationException) {
+            // ⚠ Not a song that cannot be read: the run was stopped.
+            throw e
         } catch (e: Exception) {
+            if (com.abrah.nightmare.CustomModels.outOfStorage(e)) throw e
             return null
         } finally {
             if (!kept) { runCatching { sink?.close() }; wav.delete() }
@@ -408,7 +419,7 @@ object MusicAudio {
      * length is known ([finish]), so a long song never sits in memory ([decodeToWav]). ⚠ Past two channels the first two
      * are kept, as [wavBytes] does.
      */
-    internal class WavSink(private val file: File) : java.io.Closeable {
+    internal class WavSink(private val file: File, private val stopped: () -> Boolean = { false }) : java.io.Closeable {
         private val out = java.io.BufferedOutputStream(java.io.FileOutputStream(file), 1 shl 16).apply { write(ByteArray(44)) }
 
         var dataBytes = 0L
@@ -416,6 +427,8 @@ object MusicAudio {
 
         /** One decoder buffer of interleaved 16-bit [channels]-channel PCM. */
         fun write(pcm: ByteArray, channels: Int) {
+            // ⭐ A film's sound is minutes of decoding and over a gigabyte of WAV: Cancel left it going to its end.
+            if (stopped()) throw java.util.concurrent.CancellationException("cancelled")
             val inCh = channels.coerceAtLeast(1)
             val ch = inCh.coerceAtMost(2)
             val b = if (inCh == ch) pcm else {
@@ -453,12 +466,39 @@ object MusicAudio {
     val COVER_MIMES = arrayOf("audio/*", "video/*", "application/ogg")
 
     /**
-     * ⚠ Pure: whether a song whose first bytes are [head] goes to `yue-transcribe` as it is. The engine's reader
-     * (`wav.h`, `read_wav_buf`) takes RIFF/WAVE only (PCM16, PCM24 or float32, any rate), so everything else (MP3,
-     * AAC, Ogg, FLAC, a video) is decoded to a WAV first: the tester's MP3s failed with "Not a valid WAV buffer".
+     * ⚠ Pure: whether a song whose first bytes are [head] is a WAV. The engine's reader (`wav.h`, `read_wav_buf`) takes
+     * RIFF/WAVE only, and only some kinds of it ([engineReadsWav]), so everything else (MP3, AAC, Ogg, FLAC, a video) is
+     * decoded to a WAV first: the tester's MP3s failed with "Not a valid WAV buffer".
      */
     fun isWav(head: ByteArray): Boolean =
         head.size >= 12 && String(head, 0, 4, Charsets.US_ASCII) == "RIFF" && String(head, 8, 4, Charsets.US_ASCII) == "WAVE"
+
+    /** How much of a song [engineReadsWav] looks at: past the `bext` and `JUNK` chunks a recorder writes before `fmt `. */
+    const val WAV_HEAD = 4096
+
+    /**
+     * ⚠ Pure: whether the engine's reader takes the WAV that starts with [head] ([WAV_HEAD] bytes): PCM16, PCM24 or float32, plain or
+     * extensible (`wav.h`). An 8-bit, 32-bit integer or ADPCM one was sent as it is and refused ("Unsupported: format=..."), though
+     * Android decodes it like any other song. ⚠ True when `fmt ` is not in [head]: the engine then looks for itself.
+     */
+    fun engineReadsWav(head: ByteArray): Boolean {
+        if (!isWav(head)) return false
+        val b = ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN)
+        var pos = 12L
+        while (pos + 24 <= head.size) {
+            val at = pos.toInt()
+            val len = b.getInt(at + 4).toLong() and 0xffffffffL
+            if (String(head, at, 4, Charsets.US_ASCII) == "fmt ") {
+                var format = b.getShort(at + 8).toInt() and 0xffff
+                val bits = b.getShort(at + 22).toInt() and 0xffff
+                // Extensible: the real format is the first two bytes of its GUID.
+                if (format == 0xfffe && len >= 40 && at + 34 <= head.size) format = b.getShort(at + 32).toInt() and 0xffff
+                return (format == 1 && (bits == 16 || bits == 24)) || (format == 3 && bits == 32)
+            }
+            pos += 8 + len + (len and 1L)
+        }
+        return true
+    }
 
     /**
      * ⚠ Pure: [pcm] as a 16-bit PCM WAV for the engines. ⚠ More than two channels (a video's 5.1) keeps the first two:
@@ -484,6 +524,36 @@ object MusicAudio {
     }.getOrNull()
 
     /**
+     * ⚠ Pure: one decoder buffer in [encoding] ([AudioFormat]'s ENCODING_PCM_*) as little-endian 16-bit PCM. Android hands high-resolution
+     * sound on as it is, a .mov's 24-bit track or a 32-bit float one among it: read as 16-bit it was noise, and twice as long for
+     * float. ⚠ An encoding this does not know throws, so the song is refused and never read as noise.
+     */
+    internal fun to16Bit(pcm: ByteArray, encoding: Int): ByteArray {
+        if (encoding == AudioFormat.ENCODING_PCM_16BIT) return pcm
+        val width = when (encoding) {
+            AudioFormat.ENCODING_PCM_8BIT -> 1
+            AudioFormat.ENCODING_PCM_24BIT_PACKED -> 3
+            AudioFormat.ENCODING_PCM_32BIT, AudioFormat.ENCODING_PCM_FLOAT -> 4
+            else -> throw IllegalArgumentException("sound in an encoding this app cannot read ($encoding)")
+        }
+        val n = pcm.size / width
+        val src = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
+        val out = ByteBuffer.allocate(n * 2).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until n) {
+            val at = i * width
+            val v = when (encoding) {
+                // Unsigned, silence at 128.
+                AudioFormat.ENCODING_PCM_8BIT -> ((pcm[at].toInt() and 0xFF) - 128) shl 8
+                AudioFormat.ENCODING_PCM_24BIT_PACKED -> src.getShort(at + 1).toInt()
+                AudioFormat.ENCODING_PCM_32BIT -> src.getInt(at) shr 16
+                else -> (src.getFloat(at).coerceIn(-1f, 1f) * 32767f).toInt()
+            }
+            out.putShort(v.toShort())
+        }
+        return out.array()
+    }
+
+    /**
      * Android's decoder over [source]'s first audio track: [onPcm] gets each output buffer's 16-bit PCM and the channel
      * count it is in. Returns the last sample rate and channel count. ⚠ Throws on failure.
      */
@@ -502,6 +572,10 @@ object MusicAudio {
                 codec.start()
                 val info = MediaCodec.BufferInfo()
                 var inDone = false
+                // ⚠ The decoder's own format says how its samples are written; no key means 16-bit ([to16Bit]).
+                fun encodingOf(f: MediaFormat) =
+                    if (f.containsKey(MediaFormat.KEY_PCM_ENCODING)) f.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
+                var encoding = AudioFormat.ENCODING_PCM_16BIT
                 while (true) {
                     if (!inDone) {
                         val ii = codec.dequeueInputBuffer(10_000)
@@ -519,12 +593,12 @@ object MusicAudio {
                     }
                     val oi = codec.dequeueOutputBuffer(info, 10_000)
                     if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                        codec.outputFormat.let { rate = it.getInteger(MediaFormat.KEY_SAMPLE_RATE); channels = it.getInteger(MediaFormat.KEY_CHANNEL_COUNT) }
+                        codec.outputFormat.let { rate = it.getInteger(MediaFormat.KEY_SAMPLE_RATE); channels = it.getInteger(MediaFormat.KEY_CHANNEL_COUNT); encoding = encodingOf(it) }
                     } else if (oi >= 0) {
                         val buf = codec.getOutputBuffer(oi)!!
                         val bytes = ByteArray(info.size)
                         buf.position(info.offset); buf.get(bytes)
-                        onPcm(bytes, channels)
+                        onPcm(to16Bit(bytes, encoding), channels)
                         codec.releaseOutputBuffer(oi, false)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                     }

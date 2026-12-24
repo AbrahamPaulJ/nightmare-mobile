@@ -782,8 +782,8 @@ fun SettingsScreen(
                             RunSoundRow(stringResource(R.string.run_sound_failed), Prefs.KEY_RUN_SOUND_FAILED)
                         }
                     }
-                    // ⭐ An 8 Gen 1 asks its NPU again ([Prefs.v69Npu]): a trial, only on such a chip.
-                    if (com.abrah.nightmare.BackendProcess.belowDitNpu(com.abrah.nightmare.DeviceProbe.caps())) StudioCard {
+                    // ⭐ The 8 Gen 1's NPU route ([Prefs.v69Npu]): only on a chip that has it ([com.abrah.nightmare.HexAnima.switchShown]).
+                    if (com.abrah.nightmare.HexAnima.switchShown(com.abrah.nightmare.DeviceProbe.caps())) StudioCard {
                         com.abrah.nightmare.canvas.BoolKnobRow(
                             stringResource(R.string.dit_v69_npu), stringResource(R.string.dit_v69_npu_hint),
                             lowRam.v69Npu, { onLowRam(Prefs.KEY_V69_NPU, it) },

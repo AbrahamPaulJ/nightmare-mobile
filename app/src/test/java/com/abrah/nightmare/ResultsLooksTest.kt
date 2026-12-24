@@ -342,6 +342,37 @@ class ResultsLooksTest {
         aLookKeepsTheItemsTimes(vm, s, id)
     }
 
+    private fun infoTimes(vm: HarnessViewModel) = vm.detailsOfNode(out).filter { it.first.startsWith("Time") }
+
+    /** ⭐ Info on the canvas and the info in a picture saved from it say what THAT picture took, a look on it too. */
+    @Test
+    fun infoOnTheCanvasOfAnOpenedPictureIsItsOwn() = onTheCanvas(autosave = true) { vm, s, _ ->
+        val own = infoTimes(vm)
+        assertTrue("the picture's own total: $own", own.any { it.second == com.abrah.nightmare.canvas.formatMs(25_100) })
+        vm.noteNodeRun(NodeRun("generate", vm.canvas.workflow.graph.byId["generate"]!!.type, Outcome.RAN, 777, "seed 1"))
+        assertEquals("another Run's times are not this picture's", own, infoTimes(vm))
+        fun saved(id: String) = vm.canvasPngInfo(id, always = true)!!.toString()
+        assertTrue(saved("base"), com.abrah.nightmare.canvas.formatMs(25_100) in saved("base"))
+        colourOn(vm)
+        until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
+        assertEquals("a colour look took no longer", own, infoTimes(vm))
+        // ⭐ …and one a Run makes here has that Run's.
+        shows(vm, "another")
+        assertFalse(infoTimes(vm).any { it.second == com.abrah.nightmare.canvas.formatMs(25_100) })
+    }
+
+    /** ⭐ A reopened enlarged picture is never enlarged a second time, so its total never has two upscales to count. */
+    @Test
+    fun aReopenedEnlargedPictureIsNotEnlargedAgain() {
+        fun p(scale: String, colour: String = "false") = mapOf(MediaOutputNode.UPSCALE to "true", MediaOutputNode.UPSCALER to "a",
+            MediaOutputNode.SCALE to scale, MediaOutputNode.AUTO_COLOR to colour)
+        val base = Look("up", 64, 64, p("2"), PostSteps.signature(p("2")) { it })
+        for (want in listOf(p("4"), p("4", "true"), p("2") + (MediaOutputNode.UPSCALER to "b")))
+            assertEquals(null, PostSteps.upscaleKey(PostSteps.pending(base, want) { it }) { it })
+        val plain = Look("base", 32, 32, PostSteps.off(p("2")), "")
+        assertTrue("the control", PostSteps.upscaleKey(PostSteps.pending(plain, p("4")) { it }) { it } != null)
+    }
+
     /** ⭐ An upscale counts once from the original's times, after a restart too, and going back gives them back. */
     @Test
     fun anUpscaledLookCountsFromTheStoredRun() {

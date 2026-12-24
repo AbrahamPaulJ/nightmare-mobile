@@ -142,6 +142,22 @@ class MrjSaveFirstTest {
         assertFalse(part.exists())
     }
 
+    /** ⭐ Review round 3: a new version under the same id was resumed onto the old one's bytes: right length, wrong file. */
+    @Test fun anOlderVersionsLeftoverIsNotTheStartOfTheNewOne() {
+        room((64L shl 20) + MrjCatalog.SAVE_SPARE)
+        val old = MrjCatalog.savedFile(ctx, entry.copy(file = "Test_v0_8gen3.zip", bytes = 400_000))
+        old.writeBytes(ByteArray(400_000) { 1 })
+        // The name before sizes were in it, and a neighbour whose id only starts the same.
+        val unsized = File(old.parentFile, "${entry.id}.zip.part.part").apply { writeBytes(ByteArray(1_000) { 2 }) }
+        val other = MrjCatalog.savedFile(ctx, entry.copy(id = "${entry.id}.1")).apply { writeBytes(ByteArray(10)) }
+        val f = MrjCatalog.saveFirst(ctx, entry, {}, { false }, from = url)
+        assertArrayEquals(body, f!!.readBytes())
+        assertEquals("fetched from its start", listOf(""), asked.toList())
+        assertFalse("the old version's file is gone", old.exists())
+        assertFalse(unsized.exists())
+        assertTrue("another model's file stays", other.exists())
+    }
+
     @Test fun withoutRoomItStreamsAndDropsTheLeftover() {
         room(body.size.toLong())
         val part = File(MrjCatalog.savedFile(ctx, entry).path + ".part")
