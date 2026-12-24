@@ -5,9 +5,11 @@ import sys
 f = sys.argv[1] + "/src/ggml-cpu/ops.cpp"
 s = open(f).read()
 code = r'''
+#define __fp16 uint16_t
 #include "flash-attn-ops.h"
+#undef __fp16
 #include <vector>
-#include <atomic>
+#include <string>
 static float nm_carry(float d, float e5) {
     const float x = GGML_CPU_FP16_TO_FP32(GGML_CPU_FP32_TO_FP16(std::max(d, -24.0f))), k = truncf(x - 0.5f), t = x - k;
     const float y = (((((e5 * t + 0.00134f) * t + 0.00962f) * t + 0.05551f) * t + 0.24023f) * t + 0.69336f) * t + 1.0f;
