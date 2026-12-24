@@ -51,7 +51,7 @@ class AgentTools(
     override val specs: JSONArray = JSONArray()
         .put(fn("list_models", "The checkpoints installed on this phone: id, family, native size, recommended steps / cfg / scheduler, features (lora, cn = ControlNet, ip = IP-Adapter).", JSONObject()))
         .put(fn("list_flows", "The flows that can be opened: recipes (txt2img, img2img, inpaint, upscale, swap_t2i, swap_i2i, flux_edit, t2v, i2v) and saved flows (saved:<name>).", JSONObject()))
-        .put(fn("get_canvas", "The flow on the canvas now: its name, whether it has unsaved edits, and every node (id, type, wires, params, and the widgets it accepts with types, ranges and options). Call before editing.", JSONObject()))
+        .put(fn("get_canvas", "The flow on the canvas now: its name, whether it has unsaved edits, and every node (id, type, wires, params, and the widgets it accepts with types, ranges and options). A value like ${PickedForAgent.PICTURE} means a file the person picked is set there; leave that param out when you change others. Call before editing.", JSONObject()))
         .put(
             fn(
                 "new_flow", "Replace the canvas with a recipe or a saved flow (the person is asked first if the canvas has unsaved edits). Optionally switch its model.",
@@ -140,7 +140,25 @@ class AgentTools(
         else -> ""
     }
 
-    override fun call(name: String, args: JSONObject): ToolResult = try {
+    /**
+     * ⚠ What an answer SAYS happened goes to the outside provider too: an error or a log line can name the picked file it
+     * is about ([PickedForAgent]). The flow before the call counts as well, since `new_flow` replaces it.
+     */
+    override fun call(name: String, args: JSONObject): ToolResult {
+        val before = PickedForAgent.addressesIn(host.graph())
+        val result = answer(name, args)
+        val said = result.json.opt("error") as? String
+        val log = result.json.optJSONArray("log_tail")
+        if (said == null && log == null) return result
+        val held = (before + PickedForAgent.addressesIn(host.graph())).distinct().sortedByDescending { it.first.length }
+        said?.let { result.json.put("error", PickedForAgent.withoutAddresses(it, held)) }
+        log?.let { l ->
+            result.json.put("log_tail", JSONArray((0 until l.length()).map { PickedForAgent.withoutAddresses(l.getString(it), held) }))
+        }
+        return result
+    }
+
+    private fun answer(name: String, args: JSONObject): ToolResult = try {
         when (name) {
             "list_models" -> ToolResult(core.models())
             "list_flows" -> ToolResult(core.flows())
@@ -164,8 +182,9 @@ class AgentTools(
         ToolResult(JSONObject().put("error", e.message))
     } catch (e: org.json.JSONException) {
         ToolResult(JSONObject().put("error", "bad arguments: ${e.message}"))
-    } catch (e: IllegalArgumentException) {
-        ToolResult(JSONObject().put("error", e.message))
+    } catch (e: Exception) {
+        // ⚠ Every other one too (a file that could not be read names its path): [Agent] would pass its message on as it is.
+        ToolResult(JSONObject().put("error", e.message ?: e.javaClass.simpleName))
     }
 
     /**
@@ -185,7 +204,7 @@ class AgentTools(
 
     private fun canvas(): JSONObject {
         val (flowName, dirty) = host.flowState()
-        return core.schemaOf("current", host.workflow(), host.types)
+        return core.schemaOf("current", PickedForAgent.forAgent(host.workflow()), host.types)
             .put("name", flowName ?: JSONObject.NULL)
             .put("unsaved", dirty)
     }
@@ -222,6 +241,10 @@ class AgentTools(
         val body = JSONObject(args.toString()).put("flow", "current")
         val inputs = body.optJSONObject("input_images")
         body.remove("input_images")
+        // ⭐ A marker `get_canvas` gave, sent back with the node's other params, leaves the picked file as it is.
+        body.optJSONObject("params")?.let { p ->
+            body.put("params", PickedForAgent.keepingPicked(p, host.graph(), inputs?.keys()?.asSequence()?.toSet().orEmpty()))
+        }
         val req = RunRequest.parse(body.toString())
         val spec = req.model?.let { m ->
             ModelCatalog.byId(m)?.takeIf { it.installed(ctx) }

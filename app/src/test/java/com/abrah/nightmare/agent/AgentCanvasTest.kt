@@ -28,11 +28,14 @@ class AgentCanvasTest {
     private var answer = AgentTools.CANCEL
     private val attached = mutableMapOf<String, String>()
 
-    private val tools = AgentTools(
-        app,
+    private val core =
         ApiCore(app, com.abrah.nightmare.HarnessOps(app, object : com.abrah.nightmare.HarnessOps.Sink {
             override fun say(text: String, bad: Boolean) {}
-        }), "agent"),
+        }), "agent")
+
+    private val tools = AgentTools(
+        app,
+        core,
         // ⚠ Identity: the test IS the main thread.
         VmCanvasHost(vm) { it() },
         ask = { q, _ -> asked += q; answer },
@@ -156,5 +159,156 @@ class AgentCanvasTest {
     fun theOneRuleHoldsForCanvasEditsToo() {
         opened("txt2img")
         assertFalse(call("set_params", """{"prompt":"nude loli"}""").ok)
+    }
+
+    // ---- the files the person picked ---------------------------------------------------------------------------------
+
+    private val address = "content://com.android.externalstorage.documents/document/primary%3ADCIM%2FHoliday%2Fbeach.jpg"
+    private val copied = "/data/user/0/com.abrah.nightmare/files/picked/0123456789abcdef01234567/beach day.jpg"
+
+    private fun objects() = com.abrah.nightmare.AddObjects.encode(
+        listOf(com.abrah.nightmare.AddObjects.Placed(address, "ops", 0f, 0f, 1f, 1f, 0.25f, 0.5f, 0.75f, id = 7)),
+    )
+
+    /** img2img on a Swap sampler with every kind of picked file set, a clip and a song beside it. Returns photo to sampler. */
+    private fun withPickedFiles(): Pair<String, String> {
+        opened("img2img")
+        val g = vm.canvas.workflow.graph
+        val photo = g.nodes.first { it.type == "core.image" }.id
+        val gen = g.nodes.first { it.type in com.abrah.nightmare.IMAGE_SAMPLER_TYPES }.id
+        val swap = com.abrah.nightmare.NODE_TYPES.entries.first { (_, t) ->
+            t is com.abrah.nightmare.SdSampler && !t.inpaint && t.widgets.any { it.name == com.abrah.nightmare.SdSampler.CONTROL_IMAGE }
+        }.key
+        val picked = mapOf(
+            photo to mapOf("uri" to copied, com.abrah.nightmare.LoadImageNode.DRAWING to "/data/user/0/com.abrah.nightmare/files/drawings/beach.png"),
+            gen to mapOf(
+                com.abrah.nightmare.SdSampler.CONTROL_IMAGE to address, com.abrah.nightmare.SdSampler.IP_IMAGE to address,
+                com.abrah.nightmare.SdSampler.MASK_IMAGE to address,
+                com.abrah.nightmare.AddObjects.PARAM to objects(), com.abrah.nightmare.AddObjects.ORIGINAL to objects(),
+            ),
+        )
+        val nodes = g.nodes.map { n -> n.copy(type = if (n.id == gen) swap else n.type, params = n.params + picked[n.id].orEmpty()) } +
+            com.abrah.nightmare.Node("clip", com.abrah.nightmare.npu.LoadVideoNode.name, params = mapOf("uri" to address)) +
+            com.abrah.nightmare.Node(
+                "song", com.abrah.nightmare.music.MusicNode.name,
+                params = mapOf(com.abrah.nightmare.music.MusicNode.COVER to address, com.abrah.nightmare.music.MusicNode.MODEL to com.abrah.nightmare.music.MusicNode.YUE),
+            )
+        vm.editCanvas { s -> s.copy(workflow = s.workflow.copy(graph = g.copy(nodes = nodes))) }
+        return photo to gen
+    }
+
+    private fun assertNamesNoFile(said: String) {
+        for (part in listOf("beach", "Holiday", "content:", "picked/", "picked\\/", "/data/", "\\/data\\/")) {
+            assertFalse("\"$part\" in $said", part in said)
+        }
+    }
+
+    private fun paramsIn(canvas: JSONObject, id: String): JSONObject = canvas.getJSONArray("nodes").let { a ->
+        (0 until a.length()).map { a.getJSONObject(it) }.first { it.getString("id") == id }.getJSONObject("params")
+    }
+
+    /** ⭐⭐ The canvas goes to an outside provider: it says a file is set and of which kind, never its folder or name. */
+    @Test
+    fun theCanvasTellsTheModelAFileIsSetButNotWhich() {
+        val (photo, gen) = withPickedFiles()
+        val c = call("get_canvas").json
+        assertNamesNoFile(c.toString())
+        assertEquals("(a picked picture)", paramsIn(c, photo).getString("uri"))
+        assertEquals("(a drawing over the picture)", paramsIn(c, photo).getString("drawing"))
+        assertEquals("(a picked video)", paramsIn(c, "clip").getString("uri"))
+        assertEquals("(a picked song)", paramsIn(c, "song").getString("cover"))
+        assertEquals("(a picked ControlNet picture)", paramsIn(c, gen).getString("control_image"))
+        assertEquals("(a picked reference picture)", paramsIn(c, gen).getString("ip_image"))
+        assertEquals("(a picked mask picture)", paramsIn(c, gen).getString("mask_image"))
+        assertEquals("(objects placed from picked pictures)", paramsIn(c, gen).getString("objects"))
+        assertEquals("the canvas itself keeps it", copied, vm.canvas.workflow.graph.byId[photo]!!.params["uri"])
+        // ⚠ An empty node still reads as empty.
+        opened("img2img")
+        val empty = vm.canvas.workflow.graph.nodes.first { it.type == "core.image" }.id
+        assertEquals("", paramsIn(call("get_canvas").json, empty).getString("uri"))
+    }
+
+    /** ⭐ The Local API answers a client on the person's own network: its description keeps the address. */
+    @Test
+    fun theLocalApisDescriptionKeepsTheAddress() {
+        val (photo, gen) = withPickedFiles()
+        val d = core.schemaOf("current", vm.canvas.workflow, vm.nodeTypes)
+        assertEquals(copied, paramsIn(d, photo).getString("uri"))
+        assertEquals(address, paramsIn(d, gen).getString("control_image"))
+        assertEquals(address, paramsIn(d, "clip").getString("uri"))
+    }
+
+    /** ⭐⭐ The model reads a node's params and sends them all back with one changed: the picked files stay. */
+    @Test
+    fun aMarkerSentBackKeepsTheRealFile() {
+        val (photo, gen) = withPickedFiles()
+        val before = vm.canvas.workflow.graph
+        val sent = JSONObject().put(
+            "params",
+            JSONObject()
+                .put(photo, JSONObject().put("uri", "(a picked picture)").put("drawing", "(a drawing over the picture)"))
+                // ⚠ Without its brackets too.
+                .put("clip", JSONObject().put("uri", "a picked video"))
+                .put(
+                    gen,
+                    JSONObject().put("steps", "11").put("control_image", "(a picked ControlNet picture)")
+                        .put("ip_image", "(a picked reference picture)").put("mask_image", "(a picked mask picture)")
+                        .put("objects", "(objects placed from picked pictures)"),
+                ),
+        )
+        val r = call("set_params", sent.toString())
+        assertTrue(r.json.toString(), r.ok)
+        val after = vm.canvas.workflow.graph
+        assertEquals("11", after.byId[gen]!!.params["steps"])
+        assertEquals(before.byId[photo]!!.params, after.byId[photo]!!.params)
+        assertEquals(before.byId["clip"]!!.params, after.byId["clip"]!!.params)
+        assertEquals(before.byId[gen]!!.params - "steps", after.byId[gen]!!.params - "steps")
+        assertEquals("no picture node was added", before.nodes.map { it.id }, after.nodes.map { it.id })
+    }
+
+    /** ⚠ A marker copied to a node with no file is an error, not a picture that never arrives. */
+    @Test
+    fun aMarkerForAFileThatIsNotSetIsRefused() {
+        opened("img2img")
+        val image = vm.canvas.workflow.graph.nodes.first { it.type == "core.image" }.id
+        assertFalse(call("set_params", """{"params":{"$image":{"uri":"(a picked picture)"}}}""").ok)
+        assertTrue(vm.canvas.workflow.graph.byId[image]!!.params["uri"].isNullOrEmpty())
+    }
+
+    /** ⭐ A failed run names the file it could not read, in its error and in its log. The model hears which kind it was. */
+    @Test
+    fun aRunsErrorAndLogNameNoFile() {
+        withPickedFiles()
+        val own = VmCanvasHost(vm) { it() }
+        val other = "/storage/emulated/0/DCIM/My Holiday/beach two.jpg"
+        val host = object : CanvasHost by own {
+            override fun run(): String? = null
+            override fun lastRun() = Triple<String?, List<String>, Map<String, android.graphics.Bitmap>>(
+                "node \"image\": $copied is not an image this device can decode",
+                listOf("clip: no longer permitted to read $address. Pick the video again", "image: beach day.jpg, 640x480", "x: $other: open failed"),
+                emptyMap(),
+            )
+        }
+        val r = AgentTools(app, core, host).call("run", JSONObject())
+        assertNamesNoFile(r.json.toString())
+        assertEquals("node \"image\": (a picked picture) is not an image this device can decode", r.json.getString("error"))
+        assertEquals("x: (a file on the phone): open failed", r.json.getJSONArray("log_tail").getString(2))
+        assertTrue("the person's own log is whole", r.log.any { "beach day.jpg" in it })
+
+        // ⚠ A tool that throws says it through the same door.
+        val throwing = object : CanvasHost by own {
+            override fun run(): String? = throw IllegalStateException("could not open $other")
+        }
+        val t = AgentTools(app, core, throwing).call("run", JSONObject())
+        assertFalse(t.ok)
+        assertNamesNoFile(t.json.toString())
+    }
+
+    /** ⚠ Only paths on the phone: a result's url and a web address are what the model needs. */
+    @Test
+    fun urlsAreNotTakenForPaths() {
+        for (s in listOf("/results/r1/image.png", "https://example.com/data/x.json answered 404", "steps 8, seed 258620")) {
+            assertEquals(s, PickedForAgent.withoutAddresses(s, emptyList()))
+        }
     }
 }
