@@ -20,14 +20,24 @@ import java.security.MessageDigest
  * them stays cached. A counter would make every re-run look like new data and
  * quietly turn the cache off.
  */
-class ImageStore(private val limit: Int = 12) {
+class ImageStore(val limit: Int = 12) {
 
-    private class Entry(val bitmap: Bitmap, var png: ByteArray?)
+    private class Entry(val bitmap: Bitmap, var png: ByteArray?) {
+        /** ⚠ Read once: a bitmap recycled later reports 0, and the total would drift up. */
+        private val pixels = bitmap.allocationByteCount.toLong()
+        val bytes: Long get() = pixels + (png?.size ?: 0)
+    }
 
     /** Access-ordered: the least recently *used* is the one that goes. */
     private val entries = LinkedHashMap<String, Entry>(16, 0.75f, true)
 
+    /** ⚠ Pixels plus cached PNG bytes of every entry, kept in step on each put, png, remove and eviction. */
+    private var held = 0L
+
     val size: Int get() = synchronized(entries) { entries.size }
+
+    /** ⭐ What the store holds, in bytes ([trimTo]). */
+    val bytes: Long get() = synchronized(entries) { held }
 
     /**
      * @param id an id the caller already knows to be a content address for
@@ -38,14 +48,16 @@ class ImageStore(private val limit: Int = 12) {
     fun put(bitmap: Bitmap, png: ByteArray? = null, id: String? = null): String {
         val key = id ?: ("img_" + hashPixels(bitmap))
         synchronized(entries) {
-            entries[key] = Entry(bitmap, png)
+            val e = Entry(bitmap, png)
+            entries.put(key, e)?.let { held -= it.bytes }
+            held += e.bytes
             // ⚠ Bounded, and it has to be: a 512² ARGB bitmap is 1 MB of heap
             // and a canvas will hold many more nodes than this. An unbounded
             // store on a device that runs for hours is a leak nobody notices
             // until the app is killed mid-render.
             while (entries.size > limit) {
-                val it = entries.keys.iterator()
-                it.next()
+                val it = entries.values.iterator()
+                held -= it.next().bytes
                 it.remove()
             }
         }
@@ -55,7 +67,29 @@ class ImageStore(private val limit: Int = 12) {
     fun get(id: String): Bitmap? = synchronized(entries) { entries[id]?.bitmap }
 
     /** ⭐ Forget [id]: its pixels are on disk ([LookCache]) and not on screen. */
-    fun remove(id: String) { synchronized(entries) { entries.remove(id) } }
+    fun remove(id: String) { synchronized(entries) { entries.remove(id)?.let { held -= it.bytes } } }
+
+    /**
+     * ⭐ Drops the least recently used entries not in [keep] until the store holds at most
+     * [budgetBytes]; returns how many went. The count bound alone let a dozen 4096 px upscales
+     * (64 MB each, plus their PNG) stay in the app across runs.
+     *
+     * ⚠⚠ BETWEEN runs only, never from [put]: a step whose input was dropped mid-run fails, or
+     * returns that input unchanged and skips its work. At a Run's start the executor prunes its
+     * cache against this store, so a node whose picture went simply runs again.
+     */
+    fun trimTo(budgetBytes: Long, keep: Set<String>): Int = synchronized(entries) {
+        var dropped = 0
+        val it = entries.entries.iterator()
+        while (held > budgetBytes && it.hasNext()) {
+            val (id, e) = it.next()
+            if (id in keep) continue
+            held -= e.bytes
+            it.remove()
+            dropped++
+        }
+        dropped
+    }
 
     operator fun contains(id: String): Boolean = synchronized(entries) { entries.containsKey(id) }
 
@@ -71,10 +105,10 @@ class ImageStore(private val limit: Int = 12) {
         e.png?.let { return it }
         val out = ByteArrayOutputStream(64 * 1024)
         e.bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-        return out.toByteArray().also { e.png = it }
+        return out.toByteArray().also { e.png = it; held += it.size }
     }
 
-    fun clear() = synchronized(entries) { entries.clear() }
+    fun clear() = synchronized(entries) { entries.clear(); held = 0L }
 
     /**
      * PNG (or JPEG, or whatever BitmapFactory knows) bytes to a bitmap.
@@ -143,6 +177,13 @@ class ImageStore(private val limit: Int = 12) {
     }
 
     companion object {
+        /**
+         * ⭐ What the store may hold between runs ([trimTo]): 256 MB, or 128 MB on an 8 GB class phone,
+         * where the backend's model needs the room. 0 (unknown, the JVM tests) is the larger.
+         */
+        fun budgetFor(totalRamBytes: Long): Long =
+            if (totalRamBytes in 1 until Prefs.RAM_12GB_CLASS_BYTES) 128L shl 20 else 256L shl 20
+
         /**
          * ⚠ Hashes the PIXELS, not the PNG. Two encoders can produce different
          * bytes for the same image (and Android's own encoder is free to change

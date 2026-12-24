@@ -1094,6 +1094,9 @@ fun ResultViewer(
                         tint = androidx.compose.ui.graphics.Color.White,
                     )
                 }
+                current.videoPath?.let { path ->
+                    com.abrah.nightmare.canvas.LengthPill(path, current.clipLength, tint = androidx.compose.ui.graphics.Color.White)
+                }
                 current.seed?.let { seed ->
                     com.abrah.nightmare.canvas.SeedRow(
                         seed = seed,

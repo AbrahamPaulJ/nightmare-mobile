@@ -463,6 +463,9 @@ object MaskNode {
         params[SdSampler.PICK_TARGETS]?.split(',')?.filter { it.isNotBlank() }
             ?: listOf("clothes")
 
+    /** ⭐ Will auto mask pick anything on a new photo: the switch is on AND a chip is. */
+    fun masksItself(node: Node): Boolean = MaskTaps.hasPicks(stateOf(node))
+
     fun stateOf(node: Node): MaskState = MaskState.decode(opsOf(node.type, node.params)).copy(
         growFrac = node.params["grow"]?.toFloatOrNull() ?: GROW_DEFAULT,
         featherFrac = node.params["feather"]?.toFloatOrNull() ?: 0f,

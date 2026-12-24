@@ -71,6 +71,56 @@ class NewPictureResetTest {
         assertFalse(MaskNode.OPS in g.byId.getValue("after").params)
     }
 
+    /** ⭐ Review canvas-and-mask-2: the ControlNet picture's own crop goes with its picture, on a Replace and on a rewire. */
+    @Test fun aNewControlPictureForgetsItsOwnCrop() {
+        val ctl = mapOf(SdSampler.CTL_X to "0.5", SdSampler.CTL_Y to "0.5", SdSampler.CTL_W to "0.5", SdSampler.CTL_H to "0.5")
+        val ref = SnapRef.cropParams("reference").associateWith { "0.25" }
+        fun flow() = CanvasState(Workflow(Graph(listOf(
+            Node("photo", "core.image", mapOf("uri" to "content://a")),
+            Node("pose", "core.image", mapOf("uri" to "content://b")),
+            Node("char", "core.image", mapOf("uri" to "content://c")),
+            Node("other", "core.image", mapOf("uri" to "content://d")),
+            Node("swap", "sd15.inpaint", framed + ctl + ref, sources("image" to "photo", "control" to "pose", "reference" to "char")),
+        )), positions = emptyMap()))
+        // Replace: a new picture on the control node.
+        val replaced = flow().setParam("pose", "uri", "content://e").workflow.graph.byId.getValue("swap").params
+        assertEquals(framed + ref, replaced)
+        // Rewire: a different node wired into each port forgets only that port's crop.
+        val g = flow().workflow.graph
+        assertEquals(framed + ref, g.connected("swap", "control", "other").byId.getValue("swap").params)
+        assertEquals(framed + ctl, g.connected("swap", "reference", "other").byId.getValue("swap").params)
+        // ⚠ Re-dropping the same wire keeps it.
+        assertEquals(framed + ctl + ref, g.connected("swap", "control", "pose").byId.getValue("swap").params)
+        // ⚠ A wire removed first, then a new picture into the empty port: the old crop went with the old wire.
+        assertEquals(framed + ref, g.disconnected("swap", "control").connected("swap", "control", "other").byId.getValue("swap").params)
+        assertEquals(framed + ctl, g.disconnected("swap", "reference").connected("swap", "reference", "other").byId.getValue("swap").params)
+    }
+
+    /**
+     * ⭐ Review canvas-and-mask-1: the mask PICTURE (GitHub #179) was picked for the old photo, so a new photo forgets it
+     * as it forgets the strokes, picked or wired, on this node and downstream (the owner's call, 2026-12-24). Run had
+     * stretched the old picture over the new photo.
+     */
+    @Test fun aNewPhotoForgetsTheMaskPicture() {
+        val picked = framed + (SdSampler.MASK_IMAGE to "content://mask")
+        fun flow() = CanvasState(Workflow(Graph(listOf(
+            Node("photo", "core.image", mapOf("uri" to "content://a")),
+            Node("other", "core.image", mapOf("uri" to "content://b")),
+            Node("inpaint", "sd15.inpaint", picked, sources("image" to "photo")),
+            Node("after", "sd15.inpaint", picked, sources("image" to "inpaint")),
+        )), positions = emptyMap()))
+        // Picked: a new photo on the image node.
+        val g = flow().setParam("photo", "uri", "content://c").workflow.graph
+        for (id in listOf("inpaint", "after")) assertFalse("$id kept its mask picture", SdSampler.MASK_IMAGE in g.byId.getValue(id).params)
+        // Wired: a different node into `image`, or the wire taken away.
+        val wired = flow().workflow.graph
+        assertFalse(SdSampler.MASK_IMAGE in wired.connected("inpaint", "image", "other").byId.getValue("inpaint").params)
+        assertFalse(SdSampler.MASK_IMAGE in wired.disconnected("inpaint", "image").byId.getValue("inpaint").params)
+        // ⚠ The same photo again, or the same wire re-dropped, keeps it.
+        assertEquals("content://mask", flow().setParam("photo", "uri", "content://a").workflow.graph.byId.getValue("inpaint").params[SdSampler.MASK_IMAGE])
+        assertEquals("content://mask", wired.connected("inpaint", "image", "photo").byId.getValue("inpaint").params[SdSampler.MASK_IMAGE])
+    }
+
     @Test fun theSamePictureAgainResetsNothing() {
         val g = state().setParam("photo", "uri", "content://old").workflow.graph
         assertEquals("0.2", g.byId.getValue("i2i").params["x"])

@@ -37,7 +37,7 @@ import org.robolectric.annotation.GraphicsMode
 /** ⭐ Back and forward under the output's picture, and the settings windows without an apply button. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w411dp-h891dp-420dpi")
+@Config(qualifiers = "w411dp-h891dp-420dpi")
 open class LooksRowTest {
     @get:org.junit.Rule(order = FastIdle.OUTER)
     val fastIdle = FastIdle()

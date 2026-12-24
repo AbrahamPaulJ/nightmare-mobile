@@ -56,6 +56,13 @@ class WorkflowRestoreTest {
 
     private fun seed() = store().save("current", mine(), NODE_TYPES)
 
+    /** ⚠ A `checkBackend()` left under way still counts as a backend user and a wake lock holder for later classes. */
+    @org.junit.After
+    fun noRunLeftOver() {
+        BackendIdle.resetForTest()
+        RunWakeLock.resetForTest()
+    }
+
     /**
      * ⚠⚠ Run the queued coroutines, and keep running them.
      *

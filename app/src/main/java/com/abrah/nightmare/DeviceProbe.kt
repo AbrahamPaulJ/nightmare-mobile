@@ -353,6 +353,7 @@ object DeviceProbe {
     fun recordHmxSelfTest(context: Context, verdict: String): Boolean {
         if (!hmxSelfTestFailed(verdict) || hmxBad) return false
         hmxBad = true
+        RenderSettings.changed() // ⚠ HMX off, or the DiT on the GPU: the next Run renders again.
         context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE).edit().putBoolean(HMX_BAD_KEY, true).apply()
         Log.w(TAG, "HMX self-test failed on ${soc()}: DiT models run with HMX off from now on ($verdict)")
         return true
@@ -362,6 +363,8 @@ object DeviceProbe {
     fun recordHmxI8SelfTest(context: Context, verdict: String): Boolean {
         if (!hmxI8SelfTestFailed(verdict) || hmxI8Bad) return false
         hmxI8Bad = true
+        // ⚠ The route changes with it ([Caps.ditI8Hmx]): the next Run renders again rather than serving the cache.
+        RenderSettings.changed()
         context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE).edit().putBoolean(HMX_I8_BAD_KEY, true).apply()
         Log.w(TAG, "HMX int8 self-test failed on ${soc()}: DiT models run with HMX off from now on ($verdict)")
         return true

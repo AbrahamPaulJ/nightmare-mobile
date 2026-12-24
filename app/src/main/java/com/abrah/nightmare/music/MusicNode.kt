@@ -377,7 +377,7 @@ object MusicNode : NodeType {
         // ⭐ The live log's lines for this engine: one per stage as it ends, and the plan's tempo and key ([MusicLog]).
         val clock = MusicLog.StageClock(say = say)
         val planLines = HashSet<String>()
-        // ⭐ The engine said it finished: `[Ace-Synth] All done` after the WAV, `[Ace-LM] Total` after the plan.
+        // ⭐ The engine said it finished ([finishedLine]).
         val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         val reader = Thread {
             try {
@@ -387,9 +387,7 @@ object MusicNode : NodeType {
                     // ⭐ Every engine line goes to the full log, none of them to the live one ([MusicLog]).
                     RunFacts.engineLine(line)
                     onLine(line)
-                    if (line.startsWith("[Ace-Synth] All done") || line.startsWith("[Ace-LM] Total") ||
-                        line.startsWith("[Synth] Done")
-                    ) finished.set(true)
+                    if (finishedLine(exeName, line)) finished.set(true)
                     val stage = MusicAudio.stageOf(line)
                     if (stage != null) clock.on(stage)
                     MusicLog.planLine(line)?.let { if (planLines.add(it)) say(it) }
@@ -434,9 +432,12 @@ object MusicNode : NodeType {
         Log.i(TAG, ram)
         RunFacts.engineLine(ram)
         if (exit == 0 || finished.get()) clock.end()
-        // ⚠⚠ A crash AFTER the work (Saved #8746-8751, an 8 Elite Gen 5, SM8845, 1.6.359.p3): `ace-synth` wrote the
-        // WAV, logged "All done", then exited 139 while closing, every time, at 30 s and 3 min alike, and the app threw
-        // the finished song away. Its output is whole once that line is out, so it is kept; the exit is logged.
+        // ⚠⚠ A crash AFTER the work (Saved #8746-8751, a tester on an 8 Elite Gen 5 class phone, v81, 1.6.359.p3): `ace-synth`
+        // wrote the WAV, logged "All done", then exited 139 while closing, every time, at 30 s and 3 min alike, and the app
+        // threw the finished song away. The cause (TG-017, `docs/MUSIC.md` §0c): returning from main ran the static
+        // destructors with ggml-hexagon's NPU session still open, the dlclose of libcdsprpc.so among them. Since ace-ci 012,
+        // flash-ci 010 and yue-ci 006 every engine leaves through _exit(0) once its output is closed, so a non-zero exit
+        // after the finish line is something new. The output is whole once that line is out, so it is still kept; the exit is logged.
         if (exit != 0 && finished.get() && expect.isFile && expect.length() > 0) {
             Log.w(TAG, "$exeName exit $exit after it finished; its output is kept")
             say("  the engine exited $exit while closing, after it had finished; the result is kept")
@@ -464,6 +465,15 @@ object MusicNode : NodeType {
      */
     internal fun flashLmRetry(message: String, pastLm: Boolean): Boolean =
         !pastLm && "exit 137" !in message && message != FLASH_CPU_REFUSED
+
+    /**
+     * ⚠ Pure: whether [line] from [exeName] says its work is done and its output whole: `[Ace-Synth] All done` after the
+     * song, `[Ace-LM] Total` after the plan, `[Synth] Done` after a YuE2 song, and Flash's `audio_out=` once its WAV is
+     * renamed into place (flash-ci 010 flushes that line at once; before it, the line came out only at exit).
+     */
+    internal fun finishedLine(exeName: String, line: String): Boolean =
+        line.startsWith("[Ace-Synth] All done") || line.startsWith("[Ace-LM] Total") || line.startsWith("[Synth] Done") ||
+            (exeName == MusicEngine.FLASH && line.startsWith("audio_out="))
 
     /** ⭐ Said when YuE2 is chosen where the NPU gets its sound wrong ([MusicModel.yueRuns]), before any download. */
     internal const val YUE_NOT_HERE = "YuE2 does not run on this phone: this chip's NPU gets the sound wrong, and YuE2 is " +
@@ -535,7 +545,8 @@ object MusicNode : NodeType {
         if (out.length() > 0) {
             posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, frames, SIDE, SIDE, images.put(it)) }
         }
-        if (r.xl && caps != null && caps.known && MusicModel.xlChecksRam(caps.arch)) requireRam(context, MusicModel.XL_LABEL, MusicModel.XL_RAM, say) else freeMemoryFor(context, say)
+        if (r.xl && caps != null && MusicModel.xlChecksRam(caps.arch, chipDevice(caps))) requireRam(context, MusicModel.XL_LABEL, MusicModel.XL_RAM, say)
+        else freeMemoryFor(context, say, if (r.xl) MusicModel.unloadBelow(MusicModel.XL_RAM) else 4L shl 30)
         val adapters = adaptersFor(context, r, dir, key, say)
         val reqFile = File(dir, "req_$key.json").apply { writeText(json) }
         // ⭐ `ace-lm` writes the request with its codes beside the one it read, `<name>0.json`; `ace-synth` writes `<name>0.wav`.
@@ -627,8 +638,8 @@ object MusicNode : NodeType {
         if (out.length() > 0) {
             posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
         }
-        // ⚠ Its parts are loaded one after another and still reach 3.8 GB with the NPU's buffers (S25, `docs/MUSIC.md` §10).
-        freeMemoryFor(context, say, need = 5L shl 30)
+        // ⚠ Its parts are loaded one after another and still reach 3.8 GB with the NPU's buffers ([MusicModel.FLASH_RAM]).
+        freeMemoryFor(context, say, need = MusicModel.unloadBelow(MusicModel.FLASH_RAM))
         val wav = File(dir, "flash_$key.wav").apply { delete() }
         val threads = allowedCpus().coerceIn(1, 4)
         say(RunFacts.add(RunFacts.Part(
@@ -850,15 +861,19 @@ object MusicNode : NodeType {
         val pcm = (if (fromEngine) MusicAudio.decode(wav) else MusicAudio.readWav(wav.readBytes()))
             ?: throw IllegalStateException("the music engine wrote no readable sound")
         // ⭐ The MP3 goes to the phone's Music folder as it is, beside the clip in Results (Saved #8754).
-        if (r.mp3) {
-            val mp3 = if (fromEngine) wav else File(dir, wav.nameWithoutExtension + ".mp3")
-            if (!fromEngine) onProgress(Ops.Progress(0, 0, 0L, phase = "writing the song"))
-            runCatching {
-                if (!fromEngine) mp3.writeBytes(Mp3Encoder.encode(pcm) ?: error("${pcm.rate} Hz, ${pcm.channels} ch"))
+        // ⭐ Review error-paths-3: also with MP3 off when the clip below fails, so minutes of song are not lost to it.
+        fun toMusic(): Boolean {
+            // ⭐ The engine's own MP3 is gone once the song was decoded with MP3 off: then it is encoded again from the sound.
+            val encode = mp3NeedsEncode(fromEngine, wav.isFile)
+            val mp3 = if (encode) File(dir, wav.nameWithoutExtension + ".mp3") else wav
+            if (encode) onProgress(Ops.Progress(0, 0, 0L, phase = "writing the song"))
+            return runCatching {
+                if (encode) mp3.writeBytes(Mp3Encoder.encode(pcm) ?: error("${pcm.rate} Hz, ${pcm.channels} ch"))
                 MusicAudio.publishMp3(context, mp3, "song_${key.take(12)}.mp3", say)
             }.onFailure { say("  the MP3 could not be saved: ${it.message}") }
-            mp3.delete()
+                .also { mp3.delete() }.isSuccess
         }
+        val inMusic = r.mp3 && toMusic()
         wav.delete()
         ensureActive()
         onProgress(Ops.Progress(0, 0, 0L, phase = "making the clip"))
@@ -870,15 +885,22 @@ object MusicNode : NodeType {
         val poster = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888).also { drawCover(it, peaks, 0f, title, 0, total.toInt()) }
         val tmp = File(dir, "music_$key.part.mp4")
         val tc = System.currentTimeMillis()
-        VideoWriter.encode(n, SIDE, SIDE, FPS, tmp, {}, { !isActive }) { i ->
-            val at = i.toDouble() / FPS
-            drawCover(bmp, peaks, (at / total).toFloat(), title, at.toInt(), total.toInt())
-            bmp
-        }
-        val ta = System.currentTimeMillis()
-        if (!AudioMux.muxPcm(tmp, pcm, say)) {
+        val ta = try {
+            VideoWriter.encode(n, SIDE, SIDE, FPS, tmp, {}, { !isActive }) { i ->
+                val at = i.toDouble() / FPS
+                drawCover(bmp, peaks, (at / total).toFloat(), title, at.toInt(), total.toInt())
+                bmp
+            }
+            System.currentTimeMillis().also {
+                if (!AudioMux.muxPcm(tmp, pcm, say)) throw IllegalStateException("the sound would not mux")
+            }
+        } catch (e: CancellationException) {
             tmp.delete()
-            throw IllegalStateException("the song could not be put into the clip")
+            throw e
+        } catch (e: Exception) {
+            tmp.delete()
+            say("  the clip failed: ${e.message}")
+            throw IllegalStateException(clipFailed(if (r.mp3) inMusic else toMusic()), e)
         }
         say("cover $n frames in ${(ta - tc) / 1000.0} s, sound in ${(System.currentTimeMillis() - ta) / 1000.0} s")
         if (!tmp.renameTo(out)) { tmp.copyTo(out, overwrite = true); tmp.delete() }
@@ -887,6 +909,14 @@ object MusicNode : NodeType {
     }
 
     private const val BARS = 96
+
+    /** ⭐ Whether [clipOf]'s MP3 is encoded here: Flash writes WAV only, and an engine's own MP3 is deleted when MP3 is off. */
+    internal fun mp3NeedsEncode(fromEngine: Boolean, engineFileThere: Boolean): Boolean = !fromEngine || !engineFileThere
+
+    /** ⭐ The node's failure when the clip could not be made: where the song is, when it was kept ([clipOf]). */
+    internal fun clipFailed(inMusic: Boolean): String =
+        if (inMusic) "the song could not be put into the clip. The song is saved in Music/Nightmare"
+        else "the song could not be put into the clip"
 
     /**
      * ⭐ One frame of the cover: the caption at the top, the song's waveform across the middle with what has played
@@ -964,7 +994,7 @@ object MusicNode : NodeType {
     private suspend fun requireRam(
         context: Context, label: String, need: Long, say: (String) -> Unit, floor: Long = com.abrah.nightmare.DitMemoryPlan.FLOOR,
     ) {
-        freeMemoryFor(context, say, need + com.abrah.nightmare.DitMemoryPlan.FLOOR)
+        freeMemoryFor(context, say, MusicModel.unloadBelow(need))
         var said: String? = null
         for (i in 0 until 10) {
             said = MusicModel.ramRefusal(label, need, freeRam(context), floor) ?: return

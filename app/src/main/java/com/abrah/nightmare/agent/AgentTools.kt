@@ -11,7 +11,10 @@ import com.abrah.nightmare.api.ApiError
 import com.abrah.nightmare.api.RunRequest
 import com.abrah.nightmare.api.applyOverrides
 import com.abrah.nightmare.applyDefaults
+import com.abrah.nightmare.sizeRefusal
+import com.abrah.nightmare.canvas.PortRef
 import com.abrah.nightmare.canvas.Pt
+import com.abrah.nightmare.canvas.connectionError
 import com.abrah.nightmare.canvas.WorkflowStore
 import com.abrah.nightmare.canvas.swapWired
 import com.abrah.nightmare.canvas.switchingOffAfterRemoving
@@ -89,8 +92,8 @@ class AgentTools(
         )
         .put(
             fn(
-                "connect", "Wire node 'from' (its output) into input 'port' of node 'to'.",
-                props("from" to str("Source node id"), "to" to str("Target node id"), "port" to str("An input port of the target, e.g. prompt, image, media, control, reference")),
+                "connect", "Wire node 'from' (its output) into input 'port' of node 'to'. A node with several outputs gives the first that fits the port, or name one as node:output (a video node has video and last_frame).",
+                props("from" to str("Source node id, or node:output"), "to" to str("Target node id"), "port" to str("An input port of the target, e.g. prompt, image, media, control, reference")),
                 listOf("from", "to", "port"),
             ),
         )
@@ -285,16 +288,39 @@ class AgentTools(
         return ToolResult(JSONObject().put("id", id))
     }
 
+    /**
+     * ⭐ Review graph-runner-4: the wire names its output port and passes the canvas's own drop rules. It was always
+     * bare, which a two-output node (Wan, H3: video and last_frame) can never run with, and it let a clip into a
+     * picture port (rendered from text, silently) and loops through.
+     */
     private fun connect(args: JSONObject): ToolResult {
-        val from = args.getString("from")
+        val src = com.abrah.nightmare.Source.parse(args.getString("from"))
         val to = args.getString("to")
         val port = args.getString("port")
         val g = host.graph()
-        if (g.byId[from] == null) throw ApiError(400, "no node \"$from\"")
+        val source = g.byId[src.node] ?: throw ApiError(400, "no node \"${src.node}\"")
         val target = g.byId[to] ?: throw ApiError(400, "no node \"$to\"")
-        val ports = host.types[target.type]?.inputs?.map { it.name }.orEmpty()
-        if (port !in ports) throw ApiError(400, "\"$to\" has no input \"$port\". It has ${ports.joinToString()}")
-        host.edit { s -> s.copy(workflow = s.workflow.copy(graph = s.workflow.graph.connected(to, port, from).switchingOnFor(to, port))) }
+        val inputs = host.types[target.type]?.inputs.orEmpty()
+        val input = inputs.firstOrNull { it.name == port }
+            ?: throw ApiError(400, "\"$to\" has no input \"$port\". It has ${inputs.joinToString { it.name }}")
+        val outputs = host.types[source.type]?.outputs.orEmpty()
+        val inRef = PortRef(to, input, isInput = true, at = Pt(0f, 0f))
+        fun outRef(p: com.abrah.nightmare.Port) = PortRef(src.node, p, isInput = false, at = Pt(0f, 0f))
+        val listed = outputs.joinToString { "${it.name} (${it.type})" }
+        val output = if (src.port != null) {
+            outputs.firstOrNull { it.name == src.port }
+                ?: throw ApiError(400, "\"${src.node}\" has no output \"${src.port}\". It has $listed")
+        } else {
+            outputs.firstOrNull { connectionError(outRef(it), inRef) == null }
+                ?: outputs.singleOrNull()
+                ?: throw ApiError(400, "no output of \"${src.node}\" fits ${input.type} port \"$port\". It has ${listed.ifEmpty { "none" }}")
+        }
+        val why = connectionError(outRef(output), inRef)
+            ?: "that would make a loop".takeIf { g.wouldCycle(src.node, to) }
+            ?: sizeRefusal(g, host.types, src.node, to, port)
+        if (why != null) throw ApiError(400, why)
+        val wire = com.abrah.nightmare.Source(src.node, output.name)
+        host.edit { s -> s.copy(workflow = s.workflow.copy(graph = s.workflow.graph.connected(to, port, wire).switchingOnFor(to, port))) }
         return ToolResult(brief())
     }
 

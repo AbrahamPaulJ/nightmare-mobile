@@ -239,6 +239,7 @@ object Backend {
             headers.forEach { (k, v) -> setRequestProperty(k, v) }
             setFixedLengthStreamingMode(body.size)
         }
+        bytesInFlight = conn
         try {
             conn.outputStream.use { it.write(body) }
             val code = conn.responseCode
@@ -259,6 +260,8 @@ object Backend {
                 e.javaClass.simpleName + ": " + (e.message ?: "no message"),
                 emptyMap(), (System.nanoTime() - started) / 1_000_000)
         } finally {
+            // ⚠ Only if it is still OURS: [abortInFlight] may already have nulled it, or a later request taken it.
+            if (bytesInFlight === conn) bytesInFlight = null
             conn.disconnect()
         }
     }
@@ -337,6 +340,18 @@ object Backend {
     private var inFlight: HttpURLConnection? = null
 
     /**
+     * ⭐ Review concurrency-4: the [postBytes] request in flight (`/upscale`). One blocking read for the whole picture,
+     * up to 5 minutes ([Ops.upscale]), that a coroutine cancel cannot reach: Cancel showed "cancelling…" until the backend
+     * finished, then threw the picture away. ⚠ Its own slot, not [inFlight]: [streaming] and the stuck-engine check
+     * read that one as "an SSE render is open".
+     */
+    @Volatile
+    private var bytesInFlight: HttpURLConnection? = null
+
+    /** ⭐ An upscale's request is waiting on the backend now ([bytesInFlight]). */
+    fun sendingBytes(): Boolean = bytesInFlight != null
+
+    /**
      * Stop the streaming request, if any. Safe to call when there is none.
      *
      * ⚠ The read throws as a result — that is the POINT, and the caller must
@@ -357,7 +372,9 @@ object Backend {
     fun streaming(): Boolean = inFlight != null
 
     fun abortInFlight(): Boolean {
-        val c = inFlight ?: return false
+        // ⚠ The upscale's read too ([bytesInFlight]): disconnect() ends it at once, as it does a stream's.
+        val bytes = bytesInFlight?.also { b -> bytesInFlight = null; runCatching { b.disconnect() } } != null
+        val c = inFlight ?: return bytes
         // ⭐ GitHub #154 on 1.6.369: a render cut short leaves the NPU in doubt for the next one.
         BackendProcess.renderInterrupted()
         // ⚠ On the caller's thread, not the reader's: `disconnect()` is what

@@ -16,6 +16,7 @@ the README's [What we built](https://github.com/AbrahamPaulJ/nightmare-mobile#wh
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib), [JSON for Modern C++](https://github.com/nlohmann/json), [stb](https://github.com/nothings/stb), [xtensor](https://github.com/xtensor-stack/xtensor), [Zstandard](https://github.com/facebook/zstd), [tokenizers-cpp](https://github.com/xororz/tokenizers-cpp) | yhirose, Niels Lohmann, Sean Barrett, QuantStack, Meta, MLC AI and xororz | MIT, MIT, MIT or public domain, BSD-3-Clause, BSD-3-Clause, Apache 2.0 | inside the inference server; fetched at build time |
 | [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) + [Hexagon work](https://github.com/happyyzy/stable-diffusion.cpp) | leejet, happyyzy | MIT | the DiT engine (FLUX.2, FLUX.1, FLUX.3, Z-Image, Qwen Image, Krea 2, Anima, Iris, MOSS-Image, Ideogram 4, Fibo 2.0) |
 | [ggml](https://github.com/ggml-org/ggml) | ggml authors | MIT | under stable-diffusion.cpp |
+| [LLVM OpenMP runtime](https://github.com/llvm/llvm-project/tree/main/openmp) | The LLVM Project | Apache 2.0 with LLVM Exceptions | the Android NDK's `libomp.so`, unchanged, bundled for ACE-Music V1 Flash's engine |
 | Qualcomm AI Runtime (QNN) | Qualcomm | Qualcomm's terms | the NPU; not in this repository (headers fetched at build time, the runtime downloaded by the app) |
 | [MNN](https://github.com/alibaba/MNN) | Alibaba | Apache 2.0 | CPU and GPU model paths |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Microsoft | MIT | the picture helpers below |

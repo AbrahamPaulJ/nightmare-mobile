@@ -150,11 +150,34 @@ fun workflowFromJson(json: String): LoadedWorkflow = try {
 
 /**
  * ⭐ An id names files (`<id>.png` in a run's outputs, the API's uploads), so one from a shared or API-sent
- * flow must not be able to walk out of the folder it lands in. ⚠ Refused rather than renamed: every wire
- * names it too, and a quiet rename would rewire somebody's graph.
+ * flow must not be able to walk out of the folder it lands in. ⚠ [CanvasState.renameNode] refuses such a
+ * name; one already in a file is renamed on load ([safeNodeIds]), never refused.
  */
 internal fun badNodeId(id: String): Boolean =
     id == "." || id == ".." || id.any { it == '/' || it == '\\' || it.isISOControl() }
+
+/**
+ * ⭐ A new id for every id in [ids] that [badNodeId] refuses: '/', '\\' and control characters become '-', a
+ * bare "." or ".." becomes "node", and a name another node already has gets `_2`, `_3` as [Graph.freeId] does.
+ * ⚠⚠ Renamed, not refused: a rename in the inspector once let "sky/sea" through, and refusing the file then
+ * lost the autosave, the saved flow and every result's Reopen. The wires are rewritten with it, so the graph
+ * is the same graph under a name that names no path, and the new name on the node says what changed.
+ */
+internal fun safeNodeIds(ids: Collection<String>): Map<String, String> {
+    val taken = ids.filterNot(::badNodeId).toMutableSet()
+    val out = LinkedHashMap<String, String>()
+    for (id in ids) {
+        if (!badNodeId(id) || id in out) continue
+        val base = if (id == "." || id == "..") "node"
+            else id.map { if (it == '/' || it == '\\' || it.isISOControl()) '-' else it }.joinToString("")
+        var name = base
+        var n = 2
+        while (name in taken) name = "${base}_${n++}"
+        taken += name
+        out[id] = name
+    }
+    return out
+}
 
 private fun parseWorkflow(json: String): LoadedWorkflow {
     val root = try {
@@ -180,10 +203,11 @@ private fun parseWorkflow(json: String): LoadedWorkflow {
     val proseLines = mutableMapOf<String, Int>()
     val positions = mutableMapOf<String, Pt>()
     var duplicates = 0
+    val renamed = safeNodeIds((0 until nodesJson.length()).map { nodesJson.getJSONObject(it).optString("id") })
     for (i in 0 until nodesJson.length()) {
         val o = nodesJson.getJSONObject(i)
-        val id = o.optString("id").ifEmpty { throw WorkflowFormatError("node $i has no id") }
-        if (badNodeId(id)) throw WorkflowFormatError("node $i has an id that names a path: \"$id\"")
+        val raw = o.optString("id").ifEmpty { throw WorkflowFormatError("node $i has no id") }
+        val id = renamed[raw] ?: raw
         // ⚠ Two nodes under one id drew stacked and shared one position: the second silently won every map.
         // ⚠⚠ The later copy is DROPPED with a note, never the whole file refused: refusing would fail the
         // autosave's restore and lose the canvas of anyone whose flow already carries one.
@@ -199,7 +223,9 @@ private fun parseWorkflow(json: String): LoadedWorkflow {
             id = id,
             type = type,
             params = o.optJSONObject("params").toStringMap(),
-            inputs = o.optJSONObject("inputs").toStringMap().mapValues { Source.parse(it.value) },
+            inputs = o.optJSONObject("inputs").toStringMap().mapValues {
+                Source.parse(it.value).let { src -> renamed[src.node]?.let { to -> src.copy(node = to) } ?: src }
+            },
         )
         positions[id] = Pt(
             o.optDouble("x", 0.0).toFloat(),

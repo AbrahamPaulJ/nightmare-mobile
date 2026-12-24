@@ -1,0 +1,119 @@
+package com.abrah.nightmare.vlm
+
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.DescribeMode
+import com.abrah.nightmare.HarnessViewModel
+import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.sparseFile
+import java.io.File
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * ⭐ TG-009: the gates of Enhance and Describe on the phone's real folders ([VisionDescriber.canEnhance],
+ * [VisionDescriber.canDescribe], [VisionDescriber.missingFor]) and the popup the view model opens from them. An image
+ * model's encoder with no engine asks for the engine alone (5.5 MB), not the shipped 2.8 GB; nothing installed asks for
+ * the shipped model.
+ */
+@RunWith(RobolectricTestRunner::class)
+class PromptGatesTest {
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val vd = VisionDescriber
+    private fun root() = ModelCatalog.root(app)
+
+    @Before
+    @After
+    fun clean() {
+        root().deleteRecursively()
+        VlmEngine.dir(app).deleteRecursively()
+        // ⚠ Objects outlive a test under Robolectric: no harness pin from another class.
+        vd.sourcePin = null
+        vd.devicesOverride = null
+        vd.forgetDevices(app)
+    }
+
+    /** Krea 2's Qwen3-VL 4B, at its exact size. */
+    private fun encoder() = sparseFile(File(root(), "krea2_turbo/llm.gguf"), PromptSources.VL4B.bytes)
+
+    /** Fibo 2.0 Dev's projector for that 4B. */
+    private fun projector() = sparseFile(File(root(), "fibo2_dev/llm_vision.gguf"), PromptSources.VL4B_VISION.bytes)
+
+    /** The engine as its install leaves it: every file at its size, and the stamp. */
+    private fun engine() {
+        val dir = VlmEngine.dir(app).apply { mkdirs() }
+        for ((name, bytes) in VlmEngine.FILES) sparseFile(File(dir, name), bytes)
+        File(dir, ".vlm-engine").writeText(VlmEngine.URL)
+        assertTrue("the engine reads as installed", VlmEngine.isInstalled(app))
+    }
+
+    @Test
+    fun nothingInstalledAsksForTheShippedModel() {
+        assertFalse(vd.canEnhance(app))
+        assertFalse(vd.canDescribe(app))
+        assertSame(vd, vd.missingFor(app, picture = false))
+        assertSame(vd, vd.missingFor(app, picture = true))
+        // ⚠ The engine alone is not enough: there is no model to run.
+        engine()
+        assertFalse(vd.canEnhance(app))
+        assertSame(vd, vd.missingFor(app, picture = false))
+    }
+
+    @Test
+    fun anEncoderWithoutTheEngineAsksForTheEngineAlone() {
+        encoder()
+        assertFalse(vd.canEnhance(app))
+        assertSame(VlmEngineModel, vd.missingFor(app, picture = false))
+        assertTrue("a few MB, not the shipped model", VlmEngineModel.bytes < 10_000_000L)
+        // No projector: Describe still asks for the shipped model.
+        assertSame(vd, vd.missingFor(app, picture = true))
+        projector()
+        assertSame(VlmEngineModel, vd.missingFor(app, picture = true))
+    }
+
+    @Test
+    fun withTheEngineTheEncoderEnhancesAndDescribesOnlyWithItsProjector() {
+        encoder()
+        engine()
+        assertTrue(vd.canEnhance(app))
+        assertFalse(vd.canDescribe(app))
+        projector()
+        assertTrue(vd.canDescribe(app))
+        val s = vd.source(app, picture = true)!!
+        assertEquals(PromptSources.Kind.VL4B, s.kind)
+        assertEquals(ModelCatalog.byId("krea2_turbo")!!.label, s.from)
+        assertEquals(File(root(), "fibo2_dev/llm_vision.gguf"), s.mmproj)
+    }
+
+    @Test
+    fun theViewModelsPopupAsksForWhatIsMissing() {
+        val vm = HarnessViewModel(app)
+        try {
+            vm.enhancePrompt("none", "prompt", 1) {}
+            assertEquals(HarnessViewModel.MissingModel.Describe(vd), vm.missingModel)
+            vm.describePicture("none", DescribeMode.VLM_PROSE) {}
+            assertEquals(HarnessViewModel.MissingModel.Describe(vd), vm.missingModel)
+
+            encoder()
+            vm.enhancePrompt("none", "prompt", 1) {}
+            assertEquals(HarnessViewModel.MissingModel.Describe(VlmEngineModel), vm.missingModel)
+            // A picture needs a projector: the shipped model is asked for.
+            vm.describePicture("none", DescribeMode.VLM_PROSE) {}
+            assertEquals(HarnessViewModel.MissingModel.Describe(vd), vm.missingModel)
+
+            projector()
+            vm.describePicture("none", DescribeMode.VLM_PROSE) {}
+            assertEquals(HarnessViewModel.MissingModel.Describe(VlmEngineModel), vm.missingModel)
+        } finally {
+            vm.viewModelScope.cancel()
+        }
+    }
+}

@@ -54,4 +54,19 @@ class SafeFilesTest {
         assertArrayEquals(ByteArray(8) { 2 }, target.readBytes())
         assertEquals(listOf("x.safetensors"), dir.list()!!.toList())
     }
+
+    /** ⭐ Keep both, add _2: an import's copy never lands over a file that appeared under its free name meanwhile. */
+    @Test
+    fun aCopyThatMustNotReplaceKeepsTheFileThereAndLeavesNoPart() {
+        val dir = tmp.newFolder()
+        val target = dir.resolve("x_2.safetensors").apply { writeBytes(ByteArray(64) { 7 }) }
+        assertTrue(runCatching { copyWhole(target, replace = false) { ByteArrayInputStream(ByteArray(8) { 2 }) } }.isFailure)
+        assertArrayEquals(ByteArray(64) { 7 }, target.readBytes())
+        assertEquals(listOf("x_2.safetensors"), dir.list()!!.toList())
+        // A free name lands as before.
+        val free = dir.resolve("x_3.safetensors")
+        copyWhole(free, replace = false) { ByteArrayInputStream(ByteArray(8) { 2 }) }
+        assertArrayEquals(ByteArray(8) { 2 }, free.readBytes())
+        assertEquals(setOf("x_2.safetensors", "x_3.safetensors"), dir.list()!!.toSet())
+    }
 }

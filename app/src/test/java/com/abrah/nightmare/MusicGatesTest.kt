@@ -99,6 +99,29 @@ class MusicGatesTest {
         assertEquals("unreadable caps", "CPU", MusicNode.chipDevice(null))
     }
 
+    /**
+     * ⭐ Review chip-gates-3 and memory-plans-5: XL is checked wherever it runs on the CPU (an 8 Elite Gen 6, an unknown chip),
+     * and where it is not checked the picture model is unloaded below XL's own cost plus the 2 GB floor, not 4 GiB.
+     */
+    @Test
+    fun xlOnTheCpuIsCheckedAndASongUnloadsThePictureModelAtItsOwnCost() {
+        val gen6 = DeviceProbe.Caps(arch = 85, vtcmMb = 8, measured = true, soc = "SM8975")
+        assertEquals("no v85 music skel: the CPU", "CPU", MusicNode.chipDevice(gen6))
+        assertTrue("8 Elite Gen 6", MusicModel.xlChecksRam(gen6.arch, MusicNode.chipDevice(gen6)))
+        val unknown = DeviceProbe.Caps(arch = 68, vtcmMb = 2, measured = false, soc = "SM9999")
+        assertFalse(unknown.known)
+        assertTrue("an unknown chip runs XL on the CPU", MusicModel.xlChecksRam(unknown.arch, MusicNode.chipDevice(unknown)))
+        val s25 = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750")
+        assertFalse("the S25 runs XL on its NPU as before", MusicModel.xlChecksRam(s25.arch, MusicNode.chipDevice(s25)))
+        assertTrue("an 8 Gen 1", MusicModel.xlChecksRam(69, "CPU"))
+        // XL takes 4.2 to 4.4 GB on v79: with 5 GB free the picture model must go, so the threshold is above 6 GB.
+        assertEquals(6_600_000_000L, MusicModel.unloadBelow(MusicModel.XL_RAM))
+        assertTrue(MusicModel.unloadBelow(MusicModel.XL_RAM) > 5_000_000_000L)
+        // Flash reaches 3.8 GB: the old 5 GiB (5.37 GB) left it 1.6 GB.
+        assertEquals(5_800_000_000L, MusicModel.unloadBelow(MusicModel.FLASH_RAM))
+        assertTrue(MusicModel.unloadBelow(MusicModel.FLASH_RAM) > (5L shl 30))
+    }
+
     /** ⭐ TG-047: a model that would leave under 2 GB free is refused in one line, before Android closes the app for it. */
     @Test
     fun aModelThatDoesNotFitInMemoryIsRefusedInOneLine() {

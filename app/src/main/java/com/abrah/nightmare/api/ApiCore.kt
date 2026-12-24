@@ -210,10 +210,13 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
             })
         }
         try {
-            event("start", JSONObject().put("run", p.runId))
             val warnings = JSONArray()
             val graph = p.workflow.graph
-            val job = scope.async {
+            // ⚠ Lazy, started by [awaitRun]: a stop ([cancelRunning]) that lands any time after the lock finds a job to cancel.
+            val job = scope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                // ⚠ local-api-1: the launch before the render loads a model for 5 to 60 s (minutes for a first 8 Gen 1 MOSS
+                // copy), and the API's phone usually has its screen off. The render's own lock came only after it.
+                com.abrah.nightmare.RunWakeLock.begin(ctx)
                 com.abrah.nightmare.BackendIdle.begin()
                 try {
                     if (!ops.ensureBackendFor(graph)) return@async null
@@ -234,10 +237,12 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
                         },
                     )
                 } finally {
-                    com.abrah.nightmare.BackendIdle.end()
+                    try { com.abrah.nightmare.BackendIdle.end() } finally { com.abrah.nightmare.RunWakeLock.end() }
                 }
             }
             runJob = job
+            rendering = this
+            event("start", JSONObject().put("run", p.runId))
             val outcome = awaitRun(job, ::abortRender)
             val answer = JSONObject().put("run", p.runId)
             var images = emptyList<Pair<String, String>>()
@@ -256,6 +261,7 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
             }
             return RunResult(answer, images, p.workflow)
         } finally {
+            rendering = null
             runJob = null
             RunLock.release(holder)
             File(uploadsDir, p.runId).deleteRecursively()
@@ -386,6 +392,16 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
 
     companion object {
         const val KEEP_RUNS = 20
+
+        /** The core whose render holds [RunLock], for [cancelRunning]. */
+        @Volatile private var rendering: ApiCore? = null
+
+        /**
+         * ⭐ Review concurrency-3: [cancel] for whichever core is rendering, for the notification's Stop and exit. ⚠ Cutting
+         * the open stream alone is not a stop: while the model loads there is none to cut and the render then started, and
+         * an A1111 batch went on to its next picture.
+         */
+        fun cancelRunning() { rendering?.cancel() }
 
         /**
          * ⭐⚠ A node id as a file name. Ids come from the caller's graph (or a shared flow the agent opens): `../x`

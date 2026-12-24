@@ -148,6 +148,33 @@ class SchedulerTest {
         assertEquals(null, launchKeyFor(Graph(listOf(n("p"))), types, loaded = null))
     }
 
+    /**
+     * ⭐ Review graph-runner-3: the pre-run launch keeps a loaded key the graph names, so a picture served from
+     * the cache does not cost a relaunch on each side of it (Text to video 14B with the picture's seed locked).
+     * A key the graph does not name is replaced by the schedule's first, as before.
+     */
+    @Test
+    fun thePreRunLaunchKeepsALoadedKeyTheGraphNames() {
+        val keyed = object : NodeType {
+            override val name = "t"
+            override val version = "1"
+            override val category = "misc"
+            override val inputs = emptyList<Port>()
+            override val outputs = listOf(Port("out", "IMAGE"))
+            override fun contextKey(node: Node) = when (node.id) { "pic" -> a; "video" -> b; else -> null }
+            override suspend fun run(ctx: NodeCtx, node: Node, inputs: Map<String, Value>): Value =
+                throw UnsupportedOperationException("schedule only")
+        }
+        val types = mapOf("t" to keyed)
+        // ⚠ The video reads the picture, so the schedule must start with the picture's key.
+        val g = Graph(listOf(n("pic"), n("video", "pic")))
+        assertEquals(a, launchKeyFor(g, types, loaded = b))
+        assertEquals(b, preRunKeyFor(g, types, loaded = b))
+        assertEquals(a, preRunKeyFor(g, types, loaded = null))
+        assertEquals(a, preRunKeyFor(g, types, loaded = ContextKey("sd15npu", "other", 512, 512)))
+        assertEquals(null, preRunKeyFor(Graph(listOf(n("p"))), types, loaded = b))
+    }
+
     private fun out(id: String, from: String) =
         Node(id, MediaOutputNode.name, emptyMap(), sources("media" to from))
 

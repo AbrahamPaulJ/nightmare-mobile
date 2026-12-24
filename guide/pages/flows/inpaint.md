@@ -63,13 +63,16 @@ masked part is pasted back. Describe what goes there (`a small red wooden shed o
 | 🖌 **Paint** | Paint the area to redo. Pinch to zoom in for precise edges |
 | **Erase** | Remove paint |
 | ↶ ↷ | Undo / redo a stroke |
-| ◑ **Invert** | Swap painted and unpainted: "redo everything except this" |
+| ◑ **Invert** | Swap what is redone and what is kept, the mask picture included: "redo everything except this" |
 | 🖼 **Mask picture** | Load a black-and-white picture as the mask: white is redone, black is kept. Paint on top to add to it; tap it again to remove it |
 | **Clear** | Remove all paint (and the mask picture) |
 | **Size** | Brush size in pixels |
 
 The line under the tools says how much of the picture is covered. In the Advanced view every Inpaint node also has a
 **mask** input: wire any picture into it (white = redo, black = keep), for example a mask made by another node.
+A picture with see-through parts, such as a Remove background result, is read by them instead: its solid part is
+redone and its clear part is kept, whatever its colours. A black-and-white picture with see-through parts still reads
+white = redo, black = keep, and its clear part is kept.
 
 ### Tap to select
 

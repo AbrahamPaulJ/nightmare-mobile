@@ -9,13 +9,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.Prefs
 import com.abrah.nightmare.R
 import com.abrah.nightmare.SelectedModel
-import java.net.Inet4Address
-import java.net.NetworkInterface
 
 /**
  * ⭐⭐ Holds the API's server ([MiniHttp] → [NightmareApi]) while Settings → API is on.
@@ -29,7 +29,34 @@ class ApiService : Service() {
 
     private var server: MiniHttp? = null
 
+    /** ⚠ The tests' only: what [addresses] would say. */
+    internal var listAddresses: () -> List<String> = { addresses(this) }
+
+    /**
+     * ⚠⚠ local-api-6: the notification's address was written once, at start. After a move to other Wi-Fi, or a
+     * tailnet that came up later, it showed an address the API no longer had. Looked at again every
+     * [ADDRESS_CHECK_MS] (no permission needed, nothing posted unless it changed); a sleeping phone waits, and
+     * nobody reads the notification then.
+     */
+    private val main = Handler(Looper.getMainLooper())
+    private var shownText: String? = null
+    private val addressCheck = object : Runnable {
+        override fun run() {
+            val text = addressText()
+            if (shownText != null && text != shownText) {
+                shownText = text
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text))
+            }
+            main.postDelayed(this, ADDRESS_CHECK_MS)
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        main.postDelayed(addressCheck, ADDRESS_CHECK_MS)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         goForeground()
@@ -45,6 +72,7 @@ class ApiService : Service() {
             val api = NightmareApi(applicationContext)
             server = MiniHttp(
                 ApiSettings.PORT, api::handle, admit = api::authorized,
+                arrived = { local -> ApiNetwork.mayArriveAt(applicationContext, local) },
                 onDrop = { why -> android.util.Log.w("NmApi", "dropped: $why") },
             ).also {
                 try {
@@ -62,6 +90,7 @@ class ApiService : Service() {
     }
 
     override fun onDestroy() {
+        main.removeCallbacks(addressCheck)
         server?.stop()
         server = null
         super.onDestroy()
@@ -74,17 +103,9 @@ class ApiService : Service() {
                 NotificationChannel(CHANNEL, getString(R.string.api_channel), NotificationManager.IMPORTANCE_LOW),
             )
         }
-        val stop = PendingIntent.getService(
-            this, 0, Intent(this, ApiService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
-        val n: Notification = Notification.Builder(this, CHANNEL)
-            .setContentTitle(getString(R.string.api_listening_title))
-            .setContentText(addresses().joinToString("  ") { "$it:${ApiSettings.PORT}" }.ifEmpty { getString(R.string.api_no_network) })
-            .setSmallIcon(android.R.drawable.stat_sys_upload_done)
-            .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, getString(R.string.api_stop), stop).build())
-            .build()
+        val text = addressText()
+        shownText = text
+        val n = notification(text)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -92,9 +113,27 @@ class ApiService : Service() {
         }
     }
 
+    private fun addressText(): String =
+        listAddresses().joinToString("  ") { "$it:${ApiSettings.PORT}" }.ifEmpty { getString(R.string.api_no_network) }
+
+    private fun notification(text: String): Notification {
+        val stop = PendingIntent.getService(
+            this, 0, Intent(this, ApiService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return Notification.Builder(this, CHANNEL)
+            .setContentTitle(getString(R.string.api_listening_title))
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.stat_sys_upload_done)
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, getString(R.string.api_stop), stop).build())
+            .build()
+    }
+
     companion object {
         private const val CHANNEL = "api"
-        private const val NOTIFICATION_ID = 8820
+        internal const val NOTIFICATION_ID = 8820
+        internal const val ADDRESS_CHECK_MS = 15_000L
         private const val ACTION_STOP = "com.abrah.nightmare.api.STOP"
 
         /** ⭐ Start or stop the service to match the setting. */
@@ -107,15 +146,10 @@ class ApiService : Service() {
             }
         }
 
-        /** ⭐ The addresses a client on the LAN / tailnet would use — what Settings and the notification show. */
-        fun addresses(): List<String> = runCatching {
-            NetworkInterface.getNetworkInterfaces().toList()
-                .filter { it.isUp && !it.isLoopback }
-                .flatMap { it.inetAddresses.toList() }
-                .filterIsInstance<Inet4Address>()
-                .filter { MiniHttp.isLocalPeer(it) }
-                .map { it.hostAddress.orEmpty() }
-                .distinct()
-        }.getOrDefault(emptyList())
+        /**
+         * ⭐ The addresses a client on the LAN / tailnet would use: what Settings and the notification show.
+         * ⚠ local-api-2: not those on mobile data, which the API refuses ([ApiNetwork]).
+         */
+        fun addresses(ctx: Context): List<String> = ApiNetwork.addresses(ctx)
     }
 }

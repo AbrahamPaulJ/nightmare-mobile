@@ -26,7 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 /** ⭐ The hint where he holds: the output's row, the top bar, the mask window and the prompt box, on a narrow phone. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w320dp-h640dp-xxhdpi")
+@Config(qualifiers = "w320dp-h640dp-xxhdpi")
 class IconHintShotsTest {
     @get:Rule(order = FastIdle.OUTER)
     val fastIdle = FastIdle()

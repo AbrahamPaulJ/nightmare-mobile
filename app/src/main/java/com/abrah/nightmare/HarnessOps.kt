@@ -128,6 +128,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // start one and wait for /health.
             switchKey = { key -> relaunch(key) },
             loadedKey = { BackendProcess.launchedKey },
+            // ⭐ A failed switch says the launch's own refusal, as a failed pre-run launch does.
+            switchRefusal = { BackendProcess.lastRefusal },
             // ⭐ The NSFW output filter: a no-op while it is off ([ContentFilter.screen]).
             screen = { v -> ContentFilter.screen(ctx, images, v) },
         )
@@ -191,7 +193,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 val token = com.abrah.nightmare.api.ApiSettings.token(ctx)
                 android.util.Log.i("Harness", "api token $token")
                 say("api: ${if (arg != "off") "on" else "off"} " +
-                    com.abrah.nightmare.api.ApiService.addresses().joinToString { "$it:${com.abrah.nightmare.api.ApiSettings.PORT}" } +
+                    com.abrah.nightmare.api.ApiService.addresses(ctx).joinToString { "$it:${com.abrah.nightmare.api.ApiSettings.PORT}" } +
                     " token …${token.takeLast(4)}")
             }
             "workflow_io" -> workflowRoundTrip()
@@ -3294,9 +3296,23 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         com.abrah.nightmare.vlm.VisionDescriber.release(ctx)
         DescribeMode.models.forEach { it.trim() }
         val namesNoKey = runCatching { contextKeyModels(graph, types).isEmpty() }.getOrDefault(false)
+        // ⚠⚠ Review error-paths-2: the Music flow started an upscale-only server it never calls, which fetched the
+        // QNN runtime first, so a song was refused offline and the server stayed resident beside the engine.
+        if (namesNoKey && needsNoServer(graph)) return true
         if (namesNoKey) return ensureBackend(noModel = true)
-        return ensureBackend(launchKeyFor(graph, types, BackendProcess.launchedKey))
+        return ensureBackend(preRunKeyFor(graph, types, BackendProcess.launchedKey))
     }
+
+    /**
+     * ⭐ A graph that runs with no backend process at all: a song and only what a song needs (its prompt, and the
+     * output its clip passes through: [MediaOutputNode] upscales pictures only). ⚠ Any other node keeps the
+     * upscale-only server, as before: which of them call it is not declared anywhere.
+     */
+    internal fun needsNoServer(graph: Graph): Boolean =
+        graph.nodes.any { it.type == com.abrah.nightmare.music.MusicNode.name } &&
+            graph.nodes.all { it.type in SERVER_FREE }
+
+    private val SERVER_FREE = setOf(com.abrah.nightmare.music.MusicNode.name, PromptNode.name, MediaOutputNode.name)
 
     suspend fun canvasRun() {
         // ⭐⭐ The user's OWN canvas, not a fixture.
@@ -4389,10 +4405,15 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         if (!f.isFile) return say("music_import: no ${f.absolutePath}", bad = true)
         val t0 = System.currentTimeMillis()
         try {
-            val kind = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.abrah.nightmare.music.MusicImports.import(ctx, f.name, open = { f.inputStream() })
+            val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.abrah.nightmare.music.MusicImports.import(
+                    ctx, f.name, open = { f.inputStream() }, pickBytes = f.length(),
+                    pickMark = { com.abrah.nightmare.LoraLibrary.markOf(f) },
+                )
             }
-            say("music_import: ${f.name} is $kind, ${f.length() shr 20} MB in ${(System.currentTimeMillis() - t0) / 1000.0} s, " +
+            val kind = got.kind
+            say("music_import: ${f.name} is $kind, kept as ${got.name}${if (got.copied) "" else " (already there, not copied)"}, " +
+                "${f.length() shr 20} MB in ${(System.currentTimeMillis() - t0) / 1000.0} s, " +
                 "weight types ${com.abrah.nightmare.GgufHeader.cpuMatmulTypes(f).sorted().joinToString().ifEmpty { "Q8_0/Q4_0/float" }}")
             say("  Model ids: ${com.abrah.nightmare.music.MusicImports.ids.joinToString()}")
         } catch (e: Throwable) {
@@ -4426,7 +4447,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
      * ⭐ The describe button's own call, timed: twice on one picture (cold, warm),
      * with the peak RSS. `short` / `detailed` / `tags` / `vlm_prose` / `vlm_tags` / `vlm_layout`, then `|<path>`,
      * then for the vision model `|<devices>` ("none" = the CPU alone, "HTP0", "HTP0:0,HTP0:1", "reset"), `|cpu` to run its
-     * vision encoder on the CPU (`|failnpu`: make its NPU read fail, to walk the CPU retry), and `|<model.gguf>` (a path) in place of the installed weights (a quant A/B).
+     * vision encoder on the CPU (`|failnpu`: make its NPU read fail, to walk the CPU retry), and `|<model.gguf>` (a path) in place of the installed weights (a quant A/B),
+     * then `|<source>` (TG-009: `shipped`, `vl4b`, `vl8b`: that installed model in place of the order, [vlm.PromptSources.Kind]).
+     * Prints the source used and the phone's lowest free memory during each call.
      * ⚠ The `:vlm` process reads the devices once: `describe_vlm_exit` between two.
      */
     private suspend fun describeProbe(arg: String?) {
@@ -4441,43 +4464,81 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // ⭐ "failnpu": the picture read fails on the NPU as on the S23/S24 Ultra (GitHub #196, #190), to walk the CPU retry.
         com.abrah.nightmare.vlm.VisionDescriber.failNpuPicture = parts.getOrNull(3)?.trim() == "failnpu"
         com.abrah.nightmare.vlm.VisionDescriber.modelOverride = parts.getOrNull(4)?.trim()?.takeIf { it.isNotEmpty() }
+        com.abrah.nightmare.vlm.VisionDescriber.sourcePin = com.abrah.nightmare.vlm.PromptSources.kindNamed(parts.getOrNull(5))
         val photo = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             if (path != null) BitmapFactory.decodeFile(path)
             else newestSavedImage()?.let { AddObjects.load(ctx, it) }
         }
         if (photo == null) return say("describe: no photo (${path ?: "nothing saved"})", bad = true)
-        if (!mode.model.isInstalled(ctx)) return say("describe: ${mode.model.label} not installed. Run describe_install", bad = true)
+        val vd = com.abrah.nightmare.vlm.VisionDescriber
+        if (mode.vision != null) {
+            if (!vd.canDescribe(ctx)) return say("describe: no model for a picture (${vd.missingFor(ctx, picture = true).label} missing). Run describe_install vlm", bad = true)
+            say("  source ${sourceLine(vd.source(ctx, picture = true))}")
+        } else if (!mode.model.isInstalled(ctx)) return say("describe: ${mode.model.label} not installed. Run describe_install", bad = true)
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             for (k in 0 until 2) {
                 val t = System.nanoTime()
-                val text = mode.describe(ctx, photo)
+                val (text, minFree) = lowestFreeDuring { mode.describe(ctx, photo) }
                 val hwm = java.io.File("/proc/self/status").readLines().firstOrNull { it.startsWith("VmHWM") }
-                say("  ${mode.name.lowercase()} ${if (k == 0) "cold" else "warm"} ${(System.nanoTime() - t) / 1_000_000} ms ${hwm.orEmpty()}")
+                say("  ${mode.name.lowercase()} ${if (k == 0) "cold" else "warm"} ${(System.nanoTime() - t) / 1_000_000} ms ${hwm.orEmpty()}, lowest free ${minFree shr 20} MB")
                 say("  \"$text\"")
             }
         }
     }
 
+    /** TG-009: a source for the probe's log, or "none". */
+    private fun sourceLine(s: com.abrah.nightmare.vlm.PromptSources.Source?): String =
+        s?.let { "${it.kind.name.lowercase()} ${it.model.path}${it.mmproj?.let { m -> " + ${m.name}" }.orEmpty()}${it.from?.let { f -> " (from $f)" }.orEmpty()}" } ?: "none"
+
+    /** ⭐ [block]'s result and the phone's lowest free memory (`availMem`) while it ran, sampled every 250 ms. */
+    private fun <T> lowestFreeDuring(block: () -> T): Pair<T, Long> {
+        val am = ctx.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        fun free() = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.availMem
+        val lowest = java.util.concurrent.atomic.AtomicLong(free())
+        val stop = java.util.concurrent.atomic.AtomicBoolean(false)
+        val sampler = Thread {
+            while (!stop.get()) {
+                val f = free()
+                lowest.accumulateAndGet(f) { a, b -> minOf(a, b) }
+                Thread.sleep(250)
+            }
+        }.apply { isDaemon = true; start() }
+        try {
+            return block() to lowest.get()
+        } finally {
+            stop.set(true)
+            sampler.join(1000)
+        }
+    }
+
+    /**
+     * `enhance <target>[:<source>]|<idea>` (or `|@<file>`): the sparkle's own call, twice. [source] pins one installed model
+     * (TG-009: `shipped`, `vl4b`, `vl8b`, `qwen3_8b`, `qwen35_9b`), else the app's order picks; the source used and the
+     * phone's lowest free memory are printed.
+     */
     private suspend fun enhanceProbe(arg: String?) {
         val pe = com.abrah.nightmare.vlm.PromptEnhance
-        val target = com.abrah.nightmare.vlm.PromptEnhance.Target.entries.firstOrNull { it.name.equals(arg.orEmpty().substringBefore('|').trim(), ignoreCase = true) }
+        val head = arg.orEmpty().substringBefore('|').trim()
+        com.abrah.nightmare.vlm.VisionDescriber.sourcePin = com.abrah.nightmare.vlm.PromptSources.kindNamed(head.substringAfter(':', "").ifEmpty { null })
+        val target = com.abrah.nightmare.vlm.PromptEnhance.Target.entries.firstOrNull { it.name.equals(head.substringBefore(':'), ignoreCase = true) }
             ?: return say("enhance: target is one of ${com.abrah.nightmare.vlm.PromptEnhance.Target.entries.joinToString { it.name.lowercase() }}", bad = true)
         var idea = arg.orEmpty().substringAfter('|', "").trim()
         if (idea.startsWith("@")) idea = runCatching { java.io.File(idea.drop(1)).readText() }.getOrDefault("")
         if (idea.isBlank()) return say("enhance: no idea after the |", bad = true)
         val vd = com.abrah.nightmare.vlm.VisionDescriber
-        if (!vd.isInstalled(ctx)) return say("enhance: ${vd.label} not installed. Run describe_install", bad = true)
+        if (!vd.canEnhance(ctx)) return say("enhance: no model (${vd.missingFor(ctx, picture = false).label} missing). Run describe_install vlm", bad = true)
+        say("  source ${sourceLine(vd.source(ctx, picture = false))}")
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             for (k in 0 until 2) {
                 val t = System.nanoTime()
                 // ⭐ The button's own path, its screening included ([com.abrah.nightmare.vlm.PromptEnhance.write]); the raw answer kept for an unusable one.
                 var answer = ""
-                val out = runCatching { pe.write(target, idea, seed = 1000 + k) { ask -> vd.rewrite(ctx, ask).also { answer = it } } }
+                val (out, minFree) = lowestFreeDuring { runCatching { pe.write(target, idea, seed = 1000 + k) { ask -> vd.rewrite(ctx, ask).also { answer = it } } } }
                 val raw = out.map { answer }
                 val ms = (System.nanoTime() - t) / 1_000_000
                 raw.onFailure { e -> say("  enhance ${target.name.lowercase()} FAILED in $ms ms: ${e.message}", bad = true) }
                 val text = out.getOrNull()
-                say("  enhance ${target.name.lowercase()} ${if (k == 0) "cold" else "warm"} $ms ms, ${raw.getOrNull()?.length ?: 0} chars, ${if (text == null) "UNUSABLE" else "ok"}")
+                say("  enhance ${target.name.lowercase()} ${if (k == 0) "cold" else "warm"} $ms ms, ${raw.getOrNull()?.length ?: 0} chars, ${if (text == null) "UNUSABLE" else "ok"}, lowest free ${minFree shr 20} MB")
                 (text ?: raw.getOrNull().orEmpty()).chunked(900).forEach { say("  | $it") }
             }
         }

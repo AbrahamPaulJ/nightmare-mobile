@@ -64,6 +64,23 @@ object MusicModel {
     fun xlChecksRam(arch: Int): Boolean = arch < 79
 
     /**
+     * ⚠ Pure: the same, keyed on where XL runs too ([MusicNode.chipDevice]): a phone that runs it on the CPU is checked
+     * whatever its arch. ⚠ Review chip-gates-3: an 8 Elite Gen 6 (v85, no music skel) and an unknown chip ran all 5.3 GB of
+     * XL on the CPU with no check, the A11-7 case again.
+     */
+    fun xlChecksRam(arch: Int, device: String): Boolean = device == "CPU" || xlChecksRam(arch)
+
+    /** ⭐ What a Flash song takes: its parts loaded one after another still reach 3.8 GB with the NPU's buffers (S25, `docs/MUSIC.md` §10). */
+    const val FLASH_RAM = 3_800_000_000L
+
+    /**
+     * ⚠ Pure: the free RAM under which a song's launch unloads the picture model first: what its model takes plus the
+     * [com.abrah.nightmare.DitMemoryPlan.FLOOR] every other launch keeps. ⚠ Review memory-plans-5: XL on v79 unloaded only
+     * under 4 GiB and Flash under 5 GiB, so with 5 GB free a loaded picture model stayed and XL (4.2 GB) left under 1 GB.
+     */
+    fun unloadBelow(need: Long): Long = need + com.abrah.nightmare.DitMemoryPlan.FLOOR
+
+    /**
      * ⚠ Pure: YuE2's RAM: its LM half (2.3 GB of the shipped 3.8 GB file, so an import by its own size), 0.6 GB beside it and
      * the cache for THIS song ([MusicAudio.yueCacheBytes]). The same runs took 2.6 to 2.8 GB beside the cache.
      */
@@ -108,6 +125,12 @@ object MusicModel {
 
     fun xlOnDisk(context: Context): Long = XL_FILES.file(context, XL_DIT).length()
 
+    /**
+     * ⭐ downloads-5: XL's card says "Incomplete" when its DiT's bytes are here (a stopped download's `.part` / `.mt`, or the
+     * whole file without the shared base) and XL is not installed. The base's own leftovers are the base card's.
+     */
+    fun isXlPartial(context: Context): Boolean = ModelFiles.incomplete(isXlInstalled(context), XL_FILES.leftBytes(context))
+
     fun installXl(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) {
         FILES.install(context, LABEL, onProgress, isCancelled)
         XL_FILES.install(context, XL_LABEL, onProgress, isCancelled)
@@ -148,8 +171,9 @@ object MusicModel {
     fun installCover(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
         COVER_FILES.install(context, COVER_LABEL, onProgress, isCancelled)
 
+    /** ⚠ downloads-5: [ModelInstaller.discard], as [deleteYue]: a plain delete left a stopped download's `.part` / `.mt` beside it. */
     fun deleteCover(context: Context) {
-        COVER_FILES.files.forEach { (p, _) -> COVER_FILES.file(context, p).delete() }
+        COVER_FILES.files.forEach { (p, _) -> ModelInstaller.discard(COVER_FILES.file(context, p)) }
     }
 
     /**
@@ -211,20 +235,27 @@ object MusicModel {
         YUE_FILES.dir(context).let { d -> if (d.list().isNullOrEmpty()) d.delete() }
     }
 
+    /** ⚠ downloads-5: [ModelInstaller.discard], as [deleteYue]: a plain delete left a stopped download's `.part` / `.mt` beside it. */
     fun deleteXl(context: Context) {
-        XL_FILES.file(context, XL_DIT).delete()
+        ModelInstaller.discard(XL_FILES.file(context, XL_DIT))
     }
 
     fun dir(context: Context): File = FILES.dir(context)
 
     fun isInstalled(context: Context): Boolean = FILES.isInstalled(context)
 
+    /** ⚠ These files only: XL lives in the same folder with a card of its own. */
     fun bytesOnDisk(context: Context): Long = FILES.files.sumOf { (p, _) -> FILES.file(context, p).length() }
 
     fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
         FILES.install(context, LABEL, onProgress, isCancelled)
 
+    /**
+     * ⚠ ACE-Step's own files, a stopped download's included, never the folder: XL (5.3 GB) is in it, and the question before
+     * this names only what the base frees. XL's card then says Incomplete and has its own Delete.
+     */
     fun delete(context: Context) {
-        dir(context).deleteRecursively()
+        FILES.files.forEach { (p, _) -> ModelInstaller.discard(FILES.file(context, p)) }
+        dir(context).let { d -> if (d.list().isNullOrEmpty()) d.delete() }
     }
 }

@@ -65,7 +65,7 @@ class NightmareApi(private val ctx: Context) {
         // own paths to the address it was given (an A1111 client's `/sdapi/v1/txt2img`), where `?token=` would break.
         val inPath = all.getOrNull(1)?.takeIf { all.first() == "t" }
         val parts = if (inPath != null) all.drop(2) else all
-        if (!authorized(req)) throw ApiError(401, "a token is needed. Settings → API on the phone")
+        if (!authorized(req)) throw ApiError(401, "a token is needed: Settings → Advanced → API on the phone")
         if (a1111.handles(parts)) return a1111.route(req.method, parts, req::text, res)
         // ⚠ A tester's Layla POSTed its txt2img body to "/" with a valid token (2026-10-19): the base URL as typed.
         if (req.method == "POST" && parts.isEmpty()) return a1111.route("POST", A1111.TXT2IMG, req::text, res)
@@ -94,20 +94,29 @@ class NightmareApi(private val ctx: Context) {
     private fun run(req: RunRequest, res: MiniHttp.Response) {
         // ⚠ Checked before the stream opens, so a refusal is a plain status, not an event.
         val prepared = core.prepare(req)
-        val sse = if (req.stream) res.sse() else null
-        val answer = try {
-            core.run(prepared) { name, data -> sse?.event(name, data.toString()) }.answer
-        } catch (e: ApiError) {
-            if (sse == null) throw e
-            JSONObject().put("error", e.message)
-        }
-        if (sse != null) sse.event(if (answer.has("error")) "error" else "done", answer.toString())
-        else res.json(if (answer.has("error")) 500 else 200, answer.toString())
+        answerRun(req.stream, res) { event -> core.run(prepared, event).answer }
     }
 
     companion object {
         const val API_VERSION = 1
         private const val TAG = "NmApi"
+
+        /**
+         * ⭐ A `/run`'s answer: JSON at the end, or the events then `done` or `error`.
+         * ⚠ local-api-5: only an [ApiError] became an `error` event. A full disk while the results were saved, or any
+         * other throw, ended a stream with no last event and no reason. Without a stream it is still a 500 ([MiniHttp]).
+         */
+        internal fun answerRun(stream: Boolean, res: MiniHttp.Response, render: ((String, JSONObject) -> Unit) -> JSONObject) {
+            val sse = if (stream) res.sse() else null
+            val answer = try {
+                render { name, data -> sse?.event(name, data.toString()) }
+            } catch (e: Throwable) {
+                if (sse == null) throw e
+                JSONObject().put("error", e.message ?: e.javaClass.simpleName)
+            }
+            if (sse != null) sse.event(if (answer.has("error")) "error" else "done", answer.toString())
+            else res.json(if (answer.has("error")) 500 else 200, answer.toString())
+        }
 
         /**
          * ⭐ "Allow browser pages" ([ApiSettings.cors]): the CORS headers on this answer, and true when [req] was a

@@ -152,10 +152,15 @@ internal fun ReferencesRow(
  * ⭐ Why one more reference would not fit in RAM at [w]x[h], or null. ⚠ An ESTIMATE until measured on a phone
  * (PROGRESS): each reference lengthens the DiT sequence by the canvas's tokens, and its VAE encode runs at the
  * canvas size (`docs/DIT.md` §9: 1536 MB for an encode at 1024²; the flux buffer 491 → 1599 MB from 512² to 1024²
- * with one reference). Taken as ~0.9 GB per megapixel per reference, against what is free with 1 GB kept back.
+ * with one reference). Taken as ~0.9 GB per megapixel per reference ([referenceFits]).
+ * ⚠⚠ Review memory-plans-7: it read free RAM with the last picture model still loaded (Klein 4B stays on a 12 GB S25), so
+ * the '+' was refused for an edit whose launch relaunches the backend, gets that memory back and streams under 4 GiB.
+ * Now what a relaunch frees counts, less what the edit's own model takes back ([relaunchFrees], [relaunchRoom]), and an
+ * edit with a key budget, which streams, is not refused. The refusal names what is free now, not that sum.
  */
 internal fun referenceRoomless(
     context: android.content.Context, w: Int, h: Int, wired: Int, family: com.abrah.nightmare.Family? = null,
+    modelId: String? = null,
 ): String? {
     // ⭐ MiniMax H3 Image streams under a fixed budget, so free RAM is not its limit: the area one block holds is
     // ([com.abrah.nightmare.H3ImageEdit]), the photo and each reference at their least, 1024x1024.
@@ -167,13 +172,54 @@ internal fun referenceRoomless(
         return if (com.abrah.nightmare.H3ImageEdit.fit(size.width, size.height, read, max) == com.abrah.nightmare.H3ImageEdit.Fit.TooManyPictures)
             context.getString(R.string.h3_edit_no_room) else null
     }
-    val perRef = (w.toLong() * h / (1024.0 * 1024.0) * 900.0 * (1L shl 20)).toLong()
     val free = com.abrah.nightmare.ErrorReport.availableRamBytes()
     if (free <= 0L) return null
-    val need = perRef * (wired + 1) + (1L shl 30)
-    return if (need <= free) null
+    val spec = modelId?.let { com.abrah.nightmare.ModelCatalog.byId(it) }
+    val device = com.abrah.nightmare.DitMemoryPlan.Device.of(com.abrah.nightmare.DeviceProbe.caps())
+    // ⭐ The edit's own launch budget, as its sampler's key gets it (`SdSampler.contextKey`): one picture more than is wired.
+    val keyBudget = spec?.let {
+        com.abrah.nightmare.DitMemoryPlan.keyBudget(
+            com.abrah.nightmare.DitMemoryPlan.Request(it, family ?: it.family, w, h, wired + 1),
+            device,
+            learnedCap = if ((family ?: it.family).dit) com.abrah.nightmare.DeviceProbe.ditMapCapFor(it.id) else null,
+        )
+    }
+    val launched = com.abrah.nightmare.BackendProcess.launchedKey
+    val held = if (!relaunchFrees(launched, modelId, keyBudget)) 0L else runCatching {
+        com.abrah.nightmare.ModelCatalog.byId(launched!!.model)?.let {
+            com.abrah.nightmare.Residency.heldBytes(it.loadedBytes(context), com.abrah.nightmare.BackendProcess.launchedKeptBytes)
+        } ?: 0L
+    }.getOrDefault(0L)
+    val room = relaunchRoom(free, held, if (held == 0L) null else runCatching { spec?.loadedBytes(context) }.getOrNull())
+    return if (referenceFits(w, h, wired, room, streams = keyBudget != null)) null
     else context.getString(R.string.references_no_room, (free shr 20).toInt(), "${w}x$h")
 }
+
+/**
+ * ⚠ Pure: the room for the edit when its launch relaunches the backend: [freeBytes] now, plus what the loaded model
+ * holds ([heldBytes]) less what the edit's own model takes back when it loads ([newLoadBytes], unknown = all of it).
+ * Never less than what is free now.
+ */
+internal fun relaunchRoom(freeBytes: Long, heldBytes: Long, newLoadBytes: Long?): Long =
+    freeBytes + (heldBytes - (newLoadBytes ?: heldBytes)).coerceAtLeast(0L)
+
+/**
+ * ⚠ Pure: whether one more reference fits at [w]x[h] beside [wired] ones in [roomBytes] (free now, plus what a relaunch
+ * frees), keeping [com.abrah.nightmare.DitMemoryPlan.FLOOR] free as every launch does (it kept 1 GiB). Always when the
+ * edit's DiT streams under its key budget ([streams]): the budget holds its tokens, not free RAM. 0 is an unread [roomBytes].
+ */
+internal fun referenceFits(w: Int, h: Int, wired: Int, roomBytes: Long, streams: Boolean): Boolean {
+    if (streams || roomBytes <= 0L) return true
+    val perRef = (w.toLong() * h / (1024.0 * 1024.0) * 900.0 * (1L shl 20)).toLong()
+    return perRef * (wired + 1) + com.abrah.nightmare.DitMemoryPlan.FLOOR <= roomBytes
+}
+
+/**
+ * ⚠ Pure: whether the edit's launch relaunches the backend now loaded ([launched]), so the memory it holds comes back
+ * first: another model, or another key budget. Nothing loaded frees nothing.
+ */
+internal fun relaunchFrees(launched: com.abrah.nightmare.ContextKey?, modelId: String?, keyBudget: String?): Boolean =
+    launched != null && (launched.model != modelId || launched.memoryBudget != keyBudget)
 
 /** ⭐ Whether [node] gets the References row: a DiT edit sampler, the kind with [com.abrah.nightmare.SdSampler.EXTRA_REFS]. */
 internal fun nodeShowsReferences(node: com.abrah.nightmare.Node, types: Map<String, com.abrah.nightmare.NodeType>): Boolean =

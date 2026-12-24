@@ -142,12 +142,12 @@ object ModelInstaller {
         if (spec.active.isNotEmpty()) {
             val need = fetchList.filter(wanted).sumOf { f ->
                 val out = File(modelDir, f.name)
-                val have = out.takeIf { it.isFile }?.length() ?: 0L
                 when {
-                    f.convert == null -> (f.bytes - have).coerceAtLeast(0L)
-                    have == f.bytes -> 0L
+                    // ⚠ downloads-3: what a `.part` or `.mt` already holds is not asked for again.
+                    f.convert == null -> (f.bytes - partialBytes(out)).coerceAtLeast(0L)
+                    out.isFile && out.length() == f.bytes -> 0L
                     // ⚠ A conversion holds its source and its output at once.
-                    else -> f.sourceBytes - (sourceOf(out).takeIf { it.isFile }?.length() ?: 0L) + f.bytes
+                    else -> f.sourceBytes - partialBytes(sourceOf(out)).coerceAtMost(f.sourceBytes) + f.bytes
                 }
             }
             requireFreeSpace(modelDir, need)
@@ -216,9 +216,9 @@ object ModelInstaller {
         // three quarters of the way through and leaving both behind.
         // ⚠⚠ For SDXL that is ~7.5 GB free for a 3.7 GB model, and this check
         // is the only thing that says so before an hour of downloading.
-        requireFreeSpace(cache, (build.bytes + build.extras.sumOf { it.second }) * 2)
-
         val zip = File(cache, build.archive)
+        requireFreeSpace(cache, (build.bytes + build.extras.sumOf { it.second }) * 2 - partialBytes(zip).coerceAtMost(build.bytes))
+
         download(spec, build, zip, onProgress, isCancelled)
         extract(spec, zip, modelDir, onProgress, isCancelled)
         // ⚠ Deleted on success only. A failed extract keeps the archive so a
@@ -278,6 +278,22 @@ object ModelInstaller {
             for ((name, _) in b.extras) discard(File(ModelCatalog.downloads(context), name))
         }
         return kept
+    }
+
+    /**
+     * ⭐ downloads-3: the bytes of [dest] already on the phone: [dest] itself, its single-stream `.part`, or what
+     * `.mt.ranges` says the parallel `.mt` holds (sized up front, but only the written ranges take space).
+     * ⚠ A free-space check that read [dest] alone saw 0 for every partial: a 7.1 GB download stopped at 6.5 GB asked
+     * for 6.8 GB more.
+     */
+    internal fun partialBytes(dest: File): Long {
+        if (dest.isFile) return dest.length()
+        val part = partOf(dest)
+        if (part.isFile) return part.length()
+        if (!File(dest.path + ".mt").isFile) return 0L
+        return runCatching {
+            File(dest.path + ".mt.ranges").readText().trim().split(' ').sumOf { it.toLong() }
+        }.getOrDefault(0L)
     }
 
     /** ⚠ A download, its single-stream partial (`.part`) and its parallel one ([fetchParallel]'s `.mt` + `.mt.ranges`). */
@@ -416,10 +432,23 @@ object ModelInstaller {
             instanceFollowRedirects = true
             if (from > 0) setRequestProperty("Range", "bytes=$from-")
         }
+        // ⚠ A part is the head of the file only when it came from a 206 or from a 200 that named the full size.
+        // A 200 with no size that ends short is an error page (deleted below); one cut off by a stall or a cancel
+        // is kept, so the next try resumes it.
+        var prefix = false
         try {
             val code = conn.responseCode
+            // ⚠⚠ downloads-1/2: the size the server gives for the WHOLE file must be ours. A mirror's error page
+            // (a 200 of 1.5 KB) kept as the part was resumed by the next try or the fallback into a file of the
+            // right length with HTML at its head; a file re-uploaded at another size came out truncated or never.
+            val total = serverTotal(conn, code)
+            if (total >= 0 && total != bytes && (code in 200..299 || code == HTTP_RANGE_NOT_SATISFIABLE)) {
+                part.delete()
+                throw WrongFile(dest.name, total, bytes)
+            }
             if (code !in 200..299) throw IOException("HTTP $code for $url")
             val append = from > 0 && code == HttpURLConnection.HTTP_PARTIAL
+            prefix = code == HttpURLConnection.HTTP_PARTIAL || total == bytes
             // ⚠⚠ A 206 from the WRONG offset (a mirror that rounds ranges, or ignores the start) appended at ours
             // gives the right length of the wrong bytes, and the size is the only integrity check there is.
             if (append && rangeStart(conn).let { it >= 0 && it != from }) {
@@ -464,6 +493,14 @@ object ModelInstaller {
             if (!part.renameTo(dest)) throw IOException("could not move ${part.name} into place")
             return
         }
+        if (!prefix && part.length() < bytes) {
+            val got = part.length()
+            part.delete()
+            throw IOException(
+                "the download stopped short. ${got shr 20} of ${bytes shr 20} MB " +
+                    "arrived (${dest.name}). Download again. That file starts over."
+            )
+        }
         // ⚠ Said for a PERSON — it reaches the Models screen verbatim. It
         // printed `size mismatch for X.zip: 913410048 != 1056615116` until the
         // design review, 2026-09-15; the file name stays for the harness log.
@@ -483,6 +520,25 @@ object ModelInstaller {
 
     /** ⚠ [fetchOnce]'s single-stream partial. */
     private fun partOf(dest: File) = File(dest.path + ".part")
+
+    /** The whole file's size a 206 or a 416 names (the 1000 of `bytes 100-199/1000`); -1 when it does not say. */
+    private fun rangeTotal(conn: HttpURLConnection): Long =
+        conn.getHeaderField("Content-Range")?.substringAfterLast('/', "")?.trim()?.toLongOrNull() ?: -1L
+
+    /** ⚠ What the server says the WHOLE file is: the total of a 206 or a 416, the length of anything else; -1 when unknown. */
+    private fun serverTotal(conn: HttpURLConnection, code: Int): Long =
+        if (code == HttpURLConnection.HTTP_PARTIAL || code == HTTP_RANGE_NOT_SATISFIABLE) rangeTotal(conn) else conn.contentLengthLong
+
+    private const val HTTP_RANGE_NOT_SATISFIABLE = 416
+
+    /** ⚠ The server sends a file of another size than this version expects: an error page, or a file changed upstream. */
+    private class WrongFile(name: String, total: Long, bytes: Long) : IOException(
+        "the server sent another file for $name (${sizeText(total)}, this version expects ${sizeText(bytes)}). " +
+            "Try again later or update the app."
+    )
+
+    /** ⚠ KB under 1 MB: an error page of 1.5 KB read "0 MB". */
+    internal fun sizeText(b: Long): String = if (b < 1L shl 20) "${b shr 10} KB" else "${b shr 20} MB"
 
     /** The first byte a 206 carries (`Content-Range: bytes 100-199/1000`); -1 when it does not say. */
     private fun rangeStart(conn: HttpURLConnection): Long =
@@ -593,6 +649,10 @@ object ModelInstaller {
                     if (stop.get()) break
                     val code = conn.responseCode
                     if (code == HttpURLConnection.HTTP_OK) throw RangesRefused()
+                    // ⚠ downloads-2: a total other than ours is another file; its ranges would be cut at our length.
+                    if (code == HttpURLConnection.HTTP_PARTIAL || code == HTTP_RANGE_NOT_SATISFIABLE) {
+                        rangeTotal(conn).let { if (it >= 0 && it != bytes) throw WrongFile(dest.name, it, bytes) }
+                    }
                     if (code != HttpURLConnection.HTTP_PARTIAL) throw IOException("HTTP $code for $url")
                     // ⚠ A 206 for another offset would be written at ours (see [fetchOnce]).
                     if (rangeStart(conn).let { it >= 0 && it != pos }) throw RangesRefused()
@@ -623,6 +683,8 @@ object ModelInstaller {
                         synced.set(i, done.get(i))
                     }
                 } catch (e: RangesRefused) {
+                    throw e
+                } catch (e: WrongFile) {
                     throw e
                 } catch (e: IOException) {
                     if (stop.get() || ++tries >= RANGE_TRIES) throw e
@@ -664,6 +726,12 @@ object ModelInstaller {
         onProgress(Progress(label, got, bytes))
         if (isCancelled()) throw Cancelled()
         failure.get()?.let { t ->
+            // ⚠ Not this file: nothing of it is kept, and one connection would only be told the same.
+            if (t is WrongFile) {
+                mt.delete()
+                side.delete()
+                throw t
+            }
             // ⚠ Nothing gained: let one connection try instead (a host that refuses ranges,
             // or limits connections). Something gained: fail now, resume next time.
             if (t is RangesRefused || got == startedWith && startedWith == 0L) {
@@ -732,6 +800,12 @@ object ModelInstaller {
         }
     }
 
+    /** ⭐ The free bytes [requireFreeSpace] reads, for a caller that chooses rather than refuses (downloads-6, [MrjCatalog.savesFirst]). */
+    fun freeBytes(dir: File): Long {
+        val stat = StatFs(dir.absolutePath)
+        return stat.availableBlocksLong * stat.blockSizeLong
+    }
+
     private fun copy(input: InputStream, output: OutputStream, isCancelled: () -> Boolean) {
         val buf = ByteArray(BUFFER)
         while (true) {
@@ -747,8 +821,7 @@ object ModelInstaller {
      * shared parts the same way, and two copies of this sum would drift.
      */
     fun requireFreeSpace(dir: File, needed: Long) {
-        val stat = StatFs(dir.absolutePath)
-        val free = stat.availableBlocksLong * stat.blockSizeLong
+        val free = freeBytes(dir)
         if (free < needed) {
             throw IOException(
                 "not enough free space: need ~${needed shr 20} MB, have ${free shr 20} MB"

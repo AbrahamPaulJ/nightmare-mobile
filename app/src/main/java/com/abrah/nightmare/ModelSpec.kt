@@ -404,17 +404,20 @@ data class Build(
     /**
      * ⭐ A lower arch floor for the chips without fp16 alone ([DeviceProbe.Caps.noNpuFp16]: the 8s Gen 3 and 8s Gen 4); 0 for
      * none. They are v73 like the 8 Gen 2 and take another route (INT8, `dit/174` to `184`), so a model measured on
-     * theirs says nothing about the 8 Gen 2. ⚠ No model uses it today: MOSS (from 1.6.430) and Wan 2.2 (from 1.6.471)
-     * had it until the 8 Gen 2 was measured too, and their own floor is v73 now.
+     * theirs says nothing about the 8 Gen 2. MOSS (from 1.6.430) and Wan 2.2 (from 1.6.471) had it until the
+     * 8 Gen 2 was measured too, and their own floor is v73 now. The SD 1.5 Swap models' 8s Gen 4 builds use it.
      */
     val noFp16MinArch: Int = 0,
+    /** ⭐ A context compiled for a chip with fp16, which a [DeviceProbe.NO_FP16_SOCS] chip refuses at load (GitHub #168): never offered there. */
+    val needsFp16: Boolean = false,
 ) {
     fun runsOn(caps: DeviceProbe.Caps): Boolean =
-        ((caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb) || noFp16RunsOn(caps)) && ramOk(caps)
+        ((caps.supportsArch(minArch) && caps.vtcmMb >= minVtcmMb && !(needsFp16 && caps.noNpuFp16)) || noFp16RunsOn(caps)) && ramOk(caps)
 
-    /** ⚠ See [noFp16MinArch]. */
+    /** ⚠ See [noFp16MinArch]. ⚠ The build's own VTCM floor counts: the 8s Gen 3 has 4 MB, and an 8 MB context cannot load there. */
     fun noFp16RunsOn(caps: DeviceProbe.Caps): Boolean =
-        noFp16MinArch > 0 && caps.noNpuFp16 && caps.supportsArch(noFp16MinArch) && caps.vtcmMb >= ModelCatalog.DIT_V73_MIN_VTCM_MB
+        noFp16MinArch > 0 && caps.noNpuFp16 && caps.supportsArch(noFp16MinArch) &&
+            caps.vtcmMb >= maxOf(minVtcmMb, ModelCatalog.DIT_V73_MIN_VTCM_MB)
 
     /** ⚠ See [minRamBytes]. */
     fun ramOk(caps: DeviceProbe.Caps): Boolean =
