@@ -125,6 +125,12 @@ object MusicModel {
 
     fun xlOnDisk(context: Context): Long = XL_FILES.file(context, XL_DIT).length()
 
+    /**
+     * ⭐ downloads-5: XL's card says "Incomplete" when its DiT's bytes are here (a stopped download's `.part` / `.mt`, or the
+     * whole file without the shared base) and XL is not installed. The base's own leftovers are the base card's.
+     */
+    fun isXlPartial(context: Context): Boolean = ModelFiles.incomplete(isXlInstalled(context), XL_FILES.leftBytes(context))
+
     fun installXl(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) {
         FILES.install(context, LABEL, onProgress, isCancelled)
         XL_FILES.install(context, XL_LABEL, onProgress, isCancelled)

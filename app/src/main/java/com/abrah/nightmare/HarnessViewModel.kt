@@ -3954,8 +3954,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             label = text(R.string.music_tool_label),
             bytes = m.bytes,
             installed = ok,
-            onDisk = if (ok) m.bytesOnDisk(ctx) else 0L,
+            // ⭐ downloads-5: a stopped download's bytes: "Incomplete", Repair, and a Delete that says what it frees.
+            onDisk = if (ok) m.bytesOnDisk(ctx) else m.FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_INSTALL_ID) installProgress else null,
+            partial = m.FILES.partial(ctx),
             onCpu = DeviceProbe.caps().let { it.known && m.npuWrong(it.arch, it.ditNoHmx) },
         )
     }
@@ -4020,8 +4022,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             label = m.XL_LABEL,
             bytes = m.XL_FILES.bytes,
             installed = ok,
-            onDisk = if (ok) m.xlOnDisk(ctx) else 0L,
+            onDisk = if (ok) m.xlOnDisk(ctx) else m.XL_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_XL_INSTALL_ID) installProgress else null,
+            partial = m.isXlPartial(ctx),
             supported = DeviceProbe.caps().let { m.xlRuns(it.arch, it.known, it.ditNoHmx) },
         )
     }
@@ -4200,8 +4203,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             label = m.YUE_LABEL,
             bytes = m.YUE_FILES.bytes,
             installed = ok,
-            onDisk = if (ok) m.yueOnDisk(ctx) else 0L,
+            onDisk = if (ok) m.yueOnDisk(ctx) else m.YUE_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_YUE_INSTALL_ID) installProgress else null,
+            partial = m.YUE_FILES.partial(ctx),
             supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.ditNoHmx) },
             npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.ditNoHmx) },
         )
@@ -4265,8 +4269,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             label = m.FLASH_LABEL,
             bytes = m.FLASH_FILES.bytes,
             installed = ok,
-            onDisk = if (ok) m.flashOnDisk(ctx) else 0L,
+            onDisk = if (ok) m.flashOnDisk(ctx) else m.FLASH_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_FLASH_INSTALL_ID) installProgress else null,
+            partial = m.FLASH_FILES.partial(ctx),
             // ⚠⚠ Never offered where it would run on the CPU ([com.abrah.nightmare.music.MusicModel.flashRuns]).
             supported = DeviceProbe.caps().let { m.flashRuns(it.arch, it.known, it.ditNoHmx) },
         )
@@ -4398,8 +4403,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             label = m.COVER_LABEL,
             bytes = m.COVER_FILES.bytes,
             installed = ok,
-            onDisk = if (ok) m.coverOnDisk(ctx) else 0L,
+            onDisk = if (ok) m.coverOnDisk(ctx) else m.COVER_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_COVER_INSTALL_ID) installProgress else null,
+            partial = m.COVER_FILES.partial(ctx),
             supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.ditNoHmx) },
             npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.ditNoHmx) },
         )
@@ -4855,12 +4861,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         describeRows = com.abrah.nightmare.DescribeMode.models.associateWith { m ->
             m.refresh(ctx)
+            // ⭐ downloads-5: a stopped download's bytes: "Incomplete", Repair, and a Delete that says what it frees.
+            val left = if (m.installed) 0L else m.leftBytes(ctx)
             com.abrah.nightmare.ui.ToolRow(
                 label = describeLabel(m),
                 bytes = m.bytes,
                 installed = m.installed,
-                onDisk = if (m.installed) m.bytesOnDisk(ctx) else 0L,
+                onDisk = if (m.installed) m.bytesOnDisk(ctx) else left,
                 progress = if (installing == m.installId) installProgress else null,
+                partial = com.abrah.nightmare.ModelFiles.incomplete(m.installed, left),
             )
         }
     }
