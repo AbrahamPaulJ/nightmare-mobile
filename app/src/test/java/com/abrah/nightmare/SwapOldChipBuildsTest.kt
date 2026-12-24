@@ -46,11 +46,18 @@ class SwapOldChipBuildsTest {
 
     @Test
     fun the8Gen2UpToThe8Gen3GetTheV73Build() {
-        for ((soc, arch) in listOf("SM8550" to 73, "SM7675" to 73, "SM8650" to 75)) {
+        for ((soc, arch) in listOf("SM8550" to 73, "SM8650" to 75)) {
             assertEquals(soc, all(ModelCatalog.TIER_SWAP_V73), tiers(chip(soc, arch)))
         }
-        assertEquals("under 8 MB", all(null), tiers(chip("SM7675", 73, vtcm = 2)))
+        assertEquals("under 8 MB", all(null), tiers(chip("SM8550", 73, vtcm = 2)))
         assertEquals("the 8 Gen 1", all(null), tiers(chip("SM8450", 69)))
+    }
+
+    /** ⭐ The 7+ Gen 3 is in [DeviceProbe.NO_FP16_SOCS]: only the build that asks for no fp16, and only where its NPU has the 8 MB. */
+    @Test
+    fun the7PlusGen3GetsTheBuildThatAsksForNoFp16() {
+        assertEquals(all(ModelCatalog.TIER_SWAP_NO_FP16), tiers(chip("SM7675", 73)))
+        assertEquals("under 8 MB", all(null), tiers(chip("SM7675", 73, vtcm = 2)))
     }
 
     @Test
