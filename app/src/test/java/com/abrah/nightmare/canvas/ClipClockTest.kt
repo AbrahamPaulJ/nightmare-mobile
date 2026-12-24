@@ -7,7 +7,7 @@ import org.junit.Test
 
 /**
  * ⭐ The canvas clip clock ticks only where it is drawn: the Graph view's canvas, with no library
- * sheet over it. It used to tick at every vsync in Nodes, Agent and Chat, and to redraw the hidden
+ * sheet over it. It used to tick at every vsync in Nodes and Agent, and to redraw the hidden
  * graph 12 times a second behind Models, Flows/Results and Settings.
  */
 class ClipClockTest {
