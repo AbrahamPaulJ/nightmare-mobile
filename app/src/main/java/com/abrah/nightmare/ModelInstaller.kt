@@ -1,6 +1,7 @@
 package com.abrah.nightmare
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.os.StatFs
 import android.util.Log
 import java.io.File
@@ -755,10 +756,19 @@ object ModelInstaller {
 
     /**
      * ⭐ What a person reads when a download failed with [e]. Hugging Face out of reach is one sentence that names the
-     * mirror setting (the owner's call, 2026-12-24); anything else is [said], its own words.
+     * mirror setting (the owner's call, 2026-12-24); anything else is [said], its own words. ⚠ A phone with no network at
+     * all ([connected]) keeps them too, "Check the connection": no mirror mends that.
      */
     fun whyFailed(context: Context, e: Throwable, said: String = e.message ?: e.javaClass.simpleName): String =
-        if (hfUnreachable(e)) context.getString(R.string.download_hf_no_answer) else said
+        if (hfUnreachable(e) && connected(context)) context.getString(R.string.download_hf_no_answer) else said
+
+    /**
+     * ⚠ Whether Android has a network connected, not whether it found the internet there (NET_CAPABILITY_VALIDATED): that
+     * check asks Google, which is out of reach in the places the mirror is for. Unknown counts as connected.
+     */
+    private fun connected(context: Context): Boolean = runCatching {
+        context.getSystemService(ConnectivityManager::class.java).activeNetwork != null
+    }.getOrDefault(true)
 
     /**
      * ⚠ Which failure is told when every address of one file failed ([failures], in the order they were asked). Hugging

@@ -1,6 +1,7 @@
 package com.abrah.nightmare
 
 import android.content.res.Configuration
+import android.net.ConnectivityManager
 import android.os.Looper
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
@@ -29,8 +30,8 @@ import org.robolectric.Shadows.shadowOf
 
 /**
  * ⭐ The owner's call (2026-12-24): a download that cannot reach Hugging Face at all ends in one sentence that names the
- * mirror setting ([ModelInstaller.whyFailed]). A drop in the middle, a refusal, another site and a mirror already chosen
- * keep their own words.
+ * mirror setting ([ModelInstaller.whyFailed]). A drop in the middle, a refusal, another site, a mirror already chosen and
+ * a phone with no network keep their own words.
  */
 @RunWith(RobolectricTestRunner::class)
 class MirrorSentenceTest {
@@ -98,6 +99,19 @@ class MirrorSentenceTest {
         offline()
         val e = failure(dest())
         assertEquals("$e", sentence, ModelInstaller.whyFailed(app, e))
+    }
+
+    /** ⭐ No network on the phone at all: nothing is blocked and no mirror helps, so it says to check the connection. */
+    @Test
+    fun aPhoneWithNoNetworkIsToldToCheckTheConnection() {
+        offline()
+        val network = shadowOf(app.getSystemService(ConnectivityManager::class.java))
+        network.setDefaultNetworkActive(false)
+        val d = dest()
+        val e = failure(d)
+        assertEquals("huggingface.co did not answer (${d.name}). Check the connection, then download again.", ModelInstaller.whyFailed(app, e))
+        network.setDefaultNetworkActive(true)
+        assertEquals("connected, and the site is out of reach", sentence, ModelInstaller.whyFailed(app, e))
     }
 
     /** ⚠ With a mirror chosen already the sentence would send a person to the setting they came from. */

@@ -99,6 +99,16 @@ class LoraBrowserFailuresTest {
         rule.onNodeWithText(app.getString(R.string.download_hf_no_answer)).assertIsDisplayed()
     }
 
+    /** ⚠ …but not on a phone with no network at all. */
+    @Test
+    fun aDownloadOnAPhoneWithNoNetworkSaysToCheckTheConnection() {
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.net.ConnectivityManager::class.java)).setDefaultNetworkActive(false)
+        val said = "huggingface.co did not answer (x.safetensors). Check the connection, then download again."
+        show { throw ModelInstaller.NoAnswer("huggingface.co", false, said, java.net.UnknownHostException("huggingface.co")) }
+        rule.waitForIdle()
+        rule.onNodeWithText(said).assertIsDisplayed()
+    }
+
     @Test
     fun onlyConnectionFailuresCountAsNeverAnswered() {
         org.junit.Assert.assertTrue(com.abrah.nightmare.ui.neverAnswered(java.net.SocketTimeoutException("read timed out")))
