@@ -23,6 +23,10 @@ mkdir -p "$OUT"
 "${CXX:-c++}" -std=c++17 -O2 -Wall "$HERE/prompt_layout_test.cpp" -o "$OUT/prompt_layout_test"
 "$OUT/prompt_layout_test"
 
+# PromptSyntax (native review 1): no dependencies.
+"${CXX:-c++}" -std=c++17 -O2 -Wall "$HERE/prompt_syntax_test.cpp" -o "$OUT/prompt_syntax_test"
+"$OUT/prompt_syntax_test"
+
 TP="${NM_3RDPARTY_DIR:-$HERE/../3rdparty}"
 [ -d "$TP/xtensor/include" ] && [ -d "$TP/xtl/include" ] \
     || { echo "!! $TP has no xtensor/xtl: run bash backend/fetch_deps.sh first" >&2; exit 1; }
