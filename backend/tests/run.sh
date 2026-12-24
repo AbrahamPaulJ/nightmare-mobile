@@ -40,3 +40,9 @@ TP="${NM_3RDPARTY_DIR:-$HERE/../3rdparty}"
     -I"$TP/xtensor/include" -I"$TP/xtl/include" \
     "$HERE/scheduler_timesteps_test.cpp" -o "$OUT/scheduler_timesteps_test"
 "$OUT/scheduler_timesteps_test"
+
+# StartNoise (native review 2): the seed's noise blocks and the variation seed.
+"${CXX:-c++}" -std=c++17 -O2 -Wall -Wno-unused-variable -Wno-sign-compare \
+    -I"$TP/xtensor/include" -I"$TP/xtl/include" \
+    "$HERE/start_noise_test.cpp" -o "$OUT/start_noise_test"
+"$OUT/start_noise_test"
