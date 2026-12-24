@@ -339,6 +339,24 @@ class MusicAudioTest {
         assertFalse(MusicAudio.isWav(ByteArray(0)))
     }
 
+    /** ⭐ A Cancel while a long video's sound is decoded ends it at the next buffer, not at the end of the film. */
+    @Test
+    fun `a cancelled cover song stops being decoded`() {
+        val f = java.io.File.createTempFile("cover", ".wav")
+        try {
+            var stop = false
+            MusicAudio.WavSink(f) { stop }.use { sink ->
+                sink.write(ByteArray(8), 2)
+                stop = true
+                val e = runCatching { sink.write(ByteArray(8), 2) }.exceptionOrNull()
+                assertTrue("$e", e is java.util.concurrent.CancellationException)
+                assertEquals("nothing more is written", 8L, sink.dataBytes)
+            }
+        } finally {
+            f.delete()
+        }
+    }
+
     /** ⭐ The engine refuses an 8-bit, 32-bit integer or ADPCM WAV, which Android decodes as it does an MP3. */
     @Test
     fun `a wav the transcriber cannot read is decoded first`() {

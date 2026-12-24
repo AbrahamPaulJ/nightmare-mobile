@@ -386,17 +386,21 @@ object MusicAudio {
      * the transcriber reads ([WavSink]). Null when Android cannot decode it. ⚠⚠ Review music-7: it was decoded into memory
      * first, three or four copies of it, so a 20 min video's sound (230 MB of PCM) ran out of memory and was then reported
      * as an unreadable format. Now nothing of the song is held, and an OutOfMemoryError is not taken for a bad file.
+     * ⚠ [stopped] (the run's Cancel) ends it with a CancellationException, the half-written file deleted.
      */
-    fun decodeToWav(context: Context, uri: android.net.Uri, wav: File): Decoded? {
+    fun decodeToWav(context: Context, uri: android.net.Uri, wav: File, stopped: () -> Boolean = { false }): Decoded? {
         var sink: WavSink? = null
         var kept = false
         try {
-            val s = WavSink(wav).also { sink = it }
+            val s = WavSink(wav, stopped).also { sink = it }
             val (rate, channels) = decodeStream({ it.setDataSource(context, uri, null) }) { b, ch -> s.write(b, ch) }
             s.finish(rate, channels)
             if (s.dataBytes <= 0) return null
             kept = true
             return Decoded(rate, channels, s.dataBytes.toDouble() / (2 * channels.coerceIn(1, 2)) / rate.coerceAtLeast(1))
+        } catch (e: java.util.concurrent.CancellationException) {
+            // ⚠ Not a song that cannot be read: the run was stopped.
+            throw e
         } catch (e: Exception) {
             return null
         } finally {
@@ -409,7 +413,7 @@ object MusicAudio {
      * length is known ([finish]), so a long song never sits in memory ([decodeToWav]). ⚠ Past two channels the first two
      * are kept, as [wavBytes] does.
      */
-    internal class WavSink(private val file: File) : java.io.Closeable {
+    internal class WavSink(private val file: File, private val stopped: () -> Boolean = { false }) : java.io.Closeable {
         private val out = java.io.BufferedOutputStream(java.io.FileOutputStream(file), 1 shl 16).apply { write(ByteArray(44)) }
 
         var dataBytes = 0L
@@ -417,6 +421,8 @@ object MusicAudio {
 
         /** One decoder buffer of interleaved 16-bit [channels]-channel PCM. */
         fun write(pcm: ByteArray, channels: Int) {
+            // ⭐ A film's sound is minutes of decoding and over a gigabyte of WAV: Cancel left it going to its end.
+            if (stopped()) throw java.util.concurrent.CancellationException("cancelled")
             val inCh = channels.coerceAtLeast(1)
             val ch = inCh.coerceAtMost(2)
             val b = if (inCh == ch) pcm else {

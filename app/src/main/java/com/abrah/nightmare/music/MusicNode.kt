@@ -29,6 +29,7 @@ import com.abrah.nightmare.npu.VideoWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -832,7 +833,8 @@ object MusicNode : NodeType {
         } else {
             onProgress(Ops.Progress(0, 0, 0L, phase = "decoding the cover song"))
             // ⚠ Review music-7: streamed into the WAV, never held: a long video's sound ran out of memory here.
-            val got = MusicAudio.decodeToWav(context, parsed, audio)
+            val run = currentCoroutineContext()
+            val got = MusicAudio.decodeToWav(context, parsed, audio) { !run.isActive }
                 ?: throw IllegalStateException(context.getString(com.abrah.nightmare.R.string.music_cover_unreadable, coverFormat(context, parsed)))
             say("the cover song decoded to WAV (${got.rate} Hz, ${got.channels} ch, ${"%.1f".format(java.util.Locale.ROOT, got.seconds)} s)")
         }
