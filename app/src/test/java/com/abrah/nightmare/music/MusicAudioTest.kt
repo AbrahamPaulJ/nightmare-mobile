@@ -226,7 +226,8 @@ class MusicAudioTest {
         assertEquals(setOf(MusicNode.BPM, MusicNode.KEY), MusicNode.unusedKnobs("yue2"))
         // ⭐ ACE-Step has no score or cover (P4): YuE2's alone.
         assertEquals(setOf(MusicNode.SCORE, MusicNode.COVER), MusicNode.unusedKnobs("turbo"))
-        assertEquals(setOf(MusicNode.SCORE, MusicNode.COVER), MusicNode.unusedKnobs("xl"))
+        // ⭐ XL takes no LoRA either (the owner, 2026-12-24): [MusicXlLoraTest].
+        assertEquals(setOf(MusicNode.SCORE, MusicNode.COVER, com.abrah.nightmare.SdSampler.LORAS), MusicNode.unusedKnobs("xl"))
         assertEquals("YuE2 3B", MusicNode.modelLabel("yue2"))
         assertEquals("ACE-Step 1.5 XL", MusicNode.modelLabel("xl"))
     }
