@@ -211,6 +211,9 @@ object IpAdapter {
 
     fun rowKey(adapter: String) = ROW_PREFIX + adapter
 
+    /** ⭐ Whether this phone gets its rows: only Swap reads it, and a chip known not to be a Snapdragon runs no Swap. */
+    fun offeredOn(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean = caps.qualcomm
+
     // ---- the open models --------------------------------------------------
 
     private var env: OrtEnvironment? = null

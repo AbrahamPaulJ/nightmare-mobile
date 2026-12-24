@@ -129,6 +129,8 @@ object ControlNetCatalog {
     /** This phone's build of [id], or null when there is none for its chip. */
     fun buildFor(id: String, caps: DeviceProbe.Caps = DeviceProbe.caps()): Build? {
         val e = entry(id) ?: return null
+        // ⚠ A chip known not to be a Snapdragon (MediaTek, Exynos, Tensor) loads no QNN context and opens no Swap flow.
+        if (!caps.qualcomm) return null
         // ⚠ A known chip with no Skel here (an 8 Elite Gen 6) runs no context at all.
         if (caps.known && !caps.staged) return null
         // ⚠⚠ GitHub #168: every other build below asks for fp16, which an 8s Gen 4 / 8s Gen 3

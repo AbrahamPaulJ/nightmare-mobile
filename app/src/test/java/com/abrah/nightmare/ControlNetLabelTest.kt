@@ -1,6 +1,7 @@
 package com.abrah.nightmare
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -68,5 +69,21 @@ class ControlNetLabelTest {
         // An UNKNOWN chip is still offered the common build: it finds out by trying (DeviceProbe.Caps.known).
         val unknown = DeviceProbe.Caps(arch = 68, vtcmMb = 2, measured = false, soc = "")
         assertEquals("canny/controlnet_8gen2.bin", ControlNetCatalog.buildFor(SwapInputs.CANNY, unknown)?.path)
+    }
+
+    /**
+     * ⭐ A chip known not to be a Snapdragon (MediaTek, Exynos, Tensor) loads no QNN context and opens no Swap flow,
+     * so Models, Tools offers it no ControlNet and no IP-Adapter: each was a download of hundreds of MB nothing could use.
+     */
+    @Test
+    fun aPhoneWithNoSnapdragonIsOfferedNoControlNetOrIpAdapter() {
+        for (soc in listOf("MT6989", "s5e9945", "Tensor G4")) {
+            val c = DeviceProbe.Caps(arch = DeviceProbe.FLOOR_ARCH, vtcmMb = 2, measured = false, soc = soc, qualcomm = false)
+            assertTrue(soc, c.known && c.staged)
+            for (e in ControlNetCatalog.ENTRIES) assertNull("$soc ${e.id}", ControlNetCatalog.buildFor(e.id, c))
+            assertFalse(soc, IpAdapter.offeredOn(c))
+        }
+        // A Snapdragon keeps both.
+        assertTrue(IpAdapter.offeredOn(caps(79, "SM8750")))
     }
 }
