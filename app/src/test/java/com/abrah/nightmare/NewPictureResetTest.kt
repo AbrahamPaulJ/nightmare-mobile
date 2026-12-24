@@ -91,6 +91,9 @@ class NewPictureResetTest {
         assertEquals(framed + ctl, g.connected("swap", "reference", "other").byId.getValue("swap").params)
         // ⚠ Re-dropping the same wire keeps it.
         assertEquals(framed + ctl + ref, g.connected("swap", "control", "pose").byId.getValue("swap").params)
+        // ⚠ A wire removed first, then a new picture into the empty port: the old crop went with the old wire.
+        assertEquals(framed + ref, g.disconnected("swap", "control").connected("swap", "control", "other").byId.getValue("swap").params)
+        assertEquals(framed + ctl, g.disconnected("swap", "reference").connected("swap", "reference", "other").byId.getValue("swap").params)
     }
 
     @Test fun theSamePictureAgainResetsNothing() {

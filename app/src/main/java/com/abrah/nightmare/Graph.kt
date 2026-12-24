@@ -989,6 +989,10 @@ data class Graph(val nodes: List<Node>) {
         // ⚠ Forgotten BEFORE the wire goes, while "downstream" still means it.
         val base = if (port == "image" && had) {
             forgettingPictureWork { it == toNode || readsPictureOf(it, toNode) }
+        } else if (had && (port == SdSampler.CONTROL || port in SnapRef.PORTS)) {
+            // A side picture's crop goes with its wire: the next picture wired in is not cut by the old region.
+            val drop = sideCropParams(port).toSet()
+            copy(nodes = nodes.map { if (it.id == toNode && it.params.keys.any { k -> k in drop }) it.copy(params = it.params - drop) else it })
         } else this
         return base.copy(
             nodes = base.nodes.map { if (it.id == toNode) it.copy(inputs = it.inputs - port) else it }
