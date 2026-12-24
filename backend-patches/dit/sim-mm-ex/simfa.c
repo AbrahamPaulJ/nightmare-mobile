@@ -93,6 +93,22 @@ static int run(uint8_t * vtcm, int n_rows, int kv0, int kv1, float amp, int n_bi
     return bad;
 }
 
+// dit/273: the 2^x that carries a row's sum and output from one key block to the next, over the whole fraction. Its last constant was read
+// as 36 on v79: 53 % too much just below a half. It shows only when a later block's maximum is higher, as in case 6.
+static int carry(void) {
+    static float in[64] __attribute__((aligned(128)));
+    static __fp16 out[64] __attribute__((aligned(128)));
+    float worst = 0, at_x = 0;
+    for (int k = 0; k < 256; k++) {
+        for (int j = 0; j < 64; j++) in[j] = -(float) (k * 64 + j) / 2048.0f;
+        *(HVX_Vector *) out = hvx_vec_exp2_f16(hvx_vec_f32_to_f16(((HVX_Vector *) in)[0], ((HVX_Vector *) in)[1]));
+        for (int j = 0; j < 64; j++) { const float e = fabsf((float) out[j] / exp2f((float) (__fp16) in[j]) - 1); if (e > worst) { worst = e; at_x = in[j]; } }
+    }
+    const int bad = !(worst < 0.01f);
+    printf("simtest softmax the carry's 2^x: worst %.5f at %.5f %s\n", worst, at_x, bad ? "WRONG" : "ok");
+    return bad;
+}
+
 int main(void) {
     SIM_ACQUIRE_HVX;
     uint32_t ssr;
@@ -110,5 +126,6 @@ int main(void) {
     if (CASE == 5) bad += run((uint8_t *) vb, 64, 320, 278, 12, 75, 0.693f);    // a tile of both kinds, the second block without any
     if (CASE == 6) bad += run((uint8_t *) vb, 45, 320, 20, 2, 330, -2.996f);    // both kinds in the last, partial tile
     if (CASE == 7) bad += run((uint8_t *) vb, 45, 320, 33, 2, 353, 0.693f);     // every key: a plain softmax
+    if (CASE == 8) bad += carry();
     return bad;
 }
