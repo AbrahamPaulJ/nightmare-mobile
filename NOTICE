@@ -247,6 +247,11 @@ audio.cpp
     own device with a capped CPU fallback; NPU kernels and layouts for the language
     model, the DiT and the sound decoder), bundled in the APK. The patches are in the flash-ci branch.
 
+LLVM OpenMP runtime (libflash_omp.so)
+    The LLVM Project, https://github.com/llvm/llvm-project (openmp/)
+    Apache License 2.0 with LLVM Exceptions. The Android NDK's libomp.so, unchanged,
+    bundled in the APK for ACE-Music V1 Flash's engine.
+
 ACE-Music V1 Flash
     ACE Music v1 Flash is licensed under the ACE Music v1 Flash Community License
     Agreement, Copyright © 2026 TimeDomain, Inc. All Rights Reserved.

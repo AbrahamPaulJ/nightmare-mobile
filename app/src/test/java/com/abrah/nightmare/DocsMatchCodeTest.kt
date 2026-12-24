@@ -1,5 +1,6 @@
 package com.abrah.nightmare
 
+import com.abrah.nightmare.music.MusicEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,5 +45,17 @@ class DocsMatchCodeTest {
         val entry = notice.substring(start, notice.indexOf("\n\n", start + 1).takeIf { it > 0 } ?: notice.length)
         val missing = HexAnima.RUNNERS.filter { Regex("\\b$it\\b") !in entry } + listOf("Wan 2.2").filter { it !in entry }
         assertEquals("NOTICE's HexAnima entry leaves out", emptyList<String>(), missing)
+    }
+
+    /**
+     * ⭐ The NDK's `libomp.so` ships in the APK as it is, for ACE-Music V1 Flash ([MusicEngine.FLASH_FILES]): a copy of LLVM's
+     * OpenMP runtime, not code compiled into ours, so NOTICE and the credits page name it.
+     */
+    @Test
+    fun noticeNamesTheBundledOpenMpRuntime() {
+        assertTrue("Flash no longer ships libomp.so: drop this test and the NOTICE entry", MusicEngine.FLASH_FILES.any { it.first == "libomp.so" })
+        val jni = MusicEngine.flashJniName("libomp.so")
+        assertTrue("NOTICE does not name $jni", jni in File("../NOTICE").readText())
+        assertTrue("credits.md does not name libomp.so", "libomp.so" in File("../guide/pages/credits.md").readText())
     }
 }
