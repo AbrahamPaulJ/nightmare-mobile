@@ -96,6 +96,10 @@ internal fun shownTimes(
     return withTotal(rest + (node to upscaleMs), total?.let { (it - (run[node] ?: 0L)).coerceAtLeast(0L) + upscaleMs })
 }
 
+/** ⭐ [shownTimes] from the times an item holds for the picture the [look] was made from (null: a look that is not enlarged). */
+internal fun lookTimes(original: Map<String, Long>, node: String?, look: Look?): Map<String, Long> =
+    shownTimes(original - TOTAL_MS_KEY, original[TOTAL_MS_KEY], node, look != null, look?.upscaleMs)
+
 /** ⭐ Which flow the canvas holds, for its draft ([HarnessViewModel.keepDraft]); survives a cold start. */
 private const val DRAFT_KEY_PREF = "flow_draft_key"
 
@@ -9146,13 +9150,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val seed: String?, val model: String, val prompt: String?, val batchId: String?, val batchLabel: String,
         val clip: java.io.File?, val favourite: Boolean, val auto: Boolean, val times: Map<String, Long>, val ranOn: Map<String, String>,
         /** ⭐ The picture this look was made from, when it is not it: what the item is filed under for [LookKeeper]. */
-        val originalId: String?, val withLog: Boolean, val fixedPrompts: Map<String, String>,
+        val originalId: String?, val withLog: Boolean, val fixedPrompts: Map<String, String>, val lookBase: Pair<String, Map<String, Long>>?,
     ) {
         fun write(): com.abrah.nightmare.canvas.Result {
             val r = results.keep(
                 bmp, imageId, workflow, types, seed, model, prompt,
                 batchId, batchLabel, video = clip, favourite = favourite, auto = auto, times = times, ranOn = ranOn,
-                fixedPrompts = fixedPrompts,
+                fixedPrompts = fixedPrompts, lookBase = lookBase,
             )
             // ⭐ The run's report beside an autosaved result ([ResultsStore.keepLog]): only the run that made it, so only
             // while it is the latest and kept at the run's end (a star tapped later may find another run's log).
@@ -9239,13 +9243,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ The whole flow is the Run's plus that upscale, derived from the Run's own total each time ([shownTimes]):
         // [replaceLook] writes it over the item's, so a second look never adds to the first's.
         val look = upscaledLook(origin, imageId)
-        val times = given ?: if (!current) emptyMap()
-            else shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { whole && ranWhole(origin, imageId) }, origin, look != null, look?.upscaleMs)
-        val ranOn = if (!current) emptyMap() else nodeRanOn.toMap()
         val originalId = if (batchId != null && !auto) null else origin
             ?.takeIf { canvas.previews[it]?.first == imageId }?.let { postLooks.of(it)?.original?.imageId }?.takeIf { it != imageId }
         val item = if (origin != null && originalId != null) lookKeeper.itemOf(origin, originalId) else null
         val known = this.kept.firstOrNull { it.imageId == imageId || it.imageId == originalId || (originalId != null && it.id == item) }
+        // ⚠⚠ A look on a picture Results has: that item's own times and route. The session's last Run may be another flow's, or none.
+        val made = originalId?.let { known?.timesOf(it) }
+        fun run(l: Look?): Map<String, Long> = if (made != null) lookTimes(made, origin, l) else if (!current) emptyMap()
+            else shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { whole && ranWhole(origin, imageId) }, origin, l != null, l?.upscaleMs)
+        val times = given ?: run(look)
+        val ranOn = if (made != null) known?.ranOn.orEmpty() else if (!current) emptyMap() else nodeRanOn.toMap()
         return ToKeep(
             bmp, imageId, kept, nodeTypes,
             // ⚠ A picture opened from Results has no run to ask: its own item knows.
@@ -9253,6 +9260,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             modelLabel, prompt, batchId, batchLabel, clip, favourite, auto, times, ranOn, originalId,
             withLog = auto && current,
             fixedPrompts = ranFixed[imageId] ?: known?.fixedPrompts.orEmpty(),
+            lookBase = originalId?.takeIf { given == null }?.let { it to run(null) },
         )
     }
 
@@ -9295,12 +9303,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (!MediaOutputNode.autosaves(canvas.workflow.graph)) return
         val bmp = shownPixels(now.imageId) ?: return
         val item = toKeep(bmp, now.imageId, flow, null, "", favourite = false, auto = true, from = nodeId, video = null)
+        val look = upscaledLook(nodeId, now.imageId)
         lookKeeper.later(
             nodeId,
             LookKeeper.Pending(
                 now.imageId, bmp, looks.original.imageId, flow, nodeTypes, item::write,
                 // ⭐ The item's Info follows the look it now shows: an upscale after the Run says what it took.
-                times = item.times,
+                times = { original -> lookTimes(original, nodeId, look) },
             ),
         )
     }

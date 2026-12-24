@@ -229,6 +229,9 @@ class ResultsLooksTest {
     /** ⚠ A result's files go on IO (audit V2-10): "it stays" asked at once would pass for one about to be deleted. */
     private fun filesSettle() = repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)); Thread.sleep(10) }
 
+    /** What the stored picture took: its sampler, its Output's pass-through and the whole flow. */
+    private val ranFor = mapOf("generate" to 23_900L, out to 12L, "@@total" to 25_100L)
+
     private fun onTheCanvas(autosave: Boolean, body: (HarnessViewModel, ResultsStore, String) -> Unit) {
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         val s = ResultsStore(File(app.filesDir, "results"))
@@ -237,7 +240,7 @@ class ResultsLooksTest {
             val dull = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).also { b ->
                 for (x in 0 until 32) for (y in 0 until 32) b.setPixel(x, y, android.graphics.Color.rgb(90 + x, 80 + y, 100))
             }
-            val r = s.keep(dull, "base", flow(MediaOutputNode.AUTOSAVE to "$autosave"), NODE_TYPES, "7", "m", "p", auto = true)
+            val r = s.keep(dull, "base", flow(MediaOutputNode.AUTOSAVE to "$autosave"), NODE_TYPES, "7", "m", "p", auto = true, times = ranFor)
             vm.refreshResults()
             until("read") { vm.kept.isNotEmpty() }
             vm.openResultFlow(r.id)
@@ -299,6 +302,44 @@ class ResultsLooksTest {
         repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300)); Thread.sleep(10) }
         assertNull(s.read(id))
         assertEquals(emptyList<String>(), s.all().map { it.imageId })
+    }
+
+    /** One look on the stored picture, written, then back to the original, written. */
+    private fun aLookKeepsTheItemsTimes(vm: HarnessViewModel, s: ResultsStore, id: String) {
+        vm.updateCanvas(vm.canvas.setParam(out, MediaOutputNode.AUTO_COLOR, "true"))
+        until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
+        until("written") { stored(s, id)!!.imageId != "base" }
+        assertEquals("the picture's own times, not the session's", ranFor, stored(s, id)!!.times)
+        vm.postLooks.back(out)
+        until("back") { stored(s, id)!!.imageId == "base" }
+        assertEquals(ranFor, stored(s, id)!!.times)
+    }
+
+    /**
+     * ⚠⚠ A look wrote the times of the session's last Run over the item's (found before 1.6.485): none after a restart, so a picture
+     * opened from Results lost its Time rows for good.
+     */
+    @Test
+    fun aLookOnAPictureOpenedAfterARestartKeepsItsTimes() = onTheCanvas(autosave = true, body = ::aLookKeepsTheItemsTimes)
+
+    /** ⚠ The same with another flow's Run in this session, whose nodes have the same names. */
+    @Test
+    fun aLookOnAnOlderPictureDoesNotTakeAnotherRunsTimes() = onTheCanvas(autosave = true) { vm, s, id ->
+        vm.noteNodeRun(NodeRun("generate", vm.canvas.workflow.graph.byId["generate"]!!.type, Outcome.RAN, 777, "seed 1"))
+        vm.noteNodeRun(NodeRun(out, MediaOutputNode.name, Outcome.RAN, 5, ""))
+        aLookKeepsTheItemsTimes(vm, s, id)
+    }
+
+    /** ⭐ An upscale counts once from the original's times, after a restart too, and going back gives them back. */
+    @Test
+    fun anUpscaledLookCountsFromTheStoredRun() {
+        val r = store.keep(pic(8), "base", flow(), NODE_TYPES, "7", "m", "p", auto = true, times = ranFor)
+        fun look(id: String, ms: Long?) = ResultsStore(dir).replaceLook(r.id, pic(16), id, flow(), NODE_TYPES, "base") {
+            lookTimes(it, out, ms?.let { t -> Look(id, 16, 16, emptyMap(), "", upscaleMs = t, upscaled = true) })
+        }!!.times
+        assertEquals(ranFor + mapOf(out to 8_200L, "@@total" to 25_100L - 12 + 8_200), look("up", 8_200))
+        assertEquals(ranFor + mapOf(out to 9_000L, "@@total" to 25_100L - 12 + 9_000), look("up2", 9_000))
+        assertEquals(ranFor, look("base", null))
     }
 
     @Test

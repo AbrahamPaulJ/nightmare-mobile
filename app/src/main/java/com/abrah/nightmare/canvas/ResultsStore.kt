@@ -110,9 +110,18 @@ data class Result(
      */
     val clipMs: Long? = null,
     val clipFrames: Int? = null,
+    /**
+     * ⭐ The picture this item's looks were made from, to the times of the Run that made that picture. ⚠ Written at the first look
+     * ([ResultsStore.replaceLook]), because [times] then follow the look shown: every later look is counted from these.
+     */
+    val lookBase: Pair<String, Map<String, Long>>? = null,
     /** ⭐ The clip is a song under its waveform cover: its flow makes music and no video ([ResultsStore.read]). */
     val isSong: Boolean = false,
 ) {
+    /** ⭐ What the picture [original] took: this item's own when it shows it, else what its looks are counted from. Null: not known here. */
+    fun timesOf(original: String): Map<String, Long>? =
+        if (imageId == original) times else lookBase?.takeIf { it.first == original }?.second
+
     val label: String get() = prompt?.take(60)?.ifBlank { null } ?: "no prompt"
 
     val clipLength: ClipLength? get() = clipMs?.let { ClipLength(it, clipFrames) }
@@ -276,13 +285,14 @@ class ResultsStore(
     @Volatile private var secondCleaned = false
 
     /**
-     * ⭐⭐ The last look wins: [bitmap] and the settings in [flow] become item [id]'s, and [times] its times when given (an
-     * upscale after the Run says what it took). ⚠ Null, and nothing touched, when the item is not autosave's to change:
+     * ⭐⭐ The last look wins: [bitmap] and the settings in [flow] become item [id]'s, and [times] makes its times (an
+     * upscale after the Run says what it took) from those of [originalId], the picture the look was made from. ⚠⚠ From the ITEM's stored
+     * times, never the last Run's of the session: a picture opened from Results was not made by it, and its old times were lost for good. ⚠ Null, and nothing touched, when the item is not autosave's to change:
      * gone, starred, kept by hand, a clip, or from before looks existed.
      */
     fun replaceLook(
         id: String, bitmap: Bitmap, imageId: String, flow: Workflow, types: Map<String, NodeType>,
-        times: Map<String, Long>? = null,
+        originalId: String? = null, times: ((Map<String, Long>) -> Map<String, Long>)? = null,
     ): Result? {
         fun mine(j: JSONObject) = j.optBoolean("looks") && j.optBoolean("auto") && !j.optBoolean("favourite") && !mp4(id).isFile
         fun now() = meta(id).takeIf { it.isFile && png(id).isFile }?.let { JSONObject(it.readText()) }?.takeIf(::mine)
@@ -297,7 +307,12 @@ class ResultsStore(
                 move(fresh, nextPng(id))
                 step("look")
                 j.put("imageId", imageId).put("width", bitmap.width).put("height", bitmap.height).put("flow", flow.toJson(types))
-                times?.let { j.put("times", JSONObject(it as Map<*, *>)) }
+                if (times != null) {
+                    val held = j.optJSONObject("lookBase")?.takeIf { originalId != null && it.optString("imageId") == originalId }
+                    val run = longs((held ?: j).optJSONObject("times"))
+                    if (held == null) j.put("lookBase", lookBaseJson(originalId.orEmpty(), run))
+                    j.put("times", JSONObject(times(run) as Map<*, *>))
+                }
                 j.remove("undo")
                 j.remove("original")
                 commit(id, j)
@@ -307,6 +322,11 @@ class ResultsStore(
             fresh.delete()
         }
     }
+
+    private fun longs(t: JSONObject?): Map<String, Long> = t?.let { it.keys().asSequence().associateWith { k -> it.optLong(k) } }.orEmpty()
+
+    private fun lookBaseJson(imageId: String, times: Map<String, Long>) =
+        JSONObject().put("imageId", imageId).put("times", JSONObject(times as Map<*, *>))
 
     /** ⚠ `.log.txt`, never `.json`: [all] reads every `*.json` as a result. */
     private fun log(id: String) = File(dir, "$id.log.txt")
@@ -419,6 +439,8 @@ class ResultsStore(
         ranOn: Map<String, String> = emptyMap(),
         /** ⭐ See [Result.fixedPrompts]. */
         fixedPrompts: Map<String, String> = emptyMap(),
+        /** ⭐ See [Result.lookBase]: for a look kept as a new item. */
+        lookBase: Pair<String, Map<String, Long>>? = null,
     ): Result {
         synchronized(KEEP_LOCK) {
             dir.mkdirs()
@@ -478,7 +500,7 @@ class ResultsStore(
                     videoPath = mp4(id).takeIf { it.isFile }?.path,
                     favourite = favourite,
                     auto = auto,
-                    times = times,
+                    times = times, lookBase = lookBase,
                     version = version,
                     ranOn = ranOn,
                     fixedPrompts = fixedPrompts,
@@ -500,6 +522,7 @@ class ResultsStore(
                     .put("favourite", r.favourite)
                     .put("auto", r.auto)
                     .put("times", JSONObject(r.times as Map<*, *>))
+                    .put("lookBase", r.lookBase?.let { lookBaseJson(it.first, it.second) })
                     .put("version", r.version ?: JSONObject.NULL)
                     .put("ranOn", JSONObject(r.ranOn as Map<*, *>))
                     .put("fixedPrompts", JSONObject(r.fixedPrompts as Map<*, *>))
@@ -584,6 +607,7 @@ class ResultsStore(
                 batchLabel = j.optString("batchLabel"),
                 favourite = j.optBoolean("favourite", false),
                 auto = j.optBoolean("auto", false),
+                lookBase = j.optJSONObject("lookBase")?.let { it.optString("imageId") to longs(it.optJSONObject("times")) },
                 times = j.optJSONObject("times")?.let { t ->
                     t.keys().asSequence().associateWith { k -> t.optLong(k) }
                 }.orEmpty(),

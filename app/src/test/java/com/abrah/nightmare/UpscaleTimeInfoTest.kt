@@ -155,7 +155,7 @@ class UpscaleTimeInfoTest {
         val bmp = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
         val r = store.keep(bmp, "base", defaultWorkflow(), NODE_TYPES, "7", "m", "a cat", auto = true, times = mapOf(out to 12L))
         val up = defaultWorkflow().let { it.copy(graph = it.graph.withParams(out, mapOf(MediaOutputNode.UPSCALE to "true"))) }
-        store.replaceLook(r.id, Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888), "look", up, NODE_TYPES, mapOf(out to 8_200L))
+        store.replaceLook(r.id, Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888), "look", up, NODE_TYPES, "base") { mapOf(out to 8_200L) }
         assertEquals(8_200L, store.read(r.id)!!.times[out])
         store.replaceLook(r.id, Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888), "look2", up, NODE_TYPES)
         assertEquals("no times given: the item keeps its own", 8_200L, store.read(r.id)!!.times[out])

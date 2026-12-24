@@ -93,7 +93,9 @@ class UpscaleTotalTimeTest {
         val r = store.keep(bmp, "base", defaultWorkflow(), NODE_TYPES, "7", "m", "a cat", auto = true, times = run + (total to runTotal))
         val up = defaultWorkflow().let { it.copy(graph = it.graph.withParams(out, mapOf(MediaOutputNode.UPSCALE to "true"))) }
         fun look(id: String, upscaled: Boolean, ms: Long?) =
-            store.replaceLook(r.id, Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888), id, up, NODE_TYPES, shownTimes(run, runTotal, out, upscaled, ms))
+            store.replaceLook(r.id, Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888), id, up, NODE_TYPES, "base") {
+                shownTimes(it - total, it[total], out, upscaled, ms)
+            }
         look("look", true, 8_200)
         assertEquals(runTotal - 12 + 8_200, store.read(r.id)!!.times[total])
         assertEquals("Render time follows the total, rounded up", 34, ResultFilter.secondsOf(store.read(r.id)!!))

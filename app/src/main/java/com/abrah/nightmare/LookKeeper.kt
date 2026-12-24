@@ -41,8 +41,8 @@ class LookKeeper(
         val types: Map<String, NodeType>,
         /** A new item for it, when there is none to rewrite. Called off the main thread. */
         val keepNew: () -> Result,
-        /** ⭐ What made this look took ([Result.times]); null keeps the item's. */
-        val times: Map<String, Long>? = null,
+        /** ⭐ The item's times with this look, from those of its original ([ResultsStore.replaceLook]); null keeps the item's. */
+        val times: ((Map<String, Long>) -> Map<String, Long>)? = null,
     )
 
     /**
@@ -98,7 +98,7 @@ class LookKeeper(
                     val target = items[key]
                     try {
                         val r = withContext(Dispatchers.IO) {
-                            target?.let { store.replaceLook(it, p.bitmap, p.imageId, p.flow, p.types, p.times) }
+                            target?.let { store.replaceLook(it, p.bitmap, p.imageId, p.flow, p.types, p.originalId, p.times) }
                                 // ⚠ Asked again: the bin may have deleted the item while the look was being encoded.
                                 ?: if (key in binned) null else p.keepNew()
                         } ?: continue
