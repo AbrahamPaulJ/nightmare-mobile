@@ -224,12 +224,13 @@ class ResultsStore(private val dir: File) {
     @Volatile private var secondCleaned = false
 
     /**
-     * ⭐⭐ The last look wins: [bitmap] and the settings in [flow] become item [id]'s. ⚠ Null,
-     * and nothing touched, when the item is not autosave's to change: gone, starred, kept by hand, a clip, or from before
-     * looks existed.
+     * ⭐⭐ The last look wins: [bitmap] and the settings in [flow] become item [id]'s, and [times] its times when given (an
+     * upscale after the Run says what it took). ⚠ Null, and nothing touched, when the item is not autosave's to change:
+     * gone, starred, kept by hand, a clip, or from before looks existed.
      */
     fun replaceLook(
         id: String, bitmap: Bitmap, imageId: String, flow: Workflow, types: Map<String, NodeType>,
+        times: Map<String, Long>? = null,
     ): Result? {
         fun mine(j: JSONObject) = j.optBoolean("looks") && j.optBoolean("auto") && !j.optBoolean("favourite") && !mp4(id).isFile
         fun now() = meta(id).takeIf { it.isFile && png(id).isFile }?.let { JSONObject(it.readText()) }?.takeIf(::mine)
@@ -244,6 +245,7 @@ class ResultsStore(private val dir: File) {
                 move(fresh, nextPng(id))
                 step("look")
                 j.put("imageId", imageId).put("width", bitmap.width).put("height", bitmap.height).put("flow", flow.toJson(types))
+                times?.let { j.put("times", JSONObject(it as Map<*, *>)) }
                 j.remove("undo")
                 j.remove("original")
                 commit(id, j)

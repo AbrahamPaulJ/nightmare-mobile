@@ -799,6 +799,8 @@
     <string name="upscale_backend_failed">could not start the backend to upscale</string>
     <string name="upscale_failed">upscale failed. %1$s</string>
     <string name="upscale_kept">Upscaled. Kept as a new result</string>
+    <string name="info_time_upscale">Time · upscale</string>
+    <string name="info_time_ultrafix">Time · UltraFix</string>
     <string name="upscale_not_done">Not upscaled: %1$s</string>
     <string name="upscale_output_checkbox">Upscaling is a checkbox on the output node</string>
     <string name="upscale_already_running">Already upscaling with %1$s</string>

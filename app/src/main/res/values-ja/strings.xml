@@ -785,6 +785,8 @@
 <string name="upscale_backend_failed">アップスケール用のバックエンドを開始できませんでした</string>
 <string name="upscale_failed">アップスケールに失敗しました。%1$s</string>
 <string name="upscale_kept">アップスケールしました。新しい結果として保存されました</string>
+<string name="info_time_upscale">時間 · アップスケール</string>
+<string name="info_time_ultrafix">時間 · UltraFix</string>
 <string name="upscale_not_done">アップスケールされませんでした：%1$s</string>
 <string name="upscale_output_checkbox">アップスケールは出力ノードのチェックボックスです</string>
 <string name="upscale_already_running">すでに %1$s でアップスケール中です</string>

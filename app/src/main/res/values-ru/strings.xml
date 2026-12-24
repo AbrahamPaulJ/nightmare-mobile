@@ -786,6 +786,8 @@
     <string name="upscale_backend_failed">не удалось запустить бэкенд для увеличения</string>
     <string name="upscale_failed">не удалось увеличить: %1$s</string>
     <string name="upscale_kept">Увеличено: сохранено как новый результат</string>
+    <string name="info_time_upscale">Время · увеличение</string>
+    <string name="info_time_ultrafix">Время · UltraFix</string>
     <string name="upscale_not_done">Не увеличено: %1$s</string>
     <string name="upscale_output_checkbox">Увеличение включается флажком на выходном узле</string>
     <string name="upscale_already_running">Уже увеличивается с помощью %1$s</string>

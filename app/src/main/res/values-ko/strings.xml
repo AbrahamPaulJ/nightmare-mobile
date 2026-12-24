@@ -770,6 +770,8 @@
     <string name="upscale_backend_failed">업스케일할 백엔드를 시작하지 못했습니다</string>
     <string name="upscale_failed">업스케일 실패. %1$s</string>
     <string name="upscale_kept">업스케일했습니다. 새 결과로 보관됨</string>
+    <string name="info_time_upscale">시간 · 업스케일</string>
+    <string name="info_time_ultrafix">시간 · UltraFix</string>
     <string name="upscale_not_done">업스케일하지 않음: %1$s</string>
     <string name="upscale_output_checkbox">업스케일은 출력 노드의 체크박스입니다</string>
     <string name="upscale_already_running">이미 %1$s(으)로 업스케일 중입니다</string>

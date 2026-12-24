@@ -771,6 +771,8 @@
     <string name="upscale_backend_failed">无法启动后端进行放大</string>
     <string name="upscale_failed">放大失败：%1$s</string>
     <string name="upscale_kept">已放大：作为新结果保留</string>
+    <string name="info_time_upscale">时间 · 放大</string>
+    <string name="info_time_ultrafix">时间 · UltraFix</string>
     <string name="upscale_not_done">未放大：%1$s</string>
     <string name="upscale_output_checkbox">放大功能是输出节点上的复选框</string>
     <string name="upscale_already_running">已在用 %1$s 放大</string>
