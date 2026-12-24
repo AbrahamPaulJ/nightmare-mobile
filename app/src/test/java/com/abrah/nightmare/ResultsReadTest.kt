@@ -43,10 +43,13 @@ class ResultsReadTest {
     @Test
     fun aRefreshReadsNothingOnTheMainThread() {
         val id = keep("a")
-        vm.refreshResults()
-        // ⚠ Nothing ran the looper since: a list here was read on this thread.
-        assertTrue("read while the screen waited", vm.kept.isEmpty())
-        assertFalse(vm.resultsRead)
+        // ⚠ Held: a read that ends before the caller lets go of the thread is shown in place, though it was read elsewhere.
+        withIoHeld {
+            vm.refreshResults()
+            // ⚠ Nothing ran the looper since: a list here was read on this thread.
+            assertTrue("read while the screen waited", vm.kept.isEmpty())
+            assertFalse(vm.resultsRead)
+        }
         // ⚠ The screen is still held: the folder is read meanwhile, so what was there then is what is shown.
         Thread.sleep(1000)
         store.delete(id)
