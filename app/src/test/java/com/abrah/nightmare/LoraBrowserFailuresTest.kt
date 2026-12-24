@@ -110,6 +110,15 @@ class LoraBrowserFailuresTest {
         rule.onNodeWithText(app.getString(R.string.lb_err_gated)).assertIsDisplayed()
     }
 
+    /** ⭐ A pasted link to another family's LoRA names the family, in place of "No LoRAs found". */
+    @Test
+    fun aLinkToAnotherFamilysLoraNamesTheFamily() {
+        show { throw LoraSources.Failure.OtherFamily("Z-Image") }
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.lb_err_other_family, "Z-Image")).assertIsDisplayed()
+        rule.onNodeWithText(app.getString(R.string.lb_no_results)).assertDoesNotExist()
+    }
+
     /** ⭐ A checkpoint downloaded whose import failed after it: its version offers Repair, the others Download. */
     @Test
     fun aKeptCheckpointOffersRepair() {

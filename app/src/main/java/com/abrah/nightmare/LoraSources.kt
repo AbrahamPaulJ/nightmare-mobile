@@ -167,6 +167,8 @@ object LoraSources {
         class Http(val code: Int) : Failure("HTTP $code")
         /** ⭐ A gated Hugging Face repo: its files need a token the app does not ask for. */
         class Gated : Failure("this Hugging Face repo is gated")
+        /** ⭐ A pasted link's LoRA is made for [family], not for the family the browser is on, where it read "No LoRAs found". */
+        class OtherFamily(val family: String) : Failure("this LoRA is made for $family")
     }
 
     /**
@@ -352,12 +354,15 @@ object LoraSources {
         return null
     }
 
+    /** Hugging Face's tag for a repo that is an adapter (a LoRA) of a base, before the base's name. */
+    private const val HF_ADAPTER = "base_model:adapter:"
+
     private fun hfSearch(target: Target, query: String, sort: Sort): Page {
         // ⚠ Hugging Face ANDs repeated `filter`s, so one request per base, merged.
         val seen = LinkedHashMap<String, Hit>()
         for (base in target.hfBases) {
             val q = buildList {
-                add("filter=" + enc("base_model:adapter:$base"))
+                add("filter=" + enc("$HF_ADAPTER$base"))
                 if (query.isNotBlank()) add("search=" + enc(query.trim()))
                 add("sort=${sort.hf}")
                 add("limit=30")
@@ -486,7 +491,25 @@ object LoraSources {
 
     /** ⭐ A CivitAI model by id — the route a pasted link takes, and the one AU is not blocked on. */
     fun civitaiModel(id: String, target: Target, mature: Boolean, key: String?, kind: Kind = Kind.LORA): Hit? =
-        parseCivitaiModel(JSONObject(get("${civitaiHost(mature)}/api/v1/models/$id", key)), target, mature, kind)
+        parseCivitaiLink(JSONObject(get("${civitaiHost(mature)}/api/v1/models/$id", key)), target, mature, kind)
+
+    /** ⭐ [parseCivitaiModel] for the one model a link names: a LoRA with no version for [target] is a [Failure.OtherFamily]. */
+    internal fun parseCivitaiLink(m: JSONObject, target: Target, mature: Boolean, kind: Kind = Kind.LORA): Hit? {
+        parseCivitaiModel(m, target, mature, kind)?.let { return it }
+        // ⚠ Only a LoRA: a checkpoint's or an embedding's link stays "No LoRAs found".
+        if (kind != Kind.LORA || m.optString("type") !in LORA_TYPES) return null
+        val versions = m.optJSONArray("modelVersions") ?: return null
+        val families = (0 until versions.length()).map { versions.getJSONObject(it).optString("baseModel") }
+            .filter { it.isNotBlank() && it != "Other" }
+            // ⭐ The browser's own name for it, else CivitAI's ("Flux.1 D").
+            .map { base -> Target.entries.firstOrNull { base in it.civitai }?.label ?: base }
+            .distinct()
+        if (families.isEmpty()) return null
+        throw Failure.OtherFamily(families.joinToString(", "))
+    }
+
+    /** CivitAI's three words for a file a model takes as a LoRA. */
+    private val LORA_TYPES = setOf("LORA", "LoCon", "DoRA")
 
     /** A Hugging Face repo as a hit, for a pasted link. */
     fun hfRepo(repo: String, target: Target): Hit =
@@ -498,6 +521,13 @@ object LoraSources {
      */
     internal fun parseHfRepo(repo: String, j: JSONObject, target: Target): Hit {
         if (j.opt("gated").let { it != null && it != false && it != "false" }) throw Failure.Gated()
+        // ⭐ The tag the search itself filters on ([hfSearch]). ⚠ Only a base another family of the browser has: one it does not
+        // know may be a finetune of this family's, and lists its files as before.
+        val bases = j.optJSONArray("tags").strings().map { it.removePrefix(HF_ADAPTER) }
+        if (bases.none { it in target.hfBases }) {
+            val others = Target.entries.filter { t -> t.hfBases.any { it in bases } }
+            if (others.isNotEmpty()) throw Failure.OtherFamily(others.joinToString(", ") { it.label })
+        }
         return Hit(
             source = Source.HUGGINGFACE,
             id = repo,
