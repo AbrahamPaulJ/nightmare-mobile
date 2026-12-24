@@ -1358,3 +1358,10 @@ private fun RowScope.LayerTool(
         )
     }
 }
+
+/**
+ * ⚠ Pure: the picture the mask editor shows and the frame its strokes are stored through, always as one pair: the cut
+ * with the rect it was cut for, or, until a cut lands, the [raw] photo with the whole frame. The photo was shown paired
+ * with the new crop, so a stroke made before the cut landed was stored off by the crop (review canvas-and-mask-7).
+ */
+internal fun <T> maskViewOf(raw: T, cut: Pair<T, CropRect>?): Pair<T, CropRect> = cut ?: (raw to CropRect.WHOLE)

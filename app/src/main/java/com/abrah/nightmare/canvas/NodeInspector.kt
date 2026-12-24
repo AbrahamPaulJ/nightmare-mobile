@@ -2020,21 +2020,20 @@ internal fun NodeInspectorBody(
                 // would run a bitmap draw on every frame of an unrelated gesture.
                 val rect = cropRectOf(node)
                 val framed = node.type in com.abrah.nightmare.INPAINT_TYPES
-                val frame = if (framed) rect else CropRect.WHOLE
-                val src = if (!framed) raw else {
+                val (src, frame) = if (!framed) raw to CropRect.WHOLE else {
                     val outSize = framingOutSize(node, type)
                     val fill = effectivePad(node, type)
                     // ⚠ OFF the main thread: a full-resolution re-cut on the UI thread at every crop change.
                     // ⚠ The photo itself for the frame or two before the first cut lands.
-                    rememberOffMain(node.id, "mask source", raw, rect, outSize, fill, keep = true) {
+                    maskViewOf(raw, rememberOffMain(node.id, "mask source", raw, rect, outSize, fill, keep = true) {
                         val (outW, outH) = outSize
                         CropNode.render(
                             raw.asAndroidBitmap(),
                             rect.x, rect.y, rect.w, rect.h,
                             outW, outH,
                             fill,
-                        ).first.asImageBitmap()
-                    } ?: raw
+                        ).first.asImageBitmap() to rect
+                    })
                 }
                 MaskToolbar(
                     nodeId = nodeId,
@@ -2045,7 +2044,7 @@ internal fun NodeInspectorBody(
                     // ⭐ OUTPAINT padding, locked and drawn blue — the same test
                     // the sampler masks it by ([com.abrah.nightmare.CropGeometry.photoInFrame]).
                     padding = if (padRule == com.abrah.nightmare.PadRule.OUTPAINT) {
-                        com.abrah.nightmare.CropGeometry.photoInFrame(rect.x, rect.y, rect.w, rect.h)
+                        com.abrah.nightmare.CropGeometry.photoInFrame(frame.x, frame.y, frame.w, frame.h)
                     } else null,
                     onEditMask = onEditMask,
                     onTapMask = onTapMask,
