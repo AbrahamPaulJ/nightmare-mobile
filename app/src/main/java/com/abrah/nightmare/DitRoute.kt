@@ -82,10 +82,12 @@ object DitRoute {
     val INT8_MODELS: Set<String> = setOf("qwen_image_2_1_turbo")
 
     /**
-     * ⭐ Where Auto runs an [INT8_MODELS] model in INT8: v79 (the S25) and v75 (the S25 held to it). ⚠ Not v81, where INT8 stays a pick: its
-     * skel packs the 8-bit numbers with code of its own (`dit/115`, `__HVX_ARCH__ >= 81`), and no Gen 5 phone has made the pair yet.
+     * ⭐ Where Auto runs an [INT8_MODELS] model in INT8: v79 alone, the S25's class, the one with a measured pair (2026-12-25, 1024², 8 steps:
+     * 98 s of sampling in fp16, 48 in INT8, both clean). ⚠ v75 and v81 keep fp16 in Auto and INT8 as a pick. v75: the S25 held to it drew
+     * clean 768² and 512² pictures, but on the S25's memory plan, so nothing says yet that it is faster at the real chip's 2.75 GiB. v81: its
+     * skel packs the 8-bit numbers with code of its own (`dit/115`, `__HVX_ARCH__ >= 81`), and no Gen 5 phone has made the pair.
      */
-    private val INT8_MODEL_AUTO_ARCHES = 75..79
+    private val INT8_MODEL_AUTO_ARCHES = 79..79
 
     /** ⚠ A test's families in place of [INT8_FAMILIES]. */
     @androidx.annotation.VisibleForTesting
