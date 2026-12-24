@@ -1289,6 +1289,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         currentWorkflowName = null
         // ⚠ A result's flow has no draft; [openRecipeNow], [openSaved], an import and Send to set theirs right after.
         draftKey = null
+        // ⚠ Nor is it a starter flow: [openRecipeNow] and the chat's open name theirs right after. A result's flow, an
+        // imported file and a saved flow opened by Send to kept the LAST starter flow's id here, so Swap flow marked
+        // that one "current" and its row did nothing, on a canvas that was another flow.
+        openedRecipeId = null
         // ⚠ The canvas is now what the user chose, and this has just written it
         // to the autosave. A restore afterwards could only put back what was
         // there before they chose.
@@ -1312,8 +1316,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun openSaved(name: String) {
         // ⚠ A saved flow has a name of its own — suggesting "t2i_02" for one
         // called "harbour at dusk" would offer to fork it under a name that
-        // says nothing about it.
-        openedRecipeId = null
+        // says nothing about it. ⇒ [openWorkflow] forgets the starter flow, once the open has gone through.
         try {
             val loaded = store.load(name)
             if (loaded == null) { workflowError = "\"$name\" is gone"; refreshWorkflows(); return }
@@ -9024,7 +9027,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** @param draft false for [swapFlow], which carries the old flow's settings onto a FRESH build. */
     private fun openRecipeNow(r: com.abrah.nightmare.canvas.Recipe, draft: Boolean = true) {
-        openedRecipeId = r.id
         val key = "recipe:" + r.id + if (r.usesCheckpoint) ":" + SelectedModel.id else ""
         val fresh = r.build()
         val kept = (if (draft && keepsDraft(key, Prefs.keepFlowEdits)) loadDraft(key) else null)?.let { d ->
@@ -9033,6 +9035,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             else { android.util.Log.w("Harness", "draft: $key held another flow; dropped"); dropDraft(key); null }
         }
         openWorkflow(kept?.workflow ?: fresh, kept?.view)
+        // ⚠ After [openWorkflow], which forgets the starter flow the canvas was.
+        openedRecipeId = r.id
         // ⚠ The baseline stays the FRESH build, so a restored draft still reads as edited and is kept again on leaving.
         if (kept != null) { savedBaseline = fresh; sayNotes(kept) }
         draftKey = key

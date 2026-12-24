@@ -42,6 +42,26 @@ class SwapFlowTest {
         assertFalse(flows.single { it.current }.takesPicture)
     }
 
+    /**
+     * ⭐ Review round four: a flow that is not a starter flow (a result's, an imported file, a saved flow opened by
+     * Send to; all three go through `openWorkflow`) kept the LAST starter flow's mark. With Text to image opened
+     * earlier, an Image to image result's flow showed "Text to image · current", and that row did nothing.
+     */
+    @Test
+    fun aFlowThatIsNotAStarterFlowMarksNoneAsCurrent() {
+        opened("txt2img")
+        assertEquals("txt2img", vm.openedRecipeId)
+        vm.openWorkflow(RECIPES.first { it.id == "img2img" }.build())
+        assertNull(vm.openedRecipeId)
+        val flows = vm.swapFlows()
+        assertNotNull(flows)
+        assertTrue("every row can be picked", flows!!.none { it.current })
+        assertTrue(flows.any { it.recipe.id == "txt2img" })
+        // ⚠ A starter flow still marks itself, opened after it.
+        opened("img2img")
+        assertEquals("img2img", vm.swapFlows()!!.single { it.current }.recipe.id)
+    }
+
     @Test
     fun swappingCarriesThePromptSeedAndPictureAndRemoveInputGoesBackToTextToImage() {
         opened("txt2img")
