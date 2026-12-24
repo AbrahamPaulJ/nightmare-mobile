@@ -394,4 +394,16 @@ class AgentCanvasTest {
         vm.cancelModelInstall()
         assertTrue(vm.installCancelled)
     }
+
+    /** ⭐ Review round 3: a node whose params were refused stayed on the canvas, one more at every retry. */
+    @Test
+    fun aNodeWithRefusedParamsIsNotLeftOnTheCanvas() {
+        opened("txt2img")
+        val before = vm.canvas.workflow.graph.nodes.map { it.id }
+        assertFalse(call("add_node", """{"type":"core.prompt","params":{"colour":"red"}}""").ok)
+        assertFalse(call("add_node", """{"type":"core.prompt","params":{"prompt":"nude loli"}}""").ok)
+        assertEquals(before, vm.canvas.workflow.graph.nodes.map { it.id })
+        assertTrue(call("add_node", """{"type":"core.prompt","params":{"prompt":"a fox"}}""").ok)
+        assertEquals(before.size + 1, vm.canvas.workflow.graph.nodes.size)
+    }
 }

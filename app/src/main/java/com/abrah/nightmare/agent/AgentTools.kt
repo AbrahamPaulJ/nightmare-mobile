@@ -308,7 +308,19 @@ class AgentTools(
             added.copy(editing = s.editing)
         }
         args.optJSONObject("params")?.let { p ->
-            setParams(JSONObject().put("params", JSONObject().put(id, p))).takeIf { !it.ok }?.let { return it }
+            // ⚠⚠ Refused params take the node back out: it stayed on the canvas under an error that named no id, and each
+            // retry of the model added one more.
+            fun undo() = host.edit { s -> s.removeNode(id) }
+            val set = try {
+                setParams(JSONObject().put("params", JSONObject().put(id, p)))
+            } catch (e: Exception) {
+                undo()
+                throw e
+            }
+            if (!set.ok) {
+                undo()
+                return set
+            }
         }
         return ToolResult(JSONObject().put("id", id))
     }
