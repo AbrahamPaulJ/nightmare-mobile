@@ -1366,7 +1366,9 @@ object CustomModels {
         // this way before 2026-09-21 — this check exists for the gigabytes this
         // change newly makes possible, and widening it would be a second
         // behaviour change hiding inside the first.
-        ModelInstaller.requireFreeSpace(modelDir, plan.filter { it.from == null }.sumOf { it.file.bytes })
+        // ⚠ Review round 3: less what a stopped download of each already holds (downloads-3's rule, [ModelInstaller.toFetch]):
+        // Qwen's 6.6 GB of parts dropped at 6 GB asked for 6.6 GB again, and Repair was refused with 5 GB free.
+        ModelInstaller.requireFreeSpace(modelDir, plan.filter { it.from == null }.sumOf { ModelInstaller.toFetch(it.file, it.dest) })
 
         val total = plan.sumOf { it.file.bytes }
         var before = 0L
