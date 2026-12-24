@@ -192,6 +192,7 @@ backend-patches/dit/200-hexagon-work-queue-once.ggml.patch
 backend-patches/dit/201-hexagon-dma-wide-prefetch-bounds.ggml.patch
 backend-patches/dit/191-moss-extern-preview.sdcpp.patch
 backend-patches/dit/192-anima-snapref-duo.sdcpp.patch
+backend-patches/dit/193-anima-snapref-strength-style.sdcpp.patch
 backend-patches/dit/211-hexagon-w8a8-q4_1.ggml.patch
 backend-patches/dit/212-wan-text-embedded-once.sdcpp.patch
 backend-patches/dit/230-wan-extern.sdcpp.patch
