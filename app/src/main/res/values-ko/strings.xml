@@ -79,6 +79,7 @@
     <string name="use">사용</string>
     <string name="in_use">사용 중</string>
     <string name="rename_node">노드 이름</string>
+    <string name="rename_node_action">이름 바꾸기</string>
     <string name="run_starting">시작 중…</string>
     <string name="run_forming_cd">만들어지는 중인 그림</string>
     <string name="run_preparing">준비 중</string>

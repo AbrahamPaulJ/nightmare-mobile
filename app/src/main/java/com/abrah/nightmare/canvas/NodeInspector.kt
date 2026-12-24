@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.border
@@ -900,6 +901,15 @@ fun NodeInspector(
 }
 
 /**
+ * ⭐ The node name's double tap opens its rename, and the same rename is a named click for TalkBack and Switch Access,
+ * which send a click, never a double tap (review accessibility-and-small-screens-5). ⚠ Outside [NodeInspectorBody]:
+ * blocks added in that body failed ART's verifier twice (HANDOFF).
+ */
+internal fun Modifier.renameOnDoubleTap(key: Any, label: String, onRename: () -> Unit): Modifier =
+    pointerInput(key) { detectTapGestures(onDoubleTap = { onRename() }) }
+        .semantics { onClick(label = label) { onRename(); true } }
+
+/**
  * What the sheet contains — everything except the sheet.
  *
  * ⚠ Split out to be SEEN. A `ModalBottomSheet` renders into its own window, so
@@ -1265,13 +1275,9 @@ internal fun NodeInspectorBody(
                     nodeId,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 20.sp,
-                    modifier = Modifier.align(Alignment.CenterVertically).pointerInput(nodeId) {
-                        detectTapGestures(
-                            onDoubleTap = {
-                                renaming = TextFieldValue(nodeId, TextRange(0, nodeId.length))
-                            }
-                        )
-                    },
+                    modifier = Modifier.align(Alignment.CenterVertically).renameOnDoubleTap(
+                        nodeId, stringResource(R.string.rename_node_action),
+                    ) { renaming = TextFieldValue(nodeId, TextRange(0, nodeId.length)) },
                 )
                 // ⚠ The type id (`core.image`) in Advanced only: the Default view is for people who
                 // never see the graph, and the id meant nothing there (the user, 2026-10-11).
