@@ -67,12 +67,11 @@ object VisionDescriber : DescribeModel {
 
     /**
      * ⭐ The NPU sessions: two on v75 and newer (each its own 3.5 GB window), one on v73, none below or off Snapdragon.
-     * ⚠ None either where the picture engine's fp16 matrix unit is wrong, known or learned ([DeviceProbe.Caps.ditNoHmx]): this engine is plain
-     * llama.cpp on that same unit, with no self-test and no 8-bit switch, so it could write nonsense. ⚠ Not seen on a phone: a
-     * precaution (2026-12-24), and slower. The 8s chips were handed "HTP0" until then.
+     * ⚠ Open question (2026-12-24): a chip whose fp16 is wrong ([DeviceProbe.Caps.ditNoHmx]) gets its NPU here too, and this engine has no
+     * self-test and no 8-bit switch, so it may write nonsense there. Nobody has reported it, and the CPU costs over a minute a picture
+     * and memory (S25), so it stays. To settle it: a report, or a tester's answer from a chip without fp16.
      */
     internal fun devicesFor(caps: DeviceProbe.Caps): String = when {
-        caps.ditNoHmx -> "none"
         caps.supportsArch(75) -> "HTP0:0,HTP0:1"
         caps.supportsArch(73) -> "HTP0"
         else -> "none"
@@ -121,10 +120,6 @@ object VisionDescriber : DescribeModel {
     private const val PREFS = "vlm"
     private const val KEY_DEVICES = "devices"
     private const val KEY_VISION_CPU = "vision_cpu"
-
-    /** ⚠ Pure: where a first try runs. What this phone learned ([nextRoute]) wins over the chip's own, but never puts it back on an NPU whose fp16 is wrong. */
-    internal fun startDevices(caps: DeviceProbe.Caps?, learned: String?): String =
-        if (caps?.ditNoHmx == true) "none" else learned ?: caps?.let { devicesFor(it) } ?: "none"
 
     private fun learnedDevices(ctx: Context): String? =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_DEVICES, null)
@@ -302,7 +297,7 @@ object VisionDescriber : DescribeModel {
         while (stillEnding(ctx) && System.nanoTime() < until) Thread.sleep(50)
         freeMemoryFor(ctx)
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
-        val devices = devicesOverride ?: startDevices(caps, learnedDevices(ctx))
+        val devices = devicesOverride ?: learnedDevices(ctx) ?: caps?.let { devicesFor(it) } ?: "none"
         val first = Route(devices, visionNpu = !visionOnCpu && !learnedVisionCpu(ctx) && devices != "none")
         var route = first
         var npuError: String? = null

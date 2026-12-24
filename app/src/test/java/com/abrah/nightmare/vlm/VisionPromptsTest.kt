@@ -95,32 +95,6 @@ class VisionPromptsTest {
         assertEquals("none", VisionDescriber.devicesFor(caps(79, "MT6989", qualcomm = false)))
     }
 
-    /**
-     * ⭐ 2026-12-24: this engine runs fp16 on the matrix unit with no self-test and no 8-bit switch, so an NPU whose fp16 is wrong is not
-     * used: the 8s chips and the 7 Gen 4 by name (they got "HTP0"), any phone by the picture engine's verdict.
-     */
-    @Test
-    fun anNpuWhoseFp16IsWrongNeverReadsAPicture() {
-        fun caps(arch: Int, soc: String) = DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc)
-        for (soc in listOf("SM8635", "SM8735", "SM7750")) {
-            assertEquals(soc, "none", VisionDescriber.devicesFor(caps(73, soc)))
-            assertEquals("$soc, whatever it learned", "none", VisionDescriber.startDevices(caps(73, soc), "HTP0"))
-        }
-        assertEquals("a 7+ Gen 3 with no verdict", "HTP0", VisionDescriber.devicesFor(caps(73, "SM7675")))
-        assertEquals("what an 8 Gen 3 learned", "HTP0", VisionDescriber.startDevices(caps(75, "SM8650"), "HTP0"))
-        assertEquals("HTP0:0,HTP0:1", VisionDescriber.startDevices(caps(75, "SM8650"), null))
-        assertEquals("none", VisionDescriber.startDevices(null, null))
-        try {
-            DeviceProbe.hmxBadForTest(true)
-            for ((arch, soc) in listOf(73 to "SM7675", 73 to "SM8550", 75 to "SM8650", 79 to "SM8750")) {
-                assertEquals("$soc, self-test failed", "none", VisionDescriber.devicesFor(caps(arch, soc)))
-                assertEquals("$soc, self-test failed", "none", VisionDescriber.startDevices(caps(arch, soc), "HTP0"))
-            }
-        } finally {
-            DeviceProbe.hmxBadForTest(false)
-        }
-    }
-
     @Test
     fun everyStyleAsksForItsShape() {
         assertTrue(VisionPrompts.ask(VisionPrompts.Style.LAYOUT).user.contains("bbox"))
