@@ -64,12 +64,35 @@ class RunFactsTest {
         RunFacts.backendLine("1ms [ WARN ] [dit] sd.cpp:2 - decode check: krea2 1024x1024: static in 60 cells, 0 in the second pass, second pass kept")
         assertTrue(RunFacts.decodedTwice())
         // ⭐ GitHub #219: a flat clip's words are this run's only.
-        RunFacts.flatClip("every frame checked is one flat colour (RGB 0, 0, 0; 5 of 25 frames read)")
+        RunFacts.flatClip("every frame checked came out as one colour (RGB 0, 0, 0; 5 of 25 frames read)")
         assertTrue(RunFacts.snapshot().flatClip!!.startsWith("every frame checked"))
         RunFacts.begin(flow())
         assertEquals(RunFacts.Snapshot(), RunFacts.snapshot())
         assertFalse(RunFacts.decodedTwice())
         assertTrue(RunFacts.privateTexts().isEmpty())
+    }
+
+    /**
+     * ⭐ GitHub #219, the engine's flat check (`dit/250`, `notes/gh219-7gen4-black-video-2026-12-24.md` §7): its FLAT line is not a
+     * static decode, and with it in the report the app's own words are left out, so one colour is said once. Kept when a later
+     * decode check line takes the kept line's place.
+     */
+    @Test
+    fun theEnginesFlatLineIsSaidOnceAndIsNotStatic() {
+        RunFacts.begin(flow())
+        val engine = "wan22_ti2v_turbo 320x320: FLAT, 25 frame(s) of one colour, spread 0"
+        RunFacts.backendLine("1ms [ WARN ] [dit] sd.cpp:2 - decode check: $engine")
+        assertFalse("one colour was not decoded again", RunFacts.decodedTwice())
+        RunFacts.flatClip("every frame checked came out as one colour (RGB 0, 0, 0; 5 of 25 frames read)")
+        assertEquals(engine, RunFacts.snapshot().decodeCheck)
+        assertEquals("the engine's line is already in decodeCheck", null, RunFacts.snapshot().flatClip)
+        RunFacts.backendLine("decode check: wan22_ti2v_turbo 320x320: static in 3 cells, 0 in the second pass, second pass kept")
+        assertEquals(engine, RunFacts.snapshot().flatClip)
+        // ⚠ An engine without dit/250: the app's words alone.
+        RunFacts.begin(flow())
+        RunFacts.flatClip("every frame checked came out as one colour (RGB 0, 0, 0; 5 of 25 frames read)")
+        assertTrue(RunFacts.snapshot().flatClip!!.startsWith("every frame checked"))
+        RunFacts.begin(flow())
     }
 
     /** ⚠ A picture that is meant to be static decodes the same twice: the full log keeps the line, the live one says nothing. */

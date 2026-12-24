@@ -11,12 +11,12 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * ⭐ GitHub #219: a clip whose sampled frames are all one flat colour is seen after the render ([FlatClip]); a clip a person might
- * ask for (a dark scene with a few lights, a fade to black, any detail at all) is not.
+ * ⭐ GitHub #219: a clip whose frames read all came out as one colour is seen after the render ([FlatClip]), by the rule agreed
+ * with the engine's `dit/250` (every channel within [FlatClip.SPREAD] of 255 over every pixel of every frame read). A clip a
+ * person might ask for (a dark scene with a few lights, a fade, a night sky with one star, any detail at all) is not.
  */
 class FlatClipTest {
 
-    /** ⚠ Big enough that a frame is read at 2,743 points, so the 0.1 % trim drops two at each end. */
     private val w = 160
     private val h = 120
 
@@ -44,38 +44,43 @@ class FlatClipTest {
 
     /** ⭐ #219's clip: every frame the same black. Said with its colour, from the engine's own frame file. */
     @Test
-    fun aClipOfOneFlatColourIsSeen() {
+    fun aClipOfOneColourIsSeen() {
         val seen = FlatClip.check(nmv(List(25) { frame(0, 0, 0) }))!!
         assertEquals(listOf(0, 0, 0), seen.rgb)
         assertEquals("0, 0, 0", seen.colour)
-        assertEquals("every frame checked is one flat colour (RGB 0, 0, 0; 5 of 25 frames read)", seen.report)
-        // ⭐ Robust to a stray value: a pixel or two off by a lot, or every pixel off by a little.
-        val stray = frame(120, 120, 120).also { it[0] = 255.toByte(); it[3 * 7 * 50] = 0 }
-        assertTrue(FlatClip.look(stray).flat)
+        assertEquals("every frame checked came out as one colour (RGB 0, 0, 0; 5 of 25 frames read)", seen.report)
+        // ⭐ Within 2 of 255 is one colour: a dither of 0 to 2, and frames 1 apart.
         val dither = ByteArray(w * h * 3) { i -> (120 + (i / 3) % 3).toByte() }
-        assertTrue(FlatClip.look(dither).flat)
+        assertEquals(listOf(121, 121, 121), FlatClip.check(nmv(listOf(dither, frame(121, 121, 121), dither)))?.rgb)
+        // ⚠ A still (Seconds 0) is one frame: read, and said in the same words when it is one colour.
+        assertEquals(1, FlatClip.check(nmv(listOf(frame(255, 255, 255))))?.checked)
     }
 
-    /** ⚠ Not a fault: a fade (flat frames, each another colour), a picture, a dark scene with lights, one flat frame among others. */
+    /** ⚠ Not this: a fade, a picture, a dark scene with lights, one star, one flat frame among others, frames 3 apart. */
     @Test
-    fun aClipAPersonCouldWantIsNotCalledFlat() {
+    fun aClipAPersonCouldWantIsNotCalledOneColour() {
         assertNull("a fade", FlatClip.check(nmv(List(25) { k -> frame(k * 10, k * 10, k * 10) })))
         assertNull("a picture", FlatClip.check(nmv(List(25) { gradient() })))
         val lights = frame(2, 2, 6).also { f -> for (p in 0 until w * h step 20) { f[p * 3] = 250.toByte(); f[p * 3 + 1] = 240.toByte() } }
-        assertFalse("a night scene with lights (5 % of pixels)", FlatClip.look(lights).flat)
-        assertNull("a night scene", FlatClip.check(nmv(List(25) { lights })))
+        assertNull("a night scene with lights", FlatClip.check(nmv(List(25) { lights })))
+        // ⚠ No trim, as the engine sees it: one small star in a black sky is detail.
+        val star = frame(0, 0, 0).also { f -> f[(h / 2 * w + w / 2) * 3] = 200.toByte() }
+        assertNull("a black sky with one star", FlatClip.check(nmv(List(25) { star })))
         assertNull("one black frame among pictures", FlatClip.check(nmv(listOf(frame(0, 0, 0)) + List(24) { gradient() })))
+        assertNull("a last frame of another colour", FlatClip.check(nmv(List(24) { frame(10, 10, 10) } + listOf(frame(10, 10, 13)))))
         assertNull("not a frame file", FlatClip.check(File.createTempFile("x", ".nmv").also { it.writeText("hello"); it.deleteOnExit() }))
         assertNull("no file", FlatClip.check(File("does-not-exist.nmv")))
     }
 
-    /** ⚠ The verdict alone: all flat AND one colour, within [FlatClip.SAME]. */
+    /** ⚠ The range alone: it stops at the first pixel past the spread, so an ordinary clip costs one frame at most. */
     @Test
-    fun allFlatAndOneColourOrNothing() {
-        val a = FlatClip.Look(true, listOf(10, 10, 10))
-        assertEquals(listOf(10, 10, 10), FlatClip.verdict(listOf(a, a.copy(rgb = listOf(11, 12, 10))), 2)?.rgb)
-        assertNull(FlatClip.verdict(listOf(a, a.copy(rgb = listOf(10, 10, 20))), 2))
-        assertNull(FlatClip.verdict(listOf(a, a.copy(flat = false)), 2))
-        assertNull(FlatClip.verdict(emptyList(), 0))
+    fun theRangeStopsAtTheFirstDetail() {
+        val r = FlatClip.Range()
+        assertTrue(r.take(frame(7, 8, 9)))
+        assertTrue(r.flat)
+        assertEquals(listOf(7, 8, 9), r.rgb)
+        assertFalse(r.take(gradient()))
+        assertFalse(r.flat)
+        assertFalse("nothing read is not one colour", FlatClip.Range().flat)
     }
 }

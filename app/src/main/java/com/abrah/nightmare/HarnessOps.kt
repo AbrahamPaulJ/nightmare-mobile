@@ -6242,7 +6242,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 }
                 AfterSelfTest.RELAUNCH -> {
                     // ⚠ No route of its own (Diagnose): the next launch's is the leg's, so no claim about it.
-                    say(relaunchWords(now.takeIf { before != null }))
+                    say(relaunchWords(now.takeIf { before != null }, before))
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { BackendProcess.stop() }
                     relaunches++
                     launched = launchOnce(want, upscalerOnly)
@@ -6387,17 +6387,20 @@ internal fun afterSelfTest(learned: Boolean, fp16Wrong: Boolean, before: String?
 }
 
 /**
- * ⚠ Pure: the log's line for a relaunch onto [now] ([BackendProcess.hmxRoute]), which says what really changes (GitHub #219, fix d).
- * "Without it: slower, but right" only where the next launch turns the matrix unit off.
+ * ⚠ Pure: the log's line for a relaunch from [before] onto [now] ([BackendProcess.hmxRoute]), which says what really changes (GitHub
+ * #219, fix d). "Without it: slower, but right" only where the next launch turns the matrix unit off. ⚠ A GPU launch that stays on
+ * the GPU is judged by its NPU half ([BackendProcess.hmxRoute] keeps it): "on the GPU" only for a move to the GPU.
  */
-internal fun relaunchWords(now: String?): String {
+internal fun relaunchWords(now: String?, before: String? = null): String {
     val start = "this phone's NPU matrix unit (HMX) failed its self-test. "
+    if (now == null) return start + "Starting again"
+    val gpu = BackendProcess.ROUTE_GPU
+    if (now.startsWith(gpu) && before?.startsWith(gpu) != true) return start + "Starting again on the GPU"
+    val env = if (now.startsWith(gpu)) now.removePrefix(gpu).removePrefix(";") else now
     return when {
-        now == null -> start + "Starting again"
-        now == BackendProcess.ROUTE_GPU -> start + "Starting again on the GPU"
-        "${BackendProcess.NO_HMX_KEY}=0" in now -> start + "Starting again without it: slower, but right"
-        "${BackendProcess.I8ONLY_KEY}=1" in now -> "this phone's NPU matrix unit (HMX) failed its 16-bit self-test. Starting again in its 8-bit mode"
-        now.isEmpty() -> "this phone's NPU matrix unit (HMX) failed its 8-bit self-test. Starting again in its 16-bit mode"
+        "${BackendProcess.NO_HMX_KEY}=0" in env -> start + "Starting again without it: slower, but right"
+        "${BackendProcess.I8ONLY_KEY}=1" in env -> "this phone's NPU matrix unit (HMX) failed its 16-bit self-test. Starting again in its 8-bit mode"
+        env.isEmpty() -> "this phone's NPU matrix unit (HMX) failed its 8-bit self-test. Starting again in its 16-bit mode"
         else -> start + "Starting again another way"
     }
 }

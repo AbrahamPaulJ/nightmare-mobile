@@ -51,7 +51,10 @@ object RunFacts {
         val parts: List<Part> = emptyList(),
         val decodeCheck: String? = null,
         val engineLog: List<String> = emptyList(),
-        /** ⭐ GitHub #219: what the app saw in a video whose frames are one flat colour ([flatClip]); null otherwise. */
+        /**
+         * ⭐ GitHub #219: a video whose frames came out as one colour, in words: the engine's own FLAT line (`dit/250`) when it printed
+         * one that [decodeCheck] does not already hold, else what the app saw ([flatClip]); null otherwise. ⚠ Never both: said once.
+         */
         val flatClip: String? = null,
     )
 
@@ -60,6 +63,7 @@ object RunFacts {
     private val engineLog = ArrayDeque<String>()
     private var decode: String? = null
     private var flat: String? = null
+    private var engineFlat: String? = null
 
     /** A run starts: [graph] is the flow AS IT RAN, whose texts the report must never carry ([privateTexts]). */
     @Synchronized
@@ -68,6 +72,7 @@ object RunFacts {
         engineLog.clear()
         decode = null
         flat = null
+        engineFlat = null
         private.clear()
         private += privateTexts(graph)
     }
@@ -123,23 +128,39 @@ object RunFacts {
     @Synchronized
     fun backendLine(line: String) {
         val at = line.indexOf(DECODE_CHECK)
-        if (at >= 0) decode = line.substring(at + DECODE_CHECK.length).trim()
+        if (at < 0) return
+        val words = line.substring(at + DECODE_CHECK.length).trim()
+        decode = words
+        // ⭐ GitHub #219, the engine's flat check (`dit/250`): kept even when a later decode check line takes [decode]'s place.
+        if (FLAT_MARK in words) engineFlat = words
     }
 
     private const val DECODE_CHECK = "decode check: "
 
-    /** ⭐ This run's decode was static and done once more. ⚠ Not when both passes agreed: then the picture is meant to be so. */
-    @Synchronized
-    fun decodedTwice(): Boolean = decode?.let { "both passes agree" !in it } == true
+    /** ⭐ The engine's flat-frame verdict in a decode check line (`decode check: <model> <W>x<H>: FLAT, <n> frame(s) of one colour, …`). */
+    internal const val FLAT_MARK = ": FLAT,"
 
-    /** ⭐ GitHub #219: this run's video came out one flat colour ([com.abrah.nightmare.npu.FlatClip]), in the report's words. */
+    /**
+     * ⭐ This run's decode was static and done once more. ⚠ Not when both passes agreed: then the picture is meant to be so.
+     * ⚠ GitHub #219: nor a FLAT line (`dit/250`): one colour is not static, and nothing was decoded again for it.
+     */
+    @Synchronized
+    fun decodedTwice(): Boolean = decode?.let { "both passes agree" !in it && FLAT_MARK !in it } == true
+
+    /**
+     * ⭐ GitHub #219: this run's video came out as one colour ([com.abrah.nightmare.npu.FlatClip]), in the report's words. ⚠ Left out
+     * of [snapshot] when the engine printed its own FLAT line ([FLAT_MARK]): the report says it once.
+     */
     @Synchronized
     fun flatClip(words: String) {
         flat = words
     }
 
     @Synchronized
-    fun snapshot(): Snapshot = Snapshot(parts.toList(), decode, engineLog.toList(), flat)
+    fun snapshot(): Snapshot {
+        val engine = engineFlat
+        return Snapshot(parts.toList(), decode, engineLog.toList(), if (engine != null) engine.takeIf { it != decode } else flat)
+    }
 
     /** ⚠ Pure: the mode's name as Run on says it, from [BackendProcess.routeWhere]'s longer words. */
     fun modeName(where: String): String = where.replace("NPU, INT8 HMX", "NPU INT8")

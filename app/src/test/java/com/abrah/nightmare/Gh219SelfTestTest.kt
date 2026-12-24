@@ -110,6 +110,26 @@ class Gh219SelfTestTest {
         assertFalse("without it" in unfit(hmxFailed = true, i8Stale = false)!!)
     }
 
+    /**
+     * ⚠ A GPU launch sends the NPU half too ([BackendProcess.hmxEnv]), so a new fp16 verdict there changes its route and relaunches
+     * (before 1.6.485 it did as well), never "the same route, stop". Its words name what changes on the NPU, not "on the GPU" again.
+     */
+    @Test
+    fun aGpuLaunchThatLearnsAVerdictRelaunchesAndIsNotStopped() {
+        val zit = ModelCatalog.byId("z_image_turbo")!!
+        val before = BackendProcess.hmxRoute(zit, sm8550, gpu = true)!!
+        assertEquals(BackendProcess.ROUTE_GPU, before)
+        DeviceProbe.hmxBadForTest(true)
+        val now = BackendProcess.hmxRoute(zit, sm8550, gpu = true)!!
+        assertTrue(now, now.startsWith(BackendProcess.ROUTE_GPU + ";"))
+        assertEquals(AfterSelfTest.RELAUNCH, afterSelfTest(learned = true, fp16Wrong = true, before = before, now = now))
+        val words = relaunchWords(now, before)
+        assertFalse(words, "on the GPU" in words)
+        assertTrue(words, "8-bit mode" in words)
+        // ⭐ A move from the NPU to the GPU says so.
+        assertTrue("on the GPU" in relaunchWords(now, ""))
+    }
+
     /** ⚠ A launch that is not a DiT one has no route: nothing to compare, and its self-test lines never come. */
     @Test
     fun onlyDitLaunchesHaveARoute() {

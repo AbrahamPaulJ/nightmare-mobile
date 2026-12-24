@@ -1787,15 +1787,17 @@ object BackendProcess {
 
     /**
      * ⚠ Pure: what a DiT launch of [spec] runs its matrix unit on, as one comparable string: [hmxEnv]'s keys in order (empty =
-     * plain fp16 HMX), [ROUTE_GPU], or [ROUTE_BLOCKED] where the launch is refused. GitHub #219 (fix d): a relaunch after a failed
-     * self-test happens only when this differs from the launch's own ([launchedHmxRoute]), so "Starting again without it" is true.
-     * ⚠ The tiny decoder is left out on both sides: it moves the decode, not the matrix unit.
+     * plain fp16 HMX), [ROUTE_GPU] first on the GPU route, or [ROUTE_BLOCKED] where the launch is refused. GitHub #219 (fix d): a
+     * relaunch after a failed self-test happens only when this differs from the launch's own ([launchedHmxRoute]), so "Starting
+     * again without it" is true. ⚠ The tiny decoder is left out on both sides: it moves the decode, not the matrix unit.
+     * ⚠ The GPU route keeps [hmxEnv]'s half (the launch sends it whatever the route), so a verdict that changes it on a GPU
+     * launch still relaunches, as every new verdict did before, and is never read as "the same route" ([afterSelfTest]'s stop).
      */
-    internal fun hmxRoute(spec: ModelSpec?, caps: DeviceProbe.Caps, gpu: Boolean): String? = when {
-        spec == null || !spec.isDit -> null
-        spec.chipBlocked(caps) -> ROUTE_BLOCKED
-        gpu -> ROUTE_GPU
-        else -> hmxEnv(spec, caps).toSortedMap().entries.joinToString(",") { "${it.key}=${it.value}" }
+    internal fun hmxRoute(spec: ModelSpec?, caps: DeviceProbe.Caps, gpu: Boolean): String? {
+        if (spec == null || !spec.isDit) return null
+        if (spec.chipBlocked(caps)) return ROUTE_BLOCKED
+        val env = hmxEnv(spec, caps).toSortedMap().entries.joinToString(",") { "${it.key}=${it.value}" }
+        return if (!gpu) env else if (env.isEmpty()) ROUTE_GPU else "$ROUTE_GPU;$env"
     }
 
     /** ⭐ [hmxRoute] for [modelId] as the next launch would read it now; null for an upscaler-only or non-DiT launch. */

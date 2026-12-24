@@ -10,85 +10,71 @@ import java.nio.ByteOrder
  * 7 Gen 4's clip was a few KB of one colour, and the report said "decode check: nothing to redo": the engine's static check
  * (`dit/159`) counts clipped cells that jump, and a flat frame has neither.
  *
- * Read from the engine's own frame file (`.nmv`, [WanVideoNode]), before the encoder touches it, so no encoder noise. A few frames
- * ([sampled]: first, quarter, middle, three quarters, last), every [STEP]-th pixel. A frame is flat when, per channel, the spread
- * between its 0.1st and 99.9th percentile is at most [SPREAD] of 255. ⚠ A clip is reported only when EVERY sampled frame is flat
- * AND they are one colour ([SAME]): a person may ask for a black or white clip, so a dark scene with any detail, or a fade, is not
- * this, and the words say what was seen, never that the person did wrong.
+ * ⭐ The rule agreed with the engine side (`notes/gh219-7gen4-black-video-2026-12-24.md` §7, the engine's `dit/250`): in every
+ * channel, all pixels of all frames read stay within [SPREAD] of 255 levels (no detail AND no change between frames). Read from
+ * the engine's own frame file (`.nmv`, [WanVideoNode]) before the encoder touches it, so there is no encoder noise to allow for,
+ * and every pixel of the frames read ([sampled]: first, quarter, middle, three quarters, last). ⚠ No trim: a black clip with one
+ * small star in it is not flat, as the engine sees it. ⚠ A clip a person asked to be one colour reports it too, so the words say
+ * what came out ("came out as one colour"), never that it failed or that the person did wrong.
+ * ⚠ Cost: the first frame with any detail ends the read, so an ordinary clip costs one frame (2.7 MB at 1280x704); a flat one, five.
  */
 internal object FlatClip {
 
-    /** Per channel, 0.1st to 99.9th percentile, of 255: a flat frame is within this. */
-    const val SPREAD = 4
-
-    /** Per channel, the sampled frames' mean colours may differ by this much and still be "one colour". */
-    const val SAME = 2
-
-    /** Every this-many-th pixel of a frame is read. */
-    const val STEP = 7
+    /** Per channel, max minus min over every pixel of every frame read: one colour is within this, of 255. */
+    const val SPREAD = 2
 
     private const val MAGIC = "NMV1"
     private const val HEADER_BYTES = 20
 
-    /** One frame: flat or not, and its mean colour. */
-    data class Look(val flat: Boolean, val rgb: List<Int>)
-
-    /** What was seen: the colour every sampled frame is, and how many of how many frames were read. */
+    /** What was seen: the colour every frame read is, and how many of how many frames were read. */
     data class Seen(val rgb: List<Int>, val checked: Int, val frames: Int) {
         val colour: String get() = rgb.joinToString(", ")
 
         /** ⭐ The report's words, in place of "nothing to redo" ([com.abrah.nightmare.ErrorReport]). */
-        val report: String get() = "every frame checked is one flat colour (RGB $colour; $checked of $frames frames read)"
+        val report: String get() = "every frame checked came out as one colour (RGB $colour; $checked of $frames frames read)"
     }
 
     /** ⚠ Pure: which frames of a [count]-frame clip are read. */
     fun sampled(count: Int): List<Int> =
         if (count <= 0) emptyList() else listOf(0, count / 4, count / 2, (3 * count) / 4, count - 1).distinct()
 
-    /** ⚠ Pure: one RGB8 frame's [Look]. */
-    fun look(rgb: ByteArray): Look {
-        val hist = Array(3) { IntArray(256) }
-        val sum = LongArray(3)
-        var n = 0
-        var p = 0
-        val pixels = rgb.size / 3
-        while (p < pixels) {
-            for (c in 0..2) {
-                val v = rgb[p * 3 + c].toInt() and 0xFF
-                hist[c][v]++
-                sum[c] += v
+    /** ⭐ The running min, max and sum per channel of the frames read so far ([take]). */
+    class Range {
+        val min = IntArray(3) { 255 }
+        val max = IntArray(3)
+        private val sum = LongArray(3)
+        private var n = 0L
+
+        /** ⚠ Pure: one RGB8 frame added; false as soon as a channel spreads past [SPREAD] (the clip is not one colour). */
+        fun take(rgb: ByteArray): Boolean {
+            var i = 0
+            while (i + 2 < rgb.size) {
+                for (c in 0..2) {
+                    val v = rgb[i + c].toInt() and 0xFF
+                    if (v < min[c]) min[c] = v
+                    if (v > max[c]) max[c] = v
+                    sum[c] += v
+                }
+                n++
+                if (max[0] - min[0] > SPREAD || max[1] - min[1] > SPREAD || max[2] - min[2] > SPREAD) return false
+                i += 3
             }
-            n++
-            p += STEP
+            return true
         }
-        if (n == 0) return Look(false, listOf(0, 0, 0))
-        val trim = n / 1000
-        val flat = (0..2).all { c -> percentile(hist[c], n - 1 - trim) - percentile(hist[c], trim) <= SPREAD }
-        return Look(flat, (0..2).map { c -> ((sum[c] + n / 2) / n).toInt() })
+
+        val flat: Boolean get() = n > 0 && (0..2).all { max[it] - min[it] <= SPREAD }
+
+        /** The mean colour, rounded. */
+        val rgb: List<Int> get() = (0..2).map { c -> if (n == 0L) 0 else ((sum[c] + n / 2) / n).toInt() }
     }
 
-    /** ⚠ Pure: the value at rank [rank] (0-based) of a histogram. */
-    private fun percentile(h: IntArray, rank: Int): Int {
-        var seen = 0
-        for (v in 0..255) {
-            seen += h[v]
-            if (seen > rank) return v
-        }
-        return 255
-    }
+    /** ⭐ The engine's frame file read and judged; null when it is not one colour, or cannot be read. Never throws. */
+    fun check(raw: File): Seen? = runCatching { read(raw) }.getOrNull()
 
-    /** ⚠ Pure: the colour every look is, when all are flat and one colour; else null. */
-    fun verdict(looks: List<Look>, frames: Int): Seen? {
-        if (looks.isEmpty() || looks.any { !it.flat }) return null
-        val first = looks.first().rgb
-        if (looks.any { l -> (0..2).any { c -> kotlin.math.abs(l.rgb[c] - first[c]) > SAME } }) return null
-        return Seen(first, looks.size, frames)
-    }
-
-    /** ⭐ The engine's frame file read and judged; null when it is not one flat colour, or cannot be read. Never throws. */
-    fun check(raw: File): Seen? = runCatching {
+    private fun read(raw: File): Seen? {
         RandomAccessFile(raw, "r").use { f ->
-            val head = ByteArray(HEADER_BYTES).also { f.readFully(it) }
+            val head = ByteArray(HEADER_BYTES)
+            f.readFully(head)
             if (String(head, 0, 4, Charsets.US_ASCII) != MAGIC) return null
             val ints = ByteBuffer.wrap(head, 4, 16).order(ByteOrder.LITTLE_ENDIAN)
             val w = ints.int
@@ -96,12 +82,14 @@ internal object FlatClip {
             val count = ints.int
             if (w <= 0 || h <= 0 || count <= 0) return null
             val frame = ByteArray(w * h * 3)
-            val looks = sampled(count).map { k ->
+            val range = Range()
+            val frames = sampled(count)
+            for (k in frames) {
                 f.seek(HEADER_BYTES + k.toLong() * frame.size)
                 f.readFully(frame)
-                look(frame)
+                if (!range.take(frame)) return null
             }
-            verdict(looks, count)
+            return if (range.flat) Seen(range.rgb, frames.size, count) else null
         }
-    }.getOrNull()
+    }
 }

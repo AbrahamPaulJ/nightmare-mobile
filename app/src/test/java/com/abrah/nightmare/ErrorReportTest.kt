@@ -249,7 +249,7 @@ class ErrorReportTest {
     @Test
     fun aFlatClipIsSaidInTheDecodeCheckLine() {
         val wan = RunFacts.Part("Wan 2.2 Turbo", "NPU INT8", listOf("320x320", "25 frames"), modelId = "wan22_ti2v_turbo", backend = true, dit = true)
-        val flat = "every frame checked is one flat colour (RGB 0, 0, 0; 5 of 25 frames read)"
+        val flat = "every frame checked came out as one colour (RGB 0, 0, 0; 5 of 25 frames read)"
         val text = ErrorReport.render(facts(emptyList()).copy(run = RunFacts.Snapshot(listOf(wan), flatClip = flat)), emptyList())
         assertTrue(text, text.contains("decode check: $flat\n"))
         assertTrue(text, !text.contains("nothing to redo"))
