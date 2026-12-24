@@ -40,13 +40,13 @@
 <!-- Batch. -->
 <string name="batch_what_varies">変化させる項目</string>
 <string name="batch_values">値</string>
-<string name="batch_values_hint">"1, 2, 3   or   1..8   or   1..10 by 3"</string>
+<string name="batch_values_hint">"1, 2, 3   または   1..8   または   1..10 by 3"</string>
 <string name="batch_type_values">値を入力</string>
 <string name="batch_unreadable">読み取れるリストまたは範囲ではありません（最大 %1$d 個まで）</string>
 <string name="batch_runs">%1$d 回の実行</string>
 <string name="batch_one_run">1 回の実行</string>
 <string name="batch_kept">すべての実行は、生成したフローとともに結果に保持されます</string>
-<string name="batch_nothing_to_sweep">このキャンバスには、まだバッチ処理できるものがありません。サンプルノード、または数値を変えられるノードを追加してください</string>
+<string name="batch_nothing_to_sweep">このキャンバスには、まだバッチ処理できるものがありません。サンプラーノード、または数値を変えられるノードを追加してください</string>
 <string name="batch_run_n">実行 %1$d</string>
 <string name="batch_progress">バッチ %1$d / %2$d</string>
 <string name="batch_stop">この実行で停止</string>
@@ -151,7 +151,7 @@
 <string name="segmenter_about">インペイントのマスク内でオブジェクトをタップして選択します。マスクエディタで “Enable tap to select” をオンにしてください。</string>
 <string name="loras_title">LoRA</string>
 <string name="lora_experimental">このモデルに LoRA を使うと、描画が目に見えて遅くなることがあります。</string>
-<string name="loras_body">チェックポイントの上に適用する、小さなアダプタファイル形式のスタイルやキャラクターです。⋮ からフォルダに分けられます。サンプラーノードの LoRAs ノブで選択します。</string>
+<string name="loras_body">チェックポイントの上に適用する、小さなアダプタファイル形式のスタイルやキャラクターです。⋮ からフォルダに分けられます。サンプラーノードの「LoRA」で選択します。</string>
 <string name="embeddings_title">埋め込み（Embeddings）</string>
 <string name="embeddings_body">チェックポイントではなく、学習済みコンセプトのファイルです。Civitai などから入手した .safetensors を使います。プロンプトで名前を指定すると使用できます。</string>
 <!-- Download source (mirror). Added 2026-09-20: huggingface.co is
@@ -169,7 +169,7 @@
 <string name="clean_temp_none">クリーンするものはありません。</string>
 <string name="clean_temp_confirm">%1$d MB の一時ファイルを削除しますか？</string>
 <string name="clean_temp_confirm_body">未完了のダウンロードは、再開ではなく最初からやり直しになります。モデル、画像、保存済みフロー、埋め込みには触れません。</string>
-<string name="clean_temp_route_copies">「Anima、MOSS、Wan を NPU で実行」がオフのため、NPU 用のコピーも削除します。モデル自体は残ります。</string>
+<string name="clean_temp_route_copies">「Anima、MOSS、Wan を NPU で実行 (HexAnima カーネル)」がオフのため、NPU 用のコピーも削除します。モデル自体は残ります。</string>
 <!-- A recommended flow this chip cannot run: chip, its HTP arch, the one needed. -->
 <string name="flow_unsupported">%1$s は HTP v%2$d です。このフローには v%3$d（Snapdragon %4$s）が必要です。</string>
 <string name="segmenter_loading">セグメンターを読み込み中です。画像への最初のタップには少し時間がかかります…</string>
@@ -216,7 +216,7 @@
 <string name="translate_undo">翻訳を元に戻す</string>
 <string name="enhance_action">プロンプトを強化</string>
 <string name="enhance_undo">強化を元に戻す</string>
-<string name="enhance_working">スマホで詳しいプロンプトを作成中…</string>
+<string name="enhance_working">端末で詳しいプロンプトを作成中…</string>
 <string name="enhance_use">使う</string>
 <string name="enhance_again">もう一度</string>
 <string name="enhance_failed">プロンプトを強化できませんでした：%1$s</string>
@@ -282,24 +282,24 @@
 <string name="ip_about_sdxl">SDXL Swap モデル向けの IP-Adapter です。参照画像が描画を誘導します。IP-Adapter にチェックを入れて変換されたモデルでのみ使用できます。1.6.122 以降にダウンロードした Illustrious XL Swap、または npuforge 1.0.12 以降で変換した自作モデルが該当します。</string>
 <string name="run_lora_tags_unused">プロンプト内の LoRA タグは除外されました。このモデルは LoRA を使用しません</string>
 <string name="run_lora_tags_negative">ネガティブプロンプト内の LoRA タグは除外されました。使用するにはプロンプトに入れてください</string>
-<string name="run_lora_partial">LoRA "%1$s" はこのモデルに部分的にしか適合しません。%3$d 個中 %2$d 個のテンソルが使用されました</string>
-<string name="run_lora_tag_missing">プロンプトの LoRA "%1$s" はインストールされていません。スキップしました</string>
-<string name="run_lora_motion_skipped">モーション転送は LoRA を使用しません。プロンプトの "%1$s" はスキップされました</string>
+<string name="run_lora_partial">LoRA「%1$s」はこのモデルに部分的にしか適合しません。%3$d 個中 %2$d 個のテンソルが使用されました</string>
+<string name="run_lora_tag_missing">プロンプトの LoRA「%1$s」はインストールされていません。スキップしました</string>
+<string name="run_lora_motion_skipped">モーション転送は LoRA を使用しません。プロンプトの「%1$s」はスキップされました</string>
 <string name="run_wan_ram_warning">%2$s 秒の %1$s には NPU 上で約 %3$s GB が必要で、このスマホの RAM %4$s GB に余裕をもって収まる量を超えています。アプリが停止したり再起動したりする場合があります。480p 以下、または秒数を短くするほうが安全です</string>
-<string name="run_wan_npu_warning">%1$s を %2$s 秒間実行するには約 %3$s GB の NPU メモリが一度に必要ですが、このスマートフォンの NPU の上限を超えているため、おそらく失敗します。それでも実行します</string>
-<string name="run_wan_gen1_parts">このスマートフォンの Wan は 1 本の動画につき 1 パートだけ作ります：%1$s 個のうち最初のパートを作ります</string>
-<string name="run_wan_gen1_loras">このスマートフォンの Wan は LoRA を使えません：%1$s をスキップしました</string>
-<string name="run_wan_needs_switch">%1$s は、このスマートフォンでは NPU 用カーネルでのみ動作します。設定で「%2$s」をオンにしてください</string>
-<string name="run_moss_needs_switch">このスマートフォンの %1$s は NPU 用に変換済みで、容量を節約するため元のファイルは削除されています。設定で「%2$s」をオンにするか、モデルをもう一度ダウンロードしてください</string>
-<string name="run_wan_gen1_picture">このスマートフォンの Wan は、今のところテキストからのみ動画を作ります。画像の接続を外すか、「テキストから動画」を開いてください</string>
+<string name="run_wan_npu_warning">%2$s 秒の %1$s には一度に約 %3$s GB の NPU メモリが必要で、このスマートフォンの NPU の上限を超えているため、おそらく失敗します。それでも実行します</string>
+<string name="run_wan_gen1_parts">この端末の Wan は 1 本の動画につき 1 パートだけ作ります：%1$s 個のうち最初のパートを作ります</string>
+<string name="run_wan_gen1_loras">この端末の Wan は LoRA を使えません：%1$s をスキップしました</string>
+<string name="run_wan_needs_switch">%1$s は、この端末では NPU 用カーネルでのみ動作します。設定で「%2$s」をオンにしてください</string>
+<string name="run_moss_needs_switch">この端末の %1$s は NPU 用に変換済みで、容量を節約するため元のファイルは削除されています。設定で「%2$s」をオンにするか、モデルをもう一度ダウンロードしてください</string>
+<string name="run_wan_gen1_picture">この端末の Wan は、今のところテキストからのみ動画を作ります。画像の接続を外すか、「テキストから動画」を開いてください</string>
 <string name="run_wan_streams_anyway">このクリップは「動画：モデルをストリーミング」の設定にかかわらずモデルをストリーミングします。このスマートフォンの NPU では全体を保持できません。</string>
 <string name="run_sdxl_lowram_anyway">このスマートフォンでは、スイッチの設定にかかわらず SDXL は低 RAM モードで実行されます。そうしないと、16 GB 未満のスマートフォンでは SDXL がメモリを使い切り、Android がアプリを終了させてしまいます。</string>
 <string name="run_moss_few_steps">この MOSS モデルは %1$d ステップ用に作られています。それより少ないと、暗く平坦な部分がブロック状になります。4 ステップには 4 ステップ用モデルをお使いください。</string>
 <string name="run_flux1_few_steps">FLUX.1 dev は 20 ステップ以上用に作られています。それより少ないと、毛並みや肌、細部の仕上がりが不十分になります。</string>
 <string name="run_moss_pack_first">この最初の実行では、NPU 用に MOSS-Image の 12 GB のコピーを作るため数分かかります。その間、Android がバックグラウンドのアプリを閉じることがあります。開いている内容は先に保存してください。</string>
-<string name="run_dit_hexanima">%1$s はこのスマートフォンの NPU で、HexAnima の 8 Gen 1 用カーネルを使って実行されます。</string>
+<string name="run_dit_hexanima">%1$s はこの端末の NPU で、HexAnima の 8 Gen 1 用カーネルを使って実行されます。</string>
     <string name="run_dit_all_cpu">この端末では %1$s を CPU で実行します。NPU ではこのモデルを実行できず、GPU ルートも対応していません。1 ステップに数分、大きな画像では 1 時間以上かかることがあります（テスターの 1024x1024・18 ステップで 96 分）。キャンバスを小さくするかステップを減らすと早く終わります。</string>
-    <string name="run_moss_off_npu">%1$s は、この端末の NPU ではテキストからの生成のみ対応しています。「顔を修正」「手を修正」、または入力画像やマスクを使うと CPU での実行になり、1 ステップに数分かかることがあります。使わなければ NPU で生成します。</string>
+    <string name="run_moss_off_npu">%1$s は、この端末の NPU ではテキストからの生成のみ対応しています。「顔を修正」「手を修正」、または入力画像やマスクを使うと CPU での実行になり、1 ステップに数分かかることがあります。使わなければ NPU でレンダリングします。</string>
 <string name="run_dit_cpu_quant">このモデルの重みは %1$s で、NPU では実行できません。CPU で実行されるため、10 倍以上遅くなります。同じモデルの Q4_0 または Q8_0 版は NPU で実行できます。</string>
 <string name="run_v69_npu_off">このチップで NPU ルートが停止したため、設定の「Anima、MOSS、Wan を NPU で実行 (HexAnima カーネル)」をオフにしました。次回の実行では GPU または CPU を使用します。</string>
 <string name="models_not_deleted">一部のファイルを削除できませんでした。もう一度お試しいただくか、アプリを再起動してからお試しください。</string>
@@ -357,7 +357,7 @@
 <string name="lb_title">LoRA を入手</string>
 <string name="lb_title_checkpoints">チェックポイントを入手</string>
 <string name="lb_checkpoint_about">これらのチェックポイントについて</string>
-<string name="lb_checkpoint_note">これらはコミュニティのチェックポイントで、アプリが提供・検証したモデルではないため、取り込めなかったり、うまく描画されなかったりする場合があります。そのまま取り込めるシリーズ（Anima、FLUX.2 Klein、Z-Image、Krea 2）向けの CivitAI のチェックポイントです。ダウンロードしたものはモデルに取り込まれ、ダウンロードしたファイルは削除されます。SD 1.5 と SDXL のチェックポイントは先に PC で変換が必要です。</string>
+<string name="lb_checkpoint_note">これらはコミュニティのチェックポイントで、アプリが提供・検証したモデルではないため、インポートできなかったり、うまくレンダリングできなかったりする場合があります。そのままインポートできるファミリー（Anima、FLUX.2 Klein、Z-Image、Krea 2）向けの CivitAI のチェックポイントです。ダウンロードしたものはモデルにインポートされ、ダウンロードしたファイルは削除されます。SD 1.5 と SDXL のチェックポイントは先に PC で変換が必要です。</string>
 <string name="import_find_online">CivitAI でモデルを探す</string>
 <string name="lb_open">オンラインで検索</string>
 <string name="lb_search_hint">LoRA を検索、または CivitAI / Hugging Face のリンクを貼り付け</string>
@@ -415,7 +415,7 @@
 <string name="describe_vlm_form">書き方</string>
 <string name="describe_vlm_prose">文章</string>
 <string name="describe_flaws_hint">Qwen3-VL が選んだ画像を見て、おかしく見える点（ぼやけ、余分な指、透かしなど）をネガティブプロンプトとして書き出します。</string>
-<string name="describe_vlm_hint">スマホ上のビジョンモデルで画像を読み、つないだモデルが読む形で書きます。アニメモデルにはタグ、MOSS-Image にはレイアウト、それ以外には文章。ほかより遅く、文章やタグは約15秒、レイアウトは約1分かかります。</string>
+<string name="describe_vlm_hint">端末上のビジョンモデルで画像を読み、接続したモデルが読む形で書きます。アニメモデルにはタグ、MOSS-Image にはレイアウト、それ以外には文章。ほかより遅く、文章やタグは約15秒、レイアウトは約1分かかります。</string>
 <string name="tagger_about">アニメモデル向けに画像から Danbooru タグを生成します：プロンプトの画像ボタンから「タグ」を使います。SmilingWolf の WD tagger を CPU でオフライン実行します。</string>
 <string name="tag_heavier">強く：重み +0.1</string>
 <string name="tag_lighter">弱く：重み −0.1</string>
@@ -461,12 +461,12 @@
 <string name="canvas_cd_delete_selected">選択したノードを削除</string>
 <string name="canvas_cd_clear_selection">選択を解除</string>
 <string name="canvas_cd_picture_fullscreen">画像を全画面表示</string>
-<string name="flows_cd_rename">"%1$s" の名前を変更</string>
-<string name="flows_cd_share">"%1$s" を共有</string>
-<string name="flows_cd_delete">"%1$s" を削除</string>
-<string name="flows_rename_title">"%1$s" の名前を変更</string>
+<string name="flows_cd_rename">「%1$s」の名前を変更</string>
+<string name="flows_cd_share">「%1$s」を共有</string>
+<string name="flows_cd_delete">「%1$s」を削除</string>
+<string name="flows_rename_title">「%1$s」の名前を変更</string>
 <string name="flows_rename">名前を変更</string>
-<string name="flows_delete_title">"%1$s" を削除しますか？</string>
+<string name="flows_delete_title">「%1$s」を削除しますか？</string>
 <string name="flows_delete_body">保存したフローは削除され、元に戻せません。結果に保持された画像には、それを生成したフローのコピーが残ります。キャンバスには影響しません。</string>
 <string name="picture_cd_clear_clip">このクリップをクリア</string>
 <string name="picture_cd_clear_picture">この画像をクリア</string>
@@ -618,9 +618,9 @@
 <string name="results_tri_no">いいえ</string>
 <string name="results_filter_none">なし</string>
 <string name="live_preview_title">生成途中のプレビュー</string>
-<string name="live_preview_note">DiT モデル（Anima、MOSS、FLUX.2、Z-Image など）の生成中に画像ができていく様子を表示し、うまくいかない生成を早めに止められます。</string>
+<string name="live_preview_note">DiT モデル（Anima、MOSS、FLUX.2、Z-Image など）のレンダリング中に画像ができていく様子を表示し、うまくいかないレンダリングを早めに止められます。</string>
 <string name="live_preview_label">生成途中の画像を表示</string>
-<string name="live_preview_hint">各ステップで出力ノードに簡易プレビューを表示します。実測では、オンでもオフでも生成時間は同じで、完成画像も同一です。</string>
+<string name="live_preview_hint">各ステップで出力ノードに簡易プレビューを表示します。実測では、オンでもオフでもレンダリング時間は同じで、完成画像も同一です。</string>
 <string name="png_info_title">保存される画像</string>
 <string name="png_info_note">画像がアプリの外に出るときに一緒に記録される情報です。</string>
 <string name="png_info">作り方を画像に書き込む</string>
@@ -646,7 +646,7 @@
 <string name="inspector_reference_hint">モデルが読み取る、この画像の部分です。描き直されることはなく、独自の形を保ちます。出力サイズに合わせて変形されることはありません。</string>
 <string name="inspector_reference_denoise_warning">⚠ デノイズは %1$s です。参照が接続されている場合、1.0 未満ではあなたの画像が出発点として使われ、同時に「それを保つように」という参照としても使われます。そのため、結果はたいてい元のまま戻ってきます。編集するにはデノイズを 1.0 に設定してください。</string>
 <string name="h3_edit_note">MiniMax H3 Image の編集は約 240 万画素（1536x1536）以上で描きます。それより小さいとぼやけます。8 Elite で約 5 分、参照があるとさらにかかります。</string>
-<string name="h3_edit_no_room">MiniMax H3 Image では、これらの画像がこのスマートフォンに収まりません。参照を減らすか、小さくしてください。</string>
+<string name="h3_edit_no_room">MiniMax H3 Image では、これらの画像がこの端末に収まりません。参照を減らすか、小さくしてください。</string>
 <string name="inspector_picture_too_small">この画像は %1$dx%2$d で、求められている %3$dx%4$d より小さいです。帯の部分は切り抜きではなく余白です。拡大しても柔らかくなるだけです。</string>
 <string name="inspector_crop_locked">固定中 · 移動やズームには固定を解除</string>
 <string name="inspector_crop_locked_out">固定中 · 移動やズームには固定を解除 · 出力 %1$dx%2$d</string>
@@ -683,9 +683,9 @@
 <string name="inspector_cd_edit_tile">%1$s を編集</string>
 <string name="inspector_sweep_title">%1$s のバッチ</string>
 <string name="inspector_pick_up_to">最大 %1$d 個まで選択</string>
-<string name="inspector_from">\"from  %1$s\"</string>
-<string name="inspector_to">\"to  %1$s\"</string>
-<string name="inspector_step">\"step  %1$s\"</string>
+<string name="inspector_from">"開始  %1$s"</string>
+<string name="inspector_to">"終了  %1$s"</string>
+<string name="inspector_step">"刻み  %1$s"</string>
 <string name="inspector_not_sweeping">バッチはオフです。このつまみは値を保持します</string>
 <string name="inspector_sweep_runs">%1$d 回の実行 · %2$s</string>
 <string name="inspector_release">解除</string>
@@ -727,7 +727,7 @@
 <string name="models_family_flux3">約 6.2 GB。8 Gen 3 以降。Black Forest Labs の最新の画像モデル：シャープな精細さと優れたプロンプト追従性、16ステップ。8 Elite で 512x512 約 45 秒、1024x1024 約 2 分。テキストから画像のみ。FLUX Kommunity License の下で提供されます。Wi-Fi をお使いください。</string>
 <string name="models_family_flux1">約 10.8 GB。RAM 12 GB 以上の端末、8 Elite 以降。Black Forest Labs の FLUX.1 dev：512x512 で約 4 分、1024x1024 で約 6 分、20ステップ。テキストから画像とインペイント。FLUX.1 Fill dev は BFL のインペイント専用モデルで、dev に加えて 6.8 GB：埋める穴を見て描くので、新しい部分が周囲になじみます（インペイントのみ）。非商用利用のみ。</string>
 <string name="models_family_fibo2">約 8.4 GB。8 Gen 3 以降、RAM 12 GB。Bria の Fibo 2.0 Edit：画像を接続して変更したい内容を伝えると、4ステップで編集します。画像の残りの部分は保持され、看板に文字を書きます。画像なしではテキストから画像モデルにもなります：8 Elite で 896x1600、約 1 分。Fibo 2.0 Dev はベースモデルで、Edit と併用すると 4.9 GB 増えます：30ステップで、より遅く、プロンプトにより忠実です（8 Elite で 1024x1024、約 30 分）。RMBG 3.0 は Edit をもとにした背景除去モデルで、さらに 4.9 GB：フローの「背景を削除」、またはマスクエディタの被写体ボタン（8 Elite で 768x1024、約 3 分）。非商用ライセンス（Bria）。Wi-Fi をお使いください。</string>
-<string name="models_family_h3image">約 15 GB（テキストエンコーダーを共有する Krea 2 と併用時は 13 GB）。RAM 12 GB 以上の端末、8 Gen 3 以降。MiniMax の H3 動画モデルから作られた画像モデル：6ステップ、CFG なし：8 Elite で 1024x1024、約 1 分 45 秒（8 Gen 3 ではもう少しかかります）。看板などの文字が得意です。テキストから画像、画像編集（約 1536x1536 以上）、画像から画像に対応。欧州連合、英国、韓国、米国ではライセンスの対象外です。Wi-Fi をお使いください。</string>
+<string name="models_family_h3image">約 15 GB（テキストエンコーダを共有する Krea 2 と併用時は 13 GB）。RAM 12 GB 以上の端末、8 Gen 3 以降。MiniMax の H3 動画モデルから作られた画像モデル：6ステップ、CFG なし：8 Elite で 1024x1024、約 1 分 45 秒（8 Gen 3 ではもう少しかかります）。看板などの文字が得意です。テキストから画像、画像編集（約 1536x1536 以上）、画像から画像に対応。欧州連合、英国、韓国、米国ではライセンスの対象外です。Wi-Fi をお使いください。</string>
 <string name="models_family_other">各約 3.5 GB、展開中は約 7.5 GB の空きが必要です。Wi-Fi をお使いください。</string>
 <string name="models_import_checkpoint">チェックポイントをインポート</string>
 <string name="models_import_dit_body">.safetensors または .gguf を1つ。CivitAI や Hugging Face のチェックポイントをそのまま使います。変換はしません。Klein 4B と Z-Image のものはテキストエンコーダと VAE を借ります（取得に最大 2.6 GB、そのモデルを持っていれば不要）。Klein 9B と Krea 2 のものは独自のコピーを取得します（4.8 GB と 2.6 GB）。端末の RAM の約半分より大きいファイルは、レンダリング中に Android に強制終了される可能性が高いです。</string>
@@ -759,7 +759,7 @@
 <string name="model_hide">隠す</string>
 <string name="model_cancel_download">ダウンロードをキャンセル</string>
 <string name="model_not_now">今はしない</string>
-<string name="harness_sampling_progress">\"sampling  %1$d / %2$d\"</string>
+<string name="harness_sampling_progress">"サンプリング中  %1$d / %2$d"</string>
 <string name="harness_cd_latest_vae">最新の vae_decode の出力</string>
 <string name="run_picture_unreadable">その画像は読み取れませんでした</string>
 <string name="model_downloaded_named">%1$s をダウンロードしました</string>
@@ -772,12 +772,12 @@
 <string name="models_no_engine_arch">%1$s はまだこの端末の NPU（v%2$d）では動作しません：これらのモデルが使うエンジンがまだビルドされていません。SD 1.5、SDXL、Anima のモデルは動作します</string>
 <string name="dit_no_engine_arch">この NPU（v%1$d）にはまだ対応していません：これらのモデルが使うエンジンがまだビルドされていません</string>
 <string name="dit_no_hmx">%1$s では NPU の行列ユニットをオフにして動作し、CPU でデコードします：正しい画像になりますが、はるかに低速です（8s Gen 4 の Z-Image：512 で約 23 分、1024 で約 47 分）。⋮ 「NPU をテスト」はより速い修正方法を見つける助けになります</string>
-<string name="dit_i8_hmx">%1$s では NPU の行列ユニットを 8 ビットモードで使い（16 ビットモードは絵が正しくなりません）、CPU でデコードします。起動のたびに確認し、8 ビットモードも正しくなければユニットをオフにして動作します（絵は正しいが、ずっと遅くなります）</string>
+<string name="dit_i8_hmx">%1$s では NPU の行列ユニットを 8 ビットモードで使い（16 ビットモードでは画像が正しくなりません）、CPU でデコードします。起動のたびに確認し、8 ビットモードも正しくなければユニットをオフにして動作します（画像は正しいものの、ずっと遅くなります）</string>
 <string name="dit_hvx_only">%1$s では DiT モデルは CPU で動作します：そこの NPU は最初のステップを終えられません。低速です：512x512 の画像に約 15〜20 分かかります</string>
 <string name="dit_chip_blocked">まだ %1$s では動作しません：そこでのテストはどれもノイズになりました。インストールされている場合は、削除すると容量が空きます</string>
 <string name="wan_int8_experimental">%1$s では実験的な対応です：同じ動作に設定した別の端末で確認済みで、実機ではまだ確認していません</string>
 <string name="moss_q8_note">標準の SFT より細部がきれいです。ダウンロードは 3.2 GB ではなく 5.7 GB で、最初の実行で 12.2 GB のコピーも作ります。実際の 8 Gen 1 ではまだ確認していません</string>
-<string name="wan_gen1_note">%1$s では実験的な対応です：テキストまたは画像から最長 %2$s 秒の動画を作ります。同じ動作に設定した別の端末で確認済みで、実機ではまだ確認していません。最初の動画で、NPU 用に 5.1 GB のモデルのコピーが追加されます</string>
+<string name="wan_gen1_note">%1$s では実験的な対応です：テキストまたは画像から最長 %2$s 秒のクリップを作ります。同じ動作に設定した別の端末で確認済みで、実機ではまだ確認していません。最初のクリップで、NPU 用に 5.1 GB のモデルのコピーが追加されます</string>
 <string name="moss_experimental">%1$s では実験的な対応です：実機ではまだ動かしていません</string>
 <string name="wan_int8_blocked">%1$s での Wan 動画には NPU の 8 ビットモードが必要ですが、この端末ではオフになっているか、チェックに失敗しました</string>
 <string name="video_fp16_blocked">%1$s には NPU の 16 ビットモードが必要ですが、この端末では正しい結果になりません</string>
@@ -788,7 +788,7 @@
 <string name="diagnose_starting">開始中…</string>
 <string name="diagnose_progress">%2$d 件中 %1$d 件：%3$s</string>
 <string name="diagnose_keep_open">アプリを開いたままにしてください。完了するとレポートが開きます。いつものように共有してください。</string>
-<string name="diagnose_picture_note">診断ではこの画像を、その設定とシードで再レンダリングし、すべての画像を結果に1つのグループとして保存して、送信できるレポートを開きます。</string>
+<string name="diagnose_picture_note">診断ではこの画像を、その設定とシードで再レンダリングし、レンダリングしたすべての画像を結果に1つのグループとして保持して、送信できるレポートを開きます。</string>
 <string name="diagnose_speed">速度チェック</string>
 <string name="diagnose_speed_detail">そのまま1回レンダリングし、処理の各部分の時間を測ります。時間がかかりすぎた画像向けです。</string>
 <string name="diagnose_quick">クイックチェック</string>
@@ -851,7 +851,7 @@
 <string name="hint_what_draw">描く内容</string>
 <string name="prompt_prefix_title">プレフィックス</string>
 <string name="prompt_prefix_label">%1$s の固定プロンプト</string>
-<string name="prompt_prefix_hint">このモデルで生成するたびにプロンプトの前に付きます。この端末にモデルごとに保存されます。</string>
+<string name="prompt_prefix_hint">このモデルでレンダリングするたびにプロンプトの前に付きます。この端末にモデルごとに保存されます。</string>
 <string name="hint_negative">画像に入れたくないもの</string>
 <string name="hint_encoding_noise_picture">画像のシードではなく、エンコーディングノイズです。結果はわずかしか変わらないので、固定したままにしてください。重要なのはサンプルノードのシードです。</string>
 <string name="hint_paint_picture_above">上の画像に描いてください</string>
@@ -859,7 +859,7 @@
 <string name="hint_mask_feather">マスクの縁をぼかします</string>
 <string name="hint_only_masked_full">マスク周辺の切り抜き範囲で生成します：塗った場所はより精細に、画像の残りはフル解像度を保ちます。マスクが画像の大部分を覆う場合は無視されます。</string>
 <string name="hint_stitch_full">オフ：結果は選んだフレームです。オン：元の写真全体に、写真自体のサイズで貼り戻されます。</string>
-<string name="hint_upscaler">実写かアニメか。それぞれの矢印で使うモデルを選べます(「設定」の「モデル」と同じ)</string>
+<string name="hint_upscaler">実写かアニメか。それぞれの矢印で使うモデルを選べます（設定 → モデル と同じ）</string>
 <string name="hint_tap_select">手で塗る代わりに、マスクエディタでオブジェクトをタップして選択します</string>
 <string name="hint_pick_select">手で塗る代わりに、新しい写真ごとに服、顔、髪、靴、バッグを自動でマスクします</string>
 <string name="hint_auto_crop_inpaint">写真全体が収まるようにし、フレームに入らない部分はパディングします。クロップウィンドウはありません</string>
@@ -923,7 +923,7 @@
 <string name="flow_i2v_about">画像をクリップの最初のフレームにして、プロンプトの指定どおりに動かします。デフォルトは Wan 2.2 Turbo です。速さを求めるなら動画ノードで Neodragon を選んでください。</string>
 <string name="flow_i2v_about_gen1">画像を短いクリップの最初のフレームにして、プロンプトの指定どおりに Wan 2.2 Turbo で動かします。</string>
 <string name="hint_wan_seconds">クリップの長さ（秒）で、各秒24フレームです。0 にすると静止画1枚になります。480p で5秒だと、8 Elite で約3分かかります。</string>
-<string name="hint_wan_seconds_gen1">クリップの長さ（秒）で、各秒24フレームです。短いほど早く終わります。</string>
+<string name="hint_wan_seconds_gen1">クリップの長さ（秒）で、1秒あたり24フレームです。短いほど早く終わります。</string>
 <string name="hint_wan_size">推奨: 1280x704 または 704x1280。Wan 2.2 が想定しているサイズです。832x480 または 480x832 は約3倍速いですが、柔らかく見えたり歪んだりすることがあります。1280x704 分のピクセル数までの任意の形が使え、超えるともう一方の辺が縮みます。</string>
 <string name="hint_wan14_size">推奨: 顔や細部には 1280x720 または 720x1280（8 Elite で1秒に約12分）。まず試すなら 832x480 または 480x832（1秒に約5分）ですが、顔は柔らかくなります。1280x720 分のピクセル数までの任意の形が使え、超えるともう一方の辺が縮みます。</string>
 <string name="hint_wan13_size">832x480 または 480x832 がネイティブサイズで、作れる最大です。小さいほど速くなります。832x480 分のピクセル数までの任意の形が使え、超えるともう一方の辺が縮みます。</string>
@@ -1030,7 +1030,7 @@
 <string name="knob_only_masked">マスク部分のみ</string>
 <string name="knob_tap_select">タップで選択</string>
 <string name="knob_pick_select">名前で選択</string>
-<string name="knob_locked">\"%1$s  （ロック中）\"</string>
+<string name="knob_locked">"%1$s  （ロック中）"</string>
 <plurals name="log_batching_seeds">
         <item quantity="other">%1$d 件のシードをバッチ処理中</item>
     </plurals>
@@ -1071,7 +1071,7 @@
 <!-- Data-backed labels shown by model tools and the node palette. -->
 <string name="describe_promptgen_label">説明 (Florence-2 PromptGen)</string>
 <string name="describe_wd_label">タグ (WD ViT v3)</string>
-<string name="describe_vlm_label">スマート記述 (Qwen3-VL 4B)</string>
+<string name="describe_vlm_label">スマート説明 (Qwen3-VL 4B)</string>
 <string name="prompt_engine_label">プロンプトエンジン</string>
 <string name="prompt_model_used">モデル: %1$s</string>
 <string name="prompt_model_from">モデル: %1$s（%2$s から）</string>
@@ -1086,13 +1086,13 @@
 <string name="upscaler_remacri_about">foolhardy による 4x-Remacri: フィルムグレインや肌、布の質感を残します。フルサイズの ESRGAN です。</string>
 <string name="upscaler_ultrasharp_label">UltraSharp 4x</string>
 <string name="upscaler_ultrasharp_about">Kim2091 による 4x-UltraSharp のフルモデル: 細部が豊かで質感を残します。写真にもイラストにも。</string>
-<string name="upscaler_choice_title">拡大ボタン</string>
-<string name="upscaler_choice_note">「実写」と「アニメ」ボタンが使うモデルです。どこで拡大しても適用されます。端末にまだないモデルは、拡大画面にダウンロードボタンが出ます。</string>
+<string name="upscaler_choice_title">アップスケールボタン</string>
+<string name="upscaler_choice_note">「実写 4x」と「アニメ 4x」ボタンが使うモデルです。どこでアップスケールしても適用されます。端末にまだないモデルは、アップスケール画面にダウンロードボタンが出ます。</string>
 <string name="upscaler_choice_realistic">実写用アップスケーラー</string>
 <string name="upscaler_choice_anime">アニメ用アップスケーラー</string>
 <string name="upscaler_choice_builtin">内蔵: %1$s</string>
 <string name="upscaler_choice_download">%1$s (ダウンロード、%2$d MB)</string>
-<string name="upscale_choose_in_settings">各ボタンが使うモデルは「設定」の「モデル」で選べます。</string>
+<string name="upscale_choose_in_settings">各ボタンが使うモデルは 設定 → モデル で選べます。</string>
 <string name="palette_tab_common">よく使うもの</string>
 <string name="palette_tab_generate">生成</string>
 <string name="palette_tab_inpaint">インペイント</string>
@@ -1116,7 +1116,7 @@
 <string name="palette_about_video">プロンプト、またはプロンプトと写真から2秒のクリップを作ります</string>
 <string name="palette_about_segment_model">インペイントに接続し、そのマスクエディタでオブジェクトをタップして選択します</string>
 <string name="inspector_cd_node_image">このノードの画像</string>
-<string name="batch_node_knob">\"%1$s  %2$s\"</string>
+<string name="batch_node_knob">"%1$s  %2$s"</string>
 <string name="mask_download_parser">自動セグメントするには、モデル → ツール で %1$s をダウンロードしてください</string>
 <string name="mask_no_picture_to_pick">まだ選べる画像がありません。画像ノードで画像を選んでください</string>
 <string name="mask_pick_failed">選択できませんでした: %1$s</string>
@@ -1142,7 +1142,7 @@
 <string name="run_download_auto_segmenter">ノード \"%1$s\": このマスクは名前で選ばれました。モデル → ツール で %2$s をダウンロードしてください</string>
 <string name="run_finding_tapped_objects">タップした対象を探しています</string>
 <string name="run_finding_picked_objects">選択したものを探しています</string>
-<string name="run_matte_needs_photo">ノード \"%1$s\": 背景を削除する写真をつないでください</string>
+<string name="run_matte_needs_photo">ノード「%1$s」: 背景を削除する写真を接続してください</string>
 <string name="run_matte_done">背景を削除しました、%1$s</string>
 <string name="run_subject_not_found">被写体マスクは別の画像で作られました。マスクを開いて、もう一度被写体を探してください</string>
 <string name="run_nothing_found_tapped">タップした場所には何も見つかりませんでした。範囲を塗ってから、もう一度実行してください</string>
@@ -1155,7 +1155,7 @@
 <string name="run_editing_marked_area">マークした範囲を編集しています</string>
 <string name="run_repainting_marked_area">マークした範囲を描き直しています</string>
 <string name="run_controlnet_picture_missing">ControlNet の画像が読み取れなくなりました。選び直してください</string>
-<string name="run_mask_picture_missing">マスク画像が読み取れなくなりました。マスク編集で読み込み直してください</string>
+<string name="run_mask_picture_missing">マスク画像が読み取れなくなりました。マスクエディタで読み込み直してください</string>
 <string name="run_ip_adapter_picture_missing">IP-Adapter の画像が読み取れなくなりました。選び直してください</string>
 <string name="run_skip_controlnet">ControlNet の画像ノード \"%1$s\" が空です。ControlNet なしで描画します</string>
 <string name="run_skip_ipadapter">IP-Adapter の画像ノード \"%1$s\" が空です。IP-Adapter なしで描画します</string>
@@ -1337,8 +1337,8 @@
 <string name="run_hires_no_upscaler">ハイレゾ修正をスキップしました：アップスケーラーがインストールされていません。モデルでダウンロードしてください</string>
 <string name="run_hires_too_large">ハイレゾ修正をスキップしました：%1$dx%2$d は 2 倍にするには大きすぎます</string>
 <string name="run_hires_no_square">ハイレゾ修正をスキップしました：そのためのモデルを %1$dx%2$d で読み込めませんでした</string>
-<string name="run_hires_not_this_model">ハイレゾ修正をスキップしました：このモデルはディテールを描き直せません</string>
-<string name="run_hires_not_redrawn">ハイレゾ修正：ディテールを描き直せませんでした。拡大した画像を残します</string>
+<string name="run_hires_not_this_model">Hires fix をスキップしました：このモデルは細部を描き直せません</string>
+<string name="run_hires_not_redrawn">Hires fix：細部を描き直せませんでした。アップスケールした画像を残します</string>
 <string name="run_hires_upscaling">ハイレゾ修正：×2 にアップスケール中</string>
 <string name="run_enlarging">×2 に拡大中</string>
 <string name="run_enlarge_no_upscaler">拡大しませんでした：アップスケーラーがインストールされていません。モデルでダウンロードしてください</string>
@@ -1461,7 +1461,7 @@
 <string name="support_coffee">コーヒーをおごる</string>
 <string name="viewer_hide_buttons">ボタンを隠す</string>
 <string name="viewer_show_buttons">ボタンを表示</string>
-<string name="support_afdian">Afdian（爱发电）、中国からの支援に</string>
+<string name="support_afdian">Afdian（爱发电）、中国の支援者向け</string>
 <string name="support_title">Nightmare を支援</string>
 <string name="support_body">Nightmare は無料で、私が一人で開発しています。寄付は、開発を速いペースで続ける大きな助けになります。ありがとうございます！</string>
 <string name="support_more">その他のプロジェクト</string>
@@ -1529,7 +1529,7 @@
 <string name="clip_unreadable">このクリップは再生できません</string>
 <string name="cd_kept_picture">保持された画像</string>
 <string name="flow_this_chip">このチップ</string>
-<string name="flows_section_advanced">高度な設定</string>
+<string name="flows_section_advanced">アドバンスト</string>
 <string name="flows_section_pictures">画像</string>
 <string name="flows_section_faces">顔</string>
 <string name="flows_section_edit">編集</string>
@@ -1590,14 +1590,14 @@
 <string name="run_smooth_chip">スムーズモーションには Snapdragon 8 Gen 3 以降が必要です。クリップは %1$s fps のままです</string>
 <string name="run_smooth_size">スムーズモーションは最大 1280x736 または 736x1280 まで対応します；%1$s はそれより大きいです。クリップは %2$s fps のままです</string>
 <string name="run_smooth_failed">スムーズモーションに失敗しました（%1$s）。クリップは %2$s fps のままです</string>
-<string name="run_frames_kept">クリップの生成は終わっており、フレームは1日間、または一時ファイルを消去するまで保存されます。もう一度「実行」を押すと、生成し直さずに仕上げます</string>
+<string name="run_frames_kept">クリップのレンダリングは終わっており、フレームは1日間、または一時ファイルを消去するまで保存されます。もう一度「実行」を押すと、レンダリングし直さずに仕上げます</string>
 <string name="interp_about">各ペアの間に新しいフレームを生成して Wan クリップのフレームレートを2倍にします。動画ノードのスムーズモーションスイッチ用です (IFRNet, MIT)。</string>
 <string name="models_delete_interp_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。スムーズモーションがオンの動画ノードは再度要求します。</string>
 <string name="whole_body_about">人物の体・手・顔を読み取ります (DWPose, Apache 2.0)。Swap モデルの openpose と、モーション転送の Pose モードの全フレームで使います。</string>
 <string name="models_delete_whole_body_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。Pose モードのモーション転送と、手と顔も読み取る openpose は再度要求します。</string>
 <string name="snapref_about">LoRA なしで、1枚の画像から Anima に同じキャラクターを描かせます (SnapRef v3、作者 0ppxnhximxr、CircleStone 非商用ライセンス: 商用利用不可)。</string>
 <string name="models_delete_snapref_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。Anima にキャラクターの画像を渡すと再度要求されます。</string>
-<string name="snapref_needs_chip">Anima のキャラクター参照には 8 Elite 以降が必要です。参照画像を外すと、参照なしで生成できます</string>
+<string name="snapref_needs_chip">Anima のキャラクター参照には 8 Elite 以降が必要です。参照画像を外すと、参照なしでレンダリングできます</string>
 <string name="snapref_characters">キャラクター</string>
 <string name="snapref_one">1人</string>
 <string name="snapref_two">2人</string>
@@ -1614,18 +1614,11 @@
 <string name="licence_h3_terms">MiniMax H3 は MiniMax が作成し、MiniMax H3 Community License のもとで共有されています。ダウンロードすると、そのライセンスに同意したことになります。要点は次のとおりです：\n\n• 欧州連合、英国、韓国、米国での使用は対象外です。そこではダウンロードも使用もしないでください。\n• これで作成して公開するものには、AI で作成されたことを明記しなければなりません。\n• そのクリップを他の AI モデルの学習や改善に使うことはできません。\n• その利用ポリシーが適用されます：違法または有害なものは禁止です。\n\nNightmare は、このモデルを使用する箇所に \"Powered by MiniMax H3\" と表示します。</string>
 <string name="mb_powered_h3img">Powered by MiniMax-H3-Image</string>
 <string name="licence_h3img_title">MiniMax-H3-Image Community License</string>
-<string name="licence_h3img_terms">MiniMax-H3-Image は MiniMax が作成し、MiniMax-H3-Image Community License のもとで共有されています。ダウンロードすると、そのライセンスに同意したことになります。要点は次のとおりです：
-
-• 欧州連合、英国、韓国、米国での使用は対象外です。そこではダウンロードも使用もしないでください。
-• これで作成して公開するものには、AI で作成されたことを明記しなければなりません。
-• その画像を他の AI モデルの学習や改善に使うことはできません。
-• その利用ポリシーが適用されます：違法または有害なものは禁止です。
-
-Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-Image\" と表示します。</string>
+<string name="licence_h3img_terms">MiniMax-H3-Image は MiniMax が作成し、MiniMax-H3-Image Community License のもとで共有されています。ダウンロードすると、そのライセンスに同意したことになります。要点は次のとおりです：\n\n• 欧州連合、英国、韓国、米国での使用は対象外です。そこではダウンロードも使用もしないでください。\n• これで作成して公開するものには、AI で作成されたことを明記しなければなりません。\n• その画像を他の AI モデルの学習や改善に使うことはできません。\n• その利用ポリシーが適用されます：違法または有害なものは禁止です。\n\nNightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-Image\" と表示します。</string>
 <string name="licence_read">ライセンス全文を読む</string>
 <string name="licence_accept">同意してダウンロード</string>
 <string name="hint_h3_size">384x384 が最速です。最大で 768x1344 相当のピクセル数まで；サイズが大きいほど収まる秒数は少なくなります（下の注記に条件が書かれています）。384 未満にはしないでください：小さいクリップは色が失われます。</string>
-<string name="hint_h3_seconds">クリップの長さ（秒）で、H3 独自の刻みです：0.9〜5.2秒（24 fps で22〜124フレーム）。8 Elite 以降では 384x384 以下で 10.1 秒も選べます。384x384 で3.0秒の生成には 8 Elite で約6分かかります；サイズが大きいほど、最長のクリップは短くなります。</string>
+<string name="hint_h3_seconds">クリップの長さ（秒）で、H3 独自の刻みです：0.9〜5.2秒（24 fps で22〜124フレーム）。8 Elite 以降では、384x384 以下なら 10.1秒にもできます。384x384 で3.0秒の生成には 8 Elite で約6分かかります；サイズが大きいほど、最長のクリップは短くなります。</string>
 <string name="hint_prompt_h3">MiniMax H3 は、例のようにプロンプトをセクションで読み取ります：subject_definitions（画面に映る人物とその声：S1 is a woman in her thirties with a calm, low voice）、detailed_description（シーン、カメラ、長さ、そして発話される言葉を &lt;d&gt;[English] Hello there.&lt;/d&gt; のように記述。言語は問いません）、overall_soundscape（音：rain on the window）、non_diegetic_music（BGM。無しの場合は N/A）。セクションを省略するには N/A と書きます。1行だけのシンプルなプロンプトでも機能しますが、その場合はセリフも音楽もありません。</string>
 <!-- Heat on a video render (BatteryHeat.kt) -->
 <string name="heat_title">発熱</string>
@@ -1672,14 +1665,14 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
 <string name="run_moss_layout">そのレイアウトで生成中</string>
     <string name="run_decoded_twice">画像がノイズになったため、もう一度デコードしました</string>
     <string name="run_clip_flat">このクリップは単色になりました（RGB %1$s）</string>
-<string name="run_auto_retry">このスマホに合わせて設定を調整しました。もう一度実行します</string>
+<string name="run_auto_retry">この端末に合わせて設定を調整しました。もう一度実行します</string>
 <string name="run_layout_outside">レイアウトのボックスが画像の外にあります。画像の上に移動してください</string>
 <string name="layout_tab">レイアウト</string>
 <string name="layout_none">ボックスを描いて、何をどこに置くかを指定します</string>
 <string name="layout_count">ボックス: %1$d</string>
 <string name="bar_htp">HTP: %1$s</string>
 <string name="bar_htp_none">なし</string>
-<string name="layout_note">画像の中のもの一つひとつにボックスを描き、それが何かを指定します。プロンプトは画像全体を記述します。空白部分をドラッグするとボックスを描け、ボックスをドラッグすると移動でき、その点をドラッグするとサイズを変更できます。</string>
+<string name="layout_note">画像の中のもの一つひとつにボックスを描き、それが何かを指定します。プロンプトは画像全体を記述します。空白部分をドラッグするとボックスを描け、ボックスをドラッグすると移動でき、角の点をドラッグするとサイズを変更できます。端は画像の中央と他のボックスにスナップします。</string>
 <string name="layout_note_inpaint">新しく入れるもの一つひとつの位置にボックスを描き、それが何かを指定します。ボックスはマスクで塗ったのと同じく描き直されるので、ボックスだけで十分です。プロンプトは編集後の画像全体を記述します。きれいに編集するにはノイズ除去を1のままにしてください。</string>
 <string name="layout_object">オブジェクト</string>
 <string name="layout_character">キャラクター</string>
@@ -1695,23 +1688,23 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
 <string name="layout_caption">見た目</string>
 <string name="layout_words">正確な文字列</string>
 <string name="layout_words_needed">テキストボックスには文字列が必要です</string>
-<string name="shell_ram_chip">RAM %1$s / %2$s GB free · CPU %3$s° GPU %4$s° NPU %5$s° Battery %6$s°</string>
+<string name="shell_ram_chip">RAM 空き %1$s / %2$s GB · CPU %3$s° GPU %4$s° NPU %5$s° バッテリー %6$s°</string>
 <string name="chip_temps">チップの温度を表示</string>
 <string name="chip_temps_hint">RAM の行には、バッテリーの代わりに CPU、GPU、NPU（それぞれ最も熱いセンサー）が表示されます。発熱の警告は引き続きバッテリーに従います。</string>
 <string name="dit_area_too_big">%1$dx%2$d は、このモデルが端末でレンダリングできる大きさを超えています。形は自由ですが、合計 %3$dx%4$d ピクセル以内にしてください：3840x2160（4K）なら収まります。</string>
-    <string name="full_log">完全なログ</string>
+    <string name="full_log">ログ全体</string>
     <string name="filter_title">コンテンツフィルター</string>
-    <string name="filter_note">表示や保存の前に、裸の結果を隠します。</string>
+    <string name="filter_note">表示や保存の前に、ヌードを含む結果を隠します。</string>
     <string name="filter_switch">ヌードをフィルター</string>
-    <string name="filter_switch_hint">すべての画像と動画をスマホ上で確認します。フィルターに引っかかった結果は、説明付きで実行を止めます。</string>
-    <string name="filter_about">コンテンツフィルター用に、各結果のヌード度をスマホ上で判定します（OpenNSFW2、MIT、Yahoo の open_nsfw に基づく）。</string>
+    <string name="filter_switch_hint">すべての画像と動画を端末上で確認します。フィルターに引っかかった結果は、説明付きで実行を止めます。</string>
+    <string name="filter_about">コンテンツフィルター用に、各結果のヌード度を端末上で判定します（OpenNSFW2、MIT、Yahoo の open_nsfw に基づく）。</string>
     <string name="models_delete_filter_body">%1$d MB を解放します。戻すには %2$d MB のダウンロードが必要です。コンテンツフィルターがオンの間は、次の実行で再び求められます。</string>
     <string name="dup_title">空き容量を増やす</string>
-    <string name="dup_body">同じファイル（テキストエンコーダー、VAE、トークナイザー）を使うモデルは、インポートしたものも含め、それぞれコピーを持っていることがあります。1 つを残し、ほかのモデルはそれを読みます。削除の前に、ファイルごとに空く容量を表示します。</string>
+    <string name="dup_body">同じファイル（テキストエンコーダ、VAE、トークナイザー）を使うモデルは、インポートしたものも含め、それぞれコピーを持っていることがあります。1 つを残し、ほかのモデルはそれを読みます。削除の前に、ファイルごとに空く容量を表示します。</string>
     <string name="dup_action">重複を探す</string>
     <string name="dup_looking">同じファイルを探しています…</string>
     <string name="dup_checking">%1$s を確認中…</string>
-    <string name="dup_shared_folder">共有パーツフォルダー</string>
+    <string name="dup_shared_folder">共有パーツフォルダ</string>
     <string name="dup_line">%1$s、%2$s、%3$s 内（%4$s のコピーを読みます）</string>
     <string name="models_delete_kept">%1$s は残します: %2$s が使っています。</string>
     <string name="run_on_menu">実行先: %1$s</string>
@@ -1723,11 +1716,11 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="run_on_recommended">（おすすめ）</string>
     <string name="run_on_auto_detail">アプリが決めます。この端末では: %1$s。</string>
     <string name="run_on_npu_detail">Snapdragon の NPU。</string>
-    <string name="run_on_auto_int8_detail">アプリが決めます。この端末では: %1$s。16ビットより速く、同じシードでも絵が少し変わります。16ビットにするには NPU を選んでください。</string>
+    <string name="run_on_auto_int8_detail">アプリが決めます。この端末では: %1$s。16ビットより速く、同じシードでも画像が少し変わります。16ビットにするには NPU を選んでください。</string>
     <string name="run_on_npu_16bit_detail">Snapdragon の NPU（16ビット）。INT8 より遅くなります。</string>
     <string name="run_on_int8">NPU、高速 (INT8)</string>
-    <string name="run_on_int8_detail">より速くなります。同じシードでも絵が少し変わります。</string>
-    <string name="run_on_int8_video_detail">大きいサイズの動画で速くなります。同じシードでも動画が少し変わります。</string>
+    <string name="run_on_int8_detail">より速くなります。同じシードでも画像が少し変わります。</string>
+    <string name="run_on_int8_video_detail">大きいクリップで速くなります。同じシードでもクリップが少し変わります。</string>
     <string name="run_on_int8_chip">INT8 モードには 8 Gen 3、8 Elite、8 Elite Gen 5 のいずれかが必要です。</string>
     <string name="run_on_int8_weights">このファイルは16ビットまたはK-quantのため、INT8でも速くなりません。fp8、Q8_0、Q4_0の重みが必要です。</string>
     <string name="run_on_int8_always">このチップの NPU は、このモデルを常に INT8 で実行します。</string>
@@ -1735,7 +1728,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="run_on_cpu_detail">すべて CPU で実行します。遅いですが、どの端末でも動きます。</string>
     <string name="run_on_no_opencl">この端末には GPU で実行するのに必要な OpenCL ドライバーがありません。</string>
     <string name="run_on_gpu_failed">この端末の GPU ではエンジンが起動しませんでした。</string>
-    <string name="run_on_untested">このモデルの系統は、まだ GPU で試していません。</string>
+    <string name="run_on_untested">このモデルファミリーは、まだ GPU で試していません。</string>
     <string name="run_on_not_gguf">重みが GPU に必要な GGUF ファイルではありません。GGUF 版をインポートしてください。</string>
     <string name="run_on_no_npu">この端末には Snapdragon の NPU がありません。</string>
     <string name="run_on_npu_hangs">このチップの NPU はこれらのモデルで止まるため、CPU で実行します。</string>
@@ -1744,7 +1737,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="dup_confirm">%1$d MB の余分なコピーを削除しますか？</string>
     <string name="dup_confirm_body">すべてのモデルはそのまま動きます。残したコピーを読むためです。あとでそれを持つモデルを削除すると、ファイルはほかのモデルに引き継がれます。</string>
     <string name="exit_busy_title">Nightmare を終了しますか？</string>
-    <string name="exit_busy_body">ダウンロードまたは生成がまだ実行中です。バックグラウンドで続けるか、停止して終了します。</string>
+    <string name="exit_busy_body">ダウンロードまたはレンダリングがまだ実行中です。バックグラウンドで続けるか、停止して終了します。</string>
     <string name="exit_keep_running">実行を続ける</string>
     <string name="exit_stop_and_exit">停止して終了</string>
     <string name="notification_free_memory">メモリを解放</string>
@@ -1762,11 +1755,11 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="hint_music_key">曲のキー。auto なら説明に合わせてモデルが決めます。</string>
     <string name="hint_music_seed">0なら毎回新しい曲。数字を固定すると同じ曲をもう一度作れます。</string>
     <string name="flow_music_name">音楽</string>
-    <string name="flow_music_about">スタイルの説明と歌詞から、ACE-Step 1.5 がスマホ上で曲を作ります。8 Eliteで30秒の曲に約1分。</string>
+    <string name="flow_music_about">スタイルの説明と歌詞から、ACE-Step 1.5 が端末上で曲を作ります。8 Elite で30秒の曲に約1分。</string>
     <string name="music_tool_label">音楽（ACE-Step 1.5）</string>
-    <string name="music_about">説明と歌詞から NPU 上で曲を作ります。ACE-Step 1.5 turbo (MIT) とそのテキストエンコーダー・VAE、歌詞にメロディを付けるプランナー。「使う」で音楽フローが開きます。</string>
-    <string name="music_on_cpu">このスマートフォンでは、チップの NPU が音を正しく計算できないため、代わりに CPU で動きます。曲の生成に時間がかかります。</string>
-    <string name="music_not_here">このスマートフォンでは動きません。チップの NPU が音を正しく計算できないためです。ACE-Step 1.5 は動きます。</string>
+    <string name="music_about">説明と歌詞から NPU 上で曲を作ります。ACE-Step 1.5 turbo (MIT) とそのテキストエンコーダ・VAE、歌詞にメロディを付けるプランナー。「使う」で音楽フローが開きます。</string>
+    <string name="music_on_cpu">この端末では、チップの NPU が音を正しく計算できないため、代わりに CPU で動きます。曲の生成に時間がかかります。</string>
+    <string name="music_not_here">この端末では動きません。チップの NPU が音を正しく計算できないためです。ACE-Step 1.5 は動きます。</string>
     <string name="mb_kind_music">音楽</string>
     <string name="music_note">説明と歌詞から曲を作るモデルです。NPU で動きます。「使う」で音楽フローが開きます。</string>
     <string name="models_delete_music_body">%1$d MB を解放します。再取得には %2$d MB のダウンロードが必要です。音楽フローは再度要求します。</string>
@@ -1774,14 +1767,14 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="knob_mp3">MP3 でも保存</string>
     <string name="hint_music_planner">プランナーをオンにすると、ACE-Step はまず歌詞のメロディを書き（8 Elite で 30 秒の曲に約 17 秒）、YuE2 はまず曲の譜面（コードとメロディ）を書きます。オフは速いですが、歌が歌詞に沿いにくくなることがあります。インストゥルメンタルでは、ACE-Step はこれを省きます。</string>
     <string name="hint_music_steps">仕上げの回数。0 はモデル自身の値（ACE-Step は 8、YuE2 は 32、ACE-Music V1 Flash は 15）。増やすと遅くなり、変化は小さいです。</string>
-    <string name="hint_music_mp3">曲を MP3 ファイルとしてスマホの Music/Nightmare にも保存します。</string>
+    <string name="hint_music_mp3">曲を MP3 ファイルとして端末の Music/Nightmare にも保存します。</string>
     <string name="material3_label">Material 3 スタイル</string>
-    <string name="material3_hint">Google の Material Design 3 の見た目：丸いボタン、スマホのフォント、Android 12 以降では壁紙の色。上のアクセントカラーの代わりになります。</string>
+    <string name="material3_hint">Google の Material Design 3 の見た目：丸いボタン、端末のフォント、Android 12 以降では壁紙の色。上のアクセントカラーの代わりになります。</string>
     <string name="hint_music_model">音楽モデル。ACE-Step 1.5 XL：より豊かな曲、別途 5.3 GB、遅め。YuE2 3B：別の声とスタイル、別途 4.3 GB、さらに遅め。ACE-Music V1 Flash：テンポ、キー、構成を自分で決める、別途 4.9 GB。</string>
-    <string name="music_xl_about">音楽用の大きな ACE-Step 1.5（XL turbo、MIT）：より厚みと細部のある曲。生成は遅めです。追加モデルで、上の ACE-Step 1.5 のテキストエンコーダー、音声デコーダー、プランナーを使います。「音楽」ノードのモデルで選びます。</string>
+    <string name="music_xl_about">音楽用の大きな ACE-Step 1.5（XL turbo、MIT）：より厚みと細部のある曲。生成は遅めです。追加モデルで、上の ACE-Step 1.5 のテキストエンコーダ、音声デコーダ、プランナーを使います。「音楽」ノードのモデルで選びます。</string>
     <string name="jump_to_result">結果に戻る</string>
     <string name="mb_kind_mrj">Mr.J</string>
-    <string name="mrj_note">Mr.J（Fancy AI）がスマホの NPU 向けに作ったモデル：Q4_0 GGUF の DiT、SD 1.5 と SDXL のビルド、アップスケーラー。一覧は彼の Hugging Face から直接読み込みます。それぞれインポートとして入り、各系列に表示されます。</string>
+    <string name="mrj_note">Mr.J（Fancy AI）が端末の NPU 向けに作ったモデル：Q4_0 GGUF の DiT、SD 1.5 と SDXL のビルド、アップスケーラー。一覧は彼の Hugging Face から直接読み込みます。それぞれインポートとして入り、各ファミリーに表示されます。</string>
     <string name="mrj_loading">Mr.J の一覧を読み込み中…</string>
     <string name="mrj_failed">一覧を読み込めませんでした：%1$s</string>
     <string name="mrj_refresh">更新</string>
@@ -1793,7 +1786,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="mrj_installed">インストール済み</string>
     <string name="mrj_not_installed">未インストール</string>
     <string name="mrj_fits">この端末に合う</string>
-    <string name="mrj_unsure">この端末では動かない可能性があります。対応は端末によります。自己責任でインストールしてください。</string>
+    <string name="mrj_unsure">この端末では動かない可能性があります。対応はデバイスによります。自己責任でインストールしてください。</string>
     <string name="mrj_no_fit">この端末のチップ向けではありません。</string>
     <string name="music_yue_about">音楽用の YuE2 3B（M-A-P、重みは CC BY-NC 4.0）：独自の声とスタイルを持つ別モデル。yue2.cpp で動きます。まず楽譜を書き（プランナー）、次に音を作ります。「音楽」ノードのモデルで選びます。</string>
     <string name="music_preview_ready">曲の %1$s まで聴けます</string>
@@ -1801,27 +1794,27 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="music_preview_listen">聴く</string>
     <string name="music_preview_stop">停止</string>
     <string name="hint_music_loras">音楽モデルの LoRA：ACE-Step 1.5 は 2B 用（XL 不可）を 1 つ、YuE2 は複数使えます。.safetensors ファイルを追加します。</string>
-    <string name="music_import_about">GGUF ファイルから読み込んだ %1$s 用の音楽モデル。「音楽」ノードのモデルで選びます。</string>
-    <string name="music_import_delete_body">%1$d MB を解放します。再び使うには、ファイルをもう一度読み込みます。</string>
+    <string name="music_import_about">GGUF ファイルからインポートした %1$s 用の音楽モデル。「音楽」ノードのモデルで選びます。</string>
+    <string name="music_import_delete_body">%1$d MB を解放します。再び使うには、ファイルをもう一度インポートします。</string>
     <string name="import_kind_music">音楽モデル：ACE-Step 1.5 の DiT または YuE2 の GGUF。「音楽」タブに入ります。</string>
     <string name="hint_music_score">YuE2 のみ：YuE2 が書く代わりに歌わせる ABC 記譜の楽譜。空のまま実行すると、書いた楽譜が実行ログに出ます。ここにコピーし、音符やコードを変えて再実行します。</string>
     <string name="knob_score">楽譜（ABC）</string>
-    <string name="music_cover_about">YuE2 のカバー用：SheetSage2（m-a-p、CC BY-NC 4.0）が MERT-v2 音声エンコーダーで、選んだ曲を楽譜にします。曲は「音楽」ノードのカバーで選びます。</string>
+    <string name="music_cover_about">YuE2 のカバー用：SheetSage2（m-a-p、CC BY-NC 4.0）が MERT-v2 音声エンコーダで、選んだ曲を楽譜にします。曲は「音楽」ノードのカバーで選びます。</string>
     <string name="music_cover_title">カバー（YuE2）</string>
     <string name="music_cover_choose">曲を選ぶ</string>
     <string name="music_cover_none">曲なし。YuE2 が自分でメロディを書きます。曲を選ぶと、そのメロディで歌詞を歌います。</string>
     <string name="music_cover_clear">カバーの曲を外す</string>
     <string name="music_cover_unreadable">この音声ファイルを読み込めませんでした: %1$s。MP3、M4A、OGG、FLAC、WAV をお試しください。</string>
-    <string name="music_cover_no_score">この曲の拍を追えなかったため、歌うためのメロディーを作れませんでした。曲の別の部分か、別のバージョンをお試しください。</string>
+    <string name="music_cover_no_score">この曲の拍を追えなかったため、歌うためのメロディを作れませんでした。曲の別の部分か、別のバージョンをお試しください。</string>
     <string name="results_cd_upscale_selected">選択した画像をアップスケール</string>
     <string name="upscale_batch_notice">%3$s でアップスケール中（%1$d / %2$d）… 完了したものから新しい結果としてここに表示されます。</string>
-    <string name="upscale_batch_done">%2$d 枚中 %1$d 枚をアップスケールしました。新しい結果として保存されました</string>
+    <string name="upscale_batch_done">%2$d 枚中 %1$d 枚をアップスケールしました。新しい結果として保持されました</string>
     <string name="upscale_batch_done_some">%2$d 枚中 %1$d 枚をアップスケールしました。失敗：%3$d。スキップ：%4$d（クリップ、またはその倍率では大きすぎる画像）</string>
     <string name="upscale_batch_stopped">停止しました。%2$d 枚中 %1$d 枚をアップスケール済み。失敗：%3$d。スキップ：%4$d</string>
     <plurals name="upscale_batch_title">
         <item quantity="other">%1$d 枚の画像をアップスケール</item>
     </plurals>
-    <string name="upscale_batch_body">1 枚ずつ順に処理し、それぞれ新しい項目として保存します。元の画像は残ります。クリップと、その倍率では大きすぎる画像はスキップされます。キャンセルで停止できます。</string>
+    <string name="upscale_batch_body">1 枚ずつ順に処理し、それぞれ新しい項目として保持します。元の画像は残ります。クリップと、その倍率では大きすぎる画像はスキップされます。キャンセルで停止できます。</string>
     <string name="upscale_model_using">使用中：%1$s</string>
     <string name="upscale_cd_choose_model">%1$s のモデルを選ぶ</string>
 <string name="fold_expanded">展開済み</string>
@@ -1830,16 +1823,16 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="music_flash_credit">[ACE Music](%1$s) で作成。使うと、その[ライセンスと利用ポリシー](%2$s)に同意したことになります。</string>
     <string name="mb_section_recommended">おすすめ</string>
     <string name="rec_why">おすすめの理由</string>
-    <string name="rec_what_quality">このスマートフォンで作れる、最も丁寧で細かい画像。</string>
+    <string name="rec_what_quality">この端末で作れる、最も丁寧で細かい画像。</string>
     <string name="rec_what_edit">画像を素早く作れて、変えたい点を書けば写真の編集もできます。</string>
     <string name="rec_what_quick">言葉から画像を素早く作れます。</string>
     <string name="rec_what_anime">アニメやイラスト向けのモデルです。</string>
     <string name="rec_what_fastest">最も速くて最も小さいモデル。アイデアを試すのに向いています。</string>
     <string name="rec_what_sdxl">くっきりと細かい SDXL の画像を、長く待たずに作れます。</string>
-    <string name="rec_what_video">文章や画像から短い動画を作ります。</string>
-    <string name="rec_chip">このスマートフォンのチップに最適化済み。ダウンロード：%1$s。</string>
-    <string name="rec_chip_time">このスマートフォンのチップに最適化済み。%2$s の画像 1 枚が約 %1$d 秒。ダウンロード：%3$s。</string>
-    <string name="rec_chip_clip">このスマートフォンのチップに最適化済み。%2$s の 5 秒の動画が約 %1$d 秒。ダウンロード：%3$s。</string>
+    <string name="rec_what_video">言葉や画像から短い動画を作ります。</string>
+    <string name="rec_chip">この端末のチップに最適化済み。ダウンロード：%1$s。</string>
+    <string name="rec_chip_time">この端末のチップに最適化済み。%2$s の画像 1 枚が約 %1$d 秒。ダウンロード：%3$s。</string>
+    <string name="rec_chip_clip">この端末のチップに最適化済み。%2$s の 5 秒のクリップが約 %1$d 秒。ダウンロード：%3$s。</string>
     <string name="start_model_title">どのモデルから始めますか？</string>
     <string name="start_model_fastest">最速</string>
     <string name="start_model_quality">最高画質</string>
