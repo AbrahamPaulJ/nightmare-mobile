@@ -6127,6 +6127,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             ?.let { if (HexMossKnobs.on(n)) it.coerceAtMost(HexMossKnobs.STEPS) else it } }
 
     fun deleteModel(spec: ModelSpec) {
+        // ⚠ Review concurrency-2: an API or agent render is not the canvas's `busy`, so Delete stayed enabled under it,
+        // stopped its backend and took the files it reads. Refused after the tap, in one sentence.
+        RunLock.heldBy?.takeIf { it != BackendIdle.CANVAS }?.let {
+            modelError = text(R.string.delete_busy_rendering)
+            say("${spec.label} not deleted. $it is rendering", bad = true)
+            return
+        }
         val ctx = getApplication<Application>()
         // ⚠⚠ The FILES go on IO: a 3 GB SDXL folder on the shared-storage FUSE
         // mount took 4.9 s, all of it on the main thread (`Skipped 582 frames`,

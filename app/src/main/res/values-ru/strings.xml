@@ -1152,6 +1152,7 @@
     <string name="api_listening_title">API Nightmare слушает</string>
     <string name="api_stop">Остановить</string>
     <string name="api_busy_rendering">Сейчас рисует API или агент: запустите снова, когда закончит</string>
+    <string name="delete_busy_rendering">Сейчас рисует API или агент: удалите, когда закончит</string>
     <string name="agent_title">Чат</string>
     <string name="agent_note">Агент представляет собой ИИ-модель с вашим собственным ключом. Он смотрит, что установлено, выбирает схему, пишет описание и запускает её здесь. Ваши сообщения и ответы его инструментов отправляются выбранному провайдеру; картинки остаются на телефоне, если он не попросит посмотреть на одну. Сам Nightmare никуда ничего не отправляет.</string>
     <string name="agent_provider">Провайдер</string>

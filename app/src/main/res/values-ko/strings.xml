@@ -1128,6 +1128,7 @@
     <string name="api_listening_title">Nightmare API가 수신 중입니다</string>
     <string name="api_stop">중지</string>
     <string name="api_busy_rendering">API나 에이전트가 렌더 중입니다. 끝나면 다시 실행하세요</string>
+    <string name="delete_busy_rendering">API나 에이전트가 렌더 중입니다. 렌더가 끝나면 삭제하세요</string>
     <string name="agent_title">채팅</string>
     <string name="agent_note">에이전트는 직접 키를 가져다 쓰는 AI 모델입니다. 설치된 것을 읽고, 플로우를 고르고, 프롬프트를 써서 여기서 실행합니다. 내 메시지와 도구의 답변은 고른 제공자에게 전송됩니다; 그림은 보여 달라고 할 때만 폰에 남습니다. Nightmare 자체는 어디로도 아무것도 보내지 않습니다.</string>
     <string name="agent_provider">제공자</string>
