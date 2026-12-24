@@ -4234,7 +4234,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Mr.J's models ([MrjCatalog]), their own Models tab (the user, 2026-12-09) ----------------------------
 
     /** ⭐ One row of the Mr.J tab. */
-    data class MrjRow(val entry: MrjCatalog.Entry, val installed: Boolean, val progress: ModelInstaller.Progress?)
+    data class MrjRow(
+        val entry: MrjCatalog.Entry, val installed: Boolean, val progress: ModelInstaller.Progress?,
+        /** [MrjCatalog.isPartial]. */
+        val partial: Boolean = false,
+    )
 
     var mrjRows by mutableStateOf<List<MrjRow>>(emptyList())
         internal set
@@ -4248,7 +4252,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun mrjRowsOf(entries: List<MrjCatalog.Entry>): List<MrjRow> {
         val ctx = getApplication<Application>()
         return entries.filter { Prefs.matureContent || !it.mature }.map { e ->
-            MrjRow(e, MrjCatalog.isInstalled(ctx, e), installProgress.takeIf { installing == e.id })
+            MrjRow(e, MrjCatalog.isInstalled(ctx, e), installProgress.takeIf { installing == e.id }, MrjCatalog.isPartial(ctx, e))
         }
     }
 
@@ -4267,8 +4271,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun refreshMrj() { mrjRows = mrjRowsOf(mrjEntries) }
 
+    /** ⭐ [e]'s model when only parts we can fetch are missing: Repair brings those, not its own weights again. */
+    internal fun mrjRepair(e: MrjCatalog.Entry): ModelSpec? {
+        val ctx = getApplication<Application>()
+        if (!MrjCatalog.isPartial(ctx, e)) return null
+        return ModelCatalog.byId(e.id)?.takeIf { CustomModels.repairBytes(ctx, it) != null }
+    }
+
     fun installMrj(e: MrjCatalog.Entry) {
         if (installing != null) return
+        mrjRepair(e)?.let { return installModel(it) }
         val ctx = getApplication<Application>()
         importLatch = e.id
         installing = e.id

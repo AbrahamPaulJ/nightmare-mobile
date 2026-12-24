@@ -461,9 +461,18 @@ object MrjCatalog {
         throw first ?: IOException("no address to read the list from")
     }
 
-    /** Whether [e] is on the phone: a model folder or an upscaler with its id. */
+    /**
+     * Whether [e] is on the phone: a model folder or an upscaler with its id. ⚠ Review round 3: a folder that lost a file
+     * said installed here and Use ran it into an error, while the model's own card said Incomplete ([isPartial]).
+     */
     fun isInstalled(context: Context, e: Entry): Boolean = when (e.kind) {
         Kind.UPSCALER -> UpscalerCatalog.byId(e.id) != null
-        else -> File(ModelCatalog.root(context), e.id).isDirectory && ModelCatalog.byId(e.id) != null
+        else -> folderModel(context, e)?.installed(context) == true
     }
+
+    /** ⭐ [e]'s folder is here with files missing: its row says Incomplete and offers Repair and Delete. */
+    fun isPartial(context: Context, e: Entry): Boolean = folderModel(context, e)?.partial(context) == true
+
+    private fun folderModel(context: Context, e: Entry): ModelSpec? =
+        if (e.kind != Kind.UPSCALER && File(ModelCatalog.root(context), e.id).isDirectory) ModelCatalog.byId(e.id) else null
 }
