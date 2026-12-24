@@ -1,5 +1,6 @@
 package com.abrah.nightmare
 
+import com.abrah.nightmare.canvas.runsOn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -53,7 +54,9 @@ class Flux1FamilyTest {
         val krea = ModelCatalog.byId(ModelCatalog.FLUX1_KREA)!!
         assertEquals(Family.FLUX1, krea.family)
         assertEquals("flux1_dev", krea.partsFrom)
-        assertEquals(listOf(dev.minArch, dev.minRamBytes, dev.steps), listOf(krea.minArch, krea.minRamBytes, krea.steps))
+        val floors = { s: ModelSpec -> s.builds.map { it.minArch to it.minRamBytes } }
+        assertEquals("the same phones", floors(dev), floors(krea))
+        assertEquals(dev.steps, krea.steps)
         assertEquals("its parts are dev's files", dev.files.filter { it.name != "dit.gguf" }, krea.files.filter { it.name != "dit.gguf" })
         assertEquals("4.5", BackendProcess.ditGuidance(krea))
         assertFalse(krea.fill)
