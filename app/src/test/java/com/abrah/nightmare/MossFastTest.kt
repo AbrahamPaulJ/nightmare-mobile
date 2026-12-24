@@ -37,15 +37,17 @@ class MossFastTest {
     }
 
     @Before
-    @After
     fun clean() {
         ModelCatalog.root(ctx).deleteRecursively()
         ModelCatalog.forgetNotOnServer()
         DeviceProbe.measuredForTest(elite)
     }
 
+    /** ⚠ The only @After: two have no order, and the 8 Elite stayed set for the next class (UseMusicTest, 2026-12-25). */
     @After
     fun back() {
+        ModelCatalog.root(ctx).deleteRecursively()
+        ModelCatalog.forgetNotOnServer()
         DeviceProbe.measuredForTest(null)
         Prefs.setDownloadBase(ctx, Prefs.HF_ORIGIN)
         org.robolectric.shadows.ShadowStatFs.reset()
