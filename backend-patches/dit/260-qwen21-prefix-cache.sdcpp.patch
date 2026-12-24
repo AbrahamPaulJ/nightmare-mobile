@@ -18,7 +18,7 @@ index db1f338..9c11950 100644
          void graph_end(bool success);
          void clear();
 diff --git a/src/model/diffusion/qwen_image_2_1.hpp b/src/model/diffusion/qwen_image_2_1.hpp
-index 341e6f9..5f86bfd 100644
+index 341e6f9..b5c4f9c 100644
 --- a/src/model/diffusion/qwen_image_2_1.hpp
 +++ b/src/model/diffusion/qwen_image_2_1.hpp
 @@ -63,6 +63,27 @@ namespace Qwen {
@@ -60,11 +60,14 @@ index 341e6f9..5f86bfd 100644
              if (!qwen21_fused_enabled() || !ctx->flash_attn_enabled || ctx->backend == nullptr || pe == nullptr ||
                  pe->type != GGML_TYPE_F32 || !ggml_is_contiguous(pe) || x->ne[2] != 1 || x->ne[3] != 1) {
                  return nullptr;
-@@ -190,17 +213,28 @@ namespace Qwen {
+@@ -190,17 +213,31 @@ namespace Qwen {
              if (v == nullptr) {
                  return nullptr;
              }
 +            if (taken != nullptr) {
++                if (!ggml_backend_supports_op(ctx->backend, ggml_concat(ctx->ggml_ctx, k, k, 1))) {
++                    return nullptr;  // the app keeps CONCAT off the NPU below v79: every step would join K and V on the CPU
++                }
 +                *taken = {k, v};
 +            }
 +            const int64_t past = kept != nullptr ? kept->first->ne[1] : 0;  // dit/260: the prefix's keys come first, as in the whole sequence
@@ -91,7 +94,7 @@ index 341e6f9..5f86bfd 100644
                  if (!ggml_backend_supports_op(ctx->backend, out)) {
                      return nullptr;
                  }
-@@ -229,12 +263,17 @@ namespace Qwen {
+@@ -229,12 +266,17 @@ namespace Qwen {
                               ggml_tensor* pe,
                               ggml_tensor* token_indices,
                               const std::vector<QwenImage21Segment>& segments,
@@ -111,7 +114,7 @@ index 341e6f9..5f86bfd 100644
              auto project  = [&](const char* name) {
                  auto h = std::dynamic_pointer_cast<Linear>(blocks[name])->forward(ctx, x);
                  return ggml_reshape_4d(ctx->ggml_ctx, h, dim_head, heads, x->ne[1], x->ne[2]);
-@@ -362,10 +401,15 @@ namespace Qwen {
+@@ -362,10 +404,15 @@ namespace Qwen {
                               ggml_tensor* token_indices,
                               ggml_tensor* zero_shift,
                               const QwenImage21Layout& layout,
@@ -129,7 +132,7 @@ index 341e6f9..5f86bfd 100644
              x         = gated_residual(ctx, x, h, modulation[1], token_indices, layout.prefix_length);
              h         = std::dynamic_pointer_cast<LayerNorm>(blocks["img_norm2"])->forward(ctx, x);
              h         = modulate(ctx, h, modulation[2], token_indices, layout.prefix_length, zero_shift);
-@@ -410,27 +454,32 @@ namespace Qwen {
+@@ -410,27 +457,32 @@ namespace Qwen {
              }
          }
  
@@ -179,7 +182,7 @@ index 341e6f9..5f86bfd 100644
                  ggml_tensor* h;
                  if (segment.image_index < 0) {
                      h = ggml_ext_slice(ctx->ggml_ctx, text, 1, segment.context_start,
-@@ -441,16 +490,78 @@ namespace Qwen {
+@@ -441,16 +493,81 @@ namespace Qwen {
                  }
                  joint = joint == nullptr ? h : ggml_concat(ctx->ggml_ctx, joint, h, 1);
              }
@@ -209,6 +212,9 @@ index 341e6f9..5f86bfd 100644
 +                if (joint == nullptr) {
 +                    return nullptr;
 +                }
++                // outputs of this block's segment: one that is no cut falls to the last, which then needs every block at once (dit/190)
++                sd::ggml_graph_cut::mark_graph_cut(taken[i].first, "qwen_image_2_1.transformer_blocks." + std::to_string(i), "prefix_k");
++                sd::ggml_graph_cut::mark_graph_cut(taken[i].second, "qwen_image_2_1.transformer_blocks." + std::to_string(i), "prefix_v");
 +                if (i + 1 < taken.size()) {
 +                    sd::ggml_graph_cut::mark_graph_cut(joint, "qwen_image_2_1.transformer_blocks." + std::to_string(i), "joint");
 +                }
@@ -262,7 +268,7 @@ index 341e6f9..5f86bfd 100644
              joint      = std::dynamic_pointer_cast<LayerNorm>(blocks["norm_out.norm"])->forward(ctx, joint);
              joint      = ggml_mul(ctx->ggml_ctx, joint, ggml_scale_bias(ctx->ggml_ctx, scale, 1.f, 1.f));
              joint      = std::dynamic_pointer_cast<Linear>(blocks["proj_out"])->forward(ctx, joint);
-@@ -464,6 +575,7 @@ namespace Qwen {
+@@ -464,6 +581,7 @@ namespace Qwen {
          std::vector<float> pe_data;
          std::vector<int32_t> token_indices_data;
          std::vector<sd::Tensor<float>> mask_data;
@@ -270,7 +276,7 @@ index 341e6f9..5f86bfd 100644
  
          QwenImage21Runner(ggml_backend_t backend, const String2TensorStorage& weights, const std::string& prefix, std::shared_ptr<RunnerWeightManager> weight_manager = nullptr)
              : DiffusionModelRunner(backend, prefix, weight_manager),
-@@ -524,26 +636,185 @@ namespace Qwen {
+@@ -524,26 +642,196 @@ namespace Qwen {
                  }
                  mask_data.push_back(std::move(mask));
              }
@@ -281,7 +287,6 @@ index 341e6f9..5f86bfd 100644
 +            const bool all_rows = n_kept < config.num_layers;
 +            QwenImage21Layout target;
 +            target.segments.push_back({0, layout.segments.back().end - layout.prefix_length, 0, 0});
-+            bool unbuilt = false;
 +            auto build   = [&](int kept_blocks) -> ggml_cgraph* {
                  auto graph = new_graph_custom(QWEN_IMAGE_GRAPH_SIZE * 2);
 -                auto pe    = ggml_new_tensor_4d(compute_ctx, GGML_TYPE_F32, 2, 2, config.head_dim / 2, layout.positions.size());
@@ -313,20 +318,50 @@ index 341e6f9..5f86bfd 100644
 +                auto out = model.forward(&ctx, make_input(x), make_input(*inputs.timesteps), in.context, in.refs, in.pe, in.token_indices,
 +                                         layout, in.masks, kept_blocks > 0 ? &kept : nullptr, &target, target_pe);
 +                if (out == nullptr) {
-+                    unbuilt = true;
 +                    return nullptr;
 +                }
-+                ggml_build_forward_expand(graph, out);
-+                return graph;
-+            };
+                 ggml_build_forward_expand(graph, out);
+                 return graph;
+             };
+-            return restore_trailing_singleton_dims(GGMLRunner::compute(build, n_threads, false), x.dim());
 +            auto result = GGMLRunner::compute([&] { return build(n_kept); }, n_threads, false);
-+            if (unbuilt) {
-+                LOG_WARN("qwen_image_2_1: this step cannot take the kept prefix, it runs whole");
++            if (n_kept > 0 && !result.has_value()) {  // most likely no room beside K and V: a render that worked without them still does
++                LOG_WARN("qwen_image_2_1: the step failed with the kept prefix, it runs whole");
 +                drop_prefix(key, n_kept);
 +                result = GGMLRunner::compute([&] { return build(0); }, n_threads, false);
 +            }
 +            return restore_trailing_singleton_dims(std::move(result), x.dim());
 +        }
++
++    protected:
++        ggml_cgraph* build_prefix_graph(const std::string& key,
++                                        const QwenImage21Layout& prefix,
++                                        int64_t tokens,
++                                        int blocks,
++                                        const sd::Tensor<float>& zero,
++                                        const sd::Tensor<float>& context,
++                                        const std::vector<sd::Tensor<float>>& refs) {
++            auto graph = new_graph_custom(QWEN_IMAGE_GRAPH_SIZE * 2);
++            auto in    = make_inputs(prefix.segments.size(), tokens, &context, refs);
++            auto ctx   = get_context();
++            std::vector<std::pair<ggml_tensor*, ggml_tensor*>> taken(blocks);
++            auto out = model.read_prefix(&ctx, make_input(zero), in.context, in.refs, in.pe, in.token_indices, prefix, in.masks, taken);
++            if (out == nullptr) {
++                return nullptr;
++            }
++            for (int i = 0; i < blocks; ++i) {
++                cache(key + ".k." + std::to_string(i), taken[i].first);
++                cache(key + ".v." + std::to_string(i), taken[i].second);
++            }
++            if (blocks < config.num_layers) {
++                cache(key + ".h", out);
++            }
++            ggml_build_forward_expand(graph, out);
++            plan_check(graph);
++            return graph;
++        }
++
++        virtual void plan_check(ggml_cgraph* graph) { (void)graph; }  // the host test looks at the prefix pass's cuts here
 +
 +    private:
 +        struct Inputs {
@@ -401,15 +436,16 @@ index 341e6f9..5f86bfd 100644
 +                        const QwenImage21Layout& layout,
 +                        const sd::Tensor<float>& context,
 +                        const std::vector<sd::Tensor<float>>& refs) {
++            if (!runner_started()) {
++                prefixes_.clear();  // the cache went with the last run
++            }
 +            const int64_t tokens = layout.prefix_length;
 +            const size_t budget  = qwen21_prefix_budget();
 +            if (budget == 0 || tokens < qwen21_prefix_min()) {
 +                return 0;
 +            }
-+            if (!runner_started()) {
-+                prefixes_.clear();  // the cache went with the last run
-+            }
-+            if (auto known = prefixes_.find(key); known != prefixes_.end()) {
++            if (auto known = prefixes_.find(key);
++                known != prefixes_.end() && (known->second == 0 || get_cache_tensor_by_name(key + ".k.0") != nullptr)) {
 +                return known->second;
 +            }
 +            prefixes_[key]      = 0;
@@ -430,26 +466,7 @@ index 341e6f9..5f86bfd 100644
 +            prefix.segments.assign(layout.segments.begin(), layout.segments.end() - 1);
 +            sd::Tensor<float> zero(std::vector<int64_t>{1});
 +            zero.data()[0] = 0.f;
-+            auto build     = [&]() -> ggml_cgraph* {
-+                auto graph = new_graph_custom(QWEN_IMAGE_GRAPH_SIZE * 2);
-+                auto in    = make_inputs(prefix.segments.size(), tokens, &context, refs);
-+                auto ctx   = get_context();
-+                std::vector<std::pair<ggml_tensor*, ggml_tensor*>> taken(blocks);
-+                auto out = model.read_prefix(&ctx, make_input(zero), in.context, in.refs, in.pe, in.token_indices, prefix, in.masks, taken);
-+                if (out == nullptr) {
-+                    return nullptr;
-+                }
-+                for (int i = 0; i < blocks; ++i) {
-+                    cache(key + ".k." + std::to_string(i), taken[i].first);
-+                    cache(key + ".v." + std::to_string(i), taken[i].second);
-+                }
-+                if (blocks < config.num_layers) {
-+                    cache(key + ".h", out);
-+                }
-                 ggml_build_forward_expand(graph, out);
-                 return graph;
-             };
--            return restore_trailing_singleton_dims(GGMLRunner::compute(build, n_threads, false), x.dim());
++            auto build     = [&] { return build_prefix_graph(key, prefix, tokens, blocks, zero, context, refs); };
 +            always_segment_ = true;  // block by block, so K and V leave the compute buffer as they are made (as dit/190)
 +            const bool read = GGMLRunner::compute(build, n_threads, false, true).has_value();
 +            always_segment_ = false;

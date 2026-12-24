@@ -22,12 +22,26 @@ static F random_tensor(std::vector<int64_t> shape) {
 
 struct Runner : public Qwen::QwenImage21Runner {
     ggml_backend_buffer_t buffer;
+    std::unordered_set<const ggml_tensor*> weights_, to_k_;
+    int plans = 0, segments = 0, most_to_k = 0;
+    // The CPU never runs a graph in segments, the phone does: no segment of the prefix pass may need more than one block's weights.
+    void plan_check(ggml_cgraph* graph) override {
+        auto plan = sd::ggml_graph_cut::build_plan(runtime_backend, graph, weights_, "test");
+        plans++; segments = plan.valid ? (int)plan.segments.size() : 0; most_to_k = 0;
+        for (auto& segment : plan.segments) {
+            int n = 0;
+            for (auto* t : sd::ggml_graph_cut::param_tensors(graph, segment)) n += to_k_.count(t);
+            most_to_k = std::max(most_to_k, n);
+        }
+    }
     Runner(ggml_backend_t cpu, const String2TensorStorage& weights) : QwenImage21Runner(cpu, weights, "m") {
         buffer = ggml_backend_alloc_ctx_tensors(params_ctx, cpu);
         std::map<std::string, ggml_tensor*> all;
         QwenImage21Runner::get_param_tensors(all, "m");
         for (auto& [name, w] : all) {
             std::vector<float> v(ggml_nelements(w));
+            weights_.insert(w);
+            if (name.find("to_k") != std::string::npos) to_k_.insert(w);
             const bool qk = name.find("norm_q") != std::string::npos || name.find("norm_k") != std::string::npos;
             GGML_ASSERT(w->type == GGML_TYPE_F32);
             // open gates and strong attention, or random blocks pass the picture on and the prefix hardly shows in it
@@ -39,6 +53,9 @@ struct Runner : public Qwen::QwenImage21Runner {
     }
     size_t held() const { return cache_.held_bytes(); }
 };
+
+static int abort_at = 0;  // the graph node, counted from now, at which the CPU gives up once
+static bool give_up(void*) { return abort_at > 0 && --abort_at == 0; }
 
 int main() {
     sd_set_log_callback([](enum sd_log_level_t level, const char* text, void*) { if (level != SD_LOG_DEBUG) printf("      | %s", text); }, nullptr);
@@ -101,9 +118,29 @@ int main() {
         check(runner.held() == 0, "the end of a run frees it");
     };
     run("100", "1", 3 * blocks * block, 1e-3, "all blocks kept, three prefixes");
+    printf("      %d prefix plans, the last of %d segments, at most %d blocks' to_k in one\n", runner.plans, runner.segments, runner.most_to_k);
+    check(runner.plans == 3 && runner.segments >= blocks && runner.most_to_k == 1, "the prefix pass can run block by block");
     run("100", "512", 0, 1e-6, "a short prefix is not kept");
     run("1", "1", blocks * block + block + hidden, 1e-3, "1 MB: one prefix whole, one block of the next, nothing of the last");
     run("0", "1", 0, 1e-6, "0 MB is off");
+
+    // a run that begins with a prompt too short to keep, after a run that kept a longer one: nothing of the last run may be believed
+    setenv("NM_QWEN21_PREFIX_CACHE", "100", 1); setenv("NM_QWEN21_PREFIX_MIN", "50", 1);
+    step(1, 0, 0); runner.runner_end();
+    F t(std::vector<int64_t>{1}); t.data()[0] = at[1];
+    DiffusionParams alone; alone.x = &x[1]; alone.timesteps = &t; alone.context = &context[1]; alone.extra = QwenImage21DiffusionExtra{nullptr};
+    const bool ran = !runner.compute(4, alone).empty() && runner.held() == 0;
+    check(ran && apart(step(1, 0, 0), whole[1]) < 1e-3 && runner.held() >= blocks * block, "a short prompt first, then a prefix of the run before");
+    runner.runner_end();
+
+    // a step that fails beside K and V (no room, on a phone) runs whole, and the run goes on that way
+    step(0, 0, 0);
+    ggml_backend_cpu_set_abort_callback(cpu, give_up, nullptr);
+    abort_at = 40;
+    const bool same = apart(step(1, 0, 0), whole[1]) < 1e-3;
+    check(same && abort_at == 0 && runner.held() == 0 && apart(step(2, 0, 0), whole[2]) < 1e-3, "a failed step runs whole");
+    ggml_backend_cpu_set_abort_callback(cpu, nullptr, nullptr);
+    runner.runner_end();
     runner.set_flash_attention_enabled(false);
     run("100", "1", 0, 1e-2, "without flash attention the steps run whole");
     if (bad) printf("%d failed\n", bad);

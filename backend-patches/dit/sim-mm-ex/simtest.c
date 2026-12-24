@@ -325,6 +325,12 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         }
         kp->n_prefetch &= ~HTP_MM_W8A8_FLAG_ROWS;
         memcpy((void *) (uintptr_t) dst->data, first, out);
+        // no room in the heap: every batch makes its own again
+        const size_t had = ctx.i8_tiles_size; ctx.i8_tiles_size = 0; ctx.i8_tiles_refused = 1; kp->n_prefetch |= HTP_MM_W8A8_FLAG_ROWS;
+        memset((void *) (uintptr_t) dst->data, 0, out); memset(vtcm, 0x5a, vsize); sim_w = sim_r = 0; rows_room(); room_hi = room_lo + had;
+        if (op_matmul_ex(&o) != HTP_STATUS_OK || room_reads || memcmp(first, (void *) (uintptr_t) dst->data, out) != 0) { printf("kept for the rows: wrong without the room\n"); keep_bad++; }
+        ctx.i8_tiles_size = had; ctx.i8_tiles_refused = 0; kp->n_prefetch &= ~HTP_MM_W8A8_FLAG_ROWS;
+        if (K > 2048) rows_2d(w, x, 32, true, I8 == 2);
         if (!swiglu && K <= 2048) { rows_2d(w, x, 64, true, I8 == 2); rows_2d(w, x, 96, true, I8 == 2); rows_2d(w, x, 32, false, I8 == 2); }
         room_lo = room_hi = NULL;
     }
@@ -570,7 +576,7 @@ int main(void) {
     if (CASE == 63) { I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 384, 70, 64, 128, 2, r4, s2, false, true, 3, false); }
     if (CASE == 64) { KEEP = 1; I8 = 2; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 3, false); }
     // dit/261: weights that are no fp8, their s8 tiles kept from the first batch of rows for the second
-    if (CASE == 65) { ROWS = 1; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 7, false); }
+    if (CASE == 65) { ROWS = 1; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 7, true); }  // f16, as Qwen's K
     if (CASE == 66) { ROWS = 1; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 320, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
     if (CASE == 67) { ROWS = 1; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 2304, 64, 70, 64, 32, 1, r4, s1, false, false, 0, false); }
     if (CASE == 68) { ROWS = 1; I8 = 2; bad += run(v, vs, HTP_TYPE_MXFP4, 256, 480, 70, 64, 192, 0, r1, s1, true, false, 0, false); }
