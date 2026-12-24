@@ -153,7 +153,7 @@ class LlmClient(
             }
             val code = c.responseCode
             // ⚠ HttpURLConnection does not follow http <-> https: the 3xx's empty or HTML body came back as the answer.
-            if (code in 300..399) throw LlmError("the address redirects to ${c.getHeaderField("Location")}: use that address")
+            if (code in 300..399) throw LlmError(c.getHeaderField("Location")?.let { "the address redirects to $it: use that address" } ?: "HTTP $code from the address")
             val text = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
             if (code >= 400) throw LlmError("${providerSays(text) ?: "HTTP $code"} (HTTP $code)")
             return text

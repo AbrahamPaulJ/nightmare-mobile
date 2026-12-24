@@ -68,6 +68,14 @@ class LlmClientAnswerTest {
         assertEquals("the address redirects to https://my-host/v1/models: use that address", e?.message)
     }
 
+    /** ⚠ Review round 2, network-clients-3: a 3xx with no Location does not say "redirects to null". */
+    @Test fun aRedirectWithNoLocationSaysItsCode() {
+        reply = { _, _ -> "300 Multiple Choices\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" }
+        val e = runCatching { LlmClient(base, "", "m").models() }.exceptionOrNull()
+        assertTrue("$e", e is LlmError)
+        assertEquals("HTTP 300 from the address", e?.message)
+    }
+
     @Test fun anHtmlPageIsNotAnOpenAiAnswer() {
         val page = "<!doctype html><html><head><title>Open WebUI</title></head></html>"
         reply = { _, _ -> "200 OK\r\nContent-Type: text/html\r\nContent-Length: ${page.length}\r\nConnection: close\r\n\r\n$page" }
