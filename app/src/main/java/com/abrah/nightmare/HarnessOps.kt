@@ -2630,6 +2630,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         val t0 = System.nanoTime()
         var lastPct = -1
         val job = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]
+        // ⭐ The CPU stays awake as it does for a download the app starts ([HarnessViewModel.installing]).
+        RunWakeLock.begin(ctx)
         try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 ModelInstaller.install(ctx, spec, build, isCancelled = { job?.isActive == false }, onProgress = { p ->
@@ -2646,6 +2648,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             say("  ok   ${spec.id} installed in ${secs}s, ${spec.bytesOnDisk(ctx) shr 20} MB on disk")
         } catch (e: Exception) {
             say("  install FAILED. ${e.message}", bad = true)
+        } finally {
+            RunWakeLock.end()
         }
     }
 
