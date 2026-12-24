@@ -313,9 +313,23 @@ object MrjCatalog {
     /**
      * ⭐ Where [e] is saved first: in the downloads folder, so Settings, Clean temp files counts it as every other
      * download's part file, named by its id so the next Download resumes the same file ([CheckpointInstall]'s way).
+     * ⚠⚠ Review round 3: and by its size. A repo's id outlives the zip in it, so what an older version's download left
+     * was taken for the start of the new one: the right length, the wrong bytes, and no hash to say so.
      */
     fun savedFile(context: Context, e: Entry): File =
-        File(ModelCatalog.downloads(context), "${e.id}.${e.file.substringAfterLast('.', "bin").lowercase()}.part")
+        File(ModelCatalog.downloads(context), "${e.id}.${e.bytes}.${extOf(e)}.part")
+
+    private fun extOf(e: Entry): String = e.file.substringAfterLast('.', "bin").lowercase()
+
+    /** What downloads of other versions of [e] left ([savedFile]), and the names without a size from before that rule. */
+    private fun dropOtherVersions(context: Context, e: Entry) {
+        val keep = savedFile(context, e).name
+        // ⚠ Five digits or more is a size: `mrj_x-3` must not take `mrj_x-3.1`'s file for its own.
+        val mine = Regex(Regex.escape(e.id) + "\\.(\\d{5,}\\.)?" + Regex.escape(extOf(e)) + "\\.part")
+        ModelCatalog.downloads(context).listFiles().orEmpty()
+            .mapNotNull { f -> mine.matchAt(f.name, 0)?.value }.distinct().filter { it != keep }
+            .forEach { ModelInstaller.discard(File(ModelCatalog.downloads(context), it)) }
+    }
 
     /**
      * ⭐⭐ downloads-6: [e] fetched whole into [savedFile] with the app's one resumable downloader ([ModelInstaller.fetch]),
@@ -333,6 +347,7 @@ object MrjCatalog {
     ): File? {
         val scratch = ModelCatalog.downloads(context).apply { mkdirs() }
         val saved = savedFile(context, e)
+        dropOtherVersions(context, e)
         // ⚠ A DiT whose import downloads cannot be known (no plan for any variant) streams.
         val fetched = if (e.kind == Kind.DIT) CustomModels.ditFetchBytes(context, e.family, File(ModelCatalog.root(context), e.id)) else 0L
         if (fetched == null || !savesFirst(e.bytes, ModelInstaller.partialBytes(saved), ModelInstaller.freeBytes(scratch), fetched)) {
