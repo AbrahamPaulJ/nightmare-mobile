@@ -2,6 +2,7 @@
 # without the patch, which must fail.
 name: dit-sim-w8a8
 on:
+  workflow_call:  # dit-engine.yml, for every engine it builds
   workflow_dispatch:  # by hand only: a push must not send a mail
 permissions:
   contents: read

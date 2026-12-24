@@ -1,0 +1,15 @@
+diff --git a/src/ggml-hexagon/htp/dma-queue.c b/src/ggml-hexagon/htp/dma-queue.c
+index 7e5e539..d6ae0f4 100644
+--- a/src/ggml-hexagon/htp/dma-queue.c
++++ b/src/ggml-hexagon/htp/dma-queue.c
+@@ -108,6 +108,10 @@ void dma_queue_alias_free(dma_queue_t q) {
+ // dit/214: on v75 and up too, for what its 24-bit descriptor cannot hold.
+ bool dma_queue_push_wide(dma_queue * q, dma_ptr dptr, size_t dst_stride, size_t src_stride, size_t row_size, size_t nrows) {
+     dma_ring * r = q->ring;
++    // nightmare (dit/215): no room for the finished entry: say so before copying, or the caller's flush and retry copies it all twice
++    if (((r->push_idx + 1) & r->idx_mask) == r->pop_idx) {
++        return false;
++    }
+     for (uint32_t i = r->pop_idx; i != r->push_idx; i = (i + 1) & r->idx_mask) {
+         volatile dma_descriptor_2d * desc = &r->desc[i];
+         while (!desc->done) {

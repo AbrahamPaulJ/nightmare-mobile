@@ -28,20 +28,27 @@ class DitEngineSeriesTest {
         assertTrue("series header names $tag", series.takeWhile { it.startsWith("#") }.any { tag in it })
     }
 
-    /** ⭐ Both lists carry the same fused NPU ops: the GPU engines run the NPU models too ([DitEngine], the S25's own choice). */
+    /**
+     * ⭐ Every patch of the NPU engine is in the GPU engines' list too, or has its reason in `tests/gpu-list/omitted.txt`: one model set to
+     * the GPU makes the GPU engine run every model, the NPU ones included ([DitGpu.wanted]). ⚠ This test once began at 117: 100, 102
+     * and 104 were missing unseen, and MiniMax H3 Image could not start on such a phone; so were 107 and 108 (GitHub #176).
+     */
     @Test
-    fun bothEnginesHaveTheFusedOps() {
+    fun noNpuPatchIsLeftOutOfTheGpuListUnsaid() {
         val gpu = File(dir, "series-gpu").readLines().filter { it.startsWith("backend-patches/") }
         for (p in gpu) assertTrue("$p is listed but missing", File(dir, p.removePrefix("backend-patches/dit/")).isFile)
-        fun from117(l: List<String>) = l.map { it.substringAfterLast('/').replace("-gpu.", ".").replace("-host.", ".") }.filter { it.take(3).toInt() >= 117 }.toSet()
-        // Streaming and Krea 2 in sd.cpp, and four patches of the skel alone (`series-gpu`'s header): the NPU engine's only.
-        val npuOnly = setOf(
-            "150-streamed-step-timing.sdcpp.patch", "151-stream-evict-before-run.sdcpp.patch", "152-hexagon-mmap-table-lock.ggml.patch",
-            "153-krea-text-once.sdcpp.patch", "154-krea-ffn-fused.sdcpp.patch", "155-krea-text-npu.sdcpp.patch", "156-evict-unread-first.sdcpp.patch",
-            "169-fa-softmax-fewer-steps.ggml.patch", "184-hexagon-group-norm-f32-whole-vectors.ggml.patch",
-            "185-hexagon-fa-softmax-v73-v75.ggml.patch", "200-hexagon-work-queue-once.ggml.patch",
-            "201-hexagon-dma-wide-prefetch-bounds.ggml.patch",
-        )
-        assertEquals(from117(series.filter { it.startsWith("backend-patches/") }) - npuOnly, from117(gpu))
+        fun names(l: List<String>) = l.filter { it.startsWith("backend-patches/") }
+            .map { it.substringAfterLast('/').replace("-gpu.", ".").replace("-host.", ".").substringBefore('.') }.toSet()
+        val reasons = File(dir, "tests/gpu-list/omitted.txt").readLines().filter { it.isNotBlank() }.associate { it.substringBefore(' ') to it.substringAfter(' ', "") }
+        for ((p, why) in reasons) assertTrue("$p has no reason", why.isNotBlank())
+        assertEquals("NPU patches the GPU list lacks", emptySet<String>(), names(series) - names(gpu) - reasons.keys)
+    }
+
+    /** The GPU list's header names the release the app pins as well. */
+    @Test
+    fun theGpuSeriesNamesThePinnedRelease() {
+        val url = Regex("GPU_URL =\\s+\"([^\"]+)").find(File("src/main/java/com/abrah/nightmare/DitEngine.kt").readText().substringAfter("SKELS_ZIP"))!!.groupValues[1]
+        val tag = url.substringAfter("/download/").substringBefore('/')
+        assertTrue("series-gpu's header names $tag", File(dir, "series-gpu").readLines().takeWhile { it.startsWith("#") }.any { tag in it })
     }
 }

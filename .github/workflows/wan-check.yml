@@ -4,8 +4,8 @@ name: wan-check
 on:
   workflow_dispatch:
   push:
-    branches: [v69-wan]
-    paths: [".github/workflows/wan-check.yml", "engines/hexanima/wan_truth.py"]
+    branches: [v69-wan, engine-pin-audit230]
+    paths: [".github/workflows/wan-check.yml", "engines/hexanima/wan_truth.py", "backend-patches/dit/series"]
 permissions:
   contents: read
 jobs:

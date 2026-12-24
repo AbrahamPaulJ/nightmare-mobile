@@ -816,6 +816,9 @@ object WanVideoNode : NodeType {
             ).first
             ByteArrayOutputStream().also { framed.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         }
+        // ⚠ Audit A12-8: the poses are read and the picture is lined up, so the pose models go BEFORE the backend loads the
+        // video model. They stayed open for a minute into the render.
+        if (motion != null) com.abrah.nightmare.PictureModels.releaseAll()
         // ⭐⭐ The picture starts the clip. On Motion transfer it is ALSO the reference (identity, the model's `ref_conv`):
         // as the first frame too it kept the strap and brooch the reference alone lost (the user's "A", 2026-10-27).
         val startPng = framedPng

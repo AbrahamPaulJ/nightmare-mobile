@@ -1,0 +1,117 @@
+diff --git a/src/model/adapter/lora.hpp b/src/model/adapter/lora.hpp
+index ef0d72c..b39ab79 100644
+--- a/src/model/adapter/lora.hpp
++++ b/src/model/adapter/lora.hpp
+@@ -15,6 +15,13 @@
+ 
+ #define LORA_GRAPH_BASE_SIZE 10240
+ 
++// nightmare (dit/220): a LoRA's rank, from its up factor (a LoKr's from its a factor): [rank, out] on a linear, [1, 1, rank, out] on a
++// convolution. ggml_n_dims drops trailing 1s, so a rank-1 down [in, 1] read as ne[n_dims - 1] gave rank = in, and the LoRA worked
++// at alpha / 3072 of its strength instead of alpha / 1.
++static inline int64_t nm_lora_rank(const ggml_tensor* up) {
++    return up->ne[0] == 1 && up->ne[1] == 1 ? up->ne[2] : up->ne[0];
++}
++
+ struct LoraModel : public GGMLRunner {
+     std::string lora_id;
+     float multiplier = 1.0f;
+@@ -293,7 +300,7 @@ struct LoraModel : public GGMLRunner {
+ 
+             float scale_value = 1.0f;
+ 
+-            int64_t rank = lora_down->ne[ggml_n_dims(lora_down) - 1];
++            int64_t rank = nm_lora_rank(lora_up);
+             iter         = lora_tensors.find(scale_name);
+             if (iter != lora_tensors.end()) {
+                 scale_value = scalar_value(iter->second);
+@@ -447,7 +454,7 @@ struct LoraModel : public GGMLRunner {
+ 
+             // calc_scale
+             // TODO: .dora_scale?
+-            int64_t rank = hada_1_down->ne[ggml_n_dims(hada_1_down) - 1];
++            int64_t rank = hada_1_down->ne[1];  // dit/220: [in, rank]; the up may be transposed by now
+             iter         = lora_tensors.find(alpha_name);
+             if (iter != lora_tensors.end()) {
+                 float alpha = scalar_value(iter->second);
+@@ -505,7 +512,7 @@ struct LoraModel : public GGMLRunner {
+                 lokr_w2 = ggml_ext_cast_f32(ctx, backend, iter->second);
+             }
+ 
+-            int64_t rank = 1;
++            int64_t rank = 0;  // dit/220: 0 is two whole factors, whose alpha says nothing
+             if (lokr_w1 == nullptr) {
+                 iter = lora_tensors.find(lokr_w1_a_name);
+                 if (iter != lora_tensors.end()) {
+@@ -521,7 +528,7 @@ struct LoraModel : public GGMLRunner {
+                     break;
+                 }
+ 
+-                rank = lokr_w1_b->ne[ggml_n_dims(lokr_w1_b) - 1];
++                rank = nm_lora_rank(lokr_w1_a);
+ 
+                 lokr_w1 = ggml_ext_merge_lora(ctx, lokr_w1_b, lokr_w1_a);
+             }
+@@ -541,7 +548,7 @@ struct LoraModel : public GGMLRunner {
+                     break;
+                 }
+ 
+-                rank = lokr_w2_b->ne[ggml_n_dims(lokr_w2_b) - 1];
++                rank = nm_lora_rank(lokr_w2_a);
+ 
+                 lokr_w2 = ggml_ext_merge_lora(ctx, lokr_w2_b, lokr_w2_a);
+             }
+@@ -568,7 +575,7 @@ struct LoraModel : public GGMLRunner {
+                 applied_lora_tensors.insert(alpha_name);
+             }
+ 
+-            if (rank == 1) {
++            if (rank == 0) {
+                 scale_value = 1.0f;
+             }
+ 
+@@ -713,12 +720,12 @@ struct LoraModel : public GGMLRunner {
+                     }
+                 }
+ 
+-                int rank = 1;
+-                if (lokr_w1_b) {
+-                    rank = (int)lokr_w1_b->ne[ggml_n_dims(lokr_w1_b) - 1];
++                int rank = 0;  // dit/220: 0 is two whole factors, whose alpha says nothing
++                if (lokr_w1_a && lokr_w1_b) {
++                    rank = (int)nm_lora_rank(lokr_w1_a);
+                 }
+-                if (lokr_w2_b) {
+-                    rank = (int)lokr_w2_b->ne[ggml_n_dims(lokr_w2_b) - 1];
++                if (lokr_w2_a && lokr_w2_b) {
++                    rank = (int)nm_lora_rank(lokr_w2_a);
+                 }
+ 
+                 float scale_value = 1.0f;
+@@ -728,7 +735,7 @@ struct LoraModel : public GGMLRunner {
+                     scale_value = alpha / rank;
+                 }
+ 
+-                if (rank == 1) {
++                if (rank == 0) {
+                     scale_value = 1.0f;
+                 }
+                 scale_value *= multiplier;
+@@ -848,7 +855,7 @@ struct LoraModel : public GGMLRunner {
+             float scale_value = 1.0f;
+             std::string scale_tensor_name;
+ 
+-            int64_t rank = lora_down->ne[ggml_n_dims(lora_down) - 1];
++            int64_t rank = nm_lora_rank(lora_up);
+             iter         = lora_tensors.find(scale_name);
+             if (iter != lora_tensors.end()) {
+                 scale_value       = scalar_value(iter->second);
+@@ -1034,7 +1041,7 @@ struct LoraModel : public GGMLRunner {
+             scale_value = scalar_value(lora_tensors[pre + ".scale"]);
+             used.push_back(pre + ".scale");
+         } else if (has(pre + ".alpha")) {
+-            scale_value = scalar_value(lora_tensors[pre + ".alpha"]) / down->ne[ggml_n_dims(down) - 1];
++            scale_value = scalar_value(lora_tensors[pre + ".alpha"]) / nm_lora_rank(up);
+             used.push_back(pre + ".alpha");
+         }
+         used.push_back(pre + ".lora_down");

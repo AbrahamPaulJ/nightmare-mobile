@@ -1,4 +1,4 @@
-nightmare (dit/231, not in the series yet): ggml's CPU conv 2D, 3x3 f16 kernels: patches copied a row at a time, output written in runs.
+nightmare (dit/231): ggml's CPU conv 2D, 3x3 f16 kernels: patches copied a row at a time, output written in runs.
 Same values. For the TAEHV video decode on the CPU (8 Gen 1 route, 36.7 s for 25 frames on the S25 before).
 
 diff --git a/src/ggml-cpu/ops.cpp b/src/ggml-cpu/ops.cpp

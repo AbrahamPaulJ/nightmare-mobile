@@ -7,9 +7,8 @@
 #define work_queue_run(...) ((void) 0)
 #include "groupnorm-ops.c"
 
-#if __HVX_ARCH__ < 75  // dma-queue.c is not in this test, and nothing here moves data
+// dma-queue.c is not in this test, and nothing here moves data (dit/214: every arch names the wide copy)
 bool dma_queue_push_wide(dma_queue * q, dma_ptr d, size_t ds, size_t ss, size_t rs, size_t n) { (void) q; (void) d; (void) ds; (void) ss; (void) rs; (void) n; return false; }
-#endif
 
 void HAP_debug_v2(int level, const char * file, int line, const char * format, ...) { printf("FARF %s:%d %s\n", file, line, format); }
 void HAP_debug_runtime(int level, const char * file, int line, const char * format, ...) { printf("FARF %s:%d %s\n", file, line, format); }
