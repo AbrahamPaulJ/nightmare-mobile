@@ -1790,7 +1790,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             id == FILTER_INSTALL_ID -> filterRow = filterRow?.copy(progress = p)
             describeRows.keys.any { it.installId == id } ->
                 describeRows = describeRows.mapValues { (m, row) -> if (m.installId == id) row.copy(progress = p) else row }
-            id.startsWith(LORA_INSTALL_PREFIX) -> loraFetch = id.removePrefix(LORA_INSTALL_PREFIX) to p
+            // ⚠ Under the key the download started with ([LoraSources.Version.fetchKey]), which the install id is not.
+            id.startsWith(LORA_INSTALL_PREFIX) -> loraFetch = (loraFetch?.first ?: id.removePrefix(LORA_INSTALL_PREFIX)) to p
             id.startsWith(CN_INSTALL_PREFIX) -> id.removePrefix(CN_INSTALL_PREFIX).let { t ->
                 cnRows = cnRows.mapValues { (k, row) -> if (k == t) row.copy(progress = p) else row }
             }
@@ -5918,14 +5919,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private val loraLabels = mutableMapOf<String, String>()
 
     /**
-     * ⭐ The browser's download in flight: its version id and progress. Driven by
+     * ⭐ The browser's download in flight: its file's key ([LoraSources.Version.fetchKey]) and progress. Driven by
      * [tickProgress] like every other installer's row; null when none.
      */
     var loraFetch by mutableStateOf<Pair<String, ModelInstaller.Progress>?>(null)
         private set
 
     /**
-     * ⭐ Why the last browser download failed, by version id. ⚠ The EXCEPTION,
+     * ⭐ Why the last browser download failed, by its file's key ([LoraSources.Version.fetchKey]). ⚠ The EXCEPTION,
      * not its message: a [LoraSources.Failure] decides which sentence the browser
      * says (region / key / early access), and a message cannot be matched safely.
      */
@@ -5950,7 +5951,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         loraFetchError = null
         val start = ModelInstaller.Progress("starting", 0, version.file?.bytes ?: 0)
         installProgress = start
-        loraFetch = version.id to start
+        loraFetch = version.fetchKey to start
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 val name = LoraInstall.install(
@@ -5972,7 +5973,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch {
                     // ⚠ A site saying no (region, key, early access) is not a bug to report.
                     if (e !is LoraSources.Failure) ErrorReport.record(e)
-                    loraFetchError = version.id to e
+                    loraFetchError = version.fetchKey to e
                     downloadFailed(label, e.message ?: e.javaClass.simpleName)
                     say("LoRA download failed. ${e.message}", bad = true)
                 }
@@ -6005,7 +6006,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         modelError = null
         val start = ModelInstaller.Progress("starting", 0, version.file?.bytes ?: 0)
         installProgress = start
-        loraFetch = version.id to start
+        loraFetch = version.fetchKey to start
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             var downloaded: java.io.File? = null
             try {
@@ -6050,7 +6051,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 if (downloaded?.isFile == true) downloaded?.delete()
                 viewModelScope.launch {
                     if (e !is LoraSources.Failure) ErrorReport.record(e)
-                    loraFetchError = version.id to e
+                    loraFetchError = version.fetchKey to e
                     downloadFailed(label, e.message ?: e.javaClass.simpleName)
                     say("checkpoint download failed. ${e.message}", bad = true)
                     refreshModels()
@@ -6067,7 +6068,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ [loraFetch] with the LoRA's NAME — what the chat's download card shows. */
     val loraDownload: Pair<String, ModelInstaller.Progress>?
-        get() = loraFetch?.let { (v, p) -> (loraLabels[LORA_INSTALL_PREFIX + v] ?: v) to p }
+        get() = loraFetch?.let { (v, p) -> (installing?.let { loraLabels[it] } ?: v) to p }
 
     /** ⭐ The browser, open on this family's LoRAs; null when closed. */
     var loraBrowser by mutableStateOf<LoraSources.Target?>(null)

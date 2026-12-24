@@ -133,7 +133,14 @@ object LoraSources {
         /** Null when the version has no `.safetensors` (a pickle is never offered). */
         val file: LoraFile?,
         val earlyAccess: Boolean = false,
-    )
+    ) {
+        /**
+         * ⭐ What a download of this file is known by while it runs and when it fails. ⚠ Not [id]: a Hugging Face
+         * file's id is its path in the repo, and most repos name theirs `pytorch_lora_weights.safetensors` (audit
+         * A05-1), so another repo's card showed this download's progress and Cancel, or its error.
+         */
+        val fetchKey: String get() = file?.url ?: id
+    }
 
     data class Hit(
         val source: Source,

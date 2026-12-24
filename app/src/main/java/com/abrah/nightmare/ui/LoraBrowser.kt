@@ -100,9 +100,9 @@ fun LoraBrowserContent(
     initialTarget: Target,
     /** File names in `_loras` — what "Added" is decided by. */
     installed: Set<String>,
-    /** The browser's download in flight: version id → progress. */
+    /** The browser's download in flight: its file's key ([Version.fetchKey]) → progress. */
     fetch: Pair<String, ModelInstaller.Progress>?,
-    /** Why the last download failed, by version id. */
+    /** Why the last download failed, by its file's key ([Version.fetchKey]). */
     fetchError: Pair<String, Throwable>?,
     /** Another download is running — every Download is disabled (one at a time, §8.1). */
     busy: Boolean,
@@ -570,7 +570,8 @@ private fun VersionCard(
 ) {
     val file = v.file
     val here = com.abrah.nightmare.LoraInstall.isHere(file, installed)
-    val progress = fetch?.takeIf { it.first == v.id }?.second
+    // ⚠ By the file's own key ([Version.fetchKey]): a Hugging Face version id is the same in every repo.
+    val progress = fetch?.takeIf { it.first == v.fetchKey }?.second
     val tooLarge = file != null && file.bytes > sizeCap
     val size = file?.let { "${it.bytes shr 20} MB" }
     val status = when {
@@ -601,7 +602,7 @@ private fun VersionCard(
                 ) { Text(stringResource(R.string.download)) }
             }
         }
-        val err = fetchError?.takeIf { it.first == v.id }?.second
+        val err = fetchError?.takeIf { it.first == v.fetchKey }?.second
         if (err != null) {
             // ⚠ The view model already `ErrorReport.record`s a non-site failure.
             ErrorNotice(failureText(err), Modifier.fillMaxWidth(), reportable = err !is LoraSources.Failure)
