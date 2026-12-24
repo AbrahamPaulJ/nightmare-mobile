@@ -263,9 +263,12 @@ object MrjCatalog {
      * and [SAVE_SPARE], all inside [free]. False: it streams straight into the import as before, which needs no second
      * copy but starts again from 0 after a drop. ⚠ A size the listing did not give (0) streams: the size is the saved
      * file's only check ([ModelInstaller.fetch]).
+     * ⚠⚠ [fetched]: what the import itself downloads after the file is saved (a DiT's engine and parts,
+     * [CustomModels.ditFetchBytes]; Qwen's parts are 6.6 GB). A stream fetched those before the weights' copy began, so
+     * a 5 GB Qwen DiT with 12 GB free streamed fine, and saved first it left the parts and the copy no room.
      */
-    fun savesFirst(bytes: Long, have: Long, free: Long): Boolean =
-        bytes > 0L && free >= bytes - have.coerceIn(0L, bytes) + bytes + SAVE_SPARE
+    fun savesFirst(bytes: Long, have: Long, free: Long, fetched: Long = 0L): Boolean =
+        bytes > 0L && free >= bytes - have.coerceIn(0L, bytes) + bytes + fetched.coerceAtLeast(0L) + SAVE_SPARE
 
     /**
      * ⭐ Where [e] is saved first: in the downloads folder, so Settings, Clean temp files counts it as every other
@@ -276,7 +279,8 @@ object MrjCatalog {
 
     /**
      * ⭐⭐ downloads-6: [e] fetched whole into [savedFile] with the app's one resumable downloader ([ModelInstaller.fetch]),
-     * when [savesFirst]; a stopped one from before resumes where it stopped. Null when there is no room for both copies:
+     * when [savesFirst]; a stopped one from before resumes where it stopped. Null when there is no room for both copies
+     * and what the import downloads after them:
      * the caller streams ([open]) as before, and a part file from an earlier try is dropped, as a stream cannot use it and
      * the import needs its room. ⚠ Blocking, network.
      */
@@ -289,7 +293,9 @@ object MrjCatalog {
     ): File? {
         val scratch = ModelCatalog.downloads(context).apply { mkdirs() }
         val saved = savedFile(context, e)
-        if (!savesFirst(e.bytes, ModelInstaller.partialBytes(saved), ModelInstaller.freeBytes(scratch))) {
+        // ⚠ A DiT whose import downloads cannot be known (no plan for any variant) streams.
+        val fetched = if (e.kind == Kind.DIT) CustomModels.ditFetchBytes(context, e.family, File(ModelCatalog.root(context), e.id)) else 0L
+        if (fetched == null || !savesFirst(e.bytes, ModelInstaller.partialBytes(saved), ModelInstaller.freeBytes(scratch), fetched)) {
             ModelInstaller.discard(saved)
             return null
         }

@@ -30,8 +30,9 @@ class MrjSaveFirstTest {
     private lateinit var server: ServerSocket
     /** Each request's Range header, "" for none. */
     private val asked: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    // ⚠ An SDXL zip: its import downloads nothing more, so the room asked is the two copies and the spare.
     private val entry = MrjCatalog.Entry(
-        MrjCatalog.DIT_REPO, "Test-Q4_0.gguf", body.size.toLong(), MrjCatalog.Kind.DIT, null, "mrj_savetest", "Test", false,
+        "${MrjCatalog.AUTHOR}/Test-SDXL", "Test_8gen3.zip", body.size.toLong(), MrjCatalog.Kind.SDXL, null, "mrj_savetest", "Test", false,
     )
 
     @Before fun up() {
@@ -93,6 +94,21 @@ class MrjSaveFirstTest {
         assertFalse("both, but not the spare", MrjCatalog.savesFirst(5 * gb, 0, 10 * gb))
         assertTrue("what a stopped download saved is not asked for again", MrjCatalog.savesFirst(5 * gb, 4 * gb, 6 * gb + spare))
         assertFalse("no size from the listing: stream", MrjCatalog.savesFirst(0, 0, 100 * gb))
+        // ⚠ What the import downloads after the save (a Qwen DiT's 6.6 GB of parts): 12 GB held a stream, not this.
+        val parts = 6_600L shl 20
+        assertFalse("both copies fit, the parts do not: stream", MrjCatalog.savesFirst(5 * gb, 0, 12 * gb, parts))
+        assertTrue("room for both copies and the parts", MrjCatalog.savesFirst(5 * gb, 0, 10 * gb + parts + spare, parts))
+    }
+
+    @Test fun aDitWhosePartsDoNotFitBesideBothCopiesStreams() {
+        // ⚠ Room for the file, its copy and the spare, but not for the engine and parts no test phone has installed.
+        room(2 * body.size + (64L shl 20) + MrjCatalog.SAVE_SPARE)
+        val dit = MrjCatalog.Entry(
+            MrjCatalog.DIT_REPO, "Qwen-Test-Q4_0.gguf", body.size.toLong(), MrjCatalog.Kind.DIT, Family.QWEN21,
+            "mrj_savetest_dit", "Qwen Test", false,
+        )
+        assertNull("streams, as before", MrjCatalog.saveFirst(ctx, dit, {}, { false }, from = url))
+        assertTrue("nothing fetched", asked.isEmpty())
     }
 
     @Test fun withRoomTheFileIsSavedWhole() {

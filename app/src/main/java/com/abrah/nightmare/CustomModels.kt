@@ -1309,6 +1309,22 @@ object CustomModels {
     }
 
     /**
+     * ⭐ downloads-6: at most what [importDit] of a file into [modelDir] will DOWNLOAD beside its weights: the engine when
+     * it is missing, and the parts its plan fetches (the sum [runPartsPlan] checks; a part found on the phone costs
+     * nothing, and neither does a lender's). Asked BEFORE the file is read, so the variant is not known yet: the largest
+     * of [family]'s variants, or of every variant when the name says no family. Null when no variant has a plan here
+     * (no built-in to take its parts from), as the import would then fail anyway. ⚠ Blocking, reads the model folders.
+     */
+    internal fun ditFetchBytes(context: Context, family: Family?, modelDir: File): Long? {
+        val engine = if (DitEngine.isInstalled(context)) 0L else DitEngine.BYTES
+        val parts = DitVariant.values().filter { family == null || it.family == family }.mapNotNull { v ->
+            if (v.lends && partsLender(context, modelDir, v.family) != null) 0L
+            else runCatching { ditPartsPlan(context, v, modelDir).filter { it.from == null }.sumOf { it.file.bytes } }.getOrNull()
+        }.maxOrNull() ?: return null
+        return engine + parts
+    }
+
+    /**
      * ⭐⭐⭐ **Puts the text encoder, VAE and tokenizer where an imported
      * checkpoint's backend will find them — copying them from any model on the
      * device that has them, and DOWNLOADING them if none does.**
