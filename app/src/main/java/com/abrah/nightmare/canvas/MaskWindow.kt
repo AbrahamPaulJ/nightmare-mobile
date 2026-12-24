@@ -485,17 +485,12 @@ internal fun MaskToolbar(
     // ⚠ The auto-mask chips are left out — each chip is its own on/off — and
     // so are grow and feather.
     val strokes = com.abrah.nightmare.MaskState(stored.ops.filterNot { it is com.abrah.nightmare.MaskOp.Pick })
-    val snapshot = MaskSnapshot(
-        strokes.encode(),
-        nodeParams[com.abrah.nightmare.AddObjects.PARAM].orEmpty(),
-        nodeParams[com.abrah.nightmare.AddObjects.ORIGINAL].orEmpty(),
-    )
+    val snapshot = MaskSnapshot.of(strokes, nodeParams)
     val history = rememberEditHistory(nodeId, snapshot)
     fun restore(to: MaskSnapshot) {
         val ops = com.abrah.nightmare.MaskState.decode(to.strokes).ops
         onEditMask(nodeId) { it.copy(ops = ops) }
-        if (to.objects != snapshot.objects) onSetParam(com.abrah.nightmare.AddObjects.PARAM, to.objects)
-        if (to.originals != snapshot.originals) onSetParam(com.abrah.nightmare.AddObjects.ORIGINAL, to.originals)
+        for ((name, value) in snapshot.paramWrites(to)) onSetParam(name, value)
     }
     /** ⚠ Past what the window recorded, Undo drops the image's last op. */
     fun undoFallback(): MaskSnapshot? =
@@ -1304,8 +1299,29 @@ internal fun MaskToolbar(
 }
 
 
-/** ⭐ One step of the mask window's history: the image's strokes, the objects and their reset point ([EditHistory]). */
-internal data class MaskSnapshot(val strokes: String, val objects: String, val originals: String)
+/**
+ * ⭐ One step of the mask window's history: the image's strokes, the objects and their reset point ([EditHistory]),
+ * and the mask picture ([com.abrah.nightmare.SdSampler.MASK_IMAGE]): Clear took it with no way back (review
+ * canvas-and-mask-4), so picking, removing and clearing it are undo steps too.
+ */
+internal data class MaskSnapshot(val strokes: String, val objects: String, val originals: String, val maskUri: String) {
+    /** ⚠ Pure: the node params to write to go from this step to [to], only those that differ, in the order written. */
+    fun paramWrites(to: MaskSnapshot): List<Pair<String, String>> = buildList {
+        if (to.objects != objects) add(com.abrah.nightmare.AddObjects.PARAM to to.objects)
+        if (to.originals != originals) add(com.abrah.nightmare.AddObjects.ORIGINAL to to.originals)
+        if (to.maskUri != maskUri) add(com.abrah.nightmare.SdSampler.MASK_IMAGE to to.maskUri)
+    }
+
+    companion object {
+        /** ⚠ Pure: the step [strokes] and the node's [params] make. */
+        fun of(strokes: com.abrah.nightmare.MaskState, params: Map<String, String>) = MaskSnapshot(
+            strokes.encode(),
+            params[com.abrah.nightmare.AddObjects.PARAM].orEmpty(),
+            params[com.abrah.nightmare.AddObjects.ORIGINAL].orEmpty(),
+            params[com.abrah.nightmare.SdSampler.MASK_IMAGE].orEmpty(),
+        )
+    }
+}
 
 /**
  * ⭐ How see-through the objects are on the image layer — enough to paint the
