@@ -1007,6 +1007,7 @@
     <string name="post_no_memory">폰 메모리가 부족합니다</string>
     <string name="run_no_memory">휴대폰 메모리가 부족합니다. 크기를 줄이거나 다른 앱을 닫고 다시 실행하세요.</string>
     <string name="run_threw">오류로 실행이 멈췄습니다(%1$s). 다시 실행하거나 보고서를 공유하세요.</string>
+    <string name="run_cancelled">취소됨</string>
     <string name="cd_look_back">이전 모습</string>
     <string name="cd_look_forward">다음 모습</string>
     <string name="post_processing">후처리</string>

@@ -11400,9 +11400,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * re-reading the file there can only revert edits the asynchronous autosave
      * has not caught up with yet. The canvas is authoritative by then.
      *
-     * ⚠ A file that will not parse is REPORTED and then left alone -- not
-     * deleted, and not silently replaced by the default. The user's graph may be
-     * recoverable by hand, and a save that overwrote it would remove that chance.
+     * ⚠ A file that will not parse is REPORTED, copied once beside itself
+     * ([WorkflowStore.keepUnreadable]) and then left alone -- not deleted here.
+     * The user's graph may be recoverable by hand. ⚠ The file itself does not
+     * last: the canvas holds the starter flow then, and its first edit is
+     * autosaved over it. The copy is what stays.
      */
     fun restoreWorkflow() {
         if (restored) return
@@ -11417,6 +11419,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(kotlinx.coroutines.Dispatchers.IO) { store.load(CURRENT) }
             } catch (e: Exception) {
                 say("saved workflow unreadable. ${e.message}", bad = true)
+                // ⭐ Review four, the owner's call (2026-12-24): what it holds is kept aside FIRST, once
+                // ([WorkflowStore.keepUnreadable]). "Left alone" lasted until the first edit: the starter flow was then
+                // autosaved over the file, 150 ms later, and the flow that would not read was gone for good.
+                // ⚠ Before [restoreHasLanded]: no save can start until it is called, and an edit that waited for the
+                // restore is replayed there. ⚠ Said to the log only; a copy that cannot be made changes nothing else.
+                val aside = try {
+                    withContext(kotlinx.coroutines.Dispatchers.IO) { store.keepUnreadable(CURRENT) }
+                } catch (t: Exception) {
+                    android.util.Log.w("Harness", "the unreadable workflow was not kept aside: ${t.message}")
+                    null
+                }
+                if (aside != null) say("kept what it held as ${aside.name}")
                 // ⚠ The file is left alone, as the note above says: nothing is saved again here.
                 restoreHasLanded(saveAgain = false)
                 return@launch
@@ -12499,6 +12513,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         override fun changed(nodeId: String, looks: Looks) = lookChanged(nodeId, looks)
     })
 
+    /**
+     * ⭐ [run], for a caller that waits on [made] for its [block]'s answer. ⚠ Review four: a Cancel can end the run BEFORE
+     * its block starts ([run] first marks the backend in use, behind a stop in progress for up to 5 s), and then nothing
+     * ever answered: the look's page showed its enlargement in progress for good, with a Cancel that had nothing left to
+     * stop. However the run ends, an answer nobody gave is "stopped".
+     */
+    @androidx.annotation.VisibleForTesting
+    internal fun <T> runAnswering(label: String, made: kotlinx.coroutines.CompletableDeferred<T>, block: suspend () -> Unit): String? {
+        val refused = run(label, block = block)
+        // ⚠ Does nothing to an answer already given.
+        if (refused == null) runJob?.invokeOnCompletion { made.completeExceptionally(PostLooks.Cancelled()) }
+        return refused
+    }
+
     /** ⭐ What each enlargement [upscaleLook] made took, by its cache key; and the last one asked for, by original picture. */
     private val lookUpscaleMs = HashMap<String, Long>()
     private val lastLookUpscaleMs = HashMap<String, Long>()
@@ -12524,7 +12552,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ One that was just stopped is still letting go of the backend.
         kotlinx.coroutines.withTimeoutOrNull(10_000) { while (busy) kotlinx.coroutines.delay(50) }
         val made = kotlinx.coroutines.CompletableDeferred<Bitmap>()
-        val refused = run(POST_RUN) {
+        val refused = runAnswering(POST_RUN, made) {
             runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime(), now = spec.label)
             try {
                 val file = withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -13021,8 +13049,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ The API may be rendering on the same backend ([RunLock]).
         if (!RunLock.tryAcquire(BackendIdle.CANVAS, reentrant = true)) {
             say("$label ignored. The API is rendering", bad = true)
-            runError = text(R.string.api_busy_rendering)
-            return runError
+            // ⚠ Review four: as with a download above, not on the run bar for the check a rotation or an app open
+            // fires. Nobody pressed Run, and the bar said in red to run again when the API finishes.
+            val why = text(R.string.api_busy_rendering)
+            if (label != "health") runError = why
+            return why
         }
         busy = true
         runLabel = label
@@ -13039,6 +13070,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ For [RunAlert]: how long the run took, and whether a person stopped it.
         val startedAt = android.os.SystemClock.elapsedRealtime()
         var cancelled = false
+        // ⭐ What THIS run ended on, for [alertFailure]: [runError] may be an older run's.
+        var threw: String? = null
         runJob = viewModelScope.launch {
             // ⭐ Review concurrency-1: the whole run uses the backend and keeps the CPU awake, not only a graph's
             // [HarnessOps.runWorkflow]. UltraFix, auto mask and the canvas's own launch before its graph called the
@@ -13061,8 +13094,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // would otherwise swallow a cancellation and report it as a
                 // crash -- and a coroutine that eats its own CancellationException
                 // leaves the scope believing the job is still alive.
+                // ⭐ Review four, the owner's call (2026-12-24): the bar says so for a Run or a batch only, in the person's
+                // language. It said "cancelled" in English in all five, and after ANY cancelled run: an upscale or a face
+                // edit stopped in Results wrote it on the canvas's bar, over whatever the last Run had left there.
+                // ⚠ Every other label leaves the bar as it showed.
                 // ⭐ A stopped enlargement is back at the look before it: nothing went wrong, so nothing is said in red.
-                runError = if (label == POST_RUN) null else "cancelled"
+                when (label) {
+                    "canvas", "batch" -> runError = text(R.string.run_cancelled)
+                    POST_RUN -> runError = null
+                }
                 say("$label cancelled")
                 // ⚠⚠ A DiT engine that has said nothing for [STUCK_QUIET_MS] is stuck INSIDE a DSP call: it only
                 // notices a hang-up between steps, so it would run on, and every later request queued behind it
@@ -13111,7 +13151,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // the Run with no red line, no report and the "done" chime ([RunAlert] reads [runError] below).
                 // ⚠ Errors only on the run bar: an Exception that gets here may follow a [runError] the block wrote.
                 ErrorReport.record(e)
-                if (e is Error && label != "health") runError = thrownMessage(e)
+                if (e is Error && label != "health") thrownMessage(e).let { runError = it; threw = it }
             } finally {
                 // ⚠ FIRST in the finally: every other line here can throw, and a
                 // breadcrumb left behind turns the next routine reclaim into a
@@ -13128,6 +13168,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 renderStarting = false
                 busy = false
                 runJob = null
+                // ⚠ Review four: the question dies with its run. Left up when the run ended by itself, "Stop this run?"
+                // opened again over the NEXT run the moment it started, with nobody having pressed Cancel.
+                confirmCancel = false
                 refreshLoad()
                 val retry = label == "canvas" && retryAfterLearning && !cancelled
                 retryAfterLearning = false
@@ -13138,7 +13181,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⭐ GitHub #79: a sound (and a notification out of sight) when a Run or a sweep ends.
                 else if (label == "canvas" || label == "batch" || label == "upscale-batch") RunAlert.ended(
                     getApplication(), android.os.SystemClock.elapsedRealtime() - startedAt,
-                    failure = runError, cancelled = cancelled || (label == "batch" && cancelBatch),
+                    failure = alertFailure(label, runError, threw), cancelled = cancelled || (label == "batch" && cancelBatch),
                 )
             }
         }
@@ -13241,6 +13284,15 @@ internal fun seedToPin(live: String?, rolled: String?): String? {
     val current = live?.trim().orEmpty()
     return if (current.isEmpty() || current == "0") rolled else null
 }
+
+/**
+ * ⭐ Pure: the failure a run's end alert names ([RunAlert.ended]), null when it worked. A Run and a sweep clear the run bar
+ * when they start, so what it says at their end is theirs. ⚠ Review four: an upscale of pictures picked in Results never
+ * writes the run bar, so the line still there from an EARLIER failed Run was read as its own: a clean upscale played the
+ * failed sound and its notification gave the old Run's reason. Only what it [threw] itself is its failure.
+ */
+internal fun alertFailure(label: String, runError: String?, threw: String?): String? =
+    if (label == "upscale-batch") threw else runError
 
 /** ⚠ One models move per PROCESS ([HarnessViewModel.startMove]). */
 private val moveInFlight = java.util.concurrent.atomic.AtomicBoolean(false)

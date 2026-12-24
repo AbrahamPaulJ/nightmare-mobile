@@ -1037,6 +1037,7 @@
     <string name="post_no_memory">the phone ran out of memory</string>
     <string name="run_no_memory">The phone ran out of memory. Lower the size or close other apps, then run again.</string>
     <string name="run_threw">The run stopped on an error (%1$s). Run again, or share the report.</string>
+    <string name="run_cancelled">cancelled</string>
     <string name="cd_look_back">Previous look</string>
     <string name="cd_look_forward">Next look</string>
     <string name="post_processing">Post-processing</string>

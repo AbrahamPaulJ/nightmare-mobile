@@ -66,7 +66,17 @@ class BackendKeepAliveService : Service() {
         // the OS restarts a sticky service only after the PROCESS died, and the backend is that process's child:
         // the restart put "keeping model loaded" back up with no backend and no holder, so no `release()` ever
         // took it down. The hold is re-taken by the next launch ([BackendProcess]), never by the OS.
-        if (intent == null) stopSelf(startId)
+        if (intent == null) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        // ⚠⚠ Review four: the last hold may have ended before this start arrived ([release] waits for it then). Stopped
+        // HERE, after startForeground. ⚠ By id: a newer start on its way keeps the service up.
+        val idle = synchronized(holders) {
+            starting = maxOf(0, starting - 1)
+            starting == 0 && holders.isEmpty()
+        }
+        if (idle) stopSelf(startId)
         return START_NOT_STICKY
     }
 
@@ -97,6 +107,20 @@ class BackendKeepAliveService : Service() {
         private val holders = LinkedHashMap<String, String>()
 
         /**
+         * ⭐ Starts asked of Android that [onStartCommand] has not answered with startForeground yet. Guarded by [holders].
+         *
+         * ⚠⚠ Review four: Android crashes an app that stops a service it started with startForegroundService() before
+         * that service called startForeground() ("did not then call Service.startForeground()"). A hold that ends at
+         * once does exactly that: a backend that exits as it starts (its release comes from the launch's own thread,
+         * while the main thread has not delivered the start yet), a download refused in its first milliseconds. So a
+         * [release] in that window stops nothing, and the start stops itself when it arrives with no hold left.
+         */
+        private var starting = 0
+
+        /** ⚠ Tests only: Robolectric records a start and never delivers it. */
+        internal fun resetForTest() = synchronized(holders) { holders.clear(); starting = 0 }
+
+        /**
          * ⭐⭐ Hold the process up for [reason] — a resident backend, a models-folder move
          * ([ModelStorage]), a download. ⚠⚠ Counted BY REASON, because each ends on its own
          * clock: a download used to survive leaving the app only while a backend happened to
@@ -109,7 +133,8 @@ class BackendKeepAliveService : Service() {
          */
         fun hold(context: Context, reason: String, text: String? = null) {
             val shown = text ?: context.getString(R.string.notification_keeping_model)
-            synchronized(holders) { holders.remove(reason); holders[reason] = shown }
+            // ⚠ Counted BEFORE the start is asked for: this may be a worker thread, and the start can arrive first.
+            synchronized(holders) { holders.remove(reason); holders[reason] = shown; starting++ }
             val intent = Intent(context, BackendKeepAliveService::class.java).putExtra(EXTRA_TEXT, shown)
             runCatching {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -117,17 +142,22 @@ class BackendKeepAliveService : Service() {
                 } else {
                     context.startService(intent)
                 }
-            }.onFailure { android.util.Log.w("KeepAlive", "hold($reason) refused", it) }
+            }.onFailure {
+                // A refused start never arrives.
+                synchronized(holders) { starting = maxOf(0, starting - 1) }
+                android.util.Log.w("KeepAlive", "hold($reason) refused", it)
+            }
         }
 
         /** ⭐ End [reason]'s hold; the service stops when it was the last one. */
         fun release(context: Context, reason: String) {
-            val rest = synchronized(holders) {
+            val (rest, onItsWay) = synchronized(holders) {
                 if (holders.remove(reason) == null) return
-                holders.values.lastOrNull()
+                holders.values.lastOrNull() to (starting > 0)
             }
             if (rest == null) {
-                context.stopService(Intent(context, BackendKeepAliveService::class.java))
+                // ⚠ Not under a start still on its way ([starting]): that start stops itself.
+                if (!onItsWay) context.stopService(Intent(context, BackendKeepAliveService::class.java))
             } else {
                 // ⚠ notify(), not another start: a foreground START from the background is
                 // refused, while updating a running service's notification is not.
