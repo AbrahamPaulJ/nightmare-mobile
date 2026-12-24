@@ -376,6 +376,11 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             }
             "filter_install" -> filterInstall()
             "filter_score" -> filterScore(arg)
+            // ⭐ The app's language with no tap ([AppLanguage], the card on Settings' first page): `language en` (or ru,
+            // zh, ja, ko, phone) sets it as the card does. `language app:en` stores it WITHOUT writing the phone's App
+            // languages page: the state of a phone that does not hand the per-app language to a restarted screen.
+            // No arg only reports. ⚠ An open screen restarts once, in place; nothing is brought to the front.
+            "language" -> languageOp(arg)
             // ⭐ Models / Settings, Free space, headless: `dup_clean` lists, `dup_clean go` replaces the copies with
             // references ([SharedFiles], by content: size, ends, SHA-256).
             "dup_clean" -> {
@@ -6243,6 +6248,25 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         say("thermal: $readable of ${zones.size} zones readable")
         val pm = ctx.getSystemService(android.os.PowerManager::class.java)
         say("thermal: status ${pm.currentThermalStatus}, headroom in 10 s ${pm.getThermalHeadroom(10)}")
+    }
+
+    /** ⭐ The `language` op ([AppLanguage]): sets the app's language, or with no arg only reports it. */
+    private fun languageOp(arg: String?) {
+        val pick = arg?.trim().orEmpty()
+        if (pick.isNotEmpty()) {
+            val tag = pick.removePrefix("app:")
+            AppLanguage.choose(ctx, if (tag == "phone") "" else tag, tellPhone = !pick.startsWith("app:"))
+        }
+        val page = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            ctx.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales?.toLanguageTags()
+        } else {
+            null
+        }
+        // ⚠ The last part is a text as THIS context reads it (the service's, with no screen): the proof in one line.
+        say(
+            "language: app \"${AppLanguage.current(ctx)}\", phone's page ${page?.let { "\"$it\"" } ?: "none"}, " +
+                "default locale ${java.util.Locale.getDefault().toLanguageTag()}, Settings reads \"${ctx.getString(R.string.settings)}\"",
+        )
     }
 
     private fun spillFillOp(arg: String?) {

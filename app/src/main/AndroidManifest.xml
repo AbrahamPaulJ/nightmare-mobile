@@ -81,7 +81,11 @@
          as soon as the node returns; streaming them into the encoder instead of
          holding all 49 is the real fix and is not built.
          docs/NEODRAGON.md -->
+    <!-- ⭐ android:name, NightmareApp: there for the app's own language (AppLanguage.kt).
+         Toasts and the run and download notifications are read from the Application,
+         and it hands them out in the language chosen in Settings. -->
     <application
+        android:name=".NightmareApp"
         android:allowBackup="false"
         android:largeHeap="true"
         android:label="@string/app_name"
@@ -158,9 +162,19 @@
              ⚠ And no double hyphen may appear in this comment: XML forbids it
              inside a comment, and the manifest merger reports it only as
              "Error parsing AndroidManifest.xml" with no line number. -->
+        <!-- ⭐ configChanges: the app draws its own language (LanguageActivity.kt), so a
+             change of language must not make Android restart the screen as well. With
+             these three handled Android tells the screen, and the screen restarts itself
+             once; a pick in Settings would otherwise restart it twice.
+             ⚠ screenLayout belongs to a language change: the first time an app gets a
+             language of its own, Android works that field out again too (read in
+             Android's source and reported by another app's developers on an emulator;
+             not measured on a phone here).
+             ⚠ Rotation and resizing still restart the screen: they change screenSize. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:configChanges="locale|layoutDirection|screenLayout"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:label="@string/app_name"

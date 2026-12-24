@@ -3,7 +3,6 @@ package com.abrah.nightmare
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -40,7 +39,7 @@ import android.os.IBinder
  * sound, a system icon — the price of the process priority, not a thing the
  * user is meant to act on.
  */
-class BackendKeepAliveService : Service() {
+class BackendKeepAliveService : LanguageService() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
