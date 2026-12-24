@@ -6408,6 +6408,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         hmxFailed = BackendProcess.takeHmxFailure() or BackendProcess.takeFp16Wrong(),
         i8Stale = BackendProcess.i8HmxStale(ctx, ModelCatalog.byId(target.model)),
     )
+        // ⭐ Qwen's decode moved to the CPU after a bad one ([QwenDecode]): that is bound at launch too.
+        ?: if (QwenDecode.staleLaunch(BackendProcess.launchedNpuDecode)) "Qwen's decode failed on the NPU. Relaunching with it on the CPU" else null
 
     /** Up to 45 s for the launched backend to answer; false when it did not, or exited. */
     private suspend fun awaitServing(): Boolean {

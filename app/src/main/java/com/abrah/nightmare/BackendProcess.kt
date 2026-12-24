@@ -838,7 +838,21 @@ object BackendProcess {
      * picture, 180 s against 64. ⚠ Only a known v73-class chip: v75 and up decode it right, v69 runs all on the CPU.
      */
     internal fun v73CpuVae(spec: ModelSpec?, caps: DeviceProbe.Caps): Boolean =
-        spec?.family == Family.QWEN21 && caps.known && caps.arch in 73 until 75
+        QwenDecode.onCpu(spec, caps)
+
+    /** ⭐ This launch decodes Qwen on a v73 NPU ([QwenDecode]): only then is a failed or wrong picture held against it. */
+    @Volatile
+    var launchedNpuDecode = false
+        private set
+
+    /** ⭐ [QwenDecode.failed] for the launch that just failed. */
+    internal fun npuDecodeFailed(died: Boolean): String? =
+        QwenDecode.failed(launchedNpuDecode, died, if (died && awaitExit(1_500)) lastExit else null, newestLaunch(), doubt = launchAfterAbnormalEnd)
+
+    /** ⭐ …and this one runs Qwen on a v73 NPU at all, an import included, wherever it decodes. */
+    @Volatile
+    var launchedV73Qwen = false
+        private set
 
     internal fun lowArchOpFilter(arch: Int, int8Only: Boolean = false, family: Family? = null): String = when {
         int8Only -> if (arch < 75 && family != Family.ZIMAGE) "CONCAT|SWIGLU" else "CONCAT"
@@ -1143,6 +1157,8 @@ object BackendProcess {
             launchedI8Hmx = false
             launchedDitBudget = null
             launchedDitCeiling = null
+            launchedNpuDecode = false
+            launchedV73Qwen = false
             launchedDitModel = modelId.takeUnless { upscalerOnly }
             launchedHexAnima = false
             // ⭐ GitHub #154 on 1.6.369: the launch after a Cancel or a crash carries the doubt ([restartCleanInstead]).
@@ -1443,7 +1459,7 @@ object BackendProcess {
                         if (ditOnCpu(DeviceProbe.caps()) && !diagnosing) put("NM_DIT_BACKEND", BlankDiagnosis.CPU_ALL)
                         // ⭐ GitHub #143: Qwen 2.1's decode on a v73 NPU (8 Gen 2, 8s Gen 3, 8s Gen 4) stacks the picture
                         // into copies, full-frame or tiled. On the CPU it is the v79 picture ([v73CpuVae], `docs/DEVICES.md` §3b).
-                        if (v73CpuVae(spec, DeviceProbe.caps()) && !diagnosing) put("NM_DIT_BACKEND", BlankDiagnosis.CPU_VAE)
+                        if (v73CpuVae(spec, hc) && !diagnosing) put("NM_DIT_BACKEND", BlankDiagnosis.CPU_VAE)
                         // ⭐ The NPU's HVX thread count: video's 4 ([hvxEnv]). The v69 trial's 3 is Diagnose-only since the
                         // HexAnima route took [Prefs.v69Npu] (GitHub #104). ⚠ Before the diagnostic file, which still beats it.
                         putAll(hvxEnv(spec?.family, false))
@@ -1550,6 +1566,10 @@ object BackendProcess {
                         putAll(readDitEnvOverride(context))
                         // ⭐ Last, so a Diagnose leg wins over everything above ([BlankDiagnosis]).
                         putAll(diagnosticEnv - BlankDiagnosis.OPFILTER_ADD)
+                        // ⚠ Read back from what the engine really gets: a CPU pick and the diagnostic files come after [v73CpuVae].
+                        val runsOn = get("NM_DIT_BACKEND")
+                        launchedV73Qwen = QwenDecode.applies(spec, hc) && !diagnosing && runsOn != BlankDiagnosis.CPU_ALL
+                        launchedNpuDecode = launchedV73Qwen && QwenDecode.vaeOnNpu(runsOn)
                         // ⭐ GitHub #104: the HexAnima skel's folder first on the route. ⚠ FastRPC reads DSP_LIBRARY_PATH before
                         // ADSP_LIBRARY_PATH, and the runners inherit it: without it `mega_open` failed 0x80000406 (S25, 1.6.372).
                         val dsp = (listOfNotNull(hexTiles?.let { HexAnima.skelDir(context, HexAnima.skelFamily(spec), DeviceProbe.caps()).absolutePath }) + listOf(
@@ -1954,6 +1974,7 @@ object BackendProcess {
         launchAfterAbnormalEnd = false
         abnormalEndPending = false
         val ctx = appContext ?: return
+        QwenDecode.rendered(launchedV73Qwen, launchedNpuDecode) { QwenDecode.save(ctx) }
         // ⭐ GitHub #104: MOSS's first good render on the HexAnima route frees its originals ([HexAnima.slimMoss]), only
         // once [HexAnima.SLIM_MOSS] is on: OFF until a tester confirms a clean MOSS picture (the user, 2026-12-13).
         if (HexAnima.SLIM_MOSS && launchedHexAnima && launchedDitModel == HexAnima.MOSS_ID) {

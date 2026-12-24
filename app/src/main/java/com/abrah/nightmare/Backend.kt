@@ -1044,6 +1044,7 @@ object Ops {
             if (raw) decodeMs = (built - unpacked) / 1_000_000
             checkMs = (System.nanoTime() - built) / 1_000_000
         }
+        if (BackendProcess.launchedV73Qwen) QwenDecode.wrong(BackendProcess.launchedNpuDecode, blank != null, blank == null && qwenInBands(bitmap, sent))?.let { return Result.Err(200, it) }
         blank?.let { return Result.Err(200, it) }
         return Result.Ok(Decoded(if (raw) ByteArray(0) else sent, "", j.optLong("generation_time_ms"), wireMs, bitmap))
     }
@@ -1079,6 +1080,16 @@ object Ops {
     private fun blankWords(px: IntArray): String? {
         val c = uniformColour(px) ?: return null
         return "the engine returned a blank picture (every pixel #%06X). The render failed without an error; please share this report".format(c and 0xFFFFFF)
+    }
+
+    /** ⭐ [QwenDecode.inBands], only where it can happen: a v73 NPU's decode, or the CPU's right after one. */
+    private fun qwenInBands(raw: android.graphics.Bitmap?, png: ByteArray): Boolean {
+        if (!BackendProcess.launchedNpuDecode && !QwenDecode.trial) return false
+        val bmp = raw ?: android.graphics.BitmapFactory.decodeByteArray(png, 0, png.size) ?: return false
+        val px = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        if (raw == null) bmp.recycle()  // ⚠ [raw] is the picture itself: it goes on to the canvas
+        return QwenDecode.inBands(px, bmp.width, bmp.height)
     }
 
     /** [pixels]' colour when every pixel is within [tolerance] of the first in each channel, else null. */

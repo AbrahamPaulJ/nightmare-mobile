@@ -326,6 +326,9 @@ object DitEngine {
     /** ⭐ The pinned engine's name, as its release is tagged ("dit-engine-abi111-fuse173"): the full log's engine line. */
     val pin: String get() = URL.substringAfterLast('/').removeSuffix(".zip")
 
+    /** ⭐ [pin] of the NPU engine, whichever of the three runs now. */
+    val npuPin: String get() = NPU_URL.substringAfterLast('/').removeSuffix(".zip")
+
     val URL: String get() = if (v82) GPU_V82_URL else if (gpu) GPU_URL else NPU_URL
 
     /**

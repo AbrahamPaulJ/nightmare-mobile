@@ -169,6 +169,8 @@ class OpFailure(op: String, val code: Int, val body: String) :
  */
 internal fun explainOpFailure(code: Int, body: String): String {
     fp16Refused(body, BackendProcess.newestLaunch())?.let { return it }
+    // ⚠ Before [npuSpaceRefused]: a decode that could not map must not lower the whole model's budget.
+    if (BackendProcess.launchedNpuDecode) BackendProcess.npuDecodeFailed(died = code == -1)?.let { return it }
     npuSpaceRefused(
         body, BackendProcess.newestLaunch(), died = code == -1, lift = BackendProcess::liftDitMapCap,
         learn = BackendProcess::learnDitMapLimit, strike = BackendProcess::workingBufferStrike,
