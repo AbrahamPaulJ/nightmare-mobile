@@ -5435,12 +5435,26 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * ⭐⭐ Copy a picked adapter into [BackendProcess.lorasDir].
+     * ⭐⭐ Bring a picked adapter into [BackendProcess.lorasDir], with no second
+     * copy where one can be avoided (TG-029, [LoraImport]).
      *
-     * ⚠⚠ The COPY is the point, not tidiness: the engine cannot open a file
-     * left in `Download/` at all ("cannot register LoRA source"), because the
-     * backend runs as this app's uid and scoped storage does not reach another
-     * app's file there.
+     * ⚠⚠ Without All files access (always so in the store build) the COPY is
+     * the point, not tidiness: the engine cannot open a file left in
+     * `Download/` at all ("cannot register LoRA source"), because the backend
+     * runs as this app's uid and scoped storage does not reach another app's
+     * file there. That was measured without the access (`docs/DIT-LORA.md`).
+     *
+     * In order:
+     * 1. ⚠⚠ Same file, ALWAYS checked, with or without All files access: a
+     *    pick that resolves to a file directly in `_loras` is not copied onto
+     *    itself and is never deleted (it is the only copy). The library is
+     *    just read again.
+     * 2. With All files access, a local file is renamed into `_loras`: no
+     *    copy, no extra space. It works when `_loras` is on the same volume
+     *    (models in Download/Nightmare); any failure (EXDEV under Place.APP,
+     *    a file the rename cannot reach) falls through to 3.
+     * 3. Copy, as before. ⚠ The original is kept: whether an import deletes
+     *    it is the owner's call (Q-029, [LoraImport.shouldDeleteSource]).
      *
      * ⚠ Same validation as [importEmbedding], for the same reason — refuse a
      * file whose name does not end `.safetensors` rather than renaming it, and
@@ -5456,21 +5470,47 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     "only .safetensors files are supported"
                 }
                 val dir = BackendProcess.lorasDir(ctx).apply { mkdirs() }
+                // ⭐ Where the picked document really is, when its id says so (no
+                // access needed to read an id). Null: a cloud or media id, copy.
+                val real = LoraImport.realPathOf(
+                    uri.authority,
+                    runCatching { android.provider.DocumentsContract.getDocumentId(uri) }.getOrNull(),
+                    android.os.Environment.getExternalStorageDirectory().path,
+                )
+                fun canonical(p: String) = runCatching { java.io.File(p).canonicalPath }.getOrDefault(p)
+                if (real != null && LoraImport.isInDir(canonical(real), canonical(dir.path))) {
+                    return@runCatching java.io.File(real).name to LoraWay.ALREADY_THERE
+                }
                 // ⚠ No comma: a node's `loras` param is a comma list ([LoraSpec]).
                 val safeName = java.io.File(displayName).name.replace(',', '_')
                     .ifBlank { "lora_${System.currentTimeMillis()}.safetensors" }
                 val dest = java.io.File(dir, safeName)
                 val was = LoraLibrary.held(ctx, dest)
-                copyWhole(dest) { ctx.contentResolver.openInputStream(uri) }
+                val src = real?.let { java.io.File(it) }
+                val renamed = src != null && ModelStorage.hasAccess() &&
+                    runCatching { src.isFile && src.renameTo(dest) && dest.isFile }.getOrDefault(false)
+                if (!renamed) copyWhole(dest) { ctx.contentResolver.openInputStream(uri) }
                 LoraLibrary.landed(ctx, dest, was)
                 LoraInstall.forget(ctx, safeName)
-                safeName
+                safeName to (if (renamed) LoraWay.MOVED else LoraWay.COPIED)
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result.fold(
-                    onSuccess = { name ->
-                        say("imported LoRA $name")
-                        loraAdded()
+                    onSuccess = { (name, way) ->
+                        when (way) {
+                            LoraWay.ALREADY_THERE -> {
+                                say("LoRA $name is already in the LoRA folder")
+                                refreshLoras()
+                            }
+                            LoraWay.MOVED -> {
+                                say("imported LoRA $name (moved, no second copy)")
+                                loraAdded()
+                            }
+                            LoraWay.COPIED -> {
+                                say("imported LoRA $name")
+                                loraAdded()
+                            }
+                        }
                     },
                     onFailure = { e ->
                         modelError = "LoRA import failed: ${e.message}"
@@ -5480,6 +5520,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /** How [importLora] brought a LoRA in. */
+    private enum class LoraWay { ALREADY_THERE, MOVED, COPIED }
 
     /**
      * ⭐ After a LoRA lands in `_loras` — by import or by the browser. ONE

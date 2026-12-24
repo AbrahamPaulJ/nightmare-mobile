@@ -1010,12 +1010,17 @@ object BackendProcess {
     /**
      * ⭐⭐ Where a LoRA adapter has to live for the engine to load it.
      *
-     * ⚠⚠⚠ **Inside the app's own storage, and that is not a preference.**
-     * The backend runs as this app's uid, and scoped storage does not let it
-     * open a file another uid owns in `Download/` — the engine says so by name:
-     * `cannot register LoRA source '/sdcard/Download/…'`. A LoRA a user picked
-     * has to be COPIED here before it can be named in a request
-     * (`docs/ROADMAP.md` §2f).
+     * ⚠⚠⚠ **Under [ModelStorage.root], and that is not a preference.**
+     * Without All files access (always so in the store build) the backend,
+     * running as this app's uid, cannot open a file another uid owns in
+     * `Download/`: the engine says so by name,
+     * `cannot register LoRA source '/sdcard/Download/…'` (measured without the
+     * access, `docs/DIT-LORA.md`). So a picked LoRA is COPIED here before it
+     * can be named in a request (`docs/ROADMAP.md` §2f). A pick of a file
+     * already here is always left alone, and with All files access a local pick
+     * is renamed in instead ([HarnessViewModel.importLora], [LoraImport]). With models in
+     * Download/Nightmare and that access, a LoRA can also be put straight into
+     * `Download/Nightmare/models/_loras` with a file manager, no import.
      *
      * ⚠ Beside the model directories rather than inside one: an adapter is not
      * a checkpoint, and the same file is usable by every checkpoint of its
