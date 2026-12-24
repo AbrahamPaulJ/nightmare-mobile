@@ -3110,6 +3110,18 @@ object MediaOutputNode : NodeType {
         })
     }
 
+    /**
+     * ⭐ [graph] with [upscaler] named on each auto-upscaling output that names none: a flow AS IT RAN. The default moves when
+     * an upscaler is installed ([UpscalerChoice.nodeDefault]), so a flow that named none said afterwards that the new one made
+     * its picture (Info, a colour tried on it, the item in Results). ⚠ Never the canvas's own flow: its next Run takes the
+     * default of that moment.
+     */
+    fun nameUpscaler(graph: Graph, upscaler: String = UpscalerChoice.nodeDefault()): Graph {
+        fun names(n: Node) = n.params[UPSCALER] != null || !autoUpscales(n)
+        if (graph.nodes.all { names(it) }) return graph
+        return Graph(graph.nodes.map { n -> if (names(n)) n else n.copy(params = n.params + (UPSCALER to upscaler)) })
+    }
+
     /** ⭐ Colour: the ids are the rows' words ([knobLabel]). [BRIGHTNESS]..[WARMTH] show while [ADJUST] is on. */
     const val AUTO_COLOR = "auto_colour"
     const val ADJUST = "adjust_colours"

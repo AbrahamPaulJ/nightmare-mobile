@@ -8404,7 +8404,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (changed) for (n in canvas.workflow.graph.nodes) {
             if (n.type != MediaOutputNode.name) continue
             val was = prev.workflow.graph.byId[n.id] ?: continue
-            if (was !== n && PostSteps.read(was) != PostSteps.read(n)) postLooks.sync(n.id, PostSteps.read(was))
+            if (was === n) continue
+            // ⚠ An upscaler NAMED here is asked for, also when it is the default by now: another one may have made the picture.
+            val named = was.params[MediaOutputNode.UPSCALER] != n.params[MediaOutputNode.UPSCALER]
+            if (named || PostSteps.read(was) != PostSteps.read(n)) postLooks.sync(n.id, PostSteps.read(was))
         }
     }
 
@@ -11998,6 +12001,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val started = android.os.SystemClock.elapsedRealtime()
         var done = 0
         val warned = mutableSetOf<String>()
+        // ⚠ One for the whole sweep, as every run of it is kept with ([MediaOutputNode.nameUpscaler]).
+        val upscaler = UpscalerChoice.nodeDefault()
         sweeping { row -> for ((i, overrides) in combos.withIndex()) {
             if (cancelBatch) {
                 say("batch: stopped after $done of ${combos.size}", bad = true)
@@ -12007,9 +12012,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             runLog = com.abrah.nightmare.canvas.RunLogState(
                 startedAtMs = android.os.SystemClock.elapsedRealtime()
             )
-            val graph = overrides.entries.fold(canvas.workflow.graph) { g, (id, params) ->
-                g.withParams(id, params)
-            }
+            val graph = MediaOutputNode.nameUpscaler(
+                overrides.entries.fold(canvas.workflow.graph) { g, (id, params) -> g.withParams(id, params) }, upscaler,
+            )
             val label = rolled.labelFor(overrides)
             say("  run ${i + 1}/${combos.size}  $label")
             // ⚠⚠ Every run, not once before the loop (GitHub #96, 3 testers): [HarnessOps.runWorkflow] ends in
@@ -12313,7 +12318,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐⭐ The flow AS IT RAN, which is what its pictures are kept with ([ranFlows]). ⚠ GitHub #119: autosave read the
         // canvas when the render ENDED, so a prompt typed for the next run while this one rendered was filed with this
         // picture ("output A has output B's prompts in the info page").
-        val ran = canvas.workflow
+        // ⭐ …naming the upscaler it runs with where an Output names none ([MediaOutputNode.nameUpscaler]).
+        val ran = canvas.workflow.let { it.copy(graph = MediaOutputNode.nameUpscaler(it.graph)) }
         val fixed = PromptPrefix.of(getApplication(), ran.graph)
         // ⭐ TG-046: the Output pictures a live preview replaced, to put back if the run makes no picture there.
         val livePrior = HashMap<String, Pair<String, Float>?>()

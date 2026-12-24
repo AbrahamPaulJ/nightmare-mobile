@@ -308,6 +308,40 @@ class PostLooksTest {
         assertEquals(1, phone.upscales)
     }
 
+    /**
+     * ⚠ An Output that names no upscaler, and another one installed while its picture is being enlarged: that enlargement goes
+     * on, and is not made again when it lands. ⭐ A new scale is another enlargement, by the one the page names now.
+     */
+    @Test
+    fun anUpscalerInstalledWhileItEnlargesDoesNotStartItAgain() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        fun install(id: String) {
+            File(BackendProcess.modelsDir(ctx), id).apply { mkdirs() }.resolve("upscaler.bin").writeBytes(ByteArray(16) { 1 })
+            UpscalerCatalog.refresh(ctx)
+        }
+        fun by() = post.of("oa")!!.current.params[MediaOutputNode.UPSCALER]
+        try {
+            DeviceProbe.measuredForTest(DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750"))
+            install("upscaler_realistic")
+            phone.ran("a", "base")
+            phone.gate = CompletableDeferred()
+            set("a", up to "true")
+            install("upscaler_anime"); post.syncAll()
+            assertEquals("the same enlargement", 1, phone.upscales)
+            phone.gate!!.complete(Unit)
+            until("enlarged") { count("a") == 2 }
+            assertEquals("upscaler_realistic", by())
+            post.syncAll()
+            assertEquals(1, phone.upscales)
+            set("a", MediaOutputNode.SCALE to "2x"); until("another scale") { count("a") == 3 }
+            assertEquals("upscaler_anime", by())
+        } finally {
+            BackendProcess.modelsDir(ctx).deleteRecursively()
+            UpscalerCatalog.refresh(ctx)
+            DeviceProbe.measuredForTest(null)
+        }
+    }
+
     @Test
     fun switchingOffWhileItEnlargesStopsItAndKeepsThePicture() {
         phone.ran("a", "base")

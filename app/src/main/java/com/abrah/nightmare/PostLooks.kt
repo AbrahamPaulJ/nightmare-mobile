@@ -265,13 +265,29 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
     fun syncAll() = host.canvas.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }.forEach { sync(it.id) }
 
     /**
+     * ⭐ What [node]'s settings ask of the picture that is there. ⚠⚠ An Output that names no upscaler goes by the app's
+     * default ([UpscalerChoice.nodeDefault]), and that moves when an upscaler is installed or deleted: the new one is for the
+     * next Run. The picture there keeps the one that enlarged it, or an install alone would enlarge it again and rewrite its
+     * item in Results. ⚠ Named on the node, or at another scale, it is what was asked for.
+     */
+    private fun wanted(node: Node, l: Looks): Map<String, String> {
+        val p = PostSteps.read(node)
+        if (node.params[MediaOutputNode.UPSCALER] != null) return p
+        val made = work[node.id]?.want ?: l.current.params
+        val by = made[MediaOutputNode.UPSCALER] ?: return p
+        val same = PostSteps.on(p, MediaOutputNode.UPSCALE) && PostSteps.on(made, MediaOutputNode.UPSCALE) &&
+            UpscaleNode.scaleOf(p[MediaOutputNode.SCALE]) == UpscaleNode.scaleOf(made[MediaOutputNode.SCALE])
+        return if (same) p + (MediaOutputNode.UPSCALER to by) else p
+    }
+
+    /**
      * ⭐⭐ Make [nodeId]'s picture what its settings say. Called after every change to them; does nothing when they already
      * agree, so it is safe to call twice.
      */
     fun sync(nodeId: String, was: Map<String, String>? = null) {
         val node = output(nodeId) ?: return
         val l = of(nodeId, was) ?: return
-        val want = PostSteps.read(node)
+        val want = wanted(node, l)
         val target = sig(want)
         val running = work[nodeId]
         if (running != null) {
