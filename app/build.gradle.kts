@@ -276,7 +276,11 @@ val checkStagedLibs = tasks.register("checkStagedLibs") {
             else nightmare.StagedLibs.coreProblems(corePin.readText(), tree, File(jni, "libstable_diffusion_core.so"))
         val dit = nightmare.StagedLibs.ditProblems(File(kt, "DitEngine.kt").readText(), ditlibs, ours)
         val music = nightmare.StagedLibs.musicProblems(File(kt, "music/MusicEngine.kt").readText(), jni, ours)
+        val fused = listOf("series", "series-gpu").flatMap {
+            nightmare.StagedLibs.fusedProblems(nightmare.StagedLibs.listedPatches(root, File(root, "backend-patches/dit/$it")), File(kt, "BackendProcess.kt").readText())
+        }.distinct()
         val msg = buildString {
+            if (fused.isNotEmpty()) append("\nThis engine and this app do not fit:\n  ${fused.joinToString("\n  ")}\n")
             if (dit.isNotEmpty()) append("\n$ditlibs does not match DitEngine.SKELS:\n  ${dit.joinToString("\n  ")}\n")
                 .append("Fix: pwsh tools/stage_backend.ps1 (it copies them from LocalDream/dit-engine-<pin>/assets/ditlibs), or bash tools/fetch_prebuilt_assets.sh\n")
                 .append("A NEW engine pin? Update DitEngine.SKELS in the same commit, and upload the six files beside the engine, under the name in DitEngine.SKELS_ZIP.\n")

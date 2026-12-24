@@ -116,6 +116,33 @@ public final class StagedLibs {
         return bad;
     }
 
+    private static final Pattern FUSED_ON = Pattern.compile("getenv\\(\"NM_QWEN21_FUSED\"\\); *return e == nullptr \\|\\|");
+    private static final Pattern FUSED_OFF_16 = Pattern.compile("!int8\\) *mapOf\\(QWEN21_FUSED_KEY to \"0\"\\)");
+
+    /**
+     * An engine whose list has Qwen Image 2.1's fused blocks on by itself needs an app that turns them off for the 16-bit mode: they
+     * were checked in INT8 only. [patches] is the text of the engine's listed patches, [backendProcessKt] what sets a launch's environment.
+     */
+    public static List<String> fusedProblems(String patches, String backendProcessKt) {
+        List<String> bad = new ArrayList<>();
+        if (!patches.contains("NM_QWEN21_FUSED") || !FUSED_ON.matcher(patches).find()) return bad;
+        boolean said = backendProcessKt.contains("QWEN21_FUSED_KEY = \"NM_QWEN21_FUSED\"") && FUSED_OFF_16.matcher(backendProcessKt).find();
+        // Defined and never added to a launch is the same as missing.
+        boolean used = backendProcessKt.contains("+ qwenFusedEnv(");
+        if (!said || !used) bad.add("the engine fuses Qwen Image 2.1's blocks by itself (dit/240) and BackendProcess does not turn that off for 16-bit");
+        return bad;
+    }
+
+    /** The text of every patch [series] lists, read below [root]. */
+    public static String listedPatches(File root, File series) throws IOException {
+        StringBuilder all = new StringBuilder();
+        for (String l : Files.readAllLines(series.toPath())) {
+            String p = l.trim();
+            if (!p.isEmpty() && !p.startsWith("#")) all.append(new String(Files.readAllBytes(new File(root, p).toPath()), java.nio.charset.StandardCharsets.UTF_8));
+        }
+        return all.toString();
+    }
+
     public static String sha256(File f) throws IOException {
         try {
             StringBuilder s = new StringBuilder();

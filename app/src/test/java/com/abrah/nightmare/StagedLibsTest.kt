@@ -76,4 +76,23 @@ class StagedLibsTest {
         val want = music.FILES.associate { music.jniName(it.first) to it.third } + music.FLASH_FILES.associate { music.flashJniName(it.first) to it.third }
         assertEquals(want, StagedLibs.musicPins(source("music/MusicEngine.kt")))
     }
+
+    /** ⭐ Qwen Image 2.1's fused blocks are on in the engine and were checked in INT8 only: 16-bit must turn them off. */
+    @Test fun anEngineThatFusesQwenNeedsAnAppThatSaysNoFor16Bit() {
+        val on = """static const bool on = [] { const char* e = getenv("NM_QWEN21_FUSED"); return e == nullptr || strcmp(e, "0") != 0; }();"""
+        val key = """const val QWEN21_FUSED_KEY = "NM_QWEN21_FUSED""""
+        val off = """if (spec?.family == Family.QWEN21 && !int8) mapOf(QWEN21_FUSED_KEY to "0") else emptyMap()"""
+        val app = "$key\nunitEnv(spec) + qwenFusedEnv(spec, int8)\n$off"
+        assertEquals("an engine without them", emptyList<String>(), StagedLibs.fusedProblems("another patch", ""))
+        assertEquals(emptyList<String>(), StagedLibs.fusedProblems(on, app))
+        assertEquals("an app that knows nothing of it", 1, StagedLibs.fusedProblems(on, "").size)
+        assertEquals("written and never added to a launch", 1, StagedLibs.fusedProblems(on, "$key\n$off").size)
+    }
+
+    /** The pinned engines' own lists against this app, as the build checks them. */
+    @Test fun thePinnedEnginesFitThisApp() {
+        val root = listOf(File("."), File("..")).first { File(it, "backend-patches/dit/series").isFile }
+        for (list in listOf("series", "series-gpu")) assertEquals(list, emptyList<String>(),
+            StagedLibs.fusedProblems(StagedLibs.listedPatches(root, File(root, "backend-patches/dit/$list")), source("BackendProcess.kt")))
+    }
 }
