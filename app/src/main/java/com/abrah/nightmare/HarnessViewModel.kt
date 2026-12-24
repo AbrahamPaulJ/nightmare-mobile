@@ -1775,6 +1775,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         id == LIVEPORTRAIT_INSTALL_ID -> livePortraitRow?.label
         id == FILTER_INSTALL_ID -> filterRow?.label
         id.startsWith(CN_INSTALL_PREFIX) -> cnRows[id.removePrefix(CN_INSTALL_PREFIX)]?.label
+        // ⚠ The engine alone (TG-009) has no row in [describeRows]: the shade said "describe:vlmengine".
+        id == com.abrah.nightmare.vlm.VlmEngineModel.installId -> describeLabel(com.abrah.nightmare.vlm.VlmEngineModel)
         else -> describeRows.entries.firstOrNull { it.key.installId == id }?.value?.label
             ?: translateRows.entries.firstOrNull { it.key.installId == id }?.value?.label
     }
