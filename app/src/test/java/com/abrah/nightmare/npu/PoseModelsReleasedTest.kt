@@ -48,8 +48,9 @@ class PoseModelsReleasedTest {
         val held = listOf(
             "segment/Parser.kt" to "Parser", "ImageCaption.kt" to "ImageCaption", "ImageCaption.kt" to "ImageTagger",
             "detail/PartDetector.kt" to "PartDetector", "IpAdapter.kt" to "IpAdapter",
+            "ContentFilter.kt" to "ContentFilter",
         )
-        val closes = Regex("""\b(model|encoder)\?\.close\(\)|\b(sessions|heads)\.values\.forEach \{ runCatching \{ it\.close\(\) \} \}""")
+        val closes = Regex("""\b(model|encoder|session)\?\.close\(\)|\b(sessions|heads)\.values\.forEach \{ runCatching \{ it\.close\(\) \} \}""")
         for ((file, name) in held) {
             val src = File(root, file).readText().substringAfter("\nobject $name ").substringBefore("\nobject ")
             assertTrue("$name: close() goes past the readers", Regex("""\bfun close\(\) (= |\{\s+)idle\.releaseNow\(\)""").containsMatchIn(src))
