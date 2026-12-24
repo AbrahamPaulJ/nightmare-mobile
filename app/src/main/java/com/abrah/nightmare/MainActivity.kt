@@ -817,7 +817,7 @@ fun HarnessScreen(
             onDisabledAction = { why -> vm.say(why); vm.toast(why) },
             isKept = vm::isKept,
             onClearOutput = vm::clearOutput,
-            onSave = vm::saveWorkflowAs,
+            onSave = { name -> vm.saveWorkflowAs(name) },
             onSaveDismiss = vm::cancelOpenAfterSave,
             savedAs = vm.currentWorkflowName,
             suggestedName = vm.suggestedFlowName(),

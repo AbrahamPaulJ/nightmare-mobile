@@ -73,8 +73,10 @@ class VmCanvasHost(
     override fun edit(change: (CanvasState) -> CanvasState) = main { vm.editCanvas(change) }
 
     override fun save(name: String?): String = main {
-        val n = name?.trim()?.takeIf { it.isNotEmpty() } ?: vm.activeFlow.name ?: vm.suggestedFlowName()
-        vm.saveWorkflowAs(n)
+        val asked = name?.trim()?.takeIf { it.isNotEmpty() }
+        val n = asked ?: vm.activeFlow.name ?: vm.suggestedFlowName()
+        // ⚠ A name another saved flow has comes here only after the person said Replace ([AgentTools]' question).
+        vm.saveWorkflowAs(n, replace = asked != null)
         vm.workflowError?.let { throw IllegalArgumentException(it) }
         n
     }

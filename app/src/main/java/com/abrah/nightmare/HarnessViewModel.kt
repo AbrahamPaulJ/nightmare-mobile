@@ -739,9 +739,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * the same set, or the dialog accepts a name the store then drops.
      */
     fun workflowNameError(name: String): String? = store.validName(name)
+        // ⭐ …and one ANOTHER saved flow has, as Rename refuses it (the owner's call, 2026-12-24): Save replaced that flow
+        // without a word. ⚠ The canvas's own name is free: saving a flow again replaces itself.
+        ?: if (name.trim() == currentWorkflowName) null else store.taken(name)
 
-    fun saveWorkflowAs(name: String) {
-        store.validName(name)?.let { workflowError = it; return }
+    /** @param replace true when the person was asked about the flow that has [name] and said to replace it (the chat). */
+    fun saveWorkflowAs(name: String, replace: Boolean = false) {
+        (if (replace) store.validName(name) else workflowNameError(name))?.let { workflowError = it; return }
         try {
             store.save(name.trim(), canvas.workflow, nodeTypes, canvas.savedView)
             // ⚠ Saved means the draft has nothing left to hold: the flow's own and the one the canvas came from.
