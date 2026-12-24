@@ -2370,11 +2370,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐ "Stop and exit" (Back while busy, or the notification's Exit): the run, the queued downloads and the one in
      * flight all end, so nothing starts again while the activity finishes. ⚠ The queue first: a cancelled install
      * starts the next queued one ([installing]'s setter).
+     *
+     * ⚠ Review concurrency-3: an API client's or the agent's render ([RunLock] held by other than the canvas) sets no
+     * `busy`, so [cancelRun] returns at once, yet the dialog is shown for it and says Stop. Cut it as
+     * `ApiCore.abortRender` does: the client's wait then answers with the failure and frees the lock.
      */
     fun stopAll() {
         downloadQueue = emptyList()
         if (installing != null) cancelModelInstall()
         cancelRun()
+        if (RunLock.heldBy.let { it != null && it != BackendIdle.CANVAS }) {
+            Backend.abortInFlight()
+            HexAnima.cancelConversion()
+        }
     }
 
     // ---- upscalers -------------------------------------------------------
