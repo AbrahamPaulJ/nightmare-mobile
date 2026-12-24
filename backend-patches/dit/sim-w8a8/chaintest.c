@@ -7,7 +7,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <hexagon_standalone.h>
-#ifdef CYC  // cycles of each step, one thread; run the simulator with SIMFLAGS=--timing, without it a packet is a cycle; nothing is compared
+#ifdef CYC  // cycles of each step, one thread; a packet is a cycle; with SIMFLAGS=--timing not even these cases end in 10 minutes; nothing is compared
 #include <hexagon_sim_timer.h>
 static unsigned long long cyc_[6];
 #define LAP(i) (cyc_[i] = hexagon_sim_read_pcycles())
