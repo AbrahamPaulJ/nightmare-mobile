@@ -1766,7 +1766,7 @@
     <string name="upscale_cd_choose_model">%1$s에 쓸 모델 선택</string>
     <string name="fold_expanded">펼쳐짐</string>
     <string name="fold_collapsed">접힘</string>
-    <string name="music_flash_about">음악용 ACE-Music V1 Flash(TimeDomain, ACE Music v1 Flash Community License): 노래마다 템포, 조성, 구성을 스스로 정하고 여러 언어로 부르는 새 모델. NPU에서 돕니다. 8 Elite 이상이 필요합니다. 내려받으면 그 라이선스와 허용 사용 정책에 동의하는 것입니다. 음악 노드의 모델에서 고르세요.</string>
+    <string name="music_flash_about">음악용 ACE-Music V1 Flash(TimeDomain, ACE Music v1 Flash Community License): 노래마다 템포, 조성, 구성을 스스로 정하고 여러 언어로 부르는 새 모델. NPU에서 돕니다. 내려받으면 그 라이선스와 허용 사용 정책에 동의하는 것입니다. 음악 노드의 모델에서 고르세요.</string>
     <string name="music_flash_credit">[ACE Music](%1$s)으로 만들었습니다. 사용하면 그 [라이선스와 허용 사용 정책](%2$s)에 동의하는 것입니다.</string>
     <string name="mb_section_recommended">추천</string>
     <string name="rec_why">왜 추천하나요?</string>

@@ -1806,7 +1806,7 @@
     <string name="upscale_cd_choose_model">choose the model for %1$s</string>
     <string name="fold_expanded">Expanded</string>
     <string name="fold_collapsed">Collapsed</string>
-    <string name="music_flash_about">ACE-Music V1 Flash (TimeDomain, ACE Music v1 Flash Community License) for Music: a newer model that plans each song itself (tempo, key and structure) and sings in many languages. It runs on the NPU; it needs an 8 Elite or newer. Downloading it means accepting its licence and Acceptable Use Policy. Choose it with the Music node\'s Model.</string>
+    <string name="music_flash_about">ACE-Music V1 Flash (TimeDomain, ACE Music v1 Flash Community License) for Music: a newer model that plans each song itself (tempo, key and structure) and sings in many languages. It runs on the NPU. Downloading it means accepting its licence and Acceptable Use Policy. Choose it with the Music node\'s Model.</string>
     <string name="music_flash_credit">Made with [ACE Music](%1$s). Using it means accepting its [licence and Acceptable Use Policy](%2$s).</string>
     <string name="mb_section_recommended">Recommended</string>
     <string name="rec_why">Why is this recommended?</string>

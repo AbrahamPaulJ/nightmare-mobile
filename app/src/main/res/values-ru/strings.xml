@@ -1805,7 +1805,7 @@
     <string name="upscale_cd_choose_model">выбрать модель для %1$s</string>
     <string name="fold_expanded">Развёрнуто</string>
     <string name="fold_collapsed">Свёрнуто</string>
-    <string name="music_flash_about">ACE-Music V1 Flash (TimeDomain, лицензия ACE Music v1 Flash Community License) для музыки: более новая модель, которая сама планирует песню (темп, тональность и структуру) и поёт на многих языках. Она работает на NPU; нужен 8 Elite или новее. Загружая её, вы принимаете её лицензию и правила допустимого использования. Выбирается в поле «Модель» узла «Музыка».</string>
+    <string name="music_flash_about">ACE-Music V1 Flash (TimeDomain, лицензия ACE Music v1 Flash Community License) для музыки: более новая модель, которая сама планирует песню (темп, тональность и структуру) и поёт на многих языках. Она работает на NPU. Загружая её, вы принимаете её лицензию и правила допустимого использования. Выбирается в поле «Модель» узла «Музыка».</string>
     <string name="music_flash_credit">Сделано с [ACE Music](%1$s). Используя её, вы принимаете её [лицензию и правила допустимого использования](%2$s).</string>
     <string name="mb_section_recommended">Рекомендуем</string>
     <string name="rec_why">Почему мы это рекомендуем?</string>

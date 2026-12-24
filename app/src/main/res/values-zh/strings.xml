@@ -1772,7 +1772,7 @@
     <string name="upscale_cd_choose_model">选择%1$s使用的模型</string>
     <string name="fold_expanded">已展开</string>
     <string name="fold_collapsed">已折叠</string>
-    <string name="music_flash_about">ACE-Music V1 Flash（TimeDomain，ACE Music v1 Flash Community License）用于音乐：较新的模型，自己规划每首歌（速度、调性和结构），能用多种语言演唱。它在 NPU 上运行；需要 8 Elite 或更新的芯片。下载即表示接受它的许可证和可接受使用政策。在“音乐”节点的“模型”中选择。</string>
+    <string name="music_flash_about">ACE-Music V1 Flash（TimeDomain，ACE Music v1 Flash Community License）用于音乐：较新的模型，自己规划每首歌（速度、调性和结构），能用多种语言演唱。它在 NPU 上运行。下载即表示接受它的许可证和可接受使用政策。在“音乐”节点的“模型”中选择。</string>
     <string name="music_flash_credit">由 [ACE Music](%1$s) 制作。使用即表示接受它的[许可证和可接受使用政策](%2$s)。</string>
     <string name="mb_section_recommended">推荐</string>
     <string name="rec_why">为什么推荐它？</string>

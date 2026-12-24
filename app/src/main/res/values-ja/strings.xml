@@ -1793,7 +1793,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="upscale_cd_choose_model">%1$s のモデルを選ぶ</string>
 <string name="fold_expanded">展開済み</string>
 <string name="fold_collapsed">折りたたみ済み</string>
-    <string name="music_flash_about">音楽用の ACE-Music V1 Flash（TimeDomain、ACE Music v1 Flash Community License）：曲ごとにテンポ、キー、構成を自分で決め、多くの言語で歌う新しいモデル。NPU で動きます。8 Elite 以降が必要です。ダウンロードすると、そのライセンスと利用ポリシーに同意したことになります。「音楽」ノードのモデルで選びます。</string>
+    <string name="music_flash_about">音楽用の ACE-Music V1 Flash（TimeDomain、ACE Music v1 Flash Community License）：曲ごとにテンポ、キー、構成を自分で決め、多くの言語で歌う新しいモデル。NPU で動きます。ダウンロードすると、そのライセンスと利用ポリシーに同意したことになります。「音楽」ノードのモデルで選びます。</string>
     <string name="music_flash_credit">[ACE Music](%1$s) で作成。使うと、その[ライセンスと利用ポリシー](%2$s)に同意したことになります。</string>
     <string name="mb_section_recommended">おすすめ</string>
     <string name="rec_why">おすすめの理由</string>
