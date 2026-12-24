@@ -277,7 +277,7 @@
     <string name="run_moss_pack_first">首次运行会为 NPU 生成 12 GB 的 MOSS-Image 副本，需要几分钟。在此期间 Android 可能会关闭后台运行的应用：请先保存其中打开的内容。</string>
     <string name="run_dit_hexanima">%1$s 通过 HexAnima 的 8 Gen 1 内核在本机 NPU 上运行。</string>
     <string name="run_dit_all_cpu">这台手机用 CPU 运行 %1$s：它的 NPU 无法运行这个模型，GPU 路线也不支持它。每一步可能要几分钟，大图可能超过一小时（一位测试者在 1024x1024 下 18 步用了 96 分钟）。更小的画布或更少的步数会更快完成。</string>
-    <string name="run_moss_off_npu">%1$s 在这台手机的 NPU 上只支持文字生成。修复脸部、修复手部，或输入图片、蒙版时会改用 CPU，每一步可能要几分钟。不使用这些时在 NPU 上生成。</string>
+    <string name="run_moss_off_npu">%1$s 在这台手机的 NPU 上只支持文字生成。修复面部、修复手部，或输入图片、蒙版时会改用 CPU，每一步可能要几分钟。不使用这些时在 NPU 上生成。</string>
     <string name="run_dit_cpu_quant">此模型的权重为 %1$s，NPU 无法运行：它们在 CPU 上运行，慢十倍或更多。同一模型的 Q4_0 或 Q8_0 版本可在 NPU 上运行。</string>
     <string name="run_v69_npu_off">此芯片上的 NPU 路线已停止，因此设置中的“用 NPU 运行 Anima、MOSS 和 Wan（HexAnima 内核）”已关闭。下次运行改用 GPU 或 CPU。</string>
     <string name="models_not_deleted">部分文件无法删除。请重试，或重启应用后再试。</string>

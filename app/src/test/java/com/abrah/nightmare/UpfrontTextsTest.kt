@@ -27,4 +27,23 @@ class UpfrontTextsTest {
             assertFalse("$dir: $text", "8 Gen 3" in text)
         }
     }
+
+    private fun value(dir: String, name: String): String =
+        Regex(""">(.*)</string>""").find(line(dir, name))!!.groupValues[1]
+
+    /**
+     * ⭐ strings-3: the MOSS refusal on an 8 Gen 1 names the Fix faces and Fix hands switches by their own labels, so a
+     * reader can find them (ko said 얼굴 수정 for 얼굴 보정, zh 修复脸部 for 修复面部).
+     * ⚠ Not ru: it names them in a phrase ("Исправление лиц или рук"), which the review did not find wrong.
+     */
+    @Test
+    fun mossRefusalNamesTheSwitchesByTheirLabels() {
+        for (dir in dirs - "values-ru") {
+            val text = value(dir, "run_moss_off_npu")
+            for (knob in listOf("knob_fix_faces", "knob_fix_hands")) {
+                val label = value(dir, knob)
+                assertTrue("$dir: '$label' not in $text", label in text)
+            }
+        }
+    }
 }
