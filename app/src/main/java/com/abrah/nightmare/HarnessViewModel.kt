@@ -4326,13 +4326,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 saved = file
                 // ⚠ The import's own steps on the bar only after a saved download: a stream's bar is its network bytes.
                 val importing: (ModelInstaller.Progress) -> Unit = { p -> if (file != null) viewModelScope.launch { tickProgress(p) } }
+                // ⚠ Review round 3: a package without one of its files was announced as installed, and Use failed. It is said,
+                // as [importModel] and [importDitModel] say it.
+                var missing = emptyList<String>()
                 val label = when (e.kind) {
                     MrjCatalog.Kind.DIT -> CustomModels.importDit(
                         ctx, e.id, null, open = { source() }, onProgress = importing, isCancelled = { cancelInstall },
                         onVerdict = { ok -> refused = !ok },
-                    ).label
+                    ).also { missing = it.missing(ctx) }.label
                     MrjCatalog.Kind.SD15, MrjCatalog.Kind.SDXL ->
-                        CustomModels.import(ctx, e.id, open = { source() }, onProgress = importing, isCancelled = { cancelInstall }).label
+                        CustomModels.import(ctx, e.id, open = { source() }, onProgress = importing, isCancelled = { cancelInstall })
+                            .also { missing = it.missing(ctx) }.label
                     MrjCatalog.Kind.UPSCALER -> UpscalerCatalog.importCustom(ctx, e.id, "bin") {
                         // ⭐ His upscaler zips hold one `upscaler.bin`.
                         val z = java.util.zip.ZipInputStream(source())
@@ -4346,8 +4350,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // ⭐ A good import: the saved copy goes, so the model lives in one place only.
                 file?.let { ModelInstaller.discard(it) }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    downloadSucceeded(label)
-                    say("installed $label from Mr.J")
+                    if (missing.isEmpty()) {
+                        downloadSucceeded(label)
+                        say("installed $label from Mr.J")
+                    } else {
+                        modelError = text(R.string.models_import_incomplete, label, missing.joinToString())
+                        downloadFailed(label, modelError!!)
+                    }
                 }
             } catch (x: ModelInstaller.Cancelled) {
                 // ⚠ The part file stays: the next Download resumes it.
