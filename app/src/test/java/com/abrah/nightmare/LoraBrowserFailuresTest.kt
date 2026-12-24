@@ -86,6 +86,9 @@ class LoraBrowserFailuresTest {
     fun onlyConnectionFailuresCountAsNeverAnswered() {
         org.junit.Assert.assertTrue(com.abrah.nightmare.ui.neverAnswered(java.net.SocketTimeoutException("read timed out")))
         org.junit.Assert.assertTrue(com.abrah.nightmare.ui.neverAnswered(java.io.IOException(java.net.ConnectException("refused"))))
+        // ⚠ Review round 2, network-clients-1: a connection dropped mid-download (Wi-Fi gone) is a network failure too.
+        org.junit.Assert.assertTrue(com.abrah.nightmare.ui.neverAnswered(java.net.SocketException("Software caused connection abort")))
+        org.junit.Assert.assertTrue(com.abrah.nightmare.ui.neverAnswered(java.net.SocketException("Connection reset")))
         org.junit.Assert.assertFalse(com.abrah.nightmare.ui.neverAnswered(java.io.IOException("HTTP 429 for https://civitai.com/x")))
         org.junit.Assert.assertFalse(com.abrah.nightmare.ui.neverAnswered(java.io.IOException("the download is damaged (SHA-256 does not match)")))
     }

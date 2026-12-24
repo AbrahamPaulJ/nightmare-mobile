@@ -400,10 +400,13 @@ private fun failureText(e: Throwable): String = when (e) {
     else e.message ?: e.javaClass.simpleName
 }
 
-/** ⭐ Pure: whether [e] (or what it wraps) is a connection that never got an answer: no address, refused, timed out, TLS. */
+/**
+ * ⭐ Pure: whether [e] (or what it wraps) is a connection that never got an answer or dropped: no address, refused, no
+ * route, reset or aborted when Wi-Fi drops (all [java.net.SocketException]), timed out, TLS.
+ */
 internal fun neverAnswered(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(6).any {
-    it is java.net.UnknownHostException || it is java.net.ConnectException || it is java.net.SocketTimeoutException ||
-        it is java.net.NoRouteToHostException || it is javax.net.ssl.SSLException
+    it is java.net.UnknownHostException || it is java.net.SocketException || it is java.net.SocketTimeoutException ||
+        it is javax.net.ssl.SSLException
 }
 
 /** Searching, or nothing found — grey prose (`docs/UI.md` §8.5). A failure is an [ErrorNotice]. */
