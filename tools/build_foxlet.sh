@@ -17,14 +17,18 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="${FOXLET_DIR:-$HERE/../foxlet-translate}"
 REPO=https://github.com/yinvoke/foxlet-translate
-COMMIT=3e6b7b0   # v0.6.0 -- bump deliberately, and re-measure (docs/TRANSLATE.md)
+# v0.6.0 -- bump deliberately, and re-measure (docs/TRANSLATE.md). ⚠ The full hash: a tag or branch may carry a short one.
+COMMIT=3e6b7b006ff3837e45338eeac16698a504a51d02
 
 if [ ! -d "$SRC/.git" ]; then
     git clone "$REPO" "$SRC"
     git -C "$SRC" checkout "$COMMIT"
 fi
-head="$(git -C "$SRC" rev-parse --short=7 HEAD)"
-[ "$head" = "$COMMIT" ] || echo "!! $SRC is at $head, not $COMMIT -- building it anyway" >&2
+head="$(git -C "$SRC" rev-parse HEAD)"
+if [ "$head" != "$COMMIT" ]; then
+    echo "!! $SRC is at $head, not $COMMIT -- not building it. Check out $COMMIT there" >&2
+    exit 1
+fi
 
 if git -C "$SRC" apply --check "$HERE/tools/foxlet-overrides.patch" 2>/dev/null; then
     git -C "$SRC" apply "$HERE/tools/foxlet-overrides.patch"
