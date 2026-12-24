@@ -77,6 +77,13 @@ private const val SHARE_MAX_PICTURES = 8
 internal fun keepsDraft(key: String?, keep: Boolean): Boolean = keep && key != null && !key.startsWith("saved:")
 
 /**
+ * ⭐ Review error-paths-5: a describe that came back empty (a preamble-only answer, or the model's files gone) says
+ * what happened and what to try. It said "Could not describe the picture: Qwen3-VL 4B", the model's name as the reason.
+ */
+internal fun describedNothing(context: Context): java.io.IOException =
+    java.io.IOException(context.getString(R.string.describe_empty))
+
+/**
  * ⚠ Pure: whether [draft] can be the draft of the flow [fresh] builds: what feeds its Output is the same node, of the
  * same kind (a video node or not). Saved #8046 (a nubia Z80 Ultra, 1.6.284, a screen recording): Use on MiniMax H3,
  * Text to video, and the canvas stayed on the SD 1.5 Text to image flow. The Text to video draft HELD that flow (a
@@ -4944,7 +4951,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     val photo = ops.images.get(picture) ?: com.abrah.nightmare.AddObjects.load(ctx, picture)
                         ?: throw java.io.IOException(ctx.getString(com.abrah.nightmare.R.string.describe_unreadable))
                     val text = mode.describe(ctx, photo)
-                    com.abrah.nightmare.MinorSafety.require(text ?: throw java.io.IOException(mode.model.label))
+                    com.abrah.nightmare.MinorSafety.require(text ?: throw describedNothing(ctx))
                 }
             }
             // ⚠ Cancelled from its own dialog ([com.abrah.nightmare.vlm.VisionDescriber.cancel]): nothing to say.

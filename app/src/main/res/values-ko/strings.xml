@@ -381,6 +381,7 @@
     <string name="describe_replace">프롬프트 대체</string>
     <string name="describe_failed">그림을 설명하지 못했습니다: %1$s</string>
     <string name="describe_unreadable">그림을 더는 읽을 수 없습니다</string>
+    <string name="describe_empty">모델이 이 그림에 대해 아무것도 쓰지 않았습니다. 다른 그림이나 다른 형식을 시도하세요</string>
     <string name="describe_needs_title">설명에는 모델이 필요합니다</string>
     <string name="describe_needs_body">%1$s은(는) 그림에서 프롬프트를 씁니다. 이 폰에서 오프라인으로. 다운로드할까요 (%2$s)? 다 받으면 바로 그림을 설명합니다.</string>
     <string name="describe_about">그림에서 프롬프트를 씁니다: 프롬프트의 그림 버튼. Florence-2 PromptGen(Microsoft, MiaoshouAI)을 CPU에서 오프라인으로 실행합니다.</string>

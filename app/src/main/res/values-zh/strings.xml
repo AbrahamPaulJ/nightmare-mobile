@@ -382,6 +382,7 @@
     <string name="describe_replace">替换提示词</string>
     <string name="describe_failed">无法描述图片：%1$s</string>
     <string name="describe_unreadable">图片已无法读取</string>
+    <string name="describe_empty">模型没有为这张图片写出任何内容。请换一张图片或换一种写法</string>
     <string name="describe_needs_title">描述图片需要下载模型</string>
     <string name="describe_needs_body">%1$s 根据图片写提示词，在手机上离线运行。下载（%2$s）？下载完成后图片会立即被描述。</string>
     <string name="describe_about">根据图片写提示词：提示词上的图片按钮。Florence-2 PromptGen（微软、MiaoshouAI），在 CPU 上离线运行。</string>
