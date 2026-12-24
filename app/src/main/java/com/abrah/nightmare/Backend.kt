@@ -1021,7 +1021,14 @@ object Ops {
     }
 
     /** ⭐ The picture in a `complete` event [j], as plain pixels or a PNG; its times go to the full log ([PictureTimes]). */
-    internal fun readPicture(j: JSONObject, wireMs: Long, width: Int, height: Int, arrived: Long): Result<Decoded> {
+    internal fun readPicture(j: JSONObject, wireMs: Long, width: Int, height: Int, arrived: Long): Result<Decoded> = try {
+        unpackPicture(j, wireMs, width, height, arrived)
+    } catch (e: OutOfMemoryError) {
+        // ⚠ An Error, not an Exception: uncaught it ended the app with a finished picture in hand.
+        Result.Err(200, "not enough app memory to read the finished ${width}x$height picture")
+    }
+
+    private fun unpackPicture(j: JSONObject, wireMs: Long, width: Int, height: Int, arrived: Long): Result<Decoded> {
         val sent = try {
             android.util.Base64.decode(j.getString("image"), android.util.Base64.DEFAULT)
         } catch (e: Exception) {

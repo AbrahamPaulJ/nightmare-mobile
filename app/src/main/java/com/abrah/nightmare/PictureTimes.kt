@@ -5,6 +5,8 @@ package com.abrah.nightmare
  * ([RunFacts.Snapshot.pictureTimes]). A null was not measured and is left out of the words.
  *
  * ⚠ [packMs] and [sendMs] are the backend's own lines; the rest is this app's clock, from [arrivedNanos] on.
+ * ⚠ Reading the answer's text off the socket is in no step of the app's: only the backend's [sendMs] shows some of it, and
+ * plain pixels are more text than a PNG. Compare two routes by the whole run's time, not by these steps alone.
  */
 class PictureTimes {
     var width = 0
