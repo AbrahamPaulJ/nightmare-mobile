@@ -1399,7 +1399,7 @@
     <string name="output_clip_no_upscale">Видео нельзя увеличить: на этот выход подаётся видео</string>
     <string name="results_cd_open_preview">Показать большой просмотр</string>
     <string name="results_cd_fold_preview">Свернуть большой просмотр</string>
-    <string name="cn_about_sdxl_v75">ControlNet для моделей SDXL Swap. Работает только с конвертацией, где отмечен ControlNet. ⚠ На 8 Gen 3 он может не поместиться рядом с моделью SDXL: NPU нужно второе пространство, и один телефон на 8 Gen 3 его не выделил. LoRA и IP-Adapter это не затрагивает.</string>
+    <string name="cn_about_sdxl_v75">ControlNet для моделей SDXL Swap. Работает только с конвертацией, где отмечен ControlNet.</string>
     <string name="import_title">Импорт модели</string>
     <string name="import_add_cd">Импорт модели</string>
     <string name="import_body">Выберите файл, приложение само определит, что это.</string>

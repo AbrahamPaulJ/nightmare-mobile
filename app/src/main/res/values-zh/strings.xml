@@ -1372,7 +1372,7 @@
     <string name="output_clip_no_upscale">视频无法放大：此输出接入的是视频</string>
     <string name="results_cd_open_preview">显示大预览</string>
     <string name="results_cd_fold_preview">收起大预览</string>
-    <string name="cn_about_sdxl_v75">SDXL Swap 模型的 ControlNet。只有勾选了 ControlNet 的转换才能使用。⚠ 在 8 Gen 3 上它可能放不下：NPU 需要为它另开一个空间，已有一台 8 Gen 3 手机拒绝了。LoRA 和 IP-Adapter 不受影响。</string>
+    <string name="cn_about_sdxl_v75">SDXL Swap 模型的 ControlNet。只有勾选了 ControlNet 的转换才能使用。</string>
     <string name="import_title">导入模型</string>
     <string name="import_add_cd">导入模型</string>
     <string name="import_body">选择一个文件，应用会自动识别它是什么。</string>

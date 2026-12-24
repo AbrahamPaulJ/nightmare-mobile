@@ -1404,7 +1404,7 @@
     <string name="output_clip_no_upscale">A clip cannot be upscaled: this output is wired a video</string>
     <string name="results_cd_open_preview">Show the big preview</string>
     <string name="results_cd_fold_preview">Fold the big preview</string>
-    <string name="cn_about_sdxl_v75">A ControlNet for SDXL Swap models. Only a conversion made with ControlNet ticked can use it. ⚠ On an 8 Gen 3 it may not fit beside the SDXL model: the NPU needs a second space for it, and one 8 Gen 3 phone refused it. LoRA and IP-Adapter are not affected.</string>
+    <string name="cn_about_sdxl_v75">A ControlNet for SDXL Swap models. Only a conversion made with ControlNet ticked can use it.</string>
     <string name="import_title">Import a model</string>
     <string name="import_add_cd">Import a model</string>
     <string name="import_body">Pick a file and the app works out what it is.</string>

@@ -1369,7 +1369,7 @@
     <string name="output_clip_no_upscale">클립은 업스케일할 수 없습니다: 이 출력에는 비디오가 연결되어 있습니다</string>
     <string name="results_cd_open_preview">큰 미리보기 보기</string>
     <string name="results_cd_fold_preview">큰 미리보기 접기</string>
-    <string name="cn_about_sdxl_v75">SDXL Swap 모델용 ControlNet. ControlNet을 켜고 만든 변환만 쓸 수 있습니다. ⚠ 8 Gen 3에서는 SDXL 모델 옆에 들어가지 않을 수 있습니다: NPU가 그것을 위해 두 번째 공간을 필요로 하고, 한 8 Gen 3 폰은 거부했습니다. LoRA와 IP-Adapter는 영향이 없습니다.</string>
+    <string name="cn_about_sdxl_v75">SDXL Swap 모델용 ControlNet. ControlNet을 켜고 만든 변환만 쓸 수 있습니다.</string>
     <string name="import_title">모델 가져오기</string>
     <string name="import_add_cd">모델 가져오기</string>
     <string name="import_body">파일을 고르면 앱이 무엇인지 판단합니다.</string>

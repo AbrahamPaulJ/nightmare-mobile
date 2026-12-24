@@ -1386,7 +1386,7 @@
 <string name="output_clip_no_upscale">クリップはアップスケールできません：この出力には動画が接続されています</string>
 <string name="results_cd_open_preview">大きなプレビューを表示</string>
 <string name="results_cd_fold_preview">大きなプレビューを折りたたむ</string>
-<string name="cn_about_sdxl_v75">SDXL Swap モデル用の ControlNet です。ControlNet にチェックを入れて変換したものだけが使用できます。⚠ 8 Gen 3 では SDXL モデルと並べて収まらないことがあります：NPU にはそのための2つ目の領域が必要で、ある 8 Gen 3 の端末では使用を拒否されました。LoRA と IP-Adapter には影響しません。</string>
+<string name="cn_about_sdxl_v75">SDXL Swap モデル用の ControlNet です。ControlNet にチェックを入れて変換したものだけが使用できます。</string>
 <string name="import_title">モデルをインポート</string>
 <string name="import_add_cd">モデルをインポート</string>
 <string name="import_body">ファイルを選ぶと、アプリがそれが何かを判別します。</string>
