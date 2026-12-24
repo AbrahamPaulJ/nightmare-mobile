@@ -11,7 +11,6 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
 import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
@@ -124,16 +123,56 @@ class MiniHttp(
      * open, a byte at a time, and reconnected as each was dropped held every worker and the queue, `/cancel` with
      * them. A real client's head comes in one packet, so [PER_PEER] at once is plenty.
      */
-    private val reading = ConcurrentHashMap<InetAddress, Int>()
+    private val reading = HashMap<InetAddress, Int>()
+    /**
+     * ⚠⚠ Review of local-api-3: a connection past a peer's share waits here, in that peer's own line, instead of being
+     * closed. A page loading six result pictures (every answer is `Connection: close`) opens six at once, before the
+     * first head is read, and closing the last three broke those pictures. Past [QUEUE] in its line, one is closed.
+     * ⚠ [reading] and [lines] change together under [lock], so a place freed while a socket is being parked is not lost.
+     */
+    private val lines = HashMap<InetAddress, ArrayDeque<Socket>>()
+    private val lock = Any()
 
-    private fun enter(peer: InetAddress): Boolean {
-        var ok = false
-        reading.compute(peer) { _, n -> (n ?: 0).let { if (it < PER_PEER) { ok = true; it + 1 } else it } }
-        return ok
+    /** True: [c] may be read now. False: it waits in its peer's line, or was closed past [QUEUE]. */
+    private fun enterOrWait(peer: InetAddress, c: Socket): Boolean {
+        val waiting = synchronized(lock) {
+            val n = reading[peer] ?: 0
+            if (n < PER_PEER) {
+                reading[peer] = n + 1
+                return true
+            }
+            val line = lines.getOrPut(peer) { ArrayDeque() }
+            (line.size < QUEUE).also { if (it) line.addLast(c) }
+        }
+        if (!waiting) {
+            onDrop("$peer already has $PER_PEER requests being read and $QUEUE waiting: connection closed")
+            runCatching { c.close() }
+        }
+        return false
     }
 
-    private fun leave(peer: InetAddress) {
-        reading.computeIfPresent(peer) { _, n -> (n - 1).takeIf { it > 0 } }
+    /** The peer's place is free: the next socket in its line takes it (returned), or the count goes down. */
+    private fun leave(peer: InetAddress): Socket? = synchronized(lock) {
+        val line = lines[peer]
+        val next = line?.removeFirstOrNull()
+        if (line != null && line.isEmpty()) lines.remove(peer)
+        if (next == null) {
+            val n = (reading[peer] ?: 1) - 1
+            if (n > 0) reading[peer] = n else reading.remove(peer)
+        }
+        next
+    }
+
+    /** [c] holds one of [peer]'s places; that place passes on when its request is read or the work is refused. */
+    private fun dispatch(p: ExecutorService, c: Socket, peer: InetAddress) {
+        val slot = AtomicBoolean(true)
+        val free: () -> Unit = { if (slot.getAndSet(false)) leave(peer)?.let { dispatch(p, it, peer) } }
+        try {
+            p.execute { try { serve(c, free) } finally { free() } }
+        } catch (e: RejectedExecutionException) {
+            runCatching { c.close() }
+            free()
+        }
     }
 
     val boundPort: Int get() = server?.localPort ?: -1
@@ -166,19 +205,7 @@ class MiniHttp(
                     continue
                 }
                 val peer = c.inetAddress
-                if (!enter(peer)) {
-                    onDrop("$peer already has $PER_PEER requests being read: connection closed")
-                    runCatching { c.close() }
-                    continue
-                }
-                val slot = AtomicBoolean(true)
-                val free: () -> Unit = { if (slot.getAndSet(false)) leave(peer) }
-                try {
-                    p.execute { try { serve(c, free) } finally { free() } }
-                } catch (e: RejectedExecutionException) {
-                    free()
-                    runCatching { c.close() }
-                }
+                if (enterOrWait(peer, c)) dispatch(p, c, peer)
             }
         }, "nm-api-accept").apply { isDaemon = true }.start()
     }
@@ -189,7 +216,11 @@ class MiniHttp(
         server = null
         pool?.shutdownNow()
         pool = null
-        reading.clear()
+        synchronized(lock) {
+            lines.values.forEach { line -> line.forEach { runCatching { it.close() } } }
+            lines.clear()
+            reading.clear()
+        }
     }
 
     /** [readDone]: the request is read (or refused), so its peer's place in [reading] is free. */
