@@ -71,6 +71,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -684,6 +685,7 @@ fun ResultsScreen(
                     picked = r.id in selected,
                     favourite = r.favourite,
                     isClip = r.videoPath != null,
+                    label = resultTileLabel(context, r, i + 1, items.size),
                     // ⚠ Folded, there is no frame to show it in: a tap opens it full screen.
                     onClick = {
                         if (selecting) onToggleSelect(r)
@@ -1367,6 +1369,33 @@ private fun ResultsSheetHandle(open: Boolean, onOpen: (Boolean) -> Unit) {
 
 internal const val RESULT_THUMB_TAG = "result_thumb"
 
+/**
+ * ⭐ What TalkBack says for a tile of the grid (review accessibility-and-small-screens-4, the owner, 2026-12-24): what it is,
+ * its place in the list shown (a filter applied) and when it was made, "Picture 3 of 12, today 14:05", then "favourite"
+ * when starred. Every tile was an unnamed button before.
+ */
+internal fun resultTileLabel(
+    context: android.content.Context,
+    r: Result,
+    position: Int,
+    of: Int,
+    now: Long = System.currentTimeMillis(),
+): String {
+    val zone = java.time.ZoneId.systemDefault()
+    fun day(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+    // ⭐ The phone's own 12 or 24 hour clock.
+    val time = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(r.savedAt))
+    val made = if (day(r.savedAt) == day(now)) context.getString(R.string.results_cd_tile_today, time)
+        else day(r.savedAt).format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)) + " " + time
+    val kind = when {
+        r.videoPath == null -> R.string.results_cd_tile_picture
+        r.isSong -> R.string.results_cd_tile_song
+        else -> R.string.results_cd_tile_video
+    }
+    val said = context.getString(kind, position, of, made)
+    return if (r.favourite) context.getString(R.string.results_cd_tile_favourite, said) else said
+}
+
 /** ⭐ One small preview in History's grid. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -1377,10 +1406,14 @@ private fun HistoryThumb(
     picked: Boolean,
     favourite: Boolean,
     isClip: Boolean = false,
+    /** ⭐ What TalkBack says ([resultTileLabel]). */
+    label: String,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
     val pickedWord = stringResource(R.string.results_cd_picked)
+    // ⚠ A label replaces the words inside the tile, so "can't read this picture" is said with it.
+    val said = if (thumb == null && unreadable) stringResource(R.string.results_cd_tile_note, label, stringResource(R.string.results_unreadable)) else label
     Box(
         Modifier
             .aspectRatio(1f)
@@ -1392,6 +1425,7 @@ private fun HistoryThumb(
             // ⭐ A multi-select pick is said too, as words, so `selected` keeps meaning the frame (review
             // accessibility-and-small-screens-3).
             .semantics {
+                contentDescription = said
                 selected = inFrame
                 if (picked) stateDescription = pickedWord
             },
@@ -1436,7 +1470,8 @@ private fun HistoryThumb(
             ) {
                 Icon(
                     androidx.compose.material.icons.Icons.Filled.PlayArrow,
-                    contentDescription = stringResource(R.string.results_cd_clip),
+                    // ⚠ The tile's own label says Video or Song.
+                    contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )

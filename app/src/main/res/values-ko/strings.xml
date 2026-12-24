@@ -541,7 +541,12 @@
         <item quantity="other">그림 %1$d장</item>
     </plurals>
     <string name="results_cd_share_flow">그것을 만든 플로우 공유</string>
-    <string name="results_cd_clip">클립</string>
+    <string name="results_cd_tile_picture">그림 %2$d개 중 %1$d번째, %3$s</string>
+    <string name="results_cd_tile_video">비디오 %2$d개 중 %1$d번째, %3$s</string>
+    <string name="results_cd_tile_song">노래 %2$d개 중 %1$d번째, %3$s</string>
+    <string name="results_cd_tile_today">오늘 %1$s</string>
+    <string name="results_cd_tile_favourite">%1$s, 즐겨찾기</string>
+    <string name="results_cd_tile_note">%1$s, %2$s</string>
     <string name="results_cd_picked">선택됨</string>
     <string name="results_unreadable">이 그림을 읽을 수 없습니다</string>
     <string name="results_info">정보</string>

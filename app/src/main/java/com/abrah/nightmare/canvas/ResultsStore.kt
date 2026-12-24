@@ -103,6 +103,8 @@ data class Result(
     val ranOn: Map<String, String> = emptyMap(),
     /** ⭐ Each sampler's fixed prompt as it rendered ([com.abrah.nightmare.PromptPrefix.of]); [prompt] stays what was typed. */
     val fixedPrompts: Map<String, String> = emptyMap(),
+    /** ⭐ The clip is a song under its waveform cover: its flow makes music and no video ([ResultsStore.read]). */
+    val isSong: Boolean = false,
 ) {
     val label: String get() = prompt?.take(60)?.ifBlank { null } ?: "no prompt"
 }
@@ -496,6 +498,14 @@ class ResultsStore(private val dir: File) {
             .sortedByDescending { it.savedAt }
     }
 
+    /**
+     * ⚠ Told from the stored flow's text, not parsed: every item is read each time the list is. ⚠ A flow that makes a
+     * video too is not called a song: which of the two this clip is, its text does not say.
+     */
+    private fun songFlow(flow: String): Boolean =
+        "\"${com.abrah.nightmare.music.MusicNode.name}\"" in flow &&
+            com.abrah.nightmare.VIDEO_SAMPLER_TYPES.none { it != com.abrah.nightmare.music.MusicNode.name && "\"$it\"" in flow }
+
     /** ⭐ One item, or null when it is gone or will not read. */
     fun read(id: String): Result? {
         val f = meta(id)
@@ -531,6 +541,7 @@ class ResultsStore(private val dir: File) {
                 fixedPrompts = j.optJSONObject("fixedPrompts")?.let { t ->
                     t.keys().asSequence().associateWith { k -> t.optString(k) }.filterValues { it.isNotBlank() }
                 }.orEmpty(),
+                isSong = mp4(id).isFile && songFlow(j.optString("flow")),
             )
         } catch (e: Exception) {
             null

@@ -557,7 +557,12 @@
         <item quantity="other">%1$d изображения</item>
     </plurals>
     <string name="results_cd_share_flow">поделиться создавшим результат процессом</string>
-    <string name="results_cd_clip">клип</string>
+    <string name="results_cd_tile_picture">Изображение %1$d из %2$d, %3$s</string>
+    <string name="results_cd_tile_video">Видео %1$d из %2$d, %3$s</string>
+    <string name="results_cd_tile_song">Песня %1$d из %2$d, %3$s</string>
+    <string name="results_cd_tile_today">сегодня %1$s</string>
+    <string name="results_cd_tile_favourite">%1$s, в избранном</string>
+    <string name="results_cd_tile_note">%1$s, %2$s</string>
     <string name="results_cd_picked">отмечено</string>
     <string name="results_unreadable">не удаётся прочитать изображение</string>
     <string name="results_info">Сведения</string>

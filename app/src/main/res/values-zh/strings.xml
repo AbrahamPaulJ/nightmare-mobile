@@ -542,7 +542,12 @@
         <item quantity="other">%1$d 张图片</item>
     </plurals>
     <string name="results_cd_share_flow">分享生成它的流程</string>
-    <string name="results_cd_clip">视频</string>
+    <string name="results_cd_tile_picture">图片，第 %1$d 项，共 %2$d 项，%3$s</string>
+    <string name="results_cd_tile_video">视频，第 %1$d 项，共 %2$d 项，%3$s</string>
+    <string name="results_cd_tile_song">歌曲，第 %1$d 项，共 %2$d 项，%3$s</string>
+    <string name="results_cd_tile_today">今天 %1$s</string>
+    <string name="results_cd_tile_favourite">%1$s，已收藏</string>
+    <string name="results_cd_tile_note">%1$s，%2$s</string>
     <string name="results_cd_picked">已选中</string>
     <string name="results_unreadable">无法读取此图片</string>
     <string name="results_info">信息</string>

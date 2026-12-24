@@ -570,7 +570,12 @@
         <item quantity="other">%1$d pictures</item>
     </plurals>
     <string name="results_cd_share_flow">share the flow that made it</string>
-    <string name="results_cd_clip">a clip</string>
+    <string name="results_cd_tile_picture">Picture %1$d of %2$d, %3$s</string>
+    <string name="results_cd_tile_video">Video %1$d of %2$d, %3$s</string>
+    <string name="results_cd_tile_song">Song %1$d of %2$d, %3$s</string>
+    <string name="results_cd_tile_today">today %1$s</string>
+    <string name="results_cd_tile_favourite">%1$s, favourite</string>
+    <string name="results_cd_tile_note">%1$s, %2$s</string>
     <string name="results_cd_picked">in the selection</string>
     <string name="results_unreadable">can\'t read this picture</string>
     <string name="results_info">Info</string>

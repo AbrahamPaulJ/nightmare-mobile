@@ -556,7 +556,12 @@
         <item quantity="other">%1$d 枚の画像</item>
     </plurals>
 <string name="results_cd_share_flow">生成したフローを共有</string>
-<string name="results_cd_clip">クリップ</string>
+<string name="results_cd_tile_picture">%2$d 件中 %1$d 件目の画像、%3$s</string>
+<string name="results_cd_tile_video">%2$d 件中 %1$d 件目の動画、%3$s</string>
+<string name="results_cd_tile_song">%2$d 件中 %1$d 件目の曲、%3$s</string>
+<string name="results_cd_tile_today">今日 %1$s</string>
+<string name="results_cd_tile_favourite">%1$s、お気に入り</string>
+<string name="results_cd_tile_note">%1$s、%2$s</string>
 <string name="results_cd_picked">選択中</string>
 <string name="results_unreadable">この画像を読み取れません</string>
 <string name="results_info">情報</string>
