@@ -1431,7 +1431,11 @@ internal fun NodeInspectorBody(
         // with the user's imports, so it is always a dropdown (§8.6), by name as the Models tab calls each model.
         val musicModelRow: @Composable () -> Unit = {
             type?.widgets?.firstOrNull { it.name == com.abrah.nightmare.music.MusicNode.MODEL }?.let { w ->
-                val ids = w.options.orEmpty()
+                // ⭐ Only the models this chip runs, the node's own kept (review knob-parity-1).
+                val chip = remember { com.abrah.nightmare.DeviceProbe.caps() }
+                val ids = com.abrah.nightmare.music.MusicNode.modelsOffered(
+                    w.options.orEmpty(), node.params[w.name] ?: w.default, chip,
+                )
                 val label = { id: String -> com.abrah.nightmare.music.MusicNode.modelLabel(id) }
                 Chooser(
                     label = w.name.localizedKnobLabel(),

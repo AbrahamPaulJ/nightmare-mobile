@@ -107,6 +107,20 @@ object MusicNode : NodeType {
         }
     }
 
+    /**
+     * ⚠ Pure: the Model choices this chip runs, by the run's own gates ([MusicModel.flashRuns], [MusicModel.xlRuns],
+     * [MusicModel.yueRuns]) and the Models tab's. The node's [current] value always stays, as the video Model chooser
+     * keeps its node's type (review knob-parity-1: an 8 Gen 3 was offered Flash, and the run refused it).
+     */
+    fun modelsOffered(ids: List<String>, current: String?, caps: DeviceProbe.Caps): List<String> = ids.filter { id ->
+        id == current || when {
+            isFlash(id) -> MusicModel.flashRuns(caps.arch, caps.known, caps.ditNoHmx)
+            isYue(id) -> MusicModel.yueRuns(caps.arch, caps.ditNoHmx)
+            id == XL -> MusicModel.xlRuns(caps.arch, caps.known, caps.ditNoHmx)
+            else -> true
+        }
+    }
+
     /** ⭐ The Model choice in words ("ACE-Step 1.5 XL"), never the stored id ("xl"). */
     fun modelLabel(id: String): String = when (id) {
         XL -> MusicModel.XL_LABEL
