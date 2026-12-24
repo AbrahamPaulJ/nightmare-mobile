@@ -12208,6 +12208,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Read BEFORE the hang-up: it closes the stream, and the catch in [run] would then see none.
         // ⚠ FIXREVIEW-1: a second Cancel finds the stream already closed; it must not write false over a true.
         stuckAtCancel = stuckAtCancel || engineStuck(Backend.streaming(), Backend.quietForMs())
+        upscaleAtCancel = upscaleAtCancel || Backend.sendingBytes()
         Backend.abortInFlight()
         // ⚠ Audit A04-1: the 8 Gen 1 route's converter, minutes inside the launch with nothing else to cancel.
         HexAnima.cancelConversion()
@@ -12250,6 +12251,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ Whether the engine was stuck when Cancel was pressed ([cancelRun]); read by [run]'s cancel, cleared at its end. */
     private var stuckAtCancel = false
+
+    /** ⭐ Review concurrency-4: Cancel cut an upscale's request ([Backend.sendingBytes]); read by [run]'s cancel, cleared at its end. */
+    private var upscaleAtCancel = false
 
     @androidx.annotation.VisibleForTesting
     internal fun run(
@@ -12344,6 +12348,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         BackendProcess.stop()
                     }
                 }
+                // ⚠ Review concurrency-4: the backend does not notice a hang-up during an upscale and runs it to its end.
+                // A server that holds no model only for upscales is stopped instead (the next upscale starts it again),
+                // so a CPU upscale does not go on beside the next Run. One that holds a model keeps it.
+                if (upscaleAtCancel && BackendProcess.upscalerServer) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                        say("the upscale was cancelled, so its upscaler was stopped")
+                        BackendProcess.stop()
+                    }
+                }
                 throw e
             } catch (e: Throwable) {
                 // ⚠⚠ Throwable, not Exception. `UnsatisfiedLinkError` from a
@@ -12365,6 +12378,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 settleRunLog()
                 stuckAtCancel = false
+                upscaleAtCancel = false
                 busy = false
                 runJob = null
                 refreshLoad()
