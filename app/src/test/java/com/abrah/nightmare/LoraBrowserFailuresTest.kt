@@ -140,6 +140,15 @@ class LoraBrowserFailuresTest {
         rule.onNodeWithText(app.getString(R.string.lb_err_gated)).assertIsDisplayed()
     }
 
+    /** ⭐ A pasted link to another family's LoRA names the family, in place of "No LoRAs found". */
+    @Test
+    fun aLinkToAnotherFamilysLoraNamesTheFamily() {
+        show { throw LoraSources.Failure.OtherFamily("Z-Image") }
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.lb_err_other_family, "Z-Image")).assertIsDisplayed()
+        rule.onNodeWithText(app.getString(R.string.lb_no_results)).assertDoesNotExist()
+    }
+
     private fun version(id: String) = LoraSources.Version(
         id, "version $id", "Anima", emptyList(), LoraSources.LoraFile("$id.safetensors", 3L shl 30, null, "https://example.com/$id"),
     )

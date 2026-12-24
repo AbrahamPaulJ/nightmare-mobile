@@ -77,6 +77,25 @@ class AgentCanvasTest {
         assertTrue(vm.canvas.workflow.graph.nodes.any { it.type == "core.image" })
     }
 
+    /** ⭐ Save refuses a name another saved flow has; the chat has asked about it by then, so its Replace still replaces. */
+    @Test
+    fun aTakenNameIsReplacedOnlyWhenThePersonSaysReplace() {
+        val file = java.io.File(app.filesDir, "workflows/harbour.json")
+        opened("img2img")
+        assertTrue("a free name is not asked about", call("save_flow", """{"name":"harbour"}""").ok)
+        assertTrue(asked.isEmpty())
+        val first = file.readText()
+        opened("txt2img")
+        answer = AgentTools.CANCEL
+        assertFalse(call("save_flow", """{"name":"harbour"}""").ok)
+        assertEquals(1, asked.size)
+        assertEquals(first, file.readText())
+        answer = AgentTools.REPLACE
+        val r = call("save_flow", """{"name":"harbour"}""")
+        assertTrue(r.json.toString(), r.ok)
+        assertFalse(first == file.readText())
+    }
+
     @Test
     fun paramsAreCheckedAndWritten() {
         opened("txt2img")

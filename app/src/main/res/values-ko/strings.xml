@@ -369,6 +369,7 @@
     <string name="lb_err_bad_key">CivitAI가 API 키를 거부했습니다. 아래나 설정 → 모델 → CivitAI에서 확인하세요.</string>
     <string name="lb_err_network">사이트에 연결하지 못했습니다: %1$s</string>
     <string name="lb_err_gated">이 Hugging Face 저장소는 접근이 제한되어 있습니다. 앱은 공개 저장소만 다운로드합니다.</string>
+    <string name="lb_err_other_family">이 LoRA는 %1$s용입니다.</string>
     <string name="lb_key_banner">대부분의 CivitAI LoRA는 무료 API 키가 있어야 받을 수 있습니다: civitai.com → 계정 설정 → API Keys.</string>
     <string name="lb_key_link_checkpoints">일부 체크포인트는 CivitAI 키가 필요합니다: 설정에서 추가하세요</string>
     <string name="lb_key_label">CivitAI API 키</string>

@@ -397,6 +397,7 @@ private fun failureText(e: Throwable): String = when (e) {
     is LoraSources.Failure.NeedsKey -> stringResource(R.string.lb_err_key)
     is LoraSources.Failure.BadKey -> stringResource(R.string.lb_err_bad_key)
     is LoraSources.Failure.Gated -> stringResource(R.string.lb_err_gated)
+    is LoraSources.Failure.OtherFamily -> stringResource(R.string.lb_err_other_family, e.family)
     is LoraSources.Failure.EarlyAccess ->
         e.until?.let { stringResource(R.string.lb_early_access_until, it.substringBefore('T')) }
             ?: stringResource(R.string.lb_early_access)
@@ -729,12 +730,7 @@ private object ThumbCache {
     fun get(url: String): ImageBitmap? = cache.get(url)
 
     fun load(url: String): ImageBitmap? = runCatching {
-        val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-            connectTimeout = 10_000
-            readTimeout = 15_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "NightmareMobile")
-        }
+        val conn = LoraSources.openThumb(url) ?: return@runCatching null
         try {
             if (conn.responseCode !in 200..299) return@runCatching null
             val bytes = conn.inputStream.use { thumbBytes(conn.contentType, conn.contentLengthLong, it) } ?: return@runCatching null

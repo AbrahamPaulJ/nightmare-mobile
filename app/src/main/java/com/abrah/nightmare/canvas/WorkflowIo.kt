@@ -431,9 +431,15 @@ class WorkflowStore(private val dir: File) {
         if (target == from) return null
         val src = file(from)
         if (!src.isFile) return "\"$from\" is gone"
-        if (file(target).exists()) return "\"$target\" already exists"
+        taken(target)?.let { return it }
         return if (src.renameTo(file(target))) null else "could not rename \"$from\""
     }
+
+    /**
+     * ⭐ Why [name] is not free, or null: a saved flow has it. ⚠ One rule for Rename and Save, the file's own answer: names
+     * that differ only in case are two flows wherever they are two files, as they are in the app's folder on a phone.
+     */
+    fun taken(name: String): String? = name.trim().let { if (file(it).exists()) "\"$it\" already exists" else null }
 
     /**
      * ⚠ Rejects anything that is not a plain name. A saved workflow is a

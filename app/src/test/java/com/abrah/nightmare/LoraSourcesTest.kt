@@ -132,6 +132,46 @@ class LoraSourcesTest {
         assertEquals(1, LoraSources.parseHfRepo(repo, JSONObject(res("hf_repo.json")).apply { remove("gated") }, LoraSources.Target.SDXL).versions.size)
     }
 
+    /** What a pasted link says in [family]'s place: the family the LoRA is made for, or null when it says nothing. */
+    private fun madeFor(read: () -> Any?): String? =
+        (runCatching(read).exceptionOrNull()?.also { if (it !is LoraSources.Failure.OtherFamily) throw it } as? LoraSources.Failure.OtherFamily)?.family
+
+    /** ⭐ The owner's call, 2026-12-24: a pasted CivitAI link to another family's LoRA names that family. */
+    @Test
+    fun aPastedCivitaiLoraOfAnotherFamilyNamesIt() {
+        val model = (0 until civitai.length()).map { civitai.getJSONObject(it) }.associateBy { it.optLong("id") }
+        val sdxl = model.getValue(122359)
+        assertEquals("SDXL", madeFor { LoraSources.parseCivitaiLink(sdxl, LoraSources.Target.ANIMA, mature = false) })
+        assertEquals("SD 1.5", madeFor { LoraSources.parseCivitaiLink(model.getValue(58390), LoraSources.Target.SDXL, mature = false) })
+        assertEquals("122359", LoraSources.parseCivitaiLink(sdxl, LoraSources.Target.SDXL, mature = false)!!.id)
+
+        fun made(type: String, vararg bases: String) = JSONObject().put("id", 1).put("type", type)
+            .put("modelVersions", JSONArray(bases.map { JSONObject().put("id", 2).put("baseModel", it) }))
+        val anima = LoraSources.Target.ANIMA
+        assertEquals("each once, by the browser's names", "SDXL, Z-Image", madeFor {
+            LoraSources.parseCivitaiLink(made("LoCon", "Pony", "Illustrious", "ZImageTurbo"), anima, mature = false)
+        })
+        assertEquals("one the app has no name for", "Flux.1 D", madeFor { LoraSources.parseCivitaiLink(made("LORA", "Flux.1 D"), anima, mature = false) })
+        assertNull("no family to name", LoraSources.parseCivitaiLink(made("LORA", "Other"), anima, mature = false))
+        assertNull("not a LoRA", LoraSources.parseCivitaiLink(made("Checkpoint", "Pony"), anima, mature = false))
+        assertNull("the checkpoint browser", LoraSources.parseCivitaiLink(made("LORA", "Pony"), anima, mature = false, kind = LoraSources.Kind.CHECKPOINT))
+    }
+
+    /** ⭐ …and a Hugging Face one, by the tag the search filters on; a base the browser does not know lists its files as before. */
+    @Test
+    fun aPastedHuggingFaceLoraOfAnotherFamilyNamesIt() {
+        val repo = "ntc-ai/SDXL-LoRA-slider.anime"
+        fun tagged(vararg tags: String) = JSONObject(res("hf_repo.json")).put("tags", JSONArray(tags.toList()))
+        val sdxl = "stabilityai/stable-diffusion-xl-base-1.0"
+        val z = LoraSources.Target.ZIMAGE
+        assertEquals("SDXL", madeFor { LoraSources.parseHfRepo(repo, tagged("lora", "base_model:$sdxl", "base_model:adapter:$sdxl"), z) })
+        assertEquals(1, LoraSources.parseHfRepo(repo, tagged("base_model:adapter:$sdxl"), LoraSources.Target.SDXL).versions.size)
+        val both = tagged("base_model:adapter:$sdxl", "base_model:adapter:Tongyi-MAI/Z-Image-Turbo")
+        assertEquals("made for both", 1, LoraSources.parseHfRepo(repo, both, z).versions.size)
+        assertEquals(1, LoraSources.parseHfRepo(repo, tagged("base_model:adapter:someone/a-finetune"), z).versions.size)
+        assertEquals("a finetune is no LoRA", 1, LoraSources.parseHfRepo(repo, tagged("base_model:finetune:$sdxl"), z).versions.size)
+    }
+
     @Test
     fun links() {
         assertEquals(

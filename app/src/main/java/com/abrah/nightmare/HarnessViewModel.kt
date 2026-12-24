@@ -387,6 +387,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     var lowRam by mutableStateOf(Prefs.lowRam(getApplication()))
         private set
 
+    /** ⭐ Read again as Settings opens: a launch's failed self-test turns the GPU switch on by itself ([DitGpu.switchOn]). */
+    fun refreshLowRam() { lowRam = Prefs.lowRam(getApplication()) }
+
     // ---- Tag autocomplete ([TagDictionary]; Settings → Prompts) ------------------------------
 
     /** ⭐ What Settings shows of the dictionaries. ⚠ Read off main ([refreshTags]): it counts lines. */
@@ -764,9 +767,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * the same set, or the dialog accepts a name the store then drops.
      */
     fun workflowNameError(name: String): String? = store.validName(name)
+        // ⭐ …and one ANOTHER saved flow has, as Rename refuses it (the owner's call, 2026-12-24): Save replaced that flow
+        // without a word. ⚠ The canvas's own name is free: saving a flow again replaces itself.
+        ?: if (name.trim() == currentWorkflowName) null else store.taken(name)
 
-    fun saveWorkflowAs(name: String) {
-        store.validName(name)?.let { workflowError = it; return }
+    /** @param replace true when the person was asked about the flow that has [name] and said to replace it (the chat). */
+    fun saveWorkflowAs(name: String, replace: Boolean = false) {
+        (if (replace) store.validName(name) else workflowNameError(name))?.let { workflowError = it; return }
         try {
             store.save(name.trim(), canvas.workflow, nodeTypes, canvas.savedView)
             // ⚠ Saved means the draft has nothing left to hold: the flow's own and the one the canvas came from.
@@ -10940,7 +10947,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (n.type !in com.abrah.nightmare.FRAMING_TYPES) continue
             val srcId = canvas.pictureInto(n.id, nodeTypes) ?: continue
             val src = ops.images.get(srcId) ?: continue
-            val p = com.abrah.nightmare.applyDefaults(nodeTypes[n.type]?.widgets.orEmpty(), n)
+            val p = com.abrah.nightmare.applyDefaults(nodeTypes[n.type]?.widgets.orEmpty(), n).let {
+                // ⚠ A clip size under the smallest is raised at Run, its crop with it: the node shows that one.
+                val wan = com.abrah.nightmare.npu.WanVideoNode
+                if (n.type in com.abrah.nightmare.WAN_TYPES) wan.atRunSize(it, wan.profileOf(n.type, wan.deviceArch())) else it
+            }
             // ⚠⚠ `framingOutSize` — the SAME function the crop editor, the mask
             // editor and the sampler's own cut ask. This read width/height
             // directly, so on SDXL with a 2:3 aspect the node (and its

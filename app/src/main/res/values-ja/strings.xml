@@ -385,6 +385,7 @@
 <string name="lb_err_bad_key">CivitAI に API キーが拒否されました。下記、または設定 → モデル → CivitAI で確認してください。</string>
 <string name="lb_err_network">サイトに接続できませんでした：%1$s</string>
 <string name="lb_err_gated">この Hugging Face リポジトリはアクセス制限付きです。アプリがダウンロードできるのは公開リポジトリだけです。</string>
+<string name="lb_err_other_family">この LoRA は %1$s 用です。</string>
 <string name="lb_key_banner">ほとんどの CivitAI LoRA は、無料の API キーでのみダウンロードできます：civitai.com → Account settings → API Keys。</string>
 <string name="lb_key_link_checkpoints">一部のチェックポイントには CivitAI キーが必要です：設定で追加</string>
 <string name="lb_key_label">CivitAI API キー</string>
