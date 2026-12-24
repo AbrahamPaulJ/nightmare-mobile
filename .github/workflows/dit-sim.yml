@@ -4,7 +4,7 @@ on:
   workflow_call:  # dit-engine.yml, for every engine it builds
   workflow_dispatch:
   push:
-    branches: ["dit-12*", "dit-176*", "krea-stream", "dit-185*", "engine-audit-fixes", "engine-audit-fixes-pin", "engine-speed-1"]
+    branches: ["dit-12*", "dit-176*", "krea-stream", "dit-185*", "engine-audit-fixes", "engine-audit-fixes-pin", "engine-speed-1", "engine-speed-all"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-sim.yml"]
 permissions:
   contents: read

@@ -1,0 +1,27 @@
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index a8cca12..e1259a2 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -298,7 +298,7 @@ namespace Anima {
+             // nightmare (dit/254): the cross-attention's as well, normed a head at a time and never roped. NM_ANIMA_CROSS_FUSED=0: apart.
+             static const bool cross_apart = [] {
+                 const char* e = getenv("NM_ANIMA_CROSS_FUSED");
+-                return e != nullptr && atoi(e) == 0;
++                return e == nullptr || atoi(e) == 0;  // dit/259, the speed test engine only: off unless asked for
+             }();
+             if (!apart && !cross_apart && pe_q == nullptr && pe_k == nullptr && tap == nullptr && ctx->flash_attn_enabled && ctx->backend != nullptr) {
+                 auto project = [&](Linear& proj, ggml_tensor* x, AnimaQKNorm* norm, ggml_type type) {
+diff --git a/src/model/diffusion/wan.hpp b/src/model/diffusion/wan.hpp
+index cbc6a1a..04d4d29 100644
+--- a/src/model/diffusion/wan.hpp
++++ b/src/model/diffusion/wan.hpp
+@@ -137,8 +137,7 @@ namespace WAN {
+     inline bool wan_fused() {
+         static const bool on = [] {
+             const char* e = getenv("NM_WAN_FUSED");
+-            const char* f = getenv("GGML_HEXAGON_OPFUSION");
+-            return e != nullptr ? atoi(e) != 0 : f == nullptr || atoi(f) != 0;
++            return e != nullptr && atoi(e) != 0;  // dit/259, the speed test engine only: off unless asked for
+         }();
+         return on;
+     }

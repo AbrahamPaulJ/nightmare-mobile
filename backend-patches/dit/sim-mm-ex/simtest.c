@@ -16,7 +16,15 @@
 static int sim_run(worker_callback_t f, void * d, unsigned int n) { for (unsigned int i = 0; i < n; i++) f(n, i, d); return 1; }
 static dma_ptr   sim_q[64];
 static unsigned  sim_w, sim_r;
+static const uint8_t * room_lo, * room_hi;  // dit/261's scratch: how often it is read
+static unsigned  room_reads;
 static bool sim_push(dma_ptr p, size_t ds, size_t ss, size_t rs, size_t nr) {
+    if ((const uint8_t *) p.src >= room_lo && (const uint8_t *) p.src < room_hi) {
+        room_reads++;
+#ifdef CONTROL
+        *(uint8_t *) p.src ^= 0x40;  // the check must notice one wrong byte in it
+#endif
+    }
     for (size_t i = 0; i < nr; i++) memcpy((uint8_t *) p.dst + i * ds, (const uint8_t *) p.src + i * ss, rs);
     sim_q[sim_w++ & 63] = p;
     return true;
@@ -114,6 +122,29 @@ static void keep_2d(struct htp_tensor * w, struct htp_tensor * x, uint32_t nc, b
     const int d1 = memcmp(res[0], res[1], out) != 0, d2 = memcmp(res[0], res[2], out) != 0, d3 = memcmp(res[0], res[3], out) != 0, same = memcmp(orig, (void *) (uintptr_t) w->data, keep_bytes(w)) == 0;
     if (d1 || d2 || d3 || same) { printf("kept, 2D nc %u pipe %d: stored %s, fetched %s, from two inputs %s, the weight %s\n", nc, pipe, d1 ? "differs" : "same", d2 ? "differs" : "same", d3 ? "differs" : "same", same ? "untouched" : "replaced"); keep_bad++; }
     memcpy((void *) (uintptr_t) w->data, orig, keep_bytes(w));
+}
+
+// dit/261: an op of two batches of rows whose second takes the s8 tiles the first left in the scratch: the same bits as made anew, twice (the
+// second time in the room of the first, stale), with every other chunk size of the driver below, the weight untouched.
+static int ROWS = 0;
+static void rows_same(const char * what, const void * a, const void * b, size_t n) {
+    const bool same = memcmp(a, b, n) == 0;
+    if (!same || !room_reads || sim_w != sim_r) { printf("kept for the rows, %s: %s, %u reads of the room, %u DMAs pushed, %u popped\n", what, same ? "same" : "differs", room_reads, sim_w, sim_r); keep_bad++; }
+}
+static void rows_room(void) { room_lo = ctx.i8_tiles_base; room_hi = room_lo + ctx.i8_tiles_size; room_reads = 0; }
+static void rows_2d(struct htp_tensor * w, struct htp_tensor * x, uint32_t nc, bool pipe, int fwht) {  // dit/115's driver
+    const size_t out = (size_t) w->ne[1] * x->ne[1] * 4;
+    uint8_t * res[3];
+    for (int t = 0; t < 3; t++) {
+        struct htp_mm_kernel_params kp; memset(&kp, 0, sizeof(kp));
+        kp.m_chunk = 64; kp.n_chunk = nc; kp.pipeline = pipe; kp.n_threads = ctx.n_threads;
+        kp.n_prefetch = (fwht ? HTP_MM_W8A8_FLAG_FWHT : 0) | (t ? HTP_MM_W8A8_FLAG_ROWS : 0);
+        res[t] = memalign(128, out); memset(res[t], 0, out); memset(ctx.vtcm_base, 0x5a, ctx.vtcm_size);
+        sim_w = sim_r = 0; rows_room();
+        if (hmx_w8a8_mm_2d_f32(&ctx, (float *) res[t], NULL, 0, (const float *) (uintptr_t) x->data, (const uint8_t *) (uintptr_t) w->data, x->ne[1], w->ne[0], w->ne[1],
+                               x->nb[1] / 4, w->nb[1], w->type, w->ne[1], w->ne[1], &kp, 0.5f, NULL, 0, 0, NULL, 0, 0) != 0) { printf("FARF rows_2d failed\n"); keep_bad++; }
+        if (t) rows_same(pipe ? "2D, two buffers" : "2D, one buffer", res[0], res[t], out);
+    }
 }
 
 // dit/128's inputs for the next case: the input scale, and the weight scale (0 none, 1 one value, 2 one a channel)
@@ -285,6 +316,28 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     if (L.total_bytes > vsize) { printf("case too big: %u\n", (unsigned) L.total_bytes); return 1; }
     sim_w = sim_r = 0;
     const int rc = op_matmul_ex(&o);
+    if (ROWS) {
+        const size_t out = (size_t) ND * M * (f16_out ? 2 : 4);
+        uint8_t * first = malloc(out);
+        memcpy(first, (void *) (uintptr_t) dst->data, out);
+        kp->n_prefetch |= HTP_MM_W8A8_FLAG_ROWS;
+        for (int t = 0; t < 2; t++) {
+            memset((void *) (uintptr_t) dst->data, 0, out); memset(vtcm, 0x5a, vsize); sim_w = sim_r = 0; rows_room();
+            if (op_matmul_ex(&o) != HTP_STATUS_OK) { printf("FARF rows kept: the op failed\n"); keep_bad++; }
+            if (t || ctx.i8_tiles_size == 0) rows_same("MUL_MAT_EX", first, (void *) (uintptr_t) dst->data, out);  // the first makes the room
+            else if (memcmp(first, (void *) (uintptr_t) dst->data, out) != 0) { printf("kept for the rows: the first time differs\n"); keep_bad++; }
+        }
+        kp->n_prefetch &= ~HTP_MM_W8A8_FLAG_ROWS;
+        memcpy((void *) (uintptr_t) dst->data, first, out);
+        // no room in the heap: every batch makes its own again
+        const size_t had = ctx.i8_tiles_size; ctx.i8_tiles_size = 0; ctx.i8_tiles_refused = 1; kp->n_prefetch |= HTP_MM_W8A8_FLAG_ROWS;
+        memset((void *) (uintptr_t) dst->data, 0, out); memset(vtcm, 0x5a, vsize); sim_w = sim_r = 0; rows_room(); room_hi = room_lo + had;
+        if (op_matmul_ex(&o) != HTP_STATUS_OK || room_reads || memcmp(first, (void *) (uintptr_t) dst->data, out) != 0) { printf("kept for the rows: wrong without the room\n"); keep_bad++; }
+        ctx.i8_tiles_size = had; ctx.i8_tiles_refused = 0; kp->n_prefetch &= ~HTP_MM_W8A8_FLAG_ROWS;
+        if (K > 2048) rows_2d(w, x, 32, true, I8 == 2);
+        if (!swiglu && K <= 2048) { rows_2d(w, x, 64, true, I8 == 2); rows_2d(w, x, 96, true, I8 == 2); rows_2d(w, x, 32, false, I8 == 2); }
+        room_lo = room_hi = NULL;
+    }
     if (KEEP) {
         const size_t out = (size_t) ND * M * (f16_out ? 2 : 4);
         uint8_t * first = malloc(out), * orig[2];
@@ -557,6 +610,14 @@ int main(void) {
     // dit/254: a norm a head, no rope (Anima's cross-attention)
     if (CASE == 75) { NO_ROPE = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 1, r1, s1, false, false, 7, false); }
     if (CASE == 76) { NO_ROPE = 1; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 37, 64, 128, 0, r1, s1, false, false, 7, true); }
+    // dit/261: weights that are no fp8, their s8 tiles kept from the first batch of rows for the second
+    if (CASE == 77) { ROWS = 1; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 7, true); }  // f16, as Qwen's K
+    if (CASE == 78) { ROWS = 1; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 320, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
+    if (CASE == 79) { ROWS = 1; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 2304, 64, 70, 64, 32, 1, r4, s1, false, false, 0, false); }
+    if (CASE == 80) { ROWS = 1; I8 = 2; bad += run(v, vs, HTP_TYPE_MXFP4, 256, 480, 70, 64, 192, 0, r1, s1, true, false, 0, false); }
+    // dit/262: an input scale with neither a channel scale nor a LoRA (Qwen's to_out), INT8 and fp16
+    if (CASE == 81) { I8 = 1; X_SCALE = 1.0f / 32; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, false, false, 0, false); }
+    if (CASE == 82) { X_SCALE = 1.0f / 32; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, false, false, 0, false); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }

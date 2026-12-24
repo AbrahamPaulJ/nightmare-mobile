@@ -14,9 +14,9 @@ mkdir -p bad/model/diffusion; sed 's/project(ctx, "k", "norm_k"/project(ctx, "k"
 ! cmp -s bad/model/diffusion/wan.hpp src/model/diffusion/wan.hpp; link bad wrong
 export NM_WAN_GELU_EXACT=1  # the CPU's own GELU
 one() { local o=$1; shift; env "$@" | tail -1 > "$o.txt"; }
-one sep NM_WAN_FUSED=0 ./good sep.bin; one fus ./good fus.bin; one off GGML_HEXAGON_OPFUSION=0 ./good off.bin
-one chu NM_WAN_TOKEN_CHUNK=40 ./good chu.bin; one bad ./wrong bad.bin
-one ase NM_ANIMA_CROSS_FUSED=0 ./good ase.bin anima; one afu ./good afu.bin anima
+one sep NM_WAN_FUSED=0 ./good sep.bin; one fus NM_WAN_FUSED=1 ./good fus.bin; one off GGML_HEXAGON_OPFUSION=0 ./good off.bin
+one chu NM_WAN_FUSED=1 NM_WAN_TOKEN_CHUNK=40 ./good chu.bin; one bad NM_WAN_FUSED=1 ./wrong bad.bin
+one ase NM_ANIMA_CROSS_FUSED=0 ./good ase.bin anima; one afu NM_ANIMA_CROSS_FUSED=1 ./good afu.bin anima
 python3 - <<'P'
 import sys, array
 r = lambda n: array.array("f", open(n + ".bin", "rb").read()); s = r("sep")

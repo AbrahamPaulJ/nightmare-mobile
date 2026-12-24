@@ -7,7 +7,7 @@ on:
       list: { type: string, default: "" }
   workflow_dispatch:
   push:
-    branches: ["engine-audit-fixes*", "v69-wan-npu-engine", "engine-speed-1*"]
+    branches: ["engine-audit-fixes*", "v69-wan-npu-engine", "engine-speed-*"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-host-tests.yml"]
 permissions:
   contents: read
@@ -31,9 +31,9 @@ jobs:
               *.sdcpp.patch) patch -s -F0 -p1 -d "$1" < "$GITHUB_WORKSPACE/$p" ;;
             esac; done; }
           ALL=$(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST" | tr -s ' \r' '\n')
-          NEW=$(grep -E '/2(1[3-9]|2[01]|5[0-4])-' <<< "$ALL"); echo "$NEW"
+          NEW=$(grep -E '/2(1[3-9]|2[01]|[567][0-9])-' <<< "$ALL"); echo "$NEW"
           mkdir /tmp/old && cp -r "$S/." /tmp/old/
-          put /tmp/old $(grep -vE '/2(1[3-9]|2[01]|5[0-4])-' <<< "$ALL")
+          put /tmp/old $(grep -vE '/2(1[3-9]|2[01]|[567][0-9])-' <<< "$ALL")
           cp -r /tmp/old /tmp/new; put /tmp/new $NEW
       - name: ggml for the host
         run: |
@@ -99,13 +99,21 @@ jobs:
       - name: 240, Qwen's fused attention against the separate ops, no model file
         run: |
           command -v ninja || { sudo apt-get update -q && sudo apt-get install -y -q ninja-build; }
-          JOBS=$(nproc) bash backend-patches/dit/tests/240-qwen21-fused/small.sh /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          KEEP=/tmp/k JOBS=$(nproc) bash backend-patches/dit/tests/240-qwen21-fused/small.sh /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
       - name: 253 and 254, a Wan block and Anima cross-attention, fused against separate
         if: ${{ !cancelled() }}
         run: |
           if grep -q '/253-' "backend-patches/dit/${{ inputs.list || (endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series') }}"; then
             JOBS=$(nproc) bash backend-patches/dit/tests/253-wan-fused/run.sh /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
           fi
+      - name: 260, steps with Qwen's kept prefix against whole steps, no model file
+        run: |
+          if ! grep -q '/260-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/260-qwen21-prefix/run.sh /tmp/k/t
+      - name: 262, a Linear's input scale inside the product, no model file
+        run: |
+          if ! grep -q '/262-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/262-linear-scale/run.sh /tmp/k/t
   arm:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20

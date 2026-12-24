@@ -7,6 +7,13 @@
 #include <math.h>
 #include <stdlib.h>
 #include <hexagon_standalone.h>
+#ifdef CYC  // cycles of each step, one thread; a packet is a cycle; with SIMFLAGS=--timing not even these cases end in 10 minutes; nothing is compared
+#include <hexagon_sim_timer.h>
+static unsigned long long cyc_[6];
+#define LAP(i) (cyc_[i] = hexagon_sim_read_pcycles())
+#else
+#define LAP(i) ((void) 0)
+#endif
 
 #pragma clang diagnostic ignored "-Wunused-function"
 #include "hvx-utils.h"
@@ -152,6 +159,7 @@ static int run_s(uint8_t * vtcm, int wtype, int K, int N, int M, bool fwht, bool
     for (int r = 0; r < M; ++r) for (int k = 0; k < K; ++k) X[r][k] = frnd() * (1.0f + (r % 3)) + ((k % 97) == 0 ? 8.0f : 0.0f);
     for (int c = 0; c < N; ++c) B[c] = frnd();
 
+    LAP(0);
     // 2. layout fix + requantize, every (column tile, K group) unit, as nm_w8a8_rescale_worker does
     int_weight_rescale_state_t st;
     memset(&st, 0, sizeof(st));
@@ -176,6 +184,7 @@ static int run_s(uint8_t * vtcm, int wtype, int K, int N, int M, bool fwht, bool
         rescale_int_weight_unit(&st, ct, g, u);
     }
 
+    LAP(1);
     // 3. activations: 4 rows a step through VTCM rows, as nm_w8a8_act_worker does
     const size_t rb = (size_t) K * 4;
     for (uint32_t r = 0; r < mc_pad; r += 4) {
@@ -184,14 +193,25 @@ static int run_s(uint8_t * vtcm, int wtype, int K, int N, int M, bool fwht, bool
         quantize_act_step_rows_f32_w8a8(act, asc, f32s, rb, r, valid, mc_pad, nkt, n_groups, K, fwht);
     }
 
+    LAP(2);
     // 4. HMX
     core_dot_chunk_w8a8_sm(out, act, wt, wt + L.wt_bias_offset, mc_pad / 64, nct, nkt, n_groups);
 
+    LAP(3);
     // 5. epilogue to f32, the row-chunk call of nm_w8a8_output_row_worker with one worker
     w8a8_output_col_chunk_fn_t fn = resolve_w8a8_output_col_chunk_fn(n_groups, sizeof(float), use_bias ? B : NULL, sizeof(float), true);
     memset(Y, 0, sizeof(Y));
     fn(&Y[0][0], use_bias ? B : NULL, out, asc, (const float *) (wt + L.wt_scales_offset), 0, M, mc_pad, 0, N, N, n_groups,
        MAXN, 0, N, sizeof(float));
+
+    LAP(4);
+#ifdef CYC
+    printf("cycles (rel-err below) type %d K %d N %d M %d fwht %d: weights %.4f a value, activations %.4f a value, HMX %.0f MAC a cycle, output %.4f a value and group\n",
+           wtype, K, N, M, (int) fwht, (double) (cyc_[1] - cyc_[0]) / ((double) K * N), (double) (cyc_[2] - cyc_[1]) / ((double) K * mc_pad),
+           (double) K * N * mc_pad / (double) (cyc_[3] - cyc_[2]), (double) (cyc_[4] - cyc_[3]) / ((double) N * M * n_groups));
+    fflush(stdout);
+    return 0;  // the reference below takes the timing simulator half an hour; the runs without CYC compare
+#endif
 
     // 6. compare
     double e2 = 0, r2 = 0, o2 = 0;
@@ -248,6 +268,13 @@ int main(void) {
     bad += run(vtcm, HTP_TYPE_Q4_1, 256, 96, 50, false, true);
     bad += run(vtcm, HTP_TYPE_Q4_1, 320, 96, 40, false, true);
     bad += run(vtcm, HTP_TYPE_Q4_1, 2560, 64, 20, false, true);
+    printf("chaintest: %s\n", bad ? "FAIL" : "PASS");
+    return bad;
+#endif
+#ifdef CYC
+    bad += run(vtcm, HTP_TYPE_Q4_0, 512, 64, 64, false, false);
+    bad += run(vtcm, HTP_TYPE_Q8_0, 512, 64, 64, false, false);
+    bad += run(vtcm, HTP_TYPE_Q4_0, 1024, 64, 64, false, false);
     printf("chaintest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 #endif

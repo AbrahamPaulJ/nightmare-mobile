@@ -1,0 +1,60 @@
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+index 99064cb..91444df 100644
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -149,6 +149,7 @@ protected:
+     bool int8_convrot           = false;
+     int int8_convrot_group_size = 0;
+     float scale;
++    bool scale_may_go_in_op = false;  // dit/262
+     std::string prefix;
+ 
+     void init_params(ggml_context* ctx, const String2TensorStorage& tensor_storage_map = {}, const std::string prefix = "") override {
+@@ -204,6 +205,12 @@ public:
+         scale = scale_;
+     }
+ 
++    // nightmare (dit/262): only where the unscaled input fits fp16: the op scales its output, SCALE scaled the input (Z-Image's w2 and
++    // the like take a product of two projections, which may not fit).
++    void allow_scale_in_op() {
++        scale_may_go_in_op = true;
++    }
++
+     void set_force_prec_f32(bool force_prec_f32_) {
+         force_prec_f32 = force_prec_f32_;
+     }
+@@ -308,6 +315,19 @@ public:
+             }
+             return out;
+         }
++        // nightmare (dit/262): the scale against fp16 overflow inside the product (as dit/128 has it beside a LoRA), not as two passes
++        // over [dim x tokens]. The bias stays its own add, as without this. NM_LINEAR_SCALE_IN_OP=1 turns it on.
++        static const bool scale_in_op = [] {
++            const char* e = getenv("NM_LINEAR_SCALE_IN_OP");
++            return e != nullptr && atoi(e) != 0;
++        }();
++        if (scale_in_op && scale_may_go_in_op && scale != 1.f && ctx->weight_adapter == nullptr && ctx->backend != nullptr && x->type == GGML_TYPE_F32 &&
++            x->ne[2] == 1 && x->ne[3] == 1 && ggml_n_dims(w) <= 2 && x->ne[0] == w->ne[0]) {
++            out = ggml_mul_mat_ex_scaled(ctx->ggml_ctx, w, x, nullptr, 0, nullptr, nullptr, nullptr, nullptr, scale);
++            if (ggml_backend_supports_op(ctx->backend, out)) {
++                return linear_bias != nullptr ? ggml_add_inplace(ctx->ggml_ctx, out, linear_bias) : out;
++            }
++        }
+         if (ctx->weight_adapter) {
+             WeightAdapter::ForwardParams forward_params;
+             forward_params.op_type               = WeightAdapter::ForwardParams::op_type_t::OP_LINEAR;
+diff --git a/src/model/diffusion/qwen_image_2_1.hpp b/src/model/diffusion/qwen_image_2_1.hpp
+index a864749..68eec34 100644
+--- a/src/model/diffusion/qwen_image_2_1.hpp
++++ b/src/model/diffusion/qwen_image_2_1.hpp
+@@ -258,7 +258,9 @@ namespace Qwen {
+                     result = result == nullptr ? out : ggml_concat(ctx->ggml_ctx, result, out, 1);
+                 }
+             }
+-            return std::dynamic_pointer_cast<Linear>(blocks["to_out.0"])->forward(ctx, result);
++            auto to_out = std::dynamic_pointer_cast<Linear>(blocks["to_out.0"]);
++            to_out->allow_scale_in_op();  // dit/262: an attention's output is far from fp16's end
++            return to_out->forward(ctx, result);
+         }
+ 
+         ggml_tensor* forward(GGMLRunnerContext* ctx,

@@ -13,8 +13,8 @@ one() {  # source arch case [control]
   echo "$SRC $1 case $2 ${3:-}: ${L:-no result: $(tail -3 "$X.log" | tr '\n' ' ')}"
 }
 export -f one
-{ for s in simtest convtest; do for c in 1 2 3 4 5; do echo "$s v73 $c"; echo "$s v79 $c"; done; echo "$s v73 1 control"; echo "$s v73 2 control"; done; for c in 6 7 8; do echo "convtest v73 $c"; echo "convtest v79 $c"; done; echo "convtest v73 8 control"; for c in 1 2 3 4 5; do echo "gntest v73 $c"; echo "gntest v79 $c"; done; echo "gntest v73 1 control"; echo "gntest v73 4 control"; echo "gntest v79 5 control"; for c in 6 7; do echo "simtest v73 $c"; echo "simtest v79 $c"; done; echo "simtest v73 6 control"; } > "$O/list"
-[ "$(grep -vc control "$O/list")" = 40 ] && [ "$(grep -c control "$O/list")" = 9 ] || { echo "the list is not 40 cases and 9 controls"; exit 1; }
+{ for s in simtest convtest; do for c in 1 2 3 4 5; do echo "$s v73 $c"; echo "$s v79 $c"; done; echo "$s v73 1 control"; echo "$s v73 2 control"; done; for c in 6 7 8; do echo "convtest v73 $c"; echo "convtest v79 $c"; done; echo "convtest v73 8 control"; for c in 1 2 3 4 5; do echo "gntest v73 $c"; echo "gntest v79 $c"; done; echo "gntest v73 1 control"; echo "gntest v73 4 control"; echo "gntest v79 5 control"; for c in 6 7 8 9; do echo "simtest v73 $c"; echo "simtest v79 $c"; done; echo "simtest v73 6 control"; echo "simtest v73 8 control"; } > "$O/list"
+[ "$(grep -vc control "$O/list")" = 44 ] && [ "$(grep -c control "$O/list")" = 10 ] || { echo "the list is not 44 cases and 10 controls"; exit 1; }
 # PART=<i>/<n>: every n-th line of the list from the i-th (CI runs the parts side by side); the whole list is counted first
 PART=${PART:-1/1}; I=${PART%/*} M=${PART#*/}
 awk -v i="$I" -v m="$M" "NR % m == i % m" "$O/list" > "$O/part"; X=$(grep -vc control "$O/part" || true) K=$(grep -c control "$O/part" || true)
