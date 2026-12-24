@@ -19,6 +19,6 @@ import kotlinx.coroutines.launch
 internal fun <T> withIoHeld(block: () -> T): T {
     val go = CountDownLatch(1)
     val io = CoroutineScope(Dispatchers.IO)
-    repeat(maxOf(64, Runtime.getRuntime().availableProcessors())) { io.launch { go.await() } }
+    repeat(maxOf(64, java.lang.Runtime.getRuntime().availableProcessors())) { io.launch { go.await() } }
     try { return block() } finally { go.countDown() }
 }
