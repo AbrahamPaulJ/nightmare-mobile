@@ -752,6 +752,7 @@
     <string name="run_picture_unreadable">无法读取该图片</string>
     <string name="model_downloaded_named">%1$s 已下载</string>
     <string name="model_download_failed">%1$s 失败：%2$s</string>
+    <string name="download_hf_no_answer">Hugging Face 没有响应，如果它在你所在的地区很慢或无法访问，请在“设置 → 模型 → 下载源”中选择 hf-mirror.com（国内镜像）。</string>
     <string name="models_import_incomplete">%1$s 已导入但不完整：缺少 %2$s</string>
     <string name="models_import_failed">导入失败：%1$s</string>
     <string name="import_kept_incomplete">已保留“%1$s”：新文件不完整，缺少 %2$s</string>

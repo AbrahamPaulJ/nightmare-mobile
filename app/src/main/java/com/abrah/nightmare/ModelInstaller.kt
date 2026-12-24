@@ -362,7 +362,12 @@ object ModelInstaller {
         } catch (e: IOException) {
             if (fallback == null || isCancelled()) throw e
             Log.w(TAG, "${dest.name}: $url failed (${e.message}); trying $fallback")
-            fetch(fallback, dest, bytes, label, onProgress, isCancelled)
+            try {
+                fetch(fallback, dest, bytes, label, onProgress, isCancelled)
+            } catch (x: NoAnswer) {
+                // ⚠ Neither host answered: said of the first, where the file is looked for next time too ([hfUnreachable]).
+                throw if (e is NoAnswer) e else x
+            }
         }
     }
 
@@ -432,6 +437,7 @@ object ModelInstaller {
         // [LoraSources] applies it to its Hugging Face API calls too).
         // ⚠ Read once, before the first try: an address that cannot be read is not a drop to ask again about.
         val source = URL(Prefs.apply(url))
+        val arriving = warm(source.host)
         val patience = Patience(source.host, { part.length() })
         val link = Link()
         while (true) {
@@ -451,7 +457,7 @@ object ModelInstaller {
             }
             if (isCancelled()) throw Cancelled()
             val wait = patience.next()
-            if (wait < 0) throw gaveUp(url, source.host, name, part.length(), bytes, link.answered, failed, resume)
+            if (wait < 0) throw gaveUp(source.host, arriving, name, part.length(), bytes, link.answered, failed, resume)
             Log.w(TAG, "$name: ${failed.message}; asking again in ${wait / 1000} s")
             onProgress(Progress(RECONNECTING, part.length(), bytes))
             pause(wait, isCancelled)
@@ -703,10 +709,35 @@ object ModelInstaller {
     private class Spent(val last: IOException) : IOException(last.message, last)
 
     /**
-     * ⭐ [fetch] gave up and the host had not answered once: no address, no route, a timeout or a reset before any
-     * status line, in every try. [url] is the address as the caller gave it, before the mirror ([Prefs.apply]).
+     * ⭐ [fetch] used up its tries ([Patience]): the message is a whole sentence for a person ([gaveUp]), the cause is the
+     * failure that ended the row.
      */
-    class NoAnswer internal constructor(val url: String, message: String, cause: Throwable) : IOException(message, cause)
+    open class GaveUp internal constructor(message: String, cause: Throwable) : IOException(message, cause)
+
+    /**
+     * ⭐ …and the host had not answered once: no address, no route, a timeout or a reset before any status line, in every
+     * try. [host] is the one that was asked: the mirror's, while one is chosen ([Prefs.apply]). [arriving]: it had been
+     * sending another file until just before, so this is a link that dropped and not a host out of reach.
+     */
+    class NoAnswer internal constructor(val host: String, val arriving: Boolean, message: String, cause: Throwable) :
+        GaveUp(message, cause)
+
+    /** Hugging Face's own name: what a download asks while no mirror is chosen. */
+    private val HF_HOST = URL(Prefs.HF_ORIGIN).host
+
+    /**
+     * ⭐ Whether [e], or what it wraps, is Hugging Face itself out of reach: not one answer in the whole download. ⚠ Not a
+     * drop in the middle of a model, not a refusal, and never while a mirror is chosen.
+     */
+    internal fun hfUnreachable(e: Throwable): Boolean =
+        generateSequence(e) { it.cause }.take(6).any { it is NoAnswer && it.host == HF_HOST && !it.arriving }
+
+    /**
+     * ⭐ What a person reads when a download failed with [e]. Hugging Face out of reach is one sentence that names the
+     * mirror setting (the owner's call, 2026-12-24); anything else is [said], its own words.
+     */
+    fun whyFailed(context: Context, e: Throwable, said: String = e.message ?: e.javaClass.simpleName): String =
+        if (hfUnreachable(e)) context.getString(R.string.download_hf_no_answer) else said
 
     /** ⚠ Whether the host has answered at all in this download, with any status: what tells "no connection" from a drop. */
     private class Link {
@@ -840,25 +871,25 @@ object ModelInstaller {
      * @param resume false when the caller owns the part file and may delete it ([fetchInto]): nothing is promised then.
      */
     private fun gaveUp(
-        url: String,
         host: String,
+        arriving: Boolean,
         name: String,
         have: Long,
         bytes: Long,
         answered: Boolean,
         last: IOException,
         resume: Boolean,
-    ): IOException {
+    ): GaveUp {
         val kept = if (resume && have >= (1L shl 20)) " ${have shr 20} of ${bytes shr 20} MB are kept." else ""
         if (!answered) {
             val then = if (!resume) "" else if (kept.isEmpty()) " Check the connection, then download again." else " Download again to resume."
-            return NoAnswer(url, "$host did not answer ($name).$kept$then", last)
+            return NoAnswer(host, arriving, "$host did not answer ($name).$kept$then", last)
         }
         if (last is Busy) {
             val then = if (!resume) "" else if (kept.isEmpty()) " Download again later." else " Download again later to resume."
-            return IOException("$host is turning downloads away for now (HTTP ${last.code}, $name).$kept$then", last)
+            return GaveUp("$host is turning downloads away for now (HTTP ${last.code}, $name).$kept$then", last)
         }
-        return IOException(
+        return GaveUp(
             "the download stopped short. ${have shr 20} of ${bytes shr 20} MB arrived ($name)." +
                 if (resume) " Download again to resume." else "",
             last,
@@ -890,6 +921,7 @@ object ModelInstaller {
     ): Boolean {
         // ⚠ Read once, before anything is written: an address that cannot be read is not a drop to ask again about.
         val source = URL(Prefs.apply(url))
+        val arriving = warm(source.host)
         val mt = File(dest.path + ".mt")
         val side = File(dest.path + ".mt.ranges")
         val starts = LongArray(PARALLEL) { bytes * it / PARALLEL }
@@ -1058,7 +1090,7 @@ object ModelInstaller {
             if (t is Spent && got == 0L && !link.answered) {
                 mt.delete()
                 side.delete()
-                throw gaveUp(url, source.host, dest.name, 0L, bytes, false, t.last, true)
+                throw gaveUp(source.host, arriving, dest.name, 0L, bytes, false, t.last, true)
             }
             // ⚠ Nothing gained: let one connection try instead (a host that refuses ranges,
             // or limits connections). Something gained: fail now, resume next time.
@@ -1068,7 +1100,7 @@ object ModelInstaller {
                 side.delete()
                 return false
             }
-            if (t is Spent) throw gaveUp(url, source.host, dest.name, got, bytes, link.answered, t.last, true)
+            if (t is Spent) throw gaveUp(source.host, arriving, dest.name, got, bytes, link.answered, t.last, true)
             throw t as? IOException ?: IOException(t)
         }
         if (got != bytes || mt.length() != bytes) {

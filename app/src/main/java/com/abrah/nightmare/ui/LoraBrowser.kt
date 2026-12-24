@@ -396,6 +396,9 @@ private fun failureText(e: Throwable): String = when (e) {
     is LoraSources.Failure.EarlyAccess ->
         e.until?.let { stringResource(R.string.lb_early_access_until, it.substringBefore('T')) }
             ?: stringResource(R.string.lb_early_access)
+    // ⚠ Before [neverAnswered], which asks the causes: a download that dropped at 800 MB read "Could not reach the site".
+    is ModelInstaller.GaveUp ->
+        if (ModelInstaller.hfUnreachable(e)) stringResource(R.string.download_hf_no_answer) else e.message.orEmpty()
     // ⚠ Review round 2, network-clients-1: only a connection that never answered is "Could not reach the site". A full
     // phone, a damaged download, a refused import or an HTTP code came from a site that WAS reached: their own sentence.
     else -> if (neverAnswered(e)) stringResource(R.string.lb_err_network, e.message ?: e.javaClass.simpleName)

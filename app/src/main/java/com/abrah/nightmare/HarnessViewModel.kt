@@ -375,7 +375,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch { say("tag dictionary download cancelled", bad = true) }
             } catch (e: Exception) {
                 ErrorReport.record(e)
-                viewModelScope.launch { toast(e.message ?: e.javaClass.simpleName) }
+                viewModelScope.launch { toast(whyFailed(e)) }
             } finally {
                 viewModelScope.launch { tagProgress = null }
                 refreshTags()
@@ -1921,6 +1921,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         toast(text(R.string.model_download_failed, label, why))
     }
 
+    /** ⭐ What [downloadFailed] says of [e] ([ModelInstaller.whyFailed]); [said] is for an import that failed on its own. */
+    private fun whyFailed(e: Throwable, said: String = e.message ?: e.javaClass.simpleName): String =
+        ModelInstaller.whyFailed(getApplication(), e, said)
+
     /** ⚠ Stopped by the user: no outcome to report, so the row simply goes. */
     private fun downloadCancelled() = DownloadNotice.clear(getApplication())
 
@@ -2326,7 +2330,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     installing = null
                     installProgress = null
                     ErrorReport.record(e)
-                    modelError = text(R.string.models_import_failed, e.message.toString())
+                    modelError = whyFailed(e, text(R.string.models_import_failed, e.message.toString()))
                     downloadFailed(downloadLabel(name), modelError!!)
                     refreshModels()
                 }
@@ -2429,7 +2433,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(spec.label, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -2639,7 +2643,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(downloadLabel(VIDEO_INSTALL_ID), modelError!!)
                     say("video install. $modelError", bad = true)
                 }
@@ -2708,7 +2712,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(spec.label, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -3768,7 +3772,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(com.abrah.nightmare.segment.Segmenter.LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -3833,7 +3837,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(com.abrah.nightmare.segment.Parser.LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -3902,7 +3906,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(com.abrah.nightmare.pose.PoseDetector.LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -3965,7 +3969,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(fi.LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -4029,7 +4033,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(wb.LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -4093,7 +4097,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(sr.LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -4161,7 +4165,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(label, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -4227,7 +4231,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(m.XL_LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -4380,7 +4384,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 saved?.takeUnless { MrjCatalog.keepsSaved(x, refused) }?.let { ModelInstaller.discard(it) }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     ErrorReport.record(x)
-                    modelError = text(R.string.models_import_failed, x.message.toString())
+                    modelError = whyFailed(x, text(R.string.models_import_failed, x.message.toString()))
                     downloadFailed(e.label, modelError!!)
                 }
             } finally {
@@ -4458,7 +4462,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(m.YUE_LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -4501,7 +4505,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(m.YUE_VAE_LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -4567,7 +4571,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(m.FLASH_LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -4709,7 +4713,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(m.COVER_LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -4778,7 +4782,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(lp.LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -4845,7 +4849,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(d.LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -4928,7 +4932,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(f.LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -4997,7 +5001,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(com.abrah.nightmare.pose.DepthEstimator.LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -5090,7 +5094,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(label, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -5190,7 +5194,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch {
                     cancelPendingDescribe()
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(describeLabel(model), modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -5378,7 +5382,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    modelError = e.message ?: e.javaClass.simpleName
+                    modelError = whyFailed(e)
                     downloadFailed(label, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
@@ -5673,7 +5677,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 viewModelScope.launch {
                     ErrorReport.record(e)
-                    val why = e.message ?: e.javaClass.simpleName
+                    val why = whyFailed(e)
                     if (!quiet) {
                         modelError = why
                         downloadFailed(com.abrah.nightmare.DitEngine.LABEL, why)
@@ -6010,7 +6014,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     // ⚠ A site saying no (region, key, early access) is not a bug to report.
                     if (e !is LoraSources.Failure) ErrorReport.record(e)
                     loraFetchError = version.id to e
-                    downloadFailed(label, e.message ?: e.javaClass.simpleName)
+                    downloadFailed(label, whyFailed(e))
                     say("LoRA download failed. ${e.message}", bad = true)
                 }
             } finally {
@@ -6092,7 +6096,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch {
                     if (e !is LoraSources.Failure) ErrorReport.record(e)
                     loraFetchError = version.id to e
-                    downloadFailed(label, e.message ?: e.javaClass.simpleName)
+                    downloadFailed(label, whyFailed(e))
                     say("checkpoint download failed. ${e.message}", bad = true)
                     refreshModels()
                 }
@@ -6551,7 +6555,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         refreshUpscalers()
                     },
                     onFailure = {
-                        modelError = "could not import that upscaler. ${CustomModels.storageSaid(ctx, shown, it).message}"
+                        modelError = whyFailed(it, "could not import that upscaler. ${CustomModels.storageSaid(ctx, shown, it).message}")
                     },
                 )
             }

@@ -281,7 +281,7 @@ class DownloadKeepsGoingTest {
         oneConnection()
         val d = dest()
         val e = fetch(d)
-        assertTrue("got $e", e is ModelInstaller.NoAnswer)
+        assertTrue("got $e", e is ModelInstaller.NoAnswer && !e.arriving)
         assertEquals("127.0.0.1 did not answer (${d.name}). Check the connection, then download again.", e?.message)
         assertEquals(3_000L, napped.get())
 
@@ -290,21 +290,28 @@ class DownloadKeepsGoingTest {
         napped.set(0)
         val d4 = dest()
         val e4 = fetch(d4)
-        assertTrue("got $e4", e4 is ModelInstaller.NoAnswer)
+        assertTrue("got $e4", e4 is ModelInstaller.NoAnswer && !e4.arriving)
         assertEquals("127.0.0.1 did not answer (${d4.name}). Check the connection, then download again.", e4?.message)
         assertTrue("three tries a range, paused ${napped.get()} ms", napped.get() in 3_000L..12_000L)
         assertFalse("nothing left behind", mt(d4).exists() || ranges(d4).exists() || part(d4).exists())
     }
 
-    /** …while the next file of a model that was arriving a moment ago keeps its eight tries (91 s of pauses). */
+    /**
+     * …while the next file of a model that was arriving a moment ago keeps its eight tries (91 s of pauses). ⚠ And that
+     * silence is a link that dropped, not a host out of reach: [ModelInstaller.hfUnreachable] leaves it alone.
+     */
     @Test
     fun theNextFileOfADownloadThatWasArrivingKeepsEightTries() {
-        oneConnection()
-        assertNull(fetch(dest()))
-        napped.set(0)
-        reply = { Reply.HangUp }
-        assertTrue(fetch(dest()) is ModelInstaller.NoAnswer)
-        assertEquals(91_000L, napped.get())
+        for (four in listOf(false, true)) {
+            if (four) fourRanges() else oneConnection()
+            reply = { Reply.Bytes() }
+            assertNull(fetch(dest()))
+            napped.set(0)
+            reply = { Reply.HangUp }
+            val e = fetch(dest())
+            assertTrue("got $e", e is ModelInstaller.NoAnswer && e.arriving)
+            if (!four) assertEquals(91_000L, napped.get())
+        }
     }
 
     /** …all eight, also when each of them waits out its timeout: the last byte is then more than two minutes old. */
@@ -334,6 +341,17 @@ class DownloadKeepsGoingTest {
         }.exceptionOrNull()
         assertEquals("localhost did not answer (${d.name}). Check the connection, then download again.", e?.message)
         assertEquals(3_000L, napped.get())
+    }
+
+    /** ⭐ Two addresses, and no answer from either: said of the first, the one the file is at. */
+    @Test
+    fun whenNeitherAddressAnswersTheFirstIsNamed() {
+        oneConnection()
+        reply = { Reply.HangUp }
+        val e = runCatching {
+            ModelInstaller.fetchWithFallback(url.replace("127.0.0.1", "localhost"), url, dest(), n, "downloading", {})
+        }.exceptionOrNull()
+        assertEquals("got $e", "localhost", (e as? ModelInstaller.NoAnswer)?.host)
     }
 
     /**
