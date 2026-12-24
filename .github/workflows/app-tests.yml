@@ -1,0 +1,158 @@
+# The app's Kotlin compile and JVM unit tests on GitHub's runners, so a branch is checked without the PC's build slot.
+#
+#   git push origin <branch>:ci/<name>        # compile + the whole suite (or the filters in the branch's .ci/tests.txt)
+#   gh workflow run app-tests.yml --ref ci/<name> -f tests="*MaskLayersTest *CropRectTest"
+#
+# Each run's summary lists every failed test with its message; the reports are in the run's artifacts
+# (gh run download <id>). Nothing here signs, packages or publishes: an APK for the phone is still built on the PC.
+#
+# The one gitignored input a JVM build needs is app/libs/foxlet-release.aar (prompt translation): it is built from
+# source here exactly as on the PC (tools/build_foxlet.sh, pinned commit, the same overrides) and cached by those two
+# files. The native libraries (backend, QNN, DiT skels, music engine) are not needed: compile and unit tests never
+# package them, and checkStagedLibs runs only before a dev or release build.
+name: app-tests
+
+on:
+  push:
+    branches: ["ci/**"]
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "Gradle --tests filters, spaces or commas between them (empty: .ci/tests.txt, else the whole suite)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FOXLET_NDK: "29.0.14206865"
+  FOXLET_CMAKE: "4.1.2"
+
+jobs:
+  foxlet:
+    name: foxlet AAR
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: app/libs/foxlet-release.aar
+          key: foxlet-aar-${{ hashFiles('tools/build_foxlet.sh', 'tools/foxlet-overrides.patch') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Foxlet from source (tools/build_foxlet.sh)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$FOXLET_NDK" "cmake;$FOXLET_CMAKE" > /dev/null
+          FOXLET_DIR="$RUNNER_TEMP/foxlet-translate" bash tools/build_foxlet.sh
+      - run: sha256sum app/libs/foxlet-release.aar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foxlet-aar
+          path: app/libs/foxlet-release.aar
+          retention-days: 3
+
+  compile:
+    name: compile
+    needs: foxlet
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: foxlet-aar
+          path: app/libs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          # ci/ branches are not the default branch: let each write its own cache, so a re-push reuses it.
+          cache-read-only: false
+      - name: Variant
+        id: v
+        run: |
+          if grep -q 'create("github")' app/build.gradle.kts; then echo "name=GithubDebug" >> "$GITHUB_OUTPUT"; else echo "name=Debug" >> "$GITHUB_OUTPUT"; fi
+      - name: Compile main and unit-test Kotlin (${{ steps.v.outputs.name }})
+        run: ./gradlew --console=plain compile${{ steps.v.outputs.name }}Kotlin compile${{ steps.v.outputs.name }}UnitTestKotlin
+
+  tests:
+    name: unit tests
+    needs: foxlet
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: foxlet-aar
+          path: app/libs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      # Robolectric fetches its android-all jar for SDK 35 on first use; Gradle's cache does not hold it.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('app/build.gradle.kts', 'app/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-
+      - name: Variant
+        id: v
+        run: |
+          if grep -q 'create("github")' app/build.gradle.kts; then echo "name=GithubDebug" >> "$GITHUB_OUTPUT"; else echo "name=Debug" >> "$GITHUB_OUTPUT"; fi
+      - name: Pick the tests
+        id: pick
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: bash .github/ci/pick_tests.sh "${{ steps.v.outputs.name }}" "$RUNNER_TEMP/gradle-args"
+      - name: Run the tests
+        id: run
+        run: |
+          set +e
+          mapfile -t ARGS < "$RUNNER_TEMP/gradle-args"
+          echo "./gradlew ${ARGS[*]}"
+          ./gradlew --console=plain --continue "${ARGS[@]}"
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Failures summary
+        if: always()
+        run: |
+          python3 .github/ci/test_summary.py failures.md "Unit tests on ${{ runner.os }} (${{ steps.pick.outputs.mode }})" \
+            "Gradle exit code: ${{ steps.run.outputs.code }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports-${{ runner.os }}
+          path: |
+            failures.md
+            app/build/test-results/
+            app/build/reports/tests/
+            app/build/outputs/roborazzi/
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Gradle result
+        if: steps.run.outputs.code != '0'
+        run: |
+          echo "::error::Gradle exited ${{ steps.run.outputs.code }}"
+          exit 1
