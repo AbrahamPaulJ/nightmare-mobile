@@ -1702,6 +1702,7 @@
     <string name="run_on_int8_chip">INT8 mode needs an 8 Gen 3, an 8 Elite or an 8 Elite Gen 5.</string>
     <string name="run_on_int8_weights">This file is 16-bit or a K-quant: INT8 would not make it faster. It needs fp8, Q8_0 or Q4_0 weights.</string>
     <string name="run_on_int8_always">This chip\'s NPU always runs this model in INT8.</string>
+    <string name="run_on_int8_failed">INT8 gave wrong numbers in this phone\'s own test, so it is off here.</string>
     <string name="run_on_gpu_detail">The Adreno GPU. Downloads the GPU engine if this phone does not have it yet.</string>
     <string name="run_on_cpu_detail">Every part on the CPU: slow, but it runs anywhere.</string>
     <string name="run_on_no_opencl">This phone has no OpenCL driver, which the GPU route needs.</string>
