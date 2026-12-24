@@ -45,13 +45,25 @@ for path in reports:
 lines = ["## %s" % title, ""]
 lines += ["- %s" % n for n in notes if n]
 if not reports:
-    lines.append("**No test report was written**: the build failed before any test ran (read the Gradle step's log).")
+    lines.append("- **No test report was written**: the build failed before any test ran (read the Gradle step's log).")
 else:
-    lines.append("**%d tests, %d failed, %d skipped** in %d classes (%.0f s of test time)." % (
+    lines.append("- **%d tests, %d failed, %d skipped** in %d classes (%.0f s of test time)." % (
         tests, failed, skipped, len(reports), seconds))
+# Roborazzi's own count of the goldens it compared (verifyRoborazzi writes it; a plain test task writes none).
+rz = "app/build/test-results/roborazzi/results-summary.json"
+if os.path.exists(rz):
+    import json
+    try:
+        z = json.load(open(rz, encoding="utf-8")).get("summary", {})
+        lines.append("- Goldens compared by Roborazzi: **%s**, %s unchanged, %s changed, %s added (no golden yet)." % (
+            z.get("total"), z.get("unchanged"), z.get("changed"), z.get("added")))
+    except (ValueError, OSError) as e:
+        lines.append("- Roborazzi's summary is unreadable: %s" % e)
+elif reports:
+    lines.append("- Goldens compared by Roborazzi: **none** on this job.")
 code = os.environ.get("CODE", "")
 if reports and not fails and code not in ("", "0"):
-    lines.append("**Gradle failed although no test did** (exit %s): a build or task error, read the failed step's log "
+    lines.append("- **Gradle failed although no test did** (exit %s): a build or task error, read the failed step's log "
                  "(`gh run view <id> --log-failed`, the lines after `What went wrong`)." % code)
 if fails:
     lines += ["", "| class | test | message |", "|---|---|---|"]
