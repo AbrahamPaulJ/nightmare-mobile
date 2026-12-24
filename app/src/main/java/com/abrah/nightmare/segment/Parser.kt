@@ -171,11 +171,10 @@ object Parser {
     /** ⭐ Let the model go now if nothing is using it — low memory. */
     fun trim() = idle.releaseNow()
 
-    @Synchronized
+    /** ⚠ Never under a read in progress ([IdleRelease]): a Delete while another app's render read its photo closed the model it was reading with. */
     fun close() {
-        model?.close()
-        model = null
-        cache.clear()
+        idle.releaseNow()
+        synchronized(this) { cache.clear() }
     }
 
     // ---- label maps -------------------------------------------------------

@@ -230,11 +230,8 @@ object ImageCaption : DescribeModel {
 
     override fun trim() = idle.releaseNow()
 
-    @Synchronized
-    fun close() {
-        model?.close()
-        model = null
-    }
+    /** ⚠ Never under a read in progress ([IdleRelease]): a Delete while the assistant read an attached picture closed the model it was reading with. */
+    fun close() = idle.releaseNow()
 
     /**
      * ⭐⭐ [photo] in words. Null when the model is not installed.
@@ -466,11 +463,8 @@ object ImageTagger : DescribeModel {
 
     override fun trim() = idle.releaseNow()
 
-    @Synchronized
-    fun close() {
-        model?.close()
-        model = null
-    }
+    /** ⚠ Never under a read in progress ([IdleRelease]): a Delete while the assistant read an attached picture closed the model it was reading with. */
+    fun close() = idle.releaseNow()
 
     /** ⭐ [photo] as a prompt of tags. Null when not installed. ⚠ Blocking, off the main thread. */
     fun tags(context: Context, photo: Bitmap): String? {

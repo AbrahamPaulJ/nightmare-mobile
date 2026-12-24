@@ -136,11 +136,8 @@ object DepthEstimator {
 
     fun trim() = idle.releaseNow()
 
-    @Synchronized
-    fun close() {
-        runCatching { session?.close() }
-        session = null
-    }
+    /** ⚠ Never under a read in progress ([IdleRelease]): a Delete during a render from another app closed the model it was reading with. */
+    fun close() = idle.releaseNow()
 
     /**
      * ⭐⭐ [square]'s depth map, the same size, near = white, min-max normalised

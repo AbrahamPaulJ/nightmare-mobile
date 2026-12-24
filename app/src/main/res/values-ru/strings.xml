@@ -209,6 +209,7 @@
     <string name="enhance_use">Использовать</string>
     <string name="enhance_again">Ещё вариант</string>
     <string name="enhance_failed">Не удалось улучшить промпт: %1$s</string>
+    <string name="vlm_song_running">сейчас создаётся песня, и памяти на обе задачи не хватает, поэтому повторите, когда она будет готова</string>
     <string name="enhance_unusable">ответ не подходит как промпт</string>
     <string name="minor_refused">Приложение не пишет сексуальный контент с участием несовершеннолетних. Ваш текст не изменён.</string>
     <string name="translate_about">Модель Firefox Translations от Mozilla, работает на телефоне без интернета.</string>
@@ -1822,6 +1823,7 @@
     <string name="music_cover_none">Песни нет. YuE2 пишет свою мелодию; выберите песню, чтобы спеть ваши слова на её мелодию.</string>
     <string name="music_cover_clear">Убрать песню для кавера</string>
     <string name="music_cover_unreadable">Не удалось прочитать этот аудиофайл: %1$s. Попробуйте MP3, M4A, OGG, FLAC или WAV.</string>
+    <string name="music_cover_no_space">На телефоне не хватает свободного места, чтобы прочитать эту песню.</string>
     <string name="music_cover_no_score">Не удалось проследить ритм этой песни, поэтому мелодии для пения нет. Попробуйте другой её фрагмент или другую версию песни.</string>
     <string name="results_cd_upscale_selected">увеличить выбранные изображения</string>
     <string name="upscale_batch_notice">Увеличиваю %1$d из %2$d с помощью %3$s… каждый результат появится здесь.</string>

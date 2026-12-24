@@ -209,6 +209,7 @@
     <string name="enhance_use">사용</string>
     <string name="enhance_again">다시 시도</string>
     <string name="enhance_failed">프롬프트를 확장하지 못했습니다: %1$s</string>
+    <string name="vlm_song_running">노래를 만드는 중이라 둘 다 돌릴 메모리가 부족하니, 끝난 뒤 다시 시도하세요</string>
     <string name="enhance_unusable">답이 쓸 수 있는 프롬프트가 아니었습니다</string>
     <string name="minor_refused">이 앱은 미성년자가 포함된 성적인 내용을 쓰지 않습니다. 입력한 글은 그대로입니다.</string>
     <string name="translate_about">Mozilla의 Firefox Translations 모델을 이 폰에서 오프라인으로 실행합니다.</string>
@@ -1784,6 +1785,7 @@
     <string name="music_cover_none">노래 없음. YuE2가 직접 멜로디를 씁니다. 노래를 고르면 그 멜로디로 가사를 부릅니다.</string>
     <string name="music_cover_clear">커버 노래 지우기</string>
     <string name="music_cover_unreadable">이 오디오 파일을 읽을 수 없습니다: %1$s. MP3, M4A, OGG, FLAC 또는 WAV를 사용해 보세요.</string>
+    <string name="music_cover_no_space">폰의 저장 공간이 부족해 이 노래를 읽을 수 없습니다.</string>
     <string name="music_cover_no_score">이 노래의 박자를 따라갈 수 없어 부를 멜로디를 만들지 못했습니다. 노래의 다른 부분이나 다른 버전을 사용해 보세요.</string>
     <string name="run_moss_pack_first">이번 첫 실행은 NPU용으로 MOSS-Image의 12 GB 사본을 만들며 몇 분이 걸립니다. 그동안 Android가 백그라운드 앱을 닫을 수 있으니, 열려 있는 내용은 먼저 저장하세요.</string>
     <string name="run_dit_hexanima">%1$s은(는) HexAnima의 8 Gen 1용 커널로 이 폰의 NPU에서 실행됩니다.</string>

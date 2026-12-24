@@ -109,6 +109,78 @@ class CancelThenRunTest {
         until("the launch goes on") { launched() }
     }
 
+    /** ⭐ A question given up after its ten minutes is stopped in the process too, or the next one waits behind it. */
+    @Test
+    fun aQuestionThatTakesTooLongIsStopped() {
+        val limit = VisionDescriber.answerLimitMs
+        VisionDescriber.answerLimitMs = 1_000
+        try {
+            vlmProcess(ctx, 4206)
+            val out = ask()
+            until("given up") { out() != null }
+            assertTrue("${out()}", out()!!.exceptionOrNull() is java.io.IOException)
+            until("told to stop") { VlmService.MSG_STOP in got }
+        } finally {
+            VisionDescriber.answerLimitMs = limit
+        }
+    }
+
+    private fun free(gb: Long) = shadowOf(ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager)
+        .setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { availMem = gb shl 30 })
+
+    /** ⭐ The model is still loaded from the first answer: a second question during the same render needs no room for it. */
+    @Test
+    fun aSecondQuestionDuringARenderDoesNotAskForTheModelsMemoryAgain() {
+        answer = "ok"
+        val launched = BackendProcess::class.java.getDeclaredField("launchedKey").apply { isAccessible = true }
+        launched.set(BackendProcess, com.abrah.nightmare.ContextKey("sd", "a-checkpoint", 512, 512))
+        assertTrue(com.abrah.nightmare.RunLock.tryAcquire("test"))
+        try {
+            free(6)
+            vlmProcess(ctx, 4207)
+            val first = ask()
+            until("answered") { first() != null }
+            assertEquals("ok", first()!!.getOrThrow())
+            free(2)
+            val second = ask()
+            until("answered again") { second() != null }
+            assertEquals("ok", second()!!.getOrThrow())
+            // Another process has nothing loaded: there is no room for it beside the render.
+            vlmProcess(ctx, 4208)
+            val third = ask()
+            until("refused") { third() != null }
+            assertEquals(VisionDescriber.RENDERING, third()!!.exceptionOrNull()?.message)
+        } finally {
+            com.abrah.nightmare.RunLock.release("test")
+            launched.set(BackendProcess, null)
+        }
+    }
+
+    /** ⭐ A song's engine is a process of its own: with nothing loaded here the question went ahead, and Android could end the song. */
+    @Test
+    fun aQuestionDuringASongIsRefusedWhenMemoryIsShort() {
+        answer = "ok"
+        val music = com.abrah.nightmare.music.MusicNode
+        val song = scope.launch { music.making { kotlinx.coroutines.awaitCancellation() } }
+        until("the song runs") { music.generating }
+        free(4)
+        val short = ask()
+        until("refused") { short() != null }
+        assertEquals(ctx.getString(com.abrah.nightmare.R.string.vlm_song_running), short()!!.exceptionOrNull()?.message)
+        assertFalse("the vision model was not started", VlmService.MSG_DESCRIBE in got)
+        // Room for both: answered beside the song.
+        free(6)
+        val roomy = ask()
+        until("answered beside it") { roomy() != null }
+        assertEquals("ok", roomy()!!.getOrThrow())
+        song.cancel()
+        until("the song is over") { !music.generating }
+        free(4)
+        val after = ask()
+        until("answered after it") { after() != null }
+        assertEquals("ok", after()!!.getOrThrow())
+    }
+
     /** ⭐ A14-2: the Run after an answer really ends it, and the NEXT question is not the one told to exit. */
     @Test
     fun aRunAfterAnAnswerEndsItAndTheNextQuestionIsAnswered() {

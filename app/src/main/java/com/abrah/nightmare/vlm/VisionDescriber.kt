@@ -101,13 +101,15 @@ object VisionDescriber : DescribeModel {
      *   session's window is smaller than the file and the CPU alone takes minutes, so it is passed over next time instead;
      * - ⭐ a picture the vision encoder could not read (GitHub #196 on an S23 Ultra, v73; #190 on an S24 Ultra, v75:
      *   "reading the picture failed (1)", while a text-only Enhance on the same model works): once more with the encoder
-     *   on the CPU, the language model staying where it loaded.
+     *   on the CPU, the language model staying where it loaded. ⭐ The same when the encoder did not LOAD on the NPU (the owner,
+     *   2026-12-24), for a file that is there ([fileOk]); the shipped model loads it for Enhance too, so that needs no [picture].
      */
     internal fun nextRoute(route: Route, error: String?, picture: Boolean, fileOk: Boolean, pinned: Boolean, big: Boolean = false): Route? = when {
         error == null -> null
         error.startsWith(LOAD_FAILED) ->
             if (fileOk && !pinned && !big) fallbackDevices(route.devices)?.let { route.copy(devices = it) } else null
         error.startsWith(PICTURE_FAILED) && picture && route.visionNpu && route.devices != "none" -> route.copy(visionNpu = false)
+        error.startsWith(PROJECTOR_FAILED) && fileOk && route.visionNpu && route.devices != "none" -> route.copy(visionNpu = false)
         else -> null
     }
 
@@ -381,10 +383,12 @@ object VisionDescriber : DescribeModel {
         // ⭐ The shipped pair loads as it always has, its projector even for Enhance (a describe after it reuses the load);
         // an image model's encoder loads its projector only for a picture, ~0.8 to 1.2 GB less for Enhance.
         val projector = source.mmproj != null && (picture || source.shipped)
-        freeMemoryFor(ctx, PromptSources.needFree(source, projector))
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
         val devices = devicesOverride ?: learnedDevices(ctx, source) ?: caps?.let { devicesFor(it) } ?: "none"
         val first = Route(devices, visionNpu = !visionOnCpu && !learnedVisionCpu(ctx, source) && devices != "none")
+        // ⚠ Still loaded from the answer before: its memory is taken already, and asking for it again stopped the checkpoint for nothing,
+        // or refused a second Describe during a render for want of memory it did not need.
+        if (!stillLoaded(ctx, loadKey(source, projector, first))) freeMemoryFor(ctx, PromptSources.needFree(source, projector))
         var route = first
         var npuError: String? = null
         // ⚠ Only a model that IS there: a missing or cut-short file fails on every route, and the phone would then
@@ -393,7 +397,10 @@ object VisionDescriber : DescribeModel {
         val pinned = devicesOverride != null
         while (true) {
             try {
+                val key = loadKey(source, projector, route)
+                loaded?.let { if (it.second != key) loaded = null }
                 val answer = runOn(ctx, n, source, projector, route, ask, rgbFile, w, h, onPart)
+                loaded = processes(ctx).firstOrNull()?.let { it to key }
                 // ⭐ Remembered only once it has LOADED (and read the picture) there, for this model only.
                 val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 if (route.devices != first.devices) prefs.putString(PromptSources.prefKey(KEY_DEVICES, source), route.devices)
@@ -403,7 +410,7 @@ object VisionDescriber : DescribeModel {
             } catch (e: IOException) {
                 val msg = e.message.orEmpty()
                 // ⭐ The CPU could not read it either: say both, the engine's own words first.
-                if (npuError != null && !route.visionNpu && msg.startsWith(PICTURE_FAILED)) throw IOException(bothFailed(npuError, msg), e)
+                if (npuError != null && !route.visionNpu && readerFailed(msg)) throw IOException(bothFailed(npuError, msg), e)
                 val big = source.kind.big
                 val next = nextRoute(route, msg, picture, fileOk, pinned, big)
                 if (next == null) {
@@ -424,6 +431,16 @@ object VisionDescriber : DescribeModel {
             }
         }
     }
+
+    /** ⭐ The `:vlm` process that answered last, and what it has loaded ([loadKey]). It keeps that until it ends ([VlmService.IDLE_MS]). */
+    @Volatile
+    private var loaded: Pair<Int, String>? = null
+
+    /** What makes [VlmService] load again when it changes: the files, the sessions, where the encoder runs. */
+    private fun loadKey(s: PromptSources.Source, projector: Boolean, r: Route): String =
+        listOf(modelOverride ?: s.model.path, if (projector) s.mmproj?.path else null, r.devices, r.visionNpu, imageTokens(r.visionNpu)).joinToString("|")
+
+    private fun stillLoaded(ctx: Context, key: String): Boolean = loaded?.let { (pid, k) -> k == key && pid in processes(ctx) } == true
 
     /**
      * ⭐ Whether a big model's [error] is remembered as "did not load here" (`devices:<key>` = `none`), so the next call
@@ -447,6 +464,12 @@ object VisionDescriber : DescribeModel {
 
     /** The engine's words when `mtmd_helper_eval_chunks` (the picture's encode, then its tokens' decode) fails. */
     private const val PICTURE_FAILED = "reading the picture failed"
+
+    /** The engine's words for a vision encoder it could not open (`engines/vlm/nmvlm.cpp`). */
+    private const val PROJECTOR_FAILED = "could not load the vision projector"
+
+    /** Whether [error] is the vision encoder's, loading or reading: the two the CPU is tried for ([nextRoute]). */
+    internal fun readerFailed(error: String): Boolean = error.startsWith(PICTURE_FAILED) || error.startsWith(PROJECTOR_FAILED)
 
     /** ⭐ Ends the `:vlm` process and waits (up to 5 s) until it is gone, so the next bind starts a fresh one. */
     private fun endProcess(ctx: Context) {
@@ -527,9 +550,10 @@ object VisionDescriber : DescribeModel {
         val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         val rendering = com.abrah.nightmare.RunLock.heldBy != null || com.abrah.nightmare.Backend.streaming()
-        when (unloadFor(mi.availMem, BackendProcess.launchedKey != null, rendering, needBytes)) {
+        val song = com.abrah.nightmare.music.MusicNode.generating
+        when (unloadFor(mi.availMem, BackendProcess.launchedKey != null, rendering, needBytes, song)) {
             Unload.NO -> Unit
-            Unload.REFUSE -> throw IOException(RENDERING)
+            Unload.REFUSE -> throw IOException(if (song) ctx.getString(com.abrah.nightmare.R.string.vlm_song_running) else RENDERING)
             Unload.STOP -> {
                 Log.i(TAG, "free ${mi.availMem shr 20} MB: unloading the checkpoint first")
                 BackendProcess.stop()
@@ -548,9 +572,15 @@ object VisionDescriber : DescribeModel {
      * Enhance tapped during a Run stopped the backend under it and the render was gone. A stream alone is not the
      * test: a Run that is launching, decoding, upscaling or between two nodes has none. [needBytes]: what the chosen
      * model needs free ([PromptSources.needFree], TG-009: 5 GiB for the shipped 4B, more for an 8B or 9B).
+     * ⭐ A [song] being made refuses too (the owner, 2026-12-24): its engine is not a model [loaded] here, so the question went ahead
+     * and Android could end the song.
      */
-    internal fun unloadFor(availBytes: Long, loaded: Boolean, rendering: Boolean, needBytes: Long = PromptSources.MIN_FREE): Unload = when {
-        availBytes >= needBytes || !loaded -> Unload.NO
+    internal fun unloadFor(
+        availBytes: Long, loaded: Boolean, rendering: Boolean, needBytes: Long = PromptSources.MIN_FREE, song: Boolean = false,
+    ): Unload = when {
+        availBytes >= needBytes -> Unload.NO
+        song -> Unload.REFUSE
+        !loaded -> Unload.NO
         rendering -> Unload.REFUSE
         else -> Unload.STOP
     }
@@ -588,6 +618,10 @@ object VisionDescriber : DescribeModel {
     }
     private const val MAX_SIDE = 1536
 
+    /** How long [call] waits for an answer. ⚠ A test's own, so it does not wait ten minutes. */
+    @Volatile
+    internal var answerLimitMs = 600_000L
+
     private fun call(ctx: Context, n: Int, req: Bundle, onPart: (String) -> Unit): String {
         val thread = HandlerThread("vlm-client").apply { start() }
         val done = CountDownLatch(1)
@@ -622,13 +656,17 @@ object VisionDescriber : DescribeModel {
             if (!ctx.bindService(Intent(ctx, VlmService::class.java), conn, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)) {
                 throw IOException("cannot start the vision model's process")
             }
-            val until = System.nanoTime() + TimeUnit.MINUTES.toNanos(10)
+            val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(answerLimitMs)
             while (!done.await(100, TimeUnit.MILLISECONDS)) {
                 if (asks.isCancelled(n)) {
                     engine.get()?.let { runCatching { it.send(Message.obtain(null, VlmService.MSG_STOP)) } }
                     throw java.util.concurrent.CancellationException("cancelled")
                 }
-                if (System.nanoTime() > until) throw IOException("the vision model did not answer in 10 minutes")
+                if (System.nanoTime() > until) {
+                    // ⚠ Told to stop as well: it went on writing an answer nobody waits for, and the next question waited behind it.
+                    engine.get()?.let { runCatching { it.send(Message.obtain(null, VlmService.MSG_STOP)) } }
+                    throw IOException("the vision model did not answer in 10 minutes")
+                }
             }
         } finally {
             runCatching { ctx.unbindService(conn) }

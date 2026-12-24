@@ -206,6 +206,7 @@
     <string name="enhance_use">使用</string>
     <string name="enhance_again">再试一次</string>
     <string name="enhance_failed">无法优化提示词：%1$s</string>
+    <string name="vlm_song_running">正在生成歌曲，内存不足以同时运行两者，请在完成后重试</string>
     <string name="enhance_unusable">回答不是可用的提示词</string>
     <string name="minor_refused">本应用不会撰写涉及未成年人的性内容。你的文字没有改动。</string>
     <string name="translate_about">Mozilla 的 Firefox Translations 模型，在手机上离线运行。</string>
@@ -1792,6 +1793,7 @@
     <string name="music_cover_none">未选歌曲。YuE2 会自己写旋律；选一首歌，就用它的旋律唱你的歌词。</string>
     <string name="music_cover_clear">清除翻唱歌曲</string>
     <string name="music_cover_unreadable">无法读取此音频文件：%1$s。请试试 MP3、M4A、OGG、FLAC 或 WAV。</string>
+    <string name="music_cover_no_space">手机可用空间不足，无法读取这首歌。</string>
     <string name="music_cover_no_score">无法跟上这首歌的节拍，因此没有可供演唱的旋律。请试试这首歌的另一段或另一个版本。</string>
     <string name="results_cd_upscale_selected">放大所选图片</string>
     <string name="upscale_batch_notice">正在用 %3$s 放大第 %1$d 张，共 %2$d 张…每张完成后会作为新结果显示在这里。</string>

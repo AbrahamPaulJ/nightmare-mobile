@@ -46,6 +46,25 @@ class VlmFallbackTest {
         assertNull(VisionDescriber.nextRoute(npu, null, true, true, false))
     }
 
+    /** ⭐ The encoder that does not LOAD on the NPU goes to the CPU as one that cannot read there does (the owner, 2026-12-24). */
+    @Test
+    fun aPictureReaderTheNpuCannotLoadIsLoadedOnTheCpu() {
+        val e = "could not load the vision projector /x/mmproj.gguf [engine: failed to allocate]"
+        val two = Route("HTP0:0,HTP0:1", visionNpu = true)
+        // The language model stays where it loaded; the shipped pair loads the encoder for Enhance too, without a picture.
+        for (picture in listOf(true, false)) for (big in listOf(true, false)) {
+            assertEquals(two.copy(visionNpu = false), VisionDescriber.nextRoute(two, e, picture, true, false, big))
+        }
+        // Once only, never with no NPU to leave, and not for a file that is missing or cut short.
+        assertNull(VisionDescriber.nextRoute(two.copy(visionNpu = false), e, true, true, false))
+        assertNull(VisionDescriber.nextRoute(Route("none", true), e, true, true, false))
+        assertNull(VisionDescriber.nextRoute(two, e, true, false, false))
+        // Failed on the CPU as well: both are said ([VisionDescriber.bothFailed]).
+        assertTrue(VisionDescriber.readerFailed(e))
+        assertTrue(VisionDescriber.readerFailed("reading the picture failed (1)"))
+        assertTrue(!VisionDescriber.readerFailed("could not load the model /x.gguf"))
+    }
+
     @Test
     fun aLoadFailureKeepsItsOwnLadder() {
         val two = Route("HTP0:0,HTP0:1", true)

@@ -134,18 +134,20 @@ object PartDetector {
     }
 
     @Synchronized
-    fun close() {
+    private fun releaseSessions() {
+        if (sessions.isEmpty()) return
         sessions.values.forEach { runCatching { it.close() } }
         sessions.clear()
-    }
-
-    private val idle = IdleRelease(IdleRelease.IDLE_MS) {
-        close()
         Log.i(TAG, "sessions released (idle or low memory)")
     }
 
+    private val idle = IdleRelease(IdleRelease.IDLE_MS) { releaseSessions() }
+
     /** ⭐ Let the sessions go now if nothing is using them — low memory. */
     fun trim() = idle.releaseNow()
+
+    /** ⚠ Never under a read in progress ([IdleRelease]): a Delete while another app's render looked for faces closed the model it was reading with. */
+    fun close() = idle.releaseNow()
 
     /**
      * ⭐⭐ The [part]s in [image]: boxes in its pixels, most confident first; null when not installed.

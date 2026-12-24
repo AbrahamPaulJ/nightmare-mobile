@@ -87,16 +87,17 @@ object VisionPrompts {
         return s.trim().removeSurrounding("\"").trim()
     }
 
-    /** Comma-separated, lower case, spaces for underscores, no repeats, no numbering or bullets. */
-    internal fun tags(raw: String): String? {
+    /** Comma-separated, lower case, spaces for underscores, no repeats, no numbering or bullets. ⚠ [keep]: the person's own tags, whose "no ..." stay. */
+    internal fun tags(raw: String, keep: String = ""): String? {
         val seen = LinkedHashSet<String>()
+        fun plain(t: String) = t.replace('_', ' ').lowercase().replace(Regex("\\s+"), " ").trim().trimEnd('.')
+        val asked = keep.split(',', '\n').map(::plain).toSet()
         // ⚠ Audit A14-8: split BEFORE the lines are joined, or a list with one tag a line became one run-on tag, bullets
         // and numbers included.
         stripped(raw).split(',', '\n').forEach { t ->
-            val tag = t.trim().trimStart('-', '*', '•').replace(Regex("^\\d+[.)]\\s*"), "")
-                .replace('_', ' ').lowercase().replace(Regex("\\s+"), " ").trim().trimEnd('.')
+            val tag = t.trim().trimStart('-', '*', '•').replace(Regex("^\\d+[.)]\\s*"), "").let(::plain)
             // "no objects", "no character": the model tags what is absent; Danbooru's own "no humans" stays.
-            val absent = tag.startsWith("no ") && tag != "no humans"
+            val absent = tag.startsWith("no ") && tag != "no humans" && tag !in asked
             // "tags:", "here are the tags:"; Danbooru's own "d:" is a face.
             val heading = tag.endsWith(':') && tag.length > 2
             if (tag.isNotEmpty() && tag.length <= 60 && !absent && !heading) seen += tag

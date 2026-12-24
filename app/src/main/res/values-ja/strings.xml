@@ -221,6 +221,7 @@
 <string name="enhance_use">使う</string>
 <string name="enhance_again">もう一度</string>
 <string name="enhance_failed">プロンプトを強化できませんでした：%1$s</string>
+<string name="vlm_song_running">曲を生成中で、両方を動かすにはメモリが足りないため、終わってからもう一度お試しください</string>
 <string name="enhance_unusable">使えるプロンプトが返りませんでした</string>
     <string name="minor_refused">このアプリは未成年者に関わる性的な内容を書きません。入力した文章はそのままです。</string>
 <string name="translate_about">Mozilla の Firefox Translations モデルを、このスマホ上でオフラインで実行します。</string>
@@ -1806,6 +1807,7 @@
     <string name="music_cover_none">曲なし。YuE2 が自分でメロディを書きます。曲を選ぶと、そのメロディで歌詞を歌います。</string>
     <string name="music_cover_clear">カバーの曲を外す</string>
     <string name="music_cover_unreadable">この音声ファイルを読み込めませんでした: %1$s。MP3、M4A、OGG、FLAC、WAV をお試しください。</string>
+    <string name="music_cover_no_space">スマホの空き容量が足りないため、この曲を読み込めませんでした。</string>
     <string name="music_cover_no_score">この曲の拍を追えなかったため、歌うためのメロディを作れませんでした。曲の別の部分か、別のバージョンをお試しください。</string>
     <string name="results_cd_upscale_selected">選択した画像をアップスケール</string>
     <string name="upscale_batch_notice">%3$s でアップスケール中（%1$d / %2$d）… 完了したものから新しい結果としてここに表示されます。</string>
