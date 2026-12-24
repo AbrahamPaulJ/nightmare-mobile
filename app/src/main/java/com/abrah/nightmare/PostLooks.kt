@@ -243,6 +243,15 @@ class PostLooks(private val scope: CoroutineScope, private val host: Host) {
         return Looks(listOf(base, look(shown.first, shown.second, host.ranWith(shown.first, nodeId) ?: now)), 1)
     }
 
+    /**
+     * ⭐ Output [from] is now named [to], and nothing else changed: the looks tried on its picture are still its own. ⚠ Left under
+     * the old name, the look shown was taken for the original: back was gone, and the next look made a second item in Results.
+     */
+    fun renamed(from: String, to: String) {
+        looks[from]?.let { looks = looks - from + Pair(to, it) }
+        asked[from]?.let { asked = asked - from + Pair(to, it) }
+    }
+
     /** ⭐ The picture on the node was changed by something else (a Run, a bin): the list stands where the picture is. */
     fun follow(nodeId: String) {
         val l = of(nodeId) ?: return

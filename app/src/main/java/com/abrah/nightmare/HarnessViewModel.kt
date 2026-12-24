@@ -24,6 +24,7 @@ import com.abrah.nightmare.canvas.NodeStatus
 import com.abrah.nightmare.canvas.WorkflowStore
 import com.abrah.nightmare.canvas.defaultWorkflow
 import com.abrah.nightmare.canvas.missingRequirements
+import com.abrah.nightmare.canvas.underNames
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -7371,20 +7372,31 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * sampler is the ONLY place its rolled seed exists ([com.abrah.nightmare.canvas.seedFor]): a picture saved, shared
      * or kept after its sampler was renamed had no seed. An Output's item in Results was no longer found: the next look
      * made a second item beside it ([LookKeeper]).
-     * ⚠ The flows that made the pictures ON the canvas follow too ([ranFlows]): their readers ask by the node's name,
-     * and a flow that no longer had it gave way to the canvas as edited since ([flowBehind], GitHub #119).
+     * ⚠ What is kept by PICTURE follows too, for the pictures on the canvas and the looks tried on them: the flow that made
+     * each ([ranFlows]), its fixed prompts, and the times and route one opened from Results came with ([openedTook]). Their
+     * readers ask by the node's name: a flow that no longer had it gave way to the canvas as edited since ([flowBehind],
+     * GitHub #119), and Info called the sampler of an opened picture "cached".
      */
     private fun followRename(from: String, to: String, live: CanvasState) {
         canvasStatus.remove(from)?.let { canvasStatus[to] = it }
         nodeMs.remove(from)?.let { nodeMs[to] = it }
         nodeRanOn.remove(from)?.let { nodeRanOn[to] = it }
         nodeRanOn.remove(HexMossKnobs.mark(from))?.let { nodeRanOn[HexMossKnobs.mark(to)] = it }
-        val shown = live.rendered.values + live.previews.values.map { it.first } + live.beforePreviews.values.map { it.first }
+        // ⚠ Asked before the looks themselves are renamed. The original above all: what a look took is counted from it.
+        val looks = live.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }.flatMap { postLooks.of(it.id)?.items.orEmpty() }
+        val shown = live.rendered.values + live.previews.values.map { it.first } + live.beforePreviews.values.map { it.first } +
+            looks.map { it.imageId }
+        val names = mapOf(from to to)
         for (image in shown.toSet()) {
-            ranFlows[image]?.takeIf { from in it.graph.byId && to !in it.graph.byId }
-                ?.let { ranFlows[image] = CanvasState(it).renameNode(from, to).workflow }
-            ranFixed[image]?.takeIf { from in it }?.let { ranFixed[image] = it - from + Pair(to, it.getValue(from)) }
+            val made = ranFlows[image]
+            // ⚠ Made without this node, or with another one of the new name, deleted since: its records keep the names it ran with.
+            if (made != null && (from !in made.graph.byId || to in made.graph.byId)) continue
+            if (made != null) ranFlows[image] = CanvasState(made).renameNode(from, to).workflow
+            // ⚠ One opened from Results asks its item ([fixedFor]), which has the old name: taken from it here.
+            (ranFixed[image] ?: kept.firstOrNull { it.imageId == image }?.fixedPrompts)?.let { ranFixed[image] = it.underNames(names) }
+            openedTook[image]?.let { openedTook[image] = Took(it.times.underNames(names), it.ranOn.underNames(names)) }
         }
+        postLooks.renamed(from, to)
         lookKeeper.renamed(from, to)
     }
 
@@ -9406,7 +9418,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val originalId = if (batchId != null && !auto) null else origin
             ?.takeIf { canvas.previews[it]?.first == imageId }?.let { postLooks.of(it)?.original?.imageId }?.takeIf { it != imageId }
         val item = if (origin != null && originalId != null) lookKeeper.itemOf(origin, originalId) else null
+        // ⚠ Under the names this flow has: a node may have been renamed since that item was kept.
         val known = this.kept.firstOrNull { it.imageId == imageId || it.imageId == originalId || (originalId != null && it.id == item) }
+            ?.let { results.named(it, graph) }
         // ⚠⚠ A look on a picture Results has: that item's own times and route. The session's last Run may be another flow's, or none.
         val opened = openedTook[originalId ?: imageId]
         val made = originalId?.let { known?.timesOf(it) } ?: opened?.times
