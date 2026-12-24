@@ -27,4 +27,17 @@ class MusicPreviewTest {
         assertTrue(MusicPreview.State(seconds = 15.0, playing = true, done = true).shown)
         assertFalse(MusicPreview.State(seconds = 15.0, done = true).shown)
     }
+
+    /**
+     * ⭐ Review music-3: the engine's end was always "done", so a crash (exit 134, 137) while Listen played showed
+     * "The song is finished: it is in Results" as the run threw. Only a kept song is done now; the rest stops as a cancel.
+     */
+    @Test fun `only a song the run keeps ends the preview as done`() {
+        assertTrue("exited 0 with its song", MusicNode.previewDone(0, finished = false, outBytes = 1_000))
+        assertTrue("crashed while closing, after All done", MusicNode.previewDone(139, finished = true, outBytes = 1_000))
+        assertFalse("killed for memory", MusicNode.previewDone(137, finished = false, outBytes = 1_000))
+        assertFalse("an NPU abort before any song", MusicNode.previewDone(134, finished = false, outBytes = 0))
+        assertFalse("exited 0 and wrote nothing", MusicNode.previewDone(0, finished = false, outBytes = 0))
+        assertFalse("said done, then no file", MusicNode.previewDone(139, finished = true, outBytes = 0))
+    }
 }

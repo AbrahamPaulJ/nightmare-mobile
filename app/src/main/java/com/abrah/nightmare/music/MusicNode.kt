@@ -420,7 +420,7 @@ object MusicNode : NodeType {
                 if (System.currentTimeMillis() - ramAt >= 1_000) { ramAt = System.currentTimeMillis(); ramLow = minOf(ramLow, freeRam(context)) }
                 if (preview != null) MusicPreview.grew(preview.length())
             }
-            if (preview != null) { MusicPreview.grew(preview.length()); MusicPreview.end() }
+            if (preview != null) MusicPreview.grew(preview.length())
         } catch (e: CancellationException) {
             if (preview != null) MusicPreview.end(cancelled = true)
             com.abrah.nightmare.BackendProcess.end(p, graceMs = 2_000)
@@ -429,6 +429,9 @@ object MusicNode : NodeType {
         }
         reader.join(2_000)
         val exit = p.exitValue()
+        // ⚠ Review music-3: only a kept song ends the preview as done; a failed engine stops it as a cancel does, so the
+        // row never says the song is in Results while the run throws.
+        if (preview != null) MusicPreview.end(cancelled = !previewDone(exit, finished.get(), if (expect.isFile) expect.length() else 0L))
         RunFacts.engineLine("[$exeName exited $exit]")
         val ram = "[$exeName RAM: ${ramStart shr 20} MB free at the start, ${ramLow shr 20} MB at the lowest]"
         Log.i(TAG, ram)
@@ -448,6 +451,12 @@ object MusicNode : NodeType {
             throw IllegalStateException(stoppedMessage(exeName, exit, synchronized(tail) { tail.toList() }))
         }
     }
+
+    /**
+     * ⚠ Pure: whether the engine's run is kept, as the checks after [runEngine]'s wait decide: it exited 0 or said it
+     * finished, and its output ([outBytes]) is there. Anything else throws, so the live preview must not call it done.
+     */
+    internal fun previewDone(exit: Int, finished: Boolean, outBytes: Long): Boolean = outBytes > 0 && (exit == 0 || finished)
 
     /**
      * ⭐ Said when Flash is chosen on a chip it may not run on ([MusicModel.flashRuns]: v79 to v81), before any download.
