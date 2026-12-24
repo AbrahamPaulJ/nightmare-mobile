@@ -1683,7 +1683,8 @@ fun UpscalePicker(
         onDismissRequest = onDismiss,
         title = { Text(if (batchCount != null) pluralStringResource(R.plurals.upscale_batch_title, batchCount, batchCount) else stringResource(R.string.upscale_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // ⚠ Scrolls: an AlertDialog does not scroll its own text slot (as [BatchSheet]).
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     stringResource(if (batchCount != null) R.string.upscale_batch_body else R.string.upscale_body),
                     style = NoteTextStyle,
