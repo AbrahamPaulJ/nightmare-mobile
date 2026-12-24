@@ -52,6 +52,9 @@ class MaskPictureKnobsTest {
         assertNull(SdSampler.SD15_INPAINT.outputSize(picked))
         assertNull(SdSampler.SD15_INPAINT.outputSize(wired))
         assertNull(SdSampler.SD15_INPAINT.outputSize(inpaint(mapOf(MaskNode.OPS to "s0.3:0.5,0.5~0,0.02"))))
-        assertEquals(512 to 512, SdSampler.SD15_INPAINT.outputSize(inpaint()))
+        // ⚠ An inpaint promises no size with no mask either: that Run is refused (nothing masked), so there is no output.
+        assertNull(SdSampler.SD15_INPAINT.outputSize(inpaint()))
+        // ⚠ The control: the same frame on a sampler that takes no mask is the render size.
+        assertEquals(512 to 512, SdSampler.SD15.outputSize(Node("gen", SdSampler.SD15.name, params = frame)))
     }
 }
