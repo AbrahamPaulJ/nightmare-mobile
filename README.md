@@ -47,4 +47,5 @@ ACE Music V1 Flash Community License (https://acemusic.ai).
 - `010-fast-exit.patch`: the CLI leaves through `_exit` (stdout and stderr flushed first) once every output is written and
   every session object is gone. ggml-hexagon never closes its NPU session, so a plain return ran the static destructors with
   it open, the `dlclose` of `libcdsprpc.so` among them: the teardown that ends acestep.cpp's `ace-synth` with exit 139 on a
-  v81 phone. With `GGML_HEXAGON_PROFILE` set the CLI still returns normally, so 006's table prints.
+  v81 phone. With `GGML_HEXAGON_PROFILE` set the CLI still returns normally, so 006's table prints. The `audio_out=` line
+  is flushed as soon as the WAV is in place, so a caller can tell a finished song from one cut short.

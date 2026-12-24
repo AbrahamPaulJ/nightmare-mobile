@@ -1,5 +1,5 @@
 diff --git a/app/cli/main.cpp b/app/cli/main.cpp
-index 343523f..8c50f98 100644
+index 343523f..773c754 100644
 --- a/app/cli/main.cpp
 +++ b/app/cli/main.cpp
 @@ -28,6 +28,7 @@
@@ -10,7 +10,17 @@ index 343523f..8c50f98 100644
  #include <fstream>
  #include <filesystem>
  #include <iostream>
-@@ -1169,6 +1170,24 @@ int wmain(int argc, wchar_t ** wargv) {
+@@ -1111,6 +1112,9 @@ int audiocpp_cli_main(int argc, char ** argv) {
+                 outputs.turns_base,
+                 words_out,
+                 outputs.wav_options);
++            // flash-ci 010: the audio is in place (written to .tmp, then renamed), so its audio_out= line goes out now and
++            // not at exit: stdout to a pipe is fully buffered, and the app keeps a song once it has seen that line.
++            std::cout.flush();
+             if (vad_chunks_out.has_value()) {
+                 write_vad_chunks_output(
+                     result,
+@@ -1169,6 +1173,24 @@ int wmain(int argc, wchar_t ** wargv) {
      }
  }
  #else
@@ -35,7 +45,7 @@ index 343523f..8c50f98 100644
  int main(int argc, char ** argv) {
      try {
          auto expanded_args = minitts::cli::expand_cli_args(argc, argv);
-@@ -1183,10 +1202,10 @@ int main(int argc, char ** argv) {
+@@ -1183,10 +1205,10 @@ int main(int argc, char ** argv) {
          if (status == 0 && !minitts::cli::has_arg(expanded_argc, expanded_argv.data(), "--version")) {
              minitts::cli::warn_ignored_args(expanded_argc, expanded_argv.data());
          }
