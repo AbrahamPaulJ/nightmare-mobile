@@ -95,7 +95,7 @@ Nothing before the first section or after the last one. This is an example of th
      */
     fun write(target: Target, idea: String, seed: Int, run: (VisionPrompts.Ask) -> String): String? {
         com.abrah.nightmare.MinorSafety.require(idea)
-        return finish(target, run(ask(target, idea, seed)))?.let(com.abrah.nightmare.MinorSafety::require)
+        return finish(target, run(ask(target, idea, seed)), idea)?.let(com.abrah.nightmare.MinorSafety::require)
     }
 
     private val H3_SECTIONS = listOf(
@@ -106,13 +106,14 @@ Nothing before the first section or after the last one. This is an example of th
     /**
      * ⭐ The answer, cleaned for the prompt box; null when nothing usable came back. H3: from the first section on, and
      * only with all six (a cut-off answer is not offered: the run wraps a plain prompt in its own sections, `H3Prompt`).
+     * ⚠ [idea]: its own "no shoes" is asked for, not the model naming what is absent, and stays among the tags.
      */
-    fun finish(target: Target, raw: String): String? {
+    fun finish(target: Target, raw: String, idea: String = ""): String? {
         // The model writes em and en dashes between clauses; the box gets commas.
         val text = raw.replace(Regex("\\s*[\u2014\u2013]\\s*"), ", ")
         return when (target) {
             Target.PROSE -> VisionPrompts.prose(text)
-            Target.TAGS -> VisionPrompts.tags(text)
+            Target.TAGS -> VisionPrompts.tags(text, keep = idea)
             Target.H3_TEXT -> h3(text)
             Target.H3_FIRST_FRAME -> h3(text)?.let { pictured(it, "S1 is the main person in the first frame, exactly as they appear there.") }
             Target.H3_REFERENCE -> h3(text)?.let { pictured(it, "S1 is the main person of Picture 1, exactly as they appear there.") }

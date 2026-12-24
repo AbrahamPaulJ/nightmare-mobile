@@ -125,6 +125,14 @@ N/A
         }
     }
 
+    /** ⭐ "no shoes" in the idea is the person's own tag, not the model naming what is absent: Enhance keeps it. */
+    @Test
+    fun theIdeasOwnNoTagsAreKept() {
+        val answer = "1girl, solo, no shoes, no hat, long_hair"
+        assertEquals("1girl, solo, no shoes, long hair", PromptEnhance.write(PromptEnhance.Target.TAGS, "1girl, No_Shoes", 1) { answer })
+        assertEquals("1girl, solo, long hair", PromptEnhance.write(PromptEnhance.Target.TAGS, "1girl", 1) { answer })
+    }
+
     /** ⚠ Tags are spelled with underscores and hyphens: the same words, so the same answer either way. */
     @Test
     fun tagSpellingDoesNotEscapeTheRule() {
