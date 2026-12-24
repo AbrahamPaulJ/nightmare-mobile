@@ -1684,7 +1684,7 @@
     <string name="hint_music_mp3">노래를 폰의 Music/Nightmare에 MP3 파일로도 저장합니다.</string>
     <string name="material3_label">Material 3 스타일</string>
     <string name="material3_hint">Google의 Material Design 3 모양: 더 둥근 버튼, 폰 자체 글꼴, Android 12 이상에서는 배경화면 색. 위의 강조 색을 대신합니다.</string>
-    <string name="hint_music_model">음악 모델. ACE-Step 1.5 XL: 더 풍부한 노래, 별도 5.3 GB 다운로드, 더 느림, 8 Elite 이상 필요. YuE2 3B: 다른 목소리와 스타일, 별도 4.3 GB 다운로드, 더 느림. ACE-Music V1 Flash: 템포, 조성, 구성을 스스로 정함, 별도 4.9 GB 다운로드, 8 Elite 이상 필요.</string>
+    <string name="hint_music_model">음악 모델. ACE-Step 1.5 XL: 더 풍부한 노래, 별도 5.3 GB 다운로드, 더 느림. YuE2 3B: 다른 목소리와 스타일, 별도 4.3 GB 다운로드, 더 느림. ACE-Music V1 Flash: 템포, 조성, 구성을 스스로 정함, 별도 4.9 GB 다운로드.</string>
     <string name="music_xl_about">음악용 더 큰 ACE-Step 1.5(XL turbo, MIT): 더 충실하고 자세한 노래, 더 느림. 추가 모델: 위 ACE-Step 1.5의 텍스트 인코더, 사운드 디코더, 플래너를 씁니다. 음악 노드의 모델에서 고르세요.</string>
     <string name="jump_to_result">결과로 돌아가기</string>
     <string name="mb_kind_mrj">Mr.J</string>

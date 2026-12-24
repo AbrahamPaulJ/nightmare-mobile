@@ -1723,7 +1723,7 @@
     <string name="hint_music_mp3">同时将歌曲保存为 MP3 文件，位于手机的 Music/Nightmare。</string>
     <string name="material3_label">Material 3 风格</string>
     <string name="material3_hint">Google Material Design 3 外观：更圆的按钮、手机自带字体，以及在 Android 12 及以上使用壁纸颜色。它会替代上方的强调色。</string>
-    <string name="hint_music_model">音乐模型。ACE-Step 1.5 XL：歌曲更丰富，需另外下载 5.3 GB，速度更慢，需要 8 Elite 或更新的芯片。YuE2 3B：不同的嗓音和风格，需另外下载 4.3 GB，更慢。ACE-Music V1 Flash：自己规划速度、调性和结构，需另外下载 4.9 GB，需要 8 Elite 或更新的芯片。</string>
+    <string name="hint_music_model">音乐模型。ACE-Step 1.5 XL：歌曲更丰富，需另外下载 5.3 GB，速度更慢。YuE2 3B：不同的嗓音和风格，需另外下载 4.3 GB，更慢。ACE-Music V1 Flash：自己规划速度、调性和结构，需另外下载 4.9 GB。</string>
     <string name="music_xl_about">更大的 ACE-Step 1.5（XL turbo，MIT）用于音乐：歌曲更饱满、细节更多，生成更慢。这是附加组件：使用上方 ACE-Step 1.5 的文本编码器、声音解码器和规划器。在“音乐”节点的“模型”中选择。</string>
     <string name="jump_to_result">回到结果</string>
     <string name="mb_kind_mrj">Mr.J</string>

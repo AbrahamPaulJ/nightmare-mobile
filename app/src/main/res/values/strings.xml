@@ -1756,7 +1756,7 @@
     <string name="hint_music_mp3">Also save the song as an MP3 file in Music/Nightmare on the phone.</string>
     <string name="material3_label">Material 3 style</string>
     <string name="material3_hint">Google\'s Material Design 3 look: rounder buttons, the phone\'s own typeface and, on Android 12 and newer, colours from your wallpaper. It replaces the accent colour above.</string>
-    <string name="hint_music_model">The music model. ACE-Step 1.5 XL: richer songs, a separate 5.3 GB download, and slower; it needs an 8 Elite or newer. YuE2 3B: another singer and style, a separate 4.3 GB download, slower still. ACE-Music V1 Flash: it plans tempo, key and structure itself, a separate 4.9 GB download; it needs an 8 Elite or newer.</string>
+    <string name="hint_music_model">The music model. ACE-Step 1.5 XL: richer songs, a separate 5.3 GB download, and slower. YuE2 3B: another singer and style, a separate 4.3 GB download, slower still. ACE-Music V1 Flash: it plans tempo, key and structure itself, a separate 4.9 GB download.</string>
     <string name="music_xl_about">The larger ACE-Step 1.5 (XL turbo, MIT) for Music: fuller, more detailed songs, slower to make. An add-on: it uses the text encoder, sound decoder and planner of ACE-Step 1.5 above. Choose it with the Music node\'s Model.</string>
     <string name="jump_to_result">Back to the result</string>
     <string name="mb_kind_mrj">Mr.J</string>

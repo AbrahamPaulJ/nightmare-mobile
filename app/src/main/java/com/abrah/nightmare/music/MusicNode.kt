@@ -449,8 +449,11 @@ object MusicNode : NodeType {
         }
     }
 
-    /** ⭐ Said when Flash is chosen on a chip it may not run on ([MusicModel.flashRuns]), before any download. */
-    internal const val FLASH_NEEDS_NPU = "ACE-Music V1 Flash needs the NPU of an 8 Elite or newer: " +
+    /**
+     * ⭐ Said when Flash is chosen on a chip it may not run on ([MusicModel.flashRuns]: v79 to v81), before any download.
+     * ⚠ Review music-2: it said "an 8 Elite or newer", which an 8 Elite Gen 6 (v85, refused here) is.
+     */
+    internal const val FLASH_NEEDS_NPU = "ACE-Music V1 Flash runs only on the NPU of an 8 Elite, 8 Elite Gen 5 or 8 Gen 5: " +
         "choose ACE-Step 1.5 in the Music node's Model"
 
     /** ⭐ Said when Flash's DiT would put more than its cap of work on the CPU (flash-ci patch 001's refusal). */

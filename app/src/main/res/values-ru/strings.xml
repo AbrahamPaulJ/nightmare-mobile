@@ -1753,7 +1753,7 @@
     <string name="hint_music_mp3">Также сохранить песню как файл MP3 в Music/Nightmare на телефоне.</string>
     <string name="material3_label">Стиль Material 3</string>
     <string name="material3_hint">Вид Google Material Design 3: более круглые кнопки, шрифт телефона и, на Android 12 и новее, цвета из обоев. Заменяет цвет акцента выше.</string>
-    <string name="hint_music_model">Модель музыки. ACE-Step 1.5 XL: более богатые песни, отдельная загрузка 5,3 ГБ, медленнее; нужен 8 Elite или новее. YuE2 3B: другой голос и стиль, отдельная загрузка 4,3 ГБ, ещё медленнее. ACE-Music V1 Flash: сама планирует темп, тональность и структуру, отдельная загрузка 4,9 ГБ; нужен 8 Elite или новее.</string>
+    <string name="hint_music_model">Модель музыки. ACE-Step 1.5 XL: более богатые песни, отдельная загрузка 5,3 ГБ, медленнее. YuE2 3B: другой голос и стиль, отдельная загрузка 4,3 ГБ, ещё медленнее. ACE-Music V1 Flash: сама планирует темп, тональность и структуру, отдельная загрузка 4,9 ГБ.</string>
     <string name="music_xl_about">Большая ACE-Step 1.5 (XL turbo, MIT) для музыки: более полные и детальные песни, создаются дольше. Дополнение: использует текстовый кодировщик, звуковой декодер и планировщик ACE-Step 1.5 выше. Выбирается в поле «Модель» узла «Музыка».</string>
     <string name="jump_to_result">К результату</string>
     <string name="mb_kind_mrj">Mr.J</string>
