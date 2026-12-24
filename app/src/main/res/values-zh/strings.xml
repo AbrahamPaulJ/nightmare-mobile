@@ -614,7 +614,6 @@
     <string name="inspector_reference">参考图</string>
     <string name="inspector_reference_hint">模型读取的图片区域。它不会被重绘，并保留自身形状，不会适配输出尺寸。</string>
     <string name="inspector_reference_denoise_warning">⚠ 当前降噪为 %1$s。连接参考图时，低于 1.0 会同时把图片作为起点和要求保留的参考，因此结果通常几乎不变。要进行编辑，请将降噪设为 1.0。</string>
-    <string name="inspector_reference_cost_warning">⚠ 参考图会按输出尺寸编码，而不是自身尺寸，因此 %1$dx%2$d 每张图片约占 %3$d MB。在 12 GB 手机上，超过 512x512 尚未成功完成；若运行被终止，请降低分辨率。</string>
     <string name="h3_edit_note">MiniMax H3 Image 的编辑会以约 240 万像素（1536x1536）或更大的尺寸绘制：更小的结果会模糊。8 Elite 上约 5 分钟，使用参考图时更久。</string>
     <string name="h3_edit_no_room">MiniMax H3 Image 在这台手机上放不下这些图片。请减少参考图，或使用更小的参考图。</string>
     <string name="inspector_picture_too_small">此图片为 %1$dx%2$d，小于要求的 %3$dx%4$d，条带是填充，不是裁剪。直接放大只会使图片变模糊。</string>

@@ -1816,27 +1816,9 @@ internal fun NodeInspectorBody(
                 style = NoteTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            // ⭐⭐ What the reference COSTS, measured, where the decision is
-            // made. ⚠⚠ A 1024x1024 edit with a reference has never once
-            // completed on a 12 GB phone — four attempts on 2026-09-20, every one
-            // reaped by lmkd, and the same graph at 512x512 renders in 54 s. The
-            // person choosing the resolution two lines above is the only one who
-            // can avoid it, so the warning belongs here and not in a crash report.
-            val refCost = framingOutSize(node, type)
-            // ⚠ Not on Anima: SnapRef reads every reference at one size of its own, whatever the canvas.
-            val refChip = remember { com.abrah.nightmare.DeviceProbe.caps() }
-            if (showsReferenceCost(refCost.first, refCost.second, refChip) && !isH3ImageNode(node) && !snapRefNode) {
-                Text(
-                    stringResource(
-                        R.string.inspector_reference_cost_warning,
-                        refCost.first,
-                        refCost.second,
-                        refCost.first.toLong() * refCost.second * 384 / (512L * 512L),
-                    ),
-                    style = NoteTextStyle,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
+            // ⚠ No note here on what a reference costs at this output size (review strings-1, the owner's call
+            // 2026-12-24): it was an upfront warning, false below v79 where the backend caps a reference at about
+            // 0.5 MP. A run that is killed gets the crash dialog, which names the model and the size.
         }
         val cropPanel: @Composable () -> Unit = {
             // ⭐ The size first, in the crop window too — the frame's shape is
@@ -3193,14 +3175,6 @@ internal fun NodeInspectorBody(
         )
     }
 }
-
-/**
- * ⭐ Pure: whether the Reference tab states the reference's cost at this output size. ⚠ Not below v79: there the
- * backend reads a reference at about 0.5 MP whatever the output ([com.abrah.nightmare.DitMemoryPlan.launch]'s
- * refCapPixels), so "encoded at your output size" was false on an 8 Gen 3 or 8 Gen 2 (review strings-1).
- */
-internal fun showsReferenceCost(outW: Int, outH: Int, caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
-    outW.toLong() * outH > 512L * 512L && !com.abrah.nightmare.DitMemoryPlan.Device.of(caps).belowV79
 
 /** ⭐ Pure: the single picture model prompt node [nodeId] feeds ([com.abrah.nightmare.PromptPrefix] is applied there), or null. */
 internal fun prefixModelFor(graph: com.abrah.nightmare.Graph, nodeId: String): com.abrah.nightmare.ModelSpec? =

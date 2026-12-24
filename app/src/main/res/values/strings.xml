@@ -642,7 +642,6 @@
     <string name="inspector_reference">Reference</string>
     <string name="inspector_reference_hint">the part of this picture the model reads. It is not redrawn, and it keeps its own shape. It is never fitted to your output size.</string>
     <string name="inspector_reference_denoise_warning">⚠ Denoise is %1$s. With a reference wired, anything below 1.0 uses your picture as the starting point AND as a reference telling the model to keep it. So the result usually comes back unchanged. Set Denoise to 1.0 to edit.</string>
-    <string name="inspector_reference_cost_warning">⚠ a reference is encoded at your output size, not its own, so %1$dx%2$d costs about %3$d MB per picture. Above 512x512 this has not completed on a 12 GB phone; drop the resolution if the run is killed.</string>
     <string name="h3_edit_note">Edits with MiniMax H3 Image are drawn at about 2.4 megapixels (1536x1536) or more: smaller ones come out smeared. About 5 minutes on an 8 Elite, longer with references.</string>
     <string name="h3_edit_no_room">MiniMax H3 Image cannot fit these pictures on this phone. Use fewer references, or smaller ones.</string>
     <string name="inspector_picture_too_small">this picture is %1$dx%2$d, smaller than the %3$dx%4$d being asked for. The bars are padding, not a crop. Enlarging it instead would only make it soft.</string>

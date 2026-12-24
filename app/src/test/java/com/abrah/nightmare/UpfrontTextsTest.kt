@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * ⭐ Texts the review found wrong or shown before any attempt (review strings-2..4), checked in every language's file.
+ * ⭐ Texts the review found wrong or shown before any attempt (review strings-1..4), checked in every language's file.
  * ⚠ Read from the module's own res folders, as `DeadKnobsTest.matchColoursHintDoesNotExplainWhereItIsHidden` does.
  */
 class UpfrontTextsTest {
@@ -43,6 +43,20 @@ class UpfrontTextsTest {
                 val label = value(dir, knob)
                 assertTrue("$dir: '$label' not in $text", label in text)
             }
+        }
+    }
+
+    /**
+     * ⭐ strings-1: the Reference tab's red "a reference is encoded at your output size ... drop the resolution" note
+     * is gone on every chip (the owner's call, 2026-12-24): it warned before any run, and was false below v79. A
+     * killed run gets the crash dialog instead.
+     */
+    @Test
+    fun referenceCostNoteIsGoneInEveryLanguage() {
+        for (dir in dirs) {
+            val file = java.io.File("src/main/res/$dir/strings.xml")
+            assertTrue("$file not found from ${java.io.File(".").absolutePath}", file.isFile)
+            assertFalse("$dir still has the reference cost note", "name=\"inspector_reference_cost_warning\"" in file.readText())
         }
     }
 

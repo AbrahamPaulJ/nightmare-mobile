@@ -613,7 +613,6 @@
     <string name="inspector_reference">참조</string>
     <string name="inspector_reference_hint">이 그림 중 모델이 읽는 부분. 다시 그려지지 않고, 자기 모양을 유지합니다. 출력 크기에 맞춰지지 않습니다.</string>
     <string name="inspector_reference_denoise_warning">⚠ 디노이즈가 %1$s입니다. 참조가 연결된 상태에서 1.0 미만이면 내 그림을 시작점이자 “그대로 유지하라”는 참조로 함께 씁니다. 그래서 결과가 보통 그대로 돌아옵니다. 편집하려면 디노이즈를 1.0으로 두세요.</string>
-    <string name="inspector_reference_cost_warning">⚠ 참조는 자기 크기가 아니라 출력 크기로 인코딩되므로 %1$dx%2$d는 그림당 약 %3$d MB가 듭니다. 512x512를 넘으면 12 GB 폰에서 끝까지 간 적이 없습니다; 실행이 종료되면 해상도를 낮추세요.</string>
     <string name="h3_edit_note">MiniMax H3 Image의 편집은 약 240만 화소(1536x1536) 이상으로 그립니다. 더 작으면 뭉개져 나옵니다. 8 Elite에서 약 5분, 참조가 있으면 더 걸립니다.</string>
     <string name="h3_edit_no_room">MiniMax H3 Image가 이 폰에서 이 그림들을 모두 담을 수 없습니다. 참조를 줄이거나 더 작은 것을 쓰세요.</string>
     <string name="inspector_picture_too_small">이 그림은 %1$dx%2$d로, 요청한 %3$dx%4$d보다 작습니다. 띠는 잘라낸 것이 아니라 여백입니다. 억지로 키우면 흐려지기만 합니다.</string>
