@@ -93,6 +93,9 @@ data class UpscalerSpec(
     /** ⭐ An imported ESRGAN, run by the DiT engine rather than QNN ([UpscalerCatalog.GGML_FILES]). */
     val ggml: Boolean get() = fileName != UpscalerCatalog.FILE_NAME
 
+    /** ⭐ A chip with no Snapdragon NPU runs only the engine's upscalers; a `.bin` is a QNN file. */
+    fun runsOn(caps: DeviceProbe.Caps): Boolean = caps.qualcomm || ggml
+
     fun dir(context: Context): File {
         val own = ownDir(context)
         if (ownInstalled(context)) return own
@@ -372,7 +375,8 @@ object UpscalerCatalog {
     /** ⚠ Call whenever an upscaler is downloaded, imported or deleted. */
     fun refresh(context: Context) {
         scanCustom(context)
-        installedIds = installed(context).map { it.id }
+        // ⚠ Only what this phone runs: Hires fix and Enlarge ask nothing more than "is there one".
+        installedIds = installed(context).filter { it.runsOn(DeviceProbe.caps()) }.map { it.id }
     }
 
     /**
@@ -582,9 +586,16 @@ object UpscalerChoice {
     /** ⭐ What Settings lists under [slot]: every known upscaler that fits it, installed or downloadable, built-in first. */
     fun options(slot: UpscaleSlot): List<UpscalerSpec> = UpscalerCatalog.allSpecs().filter { slot in it.slots }
 
-    /** ⭐ The model the button wants, installed or not: what its picker row shows and offers to download. */
-    fun wanted(slot: UpscaleSlot): UpscalerSpec =
-        UpscalerCatalog.byId(chosen(slot))?.takeIf { slot in it.slots } ?: builtIn(slot)
+    /**
+     * ⭐ The model the button wants, installed or not: what its picker row shows and offers to download. ⭐ With no Snapdragon
+     * NPU the built-ins cannot run: the button is then the first of its models that can, Remacri 4x behind Realistic and
+     * UltraSharp 4x behind Anime (the user, 2026-12-24: Upscale a photo on every chip).
+     */
+    fun wanted(slot: UpscaleSlot, caps: DeviceProbe.Caps = DeviceProbe.caps()): UpscalerSpec =
+        UpscalerCatalog.byId(chosen(slot))?.takeIf { slot in it.slots && it.runsOn(caps) }
+            ?: builtIn(slot).takeIf { it.runsOn(caps) }
+            ?: UpscalerCatalog.ALL.firstOrNull { slot in it.slots && it.runsOn(caps) }
+            ?: builtIn(slot)
 
     fun builtIn(slot: UpscaleSlot): UpscalerSpec = UpscalerCatalog.ALL.first { it.id == slot.id }
 
@@ -595,7 +606,9 @@ object UpscalerChoice {
      */
     fun resolve(context: Context, id: String): UpscalerSpec? {
         val slot = UpscaleSlot.of(id) ?: return UpscalerCatalog.byId(id)
-        return wanted(slot).takeIf { it.installed(context) } ?: builtIn(slot)
+        val wanted = wanted(slot)
+        // ⚠ The built-in only where it runs: elsewhere the wanted model stays named, so the run says what to download.
+        return wanted.takeIf { it.installed(context) } ?: builtIn(slot).takeIf { it.runsOn(DeviceProbe.caps()) } ?: wanted
     }
 
     /**
@@ -610,8 +623,7 @@ object UpscalerChoice {
 
     /** ⭐ [resolve] with no disk access, for a widgets getter: by [UpscalerCatalog.installedIds]. */
     private fun resolveCached(slot: UpscaleSlot): String =
-        chosen(slot).takeIf { it in UpscalerCatalog.installedIds && UpscalerCatalog.byId(it)?.let { s -> slot in s.slots } == true }
-            ?: slot.id
+        wanted(slot).id.takeIf { it in UpscalerCatalog.installedIds } ?: slot.id
 
     /**
      * ⭐⭐ The upscaler Hires fix and Enlarge run, and a new node's default: the first BUTTON whose model is installed

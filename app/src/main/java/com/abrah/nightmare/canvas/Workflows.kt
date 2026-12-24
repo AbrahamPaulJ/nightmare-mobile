@@ -528,6 +528,8 @@ val RECIPES: List<Recipe> = listOf(
         ::upscaleWorkflow,
         usesCheckpoint = false,
         section = PICTURES,
+        // ⭐ The engine's upscalers run on the CPU there ([com.abrah.nightmare.UpscalerChoice.wanted]).
+        anyChip = true,
         labelRes = R.string.flow_upscale_name,
         aboutRes = R.string.flow_upscale_about,
     ),
