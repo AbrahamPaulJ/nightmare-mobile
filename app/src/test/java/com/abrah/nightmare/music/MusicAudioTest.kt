@@ -174,7 +174,8 @@ class MusicAudioTest {
         val r = MusicNode.requestOf(mapOf("lyrics" to "la", "seconds" to "60", "seed" to "7", "bpm" to "12", "key" to "C major"), "pop")
         assertEquals(60, r.seconds)
         assertEquals(7L, r.seed)
-        assertEquals(0, r.bpm) // 12 is no tempo: the model chooses
+        // ⭐ Review knob-parity-8: 12 ran as Auto while the slider said 12; it runs at the slowest tempo taken now.
+        assertEquals(MusicNode.BPM_MIN, r.bpm)
         assertEquals("C major", r.key)
         assertEquals(30, MusicNode.requestOf(emptyMap(), "pop").seconds)
     }

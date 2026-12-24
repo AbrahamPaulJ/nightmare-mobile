@@ -486,6 +486,14 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
     // ⭐ Part prompts and Keep colours mean nothing for a one-part clip ([com.abrah.nightmare.npu.WanParts]).
     if (name in com.abrah.nightmare.npu.WanParts.FOLLOWERS &&
         com.abrah.nightmare.npu.WanParts.countOf(node.params) <= 1) return true
+    // ⭐ A one-frame still (Seconds 0) has no motion to smooth and no second part (review knob-parity-2).
+    if (node.type in com.abrah.nightmare.WAN_TYPES &&
+        (name == com.abrah.nightmare.npu.WanVideoNode.SMOOTH || name in com.abrah.nightmare.npu.WanParts.KNOBS) &&
+        com.abrah.nightmare.npu.WanVideoNode.isStill(node)
+    ) return true
+    // ⭐ No IFRNet build below the 8 Gen 3 (review knob-parity-3): the saved value stays for a phone that has one.
+    if (name == com.abrah.nightmare.npu.WanVideoNode.SMOOTH && com.abrah.nightmare.npu.FrameInterp.tierFor() == null) return true
+    if (name == com.abrah.nightmare.SdSampler.LORAS && com.abrah.nightmare.npu.WanVideoNode.lorasUnread(node)) return true
     // ⭐ SD 1.5 Swap's ControlNet knobs live in its ControlNet TILE ([ControlNetPanel]),
     // its IP-Adapter knobs in the IP-Adapter tile ([IpAdapterPanel]).
     if (name in setOf(
@@ -509,6 +517,16 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
     // ⚠ The colour sliders show whether or not Adjust colours is on (2026-10-23): its Adjust button applies them now.
     // ⭐ Fix strength and Fix seed only while Fix faces or Fix hands is on: the Upscaler chooser's rule, above.
     if ((name == com.abrah.nightmare.detail.Detailer.DETAIL_DENOISE || name == com.abrah.nightmare.detail.Detailer.FIX_SEED) &&
+        !isOn(node.params[com.abrah.nightmare.detail.Detailer.FIX_FACES]) &&
+        !isOn(node.params[com.abrah.nightmare.detail.Detailer.FIX_HANDS])
+    ) return true
+    // ⭐ The variation seed only once Variation strength is above 0 (review knob-parity-10): at 0 the run never reads it.
+    if (name == com.abrah.nightmare.SdSampler.SUBSEED &&
+        (node.params[com.abrah.nightmare.SdSampler.SUBSEED_STRENGTH]?.toDoubleOrNull() ?: 0.0) <= 0.0
+    ) return true
+    // ⭐ Match colours only where a picture goes in or a fix is on (review knob-parity-7): text to image has nothing to match.
+    if (name == com.abrah.nightmare.SdSampler.MATCH_COLORS && node.inputs["image"] == null &&
+        node.type !in com.abrah.nightmare.INPAINT_TYPES &&
         !isOn(node.params[com.abrah.nightmare.detail.Detailer.FIX_FACES]) &&
         !isOn(node.params[com.abrah.nightmare.detail.Detailer.FIX_HANDS])
     ) return true
@@ -584,9 +602,6 @@ internal val FRAMES = com.abrah.nightmare.FRAMES_PICTURE_TYPES
 // image-to-image node was being handed a mask editor it has no use for.
 internal val PAINTS = com.abrah.nightmare.PAINTS_PICTURE_TYPES
 
-/** ⭐ A MiniMax H3 Image sampler: its edits have sizes of their own ([com.abrah.nightmare.H3ImageEdit]). */
-internal fun isH3ImageNode(node: com.abrah.nightmare.Node): Boolean = node.type == com.abrah.nightmare.SdSampler.H3IMAGE.name
-
 /**
  * ⭐ A reference wired runs MiniMax H3 Reference, its 2 GB turbo LoRA on every clip: say what that costs (measured on
  * the S25, seed 42, 1.6 s: 384² 457 s vs FastH3's 186, a 384x672 first frame 433 vs 310). ⚠ Outside
@@ -608,6 +623,80 @@ internal fun H3ReferenceNote(node: com.abrah.nightmare.Node) {
         stringResource(R.string.h3_ref_slower),
         style = NoteTextStyle,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/**
+ * ⭐ Pure: the video models a video node offers, in the chooser's order. ⚠ Review chip-gates-1 (2026-12-24): the whole
+ * chooser used to hide where [com.abrah.nightmare.npu.VideoGate] hides Neodragon, so an 8 Gen 3 (v75) could never pick
+ * Wan 2.2 14B or MiniMax H3 on the node, nor go back to Turbo. Now only Neodragon goes ([neodragonHidden]), and each
+ * model keeps its own floor. The node's own type always stays, so the chooser can show it.
+ */
+internal fun videoModelChoices(
+    nodeType: String,
+    hasImage: Boolean,
+    mature: Boolean,
+    caps: com.abrah.nightmare.DeviceProbe.Caps,
+    neodragonHidden: Boolean,
+): List<String> {
+    val a14 = com.abrah.nightmare.npu.WanA14Node.name
+    val nsfw13 = com.abrah.nightmare.npu.WanNsfw13Node.name
+    val h3 = com.abrah.nightmare.npu.H3Node.name
+    val nd = com.abrah.nightmare.npu.VideoGate.VIDEO_TYPE
+    // ⭐ Wan 2.2 14B: image to video only, so offered with a picture wired (text to video on the 14B is its own flow, `T2V14`).
+    val a14Ok = hasImage &&
+        (!caps.known || caps.supportsArch(com.abrah.nightmare.ModelCatalog.WAN22_A14B_I2V.builds.minOf { it.minArch }))
+    // ⭐ NSFW Wan 1.3B: text to video only, so offered with NO picture wired.
+    val nsfw13Ok = !hasImage && mature &&
+        (!caps.known || caps.supportsArch(com.abrah.nightmare.ModelCatalog.WAN21_NSFW13.builds.minOf { it.minArch }))
+    // ⭐ MiniMax H3: text or image to video with sound, on the 8 Gen 3 and up.
+    val h3Ok = !caps.known || caps.supportsArch(com.abrah.nightmare.ModelCatalog.MINIMAX_H3.builds.minOf { it.minArch })
+    return listOfNotNull(
+        com.abrah.nightmare.npu.WanVideoNode.name,
+        a14.takeIf { a14Ok || nodeType == it },
+        nsfw13.takeIf { nsfw13Ok || nodeType == it },
+        h3.takeIf { h3Ok || nodeType == it },
+        nd.takeIf { !neodragonHidden || nodeType == it },
+    )
+}
+
+/**
+ * ⭐⭐ The video nodes' Model: Wan 2.2 Turbo by default, the others where this phone runs them ([videoModelChoices]).
+ * A DROPDOWN, as the image nodes' model picker (the user, 2026-10-25): its length depends on the picture and the chip.
+ * ⚠ Not drawn when only one model is left: a choice of one does nothing. ⚠ Outside [NodeInspectorBody]: blocks added in
+ * that body failed ART's verifier twice (HANDOFF).
+ */
+@Composable
+internal fun VideoModelChooser(node: com.abrah.nightmare.Node, onSetVideoModel: (String) -> Unit) {
+    if (node.type !in com.abrah.nightmare.VIDEO_MODEL_TYPES) return
+    val caps = remember { com.abrah.nightmare.DeviceProbe.caps() }
+    val neodragonHidden = com.abrah.nightmare.npu.VideoGate.hidden
+    val keys = videoModelChoices(
+        nodeType = node.type,
+        hasImage = node.inputs["image"] != null,
+        mature = com.abrah.nightmare.Prefs.matureContent,
+        caps = caps,
+        neodragonHidden = neodragonHidden,
+    )
+    if (keys.size < 2) return
+    val names = mapOf(
+        com.abrah.nightmare.npu.WanVideoNode.name to stringResource(R.string.video_model_wan),
+        com.abrah.nightmare.npu.WanA14Node.name to stringResource(R.string.video_model_wan14),
+        com.abrah.nightmare.npu.WanNsfw13Node.name to stringResource(R.string.video_model_nsfw13),
+        com.abrah.nightmare.npu.H3Node.name to stringResource(R.string.video_model_h3),
+        com.abrah.nightmare.npu.VideoGate.VIDEO_TYPE to stringResource(R.string.video_model_neodragon),
+    )
+    val types = keys.associateWith { names.getValue(it) }
+    Chooser(
+        label = stringResource(R.string.video_model),
+        // ⭐ The hint names Neodragon only where Neodragon is offered.
+        hint = stringResource(
+            if (com.abrah.nightmare.npu.VideoGate.VIDEO_TYPE in keys) R.string.hint_video_model else R.string.hint_video_model_no_neodragon,
+        ),
+        options = types.values.toList(),
+        current = types[node.type] ?: types.values.first(),
+        onPick = { label -> types.entries.firstOrNull { it.value == label }?.let { onSetVideoModel(it.key) } },
+        variesInLength = true,
     )
 }
 
@@ -1053,7 +1142,9 @@ internal fun SliderRow(
     // ⭐ Audit A10-6: a value past the track's end (100 steps read from an imported picture) is what the Run uses, so it is
     // the number shown, with the thumb at the end. ⚠ Not clamped: that would change the picture's recipe.
     // ⚠ Except where the run itself cuts it there ([Widget.cutsPastMax]): then the end IS what runs.
-    val told = if (value > max && !widget.cutsPastMax) value else shown
+    val told = (if (value > max && !widget.cutsPastMax) value else shown)
+        // ⭐ ...and a number the run raises ([Widget.leastAboveZero]) shows what it is raised to.
+        .let { if (isInt) widget.raised(it.roundToInt()).toFloat() else it }
     // ⭐⭐ A [Widget.fine] slider is NOT linear in its value: the track position
     // is the square root of the normalised value, so the bottom of the range
     // gets far more travel. On cfg 1..20 that turns the 1.0-2.0 band from 5% of
@@ -1080,7 +1171,8 @@ internal fun SliderRow(
             widget.localizedHint().takeIf { compact }, small = true,
         )
         Slider(
-            value = toTrack(shown),
+            // ⭐ The thumb sits where the readout says, also for a number the run raises ([Widget.leastAboveZero]).
+            value = toTrack(if (isInt && widget.leastAboveZero != null) widget.raised(shown.roundToInt()).toFloat() else shown),
             onValueChange = { t ->
                 val v = fromTrack(t)
                 // ⭐ A [Widget.step] snaps to its grid from `min` — 512, 768, …
@@ -1088,7 +1180,7 @@ internal fun SliderRow(
                 onSet(
                     if (isInt && step != null && step > 0) {
                         (min + ((v - min) / step).roundToInt() * step).roundToInt().coerceIn(min.roundToInt(), max.roundToInt()).toString()
-                    } else if (isInt) v.roundToInt().toString() else fixed(v, decimalsAt(v))
+                    } else if (isInt) widget.raised(v.roundToInt()).toString() else fixed(v, decimalsAt(v))
                 )
             },
             valueRange = min..max,

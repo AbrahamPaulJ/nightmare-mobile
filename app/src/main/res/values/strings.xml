@@ -644,7 +644,6 @@
     <string name="inspector_reference">Reference</string>
     <string name="inspector_reference_hint">the part of this picture the model reads. It is not redrawn, and it keeps its own shape. It is never fitted to your output size.</string>
     <string name="inspector_reference_denoise_warning">⚠ Denoise is %1$s. With a reference wired, anything below 1.0 uses your picture as the starting point AND as a reference telling the model to keep it. So the result usually comes back unchanged. Set Denoise to 1.0 to edit.</string>
-    <string name="inspector_reference_cost_warning">⚠ a reference is encoded at your output size, not its own, so %1$dx%2$d costs about %3$d MB per picture. Above 512x512 this has not completed on a 12 GB phone; drop the resolution if the run is killed.</string>
     <string name="h3_edit_note">Edits with MiniMax H3 Image are drawn at about 2.4 megapixels (1536x1536) or more: smaller ones come out smeared. About 5 minutes on an 8 Elite, longer with references.</string>
     <string name="h3_edit_no_room">MiniMax H3 Image cannot fit these pictures on this phone. Use fewer references, or smaller ones.</string>
     <string name="inspector_picture_too_small">this picture is %1$dx%2$d, smaller than the %3$dx%4$d being asked for. The bars are padding, not a crop. Enlarging it instead would only make it soft.</string>
@@ -861,7 +860,7 @@
     <string name="hint_auto_crop_image">centre-crop the photo to the frame, at the size closest to its shape. No crop window</string>
     <string name="hint_drag_frame">drag the frame on the picture</string>
     <string name="hint_drag_reference">drag the region on the reference</string>
-    <string name="hint_reference_edge">the longest edge the reference is sent at, its own aspect kept. This does NOT change memory. A reference is encoded at your output size whatever you send. It only changes how much detail the model reads</string>
+    <string name="hint_reference_edge">the longest edge the reference is sent at, its own aspect kept. This does NOT change memory: the size the reference is encoded at does not depend on it. It only changes how much detail the model reads</string>
     <string name="hint_reference_short_edge">the shortest edge the reference is read at, its own shape kept. More lets the model see finer detail, but the run takes longer and needs more memory</string>
     <string name="hint_pad">what fills the frame where it runs off the photo</string>
     <string name="hint_allow_pad">zoom out past the photo and fill the rest with the Pad choice. Green for an outpaint LoRA</string>
@@ -966,7 +965,7 @@
     <string name="knob_contrast">Contrast</string>
     <string name="knob_saturation">Saturation</string>
     <string name="knob_warmth">Warmth</string>
-    <string name="hint_match_colours">Keeps the colours of the picture going in: image to image, inpaint and Fix faces or hands come back in its colours, with no tinted seam. Does nothing when no picture goes in and nothing is fixed.</string>
+    <string name="hint_match_colours">Keeps the colours of the picture going in: image to image, inpaint and Fix faces or hands come back in its colours, with no tinted seam.</string>
     <string name="hint_auto_colour">Fixes a dull or tinted picture: makes the darkest parts dark and the brightest bright, and removes a colour cast. A warm scene stays warm.</string>
     <string name="hint_adjust_colours">Brightness, contrast, saturation and warmth, after Colour correction. Works on the picture on screen, and on each new one.</string>
     <string name="hint_warmth">Below 0 cooler (bluer), above 0 warmer (more orange).</string>
@@ -1378,6 +1377,7 @@
     <string name="video_model_wan14">Wan 2.2 14B</string>
     <string name="video_model_nsfw13">NSFW Wan 1.3B</string>
     <string name="hint_video_model">Wan 2.2 Turbo looks much better and takes minutes; Wan 2.2 14B (Image to video) is the best and slowest; NSFW Wan 1.3B (Text to video) is a community model for adult content; MiniMax H3 makes the clip with its sound, speech and music, in Text to video or Image to video; Neodragon is the fastest, 2 s in about 30 s</string>
+    <string name="hint_video_model_no_neodragon">Wan 2.2 Turbo takes minutes; Wan 2.2 14B (Image to video) is the best and slowest; NSFW Wan 1.3B (Text to video) is a community model for adult content; MiniMax H3 makes the clip with its sound, speech and music, in Text to video or Image to video</string>
     <string name="flow_motion_name">Motion transfer</string>
     <string name="flow_motion_about">Your picture moving like a video you choose: its pose, frame by frame, with Wan 2.2 Fun Control.</string>
     <string name="video_in_none">No video chosen</string>
@@ -1421,7 +1421,7 @@
     <string name="output_clip_no_upscale">A clip cannot be upscaled: this output is wired a video</string>
     <string name="results_cd_open_preview">Show the big preview</string>
     <string name="results_cd_fold_preview">Fold the big preview</string>
-    <string name="cn_about_sdxl_v75">A ControlNet for SDXL Swap models. Only a conversion made with ControlNet ticked can use it. ⚠ On an 8 Gen 3 it may not fit beside the SDXL model: the NPU needs a second space for it, and one 8 Gen 3 phone refused it. LoRA and IP-Adapter are not affected.</string>
+    <string name="cn_about_sdxl_v75">A ControlNet for SDXL Swap models. Only a conversion made with ControlNet ticked can use it.</string>
     <string name="import_title">Import a model</string>
     <string name="import_add_cd">Import a model</string>
     <string name="import_body">Pick a file and the app works out what it is.</string>

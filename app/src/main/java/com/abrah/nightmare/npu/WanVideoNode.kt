@@ -284,6 +284,15 @@ object WanVideoNode : NodeType {
     internal fun wholeSeconds(seconds: String?): Int? =
         seconds?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { kotlin.math.ceil(it).toInt().coerceAtLeast(0) }
 
+    /** ⭐ One frame, a still picture (Seconds 0): nothing to smooth, no part to follow (review knob-parity-2). */
+    internal fun isStill(node: Node): Boolean = framesOf(node, effectiveParams(node)) <= 1
+
+    /** ⭐ Smooth motion is on and has frames to work on: what the Run asks IFRNet for. */
+    internal fun smooths(node: Node): Boolean = node.params[SMOOTH] == "true" && !isStill(node)
+
+    /** ⭐ The 8 Gen 1's own kernels take no LoRA ([runClip]'s `gen1`): its LoRA row is not drawn (review knob-parity-4). */
+    internal fun lorasUnread(node: Node): Boolean = node.type == name && onGen1()
+
     /** ⚠ Before every request on the 8 Gen 1's route ([com.abrah.nightmare.HexAnima.wanWork]). */
     private fun readyRoute(ctx: NodeCtx, spec: com.abrah.nightmare.ModelSpec) {
         if (spec == ModelCatalog.WAN22 && onGen1()) ctx.android?.let { com.abrah.nightmare.HexAnima.wanWork(it) }
@@ -837,7 +846,8 @@ object WanVideoNode : NodeType {
         // ⭐⭐ Smooth motion ([SMOOTH]). ⚠ A clip CONTINUING a film takes the film's rate, whatever its switch says:
         // [FilmJoin] times both pieces at one fps, so a 32 fps part on a 16 fps film played the film at double speed.
         val prevFilm = source?.film?.let { File(it) }?.takeIf { it.isFile && motion == null }
-        val asked = p[SMOOTH] == "true"
+        // ⚠ Never on a one-frame still: it asked for IFRNet's download and then had nothing to smooth.
+        val asked = p[SMOOTH] == "true" && frames > 1
         var smooth = prevFilm?.let { (FilmJoin.fpsOf(it) ?: fps) > fps } ?: asked
         if (prevFilm != null && smooth != asked) {
             ctx.say(if (smooth) "  smooth motion on: the film this clip continues is smoothed"

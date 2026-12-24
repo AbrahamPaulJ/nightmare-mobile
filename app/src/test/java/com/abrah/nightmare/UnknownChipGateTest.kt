@@ -185,7 +185,7 @@ class UnknownChipGateTest {
      * the `_min` builds, and failed every launch with `QnnDsp No Snapdragon SOC detected`. A chip KNOWN not to be a
      * Snapdragon now gets no NPU build and no NPU-only flow; a Snapdragon, or a chip that says nothing, is unaffected.
      * ⚠ Text to image and Image to image stay open (Saved #7881-7883): an imported SDXL MNN or SD 1.5 CPU model renders
-     * them on the GPU or CPU on any chip. Dimming every flow was too wide.
+     * them on the GPU or CPU on any chip. Dimming every flow was too wide. ⭐ Upscale runs on the GPU there, so it is open too.
      */
     @Test
     fun aChipKnownNotToBeSnapdragonRunsOnlyWhatNeedsNoNpu() {
@@ -204,7 +204,7 @@ class UnknownChipGateTest {
         assertTrue("a known non-Snapdragon is not an unknown chip to be offered everything", mtk.known)
         assertFalse(mtk.supportsArch(DeviceProbe.FLOOR_ARCH))
         assertEquals(
-            setOf("txt2img", "img2img"),
+            setOf("txt2img", "img2img", "upscale"),
             com.abrah.nightmare.canvas.RECIPES.filter { it.runsOnDevice(mtk) }.map { it.id }.toSet(),
         )
         assertEquals(emptyList<String>(), ModelCatalog.builtIn.filter { it.buildFor(mtk) != null }.map { it.id })

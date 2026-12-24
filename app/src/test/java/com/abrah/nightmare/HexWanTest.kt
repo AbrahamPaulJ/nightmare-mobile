@@ -6,6 +6,7 @@ import com.abrah.nightmare.canvas.T2V
 import com.abrah.nightmare.npu.WanVideoNode
 import com.abrah.nightmare.ui.GEN1_LABEL
 import com.abrah.nightmare.ui.flowChipLabel
+import com.abrah.nightmare.ui.modelChipLabel
 import kotlinx.coroutines.CancellationException
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -216,5 +217,45 @@ class HexWanTest {
         val ids = listOf(HexAnima.WAN_ID, HexAnima.MOSS_ID, "anima_turbo_1_1")
         assertEquals(listOf("wan", "moss", "anima"), ids.map { HexAnima.skelFamily(ModelCatalog.byId(it)) })
         assertTrue("an asset without them is fetched again", HexAnima.RUNNERS.containsAll(listOf("wanrun", "wanconv")))
+    }
+
+    /** ⭐ Off the NPU the GPU or CPU pill says how it runs: no badge naming a chip above this one. */
+    @Test
+    fun aModelThatRunsOffTheNpuHasNoChipBadge() {
+        val klein = ModelCatalog.byId("flux2_klein_4b")!!
+        val anima = ModelCatalog.byId("anima_turbo_1_1")!!
+        DitGpu.openClForTest = true
+        try {
+            val s888 = caps("SM8350", 68)
+            for (spec in listOf(klein, anima)) {
+                assertNotNull(spec.id, spec.buildFor(s888))
+                assertTrue(com.abrah.nightmare.ui.routeOf(spec, s888) in listOf("GPU", "CPU"))
+                org.junit.Assert.assertNull(spec.id, modelChipLabel(spec, s888))
+            }
+            // On the NPU, and where it cannot run at all, the badge stays: it says which phones can.
+            assertEquals("8 Gen 2+", modelChipLabel(klein, caps("SM8750", 79)))
+            val i2v14 = ModelCatalog.WAN22_A14B_I2V
+            org.junit.Assert.assertNull(i2v14.buildFor(s888))
+            assertNotNull(modelChipLabel(i2v14, s888))
+        } finally {
+            DitGpu.openClForTest = null
+        }
+    }
+
+    /**
+     * ⭐ A model row's chip badge says "8 Gen 1" where only that route runs it, like its flow's ([flowChipLabel]):
+     * MOSS-Image SFT and Wan Turbo read "8 Gen 2+" on the 8 Gen 1 that ran them.
+     */
+    @Test
+    fun aModelOnlyTheEightGenOneRouteRunsReadsEightGenOne() {
+        val moss = ModelCatalog.byId(HexAnima.MOSS_ID)!!
+        for (spec in listOf(moss, wan)) {
+            assertNotNull(spec.id, spec.buildFor(gen1))
+            assertEquals(spec.id, GEN1_LABEL, modelChipLabel(spec, gen1))
+            // The chips that run it on our own engine keep the lowest floor of its builds.
+            for (soc in listOf("SM8550" to 73, "SM8750" to 79)) assertEquals("${spec.id} on ${soc.first}", "8 Gen 2+", modelChipLabel(spec, caps(soc.first, soc.second)))
+        }
+        Prefs.v69Npu = false
+        assertEquals("the switch off: no route", "8 Gen 2+", modelChipLabel(moss, gen1))
     }
 }

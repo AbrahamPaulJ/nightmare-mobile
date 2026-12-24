@@ -67,6 +67,45 @@ class NoSnapdragonTest {
         }
     }
 
+    /** ⭐ Upscale a photo opens there, and its buttons offer, then run, a model that needs no NPU. */
+    @Test
+    fun itUpscalesAPhotoWithTheEnginesModels() {
+        val upscale = com.abrah.nightmare.canvas.RECIPES.single { it.id == "upscale" }
+        val want = mapOf(UpscaleSlot.REALISTIC to "upscaler_remacri", UpscaleSlot.ANIME to "upscaler_ultrasharp")
+        fun put(id: String, file: String) {
+            java.io.File(BackendProcess.modelsDir(ctx), id).apply { mkdirs() }.resolve(file).writeBytes(ByteArray(16) { 1 })
+            UpscalerCatalog.refresh(ctx)
+        }
+        try {
+            onChip("Mediatek", "MT6989")
+            val caps = DeviceProbe.caps()
+            assertTrue(upscale.runsOnDevice(caps))
+            assertFalse(com.abrah.nightmare.canvas.RECIPES.single { it.id == "t2v" }.runsOnDevice(caps))
+            // A QNN file left behind by an older version, and one chosen in Settings, change nothing.
+            put("upscaler_realistic", UpscalerCatalog.FILE_NAME)
+            Prefs.setUpscalerForTest(UpscaleSlot.REALISTIC, "upscaler_realistic")
+            assertNull(UpscalerChoice.auto())
+            for ((slot, id) in want) {
+                assertEquals(id, UpscalerChoice.missing(ctx, slot.id)?.id)
+                assertTrue(UpscalerChoice.missing(ctx, slot.id)?.buildFor(caps) != null)
+                assertEquals(id, UpscalerChoice.resolve(ctx, slot.id)?.id)
+                put(id, "upscaler.pth")
+                assertNull(UpscalerChoice.missing(ctx, slot.id))
+                assertEquals(id, UpscalerChoice.resolve(ctx, slot.id)?.id)
+            }
+            // Hires fix and Enlarge take a button that runs.
+            assertTrue(UpscalerChoice.resolve(ctx, UpscalerChoice.auto()!!)!!.ggml)
+            // ⚠ A Snapdragon keeps its built-ins, whatever else is on the phone.
+            onChip("QTI", "SM8750")
+            for (slot in UpscaleSlot.entries) assertEquals(slot.id, UpscalerChoice.wanted(slot).id)
+            assertEquals("upscaler_realistic", UpscalerChoice.resolve(ctx, "upscaler_realistic")?.id)
+        } finally {
+            for (s in UpscaleSlot.entries) Prefs.setUpscalerForTest(s, null)
+            BackendProcess.modelsDir(ctx).deleteRecursively()
+            UpscalerCatalog.refresh(ctx)
+        }
+    }
+
     @Test
     fun everySnapdragonGetsTheFilesItGotBefore() {
         val shared = setOf("libQnnHtp.so", "libQnnSystem.so")

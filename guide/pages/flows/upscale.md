@@ -22,6 +22,9 @@ a button** opens the upscalers that fit it, and choosing one makes it that butto
 same choice as [Settings → Models → Upscale buttons](../reference/settings.md#upscale-buttons), so
 the two always agree. Until you change it, the buttons run the two built-in upscalers.
 
+On a phone without a Snapdragon the built-in two cannot run. The buttons are then **Remacri 4x** (Realistic) and
+**UltraSharp 4x** (Anime), which run on the processor and take longer.
+
 <figure markdown>
   ![The upscale window: two split buttons, each naming its model](../img/upscale-picker-buttons.png){ .screen }
 </figure>

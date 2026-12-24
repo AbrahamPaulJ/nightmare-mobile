@@ -386,9 +386,18 @@ data class Widget(
     /** Built-in localized replacement for [hint]; plugin hints continue to use [hint]. */
     @androidx.annotation.StringRes val hintRes: Int? = null,
     val hintArgs: List<Any> = emptyList(),
+    /**
+     * ⭐ An `int` knob where 0 means "the model chooses" and the run takes nothing between 0 and this: 1 up to it are
+     * RAISED to it by the run, so the slider writes and shows this number ([raised]). Music's Tempo: 20 bpm ran as Auto
+     * with the slider still saying 20 (review knob-parity-8).
+     */
+    val leastAboveZero: Int? = null,
 ) {
     /** True for the kinds that want a numeric keyboard rather than a text one. */
     val numeric: Boolean get() = type == "int" || type == "float"
+
+    /** ⚠ Pure: [v] as the run takes it, by [leastAboveZero]. */
+    fun raised(v: Int): Int = leastAboveZero?.takeIf { v in 1 until it } ?: v
 }
 
 /**

@@ -279,7 +279,7 @@
     <string name="run_moss_few_steps">이 MOSS 모델은 %1$d 스텝용입니다: 더 적으면 어둡고 평평한 영역이 블록으로 나옵니다. 4 스텝에는 4스텝 모델을 쓰세요.</string>
     <string name="run_flux1_few_steps">FLUX.1 dev는 20 스텝 이상용입니다: 더 적으면 털, 피부, 미세 디테일이 미완성으로 나옵니다.</string>
     <string name="run_dit_all_cpu">이 폰은 %1$s을(를) CPU에서 실행합니다: 이 폰의 NPU는 이 모델을 돌릴 수 없고 GPU 경로도 받지 않습니다. 스텝마다 몇 분씩, 큰 그림은 한 시간이 넘게 걸릴 수 있습니다(한 테스터의 1024x1024 18스텝은 96분 걸렸습니다). 캔버스를 줄이거나 스텝을 줄이면 더 빨리 끝납니다.</string>
-    <string name="run_moss_off_npu">이 폰의 NPU는 %1$s을(를) 텍스트로만 생성합니다. 얼굴 수정, 손 수정, 또는 입력 그림이나 마스크를 쓰면 CPU에서 실행되어 스텝마다 몇 분씩 걸릴 수 있습니다. 쓰지 않으면 NPU에서 렌더링합니다.</string>
+    <string name="run_moss_off_npu">이 폰의 NPU는 %1$s을(를) 텍스트로만 생성합니다. 얼굴 보정, 손 보정, 또는 입력 그림이나 마스크를 쓰면 CPU에서 실행되어 스텝마다 몇 분씩 걸릴 수 있습니다. 쓰지 않으면 NPU에서 렌더링합니다.</string>
     <string name="run_dit_cpu_quant">이 모델의 가중치는 %1$s인데 NPU가 실행할 수 없습니다: CPU에서 돌며 열 배 이상 느립니다. 같은 모델의 Q4_0나 Q8_0 버전은 NPU에서 돌아갑니다.</string>
     <string name="run_v69_npu_off">이 칩에서 NPU 경로가 멈췄기 때문에 설정의 \'Anima, MOSS, Wan을 NPU에서 실행 (HexAnima 커널)\'을 껐습니다. 다음 실행은 GPU 또는 CPU를 사용합니다.</string>
     <string name="models_not_deleted">일부 파일을 삭제하지 못했습니다. 다시 시도하거나 앱을 다시 시작한 후 시도하세요.</string>
@@ -615,7 +615,6 @@
     <string name="inspector_reference">참조</string>
     <string name="inspector_reference_hint">이 그림 중 모델이 읽는 부분. 다시 그려지지 않고, 자기 모양을 유지합니다. 출력 크기에 맞춰지지 않습니다.</string>
     <string name="inspector_reference_denoise_warning">⚠ 디노이즈가 %1$s입니다. 참조가 연결된 상태에서 1.0 미만이면 내 그림을 시작점이자 “그대로 유지하라”는 참조로 함께 씁니다. 그래서 결과가 보통 그대로 돌아옵니다. 편집하려면 디노이즈를 1.0으로 두세요.</string>
-    <string name="inspector_reference_cost_warning">⚠ 참조는 자기 크기가 아니라 출력 크기로 인코딩되므로 %1$dx%2$d는 그림당 약 %3$d MB가 듭니다. 512x512를 넘으면 12 GB 폰에서 끝까지 간 적이 없습니다; 실행이 종료되면 해상도를 낮추세요.</string>
     <string name="h3_edit_note">MiniMax H3 Image의 편집은 약 240만 화소(1536x1536) 이상으로 그립니다. 더 작으면 뭉개져 나옵니다. 8 Elite에서 약 5분, 참조가 있으면 더 걸립니다.</string>
     <string name="h3_edit_no_room">MiniMax H3 Image가 이 폰에서 이 그림들을 모두 담을 수 없습니다. 참조를 줄이거나 더 작은 것을 쓰세요.</string>
     <string name="inspector_picture_too_small">이 그림은 %1$dx%2$d로, 요청한 %3$dx%4$d보다 작습니다. 띠는 잘라낸 것이 아니라 여백입니다. 억지로 키우면 흐려지기만 합니다.</string>
@@ -832,7 +831,7 @@
     <string name="hint_auto_crop_image">사진을 프레임에 가운데 자르기, 모양에 가장 가까운 크기로. 크롭 창 없음</string>
     <string name="hint_drag_frame">그림 위에서 프레임을 끄세요</string>
     <string name="hint_drag_reference">참조 위에서 영역을 끄세요</string>
-    <string name="hint_reference_edge">참조를 보낼 때의 긴 변, 자기 화면비는 유지. 메모리는 바뀌지 않습니다. 참조는 무엇을 보내든 출력 크기로 인코딩되며, 모델이 읽는 디테일 양만 달라집니다</string>
+    <string name="hint_reference_edge">참조를 보낼 때의 긴 변, 자기 화면비는 유지. 메모리는 바뀌지 않습니다. 참조가 인코딩되는 크기는 이 설정과 상관없으며, 모델이 읽는 디테일 양만 달라집니다</string>
     <string name="hint_reference_short_edge">모델이 참조를 읽을 때의 짧은 변, 자기 화면비는 유지. 클수록 더 세밀한 부분까지 읽지만 시간과 메모리가 더 듭니다</string>
     <string name="hint_pad">사진 밖으로 나간 프레임을 무엇으로 채울지</string>
     <string name="hint_allow_pad">사진 밖으로 축소하고 나머지를 패딩 선택으로 채웁니다. 아웃페인트 LoRA에는 초록</string>
@@ -937,7 +936,7 @@
     <string name="knob_contrast">대비</string>
     <string name="knob_saturation">채도</string>
     <string name="knob_warmth">따뜻함</string>
-    <string name="hint_match_colours">들어가는 그림의 색을 유지합니다: 이미지 투 이미지, 인페인트, 얼굴·손 보정이 그 색으로 돌아오고 색이 다른 이음매가 없습니다. 들어가는 그림이 없고 고칠 것도 없으면 아무것도 하지 않습니다.</string>
+    <string name="hint_match_colours">들어가는 그림의 색을 유지합니다: 이미지 투 이미지, 인페인트, 얼굴·손 보정이 그 색으로 돌아오고 색이 다른 이음매가 없습니다.</string>
     <string name="hint_auto_colour">칙칙하거나 색이 쏠린 그림을 고칩니다: 가장 어두운 곳은 어둡게, 가장 밝은 곳은 밝게 하고 색 쏠림을 없앱니다. 따뜻한 장면은 따뜻하게 남습니다.</string>
     <string name="hint_adjust_colours">밝기, 대비, 채도, 따뜻함을 색 보정 뒤에 적용합니다. 화면의 그림과 새로 만드는 그림에 적용됩니다.</string>
     <string name="hint_warmth">0 아래는 더 차갑게(푸르게), 0 위는 더 따뜻하게(주황으로).</string>
@@ -1343,6 +1342,7 @@
     <string name="video_model_wan14">Wan 2.2 14B</string>
     <string name="video_model_nsfw13">NSFW Wan 1.3B</string>
     <string name="hint_video_model">Wan 2.2 Turbo는 훨씬 좋아 보이고 몇 분 걸립니다; Wan 2.2 14B(이미지 투 비디오)가 가장 좋고 가장 느립니다; NSFW Wan 1.3B(텍스트 투 비디오)는 성인 콘텐츠용 커뮤니티 모델입니다; MiniMax H3는 소리, 말, 음악까지 클립에 담습니다, 텍스트 투 비디오나 이미지 투 비디오에서; Neodragon은 가장 빨라 2초를 약 30초에 만듭니다</string>
+    <string name="hint_video_model_no_neodragon">Wan 2.2 Turbo는 몇 분 걸립니다; Wan 2.2 14B(이미지 투 비디오)가 가장 좋고 가장 느립니다; NSFW Wan 1.3B(텍스트 투 비디오)는 성인 콘텐츠용 커뮤니티 모델입니다; MiniMax H3는 소리, 말, 음악까지 클립에 담습니다, 텍스트 투 비디오나 이미지 투 비디오에서</string>
     <string name="flow_motion_name">모션 트랜스퍼</string>
     <string name="flow_motion_about">고른 비디오처럼 내 그림이 움직입니다: 그 자세를 프레임마다, Wan 2.2 Fun Control로.</string>
     <string name="video_in_none">고른 비디오 없음</string>
@@ -1386,7 +1386,7 @@
     <string name="output_clip_no_upscale">클립은 업스케일할 수 없습니다: 이 출력에는 비디오가 연결되어 있습니다</string>
     <string name="results_cd_open_preview">큰 미리보기 보기</string>
     <string name="results_cd_fold_preview">큰 미리보기 접기</string>
-    <string name="cn_about_sdxl_v75">SDXL Swap 모델용 ControlNet. ControlNet을 켜고 만든 변환만 쓸 수 있습니다. ⚠ 8 Gen 3에서는 SDXL 모델 옆에 들어가지 않을 수 있습니다: NPU가 그것을 위해 두 번째 공간을 필요로 하고, 한 8 Gen 3 폰은 거부했습니다. LoRA와 IP-Adapter는 영향이 없습니다.</string>
+    <string name="cn_about_sdxl_v75">SDXL Swap 모델용 ControlNet. ControlNet을 켜고 만든 변환만 쓸 수 있습니다.</string>
     <string name="import_title">모델 가져오기</string>
     <string name="import_add_cd">모델 가져오기</string>
     <string name="import_body">파일을 고르면 앱이 무엇인지 판단합니다.</string>

@@ -1434,40 +1434,9 @@ internal fun NodeInspectorBody(
         }
         // ⭐ The Wan video node's LoRA row: the image nodes' control and picker, at the top of its sheet
         // (the user's call, 2026-10-15). Wan 2.2 5B LoRAs only; the node says so when one does not fit.
-        // ⭐⭐ The video flows' model choice (2026-10-15): Wan 2.2 by default, Neodragon for speed.
-        // ⚠ Neodragon is not offered where its canary hid it ([com.abrah.nightmare.npu.VideoGate]).
-        if (node.type in com.abrah.nightmare.VIDEO_MODEL_TYPES && !com.abrah.nightmare.npu.VideoGate.hidden) {
-            // ⭐ Wan 2.2 14B (`npu.WanA14Node`): image to video only, so offered with a picture wired (text to video
-            // on the 14B is its own flow, `T2V14`); only where the 8 Elite or newer (or an unknown chip) can run it.
-            val types = linkedMapOf(
-                com.abrah.nightmare.npu.WanVideoNode.name to stringResource(R.string.video_model_wan),
-                com.abrah.nightmare.npu.WanA14Node.name to stringResource(R.string.video_model_wan14),
-                com.abrah.nightmare.npu.WanNsfw13Node.name to stringResource(R.string.video_model_nsfw13),
-                com.abrah.nightmare.npu.H3Node.name to stringResource(R.string.video_model_h3),
-                "nd.sample" to stringResource(R.string.video_model_neodragon),
-            )
-            val caps = remember { com.abrah.nightmare.DeviceProbe.caps() }
-            val a14Ok = node.inputs["image"] != null &&
-                (!caps.known || caps.arch >= com.abrah.nightmare.ModelCatalog.WAN22_A14B_I2V.builds.minOf { it.minArch })
-            if (!a14Ok && node.type != com.abrah.nightmare.npu.WanA14Node.name) types.remove(com.abrah.nightmare.npu.WanA14Node.name)
-            // ⭐ NSFW Wan 1.3B (`npu.WanNsfw13Node`): text to video only, so offered with NO picture wired.
-            val nsfw13Ok = node.inputs["image"] == null && com.abrah.nightmare.Prefs.matureContent &&
-                (!caps.known || caps.arch >= com.abrah.nightmare.ModelCatalog.WAN21_NSFW13.builds.minOf { it.minArch })
-            if (!nsfw13Ok && node.type != com.abrah.nightmare.npu.WanNsfw13Node.name) types.remove(com.abrah.nightmare.npu.WanNsfw13Node.name)
-            // ⭐ MiniMax H3 (`npu.H3Node`): text or image to video with sound, on the 8 Gen 3 and up.
-            val h3Ok = !caps.known || caps.arch >= com.abrah.nightmare.ModelCatalog.MINIMAX_H3.builds.minOf { it.minArch }
-            if (!h3Ok && node.type != com.abrah.nightmare.npu.H3Node.name) types.remove(com.abrah.nightmare.npu.H3Node.name)
-            // ⭐ A DROPDOWN, as the image nodes' model picker (the user, 2026-10-25: "why are we using cards when all
-            // the image samplers use dropdowns"): its length depends on the picture and the chip, so it is always one.
-            Chooser(
-                label = stringResource(R.string.video_model),
-                hint = stringResource(R.string.hint_video_model),
-                options = types.values.toList(),
-                current = types[node.type] ?: types.values.first(),
-                onPick = { label -> types.entries.firstOrNull { it.value == label }?.let { onSetVideoModel(it.key) } },
-                variesInLength = true,
-            )
-        }
+        // ⭐⭐ The video flows' model choice (2026-10-15): Wan 2.2 by default, Neodragon for speed. ⚠ Only Neodragon goes
+        // where its gate hides it (review chip-gates-1); the chooser lives outside this body ([VideoModelChooser]).
+        VideoModelChooser(node, onSetVideoModel)
         H3ReferenceNote(node)
         // ⚠⚠ Called from a composable LAMBDA, as [NodeLoraPicker] and the knob list are: inline, R8 gave this lookup's
         // iterator a register the body later reads as an int, and ART's verifier rejected the whole class
@@ -1483,7 +1452,11 @@ internal fun NodeInspectorBody(
         // with the user's imports, so it is always a dropdown (§8.6), by name as the Models tab calls each model.
         val musicModelRow: @Composable () -> Unit = {
             type?.widgets?.firstOrNull { it.name == com.abrah.nightmare.music.MusicNode.MODEL }?.let { w ->
-                val ids = w.options.orEmpty()
+                // ⭐ Only the models this chip runs, the node's own kept (review knob-parity-1).
+                val chip = remember { com.abrah.nightmare.DeviceProbe.caps() }
+                val ids = com.abrah.nightmare.music.MusicNode.modelsOffered(
+                    w.options.orEmpty(), node.params[w.name] ?: w.default, chip,
+                )
                 val label = { id: String -> com.abrah.nightmare.music.MusicNode.modelLabel(id) }
                 Chooser(
                     label = w.name.localizedKnobLabel(),
@@ -1498,8 +1471,8 @@ internal fun NodeInspectorBody(
         if (node.type == com.abrah.nightmare.music.MusicNode.name) musicModelRow()
         // ⭐ The Music node's too (P2, 2026-12-13): the same row and picker, ACE-Step and YuE2 LoRAs; none for
         // ACE-Music V1 Flash, which takes no LoRA ([com.abrah.nightmare.music.MusicNode.unusedKnobs]).
-        if (node.type in com.abrah.nightmare.WAN_TYPES ||
-            (node.type == com.abrah.nightmare.music.MusicNode.name && !hiddenKnob(node, com.abrah.nightmare.SdSampler.LORAS))
+        if ((node.type in com.abrah.nightmare.WAN_TYPES || node.type == com.abrah.nightmare.music.MusicNode.name) &&
+            !hiddenKnob(node, com.abrah.nightmare.SdSampler.LORAS)
         ) wanLoraRow()
         // ⭐ ACE-Music V1 Flash's licence credit, on the page where its music is made ([FlashCredit]).
         val flashCreditRow: @Composable () -> Unit = { FlashCredit() }
@@ -1864,26 +1837,9 @@ internal fun NodeInspectorBody(
                 style = NoteTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            // ⭐⭐ What the reference COSTS, measured, where the decision is
-            // made. ⚠⚠ A 1024x1024 edit with a reference has never once
-            // completed on a 12 GB phone — four attempts on 2026-09-20, every one
-            // reaped by lmkd, and the same graph at 512x512 renders in 54 s. The
-            // person choosing the resolution two lines above is the only one who
-            // can avoid it, so the warning belongs here and not in a crash report.
-            val refCost = framingOutSize(node, type)
-            // ⚠ Not on Anima: SnapRef reads every reference at one size of its own, whatever the canvas.
-            if (refCost.first.toLong() * refCost.second > 512L * 512L && !isH3ImageNode(node) && !snapRefNode) {
-                Text(
-                    stringResource(
-                        R.string.inspector_reference_cost_warning,
-                        refCost.first,
-                        refCost.second,
-                        refCost.first.toLong() * refCost.second * 384 / (512L * 512L),
-                    ),
-                    style = NoteTextStyle,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
+            // ⚠ No note here on what a reference costs at this output size (review strings-1, the owner's call
+            // 2026-12-24): it was an upfront warning, false below v79 where the backend caps a reference at about
+            // 0.5 MP. A run that is killed gets the crash dialog, which names the model and the size.
         }
         val cropPanel: @Composable () -> Unit = {
             // ⭐ The size first, in the crop window too — the frame's shape is

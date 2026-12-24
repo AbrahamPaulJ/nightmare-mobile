@@ -3487,7 +3487,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ Smooth motion's IFRNet: asked here, as Pose is, so a clip is never rendered and then left unsmoothed.
         // ⚠ Not on a chip with no build: the run says so and keeps the clip's own rate.
         val smoothing = graph.nodes.any { n ->
-            n.type in com.abrah.nightmare.WAN_TYPES && n.params[com.abrah.nightmare.npu.WanVideoNode.SMOOTH] == "true"
+            n.type in com.abrah.nightmare.WAN_TYPES && com.abrah.nightmare.npu.WanVideoNode.smooths(n)
         }
         if (smoothing && com.abrah.nightmare.npu.FrameInterp.tierFor() != null &&
             !com.abrah.nightmare.npu.FrameInterp.isInstalled(ctx)
@@ -4905,7 +4905,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 onDisk = if (ok) ControlNetCatalog.bytesOnDisk(ctx, e.id) else 0L,
                 progress = if (installing == CN_INSTALL_PREFIX + e.id) installProgress else null,
             )
-        }.toMap() + IpAdapter.ADAPTERS.associate { a ->
+        }.toMap() + IpAdapter.ADAPTERS.filter { IpAdapter.offeredOn(installed = IpAdapter.isInstalled(ctx, it)) }.associate { a ->
             // ⭐ IP-Adapter rides in the same map (keys `ip_<adapter>`): it is a Swap
             // download like the ControlNets, and the node tab and Models, Tools
             // already carry this map. The encoder is shared, so bytes = what is left.

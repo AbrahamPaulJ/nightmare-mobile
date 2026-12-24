@@ -278,7 +278,7 @@
     <string name="run_moss_pack_first">首次运行会为 NPU 生成 12 GB 的 MOSS-Image 副本，需要几分钟。在此期间 Android 可能会关闭后台运行的应用：请先保存其中打开的内容。</string>
     <string name="run_dit_hexanima">%1$s 通过 HexAnima 的 8 Gen 1 内核在本机 NPU 上运行。</string>
     <string name="run_dit_all_cpu">这台手机用 CPU 运行 %1$s：它的 NPU 无法运行这个模型，GPU 路线也不支持它。每一步可能要几分钟，大图可能超过一小时（一位测试者在 1024x1024 下 18 步用了 96 分钟）。更小的画布或更少的步数会更快完成。</string>
-    <string name="run_moss_off_npu">%1$s 在这台手机的 NPU 上只支持文字生成。修复脸部、修复手部，或输入图片、蒙版时会改用 CPU，每一步可能要几分钟。不使用这些时在 NPU 上生成。</string>
+    <string name="run_moss_off_npu">%1$s 在这台手机的 NPU 上只支持文字生成。修复面部、修复手部，或输入图片、蒙版时会改用 CPU，每一步可能要几分钟。不使用这些时在 NPU 上生成。</string>
     <string name="run_dit_cpu_quant">此模型的权重为 %1$s，NPU 无法运行：它们在 CPU 上运行，慢十倍或更多。同一模型的 Q4_0 或 Q8_0 版本可在 NPU 上运行。</string>
     <string name="run_v69_npu_off">此芯片上的 NPU 路线已停止，因此设置中的“用 NPU 运行 Anima、MOSS 和 Wan（HexAnima 内核）”已关闭。下次运行改用 GPU 或 CPU。</string>
     <string name="models_not_deleted">部分文件无法删除。请重试，或重启应用后再试。</string>
@@ -616,7 +616,6 @@
     <string name="inspector_reference">参考图</string>
     <string name="inspector_reference_hint">模型读取的图片区域。它不会被重绘，并保留自身形状，不会适配输出尺寸。</string>
     <string name="inspector_reference_denoise_warning">⚠ 当前降噪为 %1$s。连接参考图时，低于 1.0 会同时把图片作为起点和要求保留的参考，因此结果通常几乎不变。要进行编辑，请将降噪设为 1.0。</string>
-    <string name="inspector_reference_cost_warning">⚠ 参考图会按输出尺寸编码，而不是自身尺寸，因此 %1$dx%2$d 每张图片约占 %3$d MB。在 12 GB 手机上，超过 512x512 尚未成功完成；若运行被终止，请降低分辨率。</string>
     <string name="h3_edit_note">MiniMax H3 Image 的编辑会以约 240 万像素（1536x1536）或更大的尺寸绘制：更小的结果会模糊。8 Elite 上约 5 分钟，使用参考图时更久。</string>
     <string name="h3_edit_no_room">MiniMax H3 Image 在这台手机上放不下这些图片。请减少参考图，或使用更小的参考图。</string>
     <string name="inspector_picture_too_small">此图片为 %1$dx%2$d，小于要求的 %3$dx%4$d，条带是填充，不是裁剪。直接放大只会使图片变模糊。</string>
@@ -833,7 +832,7 @@
     <string name="hint_auto_crop_image">将照片居中裁剪到边框，并使用最接近其形状的尺寸，不显示裁剪窗口</string>
     <string name="hint_drag_frame">在图片上拖动边框</string>
     <string name="hint_drag_reference">在参考图上拖动区域</string>
-    <string name="hint_reference_edge">发送参考图时的最长边，保留自身宽高比。这不会改变内存占用，无论发送多大，参考图都会按输出尺寸编码，只会改变模型读取的细节量</string>
+    <string name="hint_reference_edge">发送参考图时的最长边，保留自身宽高比。这不会改变内存占用：参考图编码时的尺寸与此设置无关，只会改变模型读取的细节量</string>
     <string name="hint_reference_short_edge">模型读取参考图时的最短边，保留自身宽高比。越大，模型看到的细节越多，但耗时更长，占用内存更多</string>
     <string name="hint_pad">边框超出照片时的填充内容</string>
     <string name="hint_allow_pad">缩小到照片之外，并用“填充”选项补全其余区域，外扩 LoRA 使用绿色</string>
@@ -938,7 +937,7 @@
     <string name="knob_contrast">对比度</string>
     <string name="knob_saturation">饱和度</string>
     <string name="knob_warmth">色温</string>
-    <string name="hint_match_colours">保持输入图片的颜色：图生图、局部重绘以及修复面部或手部的结果都沿用它的颜色，不留色差接缝。没有输入图片且不修复时不起作用。</string>
+    <string name="hint_match_colours">保持输入图片的颜色：图生图、局部重绘以及修复面部或手部的结果都沿用它的颜色，不留色差接缝。</string>
     <string name="hint_auto_colour">修正发灰或偏色的图片：让暗部够暗、亮部够亮，并去除偏色。暖色场景仍保持温暖。</string>
     <string name="hint_adjust_colours">亮度、对比度、饱和度和色温，在色彩校正之后应用。对屏幕上的图片和之后每张新图片生效。</string>
     <string name="hint_warmth">小于 0 更冷（偏蓝），大于 0 更暖（偏橙）。</string>
@@ -1346,6 +1345,7 @@
     <string name="video_model_wan14">Wan 2.2 14B</string>
     <string name="video_model_nsfw13">NSFW Wan 1.3B</string>
     <string name="hint_video_model">Wan 2.2 Turbo 效果好得多，需要几分钟；Wan 2.2 14B（“图生视频”）效果最好也最慢；NSFW Wan 1.3B（“文生视频”）是社区的成人内容模型；MiniMax H3 生成带声音、语音和音乐的视频，用于“文生视频”或“图生视频”；Neodragon 最快，约 30 秒生成 2 秒</string>
+    <string name="hint_video_model_no_neodragon">Wan 2.2 Turbo 需要几分钟；Wan 2.2 14B（“图生视频”）效果最好也最慢；NSFW Wan 1.3B（“文生视频”）是社区的成人内容模型；MiniMax H3 生成带声音、语音和音乐的视频，用于“文生视频”或“图生视频”</string>
     <string name="flow_motion_name">动作迁移</string>
     <string name="flow_motion_about">让你的图片像所选视频一样运动：逐帧跟随其姿势，使用 Wan 2.2 Fun Control。</string>
     <string name="video_in_none">未选择视频</string>
@@ -1389,7 +1389,7 @@
     <string name="output_clip_no_upscale">视频无法放大：此输出接入的是视频</string>
     <string name="results_cd_open_preview">显示大预览</string>
     <string name="results_cd_fold_preview">收起大预览</string>
-    <string name="cn_about_sdxl_v75">SDXL Swap 模型的 ControlNet。只有勾选了 ControlNet 的转换才能使用。⚠ 在 8 Gen 3 上它可能放不下：NPU 需要为它另开一个空间，已有一台 8 Gen 3 手机拒绝了。LoRA 和 IP-Adapter 不受影响。</string>
+    <string name="cn_about_sdxl_v75">SDXL Swap 模型的 ControlNet。只有勾选了 ControlNet 的转换才能使用。</string>
     <string name="import_title">导入模型</string>
     <string name="import_add_cd">导入模型</string>
     <string name="import_body">选择一个文件，应用会自动识别它是什么。</string>

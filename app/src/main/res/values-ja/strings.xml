@@ -630,7 +630,6 @@
 <string name="inspector_reference">参照</string>
 <string name="inspector_reference_hint">モデルが読み取る、この画像の部分です。描き直されることはなく、独自の形を保ちます。出力サイズに合わせて変形されることはありません。</string>
 <string name="inspector_reference_denoise_warning">⚠ デノイズは %1$s です。参照が接続されている場合、1.0 未満ではあなたの画像が出発点として使われ、同時に「それを保つように」という参照としても使われます。そのため、結果はたいてい元のまま戻ってきます。編集するにはデノイズを 1.0 に設定してください。</string>
-<string name="inspector_reference_cost_warning">⚠ 参照は独自のサイズではなく出力サイズでエンコードされるため、%1$dx%2$d では画像1枚あたり約 %3$d MB かかります。512x512 を超えると 12 GB の端末では完了していません。実行が強制終了される場合は解像度を下げてください。</string>
 <string name="h3_edit_note">MiniMax H3 Image の編集は約 240 万画素（1536x1536）以上で描きます。それより小さいとぼやけます。8 Elite で約 5 分、参照があるとさらにかかります。</string>
 <string name="h3_edit_no_room">MiniMax H3 Image では、これらの画像がこのスマートフォンに収まりません。参照を減らすか、小さくしてください。</string>
 <string name="inspector_picture_too_small">この画像は %1$dx%2$d で、求められている %3$dx%4$d より小さいです。帯の部分は切り抜きではなく余白です。拡大しても柔らかくなるだけです。</string>
@@ -847,7 +846,7 @@
 <string name="hint_auto_crop_image">写真をフレームに合わせて中央でクロップし、形に最も近いサイズにします。クロップウィンドウはありません</string>
 <string name="hint_drag_frame">画像上でフレームをドラッグしてください</string>
 <string name="hint_drag_reference">参照画像上で範囲をドラッグしてください</string>
-<string name="hint_reference_edge">参照画像を送る際の最長辺で、縦横比はそのままです。メモリ使用量は変わりません。参照画像は、送るサイズにかかわらず出力サイズでエンコードされます。変わるのは、モデルが読み取る細かさだけです</string>
+<string name="hint_reference_edge">参照画像を送る際の最長辺で、縦横比はそのままです。メモリ使用量は変わりません。参照画像がエンコードされるサイズは、この設定に左右されません。変わるのは、モデルが読み取る細かさだけです</string>
 <string name="hint_reference_short_edge">モデルが参照画像を読み取るときの最短辺で、縦横比はそのままです。大きいほど細部まで読み取れますが、時間とメモリが多くかかります</string>
 <string name="hint_pad">写真からはみ出たフレーム部分を何で埋めるか</string>
 <string name="hint_allow_pad">写真の外までズームアウトし、残りをパッドの選択で埋めます。アウトペイント用 LoRA には緑が向いています</string>
@@ -952,7 +951,7 @@
 <string name="knob_contrast">コントラスト</string>
 <string name="knob_saturation">彩度</string>
 <string name="knob_warmth">暖かさ</string>
-<string name="hint_match_colours">入力画像の色を保ちます。画像から画像、インペイント、顔や手の修正が、色の付いた継ぎ目なく元の色で戻ります。画像が入力されず、何も修正しない場合は何もしません。</string>
+<string name="hint_match_colours">入力画像の色を保ちます。画像から画像、インペイント、顔や手の修正が、色の付いた継ぎ目なく元の色で戻ります。</string>
 <string name="hint_auto_colour">くすんだり色かぶりした画像を補正します。最も暗い部分を暗く、最も明るい部分を明るくし、色かぶりを取り除きます。暖かいシーンは暖かいままです。</string>
 <string name="hint_adjust_colours">明るさ、コントラスト、彩度、暖かさを、色補正の後に適用します。表示中の画像と、これから作る画像に適用されます。</string>
 <string name="hint_warmth">0 未満で寒色（青く）、0 より上で暖色（オレンジ寄り）になります。</string>
@@ -1360,6 +1359,7 @@
 <string name="video_model_wan14">Wan 2.2 14B</string>
 <string name="video_model_nsfw13">NSFW Wan 1.3B</string>
 <string name="hint_video_model">Wan 2.2 Turbo は見た目がずっと良く、数分かかります。Wan 2.2 14B（画像から動画）は最高品質で最も遅いです。NSFW Wan 1.3B（テキストから動画）はアダルトコンテンツ向けのコミュニティモデルです。MiniMax H3 は音・セリフ・音楽付きでクリップを作ります（テキストから動画、または画像から動画）。Neodragon は最速で、2 秒を約 30 秒で作ります</string>
+<string name="hint_video_model_no_neodragon">Wan 2.2 Turbo は数分かかります。Wan 2.2 14B（画像から動画）は最高品質で最も遅いです。NSFW Wan 1.3B（テキストから動画）はアダルトコンテンツ向けのコミュニティモデルです。MiniMax H3 は音・セリフ・音楽付きでクリップを作ります（テキストから動画、または画像から動画）</string>
 <string name="flow_motion_name">モーション転送</string>
 <string name="flow_motion_about">選んだ動画のようにあなたの画像が動きます：Wan 2.2 Fun Control で、そのポーズをフレームごとに再現します。</string>
 <string name="video_in_none">動画が選ばれていません</string>
@@ -1403,7 +1403,7 @@
 <string name="output_clip_no_upscale">クリップはアップスケールできません：この出力には動画が接続されています</string>
 <string name="results_cd_open_preview">大きなプレビューを表示</string>
 <string name="results_cd_fold_preview">大きなプレビューを折りたたむ</string>
-<string name="cn_about_sdxl_v75">SDXL Swap モデル用の ControlNet です。ControlNet にチェックを入れて変換したものだけが使用できます。⚠ 8 Gen 3 では SDXL モデルと並べて収まらないことがあります：NPU にはそのための2つ目の領域が必要で、ある 8 Gen 3 の端末では使用を拒否されました。LoRA と IP-Adapter には影響しません。</string>
+<string name="cn_about_sdxl_v75">SDXL Swap モデル用の ControlNet です。ControlNet にチェックを入れて変換したものだけが使用できます。</string>
 <string name="import_title">モデルをインポート</string>
 <string name="import_add_cd">モデルをインポート</string>
 <string name="import_body">ファイルを選ぶと、アプリがそれが何かを判別します。</string>
@@ -1604,7 +1604,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
 <string name="licence_read">ライセンス全文を読む</string>
 <string name="licence_accept">同意してダウンロード</string>
 <string name="hint_h3_size">384x384 が最速です。最大で 768x1344 相当のピクセル数まで；サイズが大きいほど収まる秒数は少なくなります（下の注記に条件が書かれています）。384 未満にはしないでください：小さいクリップは色が失われます。</string>
-<string name="hint_h3_seconds">クリップの長さ（秒）で、H3 独自の刻みです：0.9〜5.2秒（24 fps で22〜124フレーム）。384x384 で3.0秒の生成には 8 Elite で約6分かかります；サイズが大きいほど、最長のクリップは短くなります。</string>
+<string name="hint_h3_seconds">クリップの長さ（秒）で、H3 独自の刻みです：0.9〜5.2秒（24 fps で22〜124フレーム）。8 Elite 以降では 384x384 以下で 10.1 秒も選べます。384x384 で3.0秒の生成には 8 Elite で約6分かかります；サイズが大きいほど、最長のクリップは短くなります。</string>
 <string name="hint_prompt_h3">MiniMax H3 は、例のようにプロンプトをセクションで読み取ります：subject_definitions（画面に映る人物とその声：S1 is a woman in her thirties with a calm, low voice）、detailed_description（シーン、カメラ、長さ、そして発話される言葉を &lt;d&gt;[English] Hello there.&lt;/d&gt; のように記述。言語は問いません）、overall_soundscape（音：rain on the window）、non_diegetic_music（BGM。無しの場合は N/A）。セクションを省略するには N/A と書きます。1行だけのシンプルなプロンプトでも機能しますが、その場合はセリフも音楽もありません。</string>
 <!-- Heat on a video render (BatteryHeat.kt) -->
 <string name="heat_title">発熱</string>
