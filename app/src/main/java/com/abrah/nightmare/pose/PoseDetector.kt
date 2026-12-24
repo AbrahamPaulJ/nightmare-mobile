@@ -204,7 +204,7 @@ object PoseDetector {
     private const val WHITE = 240
     /** A pixel whose channels differ by less than this has no colour. */
     private const val GREY = 24
-    private const val RIM_PER_WHITE = 2
+    private const val RIM_PER_WHITE = 4
     /** ⚠ White text with a small coloured logo is not a pose; a face in close-up has its neck and shoulders beside it. */
     private const val WHITE_PER_VIVID = 6
 }
