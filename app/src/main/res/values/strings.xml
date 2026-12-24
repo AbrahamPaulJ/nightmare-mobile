@@ -777,6 +777,7 @@
     <string name="wan_gen1_note">Experimental on the %1$s: clips from text or a picture, up to %2$s s long, tested on another phone set up to run like it, not on a real one yet. The first clip adds a 5.1 GB copy of the model for the NPU</string>
     <string name="moss_experimental">Experimental on the %1$s: not run on a real one yet</string>
     <string name="wan_int8_blocked">Wan video on the %1$s needs the NPU\'s 8-bit mode, which is switched off or failed its check on this phone</string>
+    <string name="video_fp16_blocked">%1$s needs the NPU\'s 16-bit mode, which failed its check on this phone</string>
     <string name="test_npu">Test the NPU</string>
     <string name="diagnose">Diagnose</string>
     <string name="diagnose_note">This picture came back one flat colour. Diagnose renders a small picture up to %1$d times, each with one part moved off the NPU, and adds which ones come back clean to this report. About 10 to 25 minutes.</string>

@@ -151,6 +151,44 @@ class Gh219WanRouteTest {
     }
 
     /**
+     * ⭐ The owner's call 2: Wan 2.2 14B (text and picture), NSFW Wan 1.3B, MiniMax H3 and H3 Reference have no INT8 route proven on
+     * the 8s chips (all are v75 and up, never offered there), so on a phone whose fp16 failed they are refused in one sentence
+     * ([ModelSpec.videoFp16Blocked]), not launched on that fp16. ⚠ Only where the arch runs them; a passing phone keeps them.
+     */
+    @Test
+    fun theBiggerVideoModelsAreRefusedWhereFp16Failed() {
+        val bigger = listOf(ModelCatalog.WAN22_A14B, ModelCatalog.WAN22_A14B_I2V, ModelCatalog.WAN21_NSFW13, ModelCatalog.MINIMAX_H3, ModelCatalog.MINIMAX_H3_REF)
+        for (spec in bigger) assertFalse("${spec.id} has no INT8 route", spec.id in ModelCatalog.INT8_VIDEO_IDS)
+        val gen3 = DeviceProbe.Caps(arch = 75, vtcmMb = 8, measured = true, soc = "SM8650", ramBytes = 16L shl 30)
+        val elite = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 16L shl 30)
+        val gen5 = DeviceProbe.Caps(arch = 81, vtcmMb = 8, measured = true, soc = "SM8850", ramBytes = 16L shl 30)
+        // ⚠ The controls first: a passing phone keeps every one its arch runs.
+        for (c in listOf(gen3, elite, gen5)) for (spec in bigger) assertFalse("${spec.id} on ${c.soc}, fp16 right", spec.videoFp16Blocked(c))
+        for (spec in bigger) assertTrue("${spec.id} on the 8 Elite, fp16 right", spec.buildFor(elite) != null)
+        DeviceProbe.hmxBadForTest(true)
+        for (c in listOf(gen3, elite, gen5)) for (spec in bigger) {
+            val what = "${spec.id} on ${c.soc}, fp16 failed"
+            val archRuns = spec.builds.any { c.supportsArch(it.minArch) }
+            assertEquals(what, archRuns, spec.videoFp16Blocked(c))
+            assertEquals(what, archRuns, spec.chipBlocked(c))
+            assertNull(what, spec.buildFor(c))
+            assertFalse(what, spec.noHmxOn(c))
+        }
+        // ⭐ The 14B for pictures and H3 run on v75: refused there; the T2V 14B and the 1.3B start at v79, so v75 keeps its arch reason.
+        assertTrue(ModelCatalog.WAN22_A14B_I2V.videoFp16Blocked(gen3))
+        assertTrue(ModelCatalog.MINIMAX_H3.videoFp16Blocked(gen3))
+        assertFalse(ModelCatalog.WAN21_NSFW13.videoFp16Blocked(gen3))
+        // ⚠ The 5B keeps its 8-bit route there ([aSnapdragon7Gen4WhoseFp16FailedRunsWanOnTheInt8Route]): not this block.
+        for (wan in two) for (c in listOf(sm7750, gen3, elite, gen5)) assertFalse("${wan.id} on ${c.soc}", wan.videoFp16Blocked(c))
+        // ⚠ The 8s chips are untouched (none of these is offered on v73), and so is the 8 Gen 1's HexAnima Wan (v69).
+        for (soc in listOf("SM8635", "SM8735")) for (spec in bigger + two) {
+            assertFalse("${spec.id} on $soc", spec.videoFp16Blocked(DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = true, soc = soc)))
+        }
+        val gen1 = DeviceProbe.Caps(arch = 69, vtcmMb = 8, measured = true, soc = "SM8450", ramBytes = 12L shl 30)
+        for (spec in bigger + two) assertFalse("${spec.id} on an 8 Gen 1", spec.videoFp16Blocked(gen1))
+    }
+
+    /**
      * ⚠ The picture models are untouched: their HMX route reads [DeviceProbe.Caps.ditNoHmx] and [ModelSpec.noHmxOn] as before,
      * whatever the chip or verdict. This repeats the pre-fix rule for every non-video DiT model.
      */

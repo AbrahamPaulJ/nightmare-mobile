@@ -2263,6 +2263,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 text(R.string.models_no_engine_arch, spec.label, DeviceProbe.caps().arch)
             else if (spec.int8VideoBlocked(DeviceProbe.caps()))
                 text(R.string.wan_int8_blocked, DeviceProbe.caps().soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it })
+            // ⭐ GitHub #219: a video model with no 8-bit route, on a phone whose fp16 self-test failed.
+            else if (spec.videoFp16Blocked(DeviceProbe.caps()))
+                text(R.string.video_fp16_blocked, spec.label)
             else if (spec.chipBlocked(DeviceProbe.caps()))
                 text(R.string.models_not_on_chip, spec.label, DeviceProbe.caps().soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it })
             else if (spec.ramNeeded(DeviceProbe.caps()) > 0)
@@ -3302,6 +3305,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ Installed or not: past here the launch refuses it in English, and the run bar did not even show that.
             if (wan.int8VideoBlocked(caps)) {
                 runError = text(R.string.wan_int8_blocked, caps.soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it })
+                return false
+            }
+            // ⭐ GitHub #219: no 8-bit route for this one, and this phone's fp16 failed its self-test. Installed or not, as above.
+            if (wan.videoFp16Blocked(caps)) {
+                runError = text(R.string.video_fp16_blocked, wan.label)
                 return false
             }
             if (!wan.installed(ctx)) {

@@ -752,6 +752,17 @@ data class ModelSpec(
     fun int8VideoBlocked(caps: DeviceProbe.Caps): Boolean = int8VideoOn(caps) && !caps.ditI8Hmx
 
     /**
+     * ⭐ GitHub #219 (the owner's call, 2026-12-24): a video model with no 8-bit route here ([int8VideoOn]) on a phone whose fp16 HMX
+     * is wrong is refused in one sentence, not launched into a clip of one flat colour. Wan 2.2 14B (both), NSFW Wan 1.3B, MiniMax H3
+     * and H3 Reference: none has an INT8 route proven on the 8s chips (all are v75 and up, so never offered there), so all four are
+     * refused; Turbo and Fun Control too where their INT8 kernel is missing (v85). ⚠ Only where the arch would run it otherwise, and
+     * from v73: below, HMX is off by design and the 8 Gen 1 has HexAnima's own route. ⚠ The 8s chips never reach it.
+     */
+    fun videoFp16Blocked(caps: DeviceProbe.Caps): Boolean =
+        family == Family.WAN && caps.qualcomm && caps.arch >= ModelCatalog.DIT_V73_MIN_ARCH && caps.ditNoHmx && !int8VideoOn(caps) &&
+            builds.any { caps.supportsArch(it.minArch) }
+
+    /**
      * ⭐ ...where that launch keeps the INT8 matrix unit ([DeviceProbe.Caps.ditI8Hmx], `dit/115`): the 8s Gen 3 / 8s Gen 4
      * route since 1.6.394, the decode on the INT8 unit too where it can ([BackendProcess.int8Decode]), else on the CPU.
      */
@@ -846,7 +857,8 @@ data class ModelSpec(
      * offers no build (dimmed, install refused), an installed copy is told so, and its launch is refused
      * ([BackendProcess]) except under Diagnose. Lift it if an engine makes HMX right there (the HMX self-test).
      */
-    fun chipBlocked(caps: DeviceProbe.Caps): Boolean = (family == Family.IRIS && caps.ditNoHmx) || int8VideoBlocked(caps) || noEngineFor(caps)
+    fun chipBlocked(caps: DeviceProbe.Caps): Boolean =
+        (family == Family.IRIS && caps.ditNoHmx) || int8VideoBlocked(caps) || videoFp16Blocked(caps) || noEngineFor(caps)
 
     /**
      * ⭐ A DiT model on an NPU the engine has no skel for. ⚠ v85 (the 8 Elite Gen 6) was the case (Hexagon SDK 6.6

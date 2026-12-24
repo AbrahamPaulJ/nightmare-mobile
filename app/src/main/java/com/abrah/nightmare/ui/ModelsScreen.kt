@@ -1738,7 +1738,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
                 onUse = { onUseWan(wan.spec) }.takeIf { wan.installed },
                 partial = wan.partial,
                 // ⚠ Not where the 8-bit mode is what blocks it: [int8VideoNote] says so, and what would open it.
-                unsupportedNote = if (!wan.installed && wan.build == null && !wan.spec.int8VideoBlocked(com.abrah.nightmare.DeviceProbe.caps())) {
+                unsupportedNote = if (!wan.installed && wan.build == null && !wan.spec.int8VideoBlocked(com.abrah.nightmare.DeviceProbe.caps()) &&
+                    !wan.spec.videoFp16Blocked(com.abrah.nightmare.DeviceProbe.caps())) {
                     stringResource(R.string.cannot_run_it)
                 } else null,
                 note = int8VideoNote(wan.spec),
