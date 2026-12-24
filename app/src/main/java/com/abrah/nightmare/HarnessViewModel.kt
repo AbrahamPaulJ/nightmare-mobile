@@ -11155,8 +11155,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }.toMap()
         if (shown.isNotEmpty()) canvas = canvas.copy(previews = canvas.previews + shown)
         canvas = canvas.copy(rendered = canvas.rendered + renderedBy(r))
-        val clips = r.outputs.mapNotNull { (id, v) -> (v as? Value.Video)?.let { id to it.path } }.toMap()
-        if (clips.isNotEmpty()) canvas = canvas.copy(videos = canvas.videos + clips)
+        val videos = com.abrah.nightmare.canvas.videosAfter(canvas.videos, r.outputs)
+        if (videos != canvas.videos) canvas = canvas.copy(videos = videos)
         // ⚠ Same reason as the ordinary Run path: a FRAMING node fed by a sampler in this sweep needs its canvas-box
         // preview re-drawn now that `rendered` moved, or it stays stale until an unrelated edit.
         applyFramedPreviews()
@@ -11552,7 +11552,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         n.type == MediaOutputNode.name && n.inputs.values.any { it.node == id }
                     }.map { it.id }
                     canvas = canvas.copy(
-                        videos = canvas.videos + ids.associateWith { v.path },
+                        // ⚠ A still (one frame) is a picture: no clip on its node ([com.abrah.nightmare.canvas.videosAfter]).
+                        videos = if (v.isStill) canvas.videos - ids.toSet() else canvas.videos + ids.associateWith { v.path },
                         previews = canvas.previews + ids.mapNotNull { shownPreview(it, v) },
                     )
                 }
@@ -11630,10 +11631,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ …and the clips, so the node that made one can offer to play it.
         // ⚠ Kept beside the previews rather than inside them: a poster is a
         // picture like any other, and the clip is the thing it is a still OF.
-        val clips = r.outputs.mapNotNull { (id, v) ->
-            (v as? Value.Video)?.let { id to it.path }
-        }.toMap()
-        if (clips.isNotEmpty()) canvas = canvas.copy(videos = canvas.videos + clips)
+        // ⚠ A one-frame clip is a picture and leaves its node without one ([com.abrah.nightmare.canvas.videosAfter]).
+        val videos = com.abrah.nightmare.canvas.videosAfter(canvas.videos, r.outputs)
+        if (videos != canvas.videos) canvas = canvas.copy(videos = videos)
         rememberRanFlow(r, ran, fixed)
 
         // ⭐⭐⭐ **Autosave**: the output node says every Run is worth keeping,

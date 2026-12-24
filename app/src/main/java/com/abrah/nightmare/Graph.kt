@@ -115,6 +115,9 @@ sealed interface Value {
 
         /** ⚠ Valid only while the store still holds it, like any [Image]. */
         val poster get() = Image(posterId, w, h)
+
+        /** ⭐ One frame (Wan's Seconds 0): a picture, saved, shared and kept as its poster, never as an MP4. */
+        val isStill get() = frames <= 1
     }
 
     /**

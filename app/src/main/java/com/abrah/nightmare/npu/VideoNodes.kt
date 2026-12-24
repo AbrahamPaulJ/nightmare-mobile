@@ -460,6 +460,8 @@ object VideoOutputNode : NodeType {
             ?: throw IllegalArgumentException(
                 "node \"${node.id}\": input \"video\" is not connected"
             )
+        // ⚠ A one-frame clip (Wan's Seconds 0) is a picture: Results keeps it as one, and no MP4 goes to Movies.
+        if (video.isStill) return@withContext video
         // ⚠⚠ `effectiveParams`, because `params["save"]` is ABSENT on a node
         // dropped from the palette -- so a `video.output` the user added by
         // hand declared `save = true`, drew a ticked box, and wrote nothing.

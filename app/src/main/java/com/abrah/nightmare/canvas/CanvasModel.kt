@@ -1053,6 +1053,21 @@ fun clipNodes(
 }
 
 /**
+ * ⭐ [videos] (node id -> clip path) once [outputs] land: each node that made a clip points at it, and a node that made
+ * a still ([com.abrah.nightmare.Value.Video.isStill]) points at none, its older clip included, so [clipOwner] finds no
+ * clip and Save, Share and the keep treat its poster as the picture it is.
+ */
+fun videosAfter(
+    videos: Map<String, String>,
+    outputs: Map<String, com.abrah.nightmare.Value>,
+): Map<String, String> {
+    val made = outputs.mapNotNull { (id, v) -> (v as? com.abrah.nightmare.Value.Video)?.let { id to it } }
+    if (made.isEmpty()) return videos
+    val (stills, clips) = made.partition { it.second.isStill }
+    return videos - stills.map { it.first }.toSet() + clips.associate { (id, v) -> id to v.path }
+}
+
+/**
  * ⭐⭐⭐ **Which node OWNS the clip this poster is a still of** — or null.
  *
  * ⚠⚠⚠ **Filter first, then pick.** `Value.Video.previewImage()` hands the
