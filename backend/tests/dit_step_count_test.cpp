@@ -108,8 +108,10 @@ int main() {
     expect(shown.back() == -1, "other totals ignored");
   }
 
-  // TG-019: a reference or img2img encode of exactly `steps` tiles runs before sampling. The engine wrapper routes
-  // its tiles as total 0 (outside "generating image:"), so they never count and the sampler starts from 0 after them.
+  // TG-019: a reference or img2img encode of exactly `steps` tiles runs before sampling, and the engine wrapper routes
+  // its tiles as total 0 (outside "generating image:"). This block only pins that offer() drops a total of 0 and the
+  // sampler then counts from 0; it cannot fail for a pin that moves "generating image:" before the encodes (the tiles
+  // would then come as k of steps). The real guard is the wrapper's window and the engine's log order, not this test.
   {
     std::vector<Ev> evs;
     for (int t = 0; t <= 4; ++t) evs.push_back({t, 0});  // 4 tiles of the encode
