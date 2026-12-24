@@ -12244,7 +12244,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ Whether the engine was stuck when Cancel was pressed ([cancelRun]); read by [run]'s cancel, cleared at its end. */
     private var stuckAtCancel = false
 
-    private fun run(
+    /** ⭐ What the run bar says when a run ends on a [Throwable] that is not a failure the run reported itself. */
+    private fun thrownMessage(e: Throwable): String =
+        if (e is OutOfMemoryError) text(R.string.run_no_memory)
+        else text(R.string.run_threw, listOfNotNull(e.javaClass.simpleName, e.message).joinToString(": "))
+
+    @androidx.annotation.VisibleForTesting
+    internal fun run(
         label: String,
         /** ⭐ The catalogue models this run loads, when the caller knows them ([runsBesideDownload]). */
         uses: (() -> List<String>)? = null,
@@ -12335,6 +12341,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // project has already lost a session to an op that failed in
                 // silence (`notes/HANDOFF.md` §5).
                 say("$label threw ${e.javaClass.simpleName}: ${e.message}", bad = true)
+                // ⚠⚠ Review error-paths-1: a log line only, and an OutOfMemoryError or a missing native library ended
+                // the Run with no red line, no report and the "done" chime ([RunAlert] reads [runError] below).
+                // ⚠ Errors only on the run bar: an Exception that gets here may follow a [runError] the block wrote.
+                ErrorReport.record(e)
+                if (e is Error && label != "health") runError = thrownMessage(e)
             } finally {
                 // ⚠ FIRST in the finally: every other line here can throw, and a
                 // breadcrumb left behind turns the next routine reclaim into a

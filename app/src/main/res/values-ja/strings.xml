@@ -983,6 +983,8 @@
 <string name="post_adjust_now">調整</string>
 <string name="post_failed">変更できませんでした：%1$s</string>
 <string name="post_no_memory">メモリが足りません</string>
+<string name="run_no_memory">メモリが足りません。サイズを下げるか他のアプリを閉じて、もう一度実行してください。</string>
+<string name="run_threw">エラーで実行が止まりました（%1$s）。もう一度実行するか、レポートを共有してください。</string>
 <string name="cd_look_back">前の仕上がり</string>
 <string name="cd_look_forward">次の仕上がり</string>
 <string name="post_processing">後処理</string>

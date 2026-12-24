@@ -969,6 +969,8 @@
     <string name="post_adjust_now">调整</string>
     <string name="post_failed">未更改：%1$s</string>
     <string name="post_no_memory">手机内存不足</string>
+    <string name="run_no_memory">手机内存不足。请调小尺寸或关闭其他应用，然后重新运行。</string>
+    <string name="run_threw">运行因错误而停止（%1$s）。请重新运行，或分享报告。</string>
     <string name="cd_look_back">上一个效果</string>
     <string name="cd_look_forward">下一个效果</string>
     <string name="post_processing">后期处理</string>
