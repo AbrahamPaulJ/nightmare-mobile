@@ -2280,7 +2280,8 @@ class SdSampler(
 
     /**
      * ⭐ The mask PICTURE as a mask layer (GitHub #179): the `mask` wire, else the picture loaded in the mask editor
-     * ([MASK_IMAGE]); white = repaint, black = keep, grey in between, stretched over the whole photo. Exact (the node's
+     * ([MASK_IMAGE]); white = repaint, black = keep, grey in between, or for a picture with see-through parts (a
+     * cut-out) solid = repaint, clear = keep ([InpaintPixels.lumaAlpha]), stretched over the whole photo. Exact (the node's
      * grow and feather do not spread it: it is drawn as given) and in a layer of its own, so brush strokes add to it and
      * an Invert or Erase painted before it does not reach in. Null when there is none.
      */
