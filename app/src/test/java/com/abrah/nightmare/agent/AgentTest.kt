@@ -121,4 +121,27 @@ class AgentTest {
         // ⚠ Read in params too, not only the prompt.
         assertNotNull(AgentTools.refusal(JSONObject().put("params", JSONObject().put("prompt", JSONObject().put("prompt", "underage, explicit")))))
     }
+
+    private fun nothing() = JSONObject().put("role", "assistant").put("content", JSONObject.NULL)
+
+    /** ⭐ Review round 3: an empty answer showed nothing, and its null message made the provider refuse every later turn. */
+    @Test
+    fun anEmptyAnswerIsSaidAndKeptOutOfTheConversation() {
+        val model = Script(nothing(), words("Hello."))
+        val agent = Agent(model, Tools(), "sys")
+        val shown = mutableListOf<ChatItem>()
+        agent.send("hi", { shown += it })
+        assertEquals(listOf(ChatItem.Error(Agent.EMPTY_ANSWER)), shown)
+        agent.send("hi again", {})
+        val sent = model.seen[1]
+        assertEquals(listOf("system", "user", "user"), (0 until sent.length()).map { sent.getJSONObject(it).getString("role") })
+    }
+
+    /** ⚠ Some models end a turn that used a tool with an empty answer: the picture is there, and no error is shown. */
+    @Test
+    fun anEmptyAnswerAfterAToolIsNoError() {
+        val shown = mutableListOf<ChatItem>()
+        Agent(Script(toolCall("c1", "run_flow", "{}"), nothing()), Tools(), "sys").send("a fox", { shown += it })
+        assertTrue(shown.none { it is ChatItem.Error })
+    }
 }

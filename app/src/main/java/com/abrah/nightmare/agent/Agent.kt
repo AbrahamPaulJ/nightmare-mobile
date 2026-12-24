@@ -57,7 +57,7 @@ class Agent(private val model: ChatModel, private val tools: ToolBox, system: St
 
     fun send(text: String, emit: (ChatItem) -> Unit, cancelled: () -> Boolean = { false }) {
         history.put(JSONObject().put("role", "user").put("content", text))
-        repeat(MAX_STEPS) {
+        repeat(MAX_STEPS) { step ->
             if (cancelled()) return
             val msg = try {
                 model.complete(history, tools.specs)
@@ -67,6 +67,13 @@ class Agent(private val model: ChatModel, private val tools: ToolBox, system: St
             }
             val content = msg.optString("content").takeIf { !msg.isNull("content") && it.isNotBlank() }
             val calls = msg.optJSONArray("tool_calls")?.takeIf { it.length() > 0 }
+            // ⚠⚠ Nothing said and nothing asked for (a reasoning model that spent the whole reply thinking): kept out of the
+            // history, where providers refuse an assistant message with neither, so every later message failed too. Said only
+            // when the turn did nothing: after a tool, some models end with an empty answer and the work is there to see.
+            if (content == null && calls == null) {
+                if (step == 0) emit(ChatItem.Error(EMPTY_ANSWER))
+                return
+            }
             // ⚠ Echoed back as the provider sent it, minus fields some providers refuse on input.
             history.put(
                 JSONObject().put("role", "assistant").put("content", content ?: JSONObject.NULL)
@@ -104,5 +111,6 @@ class Agent(private val model: ChatModel, private val tools: ToolBox, system: St
 
     companion object {
         const val MAX_STEPS = 12
+        const val EMPTY_ANSWER = "the model sent an empty answer. Send your message again, or choose another model in the setup"
     }
 }
