@@ -73,6 +73,7 @@
     <string name="use">使用</string>
     <string name="in_use">使用中</string>
     <string name="rename_node">节点名称</string>
+    <string name="rename_node_bad">节点名称不能包含 / \\ 或 :，也不能是“.”或“..”</string>
     <string name="run_starting">正在启动…</string>
     <string name="run_forming_cd">正在成形的图片</string>
     <string name="run_preparing">准备中</string>
@@ -1146,6 +1147,7 @@
     <string name="api_listening_title">Nightmare API 正在监听</string>
     <string name="api_stop">停止</string>
     <string name="api_busy_rendering">API 或代理正在生成，完成后再运行</string>
+    <string name="delete_busy_rendering">API 或代理正在生成，完成后再删除</string>
     <string name="agent_title">对话</string>
     <string name="agent_note">代理是使用你自己密钥的 AI 模型。它会查看已安装的内容、选择工作流、编写提示词并在这里运行。你的消息和工具的回复会发送给你选择的服务商；除非它要求查看某张图片，图片都留在手机上。Nightmare 本身不会向任何地方发送任何内容。</string>
     <string name="agent_provider">服务商</string>

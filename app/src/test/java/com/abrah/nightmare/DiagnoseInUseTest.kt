@@ -17,6 +17,9 @@ class DiagnoseInUseTest {
     private val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val ops = HarnessOps(ctx, object : HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} })
 
+    /** ⚠ A view model run another class left under way (nobody turns its main thread) still counts as a backend user. */
+    @org.junit.Before fun noRunLeftOver() = BackendIdle.resetForTest()
+
     /** ⭐ Audit A04-4: Diagnose rolls the picture's and the fix's seed once, so every leg renders the same graph. */
     @Test
     fun theSeedsOfADiagnosedPictureAreRolledOnce() {

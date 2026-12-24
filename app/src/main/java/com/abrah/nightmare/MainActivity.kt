@@ -110,6 +110,11 @@ class MainActivity : ComponentActivity() {
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
         ) {
             BackendIdle.pressure()
+            // ⭐ The Results pictures too: caches of files on disk, decoded again on demand. ⚠ Real pressure
+            // only, not UI_HIDDEN: a trip to the share sheet must not blank the viewer for a decode on return.
+            runCatching { harnessViewModel().trimPictureCaches() }
+            // ⭐ The executor's pictures past their budget, when nothing is running (the canvas keeps its own).
+            runCatching { harnessViewModel().trimImagesForMemory() }
         }
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
             level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
@@ -142,12 +147,13 @@ class MainActivity : ComponentActivity() {
         if (!isChangingConfigurations) BackendIdle.hidden()
         // ⭐ The autosave, flushed here: the view model outlives the activity ([AppViewModels]), so its onCleared no
         // longer runs when the app is closed.
-        if (!isChangingConfigurations) runCatching {
-            androidx.lifecycle.ViewModelProvider(
-                AppViewModels, androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(application),
-            )[HarnessViewModel::class.java].flushAutosave()
-        }
+        if (!isChangingConfigurations) runCatching { harnessViewModel().flushAutosave() }
     }
+
+    /** ⚠ The process-wide view model ([AppViewModels]), the one the screen draws. */
+    private fun harnessViewModel(): HarnessViewModel = androidx.lifecycle.ViewModelProvider(
+        AppViewModels, androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(application),
+    )[HarnessViewModel::class.java]
 
     /**
      * ⭐ Closed, not stepped away from — backed out of, or swiped from recents
@@ -720,6 +726,8 @@ fun HarnessScreen(
             onResults = { vm.setResultsVisible(true) },
             // ⚠ The FLOW view, also while a library sheet is up: the canvas stays itself behind it.
             mainView = vm.canvasView,
+            // A library destination is up (canvasView then differs from mainView), Settings, or the LoRA browser.
+            covered = !vm.mainView.isCanvas || !vm.showCanvas || vm.loraBrowser != null,
             onView = vm::openDestination,
             nodesVertical = vm.nodesVertical,
             hideChat = vm.hideChat,

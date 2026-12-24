@@ -539,9 +539,12 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
     ) return true
     val hasImage = node.inputs["image"] != null
     val painted = !com.abrah.nightmare.MaskNode.opsOf(node.type, node.params).isNullOrBlank()
+    // ⭐ A mask PICTURE, wired or picked, is a mask too (review canvas-and-mask-3): Only masked and Stitch act on it.
+    val hasPicture = node.inputs[com.abrah.nightmare.SdSampler.MASK_PORT] != null ||
+        !node.params[com.abrah.nightmare.SdSampler.MASK_IMAGE].isNullOrBlank()
     // ⚠ A `sample` type declares none of the mask widgets, so this branch never
     // fires for one — it is the inpaint types that need the conditional.
-    val hasMask = painted
+    val hasMask = painted || hasPicture
     return when (name) {
         // ⚠ Nothing to start FROM, so nothing to soften. `start_from`, `pad` and
         // `encode_seed` are not listed because the sampler no longer declares
@@ -551,8 +554,10 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
         // The mask half only exists once something is painted or wired.
         com.abrah.nightmare.MaskCropNode.ONLY_MASKED,
         com.abrah.nightmare.PasteNode.STITCH,
-        "grow", "feather",
         -> !hasMask
+        // ⚠ …but grow and feather only act on painting: the picture is exact. (On an inpaint node the Mask tab rule above hides them first.)
+        "grow", "feather",
+        -> !painted
         else -> false
     }
 }

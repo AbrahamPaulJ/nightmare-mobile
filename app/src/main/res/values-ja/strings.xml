@@ -86,6 +86,7 @@
 <string name="use">使う</string>
 <string name="in_use">使用中</string>
 <string name="rename_node">ノード名</string>
+<string name="rename_node_bad">ノード名に / \\ : は使えず、「.」や「..」だけの名前にもできません</string>
 <string name="run_starting">開始中…</string>
 <string name="run_forming_cd">生成中の画像</string>
 <string name="run_preparing">準備中</string>
@@ -1160,6 +1161,7 @@
 <string name="api_listening_title">Nightmare API が待ち受け中です</string>
 <string name="api_stop">停止</string>
 <string name="api_busy_rendering">API またはエージェントが描画中です。終わってからもう一度実行してください</string>
+<string name="delete_busy_rendering">API またはエージェントが描画中です。描画が終わってから削除してください</string>
 <string name="agent_title">チャット</string>
 <string name="agent_note">エージェントは、あなた自身のキーで使う AI モデルです。インストール済みの内容を読み取り、フローを選び、プロンプトを書いて、ここで実行します。あなたのメッセージとツールの応答は、選んだプロバイダーに送信されます。画像は、エージェントが見せてほしいと求めない限り端末の外に出ません。Nightmare 自体が何かをどこかへ送信することは決してありません。</string>
 <string name="agent_provider">プロバイダー</string>

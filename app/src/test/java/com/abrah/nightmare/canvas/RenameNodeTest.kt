@@ -91,6 +91,21 @@ class RenameNodeTest {
         assertEquals(s, s.renameNode("text", "pro:mpt"))
     }
 
+    /**
+     * ⚠⚠ A name that names a path ('/', '\\', "." or "..") is refused with the message it is given, and the
+     * graph is left alone. Accepted, "sky/sea" saved fine and every later load refused the flow, so the
+     * autosave, the saved flow and each result's Reopen were lost.
+     */
+    @Test
+    fun aNameThatNamesAPathIsRefusedWithItsMessage() {
+        val s = state()
+        for (bad in listOf("sky/sea", "1\\2", ".", "..", "pro:mpt")) {
+            val after = s.renameNode("text", bad, "no slashes")
+            assertEquals("\"$bad\" was accepted", s.workflow, after.workflow)
+            assertEquals("no slashes", after.message)
+        }
+    }
+
     /** ⚠ Blank, whitespace-only, and unknown sources all leave the state alone. */
     @Test
     fun blankAndUnknownAreRefused() {

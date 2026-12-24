@@ -521,21 +521,61 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠⚠ Live = still in the store OR still referenced by the canvas. The
         // store keeps 12 and has no disk behind it, so a picture the canvas
         // still shows may exist ONLY here; dropping it would blank its node.
-        if (bitmaps.size >= BITMAP_CACHE) {
-            val c = canvas
-            val shown = buildSet {
-                c.previews.values.forEach { add(it.first) }
-                c.beforePreviews.values.forEach { add(it.first) }
-                // ⚠ The ControlNet hints too: they live only in the 12-entry store, and a pruned
-                // one left its Swap node blank with a signature that said it was done.
-                c.controlHints.values.forEach { add(it.first) }
-                addAll(c.rendered.values)
-                c.viewing?.let { add(it) }
-            }
+        // ⚠ Also once the store is full: it is evicting then, and below 24 entries this map
+        // pinned the pixels of pictures the store had already let go.
+        if (bitmaps.size >= BITMAP_CACHE || ops.images.size >= ops.images.limit) {
+            val shown = shownImageIds()
             bitmaps.keys.retainAll { it in ops.images || it in shown }
         }
         bitmaps[id] = b
         return b
+    }
+
+    /** ⚠ The image ids the canvas draws, which must outlive the store ([imageFor], [trimImageStore]). */
+    private fun shownImageIds(): Set<String> {
+        val c = canvas
+        return buildSet {
+            c.previews.values.forEach { add(it.first) }
+            c.beforePreviews.values.forEach { add(it.first) }
+            // ⚠ The ControlNet hints too: they live only in the 12-entry store, and a pruned
+            // one left its Swap node blank with a signature that said it was done.
+            c.controlHints.values.forEach { add(it.first) }
+            addAll(c.rendered.values)
+            c.viewing?.let { add(it) }
+            // ⚠ Each Output's original and the look before the one shown: [PostLooks.Host.show] keeps them in the
+            // store on purpose, and the looks row and Compare read them only from here, never from [LookCache].
+            for (n in c.workflow.graph.nodes) if (n.type == MediaOutputNode.name) postLooks.of(n.id)?.let { l ->
+                add(l.original.imageId)
+                l.previous?.let { add(it.imageId) }
+            }
+        }
+    }
+
+    /**
+     * ⭐ The executor's pictures past [ImageStore.budgetFor] go, except those the canvas draws.
+     * ⚠⚠ Between runs only ([ImageStore.trimTo]): a Run's start prunes the executor's cache
+     * against the store, so a node whose picture went runs again.
+     */
+    private fun trimImageStore() {
+        val shown = shownImageIds()
+        ops.images.trimTo(imageStoreBudget, shown)
+        bitmaps.keys.retainAll { it in ops.images || it in shown }
+    }
+
+    /** ⚠ Read once: `/proc/meminfo` is a file, and this is asked on the main thread. */
+    private val imageStoreBudget by lazy { ImageStore.budgetFor(DeviceProbe.totalRamBytes()) }
+
+    /** ⭐ Memory pressure ([MainActivity.onTrimMemory]): the store is trimmed when nothing is running. */
+    fun trimImagesForMemory() {
+        if (busy || RunLock.heldBy != null || previewJob?.isActive == true) return
+        trimImageStore()
+    }
+
+    /** ⭐ A canvas Run or sweep is about to start: what is only cached gives its memory to the render. */
+    private fun releaseBeforeRun() {
+        // ⭐ The Results pictures, unless Results is on screen.
+        if (!showWorkflows && viewingResult == null) trimPictureCaches()
+        trimImageStore()
     }
 
     // ---- workflows -------------------------------------------------------
@@ -786,7 +826,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ The ONE "still rendering" refusal every path that replaces or retargets the canvas calls. */
     private fun refuseWhileRendering(label: String): Boolean {
-        if (!runLog.running) return false
+        if (!runLog.running && !renderStarting) return false
         say("\"$label\" not opened. This flow is still rendering", bad = true)
         workflowError = "Still rendering. Wait for it to finish, or close the run."
         return true
@@ -2378,11 +2418,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐ "Stop and exit" (Back while busy, or the notification's Exit): the run, the queued downloads and the one in
      * flight all end, so nothing starts again while the activity finishes. ⚠ The queue first: a cancelled install
      * starts the next queued one ([installing]'s setter).
+     *
+     * ⚠ Review concurrency-3: an API client's or the agent's render ([RunLock] held by other than the canvas) sets no
+     * `busy`, so [cancelRun] returns at once, yet the dialog is shown for it and says Stop. Stopped as the
+     * API's own `/cancel` stops it ([com.abrah.nightmare.api.ApiCore.cancelRunning]): the client is answered "cancelled".
      */
     fun stopAll() {
         downloadQueue = emptyList()
         if (installing != null) cancelModelInstall()
         cancelRun()
+        if (RunLock.heldBy.let { it != null && it != BackendIdle.CANVAS }) {
+            Backend.abortInFlight()
+            HexAnima.cancelConversion()
+            com.abrah.nightmare.api.ApiCore.cancelRunning()
+        }
     }
 
     // ---- upscalers -------------------------------------------------------
@@ -6420,6 +6469,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             ?.let { if (HexMossKnobs.on(n)) it.coerceAtMost(HexMossKnobs.STEPS) else it } }
 
     fun deleteModel(spec: ModelSpec) {
+        // ⚠ Review concurrency-2: an API or agent render is not the canvas's `busy`, so Delete stayed enabled under it,
+        // stopped its backend and took the files it reads. Refused after the tap, in one sentence.
+        RunLock.heldBy?.takeIf { it != BackendIdle.CANVAS }?.let {
+            modelError = text(R.string.delete_busy_rendering)
+            say("${spec.label} not deleted. $it is rendering", bad = true)
+            return
+        }
         val ctx = getApplication<Application>()
         // ⚠⚠ The FILES go on IO: a 3 GB SDXL folder on the shared-storage FUSE
         // mount took 4.9 s, all of it on the main thread (`Skipped 582 frames`,
@@ -6730,10 +6786,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // and Swap flow build the flow on their next line and need the selection made at once.
         pendingSelect = spec.id
         if (spec.id == SelectedModel.id) return
-        if (busy && runLog.running) {
+        if (busy && (runLog.running || renderStarting)) {
             say("${spec.label} is selected when this run ends")
             viewModelScope.launch {
-                while (busy && runLog.running) kotlinx.coroutines.delay(250)
+                while (busy && (runLog.running || renderStarting)) kotlinx.coroutines.delay(250)
                 if (pendingSelect == spec.id) selectModel(spec, afterRun = true)
             }
             return
@@ -7377,8 +7433,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             //   neither            → the crop tab, as before
             val autoCrop = s.params[com.abrah.nightmare.SdSampler.AUTO_CROP].equals("true", ignoreCase = true)
             val inpaint = s.type in com.abrah.nightmare.INPAINT_TYPES
-            val autoMask = inpaint &&
-                s.params[com.abrah.nightmare.SdSampler.PICK_SELECT].equals("true", ignoreCase = true)
+            // ⚠ Ticked with every chip off (Clear empties them, review canvas-and-mask-6) masks nothing: painting is left.
+            val autoMask = inpaint && com.abrah.nightmare.MaskNode.masksItself(s)
             canvas = canvas.setParams(sid, params)
             val quiet = quietFrames.remove(sid)
             when {
@@ -8145,7 +8201,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⚠ Every per-result cache, on every delete path (only one used to clear any). */
     private fun forgetCached(id: String) {
         thumbs.remove(id); thumbOrder.remove(id)
-        fullImages.remove(id); fullImageOrder.remove(id)
+        fullImages.remove(id); fullBudget.remove(id)
         unreadable.remove(id)
         resultTagCache.remove(id)
     }
@@ -9581,8 +9637,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * app is slow" rather than as a missing cache.
      */
     private val fullImages = mutableStateMapOf<String, ImageBitmap>()
-    /** ⚠ Recency order for [fullImages] — oldest first. See [resultImage]. */
-    private val fullImageOrder = ArrayDeque<String>()
+    /** ⚠ Recency order and bytes for [fullImages], oldest first. See [resultImage]. */
+    private val fullBudget = CacheBudget(FULL_IMAGE_CACHE, FULL_IMAGE_BYTES)
     /** ⚠ Same purpose as [thumbLoading] — one decode in flight per id. */
     private val fullImageLoading = mutableSetOf<String>()
 
@@ -9599,33 +9655,38 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ Touch: this id is the most recently used now, not whenever it
             // first decoded — otherwise swiping back and forth across exactly
             // [FULL_IMAGE_CACHE] pictures evicts the one still on screen.
-            fullImageOrder.remove(id)
-            fullImageOrder.addLast(id)
+            fullBudget.touch(id)
             return it
         }
         if (fullImageLoading.add(id)) {
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                val got = runCatching { results.full(id)?.asImageBitmap() }
+                val got = runCatching { results.full(id)?.let { it.allocationByteCount.toLong() to it.asImageBitmap() } }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     fullImageLoading.remove(id)
-                    val bmp = got.getOrElse { return@withContext }
-                    if (bmp != null) {
-                        // ⚠⚠ Evict the SINGLE oldest entry, not the whole map.
+                    val decoded = got.getOrElse { return@withContext }
+                    if (decoded != null) {
+                        // ⚠⚠ Evict the OLDEST entries, not the whole map.
                         // `clear()` here used to wipe every cached bitmap the
                         // moment a 13th distinct result was viewed, so paging
                         // through more than a dozen kept pictures (or a batch)
                         // re-decoded on almost every swipe.
-                        fullImageOrder.addLast(id)
-                        while (fullImages.size >= FULL_IMAGE_CACHE) {
-                            val oldest = fullImageOrder.removeFirstOrNull() ?: break
-                            fullImages.remove(oldest)
-                        }
-                        fullImages[id] = bmp
+                        // ⚠ By bytes too: an upscaled result decodes at 2048² (16.8 MB), not 1024².
+                        for (oldest in fullBudget.add(id, decoded.first)) fullImages.remove(oldest)
+                        fullImages[id] = decoded.second
                     } else markUnreadable(id, "full-size")
                 }
             }
         }
         return null
+    }
+
+    /**
+     * ⭐ Memory pressure, or a Run started away from Results: the Results
+     * pictures go. Both maps are only caches of the files on disk, so the cost is a decode.
+     */
+    fun trimPictureCaches() {
+        fullImages.clear(); fullBudget.clear()
+        thumbs.clear(); thumbOrder.clear()
     }
 
     /** ⚠ Read per picture as it is swiped to, from that result's stored flow. */
@@ -11598,6 +11659,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * four samplers and one of everything upstream.
      */
     fun runBatch(spec: BatchSpec) = run("batch", ::canvasModels) {
+        releaseBeforeRun()
         fitChainedImageToImage()
         // ⭐⭐ **Seeds are rolled HERE, once per sweep**, and written into the
         // axis before anything expands. ⚠ Once, and at the start: expanding a
@@ -11904,6 +11966,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun runCanvas(auto: Boolean) = run("canvas", ::canvasModels) {
         autoRetry = auto
         lookKeeper.flush()
+        releaseBeforeRun()
         // ⭐⭐ **Run shows the CANVAS** — the user's call, 2026-09-23: the node
         // sheet closes so the run is watched where it happens, and its errors
         // land where they are already shown. ⚠ `editing` is then the signal
@@ -12638,7 +12701,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         /** ⭐ A DiT stream silent this long at Cancel is a stuck engine, not a slow step (see `run`'s cancel). */
         const val STUCK_QUIET_MS = 30_000L
 
-        /** ⚠ Ten 1024² bitmaps is ~40 MB — past this the map is dropped whole. */
+        /** ⚠ Twelve 1024² bitmaps is ~50 MB; the oldest goes first ([CacheBudget]). */
         const val FULL_IMAGE_CACHE = 12
 
         /** ⚠ Its own tag so `logcat -s NmPreview` is the whole story, with no Run noise. */
@@ -12704,6 +12767,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠ Read BEFORE the hang-up: it closes the stream, and the catch in [run] would then see none.
         // ⚠ FIXREVIEW-1: a second Cancel finds the stream already closed; it must not write false over a true.
         stuckAtCancel = stuckAtCancel || engineStuck(Backend.streaming(), Backend.quietForMs())
+        upscaleAtCancel = upscaleAtCancel || Backend.sendingBytes()
         Backend.abortInFlight()
         // ⚠ Audit A04-1: the 8 Gen 1 route's converter, minutes inside the launch with nothing else to cancel.
         HexAnima.cancelConversion()
@@ -12744,6 +12808,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     /** ⭐ What holds the latch, while [busy]. */
     private var runLabel = ""
 
+    /**
+     * ⭐ A Run, a sweep or an enlargement has the latch, and its first lines, which start [runLog], have not run yet:
+     * [run] first waits for [BackendIdle.begin], up to 5 s behind a stop in progress. ⚠ It is a render already: a model
+     * selected or a flow opened in that wait retargeted or replaced the flow it was about to render.
+     * ⚠ Not for the other labels: they never start a run log, and Use must select at once beside a health check.
+     */
+    private var renderStarting = false
+
     /** ⭐ Whether the engine was stuck when Cancel was pressed ([cancelRun]); read by [run]'s cancel, cleared at its end. */
     private var stuckAtCancel = false
 
@@ -12751,6 +12823,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun thrownMessage(e: Throwable): String =
         if (e is OutOfMemoryError) text(R.string.run_no_memory)
         else text(R.string.run_threw, listOfNotNull(e.javaClass.simpleName, e.message).joinToString(": "))
+
+    /** ⭐ Review concurrency-4: Cancel cut an upscale's request ([Backend.sendingBytes]); read by [run]'s cancel, cleared at its end. */
+    private var upscaleAtCancel = false
 
     @androidx.annotation.VisibleForTesting
     internal fun run(
@@ -12785,6 +12860,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         busy = true
         runLabel = label
+        renderStarting = label == "canvas" || label == "batch" || label == POST_RUN
         // ⚠ Both ends, for the same reason [applyNodeModel] does it: the
         // readout must stop saying "idle" the moment Run is pressed, not up to
         // two seconds later.
@@ -12798,7 +12874,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val startedAt = android.os.SystemClock.elapsedRealtime()
         var cancelled = false
         runJob = viewModelScope.launch {
+            // ⭐ Review concurrency-1: the whole run uses the backend and keeps the CPU awake, not only a graph's
+            // [HarnessOps.runWorkflow]. UltraFix, auto mask and the canvas's own launch before its graph called the
+            // backend unmarked, so a minute out of sight (or the notification's Free memory) stopped it under them.
+            // ⚠ Set inside the NonCancellable hop: a cancel can land as it returns, and the finally must still end it.
+            var marked = false
             try {
+                withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+                    BackendIdle.begin()
+                    RunWakeLock.begin(getApplication())
+                    marked = true
+                }
+                // ⚠ No suspension from here to the block's `runLog =`, so no moment in between reads as idle.
+                renderStarting = false
                 block()
                 if (runError == null && BackendProcess.launchedHexAnima) hangs.worked(BackendProcess.launches)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -12835,6 +12923,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         BackendProcess.stop()
                     }
                 }
+                // ⚠ Review concurrency-4: the backend does not notice a hang-up during an upscale and runs it to its end.
+                // A server that holds no model only for upscales is stopped instead (the next upscale starts it again),
+                // so a CPU upscale does not go on beside the next Run. One that holds a model keeps it.
+                if (upscaleAtCancel && BackendProcess.upscalerServer) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                        say("the upscale was cancelled, so its upscaler was stopped")
+                        BackendProcess.stop()
+                    }
+                }
                 throw e
             } catch (e: Throwable) {
                 // ⚠⚠ Throwable, not Exception. `UnsatisfiedLinkError` from a
@@ -12855,8 +12952,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // false crash report — the one thing this was asked not to do.
                 CrashReport.clear(getApplication())
                 RunLock.release(BackendIdle.CANVAS)
+                if (marked) {
+                    runCatching { BackendIdle.end() }
+                    runCatching { RunWakeLock.end() }
+                }
                 settleRunLog()
                 stuckAtCancel = false
+                upscaleAtCancel = false
+                renderStarting = false
                 busy = false
                 runJob = null
                 refreshLoad()

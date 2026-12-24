@@ -41,4 +41,16 @@ object RunWakeLock {
         runCatching { lock?.takeIf { it.isHeld }?.release() }
         lock = null
     }
+
+    /** ⚠ Tests only. */
+    @Synchronized
+    internal fun heldForTest(): Boolean = lock?.isHeld == true
+
+    /** ⚠ Tests only: a run another class left under way still counts as a holder. */
+    @Synchronized
+    internal fun resetForTest() {
+        holders = 0
+        runCatching { lock?.takeIf { it.isHeld }?.release() }
+        lock = null
+    }
 }

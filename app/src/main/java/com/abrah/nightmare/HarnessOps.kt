@@ -128,6 +128,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // start one and wait for /health.
             switchKey = { key -> relaunch(key) },
             loadedKey = { BackendProcess.launchedKey },
+            // ⭐ A failed switch says the launch's own refusal, as a failed pre-run launch does.
+            switchRefusal = { BackendProcess.lastRefusal },
             // ⭐ The NSFW output filter: a no-op while it is off ([ContentFilter.screen]).
             screen = { v -> ContentFilter.screen(ctx, images, v) },
         )
@@ -3298,7 +3300,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // QNN runtime first, so a song was refused offline and the server stayed resident beside the engine.
         if (namesNoKey && needsNoServer(graph)) return true
         if (namesNoKey) return ensureBackend(noModel = true)
-        return ensureBackend(launchKeyFor(graph, types, BackendProcess.launchedKey))
+        return ensureBackend(preRunKeyFor(graph, types, BackendProcess.launchedKey))
     }
 
     /**

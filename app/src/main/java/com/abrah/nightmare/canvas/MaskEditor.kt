@@ -330,7 +330,10 @@ fun MaskEditor(
             // NEW finger-down while the fingers are still on the glass, so a pinch
             // produces exactly one small step and then dies. zoom/pan are state
             // delegates, so capturing them once does NOT freeze the transform.
-            .pointerInput(brushRadiusFrac, tool) {
+            // ⚠⚠ …but a new [viewKey] makes NEW zoom and pan states, and a handler started before it kept writing
+            // the old ones: a pinch showed nothing and strokes went through an unseen zoom (review canvas-and-mask-7).
+            // Keyed on it, the handler restarts only when the picture changes, never on its own output.
+            .pointerInput(brushRadiusFrac, tool, viewKey) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     // ⭐ Kept, like `NmPreview`: where every touch on the frame

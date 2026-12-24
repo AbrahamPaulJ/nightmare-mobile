@@ -472,21 +472,19 @@ internal fun MaskToolbar(
     // whatever was done last: a stroke, a tap, Invert, Clear on the image; an
     // object kept, moved, turned, flipped, resized, removed; a ring width; a
     // Reset; a deleted layer ([EditHistory]; the user's ask, 2026-09-24).
-    // ⚠ The auto-mask chips are left out — each chip is its own on/off — and
-    // so are grow and feather.
+    // ⭐ The auto-mask chips are in it too since Clear empties them (review
+    // canvas-and-mask-6), so a chip turned on or off is an Undo step like the
+    // mask picture's. ⚠ Grow and feather are left out.
     val strokes = com.abrah.nightmare.MaskState(stored.ops.filterNot { it is com.abrah.nightmare.MaskOp.Pick })
-    val snapshot = MaskSnapshot(
-        strokes.encode(),
-        nodeParams[com.abrah.nightmare.AddObjects.PARAM].orEmpty(),
-        nodeParams[com.abrah.nightmare.AddObjects.ORIGINAL].orEmpty(),
-    )
+    val snapshot = MaskSnapshot.of(strokes, nodeParams)
     val history = rememberEditHistory(nodeId, snapshot)
     fun restore(to: MaskSnapshot) {
         val ops = com.abrah.nightmare.MaskState.decode(to.strokes).ops
         onEditMask(nodeId) { it.copy(ops = ops) }
-        if (to.objects != snapshot.objects) onSetParam(com.abrah.nightmare.AddObjects.PARAM, to.objects)
-        if (to.originals != snapshot.originals) onSetParam(com.abrah.nightmare.AddObjects.ORIGINAL, to.originals)
+        for ((name, value) in snapshot.paramWrites(to)) onSetParam(name, value)
     }
+    // ⭐ Where Clear goes, and whether that is anywhere at all: what enables the button.
+    val clearedTo = snapshot.cleared(autoMask = pickSelect)
     /** ⚠ Past what the window recorded, Undo drops the image's last op. */
     fun undoFallback(): MaskSnapshot? =
         if (strokes.isEmpty) null else snapshot.copy(strokes = strokes.dropLast().encode())
@@ -938,15 +936,12 @@ internal fun MaskToolbar(
                     )
                 }
                 HintIconButton(
-                    // ⚠⚠ The image's mask and nothing else — the objects and
-                    // their rings stay (the user's call, 2026-09-24).
-                    onClick = {
-                        onEditMask(nodeId) { it.cleared() }
-                        // ⭐ …and the mask picture, which is part of what Clear is shown to clear (GitHub #179).
-                        if (maskUri.isNotBlank()) onSetParam(com.abrah.nightmare.SdSampler.MASK_IMAGE, "")
-                    },
+                    // ⚠⚠ The image's WHOLE mask: what is painted, the auto-mask chips and the mask picture (the owner's
+                    // call, 2026-12-24). The placed objects stay (his call, 2026-09-24).
+                    onClick = { restore(clearedTo) },
                     hint = stringResource(R.string.cd_clear_mask),
-                    enabled = !state.isEmpty,
+                    // ⚠ On what is STORED, not on what is drawn: a chip whose region is not found yet is still in the mask.
+                    enabled = clearedTo != snapshot,
                     // ⚠ Centred by hand: a FlowRow lines its items up at the TOP,
                     // which sat these 34dp buttons above the 32dp chips.
                     modifier = Modifier.align(Alignment.CenterVertically).size(34.dp),
@@ -1108,7 +1103,8 @@ internal fun MaskToolbar(
                 } else {
                     stringResource(
                         R.string.mask_covered,
-                        (MaskRaster.coverageFraction(shown) * 100).roundToInt(),
+                        // ⚠ At the framed cut's shape: [shown] is in its terms.
+                        (MaskRaster.frameCoverage(shown, source.width, source.height) * 100).roundToInt(),
                     )
                 }
             },
@@ -1297,8 +1293,42 @@ internal fun MaskToolbar(
 }
 
 
-/** ⭐ One step of the mask window's history: the image's strokes, the objects and their reset point ([EditHistory]). */
-internal data class MaskSnapshot(val strokes: String, val objects: String, val originals: String)
+/**
+ * ⭐ One step of the mask window's history: the image's strokes, the objects and their reset point ([EditHistory]),
+ * and the mask picture ([com.abrah.nightmare.SdSampler.MASK_IMAGE]): Clear took it with no way back (review
+ * canvas-and-mask-4), so picking, removing and clearing it are undo steps too. [picks] is the auto-mask chips
+ * ([com.abrah.nightmare.SdSampler.PICK_TARGETS], comma-separated), which Clear empties as well (canvas-and-mask-6).
+ */
+internal data class MaskSnapshot(
+    val strokes: String, val objects: String, val originals: String, val maskUri: String, val picks: String,
+) {
+    /**
+     * ⚠ Pure: this step with nothing masked on the image layer. The objects stay, and so do the chips while Show auto
+     * mask is off ([autoMask]): they are not in the mask then, and not on screen to be cleared.
+     */
+    fun cleared(autoMask: Boolean) = copy(
+        strokes = com.abrah.nightmare.MaskState().encode(), maskUri = "", picks = if (autoMask) "" else picks,
+    )
+
+    /** ⚠ Pure: the node params to write to go from this step to [to], only those that differ, in the order written. */
+    fun paramWrites(to: MaskSnapshot): List<Pair<String, String>> = buildList {
+        if (to.objects != objects) add(com.abrah.nightmare.AddObjects.PARAM to to.objects)
+        if (to.originals != originals) add(com.abrah.nightmare.AddObjects.ORIGINAL to to.originals)
+        if (to.maskUri != maskUri) add(com.abrah.nightmare.SdSampler.MASK_IMAGE to to.maskUri)
+        if (to.picks != picks) add(com.abrah.nightmare.SdSampler.PICK_TARGETS to to.picks)
+    }
+
+    companion object {
+        /** ⚠ Pure: the step [strokes] and the node's [params] make. */
+        fun of(strokes: com.abrah.nightmare.MaskState, params: Map<String, String>) = MaskSnapshot(
+            strokes.encode(),
+            params[com.abrah.nightmare.AddObjects.PARAM].orEmpty(),
+            params[com.abrah.nightmare.AddObjects.ORIGINAL].orEmpty(),
+            params[com.abrah.nightmare.SdSampler.MASK_IMAGE].orEmpty(),
+            com.abrah.nightmare.MaskNode.pickTargets(params).joinToString(","),
+        )
+    }
+}
 
 /**
  * ⭐ How see-through the objects are on the image layer — enough to paint the
@@ -1334,3 +1364,20 @@ private fun RowScope.LayerTool(
         )
     }
 }
+
+/**
+ * ⚠ Pure: the picture the mask editor shows and the frame its strokes are stored through, always as one pair: the cut
+ * with the rect it was cut for, or, until a cut lands, the [raw] photo with the whole frame. The photo was shown paired
+ * with the new crop, so a stroke made before the cut landed was stored off by the crop (review canvas-and-mask-7).
+ */
+internal fun <T> maskViewOf(raw: T, cut: Pair<T, CropRect>?): Pair<T, CropRect> = cut ?: (raw to CropRect.WHOLE)
+
+/**
+ * ⭐ The mask PICTURE ([com.abrah.nightmare.SdSampler.MASK_IMAGE]) as the sampler reads it: white = repaint, as an
+ * alpha mask ([com.abrah.nightmare.InpaintPixels.lumaAlpha]). Null when there is none, it cannot be read, or it masks
+ * nothing. ⚠ Blocking: off the main thread. Read by [rememberMaskPicture], for the mask window and the Mask tile.
+ */
+internal fun maskPictureAlpha(context: android.content.Context, uri: String): android.graphics.Bitmap? =
+    if (uri.isBlank()) null
+    else runCatching { com.abrah.nightmare.AddObjects.load(context, uri)?.let { com.abrah.nightmare.InpaintPixels.lumaAlpha(it) } }
+        .getOrNull()

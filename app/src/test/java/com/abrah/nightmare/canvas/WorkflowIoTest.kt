@@ -335,17 +335,39 @@ class WorkflowIoTest {
     // --- the namespaced type names -------------------------------------------
 
     @Test
-    fun pathIdsAreRefusedAndDuplicateIdsDropped() {
+    fun pathIdsAreRenamedAndDuplicateIdsDropped() {
         fun flow(vararg ids: String) = """{"format": 2,"nodes":[""" +
             ids.joinToString(",") { """{"id":"$it","type":"core.prompt","params":{},"inputs":{}}""" } + "]}"
-        assertThrows(WorkflowFormatError::class.java) { workflowFromJson(flow("../x")) }
-        assertThrows(WorkflowFormatError::class.java) { workflowFromJson(flow("..")) }
+        // ⚠⚠ Renamed, never refused: a refused id lost the user's autosave and saved flow on the next load.
+        assertEquals(listOf("..-x"), workflowFromJson(flow("../x")).workflow.graph.nodes.map { it.id })
+        assertEquals(listOf("node"), workflowFromJson(flow("..")).workflow.graph.nodes.map { it.id })
         // ⚠ A repeated id loads with the later copy dropped and a note, never refused (an autosave holding one
         // would otherwise fail to restore and lose the canvas).
         workflowFromJson(flow("p", "p")).let { assertEquals(1, it.workflow.graph.nodes.size); assertTrue(it.notes.isNotEmpty()) }
         assertEquals(1, workflowFromJson(flow("p")).workflow.graph.nodes.size)
     }
 
+
+    /**
+     * ⭐⭐ A flow saved with a node named "sky/sea" (the inspector once let it through) opens again: the node is
+     * renamed "sky-sea", taking a free name if that one is taken, and every wire to it follows, port and all.
+     */
+    @Test
+    fun aFlowSavedWithASlashInANodeNameOpensWithItsWires() {
+        val json = """{"format": 2,"nodes":[
+            {"id":"sky/sea","type":"core.prompt","params":{"prompt":"a cat"},"inputs":{},"x":10,"y":20,"w":300},
+            {"id":"sky-sea","type":"core.prompt","params":{},"inputs":{}},
+            {"id":"s","type":"sd15.sample","params":{},"inputs":{"prompt":"sky/sea"}},
+            {"id":"o","type":"core.output","params":{},"inputs":{"media":"s:image"}}
+        ]}"""
+        val w = workflowFromJson(json).workflow
+        assertEquals(listOf("sky-sea_2", "sky-sea", "s", "o"), w.graph.nodes.map { it.id })
+        assertEquals("a cat", w.graph.byId["sky-sea_2"]!!.params["prompt"])
+        assertEquals(Source("sky-sea_2"), w.graph.byId["s"]!!.inputs["prompt"])
+        assertEquals(Source("s", "image"), w.graph.byId["o"]!!.inputs["media"])
+        assertEquals(Pt(10f, 20f), w.positions["sky-sea_2"])
+        assertEquals(300f, w.sizes["sky-sea_2"])
+    }
 
     private fun fake(name: String, version: String) = object : NodeType {
         override val name = name

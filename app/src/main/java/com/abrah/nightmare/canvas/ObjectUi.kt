@@ -380,9 +380,8 @@ internal fun rememberMaskPicture(node: com.abrah.nightmare.Node, wired: ImageBit
     if (picture != null || uri.isNotBlank()) {
         LaunchedEffect(node.id, picture, uri) {
             alpha = withContext(pictureDispatcher) {
-                runCatching {
-                    (picture ?: AddObjects.load(context, uri))?.let { com.abrah.nightmare.InpaintPixels.lumaAlpha(it) }
-                }.getOrNull()
+                if (picture == null) maskPictureAlpha(context, uri)
+                else runCatching { com.abrah.nightmare.InpaintPixels.lumaAlpha(picture) }.getOrNull()
             }
         }
     }

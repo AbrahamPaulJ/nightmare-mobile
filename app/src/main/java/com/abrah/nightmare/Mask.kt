@@ -847,13 +847,21 @@ object MaskRaster {
         }
     }
 
-    /** What fraction of the frame is masked. ⚠ Sampled, not exact — it is a readout. */
-    fun coverageFraction(state: MaskState, sample: Int = 96): Float {
+    /**
+     * What fraction of the frame is masked. ⚠ Sampled, not exact: it is a readout.
+     * ⚠ Sampled at the FRAME's shape ([sampleH] for its height): a dab is sized by the width on both axes, so a square
+     * sample read a portrait frame's strokes up to h/w too high (review canvas-and-mask-5).
+     */
+    fun coverageFraction(state: MaskState, sampleW: Int = 96, sampleH: Int = sampleW): Float {
         if (state.isEmpty) return 0f
-        val bmp = rasterise(state, sample, sample)
-        val px = IntArray(sample * sample)
-        bmp.getPixels(px, 0, sample, 0, 0, sample, sample)
+        val bmp = rasterise(state, sampleW, sampleH)
+        val px = IntArray(sampleW * sampleH)
+        bmp.getPixels(px, 0, sampleW, 0, 0, sampleW, sampleH)
         bmp.recycle()
         return px.count { (it and 0xFF) >= 128 }.toFloat() / px.size
     }
+
+    /** ⭐ [coverageFraction] of a [frameW] x [frameH] frame, sampled 96 wide at the frame's shape: the readout's. */
+    fun frameCoverage(state: MaskState, frameW: Int, frameH: Int): Float =
+        coverageFraction(state, 96, (96f * frameH / frameW.coerceAtLeast(1)).roundToInt().coerceIn(1, 96 * 8))
 }
