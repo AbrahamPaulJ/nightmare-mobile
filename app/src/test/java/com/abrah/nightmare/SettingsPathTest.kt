@@ -36,4 +36,19 @@ class SettingsPathTest {
         val problems = docs.flatMap { f -> wrong(f.name, f.readText()) }.toList()
         assertEquals("", problems.joinToString("\n"))
     }
+
+    /** ⭐ Every English string a screen shows, and every Kotlin string literal (the local API's errors are not resources). */
+    @Test
+    fun appMessagesNameRealSettingsTabs() {
+        val problems = english.flatMap { (k, v) -> wrong("strings.xml/$k", v) }.toMutableList()
+        val literal = Regex("\"(?:[^\"\\\\]|\\\\.)*\"")
+        for (f in File("src/main/java").walkTopDown().filter { it.extension == "kt" }) f.useLines { lines ->
+            for (line in lines) {
+                val code = line.trimStart()
+                if (code.startsWith("*") || code.startsWith("/") || "//" in code.substringBefore('"')) continue
+                for (m in literal.findAll(code)) problems += wrong(f.name, m.value)
+            }
+        }
+        assertEquals("", problems.joinToString("\n"))
+    }
 }

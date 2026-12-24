@@ -243,7 +243,7 @@ class MiniHttp(
         }
         val method = first[0].uppercase()
         if (length > OPEN_BODY && admit?.invoke(Request(method, path, query, headers, ByteArray(0), peer)) == false) {
-            throw BadRequest(401, "a token is needed. Settings → API on the phone")
+            throw BadRequest(401, "a token is needed: Settings → Advanced → API on the phone")
         }
         val body = ByteArray(length.toInt())
         var got = 0

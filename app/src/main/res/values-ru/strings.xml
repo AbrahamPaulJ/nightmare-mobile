@@ -361,7 +361,7 @@
     <string name="lb_early_access_until">Ранний доступ до %1$s</string>
     <string name="lb_err_region">Поиск CivitAI недоступен в вашем регионе. Вставьте ссылку на модель CivitAI, используйте Hugging Face или VPN.</string>
     <string name="lb_err_key">Для этой LoRA нужен ваш API-ключ CivitAI.</string>
-    <string name="lb_err_bad_key">CivitAI отклонил API-ключ. Проверьте его ниже или в Настройки → Загрузки.</string>
+    <string name="lb_err_bad_key">CivitAI отклонил API-ключ. Проверьте его ниже или в Настройки → Модели → CivitAI.</string>
     <string name="lb_err_network">Не удалось связаться с сайтом: %1$s</string>
     <string name="lb_key_banner">Большинство LoRA с CivitAI скачиваются только с вашим бесплатным API-ключом: civitai.com → Account settings → API Keys.</string>
     <string name="lb_key_link_checkpoints">Некоторым чекпойнтам нужен ключ CivitAI: добавьте его в Настройках</string>
@@ -792,7 +792,7 @@
     <string name="upscale_pictures_only">Увеличивать можно изображения, но не клипы</string>
     <string name="upscale_too_big">Слишком большое для увеличения: %1$dx%2$d. Допускаются изображения с длинной стороной до %3$d пкс (%4$d пкс после увеличения 2x).</string>
     <string name="run_already_running">уже выполняется другая задача: повторите после её завершения</string>
-    <string name="models_finish_move">%1$s частично осталась в другой папке моделей: завершите перенос в разделе «Настройки → Загрузки»</string>
+    <string name="models_finish_move">%1$s частично осталась в другой папке моделей: завершите перенос в разделе «Настройки → Модели → Папка моделей»</string>
     <string name="models_use_named">Использовать %1$s</string>
     <string name="models_use_video">Использовать модели видео</string>
     <string name="run_picture_not_in_memory">Изображения больше нет в памяти: запустите процесс снова</string>
@@ -1410,8 +1410,8 @@
     <string name="flow_no_npu_route">%1$s: нет NPU Snapdragon. Этот поток работает с импортированной моделью SDXL MNN или SD 1.5 CPU.</string>
     <string name="import_family_title">Что это за модель?</string>
     <string name="import_family_body">Файл не говорит, для какой модели он сделан. Выберите ту, откуда он взят на CivitAI или Hugging Face.</string>
-    <string name="import_is_lora">Это LoRA, а не модель. Добавьте её в LoRA сэмплера или в Настройках, LoRA.</string>
-    <string name="import_is_embedding">Это эмбеддинг, а не модель. Добавьте его в Настройках, Эмбеддинги.</string>
+    <string name="import_is_lora">Это LoRA, а не модель. Добавьте её в LoRA сэмплера или в Настройки → Модели → LoRA.</string>
+    <string name="import_is_embedding">Это эмбеддинг, а не модель. Добавьте его в Настройки → Промпты → Эмбеддинги.</string>
     <string name="import_needs_converting">Похоже, это %1$s. Такие модели сначала нужно преобразовать для NPU (npuforge), затем импортировать полученный zip.</string>
     <string name="import_is_chroma">Похоже, это контрольная точка Chroma. Nightmare пока не может её запускать.</string>
     <string name="import_unknown">Не удалось понять, что это за файл. Приложение импортирует преобразованный zip, чекпоинт .safetensors или .gguf или апскейлер (.pth, .safetensors или .bin).</string>

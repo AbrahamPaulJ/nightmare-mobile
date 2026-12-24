@@ -381,7 +381,7 @@
     <string name="lb_early_access_until">Early access until %1$s</string>
     <string name="lb_err_region">CivitAI search is not available in your region. Paste a CivitAI model link, use Hugging Face, or use a VPN.</string>
     <string name="lb_err_key">This LoRA needs your CivitAI API key.</string>
-    <string name="lb_err_bad_key">CivitAI refused the API key. Check it below or in Settings → Downloads.</string>
+    <string name="lb_err_bad_key">CivitAI refused the API key. Check it below or in Settings → Models → CivitAI.</string>
     <string name="lb_err_network">Could not reach the site: %1$s</string>
     <string name="lb_key_banner">Most CivitAI LoRAs download only with your free API key: civitai.com → Account settings → API Keys.</string>
     <string name="lb_key_link_checkpoints">Some checkpoints need a CivitAI key: add it in Settings</string>
@@ -805,7 +805,7 @@
     <string name="upscale_pictures_only">Upscale works on pictures, not clips</string>
     <string name="upscale_too_big">Too big to upscale: %1$dx%2$d. Pictures up to %3$d px on the long edge only (%4$d px after 2x).</string>
     <string name="run_already_running">something is already running. Try again when it finishes</string>
-    <string name="models_finish_move">%1$s is partly still in the other models folder. Finish the move in Settings → Downloads</string>
+    <string name="models_finish_move">%1$s is partly still in the other models folder. Finish the move in Settings → Models → Models folder</string>
     <string name="models_use_named">Use %1$s</string>
     <string name="models_use_video">Use the video models</string>
     <string name="run_picture_not_in_memory">That picture is no longer in memory. Run again</string>
@@ -1415,8 +1415,8 @@
     <string name="flow_no_npu_route">%1$s has no Snapdragon NPU. This flow runs with an imported SDXL MNN or SD 1.5 CPU model.</string>
     <string name="import_family_title">Which model is this?</string>
     <string name="import_family_body">The file does not say which model it was made for. Pick the one it came from on CivitAI or Hugging Face.</string>
-    <string name="import_is_lora">That file is a LoRA, not a model. Add it from a sampler\'s LoRAs, or in Settings, LoRAs.</string>
-    <string name="import_is_embedding">That file is an embedding, not a model. Add it in Settings, Embeddings.</string>
+    <string name="import_is_lora">That file is a LoRA, not a model. Add it from a sampler\'s LoRAs, or in Settings → Models → LoRAs.</string>
+    <string name="import_is_embedding">That file is an embedding, not a model. Add it in Settings → Prompts → Embeddings.</string>
     <string name="import_needs_converting">That looks like %1$s. Those need converting for the NPU first (npuforge), then import the zip it makes.</string>
     <string name="import_is_chroma">This looks like a Chroma checkpoint, which Nightmare cannot run yet.</string>
     <string name="import_unknown">Could not tell what that file is. The app imports a converted zip, a .safetensors or .gguf checkpoint, or an upscaler (.pth, .safetensors or .bin).</string>

@@ -373,7 +373,7 @@
 <string name="lb_early_access_until">%1$s まで早期アクセス</string>
 <string name="lb_err_region">お住まいの地域では CivitAI 検索を利用できません。CivitAI のモデルリンクを貼るか、Hugging Face を使うか、VPN をお使いください。</string>
 <string name="lb_err_key">この LoRA には CivitAI API キーが必要です。</string>
-<string name="lb_err_bad_key">CivitAI に API キーが拒否されました。下記、または設定 → ダウンロードで確認してください。</string>
+<string name="lb_err_bad_key">CivitAI に API キーが拒否されました。下記、または設定 → モデル → CivitAI で確認してください。</string>
 <string name="lb_err_network">サイトに接続できませんでした：%1$s</string>
 <string name="lb_key_banner">ほとんどの CivitAI LoRA は、無料の API キーでのみダウンロードできます：civitai.com → Account settings → API Keys。</string>
 <string name="lb_key_link_checkpoints">一部のチェックポイントには CivitAI キーが必要です：設定で追加</string>
@@ -791,7 +791,7 @@
 <string name="upscale_pictures_only">アップスケールは画像に使えます。クリップには使えません</string>
 <string name="upscale_too_big">アップスケールには大きすぎます：%1$dx%2$d。長辺が最大 %3$d px までの画像のみです（2倍後は %4$d px）。</string>
 <string name="run_already_running">すでに何かが実行中です。終わってからもう一度お試しください</string>
-<string name="models_finish_move">%1$s はまだ一部がもう一方のモデルフォルダにあります。設定 → ダウンロードで移動を完了してください</string>
+<string name="models_finish_move">%1$s はまだ一部がもう一方のモデルフォルダにあります。設定 → モデル → モデルのフォルダで移動を完了してください</string>
 <string name="models_use_named">%1$s を使う</string>
 <string name="models_use_video">動画モデルを使う</string>
 <string name="run_picture_not_in_memory">その画像はもうメモリにありません。もう一度実行してください</string>
@@ -1397,8 +1397,8 @@
 <string name="flow_no_npu_route">%1$s には Snapdragon NPU がありません。このフローは、インポートした SDXL MNN モデルまたは SD 1.5 CPU モデルで実行されます。</string>
 <string name="import_family_title">これはどのモデルですか？</string>
 <string name="import_family_body">ファイルには、どのモデル用に作られたものかが記録されていません。CivitAI または Hugging Face で入手元となったモデルを選んでください。</string>
-<string name="import_is_lora">そのファイルはモデルではなく LoRA です。サンプラーの LoRA から、または設定の LoRA から追加してください。</string>
-<string name="import_is_embedding">そのファイルはモデルではなく埋め込み（Embedding）です。設定の Embeddings から追加してください。</string>
+<string name="import_is_lora">そのファイルはモデルではなく LoRA です。サンプラーの LoRA から、または設定 → モデル → LoRA から追加してください。</string>
+<string name="import_is_embedding">そのファイルはモデルではなく埋め込み（Embedding）です。設定 → プロンプト → 埋め込みから追加してください。</string>
 <string name="import_needs_converting">それは %1$s のようです。これらは先に NPU 用に変換（npuforge）してから、生成された zip をインポートする必要があります。</string>
 <string name="import_is_chroma">これは Chroma のチェックポイントのようです。Nightmare はまだ実行できません。</string>
 <string name="import_unknown">そのファイルが何か判別できませんでした。このアプリは、変換済み zip、.safetensors または .gguf のチェックポイント、アップスケーラー（.pth、.safetensors、.bin）をインポートできます。</string>

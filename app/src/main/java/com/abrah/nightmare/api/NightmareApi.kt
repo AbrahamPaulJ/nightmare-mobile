@@ -65,7 +65,7 @@ class NightmareApi(private val ctx: Context) {
         // own paths to the address it was given (an A1111 client's `/sdapi/v1/txt2img`), where `?token=` would break.
         val inPath = all.getOrNull(1)?.takeIf { all.first() == "t" }
         val parts = if (inPath != null) all.drop(2) else all
-        if (!authorized(req)) throw ApiError(401, "a token is needed. Settings → API on the phone")
+        if (!authorized(req)) throw ApiError(401, "a token is needed: Settings → Advanced → API on the phone")
         if (a1111.handles(parts)) return a1111.route(req.method, parts, req::text, res)
         // ⚠ A tester's Layla POSTed its txt2img body to "/" with a valid token (2026-10-19): the base URL as typed.
         if (req.method == "POST" && parts.isEmpty()) return a1111.route("POST", A1111.TXT2IMG, req::text, res)

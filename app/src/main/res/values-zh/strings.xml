@@ -358,7 +358,7 @@
     <string name="lb_early_access_until">抢先体验至 %1$s</string>
     <string name="lb_err_region">你所在的地区无法使用 CivitAI 搜索。可粘贴 CivitAI 模型链接、使用 Hugging Face 或使用 VPN。</string>
     <string name="lb_err_key">此 LoRA 需要你的 CivitAI API 密钥。</string>
-    <string name="lb_err_bad_key">CivitAI 拒绝了 API 密钥。请在下方或 设置 → 下载 中检查。</string>
+    <string name="lb_err_bad_key">CivitAI 拒绝了 API 密钥。请在下方或 设置 → 模型 → CivitAI 中检查。</string>
     <string name="lb_err_network">无法连接到网站：%1$s</string>
     <string name="lb_key_banner">大多数 CivitAI 的 LoRA 需要你的免费 API 密钥才能下载：civitai.com → Account settings → API Keys。</string>
     <string name="lb_key_link_checkpoints">部分模型需要 CivitAI 密钥：在设置中添加</string>
@@ -777,7 +777,7 @@
     <string name="upscale_pictures_only">放大仅适用于图片，不适用于视频</string>
     <string name="upscale_too_big">图片太大，无法放大：%1$dx%2$d。长边最多为 %3$d px（2 倍放大后为 %4$d px）。</string>
     <string name="run_already_running">已有任务正在运行，请等待完成后重试</string>
-    <string name="models_finish_move">%1$s 仍有部分位于另一个模型文件夹，请在“设置 → 下载”中完成移动</string>
+    <string name="models_finish_move">%1$s 仍有部分位于另一个模型文件夹，请在“设置 → 模型 → 模型文件夹”中完成移动</string>
     <string name="models_use_named">使用 %1$s</string>
     <string name="models_use_video">使用视频模型</string>
     <string name="run_picture_not_in_memory">该图片已不在内存中，请重新运行</string>
@@ -1383,8 +1383,8 @@
     <string name="flow_no_npu_route">%1$s 没有骁龙 NPU。此工作流可使用导入的 SDXL MNN 或 SD 1.5 CPU 模型运行。</string>
     <string name="import_family_title">这是哪个模型？</string>
     <string name="import_family_body">文件没有说明它是为哪个模型制作的。请选择它在 CivitAI 或 Hugging Face 上所属的模型。</string>
-    <string name="import_is_lora">这个文件是 LoRA，不是模型。请在采样器的 LoRA 中添加，或在设置的 LoRA 中添加。</string>
-    <string name="import_is_embedding">这个文件是嵌入（embedding），不是模型。请在设置的嵌入中添加。</string>
+    <string name="import_is_lora">这个文件是 LoRA，不是模型。请在采样器的 LoRA 中添加，或在 设置 → 模型 → LoRA 中添加。</string>
+    <string name="import_is_embedding">这个文件是嵌入（embedding），不是模型。请在 设置 → 提示词 → 嵌入 中添加。</string>
     <string name="import_needs_converting">这看起来是%1$s。这类模型需要先为 NPU 转换（npuforge），再导入生成的 zip。</string>
     <string name="import_is_chroma">这看起来是 Chroma 检查点，Nightmare 目前还无法运行。</string>
     <string name="import_unknown">无法识别这个文件。应用可以导入转换好的 zip、.safetensors 或 .gguf 检查点，或放大模型（.pth、.safetensors 或 .bin）。</string>
