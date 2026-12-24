@@ -15,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowSystemClock
@@ -29,7 +30,20 @@ class DownloadAwakeTest {
     private val vm = HarnessViewModel(app)
     private val savedNap = ModelInstaller.nap
 
-    @Before fun fresh() = RunWakeLock.resetForTest()
+    @Before
+    fun fresh() {
+        RunWakeLock.resetForTest()
+        BackendKeepAliveService.resetForTest()
+    }
+
+    /** ⚠ Robolectric records a start and never delivers it, and a start on its way is never stopped: Android's part, done here. */
+    private fun deliverStarts() {
+        while (true) {
+            val start = shadowOf(app).nextStartedService ?: return
+            if (start.component?.className != BackendKeepAliveService::class.java.name) continue
+            Robolectric.buildService(BackendKeepAliveService::class.java, start).create().startCommand(0, 1)
+        }
+    }
 
     /** ⚠ The scope first: clearing `installing` starts the next queued download in it. */
     @After
@@ -37,6 +51,7 @@ class DownloadAwakeTest {
         vm.viewModelScope.cancel()
         vm.installing = null
         RunWakeLock.resetForTest()
+        BackendKeepAliveService.resetForTest()
         ModelInstaller.nap = savedNap
         DeviceProbe.measuredForTest(null)
         Prefs.setDownloadBase(app, Prefs.HF_ORIGIN)
@@ -94,12 +109,14 @@ class DownloadAwakeTest {
             val spec = ModelCatalog.builtIn.first { it.licence == null && it.buildFor(caps) != null }
 
             vm.installing = "pose-tool"
+            deliverStarts()
             vm.installModel(spec)
             assertEquals(listOf(spec.id), vm.downloadQueue)
             vm.installing = null
             assertEquals("the queued one started", spec.id, vm.installing)
             assertNull("the service was not stopped in between", shadowOf(app).nextStoppedService)
             assertTrue(RunWakeLock.heldForTest())
+            deliverStarts()
 
             val until = System.currentTimeMillis() + 20_000
             while (vm.installing != null && System.currentTimeMillis() < until) {
