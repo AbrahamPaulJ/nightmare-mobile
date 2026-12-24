@@ -51,18 +51,18 @@ class WholeBodyControlTest {
         assertTrue("Motion transfer's differs by $motion only", motion > 0.05)
     }
 
-    /** The finder's raw output with a box at ([cx], [cy]) of size [w] x [h], in the 416 input's pixels. */
+    /** The finder's raw output with a box at ([cx], [cy]) of size [w] x [h], in the 640 input's pixels. */
     private fun FloatArray.put(cx: Float, cy: Float, w: Float, h: Float, person: Float, other: Float = 0f, stride: Int = 8) {
         val gx = (cx / stride).toInt(); val gy = (cy / stride).toInt()
-        val before = when (stride) { 8 -> 0; 16 -> 52 * 52; else -> 52 * 52 + 26 * 26 }
-        val o = (before + gy * (416 / stride) + gx) * 85
+        val before = when (stride) { 8 -> 0; 16 -> 80 * 80; else -> 80 * 80 + 40 * 40 }
+        val o = (before + gy * (640 / stride) + gx) * 85
         this[o] = cx / stride - gx; this[o + 1] = cy / stride - gy; this[o + 2] = ln(w / stride); this[o + 3] = ln(h / stride)
         this[o + 4] = 1f; this[o + 5] = person; this[o + 6] = other
     }
 
     @Test
     fun everyPersonIsFoundOnceAndNothingElse() {
-        val out = FloatArray((52 * 52 + 26 * 26 + 13 * 13) * 85)
+        val out = FloatArray((80 * 80 + 40 * 40 + 20 * 20) * 85)
         out.put(100f, 200f, 60f, 160f, 0.9f)
         out.put(108f, 200f, 60f, 160f, 0.8f)           // the same person, a cell further
         out.put(300f, 200f, 50f, 150f, 0.6f)
@@ -75,6 +75,16 @@ class WholeBodyControlTest {
         assertArrayEquals(floatArrayOf(100f, 510f, 700f, 810f), found[3].box, 0.5f)
         // ⭐ In the PICTURE's pixels: the input is half its size here.
         assertArrayEquals(floatArrayOf(140f, 240f, 260f, 560f), found[0].box, 0.5f)
+    }
+
+    /** ⚠ Blue first, green, red, from the TOP LEFT, and grey past the picture: read as RGB the finder loses one person in twenty. */
+    @Test
+    fun theFinderReadsBlueFirst() {
+        val wide = Bitmap.createBitmap(640, 320, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(200, 100, 10)) }
+        val t = PersonFinder.tensorOf(wide, 1f)
+        val n = 640 * 640
+        assertEquals(listOf(10f, 100f, 200f), listOf(t.get(0), t.get(n), t.get(2 * n)))
+        assertEquals(114f, t.get(n - 1), 0f)
     }
 
     @Test

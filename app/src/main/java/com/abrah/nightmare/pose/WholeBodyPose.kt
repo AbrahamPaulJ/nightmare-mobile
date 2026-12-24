@@ -49,9 +49,9 @@ object WholeBodyPose {
      * ⚠ Motion transfer does not read it, so a phone that already has DWPose keeps it as installed ([isInstalled]) and fetches
      * only this file when the ControlNet asks ([missingBytes]). Linked from YOLOX's own release, not re-hosted.
      */
-    const val FINDER_FILE = "yolox_tiny.onnx"
-    const val FINDER_URL = "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_tiny.onnx"
-    const val FINDER_BYTES = 20_219_662L
+    const val FINDER_FILE = "yolox_s.onnx"
+    const val FINDER_URL = "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx"
+    const val FINDER_BYTES = 35_858_002L
 
     fun dir(context: Context): File = File(BackendProcess.modelsDir(context), ID)
 

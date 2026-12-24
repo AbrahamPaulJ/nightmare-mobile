@@ -3819,7 +3819,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         wb.refresh(ctx)
         wholeBodyRow = com.abrah.nightmare.ui.ToolRow(
             label = wb.LABEL,
-            // ⭐ DWPose without its finder (fetched for Motion transfer before 1.6.484) offers the finder's 20 MB here.
+            // ⭐ DWPose without its finder (fetched for Motion transfer before 1.6.484) offers the finder's 36 MB here.
             bytes = if (wb.pictures) wb.BYTES + wb.FINDER_BYTES else wb.missingBytes(ctx),
             installed = wb.pictures,
             onDisk = if (wb.pictures) wb.bytesOnDisk(ctx) else 0L,
