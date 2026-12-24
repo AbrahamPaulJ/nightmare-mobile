@@ -804,8 +804,9 @@ object CustomModels {
             }
             .map { if (it == '/' || it == '\\' || it == ':' || it.isWhitespace()) '_' else it }
             .joinToString("")
-            .trimStart('.')
-            .trim('_')
+            // ⚠ Both at once: `_.name` lost its `_` last and kept the dot, a name [isValidName] refuses.
+            .trimStart('.', '_')
+            .trimEnd('_')
             .ifBlank { "imported" }
         // ⚠ Audit A02-2: names are compared without case. Shared storage matches folder names that way, so
         // `ponyrealism_v23` WAS the installed `PonyRealism_v23`, and the import replaced it unasked.

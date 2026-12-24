@@ -818,6 +818,13 @@ class CustomModelsTest {
         assertTrue(CustomModels.isValidName(CustomModels.nameFromFile("..hidden.zip", emptySet())))
     }
 
+    /** ⭐ Review round 3: a file name starting `_.` kept the dot, so its import was refused over a name nobody typed. */
+    @Test fun aDerivedNameNeverStartsWithADot() {
+        for (n in listOf("_.mix.safetensors", "._mix.zip", "__..mix_.gguf")) {
+            assertEquals(n, "mix", CustomModels.nameFromFile(n, emptySet()))
+        }
+    }
+
     /** ⚠ An import DELETES a directory of the same name, so a derived name never reuses one. */
     @Test fun aDerivedNameNeverReplacesAModel() {
         assertEquals("qteamix_2", CustomModels.nameFromFile("qteamix.zip", setOf("qteamix")))
