@@ -381,10 +381,12 @@ object VisionDescriber : DescribeModel {
         // ⭐ The shipped pair loads as it always has, its projector even for Enhance (a describe after it reuses the load);
         // an image model's encoder loads its projector only for a picture, ~0.8 to 1.2 GB less for Enhance.
         val projector = source.mmproj != null && (picture || source.shipped)
-        freeMemoryFor(ctx, PromptSources.needFree(source, projector))
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
         val devices = devicesOverride ?: learnedDevices(ctx, source) ?: caps?.let { devicesFor(it) } ?: "none"
         val first = Route(devices, visionNpu = !visionOnCpu && !learnedVisionCpu(ctx, source) && devices != "none")
+        // ⚠ Still loaded from the answer before: its memory is taken already, and asking for it again stopped the checkpoint for nothing,
+        // or refused a second Describe during a render for want of memory it did not need.
+        if (!stillLoaded(ctx, loadKey(source, projector, first))) freeMemoryFor(ctx, PromptSources.needFree(source, projector))
         var route = first
         var npuError: String? = null
         // ⚠ Only a model that IS there: a missing or cut-short file fails on every route, and the phone would then
@@ -393,7 +395,10 @@ object VisionDescriber : DescribeModel {
         val pinned = devicesOverride != null
         while (true) {
             try {
+                val key = loadKey(source, projector, route)
+                loaded?.let { if (it.second != key) loaded = null }
                 val answer = runOn(ctx, n, source, projector, route, ask, rgbFile, w, h, onPart)
+                loaded = processes(ctx).firstOrNull()?.let { it to key }
                 // ⭐ Remembered only once it has LOADED (and read the picture) there, for this model only.
                 val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 if (route.devices != first.devices) prefs.putString(PromptSources.prefKey(KEY_DEVICES, source), route.devices)
@@ -424,6 +429,16 @@ object VisionDescriber : DescribeModel {
             }
         }
     }
+
+    /** ⭐ The `:vlm` process that answered last, and what it has loaded ([loadKey]). It keeps that until it ends ([VlmService.IDLE_MS]). */
+    @Volatile
+    private var loaded: Pair<Int, String>? = null
+
+    /** What makes [VlmService] load again when it changes: the files, the sessions, where the encoder runs. */
+    private fun loadKey(s: PromptSources.Source, projector: Boolean, r: Route): String =
+        listOf(modelOverride ?: s.model.path, if (projector) s.mmproj?.path else null, r.devices, r.visionNpu, imageTokens(r.visionNpu)).joinToString("|")
+
+    private fun stillLoaded(ctx: Context, key: String): Boolean = loaded?.let { (pid, k) -> k == key && pid in processes(ctx) } == true
 
     /**
      * ⭐ Whether a big model's [error] is remembered as "did not load here" (`devices:<key>` = `none`), so the next call

@@ -125,6 +125,37 @@ class CancelThenRunTest {
         }
     }
 
+    private fun free(gb: Long) = shadowOf(ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager)
+        .setMemoryInfo(android.app.ActivityManager.MemoryInfo().apply { availMem = gb shl 30 })
+
+    /** ⭐ The model is still loaded from the first answer: a second question during the same render needs no room for it. */
+    @Test
+    fun aSecondQuestionDuringARenderDoesNotAskForTheModelsMemoryAgain() {
+        answer = "ok"
+        val launched = BackendProcess::class.java.getDeclaredField("launchedKey").apply { isAccessible = true }
+        launched.set(BackendProcess, com.abrah.nightmare.ContextKey("sd", "a-checkpoint", 512, 512))
+        assertTrue(com.abrah.nightmare.RunLock.tryAcquire("test"))
+        try {
+            free(6)
+            vlmProcess(ctx, 4207)
+            val first = ask()
+            until("answered") { first() != null }
+            assertEquals("ok", first()!!.getOrThrow())
+            free(2)
+            val second = ask()
+            until("answered again") { second() != null }
+            assertEquals("ok", second()!!.getOrThrow())
+            // Another process has nothing loaded: there is no room for it beside the render.
+            vlmProcess(ctx, 4208)
+            val third = ask()
+            until("refused") { third() != null }
+            assertEquals(VisionDescriber.RENDERING, third()!!.exceptionOrNull()?.message)
+        } finally {
+            com.abrah.nightmare.RunLock.release("test")
+            launched.set(BackendProcess, null)
+        }
+    }
+
     /** ⭐ A14-2: the Run after an answer really ends it, and the NEXT question is not the one told to exit. */
     @Test
     fun aRunAfterAnAnswerEndsItAndTheNextQuestionIsAnswered() {
