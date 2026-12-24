@@ -2,7 +2,6 @@ package com.abrah.nightmare
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtLoggingLevel
 import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
@@ -214,7 +213,7 @@ object ContentFilter {
         session?.let { return it }
         if (!isInstalled(context)) return null
         return try {
-            val e = env ?: OrtEnvironment.getEnvironment(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR, "nightmare-filter")
+            val e = env ?: Onnx.env("nightmare-filter")
                 .also { env = it }
             e.createSession(
                 file(context).absolutePath,

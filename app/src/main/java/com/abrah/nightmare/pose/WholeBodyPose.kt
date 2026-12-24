@@ -1,8 +1,6 @@
 package com.abrah.nightmare.pose
 
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtLoggingLevel
 import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
@@ -13,6 +11,7 @@ import android.graphics.Paint
 import android.util.Log
 import com.abrah.nightmare.BackendProcess
 import com.abrah.nightmare.ModelInstaller
+import com.abrah.nightmare.Onnx
 import com.abrah.nightmare.UpscalerCatalog
 import com.abrah.nightmare.segment.IdleRelease
 import java.io.File
@@ -156,7 +155,7 @@ object WholeBodyPose {
     }
 
     private fun open(f: File): OrtSession? = try {
-        val env = OrtEnvironment.getEnvironment(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR, "nightmare-dwpose")
+        val env = Onnx.env("nightmare-dwpose")
         env.createSession(f.absolutePath, OrtSession.SessionOptions().apply { setIntraOpNumThreads(THREADS) })
     } catch (t: Throwable) {
         Log.e(TAG, "failed to open ${f.name}", t)
@@ -251,7 +250,7 @@ object WholeBodyPose {
             val s = session(context) ?: return null
             val crop = Crop.of(box, frame.width, frame.height)
             val input = OnnxTensor.createTensor(
-                OrtEnvironment.getEnvironment(), tensorOf(frame, crop), longArrayOf(1, 3, IN_H.toLong(), IN_W.toLong()),
+                Onnx.env("nightmare-wholebodypose"), tensorOf(frame, crop), longArrayOf(1, 3, IN_H.toLong(), IN_W.toLong()),
             )
             return input.use {
                 s.run(mapOf(s.inputNames.first() to it)).use { r ->

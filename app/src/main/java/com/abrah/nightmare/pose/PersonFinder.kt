@@ -1,13 +1,13 @@
 package com.abrah.nightmare.pose
 
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import com.abrah.nightmare.Onnx
 import java.nio.FloatBuffer
 import kotlin.math.exp
 
@@ -41,7 +41,7 @@ internal object PersonFinder {
     fun find(s: OrtSession, image: Bitmap): List<Person> {
         val scale = minOf(DIM.toFloat() / image.height, DIM.toFloat() / image.width)
         return OnnxTensor.createTensor(
-            OrtEnvironment.getEnvironment(), tensorOf(image, scale), longArrayOf(1, 3, DIM.toLong(), DIM.toLong()),
+            Onnx.env("nightmare-personfinder"), tensorOf(image, scale), longArrayOf(1, 3, DIM.toLong(), DIM.toLong()),
         ).use { input ->
             s.run(mapOf(s.inputNames.first() to input)).use { r -> decode((r.get(0) as OnnxTensor).floatBuffer, scale) }
         }

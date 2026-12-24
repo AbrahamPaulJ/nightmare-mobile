@@ -2,7 +2,6 @@ package com.abrah.nightmare.detail
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtLoggingLevel
 import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
@@ -11,6 +10,7 @@ import android.graphics.Color
 import android.util.Log
 import com.abrah.nightmare.BackendProcess
 import com.abrah.nightmare.ModelInstaller
+import com.abrah.nightmare.Onnx
 import com.abrah.nightmare.UpscalerCatalog
 import com.abrah.nightmare.segment.IdleRelease
 import java.io.File
@@ -121,7 +121,7 @@ object PartDetector {
         sessions[part]?.let { return it }
         if (!isInstalled(context)) return null
         return try {
-            val e = env ?: OrtEnvironment.getEnvironment(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR, "nightmare-adetailer")
+            val e = env ?: Onnx.env("nightmare-adetailer")
                 .also { env = it }
             e.createSession(
                 file(context, part).absolutePath,
