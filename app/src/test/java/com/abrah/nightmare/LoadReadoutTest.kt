@@ -29,7 +29,12 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class LoadReadoutTest {
     /** ⚠ [aRunIsNeverIdle] leaves its run under way, and nobody turns its main thread any more: the lock would stay held for later classes. */
-    @org.junit.After fun giveTheLockBack() = RunLock.release(BackendIdle.CANVAS)
+    @org.junit.After fun giveTheLockBack() {
+        RunLock.release(BackendIdle.CANVAS)
+        // ⚠ Its use of the backend and its wake lock too, or a later class sees a run going.
+        BackendIdle.resetForTest()
+        RunWakeLock.resetForTest()
+    }
 
     /** ⚠ Review concurrency-1: a run marks the backend in use off Main first, so its own first lines run a main-thread turn later. */
     private fun started(vm: HarnessViewModel) {

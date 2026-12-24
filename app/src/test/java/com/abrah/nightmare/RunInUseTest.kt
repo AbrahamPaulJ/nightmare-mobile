@@ -24,7 +24,12 @@ class RunInUseTest {
 
     @org.junit.Before fun fresh() { BackendIdle.resetForTest(); RunWakeLock.resetForTest() }
 
-    @org.junit.After fun stop() { vm.viewModelScope.cancel(); RunLock.release(BackendIdle.CANVAS) }
+    @org.junit.After fun stop() {
+        vm.viewModelScope.cancel()
+        RunLock.release(BackendIdle.CANVAS)
+        BackendIdle.resetForTest()
+        RunWakeLock.resetForTest()
+    }
 
     private fun until(done: () -> Boolean) {
         repeat(400) {
