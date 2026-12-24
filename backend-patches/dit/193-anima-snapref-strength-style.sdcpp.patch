@@ -1,0 +1,193 @@
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+index 6bf77ad..99064cb 100644
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -468,8 +468,9 @@ public:
+ };
+ 
+ // nightmare (dit/176, out of dit/129): flash attention on q, k and v as the fused projections give them, or nullptr
+-inline ggml_tensor* attend_heads(GGMLRunnerContext* ctx, ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, int64_t head_dim, int64_t dim) {
+-    ggml_tensor* out = ggml_flash_attn_ext(ctx->ggml_ctx, q, k, v, nullptr, 1.f / sqrtf((float)head_dim), 0, 0);
++inline ggml_tensor* attend_heads(GGMLRunnerContext* ctx, ggml_tensor* q, ggml_tensor* k, ggml_tensor* v, int64_t head_dim, int64_t dim,
++                                 ggml_tensor* mask = nullptr) {
++    ggml_tensor* out = ggml_flash_attn_ext(ctx->ggml_ctx, q, k, v, mask, 1.f / sqrtf((float)head_dim), 0, 0);
+     if (!ggml_backend_supports_op(ctx->backend, out)) {
+         return nullptr;
+     }
+@@ -483,7 +484,8 @@ inline ggml_tensor* attend_heads(GGMLRunnerContext* ctx, ggml_tensor* q, ggml_te
+ inline ggml_tensor* split_half_attention_fused(GGMLRunnerContext* ctx, Linear& q_proj, Linear& k_proj, Linear& v_proj,
+                                                ggml_tensor* x_q, ggml_tensor* x_kv, ggml_tensor* q_norm, ggml_tensor* k_norm, float eps,
+                                                ggml_tensor* pe_q, ggml_tensor* pe_k, int64_t head_dim, int64_t dim,
+-                                               const std::function<bool(ggml_tensor*&, ggml_tensor*&)>& join = nullptr) {
++                                               const std::function<bool(ggml_tensor*&, ggml_tensor*&)>& join = nullptr,
++                                               ggml_tensor* mask = nullptr) {
+     if (!ctx->flash_attn_enabled || ctx->backend == nullptr || pe_q == nullptr || pe_k == nullptr ||
+         pe_q->type != GGML_TYPE_F32 || pe_k->type != GGML_TYPE_F32) {
+         return nullptr;
+@@ -500,7 +502,7 @@ inline ggml_tensor* split_half_attention_fused(GGMLRunnerContext* ctx, Linear& q
+     if (v == nullptr || (join && !join(k, v))) {  // join: nightmare (dit/190)
+         return nullptr;
+     }
+-    return attend_heads(ctx, q, k, v, head_dim, dim);
++    return attend_heads(ctx, q, k, v, head_dim, dim, mask);
+ }
+ 
+ __STATIC_INLINE__ bool support_get_rows(ggml_type wtype) {
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index 4295615..53ee82e 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -285,7 +285,8 @@ namespace Anima {
+                                                                 tap == nullptr ? std::function<bool(ggml_tensor*&, ggml_tensor*&)>()
+                                                                                : [&](ggml_tensor*& k, ggml_tensor*& v) {
+                                                                                      return tap->join(ctx->ggml_ctx, k, v, AnimaSnapRef::HEADS);
+-                                                                                 });
++                                                                                 },
++                                                                tap == nullptr ? nullptr : tap->mask);
+                 if (fused != nullptr) {
+                     return out_proj->forward(ctx, fused);
+                 }
+@@ -326,7 +327,7 @@ namespace Anima {
+                     auto k16 = ggml_cast(c, k_rope, GGML_TYPE_F16);
+                     auto v16 = ggml_cast(c, ggml_permute(c, v4, 0, 2, 1, 3), GGML_TYPE_F16);
+                     if (tap->join(c, k16, v16, qknorm ? AnimaSnapRef::QKNORM : AnimaSnapRef::COMPOSED)) {
+-                        auto joined = ggml_flash_attn_ext(c, q_rope, k16, v16, nullptr, 1.f / sqrtf((float)head_dim), 0, 0);
++                        auto joined = ggml_flash_attn_ext(c, q_rope, k16, v16, tap->mask, 1.f / sqrtf((float)head_dim), 0, 0);
+                         ggml_flash_attn_ext_set_prec(joined, GGML_PREC_F32);
+                         return out_proj->forward(ctx, ggml_reshape_3d(c, joined, head_dim * num_heads, L_q, 1));
+                     }
+@@ -686,6 +687,8 @@ namespace Anima {
+     struct AnimaRunner : public DiffusionModelRunner {
+     public:
+         std::vector<float> image_pe_vec;
++        std::vector<ggml_fp16_t> snapref_mask_vec;  // nightmare (dit/193)
++        std::string snapref_mask_key;
+         std::vector<float> adapter_q_pe_vec;
+         std::vector<float> adapter_k_pe_vec;
+ 
+@@ -841,6 +844,24 @@ namespace Anima {
+             int64_t image_pos_len = static_cast<int64_t>(image_pe_vec.size()) / (2 * 2 * (config.head_dim / 2));
+             auto image_pe         = ggml_new_tensor_4d(compute_ctx, GGML_TYPE_F32, 2, 2, config.head_dim / 2, image_pos_len);
+             set_backend_tensor_data(image_pe, image_pe_vec.data());
++            const float key_bias = reader_pe == nullptr && taps != nullptr ? AnimaSnapRef::key_bias() : 0.f;
++            if (key_bias != 0.f) {  // nightmare (dit/193): one mask for every block; the target's queries are its image tokens
++                int64_t refs = 0;
++                for (const auto& kept : (*taps)[0].kept) {
++                    refs += kept.first->ne[1];
++                }
++                const std::string key = std::to_string(refs) + "|" + std::to_string(image_pos_len) + "|" + std::to_string(key_bias);
++                if (key != snapref_mask_key) {
++                    AnimaSnapRef::fill_key_mask(snapref_mask_vec, refs, image_pos_len, key_bias);
++                    snapref_mask_key = key;
++                    LOG_INFO("snapref: %+.3f on the logits of %lld reference keys", key_bias, (long long)refs);
++                }
++                auto mask = ggml_new_tensor_2d(compute_ctx, GGML_TYPE_F16, refs + image_pos_len, image_pos_len);
++                set_backend_tensor_data(mask, snapref_mask_vec.data());
++                for (auto& tap : *taps) {
++                    tap.mask = mask;
++                }
++            }
+ 
+             ggml_tensor* adapter_q_pe = nullptr;
+             ggml_tensor* adapter_k_pe = nullptr;
+diff --git a/src/model/diffusion/anima_snapref.hpp b/src/model/diffusion/anima_snapref.hpp
+index f8a004c..4268790 100644
+--- a/src/model/diffusion/anima_snapref.hpp
++++ b/src/model/diffusion/anima_snapref.hpp
+@@ -4,10 +4,13 @@
+ // nightmare (dit/190): SnapRef v3 for Anima (github.com/ArcAnima/SnapRef, Apache-2.0 node code; the maths is the node's at
+ // 17f91ee). A reader pass runs the reference picture once through the DiT (timestep 0, empty caption, the "ref" LoRA,
+ // RoPE t = 10) and keeps every block's self-attention K and V. Each sampling step then runs with the "tgt" LoRA and
+-// K = [K_ref; K_t], V = [V_ref; V_t] under one softmax. One picture, trained strength. Inert without NM_SNAPREF.
++// K = [K_ref; K_t], V = [V_ref; V_t] under one softmax. Inert without NM_SNAPREF.
+ //   NM_SNAPREF        the adapter (snapref_v3.safetensors, bf16)
+ //   NM_SNAPREF_MODE   char (default: the character only) or cs (the character and the picture's style); for two characters,
+ //                     a picture each (dit/192), char_duo or duo: the same two with the adapter's 2-character branches on
++//                     style (dit/193): the picture's art style only, with the adapter's style branch on the reader pass
++//   NM_SNAPREF_STRENGTH how much the pictures count, linear as the author's simple node: 1 (default) as trained, 0.05 to 2.
++//                     log(strength) is added to the logits of every reference key (dit/193); at 1 no mask is built at all
+ //   NM_SNAPREF_PIXELS the reference is shrunk, never enlarged, to this area (default 512*768; trained up to 1024*1024)
+ //   NM_SNAPREF_DUMP   a folder for the parity test: K, V, and the first call's input and output
+ 
+@@ -36,7 +39,29 @@ namespace AnimaSnapRef {
+     // the row of mode_embed: the file lists cs, char, style, duo
+     inline int mode_row() {
+         const char* m = env("NM_SNAPREF_MODE");
+-        return m == nullptr ? 1 : strcmp(m, "cs") == 0 ? 0 : strcmp(m, "duo") == 0 ? 3 : 1;
++        return m == nullptr ? 1 : strcmp(m, "cs") == 0 ? 0 : strcmp(m, "style") == 0 ? 2 : strcmp(m, "duo") == 0 ? 3 : 1;
++    }
++    // nightmare (dit/193): the picture's art style only. One more LoRA on the reader pass; the steps run as for a character.
++    inline bool style() {
++        const char* m = env("NM_SNAPREF_MODE");
++        return m != nullptr && strcmp(m, "style") == 0;
++    }
++    // nightmare (dit/193): what is added to the logits of the reference's keys. 0 = as trained, and then nothing is masked.
++    inline float key_bias() {
++        const char* p  = env("NM_SNAPREF_STRENGTH");
++        const double s = p != nullptr ? atof(p) : 1.0;
++        if (!(s > 0) || std::fabs(s - 1.0) < 1e-3) {
++            return 0.f;
++        }
++        return (float)std::log(std::min(std::max(s, 0.05), 2.0));
++    }
++    // Flash attention's mask, f16 [refs + target keys, target queries]: `bias` on the reference's keys, 0 on the target's.
++    inline void fill_key_mask(std::vector<ggml_fp16_t>& mask, int64_t refs, int64_t target, float bias) {
++        mask.assign((refs + target) * target, ggml_fp32_to_fp16(0.f));
++        const ggml_fp16_t b = ggml_fp32_to_fp16(bias);
++        for (int64_t q = 0; q < target; q++) {
++            std::fill_n(mask.begin() + q * (refs + target), refs, b);
++        }
+     }
+     // nightmare (dit/192): two characters. Each picture is read alone; two more LoRAs, one a stream, keep them apart.
+     inline bool duo() {
+@@ -67,6 +92,7 @@ namespace AnimaSnapRef {
+         ggml_tensor* k = nullptr;
+         ggml_tensor* v = nullptr;
+         std::vector<std::pair<ggml_tensor*, ggml_tensor*>> kept;
++        ggml_tensor* mask = nullptr;  // dit/193: fill_key_mask's, for a strength that is not the trained one
+         Layout layout = NONE;
+         bool ok        = false;  // the attention went through here
+ 
+diff --git a/src/name_conversion.cpp b/src/name_conversion.cpp
+index cf2d5b3..96c2d3f 100644
+--- a/src/name_conversion.cpp
++++ b/src/name_conversion.cpp
+@@ -1418,6 +1418,13 @@ std::string convert_tensor_name(std::string name, SDVersion version) {
+         if (rest == "mode_embed") {
+             return "lora.snapref_mode_embed";
+         }
++        const std::string style = "branch.style.";  // nightmare (dit/193): the reader pass's, in style mode; its keys end in .down / .up
++        const size_t leaf_dot   = rest.rfind('.');
++        if (starts_with(rest, style) && leaf_dot > style.size()) {
++            const std::string leaf = rest.substr(leaf_dot + 1);
++            return "lora.snapref_style.model.diffusion_model.net." + rest.substr(style.size(), leaf_dot - style.size()) + ".weight." +
++                   (leaf == "down" || leaf == "up" ? "lora_" + leaf : leaf);
++        }
+         for (const std::string stream : {"ref", "tgt"}) {
+             const size_t dot = rest.rfind('.');
+             if (starts_with(rest, stream + ".") && dot > stream.size()) {
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 91410e0..1aa823e 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -1615,7 +1615,7 @@ bool StableDiffusionGGML::apply_snapref(const std::vector<ModelManager::LoraSpec
+     for (const auto& spec : user) {
+         key += "|" + spec.path + "*" + std::to_string(spec.multiplier);
+     }
+-    // specs: ref, tgt and, for two characters (dit/192), the branch of each in the same order
++    // specs: ref, tgt and, for two characters (dit/192), the branch of each in the same order; for a style (dit/193) one of ref alone
+     std::vector<std::shared_ptr<LoraModel>> streams;
+     std::vector<ggml_tensor*> ref_params;
+     for (size_t i = 0; i < specs.size(); i++) {
+@@ -1780,8 +1780,9 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
+     }
+     // nightmare (dit/190): SnapRef's two streams, from one file
+     const bool with_snapref = sd_version_is_anima(version) && AnimaSnapRef::enabled();
+-    for (const std::string stream : {"lora.snapref_ref.", "lora.snapref_tgt.", "lora.snapref_duo_ref.", "lora.snapref_duo_tgt."}) {
+-        if (with_snapref && (AnimaSnapRef::duo() || !starts_with(stream, "lora.snapref_duo_"))) {
++    for (const std::string stream : {"lora.snapref_ref.", "lora.snapref_tgt.", "lora.snapref_duo_ref.", "lora.snapref_duo_tgt.", "lora.snapref_style."}) {
++        if (with_snapref && (AnimaSnapRef::duo() || !starts_with(stream, "lora.snapref_duo_")) &&
++            (AnimaSnapRef::style() || stream != "lora.snapref_style.")) {
+             ModelManager::LoraSpec spec;
+             spec.path                      = AnimaSnapRef::path();
+             spec.tensor_name_prefix_filter = stream;

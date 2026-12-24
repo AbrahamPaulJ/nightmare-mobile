@@ -1,0 +1,101 @@
+# dit/193 against the author's own node: the engine's CPU build and ComfyUI in torch take the same first step.
+# Weights are fetched for the run only (CircleStone Non-Commercial; nothing of them is kept or uploaded).
+name: dit-snapref-parity
+on:
+  push:
+    branches: ["dit-19*"]
+    paths: ["backend-patches/dit/193*", "backend-patches/dit/tests/193-*/parity/**", ".github/workflows/dit-snapref-parity.yml"]
+permissions:
+  contents: read
+env:
+  WORK: /tmp/work
+  P: backend-patches/dit/tests/193-snapref-strength-style/parity
+  ANIMA: https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: The engine's tree with the whole series
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          mv /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp /tmp/sd-moved && ln -s /tmp/sd-moved /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          for p in $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/series"); do
+            case "$p" in
+              *.ggml.patch) (cd /tmp/sd-moved/ggml && patch -s -p1 < "$GITHUB_WORKSPACE/$p") ;;
+              *.sdcpp.patch) (cd /tmp/sd-moved && patch -s -p1 < "$GITHUB_WORKSPACE/$p") ;;
+            esac
+          done
+      - name: Build sd-cli for the host
+        run: |
+          set -euo pipefail
+          sudo apt-get install -qq -y ninja-build > /dev/null
+          cmake -S /tmp/sd-moved -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON -DSD_WEBP=OFF -DSD_WEBM=OFF \
+            -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON > /dev/null
+          cmake --build /tmp/b -j "$(nproc)" --target sd-cli | tail -2
+          mkdir -p "$WORK" /tmp/up && cp "$(find /tmp/b -type f -name sd-cli | head -1)" /tmp/up/
+      - name: A picture for the reference, by the model itself
+        run: |
+          set -euo pipefail
+          cd "$WORK"
+          curl -sSfL -o turbo.safetensors "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors" &
+          curl -sSfL -o te.safetensors "$ANIMA/text_encoders/qwen_3_06b_base.safetensors" &
+          curl -sSfL -o vae.safetensors "$ANIMA/vae/qwen_image_vae.safetensors" & wait
+          ls -l
+          /tmp/up/sd-cli --diffusion-model turbo.safetensors --llm te.safetensors --vae vae.safetensors -W 512 -H 768 --steps 4 --cfg-scale 1 \
+            --sampling-method euler --scheduler simple --rng cpu -s 1 --diffusion-fa -t 4 -o /tmp/up/ref.png \
+            -p "masterpiece, best quality, score_7, safe, 1girl, solo, full body, standing, short teal hair, round red glasses, yellow raincoat, black scarf, white boots, simple background, watercolor (medium)" | tail -3
+          test -s /tmp/up/ref.png
+      - uses: actions/upload-artifact@v4
+        with: { name: cli, path: /tmp/up/, retention-days: 3 }
+  parity:
+    needs: engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mode: char, strength: "1.0" }
+          - { mode: char, strength: "0.5" }
+          - { mode: char, strength: "2.0" }
+          - { mode: style, strength: "1.0" }
+          - { mode: style, strength: "1.5" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { name: cli, path: /tmp/up }
+      - name: Weights, ComfyUI and the node
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          mkdir -p "$WORK" && cd "$WORK" && cp /tmp/up/ref.png . && chmod +x /tmp/up/sd-cli
+          curl -sSfL -o turbo.safetensors "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors" &
+          curl -sSfL -o te.safetensors "$ANIMA/text_encoders/qwen_3_06b_base.safetensors" &
+          curl -sSfL -o vae.safetensors "$ANIMA/vae/qwen_image_vae.safetensors" &
+          curl -sSfL -o snapref.safetensors https://huggingface.co/0ppxnhximxr/snapref-v3/resolve/b956e7786a0fe55ce3f02178dcb75015c2369932/snapref_v3.safetensors &
+          git clone -q --depth 1 --branch v0.43.0 https://github.com/comfyanonymous/ComfyUI.git comfy &
+          (git clone -q https://github.com/ArcAnima/SnapRef.git node && git -C node checkout -q 17f91ee) &
+          pip install -q torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+          wait
+          pip install -q -r comfy/requirements.txt
+          ls -l
+      - name: The engine's first step
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/dump && cd "$WORK"
+          NM_SNAPREF=$WORK/snapref.safetensors NM_SNAPREF_DUMP=/tmp/dump NM_SNAPREF_MODE=${{ matrix.mode }} NM_SNAPREF_STRENGTH=${{ matrix.strength }} \
+          /tmp/up/sd-cli --diffusion-model turbo.safetensors --llm te.safetensors --vae vae.safetensors -W 512 -H 768 --steps 1 --cfg-scale 1 \
+            --sampling-method euler --scheduler simple --rng cpu -s 20261029 --diffusion-fa -t 4 -v -r ref.png -o /tmp/out.png \
+            -p "$(cat "$GITHUB_WORKSPACE/$P/prompt.txt")" > /tmp/log.txt 2>&1 || { tail -30 /tmp/log.txt; exit 1; }
+          grep -aE 'snapref|ERROR|LoRA tensors|sampling completed' /tmp/log.txt | cut -c1-200 | tail -12
+      - name: The node's, and the two compared
+        run: |
+          set -euo pipefail
+          python "$P/oracle.py" text 2>&1 | tail -3
+          python "$P/oracle.py" compare ${{ matrix.mode }} ${{ matrix.strength }} /tmp/dump 2>/tmp/err.txt || { tail -15 /tmp/err.txt; exit 1; }
