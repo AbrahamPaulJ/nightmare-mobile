@@ -3294,9 +3294,23 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         com.abrah.nightmare.vlm.VisionDescriber.release(ctx)
         DescribeMode.models.forEach { it.trim() }
         val namesNoKey = runCatching { contextKeyModels(graph, types).isEmpty() }.getOrDefault(false)
+        // ⚠⚠ Review error-paths-2: the Music flow started an upscale-only server it never calls, which fetched the
+        // QNN runtime first, so a song was refused offline and the server stayed resident beside the engine.
+        if (namesNoKey && needsNoServer(graph)) return true
         if (namesNoKey) return ensureBackend(noModel = true)
         return ensureBackend(launchKeyFor(graph, types, BackendProcess.launchedKey))
     }
+
+    /**
+     * ⭐ A graph that runs with no backend process at all: a song and only what a song needs (its prompt, and the
+     * output its clip passes through: [MediaOutputNode] upscales pictures only). ⚠ Any other node keeps the
+     * upscale-only server, as before: which of them call it is not declared anywhere.
+     */
+    internal fun needsNoServer(graph: Graph): Boolean =
+        graph.nodes.any { it.type == com.abrah.nightmare.music.MusicNode.name } &&
+            graph.nodes.all { it.type in SERVER_FREE }
+
+    private val SERVER_FREE = setOf(com.abrah.nightmare.music.MusicNode.name, PromptNode.name, MediaOutputNode.name)
 
     suspend fun canvasRun() {
         // ⭐⭐ The user's OWN canvas, not a fixture.

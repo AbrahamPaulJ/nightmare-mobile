@@ -11145,7 +11145,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         runLog = com.abrah.nightmare.canvas.RunLogState(startedAtMs = android.os.SystemClock.elapsedRealtime())
         if (!modelsPresentOrAsk()) return@run
         if (!ops.ensureBackendFor(canvas.workflow.graph, typesFor(canvas.workflow.graph))) {
-            runError = backendRefusal(namesNoKey = false)
+            // ⚠ Review error-paths-2: `false` here told a person with only a song model "no model installed".
+            runError = backendRefusal(graphNamesNoKey(canvas.workflow.graph))
             return@run
         }
         // ⚠⚠ **Refused, not guessed.** A graph with two unconsumed image nodes
@@ -11192,7 +11193,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // `releaseBackendIfTooBig`, so a model over the RAM gate (MOSS on 12 GB) is gone when run 2 starts, and
             // `runWorkflow` cannot start one from nothing: `GET /handles unreachable`, 1 of 10 done.
             if (i > 0 && !ops.ensureBackendFor(graph, typesFor(graph))) {
-                runError = backendRefusal(namesNoKey = false)
+                runError = backendRefusal(graphNamesNoKey(graph))
                 say("batch: stopped. $runError", bad = true)
                 break
             }
@@ -11332,6 +11333,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         estimateBatch(BatchParams.runCount(canvas.workflow.graph), lastRunMs, lastResultBytes)
 
     private var lastResultBytes: Long? = null
+
+    /** ⭐ [graph] names no context key: [backendRefusal]'s question, asked as [runCanvas] asks it. */
+    private fun graphNamesNoKey(graph: Graph): Boolean =
+        runCatching { contextKeyModels(graph, typesFor(graph)).isEmpty() }.getOrDefault(false)
 
     /**
      * ⭐ Why Run could not even start — ONE sentence for Run and for a sweep.
