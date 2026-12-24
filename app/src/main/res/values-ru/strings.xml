@@ -528,6 +528,7 @@
     </plurals>
     <string name="results_save_selected_title">Сохранить %1$d в галерею?</string>
     <string name="results_save_selected_body">Каждый результат будет записан в полном размере в Pictures/%1$s. Большая выборка может занять много времени и места.</string>
+    <string name="results_save_selected_body_clips">Изображения будут записаны в полном размере в Pictures/%1$s, а клипы в Movies/%1$s. Большая выборка может занять много времени и места.</string>
     <string name="results_save_count">Сохранить %1$d</string>
     <string name="results_delete_batch_title">Удалить эту серию?</string>
     <string name="results_delete_batch_body">Все %1$d изображений и создавшие их процессы будут удалены без возможности восстановления.\n\nКопии в галерее не изменятся.</string>
@@ -806,6 +807,13 @@
     <string name="share_flow_unreadable">Не удалось прочитать процесс</string>
     <string name="share_named_flow_unreadable">Не удалось прочитать «%1$s»</string>
     <string name="save_count_gallery">Сохранено в галерею: %1$s</string>
+    <plurals name="save_count_clips">
+        <item quantity="one">%1$d клип</item>
+        <item quantity="few">%1$d клипа</item>
+        <item quantity="many">%1$d клипов</item>
+        <item quantity="other">%1$d клипа</item>
+    </plurals>
+    <string name="save_count_mixed">%1$s и %2$s</string>
     <string name="save_nothing">нечего сохранять</string>
     <string name="mask_objects_not_found">на изображении не найдено: %1$s: закрасьте область для перерисовки</string>
     <string name="batch_nothing_to_sweep_values">для серии нет значений: проверьте их</string>

@@ -773,7 +773,7 @@ fun ResultsScreen(
             title = { Text(stringResource(R.string.results_save_selected_title, selected.size)) },
             text = {
                 Text(
-                    stringResource(R.string.results_save_selected_body, com.abrah.nightmare.ImageSaver.FOLDER)
+                    stringResource(saveSelectedBody(results, selected), com.abrah.nightmare.ImageSaver.FOLDER)
                 )
             },
             confirmButton = {
@@ -1880,3 +1880,20 @@ internal fun FaceEditFor(
  */
 internal fun emptyResultsText(filtered: Boolean): Int =
     if (filtered) R.string.results_no_match else R.string.results_no_favourites
+
+/** ⭐ The Save dialog's text: a selection holding a clip also names Movies, where [com.abrah.nightmare.npu.VideoWriter] writes clips. */
+internal fun saveSelectedBody(results: List<Result>, selected: Set<String>): Int =
+    if (results.any { it.id in selected && it.videoPath != null }) R.string.results_save_selected_body_clips
+    else R.string.results_save_selected_body
+
+/** ⭐ What a gallery save of [ok] items, [clips] of them clips, says it saved, in the person's language. */
+internal fun savedToGallery(res: android.content.res.Resources, ok: Int, clips: Int): String {
+    val pictures = ok - clips
+    val clipText = res.getQuantityString(R.plurals.save_count_clips, clips, clips)
+    val what = when {
+        clips == 0 -> "" + ok
+        pictures == 0 -> clipText
+        else -> res.getString(R.string.save_count_mixed, res.getQuantityString(R.plurals.results_pictures, pictures, pictures), clipText)
+    }
+    return res.getString(R.string.save_count_gallery, what)
+}

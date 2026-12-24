@@ -516,6 +516,7 @@
     </plurals>
     <string name="results_save_selected_title">将 %1$d 项保存到图库？</string>
     <string name="results_save_selected_body">每项都会以完整尺寸写入 Pictures/%1$s。大量选择可能需要较长时间和较多空间。</string>
+    <string name="results_save_selected_body_clips">图片会以完整尺寸写入 Pictures/%1$s，视频写入 Movies/%1$s。大量选择可能需要较长时间和较多空间。</string>
     <string name="results_save_count">保存 %1$d 项</string>
     <string name="results_delete_batch_title">删除此批次？</string>
     <string name="results_delete_batch_body">将永久删除全部 %1$d 张图片及生成它们的流程。\n\n已保存到图库的副本不受影响。</string>
@@ -791,6 +792,10 @@
     <string name="share_flow_unreadable">无法读取该流程</string>
     <string name="share_named_flow_unreadable">无法读取“%1$s”</string>
     <string name="save_count_gallery">已将 %1$s 保存到图库</string>
+    <plurals name="save_count_clips">
+        <item quantity="other">%1$d 个视频</item>
+    </plurals>
+    <string name="save_count_mixed">%1$s和%2$s</string>
     <string name="save_nothing">没有可保存的内容</string>
     <string name="mask_objects_not_found">此图片中未找到%1$s，请绘制要重绘的区域</string>
     <string name="batch_nothing_to_sweep_values">没有可批量处理的内容，请检查取值</string>

@@ -9274,14 +9274,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 if (ok > 0) {
-                    val what = when {
-                        clips == 0 -> "" + ok
-                        clips == ok -> "" + ok + (if (ok == 1) " clip" else " clips")
-                        else -> "" + (ok - clips) + " + " + clips +
-                            (if (clips == 1) " clip" else " clips")
-                    }
-                    toast(text(R.string.save_count_gallery, what))
-                    say("saved " + what + " to the gallery")
+                    // ⚠ Counted in the person's language: "3 + 2 clips" was English in every locale, and read as five clips.
+                    toast(com.abrah.nightmare.ui.savedToGallery(getApplication<Application>().resources, ok, clips))
+                    say("saved " + ok + " to the gallery, " + clips + " of them clips")
                 } else {
                     toast(text(R.string.save_failed, lastError ?: text(R.string.save_nothing)))
                     say("could not save. " + lastError, bad = true)

@@ -543,6 +543,7 @@
     </plurals>
     <string name="results_save_selected_title">Save %1$d to the gallery?</string>
     <string name="results_save_selected_body">Each is written to Pictures/%1$s as a full-size file. A large selection can take a while and a lot of space.</string>
+    <string name="results_save_selected_body_clips">Pictures are written to Pictures/%1$s and clips to Movies/%1$s, each as a full-size file. A large selection can take a while and a lot of space.</string>
     <string name="results_save_count">Save %1$d</string>
     <string name="results_delete_batch_title">Delete this batch?</string>
     <string name="results_delete_batch_body">All %1$d pictures and the flows that made them go, and this cannot be undone.\n\nCopies saved to the gallery are not affected.</string>
@@ -819,6 +820,11 @@
     <string name="share_flow_unreadable">That flow could not be read</string>
     <string name="share_named_flow_unreadable">"%1$s" could not be read</string>
     <string name="save_count_gallery">Saved %1$s to the gallery</string>
+    <plurals name="save_count_clips">
+        <item quantity="one">%1$d clip</item>
+        <item quantity="other">%1$d clips</item>
+    </plurals>
+    <string name="save_count_mixed">%1$s and %2$s</string>
     <string name="save_nothing">nothing to save</string>
     <string name="mask_objects_not_found">no %1$s found in this picture. Paint the area to repaint</string>
     <string name="batch_nothing_to_sweep_values">nothing to batch. Check the values</string>

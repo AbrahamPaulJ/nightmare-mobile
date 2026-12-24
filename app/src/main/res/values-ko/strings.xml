@@ -515,6 +515,7 @@
     </plurals>
     <string name="results_save_selected_title">%1$d개를 갤러리에 저장할까요?</string>
     <string name="results_save_selected_body">각각 Pictures/%1$s에 원본 크기 파일로 기록됩니다. 많이 고르면 시간이 걸리고 공간도 많이 듭니다.</string>
+    <string name="results_save_selected_body_clips">그림은 Pictures/%1$s에, 클립은 Movies/%1$s에 각각 원본 크기 파일로 기록됩니다. 많이 고르면 시간이 걸리고 공간도 많이 듭니다.</string>
     <string name="results_save_count">%1$d개 저장</string>
     <string name="results_delete_batch_title">이 배치를 삭제할까요?</string>
     <string name="results_delete_batch_body">그림 %1$d장과 그것을 만든 플로우가 모두 사라지고 되돌릴 수 없습니다.\n\n갤러리에 저장한 사본은 영향을 받지 않습니다.</string>
@@ -790,6 +791,10 @@
     <string name="share_flow_unreadable">그 플로우를 읽을 수 없습니다</string>
     <string name="share_named_flow_unreadable">"%1$s"을(를) 읽을 수 없습니다</string>
     <string name="save_count_gallery">%1$s을(를) 갤러리에 저장했습니다</string>
+    <plurals name="save_count_clips">
+        <item quantity="other">클립 %1$d개</item>
+    </plurals>
+    <string name="save_count_mixed">%1$s 및 %2$s</string>
     <string name="save_nothing">저장할 것이 없습니다</string>
     <string name="mask_objects_not_found">이 그림에서 %1$s을(를) 찾지 못했습니다. 다시 그릴 영역을 칠하세요</string>
     <string name="batch_nothing_to_sweep_values">배치로 돌릴 것이 없습니다. 값을 확인하세요</string>
