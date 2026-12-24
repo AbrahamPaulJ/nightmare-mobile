@@ -1,13 +1,25 @@
 package com.abrah.nightmare
 
+import java.io.File
+
 /**
- * ⭐ TG-029, pure: what a LoRA import may do with the document the user picked, without a phone.
+ * ⭐ TG-029, pure: what a LoRA import does with the document the user picked, decided without a phone.
  *
- * The backend reads a LoRA by its path in `_loras` ([BackendProcess.lorasDir]), so a picked file is copied there.
- * One case needs no second copy, and this object decides it from the picker's document id alone: the picked file
- * IS a file of `_loras` already. Then nothing is copied (a copy onto itself would be a no-op at best), and it is
- * never deleted, since it is the only copy. Every other pick is copied and its original kept, until the owner
- * answers Q-029 ([shouldDeleteSource]).
+ * The backend reads a LoRA by its path in `_loras` ([BackendProcess.lorasDir]). The owner's answer to Q-029
+ * (2026-12-24): an import is a MOVE. After it the LoRA exists once, in `_loras`; a local original is removed, one on
+ * a cloud provider is kept (the app cannot and should not delete there). The four outcomes ([Outcome]):
+ *
+ * | the pick | outcome |
+ * |---|---|
+ * | its real path is directly in `_loras` | [Outcome.ALREADY_THERE]: nothing copied, nothing deleted (it is the only copy) |
+ * | a local path, All files access, models in Download/Nightmare, the pick on the same volume and NOT under a models root | [Outcome.MOVED]: one rename, no second copy ever on disk |
+ * | anything else, copied whole, and [shouldDeleteSource] says yes | [Outcome.COPIED_DELETED]: the provider deletes the original |
+ * | anything else | [Outcome.COPIED_KEPT]: the original stays where it was |
+ *
+ * ⚠⚠ Never moved or deleted, whatever the provider allows: a file under a models root (a model's own part such as
+ * its `vae.safetensors` or `dit.safetensors`, an embedding, a file in a subfolder of `_loras`). A mis-pick of one is
+ * a harmless copy; a move would leave that model broken. A pick whose id names no path (`msf:` and numeric Downloads
+ * ids, a memory card) is checked by name and size instead ([twinIn]).
  *
  * ⚠ The same-file check needs no All files access: [ModelStorage.place] keeps Place.DOWNLOAD after the access is
  * revoked, and the app can still pick the files it created there.
@@ -20,11 +32,37 @@ internal object LoraImport {
     /** The Downloads provider: ids are `raw:/storage/...`, or `msf:<n>` and plain numbers, which give no path. */
     const val DOWNLOADS = "com.android.providers.downloads.documents"
 
+    /** ⭐ The providers whose documents are files on this phone, the only ones an import may delete from. */
+    val LOCAL_PROVIDERS = setOf(EXTERNAL_STORAGE, DOWNLOADS)
+
+    /** `DocumentsContract.Document.FLAG_SUPPORTS_DELETE`: the provider says this document can be deleted. */
+    const val FLAG_SUPPORTS_DELETE = android.provider.DocumentsContract.Document.FLAG_SUPPORTS_DELETE
+
+    /** What the import will try first, before anything is written. */
+    enum class Way { ALREADY_THERE, RENAME, COPY }
+
+    /** What the import did, for the one line the user is told ([said]). */
+    enum class Outcome { ALREADY_THERE, MOVED, COPIED_DELETED, COPIED_KEPT }
+
+    /**
+     * Where an import lands and what guards it. Every path absolute, canonical where the caller can make it so.
+     * [modelRoots]: [ModelStorage.rootFor] of EVERY place, not only the chosen one: a tree left in the other place
+     * (a move cut short, a folder kept across an uninstall) holds models too. [sharedPlace]: [ModelStorage.place] is
+     * Place.DOWNLOAD, so `_loras` is in shared storage; a rename into Android/data is never tried.
+     */
+    data class Where(
+        val lorasDir: String,
+        val primaryRoot: String,
+        val modelRoots: List<String>,
+        val hasAccess: Boolean,
+        val sharedPlace: Boolean,
+    )
+
     /**
      * ⭐ The real path of a picked document, or null when its id does not name one: a cloud provider, a media id
      * (`msf:12`, `image:5`), a volume other than the primary one, or a path that climbs out with `..`.
      * [primaryRoot] is `Environment.getExternalStorageDirectory()`, `/storage/emulated/0` on a phone.
-     * ⚠ Null is always safe: the caller then copies, as before TG-029.
+     * ⚠ Null is always safe: the caller then copies, and deletes only through the provider ([shouldDeleteSource]).
      */
     fun realPathOf(authority: String?, docId: String?, primaryRoot: String): String? {
         if (authority == null || docId == null) return null
@@ -45,6 +83,95 @@ internal object LoraImport {
     }
 
     /**
+     * ⭐⭐ What to try first for a pick whose real path is [realPath] (null: unknown, see [realPathOf]).
+     * [Way.RENAME] only when all of these hold, [Way.COPY] otherwise:
+     * - All files access ([Where.hasAccess]): without it the app cannot rename another app's file.
+     * - Models in Download/Nightmare ([Where.sharedPlace]): a rename into Android/data would put the user's only
+     *   copy where an uninstall or Clear storage deletes it, and it crosses a mount there anyway.
+     * - The pick and `_loras` both on the primary volume: a rename cannot cross volumes.
+     * - The pick NOT under a models root ([isUnderModels]).
+     * ⚠ A failed rename (File.renameTo false) falls through to the copy, so RENAME is a first try, not a promise.
+     */
+    fun plan(realPath: String?, where: Where): Way {
+        if (realPath == null) return Way.COPY
+        if (isInDir(realPath, where.lorasDir)) return Way.ALREADY_THERE
+        if (!where.hasAccess || !where.sharedPlace) return Way.COPY
+        if (!isUnder(realPath, where.primaryRoot) || !isUnder(where.lorasDir, where.primaryRoot)) return Way.COPY
+        if (isUnderModels(realPath, where)) return Way.COPY
+        return Way.RENAME
+    }
+
+    /**
+     * ⭐⭐ Whether the import may delete the picked document after a copy that landed whole. All of these must hold:
+     * - [authority] is a local provider ([LOCAL_PROVIDERS]). A cloud or unknown provider keeps its file.
+     * - [flags] hold [FLAG_SUPPORTS_DELETE].
+     * - [srcBytes] (the provider's SIZE) is known, above 0, and equals [copiedBytes] (the landed file's length).
+     * - Never a same-file pick: [realPath] directly in `_loras`, or, when the id names no path, a file of the same
+     *   name and size already under a models root ([twinInModels], which covers `_loras` itself).
+     * - Never a file under a models root ([isUnderModels]).
+     * ⚠ The caller deletes inside runCatching: a delete that fails is not an import that fails.
+     */
+    fun shouldDeleteSource(
+        authority: String?,
+        flags: Int,
+        srcBytes: Long,
+        copiedBytes: Long,
+        realPath: String?,
+        where: Where,
+        twinInModels: Boolean,
+    ): Boolean {
+        if (authority == null || authority !in LOCAL_PROVIDERS) return false
+        if ((flags and FLAG_SUPPORTS_DELETE) == 0) return false
+        if (srcBytes <= 0L || copiedBytes != srcBytes) return false
+        if (realPath != null) {
+            if (isInDir(realPath, where.lorasDir)) return false
+            if (isUnderModels(realPath, where)) return false
+        } else if (twinInModels) {
+            return false
+        }
+        return true
+    }
+
+    /** ⭐ Whether [path] is inside one of [Where.modelRoots] (or `_loras`), at any depth. */
+    fun isUnderModels(path: String, where: Where): Boolean =
+        (where.modelRoots + where.lorasDir).any { isUnder(path, it) }
+
+    /**
+     * ⭐ For a pick whose id names no path: whether a file called [name] (case ignored) of exactly [bytes] bytes
+     * already sits anywhere under [roots]. Then the pick may be that very file (a model's part, or a LoRA in
+     * `_loras`, reached through a media id), and it is never deleted. A false "twin" only keeps a file. ⚠ Asked
+     * BEFORE the copy: after it, the landed file itself would match. ⚠ Blocking, it walks the folders.
+     */
+    fun twinIn(roots: List<File>, name: String, bytes: Long): Boolean =
+        bytes > 0L && roots.any { root ->
+            root.isDirectory && root.walkTopDown().any { it.isFile && it.name.equals(name, ignoreCase = true) && it.length() == bytes }
+        }
+
+    /**
+     * ⭐ The name a pick lands under in `_loras`, by the rename and the copy alike. ⚠ No comma: a node's `loras`
+     * param is a comma list ([LoraSpec]). `File(name).name`, so a provider's untrusted DISPLAY_NAME cannot carry
+     * `../` out of the folder.
+     */
+    fun destName(displayName: String, stamp: Long): String =
+        File(displayName).name.replace(',', '_').ifBlank { "lora_$stamp.safetensors" }
+
+    /**
+     * ⭐ The one line the user is told after the fact (the owner's rule: no warning before, no confirm dialog).
+     * [folder] is the name of the folder the original was in, null when the pick's id did not say. [replaced]: a
+     * LoRA of that name was in `_loras` and the import took its place, as a copy over it always did.
+     */
+    fun said(name: String, outcome: Outcome, folder: String?, replaced: Boolean): String {
+        if (outcome == Outcome.ALREADY_THERE) return "LoRA $name is already in the LoRA folder"
+        val head = if (replaced) "imported LoRA $name, replacing the one of that name" else "imported LoRA $name"
+        return when (outcome) {
+            Outcome.MOVED, Outcome.COPIED_DELETED ->
+                if (folder.isNullOrBlank()) "$head (moved, the original was removed)"
+                else "$head (moved, the original is no longer in $folder)"
+            else -> "$head (the original was kept)"
+        }
+    }
+
+    /**
      * ⭐⭐ Whether [path] is a file directly in [dir] (both absolute, ideally canonical). Then the import copies
      * nothing and never deletes the source. ⚠ Compared without case: shared storage on Android is case-insensitive,
      * so `Download/nightmare` and `Download/Nightmare` are one folder. Wrong either way, "same" is the safe answer:
@@ -59,24 +186,15 @@ internal object LoraImport {
     }
 
     /**
-     * ⭐ Whether the import may delete the picked document after a copy that landed whole. ⚠⚠ False for every
-     * input today: the owner decides (question Q-029) whether a LoRA import is a move (the original is deleted), a
-     * copy (today), or a Settings switch.
-     *
-     * When the owner picks a move or the switch, this is the one place to change, plus the call in
-     * [HarnessViewModel.importLora] after `copyWhole`: delete with `DocumentsContract.deleteDocument` inside
-     * runCatching, and only when [authority] is a local provider ([EXTERNAL_STORAGE], [DOWNLOADS] or the media
-     * documents), [flags] hold `Document.FLAG_SUPPORTS_DELETE`, and [copiedBytes] equals [srcBytes] (a known size).
-     * ⚠ Never for a picked file that [isInDir] `_loras`: that pick never reaches the copy, and it is the only copy.
-     *
-     * A rename into `_loras` (no copy at all, with All files access) is a move too, so it waits for the same answer.
-     * When it comes, rename only when [ModelStorage.hasAccess], [ModelStorage.place] is Place.DOWNLOAD (a rename
-     * into Android/data would put the user's only copy where uninstall or Clear storage deletes it), and the real
-     * path is NOT under [ModelStorage.root] (a mis-pick of a model's own part, such as its `vae.safetensors`, must
-     * not leave that model broken); copy otherwise.
+     * ⭐ Whether [path] is strictly inside [dir], at any depth. Case ignored, as in [isInDir]: wrong either way,
+     * "inside" is the safe answer, since it only ever stops a move. A path that does not normalize is inside (safe).
      */
-    @Suppress("UNUSED_PARAMETER")
-    fun shouldDeleteSource(authority: String?, flags: Int, srcBytes: Long, copiedBytes: Long): Boolean = false
+    fun isUnder(path: String, dir: String): Boolean {
+        val p = normalize(path) ?: return true
+        val d = normalize(dir) ?: return false
+        if (d == "/") return p != "/"
+        return p.length > d.length + 1 && p.startsWith("$d/", ignoreCase = true)
+    }
 
     /**
      * An absolute path with `.` and empty parts dropped, or null when it is not absolute or a `..` climbs out of
