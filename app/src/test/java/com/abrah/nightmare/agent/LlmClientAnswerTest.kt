@@ -123,4 +123,18 @@ class LlmClientAnswerTest {
     @Test fun noModelThatIsStillRefusedMeansNoProbe() {
         assertEquals(null, LlmClient.probeModel(listOf(listed("tiny/cheap", "0.0000001", 32_768), listed("short/out", "0.00006", 8_000))))
     }
+
+    /** ⭐ Review round 3: a key a header cannot carry is said as such, before anything is sent, and never quoted. */
+    @Test fun aKeyAHeaderCannotCarryIsNeverQuoted() {
+        for (key in listOf("sk-secret\nrest", "sk-secret…rest", "sk-secret rest")) {
+            val client = LlmClient(base, key, "m")
+            for (call in listOf<() -> Any>({ client.models() }, { client.complete(JSONArray(), JSONArray()) })) {
+                val e = runCatching { call() }.exceptionOrNull()
+                assertTrue("$e", e is LlmError)
+                assertEquals(LlmClient.BAD_KEY, e?.message)
+            }
+        }
+        assertTrue("nothing was sent", seen.isEmpty())
+        assertTrue(LlmClient.keyReads("sk-or-v1-0a_B.c") && LlmClient.keyReads(""))
+    }
 }

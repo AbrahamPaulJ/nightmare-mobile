@@ -132,6 +132,7 @@ class LlmClient(
 
     private fun request(method: String, path: String, body: String?, readMs: Int = 180_000): String {
         refusal()?.let { throw LlmError(it) }
+        if (!keyReads(key)) throw LlmError(BAD_KEY)
         val c = try {
             (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection)
         } catch (e: Exception) {
@@ -165,6 +166,15 @@ class LlmClient(
     }
 
     companion object {
+        /**
+         * ⭐ Pure: whether [key] can go in a request header at all. ⚠⚠ Android's connection refuses any other character with an
+         * error that QUOTES the whole header, so a key copied in its shortened form ("sk-or-v1-abc…xyz") or with a line break
+         * was printed in the chat, and a CivitAI one went to the provider in a tool's answer.
+         */
+        internal fun keyReads(key: String): Boolean = key.all { it in '!'..'~' }
+
+        const val BAD_KEY = "the API key has a character no key has (a space, a line break or …). Copy the whole key again from the provider's page"
+
         /** ⭐ The cap [capReply] sends; tool calls are short, but a reasoning model thinks inside it. */
         const val REPLY_TOKENS = 8_192
 
