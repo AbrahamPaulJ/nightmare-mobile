@@ -27,7 +27,9 @@ fun retargetedGraph(graph: Graph, types: Map<String, NodeType>, spec: ModelSpec,
                 mapOf("width" to res.width.toString(), "height" to res.height.toString())
             } else emptyMap()
             val ports = to?.inputs?.map { it.name }?.toSet()
-            n.copy(type = newType, params = n.params + p + size, inputs = if (ports == null) n.inputs else n.inputs.filterKeys { it in ports })
+            // ⚠ …and an armed sweep of samplers keeps the names the new family has ([BatchParams.afterRetype]).
+            val params = BatchParams.afterRetype(n.params + p + size, newType, types)
+            n.copy(type = newType, params = params, inputs = if (ports == null) n.inputs else n.inputs.filterKeys { it in ports })
         },
     )
 }

@@ -393,6 +393,7 @@
     <string name="lb_err_bad_key">CivitAI refused the API key. Check it below or in Settings → Models → CivitAI.</string>
     <string name="lb_err_network">Could not reach the site: %1$s</string>
     <string name="lb_err_gated">This Hugging Face repo is gated: the app downloads only open repos.</string>
+    <string name="lb_err_other_family">This LoRA is made for %1$s.</string>
     <string name="lb_key_banner">Most CivitAI LoRAs download only with your free API key: civitai.com → Account settings → API Keys.</string>
     <string name="lb_key_link_checkpoints">Some checkpoints need a CivitAI key: add it in Settings</string>
     <string name="lb_key_label">CivitAI API key</string>
@@ -780,6 +781,7 @@
     <string name="run_picture_unreadable">That picture could not be read</string>
     <string name="model_downloaded_named">%1$s downloaded</string>
     <string name="model_download_failed">%1$s failed. %2$s</string>
+    <string name="download_hf_no_answer">Hugging Face did not answer: if it is slow or blocked where you are, choose hf-mirror.com in Settings → Models → Download source.</string>
     <string name="models_import_incomplete">%1$s imported but is incomplete: missing %2$s</string>
     <string name="models_import_failed">import failed: %1$s</string>
     <string name="import_kept_incomplete">\"%1$s\" is kept: the new file is incomplete, missing %2$s</string>

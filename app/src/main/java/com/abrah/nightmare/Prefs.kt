@@ -529,7 +529,10 @@ object Prefs {
      */
     internal val GPU_FIRST_SOCS = setOf("SM8735", "SM8635")
 
-    /** ⚠ [KEY_DIT_GPU] held in memory: [DitGpu.wanted] is read with no Context. Loaded by [load], set by [setLowRam]. */
+    /**
+     * ⚠ [KEY_DIT_GPU] held in memory: [DitGpu.wanted] is read with no Context. Loaded by [load], set by [setLowRam].
+     * ⚠ Not the whole answer: where the switch stands is [DitGpu.switchOn], which adds a chip's own default.
+     */
     @Volatile var ditGpu: Boolean = false
         private set
 
@@ -697,7 +700,8 @@ object Prefs {
             heatPause = read(KEY_HEAT_PAUSE, false),
             runSound = read(KEY_RUN_SOUND, false),
             chipTemps = read(KEY_CHIP_TEMPS, false),
-            ditGpu = read(KEY_DIT_GPU, ditGpuDefault()),
+            // ⭐ The route's own answer, so the switch cannot read off on a phone whose Auto is on the GPU.
+            ditGpu = DitGpu.switchOn(),
             v69Npu = read(KEY_V69_NPU, true),
             ditTaesd = read(KEY_DIT_TAESD, true),
             ditSpectrum = read(KEY_DIT_SPECTRUM, false),
@@ -715,7 +719,8 @@ object Prefs {
             KEY_DIT_INT8_HMX -> ditInt8Hmx
             KEY_DIT_SPECTRUM -> ditSpectrum
             KEY_DIT_TAESD -> ditTaesd
-            KEY_DIT_GPU -> ditGpu
+            // ⚠ As it stood on screen: turned off where the chip's default had it on, the route moves too.
+            KEY_DIT_GPU -> DitGpu.switchOn()
             KEY_V69_NPU -> v69Npu
             else -> on
         }

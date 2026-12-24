@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.os.Looper
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.canvas.CanvasState
 import com.abrah.nightmare.canvas.ResultsStore
 import com.abrah.nightmare.canvas.defaultWorkflow
 import java.io.File
@@ -213,6 +214,18 @@ class ResultsLooksTest {
         assertEquals("r1", keeper.itemOf("o", "a"))
     }
 
+    /** ⭐ Review round four: a renamed Output is the same Output, and each of its pictures keeps its item. */
+    @Test
+    fun aBindingFollowsItsNodesNewName() {
+        val keeper = LookKeeper(scope, store, waitMs = 60_000)
+        keeper.bind("o", "r1", "a"); keeper.bind("o", "r2", "b"); keeper.bind("other", "r3", "a")
+        keeper.renamed("o", "final")
+        assertEquals("r1" to "r2", keeper.itemOf("final", "a") to keeper.itemOf("final", "b"))
+        assertNull(keeper.itemOf("o", "a"))
+        assertEquals("another node's is untouched", "r3", keeper.itemOf("other", "a"))
+        assertEquals("the bin finds it under the new name", "r2", keeper.forget("final", "b"))
+    }
+
     // ---- the whole way, on the app's own view model -----------------------------------------------
 
     private val keepLock: Any get() = ResultsStore::class.java.getDeclaredField("KEEP_LOCK").apply { isAccessible = true }.get(null)!!
@@ -231,6 +244,12 @@ class ResultsLooksTest {
 
     /** What the stored picture took: its sampler, its Output's pass-through and the whole flow. */
     private val ranFor = mapOf("generate" to 23_900L, out to 12L, "@@total" to 25_100L)
+    /** …where its sampler ran, and the fixed prompt it put first. */
+    private val ranAt = mapOf("generate" to "NPU INT8")
+    private val fixedAt = mapOf("generate" to "90s film photo")
+
+    /** One of those three with the sampler called "hero". */
+    private fun <V> Map<String, V>.heroes() = mapKeys { (k, _) -> if (k == "generate") "hero" else k }
 
     private fun onTheCanvas(autosave: Boolean, body: (HarnessViewModel, ResultsStore, String) -> Unit) {
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
@@ -240,7 +259,8 @@ class ResultsLooksTest {
             val dull = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).also { b ->
                 for (x in 0 until 32) for (y in 0 until 32) b.setPixel(x, y, android.graphics.Color.rgb(90 + x, 80 + y, 100))
             }
-            val r = s.keep(dull, "base", flow(MediaOutputNode.AUTOSAVE to "$autosave"), NODE_TYPES, "7", "m", "p", auto = true, times = ranFor)
+            val r = s.keep(dull, "base", flow(MediaOutputNode.AUTOSAVE to "$autosave"), NODE_TYPES, "7", "m", "p", auto = true, times = ranFor,
+                ranOn = ranAt, fixedPrompts = fixedAt)
             vm.refreshResults()
             until("read") { vm.kept.isNotEmpty() }
             vm.openResultFlow(r.id)
@@ -339,8 +359,7 @@ class ResultsLooksTest {
         assertTrue("the picture's own total: $own", own.any { it.second == com.abrah.nightmare.canvas.formatMs(25_100) })
         vm.noteNodeRun(NodeRun("generate", vm.canvas.workflow.graph.byId["generate"]!!.type, Outcome.RAN, 777, "seed 1"))
         assertEquals("another Run's times are not this picture's", own, infoTimes(vm))
-        fun saved(id: String) = (HarnessViewModel::class.java.getDeclaredMethod("canvasPngInfo", String::class.java, Boolean::class.java)
-            .apply { isAccessible = true }.invoke(vm, id, true) as PngInfo.Info).toString()
+        fun saved(id: String) = vm.canvasPngInfo(id, always = true)!!.toString()
         assertTrue(saved("base"), com.abrah.nightmare.canvas.formatMs(25_100) in saved("base"))
         colourOn(vm)
         until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
@@ -348,6 +367,53 @@ class ResultsLooksTest {
         // ⭐ …and one a Run makes here has that Run's.
         shows(vm, "another")
         assertFalse(infoTimes(vm).any { it.second == com.abrah.nightmare.canvas.formatMs(25_100) })
+    }
+
+    private fun sampler(outcome: Outcome, detail: String, vm: HarnessViewModel) =
+        NodeRun("generate", vm.canvas.workflow.graph.byId["generate"]!!.type, outcome, 0, detail)
+
+    /** The seed of the picture on the Output: in its Info, and in a file saved from there. */
+    private fun seeds(vm: HarnessViewModel): Pair<String?, String> {
+        val json = org.json.JSONObject(vm.canvasPngInfo(vm.canvas.previews[out]!!.first, always = true)!!.json)
+        return vm.detailsOfNode(out).toMap()["Seed"] to json.get("seed").toString()
+    }
+
+    /**
+     * ⚠⚠ A random seed is only in its Run's own line, and a picture opened from Results has no Run here: its Info said "Seed: 0",
+     * and a file saved or shared from its node could not make it again. Its item knows the seed.
+     */
+    @Test
+    fun theSeedOfAnOpenedPictureIsItsItems() = onTheCanvas(autosave = true) { vm, _, _ ->
+        assertEquals("the control: the flow does not hold it", "0", vm.canvas.workflow.graph.byId["generate"]!!.params["seed"])
+        assertEquals("7" to "7", seeds(vm))
+        // ⚠ A Run that rolled a seed and then failed leaves the picture where it is.
+        vm.noteNodeRun(sampler(Outcome.FAILED, "seed 555  out of memory", vm))
+        assertEquals("that Run's seed made nothing", "7" to "7", seeds(vm))
+        colourOn(vm)
+        until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
+        assertEquals("a look on it is the same picture", "7" to "7", seeds(vm))
+    }
+
+    /** ⚠ …and what is kept of it by hand says so too, not the failed Run's seed. */
+    @Test
+    fun aLookOnAnOpenedPictureIsKeptWithItsSeed() = onTheCanvas(autosave = false) { vm, s, id ->
+        vm.noteNodeRun(sampler(Outcome.FAILED, "seed 555  out of memory", vm))
+        colourOn(vm)
+        until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
+        vm.toggleKeepResult(vm.canvas.previews[out]!!.first)
+        until("kept") { synchronized(keepLock) { s.all() }.size == 2 }
+        assertEquals("7", s.all().single { it.id != id }.seed)
+    }
+
+    /** ⭐ The picture a Run shows there next has that Run's seed, also one served from the cache, whose sampler did not run again. */
+    @Test
+    fun aPictureFromTheCacheHasItsOwnSeedNotTheOpenedOnes() = onTheCanvas(autosave = true) { vm, _, _ ->
+        val next = Value.Image(images(vm).put(pic(8)), 8, 8)
+        vm.noteNodeRun(sampler(Outcome.CACHED, "seed 4242", vm))
+        vm.noteNodeRun(NodeRun(out, MediaOutputNode.name, Outcome.CACHED, 0, ""))
+        vm.landBatchRun(GraphRun(emptyList(), mapOf(out to next), 40))
+        vm.keepLanded(mapOf(out to next), vm.canvas.workflow)
+        assertEquals("4242" to "4242", seeds(vm))
     }
 
     /** ⭐ A reopened enlarged picture is never enlarged a second time, so its total never has two upscales to count. */
@@ -372,6 +438,110 @@ class ResultsLooksTest {
         assertEquals(ranFor + mapOf(out to 8_200L, "@@total" to 25_100L - 12 + 8_200), look("up", 8_200))
         assertEquals(ranFor + mapOf(out to 9_000L, "@@total" to 25_100L - 12 + 9_000), look("up2", 9_000))
         assertEquals(ranFor, look("base", null))
+    }
+
+    /**
+     * ⭐ Review round four: the item was found by the Output's name, so after a rename the next look made a SECOND item
+     * in Results and left the first with the look before it.
+     */
+    @Test
+    fun aLookOnARenamedOutputRewritesTheSameItem() = onTheCanvas(autosave = true) { vm, s, id ->
+        vm.editCanvas { it.renameNode(out, "final") }
+        assertNotNull("the picture follows the name", vm.canvas.previews["final"])
+        vm.updateCanvas(vm.canvas.setParam("final", MediaOutputNode.AUTO_COLOR, "true"))
+        until("a look") { vm.postLooks.of("final")!!.items.size == 2 }
+        until("written") { stored(s, id)!!.imageId != "base" }
+        assertEquals(vm.canvas.previews["final"]!!.first, s.read(id)!!.imageId)
+        assertEquals("one item per picture, under the node's new name too", 1, s.all().size)
+    }
+
+    // ---- a node renamed since the picture was made ------------------------------------------------
+
+    /** What a picture took, where it ran and its fixed prompt: the rows of Info that are kept by the node's name. */
+    private fun rows(info: List<Pair<String, String>>) =
+        info.filter { (k, _) -> k.startsWith("Time") || k.startsWith("Ran on") || k == "Fixed prompt" }
+
+    private fun List<Pair<String, String>>.ofHero() = map { (k, v) -> k.replace("generate", "hero") to v }
+
+    /**
+     * ⚠⚠ A sampler renamed, then a look: the item took the flow with the new name and kept its times under the old one, so its
+     * Info in Results said the sampler was "cached", and no longer where it ran.
+     */
+    @Test
+    fun aLookAfterARenameTakesTheItemsTimesAlong() = onTheCanvas(autosave = true) { vm, s, id ->
+        val own = rows(vm.detailsOf(stored(s, id)!!))
+        assertEquals("the control: a time, the total, the route and the fixed prompt", 4, own.size)
+        vm.editCanvas { it.renameNode("generate", "hero") }
+        colourOn(vm)
+        until("written") { stored(s, id)!!.imageId != "base" }
+        assertEquals(ranFor.heroes(), stored(s, id)!!.times)
+        assertEquals("Info in Results", own.ofHero(), rows(vm.detailsOf(stored(s, id)!!)))
+        // ⭐ …and what the next look is counted from has the new name too.
+        vm.postLooks.back(out)
+        until("back") { stored(s, id)!!.imageId == "base" }
+        assertEquals(ranFor.heroes(), stored(s, id)!!.times)
+    }
+
+    /** ⚠ A starred picture is never rewritten: its look is an item of its own, which takes the times and the route from it. */
+    @Test
+    fun aLookOnAStarredPictureAfterARenameHasItsTimesToo() = onTheCanvas(autosave = true) { vm, s, id ->
+        s.setFavourite(id, true)
+        vm.refreshResults()
+        until("starred") { vm.kept.singleOrNull()?.favourite == true }
+        vm.editCanvas { it.renameNode("generate", "hero") }
+        colourOn(vm)
+        until("an item of its own") { synchronized(keepLock) { s.all() }.size == 2 }
+        val look = s.all().single { it.id != id }
+        assertEquals(ranFor.heroes(), look.times)
+        assertEquals(ranAt.heroes(), look.ranOn)
+        assertEquals(fixedAt.heroes(), look.fixedPrompts)
+        assertEquals("the starred one is as it was", ranFor, s.read(id)!!.times)
+    }
+
+    /** ⭐ Info on the canvas, of a picture opened from Results: its times are kept by node name as well. */
+    @Test
+    fun infoOfAnOpenedPictureFollowsARename() = onTheCanvas(autosave = true) { vm, _, _ ->
+        val own = rows(vm.detailsOfNode(out))
+        assertEquals("the control", 4, own.size)
+        vm.editCanvas { it.renameNode("generate", "hero") }
+        assertEquals(own.ofHero(), rows(vm.detailsOfNode(out)))
+        vm.editCanvas { it.renameNode(out, "final") }
+        assertEquals("the Output renamed as well", own.ofHero(), rows(vm.detailsOfNode("final")))
+    }
+
+    /** ⚠ An Output renamed after a look on such a picture: the look was taken for the original, and the next one made a second item. */
+    @Test
+    fun aRenamedOutputKeepsTheLooksTriedOnIt() = onTheCanvas(autosave = true) { vm, s, id ->
+        val own = rows(vm.detailsOfNode(out))
+        colourOn(vm)
+        until("the look is the item") { vm.kept.singleOrNull()?.imageId.let { it != "base" && it == vm.canvas.previews[out]!!.first } }
+        vm.editCanvas { it.renameNode(out, "final") }
+        assertEquals("back is still there", 2, vm.postLooks.of("final")!!.items.size)
+        assertEquals("the times of the picture the look was made from", own, rows(vm.detailsOfNode("final")))
+        val first = vm.canvas.previews["final"]!!.first
+        vm.updateCanvas(vm.canvas.setParams("final", mapOf(MediaOutputNode.ADJUST to "true", MediaOutputNode.WARMTH to "0.5")))
+        until("another look") { vm.postLooks.of("final")!!.items.size == 3 }
+        until("written") { synchronized(keepLock) { s.all() }.none { it.imageId == first } }
+        assertEquals("one item per picture", listOf(id), s.all().map { it.id })
+    }
+
+    /** ⭐ Both renamed, and an upscale: it takes the place of the Output's own step still, and a later rename changes nothing. */
+    @Test
+    fun anUpscaledLookAfterARenameCountsFromTheStoredRun() {
+        val r = store.keep(pic(8), "base", flow(), NODE_TYPES, "7", "m", "p", auto = true, times = ranFor,
+            ranOn = ranAt + (HexMossKnobs.mark("generate") to "true"), fixedPrompts = fixedAt)
+        fun look(id: String, now: CanvasState, ms: Long?) =
+            ResultsStore(dir).replaceLook(r.id, pic(16), id, now.workflow, NODE_TYPES, "base") {
+                lookTimes(it, "final", ms?.let { t -> Look(id, 16, 16, emptyMap(), "", upscaleMs = t, upscaled = true) })
+            }!!
+        val hero = CanvasState(flow()).renameNode("generate", "hero").renameNode(out, "final")
+        val up = look("up", hero, 8_200)
+        assertEquals(mapOf("hero" to 23_900L, "final" to 8_200L, "@@total" to 25_100L - 12 + 8_200), up.times)
+        assertEquals(mapOf("hero" to "NPU INT8", HexMossKnobs.mark("hero") to "true"), up.ranOn)
+        assertEquals(fixedAt.heroes(), up.fixedPrompts)
+        val lead = hero.renameNode("hero", "lead")
+        assertEquals(mapOf("lead" to 23_900L, "final" to 9_000L, "@@total" to 25_100L - 12 + 9_000), look("up2", lead, 9_000).times)
+        assertEquals(mapOf("lead" to 23_900L, "final" to 12L, "@@total" to 25_100L), look("base", lead, null).times)
     }
 
     @Test

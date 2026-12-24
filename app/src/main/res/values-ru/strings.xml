@@ -373,6 +373,7 @@
     <string name="lb_err_bad_key">CivitAI отклонил API-ключ. Проверьте его ниже или в Настройки → Модели → CivitAI.</string>
     <string name="lb_err_network">Не удалось связаться с сайтом: %1$s</string>
     <string name="lb_err_gated">Этот репозиторий Hugging Face закрыт: приложение скачивает только открытые репозитории.</string>
+    <string name="lb_err_other_family">Эта LoRA сделана для %1$s.</string>
     <string name="lb_key_banner">Большинство LoRA с CivitAI скачиваются только с вашим бесплатным API-ключом: civitai.com → Account settings → API Keys.</string>
     <string name="lb_key_link_checkpoints">Некоторым чекпойнтам нужен ключ CivitAI: добавьте его в Настройках</string>
     <string name="lb_key_label">API-ключ CivitAI</string>
@@ -767,6 +768,7 @@
     <string name="run_picture_unreadable">Не удалось прочитать изображение</string>
     <string name="model_downloaded_named">%1$s загружена</string>
     <string name="model_download_failed">%1$s: ошибка: %2$s</string>
+    <string name="download_hf_no_answer">Hugging Face не ответил: если он работает медленно или недоступен, выберите hf-mirror.com в Настройки → Модели → Источник загрузки.</string>
     <string name="models_import_incomplete">%1$s импортирована не полностью: отсутствует %2$s</string>
     <string name="models_import_failed">ошибка импорта: %1$s</string>
     <string name="import_kept_incomplete">«%1$s» оставлена: новый файл неполный, отсутствует %2$s</string>

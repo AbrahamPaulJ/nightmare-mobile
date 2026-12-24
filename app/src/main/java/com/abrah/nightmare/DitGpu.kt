@@ -37,7 +37,14 @@ object DitGpu {
      * to the GPU fetches the GPU engine ([wanted]) but must not move every other model's Auto there ([DitRoute.gpu]).
      */
     fun autoWanted(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        hasOpenCl && (Prefs.ditGpu || BackendProcess.ditOnCpu(caps) || noHmxDefault(caps))
+        hasOpenCl && (switchOn(caps) || BackendProcess.ditOnCpu(caps))
+
+    /**
+     * ⭐ Settings' "Use the GPU for DiT models" as it stands: set by hand, or on by this chip's default. One answer for the switch
+     * Settings draws ([Prefs.lowRam]), for a change to it ([Prefs.setLowRam]) and for Auto ([autoWanted]): a 7 Gen 4 rendered on
+     * the GPU by [noHmxDefault] beside a switch that read off (the owner's call, 2026-12-24).
+     */
+    fun switchOn(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean = Prefs.ditGpu || noHmxDefault(caps)
 
     /**
      * ⭐ TG-028: on by default where the HMX self-test failed (v73+) too, not only on the two chips [Prefs.ditGpuDefault]

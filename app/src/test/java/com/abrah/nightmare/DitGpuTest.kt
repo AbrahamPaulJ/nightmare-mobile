@@ -1,7 +1,9 @@
 package com.abrah.nightmare
 
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
+import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,6 +33,48 @@ class DitGpuTest {
         DeviceProbe.measuredForTest(null)
         ModelCatalog.root(ctx).deleteRecursively()
         DitEngine.dir(ctx).deleteRecursively()
+    }
+
+    /**
+     * ⭐ The owner's call, 2026-12-24: where Auto takes the GPU by the chip's own default (a 7 Gen 4, or a phone whose fp16 self-test
+     * failed), Settings' switch reads on. Turned off by hand it stays off, and the next Run renders again.
+     */
+    @Test
+    fun theSwitchReadsOnWhereTheChipsDefaultIsTheGpu() {
+        DitGpu.openClForTest = true
+        fun chip(soc: String) = DeviceProbe.Caps(arch = 73, vtcmMb = 4, measured = true, soc = soc)
+        val vm = HarnessViewModel(ctx as android.app.Application)
+        try {
+            DeviceProbe.hmxBadForTest(false)
+            Prefs.ditGpuForTest(on = false, byHand = false)
+            DeviceProbe.measuredForTest(chip("SM8550"))
+            vm.refreshLowRam()
+            assertFalse("the control: an 8 Gen 2", vm.lowRam.ditGpu)
+            assertFalse(DitGpu.autoWanted())
+            // ⚠ Learned while the app is open: Settings reads it as it opens.
+            DeviceProbe.recordHmxSelfTest(ctx, "HMX self-test FAILED")
+            vm.refreshLowRam()
+            assertTrue("its self-test failed", vm.lowRam.ditGpu)
+            assertTrue(DitGpu.autoWanted())
+            DeviceProbe.hmxBadForTest(false)
+
+            DeviceProbe.measuredForTest(chip("SM7750"))
+            assertTrue("a 7 Gen 4", Prefs.lowRam(ctx).ditGpu)
+            assertTrue(DitGpu.autoWanted())
+            val before = RenderSettings.version
+            Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, false)
+            assertNotEquals("the route moved: no picture from the cache", before, RenderSettings.version)
+            assertFalse("turned off by hand", Prefs.lowRam(ctx).ditGpu)
+            assertFalse(DitGpu.autoWanted())
+            Prefs.load(ctx)
+            assertFalse("…and still off after a restart", Prefs.lowRam(ctx).ditGpu)
+            assertFalse(DitGpu.autoWanted())
+            Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, true)
+            assertTrue(Prefs.lowRam(ctx).ditGpu && DitGpu.autoWanted())
+        } finally {
+            vm.viewModelScope.cancel()
+            DeviceProbe.hmxBadForTest(false)
+        }
     }
 
     /** ⭐ LIST item 33: the run log warns before a DiT that runs wholly on the CPU, and only then. */

@@ -85,6 +85,33 @@ class LoraBrowserFailuresTest {
         rule.onNodeWithText(app.getString(R.string.lb_err_network, "civitai.com")).assertIsDisplayed()
     }
 
+    /** ⭐ A download that gave up has a sentence of its own. One that dropped at 800 MB read "Could not reach the site". */
+    @Test
+    fun aDownloadThatDroppedIsNotASiteOutOfReach() {
+        val said = "the download stopped short. 800 of 1007 MB arrived (x.safetensors). Download again to resume."
+        show { throw ModelInstaller.GaveUp(said, java.net.SocketException("Connection reset")) }
+        rule.waitForIdle()
+        rule.onNodeWithText(said).assertIsDisplayed()
+    }
+
+    /** ⭐ …and Hugging Face out of reach is the sentence that names the mirror setting, as on the Models screen. */
+    @Test
+    fun aDownloadThatNeverReachedHuggingFaceNamesTheMirrorSetting() {
+        show { throw ModelInstaller.NoAnswer("huggingface.co", false, "no answer", java.net.UnknownHostException("huggingface.co")) }
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.download_hf_no_answer)).assertIsDisplayed()
+    }
+
+    /** ⚠ …but not on a phone with no network at all. */
+    @Test
+    fun aDownloadOnAPhoneWithNoNetworkSaysToCheckTheConnection() {
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.net.ConnectivityManager::class.java)).setDefaultNetworkActive(false)
+        val said = "huggingface.co did not answer (x.safetensors). Check the connection, then download again."
+        show { throw ModelInstaller.NoAnswer("huggingface.co", false, said, java.net.UnknownHostException("huggingface.co")) }
+        rule.waitForIdle()
+        rule.onNodeWithText(said).assertIsDisplayed()
+    }
+
     @Test
     fun onlyConnectionFailuresCountAsNeverAnswered() {
         org.junit.Assert.assertTrue(com.abrah.nightmare.ui.neverAnswered(java.net.SocketTimeoutException("read timed out")))
@@ -111,6 +138,15 @@ class LoraBrowserFailuresTest {
         show { throw LoraSources.Failure.Gated() }
         rule.waitForIdle()
         rule.onNodeWithText(app.getString(R.string.lb_err_gated)).assertIsDisplayed()
+    }
+
+    /** ⭐ A pasted link to another family's LoRA names the family, in place of "No LoRAs found". */
+    @Test
+    fun aLinkToAnotherFamilysLoraNamesTheFamily() {
+        show { throw LoraSources.Failure.OtherFamily("Z-Image") }
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.lb_err_other_family, "Z-Image")).assertIsDisplayed()
+        rule.onNodeWithText(app.getString(R.string.lb_no_results)).assertDoesNotExist()
     }
 
     private fun version(id: String) = LoraSources.Version(

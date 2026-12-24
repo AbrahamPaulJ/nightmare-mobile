@@ -44,11 +44,14 @@ object LoraSources {
         val civitai: List<String>,
         val hfBases: List<String>,
         val experimental: Boolean = false,
+        /** ⚠ How CivitAI's names of this family's bases begin, the ones not in [civitai] too: their LoRAs are not another family's. */
+        val kin: List<String> = civitai,
     ) {
         SD15(
             "SD 1.5",
             listOf("SD 1.5", "SD 1.5 LCM", "SD 1.5 Hyper"),
             listOf("stable-diffusion-v1-5/stable-diffusion-v1-5", "runwayml/stable-diffusion-v1-5"),
+            kin = listOf("SD 1."),
         ),
         SDXL(
             "SDXL",
@@ -58,6 +61,7 @@ object LoraSources {
                 "OnomaAIResearch/Illustrious-xl-early-release-v0",
                 "OnomaAIResearch/Illustrious-XL-v1.0",
             ),
+            kin = listOf("SDXL", "Illustrious", "NoobAI"),
         ),
         ANIMA("Anima", listOf("Anima"), listOf("circlestone-labs/Anima")),
         FLUX2(
@@ -133,7 +137,14 @@ object LoraSources {
         /** Null when the version has no `.safetensors` (a pickle is never offered). */
         val file: LoraFile?,
         val earlyAccess: Boolean = false,
-    )
+    ) {
+        /**
+         * ⭐ What a download of this file is known by while it runs and when it fails. ⚠ Not [id]: a Hugging Face
+         * file's id is its path in the repo, and most repos name theirs `pytorch_lora_weights.safetensors` (audit
+         * A05-1), so another repo's card showed this download's progress and Cancel, or its error.
+         */
+        val fetchKey: String get() = file?.url ?: id
+    }
 
     data class Hit(
         val source: Source,
@@ -160,6 +171,8 @@ object LoraSources {
         class Http(val code: Int) : Failure("HTTP $code")
         /** ⭐ A gated Hugging Face repo: its files need a token the app does not ask for. */
         class Gated : Failure("this Hugging Face repo is gated")
+        /** ⭐ A pasted link's LoRA is made for [family], not for the family the browser is on, where it read "No LoRAs found". */
+        class OtherFamily(val family: String) : Failure("this LoRA is made for $family")
     }
 
     /**
@@ -394,13 +407,62 @@ object LoraSources {
         )
     }
 
+    /**
+     * ⭐ A repo's own sample picture, only from Hugging Face's own hosts ([isHuggingFace], the owner's call, 2026-12-24). ⚠ The card is
+     * written by the repo's author: an address anywhere else told that site of every person whose search listed the repo.
+     */
     private fun hfThumb(repo: String, card: JSONObject?): String? {
         val w = card?.optJSONArray("widget") ?: return null
         for (i in 0 until w.length()) {
             val url = w.optJSONObject(i)?.optJSONObject("output")?.optString("url")?.takeIf { it.isNotBlank() } ?: continue
-            return if (url.startsWith("http")) url else "${Prefs.HF_ORIGIN}$repo/resolve/main/${url.trimStart('/')}"
+            val at = if (url.startsWith("http")) url else "${Prefs.HF_ORIGIN}$repo/resolve/main/${url.trimStart('/')}"
+            if (isHuggingFace(at)) return at
         }
         return null
+    }
+
+    /**
+     * ⭐ Hugging Face's own hosts. A file's `resolve` address redirects to its storage: `us.aws.cdn.hf.co` for all 45 previews
+     * asked on 2026-12-24, other names under these two for other regions and older files. ⚠ Not `hf.space`: anyone's pages.
+     */
+    private val HUGGING_FACE_SITES = listOf("huggingface.co", "hf.co")
+
+    /**
+     * ⚠ The host read from the text, not from [URL]: only a plain host right after `https://` counts. Android's connection reads an
+     * address again in its own way (a backslash ends the host there, not in [URL]), so one with a user name, a port or any
+     * other character before the first slash is refused, not interpreted.
+     */
+    private val PLAIN_HTTPS = Regex("^https://([a-z0-9.-]+)/", RegexOption.IGNORE_CASE)
+
+    /** ⭐ Whether [url] is a secure address ON Hugging Face: its host, not its text, as [isCivitai]. */
+    internal fun isHuggingFace(url: String): Boolean {
+        val host = PLAIN_HTTPS.find(url)?.groupValues?.get(1)?.lowercase() ?: return false
+        return HUGGING_FACE_SITES.any { host == it || host.endsWith(".$it") }
+    }
+
+    private const val THUMB_HOPS = 5
+
+    /**
+     * ⭐ The connection a result's small picture is read from, its answer waiting; null when a Hugging Face one leads off their hosts:
+     * its redirects are followed here, each address checked. CivitAI's pictures are CivitAI's own answer and open as before.
+     */
+    internal fun openThumb(url: String, connect: (String) -> HttpURLConnection = { thumbConnection(it) }): HttpURLConnection? {
+        if (!isHuggingFace(url)) return connect(url).apply { instanceFollowRedirects = true }
+        var at = url
+        repeat(THUMB_HOPS) {
+            val conn = connect(at).apply { instanceFollowRedirects = false }
+            if (conn.responseCode !in 300..399) return conn
+            val next = conn.getHeaderField("Location")
+            conn.disconnect()
+            at = next?.let { runCatching { URL(URL(at), it).toString() }.getOrNull() }?.takeIf { isHuggingFace(it) } ?: return null
+        }
+        return null
+    }
+
+    private fun thumbConnection(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 10_000
+        readTimeout = 15_000
+        setRequestProperty("User-Agent", "NightmareMobile")
     }
 
     // ---- one model ---------------------------------------------------------
@@ -442,7 +504,28 @@ object LoraSources {
 
     /** ⭐ A CivitAI model by id — the route a pasted link takes, and the one AU is not blocked on. */
     fun civitaiModel(id: String, target: Target, mature: Boolean, key: String?, kind: Kind = Kind.LORA): Hit? =
-        parseCivitaiModel(JSONObject(get("${civitaiHost(mature)}/api/v1/models/$id", key)), target, mature, kind)
+        parseCivitaiLink(JSONObject(get("${civitaiHost(mature)}/api/v1/models/$id", key)), target, mature, kind)
+
+    /** ⭐ [parseCivitaiModel] for the one model a link names: a LoRA with no version for [target] is a [Failure.OtherFamily]. */
+    internal fun parseCivitaiLink(m: JSONObject, target: Target, mature: Boolean, kind: Kind = Kind.LORA): Hit? {
+        parseCivitaiModel(m, target, mature, kind)?.let { return it }
+        // ⚠ Only a LoRA: a checkpoint's or an embedding's link stays "No LoRAs found".
+        if (kind != Kind.LORA || m.optString("type") !in LORA_TYPES) return null
+        val versions = m.optJSONArray("modelVersions") ?: return null
+        val families = (0 until versions.length()).map { versions.getJSONObject(it).optString("baseModel") }
+            .filter { it.isNotBlank() && it != "Other" }
+        // ⚠ A base of this very family that the browser does not list ("SDXL Turbo" on SDXL) is not another family's.
+        if (families.any { base -> target.kin.any { base.startsWith(it) } }) return null
+        val names = families
+            // ⭐ The browser's own name for it, else CivitAI's ("Flux.1 D").
+            .map { base -> Target.entries.firstOrNull { base in it.civitai }?.label ?: base }
+            .distinct()
+        if (names.isEmpty()) return null
+        throw Failure.OtherFamily(names.joinToString(", "))
+    }
+
+    /** CivitAI's three words for a file a model takes as a LoRA. */
+    private val LORA_TYPES = setOf("LORA", "LoCon", "DoRA")
 
     /** A Hugging Face repo as a hit, for a pasted link. */
     fun hfRepo(repo: String, target: Target): Hit =
@@ -454,6 +537,7 @@ object LoraSources {
      */
     internal fun parseHfRepo(repo: String, j: JSONObject, target: Target): Hit {
         if (j.opt("gated").let { it != null && it != false && it != "false" }) throw Failure.Gated()
+        // ⚠ Whatever family its tags name, the files are listed: an author's tag can be wrong or missing.
         return Hit(
             source = Source.HUGGINGFACE,
             id = repo,
@@ -504,7 +588,7 @@ object LoraSources {
      */
     fun resolve(file: LoraFile, key: String?): Resolved {
         // ⚠ CivitAI's own endpoint only ([isCivitai]): a Hugging Face file in a folder of that name is a plain file.
-        if (!isCivitai(file.url) || !file.url.contains("/api/download/models/")) {
+        if (!isCivitaiDownload(file.url)) {
             return Resolved(Prefs.apply(file.url), file.bytes)
         }
         val conn = open(file.url, key).apply { instanceFollowRedirects = false }
@@ -558,6 +642,9 @@ object LoraSources {
             setRequestProperty("Accept", "application/json")
             if (!key.isNullOrBlank() && isCivitai(url)) setRequestProperty("Authorization", bearer(key))
         }
+
+    /** ⭐ CivitAI's own download endpoint, the one address [resolve] asks with the key and without following the 307. */
+    internal fun isCivitaiDownload(url: String): Boolean = isCivitai(url) && url.contains("/api/download/models/")
 
     /**
      * ⭐ The header the CivitAI [key] goes in. ⚠⚠ One with a character a header cannot carry is a [Failure.BadKey] here: the

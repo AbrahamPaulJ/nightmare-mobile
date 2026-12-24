@@ -975,6 +975,8 @@ data class CanvasState(
             // ⚠ And the clip, for the same reason — a video node reusing a
             // freed id must not inherit the poster's MP4 either.
             videos = videos - id,
+            // ⚠ Nor the second picture a sampler of that name had put aside ([setAside]).
+            setAside = setAside - id,
             editing = id,
             showPalette = false,
             message = null,
@@ -1030,6 +1032,8 @@ data class CanvasState(
             beforePreviews = beforePreviews.moveKey(),
             beforeHidden = beforeHidden.moveKey(),
             videos = videos.moveKey(),
+            // ⚠ The picture One put aside is this sampler's: Two gave back an empty one after a rename.
+            setAside = setAside.moveKey(),
             selection = if (from in selection) selection - from + name else selection,
             editing = if (editing == from) name else editing,
             viewingNode = if (viewingNode == from) name else viewingNode,
@@ -1068,6 +1072,7 @@ data class CanvasState(
         beforePreviews = beforePreviews - id,
         beforeHidden = beforeHidden - id,
         videos = videos - id,
+        setAside = setAside - id,
         selection = selection - id,
         editing = if (editing == id) null else editing,
         // ⚠ A picked wire that ended on this node no longer exists.

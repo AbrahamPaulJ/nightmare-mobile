@@ -832,7 +832,7 @@ fun HarnessScreen(
             onDisabledAction = { why -> vm.say(why); vm.toast(why) },
             isKept = vm::isKept,
             onClearOutput = vm::clearOutput,
-            onSave = vm::saveWorkflowAs,
+            onSave = { name -> vm.saveWorkflowAs(name) },
             onSaveDismiss = vm::cancelOpenAfterSave,
             savedAs = vm.currentWorkflowName,
             suggestedName = vm.suggestedFlowName(),
@@ -1265,7 +1265,7 @@ fun HarnessScreen(
             lifecycleOwner.lifecycle.addObserver(observer)
             onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
-        androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshApi(); vm.refreshUpscalers() }
+        androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshApi(); vm.refreshUpscalers(); vm.refreshLowRam() }
         val askApi = com.abrah.nightmare.ui.rememberLanAsk(notices = true) { vm.refreshApi() }
         val allowLan = com.abrah.nightmare.ui.rememberLanAsk(settings = true) { vm.refreshApi() }
         com.abrah.nightmare.ui.SettingsScreen(

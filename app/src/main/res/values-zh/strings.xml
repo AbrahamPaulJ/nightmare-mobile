@@ -370,6 +370,7 @@
     <string name="lb_err_bad_key">CivitAI 拒绝了 API 密钥。请在下方或 设置 → 模型 → CivitAI 中检查。</string>
     <string name="lb_err_network">无法连接到网站：%1$s</string>
     <string name="lb_err_gated">此 Hugging Face 仓库需要申请访问权限：本应用只下载公开仓库。</string>
+    <string name="lb_err_other_family">此 LoRA 适用于 %1$s。</string>
     <string name="lb_key_banner">大多数 CivitAI 的 LoRA 需要你的免费 API 密钥才能下载：civitai.com → Account settings → API Keys。</string>
     <string name="lb_key_link_checkpoints">部分模型需要 CivitAI 密钥：在设置中添加</string>
     <string name="lb_key_label">CivitAI API 密钥</string>
@@ -752,6 +753,7 @@
     <string name="run_picture_unreadable">无法读取该图片</string>
     <string name="model_downloaded_named">%1$s 已下载</string>
     <string name="model_download_failed">%1$s 失败：%2$s</string>
+    <string name="download_hf_no_answer">Hugging Face 没有响应，如果它在你所在的地区很慢或无法访问，请在“设置 → 模型 → 下载源”中选择 hf-mirror.com（国内镜像）。</string>
     <string name="models_import_incomplete">%1$s 已导入但不完整：缺少 %2$s</string>
     <string name="models_import_failed">导入失败：%1$s</string>
     <string name="import_kept_incomplete">已保留“%1$s”：新文件不完整，缺少 %2$s</string>

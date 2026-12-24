@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -100,9 +101,9 @@ fun LoraBrowserContent(
     initialTarget: Target,
     /** File names in `_loras` — what "Added" is decided by. */
     installed: Set<String>,
-    /** The browser's download in flight: version id → progress. */
+    /** The browser's download in flight: its file's key ([Version.fetchKey]) → progress. */
     fetch: Pair<String, ModelInstaller.Progress>?,
-    /** Why the last download failed, by version id. */
+    /** Why the last download failed, by its file's key ([Version.fetchKey]). */
     fetchError: Pair<String, Throwable>?,
     /** Another download is running — every Download is disabled (one at a time, §8.1). */
     busy: Boolean,
@@ -396,9 +397,15 @@ private fun failureText(e: Throwable): String = when (e) {
     is LoraSources.Failure.NeedsKey -> stringResource(R.string.lb_err_key)
     is LoraSources.Failure.BadKey -> stringResource(R.string.lb_err_bad_key)
     is LoraSources.Failure.Gated -> stringResource(R.string.lb_err_gated)
+    is LoraSources.Failure.OtherFamily -> stringResource(R.string.lb_err_other_family, e.family)
     is LoraSources.Failure.EarlyAccess ->
         e.until?.let { stringResource(R.string.lb_early_access_until, it.substringBefore('T')) }
             ?: stringResource(R.string.lb_early_access)
+    // ⚠ Before [neverAnswered], which asks the causes: a download that dropped at 800 MB read "Could not reach the site".
+    is ModelInstaller.GaveUp -> {
+        val context = LocalContext.current
+        remember(e, context) { ModelInstaller.whyFailed(context, e) }
+    }
     // ⚠ Review round 2, network-clients-1: only a connection that never answered is "Could not reach the site". A full
     // phone, a damaged download, a refused import or an HTTP code came from a site that WAS reached: their own sentence.
     else -> if (neverAnswered(e)) stringResource(R.string.lb_err_network, e.message ?: e.javaClass.simpleName)
@@ -579,7 +586,8 @@ private fun VersionCard(
 ) {
     val file = v.file
     val here = com.abrah.nightmare.LoraInstall.isHere(file, installed)
-    val progress = fetch?.takeIf { it.first == v.id }?.second
+    // ⚠ By the file's own key ([Version.fetchKey]): a Hugging Face version id is the same in every repo.
+    val progress = fetch?.takeIf { it.first == v.fetchKey }?.second
     val tooLarge = file != null && file.bytes > sizeCap
     val size = file?.let { "${it.bytes shr 20} MB" }
     val waiting = com.abrah.nightmare.CheckpointInstall.keyOf(v) in kept
@@ -621,7 +629,7 @@ private fun VersionCard(
                 }
             }
         }
-        val err = fetchError?.takeIf { it.first == v.id }?.second
+        val err = fetchError?.takeIf { it.first == v.fetchKey }?.second
         if (err != null) {
             // ⚠ The view model already `ErrorReport.record`s a non-site failure.
             ErrorNotice(failureText(err), Modifier.fillMaxWidth(), reportable = err !is LoraSources.Failure)
@@ -722,12 +730,7 @@ private object ThumbCache {
     fun get(url: String): ImageBitmap? = cache.get(url)
 
     fun load(url: String): ImageBitmap? = runCatching {
-        val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-            connectTimeout = 10_000
-            readTimeout = 15_000
-            instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "NightmareMobile")
-        }
+        val conn = LoraSources.openThumb(url) ?: return@runCatching null
         try {
             if (conn.responseCode !in 200..299) return@runCatching null
             val bytes = conn.inputStream.use { thumbBytes(conn.contentType, conn.contentLengthLong, it) } ?: return@runCatching null

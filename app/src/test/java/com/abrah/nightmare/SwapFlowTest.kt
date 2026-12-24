@@ -1,7 +1,11 @@
 package com.abrah.nightmare
 
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.canvas.RECIPES
+import com.abrah.nightmare.canvas.ResultsStore
+import com.abrah.nightmare.canvas.toJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -12,12 +16,16 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.cancel
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 /**
  * ⭐ The Default view's Swap flow and Remove input (`HarnessViewModel.swapFlows` / `swapFlow`, the
  * user's ask 2026-10-11): one-sampler flows only, and what both flows share comes along.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SwapFlowTest {
 
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
@@ -40,6 +48,64 @@ class SwapFlowTest {
         assertTrue(flows!!.any { it.recipe.id == "img2img" && it.takesPicture })
         assertTrue(flows.single { it.current }.recipe.id == "txt2img")
         assertFalse(flows.single { it.current }.takesPicture)
+    }
+
+    /**
+     * ⭐ Review round four: a flow that is not a starter flow (a result's, an imported file, a saved flow opened by
+     * Send to; all three go through `openWorkflow`) kept the LAST starter flow's mark. With Text to image opened
+     * earlier, an Image to image result's flow showed "Text to image · current", and that row did nothing.
+     */
+    @Test
+    fun aFlowThatIsNotAStarterFlowMarksNoneAsCurrent() {
+        opened("txt2img")
+        assertEquals("txt2img", vm.openedRecipeId)
+        vm.openWorkflow(RECIPES.first { it.id == "img2img" }.build())
+        assertNull(vm.openedRecipeId)
+        val flows = vm.swapFlows()
+        assertNotNull(flows)
+        assertTrue("every row can be picked", flows!!.none { it.current })
+        assertTrue(flows.any { it.recipe.id == "txt2img" })
+        // ⚠ A starter flow still marks itself, opened after it.
+        opened("img2img")
+        assertEquals("img2img", vm.swapFlows()!!.single { it.current }.recipe.id)
+    }
+
+    private fun until(what: String, done: () -> Boolean) {
+        val end = System.nanoTime() + 15_000_000_000L
+        while (!done()) {
+            assertTrue("never: $what", System.nanoTime() < end)
+            ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        }
+    }
+
+    /** ⭐ …by each way a person opens one, Text to image on the canvas before it: a result's flow, a picked file, Send to a saved flow. */
+    @Test
+    fun aResultsFlowAnImportAndSendToMarkNoneAsCurrent() {
+        opened("img2img")
+        vm.saveWorkflowAs("harbour")
+        val flow = vm.canvas.workflow
+        val picture = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val kept = ResultsStore(java.io.File(app.filesDir, "results")).keep(picture, "img_a", flow, NODE_TYPES, "1", "m", "a cat")
+        val file = Uri.parse("content://picked/harbour.json")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(file) { flow.toJson(NODE_TYPES).byteInputStream() }
+        val ways = listOf<Pair<String, () -> Unit>>(
+            "a result's flow" to { vm.openResultFlow(kept.id) },
+            "a picked file" to { vm.importWorkflow(file) },
+            "Send to a saved flow" to {
+                vm.offerSendImage(vm.ops.images.put(picture))
+                until("the Send to choices") { vm.pendingSend != null }
+                vm.sendToSaved("harbour")
+            },
+        )
+        for ((way, take) in ways) {
+            opened("txt2img")
+            assertEquals("the control, before $way", "txt2img", vm.swapFlows()!!.single { it.current }.recipe.id)
+            take()
+            until("$way opens") { sampler().inputs["image"] != null }
+            assertNull(way, vm.openedRecipeId)
+            assertEquals(way, emptyList<String>(), vm.swapFlows()!!.filter { it.current }.map { it.recipe.id })
+        }
     }
 
     @Test
