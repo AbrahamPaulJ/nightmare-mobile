@@ -1703,13 +1703,14 @@
     <string name="run_on_auto_detail">由应用决定。在这台手机上：%1$s。</string>
     <string name="run_on_npu_detail">骁龙 NPU。</string>
     <string name="run_on_auto_int8_detail">由应用决定。在这台手机上：%1$s，比 16 位更快，但同一种子的画面会略有不同。需要 16 位请选择 NPU。</string>
-    <string name="run_on_npu_16bit_detail">骁龙 NPU，16 位模式，比 INT8 慢。</string>
+    <string name="run_on_npu_16bit_detail">骁龙 NPU，16 位模式，比 INT8 慢。同一种子的图片会略有不同。</string>
     <string name="run_on_int8">NPU，更快（INT8）</string>
     <string name="run_on_int8_detail">速度更快，同一种子的画面会略有变化。</string>
     <string name="run_on_int8_video_detail">大尺寸视频更快，同一种子的画面会略有不同。</string>
     <string name="run_on_int8_chip">INT8 模式需要 8 Gen 3、8 Elite 或 8 Elite Gen 5。</string>
     <string name="run_on_int8_weights">此文件为 16 位或 K-quant，INT8 不会更快。需要 fp8、Q8_0 或 Q4_0 权重。</string>
     <string name="run_on_int8_always">这颗芯片的 NPU 始终以 INT8 运行这个模型。</string>
+    <string name="run_on_int8_failed">这台手机自检时 INT8 计算结果有误，因此已停用。</string>
     <string name="run_on_gpu_detail">Adreno GPU。如果手机上还没有 GPU 引擎，会先下载。</string>
     <string name="run_on_cpu_detail">全部在 CPU 上运行：较慢，但任何手机都能运行。</string>
     <string name="run_on_no_opencl">这台手机没有 GPU 运行所需的 OpenCL 驱动。</string>

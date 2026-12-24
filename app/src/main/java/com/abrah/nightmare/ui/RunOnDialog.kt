@@ -47,6 +47,7 @@ internal fun runOnWhyNot(no: DitRoute.No): String = stringResource(
         DitRoute.No.INT8_CHIP -> R.string.run_on_int8_chip
         DitRoute.No.INT8_WEIGHTS -> R.string.run_on_int8_weights
         DitRoute.No.INT8_ALWAYS -> R.string.run_on_int8_always
+        DitRoute.No.INT8_FAILED -> R.string.run_on_int8_failed
     },
 )
 

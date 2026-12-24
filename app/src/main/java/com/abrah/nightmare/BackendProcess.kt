@@ -86,13 +86,26 @@ object BackendProcess {
     const val W8A8_Q4_1_KEY = "GGML_HEXAGON_W8A8_Q4_1"
 
     /**
+     * ⭐ Engine `dit/240`: "0" builds Qwen Image 2.1's blocks from separate ops, as every engine before it did. INT8 needs the fused ones;
+     * 16-bit keeps the old graph, so an NPU pick draws the earlier picture at the same seed and a chip below v75 runs nothing new.
+     */
+    const val QWEN21_FUSED_KEY = "NM_QWEN21_FUSED"
+
+    /**
      * ⭐⭐ Pure: the matrix-unit half of a DiT launch's environment. Where the model runs without fp16 HMX
      * ([ModelSpec.noHmxOn]), the decode goes to the CPU (without fp16 HMX the VAE's HMX-repacked convolutions abort at
      * 1024², and on the S25 forced to v73 the INT8 launch's decode on the NPU took 85 s), and the DiT runs on INT8 HMX
      * where [ModelSpec.i8HmxOn] (`docs/ENGINE-PERF.md` §5a), else with HMX off. Empty everywhere else, but for INT8, Auto's or
      * the person's pick ([DitRoute.int8]).
      */
-    internal fun hmxEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String? = null): Map<String, String> = when {
+    internal fun hmxEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String? = null): Map<String, String> =
+        unitEnv(spec, caps, tinyDecoder) + qwenFusedEnv(spec, DitRoute.int8(spec, caps))
+
+    /** ⭐ Pure: [QWEN21_FUSED_KEY] off for every Qwen Image 2.1 launch that does not run in [int8]; empty for the rest. */
+    internal fun qwenFusedEnv(spec: ModelSpec?, int8: Boolean): Map<String, String> =
+        if (spec?.family == Family.QWEN21 && !int8) mapOf(QWEN21_FUSED_KEY to "0") else emptyMap()
+
+    private fun unitEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String?): Map<String, String> = when {
         spec == null -> emptyMap()
         // Auto's or the person's pick: INT8 products, fp16 HMX for the rest. ⭐ Wan's Q4_1 weights go with them.
         DitRoute.int8(spec, caps) -> mapOf(W8A8_KEY to "1") + (if (spec.family == Family.WAN) mapOf(W8A8_Q4_1_KEY to "1") else emptyMap())
@@ -1407,6 +1420,7 @@ object BackendProcess {
                         // ⭐ 1.6.394: INT8 HMX instead where [ModelSpec.i8HmxOn] ([hmxEnv]); its self-test is read by [say].
                         val hc = hmxCaps(context, DeviceProbe.caps())
                         if (!diagnosing) putAll(hmxEnv(spec, hc, DitGpu.launchTinyDecoder(context, spec, hc)))
+                        else putAll(qwenFusedEnv(spec, int8 = false))  // Diagnose's NPU legs get no INT8 switch, so they are 16-bit
                         launchedI8Hmx = !diagnosing && spec?.i8HmxOn(hc) == true
                         launchedInt8Pick = !diagnosing && DitRoute.int8(spec, hc)
                         // ⭐ GitHub #219: what a relaunch after a failed self-test is compared with ([hmxRoute]).

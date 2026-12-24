@@ -1717,13 +1717,14 @@
     <string name="run_on_auto_detail">アプリが決めます。この端末では: %1$s。</string>
     <string name="run_on_npu_detail">Snapdragon の NPU。</string>
     <string name="run_on_auto_int8_detail">アプリが決めます。この端末では: %1$s。16ビットより速く、同じシードでも画像が少し変わります。16ビットにするには NPU を選んでください。</string>
-    <string name="run_on_npu_16bit_detail">Snapdragon の NPU（16ビット）。INT8 より遅くなります。</string>
+    <string name="run_on_npu_16bit_detail">Snapdragon の NPU（16ビット）。INT8 より遅く、同じシードでも画像が少し変わります。</string>
     <string name="run_on_int8">NPU、高速 (INT8)</string>
     <string name="run_on_int8_detail">より速くなります。同じシードでも画像が少し変わります。</string>
     <string name="run_on_int8_video_detail">大きいクリップで速くなります。同じシードでもクリップが少し変わります。</string>
     <string name="run_on_int8_chip">INT8 モードには 8 Gen 3、8 Elite、8 Elite Gen 5 のいずれかが必要です。</string>
     <string name="run_on_int8_weights">このファイルは16ビットまたはK-quantのため、INT8でも速くなりません。fp8、Q8_0、Q4_0の重みが必要です。</string>
     <string name="run_on_int8_always">このチップの NPU は、このモデルを常に INT8 で実行します。</string>
+    <string name="run_on_int8_failed">この端末のテストで INT8 の計算結果が正しくなかったため、使えません。</string>
     <string name="run_on_gpu_detail">Adreno の GPU。この端末にまだなければ GPU 用エンジンをダウンロードします。</string>
     <string name="run_on_cpu_detail">すべて CPU で実行します。遅いですが、どの端末でも動きます。</string>
     <string name="run_on_no_opencl">この端末には GPU で実行するのに必要な OpenCL ドライバーがありません。</string>
