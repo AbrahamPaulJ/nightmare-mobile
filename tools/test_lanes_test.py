@@ -1,7 +1,8 @@
 """test_lanes_test.py -- checks tools/test_lanes.py on a made-up tree: python -m unittest tools/test_lanes_test.py
 
 What it guards (review 2026-12-24, suite-time-1 and -6): a filtered rerun must not become lanes.txt, a kept full run
-is read after one, and --check fails when lanes.txt misses more than a few test classes.
+is read after one, a full-size run that missed over a tenth of the classes is refused, and --check fails when
+lanes.txt misses more than a few test classes.
 """
 import os
 import shutil
@@ -25,15 +26,19 @@ class TestLanes(unittest.TestCase):
         self.root = tempfile.mkdtemp()
         os.makedirs(os.path.join(self.root, "tools"))
         shutil.copy(SCRIPT, os.path.join(self.root, "tools", "test_lanes.py"))
+        self.names = self.tree(CLASSES)
+        self.lanes = os.path.join(self.root, "app", "src", "test", "lanes.txt")
+        self.live = os.path.join(self.root, "app", "build", "test-results", "testDebugUnitTest")
+
+    def tree(self, count):
+        """A source tree of [count] test classes and one helper; returns their full names."""
         src = os.path.join(self.root, "app", "src", "test", "java", "t")
-        os.makedirs(src)
-        body = "package t\n\n" + "".join(f"class C{i:03d}Test {{\n    @Test fun a() {{}}\n}}\n\n" for i in range(CLASSES))
+        os.makedirs(src, exist_ok=True)
+        body = "package t\n\n" + "".join(f"class C{i:03d}Test {{\n    @Test fun a() {{}}\n}}\n\n" for i in range(count))
         body += "class Helper {\n    fun b() {}\n}\n"
         with open(os.path.join(src, "All.kt"), "w", encoding="utf-8") as f:
             f.write(body)
-        self.names = [f"t.C{i:03d}Test" for i in range(CLASSES)]
-        self.lanes = os.path.join(self.root, "app", "src", "test", "lanes.txt")
-        self.live = os.path.join(self.root, "app", "build", "test-results", "testDebugUnitTest")
+        return [f"t.C{i:03d}Test" for i in range(count)]
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -64,6 +69,19 @@ class TestLanes(unittest.TestCase):
         r = self.run_script()
         self.assertNotEqual(0, r.returncode, r.stdout)
         self.assertEqual(self.names, self.listed())
+
+    def test_a_full_size_run_that_missed_many_classes_never_becomes_the_order(self):
+        # ⚠ Over FULL, so the script reaches its 90% guard: 205 measured of 260 is 55 unmeasured, over a tenth.
+        names = self.tree(260)
+        with open(self.lanes, "w", encoding="utf-8") as f:
+            f.write("# old\n" + "\n".join(names) + "\n")
+        kept = os.path.join(self.root, "app", "build", "test-times", "20261224-0100")
+        for n in names[:205]:
+            xml(kept, n, 2)
+        r = self.run_script()
+        self.assertNotEqual(0, r.returncode, r.stdout + r.stderr)
+        self.assertIn("measured 205 of 260", r.stderr)
+        self.assertEqual(names, self.listed())
 
     def test_check_fails_when_lanes_miss_many_classes(self):
         with open(self.lanes, "w", encoding="utf-8") as f:
