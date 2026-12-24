@@ -230,12 +230,12 @@ class SnapRefTest {
         val dir = SnapRef.dir(app).apply { mkdirs() }
         fun here(n: Node) = SnapRef.isInstalledFor(app, Family.ANIMA_DIT, false, n)
         try {
-            java.io.RandomAccessFile(File(dir, "snapref_v3_char.safetensors"), "rw").use { it.setLength(381_840_280L) }
+            sparseFile(File(dir, "snapref_v3_char.safetensors"), 381_840_280L)
             File(dir, ".rev").writeText("1")
             assertTrue(here(wired()))
             assertFalse(here(wired("ref_takes" to "style")))
             assertFalse(here(wired(second = true)))
-            java.io.RandomAccessFile(File(dir, SnapRef.FILE), "rw").use { it.setLength(SnapRef.FILE_BYTES) }
+            sparseFile(File(dir, SnapRef.FILE), SnapRef.FILE_BYTES)
             File(dir, ".rev").writeText(SnapRef.REVISION.toString())
             assertTrue(here(wired("ref_takes" to "style")) && here(wired(second = true)))
         } finally {

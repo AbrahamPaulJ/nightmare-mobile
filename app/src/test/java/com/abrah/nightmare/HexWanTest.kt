@@ -153,7 +153,7 @@ class HexWanTest {
         }
         val dir = tmp.newFolder("route")
         val lib = tmp.newFolder("lib")
-        fun put(f: HexAnima.WanFile, short: Long = 0) = java.io.RandomAccessFile(File(dir, f.file), "rw").use { it.setLength(f.bytes - short) }
+        fun put(f: HexAnima.WanFile, short: Long = 0) = sparseFile(File(dir, f.file), f.bytes - short)
         assertTrue("nothing here: the CPU", HexAnima.wanVaeEnv(dir, lib, gen1).isEmpty())
         put(HexAnima.WAN_VAE)
         assertTrue("no runner", HexAnima.wanVaeEnv(dir, lib, gen1).isEmpty())

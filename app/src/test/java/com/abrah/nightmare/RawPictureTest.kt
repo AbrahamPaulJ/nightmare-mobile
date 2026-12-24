@@ -17,7 +17,7 @@ import java.io.ByteArrayOutputStream
 
 /** ⭐ Plain pixels give the bitmap the PNG gave ([RawPicture]), and either answer is read for what it is. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = android.app.Application::class)
+@Config(application = android.app.Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RawPictureTest {
 
