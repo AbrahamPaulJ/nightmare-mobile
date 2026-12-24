@@ -776,6 +776,7 @@ fun NodeInspector(
                         node.params["width"]?.toIntOrNull() ?: 1024, node.params["height"]?.toIntOrNull() ?: 1024,
                         state.referencePorts(nodeId, types).count { node.inputs[it] != null },
                         com.abrah.nightmare.ModelCatalog.byId(node.params["model"].orEmpty())?.family,
+                        node.params["model"],
                     )
                 }
             },
