@@ -5449,7 +5449,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * 1. ⚠⚠ Same file, ALWAYS checked, with or without All files access: a
      *    pick that resolves to a file directly in `_loras` is not copied onto
      *    itself and is never deleted (it is the only copy). The library is
-     *    just read again.
+     *    just read again. A pick whose id names no path (`msf:`, a number)
+     *    from a local provider counts as that file when `_loras` holds its
+     *    landing name at exactly its size ([LoraImport.sameAtDest], a `stat`:
+     *    without All files access a folder listing can miss the file).
+     *    Without the access, a file there that the app cannot open is said so.
      * 2. Rename, no second copy ever on disk: a local path, All files access,
      *    models in Download/Nightmare, the same volume, and the pick NOT under
      *    a models root (a model's own `vae.safetensors` stays in its model).
@@ -5464,7 +5468,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * copy, and the line the user is told says so ([LoraImport.said]).
      * ⚠ Unmeasured: a renamed-in file may keep the downloading app as its
      * MediaStore owner, so after All files access is revoked the backend may
-     * not read it (a copied one is this app's own).
+     * not read it (a copied one is this app's own). Nothing is lost: granting
+     * the access again brings it back, and a pick of it again says why.
      *
      * ⚠ Same validation as [importEmbedding], for the same reason: refuse a
      * file whose name does not end `.safetensors` rather than renaming it, and
@@ -5498,12 +5503,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     hasAccess = ModelStorage.hasAccess(),
                     sharedPlace = ModelStorage.place(ctx) == ModelStorage.Place.DOWNLOAD,
                 )
-                val way = LoraImport.plan(real, where)
-                if (way == LoraImport.Way.ALREADY_THERE) {
-                    return@runCatching LoraLanded(java.io.File(real!!).name, LoraImport.Outcome.ALREADY_THERE, null, false)
-                }
                 val safeName = LoraImport.destName(displayName, System.currentTimeMillis())
                 val dest = java.io.File(dir, safeName)
+                // ⭐ A stat of the one path, not a listing (LoraImport.sameAtDest).
+                val destBytes = runCatching { dest.takeIf { it.isFile }?.length() }.getOrNull()
+                val way = LoraImport.plan(real, where, LoraImport.sameAtDest(uri.authority, real, doc.bytes, destBytes))
+                if (way == LoraImport.Way.ALREADY_THERE) {
+                    val there = if (real != null) java.io.File(real) else dest
+                    // ⚠ With the access every file opens; without it a renamed-in
+                    // file may not (its owner may be the app that downloaded it).
+                    val readable = where.hasAccess || runCatching { java.io.FileInputStream(there).close() }.isSuccess
+                    return@runCatching LoraLanded(there.name, LoraImport.Outcome.ALREADY_THERE, null, false, readable)
+                }
                 val replaced = dest.exists()
                 val was = LoraLibrary.held(ctx, dest)
                 val folder = real?.let { java.io.File(it).parentFile?.name }
@@ -5537,7 +5548,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result.fold(
                     onSuccess = { landed ->
-                        say(LoraImport.said(landed.name, landed.outcome, landed.folder, landed.replaced))
+                        say(LoraImport.said(landed.name, landed.outcome, landed.folder, landed.replaced, landed.readable), bad = !landed.readable)
                         if (landed.outcome == LoraImport.Outcome.ALREADY_THERE) refreshLoras() else loraAdded()
                     },
                     onFailure = { e ->
@@ -5555,6 +5566,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val outcome: LoraImport.Outcome,
         val folder: String?,
         val replaced: Boolean,
+        val readable: Boolean = true,
     )
 
     /** What the picker's provider says of a document: its name, its SIZE (-1 unknown) and its flags (0 unknown). */

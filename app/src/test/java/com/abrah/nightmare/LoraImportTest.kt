@@ -105,9 +105,10 @@ class LoraImportTest {
         copied: Long = bytes,
         twin: Boolean = false,
         renameWorks: Boolean = true,
+        destBytes: Long? = null,
     ): LoraImport.Outcome {
         val real = LoraImport.realPathOf(authority, docId, root)
-        val way = LoraImport.plan(real, where)
+        val way = LoraImport.plan(real, where, LoraImport.sameAtDest(authority, real, bytes, destBytes))
         if (way == LoraImport.Way.ALREADY_THERE) return LoraImport.Outcome.ALREADY_THERE
         if (way == LoraImport.Way.RENAME && renameWorks) return LoraImport.Outcome.MOVED
         return if (LoraImport.shouldDeleteSource(authority, flags, bytes, copied, real, where, twin)) LoraImport.Outcome.COPIED_DELETED
@@ -216,6 +217,39 @@ class LoraImportTest {
     }
 
     @Test
+    fun anIdWithNoPathIsTheFileInTheLoraFolderWhenItsNameThereHasItsExactSize() {
+        // The reader's faults 2 and 3: a Downloads search or root gives `msf:` for a LoRA already in _loras, and a
+        // folder listing without All files access may not show it. A stat of its landing name decides instead.
+        for ((authority, id) in listOf(ext to "1A2B-3C4D:Download/a.safetensors", dl to "msf:1234", dl to "1234")) {
+            for (where in listOf(withAccess, noAccess, appPlace)) {
+                assertEquals(id, LoraImport.Outcome.ALREADY_THERE, outcome(authority, id, where, destBytes = 1_000L))
+            }
+            // Another size under that name is another LoRA: copied over it, the original deleted as before.
+            assertEquals(id, LoraImport.Outcome.COPIED_DELETED, outcome(authority, id, noAccess, destBytes = 999L))
+            // No file of that name: the copy, as before.
+            assertEquals(id, LoraImport.Outcome.COPIED_DELETED, outcome(authority, id, noAccess, destBytes = null))
+        }
+    }
+
+    @Test
+    fun theStatCheckIsOnlyForAnIdWithNoPathFromALocalProvider() {
+        // A cloud pick cannot be a file in _loras: a newer one of the same name and size still replaces it.
+        assertFalse(LoraImport.sameAtDest(drive, null, 1_000L, 1_000L))
+        assertFalse(LoraImport.sameAtDest(null, null, 1_000L, 1_000L))
+        assertEquals(LoraImport.Outcome.COPIED_KEPT, outcome(drive, "doc=encoded%3D", withAccess, destBytes = 1_000L))
+        // An unknown or empty size is never a match.
+        assertFalse(LoraImport.sameAtDest(dl, null, -1L, -1L))
+        assertFalse(LoraImport.sameAtDest(dl, null, 0L, 0L))
+        assertTrue(LoraImport.sameAtDest(dl, null, 1_000L, 1_000L))
+        // A pick with a path is decided by the path: a file elsewhere is still moved, whatever _loras holds.
+        assertFalse(LoraImport.sameAtDest(ext, "$root/Download/a.safetensors", 1_000L, 1_000L))
+        assertEquals(LoraImport.Way.RENAME, LoraImport.plan("$root/Download/a.safetensors", withAccess, sameAtDest = true))
+        assertEquals(LoraImport.Outcome.MOVED, outcome(ext, "primary:Download/a.safetensors", withAccess, destBytes = 1_000L))
+        assertEquals(LoraImport.Way.COPY, LoraImport.plan(null, withAccess, sameAtDest = false))
+        assertEquals(LoraImport.Way.ALREADY_THERE, LoraImport.plan(null, withAccess, sameAtDest = true))
+    }
+
+    @Test
     fun aRawPathOnAnotherVolumeIsCopiedNotRenamed() {
         assertEquals(LoraImport.Way.COPY, LoraImport.plan("/storage/1A2B-3C4D/a.safetensors", withAccess))
         assertEquals(LoraImport.Outcome.COPIED_DELETED, outcome(dl, "raw:/storage/1A2B-3C4D/a.safetensors", withAccess))
@@ -265,8 +299,18 @@ class LoraImportTest {
             "imported LoRA a.safetensors, replacing the one of that name (the original was kept)",
             LoraImport.said("a.safetensors", LoraImport.Outcome.COPIED_KEPT, "Download", true),
         )
-        for (o in LoraImport.Outcome.entries) for (r in listOf(false, true)) {
-            val line = LoraImport.said("a.safetensors", o, "Download", r)
+        // The reader's fault 1: a file in _loras the app cannot open once All files access is revoked.
+        assertEquals(
+            "LoRA a.safetensors is in the LoRA folder, but the app needs All files access to read it",
+            LoraImport.said("a.safetensors", LoraImport.Outcome.ALREADY_THERE, null, false, readable = false),
+        )
+        // Readable is the default, and it only changes the ALREADY_THERE line.
+        assertEquals(
+            LoraImport.said("a.safetensors", LoraImport.Outcome.MOVED, "Download", false),
+            LoraImport.said("a.safetensors", LoraImport.Outcome.MOVED, "Download", false, readable = false),
+        )
+        for (o in LoraImport.Outcome.entries) for (r in listOf(false, true)) for (ok in listOf(false, true)) {
+            val line = LoraImport.said("a.safetensors", o, "Download", r, ok)
             assertFalse(line, line.contains('\n') || line.contains('\u2014'))
         }
     }

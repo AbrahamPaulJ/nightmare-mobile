@@ -12,6 +12,7 @@ import java.io.File
  * | the pick | outcome |
  * |---|---|
  * | its real path is directly in `_loras` | [Outcome.ALREADY_THERE]: nothing copied, nothing deleted (it is the only copy) |
+ * | no path, a local provider, and `_loras` already holds its landing name at its exact size ([sameAtDest]) | [Outcome.ALREADY_THERE], the same |
  * | a local path, All files access, models in Download/Nightmare, the pick on the same volume and NOT under a models root | [Outcome.MOVED]: one rename, no second copy ever on disk |
  * | anything else, copied whole, and [shouldDeleteSource] says yes | [Outcome.COPIED_DELETED]: the provider deletes the original |
  * | anything else | [Outcome.COPIED_KEPT]: the original stays where it was |
@@ -19,7 +20,8 @@ import java.io.File
  * ⚠⚠ Never moved or deleted, whatever the provider allows: a file under a models root (a model's own part such as
  * its `vae.safetensors` or `dit.safetensors`, an embedding, a file in a subfolder of `_loras`). A mis-pick of one is
  * a harmless copy; a move would leave that model broken. A pick whose id names no path (`msf:` and numeric Downloads
- * ids, a memory card) is checked by name and size instead ([twinIn]).
+ * ids, a memory card) is checked by name and size instead: against its landing name in `_loras` ([sameAtDest]),
+ * and against every file under the models roots ([twinIn]).
  *
  * ⚠ The same-file check needs no All files access: [ModelStorage.place] keeps Place.DOWNLOAD after the access is
  * revoked, and the app can still pick the files it created there.
@@ -91,9 +93,10 @@ internal object LoraImport {
      * - The pick and `_loras` both on the primary volume: a rename cannot cross volumes.
      * - The pick NOT under a models root ([isUnderModels]).
      * ⚠ A failed rename (File.renameTo false) falls through to the copy, so RENAME is a first try, not a promise.
+     * The `sameAtDest` argument ([LoraImport.sameAtDest]) counts only when the id names no path: it is the same-file check then.
      */
-    fun plan(realPath: String?, where: Where): Way {
-        if (realPath == null) return Way.COPY
+    fun plan(realPath: String?, where: Where, sameAtDest: Boolean = false): Way {
+        if (realPath == null) return if (sameAtDest) Way.ALREADY_THERE else Way.COPY
         if (isInDir(realPath, where.lorasDir)) return Way.ALREADY_THERE
         if (!where.hasAccess || !where.sharedPlace) return Way.COPY
         if (!isUnder(realPath, where.primaryRoot) || !isUnder(where.lorasDir, where.primaryRoot)) return Way.COPY
@@ -132,6 +135,20 @@ internal object LoraImport {
         return true
     }
 
+    /**
+     * ⭐⭐ The same-file check for a pick whose id names no path (`msf:` and numeric Downloads ids, a memory card):
+     * whether the file already in `_loras` under the pick's landing name ([destName]) has exactly the pick's size
+     * ([destBytes], null when there is no such file). Then the pick is taken to be that very file, and
+     * [plan] gives [Way.ALREADY_THERE]: nothing copied, nothing deleted.
+     * ⚠ Why: [twinIn] lists folders, and without All files access a listing in `Download/` leaves out a file another
+     * app owns (a renamed-in LoRA), so it could miss the very file in `_loras`; the copy would then go over it and
+     * the provider's delete could remove the only copy. This asks the one path by `stat`, not a listing.
+     * Only for a local provider: a cloud pick cannot be a file in `_loras`, so a newer one of the same name and size
+     * still replaces it, as before. A wrong match only keeps a file (the user picks the new one under another name).
+     */
+    fun sameAtDest(authority: String?, realPath: String?, srcBytes: Long, destBytes: Long?): Boolean =
+        realPath == null && authority != null && authority in LOCAL_PROVIDERS && srcBytes > 0L && destBytes == srcBytes
+
     /** ⭐ Whether [path] is inside one of [Where.modelRoots] (or `_loras`), at any depth. */
     fun isUnderModels(path: String, where: Where): Boolean =
         (where.modelRoots + where.lorasDir).any { isUnder(path, it) }
@@ -159,9 +176,14 @@ internal object LoraImport {
      * ⭐ The one line the user is told after the fact (the owner's rule: no warning before, no confirm dialog).
      * [folder] is the name of the folder the original was in, null when the pick's id did not say. [replaced]: a
      * LoRA of that name was in `_loras` and the import took its place, as a copy over it always did.
+     * [readable] false (only asked for [Outcome.ALREADY_THERE]): the file is there but the app cannot open it, as a
+     * renamed-in file may be once All files access is revoked (it may keep the downloading app as its owner).
      */
-    fun said(name: String, outcome: Outcome, folder: String?, replaced: Boolean): String {
-        if (outcome == Outcome.ALREADY_THERE) return "LoRA $name is already in the LoRA folder"
+    fun said(name: String, outcome: Outcome, folder: String?, replaced: Boolean, readable: Boolean = true): String {
+        if (outcome == Outcome.ALREADY_THERE) {
+            return if (readable) "LoRA $name is already in the LoRA folder"
+            else "LoRA $name is in the LoRA folder, but the app needs All files access to read it"
+        }
         val head = if (replaced) "imported LoRA $name, replacing the one of that name" else "imported LoRA $name"
         return when (outcome) {
             Outcome.MOVED, Outcome.COPIED_DELETED ->
