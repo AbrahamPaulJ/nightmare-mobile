@@ -11374,9 +11374,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * re-reading the file there can only revert edits the asynchronous autosave
      * has not caught up with yet. The canvas is authoritative by then.
      *
-     * ⚠ A file that will not parse is REPORTED and then left alone -- not
-     * deleted, and not silently replaced by the default. The user's graph may be
-     * recoverable by hand, and a save that overwrote it would remove that chance.
+     * ⚠ A file that will not parse is REPORTED, copied once beside itself
+     * ([WorkflowStore.keepUnreadable]) and then left alone -- not deleted here.
+     * The user's graph may be recoverable by hand. ⚠ The file itself does not
+     * last: the canvas holds the starter flow then, and its first edit is
+     * autosaved over it. The copy is what stays.
      */
     fun restoreWorkflow() {
         if (restored) return
@@ -11391,6 +11393,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(kotlinx.coroutines.Dispatchers.IO) { store.load(CURRENT) }
             } catch (e: Exception) {
                 say("saved workflow unreadable. ${e.message}", bad = true)
+                // ⭐ Review four, the owner's call (2026-12-24): what it holds is kept aside FIRST, once
+                // ([WorkflowStore.keepUnreadable]). "Left alone" lasted until the first edit: the starter flow was then
+                // autosaved over the file, 150 ms later, and the flow that would not read was gone for good.
+                // ⚠ Before [restoreHasLanded]: no save can start until it is called, and an edit that waited for the
+                // restore is replayed there. ⚠ Said to the log only; a copy that cannot be made changes nothing else.
+                val aside = try {
+                    withContext(kotlinx.coroutines.Dispatchers.IO) { store.keepUnreadable(CURRENT) }
+                } catch (t: Exception) {
+                    android.util.Log.w("Harness", "the unreadable workflow was not kept aside: ${t.message}")
+                    null
+                }
+                if (aside != null) say("kept what it held as ${aside.name}")
                 // ⚠ The file is left alone, as the note above says: nothing is saved again here.
                 restoreHasLanded(saveAgain = false)
                 return@launch
