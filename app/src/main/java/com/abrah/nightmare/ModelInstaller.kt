@@ -515,9 +515,12 @@ object ModelInstaller {
 
     /** ⚠ The server sends a file of another size than this version expects: an error page, or a file changed upstream. */
     private class WrongFile(name: String, total: Long, bytes: Long) : IOException(
-        "the server sent another file for $name (${total shr 20} MB, this version expects ${bytes shr 20} MB). " +
+        "the server sent another file for $name (${sizeText(total)}, this version expects ${sizeText(bytes)}). " +
             "Try again later or update the app."
     )
+
+    /** ⚠ KB under 1 MB: an error page of 1.5 KB read "0 MB". */
+    internal fun sizeText(b: Long): String = if (b < 1L shl 20) "${b shr 10} KB" else "${b shr 20} MB"
 
     /** The first byte a 206 carries (`Content-Range: bytes 100-199/1000`); -1 when it does not say. */
     private fun rangeStart(conn: HttpURLConnection): Long =

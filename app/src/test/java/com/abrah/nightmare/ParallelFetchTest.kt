@@ -187,6 +187,15 @@ class ParallelFetchTest {
         assertEquals("resumed with one range", 1, ranged.get())
     }
 
+    /** Review fix of downloads-1: the refusal gives an error page's size in KB, not "0 MB". */
+    @Test
+    fun aWrongFileUnderOneMegabyteIsSaidInKilobytes() {
+        pageLength = true
+        val e = runCatching { ModelInstaller.fetch(at("/page"), dest(), body.size.toLong(), "downloading", {}) }.exceptionOrNull()
+        assertTrue("said: ${e?.message}", e?.message?.contains("(1 KB, this version expects 976 KB)") == true)
+        assertEquals("21 MB", ModelInstaller.sizeText(21L shl 20))
+    }
+
     /** ⭐ downloads-2: a file re-uploaded at another size is refused, not cut to the old length over four ranges. */
     @Test
     fun aFileChangedOnTheServerIsRefusedOverRanges() {
