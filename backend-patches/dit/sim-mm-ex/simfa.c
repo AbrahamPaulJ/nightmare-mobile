@@ -83,9 +83,11 @@ static int run(uint8_t * vtcm, int n_rows, int kv0, int kv1, float amp, int n_bi
     const int far = !(rel < 0.002f);
 #else
     // dit/185: both paths take s - m in qf16 here, a bit short of fp16 (0.3 % at scores of 12): no worse than the general one, and a cap
-    const int far = !(rel < 0.004f) || !(rel < old + 0.0001f);
+    const int far = !(rel < 0.004f) || !(n_bias || rel < old + 0.0001f);  // with a bias the two paths round at different places
 #endif
-    const int bad = far || !(e_l < 0.01f) || !(e_l < g_l + 0.0006f)  /* one fp16 rounding of a sum over the engine's present error */ || !(e_gen < 0.002f);
+    // s + b - m on the general path, s - (m - b) here: with a bias, two more fp16 steps at the scores' size, as a share of 2^x
+    const float step = n_bias ? 2 * 0.6931f * exp2f(floorf(log2f(amp + fabsf(bias) * EXP_LOG2E_F)) - 10) : 0;
+    const int bad = far || !(e_l < 0.01f) || !(e_l < g_l + 0.0006f)  /* one fp16 rounding of a sum over the engine's present error */ || !(e_gen < 0.002f + step);
     printf("simtest softmax rows %d keys %d+%d amp %.0f bias %.2f on %d: rel-err %.5f (general path's %.5f) row sum %.5f (general path's %.5f) against the general path %.5f %s\n", n_rows, kv0, kv1, amp, bias, n_bias, rel, old, e_l, g_l,
            e_gen, bad ? "WRONG" : "ok");
     return bad;
