@@ -71,7 +71,7 @@ is public in [`backend-patches/`](backend-patches/):
   ahead of time (the Swap models, converted with our [npuforge](https://github.com/AbrahamPaulJ/npuforge)).
 - **Diagnose a wrong picture**: it renders again with each part of the NPU moved to the CPU in turn, and the
   one that comes out right names the faulty part on your chip.
-- **A node graph for fingers**: a touch canvas, plugin nodes in JavaScript (QuickJS), and a scheduler that orders
+- **A node graph for fingers**: a touch canvas, and a scheduler that orders
   a graph with several checkpoints so each one loads once.
 
 ## What your phone needs

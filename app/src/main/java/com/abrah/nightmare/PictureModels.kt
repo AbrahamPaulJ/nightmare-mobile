@@ -25,6 +25,8 @@ object PictureModels {
         com.abrah.nightmare.segment.Segmenter.trim()
         com.abrah.nightmare.segment.Parser.trim()
         com.abrah.nightmare.pose.PoseDetector.trim()
+        // ⭐ Audit A12-8: nobody called this one's trim, not even low memory.
+        com.abrah.nightmare.pose.WholeBodyPose.trim()
         com.abrah.nightmare.detail.PartDetector.trim()
         ContentFilter.trim()
         com.abrah.nightmare.pose.DepthEstimator.trim()
