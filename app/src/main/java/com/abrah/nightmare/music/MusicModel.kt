@@ -244,12 +244,18 @@ object MusicModel {
 
     fun isInstalled(context: Context): Boolean = FILES.isInstalled(context)
 
+    /** ⚠ These files only: XL lives in the same folder with a card of its own. */
     fun bytesOnDisk(context: Context): Long = FILES.files.sumOf { (p, _) -> FILES.file(context, p).length() }
 
     fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
         FILES.install(context, LABEL, onProgress, isCancelled)
 
+    /**
+     * ⚠ ACE-Step's own files, a stopped download's included, never the folder: XL (5.3 GB) is in it, and the question before
+     * this names only what the base frees. XL's card then says Incomplete and has its own Delete.
+     */
     fun delete(context: Context) {
-        dir(context).deleteRecursively()
+        FILES.files.forEach { (p, _) -> ModelInstaller.discard(FILES.file(context, p)) }
+        dir(context).let { d -> if (d.list().isNullOrEmpty()) d.delete() }
     }
 }

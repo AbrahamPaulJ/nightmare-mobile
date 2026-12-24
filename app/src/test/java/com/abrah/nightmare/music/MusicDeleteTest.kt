@@ -34,6 +34,20 @@ class MusicDeleteTest {
         left.forEach { assertFalse("${it.name} stays", it.exists()) }
     }
 
+    /** ⚠ The base's Delete took the whole folder, 5.3 GB of XL included, and its question never said so. */
+    @Test fun deletingTheBaseLeavesXl() {
+        val base = MusicModel.FILES.files.flatMap { (p, _) -> leftovers(MusicModel.FILES.file(ctx, p)) }
+        val xl = MusicModel.XL_FILES.file(ctx, MusicModel.XL_DIT).apply { writeBytes(ByteArray(99)) }
+        org.junit.Assert.assertEquals("what the base's Delete frees", 16L * MusicModel.FILES.files.size, MusicModel.bytesOnDisk(ctx))
+        MusicModel.delete(ctx)
+        base.forEach { assertFalse("${it.name} stays", it.exists()) }
+        org.junit.Assert.assertTrue("XL is gone", xl.exists())
+        org.junit.Assert.assertTrue("XL's card offers its own Delete", MusicModel.isXlPartial(ctx))
+        MusicModel.deleteXl(ctx)
+        MusicModel.delete(ctx)
+        assertFalse("an empty folder stays", MusicModel.dir(ctx).exists())
+    }
+
     @Test fun deletingTheCoversTakesTheirStoppedDownloadsWithThem() {
         val left = MusicModel.COVER_FILES.files.flatMap { (p, _) -> leftovers(MusicModel.COVER_FILES.file(ctx, p)) }
         MusicModel.deleteCover(ctx)
