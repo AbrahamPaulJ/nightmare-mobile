@@ -641,6 +641,12 @@ class DownloadKeepsGoingTest {
         assertTrue("got $e", generateSequence(e) { it.cause }.any { it is java.io.FileNotFoundException })
         assertEquals(1, asks.get())
         assertEquals("no pause", 0L, napped.get())
+
+        // …nor is a second address: it would meet the same storage.
+        asks.set(0)
+        val both = runCatching { ModelInstaller.fetchWithFallback(url, url, d, n, "downloading", {}) }.exceptionOrNull()
+        assertTrue("got $both", generateSequence(both) { it.cause }.any { it is java.io.FileNotFoundException })
+        assertEquals(1, asks.get())
     }
 
     /**
@@ -665,6 +671,52 @@ class DownloadKeepsGoingTest {
         assertNull(fetch(d))
         assertArrayEquals(body, d.readBytes())
         assertEquals("each range asked from its claim", List(4) { starts[it] + claimed[it] }, asked.sorted())
+    }
+
+    // ---- the tools, the engines and the NPU runtime ------------------------------
+
+    /** One file as those fetch it, into a `.part` they check and rename themselves; what it threw, or `null`. */
+    private fun tool(to: File): Throwable? = runCatching {
+        UpscalerCatalog.download(url, to, n, { phases += it.phase }, { false })
+    }.exceptionOrNull()
+
+    /** ⭐ The same rule as a model's. The first drop ended these, and Download had to be pressed again. */
+    @Test
+    fun aToolThatDropsTwentyTimesStillArrives() {
+        reply = { Reply.Bytes(cut = CUT, torn = it.n % 2 == 0) }
+        val d = dest()
+        assertNull(tool(part(d)))
+        assertArrayEquals(body, part(d).readBytes())
+        assertTrue("dropped ${asks.get() - 1} times", asks.get() > 20)
+        assertFalse("its caller renames it", d.exists())
+    }
+
+    /**
+     * …and its eight tries. What came stays for the next one; the sentence does not promise that, since an engine or the
+     * NPU runtime says it inside its own.
+     */
+    @Test
+    fun aToolThatGivesUpKeepsWhatCame() {
+        reply = { if (it.n == 1) Reply.Bytes(cut = 2_200_000) else Reply.HangUp }
+        val d = dest()
+        assertEquals("the download stopped short. 2 of 6 MB arrived (${d.name}).", tool(part(d))?.message)
+        assertEquals(92_000L, napped.get())
+
+        reply = { Reply.Bytes() }
+        asked.clear()
+        assertNull(tool(part(d)))
+        assertArrayEquals(body, part(d).readBytes())
+        assertNull("whole already", tool(part(d)))
+        assertEquals("the rest, once, and nothing for a whole one", listOf(2_200_000L), asked.toList())
+    }
+
+    /** …and a refusal is asked once. */
+    @Test
+    fun aToolThatIsRefusedIsAskedOnce() {
+        reply = { Reply.Status(404) }
+        assertEquals("HTTP 404 for $url", tool(part(dest()))?.message)
+        assertEquals(1, asks.get())
+        assertEquals("no pause", 0L, napped.get())
     }
 
     private companion object {

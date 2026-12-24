@@ -34,6 +34,20 @@ class RouteFailureTest {
         assertTrue(Prefs.v69Npu)
     }
 
+    /** ⭐ Its files on Hugging Face, and Hugging Face out of reach: the one sentence, and the route stays on. */
+    @Test
+    fun aRouteWhoseFilesAreOutOfReachNamesTheMirrorSetting() {
+        Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true)
+        val e = runCatching {
+            HexAnima.download(Prefs.HF_ORIGIN + "x.bin", "https://b.example/x.bin", File(tmp.root, "x.bin.part"), 8, {}, { false }) { url ->
+                throw if ("b.example" in url) IOException("HTTP 404 for $url")
+                else ModelInstaller.NoAnswer("huggingface.co", false, "huggingface.co did not answer (x.bin).", IOException("timeout"))
+            }
+        }.exceptionOrNull() as Exception
+        assertEquals(ctx.getString(R.string.download_hf_no_answer), BackendProcess.routeFailure(ctx, e).why)
+        assertTrue(Prefs.v69Npu)
+    }
+
     @Test
     fun theRouteItselfFailingStillSwitchesItOff() {
         Prefs.setLowRam(ctx, Prefs.KEY_V69_NPU, true)

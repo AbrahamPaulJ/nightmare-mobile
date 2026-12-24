@@ -122,7 +122,7 @@ object ModelInstaller {
         val wanted = { f: RemoteFile -> missingNow == null || f.name in missingNow }
         val packageTotal = runtimeBytes + engineBytes + fetchList.sumOf { maxOf(it.bytes, it.sourceBytes) }
         if (runtimeBytes > 0) {
-            BackendProcess.prepareRuntime(context) { p ->
+            BackendProcess.prepareRuntime(context, isCancelled) { p ->
                 onProgress(Progress(p.phase, p.done.coerceAtMost(runtimeBytes), packageTotal.coerceAtLeast(runtimeBytes)))
             }
         }
@@ -360,13 +360,14 @@ object ModelInstaller {
         } catch (e: Cancelled) {
             throw e
         } catch (e: IOException) {
-            if (fallback == null || isCancelled()) throw e
+            if (fallback == null || isCancelled() || e is Storage) throw e
             Log.w(TAG, "${dest.name}: $url failed (${e.message}); trying $fallback")
             try {
                 fetch(fallback, dest, bytes, label, onProgress, isCancelled)
-            } catch (x: NoAnswer) {
-                // ⚠ Neither host answered: said of the first, where the file is looked for next time too ([hfUnreachable]).
-                throw if (e is NoAnswer) e else x
+            } catch (x: Cancelled) {
+                throw x
+            } catch (x: IOException) {
+                throw toTell(listOf(e, x))
             }
         }
     }
@@ -413,6 +414,19 @@ object ModelInstaller {
         single(url, part, bytes, dest.name, label, true, onProgress, isCancelled)
         if (!part.renameTo(dest)) throw IOException("could not move ${part.name} into place")
     }
+
+    /**
+     * ⭐ [fetch] for a caller that checks and renames its own [part]: the tools, the upscalers, the engines and the QNN
+     * runtime ([UpscalerCatalog.download]). One connection, the same rule for a drop and for what is already here.
+     */
+    internal fun fetchInto(
+        url: String,
+        part: File,
+        bytes: Long,
+        label: String,
+        onProgress: (Progress) -> Unit,
+        isCancelled: () -> Boolean,
+    ) = single(url, part, bytes, part.name.removeSuffix(".part"), label, false, onProgress, isCancelled)
 
     /**
      * ⭐⭐ One file over one connection at a time into [part]: after a drop the rest is asked for from where [part]
@@ -577,7 +591,7 @@ object ModelInstaller {
             }
             part.delete()
             throw NoRetry(
-                "the download stopped short. ${have shr 20} of ${bytes shr 20} MB arrived ($name). Download again. That file starts over."
+                "the download stopped short. ${amount(have, bytes)} arrived ($name). Download again. That file starts over."
             )
         }
         // ⚠⚠ A body that ends before its size is a DROP, whatever `read` called it: the JDK reports the normal end of
@@ -646,6 +660,10 @@ object ModelInstaller {
     /** ⚠ KB under 1 MB: an error page of 1.5 KB read "0 MB". */
     internal fun sizeText(b: Long): String = if (b < 1L shl 20) "${b shr 10} KB" else "${b shr 20} MB"
 
+    /** ⚠ …and here for the tools' small files: "0 of 0 MB arrived". */
+    private fun amount(have: Long, bytes: Long): String =
+        if (bytes < 1L shl 20) "${have shr 10} of ${bytes shr 10} KB" else "${have shr 20} of ${bytes shr 20} MB"
+
     /** The first byte a 206 carries (`Content-Range: bytes 100-199/1000`); -1 when it does not say. */
     private fun rangeStart(conn: HttpURLConnection): Long =
         conn.getHeaderField("Content-Range")?.substringAfter("bytes ", "")?.substringBefore('-')?.trim()?.toLongOrNull() ?: -1L
@@ -699,6 +717,9 @@ object ModelInstaller {
      */
     private open class NoRetry(message: String?, cause: Throwable? = null) : IOException(message, cause)
 
+    /** ⚠ The phone's own storage failing (full, the folder gone): no other connection mends that, and no other address ([toTell]). */
+    private class Storage(cause: IOException) : NoRetry(cause.message, cause)
+
     /** ⚠ The server asking for time (408, 429, 5xx): tried again, and named in the sentence when it never lets up ([gaveUp]). */
     private class Busy(val code: Int, url: String) : IOException("HTTP $code for $url")
 
@@ -738,6 +759,28 @@ object ModelInstaller {
      */
     fun whyFailed(context: Context, e: Throwable, said: String = e.message ?: e.javaClass.simpleName): String =
         if (hfUnreachable(e)) context.getString(R.string.download_hf_no_answer) else said
+
+    /**
+     * ⚠ Which failure is told when every address of one file failed ([failures], in the order they were asked). Hugging
+     * Face out of reach comes before anything another address did: a mirror mends it ([hfUnreachable]). Else the last one,
+     * or the first when no address answered. ⚠ The phone's own storage before all of them: a mirror does not mend that.
+     */
+    internal fun toTell(failures: List<IOException>): IOException =
+        failures.firstOrNull { it is Storage }
+            ?: failures.firstOrNull { hfUnreachable(it) }
+            ?: if (failures.all { it is NoAnswer }) failures.first() else failures.last()
+
+    /** ⭐ [failures] of an engine's hosts, each by its name, as one: every host is named, and the cause is the one [toTell] picks. */
+    internal fun noSource(label: String, failures: List<Pair<String, IOException>>): IOException = IOException(
+        "$label: no source answered. " + failures.joinToString("; ") { (host, e) -> clause(host, e) },
+        toTell(failures.map { it.second }),
+    )
+
+    /** ⚠ [e]'s words as a part of another sentence: no full stop, and [of] (a host, a file) in front unless they name it. */
+    internal fun clause(of: String, e: Throwable): String {
+        val said = (e.message ?: e.javaClass.simpleName).trimEnd('.')
+        return if (of in said) said else "$of: $said"
+    }
 
     /** ⚠ Whether the host has answered at all in this download, with any status: what tells "no connection" from a drop. */
     private class Link {
@@ -804,11 +847,11 @@ object ModelInstaller {
         }
     }
 
-    /** ⚠ The phone's own storage failing (full, the folder gone): no other connection mends that ([NoRetry]). */
+    /** ⚠ [block] reads or writes the phone's own storage: what it throws is a [Storage], not a drop. */
     private inline fun <T> local(block: () -> T): T = try {
         block()
     } catch (e: IOException) {
-        throw NoRetry(e.message, e)
+        throw Storage(e)
     }
 
     /**
@@ -880,7 +923,7 @@ object ModelInstaller {
         last: IOException,
         resume: Boolean,
     ): GaveUp {
-        val kept = if (resume && have >= (1L shl 20)) " ${have shr 20} of ${bytes shr 20} MB are kept." else ""
+        val kept = if (resume && have >= (1L shl 20)) " ${amount(have, bytes)} are kept." else ""
         if (!answered) {
             val then = if (!resume) "" else if (kept.isEmpty()) " Check the connection, then download again." else " Download again to resume."
             return NoAnswer(host, arriving, "$host did not answer ($name).$kept$then", last)
@@ -890,8 +933,7 @@ object ModelInstaller {
             return GaveUp("$host is turning downloads away for now (HTTP ${last.code}, $name).$kept$then", last)
         }
         return GaveUp(
-            "the download stopped short. ${have shr 20} of ${bytes shr 20} MB arrived ($name)." +
-                if (resume) " Download again to resume." else "",
+            "the download stopped short. ${amount(have, bytes)} arrived ($name)." + if (resume) " Download again to resume." else "",
             last,
         )
     }

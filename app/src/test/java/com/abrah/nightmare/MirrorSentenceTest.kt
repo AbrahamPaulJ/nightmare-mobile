@@ -1,6 +1,8 @@
 package com.abrah.nightmare
 
 import android.content.res.Configuration
+import android.os.Looper
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.io.IOException
@@ -14,6 +16,8 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.URI
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,6 +25,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 /**
  * ⭐ The owner's call (2026-12-24): a download that cannot reach Hugging Face at all ends in one sentence that names the
@@ -57,25 +62,32 @@ class MirrorSentenceTest {
     fun down() {
         ProxySelector.setDefault(savedProxies)
         dead.close()
+        DitEngine.downloadForTest = null
+        DitEngine.dir(app).deleteRecursively()
         ModelInstaller.nap = savedNap
         Prefs.setDownloadBase(app, Prefs.HF_ORIGIN)
         made.forEach { ModelInstaller.discard(it) }
     }
 
-    /** ⚠ The real address with no way to it: every connection goes to [dead], so the test never asks the site itself. */
+    /** ⚠ The real address with no way to it: every connection out goes to [dead], so the test never asks the site itself. */
     private fun offline() = ProxySelector.setDefault(object : ProxySelector() {
-        override fun select(uri: URI): List<Proxy> =
-            listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress(InetAddress.getLoopbackAddress(), dead.localPort)))
+        override fun select(uri: URI): List<Proxy> = listOf(
+            if (uri.host == "127.0.0.1") Proxy.NO_PROXY
+            else Proxy(Proxy.Type.HTTP, InetSocketAddress(InetAddress.getLoopbackAddress(), dead.localPort))
+        )
 
         override fun connectFailed(uri: URI, sa: SocketAddress, ioe: IOException) = Unit
     })
 
     private fun dest() = File(app.cacheDir, "ms-${System.nanoTime()}.bin").also { made += it }
 
+    private fun thrown(download: () -> Unit): Throwable =
+        runCatching(download).exceptionOrNull() ?: throw AssertionError("it arrived")
+
     /** What a download of a file on Hugging Face throws. */
-    private fun failure(d: File): Throwable = runCatching {
-        ModelInstaller.fetch(Prefs.HF_ORIGIN + "someone/model/resolve/main/x.bin", d, 1_000_000L, "downloading", {})
-    }.exceptionOrNull() ?: throw AssertionError("it arrived")
+    private fun failure(d: File): Throwable = thrown { ModelInstaller.fetch(onHf, d, 1_000_000L, "downloading", {}) }
+
+    private val onHf = Prefs.HF_ORIGIN + "someone/model/resolve/main/x.bin"
 
     /** A host that gave no answer in any try, as [ModelInstaller.fetch] throws it. */
     private fun silent(host: String, arriving: Boolean = false) =
@@ -120,6 +132,102 @@ class MirrorSentenceTest {
         val runtime = IOException("the runtime could not be downloaded: huggingface.co did not answer", silent("huggingface.co"))
         assertEquals(sentence, ModelInstaller.whyFailed(app, runtime))
         assertEquals(sentence, ModelInstaller.whyFailed(app, runtime, "import failed: ${runtime.message}"))
+    }
+
+    /**
+     * ⭐ A file with a second address on another site, which refuses it: Hugging Face out of reach is still what a person
+     * reads. The mirror setting mends that; what the other site said is nothing they can act on.
+     */
+    @Test
+    fun aSecondAddressThatRefusesDoesNotHideIt() {
+        offline()
+        val asked = AtomicInteger()
+        ServerSocket(0, 16, InetAddress.getLoopbackAddress()).use { other ->
+            Thread {
+                while (true) {
+                    val s = runCatching { other.accept() }.getOrNull() ?: break
+                    runCatching {
+                        s.use {
+                            val lines = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                            while (!lines.readLine().isNullOrEmpty()) Unit
+                            asked.incrementAndGet()
+                            s.getOutputStream().write("HTTP/1.1 404 No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                        }
+                    }
+                }
+            }.apply { isDaemon = true }.start()
+            val e = thrown {
+                ModelInstaller.fetchWithFallback(onHf, "http://127.0.0.1:${other.localPort}/x.bin", dest(), 1_000_000L, "downloading", {})
+            }
+            assertEquals("the second address was asked", 1, asked.get())
+            assertEquals("$e", sentence, ModelInstaller.whyFailed(app, e))
+        }
+    }
+
+    /** ⭐ …and the engine's two hosts, GitHub first. What Hugging Face did answer is not hidden behind the sentence. */
+    @Test
+    fun theEngineOutOfReachIsTheSameSentence() {
+        fun said(how: (String) -> IOException): String {
+            DitEngine.downloadForTest = { url, _, _ -> throw how(java.net.URL(Prefs.apply(url)).host) }
+            return ModelInstaller.whyFailed(app, thrown { DitEngine.install(app, onProgress = {}) })
+        }
+        fun refused(host: String) = IOException("HTTP 404 for https://$host/x.bin")
+        assertEquals("neither answers", sentence, said { silent(it) })
+        assertEquals("GitHub refuses", sentence, said { if (it == "github.com") refused(it) else silent(it) })
+        assertEquals(
+            "${DitEngine.LABEL}: no source answered. github.com did not answer (x.bin); HTTP 404 for https://huggingface.co/x.bin",
+            said { if (it == "github.com") silent(it) else refused(it) },
+        )
+        Prefs.setDownloadBase(app, Prefs.HF_MIRROR)
+        assertEquals(
+            "${DitEngine.LABEL}: no source answered. hf-mirror.com did not answer (x.bin); github.com did not answer (x.bin)",
+            said { silent(it) },
+        )
+    }
+
+    /**
+     * ⭐ …and the NPU runtime, the first thing a new phone's first model fetches, from Hugging Face alone. What had come of
+     * it stays for the next try (every failure deleted it), and a Cancel ends its pauses (it heard none).
+     */
+    @Test
+    fun theNpuRuntimeOutOfReachIsTheSameSentence() {
+        offline()
+        val dir = File(app.cacheDir, "runtime-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val part = File(dir, "libQnnHtp.so.part").apply { writeBytes(ByteArray(1_000)) }
+            assertEquals(sentence, ModelInstaller.whyFailed(app, thrown { QnnPack.ensure(dir, listOf("libQnnHtp.so")) }))
+            assertEquals("what had come", 1_000L, part.length())
+
+            var cancelled = false
+            ModelInstaller.nap = { cancelled = true }
+            val e = thrown { QnnPack.ensure(dir, listOf("libQnnHtp.so"), { cancelled }) }
+            assertTrue("got $e", e is ModelInstaller.Cancelled)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    /** ⭐ From a tool's Download button to the error line of the Models screen. */
+    @Test
+    fun aToolSaysItOnTheModelsScreen() {
+        val vm = HarnessViewModel(app)
+        fun said(): String? {
+            vm.installPose()
+            val until = System.currentTimeMillis() + 20_000
+            while (vm.installing != null && System.currentTimeMillis() < until) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+            return vm.modelError
+        }
+        try {
+            offline()
+            assertEquals(sentence, said())
+            Prefs.setDownloadBase(app, "http://127.0.0.1:${dead.localPort}/")
+            assertEquals("a chosen mirror", "127.0.0.1 did not answer (movenet.onnx).", said())
+        } finally {
+            vm.viewModelScope.cancel()
+        }
     }
 
     /** ⭐ In each language the sentence holds the setting's path as that language's own Settings screen labels it. */
