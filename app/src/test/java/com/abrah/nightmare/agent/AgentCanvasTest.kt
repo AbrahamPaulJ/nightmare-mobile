@@ -380,4 +380,18 @@ class AgentCanvasTest {
         assertTrue(t.installLora("A fox", version(100)).ok)
         assertEquals(listOf("A fox"), started)
     }
+
+    /** ⭐ Review round 3: Cancel on the chat's download card left no error, and the model said the LoRA was installed. */
+    @Test
+    fun aCancelledDownloadIsNotADownloadedLora() {
+        val gone = "the person stopped the download"
+        assertEquals(gone, VmCanvasHost.downloadSaid(stopped = false, cancelled = true, landed = false, error = null))
+        assertEquals(gone, VmCanvasHost.downloadSaid(stopped = true, cancelled = true, landed = false, error = null))
+        assertNull("it had landed", VmCanvasHost.downloadSaid(stopped = false, cancelled = true, landed = true, error = null))
+        assertNull(VmCanvasHost.downloadSaid(stopped = false, cancelled = false, landed = true, error = null))
+        assertEquals("HTTP 404", VmCanvasHost.downloadSaid(stopped = false, cancelled = false, landed = false, error = java.io.IOException("HTTP 404")))
+        assertFalse(vm.installCancelled)
+        vm.cancelModelInstall()
+        assertTrue(vm.installCancelled)
+    }
 }

@@ -122,17 +122,30 @@ class VmCanvasHost(
         if (main { vm.installingNow }) return "another download is running. Try again when it finishes"
         stopped = false
         downloading = true
+        val had = main { vm.loraRows.map { it.name } }
         try {
             main { vm.downloadLora(label, version) }
             while (main { vm.installingNow }) Thread.sleep(500)
         } finally {
             downloading = false
         }
-        if (stopped) return "the person stopped the download"
-        return main { vm.loraFetchError?.let { it.second.message ?: "the download failed" } }
+        return main { downloadSaid(stopped, vm.installCancelled, vm.loraRows.map { it.name } != had, vm.loraFetchError?.second) }
     }
 
     override fun deleteLora(name: String) = main { vm.deleteLora(name) }
+
+    companion object {
+        /**
+         * ⚠ Pure: why a LoRA download did not end well, or null. [stopped] is the chat's Stop. ⭐ [cancelled] is any other
+         * Cancel (the download card's, the shade's): it leaves no error, so the model was told the LoRA was installed. One
+         * pressed as the last byte landed ([landed]: the list of LoRAs changed) stopped nothing.
+         */
+        internal fun downloadSaid(stopped: Boolean, cancelled: Boolean, landed: Boolean, error: Throwable?): String? = when {
+            stopped || (cancelled && !landed) -> "the person stopped the download"
+            error != null -> error.message ?: "the download failed"
+            else -> null
+        }
+    }
 }
 
 /** The graph a canvas edit produced — for a tool that edits and then reads back. */

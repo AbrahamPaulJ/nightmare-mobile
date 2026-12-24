@@ -6243,6 +6243,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     // ⭐ The agent's handle on the canvas (`agent/CanvasHost.kt`) — thin, so the rules stay here.
     internal val installingNow: Boolean get() = installing != null
+    /** ⚠ The newest install was cancelled: the next one's start clears it. */
+    internal val installCancelled: Boolean get() = cancelInstall
     internal fun openForAgent(w: Workflow, recipeId: String?) {
         openWorkflow(w)
         openedRecipeId = recipeId
