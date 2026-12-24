@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.job
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,8 +97,12 @@ class PostLooksTest {
     }
 
     /** The colours are worked out off the main thread. */
+    /**
+     * ⚠ And the job that made it is OVER. The app does all of this on one thread; here a look lands on a worker thread,
+     * and a setting changed while it was still landing was written over by it.
+     */
     private fun until(what: String, ok: () -> Boolean) {
-        repeat(400) { if (ok()) return; Thread.sleep(5) }
+        repeat(400) { if (scope.coroutineContext.job.children.none() && ok()) return; Thread.sleep(5) }
         throw AssertionError("never: $what. ${post.looks}")
     }
 
