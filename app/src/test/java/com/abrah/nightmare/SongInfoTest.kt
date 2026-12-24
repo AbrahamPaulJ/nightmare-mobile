@@ -42,6 +42,8 @@ class SongInfoTest {
         ClipLength.reader = was
     }
 
+    private var covers = 1
+
     private fun label(knob: String) = knob.knobLabel(app)
 
     private fun until(done: () -> Boolean) {
@@ -58,7 +60,9 @@ class SongInfoTest {
         val flow = w.copy(graph = w.graph.withParams("music", params).withParams("prompt", prompt))
         ClipLength.reader = { ClipLength(30_000, 120) }
         val clip = File(app.cacheDir, "song-${System.nanoTime()}.mp4").apply { writeBytes(ByteArray(16)) }
-        val id = vm.ops.images.put(Bitmap.createBitmap(MusicNode.SIDE, MusicNode.SIDE, Bitmap.Config.ARGB_8888))
+        // ⚠ A picture's id is its pixels: two songs under the same blank cover would be one.
+        val cover = Bitmap.createBitmap(MusicNode.SIDE, MusicNode.SIDE, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF000000.toInt() + covers++) }
+        val id = vm.ops.images.put(cover)
         vm.keepResult(id, flow = flow, video = clip, times = mapOf("music" to 72_000L, "@@total" to 75_000L))
         until { vm.kept.any { it.imageId == id } }
         return vm.kept.first { it.imageId == id }
