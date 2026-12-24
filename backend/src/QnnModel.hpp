@@ -19,6 +19,7 @@
 #include "DataUtil.hpp"
 #include "Logger.hpp"
 #include "SDUtils.hpp"
+#include "TensorIo.hpp"
 
 using namespace qnn::tools::sample_app;
 
@@ -324,11 +325,63 @@ class QnnModel : public QnnSampleApp {
     return returnStatus;
   }
 
-  // An SD 1.5 VAE context comes in two I/O contracts: xororz's quantized
-  // UFIXED_16 tensors, and npuforge's FLOAT_32 (fp16 inside). The type is read
-  // off the tensor, so a quantized graph takes exactly the path it always did.
-  static bool isFloat32Tensor(const Qnn_Tensor_t &t) {
-    return t.v1.dataType == QNN_DATATYPE_FLOAT_32;
+  // A VAE or UNet context comes in more than one I/O contract: xororz's
+  // quantized UFIXED_16 tensors, npuforge's FLOAT_32 (fp16 inside), and on a
+  // chip with no fp16 (soc 85) an SDXL graph with UFIXED_16 IO. The type is
+  // read off the tensor (TensorIo.hpp): FLOAT_32 is copied, UFIXED_16/8
+  // quantized through the tensor's own scale and offset, INT_32 cast. A type,
+  // size or encoding it cannot convert is refused with a log line, never
+  // copied past the end of a buffer.
+  static tensorio::View ioView(const Qnn_Tensor_t &t) {
+    tensorio::View v;
+    const Qnn_DataType_t dt = QNN_TENSOR_GET_DATA_TYPE(t);
+    v.rawType = (unsigned)dt;
+    switch (dt) {
+      case QNN_DATATYPE_FLOAT_32: v.kind = tensorio::Kind::Float32; break;
+      case QNN_DATATYPE_UFIXED_POINT_16: v.kind = tensorio::Kind::UFixed16; break;
+      case QNN_DATATYPE_UFIXED_POINT_8: v.kind = tensorio::Kind::UFixed8; break;
+      case QNN_DATATYPE_INT_32: v.kind = tensorio::Kind::Int32; break;
+      default: v.kind = tensorio::Kind::Other; break;
+    }
+    const Qnn_ClientBuffer_t buf = QNN_TENSOR_GET_CLIENT_BUF(t);
+    v.data = buf.data;
+    v.bytes = buf.dataSize;
+    v.elems = tensorElems(t);
+    const Qnn_QuantizeParams_t qp = QNN_TENSOR_GET_QUANT_PARAMS(t);
+    v.scaleOffset =
+        qp.quantizationEncoding == QNN_QUANTIZATION_ENCODING_SCALE_OFFSET;
+    v.scale = qp.scaleOffsetEncoding.scale;
+    v.offset = qp.scaleOffsetEncoding.offset;
+    return v;
+  }
+
+  static bool writeTensorFloats(Qnn_Tensor_t &t, const float *src, size_t n,
+                                const char *what) {
+    const tensorio::View v = ioView(t);
+    const tensorio::Status s = tensorio::write(v, src, n);
+    if (s == tensorio::Status::Ok) return true;
+    char msg[256];
+    tensorio::explain(s, v, n, what, msg, sizeof msg);
+    QNN_ERROR("%s", msg);
+    return false;
+  }
+
+  bool readTensorFloats(float *dst, Qnn_Tensor_t *t, size_t n,
+                        const char *what) {
+    const tensorio::View v = ioView(*t);
+    const tensorio::Status s = tensorio::read(v, dst, n);
+    if (s == tensorio::Status::Ok) return true;
+    // A type TensorIo does not convert (UINT_*, INT_8/16/64, BOOL_8): the
+    // SDK's own cast, as readVaeOutput always did. Unsupported comes only
+    // after the count matched, so it writes exactly n floats into dst.
+    if (s == tensorio::Status::Unsupported &&
+        qnn::tools::iotensor::StatusCode::SUCCESS ==
+            m_ioTensor.convertToFloatInto(dst, t))
+      return true;
+    char msg[256];
+    tensorio::explain(s, v, n, what, msg, sizeof msg);
+    QNN_ERROR("%s", msg);
+    return false;
   }
 
   // Sized from the graph's own dimensions, like convertToFloatInto, so a tile
@@ -347,34 +400,25 @@ class QnnModel : public QnnSampleApp {
   static bool vaeCountsMatch(const Qnn_Tensor_t &t, size_t want, const char *what) {
     const size_t have = tensorElementCount(t);
     if (have == want) return true;
-    QNN_ERROR("%s: the graph holds %zu elements, the request %zu (a size this VAE was not built for)",
+    QNN_ERROR("%s: the graph holds %zu elements, the request %zu (a size this model was not built for)",
               what, have, want);
     return false;
   }
 
-  static bool writeVaeInput(Qnn_Tensor_t &t, float *src, int elementCount) {
-    if (!vaeCountsMatch(t, (size_t)elementCount, "vae input")) return false;
-    if (isFloat32Tensor(t)) {
-      memcpy(static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(t).data), src,
-             tensorElementCount(t) * sizeof(float));
-      return true;
-    }
-    qnn::tools::datautil::floatToTfN(
-        static_cast<uint16_t *>(QNN_TENSOR_GET_CLIENT_BUF(t).data), src,
-        t.v1.quantizeParams.scaleOffsetEncoding.offset,
-        t.v1.quantizeParams.scaleOffsetEncoding.scale, elementCount);
-    return true;
+  // Every VAE (SD 1.5 and SDXL) reads and writes through these two. A FLOAT_32
+  // tensor is the same memcpy of the same count as before; UFIXED_16 is the
+  // SDK's floatToTfN / tfNToFloat arithmetic (TensorIo.hpp).
+  static bool writeVaeInput(Qnn_Tensor_t &t, const float *src,
+                            size_t elementCount,
+                            const char *what = "vae input") {
+    if (!vaeCountsMatch(t, elementCount, what)) return false;
+    return writeTensorFloats(t, src, elementCount, what);
   }
 
-  bool readVaeOutput(float *dst, Qnn_Tensor_t *t, size_t want) {
-    if (!vaeCountsMatch(*t, want, "vae output")) return false;
-    if (isFloat32Tensor(*t)) {
-      memcpy(dst, static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(*t).data),
-             tensorElementCount(*t) * sizeof(float));
-      return true;
-    }
-    return qnn::tools::iotensor::StatusCode::SUCCESS ==
-           m_ioTensor.convertToFloatInto(dst, t);
+  bool readVaeOutput(float *dst, Qnn_Tensor_t *t, size_t want,
+                     const char *what = "vae output") {
+    if (!vaeCountsMatch(*t, want, what)) return false;
+    return readTensorFloats(dst, t, want, what);
   }
 
   StatusCode executeVaeEncoderGraphs(float *pixel_values, float *mean,
@@ -533,12 +577,9 @@ class QnnModel : public QnnSampleApp {
     Qnn_Tensor_t *o =
         findTensor(outputs, graphInfo.numOutputTensors, "output");
     if (!o) o = &outputs[0];
-    if (QNN_TENSOR_GET_DATA_TYPE(*o) == QNN_DATATYPE_FLOAT_32) {
-      memcpy(out_sample, QNN_TENSOR_GET_CLIENT_BUF(*o).data,
-             latent_elems * sizeof(float));
-    } else if (tensorElems(*o) != latent_elems ||
-               qnn::tools::iotensor::StatusCode::SUCCESS !=
-                   m_ioTensor.convertToFloatInto(out_sample, o)) {
+    // The float copy had no count check: a smaller output read past its end.
+    if (!readTensorFloats(out_sample, o, latent_elems,
+                          "sdxl masked unet output")) {
       QNN_ERROR("sdxl masked unet: cannot read output (type 0x%x)",
                 (unsigned)QNN_TENSOR_GET_DATA_TYPE(*o));
       return StatusCode::FAILURE;
@@ -614,40 +655,54 @@ class QnnModel : public QnnSampleApp {
       return returnStatus;
     }
 
-    // sample (fp32, 1x4xHxW)
-    {
-      int elementCount = 1 * 4 * sample_width * sample_height;
-      memcpy(static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(inputs[0]).data),
-             sample, elementCount * sizeof(float));
-    }
+    // Positional, as always: sample, encoder_hidden_states, timestep,
+    // time_ids, text_embeds. Each by its own data type (fp32 on xororz's
+    // graphs, UFIXED_16 on a soc 85 export): the float memcpy into a u16
+    // buffer overran it by 2x. A float graph gets the same bytes as before.
+    const size_t latent_elems = (size_t)4 * sample_width * sample_height;
+    // nightmare (041)'s rule, here too: the graph's size must be the request's.
+    if (!vaeCountsMatch(inputs[0], latent_elems, "sdxl unet sample") ||
+        !vaeCountsMatch(outputs[0], latent_elems, "sdxl unet prediction"))
+      return StatusCode::FAILURE;
+    // sample (1x4xHxW)
+    if (!writeTensorFloats(inputs[0], sample, latent_elems, "sdxl unet sample"))
+      return StatusCode::FAILURE;
 
     // timestep (int32, 1)
     {
-      int32_t *ts =
-          static_cast<int32_t *>(QNN_TENSOR_GET_CLIENT_BUF(inputs[2]).data);
-      ts[0] = timestep;
+      Qnn_Tensor_t &t = inputs[2];
+      const Qnn_DataType_t dt = QNN_TENSOR_GET_DATA_TYPE(t);
+      if (dt == QNN_DATATYPE_INT_32 || dt == QNN_DATATYPE_UINT_32) {
+        // The int write it always was; only the size is checked now.
+        if (QNN_TENSOR_GET_CLIENT_BUF(t).data == nullptr ||
+            QNN_TENSOR_GET_CLIENT_BUF(t).dataSize < sizeof(int32_t)) {
+          QNN_ERROR("sdxl unet timestep: the buffer holds %u bytes, 4 needed",
+                    (unsigned)QNN_TENSOR_GET_CLIENT_BUF(t).dataSize);
+          return StatusCode::FAILURE;
+        }
+        static_cast<int32_t *>(QNN_TENSOR_GET_CLIENT_BUF(t).data)[0] = timestep;
+      } else {
+        const float ts_f = static_cast<float>(timestep);
+        if (!writeTensorFloats(t, &ts_f, 1, "sdxl unet timestep"))
+          return StatusCode::FAILURE;
+      }
     }
 
-    // encoder_hidden_states (fp32, 1x77x2048)
-    {
-      int elementCount = 1 * 77 * (text_embedding_size + text_embedding_size_2);
-      memcpy(static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(inputs[1]).data),
-             encoder_hidden_states, elementCount * sizeof(float));
-    }
+    // encoder_hidden_states (1x77x2048)
+    if (!writeTensorFloats(
+            inputs[1], encoder_hidden_states,
+            (size_t)77 * (text_embedding_size + text_embedding_size_2),
+            "sdxl unet encoder_hidden_states"))
+      return StatusCode::FAILURE;
 
-    // text_embeds (fp32, 1x1280)
-    {
-      int elementCount = 1 * text_embedding_size_2;
-      memcpy(static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(inputs[4]).data),
-             text_embeds, elementCount * sizeof(float));
-    }
+    // text_embeds (1x1280)
+    if (!writeTensorFloats(inputs[4], text_embeds, (size_t)text_embedding_size_2,
+                           "sdxl unet text_embeds"))
+      return StatusCode::FAILURE;
 
-    // time_ids (fp32, 1x6)
-    {
-      int elementCount = 1 * 6;
-      memcpy(static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(inputs[3]).data),
-             time_ids, elementCount * sizeof(float));
-    }
+    // time_ids (1x6)
+    if (!writeTensorFloats(inputs[3], time_ids, 6, "sdxl unet time_ids"))
+      return StatusCode::FAILURE;
 
     QNN_DEBUG("Executing sdxl unet graph: %d", graphIdx);
     auto start_time = std::chrono::high_resolution_clock::now();
@@ -668,11 +723,10 @@ class QnnModel : public QnnSampleApp {
       return returnStatus;
     }
 
-    // out_sample (fp32, 1x4xHxW)
-    int elementCount = 1 * 4 * sample_width * sample_height;
-    memcpy(out_sample,
-           static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(outputs[0]).data),
-           elementCount * sizeof(float));
+    // out_sample (1x4xHxW)
+    if (!readTensorFloats(out_sample, &outputs[0], latent_elems,
+                          "sdxl unet prediction"))
+      return StatusCode::FAILURE;
 
     return returnStatus;
   }
@@ -704,15 +758,19 @@ class QnnModel : public QnnSampleApp {
       return returnStatus;
     }
 
-    // pixel_values (fp32, 1x3xHxW)
-    {
-      int elementCount = 1 * 3 * output_width * output_height;
-      // nightmare (041): see vaeCountsMatch.
-      if (!vaeCountsMatch(inputs[0], (size_t)elementCount, "sdxl vae encoder input"))
-        return StatusCode::FAILURE;
-      memcpy(static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(inputs[0]).data),
-             pixel_values, elementCount * sizeof(float));
+    if (graphInfo.numOutputTensors < 2) {
+      QNN_ERROR("Expecting 2 output tensors for sdxl vae encoder (mean, std), got %d",
+                graphInfo.numOutputTensors);
+      return StatusCode::FAILURE;
     }
+
+    // pixel_values (1x3xHxW). By the tensor's type, like the SD 1.5 VAE: the
+    // float memcpy it was overran a UFIXED_16 input (a soc 85 export) by 2x.
+    // nightmare (041): the count check is vaeCountsMatch, inside writeVaeInput.
+    if (!writeVaeInput(inputs[0], pixel_values,
+                       (size_t)3 * output_width * output_height,
+                       "sdxl vae encoder input"))
+      return StatusCode::FAILURE;
 
     QNN_DEBUG("Executing sdxl vae encoder graph: %d", graphIdx);
     auto start_time = std::chrono::high_resolution_clock::now();
@@ -733,16 +791,10 @@ class QnnModel : public QnnSampleApp {
       return returnStatus;
     }
 
-    int elementCount = 1 * 4 * sample_width * sample_height;
-    if (!vaeCountsMatch(outputs[0], (size_t)elementCount, "sdxl vae encoder mean") ||
-        !vaeCountsMatch(outputs[1], (size_t)elementCount, "sdxl vae encoder std"))
+    const size_t lat = (size_t)4 * sample_width * sample_height;
+    if (!readVaeOutput(mean, &outputs[0], lat, "sdxl vae encoder mean") ||
+        !readVaeOutput(std, &outputs[1], lat, "sdxl vae encoder std"))
       return StatusCode::FAILURE;
-    memcpy(mean,
-           static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(outputs[0]).data),
-           elementCount * sizeof(float));
-    memcpy(std,
-           static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(outputs[1]).data),
-           elementCount * sizeof(float));
 
     return returnStatus;
   }
@@ -773,14 +825,11 @@ class QnnModel : public QnnSampleApp {
       return returnStatus;
     }
 
-    // latents (fp32, 1x4xHxW)
-    {
-      int elementCount = 1 * 4 * sample_width * sample_height;
-      if (!vaeCountsMatch(inputs[0], (size_t)elementCount, "sdxl vae decoder input"))
-        return StatusCode::FAILURE;
-      memcpy(static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(inputs[0]).data),
-             latents, elementCount * sizeof(float));
-    }
+    // latents (1x4xHxW), by the tensor's type (see the encoder).
+    if (!writeVaeInput(inputs[0], latents,
+                       (size_t)4 * sample_width * sample_height,
+                       "sdxl vae decoder input"))
+      return StatusCode::FAILURE;
 
     QNN_DEBUG("Executing sdxl vae decoder graph: %d", graphIdx);
     auto start_time = std::chrono::high_resolution_clock::now();
@@ -801,12 +850,10 @@ class QnnModel : public QnnSampleApp {
       return returnStatus;
     }
 
-    int elementCount = 1 * 3 * output_width * output_height;
-    if (!vaeCountsMatch(outputs[0], (size_t)elementCount, "sdxl vae decoder output"))
+    if (!readVaeOutput(pixel_values, &outputs[0],
+                       (size_t)3 * output_width * output_height,
+                       "sdxl vae decoder output"))
       return StatusCode::FAILURE;
-    memcpy(pixel_values,
-           static_cast<float *>(QNN_TENSOR_GET_CLIENT_BUF(outputs[0]).data),
-           elementCount * sizeof(float));
 
     return returnStatus;
   }
@@ -954,28 +1001,9 @@ class QnnModel : public QnnSampleApp {
                 tensorElems(*t));
       return false;
     }
-    switch (QNN_TENSOR_GET_DATA_TYPE(*t)) {
-    case QNN_DATATYPE_FLOAT_32:
-      memcpy(QNN_TENSOR_GET_CLIENT_BUF(*t).data, src, elems * sizeof(float));
-      return true;
-    case QNN_DATATYPE_INT_32: {
-      int32_t *dst = static_cast<int32_t *>(QNN_TENSOR_GET_CLIENT_BUF(*t).data);
-      for (size_t i = 0; i < elems; ++i) dst[i] = static_cast<int32_t>(src[i]);
-      return true;
-    }
-    case QNN_DATATYPE_UFIXED_POINT_16: {
-      auto qp = QNN_TENSOR_GET_QUANT_PARAMS(*t);
-      qnn::tools::datautil::floatToTfN(
-          static_cast<uint16_t *>(QNN_TENSOR_GET_CLIENT_BUF(*t).data),
-          const_cast<float *>(src), qp.scaleOffsetEncoding.offset,
-          qp.scaleOffsetEncoding.scale, elems);
-      return true;
-    }
-    default:
-      QNN_ERROR("input '%s': unsupported data type 0x%x", name,
-                (unsigned)QNN_TENSOR_GET_DATA_TYPE(*t));
-      return false;
-    }
+    // FLOAT_32 copied, INT_32 cast, UFIXED_16 (and now UFIXED_8) quantized,
+    // the buffer's byte size checked first; anything else refused.
+    return writeTensorFloats(*t, src, elems, name);
   }
 
   bool writeNamedFloat(const qnn_wrapper_api::GraphInfo_t &graphInfo,
@@ -1023,7 +1051,7 @@ class QnnModel : public QnnSampleApp {
 
   // ---- Anima (split DiT + 16-ch Wan VAE) -----------------------------------
   // Anima graphs are converted with --preserve_io_datatype, so every IO tensor
-  // is fp32 (direct memcpy, like the SDXL path). The split DiT crosses only TWO
+  // is fp32 (direct memcpy, by count, with no type check). The split DiT crosses only TWO
   // named intermediates between part-1 and part-2 (hidden, emb); part-2
   // recomputes adaln + rope internally from `timestamp` (and the static grid),
   // and the app re-supplies `context`. Passing adaln/rope as flat graph inputs
@@ -1206,18 +1234,11 @@ class QnnModel : public QnnSampleApp {
     // restored by the latent blend and still looks perfect. That is a
     // singularly misleading symptom: it looks like a bad model, not a bad
     // integer. Cost one device session (2026-08-17).
-    if (QNN_TENSOR_GET_DATA_TYPE(*t) == QNN_DATATYPE_INT_32) {
-      int32_t *dst = static_cast<int32_t *>(QNN_TENSOR_GET_CLIENT_BUF(*t).data);
-      const size_t n = tensorElems(*t);
-      for (size_t i = 0; i < n; ++i) dst[i] = static_cast<int32_t>(src[i]);
-      return true;
-    }
-    auto qp = QNN_TENSOR_GET_QUANT_PARAMS(*t);
-    qnn::tools::datautil::floatToTfN(
-        static_cast<uint16_t *>(QNN_TENSOR_GET_CLIENT_BUF(*t).data),
-        const_cast<float *>(src), qp.scaleOffsetEncoding.offset,
-        qp.scaleOffsetEncoding.scale, tensorElems(*t));
-    return true;
+    // INT_32 cast, UFIXED_16 quantized, as before. Every other type was
+    // written as u16 too: a FLOAT_32 input got half a buffer of u16 codes and a
+    // UFIXED_8 one was overrun 2x. Now by the tensor's type (TensorIo.hpp),
+    // anything it cannot convert refused. The caller holds tensorElems values.
+    return writeTensorFloats(*t, src, tensorElems(*t), name);
   }
 
   bool readNamedFloat(const qnn_wrapper_api::GraphInfo_t &graphInfo,
