@@ -93,6 +93,7 @@
     <string name="in_use">In use</string>
     <string name="rename_node">Node name</string>
     <string name="rename_node_bad">A node name cannot contain / \\ or : and cannot be \".\" or \"..\"</string>
+    <string name="rename_node_action">rename</string>
     <string name="run_starting">starting…</string>
     <string name="run_forming_cd">The picture forming</string>
     <string name="run_preparing">preparing</string>
@@ -384,6 +385,7 @@
     <string name="lb_err_key">This LoRA needs your CivitAI API key.</string>
     <string name="lb_err_bad_key">CivitAI refused the API key. Check it below or in Settings → Models → CivitAI.</string>
     <string name="lb_err_network">Could not reach the site: %1$s</string>
+    <string name="lb_err_gated">This Hugging Face repo is gated: the app downloads only open repos.</string>
     <string name="lb_key_banner">Most CivitAI LoRAs download only with your free API key: civitai.com → Account settings → API Keys.</string>
     <string name="lb_key_link_checkpoints">Some checkpoints need a CivitAI key: add it in Settings</string>
     <string name="lb_key_label">CivitAI API key</string>
@@ -544,6 +546,7 @@
     </plurals>
     <string name="results_save_selected_title">Save %1$d to the gallery?</string>
     <string name="results_save_selected_body">Each is written to Pictures/%1$s as a full-size file. A large selection can take a while and a lot of space.</string>
+    <string name="results_save_selected_body_clips">Pictures are written to Pictures/%1$s and clips to Movies/%1$s, each as a full-size file. A large selection can take a while and a lot of space.</string>
     <string name="results_save_count">Save %1$d</string>
     <string name="results_delete_batch_title">Delete this batch?</string>
     <string name="results_delete_batch_body">All %1$d pictures and the flows that made them go, and this cannot be undone.\n\nCopies saved to the gallery are not affected.</string>
@@ -569,7 +572,13 @@
         <item quantity="other">%1$d pictures</item>
     </plurals>
     <string name="results_cd_share_flow">share the flow that made it</string>
-    <string name="results_cd_clip">a clip</string>
+    <string name="results_cd_tile_picture">Picture %1$d of %2$d, %3$s</string>
+    <string name="results_cd_tile_video">Video %1$d of %2$d, %3$s</string>
+    <string name="results_cd_tile_song">Song %1$d of %2$d, %3$s</string>
+    <string name="results_cd_tile_today">today %1$s</string>
+    <string name="results_cd_tile_favourite">%1$s, favourite</string>
+    <string name="results_cd_tile_note">%1$s, %2$s</string>
+    <string name="results_cd_picked">in the selection</string>
     <string name="results_unreadable">can\'t read this picture</string>
     <string name="results_info">Info</string>
     <string name="results_copy_all">Copy all</string>
@@ -638,6 +647,7 @@
     <string name="results_import">Import pictures</string>
     <string name="results_imported">Imported %1$d of %2$d. Pictures with no Nightmare, ComfyUI or A1111 info were skipped.</string>
     <string name="flows_import_png_none">This picture has no Nightmare flow inside. Only pictures saved with \"Write how it was made\" on carry one.</string>
+    <string name="import_too_large_for_adapter">At %1$d MB this is too large to be a LoRA or embedding; import checkpoints in Models.</string>
     <string name="flows_import_png_foreign">Read from a %1$s picture: %2$s. It was made with %3$s; this flow uses the model selected here.</string>
     <string name="import_read_prompt">the prompt</string>
     <string name="inspector_reference_size">Reference size</string>
@@ -827,6 +837,11 @@
     <string name="share_flow_unreadable">That flow could not be read</string>
     <string name="share_named_flow_unreadable">"%1$s" could not be read</string>
     <string name="save_count_gallery">Saved %1$s to the gallery</string>
+    <plurals name="save_count_clips">
+        <item quantity="one">%1$d clip</item>
+        <item quantity="other">%1$d clips</item>
+    </plurals>
+    <string name="save_count_mixed">%1$s and %2$s</string>
     <string name="save_nothing">nothing to save</string>
     <string name="mask_objects_not_found">no %1$s found in this picture. Paint the area to repaint</string>
     <string name="batch_nothing_to_sweep_values">nothing to batch. Check the values</string>
@@ -1384,6 +1399,7 @@
     <string name="video_in_first">First frame</string>
     <string name="video_in_last">Last frame</string>
     <string name="video_in_length">%1$.1f s</string>
+    <string name="pick_copying">Copying the file into the app</string>
     <string name="video_in_choose">Choose a video</string>
     <string name="video_in_clear">Remove the video</string>
     <string name="hint_motion_mode">How the video becomes the motion: Pose reads the whole body, hands and face (DWPose), As is uses a pose or depth video you already have</string>
@@ -1767,7 +1783,7 @@
     <string name="hint_music_mp3">Also save the song as an MP3 file in Music/Nightmare on the phone.</string>
     <string name="material3_label">Material 3 style</string>
     <string name="material3_hint">Google\'s Material Design 3 look: rounder buttons, the phone\'s own typeface and, on Android 12 and newer, colours from your wallpaper. It replaces the accent colour above.</string>
-    <string name="hint_music_model">The music model. ACE-Step 1.5 XL: richer songs, a separate 5.3 GB download, and slower; it needs an 8 Elite or newer. YuE2 3B: another singer and style, a separate 4.3 GB download, slower still. ACE-Music V1 Flash: it plans tempo, key and structure itself, a separate 4.9 GB download; it needs an 8 Elite or newer.</string>
+    <string name="hint_music_model">The music model. ACE-Step 1.5 XL: richer songs, a separate 5.3 GB download, and slower. YuE2 3B: another singer and style, a separate 4.3 GB download, slower still. ACE-Music V1 Flash: it plans tempo, key and structure itself, a separate 4.9 GB download.</string>
     <string name="music_xl_about">The larger ACE-Step 1.5 (XL turbo, MIT) for Music: fuller, more detailed songs, slower to make. An add-on: it uses the text encoder, sound decoder and planner of ACE-Step 1.5 above. Choose it with the Music node\'s Model.</string>
     <string name="jump_to_result">Back to the result</string>
     <string name="mb_kind_mrj">Mr.J</string>
@@ -1817,7 +1833,7 @@
     <string name="upscale_cd_choose_model">choose the model for %1$s</string>
     <string name="fold_expanded">Expanded</string>
     <string name="fold_collapsed">Collapsed</string>
-    <string name="music_flash_about">ACE-Music V1 Flash (TimeDomain, ACE Music v1 Flash Community License) for Music: a newer model that plans each song itself (tempo, key and structure) and sings in many languages. It runs on the NPU; it needs an 8 Elite or newer. Downloading it means accepting its licence and Acceptable Use Policy. Choose it with the Music node\'s Model.</string>
+    <string name="music_flash_about">ACE-Music V1 Flash (TimeDomain, ACE Music v1 Flash Community License) for Music: a newer model that plans each song itself (tempo, key and structure) and sings in many languages. It runs on the NPU. Downloading it means accepting its licence and Acceptable Use Policy. Choose it with the Music node\'s Model.</string>
     <string name="music_flash_credit">Made with [ACE Music](%1$s). Using it means accepting its [licence and Acceptable Use Policy](%2$s).</string>
     <string name="mb_section_recommended">Recommended</string>
     <string name="rec_why">Why is this recommended?</string>

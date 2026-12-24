@@ -190,6 +190,15 @@
             android:exported="true"
             android:permission="android.permission.DUMP" />
 
+        <!-- The notification's Exit (BackendKeepAliveService). Not exported: MainActivity
+             honours the exit extra ONLY through this alias, so no other app can close
+             Nightmare through the exported launcher above. The app's own PendingIntent
+             still starts it. -->
+        <activity-alias
+            android:name=".ExitEntry"
+            android:targetActivity=".MainActivity"
+            android:exported="false" />
+
         <!-- The headless front end: same ops, no window.
              Started by `am startservice` with the same "op" string extra the
              activity takes (the exact command is in notes/HANDOFF.md section 5;

@@ -66,6 +66,50 @@ class LoraBrowserFailuresTest {
         rule.onNode(said).assertDoesNotExist()
     }
 
+    /** ⭐ Review round 2, network-clients-1: a site that answered is never "Could not reach the site". */
+    @Test
+    fun aFailureFromASiteThatAnsweredIsSaidInItsOwnWords() {
+        val said = "not enough free space: need ~300 MB, have 120 MB"
+        show { throw java.io.IOException(said) }
+        rule.waitForIdle()
+        rule.onNodeWithText(said).assertIsDisplayed()
+    }
+
+    @Test
+    fun aConnectionThatNeverAnsweredIsCouldNotReachTheSite() {
+        show { throw java.net.UnknownHostException("civitai.com") }
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.lb_err_network, "civitai.com")).assertIsDisplayed()
+    }
+
+    @Test
+    fun onlyConnectionFailuresCountAsNeverAnswered() {
+        org.junit.Assert.assertTrue(com.abrah.nightmare.ui.neverAnswered(java.net.SocketTimeoutException("read timed out")))
+        org.junit.Assert.assertTrue(com.abrah.nightmare.ui.neverAnswered(java.io.IOException(java.net.ConnectException("refused"))))
+        // ⚠ Review round 2, network-clients-1: a connection dropped mid-download (Wi-Fi gone) is a network failure too.
+        org.junit.Assert.assertTrue(com.abrah.nightmare.ui.neverAnswered(java.net.SocketException("Software caused connection abort")))
+        org.junit.Assert.assertTrue(com.abrah.nightmare.ui.neverAnswered(java.net.SocketException("Connection reset")))
+        org.junit.Assert.assertFalse(com.abrah.nightmare.ui.neverAnswered(java.io.IOException("HTTP 429 for https://civitai.com/x")))
+        org.junit.Assert.assertFalse(com.abrah.nightmare.ui.neverAnswered(java.io.IOException("the download is damaged (SHA-256 does not match)")))
+    }
+
+    /** ⭐ Review round 2, network-clients-7: "Check it below" has a key field below it in the results list too. */
+    @Test
+    fun aRefusedKeyGetsItsFieldUnderTheNotice() {
+        show { throw LoraSources.Failure.BadKey() }
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.lb_err_bad_key)).assertIsDisplayed()
+        rule.onNodeWithText(app.getString(R.string.lb_key_label)).assertIsDisplayed()
+    }
+
+    /** ⭐ Review round 2, network-clients-8: a gated repo is one sentence, not a reportable HTTP 401. */
+    @Test
+    fun aGatedRepoSaysSoInOneSentence() {
+        show { throw LoraSources.Failure.Gated() }
+        rule.waitForIdle()
+        rule.onNodeWithText(app.getString(R.string.lb_err_gated)).assertIsDisplayed()
+    }
+
     @Test
     fun aModelWithNoUsableFileSaysSo() {
         show { LoraSources.Page(listOf(hit(1)), null) }

@@ -153,6 +153,19 @@ object MusicModel {
     fun isYueInstalled(context: Context): Boolean = YUE_FILES.isInstalled(context)
 
     /**
+     * ⭐ Review music-4: all an imported YuE2 reads of the shipped set, its VAE (the import is the backbone, `--model`).
+     * It asked for the whole 4.3 GB, 3.8 GB of it never read. The same folder and pinned file as [YUE_FILES], so a later
+     * YuE2 3B download skips it ([ModelFiles.install] keeps a file at its size).
+     */
+    const val YUE_VAE_LABEL = "YuE2 VAE"
+    internal val YUE_VAE_FILES = ModelFiles(YUE_FILES.dirName, YUE_FILES.base, YUE_FILES.files.filter { it.first == YUE_VAE })
+
+    fun isYueVaeInstalled(context: Context): Boolean = YUE_VAE_FILES.isInstalled(context)
+
+    fun installYueVae(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean = { false }) =
+        YUE_VAE_FILES.install(context, YUE_VAE_LABEL, onProgress, isCancelled)
+
+    /**
      * ⭐ P4, YuE2 covers: the SheetSage2 transcriber (m-a-p, CC BY-NC 4.0) and the MERT-v2 audio encoder it runs on, at
      * the same pinned commit, in YuE2's own folder: `yue-transcribe` finds MERT BESIDE the transcriber. 1.0 GB.
      */

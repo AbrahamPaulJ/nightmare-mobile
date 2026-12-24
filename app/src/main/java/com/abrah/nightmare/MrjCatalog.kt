@@ -364,22 +364,23 @@ object MrjCatalog {
             runCatching { return parse(cache.readText()) }
         }
         return try {
-            val api = "https://huggingface.co/api"
-            val dit = get("$api/models/$DIT_REPO/tree/main?recursive=1&expand=true")
-            val repos = JSONArray(get("$api/models?author=$AUTHOR&limit=200"))
-            val qnn = org.json.JSONObject()
-            val created = org.json.JSONObject()
-            for (i in 0 until repos.length()) {
-                val r = repos.getJSONObject(i)
-                val id = r.getString("id")
-                val tags = r.optJSONArray("tags")
-                val isQnn = tags != null && (0 until tags.length()).any { tags.getString(it).equals("qnn", true) }
-                if (isQnn && id != DIT_REPO) {
-                    qnn.put(id, get("$api/models/$id/tree/main"))
-                    created.put(id, r.optString("createdAt"))
+            val root = firstThatAnswers(apiOrigins()) { api ->
+                val dit = get("$api/models/$DIT_REPO/tree/main?recursive=1&expand=true")
+                val repos = JSONArray(get("$api/models?author=$AUTHOR&limit=200"))
+                val qnn = org.json.JSONObject()
+                val created = org.json.JSONObject()
+                for (i in 0 until repos.length()) {
+                    val r = repos.getJSONObject(i)
+                    val id = r.getString("id")
+                    val tags = r.optJSONArray("tags")
+                    val isQnn = tags != null && (0 until tags.length()).any { tags.getString(it).equals("qnn", true) }
+                    if (isQnn && id != DIT_REPO) {
+                        qnn.put(id, get("$api/models/$id/tree/main"))
+                        created.put(id, r.optString("createdAt"))
+                    }
                 }
+                org.json.JSONObject().put("dit", dit).put("qnn", qnn).put("created", created)
             }
-            val root = org.json.JSONObject().put("dit", dit).put("qnn", qnn).put("created", created)
             val seen = seenAfter(oldSeen, raw(root).map { it.key }, System.currentTimeMillis())
             val text = root.put("seen", org.json.JSONObject(seen)).toString()
             cache.writeText(text)
@@ -387,6 +388,26 @@ object MrjCatalog {
         } catch (e: Exception) {
             if (cache.isFile) parse(cache.readText()) else throw e
         }
+    }
+
+    /**
+     * ⭐ Review round 2, network-clients-4: where the list is read from, in order. The chosen mirror first, as every
+     * download is ([Prefs.apply], as [LoraSources] reads its Hugging Face lists), then huggingface.co itself: a mirror may
+     * be a plain file server with no `/api`, so it is never the only way.
+     */
+    internal fun apiOrigins(): List<String> = listOf(Prefs.apply("${Prefs.HF_ORIGIN}api"), "${Prefs.HF_ORIGIN}api").distinct()
+
+    /** ⚠ Pure: [fetch] from each origin in turn until one answers; all failing throws the first failure. */
+    internal fun <T> firstThatAnswers(origins: List<String>, fetch: (String) -> T): T {
+        var first: Exception? = null
+        for (o in origins) {
+            try {
+                return fetch(o)
+            } catch (e: Exception) {
+                if (first == null) first = e else first.addSuppressed(e)
+            }
+        }
+        throw first ?: IOException("no address to read the list from")
     }
 
     /** Whether [e] is on the phone: a model folder or an upscaler with its id. */

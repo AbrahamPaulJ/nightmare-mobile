@@ -71,8 +71,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
@@ -683,6 +685,7 @@ fun ResultsScreen(
                     picked = r.id in selected,
                     favourite = r.favourite,
                     isClip = r.videoPath != null,
+                    label = resultTileLabel(context, r, i + 1, items.size),
                     // ⚠ Folded, there is no frame to show it in: a tap opens it full screen.
                     onClick = {
                         if (selecting) onToggleSelect(r)
@@ -773,7 +776,7 @@ fun ResultsScreen(
             title = { Text(stringResource(R.string.results_save_selected_title, selected.size)) },
             text = {
                 Text(
-                    stringResource(R.string.results_save_selected_body, com.abrah.nightmare.ImageSaver.FOLDER)
+                    stringResource(saveSelectedBody(results, selected), com.abrah.nightmare.ImageSaver.FOLDER)
                 )
             },
             confirmButton = {
@@ -1369,6 +1372,33 @@ private fun ResultsSheetHandle(open: Boolean, onOpen: (Boolean) -> Unit) {
 
 internal const val RESULT_THUMB_TAG = "result_thumb"
 
+/**
+ * ⭐ What TalkBack says for a tile of the grid (review accessibility-and-small-screens-4, the owner, 2026-12-24): what it is,
+ * its place in the list shown (a filter applied) and when it was made, "Picture 3 of 12, today 14:05", then "favourite"
+ * when starred. Every tile was an unnamed button before.
+ */
+internal fun resultTileLabel(
+    context: android.content.Context,
+    r: Result,
+    position: Int,
+    of: Int,
+    now: Long = System.currentTimeMillis(),
+): String {
+    val zone = java.time.ZoneId.systemDefault()
+    fun day(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+    // ⭐ The phone's own 12 or 24 hour clock.
+    val time = android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(r.savedAt))
+    val made = if (day(r.savedAt) == day(now)) context.getString(R.string.results_cd_tile_today, time)
+        else day(r.savedAt).format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)) + " " + time
+    val kind = when {
+        r.videoPath == null -> R.string.results_cd_tile_picture
+        r.isSong -> R.string.results_cd_tile_song
+        else -> R.string.results_cd_tile_video
+    }
+    val said = context.getString(kind, position, of, made)
+    return if (r.favourite) context.getString(R.string.results_cd_tile_favourite, said) else said
+}
+
 /** ⭐ One small preview in History's grid. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -1379,9 +1409,14 @@ private fun HistoryThumb(
     picked: Boolean,
     favourite: Boolean,
     isClip: Boolean = false,
+    /** ⭐ What TalkBack says ([resultTileLabel]). */
+    label: String,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val pickedWord = stringResource(R.string.results_cd_picked)
+    // ⚠ A label replaces the words inside the tile, so "can't read this picture" is said with it.
+    val said = if (thumb == null && unreadable) stringResource(R.string.results_cd_tile_note, label, stringResource(R.string.results_unreadable)) else label
     Box(
         Modifier
             .aspectRatio(1f)
@@ -1390,7 +1425,13 @@ private fun HistoryThumb(
             // ⭐ "In the frame" as `selected`, so a test can see which thumb the frame shows.
             .testTag(RESULT_THUMB_TAG)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .semantics { selected = inFrame },
+            // ⭐ A multi-select pick is said too, as words, so `selected` keeps meaning the frame (review
+            // accessibility-and-small-screens-3).
+            .semantics {
+                contentDescription = said
+                selected = inFrame
+                if (picked) stateDescription = pickedWord
+            },
     ) {
         thumb?.let {
             Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -1432,7 +1473,8 @@ private fun HistoryThumb(
             ) {
                 Icon(
                     androidx.compose.material.icons.Icons.Filled.PlayArrow,
-                    contentDescription = stringResource(R.string.results_cd_clip),
+                    // ⚠ The tile's own label says Video or Song.
+                    contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
@@ -1535,10 +1577,14 @@ fun ResultInfoDialog(
         return this
             .clip(RoundedCornerShape(6.dp))
             .background(MaterialTheme.colorScheme.primary.copy(alpha = if (on) 0.28f else 0.08f))
+            // ⭐ A picked row wears an edge, not only a deeper tint, and says it is picked (review
+            // accessibility-and-small-screens-3).
+            .then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp)) else Modifier)
             .combinedClickable(
                 onClick = { if (selected.isNotEmpty()) toggle(i) },
                 onLongClick = { toggle(i) },
             )
+            .semantics { this.selected = on }
             .padding(horizontal = 4.dp, vertical = 2.dp)
     }
     AlertDialog(
@@ -1686,7 +1732,8 @@ fun UpscalePicker(
         onDismissRequest = onDismiss,
         title = { Text(if (batchCount != null) pluralStringResource(R.plurals.upscale_batch_title, batchCount, batchCount) else stringResource(R.string.upscale_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // ⚠ Scrolls: an AlertDialog does not scroll its own text slot (as [BatchSheet]).
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     stringResource(if (batchCount != null) R.string.upscale_batch_body else R.string.upscale_body),
                     style = NoteTextStyle,
@@ -1883,3 +1930,20 @@ internal fun FaceEditFor(
  */
 internal fun emptyResultsText(filtered: Boolean): Int =
     if (filtered) R.string.results_no_match else R.string.results_no_favourites
+
+/** ⭐ The Save dialog's text: a selection holding a clip also names Movies, where [com.abrah.nightmare.npu.VideoWriter] writes clips. */
+internal fun saveSelectedBody(results: List<Result>, selected: Set<String>): Int =
+    if (results.any { it.id in selected && it.videoPath != null }) R.string.results_save_selected_body_clips
+    else R.string.results_save_selected_body
+
+/** ⭐ What a gallery save of [ok] items, [clips] of them clips, says it saved, in the person's language. */
+internal fun savedToGallery(res: android.content.res.Resources, ok: Int, clips: Int): String {
+    val pictures = ok - clips
+    val clipText = res.getQuantityString(R.plurals.save_count_clips, clips, clips)
+    val what = when {
+        clips == 0 -> "" + ok
+        pictures == 0 -> clipText
+        else -> res.getString(R.string.save_count_mixed, res.getQuantityString(R.plurals.results_pictures, pictures, pictures), clipText)
+    }
+    return res.getString(R.string.save_count_gallery, what)
+}

@@ -314,8 +314,11 @@ fun LoraBrowserContent(
         }
         // ⭐ The app's one failure look (`docs/UI.md` §8.5); reportable only when
         // it is a fault, not a site saying no (region, key, early access).
+        // ⚠ Review round 2, network-clients-7: a key refused (or needed) gets its field here, where the notice says
+        // "below", unless the header's key card already shows one.
+        val keyCardShown = !checkpoints && source == Source.CIVITAI && civitaiKey.isBlank()
         error?.let { e ->
-            item { ErrorNotice(failureText(e), Modifier.fillMaxWidth(), reportable = e !is LoraSources.Failure) }
+            item { ListFailure(e, civitaiKey.takeUnless { keyCardShown }, onSaveKey) }
         }
         if (!loading && error == null && hits.isEmpty()) {
             item { Status(stringResource(R.string.lb_no_results)) }
@@ -328,7 +331,7 @@ fun LoraBrowserContent(
             // ⭐ Audit A13-5: said here, where the person is. As the list's first item it was off screen, and stayed there
             // over the results of the next try that worked.
             moreError?.let { e ->
-                item { ErrorNotice(failureText(e), Modifier.fillMaxWidth(), reportable = e !is LoraSources.Failure) }
+                item { ListFailure(e, civitaiKey.takeUnless { keyCardShown }, onSaveKey) }
             }
             item {
                 StudioTextButton(
@@ -372,16 +375,38 @@ private fun sortLabel(s: Sort): String = stringResource(
     },
 )
 
+/** ⭐ A failed search or Load more; a CivitAI key refused or needed gets the key field under it, when [key] is not null. */
+@Composable
+private fun ListFailure(e: Throwable, key: String?, onSaveKey: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        ErrorNotice(failureText(e), Modifier.fillMaxWidth(), reportable = e !is LoraSources.Failure)
+        if (key != null && (e is LoraSources.Failure.NeedsKey || e is LoraSources.Failure.BadKey)) CivitaiKeyField(key, onSaveKey)
+    }
+}
+
 /** ⭐ The sentence a person can act on, for every failure [LoraSources] names. */
 @Composable
 private fun failureText(e: Throwable): String = when (e) {
     is LoraSources.Failure.RegionBlocked -> stringResource(R.string.lb_err_region)
     is LoraSources.Failure.NeedsKey -> stringResource(R.string.lb_err_key)
     is LoraSources.Failure.BadKey -> stringResource(R.string.lb_err_bad_key)
+    is LoraSources.Failure.Gated -> stringResource(R.string.lb_err_gated)
     is LoraSources.Failure.EarlyAccess ->
         e.until?.let { stringResource(R.string.lb_early_access_until, it.substringBefore('T')) }
             ?: stringResource(R.string.lb_early_access)
-    else -> stringResource(R.string.lb_err_network, e.message ?: e.javaClass.simpleName)
+    // ⚠ Review round 2, network-clients-1: only a connection that never answered is "Could not reach the site". A full
+    // phone, a damaged download, a refused import or an HTTP code came from a site that WAS reached: their own sentence.
+    else -> if (neverAnswered(e)) stringResource(R.string.lb_err_network, e.message ?: e.javaClass.simpleName)
+    else e.message ?: e.javaClass.simpleName
+}
+
+/**
+ * ⭐ Pure: whether [e] (or what it wraps) is a connection that never got an answer or dropped: no address, refused, no
+ * route, reset or aborted when Wi-Fi drops (all [java.net.SocketException]), timed out, TLS.
+ */
+internal fun neverAnswered(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(6).any {
+    it is java.net.UnknownHostException || it is java.net.SocketException || it is java.net.SocketTimeoutException ||
+        it is javax.net.ssl.SSLException
 }
 
 /** Searching, or nothing found — grey prose (`docs/UI.md` §8.5). A failure is an [ErrorNotice]. */

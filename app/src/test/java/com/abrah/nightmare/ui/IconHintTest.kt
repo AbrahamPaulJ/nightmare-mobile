@@ -103,7 +103,6 @@ class IconHintTest {
     private val notButtons = setOf(
         "MaskWindow.kt" to "chooseDescription",
         "ModelBrowser.kt" to "R.string.mb_back",
-        "ResultsScreen.kt" to "R.string.results_cd_clip",
         "ResultsScreen.kt" to "R.string.upscale_cd_choose_model",
     )
 

@@ -16,9 +16,10 @@ import java.security.MessageDigest
  * (`core.image`). Its first job is Motion transfer's driving video ([WanFunNode]'s `control`), the user's
  * call 2026-10-15: "the video should belong in a video node, not an image one".
  *
- * ⚠ The clip is COPIED into the app's cache under a content address (the URI and its size), because a
- * [Value.Video] carries a file PATH that players and the frame reader open, and its file name is its
- * address downstream. A picked URI's grant is persisted by the picker, as the image node's is.
+ * ⚠ A picked clip is a file of the app's own ([com.abrah.nightmare.PickedFiles]) and is read where it is. One still held as
+ * an address (a flow from before, a video too large to copy) is COPIED into the app's cache under a content address (the URI
+ * and its size), because a [Value.Video] carries a file PATH that players and the frame reader open, and its file name is
+ * its address downstream.
  */
 object LoadVideoNode : NodeType {
 
@@ -32,7 +33,7 @@ object LoadVideoNode : NodeType {
     override val about = "a video from the gallery or Files, for Motion transfer"
     override val cacheable = false
     override val widgets = listOf(
-        // A content:// URI from the picker, or an absolute path.
+        // The picked clip's own copy, or its content:// address ([com.abrah.nightmare.PickedFiles]).
         Widget("uri", "string", ""),
     )
 

@@ -2,6 +2,8 @@ package com.abrah.nightmare.ui
 
 import com.abrah.nightmare.ui.StudioTextButton
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,7 +38,8 @@ fun DeviceSheet(caps: DeviceProbe.Caps, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.device_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.Dp(2f))) {
+            // ⚠ Scrolls: an AlertDialog does not scroll its own text slot (as [BatchSheet]).
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(androidx.compose.ui.unit.Dp(2f))) {
                 Field(stringResource(R.string.device_chip), caps.soc.ifBlank { stringResource(R.string.device_unknown) })
                 Field(stringResource(R.string.device_htp_arch), stringResource(R.string.device_arch_value, caps.arch))
                 Field(stringResource(R.string.device_vtcm), stringResource(R.string.device_mb, caps.vtcmMb))

@@ -537,7 +537,8 @@ fun LoraNoteDialog(
         onDismissRequest = ::close,
         title = { Text(name, style = MaterialTheme.typography.titleMedium) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // ⚠ Scrolls: an AlertDialog does not scroll its own text slot (as [BatchSheet]).
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },

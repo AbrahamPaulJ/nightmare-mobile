@@ -110,6 +110,8 @@ data class Result(
      */
     val clipMs: Long? = null,
     val clipFrames: Int? = null,
+    /** ⭐ The clip is a song under its waveform cover: its flow makes music and no video ([ResultsStore.read]). */
+    val isSong: Boolean = false,
 ) {
     val label: String get() = prompt?.take(60)?.ifBlank { null } ?: "no prompt"
 
@@ -553,6 +555,14 @@ class ResultsStore(
             .sortedByDescending { it.savedAt }
     }
 
+    /**
+     * ⚠ Told from the stored flow's text, not parsed: every item is read each time the list is. ⚠ A flow that makes a
+     * video too is not called a song: which of the two this clip is, its text does not say.
+     */
+    private fun songFlow(flow: String): Boolean =
+        "\"${com.abrah.nightmare.music.MusicNode.name}\"" in flow &&
+            com.abrah.nightmare.VIDEO_SAMPLER_TYPES.none { it != com.abrah.nightmare.music.MusicNode.name && "\"$it\"" in flow }
+
     /** ⭐ One item, or null when it is gone or will not read. */
     fun read(id: String): Result? {
         val f = meta(id)
@@ -590,6 +600,7 @@ class ResultsStore(
                 }.orEmpty(),
                 clipMs = j.optLong("clipMs", 0L).takeIf { it > 0 },
                 clipFrames = j.optInt("clipFrames", 0).takeIf { it > 0 },
+                isSong = mp4(id).isFile && songFlow(j.optString("flow")),
             )
         } catch (e: Exception) {
             null

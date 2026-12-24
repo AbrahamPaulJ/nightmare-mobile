@@ -106,6 +106,10 @@ object AddObjects {
         ).joinToString(FIELD.toString())
     }
 
+    /** ⭐ [s] ([encode]d) with each object's source photo left out, for a flow that leaves the app. ⚠ The uri is the first field. */
+    fun withoutSources(s: String): String =
+        s.split(RECORD).filter { FIELD in it }.joinToString(RECORD.toString()) { it.substring(it.indexOf(FIELD)) }
+
     /**
      * ⚠ [encode]'s 14 fields only: the 9- and 13-field records of 2026-09 went with the flow
      * format older flows are refused by (`docs/ALPHA.md` §1).

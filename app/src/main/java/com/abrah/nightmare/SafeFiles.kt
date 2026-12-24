@@ -52,7 +52,8 @@ internal fun writePng(f: File, bmp: android.graphics.Bitmap) {
 internal fun importName(displayName: String?, taken: Set<String>, valid: (String) -> Boolean = { true }): String {
     val base = (displayName ?: "imported")
         .substringBeforeLast('.')
-        .replace(Regex("[^A-Za-z0-9 _-]"), " ")
+        // ⭐ Any script, as the store's names ([com.abrah.nightmare.canvas.WorkflowStore.validName]): 猫の絵.json was "imported".
+        .replace(Regex("[^\\p{L}\\p{N} _-]"), " ")
         .trim()
         .ifEmpty { "imported" }
         .take(40).trimEnd()

@@ -76,12 +76,15 @@ object MusicNode : NodeType {
     /**
      * ⭐ The knobs a model does not read, hidden on the page (`hiddenKnob`): YuE2 has no tempo or key in its request.
      * ⭐ ACE-Music V1 Flash reads the lyrics, length, seed and steps: it plans tempo, key and structure itself
-     * (there is no planner to turn off) and takes no score, cover or LoRA. Every other knob is the same control with
-     * the same values for every model (the owner, 2026-12-19; the table is `docs/MUSIC.md` §11).
+     * (there is no planner to turn off) and takes no score, cover or LoRA. ⭐ ACE-Step 1.5 XL takes no LoRA either: the
+     * ACE-Step LoRAs are made for the 2B (`docs/MUSIC.md`), so its row is hidden and [requestOf] sends none (the owner,
+     * 2026-12-24); the param is kept, so switching back to the 2B shows it again. Every other knob is the same control
+     * with the same values for every model (the owner, 2026-12-19; the table is `docs/MUSIC.md` §11).
      */
     fun unusedKnobs(model: String?): Set<String> = when {
         isFlash(model) -> setOf(BPM, KEY, PLANNER, SCORE, COVER, com.abrah.nightmare.SdSampler.LORAS)
         isYue(model) -> setOf(BPM, KEY)
+        model == XL -> setOf(SCORE, COVER, com.abrah.nightmare.SdSampler.LORAS)
         else -> setOf(SCORE, COVER)
     }
 
@@ -98,12 +101,12 @@ object MusicNode : NodeType {
      */
     internal fun downloadFor(
         model: String?, ace: Boolean, xl: Boolean, yue: Boolean, xlRuns: Boolean,
-        flash: Boolean = false, flashRuns: Boolean = false, yueRuns: Boolean = true,
+        flash: Boolean = false, flashRuns: Boolean = false, yueRuns: Boolean = true, yueVae: Boolean = yue,
     ): String? = when {
         // ⭐ Flash is one file of its own; ⚠ on a chip it may not run on it asks nothing ([FLASH_NEEDS_NPU] says why).
         isFlash(model) -> com.abrah.nightmare.NeedsDownload.MUSIC_FLASH.takeIf { flashRuns && !flash }
         // ⭐ An imported YuE2 runs with the shipped one's VAE, an imported ACE DiT with ACE's text encoder, VAE and planner.
-        isYue(model) -> com.abrah.nightmare.NeedsDownload.MUSIC_YUE.takeIf { yueRuns && !yue }
+        isYue(model) -> if (yueRuns) yueDownload(model == YUE, yue, yueVae) else null
         else -> when (model) {
             XL -> com.abrah.nightmare.NeedsDownload.MUSIC_XL.takeIf { xlRuns && !xl }
             else -> com.abrah.nightmare.NeedsDownload.MUSIC.takeIf { !ace }
@@ -123,6 +126,14 @@ object MusicNode : NodeType {
             else -> true
         }
     }
+
+    /**
+     * ⚠ Pure: YuE2's download, or null: the shipped model needs both its files ([yue]), an import only the VAE ([yueVae]),
+     * since it is the backbone itself (review music-4: an import asked for the 3.8 GB YuE2 3B it never reads).
+     */
+    internal fun yueDownload(shipped: Boolean, yue: Boolean, yueVae: Boolean): String? =
+        if (shipped) com.abrah.nightmare.NeedsDownload.MUSIC_YUE.takeIf { !yue }
+        else com.abrah.nightmare.NeedsDownload.MUSIC_YUE_VAE.takeIf { !yueVae }
 
     /** ⭐ The Model choice in words ("ACE-Step 1.5 XL"), never the stored id ("xl"). */
     fun modelLabel(id: String): String = when (id) {
@@ -199,7 +210,7 @@ object MusicNode : NodeType {
         score = p[SCORE].orEmpty().takeIf { isYue(p[MODEL]) }.orEmpty(),
         cover = p[COVER].orEmpty().takeIf { isYue(p[MODEL]) }.orEmpty(),
         loras = com.abrah.nightmare.LoraSpec.parse(p[com.abrah.nightmare.SdSampler.LORAS]).map { it.name to it.strength }
-            .let { if (isFlash(p[MODEL])) emptyList() else if (isYue(p[MODEL])) it else it.take(1) },
+            .let { if (isFlash(p[MODEL]) || p[MODEL] == XL) emptyList() else if (isYue(p[MODEL])) it else it.take(1) },
         flash = isFlash(p[MODEL]),
     )
 
@@ -214,7 +225,7 @@ object MusicNode : NodeType {
         // (OpService, a restart) has not read them yet.
         if (MusicImports.nameOf(params[MODEL]) != null && MusicImports.kinds.isEmpty()) MusicImports.refresh(android)
         val req = requestOf(params, caption)
-        if (!req.yue && !req.flash && com.abrah.nightmare.LoraSpec.parse(params[com.abrah.nightmare.SdSampler.LORAS]).size > 1) {
+        if (!req.yue && !req.flash && !req.xl && com.abrah.nightmare.LoraSpec.parse(params[com.abrah.nightmare.SdSampler.LORAS]).size > 1) {
             ctx.say("  ACE-Step takes one LoRA: only ${req.loras.first().first} is used")
         }
         return render(android, req, ctx.images, ctx.say) { ctx.onProgress(it) }
@@ -436,7 +447,7 @@ object MusicNode : NodeType {
                 if (System.currentTimeMillis() - ramAt >= 1_000) { ramAt = System.currentTimeMillis(); ramLow = minOf(ramLow, freeRam(context)) }
                 if (preview != null) MusicPreview.grew(preview.length())
             }
-            if (preview != null) { MusicPreview.grew(preview.length()); MusicPreview.end() }
+            if (preview != null) MusicPreview.grew(preview.length())
         } catch (e: CancellationException) {
             if (preview != null) MusicPreview.end(cancelled = true)
             com.abrah.nightmare.BackendProcess.end(p, graceMs = 2_000)
@@ -445,6 +456,9 @@ object MusicNode : NodeType {
         }
         reader.join(2_000)
         val exit = p.exitValue()
+        // ⚠ Review music-3: only a kept song ends the preview as done; a failed engine stops it as a cancel does, so the
+        // row never says the song is in Results while the run throws.
+        if (preview != null) MusicPreview.end(cancelled = !previewDone(exit, finished.get(), if (expect.isFile) expect.length() else 0L))
         RunFacts.engineLine("[$exeName exited $exit]")
         val ram = "[$exeName RAM: ${ramStart shr 20} MB free at the start, ${ramLow shr 20} MB at the lowest]"
         Log.i(TAG, ram)
@@ -468,8 +482,17 @@ object MusicNode : NodeType {
         }
     }
 
-    /** ⭐ Said when Flash is chosen on a chip it may not run on ([MusicModel.flashRuns]), before any download. */
-    internal const val FLASH_NEEDS_NPU = "ACE-Music V1 Flash needs the NPU of an 8 Elite or newer: " +
+    /**
+     * ⚠ Pure: whether the live preview calls the engine's run done: it exited 0 or said it finished, and wrote some sound
+     * ([outBytes]). An empty output is not called done even where [runEngine] returns; every other run here throws.
+     */
+    internal fun previewDone(exit: Int, finished: Boolean, outBytes: Long): Boolean = outBytes > 0 && (exit == 0 || finished)
+
+    /**
+     * ⭐ Said when Flash is chosen on a chip it may not run on ([MusicModel.flashRuns]: v79 to v81), before any download.
+     * ⚠ Review music-2: it said "an 8 Elite or newer", which an 8 Elite Gen 6 (v85, refused here) is.
+     */
+    internal const val FLASH_NEEDS_NPU = "ACE-Music V1 Flash runs only on the NPU of an 8 Elite, 8 Elite Gen 5 or 8 Gen 5: " +
         "choose ACE-Step 1.5 in the Music node's Model"
 
     /** ⭐ Said when Flash's DiT would put more than its cap of work on the CPU (flash-ci patch 001's refusal). */
@@ -704,10 +727,14 @@ object MusicNode : NodeType {
         val caps = chipCaps(context)
         // ⚠ The harness's device override still runs it, for measuring.
         if (deviceOverride == null && caps != null && !MusicModel.yueRuns(caps.arch, caps.musicNpuWrong)) throw IllegalStateException(YUE_NOT_HERE)
-        if (!MusicModel.isYueInstalled(context)) {
+        yueDownload(r0.imported == null, MusicModel.isYueInstalled(context), MusicModel.isYueVaeInstalled(context))?.let { need ->
             throw com.abrah.nightmare.NeedsDownload(
-                com.abrah.nightmare.NeedsDownload.MUSIC_YUE,
-                "Music with YuE2 needs ${MusicModel.YUE_LABEL} (${MusicModel.YUE_FILES.bytes / 1_000_000} MB): download it in Models, Music",
+                need,
+                if (need == com.abrah.nightmare.NeedsDownload.MUSIC_YUE) {
+                    "Music with YuE2 needs ${MusicModel.YUE_LABEL} (${MusicModel.YUE_FILES.bytes / 1_000_000} MB): download it in Models, Music"
+                } else {
+                    "Music with an imported YuE2 model needs ${MusicModel.YUE_VAE_LABEL} (${MusicModel.YUE_VAE_FILES.bytes / 1_000_000} MB)"
+                },
             )
         }
         // ⭐ P4: a Cover is transcribed into its score first, unless a Score was typed in.
@@ -776,7 +803,8 @@ object MusicNode : NodeType {
             )
         }
         val dir = File(context.cacheDir, "music").apply { mkdirs() }
-        val parsed = android.net.Uri.parse(uri)
+        // ⚠ A picked song is a file of the app's own now ([com.abrah.nightmare.PickedFiles]); an older flow still holds its address.
+        val parsed = com.abrah.nightmare.PickedFiles.uriOf(uri)
         val size = runCatching {
             context.contentResolver.openAssetFileDescriptor(parsed, "r")?.use { it.length }
         }.getOrNull() ?: -1L
@@ -788,7 +816,7 @@ object MusicNode : NodeType {
             return abc.readText().also { RunFacts.keepPrivate(it) }
         }
         // ⚠ `yue-transcribe` reads WAV only ("Not a valid WAV buffer" on a tester's MP3s, 1.6.409): any other song is
-        // decoded to a 16-bit WAV here first, with the clip's own decoder ([MusicAudio.decode]).
+        // streamed into a 16-bit WAV file here first ([MusicAudio.decodeToWav]).
         val audio = File(dir, "cover_$key.wav")
         val head = runCatching {
             context.contentResolver.openInputStream(parsed)?.use { s ->
@@ -803,10 +831,10 @@ object MusicNode : NodeType {
             context.contentResolver.openInputStream(parsed)?.use { input -> audio.outputStream().use { input.copyTo(it) } }
         } else {
             onProgress(Ops.Progress(0, 0, 0L, phase = "decoding the cover song"))
-            val pcm = MusicAudio.decode(context, parsed)
+            // ⚠ Review music-7: streamed into the WAV, never held: a long video's sound ran out of memory here.
+            val got = MusicAudio.decodeToWav(context, parsed, audio)
                 ?: throw IllegalStateException(context.getString(com.abrah.nightmare.R.string.music_cover_unreadable, coverFormat(context, parsed)))
-            audio.writeBytes(MusicAudio.wavBytes(pcm))
-            say("the cover song decoded to WAV (${pcm.rate} Hz, ${pcm.channels} ch, ${"%.1f".format(java.util.Locale.ROOT, pcm.seconds)} s)")
+            say("the cover song decoded to WAV (${got.rate} Hz, ${got.channels} ch, ${"%.1f".format(java.util.Locale.ROOT, got.seconds)} s)")
         }
         onProgress(Ops.Progress(0, 0, 0L, phase = "reading the cover's melody"))
         val t0 = System.currentTimeMillis()

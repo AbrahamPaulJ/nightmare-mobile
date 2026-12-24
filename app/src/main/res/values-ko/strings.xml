@@ -80,6 +80,7 @@
     <string name="in_use">사용 중</string>
     <string name="rename_node">노드 이름</string>
     <string name="rename_node_bad">노드 이름에는 / \\ : 를 쓸 수 없고 \".\" 또는 \"..\"로만 지을 수도 없습니다</string>
+    <string name="rename_node_action">이름 바꾸기</string>
     <string name="run_starting">시작 중…</string>
     <string name="run_forming_cd">만들어지는 중인 그림</string>
     <string name="run_preparing">준비 중</string>
@@ -360,6 +361,7 @@
     <string name="lb_err_key">이 LoRA에는 CivitAI API 키가 필요합니다.</string>
     <string name="lb_err_bad_key">CivitAI가 API 키를 거부했습니다. 아래나 설정 → 모델 → CivitAI에서 확인하세요.</string>
     <string name="lb_err_network">사이트에 연결하지 못했습니다: %1$s</string>
+    <string name="lb_err_gated">이 Hugging Face 저장소는 접근이 제한되어 있습니다. 앱은 공개 저장소만 다운로드합니다.</string>
     <string name="lb_key_banner">대부분의 CivitAI LoRA는 무료 API 키가 있어야 받을 수 있습니다: civitai.com → 계정 설정 → API Keys.</string>
     <string name="lb_key_link_checkpoints">일부 체크포인트는 CivitAI 키가 필요합니다: 설정에서 추가하세요</string>
     <string name="lb_key_label">CivitAI API 키</string>
@@ -516,6 +518,7 @@
     </plurals>
     <string name="results_save_selected_title">%1$d개를 갤러리에 저장할까요?</string>
     <string name="results_save_selected_body">각각 Pictures/%1$s에 원본 크기 파일로 기록됩니다. 많이 고르면 시간이 걸리고 공간도 많이 듭니다.</string>
+    <string name="results_save_selected_body_clips">그림은 Pictures/%1$s에, 클립은 Movies/%1$s에 각각 원본 크기 파일로 기록됩니다. 많이 고르면 시간이 걸리고 공간도 많이 듭니다.</string>
     <string name="results_save_count">%1$d개 저장</string>
     <string name="results_delete_batch_title">이 배치를 삭제할까요?</string>
     <string name="results_delete_batch_body">그림 %1$d장과 그것을 만든 플로우가 모두 사라지고 되돌릴 수 없습니다.\n\n갤러리에 저장한 사본은 영향을 받지 않습니다.</string>
@@ -540,7 +543,13 @@
         <item quantity="other">그림 %1$d장</item>
     </plurals>
     <string name="results_cd_share_flow">그것을 만든 플로우 공유</string>
-    <string name="results_cd_clip">클립</string>
+    <string name="results_cd_tile_picture">그림 %2$d개 중 %1$d번째, %3$s</string>
+    <string name="results_cd_tile_video">비디오 %2$d개 중 %1$d번째, %3$s</string>
+    <string name="results_cd_tile_song">노래 %2$d개 중 %1$d번째, %3$s</string>
+    <string name="results_cd_tile_today">오늘 %1$s</string>
+    <string name="results_cd_tile_favourite">%1$s, 즐겨찾기</string>
+    <string name="results_cd_tile_note">%1$s, %2$s</string>
+    <string name="results_cd_picked">선택됨</string>
     <string name="results_unreadable">이 그림을 읽을 수 없습니다</string>
     <string name="results_info">정보</string>
     <string name="results_copy_all">모두 복사</string>
@@ -609,6 +618,7 @@
     <string name="results_import">그림 가져오기</string>
     <string name="results_imported">%2$d개 중 %1$d개를 가져왔습니다. Nightmare, ComfyUI, A1111 정보가 없는 그림은 건너뛰었습니다.</string>
     <string name="flows_import_png_none">이 그림 안에는 Nightmare 플로우가 없습니다. “만든 방식 기록”을 켜고 저장한 그림만 플로우를 담고 있습니다.</string>
+    <string name="import_too_large_for_adapter">%1$d MB는 LoRA나 임베딩으로는 너무 크니, 체크포인트는 모델에서 가져오세요.</string>
     <string name="flows_import_png_foreign">%1$s 그림에서 읽음: %2$s. %3$s(으)로 만들어졌고, 이 플로우는 여기서 선택된 모델을 씁니다.</string>
     <string name="import_read_prompt">프롬프트</string>
     <string name="inspector_reference_size">참조 크기</string>
@@ -798,6 +808,10 @@
     <string name="share_flow_unreadable">그 플로우를 읽을 수 없습니다</string>
     <string name="share_named_flow_unreadable">"%1$s"을(를) 읽을 수 없습니다</string>
     <string name="save_count_gallery">%1$s을(를) 갤러리에 저장했습니다</string>
+    <plurals name="save_count_clips">
+        <item quantity="other">클립 %1$d개</item>
+    </plurals>
+    <string name="save_count_mixed">%1$s 및 %2$s</string>
     <string name="save_nothing">저장할 것이 없습니다</string>
     <string name="mask_objects_not_found">이 그림에서 %1$s을(를) 찾지 못했습니다. 다시 그릴 영역을 칠하세요</string>
     <string name="batch_nothing_to_sweep_values">배치로 돌릴 것이 없습니다. 값을 확인하세요</string>
@@ -1349,6 +1363,7 @@
     <string name="video_in_first">첫 프레임</string>
     <string name="video_in_last">마지막 프레임</string>
     <string name="video_in_length">%1$.1f초</string>
+    <string name="pick_copying">파일을 앱으로 복사 중</string>
     <string name="video_in_choose">비디오 고르기</string>
     <string name="video_in_clear">비디오 제거</string>
     <string name="hint_motion_mode">비디오가 움직임이 되는 방식: 자세는 몸 전체, 손, 얼굴을 읽고(DWPose), 그대로는 이미 가진 자세나 깊이 비디오를 씁니다</string>
@@ -1696,7 +1711,7 @@
     <string name="hint_music_mp3">노래를 폰의 Music/Nightmare에 MP3 파일로도 저장합니다.</string>
     <string name="material3_label">Material 3 스타일</string>
     <string name="material3_hint">Google의 Material Design 3 모양: 더 둥근 버튼, 폰 자체 글꼴, Android 12 이상에서는 배경화면 색. 위의 강조 색을 대신합니다.</string>
-    <string name="hint_music_model">음악 모델. ACE-Step 1.5 XL: 더 풍부한 노래, 별도 5.3 GB 다운로드, 더 느림, 8 Elite 이상 필요. YuE2 3B: 다른 목소리와 스타일, 별도 4.3 GB 다운로드, 더 느림. ACE-Music V1 Flash: 템포, 조성, 구성을 스스로 정함, 별도 4.9 GB 다운로드, 8 Elite 이상 필요.</string>
+    <string name="hint_music_model">음악 모델. ACE-Step 1.5 XL: 더 풍부한 노래, 별도 5.3 GB 다운로드, 더 느림. YuE2 3B: 다른 목소리와 스타일, 별도 4.3 GB 다운로드, 더 느림. ACE-Music V1 Flash: 템포, 조성, 구성을 스스로 정함, 별도 4.9 GB 다운로드.</string>
     <string name="music_xl_about">음악용 더 큰 ACE-Step 1.5(XL turbo, MIT): 더 충실하고 자세한 노래, 더 느림. 추가 모델: 위 ACE-Step 1.5의 텍스트 인코더, 사운드 디코더, 플래너를 씁니다. 음악 노드의 모델에서 고르세요.</string>
     <string name="jump_to_result">결과로 돌아가기</string>
     <string name="mb_kind_mrj">Mr.J</string>
@@ -1778,7 +1793,7 @@
     <string name="upscale_cd_choose_model">%1$s에 쓸 모델 선택</string>
     <string name="fold_expanded">펼쳐짐</string>
     <string name="fold_collapsed">접힘</string>
-    <string name="music_flash_about">음악용 ACE-Music V1 Flash(TimeDomain, ACE Music v1 Flash Community License): 노래마다 템포, 조성, 구성을 스스로 정하고 여러 언어로 부르는 새 모델. NPU에서 돕니다. 8 Elite 이상이 필요합니다. 내려받으면 그 라이선스와 허용 사용 정책에 동의하는 것입니다. 음악 노드의 모델에서 고르세요.</string>
+    <string name="music_flash_about">음악용 ACE-Music V1 Flash(TimeDomain, ACE Music v1 Flash Community License): 노래마다 템포, 조성, 구성을 스스로 정하고 여러 언어로 부르는 새 모델. NPU에서 돕니다. 내려받으면 그 라이선스와 허용 사용 정책에 동의하는 것입니다. 음악 노드의 모델에서 고르세요.</string>
     <string name="music_flash_credit">[ACE Music](%1$s)으로 만들었습니다. 사용하면 그 [라이선스와 허용 사용 정책](%2$s)에 동의하는 것입니다.</string>
     <string name="mb_section_recommended">추천</string>
     <string name="rec_why">왜 추천하나요?</string>

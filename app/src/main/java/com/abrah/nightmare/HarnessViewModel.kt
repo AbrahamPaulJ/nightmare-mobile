@@ -19,7 +19,7 @@ import androidx.compose.runtime.setValue
 import com.abrah.nightmare.canvas.CanvasState
 import com.abrah.nightmare.canvas.SavedWorkflow
 import com.abrah.nightmare.canvas.Workflow
-import com.abrah.nightmare.canvas.toJson
+import com.abrah.nightmare.canvas.toSharedJson
 import com.abrah.nightmare.canvas.NodeStatus
 import com.abrah.nightmare.canvas.WorkflowStore
 import com.abrah.nightmare.canvas.defaultWorkflow
@@ -1432,6 +1432,36 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
         }.getOrNull()
 
+    /**
+     * ⭐ A picked LoRA or embedding that is not one is refused in one sentence before a byte is copied
+     * ([ImportGuard]: over the CivitAI cap, or an SD checkpoint's header). [bytes] is the provider's SIZE.
+     * Throws; the import's failure line says why.
+     *
+     * ⚠ No free-space check here: that sits just before the copy ([requireRoomFor]), so a pick that is not
+     * copied after all is never refused for space it does not need.
+     */
+    private fun refuseNotAdapter(uri: android.net.Uri, displayName: String, bytes: Long) {
+        val ctx = getApplication<Application>()
+        val kind = {
+            runCatching {
+                CustomModels.sniffImport(displayName) {
+                    ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("could not read that file")
+                }
+            }.getOrNull()
+        }
+        when (val r = ImportGuard.refusal(bytes, kind)) {
+            is ImportGuard.Refusal.TooLarge -> throw java.io.IOException(ctx.getString(R.string.import_too_large_for_adapter, r.mb))
+            // ⚠ The Models import's own sentence: it refuses the same file, so "import it in Models" would send the user to a second refusal.
+            is ImportGuard.Refusal.Checkpoint -> throw java.io.IOException(ctx.getString(R.string.import_needs_converting, r.what))
+            null -> Unit
+        }
+    }
+
+    /** ⭐ A copy of [bytes] (the provider's SIZE, -1 or 0 when it does not say) into [dir] refused first when it does not fit. */
+    private fun requireRoomFor(dir: java.io.File, bytes: Long) {
+        if (bytes > 0) ModelInstaller.requireFreeSpace(dir, bytes)
+    }
+
     fun deleteSaved(name: String) {
         store.delete(name)
         dropDraft("saved:$name")
@@ -1850,6 +1880,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         id == MUSIC_INSTALL_ID -> musicRow?.label
         id == MUSIC_XL_INSTALL_ID -> musicXlRow?.label
         id == MUSIC_YUE_INSTALL_ID -> musicYueRow?.label
+        id == MUSIC_YUE_VAE_INSTALL_ID -> com.abrah.nightmare.music.MusicModel.YUE_VAE_LABEL
         id == MUSIC_FLASH_INSTALL_ID -> musicFlashRow?.label
         id == MUSIC_COVER_INSTALL_ID -> musicCoverRow?.label
         id.startsWith("mrj_") -> mrjRows.firstOrNull { it.entry.id == id }?.entry?.label
@@ -3042,7 +3073,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      *
      * ⚠ Asked for 2026-09-22: the output viewer had no ⓘ where Results has one.
      */
-    fun detailsOfNode(nodeId: String): List<Pair<String, String>> {
+    fun detailsOfNode(nodeId: String, leaving: Boolean = false): List<Pair<String, String>> {
         val g = canvas.workflow.graph
         // ⚠ The picture this node is SHOWING, for the Output line. `previews`
         // holds the id and its aspect, and the store knows the pixels.
@@ -3061,6 +3092,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             ranOn = nodeRanOn.toMap(),
             fixed = fixedFor(canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first, canvas.workflow.graph),
             clip = canvas.videos[nodeId]?.let(::clipLengthOf),
+            leaving = leaving,
         ) { id ->
             com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail }
         }
@@ -3156,6 +3188,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC -> "music-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> "music-xl-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> "music-yue-tool"
+                com.abrah.nightmare.NeedsDownload.MUSIC_YUE_VAE -> "music-yue-vae-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> "music-flash-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> "music-cover-tool"
                 com.abrah.nightmare.NeedsDownload.FILTER -> "filter-tool"
@@ -3178,6 +3211,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.MUSIC -> text(R.string.music_tool_label)
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.XL_LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_LABEL
+            com.abrah.nightmare.NeedsDownload.MUSIC_YUE_VAE -> com.abrah.nightmare.music.MusicModel.YUE_VAE_LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> com.abrah.nightmare.music.MusicModel.FLASH_LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> com.abrah.nightmare.music.MusicModel.COVER_LABEL
             com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.LABEL
@@ -3296,6 +3330,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.MUSIC -> com.abrah.nightmare.music.MusicModel.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.xlBytesNeeded(getApplication())
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_FILES.bytes
+            com.abrah.nightmare.NeedsDownload.MUSIC_YUE_VAE -> com.abrah.nightmare.music.MusicModel.YUE_VAE_FILES.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> com.abrah.nightmare.music.MusicModel.FLASH_FILES.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> com.abrah.nightmare.music.MusicModel.COVER_FILES.bytes
             com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.BYTES
@@ -3344,6 +3379,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC -> musicRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> musicXlRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> musicYueRow?.installed == true
+                // ⚠ No row of its own: the disk answers, once the download is over.
+                com.abrah.nightmare.NeedsDownload.MUSIC_YUE_VAE ->
+                    installing != MUSIC_YUE_VAE_INSTALL_ID && com.abrah.nightmare.music.MusicModel.isYueVaeInstalled(getApplication())
                 com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> musicFlashRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> musicCoverRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.FILTER -> filterRow?.installed == true
@@ -3471,12 +3509,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val ace = m.isInstalled(ctx)
             val xl = m.isXlInstalled(ctx)
             val yue = m.isYueInstalled(ctx)
+            val yueVae = m.isYueVaeInstalled(ctx)
             val flash = m.isFlashInstalled(ctx)
             val need = musicNodes.firstNotNullOfOrNull { n ->
                 com.abrah.nightmare.music.MusicNode.downloadFor(
                     com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL],
                     ace, xl, yue, m.xlRuns(caps.arch, caps.known, caps.musicNpuWrong), flash, m.flashRuns(caps.arch, caps.known, caps.musicNpuWrong),
-                    m.yueRuns(caps.arch, caps.musicNpuWrong),
+                    m.yueRuns(caps.arch, caps.musicNpuWrong), yueVae,
                 )
             }
             if (need != null) {
@@ -3603,6 +3642,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC -> installMusic()
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> installMusicXl()
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> installMusicYue()
+                com.abrah.nightmare.NeedsDownload.MUSIC_YUE_VAE -> installMusicYueVae()
                 com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> installMusicFlash()
                 com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> installMusicCover()
                 com.abrah.nightmare.NeedsDownload.FILTER -> installFilter()
@@ -4339,6 +4379,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             label = m.YUE_LABEL,
             bytes = m.YUE_FILES.bytes,
             installed = ok,
+            // ⭐ Review music-4: the VAE alone an imported YuE2 downloads ([installMusicYueVae]) is shown and can be deleted.
             onDisk = if (ok) m.yueOnDisk(ctx) else m.YUE_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_YUE_INSTALL_ID) installProgress else null,
             partial = m.YUE_FILES.partial(ctx),
@@ -4373,6 +4414,49 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     ErrorReport.record(e)
                     modelError = e.message ?: e.javaClass.simpleName
                     downloadFailed(m.YUE_LABEL, modelError!!)
+                    say("install failed. $modelError", bad = true)
+                }
+            } finally {
+                viewModelScope.launch {
+                    installing = null
+                    installProgress = null
+                    refreshMusicYue()
+                }
+            }
+        }
+    }
+
+    private val MUSIC_YUE_VAE_INSTALL_ID = "music-yue-vae-tool"
+
+    /**
+     * ⭐ Review music-4: YuE2's VAE alone, asked for by a Run on an imported YuE2 ([MusicNode.yueDownload]). No card of its
+     * own: the popup shows its progress, and the YuE2 3B card is read again after it.
+     */
+    fun installMusicYueVae() {
+        if (installing != null) return
+        val ctx = getApplication<Application>()
+        val m = com.abrah.nightmare.music.MusicModel
+        installing = MUSIC_YUE_VAE_INSTALL_ID
+        cancelInstall = false
+        modelError = null
+        installProgress = ModelInstaller.Progress("starting", 0, m.YUE_VAE_FILES.bytes)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                m.installYueVae(ctx, onProgress = { p -> viewModelScope.launch { tickProgress(p) } }, isCancelled = { cancelInstall })
+                viewModelScope.launch {
+                    say("installed ${m.YUE_VAE_LABEL}")
+                    downloadSucceeded(m.YUE_VAE_LABEL)
+                }
+            } catch (e: ModelInstaller.Cancelled) {
+                viewModelScope.launch {
+                    downloadCancelled()
+                    say("download cancelled", bad = true)
+                }
+            } catch (e: Exception) {
+                viewModelScope.launch {
+                    ErrorReport.record(e)
+                    modelError = e.message ?: e.javaClass.simpleName
+                    downloadFailed(m.YUE_VAE_LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
             } finally {
@@ -5704,6 +5788,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     val readable = where.hasAccess || runCatching { java.io.FileInputStream(there).close() }.isSuccess
                     return@runCatching LoraLanded(there.name, LoraImport.Outcome.ALREADY_THERE, null, readable)
                 }
+                // ⚠ Before the rename too: a pick that is no LoRA is neither moved nor copied.
+                refuseNotAdapter(uri, displayName, doc.bytes)
                 // ⚠⚠ Not the same file (the rows above): never over the one there.
                 // A taken name gives the next free one, for every way below.
                 val name = LoraImport.freeName(safeName) { java.io.File(dir, it).exists() }
@@ -5726,6 +5812,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 val twin = real == null && uri.authority?.let { it in LoraImport.LOCAL_PROVIDERS } == true && doc.bytes > 0L &&
                     (LoraImport.mayBeAtDest(uri.authority, real, doc.bytes, destBytes) { atDest } ||
                         LoraImport.twinIn(roots, displayName, doc.bytes) { LoraImport.contentOf(it, pickMark) })
+                requireRoomFor(dir, doc.bytes)
                 copyWhole(target, replace = false) { ctx.contentResolver.openInputStream(uri) }
                 LoraLibrary.landed(ctx, target, was)
                 LoraInstall.forget(ctx, name)
@@ -6267,6 +6354,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     "only .safetensors files are supported"
                 }
                 val dir = BackendProcess.embeddingsDir(ctx).apply { mkdirs() }
+                refuseNotAdapter(uri, displayName, doc.bytes)
                 // ⚠⚠ `.name`, never the raw display name: a content provider's
                 // DISPLAY_NAME is untrusted text, and the same zip-slip shape
                 // `PluginInstaller` guards against (a name carrying `../`)
@@ -6291,6 +6379,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     return@runCatching (if (real != null) java.io.File(real).name else safeName) to false
                 }
                 val name = LoraImport.freeName(safeName) { java.io.File(dir, it).exists() }
+                requireRoomFor(dir, doc.bytes)
                 copyWhole(java.io.File(dir, name), replace = false) { ctx.contentResolver.openInputStream(uri) }
                 name to true
             } }
@@ -9454,7 +9543,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun shareTextFor(id: String): String? {
         if (!Prefs.shareText) return null
         val r = kept.firstOrNull { it.id == id } ?: return resultPngInfo(id, always = true)?.parameters
-        return com.abrah.nightmare.ui.infoText(detailsOf(r)).takeIf { it.isNotBlank() }
+        return com.abrah.nightmare.ui.infoText(detailsOf(r, leaving = true)).takeIf { it.isNotBlank() }
             ?: resultPngInfo(id, always = true)?.parameters
     }
 
@@ -9505,7 +9594,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         runCatching {
             Share.workflow(
                 getApplication(),
-                loaded.workflow.toJson(nodeTypes, loaded.view),
+                loaded.workflow.toSharedJson(nodeTypes, loaded.view),
                 resultFlowName(id),
             )
         }.onFailure { toast(text(R.string.share_failed, it.message.toString())) }
@@ -9518,7 +9607,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         runCatching {
             Share.workflow(
                 getApplication(),
-                loaded.workflow.toJson(nodeTypes, loaded.view),
+                loaded.workflow.toSharedJson(nodeTypes, loaded.view),
                 name,
             )
         }.onFailure { toast(text(R.string.share_failed, it.message.toString())) }
@@ -9542,7 +9631,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val text = if (bmp == null || !Prefs.shareText) null else {
             val node = canvas.rendered.entries.firstOrNull { it.value == imageId }?.key
                 ?: canvas.previews.entries.firstOrNull { it.value.first == imageId }?.key
-            node?.let { com.abrah.nightmare.ui.infoText(detailsOfNode(it)) }?.takeIf { it.isNotBlank() }
+            node?.let { com.abrah.nightmare.ui.infoText(detailsOfNode(it, leaving = true)) }?.takeIf { it.isNotBlank() }
                 ?: canvasPngInfo(imageId, always = true)?.parameters
         }
         shareOffMain {
@@ -9590,14 +9679,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 if (ok > 0) {
-                    val what = when {
-                        clips == 0 -> "" + ok
-                        clips == ok -> "" + ok + (if (ok == 1) " clip" else " clips")
-                        else -> "" + (ok - clips) + " + " + clips +
-                            (if (clips == 1) " clip" else " clips")
-                    }
-                    toast(text(R.string.save_count_gallery, what))
-                    say("saved " + what + " to the gallery")
+                    // ⚠ Counted in the person's language: "3 + 2 clips" was English in every locale, and read as five clips.
+                    toast(com.abrah.nightmare.ui.savedToGallery(getApplication<Application>().resources, ok, clips))
+                    say("saved " + ok + " to the gallery, " + clips + " of them clips")
                 } else {
                     toast(text(R.string.save_failed, lastError ?: text(R.string.save_nothing)))
                     say("could not save. " + lastError, bad = true)
@@ -9859,12 +9943,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         saveWorkflow()
     }
 
-    fun detailsOf(r: com.abrah.nightmare.canvas.Result): List<Pair<String, String>> {
+    /** @param leaving for a message that leaves the phone: no name of a picked file ([shareTextFor]). */
+    fun detailsOf(r: com.abrah.nightmare.canvas.Result, leaving: Boolean = false): List<Pair<String, String>> {
         val g = results.flow(r.id)?.workflow?.graph ?: return emptyList()
         // ⭐ The same Time rows as the canvas's info ([detailsOfNode]), from the run that made it.
         return detailsOfGraph(
             g, null, r.width, r.height, times = { id: String -> r.times[id] }.takeIf { r.times.isNotEmpty() }, ranOn = r.ranOn,
-            fixed = r.fixedPrompts, clip = r.clipLength ?: r.videoPath?.let(::clipLengthOf),
+            fixed = r.fixedPrompts, clip = r.clipLength ?: r.videoPath?.let(::clipLengthOf), leaving = leaving,
         ) { r.seed }
     }
 
@@ -9914,6 +9999,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         fixed: Map<String, String> = emptyMap(),
         /** ⭐ The clip's length, when this is a clip or a song ([com.abrah.nightmare.canvas.Result.clipMs]). */
         clip: com.abrah.nightmare.canvas.ClipLength? = null,
+        /** ⚠ For a share's message: no name of a picked file. */
+        leaving: Boolean = false,
         rolled: (String) -> String?,
     ): List<Pair<String, String>> {
         val types = typesFor(g)
@@ -10073,6 +10160,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         )
         for (w in type?.widgets.orEmpty()) {
             if (w.name in InfoKnobs.NEVER) continue
+            // ⚠ Nor a picked file's address ([com.abrah.nightmare.canvas.sourceParams]): a song's Cover is named by its file on
+            // this phone, and not at all in a share's message ([leaving]).
+            if (w.name in com.abrah.nightmare.canvas.sourceParams(s) && (leaving || w.name != com.abrah.nightmare.music.MusicNode.COVER)) continue
             // ⭐ A song lists only what its page shows for its model ([com.abrah.nightmare.music.MusicNode.unusedKnobs]):
             // no Tempo or Key for YuE2, no Planner or LoRAs for ACE-Music V1 Flash, a Score and Cover for YuE2 only.
             if (song && com.abrah.nightmare.canvas.hiddenKnob(s, w.name)) continue
@@ -10257,8 +10347,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ Every other knob the person changed (Fix faces and its strength, Hires fix...), in the inspector's words.
             val said = setOf("steps", "scheduler", "cfg", "seed", "model", "denoise", SdSampler.LORAS, "x", "y", "w", "h",
                 "width", "height", MaskNode.OPS, CropNode.LOCKED)
+            val files = s?.let { com.abrah.nightmare.canvas.sourceParams(it) }.orEmpty()
             for (w in type?.widgets.orEmpty()) {
-                if (w.name in said || w.name.startsWith("ref_")) continue
+                if (w.name in said || w.name.startsWith("ref_") || w.name in files) continue
                 val v = p[w.name]?.takeIf { it.isNotBlank() && it != w.default && it.length <= 200 } ?: continue
                 fields += w.name.knobLabel(getApplication()) to v
             }
@@ -10284,7 +10375,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 .put("times", org.json.JSONObject(times.mapValues { it.value }))
                 .put("ranOn", org.json.JSONObject(ranOn as Map<*, *>))
                 .put("fixedPrompts", org.json.JSONObject(fixed as Map<*, *>))
-                .put("flow", workflow.toJson(nodeTypes, view))
+                // ⚠ Without the source files' addresses ([com.abrah.nightmare.canvas.withoutSources]): this goes out with the picture.
+                .put("flow", workflow.toSharedJson(nodeTypes, view))
             // ⭐ The text every other app reads: what was rendered, the fixed prompt first.
             PngInfo.Info(PngInfo.a1111(PromptPrefix.join(s?.let { fixed[it.id] }.orEmpty(), prompt), negative, fields), json.toString())
         }.onFailure { android.util.Log.w("PngInfo", "no info for a picture: $it") }.getOrNull()
@@ -10360,7 +10452,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (asFlow) {
                 com.abrah.nightmare.Share.many(ctx, list.mapNotNull { id ->
                     val loaded = results.flow(id) ?: return@mapNotNull null
-                    val json = loaded.workflow.toJson(nodeTypes, loaded.view)
+                    val json = loaded.workflow.toSharedJson(nodeTypes, loaded.view)
                     (resultFlowName(id) + ".json") to { f: java.io.File -> f.writeText(json) }
                 }, "application/json", "Share flows")
             } else {
@@ -11642,8 +11734,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }.toMap()
         if (shown.isNotEmpty()) canvas = canvas.copy(previews = canvas.previews + shown)
         canvas = canvas.copy(rendered = canvas.rendered + renderedBy(r))
-        val clips = r.outputs.mapNotNull { (id, v) -> (v as? Value.Video)?.let { id to it.path } }.toMap()
-        if (clips.isNotEmpty()) canvas = canvas.copy(videos = canvas.videos + clips)
+        val videos = com.abrah.nightmare.canvas.videosAfter(canvas.videos, r.outputs)
+        if (videos != canvas.videos) canvas = canvas.copy(videos = videos)
         // ⚠ Same reason as the ordinary Run path: a FRAMING node fed by a sampler in this sweep needs its canvas-box
         // preview re-drawn now that `rendered` moved, or it stays stale until an unrelated edit.
         applyFramedPreviews()
@@ -12060,7 +12152,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         n.type == MediaOutputNode.name && n.inputs.values.any { it.node == id }
                     }.map { it.id }
                     canvas = canvas.copy(
-                        videos = canvas.videos + ids.associateWith { v.path },
+                        // ⚠ A still (one frame) is a picture: no clip on its node ([com.abrah.nightmare.canvas.videosAfter]).
+                        videos = if (v.isStill) canvas.videos - ids.toSet() else canvas.videos + ids.associateWith { v.path },
                         previews = canvas.previews + ids.mapNotNull { shownPreview(it, v) },
                     )
                 }
@@ -12139,10 +12232,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ …and the clips, so the node that made one can offer to play it.
         // ⚠ Kept beside the previews rather than inside them: a poster is a
         // picture like any other, and the clip is the thing it is a still OF.
-        val clips = r.outputs.mapNotNull { (id, v) ->
-            (v as? Value.Video)?.let { id to it.path }
-        }.toMap()
-        if (clips.isNotEmpty()) canvas = canvas.copy(videos = canvas.videos + clips)
+        // ⚠ A one-frame clip is a picture and leaves its node without one ([com.abrah.nightmare.canvas.videosAfter]).
+        val videos = com.abrah.nightmare.canvas.videosAfter(canvas.videos, r.outputs)
+        if (videos != canvas.videos) canvas = canvas.copy(videos = videos)
         rememberRanFlow(r, ran, fixed)
 
         // ⭐⭐⭐ **Autosave**: the output node says every Run is worth keeping,
@@ -13022,6 +13114,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ …and a models move the last process died in the middle of.
         resumeMove()
         updateDitEngineQuietly()
+        // ⭐ Copies of picked files no flow or result names any more ([PickedFiles.sweep]). ⚠ At open: there is no Undo yet
+        // that could bring one back.
+        viewModelScope.launch(Dispatchers.IO) { runCatching { PickedFiles.sweep(app) } }
     }
 }
 

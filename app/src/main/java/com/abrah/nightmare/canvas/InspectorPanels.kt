@@ -825,7 +825,8 @@ internal fun DescribeToggle(
             onDismissRequest = close,
             title = { Text(stringResource(R.string.describe_action)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // ⚠ Scrolls: an AlertDialog does not scroll its own text slot (as [BatchSheet]).
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (negative) Text(
                         stringResource(R.string.describe_flaws_hint), style = NoteTextStyle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

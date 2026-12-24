@@ -87,6 +87,7 @@
 <string name="in_use">使用中</string>
 <string name="rename_node">ノード名</string>
 <string name="rename_node_bad">ノード名に / \\ : は使えず、「.」や「..」だけの名前にもできません</string>
+<string name="rename_node_action">名前を変更</string>
 <string name="run_starting">開始中…</string>
 <string name="run_forming_cd">生成中の画像</string>
 <string name="run_preparing">準備中</string>
@@ -376,6 +377,7 @@
 <string name="lb_err_key">この LoRA には CivitAI API キーが必要です。</string>
 <string name="lb_err_bad_key">CivitAI に API キーが拒否されました。下記、または設定 → モデル → CivitAI で確認してください。</string>
 <string name="lb_err_network">サイトに接続できませんでした：%1$s</string>
+<string name="lb_err_gated">この Hugging Face リポジトリはアクセス制限付きです。アプリがダウンロードできるのは公開リポジトリだけです。</string>
 <string name="lb_key_banner">ほとんどの CivitAI LoRA は、無料の API キーでのみダウンロードできます：civitai.com → Account settings → API Keys。</string>
 <string name="lb_key_link_checkpoints">一部のチェックポイントには CivitAI キーが必要です：設定で追加</string>
 <string name="lb_key_label">CivitAI API キー</string>
@@ -531,6 +533,7 @@
     </plurals>
 <string name="results_save_selected_title">%1$d 件をギャラリーに保存しますか？</string>
 <string name="results_save_selected_body">それぞれ Pictures/%1$s にフルサイズのファイルとして書き込まれます。大量に選択すると時間がかかり、容量も多く使います。</string>
+<string name="results_save_selected_body_clips">画像は Pictures/%1$s に、クリップは Movies/%1$s に、それぞれフルサイズのファイルとして書き込まれます。大量に選択すると時間がかかり、容量も多く使います。</string>
 <string name="results_save_count">%1$d 件を保存</string>
 <string name="results_delete_batch_title">このバッチを削除しますか？</string>
 <string name="results_delete_batch_body">%1$d 枚の画像すべてと、それらを生成したフローが削除されます。元に戻せません。\n\nギャラリーに保存したコピーには影響しません。</string>
@@ -555,7 +558,13 @@
         <item quantity="other">%1$d 枚の画像</item>
     </plurals>
 <string name="results_cd_share_flow">生成したフローを共有</string>
-<string name="results_cd_clip">クリップ</string>
+<string name="results_cd_tile_picture">%2$d 件中 %1$d 件目の画像、%3$s</string>
+<string name="results_cd_tile_video">%2$d 件中 %1$d 件目の動画、%3$s</string>
+<string name="results_cd_tile_song">%2$d 件中 %1$d 件目の曲、%3$s</string>
+<string name="results_cd_tile_today">今日 %1$s</string>
+<string name="results_cd_tile_favourite">%1$s、お気に入り</string>
+<string name="results_cd_tile_note">%1$s、%2$s</string>
+<string name="results_cd_picked">選択中</string>
 <string name="results_unreadable">この画像を読み取れません</string>
 <string name="results_info">情報</string>
 <string name="results_copy_all">すべてコピー</string>
@@ -624,6 +633,7 @@
 <string name="results_import">画像をインポート</string>
 <string name="results_imported">%2$d 件中 %1$d 件をインポートしました。Nightmare、ComfyUI、A1111 の情報がない画像はスキップされました。</string>
 <string name="flows_import_png_none">この画像には Nightmare のフローが含まれていません。フローが入っているのは、「作り方を書き込む」をオンにして保存した画像だけです。</string>
+<string name="import_too_large_for_adapter">%1$d MB は LoRA や埋め込みには大きすぎるため、チェックポイントなら「モデル」から取り込んでください。</string>
 <string name="flows_import_png_foreign">%1$s の画像から読み込みました：%2$s。この画像は %3$s で作成されています。このフローではここで選択したモデルを使います。</string>
 <string name="import_read_prompt">プロンプト</string>
 <string name="inspector_reference_size">参照サイズ</string>
@@ -813,6 +823,10 @@
 <string name="share_flow_unreadable">そのフローは読み取れませんでした</string>
 <string name="share_named_flow_unreadable">「%1$s」は読み取れませんでした</string>
 <string name="save_count_gallery">%1$s をギャラリーに保存しました</string>
+<plurals name="save_count_clips">
+        <item quantity="other">%1$d 本のクリップ</item>
+    </plurals>
+<string name="save_count_mixed">%1$sと%2$s</string>
 <string name="save_nothing">保存するものがありません</string>
 <string name="mask_objects_not_found">この画像に %1$s は見つかりませんでした。描き直す範囲を塗ってください</string>
 <string name="batch_nothing_to_sweep_values">バッチ処理するものがありません。値を確認してください</string>
@@ -1366,6 +1380,7 @@
 <string name="video_in_first">最初のフレーム</string>
 <string name="video_in_last">最後のフレーム</string>
 <string name="video_in_length">%1$.1f 秒</string>
+<string name="pick_copying">ファイルをアプリにコピー中</string>
 <string name="video_in_choose">動画を選ぶ</string>
 <string name="video_in_clear">動画を外す</string>
 <string name="hint_motion_mode">動画を動きに変える方法：Pose は全身・手・顔を読み取ります（DWPose）。As is は、すでにあるポーズ動画や深度動画を使います</string>
@@ -1756,7 +1771,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="hint_music_mp3">曲を MP3 ファイルとしてスマホの Music/Nightmare にも保存します。</string>
     <string name="material3_label">Material 3 スタイル</string>
     <string name="material3_hint">Google の Material Design 3 の見た目：丸いボタン、スマホのフォント、Android 12 以降では壁紙の色。上のアクセントカラーの代わりになります。</string>
-    <string name="hint_music_model">音楽モデル。ACE-Step 1.5 XL：より豊かな曲、別途 5.3 GB、遅め、8 Elite 以降が必要。YuE2 3B：別の声とスタイル、別途 4.3 GB、さらに遅め。ACE-Music V1 Flash：テンポ、キー、構成を自分で決める、別途 4.9 GB、8 Elite 以降が必要。</string>
+    <string name="hint_music_model">音楽モデル。ACE-Step 1.5 XL：より豊かな曲、別途 5.3 GB、遅め。YuE2 3B：別の声とスタイル、別途 4.3 GB、さらに遅め。ACE-Music V1 Flash：テンポ、キー、構成を自分で決める、別途 4.9 GB。</string>
     <string name="music_xl_about">音楽用の大きな ACE-Step 1.5（XL turbo、MIT）：より厚みと細部のある曲。生成は遅めです。追加モデルで、上の ACE-Step 1.5 のテキストエンコーダー、音声デコーダー、プランナーを使います。「音楽」ノードのモデルで選びます。</string>
     <string name="jump_to_result">結果に戻る</string>
     <string name="mb_kind_mrj">Mr.J</string>
@@ -1805,7 +1820,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="upscale_cd_choose_model">%1$s のモデルを選ぶ</string>
 <string name="fold_expanded">展開済み</string>
 <string name="fold_collapsed">折りたたみ済み</string>
-    <string name="music_flash_about">音楽用の ACE-Music V1 Flash（TimeDomain、ACE Music v1 Flash Community License）：曲ごとにテンポ、キー、構成を自分で決め、多くの言語で歌う新しいモデル。NPU で動きます。8 Elite 以降が必要です。ダウンロードすると、そのライセンスと利用ポリシーに同意したことになります。「音楽」ノードのモデルで選びます。</string>
+    <string name="music_flash_about">音楽用の ACE-Music V1 Flash（TimeDomain、ACE Music v1 Flash Community License）：曲ごとにテンポ、キー、構成を自分で決め、多くの言語で歌う新しいモデル。NPU で動きます。ダウンロードすると、そのライセンスと利用ポリシーに同意したことになります。「音楽」ノードのモデルで選びます。</string>
     <string name="music_flash_credit">[ACE Music](%1$s) で作成。使うと、その[ライセンスと利用ポリシー](%2$s)に同意したことになります。</string>
     <string name="mb_section_recommended">おすすめ</string>
     <string name="rec_why">おすすめの理由</string>

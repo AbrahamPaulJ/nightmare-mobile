@@ -256,7 +256,8 @@ internal fun SupportDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.support_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // ⚠ Scrolls: an AlertDialog does not scroll its own text slot (as [BatchSheet]).
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.support_body), style = MaterialTheme.typography.bodyMedium)
                 com.abrah.nightmare.ui.StudioButton(onClick = { open(COFFEE_URL) }, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.size(18.dp))

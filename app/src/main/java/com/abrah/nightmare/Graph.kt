@@ -110,11 +110,15 @@ sealed interface Value {
         // everything the clip was generated from). The path is not usable: it
         // carries a cache directory that differs between installs, so two
         // identical clips would look different to a downstream key.
-        override fun address() = path.substringAfterLast('/')
+        // ⚠ A picked clip's copy keeps the name it was picked under, and its FOLDER is its hash ([PickedFiles]).
+        override fun address() = PickedFiles.hashIn(path) ?: path.substringAfterLast('/')
         override fun describe() = "video ${frames}f ${w}x$h"
 
         /** ⚠ Valid only while the store still holds it, like any [Image]. */
         val poster get() = Image(posterId, w, h)
+
+        /** ⭐ One frame (Wan's Seconds 0): a picture, saved, shared and kept as its poster, never as an MP4. */
+        val isStill get() = frames <= 1
     }
 
     /**

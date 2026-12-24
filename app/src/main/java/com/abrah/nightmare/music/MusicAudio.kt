@@ -377,8 +377,74 @@ object MusicAudio {
     /** ⭐ An audio file (the engine's MP3) decoded to 16-bit PCM for the clip, with Android's own decoder. Null on failure. */
     fun decode(file: File): AudioMux.Pcm? = decodeWith { it.setDataSource(file.absolutePath) }
 
-    /** ⭐ [decode] for a picked song ([uri]: any audio Android reads, or a video's sound). Null on failure. */
-    fun decode(context: Context, uri: android.net.Uri): AudioMux.Pcm? = decodeWith { it.setDataSource(context, uri, null) }
+    /** What [decodeToWav] wrote: the decoder's [rate] and [channels], and the song's length. */
+    class Decoded(val rate: Int, val channels: Int, val seconds: Double)
+
+    /**
+     * ⭐ A picked Cover song ([uri]: any audio Android reads, or a video's sound) decoded straight into [wav], a 16-bit WAV
+     * the transcriber reads ([WavSink]). Null when Android cannot decode it. ⚠⚠ Review music-7: it was decoded into memory
+     * first, three or four copies of it, so a 20 min video's sound (230 MB of PCM) ran out of memory and was then reported
+     * as an unreadable format. Now nothing of the song is held, and an OutOfMemoryError is not taken for a bad file.
+     */
+    fun decodeToWav(context: Context, uri: android.net.Uri, wav: File): Decoded? {
+        var sink: WavSink? = null
+        var kept = false
+        try {
+            val s = WavSink(wav).also { sink = it }
+            val (rate, channels) = decodeStream({ it.setDataSource(context, uri, null) }) { b, ch -> s.write(b, ch) }
+            s.finish(rate, channels)
+            if (s.dataBytes <= 0) return null
+            kept = true
+            return Decoded(rate, channels, s.dataBytes.toDouble() / (2 * channels.coerceIn(1, 2)) / rate.coerceAtLeast(1))
+        } catch (e: Exception) {
+            return null
+        } finally {
+            if (!kept) { runCatching { sink?.close() }; wav.delete() }
+        }
+    }
+
+    /**
+     * ⭐ No Android in it (tested on the JVM): 16-bit PCM written to [file] as it comes, then its 44-byte header once the
+     * length is known ([finish]), so a long song never sits in memory ([decodeToWav]). ⚠ Past two channels the first two
+     * are kept, as [wavBytes] does.
+     */
+    internal class WavSink(private val file: File) : java.io.Closeable {
+        private val out = java.io.BufferedOutputStream(java.io.FileOutputStream(file), 1 shl 16).apply { write(ByteArray(44)) }
+
+        var dataBytes = 0L
+            private set
+
+        /** One decoder buffer of interleaved 16-bit [channels]-channel PCM. */
+        fun write(pcm: ByteArray, channels: Int) {
+            val inCh = channels.coerceAtLeast(1)
+            val ch = inCh.coerceAtMost(2)
+            val b = if (inCh == ch) pcm else {
+                val frames = pcm.size / (inCh * 2)
+                ByteArray(frames * ch * 2).also { o -> for (f in 0 until frames) System.arraycopy(pcm, f * inCh * 2, o, f * ch * 2, ch * 2) }
+            }
+            out.write(b)
+            dataBytes += b.size
+        }
+
+        /** Closes the file and writes its header for [rate] and [channels], the decoder's last format. */
+        fun finish(rate: Int, channels: Int) {
+            out.close()
+            java.io.RandomAccessFile(file, "rw").use { it.write(wavHeader(rate, channels.coerceIn(1, 2), dataBytes)) }
+        }
+
+        override fun close() = out.close()
+    }
+
+    /** ⚠ Pure: a 16-bit PCM WAV's 44-byte header for [data] bytes of sound (sizes as unsigned 32-bit, capped). */
+    internal fun wavHeader(rate: Int, ch: Int, data: Long): ByteArray {
+        fun u32(v: Long) = v.coerceIn(0L, 0xFFFF_FFFFL).toInt()
+        val b = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+        b.put("RIFF".toByteArray(Charsets.US_ASCII)).putInt(u32(36 + data)).put("WAVE".toByteArray(Charsets.US_ASCII))
+        b.put("fmt ".toByteArray(Charsets.US_ASCII)).putInt(16).putShort(1).putShort(ch.toShort()).putInt(rate)
+            .putInt(rate * ch * 2).putShort((ch * 2).toShort()).putShort(16)
+        b.put("data".toByteArray(Charsets.US_ASCII)).putInt(u32(data))
+        return b.array()
+    }
 
     /**
      * ⭐ The picker's types for a Cover song: any audio, a video's sound track, and Ogg files that some providers
@@ -404,15 +470,24 @@ object MusicAudio {
         val frames = pcm.samples.size / inCh
         val data = frames * ch * 2
         val b = ByteBuffer.allocate(44 + data).order(ByteOrder.LITTLE_ENDIAN)
-        b.put("RIFF".toByteArray(Charsets.US_ASCII)).putInt(36 + data).put("WAVE".toByteArray(Charsets.US_ASCII))
-        b.put("fmt ".toByteArray(Charsets.US_ASCII)).putInt(16).putShort(1).putShort(ch.toShort()).putInt(pcm.rate)
-            .putInt(pcm.rate * ch * 2).putShort((ch * 2).toShort()).putShort(16)
-        b.put("data".toByteArray(Charsets.US_ASCII)).putInt(data)
+        b.put(wavHeader(pcm.rate, ch, data.toLong()))
         for (f in 0 until frames) for (c in 0 until ch) b.putShort(pcm.samples[f * inCh + c])
         return b.array()
     }
 
     private fun decodeWith(source: (MediaExtractor) -> Unit): AudioMux.Pcm? = runCatching {
+        val out = java.io.ByteArrayOutputStream()
+        val (rate, channels) = decodeStream(source) { b, _ -> out.write(b) }
+        val b = ByteBuffer.wrap(out.toByteArray()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+        val samples = ShortArray(b.remaining()).also { b.get(it) }
+        AudioMux.Pcm(rate, channels, samples).takeIf { samples.isNotEmpty() }
+    }.getOrNull()
+
+    /**
+     * Android's decoder over [source]'s first audio track: [onPcm] gets each output buffer's 16-bit PCM and the channel
+     * count it is in. Returns the last sample rate and channel count. ⚠ Throws on failure.
+     */
+    private fun decodeStream(source: (MediaExtractor) -> Unit, onPcm: (ByteArray, Int) -> Unit): Pair<Int, Int> {
         val ex = MediaExtractor()
         try {
             source(ex)
@@ -422,7 +497,6 @@ object MusicAudio {
             var rate = fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var channels = fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             val codec = MediaCodec.createDecoderByType(fmt.getString(MediaFormat.KEY_MIME)!!)
-            val out = java.io.ByteArrayOutputStream()
             try {
                 codec.configure(fmt, null, null, 0)
                 codec.start()
@@ -450,7 +524,7 @@ object MusicAudio {
                         val buf = codec.getOutputBuffer(oi)!!
                         val bytes = ByteArray(info.size)
                         buf.position(info.offset); buf.get(bytes)
-                        out.write(bytes)
+                        onPcm(bytes, channels)
                         codec.releaseOutputBuffer(oi, false)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                     }
@@ -459,13 +533,11 @@ object MusicAudio {
                 runCatching { codec.stop() }
                 codec.release()
             }
-            val b = ByteBuffer.wrap(out.toByteArray()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-            val samples = ShortArray(b.remaining()).also { b.get(it) }
-            AudioMux.Pcm(rate, channels, samples).takeIf { samples.isNotEmpty() }
+            return rate to channels
         } finally {
             ex.release()
         }
-    }.getOrNull()
+    }
 
     /** ⭐ The MP3 into the phone's Music/Nightmare folder (MediaStore: an app cannot write there by path since Android 10). */
     fun publishMp3(context: Context, mp3: File, displayName: String, log: (String) -> Unit) {
@@ -479,9 +551,15 @@ object MusicAudio {
         }
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: error("MediaStore refused the MP3")
-        resolver.openOutputStream(uri).use { os ->
-            checkNotNull(os) { "could not open $uri" }
-            mp3.inputStream().use { it.copyTo(os) }
+        // ⚠ A failed copy deletes its pending row (as ImageSaver.insert does): it is hidden from every player, for days.
+        try {
+            resolver.openOutputStream(uri).use { os ->
+                checkNotNull(os) { "could not open $uri" }
+                mp3.inputStream().use { it.copyTo(os) }
+            }
+        } catch (e: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             values.clear()

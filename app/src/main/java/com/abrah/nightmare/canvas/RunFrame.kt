@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,12 +49,63 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abrah.nightmare.R
 import com.abrah.nightmare.ui.MeasureTextStyle
+
+private val STEP_LABEL_SIZE = 34.sp
+private val DECODING_WORD_SIZE = 18.sp
+
+/** ⭐ The run frame's big label: the decode's word ([RunLogState.decoding]) in a smaller size after the step count. */
+internal fun stepLabelText(label: String, decodingWord: String, decoding: Boolean, scale: Float = 1f): AnnotatedString {
+    if (!decoding || !label.endsWith(decodingWord)) return AnnotatedString(label)
+    val head = label.removeSuffix(decodingWord).removeSuffix(" · ")
+    return buildAnnotatedString {
+        append(head)
+        withStyle(SpanStyle(fontSize = DECODING_WORD_SIZE * scale)) { append(if (head.isEmpty()) decodingWord else " · $decodingWord") }
+    }
+}
+
+/**
+ * ⭐ [stepLabelText] on one line in the width it is given, both sizes shrunk together until it fits. The smaller word
+ * alone was not enough: `28/28 · декодирование` is 266 dp, and a 320 dp frame leaves 249 to 257 beside the clock.
+ * ⚠ The word stops at 11 dp on the screen; only below that does the ellipsis cut it.
+ */
+@Composable
+private fun StepLabel(label: String, decodingWord: String, decoding: Boolean, modifier: Modifier) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = LocalTextStyle.current.merge(TextStyle(fontSize = STEP_LABEL_SIZE, fontWeight = FontWeight.SemiBold))
+    BoxWithConstraints(modifier) {
+        val room = constraints.maxWidth
+        val scale = remember(label, decodingWord, decoding, room, density, style, measurer) {
+            val least = with(density) { 11.dp.toPx() / DECODING_WORD_SIZE.toPx() }.coerceAtMost(1f)
+            var s = 1f
+            while (s > least && measurer.measure(
+                    stepLabelText(label, decodingWord, decoding, s), style.copy(fontSize = STEP_LABEL_SIZE * s),
+                    softWrap = false, maxLines = 1,
+                ).size.width > room
+            ) s -= 0.04f
+            s.coerceAtLeast(least)
+        }
+        Text(
+            stepLabelText(label, decodingWord, decoding, scale),
+            style = style, fontSize = STEP_LABEL_SIZE * scale, color = Color.White,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
 
 /**
  * ⭐⭐ **The run, drawn where its picture will be** (the user's calls, 2026-10-10): a frame at the
@@ -150,12 +202,14 @@ fun RunFrame(
                         CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 3.dp, color = Color.White)
                     }
                 }
+                // ⚠ Review accessibility-and-small-screens-6: the label takes what the clock leaves, on one line. It went first,
+                // unweighted, so '28/28 · декодирование' (or English at a large font) wrapped and left the clock no width.
                 Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)) {
-                    Text(
-                        log.stepLabel(stringResource(R.string.run_decoding)) ?: if (log.preparing) stringResource(R.string.run_preparing) else "…",
-                        fontSize = 34.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                    val decodingWord = stringResource(R.string.run_decoding)
+                    StepLabel(
+                        log.stepLabel(decodingWord) ?: if (log.preparing) stringResource(R.string.run_preparing) else "…",
+                        decodingWord, log.decoding, Modifier.weight(1f),
                     )
-                    Spacer(Modifier.weight(1f))
                     if (log.running && log.startedAtMs > 0L) {
                         Text(formatMs(now - log.startedAtMs), style = MeasureTextStyle, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
                     }

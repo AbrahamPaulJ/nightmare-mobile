@@ -138,6 +138,14 @@ class BackendKeepAliveService : Service() {
             }
         }
 
+        /**
+         * ⭐ The notification's Exit: [launch] sent to the unexported [MainActivity.EXIT_ENTRY], the only way in that
+         * [MainActivity.isExitRequest] honours.
+         */
+        internal fun exitIntent(context: Context, launch: Intent): Intent =
+            Intent(launch).setClassName(context, MainActivity.EXIT_ENTRY)
+                .putExtra(MainActivity.EXTRA_EXIT, true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
         private fun notification(context: Context, text: String): Notification {
             val nm = context.getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -152,11 +160,7 @@ class BackendKeepAliveService : Service() {
             val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
                 ?: Intent(context, MainActivity::class.java)
             val open = android.app.PendingIntent.getActivity(context, 0, Intent(launch), flags)
-            val exit = android.app.PendingIntent.getActivity(
-                context, 1,
-                Intent(launch).putExtra(MainActivity.EXTRA_EXIT, true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                flags,
-            )
+            val exit = android.app.PendingIntent.getActivity(context, 1, exitIntent(context, launch), flags)
             val free = android.app.PendingIntent.getService(
                 context, 2, Intent(context, BackendKeepAliveService::class.java).setAction(ACTION_FREE), flags,
             )

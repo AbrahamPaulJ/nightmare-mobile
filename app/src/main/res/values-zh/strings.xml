@@ -74,6 +74,7 @@
     <string name="in_use">使用中</string>
     <string name="rename_node">节点名称</string>
     <string name="rename_node_bad">节点名称不能包含 / \\ 或 :，也不能是“.”或“..”</string>
+    <string name="rename_node_action">重命名</string>
     <string name="run_starting">正在启动…</string>
     <string name="run_forming_cd">正在成形的图片</string>
     <string name="run_preparing">准备中</string>
@@ -361,6 +362,7 @@
     <string name="lb_err_key">此 LoRA 需要你的 CivitAI API 密钥。</string>
     <string name="lb_err_bad_key">CivitAI 拒绝了 API 密钥。请在下方或 设置 → 模型 → CivitAI 中检查。</string>
     <string name="lb_err_network">无法连接到网站：%1$s</string>
+    <string name="lb_err_gated">此 Hugging Face 仓库需要申请访问权限：本应用只下载公开仓库。</string>
     <string name="lb_key_banner">大多数 CivitAI 的 LoRA 需要你的免费 API 密钥才能下载：civitai.com → Account settings → API Keys。</string>
     <string name="lb_key_link_checkpoints">部分模型需要 CivitAI 密钥：在设置中添加</string>
     <string name="lb_key_label">CivitAI API 密钥</string>
@@ -517,6 +519,7 @@
     </plurals>
     <string name="results_save_selected_title">将 %1$d 项保存到图库？</string>
     <string name="results_save_selected_body">每项都会以完整尺寸写入 Pictures/%1$s。大量选择可能需要较长时间和较多空间。</string>
+    <string name="results_save_selected_body_clips">图片会以完整尺寸写入 Pictures/%1$s，视频写入 Movies/%1$s。大量选择可能需要较长时间和较多空间。</string>
     <string name="results_save_count">保存 %1$d 项</string>
     <string name="results_delete_batch_title">删除此批次？</string>
     <string name="results_delete_batch_body">将永久删除全部 %1$d 张图片及生成它们的流程。\n\n已保存到图库的副本不受影响。</string>
@@ -541,7 +544,13 @@
         <item quantity="other">%1$d 张图片</item>
     </plurals>
     <string name="results_cd_share_flow">分享生成它的流程</string>
-    <string name="results_cd_clip">视频</string>
+    <string name="results_cd_tile_picture">图片，第 %1$d 项，共 %2$d 项，%3$s</string>
+    <string name="results_cd_tile_video">视频，第 %1$d 项，共 %2$d 项，%3$s</string>
+    <string name="results_cd_tile_song">歌曲，第 %1$d 项，共 %2$d 项，%3$s</string>
+    <string name="results_cd_tile_today">今天 %1$s</string>
+    <string name="results_cd_tile_favourite">%1$s，已收藏</string>
+    <string name="results_cd_tile_note">%1$s，%2$s</string>
+    <string name="results_cd_picked">已选中</string>
     <string name="results_unreadable">无法读取此图片</string>
     <string name="results_info">信息</string>
     <string name="results_copy_all">全部复制</string>
@@ -610,6 +619,7 @@
     <string name="results_import">导入图片</string>
     <string name="results_imported">已导入 %1$d / %2$d。没有 Nightmare、ComfyUI 或 A1111 信息的图片已跳过。</string>
     <string name="flows_import_png_none">这张图片里没有 Nightmare 流程。只有开启写入后保存的图片才带有流程。</string>
+    <string name="import_too_large_for_adapter">%1$d MB 对 LoRA 或嵌入来说太大了；检查点请在“模型”中导入。</string>
     <string name="flows_import_png_foreign">已从 %1$s 图片读取：%2$s。它由 %3$s 生成；此流程使用这里选中的模型。</string>
     <string name="import_read_prompt">提示词</string>
     <string name="inspector_reference_size">参考图尺寸</string>
@@ -799,6 +809,10 @@
     <string name="share_flow_unreadable">无法读取该流程</string>
     <string name="share_named_flow_unreadable">无法读取“%1$s”</string>
     <string name="save_count_gallery">已将 %1$s 保存到图库</string>
+    <plurals name="save_count_clips">
+        <item quantity="other">%1$d 个视频</item>
+    </plurals>
+    <string name="save_count_mixed">%1$s和%2$s</string>
     <string name="save_nothing">没有可保存的内容</string>
     <string name="mask_objects_not_found">此图片中未找到%1$s，请绘制要重绘的区域</string>
     <string name="batch_nothing_to_sweep_values">没有可批量处理的内容，请检查取值</string>
@@ -1352,6 +1366,7 @@
     <string name="video_in_first">第一帧</string>
     <string name="video_in_last">最后一帧</string>
     <string name="video_in_length">%1$.1f 秒</string>
+    <string name="pick_copying">正在将文件复制到应用中</string>
     <string name="video_in_choose">选择视频</string>
     <string name="video_in_clear">移除视频</string>
     <string name="hint_motion_mode">视频如何决定动作：姿势读取全身、手和脸（DWPose），原样直接使用你已有的姿势或深度视频</string>
@@ -1735,7 +1750,7 @@
     <string name="hint_music_mp3">同时将歌曲保存为 MP3 文件，位于手机的 Music/Nightmare。</string>
     <string name="material3_label">Material 3 风格</string>
     <string name="material3_hint">Google Material Design 3 外观：更圆的按钮、手机自带字体，以及在 Android 12 及以上使用壁纸颜色。它会替代上方的强调色。</string>
-    <string name="hint_music_model">音乐模型。ACE-Step 1.5 XL：歌曲更丰富，需另外下载 5.3 GB，速度更慢，需要 8 Elite 或更新的芯片。YuE2 3B：不同的嗓音和风格，需另外下载 4.3 GB，更慢。ACE-Music V1 Flash：自己规划速度、调性和结构，需另外下载 4.9 GB，需要 8 Elite 或更新的芯片。</string>
+    <string name="hint_music_model">音乐模型。ACE-Step 1.5 XL：歌曲更丰富，需另外下载 5.3 GB，速度更慢。YuE2 3B：不同的嗓音和风格，需另外下载 4.3 GB，更慢。ACE-Music V1 Flash：自己规划速度、调性和结构，需另外下载 4.9 GB。</string>
     <string name="music_xl_about">更大的 ACE-Step 1.5（XL turbo，MIT）用于音乐：歌曲更饱满、细节更多，生成更慢。这是附加组件：使用上方 ACE-Step 1.5 的文本编码器、声音解码器和规划器。在“音乐”节点的“模型”中选择。</string>
     <string name="jump_to_result">回到结果</string>
     <string name="mb_kind_mrj">Mr.J</string>
@@ -1784,7 +1799,7 @@
     <string name="upscale_cd_choose_model">选择%1$s使用的模型</string>
     <string name="fold_expanded">已展开</string>
     <string name="fold_collapsed">已折叠</string>
-    <string name="music_flash_about">ACE-Music V1 Flash（TimeDomain，ACE Music v1 Flash Community License）用于音乐：较新的模型，自己规划每首歌（速度、调性和结构），能用多种语言演唱。它在 NPU 上运行；需要 8 Elite 或更新的芯片。下载即表示接受它的许可证和可接受使用政策。在“音乐”节点的“模型”中选择。</string>
+    <string name="music_flash_about">ACE-Music V1 Flash（TimeDomain，ACE Music v1 Flash Community License）用于音乐：较新的模型，自己规划每首歌（速度、调性和结构），能用多种语言演唱。它在 NPU 上运行。下载即表示接受它的许可证和可接受使用政策。在“音乐”节点的“模型”中选择。</string>
     <string name="music_flash_credit">由 [ACE Music](%1$s) 制作。使用即表示接受它的[许可证和可接受使用政策](%2$s)。</string>
     <string name="mb_section_recommended">推荐</string>
     <string name="rec_why">为什么推荐它？</string>

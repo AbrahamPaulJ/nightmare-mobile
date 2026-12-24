@@ -77,6 +77,22 @@ class LoraSourcesTest {
         assertEquals(listOf("anime"), files.single().trigger)
     }
 
+    /** ⭐ Review round 2, network-clients-8: a pasted link to a gated repo is refused, as search leaves it out. */
+    @Test
+    fun aPastedGatedRepoIsRefusedAndAnOpenOneListsItsFiles() {
+        val repo = "ntc-ai/SDXL-LoRA-slider.anime"
+        for (gated in listOf<Any>("auto", "manual", true)) {
+            val j = JSONObject(res("hf_repo.json")).put("gated", gated)
+            val e = runCatching { LoraSources.parseHfRepo(repo, j, LoraSources.Target.SDXL) }.exceptionOrNull()
+            assertTrue("$gated: $e", e is LoraSources.Failure.Gated)
+        }
+        for (open in listOf<Any>(false, "false")) {
+            val j = JSONObject(res("hf_repo.json")).put("gated", open)
+            assertEquals(1, LoraSources.parseHfRepo(repo, j, LoraSources.Target.SDXL).versions.size)
+        }
+        assertEquals(1, LoraSources.parseHfRepo(repo, JSONObject(res("hf_repo.json")).apply { remove("gated") }, LoraSources.Target.SDXL).versions.size)
+    }
+
     @Test
     fun links() {
         assertEquals(

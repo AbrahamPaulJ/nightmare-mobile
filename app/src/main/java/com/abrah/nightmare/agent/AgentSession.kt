@@ -45,8 +45,12 @@ class AgentSession(
     var attached by mutableStateOf<String?>(null)
         private set
 
-    /** ⭐ Each provider's model ids, fetched once per session for the search box. */
+    /** ⭐ Each provider's model ids, fetched once per address and key ([loadedFor]) for the search box. */
     val models = mutableStateMapOf<Provider, List<String>>()
+    /** ⚠ What each of [models] was fetched for ([listFor]): another address or key fetches again. */
+    private val loadedFor = HashMap<Provider, String>()
+    /** ⚠ The fetch running now, provider and [listFor] tag: only the newest request's list is kept. */
+    private var loading: Pair<Provider, String>? = null
     var modelsLoading by mutableStateOf(false)
         private set
     var modelsError by mutableStateOf<String?>(null)
@@ -242,15 +246,30 @@ class AgentSession(
         // ⚠ A new provider, model or instructions starts a new conversation: the old one's tool
         // calls were made in another model's format, under other instructions.
         agent = null
+        // ⚠ The saved key may be another one now: each list is fetched again at its next focus, and a
+        // fetch still running for the old key is dropped when it lands.
+        loadedFor.clear()
+        loading = null
+        modelsLoading = false
     }
 
     /**
-     * ⭐ The provider's model list for the search box — fetched ONCE per provider per session,
-     * when the box first takes focus, then filtered locally as the person types (no request
-     * per keystroke). [typedKey] is a key typed but not yet saved.
+     * ⭐ The provider's model list for the search box, fetched ONCE per provider, address and key
+     * ([listFor]), when the box first takes focus, then filtered locally as the person types (no
+     * request per keystroke). [typedKey] is a key typed but not yet saved.
+     * ⚠ Review round 2, network-clients-5: kept per provider alone, a changed Other address still
+     * offered the old server's models, and a new OpenRouter key the old key's chat-only filter.
      */
     fun loadModels(provider: Provider, baseUrl: String, typedKey: String?) {
-        if (models.containsKey(provider) || modelsLoading) return
+        val wanted = listFor(if (provider == Provider.CUSTOM) baseUrl else provider.baseUrl, typedKey)
+        val running = loading?.takeIf { it.first == provider }?.second
+        if (!needsFetch(models.containsKey(provider), loadedFor[provider], running, wanted)) return
+        models.remove(provider)
+        loadedFor.remove(provider)
+        // ⚠ A slow fetch for another address (a LAN host's connect timeout) no longer blocks this one:
+        // it runs on, and its list is dropped when it lands ([loading] is this request then).
+        val request = provider to wanted
+        loading = request
         modelsError = null
         modelsLoading = true
         scope.launch {
@@ -259,12 +278,14 @@ class AgentSession(
                     // ⚠ The stored key only for the provider and address it was saved for ([AgentConfig.keyFor]).
                     val key = typedKey?.takeIf { it.isNotBlank() } ?: AgentConfig.keyFor(ctx, provider, baseUrl)
                     val url = if (provider == Provider.CUSTOM) baseUrl else provider.baseUrl
-                    LlmClient(url, key, "", refusal = lanRefusal(url))
+                    LlmClient(url, key, "", refusal = { lanRefusal(url) })
                         .models(chatOnly = provider == Provider.OPENROUTER)
                 }
             }
+            if (loading !== request) return@launch
+            loading = null
             modelsLoading = false
-            r.onSuccess { models[provider] = it }.onFailure { modelsError = it.message }
+            r.onSuccess { models[provider] = it; loadedFor[provider] = wanted }.onFailure { modelsError = it.message }
         }
     }
 
@@ -280,14 +301,32 @@ class AgentSession(
         return ChatItem.Error(ctx.getString(com.abrah.nightmare.R.string.agent_openrouter_credits) + "\n\n" + item.text)
     }
 
-    private fun client() =
-        LlmClient(
-            config.baseUrl, AgentConfig.key(ctx), config.model, capReply = config.provider == Provider.OPENROUTER,
-            refusal = lanRefusal(config.baseUrl),
+    private fun client(): LlmClient {
+        val url = config.baseUrl
+        return LlmClient(
+            url, AgentConfig.key(ctx), config.model, capReply = config.provider == Provider.OPENROUTER,
+            refusal = { lanRefusal(url) },
         )
+    }
 
     private fun lanRefusal(url: String): String? =
         if (com.abrah.nightmare.LocalNetwork.blocked(ctx, url)) ctx.getString(com.abrah.nightmare.R.string.lan_blocked) else null
 
     private fun language() = ctx.resources.configuration.locales[0].displayLanguage
+
+    companion object {
+        /**
+         * ⚠ Pure: what a model list is fetched for, the address and the key typed (only its hash is kept; "saved" for the
+         * stored key, which changes only through a save, and a save clears [loadedFor]).
+         */
+        internal fun listFor(url: String, typedKey: String?): String =
+            url.trim().trimEnd('/') + "|" + (typedKey?.takeIf { it.isNotBlank() }?.hashCode()?.toString() ?: "saved")
+
+        /**
+         * ⚠ Pure: whether a focus fetches the list tagged [wanted]. Not when that list is shown ([have], fetched for
+         * [loadedFor]) or is the fetch running now ([running]); another address, key or a cleared [loadedFor] fetches.
+         */
+        internal fun needsFetch(have: Boolean, loadedFor: String?, running: String?, wanted: String): Boolean =
+            wanted != running && !(have && loadedFor == wanted)
+    }
 }

@@ -13,7 +13,7 @@ class LocalNetworkTest {
     @Test
     fun aDeviceOnTheWifiNeedsIt() {
         for (u in listOf(
-            "http://192.168.0.10:8080/v1", "http://10.0.0.5:1234/v1", "http://172.16.4.2", "http://169.254.1.1",
+            "http://192.168.7.10:8080/v1", "http://10.0.0.5:1234/v1", "http://172.16.4.2", "http://169.254.1.1",
             "http://my-pc:8080/v1", "http://studio.local:1234/v1", "http://[fe80::1]:8080/v1", "http://[fd12::1]/v1",
         )) assertTrue(u, LocalNetwork.isLan(u))
     }
@@ -29,8 +29,19 @@ class LocalNetworkTest {
     /** ⚠ Said before the call: the call itself would wait out its time-out. */
     @Test
     fun theAgentSaysWhyAtOnce() {
-        val said = runCatching { LlmClient("http://192.168.0.10:1/v1", "", "m", refusal = "allow it first").models() }.exceptionOrNull()
+        val said = runCatching { LlmClient("http://192.168.7.10:1/v1", "", "m", refusal = { "allow it first" }).models() }.exceptionOrNull()
         assertTrue(said is LlmError)
         assertEquals("allow it first", said?.message)
+    }
+
+    /** ⭐ Review round 2, network-clients-2: asked at every request, so allowing Nearby devices works on the next message. */
+    @Test
+    fun aGrantInSettingsIsSeenByTheSameClient() {
+        var blocked = true
+        val client = LlmClient("http://127.0.0.1:1/v1", "", "m", refusal = { if (blocked) "allow it first" else null })
+        assertEquals("allow it first", runCatching { client.models() }.exceptionOrNull()?.message)
+        blocked = false
+        val said = runCatching { client.models() }.exceptionOrNull()
+        assertTrue("$said", said is LlmError && said.message.orEmpty().startsWith("could not reach"))
     }
 }
