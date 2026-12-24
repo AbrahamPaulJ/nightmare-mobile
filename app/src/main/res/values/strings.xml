@@ -849,7 +849,7 @@
     <string name="hint_auto_crop_image">centre-crop the photo to the frame, at the size closest to its shape. No crop window</string>
     <string name="hint_drag_frame">drag the frame on the picture</string>
     <string name="hint_drag_reference">drag the region on the reference</string>
-    <string name="hint_reference_edge">the longest edge the reference is sent at, its own aspect kept. This does NOT change memory. A reference is encoded at your output size whatever you send. It only changes how much detail the model reads</string>
+    <string name="hint_reference_edge">the longest edge the reference is sent at, its own aspect kept. This does NOT change memory: the size the reference is encoded at does not depend on it. It only changes how much detail the model reads</string>
     <string name="hint_reference_short_edge">the shortest edge the reference is read at, its own shape kept. More lets the model see finer detail, but the run takes longer and needs more memory</string>
     <string name="hint_pad">what fills the frame where it runs off the photo</string>
     <string name="hint_allow_pad">zoom out past the photo and fill the rest with the Pad choice. Green for an outpaint LoRA</string>

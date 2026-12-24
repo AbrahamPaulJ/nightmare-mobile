@@ -835,7 +835,7 @@
 <string name="hint_auto_crop_image">写真をフレームに合わせて中央でクロップし、形に最も近いサイズにします。クロップウィンドウはありません</string>
 <string name="hint_drag_frame">画像上でフレームをドラッグしてください</string>
 <string name="hint_drag_reference">参照画像上で範囲をドラッグしてください</string>
-<string name="hint_reference_edge">参照画像を送る際の最長辺で、縦横比はそのままです。メモリ使用量は変わりません。参照画像は、送るサイズにかかわらず出力サイズでエンコードされます。変わるのは、モデルが読み取る細かさだけです</string>
+<string name="hint_reference_edge">参照画像を送る際の最長辺で、縦横比はそのままです。メモリ使用量は変わりません。参照画像がエンコードされるサイズは、この設定に左右されません。変わるのは、モデルが読み取る細かさだけです</string>
 <string name="hint_reference_short_edge">モデルが参照画像を読み取るときの最短辺で、縦横比はそのままです。大きいほど細部まで読み取れますが、時間とメモリが多くかかります</string>
 <string name="hint_pad">写真からはみ出たフレーム部分を何で埋めるか</string>
 <string name="hint_allow_pad">写真の外までズームアウトし、残りをパッドの選択で埋めます。アウトペイント用 LoRA には緑が向いています</string>

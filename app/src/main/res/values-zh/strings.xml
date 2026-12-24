@@ -821,7 +821,7 @@
     <string name="hint_auto_crop_image">将照片居中裁剪到边框，并使用最接近其形状的尺寸，不显示裁剪窗口</string>
     <string name="hint_drag_frame">在图片上拖动边框</string>
     <string name="hint_drag_reference">在参考图上拖动区域</string>
-    <string name="hint_reference_edge">发送参考图时的最长边，保留自身宽高比。这不会改变内存占用，无论发送多大，参考图都会按输出尺寸编码，只会改变模型读取的细节量</string>
+    <string name="hint_reference_edge">发送参考图时的最长边，保留自身宽高比。这不会改变内存占用：参考图编码时的尺寸与此设置无关，只会改变模型读取的细节量</string>
     <string name="hint_reference_short_edge">模型读取参考图时的最短边，保留自身宽高比。越大，模型看到的细节越多，但耗时更长，占用内存更多</string>
     <string name="hint_pad">边框超出照片时的填充内容</string>
     <string name="hint_allow_pad">缩小到照片之外，并用“填充”选项补全其余区域，外扩 LoRA 使用绿色</string>

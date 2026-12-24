@@ -820,7 +820,7 @@
     <string name="hint_auto_crop_image">사진을 프레임에 가운데 자르기, 모양에 가장 가까운 크기로. 크롭 창 없음</string>
     <string name="hint_drag_frame">그림 위에서 프레임을 끄세요</string>
     <string name="hint_drag_reference">참조 위에서 영역을 끄세요</string>
-    <string name="hint_reference_edge">참조를 보낼 때의 긴 변, 자기 화면비는 유지. 메모리는 바뀌지 않습니다. 참조는 무엇을 보내든 출력 크기로 인코딩되며, 모델이 읽는 디테일 양만 달라집니다</string>
+    <string name="hint_reference_edge">참조를 보낼 때의 긴 변, 자기 화면비는 유지. 메모리는 바뀌지 않습니다. 참조가 인코딩되는 크기는 이 설정과 상관없으며, 모델이 읽는 디테일 양만 달라집니다</string>
     <string name="hint_reference_short_edge">모델이 참조를 읽을 때의 짧은 변, 자기 화면비는 유지. 클수록 더 세밀한 부분까지 읽지만 시간과 메모리가 더 듭니다</string>
     <string name="hint_pad">사진 밖으로 나간 프레임을 무엇으로 채울지</string>
     <string name="hint_allow_pad">사진 밖으로 축소하고 나머지를 패딩 선택으로 채웁니다. 아웃페인트 LoRA에는 초록</string>
