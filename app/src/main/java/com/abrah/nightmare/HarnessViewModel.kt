@@ -4114,6 +4114,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         installProgress = ModelInstaller.Progress("downloading", 0, e.bytes)
         refreshMrj()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            var saved: java.io.File? = null
             try {
                 // ⭐ The bar counts the bytes read from the network, for every kind.
                 var read = 0L
@@ -4134,13 +4135,21 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         return n
                     }
                 }
+                // ⭐⭐ downloads-6 (the user's choice, 2026-12-24): saved to a resumable part file first and imported from it
+                // when the phone has room for both copies, so a drop or a kill resumes on the next Download; streamed
+                // straight into the import as before when it has not ([MrjCatalog.saveFirst]).
+                val file = MrjCatalog.saveFirst(ctx, e, { p -> viewModelScope.launch { tickProgress(p) } }, { cancelInstall })
+                fun source(): java.io.InputStream = file?.let { java.io.FileInputStream(it) } ?: run { read = 0L; counted() }
+                saved = file
+                // ⚠ The import's own steps on the bar only after a saved download: a stream's bar is its network bytes.
+                val importing: (ModelInstaller.Progress) -> Unit = { p -> if (file != null) viewModelScope.launch { tickProgress(p) } }
                 val label = when (e.kind) {
-                    MrjCatalog.Kind.DIT -> CustomModels.importDit(ctx, e.id, null, open = { read = 0L; counted() }, isCancelled = { cancelInstall }).label
+                    MrjCatalog.Kind.DIT -> CustomModels.importDit(ctx, e.id, null, open = { source() }, onProgress = importing, isCancelled = { cancelInstall }).label
                     MrjCatalog.Kind.SD15, MrjCatalog.Kind.SDXL ->
-                        CustomModels.import(ctx, e.id, open = { read = 0L; counted() }, isCancelled = { cancelInstall }).label
+                        CustomModels.import(ctx, e.id, open = { source() }, onProgress = importing, isCancelled = { cancelInstall }).label
                     MrjCatalog.Kind.UPSCALER -> UpscalerCatalog.importCustom(ctx, e.id, "bin") {
                         // ⭐ His upscaler zips hold one `upscaler.bin`.
-                        val z = java.util.zip.ZipInputStream(counted())
+                        val z = java.util.zip.ZipInputStream(source())
                         while (true) {
                             val entry = z.nextEntry ?: throw java.io.IOException("${e.file} has no .bin inside")
                             if (entry.name.endsWith(".bin", ignoreCase = true)) break
@@ -4148,14 +4157,20 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         z
                     }.label
                 }
+                // ⭐ A good import: the saved copy goes, so the model lives in one place only.
+                file?.let { ModelInstaller.discard(it) }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     downloadSucceeded(label)
                     say("installed $label from Mr.J")
                 }
             } catch (x: ModelInstaller.Cancelled) {
+                // ⚠ The part file stays: the next Download resumes it.
                 withContext(kotlinx.coroutines.Dispatchers.Main) { downloadCancelled() }
             } catch (x: Throwable) {
                 if (x is kotlinx.coroutines.CancellationException) throw x
+                // ⚠ A drop mid-download keeps its part file, to resume. A whole file the import refused is deleted, as
+                // [downloadCheckpoint] does: the next try downloads it again rather than failing on the same copy.
+                saved?.let { ModelInstaller.discard(it) }
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     ErrorReport.record(x)
                     modelError = text(R.string.models_import_failed, x.message.toString())

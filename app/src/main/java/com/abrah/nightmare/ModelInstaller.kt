@@ -782,6 +782,12 @@ object ModelInstaller {
         }
     }
 
+    /** ⭐ The free bytes [requireFreeSpace] reads, for a caller that chooses rather than refuses (downloads-6, [MrjCatalog.savesFirst]). */
+    fun freeBytes(dir: File): Long {
+        val stat = StatFs(dir.absolutePath)
+        return stat.availableBlocksLong * stat.blockSizeLong
+    }
+
     private fun copy(input: InputStream, output: OutputStream, isCancelled: () -> Boolean) {
         val buf = ByteArray(BUFFER)
         while (true) {
@@ -797,8 +803,7 @@ object ModelInstaller {
      * shared parts the same way, and two copies of this sum would drift.
      */
     fun requireFreeSpace(dir: File, needed: Long) {
-        val stat = StatFs(dir.absolutePath)
-        val free = stat.availableBlocksLong * stat.blockSizeLong
+        val free = freeBytes(dir)
         if (free < needed) {
             throw IOException(
                 "not enough free space: need ~${needed shr 20} MB, have ${free shr 20} MB"

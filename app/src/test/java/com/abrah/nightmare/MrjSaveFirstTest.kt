@@ -1,0 +1,126 @@
+package com.abrah.nightmare
+
+import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.net.ServerSocket
+import java.util.Collections
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowStatFs
+
+/**
+ * ⭐ downloads-6 (the user's choice, 2026-12-24: "resume when there is room"): a Mr.J download is saved to a resumable
+ * part file first when the phone has room for it and the import's copy, and streams into the import as before when it
+ * has not. A part file a drop or a kill left is resumed with a byte range, not fetched again from 0.
+ * ⚠ A bare [ServerSocket], as [ParallelFetchTest]: the unit-test classpath has no HTTP server.
+ */
+@RunWith(RobolectricTestRunner::class)
+class MrjSaveFirstTest {
+    private val ctx get() = ApplicationProvider.getApplicationContext<android.content.Context>()
+    private val body = ByteArray(1_000_003) { (it * 17 + it / 5).toByte() }
+    private lateinit var server: ServerSocket
+    /** Each request's Range header, "" for none. */
+    private val asked: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val entry = MrjCatalog.Entry(
+        MrjCatalog.DIT_REPO, "Test-Q4_0.gguf", body.size.toLong(), MrjCatalog.Kind.DIT, null, "mrj_savetest", "Test", false,
+    )
+
+    @Before fun up() {
+        server = ServerSocket(0, 16, java.net.InetAddress.getLoopbackAddress())
+        Thread {
+            while (!server.isClosed) {
+                val s = runCatching { server.accept() }.getOrNull() ?: break
+                Thread { serve(s) }.start()
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    private fun serve(s: java.net.Socket) = s.use {
+        val reader = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+        reader.readLine() ?: return
+        var range: String? = null
+        while (true) {
+            val line = reader.readLine() ?: return
+            if (line.isEmpty()) break
+            if (line.startsWith("Range:", ignoreCase = true)) range = line.substringAfter(':').trim()
+        }
+        asked += range.orEmpty()
+        val out = s.getOutputStream()
+        if (range != null) {
+            val (a, b) = range.removePrefix("bytes=").split('-')
+            val start = a.toInt()
+            val end = if (b.isEmpty()) body.size - 1 else b.toInt()
+            out.write(
+                ("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes $start-$end/${body.size}\r\n" +
+                    "Content-Length: ${end - start + 1}\r\nConnection: close\r\n\r\n").toByteArray(),
+            )
+            out.write(body, start, end - start + 1)
+        } else {
+            out.write("HTTP/1.1 200 OK\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n".toByteArray())
+            out.write(body)
+        }
+        out.flush()
+    }
+
+    @After fun down() {
+        server.close()
+        ModelCatalog.downloads(ctx).deleteRecursively()
+    }
+
+    private val url get() = "http://127.0.0.1:${server.localPort}/f"
+
+    /** Free space in the downloads folder, in ShadowStatFs's 4 KB blocks. */
+    private fun room(bytes: Long) {
+        val dir = ModelCatalog.downloads(ctx).apply { mkdirs() }
+        val blocks = (bytes / 4096).toInt()
+        ShadowStatFs.registerStats(dir.absolutePath, blocks, blocks, blocks)
+    }
+
+    @Test fun theChoiceSavesFirstOnlyWithRoomForBothCopies() {
+        val gb = 1L shl 30
+        val spare = MrjCatalog.SAVE_SPARE
+        assertTrue("room for both", MrjCatalog.savesFirst(5 * gb, 0, 10 * gb + spare))
+        assertFalse("room for one copy only: stream", MrjCatalog.savesFirst(5 * gb, 0, 6 * gb))
+        assertFalse("both, but not the spare", MrjCatalog.savesFirst(5 * gb, 0, 10 * gb))
+        assertTrue("what a stopped download saved is not asked for again", MrjCatalog.savesFirst(5 * gb, 4 * gb, 6 * gb + spare))
+        assertFalse("no size from the listing: stream", MrjCatalog.savesFirst(0, 0, 100 * gb))
+    }
+
+    @Test fun withRoomTheFileIsSavedWhole() {
+        room((64L shl 20) + MrjCatalog.SAVE_SPARE)
+        val f = MrjCatalog.saveFirst(ctx, entry, {}, { false }, from = url)
+        assertNotNull(f)
+        assertArrayEquals(body, f!!.readBytes())
+        assertEquals(MrjCatalog.savedFile(ctx, entry), f)
+        assertTrue("in the downloads folder, which Clean temp files counts", f.parentFile == ModelCatalog.downloads(ctx))
+    }
+
+    @Test fun aLeftoverPartIsResumedNotRestarted() {
+        room((64L shl 20) + MrjCatalog.SAVE_SPARE)
+        val half = body.size / 2
+        val part = File(MrjCatalog.savedFile(ctx, entry).path + ".part")
+        part.writeBytes(body.copyOfRange(0, half))
+        val f = MrjCatalog.saveFirst(ctx, entry, {}, { false }, from = url)
+        assertArrayEquals(body, f!!.readBytes())
+        assertEquals("one request, from where it stopped", listOf("bytes=$half-"), asked.toList())
+        assertFalse(part.exists())
+    }
+
+    @Test fun withoutRoomItStreamsAndDropsTheLeftover() {
+        room(body.size.toLong())
+        val part = File(MrjCatalog.savedFile(ctx, entry).path + ".part")
+        part.writeBytes(body.copyOfRange(0, 1000))
+        assertNull("streams, as before", MrjCatalog.saveFirst(ctx, entry, {}, { false }, from = url))
+        assertTrue("nothing fetched", asked.isEmpty())
+        assertFalse("a stream cannot use the part, and the import needs its room", part.exists())
+    }
+}
