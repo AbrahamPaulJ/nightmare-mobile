@@ -223,3 +223,4 @@ backend-patches/dit/273-hexagon-exp2-f16-v79.ggml.patch
 backend-patches/dit/259-speed-test-switches-off.sdcpp.patch
 backend-patches/dit/274-te-key-size.sdcpp.patch
 backend-patches/dit/275-te-pieces.sdcpp.patch
+backend-patches/dit/276-mm-ex-v73.ggml.patch

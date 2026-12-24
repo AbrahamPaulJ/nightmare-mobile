@@ -18,21 +18,32 @@ one() {  # source arch case [control]
   local L; L=$(grep -E "simtest (q4_0|f16|mxfp4|fp8|softmax|quantizer)|case too|solve FAILED|FARF|^kept|^FARF|xception|CRASH|error:" "$X.log" | tail -5 | paste -sd' ' || true)
   echo "$SRC $1 case $2 ${3:-}: ${L:-no result: $(tail -2 "$X.log" | tr '\n' ' ')}"
 }
-export -f one build
+# dit/276: v73 against its reference AND bit for bit against v75. <same73> <case> [control]: the control flips one bit of v73's result
+same73() {
+  local A B a b; A=$(one simtest v73 "$@"); B=$(one simtest v75 "$1")
+  a=$(grep -o 'bits=[0-9a-f]*' <<< "$A" | paste -sd, || true); b=$(grep -o 'bits=[0-9a-f]*' <<< "$B" | paste -sd, || true)
+  if [ -n "$a" ] && [ "$a" = "$b" ] && [[ "$A" == *" ok" && "$B" == *" ok" ]]; then echo "same73 v73 case $1 ${2:-}: $a on v73 and v75, both ok"
+  elif [ -n "$a" ] && [ -n "$b" ] && [ "$a" != "$b" ] && [ -n "${2:-}" ]; then echo "same73 v73 case $1 $2: $a and $b differ WRONG"
+  else echo "same73 v73 case $1 ${2:-}: NOT THE SAME [$A] [$B]"; fi
+}
+line() { if [ "$1" = same73 ]; then shift; same73 "$@"; else one "$@"; fi; }
+export -f one build same73 line
 # fp8 weights have an HMX kernel from v79 up
 # dit/176: v81 (8 Elite Gen 5) has its own INT8 HMX branches: V, plain, SITU and q/k of a scaled fp8 MOSS-Image file. No LoRA and no
 # fp16 case there: SDK 6.6's v81 simulator gives 0 for any fp16 HMX product, one tile of 1.0 x 0.5 included (v79's is right).
 V81="43 53 61 64 66 68 71"  # (dit/252: 66, 68, 71)
-X=$((2 * N - $(grep -c "CASE == .*F8_E4M3" "$D/simtest.c") + 3 * F + 2 * Q + $(wc -w <<< "$V81")))
+F8=$(grep -c "CASE == .*F8_E4M3" "$D/simtest.c")
+X=$((2 * N - F8 + N - F8 + 3 * F + 2 * Q + $(wc -w <<< "$V81")))
 { for c in $(seq 1 "$N"); do echo "simtest v79 $c"; grep -q "CASE == $c).*F8_E4M3" "$D/simtest.c" || echo "simtest v75 $c"; done; for c in $(seq 1 "$F"); do echo "simfa v79 $c"; echo "simfa v75 $c"; echo "simfa v73 $c"; done  # dit/185: below v79 too
   for c in $(seq 1 "$Q"); do echo "simq v79 $c"; echo "simq v75 $c"; done
+  for c in $(seq 1 "$N"); do grep -q "CASE == $c).*F8_E4M3" "$D/simtest.c" || echo "same73 $c"; done; echo "same73 33 control"
   for c in $V81; do echo "simtest v81 $c"; done; echo "simtest v81 61 control"
   echo "simtest v79 2 control"; echo "simtest v79 6 control"; echo "simtest v79 33 control"; echo "simtest v79 35 control"; echo "simtest v79 39 control"; echo "simtest v79 41 control"; echo "simtest v79 44 control"; echo "simtest v79 47 control"; echo "simtest v79 53 control"; echo "simtest v79 56 control"; echo "simtest v79 61 control"; echo "simtest v79 66 control"; echo "simtest v79 69 control"; echo "simtest v79 73 control"; echo "simtest v79 77 control"; echo "simfa v79 1 control"; echo "simfa v75 1 control"; echo "simfa v79 5 control"; echo "simq v79 1 control"; } > "$O/list"
-[ "$(grep -vc control "$O/list")" = $X ] && [ "$(grep -c control "$O/list")" = 20 ] || { echo "the list is not $X cases and 20 controls"; exit 1; }
+[ "$(grep -vc control "$O/list")" = $X ] && [ "$(grep -c control "$O/list")" = 21 ] || { echo "the list is not $X cases and 21 controls"; exit 1; }
 # PART=<i>/<n>: every n-th line of the list from the i-th (CI runs the parts side by side); the whole list is counted first
 PART=${PART:-1/1}; I=${PART%/*} M=${PART#*/}
 awk -v i="$I" -v m="$M" "NR % m == i % m" "$O/list" > "$O/part"; X=$(grep -vc control "$O/part" || true) K=$(grep -c control "$O/part" || true)
-xargs -a "$O/part" -P "$(nproc)" -L 1 bash -c 'one "$@"' _ | tee "$O/all.txt"
+xargs -a "$O/part" -P "$(nproc)" -L 1 bash -c 'line "$@"' _ | tee "$O/all.txt"
 # a worker thread has a 16 KB stack and the simulator one large one, so no test above sees an overflow: the frames are read instead
 [ "$I" = 1 ] || B="stack: 1 frames, read in part 1: none"
 [ "$I" != 1 ] || B=$(for f in simtest-v79-37 simtest-v79-1 simtest-v79-70 simfa-v79-1 simfa-v75-1; do IFS=- read -r s a c <<< "$f"; [ -f "$O/$f" ] || build "$s" "$a" "$c"; "$T/hexagon-llvm-objdump" -d --mcpu=hexagon$a --mattr=+hvx$a,+hvx-length128b "$O/$f"; done | python3 -c '
