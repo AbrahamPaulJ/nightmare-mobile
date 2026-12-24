@@ -40,6 +40,19 @@ class DeadKnobsTest {
         assertTrue("a clip still asks for IFRNet", WanVideoNode.smooths(clip))
     }
 
+    private fun caps(arch: Int, soc: String) = DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc)
+
+    /** knob-parity-3: no IFRNet build below the 8 Gen 3, so no Smooth motion switch; the saved value stays. */
+    @Test
+    fun noSmoothMotionWithoutAnIfrnetBuild() {
+        val clip = wan("seconds" to "2", WanVideoNode.SMOOTH to "true")
+        DeviceProbe.measuredForTest(caps(73, "SM8550"))
+        assertTrue("an 8 Gen 2", hiddenKnob(clip, WanVideoNode.SMOOTH))
+        assertTrue("on MiniMax H3 too", hiddenKnob(Node("h", H3Node.name), WanVideoNode.SMOOTH))
+        DeviceProbe.measuredForTest(caps(75, "SM8650"))
+        assertFalse("an 8 Gen 3", hiddenKnob(clip, WanVideoNode.SMOOTH))
+    }
+
     /** ⚠ MiniMax H3's shortest length is 22 frames, never a still: its switch stays. */
     @Test
     fun h3AtItsShortestKeepsSmoothMotion() {
