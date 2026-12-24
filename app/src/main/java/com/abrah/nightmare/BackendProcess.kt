@@ -1095,6 +1095,8 @@ object BackendProcess {
         plainStart: Boolean = false,
         /** ⭐ [ContextKey.snapRef]: the engine reads [SnapRef]'s adapter. */
         snapRef: Int = 0,
+        snapRefStrength: String? = null,
+        snapRefStyle: Boolean = false,
         /** ⭐ What a long preparation says in the run log while it works ([HexAnima.prepareWan]). */
         onPrepare: (String) -> Unit = {},
         /** ⭐ [ContextKey.ownEngine]: not HexAnima's route for this launch, whatever the switch. */
@@ -1177,7 +1179,7 @@ object BackendProcess {
                     ditBytes = ditBytesOf(context, spec) + ownLoraBytesOf(context, spec),
                     gpuWhole = gpuWhole(spec),
                     gpu = dit && !npu && !diagnosing && DitGpu.runs(spec),
-                    snapRef = snapRef,
+                    snapRef = snapRef, snapRefStyle = snapRefStyle, snapRefWeighed = snapRefStrength != null,
                 )
                 // ⭐⭐ GitHub #105: Klein 9B on the GPU route only when free RAM holds its streamed footprint now; short of it
                 // this launch takes the NPU route, as every launch did before ([DitMemoryPlan.gpuRouteFits]).
@@ -1467,7 +1469,7 @@ object BackendProcess {
                         // ⚠ Not for its image to image ([ContextKey.plainStart]).
                         if (spec?.family == Family.FLUX3 || (spec?.family == Family.H3IMAGE && !plainStart)) put("NM_DIT_NATIVE_EDIT", "1")
                         // ⭐ SnapRef on Anima (`dit/190`, [ContextKey.snapRef]): the adapter, and the backend's leave to pass a reference.
-                        if (snapRef > 0) putAll(SnapRef.env(context, snapRef))
+                        if (snapRef > 0) putAll(SnapRef.env(context, snapRef, snapRefStrength, snapRefStyle))
                         // ⭐⭐ Anima, on ANY chip: every fusion but `MUL_MAT_ADD` (ggml-hexagon's bit 8;
                         // 246 = the other six). That fusion computes Anima's adds wrong and the picture
                         // comes back black. ⚠ It replaced `OPFILTER=ADD` (1.6.141–145), which was right
@@ -1581,7 +1583,7 @@ object BackendProcess {
                 // ⚠ Null for an upscale-only process: it holds no checkpoint, so
                 // there is no context key and nothing for the readout to name.
                 launchedKey = if (upscalerOnly) null else ContextKey(
-                    ModelCatalog.backendTypeOf(modelId), modelId, res.width, res.height, memoryBudget, npu, flowShift, plainStart, snapRef, ownEngine,
+                    ModelCatalog.backendTypeOf(modelId), modelId, res.width, res.height, memoryBudget, npu, flowShift, plainStart, snapRef, snapRefStrength, snapRefStyle, ownEngine,
                 )
                 upscalerServer = upscalerOnly
                 appContext = context.applicationContext

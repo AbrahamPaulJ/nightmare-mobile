@@ -1071,9 +1071,14 @@ data class CanvasState(
 
     /** ⭐ A sampler's reference ports in order: `reference`, then Anima's second character or a DiT edit's images 3 and 4. */
     fun referencePorts(samplerId: String, types: Map<String, NodeType>): List<String> {
-        val type = workflow.graph.byId[samplerId]?.let { types[it.type] } ?: return emptyList()
+        val node = workflow.graph.byId[samplerId] ?: return emptyList()
+        val type = types[node.type] ?: return emptyList()
+        // ⚠ An art style is one picture's ([com.abrah.nightmare.SnapRef.style]): no second port for the next one, or it was wired and never read.
+        val one = type is com.abrah.nightmare.SdSampler && com.abrah.nightmare.SnapRef.style(type.family, type.inpaint, node)
         val all = com.abrah.nightmare.SnapRef.PORTS + com.abrah.nightmare.SdSampler.EXTRA_REFS
-        return all.filter { name -> type.inputs.any { it.name == name } }
+        return all.filter { name ->
+            type.inputs.any { it.name == name } && !(one && name == com.abrah.nightmare.SnapRef.SECOND && node.inputs[name] == null)
+        }
     }
 
     /**

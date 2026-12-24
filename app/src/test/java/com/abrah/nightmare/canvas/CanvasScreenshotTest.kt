@@ -1538,10 +1538,14 @@ open class ReferenceInspectorScreenshotTest {
     /** ⚠ …and the second not chosen yet: a + in its place. */
     @Test fun animaSecondNotChosen() = characters("anima-characters-two-empty", "reference" to "image", "reference_2" to "image_2", second = false)
 
+    /** ⭐ The art style of one picture: no Characters choice, and what the prompt has to say. A strength of its own. */
+    @Test fun animaArtStyle() = characters("anima-reference-style", "reference" to "image", params = mapOf("ref_takes" to "style", "ref_strength" to "0.6"))
+    @Test @Config(qualifiers = "+ru") fun animaArtStyleInRussian() = characters("anima-reference-style-ru", "reference" to "image", params = mapOf("ref_takes" to "style"))
+
     /** ⭐ Each has the editor the one reference has, on a tab of its own; the second shows its own crop. */
     @Test @Config(qualifiers = "+h1750dp") fun animaSecondReferenceTab() = characters("anima-popup-reference-two", "reference" to "image", "reference_2" to "image_2", tab = 1)
 
-    private fun characters(name: String, vararg pictures: Pair<String, String>, second: Boolean = true, tab: Int? = null) =
+    private fun characters(name: String, vararg pictures: Pair<String, String>, second: Boolean = true, tab: Int? = null, params: Map<String, String> = emptyMap()) =
         captureRoboImage(filePath = com.abrah.nightmare.goldenPath(this, name)) {
             NightmareTheme(darkTheme = true) {
                 Surface(Modifier.fillMaxSize()) {
@@ -1552,7 +1556,7 @@ open class ReferenceInspectorScreenshotTest {
                             params = mapOf(
                                 "model" to "anima_turbo_1_1", "width" to "832", "height" to "1216",
                                 "ref2_x" to "0.25", "ref2_y" to "0.25", "ref2_w" to "0.5", "ref2_h" to "0.5",
-                            ),
+                            ) + params,
                             inputs = sources("prompt" to "prompt", *pictures),
                         ),
                         type = NODE_TYPES["animadit.sample"],

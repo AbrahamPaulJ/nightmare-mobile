@@ -273,6 +273,9 @@ data class ContextKey(
      * mode at launch, so only a render with a reference has them, and every other Anima launch is exactly what it was.
      */
     val snapRef: Int = 0,
+    /** ⭐ …how much they count ([SnapRef.strengthOf]), null as trained, and whether one is read for its art style alone: both the engine's at launch. */
+    val snapRefStrength: String? = null,
+    val snapRefStyle: Boolean = false,
     /**
      * ⭐ This render stays off HexAnima's 8 Gen 1 route ([HexAnima]): its MOSS runner is text to image only, so MOSS Inpaint
      * and Fix faces ended in its refusal. Launch-bound like [npu]: such a node gets our own engine, the next plain one the route.
@@ -281,7 +284,8 @@ data class ContextKey(
 ) {
     override fun toString() = "$type/$model/${width}x$height" + (memoryBudget?.let { " (budget $it GiB)" } ?: "") +
         (if (npu) " (NPU)" else "") + (flowShift?.let { " (shift $it)" } ?: "") + (if (plainStart) " (image to image)" else "") +
-        (when (snapRef) { 0 -> ""; 1 -> " (SnapRef)"; else -> " (SnapRef, $snapRef characters)" }) +
+        (when (snapRef) { 0 -> ""; 1 -> if (snapRefStyle) " (SnapRef, style)" else " (SnapRef)"; else -> " (SnapRef, $snapRef characters)" }) +
+        (snapRefStrength?.let { " (reference strength $it)" } ?: "") +
         (if (ownEngine) " (own engine)" else "")
 }
 

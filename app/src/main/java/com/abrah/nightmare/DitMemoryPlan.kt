@@ -54,6 +54,9 @@ object DitMemoryPlan {
         val gpu: Boolean = false,
         /** ⭐ How many characters Anima reads ([SnapRef], [ContextKey.snapRef]): their K and V and adapters beside the model. */
         val snapRef: Int = 0,
+        /** ⭐ …read for its art style, and with a strength of its own ([ContextKey.snapRefStyle], [ContextKey.snapRefStrength]). */
+        val snapRefStyle: Boolean = false,
+        val snapRefWeighed: Boolean = false,
     )
 
     /**
@@ -424,15 +427,25 @@ object DitMemoryPlan {
      * Streamed, the same pictures byte for byte: 21.5 s against 18.8 and 47 against 44, at most 2.6 GB taken, 2.6 GB free at the lowest from 5.2.
      * ⚠ Two characters: one more picture's K and V (352 MB) and the two branches (220 MB) on top, [SNAPREF_SECOND]. In the app on the S25 (2026-12-22, engine `duo192`): 4.72 GB
      * whole at 512x768 against 4.30 for one that day, 2.7 streamed, one picture byte for byte. ⚠ 1024x1024 with two was stopped by heat, not measured.
+     * ⚠ A style adds its branch (162 MB, reckoned from the file), a strength its attention mask, held twice (`dit/193`, reckoned: 2 bytes for each of
+     * the picture's tokens times each it reads, 92 MB at 1024x1024).
      */
     private fun snapRefFootprint(req: Request): Footprint {
         val mp = req.width.toLong() * req.height / 1_000_000.0
-        return Footprint((SNAPREF_BASE + SNAPREF_PER_MP * mp + (if (req.snapRef > 1) SNAPREF_SECOND else 0.0)).toLong(), listOf(SNAPREF_BUDGET to 0L))
+        val tokens = req.width / 16.0 * (req.height / 16.0)
+        val mask = if (req.snapRefWeighed) 2 * 2 * tokens * (tokens + SNAPREF_TOKENS * req.snapRef) else 0.0
+        return Footprint(
+            (SNAPREF_BASE + SNAPREF_PER_MP * mp + (if (req.snapRef > 1) SNAPREF_SECOND else 0.0) + (if (req.snapRefStyle) SNAPREF_STYLE else 0.0) + mask).toLong(),
+            listOf(SNAPREF_BUDGET to 0L),
+        )
     }
 
     private const val SNAPREF_BASE = 4_100_000_000.0
     private const val SNAPREF_PER_MP = 500_000_000.0
     private const val SNAPREF_SECOND = 600_000_000.0
+    private const val SNAPREF_STYLE = 162_000_000.0
+    /** A 512x768 picture's, the size the engine reads one at. */
+    private const val SNAPREF_TOKENS = 1536.0
     private const val SNAPREF_BUDGET = "2"
 
     /**

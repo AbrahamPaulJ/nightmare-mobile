@@ -2140,23 +2140,8 @@ internal fun NodeInspectorBody(
                 DrivingVideoPanel(node, live, drivingVideo, clipW, clipH) { onSetParams(nodeId, it) }
             }
         }
-        // ⭐ Anima's character picture: one character or two. The wire IS the choice ([com.abrah.nightmare.SnapRef.characters]), so
-        // it calls what the References row calls: Two wires a second image node in, One takes it out again.
-        val characters = (type as? com.abrah.nightmare.SdSampler)?.let { com.abrah.nightmare.SnapRef.characters(it.family, it.inpaint, node) } ?: 0
-        if (characters > 0 && onAddReference != null && onRemoveReference != null) {
-            val one = stringResource(R.string.snapref_one)
-            val two = stringResource(R.string.snapref_two)
-            Chooser(
-                label = stringResource(R.string.snapref_characters),
-                hint = stringResource(if (characters > 1) R.string.snapref_two_hint else R.string.snapref_one_hint),
-                options = listOf(one, two),
-                current = if (characters > 1) two else one,
-                onPick = {
-                    if (it == two && characters == 1) onAddReference("")
-                    else if (it == one && characters > 1) onRemoveReference(com.abrah.nightmare.SnapRef.SECOND)
-                },
-            )
-        }
+        // ⭐ What Anima takes from its picture, how many characters, how strongly ([SnapRefControls]).
+        SnapRefControls(node, type, { k, v -> onSetParam(nodeId, k, v) }, onAddReference, onRemoveReference)
         // ⭐ The Default view's References row on a DiT edit (images 2 to 4); Advanced wires them ([ReferencesRow]).
         if (!nodeActions && references != null && onAddReference != null && onRemoveReference != null) {
             ReferencesRow(

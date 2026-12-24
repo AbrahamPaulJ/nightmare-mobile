@@ -35,6 +35,20 @@ On the Anima node, set **Characters** to **Two** and pick a second picture: one 
 - If you downloaded SnapRef before two characters were added, the app offers the download once more the first
   time you use Two.
 
+## Only the art style
+
+Set **Take from the picture** to **Art style** to borrow how the picture is drawn and nothing else.
+
+- Say in the prompt who is in the new picture and where: nobody is taken from the reference.
+- One picture at a time, and one with a clear style works best.
+- If you downloaded SnapRef before two characters were added, the app offers the download once more the first
+  time you use it.
+
+## Reference strength
+
+**Reference strength** says how much the picture counts. **1** is what SnapRef was trained at. Lower leaves
+more to the prompt, higher holds closer to the picture. A change reloads the model, a few seconds.
+
 ## In your own flows
 
 Every Anima DiT generator has a **reference** input. Wire a picture into it and the render uses

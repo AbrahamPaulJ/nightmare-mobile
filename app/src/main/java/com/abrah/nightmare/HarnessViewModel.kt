@@ -3277,7 +3277,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // ⭐ A character reference on Anima ([com.abrah.nightmare.SnapRef]). ⚠ Not on a chip that cannot run it: the
                 // node refuses there by name, and a download would not help.
-                if (com.abrah.nightmare.SnapRef.asks(t.family, t.inpaint, n, caps, com.abrah.nightmare.SnapRef.isInstalled(ctx, com.abrah.nightmare.SnapRef.characters(t.family, t.inpaint, n)))) {
+                if (com.abrah.nightmare.SnapRef.asks(t.family, t.inpaint, n, caps, com.abrah.nightmare.SnapRef.isInstalledFor(ctx, t.family, t.inpaint, n))) {
                     missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.SNAPREF)
                     return false
                 }
@@ -9631,7 +9631,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         val skip = setOf("x", "y", "w", "h", CropNode.LOCKED) + unwired
         for (w in type?.widgets.orEmpty()) {
-            if (w.name in skip) continue
+            if (w.name in skip || SnapRef.unread(s, w.name)) continue
             val v = p[w.name] ?: continue
             when (w.name) {
                 "model" -> if (samplers.size == 1) out += "Model" to (ModelCatalog.byId(v)?.label ?: v)
@@ -9644,6 +9644,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         out += "Mask" to "${m.ops.size - taps} strokes, $taps tapped"
                     }
                 }
+                SnapRef.TAKES -> out += w.name.knobLabel(getApplication()) to text(if (v == SnapRef.STYLE) R.string.snapref_takes_style else R.string.snapref_takes_character)
                 else -> if (v.isNotBlank()) out += w.name.knobLabel(getApplication()) to v
             }
         }
@@ -9764,9 +9765,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             p[SdSampler.LORAS]?.takeIf { it.isNotBlank() }?.let { fields += "Lora" to it }
             // ⭐ Every other knob the person changed (Fix faces and its strength, Hires fix...), in the inspector's words.
             val said = setOf("steps", "scheduler", "cfg", "seed", "model", "denoise", SdSampler.LORAS, "x", "y", "w", "h",
-                "width", "height", MaskNode.OPS, CropNode.LOCKED)
+                "width", "height", MaskNode.OPS, CropNode.LOCKED,
+                SdSampler.REF_X, SdSampler.REF_Y, SdSampler.REF_W, SdSampler.REF_H, SdSampler.REF_MAX)
             for (w in type?.widgets.orEmpty()) {
-                if (w.name in said || w.name.startsWith("ref_")) continue
+                if (w.name in said || s != null && SnapRef.unread(s, w.name)) continue
                 val v = p[w.name]?.takeIf { it.isNotBlank() && it != w.default && it.length <= 200 } ?: continue
                 fields += w.name.knobLabel(getApplication()) to v
             }
