@@ -45,7 +45,7 @@ class MusicFlashTest {
         }
         assertTrue("Flash is a Model choice", MusicNode.FLASH in MusicNode.widgets.first { it.name == MusicNode.MODEL }.options.orEmpty())
         assertEquals(MusicModel.FLASH_LABEL, MusicNode.modelLabel(MusicNode.FLASH))
-        assertEquals("XL shows what ACE-Step shows", MusicNode.unusedKnobs(MusicNode.TURBO), MusicNode.unusedKnobs(MusicNode.XL))
+        assertEquals("XL shows what ACE-Step shows but the LoRA row", MusicNode.unusedKnobs(MusicNode.TURBO) + SdSampler.LORAS, MusicNode.unusedKnobs(MusicNode.XL))
         assertFalse("ACE-Step still has its LoRA row", SdSampler.LORAS in MusicNode.unusedKnobs(MusicNode.TURBO))
     }
 

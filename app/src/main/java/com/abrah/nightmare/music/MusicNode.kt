@@ -73,12 +73,15 @@ object MusicNode : NodeType {
     /**
      * ⭐ The knobs a model does not read, hidden on the page (`hiddenKnob`): YuE2 has no tempo or key in its request.
      * ⭐ ACE-Music V1 Flash reads the lyrics, length, seed and steps: it plans tempo, key and structure itself
-     * (there is no planner to turn off) and takes no score, cover or LoRA. Every other knob is the same control with
-     * the same values for every model (the owner, 2026-12-19; the table is `docs/MUSIC.md` §11).
+     * (there is no planner to turn off) and takes no score, cover or LoRA. ⭐ ACE-Step 1.5 XL takes no LoRA either: the
+     * ACE-Step LoRAs are made for the 2B (`docs/MUSIC.md`), so its row is hidden and [requestOf] sends none (the owner,
+     * 2026-12-24); the param is kept, so switching back to the 2B shows it again. Every other knob is the same control
+     * with the same values for every model (the owner, 2026-12-19; the table is `docs/MUSIC.md` §11).
      */
     fun unusedKnobs(model: String?): Set<String> = when {
         isFlash(model) -> setOf(BPM, KEY, PLANNER, SCORE, COVER, com.abrah.nightmare.SdSampler.LORAS)
         isYue(model) -> setOf(BPM, KEY)
+        model == XL -> setOf(SCORE, COVER, com.abrah.nightmare.SdSampler.LORAS)
         else -> setOf(SCORE, COVER)
     }
 
@@ -189,7 +192,7 @@ object MusicNode : NodeType {
         score = p[SCORE].orEmpty().takeIf { isYue(p[MODEL]) }.orEmpty(),
         cover = p[COVER].orEmpty().takeIf { isYue(p[MODEL]) }.orEmpty(),
         loras = com.abrah.nightmare.LoraSpec.parse(p[com.abrah.nightmare.SdSampler.LORAS]).map { it.name to it.strength }
-            .let { if (isFlash(p[MODEL])) emptyList() else if (isYue(p[MODEL])) it else it.take(1) },
+            .let { if (isFlash(p[MODEL]) || p[MODEL] == XL) emptyList() else if (isYue(p[MODEL])) it else it.take(1) },
         flash = isFlash(p[MODEL]),
     )
 
@@ -204,7 +207,7 @@ object MusicNode : NodeType {
         // (OpService, a restart) has not read them yet.
         if (MusicImports.nameOf(params[MODEL]) != null && MusicImports.kinds.isEmpty()) MusicImports.refresh(android)
         val req = requestOf(params, caption)
-        if (!req.yue && !req.flash && com.abrah.nightmare.LoraSpec.parse(params[com.abrah.nightmare.SdSampler.LORAS]).size > 1) {
+        if (!req.yue && !req.flash && !req.xl && com.abrah.nightmare.LoraSpec.parse(params[com.abrah.nightmare.SdSampler.LORAS]).size > 1) {
             ctx.say("  ACE-Step takes one LoRA: only ${req.loras.first().first} is used")
         }
         return render(android, req, ctx.images, ctx.say) { ctx.onProgress(it) }
