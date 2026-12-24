@@ -791,7 +791,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐⭐ **Per-flow autosave** (the user's call, 2026-10-29). Each flow on the canvas has a key: a saved flow's
      * name, or a recipe plus the checkpoint it was opened on (a recipe's knobs are that model's, so Text to image on
      * SDXL and on Z-Image are two drafts). Leaving a flow with edits writes its draft; opening it reads it back. A
-     * canvas from a result, an import or a hand-built graph has no key and no draft (the result keeps its flow).
+     * canvas from a result or a hand-built graph has no key and no draft (the result keeps its flow). An import is
+     * saved as it comes in, so it has a saved flow's key.
      * ⚠ Persisted, so the canvas restored at a cold start still knows which flow it is.
      */
     private var draftKey: String?
@@ -1052,6 +1053,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         guardedOpen(name) {
             closeResult()
             openWorkflow(loaded.workflow, loaded.view)
+            // ⚠ GitHub #114, here too ([openSaved] sets it): without the key a cold start brought this canvas back as
+            // "unsaved flow", and Save then offered a new name for a flow that has one.
+            draftKey = "saved:$name"
             currentWorkflowName = name
             sayNotes(loaded)
             closeLibrary()
@@ -1283,7 +1287,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // must not offer a name that belongs to a different file. [openSaved]
         // sets it again immediately after calling this.
         currentWorkflowName = null
-        // ⚠ A result's flow or an import has no draft; [openRecipeNow] and [openSaved] set theirs right after.
+        // ⚠ A result's flow has no draft; [openRecipeNow], [openSaved], an import and Send to set theirs right after.
         draftKey = null
         // ⚠ The canvas is now what the user chose, and this has just written it
         // to the autosave. A restore afterwards could only put back what was
@@ -1411,6 +1415,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         // asks first exactly as opening a saved flow does.
                         guardedOpen(name) {
                             openWorkflow(loaded.workflow, loaded.view)
+                            // ⚠ GitHub #114: an import is saved under [name] above, so it is that saved flow, and a
+                            // cold start must find it again by this key as it does one opened from the list.
+                            draftKey = "saved:$name"
                             currentWorkflowName = name
                             closeLibrary()
                             say("imported \"$name\"")
