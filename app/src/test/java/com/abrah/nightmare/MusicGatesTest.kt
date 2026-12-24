@@ -47,6 +47,31 @@ class MusicGatesTest {
         assertNull(MusicNode.downloadFor(MusicNode.TURBO, ace = true, xl = false, yue = false, xlRuns = true))
     }
 
+    /**
+     * ⭐ Review music-4: an imported YuE2 is the backbone itself and reads only the shipped VAE, yet it asked for all of
+     * YuE2 3B (4.3 GB, 3.8 GB of it never read), also after YuE2 3B was deleted to free room.
+     */
+    @Test
+    fun anImportedYue2AsksOnlyForTheVae() {
+        val before = com.abrah.nightmare.music.MusicImports.kinds
+        try {
+            com.abrah.nightmare.music.MusicImports.kinds = mapOf("fine.gguf" to com.abrah.nightmare.music.MusicImports.Kind.YUE)
+            val imported = com.abrah.nightmare.music.MusicImports.idOf("fine.gguf")
+            assertEquals(NeedsDownload.MUSIC_YUE_VAE, MusicNode.downloadFor(imported, ace = true, xl = true, yue = false, xlRuns = true, yueVae = false))
+            assertNull("the VAE is here, YuE2 3B is not", MusicNode.downloadFor(imported, ace = true, xl = true, yue = false, xlRuns = true, yueVae = true))
+            assertNull("not where YuE2 cannot run", MusicNode.downloadFor(imported, ace = true, xl = true, yue = false, xlRuns = true, yueRuns = false, yueVae = false))
+            assertEquals("the shipped YuE2 still needs both files", NeedsDownload.MUSIC_YUE,
+                MusicNode.downloadFor(MusicNode.YUE, ace = true, xl = true, yue = false, xlRuns = true, yueVae = true))
+        } finally {
+            com.abrah.nightmare.music.MusicImports.kinds = before
+        }
+        assertEquals(NeedsDownload.MUSIC_YUE_VAE, MusicNode.yueDownload(shipped = false, yue = false, yueVae = false))
+        assertNull(MusicNode.yueDownload(shipped = true, yue = true, yueVae = true))
+        assertEquals("the VAE file alone, 530 MB", listOf(MusicModel.YUE_VAE), MusicModel.YUE_VAE_FILES.files.map { it.first })
+        assertEquals(530_497_344L, MusicModel.YUE_VAE_FILES.bytes)
+        assertEquals("the same folder and commit, so YuE2 3B's download keeps it", MusicModel.YUE_FILES.base, MusicModel.YUE_VAE_FILES.base)
+    }
+
     @Test
     fun xlRunsFromV73UpNowThatItsWeightsAreMappedInTurns() {
         assertTrue("v75, GitHub #185", MusicModel.xlRuns(75, known = true))

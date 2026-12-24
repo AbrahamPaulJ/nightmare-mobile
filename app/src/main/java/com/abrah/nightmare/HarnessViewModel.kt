@@ -1807,6 +1807,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         id == MUSIC_INSTALL_ID -> musicRow?.label
         id == MUSIC_XL_INSTALL_ID -> musicXlRow?.label
         id == MUSIC_YUE_INSTALL_ID -> musicYueRow?.label
+        id == MUSIC_YUE_VAE_INSTALL_ID -> com.abrah.nightmare.music.MusicModel.YUE_VAE_LABEL
         id == MUSIC_FLASH_INSTALL_ID -> musicFlashRow?.label
         id == MUSIC_COVER_INSTALL_ID -> musicCoverRow?.label
         id.startsWith("mrj_") -> mrjRows.firstOrNull { it.entry.id == id }?.entry?.label
@@ -3080,6 +3081,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC -> "music-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> "music-xl-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> "music-yue-tool"
+                com.abrah.nightmare.NeedsDownload.MUSIC_YUE_VAE -> "music-yue-vae-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> "music-flash-tool"
                 com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> "music-cover-tool"
                 com.abrah.nightmare.NeedsDownload.FILTER -> "filter-tool"
@@ -3102,6 +3104,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.MUSIC -> text(R.string.music_tool_label)
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.XL_LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_LABEL
+            com.abrah.nightmare.NeedsDownload.MUSIC_YUE_VAE -> com.abrah.nightmare.music.MusicModel.YUE_VAE_LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> com.abrah.nightmare.music.MusicModel.FLASH_LABEL
             com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> com.abrah.nightmare.music.MusicModel.COVER_LABEL
             com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.LABEL
@@ -3220,6 +3223,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             com.abrah.nightmare.NeedsDownload.MUSIC -> com.abrah.nightmare.music.MusicModel.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_XL -> com.abrah.nightmare.music.MusicModel.xlBytesNeeded(getApplication())
             com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> com.abrah.nightmare.music.MusicModel.YUE_FILES.bytes
+            com.abrah.nightmare.NeedsDownload.MUSIC_YUE_VAE -> com.abrah.nightmare.music.MusicModel.YUE_VAE_FILES.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> com.abrah.nightmare.music.MusicModel.FLASH_FILES.bytes
             com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> com.abrah.nightmare.music.MusicModel.COVER_FILES.bytes
             com.abrah.nightmare.NeedsDownload.FILTER -> com.abrah.nightmare.ContentFilter.BYTES
@@ -3267,6 +3271,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC -> musicRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> musicXlRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> musicYueRow?.installed == true
+                // ⚠ No row of its own: the disk answers, once the download is over.
+                com.abrah.nightmare.NeedsDownload.MUSIC_YUE_VAE ->
+                    installing != MUSIC_YUE_VAE_INSTALL_ID && com.abrah.nightmare.music.MusicModel.isYueVaeInstalled(getApplication())
                 com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> musicFlashRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> musicCoverRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.FILTER -> filterRow?.installed == true
@@ -3389,12 +3396,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val ace = m.isInstalled(ctx)
             val xl = m.isXlInstalled(ctx)
             val yue = m.isYueInstalled(ctx)
+            val yueVae = m.isYueVaeInstalled(ctx)
             val flash = m.isFlashInstalled(ctx)
             val need = musicNodes.firstNotNullOfOrNull { n ->
                 com.abrah.nightmare.music.MusicNode.downloadFor(
                     com.abrah.nightmare.music.MusicNode.effectiveParams(n)[com.abrah.nightmare.music.MusicNode.MODEL],
                     ace, xl, yue, m.xlRuns(caps.arch, caps.known, caps.ditNoHmx), flash, m.flashRuns(caps.arch, caps.known, caps.ditNoHmx),
-                    m.yueRuns(caps.arch, caps.ditNoHmx),
+                    m.yueRuns(caps.arch, caps.ditNoHmx), yueVae,
                 )
             }
             if (need != null) {
@@ -3521,6 +3529,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 com.abrah.nightmare.NeedsDownload.MUSIC -> installMusic()
                 com.abrah.nightmare.NeedsDownload.MUSIC_XL -> installMusicXl()
                 com.abrah.nightmare.NeedsDownload.MUSIC_YUE -> installMusicYue()
+                com.abrah.nightmare.NeedsDownload.MUSIC_YUE_VAE -> installMusicYueVae()
                 com.abrah.nightmare.NeedsDownload.MUSIC_FLASH -> installMusicFlash()
                 com.abrah.nightmare.NeedsDownload.MUSIC_COVER -> installMusicCover()
                 com.abrah.nightmare.NeedsDownload.FILTER -> installFilter()
@@ -4266,6 +4275,49 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     ErrorReport.record(e)
                     modelError = e.message ?: e.javaClass.simpleName
                     downloadFailed(m.YUE_LABEL, modelError!!)
+                    say("install failed. $modelError", bad = true)
+                }
+            } finally {
+                viewModelScope.launch {
+                    installing = null
+                    installProgress = null
+                    refreshMusicYue()
+                }
+            }
+        }
+    }
+
+    private val MUSIC_YUE_VAE_INSTALL_ID = "music-yue-vae-tool"
+
+    /**
+     * ⭐ Review music-4: YuE2's VAE alone, asked for by a Run on an imported YuE2 ([MusicNode.yueDownload]). No card of its
+     * own: the popup shows its progress, and the YuE2 3B card is read again after it.
+     */
+    fun installMusicYueVae() {
+        if (installing != null) return
+        val ctx = getApplication<Application>()
+        val m = com.abrah.nightmare.music.MusicModel
+        installing = MUSIC_YUE_VAE_INSTALL_ID
+        cancelInstall = false
+        modelError = null
+        installProgress = ModelInstaller.Progress("starting", 0, m.YUE_VAE_FILES.bytes)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                m.installYueVae(ctx, onProgress = { p -> viewModelScope.launch { tickProgress(p) } }, isCancelled = { cancelInstall })
+                viewModelScope.launch {
+                    say("installed ${m.YUE_VAE_LABEL}")
+                    downloadSucceeded(m.YUE_VAE_LABEL)
+                }
+            } catch (e: ModelInstaller.Cancelled) {
+                viewModelScope.launch {
+                    downloadCancelled()
+                    say("download cancelled", bad = true)
+                }
+            } catch (e: Exception) {
+                viewModelScope.launch {
+                    ErrorReport.record(e)
+                    modelError = e.message ?: e.javaClass.simpleName
+                    downloadFailed(m.YUE_VAE_LABEL, modelError!!)
                     say("install failed. $modelError", bad = true)
                 }
             } finally {

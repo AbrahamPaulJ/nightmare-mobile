@@ -95,17 +95,25 @@ object MusicNode : NodeType {
      */
     internal fun downloadFor(
         model: String?, ace: Boolean, xl: Boolean, yue: Boolean, xlRuns: Boolean,
-        flash: Boolean = false, flashRuns: Boolean = false, yueRuns: Boolean = true,
+        flash: Boolean = false, flashRuns: Boolean = false, yueRuns: Boolean = true, yueVae: Boolean = yue,
     ): String? = when {
         // ⭐ Flash is one file of its own; ⚠ on a chip it may not run on it asks nothing ([FLASH_NEEDS_NPU] says why).
         isFlash(model) -> com.abrah.nightmare.NeedsDownload.MUSIC_FLASH.takeIf { flashRuns && !flash }
         // ⭐ An imported YuE2 runs with the shipped one's VAE, an imported ACE DiT with ACE's text encoder, VAE and planner.
-        isYue(model) -> com.abrah.nightmare.NeedsDownload.MUSIC_YUE.takeIf { yueRuns && !yue }
+        isYue(model) -> if (yueRuns) yueDownload(model == YUE, yue, yueVae) else null
         else -> when (model) {
             XL -> com.abrah.nightmare.NeedsDownload.MUSIC_XL.takeIf { xlRuns && !xl }
             else -> com.abrah.nightmare.NeedsDownload.MUSIC.takeIf { !ace }
         }
     }
+
+    /**
+     * ⚠ Pure: YuE2's download, or null: the shipped model needs both its files ([yue]), an import only the VAE ([yueVae]),
+     * since it is the backbone itself (review music-4: an import asked for the 3.8 GB YuE2 3B it never reads).
+     */
+    internal fun yueDownload(shipped: Boolean, yue: Boolean, yueVae: Boolean): String? =
+        if (shipped) com.abrah.nightmare.NeedsDownload.MUSIC_YUE.takeIf { !yue }
+        else com.abrah.nightmare.NeedsDownload.MUSIC_YUE_VAE.takeIf { !yueVae }
 
     /** ⭐ The Model choice in words ("ACE-Step 1.5 XL"), never the stored id ("xl"). */
     fun modelLabel(id: String): String = when (id) {
@@ -687,10 +695,14 @@ object MusicNode : NodeType {
         val caps = chipCaps(context)
         // ⚠ The harness's device override still runs it, for measuring.
         if (deviceOverride == null && caps != null && !MusicModel.yueRuns(caps.arch, caps.ditNoHmx)) throw IllegalStateException(YUE_NOT_HERE)
-        if (!MusicModel.isYueInstalled(context)) {
+        yueDownload(r0.imported == null, MusicModel.isYueInstalled(context), MusicModel.isYueVaeInstalled(context))?.let { need ->
             throw com.abrah.nightmare.NeedsDownload(
-                com.abrah.nightmare.NeedsDownload.MUSIC_YUE,
-                "Music with YuE2 needs ${MusicModel.YUE_LABEL} (${MusicModel.YUE_FILES.bytes / 1_000_000} MB): download it in Models, Music",
+                need,
+                if (need == com.abrah.nightmare.NeedsDownload.MUSIC_YUE) {
+                    "Music with YuE2 needs ${MusicModel.YUE_LABEL} (${MusicModel.YUE_FILES.bytes / 1_000_000} MB): download it in Models, Music"
+                } else {
+                    "Music with an imported YuE2 model needs ${MusicModel.YUE_VAE_LABEL} (${MusicModel.YUE_VAE_FILES.bytes / 1_000_000} MB)"
+                },
             )
         }
         // ⭐ P4: a Cover is transcribed into its score first, unless a Score was typed in.
