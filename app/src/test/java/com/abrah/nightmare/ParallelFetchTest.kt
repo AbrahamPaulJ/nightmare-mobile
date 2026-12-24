@@ -9,6 +9,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +62,9 @@ class ParallelFetchTest {
             val length = if (pageLength) "Content-Length: ${page.size}\r\n" else ""
             out.write("HTTP/1.1 200 OK\r\n${length}Connection: close\r\n\r\n".toByteArray())
             out.write(page)
+        } else if (path == "/nolength") {
+            out.write("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".toByteArray())
+            out.write(body)
         } else if (path == "/new" && range != null) {
             val (a, b) = range.removePrefix("bytes=").split('-')
             val start = a.toInt()
@@ -161,6 +165,26 @@ class ParallelFetchTest {
             assertNotNull(runCatching { ModelInstaller.fetch(at("/page"), d, body.size.toLong(), "downloading", {}) }.exceptionOrNull())
             assertFalse("error page names its size: $named", File(d.path + ".part").exists() || d.exists())
         }
+    }
+
+    /**
+     * Review fix of downloads-1: a 200 that names no size, cancelled mid-way, keeps what arrived (its bytes are the
+     * head of the file), and the next try resumes it with a range. Deleting it made every stall and cancel start over.
+     */
+    @Test
+    fun aCancelledDownloadWithNoSizeKeepsItsPart() {
+        ModelInstaller.parallelMinBytes = Long.MAX_VALUE
+        val d = dest()
+        var polls = 0
+        val e = runCatching {
+            ModelInstaller.fetch(at("/nolength"), d, body.size.toLong(), "downloading", {}, { ++polls > 3 })
+        }.exceptionOrNull()
+        assertTrue("cancelled, got $e", e is ModelInstaller.Cancelled)
+        val part = File(d.path + ".part")
+        assertTrue("the part was kept", part.exists() && part.length() > 0 && part.length() < body.size)
+        ModelInstaller.fetch(url, d, body.size.toLong(), "downloading", {})
+        assertArrayEquals(body, d.readBytes())
+        assertEquals("resumed with one range", 1, ranged.get())
     }
 
     /** ⭐ downloads-2: a file re-uploaded at another size is refused, not cut to the old length over four ranges. */

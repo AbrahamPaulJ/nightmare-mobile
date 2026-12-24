@@ -415,8 +415,9 @@ object ModelInstaller {
             if (from > 0) setRequestProperty("Range", "bytes=$from-")
         }
         // ⚠ A part is the head of the file only when it came from a 206 or from a 200 that named the full size.
+        // A 200 with no size that ends short is an error page (deleted below); one cut off by a stall or a cancel
+        // is kept, so the next try resumes it.
         var prefix = false
-        var untrusted = false
         try {
             val code = conn.responseCode
             // ⚠⚠ downloads-1/2: the size the server gives for the WHOLE file must be ours. A mirror's error page
@@ -438,7 +439,6 @@ object ModelInstaller {
             }
             if (!append) from = 0L
 
-            untrusted = !prefix
             conn.inputStream.use { input ->
                 java.io.FileOutputStream(part, append).use { output ->
                     val buf = ByteArray(BUFFER)
@@ -467,11 +467,8 @@ object ModelInstaller {
                     onProgress(Progress(label, written, bytes))
                 }
             }
-            untrusted = false
         } finally {
             conn.disconnect()
-            // ⚠ A body that did not name its size, cut off by an error, a stall or a cancel, is not the head of the file.
-            if (untrusted) part.delete()
         }
 
         if (part.length() == bytes) {
