@@ -342,9 +342,16 @@ object VideoWriter {
         val resolver = ctx.contentResolver
         val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
             ?: error("MediaStore refused to create the entry")
-        resolver.openOutputStream(uri).use { os ->
-            checkNotNull(os) { "could not open $uri for writing" }
-            tmp.inputStream().use { it.copyTo(os) }
+        // ⚠ A copy that fails (most often a full disk part way through a large clip) deletes its pending row, as
+        // ImageSaver.insert does: a pending row is hidden from every gallery, and its partial bytes stayed for days.
+        try {
+            resolver.openOutputStream(uri).use { os ->
+                checkNotNull(os) { "could not open $uri for writing" }
+                tmp.inputStream().use { it.copyTo(os) }
+            }
+        } catch (e: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             values.clear()

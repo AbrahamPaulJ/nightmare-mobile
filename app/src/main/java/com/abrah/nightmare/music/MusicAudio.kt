@@ -479,9 +479,15 @@ object MusicAudio {
         }
         val resolver = context.contentResolver
         val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: error("MediaStore refused the MP3")
-        resolver.openOutputStream(uri).use { os ->
-            checkNotNull(os) { "could not open $uri" }
-            mp3.inputStream().use { it.copyTo(os) }
+        // ⚠ A failed copy deletes its pending row (as ImageSaver.insert does): it is hidden from every player, for days.
+        try {
+            resolver.openOutputStream(uri).use { os ->
+                checkNotNull(os) { "could not open $uri" }
+                mp3.inputStream().use { it.copyTo(os) }
+            }
+        } catch (e: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            throw e
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             values.clear()
