@@ -141,6 +141,42 @@ class HexWanTest {
         assertNull("a block short", HexAnima.wanPack(model))
     }
 
+    /** ⭐ Wan's NPU decoder (engine `dit/232`): the chip's own context, offered to the engine only when both files are whole. */
+    @Test
+    fun theNpuDecoderIsOfferedOnlyWhole() {
+        val gen1 = caps("SM8450", 69)
+        assertEquals(HexAnima.WAN_VAE, HexAnima.wanVaeFor(gen1))
+        assertEquals(HexAnima.WAN_VAE_V79, HexAnima.wanVaeFor(caps("SM8750", 79)))
+        assertNull("no context for its arch", HexAnima.wanVaeFor(caps("SM8550", 73)))
+        for (f in listOf(HexAnima.WAN_VAE, HexAnima.WAN_VAE_V79, HexAnima.WAN_VAERUN)) {
+            assertTrue(f.file, f.bytes > 100_000 && Regex("[0-9a-f]{64}").matches(f.sha256))
+        }
+        val dir = tmp.newFolder("route")
+        val lib = tmp.newFolder("lib")
+        fun put(f: HexAnima.WanFile, short: Long = 0) = java.io.RandomAccessFile(File(dir, f.file), "rw").use { it.setLength(f.bytes - short) }
+        assertTrue("nothing here: the CPU", HexAnima.wanVaeEnv(dir, lib, gen1).isEmpty())
+        put(HexAnima.WAN_VAE)
+        assertTrue("no runner", HexAnima.wanVaeEnv(dir, lib, gen1).isEmpty())
+        put(HexAnima.WAN_VAERUN, short = 1)
+        assertTrue("half a runner", HexAnima.wanVaeEnv(dir, lib, gen1).isEmpty())
+        put(HexAnima.WAN_VAERUN)
+        assertEquals(
+            mapOf(
+                "NM_WAN_VAERUN" to File(dir, HexAnima.WAN_VAERUN.file).absolutePath,
+                "NM_WAN_VAE_CTX" to File(dir, HexAnima.WAN_VAE.file).absolutePath,
+                "NM_WAN_QNN_DIR" to lib.absolutePath,
+            ),
+            HexAnima.wanVaeEnv(dir, lib, gen1),
+        )
+        assertTrue("another chip's context", HexAnima.wanVaeEnv(dir, lib, caps("SM8750", 79)).isEmpty())
+        try {
+            HexAnima.animaVaeOff = true
+            assertTrue("switched off for an A/B", HexAnima.wanVaeEnv(dir, lib, gen1).isEmpty())
+        } finally {
+            HexAnima.animaVaeOff = false
+        }
+    }
+
     /** ⭐ Cancel ends the converter at once, not at its next line (the program here says nothing for a minute). */
     @Test
     fun cancelEndsASilentConverter() {

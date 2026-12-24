@@ -1,0 +1,86 @@
+# The 8 Gen 1's decoder contexts the app downloads today (Anima's and MOSS's, by sha256) on Qualcomm's emulated Hexagon DSP: the x86 build of the
+# QNN HTP backend runs the phone's own context binaries. HexAnima's own runners (vaerun, vaetile) load them, as on the phone.
+# docs/HEXANIMA-V69.md says what this proves and what it does not. Nothing is published.
+name: v69-emulator
+on:
+  workflow_dispatch:
+  push:
+    branches: [v69-emulator-check]
+    paths: [".github/workflows/v69-emulator.yml", "engines/hexanima/emulator_check.py"]
+permissions:
+  contents: read
+env:
+  HX_REF: 12b51a784b78b97aae9239828a496ba5b4a2e1fa
+  REL: https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1
+  TAEHV: https://raw.githubusercontent.com/madebyollin/taehv/fa579a9a726b0a55951998d73e309bfdf0abd342
+  VAE_URL: https://huggingface.co/realrebelai/MOSS-Image_GGUFs/resolve/4f21f583c9213eb2230a09e9b33bfa86605aecf2/MOSS-VAE.safetensors
+  CFG_URL: https://huggingface.co/black-forest-labs/FLUX.2-small-decoder/resolve/a3efc24f613ef42d9428af62fdbd6f5fd8856c4a/config.json
+jobs:
+  decode:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        # 2.50 built the contexts, 2.51 is what the app installs. v79's Anima context is the control: the S25 runs it with the right pictures.
+        include:
+          - { kind: anima, qv: 2.51.0.260929, ctx: anima_vae_v69.bin, sha: 98ffe84a76d7c5435e1c37ebf93d7a144b3da728cf407dd2bdd8736fc20cb7eb }
+          - { kind: anima, qv: 2.50.0.260828, ctx: anima_vae_v69.bin, sha: 98ffe84a76d7c5435e1c37ebf93d7a144b3da728cf407dd2bdd8736fc20cb7eb }
+          - { kind: anima, qv: 2.51.0.260929, ctx: anima_vae_v79.bin, sha: b21d317f4f1bbd1890e4f1a515d91ea5a5f526f9a7db6be69e50b2a7e10d7b88 }
+          - { kind: moss, qv: 2.51.0.260929, ctx: vae_512x512.bin, sha: 647940b6ca68f1f1da62e9d81252d80ce85cfb25417c9aa74f1d699e05a871d8 }
+          - { kind: moss, qv: 2.50.0.260828, ctx: vae_512x512.bin, sha: 647940b6ca68f1f1da62e9d81252d80ce85cfb25417c9aa74f1d699e05a871d8 }
+    name: ${{ matrix.ctx }} on ${{ matrix.qv }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.10" }
+      - name: The emulator, from the SDK's zip by range requests
+        run: |
+          set -euo pipefail
+          python3 -I engines/hexanima/qairt_extract.py ${{ matrix.qv }} "$RUNNER_TEMP/q" include/QNN/ sdk.yaml bin/x86_64-linux-clang/qnn-net-run lib/x86_64-linux-clang/libQnnHtp lib/x86_64-linux-clang/libQnnSystem.so | tail -3
+          grep -E "^(version|build_id)" "$RUNNER_TEMP/q/sdk.yaml"; ls -l "$RUNNER_TEMP/q/lib/x86_64-linux-clang"; nproc; free -g | head -2
+      - name: The app's own context, by its sha256, and HexAnima's runner for this machine
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/c.bin" "$REL/${{ matrix.ctx }}"; echo "${{ matrix.sha }}  $RUNNER_TEMP/c.bin" | sha256sum -c -
+          sudo apt-get update -q; sudo apt-get install -y -q g++-12 libc++1 libc++abi1 2>&1 | tail -1
+          R=${{ matrix.kind == 'moss' && 'moss/mossrun/vaetile' || 'chainrun/vaerun' }}
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/r.cpp" "https://raw.githubusercontent.com/ayanoby/hexanima/$HX_REF/$R.cpp"
+          g++-12 -std=c++17 -O2 -w -D__fp16=_Float16 -I"$RUNNER_TEMP/q/include/QNN" "$RUNNER_TEMP/r.cpp" -o "$RUNNER_TEMP/run" -ldl
+      - name: The decoder's own answer in PyTorch
+        run: |
+          set -euo pipefail
+          pip install -q torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "numpy==1.26.4" safetensors==0.4.5 tqdm==4.67.1 pillow
+          mkdir "$RUNNER_TEMP/w"; cd "$RUNNER_TEMP/w"
+          if [ ${{ matrix.kind }} = moss ]; then
+            pip install -q diffusers==0.40.0 transformers; curl -fsSL --retry 5 -o diffusion_pytorch_model.safetensors "$VAE_URL"; curl -fsSL --retry 5 -o config.json "$CFG_URL"
+            echo "c3bdf94dc67ec69b30ea9fe1fa8340085679cae64d019f7c7e4a9921f1a7f17a  diffusion_pytorch_model.safetensors" | sha256sum -c -
+          else curl -fsSL --retry 5 -O "$TAEHV/taehv.py"; curl -fsSL --retry 5 -O "$TAEHV/safetensors/taew2_1.safetensors"; [ "$(stat -c %s taew2_1.safetensors)" = 22642902 ]; fi
+          cd "$GITHUB_WORKSPACE"; python engines/hexanima/emulator_check.py prep ${{ matrix.kind }} "$RUNNER_TEMP/w" "$RUNNER_TEMP/z" icon.png media/screens.jpg
+      - name: On the emulated DSP
+        run: |
+          set -uo pipefail
+          L=$RUNNER_TEMP/q/lib/x86_64-linux-clang; export LD_LIBRARY_PATH=$L; Z=$RUNNER_TEMP/z; C=engines/hexanima/emulator_check.py; bad=0
+          S=${{ matrix.kind == 'moss' && '"512 512"' || '""' }}
+          for n in 0 1 2; do echo "run $Z/$n.z.f32 $S $Z/$n.got.f32"; done > cmd.txt; echo quit >> cmd.txt; cat cmd.txt
+          time timeout 7200 "$RUNNER_TEMP/run" "$L/libQnnHtp.so" "$L/libQnnSystem.so" "$RUNNER_TEMP/c.bin" < cmd.txt 2>&1 | grep -v LIBNATIVE | tail -30
+          for n in 0 1 2; do echo -n "picture $n: "; python $C compare ${{ matrix.kind }} $Z/$n.ref.f32 $Z/$n.got.f32 40 $Z/$n.png || bad=1; done
+          echo -n "the check itself, picture 0 against picture 1, must fail: "; if python $C compare ${{ matrix.kind }} $Z/0.ref.f32 $Z/1.got.f32 40; then echo "::error::the check is blind"; bad=1; fi
+          exit $bad
+      # December 2026: MOSS's v69 context ran on the S25 (v79) without an error and returned zeros. Does the emulator, told it is an S25, do that too?
+      - name: The v69 context on an emulated S25 (what it does, not a test)
+        if: always() && matrix.ctx != 'anima_vae_v79.bin'
+        continue-on-error: true
+        timeout-minutes: 45
+        run: |
+          set -uo pipefail
+          L=$RUNNER_TEMP/q/lib/x86_64-linux-clang; export LD_LIBRARY_PATH=$L; Z=$RUNNER_TEMP/z; cd "$RUNNER_TEMP"; chmod +x q/bin/x86_64-linux-clang/qnn-net-run
+          echo "$Z/0.z.f32" > l.txt
+          for d in "v79 69" "v69 36"; do set -- $d
+            printf '{"devices":[{"dsp_arch":"%s","soc_model":%s,"cores":[{"perf_profile":"burst"}]}]}' $1 $2 > h.json; printf '{"backend_extensions":{"shared_library_path":"libQnnHtpNetRunExtensions.so","config_file_path":"%s/h.json"}}' "$PWD" > b.json
+            echo "== device $1, soc $2"; timeout 1200 q/bin/x86_64-linux-clang/qnn-net-run --backend "$L/libQnnHtp.so" --retrieve_context c.bin --config_file b.json --input_list l.txt --output_dir o_$1 --log_level warn 2>&1 | grep -v LIBNATIVE | tail -8; echo "exit ${PIPESTATUS[0]}"
+            G=$(find o_$1 -name "*.raw" | head -1); [ -n "$G" ] && python "$GITHUB_WORKSPACE/engines/hexanima/emulator_check.py" compare ${{ matrix.kind }} $Z/0.ref.f32 "$G" 40; done; true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pictures-${{ matrix.ctx }}-${{ matrix.qv }}", path: "${{ runner.temp }}/z/*.png" }

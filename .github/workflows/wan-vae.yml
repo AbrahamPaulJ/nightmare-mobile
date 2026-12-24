@@ -1,0 +1,122 @@
+# Wan 2.2's tiny decoder (TAEHV taew2_2, MIT) for the 8 Gen 1 NPU: a QNN fp16 context that decodes ONE latent frame of 512x512 and hands its
+# 9 states back (engines/hexanima/export_vae_wan.py); wanvae (wanvae.cpp) makes a clip of any size from it in overlapping tiles. This checks the converted graph on
+# the SDK's x86 CPU backend, on real latents of the S25. The contexts themselves then run on the emulated DSP (below). Artifact only, nothing is published.
+name: wan-vae
+on:
+  workflow_dispatch:
+  push:
+    branches: [v69-wan-npu]
+    paths: [".github/workflows/wan-vae.yml", "engines/hexanima/export_vae_wan.py", "engines/hexanima/build_wan_vae.sh", "engines/hexanima/wanvae.cpp", "engines/hexanima/wanvae_check.py"]
+permissions:
+  contents: read
+env:
+  QV: "2.50.0.260828"
+  TAEHV: https://raw.githubusercontent.com/madebyollin/taehv/fa579a9a726b0a55951998d73e309bfdf0abd342
+jobs:
+  wan:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore the QAIRT zip
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/qairt-zip
+          key: qairt-zip-${{ env.QV }}
+
+      - name: Download the QAIRT SDK
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p ~/qairt-zip
+          URL="https://softwarecenter.qualcomm.com/api/download/software/sdks/Qualcomm_AI_Runtime_Community/All/$QV/v$QV.zip"
+          want=$(curl -s -o /dev/null -D - -L -r 0-0 "$URL" | grep -i '^content-range' | tail -1 | tr -d '\r' | sed 's|.*/||')
+          curl -sS -L --fail --retry 5 --retry-delay 10 -o ~/qairt-zip/qairt.zip "$URL"
+          got=$(stat -c %s ~/qairt-zip/qairt.zip)
+          if [ "$got" != "$want" ]; then echo "::error::downloaded $got bytes, expected $want"; exit 1; fi
+
+      - name: Unpack the parts the converter and the generator need
+        run: |
+          set -euo pipefail
+          mkdir -p ~/sdk
+          unzip -q ~/qairt-zip/qairt.zip "qairt/$QV/bin/*" "qairt/$QV/lib/python/*" "qairt/$QV/lib/x86_64-linux-clang/*" \
+            "qairt/$QV/include/QNN/*" "qairt/$QV/sdk.yaml" -d ~/sdk
+          echo "QAIRT_ROOT=$HOME/sdk/qairt/$QV" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Python environment (QAIRT's pinned packages, torch CPU, onnx)
+        run: |
+          set -euo pipefail
+          python -m venv ~/venv
+          . ~/venv/bin/activate
+          python -m pip install -q --upgrade pip
+          python "$QAIRT_ROOT/bin/check-python-dependency" | tail -5
+          pip install -q torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q onnx==1.16.1 onnxruntime==1.17.1 "numpy==1.26.4" safetensors==0.4.5 tqdm==4.67.1
+          sudo apt-get update -q
+          sudo apt-get install -y -q libc++1 libc++abi1 libtinfo5 2>&1 | tail -1 || true
+
+      - name: TAEHV and its weights
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/taehv"; cd "$RUNNER_TEMP/taehv"
+          curl -fsSL --retry 5 -O "$TAEHV/taehv.py"; curl -fsSL --retry 5 -O "$TAEHV/safetensors/taew2_2.safetensors"
+          [ "$(stat -c %s taew2_2.safetensors)" = 22848048 ] || { echo "::error::taew2_2 size"; exit 1; }
+          . ~/venv/bin/activate
+      - name: Export, convert, build the contexts
+        run: |
+          set -euo pipefail
+          . ~/venv/bin/activate
+          xz -dk engines/hexanima/wan-vae-latents.f32.xz -c > "$RUNNER_TEMP/lat.f32"
+          python engines/hexanima/wanvae_check.py tile "$RUNNER_TEMP/lat.f32" 30 52 32 "$RUNNER_TEMP/lat32.f32"
+          bash engines/hexanima/build_wan_vae.sh "$QAIRT_ROOT" "$RUNNER_TEMP/taehv" "$RUNNER_TEMP/wctx" "v69:36 v79:69" 32 32 "$RUNNER_TEMP/lat32.f32"
+      - name: The converted graph on the x86 CPU backend, three frames with their states
+        timeout-minutes: 25
+        run: |
+          set -euo pipefail
+          . ~/venv/bin/activate
+          set +u; source "$QAIRT_ROOT/bin/envsetup.sh" >/dev/null; set -u
+          cd "$RUNNER_TEMP/wctx"; LIB=$QAIRT_ROOT/lib/x86_64-linux-clang; O=wan_vae_32x32.onnx
+          qairt-converter --onnx_no_simplification --input_network $O --output_path fp32.dlc > fp32.log 2>&1 || { tail -30 fp32.log; exit 1; }
+          for t in 0 1 2; do l=""; for n in z s0 s1 s2 s3 s4 s5 s6 s7 s8; do l="$l $n:=$PWD/$O.in/$t.$n.bin"; done; echo "${l# }"; done > inputs.txt
+          qnn-net-run --backend "$LIB/libQnnCpu.so" --model "$LIB/libQnnModelDlc.so" --dlc_path fp32.dlc --input_list inputs.txt --output_dir cpu_out --log_level warn
+          ls cpu_out/Result_0; for t in 0 1 2; do for n in img n0 n4 n8; do echo -n "frame $t $n: "; python -I "$GITHUB_WORKSPACE/engines/hexanima/compare_raw.py" cpu_out/Result_$t/$n.raw $O.ref/$t.$n.bin --min-psnr 80 | tail -1; done; done
+      - name: The runner, for the phone and for this machine
+        run: |
+          set -euo pipefail
+          NDK=$(ls -d "$ANDROID_HOME"/ndk/27.* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin; mkdir -p "$RUNNER_TEMP/wctx/bin"
+          "$NDK/clang++" --target=aarch64-linux-android29 -std=c++17 -O2 -w -static-libstdc++ -I"$QAIRT_ROOT/include/QNN" engines/hexanima/wanvae.cpp -o "$RUNNER_TEMP/wctx/bin/libwanvae.so" -ldl -llog
+          "$NDK/llvm-strip" --strip-all "$RUNNER_TEMP/wctx/bin/libwanvae.so"; "$NDK/llvm-readelf" -d "$RUNNER_TEMP/wctx/bin/libwanvae.so" | grep NEEDED
+          if "$NDK/llvm-readelf" -d "$RUNNER_TEMP/wctx/bin/libwanvae.so" | grep NEEDED | grep -vE '\[(liblog|libc|libm|libdl)\.so\]'; then echo "::error::not only system libraries"; exit 1; fi
+          sudo apt-get install -y -q g++-12 2>&1 | tail -1
+          g++-12 -std=c++17 -O2 -w -I"$QAIRT_ROOT/include/QNN" engines/hexanima/wanvae.cpp -o "$RUNNER_TEMP/wanvae" -ldl
+      # Qualcomm's x86 build of the HTP backend emulates the DSP and takes these fp16 contexts, v69's too (run 51404581951): about 28 s a tile.
+      - name: The phone's own contexts on the emulated DSP, through the runner
+        timeout-minutes: 40
+        run: |
+          set -uo pipefail
+          . ~/venv/bin/activate
+          set +u; source "$QAIRT_ROOT/bin/envsetup.sh" >/dev/null; set -u
+          LIB=$QAIRT_ROOT/lib/x86_64-linux-clang; C=engines/hexanima/wanvae_check.py; cd "$GITHUB_WORKSPACE"; bad=0
+          python $C cut "$RUNNER_TEMP/lat.f32" 30 52 3 "$RUNNER_TEMP/wide.f32"; python $C cut "$RUNNER_TEMP/lat.f32" 30 52 2 "$RUNNER_TEMP/tall.f32" turn
+          python -c "import numpy as np,sys; np.fromfile(sys.argv[1],np.float32).reshape(48,-1,30,52)[:,:2,:20,:30].copy().tofile(sys.argv[2])" "$RUNNER_TEMP/lat.f32" "$RUNNER_TEMP/small.f32"
+          look() {  # look ARCH NAME W H T MIN_DB
+            echo "== $1 $2: $(($3 * 16))x$(($4 * 16)), $5 latent frames"; O=$RUNNER_TEMP/p.u8; rm -f "$O"
+            printf 'decode %s %s %s %s %s\nquit\n' $3 $4 $5 "$RUNNER_TEMP/$2.f32" "$O" | timeout 900 "$RUNNER_TEMP/wanvae" "$LIB/libQnnHtp.so" "$LIB/libQnnSystem.so" "$RUNNER_TEMP/wctx/wan_vae_32x32_$1.bin" 2>&1 | grep -v LIBNATIVE | tail -20
+            [ -s "$O" ] && python $C compare "$RUNNER_TEMP/taehv" "$RUNNER_TEMP/$2.f32" $4 $3 "$O" $6 || { echo "::error::$1 $2"; bad=1; }; }
+          look v69 wide 52 30 3 40; look v69 tall 30 52 2 40; look v69 small 30 20 2 35; look v79 wide 52 30 3 40
+          exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          # A failed run keeps what it built (did v69 compile?), under a name nobody takes for a checked context.
+          name: ${{ job.status == 'success' && 'wan-vae' || 'wan-vae-failed' }}
+          path: |
+            ${{ runner.temp }}/wctx/*.bin
+            ${{ runner.temp }}/wctx/*.info.json
+            ${{ runner.temp }}/wctx/bin/*

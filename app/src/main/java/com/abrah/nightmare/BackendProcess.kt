@@ -1243,6 +1243,7 @@ object BackendProcess {
                         val cancelled = { job?.isActive == false }
                         HexAnima.install(context, wan = hexWan, onSay = { say(it); onPrepare(it) }, isCancelled = cancelled)
                         if (hexWan) HexAnima.prepareWan(context, model, cancelled = cancelled) { say(it.trim()); onPrepare(it) }
+                            .also { HexAnima.ensureWanVae(context, cancelled = cancelled) { l -> say(l); onPrepare(l) } }
                         else if (HexAnima.wantsMossSpec(spec)) HexAnima.prepareMoss(context, model, cancelled = cancelled) { Log.i(TAG, "mossconv: $it") }
                         else HexAnima.prepareAnima(context, model, cancelled = cancelled) { Log.i(TAG, "animaconv: $it") }
                             .also { HexAnima.ensureAnimaVae(context, cancelled = cancelled) }

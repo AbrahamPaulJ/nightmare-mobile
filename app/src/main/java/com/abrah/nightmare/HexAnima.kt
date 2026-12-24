@@ -240,7 +240,7 @@ object HexAnima {
         "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/hexanima-v69-1/anima_vae_v79.bin",
     )
 
-    /** ⚠ Test only (the harness's `hexanima vae_cpu`): Anima decodes on the CPU on the route, for an A/B. */
+    /** ⚠ Test only (the harness's `hexanima vae_cpu`): Anima and Wan decode on the CPU on the route, for an A/B. */
     @Volatile var animaVaeOff: Boolean = false
 
     /** The decoder context this chip runs, or null (no context for its arch: the CPU decodes). */
@@ -527,7 +527,7 @@ object HexAnima {
 
     fun wanEnv(context: Context, pack: File): Map<String, String> {
         val work = wanWork(context)
-        return mapOf(
+        return wanVaeEnv(dir(context), BackendProcess.runtimeDir(context), DeviceProbe.caps()) + mapOf(
             "NM_WAN_EXTERN" to bin(context, "wanrun").absolutePath,
             "NM_WAN_PACK" to pack.absolutePath,
             "NM_WAN_WORK" to work.absolutePath,
@@ -536,6 +536,61 @@ object HexAnima {
             "NM_MOSS_TIMEOUT" to "$WAN_SILENCE_S",
             "NM_DIT_BACKEND" to BlankDiagnosis.CPU_ALL,
         )
+    }
+
+    /**
+     * ⭐ Wan's decoder on the NPU (engine `dit/232`): `wanvae` and this chip's context of TAEHV `taew2_2`, one 512 px tile whatever the
+     * clip's size, both from `wan-vae.yml`. The 8 Gen 1's decode on the CPU is the clip's longest stage. The engine compares a phone's first
+     * clip with the CPU's decode and falls back to it on any failure; without these files it decodes on the CPU as before.
+     * v69 for the route, checked on Qualcomm's emulated DSP; v79 only for the S25's tests.
+     */
+    val WAN_VAERUN = WanFile("libwanvae.so", 804_496L, "370f1a93d115794d4f2df347a2b050dd415bd2ac693da3a3a791790456b0b58f")
+    val WAN_VAE = WanFile("wan_vae_32x32_v69.bin", 20_663_624L, "e93a75350a1f6c5b373e5d99c170d3d8253bb9b0a06ea91f3c4e5e9e03e0035b")
+    val WAN_VAE_V79 = WanFile("wan_vae_32x32_v79.bin", 20_766_024L, "8b263f4ff5d025c41e95d169608bf812d767e7a04a9f8919c6bf612e2d3040ad")
+
+    /** A file of the [WAN_VAE_RELEASE] release, by its exact bytes: one of them is run. */
+    data class WanFile(val file: String, val bytes: Long, val sha256: String) {
+        val url get() = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/$WAN_VAE_RELEASE/$file"
+    }
+    const val WAN_VAE_RELEASE = "hexanima-wanvae-1"
+
+    fun wanVaeFor(caps: DeviceProbe.Caps): WanFile? = when {
+        chip(caps) -> WAN_VAE
+        caps.known && caps.arch == 79 -> WAN_VAE_V79
+        else -> null
+    }
+
+    /** What [wanEnv] adds when both files are here, else nothing. ⚠ Pure but for the file sizes. */
+    fun wanVaeEnv(dir: File, runtime: File, caps: DeviceProbe.Caps): Map<String, String> {
+        val ctx = wanVaeFor(caps)?.takeIf { !animaVaeOff } ?: return emptyMap()
+        if (listOf(ctx, WAN_VAERUN).any { File(dir, it.file).length() != it.bytes }) return emptyMap()
+        return mapOf(
+            "NM_WAN_VAERUN" to File(dir, WAN_VAERUN.file).absolutePath,
+            "NM_WAN_VAE_CTX" to File(dir, ctx.file).absolutePath,
+            "NM_WAN_QNN_DIR" to runtime.absolutePath,
+        )
+    }
+
+    /** ⭐ Fetches them (22 MB) once, best effort like [ensureAnimaVae]: a failure is logged and the CPU decodes. ⚠ Blocking. */
+    fun ensureWanVae(context: Context, caps: DeviceProbe.Caps = DeviceProbe.caps(), cancelled: () -> Boolean = { false }, onSay: (String) -> Unit = {}) {
+        val missing = listOf(wanVaeFor(caps) ?: return, WAN_VAERUN).filter { File(dir(context), it.file).length() != it.bytes }
+        if (missing.isNotEmpty()) onSay("downloading Wan's decoder for this phone's NPU, ${missing.sumOf { it.bytes } / 1_000_000} MB, once")
+        for (f in missing) {
+            val dest = File(dir(context), f.file)
+            val part = File(dest.path + ".part")
+            try {
+                download(f.url, null, part, f.bytes, {}, cancelled)
+                if (part.length() != f.bytes || sha256(part) != f.sha256 || !part.renameTo(dest)) throw IOException("${f.file}: not the release's file")
+            } catch (e: ModelInstaller.Cancelled) {
+                // ⚠ As the converter's cancel: any other exception here would turn the route off ([BackendProcess]'s routeFailure).
+                throw kotlinx.coroutines.CancellationException("cancelled while Wan's decoder was being downloaded")
+            } catch (e: Exception) {
+                part.delete()
+                if (cancelled()) throw kotlinx.coroutines.CancellationException("cancelled while Wan's decoder was being downloaded")
+                Log.w(TAG, "Wan's decoder: ${e.message}; the CPU decodes")
+                return
+            }
+        }
     }
 
     /**

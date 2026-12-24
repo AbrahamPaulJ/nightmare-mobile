@@ -161,7 +161,7 @@ jobs:
 
       # An fp32 DLC of the same ONNX on the SDK's x86 CPU backend against the fp32 torch output of the same z: proves the
       # converted graph (layout, GroupNorm, attention) before any phone. (The fp16 DLC is rejected by the CPU backend, run
-      # 49069602825: "OpConfig validation failed for Transpose".) The HTP context itself cannot run on an x86 runner.
+      # 49069602825: "OpConfig validation failed for Transpose".) The contexts themselves run on the emulated DSP: v69-emulator.yml.
       - name: Check the converted graph against torch on the CPU backend
         continue-on-error: true
         timeout-minutes: 25
