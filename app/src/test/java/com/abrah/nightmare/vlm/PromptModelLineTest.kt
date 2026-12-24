@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w320dp-h640dp-xxhdpi")
+@Config(qualifiers = "w320dp-h640dp-xxhdpi")
 class PromptModelLineTest {
     @get:Rule(order = FastIdle.OUTER)
     val fastIdle = FastIdle()
