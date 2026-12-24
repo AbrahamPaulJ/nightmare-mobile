@@ -1,18 +1,25 @@
 #!/usr/bin/env bash
 # Which Gradle tasks and --tests filters this app-tests run passes (.github/workflows/app-tests.yml).
 #
-#   bash .github/ci/pick_tests.sh <variant> <out-file>
+#   bash .github/ci/pick_tests.sh <variant> <out-file> goldens|no-goldens
 #
 # The filters come from the workflow_dispatch input TESTS (spaces or commas between them) or else from the
 # branch's .ci/tests.txt (one Gradle --tests filter per line, # for comments). Neither: the whole suite, the way
 # the project runs it before a release (verifyRoborazzi<variant>, which runs test<variant>UnitTest with the
-# goldens verified and then testResultsFullscreen in its own JVM).
+# goldens verified and then testResultsFullscreen in its own JVM). With no-goldens the same tests run through
+# test<variant>UnitTest, where Roborazzi compares nothing: for Linux, whose text rendering differs from the
+# Windows PC the goldens were recorded on.
 #
 # Writes one Gradle argument per line to <out-file>, and mode=full|filtered plus filters=<count> to GITHUB_OUTPUT.
 set -euo pipefail
 set -f  # filters like *FooTest are patterns for Gradle, never file globs
 variant="$1"
 out="$2"
+case "$3" in
+    goldens) task="verifyRoborazzi$variant" ;;
+    no-goldens) task="test${variant}UnitTest" ;;
+    *) echo "goldens or no-goldens, not $3" >&2; exit 2 ;;
+esac
 
 filters=()
 if [ -n "${TESTS:-}" ]; then
@@ -28,10 +35,10 @@ fi
 
 : > "$out"
 if [ ${#filters[@]} -eq 0 ]; then
-    echo "verifyRoborazzi$variant" >> "$out"
+    echo "$task" >> "$out"
     echo "mode=full" >> "$GITHUB_OUTPUT"
     echo "filters=0" >> "$GITHUB_OUTPUT"
-    echo "The whole suite: verifyRoborazzi$variant"
+    echo "The whole suite: $task"
     exit 0
 fi
 
@@ -46,7 +53,7 @@ for f in "${filters[@]}"; do
     esac
 done
 if [ ${#rest[@]} -gt 0 ]; then
-    echo "verifyRoborazzi$variant" >> "$out"
+    echo "$task" >> "$out"
     for f in "${rest[@]}"; do printf -- '--tests\n%s\n' "$f" >> "$out"; done
     [ $own = 1 ] || printf -- '-x\ntestResultsFullscreen\n' >> "$out"
 else

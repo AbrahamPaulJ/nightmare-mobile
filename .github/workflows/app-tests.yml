@@ -95,14 +95,26 @@ jobs:
         run: bash ./gradlew --console=plain compile${{ steps.v.outputs.name }}Kotlin compile${{ steps.v.outputs.name }}UnitTestKotlin
 
   tests:
-    name: unit tests (${{ matrix.os }})
+    name: ${{ matrix.label }}
     needs: foxlet
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          # Fast: every test, but Roborazzi compares no golden. Measured 2026-12-24 (run 51496967400): 20 goldens differ
+          # on Linux by a few anti-aliased text pixels (LooksRowTest and its Narrow* sweeps, IconHintShotsTest), and
+          # all of them verify on Windows, where they were recorded.
+          - os: ubuntu-latest
+            label: unit tests (Linux, goldens not compared)
+            goldens: no-goldens
+            note: "Screenshot goldens are NOT compared on this job (Linux draws text a few pixels differently): the Windows job verifies them."
+          # The PC's own check: verifyRoborazzi, every test with every golden verified.
+          - os: windows-latest
+            label: unit tests and goldens (Windows)
+            goldens: goldens
+            note: "Every test, with the screenshot goldens verified (verifyRoborazzi), as on the PC before a release."
     defaults:
       run:
         shell: bash
@@ -136,7 +148,7 @@ jobs:
         id: pick
         env:
           TESTS: ${{ inputs.tests }}
-        run: bash .github/ci/pick_tests.sh "${{ steps.v.outputs.name }}" "$RUNNER_TEMP/gradle-args"
+        run: bash .github/ci/pick_tests.sh "${{ steps.v.outputs.name }}" "$RUNNER_TEMP/gradle-args" ${{ matrix.goldens }}
       - name: Run the tests
         id: run
         run: |
@@ -150,8 +162,8 @@ jobs:
       - name: Failures summary
         if: always()
         run: |
-          python .github/ci/test_summary.py failures.md "Unit tests on ${{ runner.os }} (${{ steps.pick.outputs.mode }})" \
-            "Gradle exit code: ${{ steps.run.outputs.code }}"
+          python .github/ci/test_summary.py failures.md "${{ matrix.label }}, ${{ steps.pick.outputs.mode }} run" \
+            "${{ matrix.note }}" "Gradle exit code: ${{ steps.run.outputs.code }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
