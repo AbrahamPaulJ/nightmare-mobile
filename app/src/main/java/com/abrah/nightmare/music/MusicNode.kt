@@ -115,17 +115,40 @@ object MusicNode : NodeType {
     }
 
     /**
-     * ⚠ Pure: the Model choices this chip runs, by the run's own gates ([MusicModel.flashRuns], [MusicModel.xlRuns],
-     * [MusicModel.yueRuns]) and the Models tab's. The node's [current] value always stays, as the video Model chooser
-     * keeps its node's type (review knob-parity-1: an 8 Gen 3 was offered Flash, and the run refused it).
+     * ⚠ Pure: whether this chip runs [model] (a Model value: a shipped one or an import's id), by the run's own gates
+     * ([MusicModel.flashRuns], [MusicModel.xlRuns], [MusicModel.yueRuns]). ACE-Step 1.5 and an imported one run everywhere.
+     * ⭐ The one answer the node's Model list ([modelsOffered]) and the model's card in Models
+     * ([com.abrah.nightmare.ui.musicCardOffer]) both show.
      */
-    fun modelsOffered(ids: List<String>, current: String?, caps: DeviceProbe.Caps): List<String> = ids.filter { id ->
-        id == current || when {
-            isFlash(id) -> MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong)
-            isYue(id) -> MusicModel.yueRuns(caps.arch, caps.musicNpuWrong)
-            id == XL -> MusicModel.xlRuns(caps.arch, caps.known, caps.musicNpuWrong)
-            else -> true
-        }
+    fun runsOn(model: String?, caps: DeviceProbe.Caps): Boolean = when {
+        isFlash(model) -> MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong)
+        isYue(model) -> MusicModel.yueRuns(caps.arch, caps.musicNpuWrong)
+        model == XL -> MusicModel.xlRuns(caps.arch, caps.known, caps.musicNpuWrong)
+        else -> true
+    }
+
+    /**
+     * ⚠ Pure: the Model choices this chip runs ([runsOn]), as the Models tab shows them. The node's [current] value always
+     * stays, as the video Model chooser keeps its node's type (review knob-parity-1: an 8 Gen 3 was offered Flash, and the
+     * run refused it).
+     */
+    fun modelsOffered(ids: List<String>, current: String?, caps: DeviceProbe.Caps): List<String> =
+        ids.filter { id -> id == current || runsOn(id, caps) }
+
+    /**
+     * ⚠ Pure: whether [model]'s card in Models says "it does not run on this phone: this chip's NPU gets the sound wrong"
+     * (`music_not_here`). Only for a model this chip does not run ([runsOn]), and only where that NPU is the whole reason:
+     * - YuE2, its covers and an imported YuE2 wherever they do not run, [installed] or not ([MusicModel.yueRuns]).
+     * - XL once it is installed (review round four): its card has no Use there and said nothing. Not installed, it keeps
+     *   "this device cannot run it" alone. [MusicModel.xlRuns] refuses a known chip for that NPU and nothing else.
+     * ⚠ Never Flash: it is also refused below v79 and on a chip nobody knows ([MusicModel.flashRuns]), where the sentence
+     * would not be true. ACE-Step 1.5 and an imported one run everywhere.
+     */
+    fun saysNotHere(model: String?, caps: DeviceProbe.Caps, installed: Boolean): Boolean = when {
+        runsOn(model, caps) -> false
+        isYue(model) -> true
+        model == XL -> installed
+        else -> false
     }
 
     /**
