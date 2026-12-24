@@ -1746,13 +1746,14 @@
     <string name="run_on_auto_detail">The app decides. On this phone: %1$s.</string>
     <string name="run_on_npu_detail">The Snapdragon NPU.</string>
     <string name="run_on_auto_int8_detail">The app decides. On this phone: %1$s, faster than 16-bit with a slightly different picture at the same seed. For 16-bit, pick NPU.</string>
-    <string name="run_on_npu_16bit_detail">The Snapdragon NPU in 16-bit. Slower than INT8.</string>
+    <string name="run_on_npu_16bit_detail">The Snapdragon NPU in 16-bit. Slower than INT8. The same seed gives a slightly different picture.</string>
     <string name="run_on_int8">NPU, faster (INT8)</string>
     <string name="run_on_int8_detail">Faster. The picture changes a little at the same seed.</string>
     <string name="run_on_int8_video_detail">Faster for large clips. The clip differs slightly at the same seed.</string>
     <string name="run_on_int8_chip">INT8 mode needs an 8 Gen 3, an 8 Elite or an 8 Elite Gen 5.</string>
     <string name="run_on_int8_weights">This file is 16-bit or a K-quant: INT8 would not make it faster. It needs fp8, Q8_0 or Q4_0 weights.</string>
     <string name="run_on_int8_always">This chip\'s NPU always runs this model in INT8.</string>
+    <string name="run_on_int8_failed">INT8 gave wrong numbers in this phone\'s own test, so it is off here.</string>
     <string name="run_on_gpu_detail">The Adreno GPU. Downloads the GPU engine if this phone does not have it yet.</string>
     <string name="run_on_cpu_detail">Every part on the CPU: slow, but it runs anywhere.</string>
     <string name="run_on_no_opencl">This phone has no OpenCL driver, which the GPU route needs.</string>

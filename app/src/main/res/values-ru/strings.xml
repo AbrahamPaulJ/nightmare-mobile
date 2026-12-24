@@ -1743,13 +1743,14 @@
     <string name="run_on_auto_detail">Выбирает приложение. На этом телефоне: %1$s.</string>
     <string name="run_on_npu_detail">NPU Snapdragon.</string>
     <string name="run_on_auto_int8_detail">Выбирает приложение. На этом телефоне: %1$s, быстрее 16-битного режима, но при том же сиде картинка немного другая. Для 16 бит выберите NPU.</string>
-    <string name="run_on_npu_16bit_detail">NPU Snapdragon в 16-битном режиме. Медленнее, чем INT8.</string>
+    <string name="run_on_npu_16bit_detail">NPU Snapdragon в 16-битном режиме. Медленнее, чем INT8. При том же сиде картинка немного другая.</string>
     <string name="run_on_int8">NPU, быстрее (INT8)</string>
     <string name="run_on_int8_detail">Быстрее. При том же сиде картинка немного меняется.</string>
     <string name="run_on_int8_video_detail">Быстрее для больших клипов. При том же сиде клип немного отличается.</string>
     <string name="run_on_int8_chip">Для режима INT8 нужен 8 Gen 3, 8 Elite или 8 Elite Gen 5.</string>
     <string name="run_on_int8_weights">Этот файл 16-битный или K-quant: INT8 его не ускорит. Нужны веса fp8, Q8_0 или Q4_0.</string>
     <string name="run_on_int8_always">NPU этого чипа всегда запускает эту модель в INT8.</string>
+    <string name="run_on_int8_failed">Проверка на этом телефоне показала, что INT8 считает неверно, поэтому он отключён.</string>
     <string name="run_on_gpu_detail">GPU Adreno. Если на телефоне ещё нет движка для GPU, он будет скачан.</string>
     <string name="run_on_cpu_detail">Всё на CPU: медленно, но работает везде.</string>
     <string name="run_on_no_opencl">На этом телефоне нет драйвера OpenCL, нужного для GPU.</string>
