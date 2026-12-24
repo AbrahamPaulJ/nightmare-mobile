@@ -124,6 +124,31 @@ internal fun describedNothing(context: Context): java.io.IOException =
     java.io.IOException(context.getString(R.string.describe_empty))
 
 /**
+ * ⚠ Pure: the one node [after] has under another name, as (old id, new id), or null. A rename and nothing else: the same
+ * nodes in the same order, that node's own values untouched, and every wire that named it naming it still. ⚠ A node
+ * deleted and another added in one edit is not one: the new node is at the end of the list, or holds other values.
+ */
+internal fun renamedNode(before: Graph, after: Graph): Pair<String, String>? {
+    if (before === after || before.nodes.size != after.nodes.size) return null
+    var at = -1
+    for (i in before.nodes.indices) {
+        if (before.nodes[i].id == after.nodes[i].id) continue
+        if (at >= 0) return null
+        at = i
+    }
+    if (at < 0) return null
+    val from = before.nodes[at].id
+    val to = after.nodes[at].id
+    val moved = before.nodes.map { n ->
+        n.copy(
+            id = if (n.id == from) to else n.id,
+            inputs = n.inputs.mapValues { (_, src) -> if (src.node == from) src.copy(node = to) else src },
+        )
+    }
+    return (from to to).takeIf { moved == after.nodes }
+}
+
+/**
  * ⚠ Pure: whether [draft] can be the draft of the flow [fresh] builds: what feeds its Output is the same node, of the
  * same kind (a video node or not). Saved #8046 (a nubia Z80 Ultra, 1.6.284, a screen recording): Use on MiniMax H3,
  * Text to video, and the canvas stayed on the SD 1.5 Text to image flow. The Text to video draft HELD that flow (a
@@ -7233,8 +7258,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * publishes each step immediately (`CanvasGestures.kt`).
      */
     fun editCanvas(change: (CanvasState) -> CanvasState) {
-        val before = canvas
-        val after = paintedOnGenerated(before, refitFramings(before, change(before)))
+        val live = canvas
+        val edited = change(live)
+        // ⭐ A rename is the SAME node under another name ([renamedNode]). The three checks below ask what an edit
+        // changed by node id, so a new id read as a new node: renaming a picture node was a new photo to
+        // [markNewPictures], and the sampler it feeds was fitted to the whole photo again, its size and its crop gone,
+        // with the crop window opened over the canvas. ⇒ They compare against the canvas as it was WITH the new name,
+        // which differs from the edit in nothing.
+        val before = renamedNode(live.workflow.graph, edited.workflow.graph)
+            ?.let { (from, to) -> live.renameNode(from, to) }
+            ?.takeIf { it.workflow.graph == edited.workflow.graph }
+            ?: live
+        val after = paintedOnGenerated(before, refitFramings(before, edited))
         offerSwitchedOn(before.workflow.graph, after.workflow.graph)
         markNewPictures(before, after)
         // ⚠⚠⚠ **A deleted node's id is free to be reused — [Graph.freeId] hands
@@ -7248,7 +7283,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // node showing a red FAILED border, or a picture belonging to a mask
         // that node never painted) — reported furiously, and rightly, after
         // the first fix shipped and did not cover them.
-        val gone = before.workflow.graph.nodes.map { it.id }.toSet() -
+        val gone = live.workflow.graph.nodes.map { it.id }.toSet() -
             after.workflow.graph.nodes.map { it.id }.toSet()
         for (id in gone) {
             canvasStatus.remove(id)
@@ -7317,8 +7352,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐⭐ Samplers whose photo was just REPLACED, waiting for the new picture to
      * arrive: sampler id -> the preview image id it showed before, so the OLD
      * picture still in the preview map is never mistaken for the new one.
+     * ⚠ Internal for the tests: an entry here IS a fit to come, and nothing else reads it.
      */
-    private val pendingAutoFrame = mutableMapOf<String, String?>()
+    internal val pendingAutoFrame = mutableMapOf<String, String?>()
 
     /**
      * ⚠⚠ The [CanvasState.cropRequest] count, never reset. The editor remembers the last count it
