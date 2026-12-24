@@ -21,4 +21,18 @@ class DocsMatchCodeTest {
         assertEquals("", bare.joinToString("\n"))
         assertTrue("README does not say INT4 ConvRot becomes Q4_0", "INT4 ConvRot files become Q4_0" in readme)
     }
+
+    /** ⭐ The NPU runtime a phone downloads ([QnnPack.FILES]): the shared pair plus its arch's trio, 35.5 to 37.9 MB. */
+    @Test
+    fun theGuideGivesTheNpuRuntimeSize() {
+        val shared = QnnPack.FILES.getValue("libQnnHtp.so").first + QnnPack.FILES.getValue("libQnnSystem.so").first
+        val totals = QnnPack.RUNTIME_ARCHES.associateWith { a ->
+            (shared + listOf("", "Skel", "Stub").sumOf { QnnPack.FILES.getValue("libQnnHtpV$a$it.so").first }) / 1e6
+        }
+        val said = Regex("NPU runtime for your phone's chip \\(about (\\d+)(?: to (\\d+))? MB").find(doc("guide/pages/models/index.md"))
+        val lo = said!!.groupValues[1].toInt()
+        val hi = said.groupValues[2].ifEmpty { said.groupValues[1] }.toInt()
+        val off = totals.filterValues { it < lo - 1 || it > hi + 1 }
+        assertEquals("the guide says $lo to $hi MB", emptyMap<Int, Double>(), off)
+    }
 }

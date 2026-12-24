@@ -8,7 +8,7 @@ import java.security.MessageDigest
 
 /**
  * ⭐⭐ **The QNN runtime, downloaded for this phone's NPU** (the user's call 2026-11-01, `docs/DEVICES.md` §4b): QAIRT
- * 2.51's shared pair (`libQnnHtp.so`, `libQnnSystem.so`) and the ONE arch trio the phone needs (v68 to v85), ~28 MB,
+ * 2.51's shared pair (`libQnnHtp.so`, `libQnnSystem.so`) and the ONE arch trio the phone needs (v68 to v85), 35.5 to 37.9 MB,
  * fetched once into the runtime dir ([BackendProcess.prepareRuntime]) and kept there through app updates. Until
  * 1.6.272 the APK carried every arch's 2.50 trio (52 MB of an 85 MB APK) and a v85 phone laid 2.51 over 2.50.
  *

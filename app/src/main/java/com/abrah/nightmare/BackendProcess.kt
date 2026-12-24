@@ -516,7 +516,7 @@ object BackendProcess {
         if (runtimeArch == arch) runtimeUnpacked?.let { return it }
         val dir = runtimeDir(context).apply { mkdirs() }
         // ⭐⭐ DOWNLOADED for this phone's NPU ([QnnPack], the user 2026-11-01): QAIRT 2.51's shared pair and the
-        // device's arch trio, ~28 MB once, kept through updates. Until 1.6.272 the APK carried all six 2.50 trios
+        // device's arch trio, 35.5 to 37.9 MB once, kept through updates. Until 1.6.272 the APK carried all six 2.50 trios
         // (52 MB) because `libQnnHtp.so` dispatches on the DEVICE's arch and its Skel must be present or NPU init
         // fails outright. ⚠ An SoC we do not recognise gets every arch and lets QNN choose: slower, always correct.
         // A guessed arch is fast and fatal.
