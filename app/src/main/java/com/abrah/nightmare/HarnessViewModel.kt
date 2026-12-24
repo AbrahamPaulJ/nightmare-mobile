@@ -33,6 +33,7 @@ import androidx.lifecycle.viewModelScope
 import com.abrah.nightmare.canvas.runsOn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -5483,7 +5484,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun importLora(uri: android.net.Uri) {
         val ctx = getApplication<Application>()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val result = runCatching {
+            val result = importLock.withLock { runCatching {
                 // ⭐ ONE query: the name, the provider's size and its flags.
                 val doc = pickedDoc(uri)
                 val displayName = doc.name.orEmpty()
@@ -5537,7 +5538,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // match. Only for an id with no path, where the delete is possible.
                 val twin = real == null && uri.authority?.let { it in LoraImport.LOCAL_PROVIDERS } == true && doc.bytes > 0L &&
                     LoraImport.twinIn(roots, displayName, doc.bytes)
-                copyWhole(target) { ctx.contentResolver.openInputStream(uri) }
+                copyWhole(target, replace = false) { ctx.contentResolver.openInputStream(uri) }
                 LoraLibrary.landed(ctx, target, was)
                 LoraInstall.forget(ctx, name)
                 val deleted = LoraImport.shouldDeleteSource(
@@ -5550,7 +5551,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     if (deleted) LoraImport.Outcome.COPIED_DELETED else LoraImport.Outcome.COPIED_KEPT,
                     folder,
                 )
-            }
+            } }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result.fold(
                     onSuccess = { landed ->
@@ -5565,6 +5566,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /**
+     * ⚠⚠ One LoRA or embedding import at a time. Each picks its free name ([LoraImport.freeName]) and then copies for
+     * minutes: two picks of one name at once both chose the same `x_2`, wrote the one `x_2.part` together and the
+     * second landed over the first. Held from the name choice to the landing, so the name is still free then.
+     */
+    private val importLock = kotlinx.coroutines.sync.Mutex()
 
     /** How [importLora] brought a LoRA in, for the line the user is told. */
     private data class LoraLanded(
@@ -6040,7 +6048,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun importEmbedding(uri: android.net.Uri) {
         val ctx = getApplication<Application>()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val result = runCatching {
+            val result = importLock.withLock { runCatching {
                 // ⚠⚠ **Validated by extension, matching upstream exactly** —
                 // `local-dream`'s own `importEmbedding` refuses a picked file
                 // whose name does not end `.safetensors` rather than silently
@@ -6082,9 +6090,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     return@runCatching (if (real != null) java.io.File(real).name else safeName) to false
                 }
                 val name = LoraImport.freeName(safeName) { java.io.File(dir, it).exists() }
-                copyWhole(java.io.File(dir, name)) { ctx.contentResolver.openInputStream(uri) }
+                copyWhole(java.io.File(dir, name), replace = false) { ctx.contentResolver.openInputStream(uri) }
                 name to true
-            }
+            } }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result.fold(
                     onSuccess = { (name, copied) ->
