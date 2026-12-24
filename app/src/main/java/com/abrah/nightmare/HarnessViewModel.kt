@@ -6229,7 +6229,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (installing != null) return
         val ctx = getApplication<Application>()
         val key = CheckpointInstall.keyOf(version)
-        if (loraFetchError?.first == version.id) loraFetchError = null
+        if (loraFetchError?.first == version.fetchKey) loraFetchError = null
         removing(
             "deleted the download of $label",
             refresh = { checkpointsKept = CheckpointInstall.keptKeys(ctx) },
