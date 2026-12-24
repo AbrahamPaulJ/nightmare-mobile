@@ -7746,6 +7746,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             next = next.setParams(n.id, fit + (com.abrah.nightmare.FITTED_TO to tag))
             say("${n.id}: fitted to the picture ${up} will make (${tag})")
         }
+        // ⭐ GitHub #222: a kept 7 is written as 8 before the run, so the page, the picture and its records agree.
+        HexMossKnobs.settled(next.workflow.graph).let { if (it !== next.workflow.graph) next = next.copy(workflow = next.workflow.copy(graph = it)) }
         if (next !== canvas) { canvas = next; saveWorkflow() }
     }
 

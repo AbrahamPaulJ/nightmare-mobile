@@ -166,7 +166,10 @@ class A1111(private val core: ApiCore) {
 
     companion object {
         /** ⚠ Pure: what the picture was made with. [runner]: HexAnima's MOSS one, which reads fewer ([HexMossKnobs.told]). */
-        internal fun used(ran: Map<String, String>, runner: Boolean) = JSONObject(com.abrah.nightmare.HexMossKnobs.told(ran, runner))
+        internal fun used(ran: Map<String, String>, runner: Boolean) = JSONObject(com.abrah.nightmare.HexMossKnobs.told(ran, runner).let { t ->
+            // ⚠ This picture was made just now, so a 7 ran as 8 ([com.abrah.nightmare.HexMossKnobs.settled]).
+            if (runner && t["steps"] == com.abrah.nightmare.HexMossKnobs.NOT_OFFERED.toString()) t + ("steps" to com.abrah.nightmare.HexMossKnobs.STEPS.toString()) else t
+        })
 
         internal fun negativeUsed(asked: String, runner: Boolean): String = if (runner) "" else asked
 

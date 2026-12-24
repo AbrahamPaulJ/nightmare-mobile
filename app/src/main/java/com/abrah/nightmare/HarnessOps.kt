@@ -2961,7 +2961,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         // ⚠ [beginUse]: a cancel landing as that hop returns must not leak the use (no `end`).
         beginUse()
         try {
-            return runRolled(workflow, onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview, freshNextTime)
+            // ⭐ GitHub #222, for the ways in that are not the canvas's Run: the API, the agent, a harness op.
+            return runRolled(workflow.copy(graph = HexMossKnobs.settled(workflow.graph)), onNode, onProgress, onStart, onLog, onWarn, onPhase, pinned, onValue, onPreview, freshNextTime)
         } finally {
             try { releaseBackendIfTooBig() } finally { BackendIdle.end(); RunWakeLock.end() }
         }

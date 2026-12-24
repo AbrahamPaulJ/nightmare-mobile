@@ -1176,7 +1176,7 @@ internal fun SliderRow(
         )
         Slider(
             // ⭐ The thumb sits where the readout says, also for a number the run raises ([Widget.leastAboveZero]).
-            value = toTrack(if (isInt && widget.leastAboveZero != null) widget.raised(shown.roundToInt()).toFloat() else shown),
+            value = toTrack(if (isInt && (widget.leastAboveZero != null || widget.skips != null)) widget.raised(shown.roundToInt()).toFloat() else shown),
             onValueChange = { t ->
                 val v = fromTrack(t)
                 // ⭐ A [Widget.step] snaps to its grid from `min` — 512, 768, …

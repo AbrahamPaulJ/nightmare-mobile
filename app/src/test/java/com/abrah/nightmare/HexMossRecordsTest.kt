@@ -90,6 +90,8 @@ class HexMossRecordsTest {
             SdSampler.MOSS.pictureFacts(asked, size, false, hexMoss = false),
         )
         assertEquals("fewer steps are drawn as asked", "4", HexMossKnobs.told(mapOf("steps" to "4"), true)["steps"])
+        assertEquals("a picture made with 7 before #222 still says so", "7", HexMossKnobs.told(mapOf("steps" to "7"), true)["steps"])
+        assertEquals("one made just now ran as 8", "8", com.abrah.nightmare.api.A1111.used(mapOf("steps" to "7"), true)["steps"])
     }
 
     @Test

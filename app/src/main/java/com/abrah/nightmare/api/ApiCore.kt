@@ -189,7 +189,7 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
             // ⭐ As the canvas does before a Run ([ModelCatalog.hereInstead]).
             for (n in graph.nodes) n.params["model"]?.let { ModelCatalog.hereInstead(ctx, it) }?.let { graph = graph.withParam(n.id, "model", it) }
             modelsMissing(graph, types)?.let { throw ApiError(409, it) }
-            return Prepared(runId, base.copy(graph = graph))
+            return Prepared(runId, base.copy(graph = HexMossKnobs.settled(graph)))
         } catch (e: Throwable) {
             File(uploadsDir, runId).deleteRecursively()
             throw e
