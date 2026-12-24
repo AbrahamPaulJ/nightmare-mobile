@@ -224,7 +224,8 @@ class LoraImportTest {
             for (where in listOf(withAccess, noAccess, appPlace)) {
                 assertEquals(id, LoraImport.Outcome.ALREADY_THERE, outcome(authority, id, where, destBytes = 1_000L))
             }
-            // Another size under that name is another LoRA: copied over it, the original deleted as before.
+            // Another size under that name is another LoRA: copied beside it under the next free name
+            // (theLandingNameOfADifferentFileIsTheNextFreeOne), the original deleted as before.
             assertEquals(id, LoraImport.Outcome.COPIED_DELETED, outcome(authority, id, noAccess, destBytes = 999L))
             // No file of that name: the copy, as before.
             assertEquals(id, LoraImport.Outcome.COPIED_DELETED, outcome(authority, id, noAccess, destBytes = null))
@@ -233,7 +234,7 @@ class LoraImportTest {
 
     @Test
     fun theStatCheckIsOnlyForAnIdWithNoPathFromALocalProvider() {
-        // A cloud pick cannot be a file in _loras: a newer one of the same name and size still replaces it.
+        // A cloud pick cannot be a file in _loras: one of the same name and size lands beside it, under `_2`.
         assertFalse(LoraImport.sameAtDest(drive, null, 1_000L, 1_000L))
         assertFalse(LoraImport.sameAtDest(null, null, 1_000L, 1_000L))
         assertEquals(LoraImport.Outcome.COPIED_KEPT, outcome(drive, "doc=encoded%3D", withAccess, destBytes = 1_000L))
@@ -285,33 +286,114 @@ class LoraImportTest {
 
     @Test
     fun theUserIsToldOneLineOfWhatHappened() {
-        assertEquals("LoRA a.safetensors is already in the LoRA folder", LoraImport.said("a.safetensors", LoraImport.Outcome.ALREADY_THERE, null, false))
+        assertEquals("LoRA a.safetensors is already in the LoRA folder", LoraImport.said("a.safetensors", LoraImport.Outcome.ALREADY_THERE, null))
         assertEquals(
             "imported LoRA a.safetensors (moved, the original is no longer in Download)",
-            LoraImport.said("a.safetensors", LoraImport.Outcome.MOVED, "Download", false),
+            LoraImport.said("a.safetensors", LoraImport.Outcome.MOVED, "Download"),
         )
         assertEquals(
             "imported LoRA a.safetensors (moved, the original was removed)",
-            LoraImport.said("a.safetensors", LoraImport.Outcome.COPIED_DELETED, null, false),
+            LoraImport.said("a.safetensors", LoraImport.Outcome.COPIED_DELETED, null),
         )
-        assertEquals("imported LoRA a.safetensors (the original was kept)", LoraImport.said("a.safetensors", LoraImport.Outcome.COPIED_KEPT, null, false))
+        assertEquals("imported LoRA a.safetensors (the original was kept)", LoraImport.said("a.safetensors", LoraImport.Outcome.COPIED_KEPT, null))
+        // A pick that took the next free name is told that name; nothing was replaced, so nothing says so.
         assertEquals(
-            "imported LoRA a.safetensors, replacing the one of that name (the original was kept)",
-            LoraImport.said("a.safetensors", LoraImport.Outcome.COPIED_KEPT, "Download", true),
+            "imported LoRA a_2.safetensors (the original was kept)",
+            LoraImport.said("a_2.safetensors", LoraImport.Outcome.COPIED_KEPT, "Download"),
         )
         // The reader's fault 1: a file in _loras the app cannot open once All files access is revoked.
         assertEquals(
             "LoRA a.safetensors is in the LoRA folder, but the app needs All files access to read it",
-            LoraImport.said("a.safetensors", LoraImport.Outcome.ALREADY_THERE, null, false, readable = false),
+            LoraImport.said("a.safetensors", LoraImport.Outcome.ALREADY_THERE, null, readable = false),
         )
         // Readable is the default, and it only changes the ALREADY_THERE line.
         assertEquals(
-            LoraImport.said("a.safetensors", LoraImport.Outcome.MOVED, "Download", false),
-            LoraImport.said("a.safetensors", LoraImport.Outcome.MOVED, "Download", false, readable = false),
+            LoraImport.said("a.safetensors", LoraImport.Outcome.MOVED, "Download"),
+            LoraImport.said("a.safetensors", LoraImport.Outcome.MOVED, "Download", readable = false),
         )
-        for (o in LoraImport.Outcome.entries) for (r in listOf(false, true)) for (ok in listOf(false, true)) {
-            val line = LoraImport.said("a.safetensors", o, "Download", r, ok)
-            assertFalse(line, line.contains('\n') || line.contains('\u2014'))
+        for (o in LoraImport.Outcome.entries) for (ok in listOf(false, true)) {
+            val line = LoraImport.said("a.safetensors", o, "Download", ok)
+            assertFalse(line, line.contains('\n') || line.contains('\u2014') || line.contains("replacing"))
         }
+    }
+
+    // ---- a taken name (the owner's answer to the review, 2026-12-24: keep both, add _2) -------------------------
+
+    @Test
+    fun aFreeNameIsKept() {
+        assertEquals("a.safetensors", LoraImport.freeName("a.safetensors") { false })
+    }
+
+    @Test
+    fun aNameTakenOnceGetsTwo() {
+        assertEquals("a_2.safetensors", LoraImport.freeName("a.safetensors") { it == "a.safetensors" })
+    }
+
+    @Test
+    fun aNameTakenTwiceGetsThree() {
+        val taken = setOf("a.safetensors", "a_2.safetensors")
+        assertEquals("a_3.safetensors", LoraImport.freeName("a.safetensors") { it in taken })
+        // A gap is filled: only the names asked about count.
+        assertEquals("a_2.safetensors", LoraImport.freeName("a.safetensors") { it in setOf("a.safetensors", "a_3.safetensors") })
+    }
+
+    @Test
+    fun aCommaInTheNameStaysOutOfTheFreeName() {
+        val safe = LoraImport.destName("my,lora.safetensors", 7L)
+        val free = LoraImport.freeName(safe) { it == "my_lora.safetensors" }
+        assertEquals("my_lora_2.safetensors", free)
+        assertFalse(free.contains(','))
+    }
+
+    @Test
+    fun theExtensionIsKeptAsItWasSpelled() {
+        assertEquals("A_2.SAFETENSORS", LoraImport.freeName("A.SAFETENSORS") { it == "A.SAFETENSORS" })
+        // Only the last dot is the extension; a name with none gets the number at its end.
+        assertEquals("v1.5.detail_2.safetensors", LoraImport.freeName("v1.5.detail.safetensors") { it == "v1.5.detail.safetensors" })
+        assertEquals("a_2", LoraImport.freeName("a") { it == "a" })
+    }
+
+    @Test
+    fun theLandingNameOfADifferentFileIsTheNextFreeOne() {
+        // On disk, the way importLora asks it: a.safetensors (another LoRA, 999 bytes) is in _loras.
+        val dir = tmp.newFolder("_loras")
+        java.io.File(dir, "a.safetensors").writeBytes(ByteArray(999))
+        fun landing(display: String) = LoraImport.freeName(LoraImport.destName(display, 7L)) { java.io.File(dir, it).exists() }
+        // Every way in that is not the same file lands beside it, and the decision rows are as before.
+        for ((authority, id, where, expected) in listOf(
+            Quad(ext, "primary:Download/a.safetensors", withAccess, LoraImport.Outcome.MOVED),
+            Quad(ext, "primary:Download/a.safetensors", noAccess, LoraImport.Outcome.COPIED_DELETED),
+            Quad(dl, "msf:1234", noAccess, LoraImport.Outcome.COPIED_DELETED),
+            Quad(drive, "doc=encoded%3D", withAccess, LoraImport.Outcome.COPIED_KEPT),
+        )) {
+            assertEquals(id, expected, outcome(authority, id, where, destBytes = 999L))
+            assertEquals(id, "a_2.safetensors", landing("a.safetensors"))
+        }
+        // A cloud pick of the very same size is not the same file either: beside it, not over it.
+        assertEquals(LoraImport.Outcome.COPIED_KEPT, outcome(drive, "doc=encoded%3D", withAccess, destBytes = 1_000L))
+        // A second import of another a.safetensors goes on to _3; the first one is never touched.
+        java.io.File(dir, "a_2.safetensors").writeBytes(ByteArray(5))
+        assertEquals("a_3.safetensors", landing("a.safetensors"))
+        assertEquals(999L, java.io.File(dir, "a.safetensors").length())
+        // The same file (an id with no path whose landing name has its size) still lands nowhere new.
+        assertEquals(LoraImport.Outcome.ALREADY_THERE, outcome(dl, "msf:1234", noAccess, bytes = 999L, destBytes = 999L))
+    }
+
+    private data class Quad(val authority: String, val id: String, val where: LoraImport.Where, val expected: LoraImport.Outcome)
+
+    @Test
+    fun anEmbeddingAlreadyThereIsNotCopiedAgain() {
+        val emb = "$root/Download/Nightmare/embeddings"
+        // Its real path is in the folder, in any spelling of the folder.
+        assertTrue(LoraImport.isAlreadyIn(emb, ext, "$emb/neg.safetensors", 10L, 10L))
+        assertTrue(LoraImport.isAlreadyIn(emb, ext, "$root/download/nightmare/EMBEDDINGS/neg.safetensors", 10L, null))
+        // An id with no path from a local provider, and its name there at exactly its size.
+        assertTrue(LoraImport.isAlreadyIn(emb, dl, null, 10L, 10L))
+        // Anything else is another file: the import copies it, under the next free name when the name is taken.
+        assertFalse(LoraImport.isAlreadyIn(emb, dl, null, 10L, 11L))
+        assertFalse(LoraImport.isAlreadyIn(emb, dl, null, 10L, null))
+        assertFalse(LoraImport.isAlreadyIn(emb, drive, null, 10L, 10L))
+        assertFalse(LoraImport.isAlreadyIn(emb, ext, "$root/Download/neg.safetensors", 10L, 10L))
+        assertFalse(LoraImport.isAlreadyIn(emb, ext, "$emb/old/neg.safetensors", 10L, 10L))
     }
 }

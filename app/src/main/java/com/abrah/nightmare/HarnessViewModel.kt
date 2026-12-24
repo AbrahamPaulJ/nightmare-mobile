@@ -5464,8 +5464,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      *    ⚠ The delete is in runCatching: a delete that fails keeps the
      *    original and the import still succeeds. A cloud pick is always kept.
      *
-     * ⚠ A LoRA of the same name in `_loras` is replaced, by the rename as by the
-     * copy, and the line the user is told says so ([LoraImport.said]).
+     * ⚠⚠ Never over another LoRA (the owner's answer, 2026-12-24: keep both,
+     * add _2). When `_loras` holds a DIFFERENT file under the landing name, the
+     * pick lands under the next free one ([LoraImport.freeName]: `x_2`, `x_3`),
+     * by the rename, the copy and the copy then delete alike. The installed LoRA
+     * keeps its weights and its record (notes, favourite, weight, folder); the
+     * new file gets a fresh one, and the line names the name it landed under.
      * ⚠ Unmeasured: a renamed-in file may keep the downloading app as its
      * MediaStore owner, so after All files access is revoked the backend may
      * not read it (a copied one is this app's own). Nothing is lost: granting
@@ -5513,42 +5517,44 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     // ⚠ With the access every file opens; without it a renamed-in
                     // file may not (its owner may be the app that downloaded it).
                     val readable = where.hasAccess || runCatching { java.io.FileInputStream(there).close() }.isSuccess
-                    return@runCatching LoraLanded(there.name, LoraImport.Outcome.ALREADY_THERE, null, false, readable)
+                    return@runCatching LoraLanded(there.name, LoraImport.Outcome.ALREADY_THERE, null, readable)
                 }
-                val replaced = dest.exists()
-                val was = LoraLibrary.held(ctx, dest)
+                // ⚠⚠ Not the same file (the rows above): never over the one there.
+                // A taken name gives the next free one, for every way below.
+                val name = LoraImport.freeName(safeName) { java.io.File(dir, it).exists() }
+                val target = java.io.File(dir, name)
+                val was = LoraLibrary.held(ctx, target)
                 val folder = real?.let { java.io.File(it).parentFile?.name }
                 if (way == LoraImport.Way.RENAME) {
                     val src = java.io.File(real!!)
-                    if (src.isFile && runCatching { src.renameTo(dest) }.getOrDefault(false) && dest.isFile) {
-                        LoraLibrary.landed(ctx, dest, was)
-                        LoraInstall.forget(ctx, safeName)
-                        return@runCatching LoraLanded(safeName, LoraImport.Outcome.MOVED, folder, replaced)
+                    if (src.isFile && !target.exists() && runCatching { src.renameTo(target) }.getOrDefault(false) && target.isFile) {
+                        LoraLibrary.landed(ctx, target, was)
+                        LoraInstall.forget(ctx, name)
+                        return@runCatching LoraLanded(name, LoraImport.Outcome.MOVED, folder)
                     }
                 }
                 // ⚠ Asked BEFORE the copy: after it, the landed file itself would
                 // match. Only for an id with no path, where the delete is possible.
                 val twin = real == null && uri.authority?.let { it in LoraImport.LOCAL_PROVIDERS } == true && doc.bytes > 0L &&
                     LoraImport.twinIn(roots, displayName, doc.bytes)
-                copyWhole(dest) { ctx.contentResolver.openInputStream(uri) }
-                LoraLibrary.landed(ctx, dest, was)
-                LoraInstall.forget(ctx, safeName)
+                copyWhole(target) { ctx.contentResolver.openInputStream(uri) }
+                LoraLibrary.landed(ctx, target, was)
+                LoraInstall.forget(ctx, name)
                 val deleted = LoraImport.shouldDeleteSource(
-                    uri.authority, doc.flags, doc.bytes, dest.length(), real, where, twin,
+                    uri.authority, doc.flags, doc.bytes, target.length(), real, where, twin,
                 ) && runCatching {
                     android.provider.DocumentsContract.deleteDocument(ctx.contentResolver, uri)
                 }.getOrDefault(false)
                 LoraLanded(
-                    safeName,
+                    name,
                     if (deleted) LoraImport.Outcome.COPIED_DELETED else LoraImport.Outcome.COPIED_KEPT,
                     folder,
-                    replaced,
                 )
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result.fold(
                     onSuccess = { landed ->
-                        say(LoraImport.said(landed.name, landed.outcome, landed.folder, landed.replaced, landed.readable), bad = !landed.readable)
+                        say(LoraImport.said(landed.name, landed.outcome, landed.folder, landed.readable), bad = !landed.readable)
                         if (landed.outcome == LoraImport.Outcome.ALREADY_THERE) refreshLoras() else loraAdded()
                     },
                     onFailure = { e ->
@@ -5565,7 +5571,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val name: String,
         val outcome: LoraImport.Outcome,
         val folder: String?,
-        val replaced: Boolean,
         val readable: Boolean = true,
     )
 
@@ -6048,7 +6053,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // first would let a name like "photo.jpg.safetensors" (an
                 // unlikely but possible provider quirk) pass a check it
                 // should not.
-                val displayName = uriDisplayName(uri).orEmpty()
+                // ⭐ ONE query: the name and the provider's size (the same-file check).
+                val doc = pickedDoc(uri)
+                val displayName = doc.name.orEmpty()
                 require(displayName.endsWith(".safetensors", ignoreCase = true)) {
                     "only .safetensors files are supported"
                 }
@@ -6059,13 +6066,29 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // would write outside [dir] if used as-is.
                 val safeName = java.io.File(displayName).name
                     .ifBlank { "embedding_${System.currentTimeMillis()}.safetensors" }
-                copyWhole(java.io.File(dir, safeName)) { ctx.contentResolver.openInputStream(uri) }
-                safeName
+                // ⚠⚠ The LoRA rule (the owner's answer, 2026-12-24: keep both,
+                // add _2): the very same file is not copied again, and a
+                // DIFFERENT file under that name keeps it; the pick takes the
+                // next free name ([LoraImport.freeName]) instead of replacing it.
+                fun canonical(p: String) = runCatching { java.io.File(p).canonicalPath }.getOrDefault(p)
+                val real = LoraImport.realPathOf(
+                    uri.authority,
+                    runCatching { android.provider.DocumentsContract.getDocumentId(uri) }.getOrNull(),
+                    android.os.Environment.getExternalStorageDirectory().path,
+                )?.let(::canonical)
+                val first = java.io.File(dir, safeName)
+                val firstBytes = runCatching { first.takeIf { it.isFile }?.length() }.getOrNull()
+                if (LoraImport.isAlreadyIn(canonical(dir.path), uri.authority, real, doc.bytes, firstBytes)) {
+                    return@runCatching (if (real != null) java.io.File(real).name else safeName) to false
+                }
+                val name = LoraImport.freeName(safeName) { java.io.File(dir, it).exists() }
+                copyWhole(java.io.File(dir, name)) { ctx.contentResolver.openInputStream(uri) }
+                name to true
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 result.fold(
-                    onSuccess = { name ->
-                        say("imported embedding $name")
+                    onSuccess = { (name, copied) ->
+                        say(if (copied) "imported embedding $name" else "embedding $name is already in the embeddings folder")
                         refreshEmbeddings()
                     },
                     onFailure = {

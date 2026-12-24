@@ -13,6 +13,7 @@ import java.io.File
  * |---|---|
  * | its real path is directly in `_loras` | [Outcome.ALREADY_THERE]: nothing copied, nothing deleted (it is the only copy) |
  * | no path, a local provider, and `_loras` already holds its landing name at its exact size ([sameAtDest]) | [Outcome.ALREADY_THERE], the same |
+ * | `_loras` holds a DIFFERENT file under the landing name (any row below) | the pick lands under the next free name ([freeName]: `x_2.safetensors`, then `x_3`); the installed LoRA and its record ([LoraLibrary]: notes, favourite, weight, folder) are untouched, the new file gets a fresh one |
  * | a local path, All files access, models in Download/Nightmare, the pick on the same volume and NOT under a models root | [Outcome.MOVED]: one rename, no second copy ever on disk |
  * | anything else, copied whole, and [shouldDeleteSource] says yes | [Outcome.COPIED_DELETED]: the provider deletes the original |
  * | anything else | [Outcome.COPIED_KEPT]: the original stays where it was |
@@ -22,6 +23,9 @@ import java.io.File
  * a harmless copy; a move would leave that model broken. A pick whose id names no path (`msf:` and numeric Downloads
  * ids, a memory card) is checked by name and size instead: against its landing name in `_loras` ([sameAtDest]),
  * and against every file under the models roots ([twinIn]).
+ *
+ * ⚠ Nothing is ever landed over a file: the owner's answer to the review (2026-12-24) was "keep both, add _2". Only
+ * the two ALREADY_THERE rows (the very same file) skip the copy; every other taken name gives the next free one.
  *
  * ⚠ The same-file check needs no All files access: [ModelStorage.place] keeps Place.DOWNLOAD after the access is
  * revoked, and the app can still pick the files it created there.
@@ -143,8 +147,9 @@ internal object LoraImport {
      * ⚠ Why: [twinIn] lists folders, and without All files access a listing in `Download/` leaves out a file another
      * app owns (a renamed-in LoRA), so it could miss the very file in `_loras`; the copy would then go over it and
      * the provider's delete could remove the only copy. This asks the one path by `stat`, not a listing.
-     * Only for a local provider: a cloud pick cannot be a file in `_loras`, so a newer one of the same name and size
-     * still replaces it, as before. A wrong match only keeps a file (the user picks the new one under another name).
+     * Only for a local provider: a cloud pick cannot be a file in `_loras`, so one of the same name and size lands
+     * beside it under the next free name ([freeName]). A wrong match only keeps a file (the user picks the new one
+     * under another name).
      */
     fun sameAtDest(authority: String?, realPath: String?, srcBytes: Long, destBytes: Long?): Boolean =
         realPath == null && authority != null && authority in LOCAL_PROVIDERS && srcBytes > 0L && destBytes == srcBytes
@@ -173,18 +178,43 @@ internal object LoraImport {
         File(displayName).name.replace(',', '_').ifBlank { "lora_$stamp.safetensors" }
 
     /**
+     * ⭐⭐ The name a pick lands under when [name] is taken in the folder by ANOTHER file ([taken] true): the next free
+     * of `x_2.safetensors`, `x_3.safetensors`, ..., the `_2` numbering an import already gives a model whose name is
+     * taken ([CustomModels.nameFromFile]). [name] itself when it is free. The extension is kept as it was spelled
+     * (`A.SAFETENSORS` gives `A_2.SAFETENSORS`), and no comma is added, so a name from [destName] stays comma free.
+     * ⚠ Never over a file: the installed one keeps its name, its weights and its library record. [taken] is asked
+     * on disk (`File.exists`), which ignores case in shared storage, as the folder does.
+     * ⚠ Asked only after the same-file rows ([plan] ALREADY_THERE): the very same file is never landed twice.
+     */
+    fun freeName(name: String, taken: (String) -> Boolean): String {
+        if (!taken(name)) return name
+        val dot = name.lastIndexOf('.')
+        val stem = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        return generateSequence(2) { it + 1 }.map { "${stem}_$it$ext" }.first { !taken(it) }
+    }
+
+    /**
+     * ⭐ The embedding import's same-file check, the LoRA rows applied to [dir] (`embeddings`): the pick's real path
+     * is directly in [dir], or its id names no path and [dir] holds its name at exactly its size ([sameAtDest]).
+     * Then nothing is copied: a second pick of the same file is not landed again under `_2`.
+     */
+    fun isAlreadyIn(dir: String, authority: String?, realPath: String?, srcBytes: Long, destBytes: Long?): Boolean =
+        (realPath != null && isInDir(realPath, dir)) || sameAtDest(authority, realPath, srcBytes, destBytes)
+
+    /**
      * ⭐ The one line the user is told after the fact (the owner's rule: no warning before, no confirm dialog).
-     * [folder] is the name of the folder the original was in, null when the pick's id did not say. [replaced]: a
-     * LoRA of that name was in `_loras` and the import took its place, as a copy over it always did.
+     * [name] is the name it landed under, so a pick that took the next free name ([freeName]) is told `x_2`.
+     * [folder] is the name of the folder the original was in, null when the pick's id did not say.
      * [readable] false (only asked for [Outcome.ALREADY_THERE]): the file is there but the app cannot open it, as a
      * renamed-in file may be once All files access is revoked (it may keep the downloading app as its owner).
      */
-    fun said(name: String, outcome: Outcome, folder: String?, replaced: Boolean, readable: Boolean = true): String {
+    fun said(name: String, outcome: Outcome, folder: String?, readable: Boolean = true): String {
         if (outcome == Outcome.ALREADY_THERE) {
             return if (readable) "LoRA $name is already in the LoRA folder"
             else "LoRA $name is in the LoRA folder, but the app needs All files access to read it"
         }
-        val head = if (replaced) "imported LoRA $name, replacing the one of that name" else "imported LoRA $name"
+        val head = "imported LoRA $name"
         return when (outcome) {
             Outcome.MOVED, Outcome.COPIED_DELETED ->
                 if (folder.isNullOrBlank()) "$head (moved, the original was removed)"
