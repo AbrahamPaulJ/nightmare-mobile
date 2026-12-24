@@ -624,6 +624,7 @@ fun HarnessScreen(
                     // ⭐ TG-049: from the Models import, CivitAI's checkpoints, downloaded and imported.
                     kind = vm.loraBrowserKind,
                     onDownloadCheckpoint = vm::downloadCheckpoint,
+                    kept = vm.checkpointsKept,
                     onOpenKeySettings = { vm.openSettingsAt(com.abrah.nightmare.ui.SettingsFocus.CIVITAI_KEY) },
                 )
             }
