@@ -311,8 +311,8 @@ object ModelInstaller {
      *
      * ⚠ A resumed request that is answered with a plain `200` instead of `206`
      * means the server ignored the `Range` header and is sending the WHOLE
-     * file — appending that to the partial would produce a file of the right
-     * length made of the wrong bytes. Restart cleanly instead.
+     * file: appending that to the partial would produce a file of the right
+     * length made of the wrong bytes. What is here already is read past ([stream]).
      */
     private fun download(
         spec: ModelSpec,
@@ -345,20 +345,6 @@ object ModelInstaller {
         if (!raw.renameTo(out)) throw IOException("could not move ${raw.name} into place")
     }
 
-    /**
-     * ⭐⭐ One resumable, size-checked GET — the only downloader in the app.
-     *
-     * ⚠⚠ Lifted out of [download] rather than copied for the video models
-     * ([com.abrah.nightmare.npu.VideoInstaller]). The resume rules below are the
-     * part that is easy to get subtly wrong — a `200` answering a `Range`
-     * request appends a whole file onto a partial one and produces a file of
-     * the right LENGTH made of the wrong bytes — and two copies of that
-     * reasoning is one copy that eventually stops matching.
-     *
-     * @param bytes the expected size. ⚠⚠ **THE integrity check**: nothing here
-     *   publishes a checksum, and a truncated body arrives as a perfectly
-     *   successful read.
-     */
     /** ⭐ [fetch] from [url], then from [fallback] if that fails for any reason but a cancel (one resumable `.part` serves both). */
     internal fun fetchWithFallback(
         url: String,
@@ -380,6 +366,22 @@ object ModelInstaller {
         }
     }
 
+    /**
+     * ⭐⭐ One resumable, size-checked GET: the only downloader in the app.
+     *
+     * ⚠⚠ Lifted out of [download] rather than copied for the video models
+     * ([com.abrah.nightmare.npu.VideoInstaller]). The resume rules below are the
+     * part that is easy to get subtly wrong (a `200` answering a `Range`
+     * request appends a whole file onto a partial one and produces a file of
+     * the right LENGTH made of the wrong bytes), and two copies of that
+     * reasoning is one copy that eventually stops matching.
+     * ⭐ A connection that drops, stalls or ends early is asked again from where the file stands, for as long as the
+     * file keeps growing ([Patience]). What ends a download at once is a cancel or the server's own answer ([NoRetry]).
+     *
+     * @param bytes the expected size. ⚠⚠ **THE integrity check**: nothing here
+     *   publishes a checksum, and a truncated body arrives as a perfectly
+     *   successful read.
+     */
     fun fetch(
         url: String,
         dest: File,
@@ -387,26 +389,6 @@ object ModelInstaller {
         label: String,
         onProgress: (Progress) -> Unit,
         isCancelled: () -> Boolean = { false },
-    ) {
-        // ⭐ A stalled single stream resumes on a new connection, [STALL_RETRIES] times ([StallWatch]).
-        var stalls = 0
-        while (true) {
-            try {
-                return fetchOnce(url, dest, bytes, label, onProgress, isCancelled)
-            } catch (e: Stalled) {
-                if (++stalls > STALL_RETRIES) throw e
-                Log.w(TAG, "${dest.name} stalled; reconnecting ($stalls of $STALL_RETRIES)")
-            }
-        }
-    }
-
-    private fun fetchOnce(
-        url: String,
-        dest: File,
-        bytes: Long,
-        label: String,
-        onProgress: (Progress) -> Unit,
-        isCancelled: () -> Boolean,
     ) {
         if (dest.exists() && dest.length() == bytes) {
             Log.i(TAG, "already downloaded: ${dest.name}")
@@ -418,63 +400,135 @@ object ModelInstaller {
         // partial: it becomes the `.part` and keeps resuming.
         val part = partOf(dest)
         if (!part.exists() && dest.isFile && dest.length() in 1 until bytes) dest.renameTo(part)
-        // ⭐⭐ Big files over [PARALLEL] connections — unless a single-stream partial is
+        // ⭐⭐ Big files over [PARALLEL] connections, unless a single-stream partial is
         // already here, which keeps resuming the way it started.
         if (bytes >= parallelMinBytes && !(part.exists() && part.length() > 0)) {
             if (fetchParallel(url, dest, bytes, label, onProgress, isCancelled)) return
         }
+        single(url, part, bytes, dest.name, label, true, onProgress, isCancelled)
+        if (!part.renameTo(dest)) throw IOException("could not move ${part.name} into place")
+    }
+
+    /**
+     * ⭐⭐ One file over one connection at a time into [part]: after a drop the rest is asked for from where [part]
+     * stands, until it is whole or [Patience] runs out. Returns only with [part] at exactly [bytes].
+     *
+     * ⚠⚠ One request and no more until 2026-12-24: anything but a stall ended the download, and on a link that drops a
+     * person had to press Download again each time.
+     * @param name the file's name, for the sentence a person reads.
+     * @param resume whether that sentence may promise that the next Download resumes ([gaveUp]).
+     */
+    private fun single(
+        url: String,
+        part: File,
+        bytes: Long,
+        name: String,
+        label: String,
+        resume: Boolean,
+        onProgress: (Progress) -> Unit,
+        isCancelled: () -> Boolean,
+    ) {
+        // ⭐⭐ The mirror, applied HERE and not in the catalogue ([Prefs.apply];
+        // [LoraSources] applies it to its Hugging Face API calls too).
+        // ⚠ Read once, before the first try: an address that cannot be read is not a drop to ask again about.
+        val source = URL(Prefs.apply(url))
+        val patience = Patience(source.host, { part.length() })
+        val link = Link()
+        while (true) {
+            if (isCancelled()) throw Cancelled()
+            // ⚠ A part already whole (the app died before the rename) asks for nothing: the request for "the rest"
+            // was answered 416, and that file failed for good.
+            if (part.isFile && part.length() == bytes) return
+            val failed = try {
+                stream(url, source, part, bytes, name, label, link, onProgress, isCancelled)
+                return
+            } catch (e: Cancelled) {
+                throw e
+            } catch (e: NoRetry) {
+                throw e
+            } catch (e: IOException) {
+                e
+            }
+            if (isCancelled()) throw Cancelled()
+            val wait = patience.next()
+            if (wait < 0) throw gaveUp(url, source.host, name, part.length(), bytes, link.answered, failed, resume)
+            Log.w(TAG, "$name: ${failed.message}; asking again in ${wait / 1000} s")
+            onProgress(Progress(RECONNECTING, part.length(), bytes))
+            pause(wait, isCancelled)
+        }
+    }
+
+    /**
+     * ⚠ One connection of [single]: asks for what [part] lacks and writes it. Returns when the body ended with [part]
+     * whole; anything else is thrown, as a [NoRetry] when another connection would be told the same.
+     * ⚠⚠ [part] comes out no shorter than it went in, unless the server has another file. The tries come by themselves,
+     * so an answer that is not the rest (a mirror's page, a server without ranges) meets several GB here with nobody
+     * there to press Cancel: it cut them to nothing.
+     */
+    private fun stream(
+        url: String,
+        source: URL,
+        part: File,
+        bytes: Long,
+        name: String,
+        label: String,
+        link: Link,
+        onProgress: (Progress) -> Unit,
+        isCancelled: () -> Boolean,
+    ) {
         var from = if (part.exists()) part.length() else 0L
         // A partial LONGER than the target is not a partial; it is junk.
         if (from > bytes) {
             part.delete()
             from = 0L
         }
-
-        // ⭐⭐ The mirror, applied HERE and not in the catalogue ([Prefs.apply];
-        // [LoraSources] applies it to its Hugging Face API calls too).
-        val from_ = Prefs.apply(url)
-        val conn = (URL(from_).openConnection() as HttpURLConnection).apply {
+        val conn = (source.openConnection() as HttpURLConnection).apply {
             connectTimeout = 30_000
             readTimeout = 60_000
             instanceFollowRedirects = true
             if (from > 0) setRequestProperty("Range", "bytes=$from-")
         }
         // ⚠ A part is the head of the file only when it came from a 206 or from a 200 that named the full size.
-        // A 200 with no size that ends short is an error page (deleted below); one cut off by a stall or a cancel
-        // is kept, so the next try resumes it.
+        // A 200 with no size that ends short is an error page (not kept, below); one cut off by a cancel is kept, and
+        // by a drop or a stall when it had brought more than a page does, so the next try resumes it.
         var prefix = false
         try {
             val code = conn.responseCode
+            link.answered = true
             // ⚠⚠ downloads-1/2: the size the server gives for the WHOLE file must be ours. A mirror's error page
             // (a 200 of 1.5 KB) kept as the part was resumed by the next try or the fallback into a file of the
             // right length with HTML at its head; a file re-uploaded at another size came out truncated or never.
             val total = serverTotal(conn, code)
             if (total >= 0 && total != bytes && (code in 200..299 || code == HTTP_RANGE_NOT_SATISFIABLE)) {
+                if (isPage(total, from)) throw Page()
                 part.delete()
-                throw WrongFile(dest.name, total, bytes)
+                throw WrongFile(name, total, bytes)
             }
-            if (code !in 200..299) throw IOException("HTTP $code for $url")
-            val append = from > 0 && code == HttpURLConnection.HTTP_PARTIAL
+            if (code !in 200..299) throw refused(code, url)
             prefix = code == HttpURLConnection.HTTP_PARTIAL || total == bytes
-            // ⚠⚠ A 206 from the WRONG offset (a mirror that rounds ranges, or ignores the start) appended at ours
-            // gives the right length of the wrong bytes, and the size is the only integrity check there is.
-            if (append && rangeStart(conn).let { it >= 0 && it != from }) {
+            // Where this body begins in the file: a 206 says so, anything else sends the file from its first byte.
+            // ⚠⚠ What [part] holds already is read past: not appended again (the right length of the wrong bytes, and
+            // the size is the only integrity check there is), and not cut off first (a server without ranges, or a
+            // mirror that rounds them down, then left less here after its next drop than there was before).
+            val at = if (code == HttpURLConnection.HTTP_PARTIAL) rangeStart(conn).let { if (it < 0) from else it } else 0L
+            // ⚠⚠ A 206 from PAST the end of [part] would leave a hole in the file.
+            if (at > from) {
                 part.delete()
-                throw IOException("the server resumed ${dest.name} from the wrong place. Download again. That file starts over.")
+                throw NoRetry("the server resumed $name from the wrong place. Download again. That file starts over.")
             }
-            if (!append) from = 0L
 
             conn.inputStream.use { input ->
-                java.io.FileOutputStream(part, append).use { output ->
+                local { java.io.FileOutputStream(part, true) }.use { output ->
                     val buf = ByteArray(BUFFER)
-                    var written = from
+                    var written = at
                     var last = 0L
                     val watch = StallWatch()
                     while (true) {
                         if (isCancelled()) throw Cancelled()
                         val n = input.read(buf)
                         if (n < 0) break
-                        output.write(buf, 0, n)
+                        val known = (from - written).coerceIn(0L, n.toLong()).toInt()
+                        if (known < n) local { output.write(buf, known, n - known) }
                         written += n
                         watch.add(n)
                         // ⚠⚠ Throttled on TIME, not bytes. Every chunk would be
@@ -484,6 +538,7 @@ object ModelInstaller {
                         // each one crosses to the main thread. A bar cannot show
                         // more than the display refreshes anyway.
                         val now = android.os.SystemClock.uptimeMillis()
+                        heard[source.host] = now
                         if (now - last >= TICK_MS) {
                             last = now
                             onProgress(Progress(label, written, bytes))
@@ -492,40 +547,40 @@ object ModelInstaller {
                     onProgress(Progress(label, written, bytes))
                 }
             }
+        } catch (e: IOException) {
+            // ⚠⚠ Broken off before it had shown itself to be the file, and short enough for a page: not kept. As the
+            // head of the file it was resumed by the next try, into the right length of the wrong bytes.
+            if (!prefix && e !is Cancelled && part.length() - from in 1L until REFILL_BYTES) cutBack(part, from)
+            throw e
         } finally {
             conn.disconnect()
         }
 
-        if (part.length() == bytes) {
-            if (!part.renameTo(dest)) throw IOException("could not move ${part.name} into place")
-            return
+        val have = part.length()
+        if (have == bytes) return
+        // ⚠ LONGER than expected is not a short download and cannot be resumed: the next attempt discards it (the
+        // top of this function). Saying "resume" there promised a thing that does not happen.
+        if (have > bytes) {
+            throw NoRetry("the download came out larger than expected ($name) and is damaged. Download again. That file starts over.")
         }
-        if (!prefix && part.length() < bytes) {
-            val got = part.length()
+        if (!prefix) {
+            // ⚠ It ended, and it was not the file: [part] is again what it was before.
+            if (from >= REFILL_BYTES) {
+                cutBack(part, from)
+                throw Page()
+            }
             part.delete()
-            throw IOException(
-                "the download stopped short. ${got shr 20} of ${bytes shr 20} MB " +
-                    "arrived (${dest.name}). Download again. That file starts over."
+            throw NoRetry(
+                "the download stopped short. ${have shr 20} of ${bytes shr 20} MB arrived ($name). Download again. That file starts over."
             )
         }
-        // ⚠ Said for a PERSON — it reaches the Models screen verbatim. It
-        // printed `size mismatch for X.zip: 913410048 != 1056615116` until the
-        // design review, 2026-09-15; the file name stays for the harness log.
-        // ⚠ LONGER than expected is not a short download and cannot be
-        // resumed — the next attempt discards it (see the top of [fetch]).
-        // Saying "resume" there promised a thing that does not happen.
-        throw IOException(
-            if (part.length() > bytes) {
-                "the download came out larger than expected (${dest.name}) and is " +
-                    "damaged. Download again. That file starts over."
-            } else {
-                "the download stopped short. ${part.length() shr 20} of ${bytes shr 20} MB " +
-                    "arrived (${dest.name}). Download again to resume."
-            }
-        )
+        // ⚠⚠ A body that ends before its size is a DROP, whatever `read` called it: the JDK reports the normal end of
+        // a stream, Android throws. It ended the download with "stopped short" before; now the part stays and
+        // [single] asks for the rest.
+        throw EndedEarly()
     }
 
-    /** ⚠ [fetchOnce]'s single-stream partial. */
+    /** ⚠ [single]'s partial. */
     private fun partOf(dest: File) = File(dest.path + ".part")
 
     /** The whole file's size a 206 or a 416 names (the 1000 of `bytes 100-199/1000`); -1 when it does not say. */
@@ -539,10 +594,48 @@ object ModelInstaller {
     private const val HTTP_RANGE_NOT_SATISFIABLE = 416
 
     /** ⚠ The server sends a file of another size than this version expects: an error page, or a file changed upstream. */
-    private class WrongFile(name: String, total: Long, bytes: Long) : IOException(
+    private class WrongFile(name: String, total: Long, bytes: Long) : NoRetry(
         "the server sent another file for $name (${sizeText(total)}, this version expects ${sizeText(bytes)}). " +
             "Try again later or update the app."
     )
+
+    /**
+     * ⚠⚠ A page where the rest of the file should be: a mirror's error or a Wi-Fi sign-in, sent with a 200. It says
+     * nothing about the file, so what is here of it stays and the rest is asked for again, like a drop ([Patience]).
+     */
+    private class Page : IOException("the server sent a page instead of the rest of the file")
+
+    /**
+     * ⚠ Whether an answer of [size] bytes is a [Page] and not another version of the file ([WrongFile]): under
+     * [REFILL_BYTES], while [held], more than that, is here already. With less here there is nothing to lose, and the
+     * refusal can name the size.
+     */
+    private fun isPage(size: Long, held: Long): Boolean = size in 0L until REFILL_BYTES && held >= REFILL_BYTES
+
+    /**
+     * ⚠ [isPage] of a 200 that answers one range of [fetchParallel]. One that names no size (a phone asks for gzip, and a
+     * packed page has none) is read until it ends, or is too long for a page.
+     */
+    private fun answersWithPage(conn: HttpURLConnection, held: Long): Boolean {
+        var size = conn.contentLengthLong
+        if (size < 0 && held >= REFILL_BYTES) {
+            size = 0L
+            conn.inputStream.use { input ->
+                val buf = ByteArray(BUFFER)
+                while (size < REFILL_BYTES) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    size += n
+                }
+            }
+        }
+        return isPage(size, held)
+    }
+
+    /** ⚠ [part] back to its first [keep] bytes: what followed them was not the file. Gone if the storage refuses even that. */
+    private fun cutBack(part: File, keep: Long) {
+        if (keep == 0L || runCatching { java.io.RandomAccessFile(part, "rw").use { it.setLength(keep) } }.isFailure) part.delete()
+    }
 
     /** ⚠ KB under 1 MB: an error page of 1.5 KB read "0 MB". */
     internal fun sizeText(b: Long): String = if (b < 1L shl 20) "${b shr 10} KB" else "${b shr 20} MB"
@@ -565,10 +658,7 @@ object ModelInstaller {
     /** ⚠ How often the ranges file is rewritten (after an fsync of what it claims). */
     private const val PERSIST_MS = 1_000L
 
-    /** ⚠ Retries per range before the download fails (and stays resumable). */
-    private const val RANGE_TRIES = 3
-
-    private class RangesRefused : IOException("the server ignored a Range request")
+    private class RangesRefused : NoRetry("the server ignored a Range request")
 
     /** ⚠ A connection still alive but barely moving ([StallWatch]); a fresh one resumes the file. */
     private class Stalled : IOException("the download slowed to a crawl")
@@ -594,7 +684,186 @@ object ModelInstaller {
 
     private const val STALL_MS = 30_000L
     private const val STALL_BYTES = 256L shl 10
-    private const val STALL_RETRIES = 5
+
+    // ---- when a download gives up -----------------------------------------
+
+    /**
+     * ⚠ A failure another connection cannot mend: the server's definite answer (401, 403, 404, another file, a Range
+     * request it ignored) or the phone's own storage. No [Patience] is spent on it: it ends the download at once.
+     */
+    private open class NoRetry(message: String?, cause: Throwable? = null) : IOException(message, cause)
+
+    /** ⚠ The server asking for time (408, 429, 5xx): tried again, and named in the sentence when it never lets up ([gaveUp]). */
+    private class Busy(val code: Int, url: String) : IOException("HTTP $code for $url")
+
+    /** ⚠ A body that ended before the size it named. */
+    private class EndedEarly : IOException("the connection closed before the end of the file")
+
+    /** ⚠ A range of [fetchParallel] with its tries used up ([Patience]); [last] is the failure that ended the row. */
+    private class Spent(val last: IOException) : IOException(last.message, last)
+
+    /**
+     * ⭐ [fetch] gave up and the host had not answered once: no address, no route, a timeout or a reset before any
+     * status line, in every try. [url] is the address as the caller gave it, before the mirror ([Prefs.apply]).
+     */
+    class NoAnswer internal constructor(val url: String, message: String, cause: Throwable) : IOException(message, cause)
+
+    /** ⚠ Whether the host has answered at all in this download, with any status: what tells "no connection" from a drop. */
+    private class Link {
+        @Volatile
+        var answered = false
+    }
+
+    /**
+     * ⭐ How many tries in a row may bring nothing before a download gives up ([Patience]): eight, with pauses of 1, 2,
+     * 4, 8, 16, 30 and 30 s between them. A link that is gone for a minute and a half comes back into the same download.
+     */
+    @androidx.annotation.VisibleForTesting
+    internal const val TRIES = 8
+
+    /**
+     * ⚠ ...and three, with pauses of 1 and 2 s, for a download that has not started: nothing arrived in this one, nor
+     * from its host in any other for [WARM_MS]. With no connection or a blocked host every try can wait out the 30 s
+     * connect timeout, and eight of those kept a person five minutes from the sentence that says so.
+     */
+    @androidx.annotation.VisibleForTesting
+    internal const val FIRST_TRIES = 3
+
+    /** ⚠ What a try must bring to count: less is nothing ([StallWatch]'s own measure of a crawl). */
+    private const val REFILL_BYTES = STALL_BYTES
+    private const val PAUSE_MAX_MS = 30_000L
+
+    /** ⚠ A pause is slept in slices this long, so a Cancel ends it at once ([pause]). */
+    private const val NAP_MS = 100L
+
+    /** ⚠ How long after its last byte a host still counts as delivering: the next file of the same model starts inside it. */
+    private const val WARM_MS = 120_000L
+
+    /** What the bar says during a pause: it is waiting, not stuck. */
+    private const val RECONNECTING = "reconnecting"
+
+    /**
+     * When each host last sent a byte of any download ([android.os.SystemClock.uptimeMillis]), by the name it was asked
+     * under. ⚠ By host: one that is blocked was given eight tries because another had just delivered the engine.
+     */
+    private val heard = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun warm(host: String): Boolean =
+        heard[host]?.let { android.os.SystemClock.uptimeMillis() - it < WARM_MS } == true
+
+    /** ⚠ Tests only: no download has received anything yet, as on a fresh start ([FIRST_TRIES]). */
+    internal fun coldForTest() = heard.clear()
+
+    /**
+     * ⚠ One slice of a pause. A test puts its own here, to count the pauses and to cancel inside one.
+     * ⚠ `SystemClock.sleep`, not `Thread.sleep`: under Robolectric it only moves the test clock, so a test that meets a
+     * dead address does not wait out a minute and a half.
+     */
+    @androidx.annotation.VisibleForTesting
+    @Volatile
+    internal var nap: (Long) -> Unit = { android.os.SystemClock.sleep(it) }
+
+    /** ⚠ Waits [ms], and returns at once when [stopped] says so: a Cancel pressed during a 30 s pause. */
+    private fun pause(ms: Long, stopped: () -> Boolean) {
+        var left = ms
+        while (left > 0 && !stopped()) {
+            val slice = minOf(left, NAP_MS)
+            nap(slice)
+            left -= slice
+        }
+    }
+
+    /** ⚠ The phone's own storage failing (full, the folder gone): no other connection mends that ([NoRetry]). */
+    private inline fun <T> local(block: () -> T): T = try {
+        block()
+    } catch (e: IOException) {
+        throw NoRetry(e.message, e)
+    }
+
+    /**
+     * ⚠ A status that is not the file. 408, 429 and 5xx are the server asking for time ([Busy], tried again); any other
+     * (401, 403, 404, 416, a redirect not followed) is its answer, and asking again changes nothing.
+     */
+    private fun refused(code: Int, url: String): IOException =
+        if (code == 408 || code == 429 || code >= 500) Busy(code, url) else NoRetry("HTTP $code for $url")
+
+    /**
+     * ⭐⭐ When a download gives up: after [TRIES] failed tries IN A ROW that brought nothing. The one rule, held by the
+     * single stream and by each range of [fetchParallel].
+     *
+     * ⚠⚠ In a row, not in all. A file had five stalls for its whole length before this, however much arrived between
+     * them, and a single stream ended at its first lost byte. Now a try that brought [REFILL_BYTES] before it failed
+     * sets the count back to zero, so a link that drops every few hundred MB is asked again for as long as the file
+     * grows.
+     * ⚠ Brought to the FILE ([file]), not by this connection: a range the server keeps turning away while the others
+     * arrive is asked again too. Its pause grows with its OWN failures ([stream]): it asks every 30 s, not every second.
+     * ⚠ A server without ranges sends the file from its start each time: nothing is gained until it is past what is here.
+     */
+    private class Patience(private val host: String, private val stream: () -> Long, private val file: () -> Long = stream) {
+        private var streamMark = stream()
+        private var fileMark = file()
+        private var row = 0
+        private var misses = 0
+
+        /**
+         * Whether this download is arriving: something came since it began, or from [host] just before. ⚠ Once true it
+         * stays so. Asked anew at each failure, "just before" ran out in the middle of a row of 30 s timeouts.
+         */
+        private var fed = warm(host)
+
+        /** A try just failed: the pause before the next one in ms, or -1 when that was the last of the row. */
+        fun next(): Long {
+            val s = stream()
+            row = if (s - streamMark >= REFILL_BYTES) 0 else row + 1
+            streamMark = maxOf(streamMark, s)
+            val f = file()
+            if (f - fileMark >= REFILL_BYTES) {
+                misses = 0
+                fed = true
+            } else {
+                misses++
+            }
+            fileMark = maxOf(fileMark, f)
+            if (warm(host)) fed = true
+            if (misses >= (if (fed) TRIES else FIRST_TRIES)) return -1L
+            return minOf(PAUSE_MAX_MS, 1_000L shl (row - 1).coerceIn(0, 5))
+        }
+    }
+
+    /**
+     * ⭐ What a person reads once the tries are used up; [last], the failure that ended the row, goes along as the cause
+     * (Error details shows it). Three cases: the host never answered ([NoAnswer]), it kept asking for time ([Busy]), or
+     * the connection kept breaking.
+     * ⚠ Said for a PERSON: it reaches the Models screen verbatim. It printed
+     * `size mismatch for X.zip: 913410048 != 1056615116` until the design review, 2026-09-15; the file name stays for
+     * the harness log.
+     * @param resume false when the caller owns the part file and may delete it ([fetchInto]): nothing is promised then.
+     */
+    private fun gaveUp(
+        url: String,
+        host: String,
+        name: String,
+        have: Long,
+        bytes: Long,
+        answered: Boolean,
+        last: IOException,
+        resume: Boolean,
+    ): IOException {
+        val kept = if (resume && have >= (1L shl 20)) " ${have shr 20} of ${bytes shr 20} MB are kept." else ""
+        if (!answered) {
+            val then = if (!resume) "" else if (kept.isEmpty()) " Check the connection, then download again." else " Download again to resume."
+            return NoAnswer(url, "$host did not answer ($name).$kept$then", last)
+        }
+        if (last is Busy) {
+            val then = if (!resume) "" else if (kept.isEmpty()) " Download again later." else " Download again later to resume."
+            return IOException("$host is turning downloads away for now (HTTP ${last.code}, $name).$kept$then", last)
+        }
+        return IOException(
+            "the download stopped short. ${have shr 20} of ${bytes shr 20} MB arrived ($name)." +
+                if (resume) " Download again to resume." else "",
+            last,
+        )
+    }
 
     /**
      * ⭐⭐ [fetch] over [PARALLEL] byte ranges. True when [dest] is complete; false when the
@@ -606,6 +875,10 @@ object ModelInstaller {
      * [fetch]). Renamed into place only when every range is complete.
      * ⚠⚠ Resumable through `<dest>.mt.ranges` — the bytes done per range, written only after
      * an fsync of those bytes, so after a crash it can be behind the data but never ahead.
+     * ⭐ A range that drops is asked again under the single stream's rule ([Patience]), measured on the WHOLE file: a
+     * range the host keeps turning away is asked again for as long as the others arrive.
+     * ⚠⚠ Three tries per range and no more until 2026-12-24, one and two seconds apart: a link gone for three seconds
+     * ended a download of several GB, with Java's own text for a sentence.
      */
     private fun fetchParallel(
         url: String,
@@ -615,6 +888,8 @@ object ModelInstaller {
         onProgress: (Progress) -> Unit,
         isCancelled: () -> Boolean,
     ): Boolean {
+        // ⚠ Read once, before anything is written: an address that cannot be read is not a drop to ask again about.
+        val source = URL(Prefs.apply(url))
         val mt = File(dest.path + ".mt")
         val side = File(dest.path + ".mt.ranges")
         val starts = LongArray(PARALLEL) { bytes * it / PARALLEL }
@@ -633,73 +908,109 @@ object ModelInstaller {
         val done = java.util.concurrent.atomic.AtomicLongArray(PARALLEL)
         val synced = java.util.concurrent.atomic.AtomicLongArray(PARALLEL)
         resumed?.forEachIndexed { i, d -> done.set(i, d); synced.set(i, d) }
-        val startedWith = (0 until PARALLEL).sumOf { done.get(it) }
+        fun held(): Long = (0 until PARALLEL).sumOf { done.get(it) }
+        val startedWith = held()
         val stop = java.util.concurrent.atomic.AtomicBoolean(false)
         val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
-        val source = Prefs.apply(url)
+        val link = Link()
+        // How many ranges are in a pause between two tries: the bar says so when that is every range still at work.
+        val waiting = java.util.concurrent.atomic.AtomicInteger(0)
         // ⚠ Live connections, disconnected on cancel: a worker blocked in `read` otherwise waits out the 60 s read
         // timeout before it sees `stop`, and the Cancel the person pressed does nothing for a minute.
         val live: MutableSet<HttpURLConnection> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
+        // ⚠ Ends every range now: for a cancel, and for a range that failed for good (the others read on for nothing).
+        fun halt() {
+            if (!stop.getAndSet(true)) live.forEach { runCatching { it.disconnect() } }
+        }
+
+        // ⚠⚠ `.mt.ranges` may only claim what an fsync has put on the disk: the sync first. ⚠ One that fails ends the
+        // download, as a write that fails does. A lost write is reported once: passed over, the next sync went through
+        // and its claim covered the hole.
+        fun settle(i: Int, raf: java.io.RandomAccessFile) {
+            local { raf.fd.sync() }
+            synced.set(i, done.get(i))
+        }
+
         fun range(i: Int) {
-            var tries = 0
+            val patience = Patience(source.host, { done.get(i) }, { held() })
             while (!stop.get() && starts[i] + done.get(i) < ends[i]) {
                 val pos = starts[i] + done.get(i)
-                val conn = (URL(source).openConnection() as HttpURLConnection).apply {
+                val conn = (source.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 30_000
                     readTimeout = 60_000
                     instanceFollowRedirects = true
                     setRequestProperty("Range", "bytes=$pos-${ends[i] - 1}")
                 }
                 live.add(conn)
+                var dropped: IOException? = null
                 try {
                     if (stop.get()) break
                     val code = conn.responseCode
-                    if (code == HttpURLConnection.HTTP_OK) throw RangesRefused()
+                    link.answered = true
+                    // ⚠⚠ A whole file here, or another one below, ends every range and deletes what all four hold: a
+                    // [Page] is told apart from both first.
+                    if (code == HttpURLConnection.HTTP_OK) throw if (answersWithPage(conn, held())) Page() else RangesRefused()
                     // ⚠ downloads-2: a total other than ours is another file; its ranges would be cut at our length.
                     if (code == HttpURLConnection.HTTP_PARTIAL || code == HTTP_RANGE_NOT_SATISFIABLE) {
-                        rangeTotal(conn).let { if (it >= 0 && it != bytes) throw WrongFile(dest.name, it, bytes) }
+                        val total = rangeTotal(conn)
+                        if (total >= 0 && total != bytes) {
+                            throw if (isPage(total, held())) Page() else WrongFile(dest.name, total, bytes)
+                        }
                     }
-                    if (code != HttpURLConnection.HTTP_PARTIAL) throw IOException("HTTP $code for $url")
-                    // ⚠ A 206 for another offset would be written at ours (see [fetchOnce]).
+                    if (code != HttpURLConnection.HTTP_PARTIAL) throw refused(code, url)
+                    // ⚠ A 206 for another offset would be written at ours (see [stream]).
                     if (rangeStart(conn).let { it >= 0 && it != pos }) throw RangesRefused()
-                    java.io.RandomAccessFile(mt, "rw").use { raf ->
-                        raf.seek(pos)
-                        conn.inputStream.use { input ->
-                            val buf = ByteArray(BUFFER)
-                            var lastSync = android.os.SystemClock.uptimeMillis()
-                            val watch = StallWatch()
-                            while (!stop.get()) {
-                                val left = ends[i] - starts[i] - done.get(i)
-                                if (left <= 0) break
-                                val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
-                                if (n < 0) break
-                                raf.write(buf, 0, n)
-                                done.addAndGet(i, n.toLong())
-                                tries = 0
-                                watch.add(n)
-                                val now = android.os.SystemClock.uptimeMillis()
-                                if (now - lastSync >= PERSIST_MS) {
-                                    lastSync = now
-                                    raf.fd.sync()
-                                    synced.set(i, done.get(i))
+                    local { java.io.RandomAccessFile(mt, "rw") }.use { raf ->
+                        local { raf.seek(pos) }
+                        try {
+                            conn.inputStream.use { input ->
+                                val buf = ByteArray(BUFFER)
+                                var lastSync = android.os.SystemClock.uptimeMillis()
+                                val watch = StallWatch()
+                                while (!stop.get()) {
+                                    val left = ends[i] - starts[i] - done.get(i)
+                                    if (left <= 0) break
+                                    val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                                    // ⚠ A body that ends before its range is a drop ([stream]). It asked again at
+                                    // once before, uncounted and with no pause.
+                                    if (n < 0) throw EndedEarly()
+                                    local { raf.write(buf, 0, n) }
+                                    done.addAndGet(i, n.toLong())
+                                    watch.add(n)
+                                    val now = android.os.SystemClock.uptimeMillis()
+                                    heard[source.host] = now
+                                    if (now - lastSync >= PERSIST_MS) {
+                                        lastSync = now
+                                        settle(i, raf)
+                                    }
                                 }
                             }
+                        } finally {
+                            // ⚠ After a drop and a cancel too. What a connection wrote before it failed was only
+                            // recorded by the next one's sync: a download that gave up kept up to a second less
+                            // than it held.
+                            settle(i, raf)
                         }
-                        raf.fd.sync()
-                        synced.set(i, done.get(i))
                     }
-                } catch (e: RangesRefused) {
-                    throw e
-                } catch (e: WrongFile) {
+                } catch (e: NoRetry) {
                     throw e
                 } catch (e: IOException) {
-                    if (stop.get() || ++tries >= RANGE_TRIES) throw e
-                    Log.w(TAG, "range $i of ${dest.name}: ${e.message}; retry $tries")
-                    Thread.sleep(1_000L * tries)
+                    if (stop.get()) throw e
+                    dropped = e
                 } finally {
                     live.remove(conn)
                     conn.disconnect()
+                }
+                val e = dropped ?: continue
+                val wait = patience.next()
+                if (wait < 0) throw Spent(e)
+                Log.w(TAG, "range $i of ${dest.name}: ${e.message}; asking again in ${wait / 1000} s")
+                waiting.incrementAndGet()
+                try {
+                    pause(wait) { stop.get() }
+                } finally {
+                    waiting.decrementAndGet()
                 }
             }
         }
@@ -710,26 +1021,30 @@ object ModelInstaller {
                     range(i)
                 } catch (t: Throwable) {
                     failure.compareAndSet(null, t)
-                    stop.set(true)
+                    halt()
                 }
             }, "fetch-${dest.name}-$i").apply { start() }
         }
+        // ⚠ Written over in place, each number at one width. `writeText` empties the file first: a full disk or a killed
+        // app then left it empty, and the next Download deleted the whole `.mt` for it.
         fun persist() = runCatching {
-            side.writeText((0 until PARALLEL).joinToString(" ") { synced.get(it).toString() })
+            val record = (0 until PARALLEL).joinToString(" ") { synced.get(it).toString().padStart(20, '0') }
+            java.io.RandomAccessFile(side, "rw").use { it.write(record.toByteArray()) }
         }
         var lastPersist = 0L
         while (workers.any { it.isAlive }) {
-            if (isCancelled() && !stop.getAndSet(true)) live.forEach { runCatching { it.disconnect() } }
+            if (isCancelled()) halt()
             val now = android.os.SystemClock.uptimeMillis()
             if (now - lastPersist >= PERSIST_MS) {
                 lastPersist = now
                 persist()
             }
-            onProgress(Progress(label, (0 until PARALLEL).sumOf { done.get(it) }, bytes))
+            val busy = workers.count { it.isAlive }
+            onProgress(Progress(if (busy > 0 && waiting.get() >= busy) RECONNECTING else label, held(), bytes))
             workers.firstOrNull { it.isAlive }?.join(TICK_MS)
         }
         persist()
-        val got = (0 until PARALLEL).sumOf { done.get(it) }
+        val got = held()
         onProgress(Progress(label, got, bytes))
         if (isCancelled()) throw Cancelled()
         failure.get()?.let { t ->
@@ -739,6 +1054,12 @@ object ModelInstaller {
                 side.delete()
                 throw t
             }
+            // ⚠ Not one answer from the host, on any range: one more connection would wait for the same silence.
+            if (t is Spent && got == 0L && !link.answered) {
+                mt.delete()
+                side.delete()
+                throw gaveUp(url, source.host, dest.name, 0L, bytes, false, t.last, true)
+            }
             // ⚠ Nothing gained: let one connection try instead (a host that refuses ranges,
             // or limits connections). Something gained: fail now, resume next time.
             if (t is RangesRefused || got == startedWith && startedWith == 0L) {
@@ -747,6 +1068,7 @@ object ModelInstaller {
                 side.delete()
                 return false
             }
+            if (t is Spent) throw gaveUp(url, source.host, dest.name, got, bytes, link.answered, t.last, true)
             throw t as? IOException ?: IOException(t)
         }
         if (got != bytes || mt.length() != bytes) {
