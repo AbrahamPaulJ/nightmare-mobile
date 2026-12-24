@@ -752,6 +752,7 @@
     <string name="model_download_failed">%1$s 失败：%2$s</string>
     <string name="models_import_incomplete">%1$s 已导入但不完整：缺少 %2$s</string>
     <string name="models_import_failed">导入失败：%1$s</string>
+    <string name="import_kept_incomplete">已保留“%1$s”：新文件不完整，缺少 %2$s</string>
     <string name="models_needs_ram">%1$s 需要配备 %3$d GB 内存的手机；此手机有 %2$d GB</string>
     <string name="models_needs_arch">%1$s 需要 HTP v%2$d 或更新架构；此设备报告为 v%3$d</string>
     <string name="models_not_on_chip">%1$s 暂不支持 %2$s：在该芯片上无论用哪种方式运行都只得到噪点</string>

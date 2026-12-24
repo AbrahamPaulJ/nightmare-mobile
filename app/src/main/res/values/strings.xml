@@ -780,6 +780,7 @@
     <string name="model_download_failed">%1$s failed. %2$s</string>
     <string name="models_import_incomplete">%1$s imported but is incomplete: missing %2$s</string>
     <string name="models_import_failed">import failed: %1$s</string>
+    <string name="import_kept_incomplete">\"%1$s\" is kept: the new file is incomplete, missing %2$s</string>
     <string name="models_needs_ram">%1$s needs a phone with %3$d GB of RAM; this one has %2$d GB</string>
     <string name="models_needs_arch">%1$s needs an HTP arch of %2$d or newer; this device reports %3$d</string>
     <string name="models_not_on_chip">%1$s does not run on the %2$s yet: every way of running it there gives noise</string>

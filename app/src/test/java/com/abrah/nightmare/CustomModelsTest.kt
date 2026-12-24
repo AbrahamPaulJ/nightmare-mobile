@@ -418,13 +418,28 @@ class CustomModelsTest {
     /** ⚠ A retry must not count last attempt's files toward "complete". */
     @Test
     fun reimportingReplacesRatherThanMerges() {
-        CustomModels.import(ctx, "again", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() })
-        assertTrue(ModelCatalog.byId("again")!!.installed(ctx))
-        CustomModels.import(ctx, "again", { zipOf(listOf("clip_v2.mnn")).inputStream() })
+        CustomModels.import(ctx, "again", { zipOf(ModelCatalog.SD15_REQUIRED - "vae_encoder.bin").inputStream() })
+        CustomModels.import(ctx, "again", { zipOf(listOf("clip_v2.mnn", "vae_encoder.bin")).inputStream() })
         assertFalse(
             "the first import's files must not survive the second",
             ModelCatalog.byId("again")!!.installed(ctx),
         )
+        assertFalse(File(root(), "again/unet.bin").exists())
+    }
+
+    /** ⭐ The user's choice (2026-12-24, "Keep the old model"): it was deleted for a zip that could not run. */
+    @Test
+    fun anIncompleteZipOverAWholeModelIsRefusedAndTheModelStays() {
+        CustomModels.import(ctx, "mine", { zipOf(ModelCatalog.SD15_REQUIRED).inputStream() })
+        val before = files("mine")
+        val e = assertThrows(java.io.IOException::class.java) {
+            CustomModels.import(ctx, "mine", { zipOf(ModelCatalog.SD15_REQUIRED - "unet.bin").inputStream() })
+        }
+        assertEquals(ctx.getString(R.string.import_kept_incomplete, "mine", "unet.bin"), e.message)
+        assertEquals(before, files("mine"))
+        CustomModels.scan(ctx)
+        assertTrue(ModelCatalog.byId("mine")!!.installed(ctx))
+        assertEquals("nothing is left aside", emptyList<String>(), root().list()!!.filter { it.startsWith(".replaced-") })
     }
 
     // ---- audit A02-1, A02-2: what an import does to a folder that is already there -------------------------

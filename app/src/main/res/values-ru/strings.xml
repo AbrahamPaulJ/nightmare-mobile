@@ -767,6 +767,7 @@
     <string name="model_download_failed">%1$s: ошибка: %2$s</string>
     <string name="models_import_incomplete">%1$s импортирована не полностью: отсутствует %2$s</string>
     <string name="models_import_failed">ошибка импорта: %1$s</string>
+    <string name="import_kept_incomplete">«%1$s» оставлена: новый файл неполный, отсутствует %2$s</string>
     <string name="models_needs_ram">Для %1$s нужен телефон с %3$d ГБ ОЗУ; на этом %2$d ГБ</string>
     <string name="models_needs_arch">Для %1$s нужна архитектура HTP v%2$d или новее; это устройство сообщает v%3$d</string>
     <string name="models_not_on_chip">%1$s пока не работает на %2$s: любой способ запуска там даёт шум</string>

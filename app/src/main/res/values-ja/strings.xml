@@ -766,6 +766,7 @@
 <string name="model_download_failed">%1$s が失敗しました。%2$s</string>
 <string name="models_import_incomplete">%1$s はインポートされましたが不完全です：%2$s がありません</string>
 <string name="models_import_failed">インポートに失敗しました：%1$s</string>
+<string name="import_kept_incomplete">「%1$s」はそのまま残しました：新しいファイルは不完全で、%2$s がありません</string>
 <string name="models_needs_ram">%1$s には RAM %3$d GB の端末が必要です。この端末は %2$d GB です</string>
 <string name="models_needs_arch">%1$s には HTP アーキテクチャ %2$d 以降が必要です。この端末は %3$d と報告しています</string>
 <string name="models_not_on_chip">%1$s はまだ %2$s では動作しません：そこでの実行方法はどれもノイズになります</string>

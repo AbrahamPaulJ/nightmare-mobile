@@ -751,6 +751,7 @@
     <string name="model_download_failed">%1$s 실패. %2$s</string>
     <string name="models_import_incomplete">%1$s을(를) 가져왔지만 불완전합니다: %2$s 없음</string>
     <string name="models_import_failed">가져오기 실패: %1$s</string>
+    <string name="import_kept_incomplete">“%1$s”은(는) 그대로 두었습니다: 새 파일이 불완전합니다(%2$s 없음)</string>
     <string name="models_needs_ram">%1$s에는 RAM %3$d GB인 폰이 필요합니다; 이 폰은 %2$d GB입니다</string>
     <string name="models_needs_arch">%1$s에는 HTP 아키텍처 %2$d 이상이 필요합니다; 이 기기는 %3$d을(를) 보고합니다</string>
     <string name="models_not_on_chip">%1$s은(는) %2$s에서 아직 돌지 않습니다: 거기서 돌리는 모든 방법이 노이즈를 냅니다</string>

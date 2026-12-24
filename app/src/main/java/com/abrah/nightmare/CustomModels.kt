@@ -833,7 +833,11 @@ object CustomModels {
     private const val IMPORTING = ".importing"
 
     /** ⭐ What [beginReplace] did with the folder an import takes the name of: put back by [failed], dropped by [done]. */
-    internal class Replace(private val dir: File, internal val aside: File?) {
+    internal class Replace(
+        private val dir: File, internal val aside: File?,
+        /** ⭐ The label of the model set aside when every file of it was here; null when it already missed some, or there was none. */
+        internal val whole: String? = null,
+    ) {
         /**
          * ⭐ CK-B4: what to say when the import failed. A copy that ran out of storage with the old model kept beside
          * it says what to do; the old model is back by then ([failed]). Anything else is said as it came.
@@ -916,6 +920,8 @@ object CustomModels {
         if (!dir.exists()) return Replace(dir, null).also { replacing.add(name); begun() }
         val unfinished = File(dir, IMPORTING).isFile || (dir.isDirectory && specFor(dir) == null && leftover(dir))
         require(dir.isDirectory && (unfinished || specFor(dir) != null)) { "\"$name\" is the folder of something else on this phone; pick another name" }
+        // ⚠ Asked before the hand-over: what another model reads in it moves out on the next lines.
+        val whole = if (unfinished) null else specFor(dir)?.takeIf { it.missing(context).isEmpty() }?.label
         val aside = File(root, ASIDE + name).also { if (it.exists()) dropAside(root, it) }
         replacing.add(name)
         try {
@@ -925,7 +931,7 @@ object CustomModels {
             throw t
         }
         if (!unfinished) {
-            if (dir.renameTo(aside)) return Replace(dir, aside).also { begun() }
+            if (dir.renameTo(aside)) return Replace(dir, aside, whole).also { begun() }
             replacing.remove(name)
             throw IOException("could not set \"$name\" aside to replace it; nothing was changed. Delete it in Models and import again")
         }
@@ -2213,6 +2219,14 @@ object CustomModels {
                 "not a checkpoint: no $SD15_MARK (SD 1.5), $SDXL_MARK (SDXL) or " +
                     "$ANIMA_MARK (Anima) in the archive",
             )
+        }
+        // ⭐ The user's choice (2026-12-24, "Keep the old model"): a zip without one of its files over a model that has them
+        // all is refused, and that model stays. It was deleted, and the name then held one that could not run. ⚠ With no
+        // whole model there, the incomplete one is still kept: its card names what is absent.
+        val lacks = spec.missing(context)
+        if (swap.whole != null && lacks.isNotEmpty()) {
+            swap.failed()
+            throw IOException(context.getString(R.string.import_kept_incomplete, swap.whole, lacks.joinToString()))
         }
         swap.done()
         scan(context)
