@@ -159,6 +159,14 @@ class CheckpointRefusalTest {
         }
     }
 
+    /** ⭐ A text encoder on CivitAI: refused off the header, not after its 4 GB (the download went on for every kind it did not know). */
+    @Test fun aTextEncoderIsRefusedBeforeTheDownload() {
+        val json = """{"model.layers.0.self_attn.q_proj.weight":{"dtype":"F16","shape":[1024,1024],"data_offsets":[0,$WEIGHT]}}""".toByteArray()
+        val e = download(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(json.size.toLong()).array() + json + ByteArray(WEIGHT)).exceptionOrNull()
+        assertEquals(ctx.getString(R.string.import_is_text_encoder), e?.message)
+        assertTrue("sent ${sent.get()} of ${body.size}", sent.get() < 300_000)
+    }
+
     /** ⚠ …and what is read must pass: the real Krea 2 W4A4 (3116427, converted at import), and `U8` that is not a packed weight. */
     @Test fun whatTheImportReadsIsNotTakenForAPackedFile() {
         val krea = CustomModels.ditHeader { ByteArrayInputStream(header("krea2_convrot_w4a4")) }

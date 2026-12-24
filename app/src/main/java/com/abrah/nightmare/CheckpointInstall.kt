@@ -104,7 +104,9 @@ object CheckpointInstall {
     internal fun refusal(context: Context, at: LoraSources.Resolved, expect: Family?): IOException? {
         val remote = RemoteFile(at)
         val head = runCatching { CustomModels.ditHeader(remote::open) }.getOrNull() ?: return null
-        val kind = CustomModels.kindOfHeader(head.json) as? CustomModels.ImportKind.Checkpoint ?: return null
+        val read = CustomModels.kindOfHeader(head.json)
+        if (read == CustomModels.ImportKind.TextEncoder) return IOException(context.getString(R.string.import_is_text_encoder))
+        val kind = read as? CustomModels.ImportKind.Checkpoint ?: return null
         runCatching { CustomModels.checkDit(head, kind.family ?: expect) }.exceptionOrNull()?.let { return it as? IOException }
         if (CustomModels.packedUnnamed(head)) return IOException(context.getString(R.string.import_packed_unnamed))
         return runCatching { CustomModels.packedTensorProblem(head, remote::open) }.getOrNull()?.let { IOException(it) }

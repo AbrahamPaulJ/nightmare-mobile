@@ -1533,6 +1533,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             is ImportGuard.Refusal.TooLarge -> throw java.io.IOException(ctx.getString(R.string.import_too_large_for_adapter, r.mb))
             // ⚠ The Models import's own sentence: it refuses the same file, so "import it in Models" would send the user to a second refusal.
             is ImportGuard.Refusal.Checkpoint -> throw java.io.IOException(ctx.getString(R.string.import_needs_converting, r.what))
+            ImportGuard.Refusal.TextEncoder -> throw java.io.IOException(ctx.getString(R.string.import_is_text_encoder))
             null -> Unit
         }
     }
@@ -2343,6 +2344,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 CustomModels.ImportKind.Embedding -> modelError = text(R.string.import_is_embedding)
                 is CustomModels.ImportKind.NeedsConverting -> modelError = text(R.string.import_needs_converting, kind.what)
                 CustomModels.ImportKind.Chroma -> modelError = text(R.string.import_is_chroma)
+                CustomModels.ImportKind.TextEncoder -> modelError = text(R.string.import_is_text_encoder)
                 CustomModels.ImportKind.Unknown -> modelError = text(R.string.import_unknown)
             }
         }
@@ -6186,6 +6188,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     isCancelled = { cancelInstall },
                 ).also { downloaded = it }
                 val kind = CustomModels.sniffImport(version.file?.name) { java.io.FileInputStream(f) }
+                if (kind == CustomModels.ImportKind.TextEncoder) throw java.io.IOException(ctx.getString(R.string.import_is_text_encoder))
                 if (kind !is CustomModels.ImportKind.Checkpoint) {
                     throw java.io.IOException("this file is ${CustomModels.importKindName(kind)}, not a model this app imports")
                 }

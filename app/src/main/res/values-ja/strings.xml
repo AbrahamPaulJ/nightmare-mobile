@@ -297,6 +297,7 @@
 <string name="run_wan_streams_anyway">このクリップは「動画：モデルをストリーミング」の設定にかかわらずモデルをストリーミングします。このスマートフォンの NPU では全体を保持できません。</string>
 <string name="run_sdxl_lowram_anyway">このスマートフォンでは、スイッチの設定にかかわらず SDXL は低 RAM モードで実行されます。そうしないと、16 GB 未満のスマートフォンでは SDXL がメモリを使い切り、Android がアプリを終了させてしまいます。</string>
 <string name="run_moss_few_steps">この MOSS モデルは %1$d ステップ用に作られています。それより少ないと、暗く平坦な部分がブロック状になります。4 ステップには 4 ステップ用モデルをお使いください。</string>
+<string name="run_moss_few_steps_trained">この MOSS モデルは最大 %1$d ステップ用に作られています。このチップではそれより少ないステップでも使えます。画像は早くでき、見た目は少し変わります。</string>
 <string name="run_flux1_few_steps">FLUX.1 dev は 20 ステップ以上用に作られています。それより少ないと、毛並みや肌、細部の仕上がりが不十分になります。</string>
 <string name="run_moss_pack_first">この最初の実行では、NPU 用に MOSS-Image の 12 GB のコピーを作るため数分かかります。その間、Android がバックグラウンドのアプリを閉じることがあります。開いている内容は先に保存してください。</string>
 <string name="run_dit_hexanima">%1$s はこの端末の NPU で、HexAnima の 8 Gen 1 用カーネルを使って実行されます。</string>
@@ -1450,6 +1451,7 @@
 <string name="import_is_embedding">そのファイルはモデルではなく埋め込み（Embedding）です。設定 → プロンプト → 埋め込みから追加してください。</string>
 <string name="import_needs_converting">それは %1$s のようです。これらは先に NPU 用に変換（npuforge）してから、生成された zip をインポートする必要があります。</string>
 <string name="import_is_chroma">これは Chroma のチェックポイントのようです。Nightmare はまだ実行できません。</string>
+<string name="import_is_text_encoder">このファイルはテキストエンコーダ、またはその一部です。プロンプトを読むためのもので、画像は生成しません。画像モデル本体のファイルを選んでください。</string>
 <string name="import_unknown">そのファイルが何か判別できませんでした。このアプリは、変換済み zip、.safetensors または .gguf のチェックポイント、アップスケーラー（.pth、.safetensors、.bin）をインポートできます。</string>
 <string name="models_section_anima_dit">DiT エンジン用：CivitAI の任意の Anima ファイル</string>
 <string name="models_section_anima_qnn">NPU 用に変換済み (zip)</string>

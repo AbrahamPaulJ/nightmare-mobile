@@ -1322,6 +1322,10 @@ object BackendProcess {
                 // models folder is FUSE: no links there); every part path below reads through it. Without a `.ref`, [model].
                 val look = if (!upscalerOnly && spec?.isDit == true) runCatching { SharedFiles.launchDir(context, model) }
                     .onFailure { android.util.Log.w(TAG, "shared parts: no link folder for ${model.name}", it) }.getOrDefault(model) else model
+                // ⭐ An import from before the import refused it: the same sentence, not the engine's "get sd version" (Saved #9849).
+                if (!upscalerOnly && spec?.isCustom == true && spec.isDit && CustomModels.importedEncoder(look)) return@withContext Start.Failed(
+                    context.getString(R.string.import_is_text_encoder)
+                )
                 if (!upscalerOnly && spec?.family?.dit == true && spec.family != Family.WAN) {
                     val te = File(look, "llm.gguf")
                     val bad = if (te.isFile && !shipsThisEncoder(spec, te.length())) GgufHeader.unrunnableBlockTypes(te) else emptySet()
