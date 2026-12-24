@@ -22,6 +22,8 @@ class MeasuredCapsTest {
     @After
     fun reset() {
         DeviceProbe.measuredForTest(null)
+        // ⚠ The chip name decides routes by itself now ([DeviceProbe.NO_FP16_SOCS]): never left to the next test class.
+        ReflectionHelpers.setStaticField(Build::class.java, "SOC_MODEL", "")
         ctx.getSharedPreferences("device_probe", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
@@ -49,5 +51,29 @@ class MeasuredCapsTest {
         assertEquals(4, DeviceProbe.caps().vtcmMb)
         val libs = DeviceProbe.runtimeLibs(all)
         assertEquals(setOf("libQnnHtp.so", "libQnnSystem.so", "libQnnHtpV73.so", "libQnnHtpV73Skel.so", "libQnnHtpV73Stub.so"), libs.toSet())
+    }
+
+    /**
+     * ⭐ 2026-12-24: known by name to have no fp16, and still measured. Their arch and memory are not in a table: a 7 Gen 4's 4 MB is what
+     * opens Mr.J's `8sgen3` SDXL there (GitHub #197), and nobody has read a 7s Gen 3 at all.
+     */
+    @Test
+    fun aChipKnownOnlyToLackFp16IsStillMeasured() {
+        for ((soc, name) in listOf("SM7750" to "7 Gen 4", "SM7635" to "7s Gen 3")) {
+            ReflectionHelpers.setStaticField(Build::class.java, "SOC_MODEL", soc)
+            DeviceProbe.measuredForTest(null)
+            assertTrue(soc, DeviceProbe.needsMeasuring())
+            val c = DeviceProbe.caps()
+            assertTrue(soc, c.noNpuFp16)
+            assertEquals(name, DeviceProbe.DIT_NO_HMX_SOCS[soc])
+            assertFalse("$soc is not judged before that", c.known)
+            assertEquals(DeviceProbe.FLOOR_ARCH, c.arch)
+            assertEquals(DeviceProbe.FLOOR_VTCM_MB, c.vtcmMb)
+        }
+        // ⚠ The 7+ Gen 3 is in the arch table (v73), so it is not measured: its memory stays the floor, never the 8s Gen 3's 4 MB.
+        ReflectionHelpers.setStaticField(Build::class.java, "SOC_MODEL", "SM7675")
+        DeviceProbe.measuredForTest(null)
+        assertEquals(73, DeviceProbe.caps().arch)
+        assertEquals(DeviceProbe.FLOOR_VTCM_MB, DeviceProbe.caps().vtcmMb)
     }
 }

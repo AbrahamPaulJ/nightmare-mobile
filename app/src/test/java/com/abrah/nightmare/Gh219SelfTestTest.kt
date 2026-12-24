@@ -14,6 +14,8 @@ import org.junit.Test
 class Gh219SelfTestTest {
 
     private val sm7750 = DeviceProbe.Caps(arch = 73, vtcmMb = 4, measured = true, soc = "SM7750", ramBytes = 8L shl 30)
+    /** A v73 chip no list names (made up): it learns its verdict from its own self-test. */
+    private val unlisted = sm7750.copy(soc = "SM7999")
     private val sm8550 = DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = true, soc = "SM8550", ramBytes = 12L shl 30)
     private val sm8635 = DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = true, soc = "SM8635", ramBytes = 12L shl 30)
 
@@ -42,16 +44,17 @@ class Gh219SelfTestTest {
     }
 
     /**
-     * ⭐ The fresh SM7750: its first Wan launch is the 8 Gen 2's (W8A8 beside fp16), its self-test says WRONG, and the next launch is
+     * ⭐ A v73 chip no list names: its first Wan launch is the 8 Gen 2's (W8A8 beside fp16), its self-test says WRONG, and the next launch is
      * the 8s chips' INT8 route: a relaunch, said as such. If the int8 test fails there too, the next launch is refused in its own
-     * sentence. ⚠ Never the flat clip: neither step can carry on with the launch that read WRONG.
+     * sentence. ⚠ Never the flat clip: neither step can carry on with the launch that read WRONG. ⚠ This was the SM7750's own path
+     * until 2026-12-24, when it got its name in [DeviceProbe.NO_FP16_SOCS] ([aFreshSnapdragon7Gen4NeedsNoRelaunch]).
      */
     @Test
-    fun aFreshSnapdragon7Gen4RelaunchesOnInt8ThenIsRefusedIfThatFailsToo() {
-        val first = BackendProcess.hmxRoute(ModelCatalog.WAN22, sm7750, gpu = false)
+    fun aFreshUnlistedV73ChipRelaunchesOnInt8ThenIsRefusedIfThatFailsToo() {
+        val first = BackendProcess.hmxRoute(ModelCatalog.WAN22, unlisted, gpu = false)
         assertEquals("${BackendProcess.W8A8_KEY}=1,${BackendProcess.W8A8_Q4_1_KEY}=1", first)
         DeviceProbe.hmxBadForTest(true)
-        val second = BackendProcess.hmxRoute(ModelCatalog.WAN22, sm7750, gpu = false)
+        val second = BackendProcess.hmxRoute(ModelCatalog.WAN22, unlisted, gpu = false)
         assertEquals(AfterSelfTest.RELAUNCH, afterSelfTest(learned = true, fp16Wrong = true, before = first, now = second))
         val words = relaunchWords(second)
         assertTrue(words, "8-bit mode" in words)
@@ -60,9 +63,21 @@ class Gh219SelfTestTest {
         assertEquals(AfterSelfTest.KEEP, afterSelfTest(learned = false, fp16Wrong = false, before = second, now = second))
         // ⭐ ...or int8 WRONG: Wan is refused ([ModelSpec.int8VideoBlocked]).
         DeviceProbe.hmxI8BadForTest(true)
-        val third = BackendProcess.hmxRoute(ModelCatalog.WAN22, sm7750, gpu = false)
+        val third = BackendProcess.hmxRoute(ModelCatalog.WAN22, unlisted, gpu = false)
         assertEquals(BackendProcess.ROUTE_BLOCKED, third)
         assertEquals(AfterSelfTest.REFUSED, afterSelfTest(learned = true, fp16Wrong = false, before = second, now = third))
+    }
+
+    /** ⭐ The fresh SM7750 starts on the INT8 route: its fp16 test is skipped, so nothing relaunches; an int8 WRONG refuses Wan. */
+    @Test
+    fun aFreshSnapdragon7Gen4NeedsNoRelaunch() {
+        val first = BackendProcess.hmxRoute(ModelCatalog.WAN22, sm7750, gpu = false)!!
+        assertTrue(first, "${BackendProcess.I8ONLY_KEY}=1" in first)
+        assertFalse(BackendProcess.fp16Wrong(line("skipped (HMX_I8ONLY)"), diagnosing = false))
+        assertEquals(AfterSelfTest.KEEP, afterSelfTest(learned = false, fp16Wrong = false, before = first, now = first))
+        DeviceProbe.hmxI8BadForTest(true)
+        val next = BackendProcess.hmxRoute(ModelCatalog.WAN22, sm7750, gpu = false)
+        assertEquals(AfterSelfTest.REFUSED, afterSelfTest(learned = true, fp16Wrong = false, before = first, now = next))
     }
 
     /** ⭐ (c): the verdict was known, the launch still computed on fp16 HMX, and the next one would too: stop, never render. */

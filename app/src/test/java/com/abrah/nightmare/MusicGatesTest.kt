@@ -61,14 +61,14 @@ class MusicGatesTest {
     }
 
     /**
-     * ⭐⭐ Songs on a chip whose fp16 HMX returns zeros (8s Gen 3, 8s Gen 4) or whose self-test failed are made on the CPU, by the
+     * ⭐⭐ Songs on a chip without fp16 (8s Gen 3, 8s Gen 4; 7s Gen 3, 7+ Gen 3, 7 Gen 4 since 2026-12-24) or whose self-test failed are made on the CPU, by the
      * picture engine's own test; every other chip keeps its route, its key and so its kept songs.
      */
     @Test
     fun aBrokenNpuNeverMakesASong() {
         fun caps(soc: String, arch: Int, measured: Boolean = true) =
             DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = measured, soc = soc)
-        for ((soc, name) in listOf("SM8635" to "8s Gen 3", "SM8735" to "8s Gen 4")) {
+        for ((soc, name) in listOf("SM8635" to "8s Gen 3", "SM8735" to "8s Gen 4", "SM7635" to "7s Gen 3", "SM7675" to "7+ Gen 3", "SM7750" to "7 Gen 4")) {
             assertEquals(name, "CPU", MusicNode.chipDevice(caps(soc, 73)))
             assertEquals("$name, from the table alone", "CPU", MusicNode.chipDevice(caps(soc, 73, measured = false)))
             assertFalse("YuE2 and covers are not offered on the $name", caps(soc, 73).let { MusicModel.yueRuns(it.arch, it.ditNoHmx) })

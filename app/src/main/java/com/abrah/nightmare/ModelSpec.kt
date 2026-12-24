@@ -400,7 +400,7 @@ data class Build(
      */
     val files: List<RemoteFile> = emptyList(),
     /**
-     * ⭐ A lower arch floor for the chips without fp16 alone ([DeviceProbe.Caps.noNpuFp16]: the 8s Gen 3 and 8s Gen 4); 0 for
+     * ⭐ A lower arch floor for the chips without fp16 alone ([DeviceProbe.Caps.noNpuFp16]: the 8s Gen 3, 8s Gen 4 and three of the 7 series); 0 for
      * none. They are v73 like the 8 Gen 2 and take another route (INT8, `dit/174` to `184`), so a model measured on
      * theirs says nothing about the 8 Gen 2. ⚠ No model uses it today: MOSS (from 1.6.430) and Wan 2.2 (from 1.6.471)
      * had it until the 8 Gen 2 was measured too, and their own floor is v73 now.
@@ -723,7 +723,7 @@ data class ModelSpec(
      * ⭐ Wan 2.2 Turbo and Fun Control where fp16 HMX is wrong: they run on INT8 HMX alone ([BackendProcess.hmxEnv], engine `dit/211`),
      * measured on the S25 held to v73 (`docs/ENGINE-PERF.md` §6), no real 8s yet. The two models are
      * [ModelCatalog.INT8_VIDEO_IDS], never the 14B, NSFW 1.3B or H3 ([videoFp16Blocked]). ⚠ Never an 8 Gen 2 whose fp16 is right.
-     * ⭐⭐ GitHub #219 (2026-12-24, the owner's call): the two chips by NAME ([DeviceProbe.Caps.noNpuFp16]), AND any v73-v81 phone
+     * ⭐⭐ GitHub #219 (2026-12-24, the owner's call): the chips by NAME ([DeviceProbe.Caps.noNpuFp16]; from that day the 7s Gen 3, 7+ Gen 3 and 7 Gen 4 too, so none makes a flat clip first), AND any v73-v81 phone
      * whose fp16 self-test failed ([DeviceProbe.hmxBad]), on the arches whose skel has the INT8 kernel ([DeviceProbe.I8_HMX_ARCHES]).
      * ⚠ What it replaced (REG-4, 1.6.476 to 1.6.484): the names alone, so a failed phone "kept the launch it had", which is fp16 HMX
      * it knows returns zeros. A Snapdragon 7 Gen 4 (SM7750, v73 measured, fp16 WRONG) got one flat colour for every frame (#219).
@@ -734,15 +734,15 @@ data class ModelSpec(
         builds.any { caps.supportsArch(it.minArch) }
 
     /**
-     * ⭐ Built-in MOSS, Wan 2.2 Turbo and Fun Control on the 8 Gen 2 and 7+ Gen 3: offered, and said to be experimental. Measured on
-     * the S25 held to v73 with their 2.0 GiB budget, not on a real one. ⚠ Not the 8s chips (their note is the 8-bit mode's), nor a phone whose fp16 failed:
+     * ⭐ Built-in MOSS, Wan 2.2 Turbo and Fun Control on the 8 Gen 2: offered, and said to be experimental. Measured on
+     * the S25 held to v73 with their 2.0 GiB budget, not on a real one. ⚠ Not the chips without fp16, the 7+ Gen 3 among them (their note is the 8-bit mode's), nor a phone whose fp16 failed:
      * that one takes the 8s chips' route ([int8VideoOn]), with their note and their full size (`WanVideoNode.turboOn`).
      */
     fun v73ExperimentalOn(caps: DeviceProbe.Caps): Boolean =
         ((family == Family.MOSS && !isCustom) || id in ModelCatalog.INT8_VIDEO_IDS) && caps.arch == ModelCatalog.DIT_V73_MIN_ARCH && !caps.ditNoHmx
 
     /**
-     * ⭐ Wan on the 8 Gen 2 and 7+ Gen 3 runs its products in INT8 beside a right fp16 HMX, until this phone's int8 self-test fails:
+     * ⭐ Wan on the 8 Gen 2 runs its products in INT8 beside a right fp16 HMX, until this phone's int8 self-test fails:
      * then fp16. S25 held to v73, 832x480 2 s: 42.8 s of sampling against 50.0 (`docs/ENGINE-PERF.md` §6). ⚠ Not v75 and up.
      */
     fun v73VideoInt8(caps: DeviceProbe.Caps): Boolean =

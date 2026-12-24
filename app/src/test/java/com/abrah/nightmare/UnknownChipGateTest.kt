@@ -77,11 +77,11 @@ class UnknownChipGateTest {
     }
 
     /**
-     * ⭐ Built-in MOSS on every v73 chip, 8 GB phones too, as on the 8 Gen 3; on the 8 Gen 2 and 7+ Gen 3 its card says it is
-     * experimental. ⚠ Not on the 8 Gen 1 by this floor, and nothing else of v75 comes with it.
+     * ⭐ Built-in MOSS on every v73 chip, 8 GB phones too, as on the 8 Gen 3; on the 8 Gen 2 its card says it is
+     * experimental. ⚠ The 7+ Gen 3 said so too until 2026-12-24: it has no fp16, so its card says the 8-bit mode's line. ⚠ Not on the 8 Gen 1 by this floor, and nothing else of v75 comes with it.
      */
     @Test
-    fun everyV73ChipGetsBuiltInMossAndOnlyTheTwoWithFp16SayExperimental() {
+    fun everyV73ChipGetsBuiltInMossAndOnlyTheOneWithFp16SaysExperimental() {
         val gb = 1L shl 30
         val gen3s = DeviceProbe.Caps(arch = 73, vtcmMb = 4, measured = false, soc = "SM8635", ramBytes = 11 * gb)
         val gen4s = DeviceProbe.Caps(arch = 73, vtcmMb = 8, measured = false, soc = "SM8735", ramBytes = 7 * gb)
@@ -90,7 +90,14 @@ class UnknownChipGateTest {
             val moss = ModelCatalog.byId(id)!!
             assertNotNull("$id on the 8s Gen 3", moss.buildFor(gen3s))
             assertNotNull("$id on an 8s Gen 4 with 8 GB", moss.buildFor(gen4s))
-            for (c in listOf(gen2, gen2.copy(soc = "SM7675"), gen2.copy(ramBytes = 7 * gb))) {
+            for (soc in listOf("SM7635", "SM7675", "SM7750")) {
+                val c = gen2.copy(soc = soc, vtcmMb = DeviceProbe.FLOOR_VTCM_MB, measured = true)
+                assertNotNull("$id on $soc", moss.buildFor(c))
+                assertTrue("$id on $soc runs on the 8-bit unit", moss.i8HmxOn(c))
+                assertFalse("$id on $soc", moss.v73ExperimentalOn(c))
+                assertNull("$soc is not a chip with fp16", DeviceProbe.V73_FP16_SOCS[soc])
+            }
+            for (c in listOf(gen2, gen2.copy(ramBytes = 7 * gb))) {
                 assertNotNull("$id on ${c.soc}", moss.buildFor(c))
                 assertTrue("$id on ${c.soc} says experimental", moss.v73ExperimentalOn(c))
                 assertNotNull("${c.soc} has a name", DeviceProbe.V73_FP16_SOCS[c.soc])

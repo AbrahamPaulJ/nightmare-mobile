@@ -89,7 +89,7 @@ object MusicModel {
 
     /**
      * ⚠⚠ Pure: an NPU the music engines would run on and get wrong. [noFp16Hmx] is the picture engine's own test
-     * ([com.abrah.nightmare.DeviceProbe.Caps.ditNoHmx]): the 8s Gen 3 and 8s Gen 4, whose fp16 HMX returns zeros, and any
+     * ([com.abrah.nightmare.DeviceProbe.Caps.ditNoHmx]): the chips without fp16 ([com.abrah.nightmare.DeviceProbe.NO_FP16_SOCS]; the 8s Gen 3's and 8s Gen 4's HMX returns zeros), and any
      * phone whose self-test failed. These engines run every matmul there, with no self-test and no INT8 route, and they
      * raise a song to full level at the end, so it would come out as loud noise (`docs/MUSIC.md` §12).
      */

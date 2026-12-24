@@ -21,6 +21,7 @@ import java.io.IOException
  * (soc 43, the 8 Gen 2), not because the network has an fp16 op. The 8s Gen 4 gets [Entry.noFp16] instead, where the
  * flag is false, made two ways, no load on a real 8s Gen 4 confirmed yet, so its first users prove or refute each: canny and depth are the same 2.49 libs compiled for
  * soc 85 (the 8s Gen 4 itself), openpose is a QAIRT 2.28 build. The 8s Gen 3 has 4 MB of VTCM, under their 8, and gets none.
+ * ⚠ The 7s Gen 3, 7+ Gen 3 and 7 Gen 4 lack fp16 too: the same rule, so none unless the phone itself measures 8 MB.
  *
  * Installed = the file is there AND its size is the size of THIS tier's build,
  * so a file from another source (AI Hub's v79-only canny, found on the dev phone)

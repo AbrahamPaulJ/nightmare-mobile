@@ -664,7 +664,7 @@ internal fun recommendedRows(
     rows.firstOrNull { it.spec.id == p.spec.id && !it.installed && it.progress == null && it.build != null }?.let { p to it }
 }
 
-/** ⭐ A model that runs on the 8 Gen 2 and 7+ Gen 3 but has not been on a real one ([com.abrah.nightmare.ModelSpec.v73ExperimentalOn]). */
+/** ⭐ A model that runs on the 8 Gen 2 but has not been on a real one ([com.abrah.nightmare.ModelSpec.v73ExperimentalOn]). */
 @Composable
 private fun v73Note(caps: com.abrah.nightmare.DeviceProbe.Caps): String =
     stringResource(R.string.moss_experimental, com.abrah.nightmare.DeviceProbe.V73_FP16_SOCS[caps.soc] ?: caps.soc)
@@ -729,7 +729,8 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
         val note = when {
             spec.int8VideoOn(com.abrah.nightmare.DeviceProbe.caps()) -> int8VideoNote(spec)
             spec.v73ExperimentalOn(com.abrah.nightmare.DeviceProbe.caps()) -> v73Note(com.abrah.nightmare.DeviceProbe.caps())
-            row.noHmx -> stringResource(
+            // ⚠ Not before the NPU has been measured: a 7 Gen 4 reads as the v68 floor until then, and the line for phones below v73 is not true of it.
+            row.noHmx && com.abrah.nightmare.DeviceProbe.caps().known -> stringResource(
                 // ⭐ The 8 Gen 1: HVX only by design (`dit/034`), with no ⋮ Test the NPU to offer.
                 if (com.abrah.nightmare.DeviceProbe.caps().arch < com.abrah.nightmare.ModelCatalog.DIT_V73_MIN_ARCH) {
                     R.string.dit_hvx_only

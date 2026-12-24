@@ -18,6 +18,8 @@ class NoHmxChipTest {
     fun theTwoSChipsRunWithHmxOffAndThe8Gen2DoesNot() {
         assertTrue(caps("SM8735").ditNoHmx)
         assertTrue(caps("SM8635").ditNoHmx)
+        // ⭐ 2026-12-24: the three 7-series chips Qualcomm's compiler refuses fp16 for, known by name ([DeviceProbe.NO_FP16_SOCS]).
+        for (soc in listOf("SM7635", "SM7675", "SM7750")) assertTrue(soc, caps(soc).ditNoHmx)
         // ⚠ The control: the 8 Gen 2 runs the same v73 skel clean.
         assertFalse(caps("SM8550").ditNoHmx)
         val zit = ModelCatalog.byId("z_image_turbo")!!
@@ -65,8 +67,9 @@ class NoHmxChipTest {
     }
 
     /**
-     * ⭐ The 8 Gen 2 and 7+ Gen 3 share v73 with the 8s chips, but their fp16 is right: Wan 2.2 Turbo and Fun Control run INT8
-     * products beside it, and plain fp16 (no block) when the INT8 self-test failed, with their own plain line. ⚠ The 14B, NSFW 1.3B and H3 stay closed on all four.
+     * ⭐ The 8 Gen 2 shares v73 with the 8s chips, but its fp16 is right: Wan 2.2 Turbo and Fun Control run INT8
+     * products beside it, and plain fp16 (no block) when the INT8 self-test failed, with their own plain line. ⚠ The 14B, NSFW 1.3B and H3 stay closed on all of them.
+     * ⚠ The 7+ Gen 3 was in the first list until 2026-12-24: the compiler says it has no fp16, so it is in the second.
      */
     @Test
     fun wanRunsOnThe8Gen2AsOnThe8Gen3AndNotAsOnAnSChip() {
@@ -74,7 +77,7 @@ class NoHmxChipTest {
         try {
             for (i8Bad in listOf(false, true)) {
                 DeviceProbe.hmxI8BadForTest(i8Bad)
-                for (soc in listOf("SM8550", "SM8550P", "QCS8550", "QCM8550", "SM7675")) for (vtcm in listOf(8, ModelCatalog.DIT_V73_MIN_VTCM_MB)) {
+                for (soc in listOf("SM8550", "SM8550P", "QCS8550", "QCM8550")) for (vtcm in listOf(8, ModelCatalog.DIT_V73_MIN_VTCM_MB)) {
                     val c = DeviceProbe.Caps(arch = 73, vtcmMb = vtcm, measured = true, soc = soc)
                     for (wan in two) {
                         val what = "${wan.id} on $soc, $vtcm MB, INT8 failed: $i8Bad"
@@ -92,8 +95,8 @@ class NoHmxChipTest {
                         assertFalse("${other.id} on $soc", other.v73ExperimentalOn(c))
                     }
                 }
-                // ⚠ The control: the same failed self-test does block the 8s chips.
-                for (soc in listOf("SM8635", "SM8735")) for (wan in two) {
+                // ⚠ The control: the same failed self-test does block the chips without fp16.
+                for (soc in listOf("SM8635", "SM8735", "SM7635", "SM7675", "SM7750")) for (wan in two) {
                     assertEquals("${wan.id} on $soc", i8Bad, wan.chipBlocked(caps(soc)))
                     assertFalse("${wan.id} on $soc", wan.v73ExperimentalOn(caps(soc)))
                 }
@@ -105,13 +108,14 @@ class NoHmxChipTest {
         for (wan in two) assertFalse("not experimental by this line on the 8 Gen 3", wan.v73ExperimentalOn(gen3))
     }
 
-    /** ⭐ 1280x704 left under 3 GB free on the S25 held to v73: 832x480 is the most there. ⚠ The 8s chips and the 8 Gen 3 keep the full size. */
+    /** ⭐ 1280x704 left under 3 GB free on the S25 held to v73: 832x480 is the most there. ⚠ The chips on INT8 alone and the 8 Gen 3 keep the full size. */
     @Test
     fun wanStopsAt832x480OnThe8Gen2() {
         val node = com.abrah.nightmare.npu.WanVideoNode
         fun most(arch: Int, soc: String) = node.turboOn(DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = true, soc = soc)).maxArea
-        for (soc in listOf("SM8550", "SM7675")) assertEquals(soc, 832 * 480, most(73, soc))
-        for ((arch, soc) in listOf(73 to "SM8635", 73 to "SM8735", 75 to "SM8650", 79 to "SM8750")) assertEquals(soc, node.TURBO.maxArea, most(arch, soc))
+        assertEquals("SM8550", 832 * 480, most(73, "SM8550"))
+        // ⚠ The 7+ Gen 3 was capped as an 8 Gen 2 until 2026-12-24; it takes the INT8 route now, whose size is the full one (#219).
+        for ((arch, soc) in listOf(73 to "SM8635", 73 to "SM8735", 73 to "SM7675", 73 to "SM7750", 75 to "SM8650", 79 to "SM8750")) assertEquals(soc, node.TURBO.maxArea, most(arch, soc))
         assertEquals("an unknown chip keeps the full size", node.TURBO, node.turboOn(DeviceProbe.Caps(arch = 0, vtcmMb = 0, measured = false, soc = "")))
         assertEquals(832 to 480, node.fitArea(832, 704, widthMoved = true, node.TURBO_V73))
         assertEquals(480 to 832, node.fitArea(704, 832, widthMoved = false, node.TURBO_V73))
@@ -158,7 +162,7 @@ class NoHmxChipTest {
         // ⭐ Its own runner makes Wan 2.2 Turbo's clips alone ([HexWanTest]).
         val gen1 = setOf(com.abrah.nightmare.canvas.T2V, com.abrah.nightmare.canvas.I2V)
         for (r in com.abrah.nightmare.canvas.RECIPES.filter { it.id in open + closed }) {
-            for (soc in listOf("SM8635", "SM8735", "SM8550", "SM7675")) assertEquals("${r.id} on $soc", r.id in open, r.runsOnDevice(caps(soc)))
+            for (soc in listOf("SM8635", "SM8735", "SM8550", "SM7675", "SM7750")) assertEquals("${r.id} on $soc", r.id in open, r.runsOnDevice(caps(soc)))
             assertEquals("${r.id} on an 8 Gen 1", r.id in gen1, r.runsOnDevice(DeviceProbe.Caps(arch = 69, vtcmMb = 8, measured = true, soc = "SM8450")))
             assertEquals("${r.id} asks an 8 Gen 3 what it did", r.minArch, r.floorOn(DeviceProbe.Caps(arch = 75, vtcmMb = 8, measured = true, soc = "SM8650")))
         }
@@ -200,6 +204,8 @@ class NoHmxChipTest {
         assertTrue(iris.chipBlocked(caps("SM8735")))
         assertTrue(iris.chipBlocked(caps("SM8635")))
         assertNull(iris.buildFor(caps("SM8735")))
+        // ⭐ The same missing fp16, the same rule. It was offered on the 7+ Gen 3 until 2026-12-24, and on a 7 Gen 4 until its first failure.
+        for (soc in listOf("SM7635", "SM7675", "SM7750")) assertNull(soc, iris.buildFor(caps(soc)))
         // ⚠ The controls: the 8 Gen 2 keeps it, and the other DiT models stay offered on the two chips.
         assertFalse(iris.chipBlocked(caps("SM8550")))
         assertTrue(iris.buildFor(caps("SM8550")) != null)
@@ -346,6 +352,11 @@ class NoHmxChipTest {
             Case("Wan on an 8s Gen 4", ModelCatalog.WAN22, caps("SM8735"), false, i8All + (BackendProcess.W8A8_Q4_1_KEY to "1")),
             Case("Wan 14B on an 8s Gen 4 (not offered)", ModelCatalog.WAN22_A14B_I2V, caps("SM8735"), false, emptyMap()),
             Case("Iris on an 8s Gen 4 (blocked)", ModelCatalog.byId("iris_3b_turbo")!!, caps("SM8735"), false, emptyMap()),
+            // ⭐ 2026-12-24: no fp16 by the compiler's chip table, so INT8 from the first launch; HMX off if its self-test fails.
+            Case("7+ Gen 3, Anima", anima, caps("SM7675"), false, i8),
+            Case("7 Gen 4, MOSS", moss, caps("SM7750"), false, i8All),
+            Case("7s Gen 3, Z-Image", zit, caps("SM7635"), false, i8),
+            Case("7 Gen 4 after a failed int8 self-test", moss, caps("SM7750"), true, off),
         )
         try {
             for (c in cases) {
