@@ -43,7 +43,7 @@ object MusicEngine {
      * 51491233958 (005 is ace's 011; patch 002 `YUE_PREVIEW_PCM`, 003 the LoRA merge on the CPU, 004 a slip of the beat costs its beat and not the
      * cover, TG-056; 006 is ace's 012, the `_exit`).
      */
-    const val BUILD = "ace-ci-51489554344"
+    const val BUILD = "ace-ci-51495063877"
 
     /**
      * Every file, its exact size and sha256 as CI built it (`tools/stage_music_engine.py` checks them when staging).
@@ -52,8 +52,8 @@ object MusicEngine {
      * byte for byte (`keepDebugSymbols`), so their sizes hold on the phone.
      */
     internal val FILES: List<Triple<String, Long, String>> = listOf(
-        Triple(MAIN, 28_262_712L, "9d427d1072f3e74cac8fcb393fb12a0b4ee544a4413bfd574a3a753b6998251e"),
-        Triple(LM, 27_370_552L, "3181e964a1189be064283b656e5fa327ea6c64846063593ff678e470d9a997ab"),
+        Triple(MAIN, 28_263_800L, "1e27cb66ae69257424cb6f3706a29c4a7fa0ebe944e8a7d96deccd87d395eff8"),
+        Triple(LM, 27_370_512L, "214ed6ebe3c941dc763cb70a19c34e7b04c3cb10d5b4d1b0c4e59c0b1005d446"),
         Triple(YUE, 27_179_832L, "db2ee07cba235ba5ef1b9c69ea5f714b44b28bfd839ac9f5d4fd06a868604237"),
         Triple(TRANSCRIBE, 25_572_848L, "1e8e19195ca78acc4955926b3008a6ba905628657988928d337d4d2d42fd1cb6"),
         Triple("libggml-htp-v73.so", 966_248L, "e32c9f3998972f44ce4ecd48a024e732bf3cc1ceb2511378feac5517fbd9af80"),

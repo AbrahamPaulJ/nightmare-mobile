@@ -39,7 +39,7 @@ def jni_name(name):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ace", default=os.path.join(ROOT, "..", "acestep", "ace-ci-51489554344", "ace-engine-hexagon"))
+    ap.add_argument("--ace", default=os.path.join(ROOT, "..", "acestep", "ace-ci-51495063877", "ace-engine-hexagon"))
     ap.add_argument("--yue", default=os.path.join(ROOT, "..", "acestep", "yue-ci-51491233958", "yue-engine-hexagon"))
     ap.add_argument("--flash", default=os.path.join(ROOT, "..", "LocalDream", "flash-f2", "ci-51491687746-p010", "hex"))
     a = ap.parse_args()
