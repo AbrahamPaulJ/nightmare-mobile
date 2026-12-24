@@ -345,14 +345,8 @@ class MainActivity : ComponentActivity() {
     private fun takeShare(intent: Intent?) {
         intent ?: return
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        val uris: List<android.net.Uri> = when (intent.action) {
-            Intent.ACTION_SEND -> listOfNotNull(
-                androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java),
-            )
-            Intent.ACTION_SEND_MULTIPLE ->
-                androidx.core.content.IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java).orEmpty()
-            else -> return
-        }
+        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return
+        val uris = sharedUris(intent)
         intent.action = null
         if (uris.isNotEmpty()) shared.value = uris
     }
@@ -402,6 +396,26 @@ class MainActivity : ComponentActivity() {
             intent.component?.className == EXIT_ENTRY &&
                 intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 &&
                 intent.getBooleanExtra(EXTRA_EXIT, false)
+
+        /**
+         * ⭐ The pictures a share brings ([takeShare]): the addresses in its stream extra; none for any other intent.
+         * ⚠⚠ Any app in front writes these extras (security review, 2026-12-24). Ones that cannot be read at all (a
+         * class of the sender's that this app does not have ends the read with an exception) are no share: read
+         * bare, they ended the app, and the render or download it was on. And a list is kept only where it holds
+         * addresses: before Android 14 nothing checks what a shared list holds, and the first other thing in it
+         * failed later, on the copying thread.
+         */
+        internal fun sharedUris(intent: Intent): List<android.net.Uri> = runCatching {
+            when (intent.action) {
+                Intent.ACTION_SEND -> listOfNotNull(
+                    androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java),
+                )
+                Intent.ACTION_SEND_MULTIPLE ->
+                    androidx.core.content.IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                        .orEmpty().filterIsInstance<android.net.Uri>()
+                else -> emptyList<android.net.Uri>()
+            }
+        }.getOrDefault(emptyList())
     }
 }
 
