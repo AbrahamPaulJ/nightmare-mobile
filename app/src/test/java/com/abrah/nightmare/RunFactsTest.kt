@@ -63,6 +63,9 @@ class RunFactsTest {
         RunFacts.engineLine("x")
         RunFacts.backendLine("1ms [ WARN ] [dit] sd.cpp:2 - decode check: krea2 1024x1024: static in 60 cells, 0 in the second pass, second pass kept")
         assertTrue(RunFacts.decodedTwice())
+        // ⭐ GitHub #219: a flat clip's words are this run's only.
+        RunFacts.flatClip("every frame checked is one flat colour (RGB 0, 0, 0; 5 of 25 frames read)")
+        assertTrue(RunFacts.snapshot().flatClip!!.startsWith("every frame checked"))
         RunFacts.begin(flow())
         assertEquals(RunFacts.Snapshot(), RunFacts.snapshot())
         assertFalse(RunFacts.decodedTwice())

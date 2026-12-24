@@ -1128,6 +1128,12 @@ object WanVideoNode : NodeType {
             throw e
         }
         ctx.say("${clip.frames} frames in ${"%.1f".format(clip.serverMs / 1000.0)} s. Encoding")
+        // ⭐ GitHub #219: a clip whose frames all came out one flat colour, seen in the engine's own frames before the encode
+        // ([FlatClip]). Said to the person and in the report; the clip is kept as any clip is, as a static decode is.
+        FlatClip.check(raw)?.let { seen ->
+            com.abrah.nightmare.RunFacts.flatClip(seen.report)
+            ctx.warn(ctx.text(R.string.run_clip_flat, "Every frame checked in this clip is one flat colour (RGB %1\$s)", seen.colour))
+        }
         val job = coroutineContext[kotlinx.coroutines.Job]
         // ⚠ A failure to smooth is not a failure of the clip: it stays at its own rate, said on the node.
         fun unsmoothed(e: Throwable) {

@@ -51,12 +51,15 @@ object RunFacts {
         val parts: List<Part> = emptyList(),
         val decodeCheck: String? = null,
         val engineLog: List<String> = emptyList(),
+        /** ⭐ GitHub #219: what the app saw in a video whose frames are one flat colour ([flatClip]); null otherwise. */
+        val flatClip: String? = null,
     )
 
     private val parts = mutableListOf<Part>()
     private val private = LinkedHashSet<String>()
     private val engineLog = ArrayDeque<String>()
     private var decode: String? = null
+    private var flat: String? = null
 
     /** A run starts: [graph] is the flow AS IT RAN, whose texts the report must never carry ([privateTexts]). */
     @Synchronized
@@ -64,6 +67,7 @@ object RunFacts {
         parts.clear()
         engineLog.clear()
         decode = null
+        flat = null
         private.clear()
         private += privateTexts(graph)
     }
@@ -128,8 +132,14 @@ object RunFacts {
     @Synchronized
     fun decodedTwice(): Boolean = decode?.let { "both passes agree" !in it } == true
 
+    /** ⭐ GitHub #219: this run's video came out one flat colour ([com.abrah.nightmare.npu.FlatClip]), in the report's words. */
     @Synchronized
-    fun snapshot(): Snapshot = Snapshot(parts.toList(), decode, engineLog.toList())
+    fun flatClip(words: String) {
+        flat = words
+    }
+
+    @Synchronized
+    fun snapshot(): Snapshot = Snapshot(parts.toList(), decode, engineLog.toList(), flat)
 
     /** ⚠ Pure: the mode's name as Run on says it, from [BackendProcess.routeWhere]'s longer words. */
     fun modeName(where: String): String = where.replace("NPU, INT8 HMX", "NPU INT8")

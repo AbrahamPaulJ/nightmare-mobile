@@ -1606,6 +1606,7 @@
     <string name="run_end_failed">%1$s 후 실행 실패</string>
     <string name="run_moss_layout">레이아웃으로 렌더하는 중</string>
     <string name="run_decoded_twice">그림이 노이즈로 나와 한 번 더 디코딩했습니다</string>
+    <string name="run_clip_flat">이 클립에서 확인한 프레임이 모두 한 가지 색입니다(RGB %1$s)</string>
     <string name="run_auto_retry">앱이 이 폰에 맞춰 조정했습니다. 한 번 더 실행합니다</string>
     <string name="run_layout_outside">레이아웃 상자가 그림 밖에 있습니다. 그림 위로 옮기세요</string>
     <string name="layout_tab">레이아웃</string>

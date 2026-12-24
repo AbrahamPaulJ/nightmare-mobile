@@ -1640,6 +1640,7 @@
     <string name="run_end_failed">Запуск не удался через %1$s</string>
     <string name="run_moss_layout">рендер по разметке</string>
     <string name="run_decoded_twice">картинка вышла в виде шума, поэтому декодирована ещё раз</string>
+    <string name="run_clip_flat">Все проверенные кадры этого ролика одного сплошного цвета (RGB %1$s)</string>
     <string name="run_auto_retry">приложение подстроилось под этот телефон. Запускаю ещё раз</string>
     <string name="run_layout_outside">рамки разметки за пределами картинки. Перенесите их на картинку</string>
     <string name="layout_tab">Разметка</string>
