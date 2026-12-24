@@ -109,6 +109,22 @@ class CancelThenRunTest {
         until("the launch goes on") { launched() }
     }
 
+    /** ⭐ A question given up after its ten minutes is stopped in the process too, or the next one waits behind it. */
+    @Test
+    fun aQuestionThatTakesTooLongIsStopped() {
+        val limit = VisionDescriber.answerLimitMs
+        VisionDescriber.answerLimitMs = 1_000
+        try {
+            vlmProcess(ctx, 4206)
+            val out = ask()
+            until("given up") { out() != null }
+            assertTrue("${out()}", out()!!.exceptionOrNull() is java.io.IOException)
+            until("told to stop") { VlmService.MSG_STOP in got }
+        } finally {
+            VisionDescriber.answerLimitMs = limit
+        }
+    }
+
     /** ⭐ A14-2: the Run after an answer really ends it, and the NEXT question is not the one told to exit. */
     @Test
     fun aRunAfterAnAnswerEndsItAndTheNextQuestionIsAnswered() {

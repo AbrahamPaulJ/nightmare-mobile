@@ -588,6 +588,10 @@ object VisionDescriber : DescribeModel {
     }
     private const val MAX_SIDE = 1536
 
+    /** How long [call] waits for an answer. ⚠ A test's own, so it does not wait ten minutes. */
+    @Volatile
+    internal var answerLimitMs = 600_000L
+
     private fun call(ctx: Context, n: Int, req: Bundle, onPart: (String) -> Unit): String {
         val thread = HandlerThread("vlm-client").apply { start() }
         val done = CountDownLatch(1)
@@ -622,13 +626,17 @@ object VisionDescriber : DescribeModel {
             if (!ctx.bindService(Intent(ctx, VlmService::class.java), conn, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)) {
                 throw IOException("cannot start the vision model's process")
             }
-            val until = System.nanoTime() + TimeUnit.MINUTES.toNanos(10)
+            val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(answerLimitMs)
             while (!done.await(100, TimeUnit.MILLISECONDS)) {
                 if (asks.isCancelled(n)) {
                     engine.get()?.let { runCatching { it.send(Message.obtain(null, VlmService.MSG_STOP)) } }
                     throw java.util.concurrent.CancellationException("cancelled")
                 }
-                if (System.nanoTime() > until) throw IOException("the vision model did not answer in 10 minutes")
+                if (System.nanoTime() > until) {
+                    // ⚠ Told to stop as well: it went on writing an answer nobody waits for, and the next question waited behind it.
+                    engine.get()?.let { runCatching { it.send(Message.obtain(null, VlmService.MSG_STOP)) } }
+                    throw IOException("the vision model did not answer in 10 minutes")
+                }
             }
         } finally {
             runCatching { ctx.unbindService(conn) }
