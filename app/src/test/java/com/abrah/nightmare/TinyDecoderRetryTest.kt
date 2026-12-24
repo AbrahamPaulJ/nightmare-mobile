@@ -35,7 +35,7 @@ class TinyDecoderRetryTest {
 
     @Test
     fun aMissingOneIsFetchedBesideTheLaunchAndUsedByTheNext() {
-        assertNull("this launch does not wait", launch { t -> DitGpu.taeFile(ctx, t).let { it.parentFile!!.mkdirs(); java.io.RandomAccessFile(it, "rw").use { f -> f.setLength(t.bytes) } } })
+        assertNull("this launch does not wait", launch { t -> sparseFile(DitGpu.taeFile(ctx, t), t.bytes) })
         assertEquals("nothing ran on the launch's own thread", emptyList<String>(), asked)
         runQueued()
         assertEquals(listOf(HexAnima.TAEW21.file), asked)

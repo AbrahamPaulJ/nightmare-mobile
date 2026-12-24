@@ -167,12 +167,12 @@ class SnapRefTest {
         try {
             assertFalse(SnapRef.isInstalled(app))
             val old = File(dir, "snapref_v3_char.safetensors")
-            java.io.RandomAccessFile(old, "rw").use { it.setLength(381_840_280L) }
+            sparseFile(old, 381_840_280L)
             File(dir, ".rev").writeText("1")
             assertTrue(SnapRef.isInstalled(app))
             assertFalse(SnapRef.isInstalled(app, 2))
             assertEquals(old.absolutePath, SnapRef.env(app, 1)["NM_SNAPREF"])
-            java.io.RandomAccessFile(File(dir, SnapRef.FILE), "rw").use { it.setLength(SnapRef.FILE_BYTES) }
+            sparseFile(File(dir, SnapRef.FILE), SnapRef.FILE_BYTES)
             File(dir, ".rev").writeText(SnapRef.REVISION.toString())
             assertTrue(SnapRef.isInstalled(app, 2))
             assertEquals(File(dir, SnapRef.FILE).absolutePath, SnapRef.env(app, 1)["NM_SNAPREF"])

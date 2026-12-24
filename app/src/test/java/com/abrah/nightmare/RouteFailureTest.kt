@@ -135,7 +135,7 @@ class RouteFailureTest {
             for (r in HexAnima.RUNNERS - setOf("wanrun", "wanconv")) HexAnima.bin(ctx, r).apply { parentFile!!.mkdirs(); writeText("x") }
             val stamp = File(dir, ".hexanima").apply { writeText(HexAnima.URL_BEFORE_WAN) }
             assertFalse("Anima's decoder is missing", HexAnima.isInstalled(ctx))
-            java.io.RandomAccessFile(HexAnima.taeFile(ctx), "rw").use { it.setLength(HexAnima.TAEW21.bytes) }
+            sparseFile(HexAnima.taeFile(ctx), HexAnima.TAEW21.bytes)
             assertTrue("the release before Wan's", HexAnima.isInstalled(ctx))
             assertFalse(HexAnima.isInstalled(ctx, wan = true))
             for (r in listOf("wanrun", "wanconv")) HexAnima.bin(ctx, r).writeText("x")
@@ -144,7 +144,7 @@ class RouteFailureTest {
             HexAnima.taeFile(ctx).delete()
             assertTrue(HexAnima.isInstalled(ctx, wan = true))
             HexAnima.bin(ctx, "vaerun").delete()
-            java.io.RandomAccessFile(HexAnima.taeFile(ctx), "rw").use { it.setLength(HexAnima.TAEW21.bytes) }
+            sparseFile(HexAnima.taeFile(ctx), HexAnima.TAEW21.bytes)
             assertFalse("a runner short", HexAnima.isInstalled(ctx))
         } finally {
             dir.deleteRecursively()
@@ -156,7 +156,7 @@ class RouteFailureTest {
     fun aCancelDuringTheDownloadsStartsNoConversion() {
         val moss = tmp.newFolder("moss")
         org.robolectric.shadows.ShadowStatFs.registerStats(moss.path, 1 shl 23, 1 shl 23, 1 shl 23)
-        for (f in HexAnima.MOSS_EXTRA) java.io.RandomAccessFile(File(moss, f.file), "rw").use { it.setLength(f.bytes) }
+        for (f in HexAnima.MOSS_EXTRA) sparseFile(File(moss, f.file), f.bytes)
         // ⚠ No download is left on a chip without the NPU decoder, so what is asked here is the converter's own start.
         val quiet = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = false, soc = "SM8750", ramBytes = 12L shl 30)
         try {
