@@ -78,6 +78,12 @@ data class ToolRow(
     val onCpu: Boolean = false,
     /** ⭐ ...and one that does not run there at all (YuE2, its covers), also said when it is installed. */
     val npuWrong: Boolean = false,
+    /**
+     * ⭐ downloads-5: a stopped download's bytes are here ([com.abrah.nightmare.ModelFiles.partial]): the card says
+     * "Incomplete", its button Repair, and ⋮ has Delete, as a half-present catalogue model ([ModelRow.partial]).
+     * [onDisk] is then what those bytes take.
+     */
+    val partial: Boolean = false,
 )
 
 /** A music card's text, with the line that says it runs on the processor here ([ToolRow.onCpu]) or not at all ([ToolRow.npuWrong]). */
@@ -730,6 +736,7 @@ fun ModelsScreen(
                                 sizeBytes = if (music.installed) music.onDisk else music.bytes,
                                 busy = busy,
                                 progress = music.progress,
+                                partial = music.partial,
                                 onCancel = onCancel,
                                 onInstall = onInstallMusic,
                                 onDelete = { deletingMusic = true },
@@ -746,6 +753,7 @@ fun ModelsScreen(
                                 sizeBytes = if (musicXl.installed) musicXl.onDisk else musicXl.bytes,
                                 busy = busy,
                                 progress = musicXl.progress,
+                                partial = musicXl.partial,
                                 onCancel = onCancel,
                                 onInstall = onInstallMusicXl.takeIf { musicXl.supported || musicXl.installed },
                                 onDelete = { deletingMusicXl = true },
@@ -763,6 +771,7 @@ fun ModelsScreen(
                                 sizeBytes = if (musicYue.installed) musicYue.onDisk else musicYue.bytes,
                                 busy = busy,
                                 progress = musicYue.progress,
+                                partial = musicYue.partial,
                                 onCancel = onCancel,
                                 onInstall = onInstallMusicYue.takeIf { musicYue.supported || musicYue.installed },
                                 onDelete = { deletingMusicYue = true },
@@ -781,6 +790,7 @@ fun ModelsScreen(
                                 sizeBytes = if (musicFlash.installed) musicFlash.onDisk else musicFlash.bytes,
                                 busy = busy,
                                 progress = musicFlash.progress,
+                                partial = musicFlash.partial,
                                 onCancel = onCancel,
                                 onInstall = onInstallMusicFlash.takeIf { musicFlash.supported || musicFlash.installed },
                                 onDelete = { deletingMusicFlash = true },
@@ -798,6 +808,7 @@ fun ModelsScreen(
                                 sizeBytes = if (musicCover.installed) musicCover.onDisk else musicCover.bytes,
                                 busy = busy,
                                 progress = musicCover.progress,
+                                partial = musicCover.partial,
                                 onCancel = onCancel,
                                 onInstall = onInstallMusicCover.takeIf { musicCover.supported || musicCover.installed },
                                 onDelete = { deletingMusicCover = true },
@@ -1738,7 +1749,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.videoModelItems(
                 onUse = { onUseWan(wan.spec) }.takeIf { wan.installed },
                 partial = wan.partial,
                 // ⚠ Not where the 8-bit mode is what blocks it: [int8VideoNote] says so, and what would open it.
-                unsupportedNote = if (!wan.installed && wan.build == null && !wan.spec.int8VideoBlocked(com.abrah.nightmare.DeviceProbe.caps())) {
+                unsupportedNote = if (!wan.installed && wan.build == null && !wan.spec.int8VideoBlocked(com.abrah.nightmare.DeviceProbe.caps()) &&
+                    !wan.spec.videoFp16Blocked(com.abrah.nightmare.DeviceProbe.caps())) {
                     stringResource(R.string.cannot_run_it)
                 } else null,
                 note = int8VideoNote(wan.spec),
@@ -1813,6 +1825,7 @@ internal fun ToolCard(
         onCancel = onCancel,
         onInstall = onInstall,
         onDelete = onDelete,
+        partial = row.partial,
     )
 }
 

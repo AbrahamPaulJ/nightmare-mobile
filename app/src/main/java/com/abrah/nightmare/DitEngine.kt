@@ -479,6 +479,10 @@ object DitEngine {
 
     private val installLock = Any()
 
+    /** ⚠ Tests only: stands in for the network in [installOnce] (url, the `.part`, expected bytes). Null in the app. */
+    @Volatile
+    internal var downloadForTest: ((String, File, Long) -> Unit)? = null
+
     private fun installOnce(
         context: Context,
         onProgress: (ModelInstaller.Progress) -> Unit,
@@ -497,11 +501,13 @@ object DitEngine {
         val failures = mutableListOf<String>()
         for (src in sources(Prefs.downloadBase, v)) {
             try {
-                UpscalerCatalog.download(src, zip, v.bytes, onProgress, isCancelled)
+                val fake = downloadForTest
+                if (fake != null) fake(src, zip, v.bytes) else UpscalerCatalog.download(src, zip, v.bytes, onProgress, isCancelled)
                 if (zip.length() != v.bytes) {
                     val got = zip.length()
                     zip.delete()
-                    throw IOException("downloaded $got bytes, expected ${v.bytes}")
+                    // ⭐ The archive's name in the message: Saved #8955's two numbers only made sense once someone matched them to files.
+                    throw IOException("downloaded $got bytes of ${v.url.substringAfterLast('/')}, expected ${v.bytes}")
                 }
                 onProgress(ModelInstaller.Progress("verifying", 0, 0))
                 val got = sha256(zip)
@@ -522,7 +528,8 @@ object DitEngine {
         unpack(context, zip, v, onProgress, isCancelled)
         partOf.delete()
         // ⭐ The GPU variant's tiny decoders come with it (~20 MB), so a model on the GPU never launches without one.
-        if (gpu) DitGpu.installTaes(context, onProgress, isCancelled)
+        // ⚠ The variant this install fetched, not the live switch: a flip during the download would skip them or fetch them for nothing.
+        if (v.url != NPU_URL) DitGpu.installTaes(context, onProgress, isCancelled)
         // ⭐ Anima's and Z-Image's tiny decoders on the INT8-only chips. ⚠ The engine is in and works without it, so a failed fetch is only logged.
         if (DeviceProbe.caps().ditI8Hmx && Prefs.ditTaesd) {
             runCatching { DitGpu.installInt8Tae(context, onProgress, isCancelled) }.onFailure { Log.w(TAG, "tiny decoders: ${it.message}; Anima and Z-Image decode on the CPU without them") }

@@ -27,7 +27,17 @@ class DrawingSaveTest {
     fun aNodeNamedWithASlashKeepsItsDrawing() {
         vm.openRecipe(RECIPES.first { it.id == "img2img" })
         val image = vm.canvas.workflow.graph.nodes.single { it.type == LoadImageNode.name }.id
-        vm.editCanvas { s -> s.renameNode(image, "face/ref") }
+        // ⚠ In the graph itself: a rename refuses a "/" now ([badNodeId]), and the save must hold for one that got in anyway.
+        fun named(id: String) = if (id == image) "face/ref" else id
+        vm.editCanvas { s ->
+            val w = s.workflow
+            s.copy(workflow = w.copy(
+                graph = Graph(w.graph.nodes.map { n ->
+                    n.copy(id = named(n.id), inputs = n.inputs.mapValues { (_, from) -> from.copy(node = named(from.node)) })
+                }),
+                positions = w.positions.mapKeys { named(it.key) },
+            ))
+        }
         assertTrue(vm.canvas.workflow.graph.byId["face/ref"] != null)
 
         vm.saveDrawing("face/ref", Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))

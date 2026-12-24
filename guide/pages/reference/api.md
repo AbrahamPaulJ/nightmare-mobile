@@ -10,7 +10,8 @@ flows on the phone through a small HTTP API. It is **off by default**.
 turns the API off. **New token** cuts off every client that had the old one.
 
 Only addresses on your own network are answered: home and office ranges, and Tailscale's
-`100.64.x.x`–`100.127.x.x`. Every call except `/info` needs the token:
+`100.64.x.x`–`100.127.x.x`. A connection that arrives over mobile data is refused; one
+through a VPN such as Tailscale works on any network. Every call except `/info` needs the token:
 
 ```
 Authorization: Bearer <token>

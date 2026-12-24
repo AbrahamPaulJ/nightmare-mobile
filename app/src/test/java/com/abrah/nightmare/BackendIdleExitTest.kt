@@ -13,6 +13,10 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class BackendIdleExitTest {
+    /** ⚠ A class earlier in this fork can leave a run under way (its end waits on a main thread nobody turns): its use would hold the exit. */
+    @org.junit.Before
+    fun fresh() = BackendIdle.resetForTest()
+
     @After
     fun reset() = BackendIdle.resetForTest()
 

@@ -541,9 +541,12 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
     ) return true
     val hasImage = node.inputs["image"] != null
     val painted = !com.abrah.nightmare.MaskNode.opsOf(node.type, node.params).isNullOrBlank()
+    // ⭐ A mask PICTURE, wired or picked, is a mask too (review canvas-and-mask-3): Only masked and Stitch act on it.
+    val hasPicture = node.inputs[com.abrah.nightmare.SdSampler.MASK_PORT] != null ||
+        !node.params[com.abrah.nightmare.SdSampler.MASK_IMAGE].isNullOrBlank()
     // ⚠ A `sample` type declares none of the mask widgets, so this branch never
     // fires for one — it is the inpaint types that need the conditional.
-    val hasMask = painted
+    val hasMask = painted || hasPicture
     return when (name) {
         // ⚠ Nothing to start FROM, so nothing to soften. `start_from`, `pad` and
         // `encode_seed` are not listed because the sampler no longer declares
@@ -553,8 +556,10 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
         // The mask half only exists once something is painted or wired.
         com.abrah.nightmare.MaskCropNode.ONLY_MASKED,
         com.abrah.nightmare.PasteNode.STITCH,
-        "grow", "feather",
         -> !hasMask
+        // ⚠ …but grow and feather only act on painting: the picture is exact. (On an inpaint node the Mask tab rule above hides them first.)
+        "grow", "feather",
+        -> !painted
         else -> false
     }
 }
@@ -1867,6 +1872,24 @@ internal fun SizePill(
             if (room > 0) Text("0".repeat(room), Modifier.alpha(0f).clearAndSetSemantics {}, style = com.abrah.nightmare.ui.metaValueStyle())
             Text("${width}x$height", style = com.abrah.nightmare.ui.metaValueStyle())
         }
+    }
+}
+
+/**
+ * ⭐ A clip's length beside its size, "5.1 s" (the owner, 2026-12-24: the clip's resolution was shown, not its duration).
+ * [known] when it is stored ([Result.clipLength]); else the file at [path] is read once, on IO. Nothing until it is known.
+ */
+@Composable
+internal fun LengthPill(path: String, known: ClipLength? = null, tint: Color? = null) {
+    val ctx = LocalContext.current
+    // ⚠ Fresh for each clip: the Results viewer swipes [path] under one pill, and a kept state showed the last clip's length.
+    val length = remember(path, known) { mutableStateOf(known) }
+    LaunchedEffect(path, known) {
+        if (length.value == null) length.value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ClipLength.reader(java.io.File(path)) }
+    }
+    val c = length.value?.takeIf { !it.still } ?: return
+    com.abrah.nightmare.ui.MetaPill(onPicture = tint != null) {
+        Text(clipLengthText(ctx, c, framesToo = false), Modifier.padding(end = 8.dp), style = com.abrah.nightmare.ui.metaValueStyle())
     }
 }
 

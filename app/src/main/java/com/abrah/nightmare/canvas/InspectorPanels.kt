@@ -203,6 +203,8 @@ internal fun InpaintEditors(
     inlineTab: Int? = null,
     /** ⚠ False on image-to-image: the Crop editor alone, no Mask tab. */
     paints: Boolean = true,
+    /** ⭐ The picture wired into `mask`, for the Mask tile ([rememberMaskPicture]). */
+    maskWired: ImageBitmap? = null,
     /** ⭐ A request to open the popup ([CanvasState.cropRequest]'s count). */
     openCrop: Int? = null,
     /** ⭐ …on this tab — 1 (Mask) only where there is one. */
@@ -252,6 +254,8 @@ internal fun InpaintEditors(
     // ⚠ Read so these redraw when a parse or a tap lands in its cache.
     val parsed = com.abrah.nightmare.segment.Parser.epoch
     val tapped = com.abrah.nightmare.segment.Segmenter.epoch
+    // ⭐ The mask PICTURE, drawn as the mask window draws it.
+    val picture = rememberMaskPicture(node, maskWired)
     // ⚠⚠⚠ **Rendered at THUMBNAIL size, and OFF the main thread.** These
     // tiles are a third of a phone wide, and they were built on the main thread
     // in the frame that opens the sheet: the objects composited onto the full
@@ -266,10 +270,10 @@ internal fun InpaintEditors(
         val stored = if (photoBmp == null) stored0 else com.abrah.nightmare.AddObjects.resolveRings(
             stored0, com.abrah.nightmare.AddObjects.of(live), objectCuts, photoBmp.width, photoBmp.height,
         )
-        if (stored.isEmpty && padding == null) return base.asImageBitmap()
+        if (stored.isEmpty && picture == null && padding == null) return base.asImageBitmap()
         val out = base.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
         val canvas = android.graphics.Canvas(out)
-        if (!stored.isEmpty) {
+        if (!stored.isEmpty || picture != null) {
             val state = com.abrah.nightmare.MaskFraming.toFrame(
                 // ⚠⚠⚠ `pick =` too — it was missing HERE once, and an auto mask
                 // drew as nothing on this thumbnail (2026-09-23). Cache only.
@@ -279,7 +283,7 @@ internal fun InpaintEditors(
                     subject = { photoBmp?.let { com.abrah.nightmare.segment.SubjectMatte.cached(null, it) } },
                 ) { x, y ->
                     photoBmp?.let { com.abrah.nightmare.segment.Segmenter.cached(it, x, y)?.candidates }
-                },
+                }.withMaskPicture(picture),
                 rect.x, rect.y, rect.w, rect.h,
             )
             val overlay = com.abrah.nightmare.MaskRaster.overlay(state, out.width, out.height, com.abrah.nightmare.MaskRaster.OVERLAY_RGB)
@@ -296,7 +300,7 @@ internal fun InpaintEditors(
     // passes chained through state landed a frame apart.
     val tiles2 = rememberOffMain(
         node.id, "tiles", photo, objectCuts, rect, outW0, outH0, pad,
-        ops, grow, feather, parsed, tapped, objectsRaw,
+        ops, grow, feather, parsed, tapped, objectsRaw, picture,
     ) {
         val src = photo?.asAndroidBitmap() ?: return@rememberOffMain null
         val shown = if (objectCuts.isEmpty()) src else com.abrah.nightmare.AddObjects.composite(src, objectCuts)
@@ -704,6 +708,8 @@ internal fun DescribeToggle(
     isReady: (com.abrah.nightmare.DescribeMode) -> Boolean,
     /** ⭐ The negative box's button: one mode ([com.abrah.nightmare.DescribeMode.VLM_FLAWS]), no choosers. */
     negative: Boolean = false,
+    /** ⭐ TG-009: the shipped prompt model's download, from [PromptModelLine]. */
+    onGetPromptModel: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     // ⭐ Opens on the checkpoint's kind (tags for an anime model) — the user's call, 2026-10-08.
@@ -865,6 +871,8 @@ internal fun DescribeToggle(
                         )
                     }
                     }
+                    // ⭐ TG-009: which model reads the picture, named.
+                    if (mode.vision != null) PromptModelLine(picture = true, onGetPromptModel = onGetPromptModel, beforeOffer = close)
                     Text(stringResource(R.string.describe_on_canvas), style = MaterialTheme.typography.labelLarge)
                     if (pictures.isEmpty()) {
                         Text(
@@ -935,13 +943,42 @@ internal fun TranslateToggle(undo: Boolean, onClick: () -> Unit, modifier: Modif
 }
 
 /**
+ * ⭐ TG-009 (the owner, 2026-12-24): the model Enhance or Describe runs on, named; when it is an image model's text encoder,
+ * the shipped model's download is one tap away ([beforeOffer] closes the dialog under the popup). Nothing when no model is
+ * on the phone: the tap itself asks for the download.
+ */
+@Composable
+internal fun PromptModelLine(picture: Boolean, onGetPromptModel: (() -> Unit)?, beforeOffer: () -> Unit) {
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val source = remember(picture) { com.abrah.nightmare.vlm.VisionDescriber.source(appCtx, picture) } ?: return
+    val shippedLabel = stringResource(R.string.describe_vlm_label)
+    val (name, from) = com.abrah.nightmare.vlm.PromptSources.shown(source, shippedLabel)
+    Text(
+        if (from == null) stringResource(R.string.prompt_model_used, name) else stringResource(R.string.prompt_model_from, name, from),
+        style = NoteTextStyle,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (!source.shipped && onGetPromptModel != null) {
+        StudioTextButton(onClick = { beforeOffer(); onGetPromptModel() }) {
+            Text(stringResource(R.string.prompt_model_download, shippedLabel))
+        }
+    }
+}
+
+/**
  * ⭐⭐ The prompt enhancer's button (`docs/FLORENCE.md` §7): Qwen3-VL rewrites the prompt into what the wired checkpoint
  * reads, the answer streaming in a dialog as the describe button's does; the result is SHOWN with Use it, Try again (a
  * new seed) and Cancel, never written unread. Once used, the slot is Undo while the box still holds the result.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun EnhanceToggle(prompt: String, onEnhance: (seed: Int, done: (String?) -> Unit) -> Unit, onWrite: (String) -> Unit) {
+internal fun EnhanceToggle(
+    prompt: String,
+    onEnhance: (seed: Int, done: (String?) -> Unit) -> Unit,
+    onWrite: (String) -> Unit,
+    /** ⭐ TG-009: the shipped prompt model's download, from [PromptModelLine]. */
+    onGetPromptModel: (() -> Unit)? = null,
+) {
     var open by remember { mutableStateOf(false) }
     var offer by remember { mutableStateOf<String?>(null) }
     // (the text before, the text written): Undo while the box holds the second.
@@ -954,7 +991,8 @@ internal fun EnhanceToggle(prompt: String, onEnhance: (seed: Int, done: (String?
         // ⚠⚠ GitHub #151: with the model missing, the download popup opened UNDER this dialog's spinner and showed only
         // after Cancel ("waits for several minutes"). [DescribeToggle]'s rule: step aside for the popup; the answer,
         // when the download lands, opens the dialog again.
-        open = com.abrah.nightmare.vlm.VisionDescriber.isInstalled(appCtx)
+        // ⭐ TG-009: an image model's encoder counts ([com.abrah.nightmare.vlm.VisionDescriber.canEnhance]).
+        open = com.abrah.nightmare.vlm.VisionDescriber.canEnhance(appCtx)
         val mine = ++ticket
         onEnhance(kotlin.random.Random.nextInt(1, Int.MAX_VALUE)) { text ->
             if (mine != ticket) return@onEnhance
@@ -1008,6 +1046,8 @@ internal fun EnhanceToggle(prompt: String, onEnhance: (seed: Int, done: (String?
                 } else {
                     Text(text, style = MaterialTheme.typography.bodyMedium)
                 }
+                // ⭐ TG-009: the model that writes it, named.
+                PromptModelLine(picture = false, onGetPromptModel = onGetPromptModel, beforeOffer = close)
             }
         },
         confirmButton = {

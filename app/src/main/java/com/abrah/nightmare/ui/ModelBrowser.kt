@@ -233,7 +233,8 @@ internal fun flowChipLabel(r: com.abrah.nightmare.canvas.Recipe, caps: com.abrah
 
 /** ⭐ A model's: the LOWEST floor of any build ([StatusLine]). */
 internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
-    if (spec.builds.any { it.noFp16RunsOn(caps) }) S_CHIPS_LABEL
+    // ⚠ "8s Gen 3+" only when no build opens v73 to every chip: SD 1.5 Swap has one, and its 8s build is not for the 8s Gen 3.
+    if (spec.builds.any { it.noFp16RunsOn(caps) } && spec.builds.none { it.minArch <= ModelCatalog.DIT_V73_MIN_ARCH }) S_CHIPS_LABEL
     else archLabel(spec.builds.minOfOrNull { it.minArch } ?: spec.minHtpArch)
 
 /** ⭐ Which group a family sits in on the Family menu. */
@@ -681,6 +682,8 @@ internal fun int8VideoNote(spec: ModelSpec): String? {
         R.string.wan_gen1_note, com.abrah.nightmare.DeviceProbe.DIT_NO_HMX_SOCS[caps.soc] ?: caps.soc,
         com.abrah.nightmare.npu.WanVideoNode.turboHere(caps).maxSeconds.toString(),
     )
+    // ⭐ GitHub #219: no 8-bit route for this model, and this phone's fp16 failed its self-test ([com.abrah.nightmare.ModelSpec.videoFp16Blocked]).
+    if (spec.videoFp16Blocked(caps)) return stringResource(R.string.video_fp16_blocked, spec.label)
     if (!spec.int8VideoOn(caps)) return if (spec.v73ExperimentalOn(caps)) v73Note(caps) else null
     return stringResource(
         if (spec.int8VideoBlocked(caps)) R.string.wan_int8_blocked else R.string.wan_int8_experimental,

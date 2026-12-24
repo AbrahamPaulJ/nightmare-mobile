@@ -876,12 +876,21 @@ data class Graph(val nodes: List<Node>) {
         return false
     }
 
-    /** ⭐ …and the part chosen of a REFERENCE goes with its picture, each its own: the other character's crop stays. */
+    /**
+     * ⭐ …and the part chosen of a REFERENCE goes with its picture, each its own: the other character's crop stays.
+     * ⚠ The ControlNet picture's own crop too (review canvas-and-mask-2): a Replace kept it, so the new control picture
+     * was cut by the old region.
+     */
     private fun forgettingReferenceCrops(nodeId: String): Graph = copy(nodes = nodes.map { n ->
-        val drop = SnapRef.PORTS.filter { port -> n.inputs[port]?.node?.let { it == nodeId || dependsOn(it, nodeId) } == true }
-            .flatMap(SnapRef::cropParams).filter { it in n.params }
+        val drop = (SnapRef.PORTS + SdSampler.CONTROL).filter { port -> n.inputs[port]?.node?.let { it == nodeId || dependsOn(it, nodeId) } == true }
+            .flatMap(::sideCropParams).filter { it in n.params }
         if (drop.isEmpty()) n else n.copy(params = n.params - drop.toSet())
     })
+
+    /** ⭐ The crop a side picture wired into [port] carries on its node: the ControlNet four, or a reference's. */
+    private fun sideCropParams(port: String): List<String> =
+        if (port == SdSampler.CONTROL) listOf(SdSampler.CTL_X, SdSampler.CTL_Y, SdSampler.CTL_W, SdSampler.CTL_H)
+        else SnapRef.cropParams(port)
 
     /**
      * ⭐⭐ The ONE place a framing and a painting are forgotten — for every node
@@ -900,7 +909,10 @@ data class Graph(val nodes: List<Node>) {
                 if (n.type in FRAMES_PICTURE_TYPES) drop = drop + framing
                 // ⚠ …and the placed OBJECTS: they sat on the old picture
                 // (reported 2026-09-23 — a new photo kept the old objects).
-                if (n.type in PAINTS_PICTURE_TYPES) drop = drop + MaskNode.OPS + MaskNode.PAINTED_ON + AddObjects.PARAM + AddObjects.ORIGINAL
+                // ⚠ Review canvas-and-mask-1: the mask PICTURE too (GitHub #179): it was picked for the old photo, and Run
+                // stretched it over the new one with nothing on the Mask tile to say so (the owner's call, 2026-12-24).
+                if (n.type in PAINTS_PICTURE_TYPES) drop = drop + MaskNode.OPS + MaskNode.PAINTED_ON + AddObjects.PARAM + AddObjects.ORIGINAL +
+                    SdSampler.MASK_IMAGE
                 if (drop.isEmpty()) n else n.copy(params = n.params - drop)
             }
         })
@@ -957,7 +969,13 @@ data class Graph(val nodes: List<Node>) {
         // it and everything downstream — the new-photo rule, for a rewire.
         // ⚠ Only a real change of source: the first wire into an empty port has
         // nothing to forget, and re-dropping the same wire must not wipe a mask.
-        if (port != "image" || was == null || was == from) return wired
+        if (was == null || was == from) return wired
+        // ⭐ A different ControlNet or reference picture forgets only the crop made on the old one (review canvas-and-mask-2).
+        if (port == SdSampler.CONTROL || port in SnapRef.PORTS) {
+            val drop = sideCropParams(port).toSet()
+            return wired.copy(nodes = wired.nodes.map { if (it.id == toNode && it.params.keys.any { k -> k in drop }) it.copy(params = it.params - drop) else it })
+        }
+        if (port != "image") return wired
         return wired.forgettingPictureWork { it == toNode || wired.readsPictureOf(it, toNode) }
     }
 
@@ -978,6 +996,10 @@ data class Graph(val nodes: List<Node>) {
         // ⚠ Forgotten BEFORE the wire goes, while "downstream" still means it.
         val base = if (port == "image" && had) {
             forgettingPictureWork { it == toNode || readsPictureOf(it, toNode) }
+        } else if (had && (port == SdSampler.CONTROL || port in SnapRef.PORTS)) {
+            // A side picture's crop goes with its wire: the next picture wired in is not cut by the old region.
+            val drop = sideCropParams(port).toSet()
+            copy(nodes = nodes.map { if (it.id == toNode && it.params.keys.any { k -> k in drop }) it.copy(params = it.params - drop) else it })
         } else this
         return base.copy(
             nodes = base.nodes.map { if (it.id == toNode) it.copy(inputs = it.inputs - port) else it }

@@ -15,6 +15,11 @@ Open Settings from the sidebar (☰ at the top left). It has six tabs: **Appeara
 backgrounds, which saves power on an OLED screen. The canvas follows it: white under Light, true black
 under Black.
 
+### Language
+
+**Same as the phone** (the default), or English, Chinese, Russian, Japanese or Korean for this app alone.
+On Android 13 and newer only.
+
 ### Accent colour
 
 The colour of buttons, highlights and the selected node: **Violet** (the default), **Blue**, **Teal**,

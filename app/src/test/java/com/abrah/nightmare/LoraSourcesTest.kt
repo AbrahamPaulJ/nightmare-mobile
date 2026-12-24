@@ -217,6 +217,22 @@ class LoraSourcesTest {
         assertEquals(listOf("fp8", "int8", "bf16"), moody.map { it.name.substringAfterLast("· ") })
     }
 
+    /** ⭐ INT4 ConvRot imports as Q4_0 since 1.6.481 ([Int8Gguf]), so the finder lists it, after int8; other 4-bit files stay out. */
+    @Test
+    fun int4ConvRotIsOfferedAfterInt8() {
+        fun file(name: String, fp: String) = JSONObject().put("name", name).put("type", "Model")
+            .put("metadata", JSONObject().put("format", "SafeTensor").put("fp", fp))
+        val int4 = LoraSources.checkpointRank(file("AnimaTurbo_1.2_INT4_CONVROT.safetensors", "int4"))
+        val int8 = LoraSources.checkpointRank(file("AnimaTurbo_1.2_INT8_CONVROT.safetensors", "int8"))!!
+        val bf16 = LoraSources.checkpointRank(file("AnimaTurbo_1.2_BF16.safetensors", "bf16"))!!
+        assertTrue("INT4 ConvRot is not offered", int4 != null)
+        assertTrue("INT4 ConvRot comes after int8 and before 16-bit", int4!! > int8 && int4 < bf16)
+        assertEquals(int4, LoraSources.checkpointRank(file("anima_convrot_w4a4.safetensors", "")))
+        assertNull(LoraSources.checkpointRank(file("AnimaTurbo_1.2_INT4.safetensors", "int4")))
+        assertNull(LoraSources.checkpointRank(file("AnimaTurbo_1.2_NVFP4_CONVROT.safetensors", "nvfp4")))
+        assertNull(LoraSources.checkpointRank(file("Zenith_14.1_NVFP4.safetensors", "nvfp4")))
+    }
+
     @Test
     fun matureCheckpointsDownloadFromCivitaiRed() {
         val k = LoraSources.parseCivitaiItems(checkpoints, LoraSources.Target.FLUX2, mature = true, kind = LoraSources.Kind.CHECKPOINT)

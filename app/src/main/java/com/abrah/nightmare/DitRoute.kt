@@ -34,6 +34,9 @@ object DitRoute {
     fun choice(id: String): RunOn = choices[id] ?: RunOn.AUTO
 
     fun set(context: Context, id: String, on: RunOn) {
+        // ⚠ The route is in no node's cache key: without this a locked seed served the old route's picture as
+        // "cached" after the relaunch, and an NPU / GPU or 16-bit / INT8 A/B showed no difference.
+        if (choice(id) != on) RenderSettings.changed()
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         if (on == RunOn.AUTO) p.remove(id) else p.putString(id, on.name)
         p.apply()

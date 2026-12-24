@@ -126,6 +126,19 @@ class MusicFlashTest {
     }
 
     @Test
+    fun aFlashSongIsFinishedOnceItsAudioOutLineIsOut() {
+        // TG-017: the line a Flash run prints once its WAV is renamed into place (flash-ci 010 flushes it at once), so an
+        // exit 139 while closing keeps the song, as ACE-Step's "All done" does.
+        assertTrue(MusicNode.finishedLine(MusicEngine.FLASH, "audio_out=/data/user/0/x/cache/music/flash_k.wav"))
+        assertFalse("a stage line is no finish", MusicNode.finishedLine(MusicEngine.FLASH, "[ace_music.progress] dit 15/15"))
+        assertFalse("its stdout before the write", MusicNode.finishedLine(MusicEngine.FLASH, "mode=offline"))
+        assertFalse("only Flash prints audio_out=", MusicNode.finishedLine(MusicEngine.MAIN, "audio_out=song.wav"))
+        assertTrue("ACE-Step's own", MusicNode.finishedLine(MusicEngine.MAIN, "[Ace-Synth] All done"))
+        assertTrue("the planner's", MusicNode.finishedLine(MusicEngine.LM, "[Ace-LM] Total 17300ms | N=1 seed=42"))
+        assertTrue("YuE2's", MusicNode.finishedLine(MusicEngine.YUE, "[Synth] Done: 30.0 s of audio, seeds 1 and 2 -> song.wav"))
+    }
+
+    @Test
     fun anLmThatFailsOnTheNpuIsTriedOnceOnTheCpu() {
         val died = MusicNode.stoppedMessage(MusicEngine.FLASH, 134, listOf("ggml-hex: abort"))
         assertTrue(MusicNode.flashLmRetry(died, pastLm = false))

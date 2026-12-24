@@ -861,7 +861,7 @@ class SdSampler(
         /**
          * ⭐ The mask PICTURE (GitHub #179): an optional `mask` input on every inpaint sampler, and the picture loaded
          * in the mask editor (a uri; the wire wins, as `control` does over [CONTROL_IMAGE]). White = repaint, black =
-         * keep ([maskPictureLayer]). ⚠ Not a widget: the mask editor draws it, never the knob list.
+         * keep ([maskPictureOf]). ⚠ Not a widget: the mask editor draws it, never the knob list.
          */
         const val MASK_PORT = "mask"
         const val MASK_IMAGE = "mask_image"
@@ -1375,10 +1375,12 @@ class SdSampler(
      * ⚠ The render size, and only when no paste is coming. With a mask painted
      * the output is the FRAME at its own resolution — the patch goes back where
      * it was cut from — and that size is not knowable from the params alone.
+     * ⚠ A mask PICTURE, wired or picked, is a mask too (review canvas-and-mask-3).
      */
     override fun outputSize(node: Node): Pair<Int, Int>? {
         val p = effectiveParams(node)
-        if (inpaint && (MaskNode.opsOf(node.type, p).orEmpty().isNotBlank() || paddingOf(p) != null)) return null
+        val maskPicture = node.inputs[MASK_PORT] != null || !p[MASK_IMAGE].isNullOrBlank()
+        if (inpaint && (MaskNode.opsOf(node.type, p).orEmpty().isNotBlank() || maskPicture || paddingOf(p) != null)) return null
         return (p["width"]?.toIntOrNull() ?: 0) to (p["height"]?.toIntOrNull() ?: 0)
     }
 
@@ -1780,7 +1782,7 @@ class SdSampler(
         // ([MaskOp.ObjectRing]) — but only while its object is there.
         val placedObjects = if (inpaint) AddObjects.of(p) else emptyList()
         // ⭐ A mask PICTURE (GitHub #179): wired into `mask`, else loaded in the mask editor ([MASK_IMAGE]).
-        val maskPicture = if (inpaint) maskPictureLayer(ctx, node, inputs, p) else null
+        val maskPicture = if (inpaint) maskPictureOf(ctx, node, inputs, p) else null
         if (inpaint && AddObjects.withoutDeadRings(stored, placedObjects).isEmpty && !padded && inpaintLayout == null &&
             maskPicture == null
         ) {
@@ -1903,7 +1905,8 @@ class SdSampler(
         val paintedAll = (objectRender?.let { r ->
             AddObjects.resolveRings(painted, placedObjects, r.cuts, src.width, src.height)
         } ?: painted).let { m -> inpaintLayout?.let { m.plus(inpaintBoxes(it)) } ?: m }
-            .let { m -> maskPicture?.let { m.plus(it) } ?: m }
+            // ⭐ The mask picture, where an Invert flips it with the painting ([MaskState.withMaskPicture]).
+            .withMaskPicture(maskPicture)
         // ⭐⭐ OUTPAINT: a frame hanging off the photo is masked there whether or
         // not anything was painted — DreamUI's `isEmpty` counts the padding too.
         val padding = paddingOf(p)
@@ -1960,6 +1963,11 @@ class SdSampler(
         ).first
         // ⭐⭐ …and the padding forced white on top, so no eraser reaches it.
         padding?.let { MaskRaster.forcePadding(maskBmp, it) }
+        // ⚠ With a mask picture, an Invert can leave nothing to redo (an all-white picture inverted, or a frame wholly
+        // inside its white): the same words as nothing painted, not minutes for the same photo back.
+        if (maskPicture != null && padding == null && InpaintPixels.masksNothing(maskBmp)) {
+            throw NeedsInput(ctx.text(R.string.run_nothing_masked, "nothing masked. Paint an area, then Run again"))
+        }
 
         // ⭐⭐ "Only masked" — the render window is a crop around the painting,
         // so the detail lands where the finger was.
@@ -2289,12 +2297,14 @@ class SdSampler(
     }
 
     /**
-     * ⭐ The mask PICTURE as a mask layer (GitHub #179): the `mask` wire, else the picture loaded in the mask editor
-     * ([MASK_IMAGE]); white = repaint, black = keep, grey in between, stretched over the whole photo. Exact (the node's
-     * grow and feather do not spread it: it is drawn as given) and in a layer of its own, so brush strokes add to it and
-     * an Invert or Erase painted before it does not reach in. Null when there is none.
+     * ⭐ The mask PICTURE as an alpha map (GitHub #179): the `mask` wire, else the picture loaded in the mask editor
+     * ([MASK_IMAGE]); white = repaint, black = keep, grey in between, or for a picture with see-through parts (a
+     * cut-out) solid = repaint, clear = keep ([InpaintPixels.lumaAlpha]), stretched over the whole photo. Exact (the node's
+     * grow and feather do not spread it: it is drawn as given) and in a layer of its own, so brush strokes add to it, an
+     * Erase before the first Invert does not reach in, and an Invert flips it too ([MaskState.withMaskPicture]). Null
+     * when there is none.
      */
-    private fun maskPictureLayer(ctx: NodeCtx, node: Node, inputs: Map<String, Value>, p: Map<String, String>): MaskOp.Layer? {
+    private fun maskPictureOf(ctx: NodeCtx, node: Node, inputs: Map<String, Value>, p: Map<String, String>): android.graphics.Bitmap? {
         val bmp = (inputs[MASK_PORT] as? Value.Image)?.let { m ->
             ctx.images.get(m.id) ?: throw IllegalStateException("node \"${node.id}\": image ${m.id} is no longer in the store")
         } ?: p[MASK_IMAGE]?.takeIf { it.isNotBlank() }?.let { uri ->
@@ -2304,8 +2314,7 @@ class SdSampler(
             ))
         } ?: return null
         // ⚠ An all-black picture masks nothing: say "nothing masked" rather than render an empty cut.
-        val alpha = InpaintPixels.lumaAlpha(bmp) ?: return null
-        return MaskOp.Layer(listOf(MaskOp.Placed(alpha, exact = true)))
+        return InpaintPixels.lumaAlpha(bmp)
     }
 
     private suspend fun runDitMasked(

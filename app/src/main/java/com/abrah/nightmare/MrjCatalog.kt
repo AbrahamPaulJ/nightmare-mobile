@@ -234,15 +234,85 @@ object MrjCatalog {
         }
     }
 
+    /** ⭐ Where [e] is fetched from, through the chosen mirror ([Prefs.downloadBase]). */
+    fun url(e: Entry): String = "${base()}/${e.path}"
+
     /** ⭐ A download stream for [e], through the chosen mirror ([Prefs.downloadBase]). */
     fun open(e: Entry): InputStream {
-        val c = URL("${base()}/${e.path}").openConnection() as HttpURLConnection
+        val c = URL(url(e)).openConnection() as HttpURLConnection
         c.connectTimeout = 20_000
         c.readTimeout = 60_000
         c.instanceFollowRedirects = true
         c.setRequestProperty("User-Agent", "nightmare-mobile")
         if (c.responseCode !in 200..299) throw IOException("${c.responseCode} for ${e.file}")
         return c.inputStream
+    }
+
+    // ---- downloads-6: saved first, so a drop resumes, when the phone has room for both copies --------------------
+
+    /**
+     * ⭐ What a saved download keeps free beyond the file and the import's copy: the 256 MB a model move keeps per file
+     * ([ModelStorage.move]), so the import does not end on a full phone.
+     */
+    internal const val SAVE_SPARE = 256L shl 20
+
+    /**
+     * ⚠ Pure, downloads-6 (the user's choice, 2026-12-24: "resume when there is room"): whether a download of [bytes] is
+     * saved to a resumable file first and imported after, which needs, for that while, what is still to fetch ([bytes]
+     * less the [have] already saved), the import's own copy (the zip unpacked, or the DiT copied in: about [bytes] again)
+     * and [SAVE_SPARE], all inside [free]. False: it streams straight into the import as before, which needs no second
+     * copy but starts again from 0 after a drop. ⚠ A size the listing did not give (0) streams: the size is the saved
+     * file's only check ([ModelInstaller.fetch]).
+     * ⚠⚠ [fetched]: what the import itself downloads after the file is saved (a DiT's engine and parts,
+     * [CustomModels.ditFetchBytes]; Qwen's parts are 6.6 GB). A stream fetched those before the weights' copy began, so
+     * a 5 GB Qwen DiT with 12 GB free streamed fine, and saved first it left the parts and the copy no room.
+     */
+    fun savesFirst(bytes: Long, have: Long, free: Long, fetched: Long = 0L): Boolean =
+        bytes > 0L && free >= bytes - have.coerceIn(0L, bytes) + bytes + fetched.coerceAtLeast(0L) + SAVE_SPARE
+
+    /**
+     * ⚠ Pure, downloads-6: whether a saved file is kept after its import failed with [x], so the next Download imports it
+     * again with no download. Deleted only when the import [refused] the file itself (a DiT's header checks, or a finished
+     * import that is not a model this app recognises; any failure of a zip or upscaler import): the same bytes would be
+     * refused again. Kept when the failure is the phone's or the network's: a DiT's engine or parts, or the storage
+     * running out, at any kind. ⚠ [CustomModels.Replace.said] words a full storage again, with no cause, so its words count.
+     */
+    internal fun keepsSaved(x: Throwable, refused: Boolean): Boolean =
+        !refused || CustomModels.outOfStorage(x) || generateSequence(x) { it.cause }.take(6).any { t ->
+            t.message.orEmpty().let { "not enough free space" in it || "not enough storage" in it }
+        }
+
+    /**
+     * ⭐ Where [e] is saved first: in the downloads folder, so Settings, Clean temp files counts it as every other
+     * download's part file, named by its id so the next Download resumes the same file ([CheckpointInstall]'s way).
+     */
+    fun savedFile(context: Context, e: Entry): File =
+        File(ModelCatalog.downloads(context), "${e.id}.${e.file.substringAfterLast('.', "bin").lowercase()}.part")
+
+    /**
+     * ⭐⭐ downloads-6: [e] fetched whole into [savedFile] with the app's one resumable downloader ([ModelInstaller.fetch]),
+     * when [savesFirst]; a stopped one from before resumes where it stopped. Null when there is no room for both copies
+     * and what the import downloads after them:
+     * the caller streams ([open]) as before, and a part file from an earlier try is dropped, as a stream cannot use it and
+     * the import needs its room. ⚠ Blocking, network.
+     */
+    internal fun saveFirst(
+        context: Context,
+        e: Entry,
+        onProgress: (ModelInstaller.Progress) -> Unit,
+        isCancelled: () -> Boolean,
+        from: String = url(e),
+    ): File? {
+        val scratch = ModelCatalog.downloads(context).apply { mkdirs() }
+        val saved = savedFile(context, e)
+        // ⚠ A DiT whose import downloads cannot be known (no plan for any variant) streams.
+        val fetched = if (e.kind == Kind.DIT) CustomModels.ditFetchBytes(context, e.family, File(ModelCatalog.root(context), e.id)) else 0L
+        if (fetched == null || !savesFirst(e.bytes, ModelInstaller.partialBytes(saved), ModelInstaller.freeBytes(scratch), fetched)) {
+            ModelInstaller.discard(saved)
+            return null
+        }
+        ModelInstaller.fetch(from, saved, e.bytes, "downloading", onProgress, isCancelled)
+        return saved
     }
 
     /**

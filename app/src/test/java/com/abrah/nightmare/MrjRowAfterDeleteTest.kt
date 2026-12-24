@@ -1,15 +1,12 @@
 package com.abrah.nightmare
 
-import android.os.Looper
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 
 /** ⭐ Audit V2-8: a Mr.J row follows the disk at every models refresh; after Delete it still said installed. */
 @RunWith(RobolectricTestRunner::class)
@@ -28,12 +25,9 @@ class MrjRowAfterDeleteTest {
         vm.mrjEntries = listOf(e)
         // The row as it was before the delete finished.
         vm.mrjRows = listOf(HarnessViewModel.MrjRow(e, installed = true, progress = null))
-        vm.refreshModels()
-        repeat(200) {
-            shadowOf(Looper.getMainLooper()).idleFor(25, TimeUnit.MILLISECONDS)
-            if (!vm.mrjRows.single().installed) return@repeat
-            Thread.sleep(10)
-        }
+        // ⚠ The same read and publish as after a delete, on this thread: the catalogue read on a worker took longer than
+        // the 2 s this waited on a slow CI runner (2026-12-24), so the row was judged before it was published.
+        vm.refreshModels(offMain = false)
         assertFalse(vm.mrjRows.single().installed)
     }
 }

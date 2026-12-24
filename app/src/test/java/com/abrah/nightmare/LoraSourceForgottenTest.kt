@@ -14,7 +14,6 @@ import java.io.File
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,6 +27,7 @@ class LoraSourceForgottenTest {
     private val vm = HarnessViewModel(app)
     private val name = "pytorch_lora_weights.safetensors"
     private val file = File(BackendProcess.lorasDir(app).apply { mkdirs() }, name)
+    private val beside = File(file.parentFile, "pytorch_lora_weights_2.safetensors")
 
     init {
         file.writeText("downloaded")
@@ -39,6 +39,7 @@ class LoraSourceForgottenTest {
     fun stop() {
         vm.viewModelScope.cancel()
         file.delete()
+        beside.delete()
     }
 
     @Test
@@ -47,8 +48,12 @@ class LoraSourceForgottenTest {
         assertEquals(emptyMap<String, String>(), LoraInstall.sources(app))
     }
 
+    /**
+     * ⭐ The owner's answer to the review (2026-12-24, keep both, add _2): another file picked under its name lands
+     * beside it, so the downloaded one keeps its bytes AND the address it came from. It used to be replaced.
+     */
     @Test
-    fun aFileImportedOverItForgetsIt() {
+    fun aFileImportedUnderItsNameLandsBesideItAndTheDownloadedOneKeepsItsAddress() {
         val mine = File(app.cacheDir, "mine").apply { writeText("my own") }
         ShadowContentResolver.registerProviderInternal("picked", object : ContentProvider() {
             override fun onCreate() = true
@@ -64,11 +69,12 @@ class LoraSourceForgottenTest {
         shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { mine.inputStream() }
         vm.importLora(uri)
         val until = System.currentTimeMillis() + 10_000
-        while (LoraInstall.sources(app).isNotEmpty() && System.currentTimeMillis() < until) {
+        while (!beside.isFile && System.currentTimeMillis() < until) {
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(10)
         }
-        assertEquals("import error: ${vm.modelError}", "my own", file.readText())
-        assertTrue(LoraInstall.sources(app).isEmpty())
+        assertEquals("import error: ${vm.modelError}", "my own", beside.takeIf { it.isFile }?.readText())
+        assertEquals("downloaded", file.readText())
+        assertEquals(mapOf(name to "https://example.org/$name"), LoraInstall.sources(app))
     }
 }

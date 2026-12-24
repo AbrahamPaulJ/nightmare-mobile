@@ -29,7 +29,21 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class LoadReadoutTest {
     /** ⚠ [aRunIsNeverIdle] leaves its run under way, and nobody turns its main thread any more: the lock would stay held for later classes. */
-    @org.junit.After fun giveTheLockBack() = RunLock.release(BackendIdle.CANVAS)
+    @org.junit.After fun giveTheLockBack() {
+        RunLock.release(BackendIdle.CANVAS)
+        // ⚠ Its use of the backend and its wake lock too, or a later class sees a run going.
+        BackendIdle.resetForTest()
+        RunWakeLock.resetForTest()
+    }
+
+    /** ⚠ Review concurrency-1: a run marks the backend in use off Main first, so its own first lines run a main-thread turn later. */
+    private fun started(vm: HarnessViewModel) {
+        repeat(400) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            if (vm.runLog.startedAtMs > 0L || !vm.busy) return
+            Thread.sleep(5)
+        }
+    }
 
 
     private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
@@ -134,11 +148,14 @@ class LoadReadoutTest {
         assertNotNull(vm.load)
         assertTrue("nothing has started yet", vm.load?.running == false)
 
-        vm.runCanvas()
-        assertTrue(
-            "the readout must know a run started, without waiting for the 2s poll",
-            vm.load?.running == true,
-        )
+        // ⚠ Held: with no backend the run fails at once, and it could be over before the line below looked.
+        withIoHeld {
+            vm.runCanvas()
+            assertTrue(
+                "the readout must know a run started, without waiting for the 2s poll",
+                vm.load?.running == true,
+            )
+        }
     }
 
     /**
@@ -151,6 +168,7 @@ class LoadReadoutTest {
         val vm = HarnessViewModel(app)
         vm.openWorkflow(graphOn("qteamix"))
         vm.runCanvas()
+        started(vm)
         val m = vm.missingModel as? HarnessViewModel.MissingModel.Checkpoint
         assertNotNull("the run must stop at the download question", m)
         assertEquals("qteamix", m!!.offer.id)
@@ -175,6 +193,7 @@ class LoadReadoutTest {
             val vm = HarnessViewModel(app)
             vm.openWorkflow(com.abrah.nightmare.canvas.RECIPES.first { it.id == com.abrah.nightmare.canvas.T2V }.build())
             vm.runCanvas()
+            started(vm)
             assertEquals(app.getString(R.string.wan_int8_blocked, "8s Gen 3"), vm.runError)
             assertEquals(null, vm.missingModel)
         } finally {
@@ -241,6 +260,7 @@ class LoadReadoutTest {
         }
         vm.openWorkflow(w)
         vm.runCanvas()
+        started(vm)
         val m = vm.missingModel
         assertTrue("got $m", m is HarnessViewModel.MissingModel.Segment)
         then(vm)
@@ -271,6 +291,7 @@ class LoadReadoutTest {
         val w = com.abrah.nightmare.canvas.inpaintWorkflow()
         vm.openWorkflow(w)
         vm.runCanvas()
+        started(vm)
         assertTrue(
             "a ticked checkbox must not demand a download: got ${vm.missingModel}",
             vm.missingModel !is HarnessViewModel.MissingModel.Segment,

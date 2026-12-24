@@ -269,6 +269,21 @@ class MaskTest {
         assertTrue("but not everything, got $some", some < 0.6f)
     }
 
+    /**
+     * ⭐ Review canvas-and-mask-5: a dab is sized by the frame's WIDTH, so on a 512x768 frame it covers pi*r^2*(w/h)
+     * of it, two thirds of what a square sample read.
+     */
+    @Test
+    fun coverageFractionReadsAtTheFramesShape() {
+        val r = 0.2f
+        val portrait = MaskRaster.frameCoverage(MaskState(listOf(dab())), 512, 768)
+        val expected = (Math.PI * r * r * 512.0 / 768.0).toFloat()
+        assertEquals(expected, portrait, 0.006f)
+        // ⚠ The square sample, as the readout was, is half as much again.
+        val square = MaskRaster.coverageFraction(MaskState(listOf(dab())))
+        assertTrue("square $square vs portrait $portrait", square > portrait * 1.35f)
+    }
+
     // ---- shared mask params and state -----------------------------------
 
     @Test

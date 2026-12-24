@@ -53,6 +53,9 @@ Krea 2 (scroll them sideways). Opened from a node, the sheet starts on that node
 
 **Settings → Models → LoRAs → Import**, and pick the `.safetensors` file. It is listed with
 its size; the bin deletes it. The folder button in a node's LoRA list does the same.
+The file is moved into the app's LoRA folder, so it is not kept twice on the phone; one picked from a cloud
+drive is copied, and the original stays there. If a different LoRA of that name is already there, the new one
+is saved as `name_2` (then `name_3`), and the one you had keeps its notes, star, weight and folder.
 
 ### Use
 
@@ -161,4 +164,5 @@ An **embedding** (textual inversion) is a tiny file holding one trained concept.
 style, or a "negative" such as a quality fix.
 
 **Settings → Prompts → Embeddings → Import**, pick the `.safetensors`, and then **name it in
-a prompt** (or the negative prompt) to use it.
+a prompt** (or the negative prompt) to use it. If a different embedding of that name is already there, the new
+one is saved as `name_2`: use that name in the prompt.

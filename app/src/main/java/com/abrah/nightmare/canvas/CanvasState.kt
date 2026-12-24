@@ -993,11 +993,17 @@ data class CanvasState(
      * ⚠ Refused, unchanged, when the new name is blank, already taken, or
      * contains [Source.SEP] — `topoSort` refuses an id with a ':' by name,
      * because the wire format reads the tail as a port.
+     * ⚠⚠ …and when [badNodeId] refuses it ('/', '\\', "." or ".."): every load
+     * refused such an id, so "sky/sea" saved fine and the flow never opened
+     * again. These two refusals set [badName] as the message, after the attempt.
      */
-    fun renameNode(from: String, to: String): CanvasState {
+    fun renameNode(from: String, to: String, badName: String? = null): CanvasState {
         val name = to.trim()
         if (name == from) return this
-        if (name.isEmpty() || com.abrah.nightmare.Source.SEP in name) return this
+        if (name.isEmpty()) return this
+        if (com.abrah.nightmare.Source.SEP in name || badNodeId(name)) {
+            return if (badName == null) this else copy(message = badName)
+        }
         if (workflow.graph.byId[name] != null) return this
         if (workflow.graph.byId[from] == null) return this
 

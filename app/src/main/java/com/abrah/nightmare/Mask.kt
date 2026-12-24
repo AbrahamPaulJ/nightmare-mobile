@@ -221,6 +221,25 @@ data class MaskState(
     fun cleared(): MaskState = copy(ops = emptyList())
 
     /**
+     * ⭐⭐ THE one join of the mask PICTURE (GitHub #179: picked in the editor or wired into `mask`) with this mask, for
+     * the render, the mask editor and the Mask tile. [alpha] is [InpaintPixels.lumaAlpha]'s map, in the photo's terms.
+     *
+     * ⚠⚠ The rule (the owner's call, 2026-12-24: "Invert the whole mask, picture included"): the picture is a layer of
+     * its own that stands JUST BEFORE THE FIRST [MaskOp.Invert], or last when there is none. So an Invert flips the
+     * painting and the picture together, what is painted after it adds as always, and a second one flips it all back.
+     * Its place is worked out from the ops and never stored, so WHEN the picture came does not matter: one picked after
+     * the Invert, swapped for another, or wired and different on every run is flipped the same, and Undo needs nothing
+     * new. ⚠ Until then it was always last, so Invert flipped the painting alone: with nothing painted that is the whole
+     * frame, and the picture added to it changed nothing.
+     */
+    fun withMaskPicture(alpha: Bitmap?): MaskState {
+        if (alpha == null) return this
+        val picture = MaskOp.Layer(listOf(MaskOp.Placed(alpha, exact = true)))
+        val at = ops.indexOfFirst { it is MaskOp.Invert }
+        return if (at < 0) plus(picture) else copy(ops = ops.take(at) + picture + ops.drop(at))
+    }
+
+    /**
      * ⭐⭐ The whole state as ONE param string, because a graph param is a
      * string and a workflow has to round-trip.
      *
@@ -495,6 +514,7 @@ object MaskRaster {
     fun rasterise(state: MaskState, w: Int, h: Int = w): Bitmap {
         val featherPx = state.featherFrac * w
         val growPx = state.growFrac * w
+        if (featherPx > 0f && pictureInverted(state.ops)) return featheredByRuns(state, w, h)
         val combined = composite(state.ops, growPx, w, h)
         if (featherPx <= 0f) return combined
         if (!hasExact(state.ops)) return dilate(combined, 0f, featherPx)
@@ -503,6 +523,46 @@ object MaskRaster {
         // still carries the exact ops with every Erase and Invert applied.
         val loose = dilate(composite(looseOps(state.ops), growPx, w, h), 0f, featherPx)
         return union(combined, loose)
+    }
+
+    /** ⚠ Whether a mask picture ([MaskState.withMaskPicture], the one LAYER of exact ops) has an Invert after it. */
+    private fun pictureInverted(ops: List<MaskOp>): Boolean {
+        val at = ops.indexOfFirst { it is MaskOp.Layer && hasExact(it.ops) }
+        return at >= 0 && ops.drop(at).any { it is MaskOp.Invert }
+    }
+
+    /**
+     * ⭐ [rasterise] for a feathered mask whose picture is inverted: the ops up to an Invert are drawn and feathered as
+     * they are without one, and the Invert is then the exact complement of that, so a second gives the same bytes back.
+     * ⚠⚠ The other way ([looseOps] feathered, then laid under the whole) cannot do it: without the picture, "nothing,
+     * inverted" is the whole frame, and it covered the picture. After the Invert strokes are feathered on their own and
+     * added, and an Erase rubs out what is there. ⚠ One feather pass per Invert, never one per stroke: the mask editor
+     * draws this on the main thread.
+     */
+    private fun featheredByRuns(state: MaskState, w: Int, h: Int): Bitmap {
+        val growPx = state.growFrac * w
+        var acc: Bitmap? = null
+        val run = mutableListOf<MaskOp>()
+
+        fun flush() {
+            if (run.isEmpty()) return
+            val combined = composite(run, growPx, w, h, acc)
+            val loose = dilate(composite(looseOps(run), growPx, w, h), 0f, state.featherFrac * w)
+            acc = union(combined, loose)
+            run.clear()
+        }
+
+        state.ops.forEach { op ->
+            when (op) {
+                is MaskOp.Invert -> {
+                    flush()
+                    acc = invert(acc, w, h)
+                }
+                else -> run += op
+            }
+        }
+        flush()
+        return acc ?: coverage(emptyList(), w, h)
     }
 
     private fun isExact(op: MaskOp) = op is MaskOp.Placed && op.exact
@@ -533,9 +593,11 @@ object MaskRaster {
      * mask: rubbing something out and then painting it back has to leave it
      * painted, which a single subtractive pass at the end could not express. So
      * the ops are walked in sequence and split into runs at each erase.
+     *
+     * [start] is a mask already drawn that [ops] go on from ([featheredByRuns]); it is consumed.
      */
-    private fun composite(ops: List<MaskOp>, growPx: Float, w: Int, h: Int): Bitmap {
-        var acc: Bitmap? = null
+    private fun composite(ops: List<MaskOp>, growPx: Float, w: Int, h: Int, start: Bitmap? = null): Bitmap {
+        var acc: Bitmap? = start
         val run = mutableListOf<MaskOp>()
 
         fun flush() {
@@ -785,13 +847,21 @@ object MaskRaster {
         }
     }
 
-    /** What fraction of the frame is masked. ⚠ Sampled, not exact — it is a readout. */
-    fun coverageFraction(state: MaskState, sample: Int = 96): Float {
+    /**
+     * What fraction of the frame is masked. ⚠ Sampled, not exact: it is a readout.
+     * ⚠ Sampled at the FRAME's shape ([sampleH] for its height): a dab is sized by the width on both axes, so a square
+     * sample read a portrait frame's strokes up to h/w too high (review canvas-and-mask-5).
+     */
+    fun coverageFraction(state: MaskState, sampleW: Int = 96, sampleH: Int = sampleW): Float {
         if (state.isEmpty) return 0f
-        val bmp = rasterise(state, sample, sample)
-        val px = IntArray(sample * sample)
-        bmp.getPixels(px, 0, sample, 0, 0, sample, sample)
+        val bmp = rasterise(state, sampleW, sampleH)
+        val px = IntArray(sampleW * sampleH)
+        bmp.getPixels(px, 0, sampleW, 0, 0, sampleW, sampleH)
         bmp.recycle()
         return px.count { (it and 0xFF) >= 128 }.toFloat() / px.size
     }
+
+    /** ⭐ [coverageFraction] of a [frameW] x [frameH] frame, sampled 96 wide at the frame's shape: the readout's. */
+    fun frameCoverage(state: MaskState, frameW: Int, frameH: Int): Float =
+        coverageFraction(state, 96, (96f * frameH / frameW.coerceAtLeast(1)).roundToInt().coerceIn(1, 96 * 8))
 }

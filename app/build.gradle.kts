@@ -1,4 +1,6 @@
-﻿import java.util.Properties
+﻿import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Properties
 
 plugins {
     id("com.android.application")
@@ -295,6 +297,12 @@ tasks.withType<Test>().configureEach {
     // through its own loader, and each is verified) 102 s to 93 s.
     jvmArgs("-XX:TieredStopAtLevel=1", "-Xverify:none")
     if (project.hasProperty("testOrder")) testLogging { events("started") }
+    // ⭐ What the tests open by path instead of from the class path. Undeclared, a change to only these (a re-recorded
+    // golden, a string, an engine patch) left the task "unchanged": Gradle restored the old verdict from its build cache.
+    for ((name, dir) in mapOf(
+        "goldens" to "src/test/screenshots", "testSources" to "src/test/java", "mainSources" to "src/main/java",
+        "resources" to "src/main/res", "enginePatches" to "../backend-patches/dit",
+    )) inputs.dir(dir).withPropertyName("read.$name").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // ⭐⭐ `ResultsFullscreenTest` runs in its OWN JVM, after the main unit tests. It
@@ -311,7 +319,8 @@ afterEvaluate {
     // classes and the other two idle for the last 100 s of a 323 s run. `tools/test_lanes.py` writes `src/test/lanes.txt`
     // from a run's own per-class times (balanced workers, Robolectric classes spread evenly so no 30-class JVM holds more
     // than its share); this copies the compiled classes into one directory per rank, in that order, for Gradle to scan.
-    // A class missing from the list still runs (last). Refresh the list after adding or slowing many classes.
+    // A class missing from the list still runs (last). Refresh the list after adding or slowing many classes:
+    // `python tools/test_lanes.py --check` fails when more than 10 are missing.
     val lanes = file("src/test/lanes.txt")
     if (lanes.exists()) {
         val order = lanes.readLines().filter { it.isNotBlank() && !it.startsWith("#") }
@@ -331,6 +340,25 @@ afterEvaluate {
             testClassesDirs = files((0..order.size).map { laneRoot.get().dir("%04d".format(it)).asFile }).builtBy(laned)
         }
     }
+    // ⭐ A full run's per-class times outlive the next filtered run (2026-12-24): a `--tests` rerun replaces the XML
+    // folder with its few classes, and the full run's times, which `tools/test_lanes.py` needs, were lost. Each run of
+    // 200+ classes, passed or not, is copied to build/test-times/<when>/; the newest 3 are kept. A finalizer, so the
+    // test task itself stays as it was (cacheable), and it does nothing when the tests were up to date.
+    val keepTimes = tasks.register("keepTestTimes") {
+        val xmlDir = base.get().reports.junitXml.outputLocation
+        val keptTimes = layout.buildDirectory.dir("test-times")
+        doLast {
+            val xmls = xmlDir.get().asFile.listFiles().orEmpty().filter { it.name.startsWith("TEST-") && it.name.endsWith(".xml") }
+            if (xmls.size >= 200) {
+                val root = keptTimes.get().asFile
+                val into = File(root, SimpleDateFormat("yyyyMMdd-HHmmss").format(Date()))
+                into.mkdirs()
+                xmls.forEach { it.copyTo(File(into, it.name), overwrite = true) }
+                root.listFiles().orEmpty().filter { it.isDirectory }.sortedByDescending { it.name }.drop(3).forEach { it.deleteRecursively() }
+            }
+        }
+    }
+    base.configure { finalizedBy(keepTimes) }
     val isolated = tasks.register<Test>("testResultsFullscreen") {
         val b = base.get()
         testClassesDirs = b.testClassesDirs

@@ -516,7 +516,7 @@ object BackendProcess {
         if (runtimeArch == arch) runtimeUnpacked?.let { return it }
         val dir = runtimeDir(context).apply { mkdirs() }
         // ⭐⭐ DOWNLOADED for this phone's NPU ([QnnPack], the user 2026-11-01): QAIRT 2.51's shared pair and the
-        // device's arch trio, ~28 MB once, kept through updates. Until 1.6.272 the APK carried all six 2.50 trios
+        // device's arch trio, 35.5 to 37.9 MB once, kept through updates. Until 1.6.272 the APK carried all six 2.50 trios
         // (52 MB) because `libQnnHtp.so` dispatches on the DEVICE's arch and its Skel must be present or NPU init
         // fails outright. ⚠ An SoC we do not recognise gets every arch and lets QNN choose: slower, always correct.
         // A guessed arch is fast and fatal.
@@ -610,6 +610,13 @@ object BackendProcess {
      * ⭐ On an INT8-only launch ([ModelSpec.i8HmxOn]) neither `CONV_2D_UPSCALE` nor `SITU` is kept back: engine `dit/178` does the
      * first on INT8 HMX, `dit/182` mended the 16-bit group norm that its filter had hidden (sums added as f32, read as qf32, below
      * v79), and `dit/177` copies rows past 64 KB without the fault. ⚠ The 8 Gen 2 and the 8 Gen 3 keep their filter: not proven there.
+     * ⭐ Below v75 that INT8-only launch keeps `SWIGLU` back for every family but Z-Image ([Family.ZIMAGE], NitroFusion 2
+     * included: the same blocks). Z-Image's SwiGLU is a separate `ggml_swiglu_split` over w1 and w3 outputs 10,240 f32 wide,
+     * so a row is 40,960 B and never reaches the wide-stride path; the S25 forced to v73 already ran it on the NPU with no
+     * filter at all (`docs/DEVICES.md` lines 213-214: 512² byte for byte the v75 picture, 1024² 8 steps clean), before `dit/177`
+     * existed. On the CPU it cost two graph splits in each of its blocks every step (a tester's 8s Gen 3, 168 s of sampling at 1024²).
+     * ⚠ Klein keeps it: its wide fused rows were the fault, and its SwiGLU on the v73 NPU has not been rerun since `dit/177`
+     * (whose crash was MOSS's SITU rows, not Klein's) and `dit/201`. MOSS and every other family keep it too.
      */
     /**
      * The arches the DiT engine carries a skel for (`assets/ditlibs`). ⭐ v69 (8 Gen 1) is ours, engine `dit/034`:
@@ -810,8 +817,8 @@ object BackendProcess {
     internal fun v73CpuVae(spec: ModelSpec?, caps: DeviceProbe.Caps): Boolean =
         spec?.family == Family.QWEN21 && caps.known && caps.arch in 73 until 75
 
-    internal fun lowArchOpFilter(arch: Int, int8Only: Boolean = false): String = when {
-        int8Only -> if (arch < 75) "CONCAT|SWIGLU" else "CONCAT"
+    internal fun lowArchOpFilter(arch: Int, int8Only: Boolean = false, family: Family? = null): String = when {
+        int8Only -> if (arch < 75 && family != Family.ZIMAGE) "CONCAT|SWIGLU" else "CONCAT"
         arch < 75 -> "CONV_2D_UPSCALE|CONCAT|SWIGLU|SITU"
         else -> "CONV_2D_UPSCALE|CONCAT"
     }
@@ -1003,12 +1010,20 @@ object BackendProcess {
     /**
      * ⭐⭐ Where a LoRA adapter has to live for the engine to load it.
      *
-     * ⚠⚠⚠ **Inside the app's own storage, and that is not a preference.**
-     * The backend runs as this app's uid, and scoped storage does not let it
-     * open a file another uid owns in `Download/` — the engine says so by name:
-     * `cannot register LoRA source '/sdcard/Download/…'`. A LoRA a user picked
-     * has to be COPIED here before it can be named in a request
-     * (`docs/ROADMAP.md` §2f).
+     * ⚠⚠⚠ **Under [ModelStorage.root], and that is not a preference.**
+     * Without All files access the backend, running as this app's uid, cannot
+     * open a file another uid owns in `Download/`: the engine says so by name,
+     * `cannot register LoRA source '/sdcard/Download/…'` (measured without the
+     * access, `docs/DIT-LORA.md`). So a picked LoRA is brought here before it
+     * can be named in a request (`docs/ROADMAP.md` §2f), and an import is a
+     * MOVE (TG-029, [HarnessViewModel.importLora], [LoraImport]): the LoRA
+     * then exists once, here. With models in Download/Nightmare and All files
+     * access a local pick is renamed in, no second copy; otherwise it is copied
+     * and the original deleted through its provider when that is a local one
+     * that allows it (a cloud pick is kept). A pick of a file already here is
+     * always left alone, and a model's own part is never moved out of its model.
+     * With models in Download/Nightmare and that access, a LoRA can also be put
+     * straight into `Download/Nightmare/models/_loras` with a file manager.
      *
      * ⚠ Beside the model directories rather than inside one: an adapter is not
      * a checkpoint, and the same file is usable by every checkpoint of its
@@ -1110,6 +1125,8 @@ object BackendProcess {
             // ⚠ A self-test line from a previous launch must not relaunch this one.
             launches++
             hmxFailedThisLaunch = false
+            fp16WrongThisLaunch = false
+            launchedHmxRoute = null
             launchedI8Hmx = false
             launchedDitBudget = null
             launchedDitCeiling = null
@@ -1277,6 +1294,8 @@ object BackendProcess {
                 // of noise. ⚠ Not under Diagnose: ⋮ Test the NPU is how a fix for it would be found.
                 if (!upscalerOnly && !diagnosing && spec?.chipBlocked(DeviceProbe.caps()) == true) return@withContext Start.Failed(
                     if (spec.int8VideoBlocked(DeviceProbe.caps())) "${spec.label} needs the NPU's 8-bit mode here, which is switched off or failed its check on this phone"
+                    // ⭐ GitHub #219: a video model with no 8-bit route, on a phone whose fp16 self-test failed.
+                    else if (spec.videoFp16Blocked(DeviceProbe.caps())) context.getString(R.string.video_fp16_blocked, spec.label)
                     else "${spec.label} does not run on the ${DeviceProbe.caps().soc.let { DeviceProbe.DIT_NO_HMX_SOCS[it] ?: it }} yet: " +
                         "every way of running it there gives noise"
                 )
@@ -1392,6 +1411,8 @@ object BackendProcess {
                         if (!diagnosing) putAll(hmxEnv(spec, hc, DitGpu.launchTinyDecoder(context, spec, hc)))
                         launchedI8Hmx = !diagnosing && spec?.i8HmxOn(hc) == true
                         launchedInt8Pick = !diagnosing && DitRoute.int8(spec, hc)
+                        // ⭐ GitHub #219: what a relaunch after a failed self-test is compared with ([hmxRoute]).
+                        launchedHmxRoute = if (diagnosing) null else hmxRoute(spec, hc, gpuRoute)
                         // ⭐ The DiT stays loaded between pictures where it fits ([DitMemoryPlan.keepsDit], engine `dit/171`).
                         if (memPlan?.keepDit == true) put("NM_KEEP_DIT", "1")
                         // ⚠⚠ A REAL v69 (8 Gen 1, 8+ Gen 1) never returns from a DiT graph on the NPU: two testers'
@@ -1452,7 +1473,7 @@ object BackendProcess {
                         // reproduced, and with CONCAT on the CPU it renders the v79 picture (mean 0.64/255).
                         // ⭐ And `SWIGLU` and `SITU` on v73: [lowArchOpFilter].
                         val ops = listOfNotNull(
-                            lowArchOpFilter(hc.arch, launchedI8Hmx).takeIf { belowV79 },
+                            lowArchOpFilter(hc.arch, launchedI8Hmx, spec?.family).takeIf { belowV79 },
                             // ⭐ A Diagnose leg's op group goes to the CPU on top of the chip's own filter.
                             diagnosticEnv[BlankDiagnosis.OPFILTER_ADD],
                         )
@@ -1762,6 +1783,51 @@ object BackendProcess {
 
     fun takeHmxFailure(): Boolean = hmxFailedThisLaunch.also { hmxFailedThisLaunch = false }
 
+    /**
+     * ⭐ GitHub #219 (fix c): this launch's fp16 self-test said WRONG or FAILED, whether [DeviceProbe.hmxBad] was new or already
+     * known. The self-test runs only where fp16 HMX is on, so this launch computes on HMX that returns wrong numbers: its render
+     * must not go on as it is ([HarnessOps.launchBackend]). ⚠ Not under Diagnose, whose legs run HMX on a bad phone on purpose.
+     */
+    @Volatile
+    private var fp16WrongThisLaunch = false
+
+    fun takeFp16Wrong(): Boolean = fp16WrongThisLaunch.also { fp16WrongThisLaunch = false }
+
+    /** ⭐ The matrix-unit route of the newest DiT launch ([hmxRoute]); null for any other launch, and under Diagnose. */
+    @Volatile
+    var launchedHmxRoute: String? = null
+        private set
+
+    /** ⭐ [hmxRoute]'s words for a launch on the GPU, and for a model this phone refuses ([ModelSpec.chipBlocked]). */
+    const val ROUTE_GPU = "GPU"
+    const val ROUTE_BLOCKED = "blocked"
+
+    /**
+     * ⚠ Pure: what a DiT launch of [spec] runs its matrix unit on, as one comparable string: [hmxEnv]'s keys in order (empty =
+     * plain fp16 HMX), [ROUTE_GPU] first on the GPU route, or [ROUTE_BLOCKED] where the launch is refused. GitHub #219 (fix d): a
+     * relaunch after a failed self-test happens only when this differs from the launch's own ([launchedHmxRoute]), so "Starting
+     * again without it" is true. ⚠ The tiny decoder is left out on both sides: it moves the decode, not the matrix unit.
+     * ⚠ The GPU route keeps [hmxEnv]'s half (the launch sends it whatever the route), so a verdict that changes it on a GPU
+     * launch still relaunches, as every new verdict did before, and is never read as "the same route" ([afterSelfTest]'s stop).
+     */
+    internal fun hmxRoute(spec: ModelSpec?, caps: DeviceProbe.Caps, gpu: Boolean): String? {
+        if (spec == null || !spec.isDit) return null
+        if (spec.chipBlocked(caps)) return ROUTE_BLOCKED
+        val env = hmxEnv(spec, caps).toSortedMap().entries.joinToString(",") { "${it.key}=${it.value}" }
+        return if (!gpu) env else if (env.isEmpty()) ROUTE_GPU else "$ROUTE_GPU;$env"
+    }
+
+    /** ⭐ [hmxRoute] for [modelId] as the next launch would read it now; null for an upscaler-only or non-DiT launch. */
+    fun hmxRouteNow(context: Context, modelId: String, upscalerOnly: Boolean, npu: Boolean): String? {
+        if (upscalerOnly) return null
+        val spec = ModelCatalog.byId(modelId) ?: return null
+        return hmxRoute(spec, hmxCaps(context, DeviceProbe.caps()), gpu = !npu && DitGpu.runs(spec))
+    }
+
+    /** ⚠ Pure: [kv] ([engineNpuLine]) is a WRONG or FAILED fp16 self-test of an ordinary launch ([fp16WrongThisLaunch]). */
+    internal fun fp16Wrong(kv: Pair<String, String>, diagnosing: Boolean): Boolean =
+        !diagnosing && kv.first == "hmx" && DeviceProbe.hmxSelfTestFailed(kv.second)
+
     /** ⭐ This launch asked for INT8 HMX ([hmxEnv]): its fp16 self-test must then say "skipped" ([i8Ignored]). */
     @Volatile
     private var launchedI8Hmx = false
@@ -1918,6 +1984,8 @@ object BackendProcess {
             engineNpu = engineNpu + kv
             val ctx = appContext
             if (kv.first == "hmx" && ctx != null && DeviceProbe.recordHmxSelfTest(ctx, kv.second)) hmxFailedThisLaunch = true
+            // ⭐ GitHub #219 (fix c): learned now or long ago, a WRONG fp16 test means THIS launch computes on that HMX.
+            if (fp16Wrong(kv, diagnosing)) fp16WrongThisLaunch = true
             // ⭐ dit/115: a failed int8 self-test is learned the same way ([DeviceProbe.hmxI8Bad]) and relaunches with HMX off.
             if (kv.first == "hmx8" && ctx != null && DeviceProbe.recordHmxI8SelfTest(ctx, kv.second)) hmxFailedThisLaunch = true
             if (i8Ignored(launchedI8Hmx, kv) && ctx != null &&

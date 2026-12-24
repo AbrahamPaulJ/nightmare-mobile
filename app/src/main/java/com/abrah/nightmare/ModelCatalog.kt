@@ -954,9 +954,10 @@ object ModelCatalog {
      * ⭐⭐ The SD 1.5 Swap tab's defaults — the user's pick, 2026-09-30 (Anything V5
      * added 2026-10-01): one realistic, two anime, converted in npuforge as *SD1.5 Swap* and hosted at
      * [SWAP_BASE_URL]. ⚠⚠ Converted ON the S25, so the UNet and VAE contexts are
-     * v79 builds (npuforge compiles for the device's own arch): 8 Elite and
-     * newer only, until v73 / v68 builds are made on the PC from the same
-     * checkpoints (`notes/HANDOFF.md`).
+     * v79 builds (npuforge compiles for the device's own arch), for the 8 Elite and newer.
+     * ⭐ Since 2026-12-24 the same three checkpoints also have two v73 builds, made by npuforge's PC kit
+     * (`_v3_`: LoRA, ControlNet, IP-Adapter): one for the 8s Gen 4, which has no fp16, and one for the 8 Gen 2 up to
+     * the 8 Gen 3. Before, those phones had the ControlNets and no built-in model to use them on.
      */
     // ⭐ **Swap v2** since 1.6.065 (IP-Adapter inputs, `docs/MODELS-SWAP.md` §10): the same CLIP/VAE,
     // a v2 UNet converted on the S25 and `ip_targets.json`. ⚠ A v1 copy already installed stays
@@ -966,11 +967,13 @@ object ModelCatalog {
         swapModel(
             "absolutereality_swap", "AbsoluteReality Swap",
             "absolutereality_v181_swap_v2_v79.zip", 1_309_413_181L,
+            "absolutereality_v181_swap_v3", noFp16Bytes = 1_223_290_758L, v73Bytes = 1_308_242_596L,
             prompt = P_ABSOLUTE, negative = NEG_ABSOLUTE,
         ),
         swapModel(
             "cuteyukimix_swap", "CuteYukiMix Swap",
             "cuteyukimix_swap_v2_v79.zip", 1_309_413_181L,
+            "cuteyukimix_swap_v3", noFp16Bytes = 1_223_290_758L, v73Bytes = 1_308_226_207L,
             prompt = P_ANIME_GIRL, negative = NEG_ANIME,
         ),
         // ⭐ The user's pick, 2026-10-01: Anything V5 (Yuno779), npuforge's own export
@@ -978,17 +981,26 @@ object ModelCatalog {
         swapModel(
             "anything_v5_swap", "Anything V5 Swap",
             "anything_v5_swap_v2_v79.zip", 1_309_614_404L,
+            "anything_v5_swap_v3", noFp16Bytes = 1_223_290_758L, v73Bytes = 1_308_230_303L,
             prompt = P_ANIME_GIRL, negative = NEG_ANIME,
         ),
     )
 
     private fun swapModel(
         id: String, label: String, archive: String, bytes: Long,
+        /** ⭐ The PC-made builds' name, before the tier. */
+        pcName: String, noFp16Bytes: Long, v73Bytes: Long,
         prompt: String, negative: String,
     ) = ModelSpec(
         id = id,
         label = label,
-        builds = listOf(Build(TIER_DIT, archive, bytes, DIT_MIN_ARCH, 8)),
+        // ⚠ [ModelSpec.buildFor] takes the first that runs, best first. The 8s Gen 4 is v73 with 8 MB, so by arch it passes the
+        // last build's gate too: [Build.needsFp16] is what keeps that one, which its NPU refuses at load, away from it.
+        builds = listOf(
+            Build(TIER_DIT, archive, bytes, DIT_MIN_ARCH, 8),
+            Build(TIER_SWAP_NO_FP16, "$pcName$TIER_SWAP_NO_FP16.zip", noFp16Bytes, DIT_MIN_ARCH, 8, noFp16MinArch = 73),
+            Build(TIER_SWAP_V73, "$pcName$TIER_SWAP_V73.zip", v73Bytes, 73, 8, needsFp16 = true),
+        ),
         family = Family.SD15_SWAP,
         requiredFiles = SD15_SWAP_REQUIRED,
         prompt = prompt,
@@ -1404,6 +1416,12 @@ object ModelCatalog {
 
     /** ⚠ The tier label a DiT build reports — it is a device gate, not an archive. */
     const val TIER_DIT = "_v79"
+
+    /** ⭐ SD 1.5 Swap for the 8 Gen 2 up to the 8 Gen 3: compiled for soc 43, whose contexts ask for fp16. */
+    const val TIER_SWAP_V73 = "_v73"
+
+    /** ⭐ SD 1.5 Swap for the 8s Gen 4: compiled for soc 85, integer VAE, no fp16 asked for. ⚠ Needs 8 MB of VTCM, so not the 8s Gen 3's. */
+    const val TIER_SWAP_NO_FP16 = "_v73_nofp16"
 
     /**
      * ⭐⭐⭐ **The HTP arch a DiT model and the video models need** — v79,
