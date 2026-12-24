@@ -165,8 +165,33 @@ data class RunLogState(
     val lastIsDecode: Boolean = false,
     /** A node with steps has finished in this run: what runs after it (save, output) is the run's last part. */
     val stepsDone: Boolean = false,
+    /**
+     * ⭐ When this node's last step landed (`elapsedRealtime`), so its decode slot can fill by time (TG-019); 0 when it
+     * has not, or the node keeps no slot for a decode.
+     */
+    val decodeFromMs: Long = 0L,
+    /**
+     * ⭐ How long this node's decode took when its count reached its end before the node did: a video's count goes to
+     * total/total at its first frame (`PipelineDit.hpp` forwardVideoFrame), so at the node's end it is no longer
+     * [decoding]. 0 when that has not happened.
+     */
+    val decodedMs: Long = 0L,
 ) {
     val running: Boolean get() = startedAtMs > 0L
+
+    /**
+     * ⭐ [decodedMs] after the count [step] of [total] lands at [clock] (`elapsedRealtime`), this state being the one
+     * before it: the count that ends a decode measures it from [decodeFromMs], a repeat of the end keeps it, any other
+     * count clears it.
+     */
+    fun decodedAfter(step: Int, total: Int, clock: Long): Long = when {
+        step < 1 || step != total -> 0L
+        decodeFromMs > 0L -> clock - decodeFromMs
+        else -> decodedMs
+    }
+
+    /** ⭐ The decode this node teaches [RunProgress] when it ends at [clock]: still decoding (an image), or [decodedMs]. */
+    fun decodeMsAt(clock: Long): Long = if (decoding && decodeFromMs > 0L) clock - decodeFromMs else decodedMs
 
     /** The clock [fraction] measures from, in `elapsedRealtime`. */
     fun clockOrigin(): Long = if (clockFromMs > 0L) clockFromMs else startedAtMs
@@ -193,7 +218,8 @@ data class RunLogState(
     fun fraction(elapsedMs: Long): Float {
         if (stepsDone && progressKey == null && step == null) return 1f
         val origin = if (clockFromMs > 0L) clockFromMs - startedAtMs else 0L
-        return RunProgress.fraction(step, elapsedMs - origin, RunProgress.of(progressKey))
+        val decodingFor = if (decoding && decodeFromMs > 0L) elapsedMs - (decodeFromMs - startedAtMs) else null
+        return RunProgress.fraction(step, elapsedMs - origin, RunProgress.of(progressKey), decodingFor)
     }
     val idle: Boolean get() = !running && lines.isEmpty() && totalMs == null
 
