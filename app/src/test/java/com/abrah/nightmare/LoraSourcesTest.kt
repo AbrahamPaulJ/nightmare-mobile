@@ -157,19 +157,30 @@ class LoraSourcesTest {
         assertNull("the checkpoint browser", LoraSources.parseCivitaiLink(made("LORA", "Pony"), anima, mature = false, kind = LoraSources.Kind.CHECKPOINT))
     }
 
-    /** ⭐ …and a Hugging Face one, by the tag the search filters on; a base the browser does not know lists its files as before. */
+    /** ⚠ A LoRA that fits is never called another family's: the bases that share LoRAs, and one the browser does not list. */
     @Test
-    fun aPastedHuggingFaceLoraOfAnotherFamilyNamesIt() {
+    fun aLoraOfTheSameFamilyIsNeverCalledAnothers() {
+        fun made(base: String) = JSONObject().put("id", 1).put("type", "LORA")
+            .put("modelVersions", JSONArray(listOf(JSONObject().put("id", 2).put("baseModel", base))))
+        for (t in LoraSources.Target.entries) for (base in t.civitai) {
+            assertEquals("$base on ${t.label}", "1", LoraSources.parseCivitaiLink(made(base), t, mature = false)!!.id)
+        }
+        for ((base, t) in listOf(
+            "SDXL Turbo" to LoraSources.Target.SDXL, "SDXL 1.0 LCM" to LoraSources.Target.SDXL,
+            "SD 1.4" to LoraSources.Target.SD15, "Anima 2" to LoraSources.Target.ANIMA,
+        )) assertNull("$base on ${t.label}", LoraSources.parseCivitaiLink(made(base), t, mature = false))
+        // Pony V7 is AuraFlow, not SDXL.
+        assertEquals("Pony V7", madeFor { LoraSources.parseCivitaiLink(made("Pony V7"), LoraSources.Target.SDXL, mature = false) })
+    }
+
+    /** ⭐ A pasted Hugging Face link lists its files whatever family its tags name: an author's tag can be wrong or missing. */
+    @Test
+    fun aPastedHuggingFaceLoraListsItsFilesWhateverItsTag() {
         val repo = "ntc-ai/SDXL-LoRA-slider.anime"
-        fun tagged(vararg tags: String) = JSONObject(res("hf_repo.json")).put("tags", JSONArray(tags.toList()))
-        val sdxl = "stabilityai/stable-diffusion-xl-base-1.0"
-        val z = LoraSources.Target.ZIMAGE
-        assertEquals("SDXL", madeFor { LoraSources.parseHfRepo(repo, tagged("lora", "base_model:$sdxl", "base_model:adapter:$sdxl"), z) })
-        assertEquals(1, LoraSources.parseHfRepo(repo, tagged("base_model:adapter:$sdxl"), LoraSources.Target.SDXL).versions.size)
-        val both = tagged("base_model:adapter:$sdxl", "base_model:adapter:Tongyi-MAI/Z-Image-Turbo")
-        assertEquals("made for both", 1, LoraSources.parseHfRepo(repo, both, z).versions.size)
-        assertEquals(1, LoraSources.parseHfRepo(repo, tagged("base_model:adapter:someone/a-finetune"), z).versions.size)
-        assertEquals("a finetune is no LoRA", 1, LoraSources.parseHfRepo(repo, tagged("base_model:finetune:$sdxl"), z).versions.size)
+        for (tag in listOf("base_model:adapter:stabilityai/stable-diffusion-xl-base-1.0", "base_model:adapter:someone/a-finetune", "lora")) {
+            val j = JSONObject(res("hf_repo.json")).put("tags", JSONArray(listOf(tag)))
+            assertEquals(tag, 1, LoraSources.parseHfRepo(repo, j, LoraSources.Target.ZIMAGE).versions.size)
+        }
     }
 
     @Test

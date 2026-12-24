@@ -44,11 +44,14 @@ object LoraSources {
         val civitai: List<String>,
         val hfBases: List<String>,
         val experimental: Boolean = false,
+        /** ⚠ How CivitAI's names of this family's bases begin, the ones not in [civitai] too: their LoRAs are not another family's. */
+        val kin: List<String> = civitai,
     ) {
         SD15(
             "SD 1.5",
             listOf("SD 1.5", "SD 1.5 LCM", "SD 1.5 Hyper"),
             listOf("stable-diffusion-v1-5/stable-diffusion-v1-5", "runwayml/stable-diffusion-v1-5"),
+            kin = listOf("SD 1."),
         ),
         SDXL(
             "SDXL",
@@ -58,6 +61,7 @@ object LoraSources {
                 "OnomaAIResearch/Illustrious-xl-early-release-v0",
                 "OnomaAIResearch/Illustrious-XL-v1.0",
             ),
+            kin = listOf("SDXL", "Illustrious", "NoobAI"),
         ),
         ANIMA("Anima", listOf("Anima"), listOf("circlestone-labs/Anima")),
         FLUX2(
@@ -366,15 +370,12 @@ object LoraSources {
         return null
     }
 
-    /** Hugging Face's tag for a repo that is an adapter (a LoRA) of a base, before the base's name. */
-    private const val HF_ADAPTER = "base_model:adapter:"
-
     private fun hfSearch(target: Target, query: String, sort: Sort): Page {
         // ⚠ Hugging Face ANDs repeated `filter`s, so one request per base, merged.
         val seen = LinkedHashMap<String, Hit>()
         for (base in target.hfBases) {
             val q = buildList {
-                add("filter=" + enc("$HF_ADAPTER$base"))
+                add("filter=" + enc("base_model:adapter:$base"))
                 if (query.isNotBlank()) add("search=" + enc(query.trim()))
                 add("sort=${sort.hf}")
                 add("limit=30")
@@ -513,11 +514,14 @@ object LoraSources {
         val versions = m.optJSONArray("modelVersions") ?: return null
         val families = (0 until versions.length()).map { versions.getJSONObject(it).optString("baseModel") }
             .filter { it.isNotBlank() && it != "Other" }
+        // ⚠ A base of this very family that the browser does not list ("SDXL Turbo" on SDXL) is not another family's.
+        if (families.any { base -> target.kin.any { base.startsWith(it) } }) return null
+        val names = families
             // ⭐ The browser's own name for it, else CivitAI's ("Flux.1 D").
             .map { base -> Target.entries.firstOrNull { base in it.civitai }?.label ?: base }
             .distinct()
-        if (families.isEmpty()) return null
-        throw Failure.OtherFamily(families.joinToString(", "))
+        if (names.isEmpty()) return null
+        throw Failure.OtherFamily(names.joinToString(", "))
     }
 
     /** CivitAI's three words for a file a model takes as a LoRA. */
@@ -533,13 +537,7 @@ object LoraSources {
      */
     internal fun parseHfRepo(repo: String, j: JSONObject, target: Target): Hit {
         if (j.opt("gated").let { it != null && it != false && it != "false" }) throw Failure.Gated()
-        // ⭐ The tag the search itself filters on ([hfSearch]). ⚠ Only a base another family of the browser has: one it does not
-        // know may be a finetune of this family's, and lists its files as before.
-        val bases = j.optJSONArray("tags").strings().map { it.removePrefix(HF_ADAPTER) }
-        if (bases.none { it in target.hfBases }) {
-            val others = Target.entries.filter { t -> t.hfBases.any { it in bases } }
-            if (others.isNotEmpty()) throw Failure.OtherFamily(others.joinToString(", ") { it.label })
-        }
+        // ⚠ Whatever family its tags name, the files are listed: an author's tag can be wrong or missing.
         return Hit(
             source = Source.HUGGINGFACE,
             id = repo,
