@@ -59,6 +59,45 @@ class LoraSourcesTest {
         assertEquals("https://civitai.red/models/122359", hit.pageUrl)
     }
 
+    /**
+     * ⭐ Security review, 2026-12-24: the person's CivitAI key goes to CivitAI's own hosts and nowhere else. The rule was
+     * "civitai." anywhere in the address, which a file's address can hold by a stranger's choice of names.
+     */
+    @Test
+    fun theKeyGoesToCivitaisOwnHostsOnly() {
+        for (own in listOf(
+            "https://civitai.com/api/v1/models?limit=3",
+            "https://civitai.red/api/download/models/135867?type=Model",
+            "https://civitai.green/api/v1/models/1",
+            "https://api.civitai.com/x",
+            "https://civitai.com:443/api/v1/models",
+            "HTTPS://CIVITAI.COM",
+        )) assertTrue(own, LoraSources.isCivitai(own))
+        for (other in listOf(
+            // ⚠ A Hugging Face repo and file a stranger named, in a folder spelled like CivitAI's download endpoint.
+            "https://huggingface.co/someone/civitai.loras/resolve/main/api/download/models/civitai.safetensors",
+            "https://example.com/civitai.com/api/download/models/1",
+            "https://civitai.com.example.com/api/download/models/1",
+            "https://notcivitai.com/api/v1/models",
+            "https://example.com/?next=https://civitai.com/",
+            "https://civitai.com@example.com/api/download/models/1",
+            "https://example.com\\.civitai.com/api/download/models/1",
+            "https://example.com#.civitai.com/",
+            // ⚠ And never in the clear.
+            "http://civitai.com/api/v1/models",
+            "",
+        )) assertFalse(other, LoraSources.isCivitai(other))
+    }
+
+    @Test
+    fun aHuggingFaceFileNamedLikeCivitaisEndpointIsAPlainFile() {
+        val url = "https://huggingface.co/someone/civitai.loras/resolve/main/api/download/models/civitai.safetensors"
+        val file = LoraSources.LoraFile("civitai.safetensors", 123L, null, url)
+        // ⚠ Its address and size come back as given, with no request made: the old rule asked Hugging Face for it first,
+        // with the key in the request.
+        assertEquals(LoraSources.Resolved(Prefs.apply(url), 123L), LoraSources.resolve(file, "a-key"))
+    }
+
     @Test
     fun huggingFaceSearchAndFiles() {
         val hits = LoraSources.parseHfItems(JSONArray(res("hf_search.json")))

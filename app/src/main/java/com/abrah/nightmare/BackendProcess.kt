@@ -567,22 +567,16 @@ object BackendProcess {
         File(ModelStorage.root(context), "models")
 
     /**
-     * ⭐ The diagnostic override in `Download/nightmare-spillfill.txt` — a
-     * plain integer (bytes), or null when the file is absent or unreadable
-     * as one. See the note where it is read, in [start]'s `env`.
+     * ⭐ The diagnostic override in `nightmare-spillfill.txt`: a plain integer (bytes), or null when the file is
+     * absent or unreadable as one. See the note where it is read, in [start]'s `env`. ⚠ Read where every
+     * diagnostic file is ([readDiagnosticFile]): it was the one still read from the public Download folder alone.
      */
-    private fun readSpillFillOverride(context: Context): String? = runCatching {
-        File(
-            android.os.Environment.getExternalStoragePublicDirectory(
-                android.os.Environment.DIRECTORY_DOWNLOADS,
-            ),
-            "nightmare-spillfill.txt",
-        ).takeIf { it.isFile }?.readText()?.trim()?.takeIf { it.toLongOrNull() != null }
-    }.getOrNull()
+    private fun readSpillFillOverride(context: Context): String? =
+        readDiagnosticFile(context, "nightmare-spillfill.txt")?.takeIf { it.toLongOrNull() != null }
 
     /**
      * ⭐⭐ **DIAGNOSTIC: the DiT device spec**, from
-     * `Download/nightmare-dit-backend.txt` — e.g.
+     * `nightmare-dit-backend.txt` ([readDiagnosticFile]'s folder), e.g.
      * `diffusion=CPU,te=CPU,vae=CPU`. Absent (the normal case) leaves the
      * backend's own `diffusion=HTP0,te=HTP0,vae=HTP0`.
      *
@@ -593,8 +587,8 @@ object BackendProcess {
      * and the only way to tell them apart is to run the SAME build on the CPU
      * path (`docs/ROADMAP.md` §2f).
      *
-     * ⚠ Same shape as [readSpillFillOverride] deliberately — a file in
-     * Downloads, read at launch, no UI, nothing shipped enabled.
+     * ⚠ Same shape as [readSpillFillOverride] deliberately: a file in the app's own
+     * external files folder, read at launch, no UI, nothing shipped enabled.
      */
     private fun readDitBackendOverride(context: Context): String? =
         readDiagnosticFile(context, "nightmare-dit-backend.txt")?.takeIf { it.isNotEmpty() }
@@ -922,21 +916,6 @@ object BackendProcess {
             .mapNotNull { line -> line.trim().split('=', limit = 2).takeIf { it.size == 2 && it[0].isNotBlank() } }
             .associate { (k, v) -> k.trim() to v.trim() }
 
-    /**
-     * ⚠⚠⚠ **In the app's OWN external files dir, not `Download/`.** Under
-     * scoped storage this app can `stat` a file another app owns in Downloads
-     * but cannot READ it — `isFile` says true and `readText` throws, and a
-     * `runCatching` around both turns that into a silent null. Measured
-     * 2026-09-21: `nightmare-dit-lora-mode.txt` sat in Downloads, the app found
-     * it, and the backend never saw the variable. It is the same permission
-     * that makes the engine say `cannot register LoRA source` for a LoRA left
-     * there.
-     *
-     * ⚠ `Download/` is still read as a FALLBACK, because that is where the
-     * older `nightmare-spillfill.txt` note tells people to put one — it works
-     * when adb writes the file as the app's own uid, and costs nothing when it
-     * does not.
-     */
     /** ⚠ Diagnostic: `nightmare-gpu-families.txt`, family names ([Family.name]) tried on the GPU ([DitRoute.trialFamilies]). */
     internal fun readGpuFamilies(context: Context): Set<Family> =
         readDiagnosticFile(context, "nightmare-gpu-families.txt")?.split(',', ' ', '\n')
@@ -978,28 +957,33 @@ object BackendProcess {
     internal fun launchedMode(where: String, env: Map<String, String>): String =
         RunFacts.modeName(where).let { if (it == "NPU INT8" && env[W8A8_KEY] != "1") "NPU" else it }
 
-    private fun readDiagnosticFile(context: Context, name: String): String? {
-        val places = listOf(
-            File(context.getExternalFilesDir(null), name),
-            File(
-                android.os.Environment.getExternalStoragePublicDirectory(
-                    android.os.Environment.DIRECTORY_DOWNLOADS,
-                ),
-                name,
-            ),
-        )
-        for (f in places) {
-            val v = runCatching {
-                f.takeIf { it.isFile }?.readText()?.trim()
-            }.getOrNull()
-            if (!v.isNullOrEmpty()) return v
-        }
-        return null
+    /**
+     * ⚠⚠⚠ **Every diagnostic file is read from the app's OWN external files folder
+     * (`Android/data/<package>/files/`), and from nowhere else.** Only this app and the shell (adb) can write there.
+     *
+     * ⚠⚠ Never the public `Download/` folder again (security review, 2026-12-24). It was read as a fallback, and with
+     * All files access (the models folder in `Download/Nightmare`) the app reads what ANY app or a browser download
+     * put there. `nightmare-dit-env.txt` goes whole into the engine's environment ([readDitEnvOverride]), and the
+     * engine starts the program an `NM_*_EXTERN` variable names (`backend-patches/dit/109`, `110`, `230`), as the
+     * loader loads what `LD_PRELOAD` names: an app with no permission at all could have run its own code as this
+     * app, with its files, its keys and its storage access. The other files only chose a route or a size, which is
+     * still a stranger slowing or breaking every render.
+     * ⚠ Without that access `Download/` never worked: the app can `stat` a file another app owns there and not read
+     * it (measured 2026-09-21 with `nightmare-dit-lora-mode.txt`).
+     */
+    private fun readDiagnosticFile(context: Context, name: String): String? =
+        diagnosticText(context.getExternalFilesDir(null), name)
+
+    /** ⭐ [name]'s text in [folder], trimmed; null when there is no folder, no such file, or nothing in it. */
+    internal fun diagnosticText(folder: File?, name: String): String? {
+        if (folder == null) return null
+        return runCatching { File(folder, name).takeIf { it.isFile }?.readText()?.trim() }
+            .getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
     /**
      * ⭐⭐ **DIAGNOSTIC: how a LoRA is applied**, from
-     * `Download/nightmare-dit-lora-mode.txt` — `1` merges into the weights at
+     * `nightmare-dit-lora-mode.txt` ([readDiagnosticFile]'s folder): `1` merges into the weights at
      * load, `2` keeps the branches and applies them per pass. Absent leaves the
      * engine's own choice, which is what ships.
      *
@@ -1559,10 +1543,12 @@ object BackendProcess {
                     // override, unconditionally, but nothing ever SET it.
                     // Reported 2026-09-18 (GitHub #2): `unet_part2` fails to
                     // init on a v75 (SM8650) device -- plausibly because that
-                    // arch needs a different size. `adb shell "echo
-                    // <bytes> > /sdcard/Download/nightmare-spillfill.txt"`
+                    // arch needs a different size. `adb shell "echo <bytes> >
+                    // /sdcard/Android/data/<package>/files/nightmare-spillfill.txt"`
                     // lets someone try a different value with no APK change;
                     // absent, this is a no-op and nothing here changes.
+                    // ⚠ In the app's own folder since the security review of 2026-12-24
+                    // ([readDiagnosticFile]); it was read from the public Download folder.
                     // ⭐⭐ The size this checkpoint's own QNN error asked for, learned
                     // on an earlier launch ([SpillFill]), or `0` when its group could
                     // not be made at all. Before the diagnostic file, so a hand-set

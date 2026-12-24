@@ -171,6 +171,18 @@ object LoraSources {
 
     fun civitaiHost(mature: Boolean) = if (mature) "https://civitai.red" else "https://civitai.com"
 
+    /**
+     * ⭐ Whether [url] is CivitAI's own: `https`, and a host that is `civitai.com`, `.red` or `.green` or a name under
+     * one of them. ⚠⚠ The person's key goes to no other address ([open], [resolve]). The rule was "civitai." anywhere
+     * in the address, and a file's address holds names a stranger chose: a Hugging Face repo or file named that way,
+     * in a folder `api/download/models`, was asked for with the key in the request (security review, 2026-12-24).
+     * ⚠ The whole start of the address is matched, so nothing odd before the host's end (a `@`, a `\`) passes.
+     */
+    internal fun isCivitai(url: String): Boolean = CIVITAI_ADDRESS.matches(url.trim())
+
+    private val CIVITAI_ADDRESS =
+        Regex("""^https://(?:[a-z0-9-]+\.)*civitai\.(?:com|red|green)(?::\d+)?(?:[/?#].*)?$""", RegexOption.IGNORE_CASE)
+
     // ---- search ------------------------------------------------------------
 
     fun search(
@@ -491,7 +503,8 @@ object LoraSources {
      * Resolved again on every attempt: the signature expires (24 h).
      */
     fun resolve(file: LoraFile, key: String?): Resolved {
-        if (!file.url.contains("/api/download/models/")) {
+        // ⚠ CivitAI's own endpoint only ([isCivitai]): a Hugging Face file in a folder of that name is a plain file.
+        if (!isCivitai(file.url) || !file.url.contains("/api/download/models/")) {
             return Resolved(Prefs.apply(file.url), file.bytes)
         }
         val conn = open(file.url, key).apply { instanceFollowRedirects = false }
@@ -543,7 +556,7 @@ object LoraSources {
             readTimeout = 30_000
             setRequestProperty("User-Agent", "NightmareMobile")
             setRequestProperty("Accept", "application/json")
-            if (!key.isNullOrBlank() && url.contains("civitai.")) setRequestProperty("Authorization", bearer(key))
+            if (!key.isNullOrBlank() && isCivitai(url)) setRequestProperty("Authorization", bearer(key))
         }
 
     /**

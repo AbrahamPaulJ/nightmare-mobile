@@ -257,8 +257,14 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
                 // ⚠ `full=1` runs every leg past a clean control: proves no leg aborts, on a phone that renders clean.
                 val full = fault["full"] == "1"
                 val env = fault - "full"
-                if (env.isNotEmpty()) say("diagnose: injected on every leg: $env")
-                say(diagnoseBlank(model, inject = env, stopWhenClean = !full).report(ModelCatalog.byId(model)?.label ?: model))
+                // ⚠ A switch only, never the loader's variables or a file ([injectable]).
+                val refused = env.filterNot { (k, v) -> injectable(k, v) }.keys
+                if (refused.isNotEmpty()) {
+                    say("diagnose: $refused cannot be injected: a fault is a switch (a number or a word), not a file", bad = true)
+                } else {
+                    if (env.isNotEmpty()) say("diagnose: injected on every leg: $env")
+                    say(diagnoseBlank(model, inject = env, stopWhenClean = !full).report(ModelCatalog.byId(model)?.label ?: model))
+                }
             }
             // ⭐ Diagnose one kept picture headless (`--es arg <result id>`): its flow per leg, pictures to
             // `files/diagnose_picture/<n>.png`, the report to the log. What a picture's ⓘ → Diagnose runs.
@@ -1815,7 +1821,10 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
             // ⭐ The runners' own logs, which live in the app's private cache: `--es arg log`.
             a == "log" -> HexAnima.runnerLogs(ctx).forEach { say(it) }
             a.startsWith("sideload") -> {
-                val f = java.io.File(ctx.getExternalFilesDir(null), a.substringAfter(':', "hexanima-test.zip").ifBlank { "hexanima-test.zip" })
+                // ⚠ A plain name in the app's own folder ([sideloadName]): this installs programs the engine starts.
+                val name = sideloadName(a.substringAfter(':', ""), "hexanima-test.zip")
+                    ?: return say("hexanima sideload: name a file in ${ctx.getExternalFilesDir(null)}, with no folder", bad = true)
+                val f = java.io.File(ctx.getExternalFilesDir(null), name)
                 val tae = java.io.File(ctx.getExternalFilesDir(null), HexAnima.TAEW21.file)
                 try {
                     BackendProcess.stop()
@@ -1835,7 +1844,9 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
     }
 
     private fun engineSideload(arg: String?) {
-        val f = java.io.File(ctx.getExternalFilesDir(null), arg?.takeIf { it.isNotBlank() } ?: "dit-engine-test.zip")
+        val name = sideloadName(arg, "dit-engine-test.zip")
+            ?: return say("engine_sideload: name a file in ${ctx.getExternalFilesDir(null)}, with no folder", bad = true)
+        val f = java.io.File(ctx.getExternalFilesDir(null), name)
         if (!f.isFile) return say("engine_sideload: no ${f.absolutePath}", bad = true)
         try {
             BackendProcess.stop()
@@ -6448,6 +6459,33 @@ internal enum class Silent { LAUNCH, WAIT, REPLACE }
 
 /** ⭐ What a launch does once its self-tests are read ([afterSelfTest], [HarnessOps.launchBackend]). */
 internal enum class AfterSelfTest { KEEP, RELAUNCH, REFUSED, STOP }
+
+/**
+ * ⭐ Pure: whether `dit_diagnose` may add [name]=[value] to the engine's launch. A fault for a control is a switch: a
+ * number or a word. ⚠⚠ Refused: the loader's own variables (`LD_PRELOAD`, `LD_LIBRARY_PATH`) and every value with a
+ * path in it, which is what names a program the engine starts (`NM_ANIMA_EXTERN`, `NM_MOSS_EXTERN`, `NM_WAN_EXTERN`),
+ * a folder it loads libraries from, or a file it writes. The op's argument comes from whoever may start the harness,
+ * any app the phone's owner gave the DUMP permission included, and the engine runs as this app: such an app could
+ * have had its own library loaded into it (security review, 2026-12-24). ⚠ `nightmare-dit-env.txt` is not narrowed:
+ * it is read from the app's own folder, which takes files from this app and the shell only.
+ */
+internal fun injectable(name: String, value: String): Boolean =
+    SWITCH_NAME.matches(name) && !name.startsWith("LD_") && '/' !in value
+
+private val SWITCH_NAME = Regex("[A-Z][A-Z0-9_]*")
+
+/**
+ * ⭐ Pure: the file a sideload op installs from, by name: [arg], or [fallback] when it names none. Null when [arg] has a
+ * folder in it. ⚠⚠ A sideload installs native code (the DiT engine, the 8 Gen 1 route's runners, which are not checked
+ * against a hash), and the op's argument comes from whoever may start the harness: the shell, and any app the phone's
+ * owner gave the DUMP permission. With `../` in it the zip was read from wherever this app can read, the public
+ * Download and Pictures folders included, where any app can put a file. The app's own external files folder takes
+ * files from this app and the shell only (security review, 2026-12-24).
+ */
+internal fun sideloadName(arg: String?, fallback: String): String? {
+    val name = arg?.trim().orEmpty().ifEmpty { fallback }
+    return name.takeIf { it != "." && it != ".." && it.none { c -> c == '/' || c == '\\' || c == '\u0000' } }
+}
 
 /**
  * ⚠ Pure, GitHub #219: [learned] = a verdict new on this phone ([BackendProcess.takeHmxFailure]), [fp16Wrong] = this launch's fp16

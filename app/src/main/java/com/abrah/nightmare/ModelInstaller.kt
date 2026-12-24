@@ -453,7 +453,7 @@ object ModelInstaller {
                 part.delete()
                 throw WrongFile(dest.name, total, bytes)
             }
-            if (code !in 200..299) throw IOException("HTTP $code for $url")
+            if (code !in 200..299) throw IOException("HTTP $code for ${shown(url)}")
             val append = from > 0 && code == HttpURLConnection.HTTP_PARTIAL
             prefix = code == HttpURLConnection.HTTP_PARTIAL || total == bytes
             // ⚠⚠ A 206 from the WRONG offset (a mirror that rounds ranges, or ignores the start) appended at ours
@@ -546,6 +546,14 @@ object ModelInstaller {
 
     /** ⚠ KB under 1 MB: an error page of 1.5 KB read "0 MB". */
     internal fun sizeText(b: Long): String = if (b < 1L shl 20) "${b shr 10} KB" else "${b shr 20} MB"
+
+    /**
+     * ⭐ [url] as a failure's message shows it: without its query. ⚠⚠ A CivitAI download's address is signed in its
+     * query ([LoraSources.resolve]), and whoever holds the whole address can fetch that file until it expires, a day
+     * later. The message goes into the app's log and the error report, which people post in public (security review,
+     * 2026-12-24). The host and the path are what a reader needs.
+     */
+    internal fun shown(url: String): String = url.substringBefore('?').substringBefore('#')
 
     /** The first byte a 206 carries (`Content-Range: bytes 100-199/1000`); -1 when it does not say. */
     private fun rangeStart(conn: HttpURLConnection): Long =
@@ -660,7 +668,7 @@ object ModelInstaller {
                     if (code == HttpURLConnection.HTTP_PARTIAL || code == HTTP_RANGE_NOT_SATISFIABLE) {
                         rangeTotal(conn).let { if (it >= 0 && it != bytes) throw WrongFile(dest.name, it, bytes) }
                     }
-                    if (code != HttpURLConnection.HTTP_PARTIAL) throw IOException("HTTP $code for $url")
+                    if (code != HttpURLConnection.HTTP_PARTIAL) throw IOException("HTTP $code for ${shown(url)}")
                     // ⚠ A 206 for another offset would be written at ours (see [fetchOnce]).
                     if (rangeStart(conn).let { it >= 0 && it != pos }) throw RangesRefused()
                     java.io.RandomAccessFile(mt, "rw").use { raf ->
