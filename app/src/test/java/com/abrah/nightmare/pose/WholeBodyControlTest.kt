@@ -114,6 +114,8 @@ class WholeBodyControlTest {
         p.color = Color.WHITE; for (i in 0 until 68) c.drawCircle(60f + (i % 12) * 12, 40f + (i / 12) * 14, 4f, p)
         p.color = Color.rgb(153, 0, 0); p.strokeWidth = 8f; c.drawLine(40f, 200f, 220f, 210f, p)
         assertTrue(PoseDetector.looksLikeSkeleton(face))
+        // ⚠ Resized, more of each dot is grey edge than white.
+        assertTrue(PoseDetector.looksLikeSkeleton(Bitmap.createScaledBitmap(face, 128, 128, true)))
         // ⚠ White on black alone is a line drawing or an edge map, not a pose.
         val lines = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLACK) }
         p.color = Color.WHITE; Canvas(lines).drawLine(40f, 200f, 220f, 210f, p)
