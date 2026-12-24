@@ -3560,7 +3560,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // ⭐ A character reference on Anima ([com.abrah.nightmare.SnapRef]). ⚠ Not on a chip that cannot run it: the
                 // node refuses there by name, and a download would not help.
-                if (com.abrah.nightmare.SnapRef.asks(t.family, t.inpaint, n, caps, com.abrah.nightmare.SnapRef.isInstalled(ctx, com.abrah.nightmare.SnapRef.characters(t.family, t.inpaint, n)))) {
+                if (com.abrah.nightmare.SnapRef.asks(t.family, t.inpaint, n, caps, com.abrah.nightmare.SnapRef.isInstalledFor(ctx, t.family, t.inpaint, n))) {
                     missingModel = toolMissing(com.abrah.nightmare.NeedsDownload.SNAPREF)
                     return false
                 }
@@ -6897,7 +6897,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             title = text(R.string.models_use_named, spec.label),
             // ⚠⚠ Only the flows this CHECKPOINT can run. `usesCheckpoint`
             // alone offered Inpaint on Z-Image ([Recipe.runsOn]).
-            // ⚠ …and that this phone runs: Anima runs on an 8 Gen 2, its character flow from the 8 Elite ([SnapRef]).
+            // ⚠ …and that this phone runs: Anima runs on an 8 Gen 1, its character flow from the 8 Gen 2 ([SnapRef]).
             offer = com.abrah.nightmare.canvas.RECIPES.filter { it.runsOn(spec) && it.runsOnDevice(DeviceProbe.caps()) },
             unsavedFlow = unsavedFlow(),
         ))
@@ -10445,6 +10445,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ Nor a picked file's address ([com.abrah.nightmare.canvas.sourceParams]): a song's Cover is named by its file on
             // this phone, and not at all in a share's message ([leaving]).
             if (w.name in com.abrah.nightmare.canvas.sourceParams(s) && (leaving || w.name != com.abrah.nightmare.music.MusicNode.COVER)) continue
+            // ⚠ A SnapRef row its render did not read ([SnapRef.unread]): no reference wired, or not Anima.
+            if (SnapRef.unread(s, w.name)) continue
             // ⭐ A song lists only what its page shows for its model ([com.abrah.nightmare.music.MusicNode.unusedKnobs]):
             // no Tempo or Key for YuE2, no Planner or LoRAs for ACE-Music V1 Flash, a Score and Cover for YuE2 only.
             if (song && com.abrah.nightmare.canvas.hiddenKnob(s, w.name)) continue
@@ -10462,6 +10464,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         out += "Mask" to "${m.ops.size - taps} strokes, $taps tapped"
                     }
                 }
+                SnapRef.TAKES -> out += w.name.knobLabel(getApplication()) to text(if (v == SnapRef.STYLE) R.string.snapref_takes_style else R.string.snapref_takes_character)
                 else -> when (val r = InfoKnobs.row(w, v, p, facts)) {
                     InfoKnobs.Row.Omit -> null
                     // ⭐ A switch in words, in the person's language: never "true" or "false".
@@ -10628,10 +10631,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             p[SdSampler.LORAS]?.takeIf { it.isNotBlank() }?.let { fields += "Lora" to it }
             // ⭐ Every other knob the person changed (Fix faces and its strength, Hires fix...), in the inspector's words.
             val said = setOf("steps", "scheduler", "cfg", "seed", "model", "denoise", SdSampler.LORAS, "x", "y", "w", "h",
-                "width", "height", MaskNode.OPS, CropNode.LOCKED)
+                "width", "height", MaskNode.OPS, CropNode.LOCKED,
+                SdSampler.REF_X, SdSampler.REF_Y, SdSampler.REF_W, SdSampler.REF_H, SdSampler.REF_MAX)
             val files = s?.let { com.abrah.nightmare.canvas.sourceParams(it) }.orEmpty()
             for (w in type?.widgets.orEmpty()) {
-                if (w.name in said || w.name.startsWith("ref_") || w.name in files) continue
+                if (w.name in said || w.name in files || s != null && SnapRef.unread(s, w.name)) continue
                 val v = p[w.name]?.takeIf { it.isNotBlank() && it != w.default && it.length <= 200 } ?: continue
                 fields += w.name.knobLabel(getApplication()) to v
             }

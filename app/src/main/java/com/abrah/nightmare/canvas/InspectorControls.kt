@@ -477,6 +477,8 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
         )
     ) return true
     if (node.type in PAINTS && name == com.abrah.nightmare.MaskNode.OPS) return true
+    // ⭐ SnapRef's two are drawn together, and only with a picture wired ([SnapRefControls]).
+    if (name == com.abrah.nightmare.SnapRef.TAKES || name == com.abrah.nightmare.SnapRef.STRENGTH) return true
     // ⭐ Face edit's 14 sliders are its three category rows ([FaceSliders]), on the page and in the viewer.
     if (node.type == com.abrah.nightmare.portrait.FaceEditNode.name && name in com.abrah.nightmare.portrait.LivePortrait.SLIDERS) return true
     // ⭐ Motion transfer's window and video crop belong to its Video tab ([DrivingVideoPanel]).

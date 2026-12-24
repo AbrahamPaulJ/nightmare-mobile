@@ -64,9 +64,9 @@ step.
 |---|---|
 | Snapdragon 888 and newer | SD 1.5 models, upscaling |
 | Snapdragon 8 Gen 1, 8+ Gen 1 | + Anima DiT (Turbo 1.1, Turbo 1.2b and 2.9B) and MOSS-Image SFT on the NPU through HexAnima's own kernels (being tested on these phones; with the switch off, Anima runs on the CPU, about 15 to 20 minutes at 512), and short Wan 2.2 Turbo clips (experimental) |
-| Snapdragon 8 Gen 2, 8s Gen 3 and newer | + Z-Image, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima DiT, SD 1.5 Swap (not on the 8s Gen 3, 7 Gen 4 or 7+ Gen 3), Iris (on the 8s Gen 4, 8s Gen 3 and 7 Gen 4 with the NPU's matrix unit in its 8-bit mode, checked at every start, or off if that check fails: right pictures, but slower; Iris is not offered there); MOSS-Image and Wan 2.2 video (both experimental on these chips) |
+| Snapdragon 8 Gen 2, 8s Gen 3 and newer | + Z-Image, NitroFusion 2, FLUX.2 Klein 4B and 9B, Anima DiT with Character from one picture (experimental below the 8 Elite), SD 1.5 Swap (not on the 8s Gen 3, 7 Gen 4 or 7+ Gen 3), Iris (on the 8s Gen 4, 8s Gen 3 and 7 Gen 4 with the NPU's matrix unit in its 8-bit mode, checked at every start, or off if that check fails: right pictures, but slower; Iris is not offered there); MOSS-Image and Wan 2.2 video (both experimental on these chips) |
 | Snapdragon 8 Gen 3 and newer | + SDXL, Anima (12 GB), Qwen Image, MOSS-Image, FLUX.3 Klein, Image edit, Wan 2.2 video and Motion transfer; with 12 GB also Krea 2, Fibo 2.0, MiniMax H3 (video with sound), MiniMax H3 Image and Wan 2.2 14B |
-| Snapdragon 8 Elite and newer | + Neodragon video, Character from one picture, the SDXL Swap defaults; with 12 GB also Ideogram 4 and FLUX.1 dev and Fill |
+| Snapdragon 8 Elite and newer | + Neodragon video, the SDXL Swap defaults; with 12 GB also Ideogram 4 and FLUX.1 dev and Fill |
 | Snapdragon 8 Elite Gen 6 | the NPU and DiT models above |
 
 - **Storage**: models are downloaded separately, from about 1 GB (an SD 1.5 model) to

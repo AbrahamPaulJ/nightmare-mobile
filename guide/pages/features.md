@@ -92,7 +92,7 @@ Image to image still run there with an imported SDXL MNN model, on the GPU or CP
 - **Mask from a picture**: load a black-and-white picture as the mask in the mask editor, or wire one into an Inpaint
   node's **mask** input: white is redone, black is kept.
 - **Tap to select**: tap an object and the mask follows its outline (Segment Anything 2.1). **Save cut-out** saves the selection as a picture with a transparent background.
-- **Character from one picture** (SnapRef v3 on Anima): the character of one picture drawn in a new scene, with no LoRA to train or find. Hair and face hold; outfits can change. Choose Two under Characters to put a second character, from a picture of its own, in the same scene; tap either picture to crop it to its one character. 8 Elite and newer, for non-commercial use.
+- **Character from one picture** (SnapRef v3 on Anima): the character of one picture drawn in a new scene, with no LoRA to train or find. Hair and face hold; outfits can change. Choose Two under Characters to put a second character, from a picture of its own, in the same scene; tap either picture to crop it to its one character. Or take only its art style, and set how much the picture counts. 8 Gen 2 and newer (experimental below the 8 Elite), for non-commercial use.
 - **Remove background** (RMBG 3.0, Bria's 8B background remover): a flow that gives a photo a transparent background with hair and soft edges kept, and a button in the mask editor that masks the whole subject. About 2 minutes on an 8 Elite; 8 Gen 3 and newer with 12 GB.
 - **Auto mask by name**: Clothes, Face, Hair, Shoes or Bag, found in every new photo.
 - **Add Objects**: paste an object from another photo; only its edges are repainted.
