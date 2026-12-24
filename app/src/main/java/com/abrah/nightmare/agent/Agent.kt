@@ -66,7 +66,7 @@ class Agent(private val model: ChatModel, private val tools: ToolBox, system: St
                 return
             }
             val content = msg.optString("content").takeIf { !msg.isNull("content") && it.isNotBlank() }
-            val calls = msg.optJSONArray("tool_calls")?.takeIf { it.length() > 0 }
+            val calls = msg.optJSONArray("tool_calls")?.let(::sendable)?.takeIf { it.length() > 0 }
             // ⚠⚠ Nothing said and nothing asked for (a reasoning model that spent the whole reply thinking): kept out of the
             // history, where providers refuse an assistant message with neither, so every later message failed too. Said only
             // when the turn did nothing: after a tool, some models end with an empty answer and the work is there to see.
@@ -81,11 +81,12 @@ class Agent(private val model: ChatModel, private val tools: ToolBox, system: St
             )
             content?.let { emit(ChatItem.Assistant(it)) }
             if (calls == null) return
+            // ⚠ As the model wrote them: [sendable] has already put "{}" for the ones that are not JSON.
+            val asked = msg.getJSONArray("tool_calls").let { all -> functionsIn(all).map { argsOf(it.getJSONObject("function")) } }
             for (i in 0 until calls.length()) {
                 val call = calls.getJSONObject(i)
-                val fn = call.optJSONObject("function") ?: continue
-                val name = fn.optString("name")
-                val args = runCatching { JSONObject(fn.optString("arguments").ifBlank { "{}" }) }.getOrNull()
+                val name = call.getJSONObject("function").optString("name")
+                val args = asked[i]
                 val result = if (args == null) {
                     ToolResult(JSONObject().put("error", "the arguments were not JSON"))
                 } else if (cancelled()) {
@@ -110,6 +111,26 @@ class Agent(private val model: ChatModel, private val tools: ToolBox, system: St
     }
 
     companion object {
+        /** The calls that name a function: any other can be neither run nor answered. */
+        private fun functionsIn(calls: JSONArray): List<JSONObject> =
+            (0 until calls.length()).mapNotNull { calls.optJSONObject(it) }.filter { it.optJSONObject("function") != null }
+
+        /** ⚠ Null when they are not JSON, e.g. cut off at the reply's token limit. */
+        private fun argsOf(fn: JSONObject): JSONObject? =
+            runCatching { JSONObject(fn.optString("arguments").ifBlank { "{}" }) }.getOrNull()
+
+        /**
+         * ⚠⚠ Pure: [calls] as they go back in the history. Arguments that are not JSON become "{}": a provider that parses the
+         * history (llama-server, several behind OpenRouter) refuses them, on this turn and every later one, though the tool's
+         * answer already told the model what was wrong.
+         */
+        internal fun sendable(calls: JSONArray): JSONArray = JSONArray(
+            functionsIn(calls).map { call ->
+                if (argsOf(call.getJSONObject("function")) != null) call
+                else JSONObject(call.toString()).apply { getJSONObject("function").put("arguments", "{}") }
+            },
+        )
+
         const val MAX_STEPS = 12
         const val EMPTY_ANSWER = "the model sent an empty answer. Send your message again, or choose another model in the setup"
     }
