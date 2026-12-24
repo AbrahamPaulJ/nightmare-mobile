@@ -44,4 +44,15 @@ class ReferenceRoomTest {
         assertTrue("another model relaunches it", relaunchFrees(klein, "flux2_klein_9b", null))
         assertFalse(relaunchFrees(klein.copy(memoryBudget = "4"), "flux2_klein_4b", "4"))
     }
+
+    @Test
+    fun aRelaunchCountsOnlyWhatTheNewModelLeaves() {
+        // Review of 7c3723dc: Klein 4B holds ~6 GB with 2.1 GB free, and a Qwen or MOSS edit (no key budget) loads whole.
+        val gb = 1_000_000_000L
+        assertEquals("a model as large as the held one gives nothing back", 2_100_000_000L, relaunchRoom(2_100_000_000L, 6 * gb, 6 * gb))
+        assertFalse(referenceFits(1024, 1024, 1, relaunchRoom(2_100_000_000L, 6 * gb, 6 * gb), streams = false))
+        assertEquals("a smaller model gives the difference back", 4_100_000_000L, relaunchRoom(2_100_000_000L, 6 * gb, 4 * gb))
+        assertEquals("a larger model never takes away what is free", 2_100_000_000L, relaunchRoom(2_100_000_000L, 4 * gb, 9 * gb))
+        assertEquals("an unknown model counts as taking it all back", 2_100_000_000L, relaunchRoom(2_100_000_000L, 6 * gb, null))
+    }
 }

@@ -155,7 +155,8 @@ internal fun ReferencesRow(
  * with one reference). Taken as ~0.9 GB per megapixel per reference ([referenceFits]).
  * ⚠⚠ Review memory-plans-7: it read free RAM with the last picture model still loaded (Klein 4B stays on a 12 GB S25), so
  * the '+' was refused for an edit whose launch relaunches the backend, gets that memory back and streams under 4 GiB.
- * Now what a relaunch frees counts ([relaunchFrees]), and an edit with a key budget, which streams, is not refused.
+ * Now what a relaunch frees counts, less what the edit's own model takes back ([relaunchFrees], [relaunchRoom]), and an
+ * edit with a key budget, which streams, is not refused. The refusal names what is free now, not that sum.
  */
 internal fun referenceRoomless(
     context: android.content.Context, w: Int, h: Int, wired: Int, family: com.abrah.nightmare.Family? = null,
@@ -189,10 +190,18 @@ internal fun referenceRoomless(
             com.abrah.nightmare.Residency.heldBytes(it.loadedBytes(context), com.abrah.nightmare.BackendProcess.launchedKeptBytes)
         } ?: 0L
     }.getOrDefault(0L)
-    val room = free + held
+    val room = relaunchRoom(free, held, if (held == 0L) null else runCatching { spec?.loadedBytes(context) }.getOrNull())
     return if (referenceFits(w, h, wired, room, streams = keyBudget != null)) null
-    else context.getString(R.string.references_no_room, (room shr 20).toInt(), "${w}x$h")
+    else context.getString(R.string.references_no_room, (free shr 20).toInt(), "${w}x$h")
 }
+
+/**
+ * ⚠ Pure: the room for the edit when its launch relaunches the backend: [freeBytes] now, plus what the loaded model
+ * holds ([heldBytes]) less what the edit's own model takes back when it loads ([newLoadBytes], unknown = all of it).
+ * Never less than what is free now.
+ */
+internal fun relaunchRoom(freeBytes: Long, heldBytes: Long, newLoadBytes: Long?): Long =
+    freeBytes + (heldBytes - (newLoadBytes ?: heldBytes)).coerceAtLeast(0L)
 
 /**
  * ⚠ Pure: whether one more reference fits at [w]x[h] beside [wired] ones in [roomBytes] (free now, plus what a relaunch
