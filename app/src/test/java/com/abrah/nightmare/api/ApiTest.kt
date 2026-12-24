@@ -172,6 +172,29 @@ class ApiTest {
         }
     }
 
+    /** ⭐ local-api-5: a streamed `/run` whose result save fails (a full disk) still ends with an `error` event. */
+    @Test
+    fun aStreamedRunThatThrowsEndsWithAnErrorEvent() {
+        serving({ _, res ->
+            NightmareApi.answerRun(true, res) { event ->
+                event("start", org.json.JSONObject().put("run", "r1"))
+                throw java.io.IOException("No space left on device")
+            }
+        }) { port ->
+            val (_, text) = call(port, "/run", "POST", "{}")
+            assertEquals(
+                "event: start\ndata: {\"run\":\"r1\"}\n\nevent: error\ndata: {\"error\":\"No space left on device\"}\n\n",
+                text,
+            )
+        }
+        // Without a stream nothing changes: the same throw is a 500 that names it.
+        serving({ _, res -> NightmareApi.answerRun(false, res) { throw java.io.IOException("No space left on device") } }) { port ->
+            val (code, text) = call(port, "/run", "POST", "{}")
+            assertEquals(500, code)
+            assertTrue(text.contains("No space left on device"))
+        }
+    }
+
     @Test
     fun onlyLocalPeersMayConnect() {
         fun local(a: String) = MiniHttp.isLocalPeer(InetAddress.getByName(a))
