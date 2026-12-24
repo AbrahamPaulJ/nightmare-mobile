@@ -80,6 +80,7 @@ class MossFastTest {
     fun onlyTheMeasuredChipIsOfferedIt() {
         assertNotNull(fast.buildFor(elite))
         assertFalse(fast.hiddenHere(elite, here = false))
+        assertEquals("8 Elite", com.abrah.nightmare.ui.modelChipLabel(fast, elite))
         assertTrue("one of the two for a new download", four.hiddenHere(elite, here = false))
         assertFalse("an installed one keeps its card", four.hiddenHere(elite, here = true))
         for (c in others + elite.copy(soc = "SM9999", arch = 81)) {
@@ -145,7 +146,8 @@ class MossFastTest {
                 while (!server.isClosed) runCatching {
                     server.accept().use {
                         val r = it.getInputStream().bufferedReader(Charsets.ISO_8859_1)
-                        asked += r.readLine().orEmpty()
+                        // ⚠ A connection opened and closed without a request asked for nothing (seen once, 2026-12-25).
+                        asked += r.readLine()?.takeIf { l -> l.isNotEmpty() } ?: return@use
                         while (!r.readLine().isNullOrEmpty()) Unit
                         it.getOutputStream().write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
                     }
