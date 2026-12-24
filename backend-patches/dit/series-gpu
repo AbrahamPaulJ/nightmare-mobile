@@ -182,3 +182,5 @@ backend-patches/dit/220-lora-rank-from-up.sdcpp.patch
 backend-patches/dit/221-hexagon-conv-tiles-only-with-hmx.ggml.patch
 backend-patches/dit/231-cpu-conv3x3-copy.ggml.patch
 backend-patches/dit/224-wan-vae-one-frame-cpu.sdcpp.patch
+backend-patches/dit/270-fa-key-bias.ggml.patch
+backend-patches/dit/272-anima-snapref-strength-no-mask.sdcpp.patch
