@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <random>
 #include "ggml-alloc.h"
+#include "stable-diffusion.h"
 #include "ggml-backend.h"
 #include "ggml-cpu.h"
 #include "model/diffusion/qwen_image_2_1.hpp"
@@ -32,11 +33,13 @@ struct Runner : public Qwen::QwenImage21Runner {
             GGML_ASSERT(w->type == GGML_TYPE_F32);
             ggml_backend_tensor_set(w, v.data(), 0, ggml_nbytes(w));
         }
+        alloc_params_ctx();  // no weight manager here, which registered weights need: these are plain tensors with their data
     }
     size_t held() const { return cache_.held_bytes(); }
 };
 
 int main() {
+    sd_set_log_callback([](enum sd_log_level_t level, const char* text, void*) { if (level != SD_LOG_DEBUG) printf("      | %s", text); }, nullptr);
     const int64_t dim = 512, blocks = 4;
     String2TensorStorage weights;
     auto add = [&](std::string name, int64_t a, int64_t b) {
