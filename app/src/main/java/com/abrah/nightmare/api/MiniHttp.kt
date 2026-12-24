@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * ⭐⭐ The Nightmare API's HTTP server — HTTP/1.1, one request per connection, nothing
@@ -23,7 +24,8 @@ import java.util.concurrent.TimeUnit
  *
  * ⚠ [allow] is asked about every peer BEFORE a byte is read: the server binds every
  * interface (a phone on Wi-Fi has no other way to be reached), and "LAN only" is
- * enforced here ([isLocalPeer]), not by the bind.
+ * enforced here ([isLocalPeer]), not by the bind. [arrived] is asked too, about the connection's own end: on the
+ * phone it refuses one that came in over mobile data ([ApiNetwork], local-api-2).
  * ⚠ Bounded: headers 16 KB in [HEAD_DEADLINE_MS], body [MAX_BODY] (base64 pictures), 30 s per read.
  * ⚠ A body over [OPEN_BODY] is read only when [admit] passes on the headers alone: a peer with no
  * token cannot make the phone allocate 64 MB per connection (pre-auth memory DoS).
@@ -32,6 +34,8 @@ class MiniHttp(
     private val port: Int,
     private val handler: (Request, Response) -> Unit,
     private val allow: (InetAddress) -> Boolean = ::isLocalPeer,
+    /** ⭐ Asked with the connection's LOCAL address, after [allow]: false closes it unanswered, as [allow] does. */
+    private val arrived: (InetAddress) -> Boolean = { true },
     /** Asked with the body still EMPTY. Null = every body is read (the tests' plain servers). */
     private val admit: ((Request) -> Boolean)? = null,
     /**
@@ -117,6 +121,62 @@ class MiniHttp(
 
     private var server: ServerSocket? = null
     private var pool: ExecutorService? = null
+    /**
+     * ⚠⚠ local-api-3: per peer, the connections whose request is still being read. One peer that kept 22 sockets
+     * open, a byte at a time, and reconnected as each was dropped held every worker and the queue, `/cancel` with
+     * them. A real client's head comes in one packet, so [PER_PEER] at once is plenty.
+     */
+    private val reading = HashMap<InetAddress, Int>()
+    /**
+     * ⚠⚠ Review of local-api-3: a connection past a peer's share waits here, in that peer's own line, instead of being
+     * closed. A page loading six result pictures (every answer is `Connection: close`) opens six at once, before the
+     * first head is read, and closing the last three broke those pictures. Past [QUEUE] in its line, one is closed.
+     * ⚠ [reading] and [lines] change together under [lock], so a place freed while a socket is being parked is not lost.
+     */
+    private val lines = HashMap<InetAddress, ArrayDeque<Socket>>()
+    private val lock = Any()
+
+    /** True: [c] may be read now. False: it waits in its peer's line, or was closed past [QUEUE]. */
+    private fun enterOrWait(peer: InetAddress, c: Socket): Boolean {
+        val waiting = synchronized(lock) {
+            val n = reading[peer] ?: 0
+            if (n < PER_PEER) {
+                reading[peer] = n + 1
+                return true
+            }
+            val line = lines.getOrPut(peer) { ArrayDeque() }
+            (line.size < QUEUE).also { if (it) line.addLast(c) }
+        }
+        if (!waiting) {
+            onDrop("$peer already has $PER_PEER requests being read and $QUEUE waiting: connection closed")
+            runCatching { c.close() }
+        }
+        return false
+    }
+
+    /** The peer's place is free: the next socket in its line takes it (returned), or the count goes down. */
+    private fun leave(peer: InetAddress): Socket? = synchronized(lock) {
+        val line = lines[peer]
+        val next = line?.removeFirstOrNull()
+        if (line != null && line.isEmpty()) lines.remove(peer)
+        if (next == null) {
+            val n = (reading[peer] ?: 1) - 1
+            if (n > 0) reading[peer] = n else reading.remove(peer)
+        }
+        next
+    }
+
+    /** [c] holds one of [peer]'s places; that place passes on when its request is read or the work is refused. */
+    private fun dispatch(p: ExecutorService, c: Socket, peer: InetAddress) {
+        val slot = AtomicBoolean(true)
+        val free: () -> Unit = { if (slot.getAndSet(false)) leave(peer)?.let { dispatch(p, it, peer) } }
+        try {
+            p.execute { try { serve(c, free) } finally { free() } }
+        } catch (e: RejectedExecutionException) {
+            runCatching { c.close() }
+            free()
+        }
+    }
 
     val boundPort: Int get() = server?.localPort ?: -1
 
@@ -147,11 +207,14 @@ class MiniHttp(
                     runCatching { c.close() }
                     continue
                 }
-                try {
-                    p.execute { serve(c) }
-                } catch (e: RejectedExecutionException) {
+                // ⚠ local-api-2: a lookup that throws must not end this thread (A08-3); it serves, as before.
+                if (!runCatching { arrived(c.localAddress) }.getOrDefault(true)) {
+                    onDrop("${c.inetAddress} came in on a network the API refuses (mobile data): connection closed")
                     runCatching { c.close() }
+                    continue
                 }
+                val peer = c.inetAddress
+                if (enterOrWait(peer, c)) dispatch(p, c, peer)
             }
         }, "nm-api-accept").apply { isDaemon = true }.start()
     }
@@ -162,17 +225,25 @@ class MiniHttp(
         server = null
         pool?.shutdownNow()
         pool = null
+        synchronized(lock) {
+            lines.values.forEach { line -> line.forEach { runCatching { it.close() } } }
+            lines.clear()
+            reading.clear()
+        }
     }
 
-    private fun serve(c: Socket) {
+    /** [readDone]: the request is read (or refused), so its peer's place in [reading] is free. */
+    private fun serve(c: Socket, readDone: () -> Unit) {
         c.use { sock ->
             sock.soTimeout = READ_TIMEOUT_MS
             val out = sock.getOutputStream()
             val res = Response(out)
+            var input: InputStream? = null
             val req = try {
-                read(BufferedInputStream(sock.getInputStream()), sock.inetAddress)
+                read(BufferedInputStream(sock.getInputStream()).also { input = it }, sock.inetAddress)
             } catch (e: BadRequest) {
                 runCatching { res.json(e.code, err(e.message ?: "bad request")) }
+                input?.let { drain(sock, it, e.unread) }
                 return
             } catch (e: IOException) {
                 onDrop("request not read: ${e.javaClass.simpleName} ${e.message}")
@@ -182,6 +253,8 @@ class MiniHttp(
                 // app, mid-render, from one malformed request.
                 runCatching { res.json(400, err(e.message ?: e.javaClass.simpleName)) }
                 return
+            } finally {
+                readDone()
             }
             try {
                 handler(req, res)
@@ -193,7 +266,29 @@ class MiniHttp(
         }
     }
 
-    private class BadRequest(val code: Int, message: String) : Exception(message)
+    /** [unread]: the body bytes still coming in, which [drain] reads and throws away. */
+    private class BadRequest(val code: Int, message: String, val unread: Long = DRAIN_MAX) : Exception(message)
+
+    /**
+     * ⚠⚠ local-api-4: a request refused on its headers (no token for a big body, a chunked body, over 64 MB) was
+     * closed with its body still coming in. That close sends a reset, and the client (curl, Python) said "connection
+     * reset" in place of the sentence. The answer is out, so the end is sent, and what is left is read and thrown
+     * away, at most [DRAIN_MAX] bytes in [DRAIN_MS].
+     */
+    private fun drain(sock: Socket, input: InputStream, unread: Long) {
+        runCatching {
+            sock.shutdownOutput()
+            sock.soTimeout = DRAIN_MS
+            val end = System.nanoTime() + DRAIN_MS * 1_000_000L
+            val buf = ByteArray(8192)
+            var left = minOf(unread, DRAIN_MAX)
+            while (left > 0 && System.nanoTime() < end) {
+                val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                if (n < 0) break
+                left -= n
+            }
+        }
+    }
 
     private fun read(input: InputStream, peer: InetAddress): Request {
         val head = ByteArrayOutputStream()
@@ -243,7 +338,7 @@ class MiniHttp(
         }
         val method = first[0].uppercase()
         if (length > OPEN_BODY && admit?.invoke(Request(method, path, query, headers, ByteArray(0), peer)) == false) {
-            throw BadRequest(401, "a token is needed. Settings → API on the phone")
+            throw BadRequest(401, "a token is needed: Settings → Advanced → API on the phone", unread = length)
         }
         val body = ByteArray(length.toInt())
         var got = 0
@@ -273,6 +368,11 @@ class MiniHttp(
         /** ⚠ Small: one render runs at a time ([com.abrah.nightmare.RunLock]); the rest are reads. */
         const val THREADS = 6
         const val QUEUE = 16
+        /** ⚠ The most [drain] reads of a refused request's body, and for how long. */
+        const val DRAIN_MAX = 16L * 1024 * 1024
+        const val DRAIN_MS = 3_000
+        /** ⚠ Below [THREADS], so one peer always leaves workers free for the others ([reading]). */
+        const val PER_PEER = 3
 
         fun err(message: String) = org.json.JSONObject().put("error", message).toString()
 

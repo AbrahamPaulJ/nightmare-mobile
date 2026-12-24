@@ -30,7 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 /** ⭐ Press and hold any icon shows its hint; a tap shows none (the user, 2026-12-22). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w320dp-h640dp-xxhdpi")
+@Config(qualifiers = "w320dp-h640dp-xxhdpi")
 class IconHintTest {
     @get:Rule(order = FastIdle.OUTER)
     val fastIdle = FastIdle()

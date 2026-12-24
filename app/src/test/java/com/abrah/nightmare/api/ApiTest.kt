@@ -172,6 +172,29 @@ class ApiTest {
         }
     }
 
+    /** ⭐ local-api-5: a streamed `/run` whose result save fails (a full disk) still ends with an `error` event. */
+    @Test
+    fun aStreamedRunThatThrowsEndsWithAnErrorEvent() {
+        serving({ _, res ->
+            NightmareApi.answerRun(true, res) { event ->
+                event("start", org.json.JSONObject().put("run", "r1"))
+                throw java.io.IOException("No space left on device")
+            }
+        }) { port ->
+            val (_, text) = call(port, "/run", "POST", "{}")
+            assertEquals(
+                "event: start\ndata: {\"run\":\"r1\"}\n\nevent: error\ndata: {\"error\":\"No space left on device\"}\n\n",
+                text,
+            )
+        }
+        // Without a stream nothing changes: the same throw is a 500 that names it.
+        serving({ _, res -> NightmareApi.answerRun(false, res) { throw java.io.IOException("No space left on device") } }) { port ->
+            val (code, text) = call(port, "/run", "POST", "{}")
+            assertEquals(500, code)
+            assertTrue(text.contains("No space left on device"))
+        }
+    }
+
     @Test
     fun onlyLocalPeersMayConnect() {
         fun local(a: String) = MiniHttp.isLocalPeer(InetAddress.getByName(a))
@@ -411,6 +434,33 @@ class ApiTest {
                 assertTrue("the server hung up, not the client's timeout ($ms ms)", ms < 6000)
             }
             assertEquals(0, handled.get())
+        } finally {
+            s.stop()
+        }
+    }
+
+    /**
+     * ⭐ local-api-4: a big upload with a stale token was refused on its headers and the socket closed with the body
+     * still coming in. The close sent a reset, so the client saw "connection reset" in place of the 401's sentence.
+     */
+    @Test(timeout = 30_000)
+    fun aRefusedUploadIsAnsweredWithItsSentenceNotAReset() {
+        val s = MiniHttp(0, { _, r -> r.json(200, "{}") }, admit = { false })
+        s.start()
+        try {
+            java.net.Socket("127.0.0.1", s.boundPort).use { c ->
+                c.soTimeout = 10_000
+                val size = 8 * 1024 * 1024
+                val out = c.getOutputStream()
+                out.write("POST /run HTTP/1.1\r\nHost: x\r\nContent-Length: $size\r\n\r\n".toByteArray())
+                val chunk = ByteArray(64 * 1024) { 'a'.code.toByte() }
+                // ⚠ Without the fix a write here, or the read below, fails with the reset.
+                repeat(size / chunk.size) { out.write(chunk) }
+                out.flush()
+                val answer = c.getInputStream().readBytes().toString(Charsets.UTF_8)
+                assertTrue(answer, answer.startsWith("HTTP/1.1 401"))
+                assertTrue(answer, answer.contains("a token is needed"))
+            }
         } finally {
             s.stop()
         }

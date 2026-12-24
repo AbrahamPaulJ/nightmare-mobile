@@ -381,7 +381,7 @@
     <string name="lb_early_access_until">Early access until %1$s</string>
     <string name="lb_err_region">CivitAI search is not available in your region. Paste a CivitAI model link, use Hugging Face, or use a VPN.</string>
     <string name="lb_err_key">This LoRA needs your CivitAI API key.</string>
-    <string name="lb_err_bad_key">CivitAI refused the API key. Check it below or in Settings → Downloads.</string>
+    <string name="lb_err_bad_key">CivitAI refused the API key. Check it below or in Settings → Models → CivitAI.</string>
     <string name="lb_err_network">Could not reach the site: %1$s</string>
     <string name="lb_key_banner">Most CivitAI LoRAs download only with your free API key: civitai.com → Account settings → API Keys.</string>
     <string name="lb_key_link_checkpoints">Some checkpoints need a CivitAI key: add it in Settings</string>
@@ -714,13 +714,13 @@
     <string name="models_family_sd15_swap">About 1.3 GB each. LoRAs and ControlNet are chosen per render, 512×512 only. Convert your own SD 1.5 checkpoint in npuforge as SD1.5 Swap and import the zip here.</string>
     <string name="models_family_sdxl_swap">About 3.9 GB each. LoRAs are chosen per render, 1024×1024, 8 Elite or newer. Convert your own SDXL checkpoint in npuforge (1.0.11 or newer) as SDXL Swap with LoRA ticked, and import the zip here.</string>
     <string name="models_family_anima">About 4.3 GB each, and ~9 GB free while it unpacks. Slow: about 80 s a picture. Close other apps while it renders. Use Wi-Fi.</string>
-    <string name="models_family_flux2">Klein 4B about 6.7 GB, Klein 9B about 10.7 GB and slower. 8 Gen 3 or newer (on 8 Gen 3 Klein 4B is a 6.9 GB GGUF); Klein 9B also runs on 8 Gen 2. Any size from 512 to 2048. Use Wi-Fi.</string>
+    <string name="models_family_flux2">Klein 4B about 6.7 GB (5.1 GB on the 8 Gen 2, 8s Gen 3 and 8s Gen 4, 6.9 GB on the 8 Gen 3), on every Snapdragon (on the GPU below the 8 Gen 2). Klein 9B about 10.7 GB and slower, 8 Gen 2 or newer. Editing a photo needs an 8 Gen 3 or newer. Any size from 512 to 2048. Use Wi-Fi.</string>
     <string name="models_family_zimage">About 8.8 GB on an 8 Elite or newer; a smaller Q4_0 build on 8 Gen 3 and 8 Gen 2. Still maturing: it crashes on some 8 Elite phones. Use Wi-Fi.</string>
     <string name="models_family_qwen">About 10.8 GB. 8 Gen 3 or newer. Edits and generates; slower than FLUX.2. Use Wi-Fi.</string>
     <string name="models_family_krea">About 9.5 GB. 12 GB phones and up, 8 Gen 3 or newer. On a 12 GB phone it renders in parts: about 3.5 to 4 minutes at 1024x1024. Text to image only; it does not edit. Use Wi-Fi.</string>
-    <string name="models_family_animadit">About 3.2 GB. Downloads Anima\'s official 4.2 GB file and converts it on the phone, so it needs ~7.5 GB free while it installs. About 1 minute a picture at 1024², any size from 512. 8 Gen 1 or newer (on the 8 Gen 1 several minutes a picture). Not an edit model. Use Wi-Fi.</string>
+    <string name="models_family_animadit">About 3.2 GB. Downloads Anima\'s official 4.2 GB file and converts it on the phone, so it needs ~7.5 GB free while it installs. About half a minute a picture at 1024² on an 8 Elite, any size from 512. 8 Gen 1 or newer (on the 8 Gen 1 about a minute at 512x768). Not an edit model. Use Wi-Fi.</string>
     <string name="models_family_iris">About 5.8 GB. Downloads the official 6 GB file from speridlabs and converts it on the phone, so it needs ~10 GB free while it installs. About 2.5 minutes a picture at 1024x1024 on an 8 Elite. No VAE. Only the sizes it was trained at (about 1 MP each). 8 Gen 2 or newer. Text to image only. Use Wi-Fi.</string>
-    <string name="models_family_moss">About 10 GB. 8 Gen 3 or newer. A careful, detailed picture model with an 8-step speed-up applied every time. The 4-step one takes about 30 seconds at 1024x1024 on an 8 Elite. Text to image only. On an 8 Gen 1 or 8+ Gen 1, MOSS-Image SFT runs on the NPU through HexAnima\'s kernels: the first Run makes a 12 GB copy of the model for them (a few minutes, once; about 22 GB in all) and streams it, so 8 GB phones can run it. Use Wi-Fi.</string>
+    <string name="models_family_moss">About 10 GB. 8 Gen 2 or newer (slower and experimental below the 8 Gen 3). A careful, detailed picture model with an 8-step speed-up applied every time. The 4-step one takes about 30 seconds at 1024x1024 on an 8 Elite. Text to image only. On an 8 Gen 1 or 8+ Gen 1, MOSS-Image SFT runs on the NPU through HexAnima\'s kernels: the first Run makes a 12 GB copy of the model for them (a few minutes, once; about 22 GB in all) and streams it, so 8 GB phones can run it. Use Wi-Fi.</string>
     <string name="models_family_ideogram">About 11.6 GB. 12 GB phones and up, 8 Elite or newer. Best at readable text in a picture: signs, posters, labels. An 8-step speed-up applied every time. About 5.5 minutes at 768x768 on an 8 Elite. Text to image only. Non-commercial use only (Ideogram\'s licence). Use Wi-Fi.</string>
     <string name="models_family_flux3">About 6.2 GB. 8 Gen 3 or newer. The newest picture model from Black Forest Labs: sharp detail and good prompt following, 16 steps. About 45 seconds at 512x512 and 2 minutes at 1024x1024 on an 8 Elite. Text to image only. Under the FLUX Kommunity License. Use Wi-Fi.</string>
     <string name="models_family_flux1">About 10.8 GB. 12 GB phones and up, 8 Elite or newer. Black Forest Labs\' FLUX.1 dev: about 4 minutes at 512x512 and 6 minutes at 1024x1024, 20 steps. Text to image and inpaint. FLUX.1 Fill dev is BFL\'s inpainting model, 6.8 GB more beside dev: it sees the hole it fills, so new parts match their surroundings (Inpaint only). Non-commercial use only.</string>
@@ -807,7 +807,7 @@
     <string name="upscale_pictures_only">Upscale works on pictures, not clips</string>
     <string name="upscale_too_big">Too big to upscale: %1$dx%2$d. Pictures up to %3$d px on the long edge only (%4$d px after 2x).</string>
     <string name="run_already_running">something is already running. Try again when it finishes</string>
-    <string name="models_finish_move">%1$s is partly still in the other models folder. Finish the move in Settings → Downloads</string>
+    <string name="models_finish_move">%1$s is partly still in the other models folder. Finish the move in Settings → Models → Models folder</string>
     <string name="models_use_named">Use %1$s</string>
     <string name="models_use_video">Use the video models</string>
     <string name="run_picture_not_in_memory">That picture is no longer in memory. Run again</string>
@@ -1417,8 +1417,8 @@
     <string name="flow_no_npu_route">%1$s has no Snapdragon NPU. This flow runs with an imported SDXL MNN or SD 1.5 CPU model.</string>
     <string name="import_family_title">Which model is this?</string>
     <string name="import_family_body">The file does not say which model it was made for. Pick the one it came from on CivitAI or Hugging Face.</string>
-    <string name="import_is_lora">That file is a LoRA, not a model. Add it from a sampler\'s LoRAs, or in Settings, LoRAs.</string>
-    <string name="import_is_embedding">That file is an embedding, not a model. Add it in Settings, Embeddings.</string>
+    <string name="import_is_lora">That file is a LoRA, not a model. Add it from a sampler\'s LoRAs, or in Settings → Models → LoRAs.</string>
+    <string name="import_is_embedding">That file is an embedding, not a model. Add it in Settings → Prompts → Embeddings.</string>
     <string name="import_needs_converting">That looks like %1$s. Those need converting for the NPU first (npuforge), then import the zip it makes.</string>
     <string name="import_is_chroma">This looks like a Chroma checkpoint, which Nightmare cannot run yet.</string>
     <string name="import_unknown">Could not tell what that file is. The app imports a converted zip, a .safetensors or .gguf checkpoint, or an upscaler (.pth, .safetensors or .bin).</string>

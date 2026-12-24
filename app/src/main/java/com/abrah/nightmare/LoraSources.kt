@@ -252,9 +252,10 @@ object LoraSources {
      * CivitAI 2026-12-17 (`src/test/resources/lora/civitai_checkpoints.json`): one version lists fp8, int8 ConvRot, BF16,
      * NVFP4 and Q4_0 / Q6_K / Q8_0 GGUFs side by side, typed "Model" or "Diffusion Model", each with its own `downloadUrl`;
      * the primary is often a format this app refuses, so it is never picked alone.
-     * Kept, by `docs/IMPORTS.md`: a legacy GGUF (Q8_0, Q4_0 and kin), fp8, int8 (converted to Q8_0 on import), then
-     * 16-bit (converted or copied, twice the size). Left out: packed 4-bit (NVFP4, INT4, refused at import), K-quants
-     * (unmeasured on the NPU), a VAE or text encoder file, a pickle.
+     * Kept, by `docs/IMPORTS.md`: a legacy GGUF (Q8_0, Q4_0 and kin), fp8, int8 (converted to Q8_0 on import), INT4
+     * ConvRot (converted to Q4_0 on import since 1.6.481, [Int8Gguf]), then 16-bit (converted or copied, twice the size).
+     * Left out: other packed 4-bit (NVFP4, other INT4, refused at import), K-quants (unmeasured on the NPU), a VAE or
+     * text encoder file, a pickle.
      */
     internal fun checkpointVersions(v: JSONObject, host: String): List<Version> {
         val files = v.optJSONArray("files") ?: return emptyList()
@@ -295,19 +296,24 @@ object LoraSources {
     internal fun checkpointRank(f: JSONObject): Int? {
         val name = f.optString("name").lowercase()
         val fp = f.optJSONObject("metadata")?.optString("fp")?.lowercase().orEmpty()
-        if (listOf("nvfp4", "mxfp4", "nf4", "fp4", "int4", "w4a4", "w4a8").any { it in name || it == fp }) return null
+        val fourBit = listOf("nvfp4", "mxfp4", "nf4", "fp4", "int4", "w4a4", "w4a8").filter { it in name || it == fp }
+        // ⭐ INT4 ConvRot (`convrot_w4a4`) imports as Q4_0; the import still reads the header and refuses any other 4-bit file.
+        val int4Convrot = fourBit.isNotEmpty() && fourBit.all { it == "int4" || it == "w4a4" } &&
+            "convrot" in name && name.endsWith(".safetensors")
+        if (fourBit.isNotEmpty() && !int4Convrot) return null
         return when {
             name.endsWith(".gguf") -> when (ggufQuant(f)) {
                 "Q8_0" -> 0
                 "Q4_0" -> 1
                 "Q5_0", "Q5_1", "Q4_1" -> 2
-                "BF16", "F16" -> 6
+                "BF16", "F16" -> 7
                 else -> null
             }
             !name.endsWith(".safetensors") -> null
+            int4Convrot -> 5
             fp == "fp8" || "fp8" in name -> 3
             fp == "int8" || "int8" in name -> 4
-            else -> 5
+            else -> 6
         }
     }
 

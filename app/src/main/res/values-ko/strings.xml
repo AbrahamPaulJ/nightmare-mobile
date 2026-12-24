@@ -357,7 +357,7 @@
     <string name="lb_early_access_until">%1$s까지 얼리 액세스</string>
     <string name="lb_err_region">이 지역에서는 CivitAI 검색을 쓸 수 없습니다. CivitAI 모델 링크를 붙여넣거나, Hugging Face나 VPN을 쓰세요.</string>
     <string name="lb_err_key">이 LoRA에는 CivitAI API 키가 필요합니다.</string>
-    <string name="lb_err_bad_key">CivitAI가 API 키를 거부했습니다. 아래나 설정 → 다운로드에서 확인하세요.</string>
+    <string name="lb_err_bad_key">CivitAI가 API 키를 거부했습니다. 아래나 설정 → 모델 → CivitAI에서 확인하세요.</string>
     <string name="lb_err_network">사이트에 연결하지 못했습니다: %1$s</string>
     <string name="lb_key_banner">대부분의 CivitAI LoRA는 무료 API 키가 있어야 받을 수 있습니다: civitai.com → 계정 설정 → API Keys.</string>
     <string name="lb_key_link_checkpoints">일부 체크포인트는 CivitAI 키가 필요합니다: 설정에서 추가하세요</string>
@@ -685,13 +685,13 @@
     <string name="models_family_sd15_swap">각각 약 1.3 GB. LoRA와 ControlNet은 렌더마다 고르며, 512×512 전용입니다. 직접 가진 SD 1.5 체크포인트를 npuforge에서 SD1.5 Swap으로 변환해 zip을 여기로 가져오세요.</string>
     <string name="models_family_sdxl_swap">각각 약 3.9 GB. LoRA는 렌더마다 고르며, 1024×1024, 8 Elite 이상입니다. 직접 가진 SDXL 체크포인트를 npuforge(1.0.11 이상)에서 LoRA를 켜고 SDXL Swap으로 변환해 zip을 여기로 가져오세요.</string>
     <string name="models_family_anima">각각 약 4.3 GB, 압축을 푸는 동안 약 9 GB 여유가 필요합니다. 느립니다: 그림 한 장에 약 80초. 렌더하는 동안 다른 앱을 닫으세요. Wi-Fi를 쓰세요.</string>
-    <string name="models_family_flux2">Klein 4B 약 6.7 GB, Klein 9B 약 10.7 GB이고 더 느립니다. 8 Gen 3 이상(8 Gen 3에서 Klein 4B는 6.9 GB GGUF); Klein 9B는 8 Gen 2에서도 돕니다. 512~2048 사이 아무 크기나. Wi-Fi를 쓰세요.</string>
+    <string name="models_family_flux2">Klein 4B 약 6.7 GB(8 Gen 2, 8s Gen 3, 8s Gen 4에서는 5.1 GB, 8 Gen 3에서는 6.9 GB), 모든 Snapdragon에서 돕니다(8 Gen 2 아래는 GPU로). Klein 9B 약 10.7 GB이고 더 느리며 8 Gen 2 이상. 사진 편집은 8 Gen 3 이상이 필요합니다. 512~2048 사이 아무 크기나. Wi-Fi를 쓰세요.</string>
     <string name="models_family_zimage">8 Elite 이상에서 약 8.8 GB; 8 Gen 3와 8 Gen 2에서는 더 작은 Q4_0 빌드. 아직 다듬는 중이라 일부 8 Elite 폰에서 종료됩니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_qwen">약 10.8 GB. 8 Gen 3 이상. 편집과 생성을 모두 하며 FLUX.2보다 느립니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_krea">약 9.5 GB. 12 GB 폰 이상, 8 Gen 3 이상. 12 GB 폰에서는 나눠서 렌더합니다: 1024x1024에 약 3.5~4분. 텍스트 투 이미지 전용이며 편집은 하지 않습니다. Wi-Fi를 쓰세요.</string>
-    <string name="models_family_animadit">약 3.2 GB. Anima 공식 4.2 GB 파일을 받아 폰에서 변환하므로 설치하는 동안 약 7.5 GB 여유가 필요합니다. 1024²에서 그림 한 장에 약 1분, 512부터 아무 크기나. 8 Gen 1 이상(8 Gen 1에서는 그림 한 장에 몇 분). 편집 모델이 아닙니다. Wi-Fi를 쓰세요.</string>
+    <string name="models_family_animadit">약 3.2 GB. Anima 공식 4.2 GB 파일을 받아 폰에서 변환하므로 설치하는 동안 약 7.5 GB 여유가 필요합니다. 8 Elite에서 1024² 그림 한 장에 약 30초, 512부터 아무 크기나. 8 Gen 1 이상(8 Gen 1에서는 512x768에 약 1분). 편집 모델이 아닙니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_iris">약 5.8 GB. speridlabs에서 공식 6 GB 파일을 받아 폰에서 변환하므로 설치하는 동안 약 10 GB 여유가 필요합니다. 8 Elite에서 1024x1024 한 장에 약 2.5분. VAE 없음. 학습된 크기만(각 약 1 MP). 8 Gen 2 이상. 텍스트 투 이미지 전용. Wi-Fi를 쓰세요.</string>
-    <string name="models_family_moss">약 10 GB. 8 Gen 3 이상. 8단계 가속이 항상 적용되는, 세심하고 디테일한 이미지 모델입니다. 4단계 모델은 8 Elite에서 1024x1024에 약 30초 걸립니다. 텍스트로 이미지만 생성합니다. 8 Gen 1 / 8+ Gen 1에서는 MOSS-Image SFT가 HexAnima의 커널로 NPU에서 실행됩니다. 첫 실행 때 모델의 12 GB 사본을 만들고(몇 분, 한 번만; 모두 약 22 GB) 스트리밍으로 읽으므로 8 GB 휴대폰에서도 실행됩니다. Wi-Fi를 사용하세요.</string>
+    <string name="models_family_moss">약 10 GB. 8 Gen 2 이상(8 Gen 3 아래에서는 더 느리고 실험적). 8단계 가속이 항상 적용되는, 세심하고 디테일한 이미지 모델입니다. 4단계 모델은 8 Elite에서 1024x1024에 약 30초 걸립니다. 텍스트로 이미지만 생성합니다. 8 Gen 1 / 8+ Gen 1에서는 MOSS-Image SFT가 HexAnima의 커널로 NPU에서 실행됩니다. 첫 실행 때 모델의 12 GB 사본을 만들고(몇 분, 한 번만; 모두 약 22 GB) 스트리밍으로 읽으므로 8 GB 휴대폰에서도 실행됩니다. Wi-Fi를 사용하세요.</string>
     <string name="models_family_ideogram">약 11.6 GB. 12 GB 폰 이상, 8 Elite 이상. 그림 속에서 읽히는 글자(간판, 포스터, 라벨)에 가장 강합니다. 매번 8스텝 가속이 적용됩니다. 8 Elite에서 768x768에 약 5.5분. 텍스트 투 이미지 전용. 비상업적 사용만(Ideogram 라이선스). Wi-Fi를 쓰세요.</string>
     <string name="models_family_flux3">약 6.2 GB. 8 Gen 3 이상. Black Forest Labs의 최신 그림 모델로 선명한 디테일과 좋은 프롬프트 반영, 16스텝. 8 Elite에서 512x512에 약 45초, 1024x1024에 2분. 텍스트 투 이미지 전용. FLUX Kommunity License 적용. Wi-Fi를 쓰세요.</string>
     <string name="models_family_flux1">약 10.8 GB. 12 GB 폰 이상, 8 Elite 이상. Black Forest Labs의 FLUX.1 dev: 512x512에 약 4분, 1024x1024에 6분, 20스텝. 텍스트 투 이미지와 인페인트. FLUX.1 Fill dev는 BFL의 인페인트 모델로, dev 외에 6.8 GB가 더 필요합니다: 채울 구멍을 보고 그리므로 새 부분이 주변과 어울립니다 (인페인트 전용). 비상업적 사용만.</string>
@@ -778,7 +778,7 @@
     <string name="upscale_pictures_only">업스케일은 클립이 아니라 그림에만 됩니다</string>
     <string name="upscale_too_big">업스케일하기에 너무 큽니다: %1$dx%2$d. 긴 변 %3$d px까지의 그림만 됩니다(2배 후 %4$d px).</string>
     <string name="run_already_running">무언가가 이미 실행 중입니다. 끝나면 다시 시도하세요</string>
-    <string name="models_finish_move">%1$s의 일부가 아직 다른 모델 폴더에 있습니다. 설정 → 다운로드에서 이동을 마치세요</string>
+    <string name="models_finish_move">%1$s의 일부가 아직 다른 모델 폴더에 있습니다. 설정 → 모델 → 모델 폴더에서 이동을 마치세요</string>
     <string name="models_use_named">%1$s 사용</string>
     <string name="models_use_video">비디오 모델 사용</string>
     <string name="run_picture_not_in_memory">그 그림은 더 이상 메모리에 없습니다. 다시 실행하세요</string>
@@ -1382,8 +1382,8 @@
     <string name="flow_no_npu_route">%1$s에는 Snapdragon NPU가 없습니다. 이 플로우는 가져온 SDXL MNN이나 SD 1.5 CPU 모델로 실행됩니다.</string>
     <string name="import_family_title">어떤 모델인가요?</string>
     <string name="import_family_body">파일에 어느 모델용인지 적혀 있지 않습니다. CivitAI나 Hugging Face에서 어디서 가져왔는지 고르세요.</string>
-    <string name="import_is_lora">그 파일은 LoRA이며 모델이 아닙니다. 샘플러의 LoRA나 설정, LoRA에서 추가하세요.</string>
-    <string name="import_is_embedding">그 파일은 임베딩이며 모델이 아닙니다. 설정, 임베딩에서 추가하세요.</string>
+    <string name="import_is_lora">그 파일은 LoRA이며 모델이 아닙니다. 샘플러의 LoRA나 설정 → 모델 → LoRA에서 추가하세요.</string>
+    <string name="import_is_embedding">그 파일은 임베딩이며 모델이 아닙니다. 설정 → 프롬프트 → 임베딩에서 추가하세요.</string>
     <string name="import_needs_converting">%1$s인 것 같습니다. 그것들은 먼저 NPU용으로 변환해야 합니다(npuforge), 그런 다음 만들어지는 zip을 가져오세요.</string>
     <string name="import_is_chroma">Chroma 체크포인트인 것 같습니다. Nightmare는 아직 실행할 수 없습니다.</string>
     <string name="import_unknown">그 파일이 무엇인지 알 수 없습니다. 앱은 변환된 zip, .safetensors나 .gguf 체크포인트, 또는 업스케일러(.pth, .safetensors, .bin)를 가져옵니다.</string>

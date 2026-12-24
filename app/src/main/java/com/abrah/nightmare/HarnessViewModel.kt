@@ -5914,7 +5914,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         apiOn = com.abrah.nightmare.api.ApiSettings.enabled(ctx)
         apiToken = if (apiOn) com.abrah.nightmare.api.ApiSettings.token(ctx) else ""
-        apiAddresses = if (apiOn) com.abrah.nightmare.api.ApiService.addresses() else emptyList()
+        apiAddresses = if (apiOn) com.abrah.nightmare.api.ApiService.addresses(ctx) else emptyList()
         apiLanBlocked = !LocalNetwork.allowed(ctx)
     }
 
