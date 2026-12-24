@@ -133,6 +133,29 @@ public final class StagedLibs {
         return bad;
     }
 
+    /**
+     * SnapRef's strength and Art style came with dit/193. An older engine ignores both without a word, so an app that has them needs an
+     * engine whose listed [patches] read the strength. Only that name marks dit/193: NM_SNAPREF_MODE is older (dit/190), Art style is a
+     * new value of it. [appSources] is the text of the app's Kotlin files.
+     */
+    public static List<String> snapRefProblems(String patches, String appSources) {
+        List<String> bad = new ArrayList<>();
+        if (appSources.contains("\"NM_SNAPREF_STRENGTH\"") && !Pattern.compile("(?m)^\\+.*\"NM_SNAPREF_STRENGTH\"").matcher(patches).find())
+            bad.add("the app offers SnapRef's strength and Art style, and no listed engine patch reads them (dit/193 does)");
+        return bad;
+    }
+
+    /** The text of every Kotlin file below [dir]. */
+    public static String kotlin(File dir) throws IOException {
+        StringBuilder all = new StringBuilder();
+        File[] files = dir.listFiles();
+        if (files != null) for (File f : files) {
+            if (f.isDirectory()) all.append(kotlin(f));
+            else if (f.getName().endsWith(".kt")) all.append(new String(Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8)).append('\n');
+        }
+        return all.toString();
+    }
+
     /** The text of every patch [series] lists, read below [root]. */
     public static String listedPatches(File root, File series) throws IOException {
         StringBuilder all = new StringBuilder();

@@ -92,7 +92,22 @@ class StagedLibsTest {
     /** The pinned engines' own lists against this app, as the build checks them. */
     @Test fun thePinnedEnginesFitThisApp() {
         val root = listOf(File("."), File("..")).first { File(it, "backend-patches/dit/series").isFile }
-        for (list in listOf("series", "series-gpu")) assertEquals(list, emptyList<String>(),
-            StagedLibs.fusedProblems(StagedLibs.listedPatches(root, File(root, "backend-patches/dit/$list")), source("BackendProcess.kt")))
+        val app = StagedLibs.kotlin(listOf(File("src/main/java"), File("app/src/main/java")).first { it.isDirectory })
+        assertTrue("the app's sources are read", "object BackendProcess" in app)
+        for (list in listOf("series", "series-gpu")) {
+            val patches = StagedLibs.listedPatches(root, File(root, "backend-patches/dit/$list"))
+            assertEquals(list, emptyList<String>(), StagedLibs.fusedProblems(patches, source("BackendProcess.kt")))
+            assertEquals(list, emptyList<String>(), StagedLibs.snapRefProblems(patches, app))
+        }
+    }
+
+    /** ⭐ An engine from before dit/193 ignores SnapRef's strength and Art style without a word. */
+    @Test fun snapRefStrengthNeedsAnEngineThatReadsIt() {
+        val app = """val env = mapOf("NM_SNAPREF_STRENGTH" to "0.5")"""
+        val engine = """+    const char* e = getenv("NM_SNAPREF_STRENGTH");"""
+        assertEquals("an app without them", emptyList<String>(), StagedLibs.snapRefProblems("", "SnapRef"))
+        assertEquals(emptyList<String>(), StagedLibs.snapRefProblems(engine, app))
+        assertEquals("an engine that reads only the older name", 1, StagedLibs.snapRefProblems("""+ env("NM_SNAPREF_MODE")""", app).size)
+        assertEquals("a patch that takes them out does not count", 1, StagedLibs.snapRefProblems(engine.replace("+ ", "- "), app).size)
     }
 }

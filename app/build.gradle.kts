@@ -277,7 +277,9 @@ val checkStagedLibs = tasks.register("checkStagedLibs") {
         val dit = nightmare.StagedLibs.ditProblems(File(kt, "DitEngine.kt").readText(), ditlibs, ours)
         val music = nightmare.StagedLibs.musicProblems(File(kt, "music/MusicEngine.kt").readText(), jni, ours)
         val fused = listOf("series", "series-gpu").flatMap {
-            nightmare.StagedLibs.fusedProblems(nightmare.StagedLibs.listedPatches(root, File(root, "backend-patches/dit/$it")), File(kt, "BackendProcess.kt").readText())
+            val patches = nightmare.StagedLibs.listedPatches(root, File(root, "backend-patches/dit/$it"))
+            nightmare.StagedLibs.fusedProblems(patches, File(kt, "BackendProcess.kt").readText()) +
+                nightmare.StagedLibs.snapRefProblems(patches, nightmare.StagedLibs.kotlin(kt))
         }.distinct()
         val msg = buildString {
             if (fused.isNotEmpty()) append("\nThis engine and this app do not fit:\n  ${fused.joinToString("\n  ")}\n")
