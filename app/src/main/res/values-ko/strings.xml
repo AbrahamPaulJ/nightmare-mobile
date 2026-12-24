@@ -1589,7 +1589,14 @@
     <string name="models_delete_whole_body_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. 자세 모드의 모션 트랜스퍼와 손, 얼굴까지 읽는 openpose가 다시 요청합니다.</string>
     <string name="snapref_about">LoRA 없이 그림 한 장으로 Anima가 같은 인물을 그리게 합니다 (SnapRef v3, 제작 0ppxnhximxr, CircleStone 비상업 라이선스: 상업적 사용 불가).</string>
     <string name="models_delete_snapref_body">%1$d MB가 확보됩니다. 다시 받으려면 %2$d MB를 다운로드해야 합니다. Anima에 인물 그림을 주면 다시 요청합니다.</string>
-    <string name="snapref_needs_chip">Anima의 인물 참조에는 8 Elite 이상이 필요합니다. 참조 그림을 제거하면 참조 없이 렌더할 수 있습니다</string>
+    <string name="snapref_needs_chip">Anima의 인물 참조에는 8 Gen 2 이상이 필요합니다. 참조 그림을 제거하면 참조 없이 렌더할 수 있습니다</string>
+    <string name="snapref_takes">그림에서 가져올 것</string>
+    <string name="snapref_takes_character">인물</string>
+    <string name="snapref_takes_style">그림체</string>
+    <string name="snapref_character_hint">프롬프트의 장면에 그림 속 인물을 그립니다. 그림체: 그리는 방식만 가져옵니다.</string>
+    <string name="snapref_style_hint">그림을 그린 방식만 가져옵니다. 누가 어디에 있는지는 프롬프트에 적어 주세요. 인물이 있는 그림이 가장 좋습니다.</string>
+    <string name="knob_ref_strength">참조 강도</string>
+    <string name="hint_ref_strength">참조 그림을 얼마나 반영할지. 1은 학습된 값이고, 낮출수록 프롬프트를 더 따릅니다. 바꾸면 모델을 다시 로드하며 몇 초 걸립니다</string>
     <string name="snapref_characters">인물</string>
     <string name="snapref_one">한 명</string>
     <string name="snapref_two">두 명</string>

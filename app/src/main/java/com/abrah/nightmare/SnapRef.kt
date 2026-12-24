@@ -14,8 +14,8 @@ import java.nio.ByteOrder
 /**
  * ⭐⭐ **SnapRef v3: a character from one picture on Anima, no LoRA** (0ppxnhximxr, CircleStone Non-Commercial, GitHub
  * #182, `docs/SNAPREF.md`). The engine (`dit/190`) reads the `reference` picture once and every step attends to it.
- * Character mode at full strength, the only mode the app offers (the user, 2026-12-20: keep it small). ⭐ Two pictures are two
- * characters, one each (`dit/192`, §7): the wires say how many ([characters]), never a setting that could disagree with them.
+ * ⭐ Two pictures are two characters, one each (`dit/192`, §7): the wires say how many ([characters]), never a setting that could
+ * disagree with them. ⭐ Since `dit/193`: [STRENGTH], and [TAKES] set to [STYLE] reads one picture for its art style alone.
  *
  * ⚠ Nothing re-hosted: the phone downloads the author's own fp8 file and [convert] rewrites it once into what the engine
  * reads, as [AnimaGguf] does for the model itself. Shaped like [com.abrah.nightmare.pose.WholeBodyPose].
@@ -53,8 +53,12 @@ object SnapRef {
     /** [FILE]'s size, as [convert] writes it. */
     const val FILE_BYTES = 763_742_272L
 
-    /** ⚠ Measured on the S25 (v79) only; a forced v75 run is owed before the 8 Gen 3 is let in (`docs/SNAPREF.md`). */
-    const val MIN_ARCH = 79
+    /**
+     * ⭐ An 8 Gen 2. Measured on the S25 forced to v75 and to v73 in the app (2026-12-24, `docs/SNAPREF.md` §9): one character and
+     * two, up to 1024², at the chip's own budget (2.75 and 2 GiB), 2,860 and 2,138 MB mapped at once with K and V inside.
+     * ⚠ Not yet confirmed on a real 8 Gen 3 or 8 Gen 2, whose maps end near 3.1 and 2.5 GB; the S25 has no such end.
+     */
+    const val MIN_ARCH = ModelCatalog.DIT_V73_MIN_ARCH
 
     /** ⭐ The env the engine reads the adapter's path from: without it `dit/190` does nothing at all. */
     const val ENV = "NM_SNAPREF"
@@ -78,6 +82,20 @@ object SnapRef {
     /** The engine's name for two characters (`dit/192`): the mode the author trained for it, §7. `char_duo` is the other one. */
     private const val TWO = "duo"
 
+    /** ⭐ What the picture gives: [CHARACTER] (as every flow saved before it) or [STYLE], the art style alone, from one picture. */
+    const val TAKES = "ref_takes"
+    const val CHARACTER = "character"
+    const val STYLE = "style"
+
+    /** ⭐ How much the pictures count, the author's own scale: 1 is as trained. Launch-bound ([ContextKey.snapRefStrength]). */
+    const val STRENGTH = "ref_strength"
+    const val MIN_STRENGTH = 0.1
+    const val MAX_STRENGTH = 2.0
+
+    /** ⚠ Pure: the strength as the engine reads it, or null for the trained one (1, blank, out of range). */
+    fun strengthOf(p: Map<String, String>): String? =
+        p[STRENGTH]?.trim()?.toDoubleOrNull()?.takeIf { it in MIN_STRENGTH..MAX_STRENGTH }?.let { LoraSpec.number(it) }?.takeIf { it != "1" }
+
     /** ⭐ Whether this build has it at all. */
     val inBuild: Boolean get() = !BuildConfig.PLAY
 
@@ -85,13 +103,26 @@ object SnapRef {
     fun takes(family: Family, inpaint: Boolean, inBuild: Boolean = this.inBuild): Boolean =
         inBuild && family == Family.ANIMA_DIT && !inpaint
 
-    /** ⭐ Whether this phone runs it: an 8 Elite or newer, and not HexAnima's own runners ([HexAnima.wants]). */
+    /** ⭐ Whether this phone runs it: an 8 Gen 2 or newer, and not HexAnima's own runners ([HexAnima.wants]). */
     fun runsOn(caps: DeviceProbe.Caps, hexAnima: Boolean = false): Boolean =
         caps.known && caps.qualcomm && caps.arch >= MIN_ARCH && !hexAnima
 
-    /** ⭐ How many characters [node] reads, a picture each: 0 for every node but an Anima sampler with a reference wired. */
-    fun characters(family: Family, inpaint: Boolean, node: Node): Int =
-        if (takes(family, inpaint)) PORTS.count { node.inputs[it] != null } else 0
+    /** ⭐ Whether [node] reads its picture for the art style alone. ⚠ Only with a first picture: the style is that one's. */
+    fun style(family: Family, inpaint: Boolean, node: Node): Boolean =
+        takes(family, inpaint) && node.params[TAKES] == STYLE && node.inputs[PORTS[0]] != null
+
+    /**
+     * ⭐ How many pictures [node] reads, a character each: 0 for every node but an Anima sampler with a reference wired. ⚠ A style is
+     * one picture's: a second still wired is not read.
+     */
+    fun characters(family: Family, inpaint: Boolean, node: Node): Int = when {
+        !takes(family, inpaint) -> 0
+        style(family, inpaint, node) -> 1
+        else -> PORTS.count { node.inputs[it] != null }
+    }
+
+    /** ⚠ Pure: [name] is one of the two settings and [node] has no picture for it, so it did and can do nothing: not in the picture's info, not in a batch. */
+    fun unread(node: Node, name: String): Boolean = (name == TAKES || name == STRENGTH) && PORTS.all { node.inputs[it] == null }
 
     /** ⭐ Whether [node] renders with it. */
     fun wired(family: Family, inpaint: Boolean, node: Node): Boolean = characters(family, inpaint, node) > 0
@@ -100,10 +131,16 @@ object SnapRef {
     fun asks(family: Family, inpaint: Boolean, node: Node, caps: DeviceProbe.Caps, installed: Boolean): Boolean =
         wired(family, inpaint, node) && runsOn(caps) && !installed
 
-    /** ⭐ What a launch for [characters] adds to the engine's environment. ⚠ The backend refuses references without the second. */
-    fun env(context: Context, characters: Int): Map<String, String> =
-        mapOf(ENV to file(context).absolutePath, "NM_DIT_NATIVE_EDIT" to "1") +
-            (if (characters > 1) mapOf("NM_SNAPREF_MODE" to TWO) else emptyMap())
+    /**
+     * ⭐ What a launch for [characters] adds to the engine's environment. ⚠ The backend refuses references without the second. One
+     * character at the trained strength is told nothing more, exactly as before `dit/193`.
+     */
+    fun env(context: Context, characters: Int, strength: String? = null, style: Boolean = false): Map<String, String> = buildMap {
+        put(ENV, file(context).absolutePath)
+        put("NM_DIT_NATIVE_EDIT", "1")
+        if (style) put("NM_SNAPREF_MODE", STYLE) else if (characters > 1) put("NM_SNAPREF_MODE", TWO)
+        strength?.let { put("NM_SNAPREF_STRENGTH", it) }
+    }
 
     fun dir(context: Context): File = File(BackendProcess.modelsDir(context), ID)
 
@@ -123,6 +160,10 @@ object SnapRef {
     /** Present, with what [characters] need. */
     fun isInstalled(context: Context, characters: Int = 1): Boolean =
         complete(context) || (characters <= 1 && oneOnly(context))
+
+    /** ⭐ …with what [node] needs: a style, like a second character, is in the whole file only, never in [FILE_ONE]. */
+    fun isInstalledFor(context: Context, family: Family, inpaint: Boolean, node: Node): Boolean =
+        isInstalled(context, if (style(family, inpaint, node)) 2 else characters(family, inpaint, node))
 
     fun bytesOnDisk(context: Context): Long = dir(context).listFiles()?.sumOf { it.length() } ?: 0L
 
@@ -193,7 +234,7 @@ object SnapRef {
 
     /**
      * ⭐⭐ The author's fp8 `.safetensors` → the same weights in BF16, every branch of them: the engine reads the ones
-     * its mode names and leaves the style branch alone (`dit/192`), and a phone that has the file never needs it twice. Each matrix is `F8_E4M3` with a factor per row beside it (`<name>_scale`, [rows, 1]); the value is
+     * its mode names (`dit/192`, `dit/193`), and a phone that has the file never needs it twice. Each matrix is `F8_E4M3` with a factor per row beside it (`<name>_scale`, [rows, 1]); the value is
      * `fp8 * factor` in float32 rounded to BF16, as the author's own node reads it (checked bit for bit, SnapRefTest).
      * ⚠ The header is written by hand: `JSONObject` orders keys one way on a phone and another on a PC, and the file's
      * size is what says it is whole. Returns the bytes written to [dst], counted after a sync ([Converter]).

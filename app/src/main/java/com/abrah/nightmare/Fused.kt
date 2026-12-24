@@ -197,7 +197,8 @@ class SdSampler(
 
     /** ⭐ Growing reference ports: [EXTRA_REFS] and a second character's each appear once the reference before is wired (or it is). */
     override fun inputsFor(node: Node): List<Port> = inputs.filter { port ->
-        if (port.name == SnapRef.SECOND) return@filter SnapRef.wired(family, inpaint, node)
+        // ⚠ A style is one picture's: no second port, unless one is wired still.
+        if (port.name == SnapRef.SECOND) return@filter SnapRef.wired(family, inpaint, node) && (!SnapRef.style(family, inpaint, node) || node.inputs[port.name] != null)
         val i = EXTRA_REFS.indexOf(port.name)
         i < 0 || node.inputs[port.name] != null || node.inputs[if (i == 0) "reference" else EXTRA_REFS[i - 1]] != null
     }
@@ -1235,6 +1236,11 @@ class SdSampler(
         ),
         // ⭐ GitHub #129: the flow shift, 0 = the model's own ([SHIFT]).
         if (takesShift(family)) Widget(SHIFT, "float", "0.0", 0.0, MAX_SHIFT, fine = true, hintRes = R.string.hint_flow_shift) else null,
+        // ⭐ SnapRef's two ([SnapRef]), drawn together beside its Characters choice (`canvas/SnapRefControls.kt`), only with a picture wired.
+        if (SnapRef.takes(family, inpaint)) Widget(SnapRef.TAKES, "string", SnapRef.CHARACTER, options = listOf(SnapRef.CHARACTER, SnapRef.STYLE)) else null,
+        if (SnapRef.takes(family, inpaint)) Widget(
+            SnapRef.STRENGTH, "float", "1.0", SnapRef.MIN_STRENGTH, SnapRef.MAX_STRENGTH, fine = true, hintRes = R.string.hint_ref_strength,
+        ) else null,
         // ⭐ The hint goes on WIDTH alone, not on both: it describes the pair,
         // and saying it twice under two adjacent sliders is noise.
         Widget(
@@ -1337,7 +1343,10 @@ class SdSampler(
             .let { k -> if (takesShift(family)) k.copy(flowShift = shiftOf(p)) else k }
             .let { k -> if (H3ImageEdit.isFor(family) && H3ImageEdit.startsFrom(node.copy(params = p))) k.copy(plainStart = true) else k }
             // ⭐ On the NPU whatever "Runs on" says: the adapter was measured nowhere else.
-            .let { k -> SnapRef.characters(family, inpaint, node).let { n -> if (n > 0) k.copy(snapRef = n, npu = true) else k } }
+            .let { k ->
+                val n = SnapRef.characters(family, inpaint, node)
+                if (n == 0) k else k.copy(snapRef = n, npu = true, snapRefStrength = SnapRef.strengthOf(p), snapRefStyle = SnapRef.style(family, inpaint, node))
+            }
             .let { k -> if (offHexAnima(node, ModelCatalog.byId(key.model))) k.copy(ownEngine = true) else k }
         return if (editOnNpu(family, pictures, ModelCatalog.byId(key.model), DeviceProbe.caps())) withBudget.copy(npu = true) else withBudget
     }
@@ -1697,7 +1706,8 @@ class SdSampler(
                 inputs["image"] as? Value.Image,
                 inputs["reference"] as? Value.Image,
                 w, h,
-                extraRefs = (listOf(SnapRef.SECOND) + EXTRA_REFS).mapNotNull { inputs[it] as? Value.Image },
+                // ⚠ The engine reads the LAST picture for a style: a second one still wired is left out.
+                extraRefs = (listOf(SnapRef.SECOND).filter { !SnapRef.style(family, inpaint, node) } + EXTRA_REFS).mapNotNull { inputs[it] as? Value.Image },
             )
         }
         val aspect = nodeAspect(node)
@@ -2575,9 +2585,9 @@ class SdSampler(
     private fun checkSnapRef(ctx: NodeCtx, node: Node, p: Map<String, String>) {
         val app = ctx.android ?: return
         if (!SnapRef.runsOn(DeviceProbe.caps(), DitRoute.hexAnima(ModelCatalog.byId(p["model"].orEmpty())))) {
-            throw IllegalStateException(ctx.text(R.string.snapref_needs_chip, "A character reference on Anima needs an 8 Elite or newer. Remove the reference picture to render without it"))
+            throw IllegalStateException(ctx.text(R.string.snapref_needs_chip, "A character reference on Anima needs an 8 Gen 2 or newer. Remove the reference picture to render without it"))
         }
-        if (!SnapRef.isInstalled(app, SnapRef.characters(family, inpaint, node))) {
+        if (!SnapRef.isInstalledFor(app, family, inpaint, node)) {
             throw NeedsDownload(NeedsDownload.SNAPREF, "node \"${node.id}\": ${SnapRef.LABEL} is not installed (Models, Tools)")
         }
     }

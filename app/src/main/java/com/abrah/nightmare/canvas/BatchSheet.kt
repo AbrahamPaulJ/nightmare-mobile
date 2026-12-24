@@ -75,7 +75,8 @@ fun BatchSheet(
                         w.options == null &&
                         w.locked == null &&
                         BatchSpec.refusalFor(w.name) == null &&
-                        !com.abrah.nightmare.HexMossKnobs.unread(n, w.name)
+                        !com.abrah.nightmare.HexMossKnobs.unread(n, w.name) &&
+                        !com.abrah.nightmare.SnapRef.unread(n, w.name)
                 }
                 .map { w -> n.id to w.name }
         }
