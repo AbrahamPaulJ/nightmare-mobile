@@ -1695,7 +1695,7 @@
     <string name="run_on_auto_detail">The app decides. On this phone: %1$s.</string>
     <string name="run_on_npu_detail">The Snapdragon NPU.</string>
     <string name="run_on_auto_int8_detail">The app decides. On this phone: %1$s, faster than 16-bit with a slightly different picture at the same seed. For 16-bit, pick NPU.</string>
-    <string name="run_on_npu_16bit_detail">The Snapdragon NPU in 16-bit. Slower than INT8.</string>
+    <string name="run_on_npu_16bit_detail">The Snapdragon NPU in 16-bit. Slower than INT8. The same seed gives a slightly different picture.</string>
     <string name="run_on_int8">NPU, faster (INT8)</string>
     <string name="run_on_int8_detail">Faster. The picture changes a little at the same seed.</string>
     <string name="run_on_int8_video_detail">Faster for large clips. The clip differs slightly at the same seed.</string>

@@ -1684,7 +1684,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="run_on_auto_detail">アプリが決めます。この端末では: %1$s。</string>
     <string name="run_on_npu_detail">Snapdragon の NPU。</string>
     <string name="run_on_auto_int8_detail">アプリが決めます。この端末では: %1$s。16ビットより速く、同じシードでも絵が少し変わります。16ビットにするには NPU を選んでください。</string>
-    <string name="run_on_npu_16bit_detail">Snapdragon の NPU（16ビット）。INT8 より遅くなります。</string>
+    <string name="run_on_npu_16bit_detail">Snapdragon の NPU（16ビット）。INT8 より遅く、同じシードでも絵が少し変わります。</string>
     <string name="run_on_int8">NPU、高速 (INT8)</string>
     <string name="run_on_int8_detail">より速くなります。同じシードでも絵が少し変わります。</string>
     <string name="run_on_int8_video_detail">大きいサイズの動画で速くなります。同じシードでも動画が少し変わります。</string>

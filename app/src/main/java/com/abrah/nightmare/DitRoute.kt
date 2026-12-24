@@ -70,6 +70,14 @@ object DitRoute {
      */
     val INT8_FAMILIES: Set<Family> = setOf(Family.MOSS, Family.KREA2, Family.ANIMA_DIT, Family.FLUX2, Family.ZIMAGE)
 
+    /**
+     * ⭐ Single models approved like a family of [INT8_FAMILIES], where the rest of their family is not measured. Qwen Image 2.1 Turbo,
+     * 2026-12-24 ("make the default the faster one"): 1024² at 42 to 45 °C, 110 to 152 / 74 to 85 s (`dit/240`, `docs/DIT.md` §9b). Its
+     * 16-bit launch keeps the graph it had ([BackendProcess.QWEN21_FUSED_KEY]). ⚠ Not the base model: its FP8 file has a scale per row
+     * and separate gate weights, so `dit/240` leaves its blocks on separate ops. Nor an import, for the same reason.
+     */
+    val INT8_MODELS: Set<String> = setOf("qwen_image_2_1_turbo")
+
     /** ⚠ A test's families in place of [INT8_FAMILIES]. */
     @androidx.annotation.VisibleForTesting
     internal var int8ForTest: Set<Family>? = null
@@ -78,7 +86,10 @@ object DitRoute {
     fun rows(spec: ModelSpec): List<RunOn> =
         // ⭐ Video: Auto is the 16-bit NPU, and the GPU and CPU were never an option, so two rows that differ.
         if (spec.family == Family.WAN) listOf(RunOn.AUTO, RunOn.NPU_INT8)
-        else RunOn.entries.filter { it != RunOn.NPU_INT8 || spec.family in (int8ForTest ?: INT8_FAMILIES) }
+        else RunOn.entries.filter { it != RunOn.NPU_INT8 || int8Approved(spec) }
+
+    private fun int8Approved(spec: ModelSpec): Boolean =
+        int8ForTest?.let { spec.family in it } ?: (spec.family in INT8_FAMILIES || spec.id in INT8_MODELS)
 
     /** ⭐ INT8 in force, picked or Auto's ([autoInt8]): the launch sets `GGML_HEXAGON_W8A8` ([BackendProcess.hmxEnv]). */
     fun int8(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn? = null): Boolean =

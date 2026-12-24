@@ -23,6 +23,7 @@ class DitRouteTest {
     private val s25 = DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11L shl 30)
     private val v69 = DeviceProbe.Caps(arch = 69, vtcmMb = 8, measured = true, soc = "SM8450", ramBytes = 11L shl 30)
     private val klein4 = ModelCatalog.byId("flux2_klein_4b")!!
+    private val qwenTurbo = ModelCatalog.byId("qwen_image_2_1_turbo")!!
 
     /** A FLUX.2 import, as [CustomModels] builds one: no builds, its weights first in [ModelSpec.requiredFiles]. */
     private fun import(weights: String, family: Family = Family.FLUX2) = ModelSpec(
@@ -101,7 +102,7 @@ class DitRouteTest {
             assertTrue("$f has a model", all.isNotEmpty())
             assertTrue("approved 2026-12-19: $f", all.all { RunOn.NPU_INT8 in DitRoute.rows(it) })
         }
-        assertTrue("nobody else", ModelCatalog.all.filter { it.family !in DitRoute.INT8_FAMILIES }.none { RunOn.NPU_INT8 in DitRoute.rows(it) })
+        assertTrue("nobody else", ModelCatalog.all.filter { it.family !in DitRoute.INT8_FAMILIES && it.id != qwenTurbo.id }.none { RunOn.NPU_INT8 in DitRoute.rows(it) })
         assertEquals(mapOf(BackendProcess.W8A8_KEY to "1"), BackendProcess.hmxEnv(moss, s25))
         assertTrue("INT8" in BackendProcess.routeLine(moss, false, s25))
         assertFalse("the NPU, not the GPU", DitGpu.runs(moss, s25))
@@ -123,7 +124,7 @@ class DitRouteTest {
         val g5 = s25.copy(arch = 81, soc = "SM8850")
         val g6 = s25.copy(arch = 85, soc = "SM8975")
         data class Case(val what: String, val spec: ModelSpec, val caps: DeviceProbe.Caps, val int8: Boolean)
-        val cases = listOf("moss_image_4step", "flux2_klein_4b", "flux2_klein_9b", "z_image_turbo", "anima_turbo_1_1")
+        val cases = listOf("moss_image_4step", "flux2_klein_4b", "flux2_klein_9b", "z_image_turbo", "anima_turbo_1_1", "qwen_image_2_1_turbo")
             .map { Case("$it on an 8 Elite", ModelCatalog.byId(it)!!, s25, true) } +
             ModelCatalog.all.filter { it.family == Family.KREA2 }.map { Case("${it.id} on an 8 Elite", it, s25, true) } +
             listOf(
@@ -139,6 +140,11 @@ class DitRouteTest {
                 Case("a 16-bit or K-quant import", fp8.copy(int8Helps = false), s25, false),
                 Case("Iris, not approved", ModelCatalog.byId("iris_3b_turbo")!!, s25, false),
                 Case("Wan, no Run on", ModelCatalog.WAN22, s25, false),
+                Case("Qwen Turbo on an 8 Gen 3", qwenTurbo, g3, true),
+                Case("Qwen Turbo on an 8 Gen 2", qwenTurbo, s25.copy(arch = 73, soc = "SM8550"), false),
+                Case("Qwen Turbo on an 8s Gen 4", qwenTurbo, s8g4, false),
+                Case("the Qwen base model, not measured", ModelCatalog.byId("qwen_image_2_1")!!, s25, false),
+                Case("a Qwen import, not measured", import(CustomModels.DIT_GGUF, Family.QWEN21), s25, false),
             )
         for (c in cases) {
             assertEquals(c.what, c.int8, DitRoute.autoInt8(c.spec, c.caps))
@@ -158,6 +164,32 @@ class DitRouteTest {
                 assertEquals(c.what, "NPU", com.abrah.nightmare.ui.routeOf(c.spec, c.caps, RunOn.NPU))
             }
         }
+    }
+
+    /**
+     * ⭐ Qwen's fused blocks (engine `dit/240`) run with INT8 alone. Everywhere else the launch turns them off, so the 16-bit pick
+     * draws the picture 1.6.483 drew at that seed, and a chip below v75 gets the graph it was tested with.
+     */
+    @Test
+    fun qwenKeepsItsOldGraphOutsideInt8() {
+        DitGpu.openClForTest = true
+        val off = BackendProcess.QWEN21_FUSED_KEY to "0"
+        assertEquals("Auto: INT8, fused", mapOf(BackendProcess.W8A8_KEY to "1"), BackendProcess.hmxEnv(qwenTurbo, s25))
+        for (on in listOf(RunOn.NPU, RunOn.CPU)) {
+            DitRoute.setForTest(mapOf(qwenTurbo.id to on))
+            assertEquals("picked ${on.name}: 16-bit, the old graph", mapOf(off), BackendProcess.hmxEnv(qwenTurbo, s25))
+        }
+        DitRoute.setForTest(emptyMap())
+        assertEquals("an 8 Gen 2", mapOf(off), BackendProcess.hmxEnv(qwenTurbo, s25.copy(arch = 73, soc = "SM8550")))
+        val s8 = BackendProcess.hmxEnv(qwenTurbo, s8g4)
+        assertEquals("an 8s Gen 4: its own INT8 route", "1", s8[BackendProcess.W8A8_KEY])
+        assertEquals("...on the old graph", "0", s8[BackendProcess.QWEN21_FUSED_KEY])
+        assertEquals("Diagnose's NPU legs", mapOf(off), BackendProcess.qwenFusedEnv(qwenTurbo, int8 = false))
+        assertEquals("Diagnose's 16-bit leg is the 16-bit pick", "0", BlankDiagnosis.BITS16.env[BackendProcess.QWEN21_FUSED_KEY])
+        val base = ModelCatalog.byId("qwen_image_2_1")!!
+        assertEquals("the base model under Auto: 16-bit, the old graph", mapOf(off), BackendProcess.hmxEnv(base, s25))
+        DitRoute.setForTest(mapOf(klein4.id to RunOn.NPU))
+        assertFalse("no other model hears of it, 16-bit included", BackendProcess.QWEN21_FUSED_KEY in BackendProcess.hmxEnv(klein4, s25))
     }
 
     /** ⭐ An import whose weights the INT8 products do not take (16-bit, a K-quant): the row is there, dimmed, and a pick is Auto. */

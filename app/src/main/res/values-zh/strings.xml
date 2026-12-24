@@ -1663,7 +1663,7 @@
     <string name="run_on_auto_detail">由应用决定。在这台手机上：%1$s。</string>
     <string name="run_on_npu_detail">骁龙 NPU。</string>
     <string name="run_on_auto_int8_detail">由应用决定。在这台手机上：%1$s，比 16 位更快，但同一种子的画面会略有不同。需要 16 位请选择 NPU。</string>
-    <string name="run_on_npu_16bit_detail">骁龙 NPU，16 位模式，比 INT8 慢。</string>
+    <string name="run_on_npu_16bit_detail">骁龙 NPU，16 位模式，比 INT8 慢。同一种子的图片会略有不同。</string>
     <string name="run_on_int8">NPU，更快（INT8）</string>
     <string name="run_on_int8_detail">速度更快，同一种子的画面会略有变化。</string>
     <string name="run_on_int8_video_detail">大尺寸视频更快，同一种子的画面会略有不同。</string>
