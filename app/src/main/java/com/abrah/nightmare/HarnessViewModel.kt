@@ -103,8 +103,33 @@ internal fun lookTimes(original: Map<String, Long>, node: String?, look: Look?):
 /** ⭐ Which flow the canvas holds, for its draft ([HarnessViewModel.keepDraft]); survives a cold start. */
 private const val DRAFT_KEY_PREF = "flow_draft_key"
 
-/** ⚠ A shared picture past this is refused, not copied ([HarnessViewModel.receiveShared]): an untrusted app's file. */
+/** ⚠ A shared picture past this is refused, and no part of it kept ([copyShared]): an untrusted app's file. */
 private const val SHARE_MAX_BYTES = 128L shl 20
+
+/**
+ * ⭐ Pure: [input] copied into [to], [max] bytes at most. False, and nothing left in [to], when it holds more or the
+ * read fails. ⚠⚠ The part already written was left behind: up to [SHARE_MAX_BYTES] a picture, [SHARE_MAX_PICTURES] a
+ * share, with no question asked, in a folder nothing cleans ([TempCleaner]) and no screen shows. Any app in front can
+ * share (security review, 2026-12-24).
+ */
+internal fun copyShared(input: java.io.InputStream, to: java.io.File, max: Long): Boolean {
+    val whole = runCatching {
+        to.outputStream().use { out ->
+            val buf = ByteArray(1 shl 16)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > max) return@use false
+                out.write(buf, 0, n)
+            }
+            true
+        }
+    }.getOrDefault(false)
+    if (!whole) to.delete()
+    return whole
+}
 
 /** ⚠ The most pictures one share brings in. */
 private const val SHARE_MAX_PICTURES = 8
@@ -874,12 +899,19 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val fromResult: String? = null,
     ) {
         val all: List<String> get() = (listOf(file) + more).map { it.absolutePath }
+
+        /** ⭐ Deletes the copies nothing took (a Cancel, another share over this one); [kept] are the next one's. */
+        fun discard(kept: List<String> = emptyList()) = all.filter { it !in kept }.forEach { java.io.File(it).delete() }
     }
 
     var pendingSend by mutableStateOf<SendChoices?>(null)
         private set
 
-    fun cancelSend() { pendingSend = null }
+    /** ⭐ Send to, cancelled: the copies made for it go too ([SendChoices.discard]). No flow names them yet. */
+    fun cancelSend() {
+        pendingSend?.discard()
+        pendingSend = null
+    }
 
     /** ⭐ From the canvas: a picture in the image store. */
     fun offerSendImage(imageId: String) =
@@ -903,25 +935,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val dir = java.io.File(ctx.filesDir, "sent").apply { mkdirs() }
             val files = uris.take(SHARE_MAX_PICTURES).mapIndexedNotNull { i, uri ->
-                runCatching {
-                    val f = java.io.File(dir, "shared_${System.currentTimeMillis()}_$i.img")
-                    ctx.contentResolver.openInputStream(uri)?.use { input ->
-                        f.outputStream().use { out ->
-                            val buf = ByteArray(1 shl 16)
-                            var total = 0L
-                            while (true) {
-                                val n = input.read(buf)
-                                if (n < 0) break
-                                total += n
-                                if (total > SHARE_MAX_BYTES) throw java.io.IOException("too big")
-                                out.write(buf, 0, n)
-                            }
-                        }
-                    } ?: return@runCatching null
+                val f = java.io.File(dir, "shared_${System.currentTimeMillis()}_$i.img")
+                // ⚠ Too big, a read that fails, not a picture: whatever it is, nothing of it stays ([copyShared]).
+                val picture = runCatching {
+                    val copied = ctx.contentResolver.openInputStream(uri)?.use { copyShared(it, f, SHARE_MAX_BYTES) } ?: false
                     val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    android.graphics.BitmapFactory.decodeFile(f.absolutePath, o)
-                    if (o.outWidth <= 0) { f.delete(); null } else f
-                }.getOrNull()
+                    if (copied) android.graphics.BitmapFactory.decodeFile(f.absolutePath, o)
+                    copied && o.outWidth > 0
+                }.getOrDefault(false)
+                if (!picture) f.delete()
+                f.takeIf { picture }
             }
             if (files.isEmpty()) {
                 withContext(kotlinx.coroutines.Dispatchers.Main) { toast(text(R.string.run_picture_unreadable)) }
@@ -962,7 +985,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val saved = store.saved().map { it.name }
                 .filter { n -> runCatching { store.load(n)?.workflow?.graph?.let(::takesPicture) }.getOrNull() == true }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
-                pendingSend = SendChoices(
+                val next = SendChoices(
                     file = file,
                     current = canvas.workflow.graph.nodes.filter { it.type == "core.image" }.map { it.id },
                     recipes = recipes,
@@ -970,6 +993,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     more = more,
                     fromResult = fromResult,
                 )
+                // ⚠ A share over one still asked about: the first one's copies were nobody's.
+                pendingSend?.discard(kept = next.all)
+                pendingSend = next
             }
         }
     }
