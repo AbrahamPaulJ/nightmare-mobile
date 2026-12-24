@@ -231,9 +231,13 @@ const val GEN1_LABEL = "8 Gen 1"
 internal fun flowChipLabel(r: com.abrah.nightmare.canvas.Recipe, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
     if (r.gen1RunsOn(caps)) GEN1_LABEL else if (r.floorOn(caps) != r.minArch) S_CHIPS_LABEL else archLabel(r.minArch)
 
-/** ⭐ A model's: the LOWEST floor of any build ([StatusLine]). */
+/**
+ * ⭐ A model's: the LOWEST floor of any build ([StatusLine]). ⭐ ...or [GEN1_LABEL] where only its 8 Gen 1 route runs it
+ * ([com.abrah.nightmare.HexAnima.wants]), as [flowChipLabel] says: MOSS-Image SFT read "8 Gen 2+" on the 8 Gen 1 that ran it.
+ */
 internal fun modelChipLabel(spec: ModelSpec, caps: com.abrah.nightmare.DeviceProbe.Caps): String =
-    if (spec.builds.any { it.noFp16RunsOn(caps) }) S_CHIPS_LABEL
+    if (spec.builds.none { caps.supportsArch(it.minArch) } && com.abrah.nightmare.HexAnima.wants(spec, caps)) GEN1_LABEL
+    else if (spec.builds.any { it.noFp16RunsOn(caps) }) S_CHIPS_LABEL
     else archLabel(spec.builds.minOfOrNull { it.minArch } ?: spec.minHtpArch)
 
 /** ⭐ Which group a family sits in on the Family menu. */

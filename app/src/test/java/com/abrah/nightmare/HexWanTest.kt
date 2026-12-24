@@ -6,6 +6,7 @@ import com.abrah.nightmare.canvas.T2V
 import com.abrah.nightmare.npu.WanVideoNode
 import com.abrah.nightmare.ui.GEN1_LABEL
 import com.abrah.nightmare.ui.flowChipLabel
+import com.abrah.nightmare.ui.modelChipLabel
 import kotlinx.coroutines.CancellationException
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -216,5 +217,22 @@ class HexWanTest {
         val ids = listOf(HexAnima.WAN_ID, HexAnima.MOSS_ID, "anima_turbo_1_1")
         assertEquals(listOf("wan", "moss", "anima"), ids.map { HexAnima.skelFamily(ModelCatalog.byId(it)) })
         assertTrue("an asset without them is fetched again", HexAnima.RUNNERS.containsAll(listOf("wanrun", "wanconv")))
+    }
+
+    /**
+     * ⭐ A model row's chip badge says "8 Gen 1" where only that route runs it, like its flow's ([flowChipLabel]):
+     * MOSS-Image SFT and Wan Turbo read "8 Gen 2+" on the 8 Gen 1 that ran them.
+     */
+    @Test
+    fun aModelOnlyTheEightGenOneRouteRunsReadsEightGenOne() {
+        val moss = ModelCatalog.byId(HexAnima.MOSS_ID)!!
+        for (spec in listOf(moss, wan)) {
+            assertNotNull(spec.id, spec.buildFor(gen1))
+            assertEquals(spec.id, GEN1_LABEL, modelChipLabel(spec, gen1))
+            // The chips that run it on our own engine keep the lowest floor of its builds.
+            for (soc in listOf("SM8550" to 73, "SM8750" to 79)) assertEquals("${spec.id} on ${soc.first}", "8 Gen 2+", modelChipLabel(spec, caps(soc.first, soc.second)))
+        }
+        Prefs.v69Npu = false
+        assertEquals("the switch off: no route", "8 Gen 2+", modelChipLabel(moss, gen1))
     }
 }
