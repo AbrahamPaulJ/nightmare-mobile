@@ -3365,7 +3365,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ Smooth motion's IFRNet: asked here, as Pose is, so a clip is never rendered and then left unsmoothed.
         // ⚠ Not on a chip with no build: the run says so and keeps the clip's own rate.
         val smoothing = graph.nodes.any { n ->
-            n.type in com.abrah.nightmare.WAN_TYPES && n.params[com.abrah.nightmare.npu.WanVideoNode.SMOOTH] == "true"
+            n.type in com.abrah.nightmare.WAN_TYPES && com.abrah.nightmare.npu.WanVideoNode.smooths(n)
         }
         if (smoothing && com.abrah.nightmare.npu.FrameInterp.tierFor() != null &&
             !com.abrah.nightmare.npu.FrameInterp.isInstalled(ctx)

@@ -486,6 +486,11 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
     // ⭐ Part prompts and Keep colours mean nothing for a one-part clip ([com.abrah.nightmare.npu.WanParts]).
     if (name in com.abrah.nightmare.npu.WanParts.FOLLOWERS &&
         com.abrah.nightmare.npu.WanParts.countOf(node.params) <= 1) return true
+    // ⭐ A one-frame still (Seconds 0) has no motion to smooth and no second part (review knob-parity-2).
+    if (node.type in com.abrah.nightmare.WAN_TYPES &&
+        (name == com.abrah.nightmare.npu.WanVideoNode.SMOOTH || name in com.abrah.nightmare.npu.WanParts.KNOBS) &&
+        com.abrah.nightmare.npu.WanVideoNode.isStill(node)
+    ) return true
     // ⭐ SD 1.5 Swap's ControlNet knobs live in its ControlNet TILE ([ControlNetPanel]),
     // its IP-Adapter knobs in the IP-Adapter tile ([IpAdapterPanel]).
     if (name in setOf(
