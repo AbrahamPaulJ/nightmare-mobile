@@ -154,16 +154,23 @@ jobs:
         run: |
           mapfile -t ARGS < "$RUNNER_TEMP/gradle-args"
           echo "./gradlew ${ARGS[*]}"
-          set +e
-          bash ./gradlew --console=plain --continue "${ARGS[@]}"
-          code=$?
+          set +e -o pipefail
+          bash ./gradlew --console=plain --continue "${ARGS[@]}" 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+          code=${PIPESTATUS[0]}
           echo "code=$code" >> "$GITHUB_OUTPUT"
+          # A test task whose inputs match an earlier run is restored from Gradle's build cache, not run again.
+          if grep -qE 'Task :app:test[A-Za-z]* FROM-CACHE' "$RUNNER_TEMP/gradle.log"; then
+            echo "cached=Results of $(grep -cE 'Task :app:test[A-Za-z]* FROM-CACHE' "$RUNNER_TEMP/gradle.log") test task(s) were restored from Gradle's build cache (the same inputs as an earlier run), not run again." >> "$GITHUB_OUTPUT"
+          fi
           exit $code
       - name: Failures summary
         if: always()
-        run: |
-          python .github/ci/test_summary.py failures.md "${{ matrix.label }}, ${{ steps.pick.outputs.mode }} run" \
-            "${{ matrix.note }}" "Gradle exit code: ${{ steps.run.outputs.code }}"
+        env:
+          TITLE: "${{ matrix.label }}, ${{ steps.pick.outputs.mode }} run"
+          NOTE: ${{ matrix.note }}
+          CODE: ${{ steps.run.outputs.code }}
+          CACHED: ${{ steps.run.outputs.cached }}
+        run: python .github/ci/test_summary.py failures.md "$TITLE" "$NOTE" "Gradle exit code: $CODE" "$CACHED"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
