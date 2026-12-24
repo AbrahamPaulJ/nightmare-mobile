@@ -440,6 +440,30 @@ object UpscalerCatalog {
         Log.i(TAG, "installed ${spec.id} tier ${build.tier} (${dest.length()} bytes)")
     }
 
+    /**
+     * ⭐ Whether an installed upscaler here runs on the DiT engine: the app then keeps that engine current after an update
+     * as it does for a DiT model. A phone with Remacri 4x and no DiT model was passed over, and its engine never came back.
+     */
+    fun wantsEngine(context: Context): Boolean = installed(context).any { it.ggml }
+
+    /**
+     * ⭐ The DiT engine for [spec]'s upscale, fetched (23 MB) when there is none at all: an upscaler installed before the
+     * engine came first ([install]), or one found in the folder. The backend's own answer was "cannot load the DiT engine:
+     * dlopen failed", with nothing in the app offering the engine to a phone that has no DiT model.
+     * ⚠ Only a MISSING engine: one from before an update still upscales when its ABI is the backend's, so it is left to the
+     * start-up update and never costs a run a wait for the network. ⚠ Blocking, network.
+     */
+    fun ensureEngine(context: Context, spec: UpscalerSpec?, isCancelled: () -> Boolean = { false }) {
+        if (spec?.ggml != true || DitEngine.file(context).length() > 0L) return
+        try {
+            DitEngine.install(context, onProgress = {}, isCancelled)
+        } catch (e: ModelInstaller.Cancelled) {
+            throw e
+        } catch (e: IOException) {
+            throw IOException("${spec.label} runs on the ${DitEngine.LABEL}, which could not be downloaded. ${e.message}")
+        }
+    }
+
     private fun sha256(f: File): String {
         val md = java.security.MessageDigest.getInstance("SHA-256")
         f.inputStream().use { input ->

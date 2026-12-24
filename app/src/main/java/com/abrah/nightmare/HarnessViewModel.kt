@@ -5601,7 +5601,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val need = runCatching {
-                !com.abrah.nightmare.DitEngine.isInstalled(ctx) && ModelCatalog.all.any { it.isDit && it.installed(ctx) }
+                // ⚠ ...or an upscaler it runs ([UpscalerCatalog.wantsEngine]): Remacri 4x alone needs it as a DiT model does.
+                !com.abrah.nightmare.DitEngine.isInstalled(ctx) &&
+                    (ModelCatalog.all.any { it.isDit && it.installed(ctx) } || UpscalerCatalog.wantsEngine(ctx))
             }.getOrDefault(false)
             if (need) withContext(kotlinx.coroutines.Dispatchers.Main) { installDitEngine(quiet = true) }
         }
