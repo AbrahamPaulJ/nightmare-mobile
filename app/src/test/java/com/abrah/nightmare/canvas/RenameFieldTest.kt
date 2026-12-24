@@ -36,7 +36,7 @@ class RenameFieldTest {
         NodeInspectorBody(
             nodeId = "sky", node = Node("sky", "core.prompt", mapOf("prompt" to "a cat", "negative" to "")),
             type = NODE_TYPES["core.prompt"], onSetParam = { _, _, _ -> }, onDelete = {}, onReset = {},
-            onRename = { from, to -> renames += from to to },
+            onRename = { from, to -> renames += from to to }, takenNames = setOf("sky", "sea"),
         )
     }
 
@@ -50,9 +50,28 @@ class RenameFieldTest {
         rule.onNodeWithText(refusal, substring = true).assertExists()
         assertEquals("a refused name was sent on", emptyList<Pair<String, String>>(), renames)
         // ⭐ The next keystroke clears it, and a good name goes through.
-        rule.onNodeWithText("Node name").performTextReplacement("sea")
+        rule.onNodeWithText("Node name").performTextReplacement("lake")
         assertEquals(0, rule.onAllNodesWithText(refusal, substring = true).fetchSemanticsNodes().size)
         rule.onNodeWithText("Node name").performImeAction()
-        assertEquals(listOf("sky" to "sea"), renames)
+        assertEquals(listOf("sky" to "lake"), renames)
+    }
+
+    /** ⭐ A name another node has: the field closed, the old name came back and nothing said why. */
+    @Test
+    fun aNameAnotherNodeHasStaysOpenWithTheReason() {
+        val taken = "Another node already has this name."
+        val renames = mutableListOf<Pair<String, String>>()
+        show(renames)
+        rule.onNodeWithText("sky").performTouchInput { doubleClick() }
+        rule.onNodeWithText("Node name").performTextReplacement(" sea ")
+        assertEquals("nothing is said before the attempt", 0, rule.onAllNodesWithText(taken).fetchSemanticsNodes().size)
+        rule.onNodeWithText("Node name").performImeAction()
+        rule.onNodeWithText(taken).assertExists()
+        assertEquals("a refused name was sent on", emptyList<Pair<String, String>>(), renames)
+        // ⭐ Cleared when the text changes, and the node's own name is not another node's.
+        rule.onNodeWithText("Node name").performTextReplacement("sky")
+        assertEquals(0, rule.onAllNodesWithText(taken).fetchSemanticsNodes().size)
+        rule.onNodeWithText("Node name").performImeAction()
+        assertEquals(listOf("sky" to "sky"), renames)
     }
 }

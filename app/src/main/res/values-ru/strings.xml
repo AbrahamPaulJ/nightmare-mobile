@@ -74,6 +74,7 @@
     <string name="in_use">Используется</string>
     <string name="rename_node">Имя узла</string>
     <string name="rename_node_bad">Имя узла не может содержать / \\ или : и не может быть «.» или «..»</string>
+    <string name="rename_node_taken">Это имя уже есть у другого узла.</string>
     <string name="rename_node_action">переименовать</string>
     <string name="run_starting">запуск…</string>
     <string name="run_forming_cd">Изображение формируется</string>
