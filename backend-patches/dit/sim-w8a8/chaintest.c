@@ -7,7 +7,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <hexagon_standalone.h>
-#ifdef CYC  // cycles of each step, one thread; run the simulator with SIMFLAGS=--timing, without it a packet is a cycle
+#ifdef CYC  // cycles of each step, one thread; run the simulator with SIMFLAGS=--timing, without it a packet is a cycle; nothing is compared
 #include <hexagon_sim_timer.h>
 static unsigned long long cyc_[6];
 #define LAP(i) (cyc_[i] = hexagon_sim_read_pcycles())
@@ -209,6 +209,8 @@ static int run_s(uint8_t * vtcm, int wtype, int K, int N, int M, bool fwht, bool
     printf("cycles (rel-err below) type %d K %d N %d M %d fwht %d: weights %.4f a value, activations %.4f a value, HMX %.0f MAC a cycle, output %.4f a value and group\n",
            wtype, K, N, M, (int) fwht, (double) (cyc_[1] - cyc_[0]) / ((double) K * N), (double) (cyc_[2] - cyc_[1]) / ((double) K * mc_pad),
            (double) K * N * mc_pad / (double) (cyc_[3] - cyc_[2]), (double) (cyc_[4] - cyc_[3]) / ((double) N * M * n_groups));
+    fflush(stdout);
+    return 0;  // the reference below takes the timing simulator half an hour; the runs without CYC compare
 #endif
 
     // 6. compare
@@ -270,10 +272,9 @@ int main(void) {
     return bad;
 #endif
 #ifdef CYC
-    bad += run(vtcm, HTP_TYPE_Q4_0, 4096, 64, 64, false, false);
-    bad += run(vtcm, HTP_TYPE_Q4_0, 4096, 64, 64, true, false);
-    bad += run(vtcm, HTP_TYPE_Q8_0, 4096, 64, 64, true, false);
-    bad += run(vtcm, HTP_TYPE_Q8_0, 4096, 64, 64, false, false);
+    bad += run(vtcm, HTP_TYPE_Q4_0, 512, 64, 64, false, false);
+    bad += run(vtcm, HTP_TYPE_Q8_0, 512, 64, 64, false, false);
+    bad += run(vtcm, HTP_TYPE_Q4_0, 1024, 64, 64, false, false);
     printf("chaintest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 #endif

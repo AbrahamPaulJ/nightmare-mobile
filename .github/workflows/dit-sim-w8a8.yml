@@ -49,7 +49,8 @@ jobs:
           TI=$(ldconfig -p | grep -o '/.*libtinfo\.so\.6' | head -1 || true); [ -n "$TI" ] && ln -sf "$TI" "$RUNNER_TEMP/lib/libtinfo.so.5"
           export LD_LIBRARY_PATH="$RUNNER_TEMP/lib:${LD_LIBRARY_PATH:-}"
           export ARCHS=${{ matrix.arch }}
-          SIMFLAGS=--timing bash nightmare/backend-patches/dit/sim-w8a8/run.sh -DCYC | tee cyc.txt; bash nightmare/backend-patches/dit/sim-w8a8/run.sh -DCYC | tee cyc0.txt
+          bash nightmare/backend-patches/dit/sim-w8a8/run.sh -DCYC | sed 's/^/packets: /'
+          SIMFLAGS=--timing timeout 600 bash nightmare/backend-patches/dit/sim-w8a8/run.sh -DCYC | sed 's/^/timing: /' || echo "timing: stopped at 10 minutes"
           bash nightmare/backend-patches/dit/sim-w8a8/run.sh -DONLY_Q4_1 | tee new.txt
           grep -q 'chaintest: PASS' new.txt
           GGML_TREE=$OLD_TREE bash nightmare/backend-patches/dit/sim-w8a8/run.sh -DONLY_Q4_1 | tee old.txt
