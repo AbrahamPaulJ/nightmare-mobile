@@ -11,10 +11,12 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * ⭐⭐ The Nightmare API's HTTP server — HTTP/1.1, one request per connection, nothing
@@ -117,6 +119,22 @@ class MiniHttp(
 
     private var server: ServerSocket? = null
     private var pool: ExecutorService? = null
+    /**
+     * ⚠⚠ local-api-3: per peer, the connections whose request is still being read. One peer that kept 22 sockets
+     * open, a byte at a time, and reconnected as each was dropped held every worker and the queue, `/cancel` with
+     * them. A real client's head comes in one packet, so [PER_PEER] at once is plenty.
+     */
+    private val reading = ConcurrentHashMap<InetAddress, Int>()
+
+    private fun enter(peer: InetAddress): Boolean {
+        var ok = false
+        reading.compute(peer) { _, n -> (n ?: 0).let { if (it < PER_PEER) { ok = true; it + 1 } else it } }
+        return ok
+    }
+
+    private fun leave(peer: InetAddress) {
+        reading.computeIfPresent(peer) { _, n -> (n - 1).takeIf { it > 0 } }
+    }
 
     val boundPort: Int get() = server?.localPort ?: -1
 
@@ -147,9 +165,18 @@ class MiniHttp(
                     runCatching { c.close() }
                     continue
                 }
+                val peer = c.inetAddress
+                if (!enter(peer)) {
+                    onDrop("$peer already has $PER_PEER requests being read: connection closed")
+                    runCatching { c.close() }
+                    continue
+                }
+                val slot = AtomicBoolean(true)
+                val free: () -> Unit = { if (slot.getAndSet(false)) leave(peer) }
                 try {
-                    p.execute { serve(c) }
+                    p.execute { try { serve(c, free) } finally { free() } }
                 } catch (e: RejectedExecutionException) {
+                    free()
                     runCatching { c.close() }
                 }
             }
@@ -162,9 +189,11 @@ class MiniHttp(
         server = null
         pool?.shutdownNow()
         pool = null
+        reading.clear()
     }
 
-    private fun serve(c: Socket) {
+    /** [readDone]: the request is read (or refused), so its peer's place in [reading] is free. */
+    private fun serve(c: Socket, readDone: () -> Unit) {
         c.use { sock ->
             sock.soTimeout = READ_TIMEOUT_MS
             val out = sock.getOutputStream()
@@ -182,6 +211,8 @@ class MiniHttp(
                 // app, mid-render, from one malformed request.
                 runCatching { res.json(400, err(e.message ?: e.javaClass.simpleName)) }
                 return
+            } finally {
+                readDone()
             }
             try {
                 handler(req, res)
@@ -273,6 +304,8 @@ class MiniHttp(
         /** ⚠ Small: one render runs at a time ([com.abrah.nightmare.RunLock]); the rest are reads. */
         const val THREADS = 6
         const val QUEUE = 16
+        /** ⚠ Below [THREADS], so one peer always leaves workers free for the others ([reading]). */
+        const val PER_PEER = 3
 
         fun err(message: String) = org.json.JSONObject().put("error", message).toString()
 
