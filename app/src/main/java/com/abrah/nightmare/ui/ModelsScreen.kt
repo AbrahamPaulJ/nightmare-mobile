@@ -364,6 +364,8 @@ fun ModelsScreen(
     /** ⭐ Mr.J's models ([com.abrah.nightmare.MrjCatalog]): their own tab, read live from his Hugging Face. */
     mrjRows: List<com.abrah.nightmare.HarnessViewModel.MrjRow>? = null,
     mrjStatus: String? = null,
+    /** ⭐ [com.abrah.nightmare.HarnessViewModel.mrjStale]. */
+    mrjStale: Boolean = false,
     onLoadMrj: (Boolean) -> Unit = {},
     onInstallMrj: (com.abrah.nightmare.MrjCatalog.Entry) -> Unit = {},
     onDeleteMrj: (com.abrah.nightmare.MrjCatalog.Entry) -> Unit = {},
@@ -936,6 +938,8 @@ fun ModelsScreen(
                                     style = NoteTextStyle,
                                 )
                             }
+                            // ⭐ After a Refresh that failed, never before: the list looked refreshed (the user, 2026-12-24).
+                            else if (mrjStale) Text(stringResource(R.string.mrj_stale), style = NoteTextStyle)
                             StudioTextButton(onClick = { onLoadMrj(true) }) { Text(stringResource(R.string.mrj_refresh)) }
                         }
                     }

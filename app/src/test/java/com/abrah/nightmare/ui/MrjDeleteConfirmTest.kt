@@ -49,6 +49,28 @@ class MrjDeleteConfirmTest {
         rule.onNodeWithText("Delete").performClick()
     }
 
+    /** ⭐ A Refresh that failed is said on the tab, over the list it kept; a list that loaded says nothing. */
+    @Test
+    fun aFailedRefreshIsSaidOverTheKeptList() {
+        val stale = androidx.compose.runtime.mutableStateOf(false)
+        rule.setContent {
+            NightmareTheme(darkTheme = true) {
+                ModelsScreen(
+                    rows = emptyList(), busy = false, error = null,
+                    onInstall = {}, onCancel = {}, onDelete = {}, onSelect = {},
+                    mrjRows = listOf(HarnessViewModel.MrjRow(entry, installed = true, progress = null)),
+                    mrjStale = stale.value,
+                )
+            }
+        }
+        rule.onNodeWithText("Mr.J").performClick()
+        val said = "Could not refresh the list, so this is the one loaded last."
+        rule.onNodeWithText(said).assertDoesNotExist()
+        stale.value = true
+        rule.waitForIdle()
+        rule.onNodeWithText(said).assertExists()
+    }
+
     @Test
     fun deleteAsksRatherThanDeleting() {
         screen()

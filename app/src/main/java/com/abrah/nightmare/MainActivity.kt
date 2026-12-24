@@ -1024,6 +1024,7 @@ fun HarnessScreen(
                         onUseMusic = vm::askUseMusic,
                         mrjRows = vm.mrjRows,
                         mrjStatus = vm.mrjStatus,
+                        mrjStale = vm.mrjStale,
                         onLoadMrj = vm::loadMrj,
                         onInstallMrj = { askToNotify(); vm.installMrj(it) },
                         onDeleteMrj = vm::deleteMrj,

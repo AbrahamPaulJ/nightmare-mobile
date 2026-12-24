@@ -4242,6 +4242,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     var mrjStatus by mutableStateOf<String?>(null)
         private set
 
+    /** ⭐ The last Refresh failed and [mrjRows] is the list from before it: one sentence on his tab, until the next read. */
+    var mrjStale by mutableStateOf(false)
+        private set
+
     internal var mrjEntries: List<MrjCatalog.Entry> = emptyList()
 
     private fun mrjRowsOf(entries: List<MrjCatalog.Entry>): List<MrjRow> {
@@ -4255,10 +4259,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun loadMrj(force: Boolean = false) {
         val ctx = getApplication<Application>()
         if (mrjEntries.isEmpty()) mrjStatus = "loading"
+        mrjStale = false
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val got = runCatching { MrjCatalog.load(ctx, force) }
+            var stale = false
+            val got = runCatching { MrjCatalog.load(ctx, force) { stale = true } }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
-                got.onSuccess { mrjEntries = it; mrjStatus = null; mrjRows = mrjRowsOf(it) }
+                got.onSuccess { mrjEntries = it; mrjStatus = null; mrjRows = mrjRowsOf(it); mrjStale = stale }
                     .onFailure { mrjStatus = it.message ?: it.javaClass.simpleName }
             }
         }

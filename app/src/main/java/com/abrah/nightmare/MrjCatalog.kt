@@ -379,7 +379,8 @@ object MrjCatalog {
         }
     }
 
-    fun load(context: Context, force: Boolean = false): List<Entry> {
+    /** @param onStale the network failed and what is returned is the list kept from before: his tab says so (the user, 2026-12-24). */
+    fun load(context: Context, force: Boolean = false, onStale: () -> Unit = {}): List<Entry> {
         val cache = File(context.filesDir, CACHE)
         val caps = runCatching { DeviceProbe.caps() }.getOrNull()
         val known = caps?.known == true
@@ -437,16 +438,20 @@ object MrjCatalog {
             cache.writeText(text)
             parse(text)
         } catch (e: Exception) {
-            if (cache.isFile) parse(cache.readText()) else throw e
+            if (cache.isFile) parse(cache.readText()).also { onStale() } else throw e
         }
     }
+
+    /** ⚠ Tests only: huggingface.co is always the last origin, so an offline phone cannot be played without this. */
+    @androidx.annotation.VisibleForTesting
+    @Volatile internal var originsForTest: List<String>? = null
 
     /**
      * ⭐ Review round 2, network-clients-4: where the list is read from, in order. The chosen mirror first, as every
      * download is ([Prefs.apply], as [LoraSources] reads its Hugging Face lists), then huggingface.co itself: a mirror may
      * be a plain file server with no `/api`, so it is never the only way.
      */
-    internal fun apiOrigins(): List<String> = listOf(Prefs.apply("${Prefs.HF_ORIGIN}api"), "${Prefs.HF_ORIGIN}api").distinct()
+    internal fun apiOrigins(): List<String> = originsForTest ?: listOf(Prefs.apply("${Prefs.HF_ORIGIN}api"), "${Prefs.HF_ORIGIN}api").distinct()
 
     /** ⚠ Pure: [fetch] from each origin in turn until one answers; all failing throws the first failure. */
     internal fun <T> firstThatAnswers(origins: List<String>, fetch: (String) -> T): T {

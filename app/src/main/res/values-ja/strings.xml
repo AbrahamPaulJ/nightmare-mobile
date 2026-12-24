@@ -1782,6 +1782,7 @@
     <string name="mrj_note">Mr.J（Fancy AI）が端末の NPU 向けに作ったモデル：Q4_0 GGUF の DiT、SD 1.5 と SDXL のビルド、アップスケーラー。一覧は彼の Hugging Face から直接読み込みます。それぞれインポートとして入り、各ファミリーに表示されます。</string>
     <string name="mrj_loading">Mr.J の一覧を読み込み中…</string>
     <string name="mrj_failed">一覧を読み込めませんでした：%1$s</string>
+    <string name="mrj_stale">一覧を更新できなかったため、前回読み込んだ一覧を表示しています。</string>
     <string name="mrj_refresh">更新</string>
     <string name="mrj_detail">%1$s · Mr.J 作</string>
     <string name="mrj_kind_upscaler">アップスケーラー</string>

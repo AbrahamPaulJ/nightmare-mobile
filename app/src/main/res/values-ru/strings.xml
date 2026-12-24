@@ -1798,6 +1798,7 @@
     <string name="mrj_note">Модели от Mr.J (Fancy AI) для NPU телефона: DiT в Q4_0 GGUF, сборки SD 1.5 и SDXL и апскейлеры, список берётся прямо с его Hugging Face. Каждая ставится как импорт и появляется в своём семействе.</string>
     <string name="mrj_loading">Загрузка списка Mr.J…</string>
     <string name="mrj_failed">Не удалось загрузить список: %1$s</string>
+    <string name="mrj_stale">Не удалось обновить список, показан загруженный в прошлый раз.</string>
     <string name="mrj_refresh">Обновить</string>
     <string name="mrj_detail">%1$s · от Mr.J</string>
     <string name="mrj_kind_upscaler">Апскейлер</string>

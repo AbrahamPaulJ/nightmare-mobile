@@ -1768,6 +1768,7 @@
     <string name="mrj_note">Mr.J（Fancy AI）为手机 NPU 制作的模型：Q4_0 GGUF 的 DiT 模型、SD 1.5 和 SDXL 版本以及放大模型，列表直接读取自他的 Hugging Face。每个都作为导入安装，并出现在所属系列中。</string>
     <string name="mrj_loading">正在加载 Mr.J 的列表…</string>
     <string name="mrj_failed">无法加载列表：%1$s</string>
+    <string name="mrj_stale">无法刷新列表，当前显示的是上次加载的列表。</string>
     <string name="mrj_refresh">刷新</string>
     <string name="mrj_detail">%1$s · 来自 Mr.J</string>
     <string name="mrj_kind_upscaler">放大模型</string>

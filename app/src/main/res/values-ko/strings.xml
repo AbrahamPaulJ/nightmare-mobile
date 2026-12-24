@@ -1729,6 +1729,7 @@
     <string name="mrj_note">Mr.J(Fancy AI)가 폰 NPU용으로 만든 체크포인트: Q4_0 GGUF 형식의 DiT 모델, SD 1.5와 SDXL 빌드, 업스케일러를 그의 Hugging Face에서 실시간으로 읽습니다. 각각 가져오기로 설치되고 자기 계열과 함께 나타납니다.</string>
     <string name="mrj_loading">Mr.J의 목록을 불러오는 중…</string>
     <string name="mrj_failed">목록을 불러오지 못했습니다: %1$s</string>
+    <string name="mrj_stale">목록을 새로 고치지 못해 마지막으로 불러온 목록을 보여 줍니다.</string>
     <string name="mrj_refresh">새로 고침</string>
     <string name="mrj_detail">%1$s · Mr.J 제작</string>
     <string name="mrj_kind_upscaler">업스케일러</string>
