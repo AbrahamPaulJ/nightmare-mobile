@@ -1824,7 +1824,8 @@ internal fun NodeInspectorBody(
             // can avoid it, so the warning belongs here and not in a crash report.
             val refCost = framingOutSize(node, type)
             // ⚠ Not on Anima: SnapRef reads every reference at one size of its own, whatever the canvas.
-            if (refCost.first.toLong() * refCost.second > 512L * 512L && !isH3ImageNode(node) && !snapRefNode) {
+            val refChip = remember { com.abrah.nightmare.DeviceProbe.caps() }
+            if (showsReferenceCost(refCost.first, refCost.second, refChip) && !isH3ImageNode(node) && !snapRefNode) {
                 Text(
                     stringResource(
                         R.string.inspector_reference_cost_warning,
@@ -3192,6 +3193,14 @@ internal fun NodeInspectorBody(
         )
     }
 }
+
+/**
+ * ⭐ Pure: whether the Reference tab states the reference's cost at this output size. ⚠ Not below v79: there the
+ * backend reads a reference at about 0.5 MP whatever the output ([com.abrah.nightmare.DitMemoryPlan.launch]'s
+ * refCapPixels), so "encoded at your output size" was false on an 8 Gen 3 or 8 Gen 2 (review strings-1).
+ */
+internal fun showsReferenceCost(outW: Int, outH: Int, caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
+    outW.toLong() * outH > 512L * 512L && !com.abrah.nightmare.DitMemoryPlan.Device.of(caps).belowV79
 
 /** ⭐ Pure: the single picture model prompt node [nodeId] feeds ([com.abrah.nightmare.PromptPrefix] is applied there), or null. */
 internal fun prefixModelFor(graph: com.abrah.nightmare.Graph, nodeId: String): com.abrah.nightmare.ModelSpec? =
