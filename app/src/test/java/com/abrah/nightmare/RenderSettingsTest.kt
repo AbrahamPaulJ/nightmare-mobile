@@ -52,10 +52,18 @@ class RenderSettingsTest {
             DeviceProbe.hmxI8BadForTest(false)
             DeviceProbe.recordHmxI8SelfTest(ctx, "HMX int8 self-test FAILED")
             assertEquals("INT8 HMX learned bad", Outcome.RAN, outcome())
+            DeviceProbe.hmxBadForTest(false)
+            DeviceProbe.recordHmxSelfTest(ctx, "HMX self-test FAILED")
+            assertEquals("HMX learned bad", Outcome.RAN, outcome())
+            DitGpu.failedForTest(false)
+            DitGpu.learnFailed(ctx, listOf("backend 'GPUOpenCL' was not found"))
+            assertEquals("the GPU learned failed", Outcome.RAN, outcome())
         } finally {
             DitRoute.set(ctx, "some_dit", RunOn.AUTO)
             Prefs.setLowRam(ctx, Prefs.KEY_DIT_SPECTRUM, spectrum)
             DeviceProbe.hmxI8BadForTest(false)
+            DeviceProbe.hmxBadForTest(false)
+            DitGpu.failedForTest(false)
         }
     }
 }

@@ -353,6 +353,7 @@ object DeviceProbe {
     fun recordHmxSelfTest(context: Context, verdict: String): Boolean {
         if (!hmxSelfTestFailed(verdict) || hmxBad) return false
         hmxBad = true
+        RenderSettings.changed() // ⚠ HMX off, or the DiT on the GPU: the next Run renders again.
         context.getSharedPreferences(HMX_PREFS, Context.MODE_PRIVATE).edit().putBoolean(HMX_BAD_KEY, true).apply()
         Log.w(TAG, "HMX self-test failed on ${soc()}: DiT models run with HMX off from now on ($verdict)")
         return true

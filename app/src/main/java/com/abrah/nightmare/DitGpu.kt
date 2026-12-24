@@ -61,6 +61,7 @@ object DitGpu {
     @Volatile
     var failed: Boolean = false
         private set
+    internal fun failedForTest(f: Boolean) { failed = f }
 
     private const val PREFS = "device_probe"
     private const val FAILED_KEY = "gpu_route_failed"
@@ -77,6 +78,7 @@ object DitGpu {
     fun learnFailed(context: Context, tail: List<String>): Boolean {
         if (failed || !openClFailed(tail)) return false
         failed = true
+        RenderSettings.changed() // ⚠ The DiT moves to the CPU: the next Run renders again.
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(FAILED_KEY, true).apply()
         android.util.Log.w("DitGpu", "the GPU's OpenCL would not start: DiT models run on the CPU from now on")
         return true
