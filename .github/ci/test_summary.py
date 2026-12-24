@@ -20,6 +20,7 @@ reports = sorted(glob.glob("app/build/test-results/**/TEST-*.xml", recursive=Tru
 tests = failed = skipped = 0
 seconds = 0.0
 fails = []
+skips = []
 slow = []
 for path in reports:
     try:
@@ -41,6 +42,7 @@ for path in reports:
             fails.append((case.get("classname", "?"), case.get("name", "?"), " / ".join(m.strip() for m in msg[:3])[:400]))
         elif case.find("skipped") is not None:
             skipped += 1
+            skips.append((case.get("classname", "?"), case.get("name", "?")))
 
 lines = ["## %s" % title, ""]
 lines += ["- %s" % n for n in notes if n]
@@ -69,6 +71,9 @@ if fails:
     lines += ["", "| class | test | message |", "|---|---|---|"]
     for cls, name, msg in fails:
         lines.append("| `%s` | `%s` | %s |" % (cls, name, msg.replace("|", "\\|")))
+if skips:
+    lines += ["", "Skipped by the test itself (`assumeTrue`: mostly a local model file this machine does not have):", ""]
+    lines += ["- `%s`: `%s`" % s for s in sorted(skips)]
 if slow:
     lines += ["", "<details><summary>Slowest classes</summary>", "", "| s | class | task |", "|---|---|---|"]
     for t, name, task in sorted(slow, reverse=True)[:15]:

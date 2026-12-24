@@ -3,18 +3,37 @@
 #   git push origin <branch>:ci/<name>        # compile + the whole suite (or the filters in the branch's .ci/tests.txt)
 #   gh workflow run app-tests.yml --ref ci/<name> -f tests="*MaskLayersTest *CropRectTest"
 #
+# The second one runs only a branch that holds this file itself (started from, or rebased on, a main that has it).
+#
+# Main is tested too, on each push that touches what the app is built or tested from, and once a week.
+#
+# ⚠ Caches: only a weekly or a hand-started run ON MAIN writes them (Gradle's and Robolectric's, about 2 GB); every
+# other run only reads main's. GitHub keeps 10 GB for the whole repository, and a cache written on a branch serves that
+# branch alone: with every run writing, two branches filled 7.5 GB on the first day. Main's cache is stale or gone:
+#   gh workflow run app-tests.yml --ref main
+#
 # Each run's summary lists every failed test with its message; the reports are in the run's artifacts
 # (gh run download <id>). Nothing here signs, packages or publishes: an APK for the phone is still built on the PC.
 #
 # The one gitignored input a JVM build needs is app/libs/foxlet-release.aar (prompt translation): it is built from
-# source here exactly as on the PC (tools/build_foxlet.sh, pinned commit, the same overrides) and cached by those two
-# files. The native libraries (backend, QNN, DiT skels, music engine) are not needed: compile and unit tests never
-# package them, and checkStagedLibs runs only before a dev or release build.
+# source here with the PC's own script (tools/build_foxlet.sh: pinned commit, the same overrides) and cached by those
+# two files. ⚠ Not byte for byte the PC's file (another host compiler): it serves these tests only. The native
+# libraries (backend, QNN, DiT skels, music engine) are not needed: compile and unit tests never package them, and
+# checkStagedLibs runs only before a dev or release build.
 name: app-tests
 
 on:
   push:
-    branches: ["ci/**"]
+    branches: ["ci/**", main]
+    # ⚠ For both kinds of branch: a push that changes nothing but these is not tested.
+    paths-ignore:
+      - "**/*.md"
+      - "guide/**"
+      - "media/**"
+      - "engines/**"
+      - ".github/ISSUE_TEMPLATE/**"
+  schedule:
+    - cron: "23 15 * * 6"
   workflow_dispatch:
     inputs:
       tests:
@@ -26,12 +45,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: app-tests-${{ github.ref }}
+  group: app-tests-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 env:
   FOXLET_NDK: "29.0.14206865"
   FOXLET_CMAKE: "4.1.2"
+  # The one kind of run that writes caches (see the top).
+  SEEDS_CACHE: ${{ github.ref == 'refs/heads/main' && github.event_name != 'push' }}
 
 jobs:
   foxlet:
@@ -40,13 +61,15 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - id: cache
         uses: actions/cache@v4
         with:
           path: app/libs/foxlet-release.aar
           key: foxlet-aar-${{ hashFiles('tools/build_foxlet.sh', 'tools/foxlet-overrides.patch') }}
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -67,32 +90,6 @@ jobs:
           name: foxlet-aar
           path: app/libs/foxlet-release.aar
           retention-days: 3
-
-  compile:
-    name: compile
-    needs: foxlet
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: foxlet-aar
-          path: app/libs
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          # ci/ branches are not the default branch: let each write its own cache, so a re-push reuses it.
-          cache-read-only: false
-      - name: Variant
-        id: v
-        run: |
-          if grep -q 'create("github")' app/build.gradle.kts; then echo "name=GithubDebug" >> "$GITHUB_OUTPUT"; else echo "name=Debug" >> "$GITHUB_OUTPUT"; fi
-      - name: Compile main and unit-test Kotlin (${{ steps.v.outputs.name }})
-        run: bash .github/ci/gradle.sh compile${{ steps.v.outputs.name }}Kotlin compile${{ steps.v.outputs.name }}UnitTestKotlin
 
   tests:
     name: ${{ matrix.label }}
@@ -131,6 +128,8 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -138,23 +137,26 @@ jobs:
         with:
           name: foxlet-aar
           path: app/libs
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: false
-      # Robolectric fetches its android-all jar for SDK 35 on first use; Gradle's cache does not hold it.
-      - uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ hashFiles('app/build.gradle.kts', 'app/src/test/resources/robolectric.properties') }}
-          restore-keys: robolectric-
+          # One writer per system: the second Windows half reads the first one's.
+          cache-read-only: ${{ env.SEEDS_CACHE != 'true' || matrix.part == 'windows-2of2' }}
       - name: Variant
         id: v
         run: |
+          echo "robolectric=$(grep -oE 'org.robolectric:robolectric:[0-9.]+' app/build.gradle.kts | sed 's/.*://')" >> "$GITHUB_OUTPUT"
           if grep -q 'create("github")' app/build.gradle.kts; then echo "name=GithubDebug" >> "$GITHUB_OUTPUT"; else echo "name=Debug" >> "$GITHUB_OUTPUT"; fi
+      # Robolectric fetches its android-all jars (312 MB) on first use; Gradle's cache does not hold them.
+      # ⚠ Keyed by Robolectric's own version, not by app/build.gradle.kts, which changes with every release.
+      - id: jars
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ steps.v.outputs.robolectric }}-${{ hashFiles('app/src/test/resources/robolectric.properties') }}
       - name: Pick the tests
         id: pick
         env:
@@ -175,6 +177,12 @@ jobs:
             echo "cached=Results of $(grep -cE 'Task :app:test[A-Za-z]* FROM-CACHE' "$RUNNER_TEMP/gradle.log") test task(s) were restored from Gradle's build cache (the same inputs as an earlier run), not run again." >> "$GITHUB_OUTPUT"
           fi
           exit $code
+      # ⚠ Its own step, also after a failed test: a cache action's own save is skipped then.
+      - if: always() && env.SEEDS_CACHE == 'true' && matrix.part != 'windows-2of2' && steps.pick.outputs.mode == 'full' && steps.jars.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.jars.outputs.cache-primary-key }}
       - name: Failures summary
         if: always() && steps.pick.outputs.mode != 'skip'
         env:
