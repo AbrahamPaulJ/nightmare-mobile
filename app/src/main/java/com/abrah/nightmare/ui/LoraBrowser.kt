@@ -408,6 +408,7 @@ private fun Target.family(): Family = when (this) {
     Target.ZIMAGE -> Family.ZIMAGE
     Target.QWEN -> Family.QWEN21
     Target.KREA -> Family.KREA2
+    Target.MOSS -> Family.MOSS
 }
 
 /** "12.3k", "1.2M" — a download count at a glance. */
