@@ -1,0 +1,218 @@
+diff --git a/src/device_residency_manager.h b/src/device_residency_manager.h
+index 3847231..4f672c3 100644
+--- a/src/device_residency_manager.h
++++ b/src/device_residency_manager.h
+@@ -50,6 +50,10 @@ struct DeviceResidencyManager {
+                                         ggml_backend_t compute_backend)                                = 0;
+     virtual ggml_tensor* resolve_param_tensor(ggml_tensor* tensor) const { return nullptr; }
+     virtual bool prepare_params(const std::vector<ggml_tensor*>& tensors)                 = 0;
++    // nightmare (dit/275): true if the text encoder may run in pieces of `window` bytes beside a DiT that stays loaded; until
++    // nm_text_pieces_end() nothing evicts the DiT and the window counts everything but it.
++    virtual bool nm_text_pieces_begin(size_t window) { return false; }
++    virtual void nm_text_pieces_end() {}
+     virtual void release_compute_backend_params(const std::vector<ggml_tensor*>& tensors) = 0;
+     virtual void evict_compute_backend_params(const std::vector<ggml_tensor*>& tensors)   = 0;
+     virtual WeightResidencyInfo inspect_compute_backend_params(
+diff --git a/src/model/te/llm.hpp b/src/model/te/llm.hpp
+index 3e45399..b47515d 100644
+--- a/src/model/te/llm.hpp
++++ b/src/model/te/llm.hpp
+@@ -5,6 +5,7 @@
+ #include <array>
+ #include <cinttypes>
+ #include <cmath>
++#include <cstdlib>
+ #include <fstream>
+ #include <functional>
+ #include <iostream>
+@@ -2312,6 +2313,31 @@ namespace LLM {
+                                    return_all_hidden_states,
+                                    position_ids);
+             };
++            // nightmare (dit/275): NM_TE_PIECES=<MB>: beside a DiT that stays loaded (NM_KEEP_DIT) the encoder's layers come and go in a window
++            // of that size, the next one loading while one runs. Any failure falls through to the usual way, which evicts the DiT.
++            static const size_t pieces = [] {
++                const char* e = std::getenv("NM_TE_PIECES");
++                const long mb = e != nullptr ? std::atol(e) : 0;
++                return mb > 0 ? static_cast<size_t>(mb) << 20 : size_t(0);
++            }();
++            auto manager = residency_manager.lock();
++            if (pieces > 0 && image_embeds.empty() && manager != nullptr && manager->nm_text_pieces_begin(pieces)) {
++                const size_t limit   = max_graph_vram_bytes;
++                max_graph_vram_bytes = pieces;
++                std::optional<sd::Tensor<float>> out;
++                try {
++                    out = GGMLRunner::compute(get_graph, n_threads, auto_runner_end);
++                } catch (const std::exception& e) {
++                    LOG_WARN("text encoder in pieces: %s", e.what());
++                }
++                max_graph_vram_bytes = limit;
++                manager->nm_text_pieces_end();
++                if (out.has_value() && !out->empty()) {
++                    return restore_trailing_singleton_dims(std::move(out), input_ids.dim() + 1);
++                }
++                LOG_WARN("text encoder in pieces failed, once more in one");
++                runner_end();
++            }
+             return restore_trailing_singleton_dims(GGMLRunner::compute(get_graph, n_threads, auto_runner_end),
+                                                    input_ids.dim() + 1);
+         }
+diff --git a/src/model_manager.cpp b/src/model_manager.cpp
+index db20cb7..555abcf 100644
+--- a/src/model_manager.cpp
++++ b/src/model_manager.cpp
+@@ -1,6 +1,7 @@
+ #include "model_manager.h"
+ 
+ #include <algorithm>
++#include <cstdio>
+ #include <cstdlib>
+ #include <cstdint>
+ #include <iterator>
+@@ -1410,6 +1411,48 @@ static bool nm_keep_dit() {
+     return keep;
+ }
+ 
++// nightmare (dit/275): the blocks that hold nothing but the DiT's weights, loaded where it runs.
++size_t ModelManager::nm_loaded_diffusion_bytes() const {
++    size_t total = 0;
++    for (const auto& block : params_storage_blocks_) {
++        if (block != nullptr && block->buffer != nullptr && !ggml_backend_buffer_is_host(block->buffer) && !block->states.empty() &&
++            std::all_of(block->states.begin(), block->states.end(), [](const TensorState* state) {
++                return state != nullptr && state->component == ModelComponent::Diffusion;
++            })) {
++            total += ggml_backend_buffer_get_size(block->buffer);
++        }
++    }
++    return total;
++}
++
++static size_t nm_mem_available() {
++    size_t kb = 0;
++    if (FILE* f = fopen("/proc/meminfo", "r")) {
++        char line[128];
++        while (fgets(line, sizeof(line), f) != nullptr && sscanf(line, "MemAvailable: %zu", &kb) != 1) {
++        }
++        fclose(f);
++    }
++    return kb * 1024;
++}
++
++// Only beside a DiT that dit/171 kept, and only with the window and 1.5 GB more free. Otherwise the encoder runs as before: the DiT
++// goes and the whole encoder takes its place.
++bool ModelManager::nm_text_pieces_begin(size_t window) {
++    const size_t dit = nm_loaded_diffusion_bytes();
++    if (window == 0 || dit == 0 || !nm_one_prompt_ || !nm_keep_dit() || segmented_compute_disabled_) {
++        return false;
++    }
++    const size_t available = nm_mem_available();
++    if (available < window + (size_t(1536) << 20)) {
++        LOG_INFO("text encoder in pieces: not with %zu MB free", available >> 20);
++        return false;
++    }
++    LOG_INFO("text encoder in pieces of %zu MB, the DiT stays loaded (%zu MB), %zu MB free", window >> 20, dit >> 20, available >> 20);
++    nm_text_pieces_ = true;
++    return true;
++}
++
+ bool ModelManager::prepare_params(const std::vector<ggml_tensor*>& tensors) {
+     if (tensors.empty()) {
+         return true;
+@@ -1420,7 +1463,7 @@ bool ModelManager::prepare_params(const std::vector<ggml_tensor*>& tensors) {
+         return false;
+     }
+ 
+-    if (nm_keep_dit() && std::none_of(required_states.begin(), required_states.end(), [](const TensorState* state) {
++    if (nm_keep_dit() && !nm_text_pieces_ && std::none_of(required_states.begin(), required_states.end(), [](const TensorState* state) {
+             return state != nullptr && state->component == ModelComponent::Diffusion;
+         }) && compute_backend_alloc_size(required_states, true) > (size_t(512) << 20)) {
+         release_params_storage_blocks(false);
+@@ -1624,8 +1667,11 @@ ModelManager::CapacityCheck ModelManager::check_capacity(
+         }
+     }
+     if (request.max_backend_bytes > 0) {
+-        const size_t resident         = add(compute_backend_resident_bytes(request.compute_backend),
++        size_t resident               = add(compute_backend_resident_bytes(request.compute_backend),
+                                             other_runtime_resident_bytes(request.owner_id, request.compute_backend));
++        if (nm_text_pieces_) {  // dit/275: the window is the encoder's, beside the DiT
++            resident -= std::min(resident, nm_loaded_diffusion_bytes());
++        }
+         result.available_budget_bytes = resident < request.max_backend_bytes
+                                             ? request.max_backend_bytes - resident
+                                             : 0;
+@@ -1719,6 +1765,9 @@ bool ModelManager::ensure_compute_backend_capacity(
+             state->pin_count > 0 || protected_states.find(state) != protected_states.end()) {
+             return;
+         }
++        if (nm_text_pieces_ && state->component == ModelComponent::Diffusion) {
++            return;  // dit/275
++        }
+         const bool reloadable = state->residency_mode == ResidencyMode::Disk ||
+                                 state->compute_backend != state->params_backend;
+         const bool resident = state->compute_backend == state->params_backend
+@@ -1755,7 +1804,13 @@ bool ModelManager::ensure_compute_backend_capacity(
+         }
+     }
+ 
+-    for (const auto& candidate_params : preferred_eviction_order) {
++    // dit/275: the encoder runs once, so its pieces go in the order they ran. The other order, for a DiT's steps, would keep the first ones,
++    // the 570 MB token table among them, and leave the later ones no room to load ahead.
++    std::vector<std::vector<ggml_tensor*>> eviction_order = preferred_eviction_order;
++    if (nm_text_pieces_) {
++        std::reverse(eviction_order.begin(), eviction_order.end());
++    }
++    for (const auto& candidate_params : eviction_order) {
+         std::vector<TensorState*> candidate_states;
+         if (!resolve_required_tensor_states(candidate_params, candidate_states)) {
+             return false;
+diff --git a/src/model_manager.h b/src/model_manager.h
+index a922313..91ddfcf 100644
+--- a/src/model_manager.h
++++ b/src/model_manager.h
+@@ -91,6 +91,9 @@ private:
+     // nightmare (dit/151): buffers of evicted weights, kept only inside reserve_compute_backend_params.
+     std::vector<ggml_backend_buffer_t> spare_params_buffers_;
+     bool keep_evicted_buffers_ = false;
++    bool nm_text_pieces_       = false;  // nightmare (dit/275)
++    bool nm_one_prompt_        = false;  // ...only for a request with one prompt: a second one (CFG over 1) finds a whole encoder still loaded
++    size_t nm_loaded_diffusion_bytes() const;
+     std::vector<std::unique_ptr<ComputeStagingBlock>> compute_staging_blocks_;
+     std::map<ggml_backend_t, ggml_backend_buffer_type_t> split_buffer_types_;
+     std::map<ggml_backend_buffer_type_t, std::vector<std::pair<ggml_backend_t, size_t>>> split_buffer_devices_;
+@@ -270,6 +273,9 @@ public:
+     bool fits_compute_backend_capacity(const DeviceMemoryRequest& request,
+                                        const std::vector<ggml_tensor*>& required_params) const override;
+     bool segmented_compute_enabled() const override { return !segmented_compute_disabled_; }
++    bool nm_text_pieces_begin(size_t window) override;
++    void nm_text_pieces_end() override { nm_text_pieces_ = false; }
++    void nm_set_one_prompt(bool one) { nm_one_prompt_ = one; }
+     bool prefetch_enabled() const override { return !prefetch_disabled_; }
+     void release_compute_backend_params(const std::vector<ggml_tensor*>& tensors) override;
+     void evict_compute_backend_params(const std::vector<ggml_tensor*>& tensors) override;
+diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
+index 7fd8bcb..2f11078 100644
+--- a/src/pipeline/image.cpp
++++ b/src/pipeline/image.cpp
+@@ -540,6 +540,12 @@ namespace sd::pipeline {
+                       : std::string(), cacheable,
+             [&]() { return sd->cond_stage_model->get_learned_condition(sd->n_threads, cp); },
+             nm_condition_bytes, &result);
++        if (result != nm::CondCache<SDCondition>::Result::HIT && !cond.c_crossattn.empty()) {  // dit/275: the same with and without pieces
++            uint64_t h = 1469598103934665603ull;
++            const auto* p32 = reinterpret_cast<const uint32_t*>(cond.c_crossattn.data());
++            for (int64_t i = 0; i < cond.c_crossattn.numel(); ++i) h = (h ^ p32[i]) * 1099511628211ull;
++            LOG_INFO("te result: %016llx, %lld values", static_cast<unsigned long long>(h), static_cast<long long>(cond.c_crossattn.numel()));
++        }
+         LOG_INFO("te cache: %s (%zu entries, %.1f MB)",
+                  result == nm::CondCache<SDCondition>::Result::HIT    ? "hit, encoder skipped"
+                  : result == nm::CondCache<SDCondition>::Result::MISS ? "miss"
+@@ -574,7 +580,9 @@ namespace sd::pipeline {
+         sd->compute_ip_adapter_tokens(sd_img_gen_params->ip_adapter_image, sd_img_gen_params->ip_adapter_strength);
+         int64_t prepare_start_ms         = ggml_time_ms();
+         condition_params.zero_out_masked = false;
++        sd->model_manager->nm_set_one_prompt(!request->use_uncond && !request->use_high_noise_uncond && !request->use_img_uncond);  // dit/275
+         auto cond                        = nm_learned_condition(sd, sd_img_gen_params, condition_params);
++        sd->model_manager->nm_set_one_prompt(false);
+         if (cond.c_concat.empty() && ref_image_params.pass_to_dit) {
+             cond.c_concat = latents->concat_latent;  // TODO: optimize
+         }

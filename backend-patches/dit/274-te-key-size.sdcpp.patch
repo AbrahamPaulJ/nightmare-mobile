@@ -1,0 +1,29 @@
+diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
+index 76e09f6..0c6b98c 100644
+--- a/src/pipeline/diffusion_engine.cpp
++++ b/src/pipeline/diffusion_engine.cpp
+@@ -226,6 +226,7 @@ bool StableDiffusionGGML::reset_runners(const RunnerGroups& groups) {
+     for (auto group : groups) {
+         switch (group) {
+             case RunnerGroup::Core:
++                nm_te_cache.reset();  // nightmare (dit/274): a rebuilt encoder may come from another file, the cached texts are the old one's
+                 cond_stage_model.reset();
+                 diffusion_model.reset();
+                 high_noise_diffusion_model.reset();
+diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
+index 0278da4..7fd8bcb 100644
+--- a/src/pipeline/image.cpp
++++ b/src/pipeline/image.cpp
+@@ -531,8 +531,11 @@ namespace sd::pipeline {
+         if (!sd->nm_te_cache) sd->nm_te_cache = std::make_shared<nm::CondCache<SDCondition>>();
+         auto cache  = std::static_pointer_cast<nm::CondCache<SDCondition>>(sd->nm_te_cache);
+         auto result = nm::CondCache<SDCondition>::Result::BYPASS;
++        // nightmare (dit/274): only SDXL's text step (its size conditioning) and HiDream-O1's (its image grid) read the picture's size. In every other family's key the
++        // size would only encode the same prompt again for another size.
++        const bool size_read = sd_version_is_sdxl(sd->version) || sd->version == VERSION_HIDREAM_O1;
+         SDCondition cond = cache->get_or_compute(
+-            cfg, cacheable ? nm::cond_key(static_cast<int>(sd->version), cp.text, cp.clip_skip, cp.width, cp.height,
++            cfg, cacheable ? nm::cond_key(static_cast<int>(sd->version), cp.text, cp.clip_skip, size_read ? cp.width : 0, size_read ? cp.height : 0,
+                                          cp.zero_out_masked, nm_encoder_loras(sd, p))
+                       : std::string(), cacheable,
+             [&]() { return sd->cond_stage_model->get_learned_condition(sd->n_threads, cp); },
