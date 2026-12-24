@@ -76,7 +76,7 @@ class LlmClient(
             .put("messages", messages)
         maxTokens?.let { body.put("max_tokens", it) }
         if (tools.length() > 0) body.put("tools", tools).put("tool_choice", "auto")
-        val reply = JSONObject(request("POST", "/chat/completions", body.toString()))
+        val reply = answer(request("POST", "/chat/completions", body.toString()))
         val choice = reply.optJSONArray("choices")?.optJSONObject(0)
             ?: throw LlmError("the provider sent no answer: ${reply.toString().take(300)}")
         return choice.optJSONObject("message") ?: throw LlmError("the provider's answer has no message")
@@ -88,7 +88,7 @@ class LlmClient(
      * name typed by hand is still used as it is.
      */
     fun models(chatOnly: Boolean = false): List<String> {
-        val reply = JSONObject(request("GET", "/models", null))
+        val reply = answer(request("GET", "/models", null))
         val data = reply.optJSONArray("data") ?: return emptyList()
         val all = (0 until data.length()).mapNotNull { data.optJSONObject(it) }
         val budget = if (chatOnly) runCatching { perRequestBudget(all) }.getOrNull() else null
@@ -124,6 +124,16 @@ class LlmClient(
         }
     }
 
+    /**
+     * ⚠ Review round 2, network-clients-3: a body that is not JSON (an HTML page served for any path, a redirect's empty
+     * body) is said as the address's fault, not as org.json's "End of input at character 0".
+     */
+    private fun answer(text: String): JSONObject = try {
+        JSONObject(text)
+    } catch (e: org.json.JSONException) {
+        throw LlmError("the address did not answer as an OpenAI-compatible API: ${text.take(120)}")
+    }
+
     private fun request(method: String, path: String, body: String?): String {
         refusal()?.let { throw LlmError(it) }
         val c = try {
@@ -146,6 +156,8 @@ class LlmClient(
                 c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             }
             val code = c.responseCode
+            // ⚠ HttpURLConnection does not follow http <-> https: the 3xx's empty or HTML body came back as the answer.
+            if (code in 300..399) throw LlmError("the address redirects to ${c.getHeaderField("Location")}: use that address")
             val text = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText().orEmpty()
             if (code >= 400) throw LlmError("${providerSays(text) ?: "HTTP $code"} (HTTP $code)")
             return text
