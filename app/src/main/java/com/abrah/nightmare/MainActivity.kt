@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import com.abrah.nightmare.ui.LoraBrowserContent
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -76,7 +75,8 @@ import com.abrah.nightmare.ui.WorkflowsScreen
 val HARNESS_VERSION: String =
     "harness " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")"
 
-class MainActivity : ComponentActivity() {
+/** ⚠ A [LanguageActivity]: the screen is drawn in the language chosen in Settings, whatever the phone hands it. */
+class MainActivity : LanguageActivity() {
 
     /**
      * An op requested by intent, and a counter so the SAME op twice in a row

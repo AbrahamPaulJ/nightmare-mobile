@@ -1,0 +1,43 @@
+package com.abrah.nightmare
+
+import android.app.Application
+import android.content.res.Configuration
+import android.content.res.Resources
+
+/**
+ * ⭐ The process's Application, here for one thing: its texts in the language chosen in Settings ([AppLanguage]).
+ * Toasts, the run and download notifications and every message the view model builds are read from THIS context,
+ * not from the screen, so the screen's own override ([LanguageActivity]) does not reach them.
+ *
+ * ⚠ `getResources`, not a wrapped base context: the base is fixed when the process starts, and a pick in Settings
+ * must reach the next toast without restarting the process.
+ */
+class NightmareApp : Application() {
+
+    /**
+     * ⚠ False until [onCreate] has read the stored language, and for ever in the vision model's process (`:vlm`),
+     * which shows no text and must never write the settings file (two processes writing one file lose each other's
+     * values).
+     * ⚠ Kept per Application, not in [AppLanguage]: a test's new Application is asked for its resources before its
+     * `onCreate`, while [AppLanguage] still holds what the test before it chose.
+     */
+    @Volatile private var started = false
+
+    override fun onCreate() {
+        super.onCreate()
+        if (Application.getProcessName()?.contains(':') == true) return
+        AppLanguage.start(this)
+        started = true
+    }
+
+    override fun getResources(): Resources {
+        val plain = super.getResources()
+        return if (started) AppLanguage.resources(baseContext, plain) else plain
+    }
+
+    /** ⭐ The phone's App languages page can change the language under a running app: asked at each change. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (started) AppLanguage.current(this)
+    }
+}
