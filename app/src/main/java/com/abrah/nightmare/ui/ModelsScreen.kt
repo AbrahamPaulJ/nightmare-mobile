@@ -96,6 +96,54 @@ internal fun musicDetail(@androidx.annotation.StringRes about: Int, row: ToolRow
     }
 
 /**
+ * ⭐ What a music model's card offers besides Delete: the Download (or Repair) button, Use, or the line that says this
+ * device cannot run it. At most one of the three.
+ */
+internal data class MusicCardOffer(val download: Boolean, val use: Boolean, val cannotRun: Boolean)
+
+/**
+ * ⚠ Pure: [MusicCardOffer] for a model this chip [runs] or not ([ToolRow.supported], which the view model reads from
+ * [com.abrah.nightmare.music.MusicNode.runsOn]) and that is [installed] or not. ONE rule for every music card
+ * ([MusicModelCard], and an import's): a model the chip does not run offers no download and no Use, and says so while it
+ * is not installed. ⚠ Each card wrote its own, and XL's, Flash's and an imported YuE2's kept Use on such a chip (a model
+ * downloaded before the chip's NPU was found to get songs wrong, or before this phone's own self-test failed): the Music
+ * node's Model list no longer had the model and the run refused it. A control that does nothing is not shown.
+ */
+internal fun musicCardOffer(runs: Boolean, installed: Boolean): MusicCardOffer =
+    MusicCardOffer(download = runs && !installed, use = runs && installed, cannotRun = !runs && !installed)
+
+/**
+ * ⭐ The card of a music model that not every chip runs (XL, YuE2, Flash, YuE2's covers): [AddonCard] with what
+ * [musicCardOffer] says it offers here.
+ */
+@Composable
+private fun MusicModelCard(
+    row: ToolRow,
+    detail: String,
+    busy: Boolean,
+    onCancel: () -> Unit,
+    onInstall: () -> Unit,
+    onDelete: () -> Unit,
+    onUse: () -> Unit,
+) {
+    val offer = musicCardOffer(row.supported, row.installed)
+    AddonCard(
+        title = row.label,
+        detail = detail,
+        installed = row.installed,
+        sizeBytes = if (row.installed) row.onDisk else row.bytes,
+        busy = busy,
+        progress = row.progress,
+        partial = row.partial,
+        onCancel = onCancel,
+        onInstall = onInstall.takeIf { offer.download },
+        onDelete = onDelete,
+        onUse = onUse.takeIf { offer.use },
+        unsupportedNote = if (offer.cannotRun) stringResource(R.string.cannot_run_it) else null,
+    )
+}
+
+/**
  * ⭐ GitHub #189: what a surface needs to draw the two upscale buttons as split buttons ([UpscaleSplitButton]): the
  * rows ([com.abrah.nightmare.HarnessViewModel.upscaleButtonRows]) and the write Settings' chooser does too
  * ([com.abrah.nightmare.HarnessViewModel.chooseUpscaler]). One value so it passes through the canvas in one parameter.
@@ -746,74 +794,42 @@ fun ModelsScreen(
                     })
                     if (musicXl != null) add(ModelHit(musicXl.label, MUSIC_WORDS, musicXl.installed) {
                         item {
-                            AddonCard(
-                                title = musicXl.label,
-                                detail = stringResource(R.string.music_xl_about),
-                                installed = musicXl.installed,
-                                sizeBytes = if (musicXl.installed) musicXl.onDisk else musicXl.bytes,
-                                busy = busy,
-                                progress = musicXl.progress,
-                                partial = musicXl.partial,
-                                onCancel = onCancel,
-                                onInstall = onInstallMusicXl.takeIf { musicXl.supported || musicXl.installed },
+                            MusicModelCard(
+                                musicXl, stringResource(R.string.music_xl_about), busy, onCancel,
+                                onInstall = onInstallMusicXl,
                                 onDelete = { deletingMusicXl = true },
                                 onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.XL) },
-                                unsupportedNote = if (!musicXl.installed && !musicXl.supported) stringResource(R.string.cannot_run_it) else null,
                             )
                         }
                     })
                     if (musicYue != null) add(ModelHit(musicYue.label, MUSIC_WORDS, musicYue.installed) {
                         item {
-                            AddonCard(
-                                title = musicYue.label,
-                                detail = musicDetail(R.string.music_yue_about, musicYue),
-                                installed = musicYue.installed,
-                                sizeBytes = if (musicYue.installed) musicYue.onDisk else musicYue.bytes,
-                                busy = busy,
-                                progress = musicYue.progress,
-                                partial = musicYue.partial,
-                                onCancel = onCancel,
-                                onInstall = onInstallMusicYue.takeIf { musicYue.supported || musicYue.installed },
+                            MusicModelCard(
+                                musicYue, musicDetail(R.string.music_yue_about, musicYue), busy, onCancel,
+                                onInstall = onInstallMusicYue,
                                 onDelete = { deletingMusicYue = true },
-                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.YUE) }.takeIf { musicYue.supported },
-                                unsupportedNote = if (!musicYue.installed && !musicYue.supported) stringResource(R.string.cannot_run_it) else null,
+                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.YUE) },
                             )
                         }
                     })
                     // ⭐ ACE-Music V1 Flash: its own card, offered only where its NPU route runs (as XL's card).
                     if (musicFlash != null) add(ModelHit(musicFlash.label, MUSIC_WORDS, musicFlash.installed) {
                         item {
-                            AddonCard(
-                                title = musicFlash.label,
-                                detail = stringResource(R.string.music_flash_about),
-                                installed = musicFlash.installed,
-                                sizeBytes = if (musicFlash.installed) musicFlash.onDisk else musicFlash.bytes,
-                                busy = busy,
-                                progress = musicFlash.progress,
-                                partial = musicFlash.partial,
-                                onCancel = onCancel,
-                                onInstall = onInstallMusicFlash.takeIf { musicFlash.supported || musicFlash.installed },
+                            MusicModelCard(
+                                musicFlash, stringResource(R.string.music_flash_about), busy, onCancel,
+                                onInstall = onInstallMusicFlash,
                                 onDelete = { deletingMusicFlash = true },
                                 onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.FLASH) },
-                                unsupportedNote = if (!musicFlash.installed && !musicFlash.supported) stringResource(R.string.cannot_run_it) else null,
                             )
                         }
                     })
                     if (musicCover != null) add(ModelHit(musicCover.label, MUSIC_WORDS, musicCover.installed) {
                         item {
-                            AddonCard(
-                                title = musicCover.label,
-                                detail = musicDetail(R.string.music_cover_about, musicCover),
-                                installed = musicCover.installed,
-                                sizeBytes = if (musicCover.installed) musicCover.onDisk else musicCover.bytes,
-                                busy = busy,
-                                progress = musicCover.progress,
-                                partial = musicCover.partial,
-                                onCancel = onCancel,
-                                onInstall = onInstallMusicCover.takeIf { musicCover.supported || musicCover.installed },
+                            MusicModelCard(
+                                musicCover, musicDetail(R.string.music_cover_about, musicCover), busy, onCancel,
+                                onInstall = onInstallMusicCover,
                                 onDelete = { deletingMusicCover = true },
-                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.YUE) }.takeIf { musicCover.supported },
-                                unsupportedNote = if (!musicCover.installed && !musicCover.supported) stringResource(R.string.cannot_run_it) else null,
+                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.YUE) },
                             )
                         }
                     })
@@ -830,7 +846,8 @@ fun ModelsScreen(
                                 onCancel = onCancel,
                                 onInstall = null,
                                 onDelete = { deletingMusicImport = row },
-                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicImports.idOf(row.name)) },
+                                // ⚠ An imported YuE2 where YuE2 does not run: no Use, as the shipped one's card ([musicCardOffer]).
+                                onUse = { onUseMusic(com.abrah.nightmare.music.MusicImports.idOf(row.name)) }.takeIf { musicCardOffer(row.runs, installed = true).use },
                             )
                         }
                     })

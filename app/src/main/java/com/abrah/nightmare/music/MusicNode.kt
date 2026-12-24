@@ -115,18 +115,25 @@ object MusicNode : NodeType {
     }
 
     /**
-     * ⚠ Pure: the Model choices this chip runs, by the run's own gates ([MusicModel.flashRuns], [MusicModel.xlRuns],
-     * [MusicModel.yueRuns]) and the Models tab's. The node's [current] value always stays, as the video Model chooser
-     * keeps its node's type (review knob-parity-1: an 8 Gen 3 was offered Flash, and the run refused it).
+     * ⚠ Pure: whether this chip runs [model] (a Model value: a shipped one or an import's id), by the run's own gates
+     * ([MusicModel.flashRuns], [MusicModel.xlRuns], [MusicModel.yueRuns]). ACE-Step 1.5 and an imported one run everywhere.
+     * ⭐ The one answer the node's Model list ([modelsOffered]) and the model's card in Models
+     * ([com.abrah.nightmare.ui.musicCardOffer]) both show.
      */
-    fun modelsOffered(ids: List<String>, current: String?, caps: DeviceProbe.Caps): List<String> = ids.filter { id ->
-        id == current || when {
-            isFlash(id) -> MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong)
-            isYue(id) -> MusicModel.yueRuns(caps.arch, caps.musicNpuWrong)
-            id == XL -> MusicModel.xlRuns(caps.arch, caps.known, caps.musicNpuWrong)
-            else -> true
-        }
+    fun runsOn(model: String?, caps: DeviceProbe.Caps): Boolean = when {
+        isFlash(model) -> MusicModel.flashRuns(caps.arch, caps.known, caps.musicNpuWrong)
+        isYue(model) -> MusicModel.yueRuns(caps.arch, caps.musicNpuWrong)
+        model == XL -> MusicModel.xlRuns(caps.arch, caps.known, caps.musicNpuWrong)
+        else -> true
     }
+
+    /**
+     * ⚠ Pure: the Model choices this chip runs ([runsOn]), as the Models tab shows them. The node's [current] value always
+     * stays, as the video Model chooser keeps its node's type (review knob-parity-1: an 8 Gen 3 was offered Flash, and the
+     * run refused it).
+     */
+    fun modelsOffered(ids: List<String>, current: String?, caps: DeviceProbe.Caps): List<String> =
+        ids.filter { id -> id == current || runsOn(id, caps) }
 
     /**
      * ⚠ Pure: YuE2's download, or null: the shipped model needs both its files ([yue]), an import only the VAE ([yueVae]),

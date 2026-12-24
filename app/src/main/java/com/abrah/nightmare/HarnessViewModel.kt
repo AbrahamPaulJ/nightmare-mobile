@@ -4188,7 +4188,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onDisk = if (ok) m.xlOnDisk(ctx) else m.XL_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_XL_INSTALL_ID) installProgress else null,
             partial = m.isXlPartial(ctx),
-            supported = DeviceProbe.caps().let { m.xlRuns(it.arch, it.known, it.musicNpuWrong) },
+            supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.XL, DeviceProbe.caps()),
         )
     }
 
@@ -4391,7 +4391,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onDisk = if (ok) m.yueOnDisk(ctx) else m.YUE_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_YUE_INSTALL_ID) installProgress else null,
             partial = m.YUE_FILES.partial(ctx),
-            supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.musicNpuWrong) },
+            supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
             npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.musicNpuWrong) },
         )
     }
@@ -4501,7 +4501,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             progress = if (installing == MUSIC_FLASH_INSTALL_ID) installProgress else null,
             partial = m.FLASH_FILES.partial(ctx),
             // ⚠⚠ Never offered where it would run on the CPU ([com.abrah.nightmare.music.MusicModel.flashRuns]).
-            supported = DeviceProbe.caps().let { m.flashRuns(it.arch, it.known, it.musicNpuWrong) },
+            supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.FLASH, DeviceProbe.caps()),
         )
     }
 
@@ -4549,8 +4549,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Music models imported through "+" ([com.abrah.nightmare.music.MusicImports], P3) ------------------------
 
-    /** ⭐ One imported music GGUF on the Music tab. */
-    data class MusicImportRow(val name: String, val bytes: Long, val kindLabel: String)
+    /** ⭐ One imported music GGUF on the Music tab. [runs] is false for a YuE2 where YuE2 does not run: its card has no Use. */
+    data class MusicImportRow(val name: String, val bytes: Long, val kindLabel: String, val runs: Boolean = true)
 
     var musicImportRows by mutableStateOf<List<MusicImportRow>>(emptyList())
         private set
@@ -4567,6 +4567,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     name, f.length(),
                     if (kind == com.abrah.nightmare.music.MusicImports.Kind.YUE) com.abrah.nightmare.music.MusicModel.YUE_LABEL
                     else com.abrah.nightmare.music.MusicModel.LABEL,
+                    runs = com.abrah.nightmare.music.MusicNode.runsOn(mi.idOf(name), DeviceProbe.caps()),
                 )
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) { musicImportRows = rows }
@@ -4641,7 +4642,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onDisk = if (ok) m.coverOnDisk(ctx) else m.COVER_FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_COVER_INSTALL_ID) installProgress else null,
             partial = m.COVER_FILES.partial(ctx),
-            supported = DeviceProbe.caps().let { m.yueRuns(it.arch, it.musicNpuWrong) },
+            supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
             npuWrong = DeviceProbe.caps().let { !m.yueRuns(it.arch, it.musicNpuWrong) },
         )
     }
