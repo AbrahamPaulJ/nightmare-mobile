@@ -580,6 +580,9 @@ int main(void) {
     if (CASE == 66) { ROWS = 1; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 320, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
     if (CASE == 67) { ROWS = 1; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 2304, 64, 70, 64, 32, 1, r4, s1, false, false, 0, false); }
     if (CASE == 68) { ROWS = 1; I8 = 2; bad += run(v, vs, HTP_TYPE_MXFP4, 256, 480, 70, 64, 192, 0, r1, s1, true, false, 0, false); }
+    // dit/262: an input scale with neither a channel scale nor a LoRA (Qwen's to_out), INT8 and fp16
+    if (CASE == 69) { I8 = 1; X_SCALE = 1.0f / 32; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, false, false, 0, false); }
+    if (CASE == 70) { X_SCALE = 1.0f / 32; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 192, 70, 64, 64, 0, r1, s1, false, false, 0, false); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }

@@ -1,0 +1,24 @@
+diff --git a/src/model/common/ggml_block.hpp b/src/model/common/ggml_block.hpp
+index 99064cb..c0a8910 100644
+--- a/src/model/common/ggml_block.hpp
++++ b/src/model/common/ggml_block.hpp
+@@ -308,6 +308,19 @@ public:
+             }
+             return out;
+         }
++        // nightmare (dit/262): the scale against fp16 overflow inside the product (as dit/128 has it beside a LoRA), not as two passes
++        // over [dim x tokens]. The bias stays its own add, as without this. NM_LINEAR_SCALE_IN_OP=1 turns it on.
++        static const bool scale_in_op = [] {
++            const char* e = getenv("NM_LINEAR_SCALE_IN_OP");
++            return e != nullptr && atoi(e) != 0;
++        }();
++        if (scale_in_op && scale != 1.f && ctx->weight_adapter == nullptr && ctx->backend != nullptr && x->type == GGML_TYPE_F32 &&
++            x->ne[2] == 1 && x->ne[3] == 1 && ggml_n_dims(w) <= 2 && x->ne[0] == w->ne[0]) {
++            out = ggml_mul_mat_ex_scaled(ctx->ggml_ctx, w, x, nullptr, 0, nullptr, nullptr, nullptr, nullptr, scale);
++            if (ggml_backend_supports_op(ctx->backend, out)) {
++                return linear_bias != nullptr ? ggml_add_inplace(ctx->ggml_ctx, out, linear_bias) : out;
++            }
++        }
+         if (ctx->weight_adapter) {
+             WeightAdapter::ForwardParams forward_params;
+             forward_params.op_type               = WeightAdapter::ForwardParams::op_type_t::OP_LINEAR;

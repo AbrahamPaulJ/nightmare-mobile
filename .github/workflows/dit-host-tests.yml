@@ -103,6 +103,10 @@ jobs:
         run: |
           if ! grep -q '/260-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
           bash backend-patches/dit/tests/260-qwen21-prefix/run.sh /tmp/k/t
+      - name: 262, a Linear's input scale inside the product, no model file
+        run: |
+          if ! grep -q '/262-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/262-linear-scale/run.sh /tmp/k/t
   arm:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20

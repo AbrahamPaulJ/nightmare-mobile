@@ -211,3 +211,4 @@ backend-patches/dit/240-qwen21-fused-blocks.sdcpp.patch
 backend-patches/dit/250-decode-check-flat.sdcpp.patch
 backend-patches/dit/260-qwen21-prefix-cache.sdcpp.patch
 backend-patches/dit/261-hexagon-w8a8-rows-keep.ggml.patch
+backend-patches/dit/262-linear-scale-in-op.sdcpp.patch
