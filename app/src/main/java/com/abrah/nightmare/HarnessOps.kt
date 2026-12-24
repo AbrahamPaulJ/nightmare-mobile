@@ -4391,7 +4391,8 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         try {
             val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 com.abrah.nightmare.music.MusicImports.import(
-                    ctx, f.name, open = { f.inputStream() }, pickMark = { com.abrah.nightmare.LoraLibrary.markOf(f) },
+                    ctx, f.name, open = { f.inputStream() }, pickBytes = f.length(),
+                    pickMark = { com.abrah.nightmare.LoraLibrary.markOf(f) },
                 )
             }
             val kind = got.kind

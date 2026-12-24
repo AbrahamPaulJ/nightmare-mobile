@@ -4353,6 +4353,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     ctx, display,
                     open = { ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("cannot read the picked file") },
                     isCancelled = { cancelInstall },
+                    // ⚠ The pick is read only when an import there has its size (a cloud pick can download whole).
+                    pickBytes = pickedDoc(uri).bytes,
                     pickMark = { pickedMark(uri) },
                 )
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -5601,7 +5603,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * ⭐ [LoraLibrary.markOf] of a picked document, read through its descriptor (two 1 MiB ends, not the whole file).
-     * Null when it cannot be opened or cannot seek (a cloud provider's pipe): [LoraImport.Content.UNKNOWN] then.
+     * Null when it cannot be opened or read: [LoraImport.Content.UNKNOWN] then. A pipe that reports length 0 gives a
+     * mark of length 0, which [LoraImport.contentOf] also takes as unknown (the sizes matched before it is asked).
      */
     private fun pickedMark(uri: android.net.Uri): String? = runCatching {
         getApplication<Application>().contentResolver.openFileDescriptor(uri, "r")?.let { pfd ->

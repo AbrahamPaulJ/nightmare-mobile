@@ -46,8 +46,8 @@ class MusicImportsTest {
     /** A DiT GGUF whose bytes after the header are [fill]: same header, another model. */
     private fun dit(fill: Byte, extra: Int = 64): ByteArray = gguf("acestep-dit") + ByteArray(extra) { fill }
 
-    private fun into(dir: java.io.File, name: String, bytes: ByteArray, mark: String? = null) =
-        MusicImports.importInto(dir, name, open = { bytes.inputStream() }, pickMark = { mark })
+    private fun into(dir: java.io.File, name: String, bytes: ByteArray, mark: String? = null, size: Long = bytes.size.toLong()) =
+        MusicImports.importInto(dir, name, open = { bytes.inputStream() }, pickBytes = size, pickMark = { mark })
 
     /** The pick's mark the way the Models "+" reads it, here from a file holding [bytes]. */
     private fun markOf(bytes: ByteArray): String {
@@ -80,6 +80,31 @@ class MusicImportsTest {
         assertEquals(listOf("my-dit.gguf"), dir.list()!!.toList())
         // A pick whose content could not be read is not taken for it: kept beside it, nothing is lost.
         assertEquals("my-dit_2.gguf", into(dir, "my-dit.gguf", bytes, mark = null).name)
+        assertArrayEquals(bytes, java.io.File(dir, "my-dit.gguf").readBytes())
+    }
+
+    @Test fun `a model imported before as name_2 is found there, not copied again as name_3`() {
+        val dir = tmp.newFolder("music-imports")
+        val first = dit(1)
+        val second = dit(2)
+        into(dir, "my-dit.gguf", first)
+        into(dir, "my-dit.gguf", second, markOf(second))
+        assertEquals(MusicImports.Imported(MusicImports.Kind.ACE_DIT, "my-dit_2.gguf", false), into(dir, "my-dit.gguf", second, markOf(second)))
+        assertEquals(listOf("my-dit.gguf", "my-dit_2.gguf"), dir.list()!!.sorted())
+    }
+
+    @Test fun `a pick whose size is unknown or another is never read, it is copied beside the import`() {
+        val dir = tmp.newFolder("music-imports")
+        val bytes = dit(1)
+        into(dir, "my-dit.gguf", bytes)
+        // A cloud provider can fetch a whole file to open its descriptor: no size it reports, no read of the pick.
+        for (size in listOf(-1L, 0L, bytes.size + 1L)) {
+            val got = MusicImports.importInto(
+                dir, "my-dit.gguf", open = { bytes.inputStream() }, pickBytes = size, pickMark = { error("not read") },
+            )
+            assertTrue(got.copied)
+        }
+        assertEquals(listOf("my-dit.gguf", "my-dit_2.gguf", "my-dit_3.gguf", "my-dit_4.gguf"), dir.list()!!.sorted())
         assertArrayEquals(bytes, java.io.File(dir, "my-dit.gguf").readBytes())
     }
 

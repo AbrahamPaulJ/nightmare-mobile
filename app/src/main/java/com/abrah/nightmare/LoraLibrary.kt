@@ -209,8 +209,9 @@ object LoraLibrary {
 
     /**
      * ⭐ [markOf] read through an open [ch]: a picked document's descriptor ([android.os.ParcelFileDescriptor]) as
-     * well as a file. ⚠ Throws when [ch] cannot seek (a pipe from a cloud provider) or ends early: the caller's
-     * runCatching turns that into "unknown". The format is the stored one (`<length>:<sha-256 hex>`), unchanged.
+     * well as a file. ⚠ Throws when [ch] ends early or a read at a position fails: the caller's runCatching turns
+     * that into "unknown". ⚠ A pipe can report size 0 and so read nothing: its mark then names length 0, which
+     * [LoraImport.contentOf] takes as unknown. The format is the stored one (`<length>:<sha-256 hex>`), unchanged.
      */
     internal fun markOf(ch: java.nio.channels.FileChannel): String {
         val length = ch.size()

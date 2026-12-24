@@ -99,9 +99,10 @@ object MusicImports {
         open: () -> InputStream,
         onBytes: (Long) -> Unit = {},
         isCancelled: () -> Boolean = { false },
+        pickBytes: Long = -1L,
         pickMark: () -> String? = { null },
     ): Imported {
-        val got = importInto(dir(context).apply { mkdirs() }, name, open, onBytes, isCancelled, pickMark)
+        val got = importInto(dir(context).apply { mkdirs() }, name, open, onBytes, isCancelled, pickBytes, pickMark)
         refresh(context)
         return got
     }
@@ -111,8 +112,10 @@ object MusicImports {
      * ⚠⚠ Never over an earlier import (the owner's rule for imports, 2026-12-24: keep both, add _2). The Model id is
      * the file name (`import:<name>`), so a flow naming the earlier model would have run the new one, and a render
      * cached under the name and length ([MusicNode]) could have served the old song for it. So:
-     * - the same file again (its name there and the same content by [com.abrah.nightmare.LoraLibrary.markOf], [pickMark] the pick's
-     *   mark): nothing copied, [Imported.copied] false;
+     * - the same file again (under its name or one of its `_2`, `_3` names, at the provider's size [pickBytes] and
+     *   the same content by [com.abrah.nightmare.LoraLibrary.markOf], [pickMark] the pick's mark): nothing copied,
+     *   [Imported.copied] false. ⚠ The pick is read only when a file there has its size: a cloud provider can fetch
+     *   a whole multi-GB file to open a descriptor, so a size it does not report (-1, 0) means "copy it";
      * - a different file under a taken name, or one whose content could not be read: the next free name
      *   ([LoraImport.freeName]: `x_2.gguf`, then `x_3`), never a shipped one;
      * - the copy lands through [copyWhole] with `replace = false`: a file that appeared meanwhile is not replaced.
@@ -124,6 +127,7 @@ object MusicImports {
         open: () -> InputStream,
         onBytes: (Long) -> Unit = {},
         isCancelled: () -> Boolean = { false },
+        pickBytes: Long = -1L,
         pickMark: () -> String? = { null },
     ): Imported {
         val arch = open().use { architecture(head(it)) }
@@ -134,9 +138,13 @@ object MusicImports {
         // ⚠ Never a shipped file's name: an imported DiT is linked into the shipped models' folder for its run.
         val safe = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").let { if (it.endsWith(".gguf", true)) it else "$it.gguf" }
             .let { if (it in SHIPPED) "imported-$it" else it }
-        val there = File(dir, safe)
-        if (there.isFile && LoraImport.contentOf(there, runCatching { pickMark() }.getOrNull()) == LoraImport.Content.SAME) {
-            return Imported(kind, safe, copied = false)
+        // ⚠ Read once, and only when a file of the pick's size is there.
+        val mark by lazy { runCatching { pickMark() }.getOrNull() }
+        if (pickBytes > 0L) {
+            namesOf(safe).takeWhile { File(dir, it).exists() || it in SHIPPED }.firstOrNull {
+                val f = File(dir, it)
+                f.isFile && f.length() == pickBytes && LoraImport.contentOf(f, mark) == LoraImport.Content.SAME
+            }?.let { return Imported(kind, it, copied = false) }
         }
         val free = LoraImport.freeName(safe) { File(dir, it).exists() || it in SHIPPED }
         copyWhole(
@@ -145,6 +153,14 @@ object MusicImports {
             verify = { if (kindOf(architecture(head(it))) != kind) throw IOException("the copy of $free is not readable") },
         ) { Counting(open(), onBytes, isCancelled) }
         return Imported(kind, free, copied = true)
+    }
+
+    /** [name], then the names [LoraImport.freeName] gives after it: `x_2.gguf`, `x_3.gguf`, ... */
+    private fun namesOf(name: String): Sequence<String> {
+        val dot = name.lastIndexOf('.')
+        val stem = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        return sequenceOf(name) + generateSequence(2) { it + 1 }.map { "${stem}_$it$ext" }
     }
 
     /** The copy's progress and its Cancel, counted as [copyWhole] reads. */

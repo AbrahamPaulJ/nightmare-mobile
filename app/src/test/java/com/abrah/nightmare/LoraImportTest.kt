@@ -441,6 +441,11 @@ class LoraImportTest {
         // Either side unreadable is unknown, never a guess.
         assertEquals(LoraImport.Content.UNKNOWN, LoraImport.contentOf(installed, null))
         assertEquals(LoraImport.Content.UNKNOWN, LoraImport.contentOf(java.io.File(dir, "_loras/gone.safetensors"), channelMark(copy)))
+        // A pick read through a descriptor that lied about its length (a pipe says 0 and reads nothing) is unknown,
+        // never "different": different would let the delete of the original go on.
+        val pipe = java.io.File(dir, "pipe.safetensors").apply { writeBytes(ByteArray(0)) }
+        assertEquals(LoraImport.Content.UNKNOWN, LoraImport.contentOf(installed, channelMark(pipe)))
+        assertTrue(LoraImport.twinIn(listOf(dir), installed.name, installed.length()) { LoraImport.contentOf(it, channelMark(pipe)) })
         // A difference only in the last bytes (past the header) is still another file.
         val tailOnly = file(dir, "Download/t/pytorch_lora_weights.safetensors", 4_000, fill = 1, tail = byteArrayOf(5))
         assertEquals(LoraImport.Content.DIFFERENT, LoraImport.contentOf(installed, channelMark(tailOnly)))

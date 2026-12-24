@@ -187,10 +187,14 @@ internal object LoraImport {
      * ⭐ Whether [installed] holds what the pick holds, by [LoraLibrary.markOf] (its length and its two ends).
      * [pickMark] is the pick's mark read through its descriptor, null when it could not be read.
      * ⚠ Either read failing is [Content.UNKNOWN], never a guess: each caller decides which way unknown falls.
+     * ⚠⚠ Asked only after the two sizes matched, so marks of two LENGTHS are a read that lied, not another file: a
+     * descriptor that is a pipe reports size 0 and reads nothing, which gave "different" and let the delete go on.
+     * That is [Content.UNKNOWN] too. The pick is checked first, so an unreadable pick costs no read of each twin.
      */
     fun contentOf(installed: File, pickMark: String?): Content {
-        val there = LoraLibrary.markOf(installed) ?: return Content.UNKNOWN
         if (pickMark == null) return Content.UNKNOWN
+        val there = LoraLibrary.markOf(installed) ?: return Content.UNKNOWN
+        if (there.substringBefore(':') != pickMark.substringBefore(':')) return Content.UNKNOWN
         return if (there == pickMark) Content.SAME else Content.DIFFERENT
     }
 
