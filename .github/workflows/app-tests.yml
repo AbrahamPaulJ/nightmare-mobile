@@ -25,7 +25,8 @@ name: app-tests
 on:
   push:
     branches: ["ci/**", main]
-    # ⚠ For both kinds of branch: a push that changes nothing but these is not tested.
+    # ⚠ For both kinds of branch: a push that changes nothing but these is not tested, nor is a new branch with no
+    # commit of its own (seen 2026-12-24).
     paths-ignore:
       - "**/*.md"
       - "guide/**"
@@ -175,10 +176,13 @@ jobs:
           # A test task whose inputs match an earlier run is restored from Gradle's build cache, not run again.
           if grep -qE 'Task :app:test[A-Za-z]* FROM-CACHE' "$RUNNER_TEMP/gradle.log"; then
             echo "cached=Results of $(grep -cE 'Task :app:test[A-Za-z]* FROM-CACHE' "$RUNNER_TEMP/gradle.log") test task(s) were restored from Gradle's build cache (the same inputs as an earlier run), not run again." >> "$GITHUB_OUTPUT"
+          elif ! grep -q MavenArtifactFetcher "$RUNNER_TEMP/gradle.log"; then
+            echo "jars=whole" >> "$GITHUB_OUTPUT"  # every test ran, so every Android jar was fetched
           fi
           exit $code
-      # ⚠ Its own step, also after a failed test: a cache action's own save is skipped then.
-      - if: always() && env.SEEDS_CACHE == 'true' && matrix.part != 'windows-2of2' && steps.pick.outputs.mode == 'full' && steps.jars.outputs.cache-hit != 'true'
+      # ⚠ Its own step, also after a failed test: a cache action's own save is skipped then. Never a part of the jars: a
+      # cache cannot be replaced under its key.
+      - if: always() && env.SEEDS_CACHE == 'true' && matrix.part != 'windows-2of2' && steps.pick.outputs.mode == 'full' && steps.run.outputs.jars == 'whole' && steps.jars.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ~/.m2/repository/org/robolectric
