@@ -2,6 +2,8 @@ package com.abrah.nightmare
 
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import com.abrah.nightmare.api.ApiCore
+import com.abrah.nightmare.canvas.Workflow
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -13,6 +15,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume
 import org.junit.Test
@@ -67,6 +70,24 @@ class StopAllUnderApiRenderTest {
             server.close()
             held.forEach { runCatching { it.close() } }
             Backend.abortInFlight()
+        }
+    }
+
+    /**
+     * ⭐ …and while the model still loads, with no request open to cut: the API's job itself is cancelled, or the load
+     * ends and the render starts after the app was closed. No backend is needed: the stop lands before the launch.
+     */
+    @Test(timeout = 60_000)
+    fun stopAndExitEndsAnApiRunThatHasNoRequestOpenYet() {
+        val vm = HarnessViewModel(app)
+        try {
+            val core = ApiCore(app, vm.ops, "api")
+            val run = ApiCore.Prepared("rstoptest", Workflow(Graph(emptyList()), positions = emptyMap()))
+            val result = core.run(run) { name, _ -> if (name == "start") vm.stopAll() }
+            assertEquals("cancelled", result.answer.optString("error"))
+            assertNull("the lock is free again", RunLock.heldBy)
+        } finally {
+            vm.viewModelScope.cancel()
         }
     }
 }

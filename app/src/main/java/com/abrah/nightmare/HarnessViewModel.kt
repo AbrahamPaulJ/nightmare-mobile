@@ -2372,8 +2372,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * starts the next queued one ([installing]'s setter).
      *
      * ⚠ Review concurrency-3: an API client's or the agent's render ([RunLock] held by other than the canvas) sets no
-     * `busy`, so [cancelRun] returns at once, yet the dialog is shown for it and says Stop. Cut it as
-     * `ApiCore.abortRender` does: the client's wait then answers with the failure and frees the lock.
+     * `busy`, so [cancelRun] returns at once, yet the dialog is shown for it and says Stop. Stopped as the
+     * API's own `/cancel` stops it ([com.abrah.nightmare.api.ApiCore.cancelRunning]): the client is answered "cancelled".
      */
     fun stopAll() {
         downloadQueue = emptyList()
@@ -2382,6 +2382,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (RunLock.heldBy.let { it != null && it != BackendIdle.CANVAS }) {
             Backend.abortInFlight()
             HexAnima.cancelConversion()
+            com.abrah.nightmare.api.ApiCore.cancelRunning()
         }
     }
 
