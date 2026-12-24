@@ -172,7 +172,7 @@ class DitRouteTest {
                 Case("a 16-bit or K-quant import", fp8.copy(int8Helps = false), s25, false),
                 Case("Iris, not approved", ModelCatalog.byId("iris_3b_turbo")!!, s25, false),
                 Case("Wan, no Run on", ModelCatalog.WAN22, s25, false),
-                Case("Qwen Turbo on an 8 Gen 3, not measured at its memory cap: a pick only", qwenTurbo, g3, false),
+                Case("Qwen Turbo on an 8 Gen 3", qwenTurbo, g3, true),
                 Case("Qwen Turbo on an 8 Elite Gen 5, not measured: a pick only", qwenTurbo, g5, false),
                 Case("Qwen Turbo on an 8 Gen 2", qwenTurbo, s25.copy(arch = 73, soc = "SM8550"), false),
                 Case("Qwen Turbo on an 8s Gen 4", qwenTurbo, s8g4, false),
@@ -199,10 +199,10 @@ class DitRouteTest {
         }
     }
 
-    /** ⭐ Qwen Turbo: Auto is INT8 on v79 alone; an 8 Gen 3 and an 8 Elite Gen 5 get 16-bit from Auto and INT8 by hand. */
+    /** ⭐ Qwen Turbo: an 8 Elite Gen 5 gets 16-bit from Auto and INT8 by hand. */
     @Test
     fun qwenTurboInt8IsAPickWhereItIsNotMeasured() {
-        for ((arch, soc) in listOf(75 to "SM8650", 81 to "SM8850")) {
+        for ((arch, soc) in listOf(81 to "SM8850")) {
             val c = s25.copy(arch = arch, soc = soc)
             DitRoute.setForTest(emptyMap())
             assertFalse("$soc: Auto is 16-bit", DitRoute.int8(qwenTurbo, c))
