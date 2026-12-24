@@ -2897,7 +2897,7 @@ class SdSampler(
                 kotlinx.coroutines.yield()
                 ctx.dontCache()
                 ctx.warn(ctx.text(R.string.run_hires_not_redrawn, "Hires fix: the detail could not be redrawn. The upscaled picture is kept"))
-                ctx.say("hires fix: ${OpFailure("ultrafix", r.code, r.body).message}")
+                ctx.say("hires fix: ${OpFailure("ultrafix", r.code, r.body).message} [http ${r.code}. ${r.body.take(200)}]")
                 return big
             }
         }

@@ -1049,7 +1049,8 @@ object WanVideoNode : NodeType {
                             "(${w}x$h, ${pass / fps} s). " + mapAdvice(w, h, loras.isNotEmpty()) + " [${r.body}]"
                     )
                 }
-                throw IllegalStateException("node \"${node.id}\": ${com.abrah.nightmare.explainOpFailure(r.code, r.body)}")
+                throw IllegalStateException("node \"${node.id}\": ${com.abrah.nightmare.explainOpFailure(r.code, r.body)}",
+                    RuntimeException("generate_video failed http ${r.code}. ${r.body}"))  // the report's stack keeps the answer as it came
             }
         }
         // ⭐ The battery's heat around the whole clip, every part ([com.abrah.nightmare.BatteryHeat]): a warning when it is

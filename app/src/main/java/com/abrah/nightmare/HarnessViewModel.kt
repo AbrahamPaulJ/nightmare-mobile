@@ -3064,7 +3064,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 )) {
                     is Ops.Result.Err -> {
                         say("ultrafix failed. Http ${out.code} ${out.body.take(200)}", bad = true)
-                        toast(text(R.string.ultrafix_failed, out.body.take(160)))
+                        toast(text(R.string.ultrafix_failed, (engineSays(out.body) ?: out.body.ifBlank { "http ${out.code}" }).take(200)))
                     }
                     is Ops.Result.Ok -> {
                         val bmp = withContext(Dispatchers.IO) {

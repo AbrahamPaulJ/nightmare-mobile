@@ -1,5 +1,6 @@
 package com.abrah.nightmare
 
+import android.util.Log
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 
@@ -1233,6 +1234,8 @@ class Executor(
                     // ⭐ The stack for the error report's share icon — the message
                     // below is all that reaches the screen.
                     if (stopped == null) ErrorReport.record(e)
+                    // ⭐ The engine's answer as it came: the message holds only its sentence ([opFailureMessage]).
+                    if (e is OpFailure) runCatching { Log.w("Nightmare", "${node.id}: $e") }
                     stopped = stopped ?: "${node.id}: ${e.message}"
                     NodeRun(node.id, node.type, Outcome.FAILED,
                         (wallNanos() - n0) / 1_000_000,
