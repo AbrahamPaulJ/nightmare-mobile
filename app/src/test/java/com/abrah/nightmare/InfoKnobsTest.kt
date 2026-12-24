@@ -69,6 +69,15 @@ class InfoKnobsTest {
         assertEquals(withAspect(SdSampler.SD15_SWAP, setOf("steps", "cfg", "scheduler", "width", "height")), r.keys)
     }
 
+    /** ⭐ Which detector read the pose is said for openpose, the only ControlNet that asks one (#214). */
+    @Test
+    fun thePoseDetectorIsListedForOpenposeAlone() {
+        for ((cn, listed) in listOf(SwapInputs.OPENPOSE to true, SwapInputs.CANNY to false, SwapInputs.NONE to false)) {
+            val r = rows(SdSampler.SD15_SWAP, mapOf(SdSampler.CONTROLNET to cn, SdSampler.POSE_DETECTOR to SwapInputs.POSE_WHOLE))
+            assertEquals(cn, listed, SdSampler.POSE_DETECTOR in r)
+        }
+    }
+
     @Test
     fun aDefaultNeodragonClipSaysItsUpscale() {
         assertEquals(Row.Switch(true), rows(VideoSampleNode)["upscale"])

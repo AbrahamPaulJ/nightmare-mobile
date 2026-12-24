@@ -86,14 +86,15 @@ class MusicGatesTest {
     }
 
     /**
-     * ⭐⭐ Songs on a chip without fp16 (8s Gen 3, 8s Gen 4; 7s Gen 3, 7+ Gen 3, 7 Gen 4 since 2026-12-24) or whose self-test failed are made on the CPU. ⚠ [DeviceProbe.Caps.musicNpuWrong],
-     * wider than the picture engine's list: the music engines have no self-test of their own to learn from. Every other chip keeps its route, its key and so its kept songs.
+     * ⭐⭐ Songs on a chip whose fp16 read wrong on a real phone (8s Gen 3, 8s Gen 4, 7 Gen 4) or whose self-test failed are made on the CPU
+     * ([DeviceProbe.Caps.musicNpuWrong]). Every other chip keeps its route, its key and so its kept songs: the 7+ Gen 3 and 7s Gen 3 too,
+     * which only Qualcomm's compiler calls without fp16.
      */
     @Test
     fun aBrokenNpuNeverMakesASong() {
         fun caps(soc: String, arch: Int, measured: Boolean = true) =
             DeviceProbe.Caps(arch = arch, vtcmMb = 8, measured = measured, soc = soc)
-        for ((soc, name) in listOf("SM8635" to "8s Gen 3", "SM8735" to "8s Gen 4", "SM7635" to "7s Gen 3", "SM7675" to "7+ Gen 3", "SM7750" to "7 Gen 4")) {
+        for ((soc, name) in listOf("SM8635" to "8s Gen 3", "SM8735" to "8s Gen 4", "SM7750" to "7 Gen 4")) {
             assertEquals(name, "CPU", MusicNode.chipDevice(caps(soc, 73)))
             assertEquals("$name, from the table alone", "CPU", MusicNode.chipDevice(caps(soc, 73, measured = false)))
             assertFalse("YuE2 and covers are not offered on the $name", caps(soc, 73).let { MusicModel.yueRuns(it.arch, it.musicNpuWrong) })
@@ -101,7 +102,7 @@ class MusicGatesTest {
             assertNotEquals("the noise kept from before is not played again", "", MusicNode.routeKey(caps(soc, 73)))
             assertEquals("not every core for minutes", MusicNode.CPU_THREADS, MusicNode.threadsMost("CPU", caps(soc, 73)))
         }
-        for ((soc, arch) in listOf("SM8550" to 73, "SM8650" to 75, "SM8750" to 79, "SM8850" to 81)) {
+        for ((soc, arch) in listOf("SM8550" to 73, "SM7675" to 73, "SM7635" to 73, "SM8650" to 75, "SM8750" to 79, "SM8850" to 81)) {
             assertEquals(soc, "HTP0", MusicNode.chipDevice(caps(soc, arch)))
             assertEquals("$soc keeps its kept songs", "", MusicNode.routeKey(caps(soc, arch)))
             assertEquals("$soc keeps its threads", 8, MusicNode.threadsMost("HTP0", caps(soc, arch)))

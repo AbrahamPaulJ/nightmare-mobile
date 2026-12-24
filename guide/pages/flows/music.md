@@ -56,9 +56,8 @@ copied twice.
 
 ## How long it takes
 
-On the Snapdragon 8s Gen 3 and 8s Gen 4 the NPU gets music wrong, so ACE-Step 1.5 runs on the processor there and
-takes several times longer. The other music models do not run on those chips yet. The 7+ Gen 3 and 7 Gen 4 are
-treated the same way, because their NPU has no 16-bit mode, which music needs.
+On the Snapdragon 8s Gen 3, 8s Gen 4 and 7 Gen 4 the NPU gets music wrong, so ACE-Step 1.5 runs on the processor there and
+takes several times longer. The other music models do not run on those chips yet.
 
 On a Snapdragon 8 Elite (S25 Ultra), ACE-Step 1.5: a sung 30 s song in about a minute, 3 minutes in about
 6 minutes. If a phone has too little free memory for YuE2 (or, on an 8 Gen 2 or 8 Gen 3, for ACE-Step 1.5 XL), the run says so before it starts and names

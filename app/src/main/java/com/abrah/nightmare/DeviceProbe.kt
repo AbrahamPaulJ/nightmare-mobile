@@ -206,10 +206,11 @@ object DeviceProbe {
         val ditFp16Wrong: Boolean get() = soc.uppercase() in DIT_FP16_WRONG_SOCS
 
         /**
-         * ⭐ Music stays off this NPU: [ditNoHmx], and every chip of [NO_FP16_SOCS]. ⚠ The music engines are not QNN contexts, they run fp16 on
-         * the matrix unit; but unlike the DiT engine they have no self-test to learn from and no 8-bit route, and a wrong one is loud noise.
+         * ⭐ Music stays off this NPU: the DiT engine's rule, [ditNoHmx]. The music engines run fp16 on the matrix unit in our own code, so only
+         * an fp16 read WRONG on a real phone counts: [DIT_FP16_WRONG_SOCS] by name, or this phone's own self-test ([hmxBad]). ⚠ Not the rest
+         * of [NO_FP16_SOCS] (7+ Gen 3, 7s Gen 3): that is Qualcomm's compiler about QNN contexts, and must not take a working NPU route away.
          */
-        val musicNpuWrong: Boolean get() = ditNoHmx || noNpuFp16
+        val musicNpuWrong: Boolean get() = ditNoHmx
 
         /** ⚠ The APK has to carry this arch's Skel, or NPU init fails whatever the model. */
         val staged: Boolean get() = arch in STAGED_ARCHES || arch in PACK_ARCHES
