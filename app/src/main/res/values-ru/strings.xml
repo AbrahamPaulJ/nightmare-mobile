@@ -624,6 +624,8 @@
     <string name="results_import">Импорт картинок</string>
     <string name="results_imported">Импортировано %1$d из %2$d. Картинки без данных Nightmare, ComfyUI или A1111 пропущены.</string>
     <string name="flows_import_png_none">В этой картинке нет потока Nightmare. Он есть только в картинках, сохранённых с включённой записью.</string>
+    <string name="import_too_large_for_adapter">%1$d МБ слишком много для LoRA или эмбеддинга; чекпойнты импортируются в «Модели».</string>
+    <string name="import_is_checkpoint">Это чекпойнт, а не LoRA или эмбеддинг; чекпойнты импортируются в «Модели».</string>
     <string name="flows_import_png_foreign">Прочитано из картинки %1$s: %2$s. Она сделана моделью %3$s; этот поток использует модель, выбранную здесь.</string>
     <string name="import_read_prompt">промпт</string>
     <string name="inspector_reference_size">Размер референса</string>

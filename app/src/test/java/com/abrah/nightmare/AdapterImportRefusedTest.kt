@@ -1,0 +1,108 @@
+package com.abrah.nightmare
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowContentResolver
+import org.robolectric.shadows.ShadowStatFs
+
+/**
+ * ⭐ The LoRA and embedding imports refuse a picked checkpoint before a byte is copied ([ImportGuard]): they copied
+ * any `.safetensors` whole, gigabytes included, and listed it as a LoRA.
+ */
+@RunWith(RobolectricTestRunner::class)
+class AdapterImportRefusedTest {
+    private val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val vm = HarnessViewModel(app)
+    private val picked = File(app.cacheDir, "picked.bin")
+
+    @After
+    fun stop() {
+        vm.viewModelScope.cancel()
+        picked.delete()
+    }
+
+    private fun safetensors(json: String): ByteArray {
+        val body = json.toByteArray()
+        val head = ByteArray(8)
+        var n = body.size.toLong()
+        for (i in 0 until 8) { head[i] = (n and 0xFF).toByte(); n = n shr 8 }
+        return head + body + ByteArray(64)
+    }
+
+    /** A picker document named [name] holding [bytes], whose provider says its SIZE is [size] (null: no SIZE column). */
+    private fun pick(authority: String, name: String, bytes: ByteArray, size: Long?): Uri {
+        picked.writeBytes(bytes)
+        ShadowContentResolver.registerProviderInternal(authority, object : ContentProvider() {
+            override fun onCreate() = true
+            override fun query(u: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) =
+                if (size == null) MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME)).apply { addRow(arrayOf(name)) }
+                else MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf(name, size)) }
+            override fun openFile(u: Uri, mode: String) = ParcelFileDescriptor.open(picked, ParcelFileDescriptor.MODE_READ_ONLY)
+            override fun getType(u: Uri): String? = null
+            override fun insert(u: Uri, v: ContentValues?): Uri? = null
+            override fun delete(u: Uri, s: String?, a: Array<String>?) = 0
+            override fun update(u: Uri, v: ContentValues?, s: String?, a: Array<String>?) = 0
+        })
+        val uri = Uri.parse("content://$authority/1")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { picked.inputStream() }
+        return uri
+    }
+
+    private fun awaitError(): String {
+        val until = System.currentTimeMillis() + 10_000
+        while (vm.modelError == null && System.currentTimeMillis() < until) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        return vm.modelError.orEmpty()
+    }
+
+    @Test
+    fun aLoraPickOverTheCapIsRefusedAndNotCopied() {
+        val name = "sdxl_checkpoint.safetensors"
+        val uri = pick("picked-big", name, safetensors("""{"lora_unet_x.lora_down.weight":{}}"""), 6L shl 30)
+        vm.importLora(uri)
+        val error = awaitError()
+        assertTrue(error, error.contains(app.getString(R.string.import_too_large_for_adapter, 6144L)))
+        assertFalse(File(BackendProcess.lorasDir(app), name).exists())
+    }
+
+    @Test
+    fun anEmbeddingPickThatIsAnSd15CheckpointIsRefusedAndNotCopied() {
+        val name = "v1-5-pruned.safetensors"
+        val sd15 = safetensors("""{"model.diffusion_model.input_blocks.0.0.weight":{}}""")
+        vm.importEmbedding(pick("picked-sd15", name, sd15, null))
+        val error = awaitError()
+        assertTrue(error, error.contains(app.getString(R.string.import_is_checkpoint)))
+        assertFalse(File(BackendProcess.embeddingsDir(app), name).exists())
+    }
+
+    @Test
+    fun aLoraThatDoesNotFitIsRefusedBeforeTheCopy() {
+        val name = "fits_not.safetensors"
+        val dir = BackendProcess.lorasDir(app).apply { mkdirs() }
+        // ⚠ 4 KB blocks: 16 free, 64 KB, for a LoRA the provider says is 100 MB.
+        ShadowStatFs.registerStats(dir.absolutePath, 1 shl 20, 16, 16)
+        val uri = pick("picked-full", name, safetensors("""{"lora_unet_x.lora_down.weight":{}}"""), 100L shl 20)
+        vm.importLora(uri)
+        val error = awaitError()
+        assertTrue(error, error.contains("not enough free space"))
+        assertFalse(File(dir, name).exists())
+    }
+}

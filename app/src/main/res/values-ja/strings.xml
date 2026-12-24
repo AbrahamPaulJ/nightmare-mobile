@@ -623,6 +623,8 @@
 <string name="results_import">画像をインポート</string>
 <string name="results_imported">%2$d 件中 %1$d 件をインポートしました。Nightmare、ComfyUI、A1111 の情報がない画像はスキップされました。</string>
 <string name="flows_import_png_none">この画像には Nightmare のフローが含まれていません。フローが入っているのは、「作り方を書き込む」をオンにして保存した画像だけです。</string>
+<string name="import_too_large_for_adapter">%1$d MB は LoRA や埋め込みには大きすぎるため、チェックポイントなら「モデル」から取り込んでください。</string>
+<string name="import_is_checkpoint">これは LoRA や埋め込みではなくチェックポイントなので、「モデル」から取り込んでください。</string>
 <string name="flows_import_png_foreign">%1$s の画像から読み込みました：%2$s。この画像は %3$s で作成されています。このフローではここで選択したモデルを使います。</string>
 <string name="import_read_prompt">プロンプト</string>
 <string name="inspector_reference_size">参照サイズ</string>

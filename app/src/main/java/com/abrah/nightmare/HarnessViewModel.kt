@@ -1349,6 +1349,39 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
         }.getOrNull()
 
+    /** The provider's SIZE of a picked document, -1 when it does not say. ⚠ A null projection, as [uriDisplayName]. */
+    private fun uriSize(uri: android.net.Uri): Long =
+        runCatching {
+            getApplication<Application>().contentResolver
+                .query(uri, null, null, null, null)?.use { c ->
+                    val i = c.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                    if (i >= 0 && c.moveToFirst() && !c.isNull(i)) c.getLong(i) else null
+                }
+        }.getOrNull() ?: -1L
+
+    /**
+     * ⭐ A picked LoRA or embedding that is not one is refused in one sentence before a byte is copied
+     * ([ImportGuard]: over the CivitAI cap, or an SD checkpoint's header), and one that does not fit in [dir] too.
+     * Throws; the import's failure line says why.
+     */
+    private fun refuseNotAdapter(uri: android.net.Uri, displayName: String, dir: java.io.File) {
+        val ctx = getApplication<Application>()
+        val bytes = uriSize(uri)
+        val kind = {
+            runCatching {
+                CustomModels.sniffImport(displayName) {
+                    ctx.contentResolver.openInputStream(uri) ?: throw java.io.IOException("could not read that file")
+                }
+            }.getOrNull()
+        }
+        when (val r = ImportGuard.refusal(bytes, kind)) {
+            is ImportGuard.Refusal.TooLarge -> throw java.io.IOException(ctx.getString(R.string.import_too_large_for_adapter, r.mb))
+            ImportGuard.Refusal.Checkpoint -> throw java.io.IOException(ctx.getString(R.string.import_is_checkpoint))
+            null -> Unit
+        }
+        if (bytes > 0) ModelInstaller.requireFreeSpace(dir, bytes)
+    }
+
     fun deleteSaved(name: String) {
         store.delete(name)
         dropDraft("saved:$name")
@@ -5456,6 +5489,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     "only .safetensors files are supported"
                 }
                 val dir = BackendProcess.lorasDir(ctx).apply { mkdirs() }
+                refuseNotAdapter(uri, displayName, dir)
                 // ⚠ No comma: a node's `loras` param is a comma list ([LoraSpec]).
                 val safeName = java.io.File(displayName).name.replace(',', '_')
                     .ifBlank { "lora_${System.currentTimeMillis()}.safetensors" }
@@ -5943,6 +5977,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     "only .safetensors files are supported"
                 }
                 val dir = BackendProcess.embeddingsDir(ctx).apply { mkdirs() }
+                refuseNotAdapter(uri, displayName, dir)
                 // ⚠⚠ `.name`, never the raw display name: a content provider's
                 // DISPLAY_NAME is untrusted text, and the same zip-slip shape
                 // `PluginInstaller` guards against (a name carrying `../`)

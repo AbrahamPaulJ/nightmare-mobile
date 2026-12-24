@@ -609,6 +609,8 @@
     <string name="results_import">导入图片</string>
     <string name="results_imported">已导入 %1$d / %2$d。没有 Nightmare、ComfyUI 或 A1111 信息的图片已跳过。</string>
     <string name="flows_import_png_none">这张图片里没有 Nightmare 流程。只有开启写入后保存的图片才带有流程。</string>
+    <string name="import_too_large_for_adapter">%1$d MB 对 LoRA 或嵌入来说太大了；检查点请在“模型”中导入。</string>
+    <string name="import_is_checkpoint">这是检查点，不是 LoRA 或嵌入；检查点请在“模型”中导入。</string>
     <string name="flows_import_png_foreign">已从 %1$s 图片读取：%2$s。它由 %3$s 生成；此流程使用这里选中的模型。</string>
     <string name="import_read_prompt">提示词</string>
     <string name="inspector_reference_size">参考图尺寸</string>
