@@ -399,9 +399,9 @@ object VisionDescriber : DescribeModel {
                 val big = source.kind.big
                 val next = nextRoute(route, msg, picture, fileOk, pinned, big)
                 if (next == null) {
-                    // ⭐ An 8B or 9B that did not load on two sessions: remembered, so the next call passes over it
-                    // ([PromptSources.usable]) instead of trying it again or walking it down to the CPU.
-                    if (big && msg.startsWith(LOAD_FAILED) && fileOk && !pinned) {
+                    // ⭐ An 8B or 9B that did not load on two sessions, or whose process was killed: remembered, so the next
+                    // call passes over it ([PromptSources.usable]) instead of trying it again or walking it down to the CPU.
+                    if (remembersBigFailure(msg, big, route == first, fileOk, pinned)) {
                         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                             .putString(PromptSources.prefKey(KEY_DEVICES, source), "none").apply()
                     }
@@ -417,8 +417,25 @@ object VisionDescriber : DescribeModel {
         }
     }
 
+    /**
+     * ⭐ Whether a big model's [error] is remembered as "did not load here" (`devices:<key>` = `none`), so the next call
+     * passes over it. Not only the engine's own refusal: on a 12 GB phone the likelier end of a 5 GB model is the
+     * low-memory killer taking the `:vlm` process ([PROCESS_ENDED]), or no memory left for the context ([CONTEXT_FAILED]).
+     * Without them every Enhance tap loaded the 9B again and was killed again. Those two only on the [firstRoute]; never
+     * for a file that is not whole ([fileOk]) or sessions the harness pinned ([pinned]).
+     */
+    internal fun remembersBigFailure(error: String, big: Boolean, firstRoute: Boolean, fileOk: Boolean, pinned: Boolean): Boolean =
+        big && fileOk && !pinned &&
+            (error.startsWith(LOAD_FAILED) || (firstRoute && (error == PROCESS_ENDED || error.startsWith(CONTEXT_FAILED))))
+
     /** The engine's words for a model it could not open (`engines/vlm/nmvlm.cpp`). */
     private const val LOAD_FAILED = "could not load the model"
+
+    /** The engine's words when the model loaded and its context did not (`engines/vlm/nmvlm.cpp`). */
+    private const val CONTEXT_FAILED = "could not create a context"
+
+    /** What [call] says when the `:vlm` process died under it (a native crash, or the low-memory killer). */
+    internal const val PROCESS_ENDED = "the vision model's process ended"
 
     /** The engine's words when `mtmd_helper_eval_chunks` (the picture's encode, then its tokens' decode) fails. */
     private const val PICTURE_FAILED = "reading the picture failed"
@@ -589,7 +606,7 @@ object VisionDescriber : DescribeModel {
             }
             // ⚠ The process died (a native crash, or the low-memory killer): say so rather than wait forever.
             override fun onServiceDisconnected(name: ComponentName?) {
-                if (error == null && result == null) error = "the vision model's process ended"
+                if (error == null && result == null) error = PROCESS_ENDED
                 done.countDown()
             }
         }

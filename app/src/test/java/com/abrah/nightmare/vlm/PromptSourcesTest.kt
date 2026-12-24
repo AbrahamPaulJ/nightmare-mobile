@@ -131,6 +131,26 @@ class PromptSourcesTest {
     }
 
     @Test
+    fun aBigModelKilledOrWithoutAContextIsRememberedToo() {
+        fun remembers(error: String, big: Boolean = true, first: Boolean = true, fileOk: Boolean = true, pinned: Boolean = false) =
+            VisionDescriber.remembersBigFailure(error, big, first, fileOk, pinned)
+        val ctx = "could not create a context of 4096 tokens"
+        assertTrue(remembers("could not load the model /m/moss_image/llm.gguf"))
+        // ⭐ The low-memory killer taking the 9B's process, and no memory for its context: passed over next time.
+        assertTrue(remembers(VisionDescriber.PROCESS_ENDED))
+        assertTrue(remembers(ctx))
+        // ⚠ Only on the first route, for a whole file, on sessions the harness did not pin, and only for a big model.
+        assertFalse(remembers(VisionDescriber.PROCESS_ENDED, first = false))
+        assertFalse(remembers(ctx, fileOk = false))
+        assertFalse(remembers(VisionDescriber.PROCESS_ENDED, pinned = true))
+        assertFalse(remembers(VisionDescriber.PROCESS_ENDED, big = false))
+        assertFalse(remembers("could not load the model /m/qwen3vl4b/model.gguf", big = false))
+        // Other errors are not a load failure.
+        assertFalse(remembers("reading the picture failed (1)"))
+        assertFalse(remembers("the vision model did not answer in 10 minutes"))
+    }
+
+    @Test
     fun theHarnessPinTakesAnInstalledKind() {
         val all = phone(true, PromptSources.VL4B to "krea2_turbo", PromptSources.QWEN35_9B to "moss_image")
         assertEquals(Kind.VL4B, PromptSources.pick(all, false, v79, pin = Kind.VL4B)?.kind)
