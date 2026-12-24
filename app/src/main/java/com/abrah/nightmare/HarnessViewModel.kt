@@ -9745,12 +9745,28 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐⭐ Which knobs are listed and how they read: [InfoKnobs] (the owner, 2026-12-24: a setting that was not applied
         // is left out, not shown as "false"). ⚠ A knob for a picture that is not wired did nothing, so it is not listed
         // either (a tester, 2026-10-22: "Denoise: 0.65" on every Text to image, "why is this fixed and unadjustable?").
+        // ⚠ The frame past the photo: an inpaint's outpaint, an edit's padding.
+        val padded = CropGeometry.photoInFrame(
+            p["x"]?.toFloatOrNull() ?: 0f, p["y"]?.toFloatOrNull() ?: 0f,
+            p["w"]?.toFloatOrNull() ?: 1f, p["h"]?.toFloatOrNull() ?: 1f,
+        ) != null
         val facts = InfoKnobs.Facts(
             image = s.inputs["image"] != null,
             reference = s.inputs["reference"] != null,
-            mask = s.inputs["mask"] != null || !MaskNode.opsOf(s.type, s.params).isNullOrBlank(),
+            // ⚠⚠ Every way the inpaint run masks ([SdSampler]'s "nothing masked" check), not only painting: an outpaint
+            // with nothing painted lost its Only masked, Stitch, Grow and Feather rows. ⚠ A cleared mask is "~0.02,0",
+            // not blank, so it is decoded: an empty one is no mask.
+            mask = s.type in INPAINT_TYPES && (
+                s.inputs[SdSampler.MASK_PORT] != null ||
+                    !p[SdSampler.MASK_IMAGE].isNullOrBlank() ||
+                    MaskNode.opsOf(s.type, s.params)?.let { !MaskState.decode(it).isEmpty } == true ||
+                    AddObjects.of(p).isNotEmpty() ||
+                    MossLayout.read(p[MossLayout.PARAM]).boxes.isNotEmpty() ||
+                    padded
+                ),
             objects = AddObjects.decode(p[AddObjects.PARAM]).isNotEmpty(),
             padHidden = padRuleOf(s).hidesPadChoice,
+            padded = padded,
             // ⚠ A feature the Swap model's conversion dropped is ignored by the render ([SdSampler]'s swapInputs).
             features = (type as? SdSampler)?.takeIf { it.family == Family.SD15_SWAP || it.family == Family.SDXL_SWAP }
                 ?.let { t -> ModelCatalog.byId(p["model"].orEmpty())?.featureSet ?: ModelFeatures.defaultFor(t.family) },

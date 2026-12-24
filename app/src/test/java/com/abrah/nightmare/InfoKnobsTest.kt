@@ -161,13 +161,32 @@ class InfoKnobsTest {
         // ⚠ Image to image always pads with the blurred mirror: "Pad: black" named a fill that was never used.
         val pad = Widget(CropNode.PAD, "string", CropNode.PAD_BLACK, options = listOf(CropNode.PAD_BLACK, CropNode.PAD_BLUR))
         assertEquals(Row.Omit, InfoKnobs.row(pad, CropNode.PAD_BLACK, emptyMap(), Facts(image = true, padHidden = true)))
-        assertEquals(Row.Value(CropNode.PAD_BLUR), InfoKnobs.row(pad, CropNode.PAD_BLUR, emptyMap(), Facts(image = true)))
+        assertEquals(
+            Row.Value(CropNode.PAD_BLUR),
+            InfoKnobs.row(pad, CropNode.PAD_BLUR, emptyMap(), Facts(image = true, padded = true)),
+        )
+        // ⚠ No bars when the frame stays inside the photo: nothing was filled.
+        assertEquals(Row.Omit, InfoKnobs.row(pad, CropNode.PAD_BLUR, emptyMap(), Facts(image = true)))
         // Add objects with none placed; the editor's own switches never.
         val objects = Widget(AddObjects.ENABLE, "bool", "true")
         assertEquals(Row.Omit, InfoKnobs.row(objects, "true", emptyMap(), Facts(image = true)))
         assertEquals(Row.Switch(true), InfoKnobs.row(objects, "true", emptyMap(), Facts(image = true, objects = true)))
         assertEquals("its default is the last choice", Row.Omit, InfoKnobs.row(objects, "false", emptyMap(), Facts(objects = true)))
         assertEquals(Row.Omit, InfoKnobs.row(Widget(SdSampler.TAP_SELECT, "bool", "true"), "true", emptyMap(), Facts(mask = true)))
+    }
+
+    /**
+     * ⚠ A value at its default is still a setting unless it means unused: Ref max "Original" is the reference untouched,
+     * but MiniMax H3 Image's default 1024 is the edge it read the reference at.
+     */
+    @Test
+    fun refMaxIsLeftOutOnlyWhenTheReferenceIsUntouched() {
+        val sd = Widget(SdSampler.REF_MAX, "string", SdSampler.REF_ORIGINAL, options = SdSampler.REF_SIZES)
+        assertEquals(Row.Omit, InfoKnobs.row(sd, SdSampler.REF_ORIGINAL, emptyMap(), Facts(reference = true)))
+        assertEquals(Row.Value("768"), InfoKnobs.row(sd, "768", emptyMap(), Facts(reference = true)))
+        assertEquals(Row.Omit, InfoKnobs.row(sd, "768", emptyMap(), Facts()))
+        val h3 = Widget(SdSampler.REF_MAX, "string", "1024", options = H3ImageEdit.READ_EDGES)
+        assertEquals(Row.Value("1024"), InfoKnobs.row(h3, "1024", emptyMap(), Facts(reference = true)))
     }
 
     /** ⚠ A switch always reads on or off: nothing here is ever "true" or "false". */

@@ -34,9 +34,11 @@ object InfoKnobs {
      *
      * @param image a picture is wired into `image`
      * @param reference a picture is wired into `reference`
-     * @param mask a mask is painted or wired
+     * @param mask the render had a mask: painted, wired, loaded in the mask editor, placed objects, MOSS layout boxes, or
+     *   an outpaint frame past the photo ([padded]). ⚠ Not "something is painted": an outpaint needs no painting.
      * @param objects Add objects has objects placed ([AddObjects.PARAM])
      * @param padHidden the page shows no Pad choice for this node ([PadRule.hidesPadChoice])
+     * @param padded the frame runs off the photo ([CropGeometry.photoInFrame]), so there are bars for Pad to fill
      * @param features a Swap model's features ([ModelFeatures]), null where nothing is gated by them
      */
     data class Facts(
@@ -45,6 +47,7 @@ object InfoKnobs {
         val mask: Boolean = false,
         val objects: Boolean = false,
         val padHidden: Boolean = false,
+        val padded: Boolean = false,
         val features: Set<String>? = null,
     )
 
@@ -101,7 +104,8 @@ object InfoKnobs {
         return when (name) {
             // ⚠ Read only with a picture going in.
             "denoise", SdSampler.ALLOW_PAD -> f.image
-            CropNode.PAD -> f.image && !f.padHidden
+            // ⚠ The fill of the bars: none when the frame stays inside the photo.
+            CropNode.PAD -> f.image && !f.padHidden && f.padded
             SdSampler.REF_MAX -> f.reference
             SdSampler.SUBSEED -> (p[SdSampler.SUBSEED_STRENGTH]?.toDoubleOrNull() ?: 0.0) > 0.0
             com.abrah.nightmare.detail.Detailer.DETAIL_DENOISE, com.abrah.nightmare.detail.Detailer.FIX_SEED -> fixOn(p)
@@ -137,8 +141,9 @@ object InfoKnobs {
         UNUSED_AT[name]?.let { off -> if (v.toDoubleOrNull() == off) return Row.Omit }
         if (w.options != null && v.lowercase() in OFF_CHOICES) return Row.Omit
         if (AUTO_AT[name] == v) return Row.Omit
-        // ⚠ The reference's size at its default is the reference untouched (or H3 Image's least).
-        if (name == SdSampler.REF_MAX && v == w.default) return Row.Omit
+        // ⚠ "Original" is the reference untouched. ⚠⚠ Not "at its default": MiniMax H3 Image's default 1024 is the edge it
+        // READ the reference at, a real setting with a cost ([H3ImageEdit.READ_EDGES]).
+        if (name == SdSampler.REF_MAX && v == SdSampler.REF_ORIGINAL) return Row.Omit
         return Row.Value(v)
     }
 
