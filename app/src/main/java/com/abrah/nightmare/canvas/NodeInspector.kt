@@ -1446,8 +1446,8 @@ internal fun NodeInspectorBody(
         if (node.type == com.abrah.nightmare.music.MusicNode.name) musicModelRow()
         // ⭐ The Music node's too (P2, 2026-12-13): the same row and picker, ACE-Step and YuE2 LoRAs; none for
         // ACE-Music V1 Flash, which takes no LoRA ([com.abrah.nightmare.music.MusicNode.unusedKnobs]).
-        if (node.type in com.abrah.nightmare.WAN_TYPES ||
-            (node.type == com.abrah.nightmare.music.MusicNode.name && !hiddenKnob(node, com.abrah.nightmare.SdSampler.LORAS))
+        if ((node.type in com.abrah.nightmare.WAN_TYPES || node.type == com.abrah.nightmare.music.MusicNode.name) &&
+            !hiddenKnob(node, com.abrah.nightmare.SdSampler.LORAS)
         ) wanLoraRow()
         // ⭐ ACE-Music V1 Flash's licence credit, on the page where its music is made ([FlashCredit]).
         val flashCreditRow: @Composable () -> Unit = { FlashCredit() }

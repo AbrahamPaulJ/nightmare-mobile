@@ -2,7 +2,10 @@ package com.abrah.nightmare.canvas
 
 import com.abrah.nightmare.DeviceProbe
 import com.abrah.nightmare.Node
+import com.abrah.nightmare.Prefs
+import com.abrah.nightmare.SdSampler
 import com.abrah.nightmare.npu.H3Node
+import com.abrah.nightmare.npu.WanA14Node
 import com.abrah.nightmare.npu.WanParts
 import com.abrah.nightmare.npu.WanVideoNode
 import org.junit.After
@@ -51,6 +54,22 @@ class DeadKnobsTest {
         assertTrue("on MiniMax H3 too", hiddenKnob(Node("h", H3Node.name), WanVideoNode.SMOOTH))
         DeviceProbe.measuredForTest(caps(75, "SM8650"))
         assertFalse("an 8 Gen 3", hiddenKnob(clip, WanVideoNode.SMOOTH))
+    }
+
+    /** knob-parity-4: the 8 Gen 1's own Wan kernels take no LoRA; off the route, and on the other video models, the row stays. */
+    @Test
+    fun noLoraRowOnTheEightGen1Route() {
+        Prefs.hexAnimaForce = true
+        try {
+            assertTrue("Wan on the route", hiddenKnob(wan(), SdSampler.LORAS))
+            assertFalse("the 14B is not on the route", hiddenKnob(Node("a", WanA14Node.name), SdSampler.LORAS))
+            Prefs.v69Npu = false
+            assertFalse("the route turned off", hiddenKnob(wan(), SdSampler.LORAS))
+        } finally {
+            Prefs.hexAnimaForce = false
+            Prefs.v69Npu = true
+        }
+        assertFalse("another phone", hiddenKnob(wan(), SdSampler.LORAS))
     }
 
     /** ⚠ MiniMax H3's shortest length is 22 frames, never a still: its switch stays. */

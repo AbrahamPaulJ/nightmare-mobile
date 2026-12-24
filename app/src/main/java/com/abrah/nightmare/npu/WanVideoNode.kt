@@ -290,6 +290,9 @@ object WanVideoNode : NodeType {
     /** ⭐ Smooth motion is on and has frames to work on: what the Run asks IFRNet for. */
     internal fun smooths(node: Node): Boolean = node.params[SMOOTH] == "true" && !isStill(node)
 
+    /** ⭐ The 8 Gen 1's own kernels take no LoRA ([runClip]'s `gen1`): its LoRA row is not drawn (review knob-parity-4). */
+    internal fun lorasUnread(node: Node): Boolean = node.type == name && onGen1()
+
     /** ⚠ Before every request on the 8 Gen 1's route ([com.abrah.nightmare.HexAnima.wanWork]). */
     private fun readyRoute(ctx: NodeCtx, spec: com.abrah.nightmare.ModelSpec) {
         if (spec == ModelCatalog.WAN22 && onGen1()) ctx.android?.let { com.abrah.nightmare.HexAnima.wanWork(it) }

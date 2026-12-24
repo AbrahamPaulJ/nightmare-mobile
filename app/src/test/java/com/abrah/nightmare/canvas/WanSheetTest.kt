@@ -53,6 +53,30 @@ class WanSheetTest {
         rule.onAllNodesWithText("Smooth motion").assertCountEquals(1)
     }
 
+    /** ⭐ Review knob-parity-4: on the 8 Gen 1's route Wan takes no LoRA, so the sheet has no LoRA row. */
+    @Test
+    fun noLoraRowOnTheEightGen1Route() {
+        val wan = com.abrah.nightmare.npu.WanVideoNode
+        com.abrah.nightmare.Prefs.hexAnimaForce = true
+        try {
+            rule.setContent {
+                MaterialTheme {
+                    NodeInspectorBody(
+                        nodeId = "video",
+                        node = Node("video", wan.name, params = mapOf("seed" to "0")),
+                        type = wan,
+                        onSetParam = { _, _, _ -> },
+                        onDelete = {},
+                        onReset = {},
+                    )
+                }
+            }
+            rule.onAllNodesWithText("LoRA", substring = true).assertCountEquals(0)
+        } finally {
+            com.abrah.nightmare.Prefs.hexAnimaForce = false
+        }
+    }
+
     /** ⭐ The 14B's own size advice under the picker (its timings), never the 5B's "three times faster". */
     @Test
     fun theWan14ShowsItsOwnSizeAdvice() {
