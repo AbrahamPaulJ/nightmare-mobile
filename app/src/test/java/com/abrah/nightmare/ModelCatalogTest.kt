@@ -391,6 +391,37 @@ class ModelCatalogTest {
         assertEquals("CONCAT", BackendProcess.lowArchOpFilter(75, int8Only = true))
     }
 
+    /**
+     * ⭐ Z-Image's SwiGLU goes back on the NPU on an INT8-only v73 launch (8s Gen 3 / 8s Gen 4): its rows are 40,960 B, under
+     * the 64 KB stride that faulted, and the S25 forced to v73 ran it there clean. Klein (whose wide rows faulted, never rerun
+     * on v73 since) and MOSS keep `SWIGLU` on the CPU; the fp16 v73 filter and v75 do not change for anyone.
+     */
+    @Test
+    fun zImageKeepsSwigluOnTheNpuOnInt8OnlyV73() {
+        // The INT8-only v73 launch: only Z-Image changes.
+        assertEquals("CONCAT", BackendProcess.lowArchOpFilter(73, int8Only = true, family = Family.ZIMAGE))
+        for (f in listOf(Family.FLUX2, Family.FLUX3, Family.MOSS, Family.KREA2, Family.ANIMA_DIT)) {
+            assertEquals(f.name, "CONCAT|SWIGLU", BackendProcess.lowArchOpFilter(73, int8Only = true, family = f))
+        }
+        // v69 has the same 16-bit descriptors: the same rule.
+        assertEquals("CONCAT", BackendProcess.lowArchOpFilter(69, int8Only = true, family = Family.ZIMAGE))
+        assertEquals("CONCAT|SWIGLU", BackendProcess.lowArchOpFilter(69, int8Only = true, family = Family.FLUX2))
+        // The fp16 v73 branch (8 Gen 2) is unchanged for Z-Image, and v75 for everyone.
+        assertEquals("CONV_2D_UPSCALE|CONCAT|SWIGLU|SITU", BackendProcess.lowArchOpFilter(73, family = Family.ZIMAGE))
+        assertEquals("CONV_2D_UPSCALE|CONCAT", BackendProcess.lowArchOpFilter(75, family = Family.ZIMAGE))
+        assertEquals("CONCAT", BackendProcess.lowArchOpFilter(75, int8Only = true, family = Family.FLUX2))
+        // Both catalogue entries of the family take it: Z-Image Turbo and NitroFusion 2 (the same blocks).
+        for (id in listOf("z_image_turbo", "nitrofusion2")) {
+            val spec = ModelCatalog.byId(id)
+            assertNotNull(id, spec)
+            assertEquals(id, "CONCAT", BackendProcess.lowArchOpFilter(73, int8Only = true, family = spec!!.family))
+        }
+        assertEquals(
+            "CONCAT|SWIGLU",
+            BackendProcess.lowArchOpFilter(73, int8Only = true, family = ModelCatalog.byId("flux2_klein_4b")!!.family),
+        )
+    }
+
     /** ⭐ MOSS-Image's own encoder (24 Q5_K `ssm_out` blocks, measured) passes the NPU-type check; another size does not. */
     @Test
     fun theCataloguesOwnEncoderSkipsTheTypeCheck() {

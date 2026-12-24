@@ -2,6 +2,8 @@ package com.abrah.nightmare.music
 
 import android.content.Context
 import com.abrah.nightmare.GgufHeader
+import com.abrah.nightmare.LoraImport
+import com.abrah.nightmare.copyWhole
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -84,9 +86,12 @@ object MusicImports {
             .toMap()
     }
 
+    /** What an import did: the model's [kind], the file [name] it is kept under, and whether it was [copied]. */
+    data class Imported(val kind: Kind, val name: String, val copied: Boolean)
+
     /**
      * ⭐ Imports [name] from [open]: the header first (a refusal costs no copy), then the file, then the header again
-     * from the copy. Returns its kind. ⚠ Blocking.
+     * from the copy ([importInto]). ⚠ Blocking.
      */
     fun import(
         context: Context,
@@ -94,7 +99,37 @@ object MusicImports {
         open: () -> InputStream,
         onBytes: (Long) -> Unit = {},
         isCancelled: () -> Boolean = { false },
-    ): Kind {
+        pickBytes: Long = -1L,
+        pickMark: () -> String? = { null },
+    ): Imported {
+        val got = importInto(dir(context).apply { mkdirs() }, name, open, onBytes, isCancelled, pickBytes, pickMark)
+        refresh(context)
+        return got
+    }
+
+    /**
+     * ⭐⭐ [import] into [dir], without a Context (tested on the JVM).
+     * ⚠⚠ Never over an earlier import (the owner's rule for imports, 2026-12-24: keep both, add _2). The Model id is
+     * the file name (`import:<name>`), so a flow naming the earlier model would have run the new one, and a render
+     * cached under the name and length ([MusicNode]) could have served the old song for it. So:
+     * - the same file again (under its name or one of its `_2`, `_3` names, at the provider's size [pickBytes] and
+     *   the same content by [com.abrah.nightmare.LoraLibrary.markOf], [pickMark] the pick's mark): nothing copied,
+     *   [Imported.copied] false. ⚠ The pick is read only when a file there has its size: a cloud provider can fetch
+     *   a whole multi-GB file to open a descriptor, so a size it does not report (-1, 0) means "copy it";
+     * - a different file under a taken name, or one whose content could not be read: the next free name
+     *   ([LoraImport.freeName]: `x_2.gguf`, then `x_3`), never a shipped one;
+     * - the copy lands through [copyWhole] with `replace = false`: a file that appeared meanwhile is not replaced.
+     * ⚠ The music import never deletes its original, so an unreadable pick only ever costs a duplicate.
+     */
+    internal fun importInto(
+        dir: File,
+        name: String,
+        open: () -> InputStream,
+        onBytes: (Long) -> Unit = {},
+        isCancelled: () -> Boolean = { false },
+        pickBytes: Long = -1L,
+        pickMark: () -> String? = { null },
+    ): Imported {
         val arch = open().use { architecture(head(it)) }
         val kind = kindOf(arch) ?: throw IOException(
             "this is not a music model the app runs (its architecture is ${arch ?: "unknown"}): " +
@@ -103,30 +138,48 @@ object MusicImports {
         // ⚠ Never a shipped file's name: an imported DiT is linked into the shipped models' folder for its run.
         val safe = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").let { if (it.endsWith(".gguf", true)) it else "$it.gguf" }
             .let { if (it in SHIPPED) "imported-$it" else it }
-        val dst = File(dir(context).apply { mkdirs() }, safe)
-        val tmp = File(dst.parentFile, "$safe.part")
-        try {
-            open().use { input ->
-                tmp.outputStream().use { out ->
-                    val buf = ByteArray(1 shl 20)
-                    var total = 0L
-                    while (true) {
-                        if (isCancelled()) throw com.abrah.nightmare.ModelInstaller.Cancelled()
-                        val r = input.read(buf)
-                        if (r < 0) break
-                        out.write(buf, 0, r)
-                        total += r
-                        onBytes(total)
-                    }
-                }
-            }
-            if (kindOf(architecture(head(tmp))) != kind) throw IOException("the copy of $safe is not readable")
-            if (!tmp.renameTo(dst)) throw IOException("cannot place $safe")
-        } finally {
-            tmp.delete()
+        // ⚠ Read once, and only when a file of the pick's size is there.
+        val mark by lazy { runCatching { pickMark() }.getOrNull() }
+        if (pickBytes > 0L) {
+            namesOf(safe).takeWhile { File(dir, it).exists() || it in SHIPPED }.firstOrNull {
+                val f = File(dir, it)
+                f.isFile && f.length() == pickBytes && LoraImport.contentOf(f, mark) == LoraImport.Content.SAME
+            }?.let { return Imported(kind, it, copied = false) }
         }
-        refresh(context)
-        return kind
+        val free = LoraImport.freeName(safe) { File(dir, it).exists() || it in SHIPPED }
+        copyWhole(
+            File(dir, free),
+            replace = false,
+            verify = { if (kindOf(architecture(head(it))) != kind) throw IOException("the copy of $free is not readable") },
+        ) { Counting(open(), onBytes, isCancelled) }
+        return Imported(kind, free, copied = true)
+    }
+
+    /** [name], then the names [LoraImport.freeName] gives after it: `x_2.gguf`, `x_3.gguf`, ... */
+    private fun namesOf(name: String): Sequence<String> {
+        val dot = name.lastIndexOf('.')
+        val stem = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        return sequenceOf(name) + generateSequence(2) { it + 1 }.map { "${stem}_$it$ext" }
+    }
+
+    /** The copy's progress and its Cancel, counted as [copyWhole] reads. */
+    private class Counting(
+        s: InputStream,
+        private val onBytes: (Long) -> Unit,
+        private val isCancelled: () -> Boolean,
+    ) : java.io.FilterInputStream(s) {
+        private var total = 0L
+
+        override fun read(): Int {
+            if (isCancelled()) throw com.abrah.nightmare.ModelInstaller.Cancelled()
+            return super.read().also { if (it >= 0) { total++; onBytes(total) } }
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (isCancelled()) throw com.abrah.nightmare.ModelInstaller.Cancelled()
+            return super.read(b, off, len).also { if (it > 0) { total += it; onBytes(total) } }
+        }
     }
 
     private val SHIPPED: Set<String> get() =

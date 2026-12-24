@@ -610,6 +610,13 @@ object BackendProcess {
      * ⭐ On an INT8-only launch ([ModelSpec.i8HmxOn]) neither `CONV_2D_UPSCALE` nor `SITU` is kept back: engine `dit/178` does the
      * first on INT8 HMX, `dit/182` mended the 16-bit group norm that its filter had hidden (sums added as f32, read as qf32, below
      * v79), and `dit/177` copies rows past 64 KB without the fault. ⚠ The 8 Gen 2 and the 8 Gen 3 keep their filter: not proven there.
+     * ⭐ Below v75 that INT8-only launch keeps `SWIGLU` back for every family but Z-Image ([Family.ZIMAGE], NitroFusion 2
+     * included: the same blocks). Z-Image's SwiGLU is a separate `ggml_swiglu_split` over w1 and w3 outputs 10,240 f32 wide,
+     * so a row is 40,960 B and never reaches the wide-stride path; the S25 forced to v73 already ran it on the NPU with no
+     * filter at all (`docs/DEVICES.md` lines 213-214: 512² byte for byte the v75 picture, 1024² 8 steps clean), before `dit/177`
+     * existed. On the CPU it cost two graph splits in each of its blocks every step (a tester's 8s Gen 3, 168 s of sampling at 1024²).
+     * ⚠ Klein keeps it: its wide fused rows were the fault, and its SwiGLU on the v73 NPU has not been rerun since `dit/177`
+     * (whose crash was MOSS's SITU rows, not Klein's) and `dit/201`. MOSS and every other family keep it too.
      */
     /**
      * The arches the DiT engine carries a skel for (`assets/ditlibs`). ⭐ v69 (8 Gen 1) is ours, engine `dit/034`:
@@ -810,8 +817,8 @@ object BackendProcess {
     internal fun v73CpuVae(spec: ModelSpec?, caps: DeviceProbe.Caps): Boolean =
         spec?.family == Family.QWEN21 && caps.known && caps.arch in 73 until 75
 
-    internal fun lowArchOpFilter(arch: Int, int8Only: Boolean = false): String = when {
-        int8Only -> if (arch < 75) "CONCAT|SWIGLU" else "CONCAT"
+    internal fun lowArchOpFilter(arch: Int, int8Only: Boolean = false, family: Family? = null): String = when {
+        int8Only -> if (arch < 75 && family != Family.ZIMAGE) "CONCAT|SWIGLU" else "CONCAT"
         arch < 75 -> "CONV_2D_UPSCALE|CONCAT|SWIGLU|SITU"
         else -> "CONV_2D_UPSCALE|CONCAT"
     }
@@ -1003,12 +1010,20 @@ object BackendProcess {
     /**
      * ⭐⭐ Where a LoRA adapter has to live for the engine to load it.
      *
-     * ⚠⚠⚠ **Inside the app's own storage, and that is not a preference.**
-     * The backend runs as this app's uid, and scoped storage does not let it
-     * open a file another uid owns in `Download/` — the engine says so by name:
-     * `cannot register LoRA source '/sdcard/Download/…'`. A LoRA a user picked
-     * has to be COPIED here before it can be named in a request
-     * (`docs/ROADMAP.md` §2f).
+     * ⚠⚠⚠ **Under [ModelStorage.root], and that is not a preference.**
+     * Without All files access the backend, running as this app's uid, cannot
+     * open a file another uid owns in `Download/`: the engine says so by name,
+     * `cannot register LoRA source '/sdcard/Download/…'` (measured without the
+     * access, `docs/DIT-LORA.md`). So a picked LoRA is brought here before it
+     * can be named in a request (`docs/ROADMAP.md` §2f), and an import is a
+     * MOVE (TG-029, [HarnessViewModel.importLora], [LoraImport]): the LoRA
+     * then exists once, here. With models in Download/Nightmare and All files
+     * access a local pick is renamed in, no second copy; otherwise it is copied
+     * and the original deleted through its provider when that is a local one
+     * that allows it (a cloud pick is kept). A pick of a file already here is
+     * always left alone, and a model's own part is never moved out of its model.
+     * With models in Download/Nightmare and that access, a LoRA can also be put
+     * straight into `Download/Nightmare/models/_loras` with a file manager.
      *
      * ⚠ Beside the model directories rather than inside one: an adapter is not
      * a checkpoint, and the same file is usable by every checkpoint of its
@@ -1456,7 +1471,7 @@ object BackendProcess {
                         // reproduced, and with CONCAT on the CPU it renders the v79 picture (mean 0.64/255).
                         // ⭐ And `SWIGLU` and `SITU` on v73: [lowArchOpFilter].
                         val ops = listOfNotNull(
-                            lowArchOpFilter(hc.arch, launchedI8Hmx).takeIf { belowV79 },
+                            lowArchOpFilter(hc.arch, launchedI8Hmx, spec?.family).takeIf { belowV79 },
                             // ⭐ A Diagnose leg's op group goes to the CPU on top of the chip's own filter.
                             diagnosticEnv[BlankDiagnosis.OPFILTER_ADD],
                         )

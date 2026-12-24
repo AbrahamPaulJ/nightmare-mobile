@@ -25,6 +25,7 @@ class DitGpuTest {
     @After
     fun reset() {
         DitGpu.openClForTest = null
+        DitEngine.downloadForTest = null
         Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, false)
         Prefs.setLowRam(ctx, Prefs.KEY_DIT_TAESD, true)
         DeviceProbe.measuredForTest(null)
@@ -270,6 +271,44 @@ class DitGpuTest {
         assertTrue("both hosts serve the archive the install started with", hosts.all { it.endsWith(started.url.substringAfterLast('/')) })
         assertFalse(hosts.any { "-gpu" in it })
         assertNotEquals("its size is the NPU archive's, not the GPU's", DitEngine.BYTES, started.bytes)
+    }
+
+    /**
+     * ⭐ TG-031: a `.part` cut from the NPU archive, then the GPU switch on. The install must drop that part, not resume
+     * it against the GPU archive, and a short download must name the archive it fetched. ⚠ [DitEngine.downloadForTest]
+     * stands in for both hosts, so nothing touches the network.
+     */
+    @Test
+    fun aPartOfTheOtherArchiveIsDroppedNotResumed() {
+        DitGpu.openClForTest = true
+        Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, false)
+        val npuUrl = DitEngine.current().url
+        Prefs.setLowRam(ctx, Prefs.KEY_DIT_GPU, true)
+        val want = DitEngine.current()
+        assertNotEquals("the switch moved the variant", npuUrl, want.url)
+        val dir = DitEngine.dir(ctx).apply { mkdirs() }
+        val part = File(dir, "dit-engine.zip.part").apply { writeBytes(ByteArray(4096)) }
+        val partOf = File(dir, "dit-engine.zip.part.url").apply { writeText(npuUrl) }
+        val asked = mutableListOf<String>()
+        val partAtFirstAsk = mutableListOf<Boolean>()
+        DitEngine.downloadForTest = { url, dest, _ ->
+            asked += url
+            partAtFirstAsk += dest.exists()
+            dest.writeBytes(ByteArray(10))
+        }
+        val name = want.url.substringAfterLast('/')
+        val message = try {
+            DitEngine.install(ctx, onProgress = {})
+            null
+        } catch (e: java.io.IOException) {
+            e.message
+        }
+        assertEquals("both hosts asked", 2, asked.size)
+        assertTrue("both hosts serve the GPU archive", asked.all { it.endsWith(name) })
+        assertFalse("the NPU part was deleted before the first host", partAtFirstAsk.first())
+        assertEquals("the part now belongs to the GPU archive", want.url, partOf.readText().trim())
+        assertFalse("a short download is not kept", part.exists())
+        assertTrue("the error names the archive: $message", message != null && "downloaded 10 bytes of $name, expected ${want.bytes}" in message)
     }
 
     @Test

@@ -50,7 +50,9 @@ and its Acceptable Use Policy (no imitating a real artist's voice without consen
 file's own header says which, and it gets its own card on the **Music** tab and a place in the Music node's
 **Model**. It uses the shipped model's other parts (ACE-Step's text encoder, VAE and planner, or YuE2's VAE), so
 download those first. Any quantisation works on the NPU, K-quants included: a Q4_K_M ACE-Step DiT ran twice as
-fast as the shipped Q8_0 on an 8 Elite.
+fast as the shipped Q8_0 on an 8 Elite. If a different model of that name is already imported, the new one is
+saved as `name_2` (then `name_3`), so the one you had is never replaced; the same file imported again is not
+copied twice.
 
 ## How long it takes
 
