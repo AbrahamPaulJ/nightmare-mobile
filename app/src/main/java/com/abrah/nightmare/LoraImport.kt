@@ -12,7 +12,7 @@ import java.io.File
  * | the pick | outcome |
  * |---|---|
  * | its real path is directly in `_loras` | [Outcome.ALREADY_THERE]: nothing copied, nothing deleted (it is the only copy) |
- * | no path, a local provider, and `_loras` already holds its landing name at its exact size ([sameAtDest]) | [Outcome.ALREADY_THERE], the same |
+ * | no path, a local provider, `_loras` holds its landing name at its exact size ([sameAtDest]) AND the two read the same ([contentOf]) | [Outcome.ALREADY_THERE], the same |
  * | `_loras` holds a DIFFERENT file under the landing name (any row below) | the pick lands under the next free name ([freeName]: `x_2.safetensors`, then `x_3`); the installed LoRA and its record ([LoraLibrary]: notes, favourite, weight, folder) are untouched, the new file gets a fresh one |
  * | a local path, All files access, models in Download/Nightmare, the pick on the same volume and NOT under a models root | [Outcome.MOVED]: one rename, no second copy ever on disk |
  * | anything else, copied whole, and [shouldDeleteSource] says yes | [Outcome.COPIED_DELETED]: the provider deletes the original |
@@ -21,8 +21,14 @@ import java.io.File
  * ⚠⚠ Never moved or deleted, whatever the provider allows: a file under a models root (a model's own part such as
  * its `vae.safetensors` or `dit.safetensors`, an embedding, a file in a subfolder of `_loras`). A mis-pick of one is
  * a harmless copy; a move would leave that model broken. A pick whose id names no path (`msf:` and numeric Downloads
- * ids, a memory card) is checked by name and size instead: against its landing name in `_loras` ([sameAtDest]),
- * and against every file under the models roots ([twinIn]).
+ * ids, a memory card) is checked by name and size, then by content ([contentOf]): against its landing name in
+ * `_loras` ([sameFileAtDest], [mayBeAtDest]), and against every file under the models roots ([twinIn]).
+ *
+ * ⚠⚠ Name and size are not enough (2026-12-24): two rank-16 `pytorch_lora_weights.safetensors` are the same size to
+ * the byte, and the second was taken for the first and never imported. The content check reads both files' two ends
+ * the way [LoraLibrary] tells files apart. A read that fails is asked twice, the safe way each time: for the IMPORT
+ * it is "different" (the pick lands beside it as `x_2`, nothing is lost but a duplicate), for the DELETE it is "maybe
+ * the same" (the original is kept). So no answer of the check can delete the only copy of a file.
  *
  * ⚠ Nothing is ever landed over a file: the owner's answer to the review (2026-12-24) was "keep both, add _2". Only
  * the two ALREADY_THERE rows (the very same file) skip the copy; every other taken name gives the next free one.
@@ -49,6 +55,9 @@ internal object LoraImport {
 
     /** What the import did, for the one line the user is told ([said]). */
     enum class Outcome { ALREADY_THERE, MOVED, COPIED_DELETED, COPIED_KEPT }
+
+    /** What a read of two files of one name and size found ([contentOf]). [UNKNOWN]: one of them could not be read. */
+    enum class Content { SAME, DIFFERENT, UNKNOWN }
 
     /**
      * Where an import lands and what guards it. Every path absolute, canonical where the caller can make it so.
@@ -114,7 +123,8 @@ internal object LoraImport {
      * - [flags] hold [FLAG_SUPPORTS_DELETE].
      * - [srcBytes] (the provider's SIZE) is known, above 0, and equals [copiedBytes] (the landed file's length).
      * - Never a same-file pick: [realPath] directly in `_loras`, or, when the id names no path, a file of the same
-     *   name and size already under a models root ([twinInModels], which covers `_loras` itself).
+     *   name and size already under a models root or under the landing name in `_loras`, unless its content was
+     *   proven different ([twinInModels]: the caller's [twinIn] or [mayBeAtDest]).
      * - Never a file under a models root ([isUnderModels]).
      * ⚠ The caller deletes inside runCatching: a delete that fails is not an import that fails.
      */
@@ -148,11 +158,41 @@ internal object LoraImport {
      * app owns (a renamed-in LoRA), so it could miss the very file in `_loras`; the copy would then go over it and
      * the provider's delete could remove the only copy. This asks the one path by `stat`, not a listing.
      * Only for a local provider: a cloud pick cannot be a file in `_loras`, so one of the same name and size lands
-     * beside it under the next free name ([freeName]). A wrong match only keeps a file (the user picks the new one
-     * under another name).
+     * beside it under the next free name ([freeName]).
+     * ⚠⚠ Only the first half of the check: name and size match. Whether it IS that file is [sameFileAtDest] (the
+     * import) and [mayBeAtDest] (the delete), which also read the content.
      */
     fun sameAtDest(authority: String?, realPath: String?, srcBytes: Long, destBytes: Long?): Boolean =
         realPath == null && authority != null && authority in LOCAL_PROVIDERS && srcBytes > 0L && destBytes == srcBytes
+
+    /**
+     * ⭐⭐ The import's same-file row for an id with no path: [sameAtDest], and the two files read the same ([content],
+     * asked only after name and size match). Then [plan] gives [Way.ALREADY_THERE]: nothing copied, nothing deleted.
+     * [Content.DIFFERENT] is another LoRA of that name and size, and [Content.UNKNOWN] counts as different here: the
+     * pick lands beside it as `x_2` ([freeName]). The worst case is a duplicate, never a lost import.
+     */
+    fun sameFileAtDest(authority: String?, realPath: String?, srcBytes: Long, destBytes: Long?, content: () -> Content): Boolean =
+        sameAtDest(authority, realPath, srcBytes, destBytes) && content() == Content.SAME
+
+    /**
+     * ⭐⭐ The delete's side of the same check: whether the file in `_loras` under the landing name may still be the
+     * pick, so the original must be kept ([shouldDeleteSource]'s `twinInModels`). True unless the read PROVED them
+     * different: [Content.UNKNOWN] is "maybe the same" here. ⚠ Why both halves are needed: [twinIn] lists folders,
+     * and without All files access the listing can miss the very file in `_loras` that this `stat` finds.
+     */
+    fun mayBeAtDest(authority: String?, realPath: String?, srcBytes: Long, destBytes: Long?, content: () -> Content): Boolean =
+        sameAtDest(authority, realPath, srcBytes, destBytes) && content() != Content.DIFFERENT
+
+    /**
+     * ⭐ Whether [installed] holds what the pick holds, by [LoraLibrary.markOf] (its length and its two ends).
+     * [pickMark] is the pick's mark read through its descriptor, null when it could not be read.
+     * ⚠ Either read failing is [Content.UNKNOWN], never a guess: each caller decides which way unknown falls.
+     */
+    fun contentOf(installed: File, pickMark: String?): Content {
+        val there = LoraLibrary.markOf(installed) ?: return Content.UNKNOWN
+        if (pickMark == null) return Content.UNKNOWN
+        return if (there == pickMark) Content.SAME else Content.DIFFERENT
+    }
 
     /** ⭐ Whether [path] is inside one of [Where.modelRoots] (or `_loras`), at any depth. */
     fun isUnderModels(path: String, where: Where): Boolean =
@@ -160,13 +200,19 @@ internal object LoraImport {
 
     /**
      * ⭐ For a pick whose id names no path: whether a file called [name] (case ignored) of exactly [bytes] bytes
-     * already sits anywhere under [roots]. Then the pick may be that very file (a model's part, or a LoRA in
-     * `_loras`, reached through a media id), and it is never deleted. A false "twin" only keeps a file. ⚠ Asked
-     * BEFORE the copy: after it, the landed file itself would match. ⚠ Blocking, it walks the folders.
+     * already sits anywhere under [roots] and [content] did not prove it a different file. Then the pick may be that
+     * very file (a model's part, or a LoRA in `_loras`, reached through a media id), and it is never deleted.
+     * ⚠⚠ The rule: a name-and-size match blocks the delete unless its content was read and DIFFERS
+     * ([Content.UNKNOWN] blocks, as [Content.SAME] does). The pick can then be none of the files under the roots, so
+     * the delete can only remove a file that has a whole copy in `_loras` (the size check of [shouldDeleteSource]).
+     * A false "twin" only keeps a file. The default [content] is unknown, the old name-and-size rule.
+     * ⚠ Asked BEFORE the copy: after it, the landed file itself would match. ⚠ Blocking, it walks the folders.
      */
-    fun twinIn(roots: List<File>, name: String, bytes: Long): Boolean =
+    fun twinIn(roots: List<File>, name: String, bytes: Long, content: (File) -> Content = { Content.UNKNOWN }): Boolean =
         bytes > 0L && roots.any { root ->
-            root.isDirectory && root.walkTopDown().any { it.isFile && it.name.equals(name, ignoreCase = true) && it.length() == bytes }
+            root.isDirectory && root.walkTopDown().any {
+                it.isFile && it.name.equals(name, ignoreCase = true) && it.length() == bytes && content(it) != Content.DIFFERENT
+            }
         }
 
     /**
@@ -196,11 +242,12 @@ internal object LoraImport {
 
     /**
      * ⭐ The embedding import's same-file check, the LoRA rows applied to [dir] (`embeddings`): the pick's real path
-     * is directly in [dir], or its id names no path and [dir] holds its name at exactly its size ([sameAtDest]).
-     * Then nothing is copied: a second pick of the same file is not landed again under `_2`.
+     * is directly in [dir], or its id names no path, [dir] holds its name at exactly its size and the two read the
+     * same ([sameFileAtDest]: unknown counts as different). Then nothing is copied: a second pick of the same file is
+     * not landed again under `_2`. ⚠ The embedding import never deletes its original, so only the import side applies.
      */
-    fun isAlreadyIn(dir: String, authority: String?, realPath: String?, srcBytes: Long, destBytes: Long?): Boolean =
-        (realPath != null && isInDir(realPath, dir)) || sameAtDest(authority, realPath, srcBytes, destBytes)
+    fun isAlreadyIn(dir: String, authority: String?, realPath: String?, srcBytes: Long, destBytes: Long?, content: () -> Content): Boolean =
+        (realPath != null && isInDir(realPath, dir)) || sameFileAtDest(authority, realPath, srcBytes, destBytes, content)
 
     /**
      * ⭐ The one line the user is told after the fact (the owner's rule: no warning before, no confirm dialog).

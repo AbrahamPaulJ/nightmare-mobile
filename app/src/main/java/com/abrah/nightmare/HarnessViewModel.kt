@@ -5453,7 +5453,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      *    just read again. A pick whose id names no path (`msf:`, a number)
      *    from a local provider counts as that file when `_loras` holds its
      *    landing name at exactly its size ([LoraImport.sameAtDest], a `stat`:
-     *    without All files access a folder listing can miss the file).
+     *    without All files access a folder listing can miss the file) AND the
+     *    two read the same ([LoraImport.sameFileAtDest]): one of that name and
+     *    size with other weights lands as `x_2`, and an unreadable one too.
      *    Without the access, a file there that the app cannot open is said so.
      * 2. Rename, no second copy ever on disk: a local path, All files access,
      *    models in Download/Nightmare, the same volume, and the pick NOT under
@@ -5512,7 +5514,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 val dest = java.io.File(dir, safeName)
                 // ⭐ A stat of the one path, not a listing (LoraImport.sameAtDest).
                 val destBytes = runCatching { dest.takeIf { it.isFile }?.length() }.getOrNull()
-                val way = LoraImport.plan(real, where, LoraImport.sameAtDest(uri.authority, real, doc.bytes, destBytes))
+                // ⚠⚠ Name and size are not the same file: two rank-16 LoRAs of one
+                // name are the same size to the byte. Read only when they match,
+                // once each (LoraImport.contentOf; unknown is "different" for the
+                // import and "maybe the same" for the delete).
+                val pickMark by lazy { pickedMark(uri) }
+                val atDest by lazy { LoraImport.contentOf(dest, pickMark) }
+                val way = LoraImport.plan(real, where, LoraImport.sameFileAtDest(uri.authority, real, doc.bytes, destBytes) { atDest })
                 if (way == LoraImport.Way.ALREADY_THERE) {
                     val there = if (real != null) java.io.File(real) else dest
                     // ⚠ With the access every file opens; without it a renamed-in
@@ -5536,8 +5544,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // ⚠ Asked BEFORE the copy: after it, the landed file itself would
                 // match. Only for an id with no path, where the delete is possible.
+                // ⚠⚠ A twin by name and size blocks the delete unless its content was
+                // read and differs; the landing name in _loras by its stat too, as
+                // a listing without All files access can miss it.
                 val twin = real == null && uri.authority?.let { it in LoraImport.LOCAL_PROVIDERS } == true && doc.bytes > 0L &&
-                    LoraImport.twinIn(roots, displayName, doc.bytes)
+                    (LoraImport.mayBeAtDest(uri.authority, real, doc.bytes, destBytes) { atDest } ||
+                        LoraImport.twinIn(roots, displayName, doc.bytes) { LoraImport.contentOf(it, pickMark) })
                 copyWhole(target, replace = false) { ctx.contentResolver.openInputStream(uri) }
                 LoraLibrary.landed(ctx, target, was)
                 LoraInstall.forget(ctx, name)
@@ -5581,6 +5593,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val folder: String?,
         val readable: Boolean = true,
     )
+
+    /**
+     * ⭐ [LoraLibrary.markOf] of a picked document, read through its descriptor (two 1 MiB ends, not the whole file).
+     * Null when it cannot be opened or cannot seek (a cloud provider's pipe): [LoraImport.Content.UNKNOWN] then.
+     */
+    private fun pickedMark(uri: android.net.Uri): String? = runCatching {
+        getApplication<Application>().contentResolver.openFileDescriptor(uri, "r")?.let { pfd ->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).use { LoraLibrary.markOf(it.channel) }
+        }
+    }.getOrNull()
 
     /** What the picker's provider says of a document: its name, its SIZE (-1 unknown) and its flags (0 unknown). */
     private data class PickedDoc(val name: String?, val bytes: Long, val flags: Int)
@@ -6086,7 +6108,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 )?.let(::canonical)
                 val first = java.io.File(dir, safeName)
                 val firstBytes = runCatching { first.takeIf { it.isFile }?.length() }.getOrNull()
-                if (LoraImport.isAlreadyIn(canonical(dir.path), uri.authority, real, doc.bytes, firstBytes)) {
+                // ⚠ Name and size, then content (LoraImport.contentOf): unknown is a different file, it lands as _2.
+                val pickMark by lazy { pickedMark(uri) }
+                if (LoraImport.isAlreadyIn(canonical(dir.path), uri.authority, real, doc.bytes, firstBytes) { LoraImport.contentOf(first, pickMark) }) {
                     return@runCatching (if (real != null) java.io.File(real).name else safeName) to false
                 }
                 val name = LoraImport.freeName(safeName) { java.io.File(dir, it).exists() }

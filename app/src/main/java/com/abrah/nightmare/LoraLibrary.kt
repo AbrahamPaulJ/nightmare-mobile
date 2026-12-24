@@ -197,18 +197,40 @@ object LoraLibrary {
         prefs(context).edit().apply { listOf(WEIGHT, USE, BASE, FOLDER).forEach { remove(it + f.name) } }.apply()
     }
 
-    /** ⚠ Its length and its two ends, not all of it: a LoRA is hundreds of MB, and trained weights differ everywhere. */
-    private fun markOf(f: File): String? = runCatching {
+    /**
+     * ⭐ Which file [f] is: its length and its two ends, not all of it (a LoRA is hundreds of MB, and trained weights
+     * differ everywhere; the start holds the safetensors header). Null when it is not a file or cannot be read.
+     * ⚠ Also the import's same-content check ([LoraImport.contentOf]), so one rule says "the same file" everywhere.
+     */
+    internal fun markOf(f: File): String? = runCatching {
         if (!f.isFile) return null
-        RandomAccessFile(f, "r").use { r ->
-            val md = java.security.MessageDigest.getInstance("SHA-256")
-            val end = minOf(r.length(), MARK_BYTES)
-            val buf = ByteArray(end.toInt())
-            r.readFully(buf); md.update(buf)
-            r.seek(r.length() - end); r.readFully(buf); md.update(buf)
-            "${r.length()}:" + md.digest().joinToString("") { "%02x".format(it) }
-        }
+        RandomAccessFile(f, "r").use { markOf(it.channel) }
     }.getOrNull()
+
+    /**
+     * ⭐ [markOf] read through an open [ch]: a picked document's descriptor ([android.os.ParcelFileDescriptor]) as
+     * well as a file. ⚠ Throws when [ch] cannot seek (a pipe from a cloud provider) or ends early: the caller's
+     * runCatching turns that into "unknown". The format is the stored one (`<length>:<sha-256 hex>`), unchanged.
+     */
+    internal fun markOf(ch: java.nio.channels.FileChannel): String {
+        val length = ch.size()
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        val end = minOf(length, MARK_BYTES)
+        val buf = ByteArray(end.toInt())
+        readFullyAt(ch, 0L, buf); md.update(buf)
+        readFullyAt(ch, length - end, buf); md.update(buf)
+        return "$length:" + md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun readFullyAt(ch: java.nio.channels.FileChannel, at: Long, buf: ByteArray) {
+        val bb = java.nio.ByteBuffer.wrap(buf)
+        var pos = at
+        while (bb.hasRemaining()) {
+            val n = ch.read(bb, pos)
+            if (n < 0) throw java.io.EOFException("the file ended at $pos")
+            pos += n
+        }
+    }
 
     private const val MARK_BYTES = 1L shl 20
     private const val GONE = "gone:"

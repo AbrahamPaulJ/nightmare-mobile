@@ -106,12 +106,14 @@ class LoraImportTest {
         twin: Boolean = false,
         renameWorks: Boolean = true,
         destBytes: Long? = null,
+        content: LoraImport.Content = LoraImport.Content.SAME,
     ): LoraImport.Outcome {
         val real = LoraImport.realPathOf(authority, docId, root)
-        val way = LoraImport.plan(real, where, LoraImport.sameAtDest(authority, real, bytes, destBytes))
+        val way = LoraImport.plan(real, where, LoraImport.sameFileAtDest(authority, real, bytes, destBytes) { content })
         if (way == LoraImport.Way.ALREADY_THERE) return LoraImport.Outcome.ALREADY_THERE
         if (way == LoraImport.Way.RENAME && renameWorks) return LoraImport.Outcome.MOVED
-        return if (LoraImport.shouldDeleteSource(authority, flags, bytes, copied, real, where, twin)) LoraImport.Outcome.COPIED_DELETED
+        val blocked = twin || LoraImport.mayBeAtDest(authority, real, bytes, destBytes) { content }
+        return if (LoraImport.shouldDeleteSource(authority, flags, bytes, copied, real, where, blocked)) LoraImport.Outcome.COPIED_DELETED
         else LoraImport.Outcome.COPIED_KEPT
     }
 
@@ -384,16 +386,138 @@ class LoraImportTest {
     @Test
     fun anEmbeddingAlreadyThereIsNotCopiedAgain() {
         val emb = "$root/Download/Nightmare/embeddings"
+        val same = LoraImport.Content.SAME
         // Its real path is in the folder, in any spelling of the folder.
-        assertTrue(LoraImport.isAlreadyIn(emb, ext, "$emb/neg.safetensors", 10L, 10L))
-        assertTrue(LoraImport.isAlreadyIn(emb, ext, "$root/download/nightmare/EMBEDDINGS/neg.safetensors", 10L, null))
+        assertTrue(LoraImport.isAlreadyIn(emb, ext, "$emb/neg.safetensors", 10L, 10L) { same })
+        assertTrue(LoraImport.isAlreadyIn(emb, ext, "$root/download/nightmare/EMBEDDINGS/neg.safetensors", 10L, null) { same })
         // An id with no path from a local provider, and its name there at exactly its size.
-        assertTrue(LoraImport.isAlreadyIn(emb, dl, null, 10L, 10L))
+        assertTrue(LoraImport.isAlreadyIn(emb, dl, null, 10L, 10L) { same })
         // Anything else is another file: the import copies it, under the next free name when the name is taken.
-        assertFalse(LoraImport.isAlreadyIn(emb, dl, null, 10L, 11L))
-        assertFalse(LoraImport.isAlreadyIn(emb, dl, null, 10L, null))
-        assertFalse(LoraImport.isAlreadyIn(emb, drive, null, 10L, 10L))
-        assertFalse(LoraImport.isAlreadyIn(emb, ext, "$root/Download/neg.safetensors", 10L, 10L))
-        assertFalse(LoraImport.isAlreadyIn(emb, ext, "$emb/old/neg.safetensors", 10L, 10L))
+        assertFalse(LoraImport.isAlreadyIn(emb, dl, null, 10L, 11L) { same })
+        assertFalse(LoraImport.isAlreadyIn(emb, dl, null, 10L, null) { same })
+        assertFalse(LoraImport.isAlreadyIn(emb, drive, null, 10L, 10L) { same })
+        assertFalse(LoraImport.isAlreadyIn(emb, ext, "$root/Download/neg.safetensors", 10L, 10L) { same })
+        assertFalse(LoraImport.isAlreadyIn(emb, ext, "$emb/old/neg.safetensors", 10L, 10L) { same })
+    }
+
+    // ---- same name and size, another LoRA (two rank-16 pytorch_lora_weights.safetensors, 2026-12-24) ----------
+
+    /** A file of [size] bytes, all [fill], with [tail] written over its last bytes. */
+    private fun file(dir: java.io.File, name: String, size: Int, fill: Byte = 1, tail: ByteArray = ByteArray(0)): java.io.File =
+        java.io.File(dir, name).apply {
+            parentFile!!.mkdirs()
+            val b = ByteArray(size) { fill }
+            tail.copyInto(b, size - tail.size)
+            writeBytes(b)
+        }
+
+    /** The pick's mark the way importLora reads it: through an open channel, not by its path. */
+    private fun channelMark(f: java.io.File): String =
+        java.io.RandomAccessFile(f, "r").use { LoraLibrary.markOf(it.channel) }
+
+    @Test
+    fun theMarkThroughAChannelIsTheStoredOne() {
+        val dir = tmp.newFolder("mark")
+        val small = file(dir, "small.safetensors", 1_000, tail = byteArrayOf(9))
+        val big = file(dir, "big.safetensors", (3 shl 20) + 5, tail = byteArrayOf(7, 7))
+        for (f in listOf(small, big)) assertEquals(f.name, LoraLibrary.markOf(f), channelMark(f))
+        // The stored format, unchanged: the length, then SHA-256 of the first and the last min(length, 1 MiB) bytes.
+        val bytes = small.readBytes()
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        md.update(bytes); md.update(bytes)
+        assertEquals("1000:" + md.digest().joinToString("") { "%02x".format(it) }, LoraLibrary.markOf(small))
+        assertNull(LoraLibrary.markOf(java.io.File(dir, "absent.safetensors")))
+    }
+
+    @Test
+    fun twoFilesOfOneNameAndSizeAreToldApartByTheirContent() {
+        val dir = tmp.newFolder("content")
+        val installed = file(dir, "_loras/pytorch_lora_weights.safetensors", 4_000, fill = 1)
+        val other = file(dir, "Download/pytorch_lora_weights.safetensors", 4_000, fill = 2)
+        val copy = file(dir, "Download/copy/pytorch_lora_weights.safetensors", 4_000, fill = 1)
+        assertEquals(installed.length(), other.length())
+        assertEquals(LoraImport.Content.DIFFERENT, LoraImport.contentOf(installed, channelMark(other)))
+        assertEquals(LoraImport.Content.SAME, LoraImport.contentOf(installed, channelMark(copy)))
+        // Either side unreadable is unknown, never a guess.
+        assertEquals(LoraImport.Content.UNKNOWN, LoraImport.contentOf(installed, null))
+        assertEquals(LoraImport.Content.UNKNOWN, LoraImport.contentOf(java.io.File(dir, "_loras/gone.safetensors"), channelMark(copy)))
+        // A difference only in the last bytes (past the header) is still another file.
+        val tailOnly = file(dir, "Download/t/pytorch_lora_weights.safetensors", 4_000, fill = 1, tail = byteArrayOf(5))
+        assertEquals(LoraImport.Content.DIFFERENT, LoraImport.contentOf(installed, channelMark(tailOnly)))
+    }
+
+    @Test
+    fun anIdWithNoPathOfTheSameNameAndSizeIsImportedWhenItsContentDiffers() {
+        for ((authority, id) in listOf(ext to "1A2B-3C4D:Download/a.safetensors", dl to "msf:1234", dl to "1234")) {
+            for (where in listOf(withAccess, noAccess, appPlace)) {
+                // The same content: the very file, nothing copied, nothing deleted (as before).
+                assertEquals(id, LoraImport.Outcome.ALREADY_THERE, outcome(authority, id, where, destBytes = 1_000L))
+                // Another LoRA of that name and size: copied beside it (as x_2), the original deleted as any other.
+                assertEquals(id, LoraImport.Outcome.COPIED_DELETED, outcome(authority, id, where, destBytes = 1_000L, content = LoraImport.Content.DIFFERENT))
+                // Unreadable: imported (beside it), but the original is KEPT, as it may be the file in _loras.
+                assertEquals(id, LoraImport.Outcome.COPIED_KEPT, outcome(authority, id, where, destBytes = 1_000L, content = LoraImport.Content.UNKNOWN))
+            }
+        }
+        // The two halves on their own: unknown is "different" for the import and "maybe the same" for the delete.
+        for (c in LoraImport.Content.entries) {
+            assertEquals(c.name, c == LoraImport.Content.SAME, LoraImport.sameFileAtDest(dl, null, 1_000L, 1_000L) { c })
+            assertEquals(c.name, c != LoraImport.Content.DIFFERENT, LoraImport.mayBeAtDest(dl, null, 1_000L, 1_000L) { c })
+        }
+        // The content is not read at all unless name and size match first.
+        var asked = 0
+        val read = { asked++; LoraImport.Content.SAME }
+        assertFalse(LoraImport.sameFileAtDest(dl, null, 1_000L, 999L, read))
+        assertFalse(LoraImport.mayBeAtDest(dl, null, 1_000L, null, read))
+        assertFalse(LoraImport.sameFileAtDest(drive, null, 1_000L, 1_000L, read))
+        assertEquals(0, asked)
+    }
+
+    @Test
+    fun aTwinByNameAndSizeKeepsTheOriginalUnlessItsContentDiffers() {
+        val models = tmp.newFolder("twins")
+        java.io.File(models, "flux/vae.safetensors").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(10)) }
+        for (c in LoraImport.Content.entries) {
+            assertEquals(c.name, c != LoraImport.Content.DIFFERENT, LoraImport.twinIn(listOf(models), "vae.safetensors", 10L) { c })
+        }
+        // Two files of that name and size: the delete is allowed only when BOTH were read and differ.
+        java.io.File(models, "sdxl/vae.safetensors").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(10)) }
+        assertTrue(LoraImport.twinIn(listOf(models), "vae.safetensors", 10L) {
+            if (it.parentFile!!.name == "flux") LoraImport.Content.DIFFERENT else LoraImport.Content.UNKNOWN
+        })
+        assertFalse(LoraImport.twinIn(listOf(models), "vae.safetensors", 10L) { LoraImport.Content.DIFFERENT })
+    }
+
+    @Test
+    fun onDiskAnotherLoraOfTheSameNameAndSizeLandsAsTwoAndTheSameOneLandsNowhere() {
+        // The way importLora asks it, on files: _loras holds one rank-16 LoRA, Download another of the same size.
+        val models = tmp.newFolder("disk")
+        val lorasDir = java.io.File(models, "_loras")
+        val installed = file(lorasDir, "pytorch_lora_weights.safetensors", 8_000, fill = 3)
+        val pick = file(models.parentFile!!, "pick/pytorch_lora_weights.safetensors", 8_000, fill = 4)
+        fun decide(p: java.io.File): Pair<Boolean, Boolean> {
+            val dest = java.io.File(lorasDir, LoraImport.destName(p.name, 7L))
+            val destBytes = dest.takeIf { it.isFile }?.length()
+            val mark by lazy { channelMark(p) }
+            val atDest by lazy { LoraImport.contentOf(dest, mark) }
+            val already = LoraImport.sameFileAtDest(dl, null, p.length(), destBytes) { atDest }
+            val keep = LoraImport.mayBeAtDest(dl, null, p.length(), destBytes) { atDest } ||
+                LoraImport.twinIn(listOf(models), p.name, p.length()) { LoraImport.contentOf(it, mark) }
+            return already to keep
+        }
+        assertEquals(false to false, decide(pick))
+        assertEquals("pytorch_lora_weights_2.safetensors", LoraImport.freeName(installed.name) { java.io.File(lorasDir, it).exists() })
+        // The very file in _loras, reached through an id with no path: already there, and never deleted.
+        assertEquals(true to true, decide(installed))
+        assertEquals(8_000L, installed.length())
+    }
+
+    @Test
+    fun anEmbeddingOfTheSameNameAndSizeIsCopiedUnlessItsContentIsTheSame() {
+        val emb = "$root/Download/Nightmare/embeddings"
+        assertTrue(LoraImport.isAlreadyIn(emb, dl, null, 10L, 10L) { LoraImport.Content.SAME })
+        assertFalse(LoraImport.isAlreadyIn(emb, dl, null, 10L, 10L) { LoraImport.Content.DIFFERENT })
+        assertFalse(LoraImport.isAlreadyIn(emb, dl, null, 10L, 10L) { LoraImport.Content.UNKNOWN })
+        // A real path in the folder needs no read.
+        assertTrue(LoraImport.isAlreadyIn(emb, ext, "$emb/neg.safetensors", 10L, 10L) { error("not asked") })
     }
 }
