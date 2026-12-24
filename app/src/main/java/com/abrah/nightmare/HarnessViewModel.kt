@@ -1783,6 +1783,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         id == LIVEPORTRAIT_INSTALL_ID -> livePortraitRow?.label
         id == FILTER_INSTALL_ID -> filterRow?.label
         id.startsWith(CN_INSTALL_PREFIX) -> cnRows[id.removePrefix(CN_INSTALL_PREFIX)]?.label
+        // ⚠ The engine alone (TG-009) has no row in [describeRows]: the shade said "describe:vlmengine".
+        id == com.abrah.nightmare.vlm.VlmEngineModel.installId -> describeLabel(com.abrah.nightmare.vlm.VlmEngineModel)
         else -> describeRows.entries.firstOrNull { it.key.installId == id }?.value?.label
             ?: translateRows.entries.firstOrNull { it.key.installId == id }?.value?.label
     }
@@ -3226,7 +3228,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             is MissingModel.Upscale -> upscalerRows.any { it.spec.id == m.spec.id && it.installed }
             MissingModel.Engine -> com.abrah.nightmare.DitEngine.installed
             is MissingModel.Translate -> translateRows[m.source]?.installed == true
-            is MissingModel.Describe -> describeRows[m.model]?.installed == true
+            // ⚠ The engine alone ([com.abrah.nightmare.vlm.VlmEngineModel], TG-009) has no Tools row: the model answers.
+            is MissingModel.Describe -> describeRows[m.model]?.installed ?: m.model.installed
             is MissingModel.Tool -> when (m.key) {
                 com.abrah.nightmare.NeedsDownload.POSE -> poseRow?.installed == true
                 com.abrah.nightmare.NeedsDownload.DEPTH -> depthRow?.installed == true
@@ -4896,6 +4899,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     fun refreshDescribe() {
         val ctx = getApplication<Application>()
+        com.abrah.nightmare.vlm.VlmEngineModel.refresh(ctx)
         describeRows = com.abrah.nightmare.DescribeMode.models.associateWith { m ->
             m.refresh(ctx)
             // ⭐ downloads-5: a stopped download's bytes: "Incomplete", Repair, and a Delete that says what it frees.
@@ -4985,10 +4989,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun describePicture(picture: String, mode: com.abrah.nightmare.DescribeMode, done: (String?) -> Unit) {
         val ctx = getApplication<Application>()
-        if (!mode.model.isInstalled(ctx)) {
+        // ⭐ TG-009: a vision mode also runs on an installed image model's encoder and projector; missing, the popup asks
+        // for what is missing (the engine alone, or the shipped model).
+        val vd = com.abrah.nightmare.vlm.VisionDescriber
+        val ready = if (mode.vision != null) vd.canDescribe(ctx) else mode.model.isInstalled(ctx)
+        if (!ready) {
             pendingDescribe = Pair({ describePicture(picture, mode, done) }, { done(null) })
             refreshDescribe()
-            missingModel = MissingModel.Describe(mode.model)
+            missingModel = MissingModel.Describe(if (mode.vision != null) vd.missingFor(ctx, picture = true) else mode.model)
             return
         }
         viewModelScope.launch {
@@ -5033,10 +5041,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             refusedText(com.abrah.nightmare.MinorSafety.Refused())
             return done(null)
         }
-        if (!vd.isInstalled(ctx)) {
+        // ⭐ TG-009: the shipped model, else an installed image model's text encoder ([com.abrah.nightmare.vlm.PromptSources]).
+        if (!vd.canEnhance(ctx)) {
             pendingDescribe = Pair({ enhancePrompt(nodeId, param, seed, done) }, { done(null) })
             refreshDescribe()
-            missingModel = MissingModel.Describe(vd)
+            missingModel = MissingModel.Describe(vd.missingFor(ctx, picture = false))
             return
         }
         val target = com.abrah.nightmare.vlm.PromptEnhance.targetFor(canvas.workflow.graph, nodeId)
@@ -5055,6 +5064,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 done(null)
             }
         }
+    }
+
+    /**
+     * ⭐ TG-009: the Enhance and Describe dialogs' link while an image model's encoder stands in: the shipped model's
+     * download popup, nothing to run after it.
+     */
+    fun offerPromptModel() {
+        val vd = com.abrah.nightmare.vlm.VisionDescriber
+        if (vd.isInstalled(getApplication())) return
+        cancelPendingDescribe()
+        refreshDescribe()
+        missingModel = MissingModel.Describe(vd)
     }
 
     // ---- prompt translation (docs/TRANSLATE.md) ----------------------------

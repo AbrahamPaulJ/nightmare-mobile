@@ -13,6 +13,7 @@
 #include <jni.h>
 #include <android/log.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdlib>
 #include <cstring>
@@ -55,7 +56,22 @@ struct Vlm {
   const llama_vocab* vocab = nullptr;
   std::string tmpl;  // the model's own chat template, or empty for chatml
   int nCtx = 0;
+  // ⭐ Engine 4 (TG-009): a model that thinks by default (Qwen3.5, and Qwen3's hybrid models such as FLUX.2 Klein 9B's
+  // Qwen3-8B encoder) gets its non-thinking start, an empty think block after the assistant turn opens. Qwen3-VL
+  // Instruct (the shipped model and the DiT encoders' 4B and 8B) does not think, and its prompt is left as it was.
+  bool closeThink = false;
 };
+
+// ⭐ Whether [v]'s model thinks unless told not to: Qwen3.5's architecture, or a chat template that reads
+// `enable_thinking` (Qwen3's hybrids; Qwen3-VL Instruct's template has no such switch).
+bool thinksByDefault(const Vlm& v) {
+  char arch[64] = {0};
+  if (llama_model_meta_val_str(v.model, "general.architecture", arch, sizeof(arch)) > 0 &&
+      std::strncmp(arch, "qwen35", 6) == 0) {
+    return true;
+  }
+  return v.tmpl.find("enable_thinking") != std::string::npos;
+}
 
 std::string jstr(JNIEnv* env, jstring s) {
   if (!s) return {};
@@ -105,7 +121,11 @@ std::string applyTemplate(const Vlm& v, const std::string& system, const std::st
     buf.resize(n);
     n = llama_chat_apply_template(tmpl, msgs.data(), msgs.size(), true, buf.data(), (int32_t)buf.size());
   }
-  return std::string(buf.data(), n);
+  if (n < 0) return {};
+  std::string out(buf.data(), n);
+  // Qwen's non-thinking form: the assistant turn opens with an empty think block, so the answer comes at once.
+  if (v.closeThink) out += "<think>\n\n</think>\n\n";
+  return out;
 }
 
 }  // namespace
@@ -143,7 +163,7 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeLastError(JNIEnv* env, jclass) {
   return env->NewStringUTF(g_error.c_str());
 }
 
-// Load the language model and its vision projector. `npuLayers`: layers offloaded to the NPU (99 = all, 0 = the
+// Load the language model and its vision projector (none when `mmprojPath` is empty: a text-only model, engine 4). `npuLayers`: layers offloaded to the NPU (99 = all, 0 = the
 // CPU alone). Returns a handle, or 0 with nativeLastError set.
 JNIEXPORT jlong JNICALL
 Java_com_abrah_nightmare_vlm_VlmNative_nativeLoad(JNIEnv* env, jclass, jstring modelPath, jstring mmprojPath,
@@ -181,6 +201,15 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeLoad(JNIEnv* env, jclass, jstring m
     return 0;
   }
   v->nCtx = nCtx;
+  v->closeThink = thinksByDefault(*v);
+
+  // ⭐ Engine 4 (TG-009): no projector path = a text-only model (an image model's text encoder, which ships none).
+  // Enhance needs no picture, so the model loads alone and nativeDescribe refuses a picture.
+  if (pp.empty()) {
+    LOGI("loaded %s, text only, ctx %d, npu layers %d, non-thinking start %s", mp.c_str(), nCtx, npuLayers,
+         v->closeThink ? "yes" : "no");
+    return reinterpret_cast<jlong>(v);
+  }
 
   mtmd_context_params pparams = mtmd_context_params_default();
   pparams.use_gpu = visionOnNpu == JNI_TRUE;
@@ -226,6 +255,10 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeDescribe(JNIEnv* env, jclass, jlong
 
   // A text-only turn (a prompt rewrite) passes w or h <= 0: no picture, no marker, the same model and sampler.
   const bool picture = w > 0 && h > 0;
+  if (picture && !v->mtmd) {
+    setError("this model was loaded without a vision projector and reads no pictures");
+    return nullptr;
+  }
   std::vector<unsigned char> px(picture ? static_cast<size_t>(w) * h * 3 : 0);
   if (picture) env->GetByteArrayRegion(rgb, 0, static_cast<jsize>(px.size()), reinterpret_cast<jbyte*>(px.data()));
   mtmd_bitmap* bmp = picture ? mtmd_bitmap_init(static_cast<uint32_t>(w), static_cast<uint32_t>(h), px.data()) : nullptr;
@@ -240,25 +273,55 @@ Java_com_abrah_nightmare_vlm_VlmNative_nativeDescribe(JNIEnv* env, jclass, jlong
   }
 
   llama_memory_clear(llama_get_memory(v->ctx), true);
-  mtmd_input_chunks* chunks = mtmd_input_chunks_init();
-  mtmd_input_text text{prompt.c_str(), prompt.size(), true, true};
-  const mtmd_bitmap* bmps[] = {bmp};
-  int32_t rc = mtmd_tokenize(v->mtmd, chunks, &text, bmps, picture ? 1 : 0);
-  if (bmp) mtmd_bitmap_free(bmp);
-  if (rc != 0) {
-    mtmd_input_chunks_free(chunks);
-    setError("tokenize failed (" + std::to_string(rc) + ")");
-    return nullptr;
-  }
   llama_pos nPast = 0;
-  rc = mtmd_helper_eval_chunks(v->mtmd, v->ctx, chunks, 0, 0, 2048, true, &nPast);
-  size_t nIn = mtmd_helper_get_n_tokens(chunks);
-  mtmd_input_chunks_free(chunks);
-  if (rc != 0) {
-    setError("reading the picture failed (" + std::to_string(rc) + ")");
-    return nullptr;
+  if (v->mtmd) {
+    mtmd_input_chunks* chunks = mtmd_input_chunks_init();
+    mtmd_input_text text{prompt.c_str(), prompt.size(), true, true};
+    const mtmd_bitmap* bmps[] = {bmp};
+    int32_t rc = mtmd_tokenize(v->mtmd, chunks, &text, bmps, picture ? 1 : 0);
+    if (bmp) mtmd_bitmap_free(bmp);
+    if (rc != 0) {
+      mtmd_input_chunks_free(chunks);
+      setError("tokenize failed (" + std::to_string(rc) + ")");
+      return nullptr;
+    }
+    rc = mtmd_helper_eval_chunks(v->mtmd, v->ctx, chunks, 0, 0, 2048, true, &nPast);
+    size_t nIn = mtmd_helper_get_n_tokens(chunks);
+    mtmd_input_chunks_free(chunks);
+    if (rc != 0) {
+      setError("reading the picture failed (" + std::to_string(rc) + ")");
+      return nullptr;
+    }
+    LOGI("prompt + picture: %zu tokens, n_past %d", nIn, nPast);
+  } else {
+    // ⭐ Engine 4, a text-only model (no mtmd): llama.cpp's own tokenizer, the prompt decoded in batches of 2048
+    // (the context's n_batch), the logits of its last token kept for the first sample.
+    std::vector<llama_token> toks(prompt.size() + 16);
+    int32_t n = llama_tokenize(v->vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()), toks.data(),
+                               static_cast<int32_t>(toks.size()), true, true);
+    if (n < 0) {
+      toks.resize(static_cast<size_t>(-n));
+      n = llama_tokenize(v->vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()), toks.data(),
+                         static_cast<int32_t>(toks.size()), true, true);
+    }
+    if (n <= 0) {
+      setError("tokenize failed (" + std::to_string(n) + ")");
+      return nullptr;
+    }
+    if (n >= v->nCtx) {
+      setError("the prompt is " + std::to_string(n) + " tokens, more than the context's " + std::to_string(v->nCtx));
+      return nullptr;
+    }
+    for (int32_t i = 0; i < n; i += 2048) {
+      llama_batch batch = llama_batch_get_one(toks.data() + i, std::min<int32_t>(2048, n - i));
+      if (llama_decode(v->ctx, batch) != 0) {
+        setError("reading the prompt failed at token " + std::to_string(i));
+        return nullptr;
+      }
+    }
+    nPast = n;
+    LOGI("prompt: %d tokens, text only", n);
   }
-  LOGI("prompt + picture: %zu tokens, n_past %d", nIn, nPast);
 
   llama_sampler* smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
   // ⚠ top-k first: penalties scan the candidates, and the whole vocabulary is slow (llama.h's own note).

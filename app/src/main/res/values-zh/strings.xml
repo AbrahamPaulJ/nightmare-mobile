@@ -1031,6 +1031,10 @@
     <string name="describe_promptgen_label">描述图片（Florence-2 PromptGen）</string>
     <string name="describe_wd_label">生成标签（WD ViT v3）</string>
     <string name="describe_vlm_label">智能描述（Qwen3-VL 4B）</string>
+    <string name="prompt_engine_label">提示词引擎</string>
+    <string name="prompt_model_used">模型：%1$s</string>
+    <string name="prompt_model_from">模型：%1$s（来自 %2$s）</string>
+    <string name="prompt_model_download">下载 %1$s</string>
     <string name="models_installed_named">已安装 %1$s</string>
     <string name="models_deleted_named">已删除 %1$s</string>
     <string name="upscaler_anime_label">动漫 4x</string>

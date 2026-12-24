@@ -593,6 +593,12 @@ enum class DescribeMode(val model: DescribeModel, val vision: com.abrah.nightmar
         VLM_PROSE, VLM_TAGS, VLM_LAYOUT, VLM_FLAWS -> com.abrah.nightmare.vlm.VisionDescriber.describe(context, photo, vision!!)
     }
 
+    /**
+     * ⭐ Whether a tap describes now, or a download is asked first. The vision modes also run on an installed image model's
+     * encoder with its projector (TG-009, [com.abrah.nightmare.vlm.VisionDescriber.canDescribe]).
+     */
+    fun ready(): Boolean = if (vision != null) com.abrah.nightmare.vlm.VisionDescriber.describeReadyNow() else model.installed
+
     companion object {
         /**
          * Every model, once — the Tools rows and [PictureModels]. ⚠ The vision model only where it runs

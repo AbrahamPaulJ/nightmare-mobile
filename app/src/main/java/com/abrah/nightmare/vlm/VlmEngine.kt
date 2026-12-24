@@ -2,7 +2,9 @@ package com.abrah.nightmare.vlm
 
 import android.content.Context
 import android.util.Log
+import com.abrah.nightmare.DescribeModel
 import com.abrah.nightmare.ModelInstaller
+import com.abrah.nightmare.R
 import com.abrah.nightmare.Prefs
 import com.abrah.nightmare.UpscalerCatalog
 import java.io.File
@@ -24,15 +26,19 @@ object VlmEngine {
     private const val TAG = "VlmEngine"
     const val MAIN = "libnmvlm.so"
 
-    /** ⭐ llama.cpp v1.0.0 (`b1b770d`), CI 44902865061 (1.6.334's bridge: the picture token budget); the tag is the version stamp. */
-    const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-3/vlm-engine-3.zip"
+    /**
+     * ⭐ Engine 4: llama.cpp v1.0.0 (`b1b770d`), CI 51490781281. Engine 3's bridge plus a text-only model loaded without a
+     * vision projector and the non-thinking start for Qwen3.5 and Qwen3's hybrids (TG-009, an image model's encoder for
+     * Enhance). The tag is the version stamp: a phone on engine 3 fetches this one (5.5 MB) at its next Enhance or Describe.
+     */
+    const val URL = "https://github.com/AbrahamPaulJ/nightmare-mobile/releases/download/vlm-engine-4/vlm-engine-4.zip"
     val HF_URL: String get() = "https://huggingface.co/AbrahamPJ/nightmare-dit-engine/resolve/main/" + URL.substringAfterLast('/')
-    const val BYTES = 5_460_575L
-    private const val SHA256 = "bcbc87d5b134ac637acb98346e84c9fa90a3a9626b0b72667052c430facb0796"
+    const val BYTES = 5_462_369L
+    private const val SHA256 = "f2aeeb7927f3213c87d2213a6c14262d6b3d52d69ef4aab898ce60272cd8235c"
 
     /** Every file the archive must unpack, and its exact size. */
     internal val FILES: List<Pair<String, Long>> = listOf(
-        MAIN to 5_810_592L,
+        MAIN to 5_813_792L,
         "libggml-htp-v73.so" to 969_864L,
         "libggml-htp-v75.so" to 969_864L,
         "libggml-htp-v79.so" to 990_440L,
@@ -142,4 +148,44 @@ object VlmEngine {
         }
         return md.digest().joinToString("") { "%02x".format(it) }
     }
+}
+
+/**
+ * ⭐ TG-009: the engine alone, for the download popup ([com.abrah.nightmare.HarnessViewModel.MissingModel.Describe]) when
+ * Enhance or Describe can run on an image model's encoder but the engine is not on the phone: 5.5 MB asked, not the
+ * shipped model's 2.8 GB ([VisionDescriber.missingFor]). Not a Tools row: the shipped download's row installs it too.
+ */
+object VlmEngineModel : DescribeModel {
+    override val id = "vlmengine"
+    override val label = "Prompt engine"
+    override val labelRes = R.string.prompt_engine_label
+    override val bytes: Long get() = VlmEngine.BYTES
+
+    @Volatile
+    override var installed: Boolean = false
+        private set
+
+    override fun refresh(context: Context) {
+        installed = VlmEngine.isInstalled(context)
+    }
+
+    override fun isInstalled(context: Context): Boolean = VlmEngine.isInstalled(context)
+
+    override fun bytesOnDisk(context: Context): Long = VlmEngine.bytesOnDisk(context)
+
+    /** ⭐ What a stopped download left, as [VisionDescriber.leftBytes] counts its engine half. */
+    override fun leftBytes(context: Context): Long = VlmEngine.bytesOnDisk(context)
+
+    override fun install(context: Context, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
+        VlmEngine.install(context, onProgress, isCancelled)
+        refresh(context)
+    }
+
+    override fun delete(context: Context) {
+        VisionDescriber.trim()
+        VlmEngine.delete(context)
+        refresh(context)
+    }
+
+    override fun trim() = VisionDescriber.trim()
 }

@@ -1028,6 +1028,10 @@
     <string name="describe_promptgen_label">설명 (Florence-2 PromptGen)</string>
     <string name="describe_wd_label">태그 (WD ViT v3)</string>
     <string name="describe_vlm_label">스마트 설명 (Qwen3-VL 4B)</string>
+    <string name="prompt_engine_label">프롬프트 엔진</string>
+    <string name="prompt_model_used">모델: %1$s</string>
+    <string name="prompt_model_from">모델: %1$s (%2$s에서)</string>
+    <string name="prompt_model_download">%1$s 다운로드</string>
     <string name="models_installed_named">%1$s 설치됨</string>
     <string name="models_deleted_named">%1$s 삭제됨</string>
     <string name="upscaler_anime_label">애니 4x</string>

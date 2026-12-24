@@ -704,6 +704,8 @@ internal fun DescribeToggle(
     isReady: (com.abrah.nightmare.DescribeMode) -> Boolean,
     /** ⭐ The negative box's button: one mode ([com.abrah.nightmare.DescribeMode.VLM_FLAWS]), no choosers. */
     negative: Boolean = false,
+    /** ⭐ TG-009: the shipped prompt model's download, from [PromptModelLine]. */
+    onGetPromptModel: (() -> Unit)? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     // ⭐ Opens on the checkpoint's kind (tags for an anime model) — the user's call, 2026-10-08.
@@ -865,6 +867,8 @@ internal fun DescribeToggle(
                         )
                     }
                     }
+                    // ⭐ TG-009: which model reads the picture, named.
+                    if (mode.vision != null) PromptModelLine(picture = true, onGetPromptModel = onGetPromptModel, beforeOffer = close)
                     Text(stringResource(R.string.describe_on_canvas), style = MaterialTheme.typography.labelLarge)
                     if (pictures.isEmpty()) {
                         Text(
@@ -935,13 +939,42 @@ internal fun TranslateToggle(undo: Boolean, onClick: () -> Unit, modifier: Modif
 }
 
 /**
+ * ⭐ TG-009 (the owner, 2026-12-24): the model Enhance or Describe runs on, named; when it is an image model's text encoder,
+ * the shipped model's download is one tap away ([beforeOffer] closes the dialog under the popup). Nothing when no model is
+ * on the phone: the tap itself asks for the download.
+ */
+@Composable
+internal fun PromptModelLine(picture: Boolean, onGetPromptModel: (() -> Unit)?, beforeOffer: () -> Unit) {
+    val appCtx = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val source = remember(picture) { com.abrah.nightmare.vlm.VisionDescriber.source(appCtx, picture) } ?: return
+    val shippedLabel = stringResource(R.string.describe_vlm_label)
+    val (name, from) = com.abrah.nightmare.vlm.PromptSources.shown(source, shippedLabel)
+    Text(
+        if (from == null) stringResource(R.string.prompt_model_used, name) else stringResource(R.string.prompt_model_from, name, from),
+        style = NoteTextStyle,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (!source.shipped && onGetPromptModel != null) {
+        StudioTextButton(onClick = { beforeOffer(); onGetPromptModel() }) {
+            Text(stringResource(R.string.prompt_model_download, shippedLabel))
+        }
+    }
+}
+
+/**
  * ⭐⭐ The prompt enhancer's button (`docs/FLORENCE.md` §7): Qwen3-VL rewrites the prompt into what the wired checkpoint
  * reads, the answer streaming in a dialog as the describe button's does; the result is SHOWN with Use it, Try again (a
  * new seed) and Cancel, never written unread. Once used, the slot is Undo while the box still holds the result.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun EnhanceToggle(prompt: String, onEnhance: (seed: Int, done: (String?) -> Unit) -> Unit, onWrite: (String) -> Unit) {
+internal fun EnhanceToggle(
+    prompt: String,
+    onEnhance: (seed: Int, done: (String?) -> Unit) -> Unit,
+    onWrite: (String) -> Unit,
+    /** ⭐ TG-009: the shipped prompt model's download, from [PromptModelLine]. */
+    onGetPromptModel: (() -> Unit)? = null,
+) {
     var open by remember { mutableStateOf(false) }
     var offer by remember { mutableStateOf<String?>(null) }
     // (the text before, the text written): Undo while the box holds the second.
@@ -954,7 +987,8 @@ internal fun EnhanceToggle(prompt: String, onEnhance: (seed: Int, done: (String?
         // ⚠⚠ GitHub #151: with the model missing, the download popup opened UNDER this dialog's spinner and showed only
         // after Cancel ("waits for several minutes"). [DescribeToggle]'s rule: step aside for the popup; the answer,
         // when the download lands, opens the dialog again.
-        open = com.abrah.nightmare.vlm.VisionDescriber.isInstalled(appCtx)
+        // ⭐ TG-009: an image model's encoder counts ([com.abrah.nightmare.vlm.VisionDescriber.canEnhance]).
+        open = com.abrah.nightmare.vlm.VisionDescriber.canEnhance(appCtx)
         val mine = ++ticket
         onEnhance(kotlin.random.Random.nextInt(1, Int.MAX_VALUE)) { text ->
             if (mine != ticket) return@onEnhance
@@ -1008,6 +1042,8 @@ internal fun EnhanceToggle(prompt: String, onEnhance: (seed: Int, done: (String?
                 } else {
                     Text(text, style = MaterialTheme.typography.bodyMedium)
                 }
+                // ⭐ TG-009: the model that writes it, named.
+                PromptModelLine(picture = false, onGetPromptModel = onGetPromptModel, beforeOffer = close)
             }
         },
         confirmButton = {
