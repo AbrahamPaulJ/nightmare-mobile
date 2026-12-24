@@ -90,6 +90,24 @@ class DeadKnobsTest {
         assertFalse("inpaint", hiddenKnob(Node("i", INPAINT_TYPES.first(), params = mapOf(m to "true")), m))
     }
 
+    /** ⭐ ...and its hint no longer explains the state where it is hidden, in any language (the owner's rule: hide, never explain). */
+    @Test
+    fun matchColoursHintDoesNotExplainWhereItIsHidden() {
+        val gone = mapOf(
+            "values" to "Does nothing",
+            "values-ja" to "何もしません",
+            "values-ko" to "아무것도 하지 않습니다",
+            "values-ru" to "Ничего не делает",
+            "values-zh" to "不起作用",
+        )
+        for ((dir, sentence) in gone) {
+            val file = java.io.File("src/main/res/$dir/strings.xml")
+            assertTrue("$file not found from ${java.io.File(".").absolutePath}", file.isFile)
+            val hint = file.readLines().single { "name=\"hint_match_colours\"" in it }
+            assertFalse("$dir: $hint", sentence in hint)
+        }
+    }
+
     /** knob-parity-10: at Variation strength 0 the picture is the seed alone, so the variation seed is not drawn. */
     @Test
     fun theVariationSeedWaitsForItsStrength() {

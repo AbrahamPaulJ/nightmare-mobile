@@ -926,7 +926,7 @@
     <string name="knob_contrast">대비</string>
     <string name="knob_saturation">채도</string>
     <string name="knob_warmth">따뜻함</string>
-    <string name="hint_match_colours">들어가는 그림의 색을 유지합니다: 이미지 투 이미지, 인페인트, 얼굴·손 보정이 그 색으로 돌아오고 색이 다른 이음매가 없습니다. 들어가는 그림이 없고 고칠 것도 없으면 아무것도 하지 않습니다.</string>
+    <string name="hint_match_colours">들어가는 그림의 색을 유지합니다: 이미지 투 이미지, 인페인트, 얼굴·손 보정이 그 색으로 돌아오고 색이 다른 이음매가 없습니다.</string>
     <string name="hint_auto_colour">칙칙하거나 색이 쏠린 그림을 고칩니다: 가장 어두운 곳은 어둡게, 가장 밝은 곳은 밝게 하고 색 쏠림을 없앱니다. 따뜻한 장면은 따뜻하게 남습니다.</string>
     <string name="hint_adjust_colours">밝기, 대비, 채도, 따뜻함을 색 보정 뒤에 적용합니다. 화면의 그림과 새로 만드는 그림에 적용됩니다.</string>
     <string name="hint_warmth">0 아래는 더 차갑게(푸르게), 0 위는 더 따뜻하게(주황으로).</string>

@@ -941,7 +941,7 @@
 <string name="knob_contrast">コントラスト</string>
 <string name="knob_saturation">彩度</string>
 <string name="knob_warmth">暖かさ</string>
-<string name="hint_match_colours">入力画像の色を保ちます。画像から画像、インペイント、顔や手の修正が、色の付いた継ぎ目なく元の色で戻ります。画像が入力されず、何も修正しない場合は何もしません。</string>
+<string name="hint_match_colours">入力画像の色を保ちます。画像から画像、インペイント、顔や手の修正が、色の付いた継ぎ目なく元の色で戻ります。</string>
 <string name="hint_auto_colour">くすんだり色かぶりした画像を補正します。最も暗い部分を暗く、最も明るい部分を明るくし、色かぶりを取り除きます。暖かいシーンは暖かいままです。</string>
 <string name="hint_adjust_colours">明るさ、コントラスト、彩度、暖かさを、色補正の後に適用します。表示中の画像と、これから作る画像に適用されます。</string>
 <string name="hint_warmth">0 未満で寒色（青く）、0 より上で暖色（オレンジ寄り）になります。</string>

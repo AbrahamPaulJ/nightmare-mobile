@@ -955,7 +955,7 @@
     <string name="knob_contrast">Contrast</string>
     <string name="knob_saturation">Saturation</string>
     <string name="knob_warmth">Warmth</string>
-    <string name="hint_match_colours">Keeps the colours of the picture going in: image to image, inpaint and Fix faces or hands come back in its colours, with no tinted seam. Does nothing when no picture goes in and nothing is fixed.</string>
+    <string name="hint_match_colours">Keeps the colours of the picture going in: image to image, inpaint and Fix faces or hands come back in its colours, with no tinted seam.</string>
     <string name="hint_auto_colour">Fixes a dull or tinted picture: makes the darkest parts dark and the brightest bright, and removes a colour cast. A warm scene stays warm.</string>
     <string name="hint_adjust_colours">Brightness, contrast, saturation and warmth, after Colour correction. Works on the picture on screen, and on each new one.</string>
     <string name="hint_warmth">Below 0 cooler (bluer), above 0 warmer (more orange).</string>

@@ -927,7 +927,7 @@
     <string name="knob_contrast">对比度</string>
     <string name="knob_saturation">饱和度</string>
     <string name="knob_warmth">色温</string>
-    <string name="hint_match_colours">保持输入图片的颜色：图生图、局部重绘以及修复面部或手部的结果都沿用它的颜色，不留色差接缝。没有输入图片且不修复时不起作用。</string>
+    <string name="hint_match_colours">保持输入图片的颜色：图生图、局部重绘以及修复面部或手部的结果都沿用它的颜色，不留色差接缝。</string>
     <string name="hint_auto_colour">修正发灰或偏色的图片：让暗部够暗、亮部够亮，并去除偏色。暖色场景仍保持温暖。</string>
     <string name="hint_adjust_colours">亮度、对比度、饱和度和色温，在色彩校正之后应用。对屏幕上的图片和之后每张新图片生效。</string>
     <string name="hint_warmth">小于 0 更冷（偏蓝），大于 0 更暖（偏橙）。</string>
