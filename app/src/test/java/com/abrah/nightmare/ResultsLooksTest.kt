@@ -369,6 +369,53 @@ class ResultsLooksTest {
         assertFalse(infoTimes(vm).any { it.second == com.abrah.nightmare.canvas.formatMs(25_100) })
     }
 
+    private fun sampler(outcome: Outcome, detail: String, vm: HarnessViewModel) =
+        NodeRun("generate", vm.canvas.workflow.graph.byId["generate"]!!.type, outcome, 0, detail)
+
+    /** The seed of the picture on the Output: in its Info, and in a file saved from there. */
+    private fun seeds(vm: HarnessViewModel): Pair<String?, String> {
+        val json = org.json.JSONObject(vm.canvasPngInfo(vm.canvas.previews[out]!!.first, always = true)!!.json)
+        return vm.detailsOfNode(out).toMap()["Seed"] to json.get("seed").toString()
+    }
+
+    /**
+     * ⚠⚠ A random seed is only in its Run's own line, and a picture opened from Results has no Run here: its Info said "Seed: 0",
+     * and a file saved or shared from its node could not make it again. Its item knows the seed.
+     */
+    @Test
+    fun theSeedOfAnOpenedPictureIsItsItems() = onTheCanvas(autosave = true) { vm, _, _ ->
+        assertEquals("the control: the flow does not hold it", "0", vm.canvas.workflow.graph.byId["generate"]!!.params["seed"])
+        assertEquals("7" to "7", seeds(vm))
+        // ⚠ A Run that rolled a seed and then failed leaves the picture where it is.
+        vm.noteNodeRun(sampler(Outcome.FAILED, "seed 555  out of memory", vm))
+        assertEquals("that Run's seed made nothing", "7" to "7", seeds(vm))
+        colourOn(vm)
+        until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
+        assertEquals("a look on it is the same picture", "7" to "7", seeds(vm))
+    }
+
+    /** ⚠ …and what is kept of it by hand says so too, not the failed Run's seed. */
+    @Test
+    fun aLookOnAnOpenedPictureIsKeptWithItsSeed() = onTheCanvas(autosave = false) { vm, s, id ->
+        vm.noteNodeRun(sampler(Outcome.FAILED, "seed 555  out of memory", vm))
+        colourOn(vm)
+        until("a look") { vm.postLooks.of(out)!!.items.size == 2 }
+        vm.toggleKeepResult(vm.canvas.previews[out]!!.first)
+        until("kept") { synchronized(keepLock) { s.all() }.size == 2 }
+        assertEquals("7", s.all().single { it.id != id }.seed)
+    }
+
+    /** ⭐ The picture a Run shows there next has that Run's seed, also one served from the cache, whose sampler did not run again. */
+    @Test
+    fun aPictureFromTheCacheHasItsOwnSeedNotTheOpenedOnes() = onTheCanvas(autosave = true) { vm, _, _ ->
+        val next = Value.Image(images(vm).put(pic(8)), 8, 8)
+        vm.noteNodeRun(sampler(Outcome.CACHED, "seed 4242", vm))
+        vm.noteNodeRun(NodeRun(out, MediaOutputNode.name, Outcome.CACHED, 0, ""))
+        vm.landBatchRun(GraphRun(emptyList(), mapOf(out to next), 40))
+        vm.keepLanded(mapOf(out to next), vm.canvas.workflow)
+        assertEquals("4242" to "4242", seeds(vm))
+    }
+
     /** ⭐ A reopened enlarged picture is never enlarged a second time, so its total never has two upscales to count. */
     @Test
     fun aReopenedEnlargedPictureIsNotEnlargedAgain() {

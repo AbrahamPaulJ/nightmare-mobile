@@ -3140,13 +3140,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             fixed = fixedFor(shown, g),
             clip = canvas.videos[nodeId]?.let(::clipLengthOf),
             leaving = leaving,
-        ) { id ->
-            com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail }
-        }
+        ) { id -> seedOf(g, id, nodeId, shown) }
     }
 
-    /** ⭐ What a picture took (each node's ms, the whole flow's under [TOTAL_MS_KEY]) and where its samplers ran. */
-    private class Took(val times: Map<String, Long>, val ranOn: Map<String, String>)
+    /**
+     * ⭐ What a picture took (each node's ms, the whole flow's under [TOTAL_MS_KEY]) and where its samplers ran. [seed]: the one
+     * its item in Results was kept with, for a picture opened from there.
+     */
+    private class Took(val times: Map<String, Long>, val ranOn: Map<String, String>, val seed: String? = null)
 
     /** ⭐ A picture opened from Results ([showResultOnOutput]) to its item's own [Took], until a Run makes that picture here. */
     private val openedTook = HashMap<String, Took>()
@@ -3156,9 +3157,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * when that Run made it: Info on the canvas, and the info inside a picture saved from it, gave a picture opened from
      * Results the times of whatever ran last (1.6.485 and before).
      */
-    private fun tookOf(nodeId: String?, imageId: String?): Took =
+    private fun tookOf(nodeId: String?, imageId: String?): Took = openedOf(nodeId, imageId)
+        ?: Took(shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { ranWhole(nodeId, imageId) }, null, false, null), nodeRanOn.toMap())
+
+    /** ⭐ What Results says of the picture [imageId] on [nodeId], a look tried on it too. Null when a Run made it here. */
+    private fun openedOf(nodeId: String?, imageId: String?): Took? =
         openedTook[nodeId?.let { postLooks.of(it) }?.takeIf { l -> l.items.any { it.imageId == imageId } }?.original?.imageId ?: imageId]
-            ?: Took(shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { ranWhole(nodeId, imageId) }, null, false, null), nodeRanOn.toMap())
+
+    /**
+     * ⭐ The seed the picture [imageId] on [nodeId] was made with, asked for sampler [id] of [g], the flow that made it. A seed the
+     * flow holds is that one. ⚠⚠ A random one is only in its Run's own line ([canvasStatus]), and a picture opened from Results has
+     * no Run here: its Info said "Seed: 0", and a file saved from its node could not make it again. Its item knows. ⚠ The line is
+     * not asked for such a picture at all: a Run tried since that failed or was stopped has rolled a seed of its own.
+     */
+    private fun seedOf(g: Graph, id: String, nodeId: String?, imageId: String?): String? {
+        val opened = openedOf(nodeId, imageId) ?: return com.abrah.nightmare.canvas.seedFor(g, id) { canvasStatus[it]?.detail }
+        return com.abrah.nightmare.canvas.seedFor(g, id) ?: opened.seed
+    }
 
     /** ⭐ The look [imageId] on Output [nodeId] when it was enlarged after the Run ([Look.upscaled]), or null. */
     private fun upscaledLook(nodeId: String?, imageId: String?): Look? =
@@ -7394,7 +7409,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (made != null) ranFlows[image] = CanvasState(made).renameNode(from, to).workflow
             // ⚠ One opened from Results asks its item ([fixedFor]), which has the old name: taken from it here.
             (ranFixed[image] ?: kept.firstOrNull { it.imageId == image }?.fixedPrompts)?.let { ranFixed[image] = it.underNames(names) }
-            openedTook[image]?.let { openedTook[image] = Took(it.times.underNames(names), it.ranOn.underNames(names)) }
+            openedTook[image]?.let { openedTook[image] = Took(it.times.underNames(names), it.ranOn.underNames(names), it.seed) }
         }
         postLooks.renamed(from, to)
         lookKeeper.renamed(from, to)
@@ -9366,9 +9381,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val sampler = origin?.let { com.abrah.nightmare.canvas.samplerFor(graph, it) }?.let { graph.byId[it] }
             ?: ((topoSort(graph) as? Order.Ok)?.nodes ?: graph.nodes)
                 .lastOrNull { com.abrah.nightmare.isSampler(it.type) }
-        val seed = sampler?.id?.let { id ->
-            com.abrah.nightmare.canvas.seedFor(graph, id) { canvasStatus[it]?.detail }
-        }
+        val seed = sampler?.id?.let { seedOf(graph, it, origin, imageId) }
         // ⚠ The sampler's OWN checkpoint — a model is a per-node choice
         // (`docs/ARCHITECTURE.md` §5.7), so the selected one names only one branch.
         val modelLabel = (ModelCatalog.byId(sampler?.params?.get("model").orEmpty()) ?: SelectedModel.spec).label
@@ -9545,7 +9558,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     // ⚠ Whole, and under its own id: post-processing, a save and the star act on this picture.
                     results.full(id, LoadImageNode.MAX_EDGE)?.let { bmp ->
                         val item = results.read(id)
-                        if (item != null) took = Took(item.times, item.ranOn)
+                        if (item != null) took = Took(item.times, item.ranOn, item.seed)
                         ops.images.put(bmp, id = item?.imageId) to bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
                     }
                 }.getOrNull()
@@ -10601,7 +10614,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val took = tookOf(nodeId, imageId)
         val times = lookTimes(took.times, nodeId, look)
         return pngInfoOf(flow, canvas.savedView, nodeId, bmp?.width ?: 0, bmp?.height ?: 0, times,
-            System.currentTimeMillis(), "", BuildConfig.VERSION_NAME, took.ranOn, fixedFor(imageId, g)) { id -> com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail } }
+            System.currentTimeMillis(), "", BuildConfig.VERSION_NAME, took.ranOn, fixedFor(imageId, g)) { id -> seedOf(g, id, nodeId, imageId) }
     }
 
     /** ⭐ The model a sampler runs: its `model` knob, or for a video node the node type itself (Saved #7288). */
