@@ -75,13 +75,17 @@ class Q8(io.RawIOBase):
     def tensor(self, i):
         if self.last[0] != i:
             k, url, dt, a, b, t, _, size = self.t[i]
-            raw = get(url, a, b)
+            self.last = (None, b"")
+            raw, out = get(url, a, b), bytearray()
             if dt == "BF16":
-                x = (np.frombuffer(raw, "<u2").astype("<u4") << 16).view("<f4")
-                assert np.isfinite(x).all(), k
-                raw = q8_0(x) if t == Q8_0 else x.astype("<f2").tobytes()
-            assert len(raw) == size, k
-            self.last = (i, raw + b"\0" * (-size % ALIGN))
+                for p in range(0, len(raw), 4 << 20):  # 2M values at a time: a whole matrix as floats took 900 MB
+                    x = (np.frombuffer(raw[p:p + (4 << 20)], "<u2").astype("<u4") << 16).view("<f4")
+                    assert np.isfinite(x).all(), k
+                    out += q8_0(x) if t == Q8_0 else x.astype("<f2").tobytes()
+            else:
+                out += raw
+            assert len(out) == size, k
+            self.last = (i, bytes(out + b"\0" * (-size % ALIGN)))
         return self.last[1]
 
     def readable(self): return True
