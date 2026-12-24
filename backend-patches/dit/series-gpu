@@ -171,6 +171,7 @@ backend-patches/dit/183-hexagon-fa-int8-key-parts.ggml.patch
 backend-patches/dit/190-anima-snapref.sdcpp.patch
 backend-patches/dit/191-moss-extern-preview.sdcpp.patch
 backend-patches/dit/192-anima-snapref-duo.sdcpp.patch
+backend-patches/dit/193-anima-snapref-strength-style.sdcpp.patch
 backend-patches/dit/211-hexagon-w8a8-q4_1.ggml.patch
 backend-patches/dit/212-wan-text-embedded-once.sdcpp.patch
 backend-patches/dit/230-wan-extern.sdcpp.patch
@@ -181,3 +182,6 @@ backend-patches/dit/220-lora-rank-from-up.sdcpp.patch
 backend-patches/dit/221-hexagon-conv-tiles-only-with-hmx.ggml.patch
 backend-patches/dit/231-cpu-conv3x3-copy.ggml.patch
 backend-patches/dit/224-wan-vae-one-frame-cpu.sdcpp.patch
+backend-patches/dit/232-wan-npu-decode.sdcpp.patch
+backend-patches/dit/240-qwen21-fused-blocks.sdcpp.patch
+backend-patches/dit/250-decode-check-flat.sdcpp.patch

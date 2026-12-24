@@ -7,7 +7,7 @@ on:
       list: { type: string, default: "" }
   workflow_dispatch:
   push:
-    branches: ["engine-audit-fixes*"]
+    branches: ["engine-audit-fixes*", "v69-wan-npu-engine"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-host-tests.yml"]
 permissions:
   contents: read
@@ -31,9 +31,9 @@ jobs:
               *.sdcpp.patch) patch -s -F0 -p1 -d "$1" < "$GITHUB_WORKSPACE/$p" ;;
             esac; done; }
           ALL=$(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST" | tr -s ' \r' '\n')
-          NEW=$(grep -E '/2(1[3-9]|2[01])-' <<< "$ALL"); echo "$NEW"
+          NEW=$(grep -E '/2(1[3-9]|2[01]|50)-' <<< "$ALL"); echo "$NEW"
           mkdir /tmp/old && cp -r "$S/." /tmp/old/
-          put /tmp/old $(grep -vE '/2(1[3-9]|2[01])-' <<< "$ALL")
+          put /tmp/old $(grep -vE '/2(1[3-9]|2[01]|50)-' <<< "$ALL")
           cp -r /tmp/old /tmp/new; put /tmp/new $NEW
       - name: ggml for the host
         run: |
@@ -63,6 +63,8 @@ jobs:
           both "220 the rank of a LoRA" rank ""
           both "221 convolution weights" "$T/221-conv-tiles/run.sh" /ggml
           both "217 decode check" "$T/217-decode-check/run.sh" ""
+          bash "$T/232-wan-npu-decode/run.sh" /tmp/new || { echo "::error::232, the Wan decoder's fall-back, fails"; BAD=1; }
+          if grep -q '/250-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/250-decode-flat/run.sh" /tmp/new || { echo "::error::250, a flat decode, fails"; BAD=1; }; fi
           if [ "$LIST" = series ]; then
             for n in 213 214 215; do both "$n dma queue" "$T/213-dma-push/run.sh" /ggml $n; done
             Q=/tmp/new/ggml/src/ggml-hexagon/htp; bash "$T/200-work-queue/run.sh" $Q/work-queue.c $Q/work-queue.h || { echo "::error::200 fails"; BAD=1; }
@@ -74,6 +76,29 @@ jobs:
           fi
           [ -f "backend-patches/dit/tests/gpu-list/omitted.txt" ] && { bash "$T/gpu-list/check.sh" backend-patches/dit/series backend-patches/dit/series-gpu || { echo "::error::the GPU list misses a patch"; BAD=1; }; }
           exit $BAD
+  fused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      LIST: ${{ inputs.list || (endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series') }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The engine's whole tree
+        run: |
+          set -euo pipefail
+          git clone -q --depth 1 --branch v3.0.0-alpha.4 https://github.com/xororz/local-dream.git /tmp/ld
+          cd /tmp/ld && git submodule update --init --recursive --depth 1 -- app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          S=/tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          put() { for p in "${@:2}"; do
+            case "$p" in
+              *.ggml.patch) patch -s -F0 -p1 -d "$1/ggml" < "$GITHUB_WORKSPACE/$p" ;;
+              *.sdcpp.patch) patch -s -F0 -p1 -d "$1" < "$GITHUB_WORKSPACE/$p" ;;
+            esac; done; }
+          put "$S" $(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST" | tr -s ' \r' '\n')
+      - name: 240, Qwen's fused attention against the separate ops, no model file
+        run: |
+          command -v ninja || { sudo apt-get update -q && sudo apt-get install -y -q ninja-build; }
+          JOBS=$(nproc) bash backend-patches/dit/tests/240-qwen21-fused/small.sh /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
   arm:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
