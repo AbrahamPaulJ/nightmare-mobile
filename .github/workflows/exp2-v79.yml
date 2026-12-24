@@ -1,5 +1,4 @@
-# dit/273: how wrong 2^x is on each Hexagon, and what that does to an attention and to a picture. Nothing here is published.
-# Weights are fetched for the run only (CircleStone Non-Commercial; nothing of them is kept or uploaded).
+# dit/273: 2^x in fp16 against libm on each Hexagon SIMULATOR. The S25's real v79 has no fault there (tests/273-exp2-phone).
 name: exp2-v79
 on:
   push:
@@ -33,59 +32,9 @@ jobs:
           cp -r /tmp/sd/ggml/include /tmp/up/ggml/ && cp /tmp/sd/ggml/src/*.h /tmp/up/ggml/src/ && cp /tmp/sd/ggml/src/ggml-hexagon/*.h /tmp/up/ggml/src/ggml-hexagon/
           cp -r /tmp/sd/ggml/src/ggml-hexagon/htp /tmp/up/ggml/src/ggml-hexagon/htp-new; mv /tmp/up/htp-old /tmp/up/ggml/src/ggml-hexagon/htp-old
           diff -rq /tmp/up/ggml/src/ggml-hexagon/htp-old /tmp/up/ggml/src/ggml-hexagon/htp-new || true
-          python3 "$GITHUB_WORKSPACE/$T/carry_cpu.py" /tmp/sd/ggml
-          sudo apt-get install -qq -y ninja-build > /dev/null
-          I="-I/tmp/sd/ggml/src/ggml-hexagon/htp -I/tmp/sd/ggml/src/ggml-hexagon"
-          cmake -S /tmp/sd -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON -DSD_WEBP=OFF -DSD_WEBM=OFF -DCMAKE_CXX_FLAGS="$I" \
-            -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON > /dev/null
-          cmake --build /tmp/b -j "$(nproc)" --target sd-cli > /tmp/b.log 2>&1 || { grep -E 'error' -A4 /tmp/b.log | head -40; exit 1; }
-          cp "$(find /tmp/b -type f -name sd-cli | head -1)" /tmp/up/bin/
           tar -C /tmp -czf /tmp/up.tgz up
       - uses: actions/upload-artifact@v4
         with: { name: up, path: /tmp/up.tgz, retention-days: 3 }
-  picture:
-    needs: trees
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [exact, old, fixed]
-        size: [512x768, 1024x1024]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: up, path: /tmp }
-      - name: One seed
-        run: |
-          set -euo pipefail
-          tar -C /tmp -xzf /tmp/up.tgz; mkdir -p /tmp/w /tmp/pic /tmp/rows; cd /tmp/w
-          curl -sSfL -o turbo.safetensors "$ANIMA/diffusion_models/anima-turbo-v1.1.safetensors" &
-          curl -sSfL -o te.safetensors "$ANIMA/text_encoders/qwen_3_06b_base.safetensors" &
-          curl -sSfL -o vae.safetensors "$ANIMA/vae/qwen_image_vae.safetensors" & wait
-          S=${{ matrix.size }}; M=${{ matrix.mode }}
-          [ $M != old ] || export NM_FA_STATS=/tmp/stats.txt NM_FA_DUMP=/tmp/rows
-          NM_FA_CARRY=$M /tmp/up/bin/sd-cli --diffusion-model turbo.safetensors --llm te.safetensors --vae vae.safetensors --type q8_0 -W ${S%x*} -H ${S#*x} --steps 8 --cfg-scale 1 \
-            --sampling-method euler --scheduler simple --rng cpu -s 20261029 --diffusion-fa --vae-tiling -t 4 -o /tmp/pic/$S-$M.png \
-            -p "masterpiece, best quality, score_7, safe, 1girl, solo, full body, standing on a stone bridge, short teal hair, round red glasses, yellow raincoat, black scarf, white boots, a small town with shops and signs behind her, rain" > /tmp/log.txt 2>&1 || { tail -30 /tmp/log.txt; exit 1; }
-          grep -aE 'sampling completed|ERROR' /tmp/log.txt | cut -c1-160 | tail -3
-          [ $M != old ] || { python3 "$GITHUB_WORKSPACE/$T/stats.py" /tmp/stats.txt; ls -l /tmp/rows; }
-      - uses: actions/upload-artifact@v4
-        with: { name: "pic-${{ matrix.size }}-${{ matrix.mode }}", path: /tmp/pic, retention-days: 7 }
-      - if: matrix.mode == 'old'
-        uses: actions/upload-artifact@v4
-        with: { name: "rows-${{ matrix.size }}", path: /tmp/rows, retention-days: 3 }
-  compare:
-    needs: picture
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { pattern: pic-*, path: /tmp/pic, merge-multiple: true }
-      - run: pip install -q pillow numpy && python3 "$T/compare.py" /tmp/pic
-      - uses: actions/upload-artifact@v4
-        with: { name: sheets, path: /tmp/pic, retention-days: 7 }
   sweep:
     needs: trees
     runs-on: ubuntu-latest
@@ -101,7 +50,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: up, path: /tmp }
       - name: The SDK
-        run: &sdk |
+        run: |
           set -euo pipefail
           tar -C /tmp -xzf /tmp/up.tgz
           docker create --name hexsdk ghcr.io/snapdragon-toolchain/arm64-android:${{ matrix.sdk || 'v0.7' }} > /dev/null
@@ -115,20 +64,3 @@ jobs:
           ln -sf "$(ldconfig -p | grep -o '/.*libtinfo\.so\.6' | head -1)" "$RUNNER_TEMP/lib/libtinfo.so.5"
           echo "LD_LIBRARY_PATH=$RUNNER_TEMP/lib" >> "$GITHUB_ENV"
       - run: bash "$T/sim.sh" sweep ${{ matrix.archs }}
-  rows:
-    needs: picture
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        size: [512x768, 1024x1024]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: up, path: /tmp }
-      - uses: actions/download-artifact@v4
-        with: { name: "rows-${{ matrix.size }}", path: /tmp/rows }
-      - run: *sdk
-      - run: bash "$T/sim.sh" rows v79 v75
