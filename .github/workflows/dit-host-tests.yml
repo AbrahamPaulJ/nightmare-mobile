@@ -7,7 +7,7 @@ on:
       list: { type: string, default: "" }
   workflow_dispatch:
   push:
-    branches: ["engine-audit-fixes*", "v69-wan-npu-engine"]
+    branches: ["engine-audit-fixes*", "v69-wan-npu-engine", "engine-speed-*"]
     paths: ["backend-patches/dit/**", ".github/workflows/dit-host-tests.yml"]
 permissions:
   contents: read
@@ -98,7 +98,11 @@ jobs:
       - name: 240, Qwen's fused attention against the separate ops, no model file
         run: |
           command -v ninja || { sudo apt-get update -q && sudo apt-get install -y -q ninja-build; }
-          JOBS=$(nproc) bash backend-patches/dit/tests/240-qwen21-fused/small.sh /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+          KEEP=/tmp/k JOBS=$(nproc) bash backend-patches/dit/tests/240-qwen21-fused/small.sh /tmp/ld/app/src/main/cpp/3rdparty/stable-diffusion.cpp
+      - name: 260, steps with Qwen's kept prefix against whole steps, no model file
+        run: |
+          if ! grep -q '/260-' "backend-patches/dit/$LIST"; then echo "not in this list"; exit 0; fi
+          bash backend-patches/dit/tests/260-qwen21-prefix/run.sh /tmp/k/t
   arm:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
