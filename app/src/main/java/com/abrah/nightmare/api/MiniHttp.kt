@@ -198,10 +198,12 @@ class MiniHttp(
             sock.soTimeout = READ_TIMEOUT_MS
             val out = sock.getOutputStream()
             val res = Response(out)
+            var input: InputStream? = null
             val req = try {
-                read(BufferedInputStream(sock.getInputStream()), sock.inetAddress)
+                read(BufferedInputStream(sock.getInputStream()).also { input = it }, sock.inetAddress)
             } catch (e: BadRequest) {
                 runCatching { res.json(e.code, err(e.message ?: "bad request")) }
+                input?.let { drain(sock, it, e.unread) }
                 return
             } catch (e: IOException) {
                 onDrop("request not read: ${e.javaClass.simpleName} ${e.message}")
@@ -224,7 +226,29 @@ class MiniHttp(
         }
     }
 
-    private class BadRequest(val code: Int, message: String) : Exception(message)
+    /** [unread]: the body bytes still coming in, which [drain] reads and throws away. */
+    private class BadRequest(val code: Int, message: String, val unread: Long = DRAIN_MAX) : Exception(message)
+
+    /**
+     * ⚠⚠ local-api-4: a request refused on its headers (no token for a big body, a chunked body, over 64 MB) was
+     * closed with its body still coming in. That close sends a reset, and the client (curl, Python) said "connection
+     * reset" in place of the sentence. The answer is out, so the end is sent, and what is left is read and thrown
+     * away, at most [DRAIN_MAX] bytes in [DRAIN_MS].
+     */
+    private fun drain(sock: Socket, input: InputStream, unread: Long) {
+        runCatching {
+            sock.shutdownOutput()
+            sock.soTimeout = DRAIN_MS
+            val end = System.nanoTime() + DRAIN_MS * 1_000_000L
+            val buf = ByteArray(8192)
+            var left = minOf(unread, DRAIN_MAX)
+            while (left > 0 && System.nanoTime() < end) {
+                val n = input.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                if (n < 0) break
+                left -= n
+            }
+        }
+    }
 
     private fun read(input: InputStream, peer: InetAddress): Request {
         val head = ByteArrayOutputStream()
@@ -274,7 +298,7 @@ class MiniHttp(
         }
         val method = first[0].uppercase()
         if (length > OPEN_BODY && admit?.invoke(Request(method, path, query, headers, ByteArray(0), peer)) == false) {
-            throw BadRequest(401, "a token is needed: Settings → Advanced → API on the phone")
+            throw BadRequest(401, "a token is needed: Settings → Advanced → API on the phone", unread = length)
         }
         val body = ByteArray(length.toInt())
         var got = 0
@@ -304,6 +328,9 @@ class MiniHttp(
         /** ⚠ Small: one render runs at a time ([com.abrah.nightmare.RunLock]); the rest are reads. */
         const val THREADS = 6
         const val QUEUE = 16
+        /** ⚠ The most [drain] reads of a refused request's body, and for how long. */
+        const val DRAIN_MAX = 16L * 1024 * 1024
+        const val DRAIN_MS = 3_000
         /** ⚠ Below [THREADS], so one peer always leaves workers free for the others ([reading]). */
         const val PER_PEER = 3
 
