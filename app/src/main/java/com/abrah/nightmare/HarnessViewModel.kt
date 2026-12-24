@@ -7272,13 +7272,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // [markNewPictures], and the sampler it feeds was fitted to the whole photo again, its size and its crop gone,
         // with the crop window opened over the canvas. ⇒ They compare against the canvas as it was WITH the new name,
         // which differs from the edit in nothing.
-        val before = renamedNode(live.workflow.graph, edited.workflow.graph)
+        val renamed = renamedNode(live.workflow.graph, edited.workflow.graph)
+        val before = renamed
             ?.let { (from, to) -> live.renameNode(from, to) }
             ?.takeIf { it.workflow.graph == edited.workflow.graph }
             ?: live
         val after = paintedOnGenerated(before, refitFramings(before, edited))
         offerSwitchedOn(before.workflow.graph, after.workflow.graph)
         markNewPictures(before, after)
+        // ⭐ …and what is kept HERE by the node's name goes to the new one, before the old name's is dropped below.
+        if (renamed != null && before !== live) followRename(renamed.first, renamed.second, live)
         // ⚠⚠⚠ **A deleted node's id is free to be reused — [Graph.freeId] hands
         // the lowest unused one straight back — so every VIEW-MODEL map keyed
         // by node id has to lose that entry HERE, once, for every deletion
@@ -7302,6 +7305,29 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             objectRenders.remove(id)
         }
         updateCanvas(after)
+    }
+
+    /**
+     * ⭐ What the view model keeps by a node's name goes to its new one ([renamedNode]), as the canvas's own maps do
+     * ([com.abrah.nightmare.canvas.CanvasState.renameNode]). It was dropped with the old name. ⚠ The run's line on a
+     * sampler is the ONLY place its rolled seed exists ([com.abrah.nightmare.canvas.seedFor]): a picture saved, shared
+     * or kept after its sampler was renamed had no seed. An Output's item in Results was no longer found: the next look
+     * made a second item beside it ([LookKeeper]).
+     * ⚠ The flows that made the pictures ON the canvas follow too ([ranFlows]): their readers ask by the node's name,
+     * and a flow that no longer had it gave way to the canvas as edited since ([flowBehind], GitHub #119).
+     */
+    private fun followRename(from: String, to: String, live: CanvasState) {
+        canvasStatus.remove(from)?.let { canvasStatus[to] = it }
+        nodeMs.remove(from)?.let { nodeMs[to] = it }
+        nodeRanOn.remove(from)?.let { nodeRanOn[to] = it }
+        nodeRanOn.remove(HexMossKnobs.mark(from))?.let { nodeRanOn[HexMossKnobs.mark(to)] = it }
+        val shown = live.rendered.values + live.previews.values.map { it.first } + live.beforePreviews.values.map { it.first }
+        for (image in shown.toSet()) {
+            ranFlows[image]?.takeIf { from in it.graph.byId && to !in it.graph.byId }
+                ?.let { ranFlows[image] = CanvasState(it).renameNode(from, to).workflow }
+            ranFixed[image]?.takeIf { from in it }?.let { ranFixed[image] = it - from + Pair(to, it.getValue(from)) }
+        }
+        lookKeeper.renamed(from, to)
     }
 
     /**
@@ -9147,8 +9173,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * ⭐ GitHub #119, for every reader: the flow that MADE [imageId] ([ranFlows]), or the canvas when this session did not
-     * render it. ⚠ Only while that flow still has [nodeId], the node showing the picture: a node renamed since is
-     * described from the canvas, where it is.
+     * render it. ⚠ Only while that flow still has [nodeId], the node showing the picture: one it does not know is
+     * described from the canvas, where it is. A node renamed since is still known ([followRename]).
      */
     private fun flowBehind(imageId: String?, nodeId: String?): com.abrah.nightmare.canvas.Workflow =
         imageId?.let { ranFlows[it] }?.takeIf { nodeId == null || nodeId in it.graph.byId } ?: canvas.workflow

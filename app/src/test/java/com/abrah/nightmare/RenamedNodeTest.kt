@@ -1,5 +1,6 @@
 package com.abrah.nightmare
 
+import android.graphics.Bitmap
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.canvas.CanvasState
@@ -93,6 +94,37 @@ class RenamedNodeTest {
             // ⚠ A photo that IS new still fits the sampler, under the node's new name too.
             vm.editCanvas { it.setParam("portrait", "uri", "/sdcard/Pictures/another.png") }
             assertEquals(setOf(sampler), vm.pendingAutoFrame.keys)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
+    /**
+     * ⭐ The run's line on a sampler is the only place its rolled seed is kept, and it is kept by the node's name. It was
+     * dropped with the old name: a picture saved or shared from its node after the sampler was renamed had no seed.
+     */
+    @Test
+    fun aRenamedSamplerKeepsTheSeedOfThePictureItMade() {
+        val vm = HarnessViewModel(app)
+        try {
+            vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+            val g0 = vm.canvas.workflow.graph
+            val sampler = g0.nodes.first { it.type in IMAGE_SAMPLER_TYPES }
+            val out = g0.nodes.first { it.type == MediaOutputNode.name }.id
+            // ⚠ Autosave off: the picture is on the canvas only, which is when it is saved or shared from its node.
+            val ran = vm.canvas.workflow.copy(graph = g0.withParams(out, mapOf(MediaOutputNode.AUTOSAVE to "false")))
+            vm.updateCanvas(vm.canvas.copy(workflow = ran))
+            vm.noteNodeRun(NodeRun(sampler.id, sampler.type, Outcome.RAN, 23_900, "seed 4242"))
+            val id = vm.ops.images.put(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
+            vm.keepLanded(mapOf(out to Value.Image(id, 8, 8)), ran)
+            assertEquals("4242", vm.detailsOfNode(out).toMap()["Seed"])
+
+            vm.editCanvas { it.renameNode(sampler.id, "hero") }
+            assertNull("nothing is left under the old name", vm.canvasStatus[sampler.id])
+            assertEquals("the run's line follows the node", "seed 4242", vm.canvasStatus["hero"]?.detail)
+            assertEquals(23_900L, vm.nodeMs["hero"])
+            assertEquals("4242", vm.detailsOfNode(out).toMap()["Seed"])
+            val json = org.json.JSONObject(vm.canvasPngInfo(id, always = true)!!.json)
+            assertEquals("the seed in a file saved from the node", "4242", json.get("seed").toString())
+            assertTrue("the flow in the file names the node as the canvas does", "hero" in json.get("flow").toString())
         } finally { vm.viewModelScope.cancel() }
     }
 }

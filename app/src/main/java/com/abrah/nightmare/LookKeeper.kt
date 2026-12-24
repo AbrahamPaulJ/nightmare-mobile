@@ -63,6 +63,14 @@ class LookKeeper(
 
     fun itemOf(nodeId: String, originalId: String): String? = items[nodeId to originalId]
 
+    /** ⭐ The node [from] is now named [to], and nothing else changed: its pictures' items are still its own. */
+    fun renamed(from: String, to: String) {
+        for (key in items.keys.filter { it.first == from }) items.remove(key)?.let { items[Pair(to, key.second)] = it }
+        for (key in binned.filter { it.first == from }) { binned.remove(key); binned.add(Pair(to, key.second)) }
+        waiting.remove(from)?.let { waiting[to] = it }
+        timers.remove(from)?.let { timers[to] = it }
+    }
+
     /** ⭐ The bin took this picture off the node: nothing more is written for it. Its item, if it has one. */
     fun forget(nodeId: String, originalId: String): String? {
         if (waiting[nodeId]?.originalId == originalId) {

@@ -213,6 +213,18 @@ class ResultsLooksTest {
         assertEquals("r1", keeper.itemOf("o", "a"))
     }
 
+    /** ⭐ Review round four: a renamed Output is the same Output, and each of its pictures keeps its item. */
+    @Test
+    fun aBindingFollowsItsNodesNewName() {
+        val keeper = LookKeeper(scope, store, waitMs = 60_000)
+        keeper.bind("o", "r1", "a"); keeper.bind("o", "r2", "b"); keeper.bind("other", "r3", "a")
+        keeper.renamed("o", "final")
+        assertEquals("r1" to "r2", keeper.itemOf("final", "a") to keeper.itemOf("final", "b"))
+        assertNull(keeper.itemOf("o", "a"))
+        assertEquals("another node's is untouched", "r3", keeper.itemOf("other", "a"))
+        assertEquals("the bin finds it under the new name", "r2", keeper.forget("final", "b"))
+    }
+
     // ---- the whole way, on the app's own view model -----------------------------------------------
 
     private val keepLock: Any get() = ResultsStore::class.java.getDeclaredField("KEEP_LOCK").apply { isAccessible = true }.get(null)!!
@@ -340,6 +352,21 @@ class ResultsLooksTest {
         assertEquals(ranFor + mapOf(out to 8_200L, "@@total" to 25_100L - 12 + 8_200), look("up", 8_200))
         assertEquals(ranFor + mapOf(out to 9_000L, "@@total" to 25_100L - 12 + 9_000), look("up2", 9_000))
         assertEquals(ranFor, look("base", null))
+    }
+
+    /**
+     * ⭐ Review round four: the item was found by the Output's name, so after a rename the next look made a SECOND item
+     * in Results and left the first with the look before it.
+     */
+    @Test
+    fun aLookOnARenamedOutputRewritesTheSameItem() = onTheCanvas(autosave = true) { vm, s, id ->
+        vm.editCanvas { it.renameNode(out, "final") }
+        assertNotNull("the picture follows the name", vm.canvas.previews["final"])
+        vm.updateCanvas(vm.canvas.setParam("final", MediaOutputNode.AUTO_COLOR, "true"))
+        until("a look") { vm.postLooks.of("final")!!.items.size == 2 }
+        until("written") { stored(s, id)!!.imageId != "base" }
+        assertEquals(vm.canvas.previews["final"]!!.first, s.read(id)!!.imageId)
+        assertEquals("one item per picture, under the node's new name too", 1, s.all().size)
     }
 
     @Test
