@@ -36,6 +36,25 @@ class TestHygieneTest {
     }
 
     /**
+     * ⭐ No test class picks its own Android SDK. Robolectric builds one sandbox per SDK in every JVM, 16 to 60 s
+     * each, so one `@Config(sdk = [34])` costs a whole extra sandbox wherever it lands; d57ccaec (2026-12-17) dropped
+     * two for that, and 1.6.461 to 1.6.467 added four back. Every golden is drawn at robolectric.properties' 35.
+     */
+    @Test
+    fun noTestClassPinsItsOwnSdk() {
+        assertTrue("test sources not found from ${File(".").absolutePath}", sources.isDirectory)
+        val pin = Regex("""@Config\([^)]*\bsdk\s*=""")
+        val all = sources.walk().filter { it.isFile && it.extension == "kt" && it.name != "TestHygieneTest.kt" }.toList()
+        // ⚠ The control: a scan that finds no @Config at all would pass for the wrong reason.
+        val configured = all.count { "@Config(" in it.readText() }
+        assertTrue("found only $configured files with @Config; is the scan broken?", configured >= 20)
+        assertEquals(
+            "test classes that pin their own SDK (an extra Robolectric sandbox in each JVM that runs them)",
+            emptyList<String>(), all.filter { pin.containsMatchIn(it.readText()) }.map { it.name }.sorted(),
+        )
+    }
+
+    /**
      * ⭐ Audit A03-12: no render writes debug copies of a person's photo to shared storage. A hunt left on did, on
      * every inpaint with placed objects; and what it left on phones is in Clean temp files' list.
      */
