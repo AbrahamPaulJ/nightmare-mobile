@@ -1,0 +1,205 @@
+# The app's Kotlin compile and JVM unit tests on GitHub's runners, so a branch is checked without the PC's build slot.
+#
+#   git push origin <branch>:ci/<name>        # compile + the whole suite (or the filters in the branch's .ci/tests.txt)
+#   gh workflow run app-tests.yml --ref ci/<name> -f tests="*MaskLayersTest *CropRectTest"
+#
+# The second one runs only a branch that holds this file itself (started from, or rebased on, a main that has it).
+#
+# Main is tested too, on each push that touches what the app is built or tested from, and once a week.
+#
+# ⚠ Caches: only a weekly or a hand-started run ON MAIN writes them (Gradle's and Robolectric's, about 2 GB); every
+# other run only reads main's. GitHub keeps 10 GB for the whole repository, and a cache written on a branch serves that
+# branch alone: with every run writing, two branches filled 7.5 GB on the first day. Main's cache is stale or gone:
+#   gh workflow run app-tests.yml --ref main
+#
+# Each run's summary lists every failed test with its message; the reports are in the run's artifacts
+# (gh run download <id>). Nothing here signs, packages or publishes: an APK for the phone is still built on the PC.
+#
+# The one gitignored input a JVM build needs is app/libs/foxlet-release.aar (prompt translation): it is built from
+# source here with the PC's own script (tools/build_foxlet.sh: pinned commit, the same overrides) and cached by those
+# two files. ⚠ Not byte for byte the PC's file (another host compiler): it serves these tests only. The native
+# libraries (backend, QNN, DiT skels, music engine) are not needed: compile and unit tests never package them, and
+# checkStagedLibs runs only before a dev or release build.
+name: app-tests
+
+on:
+  push:
+    branches: ["ci/**", main]
+    # ⚠ For both kinds of branch: a push that changes nothing but these is not tested.
+    paths-ignore:
+      - "**/*.md"
+      - "guide/**"
+      - "media/**"
+      - "engines/**"
+      - ".github/ISSUE_TEMPLATE/**"
+  schedule:
+    - cron: "23 15 * * 6"
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "Gradle --tests filters, spaces or commas between them (empty: .ci/tests.txt, else the whole suite)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-tests-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  FOXLET_NDK: "29.0.14206865"
+  FOXLET_CMAKE: "4.1.2"
+  # The one kind of run that writes caches (see the top).
+  SEEDS_CACHE: ${{ github.ref == 'refs/heads/main' && github.event_name != 'push' }}
+
+jobs:
+  foxlet:
+    name: foxlet AAR
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: app/libs/foxlet-release.aar
+          key: foxlet-aar-${{ hashFiles('tools/build_foxlet.sh', 'tools/foxlet-overrides.patch') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Foxlet from source (tools/build_foxlet.sh)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$FOXLET_NDK" "cmake;$FOXLET_CMAKE" > /dev/null
+          FOXLET_DIR="$RUNNER_TEMP/foxlet-translate" bash tools/build_foxlet.sh
+      - run: sha256sum app/libs/foxlet-release.aar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foxlet-aar
+          path: app/libs/foxlet-release.aar
+          retention-days: 3
+
+  tests:
+    name: ${{ matrix.label }}
+    needs: foxlet
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Fast: every test, but Roborazzi compares no golden. Measured 2026-12-24 (run 51496967400): 20 goldens differ
+          # on Linux by a few anti-aliased text pixels (LooksRowTest and its Narrow* sweeps, IconHintShotsTest), and
+          # all of them verify on Windows, where they were recorded.
+          - os: ubuntu-latest
+            label: unit tests (Linux, goldens not compared)
+            goldens: no-goldens
+            shard: "1/1"
+            part: linux
+            note: "Screenshot goldens are NOT compared on this job (Linux draws text a few pixels differently): the Windows jobs verify them."
+          # The PC's own check: verifyRoborazzi, every test with every golden verified. In two halves (.github/ci/shard.py):
+          # the whole suite on one Windows runner took 9.6 min warm (run 51505392302), the Linux job 3.7.
+          - os: windows-latest
+            label: unit tests and goldens (Windows, half 1 of 2)
+            goldens: goldens
+            shard: "1/2"
+            part: windows-1of2
+            note: "Every test with the screenshot goldens verified (verifyRoborazzi), as on the PC before a release: this half and the other Windows job together."
+          - os: windows-latest
+            label: unit tests and goldens (Windows, half 2 of 2)
+            goldens: goldens
+            shard: "2/2"
+            part: windows-2of2
+            note: "Every test with the screenshot goldens verified (verifyRoborazzi), as on the PC before a release: this half and the other Windows job together."
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: foxlet-aar
+          path: app/libs
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          # One writer per system: the second Windows half reads the first one's.
+          cache-read-only: ${{ env.SEEDS_CACHE != 'true' || matrix.part == 'windows-2of2' }}
+      - name: Variant
+        id: v
+        run: |
+          echo "robolectric=$(grep -oE 'org.robolectric:robolectric:[0-9.]+' app/build.gradle.kts | sed 's/.*://')" >> "$GITHUB_OUTPUT"
+          if grep -q 'create("github")' app/build.gradle.kts; then echo "name=GithubDebug" >> "$GITHUB_OUTPUT"; else echo "name=Debug" >> "$GITHUB_OUTPUT"; fi
+      # Robolectric fetches its android-all jars (312 MB) on first use; Gradle's cache does not hold them.
+      # ⚠ Keyed by Robolectric's own version, not by app/build.gradle.kts, which changes with every release.
+      - id: jars
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ steps.v.outputs.robolectric }}-${{ hashFiles('app/src/test/resources/robolectric.properties') }}
+      - name: Pick the tests
+        id: pick
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: bash .github/ci/pick_tests.sh "${{ steps.v.outputs.name }}" "$RUNNER_TEMP/gradle-args" ${{ matrix.goldens }} ${{ matrix.shard }}
+      - name: Run the tests
+        id: run
+        if: steps.pick.outputs.mode != 'skip'
+        run: |
+          mapfile -t ARGS < "$RUNNER_TEMP/gradle-args"
+          echo "./gradlew ${ARGS[*]}"
+          set +e
+          bash .github/ci/gradle.sh "${ARGS[@]}"
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          # A test task whose inputs match an earlier run is restored from Gradle's build cache, not run again.
+          if grep -qE 'Task :app:test[A-Za-z]* FROM-CACHE' "$RUNNER_TEMP/gradle.log"; then
+            echo "cached=Results of $(grep -cE 'Task :app:test[A-Za-z]* FROM-CACHE' "$RUNNER_TEMP/gradle.log") test task(s) were restored from Gradle's build cache (the same inputs as an earlier run), not run again." >> "$GITHUB_OUTPUT"
+          fi
+          exit $code
+      # ⚠ Its own step, also after a failed test: a cache action's own save is skipped then.
+      - if: always() && env.SEEDS_CACHE == 'true' && matrix.part != 'windows-2of2' && steps.pick.outputs.mode == 'full' && steps.jars.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.jars.outputs.cache-primary-key }}
+      - name: Failures summary
+        if: always() && steps.pick.outputs.mode != 'skip'
+        env:
+          TITLE: "${{ matrix.label }}, ${{ steps.pick.outputs.mode }} run"
+          NOTE: ${{ matrix.note }}
+          CODE: ${{ steps.run.outputs.code }}
+          CACHED: ${{ steps.run.outputs.cached }}
+        run: |
+          python .github/ci/test_summary.py failures.md "$TITLE" "$NOTE" "Gradle exit code: $CODE" "$CACHED"
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.pick.outputs.mode != 'skip'
+        with:
+          name: test-reports-${{ matrix.part }}
+          path: |
+            failures.md
+            app/build/test-results/
+            app/build/reports/tests/
+            app/build/outputs/roborazzi/
+          retention-days: 7
+          if-no-files-found: warn
