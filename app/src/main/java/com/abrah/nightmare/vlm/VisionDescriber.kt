@@ -101,13 +101,15 @@ object VisionDescriber : DescribeModel {
      *   session's window is smaller than the file and the CPU alone takes minutes, so it is passed over next time instead;
      * - ⭐ a picture the vision encoder could not read (GitHub #196 on an S23 Ultra, v73; #190 on an S24 Ultra, v75:
      *   "reading the picture failed (1)", while a text-only Enhance on the same model works): once more with the encoder
-     *   on the CPU, the language model staying where it loaded.
+     *   on the CPU, the language model staying where it loaded. ⭐ The same when the encoder did not LOAD on the NPU (the owner,
+     *   2026-12-24), for a file that is there ([fileOk]); the shipped model loads it for Enhance too, so that needs no [picture].
      */
     internal fun nextRoute(route: Route, error: String?, picture: Boolean, fileOk: Boolean, pinned: Boolean, big: Boolean = false): Route? = when {
         error == null -> null
         error.startsWith(LOAD_FAILED) ->
             if (fileOk && !pinned && !big) fallbackDevices(route.devices)?.let { route.copy(devices = it) } else null
         error.startsWith(PICTURE_FAILED) && picture && route.visionNpu && route.devices != "none" -> route.copy(visionNpu = false)
+        error.startsWith(PROJECTOR_FAILED) && fileOk && route.visionNpu && route.devices != "none" -> route.copy(visionNpu = false)
         else -> null
     }
 
@@ -408,7 +410,7 @@ object VisionDescriber : DescribeModel {
             } catch (e: IOException) {
                 val msg = e.message.orEmpty()
                 // ⭐ The CPU could not read it either: say both, the engine's own words first.
-                if (npuError != null && !route.visionNpu && msg.startsWith(PICTURE_FAILED)) throw IOException(bothFailed(npuError, msg), e)
+                if (npuError != null && !route.visionNpu && readerFailed(msg)) throw IOException(bothFailed(npuError, msg), e)
                 val big = source.kind.big
                 val next = nextRoute(route, msg, picture, fileOk, pinned, big)
                 if (next == null) {
@@ -462,6 +464,12 @@ object VisionDescriber : DescribeModel {
 
     /** The engine's words when `mtmd_helper_eval_chunks` (the picture's encode, then its tokens' decode) fails. */
     private const val PICTURE_FAILED = "reading the picture failed"
+
+    /** The engine's words for a vision encoder it could not open (`engines/vlm/nmvlm.cpp`). */
+    private const val PROJECTOR_FAILED = "could not load the vision projector"
+
+    /** Whether [error] is the vision encoder's, loading or reading: the two the CPU is tried for ([nextRoute]). */
+    internal fun readerFailed(error: String): Boolean = error.startsWith(PICTURE_FAILED) || error.startsWith(PROJECTOR_FAILED)
 
     /** ⭐ Ends the `:vlm` process and waits (up to 5 s) until it is gone, so the next bind starts a fresh one. */
     private fun endProcess(ctx: Context) {
