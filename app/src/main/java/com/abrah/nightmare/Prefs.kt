@@ -102,6 +102,7 @@ object Prefs {
         chipTemps = p.getBoolean(KEY_CHIP_TEMPS, false)
         ditGpu = p.getBoolean(KEY_DIT_GPU, ditGpuDefault())
         ditGpuSetByHand = p.contains(KEY_DIT_GPU)
+        if (p.contains(OLD_KEY_V69_TRIAL)) p.edit().remove(OLD_KEY_V69_TRIAL).apply()
         v69Npu = p.getBoolean(KEY_V69_NPU, true)
         ditTaesd = p.getBoolean(KEY_DIT_TAESD, true)
         ditSpectrum = p.getBoolean(KEY_DIT_SPECTRUM, false)
@@ -534,10 +535,14 @@ object Prefs {
 
     /**
      * ⭐ GitHub #104: an 8 Gen 1's NPU for Anima through HexAnima's kernels ([HexAnima]), on by default; a failure on
-     * the route turns it off and the next Run takes the GPU or CPU. ⚠ Until 1.6.370 this key was the ggml-hexagon trial
-     * (every one hung on a real v69), which now lives only in Diagnose. Shown only on such a chip.
+     * the route turns it off and the next Run takes the GPU or CPU. Shown only on such a chip. ⚠ A key of its own: until
+     * 1.6.370 [OLD_KEY_V69_TRIAL] was the ggml-hexagon trial (off by default, and the app wrote false when it hung),
+     * and that stored false must not turn this route off after an upgrade.
      */
-    const val KEY_V69_NPU = "dit_v69_npu"
+    const val KEY_V69_NPU = "dit_v69_hexanima"
+
+    /** ⚠ The old trial's key, removed once at [load]; never read. */
+    internal const val OLD_KEY_V69_TRIAL = "dit_v69_npu"
 
     /** ⚠ [KEY_V69_NPU] held in memory, as [ditGpu]. */
     @Volatile var v69Npu: Boolean = true
