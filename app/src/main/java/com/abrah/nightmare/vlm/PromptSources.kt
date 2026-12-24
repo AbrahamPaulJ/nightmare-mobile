@@ -1,0 +1,183 @@
+package com.abrah.nightmare.vlm
+
+import com.abrah.nightmare.HexAnima
+import com.abrah.nightmare.ModelCatalog
+import com.abrah.nightmare.Prefs
+import com.abrah.nightmare.RemoteFile
+import com.abrah.nightmare.SharedFiles
+import java.io.File
+
+/**
+ * ⭐⭐ TG-009: which language model Enhance and Describe run on. The owner's answer (2026-12-24, "installed encoder as
+ * fallback"): the shipped model ([VisionDescriber.FILES]) whenever it is downloaded; only when it is not, the text
+ * encoder an installed image model already has, so no 2.8 GB download is needed. The dialog names the model in use and
+ * keeps the download one tap away. No Settings choice.
+ *
+ * The encoders are stock llama.cpp chat GGUFs that keep their output head (`docs/FLORENCE.md` §8):
+ * - Qwen3-VL-4B Instruct Q4_0 (bartowski): Krea 2, FLUX.3 Klein, Iris, Fibo 2.0, MiniMax H3 Image, H3 and H3 Ref; Fibo's
+ *   three entries and H3 Ref also install its f16 vision projector, so Describe can run there too;
+ * - Qwen3-VL-8B Instruct Q4_0: Qwen Image 2.1 (bartowski, with its f16 projector) and Ideogram 4 (unsloth, none);
+ * - Qwen3-8B Q4_0 (bartowski): FLUX.2 Klein 9B; Qwen3.5-9B Q4_0 (unsloth): the four MOSS models. Text only.
+ *
+ * Each file is matched by the catalogue's exact url, name and size, so a person's own file is never used, and found in
+ * the folder of any catalogue model that lists it (a file is ONE file wherever it is listed, `docs/ALPHA.md` §2), its
+ * [SharedFiles] reference followed. A projector pairs only with the model of its own repository, wherever each lives:
+ * Fibo 2.0 Dev and H3 Ref usually hold the projector while the 4B sits in Krea 2's or FastH3's folder.
+ *
+ * Pure apart from [copyIn], so the order and every guard are tested without a phone (`PromptSourcesTest`).
+ */
+internal object PromptSources {
+
+    /** What a source is. [big]: the 8B and 9B files, 4.8 to 5.4 GB, kept off the routes they cannot run on ([usable]). */
+    enum class Kind(val label: String, val big: Boolean) {
+        SHIPPED("Qwen3-VL 4B", false),
+        VL4B("Qwen3-VL 4B", false),
+        VL8B("Qwen3-VL 8B", true),
+        QWEN3_8B("Qwen3 8B", true),
+        QWEN35_9B("Qwen3.5 9B", true),
+    }
+
+    /**
+     * One model the prompt LLM can run on: [model], and the vision projector Describe needs ([mmproj], or null for a
+     * text-only one). [from]: the image model whose folder lends it, null for the shipped download.
+     */
+    data class Source(
+        val kind: Kind,
+        val model: File,
+        val modelBytes: Long,
+        val mmproj: File? = null,
+        val mmprojBytes: Long = 0L,
+        val from: String? = null,
+    ) {
+        val shipped: Boolean get() = kind == Kind.SHIPPED
+
+        /** ⭐ Its learned NPU sessions' name ([prefKey]): every DiT encoder is called `llm.gguf`, so the size goes with it. */
+        val key: String get() = "${model.name}:$modelBytes"
+
+        /** ⭐ Its files are still there, whole ([VisionDescriber.nextRoute]'s `fileOk`). */
+        fun whole(): Boolean = model.length() == modelBytes && (mmproj == null || mmproj.length() == mmprojBytes)
+    }
+
+    /** One installed copy of a catalogue file, and the catalogue model whose folder holds it. */
+    data class Copy(val file: File, val from: String)
+
+    /** One stock encoder the catalogue installs, and the projector from the same repository, if there is one. */
+    class Encoder(val kind: Kind, val llm: RemoteFile, val vision: RemoteFile? = null)
+
+    private const val HF = "https://huggingface.co/"
+
+    val VL4B = RemoteFile(HF + "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-4B-Instruct-Q4_0.gguf", "llm.gguf", 2_375_774_112L)
+    val VL4B_VISION = RemoteFile(HF + "bartowski/Qwen_Qwen3-VL-4B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-4B-Instruct-f16.gguf", "llm_vision.gguf", 836_180_256L)
+    val VL8B = RemoteFile(HF + "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen_Qwen3-VL-8B-Instruct-Q4_0.gguf", "llm.gguf", 4_787_333_600L)
+    val VL8B_VISION = RemoteFile(HF + "bartowski/Qwen_Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen_Qwen3-VL-8B-Instruct-f16.gguf", "llm_vision.gguf", 1_159_029_920L)
+    val VL8B_UNSLOTH = RemoteFile(HF + "unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen3-VL-8B-Instruct-Q4_0.gguf", "llm.gguf", 4_787_333_984L)
+    val QWEN3_8B = RemoteFile(HF + "bartowski/Qwen_Qwen3-8B-GGUF/resolve/main/Qwen_Qwen3-8B-Q4_0.gguf", "llm.gguf", 4_787_332_640L)
+    val QWEN35_9B = RemoteFile(HF + "unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf", "llm.gguf", 5_379_417_312L)
+
+    /** ⭐ The owner's order after the shipped model: the 4B first (the shipped model's size), then the 8Bs, then MOSS's 9B. */
+    val ENCODERS: List<Encoder> = listOf(
+        Encoder(Kind.VL4B, VL4B, VL4B_VISION),
+        Encoder(Kind.VL8B, VL8B, VL8B_VISION),
+        Encoder(Kind.VL8B, VL8B_UNSLOTH),
+        Encoder(Kind.QWEN3_8B, QWEN3_8B),
+        Encoder(Kind.QWEN35_9B, QWEN35_9B),
+    )
+
+    /**
+     * ⭐ Every source on this phone, in order: [shipped] (the download, when whole) first, then each [ENCODERS] entry [find]
+     * locates, with its own projector when [find] locates that too.
+     */
+    fun installed(shipped: Source?, find: (RemoteFile) -> Copy?): List<Source> = listOfNotNull(shipped) +
+        ENCODERS.mapNotNull { e ->
+            val llm = find(e.llm) ?: return@mapNotNull null
+            val vision = e.vision?.let(find)
+            Source(e.kind, llm.file, e.llm.bytes, vision?.file, vision?.let { e.vision?.bytes } ?: 0L, llm.from)
+        }
+
+    /** What the phone allows: two NPU sessions (v75 and newer), its RAM (0 = unknown), and the big models that failed. */
+    data class Env(val twoSessions: Boolean, val ramBytes: Long, val failedHere: (Source) -> Boolean = { false })
+
+    /**
+     * ⭐⭐ The skeptic's guards (TG-009):
+     * - a picture needs a projector: Describe runs only on the shipped pair, the 4B with its projector (Fibo, H3 Ref) and,
+     *   on the 16 GB class only, Qwen Image's 8B with its own; never on MOSS (its 918 MB projector is not installed);
+     * - the 8B and 9B only where two NPU sessions open (v75 and newer): on the CPU alone (v69, a phone with no Snapdragon)
+     *   a 900-token H3 answer from 5 GB takes minutes and risks the low-memory killer, and one v73 session's ~3.5 GB
+     *   window is smaller than the file, unmeasured, so they stay off until a tester measures them;
+     * - a big model that did not load here is passed over ([Env.failedHere]) rather than walked down to the CPU.
+     */
+    fun usable(s: Source, picture: Boolean, env: Env): Boolean = when {
+        picture && s.mmproj == null -> false
+        picture && s.kind.big && env.ramBytes < Prefs.LOWRAM_BELOW_BYTES -> false
+        s.kind.big && !env.twoSessions -> false
+        s.kind.big && env.failedHere(s) -> false
+        else -> true
+    }
+
+    /**
+     * ⭐ The source a call runs on: the first [usable] one, the shipped download first. [pin] (the harness's A/B) takes
+     * that kind if it is installed and usable, in place of the order.
+     */
+    fun pick(sources: List<Source>, picture: Boolean, env: Env, pin: Kind? = null): Source? {
+        val ok = sources.filter { usable(it, picture, env) }
+        return if (pin != null) ok.firstOrNull { it.kind == pin } else ok.firstOrNull()
+    }
+
+    /**
+     * ⭐ Where [f] is installed under [root] (the models folder), or null: the folder of each catalogue model that lists it
+     * by url, name and size ([ModelCatalog.listers]), the file itself at its exact size or the one its `.ref` points at.
+     * ⚠ A slimmed MOSS folder is skipped ([HexAnima.mossSlimmed]): its `llm.gguf` is a header and a hole of the same length,
+     * which passes every size check and holds no weights.
+     */
+    fun copyIn(root: File, f: RemoteFile): Copy? {
+        for (spec in ModelCatalog.listers(f)) {
+            if (spec.isCustom) continue
+            val dir = File(root, spec.id)
+            val file = File(dir, f.name).takeIf { it.length() == f.bytes }
+                ?: SharedFiles.target(dir, f.name)?.takeIf { it.length() == f.bytes }
+                ?: continue
+            if (HexAnima.mossSlimmed(dir) || HexAnima.mossSlimmed(file.parentFile ?: dir)) continue
+            return Copy(file, spec.label)
+        }
+        return null
+    }
+
+    /**
+     * ⭐ Memory a call needs free before it loads, or the checkpoint goes out first ([VisionDescriber.unloadFor]): the files
+     * it loads plus 1 GiB (context, compute, the projector's work), never below the 5 GiB the shipped model was measured with.
+     */
+    fun needFree(s: Source, withProjector: Boolean): Long =
+        maxOf(MIN_FREE, s.modelBytes + (if (withProjector) s.mmprojBytes else 0L) + (1L shl 30))
+
+    /** The shipped model's measured floor (`docs/FLORENCE.md` §6), unchanged for it. */
+    const val MIN_FREE = 5L shl 30
+
+    /**
+     * ⭐ A learned-route pref's name for [s]: the shipped model keeps the names it always had (a phone that learned one NPU
+     * session for it, GitHub #151, keeps that); every other model has its own, so a 9B that fails on two sessions never
+     * moves the 4B's Describe off the NPU.
+     */
+    fun prefKey(base: String, s: Source): String = if (s.shipped) base else "$base:${s.key}"
+
+    /** ⭐ The name the dialogs show: the model, and the image model it comes from. */
+    fun shown(s: Source, shippedLabel: String): Pair<String, String?> =
+        if (s.shipped) shippedLabel to null else s.kind.label to s.from
+
+    /** ⭐ A harness pin by name (`shipped`, `vl4b`, `vl8b`, `qwen3_8b`, `qwen35_9b`), or null. */
+    fun kindNamed(name: String?): Kind? = Kind.entries.firstOrNull { it.name.equals(name?.trim(), ignoreCase = true) }
+
+    /**
+     * ⭐ The answer without a think block: the engine starts a thinking model in its non-thinking form, and this is the
+     * guard if one still writes one. A block cut off by the token limit leaves nothing; a lone closing tag drops what
+     * came before it.
+     */
+    fun stripThink(raw: String): String {
+        if (!raw.contains("think>")) return raw
+        var s = raw.replace(Regex("(?s)<think>.*?</think>"), "")
+        val open = s.indexOf("<think>")
+        if (open >= 0) s = s.substring(0, open)
+        val close = s.lastIndexOf("</think>")
+        if (close >= 0) s = s.substring(close + "</think>".length)
+        return s.trim()
+    }
+}

@@ -1056,6 +1056,10 @@
     <string name="describe_promptgen_label">Describe (Florence-2 PromptGen)</string>
     <string name="describe_wd_label">Tags (WD ViT v3)</string>
     <string name="describe_vlm_label">Smart describe (Qwen3-VL 4B)</string>
+    <string name="prompt_engine_label">Prompt engine</string>
+    <string name="prompt_model_used">Model: %1$s</string>
+    <string name="prompt_model_from">Model: %1$s, from %2$s</string>
+    <string name="prompt_model_download">Download %1$s</string>
     <string name="models_installed_named">installed %1$s</string>
     <string name="models_deleted_named">deleted %1$s</string>
     <string name="upscaler_anime_label">Anime 4x</string>

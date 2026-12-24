@@ -1047,6 +1047,10 @@
     <string name="describe_promptgen_label">Описание (Florence-2 PromptGen)</string>
     <string name="describe_wd_label">Теги (WD ViT v3)</string>
     <string name="describe_vlm_label">Умное описание (Qwen3-VL 4B)</string>
+    <string name="prompt_engine_label">Движок промптов</string>
+    <string name="prompt_model_used">Модель: %1$s</string>
+    <string name="prompt_model_from">Модель: %1$s, из %2$s</string>
+    <string name="prompt_model_download">Скачать %1$s</string>
     <string name="models_installed_named">установлено: %1$s</string>
     <string name="models_deleted_named">удалено: %1$s</string>
     <string name="upscaler_anime_label">Аниме 4x</string>
