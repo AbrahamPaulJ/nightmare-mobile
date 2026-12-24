@@ -178,13 +178,11 @@ object WholeBodyPose {
     /** ⭐ Let the model go now if nothing is using it: low memory. */
     fun trim() = idle.releaseNow()
 
-    @Synchronized
-    fun close() {
-        runCatching { session?.close() }
-        runCatching { finder?.close() }
-        session = null
-        finder = null
-    }
+    /**
+     * ⚠ Never under a read in progress ([IdleRelease]): a Delete while an API client's Motion transfer read its frames closed the
+     * model under it. The read keeps the model it opened, and it goes a minute after the last one.
+     */
+    fun close() = idle.releaseNow()
 
     /** ⚠ The most people read in one picture, the largest first: each is one more pass, and a crowd's far heads are a few pixels. */
     const val MAX_PEOPLE = 12
