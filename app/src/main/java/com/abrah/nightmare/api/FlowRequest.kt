@@ -229,16 +229,10 @@ private fun checked(t: NodeType, id: String, k: String, v: String): String {
 }
 
 /** The params of [n] that name a file or a `content://` document on the phone. */
-private fun fileParams(n: com.abrah.nightmare.Node): List<String> = when (n.type) {
-    LoadImageNode.name -> listOf("uri", LoadImageNode.DRAWING)
-    com.abrah.nightmare.npu.LoadVideoNode.name -> listOf("uri")
-    com.abrah.nightmare.music.MusicNode.name -> listOf(com.abrah.nightmare.music.MusicNode.COVER)
-    else -> emptyList()
-} + listOf(
-    com.abrah.nightmare.AddObjects.PARAM, com.abrah.nightmare.AddObjects.ORIGINAL,
+private fun fileParams(n: com.abrah.nightmare.Node): List<String> =
     // ⚠ CHECK-B: a sampler's own pictures load a path too, and came back as edges, a subject or a repaint map.
-    "control_image", "ip_image", "mask_image",
-)
+    com.abrah.nightmare.canvas.sourceParams(n).toList() +
+        (if (n.type == LoadImageNode.name) listOf(LoadImageNode.DRAWING) else emptyList())
 
 /**
  * ⭐⭐ Audit A07-1: a request cannot point a node at a file on the phone. `uri`, `drawing`, a music `cover` and the

@@ -19,7 +19,7 @@ import androidx.compose.runtime.setValue
 import com.abrah.nightmare.canvas.CanvasState
 import com.abrah.nightmare.canvas.SavedWorkflow
 import com.abrah.nightmare.canvas.Workflow
-import com.abrah.nightmare.canvas.toJson
+import com.abrah.nightmare.canvas.toSharedJson
 import com.abrah.nightmare.canvas.NodeStatus
 import com.abrah.nightmare.canvas.WorkflowStore
 import com.abrah.nightmare.canvas.defaultWorkflow
@@ -9243,7 +9243,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         runCatching {
             Share.workflow(
                 getApplication(),
-                loaded.workflow.toJson(nodeTypes, loaded.view),
+                loaded.workflow.toSharedJson(nodeTypes, loaded.view),
                 resultFlowName(id),
             )
         }.onFailure { toast(text(R.string.share_failed, it.message.toString())) }
@@ -9256,7 +9256,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         runCatching {
             Share.workflow(
                 getApplication(),
-                loaded.workflow.toJson(nodeTypes, loaded.view),
+                loaded.workflow.toSharedJson(nodeTypes, loaded.view),
                 name,
             )
         }.onFailure { toast(text(R.string.share_failed, it.message.toString())) }
@@ -9726,7 +9726,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         val skip = setOf("x", "y", "w", "h", CropNode.LOCKED) + unwired
         for (w in type?.widgets.orEmpty()) {
-            if (w.name in skip) continue
+            // ⚠ Nor a picked file's address: Info is also a share's message text ([shareTextFor]).
+            if (w.name in skip || w.name in com.abrah.nightmare.canvas.SOURCE_PARAMS) continue
             val v = p[w.name] ?: continue
             when (w.name) {
                 "model" -> if (samplers.size == 1) out += "Model" to (ModelCatalog.byId(v)?.label ?: v)
@@ -9861,7 +9862,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val said = setOf("steps", "scheduler", "cfg", "seed", "model", "denoise", SdSampler.LORAS, "x", "y", "w", "h",
                 "width", "height", MaskNode.OPS, CropNode.LOCKED)
             for (w in type?.widgets.orEmpty()) {
-                if (w.name in said || w.name.startsWith("ref_")) continue
+                if (w.name in said || w.name.startsWith("ref_") || w.name in com.abrah.nightmare.canvas.SOURCE_PARAMS) continue
                 val v = p[w.name]?.takeIf { it.isNotBlank() && it != w.default && it.length <= 200 } ?: continue
                 fields += w.name.knobLabel(getApplication()) to v
             }
@@ -9887,7 +9888,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 .put("times", org.json.JSONObject(times.mapValues { it.value }))
                 .put("ranOn", org.json.JSONObject(ranOn as Map<*, *>))
                 .put("fixedPrompts", org.json.JSONObject(fixed as Map<*, *>))
-                .put("flow", workflow.toJson(nodeTypes, view))
+                // ⚠ Without the source files' addresses ([com.abrah.nightmare.canvas.withoutSources]): this goes out with the picture.
+                .put("flow", workflow.toSharedJson(nodeTypes, view))
             // ⭐ The text every other app reads: what was rendered, the fixed prompt first.
             PngInfo.Info(PngInfo.a1111(PromptPrefix.join(s?.let { fixed[it.id] }.orEmpty(), prompt), negative, fields), json.toString())
         }.onFailure { android.util.Log.w("PngInfo", "no info for a picture: $it") }.getOrNull()
@@ -9961,7 +9963,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (asFlow) {
                 com.abrah.nightmare.Share.many(ctx, list.mapNotNull { id ->
                     val loaded = results.flow(id) ?: return@mapNotNull null
-                    val json = loaded.workflow.toJson(nodeTypes, loaded.view)
+                    val json = loaded.workflow.toSharedJson(nodeTypes, loaded.view)
                     (resultFlowName(id) + ".json") to { f: java.io.File -> f.writeText(json) }
                 }, "application/json", "Share flows")
             } else {
