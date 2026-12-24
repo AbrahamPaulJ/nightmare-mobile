@@ -10322,6 +10322,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // from [objectRenders], filled in the background. ⚠ The SAME render
             // the sampler runs.
             val objectRender = objectRenderFor(n, srcId, src, p)
+            val maskPicture = maskPictureKey(n)
             // ⭐⭐⭐ **Skipped unless something it DRAWS changed.** Every edit —
             // every stroke, every keystroke in a prompt two nodes away — runs
             // this pass, and it re-rendered every framing node at the full
@@ -10333,7 +10334,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 srcId, p["x"], p["y"], p["w"], p["h"], outW, outH, p[com.abrah.nightmare.CropNode.PAD],
                 com.abrah.nightmare.MaskNode.opsOf(n.type, p), p["grow"], p["feather"],
                 objectRender?.let { System.identityHashCode(it) },
-                p[com.abrah.nightmare.AddObjects.PARAM], parseEpoch, tapEpoch,
+                p[com.abrah.nightmare.AddObjects.PARAM], parseEpoch, tapEpoch, maskPicture,
             ).joinToString("|")
             if (framedSigs[n.id] == sig && n.id in canvas.previews) continue
             if (framedPending[n.id] == sig) continue
@@ -10346,7 +10347,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 val t0 = System.nanoTime()
                 val done = withContext(kotlinx.coroutines.Dispatchers.Default) {
                     runCatching {
-                        val bmp = renderFramed(n, p, src, outW, outH, objectRender)
+                        val bmp = renderFramed(n, p, src, outW, outH, objectRender, maskPicture?.let(::maskPictureOf))
                         // ⚠ `put` hashes every pixel — tens of ms at 2048 px — so
                         // it is paid here too, never on the main thread.
                         ops.images.put(bmp) to bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
@@ -10492,6 +10493,30 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private val framedJobs = mutableMapOf<String, kotlinx.coroutines.Job>()
 
     /**
+     * ⭐ What an inpaint node's mask picture is read from (GitHub #179): the picture wired into `mask`, by its id, else the
+     * uri picked in the mask editor; the wire wins, as in the sampler. Null when there is none, or none yet.
+     */
+    private fun maskPictureKey(n: com.abrah.nightmare.Node): String? = when {
+        n.type !in com.abrah.nightmare.INPAINT_TYPES -> null
+        n.inputs[com.abrah.nightmare.SdSampler.MASK_PORT] != null ->
+            canvas.pictureInto(n.id, nodeTypes, com.abrah.nightmare.SdSampler.MASK_PORT)
+        else -> n.params[com.abrah.nightmare.SdSampler.MASK_IMAGE]?.takeIf { it.isNotBlank() }
+    }
+
+    /** ⚠ The last mask picture read, so a stroke does not decode it again ([maskPictureOf]). */
+    @Volatile
+    private var maskPictureRead: Pair<String, Bitmap>? = null
+
+    /** ⚠ [key] ([maskPictureKey]) as an alpha map; null when it cannot be read or masks nothing. Blocking: off the main thread. */
+    private fun maskPictureOf(key: String): Bitmap? {
+        maskPictureRead?.takeIf { it.first == key }?.let { return it.second }
+        return runCatching {
+            (ops.images.get(key) ?: com.abrah.nightmare.AddObjects.load(getApplication<Application>(), key))
+                ?.let { com.abrah.nightmare.InpaintPixels.lumaAlpha(it) }
+        }.getOrNull()?.also { maskPictureRead = key to it }
+    }
+
+    /**
      * ⭐ One framing node's preview: the photo (with its objects) framed at the
      * output size, the mask over it in the editor's red, and the outpaint
      * padding in blue. ⚠ Pure pixels on a background thread — taps and picks
@@ -10504,6 +10529,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         outW: Int,
         outH: Int,
         objectRender: com.abrah.nightmare.AddObjects.Render?,
+        /** ⭐ The mask picture's alpha map, joined as the editor and the sampler join it ([com.abrah.nightmare.MaskState.withMaskPicture]). */
+        maskPicture: Bitmap?,
     ): Bitmap {
         fun f(k: String, d: Float) = p[k]?.toFloatOrNull() ?: d
         var bmp = com.abrah.nightmare.CropNode.render(
@@ -10514,7 +10541,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // shows. ⚠ Translucent: the picture underneath is what makes the mask
         // legible as a REGION of it.
         val ops0 = com.abrah.nightmare.MaskNode.opsOf(n.type, p).orEmpty()
-        if (n.type in com.abrah.nightmare.INPAINT_TYPES && (ops0.isNotBlank() || objectRender != null)) {
+        if (n.type in com.abrah.nightmare.INPAINT_TYPES && (ops0.isNotBlank() || objectRender != null || maskPicture != null)) {
             val state = com.abrah.nightmare.MaskTaps.resolve(
                 com.abrah.nightmare.MaskState.decode(ops0).copy(
                     growFrac = f("grow", com.abrah.nightmare.MaskNode.GROW_DEFAULT), featherFrac = f("feather", 0f),
@@ -10525,7 +10552,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 objectRender?.let { r ->
                     com.abrah.nightmare.AddObjects.resolveRings(s, com.abrah.nightmare.AddObjects.of(p), r.cuts, src.width, src.height)
                 } ?: s
-            }
+            }.withMaskPicture(maskPicture)
             // ⚠⚠ `bmp` is the FRAMED picture and the mask is stored against the
             // PHOTO, so it is converted here exactly as the editor converts it
             // ([MaskFraming]) — the 2026-09-16 bug, as a preview, otherwise.

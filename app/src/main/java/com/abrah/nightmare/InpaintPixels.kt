@@ -88,9 +88,13 @@ object InpaintPixels {
     }
 
     /**
-     * ⭐ A mask PICTURE as an ALPHA_8 coverage map (GitHub #179): its luma (white = repaint), at most
-     * [MASK_PICTURE_EDGE] on the long side (a mask is read in fractions). Null when nothing in it is lighter than
-     * near-black, so an empty picture is "nothing masked", not an empty render.
+     * ⭐ A mask PICTURE as an ALPHA_8 coverage map (GitHub #179), at most [MASK_PICTURE_EDGE] on the long side (a mask
+     * is read in fractions). Two readings, picked per picture by [readsByAlpha]:
+     * - a picture with see-through parts (a cut-out, white on transparent) is its ALPHA: solid = repaint, clear = keep;
+     * - any other picture, a black-and-white mask with clear parts included, is its luma times its alpha (white =
+     *   repaint, black = keep, grey in between, clear = keep).
+     *
+     * Null when nothing in it reaches near-black's 16, so an empty picture is "nothing masked", not an empty render.
      */
     fun lumaAlpha(picture: Bitmap): Bitmap? {
         val k = min(1f, MASK_PICTURE_EDGE.toFloat() / max(picture.width, picture.height))
@@ -100,14 +104,18 @@ object InpaintPixels {
         val px = IntArray(w * h)
         small.getPixels(px, 0, w, 0, 0, w, h)
         if (small !== picture) small.recycle()
+        // ⚠⚠ A cut-out keeps its OWN colours where it is solid (RMBG's Remove background, the editor's Save cut-out), so
+        // luma times alpha read a dark solid subject (a black jacket, hair) as "keep" and left holes in the mask, until
+        // 2026-12-24. Its alpha is the mask it means.
+        val byAlpha = readsByAlpha(px)
         val luma = ByteArray(w * h)
         var any = false
         for (i in px.indices) {
             val c = px[i]
-            // ⚠ A transparent pixel is black (kept): a cut-out saved as a mask is white only where it is opaque.
             val a = (c ushr 24) and 0xFF
-            val y = ((((c shr 16) and 0xFF) * 299 + ((c shr 8) and 0xFF) * 587 + (c and 0xFF) * 114) / 1000) * a / 255
-            if (y >= 16) any = true
+            val y = if (byAlpha) a
+            else ((((c shr 16) and 0xFF) * 299 + ((c shr 8) and 0xFF) * 587 + (c and 0xFF) * 114) / 1000) * a / 255
+            if (y >= MASKS_FROM) any = true
             luma[i] = y.toByte()
         }
         if (!any) return null
@@ -123,8 +131,73 @@ object InpaintPixels {
         return bmp
     }
 
+    /** ⚠ A mask value under this is near-black: it masks nothing ([lumaAlpha], [masksNothing]). */
+    private const val MASKS_FROM = 16
+
+    /**
+     * ⭐ Whether the white-on-black [mask] masks nothing at all, by [lumaAlpha]'s own line. Read row by row, so a mask
+     * with anything in it is answered early and a full-size one costs no second copy.
+     */
+    fun masksNothing(mask: Bitmap): Boolean {
+        val row = IntArray(mask.width)
+        for (y in 0 until mask.height) {
+            mask.getPixels(row, 0, mask.width, 0, y, mask.width, 1)
+            for (c in row) if ((c and 0xFF) >= MASKS_FROM) return false
+        }
+        return true
+    }
+
     /** ⭐ [lumaAlpha]'s long side: the editor's own mask raster cap is the same order. */
-    private const val MASK_PICTURE_EDGE = 2048
+    internal const val MASK_PICTURE_EDGE = 2048
+
+    /**
+     * ⭐ Whether a mask picture is read by its alpha: at least [SEE_THROUGH_PERCENT] % of [px] (ARGB, as read) are
+     * mostly clear (alpha under 128), and its solid part is not a black-and-white mask ([isBlackAndWhite]).
+     * Opaque pictures (JPEG, a black-and-white mask) have no clear pixels, so they keep luma.
+     * ⚠ A soft edge grows with the outline, not the area, and half of it sits at 128 or above; a 1 px clear border on
+     * 1024 px is about 0.4 %, a screenshot's rounded corners about 0.05 %: none of these flip the reading. A misread
+     * costs little: for white and for clear pixels the two readings agree.
+     */
+    internal fun readsByAlpha(px: IntArray): Boolean {
+        var clear = 0L
+        for (c in px) if ((c ushr 24) < 128) clear++
+        if (clear * 100 < px.size.toLong() * SEE_THROUGH_PERCENT) return false
+        return !isBlackAndWhite(px)
+    }
+
+    /**
+     * ⚠⚠ A black-and-white mask with clear parts (white strokes and black ones painted on a transparent layer, a mask
+     * rotated or padded in an editor) stays white = repaint, black = keep, as luma times alpha always read it: read by
+     * its alpha, its black would be repainted. Second reader, 2026-12-24. It is one when at least
+     * [BW_SOLID_PERCENT] % of its solid pixels (alpha 128 or above) are grey and near-black or near-white, and some are
+     * white. A photo's cut-out (RMBG) is nowhere near that: its dark parts are shades, not pure black. A wholly black
+     * shape on clear has no white, so it is read by its alpha (repainted).
+     */
+    private fun isBlackAndWhite(px: IntArray): Boolean {
+        var solid = 0L
+        var bw = 0L
+        var white = false
+        for (c in px) {
+            if ((c ushr 24) < 128) continue
+            solid++
+            val r = (c shr 16) and 0xFF
+            val g = (c shr 8) and 0xFF
+            val b = c and 0xFF
+            if (max(r, max(g, b)) - min(r, min(g, b)) > BW_GREY_SPREAD) continue
+            val y = (r * 299 + g * 587 + b * 114) / 1000
+            if (y >= 240) { bw++; white = true } else if (y < 16) bw++
+        }
+        return white && bw * 100 >= solid * BW_SOLID_PERCENT
+    }
+
+    /** [readsByAlpha]'s share, in percent of the picture's pixels. */
+    private const val SEE_THROUGH_PERCENT = 1
+
+    /** [isBlackAndWhite]'s share of pure black or white, in percent of the solid pixels. */
+    private const val BW_SOLID_PERCENT = 95
+
+    /** [isBlackAndWhite]'s widest channel spread that is still grey (lossy WebP with alpha shifts channels a little). */
+    private const val BW_GREY_SPREAD = 24
 
     /** [rect] (left, top, width, height in [src] pixels), scaled to [outW] x [outH]. */
     fun cut(src: Bitmap, rect: IntArray, outW: Int, outH: Int): Bitmap {

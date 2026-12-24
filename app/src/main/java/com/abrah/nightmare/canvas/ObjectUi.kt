@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -360,6 +361,32 @@ internal fun rememberObjectCuts(
         }
     }
     return cuts
+}
+
+/**
+ * ⭐ A node's mask PICTURE as its alpha map (GitHub #179), for the mask editor and the Mask tile: the picture [wired] into
+ * `mask`, else the one picked in the editor ([com.abrah.nightmare.SdSampler.MASK_IMAGE]), in the sampler's own order and
+ * read by its own [com.abrah.nightmare.InpaintPixels.lumaAlpha]; [com.abrah.nightmare.MaskState.withMaskPicture] joins it.
+ * ⚠ Null while it loads, when it cannot be read or masks nothing, and for a wire whose node has made no picture yet.
+ */
+@Composable
+internal fun rememberMaskPicture(node: com.abrah.nightmare.Node, wired: ImageBitmap?): Bitmap? {
+    val context = LocalContext.current.applicationContext
+    // ⚠ A wire wins even before it has a picture: the run will not read the picked one.
+    val isWired = node.inputs[com.abrah.nightmare.SdSampler.MASK_PORT] != null
+    val picture = if (isWired) wired?.asAndroidBitmap() else null
+    val uri = if (isWired) "" else node.params[com.abrah.nightmare.SdSampler.MASK_IMAGE].orEmpty()
+    var alpha by remember(node.id, picture, uri) { mutableStateOf<Bitmap?>(null) }
+    if (picture != null || uri.isNotBlank()) {
+        LaunchedEffect(node.id, picture, uri) {
+            alpha = withContext(pictureDispatcher) {
+                runCatching {
+                    (picture ?: AddObjects.load(context, uri))?.let { com.abrah.nightmare.InpaintPixels.lumaAlpha(it) }
+                }.getOrNull()
+            }
+        }
+    }
+    return alpha
 }
 
 /**

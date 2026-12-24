@@ -265,6 +265,8 @@ internal fun MaskToolbar(
     photo: ImageBitmap,
     /** ⭐ OUTPAINT: the photo's extent in [source]; the rest is locked padding. */
     padding: com.abrah.nightmare.Frame? = null,
+    /** ⭐ The picture wired into the node's `mask` ([rememberMaskPicture]); null before its node has made one. */
+    maskWired: ImageBitmap? = null,
     onTapMask: (node: String, x: Float, y: Float, done: (String?) -> Unit) -> Unit,
     /** ⭐ For the shared slider's grow and feather, which are the node's params. */
     type: NodeType? = null,
@@ -383,24 +385,12 @@ internal fun MaskToolbar(
         onEditMask(nodeId) { com.abrah.nightmare.AddObjects.dropRings(it, ids) }
 
     // ⭐ The mask PICTURE (GitHub #179), loaded off the main thread and shown as part of the mask, as the sampler adds it
-    // ([com.abrah.nightmare.SdSampler.MASK_IMAGE]). ⚠ A wired `mask` is shown only after a run (it is upstream's picture).
+    // ([com.abrah.nightmare.MaskState.withMaskPicture]): a wired one too, once its node has a picture to show.
     val maskUri = nodeParams[com.abrah.nightmare.SdSampler.MASK_IMAGE].orEmpty()
-    var maskPicture by remember(maskUri) { mutableStateOf<android.graphics.Bitmap?>(null) }
-    if (maskUri.isNotBlank()) {
-        androidx.compose.runtime.LaunchedEffect(maskUri) {
-            maskPicture = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                runCatching { com.abrah.nightmare.AddObjects.load(context, maskUri)?.let { com.abrah.nightmare.InpaintPixels.lumaAlpha(it) } }
-                    .getOrNull()
-            }
-        }
-    }
+    val maskPicture = rememberMaskPicture(node, maskWired)
     val pickMaskPicture = rememberImagePick { uri -> onSetParam(com.abrah.nightmare.SdSampler.MASK_IMAGE, uri) }
     fun framed(resolved: com.abrah.nightmare.MaskState) =
-        com.abrah.nightmare.MaskFraming.toFrame(
-            maskPicture?.let { resolved.plus(com.abrah.nightmare.MaskOp.Layer(listOf(com.abrah.nightmare.MaskOp.Placed(it, exact = true)))) }
-                ?: resolved,
-            frame.x, frame.y, frame.w, frame.h,
-        )
+        com.abrah.nightmare.MaskFraming.toFrame(resolved.withMaskPicture(maskPicture), frame.x, frame.y, frame.w, frame.h)
     val par = com.abrah.nightmare.segment.Parser
     // ⭐⭐ The objects' rings are ops on THIS layer ([com.abrah.nightmare.MaskOp.ObjectRing]),
     // drawn round where each object sits now — the sampler's own rule
@@ -1200,7 +1190,10 @@ internal fun MaskToolbar(
                                                 pick = { t -> par.pick(context, photoBmp, t) },
                                                 subject = { com.abrah.nightmare.segment.SubjectMatte.cached(context, photoBmp) },
                                             ) { x, y -> seg.segment(context, photoBmp, x, y)?.candidates }
-                                            val mask = com.abrah.nightmare.MaskRaster.rasterise(resolved, photoBmp.width, photoBmp.height)
+                                            // ⚠ The mask picture too: after an Invert the cut-out was the whole photo, unlike what is shown.
+                                            val mask = com.abrah.nightmare.MaskRaster.rasterise(
+                                                resolved.withMaskPicture(maskPicture), photoBmp.width, photoBmp.height,
+                                            )
                                             val cut = com.abrah.nightmare.MaskCutout.cut(photoBmp, mask)
                                             if (cut == null) cutEmpty
                                             else {

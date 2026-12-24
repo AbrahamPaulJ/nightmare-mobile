@@ -640,6 +640,8 @@ fun NodeInspector(
             controlSource = state.pictureInto(
                 nodeId, types, port = com.abrah.nightmare.SdSampler.CONTROL,
             )?.let(imageFor),
+            // ⭐ An inpaint node's wired mask picture (GitHub #179), the same rule again.
+            maskWired = state.pictureInto(nodeId, types, port = com.abrah.nightmare.SdSampler.MASK_PORT)?.let(imageFor),
             // ⭐ The Video node wired into Motion transfer's `control`: its chosen video.
             // ⭐ …and into Animate portrait's `driver`, the same picker's video.
             drivingVideo = (node.inputs[com.abrah.nightmare.npu.WanFunNode.CONTROL] ?: node.inputs[com.abrah.nightmare.portrait.AnimatePortraitNode.DRIVER])
@@ -1040,6 +1042,8 @@ internal fun NodeInspectorBody(
     refSource: ImageBitmap? = null,
     /** ⭐ The picture wired into `control`, if any. SD 1.5 Swap samplers only. */
     controlSource: ImageBitmap? = null,
+    /** ⭐ The picture wired into an inpaint node's `mask`, if any ([rememberMaskPicture]). */
+    maskWired: ImageBitmap? = null,
     /**
      * ⭐ Motion transfer's driving video: the `uri` of the Video node wired into its `control`
      * ([com.abrah.nightmare.npu.WanFunNode]), for the popup's Video tab ([DrivingVideoPanel]).
@@ -2042,6 +2046,7 @@ internal fun NodeInspectorBody(
                     padding = if (padRule == com.abrah.nightmare.PadRule.OUTPAINT) {
                         com.abrah.nightmare.CropGeometry.photoInFrame(rect.x, rect.y, rect.w, rect.h)
                     } else null,
+                    maskWired = maskWired,
                     onEditMask = onEditMask,
                     onTapMask = onTapMask,
                     type = type,
@@ -2190,6 +2195,7 @@ internal fun NodeInspectorBody(
                     refPanel = refPanel,
                     inlineTab = inlinePopupTab,
                     paints = node.type in com.abrah.nightmare.INPAINT_TYPES,
+                    maskWired = maskWired,
                     openCrop = cropRequest?.takeIf { it.first == nodeId }?.second,
                     openTab = cropRequestTab,
                     control = controlTile ?: videoTile,
