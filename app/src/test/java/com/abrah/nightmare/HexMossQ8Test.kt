@@ -89,7 +89,7 @@ class HexMossQ8Test {
         File(own, "vae.safetensors").delete()
         put(sft, q8.files[2])
         // The lender's file counts at its exact size only.
-        java.io.RandomAccessFile(File(sft, "vae.safetensors"), "rw").use { it.setLength(q8.files[2].bytes) }
+        sparseFile(File(sft, "vae.safetensors"), q8.files[2].bytes)
         assertEquals(links, HexAnima.mossSource(own, links) { to, at -> made[at.name] = to })
         assertEquals(File(sft, "vae.safetensors"), made["vae.safetensors"])
         assertEquals(File(own, "dit.gguf"), made["dit.gguf"])

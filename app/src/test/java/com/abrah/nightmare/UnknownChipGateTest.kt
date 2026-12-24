@@ -146,8 +146,8 @@ class UnknownChipGateTest {
         // A file at its exact size is kept; any other size (a 2.50 one) is fetched again.
         val dir = java.nio.file.Files.createTempDirectory("qnnrt").toFile()
         val stub = "libQnnHtpV79Stub.so"
-        java.io.RandomAccessFile(java.io.File(dir, stub), "rw").use { it.setLength(QnnPack.FILES.getValue(stub).first) }
-        java.io.RandomAccessFile(java.io.File(dir, "libQnnHtp.so"), "rw").use { it.setLength(3_978_976L) }
+        sparseFile(java.io.File(dir, stub), QnnPack.FILES.getValue(stub).first)
+        sparseFile(java.io.File(dir, "libQnnHtp.so"), 3_978_976L)
         assertEquals(QnnPack.FILES.getValue("libQnnHtp.so").first, QnnPack.missingBytes(dir, listOf(stub, "libQnnHtp.so")))
         dir.deleteRecursively()
     }

@@ -149,7 +149,7 @@ class WholeBodyControlTest {
         assertEquals(WholeBodyPose.BYTES + WholeBodyPose.FINDER_BYTES, WholeBodyPose.missingBytes(ctx))
         WholeBodyPose.dir(ctx).mkdirs()
         try {
-            java.io.RandomAccessFile(WholeBodyPose.file(ctx), "rw").use { it.setLength(WholeBodyPose.BYTES) }
+            com.abrah.nightmare.sparseFile(WholeBodyPose.file(ctx), WholeBodyPose.BYTES)
             java.io.File(WholeBodyPose.dir(ctx), ".rev").writeText("1")
             assertTrue(WholeBodyPose.isInstalled(ctx))
             assertFalse(WholeBodyPose.readsPictures(ctx))
