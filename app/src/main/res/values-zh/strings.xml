@@ -1426,7 +1426,7 @@
     <string name="import_kind_upscaler">放大模型：ESRGAN 的 .pth 或 .safetensors，或已为 NPU 转换的 .bin。</string>
     <string name="import_choose_file">选择文件</string>
     <string name="import_other_upscaler">这种放大模型应用无法运行（DAT、SwinIR 等）。应用支持 ESRGAN 放大模型，格式为 .pth 或 .safetensors。</string>
-    <string name="flow_no_npu_route">%1$s 没有骁龙 NPU。此流程可使用导入的 SDXL MNN 或 SD 1.5 CPU 模型运行。</string>
+    <string name="flow_no_npu_route">%1$s 没有骁龙 NPU。此流程可使用导入的 SDXL MNN 模型运行。</string>
     <string name="import_family_title">这是哪个模型？</string>
     <string name="import_family_body">文件没有说明它是为哪个模型制作的。请选择它在 CivitAI 或 Hugging Face 上所属的模型。</string>
     <string name="import_is_lora">这个文件是 LoRA，不是模型。请在采样器的 LoRA 中添加，或在 设置 → 模型 → LoRA 中添加。</string>
@@ -1643,7 +1643,7 @@
     <string name="part_readout_unused">有 %1$d 行在最后一段之后，不会被使用。把段数设为 %2$d 即可使用</string>
     <string name="flow_no_snapdragon">%1$s 不是骁龙芯片。此流程需要骁龙 NPU。</string>
     <string name="models_no_snapdragon">%1$s 需要骁龙 NPU，而 %2$s 不是骁龙芯片</string>
-    <string name="device_no_snapdragon">⚠ %1$s 不是骁龙芯片，没有 Hexagon NPU。可下载的模型需要它。导入的 SDXL MNN 或 SD 1.5 CPU 模型仍可在 GPU 或 CPU 上运行文生图和图生图。</string>
+    <string name="device_no_snapdragon">⚠ %1$s 不是骁龙芯片，没有 Hexagon NPU。可下载的模型需要它。导入的 SDXL MNN 模型仍可在 GPU 或 CPU 上运行文生图和图生图。</string>
     <string name="run_end_title">运行结束时</string>
     <string name="run_end_note">适用于耗时长的生成：听到结束提示；Nightmare 在后台时，在通知栏中显示。</string>
     <string name="run_sound">运行结束时播放声音</string>

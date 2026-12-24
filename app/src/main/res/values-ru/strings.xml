@@ -1456,7 +1456,7 @@
     <string name="import_kind_upscaler">Апскейлер: ESRGAN в .pth или .safetensors либо .bin, преобразованный для NPU.</string>
     <string name="import_choose_file">Выбрать файл</string>
     <string name="import_other_upscaler">Это апскейлер того типа, который приложение не запускает (DAT, SwinIR и подобные). Поддерживаются апскейлеры ESRGAN в .pth или .safetensors.</string>
-    <string name="flow_no_npu_route">У %1$s нет NPU Snapdragon. Эта схема работает с импортированной моделью SDXL MNN или SD 1.5 CPU.</string>
+    <string name="flow_no_npu_route">У %1$s нет NPU Snapdragon. Эта схема работает с импортированной моделью SDXL MNN.</string>
     <string name="import_family_title">Что это за модель?</string>
     <string name="import_family_body">Файл не говорит, для какой модели он сделан. Выберите ту, откуда он взят на CivitAI или Hugging Face.</string>
     <string name="import_is_lora">Это LoRA, а не модель. Добавьте её в LoRA сэмплера или в Настройки → Модели → LoRA.</string>
@@ -1673,7 +1673,7 @@
     <string name="part_readout_unused">Строк после последней части: %1$d, они не будут использованы. Поставьте Части на %2$d, чтобы их использовать</string>
     <string name="flow_no_snapdragon">%1$s не является чипом Snapdragon. Этой схеме нужен NPU Snapdragon.</string>
     <string name="models_no_snapdragon">Для %1$s нужен NPU Snapdragon, а %2$s не является чипом Snapdragon</string>
-    <string name="device_no_snapdragon">⚠ %1$s не является чипом Snapdragon, поэтому у него нет NPU Hexagon. Он нужен загружаемым моделям. Импортированная модель SDXL MNN или SD 1.5 CPU всё равно рисует «Текст в изображение» и «Изображение в изображение» на GPU или CPU.</string>
+    <string name="device_no_snapdragon">⚠ %1$s не является чипом Snapdragon, поэтому у него нет NPU Hexagon. Он нужен загружаемым моделям. Импортированная модель SDXL MNN всё равно рисует «Текст в изображение» и «Изображение в изображение» на GPU или CPU.</string>
     <string name="run_end_title">Когда запуск закончится</string>
     <string name="run_end_note">Для долгих рендеров: услышать окончание и увидеть его в уведомлениях, когда Nightmare в фоне.</string>
     <string name="run_sound">Звук в конце запуска</string>

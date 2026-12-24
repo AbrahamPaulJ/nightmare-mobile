@@ -1440,7 +1440,7 @@
 <string name="import_kind_upscaler">アップスケーラー：ESRGAN の .pth または .safetensors、あるいは NPU 用に変換した .bin です。</string>
 <string name="import_choose_file">ファイルを選択</string>
 <string name="import_other_upscaler">それはアプリが実行できない種類のアップスケーラーです（DAT、SwinIR など）。このアプリは ESRGAN アップスケーラーを .pth または .safetensors で実行します。</string>
-<string name="flow_no_npu_route">%1$s には Snapdragon NPU がありません。このフローは、インポートした SDXL MNN モデルまたは SD 1.5 CPU モデルで実行されます。</string>
+<string name="flow_no_npu_route">%1$s には Snapdragon NPU がありません。このフローは、インポートした SDXL MNN モデルで実行されます。</string>
 <string name="import_family_title">これはどのモデルですか？</string>
 <string name="import_family_body">ファイルには、どのモデル用に作られたものかが記録されていません。CivitAI または Hugging Face で入手元となったモデルを選んでください。</string>
 <string name="import_is_lora">そのファイルはモデルではなく LoRA です。サンプラーの LoRA から、または設定 → モデル → LoRA から追加してください。</string>
@@ -1657,7 +1657,7 @@
 <string name="part_readout_unused">%1$d 行が最後のパートの後にあり、使用されません。使用するにはパート数を %2$d に設定してください</string>
 <string name="flow_no_snapdragon">%1$s は Snapdragon チップではありません。このフローには Snapdragon NPU が必要です。</string>
 <string name="models_no_snapdragon">%1$s には Snapdragon NPU が必要ですが、%2$s は Snapdragon チップではありません</string>
-<string name="device_no_snapdragon">⚠ %1$s は Snapdragon チップではないため、Hexagon NPU がありません。ダウンロード可能なモデルにはそれが必要です。インポートした SDXL MNN モデルまたは SD 1.5 CPU モデルであれば、テキストから画像と画像から画像を GPU または CPU で生成できます。</string>
+<string name="device_no_snapdragon">⚠ %1$s は Snapdragon チップではないため、Hexagon NPU がありません。ダウンロード可能なモデルにはそれが必要です。インポートした SDXL MNN モデルであれば、テキストから画像と画像から画像を GPU または CPU で生成できます。</string>
 <string name="run_end_title">実行が終わったとき</string>
 <string name="run_end_note">長時間の生成向け：終了を音で知らせ、Nightmare がバックグラウンドにあるときは通知に表示します。</string>
 <string name="run_sound">実行終了時に音を鳴らす</string>

@@ -188,7 +188,7 @@ class UnknownChipGateTest {
      * ⭐⭐ GitHub #85: a MediaTek phone (MT6835) read as an unknown chip at the v68 floor, was offered every flow and
      * the `_min` builds, and failed every launch with `QnnDsp No Snapdragon SOC detected`. A chip KNOWN not to be a
      * Snapdragon now gets no NPU build and no NPU-only flow; a Snapdragon, or a chip that says nothing, is unaffected.
-     * ⚠ Text to image and Image to image stay open (Saved #7881-7883): an imported SDXL MNN or SD 1.5 CPU model renders
+     * ⚠ Text to image and Image to image stay open (Saved #7881-7883): an imported SDXL MNN model renders
      * them on the GPU or CPU on any chip. Dimming every flow was too wide. ⭐ Upscale runs on the GPU there, so it is open too.
      */
     @Test
