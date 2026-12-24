@@ -230,7 +230,7 @@
     <string name="sdxl_lowram">SDXL 低内存模式</string>
     <string name="sdxl_lowram_hint">仅 SDXL 生效：按需加载每个模型，用完即释放。内存小于 16GB 的设备必须开启。开启后将禁用生成过程预览。</string>
     <string name="anima_lowram">Anima 低内存模式</string>
-    <string name="anima_lowram_hint">仅 Anima 生效：按需加载每个模型，用完即释放。内存小于 16GB 的设备必须开启。开启后将禁用生成过程预览。</string>
+    <string name="anima_lowram_hint">仅 Anima 生效：按需加载每个模型，用完即释放。内存小于 16GB 的设备默认开启。开启后将禁用生成过程预览。</string>
     <string name="anima_seq_dit">Anima DiT 轮流加载</string>
     <string name="anima_seq_dit_hint">仅在 Anima 低内存模式下生效：不再让 DiT 的两块同时驻留内存。如果你有 12GB 内存但 Anima 低内存模式仍无法运行，请开启此选项。每步速度会变慢。</string>
     <string name="wan_stream">视频：流式加载模型</string>
@@ -707,14 +707,14 @@
     <string name="models_family_flux2">Klein 4B 约 6.7 GB（8 Gen 2、8s Gen 3、8s Gen 4 上 5.1 GB，8 Gen 3 上 6.9 GB），所有骁龙芯片都能运行（8 Gen 2 以下用 GPU）。Klein 9B 约 10.7 GB 且更慢，需要 8 Gen 2 或更新芯片。编辑照片需要 8 Gen 3 或更新芯片。尺寸可在 512 到 2048 之间选择。请使用 Wi-Fi。</string>
     <string name="models_family_zimage">8 Elite 或更新芯片上约 8.8 GB；8 Gen 3 和 8 Gen 2 上为更小的 Q4_0 版本。仍在完善中：某些 8 Elite 手机上会崩溃。请使用 Wi-Fi。</string>
     <string name="models_family_qwen">约 10.8 GB。支持 8 Gen 3 或更新芯片。可编辑和生成，速度比 FLUX.2 慢。请使用 Wi-Fi。</string>
-    <string name="models_family_krea">约 9.5 GB。12 GB 及以上内存的手机，8 Gen 3 或更新芯片。在 12 GB 手机上分段运行：1024x1024 约需 3.5 到 4 分钟。只能文生图，不能编辑。请使用 Wi-Fi。</string>
+    <string name="models_family_krea">约 9.5 GB。12 GB 及以上内存的手机，8 Gen 3 或更新芯片。在 12 GB 手机上分段运行。支持文生图、图生图和局部重绘，不能编辑。请使用 Wi-Fi。</string>
     <string name="models_family_animadit">约 3.2 GB。下载 Anima 官方 4.2 GB 文件并在手机上转换，安装时需要约 7.5 GB 可用空间。8 Elite 上 1024² 每张图片约半分钟，支持 512 起的任意尺寸。需要 8 Gen 1 或更新芯片（8 Gen 1 上 512x768 约 1 分钟）。不是编辑模型。请使用 Wi-Fi。</string>
-    <string name="models_family_iris">约 5.8 GB。下载 speridlabs 官方的 6 GB 文件并在手机上转换，因此安装时需要约 10 GB 可用空间。在 8 Elite 上 1024x1024 每张约 2.5 分钟。无 VAE。仅支持训练时的尺寸（每张约 100 万像素）。8 Gen 2 或更新。仅文生图。请使用 Wi-Fi。</string>
-    <string name="models_family_moss">约 10 GB。8 Gen 2 或更新芯片（8 Gen 3 以下较慢，属实验性）。细致、细节丰富的图像模型，每次都会应用 8 步加速。4 步版在 8 Elite 上 1024x1024 约 30 秒。仅文生图。在 8 Gen 1 / 8+ Gen 1 上，MOSS-Image SFT 通过 HexAnima 的内核在 NPU 上运行：首次运行会为其生成 12 GB 的模型副本(几分钟，仅一次；共约 22 GB)，并以流式读取，因此 8 GB 手机也能运行。请使用 Wi-Fi。</string>
-    <string name="models_family_ideogram">约 11.6 GB。12 GB 及以上内存的手机，8 Elite 或更新芯片。最擅长在图中写出清晰可读的文字：招牌、海报、标签。每次都会应用 8 步加速。8 Elite 上 768x768 约 5.5 分钟。仅文生图。仅限非商业用途（Ideogram 许可）。请使用 Wi-Fi。</string>
-    <string name="models_family_flux3">约 6.2 GB。8 Gen 3 或更新芯片。Black Forest Labs 最新的图像模型：细节清晰，紧跟提示词，16 步。8 Elite 上 512x512 约 45 秒，1024x1024 约 2 分钟。仅文生图。采用 FLUX Kommunity License 许可。请使用 Wi-Fi。</string>
+    <string name="models_family_iris">约 5.8 GB。下载 speridlabs 官方的 6 GB 文件并在手机上转换，因此安装时需要约 10 GB 可用空间。在 8 Elite 上 1024x1024 每张约 1 分钟。无 VAE。仅支持训练时的尺寸（每张约 100 万像素）。8 Gen 2 或更新。仅文生图。请使用 Wi-Fi。</string>
+    <string name="models_family_moss">约 10 GB。8 Gen 2 或更新芯片（8 Gen 3 以下较慢，属实验性）。细致、细节丰富的图像模型，每次都会应用 8 步加速。4 步版在 8 Elite 上 1024x1024 约 30 秒。文生图、图生图和局部重绘。在 8 Gen 1 / 8+ Gen 1 上，MOSS-Image SFT 通过 HexAnima 的内核在 NPU 上运行：首次运行会为其生成 12 GB 的模型副本(几分钟，仅一次；共约 22 GB)，并以流式读取，因此 8 GB 手机也能运行。请使用 Wi-Fi。</string>
+    <string name="models_family_ideogram">约 11.6 GB。12 GB 及以上内存的手机，8 Elite 或更新芯片。最擅长在图中写出清晰可读的文字：招牌、海报、标签。每次都会应用 8 步加速。8 Elite 上 768x768 约 4 分钟。仅文生图。仅限非商业用途（Ideogram 许可）。请使用 Wi-Fi。</string>
+    <string name="models_family_flux3">约 6.2 GB。8 Gen 3 或更新芯片。Black Forest Labs 最新的图像模型：细节清晰，紧跟提示词，16 步。8 Elite 上 512x512 约 45 秒，1024x1024 约 2 分钟。文生图和图像编辑。采用 FLUX Kommunity License 许可。请使用 Wi-Fi。</string>
     <string name="models_family_flux1">约 10.8 GB。12 GB 及以上手机，8 Elite 或更新芯片。Black Forest Labs 的 FLUX.1 dev：512x512 约 4 分钟，1024x1024 约 6 分钟，20 步。文生图和局部重绘。FLUX.1 Fill dev 是 BFL 的局部重绘模型，在 dev 之外再需 6.8 GB：它能看到要填补的空洞，新内容与周围更协调（仅局部重绘）。仅限非商业用途。</string>
-    <string name="models_family_fibo2">约 8.4 GB。8 Gen 3 或更新芯片，12 GB 内存。Bria 的 Fibo 2.0 Edit：连入一张图片并写下要修改的内容，4 步完成。图片其余部分保持不变，也能在牌子上写字。不连图片时也能直接用提示词生成图片：在 8 Elite 上 896x1600 约一分钟。Fibo 2.0 Dev 是基础模型，在 Edit 之外再占 4.9 GB：30 步，更慢但更贴合提示词（8 Elite 上 1024x1024 约 30 分钟）。RMBG 3.0 是基于 Edit 的背景移除模型，再占 4.9 GB：在流程中选“移除背景”，或在蒙版编辑器中点主体按钮（8 Elite 上 768x1024 约 3 分钟）。非商业许可（Bria）。请使用 Wi-Fi。</string>
+    <string name="models_family_fibo2">约 8.4 GB。8 Gen 3 或更新芯片，12 GB 内存。Bria 的 Fibo 2.0 Edit：连入一张图片并写下要修改的内容，4 步完成。图片其余部分保持不变，也能在牌子上写字。不连图片时也能直接用提示词生成图片：在 8 Elite 上 896x1600 约一分钟。Fibo 2.0 Dev 是基础模型，在 Edit 之外再占 4.9 GB：30 步，更慢但更贴合提示词（8 Elite 上 576x1024 约 13 分钟）。RMBG 3.0 是基于 Edit 的背景移除模型，再占 4.9 GB：在流程中选“移除背景”，或在蒙版编辑器中点主体按钮（8 Elite 上 768x1024 约 3 分钟）。非商业许可（Bria）。请使用 Wi-Fi。</string>
     <string name="models_family_h3image">约 15 GB（与 Krea 2 同装时 13 GB，共用其文本编码器）。需 12 GB 及以上内存、8 Gen 3 或更新。MiniMax 由 H3 视频模型做成的图片模型：6 步，无 CFG：8 Elite 上 1024x1024 约 1 分 45 秒（8 Gen 3 稍慢），擅长画面中的文字。支持文生图、图片编辑（约 1536x1536 起）和图生图。许可不适用于欧盟、英国、韩国和美国。请使用 Wi-Fi。</string>
     <string name="models_family_other">每个约 3.5 GB，解包时约需 7.5 GB 可用空间。请使用 Wi-Fi。</string>
     <string name="models_import_checkpoint">导入检查点</string>
@@ -1176,7 +1176,7 @@
     <string name="api_busy_rendering">API 或代理正在生成，完成后再运行</string>
     <string name="delete_busy_rendering">API 或代理正在生成，完成后再删除</string>
     <string name="agent_title">对话</string>
-    <string name="agent_note">代理是使用你自己密钥的 AI 模型。它会查看已安装的内容、选择流程、编写提示词并在这里运行。你的消息和它的工具返回的结果会发送给你选择的服务商；除非它要求查看某张图片，图片都留在手机上。Nightmare 本身不会向任何地方发送任何内容。</string>
+    <string name="agent_note">代理是使用你自己密钥的 AI 模型。它会查看已安装的内容、选择流程、编写提示词并在这里运行。你的消息和它的工具返回的结果会发送给你选择的服务商；图片都留在手机上。它查找 LoRA 或检查点的设置时，搜索词会发送到 CivitAI 或 Hugging Face。</string>
     <string name="agent_provider">服务商</string>
     <string name="agent_base_url">地址（兼容 OpenAI，以 /v1 结尾）</string>
     <string name="agent_openrouter_credits">OpenRouter：此密钥的额度不足以使用这个模型。请在 openrouter.ai/settings/credits 充值，或选择免费模型（名称以 :free 结尾）。</string>
@@ -1427,7 +1427,7 @@
     <string name="import_kind_upscaler">放大模型：ESRGAN 的 .pth 或 .safetensors，或已为 NPU 转换的 .bin。</string>
     <string name="import_choose_file">选择文件</string>
     <string name="import_other_upscaler">这种放大模型应用无法运行（DAT、SwinIR 等）。应用支持 ESRGAN 放大模型，格式为 .pth 或 .safetensors。</string>
-    <string name="flow_no_npu_route">%1$s 没有骁龙 NPU。此流程可使用导入的 SDXL MNN 或 SD 1.5 CPU 模型运行。</string>
+    <string name="flow_no_npu_route">%1$s 没有骁龙 NPU。此流程可使用导入的 SDXL MNN 模型运行。</string>
     <string name="import_family_title">这是哪个模型？</string>
     <string name="import_family_body">文件没有说明它是为哪个模型制作的。请选择它在 CivitAI 或 Hugging Face 上所属的模型。</string>
     <string name="import_is_lora">这个文件是 LoRA，不是模型。请在采样器的 LoRA 中添加，或在 设置 → 模型 → LoRA 中添加。</string>
@@ -1644,7 +1644,7 @@
     <string name="part_readout_unused">有 %1$d 行在最后一段之后，不会被使用。把段数设为 %2$d 即可使用</string>
     <string name="flow_no_snapdragon">%1$s 不是骁龙芯片。此流程需要骁龙 NPU。</string>
     <string name="models_no_snapdragon">%1$s 需要骁龙 NPU，而 %2$s 不是骁龙芯片</string>
-    <string name="device_no_snapdragon">⚠ %1$s 不是骁龙芯片，没有 Hexagon NPU。可下载的模型需要它。导入的 SDXL MNN 或 SD 1.5 CPU 模型仍可在 GPU 或 CPU 上运行文生图和图生图。</string>
+    <string name="device_no_snapdragon">⚠ %1$s 不是骁龙芯片，没有 Hexagon NPU。可下载的模型需要它。导入的 SDXL MNN 模型仍可在 GPU 或 CPU 上运行文生图和图生图。</string>
     <string name="run_end_title">运行结束时</string>
     <string name="run_end_note">适用于耗时长的生成：听到结束提示；Nightmare 在后台时，在通知栏中显示。</string>
     <string name="run_sound">运行结束时播放声音</string>

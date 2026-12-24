@@ -784,6 +784,12 @@ IP-Adapter Plus / Plus Face (SD 1.5) and the CLIP ViT-H/14 image encoder
     https://huggingface.co/AbrahamPJ/nightmare-ip-adapter. Downloaded at the
     user's request.
 
+AbsoluteReality, Anything V5, ChilloutMix, CuteYukiMix, QteaMix (SD 1.5)
+    Their authors
+    Converted and published by xororz (https://huggingface.co/xororz). Each
+    checkpoint's own licence and its author's permissions apply. Downloaded by
+    the app at the user's request; not included here.
+
 AbsoluteReality v1.8.1, CuteYukiMix, Anything V5 (the SD 1.5 Swap defaults)
     Lykon; kemiaomiao; Yuno779
     Converted with npuforge (https://github.com/AbrahamPaulJ/npuforge) as

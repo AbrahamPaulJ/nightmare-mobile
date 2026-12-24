@@ -233,7 +233,7 @@
     <string name="sdxl_lowram">SDXL 저용량 RAM 모드</string>
     <string name="sdxl_lowram_hint">SDXL 전용: 각 모델을 필요할 때 로드하고 쓰고 나면 해제합니다. RAM 16GB 미만 기기에서 필요합니다. 진행 중 미리보기가 꺼집니다.</string>
     <string name="anima_lowram">Anima 저용량 RAM 모드</string>
-    <string name="anima_lowram_hint">Anima 전용: 각 모델을 필요할 때 로드하고 쓰고 나면 해제합니다. RAM 16GB 미만 기기에서 필요합니다. 진행 중 미리보기가 꺼집니다.</string>
+    <string name="anima_lowram_hint">Anima 전용: 각 모델을 필요할 때 로드하고 쓰고 나면 해제합니다. RAM 16GB 미만 기기에서는 기본으로 켜져 있습니다. 진행 중 미리보기가 꺼집니다.</string>
     <string name="anima_seq_dit">Anima DiT 순차 로딩</string>
     <string name="anima_seq_dit_hint">Anima 저용량 RAM 모드에서만: DiT 반쪽 두 개를 동시에 메모리에 두지 않습니다. RAM이 12GB인데 Anima 저용량 RAM 모드로도 실행되지 않으면 켜세요. 스텝마다 느려집니다.</string>
     <string name="wan_stream">비디오: 모델 스트리밍</string>
@@ -706,14 +706,14 @@
     <string name="models_family_flux2">Klein 4B 약 6.7 GB(8 Gen 2, 8s Gen 3, 8s Gen 4에서는 5.1 GB, 8 Gen 3에서는 6.9 GB), 모든 Snapdragon에서 돕니다(8 Gen 2 아래는 GPU로). Klein 9B 약 10.7 GB이고 더 느리며 8 Gen 2 이상. 사진 편집은 8 Gen 3 이상이 필요합니다. 512~2048 사이 아무 크기나. Wi-Fi를 쓰세요.</string>
     <string name="models_family_zimage">8 Elite 이상에서 약 8.8 GB; 8 Gen 3와 8 Gen 2에서는 더 작은 Q4_0 빌드. 아직 다듬는 중이라 일부 8 Elite 폰에서 종료됩니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_qwen">약 10.8 GB. 8 Gen 3 이상. 편집과 생성을 모두 하며 FLUX.2보다 느립니다. Wi-Fi를 쓰세요.</string>
-    <string name="models_family_krea">약 9.5 GB. 12 GB 폰 이상, 8 Gen 3 이상. 12 GB 폰에서는 나눠서 렌더합니다: 1024x1024에 약 3.5~4분. 텍스트 투 이미지 전용이며 편집은 하지 않습니다. Wi-Fi를 쓰세요.</string>
+    <string name="models_family_krea">약 9.5 GB. 12 GB 폰 이상, 8 Gen 3 이상. 12 GB 폰에서는 나눠서 렌더합니다. 텍스트 투 이미지, 이미지 투 이미지, 인페인트를 하며 이미지 편집은 하지 않습니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_animadit">약 3.2 GB. Anima 공식 4.2 GB 파일을 받아 폰에서 변환하므로 설치하는 동안 약 7.5 GB 여유가 필요합니다. 8 Elite에서 1024² 그림 한 장에 약 30초, 512부터 아무 크기나. 8 Gen 1 이상(8 Gen 1에서는 512x768에 약 1분). 편집 모델이 아닙니다. Wi-Fi를 쓰세요.</string>
-    <string name="models_family_iris">약 5.8 GB. speridlabs에서 공식 6 GB 파일을 받아 폰에서 변환하므로 설치하는 동안 약 10 GB 여유가 필요합니다. 8 Elite에서 1024x1024 한 장에 약 2.5분. VAE 없음. 학습된 크기만(각 약 1 MP). 8 Gen 2 이상. 텍스트 투 이미지 전용. Wi-Fi를 쓰세요.</string>
-    <string name="models_family_moss">약 10 GB. 8 Gen 2 이상(8 Gen 3 아래에서는 더 느리고 실험적). 8단계 가속이 항상 적용되는, 세심하고 디테일한 이미지 모델입니다. 4단계 모델은 8 Elite에서 1024x1024에 약 30초 걸립니다. 텍스트로 이미지만 생성합니다. 8 Gen 1 / 8+ Gen 1에서는 MOSS-Image SFT가 HexAnima의 커널로 NPU에서 실행됩니다. 첫 실행 때 모델의 12 GB 사본을 만들고(몇 분, 한 번만; 모두 약 22 GB) 스트리밍으로 읽으므로 8 GB 휴대폰에서도 실행됩니다. Wi-Fi를 사용하세요.</string>
-    <string name="models_family_ideogram">약 11.6 GB. 12 GB 폰 이상, 8 Elite 이상. 그림 속에서 읽히는 글자(간판, 포스터, 라벨)에 가장 강합니다. 매번 8스텝 가속이 적용됩니다. 8 Elite에서 768x768에 약 5.5분. 텍스트 투 이미지 전용. 비상업적 사용만(Ideogram 라이선스). Wi-Fi를 쓰세요.</string>
-    <string name="models_family_flux3">약 6.2 GB. 8 Gen 3 이상. Black Forest Labs의 최신 그림 모델로 선명한 디테일과 좋은 프롬프트 반영, 16스텝. 8 Elite에서 512x512에 약 45초, 1024x1024에 2분. 텍스트 투 이미지 전용. FLUX Kommunity License 적용. Wi-Fi를 쓰세요.</string>
+    <string name="models_family_iris">약 5.8 GB. speridlabs에서 공식 6 GB 파일을 받아 폰에서 변환하므로 설치하는 동안 약 10 GB 여유가 필요합니다. 8 Elite에서 1024x1024 한 장에 약 1분. VAE 없음. 학습된 크기만(각 약 1 MP). 8 Gen 2 이상. 텍스트 투 이미지 전용. Wi-Fi를 쓰세요.</string>
+    <string name="models_family_moss">약 10 GB. 8 Gen 2 이상(8 Gen 3 아래에서는 더 느리고 실험적). 8단계 가속이 항상 적용되는, 세심하고 디테일한 이미지 모델입니다. 4단계 모델은 8 Elite에서 1024x1024에 약 30초 걸립니다. 텍스트 투 이미지, 이미지 투 이미지, 인페인트를 합니다. 8 Gen 1 / 8+ Gen 1에서는 MOSS-Image SFT가 HexAnima의 커널로 NPU에서 실행됩니다. 첫 실행 때 모델의 12 GB 사본을 만들고(몇 분, 한 번만; 모두 약 22 GB) 스트리밍으로 읽으므로 8 GB 휴대폰에서도 실행됩니다. Wi-Fi를 사용하세요.</string>
+    <string name="models_family_ideogram">약 11.6 GB. 12 GB 폰 이상, 8 Elite 이상. 그림 속에서 읽히는 글자(간판, 포스터, 라벨)에 가장 강합니다. 매번 8스텝 가속이 적용됩니다. 8 Elite에서 768x768에 약 4분. 텍스트 투 이미지 전용. 비상업적 사용만(Ideogram 라이선스). Wi-Fi를 쓰세요.</string>
+    <string name="models_family_flux3">약 6.2 GB. 8 Gen 3 이상. Black Forest Labs의 최신 그림 모델로 선명한 디테일과 좋은 프롬프트 반영, 16스텝. 8 Elite에서 512x512에 약 45초, 1024x1024에 2분. 텍스트 투 이미지와 이미지 편집. FLUX Kommunity License 적용. Wi-Fi를 쓰세요.</string>
     <string name="models_family_flux1">약 10.8 GB. 12 GB 폰 이상, 8 Elite 이상. Black Forest Labs의 FLUX.1 dev: 512x512에 약 4분, 1024x1024에 6분, 20스텝. 텍스트 투 이미지와 인페인트. FLUX.1 Fill dev는 BFL의 인페인트 모델로, dev 외에 6.8 GB가 더 필요합니다: 채울 구멍을 보고 그리므로 새 부분이 주변과 어울립니다 (인페인트 전용). 비상업적 사용만.</string>
-    <string name="models_family_fibo2">약 8.4 GB. 8 Gen 3 이상, RAM 12 GB. Bria의 Fibo 2.0 Edit: 그림을 연결하고 바꿀 것을 말하면 4스텝으로 처리합니다. 나머지 그림을 유지하고 간판에 글자도 씁니다. 그림이 없으면 텍스트 투 이미지 모델로도 씁니다: 8 Elite에서 896x1600에 약 1분. Fibo 2.0 Dev는 기본 모델로 Edit 옆에 4.9 GB 더: 30스텝, 더 느리고 프롬프트에 더 가깝습니다(8 Elite에서 1024x1024에 약 30분). RMBG 3.0은 Edit 기반 배경 제거기로 4.9 GB 더: 플로우, 배경 제거, 또는 마스크 편집기의 피사체 칩(8 Elite에서 768x1024에 약 3분). 비상업 라이선스(Bria). Wi-Fi를 쓰세요.</string>
+    <string name="models_family_fibo2">약 8.4 GB. 8 Gen 3 이상, RAM 12 GB. Bria의 Fibo 2.0 Edit: 그림을 연결하고 바꿀 것을 말하면 4스텝으로 처리합니다. 나머지 그림을 유지하고 간판에 글자도 씁니다. 그림이 없으면 텍스트 투 이미지 모델로도 씁니다: 8 Elite에서 896x1600에 약 1분. Fibo 2.0 Dev는 기본 모델로 Edit 옆에 4.9 GB 더: 30스텝, 더 느리고 프롬프트에 더 가깝습니다(8 Elite에서 576x1024에 약 13분). RMBG 3.0은 Edit 기반 배경 제거기로 4.9 GB 더: 플로우, 배경 제거, 또는 마스크 편집기의 피사체 칩(8 Elite에서 768x1024에 약 3분). 비상업 라이선스(Bria). Wi-Fi를 쓰세요.</string>
     <string name="models_family_h3image">약 15 GB(Krea 2가 있으면 텍스트 인코더를 공유해 13 GB). 12 GB 폰 이상, 8 Gen 3 이상. MiniMax의 그림 모델로, H3 비디오 모델에서 만들었습니다: 6스텝, CFG 없음: 8 Elite에서 1024x1024에 약 1분 45초(8 Gen 3에서는 조금 더), 간판 글자에 강합니다. 텍스트 투 이미지, 이미지 편집(약 1536x1536부터), 이미지 투 이미지. EU, 영국, 한국, 미국에서는 라이선스상 사용할 수 없습니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_other">각각 약 3.5 GB, 압축을 푸는 동안 약 7.5 GB 여유가 필요합니다. Wi-Fi를 쓰세요.</string>
     <string name="models_import_checkpoint">체크포인트 가져오기</string>
@@ -1173,7 +1173,7 @@
     <string name="api_busy_rendering">API나 에이전트가 렌더 중입니다. 끝나면 다시 실행하세요</string>
     <string name="delete_busy_rendering">API나 에이전트가 렌더 중입니다. 렌더가 끝나면 삭제하세요</string>
     <string name="agent_title">채팅</string>
-    <string name="agent_note">에이전트는 직접 키를 가져다 쓰는 AI 모델입니다. 설치된 것을 읽고, 플로우를 고르고, 프롬프트를 써서 여기서 실행합니다. 내 메시지와 도구의 답변은 고른 제공자에게 전송됩니다; 그림은 보여 달라고 하지 않는 한 폰에 남습니다. Nightmare 자체는 어디로도 아무것도 보내지 않습니다.</string>
+    <string name="agent_note">에이전트는 직접 키를 가져다 쓰는 AI 모델입니다. 설치된 것을 읽고, 플로우를 고르고, 프롬프트를 써서 여기서 실행합니다. 내 메시지와 도구의 답변은 고른 제공자에게 전송됩니다; 그림은 폰에 남습니다. LoRA나 체크포인트 설정을 찾을 때는 검색어가 CivitAI나 Hugging Face로 전송됩니다.</string>
     <string name="agent_provider">제공자</string>
     <string name="agent_base_url">주소 (OpenAI 호환, /v1로 끝남)</string>
     <string name="agent_openrouter_credits">OpenRouter: 이 키에는 이 모델에 쓸 크레딧이 없습니다. openrouter.ai/settings/credits에서 충전하거나, 이름이 :free로 끝나는 무료 모델을 고르세요.</string>
@@ -1424,7 +1424,7 @@
     <string name="import_kind_upscaler">업스케일러: .pth나 .safetensors 형식의 ESRGAN, 또는 NPU용으로 변환한 .bin.</string>
     <string name="import_choose_file">파일 고르기</string>
     <string name="import_other_upscaler">앱이 실행할 수 없는 종류의 업스케일러입니다(DAT, SwinIR 등). ESRGAN 업스케일러를 .pth나 .safetensors로 실행합니다.</string>
-    <string name="flow_no_npu_route">%1$s에는 Snapdragon NPU가 없습니다. 이 플로우는 가져온 SDXL MNN이나 SD 1.5 CPU 모델로 실행됩니다.</string>
+    <string name="flow_no_npu_route">%1$s에는 Snapdragon NPU가 없습니다. 이 플로우는 가져온 SDXL MNN 모델로 실행됩니다.</string>
     <string name="import_family_title">어떤 모델인가요?</string>
     <string name="import_family_body">파일에 어느 모델용인지 적혀 있지 않습니다. CivitAI나 Hugging Face의 다운로드 페이지에 적힌 모델을 고르세요.</string>
     <string name="import_is_lora">그 파일은 LoRA이며 모델이 아닙니다. 샘플러의 LoRA나 설정 → 모델 → LoRA에서 추가하세요.</string>
@@ -1637,7 +1637,7 @@
     <string name="part_readout_unused">마지막 구간 뒤에 %1$d줄이 있어 쓰이지 않습니다. 쓰려면 구간을 %2$d로 설정하세요</string>
     <string name="flow_no_snapdragon">%1$s은(는) Snapdragon 칩이 아닙니다. 이 플로우에는 Snapdragon NPU가 필요합니다.</string>
     <string name="models_no_snapdragon">%1$s에는 Snapdragon NPU가 필요하고, %2$s은(는) Snapdragon 칩이 아닙니다</string>
-    <string name="device_no_snapdragon">⚠ %1$s은(는) Snapdragon 칩이 아니라 Hexagon NPU가 없습니다. 다운로드하는 모델은 NPU가 필요합니다. 가져온 SDXL MNN이나 SD 1.5 CPU 모델은 그래도 GPU나 CPU에서 텍스트 투 이미지와 이미지 투 이미지를 렌더합니다.</string>
+    <string name="device_no_snapdragon">⚠ %1$s은(는) Snapdragon 칩이 아니라 Hexagon NPU가 없습니다. 다운로드하는 모델은 NPU가 필요합니다. 가져온 SDXL MNN 모델은 그래도 GPU나 CPU에서 텍스트 투 이미지와 이미지 투 이미지를 렌더합니다.</string>
     <string name="run_end_title">실행이 끝날 때</string>
     <string name="run_end_note">긴 렌더용: 끝난 것을 소리로 듣고, Nightmare가 백그라운드에 있을 때 알림으로 봅니다.</string>
     <string name="run_sound">실행이 끝나면 소리</string>
