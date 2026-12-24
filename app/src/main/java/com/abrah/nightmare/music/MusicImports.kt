@@ -67,9 +67,9 @@ object MusicImports {
     /** ⚠ Pure: the file name an id names, or null when it is not an import. */
     fun nameOf(id: String?): String? = id?.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX)?.takeIf { it.isNotBlank() }
 
-    /** ⭐ The imports' kinds by file name, read when the app starts and after an import or a delete ([refresh]). */
+    /** ⭐ The imports' kinds by file name, read when the app starts and after an import or a delete ([refresh]). ⚠ Set by tests too. */
     @Volatile var kinds: Map<String, Kind> = emptyMap()
-        private set
+        internal set
 
     /** ⭐ The Model choices the imports add ([MusicNode]'s widget reads this). */
     val ids: List<String> get() = kinds.keys.sorted().map { idOf(it) }
