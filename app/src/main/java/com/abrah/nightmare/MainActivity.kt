@@ -120,6 +120,8 @@ class MainActivity : ComponentActivity() {
         ) {
             // ⭐ All five, IP-Adapter included — it was missing here ([PictureModels]).
             PictureModels.releaseAll()
+            // ⭐ The executor's pictures past their budget, when nothing is running (the canvas keeps its own).
+            runCatching { harnessViewModel().trimImagesForMemory() }
         }
     }
 

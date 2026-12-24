@@ -478,21 +478,55 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⚠⚠ Live = still in the store OR still referenced by the canvas. The
         // store keeps 12 and has no disk behind it, so a picture the canvas
         // still shows may exist ONLY here; dropping it would blank its node.
-        if (bitmaps.size >= BITMAP_CACHE) {
-            val c = canvas
-            val shown = buildSet {
-                c.previews.values.forEach { add(it.first) }
-                c.beforePreviews.values.forEach { add(it.first) }
-                // ⚠ The ControlNet hints too: they live only in the 12-entry store, and a pruned
-                // one left its Swap node blank with a signature that said it was done.
-                c.controlHints.values.forEach { add(it.first) }
-                addAll(c.rendered.values)
-                c.viewing?.let { add(it) }
-            }
+        // ⚠ Also once the store is full: it is evicting then, and below 24 entries this map
+        // pinned the pixels of pictures the store had already let go.
+        if (bitmaps.size >= BITMAP_CACHE || ops.images.size >= ops.images.limit) {
+            val shown = shownImageIds()
             bitmaps.keys.retainAll { it in ops.images || it in shown }
         }
         bitmaps[id] = b
         return b
+    }
+
+    /** ⚠ The image ids the canvas draws, which must outlive the store ([imageFor], [trimImageStore]). */
+    private fun shownImageIds(): Set<String> {
+        val c = canvas
+        return buildSet {
+            c.previews.values.forEach { add(it.first) }
+            c.beforePreviews.values.forEach { add(it.first) }
+            // ⚠ The ControlNet hints too: they live only in the 12-entry store, and a pruned
+            // one left its Swap node blank with a signature that said it was done.
+            c.controlHints.values.forEach { add(it.first) }
+            addAll(c.rendered.values)
+            c.viewing?.let { add(it) }
+        }
+    }
+
+    /**
+     * ⭐ The executor's pictures past [ImageStore.budgetFor] go, except those the canvas draws.
+     * ⚠⚠ Between runs only ([ImageStore.trimTo]): a Run's start prunes the executor's cache
+     * against the store, so a node whose picture went runs again.
+     */
+    private fun trimImageStore() {
+        val shown = shownImageIds()
+        ops.images.trimTo(imageStoreBudget, shown)
+        bitmaps.keys.retainAll { it in ops.images || it in shown }
+    }
+
+    /** ⚠ Read once: `/proc/meminfo` is a file, and this is asked on the main thread. */
+    private val imageStoreBudget by lazy { ImageStore.budgetFor(DeviceProbe.totalRamBytes()) }
+
+    /** ⭐ Memory pressure ([MainActivity.onTrimMemory]): the store is trimmed when nothing is running. */
+    fun trimImagesForMemory() {
+        if (busy || RunLock.heldBy != null || previewJob?.isActive == true) return
+        trimImageStore()
+    }
+
+    /** ⭐ A canvas Run or sweep is about to start: what is only cached gives its memory to the render. */
+    private fun releaseBeforeRun() {
+        // ⭐ The Results pictures, unless Results is on screen.
+        if (!showWorkflows && viewingResult == null) trimPictureCaches()
+        trimImageStore()
     }
 
     // ---- workflows -------------------------------------------------------
@@ -11138,6 +11172,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * four samplers and one of everything upstream.
      */
     fun runBatch(spec: BatchSpec) = run("batch", ::canvasModels) {
+        releaseBeforeRun()
         fitChainedImageToImage()
         // ⭐⭐ **Seeds are rolled HERE, once per sweep**, and written into the
         // axis before anything expands. ⚠ Once, and at the start: expanding a
@@ -11425,8 +11460,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun runCanvas(auto: Boolean) = run("canvas", ::canvasModels) {
         autoRetry = auto
         lookKeeper.flush()
-        // ⭐ The Results pictures give their memory to the render, unless Results is on screen.
-        if (!showWorkflows && viewingResult == null) trimPictureCaches()
+        releaseBeforeRun()
         // ⭐⭐ **Run shows the CANVAS** — the user's call, 2026-09-23: the node
         // sheet closes so the run is watched where it happens, and its errors
         // land where they are already shown. ⚠ `editing` is then the signal
