@@ -386,14 +386,19 @@ object MusicAudio {
      * the transcriber reads ([WavSink]). Null when Android cannot decode it. ⚠⚠ Review music-7: it was decoded into memory
      * first, three or four copies of it, so a 20 min video's sound (230 MB of PCM) ran out of memory and was then reported
      * as an unreadable format. Now nothing of the song is held, and an OutOfMemoryError is not taken for a bad file.
-     * ⚠ [stopped] (the run's Cancel) ends it with a CancellationException, the half-written file deleted.
+     * ⚠ [stopped] (the run's Cancel) ends it with a CancellationException, the half-written file deleted. A full phone throws too
+     * ([com.abrah.nightmare.CustomModels.outOfStorage]): it was told as an unreadable format, "try an MP3", about an MP3.
      */
-    fun decodeToWav(context: Context, uri: android.net.Uri, wav: File, stopped: () -> Boolean = { false }): Decoded? {
+    fun decodeToWav(context: Context, uri: android.net.Uri, wav: File, stopped: () -> Boolean = { false }): Decoded? =
+        intoWav(wav, stopped) { onPcm -> decodeStream({ it.setDataSource(context, uri, null) }, onPcm) }
+
+    /** ⭐ No Android in it (tested on the JVM): [decodeToWav] over any [decode], which hands on its PCM and returns the rate and channels. */
+    internal fun intoWav(wav: File, stopped: () -> Boolean, decode: ((ByteArray, Int) -> Unit) -> Pair<Int, Int>): Decoded? {
         var sink: WavSink? = null
         var kept = false
         try {
             val s = WavSink(wav, stopped).also { sink = it }
-            val (rate, channels) = decodeStream({ it.setDataSource(context, uri, null) }) { b, ch -> s.write(b, ch) }
+            val (rate, channels) = decode { b, ch -> s.write(b, ch) }
             s.finish(rate, channels)
             if (s.dataBytes <= 0) return null
             kept = true
@@ -402,6 +407,7 @@ object MusicAudio {
             // ⚠ Not a song that cannot be read: the run was stopped.
             throw e
         } catch (e: Exception) {
+            if (com.abrah.nightmare.CustomModels.outOfStorage(e)) throw e
             return null
         } finally {
             if (!kept) { runCatching { sink?.close() }; wav.delete() }

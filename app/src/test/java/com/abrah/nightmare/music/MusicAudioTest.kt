@@ -357,6 +357,24 @@ class MusicAudioTest {
         }
     }
 
+    /** ⭐ A phone that filled up while a song was decoded said the song's format cannot be read. */
+    @Test
+    fun `a full phone is not told as a song that cannot be read`() {
+        val f = java.io.File.createTempFile("cover", ".wav")
+        try {
+            val full = java.io.IOException("write failed: ENOSPC (No space left on device)")
+            val e = runCatching { MusicAudio.intoWav(f, { false }) { onPcm -> onPcm(ByteArray(8), 2); throw full } }.exceptionOrNull()
+            assertTrue("$e", e === full)
+            assertFalse("the half-written song stays", f.exists())
+            // What Android cannot decode is still no song, and a decoded one is kept.
+            assertEquals(null, MusicAudio.intoWav(f, { false }) { throw IllegalStateException("codec") })
+            assertEquals(2.0, MusicAudio.intoWav(f, { false }) { onPcm -> onPcm(ByteArray(32), 2); 4 to 2 }!!.seconds, 1e-9)
+            assertEquals(44L + 32, f.length())
+        } finally {
+            f.delete()
+        }
+    }
+
     /** ⭐ The engine refuses an 8-bit, 32-bit integer or ADPCM WAV, which Android decodes as it does an MP3. */
     @Test
     fun `a wav the transcriber cannot read is decoded first`() {

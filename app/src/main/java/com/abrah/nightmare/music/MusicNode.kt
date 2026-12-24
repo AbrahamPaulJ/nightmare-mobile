@@ -828,15 +828,21 @@ object MusicNode : NodeType {
                 b.copyOf(n)
             }
         }.getOrNull() ?: throw IllegalStateException("the Cover song cannot be read: choose it again")
-        if (MusicAudio.engineReadsWav(head)) {
-            context.contentResolver.openInputStream(parsed)?.use { input -> audio.outputStream().use { input.copyTo(it) } }
-        } else {
-            onProgress(Ops.Progress(0, 0, 0L, phase = "decoding the cover song"))
-            // ⚠ Review music-7: streamed into the WAV, never held: a long video's sound ran out of memory here.
-            val run = currentCoroutineContext()
-            val got = MusicAudio.decodeToWav(context, parsed, audio) { !run.isActive }
-                ?: throw IllegalStateException(context.getString(com.abrah.nightmare.R.string.music_cover_unreadable, coverFormat(context, parsed)))
-            say("the cover song decoded to WAV (${got.rate} Hz, ${got.channels} ch, ${"%.1f".format(java.util.Locale.ROOT, got.seconds)} s)")
+        try {
+            if (MusicAudio.engineReadsWav(head)) {
+                context.contentResolver.openInputStream(parsed)?.use { input -> audio.outputStream().use { input.copyTo(it) } }
+            } else {
+                onProgress(Ops.Progress(0, 0, 0L, phase = "decoding the cover song"))
+                // ⚠ Review music-7: streamed into the WAV, never held: a long video's sound ran out of memory here.
+                val run = currentCoroutineContext()
+                val got = MusicAudio.decodeToWav(context, parsed, audio) { !run.isActive }
+                    ?: throw IllegalStateException(context.getString(com.abrah.nightmare.R.string.music_cover_unreadable, coverFormat(context, parsed)))
+                say("the cover song decoded to WAV (${got.rate} Hz, ${got.channels} ch, ${"%.1f".format(java.util.Locale.ROOT, got.seconds)} s)")
+            }
+        } catch (e: Exception) {
+            // ⚠ A half-copied song is not left behind, and a full phone is not a song that cannot be read.
+            audio.delete()
+            throw if (com.abrah.nightmare.CustomModels.outOfStorage(e)) IllegalStateException(context.getString(R.string.music_cover_no_space), e) else e
         }
         onProgress(Ops.Progress(0, 0, 0L, phase = "reading the cover's melody"))
         val t0 = System.currentTimeMillis()

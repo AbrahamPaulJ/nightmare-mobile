@@ -1791,6 +1791,7 @@
     <string name="music_cover_none">未选歌曲。YuE2 会自己写旋律；选一首歌，就用它的旋律唱你的歌词。</string>
     <string name="music_cover_clear">清除翻唱歌曲</string>
     <string name="music_cover_unreadable">无法读取此音频文件：%1$s。请试试 MP3、M4A、OGG、FLAC 或 WAV。</string>
+    <string name="music_cover_no_space">手机可用空间不足，无法读取这首歌。</string>
     <string name="music_cover_no_score">无法跟上这首歌的节拍，因此没有可供演唱的旋律。请试试这首歌的另一段或另一个版本。</string>
     <string name="results_cd_upscale_selected">放大所选图片</string>
     <string name="upscale_batch_notice">正在用 %3$s 放大第 %1$d 张，共 %2$d 张…每张完成后会作为新结果显示在这里。</string>
