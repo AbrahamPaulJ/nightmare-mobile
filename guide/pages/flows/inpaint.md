@@ -63,7 +63,7 @@ masked part is pasted back. Describe what goes there (`a small red wooden shed o
 | 🖌 **Paint** | Paint the area to redo. Pinch to zoom in for precise edges |
 | **Erase** | Remove paint |
 | ↶ ↷ | Undo / redo a stroke |
-| ◑ **Invert** | Swap painted and unpainted: "redo everything except this" |
+| ◑ **Invert** | Swap what is redone and what is kept, the mask picture included: "redo everything except this" |
 | 🖼 **Mask picture** | Load a black-and-white picture as the mask: white is redone, black is kept. Paint on top to add to it; tap it again to remove it |
 | **Clear** | Remove all paint (and the mask picture) |
 | **Size** | Brush size in pixels |

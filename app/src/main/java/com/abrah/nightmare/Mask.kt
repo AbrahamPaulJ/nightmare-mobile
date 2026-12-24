@@ -221,6 +221,25 @@ data class MaskState(
     fun cleared(): MaskState = copy(ops = emptyList())
 
     /**
+     * ⭐⭐ THE one join of the mask PICTURE (GitHub #179: picked in the editor or wired into `mask`) with this mask, for
+     * the render, the mask editor and the Mask tile. [alpha] is [InpaintPixels.lumaAlpha]'s map, in the photo's terms.
+     *
+     * ⚠⚠ The rule (the owner's call, 2026-12-24: "Invert the whole mask, picture included"): the picture is a layer of
+     * its own that stands JUST BEFORE THE FIRST [MaskOp.Invert], or last when there is none. So an Invert flips the
+     * painting and the picture together, what is painted after it adds as always, and a second one flips it all back.
+     * Its place is worked out from the ops and never stored, so WHEN the picture came does not matter: one picked after
+     * the Invert, swapped for another, or wired and different on every run is flipped the same, and Undo needs nothing
+     * new. ⚠ Until then it was always last, so Invert flipped the painting alone: with nothing painted that is the whole
+     * frame, and the picture added to it changed nothing.
+     */
+    fun withMaskPicture(alpha: Bitmap?): MaskState {
+        if (alpha == null) return this
+        val picture = MaskOp.Layer(listOf(MaskOp.Placed(alpha, exact = true)))
+        val at = ops.indexOfFirst { it is MaskOp.Invert }
+        return if (at < 0) plus(picture) else copy(ops = ops.take(at) + picture + ops.drop(at))
+    }
+
+    /**
      * ⭐⭐ The whole state as ONE param string, because a graph param is a
      * string and a workflow has to round-trip.
      *
@@ -495,6 +514,7 @@ object MaskRaster {
     fun rasterise(state: MaskState, w: Int, h: Int = w): Bitmap {
         val featherPx = state.featherFrac * w
         val growPx = state.growFrac * w
+        if (featherPx > 0f && pictureInverted(state.ops)) return featheredByRuns(state, w, h)
         val combined = composite(state.ops, growPx, w, h)
         if (featherPx <= 0f) return combined
         if (!hasExact(state.ops)) return dilate(combined, 0f, featherPx)
@@ -503,6 +523,47 @@ object MaskRaster {
         // still carries the exact ops with every Erase and Invert applied.
         val loose = dilate(composite(looseOps(state.ops), growPx, w, h), 0f, featherPx)
         return union(combined, loose)
+    }
+
+    /** ⚠ Whether a mask picture ([MaskState.withMaskPicture], the one LAYER of exact ops) has an Invert after it. */
+    private fun pictureInverted(ops: List<MaskOp>): Boolean {
+        val at = ops.indexOfFirst { it is MaskOp.Layer && hasExact(it.ops) }
+        return at >= 0 && ops.drop(at).any { it is MaskOp.Invert }
+    }
+
+    /**
+     * ⭐ [rasterise] for a feathered mask whose picture is inverted: the ops up to an Invert are drawn and feathered as
+     * they are without one, and the Invert is then the exact complement of that, so a second gives the same bytes back.
+     * ⚠⚠ The other way ([looseOps] feathered, then laid under the whole) cannot do it: without the picture, "nothing,
+     * inverted" is the whole frame, and it covered the picture. An Erase after the Invert rubs out what is there.
+     */
+    private fun featheredByRuns(state: MaskState, w: Int, h: Int): Bitmap {
+        var acc: Bitmap? = null
+        val run = mutableListOf<MaskOp>()
+
+        fun flush() {
+            if (run.isEmpty()) return
+            val top = rasterise(state.copy(ops = run.toList()), w, h)
+            acc = acc?.let { union(it, top) } ?: top
+            run.clear()
+        }
+
+        state.ops.forEach { op ->
+            when {
+                op is MaskOp.Invert -> {
+                    flush()
+                    acc = invert(acc, w, h)
+                }
+                // ⚠ Before the first Invert an Erase stays in its run: it never reaches the picture.
+                op is MaskOp.Erase && acc != null -> {
+                    flush()
+                    acc?.let { subtract(it, op.stroke, w, h) }
+                }
+                else -> run += op
+            }
+        }
+        flush()
+        return acc ?: coverage(emptyList(), w, h)
     }
 
     private fun isExact(op: MaskOp) = op is MaskOp.Placed && op.exact

@@ -291,6 +291,45 @@ class FiboInpaintTest {
         assertTrue("no plain sampler does", SdSampler.ALL.filter { !it.inpaint }.none { t -> t.inputs.any { it.name == SdSampler.MASK_PORT } })
     }
 
+    /**
+     * ⭐ Invert flips a wired mask picture on the way to the engine ([MaskState.withMaskPicture]), feathered too; a second
+     * Invert puts it back. Until 2026-12-24 the first one masked the whole frame.
+     */
+    @Test
+    fun anInvertFlipsTheWiredMaskPicture() = runBlocking {
+        val photo = tmp.newFile().apply { writeBytes(ditSolidPng(64, 64, 0xFF3366AA.toInt())) }
+        val mask = tmp.newFile().apply {
+            val bmp = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+            bmp.eraseColor(0xFF000000.toInt())
+            android.graphics.Canvas(bmp).drawRect(16f, 16f, 48f, 48f, android.graphics.Paint().apply { color = 0xFFFFFFFF.toInt() })
+            val out = java.io.ByteArrayOutputStream()
+            bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            writeBytes(out.toByteArray())
+        }
+        suspend fun centreAndCorner(ops: String, feather: String): Pair<Int, Int> {
+            val host = WholeRenderHost()
+            val r = Executor(host, android = ApplicationProvider.getApplicationContext(), types = HELD_TYPES).run(Graph(listOf(
+                Node("prompt", "core.prompt", mapOf("prompt" to "a red square", "negative" to "")),
+                Node("photo", "core.image", mapOf("uri" to photo.absolutePath)),
+                Node("mask", "core.image", mapOf("uri" to mask.absolutePath)),
+                Node("s", SdSampler.FIBO2_INPAINT.name, mapOf(
+                    "model" to "fibo2_edit_turbo", "width" to "512", "height" to "512", "steps" to "4", "seed" to "1",
+                    MaskNode.OPS to ops, "feather" to feather,
+                ), sources("prompt" to "prompt", "image" to "photo", SdSampler.MASK_PORT to "mask")),
+            )))
+            assertEquals(null, r.error)
+            val sent = android.graphics.BitmapFactory.decodeByteArray(host.image, 0, host.image!!.size)
+            return sent.getPixel(sent.width / 2, sent.height / 2) to sent.getPixel(sent.width / 32, sent.height / 32)
+        }
+        val grey = 0xFF808080.toInt()
+        val kept = 0xFF3366AA.toInt()
+        for (feather in listOf("0", "0.02")) {
+            assertEquals("inverted, feather $feather: the white is kept, the rest is redone", kept to grey, centreAndCorner("i~0,0", feather))
+            // Read at the centre only: twice inverted, the cut is a window round the picture, so its corner moves.
+            assertEquals("inverted twice, feather $feather", grey, centreAndCorner("i;i~0,0", feather).first)
+        }
+    }
+
     /** ⭐ GitHub #183: FLUX.1 inpaint is the masked render, so Fill gets the picture AND the mask (`VERSION_FLUX_FILL`). */
     @Test
     fun fluxFillGetsThePictureAndTheMask() = runBlocking {
