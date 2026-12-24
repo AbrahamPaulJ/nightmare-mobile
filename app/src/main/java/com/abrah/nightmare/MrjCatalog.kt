@@ -162,17 +162,19 @@ object MrjCatalog {
      * after its files, except the one the old code picked, which keeps the repo's id so an install of it still reads as
      * installed. A model with no zip for this chip is still listed, [Fit.NO], offering its newest zip ("Fits this phone"
      * hides it).
+     * ⚠⚠ [owner] is the model that keeps the repo's id ([ownersAfter]); null picks it from this listing, right only for
+     * a listing never seen before.
      */
-    fun qnnEntries(repo: String, tree: String, arch: Int, vtcmMb: Int = 8, created: Long = 0L): List<Entry> {
-        val a = JSONArray(tree)
-        val files = (0 until a.length()).map { a.getJSONObject(it) }
-            .filter { it.optString("type") == "file" && it.optString("path").endsWith(".zip", ignoreCase = true) }
+    fun qnnEntries(
+        repo: String, tree: String, arch: Int, vtcmMb: Int = 8, created: Long = 0L, owner: String? = null,
+    ): List<Entry> {
+        val files = zipsIn(tree)
         if (files.isEmpty()) return emptyList()
         val paths = files.map { it.getString("path") }
         val name = repo.substringAfter('/')
         val groups = paths.groupBy { modelStem(it).lowercase() }
-        val legacy = legacyPick(paths, arch)
-        return groups.values.map { zips ->
+        val keeps = owner ?: ownerOf(tree, arch)
+        return groups.map { (model, zips) ->
             val tier = tierFile(zips, arch, vtcmMb)
             val file = tier ?: zips.max()
             val size = files.first { it.getString("path") == file }.optLong("size")
@@ -188,10 +190,36 @@ object MrjCatalog {
                 .replace('_', ' ').replace('-', ' ').replace(Regex("\\s+"), " ").trim()
             // ⚠ [idOf] drops a file extension, so a stem goes in as a file name (`animagine-xl-3.1` keeps its `.1`). The
             // repo name goes in bare, as it always has: the ids already installed (`mrj_HyperSpire-V5-SD1.5-qnn2`) stay.
-            val id = if (own && legacy !in zips) idOf("$stem.zip") else idOf(name)
+            val id = if (own && model != keeps) idOf("$stem.zip") else idOf(name)
             Entry(repo, file, size, kind, null, id, label, isMature("$name $file"), created, if (tier == null) Fit.NO else Fit.OK)
         }.sortedBy { it.label.lowercase() }
     }
+
+    /** The zips a QNN repo's tree listing names. */
+    private fun zipsIn(tree: String): List<org.json.JSONObject> {
+        val a = JSONArray(tree)
+        return (0 until a.length()).map { a.getJSONObject(it) }
+            .filter { it.optString("type") == "file" && it.optString("path").endsWith(".zip", ignoreCase = true) }
+    }
+
+    /** ⚠ Pure: the model (its lowercase [modelStem]) that takes the repo's id in a listing nobody saw before. */
+    private fun ownerOf(tree: String, arch: Int): String? =
+        legacyPick(zipsIn(tree).map { it.getString("path") }, arch)?.let { modelStem(it).lowercase() }
+
+    /**
+     * ⚠ Pure, review round 3: which model of each repo in [new] (repo to tree listing) keeps the repo's id after a
+     * Refresh: the one that had it ([stored]), else the one the [old] listing gave it to, else this listing's pick.
+     * ⚠⚠ It was picked from the newest listing each time, his alphabetically last zip: a model he added after it took
+     * the id over, so the new one read installed, Use on it opened the other model, and the model really on the phone
+     * read not installed. A model whose zip he removed keeps its claim: no other may read as it. ⚠ A repo's only
+     * model has the repo's id whatever came before ([qnnEntries]), so it is the one that keeps it from then on.
+     */
+    internal fun ownersAfter(
+        stored: Map<String, String>, old: Map<String, String>, new: Map<String, String>, arch: Int,
+    ): Map<String, String> = new.mapNotNull { (repo, tree) ->
+        val only = zipsIn(tree).map { modelStem(it.getString("path")).lowercase() }.distinct().singleOrNull()
+        (only ?: stored[repo] ?: old[repo]?.let { ownerOf(it, arch) } ?: ownerOf(tree, arch))?.let { repo to it }
+    }.toMap()
 
     /** ⚠ Pure: the first of [qnnEntries] (a one-model repo's only entry), or null when the repo holds no zip. */
     fun qnnEntry(repo: String, tree: String, arch: Int, created: Long = 0L, vtcmMb: Int = 8): Entry? =
@@ -345,11 +373,16 @@ object MrjCatalog {
         fun seenOf(root: org.json.JSONObject): Map<String, Long>? = root.optJSONObject("seen")?.let { o ->
             o.keys().asSequence().associateWith { o.getLong(it) }
         }
+        // ⭐ "qnn" (repo to its tree) or "owners" (repo to the model that keeps its id, [ownersAfter]).
+        fun textsOf(root: org.json.JSONObject?, name: String): Map<String, String> = root?.optJSONObject(name)?.let { o ->
+            o.keys().asSequence().associateWith { o.getString(it) }
+        }.orEmpty()
         fun raw(root: org.json.JSONObject): List<Entry> {
             val out = ditEntries(root.getString("dit")).toMutableList()
             val q = root.getJSONObject("qnn")
             val created = root.optJSONObject("created")
-            for (repo in q.keys()) out += qnnEntries(repo, q.getString(repo), arch, vtcm, epochOf(created?.optString(repo)))
+            val owners = textsOf(root, "owners")
+            for (repo in q.keys()) out += qnnEntries(repo, q.getString(repo), arch, vtcm, epochOf(created?.optString(repo)), owners[repo])
             return out
         }
         fun parse(text: String): List<Entry> {
@@ -357,7 +390,8 @@ object MrjCatalog {
             val seen = seenOf(root).orEmpty()
             return raw(root).map { e -> dated(e, seen).copy(fit = fitFor(e, caps)) }
         }
-        val oldSeen = runCatching { seenOf(org.json.JSONObject(cache.readText())) }.getOrNull()
+        val oldRoot = runCatching { org.json.JSONObject(cache.readText()) }.getOrNull()
+        val oldSeen = runCatching { oldRoot?.let(::seenOf) }.getOrNull()
         // ⭐ The list is fetched once and kept until Refresh (the user, 2026-12-09: "cache the list after first refresh"):
         // the first read is one call per repo of his, many seconds; it expired after 6 h before.
         if (!force && cache.isFile) {
@@ -381,6 +415,8 @@ object MrjCatalog {
                 }
                 org.json.JSONObject().put("dit", dit).put("qnn", qnn).put("created", created)
             }
+            val owners = ownersAfter(textsOf(oldRoot, "owners"), textsOf(oldRoot, "qnn"), textsOf(root, "qnn"), arch)
+            root.put("owners", org.json.JSONObject(owners))
             val seen = seenAfter(oldSeen, raw(root).map { it.key }, System.currentTimeMillis())
             val text = root.put("seen", org.json.JSONObject(seen)).toString()
             cache.writeText(text)
