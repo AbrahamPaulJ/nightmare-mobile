@@ -1,16 +1,19 @@
 package com.abrah.nightmare
 
 import android.app.Application
+import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
 
 /**
- * ⭐ The process's Application, here for one thing: its texts in the language chosen in Settings ([AppLanguage]).
+ * ⭐ The process's Application, here for its texts in the language chosen in Settings ([AppLanguage]).
  * Toasts, the run and download notifications and every message the view model builds are read from THIS context,
  * not from the screen, so the screen's own override ([LanguageActivity]) does not reach them.
  *
  * ⚠ `getResources`, not a wrapped base context: the base is fixed when the process starts, and a pick in Settings
  * must reach the next toast without restarting the process.
+ *
+ * ⭐ And Android makes it first in EVERY process of the app, before any provider, service or activity: [Onnx.telemetryOff].
  */
 class NightmareApp : Application() {
 
@@ -22,6 +25,11 @@ class NightmareApp : Application() {
      * `onCreate`, while [AppLanguage] still holds what the test before it chose.
      */
     @Volatile private var started = false
+
+    override fun attachBaseContext(base: Context) {
+        Onnx.telemetryOff()
+        super.attachBaseContext(base)
+    }
 
     override fun onCreate() {
         super.onCreate()

@@ -2,13 +2,13 @@ package com.abrah.nightmare.segment
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtLoggingLevel
 import ai.onnxruntime.OrtSession
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.util.Log
+import com.abrah.nightmare.Onnx
 import java.io.File
 import java.nio.FloatBuffer
 
@@ -148,9 +148,7 @@ class ParseModel private constructor(
 
         /** Opens the graph. ⚠ ~380 ms; off the main thread. */
         fun open(file: File): ParseModel? = try {
-            val env = OrtEnvironment.getEnvironment(
-                OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR, "nightmare-parse",
-            )
+            val env = Onnx.env("nightmare-parse")
             ParseModel(
                 env,
                 env.createSession(

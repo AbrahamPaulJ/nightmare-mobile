@@ -291,6 +291,23 @@ val checkStagedLibs = tasks.register("checkStagedLibs") {
 }
 tasks.matching { it.name == "preDevBuild" || it.name == "preReleaseBuild" }.configureEach { dependsOn(checkStagedLibs) }
 
+// ⭐ No APK or bundle with ONNX Runtime's own start-up component in it (Onnx.kt): read from the MERGED manifest, where a
+// library's parts end up. The unit test reads the debug one; this reads the one that ships.
+androidComponents.onVariants { v ->
+    val cap = v.name.replaceFirstChar { it.uppercase() }
+    val merged = v.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
+    val check = tasks.register("check${cap}Manifest") {
+        inputs.file(merged)
+        doLast {
+            val text = merged.get().asFile.readText()
+            if ("ai.onnxruntime" in text || "onnxruntime_telemetry" in text) {
+                throw GradleException("The merged manifest of ${v.name} holds a component of ONNX Runtime: its telemetry would start with the app. See Onnx.kt and the provider entry in AndroidManifest.xml.")
+            }
+        }
+    }
+    tasks.matching { it.name == "assemble$cap" || it.name == "bundle$cap" || it.name == "package$cap" }.configureEach { dependsOn(check) }
+}
+
 // ⚠ lintVital runs on every non-debuggable variant, and `dev` is one (the release
 // config minus R8). It is the RELEASE gate, not the push gate.
 tasks.configureEach {

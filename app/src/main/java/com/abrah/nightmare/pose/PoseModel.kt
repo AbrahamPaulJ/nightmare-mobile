@@ -2,13 +2,13 @@ package com.abrah.nightmare.pose
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtLoggingLevel
 import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.util.Log
+import com.abrah.nightmare.Onnx
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -265,9 +265,7 @@ class PoseModel private constructor(
         fun open(context: Context): PoseModel? {
             if (!PoseDetector.isInstalled(context)) return null
             return try {
-                val env = OrtEnvironment.getEnvironment(
-                    OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR, "nightmare-pose",
-                )
+                val env = Onnx.env("nightmare-pose")
                 val session = env.createSession(
                     PoseDetector.file(context).absolutePath,
                     OrtSession.SessionOptions().apply { setIntraOpNumThreads(THREADS) },

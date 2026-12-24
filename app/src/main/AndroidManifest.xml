@@ -97,6 +97,12 @@
         tools:targetApi="31"
         xmlns:tools="http://schemas.android.com/tools"
         android:usesCleartextTraffic="true">
+        <!-- ⭐⭐ ONNX Runtime's package starts a sender of usage data to Microsoft here, at every app start. This app sends
+             none: without this provider theirs never starts (Onnx.kt, OnnxTelemetryTest). -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
+            tools:node="remove" />
         <!-- ⚠⚠⚠ THE HEXAGON DSP IS REACHED THROUGH A VENDOR LIBRARY, AND FROM
              targetSdk 31 AN APP MUST NAME IT HERE.
 

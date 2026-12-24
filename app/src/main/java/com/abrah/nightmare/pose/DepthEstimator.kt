@@ -2,13 +2,13 @@ package com.abrah.nightmare.pose
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtLoggingLevel
 import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
 import com.abrah.nightmare.BackendProcess
 import com.abrah.nightmare.ModelInstaller
+import com.abrah.nightmare.Onnx
 import com.abrah.nightmare.UpscalerCatalog
 import com.abrah.nightmare.segment.IdleRelease
 import java.io.File
@@ -108,7 +108,7 @@ object DepthEstimator {
         session?.let { return it }
         if (!isInstalled(context)) return null
         return try {
-            val e = OrtEnvironment.getEnvironment(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR, "nightmare-depth")
+            val e = Onnx.env("nightmare-depth")
             e.createSession(
                 file(context).absolutePath,
                 OrtSession.SessionOptions().apply {

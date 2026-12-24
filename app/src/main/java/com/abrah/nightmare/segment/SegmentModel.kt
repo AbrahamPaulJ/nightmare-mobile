@@ -3,13 +3,13 @@ package com.abrah.nightmare.segment
 import ai.onnxruntime.OnnxJavaType
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtLoggingLevel
 import ai.onnxruntime.OrtSession
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.util.Log
+import com.abrah.nightmare.Onnx
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -395,7 +395,7 @@ class SegmentModel private constructor(
 
         /** Opens the three graphs from [dir]. ⚠ ~400 ms; off the main thread. */
         fun open(dir: File): SegmentModel? = try {
-            val env = OrtEnvironment.getEnvironment(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR, "nightmare-seg")
+            val env = Onnx.env("nightmare-seg")
             fun open(name: String) = env.createSession(
                 File(dir, name).absolutePath,
                 OrtSession.SessionOptions().apply { setIntraOpNumThreads(THREADS) },

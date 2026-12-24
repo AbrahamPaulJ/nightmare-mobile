@@ -4939,9 +4939,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         say("parse_probe: ${photo.width}x${photo.height}, ${model.name} ${model.length()} B")
 
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            val env = ai.onnxruntime.OrtEnvironment.getEnvironment(
-                ai.onnxruntime.OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR, "nightmare-parse",
-            )
+            val env = Onnx.env("nightmare-parse")
             var t = System.nanoTime()
             val session = try {
                 env.createSession(

@@ -2,7 +2,6 @@ package com.abrah.nightmare
 
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtLoggingLevel
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
 import android.content.Context
@@ -199,7 +198,7 @@ object ImageCaption : DescribeModel {
         model?.let { return it }
         if (!isInstalled(context)) return null
         val t = System.nanoTime()
-        val env = OrtEnvironment.getEnvironment(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR, "nightmare-caption")
+        val env = Onnx.env("nightmare-caption")
         // ⚠ 4, as every CPU model here: measured, 6 was no faster (`docs/FLORENCE.md` §3).
         val opts = OrtSession.SessionOptions().apply { setIntraOpNumThreads(4) }
         fun open(i: Int) = env.createSession(FILES.file(context, FILES.files[i].first).absolutePath, opts)
@@ -444,7 +443,7 @@ object ImageTagger : DescribeModel {
     private fun model(context: Context): Model? {
         model?.let { return it }
         if (!isInstalled(context)) return null
-        val env = OrtEnvironment.getEnvironment(OrtLoggingLevel.ORT_LOGGING_LEVEL_ERROR, "nightmare-tagger")
+        val env = Onnx.env("nightmare-tagger")
         val opts = OrtSession.SessionOptions().apply { setIntraOpNumThreads(4) }
         val session = env.createSession(FILES.file(context, FILES.files[0].first).absolutePath, opts)
         val tags = readTags(FILES.file(context, FILES.files[1].first).readText())
