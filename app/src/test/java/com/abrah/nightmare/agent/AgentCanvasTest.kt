@@ -355,4 +355,29 @@ class AgentCanvasTest {
             com.abrah.nightmare.Prefs.setCivitaiKey(app, "")
         }
     }
+
+    private fun version(mb: Long) = com.abrah.nightmare.LoraSources.Version(
+        "v1", "v1", "SDXL 1.0", emptyList(),
+        com.abrah.nightmare.LoraSources.LoraFile("x.safetensors", mb shl 20, null, "https://example.com/x.safetensors"),
+    )
+
+    /** ⭐ Review round 3: a Stop pressed while the site was asked about the LoRA did not stop its download, nor a Run about to start. */
+    @Test
+    fun nothingStartsAfterTheStop() {
+        val started = mutableListOf<String>()
+        val own = VmCanvasHost(vm) { it() }
+        val host = object : CanvasHost by own {
+            override fun loras() = emptyList<String>()
+            override fun downloadLora(label: String, version: com.abrah.nightmare.LoraSources.Version): String? { started += label; return null }
+            override fun run(): String? { started += "run"; return null }
+        }
+        var stop = true
+        val t = AgentTools(app, core, host, stopped = { stop })
+        assertFalse(t.installLora("A fox", version(100)).ok)
+        assertFalse(t.call("run", JSONObject()).ok)
+        assertTrue("$started", started.isEmpty())
+        stop = false
+        assertTrue(t.installLora("A fox", version(100)).ok)
+        assertEquals(listOf("A fox"), started)
+    }
 }

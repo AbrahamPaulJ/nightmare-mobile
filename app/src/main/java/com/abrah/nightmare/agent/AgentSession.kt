@@ -106,7 +106,7 @@ class AgentSession(
                     ).joinToString("\n")
                     val a = agent ?: Agent(
                         client().also { llm = it },
-                        AgentTools(ctx, core, host, ::ask) { attachments.toMap() },
+                        AgentTools(ctx, core, host, ::ask, attachments = { attachments.toMap() }, stopped = { stopping }),
                         AgentTools.systemPrompt(language(), config.instructions),
                     ).also { agent = it }
                     a.send(sent, emit = { item -> scope.launch(Dispatchers.Main) { items += explained(item) } }, cancelled = { stopping })
