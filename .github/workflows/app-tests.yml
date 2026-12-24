@@ -170,7 +170,8 @@ jobs:
           NOTE: ${{ matrix.note }}
           CODE: ${{ steps.run.outputs.code }}
           CACHED: ${{ steps.run.outputs.cached }}
-        run: python .github/ci/test_summary.py failures.md "$TITLE" "$NOTE" "Gradle exit code: $CODE" "$CACHED"
+        run: |
+          python .github/ci/test_summary.py failures.md "$TITLE" "$NOTE" "Gradle exit code: $CODE" "$CACHED"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
