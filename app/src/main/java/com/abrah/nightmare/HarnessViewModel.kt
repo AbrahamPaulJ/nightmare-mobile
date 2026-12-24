@@ -13102,6 +13102,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 renderStarting = false
                 busy = false
                 runJob = null
+                // ⚠ Review four: the question dies with its run. Left up when the run ended by itself, "Stop this run?"
+                // opened again over the NEXT run the moment it started, with nobody having pressed Cancel.
+                confirmCancel = false
                 refreshLoad()
                 val retry = label == "canvas" && retryAfterLearning && !cancelled
                 retryAfterLearning = false
