@@ -720,6 +720,8 @@ fun HarnessScreen(
             onResults = { vm.setResultsVisible(true) },
             // ⚠ The FLOW view, also while a library sheet is up: the canvas stays itself behind it.
             mainView = vm.canvasView,
+            // A library destination is up (canvasView then differs from mainView), or Settings is.
+            covered = !vm.mainView.isCanvas || !vm.showCanvas,
             onView = vm::openDestination,
             nodesVertical = vm.nodesVertical,
             hideChat = vm.hideChat,

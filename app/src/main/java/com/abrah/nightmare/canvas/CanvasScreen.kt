@@ -200,6 +200,8 @@ fun CanvasScreen(
     onWorkflows: () -> Unit = {},
     /** ⭐⭐ Which of the three views shows (`com.abrah.nightmare.MainView`) and how to switch. */
     mainView: com.abrah.nightmare.MainView = com.abrah.nightmare.MainView.GRAPH,
+    /** A library destination (Models, Flows/Results, Settings) is up over the flow view. */
+    covered: Boolean = false,
     onView: (com.abrah.nightmare.MainView) -> Unit = {},
     /** ⭐ The Nodes view top to bottom (Settings). */
     nodesVertical: Boolean = false,
@@ -464,7 +466,10 @@ fun CanvasScreen(
             clipNodes(state.workflow.graph, state.videos)
         }
         // ⚠ [ANIMATED]: an endless frame loop under Robolectric stalls every later test.
-        val animate = (playing.isNotEmpty() || DrivingLoops.frames.isNotEmpty()) && ANIMATED
+        // ⚠ Only Graph draws the clock ([clipClockRuns]); a library sheet over it hides the canvas.
+        val animate = clipClockRuns(
+            mainView, covered, playing.isNotEmpty() || DrivingLoops.frames.isNotEmpty(),
+        ) && ANIMATED
         var clipTick by remember { mutableIntStateOf(0) }
         LaunchedEffect(animate) {
             if (!animate) return@LaunchedEffect
@@ -1232,6 +1237,14 @@ private fun TopBar(
 
 /** ⚠ The brand's room in the one row a sideways phone has. */
 private val BRAND_SIDEWAYS = 180.dp
+
+/**
+ * ⭐ Whether the canvas clip clock ticks. Only the Graph view's canvas reads it; Nodes, Agent and
+ * Chat have nothing that draws from it, and a library sheet over Graph hides the canvas, so a tick
+ * there would post a frame callback at every vsync, or redraw the whole hidden graph, for nothing.
+ */
+internal fun clipClockRuns(view: com.abrah.nightmare.MainView, covered: Boolean, hasClips: Boolean): Boolean =
+    view == com.abrah.nightmare.MainView.GRAPH && !covered && hasClips
 
 /**
  * ⭐⭐ The bottom of a page drawn over the canvas (Agent, Nodes): the Run bar, or the keyboard when
