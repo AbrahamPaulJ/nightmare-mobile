@@ -237,15 +237,22 @@ class AgentSession(
         cleanup = scope.launch(Dispatchers.IO) { clearFiles() }
     }
 
-    fun saveConfig(input: SetupInput) {
+    fun saveConfig(input: SetupInput) = changing {
         AgentConfig.save(ctx, input.provider, input.baseUrl, input.model, input.key, input.instructions)
         input.profileName?.trim()?.takeIf { it.isNotEmpty() }?.let { AgentConfig.saveProfile(ctx, it) }
-        reload()
     }
 
-    fun useProfile(name: String) {
-        AgentConfig.useProfile(ctx, name)
-        reload()
+    fun useProfile(name: String) = changing { AgentConfig.useProfile(ctx, name) }
+
+    /**
+     * ⚠ [write] a setup, then start a new conversation only when it is another one: Save with nothing changed, or to give
+     * the setup a name, made the model forget the chat still on the screen. ⚠ The key by its value: the same one typed again
+     * is sealed to other bytes.
+     */
+    private fun changing(write: () -> Unit) {
+        val before = AgentConfig.load(ctx) to AgentConfig.key(ctx)
+        write()
+        reload(sameSetup = before == (AgentConfig.load(ctx) to AgentConfig.key(ctx)))
     }
 
     fun deleteProfile(name: String) {
@@ -253,12 +260,12 @@ class AgentSession(
         profiles = AgentConfig.profiles(ctx)
     }
 
-    private fun reload() {
+    private fun reload(sameSetup: Boolean) {
         config = AgentConfig.load(ctx)
         profiles = AgentConfig.profiles(ctx)
         // ⚠ A new provider, model or instructions starts a new conversation: the old one's tool
         // calls were made in another model's format, under other instructions.
-        agent = null
+        if (!sameSetup) agent = null
         // ⚠ The saved key may be another one now: each list is fetched again at its next focus, and a
         // fetch still running for the old key is dropped when it lands.
         loadedFor.clear()
