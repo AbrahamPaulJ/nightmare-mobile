@@ -497,7 +497,8 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
         const float od = (old[m * ND + nd] - line[nd]) * w; o2 += od * od; n_bits += old[m * ND + nd] != got[nd]; const float g = fabsf(old[m * ND + nd] - got[nd]); dmax = g > dmax ? g : dmax; }
     }
     // dit/276: every output value's bits, to compare one architecture with another
-    uint32_t bits = 2166136261u;
+    uint32_t bits = 2166136261u, plain = 2166136261u;
+    for (int i = 0; chain && i < ND * M; i++) { uint32_t v; memcpy(&v, &old[i], 4); plain = (plain ^ v) * 16777619u; }
     for (int m = 0; m < M; m++) for (int nd = 0; nd < ND; nd++) {
         const size_t at = heads ? ((size_t) (nd / HD) * M + m) * HD + nd % HD : (size_t) m * ND + nd;
         uint32_t v = f16_out ? ((uint16_t *) (uintptr_t) dst->data)[at] : ((uint32_t *) (uintptr_t) dst->data)[at];
@@ -508,9 +509,9 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
     }
     const float rel = sqrtf(e2 / r2);
     const int bad = keep_bad || rc != HTP_STATUS_OK || !(rel < (I8 == 2 ? (swiglu ? 0.085f : 0.06f) : I8 ? (swiglu || (situ && WS) ? 0.015f : 0.012f) : 0.004f))  /* swiglu: two such products multiplied, and no worse than the separate ops below */ || (I8 && !chain) || (chain && !(rel < (I8 ? 1.05f : 1.5f) * sqrtf(o2 / r2 + (I8 ? 1e-4f * l2 / r2 : 0)) + 1e-4f))  /* INT8: 1 % of the LoRA, whose first product is INT8 too (dit/137) */ || (heads && n_bits != 0 && !((rownorm || b) && dmax < 8e-3f * sqrtf(r2 / (ND * M)))  /* dit/252: a bias added in fp16, a norm after the store: one fp16 step of a value 8 times the rms */ && !(WS && !I8) && !(act == 7 && dmax < (f16_out ? 1e-3f : 4e-6f) * sqrtf(r2 / (ND * M))))  /* dit/161: last bits alone */  /* dit/160: fp8's scale is in the HMX's output, not a product after it: the same error, other roundings */;
-    printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ, at most %.1e of the rms bits=%08x %s\n",
+    printf("simtest %s%s K %4d N %3d M %2d mc %d nc %d lora %d%s bias %d act %d out %s vtcm %u solve %ux%u: rc %d rel-err %.5f (lora %.2f of it) the separate ops %.5f, %d of %d differ, at most %.1e of the rms separate=%08x bits=%08x %s\n",
            wtype == HTP_TYPE_Q4_0 ? "q4_0" : wtype == HTP_TYPE_MXFP4 ? "mxfp4" : wtype == HTP_TYPE_F8_E4M3 ? "fp8" : "f16 ", I8 == 2 ? " int8 rotated" : I8 ? " int8" : "", K, N, M, mc, nc, n_lora, f16_lora ? " f16" : "", bias, act, f16_out ? "f16" : "f32", (unsigned) L.total_bytes,
-           (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, dmax / sqrtf(r2 / (ND * M)), (unsigned) bits, bad ? "WRONG" : "ok");
+           (unsigned) smc, (unsigned) snc, rc, rel, sqrtf(l2 / r2), chain ? sqrtf(o2 / r2) : -1.0f, n_bits, ND * M, dmax / sqrtf(r2 / (ND * M)), (unsigned) plain, (unsigned) bits, bad ? "WRONG" : "ok");
     return bad;
 }
 

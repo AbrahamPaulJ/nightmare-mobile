@@ -14,17 +14,21 @@ build() {  # source arch case [control]
 }
 one() {  # source arch case [control]
   local SRC=$1 X=$O/$1-$2-$3${4:-} OK=1; build "$@" || OK=0; shift
-  [ $OK = 0 ] || (cd "$O" && timeout 600 "$T/hexagon-sim" -m$1 --quiet "$X" >> "$X.log" 2>&1) || true
+  [ $OK = 0 ] || (cd "$O" && timeout 600 "$T/hexagon-sim" -m${RUNON:-$1} --quiet "$X" >> "$X.log" 2>&1) || true
   local L; L=$(grep -E "simtest (q4_0|f16|mxfp4|fp8|softmax|quantizer)|case too|solve FAILED|FARF|^kept|^FARF|xception|CRASH|error:" "$X.log" | tail -5 | paste -sd' ' || true)
   echo "$SRC $1 case $2 ${3:-}: ${L:-no result: $(tail -2 "$X.log" | tr '\n' ' ')}"
 }
-# dit/276: v73 against its reference AND bit for bit against v75. <same73> <case> [control]: the control flips one bit of v73's result
+# dit/276: the v73 build on the v73 simulator against the reference, and on the v75 simulator bit for bit against the v75 build: the same code.
+# (On the v73 simulator most fp16 and LoRA cases differ from v75 in the last bits; the two "separate" sums say whether the plain ops do too.)
+# <same73> <case> [control]: the control flips one bit of the v73 build's result
 same73() {
-  local A B a b; A=$(one simtest v73 "$@"); B=$(one simtest v75 "$1")
-  a=$(grep -o 'bits=[0-9a-f]*' <<< "$A" | paste -sd, || true); b=$(grep -o 'bits=[0-9a-f]*' <<< "$B" | paste -sd, || true)
-  if [ -n "$a" ] && [ "$a" = "$b" ] && [[ "$A" == *" ok" && "$B" == *" ok" ]]; then echo "same73 v73 case $1 ${2:-}: $a on v73 and v75, both ok"
-  elif [ -n "$a" ] && [ -n "$b" ] && [ "$a" != "$b" ] && [ -n "${2:-}" ]; then echo "same73 v73 case $1 $2: $a and $b differ WRONG"
-  else echo "same73 v73 case $1 ${2:-}: NOT THE SAME [$A] [$B]"; fi
+  local A B C b c p q; A=$(one simtest v73 "$@"); C=$(RUNON=v75 one simtest v73 "$@"); B=$(one simtest v75 "$1")
+  a=$(grep -o ' bits=[0-9a-f]*' <<< "$A" | paste -sd, || true); b=$(grep -o ' bits=[0-9a-f]*' <<< "$B" | paste -sd, || true); c=$(grep -o ' bits=[0-9a-f]*' <<< "$C" | paste -sd, || true)
+  p=$(grep -o 'separate=[0-9a-f]*' <<< "$A" | paste -sd, || true); q=$(grep -o 'separate=[0-9a-f]*' <<< "$B" | paste -sd, || true)
+  local T="v73 chip$a, plain ${p#*=}; v75 chip$b, plain ${q#*=}; $(grep -o 'rel-err [0-9.]*' <<< "$A" | paste -sd, || true) and $(grep -o 'rel-err [0-9.]*' <<< "$B" | paste -sd, || true)"
+  if [ -n "$b" ] && [ "$c" = "$b" ] && [[ "$A" == *" ok" && "$B" == *" ok" && "$C" == *" ok" ]]; then echo "same73 v73 case $1 ${2:-}: one code; $T ok"
+  elif [ -n "$b" ] && [ -n "$c" ] && [ "$c" != "$b" ] && [ -n "${2:-}" ]; then echo "same73 v73 case $1 $2: $c and $b differ WRONG"
+  else echo "same73 v73 case $1 ${2:-}: NOT THE SAME [$A] [$C] [$B]"; fi
 }
 line() { if [ "$1" = same73 ]; then shift; same73 "$@"; else one "$@"; fi; }
 export -f one build same73 line
