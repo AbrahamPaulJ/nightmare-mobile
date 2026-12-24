@@ -1376,7 +1376,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         }
         when (val r = ImportGuard.refusal(bytes, kind)) {
             is ImportGuard.Refusal.TooLarge -> throw java.io.IOException(ctx.getString(R.string.import_too_large_for_adapter, r.mb))
-            ImportGuard.Refusal.Checkpoint -> throw java.io.IOException(ctx.getString(R.string.import_is_checkpoint))
+            // ⚠ The Models import's own sentence: it refuses the same file, so "import it in Models" would send the user to a second refusal.
+            is ImportGuard.Refusal.Checkpoint -> throw java.io.IOException(ctx.getString(R.string.import_needs_converting, r.what))
             null -> Unit
         }
         if (bytes > 0) ModelInstaller.requireFreeSpace(dir, bytes)

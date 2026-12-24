@@ -89,7 +89,8 @@ class AdapterImportRefusedTest {
         val sd15 = safetensors("""{"model.diffusion_model.input_blocks.0.0.weight":{}}""")
         vm.importEmbedding(pick("picked-sd15", name, sd15, null))
         val error = awaitError()
-        assertTrue(error, error.contains(app.getString(R.string.import_is_checkpoint)))
+        // ⚠ The Models import's sentence (convert it first), not "import it in Models": Models refuses it too.
+        assertTrue(error, error.contains(app.getString(R.string.import_needs_converting, "an SD 1.5 or SDXL checkpoint")))
         assertFalse(File(BackendProcess.embeddingsDir(app), name).exists())
     }
 

@@ -8,7 +8,8 @@ package com.abrah.nightmare
 internal object ImportGuard {
     sealed interface Refusal {
         data class TooLarge(val mb: Long) : Refusal
-        object Checkpoint : Refusal
+        /** [what] is [CustomModels.ImportKind.NeedsConverting.what]: the Models import refuses it too, so the sentence is its own. */
+        data class Checkpoint(val what: String) : Refusal
     }
 
     /**
@@ -21,9 +22,8 @@ internal object ImportGuard {
      * checkpoint, and a LoRA in a layout it does not know must still import. An SD 1.5 checkpoint in fp16 is
      * 1.99 GiB, under the cap, which is why the header is read at all.
      */
-    fun refusal(bytes: Long, kind: () -> CustomModels.ImportKind?): Refusal? = when {
-        bytes > LoraSources.MAX_LORA_BYTES -> Refusal.TooLarge(bytes shr 20)
-        kind() is CustomModels.ImportKind.NeedsConverting -> Refusal.Checkpoint
-        else -> null
+    fun refusal(bytes: Long, kind: () -> CustomModels.ImportKind?): Refusal? {
+        if (bytes > LoraSources.MAX_LORA_BYTES) return Refusal.TooLarge(bytes shr 20)
+        return (kind() as? CustomModels.ImportKind.NeedsConverting)?.let { Refusal.Checkpoint(it.what) }
     }
 }

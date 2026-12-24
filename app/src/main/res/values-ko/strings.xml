@@ -609,7 +609,6 @@
     <string name="results_imported">%2$d개 중 %1$d개를 가져왔습니다. Nightmare, ComfyUI, A1111 정보가 없는 그림은 건너뛰었습니다.</string>
     <string name="flows_import_png_none">이 그림 안에는 Nightmare 플로우가 없습니다. “만든 방식 기록”을 켜고 저장한 그림만 플로우를 담고 있습니다.</string>
     <string name="import_too_large_for_adapter">%1$d MB는 LoRA나 임베딩으로는 너무 크니, 체크포인트는 모델에서 가져오세요.</string>
-    <string name="import_is_checkpoint">이 파일은 LoRA나 임베딩이 아니라 체크포인트이니, 모델에서 가져오세요.</string>
     <string name="flows_import_png_foreign">%1$s 그림에서 읽음: %2$s. %3$s(으)로 만들어졌고, 이 플로우는 여기서 선택된 모델을 씁니다.</string>
     <string name="import_read_prompt">프롬프트</string>
     <string name="inspector_reference_size">참조 크기</string>

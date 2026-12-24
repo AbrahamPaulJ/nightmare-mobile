@@ -33,8 +33,9 @@ class ImportGuardTest {
     @Test
     fun anSd15CheckpointUnderTheCapIsRefusedByItsHeader() {
         // ⚠ An SD 1.5 checkpoint in fp16 is 2,132,625,894 bytes: under the 2 GiB cap.
-        assertEquals(ImportGuard.Refusal.Checkpoint, ImportGuard.refusal(2_132_625_894L, kindOf(sd15)))
-        assertEquals(ImportGuard.Refusal.Checkpoint, ImportGuard.refusal(-1L, kindOf(sd15)))
+        val sd = ImportGuard.Refusal.Checkpoint("an SD 1.5 or SDXL checkpoint")
+        assertEquals(sd, ImportGuard.refusal(2_132_625_894L, kindOf(sd15)))
+        assertEquals(sd, ImportGuard.refusal(-1L, kindOf(sd15)))
     }
 
     @Test
