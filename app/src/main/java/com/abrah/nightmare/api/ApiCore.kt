@@ -214,6 +214,9 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
             val warnings = JSONArray()
             val graph = p.workflow.graph
             val job = scope.async {
+                // ⚠ local-api-1: the launch before the render loads a model for 5 to 60 s (minutes for a first 8 Gen 1 MOSS
+                // copy), and the API's phone usually has its screen off. The render's own lock came only after it.
+                com.abrah.nightmare.RunWakeLock.begin(ctx)
                 com.abrah.nightmare.BackendIdle.begin()
                 try {
                     if (!ops.ensureBackendFor(graph)) return@async null
@@ -234,7 +237,7 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
                         },
                     )
                 } finally {
-                    com.abrah.nightmare.BackendIdle.end()
+                    try { com.abrah.nightmare.BackendIdle.end() } finally { com.abrah.nightmare.RunWakeLock.end() }
                 }
             }
             runJob = job
