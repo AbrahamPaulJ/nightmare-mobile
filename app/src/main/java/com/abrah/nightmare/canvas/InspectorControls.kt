@@ -606,6 +606,80 @@ internal fun H3ReferenceNote(node: com.abrah.nightmare.Node) {
     )
 }
 
+/**
+ * ⭐ Pure: the video models a video node offers, in the chooser's order. ⚠ Review chip-gates-1 (2026-12-24): the whole
+ * chooser used to hide where [com.abrah.nightmare.npu.VideoGate] hides Neodragon, so an 8 Gen 3 (v75) could never pick
+ * Wan 2.2 14B or MiniMax H3 on the node, nor go back to Turbo. Now only Neodragon goes ([neodragonHidden]), and each
+ * model keeps its own floor. The node's own type always stays, so the chooser can show it.
+ */
+internal fun videoModelChoices(
+    nodeType: String,
+    hasImage: Boolean,
+    mature: Boolean,
+    caps: com.abrah.nightmare.DeviceProbe.Caps,
+    neodragonHidden: Boolean,
+): List<String> {
+    val a14 = com.abrah.nightmare.npu.WanA14Node.name
+    val nsfw13 = com.abrah.nightmare.npu.WanNsfw13Node.name
+    val h3 = com.abrah.nightmare.npu.H3Node.name
+    val nd = com.abrah.nightmare.npu.VideoGate.VIDEO_TYPE
+    // ⭐ Wan 2.2 14B: image to video only, so offered with a picture wired (text to video on the 14B is its own flow, `T2V14`).
+    val a14Ok = hasImage &&
+        (!caps.known || caps.arch >= com.abrah.nightmare.ModelCatalog.WAN22_A14B_I2V.builds.minOf { it.minArch })
+    // ⭐ NSFW Wan 1.3B: text to video only, so offered with NO picture wired.
+    val nsfw13Ok = !hasImage && mature &&
+        (!caps.known || caps.arch >= com.abrah.nightmare.ModelCatalog.WAN21_NSFW13.builds.minOf { it.minArch })
+    // ⭐ MiniMax H3: text or image to video with sound, on the 8 Gen 3 and up.
+    val h3Ok = !caps.known || caps.arch >= com.abrah.nightmare.ModelCatalog.MINIMAX_H3.builds.minOf { it.minArch }
+    return listOfNotNull(
+        com.abrah.nightmare.npu.WanVideoNode.name,
+        a14.takeIf { a14Ok || nodeType == it },
+        nsfw13.takeIf { nsfw13Ok || nodeType == it },
+        h3.takeIf { h3Ok || nodeType == it },
+        nd.takeIf { !neodragonHidden || nodeType == it },
+    )
+}
+
+/**
+ * ⭐⭐ The video nodes' Model: Wan 2.2 Turbo by default, the others where this phone runs them ([videoModelChoices]).
+ * A DROPDOWN, as the image nodes' model picker (the user, 2026-10-25): its length depends on the picture and the chip.
+ * ⚠ Not drawn when only one model is left: a choice of one does nothing. ⚠ Outside [NodeInspectorBody]: blocks added in
+ * that body failed ART's verifier twice (HANDOFF).
+ */
+@Composable
+internal fun VideoModelChooser(node: com.abrah.nightmare.Node, onSetVideoModel: (String) -> Unit) {
+    if (node.type !in com.abrah.nightmare.VIDEO_MODEL_TYPES) return
+    val caps = remember { com.abrah.nightmare.DeviceProbe.caps() }
+    val neodragonHidden = com.abrah.nightmare.npu.VideoGate.hidden
+    val keys = videoModelChoices(
+        nodeType = node.type,
+        hasImage = node.inputs["image"] != null,
+        mature = com.abrah.nightmare.Prefs.matureContent,
+        caps = caps,
+        neodragonHidden = neodragonHidden,
+    )
+    if (keys.size < 2) return
+    val names = mapOf(
+        com.abrah.nightmare.npu.WanVideoNode.name to stringResource(R.string.video_model_wan),
+        com.abrah.nightmare.npu.WanA14Node.name to stringResource(R.string.video_model_wan14),
+        com.abrah.nightmare.npu.WanNsfw13Node.name to stringResource(R.string.video_model_nsfw13),
+        com.abrah.nightmare.npu.H3Node.name to stringResource(R.string.video_model_h3),
+        com.abrah.nightmare.npu.VideoGate.VIDEO_TYPE to stringResource(R.string.video_model_neodragon),
+    )
+    val types = keys.associateWith { names.getValue(it) }
+    Chooser(
+        label = stringResource(R.string.video_model),
+        // ⭐ The hint names Neodragon only where Neodragon is offered.
+        hint = stringResource(
+            if (com.abrah.nightmare.npu.VideoGate.VIDEO_TYPE in keys) R.string.hint_video_model else R.string.hint_video_model_no_neodragon,
+        ),
+        options = types.values.toList(),
+        current = types[node.type] ?: types.values.first(),
+        onPick = { label -> types.entries.firstOrNull { it.value == label }?.let { onSetVideoModel(it.key) } },
+        variesInLength = true,
+    )
+}
+
 
 /**
  * ⭐ The node sheet's footer: Reset, Delete and the Default view's Reset defaults, with their confirms. Moved out of

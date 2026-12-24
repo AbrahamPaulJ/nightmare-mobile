@@ -1342,6 +1342,7 @@
 <string name="video_model_wan14">Wan 2.2 14B</string>
 <string name="video_model_nsfw13">NSFW Wan 1.3B</string>
 <string name="hint_video_model">Wan 2.2 Turbo は見た目がずっと良く、数分かかります。Wan 2.2 14B（画像から動画）は最高品質で最も遅いです。NSFW Wan 1.3B（テキストから動画）はアダルトコンテンツ向けのコミュニティモデルです。MiniMax H3 は音・セリフ・音楽付きでクリップを作ります（テキストから動画、または画像から動画）。Neodragon は最速で、2 秒を約 30 秒で作ります</string>
+<string name="hint_video_model_no_neodragon">Wan 2.2 Turbo は数分かかります。Wan 2.2 14B（画像から動画）は最高品質で最も遅いです。NSFW Wan 1.3B（テキストから動画）はアダルトコンテンツ向けのコミュニティモデルです。MiniMax H3 は音・セリフ・音楽付きでクリップを作ります（テキストから動画、または画像から動画）</string>
 <string name="flow_motion_name">モーション転送</string>
 <string name="flow_motion_about">選んだ動画のようにあなたの画像が動きます：Wan 2.2 Fun Control で、そのポーズをフレームごとに再現します。</string>
 <string name="video_in_none">動画が選ばれていません</string>

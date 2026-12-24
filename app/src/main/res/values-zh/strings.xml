@@ -1328,6 +1328,7 @@
     <string name="video_model_wan14">Wan 2.2 14B</string>
     <string name="video_model_nsfw13">NSFW Wan 1.3B</string>
     <string name="hint_video_model">Wan 2.2 Turbo 效果好得多，需要几分钟；Wan 2.2 14B（“图生视频”）效果最好也最慢；NSFW Wan 1.3B（“文生视频”）是社区的成人内容模型；MiniMax H3 生成带声音、语音和音乐的视频，用于“文生视频”或“图生视频”；Neodragon 最快，约 30 秒生成 2 秒</string>
+    <string name="hint_video_model_no_neodragon">Wan 2.2 Turbo 需要几分钟；Wan 2.2 14B（“图生视频”）效果最好也最慢；NSFW Wan 1.3B（“文生视频”）是社区的成人内容模型；MiniMax H3 生成带声音、语音和音乐的视频，用于“文生视频”或“图生视频”</string>
     <string name="flow_motion_name">动作迁移</string>
     <string name="flow_motion_about">让你的图片像所选视频一样运动：逐帧跟随其姿势，使用 Wan 2.2 Fun Control。</string>
     <string name="video_in_none">未选择视频</string>

@@ -1355,6 +1355,7 @@
     <string name="video_model_wan14">Wan 2.2 14B</string>
     <string name="video_model_nsfw13">NSFW Wan 1.3B</string>
     <string name="hint_video_model">Wan 2.2 Turbo выглядит намного лучше и занимает минуты; Wan 2.2 14B («Изображение в видео») лучше всех и медленнее всех; NSFW Wan 1.3B («Текст в видео») это модель сообщества для взрослого контента; MiniMax H3 создаёт ролик сразу со звуком, речью и музыкой, в «Текст в видео» или «Изображение в видео»; Neodragon быстрее всех, 2 с примерно за 30 с</string>
+    <string name="hint_video_model_no_neodragon">Wan 2.2 Turbo занимает минуты; Wan 2.2 14B («Изображение в видео») лучше всех и медленнее всех; NSFW Wan 1.3B («Текст в видео») это модель сообщества для взрослого контента; MiniMax H3 создаёт ролик сразу со звуком, речью и музыкой, в «Текст в видео» или «Изображение в видео»</string>
     <string name="flow_motion_name">Перенос движения</string>
     <string name="flow_motion_about">Ваша картинка двигается как выбранное видео: его поза, кадр за кадром, с Wan 2.2 Fun Control.</string>
     <string name="video_in_none">Видео не выбрано</string>

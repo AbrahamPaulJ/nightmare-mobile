@@ -1360,6 +1360,7 @@
     <string name="video_model_wan14">Wan 2.2 14B</string>
     <string name="video_model_nsfw13">NSFW Wan 1.3B</string>
     <string name="hint_video_model">Wan 2.2 Turbo looks much better and takes minutes; Wan 2.2 14B (Image to video) is the best and slowest; NSFW Wan 1.3B (Text to video) is a community model for adult content; MiniMax H3 makes the clip with its sound, speech and music, in Text to video or Image to video; Neodragon is the fastest, 2 s in about 30 s</string>
+    <string name="hint_video_model_no_neodragon">Wan 2.2 Turbo takes minutes; Wan 2.2 14B (Image to video) is the best and slowest; NSFW Wan 1.3B (Text to video) is a community model for adult content; MiniMax H3 makes the clip with its sound, speech and music, in Text to video or Image to video</string>
     <string name="flow_motion_name">Motion transfer</string>
     <string name="flow_motion_about">Your picture moving like a video you choose: its pose, frame by frame, with Wan 2.2 Fun Control.</string>
     <string name="video_in_none">No video chosen</string>

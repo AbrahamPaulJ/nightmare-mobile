@@ -1325,6 +1325,7 @@
     <string name="video_model_wan14">Wan 2.2 14B</string>
     <string name="video_model_nsfw13">NSFW Wan 1.3B</string>
     <string name="hint_video_model">Wan 2.2 Turbo는 훨씬 좋아 보이고 몇 분 걸립니다; Wan 2.2 14B(이미지 투 비디오)가 가장 좋고 가장 느립니다; NSFW Wan 1.3B(텍스트 투 비디오)는 성인 콘텐츠용 커뮤니티 모델입니다; MiniMax H3는 소리, 말, 음악까지 클립에 담습니다, 텍스트 투 비디오나 이미지 투 비디오에서; Neodragon은 가장 빨라 2초를 약 30초에 만듭니다</string>
+    <string name="hint_video_model_no_neodragon">Wan 2.2 Turbo는 몇 분 걸립니다; Wan 2.2 14B(이미지 투 비디오)가 가장 좋고 가장 느립니다; NSFW Wan 1.3B(텍스트 투 비디오)는 성인 콘텐츠용 커뮤니티 모델입니다; MiniMax H3는 소리, 말, 음악까지 클립에 담습니다, 텍스트 투 비디오나 이미지 투 비디오에서</string>
     <string name="flow_motion_name">모션 트랜스퍼</string>
     <string name="flow_motion_about">고른 비디오처럼 내 그림이 움직입니다: 그 자세를 프레임마다, Wan 2.2 Fun Control로.</string>
     <string name="video_in_none">고른 비디오 없음</string>
