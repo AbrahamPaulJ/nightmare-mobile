@@ -6,7 +6,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.border
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -239,7 +238,10 @@ internal fun DropdownSlider(choices: List<SliderChoice>, chooseDescription: Stri
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             textAlign = androidx.compose.ui.text.style.TextAlign.End,
-            modifier = Modifier.width(56.dp),
+            // ⚠ At least 56 dp and wider when the readout needs it ('256 пикс.'), taken from the track: a fixed width
+            // wrapped the unit away (review accessibility-and-small-screens-7).
+            softWrap = false,
+            modifier = Modifier.widthIn(min = 56.dp),
         )
     }
 }

@@ -220,7 +220,7 @@ fun LibraryScreen(
 
 /** ⭐ One of the Models / Flows cards at the top of the library sheet: [StudioCard], selected when it is open. */
 @Composable
-private fun LibraryToggleCard(
+internal fun LibraryToggleCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     selected: Boolean,
@@ -234,8 +234,11 @@ private fun LibraryToggleCard(
                 tint = if (selected) MaterialTheme.studio.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             androidx.compose.foundation.layout.Spacer(Modifier.width(Space.s))
+            // ⚠ One line that ends in an ellipsis when it does not fit (a 360 dp phone at a large font), never a word
+            // broken mid-letter (review accessibility-and-small-screens-7).
             Text(
                 label, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
