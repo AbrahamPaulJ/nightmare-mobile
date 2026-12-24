@@ -4749,7 +4749,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 onDisk = if (ok) ControlNetCatalog.bytesOnDisk(ctx, e.id) else 0L,
                 progress = if (installing == CN_INSTALL_PREFIX + e.id) installProgress else null,
             )
-        }.toMap() + IpAdapter.ADAPTERS.filter { IpAdapter.offeredOn() }.associate { a ->
+        }.toMap() + IpAdapter.ADAPTERS.filter { IpAdapter.offeredOn(installed = IpAdapter.isInstalled(ctx, it)) }.associate { a ->
             // ⭐ IP-Adapter rides in the same map (keys `ip_<adapter>`): it is a Swap
             // download like the ControlNets, and the node tab and Models, Tools
             // already carry this map. The encoder is shared, so bytes = what is left.

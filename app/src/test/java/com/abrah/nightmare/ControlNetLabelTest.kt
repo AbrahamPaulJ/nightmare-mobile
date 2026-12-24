@@ -82,6 +82,8 @@ class ControlNetLabelTest {
             assertTrue(soc, c.known && c.staged)
             for (e in ControlNetCatalog.ENTRIES) assertNull("$soc ${e.id}", ControlNetCatalog.buildFor(e.id, c))
             assertFalse(soc, IpAdapter.offeredOn(c))
+            // ...but one fetched before this gate keeps its row, so its Delete can free the space.
+            assertTrue("$soc installed", IpAdapter.offeredOn(c, installed = true))
         }
         // A Snapdragon keeps both.
         assertTrue(IpAdapter.offeredOn(caps(79, "SM8750")))

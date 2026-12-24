@@ -211,8 +211,11 @@ object IpAdapter {
 
     fun rowKey(adapter: String) = ROW_PREFIX + adapter
 
-    /** ⭐ Whether this phone gets its rows: only Swap reads it, and a chip known not to be a Snapdragon runs no Swap. */
-    fun offeredOn(caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean = caps.qualcomm
+    /**
+     * ⭐ Whether this phone gets its rows: only Swap reads it, and a chip known not to be a Snapdragon runs no Swap.
+     * ⚠ ...or the adapter is [installed] already (fetched before this gate): its row stays, so Delete can free its GB.
+     */
+    fun offeredOn(caps: DeviceProbe.Caps = DeviceProbe.caps(), installed: Boolean = false): Boolean = caps.qualcomm || installed
 
     // ---- the open models --------------------------------------------------
 
