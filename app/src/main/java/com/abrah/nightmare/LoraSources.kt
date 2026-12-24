@@ -498,7 +498,7 @@ object LoraSources {
      * Resolved again on every attempt: the signature expires (24 h).
      */
     fun resolve(file: LoraFile, key: String?): Resolved {
-        if (!file.url.contains("/api/download/models/")) {
+        if (!isCivitaiDownload(file.url)) {
             return Resolved(Prefs.apply(file.url), file.bytes)
         }
         val conn = open(file.url, key).apply { instanceFollowRedirects = false }
@@ -550,8 +550,24 @@ object LoraSources {
             readTimeout = 30_000
             setRequestProperty("User-Agent", "NightmareMobile")
             setRequestProperty("Accept", "application/json")
-            if (!key.isNullOrBlank() && url.contains("civitai.")) setRequestProperty("Authorization", bearer(key))
+            if (!key.isNullOrBlank() && isCivitai(url)) setRequestProperty("Authorization", bearer(key))
         }
+
+    /** The sites [parseLink] reads as CivitAI, and the only ones the CivitAI key is sent to. */
+    private val CIVITAI_SITES = listOf("civitai.com", "civitai.red", "civitai.green")
+
+    /**
+     * ⭐ Whether [url] is ON CivitAI: its host, not its text. ⚠⚠ It was "the address contains `civitai.`", and a file's
+     * address on Hugging Face ends in a path its repo's author chose: a file named so got the person's CivitAI key in
+     * its request, sent to a site the key is not for, and then "key refused" for a file that needs none.
+     */
+    internal fun isCivitai(url: String): Boolean {
+        val host = runCatching { URL(url).host }.getOrNull()?.lowercase().orEmpty()
+        return CIVITAI_SITES.any { host == it || host.endsWith(".$it") }
+    }
+
+    /** ⭐ CivitAI's own download endpoint, the one address [resolve] asks with the key and without following the 307. */
+    internal fun isCivitaiDownload(url: String): Boolean = isCivitai(url) && url.contains("/api/download/models/")
 
     /**
      * ⭐ The header the CivitAI [key] goes in. ⚠⚠ One with a character a header cannot carry is a [Failure.BadKey] here: the
