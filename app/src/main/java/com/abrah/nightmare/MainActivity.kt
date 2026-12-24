@@ -1027,6 +1027,7 @@ fun HarnessScreen(
                         mrjStatus = vm.mrjStatus,
                         mrjStale = vm.mrjStale,
                         onLoadMrj = vm::loadMrj,
+                        onLeaveMrj = vm::leftMrjTab,
                         onInstallMrj = { askToNotify(); vm.installMrj(it) },
                         onDeleteMrj = vm::deleteMrj,
                         onUseMrj = vm::useMrj,

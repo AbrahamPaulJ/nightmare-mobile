@@ -367,6 +367,8 @@ fun ModelsScreen(
     /** ⭐ [com.abrah.nightmare.HarnessViewModel.mrjStale]. */
     mrjStale: Boolean = false,
     onLoadMrj: (Boolean) -> Unit = {},
+    /** ⭐ His tab left the screen ([com.abrah.nightmare.HarnessViewModel.leftMrjTab]): the "could not refresh" sentence goes with it. */
+    onLeaveMrj: () -> Unit = {},
     onInstallMrj: (com.abrah.nightmare.MrjCatalog.Entry) -> Unit = {},
     onDeleteMrj: (com.abrah.nightmare.MrjCatalog.Entry) -> Unit = {},
     onUseMrj: (com.abrah.nightmare.MrjCatalog.Entry) -> Unit = {},
@@ -874,6 +876,16 @@ fun ModelsScreen(
         // page, so a shared state opened Tools scrolled to row 25 of All, with its note off screen.
         // ⭐ Mr.J's list is read when his tab opens; a search needs it too.
         if (mrjRows != null && kind == ModelKind.ALL && query.isNotBlank()) androidx.compose.runtime.LaunchedEffect(Unit) { if (mrjRows.isEmpty()) onLoadMrj(false) }
+        // ⭐ His tab leaving the screen (another tab, a family or the Music page, Flows or Results, Models closed) is told
+        // once, here. ⚠ Not from the list's header item: that leaves composition each time it scrolls away, which is how
+        // the "could not refresh" sentence was lost (review round 3, second reading). ⚠ Not a rotation: the tab comes back.
+        if (fp == null && !musicPage && kind == ModelKind.MRJ && mrjRows != null) {
+            val leave by androidx.compose.runtime.rememberUpdatedState(onLeaveMrj)
+            val activity = activityOf(androidx.compose.ui.platform.LocalContext.current)
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                onDispose { if (activity?.isChangingConfigurations != true) leave() }
+            }
+        }
         val upscalerNames = upscalers.associate { u -> u.spec.id to (u.spec.labelRes?.let { stringResource(it) } ?: u.spec.label) }
         val listState = remember(kind, fp, musicPage) { androidx.compose.foundation.lazy.LazyListState() }
         LazyColumn(
@@ -1835,6 +1847,19 @@ internal fun ToolCard(
 }
 
 private fun mb(bytes: Long): Long = bytes shr 20
+
+/**
+ * ⚠ The activity a composable is drawn in, or null. Through a sheet too: Models is in its own window, whose context wraps
+ * the activity's. For telling a rotation (`isChangingConfigurations`, the screen comes back) from the screen being left.
+ */
+private fun activityOf(context: android.content.Context): android.app.Activity? {
+    var c: android.content.Context? = context
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
 
 /** ⚠ The SAME unit as [mb], one step up: `8198 MB` is `8.0 GB`, never `8.6`. */
 private fun gb(bytes: Long): String = String.format(java.util.Locale.ROOT, "%.1f", bytes / (1024.0 * 1024 * 1024))

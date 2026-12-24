@@ -4258,9 +4258,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     var mrjStatus by mutableStateOf<String?>(null)
         private set
 
-    /** ⭐ The last Refresh failed and [mrjRows] is the list from before it: one sentence on his tab, until the next read. */
+    /**
+     * ⭐ The last Refresh failed and [mrjRows] is the list from before it: one sentence on his tab, until a Refresh reads the
+     * list or the person leaves the tab ([leftMrjTab]). ⚠ Not "until the next read" (review round 3, second reading): the
+     * tab reads its kept list again each time its header scrolls back into view, and that read took the sentence away.
+     */
     var mrjStale by mutableStateOf(false)
         private set
+
+    /** ⭐ His tab left the screen (another tab, a page, Models closed): the sentence was about the Refresh pressed there. */
+    fun leftMrjTab() {
+        mrjStale = false
+    }
 
     internal var mrjEntries: List<MrjCatalog.Entry> = emptyList()
 
@@ -4275,12 +4284,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun loadMrj(force: Boolean = false) {
         val ctx = getApplication<Application>()
         if (mrjEntries.isEmpty()) mrjStatus = "loading"
-        mrjStale = false
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             var stale = false
             val got = runCatching { MrjCatalog.load(ctx, force) { stale = true } }
             withContext(kotlinx.coroutines.Dispatchers.Main) {
-                got.onSuccess { mrjEntries = it; mrjStatus = null; mrjRows = mrjRowsOf(it); mrjStale = stale }
+                // ⚠ [mrjStale] changes only with a Refresh, or a read that says the network failed. The kept list read again
+                // ([force] false) knows nothing newer, and a Refresh under way has not read the list yet: neither clears it.
+                got.onSuccess { mrjEntries = it; mrjStatus = null; mrjRows = mrjRowsOf(it); if (force || stale) mrjStale = stale }
                     .onFailure { mrjStatus = it.message ?: it.javaClass.simpleName }
             }
         }
