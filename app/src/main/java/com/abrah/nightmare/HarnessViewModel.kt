@@ -1665,6 +1665,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ([BackendKeepAliveService.DOWNLOAD]): without one, leaving the app let Android cut the
      * socket mid-download (2026-10-11). One setter, not a call in each of the dozen
      * installers — the next one added is covered too.
+     * ⭐ …and its hold on the CPU ([RunWakeLock]), which that service does not keep awake once the screen is off. Every
+     * installer clears this in its `finally`, so both are given back however a download ends.
      */
     private var installingState by mutableStateOf<String?>(null)
     internal var installing: String?
@@ -1675,10 +1677,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val ctx = getApplication<Application>()
             if (was == null && v != null) {
                 BackendKeepAliveService.hold(ctx, BackendKeepAliveService.DOWNLOAD, text(R.string.notification_downloading))
+                RunWakeLock.begin(ctx)
             } else if (was != null && v == null) {
-                BackendKeepAliveService.release(ctx, BackendKeepAliveService.DOWNLOAD)
-                // ⭐ The next queued model, however this one ended (done, failed, cancelled).
+                // ⭐ The next queued model, however this one ended (done, failed, cancelled). ⚠ Begun before this one's holds
+                // are given back: Android refuses a foreground start from the background ([BackendKeepAliveService.hold]),
+                // so a queue left alone lost its hold between two models and could not take it again.
                 if (downloadQueue.isNotEmpty()) viewModelScope.launch { startNextQueued() }
+                if (installingState == null) BackendKeepAliveService.release(ctx, BackendKeepAliveService.DOWNLOAD)
+                RunWakeLock.end()
             }
             if (was != v) markQueue()
         }
@@ -1824,6 +1830,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 p.fraction.takeIf { p.total > 0 },
             )
         }
+        // ⚠ The hold on the CPU ends by itself after an hour ([RunWakeLock]), and several GB on a slow link take longer.
+        if (now - lastAwakeAt >= AWAKE_TICK_MS) {
+            lastAwakeAt = now
+            RunWakeLock.renew()
+        }
     }
 
     /**
@@ -1867,6 +1878,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }.getOrDefault("rendering")
 
     private var lastNoticeAt = 0L
+    private var lastAwakeAt = 0L
 
     /** ⚠ What the shade and the toast call the thing downloading — one lookup for all four installers. */
     private fun downloadLabel(id: String): String = when (id) {
@@ -12843,6 +12855,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         /** ⚠ The shade's own tick — see [tickProgress]. */
         const val NOTICE_TICK_MS = 1000L
+
+        /** ⚠ How often a download's progress renews its hold on the CPU: a Binder call too, and once a minute is plenty. */
+        const val AWAKE_TICK_MS = 60_000L
+
         /** ⭐ Cancel asks first past this ([requestCancelRun]); the tester's number, #7218. */
         const val CONFIRM_CANCEL_MS = 60_000L
         /** ⭐ [run]'s label for an enlargement of the picture that is there ([upscaleLook]). */
