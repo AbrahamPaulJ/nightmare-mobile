@@ -8841,6 +8841,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (params["scheduler"] !in ModelCatalog.schedulersFor(spec.family)) {
             params["scheduler"] = spec.scheduler
         }
+        // ⚠ …and an armed SWEEP of them, for the same reason: every name the family has not ran one sampler under it.
+        BatchParams.keyFor("scheduler").let { key ->
+            BatchParams.afterRetype(params, newType, nodeTypes)[key].let { if (it == null) params.remove(key) else params[key] = it }
+        }
         // ⭐ A Fill model fills the hole whole ([ModelSpec.fill], GitHub #183): its inpaint at 1.0.
         if (spec.fill && (nodeTypes[newType] as? SdSampler)?.inpaint == true) params["denoise"] = "1.0"
         // ⭐⭐ The whole photo in view for the NEW shape (the user's call,
