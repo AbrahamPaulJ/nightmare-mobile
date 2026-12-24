@@ -64,6 +64,23 @@ object MusicModel {
     fun xlChecksRam(arch: Int): Boolean = arch < 79
 
     /**
+     * ⚠ Pure: the same, keyed on where XL runs too ([MusicNode.chipDevice]): a phone that runs it on the CPU is checked
+     * whatever its arch. ⚠ Review chip-gates-3: an 8 Elite Gen 6 (v85, no music skel) and an unknown chip ran all 5.3 GB of
+     * XL on the CPU with no check, the A11-7 case again.
+     */
+    fun xlChecksRam(arch: Int, device: String): Boolean = device == "CPU" || xlChecksRam(arch)
+
+    /** ⭐ What a Flash song takes: its parts loaded one after another still reach 3.8 GB with the NPU's buffers (S25, `docs/MUSIC.md` §10). */
+    const val FLASH_RAM = 3_800_000_000L
+
+    /**
+     * ⚠ Pure: the free RAM under which a song's launch unloads the picture model first: what its model takes plus the
+     * [com.abrah.nightmare.DitMemoryPlan.FLOOR] every other launch keeps. ⚠ Review memory-plans-5: XL on v79 unloaded only
+     * under 4 GiB and Flash under 5 GiB, so with 5 GB free a loaded picture model stayed and XL (4.2 GB) left under 1 GB.
+     */
+    fun unloadBelow(need: Long): Long = need + com.abrah.nightmare.DitMemoryPlan.FLOOR
+
+    /**
      * ⚠ Pure: YuE2's RAM: its LM half (2.3 GB of the shipped 3.8 GB file, so an import by its own size), 0.6 GB beside it and
      * the cache for THIS song ([MusicAudio.yueCacheBytes]). The same runs took 2.6 to 2.8 GB beside the cache.
      */

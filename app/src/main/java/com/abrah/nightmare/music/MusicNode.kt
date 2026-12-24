@@ -535,7 +535,8 @@ object MusicNode : NodeType {
         if (out.length() > 0) {
             posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, frames, SIDE, SIDE, images.put(it)) }
         }
-        if (r.xl && caps != null && caps.known && MusicModel.xlChecksRam(caps.arch)) requireRam(context, MusicModel.XL_LABEL, MusicModel.XL_RAM, say) else freeMemoryFor(context, say)
+        if (r.xl && caps != null && MusicModel.xlChecksRam(caps.arch, chipDevice(caps))) requireRam(context, MusicModel.XL_LABEL, MusicModel.XL_RAM, say)
+        else freeMemoryFor(context, say, if (r.xl) MusicModel.unloadBelow(MusicModel.XL_RAM) else 4L shl 30)
         val adapters = adaptersFor(context, r, dir, key, say)
         val reqFile = File(dir, "req_$key.json").apply { writeText(json) }
         // ⭐ `ace-lm` writes the request with its codes beside the one it read, `<name>0.json`; `ace-synth` writes `<name>0.wav`.
@@ -627,8 +628,8 @@ object MusicNode : NodeType {
         if (out.length() > 0) {
             posterFrom(out)?.let { say(MusicLog.KEPT); return@withContext Value.Video(out.absolutePath, MusicAudio.frames(r.seconds.toDouble(), FPS), SIDE, SIDE, images.put(it)) }
         }
-        // ⚠ Its parts are loaded one after another and still reach 3.8 GB with the NPU's buffers (S25, `docs/MUSIC.md` §10).
-        freeMemoryFor(context, say, need = 5L shl 30)
+        // ⚠ Its parts are loaded one after another and still reach 3.8 GB with the NPU's buffers ([MusicModel.FLASH_RAM]).
+        freeMemoryFor(context, say, need = MusicModel.unloadBelow(MusicModel.FLASH_RAM))
         val wav = File(dir, "flash_$key.wav").apply { delete() }
         val threads = allowedCpus().coerceIn(1, 4)
         say(RunFacts.add(RunFacts.Part(
@@ -978,7 +979,7 @@ object MusicNode : NodeType {
     private suspend fun requireRam(
         context: Context, label: String, need: Long, say: (String) -> Unit, floor: Long = com.abrah.nightmare.DitMemoryPlan.FLOOR,
     ) {
-        freeMemoryFor(context, say, need + com.abrah.nightmare.DitMemoryPlan.FLOOR)
+        freeMemoryFor(context, say, MusicModel.unloadBelow(need))
         var said: String? = null
         for (i in 0 until 10) {
             said = MusicModel.ramRefusal(label, need, freeRam(context), floor) ?: return
