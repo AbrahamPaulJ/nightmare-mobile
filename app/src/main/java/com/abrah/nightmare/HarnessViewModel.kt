@@ -362,6 +362,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     var lowRam by mutableStateOf(Prefs.lowRam(getApplication()))
         private set
 
+    /** ⭐ Read again as Settings opens: a launch's failed self-test turns the GPU switch on by itself ([DitGpu.switchOn]). */
+    fun refreshLowRam() { lowRam = Prefs.lowRam(getApplication()) }
+
     // ---- Tag autocomplete ([TagDictionary]; Settings → Prompts) ------------------------------
 
     /** ⭐ What Settings shows of the dictionaries. ⚠ Read off main ([refreshTags]): it counts lines. */

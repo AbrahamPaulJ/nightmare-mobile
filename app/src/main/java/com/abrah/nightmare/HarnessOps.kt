@@ -1792,7 +1792,7 @@ class HarnessOps(private val ctx: Context, private val sink: Sink) {
         BackendProcess.stop()
         val klein = ModelCatalog.byId("flux2_klein_4b")
         say(
-            "dit_gpu: pref=${Prefs.ditGpu} taesd=${Prefs.ditTaesd} openCl=${DitGpu.hasOpenCl} wanted=${DitGpu.wanted()} " +
+            "dit_gpu: pref=${Prefs.ditGpu} switch=${DitGpu.switchOn()} taesd=${Prefs.ditTaesd} openCl=${DitGpu.hasOpenCl} wanted=${DitGpu.wanted()} " +
                 "engine=${DitEngine.URL.substringAfterLast('/')} installed=${DitEngine.isInstalled(ctx)} " +
                 "taes=${DitGpu.taesPresent(ctx)} klein build=${klein?.buildFor(DeviceProbe.caps())?.bytes}",
         )
