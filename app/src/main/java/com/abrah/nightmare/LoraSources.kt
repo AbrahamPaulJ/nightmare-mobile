@@ -133,7 +133,14 @@ object LoraSources {
         /** Null when the version has no `.safetensors` (a pickle is never offered). */
         val file: LoraFile?,
         val earlyAccess: Boolean = false,
-    )
+    ) {
+        /**
+         * ⭐ What a download of this file is known by while it runs and when it fails. ⚠ Not [id]: a Hugging Face
+         * file's id is its path in the repo, and most repos name theirs `pytorch_lora_weights.safetensors` (audit
+         * A05-1), so another repo's card showed this download's progress and Cancel, or its error.
+         */
+        val fetchKey: String get() = file?.url ?: id
+    }
 
     data class Hit(
         val source: Source,
@@ -504,7 +511,7 @@ object LoraSources {
      */
     fun resolve(file: LoraFile, key: String?): Resolved {
         // ⚠ CivitAI's own endpoint only ([isCivitai]): a Hugging Face file in a folder of that name is a plain file.
-        if (!isCivitai(file.url) || !file.url.contains("/api/download/models/")) {
+        if (!isCivitaiDownload(file.url)) {
             return Resolved(Prefs.apply(file.url), file.bytes)
         }
         val conn = open(file.url, key).apply { instanceFollowRedirects = false }
@@ -558,6 +565,9 @@ object LoraSources {
             setRequestProperty("Accept", "application/json")
             if (!key.isNullOrBlank() && isCivitai(url)) setRequestProperty("Authorization", bearer(key))
         }
+
+    /** ⭐ CivitAI's own download endpoint, the one address [resolve] asks with the key and without following the 307. */
+    internal fun isCivitaiDownload(url: String): Boolean = isCivitai(url) && url.contains("/api/download/models/")
 
     /**
      * ⭐ The header the CivitAI [key] goes in. ⚠⚠ One with a character a header cannot carry is a [Failure.BadKey] here: the

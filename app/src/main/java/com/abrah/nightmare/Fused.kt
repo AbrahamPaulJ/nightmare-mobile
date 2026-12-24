@@ -3110,6 +3110,18 @@ object MediaOutputNode : NodeType {
         })
     }
 
+    /**
+     * ⭐ [graph] with [upscaler] named on each auto-upscaling output that names none: a flow AS IT RAN. The default moves when
+     * an upscaler is installed ([UpscalerChoice.nodeDefault]), so a flow that named none said afterwards that the new one made
+     * its picture (Info, a colour tried on it, the item in Results). ⚠ Never the canvas's own flow: its next Run takes the
+     * default of that moment.
+     */
+    fun nameUpscaler(graph: Graph, upscaler: String = UpscalerChoice.nodeDefault()): Graph {
+        fun names(n: Node) = n.params[UPSCALER] != null || !autoUpscales(n)
+        if (graph.nodes.all { names(it) }) return graph
+        return Graph(graph.nodes.map { n -> if (names(n)) n else n.copy(params = n.params + (UPSCALER to upscaler)) })
+    }
+
     /** ⭐ Colour: the ids are the rows' words ([knobLabel]). [BRIGHTNESS]..[WARMTH] show while [ADJUST] is on. */
     const val AUTO_COLOR = "auto_colour"
     const val ADJUST = "adjust_colours"
@@ -3142,7 +3154,10 @@ object MediaOutputNode : NodeType {
             )
         )
 
-    override val widgets = listOf(
+    // ⚠⚠ A getter, as [UpscaleNode]'s: the upscaler's default is whichever one is installed NOW. As a plain value it
+    // was read once, when the app started: with none installed then, an Output kept the first button for the whole
+    // session, so after downloading only the other one its sheet still named the first and Run asked to download it.
+    override val widgets get() = listOf(
         // ⭐ ON by default: placing this node IS the statement that this is the
         // result you want back, and Results is private to the app.
         Widget(AUTOSAVE, "bool", "true", hintRes = R.string.hint_autosave),

@@ -165,6 +165,24 @@ object BatchParams {
 
     fun keyFor(param: String) = PREFIX + param
 
+    /**
+     * ⭐ A node's params after it became a [type] node (its model is another family's now). An armed sampler sweep
+     * holds NAMES, and the names are a family's ([ModelCatalog.schedulersFor]). A name the new family has not is not
+     * refused at Run: Anima runs its second sampler for every name but one, a DiT model its default. So as many
+     * identical pictures were rendered as there were such names, each labelled with a sampler that did not make it,
+     * and the armed row listed them as what would run.
+     * ⇒ The names the new family offers stay; fewer than a sweep ([MIN_PER_AXIS]) releases it, as the node's own
+     * sampler is replaced when its family has not got it.
+     * ⚠ The ranges (steps, CFG, denoise) and the seed count mean the same on any family: they stay.
+     */
+    fun afterRetype(params: Map<String, String>, type: String, types: Map<String, NodeType>): Map<String, String> {
+        val key = keyFor("scheduler")
+        val spec = params[key]?.takeIf { it.isNotBlank() } ?: return params
+        val offered = types[type]?.widgets?.firstOrNull { it.name == "scheduler" }?.options ?: return params - key
+        val kept = split("scheduler", spec).filter { it in offered }
+        return if (kept.size >= MIN_PER_AXIS) params + (key to kept.joinToString(",")) else params - key
+    }
+
     /** The stored spec for [param] on [node], or null when it is not armed. */
     fun armed(node: Node, param: String): String? =
         node.params[keyFor(param)]?.takeIf { it.isNotBlank() }

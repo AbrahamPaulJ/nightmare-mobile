@@ -59,6 +59,22 @@ class SecondPictureTest {
         assertTrue(back.setAside.isEmpty())
     }
 
+    /**
+     * ⭐ Review round four: the picture put aside is kept by its sampler's name, and a rename did not take it along: One,
+     * a new name for the node, and Two gave back an empty second picture. A deleted sampler left its own behind for the
+     * next node of that name.
+     */
+    @Test
+    fun thePicturePutAsideFollowsItsSampler() {
+        val two = CanvasState(snapRefWorkflow()).addReference("character", "", NODE_TYPES)
+        val one = two.setParam(two.second()!!, "uri", "/b.png").removeReference("character", SnapRef.SECOND, NODE_TYPES)
+        assertEquals(mapOf("character" to "/b.png"), one.setAside)
+        val back = one.renameNode("character", "hero").addReference("hero", "", NODE_TYPES)
+        val second = back.workflow.graph.byId.getValue("hero").inputs[SnapRef.SECOND]!!.node
+        assertEquals("/b.png", back.workflow.graph.byId.getValue(second).params["uri"])
+        assertTrue("a deleted sampler takes its picture with it", one.removeNode("character").setAside.isEmpty())
+    }
+
     private fun CanvasState.node() = workflow.graph.byId.getValue("character")
 
     /** ⭐ Each picture has its own crop: a new picture forgets its own and leaves the other's. */

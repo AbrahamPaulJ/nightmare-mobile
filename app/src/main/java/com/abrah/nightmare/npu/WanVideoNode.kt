@@ -333,7 +333,12 @@ object WanVideoNode : NodeType {
         val sw = snap(w, prof)
         val sh = snap(h, prof)
         if (sw.toLong() * sh <= prof.maxArea) return sw to sh
-        return if (widthMoved) sw to fitSide(sw, prof) else fitSide(sh, prof) to sh
+        // ⚠ The side that moved gives way too, once the other is at its shortest: within 832x480's pixels a 1280 wide
+        // clip has 312 px of height left, under the 320 the slider starts at, and 1280x320 is OVER the area. The slider
+        // offered it and Run refused it (the NSFW 1.3B on every phone, Turbo and the 14B below the 8 Elite).
+        val longest = fitSide(prof.minSide, prof)
+        return if (widthMoved) minOf(sw, longest).let { it to fitSide(it, prof) }
+        else minOf(sh, longest).let { fitSide(it, prof) to it }
     }
 
     /**

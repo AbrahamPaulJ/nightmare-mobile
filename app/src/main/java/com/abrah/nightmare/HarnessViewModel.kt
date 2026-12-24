@@ -24,6 +24,7 @@ import com.abrah.nightmare.canvas.NodeStatus
 import com.abrah.nightmare.canvas.WorkflowStore
 import com.abrah.nightmare.canvas.defaultWorkflow
 import com.abrah.nightmare.canvas.missingRequirements
+import com.abrah.nightmare.canvas.underNames
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -147,6 +148,31 @@ internal fun keepsDraft(key: String?, keep: Boolean): Boolean = keep && key != n
  */
 internal fun describedNothing(context: Context): java.io.IOException =
     java.io.IOException(context.getString(R.string.describe_empty))
+
+/**
+ * ⚠ Pure: the one node [after] has under another name, as (old id, new id), or null. A rename and nothing else: the same
+ * nodes in the same order, that node's own values untouched, and every wire that named it naming it still. ⚠ A node
+ * deleted and another added in one edit is not one: the new node is at the end of the list, or holds other values.
+ */
+internal fun renamedNode(before: Graph, after: Graph): Pair<String, String>? {
+    if (before === after || before.nodes.size != after.nodes.size) return null
+    var at = -1
+    for (i in before.nodes.indices) {
+        if (before.nodes[i].id == after.nodes[i].id) continue
+        if (at >= 0) return null
+        at = i
+    }
+    if (at < 0) return null
+    val from = before.nodes[at].id
+    val to = after.nodes[at].id
+    val moved = before.nodes.map { n ->
+        n.copy(
+            id = if (n.id == from) to else n.id,
+            inputs = n.inputs.mapValues { (_, src) -> if (src.node == from) src.copy(node = to) else src },
+        )
+    }
+    return (from to to).takeIf { moved == after.nodes }
+}
 
 /**
  * ⚠ Pure: whether [draft] can be the draft of the flow [fresh] builds: what feeds its Output is the same node, of the
@@ -816,7 +842,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐⭐ **Per-flow autosave** (the user's call, 2026-10-29). Each flow on the canvas has a key: a saved flow's
      * name, or a recipe plus the checkpoint it was opened on (a recipe's knobs are that model's, so Text to image on
      * SDXL and on Z-Image are two drafts). Leaving a flow with edits writes its draft; opening it reads it back. A
-     * canvas from a result, an import or a hand-built graph has no key and no draft (the result keeps its flow).
+     * canvas from a result or a hand-built graph has no key and no draft (the result keeps its flow). An import is
+     * saved as it comes in, so it has a saved flow's key.
      * ⚠ Persisted, so the canvas restored at a cold start still knows which flow it is.
      */
     private var draftKey: String?
@@ -1078,6 +1105,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         guardedOpen(name) {
             closeResult()
             openWorkflow(loaded.workflow, loaded.view)
+            // ⚠ GitHub #114, here too ([openSaved] sets it): without the key a cold start brought this canvas back as
+            // "unsaved flow", and Save then offered a new name for a flow that has one.
+            draftKey = "saved:$name"
             currentWorkflowName = name
             sayNotes(loaded)
             closeLibrary()
@@ -1299,6 +1329,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // node of the same id would make [refreshPreviews] decide the new one is
         // already up to date.
         previewSigs.clear()
+        // ⚠ And with a fit still waiting for its photo ([markNewPictures]): it is the REPLACED flow's. Starter flows
+        // share their node ids, so it landed on this flow's `generate` the moment a picture showed there: a saved flow
+        // opened with its size and crop fitted to the whole photo again, and the crop window over it.
+        pendingAutoFrame.clear()
+        quietFrames.clear()
+        blankImages.clear()
+        autoMaskCheck.clear()
         // ⭐ The look he leaves is the one its item keeps.
         lookKeeper.flush()
         canvasStatus.clear()
@@ -1309,8 +1346,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // must not offer a name that belongs to a different file. [openSaved]
         // sets it again immediately after calling this.
         currentWorkflowName = null
-        // ⚠ A result's flow or an import has no draft; [openRecipeNow] and [openSaved] set theirs right after.
+        // ⚠ A result's flow has no draft; [openRecipeNow], [openSaved], an import and Send to set theirs right after.
         draftKey = null
+        // ⚠ Nor is it a starter flow: [openRecipeNow] and the chat's open name theirs right after. A result's flow, an
+        // imported file and a saved flow opened by Send to kept the LAST starter flow's id here, so Swap flow marked
+        // that one "current" and its row did nothing, on a canvas that was another flow.
+        openedRecipeId = null
         // ⚠ The canvas is now what the user chose, and this has just written it
         // to the autosave. A restore afterwards could only put back what was
         // there before they chose.
@@ -1334,8 +1375,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     fun openSaved(name: String) {
         // ⚠ A saved flow has a name of its own — suggesting "t2i_02" for one
         // called "harbour at dusk" would offer to fork it under a name that
-        // says nothing about it.
-        openedRecipeId = null
+        // says nothing about it. ⇒ [openWorkflow] forgets the starter flow, once the open has gone through.
         try {
             val loaded = store.load(name)
             if (loaded == null) { workflowError = "\"$name\" is gone"; refreshWorkflows(); return }
@@ -1437,6 +1477,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                         // asks first exactly as opening a saved flow does.
                         guardedOpen(name) {
                             openWorkflow(loaded.workflow, loaded.view)
+                            // ⚠ GitHub #114: an import is saved under [name] above, so it is that saved flow, and a
+                            // cold start must find it again by this key as it does one opened from the list.
+                            draftKey = "saved:$name"
                             currentWorkflowName = name
                             closeLibrary()
                             say("imported \"$name\"")
@@ -1822,7 +1865,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             id == FILTER_INSTALL_ID -> filterRow = filterRow?.copy(progress = p)
             describeRows.keys.any { it.installId == id } ->
                 describeRows = describeRows.mapValues { (m, row) -> if (m.installId == id) row.copy(progress = p) else row }
-            id.startsWith(LORA_INSTALL_PREFIX) -> loraFetch = id.removePrefix(LORA_INSTALL_PREFIX) to p
+            // ⚠ Under the key the download started with ([LoraSources.Version.fetchKey]), which the install id is not.
+            id.startsWith(LORA_INSTALL_PREFIX) -> loraFetch = (loraFetch?.first ?: id.removePrefix(LORA_INSTALL_PREFIX)) to p
             id.startsWith(CN_INSTALL_PREFIX) -> id.removePrefix(CN_INSTALL_PREFIX).let { t ->
                 cnRows = cnRows.mapValues { (k, row) -> if (k == t) row.copy(progress = p) else row }
             }
@@ -3100,10 +3144,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⚠ Asked for 2026-09-22: the output viewer had no ⓘ where Results has one.
      */
     fun detailsOfNode(nodeId: String, leaving: Boolean = false): List<Pair<String, String>> {
-        val g = canvas.workflow.graph
         // ⚠ The picture this node is SHOWING, for the Output line. `previews`
         // holds the id and its aspect, and the store knows the pixels.
         val shown = canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first
+        // ⚠ The flow that MADE that picture ([flowBehind]), not the canvas as edited since: the prompt typed after the
+        // Run is not this picture's.
+        val g = flowBehind(shown, nodeId).graph
         val bmp = shown?.let { imageFor(it) }
         // ⭐ A look enlarged after the Run: this node's time is that upscale's ([upscaleLook]), not the Run's pass-through.
         // ⚠ None when it is not known (read from the cache): the pass-through's few ms are not the upscale's.
@@ -3117,16 +3163,17 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             height = bmp?.height ?: 0,
             times = { id -> t[id] },
             ranOn = took.ranOn,
-            fixed = fixedFor(canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first, canvas.workflow.graph),
+            fixed = fixedFor(shown, g),
             clip = canvas.videos[nodeId]?.let(::clipLengthOf),
             leaving = leaving,
-        ) { id ->
-            com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail }
-        }
+        ) { id -> seedOf(g, id, nodeId, shown) }
     }
 
-    /** ⭐ What a picture took (each node's ms, the whole flow's under [TOTAL_MS_KEY]) and where its samplers ran. */
-    private class Took(val times: Map<String, Long>, val ranOn: Map<String, String>)
+    /**
+     * ⭐ What a picture took (each node's ms, the whole flow's under [TOTAL_MS_KEY]) and where its samplers ran. [seed]: the one
+     * its item in Results was kept with, for a picture opened from there.
+     */
+    private class Took(val times: Map<String, Long>, val ranOn: Map<String, String>, val seed: String? = null)
 
     /** ⭐ A picture opened from Results ([showResultOnOutput]) to its item's own [Took], until a Run makes that picture here. */
     private val openedTook = HashMap<String, Took>()
@@ -3136,9 +3183,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * when that Run made it: Info on the canvas, and the info inside a picture saved from it, gave a picture opened from
      * Results the times of whatever ran last (1.6.485 and before).
      */
-    private fun tookOf(nodeId: String?, imageId: String?): Took =
+    private fun tookOf(nodeId: String?, imageId: String?): Took = openedOf(nodeId, imageId)
+        ?: Took(shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { ranWhole(nodeId, imageId) }, null, false, null), nodeRanOn.toMap())
+
+    /** ⭐ What Results says of the picture [imageId] on [nodeId], a look tried on it too. Null when a Run made it here. */
+    private fun openedOf(nodeId: String?, imageId: String?): Took? =
         openedTook[nodeId?.let { postLooks.of(it) }?.takeIf { l -> l.items.any { it.imageId == imageId } }?.original?.imageId ?: imageId]
-            ?: Took(shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { ranWhole(nodeId, imageId) }, null, false, null), nodeRanOn.toMap())
+
+    /**
+     * ⭐ The seed the picture [imageId] on [nodeId] was made with, asked for sampler [id] of [g], the flow that made it. A seed the
+     * flow holds is that one. ⚠⚠ A random one is only in its Run's own line ([canvasStatus]), and a picture opened from Results has
+     * no Run here: its Info said "Seed: 0", and a file saved from its node could not make it again. Its item knows. ⚠ The line is
+     * not asked for such a picture at all: a Run tried since that failed or was stopped has rolled a seed of its own.
+     */
+    private fun seedOf(g: Graph, id: String, nodeId: String?, imageId: String?): String? {
+        val opened = openedOf(nodeId, imageId) ?: return com.abrah.nightmare.canvas.seedFor(g, id) { canvasStatus[it]?.detail }
+        return com.abrah.nightmare.canvas.seedFor(g, id) ?: opened.seed
+    }
 
     /** ⭐ The look [imageId] on Output [nodeId] when it was enlarged after the Run ([Look.upscaled]), or null. */
     private fun upscaledLook(nodeId: String?, imageId: String?): Look? =
@@ -6002,14 +6063,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private val loraLabels = mutableMapOf<String, String>()
 
     /**
-     * ⭐ The browser's download in flight: its version id and progress. Driven by
+     * ⭐ The browser's download in flight: its file's key ([LoraSources.Version.fetchKey]) and progress. Driven by
      * [tickProgress] like every other installer's row; null when none.
      */
     var loraFetch by mutableStateOf<Pair<String, ModelInstaller.Progress>?>(null)
         private set
 
     /**
-     * ⭐ Why the last browser download failed, by version id. ⚠ The EXCEPTION,
+     * ⭐ Why the last browser download failed, by its file's key ([LoraSources.Version.fetchKey]). ⚠ The EXCEPTION,
      * not its message: a [LoraSources.Failure] decides which sentence the browser
      * says (region / key / early access), and a message cannot be matched safely.
      */
@@ -6034,7 +6095,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         loraFetchError = null
         val start = ModelInstaller.Progress("starting", 0, version.file?.bytes ?: 0)
         installProgress = start
-        loraFetch = version.id to start
+        loraFetch = version.fetchKey to start
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 val name = LoraInstall.install(
@@ -6056,7 +6117,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch {
                     // ⚠ A site saying no (region, key, early access) is not a bug to report.
                     if (e !is LoraSources.Failure) ErrorReport.record(e)
-                    loraFetchError = version.id to e
+                    loraFetchError = version.fetchKey to e
                     downloadFailed(label, e.message ?: e.javaClass.simpleName)
                     say("LoRA download failed. ${e.message}", bad = true)
                 }
@@ -6090,7 +6151,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         modelError = null
         val start = ModelInstaller.Progress("starting", 0, version.file?.bytes ?: 0)
         installProgress = start
-        loraFetch = version.id to start
+        loraFetch = version.fetchKey to start
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             var downloaded: java.io.File? = null
             // ⚠ Until the import says the file passed its checks, a failure is the file's, as in [installMrj].
@@ -6138,7 +6199,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 downloaded?.takeUnless { MrjCatalog.keepsSaved(e, refused) }?.delete()
                 viewModelScope.launch {
                     if (e !is LoraSources.Failure) ErrorReport.record(e)
-                    loraFetchError = version.id to e
+                    loraFetchError = version.fetchKey to e
                     downloadFailed(label, e.message ?: e.javaClass.simpleName)
                     say("checkpoint download failed. ${e.message}", bad = true)
                     refreshModels()
@@ -6178,7 +6239,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⭐ [loraFetch] with the LoRA's NAME — what the chat's download card shows. */
     val loraDownload: Pair<String, ModelInstaller.Progress>?
-        get() = loraFetch?.let { (v, p) -> (loraLabels[LORA_INSTALL_PREFIX + v] ?: v) to p }
+        get() = loraFetch?.let { (v, p) -> (installing?.let { loraLabels[it] } ?: v) to p }
 
     /** ⭐ The browser, open on this family's LoRAs; null when closed. */
     var loraBrowser by mutableStateOf<LoraSources.Target?>(null)
@@ -7332,10 +7393,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * publishes each step immediately (`CanvasGestures.kt`).
      */
     fun editCanvas(change: (CanvasState) -> CanvasState) {
-        val before = canvas
-        val after = paintedOnGenerated(before, refitFramings(before, change(before)))
+        val live = canvas
+        val edited = change(live)
+        // ⭐ A rename is the SAME node under another name ([renamedNode]). The three checks below ask what an edit
+        // changed by node id, so a new id read as a new node: renaming a picture node was a new photo to
+        // [markNewPictures], and the sampler it feeds was fitted to the whole photo again, its size and its crop gone,
+        // with the crop window opened over the canvas. ⇒ They compare against the canvas as it was WITH the new name,
+        // which differs from the edit in nothing.
+        val renamed = renamedNode(live.workflow.graph, edited.workflow.graph)
+        val before = renamed
+            ?.let { (from, to) -> live.renameNode(from, to) }
+            ?.takeIf { it.workflow.graph == edited.workflow.graph }
+            ?: live
+        val after = paintedOnGenerated(before, refitFramings(before, edited))
         offerSwitchedOn(before.workflow.graph, after.workflow.graph)
         markNewPictures(before, after)
+        // ⭐ …and what is kept HERE by the node's name goes to the new one, before the old name's is dropped below.
+        if (renamed != null && before !== live) followRename(renamed.first, renamed.second, live)
         // ⚠⚠⚠ **A deleted node's id is free to be reused — [Graph.freeId] hands
         // the lowest unused one straight back — so every VIEW-MODEL map keyed
         // by node id has to lose that entry HERE, once, for every deletion
@@ -7347,7 +7421,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // node showing a red FAILED border, or a picture belonging to a mask
         // that node never painted) — reported furiously, and rightly, after
         // the first fix shipped and did not cover them.
-        val gone = before.workflow.graph.nodes.map { it.id }.toSet() -
+        val gone = live.workflow.graph.nodes.map { it.id }.toSet() -
             after.workflow.graph.nodes.map { it.id }.toSet()
         for (id in gone) {
             canvasStatus.remove(id)
@@ -7359,6 +7433,40 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             objectRenders.remove(id)
         }
         updateCanvas(after)
+    }
+
+    /**
+     * ⭐ What the view model keeps by a node's name goes to its new one ([renamedNode]), as the canvas's own maps do
+     * ([com.abrah.nightmare.canvas.CanvasState.renameNode]). It was dropped with the old name. ⚠ The run's line on a
+     * sampler is the ONLY place its rolled seed exists ([com.abrah.nightmare.canvas.seedFor]): a picture saved, shared
+     * or kept after its sampler was renamed had no seed. An Output's item in Results was no longer found: the next look
+     * made a second item beside it ([LookKeeper]).
+     * ⚠ What is kept by PICTURE follows too, for the pictures on the canvas and the looks tried on them: the flow that made
+     * each ([ranFlows]), its fixed prompts, and the times and route one opened from Results came with ([openedTook]). Their
+     * readers ask by the node's name: a flow that no longer had it gave way to the canvas as edited since ([flowBehind],
+     * GitHub #119), and Info called the sampler of an opened picture "cached".
+     */
+    private fun followRename(from: String, to: String, live: CanvasState) {
+        canvasStatus.remove(from)?.let { canvasStatus[to] = it }
+        nodeMs.remove(from)?.let { nodeMs[to] = it }
+        nodeRanOn.remove(from)?.let { nodeRanOn[to] = it }
+        nodeRanOn.remove(HexMossKnobs.mark(from))?.let { nodeRanOn[HexMossKnobs.mark(to)] = it }
+        // ⚠ Asked before the looks themselves are renamed. The original above all: what a look took is counted from it.
+        val looks = live.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }.flatMap { postLooks.of(it.id)?.items.orEmpty() }
+        val shown = live.rendered.values + live.previews.values.map { it.first } + live.beforePreviews.values.map { it.first } +
+            looks.map { it.imageId }
+        val names = mapOf(from to to)
+        for (image in shown.toSet()) {
+            val made = ranFlows[image]
+            // ⚠ Made without this node, or with another one of the new name, deleted since: its records keep the names it ran with.
+            if (made != null && (from !in made.graph.byId || to in made.graph.byId)) continue
+            if (made != null) ranFlows[image] = CanvasState(made).renameNode(from, to).workflow
+            // ⚠ One opened from Results asks its item ([fixedFor]), which has the old name: taken from it here.
+            (ranFixed[image] ?: kept.firstOrNull { it.imageId == image }?.fixedPrompts)?.let { ranFixed[image] = it.underNames(names) }
+            openedTook[image]?.let { openedTook[image] = Took(it.times.underNames(names), it.ranOn.underNames(names), it.seed) }
+        }
+        postLooks.renamed(from, to)
+        lookKeeper.renamed(from, to)
     }
 
     /**
@@ -7416,8 +7524,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⭐⭐ Samplers whose photo was just REPLACED, waiting for the new picture to
      * arrive: sampler id -> the preview image id it showed before, so the OLD
      * picture still in the preview map is never mistaken for the new one.
+     * ⚠ Internal for the tests: an entry here IS a fit to come, and nothing else reads it.
      */
-    private val pendingAutoFrame = mutableMapOf<String, String?>()
+    internal val pendingAutoFrame = mutableMapOf<String, String?>()
 
     /**
      * ⚠⚠ The [CanvasState.cropRequest] count, never reset. The editor remembers the last count it
@@ -8376,7 +8485,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (changed) for (n in canvas.workflow.graph.nodes) {
             if (n.type != MediaOutputNode.name) continue
             val was = prev.workflow.graph.byId[n.id] ?: continue
-            if (was !== n && PostSteps.read(was) != PostSteps.read(n)) postLooks.sync(n.id, PostSteps.read(was))
+            if (was === n) continue
+            // ⚠ An upscaler NAMED here is asked for, also when it is the default by now: another one may have made the picture.
+            val named = was.params[MediaOutputNode.UPSCALER] != n.params[MediaOutputNode.UPSCALER]
+            if (named || PostSteps.read(was) != PostSteps.read(n)) postLooks.sync(n.id, PostSteps.read(was))
         }
     }
 
@@ -8871,6 +8983,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (params["scheduler"] !in ModelCatalog.schedulersFor(spec.family)) {
             params["scheduler"] = spec.scheduler
         }
+        // ⚠ …and an armed SWEEP of them, for the same reason: every name the family has not ran one sampler under it.
+        val sweepKey = BatchParams.keyFor("scheduler")
+        val sweepKept = BatchParams.afterRetype(params, newType, nodeTypes)[sweepKey]
+        if (sweepKept == null) params.remove(sweepKey) else params[sweepKey] = sweepKept
         // ⭐ A Fill model fills the hole whole ([ModelSpec.fill], GitHub #183): its inpaint at 1.0.
         if (spec.fill && (nodeTypes[newType] as? SdSampler)?.inpaint == true) params["denoise"] = "1.0"
         // ⭐⭐ The whole photo in view for the NEW shape (the user's call,
@@ -9126,7 +9242,6 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     /** @param draft false for [swapFlow], which carries the old flow's settings onto a FRESH build. */
     private fun openRecipeNow(r: com.abrah.nightmare.canvas.Recipe, draft: Boolean = true) {
-        openedRecipeId = r.id
         val key = "recipe:" + r.id + if (r.usesCheckpoint) ":" + SelectedModel.id else ""
         val fresh = r.build()
         val kept = (if (draft && keepsDraft(key, Prefs.keepFlowEdits)) loadDraft(key) else null)?.let { d ->
@@ -9135,6 +9250,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             else { android.util.Log.w("Harness", "draft: $key held another flow; dropped"); dropDraft(key); null }
         }
         openWorkflow(kept?.workflow ?: fresh, kept?.view)
+        // ⚠ After [openWorkflow], which forgets the starter flow the canvas was.
+        openedRecipeId = r.id
         // ⚠ The baseline stays the FRESH build, so a restored draft still reads as edited and is kept again on leaving.
         if (kept != null) { savedBaseline = fresh; sayNotes(kept) }
         draftKey = key
@@ -9199,6 +9316,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     private fun fixedFor(imageId: String?, graph: Graph): Map<String, String> =
         if (imageId == null) PromptPrefix.of(getApplication(), graph)
         else ranFixed[imageId] ?: kept.firstOrNull { it.imageId == imageId }?.fixedPrompts.orEmpty()
+
+    /**
+     * ⭐ GitHub #119, for every reader: the flow that MADE [imageId] ([ranFlows]), or the canvas when this session did not
+     * render it. ⚠ Only while that flow still has [nodeId], the node showing the picture: one it does not know is
+     * described from the canvas, where it is. A node renamed since is still known ([followRename]).
+     */
+    private fun flowBehind(imageId: String?, nodeId: String?): com.abrah.nightmare.canvas.Workflow =
+        imageId?.let { ranFlows[it] }?.takeIf { nodeId == null || nodeId in it.graph.byId } ?: canvas.workflow
 
     /** ⭐ Every picture [r] made, poster or output, filed against [ran] for a later keep ([ranFlows]). */
     private fun rememberRanFlow(r: GraphRun, ran: com.abrah.nightmare.canvas.Workflow, fixed: Map<String, String> = PromptPrefix.of(getApplication(), ran.graph)) {
@@ -9310,9 +9435,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val sampler = origin?.let { com.abrah.nightmare.canvas.samplerFor(graph, it) }?.let { graph.byId[it] }
             ?: ((topoSort(graph) as? Order.Ok)?.nodes ?: graph.nodes)
                 .lastOrNull { com.abrah.nightmare.isSampler(it.type) }
-        val seed = sampler?.id?.let { id ->
-            com.abrah.nightmare.canvas.seedFor(graph, id) { canvasStatus[it]?.detail }
-        }
+        val seed = sampler?.id?.let { seedOf(graph, it, origin, imageId) }
         // ⚠ The sampler's OWN checkpoint — a model is a per-node choice
         // (`docs/ARCHITECTURE.md` §5.7), so the selected one names only one branch.
         val modelLabel = (ModelCatalog.byId(sampler?.params?.get("model").orEmpty()) ?: SelectedModel.spec).label
@@ -9362,7 +9485,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val originalId = if (batchId != null && !auto) null else origin
             ?.takeIf { canvas.previews[it]?.first == imageId }?.let { postLooks.of(it)?.original?.imageId }?.takeIf { it != imageId }
         val item = if (origin != null && originalId != null) lookKeeper.itemOf(origin, originalId) else null
+        // ⚠ Under the names this flow has: a node may have been renamed since that item was kept.
         val known = this.kept.firstOrNull { it.imageId == imageId || it.imageId == originalId || (originalId != null && it.id == item) }
+            ?.let { results.named(it, graph) }
         // ⚠⚠ A look on a picture Results has: that item's own times and route. The session's last Run may be another flow's, or none.
         val opened = openedTook[originalId ?: imageId]
         val made = originalId?.let { known?.timesOf(it) } ?: opened?.times
@@ -9487,7 +9612,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     // ⚠ Whole, and under its own id: post-processing, a save and the star act on this picture.
                     results.full(id, LoadImageNode.MAX_EDGE)?.let { bmp ->
                         val item = results.read(id)
-                        if (item != null) took = Took(item.times, item.ranOn)
+                        if (item != null) took = Took(item.times, item.ranOn, item.seed)
                         ops.images.put(bmp, id = item?.imageId) to bmp.width.toFloat() / bmp.height.coerceAtLeast(1)
                     }
                 }.getOrNull()
@@ -10525,19 +10650,25 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             results.madeBy(r), r.ranOn, r.fixedPrompts) { r.seed }
     }
 
-    /** ⭐ [pngInfoOf] for a picture on the canvas, described from the node that shows it. Main thread. */
-    private fun canvasPngInfo(imageId: String, always: Boolean = false): PngInfo.Info? {
+    /**
+     * ⭐ [pngInfoOf] for a picture on the canvas, described from the node that shows it. Main thread.
+     * ⚠⚠ From the flow that MADE it ([flowBehind]), as a keep is (GitHub #119). It read the canvas: a prompt, seed or
+     * LoRA changed after the Run went into the saved or shared file as that picture's, and so did the flow a person
+     * opening the file gets.
+     */
+    internal fun canvasPngInfo(imageId: String, always: Boolean = false): PngInfo.Info? {
         if (!Prefs.pngInfo && !always) return null
-        val g = canvas.workflow.graph
         val nodeId = canvas.rendered.entries.firstOrNull { it.value == imageId }?.key
             ?: canvas.previews.entries.firstOrNull { it.value.first == imageId }?.key
+        val flow = flowBehind(imageId, nodeId)
+        val g = flow.graph
         val bmp = ops.images.get(imageId)
         // ⭐ "Time taken" is Info's whole flow: with an upscale tried after the Run, once ([shownTimes]).
         val look = upscaledLook(nodeId, imageId)
         val took = tookOf(nodeId, imageId)
         val times = lookTimes(took.times, nodeId, look)
-        return pngInfoOf(canvas.workflow, canvas.savedView, nodeId, bmp?.width ?: 0, bmp?.height ?: 0, times,
-            System.currentTimeMillis(), "", BuildConfig.VERSION_NAME, took.ranOn, fixedFor(imageId, g)) { id -> com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail } }
+        return pngInfoOf(flow, canvas.savedView, nodeId, bmp?.width ?: 0, bmp?.height ?: 0, times,
+            System.currentTimeMillis(), "", BuildConfig.VERSION_NAME, took.ranOn, fixedFor(imageId, g)) { id -> seedOf(g, id, nodeId, imageId) }
     }
 
     /** ⭐ The model a sampler runs: its `model` knob, or for a video node the node type itself (Saved #7288). */
@@ -11951,6 +12082,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val started = android.os.SystemClock.elapsedRealtime()
         var done = 0
         val warned = mutableSetOf<String>()
+        // ⚠ One for the whole sweep, as every run of it is kept with ([MediaOutputNode.nameUpscaler]).
+        val upscaler = UpscalerChoice.nodeDefault()
         sweeping { row -> for ((i, overrides) in combos.withIndex()) {
             if (cancelBatch) {
                 say("batch: stopped after $done of ${combos.size}", bad = true)
@@ -11960,9 +12093,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             runLog = com.abrah.nightmare.canvas.RunLogState(
                 startedAtMs = android.os.SystemClock.elapsedRealtime()
             )
-            val graph = overrides.entries.fold(canvas.workflow.graph) { g, (id, params) ->
-                g.withParams(id, params)
-            }
+            val graph = MediaOutputNode.nameUpscaler(
+                overrides.entries.fold(canvas.workflow.graph) { g, (id, params) -> g.withParams(id, params) }, upscaler,
+            )
             val label = rolled.labelFor(overrides)
             say("  run ${i + 1}/${combos.size}  $label")
             // ⚠⚠ Every run, not once before the loop (GitHub #96, 3 testers): [HarnessOps.runWorkflow] ends in
@@ -12266,7 +12399,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐⭐ The flow AS IT RAN, which is what its pictures are kept with ([ranFlows]). ⚠ GitHub #119: autosave read the
         // canvas when the render ENDED, so a prompt typed for the next run while this one rendered was filed with this
         // picture ("output A has output B's prompts in the info page").
-        val ran = canvas.workflow
+        // ⭐ …naming the upscaler it runs with where an Output names none ([MediaOutputNode.nameUpscaler]).
+        val ran = canvas.workflow.let { it.copy(graph = MediaOutputNode.nameUpscaler(it.graph)) }
         val fixed = PromptPrefix.of(getApplication(), ran.graph)
         // ⭐ TG-046: the Output pictures a live preview replaced, to put back if the run makes no picture there.
         val livePrior = HashMap<String, Pair<String, Float>?>()
