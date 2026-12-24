@@ -28,6 +28,8 @@ class ComposeMainTest {
 
     @Test
     fun aFrameComesAfterTheMessageWasDropped() {
+        // ⚠ The class before this one in the JVM may have left it dead for real (CI run 51565418751): repaired as a golden does.
+        goldenPath(this, "none")
         assertTrue("a healthy dispatcher", drawn())
         ComposeMain.whileDead {
             assertFalse("the control: nothing is drawn any more", drawn())
