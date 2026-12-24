@@ -108,6 +108,21 @@ int main() {
     expect(shown.back() == -1, "other totals ignored");
   }
 
+  // TG-019: a reference or img2img encode of exactly `steps` tiles runs before sampling. The engine wrapper routes
+  // its tiles as total 0 (outside "generating image:"), so they never count and the sampler starts from 0 after them.
+  {
+    std::vector<Ev> evs;
+    for (int t = 0; t <= 4; ++t) evs.push_back({t, 0});  // 4 tiles of the encode
+    evs.push_back({4, 0});                                // the tiler's closing report
+    const size_t encoded = evs.size();
+    evs.push_back({0, 4});  // the sampler's start
+    for (int k = 1; k <= 4; ++k) evs.push_back({k, 4});
+    const auto shown = run(evs, 4, 4);
+    expect(shown[encoded - 1] == -1, "an encode's tiles do not start the bar");
+    expect(shown[encoded] == 0, "the sampler starts at 0 after the encode");
+    for (int k = 1; k <= 4; ++k) expect(shown[encoded + k] == k, "each step after the encode counts in turn");
+  }
+
   // ⚠ dit/116's mossrun shows a 4-step pack asked for 8 as 2, 4, 6, 8: that route keeps the jumps.
   {
     const auto shown = run({{0, 8}, {2, 8}, {4, 8}, {6, 8}, {8, 8}}, 8, 8, /*jumps=*/true);
