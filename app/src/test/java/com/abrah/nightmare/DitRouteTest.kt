@@ -141,6 +141,7 @@ class DitRouteTest {
                 Case("Iris, not approved", ModelCatalog.byId("iris_3b_turbo")!!, s25, false),
                 Case("Wan, no Run on", ModelCatalog.WAN22, s25, false),
                 Case("Qwen Turbo on an 8 Gen 3", qwenTurbo, g3, true),
+                Case("Qwen Turbo on an 8 Elite Gen 5, not measured: a pick only", qwenTurbo, g5, false),
                 Case("Qwen Turbo on an 8 Gen 2", qwenTurbo, s25.copy(arch = 73, soc = "SM8550"), false),
                 Case("Qwen Turbo on an 8s Gen 4", qwenTurbo, s8g4, false),
                 Case("the Qwen base model, not measured", ModelCatalog.byId("qwen_image_2_1")!!, s25, false),
@@ -163,6 +164,23 @@ class DitRouteTest {
                 for (on in listOf(RunOn.NPU, RunOn.CPU)) assertFalse("${c.what}, ${on.name}", DitRoute.int8(c.spec, c.caps, on))
                 assertEquals(c.what, "NPU", com.abrah.nightmare.ui.routeOf(c.spec, c.caps, RunOn.NPU))
             }
+        }
+    }
+
+    /** ⭐ A phone whose INT8 products failed the engine's own test gets 16-bit under Auto, and a stored INT8 pick is not applied. */
+    @Test
+    fun aFailedInt8TestTurnsInt8Off() {
+        DitGpu.openClForTest = true
+        val int8 = ModelCatalog.all.filter { DitRoute.autoInt8(it, s25) }
+        assertEquals("every approved family, and Qwen Turbo", DitRoute.INT8_FAMILIES + Family.QWEN21, int8.map { it.family }.toSet())
+        DitRoute.setForTest(int8.drop(1).associate { it.id to RunOn.NPU_INT8 })  // the first stays on Auto
+        assertTrue("before: INT8, by Auto and by hand", int8.all { DitRoute.int8(it, s25) })
+        DeviceProbe.hmxI8BadForTest(true)
+        for (m in int8) {
+            assertEquals(m.id, DitRoute.No.INT8_FAILED, DitRoute.whyNot(m, RunOn.NPU_INT8, s25))
+            assertFalse("${m.id}: Auto", DitRoute.autoInt8(m, s25))
+            assertFalse("${m.id}: in force", DitRoute.int8(m, s25))
+            assertFalse("${m.id}: the launch", BackendProcess.W8A8_KEY in BackendProcess.hmxEnv(m, s25))
         }
     }
 

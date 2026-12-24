@@ -1691,6 +1691,7 @@ Nightmare は、このモデルを使用する箇所に \"Powered by MiniMax-H3-
     <string name="run_on_int8_chip">INT8 モードには 8 Gen 3、8 Elite、8 Elite Gen 5 のいずれかが必要です。</string>
     <string name="run_on_int8_weights">このファイルは16ビットまたはK-quantのため、INT8でも速くなりません。fp8、Q8_0、Q4_0の重みが必要です。</string>
     <string name="run_on_int8_always">このチップの NPU は、このモデルを常に INT8 で実行します。</string>
+    <string name="run_on_int8_failed">この端末のテストで INT8 の計算結果が正しくなかったため、使えません。</string>
     <string name="run_on_gpu_detail">Adreno の GPU。この端末にまだなければ GPU 用エンジンをダウンロードします。</string>
     <string name="run_on_cpu_detail">すべて CPU で実行します。遅いですが、どの端末でも動きます。</string>
     <string name="run_on_no_opencl">この端末には GPU で実行するのに必要な OpenCL ドライバーがありません。</string>
