@@ -801,7 +801,7 @@
     <string name="dit_chip_blocked">Does not run on the %1$s yet: every test there gave noise. If it is installed, deleting it frees the space</string>
     <string name="wan_int8_experimental">Experimental on the %1$s: tested on another phone set up to run like it, not on a real one yet</string>
     <string name="moss_q8_note">Cleaner detail than the standard SFT. Downloads 5.7 GB instead of 3.2 GB, and the first Run also makes a 12.2 GB copy. Not tried on a real 8 Gen 1 yet</string>
-    <string name="moss_fast_note">2 to 3 seconds faster per picture than your 4-step model, and 1.2 GB smaller. Downloads 3.2 GB. The same seed draws slightly different details. Afterwards you can delete the 4-step model</string>
+    <string name="moss_fast_note">Up to 3 seconds faster per picture than your 4-step model, and 1.2 GB smaller. Downloads 3.2 GB. The same seed draws slightly different details. Afterwards you can delete the 4-step model</string>
     <string name="wan_gen1_note">Experimental on the %1$s: clips from text or a picture, up to %2$s s long, tested on another phone set up to run like it, not on a real one yet. The first clip adds a 5.1 GB copy of the model for the NPU</string>
     <string name="moss_experimental">Experimental on the %1$s: not run on a real one yet</string>
     <string name="wan_int8_blocked">Wan video on the %1$s needs the NPU\'s 8-bit mode, which is switched off or failed its check on this phone</string>

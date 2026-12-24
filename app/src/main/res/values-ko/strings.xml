@@ -774,7 +774,7 @@
     <string name="wan_gen1_note">%1$s에서는 실험적입니다: 텍스트나 그림으로 최대 %2$s초짜리 클립을 만들며, 같은 방식으로 돌도록 설정한 다른 폰에서 테스트했고, 실제 폰에서는 아직입니다. 첫 클립을 만들 때 NPU용 모델 사본 5.1 GB가 추가됩니다</string>
     <string name="moss_experimental">%1$s에서는 실험적입니다: 실제 폰에서는 아직 실행해 보지 않았습니다</string>
     <string name="moss_q8_note">일반 SFT보다 디테일이 깔끔합니다. 다운로드는 3.2 GB가 아니라 5.7 GB이고, 첫 실행 때 12.2 GB 사본도 만듭니다. 실제 8 Gen 1에서는 아직 실행해 보지 않았습니다</string>
-    <string name="moss_fast_note">지금 쓰는 4스텝 모델보다 이미지당 2~3초 빠르고 용량도 1.2 GB 작습니다. 다운로드는 3.2 GB입니다. 같은 시드라도 세부가 조금 달라집니다. 다운로드한 뒤에는 4스텝 모델을 삭제해도 됩니다</string>
+    <string name="moss_fast_note">지금 쓰는 4스텝 모델보다 이미지당 최대 3초 빠르고 용량도 1.2 GB 작습니다. 다운로드는 3.2 GB입니다. 같은 시드라도 세부가 조금 달라집니다. 다운로드한 뒤에는 4스텝 모델을 삭제해도 됩니다</string>
     <string name="wan_int8_blocked">%1$s에서 Wan 비디오에는 NPU의 8비트 모드가 필요한데, 이 폰에서는 꺼져 있거나 검사에 실패했습니다</string>
     <string name="video_fp16_blocked">%1$s에는 NPU의 16비트 모드가 필요한데, 이 폰에서는 잘못된 결과를 냅니다</string>
     <string name="run_hmx_wrong_stop">이 폰에서는 NPU의 행렬 장치가 검사에 실패했고, %1$s은(는) 달리 실행할 방법이 없습니다</string>
