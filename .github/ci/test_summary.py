@@ -49,6 +49,10 @@ if not reports:
 else:
     lines.append("**%d tests, %d failed, %d skipped** in %d classes (%.0f s of test time)." % (
         tests, failed, skipped, len(reports), seconds))
+code = os.environ.get("CODE", "")
+if reports and not fails and code not in ("", "0"):
+    lines.append("**Gradle failed although no test did** (exit %s): a build or task error, read the failed step's log "
+                 "(`gh run view <id> --log-failed`, the lines after `What went wrong`)." % code)
 if fails:
     lines += ["", "| class | test | message |", "|---|---|---|"]
     for cls, name, msg in fails:
@@ -69,4 +73,4 @@ if summary:
 print(text)
 for cls, name, msg in fails:
     print("::error title=%s::%s: %s" % (cls.split(".")[-1], name, msg))
-sys.exit(1 if fails or not reports else 0)
+sys.exit(1 if fails or not reports or code not in ("", "0") else 0)

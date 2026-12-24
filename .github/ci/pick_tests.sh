@@ -47,8 +47,9 @@ if [ ${#filters[@]} -eq 0 ]; then
         vdir="$(printf '%s' "${variant:0:1}" | tr '[:upper:]' '[:lower:]')${variant:1}"
         mine="$(python .github/ci/shard.py "app/build/tmp/kotlin-classes/${vdir}UnitTest" app/src/test/lanes.txt "$k" "$n")"
         while IFS= read -r c; do printf -- '--tests\n%s\n' "$c" >> "$out"; done <<< "$mine"
-        # ResultsFullscreenTest's own task runs in the first shard only.
-        [ "$k" = 1 ] || printf -- '-x\ntestResultsFullscreen\n' >> "$out"
+        # ResultsFullscreenTest's own task runs in the first shard only. ⚠ verifyRoborazzi hands its --tests to every
+        # test task, that one too, so its class must be among the filters (run 51507372725: "No tests found").
+        if [ "$k" = 1 ]; then printf -- '--tests\n*ResultsFullscreenTest\n' >> "$out"; else printf -- '-x\ntestResultsFullscreen\n' >> "$out"; fi
         echo "filters=$(grep -c . <<< "$mine")" >> "$GITHUB_OUTPUT"
         echo "The whole suite, shard $k of $n: $task with $(grep -c . <<< "$mine") class filters"
     else
@@ -64,8 +65,9 @@ if [ "$k" != 1 ]; then
     exit 0
 fi
 
-# ResultsFullscreenTest is excluded from the main test task and runs in its own task (app/build.gradle.kts), so a
-# filter naming it goes to that task, and the task is skipped when no filter names it.
+# ResultsFullscreenTest is excluded from the main test task and runs in its own task (app/build.gradle.kts): that task
+# is skipped unless a filter names it. ⚠ verifyRoborazzi hands its --tests to every test task, that one too, so a
+# filter naming it stays in the list.
 own=0
 rest=()
 for f in "${filters[@]}"; do
@@ -76,7 +78,7 @@ for f in "${filters[@]}"; do
 done
 if [ ${#rest[@]} -gt 0 ]; then
     echo "$task" >> "$out"
-    for f in "${rest[@]}"; do printf -- '--tests\n%s\n' "$f" >> "$out"; done
+    for f in "${filters[@]}"; do printf -- '--tests\n%s\n' "$f" >> "$out"; done
     [ $own = 1 ] || printf -- '-x\ntestResultsFullscreen\n' >> "$out"
 else
     # Only ResultsFullscreenTest: its own task, without the main one it finalizes.

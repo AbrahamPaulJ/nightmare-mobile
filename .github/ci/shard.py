@@ -4,8 +4,9 @@
 
 Every top-level class compiled from app/src/test goes to exactly one of n shards. The order is app/src/test/lanes.txt
 (tools/test_lanes.py: the order Gradle hands classes to its 3 test JVMs, balanced from measured times), classes it
-does not list follow alphabetically, and class number i goes to shard (i // 3) % n, so each shard keeps the lanes'
-interleaving across its own 3 JVMs. ResultsFullscreenTest is left out: it has its own task (app/build.gradle.kts).
+does not list follow alphabetically. The classes go out three at a time (one per JVM, keeping the lanes'
+interleaving) in snake order, 1..n then n..1: lanes.txt starts with the heaviest classes, and plain round robin gave
+shard 1 twice shard 2's test time (546 s against 274 s, run 51507372725). ResultsFullscreenTest is left out: it has its own task (app/build.gradle.kts).
 A class with a nested class (Outer$Inner) also gets the pattern Outer$*, so nested test classes run with it.
 Helper classes that hold no test are listed too; Gradle runs only what is a test.
 """
@@ -35,7 +36,13 @@ if os.path.exists(lanes_file):
             order.append(c)
 order += sorted(top - set(order))
 
-mine = [c for i, c in enumerate(order) if (i // 3) % n == k - 1]
+def shard_of(i):
+    block = i // 3
+    r, pos = divmod(block, n)
+    return pos if r % 2 == 0 else n - 1 - pos
+
+
+mine = [c for i, c in enumerate(order) if shard_of(i) == k - 1]
 for c in mine:
     print(c)
     if c in nested:
