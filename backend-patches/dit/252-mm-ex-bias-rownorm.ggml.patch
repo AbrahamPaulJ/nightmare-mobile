@@ -1,5 +1,5 @@
 diff --git a/include/ggml.h b/include/ggml.h
-index fa8a93e..01a023f 100644
+index fa8a93e..a064ef5 100644
 --- a/include/ggml.h
 +++ b/include/ggml.h
 @@ -1509,6 +1509,7 @@ extern "C" {
@@ -10,6 +10,15 @@ index fa8a93e..01a023f 100644
      };
      GGML_API struct ggml_tensor * ggml_mul_mat_ex(
              struct ggml_context * ctx,
+@@ -1563,7 +1564,7 @@ extern "C" {
+ 
+     // nightmare (dit/122): the same linear as an attention projection, its output already [head_dim, M, N/head_dim] in the
+     // given type (F16 as flash attention wants K and V). With norm [head_dim] and theta, q or k also gets its RMS norm and
+-    // rotary embedding, as ggml_qknorm_rope_half does them. op params: 4 = act, 5 = eps; src 2 = norm, 9 = theta.
++    // rotary embedding, as ggml_qknorm_rope_half does them (dit/252: theta NULL, the norm alone). op params: 4 = act, 5 = eps; src 2 = norm, 9 = theta.
+     GGML_API struct ggml_tensor * ggml_mul_mat_ex_heads(
+             struct ggml_context * ctx,
+             struct ggml_tensor  * w,
 @@ -1578,6 +1579,24 @@ extern "C" {
              float                 eps,
              enum ggml_type        type);
@@ -36,7 +45,7 @@ index fa8a93e..01a023f 100644
      // If scale1 and shift1 are NULL, scale0 and shift0 are used for both ranges.
      GGML_API struct ggml_tensor * ggml_modulate(
 diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
-index 0f58fad..4d00266 100644
+index 0f58fad..19c7833 100644
 --- a/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/src/ggml-hexagon/ggml-hexagon.cpp
 @@ -5817,9 +5817,13 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
@@ -81,15 +90,43 @@ index 0f58fad..4d00266 100644
 -             (!norm || !theta || norm->type != GGML_TYPE_F32 || theta->type != GGML_TYPE_F32 || !ggml_is_contiguous(norm) ||
 -              !ggml_is_contiguous(theta) || ggml_nelements(norm) != d || ggml_nelements(theta) < x->ne[1] * 2 * d))) {
 +             (!norm || norm->type != GGML_TYPE_F32 || !ggml_is_contiguous(norm) || ggml_nelements(norm) != (rownorm ? w->ne[1] : d) ||
-+              (!theta && !rownorm) || (theta && (theta->type != GGML_TYPE_F32 || !ggml_is_contiguous(theta) || ggml_nelements(theta) < x->ne[1] * 2 * d))))) {
++              (theta && (theta->type != GGML_TYPE_F32 || !ggml_is_contiguous(theta) || ggml_nelements(theta) < x->ne[1] * 2 * d))))) {
              return false;
          }
      } else if (act != GGML_MUL_MAT_EX_NONE && act != GGML_MUL_MAT_EX_SITU && act != GGML_MUL_MAT_EX_GELU_QUICK && act != GGML_MUL_MAT_EX_GELU &&
 diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
-index 8b4ebe6..75ee938 100644
+index 8b4ebe6..faf1fb1 100644
 --- a/src/ggml-hexagon/htp/hmx-mm-ex.h
 +++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
-@@ -609,6 +609,177 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
+@@ -461,7 +461,8 @@ typedef struct {
+     size_t                    head_stride;  // and from a head to the next
+     bool                      f16;
+     const float *             norm;         // or NULL
+-    const float *             theta;        // [tokens][2 x head_dim], at the batch's first token
++    const float *             theta;        // [tokens][2 x head_dim], at the batch's first token; or NULL (dit/252): no rope
++    const float *             no_rope;      // then this row of it, which turns nothing
+     bool                      pairs;        // dit/161: the rope turns neighbours (2j, 2j + 1), not (j, j + d/2)
+     float                     eps;
+     uint32_t                  head_dim;
+@@ -556,7 +557,7 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
+     for (uint32_t b = first; b < last; ++b) {
+         const uint32_t r0 = b * BLOCK;
+         const uint32_t r1 = hex_smin(r0 + BLOCK, st->n_rows);
+-        if (st->norm) {
++        if (st->norm && st->theta) {
+             hex_l2fetch(st->theta + (size_t) r1 * 2 * d, 2 * d * sizeof(float), 2 * d * sizeof(float), b + 1 < last ? BLOCK : 0);
+         }
+         const __fp16 * tile_row = st->tiles + (size_t) (r0 / 32) * st->n_heads * tiles_h * HTP_MM_HMX_TILE_N_ELMS;
+@@ -567,7 +568,7 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
+                 const float * th[BLOCK];
+                 for (uint32_t s = 0; s < BLOCK; ++s) {  // a short block's rows are the tile's padding: made, not stored
+                     out[s] = r0 + s < r1 ? st->dst + (size_t) h * st->head_stride + (size_t) (r0 + s) * st->row_stride : NULL;
+-                    th[s]  = st->theta + (size_t) (r0 + s < r1 ? r0 + s : r0) * 2 * d;
++                    th[s]  = st->theta ? st->theta + (size_t) (r0 + s < r1 ? r0 + s : r0) * 2 * d : st->no_rope;
+                 }
+                 for (uint32_t c = 0; c < tiles_h; ++c) {
+                     const HVX_Vector * t = (const HVX_Vector *) (ht + (size_t) c * HTP_MM_HMX_TILE_N_ELMS) + (r0 % 32) / 2;
+@@ -609,6 +610,177 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
      htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
  }
  
@@ -267,7 +304,7 @@ index 8b4ebe6..75ee938 100644
  // --- dit/136: the base product on the INT8 HMX ---
  
  typedef struct {
-@@ -769,9 +940,14 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -769,9 +941,14 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
      const struct htp_tensor * weight = octx->src[0];
      const struct htp_tensor * x      = octx->src[1];
      const int32_t             act    = octx->op_params[4];  // enum ggml_mul_mat_ex_act
@@ -284,7 +321,7 @@ index 8b4ebe6..75ee938 100644
      const struct htp_tensor * norm   = qknorm ? octx->src[2] : NULL;
      const struct htp_tensor * theta  = qknorm ? octx->src[9] : NULL;
      const struct htp_tensor * dst    = octx->dst;
-@@ -786,7 +962,6 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -786,7 +963,6 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
      const int      n_threads = kparams->n_threads;
      const size_t   mc        = (size_t) kparams->m_chunk;
      const size_t   nc        = (size_t) kparams->n_chunk;
@@ -292,7 +329,7 @@ index 8b4ebe6..75ee938 100644
      const bool     situ      = act == 1;
      // With the activation a chunk is the same columns of both halves, side by side in every buffer.
      const uint32_t n_parts   = situ || swiglu ? 2 : 1;
-@@ -794,7 +969,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -794,7 +970,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
      const size_t   nc_part   = nc / n_parts;
  
      if (n_lora > HTP_MM_EX_MAX_LORA || k % 32 != 0 || n % (32 * n_parts) != 0 || mc == 0 || nc == 0 || nc % (32 * n_parts) != 0 ||
@@ -301,16 +338,16 @@ index 8b4ebe6..75ee938 100644
          return -1;
      }
      if (swiglu && (!weight2 || n_lora || weight2->type != weight->type || weight2->ne[0] != k || weight2->ne[1] != n_part ||
-@@ -804,7 +979,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -804,7 +980,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
      const uint32_t head_dim = dst->ne[0];
      if (heads && (head_dim % 64 != 0 || head_dim > 256 || n % head_dim != 0 || nc % head_dim != 0 || dst->ne[1] != m ||
                    dst->ne[2] != n / head_dim || (dst->type != HTP_TYPE_F16 && dst->type != HTP_TYPE_F32) ||
 -                  (qknorm && (!norm || !theta)))) {
-+                  (qknorm && (!norm || (!theta && !rownorm))) || (rownorm && norm->ne[0] != n))) {
++                  (qknorm && !norm) || (rownorm && norm->ne[0] != n))) {
          return -1;
      }
  #if __HVX_ARCH__ >= 73
-@@ -841,6 +1016,9 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -841,6 +1017,9 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
      if ((act != 0 && act != 2 && x_scale != 1.0f) || (ws && (ws->type != HTP_TYPE_F32 || (n_ws != 1 && (n_ws != n || !(f8 || i8)))))) {
          return -1;
      }
@@ -320,14 +357,14 @@ index 8b4ebe6..75ee938 100644
      // dit/160: with an output step the weights' scales, one value each (SWIGLU has two weights), are the sources after the
      // LoRAs', and the HMX's own output scale takes them with fp8's 256: the step sees the product itself, as from any other type
      float part_ws[2] = { 1.0f, 1.0f };
-@@ -988,6 +1166,16 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -988,6 +1167,16 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
          }
  
      // chunk i's columns in one part, and its weight rows: part by part into buf
 +    // dit/252: a batch's squares, then its norms, and a row of theta that turns nothing: [1, 0, 0, 1] a pair
-+    float * const row_sums = rownorm ? (float *) memalign(128, (hex_align_up(mc, 32) + 2 * head_dim) * sizeof(float)) : NULL;
++    float * const row_sums = rownorm || (qknorm && !theta) ? (float *) memalign(128, (hex_align_up(mc, 32) + 2 * head_dim) * sizeof(float)) : NULL;
 +    float * const no_rope  = row_sums ? row_sums + hex_align_up(mc, 32) : NULL;
-+    if (rownorm && !row_sums) {
++    if ((rownorm || (qknorm && !theta)) && !row_sums) {
 +        return -1;
 +    }
 +    for (uint32_t c = 0; no_rope && c < 2 * head_dim; ++c) {
@@ -337,7 +374,7 @@ index 8b4ebe6..75ee938 100644
      #define MM_EX_COLS(i) hex_smin((size_t) n_part - (size_t) (i) * nc_part, nc_part)
      #define MM_EX_PUSH_WEIGHT(i, buf)                                                                                     \
          for (uint32_t s_ = 0; s_ < n_parts; ++s_) {                                                                       \
-@@ -1002,6 +1190,9 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -1002,6 +1191,9 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
      for (size_t mr = 0; mr < m; mr += mc) {
          const uint32_t n_rows      = (uint32_t) hex_smin((size_t) m - mr, mc);
          const uint32_t n_row_tiles = hmx_ceil_div(n_rows, 32);
@@ -347,7 +384,7 @@ index 8b4ebe6..75ee938 100644
  
          // 1. this batch's activation tiles
          struct activation_transfer_params act_params = {
-@@ -1289,6 +1480,35 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -1289,6 +1481,35 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
                      };
                      worker_pool_run_func(ctx->worker_pool, mm_ex_i8_to_tiles_worker, (void *) &tj, n_threads);
                  }
@@ -383,7 +420,15 @@ index 8b4ebe6..75ee938 100644
                  if (heads) {
                      mm_ex_heads_state_t st = {
                          .traces = ctx->trace,
-@@ -1328,7 +1548,30 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+@@ -1299,6 +1520,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                         .f16 = dst->type == HTP_TYPE_F16,
+                         .norm = norm ? (const float *) norm->data : NULL,
+                         .theta = theta ? (const float *) theta->data + mr * 2 * head_dim : NULL,
++                        .no_rope = no_rope,
+                         .pairs = act == 7,
+                         .head_dim = head_dim,
+                         .n_heads = n_cols / head_dim,
+@@ -1328,7 +1550,30 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
                                                        (int) dst_stride, 0, (int) n_cols, n_threads, gain / x_scale);
              }
          }
@@ -415,9 +460,22 @@ index 8b4ebe6..75ee938 100644
      #undef MM_EX_KEEP
      #undef MM_EX_I8_SCALES
 diff --git a/src/ggml.c b/src/ggml.c
-index ffac11e..b5f1d6f 100644
+index ffac11e..d324415 100644
 --- a/src/ggml.c
 +++ b/src/ggml.c
+@@ -3568,10 +3568,10 @@ struct ggml_tensor * ggml_mul_mat_ex_heads(
+         float                 eps,
+         enum ggml_type        type) {
+     GGML_ASSERT(type == GGML_TYPE_F32 || type == GGML_TYPE_F16);
+-    GGML_ASSERT(head_dim > 0 && w->ne[1] % head_dim == 0 && (norm == NULL) == (theta == NULL));
++    GGML_ASSERT(head_dim > 0 && w->ne[1] % head_dim == 0 && (norm != NULL || theta == NULL));
+     if (norm != NULL) {
+         GGML_ASSERT(norm->type == GGML_TYPE_F32 && ggml_nelements(norm) == head_dim);
+-        GGML_ASSERT(theta->type == GGML_TYPE_F32 && ggml_nelements(theta) >= x->ne[1] * 2 * head_dim);
++        GGML_ASSERT(theta == NULL || theta->type == GGML_TYPE_F32 && ggml_nelements(theta) >= x->ne[1] * 2 * head_dim);
+     }
+     struct ggml_tensor * result = ggml_mul_mat_ex(ctx, w, x, NULL, n_lora, down, up, scale, GGML_MUL_MAT_EX_NONE);
+     result->type  = type;
 @@ -3589,6 +3589,37 @@ struct ggml_tensor * ggml_mul_mat_ex_heads(
      return result;
  }

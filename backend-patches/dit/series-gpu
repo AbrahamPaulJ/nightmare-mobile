@@ -188,3 +188,4 @@ backend-patches/dit/250-decode-check-flat.sdcpp.patch
 backend-patches/dit/251-philox-stack.sdcpp.patch
 backend-patches/dit/252-mm-ex-bias-rownorm.ggml.patch
 backend-patches/dit/253-wan-fused.sdcpp.patch
+backend-patches/dit/254-anima-cross-fused.sdcpp.patch

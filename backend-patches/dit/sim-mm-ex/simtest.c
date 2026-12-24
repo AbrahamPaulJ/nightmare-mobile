@@ -226,7 +226,8 @@ static int run(uint8_t * vtcm, size_t vsize, int wtype, int K, int N, int M, int
 #endif
     o.src[0] = half[0]; o.src[1] = x; o.src[2] = b; o.dst = dst; o.op_params[0] = n_lora; o.op_params[4] = act; if (norm) { o.src[2] = norm; o.src[9] = theta; const float eps = 1e-6f; memcpy(&o.op_params[5], &eps, 4); }
     if (swiglu) o.src[9] = half[1];
-    if (rownorm) { o.src[3 + 2 * n_lora] = b; if (NO_ROPE) o.src[9] = NULL; }
+    if (rownorm) o.src[3 + 2 * n_lora] = b;
+    if (NO_ROPE) o.src[9] = NULL;
     float * wsv = calloc(N, 4); struct htp_tensor * wst = NULL;
     if (X_SCALE != 1.0f || WS) {
         memcpy(&o.op_params[act == 6 ? 8 : 6], &X_SCALE, 4);  // dit/173: SWIGLU's is after the activation
@@ -553,6 +554,9 @@ int main(void) {
     if (CASE == 72) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 2, r4, s2, true, true, 8, true); }
     if (CASE == 73) { NO_ROPE = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 39, 32, 128, 0, r1, s1, false, false, 8, false); }
     if (CASE == 74) { NO_ROPE = 1; bad += run(v, vs, HTP_TYPE_F16, 256, 256, 70, 64, 128, 0, r1, s1, true, false, 8, true); }
+    // dit/254: a norm a head, no rope (Anima's cross-attention)
+    if (CASE == 75) { NO_ROPE = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 1, r1, s1, false, false, 7, false); }
+    if (CASE == 76) { NO_ROPE = 1; I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 37, 64, 128, 0, r1, s1, false, false, 7, true); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }

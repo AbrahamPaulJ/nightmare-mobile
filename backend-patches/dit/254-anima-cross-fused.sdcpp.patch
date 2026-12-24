@@ -1,0 +1,33 @@
+diff --git a/src/model/diffusion/anima.hpp b/src/model/diffusion/anima.hpp
+index 53ee82e..6c8ae71 100644
+--- a/src/model/diffusion/anima.hpp
++++ b/src/model/diffusion/anima.hpp
+@@ -292,6 +292,28 @@ namespace Anima {
+                 }
+             }
+ 
++            // nightmare (dit/254): the cross-attention's as well, normed a head at a time and never roped. NM_ANIMA_CROSS_FUSED=0: apart.
++            static const bool cross_apart = [] {
++                const char* e = getenv("NM_ANIMA_CROSS_FUSED");
++                return e != nullptr && atoi(e) == 0;
++            }();
++            if (!apart && !cross_apart && pe_q == nullptr && pe_k == nullptr && tap == nullptr && ctx->flash_attn_enabled && ctx->backend != nullptr) {
++                auto project = [&](Linear& proj, ggml_tensor* x, AnimaQKNorm* norm, ggml_type type) {
++                    ggml_tensor* nw = norm != nullptr ? norm->weight(ctx) : nullptr;
++                    return proj.forward_fused(ctx, x, [&](ggml_tensor* w, int n_lora, ggml_tensor** down, ggml_tensor** up, const float* scale) {
++                        ggml_tensor* out = ggml_mul_mat_ex_heads(ctx->ggml_ctx, w, x, n_lora, down, up, scale, head_dim, nw, nullptr, norm != nullptr ? norm->epsilon() : 0.f, type);
++                        return nw != nullptr ? ggml_mul_mat_ex_set_rope_pairs(out) : out;
++                    });
++                };
++                ggml_tensor* qf    = project(*q_proj, hidden_states, q_norm.get(), GGML_TYPE_F32);
++                ggml_tensor* kf    = qf != nullptr ? project(*k_proj, encoder_hidden_states, k_norm.get(), GGML_TYPE_F16) : nullptr;
++                ggml_tensor* vf    = kf != nullptr ? project(*v_proj, encoder_hidden_states, nullptr, GGML_TYPE_F16) : nullptr;
++                ggml_tensor* fused = vf != nullptr ? attend_heads(ctx, qf, kf, vf, head_dim, head_dim * num_heads) : nullptr;
++                if (fused != nullptr) {
++                    return out_proj->forward(ctx, fused);
++                }
++            }
++
+             auto q = q_proj->forward(ctx, hidden_states);
+             auto k = k_proj->forward(ctx, encoder_hidden_states);
+             auto v = v_proj->forward(ctx, encoder_hidden_states);

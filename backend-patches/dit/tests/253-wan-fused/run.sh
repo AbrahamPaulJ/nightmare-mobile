@@ -1,7 +1,7 @@
 #!/bin/bash
-# dit/253 without any model file: small.cpp's Wan block, fused against separate, whole and in chunks of tokens. usage: run.sh <sd.cpp tree with the series applied>
+# dit/253 and dit/254 without any model file: small.cpp's Wan block, fused against separate, whole and in chunks of tokens, and Anima's cross-attention. usage: run.sh <sd.cpp tree with the series applied>
 # Must hold: 7 fused ops (21 in chunks), none with NM_WAN_FUSED=0 or with the backend's fusions off, the separate path's numbers to 0.2 %;
-# and a copy that norms k with q's weights is caught.
+# 3 for Anima; and a copy that norms Wan's k with q's weights is caught.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); src=$(cd "$1" && pwd); w=${KEEP:-$(mktemp -d)}; mkdir -p "$w"
 trap 'echo "FAIL: line $LINENO, exit $?"' ERR; [ -n "${KEEP:-}" ] || trap 'rm -rf "$w"' EXIT
@@ -16,12 +16,13 @@ export NM_WAN_GELU_EXACT=1  # the CPU's own GELU
 one() { local o=$1; shift; env "$@" | tail -1 > "$o.txt"; }
 one sep NM_WAN_FUSED=0 ./good sep.bin; one fus ./good fus.bin; one off GGML_HEXAGON_OPFUSION=0 ./good off.bin
 one chu NM_WAN_TOKEN_CHUNK=40 ./good chu.bin; one bad ./wrong bad.bin
+one ase NM_ANIMA_CROSS_FUSED=0 ./good ase.bin anima; one afu ./good afu.bin anima
 python3 - <<'P'
 import sys, array
 r = lambda n: array.array("f", open(n + ".bin", "rb").read()); s = r("sep")
-e = {n: (sum((x - y)**2 for x, y in zip(r(n), s)) / sum(y*y for y in s))**.5 for n in ("fus", "off", "chu", "bad")}
-n = {k: int(open(k + ".txt").read().split()[1]) for k in ("sep", "fus", "off", "chu")}
+e = {n: (sum((x - y)**2 for x, y in zip(r(n), t)) / sum(y*y for y in t))**.5 for n, t in (("fus", s), ("off", s), ("chu", s), ("bad", s), ("afu", r("ase")))}
+n = {k: int(open(k + ".txt").read().split()[1]) for k in ("sep", "fus", "off", "chu", "ase", "afu")}
 print("fused ops", n, "relative error", {k: round(v, 6) for k, v in e.items()})
-ok = n == {"sep": 0, "fus": 7, "off": 0, "chu": 21} and e["fus"] < .002 and e["chu"] < .002 and e["off"] == 0 and e["bad"] > .01
+ok = n == {"sep": 0, "fus": 7, "off": 0, "chu": 21, "ase": 0, "afu": 3} and e["fus"] < .002 and e["chu"] < .002 and e["afu"] < .002 and e["off"] == 0 and e["bad"] > .01
 print("PASS" if ok else "FAIL"); sys.exit(not ok)
 P

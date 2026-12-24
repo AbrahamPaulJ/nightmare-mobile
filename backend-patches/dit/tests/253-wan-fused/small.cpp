@@ -1,4 +1,4 @@
-// dit/253: one Wan block with random weights on the CPU. usage: small <out.bin>; prints how many fused ops its graph has.
+// dit/253: one Wan block with random weights on the CPU; with a second argument, dit/254: Anima's cross-attention. usage: small <out.bin> [anima]; prints how many fused ops its graph has.
 // NM_WAN_FUSED=0 builds the separate ops, NM_WAN_TOKEN_CHUNK=40 takes the 14B's path in chunks of tokens.
 #include <cstdio>
 #include <random>
@@ -6,14 +6,17 @@
 #include "ggml-backend.h"
 #include "ggml-cpu.h"
 #include "model/diffusion/wan.hpp"
+#include "model/diffusion/anima.hpp"
 
-int main(int, char** argv) {
+int main(int argc, char** argv) {
     const int64_t dim = 512, heads = 4, d = dim / heads, n = 120, text = 50;
     ggml_backend_t cpu = ggml_backend_cpu_init();
     ggml_context* pc   = ggml_init({16 << 20, nullptr, true});
     ggml_context* gc   = ggml_init({64 << 20, nullptr, true});
     WAN::WanAttentionBlock block(true, dim, 1024, heads, true, true);
-    block.init(pc);
+    Anima::AnimaAttention cross(dim, dim, heads, d);
+    const bool anima = argc > 2;
+    anima ? cross.init(pc) : block.init(pc);
     std::mt19937 rng(7);
     std::normal_distribution<float> normal;
     auto fill = [&](ggml_tensor* t, float scale, float mean = 0.f) {
@@ -27,7 +30,7 @@ int main(int, char** argv) {
     auto pe  = ggml_new_tensor_4d(pc, GGML_TYPE_F32, 2, 2, d / 2, n);
     ggml_backend_alloc_ctx_tensors(pc, cpu);
     std::map<std::string, ggml_tensor*> weights;
-    block.get_param_tensors(weights, "a");
+    anima ? cross.get_param_tensors(weights, "a") : block.get_param_tensors(weights, "a");
     for (auto& [name, w] : weights) {
         const bool norm = name.find("norm") != std::string::npos, bias = name.find("bias") != std::string::npos;
         norm && !bias ? fill(w, 0.2f, 1.f) : fill(w, bias ? 0.5f : 0.04f);
@@ -41,7 +44,7 @@ int main(int, char** argv) {
     ggml_backend_tensor_set(pe, rope.data(), 0, ggml_nbytes(pe));
     GGMLRunnerContext ctx;
     ctx.backend = cpu; ctx.ggml_ctx = gc; ctx.flash_attn_enabled = true;
-    ggml_tensor* out   = ggml_cont(gc, block.forward(&ctx, x, e, pe, c));
+    ggml_tensor* out   = ggml_cont(gc, anima ? cross.forward(&ctx, x, c) : block.forward(&ctx, x, e, pe, c));
     ggml_cgraph* graph = ggml_new_graph(gc);
     ggml_build_forward_expand(graph, out);
     ggml_backend_alloc_ctx_tensors(gc, cpu);
