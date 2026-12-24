@@ -52,6 +52,11 @@ internal class ModelFiles(val dirName: String, val base: String, val files: List
 
     fun install(context: Context, label: String, onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean) {
         dir(context).mkdirs()
+        // ⚠ downloads-4: Music's 4-5 GB and Describe's 2.8 GB ran /data down to 0 bytes before a raw ENOSPC (the
+        // parallel `.mt` is sparse, so nothing fails early). What is already here, partials included, is not asked for.
+        ModelInstaller.requireFreeSpace(dir(context), files.sumOf { (p, size) ->
+            (size - ModelInstaller.partialBytes(file(context, p))).coerceAtLeast(0L)
+        })
         var before = 0L
         for ((path, size) in files) {
             val target = file(context, path)
