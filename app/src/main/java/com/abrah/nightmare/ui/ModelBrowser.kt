@@ -312,7 +312,9 @@ internal fun kindLabel(k: ModelKind): String = stringResource(
 /** ⭐ A pill: filled violet when on, a quiet outline when off — the concept's chips. */
 @Composable
 internal fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
+    // ⭐ The selectable Surface, so TalkBack says which pill is on, not only the fill (review accessibility-and-small-screens-3).
     Surface(
+        selected = selected,
         onClick = onClick,
         shape = RoundedCornerShape(50),
         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,

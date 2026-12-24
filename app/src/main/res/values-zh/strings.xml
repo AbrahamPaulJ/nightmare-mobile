@@ -542,6 +542,7 @@
     </plurals>
     <string name="results_cd_share_flow">分享生成它的流程</string>
     <string name="results_cd_clip">视频</string>
+    <string name="results_cd_picked">已选中</string>
     <string name="results_unreadable">无法读取此图片</string>
     <string name="results_info">信息</string>
     <string name="results_copy_all">全部复制</string>

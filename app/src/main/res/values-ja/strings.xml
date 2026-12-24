@@ -556,6 +556,7 @@
     </plurals>
 <string name="results_cd_share_flow">生成したフローを共有</string>
 <string name="results_cd_clip">クリップ</string>
+<string name="results_cd_picked">選択中</string>
 <string name="results_unreadable">この画像を読み取れません</string>
 <string name="results_info">情報</string>
 <string name="results_copy_all">すべてコピー</string>

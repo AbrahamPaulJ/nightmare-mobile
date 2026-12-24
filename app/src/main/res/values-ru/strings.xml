@@ -557,6 +557,7 @@
     </plurals>
     <string name="results_cd_share_flow">поделиться создавшим результат процессом</string>
     <string name="results_cd_clip">клип</string>
+    <string name="results_cd_picked">отмечено</string>
     <string name="results_unreadable">не удаётся прочитать изображение</string>
     <string name="results_info">Сведения</string>
     <string name="results_copy_all">Копировать всё</string>

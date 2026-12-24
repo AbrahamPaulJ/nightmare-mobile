@@ -73,6 +73,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
@@ -1379,6 +1380,7 @@ private fun HistoryThumb(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val pickedWord = stringResource(R.string.results_cd_picked)
     Box(
         Modifier
             .aspectRatio(1f)
@@ -1387,7 +1389,12 @@ private fun HistoryThumb(
             // ⭐ "In the frame" as `selected`, so a test can see which thumb the frame shows.
             .testTag(RESULT_THUMB_TAG)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .semantics { selected = inFrame },
+            // ⭐ A multi-select pick is said too, as words, so `selected` keeps meaning the frame (review
+            // accessibility-and-small-screens-3).
+            .semantics {
+                selected = inFrame
+                if (picked) stateDescription = pickedWord
+            },
     ) {
         thumb?.let {
             Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -1532,10 +1539,14 @@ fun ResultInfoDialog(
         return this
             .clip(RoundedCornerShape(6.dp))
             .background(MaterialTheme.colorScheme.primary.copy(alpha = if (on) 0.28f else 0.08f))
+            // ⭐ A picked row wears an edge, not only a deeper tint, and says it is picked (review
+            // accessibility-and-small-screens-3).
+            .then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp)) else Modifier)
             .combinedClickable(
                 onClick = { if (selected.isNotEmpty()) toggle(i) },
                 onLongClick = { toggle(i) },
             )
+            .semantics { this.selected = on }
             .padding(horizontal = 4.dp, vertical = 2.dp)
     }
     AlertDialog(

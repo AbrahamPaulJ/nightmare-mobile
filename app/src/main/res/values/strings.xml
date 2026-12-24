@@ -570,6 +570,7 @@
     </plurals>
     <string name="results_cd_share_flow">share the flow that made it</string>
     <string name="results_cd_clip">a clip</string>
+    <string name="results_cd_picked">in the selection</string>
     <string name="results_unreadable">can\'t read this picture</string>
     <string name="results_info">Info</string>
     <string name="results_copy_all">Copy all</string>

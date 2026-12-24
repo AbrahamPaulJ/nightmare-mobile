@@ -32,6 +32,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.filled.Close
@@ -429,8 +432,11 @@ fun SwipeTabs(
                             .background(MaterialTheme.colorScheme.outlineVariant),
                     )
                 }
+                // ⭐ A selectable tab, so TalkBack hears which is open, not only the colour (review accessibility-and-small-screens-3).
                 Surface(
+                    selected = on,
                     onClick = { scope.launch { state.animateScrollToPage(i) } },
+                    modifier = Modifier.semantics { role = Role.Tab },
                     shape = RoundedCornerShape(20.dp),
                     color = if (on) {
                         MaterialTheme.colorScheme.secondaryContainer

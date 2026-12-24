@@ -541,6 +541,7 @@
     </plurals>
     <string name="results_cd_share_flow">그것을 만든 플로우 공유</string>
     <string name="results_cd_clip">클립</string>
+    <string name="results_cd_picked">선택됨</string>
     <string name="results_unreadable">이 그림을 읽을 수 없습니다</string>
     <string name="results_info">정보</string>
     <string name="results_copy_all">모두 복사</string>
