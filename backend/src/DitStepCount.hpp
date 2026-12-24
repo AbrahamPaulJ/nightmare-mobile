@@ -9,14 +9,6 @@
 // whole render (TG-052, reproduced on the S25 with `all=disk`, 2026-12-18; at 8 steps an 8-tensor segment
 // does the same).
 //
-// The VAE's tiles (0, then 1..n tiles, the same shape as the sampler's steps) never reach here with a total: the
-// engine wrapper (local-dream's DitEngine.cpp forward_progress, v3.0.0-alpha.4) routes every callback outside its
-// sampling window, "generating image:" to "sampling completed", as total 0, and offer() drops a total of 0. The pinned
-// engine logs that window after the reference and img2img encodes and before the decode, so an encode of exactly
-// `steps` tiles is not counted (TG-019, read 2026-12-24). No rule here could tell such tiles from steps by their
-// numbers alone (the loader also reports partway counts); ⚠ an engine pin that moves "generating image:" before the
-// encodes brings that bug back, so check the log order when the pin moves.
-//
 // ⇒ A sampler step counts only when it is the next one: the sampler reports every step in turn (Euler,
 // Heun's paired calls, Spectrum's predicted steps, an img2img's trimmed schedule), a loader's segment jumps
 // from 0 to its total. ⚠ Except a route that reports steps scaled: dit/116's `mossrun` (8 Gen 1,
