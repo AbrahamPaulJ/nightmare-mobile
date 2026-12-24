@@ -777,6 +777,8 @@
     <string name="wan_gen1_note">Experimental on the %1$s: clips from text or a picture, up to %2$s s long, tested on another phone set up to run like it, not on a real one yet. The first clip adds a 5.1 GB copy of the model for the NPU</string>
     <string name="moss_experimental">Experimental on the %1$s: not run on a real one yet</string>
     <string name="wan_int8_blocked">Wan video on the %1$s needs the NPU\'s 8-bit mode, which is switched off or failed its check on this phone</string>
+    <string name="video_fp16_blocked">%1$s needs the NPU\'s 16-bit mode, which failed its check on this phone</string>
+    <string name="run_hmx_wrong_stop">This phone\'s NPU matrix unit failed its check, and %1$s has no other way to run on it</string>
     <string name="test_npu">Test the NPU</string>
     <string name="diagnose">Diagnose</string>
     <string name="diagnose_note">This picture came back one flat colour. Diagnose renders a small picture up to %1$d times, each with one part moved off the NPU, and adds which ones come back clean to this report. About 10 to 25 minutes.</string>
@@ -1643,6 +1645,7 @@
     <string name="run_end_failed">Run failed after %1$s</string>
     <string name="run_moss_layout">rendering with its layout</string>
     <string name="run_decoded_twice">the picture came out as static, so it was decoded once more</string>
+    <string name="run_clip_flat">This clip came out as one colour (RGB %1$s)</string>
     <string name="run_auto_retry">the app adjusted itself to this phone. Running once more</string>
     <string name="run_layout_outside">the layout boxes are outside the picture. Move them onto it</string>
     <string name="layout_tab">Layout</string>
