@@ -370,6 +370,8 @@ fun NodeInspector(
     onTranslate: ((node: String, param: String, done: (String) -> Unit) -> Unit)? = null,
     /** ⭐⭐ The prompt enhancer (`docs/FLORENCE.md` §7): Qwen3-VL rewrites the prompt; done(null) when it could not. */
     onEnhance: ((node: String, param: String, seed: Int, done: (String?) -> Unit) -> Unit)? = null,
+    /** ⭐ TG-009: the shipped prompt model's download popup, from the Enhance and Describe dialogs' link. */
+    onGetPromptModel: (() -> Unit)? = null,
     /**
      * ⭐⭐ Describe a picture into words for the prompt (`docs/FLORENCE.md`) —
      * `HarnessViewModel.describePicture`: a canvas image id or a photo URI and a
@@ -747,6 +749,7 @@ fun NodeInspector(
             onAutoSubject = onAutoSubject,
             onTranslate = onTranslate,
             onEnhance = onEnhance,
+            onGetPromptModel = onGetPromptModel,
             onDescribe = onDescribe,
             parserInstalled = parserInstalled,
             parserRow = parserRow,
@@ -1005,7 +1008,7 @@ internal fun NodeInspectorBody(
      */
     describeVision: com.abrah.nightmare.DescribeMode? = null,
     /** ⚠ Whether a mode's model is on the phone — the tests answer for it. */
-    describeReady: (com.abrah.nightmare.DescribeMode) -> Boolean = { it.model.installed },
+    describeReady: (com.abrah.nightmare.DescribeMode) -> Boolean = { it.ready() },
     installedModels: List<CheckpointChoice> = emptyList(),
     onSetModel: (String, String) -> Unit = { _, _ -> },
     /** The picture this node is showing, if any. */
@@ -1175,6 +1178,8 @@ internal fun NodeInspectorBody(
     onTranslate: ((node: String, param: String, done: (String) -> Unit) -> Unit)? = null,
     /** ⭐⭐ The prompt enhancer (`docs/FLORENCE.md` §7): Qwen3-VL rewrites the prompt; done(null) when it could not. */
     onEnhance: ((node: String, param: String, seed: Int, done: (String?) -> Unit) -> Unit)? = null,
+    /** ⭐ TG-009: the shipped prompt model's download popup, from the Enhance and Describe dialogs' link. */
+    onGetPromptModel: (() -> Unit)? = null,
     /**
      * ⭐⭐ Describe a picture into words for the prompt (`docs/FLORENCE.md`) —
      * `HarnessViewModel.describePicture`: a canvas image id or a photo URI and a
@@ -3138,6 +3143,7 @@ internal fun NodeInspectorBody(
                         visionMode = describeVision,
                         isReady = describeReady,
                         onDescribe = onDescribe,
+                        onGetPromptModel = onGetPromptModel,
                         onWrite = { text ->
                             onSetParam(nodeId, name, text)
                             show(text)
@@ -3154,6 +3160,7 @@ internal fun NodeInspectorBody(
                         visionMode = com.abrah.nightmare.DescribeMode.VLM_FLAWS,
                         isReady = describeReady,
                         onDescribe = onDescribe,
+                        onGetPromptModel = onGetPromptModel,
                         onWrite = { text ->
                             onSetParam(nodeId, name, text)
                             show(text)
@@ -3166,6 +3173,7 @@ internal fun NodeInspectorBody(
                     EnhanceToggle(
                         prompt = current,
                         onEnhance = { seed, done -> onEnhance(nodeId, name, seed, done) },
+                        onGetPromptModel = onGetPromptModel,
                         onWrite = { text ->
                             onSetParam(nodeId, name, text)
                             show(text)

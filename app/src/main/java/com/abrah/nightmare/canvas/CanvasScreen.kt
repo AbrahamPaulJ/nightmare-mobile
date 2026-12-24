@@ -361,6 +361,8 @@ fun CanvasScreen(
     onTranslate: ((node: String, param: String, done: (String) -> Unit) -> Unit)? = null,
     /** ⭐⭐ The prompt enhancer (`docs/FLORENCE.md` §7): Qwen3-VL rewrites the prompt; done(null) when it could not. */
     onEnhance: ((node: String, param: String, seed: Int, done: (String?) -> Unit) -> Unit)? = null,
+    /** ⭐ TG-009: the shipped prompt model's download popup, from the Enhance and Describe dialogs' link. */
+    onGetPromptModel: (() -> Unit)? = null,
     /**
      * ⭐⭐ Describe a picture into words for the prompt (`docs/FLORENCE.md`) —
      * `HarnessViewModel.describePicture`: a canvas image id or a photo URI and a
@@ -726,6 +728,7 @@ fun CanvasScreen(
         onAutoSubject = onAutoSubject,
         onTranslate = onTranslate,
         onEnhance = onEnhance,
+        onGetPromptModel = onGetPromptModel,
         onDescribe = onDescribe,
         parserInstalled = parserInstalled,
         parserRow = parserRow,
