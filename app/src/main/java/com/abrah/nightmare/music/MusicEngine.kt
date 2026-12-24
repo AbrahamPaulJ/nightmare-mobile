@@ -30,18 +30,20 @@ object MusicEngine {
     const val TRANSCRIBE = "yue-transcribe"
 
     /**
-     * ⭐ The CI run the files come from (private branch `ace-ci`: acestep.cpp `973517b` + ggml-hexagon, patches 001-011);
+     * ⭐ The CI run the files come from (private branch `ace-ci`: acestep.cpp `973517b` + ggml-hexagon, patches 001-012);
      * the version stamp. 004: SIN on the NPU, so the VAE's snake stays there (3 min: 159 s to 129 s on the S25). 005:
      * `ACE_MLP_SCALE` ([MusicNode]), the fp16 guard that lets the CondEncoder run on HTP0 (`docs/MUSIC.md` §8). 006:
      * `ACE_PREVIEW_PCM`, each VAE tile's audio for the live preview ([MusicPreview]). 007: a LoRA merged on the CPU (on
      * HTP0 the merge asserted, `docs/MUSIC.md` §9). 008: the VAE's transposed convs as convs the NPU has. 009: the NPU's
      * 8-bit matmul scales its inputs in f32, which lets the planner run there (YuE2 uses the same skels). 010: no MLP
      * scale on the planner's single steps. 011: weights larger than the NPU's address space are mapped in turns (XL and YuE2 on
-     * v75 and v73, `docs/MUSIC.md` §12); host code only, the skels are byte for byte run 50301378137's. `yue-synth` and `yue-transcribe` (covers) from `yue-ci` run
-     * 50933671537 (005 is ace's 011; patch 002 `YUE_PREVIEW_PCM`, 003 the LoRA merge on the CPU, 004 a slip of the beat costs its beat and not the
-     * cover, TG-056).
+     * v75 and v73, `docs/MUSIC.md` §12); host code only, the skels are byte for byte run 50301378137's. 012: `ace-synth` and `ace-lm` leave
+     * through `_exit` once their output is closed, so exit() never runs the static destructors with the NPU session open (an exit 139
+     * after "All done" on v81, TG-017, `docs/MUSIC.md` §0c); host code only again. `yue-synth` and `yue-transcribe` (covers) from `yue-ci` run
+     * 51491233958 (005 is ace's 011; patch 002 `YUE_PREVIEW_PCM`, 003 the LoRA merge on the CPU, 004 a slip of the beat costs its beat and not the
+     * cover, TG-056; 006 is ace's 012, the `_exit`).
      */
-    const val BUILD = "ace-ci-50933671026"
+    const val BUILD = "ace-ci-51489554344"
 
     /**
      * Every file, its exact size and sha256 as CI built it (`tools/stage_music_engine.py` checks them when staging).
@@ -50,10 +52,10 @@ object MusicEngine {
      * byte for byte (`keepDebugSymbols`), so their sizes hold on the phone.
      */
     internal val FILES: List<Triple<String, Long, String>> = listOf(
-        Triple(MAIN, 28_263_296L, "34671dc146d34cd6e3120897b7063d4f56bad945a5496fe5d2a4ddecac890f33"),
-        Triple(LM, 27_374_872L, "f4bd664abedbc851d0c0160c742c259f81d5a4adecf5fff6d6d33f4f3c70616e"),
-        Triple(YUE, 27_180_280L, "fa3921a6ba85a9863032f0a356e59751b07b61298b1e6232ad762322bdfa3b8d"),
-        Triple(TRANSCRIBE, 25_571_968L, "934ab288fa3a3f850a896f518d154b6f3f4c3ccc4901f88b3e280ae1023c96d2"),
+        Triple(MAIN, 28_262_712L, "9d427d1072f3e74cac8fcb393fb12a0b4ee544a4413bfd574a3a753b6998251e"),
+        Triple(LM, 27_370_552L, "3181e964a1189be064283b656e5fa327ea6c64846063593ff678e470d9a997ab"),
+        Triple(YUE, 27_179_832L, "db2ee07cba235ba5ef1b9c69ea5f714b44b28bfd839ac9f5d4fd06a868604237"),
+        Triple(TRANSCRIBE, 25_572_848L, "1e8e19195ca78acc4955926b3008a6ba905628657988928d337d4d2d42fd1cb6"),
         Triple("libggml-htp-v73.so", 966_248L, "e32c9f3998972f44ce4ecd48a024e732bf3cc1ceb2511378feac5517fbd9af80"),
         Triple("libggml-htp-v75.so", 966_248L, "a6d22446c95b6c9f19e927bf50fa7843164cc876c159066cab9b60ea3f7311b9"),
         Triple("libggml-htp-v79.so", 986_824L, "8b5c2de602eed54436e0d1ec020084e2ed64541e2e6bb688d566e426d7c66a0b"),
@@ -62,20 +64,20 @@ object MusicEngine {
 
     /**
      * ⭐ ACE-Music V1 Flash's engine ([MusicModel.FLASH_FILE]): audio.cpp's CLI (ShugoAI, Apache-2.0), the `ace_music`
-     * family only, from the public CI branch `flash-ci` with its patches 001 to 009: each module on its own device with the
+     * family only, from the public CI branch `flash-ci` with its patches 001 to 010: each module on its own device with the
      * CPU fallback capped (001), the DiT, the decoder and the LM's layers on the NPU (002, 004, 005, 007 to 009), one module
-     * loaded at a time (003).
+     * loaded at a time (003), and an `_exit` once the song is written, its `audio_out=` line flushed first (010, as ace-ci 012).
      * ⚠ Its own ggml, so its own Hexagon skels in its own folder ([flashDir]), and the NDK's `libomp.so`, which the CLI
      * loads by that name. `docs/MUSIC.md` §10.
      */
     const val FLASH = "flash-cli"
 
     /** ⭐ The CI run Flash's files come from: the version stamp of [flashDir]. */
-    const val FLASH_BUILD = "flash-ci-50326710147"
+    const val FLASH_BUILD = "flash-ci-51491687746"
 
     /** Flash's files, as [FILES]: sizes and sha256 as CI built them; the skels and `libomp.so` ship byte for byte. */
     internal val FLASH_FILES: List<Triple<String, Long, String>> = listOf(
-        Triple(FLASH, 5_604_624L, "eea04622ae051c4fe5bc50666eb286a6499afc8d8b8197e6d49c015870b234ff"),
+        Triple(FLASH, 5_605_016L, "eade229367e044baf94bd1a482d33d2d0bdd17726718d515a27cb875aae8cc21"),
         Triple("libomp.so", 1_234_864L, "b0b507bb9e89360304272ba335d5fb2f6661f88842c2b3c749474cb7b8acda76"),
         Triple("libggml-htp-v73.so", 399_816L, "0f77bc78ae61aaa80ba389e6adde82fa0653b8bc8de052193469c1ff1e30e1a6"),
         Triple("libggml-htp-v75.so", 354_440L, "3dbd76012158a9faf3acdb99a63025d17ae625c6af640f6419eb845e179332ad"),
