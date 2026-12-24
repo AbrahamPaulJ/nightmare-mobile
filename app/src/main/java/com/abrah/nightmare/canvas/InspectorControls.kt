@@ -1140,7 +1140,9 @@ internal fun SliderRow(
     // ⭐ Audit A10-6: a value past the track's end (100 steps read from an imported picture) is what the Run uses, so it is
     // the number shown, with the thumb at the end. ⚠ Not clamped: that would change the picture's recipe.
     // ⚠ Except where the run itself cuts it there ([Widget.cutsPastMax]): then the end IS what runs.
-    val told = if (value > max && !widget.cutsPastMax) value else shown
+    val told = (if (value > max && !widget.cutsPastMax) value else shown)
+        // ⭐ ...and a number the run raises ([Widget.leastAboveZero]) shows what it is raised to.
+        .let { if (isInt) widget.raised(it.roundToInt()).toFloat() else it }
     // ⭐⭐ A [Widget.fine] slider is NOT linear in its value: the track position
     // is the square root of the normalised value, so the bottom of the range
     // gets far more travel. On cfg 1..20 that turns the 1.0-2.0 band from 5% of
@@ -1175,7 +1177,7 @@ internal fun SliderRow(
                 onSet(
                     if (isInt && step != null && step > 0) {
                         (min + ((v - min) / step).roundToInt() * step).roundToInt().coerceIn(min.roundToInt(), max.roundToInt()).toString()
-                    } else if (isInt) v.roundToInt().toString() else fixed(v, decimalsAt(v))
+                    } else if (isInt) widget.raised(v.roundToInt()).toString() else fixed(v, decimalsAt(v))
                 )
             },
             valueRange = min..max,

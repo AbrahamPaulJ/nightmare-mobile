@@ -70,6 +70,9 @@ object MusicNode : NodeType {
     const val YUE = "yue2"
     const val FLASH = "flash"
 
+    /** ⭐ The slowest Tempo the request takes: a lower one runs at this, never as Auto (review knob-parity-8). */
+    const val BPM_MIN = 30
+
     /**
      * ⭐ The knobs a model does not read, hidden on the page (`hiddenKnob`): YuE2 has no tempo or key in its request.
      * ⭐ ACE-Music V1 Flash reads the lyrics, length, seed and steps: it plans tempo, key and structure itself
@@ -155,7 +158,8 @@ object MusicNode : NodeType {
         Widget(MODEL, "string", TURBO, options = listOf(TURBO, XL, YUE, FLASH) + MusicImports.ids, hintRes = R.string.hint_music_model),
         Widget(LYRICS, "string", "", hintRes = R.string.hint_music_lyrics),
         Widget(SECONDS, "string", DEFAULT_SECONDS, options = LENGTHS, hintRes = R.string.hint_music_seconds),
-        Widget(BPM, "int", "0", 0.0, 300.0, hintRes = R.string.hint_music_bpm),
+        // ⭐ 1 to 29 run at 30, and the slider says so ([BPM_MIN], review knob-parity-8).
+        Widget(BPM, "int", "0", 0.0, 300.0, hintRes = R.string.hint_music_bpm, leastAboveZero = BPM_MIN),
         Widget(KEY, "string", MusicAudio.AUTO_KEY, options = MusicAudio.KEYS, hintRes = R.string.hint_music_key),
         Widget("seed", "int", "0", hintRes = R.string.hint_music_seed),
         // ⭐ Testers' asks (Saved #8752-8754): skip the planner, the steps, and the song as an MP3 file.
@@ -184,7 +188,7 @@ object MusicNode : NodeType {
         seconds = (p[SECONDS]?.toDoubleOrNull()?.toInt() ?: DEFAULT_SECONDS.toInt())
             .coerceIn(5, LENGTHS.last().toInt()),
         seed = com.abrah.nightmare.clipSeedOf(p["seed"]),
-        bpm = p[BPM]?.toIntOrNull()?.takeIf { it in 30..300 } ?: 0,
+        bpm = p[BPM]?.toIntOrNull()?.let { if (it in 1 until BPM_MIN) BPM_MIN else it }?.takeIf { it in BPM_MIN..300 } ?: 0,
         key = MusicAudio.keyOf(p[KEY]),
         planner = p[PLANNER] != "false",
         steps = MusicAudio.stepsFor(p[STEPS]?.toDoubleOrNull()?.toInt(), isYue(p[MODEL]), isFlash(p[MODEL])),
