@@ -1024,6 +1024,7 @@
     <string name="post_no_memory">не хватило памяти телефона</string>
     <string name="run_no_memory">Не хватило памяти телефона. Уменьшите размер или закройте другие приложения и запустите снова.</string>
     <string name="run_threw">Запуск остановился из-за ошибки (%1$s). Запустите снова или поделитесь отчётом.</string>
+    <string name="run_cancelled">отменено</string>
     <string name="cd_look_back">Предыдущий вариант</string>
     <string name="cd_look_forward">Следующий вариант</string>
     <string name="post_processing">Постобработка</string>

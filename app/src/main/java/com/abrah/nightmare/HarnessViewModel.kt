@@ -13068,8 +13068,15 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 // would otherwise swallow a cancellation and report it as a
                 // crash -- and a coroutine that eats its own CancellationException
                 // leaves the scope believing the job is still alive.
+                // ⭐ Review four, the owner's call (2026-12-24): the bar says so for a Run or a batch only, in the person's
+                // language. It said "cancelled" in English in all five, and after ANY cancelled run: an upscale or a face
+                // edit stopped in Results wrote it on the canvas's bar, over whatever the last Run had left there.
+                // ⚠ Every other label leaves the bar as it showed.
                 // ⭐ A stopped enlargement is back at the look before it: nothing went wrong, so nothing is said in red.
-                runError = if (label == POST_RUN) null else "cancelled"
+                when (label) {
+                    "canvas", "batch" -> runError = text(R.string.run_cancelled)
+                    POST_RUN -> runError = null
+                }
                 say("$label cancelled")
                 // ⚠⚠ A DiT engine that has said nothing for [STUCK_QUIET_MS] is stuck INSIDE a DSP call: it only
                 // notices a hang-up between steps, so it would run on, and every later request queued behind it
