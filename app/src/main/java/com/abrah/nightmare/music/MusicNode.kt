@@ -853,10 +853,12 @@ object MusicNode : NodeType {
         // ⭐ The MP3 goes to the phone's Music folder as it is, beside the clip in Results (Saved #8754).
         // ⭐ Review error-paths-3: also with MP3 off when the clip below fails, so minutes of song are not lost to it.
         fun toMusic(): Boolean {
-            val mp3 = if (fromEngine) wav else File(dir, wav.nameWithoutExtension + ".mp3")
-            if (!fromEngine) onProgress(Ops.Progress(0, 0, 0L, phase = "writing the song"))
+            // ⭐ The engine's own MP3 is gone once the song was decoded with MP3 off: then it is encoded again from the sound.
+            val encode = mp3NeedsEncode(fromEngine, wav.isFile)
+            val mp3 = if (encode) File(dir, wav.nameWithoutExtension + ".mp3") else wav
+            if (encode) onProgress(Ops.Progress(0, 0, 0L, phase = "writing the song"))
             return runCatching {
-                if (!fromEngine) mp3.writeBytes(Mp3Encoder.encode(pcm) ?: error("${pcm.rate} Hz, ${pcm.channels} ch"))
+                if (encode) mp3.writeBytes(Mp3Encoder.encode(pcm) ?: error("${pcm.rate} Hz, ${pcm.channels} ch"))
                 MusicAudio.publishMp3(context, mp3, "song_${key.take(12)}.mp3", say)
             }.onFailure { say("  the MP3 could not be saved: ${it.message}") }
                 .also { mp3.delete() }.isSuccess
@@ -897,6 +899,9 @@ object MusicNode : NodeType {
     }
 
     private const val BARS = 96
+
+    /** ⭐ Whether [clipOf]'s MP3 is encoded here: Flash writes WAV only, and an engine's own MP3 is deleted when MP3 is off. */
+    internal fun mp3NeedsEncode(fromEngine: Boolean, engineFileThere: Boolean): Boolean = !fromEngine || !engineFileThere
 
     /** ⭐ The node's failure when the clip could not be made: where the song is, when it was kept ([clipOf]). */
     internal fun clipFailed(inMusic: Boolean): String =
