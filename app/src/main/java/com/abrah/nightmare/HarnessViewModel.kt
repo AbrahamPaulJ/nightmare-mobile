@@ -3079,10 +3079,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * ⚠ Asked for 2026-09-22: the output viewer had no ⓘ where Results has one.
      */
     fun detailsOfNode(nodeId: String, leaving: Boolean = false): List<Pair<String, String>> {
-        val g = canvas.workflow.graph
         // ⚠ The picture this node is SHOWING, for the Output line. `previews`
         // holds the id and its aspect, and the store knows the pixels.
         val shown = canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first
+        // ⚠ The flow that MADE that picture ([flowBehind]), not the canvas as edited since: the prompt typed after the
+        // Run is not this picture's.
+        val g = flowBehind(shown, nodeId).graph
         val bmp = shown?.let { imageFor(it) }
         // ⭐ A look enlarged after the Run: this node's time is that upscale's ([upscaleLook]), not the Run's pass-through.
         // ⚠ None when it is not known (read from the cache): the pass-through's few ms are not the upscale's.
@@ -3095,7 +3097,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             height = bmp?.height ?: 0,
             times = { id -> t[id] },
             ranOn = nodeRanOn.toMap(),
-            fixed = fixedFor(canvas.rendered[nodeId] ?: canvas.previews[nodeId]?.first, canvas.workflow.graph),
+            fixed = fixedFor(shown, g),
             clip = canvas.videos[nodeId]?.let(::clipLengthOf),
             leaving = leaving,
         ) { id ->
@@ -9088,6 +9090,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (imageId == null) PromptPrefix.of(getApplication(), graph)
         else ranFixed[imageId] ?: kept.firstOrNull { it.imageId == imageId }?.fixedPrompts.orEmpty()
 
+    /**
+     * ⭐ GitHub #119, for every reader: the flow that MADE [imageId] ([ranFlows]), or the canvas when this session did not
+     * render it. ⚠ Only while that flow still has [nodeId], the node showing the picture: a node renamed since is
+     * described from the canvas, where it is.
+     */
+    private fun flowBehind(imageId: String?, nodeId: String?): com.abrah.nightmare.canvas.Workflow =
+        imageId?.let { ranFlows[it] }?.takeIf { nodeId == null || nodeId in it.graph.byId } ?: canvas.workflow
+
     /** ⭐ Every picture [r] made, poster or output, filed against [ran] for a later keep ([ranFlows]). */
     private fun rememberRanFlow(r: GraphRun, ran: com.abrah.nightmare.canvas.Workflow, fixed: Map<String, String> = PromptPrefix.of(getApplication(), ran.graph)) {
         for (v in r.outputs.values) v.previewImage()?.id?.let { ranFlows[it] = ran; ranFixed[it] = fixed }
@@ -10408,17 +10418,23 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             results.madeBy(r), r.ranOn, r.fixedPrompts) { r.seed }
     }
 
-    /** ⭐ [pngInfoOf] for a picture on the canvas, described from the node that shows it. Main thread. */
-    private fun canvasPngInfo(imageId: String, always: Boolean = false): PngInfo.Info? {
+    /**
+     * ⭐ [pngInfoOf] for a picture on the canvas, described from the node that shows it. Main thread.
+     * ⚠⚠ From the flow that MADE it ([flowBehind]), as a keep is (GitHub #119). It read the canvas: a prompt, seed or
+     * LoRA changed after the Run went into the saved or shared file as that picture's, and so did the flow a person
+     * opening the file gets.
+     */
+    internal fun canvasPngInfo(imageId: String, always: Boolean = false): PngInfo.Info? {
         if (!Prefs.pngInfo && !always) return null
-        val g = canvas.workflow.graph
         val nodeId = canvas.rendered.entries.firstOrNull { it.value == imageId }?.key
             ?: canvas.previews.entries.firstOrNull { it.value.first == imageId }?.key
+        val flow = flowBehind(imageId, nodeId)
+        val g = flow.graph
         val bmp = ops.images.get(imageId)
         // ⭐ "Time taken" is Info's whole flow: with an upscale tried after the Run, once ([shownTimes]).
         val look = upscaledLook(nodeId, imageId)
         val times = shownTimes(nodeMs.toMap(), lastRunMs?.takeIf { ranWhole(nodeId, imageId) }, nodeId, look != null, look?.upscaleMs)
-        return pngInfoOf(canvas.workflow, canvas.savedView, nodeId, bmp?.width ?: 0, bmp?.height ?: 0, times,
+        return pngInfoOf(flow, canvas.savedView, nodeId, bmp?.width ?: 0, bmp?.height ?: 0, times,
             System.currentTimeMillis(), "", BuildConfig.VERSION_NAME, nodeRanOn.toMap(), fixedFor(imageId, g)) { id -> com.abrah.nightmare.canvas.seedFor(g, id) { n -> canvasStatus[n]?.detail } }
     }
 
