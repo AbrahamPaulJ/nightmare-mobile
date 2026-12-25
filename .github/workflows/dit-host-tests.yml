@@ -67,6 +67,7 @@ jobs:
           bash "$T/232-wan-npu-decode/run.sh" /tmp/new || { echo "::error::232, the Wan decoder's fall-back, fails"; BAD=1; }
           if grep -q '/250-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/250-decode-flat/run.sh" /tmp/new || { echo "::error::250, a flat decode, fails"; BAD=1; }; fi
           if grep -q '/251-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/251-philox/run.sh" /tmp/old /tmp/new || { echo "::error::251, the noise, fails"; BAD=1; }; fi
+          if grep -q '/278-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/278-conv-warning/run.sh" /tmp/new /tmp/ld/app/src/main/cpp/dit/stable-diffusion.cpp.patch $(find /tmp/g -name 'libggml*.a') -lpthread -ldl || { echo "::error::278, the convolution warning, fails"; BAD=1; }; fi
           if [ "$LIST" = series ]; then
             for n in 213 214 215; do both "$n dma queue" "$T/213-dma-push/run.sh" /ggml $n; done
             Q=/tmp/new/ggml/src/ggml-hexagon/htp; bash "$T/200-work-queue/run.sh" $Q/work-queue.c $Q/work-queue.h || { echo "::error::200 fails"; BAD=1; }
