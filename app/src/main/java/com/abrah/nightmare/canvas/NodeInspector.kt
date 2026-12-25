@@ -2553,6 +2553,13 @@ internal fun NodeInspectorBody(
         var moreOpen by remember(isOutput) {
             mutableStateOf(if (isOutput) com.abrah.nightmare.Prefs.postOpen else com.abrah.nightmare.Prefs.moreOptionsOpen)
         }
+        var negativeOpen by remember { mutableStateOf(com.abrah.nightmare.Prefs.negativeOpen) }
+        val keepNegativeOpen = {
+            if (!negativeOpen) {
+                negativeOpen = true
+                com.abrah.nightmare.Prefs.setNegativeOpen(prefsContext, true)
+            }
+        }
         for (pass in 0..2) {
         if (pass == 1) {
             if (samplingWidgets.none { !hiddenKnob(node, it.name) }) continue
@@ -2904,6 +2911,12 @@ internal fun NodeInspectorBody(
                 }
                 continue
             }
+            // ⭐ The model's own negative, folded in the Default view ([foldsNegative]). ⚠ Drawing only: the text stays in the
+            // node and is sent as it is.
+            if (!nodeActions && !negativeOpen && why == null && focusField != w.name && foldsNegative(node, w.name, prefixModel)) {
+                MoreOptionsHeader(open = false, on = emptyList(), onToggle = keepNegativeOpen, title = R.string.knob_negative, minHeight = 48.dp)
+                continue
+            }
             // ⚠⚠⚠ **The toggle belongs to the KNOB, not to the control drawn
             // for it.** It was added to the slider branch and the dropdown
             // branch and NOT to this one — so `seed`, which declares no min/max
@@ -2971,6 +2984,8 @@ internal fun NodeInspectorBody(
                                 history.record(before, System.currentTimeMillis(), coalesce = true)
                                 historyTick++
                             }
+                            // ⚠ Written in without having been unfolded (a flow with words of its own): it does not fold later.
+                            if (w.name == "negative" && !nodeActions) keepNegativeOpen()
                             if (!locked.value) setParam.value(nodeId, w.name, if (v.text.isBlank() && w.numeric) w.default.orEmpty() else v.text)
                         }
                     }
@@ -3234,6 +3249,11 @@ internal fun NodeInspectorBody(
         )
     }
 }
+
+/** ⭐ Pure: whether prompt [node]'s [knob] is a negative that is [model]'s own text to the letter: nobody typed it. An empty one is not. */
+internal fun foldsNegative(node: com.abrah.nightmare.Node, knob: String, model: com.abrah.nightmare.ModelSpec?): Boolean =
+    knob == "negative" && node.type == com.abrah.nightmare.PromptNode.name && model != null &&
+        node.params[knob].orEmpty().let { it.isNotBlank() && it == model.starterNegative }
 
 /** ⭐ Pure: the single picture model prompt node [nodeId] feeds ([com.abrah.nightmare.PromptPrefix] is applied there), or null. */
 internal fun prefixModelFor(graph: com.abrah.nightmare.Graph, nodeId: String): com.abrah.nightmare.ModelSpec? =

@@ -57,7 +57,8 @@ you need it and listed in [Models → Tools](../models/manage.md). Sentences can
 for anime, Tags is the accurate one. Nothing is filtered, and nothing leaves the phone.
 
 On phones with 10 GB of RAM or more there is a fourth choice, **Qwen3-VL**: sentences, tags or a layout for MOSS-Image, picked
-under **Write as** (about 15 s, a layout up to a minute). On the **Negative** box the same button lists what looks wrong in a
+under **Write as** (about 15 s, a layout up to a minute). In the Default view **Negative** is a heading while it holds the
+model's own text: tap it to open the box. On the **Negative** box the same button lists what looks wrong in a
 picture, as a negative prompt. The **sparkle** button, **Enhance the prompt**, turns your idea into a fuller prompt with the
 same Qwen3-VL model: use it, try again, or undo it afterwards.
 

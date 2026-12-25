@@ -94,6 +94,7 @@ object Prefs {
         moreOptionsOpen = p.getBoolean(KEY_MORE_OPTIONS, false)
         samplingOpen = p.getBoolean(KEY_SAMPLING_OPEN, false)
         postOpen = p.getBoolean(KEY_POST_OPEN, false)
+        negativeOpen = p.getBoolean(KEY_NEGATIVE_OPEN, false)
         compareOriginal = p.getBoolean(KEY_COMPARE_ORIGINAL, false)
         wanStream = p.getBoolean(KEY_WAN_STREAM, false)
         heatPause = p.getBoolean(KEY_HEAT_PAUSE, false)
@@ -189,6 +190,18 @@ object Prefs {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_POST_OPEN, value).apply()
     }
 
+    /**
+     * ⭐ The Default view's Negative box, folded while it holds the model's own text (the owner, 2026-12-25): a first prompt page
+     * showed a block of words nobody had typed. True for good once a person opened it or wrote in it.
+     */
+    @Volatile var negativeOpen: Boolean = false
+        private set
+
+    fun setNegativeOpen(context: Context, value: Boolean) {
+        negativeOpen = value
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_NEGATIVE_OPEN, value).apply()
+    }
+
     /** ⭐ The output slider's other side: the look before (false) or the original. Compose state: the picture follows it at once. */
     var compareOriginal: Boolean by androidx.compose.runtime.mutableStateOf(false)
         private set
@@ -205,6 +218,7 @@ object Prefs {
     private const val KEY_HIDE_CHAT = "hide_chat"
     private const val KEY_MORE_OPTIONS = "more_options_open"
     private const val KEY_SAMPLING_OPEN = "sampling_open"
+    private const val KEY_NEGATIVE_OPEN = "negative_open"
     private const val KEY_POST_OPEN = "post_processing_open"
     private const val KEY_COMPARE_ORIGINAL = "compare_with_original"
 
