@@ -175,6 +175,10 @@ class SnapRefTest {
         assertEquals(as1.copy(snapRefStrength = "0.5"), anima.contextKey(wired("ref_strength" to "0.5")))
         assertEquals("0.5", SnapRef.env(app, 1, "0.5")["NM_SNAPREF_STRENGTH"])
         assertEquals("both characters together", "2", SnapRef.env(app, 2, "2")["NM_SNAPREF_STRENGTH"])
+        // ⚠ The v85 library is older than engine dit/271: without the mask it would leave the strength out.
+        assertEquals("v85 by the mask", "1", SnapRef.env(app, 1, "0.5", arch = 85)["NM_SNAPREF_MASK"])
+        assertEquals("v85 at the trained strength: nothing more", SnapRef.env(app, 1).keys, SnapRef.env(app, 1, arch = 85).keys)
+        for (a in listOf(73, 75, 79, 81)) assertEquals("v$a without it", null, SnapRef.env(app, 1, "0.5", arch = a)["NM_SNAPREF_MASK"])
         // ⚠ With no picture there is nothing to weigh: plain Anima never relaunches for it.
         val plain = wired("ref_strength" to "0.5", "ref_takes" to "style").copy(inputs = emptyMap())
         assertEquals(anima.contextKey(plain.copy(params = plain.params - "ref_strength" - "ref_takes")), anima.contextKey(plain))

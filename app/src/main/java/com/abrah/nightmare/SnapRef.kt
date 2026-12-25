@@ -134,12 +134,15 @@ object SnapRef {
     /**
      * ⭐ What a launch for [characters] adds to the engine's environment. ⚠ The backend refuses references without the second. One
      * character at the trained strength is told nothing more, exactly as before `dit/193`.
+     * ⚠⚠ On a chip past v81 ([arch]) a strength goes by the mask, as before engine `dit/272`: the v85 library in `assets/ditlibs` is
+     * older than `dit/271` and would leave the strength out without an error, a picture at strength 1. Goes when that library is new.
      */
-    fun env(context: Context, characters: Int, strength: String? = null, style: Boolean = false): Map<String, String> = buildMap {
+    fun env(context: Context, characters: Int, strength: String? = null, style: Boolean = false, arch: Int = 0): Map<String, String> = buildMap {
         put(ENV, file(context).absolutePath)
         put("NM_DIT_NATIVE_EDIT", "1")
         if (style) put("NM_SNAPREF_MODE", STYLE) else if (characters > 1) put("NM_SNAPREF_MODE", TWO)
         strength?.let { put("NM_SNAPREF_STRENGTH", it) }
+        if (strength != null && arch > 81) put("NM_SNAPREF_MASK", "1")
     }
 
     fun dir(context: Context): File = File(BackendProcess.modelsDir(context), ID)
