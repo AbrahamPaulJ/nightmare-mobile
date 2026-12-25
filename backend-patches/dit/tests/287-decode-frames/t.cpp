@@ -61,6 +61,7 @@ int main(int argc, char** argv) {
     else if (which != "plain" && which != "spoiled") { fprintf(stderr, "which?\n"); return 3; }
 
     sd_set_log_callback(log_cb, nullptr);
+    sd_set_progress_callback([](int, int, float, void*) {}, nullptr);  // its bar goes to the output that run.sh compares
     static StableDiffusionGGML engine; auto* sd = &engine; sd->n_threads = 1; sd->version = VERSION_WAN2_2_TI2V;
     sd->first_stage_model = std::make_shared<Fake>(ggml_backend_cpu_init(), kind);
     sd_tiling_params_t p{}; p.enabled = space; p.temporal_tiling = true; p.extra_tiling_args = args; p.target_overlap = 0.25f;
