@@ -2,6 +2,7 @@ package com.abrah.nightmare
 
 import com.abrah.nightmare.npu.WanVideoNode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -232,6 +233,28 @@ class DitMemoryPlanCasesTest {
             if (!ok) return "${c.source} (${c.model} ${c.w}x${c.h}, v${c.arch}): expected '$t', got $p. ${c.why}"
         }
         return null
+    }
+
+    /** ⭐ 1.6.486: which launches hold nothing of their model between pictures ([DitMemoryPlan.dropsParts]). Our MOSS on the NPU only. */
+    @Test
+    fun onlyOurMossDropsEveryPart() {
+        fun p(model: String, avail: Long, arch: Int = 79, ram: Long = gb12, import: Long = 0L, gpu: Boolean = false) =
+            planOf(Case("drops", arch, ram, avail, model, 512, 512, importBytes = import, gpu = gpu, expect = ""))
+        for (m in listOf("moss_image", "moss_image_4step", "moss_image_4step_fast")) {
+            val low = p(m, 4_500_000_000L)
+            assertTrue(m, low.dropsParts && !low.keepDit)
+            assertEquals("$m needs its DiT and the room", 5_717_359_072L, low.keepNeeds)
+            assertTrue("$m at exactly that is kept", p(m, 5_717_359_072L).keepDit)
+            assertFalse("$m one byte under is not", p(m, 5_717_359_071L).keepDit)
+        }
+        assertFalse("below v79 it streams", p("moss_image_4step", 4_500_000_000L, arch = 75).dropsParts)
+        assertFalse("the GPU route was not measured", p("moss_image_4step", 4_500_000_000L, gpu = true).dropsParts)
+        assertFalse("an import keeps the count by its files", p("moss_image", 4_500_000_000L, import = 3_300_000_000L).dropsParts)
+        for (m in listOf("qwen_image_2_1_turbo", "krea2_turbo", "flux2_klein_4b", "flux2_klein_9b", "z_image_turbo", "anima_turbo_1_1", "iris_3b_turbo")) {
+            val other = p(m, 4_500_000_000L)
+            assertFalse("$m: not measured, counted as before", other.dropsParts)
+            assertEquals("$m has no sentence either", null, other.keepNeeds)
+        }
     }
 
     @Test

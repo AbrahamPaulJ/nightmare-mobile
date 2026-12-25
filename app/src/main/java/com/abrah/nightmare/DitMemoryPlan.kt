@@ -62,7 +62,8 @@ object DitMemoryPlan {
     /**
      * ⭐ The decision. [keyBudget] is what the launch key carries; [budget] is `DIT_MAX_VRAM` (null = whole); [allDisk] is
      * `--dit_params_backend all=disk`; [vaeTile] is `NM_VAE_TILE_LATENT`; [refCapPixels] is `NM_REF_CAP_PIXELS`; [keepDit] is
-     * `NM_KEEP_DIT` ([keepsDit]).
+     * `NM_KEEP_DIT` ([keepsDit]). [keepNeeds] is the free RAM that takes, null where no launch keeps it; [dropsParts]: without it
+     * nothing of the model stays after a picture ([DitMemoryPlan.dropsParts]).
      */
     data class Plan(
         val keyBudget: String?,
@@ -71,6 +72,8 @@ object DitMemoryPlan {
         val vaeTile: Int?,
         val refCapPixels: Int?,
         val keepDit: Boolean = false,
+        val keepNeeds: Long? = null,
+        val dropsParts: Boolean = false,
         /** ⭐ What must be free to load the model whole ([Footprint.whole] + its floor), for the run log; null = no rule applied. */
         val wholeNeeds: Long? = null,
     )
@@ -153,6 +156,8 @@ object DitMemoryPlan {
             // reference; engine `dit/021` does the encode. An older engine ignores it.
             refCapPixels = BackendProcess.REF_CAP_PIXELS.takeIf { device.belowV79 },
             keepDit = budget == null && keepsDit(req, device),
+            keepNeeds = keepNeeds(req, device).takeIf { budget == null },
+            dropsParts = budget == null && dropsParts(req, device),
             wholeNeeds = fp?.whole?.let { it + fp.floor },
         )
     }
@@ -163,12 +168,25 @@ object DitMemoryPlan {
      * the encoder for a new prompt, needs the memory, so the same prompt again starts at once. Only where the launch finds the
      * DiT plus [KEEP_DIT_ROOM] free: the decode then runs beside it. ⚠ NPU launches only, and only the family measured.
      */
-    private fun keepsDit(req: Request, device: Device): Boolean {
-        val spec = req.spec ?: return false
-        if (spec.family != Family.MOSS || req.gpu || device.belowV79) return false
-        val dit = keptDitBytes(req)
-        return dit > 0 && device.availBytes >= dit + KEEP_DIT_ROOM
+    private fun keepsDit(req: Request, device: Device): Boolean =
+        keepNeeds(req, device)?.let { device.availBytes >= it } == true
+
+    /** ⭐ The free RAM a launch needs for [keepsDit]; null where no launch keeps the DiT. */
+    private fun keepNeeds(req: Request, device: Device): Long? {
+        val spec = req.spec ?: return null
+        if (spec.family != Family.MOSS || req.gpu || device.belowV79) return null
+        return keptDitBytes(req).takeIf { it > 0 }?.let { it + KEEP_DIT_ROOM }
     }
+
+    /**
+     * ⭐⭐ Our own MOSS on the NPU, v79 up: a launch that does not keep the DiT drops every part after its stage (`all=disk`), so
+     * between pictures the engine holds none of its files. ⚠ Counted by its files (8.9 GB) it was stopped after EVERY Run on a
+     * 12 GB phone that had under 5.7 GB free at launch, and the same prompt again paid the start and the text encoder too
+     * (2026-12-25, 1.6.486). ⚠ MOSS only, on purpose: Qwen, Krea 2 and Iris run `all=disk` as well, but none was measured
+     * for a second picture in one process on a full phone; an import can carry other files. They keep the count by files.
+     */
+    private fun dropsParts(req: Request, device: Device): Boolean =
+        req.spec?.isCustom == false && keepNeeds(req, device) != null
 
     /** ⭐ What [keepsDit] keeps: the DiT alone (a run-time LoRA is dropped with its stage), or an import's whole [Request.ditBytes]. */
     fun keptDitBytes(req: Request): Long {

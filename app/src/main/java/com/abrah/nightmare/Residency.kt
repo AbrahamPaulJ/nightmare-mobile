@@ -89,7 +89,19 @@ object Residency {
      * parts from disk and keeps that ([DitMemoryPlan.keepsDit]): MOSS loads ~9 GB of files and holds 3.6. ⚠ Before 1.6.423 a 12 GB
      * phone released MOSS after every Run by the first number, so the next picture started the engine and encoded its prompt again.
      */
-    fun heldBytes(loadedBytes: Long, keptBytes: Long): Long = if (keptBytes > 0L) keptBytes else loadedBytes
+    fun heldBytes(loadedBytes: Long, keptBytes: Long, dropsParts: Boolean = false): Long = when {
+        keptBytes > 0L -> keptBytes
+        // ⭐ …and nothing where it drops every part after its stage ([DitMemoryPlan.dropsParts]). ⚠ [phoneStarved] still watches it.
+        dropsParts -> 0L
+        else -> loadedBytes
+    }
+
+    /** ⭐ The run log's sentence when a launch does not keep the model between pictures: what was free, and what it takes. */
+    fun whyNotKept(availBytes: Long, needBytes: Long): String =
+        "the model is not kept loaded between pictures: ${gb(availBytes)} free, ${gb(needBytes)} needed. Each picture reads it again"
+
+    /** ⚠ Decimal, as the engine's own memory line says it ([RunFacts.ditMemory]). */
+    private fun gb(bytes: Long): String = String.format(java.util.Locale.ROOT, "%.1f GB", bytes / 1e9)
 
     /**
      * ⭐⭐ **…and the PHONE must be left something.** [releaseAfterRun] answers "does the model survive a second

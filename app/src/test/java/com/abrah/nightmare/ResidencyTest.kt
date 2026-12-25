@@ -1,5 +1,6 @@
 package com.abrah.nightmare
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -119,5 +120,21 @@ class ResidencyTest {
         val dit = 3_640_000_000L
         assertTrue("by its files it was released after every Run", Residency.releaseAfterRun(Residency.heldBytes(files, 0L), phone12))
         assertFalse(Residency.releaseAfterRun(Residency.heldBytes(files, dit), phone12))
+    }
+
+    /** ⭐ 1.6.486 on the user's own phone (4.5 GB free, other apps open): MOSS keeps nothing then, and was still stopped after every Run. */
+    @Test
+    fun aLaunchThatDropsEveryPartHoldsNothing() {
+        val files = 8_866_287_081L
+        assertTrue("counted by its files it goes", Residency.releaseAfterRun(Residency.heldBytes(files, 0L), phone12))
+        assertEquals(0L, Residency.heldBytes(files, 0L, dropsParts = true))
+        assertFalse(Residency.releaseAfterRun(Residency.heldBytes(files, 0L, dropsParts = true), phone12))
+        assertEquals("what is kept still counts", 3_217_359_072L, Residency.heldBytes(files, 3_217_359_072L, dropsParts = true))
+        // ⚠ The phone's own floor is another rule and stays.
+        assertTrue(Residency.phoneStarved(1_000_000_000L, phone12))
+        assertEquals(
+            "the model is not kept loaded between pictures: 4.5 GB free, 5.7 GB needed. Each picture reads it again",
+            Residency.whyNotKept(4_500_000_000L, 5_717_359_072L),
+        )
     }
 }
