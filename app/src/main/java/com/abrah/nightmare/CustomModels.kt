@@ -1370,11 +1370,11 @@ object CustomModels {
         onProgress: (ModelInstaller.Progress) -> Unit,
         isCancelled: () -> Boolean,
     ) {
-        runPartsPlan(ditPartsPlan(context, variant, modelDir), modelDir, onProgress, isCancelled)
+        runPartsPlan(context, ditPartsPlan(context, variant, modelDir), modelDir, onProgress, isCancelled)
     }
 
     private fun runPartsPlan(
-        plan: List<PartStep>, modelDir: File,
+        context: Context, plan: List<PartStep>, modelDir: File,
         onProgress: (ModelInstaller.Progress) -> Unit, isCancelled: () -> Boolean,
     ) {
         if (plan.isEmpty()) return
@@ -1405,9 +1405,11 @@ object CustomModels {
                 before += f.bytes
                 continue
             } else {
-                ModelInstaller.fetch(f.url, step.dest, f.bytes, "downloading the shared parts", { p ->
-                    onProgress(ModelInstaller.Progress(p.phase, before + p.done, total))
-                }, isCancelled)
+                DownloadJob.alongside(context) {
+                    ModelInstaller.fetch(f.url, step.dest, f.bytes, "downloading the shared parts", { p ->
+                        onProgress(ModelInstaller.Progress(p.phase, before + p.done, total))
+                    }, isCancelled)
+                }
             }
             if (step.dest.length() != f.bytes) {
                 throw IOException("${f.name}: got ${step.dest.length()} bytes, expected ${f.bytes}")
@@ -1453,7 +1455,7 @@ object CustomModels {
     ) {
         val plan = repairPlan(context, spec) ?: throw IOException("${spec.label}: nothing to download for what is missing")
         if (!DitEngine.isInstalled(context)) DitEngine.install(context, onProgress, isCancelled)
-        runPartsPlan(plan, spec.ownDir(context), onProgress, isCancelled)
+        runPartsPlan(context, plan, spec.ownDir(context), onProgress, isCancelled)
         scan(context)
         val still = (ModelCatalog.byId(spec.id) ?: spec).missing(context)
         if (still.isNotEmpty()) throw IOException("still missing: ${still.joinToString()}")

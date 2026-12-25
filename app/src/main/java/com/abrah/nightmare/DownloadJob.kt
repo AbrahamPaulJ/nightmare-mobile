@@ -89,6 +89,20 @@ class DownloadJob : JobService() {
             if (running == null && !asked && !cut) ask()
         }
 
+        /**
+         * ⭐ [block] fetches the parts an import lacks, up to several GB: under the job, IN ADDITION to the service that holds
+         * the import. Nothing changes for a download that holds the job already.
+         */
+        fun <T> alongside(context: Context, block: () -> T): T {
+            if (!used || synchronized(this) { text != null }) return block()
+            hold(context, context.getString(R.string.notification_downloading))
+            return try {
+                block()
+            } finally {
+                release()
+            }
+        }
+
         /** ⭐ Nothing left to fetch. */
         @Synchronized
         fun release() {
