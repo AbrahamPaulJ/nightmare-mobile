@@ -183,7 +183,7 @@ class DownloadJobTest {
         assertFalse("out of sight is not a stop", DownloadJob.paused)
         assertTrue("start it again when you can", job.onStopJob(params))
         assertTrue(DownloadJob.paused)
-        assertFalse("nothing is fetched, so the phone may sleep", RunWakeLock.heldForTest())
+        assertTrue("it may be unpacking, which needs no network", RunWakeLock.heldForTest())
         assertEquals("the download is still there", "pose-tool", vm.installing)
 
         begin()
@@ -378,5 +378,41 @@ class DownloadJobTest {
         leftRow(ongoing = true)
         HarnessViewModel(app).viewModelScope.cancel()
         assertNull(row())
+    }
+
+    /** ⭐ The phone may sleep while the downloader itself waits, over one connection and over four, and not a moment longer. */
+    @Test
+    fun onlyAWaitingDownloadLetsThePhoneSleep() {
+        val nap = ModelInstaller.nap
+        val min = ModelInstaller.parallelMinBytes
+        try {
+            for (parallel in listOf(false, true)) {
+                ModelInstaller.parallelMinBytes = if (parallel) 1L shl 16 else Long.MAX_VALUE
+                vm.installing = "pose-tool"
+                val job = begin()
+                BackendIdle.hidden()
+                job.onStopJob(params)
+                assertTrue(DownloadJob.paused)
+                assertTrue("nothing waits yet", RunWakeLock.heldForTest())
+                val slept = java.util.concurrent.atomic.AtomicBoolean()
+                val until = System.nanoTime() + 10_000_000_000L
+                ModelInstaller.nap = {
+                    Thread.sleep(1)
+                    if (!RunWakeLock.heldForTest()) slept.set(true)
+                    if (slept.get() || System.nanoTime() > until) synchronized(slept) { if (DownloadJob.paused) begin() }
+                }
+                val dest = java.io.File(app.cacheDir, "rest-$parallel.bin")
+                runCatching { ModelInstaller.fetch("http://127.0.0.1:1/f", dest, 5_000_000, "downloading", {}) }
+                ModelInstaller.discard(dest)
+                assertTrue("parallel=$parallel", slept.get())
+                assertTrue("and awake again", RunWakeLock.heldForTest())
+                vm.installing = null
+                assertFalse("the count is right", RunWakeLock.heldForTest())
+                BackendIdle.visible()
+            }
+        } finally {
+            ModelInstaller.nap = nap
+            ModelInstaller.parallelMinBytes = min
+        }
     }
 }

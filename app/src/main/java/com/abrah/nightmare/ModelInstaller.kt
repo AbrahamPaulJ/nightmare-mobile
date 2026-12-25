@@ -461,7 +461,12 @@ object ModelInstaller {
             if (onHold()) {
                 onProgress(Progress(RECONNECTING, part.length(), bytes))
                 patience.reset()
-                waitOut(isCancelled)
+                DownloadJob.rest()
+                try {
+                    waitOut(isCancelled)
+                } finally {
+                    DownloadJob.awake()
+                }
                 continue
             }
             // ⚠ A part already whole (the app died before the rename) asks for nothing: the request for "the rest"
@@ -1191,8 +1196,11 @@ object ModelInstaller {
             val waits = busy > 0 && waiting.get() >= busy
             if (!(waits && onHold() && told)) onProgress(Progress(if (waits) RECONNECTING else label, held(), bytes))
             told = waits && onHold()
+            // ⚠ Only once every range waits: until then the last bytes are on their way to the disk.
+            if (told) DownloadJob.rest() else DownloadJob.awake()
             workers.firstOrNull { it.isAlive }?.join(TICK_MS)
         }
+        DownloadJob.awake()
         persist()
         val got = held()
         onProgress(Progress(label, got, bytes))

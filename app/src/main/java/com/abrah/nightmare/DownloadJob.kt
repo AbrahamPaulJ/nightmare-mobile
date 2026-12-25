@@ -95,6 +95,7 @@ class DownloadJob : JobService() {
             text = null
             cut = false
             settle()
+            awake()
             val was = running
             running = null
             asked = false
@@ -173,12 +174,31 @@ class DownloadJob : JobService() {
 
         private fun scheduler(): JobScheduler? = context?.getSystemService(JobScheduler::class.java)
 
-        /** ⚠ The CPU's hold goes with the wait and comes back with it: nothing is fetched meanwhile ([RunWakeLock]). */
+        /**
+         * ⚠ The CPU's hold is not touched here: unpacking, a conversion or an import may be what is going on, and they need
+         * no network. ⚠ A known limit: with the job stopped nothing holds the PROCESS for them (a service cannot be started
+         * from the background), so Android may put them aside until the job is back or the app is opened.
+         */
         private fun settle() {
-            val now = text != null && cut && !inSight
-            if (now == paused) return
-            paused = now
-            if (now) RunWakeLock.end() else context?.let { RunWakeLock.begin(it) }
+            paused = text != null && cut && !inSight
+        }
+
+        private var resting = false
+
+        /** ⭐ The downloader waits for the system and fetches nothing: the CPU may sleep ([RunWakeLock]) until [awake]. */
+        @Synchronized
+        fun rest() {
+            if (text == null || resting) return
+            resting = true
+            RunWakeLock.end()
+        }
+
+        /** ⭐ …and it goes on. Idempotent, and nothing without a [rest]. */
+        @Synchronized
+        fun awake() {
+            if (!resting) return
+            resting = false
+            context?.let { RunWakeLock.begin(it) }
         }
 
         /** ⚠ Tests only. */
@@ -191,6 +211,7 @@ class DownloadJob : JobService() {
             cut = false
             inSight = true
             paused = false
+            resting = false
             enabled = BuildConfig.TRANSFER_JOB
             show = SHOW
         }
