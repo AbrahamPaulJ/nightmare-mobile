@@ -133,6 +133,13 @@ class PromptTagsTest {
     }
 
     @Test
+    fun anEscapedBracketStaysWithItsTag() {
+        val text = "1girl, love live! \\(series\\), 8k"
+        val at = text.indexOf("love") + 2
+        assertEquals("1girl, 8k", PromptTags.deleteTag(text, at)!!.first)
+    }
+
+    @Test
     fun exclamationAndQuestionMarksEndASentence() {
         assertEquals("A dog!|\nA pig.", delete("A dog!\nA c|at?\nA pig."))
         assertEquals("一只狗！|一头猪。", delete("一只狗！一只|猫？一头猪。"))

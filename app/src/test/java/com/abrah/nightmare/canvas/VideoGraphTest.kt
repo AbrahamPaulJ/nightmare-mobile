@@ -419,6 +419,13 @@ class VideoGraphTest {
         assertEquals("no whole seconds to name", "Choose fewer seconds or 480p", advice(null, own = true))
     }
 
+    /** ⭐ …and the smallest budget a phone can learn still leaves a clip to make, so learning is never a dead end. */
+    @Test
+    fun theSmallestLearnedBudgetStillMakesAClip() {
+        val wan = com.abrah.nightmare.npu.WanVideoNode
+        for (arch in intArrayOf(73, 75)) assertTrue("v$arch", wan.secondsThatFit(480, 480, 0, 11_800_000_000L, arch, learned = "1.25") >= 1)
+    }
+
     /** ⭐ 832x480 for 5 s with three LoRAs is refused on an 8 Gen 3 and fits with two: both ways out are said. */
     @Test
     fun aRefusalSaysWhenOneLoraLessWouldDo() {

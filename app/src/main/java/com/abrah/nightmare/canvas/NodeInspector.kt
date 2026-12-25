@@ -3134,7 +3134,10 @@ internal fun NodeInspectorBody(
                     seeded.value = TextFieldValue(text, TextRange(text.length))
                 }
                 Row(Modifier.align(Alignment.TopEnd)) {
-                PromptExpandButton(name.localizedKnobLabel(), current) { text -> onSetParam(nodeId, name, text); show(text) }
+                // ⚠ Keyed: what it saves over a restart must not open on another node's box.
+                androidx.compose.runtime.key(nodeId, name) {
+                    PromptExpandButton(name.localizedKnobLabel(), current) { text -> onSetParam(nodeId, name, text); show(text) }
+                }
                 // ⭐ A prompt batch's toggle (#137) on the border too: beside the box it narrowed the prompt against the negative.
                 if (batchable && com.abrah.nightmare.BatchParams.isList(name)) {
                     BorderBatchToggle(armed = com.abrah.nightmare.BatchParams.armed(node, name), onClick = { batching = w })

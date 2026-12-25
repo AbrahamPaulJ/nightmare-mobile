@@ -166,6 +166,8 @@ object PromptTags {
                     val closed = i > 0 && text[i - 1] in ")]>）"  // "(a cat:1.1).": the stop is the bracket's, whatever is in it
                     (closed || !isShort(i, sentence)) && text.getOrNull(i - 1) != '.'
                 }
+                // ⚠ "love live! \\(series\\)" is one tag: prose never goes on with an escaped bracket.
+                c in "!?" && behind == '\\' -> false
                 c in "!?" -> behind?.isLowerCase() != true || '\n' in text.substring(after, text.indexOf(behind, after))
                 else -> true
             }

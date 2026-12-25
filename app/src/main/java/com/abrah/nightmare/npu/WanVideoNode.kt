@@ -1079,7 +1079,10 @@ object WanVideoNode : NodeType {
                 val refused = r.code == -1 || "generate_video failed" in r.body
                 // ⭐⭐ Below v79 the phone learns a smaller budget from it, as it does from a picture: until 1.6.487 this branch threw
                 // first, so a clip refused this way launched at the same budget for ever. ⚠ Null from v79 up, and at the smallest.
-                if (refused && !gen1 && weightsRefused(mine)) {
+                // ⚠ Only where a length that fits the smaller budget can be named ([refusalAdvice]): nothing raises it again for a clip,
+                // and MiniMax H3's lengths are proven at the chip's own budget only.
+                val ownLengths = sound || driving != null || gen1
+                if (refused && !ownLengths && weightsRefused(mine)) {
                     if (com.abrah.nightmare.BackendProcess.restartCleanInstead()) throw IllegalStateException("node \"${node.id}\": " + com.abrah.nightmare.busyAfterStop(r.body))
                     com.abrah.nightmare.BackendProcess.learnDitMapLimit()?.let { cap ->
                         throw IllegalStateException("node \"${node.id}\": this phone's NPU could not map the model's weights. " +
@@ -1091,7 +1094,7 @@ object WanVideoNode : NodeType {
                         "node \"${node.id}\": the NPU could not hold this clip's working memory " +
                             "(${w}x$h, ${pass / fps} s). " + refusalAdvice(
                                 w, h, pass / fps, loras.size, clipLoras.size, ram, arch, prof,
-                                com.abrah.nightmare.DeviceProbe.ownDitMapCap(spec.id), ownLengths = sound || driving != null || gen1,
+                                com.abrah.nightmare.DeviceProbe.ownDitMapCap(spec.id), ownLengths,
                             ) + " [${r.body}]"
                     )
                 }
