@@ -245,8 +245,11 @@ object DitEngine {
     // pictures byte for byte (`docs/ENGINE-PERF.md` §5a). ABI 111; skels v69-v81 rebuilt (`../LocalDream/dit-engine-i8hmx115`).
     // ⭐ Current: comb250 = audit230-no223 + `dit/193` (SnapRef on Anima takes a strength and a Style mode), `dit/232` (a Wan 2.2 5B clip decodes on
     // the NPU where the app gives it a decoder, with the CPU behind it), `dit/240` (Qwen Image 2.1's blocks fused, on unless `NM_QWEN21_FUSED=0`; only its 8-bit mode
-    // was checked) and `dit/250` (a decode of one flat colour is said in the log with the word FLAT, GitHub #219). The wrapper only: the skels are no223's, byte for byte. CI 51556847804, branch
+    // was checked) and `dit/250` (a decode of one flat colour is said in the log with the word FLAT, GitHub #219). The wrapper only. CI 51556847804, branch
     // `engine-combined` (a6922238); GPU 51556878963 and 51556906344 (v82), the same branch. ABI 111.
+    // ⭐ Its skels: no223's byte for byte, but for v73's, new since 1.6.487 with `dit/263`: an 8-bit convolution with up to 16 output channels keeps what
+    // rounding left of its weights. Without it every second frame of a Wan 2.2 clip came out slightly bluer on the chips that decode in 8 bits
+    // (GitHub #224). CI 51724981907, branch `engine-wan-224` (8ae632e4). ⚠ v75 to v85 lack it: that kernel runs only with [BackendProcess.I8ONLY_KEY].
     // Before it, since 1.6.485: wan231 (wan212 + `dit/230`, Wan 2.2 Turbo's steps through HexAnima's kernels on an 8 Gen 1, inert without `NM_WAN_EXTERN`, +
     // `dit/231`, a faster 3x3 copy in the CPU's convolution) + `dit/213` to `dit/218` and `dit/220` to `dit/224` (`backend-patches/dit/series`; 219 waits).
     // The audit's fixes: DMA sizes the descriptor cannot hold, 16 MB or 65,536 rows and more, copied by HVX instead of cut short (213 to 215), the cut cache's spare no longer charged (216), a clip's decode checked
@@ -283,7 +286,7 @@ object DitEngine {
      */
     internal val SKELS: Map<String, String> = mapOf(
         "libggml-htp-v69.so" to "a80b713d561bb2ddcaa7187029ede339c48fa0b80464cf9571b9642820c4a0cf",
-        "libggml-htp-v73.so" to "c19cf8286b8b0fb0b3b2945c199b90987ea564f477de9f13bad494718f75e3ed",
+        "libggml-htp-v73.so" to "71aeea1275f947baf7a4760f9754b1602e26a4d7d18d7c08a0d0089a13566498",
         "libggml-htp-v75.so" to "b99f1486fce578fb9801c9b8532390ae0f6f67425db3f379b036aa8ff57c01f5",
         "libggml-htp-v79.so" to "598983f629bf9359f0dc25cedfdb19d01fdfd92b4da42fc4b5a8d2e08e5c55f8",
         "libggml-htp-v81.so" to "de291a3853c2cc00d1a60c5e27749a76f93d8623f236f4adc24f1580fc84c8c0",
@@ -294,7 +297,7 @@ object DitEngine {
      * ⭐ The archive of [SKELS] on the engine's GitHub release, read by `tools/fetch_prebuilt_assets.sh`. ⚠ Skels that change while the
      * engine does not go up under a NEW name, never over the old file: every tag fetches the name it carries (v1.6.430: `ditlibs.zip`).
      */
-    internal const val SKELS_ZIP = "ditlibs-no223.zip"
+    internal const val SKELS_ZIP = "ditlibs-v73conv.zip"
 
     /**
      * ⭐⭐ The GPU variant ([DitGpu]): the same patch line + ggml's OpenCL backend with the Adreno kernels and `dit/067`

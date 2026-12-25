@@ -9,7 +9,7 @@
 # The skels in the APK (assets/ditlibs) are v69-v81 from CI 51395242628 (that run builds the same bytes) and v85 from CI 51201850555: this list + 033b-hexagon-v85-skel-only.ggml.patch
 # with hexagon_tag v0.8 (Hexagon SDK 6.7) and skels "v85". They move together: an older skel does not fit a newer engine.
 # tools/fetch_prebuilt_assets.sh fetches them from the engine's release, under the name in DitEngine.SKELS_ZIP (1.6.430 and before: ditlibs.zip).
-# Skels: ditlibs-no223.zip, all six new (213, 214, 215, 222; the v85 one has 223 in it, which no engine asks a v85 phone for); 224, 230 and 231 change the engine only. 211 changes v73 to v85 (v69 is queue201's file, byte for byte), 212 the engine only. 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 and 192 change the engine only.
+# Skels: ditlibs-v73conv.zip = ditlibs-no223.zip with a new v73 file (263, CI 51724981907, branch engine-wan-224); 263 changes the skels only. ditlibs-no223.zip: all six new (213, 214, 215, 222; the v85 one has 223 in it, which no engine asks a v85 phone for); 224, 230 and 231 change the engine only. 211 changes v73 to v85 (v69 is queue201's file, byte for byte), 212 the engine only. 184 and 185 change the skels only (185: v73 and v75 alone; v85's run has no 185); 190 and 192 change the engine only.
 # 200 and 201 change the skels only (the DSP's work and DMA queues); 191 and 192 (SnapRef, two characters) the engine only. Test of 192: tests/192-snapref-duo.
 # Patches named spike-* are diagnostics and never shipped. Tests of 120 up: sim-mm-ex/ (dit-sim.yml); of 175, 178, 182 to 184: sim-fa-i8/ (dit-sim-fa.yml).
 # The GPU engines are built from series-gpu, on the same branch, with -f opencl=true (without it they have no GPU in them).
@@ -209,3 +209,4 @@ backend-patches/dit/224-wan-vae-one-frame-cpu.sdcpp.patch
 backend-patches/dit/232-wan-npu-decode.sdcpp.patch
 backend-patches/dit/240-qwen21-fused-blocks.sdcpp.patch
 backend-patches/dit/250-decode-check-flat.sdcpp.patch
+backend-patches/dit/263-hexagon-conv2d-int8-rest-weights.ggml.patch

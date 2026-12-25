@@ -1,0 +1,91 @@
+diff --git a/src/ggml-hexagon/htp/conv2d-w8a8.c b/src/ggml-hexagon/htp/conv2d-w8a8.c
+index bdb5edd..1d0d3b2 100644
+--- a/src/ggml-hexagon/htp/conv2d-w8a8.c
++++ b/src/ggml-hexagon/htp/conv2d-w8a8.c
+@@ -8,6 +8,11 @@
+ // lose nothing that shows; only the weights are 8 bit. While the HMX multiplies one wave of pixels, the HVX threads lay out the next
+ // and turn the one before back into planes of channels.
+ //
++// One scale an output channel is too coarse where one weight is far above the rest: in the last layer of Wan 2.2's tiny decoder (64 > 12)
++// the largest of a blue channel is 300 times a typical one, most round to zero, and every second frame came out 5 of 255 bluer (GitHub #224).
++// ⭐ dit/263: up to 16 output channels leave half a tile of 32 free, so what the rounding leaves goes there as weights with scales of
++// their own, and the two halves are added when a pixel is stored. The same products, no more memory.
++//
+ // The tile layouts and hmx_w8a8_emit_scales_and_bias are those of llama.cpp's W8A8 kernels (ggml/src/ggml-hexagon/htp,
+ // MIT License, Copyright (c) 2023-2026 The ggml authors). The rest is ours.
+ 
+@@ -50,6 +55,7 @@ typedef struct {
+     const uint8_t *     src;     // [ic][h / up][w / up], f32 or f16
+     uint8_t *           dst;     // [oc][h][w], f32 or f16
+     bool                src_f16, dst_f16;
++    bool                two;     // dit/263: output channel c + 16 of the tile holds what rounding left of channel c's weights
+ 
+     uint32_t ct0;        // first output tile held
+     uint32_t nct;        // output tiles held
+@@ -87,6 +93,15 @@ static inline const __fp16 * cv_i8_weight_at(const cv_i8_state * s, uint32_t o,
+     return s->weight + ((size_t) o * s->ic + kt % cb * 32) * kk + kt / cb;
+ }
+ 
++// weight i of output channel c at tap tile kt; for a rest (dit/263), what its first byte, already in the tile, left of it
++static inline float cv_i8_weight_part(const uint8_t * wt, const float * d, uint32_t kt, uint32_t c, uint32_t i, float w, bool rest) {
++    if (!rest) {
++        return w;
++    }
++    const uint8_t * at = wt + (size_t) kt * CV_I8_WTILE + (c - 16) * 4;
++    return w - (float) (int8_t) at[i / 4 * 128 + i % 4] * d[c - 16];
++}
++
+ // 32 output channels' weights as bytes, and what the products need to know of them
+ static void cv_i8_weight_tile(cv_i8_state * s, uint32_t ct) {
+     uint8_t * wt = s->vtcm + s->L.wt + (size_t) ct * s->L.kt * CV_I8_WTILE;
+@@ -95,8 +110,9 @@ static void cv_i8_weight_tile(cv_i8_state * s, uint32_t ct) {
+     int32_t   l1[32] __attribute__((aligned(128)));
+     memset(wt, 0, (size_t) s->L.kt * CV_I8_WTILE);
+     for (uint32_t c = 0; c < 32; ++c) {
+-        const uint32_t o = (s->ct0 + ct) * 32 + c;
+-        d[c]             = 1.0f;
++        const bool     rest = s->two && c >= 16;
++        const uint32_t o    = (s->ct0 + ct) * 32 + (rest ? c - 16 : c);
++        d[c]                = 1.0f;
+         sum[c] = l1[c] = 0;
+         if (o >= s->oc) {
+             continue;
+@@ -106,7 +122,7 @@ static void cv_i8_weight_tile(cv_i8_state * s, uint32_t ct) {
+         for (uint32_t kt = 0; kt < s->L.kt; ++kt) {
+             const __fp16 * w = cv_i8_weight_at(s, o, kt, &step);
+             for (uint32_t i = 0; i < 32; ++i) {
+-                mx = fmaxf(mx, fabsf((float) w[i * step]));
++                mx = fmaxf(mx, fabsf(cv_i8_weight_part(wt, d, kt, c, i, (float) w[i * step], rest)));
+             }
+         }
+         if (!(mx > 0)) {
+@@ -118,7 +134,7 @@ static void cv_i8_weight_tile(cv_i8_state * s, uint32_t ct) {
+             const __fp16 * w  = cv_i8_weight_at(s, o, kt, &step);
+             uint8_t *      to = wt + (size_t) kt * CV_I8_WTILE + c * 4;
+             for (uint32_t i = 0; i < 32; ++i) {
+-                const float v           = (float) w[i * step] * inv;
++                const float v           = cv_i8_weight_part(wt, d, kt, c, i, (float) w[i * step], rest) * inv;
+                 const int   q           = (int) (v + (v < 0 ? -0.5f : 0.5f));
+                 to[i / 4 * 128 + i % 4] = (uint8_t) (int8_t) q;
+                 sum[c] += q;
+@@ -321,7 +337,11 @@ static void cv_i8_store(cv_i8_state * s, uint32_t wave, uint32_t g, uint32_t ct,
+             HVX_VectorPair   b  = Q6_Ww_vunpack_Vh(i & 2 ? Q6_V_hi_W(w[1]) : Q6_V_lo_W(w[1]));
+             const HVX_Vector va = Q6_Vsf_equals_Vw(i & 1 ? Q6_V_hi_W(a) : Q6_V_lo_W(a));
+             const HVX_Vector vb = Q6_Vsf_equals_Vw(i & 1 ? Q6_V_hi_W(b) : Q6_V_lo_W(b));
+-            scratch[px + i] = hvx_vec_add_f32_f32(hvx_vec_add_f32_f32(hvx_vec_mul_f32_f32(va, m_hi), hvx_vec_mul_f32_f32(vb, m_lo)), v_add);
++            HVX_Vector       v  = hvx_vec_add_f32_f32(hvx_vec_add_f32_f32(hvx_vec_mul_f32_f32(va, m_hi), hvx_vec_mul_f32_f32(vb, m_lo)), v_add);
++            if (s->two) {
++                v = hvx_vec_add_f32_f32(v, Q6_V_vror_VR(v, 64));  // channel c + 16 onto channel c; the upper half is not stored
++            }
++            scratch[px + i] = v;
+         }
+     }
+     // [128 pixels][32 channels] -> [32 channels][128 pixels]
+@@ -466,6 +486,7 @@ static void cv_i8_hmx_wait(struct htp_context * ctx) {
+ 
+ static bool cv_i8_conv(struct htp_context * ctx, cv_i8_state * s) {
+     const uint32_t pad = cv_i8_pad(s);
++    s->two             = s->oc <= 16;
+     s->gx              = (s->w + CV_I8_PX - 1) / CV_I8_PX;
+     s->stride          = s->gx * CV_I8_PX + 128;
+     // about 1 MB of strip, which the L2 cache holds; the rows a 3x3 needs above and below are done twice
