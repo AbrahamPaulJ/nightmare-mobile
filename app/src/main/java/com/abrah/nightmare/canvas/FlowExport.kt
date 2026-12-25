@@ -20,7 +20,8 @@ internal val SOURCE_PARAMS: Set<String> = setOf(
 
 /** ⭐ The params of [n] that name a picked file: the ONE list, for an export ([withoutSources]) and the API's own check. */
 internal fun sourceParams(n: Node): Set<String> = when (n.type) {
-    LoadImageNode.name, LoadVideoNode.name -> SOURCE_PARAMS + "uri"
+    LoadImageNode.name -> SOURCE_PARAMS + "uri" + LoadImageNode.DRAWING
+    LoadVideoNode.name -> SOURCE_PARAMS + "uri"
     MusicNode.name -> SOURCE_PARAMS + MusicNode.COVER
     else -> SOURCE_PARAMS
 }

@@ -131,6 +131,8 @@ fun applyOverrides(
         val n = g.byId[id] ?: throw ApiError(400, "images: no node \"$id\" in this flow")
         if (n.type != LoadImageNode.name) throw ApiError(400, "images: \"$id\" is a ${n.type}, not an image node")
         g = g.withParam(id, "uri", picture(id, b64))
+        // ⚠ The stored flow's drawing was made on ITS picture ([Graph.withNewPicture]), and was painted over the new one.
+        if (LoadImageNode.DRAWING !in req.params[id].orEmpty() && !n.params[LoadImageNode.DRAWING].isNullOrEmpty()) g = g.withParam(id, LoadImageNode.DRAWING, "")
     }
     for ((id, b64) in req.videos) {
         val n = g.byId[id] ?: throw ApiError(400, "videos: no node \"$id\" in this flow")
@@ -231,8 +233,7 @@ private fun checked(t: NodeType, id: String, k: String, v: String): String {
 /** The params of [n] that name a file or a `content://` document on the phone. */
 private fun fileParams(n: com.abrah.nightmare.Node): List<String> =
     // ⚠ CHECK-B: a sampler's own pictures load a path too, and came back as edges, a subject or a repaint map.
-    com.abrah.nightmare.canvas.sourceParams(n).toList() +
-        (if (n.type == LoadImageNode.name) listOf(LoadImageNode.DRAWING) else emptyList())
+    com.abrah.nightmare.canvas.sourceParams(n).toList()
 
 /**
  * ⭐⭐ Audit A07-1: a request cannot point a node at a file on the phone. `uri`, `drawing`, a music `cover` and the

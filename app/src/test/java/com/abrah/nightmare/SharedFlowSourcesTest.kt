@@ -40,7 +40,7 @@ class SharedFlowSourcesTest {
         val flow = Workflow(
             Graph(
                 listOf(
-                    Node("photo", LoadImageNode.name, params = mapOf("uri" to address)),
+                    Node("photo", LoadImageNode.name, params = mapOf("uri" to address, LoadImageNode.DRAWING to address)),
                     Node("clip", LoadVideoNode.name, params = mapOf("uri" to address)),
                     Node("song", MusicNode.name, params = mapOf(MusicNode.COVER to address, MusicNode.MODEL to MusicNode.YUE)),
                     Node(
@@ -58,6 +58,7 @@ class SharedFlowSourcesTest {
         assertFalse("no folder or file name: $out", "beach" in out || "Holiday" in out || "content:" in out)
         val back = workflowFromJson(out).workflow.graph
         assertEquals("the picture node opens empty", "", back.byId.getValue("photo").params["uri"])
+        assertEquals("nor its drawing", "", back.byId.getValue("photo").params[LoadImageNode.DRAWING])
         assertEquals("everything else goes along", "9", back.byId.getValue("gen").params["steps"])
         assertEquals(MusicNode.YUE, back.byId.getValue("song").params[MusicNode.MODEL])
         val placed = AddObjects.decode(back.byId.getValue("gen").params[AddObjects.PARAM]).single()

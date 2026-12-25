@@ -41,9 +41,7 @@ internal object PickedForAgent {
 
     fun isMarker(value: String): Boolean = plain(value) in MARKERS
 
-    /** The params of [n] that hold an address: [sourceParams], and the doodle's own file. */
-    private fun addressParams(n: Node): Set<String> =
-        if (n.type == LoadImageNode.name) sourceParams(n) + LoadImageNode.DRAWING else sourceParams(n)
+    private fun addressParams(n: Node): Set<String> = sourceParams(n)
 
     private fun markerOf(n: Node, param: String): String = when (param) {
         SdSampler.CONTROL_IMAGE -> CONTROL

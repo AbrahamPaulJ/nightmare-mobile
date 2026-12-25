@@ -290,6 +290,17 @@ class ApiTest {
         assertEquals("/up/image-AAAA", g.byId["image"]!!.params["uri"])
     }
 
+    /** ⭐ …without the drawing the stored flow holds, which was made on another picture, unless the request names one. */
+    @Test
+    fun aNewPictureDoesNotKeepTheOldDrawing() {
+        val drawn = flow().withParam("image", com.abrah.nightmare.LoadImageNode.DRAWING, "/drawings/old.png")
+        fun drawing(json: String) = applyOverrides(drawn, NODE_TYPES, RunRequest.parse(json), null) { _, _ -> "/up/x" }
+            .byId["image"]!!.params[com.abrah.nightmare.LoadImageNode.DRAWING]
+        assertEquals("", drawing("""{"flow":"img2img","images":{"image":"AAAA"}}"""))
+        assertEquals("/drawings/old.png", drawing("""{"flow":"img2img"}"""))
+        assertEquals("/drawings/old.png", drawing("""{"flow":"img2img","images":{"image":"AAAA"},"params":{"image":{"drawing":"/drawings/old.png"}}}"""))
+    }
+
     /** ⭐ Motion transfer over the API: the driving clip reaches the Video node, and only a Video node. */
     @Test
     fun aClipBecomesTheVideoNodesFile() {
