@@ -389,6 +389,21 @@ class VideoGraphTest {
         assertTrue(wan.fitsPhone(704, 1280, 121, 0, s25, 79))
     }
 
+    /** ⭐ GitHub #224: the NPU's refusal names the length that fits (928x928 for 5 s on a 12 GB 8s Gen 4: 2 s), where that is shorter. */
+    @Test
+    fun aRefusedClipNamesTheLengthThatFits() {
+        val wan = com.abrah.nightmare.npu.WanVideoNode
+        val fits = wan.secondsThatFit(928, 928, 0, 11_800_000_000L, 73)
+        assertEquals(2, fits)
+        assertEquals("About 2 s fits at this size", wan.mapAdvice(928, 928, hasLoras = false, asked = 5, fits = fits))
+        assertEquals("About 2 s fits at this size", wan.mapAdvice(928, 928, hasLoras = true, asked = 5, fits = fits))
+        // The control: the sum said this very length fits, or that none does. Then it has nothing to offer.
+        assertEquals("Choose fewer seconds or 480p", wan.mapAdvice(928, 928, hasLoras = false, asked = 2, fits = 2))
+        assertEquals("Choose fewer seconds or 480p", wan.mapAdvice(1280, 704, hasLoras = false, asked = 1, fits = 0))
+        assertEquals("Remove a LoRA or choose fewer seconds", wan.mapAdvice(832, 480, hasLoras = true, asked = 5, fits = 5))
+        assertEquals("Choose fewer seconds", wan.mapAdvice(832, 480, hasLoras = false))
+    }
+
     /** ⭐ GitHub #25: "Match picture" gives the picture's shape within Wan's area; a near-match is left alone. */
     @Test
     fun matchPictureKeepsTheShapeWithinWansArea() {

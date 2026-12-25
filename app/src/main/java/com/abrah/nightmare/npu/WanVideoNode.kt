@@ -511,8 +511,11 @@ object WanVideoNode : NodeType {
     /**
      * ⚠ Pure: what to try after the NPU refused a clip's memory: never "480p" to a clip already that small
      * (a tester at 832x480 was told to choose 480p, 2026-10-16), and LoRAs first, since they ride on the DiT.
+     * ⭐ [fits] = the seconds [secondsThatFit] gives for this clip, LoRAs counted, or null: the length itself, where it is shorter than the
+     * [asked] one (GitHub #224: 928x928 for 5 s on an 8s Gen 4, where 2 s runs). Not where it is not: then the sum was wrong.
      */
-    fun mapAdvice(w: Int, h: Int, hasLoras: Boolean): String {
+    fun mapAdvice(w: Int, h: Int, hasLoras: Boolean, asked: Int = 0, fits: Int? = null): String {
+        if (fits != null && fits in 1 until asked) return "About $fits s fits at this size"
         val small = w.toLong() * h <= 832L * 480
         return when {
             hasLoras && small -> "Remove a LoRA or choose fewer seconds"
@@ -1044,9 +1047,11 @@ object WanVideoNode : NodeType {
                 // device / 2816 MB budget`, then a 200 stream error "generate_video failed" (a tester's
                 // 928x928, 121 frames on an 8 Gen 3, 2026-10-16), which the -1 test missed.
                 if ((r.code == -1 || "generate_video failed" in r.body) && log.any { NPU_MAP_FAILED.containsMatchIn(it) }) {
+                    // ⚠ Wan's own lengths only: MiniMax H3 has its own, and Motion transfer's pass is a part, not what the slider says.
+                    val fits = if (sound || driving != null || gen1) null else secondsThatFit(w, h, clipLoras.size, ram, arch, prof)
                     throw IllegalStateException(
                         "node \"${node.id}\": the NPU could not hold this clip's working memory " +
-                            "(${w}x$h, ${pass / fps} s). " + mapAdvice(w, h, loras.isNotEmpty()) + " [${r.body}]"
+                            "(${w}x$h, ${pass / fps} s). " + mapAdvice(w, h, loras.isNotEmpty(), pass / fps, fits) + " [${r.body}]"
                     )
                 }
                 throw IllegalStateException("node \"${node.id}\": ${com.abrah.nightmare.explainOpFailure(r.code, r.body)}",
