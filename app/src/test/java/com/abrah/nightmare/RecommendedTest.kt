@@ -192,7 +192,14 @@ class RecommendedTest {
             assertTrue(vm.canvas.workflow.graph.nodes.any { it.params["model"] == moss.id })
             assertEquals(moss.id, (vm.missingModel as? HarnessViewModel.MissingModel.Checkpoint)?.offer?.id)
             assertNull("only asked", vm.installing)
+            // ⭐ The notification question waits for the popup's answer: Download, whose popup stays up, or Not now.
+            vm.chooseDefaultView(MainView.NODES)
+            assertFalse("the popup is asking", vm.mayAskNotify)
+            vm.installing = moss.id
+            assertTrue("the download has begun", vm.missingModel != null && vm.mayAskNotify)
+            vm.installing = null
             vm.dismissMissingModel() // Not now
+            assertTrue("not now", vm.mayAskNotify)
             assertNull(vm.missingModel)
             assertNull(vm.runError)
             assertEquals("txt2img", vm.openedRecipeId)

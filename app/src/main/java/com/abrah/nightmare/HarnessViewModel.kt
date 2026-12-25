@@ -6472,6 +6472,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         if (installing == null && missingModel == null) firstMissingOrAsk()
     }
 
+    /**
+     * ⭐ Whether Android's notification question may come up: after the first questions, and once the download popup is answered. ⚠ A
+     * tapped Download answers it although the popup stays up with its bar: that download is what the notice is for, and without
+     * the permission it said nothing in the shade.
+     */
+    val mayAskNotify: Boolean get() = !askView && startOffer == null && (missingModel == null || installing != null)
+
     fun chooseNodesVertical(on: Boolean) {
         Prefs.setNodesVertical(getApplication(), on)
         nodesVertical = on

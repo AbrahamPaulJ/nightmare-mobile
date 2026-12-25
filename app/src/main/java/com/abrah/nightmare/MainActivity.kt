@@ -492,8 +492,8 @@ fun HarnessScreen(
     }
 
     // ⭐ Notifications asked once, after the view choice: a download's progress and its keep-alive live there.
-    // ⚠ Nor over the download popup the picked model opens ([HarnessViewModel.chooseStartModel]): after it is answered or hidden.
-    com.abrah.nightmare.ui.AskNotifyOnceAtLaunch(ready = !vm.askView && vm.startOffer == null && vm.missingModel == null)
+    // ⚠ Nor over the download popup the picked model opens, while that still asks ([HarnessViewModel.mayAskNotify]).
+    com.abrah.nightmare.ui.AskNotifyOnceAtLaunch(ready = vm.mayAskNotify)
 
     // ⭐ GitHub #101: a finished sweep offers to go through its pictures, keep or delete each; Results' Review does
     // the same for a selection. Over every screen, as a sweep ends wherever the person is.
