@@ -15,15 +15,21 @@ internal object HexMossKnobs {
     /** The steps the pack is made for (lodestones' DMD): the runner cuts a higher number to it. */
     const val STEPS = 8
 
+    /**
+     * ⭐ GitHub #222: a picture at 7 steps comes out soft with a woven pattern over it, with both of the author's adapters (2 prompts,
+     * 2 seeds, 2026-12-25), where 6 and 8 are clean. Not offered, and a kept 7 runs as 8 ([settled]). The cause is not known.
+     */
+    const val NOT_OFFERED = 7
+
     private val UNREAD = setOf("scheduler", "cfg", SdSampler.SHIFT)
 
     fun on(node: Node): Boolean = (NODE_TYPES[node.type] as? SdSampler)?.onHexMoss(node) == true
 
     fun unread(node: Node, name: String): Boolean = name in UNREAD && on(node)
 
-    /** [widgets] with the steps ending at [STEPS] on the route: the slider, and the sweep dialog made from it. */
+    /** [widgets] with the steps ending at [STEPS] and without [NOT_OFFERED] on the route: the slider, and the sweep dialog made from it. */
     fun capped(node: Node, widgets: List<Widget>): List<Widget> =
-        if (!on(node)) widgets else widgets.map { if (it.name == "steps") it.copy(max = STEPS.toDouble(), cutsPastMax = true) else it }
+        if (!on(node)) widgets else widgets.map { if (it.name == "steps") it.copy(max = STEPS.toDouble(), cutsPastMax = true, skips = NOT_OFFERED) else it }
 
     /** ⭐ What the API and the agent are told [node] takes: [capped], without the knobs nothing reads. */
     fun offered(graph: Graph, node: Node, widgets: List<Widget>): List<Widget> =
@@ -33,10 +39,20 @@ internal object HexMossKnobs {
     fun negativeUnread(graph: Graph, promptId: String, made: (Node) -> Boolean = ::on): Boolean =
         graph.nodes.filter { n -> n.inputs.values.any { it.node == promptId } }.let { fed -> fed.isNotEmpty() && fed.all(made) }
 
-    /** ⚠ Pure: a steps sweep as the runner makes it: past [STEPS] it draws the [STEPS] picture again, so once is enough. */
+    /**
+     * ⭐ [graph] as a run starts it: a kept [NOT_OFFERED] is written as [STEPS] in the flow itself, so the picture's records say 8.
+     * ⚠ Never in [told]: a picture made with 7 before this rule must go on saying 7. The same graph when there is nothing to change.
+     */
+    fun settled(graph: Graph): Graph {
+        fun kept7(n: Node) = n.params["steps"]?.trim()?.toIntOrNull() == NOT_OFFERED && on(n)
+        return if (graph.nodes.none(::kept7)) graph
+        else graph.copy(nodes = graph.nodes.map { if (kept7(it)) it.copy(params = it.params + ("steps" to STEPS.toString())) else it })
+    }
+
+    /** ⚠ Pure: a steps sweep as the runner makes it: past [STEPS], and at [NOT_OFFERED], it is the [STEPS] picture, so once is enough. */
     fun swept(node: Node, param: String, values: List<String>): List<String> =
         if (param != "steps" || !on(node)) values
-        else values.map { v -> if ((v.toDoubleOrNull() ?: 0.0) > STEPS) STEPS.toString() else v }.distinct()
+        else values.map { v -> if ((v.toDoubleOrNull() ?: 0.0) >= NOT_OFFERED) STEPS.toString() else v }.distinct()
 
     // ---- what a picture's own records say ---------------------------------------------------------------------------
 

@@ -110,7 +110,8 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
     /** ⭐ A flow's nodes with every widget's schema — `/flows/<id>` and the agent's `get_canvas`. */
     fun schemaOf(id: String, wf: Workflow, types: Map<String, NodeType>): JSONObject {
         val nodes = JSONArray()
-        for (n in wf.graph.nodes) {
+        // ⭐ As a run takes it: a kept 7 steps is told as the 8 that run (GitHub #222).
+        for (n in HexMossKnobs.settled(wf.graph).nodes) {
             val t = types[n.type]
             nodes.put(
                 JSONObject()
@@ -189,7 +190,7 @@ class ApiCore(internal val ctx: Context, val ops: HarnessOps, private val holder
             // ⭐ As the canvas does before a Run ([ModelCatalog.hereInstead]).
             for (n in graph.nodes) n.params["model"]?.let { ModelCatalog.hereInstead(ctx, it) }?.let { graph = graph.withParam(n.id, "model", it) }
             modelsMissing(graph, types)?.let { throw ApiError(409, it) }
-            return Prepared(runId, base.copy(graph = graph))
+            return Prepared(runId, base.copy(graph = HexMossKnobs.settled(graph)))
         } catch (e: Throwable) {
             File(uploadsDir, runId).deleteRecursively()
             throw e

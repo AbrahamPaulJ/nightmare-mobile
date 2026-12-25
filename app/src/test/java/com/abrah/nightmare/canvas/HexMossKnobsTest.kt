@@ -132,6 +132,40 @@ class HexMossKnobsTest {
         offRoute { assertEquals(listOf(listOf("4", "6", "8", "10", "12")), axis("4..12 by 2")) }
     }
 
+    /** ⭐ GitHub #222: 7 steps is not offered on the route; a kept 7 runs as 8, and every other number is left alone. */
+    @Test
+    fun sevenStepsRunAsEight() {
+        fun steps(n: Node) = HexMossKnobs.settled(Graph(listOf(n))).nodes.single().params["steps"]
+        assertEquals("8", steps(moss("steps" to "7")))
+        for (s in listOf("4", "5", "6", "8", "20")) assertEquals(s, steps(moss("steps" to s)))
+        offRoute { assertEquals("7", steps(moss("steps" to "7"))) }
+        assertEquals("our own engine makes this one", "7", steps(moss("steps" to "7", Detailer.FIX_FACES to "true")))
+        val same = Graph(listOf(moss("steps" to "6")))
+        assertTrue("nothing to change, nothing to save", HexMossKnobs.settled(same) === same)
+    }
+
+    @Test
+    fun aSweepLeavesSevenOut() {
+        val g = Graph(listOf(moss()))
+        assertEquals(listOf("5", "6", "8"), typedValues(g, "gen" to "steps", "5, 6, 7, 8"))
+        assertEquals(listOf("4", "5", "6", "8"), BatchParams.valuesOf("steps", "4..8 by 1", moss()))
+        offRoute { assertEquals(listOf("5", "6", "7", "8"), typedValues(g, "gen" to "steps", "5, 6, 7, 8")) }
+    }
+
+    @Test
+    fun thePageShowsEightForAKeptSeven() {
+        page(moss("steps" to "7"), SdSampler.MOSS)
+        rule.onAllNodesWithText("Steps   8").assertCountEquals(1)
+        rule.onAllNodesWithText("Steps   7").assertCountEquals(0)
+    }
+
+    @Test
+    fun theSliderWritesNoSeven() {
+        val w = HexMossKnobs.capped(moss(), SdSampler.MOSS.widgets).first { it.name == "steps" }
+        assertEquals(listOf(4, 5, 6, 8, 8), (4..8).map(w::raised))
+        offRoute { assertEquals(7, HexMossKnobs.capped(moss(), SdSampler.MOSS.widgets).first { it.name == "steps" }.raised(7)) }
+    }
+
     @Test
     fun aTypedBatchOfStepsEndsAtEight() {
         val g = Graph(listOf(moss()))

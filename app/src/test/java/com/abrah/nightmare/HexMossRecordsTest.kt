@@ -90,6 +90,8 @@ class HexMossRecordsTest {
             SdSampler.MOSS.pictureFacts(asked, size, false, hexMoss = false),
         )
         assertEquals("fewer steps are drawn as asked", "4", HexMossKnobs.told(mapOf("steps" to "4"), true)["steps"])
+        assertEquals("a picture made with 7 before #222 still says so", "7", HexMossKnobs.told(mapOf("steps" to "7"), true)["steps"])
+        assertEquals("one made just now ran as 8", "8", com.abrah.nightmare.api.A1111.used(mapOf("steps" to "7"), true)["steps"])
     }
 
     @Test
@@ -140,6 +142,24 @@ class HexMossRecordsTest {
         assertEquals("4.5", A1111.used(asked, runner = false).getString("cfg"))
         assertEquals("", A1111.negativeUsed("blurry", runner = true))
         assertEquals("blurry", A1111.negativeUsed("blurry", runner = false))
+    }
+
+    /**
+     * ⭐ GitHub #222: a kept 7 ends up as 8 whichever way it comes in: a flow, a picture's settings put back on the
+     * canvas, the API's list. (An API request goes through the same [HexMossKnobs.settled]; it needs an installed model to test.) ⚠ A picture really made with 7 goes on saying 7.
+     */
+    @Test
+    fun aKeptSevenIsEightEverywhereButInItsOldPicture() {
+        val w = flow().let { it.copy(graph = it.graph.withParams(it.sampler().id, mapOf("steps" to "7"))) }
+        val old = kept(w, hexMoss = true)
+        assertEquals("the old picture", "7", vm.detailsOf(old).toMap()["steps".knobLabel(app)])
+        Prefs.hexAnimaForce = true
+        assertEquals("a run", "8", HexMossKnobs.settled(w.graph).byId.getValue(w.sampler().id).params["steps"])
+        val core = ApiCore(app, vm.ops, "test")
+        val told = core.schemaOf("x", w, vm.nodeTypes).getJSONArray("nodes").let { a ->
+            (0 until a.length()).map { a.getJSONObject(it) }.first { it.getString("id") == w.sampler().id }
+        }
+        assertEquals("the API's list", "8", told.getJSONObject("params").getString("steps"))
     }
 
     /** ⭐ `/flows/<id>` and the agent's `get_canvas`: a caller is not offered what nothing reads. */

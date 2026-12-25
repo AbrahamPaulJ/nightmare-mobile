@@ -400,12 +400,14 @@ data class Widget(
      * with the slider still saying 20 (review knob-parity-8).
      */
     val leastAboveZero: Int? = null,
+    /** ⭐ An `int` this knob does not offer: the run takes the next one, so the slider writes and shows that ([raised]). GitHub #222. */
+    val skips: Int? = null,
 ) {
     /** True for the kinds that want a numeric keyboard rather than a text one. */
     val numeric: Boolean get() = type == "int" || type == "float"
 
-    /** ⚠ Pure: [v] as the run takes it, by [leastAboveZero]. */
-    fun raised(v: Int): Int = leastAboveZero?.takeIf { v in 1 until it } ?: v
+    /** ⚠ Pure: [v] as the run takes it, by [leastAboveZero] and [skips]. */
+    fun raised(v: Int): Int = leastAboveZero?.takeIf { v in 1 until it } ?: if (v == skips) v + 1 else v
 }
 
 /**
