@@ -1428,9 +1428,9 @@ class SdSampler(
         fewMossSteps(effectiveParams(node))?.let { own ->
             // ⭐ On the 8 Gen 1 route N steps are the first N of the LoRA author's own codes, each trained as an end: not a warning (GitHub #222).
             if (BackendProcess.launchedHexMoss) ctx.say(ctx.text(R.string.run_moss_few_steps_trained,
-                "This MOSS model is made for up to %1\$d steps. On this chip it also works with fewer: the picture is ready sooner and looks a little different.", own))
+                "This MOSS model is made for up to %1\$d steps. On this chip it also works with fewer: the picture is ready sooner and looks a little different.", HexMossKnobs.STEPS))
             else ctx.warn(ctx.text(R.string.run_moss_few_steps,
-                "This MOSS model is made for %1\$d steps: with fewer, dark and flat areas come out in blocks. The 4-step model is the one for 4 steps.", own))
+                "This MOSS model needs %1\$d steps or more: with fewer, dark and flat areas can come out in blocks. The 4-step model is the one for 4 steps.", own))
         }
         // ⭐ GitHub #112: an imported DiT GGUF in K-quants runs on the CPU, ten times slower or more, with no sign why.
         cpuOnlyWeights(ctx, effectiveParams(node))?.let { types ->
@@ -1504,7 +1504,7 @@ class SdSampler(
 
     /**
      * ⭐ A MOSS model made for a few steps (8: Turbo, the SFT with its speed LoRA, a few-step import) run with fewer: its
-     * own step count, else null. ⚠ Saved #7949 (item 62): an 8-step import at 4 steps with Bong Tangent came back in
+     * own step count (SFT: [ModelCatalog.MOSS_SFT_STEPS], from which its pictures are clean), else null. ⚠ Saved #7949 (item 62): an 8-step import at 4 steps with Bong Tangent came back in
      * blocks across every dark area; the built-in Turbo at those settings did the same on the S25, and the 4-step model
      * at them was clean (2026-11-15). The sibling of [fewFlux1Steps].
      */

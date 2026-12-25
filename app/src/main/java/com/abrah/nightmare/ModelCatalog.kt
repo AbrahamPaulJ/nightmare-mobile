@@ -87,6 +87,15 @@ object ModelCatalog {
      */
     const val MOSS_SFT_LORA = "lora_latest.safetensors"
 
+    /**
+     * ⭐ What MOSS-Image SFT and its Q8_0 start at (the user, 2026-12-26): as good to the eye as 8 and sooner done; 8 stays a pick, and
+     * is what the LoRA was made for. ⚠ These two only: Base, Turbo and imports with the speed-up have other weights and were not compared.
+     */
+    const val MOSS_SFT_STEPS = 6
+
+    /** ⭐ What they started at up to 1.6.486: a flow saved then with its steps untouched holds no number ([com.abrah.nightmare.canvas.keepingOldMossSteps]). */
+    const val MOSS_SFT_OLD_STEPS = 8
+
     /** ⚠ The exact size of SFT's old LoRA, the one [reclaimObsolete] may delete. */
     private const val MOSS_OLD_LORA_BYTES = 1_189_176_800L
 
@@ -1808,7 +1817,7 @@ object ModelCatalog {
         // 8 Gen 3 is owed (`docs/MOSS.md` §3b). ⭐ v73 since R2: the 8s chips on INT8, the 8 Gen 2 and 7+ Gen 3 on Auto's 16-bit
         // route, experimental ([ModelSpec.v73ExperimentalOn]): S25 held to v73 and 2.0 GiB, 1024² 4 steps 62 s, clean. Sizes read off the files 2026-10-17.
         dit(
-            "moss_image", "MOSS-Image SFT (8 steps)", Family.MOSS, KREA2, steps = 8,
+            "moss_image", "MOSS-Image SFT (6 to 8 steps)", Family.MOSS, KREA2, steps = MOSS_SFT_STEPS,
             ownDitParts = true,
             minArch = DIT_V73_MIN_ARCH,
             prompt = "a red fox sitting in a snowy pine forest at dawn, soft light, photograph",
@@ -1901,7 +1910,7 @@ object ModelCatalog {
         // Q4_0 its NPU or GPU has kernels for. Ours, from OpenMOSS's own weights (`engines/moss/make_q8.py`). ⚠ AFTER the others:
         // the first MOSS here is a new flow's model. SFT's encoder, VAE, tokenizer and LoRA BORROWED as Base does.
         dit(
-            HexAnima.MOSS_Q8_ID, "MOSS-Image SFT Q8_0 (8 steps, cleaner detail)", Family.MOSS, KREA2, steps = 8,
+            HexAnima.MOSS_Q8_ID, "MOSS-Image SFT Q8_0 (6 to 8 steps, cleaner detail)", Family.MOSS, KREA2, steps = MOSS_SFT_STEPS,
             ownDitParts = true,
             minArch = DIT_V73_MIN_ARCH,
             partsFrom = "moss_image",

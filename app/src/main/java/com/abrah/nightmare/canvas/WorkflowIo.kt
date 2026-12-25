@@ -2,11 +2,14 @@ package com.abrah.nightmare.canvas
 
 import com.abrah.nightmare.Graph
 import com.abrah.nightmare.CropNode
+import com.abrah.nightmare.HexAnima
 import com.abrah.nightmare.MaskCropNode
 import com.abrah.nightmare.MaskNode
+import com.abrah.nightmare.ModelCatalog
 import com.abrah.nightmare.PasteNode
 import com.abrah.nightmare.Node
 import com.abrah.nightmare.NodeType
+import com.abrah.nightmare.SdSampler
 import com.abrah.nightmare.Source
 import org.json.JSONArray
 import org.json.JSONObject
@@ -70,6 +73,20 @@ class WorkflowFormatError(message: String) : Exception(message)
 const val WORKFLOW_FORMAT = 2
 
 /**
+ * ⭐ Which of the app's defaults the untouched knobs of a file mean: a knob nobody moved is not in the file. An optional field, not a
+ * format bump (an older app ignores it). Absent = up to 1.6.486, when MOSS-Image SFT started at 8 steps.
+ */
+private const val DEFAULTS = "defaults"
+private const val DEFAULTS_NOW = 1
+
+/** ⚠ Pure: MOSS-Image SFT's steps in a flow from before 1.6.487, written in where nobody had moved them: it keeps the 8 it was made with. */
+internal fun keepingOldMossSteps(nodes: List<Node>): List<Node> = nodes.map { n ->
+    if ((n.type == SdSampler.MOSS.name || n.type == SdSampler.MOSS_INPAINT.name) && "steps" !in n.params &&
+        n.params["model"].let { it == HexAnima.MOSS_ID || it == HexAnima.MOSS_Q8_ID }
+    ) n.copy(params = n.params + ("steps" to ModelCatalog.MOSS_SFT_OLD_STEPS.toString())) else n
+}
+
+/**
  * ⚠ [types] is needed for the `requires` list: a node's type string names its
  * plugin but not the version, and the version is the whole point of recording
  * the dependency.
@@ -118,6 +135,7 @@ fun Workflow.toJson(types: Map<String, NodeType>, view: SavedView? = null): Stri
 
     return JSONObject()
         .put("format", WORKFLOW_FORMAT)
+        .put(DEFAULTS, DEFAULTS_NOW)
         .put("nodes", nodes)
         .put("requires", requires)
         // ⚠⚠ An OPTIONAL field, and deliberately not a format bump. The format
@@ -249,7 +267,8 @@ private fun parseWorkflow(json: String): LoadedWorkflow {
     val notes = mutableListOf<String>()
     if (duplicates > 0) notes += "removed " + (if (duplicates == 1) "a node" else "$duplicates nodes") +
         " that repeated another node's name"
-    val migrated = droppingDanglingInputs(nodes to positions, notes)
+    val told = if (root.optInt(DEFAULTS, 0) < DEFAULTS_NOW) keepingOldMossSteps(nodes) else nodes
+    val migrated = droppingDanglingInputs(told to positions, notes)
 
     val requiresJson = root.optJSONArray("requires")
     val requires = (0 until (requiresJson?.length() ?: 0)).map {

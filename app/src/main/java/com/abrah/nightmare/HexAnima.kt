@@ -136,7 +136,7 @@ object HexAnima {
         (spec?.family == Family.ANIMA_DIT || wantsMossSpec(spec) || wantsWan(spec)) && (chip(caps) || Prefs.hexAnimaForce) && Prefs.v69Npu
 
     /**
-     * ⭐ MOSS-Image SFT (8 steps) only, from its Q4_0 or its Q8_0 ([MOSS_Q8_ID]): its pack is made from exactly these downloads with lodestones' DMD in the base slot
+     * ⭐ MOSS-Image SFT (6 to 8 steps) only, from its Q4_0 or its Q8_0 ([MOSS_Q8_ID]): its pack is made from exactly these downloads with lodestones' DMD in the base slot
      * (`docs/HEXANIMA-V69.md` §9). The 4-step and Base entries and MOSS imports stay on the GPU or CPU.
      */
     fun wantsMossSpec(spec: ModelSpec?): Boolean =
