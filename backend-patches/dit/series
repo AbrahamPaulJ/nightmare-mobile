@@ -223,3 +223,6 @@ backend-patches/dit/285-flux3-fused-blocks.sdcpp.patch
 backend-patches/dit/286-fibo2-fused-blocks.sdcpp.patch
 backend-patches/dit/277-mm-ex-heads-prefetch-end.ggml.patch
 backend-patches/dit/278-conv-tiles-warning.patch
+backend-patches/dit/252-mm-ex-bias-rownorm.ggml.patch
+backend-patches/dit/253-wan-fused.sdcpp.patch
+backend-patches/dit/254-anima-cross-fused.sdcpp.patch

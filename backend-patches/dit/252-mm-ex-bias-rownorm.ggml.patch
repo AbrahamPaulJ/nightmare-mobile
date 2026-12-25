@@ -1,0 +1,516 @@
+diff --git a/include/ggml.h b/include/ggml.h
+index fa8a93e..a064ef5 100644
+--- a/include/ggml.h
++++ b/include/ggml.h
+@@ -1509,6 +1509,7 @@ extern "C" {
+         GGML_MUL_MAT_EX_GELU = 5,          // ggml_gelu of the output (dit/135)
+         GGML_MUL_MAT_EX_SWIGLU = 6,        // ggml_mul_mat_ex_swiglu (dit/154)
+         GGML_MUL_MAT_EX_HEADS_QKNORM_PAIRS = 7,  // HEADS_QKNORM with ggml_qknorm_rope's pairs (dit/161)
++        GGML_MUL_MAT_EX_HEADS_ROWNORM = 8,       // ggml_mul_mat_ex_heads_bias with a norm (dit/252)
+     };
+     GGML_API struct ggml_tensor * ggml_mul_mat_ex(
+             struct ggml_context * ctx,
+@@ -1563,7 +1564,7 @@ extern "C" {
+ 
+     // nightmare (dit/122): the same linear as an attention projection, its output already [head_dim, M, N/head_dim] in the
+     // given type (F16 as flash attention wants K and V). With norm [head_dim] and theta, q or k also gets its RMS norm and
+-    // rotary embedding, as ggml_qknorm_rope_half does them. op params: 4 = act, 5 = eps; src 2 = norm, 9 = theta.
++    // rotary embedding, as ggml_qknorm_rope_half does them (dit/252: theta NULL, the norm alone). op params: 4 = act, 5 = eps; src 2 = norm, 9 = theta.
+     GGML_API struct ggml_tensor * ggml_mul_mat_ex_heads(
+             struct ggml_context * ctx,
+             struct ggml_tensor  * w,
+@@ -1578,6 +1579,24 @@ extern "C" {
+             float                 eps,
+             enum ggml_type        type);
+ 
++    // nightmare (dit/252): the same for a linear with a bias [N] (or NULL), and where a model norms q and k over the whole row
++    // before the heads are cut (Wan): norm [N] or NULL. theta (ggml_qknorm_rope's pairs) may be NULL with a norm: no rope.
++    // At most two LoRAs with a norm. src 2 = norm, 9 = theta, the bias after the LoRAs; without a norm src 2 = bias.
++    GGML_API struct ggml_tensor * ggml_mul_mat_ex_heads_bias(
++            struct ggml_context * ctx,
++            struct ggml_tensor  * w,
++            struct ggml_tensor  * x,
++            struct ggml_tensor  * bias,
++            int                   n_lora,
++            struct ggml_tensor ** down,
++            struct ggml_tensor ** up,
++            const float         * scale,
++            int64_t               head_dim,
++            struct ggml_tensor  * norm,
++            struct ggml_tensor  * theta,
++            float                 eps,
++            enum ggml_type        type);
++
+     // Split ne[1] at split and apply x + x*scale + shift to each token range.
+     // If scale1 and shift1 are NULL, scale0 and shift0 are used for both ranges.
+     GGML_API struct ggml_tensor * ggml_modulate(
+diff --git a/src/ggml-hexagon/ggml-hexagon.cpp b/src/ggml-hexagon/ggml-hexagon.cpp
+index 0f58fad..19c7833 100644
+--- a/src/ggml-hexagon/ggml-hexagon.cpp
++++ b/src/ggml-hexagon/ggml-hexagon.cpp
+@@ -5817,9 +5817,13 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+     const struct ggml_tensor * w = op->src[0];
+     const struct ggml_tensor * x = op->src[1];
+     const int  act   = ggml_get_op_params_i32(op, 4);
+-    const bool qknorm = act == GGML_MUL_MAT_EX_HEADS_QKNORM || act == GGML_MUL_MAT_EX_HEADS_QKNORM_PAIRS;
++    const bool rownorm = act == GGML_MUL_MAT_EX_HEADS_ROWNORM;  // dit/252
++    const bool qknorm = act == GGML_MUL_MAT_EX_HEADS_QKNORM || act == GGML_MUL_MAT_EX_HEADS_QKNORM_PAIRS || rownorm;
+     const bool heads = act == GGML_MUL_MAT_EX_HEADS || qknorm;
+-    const struct ggml_tensor * b = heads ? nullptr : op->src[2];
++    if (rownorm && (ggml_get_op_params_i32(op, 0) < 0 || ggml_get_op_params_i32(op, 0) > 2 || ggml_get_op_params_i32(op, 7) != 0)) {
++        return false;
++    }
++    const struct ggml_tensor * b = rownorm ? op->src[3 + 2 * ggml_get_op_params_i32(op, 0)] : qknorm ? nullptr : op->src[2];
+ 
+     // The skels built with the op are v69-v81; below v75 a runtime LoRA has its own HMX limits (dit/107).
+     if (opt_arch < 75 || opt_arch > 81 || sess->n_hmx == 0 || opt_nhmx == 0 || opt_mm_select < 3 || sess->mdev.count > 1 ||
+@@ -5834,7 +5838,7 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+     // nightmare (dit/128): the scales are the plain output's only; a scale a channel needs the fp8 kernel's scale blocks
+     const float x_scale = ggml_get_op_params_f32(op, 6);
+     if (act != GGML_MUL_MAT_EX_NONE) {
+-        if (x_scale != 0.0f && x_scale != 1.0f && act != GGML_MUL_MAT_EX_HEADS) {  // (dit/164: an attention's V may be scaled)
++        if (x_scale != 0.0f && x_scale != 1.0f && (act != GGML_MUL_MAT_EX_HEADS || b)) {  // (dit/164: an attention's V may be scaled)
+             return false;
+         }
+         if (ggml_get_op_params_i32(op, 7) != 0) {  // nightmare (dit/160): an fp8 weight's own scale
+@@ -5869,9 +5873,6 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+     if (act == GGML_MUL_MAT_EX_SITU && (w->ne[1] % 64 != 0 || b)) {
+         return false;
+     }
+-    if ((act == GGML_MUL_MAT_EX_GELU_QUICK || act == GGML_MUL_MAT_EX_GELU) && b) {
+-        return false;
+-    }
+     if (act == GGML_MUL_MAT_EX_SWIGLU) {
+         const struct ggml_tensor * g = op->src[9];
+         if (b || n_lora != 0 || !g || g->type != w->type || !ggml_are_same_shape(g, w) || (w->type == GGML_TYPE_F16 && !ggml_is_contiguous(g)) ||
+@@ -5885,8 +5886,8 @@ static bool ggml_hexagon_supported_mul_mat_ex(const struct ggml_hexagon_session
+         if (d % 64 != 0 || d > 256 || w->ne[1] % d != 0 || !ggml_is_contiguous(op) ||
+             (act == GGML_MUL_MAT_EX_HEADS && op->type != GGML_TYPE_F16) ||
+             (qknorm &&
+-             (!norm || !theta || norm->type != GGML_TYPE_F32 || theta->type != GGML_TYPE_F32 || !ggml_is_contiguous(norm) ||
+-              !ggml_is_contiguous(theta) || ggml_nelements(norm) != d || ggml_nelements(theta) < x->ne[1] * 2 * d))) {
++             (!norm || norm->type != GGML_TYPE_F32 || !ggml_is_contiguous(norm) || ggml_nelements(norm) != (rownorm ? w->ne[1] : d) ||
++              (theta && (theta->type != GGML_TYPE_F32 || !ggml_is_contiguous(theta) || ggml_nelements(theta) < x->ne[1] * 2 * d))))) {
+             return false;
+         }
+     } else if (act != GGML_MUL_MAT_EX_NONE && act != GGML_MUL_MAT_EX_SITU && act != GGML_MUL_MAT_EX_GELU_QUICK && act != GGML_MUL_MAT_EX_GELU &&
+diff --git a/src/ggml-hexagon/htp/hmx-mm-ex.h b/src/ggml-hexagon/htp/hmx-mm-ex.h
+index 8b4ebe6..5c59909 100644
+--- a/src/ggml-hexagon/htp/hmx-mm-ex.h
++++ b/src/ggml-hexagon/htp/hmx-mm-ex.h
+@@ -461,7 +461,8 @@ typedef struct {
+     size_t                    head_stride;  // and from a head to the next
+     bool                      f16;
+     const float *             norm;         // or NULL
+-    const float *             theta;        // [tokens][2 x head_dim], at the batch's first token
++    const float *             theta;        // [tokens][2 x head_dim], at the batch's first token; or NULL (dit/252): no rope
++    const float *             no_rope;      // then this row of it, which turns nothing
+     bool                      pairs;        // dit/161: the rope turns neighbours (2j, 2j + 1), not (j, j + d/2)
+     float                     eps;
+     uint32_t                  head_dim;
+@@ -556,7 +557,7 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
+     for (uint32_t b = first; b < last; ++b) {
+         const uint32_t r0 = b * BLOCK;
+         const uint32_t r1 = hex_smin(r0 + BLOCK, st->n_rows);
+-        if (st->norm) {
++        if (st->norm && st->theta) {
+             hex_l2fetch(st->theta + (size_t) r1 * 2 * d, 2 * d * sizeof(float), 2 * d * sizeof(float), b + 1 < last ? hex_smin(BLOCK, st->n_rows - r1) : 0);
+         }
+         const __fp16 * tile_row = st->tiles + (size_t) (r0 / 32) * st->n_heads * tiles_h * HTP_MM_HMX_TILE_N_ELMS;
+@@ -567,7 +568,7 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
+                 const float * th[BLOCK];
+                 for (uint32_t s = 0; s < BLOCK; ++s) {  // a short block's rows are the tile's padding: made, not stored
+                     out[s] = r0 + s < r1 ? st->dst + (size_t) h * st->head_stride + (size_t) (r0 + s) * st->row_stride : NULL;
+-                    th[s]  = st->theta + (size_t) (r0 + s < r1 ? r0 + s : r0) * 2 * d;
++                    th[s]  = st->theta ? st->theta + (size_t) (r0 + s < r1 ? r0 + s : r0) * 2 * d : st->no_rope;
+                 }
+                 for (uint32_t c = 0; c < tiles_h; ++c) {
+                     const HVX_Vector * t = (const HVX_Vector *) (ht + (size_t) c * HTP_MM_HMX_TILE_N_ELMS) + (r0 % 32) / 2;
+@@ -609,6 +610,177 @@ static void mm_ex_heads_worker(unsigned int n, unsigned int i, void * data) {
+     htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
+ }
+ 
++// --- dit/252: a linear's bias under an output step, and a norm over the whole row (Wan: q and k are normed before the heads are cut) ---
++
++typedef struct {
++    struct htp_thread_trace * traces;
++    __fp16 *                  tiles;  // [row tiles][column tiles], the HMX's output
++    const float *             bias;   // the chunk's columns
++    uint32_t                  n_row_tiles;
++    uint32_t                  n_col_tiles;
++} mm_ex_bias_state_t;
++
++static void mm_ex_bias_worker(unsigned int n, unsigned int i, void * data) {
++    const mm_ex_bias_state_t * st = (const mm_ex_bias_state_t *) data;
++    struct htp_thread_trace * tr = &st->traces[i];
++    const uint32_t n_units = st->n_row_tiles * st->n_col_tiles;
++    const uint32_t first   = (uint32_t) ((uint64_t) n_units * i / n), last = (uint32_t) ((uint64_t) n_units * (i + 1) / n);
++    HVX_Vector b = Q6_V_vzero();
++    htp_trace_event_start(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
++    for (uint32_t u = first; u < last; ++u) {
++        const uint32_t c = u / st->n_row_tiles, r = u % st->n_row_tiles;
++        if (u == first || r == 0) {  // a tile's vector holds two rows, a column's two values side by side
++            const HVX_Vector f = hvx_vmemu(st->bias + (size_t) c * 32);
++            b = hvx_vec_f32_to_f16_shuff(f, f);
++        }
++        HVX_Vector * t = (HVX_Vector *) (st->tiles + ((size_t) r * st->n_col_tiles + c) * HTP_MM_HMX_TILE_N_ELMS);
++        #pragma unroll(4)
++        for (uint32_t v = 0; v < 16; ++v) {
++            t[v] = hvx_vec_add_f16_f16(t[v], b);
++        }
++    }
++    htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
++}
++
++// The norm needs the sum over columns that come chunk by chunk, so the heads are stored weighted and roped but not normed, the
++// squares are summed on the way, and mm_ex_row_scale_worker gives a batch its norm when its last chunk is stored. The stored
++// values are 2^-4 of the product's: no fp16 of them times a norm weight and a rotation leaves fp16's range.
++#define MM_EX_ROWNORM_GAIN 0.0625f
++
++typedef struct {
++    struct htp_thread_trace * traces;
++    const __fp16 *            tiles;
++    uint8_t *                 dst;          // the chunk's first head, the batch's first token
++    size_t                    row_stride;
++    size_t                    head_stride;
++    bool                      f16;
++    const float *             weight;       // the chunk's columns
++    const float *             theta;        // at the batch's first token, or NULL: no rope
++    const float *             no_rope;      // one row of theta that turns nothing
++    float *                   sums;         // a row's squares so far
++    uint32_t                  head_dim;
++    uint32_t                  n_heads;
++    uint32_t                  n_rows;
++} mm_ex_rownorm_state_t;
++
++static void mm_ex_rownorm_worker(unsigned int n, unsigned int i, void * data) {
++    const mm_ex_rownorm_state_t * st = (const mm_ex_rownorm_state_t *) data;
++    struct htp_thread_trace * tr = &st->traces[i];
++    enum { BLOCK = MM_EX_HEADS_BLOCK };
++    const uint32_t d = st->head_dim, tiles_h = d / 32, n_blocks = hmx_ceil_div(st->n_rows, BLOCK);
++    const uint32_t first = (uint32_t) ((uint64_t) n_blocks * i / n), last = (uint32_t) ((uint64_t) n_blocks * (i + 1) / n);
++    const HVX_Vector one = hvx_vec_splat_f16(1.0), gain = hvx_vec_splat_f32(MM_EX_ROWNORM_GAIN);
++
++    htp_trace_event_start(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
++    for (uint32_t b = first; b < last; ++b) {
++        const uint32_t r0 = b * BLOCK, r1 = hex_smin(r0 + BLOCK, st->n_rows);
++        const float *  th[BLOCK];
++        HVX_Vector     acc[BLOCK];  // plain floats: a qf32 sum kept over this loop came back as 1e37 on v79
++        if (st->theta) {
++            hex_l2fetch(st->theta + (size_t) r1 * 2 * d, 2 * d * sizeof(float), 2 * d * sizeof(float), b + 1 < last ? hex_smin(BLOCK, st->n_rows - r1) : 0);
++        }
++        for (uint32_t s = 0; s < BLOCK; ++s) {
++            th[s]  = st->theta ? st->theta + (size_t) (r0 + s < r1 ? r0 + s : r0) * 2 * d : st->no_rope;
++            acc[s] = Q6_V_vzero();
++        }
++        const __fp16 * tile_row = st->tiles + (size_t) (r0 / 32) * st->n_heads * tiles_h * HTP_MM_HMX_TILE_N_ELMS;
++        for (uint32_t h = 0; h < st->n_heads; ++h) {
++            const __fp16 * ht = tile_row + (size_t) h * tiles_h * HTP_MM_HMX_TILE_N_ELMS;
++            for (uint32_t c = 0; c < tiles_h; c += 2) {  // 64 columns: 32 neighbour pairs
++                HVX_Vector x[2][BLOCK];
++                #pragma unroll
++                for (uint32_t t = 0; t < 2; ++t) {
++                    const HVX_Vector * v = (const HVX_Vector *) (ht + (size_t) (c + t) * HTP_MM_HMX_TILE_N_ELMS) + (r0 % 32) / 2;
++                    const HVX_VectorPair p = Q6_Wqf32_vmpy_VhfVhf(v[0], one), q = Q6_Wqf32_vmpy_VhfVhf(v[1], one);
++                    x[t][0] = Q6_Vsf_equals_Vqf32(Q6_V_lo_W(p));
++                    x[t][1] = Q6_Vsf_equals_Vqf32(Q6_V_hi_W(p));
++                    x[t][2] = Q6_Vsf_equals_Vqf32(Q6_V_lo_W(q));
++                    x[t][3] = Q6_Vsf_equals_Vqf32(Q6_V_hi_W(q));
++                }
++                const float * w = st->weight + (size_t) h * d + (size_t) c * 32;
++                const HVX_VectorPair wp = Q6_W_vdeal_VVR(hvx_vec_mul_f32_f32(hvx_vmemu(w + 32), gain), hvx_vec_mul_f32_f32(hvx_vmemu(w), gain), -4);
++                #pragma unroll
++                for (uint32_t s = 0; s < BLOCK; ++s) {
++                    acc[s] = hvx_vec_add_f32_f32(acc[s], hvx_vec_mul_f32_f32(x[0][s], x[0][s]));
++                    acc[s] = hvx_vec_add_f32_f32(acc[s], hvx_vec_mul_f32_f32(x[1][s], x[1][s]));
++                    const float *        t       = th[s] + (size_t) c * 64;
++                    const HVX_Vector     t0      = Q6_V_lo_W(Q6_W_vdeal_VVR(hvx_vmemu(t + 32), hvx_vmemu(t), -4));
++                    const HVX_Vector     t1      = Q6_V_lo_W(Q6_W_vdeal_VVR(hvx_vmemu(t + 96), hvx_vmemu(t + 64), -4));
++                    const HVX_VectorPair cos_sin = Q6_W_vdeal_VVR(t1, t0, -4);
++                    const HVX_VectorPair xp      = Q6_W_vdeal_VVR(x[1][s], x[0][s], -4);
++                    const HVX_Vector     xe      = hvx_vec_mul_f32_f32(Q6_V_lo_W(xp), Q6_V_lo_W(wp));
++                    const HVX_Vector     xo      = hvx_vec_mul_f32_f32(Q6_V_hi_W(xp), Q6_V_hi_W(wp));
++                    const HVX_Vector     even    = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vsub_Vqf32Vqf32(Q6_Vqf32_vmpy_VsfVsf(xe, Q6_V_lo_W(cos_sin)),
++                                                                                                Q6_Vqf32_vmpy_VsfVsf(xo, Q6_V_hi_W(cos_sin))));
++                    const HVX_Vector     odd     = Q6_Vsf_equals_Vqf32(Q6_Vqf32_vadd_Vqf32Vqf32(Q6_Vqf32_vmpy_VsfVsf(xe, Q6_V_hi_W(cos_sin)),
++                                                                                                Q6_Vqf32_vmpy_VsfVsf(xo, Q6_V_lo_W(cos_sin))));
++                    if (r0 + s >= r1) {
++                        continue;  // the tile's padding
++                    }
++                    uint8_t * out = st->dst + (size_t) h * st->head_stride + (size_t) (r0 + s) * st->row_stride;
++                    const HVX_VectorPair p = Q6_W_vshuff_VVR(odd, even, -4);
++                    if (st->f16) {
++                        hvx_vmemu(out + (size_t) c * 64) = hvx_vec_f32_to_f16(Q6_V_lo_W(p), Q6_V_hi_W(p));
++                    } else {
++                        hvx_vmemu(out + (size_t) c * 128)       = Q6_V_lo_W(p);
++                        hvx_vmemu(out + (size_t) c * 128 + 128) = Q6_V_hi_W(p);
++                    }
++                }
++            }
++        }
++        for (uint32_t s = 0; r0 + s < r1; ++s) {
++            st->sums[r0 + s] += hvx_vec_get_f32(hvx_vec_reduce_sum_f32(acc[s]));
++        }
++    }
++    htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
++}
++
++typedef struct {
++    struct htp_thread_trace * traces;
++    uint8_t *                 dst;      // the first head, the batch's first token
++    size_t                    row_stride;
++    size_t                    head_stride;
++    bool                      f16;
++    const float *             scale;    // one a row
++    uint32_t                  head_dim;
++    uint32_t                  n_heads;  // all of them
++    uint32_t                  n_rows;
++} mm_ex_row_scale_state_t;
++
++static void mm_ex_row_scale_worker(unsigned int n, unsigned int i, void * data) {
++    const mm_ex_row_scale_state_t * st = (const mm_ex_row_scale_state_t *) data;
++    struct htp_thread_trace * tr = &st->traces[i];
++    enum { GROUP = 16 };  // rows a prefetch
++    const uint32_t n_groups = hmx_ceil_div(st->n_rows, GROUP), n_units = n_groups * st->n_heads;
++    const uint32_t first = (uint32_t) ((uint64_t) n_units * i / n), last = (uint32_t) ((uint64_t) n_units * (i + 1) / n);
++    const uint32_t bytes = st->head_dim * (st->f16 ? 2 : 4);
++    const HVX_Vector one = hvx_vec_splat_f16(1.0);
++
++    htp_trace_event_start(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
++    for (uint32_t u = first; u < last; ++u) {
++        for (uint32_t a = (u == first) ? 0 : 1; a < 2 && u + a < last; ++a) {
++            const uint32_t g = (u + a) % n_groups;
++            hex_l2fetch(st->dst + (size_t) ((u + a) / n_groups) * st->head_stride + (size_t) g * GROUP * st->row_stride, bytes, (uint32_t) st->row_stride,
++                        hex_smin(st->n_rows - g * GROUP, GROUP));
++        }
++        const uint32_t r0 = (u % n_groups) * GROUP, r1 = hex_smin(r0 + GROUP, st->n_rows);
++        for (uint32_t r = r0; r < r1; ++r) {
++            uint8_t * p = st->dst + (size_t) (u / n_groups) * st->head_stride + (size_t) r * st->row_stride;
++            const HVX_Vector s = hvx_vec_splat_f32(st->scale[r]);
++            for (uint32_t o = 0; o < bytes; o += 128) {
++                if (st->f16) {
++                    const HVX_VectorPair w = Q6_Wqf32_vmpy_VhfVhf(hvx_vmemu(p + o), one);
++                    hvx_vmemu(p + o) = hvx_vec_f32_to_f16_shuff(hvx_vec_mul_f32_f32(Q6_Vsf_equals_Vqf32(Q6_V_lo_W(w)), s),
++                                                                hvx_vec_mul_f32_f32(Q6_Vsf_equals_Vqf32(Q6_V_hi_W(w)), s));
++                } else {
++                    hvx_vmemu(p + o) = hvx_vec_mul_f32_f32(hvx_vmemu(p + o), s);
++                }
++            }
++        }
++    }
++    htp_trace_event_stop(tr, HTP_TRACE_EVT_HVX_O_PROC, first);
++}
++
+ // --- dit/136: the base product on the INT8 HMX ---
+ 
+ typedef struct {
+@@ -769,9 +941,14 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     const struct htp_tensor * weight = octx->src[0];
+     const struct htp_tensor * x      = octx->src[1];
+     const int32_t             act    = octx->op_params[4];  // enum ggml_mul_mat_ex_act
+-    const bool                qknorm = act == 3 || act == 7;  // 7 (dit/161): with the rope on neighbours
++    const bool                rownorm = act == 8;  // dit/252: the norm over the whole row, its rope as 7's or none
++    const bool                qknorm = act == 3 || act == 7 || rownorm;  // 7 (dit/161): with the rope on neighbours
+     const bool                heads  = act == 2 || qknorm;
+-    const struct htp_tensor * bias   = heads ? NULL : octx->src[2];
++    const uint32_t            n_lora = (uint32_t) octx->op_params[0];
++    if (n_lora > HTP_MM_EX_MAX_LORA || (rownorm && (n_lora > 2 || octx->op_params[7] != 0))) {
++        return -1;  // dit/252: the source after the LoRAs is the bias there, with neither a third LoRA nor a weight scale
++    }
++    const struct htp_tensor * bias   = rownorm ? octx->src[3 + 2 * n_lora] : qknorm ? NULL : octx->src[2];
+     const struct htp_tensor * norm   = qknorm ? octx->src[2] : NULL;
+     const struct htp_tensor * theta  = qknorm ? octx->src[9] : NULL;
+     const struct htp_tensor * dst    = octx->dst;
+@@ -786,7 +963,6 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     const int      n_threads = kparams->n_threads;
+     const size_t   mc        = (size_t) kparams->m_chunk;
+     const size_t   nc        = (size_t) kparams->n_chunk;
+-    const uint32_t n_lora    = (uint32_t) octx->op_params[0];
+     const bool     situ      = act == 1;
+     // With the activation a chunk is the same columns of both halves, side by side in every buffer.
+     const uint32_t n_parts   = situ || swiglu ? 2 : 1;
+@@ -794,7 +970,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     const size_t   nc_part   = nc / n_parts;
+ 
+     if (n_lora > HTP_MM_EX_MAX_LORA || k % 32 != 0 || n % (32 * n_parts) != 0 || mc == 0 || nc == 0 || nc % (32 * n_parts) != 0 ||
+-        dst->ne[0] != (heads ? dst->ne[0] : n_part) || ((situ || act >= 4) && bias) || act < 0 || act > 7) {
++        dst->ne[0] != (heads ? dst->ne[0] : n_part) || ((situ || swiglu) && bias) || act < 0 || act > 8) {
+         return -1;
+     }
+     if (swiglu && (!weight2 || n_lora || weight2->type != weight->type || weight2->ne[0] != k || weight2->ne[1] != n_part ||
+@@ -804,7 +980,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     const uint32_t head_dim = dst->ne[0];
+     if (heads && (head_dim % 64 != 0 || head_dim > 256 || n % head_dim != 0 || nc % head_dim != 0 || dst->ne[1] != m ||
+                   dst->ne[2] != n / head_dim || (dst->type != HTP_TYPE_F16 && dst->type != HTP_TYPE_F32) ||
+-                  (qknorm && (!norm || !theta)))) {
++                  (qknorm && !norm) || (rownorm && norm->ne[0] != n))) {
+         return -1;
+     }
+ #if __HVX_ARCH__ >= 73
+@@ -841,6 +1017,9 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     if ((act != 0 && act != 2 && x_scale != 1.0f) || (ws && (ws->type != HTP_TYPE_F32 || (n_ws != 1 && (n_ws != n || !(f8 || i8)))))) {
+         return -1;
+     }
++    if (bias && act != 0 && x_scale != 1.0f) {
++        return -1;  // dit/252: the step's tiles are the product times x_scale, the bias is not
++    }
+     // dit/160: with an output step the weights' scales, one value each (SWIGLU has two weights), are the sources after the
+     // LoRAs', and the HMX's own output scale takes them with fp8's 256: the step sees the product itself, as from any other type
+     float part_ws[2] = { 1.0f, 1.0f };
+@@ -988,6 +1167,16 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+         }
+ 
+     // chunk i's columns in one part, and its weight rows: part by part into buf
++    // dit/252: a batch's squares, then its norms, and a row of theta that turns nothing: [1, 0, 0, 1] a pair
++    float * const row_sums = rownorm || (qknorm && !theta) ? (float *) memalign(128, (hex_align_up(mc, 32) + 2 * head_dim) * sizeof(float)) : NULL;
++    float * const no_rope  = row_sums ? row_sums + hex_align_up(mc, 32) : NULL;
++    if ((rownorm || (qknorm && !theta)) && !row_sums) {
++        return -1;
++    }
++    for (uint32_t c = 0; no_rope && c < 2 * head_dim; ++c) {
++        no_rope[c] = c % 4 == 0 || c % 4 == 3 ? 1.0f : 0.0f;
++    }
++
+     #define MM_EX_COLS(i) hex_smin((size_t) n_part - (size_t) (i) * nc_part, nc_part)
+     #define MM_EX_PUSH_WEIGHT(i, buf)                                                                                     \
+         for (uint32_t s_ = 0; s_ < n_parts; ++s_) {                                                                       \
+@@ -1002,6 +1191,9 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+     for (size_t mr = 0; mr < m; mr += mc) {
+         const uint32_t n_rows      = (uint32_t) hex_smin((size_t) m - mr, mc);
+         const uint32_t n_row_tiles = hmx_ceil_div(n_rows, 32);
++        if (rownorm) {
++            memset(row_sums, 0, hex_align_up(mc, 32) * sizeof(float));
++        }
+ 
+         // 1. this batch's activation tiles
+         struct activation_transfer_params act_params = {
+@@ -1289,6 +1481,35 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                     };
+                     worker_pool_run_func(ctx->worker_pool, mm_ex_i8_to_tiles_worker, (void *) &tj, n_threads);
+                 }
++                if (bias && act != 0) {
++                    mm_ex_bias_state_t st = {
++                        .traces = ctx->trace,
++                        .tiles = (__fp16 *) (base + L.off_dst[(i - 1) & 1]),
++                        .bias = bias_data + c0,
++                        .n_row_tiles = n_row_tiles,
++                        .n_col_tiles = n_cols / 32,
++                    };
++                    worker_pool_run_func(ctx->worker_pool, mm_ex_bias_worker, &st, n_threads);
++                }
++                if (rownorm) {
++                    mm_ex_rownorm_state_t st = {
++                        .traces = ctx->trace,
++                        .tiles = (const __fp16 *) (base + L.off_dst[(i - 1) & 1]),
++                        .dst = (uint8_t *) dst->data + (c0 / head_dim) * dst->nb[2] + mr * dst->nb[1],
++                        .row_stride = dst->nb[1],
++                        .head_stride = dst->nb[2],
++                        .f16 = dst->type == HTP_TYPE_F16,
++                        .weight = (const float *) norm->data + c0,
++                        .theta = theta ? (const float *) theta->data + mr * 2 * head_dim : NULL,
++                        .no_rope = no_rope,
++                        .sums = row_sums,
++                        .head_dim = head_dim,
++                        .n_heads = n_cols / head_dim,
++                        .n_rows = n_rows,
++                    };
++                    worker_pool_run_func(ctx->worker_pool, mm_ex_rownorm_worker, &st, n_threads);
++                    continue;
++                }
+                 if (heads) {
+                     mm_ex_heads_state_t st = {
+                         .traces = ctx->trace,
+@@ -1299,6 +1520,7 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                         .f16 = dst->type == HTP_TYPE_F16,
+                         .norm = norm ? (const float *) norm->data : NULL,
+                         .theta = theta ? (const float *) theta->data + mr * 2 * head_dim : NULL,
++                        .no_rope = no_rope,
+                         .pairs = act == 7,
+                         .head_dim = head_dim,
+                         .n_heads = n_cols / head_dim,
+@@ -1328,7 +1550,30 @@ static int hmx_mm_ex_2d(struct htp_ops_context * octx, const struct htp_mm_kerne
+                                                       (int) dst_stride, 0, (int) n_cols, n_threads, gain / x_scale);
+             }
+         }
++        if (rownorm) {  // every column of these rows is stored
++            float eps;
++            memcpy(&eps, &octx->op_params[5], sizeof(eps));
++            const HVX_Vector v_inv_n = hvx_vec_splat_f32(1.0f / (float) n), v_eps = hvx_vec_splat_f32(eps);
++            const HVX_Vector v_back  = hvx_vec_splat_f32(1.0f / MM_EX_ROWNORM_GAIN);
++            for (uint32_t r = 0; r < n_rows; r += 32) {
++                HVX_Vector * const s = (HVX_Vector *) (row_sums + r);
++                *s = hvx_vec_mul_f32_f32(hvx_vec_rsqrt_f32(Q6_Vsf_equals_Vqf32(Q6_Vqf32_vadd_Vqf32Vsf(Q6_Vqf32_vmpy_VsfVsf(*s, v_inv_n), v_eps))), v_back);
++            }
++            mm_ex_row_scale_state_t st = {
++                .traces = ctx->trace,
++                .dst = (uint8_t *) dst->data + mr * dst->nb[1],
++                .row_stride = dst->nb[1],
++                .head_stride = dst->nb[2],
++                .f16 = dst->type == HTP_TYPE_F16,
++                .scale = row_sums,
++                .head_dim = head_dim,
++                .n_heads = n / head_dim,
++                .n_rows = n_rows,
++            };
++            worker_pool_run_func(ctx->worker_pool, mm_ex_row_scale_worker, &st, n_threads);
++        }
+     }
++    free(row_sums);
+     #undef MM_EX_PUSH_WEIGHT
+     #undef MM_EX_KEEP
+     #undef MM_EX_I8_SCALES
+diff --git a/src/ggml.c b/src/ggml.c
+index ffac11e..d324415 100644
+--- a/src/ggml.c
++++ b/src/ggml.c
+@@ -3568,10 +3568,10 @@ struct ggml_tensor * ggml_mul_mat_ex_heads(
+         float                 eps,
+         enum ggml_type        type) {
+     GGML_ASSERT(type == GGML_TYPE_F32 || type == GGML_TYPE_F16);
+-    GGML_ASSERT(head_dim > 0 && w->ne[1] % head_dim == 0 && (norm == NULL) == (theta == NULL));
++    GGML_ASSERT(head_dim > 0 && w->ne[1] % head_dim == 0 && (norm != NULL || theta == NULL));
+     if (norm != NULL) {
+         GGML_ASSERT(norm->type == GGML_TYPE_F32 && ggml_nelements(norm) == head_dim);
+-        GGML_ASSERT(theta->type == GGML_TYPE_F32 && ggml_nelements(theta) >= x->ne[1] * 2 * head_dim);
++        GGML_ASSERT(theta == NULL || theta->type == GGML_TYPE_F32 && ggml_nelements(theta) >= x->ne[1] * 2 * head_dim);
+     }
+     struct ggml_tensor * result = ggml_mul_mat_ex(ctx, w, x, NULL, n_lora, down, up, scale, GGML_MUL_MAT_EX_NONE);
+     result->type  = type;
+@@ -3589,6 +3589,37 @@ struct ggml_tensor * ggml_mul_mat_ex_heads(
+     return result;
+ }
+ 
++// nightmare (dit/252)
++struct ggml_tensor * ggml_mul_mat_ex_heads_bias(
++        struct ggml_context * ctx,
++        struct ggml_tensor  * w,
++        struct ggml_tensor  * x,
++        struct ggml_tensor  * bias,
++        int                   n_lora,
++        struct ggml_tensor ** down,
++        struct ggml_tensor ** up,
++        const float         * scale,
++        int64_t               head_dim,
++        struct ggml_tensor  * norm,
++        struct ggml_tensor  * theta,
++        float                 eps,
++        enum ggml_type        type) {
++    GGML_ASSERT(bias == NULL || (bias->type == GGML_TYPE_F32 && ggml_nelements(bias) == w->ne[1] && ggml_is_contiguous(bias)));
++    GGML_ASSERT(norm != NULL || theta == NULL);
++    struct ggml_tensor * result = ggml_mul_mat_ex_heads(ctx, w, x, n_lora, down, up, scale, head_dim, NULL, NULL, eps, type);
++    if (norm == NULL) {
++        result->src[2] = bias;
++        return result;
++    }
++    GGML_ASSERT(n_lora <= 2 && norm->type == GGML_TYPE_F32 && ggml_nelements(norm) == w->ne[1]);
++    GGML_ASSERT(theta == NULL || (theta->type == GGML_TYPE_F32 && ggml_nelements(theta) >= x->ne[1] * 2 * head_dim));
++    ggml_set_op_params_i32(result, 4, GGML_MUL_MAT_EX_HEADS_ROWNORM);
++    result->src[2] = norm;
++    result->src[3 + 2 * n_lora] = bias;
++    result->src[9] = theta;
++    return result;
++}
++
+ struct ggml_tensor * ggml_gated_residual(
+         struct ggml_context * ctx,
+         struct ggml_tensor  * base,
