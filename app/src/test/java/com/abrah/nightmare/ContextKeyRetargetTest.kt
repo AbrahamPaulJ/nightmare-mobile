@@ -277,6 +277,19 @@ class ContextKeyRetargetTest {
         assertEquals(setOf("negative"), changes["text"]!!.keys)
     }
 
+    /** ⭐ The anime preset lost "2girl"; a flow saved with the old wording still follows a model switch, as text nobody typed. */
+    @Test
+    fun theAnimePresetHasNo2girlAndItsOldWordingIsStillOurs() {
+        for (m in ModelCatalog.all) assertFalse(m.id, "2girl" in m.negative)
+        val anime = ModelCatalog.all.first { ModelCatalog.styleWords(it) == "anime" }
+        assertTrue("worst face, long fingers," in anime.negative)
+        val old = anime.negative.replace("worst face, ", "worst face, 2girl, ")
+        val changes = modelPromptRetarget(textGraph(anime.prompt, old), NODE_TYPES, anime)
+        assertEquals(mapOf("negative" to anime.negative), changes["text"])
+        val to = ModelCatalog.byId(V1_MODEL)!!
+        if (to.negative != anime.negative) assertEquals(to.negative, modelPromptRetarget(textGraph(anime.prompt, old), NODE_TYPES, to)["text"]!!["negative"])
+    }
+
     /** ⚠ By WIDGET, and it takes BOTH: a sampler has neither. */
     @Test
     fun aNodeWithoutBothPromptWidgetsIsUntouched() {

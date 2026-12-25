@@ -295,6 +295,10 @@ private val LEGACY_RECIPE_TEXT = setOf(
     "a cat on grass",
     "blurry, lowres",
     "masterpiece, best quality, highly detailed,",
+    // ⭐ The anime models' negative up to 1.6.487: it held "2girl", which took a second person out of a picture that asked for one.
+    "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, " +
+        "bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, " +
+        "huge eyes, worst face, 2girl, long fingers, disconnected limbs,",
 )
 
 fun modelPromptRetarget(

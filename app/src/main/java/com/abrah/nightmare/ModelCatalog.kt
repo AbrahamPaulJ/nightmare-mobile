@@ -765,12 +765,13 @@ object ModelCatalog {
         else -> styleWords(spec)
     }
 
+    /** ⚠ A flow saved with an older wording must still read as ours: that wording goes to `LEGACY_RECIPE_TEXT`. */
     private const val NEG_ANIME =
         "lowres, bad anatomy, bad hands, missing fingers, extra fingers, " +
             "bad arms, missing legs, missing arms, poorly drawn face, bad face, " +
             "fused face, cloned face, three crus, fused feet, fused thigh, " +
             "extra crus, ugly fingers, horn, realistic photo, huge eyes, worst face, " +
-            "2girl, long fingers, disconnected limbs,"
+            "long fingers, disconnected limbs,"
 
     /** ⚠ AnythingV5 and CuteYukiMix share it upstream; QteaMix does NOT (it is chibi). */
     private const val P_ANIME_GIRL =
