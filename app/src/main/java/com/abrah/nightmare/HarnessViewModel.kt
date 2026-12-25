@@ -3633,7 +3633,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (!wan.installed(ctx)) {
                 if (wan.buildFor(caps) == null) {
-                    runError = text(R.string.models_needs_arch, wan.label, wan.builds.minOf { it.minArch }, caps.arch)
+                    runError = com.abrah.nightmare.canvas.videoRefusal(wan, caps).let { text(it.res, *it.args.toTypedArray()) }
                     return false
                 }
                 missingModel = MissingModel.Checkpoint(wan.id, wan, substitute = false)

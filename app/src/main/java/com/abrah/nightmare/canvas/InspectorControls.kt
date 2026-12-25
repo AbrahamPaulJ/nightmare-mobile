@@ -647,12 +647,13 @@ internal fun videoModelChoices(
     val nd = com.abrah.nightmare.npu.VideoGate.VIDEO_TYPE
     // ⭐ Wan 2.2 14B: image to video only, so offered with a picture wired (text to video on the 14B is its own flow, `T2V14`).
     val a14Ok = hasImage &&
-        (!caps.known || caps.supportsArch(com.abrah.nightmare.ModelCatalog.WAN22_A14B_I2V.builds.minOf { it.minArch }))
+        // ⚠ [com.abrah.nightmare.ModelSpec.buildFor], not the arch alone: the 14B also needs the 12 GB class (2026-12-26).
+        (!caps.known || com.abrah.nightmare.ModelCatalog.WAN22_A14B_I2V.buildFor(caps) != null)
     // ⭐ NSFW Wan 1.3B: text to video only, so offered with NO picture wired.
     val nsfw13Ok = !hasImage && mature &&
-        (!caps.known || caps.supportsArch(com.abrah.nightmare.ModelCatalog.WAN21_NSFW13.builds.minOf { it.minArch }))
-    // ⭐ MiniMax H3: text or image to video with sound, on the 8 Gen 3 and up.
-    val h3Ok = !caps.known || caps.supportsArch(com.abrah.nightmare.ModelCatalog.MINIMAX_H3.builds.minOf { it.minArch })
+        (!caps.known || com.abrah.nightmare.ModelCatalog.WAN21_NSFW13.buildFor(caps) != null)
+    // ⭐ MiniMax H3: text or image to video with sound, on the 8 Gen 3 and up, and the 12 GB class as the 14B.
+    val h3Ok = !caps.known || com.abrah.nightmare.ModelCatalog.MINIMAX_H3.buildFor(caps) != null
     return listOfNotNull(
         com.abrah.nightmare.npu.WanVideoNode.name,
         a14.takeIf { a14Ok || nodeType == it },

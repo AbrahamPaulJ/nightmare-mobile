@@ -345,16 +345,10 @@ private fun RecipeCard(
                 }
                 if (!ok) {
                     // ⚠⚠ Names THIS phone, not just the requirement. ⭐ Not a Snapdragon at all: says that (GitHub #85).
-                    val chip = caps.soc.ifEmpty { stringResource(R.string.flow_this_chip) }
+                    // ⭐ ...or its RAM, where the chip would do ([com.abrah.nightmare.canvas.flowRefusal]).
+                    val why = com.abrah.nightmare.canvas.flowRefusal(r, caps, caps.soc.ifEmpty { stringResource(R.string.flow_this_chip) })
                     Text(
-                        if (!caps.qualcomm) stringResource(R.string.flow_no_snapdragon, chip)
-                        else stringResource(
-                            R.string.flow_unsupported,
-                            chip,
-                            caps.arch,
-                            r.minArch,
-                            archLabel(r.minArch),
-                        ),
+                        stringResource(why.res, *why.args.toTypedArray()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )

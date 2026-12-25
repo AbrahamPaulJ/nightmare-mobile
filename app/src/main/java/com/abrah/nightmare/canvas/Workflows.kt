@@ -393,6 +393,11 @@ data class Recipe(
      * [minArch], while Settings' switch is on; null for none.
      */
     val gen1Model: String? = null,
+    /**
+     * ⭐ The models this flow renders with, one of which must run here ([modelHere]), where the chip's generation alone does not
+     * answer: the 14B also needs the 12 GB class. Null where [minArch] is the whole answer. ⚠ A function: imports come and go.
+     */
+    val models: (() -> List<com.abrah.nightmare.ModelSpec>)? = null,
     /** ⭐ [aboutRes] there: what it says of other phones' models and lengths is not true on one. */
     @androidx.annotation.StringRes val gen1AboutRes: Int? = null,
 ) {
@@ -415,7 +420,15 @@ data class Recipe(
      */
     // ⭐ ...but a chip KNOWN not to be a Snapdragon runs only what needs no NPU ([anyChip], [DeviceProbe.Caps.qualcomm]).
     fun runsOnDevice(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
-        if (!caps.qualcomm) anyChip else minArch == 0 || caps.supportsArch(floorOn(caps)) || !caps.known || gen1RunsOn(caps)
+        if (!caps.qualcomm) anyChip else !caps.known || (chipOpen(caps) && modelHere(caps))
+
+    /** ⭐ The chip's half of [runsOnDevice]. */
+    fun chipOpen(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
+        minArch == 0 || caps.supportsArch(floorOn(caps)) || !caps.known || gen1RunsOn(caps)
+
+    /** ⭐ ...and the model's: one of [models] has a build here. ⚠ An import has no builds to ask, so having one counts. */
+    private fun modelHere(caps: com.abrah.nightmare.DeviceProbe.Caps): Boolean =
+        models?.invoke()?.any { it.isCustom || it.buildFor(caps) != null } ?: true
 
     /** ⭐ The arch this flow asks of [caps]: what gates it and what its badge says. */
     fun floorOn(caps: com.abrah.nightmare.DeviceProbe.Caps): Int =
@@ -669,6 +682,7 @@ val RECIPES: List<Recipe> = listOf(
         ::h3ReferenceWorkflow,
         usesCheckpoint = false,
         minArch = com.abrah.nightmare.ModelCatalog.MINIMAX_H3_REF.builds.minOf { it.minArch },
+        models = { listOf(com.abrah.nightmare.ModelCatalog.MINIMAX_H3_REF) },
         section = VIDEO,
         labelRes = R.string.flow_h3ref_name,
         aboutRes = R.string.flow_h3ref_about,
@@ -682,6 +696,7 @@ val RECIPES: List<Recipe> = listOf(
             "and detail, and slow. Check the picture first: a new one takes seconds, a new clip minutes.",
         ::wan14TextToVideoWorkflow,
         minArch = com.abrah.nightmare.ModelCatalog.WAN22_A14B_I2V.builds.minOf { it.minArch },
+        models = { listOf(com.abrah.nightmare.ModelCatalog.WAN22_A14B_I2V) },
         section = VIDEO,
         labelRes = R.string.flow_t2v14_name,
         aboutRes = R.string.flow_t2v14_about,
