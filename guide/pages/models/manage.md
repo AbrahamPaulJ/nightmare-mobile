@@ -60,9 +60,9 @@ models). The choice is kept per model, across app updates, and the run log says 
 included, or on the GPU if that mode fails its check on your phone. Klein 9B renders on the GPU when enough memory is
 free as it starts. The 7 Gen 4 uses the same 8-bit mode, and Auto stays on the NPU there.
 
-On an 8 Elite, Wan 2.2 Turbo and Fun Control have it too, with two rows: **Auto**, and the NPU's faster 8-bit mode. It
-pays off for large clips (about a fifth less time in our test at 1280 × 704), and the clip differs slightly at the same
-seed. Auto stays 16-bit.
+On an 8 Elite, Wan 2.2 Turbo and Fun Control have it too. It pays off for large clips: on a Galaxy S25, 25 frames of Wan 2.2
+Turbo at 1280 × 704 went from 89 to 70 seconds, at 832 × 480 it was 3 to 14 % faster, and the clip differs slightly at the
+same seed. **Auto** uses it for Wan 2.2 Turbo; pick **NPU** for 16-bit. For Fun Control Auto stays 16-bit.
 
 ## Delete
 

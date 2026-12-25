@@ -153,7 +153,9 @@ class Gh219WanRouteTest {
             Row("7+ Gen 3, no verdict, 2 MB", chip(73, "SM7675", 2), false, false, v73Wan, "NPU, INT8 HMX"),
             Row("7+ Gen 3, fp16 learned WRONG", chip(73, "SM7675", 2), true, false, i8Wan, "NPU, INT8 HMX"),
             Row("8 Gen 3, fp16 right", chip(75, "SM8650"), false, false, emptyMap(), "NPU"),
-            Row("8 Elite, fp16 right", chip(79, "SM8750"), false, false, emptyMap(), "NPU"),
+            // ⭐ INT8 under Auto since 2026-12-25 ([DitRoute.autoInt8]), and 16-bit again once its self-test fails.
+            Row("8 Elite, fp16 right", chip(79, "SM8750"), false, false, mapOf(BackendProcess.W8A8_KEY to "1", BackendProcess.W8A8_Q4_1_KEY to "1"), "NPU, INT8 HMX"),
+            Row("8 Elite, fp16 right, INT8 failed", chip(79, "SM8750"), false, true, emptyMap(), "NPU"),
         )
         for (r in rows) {
             DeviceProbe.hmxBadForTest(r.hmxBad)

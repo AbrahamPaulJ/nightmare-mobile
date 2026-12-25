@@ -67,7 +67,9 @@ class NoHmxChipTest {
         }
         for ((arch, soc) in listOf(75 to "SM8650", 79 to "SM8750")) {
             assertTrue(soc, ModelCatalog.WAN22.buildFor(chip(arch, soc)) != null)
-            assertTrue(soc, BackendProcess.hmxEnv(ModelCatalog.WAN22, chip(arch, soc)).isEmpty())
+            // ⭐ The 8 Elite's Auto is INT8 beside a right fp16 unit since 2026-12-25; no block of fp16 there ([DitRoute.autoInt8]).
+            val int8 = mapOf(BackendProcess.W8A8_KEY to "1", BackendProcess.W8A8_Q4_1_KEY to "1")
+            assertEquals(soc, if (arch == 79) int8 else emptyMap(), BackendProcess.hmxEnv(ModelCatalog.WAN22, chip(arch, soc)))
         }
         for (other in ModelCatalog.video - ModelCatalog.WAN22 - ModelCatalog.WAN22_FUN) {
             assertNull(other.id, other.buildFor(caps("SM8735")))

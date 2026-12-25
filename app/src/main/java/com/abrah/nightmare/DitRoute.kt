@@ -89,14 +89,19 @@ object DitRoute {
      */
     private val INT8_MODEL_AUTO_ARCHES = setOf(73, 75, 79)
 
+    /** ⭐ The one video model Auto runs in INT8, where [videoInt8] offers it. */
+    private const val INT8_VIDEO_AUTO = "wan22_ti2v_turbo"
+
     /** ⚠ A test's families in place of [INT8_FAMILIES]. */
     @androidx.annotation.VisibleForTesting
     internal var int8ForTest: Set<Family>? = null
 
     /** ⭐ The Run on rows a model shows: [RunOn.NPU_INT8] only where it is approved. */
     fun rows(spec: ModelSpec): List<RunOn> =
-        // ⭐ Video: Auto is the 16-bit NPU, and the GPU and CPU were never an option, so two rows that differ.
-        if (spec.family == Family.WAN) listOf(RunOn.AUTO, RunOn.NPU_INT8)
+        // ⭐ Video: the GPU and CPU were never an option. Fun Control's Auto is the 16-bit NPU, so two rows that differ; Wan 2.2
+        // Turbo's is INT8 ([INT8_VIDEO_AUTO]), so it has the 16-bit NPU as a row of its own.
+        if (spec.id == INT8_VIDEO_AUTO) listOf(RunOn.AUTO, RunOn.NPU, RunOn.NPU_INT8)
+        else if (spec.family == Family.WAN) listOf(RunOn.AUTO, RunOn.NPU_INT8)
         else RunOn.entries.filter { it != RunOn.NPU_INT8 || int8Approved(spec) }
 
     private fun int8Approved(spec: ModelSpec): Boolean =
@@ -115,7 +120,7 @@ object DitRoute {
      * 16-bit or K-quant import stays 16-bit, and only where Auto is on the NPU at all.
      */
     fun autoInt8(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        spec.family != Family.WAN && (spec.id !in INT8_MODELS || caps.arch in INT8_MODEL_AUTO_ARCHES) && offered(spec, caps) && !gpu(spec, caps, RunOn.AUTO) && whyNot(spec, RunOn.NPU_INT8, caps) == null
+        (spec.family != Family.WAN || spec.id == INT8_VIDEO_AUTO) && (spec.id !in INT8_MODELS || caps.arch in INT8_MODEL_AUTO_ARCHES) && offered(spec, caps) && !gpu(spec, caps, RunOn.AUTO) && whyNot(spec, RunOn.NPU_INT8, caps) == null
 
     fun gpuFamily(f: Family): Boolean = f in GPU_FAMILIES || f in trialFamilies
 
@@ -168,8 +173,9 @@ object DitRoute {
         spec.isDit && !spec.matte && (spec.family != Family.WAN || videoInt8(spec, caps))
 
     /**
-     * ⭐ Wan 2.2 Turbo and Fun Control on the 8 Elite: INT8 is a pick, never Auto's (the user, 2026-12-23). 21 % faster measured at
-     * 1280x704; at 832x480 it was 3 to 14 % (`docs/ENGINE-PERF.md` §6), and the clip is a slightly different take. ⚠ v79 alone: the
+     * ⭐ Wan 2.2 Turbo and Fun Control on the 8 Elite: 21 % faster measured on Turbo at
+     * 1280x704; at 832x480 it was 3 to 14 % (`docs/ENGINE-PERF.md` §6), and the clip is a slightly different take. Turbo's Auto is INT8
+     * (the user, 2026-12-25, over two clips side by side); Fun Control's stays 16-bit, never timed. ⚠ v79 alone: the
      * other chips were not asked for or have a route of their own ([ModelSpec.int8VideoOn]). Gone once the int8 self-test fails.
      */
     fun videoInt8(spec: ModelSpec, caps: DeviceProbe.Caps): Boolean =

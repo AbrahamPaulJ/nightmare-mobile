@@ -171,7 +171,11 @@ class DitRouteTest {
                 Case("a Q4_0 import", import(CustomModels.DIT_GGUF), s25, true),
                 Case("a 16-bit or K-quant import", fp8.copy(int8Helps = false), s25, false),
                 Case("Iris, not approved", ModelCatalog.byId("iris_3b_turbo")!!, s25, false),
-                Case("Wan, no Run on", ModelCatalog.WAN22, s25, false),
+                Case("Wan 2.2 Turbo on an 8 Elite", ModelCatalog.WAN22, s25, true),
+                Case("Wan 2.2 Turbo on an 8 Gen 3, not measured", ModelCatalog.WAN22, g3, false),
+                Case("Wan 2.2 Turbo on an 8 Elite Gen 5, not measured", ModelCatalog.WAN22, g5, false),
+                Case("Fun Control, never timed", ModelCatalog.WAN22_FUN, s25, false),
+                Case("Wan 2.2 14B", ModelCatalog.WAN22_A14B, s25, false),
                 Case("Qwen Turbo on an 8 Gen 3", qwenTurbo, g3, true),
                 Case("Qwen Turbo on an 8 Elite Gen 5, not measured: a pick only", qwenTurbo, g5, false),
                 Case("Qwen Turbo on an 8 Gen 2", qwenTurbo, s25.copy(arch = 73, soc = "SM8550"), true),
@@ -190,7 +194,9 @@ class DitRouteTest {
                 com.abrah.nightmare.ui.routeOf(c.spec, c.caps),
             )
             if (c.int8) assertEquals(c.what, "NPU INT8", com.abrah.nightmare.ui.routeOf(c.spec, c.caps))
-            assertEquals(c.what, c.int8, BackendProcess.hmxEnv(c.spec, c.caps) == mapOf(BackendProcess.W8A8_KEY to "1"))
+            // ⚠ Wan's files hold Q4_1 parts too, with a switch of their own.
+            val env = mapOf(BackendProcess.W8A8_KEY to "1") + if (c.spec == ModelCatalog.WAN22) mapOf(BackendProcess.W8A8_Q4_1_KEY to "1") else emptyMap()
+            assertEquals(c.what, c.int8, BackendProcess.hmxEnv(c.spec, c.caps) == env)
             if (c.int8) {
                 assertEquals(c.what, "route: NPU, INT8 HMX (Auto)", BackendProcess.routeLine(c.spec, false, c.caps))
                 // ⭐ The NPU pick is 16-bit again, and the CPU pick is no INT8 either.
@@ -320,19 +326,26 @@ class DitRouteTest {
     }
 
     /**
-     * ⭐ Wan's INT8 on the 8 Elite is a pick and never Auto's: Auto launches as it always did. ⚠ On every other chip, and for the
+     * ⭐ On the 8 Elite, Wan 2.2 Turbo's Auto is INT8 and a stored 16-bit pick stays 16-bit; Fun Control's Auto launches as it always
+     * did, with INT8 as a pick. ⚠ On every other chip, and for the
      * other video models, there is no menu, and a pick stored there is not applied.
      */
     @Test
-    fun wanOnAn8EliteHasInt8AsAPickAndAutoStays16Bit() {
+    fun wanTurboOnAn8EliteIsInt8UnderAutoAndFunControlOnlyByAPick() {
         val int8 = mapOf(BackendProcess.W8A8_KEY to "1", BackendProcess.W8A8_Q4_1_KEY to "1")
         val two = listOf(ModelCatalog.WAN22, ModelCatalog.WAN22_FUN)
         for (wan in two) {
             assertTrue(wan.id, DitRoute.offered(wan, s25))
-            assertEquals(wan.id, listOf(RunOn.AUTO, RunOn.NPU_INT8), DitRoute.rows(wan))
+            val turbo = wan == ModelCatalog.WAN22
+            assertEquals(wan.id, if (turbo) listOf(RunOn.AUTO, RunOn.NPU, RunOn.NPU_INT8) else listOf(RunOn.AUTO, RunOn.NPU_INT8), DitRoute.rows(wan))
             DitRoute.setForTest(emptyMap())
-            assertFalse(wan.id, DitRoute.autoInt8(wan, s25))
-            assertTrue(wan.id, BackendProcess.hmxEnv(wan, s25).isEmpty())
+            assertEquals(wan.id, turbo, DitRoute.autoInt8(wan, s25))
+            assertEquals(wan.id, if (turbo) int8 else emptyMap(), BackendProcess.hmxEnv(wan, s25))
+            // ⭐ The label of Auto and the run log name what ran.
+            assertEquals(if (turbo) "NPU INT8" else "NPU", com.abrah.nightmare.ui.routeOf(wan, s25))
+            assertEquals(if (turbo) "route: NPU, INT8 HMX (Auto)" else "route: NPU (Auto)", BackendProcess.routeLine(wan, gpuRoute = false, s25))
+            DitRoute.setForTest(mapOf(wan.id to RunOn.NPU))
+            assertTrue("${wan.id}: 16-bit by hand", BackendProcess.hmxEnv(wan, s25).isEmpty())
             assertEquals("NPU", com.abrah.nightmare.ui.routeOf(wan, s25))
             DitRoute.setForTest(mapOf(wan.id to RunOn.NPU_INT8))
             assertEquals(wan.id, int8, BackendProcess.hmxEnv(wan, s25))
@@ -340,11 +353,13 @@ class DitRouteTest {
             for ((arch, soc) in listOf(75 to "SM8650", 73 to "SM8550", 81 to "SM8850")) {
                 val c = s25.copy(arch = arch, soc = soc)
                 assertFalse("${wan.id} on $soc", DitRoute.offered(wan, c))
-                assertFalse("${wan.id} on $soc", DitRoute.int8(wan, c))
+                for (pick in RunOn.entries) assertFalse("${wan.id} on $soc, $pick", DitRoute.int8(wan, c, pick))
             }
             try {
                 DeviceProbe.hmxI8BadForTest(true)
                 assertTrue("a failed self-test takes the pick away", BackendProcess.hmxEnv(wan, s25).isEmpty())
+                DitRoute.setForTest(emptyMap())
+                assertTrue("...and Auto goes back to 16-bit", BackendProcess.hmxEnv(wan, s25).isEmpty())
             } finally {
                 DeviceProbe.hmxI8BadForTest(false)
             }

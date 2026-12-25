@@ -55,9 +55,9 @@ class RunOnScreenshotTest {
         shoot("run-on-int8", ModelCatalog.byId("moss_image_4step")!!, RunOn.AUTO, elite)
     }
 
-    /** ⭐ Wan on an 8 Elite: Auto and the faster mode, nothing that does not differ. */
+    /** ⭐ Wan 2.2 Turbo on an 8 Elite: Auto, which is INT8 there, the 16-bit NPU and INT8; no GPU, no CPU. */
     @Test
-    fun wanHasTwoRowsOnAn8Elite() = shoot(
+    fun wanHasThreeRowsOnAn8Elite() = shoot(
         "run-on-wan", ModelCatalog.WAN22, RunOn.AUTO,
         DeviceProbe.Caps(arch = 79, vtcmMb = 8, measured = true, soc = "SM8750", ramBytes = 11L shl 30),
     )
