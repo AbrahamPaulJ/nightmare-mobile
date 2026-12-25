@@ -453,6 +453,9 @@ data class Recipe(
  * (`LABEL_OVERRIDES`).
  */
 
+/** ⭐ What the two Advanced flows render with ([Recipe.models]): no SD 1.5 Swap model of ours runs on an 8 Gen 1, 7+ Gen 3 or 8s Gen 3; an import may. */
+private val SWAP_MODELS = { com.abrah.nightmare.ModelCatalog.all.filter { it.family == com.abrah.nightmare.Family.SD15_SWAP } }
+
 /**
  * ⭐ The recommended workflows.
  *
@@ -585,6 +588,7 @@ val RECIPES: List<Recipe> = listOf(
             "all chosen per render on the sampler. Switch each on in its tile.",
         { swapWorkflow(i2i = false) },
         families = setOf(com.abrah.nightmare.Family.SD15_SWAP),
+        models = SWAP_MODELS,
         section = ADVANCED,
         labelRes = R.string.flow_swap_t2i_name,
         aboutRes = R.string.flow_swap_t2i_about,
@@ -595,6 +599,7 @@ val RECIPES: List<Recipe> = listOf(
             "reads the photo itself unless you give it another picture.",
         { swapWorkflow(i2i = true) },
         families = setOf(com.abrah.nightmare.Family.SD15_SWAP),
+        models = SWAP_MODELS,
         section = ADVANCED,
         labelRes = R.string.flow_swap_i2i_name,
         aboutRes = R.string.flow_swap_i2i_about,

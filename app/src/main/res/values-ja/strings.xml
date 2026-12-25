@@ -755,6 +755,7 @@
 <string name="model_downloaded">ダウンロードしました。</string>
 <string name="model_downloaded_run">ダウンロードしました。今すぐフローを実行しますか？</string>
 <string name="model_substitute_body">「%1$s」はこの端末になく、ダウンロードもできません。どこか別の場所でインポートされたものです。代わりに %2$s（%3$s）をダウンロードしてこのフローに使いますか？</string>
+<string name="model_not_here">%1$s はこの端末になく、ダウンロードもできません。インポートするか、別のモデルを選んでください</string>
 <string name="model_segment_needed">%1$s はインストールされていません。このフローの Segment モデルノードに必要です。ダウンロードしますか（%2$s）？</string>
 <string name="model_not_installed">%1$s はインストールされていません。ダウンロードしますか（%2$s）？</string>
 <string name="knob_needs_title">%1$s にはダウンロードが必要です</string>

@@ -3614,7 +3614,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             val offer = spec?.takeIf { if (it.isCustom) CustomModels.repairBytes(ctx, it) != null else it.buildFor(caps) != null }
                 ?: ModelCatalog.all.firstOrNull { it.family == t.family && !it.isCustom && it.buildFor(caps) != null }
-                ?: continue
+            // ⚠ Nothing of its family runs here and it is not on the phone: it went on, and the launch failed with "no model at …"
+            // and a developer's advice (2026-12-26).
+            if (offer == null) {
+                // ⚠ The chip is the reason for a model of the list only: an import that is gone, or one this app never knew, may have run here.
+                runError = if (id.isNotEmpty() && (spec == null || spec.isCustom)) text(R.string.model_not_here, spec?.label ?: id)
+                    else (spec?.label ?: t.family.label) + ": " + text(R.string.cannot_run_it)
+                return false
+            }
             missingModel = MissingModel.Checkpoint(id, offer, substitute = offer.id != id)
             return false
         }

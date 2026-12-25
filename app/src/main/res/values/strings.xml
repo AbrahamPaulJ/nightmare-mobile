@@ -769,6 +769,7 @@
     <string name="model_downloaded">Downloaded.</string>
     <string name="model_downloaded_run">Downloaded. Run the flow now?</string>
     <string name="model_substitute_body">"%1$s" is not on this phone and has no download. It was imported somewhere else. Download %2$s (%3$s) and use it for this flow instead?</string>
+    <string name="model_not_here">%1$s is not on this phone and has no download. Import it, or choose another model</string>
     <string name="model_segment_needed">%1$s is not installed. This flow\'s Segment model node needs it. Download it (%2$s)?</string>
     <string name="model_not_installed">%1$s is not installed. Download it (%2$s)?</string>
     <string name="knob_needs_title">%1$s needs a download</string>
