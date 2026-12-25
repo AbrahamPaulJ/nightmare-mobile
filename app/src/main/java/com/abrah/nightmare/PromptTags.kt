@@ -8,7 +8,9 @@ import kotlin.math.roundToInt
  * (`docs/CANVAS.md`, the prompt box). Asked for by a user, 2026-10-08: *"weight/tag editor like in LD"*.
  *
  * ⚠ Our own code since 2026-12-22, written from the behaviour `PromptTagsTest` pins. The prompt is read as its commas
- * cut it: a list of [Slot]s, one of which holds the caret, and every edit is said in terms of that list.
+ * and sentence ends cut it: a list of [Slot]s, one of which holds the caret, and every edit is said in terms of that list.
+ * ⭐ A comma stands between two slots; a full stop belongs to the sentence it ends (GitHub #225). A prompt with no
+ * sentence end is cut by its commas alone.
  *
  * The weights are A1111's: `(tag:1.2)` says one outright, each plain `( )` adds 0.1 and each `[ ]` takes 0.1 away. A tag
  * brought back to 1.0 loses its brackets. Pure, so the tests drive it. Each edit returns (new text, new caret), or null
@@ -16,19 +18,93 @@ import kotlin.math.roundToInt
  */
 object PromptTags {
 
-    /** What lies between two commas: [left] is after the first, [right] is the second (or the end), [tag] the text without its blanks. */
-    private class Slot(text: String, val left: Int, val right: Int) {
-        val tag: String = text.substring(left, right).trim()
-        val from: Int = left + text.substring(left, right).let { it.length - it.trimStart().length }
+    /**
+     * What lies between two cuts, [left] until [right]. [tag] is the text without its blanks and without the [stop] that
+     * ends it as a sentence. [afterComma] and [beforeComma] say which cuts are commas, the others being sentence ends.
+     */
+    private class Slot(text: String, val left: Int, val right: Int, val afterComma: Boolean, val beforeComma: Boolean, stop: Int?) {
+        private val inside = text.substring(left, stop ?: right)
+        val tag: String = inside.trim()
+        val from: Int = left + inside.length - inside.trimStart().length
         val until: Int get() = from + tag.length
+        /** The sentence's full stop is still there when its words are not. */
+        val isStop: Boolean = tag.isEmpty() && stop != null
+        val stopAt: Int = stop ?: right
     }
 
     /** The prompt's slots and which one holds [caret]; null when the caret is not in the text. */
     private fun cut(text: String, caret: Int): Pair<List<Slot>, Int>? {
         if (caret !in 0..text.length) return null
-        val edges = listOf(-1) + text.indices.filter { text[it] == ',' } + text.length
-        val slots = edges.zipWithNext { before, after -> Slot(text, before + 1, after) }
+        val ends = sentenceEnds(text)
+        // ⚠ The last stop has no sentence after it. It counts only in a prompt that has sentences: "1girl, hat." is tags.
+        val inProse = ends.any { (_, after) -> text.substring(after).isNotBlank() }
+        val slots = mutableListOf<Slot>()
+        var left = 0
+        var afterComma = false
+        fun close(right: Int, comma: Boolean, stop: Int?) { slots += Slot(text, left, right, afterComma, comma, stop); afterComma = comma }
+        var i = 0
+        while (i < text.length) {
+            val after = ends[i].takeIf { inProse }
+            when {
+                text[i] == ',' -> { close(i, true, null); left = i + 1; i++ }
+                after == null -> i++
+                text.substring(after).isBlank() -> { close(text.length, false, i); return slots to slots.indexOfFirst { caret <= it.right } }
+                else -> { close(after, false, i); left = after; i = after }
+            }
+        }
+        close(text.length, false, null)
         return slots to slots.indexOfFirst { caret <= it.right }
+    }
+
+    /** A stop after one of these is part of the word. In lower case, without the stop. */
+    private val SHORT = setOf(
+        "mr", "mrs", "ms", "dr", "st", "jr", "sr", "prof", "sgt", "lt", "capt", "col", "gen", "mt", "ft", "feat", "vs", "bros", "co", "corp",
+        "inc", "ltd", "no", "nr", "vol", "ver", "ep", "ch", "pt", "fig", "approx", "dept", "ca",
+    )
+
+    /**
+     * Where each sentence of [text] ends: its full stop, and the place after it and a closing quote. ⚠ A "." ends one only
+     * with a blank or the end behind it, so `1.3`, `f/1.8` and `name.v2.safetensors` are whole. Not in brackets (a weight,
+     * a `<lora:...>`), not after "e.g.", "Dr." or an initial, not as "..." and not in "1. a dog". A "。" needs no blank.
+     */
+    private fun sentenceEnds(text: String): Map<Int, Int> {
+        if ('.' !in text && '。' !in text) return emptyMap()
+        val covered = java.util.BitSet(text.length)
+        val open = ArrayDeque<Int>()
+        var escaped = false
+        text.forEachIndexed { i, c ->
+            if (escaped) { escaped = false; return@forEachIndexed }
+            when (c) {
+                '\\' -> escaped = true
+                '(', '[', '<' -> open.addLast(i)
+                ')', ']', '>' -> {
+                    val with = when (c) { ')' -> '('; ']' -> '['; else -> '<' }
+                    // ⚠ Only a pair covers what is in it: a bracket never closed would hide every sentence behind it.
+                    val at = open.indexOfLast { text[it] == with }
+                    if (at >= 0) { covered.set(open[at], i); while (open.size > at) open.removeLast() }
+                }
+            }
+        }
+        val ends = LinkedHashMap<Int, Int>()
+        var sentence = 0
+        text.forEachIndexed { i, c ->
+            if (c == ',') sentence = i + 1
+            if ((c != '.' && c != '。') || covered[i]) return@forEachIndexed
+            var after = i + 1
+            while (after < text.length && text[after] in "\"'”’」』") after++
+            if (c == '.') {
+                if (after < text.length && !text[after].isWhitespace()) return@forEachIndexed
+                val word = text.substring(sentence, i).takeLastWhile { !it.isWhitespace() && it !in "([<\"'“‘" }
+                val number = word.isNotEmpty() && word.all(Char::isDigit) && text.substring(sentence, i).trim() == word
+                val initial = word.length == 1 && word[0].isLetter() && word[0].code < 0x250
+                val closed = i > 0 && text[i - 1] in ")]>"  // "(a cat:1.1).": the stop is the bracket's, whatever is in it
+                if (!closed && ('.' in word || number || initial || word.lowercase(Locale.ROOT) in SHORT)) return@forEachIndexed
+                if (i > 0 && text[i - 1] == '.') return@forEachIndexed
+            }
+            ends[i] = after
+            sentence = after
+        }
+        return ends
     }
 
     /** Where the bracket that opens [s] is closed; -1 when it never is. A bracket after a backslash is part of a name. */
@@ -82,19 +158,28 @@ object PromptTags {
         else (caret + out.length - text.length).coerceIn(0, out.length)
     }
 
-    /** ✕: the slot under the caret with one comma beside it. ⚠ An empty slot closes; the tag before it stays. */
+    /**
+     * ✕: the slot under the caret with one comma beside it. ⚠ An empty slot closes; the tag before it stays. A sentence goes
+     * with its own full stop, and the sentences beside it stay whole.
+     */
     fun deleteTag(text: String, caret: Int): Pair<String, Int>? {
         val (slots, at) = cut(text, caret) ?: return null
         val slot = slots[at]
+        val toSentence = at < slots.lastIndex && !slot.beforeComma
         return when {
-            at > 0 -> text.removeRange(slot.left - 1, slot.right) to slot.left - 1
-            slots.size > 1 -> text.drop(slot.right + 1).trimStart() to 0
-            slot.tag.isEmpty() -> null
-            else -> "" to 0
+            // "a cat, |. A dog": the slot + opened closes, and the stop stays with the cat.
+            slot.isStop && slot.afterComma -> text.removeRange(slot.left - 1, slot.stopAt) to slot.left - 1
+            at == 0 && slots.size > 1 -> text.drop(if (slot.beforeComma) slot.right + 1 else slot.right).trimStart() to 0
+            at == 0 -> if (slot.tag.isEmpty() && !slot.isStop) null else "" to 0
+            // The comma before it now stands before the next sentence.
+            slot.afterComma && toSentence -> text.removeRange(slot.left, slot.right) to slot.left - 1
+            slot.afterComma -> text.removeRange(slot.left - 1, slot.right) to slot.left - 1
+            // After a full stop: its own comma goes with it, or ".," would be left.
+            else -> text.removeRange(slot.left, if (slot.beforeComma) slot.right + 1 else slot.right) to slot.left
         }
     }
 
-    /** +: ", " after the tag under the caret, the caret in the new empty slot. An empty prompt is just focused. */
+    /** +: ", " after the tag under the caret, the caret in the new empty slot; in a sentence, before its full stop. An empty prompt is just focused. */
     fun addTagAfter(text: String, caret: Int): Pair<String, Int>? {
         val (slots, at) = cut(text, caret) ?: return null
         val slot = slots[at]
