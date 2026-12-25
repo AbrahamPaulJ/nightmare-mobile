@@ -91,6 +91,10 @@ object BackendProcess {
      */
     const val QWEN21_FUSED_KEY = "NM_QWEN21_FUSED"
 
+    /** ⭐ Engine `dit/285` and `dit/286`: "1" fuses FLUX.3's and Fibo 2.0's blocks, which INT8 wants. Off in the engine, so 16-bit keeps its pictures. */
+    const val FLUX3_FUSED_KEY = "NM_FLUX3_FUSED"
+    const val FIBO2_FUSED_KEY = "NM_FIBO2_FUSED"
+
     /**
      * ⭐⭐ Pure: the matrix-unit half of a DiT launch's environment. Where the model runs without fp16 HMX
      * ([ModelSpec.noHmxOn]), the decode goes to the CPU (without fp16 HMX the VAE's HMX-repacked convolutions abort at
@@ -99,11 +103,18 @@ object BackendProcess {
      * the person's pick ([DitRoute.int8]).
      */
     internal fun hmxEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String? = null): Map<String, String> =
-        unitEnv(spec, caps, tinyDecoder) + qwenFusedEnv(spec, DitRoute.int8(spec, caps))
+        unitEnv(spec, caps, tinyDecoder) + qwenFusedEnv(spec, DitRoute.int8(spec, caps)) + fusedEnv(spec, DitRoute.int8(spec, caps))
 
     /** ⭐ Pure: [QWEN21_FUSED_KEY] off for every Qwen Image 2.1 launch that does not run in [int8]; empty for the rest. */
     internal fun qwenFusedEnv(spec: ModelSpec?, int8: Boolean): Map<String, String> =
         if (spec?.family == Family.QWEN21 && !int8) mapOf(QWEN21_FUSED_KEY to "0") else emptyMap()
+
+    /** ⭐ Pure: the fused blocks of a [DitRoute.INT8_PICKS] model, on in [int8] alone. */
+    internal fun fusedEnv(spec: ModelSpec?, int8: Boolean): Map<String, String> = when {
+        !int8 || spec?.id !in DitRoute.INT8_PICKS -> emptyMap()
+        spec?.family == Family.FLUX3 -> mapOf(FLUX3_FUSED_KEY to "1")
+        else -> mapOf(FIBO2_FUSED_KEY to "1")
+    }
 
     private fun unitEnv(spec: ModelSpec?, caps: DeviceProbe.Caps, tinyDecoder: String?): Map<String, String> = when {
         spec == null -> emptyMap()

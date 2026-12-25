@@ -92,6 +92,13 @@ object DitRoute {
     /** ⭐ The one video model Auto runs in INT8, where [videoInt8] offers it. */
     private const val INT8_VIDEO_AUTO = "wan22_ti2v_turbo"
 
+    /**
+     * ⭐ Single models whose INT8 is a pick and never Auto's: every large product of theirs is a Q4_0 the INT8 unit takes, and their
+     * blocks are fused with it (engine `dit/285`, `dit/286`; [BackendProcess.fusedEnv]). FLUX.3 and Fibo 2.0 Edit Turbo ran on
+     * the S25, 2026-12-26: text to image passed by eye. Fibo 2.0 Dev has not run in INT8. v75 and up, as the families of [INT8_FAMILIES].
+     */
+    val INT8_PICKS: Set<String> = setOf("flux3_klein", "fibo2_edit_turbo", "fibo2_dev")
+
     /** ⚠ A test's families in place of [INT8_FAMILIES]. */
     @androidx.annotation.VisibleForTesting
     internal var int8ForTest: Set<Family>? = null
@@ -105,7 +112,7 @@ object DitRoute {
         else RunOn.entries.filter { it != RunOn.NPU_INT8 || int8Approved(spec) }
 
     private fun int8Approved(spec: ModelSpec): Boolean =
-        int8ForTest?.let { spec.family in it } ?: (spec.family in INT8_FAMILIES || spec.id in INT8_MODELS)
+        int8ForTest?.let { spec.family in it } ?: (spec.family in INT8_FAMILIES || spec.id in INT8_MODELS || spec.id in INT8_PICKS)
 
     /** ⭐ INT8 in force, picked or Auto's ([autoInt8]): the launch sets `GGML_HEXAGON_W8A8` ([BackendProcess.hmxEnv]). */
     fun int8(spec: ModelSpec?, caps: DeviceProbe.Caps = DeviceProbe.caps(), pick: RunOn? = null): Boolean =
@@ -120,7 +127,7 @@ object DitRoute {
      * 16-bit or K-quant import stays 16-bit, and only where Auto is on the NPU at all.
      */
     fun autoInt8(spec: ModelSpec, caps: DeviceProbe.Caps = DeviceProbe.caps()): Boolean =
-        (spec.family != Family.WAN || spec.id == INT8_VIDEO_AUTO) && (spec.id !in INT8_MODELS || caps.arch in INT8_MODEL_AUTO_ARCHES) && offered(spec, caps) && !gpu(spec, caps, RunOn.AUTO) && whyNot(spec, RunOn.NPU_INT8, caps) == null
+        (spec.family != Family.WAN || spec.id == INT8_VIDEO_AUTO) && spec.id !in INT8_PICKS && (spec.id !in INT8_MODELS || caps.arch in INT8_MODEL_AUTO_ARCHES) && offered(spec, caps) && !gpu(spec, caps, RunOn.AUTO) && whyNot(spec, RunOn.NPU_INT8, caps) == null
 
     fun gpuFamily(f: Family): Boolean = f in GPU_FAMILIES || f in trialFamilies
 

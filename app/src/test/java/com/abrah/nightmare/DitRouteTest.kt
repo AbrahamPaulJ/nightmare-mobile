@@ -134,7 +134,7 @@ class DitRouteTest {
             assertTrue("$f has a model", all.isNotEmpty())
             assertTrue("approved 2026-12-19: $f", all.all { RunOn.NPU_INT8 in DitRoute.rows(it) })
         }
-        assertTrue("nobody else", ModelCatalog.all.filter { it.family !in DitRoute.INT8_FAMILIES && it.id != qwenTurbo.id }.none { RunOn.NPU_INT8 in DitRoute.rows(it) })
+        assertTrue("nobody else", ModelCatalog.all.filter { it.family !in DitRoute.INT8_FAMILIES && it.id != qwenTurbo.id && it.id !in DitRoute.INT8_PICKS }.none { RunOn.NPU_INT8 in DitRoute.rows(it) })
         assertEquals(mapOf(BackendProcess.W8A8_KEY to "1"), BackendProcess.hmxEnv(moss, s25))
         assertTrue("INT8" in BackendProcess.routeLine(moss, false, s25))
         assertFalse("the NPU, not the GPU", DitGpu.runs(moss, s25))
@@ -220,6 +220,31 @@ class DitRouteTest {
             assertTrue("$soc: the pick is applied", DitRoute.int8(qwenTurbo, c))
             assertEquals("$soc: the launch", "1", BackendProcess.hmxEnv(qwenTurbo, c)[BackendProcess.W8A8_KEY])
         }
+    }
+
+    /** ⭐ FLUX.3 Klein and Fibo 2.0: the row is there, Auto stays 16-bit on every chip, and only the pick fuses their blocks. */
+    @Test
+    fun flux3AndFiboInt8IsAPickAndNeverAutos() {
+        val keys = mapOf("flux3_klein" to BackendProcess.FLUX3_FUSED_KEY, "fibo2_edit_turbo" to BackendProcess.FIBO2_FUSED_KEY, "fibo2_dev" to BackendProcess.FIBO2_FUSED_KEY)
+        assertEquals(DitRoute.INT8_PICKS, keys.keys)
+        for ((id, key) in keys) for ((arch, soc) in listOf(75 to "SM8650", 79 to "SM8750", 81 to "SM8850")) {
+            val m = ModelCatalog.byId(id)!!
+            val c = s25.copy(arch = arch, soc = soc)
+            DitRoute.setForTest(emptyMap())
+            assertTrue("$id: the row", RunOn.NPU_INT8 in DitRoute.rows(m))
+            assertEquals("$id $soc: it can be picked", null, DitRoute.whyNot(m, RunOn.NPU_INT8, c))
+            for (on in listOf(RunOn.AUTO, RunOn.NPU)) {
+                DitRoute.setForTest(mapOf(id to on))
+                assertFalse("$id $soc ${on.name}: 16-bit", DitRoute.int8(m, c))
+                assertEquals("$id $soc ${on.name}: the launch it had", emptyMap<String, String>(), BackendProcess.hmxEnv(m, c))
+            }
+            DitRoute.setForTest(mapOf(id to RunOn.NPU_INT8))
+            assertEquals("$id $soc: the pick", mapOf(BackendProcess.W8A8_KEY to "1", key to "1"), BackendProcess.hmxEnv(m, c))
+        }
+        val flux3 = ModelCatalog.byId("flux3_klein")!!
+        assertEquals("v73: no", DitRoute.No.INT8_CHIP, DitRoute.whyNot(flux3, RunOn.NPU_INT8, s25.copy(arch = 73, soc = "SM8550")))
+        DitRoute.setForTest(mapOf(klein4.id to RunOn.NPU_INT8))
+        assertEquals("another INT8 model hears of neither", mapOf(BackendProcess.W8A8_KEY to "1"), BackendProcess.hmxEnv(klein4, s25))
     }
 
     /** ⭐ A phone whose INT8 products failed the engine's own test gets 16-bit under Auto, and a stored INT8 pick is not applied. */
