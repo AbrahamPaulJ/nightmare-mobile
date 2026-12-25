@@ -74,6 +74,7 @@ class DownloadKeepsGoingTest {
     private val phases = mutableListOf<String>()
     private val made = mutableListOf<File>()
     private val savedNap = ModelInstaller.nap
+    private val savedHold = ModelInstaller.onHold
     private val savedMin = ModelInstaller.parallelMinBytes
 
     @Before
@@ -151,6 +152,7 @@ class DownloadKeepsGoingTest {
     fun down() {
         server.close()
         ModelInstaller.nap = savedNap
+        ModelInstaller.onHold = savedHold
         ModelInstaller.parallelMinBytes = savedMin
         made.forEach { ModelInstaller.discard(it) }
     }
@@ -575,6 +577,75 @@ class DownloadKeepsGoingTest {
         assertEquals(n, d4.length())
         assertArrayEquals(body, d4.readBytes())
         assertFalse("no partial left", mt(d4).exists() || ranges(d4).exists())
+    }
+
+    // ---- stopped by the system ([DownloadJob]) ---------------------------------
+
+    /**
+     * ⭐ The system stops the transfer in the middle of the file: nothing is asked while it lasts, however long that is, and
+     * then the rest arrives in the same download. ⚠ No byte of what was here is fetched again.
+     */
+    @Test
+    fun stoppedByTheSystemItWaitsAndGoesOn() {
+        oneConnection()
+        val held = java.util.concurrent.atomic.AtomicBoolean()
+        val naps = AtomicInteger()
+        var asksDuring = -1
+        ModelInstaller.onHold = { held.get() }
+        // ⚠ Not a hang-up: the JDK asks once more by itself after one.
+        reply = { if (it.n == 1) { held.set(true); Reply.Status(503) } else if (it.n == 2) Reply.Bytes(cut = CUT) else Reply.Bytes() }
+        ModelInstaller.nap = { if (held.get() && naps.incrementAndGet() == 5_000) { asksDuring = asks.get(); held.set(false) } }
+        val d = dest()
+        assertNull(fetch(d))
+        assertArrayEquals(body, d.readBytes())
+        assertEquals("nothing was asked during the wait", 1, asksDuring)
+        assertEquals("the rest from where the file stood", listOf(-1L, -1L, CUT), asked.toList())
+        assertTrue(phases.contains("reconnecting"))
+    }
+
+    /** ⭐ …with four connections open and bytes arriving. They close, all four wait, and what they hold stays. */
+    @Test
+    fun fourRangesStoppedByTheSystemGoOnFromWhatTheyHold() {
+        fourRanges()
+        val held = java.util.concurrent.atomic.AtomicBoolean()
+        val cuts = AtomicInteger()
+        val naps = AtomicInteger()
+        var asksDuring = -1
+        ModelInstaller.onHold = { held.get() }
+        reply = {
+            if (cuts.incrementAndGet() <= 4) {
+                if (cuts.get() >= 4) held.set(true)
+                Reply.Bytes(cut = CUT)
+            } else Reply.Bytes()
+        }
+        ModelInstaller.nap = {
+            Thread.sleep(1)
+            if (held.get() && naps.incrementAndGet() == 800) { asksDuring = asks.get(); held.set(false) }
+        }
+        val d = dest()
+        assertNull(fetch(d))
+        assertArrayEquals(body, d.readBytes())
+        assertTrue("asked $asksDuring times by the end of the wait", asksDuring in 4..8)
+        assertFalse(mt(d).exists() || ranges(d).exists())
+        // ⚠ A range starts over only when it brought nothing, never once its bytes are on the disk.
+        (0 until 4).forEach { r ->
+            val starts = asked.filter { rangeOf(it) == r }
+            assertEquals("range $r went back", starts.sorted(), starts)
+        }
+    }
+
+    /** ⭐ Cancel during that wait. */
+    @Test
+    fun aCancelWhileTheSystemHoldsItIsACancel() {
+        ModelInstaller.onHold = { true }
+        for (setUp in listOf(::oneConnection, ::fourRanges)) {
+            setUp()
+            val cancelled = java.util.concurrent.atomic.AtomicBoolean()
+            ModelInstaller.nap = { cancelled.set(true) }
+            val e = fetch(dest()) { cancelled.get() }
+            assertTrue("got $e", e is ModelInstaller.Cancelled)
+        }
+        assertEquals("nothing was asked", 0, asks.get())
     }
 
     /** ⭐ Cancel pressed during a pause: back within one 100 ms slice of it, as a cancel, with nothing asked again. */

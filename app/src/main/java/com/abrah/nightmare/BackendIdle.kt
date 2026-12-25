@@ -85,6 +85,7 @@ object BackendIdle {
     /** The app's UI left the screen. */
     fun hidden() {
         hidden = true
+        DownloadJob.inSight(false)
         val now = exiting
         handler.removeCallbacks(task)
         if (!now) handler.postDelayed(task, GRACE_MS)
@@ -94,6 +95,7 @@ object BackendIdle {
     /** The app is back in front: whatever is resident stays. */
     fun visible() {
         hidden = false
+        DownloadJob.inSight(true)
         exiting = false
         handler.removeCallbacks(task)
         Log.i(TAG, "visible: release cancelled")
@@ -121,6 +123,7 @@ object BackendIdle {
      */
     fun exited(why: String) {
         hidden = true
+        DownloadJob.inSight(false)
         exiting = true
         handler.removeCallbacks(task)
         handler.post { stopNow(why) }

@@ -453,10 +453,17 @@ object ModelInstaller {
         // ⚠ Read once, before the first try: an address that cannot be read is not a drop to ask again about.
         val source = URL(Prefs.apply(url))
         val arriving = warm(source.host)
-        val patience = Patience(source.host, { part.length() })
+        var patience = Patience(source.host, { part.length() })
         val link = Link()
         while (true) {
             if (isCancelled()) throw Cancelled()
+            // ⚠ A new row of tries afterwards: the ones the network's end used up are not this connection's.
+            if (onHold()) {
+                onProgress(Progress(RECONNECTING, part.length(), bytes))
+                waitOut(isCancelled)
+                patience = Patience(source.host, { part.length() })
+                continue
+            }
             // ⚠ A part already whole (the app died before the rename) asks for nothing: the request for "the rest"
             // was answered 416, and that file failed for good.
             if (part.isFile && part.length() == bytes) return
@@ -471,11 +478,12 @@ object ModelInstaller {
                 e
             }
             if (isCancelled()) throw Cancelled()
+            if (onHold()) continue
             val wait = patience.next()
             if (wait < 0) throw gaveUp(source.host, arriving, name, part.length(), bytes, link.answered, failed, resume)
             Log.w(TAG, "$name: ${failed.message}; asking again in ${wait / 1000} s")
             onProgress(Progress(RECONNECTING, part.length(), bytes))
-            pause(wait, isCancelled)
+            pause(wait) { isCancelled() || onHold() }
         }
     }
 
@@ -546,6 +554,7 @@ object ModelInstaller {
                     val watch = StallWatch()
                     while (true) {
                         if (isCancelled()) throw Cancelled()
+                        if (onHold()) throw Held()
                         val n = input.read(buf)
                         if (n < 0) break
                         val known = (from - written).coerceIn(0L, n.toLong()).toInt()
@@ -868,6 +877,21 @@ object ModelInstaller {
         }
     }
 
+    /**
+     * ⭐ Whether the system has stopped the transfer for now ([DownloadJob.paused]): connections close, no try is counted,
+     * and the download waits where it stands.
+     */
+    @androidx.annotation.VisibleForTesting
+    @Volatile
+    internal var onHold: () -> Boolean = { DownloadJob.paused }
+
+    /** ⚠ A connection given up because of [onHold]: neither a drop nor a cancel. */
+    private class Held : IOException("the system stopped the transfer")
+
+    private fun waitOut(stopped: () -> Boolean) {
+        while (onHold() && !stopped()) nap(NAP_MS)
+    }
+
     /** ⚠ [block] reads or writes the phone's own storage: what it throws is a [Storage], not a drop. */
     private inline fun <T> local(block: () -> T): T = try {
         block()
@@ -1030,8 +1054,18 @@ object ModelInstaller {
         }
 
         fun range(i: Int) {
-            val patience = Patience(source.host, { done.get(i) }, { held() })
+            var patience = Patience(source.host, { done.get(i) }, { held() })
             while (!stop.get() && starts[i] + done.get(i) < ends[i]) {
+                if (onHold()) {
+                    waiting.incrementAndGet()
+                    try {
+                        waitOut { stop.get() }
+                    } finally {
+                        waiting.decrementAndGet()
+                    }
+                    patience = Patience(source.host, { done.get(i) }, { held() })
+                    continue
+                }
                 val pos = starts[i] + done.get(i)
                 val conn = (source.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 30_000
@@ -1055,7 +1089,8 @@ object ModelInstaller {
                             throw if (isPage(total, held())) Page() else WrongFile(dest.name, total, bytes)
                         }
                     }
-                    if (code != HttpURLConnection.HTTP_PARTIAL) throw refused(code, url)
+                    // ⚠ A connection closed for [onHold] can come back as an answer that is none.
+                    if (code != HttpURLConnection.HTTP_PARTIAL) throw if (onHold()) Held() else refused(code, url)
                     // ⚠ A 206 for another offset would be written at ours (see [stream]).
                     if (rangeStart(conn).let { it >= 0 && it != pos }) throw RangesRefused()
                     local { java.io.RandomAccessFile(mt, "rw") }.use { raf ->
@@ -1100,12 +1135,13 @@ object ModelInstaller {
                     conn.disconnect()
                 }
                 val e = dropped ?: continue
+                if (onHold()) continue
                 val wait = patience.next()
                 if (wait < 0) throw Spent(e)
                 Log.w(TAG, "range $i of ${dest.name}: ${e.message}; asking again in ${wait / 1000} s")
                 waiting.incrementAndGet()
                 try {
-                    pause(wait) { stop.get() }
+                    pause(wait) { stop.get() || onHold() }
                 } finally {
                     waiting.decrementAndGet()
                 }
@@ -1129,15 +1165,20 @@ object ModelInstaller {
             java.io.RandomAccessFile(side, "rw").use { it.write(record.toByteArray()) }
         }
         var lastPersist = 0L
+        var told = false
         while (workers.any { it.isAlive }) {
             if (isCancelled()) halt()
+            if (onHold()) live.forEach { runCatching { it.disconnect() } }
             val now = android.os.SystemClock.uptimeMillis()
             if (now - lastPersist >= PERSIST_MS) {
                 lastPersist = now
                 persist()
             }
             val busy = workers.count { it.isAlive }
-            onProgress(Progress(if (busy > 0 && waiting.get() >= busy) RECONNECTING else label, held(), bytes))
+            // ⚠ Said once: a wait for the system can last hours, and every line of it reaches the notification shade.
+            val waits = busy > 0 && waiting.get() >= busy
+            if (!(waits && onHold() && told)) onProgress(Progress(if (waits) RECONNECTING else label, held(), bytes))
+            told = waits && onHold()
             workers.firstOrNull { it.isAlive }?.join(TICK_MS)
         }
         persist()

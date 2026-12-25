@@ -1753,18 +1753,40 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             installingState = v
             val ctx = getApplication<Application>()
             if (was == null && v != null) {
-                BackendKeepAliveService.hold(ctx, BackendKeepAliveService.DOWNLOAD, text(R.string.notification_downloading))
+                holdDownload(ctx, v)
                 RunWakeLock.begin(ctx)
             } else if (was != null && v == null) {
                 // ⭐ The next queued model, however this one ended (done, failed, cancelled). ⚠ Begun before this one's holds
                 // are given back: Android refuses a foreground start from the background ([BackendKeepAliveService.hold]),
                 // so a queue left alone lost its hold between two models and could not take it again.
                 if (downloadQueue.isNotEmpty()) viewModelScope.launch { startNextQueued() }
-                if (installingState == null) BackendKeepAliveService.release(ctx, BackendKeepAliveService.DOWNLOAD)
+                if (installingState == null) {
+                    DownloadJob.release()
+                    BackendKeepAliveService.release(ctx, BackendKeepAliveService.DOWNLOAD)
+                }
                 RunWakeLock.end()
             }
             if (was != v) markQueue()
         }
+
+    /**
+     * ⭐ The hold for [id]: Android's transfer job for what comes over the network ([DownloadJob]), the service for the
+     * rest, and for everything where the job is not used. ⚠ The new hold is asked for BEFORE the other kind is given
+     * back: a queued download behind an import starts in the background.
+     */
+    private fun holdDownload(ctx: Application, id: String) {
+        val line = text(R.string.notification_downloading)
+        if (DownloadJob.used && overNetwork(id)) {
+            DownloadJob.hold(ctx, line)
+            BackendKeepAliveService.release(ctx, BackendKeepAliveService.DOWNLOAD)
+        } else {
+            BackendKeepAliveService.hold(ctx, BackendKeepAliveService.DOWNLOAD, line)
+            DownloadJob.release()
+        }
+    }
+
+    /** ⚠ An import and a move read the phone's own files. Mr.J's models are imports too, and come from the network. */
+    private fun overNetwork(id: String): Boolean = id != MOVE_ID && (id != importLatch || id.startsWith("mrj_"))
 
     /**
      * ⭐⭐ Model downloads waiting for the one in flight, in tap order (a tester's ask, 2026-10-16: "after
