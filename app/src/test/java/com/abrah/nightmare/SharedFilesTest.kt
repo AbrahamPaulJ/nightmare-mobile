@@ -137,4 +137,68 @@ class SharedFilesTest {
         val c = File(dir("z"), "a").apply { writeBytes(ByteArray(20_000_000) { if (it == 10_000_000) 1 else 7 }) }
         assertFalse("the ends match, the middle does not", SharedFiles.identical(a, c))
     }
+
+    /** ⭐ Security review: a `.ref` in the Download folder is any app's to write. One that names a file outside is not followed. */
+    @Test
+    fun aReferenceOutsideTheModelsFoldersIsNotFollowed() {
+        val models = File(tmp.root, "models")
+        val a = File(models, "moss_a").apply { mkdirs() }
+        val b = File(models, "moss_b").apply { mkdirs() }
+        val secret = part(File(tmp.root, "private").apply { mkdirs() }, "llm.gguf")
+        val up = part(tmp.root, "loose.gguf")
+        for (bad in listOf(secret.absolutePath, File(models, "../private/llm.gguf").path, File(models, "../loose.gguf").path, "/x/../loose.gguf")) {
+            SharedFiles.refFile(b, "llm.gguf").writeText(bad)
+            assertNull(bad, SharedFiles.target(b, "llm.gguf"))
+            assertNull(bad, SharedFiles.resolve(b, "llm.gguf"))
+            assertFalse("$bad: a part that is missing", SharedFiles.refs(b).values.any { it.isFile })
+        }
+        assertTrue(up.isFile)
+        // ⚠ The controls: a model beside it, one whose folder has moved, one that is gone (still listed), and Local Dream's.
+        val kept = part(a, "llm.gguf")
+        SharedFiles.writeRef(b, "llm.gguf", kept)
+        assertEquals(kept, SharedFiles.target(b, "llm.gguf"))
+        SharedFiles.refFile(b, "llm.gguf").writeText("/old/place/models/moss_a/llm.gguf")
+        assertEquals(kept, SharedFiles.target(b, "llm.gguf"))
+        SharedFiles.refFile(b, "llm.gguf").writeText(File(models, "gone/llm.gguf").absolutePath)
+        assertNull(SharedFiles.target(b, "llm.gguf"))
+        assertEquals(File(models, "gone/llm.gguf").absoluteFile, SharedFiles.refs(b).getValue("llm.gguf").absoluteFile)
+        val theirs = File(tmp.root, "LocalDream/models")
+        try {
+            LocalDreamModels.rootOverride = theirs
+            val far = part(File(theirs, "klein").apply { mkdirs() }, "llm.gguf")
+            SharedFiles.writeRef(b, "llm.gguf", far)
+            assertEquals(far, SharedFiles.target(b, "llm.gguf"))
+        } finally {
+            LocalDreamModels.rootOverride = null
+        }
+    }
+
+    /** ⭐ Security review: a model in Download/ launches from links in private storage, so its caches are not in the shared folder. */
+    @Test
+    fun aSharedFoldersModelLaunchesFromAPrivateFolderOfLinks() {
+        val dir = File(tmp.root, "Download/Nightmare/models/sd15").apply { mkdirs() }
+        part(dir, "unet.bin")
+        File(dir, "cache").mkdirs()
+        File(dir, "cache/prompt_x.bin").writeText("another app's")
+        val words = File(tmp.root, "Download/Nightmare/embeddings").apply { mkdirs() }
+        File(words, "easy.safetensors").writeText("e")
+        val root = File(tmp.root, "files/launch/models")
+        val view = runCatching { SharedFiles.launchDir(root, dir, always = true) }.getOrNull()
+        assumeTrue("no symlinks on this host", view != null)
+        assertEquals(File(root, "sd15"), view)
+        assertTrue(File(view, "unet.bin").isFile)
+        assertFalse("the shared folder's cache is not read", File(view, "cache/prompt_x.bin").exists())
+        // `main.cpp` looks two folders above --model_dir.
+        assertTrue(File(view!!.parentFile!!.parentFile, "embeddings/easy.safetensors").isFile)
+        // The backend's cache stays there from launch to launch, and goes when the model under this name is another one.
+        File(view, "cache").mkdirs()
+        File(view, "cache/prompt_y.bin").writeText("ours")
+        SharedFiles.launchDir(root, dir, always = true)
+        assertTrue(File(view, "cache/prompt_y.bin").isFile)
+        assertFalse(File(dir, "cache/prompt_y.bin").exists())
+        part(dir, "unet.bin", size = 1_500_000)
+        SharedFiles.launchDir(root, dir, always = true)
+        assertFalse("another model's cache", File(view, "cache/prompt_y.bin").exists())
+        assertTrue("the model is untouched", File(dir, "cache/prompt_x.bin").isFile && File(words, "easy.safetensors").isFile)
+    }
 }

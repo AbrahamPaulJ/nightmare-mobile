@@ -279,6 +279,7 @@ object ModelInstaller {
         val kept = SharedFiles.handOver(ModelCatalog.root(context), spec.dir(context))
         kept.forEach { android.util.Log.i("ModelInstaller", "kept ${it.name} for ${it.by.joinToString()} (deleting ${spec.id})") }
         spec.dir(context).deleteRecursively()
+        SharedFiles.dropLaunchDirs(context, spec.dir(context).name)
         // ⚠ EVERY tier's archive, not just the one we would pick today: a
         // half-finished download of a different tier is still gigabytes, and it
         // is invisible in the model directory.

@@ -15,9 +15,8 @@ import java.io.File
  * - Local Dream's **imports** (its `SDXL` / `ZIMAGE` / `KLEIN` / `npucustom` markers) and its
  *   SDXL built-ins this catalogue lacks ([SDXL_BUILT_INS]) are scanned by [CustomModels.scan].
  *
- * ⚠ Nothing here is written or deleted ([ModelInstaller.delete] refuses). The ONE write that
- * remains is the backend's MNN tuning file in `<model>/cache/`, which Local Dream's own backend
- * writes in the same place (`MnnUtils.hpp`, `ensureCacheDir`).
+ * ⚠ Nothing here is written or deleted ([ModelInstaller.delete] refuses). The backend's caches go to the
+ * launch's own folder of links ([SharedFiles.launchDir]).
  * ⚠ Needs All files access, as `Download/Nightmare` does ([ModelStorage.hasAccess]).
  */
 object LocalDreamModels {

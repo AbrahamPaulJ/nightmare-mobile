@@ -1346,7 +1346,8 @@ object BackendProcess {
                 }
                 // ⭐⭐ A model reading shared parts ([SharedFiles], TG-023) launches from an app-private folder of links (the
                 // models folder is FUSE: no links there); every part path below reads through it. Without a `.ref`, [model].
-                val look = if (!upscalerOnly && spec?.isDit == true) runCatching { SharedFiles.launchDir(context, model) }
+                // ⭐ So does every model in Download/, whatever its kind: its caches are then written where only this app reads.
+                val look = if (!upscalerOnly) runCatching { SharedFiles.launchDir(context, model) }
                     .onFailure { android.util.Log.w(TAG, "shared parts: no link folder for ${model.name}", it) }.getOrDefault(model) else model
                 // ⭐ An import from before the import refused it: the same sentence, not the engine's "get sd version" (Saved #9849).
                 if (!upscalerOnly && spec?.isCustom == true && spec.isDit && CustomModels.importedEncoder(look)) return@withContext Start.Failed(

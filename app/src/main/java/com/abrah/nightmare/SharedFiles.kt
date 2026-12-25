@@ -38,15 +38,26 @@ object SharedFiles {
     /**
      * ⭐ Where [ref] points. ⚠ It holds an absolute path, so a models folder moved to the other place ([ModelStorage]) left every
      * one of them pointing at the old folder: then the same model beside [dir] is the file it meant.
+     * ⚠ In the Download folder any app with file access can write a `.ref`, so one that names a place outside the models folders
+     * ([inModels]) is never followed: it too means the model beside [dir], or a part that is missing.
      */
     private fun pointedAt(dir: File, ref: File): File? {
         if (!ref.isFile) return null
         val path = runCatching { ref.readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
         val at = File(path)
-        if (at.isFile) return at
-        val beside = File(File(dir.parentFile, at.parentFile?.name ?: return at), at.name)
-        return if (beside.isFile) beside else at
+        val ours = inModels(dir, at)
+        if (ours && at.isFile) return at
+        val beside = File(File(dir.parentFile, at.parentFile?.name ?: return null), at.name)
+        // ⚠ `beside` is checked too: a path ending in `../x` would step out of the folder again.
+        return if (inModels(dir, beside) && (beside.isFile || !ours)) beside else at.takeIf { ours }
     }
+
+    /** ⭐ Whether [at] lies in the models folder [dir] is in, or in Local Dream's (its models are read in place, [LocalDreamModels]). */
+    private fun inModels(dir: File, at: File): Boolean = LocalDreamModels.owns(at) || runCatching {
+        val real = at.canonicalFile
+        val models = dir.absoluteFile.parentFile!!.canonicalFile
+        real != models && real.startsWith(models)
+    }.getOrDefault(false)
 
     /** ⭐ [name] as [dir]'s model reads it: its own file, else the referenced copy, else null. */
     fun resolve(dir: File, name: String): File? = File(dir, name).takeIf { it.isFile } ?: target(dir, name)
@@ -317,20 +328,50 @@ object SharedFiles {
     // ---- the launch -------------------------------------------------------------------------------------------
 
     /**
-     * ⭐⭐ The folder a launch passes as `--model_dir` for [dir]: [dir] itself when it references nothing; else
-     * `filesDir/views/<name>/`, symbolic links to each of [dir]'s own files and each referenced part, with
+     * ⭐⭐ The folder a launch passes as `--model_dir` for [dir]: [dir] itself when it references nothing and only this app can
+     * open it; else `filesDir/views/<name>/`, symbolic links to each of [dir]'s own files and each referenced part, with
      * `views/_dit_shared` linking the real shared folder (`ditFile()` reads `<model_dir>/../_dit_shared`).
      * ⚠ Real subfolders the backend made there (its prompt cache) are kept between launches; only links are redone.
+     *
+     * ⭐ A model in `Download/` (ours or Local Dream's) always launches from links, under `filesDir/launch/models/`: the backend
+     * writes and reads `<model_dir>/cache/` (what it made of the prompts, tuning files), and every app with file access could
+     * read or replace it there. ⚠ `launch/embeddings` stands in for the embeddings, which `main.cpp` looks for two folders up.
      */
-    fun launchDir(context: Context, dir: File): File = launchDir(File(context.filesDir, "views"), dir)
+    fun launchDir(context: Context, dir: File): File =
+        if (isPrivate(context, dir)) launchDir(File(context.filesDir, "views"), dir)
+        else launchDir(File(context.filesDir, "launch/models"), dir, always = true)
 
-    internal fun launchDir(viewsRoot: File, dir: File): File {
+    /** ⭐ Whether only this app can open [dir]: its private storage, or its own folder on the shared one (closed since Android 11). */
+    internal fun isPrivate(context: Context, dir: File): Boolean = runCatching {
+        val real = dir.canonicalFile
+        listOfNotNull(context.dataDir, context.getExternalFilesDir(null)).any { real.startsWith(it.canonicalFile) }
+    }.getOrDefault(false)
+
+    /** ⭐ [name]'s model is deleted: its launch folders go, with the caches in them. ⚠ Never through a link into a model. */
+    fun dropLaunchDirs(context: Context, name: String) {
+        for (root in listOf("views", "launch/models")) runCatching { dropTree(File(File(context.filesDir, root), name)) }
+    }
+
+    /** ⚠ `deleteRecursively` follows a link to a folder and empties it; here a link is deleted as a link. */
+    private fun dropTree(f: File) {
+        if (f.isDirectory && !java.nio.file.Files.isSymbolicLink(f.toPath())) f.listFiles().orEmpty().forEach { dropTree(it) }
+        java.nio.file.Files.deleteIfExists(f.toPath())
+    }
+
+    /** What a launch folder was made from: name, size and time of each part. Another model under the same name must not read its caches. */
+    private const val MADE_FROM = ".made-from"
+
+    internal fun launchDir(viewsRoot: File, dir: File, always: Boolean = false): File {
         val refs = refs(dir).filterValues { it.isFile }
-        if (refs.isEmpty()) return dir
+        if (refs.isEmpty() && !always) return dir
         val view = File(viewsRoot, dir.name).apply { mkdirs() }
+        val madeFrom = (dir.listFiles().orEmpty().filter { it.isFile } + refs.values)
+            .map { "${it.name} ${it.length()} ${it.lastModified()}" }.sorted().joinToString("\n")
+        val stamp = File(view, MADE_FROM)
+        if (runCatching { stamp.readText() }.getOrNull() != madeFrom) dropTree(File(view, CACHE))
         view.listFiles().orEmpty().filter { java.nio.file.Files.isSymbolicLink(it.toPath()) || it.isFile }.forEach { it.delete() }
         for (f in dir.listFiles().orEmpty()) {
-            if (f.name.endsWith(REF) || f.name.endsWith(".tmp") || f.name.endsWith(".part")) continue
+            if (f.name.endsWith(REF) || f.name.endsWith(".tmp") || f.name.endsWith(".part") || f.name == CACHE) continue
             link(f, File(view, f.name))
         }
         for ((name, target) in refs) if (!File(dir, name).exists()) link(target, File(view, name))
@@ -343,8 +384,18 @@ object SharedFiles {
             if (linked != null) sharedLink.delete() else sharedLink.deleteRecursively()
             link(shared, sharedLink)
         }
+        if (always) {
+            val words = File(dir.parentFile?.parentFile, "embeddings")
+            val at = File(viewsRoot.parentFile, "embeddings")
+            java.nio.file.Files.deleteIfExists(at.toPath())
+            if (words.isDirectory) link(words, at)
+        }
+        stamp.writeText(madeFrom)
         return view
     }
+
+    /** The backend's own folder in its `--model_dir` (`MnnUtils.hpp`, `ensureCacheDir`). */
+    private const val CACHE = "cache"
 
     private fun link(target: File, at: File) {
         java.nio.file.Files.createSymbolicLink(at.toPath(), target.toPath().toAbsolutePath())
