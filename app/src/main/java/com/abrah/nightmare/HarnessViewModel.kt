@@ -20,6 +20,7 @@ import com.abrah.nightmare.canvas.CanvasState
 import com.abrah.nightmare.canvas.SavedWorkflow
 import com.abrah.nightmare.canvas.Workflow
 import com.abrah.nightmare.canvas.toSharedJson
+import com.abrah.nightmare.canvas.withoutSources
 import com.abrah.nightmare.canvas.NodeStatus
 import com.abrah.nightmare.canvas.WorkflowStore
 import com.abrah.nightmare.canvas.defaultWorkflow
@@ -1471,7 +1472,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 val loaded = foreign?.let { r ->
                     com.abrah.nightmare.canvas.LoadedWorkflow(pictureParamsFlow(r), emptyList(), notes = listOf(pictureParamsLine(r)))
                 }
-                    ?: com.abrah.nightmare.canvas.workflowFromJson(text!!)
+                    // ⭐ Without the file addresses it carries (the owner, 2026-12-24): they name files of the phone it was made
+                    // on, or a file inside this app that whoever wrote the flow chose. Its picture nodes open empty.
+                    ?: com.abrah.nightmare.canvas.workflowFromJson(text!!).let { it.copy(workflow = it.workflow.withoutSources()) }
                 val name = importName(uriDisplayName(uri), store.saved().map { it.name }.toSet()) { store.validName(it) == null }
                 store.save(name, loaded.workflow, nodeTypes, loaded.view)
                 name to loaded
