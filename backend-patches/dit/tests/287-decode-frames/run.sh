@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# run.sh <engine tree without dit/287> <with it>: the same clip byte for byte, the same words of the decode checks, and the large clip without its 1.2 GB of floats.
+# run.sh <engine tree without dit/287> <with it>: the same clip byte for byte, the same words of the decode checks as with NM_DECODE_FRAMES=0
+# (the first tree may lack 217 and 250, which changed those words), and the large clip without its 1.2 GB of floats.
 # OBJ=<dir>: the two trees as tests/233-encode-failed built them for this machine (<dir>/<tree's name>); built here when missing.
 H=$(cd "$(dirname "$0")" && pwd); W=$(mktemp -d); BAD=0
 make_it() {  # tree out
@@ -16,8 +17,8 @@ make_it "$1" $W/old; make_it "$2" $W/new
 for c in plain blend deep tiles8 short trim whole large static flat spoiled fails; do
   E=; [ $c = spoiled ] && E=NM_DECODE_RETRY=2
   env $E $W/old $c > $W/a; a=$?; env $E $W/new $c > $W/b; b=$?; env $E NM_DECODE_FRAMES=0 $W/new $c > $W/o; o=$?
-  if [ $a$b$o = 000 ] && [ -s $W/a ] && cmp -s <(sed 's/ peak .*//' $W/a) <(sed 's/ peak .*//' $W/b) && cmp -s <(sed 's/ peak .*//' $W/a) <(sed 's/ peak .*//' $W/o); then r=same; else r="DIFFERENT ($a $b $o)"; BAD=1; fi
-  echo "$c: $r | $(head -1 $W/a) | $(head -1 $W/b | grep -o 'peak.*') with it"; [ "$r" = same ] && sed 1d $W/b || sed 1d $W/a $W/b
+  if [ $a$b$o = 000 ] && [ -s $W/a ] && cmp -s <(sed 's/ peak .*//;q' $W/a) <(sed 's/ peak .*//;q' $W/b) && cmp -s <(sed 's/ peak .*//' $W/o) <(sed 's/ peak .*//' $W/b); then r=same; else r="DIFFERENT ($a $b $o)"; BAD=1; fi
+  echo "$c: $r | $(head -1 $W/a) | $(head -1 $W/b | grep -o 'peak.*') with it"; [ "$r" = same ] && sed 1d $W/b || cat $W/a $W/o $W/b
   if [ $c = large ]; then p=$(( $(head -1 $W/a | grep -o '[0-9]*$') - $(head -1 $W/b | grep -o '[0-9]*$') )); echo "large: $p MB less at the peak"; [ $p -ge 1000 ] || { echo "too little"; BAD=1; }; fi
 done
 grep -q FLAT <($W/new flat) && grep -q 'both passes agree' <($W/new static) && grep -q 'second pass kept' <(NM_DECODE_RETRY=2 $W/new spoiled) || { echo "a check did not speak"; BAD=1; }
