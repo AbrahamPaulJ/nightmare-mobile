@@ -22,7 +22,8 @@ g++ -std=c++17 -O1 -w -Iggml/include -Iggml/src -Iggml/src/ggml-hexagon "$here/s
 python3 - <<'P'
 import array, os, subprocess, sys
 def run(prog, fam, k, on):
-    e = dict(os.environ, NM_FLUX3_FUSED=on, NM_FIBO2_FUSED=on)
+    e = {k: v for k, v in os.environ.items() if k not in ("NM_FLUX3_FUSED", "NM_FIBO2_FUSED")}
+    if on: e.update(NM_FLUX3_FUSED=on, NM_FIBO2_FUSED=on)
     o = subprocess.run(["./" + prog, fam, str(k), "o285.bin"], env=e, capture_output=True, text=True, check=True).stdout.split("\n")[-2]
     return dict(zip(o.split()[::2], map(int, o.split()[1::2]))), array.array("f", open("o285.bin", "rb").read())
 def err(a, s): return (sum((x - y)**2 for x, y in zip(a, s)) / sum(y*y for y in s))**.5
@@ -30,6 +31,7 @@ bad = 0
 for fam in ("flux3", "fibo"):
     for k in (1, 2, 3):
         so, s = run("t285", fam, k, "0"); fo, f = run("t285", fam, k, "1"); e = err(f, s)
+        if run("t285", fam, k, "") != (so, s): print(fam, k, "ranges: unset is not the separate graph"); bad += 1
         m = (1 if fam == "flux3" else 2) * (2 if k == 3 else 1)
         want = dict(ex=4, modulate=m, gated=m, concat=m if k == 3 else 0, repeat=0)
         ok = so["ex"] == 0 and so["modulate"] == 0 and fo == want and e < .01

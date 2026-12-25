@@ -1,5 +1,5 @@
 // dit/285 and 286: one FLUX.3 block or one Fibo 2.0 block with random weights on the CPU, over 1, 2 or 3 ranges of tokens (a stream of one kind,
-// a picture and its text, an edit). usage: t <flux3|fibo> <ranges> <out.bin>; prints the ops of its graph. NM_FLUX3_FUSED=0 / NM_FIBO2_FUSED=0: separate ops.
+// a picture and its text, an edit). usage: t <flux3|fibo> <ranges> <out.bin>; prints the ops of its graph. NM_FLUX3_FUSED=1 / NM_FIBO2_FUSED=1: the fused blocks.
 #include <cstdio>
 #include <random>
 #include "ggml-alloc.h"

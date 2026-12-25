@@ -6,9 +6,9 @@ index 3d0bcb2..8e8650d 100644
          return ggml_add(ctx, x, ggml_mul(ctx, x, scale));
      }
  
-+    // nightmare (dit/286): NM_FIBO2_FUSED=0 builds every block from separate ops as before
++    // nightmare (dit/286): NM_FIBO2_FUSED=1 builds the fused blocks; unset, separate ops as before
 +    inline bool fused_enabled() {
-+        static const bool on = [] { const char* e = getenv("NM_FIBO2_FUSED"); return e == nullptr || strcmp(e, "0") != 0; }();
++        static const bool on = [] { const char* e = getenv("NM_FIBO2_FUSED"); return e != nullptr && strcmp(e, "1") == 0; }();
 +        return on;
 +    }
 +
