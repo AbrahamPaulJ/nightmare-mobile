@@ -6460,12 +6460,16 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         return offer
     }
 
-    /** ⭐ [spec] becomes the selected model and Text to image opens on it; the download is asked at Run, as always. */
+    /**
+     * ⭐ [spec] becomes the selected model and Text to image opens on it, with its download popup (the owner, 2026-12-25: the pick
+     * looked like a download that never came). ⚠ Not now and Hide leave the page as it is, and Run asks again.
+     */
     fun chooseStartModel(spec: ModelSpec) {
         Prefs.startModelAnswered(getApplication())
         startOffer = null
         val flow = com.abrah.nightmare.canvas.recipesWithId("txt2img").first()
         openUse(PendingUse(spec, title = "", offer = listOf(flow), unsavedFlow = false), flow)
+        if (installing == null && missingModel == null) firstMissingOrAsk()
     }
 
     fun chooseNodesVertical(on: Boolean) {

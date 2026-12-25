@@ -175,7 +175,7 @@ class RecommendedTest {
         assertFalse("settings from before", start(1000, 1000))
     }
 
-    /** ⭐ The pick becomes the selected model with Text to image open on it, and nothing downloads by itself. */
+    /** ⭐ The pick becomes the selected model with Text to image open on it and its download popup up; nothing downloads by itself. */
     @Test
     fun thePickIsSelectedAndItsFlowOpens() {
         file.edit().clear().commit(); installedAt(1000, 1000); Prefs.load(ctx)
@@ -188,7 +188,12 @@ class RecommendedTest {
             assertEquals(moss.id, SelectedModel.id)
             assertEquals("txt2img", vm.openedRecipeId)
             assertTrue(vm.canvas.workflow.graph.nodes.any { it.params["model"] == moss.id })
+            assertEquals(moss.id, (vm.missingModel as? HarnessViewModel.MissingModel.Checkpoint)?.offer?.id)
+            assertNull("only asked", vm.installing)
+            vm.dismissMissingModel() // Not now
             assertNull(vm.missingModel)
+            assertNull(vm.runError)
+            assertEquals("txt2img", vm.openedRecipeId)
             assertFalse(Prefs.startModelAsk)
         } finally { SelectedModel.set(ctx, before) }
     }
