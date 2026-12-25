@@ -352,6 +352,13 @@ afterEvaluate {
     val base = tasks.named<Test>("testDebugUnitTest")
     base.configure { filter { excludeTestsMatching("*ResultsFullscreenTest") } }
 
+    // ⭐ The jars before the four class folders (2026-12-25): a Robolectric sandbox looks up every one of its thousands of
+    // library classes on this path itself, and asked Windows for a file in each folder first.
+    base.configure {
+        val given = classpath
+        classpath = files(given.filter { it.name.endsWith(".jar") }, given.filter { !it.name.endsWith(".jar") })
+    }
+
     // ⭐⭐ The ORDER the classes reach the test JVMs (2026-12-17). Gradle gives class number k to worker (k mod 3), fixed in
     // advance, not to whichever worker is free: in the alphabetical order one worker was left with the heavy Compose
     // classes and the other two idle for the last 100 s of a 323 s run. `tools/test_lanes.py` writes `src/test/lanes.txt`
