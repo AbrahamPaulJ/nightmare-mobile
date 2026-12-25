@@ -9326,7 +9326,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (draftFits(fresh.graph, d.workflow.graph)) d
             else { android.util.Log.w("Harness", "draft: $key held another flow; dropped"); dropDraft(key); null }
         }
-        openWorkflow(kept?.workflow ?: fresh, kept?.view)
+        openWorkflow(kept?.workflow?.let { it.copy(graph = it.graph.withTodaysAnimeNegative()) } ?: fresh, kept?.view)
         // ⚠ After [openWorkflow], which forgets the starter flow the canvas was.
         openedRecipeId = r.id
         // ⚠ The baseline stays the FRESH build, so a restored draft still reads as edited and is kept again on leaving.
@@ -11732,7 +11732,10 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // anything thrown while working out which packs are MISSING took the
             // user's whole graph with it, on the one path that restores it. A
             // warning must not be able to eat the thing it is warning about.
-            canvas = canvas.copy(workflow = loaded.workflow, selection = emptySet(), editing = null)
+            // ⭐ A starter flow with the old anime negative goes on with today's ([withTodaysAnimeNegative]).
+            val back = if (draftRecipeId(draftKey) == null) loaded.workflow
+            else loaded.workflow.copy(graph = loaded.workflow.graph.withTodaysAnimeNegative())
+            canvas = canvas.copy(workflow = back, selection = emptySet(), editing = null)
                 .withView(loaded.view)
             restoreHasLanded(saveAgain = false)
             sayNotes(loaded)

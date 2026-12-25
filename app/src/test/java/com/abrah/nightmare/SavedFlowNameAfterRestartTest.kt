@@ -78,6 +78,27 @@ class SavedFlowNameAfterRestartTest {
         assertEquals(name, nameAfterAColdStart { promptOf(it) == "a harbour at dawn" })
     }
 
+    /** ⭐ …and a starter flow comes back with today's anime negative, a saved one as it was saved: it must give its picture again. */
+    @Test
+    fun onlyAStarterFlowComesBackWithTodaysAnimeNegative() {
+        val old = ModelCatalog.NEG_ANIME.replace("worst face, ", "worst face, 2girl, ")
+        for (saved in listOf(false, true)) {
+            val vm = HarnessViewModel(app)
+            val words = "two girls, saved $saved"
+            val id: String
+            try {
+                vm.openRecipe(RECIPES.first { it.id == "txt2img" })
+                id = vm.canvas.workflow.graph.nodes.first { it.type == "core.prompt" }.id
+                vm.editCanvas { s -> s.setParams(id, mapOf("prompt" to words, "negative" to old)) }
+                if (saved) vm.saveWorkflowAs("harbour")
+                vm.flushAutosave()
+            } finally { vm.viewModelScope.cancel() }
+            var back: String? = null
+            nameAfterAColdStart { c -> (promptOf(c) == words).also { if (it) back = c.workflow.graph.byId[id]?.params?.get("negative") } }
+            assertEquals("saved $saved", if (saved) old else ModelCatalog.NEG_ANIME, back)
+        }
+    }
+
     @Test
     fun aSavedFlowOpenedBySendToKeepsItsNameAfterAColdStart() {
         val vm = HarnessViewModel(app)

@@ -766,7 +766,7 @@ object ModelCatalog {
     }
 
     /** ⚠ A flow saved with an older wording must still read as ours: that wording goes to `LEGACY_RECIPE_TEXT`. */
-    private const val NEG_ANIME =
+    internal const val NEG_ANIME =
         "lowres, bad anatomy, bad hands, missing fingers, extra fingers, " +
             "bad arms, missing legs, missing arms, poorly drawn face, bad face, " +
             "fused face, cloned face, three crus, fused feet, fused thigh, " +

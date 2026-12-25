@@ -296,10 +296,24 @@ private val LEGACY_RECIPE_TEXT = setOf(
     "blurry, lowres",
     "masterpiece, best quality, highly detailed,",
     // ⭐ The anime models' negative up to 1.6.487: it held "2girl", which took a second person out of a picture that asked for one.
+    OLD_NEG_ANIME,
+)
+
+private const val OLD_NEG_ANIME =
     "lowres, bad anatomy, bad hands, missing fingers, extra fingers, bad arms, missing legs, missing arms, poorly drawn face, " +
         "bad face, fused face, cloned face, three crus, fused feet, fused thigh, extra crus, ugly fingers, horn, realistic photo, " +
-        "huge eyes, worst face, 2girl, long fingers, disconnected limbs,",
-)
+        "huge eyes, worst face, 2girl, long fingers, disconnected limbs,"
+
+/**
+ * ⭐ [this] with an untouched old anime negative as the preset is now; the same object when it holds none. ⚠ Letter for letter, so
+ * nothing a person typed. ⚠ For the starter flows a person goes on with (the view model's restored canvas and its drafts), never
+ * for a saved flow or a result's: that one must give its picture again.
+ */
+internal fun Graph.withTodaysAnimeNegative(): Graph =
+    if (nodes.none { it.params["negative"] == OLD_NEG_ANIME }) this
+    else copy(nodes = nodes.map { n ->
+        if (n.params["negative"] == OLD_NEG_ANIME) n.copy(params = n.params + ("negative" to ModelCatalog.NEG_ANIME)) else n
+    })
 
 fun modelPromptRetarget(
     graph: Graph,

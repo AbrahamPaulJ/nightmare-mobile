@@ -45,4 +45,18 @@ class DraftFollowsModelTest {
         assertEquals("the prompt typed before leaving", "a lighthouse at dusk", prompt().params["prompt"])
         assertEquals("and the model chosen on the sampler", other.id, sampler().params["model"])
     }
+
+    /** ⭐ The old anime preset held "2girl"; a draft that still has it, untouched, goes on with today's. */
+    @Test
+    fun aDraftWithTheOldAnimeNegativeGetsTodays() {
+        val old = ModelCatalog.NEG_ANIME.replace("worst face, ", "worst face, 2girl, ")
+        for ((had, gets) in listOf(old to ModelCatalog.NEG_ANIME, "$old blue" to "$old blue")) {
+            opened("txt2img")
+            vm.editCanvas { s -> s.setParams(prompt().id, mapOf("prompt" to "two girls", "negative" to had)) }
+            opened("img2img")
+            opened("txt2img")
+            assertEquals("two girls", prompt().params["prompt"])
+            assertEquals(gets, prompt().params["negative"])
+        }
+    }
 }
