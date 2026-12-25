@@ -55,11 +55,14 @@ data class TransferTarget(val nodeId: String, val name: String, val current: Str
 /** ⚠ The "New image node" choice's id: no node has it ([TransferDialog]). */
 const val NEW_IMAGE_NODE = "\u0000new"
 
-/** ⚠ Pure: the Info row [key] / [value] as an item, or null for a row that does not transfer. */
-fun transferItemOf(key: String, value: String): TransferItem? = when (key) {
-    "Prompt" -> TransferItem.Prompt(value)
-    "Negative" -> TransferItem.Negative(value)
-    "Seed" -> value.trim().takeIf { s -> s.toBigIntegerOrNull()?.let { it.signum() != 0 } == true }?.let { TransferItem.Seed(it) }
+/**
+ * ⚠ The Info row [key] / [value] as an item, or null for a row that does not transfer. [text] reads a string in the language the
+ * rows were written in: compared with English words, Use from Info was gone in every other language.
+ */
+fun transferItemOf(key: String, value: String, text: (Int) -> String): TransferItem? = when (key) {
+    text(R.string.transfer_prompt) -> TransferItem.Prompt(value)
+    text(R.string.transfer_negative) -> TransferItem.Negative(value)
+    text(R.string.knob_seed) -> value.trim().takeIf { s -> s.toBigIntegerOrNull()?.let { it.signum() != 0 } == true }?.let { TransferItem.Seed(it) }
     else -> null
 }
 

@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import com.abrah.nightmare.canvas.CanvasState
 import com.abrah.nightmare.canvas.SavedWorkflow
 import com.abrah.nightmare.canvas.Workflow
+import com.abrah.nightmare.canvas.localizedTitle
 import com.abrah.nightmare.canvas.toSharedJson
 import com.abrah.nightmare.canvas.withoutSources
 import com.abrah.nightmare.canvas.NodeStatus
@@ -10291,7 +10292,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * @param upTo when non-null, describe the chain feeding THIS node rather
      *   than the whole graph — a canvas may hold two branches.
      */
-    private fun detailsOfGraph(
+    internal fun detailsOfGraph(
         g: Graph,
         upTo: String?,
         width: Int = 0,
@@ -10353,9 +10354,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⭐ Each sampler's MODEL beside its time when the chain has several (a tester, Saved #7288: a Wan clip's
             // info named no model; one sampler's Model is listed with its knobs below).
             if (samplers.size > 1) for (sampler in samplers) {
-                modelOf(sampler, types)?.let { out += ("Model · " + com.abrah.nightmare.logNameOf(sampler.id, g, nodeTypes)) to it }
+                modelOf(sampler, types)?.let { out += (text(R.string.knob_model) + " · " + com.abrah.nightmare.logNameOf(sampler.id, g, nodeTypes)) to it }
             }
-            out += com.abrah.nightmare.canvas.ranOnRows(samplers.map { it.id to com.abrah.nightmare.logNameOf(it.id, g, nodeTypes) }, ranOn)
+            out += com.abrah.nightmare.canvas.ranOnRows(samplers.map { it.id to com.abrah.nightmare.logNameOf(it.id, g, nodeTypes) }, ranOn, text(R.string.info_ran_on), ::ranOnShown)
             if (times == null) return
             // ⚠ Per SAMPLER as well as the whole flow: on a chain the total says
             // nothing about which step was expensive. ⚠⚠ A sampler that came
@@ -10363,8 +10364,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // and is named as cached, which is the useful fact.
             for (sampler in samplers) {
                 val ms = times(sampler.id)
-                out += ("Time · " + com.abrah.nightmare.logNameOf(sampler.id, g, nodeTypes)) to
-                    (ms?.let { com.abrah.nightmare.canvas.formatMs(it) } ?: "cached")
+                out += (text(R.string.info_time) + " · " + com.abrah.nightmare.logNameOf(sampler.id, g, nodeTypes)) to
+                    (ms?.let { com.abrah.nightmare.canvas.formatMs(it) } ?: text(R.string.info_cached))
             }
             // ⭐ Work no sampler did, named by the work (the owner, 2026-12-24: "the info shown in results dont show time
             // for upscale"): an Output that enlarged its picture, and UltraFix. ⚠ The node asked about keeps its own row below.
@@ -10383,11 +10384,11 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             if (asked != null && samplers.none { it.id == asked.id }) times(asked.id)?.let { ms ->
                 val label = infoWorkOf(asked, g, ms)
                 if (label != null || asked.type != MediaOutputNode.name) {
-                    out += (label ?: ("Time · " + com.abrah.nightmare.logNameOf(asked.id, g, nodeTypes))) to com.abrah.nightmare.canvas.formatMs(ms)
+                    out += (label ?: (text(R.string.info_time) + " · " + com.abrah.nightmare.logNameOf(asked.id, g, nodeTypes))) to com.abrah.nightmare.canvas.formatMs(ms)
                 }
             }
             times(TOTAL_MS_KEY)?.let {
-                out += "Time · whole flow" to com.abrah.nightmare.canvas.formatMs(it)
+                out += text(R.string.info_time_whole) to com.abrah.nightmare.canvas.formatMs(it)
             }
         }
 
@@ -10403,8 +10404,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             // ⚠ The live canvas (upTo): what it runs now, since a reopened flow's stamp is from its old run.
             val model = if (upTo != null) UpscalerChoice.resolve(getApplication(), id)?.id
                 else node.params[MediaOutputNode.UPSCALER_MODEL]
-            out += "Upscaler" to UpscalerChoice.infoName(getApplication(), id, model)
-            p[MediaOutputNode.SCALE]?.takeIf { it.isNotBlank() }?.let { out += "Upscale" to it }
+            out += text(R.string.knob_upscaler) to UpscalerChoice.infoName(getApplication(), id, model)
+            p[MediaOutputNode.SCALE]?.takeIf { it.isNotBlank() }?.let { out += text(R.string.knob_upscale) to it }
         }
 
         /**
@@ -10420,9 +10421,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
         val s = samplers.lastOrNull()
         if (s == null) {
-            if (width > 0) out += "Size" to "${width}x$height"
+            if (width > 0) out += text(R.string.results_filter_size) to "${width}x$height"
             appendLength()
-            out += "Nodes" to g.nodes.size.toString()
+            out += text(R.string.info_nodes) to g.nodes.size.toString()
             appendUpscaler()
             appendTimes()
             return out
@@ -10430,13 +10431,13 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         val type = types[s.type]
         val runner = HexMossKnobs.marked(ranOn, s.id)
         val p = HexMossKnobs.told(applyDefaults(type?.widgets.orEmpty(), s), runner)
-        out += "Node" to (type?.titleFor(s) ?: s.type)
+        out += text(R.string.info_node) to (type?.titleFor(s)?.localizedTitle(getApplication()) ?: s.type)
         s.inputs["prompt"]?.node?.let { g.byId[it] }?.params?.let { HexMossKnobs.told(it, runner) }?.let { pp ->
             // ⭐ A row of its own (audit CK-B1), so the prompt that goes back to a flow is the one that was typed.
-            fixed[s.id]?.let { out += "Fixed prompt" to it }
-            pp["prompt"]?.takeIf { it.isNotBlank() }?.let { out += "Prompt" to it }
+            fixed[s.id]?.let { out += text(R.string.info_fixed_prompt) to it }
+            pp["prompt"]?.takeIf { it.isNotBlank() }?.let { out += text(R.string.transfer_prompt) to it }
             // ⚠ Music reads no negative (its box says "not used by Music"): a song lists none, nor offers it to Use.
-            if (!song) pp["negative"]?.takeIf { it.isNotBlank() }?.let { out += "Negative" to it }
+            if (!song) pp["negative"]?.takeIf { it.isNotBlank() }?.let { out += text(R.string.transfer_negative) to it }
         }
         // ⭐⭐ Which knobs are listed and how they read: [InfoKnobs] (the owner, 2026-12-24: a setting that was not applied
         // is left out, not shown as "false"). ⚠ A knob for a picture that is not wired did nothing, so it is not listed
@@ -10480,15 +10481,18 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val v = p[w.name] ?: continue
             when (w.name) {
                 // ⚠ Music's `model` is turbo / xl / yue2 / flash, not a catalogue id: [modelOf] names the model.
-                "model" -> if (samplers.size == 1) out += "Model" to (if (song) modelOf(s, types) ?: v else ModelCatalog.byId(v)?.label ?: v)
+                "model" -> if (samplers.size == 1) out += text(R.string.knob_model) to (if (song) modelOf(s, types) ?: v else ModelCatalog.byId(v)?.label ?: v)
                 // ⚠ The ROLLED seed: the param is 0 ("new every Run") on most flows. ⚠ A song's rolled seed is not kept, and
                 // "Seed: 0" would be a number that never made it: no row.
-                "seed" -> (if (v == "0") rolled(s.id) ?: v.takeIf { !song } else v)?.let { out += "Seed" to it }
+                "seed" -> (if (v == "0") rolled(s.id) ?: v.takeIf { !song } else v)?.let { out += text(R.string.knob_seed) to it }
                 MaskNode.OPS -> {
                     val m = MaskState.decode(v)
                     if (!m.isEmpty) {
                         val taps = m.ops.count { it is MaskOp.Tap }
-                        out += "Mask" to "${m.ops.size - taps} strokes, $taps tapped"
+                        // ⚠ Strokes only: erasing, inverting, a named pick and the subject are neither. A mask of those alone is "on".
+                        val strokes = m.ops.count { it is MaskOp.Stroke }
+                        out += text(R.string.palette_node_mask) to
+                            if (strokes + taps == 0) text(R.string.info_on) else text(R.string.info_mask_ops, strokes, taps)
                     }
                 }
                 SnapRef.TAKES -> out += w.name.knobLabel(getApplication()) to text(if (v == SnapRef.STYLE) R.string.snapref_takes_style else R.string.snapref_takes_character)
@@ -10496,7 +10500,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     InfoKnobs.Row.Omit -> null
                     // ⭐ A switch in words, in the person's language: never "true" or "false".
                     is InfoKnobs.Row.Switch -> text(if (r.on) R.string.info_on else R.string.info_off)
-                    is InfoKnobs.Row.Value -> if (song) musicKnobValue(w.name, r.text, p) else r.text
+                    is InfoKnobs.Row.Value -> if (song) musicKnobValue(w.name, r.text, p) else com.abrah.nightmare.canvas.choiceWord(w.name, r.text, getApplication())
                 }?.takeIf { it.isNotBlank() }?.let {
                     // ⚠ The Cover has no knob label (the page draws it as its song picker, titled "Cover (YuE2)"): that title,
                     // in the person's language, not the English fallback "Cover".
@@ -10507,14 +10511,22 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         // ⚠ A video node has no `model` knob (the node IS the model), so the loop above never named it.
-        if (samplers.size == 1 && type?.widgets.orEmpty().none { it.name == "model" }) modelOf(s, types)?.let { out += "Model" to it }
+        if (samplers.size == 1 && type?.widgets.orEmpty().none { it.name == "model" }) modelOf(s, types)?.let { out += text(R.string.knob_model) to it }
         // ⚠ A song's picture is its 512x512 waveform cover: a size that says nothing about the song. Its Length does.
-        if (width > 0 && !song) out += "Output" to "${width}x$height"
+        if (width > 0 && !song) out += text(R.string.palette_node_output) to "${width}x$height"
         appendLength()
         appendUpscaler()
         appendTimes()
-        if (samplers.size > 1) out += "Samplers in the chain" to samplers.size.toString()
+        if (samplers.size > 1) out += text(R.string.info_samplers) to samplers.size.toString()
         return out
+    }
+
+    /** ⭐ A kept "Ran on" as drawn. ⚠ Exact matches of [BackendProcess.routeWhere]'s words; files keep those, and NPU, GPU, CPU stay. */
+    private fun ranOnShown(kept: String): String = when (kept) {
+        "CPU (this GPU would not start)" -> text(R.string.info_ran_cpu_no_gpu)
+        "NPU (HexAnima's 8 Gen 1 kernels)" -> text(R.string.info_ran_hexanima)
+        "NPU without HMX" -> text(R.string.info_ran_no_hmx)
+        else -> kept
     }
 
     /**

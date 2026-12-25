@@ -837,6 +837,11 @@ internal fun <V> Map<String, V>.underNames(names: Map<String, String>): Map<Stri
     return mapKeys { (k, _) -> names[k] ?: marks[k] ?: k }
 }
 
-/** ⭐ Pure: the Info rows for where each of [samplers] (id to name) ran: "Ran on" for one, named when there are several. */
-internal fun ranOnRows(samplers: List<Pair<String, String>>, ranOn: Map<String, String>): List<Pair<String, String>> =
-    samplers.mapNotNull { (id, name) -> ranOn[id]?.let { (if (samplers.size > 1) "Ran on · $name" else "Ran on") to it } }
+/**
+ * ⭐ Pure: the Info rows for where each of [samplers] (id to name) ran: "Ran on" for one, named when there are several. [label] and
+ * [shown] are the person's language; what is stored stays English.
+ */
+internal fun ranOnRows(
+    samplers: List<Pair<String, String>>, ranOn: Map<String, String>, label: String = "Ran on", shown: (String) -> String = { it },
+): List<Pair<String, String>> =
+    samplers.mapNotNull { (id, name) -> ranOn[id]?.let { (if (samplers.size > 1) "$label · $name" else label) to shown(it) } }

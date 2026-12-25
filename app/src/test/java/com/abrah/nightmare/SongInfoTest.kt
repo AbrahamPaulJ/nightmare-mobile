@@ -160,10 +160,10 @@ class SongInfoTest {
      */
     @Test
     fun aSongsRowsTransferSensibly() {
-        assertNull(transferItemOf(label(MusicNode.LYRICS), MUSIC_LYRICS))
+        assertNull(transferItemOf(label(MusicNode.LYRICS), MUSIC_LYRICS, app::getString))
         val rows = vm.detailsOf(song(mapOf("seed" to "1234"))).toMap()
         assertEquals("1234", rows["Seed"])
-        assertEquals(TransferItem.Prompt(MUSIC_PROMPT), transferItemOf("Prompt", rows.getValue("Prompt")))
+        assertEquals(TransferItem.Prompt(MUSIC_PROMPT), transferItemOf("Prompt", rows.getValue("Prompt"), app::getString))
         vm.updateCanvas(vm.canvas.copy(workflow = musicWorkflow()))
         assertEquals(listOf("music"), vm.transferTargets(TransferItem.Seed("1234")).map { it.nodeId })
         assertEquals(listOf("prompt"), vm.transferTargets(TransferItem.Prompt(MUSIC_PROMPT)).map { it.nodeId })

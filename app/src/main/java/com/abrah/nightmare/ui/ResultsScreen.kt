@@ -1561,12 +1561,13 @@ fun ResultInfoDialog(
     val all = infoText(details)
     // ⭐ Selected rows by index; -1 is the picture row. Empty = not selecting.
     var selected by remember(details) { mutableStateOf(emptySet<Int>()) }
+    val words = androidx.compose.ui.platform.LocalContext.current
     val items: Map<Int, TransferItem> = if (transfer == null) emptyMap() else buildMap {
         transfer.picturePath?.let { put(-1, TransferItem.Picture(it)) }
         details.forEachIndexed { i, (k, v) ->
             // ⚠ The FIRST of each kind: a chain repeats Prompt/Seed per sampler, and two of one
             // kind could only go to the same place.
-            transferItemOf(k, v)?.takeIf { it -> values.none { o -> o::class == it::class } }?.let { put(i, it) }
+            transferItemOf(k, v, words::getString)?.takeIf { it -> values.none { o -> o::class == it::class } }?.let { put(i, it) }
         }
     }
     fun toggle(i: Int) { selected = if (i in selected) selected - i else selected + i }

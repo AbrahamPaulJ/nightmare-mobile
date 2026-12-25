@@ -1304,6 +1304,11 @@ internal val KNOB_RESOURCES = mapOf(
     "upscale" to com.abrah.nightmare.R.string.knob_upscale,
     "add_objects" to com.abrah.nightmare.R.string.knob_add_objects,
     "drawing" to com.abrah.nightmare.R.string.knob_drawing,
+    // ⭐ Drawn in Info by their fallback until 1.6.488, so in English everywhere.
+    "control_strength" to com.abrah.nightmare.R.string.knob_control_strength,
+    "ref_max" to com.abrah.nightmare.R.string.inspector_reference_size,
+    "start" to com.abrah.nightmare.R.string.knob_start,
+    "end" to com.abrah.nightmare.R.string.knob_end,
 )
 
 /**
@@ -1334,6 +1339,10 @@ fun String.knobLabel(context: android.content.Context): String =
  * `Image to video (14B)` is never read as `Image to video`. The flow names are the same words, so they are reused.
  */
 private val TITLE_RESOURCES = listOf(
+    "Reference to video with sound" to com.abrah.nightmare.R.string.title_ref2v_sound,
+    "Text to video (NSFW 1.3B)" to com.abrah.nightmare.R.string.title_t2v_nsfw13,
+    "Image to video with sound" to com.abrah.nightmare.R.string.title_i2v_sound,
+    "Text to video with sound" to com.abrah.nightmare.R.string.title_t2v_sound,
     "Image to video (14B)" to com.abrah.nightmare.R.string.title_i2v14,
     "Motion transfer" to com.abrah.nightmare.R.string.flow_motion_name,
     "Image to image" to com.abrah.nightmare.R.string.flow_img2img_name,
@@ -1342,6 +1351,7 @@ private val TITLE_RESOURCES = listOf(
     "Text to video" to com.abrah.nightmare.R.string.flow_t2v_name,
     "Image edit" to com.abrah.nightmare.R.string.flow_flux_edit_name,
     "Inpaint" to com.abrah.nightmare.R.string.palette_node_inpaint,
+    "Music" to com.abrah.nightmare.R.string.flow_music_name,
 )
 
 fun String.localizedTitle(context: android.content.Context): String {
@@ -1365,6 +1375,21 @@ fun localizedNodeName(
         n.secondary?.localizedTitle(context),
     )
 }
+
+/**
+ * ⭐ How a choice stored as an id reads on screen: the pad's fill, the pose finder, Motion transfer's mode. ⚠ By the knob's NAME
+ * and the id, never by the id alone: a prompt may be the word "black". Files and the API keep the id.
+ */
+fun choiceWord(knob: String, id: String, context: android.content.Context): String = when (knob to id) {
+    com.abrah.nightmare.CropNode.PAD to "black" -> com.abrah.nightmare.R.string.pad_black
+    com.abrah.nightmare.CropNode.PAD to "blur" -> com.abrah.nightmare.R.string.pad_blur
+    com.abrah.nightmare.CropNode.PAD to "green" -> com.abrah.nightmare.R.string.pad_green
+    "pose_detector" to "body" -> com.abrah.nightmare.R.string.cn_pose_body
+    "pose_detector" to "whole body" -> com.abrah.nightmare.R.string.cn_pose_whole
+    "motion_mode" to "pose" -> com.abrah.nightmare.R.string.wan_motion_pose
+    "motion_mode" to "as_is" -> com.abrah.nightmare.R.string.wan_motion_as_is
+    else -> null
+}?.let(context::getString) ?: id
 
 fun String.knobWord(context: android.content.Context): String = knobLabel(context).let {
     if (it == it.uppercase()) it else it.lowercase()
