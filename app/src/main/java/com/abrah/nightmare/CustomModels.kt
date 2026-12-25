@@ -841,6 +841,15 @@ object CustomModels {
         return IOException(words, t)
     }
 
+    /**
+     * ⭐ What the import of [name] says when it failed with [t]. ⚠ No room for the parts it shares is an import that did not fit, never
+     * "download again" ([ModelInstaller.whyFailed]): the person picked a file. ⚠ Without a number: the parts are known here, the file's size is not.
+     */
+    internal fun importFailed(context: Context, name: String, t: Throwable): String =
+        if (generateSequence(t) { it.cause }.take(6).any { it is ModelInstaller.NoSpace })
+            context.getString(R.string.models_import_failed, context.getString(R.string.import_full_new, name))
+        else ModelInstaller.whyFailed(context, t, context.getString(R.string.models_import_failed, t.message.toString()))
+
     /** ⚠ In a folder an import is still writing: one left by a killed app is an import's, and the next try may take it. */
     private const val IMPORTING = ".importing"
 

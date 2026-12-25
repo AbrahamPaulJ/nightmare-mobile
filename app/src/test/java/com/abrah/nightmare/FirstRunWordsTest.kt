@@ -64,6 +64,14 @@ class FirstRunWordsTest {
         } finally { vm.viewModelScope.cancel(); vm.installing = null }
     }
 
+    /** ⭐ A file the person picked: there is nothing to download again. */
+    @Test
+    fun anImportThatHasNoRoomSaysToImportAgain() {
+        val said = CustomModels.importFailed(app, "My Klein", IOException("parts", ModelInstaller.NoSpace(2_700_000_000, 1_000_000_000)))
+        assertEquals("import failed: not enough storage for \"My Klein\". Free some space and import again", said)
+        assertEquals("import failed: no .bin inside", CustomModels.importFailed(app, "x", IOException("no .bin inside")))
+    }
+
     @Test
     fun theProgressCountsAsTheCardDoes() {
         val whole = 1007L shl 20

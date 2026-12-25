@@ -2425,7 +2425,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     installing = null
                     installProgress = null
                     ErrorReport.record(e)
-                    modelError = whyFailed(e, text(R.string.models_import_failed, e.message.toString()))
+                    modelError = CustomModels.importFailed(ctx, name, e)
                     downloadFailed(downloadLabel(name), modelError!!)
                     refreshModels()
                 }
