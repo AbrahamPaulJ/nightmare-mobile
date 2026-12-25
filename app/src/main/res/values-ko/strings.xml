@@ -498,7 +498,8 @@
     <string name="lora_delete_body">이 폰에서 제거됩니다. 그 LoRA를 지정한 노드는 다시 추가하거나 체크를 해제할 때까지 실행을 거부합니다.</string>
     <string name="results_cd_remove_favourite">즐겨찾기에서 제거</string>
     <string name="results_cd_upscale_picture">이 그림 업스케일</string>
-    <string name="results_empty">만든 그림은 모두 그것을 만든 플로우와 함께 여기에 보관됩니다. 화살표를 누르면 갤러리에 저장됩니다.</string>
+    <string name="results_empty">아직 보관한 것이 없습니다.\n\n무언가를 실행하고 별표나 디스크를 누르세요. 그것을 만든 그래프도 함께 보관되므로, 나중에 그림만 보는 대신 플로우 전체를 다시 열 수 있습니다.</string>
+    <string name="results_empty_autosave">만든 그림은 모두 그것을 만든 플로우와 함께 여기에 보관됩니다. 화살표를 누르면 갤러리에 저장됩니다.</string>
     <string name="results_upscaling_notice">%1$s(으)로 업스케일 중… 새 결과로 여기에 나타납니다.</string>
     <string name="results_favourites">즐겨찾기</string>
     <string name="results_cd_filter">이 결과 필터링</string>

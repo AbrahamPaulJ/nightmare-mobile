@@ -513,7 +513,8 @@
 <string name="lora_delete_body">このスマートフォンから削除されます。これを指定しているノードは、再追加するかチェックを外すまで実行できません。</string>
 <string name="results_cd_remove_favourite">お気に入りから削除</string>
 <string name="results_cd_upscale_picture">この画像をアップスケール</string>
-<string name="results_empty">作成した画像はすべて、生成したフローと一緒にここに保持されます。矢印のボタンでギャラリーに保存できます。</string>
+<string name="results_empty">まだ何も保持されていません。\n\n何かを実行して、スターまたはディスクのボタンを押してください。生成したグラフも一緒に保持されるため、後で画像を見るだけでなくフロー全体を開き直せます。</string>
+<string name="results_empty_autosave">作成した画像はすべて、生成したフローと一緒にここに保持されます。矢印のボタンでギャラリーに保存できます。</string>
 <string name="results_upscaling_notice">%1$s でアップスケール中… 新しい結果としてここに表示されます。</string>
 <string name="results_favourites">お気に入り</string>
 <string name="results_cd_filter">これらの結果を絞り込む</string>

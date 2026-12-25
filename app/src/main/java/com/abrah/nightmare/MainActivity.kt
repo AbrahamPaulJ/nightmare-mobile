@@ -1079,6 +1079,7 @@ fun HarnessScreen(
                         tagsOf = vm::resultTags,
                         readTags = vm::readResultTags,
                         read = vm.resultsRead,
+                        autosave = MediaOutputNode.autosaves(vm.canvas.workflow.graph),
                         groups = vm.keptGroups,
                         results = vm.kept,
                         favouritesOnly = vm.favouritesOnly,

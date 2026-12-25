@@ -27,16 +27,22 @@ class ResultsUnreadTest {
     @Test
     fun anUnreadListDoesNotSayNothingIsKept() {
         val read = mutableStateOf(false)
+        val autosave = mutableStateOf(false)
         rule.setContent {
             NightmareTheme {
                 ResultsScreen(
                     groups = emptyList(), results = emptyList(), thumbnailFor = { null },
-                    onOpenFlow = {}, onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0, read = read.value,
+                    onOpenFlow = {}, onView = { _, _ -> }, onDelete = {}, onDiskBytes = 0, read = read.value, autosave = autosave.value,
                 )
             }
         }
         rule.onNodeWithText(app.getString(R.string.results_empty)).assertDoesNotExist()
         rule.runOnUiThread { read.value = true }
         rule.onNodeWithText(app.getString(R.string.results_empty)).assertExists()
+        // ⭐ "Every picture you make is kept" only where that is so: with Autosave off it was not.
+        rule.onNodeWithText(app.getString(R.string.results_empty_autosave)).assertDoesNotExist()
+        rule.runOnUiThread { autosave.value = true }
+        rule.onNodeWithText(app.getString(R.string.results_empty_autosave)).assertExists()
+        rule.onNodeWithText(app.getString(R.string.results_empty)).assertDoesNotExist()
     }
 }

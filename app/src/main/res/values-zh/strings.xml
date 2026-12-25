@@ -499,7 +499,8 @@
     <string name="lora_delete_body">它将从此手机移除。任何使用它的节点都将拒绝运行，直到你重新添加或取消勾选它。</string>
     <string name="results_cd_remove_favourite">从收藏中移除</string>
     <string name="results_cd_upscale_picture">放大此图片</string>
-    <string name="results_empty">你生成的每张图片都会连同生成它的流程保留在这里。点箭头可将它保存到图库。</string>
+    <string name="results_empty">还没有保留任何结果。\n\n运行后按星标或磁盘图标。生成它的流程也会一并保留，之后可以重新打开整个流程，而不只是查看图片。</string>
+    <string name="results_empty_autosave">你生成的每张图片都会连同生成它的流程保留在这里。点箭头可将它保存到图库。</string>
     <string name="results_upscaling_notice">正在用 %1$s 放大…完成后会作为新结果显示在这里。</string>
     <string name="results_favourites">收藏</string>
     <string name="results_cd_filter">筛选这些结果</string>

@@ -122,6 +122,8 @@ fun ResultsScreen(
      */
     groups: List<ResultGroup>,
     results: List<Result>,
+    /** ⭐ The flow on the canvas keeps every Run by itself ([com.abrah.nightmare.MediaOutputNode.autosaves]): what the empty page says. */
+    autosave: Boolean = false,
     /** ⭐ Whether the Favourites chip is the one selected. */
     favouritesOnly: Boolean = false,
     onFavouritesOnly: (Boolean) -> Unit = {},
@@ -243,7 +245,7 @@ fun ResultsScreen(
             if (!read) return@Column
             // ⚠⚠ Says HOW to fill it.
             Text(
-                stringResource(R.string.results_empty),
+                stringResource(if (autosave) R.string.results_empty_autosave else R.string.results_empty),
                 style = NoteTextStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 16.dp),

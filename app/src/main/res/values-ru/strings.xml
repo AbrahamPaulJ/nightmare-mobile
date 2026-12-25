@@ -502,7 +502,8 @@
     <string name="lora_delete_body">LoRA будет удалена с телефона. Все называющие её узлы откажутся запускаться, пока вы не добавите её снова или не снимете флажок.</string>
     <string name="results_cd_remove_favourite">убрать из избранного</string>
     <string name="results_cd_upscale_picture">увеличить это изображение</string>
-    <string name="results_empty">Каждая созданная картинка остаётся здесь вместе со схемой, которая её создала. Стрелка сохраняет её в галерею.</string>
+    <string name="results_empty">Пока ничего не сохранено.\n\nЗапустите генерацию и нажмите звёздочку или диск. Граф, создавший результат, тоже сохраняется, чтобы позже можно было открыть всю схему, а не только посмотреть изображение.</string>
+    <string name="results_empty_autosave">Каждая созданная картинка остаётся здесь вместе со схемой, которая её создала. Стрелка сохраняет её в галерею.</string>
     <string name="results_upscaling_notice">Увеличиваю с помощью %1$s… Новый результат появится здесь.</string>
     <string name="results_favourites">Избранное</string>
     <string name="results_cd_filter">фильтровать результаты</string>
