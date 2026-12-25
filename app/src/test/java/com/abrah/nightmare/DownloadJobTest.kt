@@ -344,4 +344,39 @@ class DownloadJobTest {
         assertTrue("the rest keeps its second: ${rowText()}", rowText().contains("44"))
         DownloadNotice.clear(app)
     }
+
+    /** A row as a process that is gone left it: posted, and nobody here knows of it. */
+    private fun leftRow(ongoing: Boolean) {
+        DownloadNotice.clear(app)
+        notices.notify(4201, Notification.Builder(app, "downloads").setContentTitle("SDXL").setOngoing(ongoing).build())
+    }
+
+    /** ⭐ Android ended the app during a wait and starts the job in a new process: nothing is downloading there. */
+    @Test
+    fun aJobInANewProcessTakesTheOldRowAway() {
+        leftRow(ongoing = true)
+        assertFalse(service().onStartJob(params))
+        assertNull(row())
+    }
+
+    /** ⚠ In the process that had the download, the row already says how it ended. */
+    @Test
+    fun aJobThatComesTooLateLeavesTheOutcome() {
+        vm.installing = "pose-tool"
+        vm.installing = null
+        DownloadNotice.done(app, "SDXL", ok = true)
+        assertFalse(service().onStartJob(params))
+        assertNotNull(row())
+        DownloadNotice.clear(app)
+    }
+
+    @Test
+    fun openingTheAppTakesAwayARowThatOnlyClaimsToDownload() {
+        leftRow(ongoing = false)
+        HarnessViewModel(app).viewModelScope.cancel()
+        assertNotNull("an outcome stays", row())
+        leftRow(ongoing = true)
+        HarnessViewModel(app).viewModelScope.cancel()
+        assertNull(row())
+    }
 }

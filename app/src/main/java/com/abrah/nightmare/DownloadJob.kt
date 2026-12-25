@@ -121,7 +121,12 @@ class DownloadJob : JobService() {
         private fun started(job: DownloadJob, params: JobParameters): Boolean {
             asked = false
             // ⚠ The download ended before the job began, or the process is a new one with no download in it.
-            val line = text ?: return false
+            val line = text ?: run {
+                // ⚠ A new process: the row of the download that died with the old one still says it is waiting. Not in a
+                // process that had a download, whose row says how it ended.
+                if (context == null) DownloadNotice.clear(job)
+                return false
+            }
             // ⚠⚠ FIRST: Android ends an app whose job of this kind shows no notification within ten seconds.
             show(job, params, BackendKeepAliveService.notification(job, line))
             running = job to params
