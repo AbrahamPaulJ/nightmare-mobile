@@ -111,6 +111,7 @@ class MusicNotHereTest {
         assertEquals(R.string.music_on_cpu, musicNoteRes(onCpu = true, npuWrong = false))
         assertEquals(R.string.music_on_cpu, musicNoteRes(onCpu = true, npuWrong = true))
         assertNull(musicNoteRes(onCpu = false, npuWrong = false))
+        assertEquals(R.string.music_cpu_only, musicNoteRes(onCpu = false, npuWrong = false, cpuOnly = true))
     }
 
     /**
@@ -133,7 +134,7 @@ class MusicNotHereTest {
         assertTrue("Flash's too", "musicDetail(R.string.music_flash_about, musicFlash)" in cardOf("FLASH"))
         assertTrue(
             "an import's card text too",
-            "musicDetail(stringResource(R.string.music_import_about, row.kindLabel), onCpu = false, npuWrong = row.npuWrong)" in cards,
+            "musicDetail(stringResource(R.string.music_import_about, row.kindLabel), row.onCpu, row.npuWrong, row.cpuOnly)" in cards,
         )
 
         val vm = File("src/main/java/com/abrah/nightmare/HarnessViewModel.kt").readText().replace("\r\n", "\n")

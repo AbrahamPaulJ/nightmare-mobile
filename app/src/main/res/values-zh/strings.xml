@@ -1792,6 +1792,7 @@
     <string name="music_tool_label">音乐（ACE-Step 1.5）</string>
     <string name="music_about">根据描述和歌词在 NPU 上生成歌曲：ACE-Step 1.5 turbo（MIT）及其文本编码器、VAE，以及为歌词谱写旋律的规划器。“使用”会打开音乐流程。</string>
     <string name="music_on_cpu">在这部手机上改用处理器（CPU）运行，因为这款芯片的 NPU 会算错声音。生成歌曲需要更长时间。</string>
+    <string name="music_cpu_only">在这部手机上用处理器（CPU）运行。生成歌曲需要更长时间。</string>
     <string name="music_not_here">它无法在这部手机上运行：这款芯片的 NPU 会算错声音。ACE-Step 1.5 可以运行。</string>
     <string name="mb_kind_music">音乐</string>
     <string name="music_note">根据描述和歌词生成歌曲的模型，在 NPU 上运行。“使用”会打开音乐流程。</string>

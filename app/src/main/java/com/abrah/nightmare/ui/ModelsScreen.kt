@@ -81,6 +81,8 @@ data class ToolRow(
      * is installed ([com.abrah.nightmare.music.MusicNode.saysNotHere] is the rule).
      */
     val npuWrong: Boolean = false,
+    /** ⭐ On the processor here with no NPU to blame: the engine has no file for it ([com.abrah.nightmare.music.MusicNode.saysCpuOnly]). */
+    val cpuOnly: Boolean = false,
     /**
      * ⭐ downloads-5: a stopped download's bytes are here ([com.abrah.nightmare.ModelFiles.partial]): the card says
      * "Incomplete", its button Repair, and ⋮ has Delete, as a half-present catalogue model ([ModelRow.partial]).
@@ -90,24 +92,25 @@ data class ToolRow(
 )
 
 /**
- * ⚠ Pure: the line a music card adds to its text, or null: it runs on the processor here ([ToolRow.onCpu]), or not at
+ * ⚠ Pure: the line a music card adds to its text, or null: it runs on the processor here ([ToolRow.onCpu], [ToolRow.cpuOnly]), or not at
  * all because this chip's NPU gets its sound wrong ([ToolRow.npuWrong]).
  */
-internal fun musicNoteRes(onCpu: Boolean, npuWrong: Boolean): Int? = when {
+internal fun musicNoteRes(onCpu: Boolean, npuWrong: Boolean, cpuOnly: Boolean = false): Int? = when {
     onCpu -> R.string.music_on_cpu
     npuWrong -> R.string.music_not_here
+    cpuOnly -> R.string.music_cpu_only
     else -> null
 }
 
 /** A music card's text, with that line ([musicNoteRes]). */
 @Composable
 internal fun musicDetail(@androidx.annotation.StringRes about: Int, row: ToolRow): String =
-    musicDetail(stringResource(about), row.onCpu, row.npuWrong)
+    musicDetail(stringResource(about), row.onCpu, row.npuWrong, row.cpuOnly)
 
 /** ...and for a card whose text is not one string by itself: an import's names its kind. */
 @Composable
-internal fun musicDetail(about: String, onCpu: Boolean, npuWrong: Boolean): String =
-    about + (musicNoteRes(onCpu, npuWrong)?.let { " " + stringResource(it) } ?: "")
+internal fun musicDetail(about: String, onCpu: Boolean, npuWrong: Boolean, cpuOnly: Boolean = false): String =
+    about + (musicNoteRes(onCpu, npuWrong, cpuOnly)?.let { " " + stringResource(it) } ?: "")
 
 /**
  * ⭐ What a music model's card offers besides Delete: the Download (or Repair) button, Use, or the line that says this
@@ -857,7 +860,7 @@ fun ModelsScreen(
                         item(key = "music_import_" + row.name) {
                             AddonCard(
                                 title = row.name.removeSuffix(".gguf"),
-                                detail = musicDetail(stringResource(R.string.music_import_about, row.kindLabel), onCpu = false, npuWrong = row.npuWrong),
+                                detail = musicDetail(stringResource(R.string.music_import_about, row.kindLabel), row.onCpu, row.npuWrong, row.cpuOnly),
                                 installed = true,
                                 sizeBytes = row.bytes,
                                 busy = busy,

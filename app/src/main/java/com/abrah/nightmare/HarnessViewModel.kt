@@ -4281,7 +4281,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onDisk = if (ok) m.bytesOnDisk(ctx) else m.FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_INSTALL_ID) installProgress else null,
             partial = m.FILES.partial(ctx),
-            onCpu = DeviceProbe.caps().let { it.known && m.npuWrong(it.arch, it.musicNpuWrong) },
+            onCpu = com.abrah.nightmare.music.MusicNode.saysOnCpu(com.abrah.nightmare.music.MusicNode.TURBO, DeviceProbe.caps()),
+            cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(com.abrah.nightmare.music.MusicNode.TURBO, DeviceProbe.caps()),
         )
     }
 
@@ -4351,6 +4352,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.XL, DeviceProbe.caps()),
             // ⭐ Installed where this chip's NPU gets it wrong: the card says so, as YuE2's ([com.abrah.nightmare.music.MusicNode.saysNotHere]).
             npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(com.abrah.nightmare.music.MusicNode.XL, DeviceProbe.caps(), ok),
+            cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(com.abrah.nightmare.music.MusicNode.XL, DeviceProbe.caps()),
         )
     }
 
@@ -4592,6 +4594,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             partial = m.YUE_FILES.partial(ctx),
             supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
             npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps(), ok),
+            cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
         )
     }
 
@@ -4755,6 +4758,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     data class MusicImportRow(
         val name: String, val bytes: Long, val kindLabel: String, val runs: Boolean = true, val npuWrong: Boolean = false,
+        /** ⭐ As [com.abrah.nightmare.ui.ToolRow.onCpu] and [com.abrah.nightmare.ui.ToolRow.cpuOnly]. */
+        val onCpu: Boolean = false, val cpuOnly: Boolean = false,
     )
 
     var musicImportRows by mutableStateOf<List<MusicImportRow>>(emptyList())
@@ -4774,6 +4779,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     else com.abrah.nightmare.music.MusicModel.LABEL,
                     runs = com.abrah.nightmare.music.MusicNode.runsOn(mi.idOf(name), DeviceProbe.caps()),
                     npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(mi.idOf(name), DeviceProbe.caps(), installed = true),
+                    onCpu = com.abrah.nightmare.music.MusicNode.saysOnCpu(mi.idOf(name), DeviceProbe.caps()),
+                    cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(mi.idOf(name), DeviceProbe.caps()),
                 )
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) { musicImportRows = rows }
@@ -4851,6 +4858,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             partial = m.COVER_FILES.partial(ctx),
             supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
             npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps(), ok),
+            cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
         )
     }
 

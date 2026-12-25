@@ -1822,6 +1822,7 @@
     <string name="music_tool_label">Музыка (ACE-Step 1.5)</string>
     <string name="music_about">Создаёт песни по описанию и словам на NPU: ACE-Step 1.5 turbo (MIT), его текстовый кодировщик, VAE и планировщик, который пишет мелодию для ваших слов. «Выбрать» открывает схему «Музыка».</string>
     <string name="music_on_cpu">На этом телефоне она работает на процессоре, потому что NPU этого чипа искажает звук. Песни создаются дольше.</string>
+    <string name="music_cpu_only">На этом телефоне она работает на процессоре. Песни создаются дольше.</string>
     <string name="music_not_here">На этом телефоне она не работает: NPU этого чипа искажает звук. ACE-Step 1.5 работает.</string>
     <string name="mb_kind_music">Музыка</string>
     <string name="music_note">Модели, которые создают песни по описанию и тексту, на NPU. «Выбрать» открывает схему «Музыка».</string>

@@ -1752,6 +1752,7 @@
     <string name="music_tool_label">음악 (ACE-Step 1.5)</string>
     <string name="music_about">설명과 가사로 노래를 NPU에서 만듭니다: ACE-Step 1.5 turbo(MIT), 그 텍스트 인코더, VAE, 그리고 내 가사에 멜로디를 쓰는 플래너. 사용을 누르면 음악 플로우가 열립니다.</string>
     <string name="music_on_cpu">이 폰에서는 칩의 NPU가 소리를 잘못 계산하므로 대신 CPU에서 실행됩니다. 노래를 만드는 데 더 오래 걸립니다.</string>
+    <string name="music_cpu_only">이 폰에서는 CPU에서 실행됩니다. 노래를 만드는 데 더 오래 걸립니다.</string>
     <string name="music_not_here">이 폰에서는 실행되지 않습니다. 칩의 NPU가 소리를 잘못 계산하기 때문입니다. ACE-Step 1.5는 실행됩니다.</string>
     <string name="mb_kind_music">음악</string>
     <string name="music_note">설명과 가사로 노래를 NPU에서 만드는 모델. 사용을 누르면 음악 플로우가 열립니다.</string>
