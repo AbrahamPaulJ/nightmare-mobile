@@ -1452,7 +1452,7 @@ private fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessView
                     )
                     val (done1, total1) = com.abrah.nightmare.ui.progressSizes(progress.done, progress.total, inGb)
                     Text(
-                        stringResource(R.string.model_download_progress, done1, total1, progress.phase),
+                        stringResource(R.string.model_download_progress, done1, total1, phaseText(androidx.compose.ui.platform.LocalContext.current, progress.phase)),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 } else if (!done) {

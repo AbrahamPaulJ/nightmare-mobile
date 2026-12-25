@@ -9372,7 +9372,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     val keepDisabledReason: String?
         get() = if (MediaOutputNode.autosaves(canvas.workflow.graph)) {
-            "autosave is on. Every Run is kept. Turn it off on the Output node to keep by hand."
+            text(R.string.keep_off_autosave)
         } else null
 
     /**

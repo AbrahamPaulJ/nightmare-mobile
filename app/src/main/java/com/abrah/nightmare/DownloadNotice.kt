@@ -79,7 +79,7 @@ object DownloadNotice {
             // ⚠ The PHASE, not just a percentage: "unpacking" at 100% of the
             // download is not "done", and a bar sitting full for two minutes
             // reads as a hang.
-            .setContentText(if (pct != null) ctx.getString(R.string.notification_progress, phase, pct) else phase)
+            .setContentText(if (pct != null) ctx.getString(R.string.notification_progress, phaseText(ctx, phase), pct) else phaseText(ctx, phase))
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(true)
             // ⚠ Indeterminate when there is no total, rather than a bar pinned
