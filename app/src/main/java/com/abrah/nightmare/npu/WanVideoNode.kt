@@ -224,12 +224,15 @@ object WanVideoNode : NodeType {
      * ⭐ Pure: the longest clip, in seconds, that fits at [w] x [h] with [loras] LoRAs on a phone with
      * [ramBytes] and [arch]; 0 when not even 1 s does. What the slider warning offers instead.
      */
-    fun secondsThatFit(w: Int, h: Int, loras: Int, ramBytes: Long, arch: Int, prof: WanProfile = TURBO): Int =
-        (prof.maxSeconds downTo 1).firstOrNull { s -> fitsPhone(w, h, framesFor(s, prof), loras, ramBytes, arch, prof) } ?: 0
+    fun secondsThatFit(w: Int, h: Int, loras: Int, ramBytes: Long, arch: Int, prof: WanProfile = TURBO, learned: String? = null): Int =
+        (prof.maxSeconds downTo 1).firstOrNull { s -> fitsPhone(w, h, framesFor(s, prof), loras, ramBytes, arch, prof, learned) } ?: 0
 
-    /** ⚠ Pure: both tests the run log warns on, as one answer. */
-    fun fitsPhone(w: Int, h: Int, frames: Int, loras: Int, ramBytes: Long, arch: Int, prof: WanProfile = TURBO): Boolean {
-        val budget = memoryBudget(pinnedBytes(w, h, frames, prof), ramBytes, arch, prof = prof)
+    /**
+     * ⚠ Pure: both tests the run log warns on, as one answer. [learned]: the smaller budget this phone's NPU taught for the model
+     * ([com.abrah.nightmare.DeviceProbe.ownDitMapCap]), which the clip launches at ([clipBudget]).
+     */
+    fun fitsPhone(w: Int, h: Int, frames: Int, loras: Int, ramBytes: Long, arch: Int, prof: WanProfile = TURBO, learned: String? = null): Boolean {
+        val budget = com.abrah.nightmare.DitMemoryPlan.cappedDitBudget(memoryBudget(pinnedBytes(w, h, frames, prof), ramBytes, arch, prof = prof), learned)
         val need = peakBytes(w, h, frames, budget, loras, prof)
         return fitsNpu(w, h, frames, need, arch, budget, prof) && (ramBytes <= 0 || fits(need, ramBytes))
     }
@@ -511,11 +514,12 @@ object WanVideoNode : NodeType {
     /**
      * ⚠ Pure: what to try after the NPU refused a clip's memory: never "480p" to a clip already that small
      * (a tester at 832x480 was told to choose 480p, 2026-10-16), and LoRAs first, since they ride on the DiT.
+     * ⭐ [oneLess]: the seconds that fit with one LoRA fewer; where that is the whole [asked] length, it is said too.
      * ⭐ [fits] = the seconds [secondsThatFit] gives for this clip, LoRAs counted, or null: the length itself, where it is shorter than the
      * [asked] one (GitHub #224: 928x928 for 5 s on an 8s Gen 4, where 2 s runs). Not where it is not: then the sum was wrong.
      */
-    fun mapAdvice(w: Int, h: Int, hasLoras: Boolean, asked: Int = 0, fits: Int? = null): String {
-        if (fits != null && fits in 1 until asked) return "About $fits s fits at this size"
+    fun mapAdvice(w: Int, h: Int, hasLoras: Boolean, asked: Int = 0, fits: Int? = null, oneLess: Int? = null): String {
+        if (fits != null && fits in 1 until asked) return "About $fits s fits at this size" + if (hasLoras && (oneLess ?: 0) >= asked) ", or remove a LoRA" else ""
         val small = w.toLong() * h <= 832L * 480
         return when {
             hasLoras && small -> "Remove a LoRA or choose fewer seconds"
@@ -523,6 +527,31 @@ object WanVideoNode : NodeType {
             small -> "Choose fewer seconds"
             else -> "Choose fewer seconds or 480p"
         }
+    }
+
+    /**
+     * ⚠ Pure: [mapAdvice] for a refused clip of [asked] seconds. [clipLoras] counts every LoRA on the clip, [userLoras] the person's.
+     * [ownLengths]: not Wan's whole seconds (MiniMax H3 has its own, Motion transfer's pass is a part, the 8 Gen 1 has one size).
+     */
+    internal fun refusalAdvice(
+        w: Int, h: Int, asked: Int, userLoras: Int, clipLoras: Int, ramBytes: Long, arch: Int, prof: WanProfile, learned: String?, ownLengths: Boolean,
+    ): String {
+        fun fit(loras: Int) = if (ownLengths) null else secondsThatFit(w, h, loras, ramBytes, arch, prof, learned)
+        return mapAdvice(w, h, userLoras > 0, asked, fit(clipLoras), if (userLoras > 0) fit(clipLoras - 1) else null)
+    }
+
+    /** ⚠ Pure: this clip's own lines of an engine's log, oldest first. ⚠ From v79 up one engine serves many clips, and a refusal of an earlier one stays in it. */
+    internal fun linesOfClip(log: List<String>): List<String> = log.takeLastWhile { "Video Rcvd: P:" !in it }
+
+    /**
+     * ⚠ Pure: the NPU would not map the clip's WEIGHTS, by its own lines [mine]: a smaller budget helps ([learnDitMapLimit]'s rule,
+     * as for a picture in [com.abrah.nightmare.npuSpaceRefused]). ⚠ Not where a working buffer failed or a block outgrew the budget:
+     * that is the clip's length, and [mapAdvice] says so. The LAST such line decides: a streamed model gets past earlier shortfalls.
+     */
+    internal fun weightsRefused(mine: List<String>): Boolean {
+        fun mapping(l: String) = "buffer mapping failed" in l || "fastrpc_mmap failed" in l || "dsp-rsp MMAP-FAILED" in l
+        return mine.none { "failed to allocate HTP0 buffer of size" in it } &&
+            mine.lastOrNull { mapping(it) || "cannot make enough memory available" in it }?.let(::mapping) == true
     }
 
     /** The engine's words when fastrpc refused a buffer — it SIGSEGVs right after. */
@@ -1046,12 +1075,24 @@ object WanVideoNode : NodeType {
                 // ⚠ The engine can also refuse and LIVE: `cannot make enough memory available … need 4847 MB
                 // device / 2816 MB budget`, then a 200 stream error "generate_video failed" (a tester's
                 // 928x928, 121 frames on an 8 Gen 3, 2026-10-16), which the -1 test missed.
-                if ((r.code == -1 || "generate_video failed" in r.body) && log.any { NPU_MAP_FAILED.containsMatchIn(it) }) {
-                    // ⚠ Wan's own lengths only: MiniMax H3 has its own, and Motion transfer's pass is a part, not what the slider says.
-                    val fits = if (sound || driving != null || gen1) null else secondsThatFit(w, h, clipLoras.size, ram, arch, prof)
+                val mine = linesOfClip(log)
+                val refused = r.code == -1 || "generate_video failed" in r.body
+                // ⭐⭐ Below v79 the phone learns a smaller budget from it, as it does from a picture: until 1.6.487 this branch threw
+                // first, so a clip refused this way launched at the same budget for ever. ⚠ Null from v79 up, and at the smallest.
+                if (refused && !gen1 && weightsRefused(mine)) {
+                    if (com.abrah.nightmare.BackendProcess.restartCleanInstead()) throw IllegalStateException("node \"${node.id}\": " + com.abrah.nightmare.busyAfterStop(r.body))
+                    com.abrah.nightmare.BackendProcess.learnDitMapLimit()?.let { cap ->
+                        throw IllegalStateException("node \"${node.id}\": this phone's NPU could not map the model's weights. " +
+                            "It now runs with a smaller budget ($cap GiB), a little slower: press Run again [${r.body}]")
+                    }
+                }
+                if (refused && mine.any { NPU_MAP_FAILED.containsMatchIn(it) }) {
                     throw IllegalStateException(
                         "node \"${node.id}\": the NPU could not hold this clip's working memory " +
-                            "(${w}x$h, ${pass / fps} s). " + mapAdvice(w, h, loras.isNotEmpty(), pass / fps, fits) + " [${r.body}]"
+                            "(${w}x$h, ${pass / fps} s). " + refusalAdvice(
+                                w, h, pass / fps, loras.size, clipLoras.size, ram, arch, prof,
+                                com.abrah.nightmare.DeviceProbe.ownDitMapCap(spec.id), ownLengths = sound || driving != null || gen1,
+                            ) + " [${r.body}]"
                     )
                 }
                 throw IllegalStateException("node \"${node.id}\": ${com.abrah.nightmare.explainOpFailure(r.code, r.body)}",

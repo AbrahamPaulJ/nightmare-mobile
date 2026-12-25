@@ -71,8 +71,7 @@ internal fun npuSpaceRefused(
         // taught 2.11 GiB, which then failed a 43 MB map one run later. An engine killed mid-render (or crashed) leaves the
         // NPU in doubt for the launch after it, so its first map failure is not this phone's ceiling: the engine is
         // restarted ([BackendProcess.takeCleanRestart]) and the Run repeats once by itself, and nothing is learned.
-        if (afterAbnormalEnd()) return "this phone's NPU could not map the model's weights right after the last run was " +
-            "stopped, which can leave the NPU busy for a moment. The engine was restarted: press Run again [${body.take(80)}]"
+        if (afterAbnormalEnd()) return busyAfterStop(body)
         // ⭐ Below v79 the phone learns its own ceiling (GitHub #97), so the next Run relaunches under it.
         learn()?.let { return "this phone's NPU could not map the model's weights. It now runs with a smaller budget ($it GiB), a little slower: press Run again [${body.take(80)}]" }
         return "this phone's NPU could not map the model's weights. Try a smaller canvas, and please " +
@@ -115,6 +114,10 @@ internal fun fp16Refused(body: String, log: Iterable<String>): String? {
 
 /** QNN's size for a context it found no PD for (GitHub #184: 2948582656). */
 private val PD_ESTIMATE = Regex("""Failed to find available PD for contextId \d+ .*context size estimate (\d+)""")
+
+/** ⭐ A map failure right after a stopped run: a picture's ([npuSpaceRefused]) and a clip's ([com.abrah.nightmare.npu.WanVideoNode]). */
+internal fun busyAfterStop(body: String): String = "this phone's NPU could not map the model's weights right after the last run was " +
+    "stopped, which can leave the NPU busy for a moment. The engine was restarted: press Run again [${body.take(80)}]"
 
 /** ggml's graph allocator could not get the step's working (compute) buffer on the NPU. */
 private val GALLOC_FAILED = Regex("""ggml_gallocr_reserve_n_impl: failed to allocate HTP0 buffer of size (\d+)""")

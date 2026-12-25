@@ -1689,11 +1689,13 @@ internal fun NodeInspectorBody(
                     else com.abrah.nightmare.LoraSpec.parse(p[com.abrah.nightmare.SdSampler.LORAS]).size
                 val size = "${shown.first}x${shown.second}"
                 val prof = wan.profileOf(node.type, if (caps.known) caps.arch else 0)
-                if (!wan.fitsPhone(shown.first, shown.second, frames, loras, caps.ramBytes, caps.arch, prof)) {
+                // ⭐ …at the budget this phone has learned for the model, which the run gets too.
+                val learned = if (prof.sound) null else com.abrah.nightmare.DeviceProbe.ownDitMapCap(wan.specOf(node)?.id)
+                if (!wan.fitsPhone(shown.first, shown.second, frames, loras, caps.ramBytes, caps.arch, prof, learned)) {
                     // ⭐ MiniMax H3 in its own lengths ([com.abrah.nightmare.npu.H3Node.LENGTHS]), Wan in whole seconds.
                     val h3 = com.abrah.nightmare.npu.H3Node
                     val fit = if (prof.sound) h3.lengthThatFits(shown.first, shown.second, caps.ramBytes, caps.arch)
-                        else wan.secondsThatFit(shown.first, shown.second, loras, caps.ramBytes, caps.arch, prof).takeIf { it > 0 }?.toString()
+                        else wan.secondsThatFit(shown.first, shown.second, loras, caps.ramBytes, caps.arch, prof, learned).takeIf { it > 0 }?.toString()
                     val now = if (prof.sound) h3.label(frames) else (frames / prof.fps).toString()
                     Text(
                         if (fit != null) stringResource(R.string.wan_too_big_seconds, size, now, fit)
@@ -3001,7 +3003,7 @@ internal fun NodeInspectorBody(
                             val jump: (String?) -> Unit = { text ->
                                 if (text != null) {
                                     historyTick++
-                                    seeded.value = TextFieldValue(text, TextRange(text.length))
+                                    seeded.value = TextFieldValue(text, TextRange(com.abrah.nightmare.PromptTags.caretAfter(seeded.value.text, text)))
                                     onSetParam(nodeId, w.name, text)
                                 }
                             }

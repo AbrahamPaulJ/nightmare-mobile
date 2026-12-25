@@ -404,6 +404,57 @@ class VideoGraphTest {
         assertEquals("Choose fewer seconds", wan.mapAdvice(832, 480, hasLoras = false))
     }
 
+    /** ⭐ …at the budget this phone has learned, which the clip runs at: 3 s was named at 1280x704 where only 2 s fits under 2.25 GiB. */
+    @Test
+    fun aLearnedBudgetShortensTheLengthThatIsNamed() {
+        val wan = com.abrah.nightmare.npu.WanVideoNode
+        val ram = 11_800_000_000L
+        assertEquals(3, wan.secondsThatFit(1280, 704, 0, ram, 75))
+        assertEquals(2, wan.secondsThatFit(1280, 704, 0, ram, 75, learned = "2.25"))
+        assertEquals(1, wan.secondsThatFit(928, 928, 0, ram, 73, learned = "1.5"))
+        assertEquals("a bigger learned one changes nothing", 3, wan.secondsThatFit(1280, 704, 0, ram, 75, learned = "3"))
+        fun advice(learned: String?, own: Boolean = false) = wan.refusalAdvice(1280, 704, 5, 0, 0, ram, 75, wan.TURBO, learned, own)
+        assertEquals("About 3 s fits at this size", advice(null))
+        assertEquals("About 2 s fits at this size", advice("2.25"))
+        assertEquals("no whole seconds to name", "Choose fewer seconds or 480p", advice(null, own = true))
+    }
+
+    /** ⭐ 832x480 for 5 s with three LoRAs is refused on an 8 Gen 3 and fits with two: both ways out are said. */
+    @Test
+    fun aRefusalSaysWhenOneLoraLessWouldDo() {
+        val wan = com.abrah.nightmare.npu.WanVideoNode
+        fun advice(w: Int, h: Int, user: Int, all: Int = user) = wan.refusalAdvice(w, h, 5, user, all, 11_800_000_000L, 75, wan.TURBO, null, false)
+        assertEquals("About 4 s fits at this size, or remove a LoRA", advice(832, 480, 3))
+        assertEquals("not where it would not do", "About 2 s fits at this size", advice(928, 928, 2))
+        assertEquals("the model's own LoRA is not the person's to remove", "About 4 s fits at this size", advice(832, 480, 0, all = 3))
+    }
+
+    /** ⚠ From v79 up one engine serves many clips: a refusal of the last one is not this one's. */
+    @Test
+    fun onlyThisClipsLinesAreItsRefusal() {
+        val wan = com.abrah.nightmare.npu.WanVideoNode
+        val refusal = "[ ERROR ] model manager cannot make enough memory available on HTP0: need 4847.66 MB device"
+        val log = listOf("exec: x", "Video Rcvd: P:a", refusal, "Video Rcvd: P:b", "sampling 1/4")
+        assertEquals(listOf("sampling 1/4"), wan.linesOfClip(log))
+        assertEquals(listOf(refusal), wan.linesOfClip(log.take(3)))
+        assertEquals("an engine that prints no such line", listOf("a", "b"), wan.linesOfClip(listOf("a", "b")))
+    }
+
+    /** ⭐ Below v79 a clip whose weights could not be mapped teaches the phone a smaller budget; one that is too long does not. */
+    @Test
+    fun onlyRefusedWeightsTeachABudget() {
+        val wan = com.abrah.nightmare.npu.WanVideoNode
+        val map = listOf("ggml-hex: HTP0 buffer mapping failed : domain_id 3 size 45096960", "HTP0 failed to allocate device buffer context: ggml-hex: fastrpc_mmap failed")
+        assertTrue(wan.weightsRefused(map))
+        assertTrue(wan.weightsRefused(listOf("ggml-hex: dsp-rsp MMAP-FAILED")))
+        assertTrue(!wan.weightsRefused(map + "ggml_gallocr_reserve_n_impl: failed to allocate HTP0 buffer of size 768937984"))
+        assertTrue(!wan.weightsRefused(listOf("model manager cannot make enough memory available on HTP0: need 4847.66 MB device / 2816.00 MB budget")))
+        assertTrue(!wan.weightsRefused(emptyList()))
+        val passed = "model manager cannot make enough memory available on HTP0: need 1177.16 MB device / 1177.16 MB budget"
+        assertTrue("an earlier shortfall it got past", wan.weightsRefused(listOf(passed) + map))
+        assertTrue("the shortfall ended it", !wan.weightsRefused(map + passed))
+    }
+
     /** ⭐ GitHub #25: "Match picture" gives the picture's shape within Wan's area; a near-match is left alone. */
     @Test
     fun matchPictureKeepsTheShapeWithinWansArea() {
