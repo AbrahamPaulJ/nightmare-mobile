@@ -131,6 +131,10 @@ object AppLanguage {
         }
     }
 
+    /** ⭐ The app's texts in English whatever is chosen: for what a FILE says and other programs read ([PngInfo]), never for a screen. */
+    fun english(context: Context): Context =
+        context.createConfigurationContext(Configuration().apply { setLocale(Locale.ENGLISH) })
+
     /** A live screen asks to be told when the language changes. ⚠ It is told on the thread that changed it. */
     fun listen(listener: () -> Unit) {
         listeners.add(listener)

@@ -10604,7 +10604,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      * The LAST sampler feeding [upTo] (the whole graph when null) is the one described, as [detailsOfGraph] does.
      * ⚠ Never throws: a save or a share must not fail because its description could not be written.
      */
-    private fun pngInfoOf(
+    internal fun pngInfoOf(
         workflow: com.abrah.nightmare.canvas.Workflow,
         view: com.abrah.nightmare.canvas.SavedView?,
         upTo: String?,
@@ -10661,10 +10661,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 "width", "height", MaskNode.OPS, CropNode.LOCKED,
                 SdSampler.REF_X, SdSampler.REF_Y, SdSampler.REF_W, SdSampler.REF_H, SdSampler.REF_MAX)
             val files = s?.let { com.abrah.nightmare.canvas.sourceParams(it) }.orEmpty()
+            // ⚠ In English: other programs read these keys, and a Japanese phone wrote Japanese ones.
+            val english = AppLanguage.english(getApplication())
             for (w in type?.widgets.orEmpty()) {
                 if (w.name in said || w.name in files || s != null && SnapRef.unread(s, w.name)) continue
                 val v = p[w.name]?.takeIf { it.isNotBlank() && it != w.default && it.length <= 200 } ?: continue
-                fields += w.name.knobLabel(getApplication()) to v
+                fields += w.name.knobLabel(english) to v
             }
             times[TOTAL_MS_KEY]?.let { fields += "Time taken" to com.abrah.nightmare.canvas.formatMs(it) }
             s?.let { ranOn[it.id] }?.let { fields += "Ran on" to it }
