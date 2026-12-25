@@ -163,7 +163,8 @@ static void fill(ggml_tensor* t, float s, const ggml_tensor* scale) {  // rows o
 
 int main(int argc, char** argv) {
     GGML_ASSERT(argc == 7);
-    const bool split = !strcmp(argv[1], "split"), rowscale = !strcmp(argv[2], "fp8row"), fp8 = !strncmp(argv[2], "fp8", 3), refs = atoi(argv[5]);
+    const bool split = !strcmp(argv[1], "split"), rowscale = !strcmp(argv[2], "fp8row"), fp8 = !strncmp(argv[2], "fp8", 3);
+    const int refs = atoi(argv[5]);
     const ggml_type wt = fp8 ? GGML_TYPE_F8_E4M3 : !strcmp(argv[2], "q8_0") ? GGML_TYPE_Q8_0 : GGML_TYPE_Q4_0;
     const int n_lora = atoi(argv[3]);
     const std::string keys = argv[4];
@@ -252,18 +253,25 @@ int main(int argc, char** argv) {
 #if __has_include("model/diffusion/moss_snapref.hpp")
     if (refs == 2) {  // dit/280: one pass keeps its k and v, the next one's first 40 tokens read them with a draw LoRA of their own
         auto draw = std::make_shared<LoraModel>("draw", cpu, cpu, nullptr, 0, VERSION_MOSS_IMAGE);
+        auto read = std::make_shared<LoraModel>("read", cpu, cpu, nullptr, 0, VERSION_MOSS_IMAGE);
         MossSnapRef::Tap kept, tap;
-        auto pair = [&](const std::string& n) {
+        auto pair = [&](const std::string& n, LoraModel& lm) {
             MossSnapRef::Pair p = {ggml_new_tensor_2d(pc, GGML_TYPE_BF16, DIM, 64), ggml_new_tensor_2d(pc, GGML_TYPE_BF16, 64, DIM), 1.f};
             fill(p.down, 0.05f, nullptr); fill(p.up, 0.05f, nullptr);
-            draw->lora_tensors["lora." + pre + n + ".weight.lora_down"] = p.down;
-            draw->lora_tensors["lora." + pre + n + ".weight.lora_up"]   = p.up;
+            lm.lora_tensors["lora." + pre + n + ".weight.lora_down"] = p.down;
+            lm.lora_tensors["lora." + pre + n + ".weight.lora_up"]   = p.up;
             return p;
         };
-        tap.draw_q = pair(".proj.q"); tap.draw_o = pair(".proj.o");
+        tap.draw_q = pair(".proj.q", *draw); tap.draw_o = pair(".proj.o", *draw);
+        for (auto n : {".proj.q", ".proj.k", ".proj.v", ".proj.o"}) pair(n, *read);
+        read->preprocess_lora_tensors(names);
+        auto user = ctx.weight_adapter;
+        auto reader = loras; reader.push_back(read);
+        ctx.weight_adapter = std::make_shared<MultiLoraAdapter>(reader);
         kept.record = true;
         block.forward(&ctx, x, pe, mod, nullptr, nullptr, nullptr, nullptr, &kept);
         GGML_ASSERT(kept.ok);
+        ctx.weight_adapter = user;
         tap.k = kept.k; tap.v = kept.v; tap.layout = kept.layout; tap.image = 40;
         auto with = loras; with.push_back(draw);
         auto x2 = ggml_new_tensor_3d(c, GGML_TYPE_F32, DIM, M, 1);
