@@ -12431,6 +12431,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun runCanvas(auto: Boolean) = run("canvas", ::canvasModels) {
         autoRetry = auto
+        BackendProcess.runStarts(repeat = auto)
         lookKeeper.flush()
         releaseBeforeRun()
         // ⭐⭐ **Run shows the CANVAS** — the user's call, 2026-09-23: the node
@@ -13471,6 +13472,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 refreshLoad()
                 val retry = label == "canvas" && retryAfterLearning && !cancelled
                 retryAfterLearning = false
+                BackendProcess.runEnded()
                 if (retry) {
                     say(text(R.string.run_auto_retry))
                     viewModelScope.launch { runCanvas(auto = true) }

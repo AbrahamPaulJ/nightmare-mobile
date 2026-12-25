@@ -1078,9 +1078,9 @@ object WanVideoNode : NodeType {
                 val mine = linesOfClip(log)
                 val refused = r.code == -1 || "generate_video failed" in r.body
                 // ⭐⭐ Below v79 the phone learns a smaller budget from it, as it does from a picture: until 1.6.487 this branch threw
-                // first, so a clip refused this way launched at the same budget for ever. ⚠ Null from v79 up, and at the smallest.
-                // ⚠ Only where a length that fits the smaller budget can be named ([refusalAdvice]): nothing raises it again for a clip,
-                // and MiniMax H3's lengths are proven at the chip's own budget only.
+                // first, so a clip refused this way launched at the same budget for ever. ⚠ Null from v79 up, at the smallest, and in the
+                // app's own repeat of a Run that taught it. ⚠ Until the app closes: nothing raises it again for a clip.
+                // ⚠ Not MiniMax H3, whose lengths are proven at the chip's own budget only.
                 val ownLengths = sound || driving != null || gen1
                 if (refused && !ownLengths && weightsRefused(mine)) {
                     if (com.abrah.nightmare.BackendProcess.restartCleanInstead()) throw IllegalStateException("node \"${node.id}\": " + com.abrah.nightmare.busyAfterStop(r.body))

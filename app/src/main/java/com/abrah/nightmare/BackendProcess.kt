@@ -1961,7 +1961,33 @@ object BackendProcess {
         val ctx = appContext ?: return null
         val caps = DeviceProbe.caps()
         if (!caps.known || caps.arch >= ModelCatalog.DIT_MIN_ARCH) return null
-        return DeviceProbe.learnDitMapLimit(ctx, launchedDitModel, launchedDitBudget)
+        val clip = ModelCatalog.video.any { it.id == launchedDitModel }
+        if (clip && clipHeld) return null
+        return DeviceProbe.learnDitMapLimit(ctx, launchedDitModel, launchedDitBudget, clip)?.also { if (clip) clipLearned = true }
+    }
+
+    /** ⭐ This press of Run taught a clip's budget already. */
+    @Volatile
+    private var clipLearned = false
+
+    /** ⭐ The app is repeating a Run that taught one: a second refusal takes no second step. */
+    @Volatile
+    private var clipHeld = false
+
+    /**
+     * ⭐ A Run starts, [repeat] = the app's own repeat of the one before. One press takes a clip's budget down ONE step at most:
+     * refused and refused again in the repeat, an 8 Gen 2 went from 2.0 to 1.25 GiB at once. [runEnded] opens it again.
+     */
+    fun runStarts(repeat: Boolean) {
+        clipHeld = repeat && clipLearned
+        clipLearned = false
+    }
+
+    fun runEnded() { clipHeld = false }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun launchedForTest(context: Context?, model: String?, budget: String?) {
+        appContext = context; launchedDitModel = model; launchedDitBudget = budget
     }
 
     /**

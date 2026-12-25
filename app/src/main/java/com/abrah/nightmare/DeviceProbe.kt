@@ -525,7 +525,17 @@ object DeviceProbe {
      * reads ([com.abrah.nightmare.npu.WanVideoNode.keyFor]). The phone-wide figure was learned from pictures, and a clip
      * never ran under it.
      */
-    fun ownDitMapCap(model: String?): String? = model?.let { ditMapCaps[it] }?.ifEmpty { null }
+    fun ownDitMapCap(model: String?): String? = model?.let { clipCaps[it] ?: ditMapCaps[it] }?.ifEmpty { null }
+
+    /**
+     * ⭐ What a CLIP's refusal taught, per model, for this app session only. ⚠ Never in [ditMapCaps], which is written to disk whole:
+     * nothing raises a clip's budget again ([liftDitMapCap] is a picture's), so one refusal by chance would have shortened every
+     * later clip on that phone for good.
+     */
+    private val clipCaps = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    @androidx.annotation.VisibleForTesting
+    internal fun forgetClipCapsForTest() = clipCaps.clear()
 
     private fun saveDitMapCap(context: Context, model: String, cap: String) {
         ditMapCaps = ditMapCaps + (model to cap)
@@ -552,17 +562,21 @@ object DeviceProbe {
         val next = learnedOf(model).lifted(launched, shortMb, ceiling) ?: return null
         val cap = next.cap ?: return null
         ditNeedFloors[key] = next.needFloor
+        clipCaps.remove(key)
         saveDitMapCap(context, key, cap)
         Log.w(TAG, "a $key block was ${shortMb.toInt()} MB over the learned cap: its DiT budget ${cap.ifEmpty { "uncapped" }} from now on")
         return cap
     }
 
-    /** ⭐ Remembers [nextDitMapCap] for [model]. Repeating it for the same launch changes nothing. Returns the new budget, or null. */
-    fun learnDitMapLimit(context: Context, model: String?, launched: String?): String? {
+    /**
+     * ⭐ Remembers [nextDitMapCap] for [model]; a [clip]'s only until the app closes ([clipCaps]). Repeating it for the same launch
+     * changes nothing. Returns the new budget, or null.
+     */
+    fun learnDitMapLimit(context: Context, model: String?, launched: String?, clip: Boolean = false): String? {
         val key = model ?: "?"
         val next = learnedOf(model).lowered(launched)?.cap ?: return null
-        saveDitMapCap(context, key, next)
-        Log.w(TAG, "the NPU refused a mapping on ${soc()} for $key: its DiT budget $next GiB from now on (was $launched)")
+        if (clip) clipCaps[key] = next else saveDitMapCap(context, key, next)
+        Log.w(TAG, "the NPU refused a mapping on ${soc()} for $key: its DiT budget $next GiB ${if (clip) "until the app closes" else "from now on"} (was $launched)")
         return next
     }
 
@@ -575,7 +589,7 @@ object DeviceProbe {
 
     private fun learnedOf(model: String?): Learned {
         val key = model ?: "?"
-        return Learned(ditMapCapFor(model), ditNeedFloors[key] ?: 0.0, ditGood[key]?.toDoubleOrNull())
+        return Learned(clipCaps[key] ?: ditMapCapFor(model), ditNeedFloors[key] ?: 0.0, ditGood[key]?.toDoubleOrNull())
     }
 
     /** ⭐ A render of [model] under [launched] finished: remembered when it is the highest that has. */
