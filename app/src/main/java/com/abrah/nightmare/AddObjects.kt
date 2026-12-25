@@ -692,10 +692,9 @@ object AddObjects {
      * the canvas preview and the mask window all ask for the same ones, and a
      * decode plus a segment pass is up to a second each time. Small: four.
      */
-    private val sources = object : LinkedHashMap<Pair<String, String>, Pair<Bitmap, Bitmap>>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, String>, Pair<Bitmap, Bitmap>>) =
-            size > 4
-    }
+    private val sources = ParkingCache<Pair<String, String>, Pair<Bitmap, Bitmap>>(
+        LinkedHashMap(4, 0.75f, true), 4, split = { listOf(it.first, it.second) }, join = { it[0] to it[1] },
+    )
 
     /**
      * ⭐ Each object cut out of its source. Objects whose source cannot be
@@ -710,7 +709,7 @@ object AddObjects {
         val missing = ArrayList<String>()
         for (o in objects) {
             val key = o.uri to o.ops
-            var pair = synchronized(sources) { sources[key] }
+            var pair = sources.get(key)
             if (pair == null) {
                 val source = load(o.uri)
                 if (source == null) {
@@ -718,11 +717,10 @@ object AddObjects {
                     continue
                 }
                 pair = source to raster(source, resolve(source, MaskState.decode(o.ops)))
-                synchronized(sources) { sources[key] = pair }
+                sources.put(key, pair)
             }
             val ck = CutKey(o.uri, o.ops, o.bx, o.by, o.bw, o.bh)
-            val cut = synchronized(cutCache) { cutCache[ck] }
-                ?: cutout(pair.first, pair.second, o).also { synchronized(cutCache) { cutCache[ck] = it } }
+            val cut = cutCache.get(ck) ?: cutout(pair.first, pair.second, o).also { cutCache.put(ck, it) }
             out += o to cut
         }
         return out to missing.distinct()
@@ -736,9 +734,26 @@ object AddObjects {
      */
     private data class CutKey(val uri: String, val ops: String, val bx: Float, val by: Float, val bw: Float, val bh: Float)
 
-    private val cutCache = object : LinkedHashMap<CutKey, Bitmap>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CutKey, Bitmap>) = size > 12
+    private val cutCache = ParkingCache<CutKey, Bitmap>(
+        LinkedHashMap(8, 0.75f, true), 12, split = { listOf(it) }, join = { it[0] },
+    )
+
+    /**
+     * ⭐ The photos, masks and cuts to files while the app is out of sight ([AwayPictures]). ⚠ To files, not dropped: a source may
+     * be an address Android no longer lets us read, and its mask took a segmenting pass. The rings and turns are arithmetic
+     * on a cut, keyed on the cut object, which comes back as another one: they go.
+     */
+    internal fun park(still: () -> Boolean) {
+        sources.park(still)
+        cutCache.park(still)
+        if (still()) {
+            synchronized(ringCache) { ringCache.clear() }
+            synchronized(turnCache) { turnCache.clear() }
+        }
     }
+
+    /** ⚠ Tests: the sources and cuts still in memory. */
+    internal val awake: Int get() = sources.awake + cutCache.awake
 
     fun render(
         photo: Bitmap,

@@ -2,6 +2,7 @@ package com.abrah.nightmare
 
 import android.graphics.Bitmap
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 
 /**
@@ -33,6 +34,16 @@ object ClipStore {
 
     /** ⚠ Access-ordered, so the least recently *drawn* clip is the one that goes. */
     private val entries = LinkedHashMap<String, List<ImageBitmap>>(4, 0.75f, true)
+
+    /** ⭐ [entries], whose loops go to files while the app is out of sight ([AwayPictures]) and come back when one is drawn. */
+    private val loops = ParkingCache(
+        entries, LIMIT, split = { l -> l.map { it.asAndroidBitmap() } }, join = { l -> l.map { it.asImageBitmap() } },
+    )
+
+    internal fun park(still: () -> Boolean) = loops.park(still)
+
+    /** ⚠ Tests: the loops still in memory. */
+    internal val awake: Int get() = loops.awake
 
     /**
      * ⭐ Every Nth frame, so the loop runs at real speed for half the memory.
@@ -105,22 +116,15 @@ object ClipStore {
     private fun keep(id: String, all: List<ImageBitmap>) {
         // ⚠ The belt for [everyFor]: whatever a caller hands over, a loop is at most [MAX_FILM] frames, taken evenly.
         val thumbs = if (all.size <= MAX_FILM) all else List(MAX_FILM) { i -> all[i * all.size / MAX_FILM] }
-        synchronized(entries) {
-            entries[id] = thumbs
-            while (entries.size > LIMIT) {
-                val it = entries.keys.iterator()
-                it.next()
-                it.remove()
-            }
-        }
+        loops.put(id, thumbs)
     }
 
-    fun get(id: String): List<ImageBitmap>? = synchronized(entries) { entries[id] }
+    fun get(id: String): List<ImageBitmap>? = loops.get(id)
 
-    operator fun contains(id: String): Boolean = synchronized(entries) { id in entries }
+    operator fun contains(id: String): Boolean = id in loops
 
     /** ⚠ For a readout and for tests; the store is otherwise opaque. */
-    val size: Int get() = synchronized(entries) { entries.size }
+    val size: Int get() = loops.size
 
-    fun clear() = synchronized(entries) { entries.clear() }
+    fun clear() = loops.clear()
 }

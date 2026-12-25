@@ -129,6 +129,7 @@ class MainActivity : LanguageActivity() {
     override fun onStart() {
         super.onStart()
         BackendIdle.visible()
+        runCatching { harnessViewModel().backOnScreen() }
     }
 
     /**
@@ -148,6 +149,8 @@ class MainActivity : LanguageActivity() {
         // ⭐ The autosave, flushed here: the view model outlives the activity ([AppViewModels]), so its onCleared no
         // longer runs when the app is closed.
         if (!isChangingConfigurations) runCatching { harnessViewModel().flushAutosave() }
+        // ⭐ The pictures and the small models, a minute later ([HarnessViewModel.leftScreen]).
+        if (!isChangingConfigurations) runCatching { harnessViewModel().leftScreen() }
     }
 
     /** ⚠ The process-wide view model ([AppViewModels]), the one the screen draws. */
