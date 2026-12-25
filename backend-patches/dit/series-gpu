@@ -189,3 +189,4 @@ backend-patches/dit/263-hexagon-conv2d-int8-rest-weights.ggml.patch
 backend-patches/dit/251-philox-stack.sdcpp.patch
 backend-patches/dit/270-fa-key-bias.ggml.patch
 backend-patches/dit/272-anima-snapref-strength-no-mask.sdcpp.patch
+backend-patches/dit/290-qwen21-tiny-decoder.sdcpp.patch
