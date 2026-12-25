@@ -1923,8 +1923,12 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // 150 ms tick costs one file write per job rather than one per tick.
         CrashReport.mark(getApplication(), "downloading ${downloadLabel(id)}")
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastNoticeAt >= NOTICE_TICK_MS) {
+        // ⚠ Whether it waits is said at once: a wait for the system is told once ([ModelInstaller]), and inside that second
+        // it was lost, so the shade read "downloading 43%" for hours. ⚠ Not every phase: unpacking names each file.
+        val waits = p.phase == ModelInstaller.RECONNECTING
+        if (now - lastNoticeAt >= NOTICE_TICK_MS || waits != noticeWaits) {
             lastNoticeAt = now
+            noticeWaits = waits
             DownloadNotice.progress(
                 getApplication(), downloadLabel(id), p.phase,
                 p.fraction.takeIf { p.total > 0 },
@@ -1978,6 +1982,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
     }.getOrDefault("rendering")
 
     private var lastNoticeAt = 0L
+    private var noticeWaits = false
     private var lastAwakeAt = 0L
 
     /** ⚠ What the shade and the toast call the thing downloading — one lookup for all four installers. */

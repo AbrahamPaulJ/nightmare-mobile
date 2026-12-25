@@ -844,7 +844,7 @@ object ModelInstaller {
     private const val WARM_MS = 120_000L
 
     /** What the bar says during a pause: it is waiting, not stuck. */
-    private const val RECONNECTING = "reconnecting"
+    internal const val RECONNECTING = "reconnecting"
 
     /**
      * When each host last sent a byte of any download ([android.os.SystemClock.uptimeMillis]), by the name it was asked

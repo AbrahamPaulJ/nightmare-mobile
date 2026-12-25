@@ -324,4 +324,24 @@ class DownloadJobTest {
         val service = Robolectric.buildService(BackendKeepAliveService::class.java, tap).create().startCommand(0, 1).get()
         assertTrue(shadowOf(service).isStoppedBySelf)
     }
+
+    private val notices = app.getSystemService(android.app.NotificationManager::class.java)
+    private fun row(): Notification? = notices.activeNotifications.singleOrNull { it.id == 4201 }?.notification
+    private fun rowText(): String = row()?.extras?.getCharSequence(Notification.EXTRA_TEXT).toString()
+
+    /** ⭐ The one line that says it waits comes 150 ms after the last "downloading", and reaches the shade. */
+    @Test
+    fun theShadeSaysAtOnceThatItWaits() {
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(5))
+        vm.installing = "pose-tool"
+        vm.tickProgress(ModelInstaller.Progress("downloading", 40, 100))
+        assertTrue(rowText(), rowText().contains("downloading"))
+        vm.tickProgress(ModelInstaller.Progress("reconnecting", 43, 100))
+        assertTrue(rowText(), rowText().contains("reconnecting"))
+        vm.tickProgress(ModelInstaller.Progress("downloading", 44, 100))
+        assertTrue(rowText(), rowText().contains("downloading"))
+        vm.tickProgress(ModelInstaller.Progress("downloading", 90, 100))
+        assertTrue("the rest keeps its second: ${rowText()}", rowText().contains("44"))
+        DownloadNotice.clear(app)
+    }
 }
