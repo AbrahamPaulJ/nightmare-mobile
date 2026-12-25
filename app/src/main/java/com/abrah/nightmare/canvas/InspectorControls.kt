@@ -485,9 +485,10 @@ internal fun hiddenKnob(node: com.abrah.nightmare.Node, name: String): Boolean {
     if (node.type == com.abrah.nightmare.npu.WanFunNode.name && name in com.abrah.nightmare.npu.WanFun.VIDEO_PARAMS) return true
     // ⭐ Set by the Text to video (14B) flow, never a switch on the page ([com.abrah.nightmare.npu.WanVideoNode.FOLLOW_PICTURE]).
     if (name == com.abrah.nightmare.npu.WanVideoNode.FOLLOW_PICTURE) return true
-    // ⭐ Part prompts and Keep colours mean nothing for a one-part clip ([com.abrah.nightmare.npu.WanParts]).
-    if (name in com.abrah.nightmare.npu.WanParts.FOLLOWERS &&
+    // ⭐ Part prompts mean nothing for a one-part clip, and Keep colours only where it acts ([com.abrah.nightmare.npu.WanParts.holds]).
+    if (name == com.abrah.nightmare.npu.WanParts.PART_PROMPTS &&
         com.abrah.nightmare.npu.WanParts.countOf(node.params) <= 1) return true
+    if (name == com.abrah.nightmare.npu.WanParts.KEEP_COLOURS && !com.abrah.nightmare.npu.WanParts.holds(node)) return true
     // ⭐ A one-frame still (Seconds 0) has no motion to smooth and no second part (review knob-parity-2).
     if (node.type in com.abrah.nightmare.WAN_TYPES &&
         (name == com.abrah.nightmare.npu.WanVideoNode.SMOOTH || name in com.abrah.nightmare.npu.WanParts.KNOBS) &&

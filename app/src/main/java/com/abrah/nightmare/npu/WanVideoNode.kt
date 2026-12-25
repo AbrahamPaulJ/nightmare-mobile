@@ -994,6 +994,8 @@ object WanVideoNode : NodeType {
             if (!sound) ps else ps.mapIndexed { k, pr -> if (k == 0) promptText else H3Prompt.forPart(pos.text, pr, frames, H3.fps) }
         }
         val keepColours = p[WanParts.KEEP_COLOURS] != "false"
+        // ⭐ One part is held too when a picture starts it ([WanParts.holds]); null = the switch has nothing to do here.
+        val heldOne = keepColours.takeIf { partCount == 1 && driving == null && frames > 1 && WanParts.holds(node.type, 1, startPng != null) }
         // ⚠ The decode's spatial tile changes the frames (a little), so it is part of the clip's key.
         val vaeTile = com.abrah.nightmare.BackendProcess.readWanVaeTileOverride(android) ?: vaeTileFor(w, h, prof)
         // ⚠ A content address of everything the clip is made from, as [VideoSampleNode] does.
@@ -1010,6 +1012,8 @@ object WanVideoNode : NodeType {
                 "smooth=2x".takeIf { smooth },
                 // ⭐ Parts: their count, prompts and colour lock make different frames.
                 partCount.takeIf { it > 1 }?.let { "parts=$it/${partPrompts.joinToString("\u0001")}/lock=$keepColours" },
+                // ⚠ Only when held: switched off, the frames are the ones this name always had.
+                "lock=true".takeIf { heldOne == true },
                 // ⚠⚠ The FRAMING too: `source.address()` is the unframed photo, so dragging the crop at
                 // the same seed wrote the old clip's name (GitHub #27 again), and a chain served the old
                 // film ([FilmJoin], keyed on this file's name).
@@ -1044,6 +1048,7 @@ object WanVideoNode : NodeType {
                 if (motion != null) "your picture moving like the driving video" else "animating your picture".takeIf { startPng != null },
             ),
             modelId = spec.id, engine = launch?.engine, memory = launch?.memory.orEmpty(), backend = true, dit = true,
+            coloursHeld = heldOne,
         )))
         Log.i(TAG, "wan: seed $used ${w}x$h x$clipFrames i2v=${startPng != null} motion=${motion != null}")
 
@@ -1133,7 +1138,20 @@ object WanVideoNode : NodeType {
                 refPng = h3Ref,
             ),
             raw,
-        ).also { c -> runCatching { marker.writeText("1 ${c.frames}") } } else {
+        ).also { c ->
+            // ⚠ Before the marker: it vouches for frames that are held already, so a second Run never holds them twice.
+            if (heldOne == true) try {
+                val t0 = System.nanoTime()
+                val here = coroutineContext
+                WanParts.holdFile(raw, HEADER_BYTES, c.width, c.height, c.frames) { here.ensureActive() }
+                ctx.say("  colours held to the first frame (${"%.1f".format((System.nanoTime() - t0) / 1e9)} s)")
+            } catch (e: Throwable) {
+                raw.delete()
+                rawSound.delete()
+                throw e
+            }
+            runCatching { marker.writeText("1 ${c.frames}") }
+        } else {
             // ⭐⭐ Motion transfer in PARTS ([WanFun.partsOf], the user's ask 2026-10-27: 30 s dance videos): each part
             // starts on a frame near the end of the one before, its poses continuing from there, the picture still the
             // reference, joined at the shared frame where the two match best ([WanFun.OVERLAP], `docs/VIDEO-GGML.md` §7).
@@ -1263,7 +1281,8 @@ object WanVideoNode : NodeType {
             throw e
         }
         ctx.say("${clip.frames} frames in ${"%.1f".format(clip.serverMs / 1000.0)} s. Encoding")
-        // ⭐ GitHub #219: a clip whose frames all came out as one colour, seen in the engine's own frames before the encode
+        // ⭐ GitHub #219: a clip whose frames all came out as one colour, seen in the frames before the encode (held to the first
+        // one's colours where Keep colours acts, which leaves a flat clip flat)
         // ([FlatClip], the engine's `dit/250` rule). Said to the person once and in the report (once, beside the engine's own FLAT
         // line: [com.abrah.nightmare.RunFacts.snapshot]). The clip is kept and shown as any clip is, but never served again from the
         // cache for the same settings ([NodeCtx.dontCache]): a route fixed since must render it anew. ⚠ On this IO thread ([runClip]).

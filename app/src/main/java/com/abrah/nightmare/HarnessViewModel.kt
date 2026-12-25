@@ -7526,6 +7526,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         nodeMs.remove(from)?.let { nodeMs[to] = it }
         nodeRanOn.remove(from)?.let { nodeRanOn[to] = it }
         nodeRanOn.remove(HexMossKnobs.mark(from))?.let { nodeRanOn[HexMossKnobs.mark(to)] = it }
+        nodeRanOn.remove(com.abrah.nightmare.npu.WanParts.mark(from))?.let { nodeRanOn[com.abrah.nightmare.npu.WanParts.mark(to)] = it }
         // ⚠ Asked before the looks themselves are renamed. The original above all: what a look took is counted from it.
         val looks = live.workflow.graph.nodes.filter { it.type == MediaOutputNode.name }.flatMap { postLooks.of(it.id)?.items.orEmpty() }
         val shown = live.rendered.values + live.previews.values.map { it.first } + live.beforePreviews.values.map { it.first } +
@@ -10490,6 +10491,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             objects = AddObjects.decode(p[AddObjects.PARAM]).isNotEmpty(),
             padHidden = padRuleOf(s).hidesPadChoice,
             padded = padded,
+            colours = com.abrah.nightmare.npu.WanParts.mark(s.id) in ranOn,
             // ⚠ A feature the Swap model's conversion dropped is ignored by the render ([SdSampler]'s swapInputs).
             features = (type as? SdSampler)?.takeIf { it.family == Family.SD15_SWAP || it.family == Family.SDXL_SWAP }
                 ?.let { t -> ModelCatalog.byId(p["model"].orEmpty())?.featureSet ?: ModelFeatures.defaultFor(t.family) },
@@ -11904,6 +11906,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             val part = RunFacts.snapshot().parts.lastOrNull()?.takeIf { sampler }
             part?.where?.let { nodeRanOn[n.id] = it } ?: nodeRanOn.remove(n.id)
             if (part?.hexMoss == true) nodeRanOn[HexMossKnobs.mark(n.id)] = "true" else nodeRanOn.remove(HexMossKnobs.mark(n.id))
+            val held = com.abrah.nightmare.npu.WanParts.mark(n.id)
+            part?.coloursHeld?.let { nodeRanOn[held] = it.toString() } ?: nodeRanOn.remove(held)
         }
         // ⭐ Item 88: a node that counted steps teaches [RunProgress] its split, and the next node's clock starts now.
         val log = runLog

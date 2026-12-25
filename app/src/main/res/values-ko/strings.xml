@@ -1607,7 +1607,7 @@
     <string name="knob_keep_colours">색 유지</string>
     <string name="hint_wan_parts">최대 10개 구간의 긴 클립. 각 구간은 초만큼이며 앞 구간의 마지막 프레임에서 시작합니다. 구간마다 클립 하나만큼 걸립니다.</string>
     <string name="hint_wan_part_prompts">2구간부터 무슨 일이 일어나는지, 구간마다 한 줄. 비었거나 없는 줄은 앞 구간을 반복하고, 1구간은 프롬프트 노드를 씁니다.</string>
-    <string name="hint_wan_keep_colours">모든 구간을 첫 프레임의 색에 맞춰, 긴 클립이 서서히 어두워지거나 붉어지지 않게 합니다. 빛이 바뀌어야 하는 클립에서는 끄세요.</string>
+    <string name="hint_wan_keep_colours">클립을 첫 프레임의 색에 맞춰, 서서히 어두워지거나 붉어지지 않게 합니다. 빛이 바뀌어야 하는 클립에서는 끄세요.</string>
     <string name="run_smooth_chip">부드러운 모션에는 Snapdragon 8 Gen 3 이상이 필요합니다. 클립은 %1$s fps로 유지됩니다</string>
     <string name="run_smooth_size">부드러운 모션은 1280x736이나 736x1280까지 됩니다; %1$s은(는) 더 큽니다. 클립은 %2$s fps로 유지됩니다</string>
     <string name="run_smooth_failed">부드러운 모션에 실패했습니다 (%1$s). 클립은 %2$s fps로 유지됩니다</string>

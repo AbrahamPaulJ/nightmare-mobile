@@ -87,6 +87,10 @@ class RenamedNodeTest {
         assertEquals("wired otherwise", none, renamedSince(g, Graph(now.nodes.map { if (it.id == "hero") it.copy(inputs = it.inputs - "image") else it })))
         assertEquals("another kind of node", none, renamedSince(g, Graph(now.nodes.map { if (it.id == "hero") it.copy(type = "sdxl.sample") else it })))
 
+        assertEquals(
+            mapOf(com.abrah.nightmare.npu.WanParts.mark("hero") to 1L),
+            mapOf(com.abrah.nightmare.npu.WanParts.mark("sample") to 1L).underNames(mapOf("sample" to "hero")),
+        )
         // What is kept by those names: the whole flow's time is no node's, and the mark on a route is its sampler's.
         val names = mapOf("sample" to "hero", "output" to "sample")
         assertEquals(
