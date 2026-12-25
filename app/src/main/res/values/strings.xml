@@ -523,7 +523,7 @@
     <string name="lora_delete_body">It is removed from this phone. Any node that names it refuses to run until you add it again or untick it.</string>
     <string name="results_cd_remove_favourite">remove from favourites</string>
     <string name="results_cd_upscale_picture">upscale this picture</string>
-    <string name="results_empty">Nothing kept yet.\n\nRun something and press the star or the disk. The graph that made it is kept too, so you can reopen the whole flow later instead of just looking at the picture.</string>
+    <string name="results_empty">Nothing kept yet.\n\nRun something and press the star or the disk. The flow that made it is kept too, so you can reopen the whole flow later instead of just looking at the picture.</string>
     <string name="results_empty_autosave">Every picture you make is kept here, with the flow that made it. The arrow saves it to your gallery.</string>
     <string name="results_upscaling_notice">Upscaling with %1$s… it appears here as a new result.</string>
     <string name="results_favourites">Favourites</string>
@@ -744,7 +744,7 @@
     <string name="models_family_moss">About 10 GB. 8 Gen 2 or newer (slower and experimental below the 8 Gen 3). A careful, detailed picture model with an 8-step speed-up applied every time. The 4-step one takes about 30 seconds at 1024x1024 on an 8 Elite. Text to image, image to image and inpaint. On an 8 Gen 1 or 8+ Gen 1, MOSS-Image SFT runs on the NPU through HexAnima\'s kernels: the first Run makes a 12 GB copy of the model for them (a few minutes, once; about 22 GB in all) and streams it, so 8 GB phones can run it. Use Wi-Fi.</string>
     <string name="models_family_ideogram">About 11.6 GB. 12 GB phones and up, 8 Elite or newer. Best at readable text in a picture: signs, posters, labels. An 8-step speed-up applied every time. About 4 minutes at 768x768 on an 8 Elite. Text to image only. Non-commercial use only (Ideogram\'s licence). Use Wi-Fi.</string>
     <string name="models_family_flux3">About 6.2 GB. 8 Gen 3 or newer. The newest picture model from Black Forest Labs: sharp detail and good prompt following, 16 steps. About 45 seconds at 512x512 and 2 minutes at 1024x1024 on an 8 Elite. Text to image and image edit. Under the FLUX Kommunity License. Use Wi-Fi.</string>
-    <string name="models_family_flux1">About 10.8 GB. 12 GB phones and up, 8 Elite or newer. Black Forest Labs\' FLUX.1 dev: about 4 minutes at 512x512 and 6 minutes at 1024x1024, 20 steps. Text to image, image to image and inpaint. FLUX.1 Krea dev is BFL\'s version for natural looking photographs, 6.8 GB more beside dev. FLUX.1 Fill dev is BFL\'s inpainting model, 6.8 GB more beside dev: it sees the hole it fills, so new parts match their surroundings (Inpaint only). Non-commercial use only.</string>
+    <string name="models_family_flux1">About 10.8 GB. 12 GB phones and up, 8 Elite or newer. Black Forest Labs\' FLUX.1 dev: about 4 minutes at 512x512 and 6 minutes at 1024x1024, 20 steps. Text to image, image to image and inpaint. FLUX.1 Krea dev is BFL\'s version for natural-looking photographs, 6.8 GB more beside dev. FLUX.1 Fill dev is BFL\'s inpainting model, 6.8 GB more beside dev: it sees the hole it fills, so new parts match their surroundings (Inpaint only). Non-commercial use only.</string>
     <string name="models_family_fibo2">About 8.4 GB. 8 Gen 3 or newer, 12 GB of RAM. Bria\'s Fibo 2.0 Edit: wire a picture in and say what to change, in 4 steps. It keeps the rest of the picture, and writes text on signs. With no picture it is a text to image model too: about a minute at 896x1600 on an 8 Elite. Fibo 2.0 Dev is the base model, 4.9 GB more beside Edit: 30 steps, slower and closer to the prompt (about 13 min at 576x1024 on an 8 Elite). RMBG 3.0 is a background remover built on Edit, 4.9 GB more: Flows, Remove background, or the subject chip in the mask editor (about 3 min at 768x1024 on an 8 Elite). Non-commercial licence (Bria). Use Wi-Fi.</string>
     <string name="models_family_h3image">About 15 GB (13 GB beside Krea 2, whose text encoder it shares). 12 GB phones and up, 8 Gen 3 or newer. MiniMax\'s picture model, made from its H3 video model: 6 steps, no CFG: about 1 min 45 s at 1024x1024 on an 8 Elite (a little longer on an 8 Gen 3), and good at text on signs. Text to image, image edit (from about 1536x1536) and image to image. Not licensed in the EU, the UK, South Korea or the US. Use Wi-Fi.</string>
     <string name="models_family_other">About 3.5 GB each, and ~7.5 GB free while it unpacks. Use Wi-Fi.</string>
@@ -837,7 +837,7 @@
     <string name="info_time_ultrafix">Time · UltraFix</string>
     <string name="info_node">Node</string>
     <string name="info_fixed_prompt">Fixed prompt</string>
-    <string name="info_mask_ops">%1$d strokes, %2$d tapped</string>
+    <string name="info_mask_ops">strokes: %1$d, taps: %2$d</string>
     <string name="info_nodes">Nodes</string>
     <string name="info_samplers">Samplers in the chain</string>
     <string name="info_time">Time</string>
@@ -976,7 +976,7 @@
     <string name="flow_i2v_about_gen1">A picture as the first frame of a short clip, moving the way the prompt says, with Wan 2.2 Turbo.</string>
     <string name="hint_wan_seconds">Clip length in seconds, 24 frames each; 0 makes one still picture. 5 s at 480p takes about 3 minutes on an 8 Elite.</string>
     <string name="hint_wan_seconds_gen1">Clip length in seconds, 24 frames each. A shorter clip is done sooner.</string>
-    <string name="hint_wan_size">Recommended: 1280x704 or 704x1280, the size Wan 2.2 is made for. 832x480 or 480x832 is about three times faster but can look soft or distorted. Any shape up to 1280x704 worth of pixels; the other side shrinks when you pass it.</string>
+    <string name="hint_wan_size">Recommended: 1280x704 or 704x1280, the size Wan 2.2 is made for. 832x480 or 480x832 is about three times faster but can look soft or distorted. Any shape up to 1280x704 worth of pixels; the other side shrinks when you pass it. On the 8 Gen 2 and 7+ Gen 3 the most is 832x480.</string>
     <string name="hint_wan14_size">Recommended: 1280x720 or 720x1280 for faces and fine detail (about 12 minutes for 1 second on an 8 Elite). 832x480 or 480x832 to try an idea first (about 5 minutes for 1 second), but faces come out soft. Any shape up to 1280x720 worth of pixels; the other side shrinks when you pass it.</string>
     <string name="hint_wan13_size">832x480 or 480x832 is its native size and the largest it makes. Smaller is faster. Any shape up to 832x480 worth of pixels; the other side shrinks when you pass it.</string>
     <string name="wan_too_big_seconds">%1$s for %2$s s is probably too much for this phone\'s NPU. About %3$s s fits at this size</string>
@@ -1429,7 +1429,7 @@
     <string name="cd_fold_log">Fold the log</string>
     <string name="cd_open_bar">Show the whole bar</string>
     <string name="cd_fold_bar">Fold the bar</string>
-    <string name="wan_fun_about">Motion transfer: your picture moving like a video you choose (its pose). Uses Wan 2.2 Turbo\'s text encoder and decoder when Turbo is installed (about 3.7 GB, otherwise 7.3 GB).</string>
+    <string name="wan_fun_about">Motion transfer: your picture moving like a video you choose (its pose). Uses Wan 2.2 Turbo\'s text encoder and decoder when Turbo is installed (about 3.7 GB, otherwise 7.4 GB).</string>
     <string name="video_model">Model</string>
     <string name="video_model_wan">Wan 2.2 Turbo</string>
     <string name="video_model_neodragon">Neodragon</string>

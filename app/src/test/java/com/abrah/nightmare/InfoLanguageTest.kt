@@ -47,14 +47,14 @@ class InfoLanguageTest {
             for (label in listOf("Node", "Fixed prompt", "Prompt", "Negative", "Seed", "Mask", "Output", "Samplers in the chain", "Time · whole flow"))
                 assertEquals("$label: $en", 1, en.count { it.first == label })
             for (start in listOf("Model · ", "Ran on · ", "Time · ")) assertTrue("$start: $en", en.any { it.first.startsWith(start) })
-            assertTrue("$en", en.any { it.second == "cached" } && en.any { it.second == "NPU without HMX" } && en.any { it.second == "0 strokes, 1 tapped" })
+            assertTrue("$en", en.any { it.second == "cached" } && en.any { it.second == "NPU without HMX" } && en.any { it.second == "strokes: 0, taps: 1" })
             for (tag in listOf("ja", "ko", "zh", "ru")) {
                 val there = rows(vm, tag)
                 assertEquals(tag, en.size, there.size)
                 // CFG is CFG everywhere.
                 val same = en.zip(there).filter { (a, b) -> a.first == b.first }.map { it.first.first }
                 assertTrue("$tag still says $same", same.all { it == "CFG" })
-                for (raw in listOf("cached", "NPU without HMX", "0 strokes, 1 tapped")) assertTrue("$tag: $raw", there.none { it.second == raw })
+                for (raw in listOf("cached", "NPU without HMX", "strokes: 0, taps: 1")) assertTrue("$tag: $raw", there.none { it.second == raw })
                 assertTrue("$tag: a name stays", there.any { it.second == "NPU INT8" })
             }
         } finally { vm.viewModelScope.cancel() }
@@ -79,7 +79,7 @@ class InfoLanguageTest {
         val vm = HarnessViewModel(app)
         try {
             assertEquals("on", rows(vm, "en", listOf(MaskOp.Pick("clothes"), MaskOp.Invert)).single { it.first == "Mask" }.second)
-            assertEquals("0 strokes, 1 tapped", rows(vm, "en", listOf(MaskOp.Tap(0.5f, 0.5f, 0), MaskOp.Invert)).single { it.first == "Mask" }.second)
+            assertEquals("strokes: 0, taps: 1", rows(vm, "en", listOf(MaskOp.Tap(0.5f, 0.5f, 0), MaskOp.Invert)).single { it.first == "Mask" }.second)
         } finally { vm.viewModelScope.cancel() }
     }
 

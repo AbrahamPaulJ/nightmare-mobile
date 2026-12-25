@@ -946,7 +946,7 @@
     <string name="flow_i2v_about_gen1">그림을 짧은 클립의 첫 프레임으로, Wan 2.2 Turbo가 프롬프트가 말하는 대로 움직입니다.</string>
     <string name="hint_wan_seconds">클립 길이(초), 각 24프레임; 0이면 정지 그림 한 장. 8 Elite에서 480p 5초에 약 3분.</string>
     <string name="hint_wan_seconds_gen1">클립 길이(초), 초당 24프레임. 짧을수록 빨리 끝납니다.</string>
-    <string name="hint_wan_size">권장: 1280x704 또는 704x1280, Wan 2.2가 만들어진 크기입니다. 832x480 또는 480x832는 약 세 배 빠르지만 흐리거나 왜곡될 수 있습니다. 1280x704만큼의 픽셀까지 아무 모양이나; 넘으면 다른 변이 줄어듭니다.</string>
+    <string name="hint_wan_size">권장: 1280x704 또는 704x1280, Wan 2.2가 만들어진 크기입니다. 832x480 또는 480x832는 약 세 배 빠르지만 흐리거나 왜곡될 수 있습니다. 1280x704만큼의 픽셀까지 아무 모양이나; 넘으면 다른 변이 줄어듭니다. 8 Gen 2와 7+ Gen 3에서는 최대 832x480입니다.</string>
     <string name="hint_wan14_size">권장: 얼굴과 미세 디테일에는 1280x720 또는 720x1280(8 Elite에서 1초에 약 12분). 아이디어를 먼저 볼 때는 832x480 또는 480x832(1초에 약 5분)이지만 얼굴이 흐려집니다. 1280x720만큼의 픽셀까지 아무 모양이나; 넘으면 다른 변이 줄어듭니다.</string>
     <string name="hint_wan13_size">832x480 또는 480x832가 원래 크기이며 만들 수 있는 최대입니다. 작으면 빠릅니다. 832x480만큼의 픽셀까지 아무 모양이나; 넘으면 다른 변이 줄어듭니다.</string>
     <string name="wan_too_big_seconds">%2$s초짜리 %1$s은(는) 이 폰의 NPU에 아마 너무 많습니다. 이 크기에서는 약 %3$s초가 맞습니다</string>
@@ -1393,7 +1393,7 @@
     <string name="cd_fold_log">로그 접기</string>
     <string name="cd_open_bar">바 전체 보기</string>
     <string name="cd_fold_bar">바 접기</string>
-    <string name="wan_fun_about">모션 트랜스퍼: 고른 비디오처럼, 그 자세대로 내 그림이 움직입니다. Turbo가 설치되어 있으면 Wan 2.2 Turbo의 텍스트 인코더와 디코더를 씁니다(약 3.7 GB, 없으면 7.3 GB).</string>
+    <string name="wan_fun_about">모션 트랜스퍼: 고른 비디오처럼, 그 자세대로 내 그림이 움직입니다. Turbo가 설치되어 있으면 Wan 2.2 Turbo의 텍스트 인코더와 디코더를 씁니다(약 3.7 GB, 없으면 7.4 GB).</string>
     <string name="video_model">모델</string>
     <string name="video_model_wan">Wan 2.2 Turbo</string>
     <string name="video_model_neodragon">Neodragon</string>

@@ -947,7 +947,7 @@
     <string name="flow_i2v_about_gen1">以图片为短视频的第一帧，使用 Wan 2.2 Turbo 按提示词运动。</string>
     <string name="hint_wan_seconds">视频时长（秒），每秒 24 帧；0 生成一张静止图片。在 8 Elite 上，480p 5 秒约需 3 分钟。</string>
     <string name="hint_wan_seconds_gen1">视频时长（秒），每秒 24 帧。越短完成得越快。</string>
-    <string name="hint_wan_size">推荐：1280x704 或 704x1280，Wan 2.2 的设计尺寸。832x480 或 480x832 约快三倍，但可能模糊或变形。任意比例，像素总数不超过 1280x704；超出时另一边会自动缩小。</string>
+    <string name="hint_wan_size">推荐：1280x704 或 704x1280，Wan 2.2 的设计尺寸。832x480 或 480x832 约快三倍，但可能模糊或变形。任意比例，像素总数不超过 1280x704；超出时另一边会自动缩小。8 Gen 2 和 7+ Gen 3 上最大 832x480。</string>
     <string name="hint_wan14_size">推荐：1280x720 或 720x1280，人脸和细节最清晰（8 Elite 上 1 秒约 12 分钟）。可先用 832x480 或 480x832 试想法（1 秒约 5 分钟），但人脸会偏模糊。任意比例，像素总数不超过 1280x720；超出时另一边会自动缩小。</string>
     <string name="hint_wan13_size">832x480 或 480x832 是它的原生尺寸，也是最大尺寸。尺寸越小越快。任意比例，像素总数不超过 832x480；超出时另一边会自动缩小。</string>
     <string name="wan_too_big_seconds">%1$s、%2$s 秒可能超出这台手机 NPU 的承受范围。这个尺寸下大约 %3$s 秒可行</string>
@@ -1396,7 +1396,7 @@
     <string name="cd_fold_log">收起日志</string>
     <string name="cd_open_bar">展开面板</string>
     <string name="cd_fold_bar">收起面板</string>
-    <string name="wan_fun_about">动作迁移：让你的图片像所选视频一样运动（姿势）。如已安装 Wan 2.2 Turbo，则使用它的文本编码器和解码器（约 3.7 GB，否则 7.3 GB）。</string>
+    <string name="wan_fun_about">动作迁移：让你的图片像所选视频一样运动（姿势）。如已安装 Wan 2.2 Turbo，则使用它的文本编码器和解码器（约 3.7 GB，否则 7.4 GB）。</string>
     <string name="video_model">模型</string>
     <string name="video_model_wan">Wan 2.2 Turbo</string>
     <string name="video_model_neodragon">Neodragon</string>
