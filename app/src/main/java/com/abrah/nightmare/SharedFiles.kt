@@ -377,7 +377,8 @@ object SharedFiles {
     /** What a launch folder was made from: name, size and time of each part. Another model under the same name must not read its caches. */
     private const val MADE_FROM = ".made-from"
 
-    internal fun launchDir(viewsRoot: File, dir: File, always: Boolean = false): File {
+    /** ⚠ [link] is a test's on a host that cannot make links: it copies, and throws on a name that is there, as the real one does. */
+    internal fun launchDir(viewsRoot: File, dir: File, always: Boolean = false, link: (target: File, at: File) -> Unit = ::symlink): File {
         val refs = refs(dir).filterValues { it.isFile }
         if (refs.isEmpty() && !always) return dir
         val view = File(viewsRoot, dir.name).apply { mkdirs() }
@@ -423,7 +424,7 @@ object SharedFiles {
      */
     private const val TUNED = "unet.mnnc"
 
-    private fun link(target: File, at: File) {
+    private fun symlink(target: File, at: File) {
         java.nio.file.Files.createSymbolicLink(at.toPath(), target.toPath().toAbsolutePath())
     }
 }

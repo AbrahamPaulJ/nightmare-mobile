@@ -41,6 +41,31 @@ class SharedFilesTest {
         } finally { SharedFiles.ownModels = was }
     }
 
+    /** ⭐ What the GPU was tuned to stays from launch to launch, is never the shared folder's, and goes with another model. On any host. */
+    @Test
+    fun theGpuTuningStaysInTheLaunchFolder() {
+        val dir = dir("Download/Nightmare/models/sdxl_mnn")
+        val unet = part(dir, "unet.mnn")
+        File(dir, "unet.mnnc").writeText("another app's")
+        File(dir, "clip").mkdirs()
+        val root = File(tmp.root, "files/launch/models")
+        fun launch() = SharedFiles.launchDir(root, dir, always = true) { target, at ->
+            if (at.exists()) throw java.nio.file.FileAlreadyExistsException(at.path)
+            if (target.isFile) target.copyTo(at)
+        }
+        val tuned = File(launch(), "unet.mnnc")
+        assertFalse("the shared folder's is not read", tuned.exists())
+        tuned.writeText("ours")
+        // ⚠ A folder of the backend's own under a name the model has too: the launch must not fail on it.
+        File(tuned.parentFile, "clip").mkdirs()
+        assertEquals("ours", File(launch(), "unet.mnnc").readText())
+        assertTrue(File(tuned.parentFile, "unet.mnn").isFile)
+        assertEquals("another app's", File(dir, "unet.mnnc").readText())
+        unet.appendBytes(ByteArray(9))
+        launch()
+        assertFalse("another model's tuning", tuned.exists())
+    }
+
     /** ⚠ Asked of the host by itself: [SharedFiles.launchDir] failing is a failure, not a host without links. */
     private fun assumeLinks() = assumeTrue("no symlinks on this host", runCatching {
         java.nio.file.Files.createSymbolicLink(File(root(), "probe-link").toPath(), root().toPath())
