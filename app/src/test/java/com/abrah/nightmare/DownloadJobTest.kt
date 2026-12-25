@@ -415,4 +415,12 @@ class DownloadJobTest {
             ModelInstaller.parallelMinBytes = min
         }
     }
+
+    /** ⚠ A commute with many gaps: Android's own pauses begin at 30 s and double. */
+    @Test
+    fun itsFirstPauseIsTheShortestAndroidAllows() {
+        vm.installing = "pose-tool"
+        assertEquals(10_000L, job()!!.initialBackoffMillis)
+        assertEquals(JobInfo.BACKOFF_POLICY_EXPONENTIAL, job()!!.backoffPolicy)
+    }
 }

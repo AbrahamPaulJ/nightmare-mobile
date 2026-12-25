@@ -162,6 +162,8 @@ class DownloadJob : JobService() {
                     JobInfo.Builder(JOB_ID, ComponentName(app, DownloadJob::class.java))
                         .setUserInitiated(true)
                         .setRequiredNetwork(network)
+                        // ⚠ Every third stop adds a pause before Android starts it again. The default begins at 30 s. 10 s is the least it takes.
+                        .setBackoffCriteria(10_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
                         .build(),
                 )
             }.onFailure { Log.w(TAG, "asking failed", it) }.getOrNull()
