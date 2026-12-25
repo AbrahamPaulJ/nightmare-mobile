@@ -119,12 +119,12 @@ internal data class MusicCardOffer(val download: Boolean, val use: Boolean, val 
  * ⚠ Pure: [MusicCardOffer] for a model this chip [runs] or not ([ToolRow.supported], which the view model reads from
  * [com.abrah.nightmare.music.MusicNode.runsOn]) and that is [installed] or not. ONE rule for every music card
  * ([MusicModelCard], and an import's): a model the chip does not run offers no download and no Use, and says so while it
- * is not installed. ⚠ Each card wrote its own, and XL's, Flash's and an imported YuE2's kept Use on such a chip (a model
+ * is not installed, or while its text gives no reason of its own ([saysWhy]: an installed Flash below v79). ⚠ Each card wrote its own, and XL's, Flash's and an imported YuE2's kept Use on such a chip (a model
  * downloaded before the chip's NPU was found to get songs wrong, or before this phone's own self-test failed): the Music
  * node's Model list no longer had the model and the run refused it. A control that does nothing is not shown.
  */
-internal fun musicCardOffer(runs: Boolean, installed: Boolean): MusicCardOffer =
-    MusicCardOffer(download = runs && !installed, use = runs && installed, cannotRun = !runs && !installed)
+internal fun musicCardOffer(runs: Boolean, installed: Boolean, saysWhy: Boolean = true): MusicCardOffer =
+    MusicCardOffer(download = runs && !installed, use = runs && installed, cannotRun = !runs && (!installed || !saysWhy))
 
 /**
  * ⭐ The card of a music model that not every chip runs (XL, YuE2, Flash, YuE2's covers): [AddonCard] with what
@@ -140,7 +140,7 @@ private fun MusicModelCard(
     onDelete: () -> Unit,
     onUse: () -> Unit,
 ) {
-    val offer = musicCardOffer(row.supported, row.installed)
+    val offer = musicCardOffer(row.supported, row.installed, saysWhy = row.npuWrong)
     AddonCard(
         title = row.label,
         detail = detail,
@@ -835,7 +835,7 @@ fun ModelsScreen(
                     if (musicFlash != null) add(ModelHit(musicFlash.label, MUSIC_WORDS, musicFlash.installed) {
                         item {
                             MusicModelCard(
-                                musicFlash, stringResource(R.string.music_flash_about), busy, onCancel,
+                                musicFlash, musicDetail(R.string.music_flash_about, musicFlash), busy, onCancel,
                                 onInstall = onInstallMusicFlash,
                                 onDelete = { deletingMusicFlash = true },
                                 onUse = { onUseMusic(com.abrah.nightmare.music.MusicNode.FLASH) },

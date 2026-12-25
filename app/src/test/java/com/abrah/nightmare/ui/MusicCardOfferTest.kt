@@ -29,7 +29,7 @@ class MusicCardOfferTest {
     private val models = listOf(MusicNode.XL, MusicNode.YUE, MusicNode.FLASH)
 
     private fun offer(model: String, on: DeviceProbe.Caps, installed: Boolean): MusicCardOffer =
-        musicCardOffer(MusicNode.runsOn(model, on), installed)
+        musicCardOffer(MusicNode.runsOn(model, on), installed, saysWhy = MusicNode.saysNotHere(model, on, installed))
 
     private val download = MusicCardOffer(download = true, use = false, cannotRun = false)
     private val use = MusicCardOffer(download = false, use = true, cannotRun = false)
@@ -65,7 +65,8 @@ class MusicCardOfferTest {
                 assertEquals("$m on ${phone.soc}", use, offer(m, phone, installed = true))
             }
             assertEquals("Flash on ${phone.soc}", saysItCannotRun, offer(MusicNode.FLASH, phone, installed = false))
-            assertEquals("Flash on ${phone.soc}", onlyDelete, offer(MusicNode.FLASH, phone, installed = true))
+            // ⭐ Installed, it had no Use and not a word why.
+            assertEquals("Flash on ${phone.soc}, installed", saysItCannotRun, offer(MusicNode.FLASH, phone, installed = true))
         }
     }
 

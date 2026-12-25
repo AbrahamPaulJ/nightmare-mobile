@@ -86,7 +86,7 @@ class MusicNotHereTest {
         for (installed in eitherWay) assertTrue(MusicNode.saysNotHere(MusicNode.YUE, gen8s3, installed))
     }
 
-    /** ⚠ The sentence gives one reason, so it is said only where that is the reason: never of a model that runs, never of Flash. */
+    /** ⚠ The sentence gives one reason, so it is said only where that is the reason: never of a model that runs. */
     @Test
     fun itIsSaidOnlyWhereItIsTrue() {
         for (phone in phones) for (installed in eitherWay) {
@@ -96,7 +96,10 @@ class MusicNotHereTest {
                 assertTrue("$m on ${phone.soc}: said where the NPU is not the reason", MusicModel.npuWrong(phone.arch, phone.musicNpuWrong))
             }
             // Flash is also refused below v79 and on a chip nobody knows: its card keeps "this device cannot run it".
-            assertFalse("Flash on ${phone.soc}", MusicNode.saysNotHere(MusicNode.FLASH, phone, installed))
+            assertEquals(
+                "Flash on ${phone.soc}, installed $installed", installed && MusicModel.npuWrong(phone.arch, phone.musicNpuWrong),
+                MusicNode.saysNotHere(MusicNode.FLASH, phone, installed),
+            )
             assertFalse("ACE-Step 1.5 on ${phone.soc}", MusicNode.saysNotHere(MusicNode.TURBO, phone, installed))
         }
     }
@@ -127,6 +130,7 @@ class MusicNotHereTest {
         // ⚠ The control: the card they copy.
         assertTrue("musicDetail(R.string.music_yue_about, musicYue)" in cardOf("YUE"))
         assertTrue("XL's card text goes through musicDetail: ${cardOf("XL")}", "musicDetail(R.string.music_xl_about, musicXl)" in cardOf("XL"))
+        assertTrue("Flash's too", "musicDetail(R.string.music_flash_about, musicFlash)" in cardOf("FLASH"))
         assertTrue(
             "an import's card text too",
             "musicDetail(stringResource(R.string.music_import_about, row.kindLabel), onCpu = false, npuWrong = row.npuWrong)" in cards,
@@ -141,6 +145,7 @@ class MusicNotHereTest {
         val says = "npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere("
         val node = "com.abrah.nightmare.music.MusicNode"
         assertTrue("XL's row", "$says$node.XL, DeviceProbe.caps(), ok)" in body("refreshMusicXl"))
+        assertTrue("Flash's row", "$says$node.FLASH, DeviceProbe.caps(), ok)" in body("refreshMusicFlash"))
         assertTrue("YuE2's row", "$says$node.YUE, DeviceProbe.caps(), ok)" in body("refreshMusicYue"))
         assertTrue("the covers' row", "$says$node.YUE, DeviceProbe.caps(), ok)" in body("refreshMusicCover"))
         assertTrue("an import's row", "${says}mi.idOf(name), DeviceProbe.caps(), installed = true)" in body("refreshMusicImports"))

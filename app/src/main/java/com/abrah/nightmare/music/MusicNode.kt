@@ -141,13 +141,15 @@ object MusicNode : NodeType {
      * - YuE2, its covers and an imported YuE2 wherever they do not run, [installed] or not ([MusicModel.yueRuns]).
      * - XL once it is installed (review round four): its card has no Use there and said nothing. Not installed, it keeps
      *   "this device cannot run it" alone. [MusicModel.xlRuns] refuses a known chip for that NPU and nothing else.
-     * ⚠ Never Flash: it is also refused below v79 and on a chip nobody knows ([MusicModel.flashRuns]), where the sentence
-     * would not be true. ACE-Step 1.5 and an imported one run everywhere.
+     * - Flash once it is installed, and only where that NPU is wrong. ⚠ It is also refused below v79 and on a chip nobody knows
+     *   ([MusicModel.flashRuns]), where the sentence would not be true: there its card says "this device cannot run it".
+     * ACE-Step 1.5 and an imported one run everywhere.
      */
     fun saysNotHere(model: String?, caps: DeviceProbe.Caps, installed: Boolean): Boolean = when {
         runsOn(model, caps) -> false
         isYue(model) -> true
         model == XL -> installed
+        isFlash(model) -> installed && MusicModel.npuWrong(caps.arch, caps.musicNpuWrong)
         else -> false
     }
 
