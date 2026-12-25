@@ -66,6 +66,7 @@ jobs:
           export OBJ=/tmp/obj233; both "233 a failed text encode" "$T/233-encode-failed/run.sh" ""
           if grep -q '/287-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/287-decode-frames/run.sh" /tmp/old /tmp/new || { echo "::error::287, a clip decoded in frames, fails"; BAD=1; }; fi
           if grep -q '/288-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/288-text-key/run.sh" /tmp/new || { echo "::error::288, the text key, fails"; BAD=1; }; fi
+          if grep -q '/289-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/289-decode-whole/run.sh" /tmp/old /tmp/new || { echo "::error::289, the whole decode, fails"; BAD=1; }; fi
           bash "$T/232-wan-npu-decode/run.sh" /tmp/new || { echo "::error::232, the Wan decoder's fall-back, fails"; BAD=1; }
           if grep -q '/250-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/250-decode-flat/run.sh" /tmp/new || { echo "::error::250, a flat decode, fails"; BAD=1; }; fi
           if grep -q '/251-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/251-philox/run.sh" /tmp/old /tmp/new || { echo "::error::251, the noise, fails"; BAD=1; }; fi
