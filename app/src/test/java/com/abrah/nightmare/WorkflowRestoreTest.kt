@@ -216,18 +216,17 @@ class WorkflowRestoreTest {
 
     /**
      * ⚠⚠ And Run is still refused during one OF A MODEL IT LOADS (since GitHub #68 every other run goes ahead,
-     * `RunBesideDownloadTest`) — with a sentence that names the download. "already running" was true and
+     * `RunBesideDownloadTest`) — with that model's own popup, which names it and shows how far it is. "already running" was true and
      * useless: nothing was running that the user had started or could see from the canvas.
      */
     @Test
     fun runDuringADownloadSaysWhatIsDownloading() {
         val vm = HarnessViewModel(app)
-        vm.importModel(android.net.Uri.parse("content://nothing/here"), vm.canvasModels().first())
+        val own = vm.canvasModels().first()
+        vm.importModel(android.net.Uri.parse("content://nothing/here"), own)
         vm.runCanvas()
-        assertTrue(
-            "the refusal must name the download: ${vm.runError}",
-            vm.runError.orEmpty().contains("downloading"),
-        )
+        assertEquals("the popup is that model's: ${vm.runError}", own, vm.missingModel?.installId)
+        assertEquals("and no line beside it", null, vm.runError)
         settle()
     }
 
