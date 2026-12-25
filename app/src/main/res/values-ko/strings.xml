@@ -1799,6 +1799,8 @@
     <string name="run_on_npu_detail">Snapdragon NPU.</string>
     <string name="run_on_auto_int8_detail">앱이 정합니다. 이 폰에서는: %1$s. 16비트보다 빠르지만 같은 시드에서도 그림이 조금 달라집니다. 16비트로 실행하려면 NPU를 선택하세요.</string>
     <string name="run_on_npu_16bit_detail">Snapdragon NPU(16비트). INT8보다 느리고, 같은 시드라도 그림이 조금 다릅니다.</string>
+    <string name="run_on_auto_int8_video_detail">앱이 정합니다. 이 폰에서는: %1$s. 16비트보다 빠르지만 같은 시드에서도 클립이 조금 달라집니다. 16비트로 실행하려면 NPU를 선택하세요.</string>
+    <string name="run_on_npu_16bit_video_detail">Snapdragon NPU(16비트). INT8보다 느리고, 같은 시드에서도 클립이 조금 달라집니다.</string>
     <string name="run_on_int8">NPU, 더 빠름 (INT8)</string>
     <string name="run_on_int8_detail">더 빠릅니다. 같은 시드에서도 그림이 조금 달라집니다.</string>
     <string name="run_on_int8_video_detail">큰 크기의 클립에서 더 빠릅니다. 같은 시드에서도 클립이 조금 달라집니다.</string>

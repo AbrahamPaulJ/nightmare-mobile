@@ -1780,6 +1780,8 @@
     <string name="run_on_npu_detail">NPU Snapdragon.</string>
     <string name="run_on_auto_int8_detail">Выбирает приложение. На этом телефоне: %1$s, быстрее 16-битного режима, но при том же сиде картинка немного другая. Для 16 бит выберите NPU.</string>
     <string name="run_on_npu_16bit_detail">NPU Snapdragon в 16-битном режиме. Медленнее, чем INT8. При том же сиде картинка немного другая.</string>
+    <string name="run_on_auto_int8_video_detail">Выбирает приложение. На этом телефоне: %1$s, быстрее 16-битного режима. При том же сиде клип немного отличается. Для 16 бит выберите NPU.</string>
+    <string name="run_on_npu_16bit_video_detail">NPU Snapdragon в 16-битном режиме. Медленнее, чем INT8. При том же сиде клип немного отличается.</string>
     <string name="run_on_int8">NPU, быстрее (INT8)</string>
     <string name="run_on_int8_detail">Быстрее. При том же сиде картинка немного меняется.</string>
     <string name="run_on_int8_video_detail">Быстрее для больших клипов. При том же сиде клип немного отличается.</string>
