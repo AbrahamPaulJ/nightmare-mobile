@@ -63,9 +63,11 @@ object MossGrid {
                 p[i] = v * COS[k]
                 q[i] = v * SIN[k]
             }
+            // ⚠ Only the samples inside the picture (GitHub #222): these are already times COS or SIN, so a repeated edge sample
+            // counts up to 32 times instead of averaging out, and a grid that is not there was "taken away" along the edges.
             for (z in arrayOf(p, q)) {
-                box(z, t, w, h, ALONG, down)
-                box(t, z, w, h, ACROSS, !down)
+                box(z, t, w, h, ALONG, down, inside = true)
+                box(t, z, w, h, ACROSS, !down, inside = true)
             }
             for (y in 0 until h) for (x in 0 until w) {
                 val i = y * w + x
@@ -76,8 +78,8 @@ object MossGrid {
         }
     }
 
-    /** The average of [n] samples along y ([down]) or x, the edges repeated. */
-    private fun box(src: FloatArray, dst: FloatArray, w: Int, h: Int, n: Int, down: Boolean) {
+    /** The average of [n] samples along y ([down]) or x: the edges repeated, or ([inside]) only the samples there are. */
+    private fun box(src: FloatArray, dst: FloatArray, w: Int, h: Int, n: Int, down: Boolean, inside: Boolean = false) {
         val len = if (down) h else w
         val lines = if (down) w else h
         val step = if (down) w else 1
@@ -86,6 +88,16 @@ object MossGrid {
         for (l in 0 until lines) {
             val base = l * line
             var s = 0.0
+            if (inside) {
+                for (k in 0 until minOf(len, n - r)) s += src[base + k * step]
+                for (i in 0 until len) {
+                    val from = i - r
+                    dst[base + i * step] = (s / (minOf(len, from + n) - maxOf(0, from))).toFloat()
+                    if (from + n < len) s += src[base + (from + n) * step]
+                    if (from >= 0) s -= src[base + from * step]
+                }
+                continue
+            }
             for (k in -r until -r + n) s += src[base + k.coerceIn(0, len - 1) * step]
             for (i in 0 until len) {
                 dst[base + i * step] = (s / n).toFloat()

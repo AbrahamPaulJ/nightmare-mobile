@@ -131,4 +131,53 @@ class HexMossTest {
         assertNull("off the route the file is never read", MossPreview.orSent(null, onRoute = false) { error("read") })
         assertNull("a file that cannot be read is no picture", MossPreview.orSent(null, onRoute = true) { error("half written") })
     }
+
+    /** No grid, a little noise, and an outermost pixel that differs from the one beside it: what the repeated edge sample blew up. */
+    private fun rimmed() = java.util.Random(222).let { r ->
+        picture().also { a ->
+            for (i in a.indices) {
+                val rim = i % w == 0 || i % w == w - 1 || i / w == 0 || i / w == h - 1
+                a[i] = 60f + a[i] / 2 + (if (rim) 10f else 0f) + 4f * r.nextGaussian().toFloat()
+            }
+        }
+    }
+
+    /** Strength of 4 px lines that keep their place, in the outer 32 px of each side (left, right, top, bottom). */
+    private fun lines(a: FloatArray): List<Double> {
+        fun side(across: Int, from: Int, at: (Int, Int) -> Float): Double =
+            (0 until across / 24).map { s ->
+                val m = DoubleArray(32) { k -> (0 until 24).sumOf { at(from + k, s * 24 + it).toDouble() } / 24 }
+                val mean = m.average()
+                var re = 0.0; var im = 0.0; var sum = 0.0
+                for (k in 0 until 32) {
+                    val win = 0.5 - 0.5 * cos(2 * PI * k / 31)
+                    re += (m[k] - mean) * win * cos(PI * k / 2); im += (m[k] - mean) * win * kotlin.math.sin(PI * k / 2); sum += win
+                }
+                2 * sqrt(re * re + im * im) / sum
+            }.sorted().let { it[it.size / 2] }
+        val col = { x: Int, y: Int -> a[y * w + x] }
+        val row = { y: Int, x: Int -> a[y * w + x] }
+        return listOf(side(h, 0, col), side(h, w - 32, col), side(w, 0, row), side(w, h - 32, row))
+    }
+
+    /** ⭐ GitHub #222: the filter itself drew 4 px lines along the edges of a picture that had none. */
+    @Test
+    fun aPictureWithoutAGridGetsNoLinesAtItsEdges() {
+        val a = rimmed()
+        val before = lines(a)
+        MossGrid.clean(a, w, h)
+        val after = lines(a)
+        for (s in before.indices) assertTrue("side $s: $before became $after", after[s] <= before[s] + 0.6)
+    }
+
+    @Test
+    fun aGridGoesAtTheEdgesToo() {
+        val a = rimmed()
+        for (i in a.indices) a[i] += 3f * cos(PI * (i % w + 1) / 2).toFloat() + 3f * cos(PI * (i / w + 1) / 2).toFloat()
+        val before = lines(a)
+        assertTrue("the control: the grid is there, $before", before.all { it > 2.0 })
+        MossGrid.clean(a, w, h)
+        val after = lines(a)
+        for (s in after.indices) assertTrue("side $s: $before became $after", after[s] < 1.0)
+    }
 }
