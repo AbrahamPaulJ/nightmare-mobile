@@ -123,7 +123,7 @@ Results) saves the frame on screen to the gallery as a picture.
 *Your picture moving like a video you choose: its pose, frame by frame.*
 
 **Needs** an 8 Gen 2 or newer (experimental on the 8 Gen 2, 7+ Gen 3, 8s Gen 3, 8s Gen 4 and 7 Gen 4), and Wan 2.2 Fun Control: about 3.7 GB with Wan 2.2 Turbo installed (it borrows Turbo's text
-encoder and decoder), 7.3 GB without. **Models → Video → Wan 2.2 Fun Control → Download.**
+encoder and decoder), 7.4 GB without. **Models → Video → Wan 2.2 Fun Control → Download.**
 
 **Nodes:** Prompt, Image (who moves) and **Video** (the moving clip) → Motion transfer → Output.
 
