@@ -871,4 +871,45 @@ class DownloadKeepsGoingTest {
             assertArrayEquals(body, d.readBytes())
         }
     }
+
+    /**
+     * ⭐ Stopped while bytes arrive on a connection the server keeps open: the client closes it itself, and nothing more comes
+     * in during the wait. ⚠ One connection only: how fast the four of a large file close is Android's own, seen on a phone.
+     */
+    @Test
+    fun aStopInTheMiddleOfTheBytesClosesTheConnection() {
+        oneConnection()
+        val d = dest()
+        val held = java.util.concurrent.atomic.AtomicBoolean()
+        val before = AtomicLong(-1)
+        val after = AtomicLong(-2)
+        val asksDuring = AtomicInteger(-1)
+        val naps = AtomicInteger()
+        ModelInstaller.onHold = { held.get() }
+        reply = { ask ->
+            if (ask.n == 1) Reply.Open(CUT, drips = true) {
+                until { part(d).length() >= CUT }
+                held.set(true)
+            } else Reply.Bytes()
+        }
+        ModelInstaller.nap = {
+            Thread.sleep(1)
+            if (held.get()) {
+                val k = naps.incrementAndGet()
+                if (k == 1) before.set(part(d).length())
+                if (k == 300) {
+                    after.set(part(d).length())
+                    asksDuring.set(asks.get())
+                    until { closed.get() >= 1 }
+                    held.set(false)
+                }
+            }
+        }
+        assertNull(fetch(d))
+        assertArrayEquals(body, d.readBytes())
+        assertEquals("closed by the client", 1, closed.get())
+        assertEquals("nothing arrived during the wait", before.get(), after.get())
+        assertTrue("stopped in the middle of the file", after.get() in CUT until n)
+        assertEquals("nothing was asked during it", 1, asksDuring.get())
+    }
 }
