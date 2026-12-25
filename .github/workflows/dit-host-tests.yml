@@ -14,7 +14,7 @@ permissions:
 jobs:
   host:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       LIST: ${{ inputs.list || (endsWith(github.ref_name, '-gpu') && 'series-gpu' || 'series') }}
     steps:
@@ -31,9 +31,9 @@ jobs:
               *.sdcpp.patch) patch -s -F0 -p1 -d "$1" < "$GITHUB_WORKSPACE/$p" ;;
             esac; done; }
           ALL=$(grep -v '^#' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST" | tr -s ' \r' '\n')
-          NEW=$(grep -E '/2(1[3-9]|2[01]|[567][0-9])-' <<< "$ALL"); echo "$NEW"
+          NEW=$(grep -E '/2(1[3-9]|2[01]|33|[567][0-9])-' <<< "$ALL"); echo "$NEW"
           mkdir /tmp/old && cp -r "$S/." /tmp/old/
-          put /tmp/old $(grep -vE '/2(1[3-9]|2[01]|[567][0-9])-' <<< "$ALL")
+          put /tmp/old $(grep -vE '/2(1[3-9]|2[01]|33|[567][0-9])-' <<< "$ALL")
           cp -r /tmp/old /tmp/new; put /tmp/new $NEW
       - name: ggml for the host
         run: |
@@ -63,6 +63,7 @@ jobs:
           both "220 the rank of a LoRA" rank ""
           both "221 convolution weights" "$T/221-conv-tiles/run.sh" /ggml
           both "217 decode check" "$T/217-decode-check/run.sh" ""
+          export OBJ=/tmp/obj233; both "233 a failed text encode" "$T/233-encode-failed/run.sh" ""
           bash "$T/232-wan-npu-decode/run.sh" /tmp/new || { echo "::error::232, the Wan decoder's fall-back, fails"; BAD=1; }
           if grep -q '/250-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/250-decode-flat/run.sh" /tmp/new || { echo "::error::250, a flat decode, fails"; BAD=1; }; fi
           if grep -q '/251-' "$GITHUB_WORKSPACE/backend-patches/dit/$LIST"; then bash "$T/251-philox/run.sh" /tmp/old /tmp/new || { echo "::error::251, the noise, fails"; BAD=1; }; fi

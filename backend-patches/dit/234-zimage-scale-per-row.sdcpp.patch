@@ -1,0 +1,20 @@
+nightmare (dit/234): Z-Image's feed-forward builds its two branches apart when an fp8 weight has one scale per output. 164 gave such a scale to an op that
+takes one per weight and asserts it, so the engine stopped at the first step; with a LoRA it did not. Both engines. Test: blocks-cpu/run.sh (zimage fp8row).
+
+diff --git a/src/model/diffusion/z_image.hpp b/src/model/diffusion/z_image.hpp
+--- a/src/model/diffusion/z_image.hpp
++++ b/src/model/diffusion/z_image.hpp
+@@ -304,8 +304,11 @@
+                         return nullptr;
+                     };
+                 };
+-                w1->forward_fused(ctx, x, plain(&gate_w), true);
+-                w3->forward_fused(ctx, x, plain(&up_w), true);
++                auto one_scale = [](ggml_tensor* s) { return s == nullptr || ggml_nelements(s) == 1; };  // dit/234: the op takes one a weight, and asserts it
++                if (one_scale(w1->weight_scale()) && one_scale(w3->weight_scale())) {
++                    w1->forward_fused(ctx, x, plain(&gate_w), true);
++                    w3->forward_fused(ctx, x, plain(&up_w), true);
++                }
+                 if (gate_w != nullptr && up_w != nullptr && gate_w->type == up_w->type && (w1->weight_scale() == nullptr) == (w3->weight_scale() == nullptr)) {
+                     ggml_tensor* h = ggml_mul_mat_ex_swiglu(ctx->ggml_ctx, gate_w, up_w, x);
+                     if (w1->weight_scale() != nullptr) {
