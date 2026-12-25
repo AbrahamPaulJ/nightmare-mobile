@@ -84,4 +84,14 @@ jobs:
           run split char 0.5 1 0
           run split char 1.0 1 1
           run split duo 1.0 1 0
+          echo "== strength 0 is plain MOSS, a style is refused"
+          cli() { timeout 900 /tmp/cli --diffusion-model $WORK/moss_split.safetensors --vae $WORK/vae.safetensors -W 512 -H 512 --steps 1 --cfg-scale 1 \
+            --sampling-method euler --rng cpu -s 7 --diffusion-fa -t 4 -v -p "a person" "$@"; }
+          export NM_TEST_CONTEXT=$WORK/context.bin
+          cli -o /tmp/plain.png > /tmp/l1 2>&1 && NM_SNAPREF=$WORK/engine.safetensors NM_SNAPREF_STRENGTH=0 cli -r $WORK/ref1.png -o /tmp/zero.png > /tmp/l2 2>&1 || { tail -15 /tmp/l1 /tmp/l2; bad=1; }
+          python -c "
+          import numpy as np; from PIL import Image
+          a, b = (np.asarray(Image.open(f'/tmp/{n}.png')) for n in ('plain', 'zero')); print('same picture:', (a == b).all(), 'spread', a.std()); raise SystemExit(not (a == b).all())" || bad=1
+          NM_SNAPREF=$WORK/engine.safetensors NM_SNAPREF_MODE=style cli -r $WORK/ref1.png -o /tmp/style.png > /tmp/l3 2>&1
+          grep -a "takes one character" /tmp/l3 && [ ! -e /tmp/style.png ] || { echo "a style was drawn"; bad=1; }
           exit $bad

@@ -40,6 +40,14 @@ int main() {
     check(MossSnapRef::kept_tokens(MossSnapRef::read_pgm(file), 2, 1).size() == 2, "a mask that finds nothing keeps every token");
     write("P5 4 2 255\n", {0, 255, 0, 0, 255, 0, 0, 0});
     check(MossSnapRef::kept_tokens(MossSnapRef::read_pgm(file), 8, 4) == V({2, 3, 10, 11, 16, 17, 24, 25}), "a mask smaller than the tokens");
+    px.assign(62 * 32, 0);  // 62 x 32 on 48 x 32: 7 columns cut on the left, so the first token is columns 7 to 22. Squeezed, it would be 0 to 19
+    for (int y = 0; y < 32; y++) for (int x = 7; x < 15; x++) px[y * 62 + x] = 255;
+    write("P5 62 32 255\n", px);
+    check(MossSnapRef::kept_tokens(MossSnapRef::read_pgm(file), 3, 2) == V({0, 3}), "the mask is cut as the picture is");
+    auto fit = [](int w, int h, int rw, int rh) { const auto f = MossSnapRef::cover(w, h, rw, rh); return std::vector<int64_t>{f.w, f.h, f.x, f.y}; };
+    using F = std::vector<int64_t>;
+    check(fit(1000, 1500, 576, 880) == F({587, 880, 5, 0}) && fit(1500, 1000, 880, 576) == F({880, 587, 0, 5}) && fit(512, 768, 512, 768) == F({512, 768, 0, 0}),
+          "scaled to cover, cut in the middle");
     write("P5 64 32 255\n", std::vector<uint8_t>(9, 255));
     check(MossSnapRef::read_pgm(file).px.empty(), "a file cut short is no mask");
     write("P6 4 2 255\n", px);
@@ -56,7 +64,10 @@ int main() {
     check(same, "the kept rows, each head times its gain, at their place");
 
     auto strength = [](const char* s) { s ? setenv("NM_SNAPREF_STRENGTH", s, 1) : unsetenv("NM_SNAPREF_STRENGTH"); return MossSnapRef::strength(); };
-    check(strength(nullptr) == 1 && strength("x") == 1 && strength("0") == 1 && strength("nan") == 1, "nonsense is the trained strength");
+    check(strength(nullptr) == 1 && strength("x") == 1 && strength("nan") == 1 && strength("-1") == 1, "nonsense is the trained strength");
+    check(strength("0") == 0 && strength("0.0") == 0, "0 is no reading at all");
+    auto known = [](const char* m) { m ? setenv("NM_SNAPREF_MODE", m, 1) : unsetenv("NM_SNAPREF_MODE"); return MossSnapRef::mode_known(); };
+    check(!known("style") && !known("cs") && !known("x") && known("char") && known("duo") && known(nullptr), "a style or a mix is no character");
     check(strength("0.5") == 0.5f && strength("9") == 2 && strength("0.001") == 0.05f, "linear, held to 0.05 .. 2");
     auto pixels = [](const char* s) { s ? setenv("NM_SNAPREF_PIXELS", s, 1) : unsetenv("NM_SNAPREF_PIXELS"); return MossSnapRef::max_pixels(); };
     check(pixels(nullptr) == 524288 && pixels("9999999") == 524288 && pixels("393216") == 393216, "never more than half a megapixel");

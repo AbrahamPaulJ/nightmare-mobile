@@ -1,5 +1,19 @@
+diff --git a/src/model/diffusion/model.hpp b/src/model/diffusion/model.hpp
+index 360f08e..ac9ca53 100644
+--- a/src/model/diffusion/model.hpp
++++ b/src/model/diffusion/model.hpp
+@@ -212,6 +212,9 @@ public:
+ 
+     // Wan 2.2 Fun 5B Control: takes 100 conditioning channels (c_concat) and a reference latent.
+     virtual bool wan_fun_control() const { return false; }
++
++    // nightmare (dit/280): a text encoding comes that no cache holds. What this model keeps beside its weights may go.
++    virtual void before_text_encoder() {}
+ };
+ 
+ #endif  // __SD_MODEL_DIFFUSION_MODEL_HPP__
 diff --git a/src/model/diffusion/moss_image.hpp b/src/model/diffusion/moss_image.hpp
-index 728831a..7b163cf 100644
+index 728831a..69c9786 100644
 --- a/src/model/diffusion/moss_image.hpp
 +++ b/src/model/diffusion/moss_image.hpp
 @@ -8,6 +8,7 @@
@@ -201,12 +215,13 @@ index 728831a..7b163cf 100644
      };
  
      struct MOSSImageRunner : public DiffusionModelRunner {
-@@ -501,6 +599,41 @@ namespace MOSSImage {
+@@ -501,6 +599,42 @@ namespace MOSSImage {
          Model model;
          std::vector<float> pe_data, time_data, ref_pe_data, time0_data;
  
 +        // nightmare (dit/280): SnapRef. The reader pass runs under the user's LoRAs plus the read stream; q of the read under the
-+        // user's plus the draw stream; everything else under the user's alone. K and V stay on the backend between renders.
++        // user's plus the draw stream; everything else under the user's alone. K and V stay on the backend until
++        // another picture, strength or LoRA comes, or the text encoder.
 +        struct SnapRefState {
 +            std::shared_ptr<WeightAdapter> read_adapter;
 +            std::shared_ptr<WeightAdapter> draw_adapter;
@@ -243,7 +258,7 @@ index 728831a..7b163cf 100644
          MOSSImageRunner(ggml_backend_t backend, const String2TensorStorage& weights, const std::string& prefix, std::shared_ptr<RunnerWeightManager> weight_manager = nullptr)
              : DiffusionModelRunner(backend, prefix, weight_manager), config(MOSSImageConfig::detect_from_weights(weights, prefix)), model(config) {
              model.init(params_ctx, weights, prefix);
-@@ -511,11 +644,192 @@ namespace MOSSImage {
+@@ -511,11 +645,227 @@ namespace MOSSImage {
              model.get_param_tensors(tensors, prefix);
          }
  
@@ -342,6 +357,26 @@ index 728831a..7b163cf 100644
 +            return entry;
 +        }
 +
++        // The read is a flash attention of f32 queries on f16 keys. A backend that does not take it is told so before anything is read.
++        bool can_read(int64_t image, int64_t reference) const {
++            const int64_t heads = config.dim / config.head_dim;
++            ggml_context* c     = ggml_init({8 * ggml_tensor_overhead(), nullptr, true});
++            ggml_tensor* q      = ggml_new_tensor_3d(c, GGML_TYPE_F32, config.head_dim, image, heads);
++            ggml_tensor* k      = ggml_new_tensor_3d(c, GGML_TYPE_F16, config.head_dim, reference, heads);
++            ggml_tensor* v      = ggml_new_tensor_3d(c, GGML_TYPE_F16, config.head_dim, reference, heads);
++            const bool ok       = ggml_backend_supports_op(runtime_backend, ggml_flash_attn_ext(c, q, k, v, nullptr, 1.f / sqrtf((float)config.head_dim), 0, 0));
++            ggml_free(c);
++            return ok;
++        }
++
++        // The text encoder is the largest load of a MOSS picture, so K and V do not stay beside it: the next step reads the picture again.
++        void before_text_encoder() override {
++            if (!snapref.reading_key.empty()) {
++                LOG_INFO("snapref: the reading is dropped, the text encoder comes");
++                drop_reading();
++            }
++        }
++
 +        // Reads the pictures unless what is kept is already theirs. Then only the character's tokens are held, the pictures one after
 +        // the other, V times each head's gain.
 +        bool read_references(int n_threads, const std::vector<sd::Tensor<float>>& refs) {
@@ -372,44 +407,54 @@ index 728831a..7b163cf 100644
 +            }
 +            const int64_t t0 = ggml_time_ms();
 +            drop_reading();
-+            std::vector<Kept> ks(keep.size()), vs(keep.size());
 +            int64_t total = 0, seen = 0;
 +            for (size_t p = 0; p < keep.size(); p++) {
++                total += (int64_t)keep[p].size();
++                seen += refs[first + p].shape()[0] * refs[first + p].shape()[1];
++            }
++            // One picture after the other: read, cut to its character, let go. So never more than one whole picture is held.
++            const int64_t heads = config.dim / config.head_dim;
++            std::vector<ggml_fp16_t> in;
++            std::vector<std::vector<ggml_fp16_t>> cut[2] = {std::vector<std::vector<ggml_fp16_t>>(config.depth), std::vector<std::vector<ggml_fp16_t>>(config.depth)};
++            int64_t at                                   = 0;
++            for (size_t p = 0; p < keep.size(); p++) {
++                Kept whole[2];
 +                std::vector<MossSnapRef::Layout> layout;
-+                if (!read_picture(n_threads, refs[first + p], ks[p], vs[p], layout) || (p > 0 && layout != snapref.layout)) {
++                if (!read_picture(n_threads, refs[first + p], whole[0], whole[1], layout) || (p > 0 && layout != snapref.layout)) {
 +                    drop_reading();
 +                    return false;
 +                }
 +                snapref.layout = std::move(layout);
-+                total += (int64_t)keep[p].size();
-+                seen += refs[first + p].shape()[0] * refs[first + p].shape()[1];
-+            }
-+            const int64_t heads = config.dim / config.head_dim;
-+            size_t bytes        = 0;
-+            std::vector<ggml_fp16_t> in, out(config.dim * total);
-+            for (int64_t i = 0; i < config.depth; i++) {
-+                std::vector<float> gain(snapref.lam.begin() + i * heads, snapref.lam.begin() + (i + 1) * heads);
-+                for (auto& g : gain) {
-+                    g *= s;
-+                }
-+                for (int side = 0; side < 2; side++) {
-+                    int64_t at = 0;
-+                    for (size_t p = 0; p < keep.size(); p++) {
-+                        auto& entry = (side == 0 ? ks : vs)[p][i];
++                for (int64_t i = 0; i < config.depth; i++) {
++                    std::vector<float> gain(snapref.lam.begin() + i * heads, snapref.lam.begin() + (i + 1) * heads);
++                    for (auto& g : gain) {
++                        g *= s;
++                    }
++                    for (int side = 0; side < 2; side++) {
++                        auto& entry = whole[side][i];
 +                        in.resize(ggml_nelements(entry->tensor));
 +                        ggml_backend_tensor_get(entry->tensor, in.data(), 0, ggml_nbytes(entry->tensor));
++                        const int64_t tokens = entry->tensor->ne[1];
++                        entry.reset();  // the whole one goes before its share is made
 +                        MossSnapRef::dump((p == 0 ? "" : "r" + std::to_string(p) + "_") + (side == 0 ? "k" : "v") + std::to_string(i) + ".bin",
 +                                          in.data(), in.size() * sizeof(ggml_fp16_t));
-+                        MossSnapRef::gather(in.data(), config.head_dim, entry->tensor->ne[1], heads, keep[p], side == 0 ? nullptr : gain.data(), out.data(), at, total);
-+                        at += (int64_t)keep[p].size();
-+                        entry.reset();  // the whole one goes before its share is held
++                        cut[side][i].resize(config.dim * total);
++                        MossSnapRef::gather(in.data(), config.head_dim, tokens, heads, keep[p], side == 0 ? nullptr : gain.data(), cut[side][i].data(), at, total);
 +                    }
-+                    auto kept = hold(out, total, (side == 0 ? "snapref.k." : "snapref.v.") + std::to_string(i));
++                }
++                cache_.held = 0;
++                at += (int64_t)keep[p].size();
++            }
++            size_t bytes = 0;
++            for (int64_t i = 0; i < config.depth; i++) {
++                for (int side = 0; side < 2; side++) {
++                    auto kept = hold(cut[side][i], total, (side == 0 ? "snapref.k." : "snapref.v.") + std::to_string(i));
 +                    if (kept == nullptr) {
 +                        LOG_ERROR("snapref: no memory for the reference's K and V");
 +                        drop_reading();
 +                        return false;
 +                    }
++                    std::vector<ggml_fp16_t>().swap(cut[side][i]);
 +                    bytes += ggml_nbytes(kept->tensor);
 +                    (side == 0 ? snapref.k : snapref.v).push_back(std::move(kept));
 +                }
@@ -427,7 +472,12 @@ index 728831a..7b163cf 100644
                  return {};
              }
 +            // nightmare (dit/280): the negative of a CFG run comes without pictures and is plain MOSS, as trained
-+            const bool snap = MossSnapRef::enabled() && inputs.ref_latents != nullptr && !inputs.ref_latents->empty();
++            const bool pictures = MossSnapRef::enabled() && inputs.ref_latents != nullptr && !inputs.ref_latents->empty();
++            const bool snap     = pictures && MossSnapRef::strength() > 0;
++            if (snap && !can_read(inputs.x->shape()[0] * inputs.x->shape()[1], inputs.ref_latents->back().shape()[0] * inputs.ref_latents->back().shape()[1])) {
++                LOG_ERROR("snapref: this engine cannot read a character from a picture on this chip");
++                return {};
++            }
 +            if (snap && (snapref.read_adapter == nullptr || !read_references(n_threads, *inputs.ref_latents))) {
 +                LOG_ERROR("snapref: the reference could not be read");
 +                return {};
@@ -436,7 +486,7 @@ index 728831a..7b163cf 100644
              std::vector<int> skip;
              if (auto extra = std::get_if<SkipLayerDiffusionExtra>(&inputs.extra)) {
                  if (extra->skip_layers) {
-@@ -538,7 +852,7 @@ namespace MOSSImage {
+@@ -538,7 +888,7 @@ namespace MOSSImage {
                          pos[2] = float(token / w) - float(h - 1) / 2.f;
                          pos[3] = float(token % w) - float(w - 1) / 2.f;
                      }
@@ -445,16 +495,16 @@ index 728831a..7b163cf 100644
                  }
                  pe_data = Rope::embed_nd(ids, 1, 10000.f, std::vector<int>(4, static_cast<int>(config.head_dim / 4)));
                  time_data.resize(config.freq_dim);
-@@ -555,7 +869,7 @@ namespace MOSSImage {
+@@ -555,7 +905,7 @@ namespace MOSSImage {
                  // positions (axis 0 = reference index + 1, axis 1 = 0, rows/columns centred) and t = 0.
                  std::vector<ggml_tensor*> refs;
                  ggml_tensor *ref_pe = nullptr, *time0 = nullptr;
 -                if (inputs.ref_latents != nullptr && inputs.ref_image_params.pass_to_dit && !inputs.ref_latents->empty()) {
-+                if (!snap && inputs.ref_latents != nullptr && inputs.ref_image_params.pass_to_dit && !inputs.ref_latents->empty()) {
++                if (!pictures && inputs.ref_latents != nullptr && inputs.ref_image_params.pass_to_dit && !inputs.ref_latents->empty()) {
                      std::vector<std::vector<float>> rids;
                      for (size_t r = 0; r < inputs.ref_latents->size(); ++r) {
                          auto t = make_input((*inputs.ref_latents)[r]);
-@@ -582,10 +896,41 @@ namespace MOSSImage {
+@@ -582,10 +932,41 @@ namespace MOSSImage {
                      }
                  }
                  auto ctx = get_context();
@@ -500,10 +550,10 @@ index 728831a..7b163cf 100644
  }  // namespace MOSSImage
 diff --git a/src/model/diffusion/moss_snapref.hpp b/src/model/diffusion/moss_snapref.hpp
 new file mode 100644
-index 0000000..49d7bb0
+index 0000000..7eb40ed
 --- /dev/null
 +++ b/src/model/diffusion/moss_snapref.hpp
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,168 @@
 +#ifndef __SD_MODEL_DIFFUSION_MOSS_SNAPREF_HPP__
 +#define __SD_MODEL_DIFFUSION_MOSS_SNAPREF_HPP__
 +
@@ -515,15 +565,20 @@ index 0000000..49d7bb0
 +// lam and the strength are folded into V when it is kept, so a step pays nothing for them. Inert without NM_SNAPREF.
 +//   NM_SNAPREF           the adapter as the app converts it: moss_snapref.{read,draw}.layers.N.X.{lora_down,lora_up}, .lam, .role;
 +//                        for two characters the same under moss_snapref.multi.
-+//   NM_SNAPREF_MODE      char (default), or duo: two pictures, a person each
-+//   NM_SNAPREF_STRENGTH  linear, 1 (default) as trained, 0.05 to 2
++//   NM_SNAPREF_MODE      char (default), or duo: two pictures, a person each. Any other is refused: the file's style side is not built
++//   NM_SNAPREF_STRENGTH  linear, 1 (default) as trained, 0.05 to 2; 0: plain MOSS. The weight the author's node gives one picture
++//                        multiplies its strength, so it goes in here
 +//   NM_SNAPREF_PIXELS    the reference is shrunk, never enlarged, to this area (default and most: 0.5 megapixels, as trained)
 +//   NM_SNAPREF_KEEP      a grey picture (binary PGM, any size) that is white where the character is: only those tokens are kept, as
 +//                        trained. The second picture's is the same path + ".2". Read again for every picture. None: all are kept
 +//   NM_SNAPREF_DUMP      a folder for the parity test
 +
++#include <algorithm>
++#include <cmath>
 +#include <cstdint>
 +#include <cstdio>
++#include <cstdlib>
++#include <cstring>
 +#include <functional>
 +#include <string>
 +#include <vector>
@@ -548,8 +603,27 @@ index 0000000..49d7bb0
 +    }
 +    inline float strength() {
 +        const char* p  = env("NM_SNAPREF_STRENGTH");
-+        const double s = p != nullptr ? atof(p) : 1.0;
++        char* end      = nullptr;
++        const double s = p != nullptr ? strtod(p, &end) : 1.0;
++        if (p != nullptr && end != p && s == 0) {
++            return 0.f;
++        }
 +        return s > 0 ? (float)std::min(std::max(s, 0.05), 2.0) : 1.f;
++    }
++
++    inline bool mode_known() {
++        const char* m = env("NM_SNAPREF_MODE");
++        return m == nullptr || strcmp(m, "char") == 0 || duo();
++    }
++
++    // A picture of w x h on rw x rh as in training: scaled until it covers them, then cut in the middle.
++    struct Fit {
++        int64_t w, h, x, y;  // the scaled size, and where the cut starts in it
++    };
++    inline Fit cover(int64_t w, int64_t h, int64_t rw, int64_t rh) {
++        const double s   = std::max(double(rw) / double(w), double(rh) / double(h));
++        const int64_t nw = std::max(rw, (int64_t)std::ceil(double(w) * s)), nh = std::max(rh, (int64_t)std::ceil(double(h) * s));
++        return {nw, nh, (nw - rw) / 2, (nh - rh) / 2};
 +    }
 +
 +    // One low-rank pair of the draw side: s * up(down(x)).
@@ -596,14 +670,15 @@ index 0000000..49d7bb0
 +        return g;
 +    }
 +
-+    // The tokens to keep, row by row: those whose cell of the mask is at least half white on average. The mask covers the whole
-+    // picture whatever its size, so a cell is its share of it. All of them where the mask is empty or finds nothing, as trained.
++    // The tokens to keep, row by row: those whose cell of the mask is at least half white on average. The mask is of the
++    // whole picture, whatever its size, and is cut as the picture was (cover). All of them where the mask is empty or finds nothing, as trained.
 +    inline std::vector<int32_t> kept_tokens(const Grey& g, int64_t tw, int64_t th) {
 +        std::vector<int32_t> keep;
++        const Fit f = g.px.empty() ? Fit{} : cover(g.w, g.h, tw * 16, th * 16);
 +        for (int64_t y = 0; !g.px.empty() && y < th; y++) {
 +            for (int64_t x = 0; x < tw; x++) {
-+                const int64_t x0 = x * g.w / tw, x1 = std::max(x0 + 1, (x + 1) * g.w / tw);
-+                const int64_t y0 = y * g.h / th, y1 = std::max(y0 + 1, (y + 1) * g.h / th);
++                const int64_t x0 = (f.x + x * 16) * g.w / f.w, x1 = std::max(x0 + 1, (f.x + (x + 1) * 16) * g.w / f.w);
++                const int64_t y0 = (f.y + y * 16) * g.h / f.h, y1 = std::max(y0 + 1, (f.y + (y + 1) * 16) * g.h / f.h);
 +                uint64_t sum = 0;
 +                for (int64_t j = y0; j < y1; j++) {
 +                    for (int64_t i = x0; i < x1; i++) {
@@ -681,7 +756,7 @@ index 96c2d3f..5d7db5b 100644
      if (starts_with(name, snapref_prefix)) {
          const std::string rest = name.substr(snapref_prefix.size());
 diff --git a/src/pipeline/diffusion_engine.cpp b/src/pipeline/diffusion_engine.cpp
-index 76e09f6..2bdb05d 100644
+index 76e09f6..3d00e22 100644
 --- a/src/pipeline/diffusion_engine.cpp
 +++ b/src/pipeline/diffusion_engine.cpp
 @@ -1,4 +1,5 @@
@@ -787,13 +862,17 @@ index 76e09f6..2bdb05d 100644
      auto anima = std::dynamic_pointer_cast<Anima::AnimaRunner>(diffusion_model);
      if (anima == nullptr) {
          return true;
-@@ -1779,10 +1864,13 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
+@@ -1779,10 +1864,17 @@ bool StableDiffusionGGML::apply_loras(const sd_lora_t* loras, uint32_t lora_coun
          extension->collect_loras(all_loras);
      }
      // nightmare (dit/190): SnapRef's two streams, from one file
 -    const bool with_snapref = sd_version_is_anima(version) && AnimaSnapRef::enabled();
 +    const bool moss_snapref = version == VERSION_MOSS_IMAGE && AnimaSnapRef::enabled();  // dit/280: one bank or the other
 +    const bool with_snapref = (sd_version_is_anima(version) && AnimaSnapRef::enabled()) || moss_snapref;
++    if (moss_snapref && !MossSnapRef::mode_known()) {
++        LOG_ERROR("snapref: MOSS-Image takes one character (char) or two (duo), not '%s'", AnimaSnapRef::env("NM_SNAPREF_MODE"));
++        return false;
++    }
      for (const std::string stream : {"lora.snapref_ref.", "lora.snapref_tgt.", "lora.snapref_duo_ref.", "lora.snapref_duo_tgt.", "lora.snapref_style."}) {
 -        if (with_snapref && (AnimaSnapRef::duo() || !starts_with(stream, "lora.snapref_duo_")) &&
 -            (AnimaSnapRef::style() || stream != "lora.snapref_style.")) {
@@ -804,7 +883,7 @@ index 76e09f6..2bdb05d 100644
              ModelManager::LoraSpec spec;
              spec.path                      = AnimaSnapRef::path();
              spec.tensor_name_prefix_filter = stream;
-@@ -2427,7 +2515,8 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
+@@ -2427,7 +2519,8 @@ sd::Tensor<float> StableDiffusionGGML::sample(const std::shared_ptr<DiffusionMod
                                  &controls);
  
          static const std::vector<sd::Tensor<float>> empty_ref_latents;
@@ -831,7 +910,7 @@ index f1742c3..4252e3b 100644
                         const std::vector<ModelManager::LoraSpec>& user,
                         const std::vector<std::shared_ptr<LoraModel>>& user_models,
 diff --git a/src/pipeline/image.cpp b/src/pipeline/image.cpp
-index 0278da4..ac6612f 100644
+index 0278da4..fb5d3dd 100644
 --- a/src/pipeline/image.cpp
 +++ b/src/pipeline/image.cpp
 @@ -1,4 +1,5 @@
@@ -840,7 +919,7 @@ index 0278da4..ac6612f 100644
  #include "generation.h"
  
  #include <algorithm>
-@@ -308,9 +309,9 @@ namespace sd::pipeline {
+@@ -308,15 +309,23 @@ namespace sd::pipeline {
                                       .reshape(ref_latent.shape());
                      ref_latent = ref_latent * 0.999f + noise * (1.f - 0.999f);
                  }
@@ -852,3 +931,32 @@ index 0278da4..ac6612f 100644
                  const int64_t rw = std::max<int64_t>(16, int64_t(in[0] * s) / 16 * 16);
                  const int64_t rh = std::max<int64_t>(16, int64_t(in[1] * s) / 16 * 16);
                  const bool same  = rw == in[0] && rh == in[1];
+-                ref_latent       = sd->encode_first_stage(same ? ref_images[i]
+-                                                               : sd::ops::interpolate(ref_images[i], std::vector<int64_t>{rw, rh, in[2], in[3]},
+-                                                                                      sd::ops::InterpolateMode::Lanczos, false, true));
++                sd::Tensor<float> fitted;
++                if (!same) {  // nightmare (dit/280): MOSS's is scaled to cover and cut, as trained
++                    const bool moss = sd->version == VERSION_MOSS_IMAGE;
++                    const auto fit  = moss ? MossSnapRef::cover(in[0], in[1], rw, rh) : MossSnapRef::Fit{rw, rh, 0, 0};
++                    fitted          = sd::ops::interpolate(ref_images[i], std::vector<int64_t>{fit.w, fit.h, in[2], in[3]}, sd::ops::InterpolateMode::Lanczos, false, true);
++                    if (moss) {
++                        fitted = sd::ops::slice(sd::ops::slice(fitted, 0, fit.x, fit.x + rw), 1, fit.y, fit.y + rh);
++                        MossSnapRef::dump("picture" + std::to_string(i) + ".bin", fitted.data(), fitted.numel() * sizeof(float));
++                    }
++                }
++                ref_latent = sd->encode_first_stage(same ? ref_images[i] : fitted);
+             } else if (ref_image_params.resize_before_vae && !sd_version_is_pid(sd->version)) {
+                 LOG_VERBOSE("auto resize ref images");
+                 double vae_width;
+@@ -535,7 +544,10 @@ namespace sd::pipeline {
+             cfg, cacheable ? nm::cond_key(static_cast<int>(sd->version), cp.text, cp.clip_skip, cp.width, cp.height,
+                                          cp.zero_out_masked, nm_encoder_loras(sd, p))
+                       : std::string(), cacheable,
+-            [&]() { return sd->cond_stage_model->get_learned_condition(sd->n_threads, cp); },
++            [&]() {
++                sd->diffusion_model->before_text_encoder();  // nightmare (dit/280)
++                return sd->cond_stage_model->get_learned_condition(sd->n_threads, cp);
++            },
+             nm_condition_bytes, &result);
+         LOG_INFO("te cache: %s (%zu entries, %.1f MB)",
+                  result == nm::CondCache<SDCondition>::Result::HIT    ? "hit, encoder skipped"
