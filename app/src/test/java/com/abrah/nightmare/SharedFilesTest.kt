@@ -25,6 +25,22 @@ class SharedFilesTest {
     private fun part(d: File, name: String, fill: Byte = 7, last: Byte = 7, size: Int = 2_000_000): File =
         File(d, name).apply { writeBytes(ByteArray(size) { if (it == size - 1) last else fill }) }
 
+    /** ⭐ A stopped move: the import is in Download, the model whose encoder it reads still in the app's folder. */
+    @Test
+    fun aPartInTheAppsOtherModelsFolderIsStillRead() {
+        val was = SharedFiles.ownModels
+        try {
+            val lender = part(dir("app/models/moss_image"), "llm.gguf")
+            val import = dir("Download/Nightmare/models/moss_a")
+            SharedFiles.writeRef(import, "llm.gguf", lender)
+            SharedFiles.ownModels = listOf(dir("app/models"), dir("Download/Nightmare/models")).map { it.canonicalFile }
+            assertEquals(lender.absolutePath, SharedFiles.resolve(import, "llm.gguf")?.absolutePath)
+            // ⚠ Beside the models folder is still nobody's.
+            SharedFiles.writeRef(import, "vae.safetensors", part(dir("app/other"), "vae.safetensors"))
+            assertNull(SharedFiles.resolve(import, "vae.safetensors"))
+        } finally { SharedFiles.ownModels = was }
+    }
+
     /** ⚠ Asked of the host by itself: [SharedFiles.launchDir] failing is a failure, not a host without links. */
     private fun assumeLinks() = assumeTrue("no symlinks on this host", runCatching {
         java.nio.file.Files.createSymbolicLink(File(root(), "probe-link").toPath(), root().toPath())

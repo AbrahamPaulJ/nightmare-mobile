@@ -35,6 +35,7 @@ class NightmareApp : Application() {
         super.onCreate()
         if (Application.getProcessName()?.contains(':') == true) return
         AppLanguage.start(this)
+        SharedFiles.start(this)
         started = true
     }
 

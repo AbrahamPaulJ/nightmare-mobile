@@ -52,11 +52,27 @@ object SharedFiles {
         return if (inModels(dir, beside) && (beside.isFile || !ours)) beside else at.takeIf { ours }
     }
 
-    /** ⭐ Whether [at] lies in the models folder [dir] is in, or in Local Dream's (its models are read in place, [LocalDreamModels]). */
+    /**
+     * ⭐ The app's own two models folders, in its storage and in Download ([ModelStorage]), canonical. A move that was stopped leaves an
+     * import in one and the model it reads a part from in the other. ⚠ Only `models` of each, never the folder above.
+     */
+    @Volatile
+    internal var ownModels: List<File> = emptyList()
+
+    /** ⭐ Once at the app's start. ⚠ Each by itself: the Download folder throws while no storage is mounted. */
+    fun start(context: Context) {
+        ownModels = ModelStorage.Place.entries.mapNotNull { p ->
+            runCatching { File(ModelStorage.rootFor(context, p), "models").canonicalFile }.getOrNull()
+        }
+    }
+
+    /**
+     * ⭐ Whether [at] lies in the models folder [dir] is in, in one of the app's own ([ownModels]), or in Local Dream's (its models are
+     * read in place, [LocalDreamModels]).
+     */
     private fun inModels(dir: File, at: File): Boolean = LocalDreamModels.owns(at) || runCatching {
         val real = at.canonicalFile
-        val models = dir.absoluteFile.parentFile!!.canonicalFile
-        real != models && real.startsWith(models)
+        (ownModels + dir.absoluteFile.parentFile!!.canonicalFile).any { real != it && real.startsWith(it) }
     }.getOrDefault(false)
 
     /** ⭐ [name] as [dir]'s model reads it: its own file, else the referenced copy, else null. */
