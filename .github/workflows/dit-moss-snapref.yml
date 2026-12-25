@@ -92,6 +92,6 @@ jobs:
           python -c "
           import numpy as np; from PIL import Image
           a, b = (np.asarray(Image.open(f'/tmp/{n}.png')) for n in ('plain', 'zero')); print('same picture:', (a == b).all(), 'spread', a.std()); raise SystemExit(not (a == b).all())" || bad=1
-          NM_SNAPREF=$WORK/engine.safetensors NM_SNAPREF_MODE=style cli -r $WORK/ref1.png -o /tmp/style.png > /tmp/l3 2>&1
+          NM_SNAPREF=$WORK/engine.safetensors NM_SNAPREF_MODE=style cli -r $WORK/ref1.png -o /tmp/style.png > /tmp/l3 2>&1 && { echo "a style ended well"; bad=1; }
           grep -a "takes one character" /tmp/l3 && [ ! -e /tmp/style.png ] || { echo "a style was drawn"; bad=1; }
           exit $bad
