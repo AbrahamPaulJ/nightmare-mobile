@@ -249,7 +249,8 @@ object TagDictionary {
     fun complete(text: String, range: IntRange, tag: String): Pair<String, Int> {
         val insert = promptText(tag)
         val after = text.substring(range.last + 1)
-        val sep = if (after.trimStart().startsWith(",")) "" else ", "
+        // ⚠ Nor before a sentence's stop: + puts the caret there ([PromptTags.addTagAfter]), and ", ." was left.
+        val sep = if (after.trimStart().firstOrNull()?.let { it in ",.。!?！？" } == true) "" else ", "
         val out = text.substring(0, range.first) + insert + sep + after.trimStart()
         return out to (range.first + insert.length + sep.length)
     }

@@ -61,6 +61,9 @@ class TagDictionaryTest {
         assertEquals("masterpiece, long hair, " to 24, TagDictionary.complete(text, range, "long_hair"))
         // ⚠ Mid-prompt: the comma that follows is reused, not doubled.
         val mid = "lon, smile"
+        // ⭐ #225: + puts the caret before the sentence's stop, and no comma belongs there.
+        val stop = "A cat, long ha. A pig."
+        assertEquals("A cat, long hair. A pig." to 16, TagDictionary.complete(stop, 7..13, "long_hair"))
         assertEquals("long hair, smile" to 9, TagDictionary.complete(mid, TagDictionary.wordAt(mid, 3)!!, "long_hair"))
     }
 

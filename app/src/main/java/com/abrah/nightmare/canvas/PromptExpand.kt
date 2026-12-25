@@ -41,7 +41,8 @@ import com.abrah.nightmare.R
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun PromptExpandButton(label: String, text: String, onDone: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
+    // ⭐ Both saved: turning the phone restarts the screen, and the text typed here is nowhere else until Done.
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     Surface(
         color = androidx.compose.material3.BottomSheetDefaults.ContainerColor,
         shape = CircleShape,
@@ -62,7 +63,7 @@ internal fun PromptExpandButton(label: String, text: String, onDone: (String) ->
 
 @Composable
 private fun PromptFullScreen(label: String, text: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
-    var value by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    var value by androidx.compose.runtime.saveable.rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
     val focus = remember { FocusRequester() }
     Dialog(
         onDismissRequest = onCancel,

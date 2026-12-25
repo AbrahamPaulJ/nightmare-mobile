@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
  *
  * ⚠ Our own code since 2026-12-22, written from the behaviour `PromptTagsTest` pins. The prompt is read as its commas
  * and sentence ends cut it: a list of [Slot]s, one of which holds the caret, and every edit is said in terms of that list.
- * ⭐ A comma stands between two slots; a full stop belongs to the sentence it ends (GitHub #225). A prompt with no
+ * ⭐ A comma stands between two slots; a full stop, "!" or "?" belongs to the sentence it ends (GitHub #225). A prompt with no
  * sentence end is cut by its commas alone.
  *
  * The weights are A1111's: `(tag:1.2)` says one outright, each plain `( )` adds 0.1 and each `[ ]` takes 0.1 away. A tag
@@ -37,72 +37,140 @@ object PromptTags {
         if (caret !in 0..text.length) return null
         val ends = sentenceEnds(text)
         // ⚠ The last stop has no sentence after it. It counts only in a prompt that has sentences: "1girl, hat." is tags.
-        val inProse = ends.any { (_, after) -> text.substring(after).isNotBlank() }
+        val inProse = ends.values.any { text.substring(it.after).isNotBlank() }
         val slots = mutableListOf<Slot>()
         var left = 0
         var afterComma = false
         fun close(right: Int, comma: Boolean, stop: Int?) { slots += Slot(text, left, right, afterComma, comma, stop); afterComma = comma }
         var i = 0
         while (i < text.length) {
-            val after = ends[i].takeIf { inProse }
+            val after = ends[i]?.after.takeIf { inProse }
             when {
                 text[i] == ',' -> { close(i, true, null); left = i + 1; i++ }
                 after == null -> i++
-                text.substring(after).isBlank() -> { close(text.length, false, i); return slots to slots.indexOfFirst { caret <= it.right } }
-                else -> { close(after, false, i); left = after; i = after }
+                text.substring(after).isBlank() -> { close(text.length, false, ends[i]?.stop); return slots to slots.indexOfFirst { caret <= it.right } }
+                else -> { close(after, false, ends[i]?.stop); left = after; i = after }
             }
         }
         close(text.length, false, null)
         return slots to slots.indexOfFirst { caret <= it.right }
     }
 
-    /** A stop after one of these is part of the word. In lower case, without the stop. */
+    /** A "." after one of these is part of the word. In lower case, without the stop. */
     private val SHORT = setOf(
         "mr", "mrs", "ms", "dr", "st", "jr", "sr", "prof", "sgt", "lt", "capt", "col", "gen", "mt", "ft", "feat", "vs", "bros", "co", "corp",
         "inc", "ltd", "no", "nr", "vol", "ver", "ep", "ch", "pt", "fig", "approx", "dept", "ca",
+        "etc", "al", "min", "max", "sec", "hr", "rev", "maj", "int", "ext", "est", "incl",
     )
 
+    /** "e.g", "U.S", "p.m", "Ph.D": letters with dots between them. ⚠ Not "f/1.8", "v1.5" or "example.com": a stop behind those is one. */
+    private val DOTTED = Regex("""(\p{L}{1,2}\.)+\p{L}{1,2}""")
+
+    /** …but these do end a sentence where the next word has a capital: "at 6 p.m. A woman waits." */
+    private val BEFORE_CAPITAL = setOf("a.m", "p.m", "etc")
+
+    private const val STOPS = ".!?。！？"
+    private const val WIDE_STOPS = "。！？"
+
+    /** A sentence's end: where the next one starts, and its [stop], null where that is inside the brackets or quotes it closes with. */
+    private class End(val after: Int, val stop: Int?)
+
+    /** Pairs of quote signs, first to last. ⚠ An inch sign (`6"`) opens none, and a quote never closed hides nothing. */
+    private fun quotes(text: String): List<IntRange> {
+        val pairs = mutableListOf<IntRange>()
+        var straight = -1
+        val open = ArrayDeque<Int>()
+        text.forEachIndexed { i, c ->
+            when (c) {
+                '"' -> {
+                    val before = text.getOrNull(i - 1)
+                    val opens = (before == null || before.isWhitespace() || before in "([（" || before.code >= 0x2E80) && text.getOrNull(i + 1)?.isWhitespace() == false
+                    if (straight >= 0 && !(opens && before?.isWhitespace() == true)) { pairs += straight..i; straight = -1 } else if (opens) straight = i
+                }
+                '“', '「', '『' -> open.addLast(i)
+                '”', '」', '』' -> {
+                    val at = open.indexOfLast { text[it] == when (c) { '”' -> '“'; '」' -> '「'; else -> '『' } }
+                    if (at >= 0) { pairs += open[at]..i; while (open.size > at) open.removeLast() }
+                }
+            }
+        }
+        return pairs
+    }
+
     /**
-     * Where each sentence of [text] ends: its full stop, and the place after it and a closing quote. ⚠ A "." ends one only
-     * with a blank or the end behind it, so `1.3`, `f/1.8` and `name.v2.safetensors` are whole. Not in brackets (a weight,
-     * a `<lora:...>`), not after "e.g.", "Dr." or an initial, not as "..." and not in "1. a dog". A "。" needs no blank.
+     * Where each sentence of [text] ends, by the place it is read at. ⚠ A "." ends one only with a blank or the end behind it,
+     * so `1.3`, `f/1.8` and `name.v2.safetensors` are whole. Not in brackets (a weight, a `<lora:...>`), not after "e.g.", "Dr."
+     * or an initial, not as "..." and not in "1. a dog". "!" and "?" the same, and not before a small letter: "love live! school
+     * idol" is a tag. A "。" needs no blank. In quotes a stop ends the sentence only when the quote closes behind it and the
+     * sentence does not go on. ⭐ A weight that holds its own stop, "(A dog.:1.1)", as the arrows write it, is a sentence too.
      */
-    private fun sentenceEnds(text: String): Map<Int, Int> {
-        if ('.' !in text && '。' !in text) return emptyMap()
+    private fun sentenceEnds(text: String): Map<Int, End> {
+        if (text.none { it in STOPS }) return emptyMap()
         val covered = java.util.BitSet(text.length)
+        val brackets = HashMap<Int, Int>()  // closed at -> opened at
         val open = ArrayDeque<Int>()
         var escaped = false
         text.forEachIndexed { i, c ->
             if (escaped) { escaped = false; return@forEachIndexed }
             when (c) {
                 '\\' -> escaped = true
-                '(', '[', '<' -> open.addLast(i)
-                ')', ']', '>' -> {
-                    val with = when (c) { ')' -> '('; ']' -> '['; else -> '<' }
+                '(', '[', '<', '（' -> open.addLast(i)
+                ')', ']', '>', '）' -> {
+                    val with = when (c) { ')' -> '('; ']' -> '['; '）' -> '（'; else -> '<' }
                     // ⚠ Only a pair covers what is in it: a bracket never closed would hide every sentence behind it.
                     val at = open.indexOfLast { text[it] == with }
-                    if (at >= 0) { covered.set(open[at], i); while (open.size > at) open.removeLast() }
+                    if (at >= 0) { covered.set(open[at], i); brackets[i] = open[at]; while (open.size > at) open.removeLast() }
                 }
             }
         }
-        val ends = LinkedHashMap<Int, Int>()
+        val quoted = quotes(text)
+        val ends = LinkedHashMap<Int, End>()
+        fun next(from: Int): Char? = text.drop(from).firstOrNull { !it.isWhitespace() }
+        /** The word before the "." at [i], in the piece that starts at [from], needs that stop. */
+        fun isShort(i: Int, from: Int): Boolean {
+            val word = text.substring(from, i).takeLastWhile { !it.isWhitespace() && it !in "([<（\"'“‘「『" }.lowercase(Locale.ROOT)
+            val number = word.length in 1..2 && word.all(Char::isDigit) && text.substring(from, i).trim() == word
+            val initial = word.length == 1 && word[0].isLetter() && word[0].code < 0x530
+            if (word in BEFORE_CAPITAL && next(i + 1)?.isUpperCase() == true) return false
+            return number || initial || DOTTED.matches(word) || word in SHORT
+        }
         var sentence = 0
-        text.forEachIndexed { i, c ->
-            if (c == ',') sentence = i + 1
-            if ((c != '.' && c != '。') || covered[i]) return@forEachIndexed
-            var after = i + 1
-            while (after < text.length && text[after] in "\"'”’」』") after++
-            if (c == '.') {
-                if (after < text.length && !text[after].isWhitespace()) return@forEachIndexed
-                val word = text.substring(sentence, i).takeLastWhile { !it.isWhitespace() && it !in "([<\"'“‘" }
-                val number = word.isNotEmpty() && word.all(Char::isDigit) && text.substring(sentence, i).trim() == word
-                val initial = word.length == 1 && word[0].isLetter() && word[0].code < 0x250
-                val closed = i > 0 && text[i - 1] in ")]>"  // "(a cat:1.1).": the stop is the bracket's, whatever is in it
-                if (!closed && ('.' in word || number || initial || word.lowercase(Locale.ROOT) in SHORT)) return@forEachIndexed
-                if (i > 0 && text[i - 1] == '.') return@forEachIndexed
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (c == ',' || c == '\n') sentence = i + 1
+            val opened = brackets[i]
+            if (c == ')' && opened != null && !covered[i] && (i == text.lastIndex || text[i + 1].isWhitespace())) {
+                val weight = text.substring(opened + 1, i).substringAfterLast(':', "").takeIf { NUMBER.matches(it.trim()) }
+                val inner = text.substring(0, if (weight == null) i else i - weight.length - 1).trimEnd { it.isWhitespace() || it in "\"'’”」』" }
+                val last = inner.lastIndex
+                if (last > opened && inner[last] in STOPS && !(inner[last] == '.' && (inner[last - 1] == '.' || isShort(last, opened + 1))) &&
+                    (weight != null || next(i + 1)?.isLowerCase() != true)
+                ) { ends[i] = End(i + 1, null); sentence = i + 1 }
+                i++; continue
             }
-            ends[i] = after
-            sentence = after
+            if (c !in STOPS || covered[i]) { i++; continue }
+            var run = i + 1
+            while (c != '.' && run < text.length && text[run] in STOPS) run++
+            var after = run
+            while (after < text.length && (quoted.any { it.last == after } || (text[after] in "'’" && text.getOrNull(after + 1)?.isWhitespace() != false))) after++
+            val behind = next(after)
+            val wide = text[run - 1] in WIDE_STOPS
+            val ending = when {
+                !wide && after < text.length && !text[after].isWhitespace() -> false
+                // "hat. , 8k": the comma ends it.
+                behind == ',' -> false
+                quoted.any { i in it && it.last >= after } -> false
+                quoted.any { i in it } && (behind?.isLowerCase() == true || behind == 'と' || behind == '的') -> false
+                c == '.' -> {
+                    val closed = i > 0 && text[i - 1] in ")]>）"  // "(a cat:1.1).": the stop is the bracket's, whatever is in it
+                    (closed || !isShort(i, sentence)) && text.getOrNull(i - 1) != '.'
+                }
+                c in "!?" -> behind?.isLowerCase() != true || '\n' in text.substring(after, text.indexOf(behind, after))
+                else -> true
+            }
+            if (ending) { ends[i] = End(after, i.takeIf { after == run }); sentence = after }
+            i = if (ending) after else run
         }
         return ends
     }
@@ -185,6 +253,14 @@ object PromptTags {
         val slot = slots[at]
         if (slot.tag.isEmpty()) return ("" to 0).takeIf { text.isBlank() }
         return StringBuilder(text).insert(slot.until, ", ").toString() to slot.until + 2
+    }
+
+    /** ⚠ Pure: where the caret goes when undo or redo turned [old] into [new]: behind what changed, so a long prompt stays where it was. */
+    fun caretAfter(old: String, new: String): Int {
+        val same = old.commonPrefixWith(new).length
+        // ⚠ The end first: "ball" back to "bal" is a letter typed there, not one put in before the l.
+        return if (same == minOf(old.length, new.length)) same.let { if (new.length > old.length) new.length else it }
+        else new.length - minOf(old.commonSuffixWith(new).length, new.length, old.length)
     }
 
     /**

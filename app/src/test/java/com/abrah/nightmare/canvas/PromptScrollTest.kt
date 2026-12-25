@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w411dp-h891dp-xxhdpi", shadows = [NoMagnifier::class])
+@Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class PromptScrollTest {
 
     @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
@@ -144,6 +144,40 @@ class PromptScrollTest {
         assertEquals(1, writes)
     }
 
+    /** ⭐ Turning the phone restarts the screen: what was typed in the full screen editor was gone, and is nowhere else until Done. */
+    @Test
+    fun theFullScreenEditorKeepsItsTextWhenThePhoneTurns() {
+        val turned = androidx.compose.ui.test.junit4.StateRestorationTester(rule)
+        turned.setContent {
+            Box(Modifier.height(500.dp)) {
+                NodeInspectorBody("prompt", node, NODE_TYPES["core.prompt"], onSetParam = { _, _, _ -> writes++ }, onDelete = {}, onReset = {})
+            }
+        }
+        rule.onAllNodes(hasContentDescription("Edit in full screen"))[0].performClick()
+        rule.waitForIdle()
+        val dialog = SemanticsMatcher("in the dialog") { node -> generateSequence(node) { it.parent }.any { it.config.contains(SemanticsProperties.IsDialog) } }
+        rule.onNode(hasSetTextAction() and dialog).performTextInput(" Two more paragraphs.")
+        rule.waitForIdle()
+        turned.emulateSavedInstanceStateRestore()
+        rule.onNode(hasSetTextAction() and dialog and hasText("Two more paragraphs.", substring = true)).assertExists()
+        assertEquals("nothing is written before Done", 0, writes)
+    }
+
+    /** ⭐ Undo in a long prompt stays at the sentence that came back; it jumped to the last line, and the next ✕ took that one. */
+    @Test
+    fun undoStaysAtTheSentenceThatCameBack() {
+        show()
+        val at = long.indexOf("Sentence number 5 of")
+        select(at + 3, at + 3)
+        rule.onNode(hasContentDescription("Delete this tag")).performClick()
+        rule.waitForIdle()
+        rule.onNode(hasContentDescription("Undo")).performClick()
+        rule.waitForIdle()
+        assertEquals(long, node.params["prompt"])
+        val caret = chosen().end
+        assertTrue("at $caret, sentence 5 is from $at", caret in at..at + "Sentence number 5 of a long prompt.".length)
+    }
+
     @Test
     fun theFullScreenEditorStaysToo() {
         val far = sentences(150)
@@ -163,7 +197,7 @@ class PromptScrollTest {
     }
 }
 
-/** Robolectric has no surface for the magnifier over a handle. */
+/** Robolectric has no surface for the magnifier over a handle. Named in `robolectric.properties`, so every class shares one sandbox. */
 @org.robolectric.annotation.Implements(android.widget.Magnifier::class)
 class NoMagnifier {
     @org.robolectric.annotation.Implementation fun show(x: Float, y: Float) = Unit
