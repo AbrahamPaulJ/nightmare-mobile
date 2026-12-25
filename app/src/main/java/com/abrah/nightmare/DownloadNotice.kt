@@ -85,6 +85,7 @@ object DownloadNotice {
             // ⚠ Indeterminate when there is no total, rather than a bar pinned
             // at zero — which reads as stalled.
             .setProgress(100, pct ?: 0, pct == null)
+            .setContentIntent(RunNotice.openApp(ctx))
             .build()
         if (runCatching { nm.notify(ID, n) }.isSuccess) live = true
     }
@@ -112,6 +113,7 @@ object DownloadNotice {
             )
             .setOngoing(false)
             .setAutoCancel(true)
+            .setContentIntent(RunNotice.openApp(ctx))
             .build()
         // ⚠ Cleared FIRST: this row is dismissible, so it is no longer
         // something the backstop has to tidy up, even if `notify` throws.

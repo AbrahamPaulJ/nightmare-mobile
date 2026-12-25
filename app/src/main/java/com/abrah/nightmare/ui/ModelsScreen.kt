@@ -1628,7 +1628,7 @@ internal fun DownloadCard(
                         // §7.6) — never a figure of completed files, which froze
                         // at 295 MB for twenty minutes on the video row.
                         if (progress != null && progress.total > 0) {
-                            stringResource(R.string.mb_of_total, mb(progress.done), mb(progress.total))
+                            sizeOfTotal(progress.done, progress.total)
                         } else {
                             status
                         },

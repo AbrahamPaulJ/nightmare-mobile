@@ -761,7 +761,11 @@ object ModelInstaller {
      * try. [host] is the one that was asked: the mirror's, while one is chosen ([Prefs.apply]). [arriving]: it had been
      * sending another file until just before, so this is a link that dropped and not a host out of reach.
      */
-    class NoAnswer internal constructor(val host: String, val arriving: Boolean, message: String, cause: Throwable) :
+    class NoAnswer internal constructor(
+        val host: String, val arriving: Boolean, message: String, cause: Throwable,
+        /** ⭐ Part of the file is here and the next Download goes on from it. */
+        val kept: Boolean = false,
+    ) :
         GaveUp(message, cause)
 
     /** Hugging Face's own name: what a download asks while no mirror is chosen. */
@@ -776,11 +780,23 @@ object ModelInstaller {
 
     /**
      * ⭐ What a person reads when a download failed with [e]. Hugging Face out of reach is one sentence that names the
-     * mirror setting (the owner's call, 2026-12-24); anything else is [said], its own words. ⚠ A phone with no network at
-     * all ([connected]) keeps them too, "Check the connection": no mirror mends that.
+     * mirror setting (the owner's call, 2026-12-24); no room ([NoSpace]) and a silent host ([NoAnswer]) are sentences in the
+     * person's language too, while the log and the report keep the English message; anything else is [said], its own words. ⚠ A phone with no network at
+     * all ([connected]) is told to check the connection: no mirror mends that.
      */
     fun whyFailed(context: Context, e: Throwable, said: String = e.message ?: e.javaClass.simpleName): String =
-        if (hfUnreachable(e) && connected(context)) context.getString(R.string.download_hf_no_answer) else said
+        if (hfUnreachable(e) && connected(context)) context.getString(R.string.download_hf_no_answer)
+        else generateSequence(e) { it.cause }.take(6).firstNotNullOfOrNull { t ->
+            when (t) {
+                // ⭐ In GB as the phone's own storage page counts: what is needed rounded up, what is there down.
+                is NoSpace -> context.getString(
+                    R.string.download_no_space, CustomModels.gbUp(t.needed),
+                    String.format(java.util.Locale.ROOT, "%.1f", t.free / 100_000_000 / 10.0),
+                )
+                is NoAnswer -> context.getString(if (t.kept) R.string.download_no_answer_kept else R.string.download_no_answer, t.host)
+                else -> null
+            }
+        } ?: said
 
     /**
      * ⚠ Whether Android has a network connected, not whether it found the internet there (NET_CAPABILITY_VALIDATED): that
@@ -958,7 +974,7 @@ object ModelInstaller {
         val kept = if (resume && have >= (1L shl 20)) " ${amount(have, bytes)} are kept." else ""
         if (!answered) {
             val then = if (!resume) "" else if (kept.isEmpty()) " Check the connection, then download again." else " Download again to resume."
-            return NoAnswer(host, arriving, "$host did not answer ($name).$kept$then", last)
+            return NoAnswer(host, arriving, "$host did not answer ($name).$kept$then", last, kept.isNotEmpty())
         }
         if (last is Busy) {
             val then = if (!resume) "" else if (kept.isEmpty()) " Download again later." else " Download again later to resume."
@@ -1252,15 +1268,20 @@ object ModelInstaller {
     }
 
     /**
+     * ⭐ The phone has [free] bytes and [needed] are asked for. ⚠ Known by its TYPE ([whyFailed], [MrjCatalog.keepsSaved]):
+     * the message is for the log, and nothing may look for its words.
+     */
+    class NoSpace(val needed: Long, val free: Long) :
+        IOException("not enough free space: need ~${needed shr 20} MB, have ${free shr 20} MB")
+
+    /**
      * ⚠ Public since 2026-09-21: [CustomModels] space-checks a DiT import's
      * shared parts the same way, and two copies of this sum would drift.
      */
     fun requireFreeSpace(dir: File, needed: Long) {
         val free = freeBytes(dir)
         if (free < needed) {
-            throw IOException(
-                "not enough free space: need ~${needed shr 20} MB, have ${free shr 20} MB"
-            )
+            throw NoSpace(needed, free)
         }
     }
 }

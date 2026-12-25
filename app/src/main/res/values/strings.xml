@@ -134,7 +134,7 @@
     <string name="wan_about_gen1">Text and image to video with Wan 2.2. 6.25 GB: the Wan 2.2 Turbo DiT, its umT5 text encoder and a small decoder.</string>
     <string name="wan14_i2v_about">Image to video with Wan 2.2 14B: your picture moving, with the motion and detail of the 14B. Open Image to video and choose Wan 2.2 14B as its model, or use the Text to video (14B) flow. About 9 minutes for 2 seconds at 480x832 and 12 minutes for 1 second at 720x1280 on an 8 Elite; faces come out much sharper at the larger size. 8 Elite or newer, 12 GB phones and up. About 21 GB (two 8.6 GB models with the 4-step speed-up built in); with Wan 2.2 Turbo installed its text encoder is shared. Use Wi-Fi.</string>
     <string name="wan13_nsfw_about">Text to video for adult content with NSFW Wan 1.3B, a Wan 2.1 fine-tune made by the community (NSFW-API). Text only, no picture in. Slower than Wan 2.2 Turbo for the same length: about 2 minutes for 2 seconds at 832x480 on an 8 Elite. 8 Elite or newer. A 2.8 GB download, converted to 1.5 GB on the phone, plus a 91 MB speed-up; with Wan 2.2 Turbo installed its 3.7 GB text encoder is shared. Use Wi-Fi.</string>
-    <string name="mb_of_total">%1$d of %2$d MB</string>
+    <string name="size_of_total">%1$s of %2$s</string>
     <string name="video_delete_title">Delete the video models?</string>
     <string name="video_delete_body">Frees %1$d MB. Getting them back is a %2$d MB download. Every video flow will refuse to run until you install them again.</string>
 
@@ -523,7 +523,7 @@
     <string name="lora_delete_body">It is removed from this phone. Any node that names it refuses to run until you add it again or untick it.</string>
     <string name="results_cd_remove_favourite">remove from favourites</string>
     <string name="results_cd_upscale_picture">upscale this picture</string>
-    <string name="results_empty">Nothing kept yet.\n\nRun something and press the star or the disk. The graph that made it is kept too, so you can reopen the whole flow later instead of just looking at the picture.</string>
+    <string name="results_empty">Every picture you make is kept here, with the flow that made it. The arrow saves it to your gallery.</string>
     <string name="results_upscaling_notice">Upscaling with %1$s… it appears here as a new result.</string>
     <string name="results_favourites">Favourites</string>
     <string name="results_cd_filter">filter these results</string>
@@ -735,7 +735,7 @@
     <string name="models_family_sdxl_swap">About 3.9 GB each. LoRAs are chosen per render, 1024×1024, 8 Elite or newer. Convert your own SDXL checkpoint in npuforge (1.0.11 or newer) as SDXL Swap with LoRA ticked, and import the zip here.</string>
     <string name="models_family_anima">About 4.3 GB each, and ~9 GB free while it unpacks. Slow: about 80 s a picture. Close other apps while it renders. Use Wi-Fi.</string>
     <string name="models_family_flux2">Klein 4B about 6.7 GB (5.1 GB on the 8 Gen 2, 8s Gen 3 and 8s Gen 4, 6.9 GB on the 8 Gen 3), on every Snapdragon (on the GPU below the 8 Gen 2). Klein 9B about 10.7 GB and slower, 8 Gen 2 or newer. Editing a photo needs an 8 Gen 3 or newer. Any size from 512 to 2048. Use Wi-Fi.</string>
-    <string name="models_family_zimage">About 8.8 GB on an 8 Elite or newer; a smaller Q4_0 build on 8 Gen 3 and 8 Gen 2. Still maturing: it crashes on some 8 Elite phones. Use Wi-Fi.</string>
+    <string name="models_family_zimage">About 8.8 GB on an 8 Elite or newer; a smaller Q4_0 build on 8 Gen 3 and 8 Gen 2. Use Wi-Fi.</string>
     <string name="models_family_qwen">About 10.8 GB. 8 Gen 3 or newer; Turbo also on the 8 Gen 2 and 7+ Gen 3 (experimental). Edits and generates; slower than FLUX.2. Use Wi-Fi.</string>
     <string name="models_family_krea">About 9.5 GB. 12 GB phones and up, 8 Gen 3 or newer. On a 12 GB phone it renders in parts. Text to image, image to image and inpaint; no image edit. Use Wi-Fi.</string>
     <string name="models_family_animadit">About 3.2 GB. Downloads Anima\'s official 4.2 GB file and converts it on the phone, so it needs ~7.5 GB free while it installs. About half a minute a picture at 1024² on an 8 Elite, any size from 512. 8 Gen 1 or newer (on the 8 Gen 1 about a minute at 512x768). Not an edit model. Use Wi-Fi.</string>
@@ -772,7 +772,7 @@
     <string name="model_not_installed">%1$s is not installed. Download it (%2$s)?</string>
     <string name="knob_needs_title">%1$s needs a download</string>
     <string name="knob_needs_body">%1$s uses %2$s, which is not on this phone yet. Download it now (%3$s)?</string>
-    <string name="model_download_progress">%1$d of %2$d MB · %3$s</string>
+    <string name="model_download_progress">%1$s of %2$s · %3$s</string>
     <string name="model_use_wifi">Use Wi-Fi.</string>
     <string name="model_hide">Hide</string>
     <string name="model_cancel_download">Cancel download</string>
@@ -783,6 +783,9 @@
     <string name="model_downloaded_named">%1$s downloaded</string>
     <string name="model_download_failed">%1$s failed. %2$s</string>
     <string name="download_hf_no_answer">Hugging Face did not answer: if it is slow or blocked where you are, choose hf-mirror.com in Settings → Models → Download source.</string>
+    <string name="download_no_space">This needs %1$s GB free, and the phone has %2$s GB. Free some space, then download again.</string>
+    <string name="download_no_answer">%1$s did not answer. Check the connection, then download again.</string>
+    <string name="download_no_answer_kept">%1$s did not answer. What has arrived is kept: download again to go on.</string>
     <string name="models_import_incomplete">%1$s imported but is incomplete: missing %2$s</string>
     <string name="models_import_failed">import failed: %1$s</string>
     <string name="import_kept_incomplete">\"%1$s\" is kept: the new file is incomplete, missing %2$s</string>

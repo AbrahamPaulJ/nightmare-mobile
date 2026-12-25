@@ -28,6 +28,13 @@ object RunNotice {
     internal fun textFor(step: String?, elapsedMs: Long): String =
         listOfNotNull(step, RunAlert.formatTook(elapsedMs)).joinToString(" · ")
 
+    /** ⭐ A tap on a notice opens the app as it was left: this one and a download's ([DownloadNotice]). */
+    internal fun openApp(ctx: Context): PendingIntent = PendingIntent.getActivity(
+        ctx, 1,
+        Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     /**
      * Show or update the bar. [fraction] 0..1, or null while nothing is counted (loading, a phase with no total): the
      * bar then moves without a number rather than sitting at zero, which reads as stalled.
@@ -37,11 +44,6 @@ object RunNotice {
         val nm = manager(ctx) ?: return
         if (!shown) RunAlert.clear(ctx)
         val pct = fraction?.let { (it * 100).toInt().coerceIn(0, 100) }
-        val open = PendingIntent.getActivity(
-            ctx, 1,
-            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
         val n = Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setContentTitle(title)
@@ -50,7 +52,7 @@ object RunNotice {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .setProgress(100, pct ?: 0, pct == null)
-            .setContentIntent(open)
+            .setContentIntent(openApp(ctx))
             .build()
         if (runCatching { nm.notify(ID, n) }.isSuccess) { shown = true; lastText = text }
     }

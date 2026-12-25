@@ -615,7 +615,7 @@ internal fun ModelCardV2(
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
                 }
                 Text(
-                    if (p.total > 0) stringResource(R.string.mb_of_total, p.done shr 20, p.total shr 20) + " · " + p.phase else p.phase,
+                    if (p.total > 0) sizeOfTotal(p.done, p.total, gb = true) + " · " + p.phase else p.phase,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1047,7 +1047,7 @@ internal fun AddonCard(
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp))
                 }
                 Text(
-                    if (p.total > 0) stringResource(R.string.mb_of_total, p.done shr 20, p.total shr 20) + " · " + p.phase else p.phase,
+                    if (p.total > 0) sizeOfTotal(p.done, p.total) + " · " + p.phase else p.phase,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1057,8 +1057,19 @@ internal fun AddonCard(
 }
 
 /** ⚠ An add-on can be 30 MB or 8 GB: MB under a gigabyte, GB over it. */
-private fun addonSize(bytes: Long): String =
+internal fun addonSize(bytes: Long): String =
     if (bytes >= 1L shl 30) gb2(bytes) else "${bytes shr 20} MB"
+
+/**
+ * ⭐ How far a download is, counted as its card counts the whole ([gb2], [addonSize]): the popup said 0.9 GB, the card 0.98 GB
+ * and the progress 1007 MB of one file. [gb]: a checkpoint, whose card is in GB at any size.
+ */
+internal fun progressSizes(done: Long, total: Long, gb: Boolean = false): Pair<String, String> =
+    if (gb || total >= 1L shl 30) gb2(done).removeSuffix(" GB") to gb2(total) else "${done shr 20}" to "${total shr 20} MB"
+
+@Composable
+internal fun sizeOfTotal(done: Long, total: Long, gb: Boolean = false): String =
+    progressSizes(done, total, gb).let { (a, b) -> stringResource(R.string.size_of_total, a, b) }
 
 /** ⭐ A family page's header: back, the family's name, its count, its note. */
 @Composable

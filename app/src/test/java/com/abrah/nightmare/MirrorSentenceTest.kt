@@ -109,7 +109,7 @@ class MirrorSentenceTest {
         network.setDefaultNetworkActive(false)
         val d = dest()
         val e = failure(d)
-        assertEquals("huggingface.co did not answer (${d.name}). Check the connection, then download again.", ModelInstaller.whyFailed(app, e))
+        assertEquals("huggingface.co did not answer. Check the connection, then download again.", ModelInstaller.whyFailed(app, e))
         network.setDefaultNetworkActive(true)
         assertEquals("connected, and the site is out of reach", sentence, ModelInstaller.whyFailed(app, e))
     }
@@ -120,7 +120,7 @@ class MirrorSentenceTest {
         Prefs.setDownloadBase(app, "http://127.0.0.1:${dead.localPort}/")
         val d = dest()
         assertEquals(
-            "127.0.0.1 did not answer (${d.name}). Check the connection, then download again.",
+            "127.0.0.1 did not answer. Check the connection, then download again.",
             ModelInstaller.whyFailed(app, failure(d)),
         )
     }
@@ -194,7 +194,7 @@ class MirrorSentenceTest {
         )
         Prefs.setDownloadBase(app, Prefs.HF_MIRROR)
         assertEquals(
-            "${DitEngine.LABEL}: no source answered. hf-mirror.com did not answer (x.bin); github.com did not answer (x.bin)",
+            "hf-mirror.com did not answer. Check the connection, then download again.",
             said { silent(it) },
         )
     }
@@ -238,7 +238,7 @@ class MirrorSentenceTest {
             offline()
             assertEquals(sentence, said())
             Prefs.setDownloadBase(app, "http://127.0.0.1:${dead.localPort}/")
-            assertEquals("a chosen mirror", "127.0.0.1 did not answer (movenet.onnx).", said())
+            assertEquals("a chosen mirror", "127.0.0.1 did not answer. Check the connection, then download again.", said())
         } finally {
             vm.viewModelScope.cancel()
         }

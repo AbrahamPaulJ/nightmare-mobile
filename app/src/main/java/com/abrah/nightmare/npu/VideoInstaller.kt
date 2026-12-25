@@ -1,7 +1,6 @@
 package com.abrah.nightmare.npu
 
 import android.content.Context
-import android.os.StatFs
 import android.util.Log
 import com.abrah.nightmare.ModelInstaller
 import com.abrah.nightmare.R
@@ -176,7 +175,7 @@ object VideoInstaller {
             // downloading. ⚠ No doubling here, unlike a checkpoint: these are
             // written straight to their destination with no archive beside
             // them.
-            requireFreeSpace(
+            ModelInstaller.requireFreeSpace(
                 dir,
                 want.sumOf { GRAPHS.getValue(it) } + wantAssets.sumOf { ASSET_BYTES.getValue(it) },
             )
@@ -214,16 +213,6 @@ object VideoInstaller {
                 done += bytes
                 Log.i(TAG, "have $name (${bytes shr 10} KB)")
             }
-        }
-    }
-
-    private fun requireFreeSpace(dir: File, needed: Long) {
-        val stat = StatFs(dir.absolutePath)
-        val free = stat.availableBlocksLong * stat.blockSizeLong
-        if (free < needed) {
-            throw IOException(
-                "not enough free space: need ~${needed shr 20} MB, have ${free shr 20} MB"
-            )
         }
     }
 }

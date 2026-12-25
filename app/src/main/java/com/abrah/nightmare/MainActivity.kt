@@ -1392,8 +1392,9 @@ fun HarnessScreen(
 private fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessViewModel) {
     val displayLabel = if (m is HarnessViewModel.MissingModel.Describe) vm.describeLabel(m.model) else m.label
     val bytes = vm.missingBytes(m)
-    val size = if (bytes >= 1L shl 30) String.format(java.util.Locale.ROOT, "%.1f GB", bytes / (1024.0 * 1024 * 1024))
-    else "${bytes shr 20} MB"
+    // ⭐ As the model's own card counts it ([com.abrah.nightmare.ui.gb2]).
+    val inGb = m is HarnessViewModel.MissingModel.Checkpoint
+    val size = if (inGb) com.abrah.nightmare.ui.gb2(bytes) else com.abrah.nightmare.ui.addonSize(bytes)
     val progress = vm.missingProgress
     val done = vm.missingInstalled
     // ⭐ Files deleted from a built-in: say which, and call it a repair.
@@ -1447,11 +1448,9 @@ private fun MissingModelDialog(m: HarnessViewModel.MissingModel, vm: HarnessView
                         progress = { progress.fraction },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    val (done1, total1) = com.abrah.nightmare.ui.progressSizes(progress.done, progress.total, inGb)
                     Text(
-                        stringResource(
-                            R.string.model_download_progress,
-                            progress.done shr 20, progress.total shr 20, progress.phase,
-                        ),
+                        stringResource(R.string.model_download_progress, done1, total1, progress.phase),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 } else if (!done) {

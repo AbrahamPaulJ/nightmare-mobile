@@ -3548,9 +3548,24 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
         // ⭐ What is missing is DOWNLOADING (a run beside a download, GitHub #68): say so, never offer it again.
         val m = missingModel
         if (m != null && m.installId == installing) {
+            // ⭐ The popup, with its progress ([downloadShownAgain]); the chat gets the sentence, it has no use for a popup.
+            if (!agentRunning) return false
             missingModel = null
             runError = "${m.label} is downloading. Run once it has finished"
         } else runAskedFor = m
+        return false
+    }
+
+    /**
+     * ⭐ Run while the flow's own model is downloading: its popup again, with the progress, and Run in it once the model is
+     * here. The line that stood on the canvas instead had no number. False, with nothing changed, when the flow waits for a
+     * download that is not its own: that one is still named in the line.
+     */
+    private fun downloadShownAgain(): Boolean {
+        if (agentRunning || missingModel != null) return false
+        firstMissingOrAsk()
+        if (missingModel?.installId == installing) return true
+        missingModel = null
         return false
     }
 
@@ -13314,7 +13329,9 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 else "$what is downloading. Run once it has finished"
             // ⚠ Not on the run bar for the housekeeping a rotation re-fires (`health`):
             // nobody pressed Run, and the bar said "X is downloading. Run once…".
-            if (label != "health") runError = why
+            // ⭐ A Run of the canvas whose own model is on its way gets that download's popup in place of the line.
+            if ((label == "canvas" || label == "batch") && installing != MOVE_ID && downloadShownAgain()) runError = null
+            else if (label != "health") runError = why
             say("$label ignored. $what is downloading", bad = true)
             return why
         }

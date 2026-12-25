@@ -128,7 +128,7 @@
 <string name="wan_about_gen1">Wan 2.2 によるテキストから動画と画像から動画です。6.25 GB の内訳は、Wan 2.2 Turbo DiT、その umT5 テキストエンコーダ、小さなデコーダです。</string>
 <string name="wan14_i2v_about">Wan 2.2 14B による画像から動画です。あなたの画像が、14B の動きと精細さで動き出します。画像から動画を開いてモデルに Wan 2.2 14B を選ぶか、テキストから動画（14B）フローを使ってください。8 Elite では 480x832 で2秒に約9分、720x1280 で1秒に約12分かかります。大きいサイズのほうが顔はずっとシャープに出ます。8 Elite 以降、RAM 12 GB 以上のスマホが必要です。約 21 GB（4ステップ高速化を組み込んだ 8.6 GB のモデル2つ）で、Wan 2.2 Turbo がインストール済みならテキストエンコーダを共有します。Wi-Fi のご利用をおすすめします。</string>
 <string name="wan13_nsfw_about">NSFW Wan 1.3B（コミュニティによる Wan 2.1 のファインチューン、NSFW-API）による、アダルトコンテンツ向けのテキストから動画です。テキストのみで、画像の入力はできません。同じ長さでは Wan 2.2 Turbo より遅く、8 Elite では 832x480 で2秒に約2分かかります。8 Elite 以降が必要です。ダウンロードは 2.8 GB で、スマホ上で 1.5 GB に変換され、さらに 91 MB の高速化が加わります。Wan 2.2 Turbo がインストール済みなら、その 3.7 GB のテキストエンコーダを共有します。Wi-Fi のご利用をおすすめします。</string>
-<string name="mb_of_total">%1$d / %2$d MB</string>
+<string name="size_of_total">%1$s / %2$s</string>
 <string name="video_delete_title">動画モデルを削除しますか？</string>
 <string name="video_delete_body">%1$d MB が解放されます。再取得には %2$d MB のダウンロードが必要です。再インストールするまで、すべての動画フローは実行を拒否します。</string>
 <!-- Mask editor. -->
@@ -513,7 +513,7 @@
 <string name="lora_delete_body">このスマートフォンから削除されます。これを指定しているノードは、再追加するかチェックを外すまで実行できません。</string>
 <string name="results_cd_remove_favourite">お気に入りから削除</string>
 <string name="results_cd_upscale_picture">この画像をアップスケール</string>
-<string name="results_empty">まだ何も保持されていません。\n\n何かを実行して、スターまたはディスクのボタンを押してください。生成したグラフも一緒に保持されるため、後で画像を見るだけでなくフロー全体を開き直せます。</string>
+<string name="results_empty">作成した画像はすべて、生成したフローと一緒にここに保持されます。矢印のボタンでギャラリーに保存できます。</string>
 <string name="results_upscaling_notice">%1$s でアップスケール中… 新しい結果としてここに表示されます。</string>
 <string name="results_favourites">お気に入り</string>
 <string name="results_cd_filter">これらの結果を絞り込む</string>
@@ -721,7 +721,7 @@
 <string name="models_family_sdxl_swap">各約 3.9 GB。LoRA はレンダリングごとに選びます。1024×1024、8 Elite 以降。独自の SDXL チェックポイントは npuforge（1.0.11 以降）で LoRA にチェックを入れて SDXL Swap として変換し、zip をここにインポートしてください。</string>
 <string name="models_family_anima">各約 4.3 GB、展開中は約 9 GB の空きが必要です。低速です：画像1枚あたり約 80 秒。レンダリング中は他のアプリを閉じてください。Wi-Fi をお使いください。</string>
 <string name="models_family_flux2">Klein 4B は約 6.7 GB（8 Gen 2、8s Gen 3、8s Gen 4 では 5.1 GB、8 Gen 3 では 6.9 GB）で、すべての Snapdragon で動きます（8 Gen 2 より前は GPU で）。Klein 9B は約 10.7 GB でさらに低速、8 Gen 2 以降。写真の編集には 8 Gen 3 以降が必要です。512 から 2048 までの任意のサイズ。Wi-Fi をお使いください。</string>
-<string name="models_family_zimage">8 Elite 以降では約 8.8 GB。8 Gen 3 と 8 Gen 2 ではより小さい Q4_0 ビルド。まだ発展途上です：一部の 8 Elite 端末でクラッシュします。Wi-Fi をお使いください。</string>
+<string name="models_family_zimage">8 Elite 以降では約 8.8 GB。8 Gen 3 と 8 Gen 2 ではより小さい Q4_0 ビルド。Wi-Fi をお使いください。</string>
 <string name="models_family_qwen">約 10.8 GB。8 Gen 3 以降（Turbo は 8 Gen 2 と 7+ Gen 3 でも可、試験的）。編集と生成ができます。FLUX.2 より低速です。Wi-Fi をお使いください。</string>
 <string name="models_family_krea">約 9.5 GB。RAM 12 GB 以上の端末、8 Gen 3 以降。12 GB の端末では部分ごとにレンダリングします。テキストから画像、画像から画像、インペイントに対応し、画像編集はできません。Wi-Fi をお使いください。</string>
 <string name="models_family_animadit">約 3.2 GB。Anima の公式 4.2 GB ファイルをダウンロードして端末上で変換するため、インストール中は約 7.5 GB の空きが必要です。8 Elite では 1024² で画像1枚あたり約 30 秒、512 からの任意のサイズ。8 Gen 1 以降（8 Gen 1 では 512x768 で約 1 分）。編集用モデルではありません。Wi-Fi をお使いください。</string>
@@ -758,7 +758,7 @@
 <string name="model_not_installed">%1$s はインストールされていません。ダウンロードしますか（%2$s）？</string>
 <string name="knob_needs_title">%1$s にはダウンロードが必要です</string>
 <string name="knob_needs_body">%1$s は %2$s を使いますが、まだこの端末にありません。今すぐダウンロードしますか（%3$s）？</string>
-<string name="model_download_progress">%2$d MB 中 %1$d MB · %3$s</string>
+<string name="model_download_progress">%2$s 中 %1$s · %3$s</string>
 <string name="model_use_wifi">Wi-Fi をお使いください。</string>
 <string name="model_hide">隠す</string>
 <string name="model_cancel_download">ダウンロードをキャンセル</string>
@@ -769,6 +769,9 @@
 <string name="model_downloaded_named">%1$s をダウンロードしました</string>
 <string name="model_download_failed">%1$s が失敗しました。%2$s</string>
 <string name="download_hf_no_answer">Hugging Face が応答しませんでした：お住まいの地域で遅い、またはブロックされている場合は、設定 → モデル → ダウンロード元で hf-mirror.com を選んでください。</string>
+<string name="download_no_space">空き容量が %1$s GB 必要ですが、残りは %2$s GB です。空き容量を増やしてからもう一度ダウンロードしてください。</string>
+<string name="download_no_answer">%1$s が応答しませんでした。接続を確認してから、もう一度ダウンロードしてください。</string>
+<string name="download_no_answer_kept">%1$s が応答しませんでした。届いた分は残っています。もう一度ダウンロードすると続きから始まります。</string>
 <string name="models_import_incomplete">%1$s はインポートされましたが不完全です：%2$s がありません</string>
 <string name="models_import_failed">インポートに失敗しました：%1$s</string>
 <string name="import_kept_incomplete">「%1$s」はそのまま残しました：新しいファイルは不完全で、%2$s がありません</string>

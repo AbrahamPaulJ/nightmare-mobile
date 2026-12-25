@@ -107,8 +107,9 @@ class MrjSaveFirstTest {
         assertTrue("past its checks, the parts' download dropped", MrjCatalog.keepsSaved(parts, refused = false))
         val full = java.io.IOException("write failed", java.io.IOException("write failed: ENOSPC (No space left on device)"))
         assertTrue("a zip that filled the storage", MrjCatalog.keepsSaved(full, refused = true))
-        val room = java.io.IOException("not enough free space: need ~6600 MB, have 2000 MB")
+        val room = ModelInstaller.NoSpace(6600L shl 20, 2000L shl 20)
         assertTrue("the parts' own space check", MrjCatalog.keepsSaved(room, refused = true))
+        assertTrue("known by its type under another message", MrjCatalog.keepsSaved(java.io.IOException("x", room), refused = true))
     }
 
     @Test fun aDitWhosePartsDoNotFitBesideBothCopiesStreams() {

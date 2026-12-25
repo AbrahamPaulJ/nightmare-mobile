@@ -307,7 +307,7 @@ object MrjCatalog {
      */
     internal fun keepsSaved(x: Throwable, refused: Boolean): Boolean =
         !refused || CustomModels.outOfStorage(x) || generateSequence(x) { it.cause }.take(6).any { t ->
-            t.message.orEmpty().let { "not enough free space" in it || "not enough storage" in it }
+            t is ModelInstaller.NoSpace || "not enough storage" in t.message.orEmpty()
         }
 
     /**

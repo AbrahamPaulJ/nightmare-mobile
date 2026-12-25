@@ -156,7 +156,7 @@
     <string name="mask_pick_working">正在读取图片…</string>
     <string name="mask_auto_working">正在用 RMBG 3.0 查找主体，大约 2 分钟</string>
     <string name="mask_auto_download">请在“模型”中下载 %1$s，以便为主体生成蒙版</string>
-    <string name="mb_of_total">%1$d / %2$d MB</string>
+    <string name="size_of_total">%1$s / %2$s</string>
     <string name="parser_loading">正在读取图片，第一次选择需要稍等…</string>
     <string name="video">视频</string>
     <string name="video_about">在 NPU 上由文字和图片生成视频。无需后端，无需检查点。</string>
@@ -499,7 +499,7 @@
     <string name="lora_delete_body">它将从此手机移除。任何使用它的节点都将拒绝运行，直到你重新添加或取消勾选它。</string>
     <string name="results_cd_remove_favourite">从收藏中移除</string>
     <string name="results_cd_upscale_picture">放大此图片</string>
-    <string name="results_empty">还没有保留任何结果。\n\n运行后按星标或磁盘图标。生成它的流程也会一并保留，之后可以重新打开整个流程，而不只是查看图片。</string>
+    <string name="results_empty">你生成的每张图片都会连同生成它的流程保留在这里。点箭头可将它保存到图库。</string>
     <string name="results_upscaling_notice">正在用 %1$s 放大…完成后会作为新结果显示在这里。</string>
     <string name="results_favourites">收藏</string>
     <string name="results_cd_filter">筛选这些结果</string>
@@ -707,7 +707,7 @@
     <string name="models_family_sdxl_swap">每个约 3.9 GB。LoRA 可按每次渲染选择，分辨率为 1024×1024，需要 8 Elite 或更新芯片。请用 npuforge 1.0.11 或更新版本将自己的 SDXL 检查点转换为启用 LoRA 的 SDXL Swap，然后在此导入 zip。</string>
     <string name="models_family_anima">每个约 4.3 GB，解包时约需 9 GB 可用空间。速度较慢，每张图片约 80 秒。渲染时请关闭其他应用并使用 Wi-Fi。</string>
     <string name="models_family_flux2">Klein 4B 约 6.7 GB（8 Gen 2、8s Gen 3、8s Gen 4 上 5.1 GB，8 Gen 3 上 6.9 GB），所有骁龙芯片都能运行（8 Gen 2 以下用 GPU）。Klein 9B 约 10.7 GB 且更慢，需要 8 Gen 2 或更新芯片。编辑照片需要 8 Gen 3 或更新芯片。尺寸可在 512 到 2048 之间选择。请使用 Wi-Fi。</string>
-    <string name="models_family_zimage">8 Elite 或更新芯片上约 8.8 GB；8 Gen 3 和 8 Gen 2 上为更小的 Q4_0 版本。仍在完善中：某些 8 Elite 手机上会崩溃。请使用 Wi-Fi。</string>
+    <string name="models_family_zimage">8 Elite 或更新芯片上约 8.8 GB；8 Gen 3 和 8 Gen 2 上为更小的 Q4_0 版本。请使用 Wi-Fi。</string>
     <string name="models_family_qwen">约 10.8 GB。支持 8 Gen 3 或更新芯片；Turbo 也支持 8 Gen 2 和 7+ Gen 3（实验性）。可编辑和生成，速度比 FLUX.2 慢。请使用 Wi-Fi。</string>
     <string name="models_family_krea">约 9.5 GB。12 GB 及以上内存的手机，8 Gen 3 或更新芯片。在 12 GB 手机上分段运行。支持文生图、图生图和局部重绘，不能编辑。请使用 Wi-Fi。</string>
     <string name="models_family_animadit">约 3.2 GB。下载 Anima 官方 4.2 GB 文件并在手机上转换，安装时需要约 7.5 GB 可用空间。8 Elite 上 1024² 每张图片约半分钟，支持 512 起的任意尺寸。需要 8 Gen 1 或更新芯片（8 Gen 1 上 512x768 约 1 分钟）。不是编辑模型。请使用 Wi-Fi。</string>
@@ -744,7 +744,7 @@
     <string name="model_not_installed">尚未安装 %1$s。是否下载（%2$s）？</string>
     <string name="knob_needs_title">%1$s 需要下载</string>
     <string name="knob_needs_body">%1$s 需要 %2$s，本机尚未安装。现在下载（%3$s）？</string>
-    <string name="model_download_progress">%1$d / %2$d MB · %3$s</string>
+    <string name="model_download_progress">%1$s / %2$s · %3$s</string>
     <string name="model_use_wifi">请使用 Wi-Fi。</string>
     <string name="model_hide">隐藏</string>
     <string name="model_cancel_download">取消下载</string>
@@ -755,6 +755,9 @@
     <string name="model_downloaded_named">%1$s 已下载</string>
     <string name="model_download_failed">%1$s 失败：%2$s</string>
     <string name="download_hf_no_answer">Hugging Face 没有响应，如果它在你所在的地区很慢或无法访问，请在“设置 → 模型 → 下载源”中选择 hf-mirror.com（国内镜像）。</string>
+    <string name="download_no_space">需要 %1$s GB 可用空间，而手机只剩 %2$s GB。请腾出空间后重新下载。</string>
+    <string name="download_no_answer">%1$s 没有响应。请检查网络连接，然后重新下载。</string>
+    <string name="download_no_answer_kept">%1$s 没有响应。已下载的部分会保留，重新下载即可继续。</string>
     <string name="models_import_incomplete">%1$s 已导入但不完整：缺少 %2$s</string>
     <string name="models_import_failed">导入失败：%1$s</string>
     <string name="import_kept_incomplete">已保留“%1$s”：新文件不完整，缺少 %2$s</string>
