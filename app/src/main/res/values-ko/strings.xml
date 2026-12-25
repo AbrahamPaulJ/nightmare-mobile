@@ -286,7 +286,7 @@
     <string name="run_sdxl_lowram_anyway">이 폰에서 SDXL은 스위치 설정과 상관없이 저용량 RAM 모드로 실행됩니다: 없으면 SDXL이 16 GB 미만 폰을 가득 채워 Android가 앱을 닫습니다.</string>
     <string name="run_moss_few_steps">이 MOSS 모델은 %1$d 스텝용입니다: 더 적으면 어둡고 평평한 영역이 블록으로 나옵니다. 4 스텝에는 4스텝 모델을 쓰세요.</string>
     <string name="run_moss_few_steps_trained">이 MOSS 모델은 최대 %1$d 스텝용입니다. 이 칩에서는 더 적은 스텝으로도 작동합니다: 이미지가 더 빨리 나오고 모습이 조금 달라집니다.</string>
-    <string name="run_flux1_few_steps">FLUX.1 dev는 20 스텝 이상용입니다: 더 적으면 털, 피부, 미세 디테일이 미완성으로 나옵니다.</string>
+    <string name="run_flux1_few_steps">FLUX.1은 20 스텝 이상용입니다: 더 적으면 털, 피부, 미세 디테일이 미완성으로 나옵니다.</string>
     <string name="run_dit_all_cpu">이 폰은 %1$s을(를) CPU에서 실행합니다: 이 폰의 NPU는 이 모델을 돌릴 수 없고 GPU 경로도 받지 않습니다. 스텝마다 몇 분씩, 큰 그림은 한 시간이 넘게 걸릴 수 있습니다(한 테스터의 1024x1024 18스텝은 96분 걸렸습니다). 캔버스를 줄이거나 스텝을 줄이면 더 빨리 끝납니다.</string>
     <string name="run_moss_off_npu">이 폰의 NPU에서 %1$s은(는) 텍스트로만 실행됩니다. 얼굴 보정, 손 보정, 또는 입력 그림이나 마스크를 쓰면 CPU에서 실행되어 스텝마다 몇 분씩 걸릴 수 있습니다. 쓰지 않으면 NPU에서 렌더합니다.</string>
     <string name="run_dit_cpu_quant">이 모델의 가중치는 %1$s인데 NPU가 실행할 수 없습니다: CPU에서 돌며 열 배 이상 느립니다. 같은 모델의 Q4_0나 Q8_0 버전은 NPU에서 돌아갑니다.</string>
@@ -714,7 +714,7 @@
     <string name="models_family_moss">약 10 GB. 8 Gen 2 이상(8 Gen 3 아래에서는 더 느리고 실험적). 8단계 가속이 항상 적용되는, 세심하고 디테일한 이미지 모델입니다. 4단계 모델은 8 Elite에서 1024x1024에 약 30초 걸립니다. 텍스트 투 이미지, 이미지 투 이미지, 인페인트를 합니다. 8 Gen 1 / 8+ Gen 1에서는 MOSS-Image SFT가 HexAnima의 커널로 NPU에서 실행됩니다. 첫 실행 때 모델의 12 GB 사본을 만들고(몇 분, 한 번만; 모두 약 22 GB) 스트리밍으로 읽으므로 8 GB 휴대폰에서도 실행됩니다. Wi-Fi를 사용하세요.</string>
     <string name="models_family_ideogram">약 11.6 GB. 12 GB 폰 이상, 8 Elite 이상. 그림 속에서 읽히는 글자(간판, 포스터, 라벨)에 가장 강합니다. 매번 8스텝 가속이 적용됩니다. 8 Elite에서 768x768에 약 4분. 텍스트 투 이미지 전용. 비상업적 사용만(Ideogram 라이선스). Wi-Fi를 쓰세요.</string>
     <string name="models_family_flux3">약 6.2 GB. 8 Gen 3 이상. Black Forest Labs의 최신 그림 모델로 선명한 디테일과 좋은 프롬프트 반영, 16스텝. 8 Elite에서 512x512에 약 45초, 1024x1024에 2분. 텍스트 투 이미지와 이미지 편집. FLUX Kommunity License 적용. Wi-Fi를 쓰세요.</string>
-    <string name="models_family_flux1">약 10.8 GB. 12 GB 폰 이상, 8 Elite 이상. Black Forest Labs의 FLUX.1 dev: 512x512에 약 4분, 1024x1024에 6분, 20스텝. 텍스트 투 이미지와 인페인트. FLUX.1 Krea dev는 자연스러운 사진을 위한 BFL의 모델로, dev 외에 6.8 GB가 더 필요합니다. FLUX.1 Fill dev는 BFL의 인페인트 모델로, dev 외에 6.8 GB가 더 필요합니다: 채울 구멍을 보고 그리므로 새 부분이 주변과 어울립니다 (인페인트 전용). 비상업적 사용만.</string>
+    <string name="models_family_flux1">약 10.8 GB. 12 GB 폰 이상, 8 Elite 이상. Black Forest Labs의 FLUX.1 dev: 512x512에 약 4분, 1024x1024에 6분, 20스텝. 텍스트 투 이미지, 이미지 투 이미지, 인페인트. FLUX.1 Krea dev는 자연스러운 사진을 위한 BFL의 모델로, dev 외에 6.8 GB가 더 필요합니다. FLUX.1 Fill dev는 BFL의 인페인트 모델로, dev 외에 6.8 GB가 더 필요합니다: 채울 구멍을 보고 그리므로 새 부분이 주변과 어울립니다 (인페인트 전용). 비상업적 사용만.</string>
     <string name="models_family_fibo2">약 8.4 GB. 8 Gen 3 이상, RAM 12 GB. Bria의 Fibo 2.0 Edit: 그림을 연결하고 바꿀 것을 말하면 4스텝으로 처리합니다. 나머지 그림을 유지하고 간판에 글자도 씁니다. 그림이 없으면 텍스트 투 이미지 모델로도 씁니다: 8 Elite에서 896x1600에 약 1분. Fibo 2.0 Dev는 기본 모델로 Edit 옆에 4.9 GB 더: 30스텝, 더 느리고 프롬프트에 더 가깝습니다(8 Elite에서 576x1024에 약 13분). RMBG 3.0은 Edit 기반 배경 제거기로 4.9 GB 더: 플로우, 배경 제거, 또는 마스크 편집기의 피사체 칩(8 Elite에서 768x1024에 약 3분). 비상업 라이선스(Bria). Wi-Fi를 쓰세요.</string>
     <string name="models_family_h3image">약 15 GB(Krea 2가 있으면 텍스트 인코더를 공유해 13 GB). 12 GB 폰 이상, 8 Gen 3 이상. MiniMax의 그림 모델로, H3 비디오 모델에서 만들었습니다: 6스텝, CFG 없음: 8 Elite에서 1024x1024에 약 1분 45초(8 Gen 3에서는 조금 더), 간판 글자에 강합니다. 텍스트 투 이미지, 이미지 편집(약 1536x1536부터), 이미지 투 이미지. EU, 영국, 한국, 미국에서는 라이선스상 사용할 수 없습니다. Wi-Fi를 쓰세요.</string>
     <string name="models_family_other">각각 약 3.5 GB, 압축을 푸는 동안 약 7.5 GB 여유가 필요합니다. Wi-Fi를 쓰세요.</string>
