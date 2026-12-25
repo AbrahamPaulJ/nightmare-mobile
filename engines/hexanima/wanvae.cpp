@@ -131,7 +131,8 @@ static std::string decode(int W, int H, int T, const std::string& in, const std:
       for (int c = 0; c < 3; c++) { const float* s = &acc[(size_t)(p * 3 + c) * PW * PH]; uint8_t* d = &row[(size_t)c * PW * PH]; for (size_t i = 0; i < (size_t)PW * PH; i++) d[i] = (uint8_t)(std::min(1.f, std::max(0.f, s[i] / sum[i])) * 255.f + 0.5f); }
       if (fwrite(row.data(), 1, row.size(), f) != row.size()) bad = "writing the pictures";
     }
-    if (bad.empty()) { printf("frame %d\n", t); fflush(stdout); }
+    // nobody reads this any more: the engine ended (it ignores the broken pipe, and so do we), and a long clip would keep the NPU busy for no one
+    if (bad.empty() && (printf("frame %d\n", t) < 0 || fflush(stdout) != 0)) bad = "the engine is gone";
   }
   if (fclose(f) && bad.empty()) bad = "writing the pictures"; return bad;
 }

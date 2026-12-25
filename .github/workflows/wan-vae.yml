@@ -109,6 +109,18 @@ jobs:
             echo "== $1 $2: $(($3 * 16))x$(($4 * 16)), $5 latent frames"; O=$RUNNER_TEMP/p.u8; rm -f "$O"
             printf 'decode %s %s %s %s %s\nquit\n' $3 $4 $5 "$RUNNER_TEMP/$2.f32" "$O" | timeout 900 "$RUNNER_TEMP/wanvae" "$LIB/libQnnHtp.so" "$LIB/libQnnSystem.so" "$RUNNER_TEMP/wctx/wan_vae_32x32_$1.bin" 2>&1 | grep -v LIBNATIVE | tail -20
             [ -s "$O" ] && python $C compare "$RUNNER_TEMP/taehv" "$RUNNER_TEMP/$2.f32" $4 $3 "$O" $6 || { echo "::error::$1 $2"; bad=1; }; }
+          # the engine ends after the first frame: the runner must stop there and not make the other two
+          python - "$RUNNER_TEMP" "$LIB" <<'P' || { echo "::error::the runner goes on without its engine"; bad=1; }
+          import os, signal, subprocess, sys, time
+          T, L = sys.argv[1:]; out = T + "/gone.u8"
+          p = subprocess.Popen([T + "/wanvae", L + "/libQnnHtp.so", L + "/libQnnSystem.so", T + "/wctx/wan_vae_32x32_v69.bin"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               preexec_fn=lambda: signal.signal(signal.SIGPIPE, signal.SIG_IGN), restore_signals=False)
+          p.stdin.write(f"decode 30 20 2 {T}/small.f32 {out}\n".encode()); p.stdin.flush()
+          while not (l := p.stdout.readline()).startswith(b"ready"): assert l, "it did not start"
+          p.stdout.close(); p.stdin.close(); t = time.time(); p.wait(900)
+          n, one = os.path.getsize(out), 480 * 320 * 3
+          print(f"ended after {time.time() - t:.0f} s with {n // one} of 5 pictures, exit {p.returncode}"); sys.exit(n != one)
+          P
           look v69 wide 52 30 3 40; look v69 tall 30 52 2 40; look v69 small 30 20 2 35; look v79 wide 52 30 3 40
           exit $bad
       - uses: actions/upload-artifact@v4
