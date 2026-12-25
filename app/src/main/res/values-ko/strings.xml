@@ -1153,6 +1153,7 @@
     <string name="notification_ready_to_use">사용할 수 있음</string>
     <string name="notification_download_failed">다운로드 실패</string>
     <string name="notification_keeping_model">로드된 모델을 메모리에 유지하는 중</string>
+    <string name="notification_making_song">노래를 만드는 중</string>
     <string name="notification_model_loaded_channel">모델 로드됨</string>
     <string name="notification_moving_models">모델 이동 중</string>
     <string name="notification_downloading">다운로드를 계속하는 중</string>

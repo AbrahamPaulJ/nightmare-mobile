@@ -1187,6 +1187,7 @@
     <string name="notification_ready_to_use">ready to use</string>
     <string name="notification_download_failed">download failed</string>
     <string name="notification_keeping_model">keeping a loaded model in memory</string>
+    <string name="notification_making_song">making a song</string>
     <string name="notification_model_loaded_channel">Model loaded</string>
     <string name="notification_moving_models">moving models</string>
     <string name="notification_downloading">keeping a download going</string>

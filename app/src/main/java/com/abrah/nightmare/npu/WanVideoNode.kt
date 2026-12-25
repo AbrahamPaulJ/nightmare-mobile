@@ -1067,7 +1067,8 @@ object WanVideoNode : NodeType {
         // ⭐ Audit A12-5: the frames are all there and the clip is not: said, and its seeds kept ([RunResume]). ⚠ Only when
         // the next Run can find them: the marker is really on the disk, and the seeds come back ([RunResume.carriesOn]).
         fun keepFrames(cancelled: Boolean): Boolean {
-            if (!ClipFrames.keep(done = false, cancelled = cancelled) || !RunResume.carriesOn || !allMade()) return false
+            // ⚠ The app closed while the file is written is no Cancel ([com.abrah.nightmare.BackendIdle.closedRun]).
+            if (!ClipFrames.keep(done = false, cancelled = cancelled && !com.abrah.nightmare.BackendIdle.closedRun) || !RunResume.carriesOn || !allMade()) return false
             RunResume.framesKept(node.id)
             ctx.warn(ctx.text(R.string.run_frames_kept, "The clip is rendered and its frames are kept for a day, or until you clean temp files. Press Run again to finish it without rendering"))
             return true

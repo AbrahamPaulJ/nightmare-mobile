@@ -13509,6 +13509,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
+        // ⭐ Closing the app ends these two whole, not only the node under way ([BackendIdle.exited]).
+        if (label == "canvas" || label == "batch") runJob?.let { BackendIdle.ownRun(it) }
         return null
     }
 

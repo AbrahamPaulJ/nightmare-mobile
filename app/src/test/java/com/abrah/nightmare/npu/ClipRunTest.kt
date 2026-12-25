@@ -20,6 +20,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -42,11 +43,12 @@ class ClipRunTest {
     private val warned = mutableListOf<String>()
     private val seeds = mutableListOf<Long>()
     private val sizes = mutableListOf<Pair<Int, Int>>()
+    private var onSay: (String) -> Unit = {}
     private var reachable = true
     private var relaunches = 0
     private var onVideo: (raw: File) -> Unit = {}
 
-    private val ops = HarnessOps(ctx, object : HarnessOps.Sink { override fun say(text: String, bad: Boolean) {} }).apply {
+    private val ops = HarnessOps(ctx, object : HarnessOps.Sink { override fun say(text: String, bad: Boolean) { onSay(text) } }).apply {
         relaunch = { relaunches++; true }
         host = object : OpHost by BackendHost {
             override suspend fun residentHandles(): Set<String>? = if (reachable) emptySet() else null
@@ -150,6 +152,43 @@ class ClipRunTest {
         run(flow(params = mapOf("width" to "640", "height" to "352")))
         run(flow(params = mapOf("width" to "832", "height" to "480")))
         assertEquals(listOf(480 to 480, 672 to 384, 832 to 480), sizes)
+    }
+
+    /** A run whose clip has all its frames when [stop] ends it, before its file is written. */
+    private fun stoppedAtTheEncode(stop: (kotlinx.coroutines.Job) -> Unit) = runBlocking {
+        val job = launch(start = kotlinx.coroutines.CoroutineStart.LAZY) { runCatching { ops.runWorkflow(flow()) } }
+        com.abrah.nightmare.BackendIdle.ownRun(job)
+        // ⚠ Not in [onVideo]: a run ended while the render still answers never comes to the encode.
+        var ended = false
+        onSay = { if (!ended && it.endsWith("Encoding")) {
+            stop(job)
+            val end = System.nanoTime() + 5_000_000_000L
+            while (job.isActive && System.nanoTime() < end) Thread.sleep(5)
+            ended = !job.isActive
+        } }
+        job.join()
+        onSay = {}
+        assertTrue("ended at the encode", ended)
+    }
+
+    /** ⭐ Closing the app is an interruption: minutes of frames wait for the next Run. A person's own Cancel lets them go. */
+    @Test
+    fun theAppClosedAtTheEncodeKeepsTheFrames() {
+        com.abrah.nightmare.BackendIdle.resetForTest()
+        stoppedAtTheEncode { com.abrah.nightmare.BackendIdle.exited("removed from recents") }
+        assertEquals("the frames and what vouches for them", 2, video.list().orEmpty().count { it.endsWith(".nmv") || it.endsWith(".parts") })
+        assertFalse("over with that run", com.abrah.nightmare.BackendIdle.closedRun)
+        run()
+        assertEquals("straight to the encode, with the seed it rolled", 1, seeds.size)
+    }
+
+    @Test
+    fun aCancelAtTheEncodeKeepsNothing() {
+        com.abrah.nightmare.BackendIdle.resetForTest()
+        stoppedAtTheEncode { it.cancel() }
+        assertEquals(emptyList<String>(), video.list().orEmpty().filter { it.endsWith(".nmv") || it.endsWith(".parts") })
+        run()
+        assertEquals(2, seeds.size)
     }
 
     @Test

@@ -599,7 +599,7 @@ object MusicNode : NodeType {
         images: ImageStore,
         say: (String) -> Unit,
         onProgress: (Ops.Progress) -> Unit,
-    ): Value.Video = making { renderSong(context, r, images, say, onProgress) }
+    ): Value.Video = making { SongHold.during(context) { renderSong(context, r, images, say, onProgress) } }
 
     private val songs = java.util.concurrent.atomic.AtomicInteger()
 

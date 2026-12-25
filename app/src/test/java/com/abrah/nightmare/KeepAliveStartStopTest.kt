@@ -60,6 +60,34 @@ class KeepAliveStartStopTest {
         )
     }
 
+    private val shown get() = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+
+    /** ⭐ Android refuses a start from the background. Two such holds, one ended: an ongoing notification stayed with no service behind it. */
+    @Test
+    fun aHoldThatWasRefusedPostsNothing() {
+        app.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        val background = object : android.content.ContextWrapper(app) {
+            override fun startForegroundService(service: Intent?): android.content.ComponentName = throw IllegalStateException("not allowed from the background")
+        }
+        BackendKeepAliveService.hold(background, BackendKeepAliveService.BACKEND)
+        BackendKeepAliveService.hold(background, BackendKeepAliveService.SONG, "making a song")
+        assertEquals("both are remembered", 2, BackendKeepAliveService.holdsForTest().size)
+        BackendKeepAliveService.release(background, BackendKeepAliveService.BACKEND)
+        assertEquals(0, shown.size())
+        BackendKeepAliveService.release(background, BackendKeepAliveService.SONG)
+        assertEquals(0, shown.size())
+    }
+
+    /** ...and with the service up, the line of the hold that is left is shown, as ever. */
+    @Test
+    fun aHoldThatIsLeftShowsItsLine() {
+        BackendKeepAliveService.hold(app, BackendKeepAliveService.DOWNLOAD, "downloading")
+        deliver(shadowOf(app).nextStartedService)
+        BackendKeepAliveService.hold(app, BackendKeepAliveService.SONG, "making a song")
+        BackendKeepAliveService.release(app, BackendKeepAliveService.SONG)
+        assertEquals("downloading", shown.allNotifications.last().extras.getString(android.app.Notification.EXTRA_TEXT))
+    }
+
     @Test
     fun aSecondHoldTakenBeforeTheFirstStartArrivesKeepsTheService() {
         BackendKeepAliveService.hold(app, BackendKeepAliveService.BACKEND)

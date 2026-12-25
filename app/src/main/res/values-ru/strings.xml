@@ -1180,6 +1180,7 @@
     <string name="notification_ready_to_use">готово к работе</string>
     <string name="notification_download_failed">загрузка не удалась</string>
     <string name="notification_keeping_model">держу загруженную модель в памяти</string>
+    <string name="notification_making_song">создаю песню</string>
     <string name="notification_model_loaded_channel">Модель загружена</string>
     <string name="notification_moving_models">перенос моделей</string>
     <string name="notification_downloading">продолжаю загрузку</string>

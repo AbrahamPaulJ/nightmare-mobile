@@ -1170,6 +1170,7 @@
 <string name="notification_ready_to_use">使用できます</string>
 <string name="notification_download_failed">ダウンロードに失敗しました</string>
 <string name="notification_keeping_model">読み込んだモデルをメモリに保持しています</string>
+<string name="notification_making_song">曲を生成しています</string>
 <string name="notification_model_loaded_channel">モデル読み込み済み</string>
 <string name="notification_moving_models">モデルを移動中</string>
 <string name="notification_downloading">ダウンロードを継続しています</string>

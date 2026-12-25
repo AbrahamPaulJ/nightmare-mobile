@@ -1156,6 +1156,7 @@
     <string name="notification_ready_to_use">可以使用了</string>
     <string name="notification_download_failed">下载失败</string>
     <string name="notification_keeping_model">正在将已加载的模型保留在内存中</string>
+    <string name="notification_making_song">正在生成歌曲</string>
     <string name="notification_model_loaded_channel">模型已加载</string>
     <string name="notification_moving_models">正在移动模型</string>
     <string name="notification_downloading">下载进行中</string>
