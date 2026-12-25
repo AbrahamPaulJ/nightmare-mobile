@@ -741,6 +741,7 @@
     <string name="model_downloaded">下载完成。</string>
     <string name="model_downloaded_run">下载完成。现在运行流程？</string>
     <string name="model_substitute_body">此手机上没有“%1$s”，也没有可用下载，它是在其他地方导入的。是否下载 %2$s（%3$s）并在此流程中替代使用？</string>
+    <string name="model_not_here">此手机上没有 %1$s，也没有可用下载。请导入它，或选择其他模型</string>
     <string name="model_segment_needed">尚未安装 %1$s，此流程的“分割模型”节点需要它。是否下载（%2$s）？</string>
     <string name="model_not_installed">尚未安装 %1$s。是否下载（%2$s）？</string>
     <string name="knob_needs_title">%1$s 需要下载</string>
@@ -1155,6 +1156,7 @@
     <string name="notification_ready_to_use">可以使用了</string>
     <string name="notification_download_failed">下载失败</string>
     <string name="notification_keeping_model">正在将已加载的模型保留在内存中</string>
+    <string name="notification_making_song">正在生成歌曲</string>
     <string name="notification_model_loaded_channel">模型已加载</string>
     <string name="notification_moving_models">正在移动模型</string>
     <string name="notification_downloading">下载进行中</string>
@@ -1794,6 +1796,7 @@
     <string name="music_tool_label">音乐（ACE-Step 1.5）</string>
     <string name="music_about">根据描述和歌词在 NPU 上生成歌曲：ACE-Step 1.5 turbo（MIT）及其文本编码器、VAE，以及为歌词谱写旋律的规划器。“使用”会打开音乐流程。</string>
     <string name="music_on_cpu">在这部手机上改用处理器（CPU）运行，因为这款芯片的 NPU 会算错声音。生成歌曲需要更长时间。</string>
+    <string name="music_cpu_only">在这部手机上用处理器（CPU）运行。生成歌曲需要更长时间。</string>
     <string name="music_not_here">它无法在这部手机上运行：这款芯片的 NPU 会算错声音。ACE-Step 1.5 可以运行。</string>
     <string name="mb_kind_music">音乐</string>
     <string name="music_note">根据描述和歌词生成歌曲的模型，在 NPU 上运行。“使用”会打开音乐流程。</string>

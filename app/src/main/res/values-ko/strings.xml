@@ -740,6 +740,7 @@
     <string name="model_downloaded">다운로드했습니다.</string>
     <string name="model_downloaded_run">다운로드했습니다. 지금 플로우를 실행할까요?</string>
     <string name="model_substitute_body">"%1$s"은(는) 이 폰에 없고 다운로드도 없습니다. 다른 곳에서 가져온 것입니다. 대신 %2$s(%3$s)을(를) 다운로드해 이 플로우에 쓸까요?</string>
+    <string name="model_not_here">%1$s은(는) 이 폰에 없고 다운로드도 없습니다. 가져오거나 다른 모델을 선택하세요</string>
     <string name="model_segment_needed">%1$s이(가) 설치되어 있지 않습니다. 이 플로우의 세그먼트 모델 노드가 그것을 필요로 합니다. 다운로드할까요 (%2$s)?</string>
     <string name="model_not_installed">%1$s이(가) 설치되어 있지 않습니다. 다운로드할까요 (%2$s)?</string>
     <string name="knob_needs_title">%1$s에는 다운로드가 필요합니다</string>
@@ -1152,6 +1153,7 @@
     <string name="notification_ready_to_use">사용할 수 있음</string>
     <string name="notification_download_failed">다운로드 실패</string>
     <string name="notification_keeping_model">로드된 모델을 메모리에 유지하는 중</string>
+    <string name="notification_making_song">노래를 만드는 중</string>
     <string name="notification_model_loaded_channel">모델 로드됨</string>
     <string name="notification_moving_models">모델 이동 중</string>
     <string name="notification_downloading">다운로드를 계속하는 중</string>
@@ -1752,6 +1754,7 @@
     <string name="music_tool_label">음악 (ACE-Step 1.5)</string>
     <string name="music_about">설명과 가사로 노래를 NPU에서 만듭니다: ACE-Step 1.5 turbo(MIT), 그 텍스트 인코더, VAE, 그리고 내 가사에 멜로디를 쓰는 플래너. 사용을 누르면 음악 플로우가 열립니다.</string>
     <string name="music_on_cpu">이 폰에서는 칩의 NPU가 소리를 잘못 계산하므로 대신 CPU에서 실행됩니다. 노래를 만드는 데 더 오래 걸립니다.</string>
+    <string name="music_cpu_only">이 폰에서는 CPU에서 실행됩니다. 노래를 만드는 데 더 오래 걸립니다.</string>
     <string name="music_not_here">이 폰에서는 실행되지 않습니다. 칩의 NPU가 소리를 잘못 계산하기 때문입니다. ACE-Step 1.5는 실행됩니다.</string>
     <string name="mb_kind_music">음악</string>
     <string name="music_note">설명과 가사로 노래를 NPU에서 만드는 모델. 사용을 누르면 음악 플로우가 열립니다.</string>

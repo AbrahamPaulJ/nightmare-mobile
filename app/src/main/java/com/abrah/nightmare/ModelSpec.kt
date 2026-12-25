@@ -1076,7 +1076,8 @@ data class ModelSpec(
      * 0 when the chip is the problem, or nothing is.
      */
     fun ramNeeded(caps: DeviceProbe.Caps): Long =
-        if (buildFor(caps) != null) 0L
+        // ⚠ [chipBlocked] is a reason of its own: a 12 GB phone whose 16-bit mode is wrong was told to have 12 GB (2026-12-26).
+        if (buildFor(caps) != null || chipBlocked(caps)) 0L
         else builds.filter { it.copy(minRamBytes = 0L).runsOn(caps) }
             .minOfOrNull { it.minRamBytes } ?: 0L
 

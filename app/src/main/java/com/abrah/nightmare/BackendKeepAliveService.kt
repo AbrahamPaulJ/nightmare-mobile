@@ -61,6 +61,7 @@ class BackendKeepAliveService : LanguageService() {
         } else {
             startForeground(NOTIFICATION_ID, n)
         }
+        up = true
         // ⚠⚠ NOT_STICKY, and a null intent stops at once. It was STICKY ("only the priority to reassert"), but
         // the OS restarts a sticky service only after the PROCESS died, and the backend is that process's child:
         // the restart put "keeping model loaded" back up with no backend and no holder, so no `release()` ever
@@ -79,6 +80,11 @@ class BackendKeepAliveService : LanguageService() {
         return START_NOT_STICKY
     }
 
+    override fun onDestroy() {
+        up = false
+        super.onDestroy()
+    }
+
     /**
      * ⭐ The app was swiped out of recents. This service is what keeps the
      * process alive afterwards, so it is also what hears about it — the one
@@ -86,7 +92,7 @@ class BackendKeepAliveService : LanguageService() {
      * stops this service in turn ([BackendProcess.stop]).
      */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        BackendIdle.exited("removed from recents")
+        BackendIdle.closed(this, "removed from recents")
         super.onTaskRemoved(rootIntent)
     }
 
@@ -101,6 +107,14 @@ class BackendKeepAliveService : LanguageService() {
         const val BACKEND = "backend"
         const val MOVE = "move"
         const val DOWNLOAD = "download"
+        /** ⭐ A song: its engine is a process of its own, which [BACKEND] does not cover ([com.abrah.nightmare.music.SongHold]). */
+        const val SONG = "song"
+
+        /**
+         * ⭐ The service is really in the foreground. ⚠ A hold Android refused stays in [holders], so [holders] alone does not
+         * say so: a [release] that then posted the next line left an ongoing notification with no service behind it.
+         */
+        @Volatile private var up = false
 
         /** Reason → the line the notification shows for it; the newest hold is shown. */
         private val holders = LinkedHashMap<String, String>()
@@ -116,8 +130,11 @@ class BackendKeepAliveService : LanguageService() {
          */
         private var starting = 0
 
+        /** ⚠ Tests only. */
+        internal fun holdsForTest(): Set<String> = synchronized(holders) { holders.keys.toSet() }
+
         /** ⚠ Tests only: Robolectric records a start and never delivers it. */
-        internal fun resetForTest() = synchronized(holders) { holders.clear(); starting = 0 }
+        internal fun resetForTest() = synchronized(holders) { holders.clear(); starting = 0; up = false }
 
         /**
          * ⭐⭐ Hold the process up for [reason] — a resident backend, a models-folder move
@@ -157,7 +174,7 @@ class BackendKeepAliveService : LanguageService() {
             if (rest == null) {
                 // ⚠ Not under a start still on its way ([starting]): that start stops itself.
                 if (!onItsWay) context.stopService(Intent(context, BackendKeepAliveService::class.java))
-            } else {
+            } else if (up) {
                 // ⚠ notify(), not another start: a foreground START from the background is
                 // refused, while updating a running service's notification is not.
                 runCatching {

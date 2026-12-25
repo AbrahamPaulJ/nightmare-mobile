@@ -154,6 +154,27 @@ object MusicNode : NodeType {
     }
 
     /**
+     * ⚠ Pure: whether [model] runs on the processor here ([chipDevice]) because this chip's NPU gets the sound wrong (`music_on_cpu`):
+     * ACE-Step 1.5 and an imported one on the 8s chips, the 7 Gen 4 and a phone whose self-test failed.
+     */
+    fun saysOnCpu(model: String?, caps: DeviceProbe.Caps): Boolean =
+        runsOn(model, caps) && chipDevice(caps) == "CPU" && routeKey(caps).isNotEmpty()
+
+    /**
+     * ⭐ ...and because the engine has no file for this NPU (`music_cpu_only`): the 8 Elite Gen 6 (v85), the 8 Gen 1, a chip nobody
+     * knows. ⚠ That NPU is not wrong, so the sentence does not say so. Such a phone was told "on the NPU" and nothing else (2026-12-26).
+     */
+    fun saysCpuOnly(model: String?, caps: DeviceProbe.Caps): Boolean =
+        runsOn(model, caps) && chipDevice(caps) == "CPU" && routeKey(caps).isEmpty()
+
+    /** ⚠ Pure: the run log's line about it, or null where the song is made on the NPU. */
+    internal fun cpuLine(caps: DeviceProbe.Caps?): String? = when {
+        chipDevice(caps) != "CPU" -> null
+        routeKey(caps).isNotEmpty() -> ON_CPU
+        else -> CPU_ONLY
+    }
+
+    /**
      * ⚠ Pure: YuE2's download, or null: the shipped model needs both its files ([yue]), an import only the VAE ([yueVae]),
      * since it is the backbone itself (review music-4: an import asked for the 3.8 GB YuE2 3B it never reads).
      */
@@ -301,6 +322,9 @@ object MusicNode : NodeType {
 
     /** Said once a run on a phone [MusicModel.npuWrong] keeps off its NPU. */
     internal const val ON_CPU = "this chip's NPU gets music wrong, so the song is made on the processor (CPU), which is slower"
+
+    /** ...and where the engine has no file for this NPU ([saysCpuOnly]). */
+    internal const val CPU_ONLY = "the song is made on the processor (CPU) on this phone, which is slower"
 
     /** The cores this process may run on now (its cpuset, `Cpus_allowed_list`), which a child inherits; 4 when unreadable. */
     private fun allowedCpus(): Int = runCatching {
@@ -575,7 +599,7 @@ object MusicNode : NodeType {
         images: ImageStore,
         say: (String) -> Unit,
         onProgress: (Ops.Progress) -> Unit,
-    ): Value.Video = making { renderSong(context, r, images, say, onProgress) }
+    ): Value.Video = making { SongHold.during(context) { renderSong(context, r, images, say, onProgress) } }
 
     private val songs = java.util.concurrent.atomic.AtomicInteger()
 
@@ -639,7 +663,7 @@ object MusicNode : NodeType {
         val synthReq = if (planned) File(dir, "req_${key}0.json").apply { delete() } else reqFile
         val wav = File(dir, synthReq.nameWithoutExtension + if (r.mp3) "0.mp3" else "0.wav").apply { delete() }
         val device = deviceOverride ?: chipDevice(caps)
-        if (deviceOverride == null && routeKey(caps).isNotEmpty()) say(ON_CPU)
+        if (deviceOverride == null) cpuLine(caps)?.let { say(it) }
         // ⭐ The planner on HTP0 too since engine patch 009 (a 3 min plan in 31 s against 85 s on the CPU, S25): the NPU's
         // 8-bit matmul had rounded its scales in fp16, which ended plans early (`docs/MUSIC.md` §8).
         val lmDevice = lmDeviceOverride ?: device
@@ -800,6 +824,7 @@ object MusicNode : NodeType {
         val reqFile = File(dir, "yue_$key.json").apply { writeText(json) }
         val wav = File(dir, "yue_$key" + if (r.mp3) ".mp3" else ".wav").apply { delete() }
         val device = deviceOverride ?: chipDevice(caps)
+        if (deviceOverride == null) cpuLine(caps)?.let { say(it) }
         // ⭐ The sung score carries the lyrics, so no report may ([RunFacts.keepPrivate]).
         RunFacts.keepPrivate(r.score)
         say(RunFacts.add(RunFacts.Part(

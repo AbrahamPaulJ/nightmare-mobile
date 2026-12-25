@@ -3614,7 +3614,14 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             val offer = spec?.takeIf { if (it.isCustom) CustomModels.repairBytes(ctx, it) != null else it.buildFor(caps) != null }
                 ?: ModelCatalog.all.firstOrNull { it.family == t.family && !it.isCustom && it.buildFor(caps) != null }
-                ?: continue
+            // ⚠ Nothing of its family runs here and it is not on the phone: it went on, and the launch failed with "no model at …"
+            // and a developer's advice (2026-12-26).
+            if (offer == null) {
+                // ⚠ The chip is the reason for a model of the list only: an import that is gone, or one this app never knew, may have run here.
+                runError = if (id.isNotEmpty() && (spec == null || spec.isCustom)) text(R.string.model_not_here, spec?.label ?: id)
+                    else (spec?.label ?: t.family.label) + ": " + text(R.string.cannot_run_it)
+                return false
+            }
             missingModel = MissingModel.Checkpoint(id, offer, substitute = offer.id != id)
             return false
         }
@@ -3633,7 +3640,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (!wan.installed(ctx)) {
                 if (wan.buildFor(caps) == null) {
-                    runError = text(R.string.models_needs_arch, wan.label, wan.builds.minOf { it.minArch }, caps.arch)
+                    runError = com.abrah.nightmare.canvas.videoRefusal(wan, caps).let { text(it.res, *it.args.toTypedArray()) }
                     return false
                 }
                 missingModel = MissingModel.Checkpoint(wan.id, wan, substitute = false)
@@ -4281,7 +4288,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             onDisk = if (ok) m.bytesOnDisk(ctx) else m.FILES.leftBytes(ctx),
             progress = if (installing == MUSIC_INSTALL_ID) installProgress else null,
             partial = m.FILES.partial(ctx),
-            onCpu = DeviceProbe.caps().let { it.known && m.npuWrong(it.arch, it.musicNpuWrong) },
+            onCpu = com.abrah.nightmare.music.MusicNode.saysOnCpu(com.abrah.nightmare.music.MusicNode.TURBO, DeviceProbe.caps()),
+            cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(com.abrah.nightmare.music.MusicNode.TURBO, DeviceProbe.caps()),
         )
     }
 
@@ -4351,6 +4359,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.XL, DeviceProbe.caps()),
             // ⭐ Installed where this chip's NPU gets it wrong: the card says so, as YuE2's ([com.abrah.nightmare.music.MusicNode.saysNotHere]).
             npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(com.abrah.nightmare.music.MusicNode.XL, DeviceProbe.caps(), ok),
+            cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(com.abrah.nightmare.music.MusicNode.XL, DeviceProbe.caps()),
         )
     }
 
@@ -4592,6 +4601,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             partial = m.YUE_FILES.partial(ctx),
             supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
             npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps(), ok),
+            cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
         )
     }
 
@@ -4755,6 +4765,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
      */
     data class MusicImportRow(
         val name: String, val bytes: Long, val kindLabel: String, val runs: Boolean = true, val npuWrong: Boolean = false,
+        /** ⭐ As [com.abrah.nightmare.ui.ToolRow.onCpu] and [com.abrah.nightmare.ui.ToolRow.cpuOnly]. */
+        val onCpu: Boolean = false, val cpuOnly: Boolean = false,
     )
 
     var musicImportRows by mutableStateOf<List<MusicImportRow>>(emptyList())
@@ -4774,6 +4786,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                     else com.abrah.nightmare.music.MusicModel.LABEL,
                     runs = com.abrah.nightmare.music.MusicNode.runsOn(mi.idOf(name), DeviceProbe.caps()),
                     npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(mi.idOf(name), DeviceProbe.caps(), installed = true),
+                    onCpu = com.abrah.nightmare.music.MusicNode.saysOnCpu(mi.idOf(name), DeviceProbe.caps()),
+                    cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(mi.idOf(name), DeviceProbe.caps()),
                 )
             }
             withContext(kotlinx.coroutines.Dispatchers.Main) { musicImportRows = rows }
@@ -4851,6 +4865,7 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
             partial = m.COVER_FILES.partial(ctx),
             supported = com.abrah.nightmare.music.MusicNode.runsOn(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
             npuWrong = com.abrah.nightmare.music.MusicNode.saysNotHere(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps(), ok),
+            cpuOnly = com.abrah.nightmare.music.MusicNode.saysCpuOnly(com.abrah.nightmare.music.MusicNode.YUE, DeviceProbe.caps()),
         )
     }
 
@@ -13494,6 +13509,8 @@ class HarnessViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
         }
+        // ⭐ Closing the app ends these two whole, not only the node under way ([BackendIdle.exited]).
+        if (label == "canvas" || label == "batch") runJob?.let { BackendIdle.ownRun(it) }
         return null
     }
 

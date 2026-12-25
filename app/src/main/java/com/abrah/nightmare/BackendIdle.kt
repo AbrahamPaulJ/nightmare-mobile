@@ -96,7 +96,23 @@ object BackendIdle {
         hidden = false
         exiting = false
         handler.removeCallbacks(task)
+        handler.removeCallbacksAndMessages(EXIT)
         Log.i(TAG, "visible: release cancelled")
+    }
+
+    /**
+     * ⭐ One card of the app was closed ([exited]), unless another one is open: a picture shared to the app gets a card of its
+     * own, both show the same run, and tidying the second one away ended it. [task] is the closing card's own id, null when it
+     * is already gone from the list (a swipe). ⚠ Nothing at all then, not [hidden]: the card's own onStop has said that, and
+     * said late it would let a model go under the card that is back in front.
+     */
+    fun closed(context: android.content.Context, why: String, task: Int? = null) {
+        val other = runCatching {
+            context.getSystemService(android.app.ActivityManager::class.java).appTasks.any { t ->
+                t.taskInfo.let { it.numActivities > 0 && it.taskId != task }
+            }
+        }.getOrDefault(false)
+        if (other) Log.i(TAG, "not releasing ($why): another card of the app is open") else exited(why)
     }
 
     /**
@@ -116,16 +132,25 @@ object BackendIdle {
      * the run sat in a blocking backend read until the render finished by
      * itself (Cancel had not stopped it). A closed app has abandoned its render,
      * so waiting for it only holds the RAM. Stepping away (the [GRACE_MS] path)
-     * still never interrupts one. The run itself is cancelled with the
-     * ViewModel; its read fails when the process goes, and it ends.
+     * still never interrupts one.
+     *
+     * ⚠⚠ The view model lives as long as the process ([AppViewModels]), so nothing else ends the canvas's run: with its
+     * engine gone one node failed, and the run went on to the next, a song for minutes in a closed app (2026-12-26).
+     * [stopNow] cancels the whole run ([ownRun]).
      */
     fun exited(why: String) {
         hidden = true
         exiting = true
         handler.removeCallbacks(task)
-        handler.post { stopNow(why) }
+        // ⚠ One request at a time, and [visible] withdraws it: a swipe asks twice (the service, then the activity), and the
+        // second one, still waiting behind a slow stop, ended the run started after the app was opened again.
+        handler.removeCallbacksAndMessages(EXIT)
+        handler.postAtTime({ stopNow(why) }, EXIT, android.os.SystemClock.uptimeMillis())
         Log.i(TAG, "exited ($why): release now")
     }
+
+    /** What [exited]'s request is posted under. */
+    private val EXIT = Any()
 
     /**
      * ⚠ [exited] only: ignores a run in flight, never ignores what is resident.
@@ -143,9 +168,44 @@ object BackendIdle {
     /** ⚠ The name the canvas takes [RunLock] under (`HarnessViewModel.run`). */
     const val CANVAS = "canvas"
 
+    /** The canvas's Run or batch under way, null when there is none. */
+    @Volatile private var ownRun: kotlinx.coroutines.Job? = null
+
+    /**
+     * ⭐ True while the canvas's run ends because the app was closed. A close is an interruption, not the person's Cancel: a clip
+     * whose frames are all made keeps them for the next Run (`npu/WanVideoNode`). ⚠ Until that run is over, no longer: an API
+     * client's Cancel later is a real one.
+     */
+    @Volatile internal var closedRun = false
+        private set
+
+    /**
+     * ⭐ [job] is the canvas's own Run or batch: closing the app cancels it, as its Cancel does. ⚠ Only those two: a health
+     * check or an enlargement takes the same latch (`HarnessViewModel.run`) and is not told.
+     */
+    internal fun ownRun(job: kotlinx.coroutines.Job) {
+        ownRun = job
+        // ⚠ Not under this object's lock: a run ends on the main thread, and the lock is held across a stop.
+        job.invokeOnCompletion {
+            if (ownRun === job) ownRun = null
+            closedRun = false
+        }
+    }
+
     private fun stopNow(why: String) {
+        // ⚠ First, and also with nothing resident: between two songs, or before a model is up, there is no engine to stop.
+        // ⚠ Before the engine is stopped: a read that fails under a run still active is only a failed node.
+        if (abandons(true, RunLock.heldBy)) ownRun?.let {
+            Log.i(TAG, "ending the canvas's run: $why")
+            closedRun = true
+            it.cancel(kotlinx.coroutines.CancellationException(why))
+            // ⚠ One that had just ended: nothing else would clear it.
+            if (it.isCompleted) closedRun = false
+            HexAnima.cancelConversion()
+        }
         val key = BackendProcess.launchedKey
-        if (key == null && !BackendProcess.upscalerServer) {
+        val song = com.abrah.nightmare.music.SongHold.making
+        if (key == null && !BackendProcess.upscalerServer && !song) {
             Log.i(TAG, "not releasing ($why): nothing resident")
             exitDone()
             return
@@ -156,9 +216,14 @@ object BackendIdle {
             Log.i(TAG, "not releasing yet ($why): ${RunLock.heldBy}'s render is in flight")
             return
         }
-        Log.i(TAG, "releasing ${key?.model ?: "upscaler"} backend: $why" +
-            if (running) ". Abandoning the run in flight" else "")
-        BackendProcess.stop()
+        // ⭐ A song of no canvas run (a headless op's) ends with the app too: its engine is a process of its own, which
+        // [BackendProcess.stop] does not reach.
+        if (com.abrah.nightmare.music.SongHold.stopAll(why)) Log.i(TAG, "ending the song: $why")
+        if (key != null || BackendProcess.upscalerServer) {
+            Log.i(TAG, "releasing ${key?.model ?: "upscaler"} backend: $why" +
+                if (running) ". Abandoning the run in flight" else "")
+            BackendProcess.stop()
+        }
         synchronized(this) { exiting = false }
     }
 
@@ -216,6 +281,8 @@ object BackendIdle {
             users = maxOf(0, users - 1)
             (hidden && users == 0) to exiting
         }
+        // ⭐ The run is over, so its songs' hold is too ([com.abrah.nightmare.music.SongHold]).
+        if (!inUse()) com.abrah.nightmare.music.SongHold.release()
         val key = BackendProcess.launchedKey
         if (key != null && ModelCatalog.video.any { it.id == key.model }) {
             handler.removeCallbacks(videoTask)
@@ -249,5 +316,8 @@ object BackendIdle {
     }
 
     /** ⚠ Tests only. */
-    internal fun resetForTest() = synchronized(this) { hidden = false; users = 0; exiting = false }
+    internal fun resetForTest() = synchronized(this) { hidden = false; users = 0; exiting = false; ownRun = null; closedRun = false }
+
+    /** ⚠ Tests only: [block] on the thread the releases run on, as a stop that takes its time. */
+    internal fun onItsThreadForTest(block: () -> Unit) { handler.post(block) }
 }

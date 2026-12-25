@@ -755,6 +755,7 @@
 <string name="model_downloaded">ダウンロードしました。</string>
 <string name="model_downloaded_run">ダウンロードしました。今すぐフローを実行しますか？</string>
 <string name="model_substitute_body">「%1$s」はこの端末になく、ダウンロードもできません。どこか別の場所でインポートされたものです。代わりに %2$s（%3$s）をダウンロードしてこのフローに使いますか？</string>
+<string name="model_not_here">%1$s はこの端末になく、ダウンロードもできません。インポートするか、別のモデルを選んでください</string>
 <string name="model_segment_needed">%1$s はインストールされていません。このフローの Segment モデルノードに必要です。ダウンロードしますか（%2$s）？</string>
 <string name="model_not_installed">%1$s はインストールされていません。ダウンロードしますか（%2$s）？</string>
 <string name="knob_needs_title">%1$s にはダウンロードが必要です</string>
@@ -1169,6 +1170,7 @@
 <string name="notification_ready_to_use">使用できます</string>
 <string name="notification_download_failed">ダウンロードに失敗しました</string>
 <string name="notification_keeping_model">読み込んだモデルをメモリに保持しています</string>
+<string name="notification_making_song">曲を生成しています</string>
 <string name="notification_model_loaded_channel">モデル読み込み済み</string>
 <string name="notification_moving_models">モデルを移動中</string>
 <string name="notification_downloading">ダウンロードを継続しています</string>
@@ -1808,6 +1810,7 @@
     <string name="music_tool_label">音楽（ACE-Step 1.5）</string>
     <string name="music_about">説明と歌詞から NPU 上で曲を作ります。ACE-Step 1.5 turbo (MIT) とそのテキストエンコーダ・VAE、歌詞にメロディを付けるプランナー。「使う」で音楽フローが開きます。</string>
     <string name="music_on_cpu">この端末では、チップの NPU が音を正しく計算できないため、代わりに CPU で動きます。曲の生成に時間がかかります。</string>
+    <string name="music_cpu_only">この端末では CPU で動きます。曲の生成に時間がかかります。</string>
     <string name="music_not_here">この端末では動きません。チップの NPU が音を正しく計算できないためです。ACE-Step 1.5 は動きます。</string>
     <string name="mb_kind_music">音楽</string>
     <string name="music_note">説明と歌詞から曲を作るモデルです。NPU で動きます。「使う」で音楽フローが開きます。</string>

@@ -756,6 +756,7 @@
     <string name="model_downloaded">Загружено.</string>
     <string name="model_downloaded_run">Скачано. Запустить схему сейчас?</string>
     <string name="model_substitute_body">«%1$s» отсутствует на этом телефоне и недоступна для скачивания: она была импортирована на другом устройстве. Скачать %2$s (%3$s) и использовать её в этой схеме вместо исходной?</string>
+    <string name="model_not_here">«%1$s» отсутствует на этом телефоне и недоступна для скачивания. Импортируйте её или выберите другую модель</string>
     <string name="model_segment_needed">%1$s не установлена: она нужна узлу «Модель сегментации» в этой схеме. Скачать (%2$s)?</string>
     <string name="model_not_installed">%1$s не установлена. Скачать (%2$s)?</string>
     <string name="knob_needs_title">Для «%1$s» нужна загрузка</string>
@@ -1179,6 +1180,7 @@
     <string name="notification_ready_to_use">готово к работе</string>
     <string name="notification_download_failed">загрузка не удалась</string>
     <string name="notification_keeping_model">держу загруженную модель в памяти</string>
+    <string name="notification_making_song">создаю песню</string>
     <string name="notification_model_loaded_channel">Модель загружена</string>
     <string name="notification_moving_models">перенос моделей</string>
     <string name="notification_downloading">продолжаю загрузку</string>
@@ -1824,6 +1826,7 @@
     <string name="music_tool_label">Музыка (ACE-Step 1.5)</string>
     <string name="music_about">Создаёт песни по описанию и словам на NPU: ACE-Step 1.5 turbo (MIT), его текстовый кодировщик, VAE и планировщик, который пишет мелодию для ваших слов. «Выбрать» открывает схему «Музыка».</string>
     <string name="music_on_cpu">На этом телефоне она работает на процессоре, потому что NPU этого чипа искажает звук. Песни создаются дольше.</string>
+    <string name="music_cpu_only">На этом телефоне она работает на процессоре. Песни создаются дольше.</string>
     <string name="music_not_here">На этом телефоне она не работает: NPU этого чипа искажает звук. ACE-Step 1.5 работает.</string>
     <string name="mb_kind_music">Музыка</string>
     <string name="music_note">Модели, которые создают песни по описанию и тексту, на NPU. «Выбрать» открывает схему «Музыка».</string>

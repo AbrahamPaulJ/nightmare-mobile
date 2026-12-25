@@ -19,7 +19,7 @@ import android.net.Uri
  * ⚠ Only a run of [MIN_MS] or longer: a 3 s SD 1.5 render, run again and again, would chime on every press.
  * ⚠ A cancelled run says nothing: the person who pressed Cancel is looking at it.
  * ⭐⭐ In front, the sound is played here. Out of sight, the NOTIFICATION carries it: Android 17 silences, without a word,
- * an app that plays audio from the background with no foreground service, and a song's run has none (2026-12-19). A
+ * an app that plays audio from the background with no foreground service, and a run may have none (2026-12-19). A
  * channel's sound cannot be changed once it is made, so each sound has a channel of its own ([channelFor]) and the ones
  * no longer chosen are deleted. Without POST_NOTIFICATIONS the notification is dropped, so the sound is played here.
  */

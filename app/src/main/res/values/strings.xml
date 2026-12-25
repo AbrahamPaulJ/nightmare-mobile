@@ -769,6 +769,7 @@
     <string name="model_downloaded">Downloaded.</string>
     <string name="model_downloaded_run">Downloaded. Run the flow now?</string>
     <string name="model_substitute_body">"%1$s" is not on this phone and has no download. It was imported somewhere else. Download %2$s (%3$s) and use it for this flow instead?</string>
+    <string name="model_not_here">%1$s is not on this phone and has no download. Import it, or choose another model</string>
     <string name="model_segment_needed">%1$s is not installed. This flow\'s Segment model node needs it. Download it (%2$s)?</string>
     <string name="model_not_installed">%1$s is not installed. Download it (%2$s)?</string>
     <string name="knob_needs_title">%1$s needs a download</string>
@@ -1186,6 +1187,7 @@
     <string name="notification_ready_to_use">ready to use</string>
     <string name="notification_download_failed">download failed</string>
     <string name="notification_keeping_model">keeping a loaded model in memory</string>
+    <string name="notification_making_song">making a song</string>
     <string name="notification_model_loaded_channel">Model loaded</string>
     <string name="notification_moving_models">moving models</string>
     <string name="notification_downloading">keeping a download going</string>
@@ -1827,6 +1829,7 @@
     <string name="music_tool_label">Music (ACE-Step 1.5)</string>
     <string name="music_about">Makes songs from a description and lyrics, on the NPU: ACE-Step 1.5 turbo (MIT), its text encoder, VAE and the planner that writes the melody for your words. Use opens the Music flow.</string>
     <string name="music_on_cpu">On this phone it runs on the processor instead, because this chip\'s NPU gets the sound wrong. Songs take longer.</string>
+    <string name="music_cpu_only">On this phone it runs on the processor. Songs take longer.</string>
     <string name="music_not_here">It does not run on this phone: this chip\'s NPU gets the sound wrong. ACE-Step 1.5 runs here.</string>
     <string name="mb_kind_music">Music</string>
     <string name="music_note">Models that make songs from a description and lyrics, on the NPU. Use opens the Music flow.</string>

@@ -162,7 +162,7 @@ class MainActivity : LanguageActivity() {
      * this activity and comes straight back.
      */
     override fun onDestroy() {
-        if (isFinishing && !isChangingConfigurations) BackendIdle.exited("the app was closed")
+        if (isFinishing && !isChangingConfigurations) BackendIdle.closed(this, "the app was closed", taskId)
         super.onDestroy()
     }
 
