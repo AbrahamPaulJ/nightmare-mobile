@@ -38,4 +38,14 @@ class ImportBannerTest {
         vm.installing = "my-model"
         assertEquals("my-model", vm.importing)
     }
+
+    /** ⚠ An import that ended incomplete is repaired under the same name, by a download: the banner said "Importing" for it. */
+    @Test
+    fun aRepairOfWhatWasImportedIsADownload() {
+        vm.importLatch = "my-model"
+        vm.installing = "my-model"
+        vm.installing = null
+        vm.installing = "my-model"
+        assertNull(vm.importing)
+    }
 }
