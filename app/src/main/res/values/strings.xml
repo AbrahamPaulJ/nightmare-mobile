@@ -1199,6 +1199,10 @@
     <string name="phase_reading_scales">reading %1$s scales</string>
     <string name="phase_moving_file">moving %1$s</string>
     <string name="phase_reconnecting">reconnecting</string>
+    <string name="phase_composing">composing</string>
+    <string name="phase_writing_melody">writing the melody</string>
+    <string name="phase_pose">pose</string>
+    <string name="phase_as_is">as is</string>
     <string name="keep_off_autosave">autosave is on. Every Run is kept. Turn it off on the Output node to keep by hand.</string>
     <string name="notification_ready_to_use">ready to use</string>
     <string name="notification_download_failed">download failed</string>

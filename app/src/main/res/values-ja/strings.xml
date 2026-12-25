@@ -1182,6 +1182,10 @@
 <string name="phase_reading_scales">%1$s のスケールを読み取り中</string>
 <string name="phase_moving_file">%1$s を移動中</string>
 <string name="phase_reconnecting">再接続中</string>
+<string name="phase_composing">作曲中</string>
+<string name="phase_writing_melody">メロディを作成中</string>
+<string name="phase_pose">Pose</string>
+<string name="phase_as_is">As is</string>
 <string name="keep_off_autosave">自動保存がオンです。実行のたびに保持されます。自分で選んで保持するには、出力ノードでオフにしてください。</string>
 <string name="notification_ready_to_use">使用できます</string>
 <string name="notification_download_failed">ダウンロードに失敗しました</string>

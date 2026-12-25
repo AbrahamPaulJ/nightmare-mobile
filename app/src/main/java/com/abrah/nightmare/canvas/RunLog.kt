@@ -203,9 +203,13 @@ data class RunLogState(
     val decoding: Boolean
         get() = lastIsDecode && phase == null && step != null && step.first > 0 && step.first == step.second - 1
 
-    /** ⭐ [stepLabel], or the decode by its name ([decoding]): `8/8 · decoding`. What every surface shows. */
+    /** ⭐ [stepLabel], or the decode by its name ([decoding]): `8/8 · decoding`. */
     fun stepLabel(decodingWord: String): String? =
         if (decoding) askedSteps?.takeIf { it == step?.first }?.let { "$it/$it · $decodingWord" } ?: decodingWord else stepLabel
+
+    /** ⭐ [stepLabel] in the app's language, the phase's word too ([com.abrah.nightmare.phaseText]). What the screens and the notice call. */
+    fun stepLabel(ctx: android.content.Context): String? =
+        copy(phase = phase?.let { com.abrah.nightmare.phaseText(ctx, it) }).stepLabel(ctx.getString(R.string.run_decoding))
 
     /** ⭐ Counting nothing yet: a sampler loading its model and reading its prompt. The label says "preparing". */
     val preparing: Boolean
@@ -497,7 +501,7 @@ fun RunLogPanel(
             Text(
                 when {
                     // ⚠ A percentage, not "step n/m" -- see [RunLogState.step].
-                    state.now != null && state.stepLabel != null -> "${state.now}  ${state.stepLabel(stringResource(R.string.run_decoding))}"
+                    state.now != null && state.stepLabel != null -> "${state.now}  ${state.stepLabel(androidx.compose.ui.platform.LocalContext.current)}"
                     // ⭐ Item 88: a sampler loading and reading its prompt says so, rather than "0/8 · 0%" for 13 s.
                     state.now != null && state.preparing -> "${state.now}  ${stringResource(R.string.run_preparing)}"
                     state.now != null -> "${state.now}…"

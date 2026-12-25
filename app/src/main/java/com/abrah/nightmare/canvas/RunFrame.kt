@@ -207,7 +207,7 @@ fun RunFrame(
                 Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp)) {
                     val decodingWord = stringResource(R.string.run_decoding)
                     StepLabel(
-                        log.stepLabel(decodingWord) ?: if (log.preparing) stringResource(R.string.run_preparing) else "…",
+                        log.stepLabel(androidx.compose.ui.platform.LocalContext.current) ?: if (log.preparing) stringResource(R.string.run_preparing) else "…",
                         decodingWord, log.decoding, Modifier.weight(1f),
                     )
                     if (log.running && log.startedAtMs > 0L) {
@@ -270,7 +270,7 @@ private fun FormingLine(log: RunLogState, frac: Float?, now: Long, modifier: Mod
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         ) {
             Text(
-                listOfNotNull(log.now, log.stepLabel(stringResource(R.string.run_decoding))).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) },
+                listOfNotNull(log.now, log.stepLabel(androidx.compose.ui.platform.LocalContext.current)).joinToString("  ").ifEmpty { stringResource(R.string.run_starting) },
                 style = MeasureTextStyle, fontSize = 13.sp, color = Color.White,
                 maxLines = 1, modifier = Modifier.weight(1f),
             )

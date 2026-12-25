@@ -1168,6 +1168,10 @@
     <string name="phase_reading_scales">正在读取 %1$s 的缩放系数</string>
     <string name="phase_moving_file">正在移动 %1$s</string>
     <string name="phase_reconnecting">正在重新连接</string>
+    <string name="phase_composing">正在作曲</string>
+    <string name="phase_writing_melody">正在写旋律</string>
+    <string name="phase_pose">姿势</string>
+    <string name="phase_as_is">原样</string>
     <string name="keep_off_autosave">自动保存已开启，每次运行都会保留。要手动保留，请在输出节点上关闭它。</string>
     <string name="notification_ready_to_use">可以使用了</string>
     <string name="notification_download_failed">下载失败</string>

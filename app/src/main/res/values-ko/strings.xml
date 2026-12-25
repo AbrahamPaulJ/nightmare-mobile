@@ -1165,6 +1165,10 @@
     <string name="phase_reading_scales">%1$s 스케일을 읽는 중</string>
     <string name="phase_moving_file">%1$s 이동 중</string>
     <string name="phase_reconnecting">다시 연결하는 중</string>
+    <string name="phase_composing">작곡 중</string>
+    <string name="phase_writing_melody">멜로디를 쓰는 중</string>
+    <string name="phase_pose">자세</string>
+    <string name="phase_as_is">그대로</string>
     <string name="keep_off_autosave">자동 저장이 켜져 있어 모든 실행이 보관됩니다. 직접 골라 보관하려면 출력 노드에서 끄세요.</string>
     <string name="notification_ready_to_use">사용할 수 있음</string>
     <string name="notification_download_failed">다운로드 실패</string>

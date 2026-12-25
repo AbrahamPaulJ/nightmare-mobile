@@ -3,10 +3,10 @@ package com.abrah.nightmare
 import android.content.Context
 
 /**
- * ⭐ A download's phase ([ModelInstaller.Progress.phase]) in the app's language. ⚠ The phase itself stays English: the
- * installers pass it on and the log shows it, so only the places a person reads call this. A new phase needs its line
- * here (`PhaseTextTest` lists the ones in the sources). What is not known is shown as it came: the video installer's
- * label is translated already.
+ * ⭐ A download's phase ([ModelInstaller.Progress.phase]), or a run's ([Ops.Progress.phase]), in the app's language.
+ * ⚠ The phase itself stays English: installers and nodes pass it on and the log shows it, so only the places a person
+ * reads call this. A new phase needs its line here (`PhaseTextTest` lists the ones in the sources). What is not known is
+ * shown as it came: the video installer's label is translated already.
  */
 internal fun phaseText(ctx: Context, phase: String): String {
     WHOLE[phase]?.let { return ctx.getString(it) }
@@ -34,6 +34,11 @@ private val WHOLE = mapOf(
     "extracting" to R.string.phase_extracting,
     "converting" to R.string.phase_converting,
     "reconnecting" to R.string.phase_reconnecting,
+    // ⭐ A run's: only the ones that come with a count, because `RunLogState.stepLabel` shows no other.
+    "composing" to R.string.phase_composing,
+    "writing the melody" to R.string.phase_writing_melody,
+    "pose" to R.string.phase_pose,
+    "as is" to R.string.phase_as_is,
 )
 
 /** "converting to Q8_0", "converting 4-bit ConvRot to Q4_0". */

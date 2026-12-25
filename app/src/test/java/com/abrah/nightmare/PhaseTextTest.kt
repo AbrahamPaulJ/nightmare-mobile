@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.abrah.nightmare.canvas.RECIPES
+import com.abrah.nightmare.canvas.RunLogState
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -61,6 +62,30 @@ class PhaseTextTest {
                 for (name in listOf("unet.bin", "Q8_0", "Q4_0", "fp8", "mxfp8")) assertEquals("$tag: $p became $said", Regex("\\b$name\\b") in p, Regex("(?<![A-Za-z0-9])$name(?![A-Za-z0-9])") in said)
             }
         }
+    }
+
+    /** A run's phases that come with a count, read from the sources; one without a count is not shown. */
+    @Test
+    fun aRunsPhaseIsSaidInTheAppsLanguage() {
+        val counted = Regex("Ops\\.Progress\\((?!0, 0)[^\"]*?phase = \"([^\"]+)\"")
+        val said = main.walk().filter { it.extension == "kt" }.flatMap { f -> f.readLines().flatMap { l -> counted.findAll(l).map { it.groupValues[1] } } }.toSet() +
+            com.abrah.nightmare.npu.WanFun.Mode.entries.map { it.id.replace('_', ' ') }
+        assertEquals(setOf("composing", "writing the melody", "pose", "as is"), said)
+        for (p in said) {
+            val log = RunLogState(step = 12 to 49, phase = p, startedAtMs = 1L)
+            assertEquals("$p 12/49", log.stepLabel(speaking("en")))
+            for (tag in others) assertEquals(tag, phaseText(speaking(tag), p).also { assertNotEquals(tag, p, it) } + " 12/49", log.stepLabel(speaking(tag)))
+        }
+        val decoding = RunLogState(step = 8 to 9, askedSteps = 8, lastIsDecode = true, startedAtMs = 1L)
+        assertEquals("no phase: as before", "8/8 · デコード中", decoding.stepLabel(speaking("ja")))
+    }
+
+    /** ⚠ The panel, both frames and the notice ask with a context: the label with the decode's word alone leaves the phase English. */
+    @Test
+    fun noScreenShowsARunsPhaseAsTheNodeWroteIt() {
+        val calls = listOf("HarnessViewModel.kt", "canvas/RunFrame.kt", "canvas/RunLog.kt").flatMap { n -> File(main, n).readLines().filter { Regex("\\b(?:log|state)\\.stepLabel\\(") in it } }
+        assertEquals("$calls", 4, calls.size)
+        assertTrue("$calls", calls.all { "stepLabel(app)" in it || "LocalContext.current)" in it })
     }
 
     /** The video installer's label is translated before it comes here. */

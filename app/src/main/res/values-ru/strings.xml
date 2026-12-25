@@ -1192,6 +1192,10 @@
     <string name="phase_reading_scales">чтение масштабов %1$s</string>
     <string name="phase_moving_file">перенос %1$s</string>
     <string name="phase_reconnecting">повторное подключение</string>
+    <string name="phase_composing">сочинение</string>
+    <string name="phase_writing_melody">написание мелодии</string>
+    <string name="phase_pose">поза</string>
+    <string name="phase_as_is">как есть</string>
     <string name="keep_off_autosave">Автосохранение включено: сохраняется каждый запуск. Чтобы сохранять вручную, выключите его на узле «Результат».</string>
     <string name="notification_ready_to_use">готово к работе</string>
     <string name="notification_download_failed">загрузка не удалась</string>
