@@ -1,8 +1,10 @@
 // dit/285 and 286: the INT8 unit takes every large product of the two shipped files (their real widths, 1024x1024 and an edit's tokens), in 8 MB and in
 // half of it. A shape it refused would quietly run in 16 bit. usage: solve
+#include <initializer_list>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#define __fp16 uint16_t  // its size alone is used
 #include "htp/matmul-ops.h"
 int main() {
     struct { const char* name; uint32_t k, n, unit; } ex[] = {{"FLUX.3 q k v", 3072, 3072, 128}, {"FLUX.3 mlp_in", 3072, 18432, 64}, {"Fibo q k v", 3584, 3584, 128}, {"Fibo w13", 3584, 19456, 64}};

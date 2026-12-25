@@ -35,12 +35,14 @@ int main(int, char** argv) {
     auto pe = ggml_new_tensor_4d(pc, GGML_TYPE_F32, 2, 2, hd / 2, n);
     std::vector<ggml_tensor*> vec;
     for (int i = 0; i < 9; ++i) vec.push_back(ggml_new_tensor_2d(pc, GGML_TYPE_F32, flux3 ? dim : 256, 1));
+    auto zero = ggml_new_tensor_3d(pc, GGML_TYPE_F32, dim, 1, 1);  // what Fibo2Model makes with ggml_ext_zeros
     ggml_backend_alloc_ctx_tensors(pc, cpu);
     std::map<std::string, ggml_tensor*> weights;
     block.get_param_tensors(weights, "a");
     for (auto& [name, w] : weights) name.find("norm") != std::string::npos ? fill(w, 0.1f, 1.f) : fill(w, 0.04f);
     fill(x, 1.f);
     for (auto v : vec) fill(v, 0.5f);
+    fill(zero, 0.f);
     std::vector<float> rope(ggml_nelements(pe));
     for (int64_t t = 0; t < n; ++t) for (int64_t j = 0; j < hd / 2; ++j) {
         const float g = t * powf(10000.f, -2.f * j / hd), r[4] = {cosf(g), -sinf(g), sinf(g), cosf(g)};
@@ -56,7 +58,7 @@ int main(int, char** argv) {
         out = a.forward(&ctx, x, pe, mods, lengths);
     } else {  // the clean tokens before, the noisy ones, the clean ones after
         const int start = kinds == 1 ? 0 : (int)lengths[0], count = (int)lengths[kinds == 1 ? 0 : 1];
-        out = b.forward(&ctx, x, pe, vec[0], vec[1], start, count, nullptr, ggml_ext_zeros(gc, dim, 1, 1, 1));
+        out = b.forward(&ctx, x, pe, vec[0], vec[1], start, count, nullptr, zero);
     }
     out = ggml_cont(gc, out);
     ggml_cgraph* graph = ggml_new_graph(gc);
