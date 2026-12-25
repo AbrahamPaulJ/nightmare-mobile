@@ -90,6 +90,82 @@ class PromptTagsTest {
         assertNull(add("1girl, |"))
     }
 
+    /** ⭐ GitHub #225: ✕ took everything between two commas, the sentences around the one meant with it. */
+    @Test
+    fun deleteTakesOneSentence() {
+        val rest = "pig description, person nearby,"
+        assertEquals("tag1, dog description.| $rest", delete("tag1, dog description. cat descr|iption. $rest"))
+        assertEquals("tag1|, cat description. $rest", delete("tag1, dog descr|iption. cat description. $rest"))
+        assertEquals("tag1, dog description. cat description.| person nearby,", delete("tag1, dog description. cat description. pig| description, person nearby,"))
+        assertEquals("|A cat.", delete("A d|og. A cat."))
+        assertEquals("A dog.|", delete("A dog. A cat.|"))
+        assertEquals("A dog.|", delete("A dog. A c|at"))
+        assertEquals("A dog.|\nA pig.", delete("A dog.\nA c|at.\nA pig."))
+        assertEquals("the caret behind a full stop is on its sentence", "A dog.| A pig.", delete("A dog. A cat.| A pig."))
+        assertEquals("He says \"hi.\"| She waves.", delete("He says \"hi.\" He l|eaves. She waves."))
+    }
+
+    @Test
+    fun aChineseOrJapaneseFullStopEndsASentence() {
+        assertEquals("一只狗。|一头猪。", delete("一只狗。一只|猫。一头猪。"))
+        assertEquals("犬がいる。|", delete("犬がいる。猫が|いる。"))
+        assertEquals("犬がいる。(猫がいる:1.1)|。豚がいる。", heavier("犬がいる。猫が|いる。豚がいる。"))
+    }
+
+    /** ⚠ A dot that ends no sentence cuts nothing: ✕ still takes all of it, comma to comma. */
+    @Test
+    fun aDotInsideATagIsNoSentenceEnd() {
+        for (tag in listOf(
+            "a 1.3 m tall dog", "shot at f/1.8 on film", "(a dog. a cat:1.2)", "<lora:name.v2:0.8>", "<lora:my. file:0.8> dog", "model.v2.safetensors", "a pet, e.g. a dog".substringAfter(", "),
+            "dr. stone", "Mr. Fox", "super smash bros. ultimate", "art by J. R. Smith", "the U.S. flag", "wait... what", "1. a dog", "no. 21", "[a. b]", "power \\(st. x\\)", "hat.",
+        )) assertEquals(tag, "1girl|, 8k", delete("1girl, |$tag, 8k"))
+    }
+
+    /** ⚠ Tags with no sentence end behave as they always did, a last full stop included. */
+    @Test
+    fun aLastFullStopAloneMakesNoSentences() {
+        assertEquals("1girl|", delete("1girl, hat.|"))
+        assertEquals("1girl, (hat.:1.1)|", heavier("1girl, hat.|"))
+        assertEquals("1girl, hat., |", add("1girl, hat.|"))
+        assertEquals("1girl, hat. |", "1girl, hat. |".also { assertEquals("1girl|", delete(it)) })
+    }
+
+    /** The arrows and + act on the sentence ✕ would take; its full stop stays outside the weight, so a second press finds it. */
+    @Test
+    fun weightsAndPlusFollowTheSentence() {
+        assertEquals("A dog. (A cat:1.1)|. A pig.", heavier("A dog. A c|at. A pig."))
+        assertEquals("A dog. (A cat:1.2)|. A pig.", heavier("A dog. (A cat:1.1)|. A pig."))
+        assertEquals("A dog. A cat|. A pig.", lighter("A dog. (A c|at:1.1). A pig."))
+        assertEquals("A dog. (A pig:1.1)|.", heavier("A dog. A p|ig."))
+        assertEquals("A dog. (A pig:1.1).|", heavier("A dog. A pig.|"))
+        assertEquals("A dog. A cat, |. A pig.", add("A dog. A c|at. A pig."))
+        assertEquals("A dog. A cat|. A pig.", delete("A dog. A cat, |. A pig."))
+    }
+
+    /** ⭐ Every prompt of tags, whatever is in it, is cut as it was by the commas alone. */
+    @Test
+    fun aPromptWithoutSentencesIsCutAtItsCommas() {
+        val parts = listOf("1girl", " (hat:1.2)", "", " ", " <lora:a.b:0.8>", " f/1.8", " re:zero", "[x]", " v1.5 style", "((a) b", " c)", " \\(d\\)", " end.")
+        val random = java.util.Random(225)
+        repeat(3000) {
+            val text = List(1 + random.nextInt(6)) { parts[random.nextInt(parts.size)] }.joinToString(",")
+            val caret = random.nextInt(text.length + 1)
+            assertEquals("$text at $caret", byCommas(text, caret), PromptTags.deleteTag(text, caret))
+        }
+    }
+
+    /** What ✕ did before it knew sentences, said on its own. */
+    private fun byCommas(text: String, caret: Int): Pair<String, Int>? {
+        val left = text.lastIndexOf(',', caret - 1) + 1
+        val right = text.indexOf(',', caret).let { if (it < 0) text.length else it }
+        return when {
+            left > 0 -> text.removeRange(left - 1, right) to left - 1
+            right < text.length -> text.drop(right + 1).trimStart() to 0
+            text.isBlank() -> null
+            else -> "" to 0
+        }
+    }
+
     @Test
     fun aWeightUsesADotWhateverTheLocale() {
         val before = java.util.Locale.getDefault()

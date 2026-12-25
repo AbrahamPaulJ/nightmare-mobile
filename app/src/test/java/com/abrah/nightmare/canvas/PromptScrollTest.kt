@@ -1,0 +1,173 @@
+package com.abrah.nightmare.canvas
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import com.abrah.nightmare.NODE_TYPES
+import com.abrah.nightmare.Node
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * ⭐ GitHub #225: a long prompt leapt back to the start of the selection while text was being selected. Compose's text field
+ * goes there when it is drawn again with the selection it already has, so the page must not make it. These drag the real
+ * handle and read the real scroller. ⚠ Native graphics: without them the text has no height and nothing scrolls.
+ */
+@RunWith(RobolectricTestRunner::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w411dp-h891dp-xxhdpi", shadows = [NoMagnifier::class])
+class PromptScrollTest {
+
+    @get:Rule(order = com.abrah.nightmare.FastIdle.OUTER)
+    val fastIdle = com.abrah.nightmare.FastIdle()
+
+    @get:Rule
+    val rule = createComposeRule()
+
+    private fun sentences(n: Int) = (1..n).joinToString(" ") { "Sentence number $it of a long prompt." }
+    private val long = sentences(40)
+    private var node by mutableStateOf(Node("prompt", "core.prompt", params = mapOf("prompt" to long, "negative" to "blurry")))
+    private var tick by mutableIntStateOf(0)
+    private var writes = 0
+
+    private fun show() {
+        rule.setContent {
+            Box(Modifier.height(500.dp)) {
+                NodeInspectorBody(
+                    nodeId = "prompt",
+                    node = node.copy(params = node.params + ("tick" to "$tick")),
+                    type = NODE_TYPES["core.prompt"],
+                    onSetParam = { _, name, value -> writes++; node = node.copy(params = node.params + (name to value)) },
+                    onDelete = {},
+                    onReset = {},
+                )
+            }
+        }
+        rule.onNode(field).performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.waitForIdle()
+    }
+
+    private var field = hasSetTextAction() and hasText("Sentence number 1 of", substring = true)
+
+    /** How far the text is scrolled inside its box, from the box's own scroller. */
+    private fun inside(): Float {
+        fun find(n: Any): Any? {
+            val mods = (n as androidx.compose.ui.layout.LayoutInfo).getModifierInfo()
+            mods.firstOrNull { it.modifier.javaClass.simpleName == "VerticalScrollLayoutModifier" }?.let { m ->
+                return m.modifier.javaClass.getDeclaredField("scrollerPosition").apply { isAccessible = true }.get(m.modifier)
+            }
+            val kids = n.javaClass.methods.first { it.name == "getChildren\$ui_release" }.invoke(n) as List<*>
+            return kids.firstNotNullOfOrNull { it?.let(::find) }
+        }
+        val s = find(rule.onNode(field).fetchSemanticsNode().layoutInfo)!!
+        return s.javaClass.methods.first { it.name == "getOffset" }.invoke(s) as Float
+    }
+
+    private fun chosen() = rule.onNode(field).fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange]
+
+    private fun select(a: Int, b: Int) {
+        rule.onNode(field).performSemanticsAction(SemanticsActions.SetSelection) { it(a, b, false) }
+        rule.waitForIdle()
+    }
+
+    private fun redraw() { tick++; rule.waitForIdle() }
+
+    private val endHandle = SemanticsMatcher("the handle at the selection's end") { n ->
+        n.config.any { it.key.name == "SelectionHandleInfo" && "SelectionEnd" in it.value.toString() }
+    }
+
+    @Test
+    fun aRedrawnPageLeavesTheSelectedTextWhereItIs() {
+        show()
+        select(10, 900)
+        select(10, 1100)
+        val at = inside()
+        assertTrue("the box shows the end that moved", at > 0f)
+        redraw()
+        assertEquals(at, inside(), 0f)
+    }
+
+    /** ⚠ The page redraws while a run counts, a preview arrives or a flow is saved: here after every movement. */
+    @Test
+    fun aHandleDraggedThroughALongPromptIsNotThrownBack() {
+        show()
+        select(0, 0)
+        rule.onNode(field).performTouchInput {
+            down(Offset(120f, 200f)); advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100); up()
+        }
+        rule.onNode(endHandle).performTouchInput { down(center) }
+        var at = 0f
+        repeat(14) { i ->
+            rule.onNode(endHandle).performTouchInput { moveBy(Offset(1f, 22f)) }
+            redraw()
+            assertTrue("movement $i: ${inside()} after $at", inside() >= at)
+            at = inside()
+        }
+        rule.onNode(endHandle).performTouchInput { up() }
+        redraw()
+        assertEquals("to the last line, and it stays", long.length, chosen().end)
+        assertEquals(at, inside(), 0f)
+        assertTrue(at > 500f)
+    }
+
+    /** A selection is no edit: written as one it saved the flow and asked for new previews, at every movement of a handle. */
+    @Test
+    fun selectingWritesNothing() {
+        show()
+        select(10, 900)
+        select(20, 700)
+        assertEquals(0, writes)
+        rule.onNode(field).performTextInput("x")
+        rule.waitForIdle()
+        assertEquals(1, writes)
+    }
+
+    @Test
+    fun theFullScreenEditorStaysToo() {
+        val far = sentences(150)
+        node = node.copy(params = node.params + ("prompt" to far))
+        show()
+        rule.onAllNodes(hasContentDescription("Edit in full screen"))[0].performClick()
+        rule.waitForIdle()
+        val n = rule.onAllNodes(field).fetchSemanticsNodes().size
+        field = field and SemanticsMatcher("in the dialog") { node -> generateSequence(node) { it.parent }.any { it.config.contains(SemanticsProperties.IsDialog) } }
+        assertEquals("the page's box and the dialog's", 2, n)
+        select(10, 900)
+        select(10, far.length)
+        val at = inside()
+        assertTrue("it scrolls", at > 0f)
+        redraw()
+        assertEquals(at, inside(), 0f)
+    }
+}
+
+/** Robolectric has no surface for the magnifier over a handle. */
+@org.robolectric.annotation.Implements(android.widget.Magnifier::class)
+class NoMagnifier {
+    @org.robolectric.annotation.Implementation fun show(x: Float, y: Float) = Unit
+    @org.robolectric.annotation.Implementation fun show(x: Float, y: Float, mx: Float, my: Float) = Unit
+    @org.robolectric.annotation.Implementation fun dismiss() = Unit
+    @org.robolectric.annotation.Implementation fun update() = Unit
+}

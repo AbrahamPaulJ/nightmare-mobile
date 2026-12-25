@@ -2953,21 +2953,32 @@ internal fun NodeInspectorBody(
                 LaunchedEffect(nodeId, w.name) { fieldFocus.requestFocus() }
             }
             if (wanted || isProse) {
+                // ⚠⚠ The box must NOT be drawn again when nothing of it changed (GitHub #225). Compose's text field
+                // scrolls to the START of the selection when it is given the selection it already has
+                // (`TextFieldScrollerPosition.getOffsetToFollow`, the same in 1.12.1): a page redrawn while a handle
+                // was dragged threw a long prompt back to its first line. ⇒ What it is given stays the same object,
+                // so Compose skips it, and a selection that moved writes no param: the text is the same.
+                val setParam = androidx.compose.runtime.rememberUpdatedState(onSetParam)
+                val locked = androidx.compose.runtime.rememberUpdatedState(why != null)
+                val typed = remember(nodeId, w) {
+                    { v: TextFieldValue ->
+                        val before = seeded.value.text
+                        seeded.value = v
+                        if (v.text != before) {
+                            if (isProse) {
+                                history.record(before, System.currentTimeMillis(), coalesce = true)
+                                historyTick++
+                            }
+                            if (!locked.value) setParam.value(nodeId, w.name, if (v.text.isBlank() && w.numeric) w.default.orEmpty() else v.text)
+                        }
+                    }
+                }
+                val place = remember(nodeId, w.name) {
+                    Modifier.fillMaxWidth().focusRequester(fieldFocus).onFocusChanged { proseFocused = it.isFocused }
+                }
                 OutlinedTextField(
                     value = seeded.value,
-                    onValueChange = { v ->
-                        if (isProse && v.text != seeded.value.text) {
-                            history.record(seeded.value.text, System.currentTimeMillis(), coalesce = true)
-                            historyTick++
-                        }
-                        seeded.value = v
-                        if (why == null) {
-                            onSetParam(
-                                nodeId, w.name,
-                                if (v.text.isBlank() && w.numeric) w.default.orEmpty() else v.text,
-                            )
-                        }
-                    },
+                    onValueChange = typed,
                     readOnly = why != null,
                     enabled = why == null,
                     label = { ProseLabel(w.name, why, if (isProse) com.abrah.nightmare.PromptTokens.count(if (wanted) seeded.value.text else current, promptBudget) else null) },
@@ -3043,8 +3054,7 @@ internal fun NodeInspectorBody(
                     keyboardOptions = KeyboardOptions(
                         keyboardType = if (w.numeric) KeyboardType.Number else KeyboardType.Text,
                     ),
-                    modifier = Modifier.fillMaxWidth().focusRequester(fieldFocus)
-                        .onFocusChanged { proseFocused = it.isFocused },
+                    modifier = place,
                 )
             } else {
             // ⭐ A seed of 0 ("a new one each run") EMPTIES when the box is pressed, with 0 greyed in
