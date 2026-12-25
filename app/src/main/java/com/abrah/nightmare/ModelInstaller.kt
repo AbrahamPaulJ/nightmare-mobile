@@ -41,6 +41,14 @@ object ModelInstaller {
         val fraction: Float get() = if (total <= 0) 0f else (done.toFloat() / total).coerceIn(0f, 1f)
     }
 
+    /**
+     * ⭐ How far a conversion is, on the download's scale: [done] of the [all] bytes it writes, as a part of [sourceBytes].
+     * ⚠ By a fraction, never `done * sourceBytes / all`: two byte counts multiplied pass 2^63 once both are a few GB, and
+     * Anima 2.9B's card read "-2358 of 6573 MB" with an empty bar for the second half of its conversion.
+     */
+    internal fun convertedShare(done: Long, all: Long, sourceBytes: Long): Long =
+        if (all <= 0L) 0L else (done.toDouble() / all * sourceBytes).toLong().coerceIn(0L, sourceBytes)
+
     class Cancelled : IOException("cancelled")
 
     /**
@@ -183,7 +191,7 @@ object ModelInstaller {
                     // converts again without downloading.
                     val written = try {
                         convert.run(src, part, { done, all ->
-                            onProgress(Progress("converting", before + done * f.sourceBytes / all.coerceAtLeast(1L), total))
+                            onProgress(Progress("converting", before + convertedShare(done, all, f.sourceBytes), total))
                         }, isCancelled)
                     } catch (t: Throwable) {
                         part.delete()

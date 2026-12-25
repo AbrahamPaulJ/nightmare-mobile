@@ -718,7 +718,8 @@ private fun StatusLine(row: ModelRow, modifier: Modifier) {
     val (dot, word) = when {
         row.selected && row.installed -> MaterialTheme.colorScheme.primary to stringResource(R.string.mb_status_in_use)
         row.installed -> Color(0xFF34C38F) to stringResource(R.string.mb_status_installed)
-        spec.isCustom || row.partial -> MaterialTheme.colorScheme.error to stringResource(R.string.mb_status_incomplete)
+        // ⚠ Not while it is arriving, as on the add-on cards: a download under way is not "Incomplete".
+        (spec.isCustom || row.partial) && row.progress == null -> MaterialTheme.colorScheme.error to stringResource(R.string.mb_status_incomplete)
         else -> MaterialTheme.colorScheme.onSurfaceVariant to stringResource(R.string.mb_status_not_installed)
     }
     val size = when {
