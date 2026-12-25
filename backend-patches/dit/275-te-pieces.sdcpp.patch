@@ -73,13 +73,13 @@ index db20cb7..555abcf 100644
      return keep;
  }
  
-+// nightmare (dit/275): the blocks that hold nothing but the DiT's weights, loaded where it runs.
++// nightmare (dit/275): the blocks that hold the DiT's weights and its LoRA's, which share them, loaded where it runs.
 +size_t ModelManager::nm_loaded_diffusion_bytes() const {
 +    size_t total = 0;
 +    for (const auto& block : params_storage_blocks_) {
 +        if (block != nullptr && block->buffer != nullptr && !ggml_backend_buffer_is_host(block->buffer) && !block->states.empty() &&
 +            std::all_of(block->states.begin(), block->states.end(), [](const TensorState* state) {
-+                return state != nullptr && state->component == ModelComponent::Diffusion;
++                return state != nullptr && (state->component == ModelComponent::Diffusion || state->component == ModelComponent::LoRA);
 +            })) {
 +            total += ggml_backend_buffer_get_size(block->buffer);
 +        }
@@ -144,7 +144,7 @@ index db20cb7..555abcf 100644
              state->pin_count > 0 || protected_states.find(state) != protected_states.end()) {
              return;
          }
-+        if (nm_text_pieces_ && state->component == ModelComponent::Diffusion) {
++        if (nm_text_pieces_ && (state->component == ModelComponent::Diffusion || state->component == ModelComponent::LoRA)) {
 +            return;  // dit/275
 +        }
          const bool reloadable = state->residency_mode == ResidencyMode::Disk ||
