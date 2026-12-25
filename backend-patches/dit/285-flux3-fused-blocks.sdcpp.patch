@@ -1,0 +1,141 @@
+diff --git a/src/model/diffusion/flux.hpp b/src/model/diffusion/flux.hpp
+index f07c0a8..862f35f 100644
+--- a/src/model/diffusion/flux.hpp
++++ b/src/model/diffusion/flux.hpp
+@@ -275,6 +275,21 @@ namespace Flux {
+             return v != nullptr;
+         }
+ 
++        // nightmare (dit/285): the same where q, k and v have a weight each (FLUX.3); the caller has its own switch
++        bool q_k_v_fused(GGMLRunnerContext* ctx, Linear& to_q, Linear& to_k, Linear& to_v, ggml_tensor* x, ggml_tensor* pe, int64_t head_dim,
++                         ggml_tensor*& q, ggml_tensor*& k, ggml_tensor*& v) {
++            if (!ctx->flash_attn_enabled || ctx->backend == nullptr || pe == nullptr || pe->type != GGML_TYPE_F32 || !ggml_is_contiguous(pe)) {
++                return false;
++            }
++            const int64_t dim = x->ne[0];
++            auto q_norm       = std::dynamic_pointer_cast<RMSNorm>(blocks["query_norm"]);
++            auto k_norm       = std::dynamic_pointer_cast<RMSNorm>(blocks["key_norm"]);
++            q                 = to_q.forward_heads_rows(ctx, x, 0, dim, head_dim, q_norm->weight(), pe, q_norm->epsilon(), GGML_TYPE_F32);
++            k                 = q ? to_k.forward_heads_rows(ctx, x, 0, dim, head_dim, k_norm->weight(), pe, k_norm->epsilon(), GGML_TYPE_F16) : nullptr;
++            v                 = k ? to_v.forward_heads_rows(ctx, x, 0, dim, head_dim, nullptr, nullptr, 0.f, GGML_TYPE_F16) : nullptr;
++            return v != nullptr;
++        }
++
+         // [dim, tokens, 1], or nullptr
+         static ggml_tensor* attend(GGMLRunnerContext* ctx, ggml_tensor* q, ggml_tensor* k, ggml_tensor* v) {
+             ggml_tensor* out = ggml_flash_attn_ext(ctx->ggml_ctx, q, k, v, nullptr, 1.f / sqrtf((float)q->ne[0]), 0, 0);
+@@ -545,6 +560,49 @@ namespace Flux {
+         return ggml_add(ctx->ggml_ctx, base, ggml_mul(ctx->ggml_ctx, branch, gate));
+     }
+ 
++    // nightmare (dit/285): a modulation for each range of tokens, the ranges one after the other over all of x (FLUX.3, Fibo 2.0)
++    struct TokenRange {
++        int64_t length;
++        ModulationOut mod;
++    };
++
++    // Two ranges are one fused op; an edit's three are two ops and a concat. op(part's first token, tokens, first range, second or null)
++    // gives the op for one or two ranges. nullptr where the backend does not take it.
++    template <typename Op>
++    static ggml_tensor* over_ranges(GGMLRunnerContext* ctx, const std::vector<TokenRange>& ranges, Op op) {
++        ggml_tensor* out = nullptr;
++        int64_t start    = 0;
++        for (size_t i = 0; i < ranges.size(); i += 2) {
++            const TokenRange* second = i + 1 < ranges.size() ? &ranges[i + 1] : nullptr;
++            const int64_t length     = ranges[i].length + (second ? second->length : 0);
++            ggml_tensor* part        = op(start, length, ranges[i], second);
++            if (!ggml_backend_supports_op(ctx->backend, part)) {
++                return nullptr;
++            }
++            out = out ? ggml_concat(ctx->ggml_ctx, out, part, 1) : part;
++            start += length;
++        }
++        return out;
++    }
++
++    static ggml_tensor* tokens_of(GGMLRunnerContext* ctx, ggml_tensor* x, int64_t start, int64_t length) {
++        return length == x->ne[1] ? x : ggml_view_3d(ctx->ggml_ctx, x, x->ne[0], length, 1, x->nb[1], length * x->nb[1], start * x->nb[1]);
++    }
++
++    static ggml_tensor* modulate_ranges(GGMLRunnerContext* ctx, ggml_tensor* x, const std::vector<TokenRange>& ranges) {
++        return over_ranges(ctx, ranges, [&](int64_t start, int64_t length, const TokenRange& a, const TokenRange* b) {
++            return ggml_modulate(ctx->ggml_ctx, tokens_of(ctx, x, start, length), a.mod.scale, a.mod.shift, a.length,
++                                 b ? b->mod.scale : nullptr, b ? b->mod.shift : nullptr);
++        });
++    }
++
++    static ggml_tensor* gated_residual_ranges(GGMLRunnerContext* ctx, ggml_tensor* base, ggml_tensor* branch, const std::vector<TokenRange>& ranges) {
++        return over_ranges(ctx, ranges, [&](int64_t start, int64_t length, const TokenRange& a, const TokenRange* b) {
++            return ggml_gated_residual(ctx->ggml_ctx, tokens_of(ctx, base, start, length), tokens_of(ctx, branch, start, length), a.mod.gate, a.length,
++                                       b ? b->mod.gate : nullptr);
++        });
++    }
++
+     struct DoubleStreamBlock : public GGMLBlock {
+         bool prune_mod;
+         int idx = 0;
+diff --git a/src/model/diffusion/flux3.hpp b/src/model/diffusion/flux3.hpp
+index be5222d..ff24ab7 100644
+--- a/src/model/diffusion/flux3.hpp
++++ b/src/model/diffusion/flux3.hpp
+@@ -97,6 +97,12 @@ namespace Flux3 {
+         return l->forward(ctx, x);
+     }
+ 
++    // nightmare (dit/285): NM_FLUX3_FUSED=1 builds the fused blocks; unset, separate ops as before
++    inline bool fused_enabled() {
++        static const bool on = [] { const char* e = getenv("NM_FLUX3_FUSED"); return e != nullptr && strcmp(e, "1") == 0; }();
++        return on;
++    }
++
+     struct Block : public GGMLBlock {
+         int heads;
+ 
+@@ -114,7 +120,47 @@ namespace Flux3 {
+             return scaled_linear(ctx, std::dynamic_pointer_cast<Linear>(blocks[name]), name, x);
+         }
+ 
++        // nightmare (dit/285): q, k and v straight in flash attention's layout, the MLP's two halves and their product as one op, and one
++        // modulation op for all tokens, as FLUX.2's blocks (dit/163). nullptr where the backend does not take one of them.
++        ggml_tensor* forward_fused(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe, const std::vector<Flux::ModulationOut>& mods, const std::vector<int64_t>& lengths) {
++            if (!fused_enabled() || ctx->backend == nullptr || x->ne[2] != 1 || x->ne[3] != 1 || x->type != GGML_TYPE_F32 || !ggml_is_contiguous(x)) {
++                return nullptr;
++            }
++            auto gc = ctx->ggml_ctx;
++            std::vector<Flux::TokenRange> ranges;
++            for (size_t i = 0; i < lengths.size(); ++i) {
++                ranges.push_back({lengths[i], mods[i]});
++            }
++            auto x_mod = Flux::modulate_ranges(ctx, ggml_norm(gc, x, 1e-6f), ranges);
++            if (x_mod == nullptr) {
++                return nullptr;
++            }
++            auto projection = [&](const char* name) -> Linear& {
++                auto linear = std::dynamic_pointer_cast<Linear>(blocks[name]);
++                linear->set_scale(htp_scale_for(ctx, name));  // a scaled one is not fused
++                return *linear;
++            };
++            ggml_tensor *q = nullptr, *k = nullptr, *v = nullptr;
++            auto norm = std::dynamic_pointer_cast<Flux::QKNorm>(blocks["norm"]);
++            if (!norm->q_k_v_fused(ctx, projection("q_proj"), projection("k_proj"), projection("v_proj"), x_mod, pe, x->ne[0] / heads, q, k, v)) {
++                return nullptr;
++            }
++            auto attn = Flux::QKNorm::attend(ctx, q, k, v);
++            if (attn == nullptr) {
++                return nullptr;
++            }
++            auto mlp = projection("mlp_in").forward_swiglu_rows(ctx, x_mod, 0, projection("mlp_out").in_dim(), true);
++            if (mlp == nullptr) {  // a LoRA on it: only this half stays apart
++                mlp = ggml_ext_silu_act(gc, linear(ctx, "mlp_in", x_mod));
++            }
++            auto update = ggml_add(gc, linear(ctx, "attn_out", attn), linear(ctx, "mlp_out", mlp));
++            return Flux::gated_residual_ranges(ctx, x, update, ranges);
++        }
++
+         ggml_tensor* forward(GGMLRunnerContext* ctx, ggml_tensor* x, ggml_tensor* pe, const std::vector<Flux::ModulationOut>& mods, const std::vector<int64_t>& lengths) {
++            if (ggml_tensor* fused = forward_fused(ctx, x, pe, mods, lengths)) {
++                return fused;
++            }
+             auto gc            = ctx->ggml_ctx;
+             ggml_tensor* x_mod = nullptr;
+             int64_t offset     = 0;

@@ -522,6 +522,10 @@ int main(void) {
     if (CASE == 62) { KEEP = 1; I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 256, 70, 64, 64, 1, r1, s1, false, true, 1, false); }
     if (CASE == 63) { I8 = 1; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 384, 70, 64, 128, 2, r4, s2, false, true, 3, false); }
     if (CASE == 64) { KEEP = 1; I8 = 2; WS = 1; bad += run(v, vs, HTP_TYPE_F8_E4M3, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 3, false); }
+    // Q4_0 in INT8 at the two shapes of FLUX.3's and Fibo's blocks not above: V / 128 (dit/286), q and k on neighbours
+    if (CASE == 65) { I8 = 1; X_SCALE = 1.0f / 128; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 256, 70, 64, 128, 0, r1, s1, false, false, 2, true); }
+    if (CASE == 66) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 7, true); }
+    if (CASE == 67) { I8 = 1; bad += run(v, vs, HTP_TYPE_Q4_0, 256, 384, 70, 64, 128, 0, r1, s1, false, false, 6, false); }
     printf("simtest: %s\n", bad ? "FAIL" : "PASS");
     return bad;
 }

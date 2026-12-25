@@ -192,3 +192,5 @@ backend-patches/dit/272-anima-snapref-strength-no-mask.sdcpp.patch
 backend-patches/dit/234-zimage-scale-per-row.sdcpp.patch
 backend-patches/dit/274-te-key-size.sdcpp.patch
 backend-patches/dit/233-text-encode-failed.sdcpp.patch
+backend-patches/dit/285-flux3-fused-blocks.sdcpp.patch
+backend-patches/dit/286-fibo2-fused-blocks.sdcpp.patch
