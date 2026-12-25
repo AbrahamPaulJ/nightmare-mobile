@@ -128,16 +128,15 @@ class MirrorSentenceTest {
     @Test
     fun everyOtherFailureKeepsItsOwnWords() {
         val own = listOf(
-            // The link dropped between two files of one model.
-            silent("huggingface.co", arriving = true),
-            silent("github.com"),
-            silent("hf-mirror.com"),
             ModelInstaller.GaveUp("the download stopped short. 2 of 6 MB arrived (x.bin).", SocketException("Connection reset")),
             IOException("HTTP 404 for https://huggingface.co/someone/model/resolve/main/x.bin"),
             ModelInstaller.Cancelled(),
         )
         for (e in own) assertEquals(e.message, ModelInstaller.whyFailed(app, e))
         assertEquals("import failed: no .bin inside", ModelInstaller.whyFailed(app, IOException("no .bin inside"), "import failed: no .bin inside"))
+        // ⭐ A silent host is named without the mirror setting. The first: the link dropped between two files of one model.
+        for (e in listOf(silent("huggingface.co", arriving = true), silent("github.com"), silent("hf-mirror.com")))
+            assertEquals("${e.host} did not answer. Check the connection, then download again.", ModelInstaller.whyFailed(app, e))
     }
 
     /** ⭐ Found under what a caller wrapped it in too, and the wrapping goes: it is one sentence. */

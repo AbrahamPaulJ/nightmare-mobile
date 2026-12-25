@@ -180,6 +180,8 @@ class RecommendedTest {
     fun thePickIsSelectedAndItsFlowOpens() {
         file.edit().clear().commit(); installedAt(1000, 1000); Prefs.load(ctx)
         val before = SelectedModel.id
+        // ⚠ A chip that has a build of it: on an unknown one there is nothing to download, and no popup.
+        DeviceProbe.measuredForTest(caps("SM8650", 75, 12))
         val vm = HarnessViewModel(ctx)
         try {
             assertNull("the view is asked first", vm.startOffer)
@@ -195,6 +197,6 @@ class RecommendedTest {
             assertNull(vm.runError)
             assertEquals("txt2img", vm.openedRecipeId)
             assertFalse(Prefs.startModelAsk)
-        } finally { SelectedModel.set(ctx, before) }
+        } finally { SelectedModel.set(ctx, before); DeviceProbe.measuredForTest(null) }
     }
 }

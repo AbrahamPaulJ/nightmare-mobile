@@ -103,7 +103,7 @@ class AdapterImportRefusedTest {
         val uri = pick("picked-full", name, safetensors("""{"lora_unet_x.lora_down.weight":{}}"""), 100L shl 20)
         vm.importLora(uri)
         val error = awaitError()
-        assertTrue(error, error.contains("Free some space, then download again"))
+        assertTrue(error, error.contains("not enough free space"))
         assertFalse(File(dir, name).exists())
     }
 }

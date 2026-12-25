@@ -109,7 +109,7 @@ class LoraBrowserFailuresTest {
         val said = "huggingface.co did not answer (x.safetensors). Check the connection, then download again."
         show { throw ModelInstaller.NoAnswer("huggingface.co", false, said, java.net.UnknownHostException("huggingface.co")) }
         rule.waitForIdle()
-        rule.onNodeWithText(said).assertIsDisplayed()
+        rule.onNodeWithText("huggingface.co did not answer. Check the connection, then download again.").assertIsDisplayed()
     }
 
     @Test
