@@ -295,7 +295,11 @@ class MainActivity : LanguageActivity() {
     }
 
     /** ⭐ Closed for real: the task leaves recents and [onDestroy] lets the model go ([BackendIdle.exited]). */
-    private fun closeApp() = finishAndRemoveTask()
+    private fun closeApp() {
+        finishAndRemoveTask()
+        // ⚠ Said here too: with a second card open (a shared picture's), [onDestroy] takes this for tidying up and keeps the model.
+        BackendIdle.exited("Exit")
+    }
 
     /**
      * ⭐ Back on the home screen while a download or render runs, and the notification's Exit (a tester, 2026-12-01:
