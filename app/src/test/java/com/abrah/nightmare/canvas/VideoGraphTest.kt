@@ -419,6 +419,19 @@ class VideoGraphTest {
         assertEquals("no whole seconds to name", "Choose fewer seconds or 480p", advice(null, own = true))
     }
 
+    /** ⭐ …and says at once what fits it: "Run again" makes the app repeat the Run, and this clip cannot fit. */
+    @Test
+    fun aClipTooLongForTheLearnedBudgetIsNotToldToRunAgain() {
+        val wan = com.abrah.nightmare.npu.WanVideoNode
+        fun said(w: Int, h: Int, s: Int, arch: Int, cap: String) = wan.learnedAdvice(cap, w, h, s, 0, 0, 11_800_000_000L, arch, wan.TURBO)
+        val long = said(832, 480, 5, 73, "1.5")
+        assertTrue(long, "About 3 s fits at this size" in long && !long.contains("run again", ignoreCase = true))
+        val big = said(1280, 704, 3, 75, "2.25")
+        assertTrue(big, "About 2 s fits at this size" in big && !big.contains("run again", ignoreCase = true))
+        val fits = said(832, 480, 3, 73, "1.5")
+        assertTrue(fits, "press Run again" in fits && "1.5 GiB" in fits)
+    }
+
     /** ⭐ …and the smallest budget a phone can learn still leaves a clip to make, so learning is never a dead end. */
     @Test
     fun theSmallestLearnedBudgetStillMakesAClip() {

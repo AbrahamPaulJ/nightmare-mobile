@@ -540,6 +540,16 @@ object WanVideoNode : NodeType {
         return mapAdvice(w, h, userLoras > 0, asked, fit(clipLoras), if (userLoras > 0) fit(clipLoras - 1) else null)
     }
 
+    /**
+     * ⚠ Pure: what a refused clip of [asked] seconds is told once [cap] (GiB) was learned from it. ⚠ "Run again" only where the clip
+     * fits that budget: the app repeats a Run whose error says it, and one that cannot fit cost a launch to say so.
+     */
+    internal fun learnedAdvice(
+        cap: String, w: Int, h: Int, asked: Int, userLoras: Int, clipLoras: Int, ramBytes: Long, arch: Int, prof: WanProfile,
+    ): String = "this phone's NPU could not map the model's weights. " +
+        if (secondsThatFit(w, h, clipLoras, ramBytes, arch, prof, cap) >= asked) "It now runs with a smaller budget ($cap GiB), a little slower: press Run again"
+        else refusalAdvice(w, h, asked, userLoras, clipLoras, ramBytes, arch, prof, cap, ownLengths = false) + " in the smaller budget it now has ($cap GiB)"
+
     /** ⚠ Pure: this clip's own lines of an engine's log, oldest first. ⚠ From v79 up one engine serves many clips, and a refusal of an earlier one stays in it. */
     internal fun linesOfClip(log: List<String>): List<String> = log.takeLastWhile { "Video Rcvd: P:" !in it }
 
@@ -1085,8 +1095,8 @@ object WanVideoNode : NodeType {
                 if (refused && !ownLengths && weightsRefused(mine)) {
                     if (com.abrah.nightmare.BackendProcess.restartCleanInstead()) throw IllegalStateException("node \"${node.id}\": " + com.abrah.nightmare.busyAfterStop(r.body))
                     com.abrah.nightmare.BackendProcess.learnDitMapLimit()?.let { cap ->
-                        throw IllegalStateException("node \"${node.id}\": this phone's NPU could not map the model's weights. " +
-                            "It now runs with a smaller budget ($cap GiB), a little slower: press Run again [${r.body}]")
+                        throw IllegalStateException("node \"${node.id}\": " +
+                            learnedAdvice(cap, w, h, pass / fps, loras.size, clipLoras.size, ram, arch, prof) + " [${r.body}]")
                     }
                 }
                 if (refused && mine.any { NPU_MAP_FAILED.containsMatchIn(it) }) {
